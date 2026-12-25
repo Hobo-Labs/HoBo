@@ -556,7 +556,7 @@ importers:
     dependencies:
       '@alchemy.run/better-auth':
         specifier: 2.0.0-beta.88
-        version: 2.0.0-beta.88(e498eb93aebc8770a038ea43ec593381)
+        version: 2.0.0-beta.88(5fd3a508695407256902d2855a52fa4c)
       '@alchemy.run/domain':
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(e17a3f223e4c46975890f041d4f2f056)
@@ -5949,7 +5949,7 @@ importers:
     dependencies:
       '@alchemy.run/better-auth':
         specifier: 2.0.0-beta.88
-        version: 2.0.0-beta.88(1d819ea2a7051d413d415a5a6fef42d9)
+        version: 2.0.0-beta.88(b7993a7c520ec040c92422c91b4e906a)
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -6414,11 +6414,11 @@ importers:
         specifier: workspace:*
         version: link:../../../runtime/core
       '@rivetkit/rivetkit-wasm':
-        specifier: 3.1.3
-        version: 3.1.3
+        specifier: 3.1.4
+        version: 3.1.4
       rivetkit:
-        specifier: 3.1.3
-        version: 3.1.3(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(drizzle-kit@0.31.11)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.23.1)(sql.js@1.14.1)(ws@8.23.3)
+        specifier: 3.1.4
+        version: 3.1.4(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(drizzle-kit@0.31.11)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.23.1)(sql.js@1.14.1)(ws@8.23.3)
     devDependencies:
       '@hobo/model-check':
         specifier: workspace:*
@@ -8071,7 +8071,7 @@ packages:
       '@alchemy.run/cloudflare': 2.0.0-beta.88
       '@better-auth/drizzle-adapter': ^1.7.5
       '@cloudflare/workers-types': 5.20261117.1
-      '@distilled.cloud/aws': 1.0.0-rc.24
+      '@distilled.cloud/aws': 1.0.0-rc.23
       '@neondatabase/serverless': ^1.0.1
       alchemy: 2.0.0-beta.88
       better-auth: ^1.7.5
@@ -13380,8 +13380,18 @@ packages:
   '@rivetkit/engine-api-full@3.1.3':
     resolution: {integrity: sha512-n+cJow+PFsg5Ucs/Vm0eU+ZG4pX3WxCcEdfoep3crBqAf5WA3no1UPw7pcHothTYKg2GO6jy8WWh/ZpPHZrRsQ==}
 
+  '@rivetkit/engine-api-full@3.1.4':
+    resolution: {integrity: sha512-GDBtAE5x+PnOyzwbND6F7R3C+lV0IRST1lrO0pkcCUmwL41peNUVJDmsDHq4A4XJbdvx3awAbzF2m6ZYKcvEiw==}
+
   '@rivetkit/engine-cli-darwin-arm64@3.1.3':
     resolution: {integrity: sha512-/Jx69symej9IVAxxRr1WKtpxQHBlsJCuG3APoj6AkaToM5fNBwxFHA3C3nxMR2hsTPX6DrTbcn9Ngsuc+vVABA==}
+    engines: {node: '>= 20.0.0'}
+    cpu: [arm64]
+    os: [darwin]
+    hasBin: true
+
+  '@rivetkit/engine-cli-darwin-arm64@3.1.4':
+    resolution: {integrity: sha512-2t2uot8dbxdrC6bIpEK1myUJFaTnUzmUrS34ej2ErvOOYTndtDGpIB9Xhe7+5ax8IuvgzDS0jkj39sJsDm2bNw==}
     engines: {node: '>= 20.0.0'}
     cpu: [arm64]
     os: [darwin]
@@ -13394,8 +13404,23 @@ packages:
     os: [darwin]
     hasBin: true
 
+  '@rivetkit/engine-cli-darwin-x64@3.1.4':
+    resolution: {integrity: sha512-XIvz57q9oMHYp4mrmPDHVK2pN6x+WHzBs0bLnf0Kk8NVIWKpqbztnFp+sUJ8G7e17IE0SrN+dVbxm2YMVDo1JQ==}
+    engines: {node: '>= 20.0.0'}
+    cpu: [x64]
+    os: [darwin]
+    hasBin: true
+
   '@rivetkit/engine-cli-linux-arm64-musl@3.1.3':
     resolution: {integrity: sha512-mQiBvOjCiuI9gYjRAGdNr6m7xAb24w7C1QduIXSGwmgaTsZEhyIDGKuV83BDbUp+1TF1VJxQu7BUg1gePlhAZw==}
+    engines: {node: '>= 20.0.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc, musl]
+    hasBin: true
+
+  '@rivetkit/engine-cli-linux-arm64-musl@3.1.4':
+    resolution: {integrity: sha512-YaiGC03fRV2qMAvg7NcvBtCU5zQNXBYayWxcJzoaN41TGAa3HXyinHtlv/x/5XZtTiP0iCvIWCb/VifONes5uw==}
     engines: {node: '>= 20.0.0'}
     cpu: [arm64]
     os: [linux]
@@ -13410,12 +13435,27 @@ packages:
     libc: [glibc, musl]
     hasBin: true
 
+  '@rivetkit/engine-cli-linux-x64-musl@3.1.4':
+    resolution: {integrity: sha512-sCEY/tq6qVq6H59CM37+58snnZrMvYLxDg+Fg8cgWXH15ZKUQ9l51mLBRdFm1ZHoeoNw7KQi0utv4dSZYxvHOQ==}
+    engines: {node: '>= 20.0.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc, musl]
+    hasBin: true
+
   '@rivetkit/engine-cli@3.1.3':
     resolution: {integrity: sha512-yOW4AbkZvUJU0johgA7jxk1/wjOm9XAPHwh4wKUNuZoQHWLZJnhq/cVoAWrua3DQ7CQMUBHm6ndZ9RC7RVy0Wg==}
     engines: {node: '>= 20.0.0'}
 
+  '@rivetkit/engine-cli@3.1.4':
+    resolution: {integrity: sha512-ii99A1sVlka+pODoDvKYMUAKC/r7qKXmLu8+VxK2/DqFzK393wuRfc0xbl7BoFMORRlZ0mS+M0KAXdPqmo81SQ==}
+    engines: {node: '>= 20.0.0'}
+
   '@rivetkit/engine-envoy-protocol@3.1.3':
     resolution: {integrity: sha512-RQD7JSeiy77KZ2TIc6phzULfMBqDxFBWmZzB+GR3pSm2Bz2/zXYeQ0i1F+JRffBvN3htIXQbi5PWPo7JpEq1ww==}
+
+  '@rivetkit/engine-envoy-protocol@3.1.4':
+    resolution: {integrity: sha512-oYFl+XjDl0e8Ku4Bwi/kpBnCnON/R2PDeoPjpb09m1NaraiQDjRxb2tlBGZEuKzvuelS7Fd5q/JZpIL3HmMa5g==}
 
   '@rivetkit/on-change@6.0.1':
     resolution: {integrity: sha512-QBN/KRBXLJdCgN4gBTL3XAc/zKm58atSnieXWMOyFSPmo6F1/yIVV/LTRdvAktfCttrGx7W6c32i/lwqCHWnsQ==}
@@ -13427,14 +13467,33 @@ packages:
     cpu: [arm64]
     os: [darwin]
 
+  '@rivetkit/rivetkit-napi-darwin-arm64@3.1.4':
+    resolution: {integrity: sha512-pTaO2KuHhGN+A/1fIBhaMEb6awzFo4xrC9zdZ8vZVEkk2z3GKLpegkOdW1bOGB3RxSOQ7XEUYg6ljru4jXL1Ng==}
+    engines: {node: '>= 20.0.0'}
+    cpu: [arm64]
+    os: [darwin]
+
   '@rivetkit/rivetkit-napi-darwin-x64@3.1.3':
     resolution: {integrity: sha512-7SWtvD9tvaRTiJkua1S+cfLJ67XVuWzsETyf5pXW6SjGBEoyo7T3BHt/pGeTwzP08Z3pVzJijTZCNZQUEbSYCw==}
     engines: {node: '>= 20.0.0'}
     cpu: [x64]
     os: [darwin]
 
+  '@rivetkit/rivetkit-napi-darwin-x64@3.1.4':
+    resolution: {integrity: sha512-CLuvMSPpK/t+tmbyxPFG8YL2vCLgBnlX7Vj4bWEVqiBHuXVxKDv9ZBA3/tZFkdR3Oo9SqZmOnTFTpPLCaTD51A==}
+    engines: {node: '>= 20.0.0'}
+    cpu: [x64]
+    os: [darwin]
+
   '@rivetkit/rivetkit-napi-linux-arm64-gnu@3.1.3':
     resolution: {integrity: sha512-hBWWsN1ByqTzHP08wxv9s296GTSQxOnJUT9s9yBsx7OFmjhNgFK1RHYMDBRkQNuEBDGn0x7yfYMwaQbKjHbfUw==}
+    engines: {node: '>= 20.0.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@rivetkit/rivetkit-napi-linux-arm64-gnu@3.1.4':
+    resolution: {integrity: sha512-Y8F1IO7ZpWtrxinFRRGuVXTEMp8LHOgaR2fpzA5EgQL03HlClVw7pmgFP8ccam0YGUJwUaQALbq9gGwRRwciqQ==}
     engines: {node: '>= 20.0.0'}
     cpu: [arm64]
     os: [linux]
@@ -13447,8 +13506,22 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@rivetkit/rivetkit-napi-linux-arm64-musl@3.1.4':
+    resolution: {integrity: sha512-HuzJs8OTvZHMb8SVlHEptCenZcdTMi+NCu2FMd0BkQ1MDgUYAfWU5dWSeff6TFGa25WBp5HM90QBA0n4B0dKUQ==}
+    engines: {node: '>= 20.0.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
   '@rivetkit/rivetkit-napi-linux-x64-gnu@3.1.3':
     resolution: {integrity: sha512-OYdeoEb8kw3HBlcPVglljT0I0wSQvfzk2c2Qv8h6yBk5g5GIalQ3g5D00CZ+M+FBrejI6Yd1yLsFEjNpxTgS6Q==}
+    engines: {node: '>= 20.0.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@rivetkit/rivetkit-napi-linux-x64-gnu@3.1.4':
+    resolution: {integrity: sha512-jsYeprFE2Une3jOn6iEH7vmGesF76tfIrhL5nWUCvUShKbRHuzvCMqyQmOT36bmObdimqa9wYVO6WQZFg2udnA==}
     engines: {node: '>= 20.0.0'}
     cpu: [x64]
     os: [linux]
@@ -13461,22 +13534,47 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@rivetkit/rivetkit-napi-linux-x64-musl@3.1.4':
+    resolution: {integrity: sha512-hIo5lgpRs/o13/3oPI6LId9g8Fsc5ZbJhlNffF0Pz/OmLj9R4onJh8BoLWFaVLs8NIxV3eNSq0w0q2uOkb4QhA==}
+    engines: {node: '>= 20.0.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
   '@rivetkit/rivetkit-napi@3.1.3':
     resolution: {integrity: sha512-OzwkPMxgNf7O6DpxRLj6i4Rsz8IwR1eRzG41MVHg73DnxdcRdMKlytJ5uD7B6z7LtMwx6Pkpko8PcjDy99SHGg==}
+    engines: {node: '>= 20.0.0'}
+
+  '@rivetkit/rivetkit-napi@3.1.4':
+    resolution: {integrity: sha512-Gu/0skBGbENm2OpbTzzxXTplITVCiRw1gtsxkS92DFnSg2eGNmqNK4631zpSJ/s5TlkZRpN7YkzBmj2m4Wf2kA==}
     engines: {node: '>= 20.0.0'}
 
   '@rivetkit/rivetkit-wasm@3.1.3':
     resolution: {integrity: sha512-mVOEHS9MLFlULlunL5lR82SDat6SsQeLy5RYzqmkdiIu9zErCoFTf6l8LQ2iKAL06YVaXyKWzDN4gsicolAZmw==}
 
+  '@rivetkit/rivetkit-wasm@3.1.4':
+    resolution: {integrity: sha512-iHZi9ukt865o+QgbKUlrzzCH6oElW9gqMxdaAlBDIZNRZEVFid5DddCTk1N9lmD3sbD+FiXyVma6VmtaexFhQA==}
+
   '@rivetkit/traces@3.1.3':
     resolution: {integrity: sha512-M7Wc0I6Ew1qETH1EcDr08gIh6k/p+7fcqrxw7s0XDEkIFydEL5ReHd/5Czw3U9auA9pCGQxE2rNtAAZcm/w6hg==}
+    engines: {node: '>=18.0.0'}
+
+  '@rivetkit/traces@3.1.4':
+    resolution: {integrity: sha512-ZLSYU7F55RkH5W6AEwxx6CTYLeCPF1TBLu4+GTfppCkpLLZ/nbYG30m0L7gy0lvygcp4x02HRcjiQMoeidoWog==}
     engines: {node: '>=18.0.0'}
 
   '@rivetkit/virtual-websocket@3.1.3':
     resolution: {integrity: sha512-cyBRCOmaHMf5JM1Bt/7cy88vrKVLb3SqJk5u4W35F6OfIhA18gYeahCZE/Zf4fNikttuRJud/RXIWAwDsdjMUw==}
 
+  '@rivetkit/virtual-websocket@3.1.4':
+    resolution: {integrity: sha512-SMqLgEglfNd91GFqzZqwLuwH7Xz/IBuXFuhNOFB/ChoLkXgyAKW3uoguIbT1a4JYq0JqC9kQmAlrj1t2ScWfiQ==}
+
   '@rivetkit/workflow-engine@3.1.3':
     resolution: {integrity: sha512-Uzatp5FwBkpMorR1E0YOQsQpROfWlGTBfQvUK+nzSaiyT4X/uoyr8jxkdIyfgyz4XXhbm3N1eaWiNW7pCN1CAw==}
+    engines: {node: '>=18.0.0'}
+
+  '@rivetkit/workflow-engine@3.1.4':
+    resolution: {integrity: sha512-j5qJgxJ5JWCp8dDUns/msYbxu2MWGgbsEU10bGFxL8LB84cVSoCuUkhjf00gq+mx79190jGW0e2E/446jhWNfA==}
     engines: {node: '>=18.0.0'}
 
   '@rolldown/binding-android-arm-eabi@1.2.16':
@@ -15634,7 +15732,7 @@ packages:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
     engines: {node: '>=6.0'}
     peerDependencies:
-      supports-color: 11.0.0
+      supports-color: '*'
     peerDependenciesMeta:
       supports-color:
         optional: true
@@ -18940,6 +19038,21 @@ packages:
       ws:
         optional: true
 
+  rivetkit@3.1.4:
+    resolution: {integrity: sha512-ri7WHfX+Hs+umH2RbLvGGi+TRx2OEC+H8o2xmCxj4hAM8DR39fBdVQyo4KwTCa6L6cogPAtVDyEHWUlbSsAXYQ==}
+    engines: {node: ^22.20.0 || >=24.5.0}
+    peerDependencies:
+      drizzle-kit: ^0.31.2
+      eventsource: ^4.0.0
+      ws: 8.23.3
+    peerDependenciesMeta:
+      drizzle-kit:
+        optional: true
+      eventsource:
+        optional: true
+      ws:
+        optional: true
+
   rolldown@1.2.16:
     resolution: {integrity: sha512-bWvlMpFKiTfDKfnK7FC2MPgPeWCf/Kpwsq49ApdW+FQaBZb6O6dZ4MAPbPUjp7hYQrw/RobqCzn64BRrQecGHw==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -19052,7 +19165,7 @@ packages:
     resolution: {integrity: sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==}
     engines: {node: '>=20.9.0'}
     peerDependencies:
-      '@types/node': 24.19.5
+      '@types/node': '*'
     peerDependenciesMeta:
       '@types/node':
         optional: true
@@ -20611,28 +20724,7 @@ snapshots:
       - '@types/pg'
       - mysql2
 
-  '@alchemy.run/better-auth@2.0.0-beta.88(1d819ea2a7051d413d415a5a6fef42d9)':
-    dependencies:
-      '@alchemy.run/sql': 2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3))(effect@4.2.1)(pg@8.23.1)
-      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3)
-      better-auth: 1.7.30(dbe3469ecb276399f9c5c7c35f37a692)
-      effect: 4.2.1
-    optionalDependencies:
-      '@alchemy.run/aws': 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3))(effect@4.2.1)(mongodb@7.10.0(@aws-sdk/credential-providers@3.1057.0)(@mongodb-js/zstd@7.0.0)(socks@2.8.9))(pg@8.23.1)
-      '@alchemy.run/cloudflare': 2.0.0-beta.88(@cloudflare/workers-types@5.20261117.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.5)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3))(effect@4.2.1)(pg@8.23.1)(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d))(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      '@better-auth/drizzle-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261117.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-pg@4.2.1(effect@4.2.1))(@effect/sql-sqlite-bun@4.1.0(effect@4.2.1))(@effect/sql-sqlite-do@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.1.0(effect@4.2.1))(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(effect@4.2.1)(pg@8.23.1)(sql.js@1.14.1)(typebox@1.3.27)(valibot@1.4.2(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)))(zod@4.6.7))
-      '@cloudflare/workers-types': 5.20261117.1
-      '@distilled.cloud/aws': 1.0.0-rc.24(effect@4.2.1)
-      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261117.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-pg@4.2.1(effect@4.2.1))(@effect/sql-sqlite-bun@4.1.0(effect@4.2.1))(@effect/sql-sqlite-do@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.1.0(effect@4.2.1))(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(effect@4.2.1)(pg@8.23.1)(sql.js@1.14.1)(typebox@1.3.27)(valibot@1.4.2(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)))(zod@4.6.7)
-      kysely: 0.29.9
-      pg: 8.23.1
-    transitivePeerDependencies:
-      - '@effect/sql-libsql'
-      - '@effect/sql-mysql2'
-      - '@effect/sql-pg'
-      - '@types/pg'
-
-  '@alchemy.run/better-auth@2.0.0-beta.88(e498eb93aebc8770a038ea43ec593381)':
+  '@alchemy.run/better-auth@2.0.0-beta.88(5fd3a508695407256902d2855a52fa4c)':
     dependencies:
       '@alchemy.run/sql': 2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3))(effect@4.2.1)(pg@8.23.1)
       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3)
@@ -20643,7 +20735,26 @@ snapshots:
       '@alchemy.run/cloudflare': 2.0.0-beta.88(@cloudflare/workers-types@5.20261117.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.5)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3))(effect@4.2.1)(pg@8.23.1)(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d))(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@better-auth/drizzle-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261117.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-pg@4.2.1(effect@4.2.1))(@effect/sql-sqlite-bun@4.1.0(effect@4.2.1))(@effect/sql-sqlite-do@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.1.0(effect@4.2.1))(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(effect@4.2.1)(pg@8.23.1)(sql.js@1.14.1)(typebox@1.3.27)(valibot@1.4.2(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)))(zod@4.6.7))
       '@cloudflare/workers-types': 5.20261117.1
-      '@distilled.cloud/aws': 1.0.0-rc.24(effect@4.2.1)
+      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261117.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-pg@4.2.1(effect@4.2.1))(@effect/sql-sqlite-bun@4.1.0(effect@4.2.1))(@effect/sql-sqlite-do@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.1.0(effect@4.2.1))(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(effect@4.2.1)(pg@8.23.1)(sql.js@1.14.1)(typebox@1.3.27)(valibot@1.4.2(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)))(zod@4.6.7)
+      kysely: 0.29.9
+      pg: 8.23.1
+    transitivePeerDependencies:
+      - '@effect/sql-libsql'
+      - '@effect/sql-mysql2'
+      - '@effect/sql-pg'
+      - '@types/pg'
+
+  '@alchemy.run/better-auth@2.0.0-beta.88(b7993a7c520ec040c92422c91b4e906a)':
+    dependencies:
+      '@alchemy.run/sql': 2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3))(effect@4.2.1)(pg@8.23.1)
+      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3)
+      better-auth: 1.7.30(dbe3469ecb276399f9c5c7c35f37a692)
+      effect: 4.2.1
+    optionalDependencies:
+      '@alchemy.run/aws': 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3))(effect@4.2.1)(mongodb@7.10.0(@aws-sdk/credential-providers@3.1057.0)(@mongodb-js/zstd@7.0.0)(socks@2.8.9))(pg@8.23.1)
+      '@alchemy.run/cloudflare': 2.0.0-beta.88(@cloudflare/workers-types@5.20261117.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.5)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3))(effect@4.2.1)(pg@8.23.1)(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d))(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@better-auth/drizzle-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261117.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-pg@4.2.1(effect@4.2.1))(@effect/sql-sqlite-bun@4.1.0(effect@4.2.1))(@effect/sql-sqlite-do@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.1.0(effect@4.2.1))(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(effect@4.2.1)(pg@8.23.1)(sql.js@1.14.1)(typebox@1.3.27)(valibot@1.4.2(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)))(zod@4.6.7))
+      '@cloudflare/workers-types': 5.20261117.1
       drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261117.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@effect/sql-pg@4.2.1(effect@4.2.1))(@effect/sql-sqlite-bun@4.1.0(effect@4.2.1))(@effect/sql-sqlite-do@4.2.1(effect@4.2.1))(@effect/sql-sqlite-node@4.1.0(effect@4.2.1))(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(effect@4.2.1)(pg@8.23.1)(sql.js@1.14.1)(typebox@1.3.27)(valibot@1.4.2(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)))(zod@4.6.7)
       kysely: 0.29.9
       pg: 8.23.1
@@ -20885,7 +20996,7 @@ snapshots:
       '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3)
       effect: 4.2.1
-      rivetkit: 3.1.3(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(drizzle-kit@0.31.11)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.23.1)(sql.js@1.14.1)(ws@8.23.3)
+      rivetkit: 3.1.4(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(drizzle-kit@0.31.11)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.23.1)(sql.js@1.14.1)(ws@8.23.3)
     optionalDependencies:
       '@alchemy.run/aws': 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3))(effect@4.2.1)(mongodb@7.10.0(@aws-sdk/credential-providers@3.1057.0)(@mongodb-js/zstd@7.0.0)(socks@2.8.9))(pg@8.23.1)
       '@alchemy.run/docker': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.3))(effect@4.2.1)
@@ -26127,16 +26238,39 @@ snapshots:
     transitivePeerDependencies:
       - encoding
 
+  '@rivetkit/engine-api-full@3.1.4':
+    dependencies:
+      form-data: 4.0.6
+      js-base64: 3.9.5
+      node-fetch: 2.7.0
+      qs: 6.17.2
+      readable-stream: 4.8.0
+      url-join: 5.2.0
+    transitivePeerDependencies:
+      - encoding
+
   '@rivetkit/engine-cli-darwin-arm64@3.1.3':
+    optional: true
+
+  '@rivetkit/engine-cli-darwin-arm64@3.1.4':
     optional: true
 
   '@rivetkit/engine-cli-darwin-x64@3.1.3':
     optional: true
 
+  '@rivetkit/engine-cli-darwin-x64@3.1.4':
+    optional: true
+
   '@rivetkit/engine-cli-linux-arm64-musl@3.1.3':
     optional: true
 
+  '@rivetkit/engine-cli-linux-arm64-musl@3.1.4':
+    optional: true
+
   '@rivetkit/engine-cli-linux-x64-musl@3.1.3':
+    optional: true
+
+  '@rivetkit/engine-cli-linux-x64-musl@3.1.4':
     optional: true
 
   '@rivetkit/engine-cli@3.1.3':
@@ -26146,7 +26280,18 @@ snapshots:
       '@rivetkit/engine-cli-linux-arm64-musl': 3.1.3
       '@rivetkit/engine-cli-linux-x64-musl': 3.1.3
 
+  '@rivetkit/engine-cli@3.1.4':
+    optionalDependencies:
+      '@rivetkit/engine-cli-darwin-arm64': 3.1.4
+      '@rivetkit/engine-cli-darwin-x64': 3.1.4
+      '@rivetkit/engine-cli-linux-arm64-musl': 3.1.4
+      '@rivetkit/engine-cli-linux-x64-musl': 3.1.4
+
   '@rivetkit/engine-envoy-protocol@3.1.3':
+    dependencies:
+      '@rivetkit/bare-ts': 0.6.2
+
+  '@rivetkit/engine-envoy-protocol@3.1.4':
     dependencies:
       '@rivetkit/bare-ts': 0.6.2
 
@@ -26155,19 +26300,37 @@ snapshots:
   '@rivetkit/rivetkit-napi-darwin-arm64@3.1.3':
     optional: true
 
+  '@rivetkit/rivetkit-napi-darwin-arm64@3.1.4':
+    optional: true
+
   '@rivetkit/rivetkit-napi-darwin-x64@3.1.3':
+    optional: true
+
+  '@rivetkit/rivetkit-napi-darwin-x64@3.1.4':
     optional: true
 
   '@rivetkit/rivetkit-napi-linux-arm64-gnu@3.1.3':
     optional: true
 
+  '@rivetkit/rivetkit-napi-linux-arm64-gnu@3.1.4':
+    optional: true
+
   '@rivetkit/rivetkit-napi-linux-arm64-musl@3.1.3':
+    optional: true
+
+  '@rivetkit/rivetkit-napi-linux-arm64-musl@3.1.4':
     optional: true
 
   '@rivetkit/rivetkit-napi-linux-x64-gnu@3.1.3':
     optional: true
 
+  '@rivetkit/rivetkit-napi-linux-x64-gnu@3.1.4':
+    optional: true
+
   '@rivetkit/rivetkit-napi-linux-x64-musl@3.1.3':
+    optional: true
+
+  '@rivetkit/rivetkit-napi-linux-x64-musl@3.1.4':
     optional: true
 
   '@rivetkit/rivetkit-napi@3.1.3':
@@ -26181,7 +26344,20 @@ snapshots:
       '@rivetkit/rivetkit-napi-linux-x64-gnu': 3.1.3
       '@rivetkit/rivetkit-napi-linux-x64-musl': 3.1.3
 
+  '@rivetkit/rivetkit-napi@3.1.4':
+    dependencies:
+      '@rivetkit/engine-envoy-protocol': 3.1.4
+    optionalDependencies:
+      '@rivetkit/rivetkit-napi-darwin-arm64': 3.1.4
+      '@rivetkit/rivetkit-napi-darwin-x64': 3.1.4
+      '@rivetkit/rivetkit-napi-linux-arm64-gnu': 3.1.4
+      '@rivetkit/rivetkit-napi-linux-arm64-musl': 3.1.4
+      '@rivetkit/rivetkit-napi-linux-x64-gnu': 3.1.4
+      '@rivetkit/rivetkit-napi-linux-x64-musl': 3.1.4
+
   '@rivetkit/rivetkit-wasm@3.1.3': {}
+
+  '@rivetkit/rivetkit-wasm@3.1.4': {}
 
   '@rivetkit/traces@3.1.3':
     dependencies:
@@ -26190,9 +26366,26 @@ snapshots:
       fdb-tuple: 1.0.0
       vbare: 0.0.4
 
+  '@rivetkit/traces@3.1.4':
+    dependencies:
+      '@rivetkit/bare-ts': 0.6.2
+      cbor-x: 1.6.9
+      fdb-tuple: 1.0.0
+      vbare: 0.0.4
+
   '@rivetkit/virtual-websocket@3.1.3': {}
 
+  '@rivetkit/virtual-websocket@3.1.4': {}
+
   '@rivetkit/workflow-engine@3.1.3':
+    dependencies:
+      '@rivetkit/bare-ts': 0.6.2
+      cbor-x: 1.6.9
+      fdb-tuple: 1.0.0
+      pino: 9.14.0
+      vbare: 0.0.4
+
+  '@rivetkit/workflow-engine@3.1.4':
     dependencies:
       '@rivetkit/bare-ts': 0.6.2
       cbor-x: 1.6.9
@@ -31781,6 +31974,65 @@ snapshots:
       '@rivetkit/traces': 3.1.3
       '@rivetkit/virtual-websocket': 3.1.3
       '@rivetkit/workflow-engine': 3.1.3
+      cbor-x: 1.6.9
+      drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)(sql.js@1.14.1)
+      hono: 4.13.27
+      invariant: 2.2.4
+      p-retry: 6.2.1
+      pino: 9.14.0
+      uuid: 12.0.1
+      vbare: 0.0.4
+      zod: 4.6.7
+    optionalDependencies:
+      '@rivet-dev/services': 0.2.6
+      drizzle-kit: 0.31.11
+      eventsource: 4.1.1
+      ws: 8.23.3
+    transitivePeerDependencies:
+      - '@aws-sdk/client-rds-data'
+      - '@cloudflare/workers-types'
+      - '@electric-sql/pglite'
+      - '@libsql/client'
+      - '@libsql/client-wasm'
+      - '@neondatabase/serverless'
+      - '@op-engineering/op-sqlite'
+      - '@planetscale/database'
+      - '@prisma/client'
+      - '@tidbcloud/serverless'
+      - '@types/better-sqlite3'
+      - '@types/pg'
+      - '@types/sql.js'
+      - '@upstash/redis'
+      - '@vercel/postgres'
+      - '@xata.io/client'
+      - better-sqlite3
+      - bun-types
+      - encoding
+      - expo-sqlite
+      - gel
+      - knex
+      - kysely
+      - mysql2
+      - pg
+      - postgres
+      - prisma
+      - sql.js
+      - sqlite3
+
+  rivetkit@3.1.4(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(drizzle-kit@0.31.11)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.23.1)(sql.js@1.14.1)(ws@8.23.3):
+    dependencies:
+      '@hono/zod-openapi': 1.6.0(hono@4.13.27)(zod@4.6.7)
+      '@opentelemetry/api': 1.9.1
+      '@rivetkit/bare-ts': 0.6.2
+      '@rivetkit/engine-api-full': 3.1.4
+      '@rivetkit/engine-cli': 3.1.4
+      '@rivetkit/engine-envoy-protocol': 3.1.4
+      '@rivetkit/on-change': 6.0.1
+      '@rivetkit/rivetkit-napi': 3.1.4
+      '@rivetkit/rivetkit-wasm': 3.1.4
+      '@rivetkit/traces': 3.1.4
+      '@rivetkit/virtual-websocket': 3.1.4
+      '@rivetkit/workflow-engine': 3.1.4
       cbor-x: 1.6.9
       drizzle-orm: 0.45.2(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)(sql.js@1.14.1)
       hono: 4.13.27
