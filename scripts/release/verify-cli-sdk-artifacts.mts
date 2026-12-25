@@ -679,6 +679,86 @@ const SDK_CONSUMER_PEER_PINNED_VERSIONS: Readonly<Record<string, string>> =
 		vitest: "5.1.2",
 	});
 
+export function sdkConsumerPackageJson(workspace: string) {
+	return {
+		name: "cli-sdk-consumer",
+		overrides: {
+			...npmOverridesFromPnpm(readWorkspaceMap(workspace, "overrides")),
+			"effect@~4.1.7": "4.2.1",
+		},
+		version: "1.0.0",
+		private: true,
+		type: "module",
+	};
+}
+
+export function sdkConsumerNpmInstallArgv(
+	npmConfig: readonly string[],
+	installSpecs: readonly string[],
+): string[] {
+	return [
+		"install",
+		"--ignore-scripts",
+		"--no-audit",
+		"--no-fund",
+		"--save-exact",
+		...npmConfig,
+		...installSpecs,
+	];
+}
+
+export async function listSdkConsumerDependencyTree(
+	consumerDir: string,
+	npmConfig: readonly string[],
+	env: NodeJS.ProcessEnv,
+): Promise<void> {
+	await exec("npm", ["ls", "--all", "--json", ...npmConfig], {
+		cwd: consumerDir,
+		env,
+		maxBuffer: 16 * 1024 * 1024,
+		timeout: 120_000,
+	});
+}
+
+async function readSdkConsumerDependencyTree(
+	consumerDir: string,
+	npmConfig: readonly string[],
+	env: NodeJS.ProcessEnv,
+) {
+	return z
+		.looseObject({
+			dependencies: z.record(z.string(), z.unknown()).optional(),
+		})
+		.parse(
+			JSON.parse(
+				(
+					await exec("npm", ["ls", "--all", "--json", ...npmConfig], {
+						cwd: consumerDir,
+						env,
+						maxBuffer: 16 * 1024 * 1024,
+						timeout: 120_000,
+					})
+				).stdout,
+			),
+		);
+}
+
+export async function assertCoreSdkConsumerHasNoReact(
+	consumerDir: string,
+	npmConfig: readonly string[],
+	env: NodeJS.ProcessEnv,
+): Promise<void> {
+	const coreTree = await readSdkConsumerDependencyTree(
+		consumerDir,
+		npmConfig,
+		env,
+	);
+	if (Object.hasOwn(coreTree.dependencies ?? {}, "react"))
+		throw new Error(
+			"Core SDK consumer install must not resolve the React peer graph",
+		);
+}
+
 function resolveSdkPeerInstallSpecs(
 	workspace: string,
 	order: readonly string[],
@@ -779,16 +859,7 @@ export async function verifyCliSdkArtifacts(
 		const env = isolatedProcessEnv();
 		await writeFile(
 			join(consumer, "package.json"),
-			JSON.stringify({
-				name: "cli-sdk-consumer",
-				overrides: {
-					...npmOverridesFromPnpm(readWorkspaceMap(workspace, "overrides")),
-					"effect@~4.1.7": "4.2.1",
-				},
-				version: "1.0.0",
-				private: true,
-				type: "module",
-			}),
+			JSON.stringify(sdkConsumerPackageJson(workspace)),
 		);
 		const corePeers = [
 			...resolveSdkConsumerPeers(workspace),
@@ -811,16 +882,7 @@ export async function verifyCliSdkArtifacts(
 			];
 			await exec(
 				"npm",
-				[
-					"install",
-					"--save-exact",
-					"--ignore-scripts",
-					"--no-audit",
-					"--no-fund",
-					...npm,
-					...coreArchives,
-					...corePeers,
-				],
+				sdkConsumerNpmInstallArgv(npm, [...coreArchives, ...corePeers]),
 				{
 					cwd: consumer,
 					env,
@@ -828,26 +890,7 @@ export async function verifyCliSdkArtifacts(
 					timeout: sdkInstallTimeout(process.env),
 				},
 			);
-			const coreTree = z
-				.looseObject({
-					dependencies: z.record(z.string(), z.unknown()).optional(),
-				})
-				.parse(
-					JSON.parse(
-						(
-							await exec("npm", ["ls", "--all", "--json", ...npm], {
-								cwd: consumer,
-								env,
-								maxBuffer: 16 * 1024 * 1024,
-								timeout: 120_000,
-							})
-						).stdout,
-					),
-				);
-			if (Object.hasOwn(coreTree.dependencies ?? {}, "react"))
-				throw new Error(
-					"Core SDK consumer install must not resolve the React peer graph",
-				);
+			await assertCoreSdkConsumerHasNoReact(consumer, npm, env);
 			await cp(
 				join(
 					dirname(fileURLToPath(import.meta.url)),
@@ -994,18 +1037,12 @@ export async function verifyCliSdkArtifacts(
 			);
 			await exec(
 				"npm",
-				[
-					"install",
-					"--save-exact",
-					"--ignore-scripts",
-					"--no-audit",
-					"--no-fund",
-					...npm,
+				sdkConsumerNpmInstallArgv(npm, [
 					...coreArchives,
 					...adapterArchives,
 					...corePeers,
 					...adapterPeers,
-				],
+				]),
 				{
 					cwd: adapterConsumer,
 					env,
@@ -1013,6 +1050,7 @@ export async function verifyCliSdkArtifacts(
 					timeout: sdkInstallTimeout(process.env),
 				},
 			);
+			await listSdkConsumerDependencyTree(adapterConsumer, npm, env);
 			await cp(
 				join(
 					dirname(fileURLToPath(import.meta.url)),

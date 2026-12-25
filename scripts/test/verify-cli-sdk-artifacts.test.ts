@@ -1,6 +1,6 @@
 import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -17,11 +17,15 @@ import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 import {
 	assertCompleteSdkManifest,
 	checkDependencyProtocols,
+	isolatedProcessEnv,
+	listSdkConsumerDependencyTree,
 	npmOverridesFromPnpm,
 	packOfflineDependency,
 	registry,
 	resolveSdkAdapterConsumerPeers,
 	resolveSdkConsumerPeers,
+	sdkConsumerNpmInstallArgv,
+	sdkConsumerPackageJson,
 	sdkInstallTimeout,
 	verifyCliProvenance,
 	verifyCliSdkArtifacts,
@@ -79,6 +83,89 @@ test("SDK consumer direct installs match npm overrides for workspace-pinned peer
 				overrides[name],
 				`npm install ${spec} would EOVERRIDE against consumer overrides[${name}]`,
 			);
+	}
+});
+
+test("SDK consumer npm ls rejects caret peers saved without --save-exact", async () => {
+	const root = await mkdtemp(join(tmpdir(), "hobo-sdk-eoverride-"));
+	try {
+		const consumer = join(root, "consumer");
+		const cache = join(root, "npm-cache");
+		const userConfig = join(root, "user.npmrc");
+		const globalConfig = join(root, "global.npmrc");
+		await mkdir(consumer);
+		await mkdir(cache);
+		await writeFile(userConfig, "");
+		await writeFile(globalConfig, "");
+		await writeFile(
+			join(consumer, "package.json"),
+			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
+		);
+		const npmConfig = [
+			"--registry=https://registry.npmjs.org",
+			`--cache=${cache}`,
+			`--userconfig=${userConfig}`,
+			`--globalconfig=${globalConfig}`,
+		];
+		const env = isolatedProcessEnv();
+		const peers = resolveSdkConsumerPeers(REPO_ROOT);
+		await new Promise<void>((resolve, reject) => {
+			execFile(
+				"npm",
+				[
+					"install",
+					"--ignore-scripts",
+					"--no-audit",
+					"--no-fund",
+					...npmConfig,
+					...peers,
+				],
+				{
+					cwd: consumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: sdkInstallTimeout(process.env),
+				},
+				(error) => (error ? reject(error) : resolve()),
+			);
+		});
+		const saved = JSON.parse(
+			readFileSync(join(consumer, "package.json"), "utf8"),
+		) as { dependencies: Record<string, string> };
+		assert.equal(saved.dependencies["@types/react"], "^19.3.4");
+		assert.equal(saved.dependencies.react, "^19.3.1");
+		await assert.rejects(
+			listSdkConsumerDependencyTree(consumer, npmConfig, env),
+			/EOVERRIDE|conflicts with direct dependency/i,
+		);
+
+		const exactConsumer = join(root, "consumer-exact");
+		await mkdir(exactConsumer);
+		await writeFile(
+			join(exactConsumer, "package.json"),
+			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
+		);
+		await new Promise<void>((resolve, reject) => {
+			execFile(
+				"npm",
+				sdkConsumerNpmInstallArgv(npmConfig, peers),
+				{
+					cwd: exactConsumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: sdkInstallTimeout(process.env),
+				},
+				(error) => (error ? reject(error) : resolve()),
+			);
+		});
+		const exactSaved = JSON.parse(
+			readFileSync(join(exactConsumer, "package.json"), "utf8"),
+		) as { dependencies: Record<string, string> };
+		assert.equal(exactSaved.dependencies["@types/react"], "19.3.4");
+		assert.equal(exactSaved.dependencies.react, "19.3.1");
+		await listSdkConsumerDependencyTree(exactConsumer, npmConfig, env);
+	} finally {
+		await rm(root, { recursive: true, force: true });
 	}
 });
 
