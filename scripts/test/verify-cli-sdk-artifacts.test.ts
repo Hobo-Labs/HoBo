@@ -5,26 +5,27 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { z } from "zod";
 import { parseLockfile } from "../lib/pnpm-lockfile.mts";
-import { readWorkspaceMap } from "../lib/workspace-packages.mts";
 import { distributionNames } from "../release/distributions.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 import {
+	allowlistedHoistedEffectNpmLsProblem,
 	assertCompleteSdkManifest,
 	checkDependencyProtocols,
 	isolatedProcessEnv,
 	listSdkConsumerDependencyTree,
-	npmOverridesFromPnpm,
 	packOfflineDependency,
 	registry,
 	resolveSdkAdapterConsumerPeers,
+	resolveSdkConsumerEffectVersion,
 	resolveSdkConsumerPeers,
 	sdkConsumerNpmInstallArgv,
+	sdkConsumerOverrides,
 	sdkConsumerPackageJson,
 	sdkInstallTimeout,
 	verifyCliProvenance,
@@ -69,9 +70,7 @@ test("the lockfile holds every peer version the offline SDK consumer installs", 
 });
 
 test("SDK consumer direct installs match npm overrides for workspace-pinned peers", () => {
-	const overrides = npmOverridesFromPnpm(
-		readWorkspaceMap(REPO_ROOT, "overrides"),
-	);
+	const overrides = sdkConsumerOverrides(REPO_ROOT);
 	for (const spec of resolveSdkConsumerPeers(REPO_ROOT)) {
 		const at = spec.lastIndexOf("@");
 		assert.ok(at > 0, spec);
@@ -83,6 +82,109 @@ test("SDK consumer direct installs match npm overrides for workspace-pinned peer
 				overrides[name],
 				`npm install ${spec} would EOVERRIDE against consumer overrides[${name}]`,
 			);
+	}
+});
+
+test("SDK consumer overrides pin hoisted effect for distilled.cloud peer ranges", () => {
+	const effect = resolveSdkConsumerEffectVersion(REPO_ROOT);
+	const overrides = sdkConsumerOverrides(REPO_ROOT);
+	assert.equal(overrides.effect, effect);
+	assert.equal(overrides["effect@~4.1.7"], effect);
+	assert.equal(overrides["effect@~4.2.0"], effect);
+});
+
+test("SDK consumer npm ls allowlists the hoisted effect ELSPROBLEMS line", () => {
+	const consumer = join(tmpdir(), "consumer");
+	const effect = "4.2.1";
+	assert.equal(
+		allowlistedHoistedEffectNpmLsProblem(consumer, effect),
+		`invalid: effect@${effect} ${resolve(consumer, "node_modules/effect")}`,
+	);
+});
+
+test("SDK consumer npm ls accepts hoisted effect with top-level override", async () => {
+	const effect = resolveSdkConsumerEffectVersion(REPO_ROOT);
+	const root = await mkdtemp(join(tmpdir(), "hobo-sdk-effect-peer-"));
+	try {
+		const cache = join(root, "npm-cache");
+		const packDir = join(root, "pack");
+		const userConfig = join(root, "user.npmrc");
+		const globalConfig = join(root, "global.npmrc");
+		await mkdir(cache);
+		await mkdir(packDir);
+		await writeFile(userConfig, "");
+		await writeFile(globalConfig, "");
+		const sdkDir = join(packDir, "fake-sdk");
+		await mkdir(sdkDir);
+		await writeFile(
+			join(sdkDir, "package.json"),
+			JSON.stringify({
+				name: "@hobo-labs/fake-sdk-effect",
+				version: "1.0.0",
+				dependencies: { effect },
+			}),
+		);
+		const packed = JSON.parse(
+			execFileSync(
+				"npm",
+				[
+					"pack",
+					"--json",
+					"--ignore-scripts",
+					"--offline",
+					"--pack-destination",
+					packDir,
+				],
+				{ cwd: sdkDir, encoding: "utf8" },
+			),
+		) as Array<{ filename: string }>;
+		const archive = join(packDir, packed[0]?.filename ?? "");
+		const consumer = join(root, "consumer");
+		await mkdir(consumer);
+		await writeFile(
+			join(consumer, "package.json"),
+			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
+		);
+		const npmConfig = [
+			"--registry=https://registry.npmjs.org",
+			`--cache=${cache}`,
+			`--userconfig=${userConfig}`,
+			`--globalconfig=${globalConfig}`,
+		];
+		const env = isolatedProcessEnv();
+		await new Promise<void>((resolve, reject) => {
+			execFile(
+				"npm",
+				sdkConsumerNpmInstallArgv(npmConfig, [
+					archive,
+					"@distilled.cloud/core@1.0.0-rc.23",
+					`effect@${effect}`,
+				]),
+				{
+					cwd: consumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: sdkInstallTimeout(process.env),
+				},
+				(error) => (error ? reject(error) : resolve()),
+			);
+		});
+		const tree = JSON.parse(
+			execFileSync("npm", ["ls", "--all", "--json", ...npmConfig], {
+				cwd: consumer,
+				encoding: "utf8",
+			}),
+		) as {
+			dependencies?: {
+				effect?: { version?: string; invalid?: string; overridden?: boolean };
+			};
+		};
+		assert.equal(tree.dependencies?.effect?.version, effect);
+		assert.equal(tree.dependencies?.effect?.invalid, undefined);
+		assert.equal(tree.dependencies?.effect?.overridden, true);
+		await listSdkConsumerDependencyTree(consumer, npmConfig, env);
+	} finally {
+		await rm(root, { recursive: true, force: true });
 	}
 });
 
