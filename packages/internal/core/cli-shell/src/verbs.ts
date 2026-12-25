@@ -689,7 +689,7 @@ Usage:
 Role: ${verb.role}
 ${statusLine}
 Scaffold an offline SDK program with checked-in generated bindings.
-Starters: starter.cli.api (default), starter.cli.todo, starter.cli.agent, starter.cli.fullstack.
+Starters: starter.cli.api (default), starter.cli.agent, starter.cli.fullstack.
 A unique short name from the catalog can also select a starter.
 
 Example:
