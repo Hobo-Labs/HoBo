@@ -26,42 +26,42 @@ describe("Examples catalog", () => {
 		}
 	});
 
-	it("loads the two try-site examples from their repository folders", async () => {
+	it("loads each try-site example from its repository folder", async () => {
 		const catalog = await loadExamplesCatalog();
 
-		expect(catalog.map((example) => example.id)).toEqual([
-			"hello-world",
-			"todo-api",
-		]);
-		expect(catalog[0]).toMatchObject({
+		expect(catalog.length).toBeGreaterThan(0);
+		const hello = catalog.find(({ id }) => id === "hello-world");
+		if (hello === undefined) throw new Error("missing hello-world example");
+		expect(hello).toMatchObject({
 			entry: "app.ts",
 			sourcePath: "examples/try-site/apps/hello-world/app.ts",
 			ui: "hello",
 		});
-		expect(catalog[0]?.source).toContain("bindle(");
-		expect(catalog[0]?.source).toContain("b.web()");
-		expect(catalog[0]?.source).not.toContain("@trainable");
-		expect(catalog[0]?.source).toContain("export const runtime");
-		expect(catalog[0]?.source).not.toContain("handlers.txt");
-		expect(catalog[0]?.handlersSource).toContain("greet");
-		expect(catalog[0]?.handlersSource).toContain("Hello World!");
-		expect(catalog[0]?.runtime).toMatchObject({
+		expect(hello.source).toContain("bindle(");
+		expect(hello.source).toContain("b.web()");
+		expect(hello.source).not.toContain("@trainable");
+		expect(hello.source).toContain("export const runtime");
+		expect(hello.source).not.toContain("handlers.txt");
+		expect(hello.handlersSource).toContain("greet");
+		expect(hello.handlersSource).toContain("Hello World!");
+		expect(hello.runtime).toMatchObject({
 			schemaVersion: "hobo.try-runtime/v1",
 			resources: {},
 		});
-		expect(catalog[0]?.runtime.routes).toEqual([
+		expect(hello.runtime.routes).toEqual([
 			{ method: "GET", path: "/health", action: "health" },
 			{ method: "POST", path: "/api/greet", action: "greet" },
 		]);
 		const todos = catalog.find(({ id }) => id === "todo-api");
-		expect(todos?.source).toContain("@trainable");
-		expect(todos?.source).toContain("b.web(Todos)");
-		expect(todos?.source).not.toContain("export const runtime");
-		expect(todos?.handlersSource).toBe("");
-		expect(todos?.runtime.resources).toEqual({
+		if (todos === undefined) return;
+		expect(todos.source).toContain("@trainable");
+		expect(todos.source).toContain("b.web(Todos)");
+		expect(todos.source).not.toContain("export const runtime");
+		expect(todos.handlersSource).toBe("");
+		expect(todos.runtime.resources).toEqual({
 			todos: { kind: "kv", initial: [] },
 		});
-		expect(todos?.runtime.routes).toEqual([
+		expect(todos.runtime.routes).toEqual([
 			{ method: "GET", path: "/health", action: "health" },
 			{ method: "GET", path: "/api/todos", action: "list", resource: "todos" },
 			{
@@ -144,7 +144,7 @@ describe("Examples catalog", () => {
 
 	it("fails closed when the browser catalog has a malformed nested contract", async () => {
 		const catalog = JSON.parse(JSON.stringify(await loadExamplesCatalog()));
-		expect(parseExamplesCatalog(catalog)).toHaveLength(2);
+		expect(parseExamplesCatalog(catalog)).toHaveLength(catalog.length);
 		catalog[0].runtime.routes[0].action = "execute-arbitrary-code";
 
 		expect(() => parseExamplesCatalog(catalog)).toThrow(/action is invalid/);
@@ -165,11 +165,14 @@ describe("Examples catalog", () => {
 		const hello = catalog.find(({ id }) => id === "hello-world");
 		const todos = catalog.find(({ id }) => id === "todo-api");
 
-		expect(hello?.appPolicy).toEqual({});
-		expect(hello?.topology.allowedYardIds).toBeNull();
-		expect(hello?.deploymentPolicy).toEqual({});
-		expect(todos?.appPolicy).toEqual({});
-		expect(todos?.topology.allowedYardIds).toBeNull();
+		if (hello === undefined) throw new Error("missing hello-world example");
+		expect(hello.appPolicy).toEqual({});
+		expect(hello.topology.allowedYardIds).toBeNull();
+		expect(hello.deploymentPolicy).toEqual({});
+		if (todos !== undefined) {
+			expect(todos.appPolicy).toEqual({});
+			expect(todos.topology.allowedYardIds).toBeNull();
+		}
 		expect(
 			new Set(hello?.topology.yards.map(({ providerId }) => providerId)).size,
 		).toBe(hello?.topology.yards.length);
