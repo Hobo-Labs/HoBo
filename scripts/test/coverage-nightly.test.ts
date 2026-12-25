@@ -114,7 +114,9 @@ bash() { echo chromium; }`;
 	it("merges only a complete set of reports and passes on a missed floor's exit code", () => {
 		assert.deepEqual(lane(8, every), {
 			status: 0,
-			commands: ["run test:coverage --merge-reports=.tmp/coverage-reports"],
+			commands: [
+				"run test:coverage --merge-reports=.tmp/coverage-reports --reporter=dot --silent",
+			],
 		});
 		assert.equal(lane(8, every, 1).status, 1);
 		for (const missing of every)
