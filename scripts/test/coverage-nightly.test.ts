@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -131,6 +132,19 @@ bash() { echo chromium; }`;
 });
 
 describe("the coverage floors", () => {
+	it("keeps stand-in provider conformance suites on the nightly shard", () => {
+		const suite = join(
+			root,
+			"packages/internal/providers/cloud/netlify/test/anonymous-site-live-conformance.test.ts",
+		);
+		assert.ok(existsSync(suite));
+		assert.doesNotMatch(
+			suite,
+			/\/test\/live-[^/]+\.test\.ts$/u,
+			"vitest.coverage.config.ts excludes **/test/live-*.test.ts from this lane",
+		);
+	});
+
 	const measured = "scripts/lib/read-stdin.mts";
 	function measure(...args: readonly string[]) {
 		return spawnSync(
