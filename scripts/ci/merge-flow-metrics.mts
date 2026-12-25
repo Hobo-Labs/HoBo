@@ -190,8 +190,14 @@ export type MergeFlowMetrics = Readonly<{
 	ci: Readonly<{
 		runs: number;
 		stackLayerRuns: number;
+		mergeGroupRunWall: Distribution;
 		cancelledByEvent: Readonly<EventCounts>;
 		skippedByEvent: Readonly<EventCounts>;
+	}>;
+	queueDwell: Readonly<{
+		waitBeforeRun: Distribution;
+		mergeGroupCi: Distribution;
+		afterCiBeforeMerge: Distribution;
 	}>;
 }>;
 
@@ -407,6 +413,29 @@ function headSince(
 		.reduce(later, queuedAt);
 }
 
+export function queueDwellParts(
+	recorded: Recorded,
+	pull: LandedPull,
+): Readonly<{ wait: number; ci: number; after: number }> | undefined {
+	if (pull.queuedAt === null) return undefined;
+	const successful = queueRunsSince(recorded, pull.number, pull.queuedAt)
+		.filter(
+			(run) =>
+				run.conclusion === "success" &&
+				run.completedAt !== undefined &&
+				ms(run.completedAt) <= ms(pull.mergedAt),
+		)
+		.sort((left, right) => ms(left.createdAt) - ms(right.createdAt));
+	const first = successful[0];
+	const last = successful.at(-1);
+	if (first === undefined || last?.completedAt === undefined) return undefined;
+	return {
+		wait: minutesBetween(pull.queuedAt, first.createdAt),
+		ci: minutesBetween(first.createdAt, last.completedAt),
+		after: minutesBetween(last.completedAt, pull.mergedAt),
+	};
+}
+
 function greenSince(
 	recorded: Recorded,
 	number: number,
@@ -594,9 +623,31 @@ export function computeMetrics(
 			stackLayerRuns: recorded.runs.filter((run) =>
 				run.baseRefs.some((base) => base !== MAIN_BRANCH),
 			).length,
+			mergeGroupRunWall: distribution(
+				recorded.runs.flatMap((run) =>
+					run.event === "merge_group" &&
+					run.conclusion === "success" &&
+					run.completedAt !== undefined &&
+					ms(run.createdAt) >= ms(recorded.windowStart) &&
+					ms(run.completedAt) <= ms(recorded.windowEnd)
+						? [minutesBetween(run.createdAt, run.completedAt)]
+						: [],
+				),
+			),
 			cancelledByEvent: countBy(recorded.runs, "cancelled"),
 			skippedByEvent: countBy(recorded.runs, "skipped"),
 		},
+		queueDwell: (() => {
+			const parts = landed.flatMap((pull) => {
+				const breakdown = queueDwellParts(recorded, pull);
+				return breakdown ? [breakdown] : [];
+			});
+			return {
+				waitBeforeRun: distribution(parts.map((part) => part.wait)),
+				mergeGroupCi: distribution(parts.map((part) => part.ci)),
+				afterCiBeforeMerge: distribution(parts.map((part) => part.after)),
+			};
+		})(),
 	};
 }
 
@@ -677,9 +728,11 @@ export function signalM3(
 	metrics: MergeFlowMetrics,
 	thresholds: Thresholds,
 ): SignalResult {
-	const { queueTime, removals } = metrics;
+	const { queueTime, queueDwell, ci, removals } = metrics;
 	const evidence = [
 		`queue time median ${queueTime.medianMinutes ?? "n/a"} min, p90 ${queueTime.p90Minutes ?? "n/a"} min over ${plural(queueTime.count, "landing")}`,
+		`where queue time goes (matched landings): wait before first merge_group run p90 ${minutes(queueDwell.waitBeforeRun.p90Minutes)}, merge_group CI p90 ${minutes(queueDwell.mergeGroupCi.p90Minutes)}, after green before merged p90 ${minutes(queueDwell.afterCiBeforeMerge.p90Minutes)}`,
+		`merge_group workflow wall p90 ${minutes(ci.mergeGroupRunWall.p90Minutes)} over ${plural(ci.mergeGroupRunWall.count, "successful run")} in the window`,
 		`left the queue: ${removals.merged} landed on main, ${removals.folded} merged into a stack branch, ${removals.evicted} evicted by the queue, ${removals.dequeued} removed by a person`,
 	];
 	if (queueTime.p90Minutes === null)
@@ -832,7 +885,8 @@ export function renderReport(report: MergeFlowReport): string {
 	if (report.failure) lines.push("", `**Failed:** ${report.failure}`);
 	const metrics = report.metrics;
 	if (metrics) {
-		const { gaps, leadTime, queueTime, removals, stacks, ci } = metrics;
+		const { gaps, leadTime, queueTime, queueDwell, removals, stacks, ci } =
+			metrics;
 		lines.push(
 			"",
 			"| Metric | Value |",
@@ -842,6 +896,9 @@ export function renderReport(report: MergeFlowReport): string {
 			`| Gaps over ${report.thresholds.slowGapMinutes} min | ${gaps.slowCount}, ${gaps.slowTotalMinutes} min in all |`,
 			`| Lead time (ready to merged) | median ${minutes(leadTime.medianMinutes)}, p90 ${minutes(leadTime.p90Minutes)} |`,
 			`| Merge queue time | median ${minutes(queueTime.medianMinutes)}, p90 ${minutes(queueTime.p90Minutes)} over ${queueTime.count} |`,
+			`| Queue wait before merge_group | median ${minutes(queueDwell.waitBeforeRun.medianMinutes)}, p90 ${minutes(queueDwell.waitBeforeRun.p90Minutes)} over ${queueDwell.waitBeforeRun.count} |`,
+			`| merge_group CI on matched landings | median ${minutes(queueDwell.mergeGroupCi.medianMinutes)}, p90 ${minutes(queueDwell.mergeGroupCi.p90Minutes)} |`,
+			`| merge_group run wall clock | median ${minutes(ci.mergeGroupRunWall.medianMinutes)}, p90 ${minutes(ci.mergeGroupRunWall.p90Minutes)} over ${ci.mergeGroupRunWall.count} |`,
 			`| Queue entries without a run | ${metrics.runlessEntries.length === 0 ? "none" : metrics.runlessEntries.map((entry) => `#${entry.number} (${entry.waitedMinutes} min)`).join(", ")} |`,
 			`| Queue removals | ${removals.merged} landed, ${removals.folded} merged into a stack branch, ${removals.evicted} evicted, ${removals.dequeued} removed by a person |`,
 			`| Open stacks | ${stacks.count}${stacks.deepest ? `; deepest #${stacks.deepest.bottom}: ${stacks.deepest.layers} layers, oldest layer #${stacks.deepest.oldestLayer} ${stacks.deepest.oldestLayerAgeHours} h` : ""} |`,

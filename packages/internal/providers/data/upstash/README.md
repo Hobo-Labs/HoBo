@@ -80,15 +80,15 @@ deployed or failure-independent quorum.
 
 | Aspect | Value | Source | Checked |
 |---|---|---|---|
-| Creation | `POST https://upstash.com/start-redis` | [start-redis](https://upstash.com/start-redis) | 2026-08-08 |
-| Signup required | No | [getstarted](https://upstash.com/docs/redis/sdks/ts/getstarted) | 2026-08-08 |
-| Cost | Free, on the provider's own allowance | same | 2026-08-08 |
-| Response | `text/markdown` — credentials embedded in a quickstart | [start-redis](https://upstash.com/start-redis) | 2026-08-08 |
-| Idempotency | `Idempotency-Key: <uuidv4>`, and the key **becomes** the database id | same | 2026-08-08 |
-| Lifetime unclaimed | ~72 hours; the response states a calendar date | [announcement](https://upstash.com/blog/redis-database-for-agents) | 2026-08-08 |
-| Claim | Open the console URL and attach it to your Upstash account | same | 2026-08-08 |
+| Creation | `POST https://upstash.com/start-redis` | [start-redis](https://upstash.com/start-redis) | 2026-12-25 |
+| Signup required | No | [getstarted](https://upstash.com/docs/redis/sdks/ts/getstarted) | 2026-12-25 |
+| Cost | Free, on the provider's own allowance | same | 2026-12-25 |
+| Response | `text/markdown` — credentials embedded in a quickstart | [start-redis](https://upstash.com/start-redis) | 2026-12-25 |
+| Idempotency | `Idempotency-Key: <uuidv4>`, and the key **becomes** the database id | same | 2026-12-25 |
+| Lifetime unclaimed | ~72 hours; the response states a calendar date | [announcement](https://upstash.com/blog/redis-database-for-agents) | 2026-12-25 |
+| Claim | Open the console URL and attach it to your Upstash account | same | 2026-12-25 |
 | Access while unclaimed | "anyone with it's ID can claim, view or edit its data", so the database ID is a secret | [announcement](https://upstash.com/blog/redis-database-for-agents) | no human check of this sentence recorded |
-| Data plane | Upstash Redis REST: `https://<host>.upstash.io` and a bearer token | [getstarted](https://upstash.com/docs/redis/sdks/ts/getstarted) | 2026-08-08 |
+| Data plane | Upstash Redis REST: `https://<host>.upstash.io` and a bearer token | [getstarted](https://upstash.com/docs/redis/sdks/ts/getstarted) | 2026-12-25 |
 | REST wire format | JSON command array in; `{result}` or `{error}` out; 400 for a failed command | [REST API](https://upstash.com/docs/redis/features/restapi) | no human check recorded |
 
 ### Facts that could not be verified
@@ -267,7 +267,7 @@ asserts a `PROFILE_INCOMPATIBLE` rejection for all four.
 ## Conformance: what is and is not claimed
 
 `conformance: "pass"` against
-`…/kv.redis-compatible/v1#upstash.temporary-redis@offline-reference-store@2026-08-08`.
+`…/kv.redis-compatible/v1#upstash.temporary-redis@offline-reference-store@2026-12-25`.
 
 Read the ref: **the adapter was measured, Upstash was not.** `test/conformance.test.ts`
 runs the full `kv.redis-compatible/v1` suite through the real
