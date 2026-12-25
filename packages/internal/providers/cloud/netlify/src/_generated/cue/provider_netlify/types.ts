@@ -32,7 +32,7 @@ export type NetlifyApiHost = "api.netlify.com"
 export type NetlifyClaimHost = "app.netlify.com"
 /**
  * Documented: "You have one hour to claim ownership of the deployed project…
- * After one hour, unclaimed projects are removed." (checked 2026-08-08)
+ * After one hour, unclaimed projects are removed." (checked 2026-12-25)
  */
 export type AnonymousClaimWindowMs = 3600000
 /**
