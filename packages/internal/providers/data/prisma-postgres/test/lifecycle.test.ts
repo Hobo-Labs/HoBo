@@ -156,7 +156,7 @@ describe("observe", () => {
 					claimUrl:
 						"https://create-db.prisma.io/claim?projectID=proj_fake000000000000",
 					region: "us-east-1",
-					name: "2026-08-08T13:00:00.000Z",
+					name: "2026-12-25T13:00:00.000Z",
 					deletionDateIso: "2026-08-09T13:00:00.000Z",
 					deletionDateMs: Date.parse("2026-08-09T13:00:00.000Z"),
 					host: "db.prisma.io",
