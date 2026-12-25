@@ -390,6 +390,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   40–48 seconds; the 64-project pricing install took 20–26 seconds. The
   pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
   packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
+  Its `downloads` hosts include Docker Hub’s S3 blob CDN when `apps/site`
+  prebuild fetches a digest-pinned BusyBox layer through the registry API.
   It adds `@hobo/schema-tools` when an affected package’s build, check or test
   script runs it, as a `test:schema` script does;
   a whole-workspace affected plan keeps the full install. Two workspaces that
