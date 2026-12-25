@@ -22,7 +22,7 @@ import { NetlifyProviderError } from "./provider-errors.js";
 /**
  * The pinned CLI build this driver is written against.
  *
- * Source: https://registry.npmjs.org/netlify-cli/latest (checked 2026-08-08;
+ * Source: https://registry.npmjs.org/netlify-cli/latest (checked 2026-12-25;
  * 27.1.1 published 2026-08-07). Bumping this is a contract change: re-read the
  * `--json` output shape before changing it.
  */
@@ -177,7 +177,7 @@ export type AnonymousDeployArgvInput = {
  * (`web.static/v1`), so there is nothing to build, and running a build would
  * execute repository-authored commands on this path.
  *
- * Flags per the official CLI reference (checked 2026-08-08):
+ * Flags per the official CLI reference (checked 2026-12-25):
  * https://cli.netlify.com/commands/deploy/ — `--allow-anonymous`, `--json`,
  * `--dir`, `--no-build`, `--site-name`, `--message`.
  */

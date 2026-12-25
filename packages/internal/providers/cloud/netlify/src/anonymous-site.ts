@@ -173,7 +173,7 @@ export function createNetlifyAnonymousSiteDriver(
 ): AnonymousSiteDriver {
 	const producerEvidenceRef =
 		options.producerEvidenceRef ??
-		"hobo.evidence/provider-netlify/anonymous-static-site@2026-08-08";
+		"hobo.evidence/provider-netlify/anonymous-static-site@2026-12-25";
 
 	function requireClient(operation: string): NetlifyClient {
 		if (options.client === undefined) {

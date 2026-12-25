@@ -33,7 +33,7 @@ package provider_netlify
 #NetlifyClaimHost: "app.netlify.com"
 
 // Documented: "You have one hour to claim ownership of the deployed project…
-// After one hour, unclaimed projects are removed." (checked 2026-08-08)
+// After one hour, unclaimed projects are removed." (checked 2026-12-25)
 #AnonymousClaimWindowMs: 3600000
 
 // The CLI build this adapter parses `--json` output from. Bumping the pinned
