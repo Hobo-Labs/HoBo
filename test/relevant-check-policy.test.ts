@@ -794,9 +794,9 @@ test("the CI parity features run in their own lane, not the behavior lane", () =
 	);
 });
 
-test("pattern-catalog starter Gherkin is fixture data, not the repo behavior lane", () => {
+test("pattern-catalog atom Gherkin is fixture data, not the repo behavior lane", () => {
 	const { checks } = plan([
-		"packages/internal/core/patterns/patterns/starter/cli/todo/project/features/visual.feature",
+		"packages/internal/core/patterns/atoms/openfeature.flag/features/flag.feature",
 	]);
 	assert.equal(checks.some(isBehaviorLane), false);
 });
