@@ -17,8 +17,8 @@ a host needs. It shares dispatch, rendering and the canonical verb registry with
 this package as the shell/factories dependency, not as a second product CLI.
 
 `hobo new my-app --template starter.cli.api` scaffolds the API starter from
-the `@hobo/patterns` catalog. The other IDs are `starter.cli.todo`,
-`starter.cli.agent` and `starter.cli.fullstack`. An omitted selector uses
+the `@hobo/patterns` catalog. The other IDs are `starter.cli.agent` and
+`starter.cli.fullstack`. An omitted selector uses
 `starter.cli.api`. A short name such as `api` resolves only when one catalog
 manifest declares it. Scaffold metadata and receipts always record the full ID.
 The scaffold validation tests run the generated project's own `node --test` and
