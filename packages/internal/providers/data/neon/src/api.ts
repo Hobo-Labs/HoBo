@@ -2,7 +2,7 @@
  * Parse-don't-validate boundary for the claimable-database REST responses.
  *
  * Source of truth: https://neon.com/docs/reference/claimable-postgres
- * (checked 2026-08-08). Every field the driver relies on is checked here once;
+ * (checked 2026-12-25). Every field the driver relies on is checked here once;
  * downstream code sees {@link NeonDatabaseResponse} and never a bag of unknowns.
  */
 
