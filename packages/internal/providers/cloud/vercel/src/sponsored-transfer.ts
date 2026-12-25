@@ -100,11 +100,6 @@ export const SPONSORED_PROJECT_TRANSFER_SOURCES: readonly VerifiedSourceRef[] =
  */
 export const PROJECT_TRANSFER_CODE_TTL_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Marketplace providers Vercel documents as supporting resource transfer with a
- * claim. Verified 2026-12-25 — the docs name three, not one, so recording only
- * Prisma here would understate the surface.
- */
 export const RESOURCE_TRANSFER_CAPABLE_MARKETPLACE_PROVIDERS = Object.freeze([
 	"neon",
 	"prisma",
