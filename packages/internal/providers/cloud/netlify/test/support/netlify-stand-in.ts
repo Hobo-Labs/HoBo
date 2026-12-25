@@ -21,7 +21,7 @@ import {
 } from "./pact-live-run.js";
 
 const HOUR = 3_600_000;
-const START = Date.UTC(2026, 7, 9, 12, 0, 0);
+const START = Date.UTC(2026, 11, 25, 12, 0, 0);
 const OWNER_TOKEN = "FAKE-owner-token";
 const PASSWORD = "FAKE-visitor-password";
 const OWNER_TEAM = "FAKE-team-owner";
