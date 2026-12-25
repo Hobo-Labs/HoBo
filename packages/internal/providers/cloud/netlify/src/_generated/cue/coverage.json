@@ -117,60 +117,60 @@
     {
       "name": "AnonymousClaimWindowMs",
       "file": "provider_netlify.cue",
-      "line": 37,
+      "line": 35,
       "supported": true
     },
     {
       "name": "NetlifyCliPackageSpec",
       "file": "provider_netlify.cue",
-      "line": 41,
+      "line": 39,
       "supported": true
     },
     {
       "name": "ExpirySource",
       "file": "provider_netlify.cue",
-      "line": 43,
+      "line": 41,
       "supported": true
     },
     {
       "name": "AnonymousClaimObservedStatus",
       "file": "provider_netlify.cue",
-      "line": 45,
+      "line": 43,
       "supported": true
     },
     {
       "name": "NetlifySourceRef",
       "file": "provider_netlify.cue",
-      "line": 49,
+      "line": 47,
       "supported": true
     },
     {
       "name": "NetlifyCliInvocationRecord",
       "file": "provider_netlify.cue",
-      "line": 55,
+      "line": 53,
       "supported": true
     },
     {
       "name": "AnonymousDeployFactsRecord",
       "file": "provider_netlify.cue",
-      "line": 73,
+      "line": 71,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_netlify.cue:88:2"
+          "at": "provider_netlify.cue:86:2"
         }
       ]
     },
     {
       "name": "AnonymousSiteRecord",
       "file": "provider_netlify.cue",
-      "line": 92,
+      "line": 90,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_netlify.cue:88:2",
+          "at": "provider_netlify.cue:86:2",
           "via": "#AnonymousDeployFactsRecord"
         }
       ]
@@ -178,41 +178,41 @@
     {
       "name": "NetlifySiteOwnershipSignalRecord",
       "file": "provider_netlify.cue",
-      "line": 108,
+      "line": 106,
       "supported": true
     },
     {
       "name": "SiteOwnershipVerificationRecord",
       "file": "provider_netlify.cue",
-      "line": 117,
+      "line": 115,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_netlify.cue:128:2"
+          "at": "provider_netlify.cue:126:2"
         },
         {
           "construct": "hidden-field",
-          "at": "provider_netlify.cue:130:2"
+          "at": "provider_netlify.cue:128:2"
         }
       ]
     },
     {
       "name": "AnonymousClaimItemRecord",
       "file": "provider_netlify.cue",
-      "line": 133,
+      "line": 131,
       "supported": true
     },
     {
       "name": "AnonymousClaimPlanRecord",
       "file": "provider_netlify.cue",
-      "line": 152,
+      "line": 150,
       "supported": true
     },
     {
       "name": "AnonymousSiteReceiptRecord",
       "file": "provider_netlify.cue",
-      "line": 169,
+      "line": 167,
       "supported": true
     }
   ]

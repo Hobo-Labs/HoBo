@@ -54,13 +54,13 @@ describe("parseStartRedisResponse", () => {
 	it("records the provider's own expiry rather than computing one", () => {
 		const parsed = parseStartRedisResponse(VALID_PAYLOAD);
 
-		assert.equal(parsed.expiresOn, "2026-08-11");
+		assert.equal(parsed.expiresOn, "2026-12-28");
 		assert.equal(parsed.statedTtlDays, 3);
-		assert.equal(parsed.expiresRaw, "2026-08-11 (3 days from creation).");
+		assert.equal(parsed.expiresRaw, "2026-12-28 (3 days from creation).");
 		// Start of the stated day: the provider names a date, not an instant,
 		// and treating a lease as over early is the cheap mistake.
 		assert.equal(parsed.expiresAtMs, FIXTURE_EXPIRES_AT_MS);
-		assert.equal(parsed.expiresAtIso, "2026-08-11T00:00:00.000Z");
+		assert.equal(parsed.expiresAtIso, "2026-12-28T00:00:00.000Z");
 	});
 
 	it("refuses a document that does not open with the expected heading", () => {
@@ -151,12 +151,12 @@ describe("parseStartRedisResponse", () => {
 
 	it("refuses an expiry that is not the documented shape", () => {
 		const error = expectContractChange(
-			VALID_PAYLOAD.replace("2026-08-11 (3 days from creation).", "soon"),
+			VALID_PAYLOAD.replace("2026-12-28 (3 days from creation).", "soon"),
 		);
 		assert.match(error.message, /Expires field does not match/u);
 	});
 	it("rejects impossible calendar dates rather than normalizing a longer lease", () => {
-		expectContractChange(VALID_PAYLOAD.replace("2026-08-11", "2026-02-30"));
+		expectContractChange(VALID_PAYLOAD.replace("2026-12-28", "2026-02-30"));
 		expectContractChange(
 			VALID_PAYLOAD.replace("3 days from creation", "0 days from creation"),
 		);
