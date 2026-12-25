@@ -676,6 +676,47 @@ const SDK_CONSUMER_PEER_PINNED_VERSIONS: Readonly<Record<string, string>> =
 		vitest: "5.1.2",
 	});
 
+export function sdkConsumerPackageJson(workspace: string) {
+	return {
+		name: "cli-sdk-consumer",
+		overrides: {
+			...npmOverridesFromPnpm(readWorkspaceMap(workspace, "overrides")),
+			"effect@~4.1.7": "4.2.1",
+		},
+		version: "1.0.0",
+		private: true,
+		type: "module",
+	};
+}
+
+export function sdkConsumerNpmInstallArgv(
+	npmConfig: readonly string[],
+	installSpecs: readonly string[],
+): string[] {
+	return [
+		"install",
+		"--ignore-scripts",
+		"--no-audit",
+		"--no-fund",
+		"--save-exact",
+		...npmConfig,
+		...installSpecs,
+	];
+}
+
+export async function listSdkConsumerDependencyTree(
+	consumerDir: string,
+	npmConfig: readonly string[],
+	env: NodeJS.ProcessEnv,
+): Promise<void> {
+	await exec("npm", ["ls", "--all", "--json", ...npmConfig], {
+		cwd: consumerDir,
+		env,
+		maxBuffer: 16 * 1024 * 1024,
+		timeout: 120_000,
+	});
+}
+
 export function resolveSdkConsumerPeers(workspace: string): readonly string[] {
 	const overrides = npmOverridesFromPnpm(
 		readWorkspaceMap(workspace, "overrides"),
@@ -748,16 +789,7 @@ export async function verifyCliSdkArtifacts(
 		const env = isolatedProcessEnv();
 		await writeFile(
 			join(consumer, "package.json"),
-			JSON.stringify({
-				name: "cli-sdk-consumer",
-				overrides: {
-					...npmOverridesFromPnpm(readWorkspaceMap(workspace, "overrides")),
-					"effect@~4.1.7": "4.2.1",
-				},
-				version: "1.0.0",
-				private: true,
-				type: "module",
-			}),
+			JSON.stringify(sdkConsumerPackageJson(workspace)),
 		);
 		const peers = [
 			...resolveSdkConsumerPeers(workspace),
@@ -779,15 +811,7 @@ export async function verifyCliSdkArtifacts(
 			];
 			await exec(
 				"npm",
-				[
-					"install",
-					"--ignore-scripts",
-					"--no-audit",
-					"--no-fund",
-					...npm,
-					...archives,
-					...peers,
-				],
+				sdkConsumerNpmInstallArgv(npm, [...archives, ...peers]),
 				{
 					cwd: consumer,
 					env,
@@ -795,12 +819,7 @@ export async function verifyCliSdkArtifacts(
 					timeout: sdkInstallTimeout(process.env),
 				},
 			);
-			await exec("npm", ["ls", "--all", "--json", ...npm], {
-				cwd: consumer,
-				env,
-				maxBuffer: 16 * 1024 * 1024,
-				timeout: 120_000,
-			});
+			await listSdkConsumerDependencyTree(consumer, npm, env);
 			await cp(
 				join(
 					dirname(fileURLToPath(import.meta.url)),
