@@ -13,7 +13,6 @@
  *
  * Every limit traces to the published supported-resources table
  * (https://developers.cloudflare.com/workers/platform/claim-deployments/,
- * re-read 2026-12-25).
  */
 import {
 	providerEvidenceExpiresAtMs,

@@ -153,7 +153,6 @@ export const CLOUDFLARE_TEMPORARY_ACCOUNT_ALLOWLIST: readonly TemporaryAccountRe
  * Corroborating: wrangler registers `--temporary` only on the commands the
  * preview token can serve — Workers, KV, D1, Hyperdrive, Queues, and certs —
  * with "Pages/R2/AI/etc. aren't" stated in the same change
- * (cloudflare/workers-sdk commit 1664d46, read 2026-12-25).
  */
 export const CLOUDFLARE_TEMPORARY_ACCOUNT_DENYLIST: readonly {
 	readonly kind: string;
