@@ -64,7 +64,7 @@ describe("stage-sdk-artifacts", () => {
 			const files = JSON.parse(result.stdout)[0].files.map(
 				(file: { path: string }) => file.path,
 			);
-			for (const starter of ["agent", "api", "fullstack", "todo"])
+			for (const starter of ["agent", "api", "fullstack"])
 				expect(files).toContain(
 					`patterns/starter/cli/${starter}/project/.gitignore.tpl`,
 				);

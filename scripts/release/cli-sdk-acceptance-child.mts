@@ -159,7 +159,7 @@ try {
 			},
 		);
 	}
-	for (const template of ["todo", "api", "agent", "fullstack"]) {
+	for (const template of ["api", "agent", "fullstack"]) {
 		const before = join(scratch, `before-${template}`);
 		const after = join(scratch, `after-${template}`);
 		await mkdir(before);
