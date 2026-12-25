@@ -7312,18 +7312,6 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../internal/core/bindles
-      '@hobo/bindles-convex':
-        specifier: workspace:*
-        version: link:../internal/providers/bindles/convex
-      '@hobo/bindles-hono':
-        specifier: workspace:*
-        version: link:../internal/providers/bindles/hono
-      '@hobo/bindles-react':
-        specifier: workspace:*
-        version: link:../internal/providers/bindles/react
-      '@hobo/bindles-wasp':
-        specifier: workspace:*
-        version: link:../internal/providers/bindles/wasp
       '@hobo/camps':
         specifier: workspace:*
         version: link:../internal/core/camps
@@ -7361,6 +7349,18 @@ importers:
         specifier: workspace:*
         version: link:../internal/core/yards
     devDependencies:
+      '@hobo/bindles-convex':
+        specifier: workspace:*
+        version: link:../internal/providers/bindles/convex
+      '@hobo/bindles-hono':
+        specifier: workspace:*
+        version: link:../internal/providers/bindles/hono
+      '@hobo/bindles-react':
+        specifier: workspace:*
+        version: link:../internal/providers/bindles/react
+      '@hobo/bindles-wasp':
+        specifier: workspace:*
+        version: link:../internal/providers/bindles/wasp
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5

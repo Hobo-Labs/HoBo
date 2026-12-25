@@ -23,10 +23,6 @@ export const distributions = [
 		name: "sdk",
 		entries: {
 			".": "@hobo/bindles",
-			"./adapters/hono": "@hobo/bindles-hono",
-			"./adapters/react": "@hobo/bindles-react",
-			"./adapters/wasp": "@hobo/bindles-wasp",
-			"./adapters/convex": "@hobo/bindles-convex",
 			"./ai": "@hobo/training-core",
 			"./ai/agents": "@hobo/agents-acp",
 			"./ai/codegen": "@hobo/codegen",
@@ -43,6 +39,26 @@ export const distributions = [
 			"./primitives/yards": "@hobo/yards/catalog",
 			"./primitives/junctions": "@hobo/junctions",
 		},
+	},
+	{
+		workspace: "@hobo/bindles-hono",
+		name: "sdk-hono",
+		entries: { ".": "@hobo/bindles-hono" },
+	},
+	{
+		workspace: "@hobo/bindles-react",
+		name: "sdk-react",
+		entries: { ".": "@hobo/bindles-react" },
+	},
+	{
+		workspace: "@hobo/bindles-wasp",
+		name: "sdk-wasp",
+		entries: { ".": "@hobo/bindles-wasp" },
+	},
+	{
+		workspace: "@hobo/bindles-convex",
+		name: "sdk-convex",
+		entries: { ".": "@hobo/bindles-convex" },
 	},
 	{
 		workspace: "@hobo/policy",
@@ -169,3 +185,10 @@ export type Distribution = (typeof distributions)[number];
 export const distributionNames = distributions.map(
 	({ workspace }) => workspace,
 );
+export const sdkAdapterWorkspaces = [
+	"@hobo/bindles-hono",
+	"@hobo/bindles-react",
+	"@hobo/bindles-wasp",
+	"@hobo/bindles-convex",
+] as const;
+export const sdkAdapterWorkspaceSet = new Set<string>(sdkAdapterWorkspaces);

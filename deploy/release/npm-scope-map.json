@@ -4,6 +4,10 @@
 	"packages": {
 		"@hobo/core": "@hobo-labs/core",
 		"@hobo/bindles": "@hobo-labs/sdk",
+		"@hobo/bindles-hono": "@hobo-labs/sdk-hono",
+		"@hobo/bindles-react": "@hobo-labs/sdk-react",
+		"@hobo/bindles-wasp": "@hobo-labs/sdk-wasp",
+		"@hobo/bindles-convex": "@hobo-labs/sdk-convex",
 		"@hobo/policy": "@hobo-labs/engine",
 		"@hobo/stations": "@hobo-labs/platform-sdk",
 		"@hobo/cli": "@hobo-labs/cli",

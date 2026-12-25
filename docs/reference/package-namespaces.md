@@ -13,11 +13,13 @@ backs ADR-0087 and gives docs, generators, and boundary lint one table to check.
 ## Directory Layout
 
 The four library workspaces use their public `@hobo-labs` names. Each import
-maps to an `index.ts` under the same path in `packages/`. For example,
-[`sdk/adapters/hono`](../../packages/sdk/adapters/hono/index.ts) wraps the
-internal `@hobo/bindles-hono` implementation. The release build reads each
-workspace's `exports` and bundles private dependencies. The workspaces stay
-private to prevent direct publication from a checkout.
+maps to an `index.ts` under the same path in `packages/`. Framework adapters such as [`@hobo/bindles-hono`](../../packages/internal/providers/bindles/hono/)
+ship as separate npm packages (`@hobo-labs/sdk-hono`, `@hobo-labs/sdk-react`, and so on).
+The core [`sdk`](../../packages/sdk/) workspace lists them as optional peers only.
+Release artifact verification installs the core SDK tarballs without React peers,
+then exercises adapter tarballs in a second consumer that installs React.
+The release build reads each workspace's `exports` and bundles private dependencies.
+The workspaces stay private to prevent direct publication from a checkout.
 
 - [SDK](../../packages/sdk/) contains application primitives, adapters, runtime contracts, AI and testing.
 - [Platform SDK](../../packages/platform-sdk/) contains providers, provisioning, runtimes and platform tests.
@@ -50,12 +52,16 @@ circular dependency.
 ## Public npm packages
 
 HoBo builds granular workspaces and combines them at release time. A package
-such as `@hobo/bindles-hono` stays internal. Consumers import the corresponding
-subpath from one of these nine packages.
+such as `@hobo/bindles-hono` stays internal. Consumers install the published
+facade packages below.
 
 | Package | Use it for |
 | --- | --- |
-| `@hobo-labs/sdk` | Define a Bindle. Use `/primitives` for Camp, Yard, Junction and Station declarations, `/runtime` for application contracts, and `/adapters/hono`, `/adapters/react`, `/adapters/wasp` or `/adapters/convex` to connect a framework. |
+| `@hobo-labs/sdk` | Define a Bindle. Use `/primitives` for Camp, Yard, Junction and Station declarations and `/runtime` for application contracts. |
+| `@hobo-labs/sdk-hono` | Connect a Hono app to a Bindle HTTP entrypoint. |
+| `@hobo-labs/sdk-react` | Stream React server-rendered HTML for a Bindle HTTP entrypoint. |
+| `@hobo-labs/sdk-wasp` | Map a Wasp web app onto Bindle `webApp` metadata. |
+| `@hobo-labs/sdk-convex` | Map a Convex web app onto Bindle `webApp` metadata. |
 | `@hobo-labs/platform-sdk` | Initialize Stations and configure infrastructure. Choose `/providers/aws`, `/providers/cloudflare` or another provider, then an execution runtime under `/runtimes`. |
 | `@hobo-labs/core` | Share provider-independent contracts and utilities. |
 | `@hobo-labs/engine` | Evaluate policy through `/policy/cedar` or `/policy/opa`, match offers and read `/pricing`. |
