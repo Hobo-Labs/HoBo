@@ -89,7 +89,7 @@ describe("parseArtifactName", () => {
 		"hobo-build",
 		"staging",
 		"main",
-		"release-2026-08-08",
+		"release-2026-12-25",
 		"acme-invoices-prod",
 	]) {
 		it(`refuses the guessable name ${JSON.stringify(guessable)}`, () => {
