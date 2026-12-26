@@ -105,6 +105,28 @@ belongs to it, and this package holds it no longer than the one call it goes
 into. It is in the create body and nowhere else — not an output, not a
 diagnostic, not a URL — and that is asserted, not asserted-about.
 
+## Which resources HoBo may change
+
+A matching name does not make a resource HoBo's. Servers, Load Balancers, Volumes and
+Storage Boxes get a `hobo-owner` label in the create call, holding the first 40
+characters of the owner's digest, beside any `desired.labels`. Before a resolver
+changes or deletes one of them it reads that label. A resource without it, or with
+another owner's, is refused with `RESOLVER_OWNERSHIP_UNPROVEN` and left as it was. To
+hand a resource to a deployment, set the label to the value the refusal names.
+
+Hetzner Object Storage
+[does not support bucket tagging](https://docs.hetzner.com/storage/object-storage/supported-actions/),
+so a bucket is proven by the id this deployment recorded, or by the exact
+generated name `hobo-<owner mark>`. The id is `<location>/<bucket>`, for example `fsn1/assets`. When a
+request pins an id and `desired.location` or the name now leads elsewhere, the resolver
+refuses it with `RESOLVER_PRODUCT_UNSUPPORTED` before any call. HoBo does not move a
+bucket: set the value back, or delete the recorded bucket first. If the answer to a bucket's create is lost before the id is
+recorded, a retry with an authored name finds the bucket and refuses it; check it and
+remove it by hand.
+
+`read` refuses an unproven resource when the request names an owner. Without an owner
+it only observes.
+
 ## Convergence, and what it costs
 
 Persisted `ref.physicalId` selects an exact provider read before mutation or deletion.
@@ -116,9 +138,8 @@ unknown/provisioning/drifting state remains unconfirmed. Mutation acknowledgemen
 remain unconfirmed until a later read. A successful DELETE request does not prove
 retirement; the durable host keeps observing until the resource is absent.
 
-Cloud Server creation stores `artifactDigest` and `ownershipRef` in native labels.
-Each SHA-256 value is split into two 32-character pieces to preserve the full value
-within label limits. Read evidence reconstructs it from provider labels, never from
+Creation stores `artifactDigest` in native labels. The SHA-256 value is split into two
+32-character pieces to preserve the full value within label limits. Read evidence reconstructs it from provider labels, never from
 the request. Labels do not establish application health: an independent probe must
 verify the served artifact. Explicit non-sensitive `userData` can bootstrap a server.
 
@@ -177,9 +198,17 @@ XML once and acts on it:
 
 | S3 code | Meaning | Result |
 |---|---|---|
-| `BucketAlreadyOwnedByYou` | another reconcile created the bucket after the check | the bucket is adopted |
+| `BucketAlreadyOwnedByYou` | this account got the bucket after the check | kept if it has the generated name, else `RESOLVER_OWNERSHIP_UNPROVEN` |
 | `BucketAlreadyExists` | another account holds the name | `RESOLVER_PROVIDER_REJECTED` |
 | any other code, or none | unknown | `RESOLVER_PROVIDER_REJECTED` |
+
+This table assumes that Hetzner answers `409` as S3 does. Hetzner's
+[supported actions](https://docs.hetzner.com/storage/object-storage/supported-actions/) and
+[bucket FAQ](https://docs.hetzner.com/storage/object-storage/faq/buckets-objects) say
+that names are unique across all customers and locations, but not what a `PUT` for a
+bucket you already own returns (read 2026-12-26), and HoBo has not tested it against
+Hetzner. If the answer is a success, a bucket that your account gains between the
+`HEAD` and the `PUT` is recorded as HoBo's.
 
 ## Tests
 

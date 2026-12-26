@@ -8,6 +8,7 @@ import type {
 	TransportResponse,
 } from "@hobo/core";
 import {
+	parseResolveRequest,
 	ResolverError,
 	type ResourceMutationJournal,
 	stableDigest,
@@ -192,6 +193,23 @@ const SLOTS = {
 	[CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID]: "schedule",
 } as const satisfies Record<string, ResolveRequest["ref"]["slot"]>;
 
+function fixtureOwner() {
+	const { owner } = parseResolveRequest({
+		ref: {
+			slot: "bucket",
+			productId: CLOUDFLARE_R2_PRODUCT_ID,
+			logicalId: "app-primary",
+		},
+		desired: {},
+		credentialRef: CREDENTIAL_REF,
+		owner: `sha256:${"a1".repeat(32)}`,
+	});
+	if (owner === undefined) throw new Error("the fixture owner did not parse");
+	return owner;
+}
+
+const OWNER = fixtureOwner();
+
 function request(
 	productId: string,
 	overrides?: {
@@ -213,6 +231,7 @@ function request(
 		},
 		desired: overrides?.desired ?? {},
 		credentialRef: overrides?.credentialRef ?? CREDENTIAL_REF,
+		owner: OWNER,
 	};
 }
 
@@ -400,7 +419,7 @@ const HARNESSES = [
 		desired: {},
 		createMethod: "POST",
 		createPath: R2_COLLECTION,
-		physicalId: "app-primary",
+		physicalId: `${ACCOUNT_ID}/app-primary`,
 	},
 	{
 		name: "d1",
@@ -436,7 +455,7 @@ const HARNESSES = [
 		desired: {},
 		createMethod: "POST",
 		createPath: PAGES_COLLECTION,
-		physicalId: "app-primary",
+		physicalId: `${ACCOUNT_ID}/app-primary`,
 	},
 	{
 		name: "workers",
@@ -445,7 +464,7 @@ const HARNESSES = [
 		desired: { script: WORKER_SOURCE } as Readonly<JsonObject>,
 		createMethod: "PUT",
 		createPath: WORKER_SCRIPT,
-		physicalId: "app-primary",
+		physicalId: `${ACCOUNT_ID}/app-primary`,
 	},
 ] as const;
 
@@ -502,7 +521,7 @@ describe.each(HARNESSES)(
 				world.transport,
 			);
 			const second = await resolver.reconcile(
-				request(productId, { desired }),
+				request(productId, { desired, physicalId }),
 				world.transport,
 			);
 			expect(second.physicalId).toBe(first.physicalId);
@@ -527,20 +546,16 @@ describe.each(HARNESSES)(
 				world.transport,
 			);
 			const found = await resolver.read?.(
-				request(productId, { desired }),
+				request(productId, { desired, physicalId }),
 				world.transport,
 			);
 			expect(found?.physicalId).toBe(physicalId);
 		});
 
-		it("adopts an existing resource the request did not name, and noops one it did", async () => {
+		it("noops a converged resource the request recorded", async () => {
 			const world = pactWorld(lifecycle);
 			const resolver = resolverFor(productId);
 			await resolver.reconcile(
-				request(productId, { desired }),
-				world.transport,
-			);
-			const adopted = await resolver.reconcile(
 				request(productId, { desired }),
 				world.transport,
 			);
@@ -548,7 +563,6 @@ describe.each(HARNESSES)(
 				request(productId, { desired, physicalId }),
 				world.transport,
 			);
-			expect(adopted.action).toBe("adopt");
 			expect(known.action).toBe("noop");
 		});
 
@@ -560,10 +574,16 @@ describe.each(HARNESSES)(
 				world.transport,
 			);
 			await expect(
-				resolver.delete(request(productId, { desired }), world.transport),
+				resolver.delete(
+					request(productId, { desired, physicalId }),
+					world.transport,
+				),
 			).resolves.toBeUndefined();
 			await expect(
-				resolver.delete(request(productId, { desired }), world.transport),
+				resolver.delete(
+					request(productId, { desired, physicalId }),
+					world.transport,
+				),
 			).resolves.toBeUndefined();
 			expect(
 				await resolver.read?.(request(productId, { desired }), world.transport),
@@ -593,6 +613,7 @@ describe("mutable deltas are applied, immutable drift is only reported", () => {
 		);
 		const updated = await resolver.reconcile(
 			request(CLOUDFLARE_D1_PRODUCT_ID, {
+				physicalId: "uuid-app-primary",
 				desired: { readReplication: true },
 			}),
 			world.transport,
@@ -602,8 +623,10 @@ describe("mutable deltas are applied, immutable drift is only reported", () => {
 		expect(count(world, "PATCH", `${D1_COLLECTION}/uuid-app-primary`)).toBe(1);
 	});
 
-	it("d1 stops patching once the mode matches", async () => {
-		const world = pactWorld(D1_LIFECYCLE);
+	it("d1 creates with the requested read replication and does not patch it", async () => {
+		const world = pactWorld(
+			variant(D1_LIFECYCLE, { transitions: { [D1_CREATE]: "replicated" } }),
+		);
 		const resolver = resolverFor(CLOUDFLARE_D1_PRODUCT_ID);
 		const desired = { readReplication: true };
 		await resolver.reconcile(
@@ -611,11 +634,18 @@ describe("mutable deltas are applied, immutable drift is only reported", () => {
 			world.transport,
 		);
 		const second = await resolver.reconcile(
-			request(CLOUDFLARE_D1_PRODUCT_ID, { desired }),
+			request(CLOUDFLARE_D1_PRODUCT_ID, {
+				desired,
+				physicalId: "uuid-app-primary",
+			}),
 			world.transport,
 		);
-		expect(second.action).toBe("adopt");
-		expect(count(world, "PATCH", `${D1_COLLECTION}/uuid-app-primary`)).toBe(1);
+		expect(second.action).toBe("noop");
+		expect(world.calls.map((call) => call.method)).toEqual([
+			"GET",
+			"POST",
+			"GET",
+		]);
 	});
 
 	it("pages patches the production branch when it drifts", async () => {
@@ -627,6 +657,7 @@ describe("mutable deltas are applied, immutable drift is only reported", () => {
 		);
 		const updated = await resolver.reconcile(
 			request(CLOUDFLARE_PAGES_PRODUCT_ID, {
+				physicalId: `${ACCOUNT_ID}/app-primary`,
 				desired: { productionBranch: "release" },
 			}),
 			world.transport,
@@ -644,6 +675,7 @@ describe("mutable deltas are applied, immutable drift is only reported", () => {
 		);
 		const updated = await resolver.reconcile(
 			request(CLOUDFLARE_QUEUES_PRODUCT_ID, {
+				physicalId: "q-app-primary",
 				desired: { deliveryDelaySeconds: 30, maxRetries: 3 },
 			}),
 			world.transport,
@@ -663,6 +695,7 @@ describe("mutable deltas are applied, immutable drift is only reported", () => {
 		);
 		const second = await resolver.reconcile(
 			request(CLOUDFLARE_R2_PRODUCT_ID, {
+				physicalId: `${ACCOUNT_ID}/app-primary`,
 				desired: { locationHint: "eeur" },
 			}),
 			world.transport,
@@ -685,7 +718,10 @@ describe("mutable deltas are applied, immutable drift is only reported", () => {
 			world.transport,
 		);
 		const second = await resolver.reconcile(
-			request(CLOUDFLARE_R2_PRODUCT_ID, { desired: { locationHint: "WNAM" } }),
+			request(CLOUDFLARE_R2_PRODUCT_ID, {
+				physicalId: `${ACCOUNT_ID}/app-primary`,
+				desired: { locationHint: "WNAM" },
+			}),
 			world.transport,
 		);
 		expect(created.diagnostics.join(" ")).not.toMatch(/immutable/u);
@@ -961,7 +997,7 @@ describe("paged lookups find a resource that is not on the first page", () => {
 			scenario({ [KV_LIST]: "kv: list namespaces page 1 of 2" }),
 		);
 		const found = await resolverFor(CLOUDFLARE_KV_PRODUCT_ID).read?.(
-			request(CLOUDFLARE_KV_PRODUCT_ID),
+			request(CLOUDFLARE_KV_PRODUCT_ID, { physicalId: "ns-app-primary" }),
 			world.transport,
 		);
 		expect(found?.physicalId).toBe("ns-app-primary");
@@ -1164,11 +1200,11 @@ describe("Workers native lifecycle and serving proof", () => {
 	it("never recreates a missing pinned Worker or follows a conflicting desired name", async () => {
 		for (const req of [
 			request(CLOUDFLARE_WORKERS_PRODUCT_ID, {
-				physicalId: "app-primary",
+				physicalId: `${ACCOUNT_ID}/app-primary`,
 				desired: { script: WORKER_SOURCE },
 			}),
 			request(CLOUDFLARE_WORKERS_PRODUCT_ID, {
-				physicalId: "owned",
+				physicalId: `${ACCOUNT_ID}/owned`,
 				desired: { name: "foreign", script: WORKER_SOURCE },
 			}),
 		]) {
@@ -1178,7 +1214,7 @@ describe("Workers native lifecycle and serving proof", () => {
 					req,
 					world.transport,
 				),
-			).rejects.toThrow(/pinned|physical/);
+			).rejects.toThrow(/pinned|recorded/);
 			expect(world.calls.every((call) => call.method === "GET")).toBe(true);
 		}
 	});
@@ -1187,7 +1223,7 @@ describe("Workers native lifecycle and serving proof", () => {
 			{ script: WORKER_SOURCE, workersDev: "true" },
 			{ script: WORKER_SOURCE, mainModule: 'bad"\r\nmodule.js' },
 			{ script: "x".repeat(524288) },
-			{ script: WORKER_SOURCE, ownershipRef: "invented" },
+			{ script: WORKER_SOURCE, routes: ["invented"] },
 		]) {
 			const world = pactWorld(WORKERS_LIFECYCLE);
 			await expect(
@@ -1328,6 +1364,13 @@ const selected: WorkerVersionRef = {
 	etag: "next",
 };
 const scriptPath = `/client/v4/accounts/${baseline.accountId}/workers/scripts/shop`;
+const moduleUpload = {
+	base: baseline,
+	expectedDeploymentId: cloudflareId(30),
+	operationId: "upload",
+	moduleDigest: selected.moduleDigest,
+	mainModule: "worker.js",
+};
 function step(
 	candidatePercent: number,
 	expectedDeploymentId = cloudflareId(30),
@@ -1346,6 +1389,7 @@ const DEPLOYMENTS = `GET ${scriptPath}/deployments`;
 const DEPLOY = `POST ${scriptPath}/deployments`;
 const PREDECESSOR = `GET ${scriptPath}/versions/${baseline.versionId}`;
 const CANDIDATE = `GET ${scriptPath}/versions/${selected.versionId}`;
+const SETTINGS = `GET ${scriptPath}/settings`;
 const SERVING_PREDECESSOR =
 	"deployments: list the predecessor serving all traffic";
 const listedAfter = (label: string) =>
@@ -1356,6 +1400,7 @@ interface DeploymentScenario {
 	readonly after?: string;
 	readonly predecessor?: string;
 	readonly candidate?: string;
+	readonly settings?: string;
 	readonly afterFirstRead?: boolean;
 }
 
@@ -1363,6 +1408,7 @@ function deployments(scenario: DeploymentScenario = {}): PactLifecycle {
 	const versions = {
 		[PREDECESSOR]: scenario.predecessor ?? "versions: get the predecessor",
 		[CANDIDATE]: scenario.candidate ?? "versions: get the candidate",
+		[SETTINGS]: scenario.settings ?? "settings: read the owner's tag",
 	};
 	return {
 		initial: "before",
@@ -1423,9 +1469,13 @@ function versionFixture(initial: DeploymentScenario = {}) {
 		},
 		async uncertain() {},
 	};
-	const connect = (credentialRef = CREDENTIAL_REF) =>
+	const connect = (
+		credentialRef = CREDENTIAL_REF,
+		identity: Pick<ResolveRequest, "owner" | "imports"> = {},
+	) =>
 		createCloudflareWorkerVersionAdapter(
 			{
+				...identity,
 				accountId: baseline.accountId,
 				resolveCredential,
 				mutationJournal: journal,
@@ -1464,20 +1514,15 @@ describe("Cloudflare immutable Worker versions against the hand-authored pact", 
 			f.connect("hobo-secret://cloudflare/owner").adopt(selected),
 		).resolves.toEqual(selected);
 		expect(f.writes()).toEqual([]);
-		const input = {
-			base: baseline,
-			expectedDeploymentId: cloudflareId(30),
-			operationId: "upload",
-			moduleDigest: selected.moduleDigest,
-			mainModule: "worker.js",
-		};
 		await expect(
-			f.adapter.upload(input, `${moduleText}changed`),
+			f.adapter.upload(moduleUpload, `${moduleText}changed`),
 		).rejects.toMatchObject({ code: "INTEGRITY_MISMATCH" });
-		await expect(f.adapter.upload(input, moduleText)).resolves.toEqual(
+		await expect(f.adapter.upload(moduleUpload, moduleText)).resolves.toEqual(
 			selected,
 		);
-		await expect(f.connect().upload(input, moduleText)).rejects.toMatchObject({
+		await expect(
+			f.connect().upload(moduleUpload, moduleText),
+		).rejects.toMatchObject({
 			code: "UNKNOWN_OUTCOME",
 		});
 		expect(f.writes()).toHaveLength(1);
@@ -1488,6 +1533,49 @@ describe("Cloudflare immutable Worker versions against the hand-authored pact", 
 		expect(f.writes()[0]?.body).toContain(moduleText);
 		expect(f.writes()[0]?.body).toContain(JSON.stringify(bindingRows));
 		expect(f.writes()[0]?.body).toContain(JSON.stringify(workerExports));
+	});
+	it.each([
+		"settings: read a Worker without an owner's tag",
+		"settings: read another owner's tag",
+	])(
+		"neither uploads to nor shifts a Worker of someone else (%s)",
+		async (settings) => {
+			const f = versionFixture({ settings });
+			const adapter = f.connect(CREDENTIAL_REF, { owner: OWNER });
+			for (const change of [
+				() => adapter.upload(moduleUpload, moduleText),
+				() => adapter.shift(step(5)),
+			])
+				await expect(change()).rejects.toMatchObject({
+					code: "RESOLVER_OWNERSHIP_UNPROVEN",
+				});
+			expect(f.writes()).toEqual([]);
+		},
+	);
+	it("uploads to and shifts a Worker that carries the owner's tag or was imported", async () => {
+		for (const [settings, imports] of [
+			["settings: read the owner's tag", undefined],
+			["settings: read a Worker without an owner's tag", ["shop"]],
+		] as const) {
+			const f = versionFixture({
+				settings,
+				after: listedAfter("send 5% to the candidate"),
+			});
+			const { owner, imports: imported } = parseResolveRequest({
+				...request(CLOUDFLARE_WORKERS_PRODUCT_ID),
+				...(imports === undefined ? undefined : { imports }),
+			});
+			const adapter = f.connect(CREDENTIAL_REF, {
+				...(owner === undefined ? undefined : { owner }),
+				...(imported === undefined ? undefined : { imports: imported }),
+			});
+			await expect(adapter.upload(moduleUpload, moduleText)).resolves.toEqual(
+				selected,
+			);
+			await expect(adapter.shift(step(5))).resolves.toMatchObject({
+				status: "observed",
+			});
+		}
 	});
 	it("reads exact 95/5, 75/25 and 0/100 allocations, then restores the compatible predecessor", async () => {
 		const f = versionFixture();

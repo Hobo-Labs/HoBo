@@ -30,6 +30,7 @@ import {
 	openInBrowser,
 	type RedirectReceiver,
 	RedirectReceiverError,
+	storeOwnershipRefusal,
 } from "@hobo/ci";
 import {
 	createGithubAppManifest,
@@ -532,7 +533,7 @@ async function storeFirst(input: {
 		if (read.status === "ok" && read.material) replaced.set(key, read.material);
 	}
 	input.emit(
-		`${OWNER_APP_REGISTER_LINE_PREFIX} ${appRegistrationUrl(input.manifestJson)} — create the App there with your account, then on its page generate a private key and a client secret and set a webhook secret. In your Infisical store's relay folder, add ${APP_CREDENTIAL_KEYS.join(", ")} with those values (the App ID, the .pem contents, the webhook secret, the client ID and secret). This run waits and continues on its own.`,
+		`${OWNER_APP_REGISTER_LINE_PREFIX} ${appRegistrationUrl(input.manifestJson)} — create the App there with your account, then on its page generate a private key and a client secret and set a webhook secret. In your Infisical store's relay folder, add ${APP_CREDENTIAL_KEYS.join(", ")} with those values (the App ID, the .pem contents, the webhook secret, the client ID and secret). Add the metadata managed-by=hobo to each if HoBo may replace it later; without it HoBo only reads the entry. This run waits and continues on its own.`,
 	);
 	if (replaced.size > 0)
 		input.emit(
@@ -655,6 +656,23 @@ async function signOutAfter(
 	};
 }
 
+function entriesRefused(
+	error: Error | undefined,
+	unchanged: string,
+): CommandResult {
+	const unproven = error && storeOwnershipRefusal(error);
+	if (unproven !== undefined)
+		return failed(
+			"HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN",
+			`${unproven} ${unchanged}`,
+		);
+	const code = error instanceof InfisicalError ? error.code : "unavailable";
+	return failed(
+		"HOBO_CI_CONFIG_SERVICE_ERROR",
+		`Could not read the relay's folder in Infisical (${code}). ${unchanged}`,
+	);
+}
+
 async function createApp(
 	options: AppCreateOptions,
 	relay: string,
@@ -662,9 +680,6 @@ async function createApp(
 	name: string,
 	service: ConfigServiceHandle | undefined,
 ): Promise<CommandResult> {
-	// Before GitHub: the owner can write, and no App is being replaced by
-	// accident. (Through the workflow, the writer cannot read the folder;
-	// the deposit there replaces what is present.)
 	if (service !== undefined)
 		try {
 			const { client } = service;
@@ -672,16 +687,16 @@ async function createApp(
 				(await client.listSecretNames()).map((secret) => secret.secretKey),
 			);
 			const present = APP_CREDENTIAL_KEYS.filter((key) => existing.has(key));
+			if (options.handOffMode !== "store") await client.proveWritable(present);
 			if (present.length && !options.replace)
 				return failed(
 					"HOBO_CI_APP_EXISTS",
 					`The config service already holds ${present.join(", ")}. Pass --yes to replace them with a new App's credentials.`,
 				);
 		} catch (error) {
-			const code = error instanceof InfisicalError ? error.code : "unavailable";
-			return failed(
-				"HOBO_CI_CONFIG_SERVICE_ERROR",
-				`Could not read the relay's folder in Infisical (${code}). Nothing was created on GitHub.`,
+			return entriesRefused(
+				error instanceof Error ? error : undefined,
+				"Nothing was created on GitHub.",
 			);
 		}
 
@@ -907,6 +922,7 @@ async function convertAndDeposit(options: {
 	const stored = new Set<AppCredentialKey>();
 	const attempts = Math.max(1, options.depositAttempts ?? 5);
 	let lastCode = "unavailable";
+	let unproven = false;
 	for (let attempt = 1; ; attempt++) {
 		for (const key of APP_CREDENTIAL_KEYS) {
 			if (stored.has(key)) continue;
@@ -914,7 +930,12 @@ async function convertAndDeposit(options: {
 				await port.put(key, values[key]);
 				stored.add(key);
 			} catch (error) {
-				lastCode = error instanceof InfisicalError ? error.code : "unavailable";
+				const refusal =
+					error instanceof Error ? storeOwnershipRefusal(error) : undefined;
+				unproven = refusal !== undefined;
+				lastCode =
+					refusal ??
+					(error instanceof InfisicalError ? error.code : "unavailable");
 				break;
 			}
 		}
@@ -933,7 +954,7 @@ async function convertAndDeposit(options: {
 			await client.signOut();
 			continue;
 		}
-		if (attempt >= attempts) break;
+		if (unproven || attempt >= attempts) break;
 		options.emitProgress(`${why} Retrying (${attempt}/${attempts - 1}).`);
 		await client.signOut();
 		await sleep(Math.min(30_000, 2000 * 2 ** (attempt - 1)));
@@ -1025,8 +1046,16 @@ export async function runCiAppDeposit(options: {
 				: "The owner store's binding does not name a store this job can sign in to.",
 		);
 	}
-	return signOutAfter(service.client, () =>
-		convertAndDeposit({
+	return signOutAfter(service.client, async () => {
+		try {
+			await service.client.proveWritable(APP_CREDENTIAL_KEYS);
+		} catch (error) {
+			return entriesRefused(
+				error instanceof Error ? error : undefined,
+				"GitHub's one-time code was not used; it stays valid for an hour after GitHub issued it.",
+			);
+		}
+		return convertAndDeposit({
 			code,
 			relay,
 			ownerId: Number(options.ownerId),
@@ -1037,6 +1066,6 @@ export async function runCiAppDeposit(options: {
 			fetch: options.fetch,
 			sleep: options.sleep,
 			depositAttempts: 3,
-		}),
-	);
+		});
+	});
 }
