@@ -288,6 +288,18 @@ describe("an account whose sign-in names its issuer", () => {
 		expect(await p.recorded()).toBe(recorded);
 	});
 
+	it("keeps a deployment it made before sign-ins named an issuer", async () => {
+		const p = await project();
+		await p.signIn("alice");
+		await p.run("up");
+		await holdLocalDeployment(p.cwd);
+		await p.signInFrom("https://id.example.test");
+		expect(await localDeploymentHidden(p.cwd)).toBe(false);
+		expect(
+			await p.run("down", "--recovery", "sessions=waiver:test data"),
+		).toMatchObject({ status: "destroyed" });
+	});
+
 	it("keeps its local deployment", async () => {
 		const p = await project();
 		await p.signInFrom("https://id.example.test");

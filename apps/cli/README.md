@@ -923,8 +923,9 @@ remove a changed network or volume when one is the cause. HoBo removes a
 volume itself only when it ends a trial that created it. If the difference is only an extra network connection,
 disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
-`hobo down` from another account returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`
-and changes nothing.
+For any other account, `hobo down` changes nothing and answers as if nothing
+were deployed. If file permissions stop that account from reading the
+deployment, it returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`.
 
 #### Trying a container Bindle for a limited time
 

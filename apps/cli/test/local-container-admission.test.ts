@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import {
 	chmod,
 	mkdir,
@@ -575,7 +576,7 @@ async function startedSignedOut() {
 			const { stdout } = await createComposedHoboCli({
 				yardRuntime: runtime,
 			}).run([...argv, "--json"], { cwd: app.projectDir });
-			return JSON.parse(stdout);
+			return JSON.parse(stdout.replaceAll(app.projectDir, "<project>"));
 		},
 		events: () =>
 			withLocalStore(app.projectDir, (store, id) =>
@@ -595,20 +596,25 @@ it("records the Linux account that starts approved containers signed out", async
 	expect(await app.events()).toHaveLength(1);
 	expect(await app.hidden()).toBe(false);
 
+	const running = await recordRunning(app);
 	vi.spyOn(process, "getuid").mockReturnValue(4_242);
 	expect(await app.hidden()).toBe(true);
 	await expect(
 		holdLocalDeployment(app.projectDir, false, true),
 	).rejects.toThrow("different principal");
+	const empty = await startedSignedOut();
+	await rm(join(empty.projectDir, ".hobo"), { recursive: true });
+	await rm(empty.approval);
+	expect(await app.run("down")).toEqual(await empty.run("down"));
 	await app.signIn("alice", "acme", ISSUER);
 	for (const command of [["up"], ["claim", "alice"]]) {
 		const refused = await app.run(...command);
 		expect(refused.status, command[0]).toBe("denied");
 		expect(JSON.stringify(refused)).not.toContain("signed out");
 	}
-	expect((await app.run("down")).code).toBe(
-		"HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED",
-	);
+	await empty.signIn("alice", "acme", ISSUER);
+	expect(await app.run("down")).toEqual(await empty.run("down"));
+	expect(existsSync(running)).toBe(true);
 	expect(await app.events()).toHaveLength(1);
 });
 

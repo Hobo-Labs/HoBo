@@ -824,20 +824,19 @@ export function createLocalDeploymentDownCommand(
 				: await readLocalDeployment(projectDir);
 			const deploymentId = deploymentIdFor(projectDir);
 			const { hidden, events } = await visibleDeployment(store, projectDir);
-			if (localHidden && events.length === 0) {
-				const starter = await localStarter(projectDir);
-				if (starter === "another-account")
-					throw new LocalDeploymentAccessDenied();
-				if (starter === "this-account")
-					return {
-						ok: false,
-						status: "denied",
-						code: "HOBO_DOWN_DENIED",
-						message: "hobo down: this deployment was started while signed out",
-						remediation: claimStartedHereRemediation,
-						data: { command: "down" },
-					};
-			}
+			if (
+				localHidden &&
+				events.length === 0 &&
+				(await localStarter(projectDir)) === "this-account"
+			)
+				return {
+					ok: false,
+					status: "denied",
+					code: "HOBO_DOWN_DENIED",
+					message: "hobo down: this deployment was started while signed out",
+					remediation: claimStartedHereRemediation,
+					data: { command: "down" },
+				};
 			const recorded = hasHostingCustody(events);
 			if (recorded) {
 				if (yardDown && !receipt) {
