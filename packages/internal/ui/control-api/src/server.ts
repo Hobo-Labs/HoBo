@@ -4,6 +4,7 @@ import {
 	type Server,
 	type ServerResponse,
 } from "node:http";
+import type { Socket } from "node:net";
 import { URL } from "node:url";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import {
@@ -337,6 +338,12 @@ export async function createControlApiServer(
 		}, publicOrigin),
 	);
 
+	const open = new Set<Socket>();
+	server.on("connection", (socket) => {
+		open.add(socket);
+		socket.once("close", () => open.delete(socket));
+	});
+
 	await new Promise<void>((resolve, reject) => {
 		server.once("error", reject);
 		server.listen(port, host, () => resolve());
@@ -355,10 +362,10 @@ export async function createControlApiServer(
 		context,
 		close: () => {
 			return new Promise((resolve, reject) => {
-				const drain = setTimeout(
-					() => server.closeAllConnections(),
-					CLOSE_GRACE_MS,
-				);
+				const drain = setTimeout(() => {
+					for (const socket of open)
+						if (socket.bytesRead === 0) socket.destroy();
+				}, CLOSE_GRACE_MS);
 				server.close((err) => {
 					clearTimeout(drain);
 					if (err) reject(err);
