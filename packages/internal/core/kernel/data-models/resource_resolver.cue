@@ -31,13 +31,17 @@ package core
 
 #ResolverAction: "create" | "update" | "replace" | "delete" | "adopt" | "noop"
 
-#ResolverErrorCode: "RESOLVER_CREDENTIAL_MISSING" | "RESOLVER_CREDENTIAL_NOT_A_REF" | "RESOLVER_PRODUCT_UNSUPPORTED" | "RESOLVER_PROVIDER_REJECTED" | "RESOLVER_OUTPUT_UNPARSEABLE"
+#ResolverErrorCode: "RESOLVER_CREDENTIAL_MISSING" | "RESOLVER_CREDENTIAL_NOT_A_REF" | "RESOLVER_PRODUCT_UNSUPPORTED" | "RESOLVER_PROVIDER_REJECTED" | "RESOLVER_OUTPUT_UNPARSEABLE" | "RESOLVER_OWNERSHIP_UNPROVEN"
 
 // A locator names where material lives. The host segment forbids "@", which
 // is how a connection string carries a password, and the whole value forbids
 // whitespace, which is how an Authorization header value or a PEM block would
 // arrive.
 #CredentialLocator: =~"^[a-z][a-z0-9+.-]*://[^\\s@]+$"
+
+#ResourceOwner: =~"^sha256:[a-f0-9]{64}$"
+
+#ImportedNames: [...=~"^\\S{1,512}$"]
 
 // Lowercase provider/product id.
 #ResolverId: =~"^[a-z0-9][a-z0-9._/-]{0,127}$"
@@ -87,6 +91,8 @@ package core
 #ResolveRequestRecord: {
 	ref:            #ResolvedResourceRefRecord
 	credential_ref: #CredentialLocator
+	owner:          #ResourceOwner | ""
+	imports:        #ImportedNames
 	// JSON-encoded non-sensitive values under code-unit-sorted keys. The
 	// credential-key screen
 	// (secret|password|token|credential|private[_-]?key|api[_-]?key) is a
@@ -105,6 +111,7 @@ package core
 	physical_id: #PhysicalId
 	outputs: [=~"^\\S+$"]: string
 	diagnostics: [...string & !=""]
+	unproven:    bool
 }
 
 #ResolverRefusalRecord: {

@@ -71,6 +71,8 @@ message ResolveRequestRecord {
   // scheme://... locator the host resolves at call time. Never a connection
   // string, bearer token, PEM block, or any value with embedded userinfo.
   string credential_ref = 4;
+  string owner = 5;
+  repeated string imports = 6;
 }
 
 // What a reconcile reports. The action is what lets a caller tell a working
@@ -85,13 +87,11 @@ message ResolveOutcomeRecord {
   map<string, string> outputs = 4;
   // Ordered narrative, not a set: sorting it would scramble the sequence.
   repeated string diagnostics = 5;
+  bool unproven = 6;
 }
 
 // The refusal a resolver or one of its parse boundaries reports.
 message ResolverRefusalRecord {
-  // RESOLVER_CREDENTIAL_MISSING | RESOLVER_CREDENTIAL_NOT_A_REF |
-  // RESOLVER_PRODUCT_UNSUPPORTED | RESOLVER_PROVIDER_REJECTED |
-  // RESOLVER_OUTPUT_UNPARSEABLE
   string code = 1;
   // The product under resolution, when it was recognized before the refusal.
   string product_id = 2;

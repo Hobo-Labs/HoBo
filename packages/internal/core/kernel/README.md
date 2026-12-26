@@ -556,6 +556,44 @@ processes could then hold the same lease. It defaults to one process, so a
 caller that runs more must say so. A host whose own lease reaches less far than
 its family's passes `hostLeaseScope`; it can only narrow the evidence.
 
+## Proving a resource is HoBo's
+
+A name match is not proof of ownership. `ResolveRequest.owner` identifies the
+deployment that owns a resource, and a resolver writes `resourceOwnerMark(owner)`
+on what it creates. When it finds an existing resource it calls
+`claimOwnership(request, found)`, which returns an `OwnedResource` or throws
+`RESOLVER_OWNERSHIP_UNPROVEN` with what it found and what to do about it.
+
+| Evidence on the resource | Result |
+| --- | --- |
+| The requesting owner, whole or shortened by `resourceOwnerMark` | Owned |
+| The mark of another owner | Refused, even when its id was recorded |
+| No mark, on a product that can carry one | Refused |
+| No mark possible, id recorded by this deployment | Owned |
+| The exact generated name `hobo-<mark>` using `resourceOwnerNameMark(owner)` and no other mark | Owned |
+| The request has no owner but pins the exact id | Owned |
+| No mark, and the operator imported its name with `ResolveRequest.imports` | Owned |
+
+`OwnedResource` has no public constructor. A resolver types its calls as
+`AuthorizedCall`, where `DELETE` accepts only an `OwnedResource`, and
+`guardMutations` refuses at run time any mutation sent without the authority its
+method needs. A `POST` that only reads declares `"observe"`; the guard cannot
+tell from the method whether that declaration is true.
+
+`imports` hands over a resource that existed before HoBo managed it, and serves a
+host that keeps no record between runs. The names come from the operator's
+configuration, never from desired state. An import does not override another
+owner's mark.
+
+A product that can carry no mark is otherwise proven only by its recorded id. If
+the response to its creation is lost before the id is recorded, a retry finds the
+resource and refuses it.
+
+A host records the `physicalId` of an outcome and pins it on the next request. A
+resolver that only confirmed content it cannot prove is HoBo's, such as an image
+digest someone else pushed, sets `unproven: true`. The host must not record that
+id, or the next delete would remove another owner's content.
+
 ## Position in the event architecture
 
 `@hobo/core` defines the vocabulary of the event architecture — envelopes, principal
