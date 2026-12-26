@@ -704,6 +704,8 @@ scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) 
 Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one. The
 repositories those tests create ignore `HOBO_CHECK_BASE`, so a developer who sets it sees the same result.
 
+The lane prepares Chromium when a selected test uses the Playwright browser helper.
+
 Dispatch the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
 to run repository script tests, developer-environment tests, and skill mirror
 checks. The suite builds the workspace dependencies those tests import and
