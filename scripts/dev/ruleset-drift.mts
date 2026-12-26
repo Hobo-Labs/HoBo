@@ -7,6 +7,7 @@ type Rule = Readonly<{
 	parameters?: Readonly<{
 		allowed_merge_methods?: readonly string[];
 		merge_method?: string;
+		check_response_timeout_minutes?: number;
 	}>;
 }>;
 type Ruleset = Readonly<{ rules: readonly Rule[] }>;
@@ -15,6 +16,7 @@ export type Landing = Readonly<{
 	linearHistory: boolean;
 	allowedMergeMethods: readonly string[];
 	queueMergeMethod: string | undefined;
+	queueTimeoutMinutes: number | undefined;
 }>;
 
 export function landing(ruleset: Ruleset): Landing {
@@ -28,6 +30,7 @@ export function landing(ruleset: Ruleset): Landing {
 			...(rule("pull_request")?.allowed_merge_methods ?? []),
 		].sort(),
 		queueMergeMethod: rule("merge_queue")?.merge_method,
+		queueTimeoutMinutes: rule("merge_queue")?.check_response_timeout_minutes,
 	};
 }
 
@@ -46,6 +49,10 @@ export function drift(
 	if (live.queueMergeMethod !== desired.queueMergeMethod)
 		problems.push(
 			`set the merge queue's merge method to ${desired.queueMergeMethod} (now ${live.queueMergeMethod})`,
+		);
+	if (live.queueTimeoutMinutes !== desired.queueTimeoutMinutes)
+		problems.push(
+			`set the merge queue's check timeout to ${desired.queueTimeoutMinutes} minutes (now ${live.queueTimeoutMinutes})`,
 		);
 	if (
 		live.allowedMergeMethods.join(",") !== desired.allowedMergeMethods.join(",")

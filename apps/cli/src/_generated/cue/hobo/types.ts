@@ -72,6 +72,7 @@ CiRepositoryLink?: CiRepositoryLink
 LocalDeploymentResource?: LocalDeploymentResource
 LocalDeploymentReceipt?: LocalDeploymentReceipt
 LocalDeploymentLaunch?: LocalDeploymentLaunch
+LocalInstallationEvent?: LocalInstallationEvent
 LocalDeploymentLifecycleEvent?: LocalDeploymentLifecycleEvent
 HoboConfig?: HoboConfig
 HoboRelayOrigin?: HoboRelayOrigin
@@ -360,6 +361,11 @@ port: number
 projectDir: string
 providerId: string
 ttlSeconds?: number
+}
+export interface LocalInstallationEvent {
+deploymentId?: string
+problem?: string
+step: number
 }
 export interface LocalDeploymentLifecycleEvent {
 reason: ("up" | "down" | "expired" | "process-exited" | "signal" | "startup-abandoned" | "startup-failed")

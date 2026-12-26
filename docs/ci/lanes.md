@@ -237,6 +237,19 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   and a split plan runs them only on a second runner. The check cannot see a
   pull request record that still lags when the job reads it.
 
+  One other tree passes. When a stack layer is queued on top of its parent
+  layer, GitHub applies only the layer's own diff, using the parent layer's
+  head as the merge base. A plain merge of the same head conflicts if both
+  layers change the same lines and a layer below was squashed (#7294 failed
+  this way twice on 2026-12-24). The check accepts that tree only if the pull
+  request targets a branch other than `main`, the `base.sha` GitHub gives for
+  it is an ancestor of the head, merging that commit into the group base
+  changes nothing, and the tree is exactly
+  `git merge-tree --merge-base=<base.sha> <group base> <current head>`. Such a
+  group always validates as a refreshed pull request, without checkpoint reuse.
+  Any other group whose head conflicts with the base is refused with the advice
+  to merge `main` into the branch, because queueing it again gives the same tree.
+
   Before any of that, the step requires a successful `PR impact gate` on the
   pull request's exact current head. It takes the newest HoBo CI Fabric
   `pull_request` run for that commit and reads the gate job from it with
@@ -293,7 +306,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   That price holds only for a scoped plan. A change that selects every
   package also runs as eight shards, and each then takes about 390 seconds,
   so `workspace-tests.scope.sh` prints `whole-workspace=true` and the forecast
-  prices such a plan from its own recorded times.
+  prices such a plan from its own recorded times. Two shards alone on a runner
+  are uneven, so a pair is priced at its slowest recorded time: 271 seconds in
+  a scoped plan and 436 in a whole-workspace plan. Each merge-group validation
+  job prints its forecast and its actual time as a `lane time forecast`
+  notice, and CI health raises Q2 when they drift apart.
   Budget 75 seconds for local setup and reporting and 156 seconds for
   distributed execution. For independent workers the forecast deducts 34
   seconds for the avoided join based on runs 49323167688 and 49329518428.
@@ -408,6 +425,12 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   prerequisites and validation. Alchemy-only changes retain native affected
   selection. The pricing integration build prepares the
   SQLite test providers before running conformance without Turbo prerequisites.
+  If an install fails and `pnpm-lock.yaml` refers to a package it has no entry
+  for, the job adds a `Broken lockfile` error. Git can merge two lockfile
+  changes cleanly as text and still leave such a gap, as #7396 did on
+  2026-12-24. In a merge group the message compares the group's base, so it
+  says whether this pull request broke the lockfile or an entry ahead of it did,
+  and gives the repair command.
   When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against
@@ -835,8 +858,8 @@ declare every file, because two pull requests that pass alone can fail together.
 declaration or that `ci:check-wide` does not run, and the planner stops on one.
 `test/relevant-check-policy.test.ts` plans a change to one tracked file under each
 top-level path and expects every check that declares every file.
-`tools:doctor` takes the base in CI and checks the format of changed CUE files
-only; without a base it checks all of them.
+`tools:doctor` checks the format of every CUE file, because a new cue version can
+format files that a change did not touch.
 
 Run skill typechecking and the full scripts harness during local development
 or manual verification. Neither is a product promotion prerequisite. A clean
@@ -928,12 +951,14 @@ there is no manager. macOS and Windows have no lane.
 See [native service supervisors](../reference/live-provider-matrix.md#native-service-supervisors).
 
 [`coverage-nightly.yml`](../../.github/workflows/coverage-nightly.yml) runs `pnpm run test:coverage` every day at
-01:37 UTC and on dispatch. Eight shards each measure one eighth of the test files, two at a time, because the hosted
+01:37 UTC and on dispatch. Twelve shards each measure one twelfth of the test files, two at a time, because the hosted
 runners are shared with the merge queue. A last job merges their reports and checks every coverage floor. The merge runs
 with `--silent` so replayed blob output does not overflow the hosted log before thresholds are checked. It fails when
 a report is missing. `vitest.coverage.config.ts` excludes `**/test/live-*.test.ts` (credential-gated live lanes), so
 stand-in provider conformance suites must use another basename, for example
-`anonymous-site-live-conformance.test.ts` in `@hobo/cloud-netlify`. In a local run on four CPUs (24 December 2026) a shard took 281 to 340 seconds and the merge 104. It asks for GitHub-hosted machines, because the floors count tests that start PostgreSQL in Docker.
+`anonymous-site-live-conformance.test.ts` in `@hobo/cloud-netlify`. With eight shards the slowest
+took 573 seconds on a hosted runner (25 December 2026), over the 480-second lane limit; the merge took 88 to 101. It asks
+for GitHub-hosted machines, because the floors count tests that start PostgreSQL in Docker.
 Signal V2 is raised when a run fails or three days pass without a pass
 ([nightly checks](health-monitor.md#nightly-checks)). No pull request checks coverage: some floors count
 tests in other packages, so measuring only the changed package would fail wrongly. `apps/cli` alone reached 86.64% of

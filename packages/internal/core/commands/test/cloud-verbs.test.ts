@@ -348,9 +348,22 @@ describe("cloud verbs emit valid JSON envelopes end to end", () => {
 });
 
 describe("previews of a deployment another account owns", () => {
-	it.each([["plan"], ["up", "--what-if"], ["down", "--what-if"]])(
-		"answers `hobo %s %s` as if nothing is deployed",
-		async (...args) => {
+	const alice = createFixtureSession({ subject: "alice" });
+	const here = { ...alice, issuer: "https://id.example.com" };
+	const there = { ...alice, issuer: "https://other.example.com" };
+	const commands = [["plan"], ["up", "--what-if"], ["down", "--what-if"]];
+	const others = [
+		["another account", alice, createFixtureSession({ subject: "bob" })],
+		["the same name from another issuer", here, there],
+		["the same name without an issuer", here, alice],
+	] as const;
+	it.each(
+		commands.flatMap((command) =>
+			others.map(([who, owner, other]) => ({ command, who, owner, other })),
+		),
+	)(
+		"answers `$command` for $who as if nothing is deployed",
+		async ({ command, owner, other }) => {
 			await withProject(HELLO_BINDLE, async (cwd) => {
 				const shared = (runtime: ReturnType<typeof makeRuntime>) =>
 					createHoboCli({
@@ -360,17 +373,17 @@ describe("previews of a deployment another account owns", () => {
 							down: createDownCommand({ runtime }),
 						},
 					});
-				const command = [...args.filter((arg) => arg !== undefined), "--json"];
+				const args = [...command, "--json"];
 				const owned = shared(makeRuntime());
-				await persistSession(cwd, createFixtureSession({ subject: "alice" }));
+				await persistSession(cwd, owner);
 				await owned.run(["up"], { cwd });
-				const before = await owned.run(command, { cwd });
+				const before = await owned.run(args, { cwd });
 
-				await persistSession(cwd, createFixtureSession({ subject: "bob" }));
-				const other = await owned.run(command, { cwd });
-				const absent = await shared(makeRuntime()).run(command, { cwd });
-				expect(other.stdout).toBe(absent.stdout);
-				expect(other.stdout).not.toBe(before.stdout);
+				await persistSession(cwd, other);
+				const hidden = await owned.run(args, { cwd });
+				const absent = await shared(makeRuntime()).run(args, { cwd });
+				expect(hidden.stdout).toBe(absent.stdout);
+				expect(hidden.stdout).not.toBe(before.stdout);
 			});
 		},
 	);

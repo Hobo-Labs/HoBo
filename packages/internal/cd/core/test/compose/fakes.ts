@@ -1,4 +1,5 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-chained-type-assertions, anti-slop/no-runtime-typeof, anti-slop/no-known-value-widening, anti-slop/no-unsafe-dictionary-type -- SAFETY: test doubles stand in for whole frozen ports; each is a recording proxy cast once to the port it replaces. */
+
 import type {
 	DurableEventStore,
 	EventEnvelope,
@@ -7,6 +8,7 @@ import type {
 	PrincipalRef,
 	ReadAllOptions,
 } from "@hobo/core";
+import { EVENTSTORE_LIMITS, journalPage } from "@hobo/core";
 import type { RailCatalog, RailCatalogEntry } from "../../src/compose/rails.js";
 import type { CdComposeAdapters } from "../../src/compose/wire.js";
 import type {
@@ -53,12 +55,11 @@ export function fakeStore(): FakeStore {
 			events.push({ position, event });
 			return position;
 		},
-		async *readAll(options?: ReadAllOptions): AsyncIterable<PositionedEvent> {
-			for (const e of events.slice()) {
-				if (options?.after !== undefined && e.position <= options.after)
-					continue;
-				yield e;
-			}
+		readAll(options?: ReadAllOptions) {
+			return journalPage(events.slice(), {
+				...options,
+				limit: options?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+			});
 		},
 		async *read(streamId: string): AsyncIterable<EventEnvelope> {
 			for (const e of events) if (e.event.streamId === streamId) yield e.event;

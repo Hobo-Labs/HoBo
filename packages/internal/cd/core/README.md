@@ -89,8 +89,8 @@ Frozen contract files (changed only with an ADR-0182 amendment):
 ### Reading the journal
 
 An event store returns at most 1,000 events per `readAll` call. Fold the journal
-with `readJournal` from `src/journal.ts`, which reads every page. `CdBase.store`
-requires a `limit` on a direct `readAll`, so an unbounded read doesn't compile.
+with `readJournal` from `@hobo/core` (re-exported by `src/journal.ts`), which reads
+every page. `CdBase.store` requires a `limit` on a direct `readAll`, so an unbounded read doesn't compile.
 
 ### Shared test journal
 
