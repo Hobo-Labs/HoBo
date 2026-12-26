@@ -182,7 +182,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 			store.redeem({
 				id: item?.oneTimeActionRef ?? "",
 				principal: owner,
-				audience: "cloudflare-temporary",
+				audience: "another-store",
 				now: NOW.getTime() + 2000,
 			}),
 		).rejects.toMatchObject({ code: "ONE_TIME_ACTION_EXPIRED" });
@@ -279,8 +279,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 		expect(result.verified).toBe(true);
 	});
 
-	it("refuses an instance that was already bootstrapped, naming no secret", async () => {
-		const { store, owner } = ownedCustody(testCipher());
+	it("refuses an instance someone else bootstrapped, naming no secret", async () => {
 		const run = () =>
 			provisionSelfHostedInfisical({
 				siteUrl: stub.url,
@@ -288,8 +287,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 				organization: "hobo",
 				layout,
 				deploymentRef: "ci-vercel",
-				store,
-				owner,
+				...ownedCustody(testCipher()),
 				now: NOW,
 				generatePassword: () => PASSWORD,
 				allowLoopback: true,

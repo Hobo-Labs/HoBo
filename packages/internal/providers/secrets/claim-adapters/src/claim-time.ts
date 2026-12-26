@@ -22,10 +22,6 @@ export function claimClock(now: Date): EpochMs {
 	return parsedClaimTime(() => epochMs(now.getTime()), "the claim clock");
 }
 
-export function claimInstant(value: number): EpochMs {
-	return parsedClaimTime(() => epochMs(value), "the claim deadline");
-}
-
 export function claimDeadline(nowMs: EpochMs, ttlMs: number): EpochMs {
 	return parsedClaimTime(
 		() => epochMsAfter(nowMs, durationMs(ttlMs)),
