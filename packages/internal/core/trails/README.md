@@ -379,6 +379,7 @@ file written so far, so one drop at the end would pay for all of them. In both, 
 swap and health probe are test ports. No hosting provider is driven.
 `test/upgrade-rollout-ports.test-d.ts`, checked by `typecheck`, requires the
 lease, the erasure replay and the journal count.
+The package `typecheck` covers every file under `test/`.
 
 ## Controller update recovery
 

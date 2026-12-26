@@ -28,9 +28,8 @@ function handle(overrides: JsonObject = {}) {
 	} /* SAFETY: override fixture intentionally bypasses the parser type. */ as never);
 }
 
-type CodedError = Error & { readonly code?: string };
-function codeOf(error: CodedError): string | undefined {
-	return error.code;
+function expectRefusal(run: () => void, code: string): void {
+	expect(run).toThrow(expect.objectContaining({ code }));
 }
 
 describe("createHandsOffIdentityTrail", () => {
@@ -194,33 +193,24 @@ describe("assertIdentityContinuousHandsOff", () => {
 	});
 
 	it("refuses a handle that requires Bindle config", () => {
-		try {
+		expectRefusal(() => {
 			assertIdentityContinuousHandsOff({
 				...handle(),
 				bindleConfigRequired: true,
 				// SAFETY: malformed handle fixture tests fail-closed validation.
 			} /* SAFETY: malformed handle fixture. */ as never);
-			expect.unreachable("a Bindle-requiring handle must be refused");
-		} catch (error) {
-			// This is the architectural guarantee, stated as an assertion so a
-			// regression fails here rather than at the point somebody tries to run
-			// a migration and is asked for a config file.
-			expect(codeOf(error)).toBe("identity-trail-bindle-required");
-		}
+		}, "identity-trail-bindle-required");
 	});
 
 	it("refuses a handle whose trail does not use the identity.continuous recipe", () => {
 		const base = handle();
-		try {
+		expectRefusal(() => {
 			assertIdentityContinuousHandsOff({
 				...base,
 				trail: { ...base.trail, recipeList: ["something.else"] },
 				// SAFETY: malformed handle fixture tests fail-closed validation.
 			} /* SAFETY: malformed handle fixture. */ as never);
-			expect.unreachable("a wrong recipe must be refused");
-		} catch (error) {
-			expect(codeOf(error)).toBe("identity-trail-recipe");
-		}
+		}, "identity-trail-recipe");
 		// And an absent recipe list is refused the same way — `?.[0]` returning
 		// undefined must not read as a match.
 		expect(() =>
@@ -234,7 +224,7 @@ describe("assertIdentityContinuousHandsOff", () => {
 
 	it("refuses evidence that does not report continuousDefault", () => {
 		const base = handle();
-		try {
+		expectRefusal(() => {
 			assertIdentityContinuousHandsOff({
 				...base,
 				canMigrate: {
@@ -243,18 +233,12 @@ describe("assertIdentityContinuousHandsOff", () => {
 				},
 				// SAFETY: malformed handle fixture tests fail-closed validation.
 			} /* SAFETY: malformed handle fixture. */ as never);
-			expect.unreachable("evidence without continuousDefault must be refused");
-		} catch (error) {
-			// The handle and the evidence are two separate claims; the assertion
-			// checks both, because evidence that disagrees with the handle is how
-			// a stale can-migrate result would slip through.
-			expect(codeOf(error)).toBe("identity-trail-continuous");
-		}
+		}, "identity-trail-continuous");
 	});
 
 	it("refuses evidence that reports bindleConfigRequired other than false", () => {
 		const base = handle();
-		try {
+		expectRefusal(() => {
 			assertIdentityContinuousHandsOff({
 				...base,
 				canMigrate: {
@@ -266,15 +250,12 @@ describe("assertIdentityContinuousHandsOff", () => {
 				},
 				// SAFETY: malformed handle fixture tests fail-closed validation.
 			} /* SAFETY: malformed handle fixture. */ as never);
-			expect.unreachable("evidence requiring Bindle config must be refused");
-		} catch (error) {
-			expect(codeOf(error)).toBe("identity-trail-bindle");
-		}
+		}, "identity-trail-bindle");
 	});
 
 	it("checks the handle flag before the evidence", () => {
 		const base = handle();
-		try {
+		expectRefusal(() => {
 			assertIdentityContinuousHandsOff({
 				...base,
 				bindleConfigRequired: true,
@@ -287,11 +268,6 @@ describe("assertIdentityContinuousHandsOff", () => {
 				},
 				// SAFETY: malformed handle fixture tests fail-closed validation.
 			} /* SAFETY: malformed handle fixture. */ as never);
-			expect.unreachable("expected a refusal");
-		} catch (error) {
-			// Both are wrong; the handle's own flag is reported, because that is
-			// the one an operator can act on.
-			expect(codeOf(error)).toBe("identity-trail-bindle-required");
-		}
+		}, "identity-trail-bindle-required");
 	});
 });

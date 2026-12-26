@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
+	type CanTrailInput,
 	type CanTrailPolicyVerdict,
 	type CanTrailResult,
 	evaluateCanTrail,
@@ -57,6 +58,25 @@ function messageOf(result: CanTrailResult, code: string): string {
 	return result.reasons.find((reason) => reason.code === code)?.message ?? "";
 }
 
+type SignalDraft = {
+	-readonly [Key in keyof CanTrailInput]: CanTrailInput[Key];
+};
+
+function signals(
+	policyAllows: boolean | undefined,
+	residencyConflict: boolean | undefined,
+	policyVerdict: CanTrailPolicyVerdict | undefined,
+): CanTrailInput {
+	const input: SignalDraft = {
+		trail: dataTrail(),
+	};
+	if (policyAllows !== undefined) input.policyAllows = policyAllows;
+	if (residencyConflict !== undefined)
+		input.residencyConflict = residencyConflict;
+	if (policyVerdict !== undefined) input.policyVerdict = policyVerdict;
+	return input;
+}
+
 describe("can-trail combines its policy signals instead of letting one supersede", () => {
 	test("a passing verdict does not erase an explicit policy denial", () => {
 		const result = evaluateCanTrail({
@@ -105,12 +125,9 @@ describe("can-trail combines its policy signals instead of letting one supersede
 		for (const policyAllows of [undefined, true]) {
 			for (const residencyConflict of [undefined, false]) {
 				for (const policyVerdict of [undefined, PASSING]) {
-					const result = evaluateCanTrail({
-						trail: dataTrail(),
-						policyAllows,
-						residencyConflict,
-						policyVerdict,
-					});
+					const result = evaluateCanTrail(
+						signals(policyAllows, residencyConflict, policyVerdict),
+					);
 					assert.equal(result.ok, true);
 					assert.deepEqual(codes(result), []);
 				}
@@ -176,12 +193,9 @@ describe("can-trail combines its policy signals instead of letting one supersede
 		for (const residencyConflict of [undefined, false, true]) {
 			for (const entry of VERDICTS) {
 				test(`policyAllows=${policyAllows} residencyConflict=${residencyConflict} verdict=${entry.name}`, () => {
-					const result = evaluateCanTrail({
-						trail: dataTrail(),
-						policyAllows,
-						residencyConflict,
-						policyVerdict: entry.verdict,
-					});
+					const result = evaluateCanTrail(
+						signals(policyAllows, residencyConflict, entry.verdict),
+					);
 					const expected: string[] = [];
 					if (policyAllows === false || entry.policy) {
 						expected.push("policy-denied");
