@@ -20,7 +20,7 @@ import {
 	openGateYard,
 	runCloudflareRestartGate,
 } from "./support/cloudflare-restart-gate.js";
-import { uploadedWorkerTags } from "./support/worker-upload.js";
+import { uploadedWorkerMetadata } from "./support/worker-upload.js";
 
 const RUN = "0a1b2c3d";
 const WORKER = gateWorkerName(RUN);
@@ -63,6 +63,7 @@ interface FakeWorker {
 	source: string;
 	version: number;
 	tags: JsonValue;
+	bindings: JsonValue;
 }
 
 function fakeCloudflare(
@@ -70,6 +71,7 @@ function fakeCloudflare(
 		readonly existing?: string;
 		readonly failedDeletes?: number;
 		readonly dropUploadReply?: boolean;
+		readonly replaceAfter?: "upload" | "refused deletion";
 		readonly redeployAfterReads?: number;
 		readonly rewritesSource?: boolean;
 		readonly unreadable?: "content" | "settings";
@@ -85,7 +87,7 @@ function fakeCloudflare(
 	let worker: FakeWorker | undefined =
 		options.existing === undefined
 			? undefined
-			: { source: options.existing, version: 0, tags: [] };
+			: { source: options.existing, version: 0, tags: [], bindings: [] };
 	const transport: HttpTransport = async (request) => {
 		const { pathname } = new URL(request.url);
 		calls.push(`${request.method} ${pathname}`);
@@ -95,12 +97,22 @@ function fakeCloudflare(
 				.split("\r\n\r\n")
 				.at(-1)
 				?.split("\r\n--")[0];
+			const metadata = uploadedWorkerMetadata(String(request.body));
 			versions += 1;
 			worker = {
 				source: `${module ?? ""}${options.rewritesSource ? "//" : ""}`,
 				version: versions,
-				tags: uploadedWorkerTags(String(request.body)),
+				tags: metadata.tags ?? [],
+				bindings: metadata.bindings ?? [],
 			};
+			if (options.replaceAfter === "upload") {
+				worker = {
+					source: "export default {};",
+					version: 2,
+					tags: [],
+					bindings: [],
+				};
+			}
 			if (options.dropUploadReply) throw new TypeError("socket closed");
 			return reply(200, { id: WORKER });
 		}
@@ -123,6 +135,14 @@ function fakeCloudflare(
 		if (request.method === "DELETE" && pathname === SCRIPT) {
 			if (failedDeletes > 0) {
 				failedDeletes -= 1;
+				if (options.replaceAfter === "refused deletion") {
+					worker = {
+						source: "export default {};",
+						version: 2,
+						tags: [],
+						bindings: [],
+					};
+				}
 				return reply(500, null);
 			}
 			staleReads = options.staleReadsAfterDelete ?? 0;
@@ -138,7 +158,7 @@ function fakeCloudflare(
 		if (request.method === "GET" && pathname === `${SCRIPT}/settings`)
 			return reply(200, {
 				compatibility_date: "2025-01-01",
-				bindings: [],
+				bindings: worker.bindings,
 				tags: worker.tags,
 			});
 		if (request.method === "GET" && pathname === `${SCRIPT}/subdomain`)
@@ -351,6 +371,34 @@ describe("Cloudflare restart gate", () => {
 		expect(cloudflare.exists()).toBe(false);
 	});
 
+	it("keeps another Worker that replaced the upload before its lost reply", async () => {
+		const cloudflare = fakeCloudflare({
+			dropUploadReply: true,
+			replaceAfter: "upload",
+		});
+		const receipt = await gate(cloudflare);
+		expect(cloudflare.writes()).toEqual([`PUT ${SCRIPT}`]);
+		expect(cloudflare.exists()).toBe(true);
+		expect(receipt).toMatchObject({
+			outcome: "failed",
+			cleanup: { confirmedAbsent: false },
+		});
+	});
+
+	it("checks ownership again before retrying a refused deletion", async () => {
+		const cloudflare = fakeCloudflare({
+			failedDeletes: 1,
+			replaceAfter: "refused deletion",
+		});
+		const receipt = await gate(cloudflare);
+		expect(cloudflare.writes()).toEqual([`PUT ${SCRIPT}`, `DELETE ${SCRIPT}`]);
+		expect(cloudflare.exists()).toBe(true);
+		expect(receipt).toMatchObject({
+			outcome: "failed",
+			cleanup: { confirmedAbsent: false },
+		});
+	});
+
 	it("fails when the reopened Yard lost its journal", async () => {
 		const cloudflare = fakeCloudflare();
 		const receipt = await gate(
@@ -436,18 +484,29 @@ describe("Cloudflare restart gate", () => {
 		expect(cloudflare.writes()).toEqual([`PUT ${SCRIPT}`, `DELETE ${SCRIPT}`]);
 	});
 
-	it.each(["content", "settings"] as const)(
-		"still deletes a Worker whose %s Cloudflare will not return",
-		async (unreadable) => {
-			const cloudflare = fakeCloudflare({ unreadable });
-			const receipt = await gate(cloudflare);
-			expect(receipt).toMatchObject({
-				outcome: "failed",
-				cleanup: { confirmedAbsent: true, removedBy: "gate" },
-			});
-			expect(cloudflare.exists()).toBe(false);
-		},
-	);
+	it("deletes its own Worker when only its content is unreadable", async () => {
+		const cloudflare = fakeCloudflare({ unreadable: "content" });
+		const receipt = await gate(cloudflare);
+		expect(receipt).toMatchObject({
+			outcome: "failed",
+			cleanup: { confirmedAbsent: true, removedBy: "gate" },
+		});
+		expect(cloudflare.exists()).toBe(false);
+	});
+
+	it("keeps the Worker when unreadable settings prevent proof of ownership", async () => {
+		const cloudflare = fakeCloudflare({ unreadable: "settings" });
+		const receipt = await gate(cloudflare);
+		expect(receipt).toMatchObject({
+			outcome: "failed",
+			cleanup: {
+				confirmedAbsent: false,
+				failure: "Cloudflare answered 500 for the Worker",
+			},
+		});
+		expect(cloudflare.writes()).toEqual([`PUT ${SCRIPT}`]);
+		expect(cloudflare.exists()).toBe(true);
+	});
 
 	it("retries a refused deletion, and does not pass when the Yard's own teardown failed", async () => {
 		const cloudflare = fakeCloudflare({ failedDeletes: 2 });
