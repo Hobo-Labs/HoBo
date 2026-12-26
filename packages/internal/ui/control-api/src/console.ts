@@ -59,7 +59,7 @@ export class ConsoleRefusal extends Error {
 	}
 }
 
-const MAX_FORM_BYTES = 32 * 1024;
+const MAX_FORM_BYTES = 192 * 1024;
 export const MAX_PARAMETER_LENGTH = 200;
 const PARAMETER = new RegExp(
 	`^[^\\p{Cc}\\p{Cs}/]{1,${MAX_PARAMETER_LENGTH}}$`,
