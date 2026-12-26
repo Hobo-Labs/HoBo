@@ -1,0 +1,115 @@
+{
+	"schemaVersion": "hobo.app-listing/v1",
+	"id": "checkout",
+	"title": "Checkout on a budget",
+	"outcome": "Keep one checkout address while the host behind it changes with your budget.",
+	"page": {
+		"anchor": "checkout",
+		"group": "web",
+		"order": 70,
+		"icon": "route",
+		"source": "Checkout",
+		"heading": "Send checkout to a host you can afford",
+		"intro": "Three requests show the first host, a cheaper host, and a refusal when neither fits the budget.",
+		"startNote": "Runs on your computer from a copy of the HoBo repository."
+	},
+	"sample": {
+		"input": "A $2 monthly cap",
+		"result": "503 budget-exhausted. The request reaches no host."
+	},
+	"data": [
+		{
+			"what": "Requests, prices and credits",
+			"goes": "Stay in one process on your computer. The prices are made up for this example."
+		}
+	],
+	"requirements": [
+		"A copy of the HoBo repository with its dependencies installed.",
+		"Node.js 24 and pnpm."
+	],
+	"minimumResources": {
+		"status": "not-tested",
+		"note": "No minimum has been measured for this app. The local run is one Node.js process."
+	},
+	"setup": [
+		{
+			"question": "What is the monthly cap for the last request?",
+			"options": [
+				"$2, so both hosts are too expensive",
+				"$3, so the cheaper host fits"
+			],
+			"standard": "$2, so both hosts are too expensive"
+		}
+	],
+	"health": {
+		"status": "none",
+		"reason": "The gateway checks each host before it sends a request. Nothing watches the gateway itself."
+	},
+	"credentials": [],
+	"firstUse": [
+		"Run the start command and read the three answers.",
+		"Run it again with --cap=3. The last request now returns 200."
+	],
+	"how": "A small gateway compares each host’s estimated price, less any credit, with your cap. It sends the request to a healthy host that fits, or refuses it.",
+	"links": [],
+	"support": {
+		"path": "examples/try-site/README.md",
+		"section": "checkout-behind-one-url"
+	},
+	"recipes": [],
+	"targets": [
+		{
+			"id": "computer",
+			"name": "Your computer",
+			"offer": "Sample prices",
+			"evidence": {
+				"mode": "local",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "hosted",
+			"name": "Hosted services",
+			"offer": "Needs two cloud accounts",
+			"evidence": {
+				"mode": "live",
+				"availability": "unknown"
+			}
+		}
+	],
+	"developer": {
+		"start": [
+			"pnpm exec turbo run build --filter=@hobo/example-try-site^...",
+			"pnpm -C examples/try-site routing:demo --local"
+		],
+		"cleanup": [
+			"Nothing to delete. The gateway stops when the command ends."
+		],
+		"endpoints": [
+			{
+				"request": "GET /checkout with a $5 cap and an $8 credit",
+				"result": "200 from AWS"
+			},
+			{
+				"request": "GET /checkout with a $5 cap and no credit",
+				"result": "200 from Cloudflare"
+			},
+			{
+				"request": "GET /checkout with a $2 cap and no credit",
+				"result": "503 budget-exhausted, sent to no host"
+			}
+		],
+		"failures": [
+			{
+				"when": "The cap is lower than every host’s price.",
+				"shows": "503 budget-exhausted",
+				"fix": "Raise the cap to at least $3, or add a cheaper host. To see it work, add --cap=3."
+			}
+		],
+		"cost": "Free on your computer. The $8 and $3 monthly prices are samples, not quotes.",
+		"portability": [
+			"The checkout keeps no data, so changing hosts moves nothing.",
+			"Each host needs its own Yard with a monthly estimate. HoBo doesn’t look up prices for you."
+		]
+	}
+}

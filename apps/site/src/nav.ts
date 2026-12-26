@@ -85,6 +85,7 @@ export const nav: NavGroup[] = [
 		items: [
 			{ label: "Where to run your app", slug: "/guide/" },
 			{ label: "Getting started", slug: "/guide/getting-started/" },
+			{ label: "Your first use of Nod", slug: "/guide/nod/" },
 			{ label: "Launch your app", slug: "/launch/" },
 			{ label: "Core concepts", slug: "/guide/concepts/" },
 			{ label: "The hobo CLI", slug: "/guide/cli/" },
