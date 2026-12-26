@@ -295,9 +295,9 @@ pnpm --filter @hobo/cli test   # local yard parity still offline
 ```
 
 The overlay minter tests (`test/minters/minters.test.ts`), the NetBird join
-case of `test/overlay-join-credential.test.ts` and the Stripe provider tests
-(`test/pure/billing-provider.test.ts`) answer from the same pacts the consumer
-contracts use (`test/minters/pacts/tailscale-auth-keys.pact.json`,
+case of `test/overlay-join-credential.test.ts` and the Stripe contract
+(`contracts/consumer/stripe-billing.contract.test.ts`) answer from recorded
+pacts (`test/minters/pacts/tailscale-auth-keys.pact.json`,
 `test/minters/pacts/netbird-setup-keys.pact.json`,
 `contracts/pacts/netbird-management-api.pact.json`,
 `contracts/pacts/stripe-billing-api.pact.json`) through `pactBackedTransport`
@@ -310,7 +310,7 @@ must have fired. The Stripe tests decode the form-encoded body into the field
 map the pact records before matching. Replies the contracts rule out are
 substituted after the pact world has checked the request: a Tailscale `200`
 without a key, a NetBird `200` setup key without a key, NetBird `401` and `422`
-refusals, and a Stripe `500` whose body is longer than the provider quotes.
+refusals.
 
 | Scenario | Expectation |
 |----------|-------------|
@@ -356,14 +356,13 @@ and unreadable group bodies come from `chaosTransport` faults.
 | Cloudflare DNS | `createCloudflareDnsProvider({ apiToken, zoneId, fetchImpl? })` |
 | Route53 DNS | `createRoute53DnsProvider({ accessKeyId, secretAccessKey, signRequest?, allowUnsigned? })` |
 | OPA/Rego policy | `createOpaPolicyEngine({ opaUrl?, regoModulePath? })` + `SAMPLE_HOBO_AUTHZ_REGO` |
-| Billing aggregator | `createBillingAggregator()` as a `MeteringSink` → `closePeriod()` invoices |
+| Customer billing | `createStripeBillingProvider({ secretKey, fetchImpl? })` as the `BillingProvider` of [`@hobo/economics-billing`](../../../economics/billing/README.md), which owns usage, plans and invoices |
 | Traffic routing | `createSimpleTrafficRouting()` offline; Cloudflare, Funnel, production Vercel (RR + routes), dual-layer Lakebed |
 | Hard multi-tenant | `createTenantIsolationRegistry({ shared, forTenant })` (overlays are parameters; the registry never constructs one) with `soft` \| `hard-overlay` \| `hard-control-plane` |
 | Dynamic DNS heartbeats | `createJunctionDynamicDnsRegistrar` / `createJunctionAgent({ publicDns, dnsTargets })` |
 
 ```ts
 import {
-  createBillingAggregator,
   createCloudflareDnsProvider,
   createJunctionAgent,
   createOpaPolicyEngine,
@@ -381,8 +380,6 @@ const isolation = createTenantIsolationRegistry({
 isolation.registerTenant(tenantFromSlug("acme", "hard-control-plane"));
 
 // cloudflareApiToken is resolved from owner://CF_API_TOKEN through the owner store session.
-// OPA policy + billing sink
-const billing = createBillingAggregator();
 const policy = createOpaPolicyEngine({ opaUrl: process.env.HOBO_OPA_URL });
 const overlay = createTailscaleOverlay({ policy });
 const dns = createPublicDnsManager({
@@ -406,11 +403,6 @@ const agent = createJunctionAgent({
 });
 await agent.start();
 await agent.heartbeat(); // Funnel + CNAME reconcile
-const invoice = billing.closePeriod({
-  tenantId: "acme" as never,
-  periodStart: "2026-07-01",
-  periodEnd: "2026-07-31",
-});
 ```
 
 ## Production-shaped crypto & providers
@@ -423,8 +415,32 @@ const invoice = billing.closePeriod({
 | Overlay transport | `createOverlayTransport(overlay)`: the HoBo Fleet `overlay` `FleetTransport` (below) |
 | Tailscale MagicDNS | Control-plane **API** split DNS when the caller passes `apiKey` resolved from the owner's store (`owner://TS_API_KEY`; the environment is not read) + local `--accept-dns` |
 | Netbird | Management HTTP: enroll, peers, DNS nameserver groups |
-| Billing | Durable JSONL ledger + **Stripe PaymentIntent** REST provider |
+| Billing | **Stripe PaymentIntent** REST provider (below) |
 | Policy | OPA HTTP → `opa eval --data=<module> --stdin-input -- <package>.allow` → **rego-lite** JSON documents; a malformed or unknown `when` predicate or action list is refused, never dropped |
+
+## Stripe charges
+
+`createStripeBillingProvider` charges a closed invoice once. It first looks for a
+PaymentIntent with the invoice ID in its metadata and reports that one's status,
+so charging again also refreshes a pending charge. A canceled PaymentIntent is
+replaced by a new one. Otherwise it finds or creates
+the tenant's customer and creates an unconfirmed PaymentIntent. The caller passes
+the key resolved from the owner's store.
+
+Stripe search can lag behind a write by up to an hour. The create calls carry
+idempotency keys made from the invoice ID and a hash of the tenant ID, which Stripe keeps for 24
+hours, so a retry in that gap returns the first PaymentIntent. Stripe search is
+not available to merchants in India.
+
+Invoice totals are in ISO 4217 minor units. ISK and UGX totals are sent times 100,
+as Stripe requires, and MGA totals must be whole ariary.
+
+| Stripe answer | Charge |
+|---------------|--------|
+| PaymentIntent `succeeded` | `paid` |
+| A `400` or `402` refusal | `failed`, with Stripe's error code |
+| Any other PaymentIntent status | `pending` |
+| Any other error | Throws, because the outcome is unknown; charge again |
 
 ## Rego-lite decisions
 

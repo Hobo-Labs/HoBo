@@ -155,6 +155,7 @@ export async function openLocalContainerMaintenance(input: {
 			return usableKey(entry, value);
 		},
 		async savedKey(reference, name) {
+			await requireOwner();
 			entryName(name);
 			const source = sourceEntry(reference);
 			if (source.name !== name)

@@ -14,6 +14,7 @@ import {
 	type BuildId,
 	BuildOrigin,
 	type BuildRecord,
+	BuildSubject,
 	type CampId,
 	CampManagement,
 	type CampReconciler,
@@ -25,6 +26,7 @@ import {
 	type FanoutId,
 	type Outcome,
 	type PromotionId,
+	PromotionState,
 	ReasonRecordSchema,
 	type ReconcilerId,
 	ReconcilerMode,
@@ -43,6 +45,11 @@ import {
 	reconcilerEnrollment,
 } from "@hobo/cd-core/agent";
 import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
+import {
+	previewPromotionIdFor,
+	promotionIdFor,
+	rollbackIdFor,
+} from "@hobo/cd-core/promotion";
 import { observedDrift } from "@hobo/cd-core/reconcile";
 import {
 	type DeclaredOnly,
@@ -71,6 +78,7 @@ import {
 } from "./cd-fanout.js";
 import { readPipelineGraph } from "./cd-pipeline-graph.js";
 import {
+	isMoving,
 	pipelineStatusLines,
 	readPipelineStatus,
 } from "./cd-pipeline-status.js";
@@ -970,18 +978,22 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 				const node = text(flags, "node");
 				const source = text(flags, "source-camp");
 				const strategyFlag = text(flags, "strategy");
+				const key = idempotencyKey(
+					flags,
+					"promote",
+					build.buildId,
+					[...targets].sort().join(","),
+					pipeline,
+					node,
+				);
+				const earlier = await host.cd.promotions.get(
+					promotionIdFor(host.ctx.tenant, key),
+				);
 				const result = await host.cd.promotions.promote(
 					{
 						buildId: asBuild(build.buildId),
 						targets,
-						idempotencyKey: idempotencyKey(
-							flags,
-							"promote",
-							build.buildId,
-							[...targets].sort().join(","),
-							pipeline,
-							node,
-						),
+						idempotencyKey: key,
 						...(pipeline ? { pipeline } : undefined),
 						...(node ? { node } : undefined),
 						...(source ? { sourceCampId: asCamp(source) } : undefined),
@@ -999,13 +1011,28 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 					},
 					host.ctx,
 				);
-				return outcome(host, "promote", format, result, (promotion) => ({
-					code: promotion.proposal
-						? "HOBO_CD_PROMOTION_PROPOSED"
-						: "HOBO_CD_PROMOTION_REQUESTED",
-					summary: `${promotion.proposal ? "proposed" : "promotion"} ${promotion.promotionId} of ${build.alias} → ${targets.join(", ")}`,
-					data: { promotion },
-				}));
+				return outcome(host, "promote", format, result, (promotion) => {
+					const subject = `${promotion.promotionId} of ${build.alias} → ${targets.join(", ")}`;
+					const requested = `${promotion.proposal ? "proposed" : "promotion"} ${subject}`;
+					const state = PromotionState[promotion.state];
+					if (earlier && !isMoving(earlier))
+						return {
+							code: "HOBO_CD_PROMOTION_ALREADY_ENDED",
+							summary: `promotion ${subject} already ended as ${state}, so nothing was started; pass a new --idempotency-key to promote again`,
+							data: { promotion },
+						};
+					const stopped =
+						!isMoving(promotion) && promotion.state !== PromotionState.PROMOTED;
+					return {
+						code: promotion.proposal
+							? "HOBO_CD_PROMOTION_PROPOSED"
+							: "HOBO_CD_PROMOTION_REQUESTED",
+						summary: stopped
+							? `${requested} ended as ${state}; pass a new --idempotency-key to promote again`
+							: requested,
+						data: { promotion },
+					};
+				});
 			},
 		},
 		approve: {
@@ -1125,25 +1152,38 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 				const campId = asCamp(need(text(flags, "camp"), "--camp", usage));
 				const reason = need(text(flags, "reason"), "--reason", usage);
 				const to = text(flags, "to");
+				const key = idempotencyKey(flags, "rollback", campId, to, reason);
+				const earlier = await host.cd.promotions.get(
+					rollbackIdFor(host.ctx.tenant, key),
+				);
 				const result = await host.cd.promotions.rollback(
 					{
 						campId,
 						reason,
-						idempotencyKey: idempotencyKey(
-							flags,
-							"rollback",
-							campId,
-							to,
-							reason,
-						),
+						idempotencyKey: key,
 						// SAFETY: an opaque Set id the Delta ledger verifies.
 						...(to ? { toSetId: to as SetId } : undefined),
 					},
 					host.ctx,
 				);
+				if (earlier && result.ok) {
+					const { promotionId, buildId, subject } = result.value;
+					const current = await host.cd.desired.current(campId);
+					if (subject !== BuildSubject.RAIL && current?.buildId !== buildId)
+						return moduleRefusal("rollback", format, {
+							code: "rollback-already-ended",
+							message: `rollback ${promotionId} already ended and ${campId} has changed since, so nothing was rolled back`,
+							remediation:
+								"Pass a new --idempotency-key to roll back the current release.",
+						});
+				}
 				return outcome(host, "rollback", format, result, (promotion) => ({
-					code: "HOBO_CD_ROLLBACK_REQUESTED",
-					summary: `rollback ${promotion.promotionId} for ${campId}`,
+					code: earlier
+						? "HOBO_CD_ROLLBACK_ALREADY_ENDED"
+						: "HOBO_CD_ROLLBACK_REQUESTED",
+					summary: earlier
+						? `rollback ${promotion.promotionId} for ${campId} already ended, so nothing was started; pass a new --idempotency-key to roll back again`
+						: `rollback ${promotion.promotionId} for ${campId}`,
 					data: { promotion },
 				}));
 			},
@@ -1207,27 +1247,43 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 					);
 				const pipeline = text(flags, "pipeline");
 				const node = text(flags, "node");
+				const key = idempotencyKey(flags, "preview", build.buildId, source);
 				const result = await host.cd.promotions.createPreview(
 					{
 						buildId: asBuild(build.buildId),
 						sourceCampId: source,
 						ttlMs,
-						idempotencyKey: idempotencyKey(
-							flags,
-							"preview",
-							build.buildId,
-							source,
-						),
+						idempotencyKey: key,
 						...(pipeline ? { pipeline } : undefined),
 						...(node ? { node } : undefined),
 					},
 					host.ctx,
 				);
-				return outcome(host, "preview create", format, result, (preview) => ({
-					code: "HOBO_CD_PREVIEW_CREATED",
-					summary: `preview ${preview.campId} expires ${preview.expiresAt}`,
-					data: { preview },
-				}));
+				const request = await host.cd.promotions.get(
+					previewPromotionIdFor(host.ctx.tenant, key),
+				);
+				const live = await host.cd.promotions.listPreviews();
+				return outcome(host, "preview create", format, result, (preview) => {
+					const stopped =
+						request !== undefined &&
+						!isMoving(request) &&
+						request.state !== PromotionState.PROMOTED;
+					const expired = !live.some(({ campId }) => campId === preview.campId);
+					const ended = expired
+						? "expired"
+						: stopped
+							? `ended as ${PromotionState[request.state]}`
+							: undefined;
+					return {
+						code: ended
+							? "HOBO_CD_PREVIEW_ALREADY_ENDED"
+							: "HOBO_CD_PREVIEW_CREATED",
+						summary: ended
+							? `preview ${preview.campId} ${ended}; pass a new --idempotency-key to create another`
+							: `preview ${preview.campId} expires ${preview.expiresAt}`,
+						data: { preview },
+					};
+				});
 			},
 		},
 		"preview list": {
