@@ -148,6 +148,51 @@ describe("the CD workload identity", () => {
 		expect(step.detail).not.toContain("proj-1");
 	});
 
+	it.each(["denied", "empty", "malformed"])(
+		"leaves both providers unchanged when the saved identity is %s",
+		async (scenario) => {
+			const { admin, calls } = fakeAdmin();
+			const port = createMemorySecretsPort();
+			await port.put(
+				CD_WORKLOAD_IDENTITY_ENTRY,
+				scenario === "empty" ? "" : "bad/id",
+			);
+			const store = infisicalStore({
+				...port,
+				access: async (name) =>
+					name === CD_WORKLOAD_IDENTITY_ENTRY && scenario === "denied"
+						? {
+								status: "denied",
+								reason: "offline",
+								code: "infisical-unavailable",
+							}
+						: port.access(name),
+			});
+			const vault = signedInVault();
+			await expect(
+				ensureCdWorkloadIdentity({
+					store,
+					vault,
+					project: "hobo-cd",
+					environment: "production",
+					deps: {
+						teamSlug: vercel.teamSlug,
+						enableProjectOidc: async () => {
+							calls.push("vercel");
+							return "prj_1";
+						},
+						admin: () => admin,
+					},
+				}),
+			).rejects.toThrow();
+			expect(calls).toEqual([]);
+			expect(handedOff(vault)).toBeUndefined();
+			expect(await port.listVersions(CD_WORKLOAD_IDENTITY_ENTRY)).toHaveLength(
+				1,
+			);
+		},
+	);
+
 	it("leaves an identity of that name HoBo did not make alone", async () => {
 		const { admin, calls } = fakeAdmin({
 			name: "hobo-cd",
@@ -207,7 +252,11 @@ describe("the CD workload identity", () => {
 						identityMemberships: [
 							{
 								identityId: "org-identity",
-								identity: { name: "hobo-cd", projectId: null },
+								identity: {
+									id: "org-identity",
+									name: "hobo-cd",
+									projectId: null,
+								},
 							},
 						],
 						totalCount: 1,
@@ -240,9 +289,8 @@ describe("the CD workload identity", () => {
 				admin: (input) => createInfisicalAdmin({ ...input, fetch: http }),
 			},
 		});
-		expect((await store.port.access(CD_WORKLOAD_IDENTITY_ENTRY)).material).toBe(
-			"org-identity",
-		);
+		const entry = await store.port.access(CD_WORKLOAD_IDENTITY_ENTRY);
+		expect(entry.status === "ok" && entry.material).toBe("org-identity");
 		expect(calls).not.toContain(
 			"GET /api/v1/projects/proj-1/identities/org-identity",
 		);
@@ -324,7 +372,7 @@ describe("the CD workload identity", () => {
 					name !== CD_WORKLOAD_IDENTITY_ENTRY ||
 					calls.includes("delete 00000000-0000-4000-8000-000000000001")
 						? port.access(name)
-						: { status: "not-found" },
+						: { status: "denied", reason: "missing", code: "secret-not-found" },
 				createOnly: async (name, value) => {
 					await port.put(name, "00000000-0000-4000-8000-0000000000bb");
 					return value === "00000000-0000-4000-8000-0000000000bb"
