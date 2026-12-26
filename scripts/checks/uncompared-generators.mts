@@ -144,8 +144,8 @@ export function comparedGenerators(
 			if (file) compared.push(posix.join(dir, file));
 			if (dir !== home) continue;
 			for (const name of scriptNames(words)) {
-				const script = scripts[name];
-				if (typeof script === "string") pending.add(script);
+				if (!Object.hasOwn(scripts, name)) continue;
+				pending.add(scripts[name] ?? "");
 			}
 		}
 	}
