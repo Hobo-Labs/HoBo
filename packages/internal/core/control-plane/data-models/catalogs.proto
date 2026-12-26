@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package hobo.cloud.catalogs;
+
+message CatalogEntry {
+  string kind = 1;
+  string id = 2;
+  string title = 3;
+  string summary = 4;
+  string content = 5;
+  string digest = 6;
+}
+
+message SharedDecision {
+  string kind = 1;
+  string id = 2;
+  string state = 3;
+  string reason = 4;
+}
+
+message PrivateEntry {
+  CatalogEntry entry = 1;
+  string state = 2;
+  string reason = 3;
+}
+
+message Catalog {
+  string organization = 1;
+  string unlisted = 2;
+  repeated SharedDecision shared = 3;
+  repeated PrivateEntry private = 4;
+}
+
+message UnlistedSet {
+  string organization = 1;
+  string unlisted = 2;
+}
+
+message SharedEntryDecided {
+  string organization = 1;
+  SharedDecision decision = 2;
+}
+
+message PrivateEntryProposed {
+  string organization = 1;
+  CatalogEntry entry = 2;
+}
+
+message PrivateEntryDecided {
+  string organization = 1;
+  string kind = 2;
+  string id = 3;
+  string digest = 4;
+  string state = 5;
+  string reason = 6;
+}

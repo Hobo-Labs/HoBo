@@ -133,6 +133,7 @@ message MatchDecided {
   map<string, string> realization_parameters = 18;
   repeated string non_portable_rows = 19;
   FinancialRoutingDisclosure financial_routing = 20;
+  optional string catalog_organization = 21;
 }
 
 // A resolved node of the DeploymentPlan DAG (control-plane.md step 6).
