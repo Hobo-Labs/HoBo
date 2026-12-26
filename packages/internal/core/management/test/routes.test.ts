@@ -1,6 +1,6 @@
 import { Resolver } from "node:dns/promises";
 import { expect, it, vi } from "vitest";
-import { propagation } from "../src/operations/domain-evidence.js";
+import { domainClaim, propagation } from "../src/operations/domain-evidence.js";
 import {
 	DomainChange,
 	type DomainObservation,
@@ -229,6 +229,41 @@ it("matches a split TXT and canonical target while refusing ambiguous or unobser
 			},
 		}),
 	).toMatchObject({ observed: false, challengeMatched: false });
+});
+
+it.each([
+	["owned", async () => [["other"], ["claim", "-1"]]],
+	["foreign", async () => [["other"]]],
+	[
+		"vacant",
+		async () => {
+			throw Object.assign(new Error("absent"), { code: "ENOTFOUND" });
+		},
+	],
+	[
+		"vacant",
+		async () => {
+			throw Object.assign(new Error("no TXT"), { code: "ENODATA" });
+		},
+	],
+	[
+		"unreadable",
+		async () => {
+			throw Object.assign(new Error("slow"), { code: "ETIMEOUT" });
+		},
+	],
+] as const)("reads a %s hostname claim", async (claim, resolveTxt) => {
+	const names: string[] = [];
+	const resolver = {
+		resolveTxt: (name: string) => {
+			names.push(name);
+			return resolveTxt();
+		},
+	};
+	expect(await domainClaim("APP.example.org.", "claim-1", resolver)).toBe(
+		claim,
+	);
+	expect(names).toEqual(["_hobo.app.example.org"]);
 });
 
 it("agrees with independent authorization and publication predicates over the complete boolean domain", async () => {
