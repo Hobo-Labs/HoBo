@@ -484,29 +484,6 @@ The pages also cover members, at `/console/organizations/:organization/members`.
 
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
 
-### Audit page
-
-`auditPages(open)` from `@hobo/ui-control-api/console-pages` returns the page at `/console/audit`, where an owner finds who did what, when and to which resource. `open(session)` returns the organizations of that session's tenant and person, and the audit trail over them:
-
-```ts
-import { openAuditTrail } from "@hobo/control-plane/audit";
-import { auditPages } from "@hobo/ui-control-api/console-pages";
-
-const pages = auditPages((member) => {
-	const organizations = openOrganizations({ ...options, store, member });
-	const { tenant } = member;
-	const trail = openAuditTrail({
-		tenant,
-		organizations,
-		journal: store,
-		deployments,
-	});
-	return { organizations, trail };
-});
-```
-
-`store` holds the organizations and `deployments` the deployment events. The trail shows everything that `deployments` returns for a project of the organization. If a deployment can pass to somebody outside it, the host must leave out what happened while an outsider held it. The search is in the address, so a reader can bookmark or share it. Times are in UTC. A person who owns no organization sees only that explanation. An operator or viewer who asks for an organization is refused, and an organization of another tenant is "not found". The "Audit trail" section of the `@hobo/control-plane` README says which events it holds and what it redacts.
-
 ### Admin pages
 
 `adminPages(options)` returns the pages on which the operator of the control plane looks after all tenants. They are read-only.
@@ -532,6 +509,29 @@ A person is an operator when `signIn.directory` places them in `operatorTenant` 
 | `/console/admin/tenant?id=<tenant>` | Whether the tenant is open, its deployments and releases, its limits, and how many organizations, workspaces, projects and members it has. |
 
 The pages say what the records support. Without a first reading they show no figures. An old reading carries a warning and its time. A deployment that cannot be read is "Unknown". While closures and erasures cannot be read, the deployments and organizations of every tenant are unknown, and the page shows no counts for them. "Recorded as planned" repeats the journal and is not a health check. `usage` is optional and has 10 seconds to answer. `report` receives its failures. The page tells apart limits that this control plane does not report, that nobody set, and that could not be read.
+
+### Audit page
+
+`auditPages(open)` from `@hobo/ui-control-api/console-pages` returns the page at `/console/audit`, where an owner finds who did what, when and to which resource. `open(session)` returns the organizations of that session's tenant and person, and the audit trail over them:
+
+```ts
+import { openAuditTrail } from "@hobo/control-plane/audit";
+import { auditPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = auditPages((member) => {
+	const organizations = openOrganizations({ ...options, store, member });
+	const { tenant } = member;
+	const trail = openAuditTrail({
+		tenant,
+		organizations,
+		journal: store,
+		deployments,
+	});
+	return { organizations, trail };
+});
+```
+
+`store` holds the organizations and `deployments` the deployment events. The trail shows everything that `deployments` returns for a project of the organization. If a deployment can pass to somebody outside it, the host must leave out what happened while an outsider held it. The search is in the address, so a reader can bookmark or share it. Times are in UTC. A person who owns no organization sees only that explanation. An operator or viewer who asks for an organization is refused, and an organization of another tenant is "not found". The "Audit trail" section of the `@hobo/control-plane` README says which events it holds and what it redacts.
 
 ### Deployment pages
 
