@@ -21,6 +21,11 @@ import {
 	LOCKFILE,
 	readExceptions,
 } from "./dependency-advisories.mts";
+import {
+	type AgeException,
+	agedExceptions,
+	readAgeExceptions,
+} from "./release-age.mts";
 import { attempt, reportVerdicts, type Verdict } from "./signal-issues.mts";
 
 const DEPENDABOT_CONFIG = ".github/dependabot.yml";
@@ -88,6 +93,20 @@ export function advisoryVerdict(
 					`the exception for ${exception.package} ${exception.advisory} matches nothing in the production tree; delete it`,
 			),
 		],
+	};
+}
+
+export function ageExceptionVerdict(
+	exceptions: readonly AgeException[],
+	unneeded: readonly string[],
+): Verdict {
+	return {
+		state: unneeded.length > 0 ? "breach" : "clear",
+		summary:
+			unneeded.length > 0
+				? `${count(unneeded.length, "release-age exception")} no longer needed`
+				: `${count(exceptions.length, "release-age exception")} recorded, none out of date`,
+		evidence: unneeded.map((line) => `${line}; delete it`),
 	};
 }
 
@@ -185,6 +204,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 		token: access.token ?? "",
 		apiUrl: access.apiUrl,
 		fetch,
+		reader: "dependency-monitor",
 	});
 	const now = new Date();
 	const verdicts = {
@@ -204,6 +224,17 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 				now.getTime(),
 			),
 		),
+		D3: await attempt(async () => {
+			const exceptions = readAgeExceptions(cueBinary(env));
+			return ageExceptionVerdict(
+				exceptions,
+				await agedExceptions(
+					parseLockfile(readFileSync(LOCKFILE, "utf8")),
+					exceptions,
+					now.getTime(),
+				),
+			);
+		}),
 	};
 	return reportVerdicts(verdicts, {
 		http,

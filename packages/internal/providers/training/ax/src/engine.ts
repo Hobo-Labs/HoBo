@@ -167,19 +167,25 @@ function scorePrediction(
 	if (!expected) return 0;
 	const predicted = isJsonObject(prediction) ? prediction : {};
 	const keys = Object.keys(expected.output);
-	if (keys.length === 0) return 0;
 	const expectedExample = toExample(expected);
 	const agreement =
-		keys.filter(
-			(key) => String(predicted[key] ?? "") === (expectedExample[key] ?? ""),
-		).length / keys.length;
+		keys.filter((key) => String(predicted[key] ?? "") === expectedExample[key])
+			.length / keys.length;
 	return agreement * expected.reward;
 }
 
-function instructionOf(value: JsonValue | null): string | undefined {
-	if (!isJsonObject(value)) return undefined;
-	const instruction = value.instruction;
-	return isJsonString(instruction) ? instruction : undefined;
+function tunedInstructions(
+	components: Readonly<Record<string, string>>,
+	seedDescription: string | undefined,
+	objective: string,
+): string {
+	const description = components["root::description"];
+	const task =
+		!description?.trim() || description === seedDescription
+			? objective
+			: description.trim();
+	const instruction = components["root::instruction"]?.trim();
+	return instruction ? `${instruction}\n\n${task}` : task;
 }
 
 export function createAxTrainingEngine(
@@ -204,9 +210,11 @@ export function createAxTrainingEngine(
 				.map((trajectory) => rootSpanIo(trajectory))
 				.filter((io): io is TrajectoryIo => io !== null);
 			const program = ax(deriveSignature(parsed, ios));
+			const seedDescription = program.getSignature().getDescription();
 			const examples = ios.map((io) => toExample(io));
 
 			let axSerialized: JsonValue | null = null;
+			let instructions = parsed.rubric.objective;
 			try {
 				const result = await axOptimize(
 					program,
@@ -236,6 +244,11 @@ export function createAxTrainingEngine(
 							axSerializeOptimizedProgram(result.optimizedProgram),
 						),
 					);
+					instructions = tunedInstructions(
+						result.optimizedProgram.componentMap ?? {},
+						seedDescription,
+						parsed.rubric.objective,
+					);
 				}
 			} catch {
 				// Optimizer failure degrades to the deterministic floor below —
@@ -258,7 +271,7 @@ export function createAxTrainingEngine(
 					)
 				: "";
 			const programJson = serializeTrainingArtifactProgram({
-				instructions: instructionOf(axSerialized) ?? parsed.rubric.objective,
+				instructions,
 				demos: ios
 					.filter((io) => io.reward >= DEMO_REWARD_FLOOR)
 					.map((io) => ({ input: io.input, output: io.output })),

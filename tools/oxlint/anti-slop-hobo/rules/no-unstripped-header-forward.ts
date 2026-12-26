@@ -1,4 +1,9 @@
-import { defineRule, type ESTree, type SourceCode } from "@oxlint/plugins";
+import {
+	defineRule,
+	type ESTree,
+	type Scope,
+	type SourceCode,
+} from "@oxlint/plugins";
 
 const STRIPPERS = new Set(["stripReservedHeaders", "mintReservedHeaders"]);
 const FORWARDERS = new Set(["fetch", "httpProxy", "proxy", "forward"]);
@@ -70,7 +75,7 @@ function declaringParameter(
 	sourceCode: SourceCode,
 	identifier: ESTree.Node & { name: string },
 ): ESTree.Node | undefined {
-	let scope = sourceCode.getScope(identifier);
+	let scope: Scope | null = sourceCode.getScope(identifier);
 	while (scope !== null) {
 		const variable = scope.set.get(identifier.name);
 		if (variable !== undefined) {
@@ -86,7 +91,7 @@ function declaredInit(
 	sourceCode: SourceCode,
 	identifier: ESTree.Node & { name: string },
 ): ESTree.Node | undefined {
-	let scope = sourceCode.getScope(identifier);
+	let scope: Scope | null = sourceCode.getScope(identifier);
 	while (scope !== null) {
 		const variable = scope.set.get(identifier.name);
 		if (variable !== undefined) {

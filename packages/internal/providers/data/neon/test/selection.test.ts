@@ -2,6 +2,7 @@ import {
 	createCapabilityProfileRegistry,
 	DEFAULT_TRUST_POLICY,
 	parseCapabilityRequirement,
+	providerEvidenceExpiresAtMs,
 	type SelectionCandidate,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
@@ -11,11 +12,12 @@ import { describe, expect, it } from "vitest";
 import {
 	createNeonClaimablePostgresCandidate,
 	NEON_CLAIMABLE_POSTGRES_CANDIDATE,
+	NEON_EVIDENCE_CHECKED_AT,
 	type NeonCandidateOverrides,
 } from "../src/definition.js";
 
 const registry = createCapabilityProfileRegistry(STANDARD_CAPABILITY_PROFILES);
-const NOW_MS = Date.parse("2026-08-08T13:00:00.000Z");
+const NOW_MS = Date.parse("2026-12-25T13:00:00.000Z");
 
 /**
  * A relational-only product. D1 speaks SQL but not the PostgreSQL wire
@@ -152,6 +154,12 @@ describe("data.postgres/v1 selection", () => {
 		});
 		expect(result.winner).toBeUndefined();
 		expect(result.rejections[0]?.code).toBe("SECRET_CUSTODY_UNAVAILABLE");
+	});
+
+	it("expires its evidence with the shared provider window", () => {
+		expect(NEON_CLAIMABLE_POSTGRES_CANDIDATE.evidenceExpiresAtMs).toBe(
+			providerEvidenceExpiresAtMs(NEON_EVIDENCE_CHECKED_AT),
+		);
 	});
 
 	it("is gated out when the trust evidence has expired", () => {

@@ -6,6 +6,11 @@ import {
 	applicationPanel,
 	applicationSummary,
 } from "./application-panel.js";
+import {
+	installationClient,
+	installationPanel,
+	installationStyle,
+} from "./installation-panel.js";
 import { sessionClient, signInPrompt } from "./owner-session.js";
 import { serviceClient, servicePanel } from "./stack-panel.js";
 
@@ -48,7 +53,7 @@ a.primary:hover{text-decoration:underline}
 #services .row { margin-top:1rem }
 #services details { padding-top:0;border:0;margin:.4rem 0 1rem }
 #services dt {color:var(--mute)}
-#context,#services,#upkeep,.grid,details{margin-top:1.6rem;border-top:2px solid;padding-top:1.3rem}
+#context,#services,#upkeep,#support,.grid,details{margin-top:1.6rem;border-top:2px solid;padding-top:1.3rem}
 .grid,.overview{display:grid;gap:2.1rem;grid-template-columns:1fr 1fr}
 .overview{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:1.5rem}
 .overview section>p{margin:.35rem 0 .8rem}
@@ -75,7 +80,7 @@ label{display:block;font-weight:600;margin:1rem 0}
 .row+.row{margin-top:.8rem}.row label{flex:1 1 10rem;margin:0}
 pre{padding:1rem;background:var(--cream);white-space:pre-wrap;overflow-wrap:anywhere}
 code{overflow-wrap:anywhere}
-[hidden]{display:none!important}
+${installationStyle}[hidden]{display:none!important}
 `;
 
 const content = `
@@ -84,15 +89,16 @@ const content = `
 <div class="line"><p id="scope"></p><p id="message" role="status" aria-live="polite">Checking access…</p></div>
 <div class="line"><h1 id="application">Deployment controls</h1><strong id="health"></strong></div>
 <dl id="facts" class="facts"></dl>
-<div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="confirm" hidden>Confirm a reply</button><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="pause" hidden>Plan pause</button><button id="restore" hidden>Plan restore</button><a href="#plan" id="change">Plan a change</a></div>
-${applicationSummary}<div id="context" hidden></div>
+<p id="chosen" hidden></p>
+<div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="confirm" hidden>Confirm a reply</button><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="restart" hidden>Plan restart</button><button id="pause" hidden>Plan pause</button><button id="restore" hidden>Plan restore</button><a href="#plan" id="change">Plan a change</a></div>
+${installationPanel}${applicationSummary}<div id="context" hidden></div>
 ${servicePanel}
-${applicationPanel}<div class="grid">
-<section>
+${applicationPanel}<div class="grid" id="controls">
+<section id="planning">
 <h2>Plan a change</h2>
 <form id="plan">
 <div class="row"><label>Action<select id="action">
-<option value="retry">Retry deployment</option><option value="promote">Promote revision</option><option value="restore">Restore backup</option><option value="cleanup">Remove revision</option><option value="renew-certificate">Renew certificate</option><option value="expand-volume">Replace full volume</option><option value="refresh-binding">Refresh binding</option><option value="pause">Pause deployment</option><option value="resume">Resume deployment</option>
+<option value="retry">Retry deployment</option><option value="promote">Promote revision</option><option value="restore">Restore backup</option><option value="cleanup">Remove revision</option><option value="renew-certificate">Renew certificate</option><option value="expand-volume">Replace full volume</option><option value="refresh-binding">Refresh binding</option><option value="restart">Restart deployment</option><option value="pause">Pause deployment</option><option value="resume">Resume deployment</option>
 </select></label>
 <label>Target<input id="target" required maxlength="128" autocomplete="off"></label></div>
 <div class="row"><label>Spending limit<input required id="budget" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,6})?" maxlength="17" value="0"></label>
@@ -113,7 +119,7 @@ ${applicationPanel}<div class="grid">
 <pre id="audit" hidden></pre>
 </section>
 </div>
-<details>
+<details id="share">
 <summary>Share access</summary>
 <form id="sharing">
 <div class="row"><label>Identity type<select id="kind"><option>user</option><option>agent</option><option>service</option></select></label>
@@ -144,7 +150,7 @@ const money = micros => {
  return digits.slice(0,-6)+"."+digits.slice(-6)
 }
 const path = s => [s.tenant,s.project,s.environment,s.resource].join(" / ")
-let offered, fact, deployment, approval, invitation, busy=false
+let offered, fact, deployment, approval, invitation, checking=false, busy=false
 const message = (s,warn=false) => {
  get("message").toggleAttribute("data-alert",warn)
  text("message",s)
@@ -165,23 +171,25 @@ const phases={
  started:"Execution started. Check progress for a verified result.",
  cancelled:"Approval cancelled.",
  failed:"Verification failed. Check the latest evidence before trying again.",
- recovered:"Recovery verified. Refresh status for current health."
+ recovered:"Recovery verified. Refresh status for current health.",
+ unknown:"The host did not answer, so the result is unknown. Check again when it is connected. Checking never runs the change again. If another change has run since, this result stays unknown. Refresh status instead."
 }
 const outcomes={
+ restart:{started:"Restart started. Check progress for a verified result.",recovered:"Restart verified. Refresh status for current health."},
  pause:{started:"Pause started. Check progress for a verified result.",recovered:"Pause verified. Stored data is kept. Refresh status to see it stopped."},
  resume:{started:"Resume started. Check progress for a verified result.",recovered:"Resume verified. Refresh status for current health."}
 }
 const phase=r=>outcomes[r.approval?.plan.request.action]?.[r.status]||phases[r.status]
 const can=action=>!offered||offered.includes(action)
 const operation=()=>/^#([a-f0-9]{64})$/.exec(location.hash)?.[1]
-let earlier
+let earlier, unsettled
 const keep=id=>window.history.replaceState(null,"","#"+id)
 function release(id){
  if(id===operation())window.history.replaceState(null,"",location.pathname)
 }
 function remember(r){
  const id=r.approval.plan.operationId
- if(["approved","started"].includes(r.status))keep(id)
+ if(["approved","started","unknown"].includes(r.status))keep(id)
  else if(r.status!=="proposed")release(id)
 }
 const actions={"health-failed":"retry","certificate-expired":"renew-certificate","volume-full":"expand-volume","credential-stale":"refresh-binding",stopped:"resume"}
@@ -189,6 +197,8 @@ ${sessionClient}const alerts={
  stale:"The plan or observation changed or expired. Diagnose again and request a new plan.",
  resource_access:document.body.dataset.signIn!==undefined?"${signInPrompt}":"You do not have access to this action. Ask the owner to check your invitation.",
  unsupported:"This deployment does not support that action.",
+ cooldown:"This deployment restarted less than five minutes ago. Wait, then diagnose again.",
+ report:"This report was erased or expired. Preview a new one.",
  budget:"The maximum cost exceeds the budget.",
  invalid:"Check the fields and try again.",
  refresh_before_retry:"The result is uncertain. Check progress before trying again."
@@ -197,9 +207,10 @@ async function send(body,done,path="/v1/operations") {
  if(busy)return
  busy=true
  const focused=document.activeElement
+ const rechecked=checking&&body.intent==="execute"?approval?.plan:undefined
  const reading=body.intent==="diagnose"||body.intent==="status"
- message(reading?"Refreshing deployment…":body.intent==="execute"?"Running change. Awaiting verification…":"Checking request…")
- if(body.intent==="execute")text("phase","Running change. Waiting for a verified result.")
+ message(reading?"Refreshing deployment…":body.intent==="execute"?(checking?"Checking the result…":"Running change. Awaiting verification…"):"Checking request…")
+ if(body.intent==="execute"&&!checking)text("phase","Running change. Waiting for a verified result.")
  if(body.intent==="approve")text("phase","Checking permission and the approved spending limit…")
  const controls=document.querySelectorAll("button,input,select,textarea,summary")
  for(const control of controls)control.inert=true
@@ -207,6 +218,7 @@ async function send(body,done,path="/v1/operations") {
  const reply=await fetch(path,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","accept":reading?"text/html":"application/json",...session()},body:JSON.stringify(body)})
  if(!reply.ok){
   if(reply.status===403){
+   clearReport()
    clearObservation()
    reset()
    forget()
@@ -217,8 +229,9 @@ async function send(body,done,path="/v1/operations") {
    if(earlier)keep(earlier)
    else release(body.approval.plan.operationId)
   }
+  if(reply.status===404)clearReport()
   const error=await reply.json()
-  message(alerts[error.reason]||"Request refused.",true)
+  message(rechecked&&reply.status===403?"Only "+rechecked.executor.kind+" "+rechecked.executor.id+" can check this change again. "+alerts.resource_access:alerts[error.reason]||"Request refused.",true)
   return reply.status
  }
  if(reading){
@@ -227,21 +240,26 @@ async function send(body,done,path="/v1/operations") {
   const section=page.querySelector("section[data-observation]")
   const result=JSON.parse(section.dataset.observation)
   done(result)
+  if(!get("installation").hidden)return
   if(fact&&reply.headers.get("x-hobo-application-stack")==="available"){
    serviceSource={resource:result.scope.resource,revision:fact.revision}
    get("services").hidden=false
   }
+  const offer=reply.headers.get("x-hobo-support-report")
+  if(offer==="denied")clearReport()
+  if(offer==="available")concealed=false
+  get("support").hidden=offer!=="available"&&(!held||concealed)
   get("context").replaceChildren(...section.childNodes)
   get("context").hidden=!get("context").hasChildNodes()
   message("Result · "+result.status,result.status==="escalate")
   return
  }
  const r=await reply.json()
- if(["started","failed","recovered"].includes(r.status)){
+ if(["started","failed","recovered","unknown"].includes(r.status)){
   clearObservation()
   text("next",phase(r))
  }
- message("Result · "+r.status,r.status==="failed")
+ message("Result · "+r.status,["failed","unknown"].includes(r.status))
  done(r)
  } catch {
   if(reading)clearObservation()
@@ -257,6 +275,7 @@ async function send(body,done,path="/v1/operations") {
 }
 function reset(){
  approval=undefined
+ checking=false
  get("approve").disabled=get("execute").disabled=get("cancel").disabled=true
  get("hint").hidden=false
  get("phase").hidden=true
@@ -286,13 +305,15 @@ function review(r){
  get("phase").hidden=false
  get("phase").tabIndex=-1
  text("phase",phase(r)||"Check progress for a verified result.")
- get("phase").className=r.status==="recovered"?"good":r.status==="failed"?"warn":""
+ get("phase").className=r.status==="recovered"?"good":["failed","unknown"].includes(r.status)?"warn":""
  get("id").value=p.operationId
  get("approval").value=JSON.stringify(r.approval)
  approval=r.approval
  get("approve").disabled=r.status!=="proposed"
- get("execute").disabled=get("cancel").disabled=r.status!=="approved"
- get("execute").textContent={cleanup:"Remove revision",pause:"Pause deployment",resume:"Resume deployment"}[q.action]||"Run change"
+ get("cancel").disabled=r.status!=="approved"
+ checking=r.status==="unknown"
+ get("execute").disabled=r.status!=="approved"&&!checking
+ get("execute").textContent=checking?"Check again":{cleanup:"Remove revision",restart:"Restart deployment",pause:"Pause deployment",resume:"Resume deployment"}[q.action]||"Run change"
  get("execute").classList.toggle("danger",q.action==="cleanup")
  if(r.audit){get("audit").hidden=false;text("audit",JSON.stringify(r.audit,null,2))}
 }
@@ -301,23 +322,29 @@ function suggest(){
  get("target").value=value("action")==="promote"?"":value("action")==="restore"?fact.rollbackRef:fact.revision
 }
 ${serviceClient}
-${applicationClient}function clearObservation(){
+${applicationClient}let installedProject
+${installationClient}function clearObservation(){
+ clearInstallation()
  clearServices()
  clearApplication()
  fact=deployment=undefined
  text("application","Deployment controls")
  for(const id of ["context","health","next","scope","history","audit","facts"])text(id,"")
  offered=undefined
- get("plan").hidden=get("change").hidden=false
- for(const id of ["context","history","audit","restore","retry","pause","resume","confirm"])get(id).hidden=true
+ get("planning").hidden=get("change").hidden=false
+ for(const id of ["context","history","audit","restore","retry","restart","pause","resume","confirm"])get(id).hidden=true
  for(const id of ["id","approval","target","grant"])get(id).value=""
 }
 function onObservation(r){
+ showChosen(r.scope.project)
+ installedProject=r.scope.project
+ if(renderInstallation(r.installation,installedProject))return
  fact=r.fact
  offered=r.actions
- get("plan").hidden=get("change").hidden=offered?.length===0
+ get("planning").hidden=get("change").hidden=offered?.length===0
  for(const option of get("action").options)option.hidden=option.disabled=!can(option.value)
  deployment=path(r.scope)
+ if(reported&&reported!==deployment)clearReport()
  text("scope",r.scope.tenant+" / "+r.scope.environment+" / "+r.scope.resource)
  text("application",r.scope.project)
  text("health",labels[fact.condition])
@@ -330,24 +357,31 @@ function onObservation(r){
   get("restore").hidden=!fact.rollbackRef||!can("restore")
   get("retry").hidden=fact.condition!=="health-failed"||!can("retry")
   get("resume").hidden=fact.condition!=="stopped"||!can("resume")
+  get("restart").hidden=["stopped","unknown"].includes(fact.condition)||r.application===undefined||!can("restart")
   get("pause").hidden=fact.condition==="stopped"||r.application===undefined||!can("pause")
   get("action").value=[actions[fact.condition],"retry",...(offered||[])].find(action=>action&&can(action))||""
   suggest()
  }
- renderApplication(r.application,!stale,r.confirmable)
+ renderApplication(r.application,!stale,r.confirmable,r.alerting)
  if(stale)fact=undefined
 }
 function observe(intent){
  const previous=approval?.plan
+ if(checking)unsettled=operation()
  reset()
  forget()
  clearObservation()
  return send({intent},r=>{
   onObservation(r)
+  if(unsettled){
+   release(unsettled)
+   get("id").value=unsettled
+   unsettled=undefined
+  }
   if(previous&&deployment===path(previous.scope))get("id").value=previous.operationId
  })
 }
-for(const action of ["restore","retry","pause","resume"])click(action,()=>{
+for(const action of ["restore","retry","restart","pause","resume"])click(action,()=>{
  reset()
  get("action").value=action
  suggest()
@@ -411,7 +445,7 @@ async function start(){
  const operationId=operation()
  if(!operationId)return
  get("id").value=operationId
- if(refused===403)return
+ if(refused===403||!get("installation").hidden)return
  await send({intent:"inspect",operationId},review)
  if(!approval&&!operation())await observe("diagnose")
 }

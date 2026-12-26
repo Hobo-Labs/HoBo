@@ -122,7 +122,7 @@ for (const { slug, title, entry, scope, variables, connect } of lanes) {
 					},
 				);
 				const recorded = `${JSON.stringify(receipt, null, "\t")}\n`;
-				expect(recorded).not.toContain(token);
+				expect(recorded.includes(token)).toBe(false);
 				mkdirSync(receipts, { recursive: true });
 				writeFileSync(`${receipts}${slug}.json`, recorded);
 				expect(receipt.cleanup).toEqual({ remaining: 0 });

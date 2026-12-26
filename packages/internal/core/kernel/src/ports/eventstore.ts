@@ -67,6 +67,10 @@ export interface ReadAllOptions {
 	readonly lane?: string;
 }
 
+export type JournalQuery = Omit<ReadAllOptions, "after" | "limit"> & {
+	readonly after?: EventPosition | undefined;
+};
+
 export interface Subscription {
 	unsubscribe(): void;
 }
@@ -553,5 +557,66 @@ export const EVENTSTORE_LIMITS = Object.freeze({
 	maxMetadataBytes: 65_536,
 	defaultBusyTimeoutMs: 5_000,
 });
+
+export function parsePageLimit(limit: number): number {
+	const { maxReadPage } = EVENTSTORE_LIMITS;
+	if (Number.isSafeInteger(limit) && limit >= 1 && limit <= maxReadPage)
+		return limit;
+	throw new EventStoreParseError(
+		"limit",
+		`integer from 1 to ${maxReadPage}`,
+		limit,
+	);
+}
+
+export async function* journalPage(
+	items: Iterable<PositionedEvent> | AsyncIterable<PositionedEvent>,
+	options: JournalQuery & { readonly limit: number },
+): AsyncGenerator<PositionedEvent> {
+	const { after = 0n, filter, tenant, lane } = options;
+	const limit = parsePageLimit(options.limit);
+	let count = 0;
+	for await (const item of items) {
+		const { position, event } = item;
+		if (
+			position <= after ||
+			(filter?.streamId && event.streamId !== filter.streamId) ||
+			(filter?.type && event.type !== filter.type) ||
+			(tenant && event.tenant !== tenant) ||
+			(lane && event.lane !== lane)
+		)
+			continue;
+		yield item;
+		count += 1;
+		if (count === limit) return;
+	}
+}
+
+export async function* readJournal(
+	store: Pick<DurableEventStore, "readAll">,
+	{ after: from, ...query }: JournalQuery = {},
+): AsyncGenerator<PositionedEvent> {
+	const limit = EVENTSTORE_LIMITS.maxReadPage;
+	let after = from;
+	let count: number;
+	do {
+		count = 0;
+		for await (const item of store.readAll({
+			...query,
+			limit,
+			...(after !== undefined && { after }),
+		})) {
+			if (after !== undefined && item.position <= after)
+				throw new EventStoreParseError(
+					"position",
+					`position after ${after}`,
+					item.position.toString(),
+				);
+			after = item.position;
+			count += 1;
+			yield item;
+		}
+	} while (count === limit);
+}
 
 export const UNCLAIMED_STREAM_EPOCH = 0n;

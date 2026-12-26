@@ -91,5 +91,5 @@ export function fixedClock(startMs: number): () => number {
 	return () => startMs;
 }
 
-export const FIXTURE_NOW_MS = Date.parse("2026-08-08T13:00:00.000Z");
+export const FIXTURE_NOW_MS = Date.parse("2026-12-25T13:00:00.000Z");
 export const FIXTURE_PROJECT_ID = "proj_fake000000000000";

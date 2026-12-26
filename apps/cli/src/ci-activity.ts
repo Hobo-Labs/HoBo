@@ -2,18 +2,28 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { fromJsonString } from "@bufbuild/protobuf";
+import { fromJson, fromJsonString } from "@bufbuild/protobuf";
 import type { CredentialResolver } from "@hobo/cd-core";
 import {
 	ACTIVITY_OUTCOMES,
+	ACTIVITY_PAGE_MAX,
 	type ActivityCursor,
 	type ActivityEntry,
 	type ActivityOutcome,
 	activityFeed,
+	type JobFact,
+	JobFactSchema,
+	type JobReceipt,
+	type JobReceiptSources,
+	jobReceipt,
 	parseRunnerRouteEvent,
+	type ReceiptUnknown,
 	type RunnerRouteEvent,
+	SnapshotSchema,
 } from "@hobo/ci-core";
 import { loadCiProjectFromDirectory } from "@hobo/ci-gh-actions/cli-serve";
+import { hostedListRate } from "@hobo/ci-gh-actions/runner-financial-catalog";
+import { githubRunnerCatalog } from "@hobo/ci-gh-actions/runner-order-catalog";
 import {
 	parseSecretSource,
 	readSecretSource,
@@ -34,7 +44,6 @@ const DAY_MS = 86_400_000;
 export const CI_ACCOUNT_TOKEN_REF = "owner://HOBO_CI_ACCOUNT_TOKEN";
 const CREDENTIAL_SCOPE = "hobo-ci-relay-read";
 
-// public-contract: how far back `hobo ci activity` reads when --since is not given: the journal's retention.
 export const ACTIVITY_DEFAULT_WINDOW_MS = 90 * DAY_MS;
 const REQUEST_SLACK_MS = 60 * 60_000;
 // public-contract: journal entries one read API page holds (the read API's most).
@@ -44,11 +53,12 @@ export const RELAY_ROUTES_MAX_DEPTH = 1000;
 
 const ACTIVITY_HELP = [
 	"hobo ci activity [--repo owner/name] [--since 90d] [--runner <step>] [--outcome <outcome>]",
-	"                 [--machine <id>] [--limit <n>] [--cursor <next>] [--json]",
-	"Each relay job from the relay's route journal: where it ran, why, and every step passed over.",
-	"  --since    90d, 12h, 30m or a date (default 90d, the journal's retention)",
-	"  --runner   the order step that took the job: machine, github, blacksmith, depot, ...",
+	"                 [--machine <id>] [--run <id>[/<attempt>]] [--limit <n>] [--cursor <next>] [--json]",
+	"Each routing decision in the relay's journal: the runner it chose, why, and everything passed over.",
+	"  --since    90d, 12h, 30m or a date (default 90d; a relay may keep less, the hosted relay 24 hours)",
+	"  --runner   the order step or provider that took the job: machine, github, blacksmith, depot, ...",
 	`  --outcome  ${ACTIVITY_OUTCOMES.join(", ")}`,
+	"  --run      one run's jobs, each with a receipt: reservation, list-price estimate, observed usage",
 	"Relay: --relay <https-origin>, else .hobo/ci.json, HOBO_CI_RELAY_URL, then the hobo ci setup link; credential: owner://HOBO_CI_ACCOUNT_TOKEN from the owner store session (choose_secret_store), or --token-file.",
 ].join("\n");
 
@@ -341,7 +351,7 @@ export async function readRouteEvents(
 			status: "unavailable",
 			code: "HOBO_CI_NOT_STORED_HERE",
 			message:
-				"This relay keeps no route journal, so there is no activity to show. Activity needs a relay with a journal: hobo ci serve, a box, or a relay deployed with storage.",
+				"This relay keeps no route journal, so there is no activity to show. Activity needs a relay with a journal: hobo ci serve, a box, or an up-to-date hosted relay.",
 			remediation: ["See one decision without a journal with hobo ci route."],
 		}));
 		let page: z.infer<typeof RoutesPageJson>;
@@ -386,16 +396,248 @@ function when(ms: number): string {
 	return new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 }
 
+function whereText(entry: ActivityEntry): string {
+	if (entry.outcome === "waiting") return "queued on ";
+	if (entry.outcome !== "routed") return "";
+	return entry.mode === "relay" ? "ran on " : "routed to ";
+}
+
 export function activityLines(entry: ActivityEntry): readonly string[] {
 	const where =
 		entry.outcome === "routed" || entry.outcome === "waiting"
 			? `${entry.runner} (${entry.step}${entry.machineId ? ` ${entry.machineId}` : ""})`
 			: entry.outcome;
 	return [
-		`${when(entry.atMs)}  ${entry.repository} run ${entry.runId}/${entry.runAttempt} ${entry.job}  ${entry.outcome === "waiting" ? "queued on " : entry.outcome === "routed" ? "ran on " : ""}${where}`,
+		`${when(entry.atMs)}  ${entry.repository} run ${entry.runId}/${entry.runAttempt} ${entry.job}  ${whereText(entry)}${where}`,
 		`    ${entry.why}`,
+		...(entry.leaseId === "" ? [] : [`    lease ${entry.leaseId}`]),
 		...entry.passedOver.map((line) => `    passed over ${line}`),
 	];
+}
+
+type RunSelection = Readonly<{ runId: number; runAttempt: number | undefined }>;
+
+export function parseRun(text: string): RunSelection | undefined {
+	const match = /^([1-9]\d{0,15})(?:\/([1-9]\d{0,3}))?$/u.exec(text.trim());
+	const runId = Number(match?.[1]);
+	if (!Number.isSafeInteger(runId)) return undefined;
+	return {
+		runId,
+		runAttempt: match?.[2] === undefined ? undefined : Number(match[2]),
+	};
+}
+
+const JobsPageJson = z.object({
+	jobs: z.array(z.json()),
+	next: z.string().optional(),
+});
+
+async function unknownWhenNotStored<T>(
+	read: () => Promise<readonly T[] | ReceiptUnknown>,
+	reason: string,
+): Promise<readonly T[] | ReceiptUnknown> {
+	try {
+		return await read();
+	} catch (error) {
+		if (
+			error instanceof CiCommandStop &&
+			(error.result.code === "HOBO_CI_NOT_STORED_HERE" ||
+				error.result.status === "not-found")
+		)
+			return { status: "unknown", reason };
+		throw error;
+	}
+}
+
+function notStoredHere(message: string): CommandResult {
+	return {
+		ok: false,
+		status: "unavailable",
+		code: "HOBO_CI_NOT_STORED_HERE",
+		message,
+	};
+}
+
+function readAttemptJobs(
+	context: CiCommandContext,
+	target: RelayReadTarget,
+	entry: ActivityEntry,
+): Promise<readonly JobFact[] | ReceiptUnknown> {
+	const reason = "the relay stores no run history for this run attempt";
+	return unknownWhenNotStored(async () => {
+		const jobs: JobFact[] = [];
+		let cursor: string | undefined;
+		do {
+			const params = new URLSearchParams({
+				repository: entry.repository,
+				limit: String(RELAY_ROUTES_PAGE),
+			});
+			if (cursor !== undefined) params.set("cursor", cursor);
+			const body = await readRelayApi(
+				context,
+				target,
+				`/runs/${entry.runId}/${entry.runAttempt}/jobs`,
+				params,
+				() => notStoredHere(reason),
+			);
+			try {
+				const page = JobsPageJson.parse(JSON.parse(body));
+				for (const job of page.jobs)
+					jobs.push(
+						fromJson(JobFactSchema, job, { ignoreUnknownFields: true }),
+					);
+				cursor = page.next;
+			} catch {
+				throw relayReplyInvalid(target.origin);
+			}
+			if (cursor !== undefined && cursor !== String(jobs.length))
+				throw relayReplyInvalid(target.origin);
+			if (jobs.length + RELAY_ROUTES_PAGE > RELAY_ROUTES_MAX_DEPTH && cursor)
+				return {
+					status: "unknown",
+					reason: `the relay holds more than the ${RELAY_ROUTES_MAX_DEPTH} jobs it lets one attempt be read to`,
+				};
+		} while (cursor !== undefined);
+		return jobs;
+	}, reason);
+}
+
+function readLeases(
+	context: CiCommandContext,
+	target: RelayReadTarget,
+): Promise<JobReceiptSources["leases"]> {
+	const reason = "the relay serves no leases to read a reservation from";
+	return unknownWhenNotStored(async () => {
+		const body = await readRelayApi(
+			context,
+			target,
+			"/leases",
+			new URLSearchParams(),
+			() => notStoredHere(reason),
+		);
+		try {
+			return fromJsonString(SnapshotSchema, body, {
+				ignoreUnknownFields: true,
+			}).leases;
+		} catch {
+			throw relayReplyInvalid(target.origin);
+		}
+	}, reason);
+}
+
+async function readReceipts(
+	context: CiCommandContext,
+	target: RelayReadTarget,
+	entries: readonly ActivityEntry[],
+	journal: RouteEventsRead,
+): Promise<readonly JobReceipt[]> {
+	if (entries.length === 0) return [];
+	const attempts = new Map<string, ReturnType<typeof readAttemptJobs>>();
+	const attemptJobs = (entry: ActivityEntry) => {
+		const key = `${entry.repository.toLowerCase()}#${entry.runId}#${entry.runAttempt}`;
+		const read = attempts.get(key) ?? readAttemptJobs(context, target, entry);
+		attempts.set(key, read);
+		return read;
+	};
+	const [leases, jobs] = await Promise.all([
+		readLeases(context, target),
+		Promise.all(entries.map(attemptJobs)),
+	]);
+	const runId = entries[0]?.runId;
+	const decisions = activityFeed(journal.events, {
+		runId,
+		limit: ACTIVITY_PAGE_MAX,
+	});
+	const oldestReadMs = Math.min(...journal.events.map((event) => event.atMs));
+	const allRead = (stored: JobReceiptSources["jobs"]) =>
+		decisions.next === undefined &&
+		(!journal.truncated ||
+			(!("status" in stored) &&
+				stored.length > 0 &&
+				stored.every((job) => job.queuedAtMs >= oldestReadMs)));
+	return entries.map((entry, index) =>
+		jobReceipt(entry, {
+			attemptDecisions: allRead(jobs[index] ?? [])
+				? decisions.entries
+				: {
+						status: "unknown",
+						reason:
+							"the relay's journal was read only in part, so another decision of this attempt may share the label",
+					},
+			jobs: jobs[index] ?? [],
+			leases,
+			catalog: githubRunnerCatalog,
+			rate: hostedListRate,
+		}),
+	);
+}
+
+function minutesText(minutes: number): string {
+	return `${Number(minutes.toFixed(2))} min`;
+}
+
+function dollarsText(micros: number): string {
+	return `$${(micros / 1_000_000).toFixed(6).replace(/0{1,4}$/u, "")}`;
+}
+
+function distanceText(
+	difference: number,
+	text: (value: number) => string,
+	from: string,
+): string {
+	return difference === 0
+		? `the same as ${from}`
+		: `${text(Math.abs(difference))} ${difference > 0 ? "over" : "under"} ${from}`;
+}
+
+const MATCHED_BY = {
+	label: "runner label",
+	lease: "lease",
+	needs: "needs",
+} as const;
+
+export function receiptLines(receipt: JobReceipt): readonly string[] {
+	const { run, reservation, estimate, observedUsage, reconciliation } = receipt;
+	const lines = [
+		run.status === "unknown"
+			? `run: unknown: ${run.reason}`
+			: `run: ${run.jobName} (job ${run.jobId}, matched by its ${MATCHED_BY[run.matchedBy]}) ${run.conclusion}; waited ${minutesText(run.waitMs / 60_000)}, ran ${minutesText(run.runMs / 60_000)}`,
+		reservation.status === "unknown"
+			? `reservation: unknown: ${reservation.reason}`
+			: `reservation: ${minutesText(reservation.minutes)} (${minutesText(reservation.freeMinutes)} included) and ${dollarsText(reservation.paidMicros)} on ${reservation.provider}, lease ${reservation.leaseId} ${reservation.leaseState}; held, not a charge`,
+		estimate.status === "unknown"
+			? `list-price estimate: unknown: ${estimate.reason}`
+			: `list-price estimate: ${dollarsText(estimate.listMicros)} for ${minutesText(estimate.minutes)} at $${estimate.usdPerMinute} a minute on ${estimate.provider}; ${estimate.status === "modeled" ? "modeled by HoBo, not a price the vendor prints" : "the vendor's list price"}`,
+		observedUsage.status === "unknown"
+			? `observed usage: unknown: ${observedUsage.reason}`
+			: `observed usage: ${dollarsText(observedUsage.paidMicros)}, ${observedUsage.recordedMinutes === null || observedUsage.recordedFreeMinutes === null ? "minutes not recorded" : `${minutesText(observedUsage.recordedMinutes)} recorded (${minutesText(observedUsage.recordedFreeMinutes)} included)`}; ${observedUsage.status === "estimated" ? "HoBo's own estimate, not a bill" : `final from the provider, evidence ${observedUsage.evidenceRef || "not named"}`}`,
+		reconciliation.status === "unknown"
+			? `reconciliation: unknown: ${reconciliation.reason}`
+			: `reconciliation: ${reconciliation.status === "over-reservation" ? "over" : "within"} the reservation: ${[
+					distanceText(
+						reconciliation.overReservationMicros,
+						dollarsText,
+						"the reservation",
+					),
+					...(reconciliation.overReservationMinutes === null
+						? []
+						: [
+								distanceText(
+									reconciliation.overReservationMinutes,
+									minutesText,
+									"the reservation",
+								),
+							]),
+					reconciliation.overEstimateMicros === null
+						? "no estimate to compare"
+						: distanceText(
+								reconciliation.overEstimateMicros,
+								dollarsText,
+								"the list-price estimate",
+							),
+				].join(", ")}`,
+	];
+	return lines.map((line) => `    ${line}`);
 }
 
 export const CI_ACTIVITY_OPTIONS = {
@@ -406,6 +648,7 @@ export const CI_ACTIVITY_OPTIONS = {
 	runner: { type: "string" },
 	outcome: { type: "string" },
 	machine: { type: "string" },
+	run: { type: "string" },
 	limit: { type: "string" },
 	cursor: { type: "string" },
 	json: { type: "boolean" },
@@ -426,6 +669,9 @@ function parseActivityArgs(args: readonly string[]) {
 		);
 	}
 }
+
+const NO_DECISION =
+	"no decision recorded: the job has no lease yet, ran outside this relay, or its entry is older than the relay keeps or was lost.";
 
 async function activity(context: CiCommandContext): Promise<CommandResult> {
 	const values = parseActivityArgs(context.args);
@@ -456,6 +702,12 @@ async function activity(context: CiCommandContext): Promise<CommandResult> {
 			"--cursor takes the next value a previous page printed.",
 			ACTIVITY_HELP,
 		);
+	const run = values.run === undefined ? undefined : parseRun(values.run);
+	if (values.run !== undefined && run === undefined)
+		throw ciUsage(
+			"--run takes a run id, or a run id and attempt such as 123456/2.",
+			ACTIVITY_HELP,
+		);
 	const target = await selectRelay(context, {
 		relay: values.relay,
 		tokenFile:
@@ -467,7 +719,11 @@ async function activity(context: CiCommandContext): Promise<CommandResult> {
 	if (!target) return noRelaySelected("; activity is read from its journal");
 	const read = await readRouteEvents(context, target, {
 		repository: values.repo,
-		sinceMs: sinceMs - REQUEST_SLACK_MS,
+		sinceMs:
+			(run === undefined
+				? sinceMs
+				: Math.min(sinceMs, nowMs - ACTIVITY_DEFAULT_WINDOW_MS)) -
+			REQUEST_SLACK_MS,
 	});
 	const page = activityFeed(read.events, {
 		repository: values.repo,
@@ -477,25 +733,52 @@ async function activity(context: CiCommandContext): Promise<CommandResult> {
 				: undefined,
 		step: values.runner,
 		machineId: values.machine,
+		runId: run?.runId,
+		runAttempt: run?.runAttempt,
 		sinceMs,
 		limit,
 		after,
 	});
 	const next =
 		page.next === undefined ? undefined : encodeActivityCursor(page.next);
-	const scope = values.repo ?? "every connected repository";
+	const receipts =
+		run === undefined
+			? undefined
+			: await readReceipts(context, target, page.entries, read);
+	const scope = `${run === undefined ? "" : `run ${values.run?.trim()} of `}${values.repo ?? "every connected repository"}`;
+	const filtered = [
+		values.runner,
+		values.outcome,
+		values.machine,
+		values.cursor,
+	].some((value) => value !== undefined);
 	const lines =
 		page.entries.length === 0
-			? [`No relay job matches since ${when(sinceMs)} in ${scope}.`]
+			? [
+					run === undefined || filtered
+						? `No routing decision matches since ${when(sinceMs)} in ${scope}.`
+						: `${scope}: ${NO_DECISION}`,
+				]
 			: [
-					`Relay jobs in ${scope} since ${when(sinceMs)}, newest first:`,
-					...page.entries.flatMap(activityLines),
+					`Routing decisions in ${scope} since ${when(sinceMs)}, newest first:`,
+					...(receipts === undefined
+						? page.entries.flatMap(activityLines)
+						: receipts.flatMap((receipt) => [
+								...activityLines(receipt.decision),
+								...receiptLines(receipt),
+							])),
 				];
+	if (run === undefined && page.entries.length === 0)
+		lines.push(
+			"A relay keeps decisions for a limited time: the hosted relay for 24 hours.",
+		);
+	if (run !== undefined && !filtered && page.entries.length > 0)
+		lines.push(`A job of this run that is not listed: ${NO_DECISION}`);
 	if (next !== undefined)
 		lines.push(`More: hobo ci activity ... --cursor ${next}`);
 	if (read.truncated)
 		lines.push(
-			`Only the newest ${RELAY_ROUTES_MAX_DEPTH} journal entries were read; narrow with --since or --repo.`,
+			`Only the newest ${RELAY_ROUTES_MAX_DEPTH} journal entries were read; ${run === undefined ? "narrow with --since or --repo" : "an older run is not shown, so narrow with --repo"}.`,
 		);
 	return {
 		message: lines.join("\n"),
@@ -505,6 +788,7 @@ async function activity(context: CiCommandContext): Promise<CommandResult> {
 			entries: page.entries,
 			next: next ?? null,
 			truncated: read.truncated,
+			...(receipts === undefined ? undefined : { receipts }),
 		},
 	};
 }
@@ -523,7 +807,7 @@ export async function stopping(
 export const CI_ACTIVITY_COMMAND: CiCommand = {
 	name: "activity",
 	summary:
-		"Each relay job from the relay's route journal: where it ran, why, and every step passed over.",
+		"Each routing decision in the relay's journal: the runner it chose, why, and everything passed over.",
 	optionsFor: () => CI_ACTIVITY_OPTIONS,
 	run: (context) => stopping(() => activity(context)),
 };

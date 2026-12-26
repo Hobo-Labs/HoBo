@@ -62,11 +62,22 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 		}),
 		false,
 	);
+	for (const file of [
+		"test/mcp-store-choice-visual.test.ts",
+		"test/operations.test.ts",
+	])
+		assert.equal(
+			workspaceTestsNeedChromium({
+				...plan,
+				subsets: new Map([["apps/cli", [file]]]),
+			}),
+			true,
+		);
 	assert.equal(
 		workspaceTestsNeedChromium({
 			...plan,
 			subsets: new Map([
-				["apps/cli", ["test/mcp-store-choice-visual.test.ts"]],
+				["apps/mcp", ["test/secret-capture-framed.browser.test.ts"]],
 			]),
 		}),
 		true,
@@ -586,7 +597,8 @@ describe("parallel workspace shards", () => {
 				0,
 				`${result.error ?? ""}\n${result.stdout}\n${result.stderr}`,
 			);
-		const realPnpm = spawnSync("which", ["pnpm"], {
+		const realPnpm = spawnSync("pnpm", ["exec", "which", "pnpm"], {
+			cwd: fileURLToPath(new URL("../../", import.meta.url)),
 			env,
 			encoding: "utf8",
 		}).stdout.trim();
@@ -3577,7 +3589,11 @@ describe("the repository's own plans", { concurrency: true }, () => {
 
 	it("keeps the service emulator integration in its own test workspace", () => {
 		const dir = "tools/service-emulators";
-		assert.deepEqual(plan(`${dir}/test/service-emulators.test.ts`).full, [dir]);
+		const result = plan(`${dir}/test/service-emulators.test.ts`);
+		assert.deepEqual(result.full, []);
+		assert.deepEqual(result.subsets, {
+			[dir]: ["test/service-emulators.test.ts"],
+		});
 	});
 
 	it("keeps provider boundary checks for a Vercel unit test without selecting CLI consumers", () => {

@@ -54,4 +54,35 @@ message ApplicationObservation {
   ApplicationCapacity disk = 19;
   optional string update = 20;
   optional double backup_verified_at_ms = 21;
+  optional string backup = 22;
+  optional double backup_completed_at_ms = 23;
+}
+message ApplicationAlert {
+  string alert_id = 1;
+  string condition = 2;
+  double opened_at_ms = 3;
+  double last_seen_at_ms = 4;
+  double failures = 5;
+}
+message ApplicationFault {
+  string reason = 1;
+  string correlation_id = 2;
+}
+message ApplicationSupportReport {
+  string report_id = 1;
+  double created_at_ms = 2;
+  double delete_after_ms = 3;
+  double observed_at_ms = 4;
+  optional double last_healthy_at_ms = 5;
+  optional double backup_verified_at_ms = 6;
+  optional string revision = 7;
+  string state = 8;
+  string install = 9;
+  string reachability = 10;
+  string tls = 11;
+  optional string update = 12;
+  optional string backup = 13;
+  repeated ApplicationFault faults = 14;
+  repeated ApplicationAlert alerts = 15;
+  optional double backup_completed_at_ms = 16;
 }

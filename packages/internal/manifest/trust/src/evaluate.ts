@@ -8,6 +8,7 @@ import { compareCodeUnits } from "@hobo/core/order";
  */
 import { REJECTION_CODES, type RejectionCode } from "@hobo/manifest-profiles";
 
+import { inapplicabilityReasons, type TrustProduct } from "./applicability.js";
 import { sha256Of } from "./canonical.js";
 import {
 	computeEvidenceDigest,
@@ -137,6 +138,7 @@ export function evaluateTrust(
 	requirement: TrustRequirement,
 	nowMs: number,
 	verifier: EvidenceVerifier = UNVERIFIED_EVIDENCE_VERIFIER,
+	product?: TrustProduct,
 ): TrustVerdict {
 	const reasons: TrustReason[] = [];
 	const push = (reason: TrustReason): void => {
@@ -227,6 +229,15 @@ export function evaluateTrust(
 				detail: `required check ${key} is absent from the evidence`,
 			});
 		}
+	}
+
+	for (const reason of inapplicabilityReasons(
+		evidence,
+		product,
+		requirement,
+		nowMs,
+	)) {
+		push(reason);
 	}
 
 	if (requirement.requireOfficialBootstrapContract) {

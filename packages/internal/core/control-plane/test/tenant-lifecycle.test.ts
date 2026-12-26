@@ -1,9 +1,14 @@
-import type { EventEnvelope, EventInput, PrincipalRef } from "@hobo/core";
+import {
+	EVENTSTORE_LIMITS,
+	type EventEnvelope,
+	type EventInput,
+	type PrincipalRef,
+	readJournal,
+} from "@hobo/core";
 import { isJsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import { subjectErasureRequested } from "../src/events.js";
 import { collectStream } from "../src/store/index.js";
-import { everyEvent } from "../src/tenant-lifecycle/facts.js";
 import {
 	createTenantKeyWrapper,
 	createTenantLifecycle,
@@ -261,6 +266,7 @@ describe("subject erasure", () => {
 	it("replays an erasure that only the journal or only the key store remembers", async () => {
 		const h = harness();
 		await h.append("acme", "deployment:acme", REQUESTED, ALICE);
+		await h.append("globex", "deployment:globex", REQUESTED);
 		await h.lifecycle.close("globex");
 		const early = { journal: h.journal.backup(), keys: h.keys.backup() };
 		await requestErasure(h);
@@ -274,6 +280,39 @@ describe("subject erasure", () => {
 		h.journal.restore(early.journal);
 		expect(await h.lifecycle.reconcile()).toMatchObject({ recorded: 1 });
 		expect(await h.lifecycle.reconcile()).toMatchObject({ recorded: 0 });
+	});
+});
+
+describe("a tenant with more than one journal page", () => {
+	it("exports, erases and counts what comes after the first page", async () => {
+		const h = harness();
+		const batch = EVENTSTORE_LIMITS.maxBatchEvents;
+		const count = EVENTSTORE_LIMITS.maxReadPage + 1;
+		for (let seq = 0; seq < count; seq += batch)
+			await h.lifecycle.store.append(
+				"deployment:acme",
+				Array.from({ length: Math.min(batch, count - seq) }, () =>
+					noted({ image: "web:1" }),
+				),
+				{ expectedSeq: seq, tenant: "acme", actor: YARD },
+			);
+		const early = await h.lifecycle.export("acme", async () => {});
+		expect(early.events).toBe(count);
+		await h.append("acme", "deployment:acme", noted({ by: "user:alice" }));
+		await requestErasure(h);
+		const report = await h.lifecycle.processErasures();
+		expect(report.failures).toEqual([]);
+		expect(report.subjects).toMatchObject([
+			{ tenant: "acme", residualEvents: 1 },
+		]);
+		await h.lifecycle.close("acme");
+		await expect(
+			h.lifecycle.erase({
+				tenant: "acme",
+				confirm: "acme",
+				statement: `backup:${early.digest}`,
+			}),
+		).rejects.toMatchObject({ code: "erasure-evidence-stale" });
 	});
 });
 
@@ -559,10 +598,17 @@ describe("tenant closure and erasure", () => {
 		expect(tenantErasureComplete(receipt)).toBe(false);
 	});
 
-	it("refuses to erase a tenant it has never held", async () => {
+	it("refuses to close or erase a tenant it has never held", async () => {
 		const h = harness();
 		await h.append("acme", "deployment:acme", REQUESTED);
-		await h.lifecycle.close("amce");
+		await expect(h.lifecycle.close("amce")).rejects.toMatchObject({
+			code: "tenant-unknown",
+		});
+		expect(await h.keys.keys.closure("amce")).toBeUndefined();
+		await h.keys.keys.close({
+			tenant: "amce",
+			closedAt: "2026-12-01T00:00:00.000Z",
+		});
 		await expect(eraseTenant(h, "amce")).rejects.toMatchObject({
 			code: "tenant-unknown",
 		});
@@ -602,7 +648,7 @@ describe("what an erasure leaves for everybody else", () => {
 		await h.lifecycle.close("acme");
 		await eraseTenant(h, "acme");
 		const seen: string[] = [];
-		for await (const { event } of everyEvent(h.lifecycle.store, {}))
+		for await (const { event } of readJournal(h.lifecycle.store, {}))
 			seen.push(event.tenant);
 		expect(seen).toContain("globex");
 		const erased = await collectStream(h.lifecycle.store, "web");
@@ -639,6 +685,7 @@ describe("what an erasure leaves for everybody else", () => {
 
 	it("reconciles the other tenants when one key store row is unusable", async () => {
 		const h = harness();
+		await h.append("acme", "deployment:acme", REQUESTED);
 		await h.lifecycle.close("acme");
 		await h.keys.keys.close({ tenant: "globex", closedAt: "yesterday" });
 		await h.keys.keys.close({
@@ -705,7 +752,7 @@ describe("restored key stores", () => {
 		expect(JSON.stringify(event)).not.toContain("alice");
 
 		const everything = async () => {
-			for await (const { event: read } of everyEvent(successor.store, {}))
+			for await (const { event: read } of readJournal(successor.store, {}))
 				expect(read.tenant).not.toBe("");
 		};
 		await expect(everything()).rejects.toMatchObject({ code: "key-missing" });

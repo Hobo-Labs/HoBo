@@ -60,7 +60,8 @@ Wire records are the generated `cd_pb.ts` types; constrained values are
 parsed once into derived types and never re-checked downstream:
 
 - `parseDriftKind(drift_kind)` → `DriftKind` (`driftClass` + sorted `fields`);
-  an unknown class parses to `unknown` and escalates.
+  an unknown class parses to `unknown` and escalates. A field is a property
+  name or the path of a changed file.
 - `parseRetainProperty(value)` → the sorted retained-field list.
 - `parseObservation(json)` → `ReconcileObservationRecord` from a status body.
 - `sanitizeObservation` produces the only observation shape that is reported
@@ -72,8 +73,18 @@ parsed once into derived types and never re-checked downstream:
 ## Loop
 
 1. Claim or renew the Camp lease (TTL `CD_DEFAULTS.leaseTtlMs`). A held lease
-   refuses with `lease-held`; the next attempt waits
-   `backoffMs(reconcilerId, campId, attempt)` — jitter from a hash, no RNG.
+   refuses with `lease-held`. A CD host (conductor or publisher) tries it
+   again every 2 to 5 seconds, so a restarted host takes over soon after a
+   killed host's lease expires. Every other refusal, and every refusal of an
+   agent, waits `backoffMs(reconcilerId, campId, attempt)`, up to 30 seconds.
+   Jitter comes from a hash, no RNG.
+
+   While it works, a host renews every lease it holds that is older than
+   `CD_DEFAULTS.leaseRenewMs`. It aborts a pass whose lease is refused or is 2
+   seconds from expiry, and stops renewing once a pass reaches its deadline. A
+   realizer that does not check the signal runs on until it returns. A host
+   serves its Camps in turn, so a long pass on one Camp delays its next claim
+   of another.
 2. Read the feed. The newest change wins; the first feed of each lease
    re-delivers the current change when nothing newer exists, so a restarted
    reconciler re-observes without waiting for a Set.
@@ -104,6 +115,10 @@ parsed once into derived types and never re-checked downstream:
    fingerprint as the last pass is suppressed (flapping). A fingerprint that
    recurs after a confirmed remediation is new drift, and escalates instead
    of oscillating (`maxRemediations`, default 1).
+   A repair that ends `BLOCKED` without naming the drift does not suppress it:
+   the next pass that finds it reports it again. A Camp whose drift is no
+   longer observed, for example because its host stopped answering, gets a new
+   report without the drift.
 
 ## Fleet and policy
 
@@ -141,7 +156,16 @@ parsed once into derived types and never re-checked downstream:
   nodes only**; removed nodes are destroyed in reverse order unless kept.
   A rollback Set re-applies the predecessor's nodes (C4). A failed exec blocks
   the pass instead of running compensation (rollback is a Delta, D12). A
-  stale fence stops before any mutation.
+  host claims the ledger before its first write; the claim holds the plan and
+  the deployment. Before each later resource it checks its signal and the
+  ledger, and again right before an apply: an aborted signal stops the change
+  with `reconcile-cancelled`, a claim by another host with `stale-fence`. The
+  next pass reads the deployment journals of open claims, so it restores or
+  removes what an interrupted change provisioned. On a departure it only
+  records such a resource, so that the DepartureAction can decide about it on
+  the next pass. A call already sent to the provider still finishes, even
+  after a takeover: look at the provider for a resource whose creation had no
+  recorded outcome by then.
 - **Hosting transition** (`adapters/hosting-transition.ts`): proposes the
   version transition `planFor(input)` returns, with the lease fence as the
   coordinator's writer fence, and advances at most `maxSteps` steps. Only a
@@ -163,8 +187,8 @@ fail a pass.
 
 | Symptom | Reason code | Action |
 |---|---|---|
-| Camp never converges; `lease_refused` climbs | `lease-held` | Another reconciler holds `cd:camp:<id>`. Find it in `cd-camp-status-<id>` (`reconcilerId`). Revoke it (the governed `reconciler.revoke` action) or wait one lease TTL (30 s). Never run two writers. |
-| Reports refused after a failover of the conductor | `stale-fence` | Expected for the old process: it lost the lease and stopped before mutating. Stop the old process. |
+| Camp never converges; `lease_refused` climbs | `lease-held` | Another reconciler holds `cd:camp:<id>`. Find it in `cd-camp-status-<id>` (`reconcilerId`). Revoke it (the governed `reconciler.revoke` action) or wait one lease TTL (30 s). A CD host then takes over within 5 more seconds unless it is busy with another Camp; an agent can take 30 more. Never run two writers. |
+| Reports refused after a failover of the conductor | `stale-fence` | Expected for the old process: it lost the lease and stopped. The new holder finishes any change it had started. Stop the old process. |
 | `ReconcileBlocked` right after a promotion | `resolved-set-missing` / `resolved-set-mismatch` | The resolved-set blob is missing or corrupt in the artifact store. Restore it (or re-apply the Set); the reconciler retries the same change. |
 | `ReconcileBlocked` with `realize-failed` | `realize-failed` | Provider or credential failure. Fix it; the next pass resumes by observation (idempotent). To undo instead, roll back (a Delta through the gate). |
 | `attestation-refused` | `attestation-refused` | The apply worker's host attestor keys or code digest do not verify. Fix the attestor configuration; nothing was applied. |

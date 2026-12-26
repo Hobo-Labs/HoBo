@@ -197,8 +197,8 @@
     },
     {
       "name": "offer",
-      "role": "read-only",
-      "summary": "Compile a deployment offer and its consent requirements",
+      "role": "identity",
+      "summary": "Compile a deployment offer, then accept or decline those exact terms",
       "cli": "hobo offer",
       "mcpTool": "offer",
       "capability": {

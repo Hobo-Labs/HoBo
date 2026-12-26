@@ -210,8 +210,13 @@ artifact. `app.js` is one script with its third-party license notices inline.
 ## Tests
 
 ```bash
+pnpm --filter @hobo/claude-app build
 pnpm --filter @hobo/claude-app exec vitest run
 ```
+
+`test/page-bundle.test.ts` reads the generated `dist/page/app.js`, so direct
+Vitest invocations need the build first. Turbo's `test:unit` task declares the
+same-package build dependency for affected and merge-queue lanes.
 
 `contracts/observations.pact.json` records the connector behavior: a live
 page, the monitor not running, a tool the page may not call, denial, keeping

@@ -2,6 +2,7 @@ import {
 	createCapabilityProfileRegistry,
 	DEFAULT_TRUST_POLICY,
 	parseCapabilityRequirement,
+	providerEvidenceExpiresAtMs,
 	type SelectionCandidate,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
@@ -11,10 +12,11 @@ import { describe, expect, it } from "vitest";
 import {
 	createPrismaClaimablePostgresCandidate,
 	PRISMA_CLAIMABLE_POSTGRES_CANDIDATE,
+	PRISMA_EVIDENCE_CHECKED_AT,
 } from "../src/definition.js";
 
 const registry = createCapabilityProfileRegistry(STANDARD_CAPABILITY_PROFILES);
-const NOW_MS = Date.parse("2026-08-08T13:00:00.000Z");
+const NOW_MS = Date.parse("2026-12-25T13:00:00.000Z");
 
 /**
  * The default candidate is deliberately un-selectable under the default policy
@@ -173,6 +175,12 @@ describe("data.postgres/v1 selection", () => {
 		});
 		expect(result.winner).toBeUndefined();
 		expect(result.rejections[0]?.code).toBe("SECRET_CUSTODY_UNAVAILABLE");
+	});
+
+	it("expires its evidence with the shared provider window", () => {
+		expect(PRISMA_CLAIMABLE_POSTGRES_CANDIDATE.evidenceExpiresAtMs).toBe(
+			providerEvidenceExpiresAtMs(PRISMA_EVIDENCE_CHECKED_AT),
+		);
 	});
 
 	it("is gated out when the trust evidence has expired", () => {

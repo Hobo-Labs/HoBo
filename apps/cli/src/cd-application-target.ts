@@ -26,12 +26,20 @@ import {
 	APPLICATION_PROVIDER,
 	readApplication,
 } from "./cd-application.js";
+import {
+	ApplicationDrift,
+	driftObservations,
+	HostUnanswered,
+	hostContact,
+	type ResourceDrift,
+} from "./cd-application-drift.js";
 import { applicationServices } from "./cd-application-services.js";
 import { hostedTarget, publishHosted } from "./cd-hosted-application.js";
 import {
 	installMachine,
 	type MachineRelease,
 	machineTarget,
+	type RecoveryDecision,
 	systemServices,
 } from "./cd-machine.js";
 import { distributionTarget, publishNative } from "./cd-native.js";
@@ -41,6 +49,8 @@ import type { DesktopFeedTrust } from "./cd-release-feed.js";
 import {
 	prepareYardRelease,
 	publishToYard,
+	replaceableUnsent,
+	validSet,
 	yardTarget,
 } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
@@ -50,23 +60,23 @@ import { hasYardValidation, yardTrail } from "./cd-yard-trail.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import { isJsonString, parseJsonValue } from "./json.js";
 
-const destinations = z
-	.array(
-		z.strictObject({
-			tenant: z.string().min(1),
-			camp: z.string().min(1),
-			bindle: z.string().min(1),
-			enrollment: z.json().transform(parseMachineEnrollment).optional(),
-			allowed: z.array(z.string().regex(/^sha256:[0-9a-f]{64}$/u)).min(1),
-			delivery: z.union([
-				machineTarget,
-				hostedTarget,
-				distributionTarget,
-				yardTarget,
-			]),
-		}),
-	)
-	.min(1);
+const grants = z.array(
+	z.strictObject({
+		tenant: z.string().min(1),
+		camp: z.string().min(1),
+		bindle: z.string().min(1),
+		enrollment: z.json().transform(parseMachineEnrollment).optional(),
+		allowed: z.array(z.string().regex(/^sha256:[0-9a-f]{64}$/u)),
+		delivery: z.union([
+			machineTarget,
+			hostedTarget,
+			distributionTarget,
+			yardTarget,
+		]),
+	}),
+);
+const destinations = grants.min(1);
+
 export async function applicationGrant(
 	file: string,
 	tenant: string,
@@ -106,11 +116,50 @@ export function parseApplicationGrant(
 		throw new Error("Missing unique application grant.");
 	return target;
 }
+
+async function applicationTarget(file: string, tenant: string, campId: string) {
+	if (!isAbsolute(file))
+		throw new Error("Application grants require an absolute path.");
+	const [target, duplicate] = applicationGrants(
+		await readFile(file, "utf8"),
+		tenant,
+	).filter((row) => row.camp === campId);
+	if (!target || duplicate)
+		throw new Error("Missing unique application grant.");
+	if (target.enrollment)
+		throw new Error("An enrolled machine requires its agent.");
+	return target;
+}
+
+export async function applicationRecovery(
+	file: string,
+	tenant: string,
+	campId: string,
+	buildId: string,
+): Promise<RecoveryDecision> {
+	try {
+		const [grant, duplicate] = grants
+			.parse(parseJsonValue(await readFile(file, "utf8")))
+			.filter((row) => row.tenant === tenant && row.camp === campId);
+		if (duplicate) return "pending";
+		return grant?.allowed.includes(buildId) ? "approved" : "revoked";
+	} catch {
+		return "pending";
+	}
+}
+
 type Destination = z.infer<typeof destinations>[number];
 export type PlayContext = (
 	input: RealizeInput,
 	ctx: CdContext,
 ) => Promise<Omit<PlayBindings, "ctx" | "mutationJournal">>;
+type ApplicationObservation = Readonly<{
+	kind: string;
+	resource: string;
+	physicalId: string;
+	healthy: boolean;
+	driftKind?: string;
+}>;
 type Host = Readonly<{
 	nativeTarget?: ReturnType<typeof bindNativeTarget>;
 	appleContext?: (
@@ -130,11 +179,28 @@ type Host = Readonly<{
 	id: (value: string) => BuildId;
 	playContext?: PlayContext | undefined;
 }>;
+type ContactedHost = Host & ReturnType<typeof hostContact>;
+
+async function refuseDrift(
+	operations: readonly Readonly<{
+		prepared: Awaited<ReturnType<typeof prepareYardRelease>>;
+	}>[],
+) {
+	const drifted: ResourceDrift[] = [];
+	for (const { prepared } of operations)
+		await publishToYard({
+			...prepared,
+			release: { ...prepared.release, write: false },
+		}).catch((error) => {
+			if (error instanceof ApplicationDrift) drifted.push(...error.resources);
+		});
+	if (drifted.length > 0) throw new ApplicationDrift(drifted);
+}
 
 async function deliver(
 	target: Destination,
 	release: MachineRelease,
-	host: Host,
+	host: ContactedHost,
 	ctx: CdContext,
 	input: RealizeInput,
 	camp: CampTopology,
@@ -145,16 +211,8 @@ async function deliver(
 	if (target.delivery.type === "machine")
 		return installMachine(target.delivery, release, systemServices, {
 			current: async () => true,
-			restore: async (build) => {
-				const content = await readFile(host.file, "utf8");
-				if (!Array.isArray(parseJsonValue(content))) return "pending";
-				try {
-					parseApplicationGrant(content, ctx.tenant, input.campId, build);
-					return "approved";
-				} catch {
-					return "revoked";
-				}
-			},
+			restore: (build) =>
+				applicationRecovery(host.file, ctx.tenant, input.campId, build),
 		});
 	const destination = target.delivery;
 	if (release.write && distributionTarget.safeParse(destination).success) {
@@ -232,9 +290,21 @@ async function deliver(
 					station: host.station,
 					http: host.http,
 					credentials: host.credentials,
+					ask: host.ask,
 					now: ctx.now,
 					journal: binding.mutationJournal,
 					...(check && { authorize: check }),
+					async predecessor(setId) {
+						const set = validSet(setId)
+							? await host.scope.desired.get(setId)
+							: undefined;
+						if (set?.campId !== input.campId || set.tenant !== ctx.tenant)
+							throw new Error("Unrecognized previous application.");
+						const { plan } = await host.scope.desired.resolved(set);
+						if (!replaceableUnsent(plan.resources))
+							throw new Error("Unrecognized previous application.");
+						return set.predecessorSetId;
+					},
 					hasValidation: (id) =>
 						hasYardValidation(host.scope.base, input.desired, id, name),
 					startTrail: (pin) =>
@@ -246,9 +316,24 @@ async function deliver(
 		checkYardCapacity(operations.map(({ prepared }) => prepared.pin));
 		const observed = [];
 		const identities = new Set<string>();
+		if (release.write) await refuseDrift(operations);
+		let outcome: "pending" | Error | undefined;
+		const drifted: ResourceDrift[] = [];
 		for (const { name, prepared } of operations) {
-			const physicalId = await publishToYard(prepared);
-			if (!physicalId) return;
+			let physicalId: string | undefined;
+			try {
+				physicalId = await publishToYard(prepared);
+			} catch (error) {
+				if (release.write || !(error instanceof Error)) throw error;
+				if (error instanceof ApplicationDrift) drifted.push(...error.resources);
+				else outcome ??= error;
+				continue;
+			}
+			if (!physicalId) {
+				if (release.write) return;
+				outcome ??= "pending";
+				continue;
+			}
 			const identity = JSON.stringify([prepared.pin.provider, physicalId]);
 			if (identities.has(identity))
 				throw new Error("Two services claim the same target.");
@@ -260,6 +345,9 @@ async function deliver(
 				kind: "application",
 			});
 		}
+		if (drifted.length > 0) throw new ApplicationDrift(drifted);
+		if (outcome instanceof Error) throw outcome;
+		if (outcome) return;
 		if (route.traffic) await check?.();
 		if (camp.management === CampManagement.MANAGED)
 			await restoreYardTraffic(
@@ -307,7 +395,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 		const { campId, desired, signal } = input;
 		const response = (
 			status: ReconcileStatus,
-			observations = [
+			observations: readonly ApplicationObservation[] = [
 				{
 					kind: "application",
 					resource: "application",
@@ -323,7 +411,11 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				fenceToken: String(input.fence),
 				observedAt: new Date(ctx.now()).toISOString(),
 				status,
-				resources: status === ReconcileStatus.CONVERGED ? observations : [],
+				resources:
+					status === ReconcileStatus.CONVERGED ||
+					observations.some(({ driftKind }) => driftKind !== undefined)
+						? [...observations]
+						: [],
 				reasons:
 					status === ReconcileStatus.BLOCKED
 						? [
@@ -338,6 +430,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 						: [],
 			});
 		const blocked = () => response(ReconcileStatus.BLOCKED);
+		const contact = hostContact(host);
 		try {
 			const camp = await scope.topology.camp(campId);
 			if (
@@ -379,12 +472,9 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				)
 					return blocked();
 			}
-			const target = await applicationGrant(
-				host.file,
-				ctx.tenant,
-				campId,
-				desired.buildId,
-			);
+			const target = await applicationTarget(host.file, ctx.tenant, campId);
+			const approved = target.allowed.includes(desired.buildId);
+			if (!approved && target.delivery.type !== "machine") return blocked();
 			const id = host.id(desired.buildId);
 			const record = await scope.build.get(id);
 			if (
@@ -409,10 +499,15 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				signal,
 				write:
 					action === "converge" && camp.management === CampManagement.MANAGED,
+				approved,
 			};
 			const installedOnly =
 				target.delivery.type === "machine" && !target.delivery.service;
-			const ready = await deliver(target, release, host, ctx, input, camp);
+			const run = () =>
+				deliver(target, release, { ...host, ...contact }, ctx, input, camp);
+			const ready = await (target.delivery.type === "yard"
+				? run()
+				: contact.ask(run, false));
 			return response(
 				ready ? ReconcileStatus.CONVERGED : ReconcileStatus.CONVERGING,
 				Array.isArray(ready)
@@ -426,7 +521,13 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 							},
 						],
 			);
-		} catch {
+		} catch (error) {
+			if (error instanceof ApplicationDrift)
+				return response(
+					ReconcileStatus.BLOCKED,
+					driftObservations(error, "application"),
+				);
+			if (action === "observe" && error instanceof HostUnanswered) throw error;
 			return blocked();
 		}
 	}

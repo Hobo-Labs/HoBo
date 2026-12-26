@@ -6,6 +6,7 @@ export type ApplicationMebibyte = number
 export type ApplicationAddress = string
 export type ApplicationIdentifier = string
 export type OperationName = string
+export type ApplicationReference = string
 
 export interface CueDefinitions {
 ApplicationText?: ApplicationText
@@ -20,6 +21,10 @@ ApplicationCapacity?: ApplicationCapacity
 ApplicationCharge?: ApplicationCharge
 ApplicationLog?: ApplicationLog
 ApplicationObservation?: ApplicationObservation
+ApplicationReference?: ApplicationReference
+ApplicationAlert?: ApplicationAlert
+ApplicationFault?: ApplicationFault
+ApplicationSupportReport?: ApplicationSupportReport
 ManagementEnvelope?: ManagementEnvelope
 StationOccupancyView?: StationOccupancyView
 RailView?: RailView
@@ -70,6 +75,8 @@ service: OperationName
 }
 export interface ApplicationObservation {
 address?: ApplicationAddress
+backup?: ("verified" | "completed" | "failed")
+backupCompletedAtMs?: ApplicationTime
 backupVerifiedAtMs?: ApplicationTime
 cpuPercent?: number
 disk?: ApplicationCapacity
@@ -100,6 +107,41 @@ services: ApplicationService[]
  * @maxItems 24
  */
 stoppedCharges?: ApplicationCharge[]
+tls: ("valid" | "failed" | "loopback-only" | "unknown")
+update?: ("current" | "available")
+}
+export interface ApplicationAlert {
+alertId: ApplicationReference
+condition: ("disk" | "reachability" | "backup")
+failures: number
+lastSeenAtMs: ApplicationTime
+openedAtMs: ApplicationTime
+}
+export interface ApplicationFault {
+correlationId: ApplicationReference
+reason: ("disk-full" | "tls-failed" | "service-unhealthy" | "install-failed" | "unexpected-response")
+}
+export interface ApplicationSupportReport {
+/**
+ * @maxItems 3
+ */
+alerts: []|[ApplicationAlert]|[ApplicationAlert, ApplicationAlert]|[ApplicationAlert, ApplicationAlert, ApplicationAlert]
+backup?: ("verified" | "completed" | "failed")
+backupCompletedAtMs?: ApplicationTime
+backupVerifiedAtMs?: ApplicationTime
+createdAtMs: ApplicationTime
+deleteAfterMs: ApplicationTime
+/**
+ * @maxItems 128
+ */
+faults: ApplicationFault[]
+install: ("starting" | "complete" | "failed" | "stopped" | "unknown")
+lastHealthyAtMs?: ApplicationTime
+observedAtMs: ApplicationTime
+reachability: ("reachable" | "unexpected-response" | "unreachable" | "unknown")
+reportId: ApplicationReference
+revision?: string
+state: ("starting" | "ready-for-sign-in" | "model-needed" | "running" | "degraded" | "stopped" | "unknown")
 tls: ("valid" | "failed" | "loopback-only" | "unknown")
 update?: ("current" | "available")
 }
