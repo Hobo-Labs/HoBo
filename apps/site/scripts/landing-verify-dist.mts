@@ -541,8 +541,10 @@ const { port } = server.address() as AddressInfo;
 const origin = `http://127.0.0.1:${port}`;
 let browser: Browser | null = null;
 try {
-	const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
-	browser = await chromium.launch(executablePath ? { executablePath } : {});
+	browser = await chromium.launch({
+		args: ["--disable-smooth-scrolling"],
+		executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined,
+	});
 	const open = browser;
 	const errors: string[] = [];
 	const onPage = (run: (page: Page) => Promise<void>) => async () => {

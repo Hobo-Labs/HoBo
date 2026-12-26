@@ -25,7 +25,7 @@ describe("provider-neon redaction", () => {
 			"password=hunter2",
 			"-----BEGIN PRIVATE KEY-----\\nMIIB\\n-----END PRIVATE KEY-----",
 			"0b2f8a4e-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
-			"https://neon.new/claim/abc",
+			"https://claimable.neon.tech/claim?user_code=ABCD-2345",
 			"postgresql://neondb_owner:npg_abcd@ep-x.neon.tech/neondb",
 			"npg_abcdefgh",
 			"pgpassword=hunter2",
