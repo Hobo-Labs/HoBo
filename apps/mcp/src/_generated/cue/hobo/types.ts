@@ -22,9 +22,9 @@ verb: string
 }
 export interface McpToolDeclaration {
 capability: (McpCapabilityScope & {
-port?: "hobo:mcp"
+port: "hobo:mcp"
 resource: string
-verb?: "call"
+verb: "call"
 })
 inputSchemaJson: string
 name: string

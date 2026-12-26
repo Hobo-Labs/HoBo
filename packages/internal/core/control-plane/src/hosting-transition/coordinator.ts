@@ -152,6 +152,13 @@ function commitmentOf(state: HostingTransitionState): HostingPlanCommitment {
 function readAction(action: Action): boolean {
 	return action === Action.VERIFY || action === Action.SETTLE;
 }
+function awaitsFinalBillOnly(state: HostingTransitionState): boolean {
+	return (
+		planOf(state).intent === "decommission" &&
+		state.sourceRetirementConfirmed &&
+		state.operation?.action === Action.SETTLE
+	);
+}
 function phaseFor(action: Action): Phase {
 	switch (action) {
 		case Action.PREPARE:
@@ -341,20 +348,25 @@ export function createHostingTransitionCoordinator(
 		const state = copy(loaded.state);
 		const operation = operationOf(state);
 		if (attempted) operation.observationAttempts += 1;
-		if (
-			operation.observationAttempts >= planOf(state).maximumObservationAttempts
-		)
+		const exhausted =
+			operation.observationAttempts >= planOf(state).maximumObservationAttempts;
+		if (exhausted && !awaitsFinalBillOnly(state))
 			return block(loaded, `observation budget exhausted: ${reason}`);
 		state.phase = Phase.RECONCILING;
-		state.blockedReason = reason;
+		state.blockedReason = exhausted
+			? `source is retired; automatic settlement checks ended, rerun to check again: ${reason}`
+			: reason;
 		operation.nextObservationAtMs = hostingInteger(
 			now() + planOf(state).observationBackoffMs,
 			"next observation",
 		);
 		return (
-			await write(loaded, state, "hosting.TransitionUncertain", [
-				timer(state, operation.nextObservationAtMs),
-			])
+			await write(
+				loaded,
+				state,
+				"hosting.TransitionUncertain",
+				exhausted ? [] : [timer(state, operation.nextObservationAtMs)],
+			)
 		).state;
 	}
 	async function withDeadline<T>(
@@ -1243,6 +1255,7 @@ export function createHostingTransitionCoordinator(
 			if (loaded.state.phase === Phase.SETTLED) return loaded.state;
 			if (
 				planOf(loaded.state).intent === "decommission" &&
+				!loaded.state.sourceRetirementConfirmed &&
 				!loaded.state.operation?.mutationDispatched
 			) {
 				const stopped = copy(loaded.state);

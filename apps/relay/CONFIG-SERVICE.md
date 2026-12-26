@@ -102,16 +102,12 @@ hobo claim finalize secret-store
 |---|---|---|---|
 | 1 (default) | Infisical Cloud with OIDC Auth: the owner signs up in the web app and creates the project and three OIDC identities (the `hobo-deploy` skill walks it) | the owner's own account; `hobo ci secret-store connect` records the ids; no token anywhere | yes |
 | 2 | Infisical on the owner's compute fleet, bootstrapped by HoBo (chosen by naming `--fleet-host`) | a sealed sign-in, revealed once by `hobo claim open`; finalize revokes HoBo's bootstrap identity | yes |
-| 3 | Any store that publishes auth.md with anonymous agent registration | the store's own claim page, opened through `hobo claim open` | designed |
-| 4 | HoBo's config-service Worker on a Cloudflare temporary account (an experiment) | Cloudflare's claim page, within 60 minutes | designed |
-| 5, 6 | 1Password, Bitwarden Secrets Manager | the owner's own account | no direct workload login. Bitwarden supports the owner-operated reader above |
+| 3, 4 | 1Password, Bitwarden Secrets Manager | the owner's own account | no direct workload login. Bitwarden supports the owner-operated reader above |
 
 HoBo routes to the first offer whose evidence is present, whose runtime
-binding is built and whose workloads sign in without a stored token;
-`--allow-designed` lifts the second gate, never the third. Infisical Cloud
-with OIDC Auth is the default (the owner's choice, 2026-11-12); the Cloudflare
-Worker and auth.md stores would be provisioned and claimed by the same command
-once their runtime binding lands (the amendments say what is built).
+binding is built and whose workloads sign in without a stored token. No option
+lifts these gates. Infisical Cloud with OIDC Auth is the default (the owner's
+choice, 2026-11-12).
 
 ### The relay's store today: secretless first
 
@@ -126,7 +122,7 @@ credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md
   credential), 1Password and Bitwarden Secrets Manager (a workload needs a
   stored token, so they serve the owner's side and cannot be read directly by
   the relay. The Bitwarden reader above can project the approved entries). Routing records each offer's `runtimeAuth` and passes over
-  `stored-token` ones. The Cloudflare Worker (offer 2) is an experiment.
+  `stored-token` ones.
 - **Fewer runtime secrets.** `HOBO_CI_SESSION_KEY`,
   `HOBO_CI_SANDBOX_PROXY_TOKEN_KEY` and `CRON_SECRET` are derived from the App
   private key (`src/relay-derived-keys.ts`; a stored value still wins); the

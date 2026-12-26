@@ -1,7 +1,7 @@
 import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -66,6 +66,10 @@ function writeStandardsFixture(dir: string) {
 	);
 	writeFileSync(join(dir, "pnpm-lock.yaml"), "typescript@7.1.2\n");
 	writeFileSync(join(dir, "AGENTS.md"), guidance);
+	copyFileSync(
+		join(root, "pnpm-workspace.yaml"),
+		join(dir, "pnpm-workspace.yaml"),
+	);
 }
 
 function runScript(
@@ -125,7 +129,7 @@ describe("gates that capture a git file list", () => {
 	});
 
 	it("standards:check --staged reads every staged file", () => {
-		git(repo, ["add", "pnpm-lock.yaml", "package.json"]);
+		git(repo, ["add", "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json"]);
 		const result = runScript(repo, "checks/technical-standards.ts", [
 			"--staged",
 		]);

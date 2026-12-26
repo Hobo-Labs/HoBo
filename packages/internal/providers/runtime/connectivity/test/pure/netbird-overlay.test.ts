@@ -61,6 +61,7 @@ function api(
 				calls.push("listPeers");
 				return overrides.peers?.() ?? ([] as Peer[]);
 			},
+			listDnsNameserverGroups: async () => [],
 			upsertDnsNameserverGroup: async () => {
 				calls.push("upsertDnsNameserverGroup");
 				return (

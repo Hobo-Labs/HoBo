@@ -1800,8 +1800,26 @@ const store = new RelayCacheStore({
   intake, // where verified deliveries go (the hosted relay's intake queue)
   proxyTokenKey, // from the config service; sandbox proxy paths refuse without it
   onLeaseChange, // after every lease write: the hosted relay schedules lease steps
+  plan, // optional {admission, metering}: limit and bill each account's CI compute
 });
 ```
+
+**Tenant plans.** With `plan`, `reserve` asks `PlanAdmission` for the job's
+reserved compute before its lease is written. The tenant ID is the CI account
+ID. A job stays queued, and other accounts' jobs carry on, when its plan is
+full or missing (`hobo_ci_relay_plan_denied`) or when the plan does not answer
+within five seconds (`hobo_ci_relay_plan_unavailable`). `planRefused(job)` tells
+the caller that freeing capacity would not help.
+
+A completed lease is metered once under `ci:<lease id>`, then its plan
+reservation is released; a cancelled lease is only released. If that fails, the
+lease still settles, `hobo_ci_relay_metering_failed` is reported, and its
+in-flight entry keeps its capacity until a later read retries, at most every 30
+seconds per instance. Usage is lost when billing stays down for more than 24
+hours after a job ends, because its lease record expires. It is also lost when
+the cache is lost and the job ends before its lease is rebuilt. A reservation
+can then stay held until the billing period ends if GitHub's completion event
+never arrives. `@hobo/relay` does not pass a plan yet.
 
 **What the host is told.** `onLeaseChange({ lease, type, at, previousState })`
 runs after every lease record the store writes (`previousState` is absent for a
@@ -1859,7 +1877,7 @@ rebuild read the configuration as written: rebuild needs when a price was
 observed, and webhook intake needs no spend. Finished
 leases add nothing to admission. `NO_PROVIDER_USAGE`, the default, measures
 nothing. An index the cache lost comes back with `holdsKnown: false`, and priced offers
-(a per-minute price, or any Sandbox offer) stay paused until the rebuild pass
+(a per-minute price, a dated commercial rate that is not free, or any Sandbox offer) stay paused until the rebuild pass
 calls `markHoldsKnown`. Each provider entitlement belongs to one configured
 account and offer. The relay counts native payer holds across the in-flight
 indexes and uses compare-and-set on the owning account's index to reserve.

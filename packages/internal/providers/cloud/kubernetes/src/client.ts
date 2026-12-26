@@ -1,5 +1,6 @@
 import type { JsonObject } from "@hobo/core/json";
 import {
+	carriesHoboMark,
 	type DeploymentRecord,
 	type NamespaceRecord,
 	parseApiStatus,
@@ -10,6 +11,9 @@ import {
 } from "./api.js";
 import { KubernetesProviderError, redactClusterText } from "./errors.js";
 import {
+	CREATED_FOR_ANNOTATION,
+	PLACEMENT_ANNOTATION,
+	placementFingerprint,
 	renderDeploymentManifest,
 	renderNamespaceManifest,
 	renderServiceManifest,
@@ -145,18 +149,57 @@ export function createKubernetesApiClient(
 		});
 	}
 
+	async function readIfPresent(
+		path: string,
+		what: string,
+	): Promise<string | undefined> {
+		const response = await call("GET", path);
+		if (response.status === 404) return undefined;
+		if (response.status !== 200) {
+			throw errorForApiResponse(response, { method: "GET", what });
+		}
+		return response.body;
+	}
+
 	async function getNamespace(
 		name: string,
 	): Promise<NamespaceRecord | undefined> {
-		const response = await call("GET", `${NAMESPACES_PATH}/${name}`);
-		if (response.status === 404) return undefined;
-		if (response.status !== 200) {
-			throw errorForApiResponse(response, {
-				method: "GET",
-				what: `namespace ${name}`,
-			});
+		const body = await readIfPresent(
+			`${NAMESPACES_PATH}/${name}`,
+			`namespace ${name}`,
+		);
+		return body === undefined
+			? undefined
+			: parseNamespaceRecord(body, { createdByHobo: false });
+	}
+
+	async function createOrResume(
+		collection: string,
+		placement: WorkloadPlacement,
+		manifest: JsonObject,
+		what: string,
+	): Promise<string> {
+		const response = await call("POST", collection, manifest);
+		if (response.status === 200 || response.status === 201) {
+			return response.body;
 		}
-		return parseNamespaceRecord(response.body, { createdByHobo: false });
+		if (response.status === 409) {
+			const existing = await readIfPresent(
+				`${collection}/${placement.workloadName}`,
+				what,
+			);
+			if (
+				existing !== undefined &&
+				carriesHoboMark(
+					existing,
+					PLACEMENT_ANNOTATION,
+					placementFingerprint(placement),
+				)
+			) {
+				return existing;
+			}
+		}
+		throw errorForApiResponse(response, { method: "POST", what });
 	}
 
 	return {
@@ -172,14 +215,23 @@ export function createKubernetesApiClient(
 				return parseNamespaceRecord(response.body, { createdByHobo: true });
 			}
 			if (response.status === 409) {
-				const existing = await getNamespace(placement.namespace);
+				const existing = await readIfPresent(
+					`${NAMESPACES_PATH}/${placement.namespace}`,
+					`namespace ${placement.namespace}`,
+				);
 				if (existing === undefined) {
 					throw errorForApiResponse(response, {
 						method: "POST",
 						what: `namespace ${placement.namespace}`,
 					});
 				}
-				return existing;
+				return parseNamespaceRecord(existing, {
+					createdByHobo: carriesHoboMark(
+						existing,
+						CREATED_FOR_ANNOTATION,
+						placement.workloadName,
+					),
+				});
 			}
 			throw errorForApiResponse(response, {
 				method: "POST",
@@ -188,18 +240,14 @@ export function createKubernetesApiClient(
 		},
 
 		async createDeployment(placement) {
-			const response = await call(
-				"POST",
-				`${APPS_PATH}/${placement.namespace}/deployments`,
-				renderDeploymentManifest(placement),
+			return parseDeploymentRecord(
+				await createOrResume(
+					`${APPS_PATH}/${placement.namespace}/deployments`,
+					placement,
+					renderDeploymentManifest(placement),
+					`deployment ${placement.workloadName}`,
+				),
 			);
-			if (response.status !== 200 && response.status !== 201) {
-				throw errorForApiResponse(response, {
-					method: "POST",
-					what: `deployment ${placement.workloadName}`,
-				});
-			}
-			return parseDeploymentRecord(response.body);
 		},
 
 		async readDeploymentStatus(placement) {
@@ -217,18 +265,14 @@ export function createKubernetesApiClient(
 		},
 
 		async createService(placement) {
-			const response = await call(
-				"POST",
-				`${NAMESPACES_PATH}/${placement.namespace}/services`,
-				renderServiceManifest(placement),
+			return parseServiceRecord(
+				await createOrResume(
+					`${NAMESPACES_PATH}/${placement.namespace}/services`,
+					placement,
+					renderServiceManifest(placement),
+					`service ${placement.workloadName}`,
+				),
 			);
-			if (response.status !== 200 && response.status !== 201) {
-				throw errorForApiResponse(response, {
-					method: "POST",
-					what: `service ${placement.workloadName}`,
-				});
-			}
-			return parseServiceRecord(response.body);
 		},
 
 		async deleteNamespace(name) {

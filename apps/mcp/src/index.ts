@@ -36,6 +36,16 @@ export {
 	cdAgentCapability,
 } from "./cd-capabilities.js";
 export {
+	CD_DELIVERY_VERBS,
+	type CdDeliveryActor,
+	type CdDeliveryContext,
+	type CdDeliveryOutcome,
+	cdDeliveryCapability,
+	cdEveryDeliveryCapability,
+	type DeliveryRequest,
+	type DeliveryVerb,
+} from "./cd-delivery.js";
+export {
 	CD_ALL_PIPELINE_GRAPHS,
 	type CdPipelineGraphContext,
 	type CdPipelineGraphReader,

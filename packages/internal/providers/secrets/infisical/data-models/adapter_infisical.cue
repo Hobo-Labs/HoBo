@@ -150,6 +150,11 @@ package adapter_infisical
 	...
 }
 
+#InfisicalFolderList: {
+	folders: [...#InfisicalFolder]
+	...
+}
+
 #InfisicalProjectRole: {
 	role: "viewer" | "member"
 }

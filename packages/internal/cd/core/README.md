@@ -167,6 +167,11 @@ no `provider-*`, `iac-*`, `runtime-*`, `ci*`, `broker`, `cli`, `hobo` or
 transport and inventory), `@hobo/cd-resolver-components` (WASM resolver host) and
 `@hobo/data-eventstore-postgres` (multi-node journal).
 
+## Fan-out status in halt and resume events
+
+A `status` in a `fanout.Halted` or `fanout.Resumed` body must state its
+`state`. CUE refuses a record that leaves it out instead of filling it in.
+
 ## Cross-Yard policy attestation
 
 `createDeployGate` takes an optional `yardAttestation` policy. With it, a Camp

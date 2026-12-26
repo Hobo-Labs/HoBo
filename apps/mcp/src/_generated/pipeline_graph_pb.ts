@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file pipeline_graph.proto.
  */
 export const file_pipeline_graph: GenFile = /*@__PURE__*/
-  fileDesc("ChRwaXBlbGluZV9ncmFwaC5wcm90bxIIaG9iby5tY3AiZQoPR3JhcGhPcmlnaW5TbG90EgwKBG5hbWUYASABKAkSFAoMZnJvbV9zb3VyY2VzGAIgAygJEhsKDmF1dG9fcHJvbW90aW9uGAMgASgJSACIAQFCEQoPX2F1dG9fcHJvbW90aW9uIm0KCUdyYXBoSG9sZBIRCgRzbG90GAEgASgJSACIAQESEAoIcGlwZWxpbmUYAiABKAkSDAoEbm9kZRgDIAEoCRIQCghidWlsZF9pZBgEIAEoCRISCgpoZWxkX2F0X21zGAUgASgBQgcKBV9zbG90IoABChNHcmFwaEF2YWlsYWJsZUJ1aWxkEhAKCHBpcGVsaW5lGAEgASgJEgwKBG5vZGUYAiABKAkSEAoIYnVpbGRfaWQYAyABKAkSCwoDdmlhGAQgAygJEhkKDGF2YWlsYWJsZV9hdBgFIAEoCUgAiAEBQg8KDV9hdmFpbGFibGVfYXQiYAoJR3JhcGhDYW1wEg8KB2NhbXBfaWQYASABKAkSFQoIYnVpbGRfaWQYAiABKAlIAIgBARITCgZzZXRfaWQYAyABKAlIAYgBAUILCglfYnVpbGRfaWRCCQoHX3NldF9pZCJGCg5HcmFwaFF1YWxpZmllZBIQCghjYW1wX2lkcxgBIAMoCRIVCghidWlsZF9pZBgCIAEoCUgAiAEBQgsKCV9idWlsZF9pZCLiAwoRUGlwZWxpbmVHcmFwaE5vZGUSDAoEbmFtZRgBIAEoCRIUCgxmcm9tX3NvdXJjZXMYAiADKAkSEgoKZnJvbV9ub2RlcxgDIAMoCRIvCgxvcmlnaW5fc2xvdHMYBCADKAsyGS5ob2JvLm1jcC5HcmFwaE9yaWdpblNsb3QSIgoFaG9sZHMYBSADKAsyEy5ob2JvLm1jcC5HcmFwaEhvbGQSGQoMYXZhaWxhYmlsaXR5GAYgASgJSACIAQESGwoOYXV0b19wcm9tb3Rpb24YByABKAlIAYgBARIwCglhdmFpbGFibGUYCCADKAsyHS5ob2JvLm1jcC5HcmFwaEF2YWlsYWJsZUJ1aWxkEiIKBWNhbXBzGAkgAygLMhMuaG9iby5tY3AuR3JhcGhDYW1wEhYKCXBsYWNlbWVudBgKIAEoCUgCiAEBEhgKC2RlY2lzaW9uX2lkGAsgASgJSAOIAQESMAoJcXVhbGlmaWVkGAwgASgLMhguaG9iby5tY3AuR3JhcGhRdWFsaWZpZWRIBIgBAUIPCg1fYXZhaWxhYmlsaXR5QhEKD19hdXRvX3Byb21vdGlvbkIMCgpfcGxhY2VtZW50Qg4KDF9kZWNpc2lvbl9pZEIMCgpfcXVhbGlmaWVkIk0KDVBpcGVsaW5lR3JhcGgSEAoIcGlwZWxpbmUYASABKAkSKgoFbm9kZXMYAiADKAsyGy5ob2JvLm1jcC5QaXBlbGluZUdyYXBoTm9kZWIGcHJvdG8z");
+  fileDesc("ChRwaXBlbGluZV9ncmFwaC5wcm90bxIIaG9iby5tY3AiZQoPR3JhcGhPcmlnaW5TbG90EgwKBG5hbWUYASABKAkSFAoMZnJvbV9zb3VyY2VzGAIgAygJEhsKDmF1dG9fcHJvbW90aW9uGAMgASgJSACIAQFCEQoPX2F1dG9fcHJvbW90aW9uIm0KCUdyYXBoSG9sZBIRCgRzbG90GAEgASgJSACIAQESEAoIcGlwZWxpbmUYAiABKAkSDAoEbm9kZRgDIAEoCRIQCghidWlsZF9pZBgEIAEoCRISCgpoZWxkX2F0X21zGAUgASgBQgcKBV9zbG90IoABChNHcmFwaEF2YWlsYWJsZUJ1aWxkEhAKCHBpcGVsaW5lGAEgASgJEgwKBG5vZGUYAiABKAkSEAoIYnVpbGRfaWQYAyABKAkSCwoDdmlhGAQgAygJEhkKDGF2YWlsYWJsZV9hdBgFIAEoCUgAiAEBQg8KDV9hdmFpbGFibGVfYXQiYAoJR3JhcGhDYW1wEg8KB2NhbXBfaWQYASABKAkSFQoIYnVpbGRfaWQYAiABKAlIAIgBARITCgZzZXRfaWQYAyABKAlIAYgBAUILCglfYnVpbGRfaWRCCQoHX3NldF9pZCJGCg5HcmFwaFF1YWxpZmllZBIQCghjYW1wX2lkcxgBIAMoCRIVCghidWlsZF9pZBgCIAEoCUgAiAEBQgsKCV9idWlsZF9pZCKfBAoRUGlwZWxpbmVHcmFwaE5vZGUSDAoEbmFtZRgBIAEoCRIUCgxmcm9tX3NvdXJjZXMYAiADKAkSEgoKZnJvbV9ub2RlcxgDIAMoCRIvCgxvcmlnaW5fc2xvdHMYBCADKAsyGS5ob2JvLm1jcC5HcmFwaE9yaWdpblNsb3QSIgoFaG9sZHMYBSADKAsyEy5ob2JvLm1jcC5HcmFwaEhvbGQSGQoMYXZhaWxhYmlsaXR5GAYgASgJSACIAQESGwoOYXV0b19wcm9tb3Rpb24YByABKAlIAYgBARIwCglhdmFpbGFibGUYCCADKAsyHS5ob2JvLm1jcC5HcmFwaEF2YWlsYWJsZUJ1aWxkEiIKBWNhbXBzGAkgAygLMhMuaG9iby5tY3AuR3JhcGhDYW1wEhYKCXBsYWNlbWVudBgKIAEoCUgCiAEBEhgKC2RlY2lzaW9uX2lkGAsgASgJSAOIAQESMAoJcXVhbGlmaWVkGAwgASgLMhguaG9iby5tY3AuR3JhcGhRdWFsaWZpZWRIBIgBARIuCghkZWxpdmVyeRgNIAEoCzIXLmhvYm8ubWNwLkdyYXBoRGVsaXZlcnlIBYgBAUIPCg1fYXZhaWxhYmlsaXR5QhEKD19hdXRvX3Byb21vdGlvbkIMCgpfcGxhY2VtZW50Qg4KDF9kZWNpc2lvbl9pZEIMCgpfcXVhbGlmaWVkQgsKCV9kZWxpdmVyeSJ4CgtHcmFwaFJlYXNvbhIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSGAoLcmVtZWRpYXRpb24YAyABKAlIAIgBARIUCgdzdWJqZWN0GAQgASgJSAGIAQFCDgoMX3JlbWVkaWF0aW9uQgoKCF9zdWJqZWN0Iq0BCg5HcmFwaFByb21vdGlvbhIUCgxwcm9tb3Rpb25faWQYASABKAkSDQoFc3RhdGUYAiABKAkSEAoIYnVpbGRfaWQYAyABKAkSEAoIY2FtcF9pZHMYBCADKAkSFAoMcmVxdWVzdGVkX2J5GAUgASgJEhQKDHJlcXVlc3RlZF9hdBgGIAEoCRImCgdyZWFzb25zGAcgAygLMhUuaG9iby5tY3AuR3JhcGhSZWFzb24icwoOR3JhcGhDYW5kaWRhdGUSEAoIYnVpbGRfaWQYASABKAkSDQoFYWxpYXMYAiABKAkSDwoHbGluZWFnZRgDIAEoCRIUCgxhdmFpbGFibGVfYXQYBCABKAkSGQoRcmVtYWluaW5nX3NvYWtfbXMYBSABKAEigQEKDkdyYXBoRXhlbXB0aW9uEhAKCGJ1aWxkX2lkGAEgASgJEg8KB2NhbXBfaWQYAiABKAkSEwoLYXBwcm92ZWRfYnkYAyABKAkSEwoLYXBwcm92ZWRfYXQYBCABKAkSEgoKZXhwaXJlc19hdBgFIAEoCRIOCgZyZWFzb24YBiABKAkixgIKEUdyYXBoVmVyaWZpY2F0aW9uEhcKD3ZlcmlmaWNhdGlvbl9pZBgBIAEoCRIPCgdjYW1wX2lkGAIgASgJEhAKCGJ1aWxkX2lkGAMgASgJEg8KB3ZlcmRpY3QYBCABKAkSEgoKc3RhcnRlZF9hdBgFIAEoCRIYCgtmaW5pc2hlZF9hdBgGIAEoCUgAiAEBEhUKCHJlcnVuX29mGAcgASgJSAGIAQESGQoMcmVxdWVzdGVkX2J5GAggASgJSAKIAQESGwoOcmVxdWVzdF9yZWFzb24YCSABKAlIA4gBARImCgdyZWFzb25zGAogAygLMhUuaG9iby5tY3AuR3JhcGhSZWFzb25CDgoMX2ZpbmlzaGVkX2F0QgsKCV9yZXJ1bl9vZkIPCg1fcmVxdWVzdGVkX2J5QhEKD19yZXF1ZXN0X3JlYXNvbiKiAgoNR3JhcGhEZWxpdmVyeRIsCgpjYW5kaWRhdGVzGAEgAygLMhguaG9iby5tY3AuR3JhcGhDYW5kaWRhdGUSLAoKZXhlbXB0aW9ucxgCIAMoCzIYLmhvYm8ubWNwLkdyYXBoRXhlbXB0aW9uEisKCWFwcHJvdmFscxgDIAMoCzIYLmhvYm8ubWNwLkdyYXBoUHJvbW90aW9uEigKBm1vdmluZxgEIAMoCzIYLmhvYm8ubWNwLkdyYXBoUHJvbW90aW9uEioKCGZpbmlzaGVkGAUgAygLMhguaG9iby5tY3AuR3JhcGhQcm9tb3Rpb24SMgoNdmVyaWZpY2F0aW9ucxgGIAMoCzIbLmhvYm8ubWNwLkdyYXBoVmVyaWZpY2F0aW9uInwKDUdyYXBoUHJvcG9zYWwSEwoLcHJvcG9zYWxfaWQYASABKAkSDAoEdmVyYhgCIAEoCRIPCgdzdWJqZWN0GAMgASgJEg4KBnJlYXNvbhgEIAEoCRITCgtwcm9wb3NlZF9ieRgFIAEoCRISCgpleHBpcmVzX2F0GAYgASgJInkKDVBpcGVsaW5lR3JhcGgSEAoIcGlwZWxpbmUYASABKAkSKgoFbm9kZXMYAiADKAsyGy5ob2JvLm1jcC5QaXBlbGluZUdyYXBoTm9kZRIqCglwcm9wb3NhbHMYAyADKAsyFy5ob2JvLm1jcC5HcmFwaFByb3Bvc2FsYgZwcm90bzM");
 
 /**
  * @generated from message hobo.mcp.GraphOriginSlot
@@ -225,6 +225,11 @@ export type PipelineGraphNode = Message<"hobo.mcp.PipelineGraphNode"> & {
    * @generated from field: optional hobo.mcp.GraphQualified qualified = 12;
    */
   qualified?: GraphQualified | undefined;
+
+  /**
+   * @generated from field: optional hobo.mcp.GraphDelivery delivery = 13;
+   */
+  delivery?: GraphDelivery | undefined;
 };
 
 /**
@@ -233,6 +238,310 @@ export type PipelineGraphNode = Message<"hobo.mcp.PipelineGraphNode"> & {
  */
 export const PipelineGraphNodeSchema: GenMessage<PipelineGraphNode> = /*@__PURE__*/
   messageDesc(file_pipeline_graph, 5);
+
+/**
+ * @generated from message hobo.mcp.GraphReason
+ */
+export type GraphReason = Message<"hobo.mcp.GraphReason"> & {
+  /**
+   * @generated from field: string code = 1;
+   */
+  code: string;
+
+  /**
+   * @generated from field: string message = 2;
+   */
+  message: string;
+
+  /**
+   * @generated from field: optional string remediation = 3;
+   */
+  remediation?: string | undefined;
+
+  /**
+   * @generated from field: optional string subject = 4;
+   */
+  subject?: string | undefined;
+};
+
+/**
+ * Describes the message hobo.mcp.GraphReason.
+ * Use `create(GraphReasonSchema)` to create a new message.
+ */
+export const GraphReasonSchema: GenMessage<GraphReason> = /*@__PURE__*/
+  messageDesc(file_pipeline_graph, 6);
+
+/**
+ * @generated from message hobo.mcp.GraphPromotion
+ */
+export type GraphPromotion = Message<"hobo.mcp.GraphPromotion"> & {
+  /**
+   * @generated from field: string promotion_id = 1;
+   */
+  promotionId: string;
+
+  /**
+   * @generated from field: string state = 2;
+   */
+  state: string;
+
+  /**
+   * @generated from field: string build_id = 3;
+   */
+  buildId: string;
+
+  /**
+   * @generated from field: repeated string camp_ids = 4;
+   */
+  campIds: string[];
+
+  /**
+   * @generated from field: string requested_by = 5;
+   */
+  requestedBy: string;
+
+  /**
+   * @generated from field: string requested_at = 6;
+   */
+  requestedAt: string;
+
+  /**
+   * @generated from field: repeated hobo.mcp.GraphReason reasons = 7;
+   */
+  reasons: GraphReason[];
+};
+
+/**
+ * Describes the message hobo.mcp.GraphPromotion.
+ * Use `create(GraphPromotionSchema)` to create a new message.
+ */
+export const GraphPromotionSchema: GenMessage<GraphPromotion> = /*@__PURE__*/
+  messageDesc(file_pipeline_graph, 7);
+
+/**
+ * @generated from message hobo.mcp.GraphCandidate
+ */
+export type GraphCandidate = Message<"hobo.mcp.GraphCandidate"> & {
+  /**
+   * @generated from field: string build_id = 1;
+   */
+  buildId: string;
+
+  /**
+   * @generated from field: string alias = 2;
+   */
+  alias: string;
+
+  /**
+   * @generated from field: string lineage = 3;
+   */
+  lineage: string;
+
+  /**
+   * @generated from field: string available_at = 4;
+   */
+  availableAt: string;
+
+  /**
+   * @generated from field: double remaining_soak_ms = 5;
+   */
+  remainingSoakMs: number;
+};
+
+/**
+ * Describes the message hobo.mcp.GraphCandidate.
+ * Use `create(GraphCandidateSchema)` to create a new message.
+ */
+export const GraphCandidateSchema: GenMessage<GraphCandidate> = /*@__PURE__*/
+  messageDesc(file_pipeline_graph, 8);
+
+/**
+ * @generated from message hobo.mcp.GraphExemption
+ */
+export type GraphExemption = Message<"hobo.mcp.GraphExemption"> & {
+  /**
+   * @generated from field: string build_id = 1;
+   */
+  buildId: string;
+
+  /**
+   * @generated from field: string camp_id = 2;
+   */
+  campId: string;
+
+  /**
+   * @generated from field: string approved_by = 3;
+   */
+  approvedBy: string;
+
+  /**
+   * @generated from field: string approved_at = 4;
+   */
+  approvedAt: string;
+
+  /**
+   * @generated from field: string expires_at = 5;
+   */
+  expiresAt: string;
+
+  /**
+   * @generated from field: string reason = 6;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message hobo.mcp.GraphExemption.
+ * Use `create(GraphExemptionSchema)` to create a new message.
+ */
+export const GraphExemptionSchema: GenMessage<GraphExemption> = /*@__PURE__*/
+  messageDesc(file_pipeline_graph, 9);
+
+/**
+ * @generated from message hobo.mcp.GraphVerification
+ */
+export type GraphVerification = Message<"hobo.mcp.GraphVerification"> & {
+  /**
+   * @generated from field: string verification_id = 1;
+   */
+  verificationId: string;
+
+  /**
+   * @generated from field: string camp_id = 2;
+   */
+  campId: string;
+
+  /**
+   * @generated from field: string build_id = 3;
+   */
+  buildId: string;
+
+  /**
+   * @generated from field: string verdict = 4;
+   */
+  verdict: string;
+
+  /**
+   * @generated from field: string started_at = 5;
+   */
+  startedAt: string;
+
+  /**
+   * @generated from field: optional string finished_at = 6;
+   */
+  finishedAt?: string | undefined;
+
+  /**
+   * @generated from field: optional string rerun_of = 7;
+   */
+  rerunOf?: string | undefined;
+
+  /**
+   * @generated from field: optional string requested_by = 8;
+   */
+  requestedBy?: string | undefined;
+
+  /**
+   * @generated from field: optional string request_reason = 9;
+   */
+  requestReason?: string | undefined;
+
+  /**
+   * @generated from field: repeated hobo.mcp.GraphReason reasons = 10;
+   */
+  reasons: GraphReason[];
+};
+
+/**
+ * Describes the message hobo.mcp.GraphVerification.
+ * Use `create(GraphVerificationSchema)` to create a new message.
+ */
+export const GraphVerificationSchema: GenMessage<GraphVerification> = /*@__PURE__*/
+  messageDesc(file_pipeline_graph, 10);
+
+/**
+ * @generated from message hobo.mcp.GraphDelivery
+ */
+export type GraphDelivery = Message<"hobo.mcp.GraphDelivery"> & {
+  /**
+   * @generated from field: repeated hobo.mcp.GraphCandidate candidates = 1;
+   */
+  candidates: GraphCandidate[];
+
+  /**
+   * @generated from field: repeated hobo.mcp.GraphExemption exemptions = 2;
+   */
+  exemptions: GraphExemption[];
+
+  /**
+   * @generated from field: repeated hobo.mcp.GraphPromotion approvals = 3;
+   */
+  approvals: GraphPromotion[];
+
+  /**
+   * @generated from field: repeated hobo.mcp.GraphPromotion moving = 4;
+   */
+  moving: GraphPromotion[];
+
+  /**
+   * @generated from field: repeated hobo.mcp.GraphPromotion finished = 5;
+   */
+  finished: GraphPromotion[];
+
+  /**
+   * @generated from field: repeated hobo.mcp.GraphVerification verifications = 6;
+   */
+  verifications: GraphVerification[];
+};
+
+/**
+ * Describes the message hobo.mcp.GraphDelivery.
+ * Use `create(GraphDeliverySchema)` to create a new message.
+ */
+export const GraphDeliverySchema: GenMessage<GraphDelivery> = /*@__PURE__*/
+  messageDesc(file_pipeline_graph, 11);
+
+/**
+ * @generated from message hobo.mcp.GraphProposal
+ */
+export type GraphProposal = Message<"hobo.mcp.GraphProposal"> & {
+  /**
+   * @generated from field: string proposal_id = 1;
+   */
+  proposalId: string;
+
+  /**
+   * @generated from field: string verb = 2;
+   */
+  verb: string;
+
+  /**
+   * @generated from field: string subject = 3;
+   */
+  subject: string;
+
+  /**
+   * @generated from field: string reason = 4;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: string proposed_by = 5;
+   */
+  proposedBy: string;
+
+  /**
+   * @generated from field: string expires_at = 6;
+   */
+  expiresAt: string;
+};
+
+/**
+ * Describes the message hobo.mcp.GraphProposal.
+ * Use `create(GraphProposalSchema)` to create a new message.
+ */
+export const GraphProposalSchema: GenMessage<GraphProposal> = /*@__PURE__*/
+  messageDesc(file_pipeline_graph, 12);
 
 /**
  * @generated from message hobo.mcp.PipelineGraph
@@ -247,6 +556,11 @@ export type PipelineGraph = Message<"hobo.mcp.PipelineGraph"> & {
    * @generated from field: repeated hobo.mcp.PipelineGraphNode nodes = 2;
    */
   nodes: PipelineGraphNode[];
+
+  /**
+   * @generated from field: repeated hobo.mcp.GraphProposal proposals = 3;
+   */
+  proposals: GraphProposal[];
 };
 
 /**
@@ -254,5 +568,5 @@ export type PipelineGraph = Message<"hobo.mcp.PipelineGraph"> & {
  * Use `create(PipelineGraphSchema)` to create a new message.
  */
 export const PipelineGraphSchema: GenMessage<PipelineGraph> = /*@__PURE__*/
-  messageDesc(file_pipeline_graph, 6);
+  messageDesc(file_pipeline_graph, 13);
 

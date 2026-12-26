@@ -278,12 +278,17 @@ describe("listDnsNameserverGroups", () => {
 		const { client } = netbird(admin, {
 			0: reply({
 				groups: [
-					{ name: "G", nameservers: [{ ip: "1.1.1.1", ns_type: "udp" }] },
+					{
+						id: "g-1",
+						name: "G",
+						nameservers: [{ ip: "1.1.1.1", ns_type: "udp" }],
+					},
 				],
 			}),
 		});
 		expect(await client.listDnsNameserverGroups()).toEqual([
 			{
+				id: "g-1",
 				name: "G",
 				nameservers: [{ ip: "1.1.1.1", nsType: "udp" }],
 				domains: [],
@@ -291,6 +296,19 @@ describe("listDnsNameserverGroups", () => {
 				primary: false,
 			},
 		]);
+	});
+});
+
+describe("an unreadable DNS group list", () => {
+	it.each([
+		["a body that is no list", {}],
+		["an entry without an id", [{ name: "G" }]],
+		["an entry without a name", [{ id: "g-1" }]],
+	])("refuses %s", async (_name, body) => {
+		const { client } = netbird(admin, { 0: reply(body) });
+		await expect(client.listDnsNameserverGroups()).rejects.toThrow(
+			/unreadable group list/u,
+		);
 	});
 });
 
