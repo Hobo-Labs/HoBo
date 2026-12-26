@@ -95,8 +95,8 @@ function publisherGroup(group: string, conclusion: string) {
 }
 
 describe("CI deps image push scope", () => {
-	it("runs from manual verification and stays a step of the plan job on every main run", () => {
-		expect(depsLane?.events).toEqual(["workflow_dispatch"]);
+	it("runs on pull requests and from manual verification and stays a step of the plan job on every main run", () => {
+		expect(depsLane?.events).toEqual(["pull_request", "workflow_dispatch"]);
 		expect(depsLane?.needs.docker).toBe(true);
 		expect(mainPlan.if).toBe(relayIf("relay-main-gate-plan"));
 		expect(mainPlanRelay.if).toContain(

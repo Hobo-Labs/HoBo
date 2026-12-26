@@ -32,6 +32,7 @@ import { CD_DEFAULTS } from "../events.js";
 import { verifyApplicationContent } from "../ingest/release-normalization.js";
 import { createCampContact, withFirstContact } from "../inventory/contact.js";
 import type {
+	ActionExecutor,
 	ApprovalPort,
 	ArtifactStore,
 	ArtifactStoreConfig,
@@ -104,6 +105,7 @@ import {
 } from "./engines.js";
 import { ComposeError } from "./errors.js";
 import {
+	unconfiguredActions,
 	unconfiguredFanoutCost,
 	unconfiguredRunbooks,
 	unconfiguredSuites,
@@ -187,6 +189,7 @@ export type CdComposeAdapters = Readonly<{
 	packs: (names: readonly string[]) => Promise<readonly JsonObject[]>;
 	traffic?: Builder<TrafficShifter>;
 	runbooks?: Builder<RunbookExecutor>;
+	actions?: Builder<ActionExecutor>;
 	suites?: Builder<VerifyPort>;
 	notify?: Builder<NotificationPort>;
 	fanoutCost?: Builder<FanoutCostAuthority>;
@@ -579,6 +582,7 @@ export function wireContinuousDelivery(
 		rollouts,
 		verification,
 		runbooks: a.runbooks?.(scope) ?? unconfiguredRunbooks({ telemetry: sink }),
+		actions: a.actions?.(scope) ?? unconfiguredActions({ telemetry: sink }),
 		suites,
 		notify,
 		campPolicy,

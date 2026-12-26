@@ -23,10 +23,10 @@ import {
 } from "./driver.js";
 
 /** Date a human read the official sources listed in the README. */
-export const NEON_EVIDENCE_CHECKED_AT = "2026-12-25";
+export const NEON_EVIDENCE_CHECKED_AT = "2026-08-08";
 
 export const NEON_CONFORMANCE_REF =
-	"hobo.conformance/data.postgres/v1#neon.claimable-postgres@2026-12-25";
+	"hobo.conformance/data.postgres/v1#neon.claimable-postgres@2026-08-08";
 
 export const NEON_PROFILE_IMPLEMENTATIONS: readonly ProfileImplementation[] = [
 	{
