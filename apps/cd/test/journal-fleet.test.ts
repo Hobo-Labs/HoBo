@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { familySettings, type OpenedSecretStore } from "@hobo/ci";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
@@ -357,6 +358,34 @@ describe("prepareJournalClaim", () => {
 		expect(await store.port.access(step.linkEntry)).toMatchObject({
 			status: "ok",
 			material: CLAIM_URL,
+		});
+	});
+
+	it("keeps the newest link when the first issue response arrives late", async () => {
+		const store = serialStore(memoryStore());
+		let issued = 0;
+		const provisioner: JournalMemberProvisioner = {
+			...fakeNeon().provisioner,
+			async issueClaimLink() {
+				const sequence = ++issued;
+				if (sequence === 1) await setImmediate();
+				return {
+					url: `${CLAIM_URL}-${sequence}`,
+					expiresAtMs: CLAIM_EXPIRES_AT_MS,
+				};
+			},
+		};
+		const input = { store, provisioners: [provisioner], member: "journal-1" };
+		await prepareJournalFleet(input);
+		const [first, second] = await Promise.all([
+			prepareJournalClaim(input),
+			prepareJournalClaim(input),
+		]);
+		expect(issued).toBe(2);
+		expect(first.linkEntry).toBe(second.linkEntry);
+		expect(await store.port.access(second.linkEntry)).toMatchObject({
+			status: "ok",
+			material: `${CLAIM_URL}-2`,
 		});
 	});
 

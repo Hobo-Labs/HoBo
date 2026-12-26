@@ -14,9 +14,11 @@ import { createNeonClaimableDatabaseDriver } from "../src/driver.js";
 import { createNeonClaimableResolver } from "../src/resolver.js";
 import {
 	createStubCustody,
+	createStubTransport,
 	FIXTURE_IDENTITY,
 	FIXTURE_NOW_MS,
 	neonApi,
+	recordedBody,
 	verifyNeonApisHonouredPact,
 } from "./harness.js";
 
@@ -115,22 +117,68 @@ describe("Neon resolver actual driver composition", () => {
 		const read = await resolver.read(request, unexpected);
 		expect(read?.physicalId).toBe(created.physicalId);
 		expect(read?.outputs.ready).toBe(true);
-		const restarted = createNeonClaimableResolver({
-			...configuration,
-			driver: createNeonClaimableDatabaseDriver({
-				client: createNeonClient({
-					transport: transport.transport,
-					store: createInMemoryIdempotencyStore(),
+		const restart = (api = transport.transport, nowMs = FIXTURE_NOW_MS) => {
+			const clock = () => nowMs;
+			return createNeonClaimableResolver({
+				...configuration,
+				clock,
+				driver: createNeonClaimableDatabaseDriver({
+					client: createNeonClient({
+						transport: api,
+						store: createInMemoryIdempotencyStore(),
+						clock,
+					}),
+					custody,
 					clock,
 				}),
-				custody,
-				clock,
-			}),
-		});
-		const recovered = await restarted.reconcile(request, unexpected);
+			});
+		};
+		const recovered = await restart().reconcile(request, unexpected);
 		expect(recovered.physicalId).toBe(created.physicalId);
 		expect(recovered.outputs.ready).toBe(true);
 		expect(transport.creates).toHaveLength(1);
+		expect(recovered.outputs.bindingRef).toBeDefined();
+		const beforeTransfer = custody.deposits.length;
+		for (const reader of [
+			restart(neonApi({ state: "pending" }).transport),
+			restart(neonApi({ state: "accepted" }).transport),
+			restart(neonApi({ state: "reconciled" }).transport),
+			restart(neonApi({ state: "identity-dead" }).transport),
+			restart(transport.transport, FIXTURE_IDENTITY.expiresAtMs),
+			restart(
+				createStubTransport([
+					{
+						status: 403,
+						body: JSON.stringify({ error: { code: "project_expired" } }),
+					},
+				]),
+			),
+		]) {
+			const observed = await reader.read?.(request, unexpected);
+			expect(observed?.physicalId).toBe(created.physicalId);
+			expect(observed?.outputs).toMatchObject({
+				ready: false,
+				operationConfirmed: false,
+				lifecycleStatus: "unknown",
+				endpointFingerprint: created.outputs.endpointFingerprint,
+			});
+			expect(observed?.outputs).not.toHaveProperty("bindingRef");
+		}
+		expect(
+			custody.deposits
+				.slice(beforeTransfer)
+				.every(({ scope }) => scope.purpose === "identity-assertion"),
+		).toBe(true);
+		const drifted = createStubTransport([
+			{ status: 200, body: recordedBody("token") },
+			{
+				status: 200,
+				body: recordedBody("credentials").replace("ep-fake-", "ep-moved-"),
+			},
+		]);
+		await expect(
+			restart(drifted).reconcile(request, unexpected),
+		).rejects.toThrow("outcome is unconfirmed");
 		const persisted = JSON.stringify([
 			created,
 			read,

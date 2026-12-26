@@ -223,6 +223,7 @@ export function createNeonClaimableDatabaseDriver(
 	async function captureCredentials(
 		response: NeonDatabaseObservation,
 		resourceRef: string,
+		previous?: NeonClaimableDatabase,
 	): Promise<{
 		readonly endpoints: NeonEndpoints;
 		readonly databaseName: string;
@@ -230,13 +231,17 @@ export function createNeonClaimableDatabaseDriver(
 		readonly directCredentialRef?: SecretRef;
 		readonly binding?: CapabilityBinding;
 	}> {
-		if (response.connectionString === null) {
+		if (
+			response.status !== "unclaimed" ||
+			response.connectionString === null ||
+			response.expiresAtMs <= options.clock()
+		) {
 			return {
-				endpoints: {
+				endpoints: previous?.endpoints ?? {
 					pooled: { host: "unknown.invalid", tls: true },
 					direct: { host: "unknown.invalid", tls: true },
 				},
-				databaseName: "unknown",
+				databaseName: previous?.databaseName ?? "unknown",
 			};
 		}
 
@@ -313,22 +318,11 @@ export function createNeonClaimableDatabaseDriver(
 				purpose: "identity-assertion",
 			},
 		);
-		const captured =
-			input.previous !== undefined && response.connectionString === null
-				? {
-						endpoints: input.previous.endpoints,
-						databaseName: input.previous.databaseName,
-						...(input.previous.credentialRef !== undefined
-							? { credentialRef: input.previous.credentialRef }
-							: undefined),
-						...(input.previous.directCredentialRef !== undefined
-							? { directCredentialRef: input.previous.directCredentialRef }
-							: undefined),
-						...(input.previous.binding !== undefined
-							? { binding: input.previous.binding }
-							: undefined),
-					}
-				: await captureCredentials(response, input.resourceRef);
+		const captured = await captureCredentials(
+			response,
+			input.resourceRef,
+			input.previous,
+		);
 
 		return {
 			schemaVersion: "hobo.provider-neon.claimable-database/v2",
@@ -447,12 +441,21 @@ export function createNeonClaimableDatabaseDriver(
 
 			// Signal 2: the endpoint the binding points at is still the one the
 			// provider names. Endpoint drift is how a claim silently rebinds.
-			const endpointStable =
-				reread === null ||
+			const nowMs = options.clock();
+			if (
 				reread === undefined ||
+				reread.projectId !== record.projectId ||
+				reread.status !== "unclaimed" ||
 				reread.connectionString === null ||
+				reread.expiresAtMs <= nowMs ||
+				record.expiresAtMs <= nowMs
+			) {
+				reasons.push("the original database access is no longer confirmed");
+				return { verified: false, signals, reasons };
+			}
+			const endpointStable =
 				parsePostgresConnectionUri(reread.connectionString).host ===
-					record.endpoints.pooled.host;
+				record.endpoints.pooled.host;
 			signals.push({
 				id: "endpoint-continuity",
 				independent: true,
@@ -461,8 +464,10 @@ export function createNeonClaimableDatabaseDriver(
 					? "the pooled endpoint host is unchanged"
 					: "the pooled endpoint host moved",
 			});
-			if (!endpointStable)
+			if (!endpointStable) {
 				reasons.push("endpoint host changed since provisioning");
+				return { verified: false, signals, reasons };
+			}
 
 			// Signal 3: a data-plane probe. Without it, everything above is the
 			// provider vouching for itself.
