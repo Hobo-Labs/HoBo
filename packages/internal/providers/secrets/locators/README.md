@@ -8,3 +8,7 @@ Import `parseSecretRef` from `@hobo/secrets-locators` to validate a locator agai
 the `owner://<NAME>` form (`parseOwnerCredentialLocator`) and resolves it through
 a caller-supplied resolver (`resolveOwnerCredential`), failing with
 `RunnerCredentialError` when the locator is malformed or the value is empty.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
