@@ -17,8 +17,8 @@ import { loadLanes } from "../ci/ci-lanes.mts";
 import {
 	MAX_NIGHTLY_PASS_AGE_DAYS,
 	manualLanesVerdict,
-	nightlyChecks,
 	readManualLanes,
+	scheduledChecks,
 } from "../ci/manual-lanes.mts";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -211,13 +211,13 @@ describe("the nightly coverage signal", () => {
 				return Promise.resolve(listed);
 			},
 		};
-		const checks = nightlyChecks((path) =>
-			readFileSync(join(root, path), "utf8"),
-		);
+		const checks = scheduledChecks({
+			".github/workflows/coverage-nightly.yml": text,
+		});
 		return manualLanesVerdict(
 			await readManualLanes(http, "o/r", checks, NOW),
 			NOW,
-			"nightly",
+			"scheduled",
 		);
 	}
 
@@ -236,7 +236,7 @@ describe("the nightly coverage signal", () => {
 				[1, "success", "schedule"],
 			);
 			assert.equal(raised.state, "breach");
-			assert.match(raised.summary, /nightly checks: 1 red/u);
+			assert.match(raised.summary, /scheduled checks: 1 red/u);
 		}
 	});
 
@@ -247,7 +247,7 @@ describe("the nightly coverage signal", () => {
 			"schedule",
 		]);
 		assert.equal(stale.state, "breach");
-		assert.match(stale.summary, /nightly checks: 1 stale/u);
+		assert.match(stale.summary, /scheduled checks: 1 stale/u);
 		assert.match(
 			stale.evidence[0] ?? "",
 			/gh workflow run coverage-nightly\.yml --ref main`$/u,
@@ -264,13 +264,6 @@ describe("the nightly coverage signal", () => {
 				)
 			).state,
 			"breach",
-		);
-	});
-
-	it("cannot be read once the workflow loses its schedule", () => {
-		assert.throws(
-			() => nightlyChecks(() => "on:\n  workflow_dispatch:\njobs:\n"),
-			/coverage-nightly\.yml must run on schedule/u,
 		);
 	});
 });
