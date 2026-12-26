@@ -152,7 +152,9 @@ describe("CI child processes receive data as operands", () => {
 					writeFileSync(log, "");
 					await ghCliHttp().github(
 						`/${route}`,
-						method === null ? undefined : { method, body: "{}" },
+						method === null
+							? undefined
+							: { method, writes: "issue", body: "{}" },
 					);
 					const calls = readFileSync(log, "utf8")
 						.split("\n")
