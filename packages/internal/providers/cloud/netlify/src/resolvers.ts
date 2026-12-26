@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
 	guardTransport,
 	type HttpTransport,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
@@ -10,11 +13,12 @@ import {
 	ResolverError,
 	type ResourceMutationJournal,
 	type ResourceResolver,
-	type TransportMethod,
+	resourceOwnerMark,
 	type TransportResponse,
 } from "@hobo/core";
 import {
 	type JsonObject,
+	type JsonValue,
 	parseJsonObject,
 	parseJsonValue,
 } from "@hobo/core/json";
@@ -168,14 +172,18 @@ async function caller(
 		maxTimeoutMs: 15000,
 		maxResponseBytes: 524288,
 	});
-	return async (
-		method: TransportMethod,
-		path: string,
-		body?: string,
+	return async ({
+		path,
+		body,
 		contentType = "application/json",
-	): Promise<TransportResponse> => {
+		...call
+	}: AuthorizedCall & {
+		readonly path: string;
+		readonly body?: string;
+		readonly contentType?: string;
+	}): Promise<TransportResponse> => {
 		const outbound = {
-			method,
+			...call,
 			url: `${ORIGIN}${path}`,
 			headers: {
 				authorization: `Bearer ${token}`,
@@ -186,7 +194,7 @@ async function caller(
 			maxResponseBytes: 524288,
 			...(body === undefined ? undefined : { body }),
 		};
-		if (method === "POST") {
+		if (call.method === "POST") {
 			if (path === `/${encodeURIComponent(options.accountSlug)}/sites`) {
 				const accounts = await dispatch({
 					method: "GET",
@@ -224,7 +232,7 @@ async function caller(
 				path,
 			]);
 			const requestDigest = `sha256:${createHash("sha256")
-				.update(JSON.stringify({ method, path, body: body ?? "" }))
+				.update(JSON.stringify({ method: call.method, path, body: body ?? "" }))
 				.digest("hex")}`;
 			const claim = await options.mutationJournal.claim({
 				mutationId,
@@ -252,8 +260,63 @@ async function caller(
 	};
 }
 
+function unfinishedSite(site: JsonObject, cause: unknown): ResolveOutcome {
+	const id = field(site, "id");
+	const reason =
+		cause instanceof ResolverError ? cause.message : "a Netlify call failed";
+	return {
+		...result("create", id, {
+			...site,
+			ready: false,
+			operationConfirmed: false,
+		}),
+		diagnostics: [
+			`netlify created site ${id}, but it is not ready: ${reason}. Reconcile again with this recorded id to finish it`,
+		],
+	};
+}
+
+function claimSite(request: ResolveRequest, site: JsonObject): OwnedResource {
+	return claimOwnership(request, {
+		label: "Netlify site",
+		name: field(site, "name"),
+		physicalId: field(site, "id"),
+		evidence: { kind: "recorded-id" },
+	});
+}
+
+const TITLE_OWNER_FIELD = " hobo-owner=";
+
+function readTitle(title: JsonValue | undefined) {
+	if (!isJsonString(title)) return undefined;
+	const at = title.indexOf(TITLE_OWNER_FIELD);
+	return at < 0
+		? { operation: title, owner: undefined }
+		: {
+				operation: title.slice(0, at),
+				owner: title.slice(at + TITLE_OWNER_FIELD.length),
+			};
+}
+
+function claimDeploy(
+	request: ResolveRequest,
+	id: string,
+	title: JsonValue | undefined,
+): OwnedResource {
+	const mark = readTitle(title)?.owner;
+	return claimOwnership(request, {
+		label: "Netlify deployment",
+		name: id,
+		physicalId: id,
+		evidence:
+			mark === undefined
+				? { kind: "recorded-id" }
+				: { kind: "mark", field: "hobo-owner in the title", value: mark },
+	});
+}
+
 function createSiteResolver(options: NetlifyResolverOptions): ResourceResolver {
-	const staticDeploy = createStaticDeployResolver(options);
+	const staticDeploy = createStaticDeploys(options);
 	const withArtifact = async (
 		site: JsonObject,
 		request: ResolveRequest,
@@ -273,10 +336,11 @@ function createSiteResolver(options: NetlifyResolverOptions): ResourceResolver {
 				operationId: field(request.desired, "operationId"),
 			},
 			credentialRef: request.credentialRef,
+			...(request.owner === undefined ? undefined : { owner: request.owner }),
 		};
 		const deployment = reconcile
-			? await staticDeploy.reconcile(child, transport)
-			: await staticDeploy.read?.(child, transport);
+			? await staticDeploy.converge(child, transport)
+			: await staticDeploy.read(child, transport);
 		if (!deployment)
 			return { ...site, ready: false, operationConfirmed: false };
 		return {
@@ -298,10 +362,10 @@ function createSiteResolver(options: NetlifyResolverOptions): ResourceResolver {
 	const observe = async (request: ResolveRequest, transport: HttpTransport) => {
 		const send = await caller(options, request, transport);
 		if (request.ref.physicalId) {
-			const response = await send(
-				"GET",
-				`/sites/${encodeURIComponent(identifier(request.ref.physicalId))}`,
-			);
+			const response = await send({
+				method: "GET",
+				path: `/sites/${encodeURIComponent(identifier(request.ref.physicalId))}`,
+			});
 			if (response.status === 404 || response.status === 410) return undefined;
 			status(response, [200]);
 			return scopedSite(object(response), options, request.ref.physicalId);
@@ -309,10 +373,10 @@ function createSiteResolver(options: NetlifyResolverOptions): ResourceResolver {
 		const desiredName = name(request);
 		const matches: JsonObject[] = [];
 		for (let page = 1; page <= MAX_PAGES; page++) {
-			const response = await send(
-				"GET",
-				`/${encodeURIComponent(options.accountSlug)}/sites?name=${encodeURIComponent(desiredName)}&page=${page}&per_page=${PAGE_SIZE}`,
-			);
+			const response = await send({
+				method: "GET",
+				path: `/${encodeURIComponent(options.accountSlug)}/sites?name=${encodeURIComponent(desiredName)}&page=${page}&per_page=${PAGE_SIZE}`,
+			});
 			status(response, [200]);
 			const records = parseJsonValue(response.body);
 			if (!isJsonArray(records))
@@ -349,6 +413,7 @@ function createSiteResolver(options: NetlifyResolverOptions): ResourceResolver {
 		async read(raw, transport) {
 			const request = parsed(raw, NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID);
 			const found = await observe(request, transport);
+			if (found && request.owner !== undefined) claimSite(request, found);
 			return found
 				? result(
 						"noop",
@@ -360,55 +425,66 @@ function createSiteResolver(options: NetlifyResolverOptions): ResourceResolver {
 		async reconcile(raw, transport) {
 			const request = parsed(raw, NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID);
 			const found = await observe(request, transport);
-			if (found)
+			if (found) {
+				const { physicalId } = claimSite(request, found);
 				return result(
 					request.ref.physicalId ? "noop" : "adopt",
-					field(found, "id"),
+					physicalId,
 					await withArtifact(found, request, transport, true),
 				);
+			}
 			if (request.ref.physicalId)
 				refuse(
 					"netlify known site is absent; allocating a replacement needs a new approved intent",
 				);
 			const send = await caller(options, request, transport);
-			const response = await send(
-				"POST",
-				`/${encodeURIComponent(options.accountSlug)}/sites`,
-				JSON.stringify({ name: name(request) }),
-			);
+			const response = await send({
+				method: "POST",
+				authority: "create",
+				path: `/${encodeURIComponent(options.accountSlug)}/sites`,
+				body: JSON.stringify({ name: name(request) }),
+			});
 			status(response, [201]);
 			const created = scopedSite(object(response), options);
-			if (created.name !== name(request))
-				throw new ResolverError(
-					"RESOLVER_OUTPUT_UNPARSEABLE",
-					"netlify created a different site name",
+			try {
+				if (created.name !== name(request))
+					throw new ResolverError(
+						"RESOLVER_OUTPUT_UNPARSEABLE",
+						"netlify created a different site name",
+					);
+				return result(
+					"create",
+					field(created, "id"),
+					await withArtifact(created, request, transport, true),
 				);
-			return result(
-				"create",
-				field(created, "id"),
-				await withArtifact(created, request, transport, true),
-			);
+			} catch (error) {
+				return unfinishedSite(created, error);
+			}
 		},
 		async delete(raw, transport) {
 			const request = parsed(raw, NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID);
 			const found = await observe(request, transport);
 			if (!found) return;
+			const authority = claimSite(request, found);
 			const send = await caller(options, request, transport);
 			status(
-				await send(
-					"DELETE",
-					`/sites/${encodeURIComponent(field(found, "id"))}`,
-				),
+				await send({
+					method: "DELETE",
+					authority,
+					path: `/sites/${encodeURIComponent(authority.physicalId)}`,
+				}),
 				[204, 404, 410],
 			);
-			// Acknowledge only. read() must independently return absence before retirement.
 		},
 	};
 }
 
-function createStaticDeployResolver(
-	options: NetlifyResolverOptions,
-): ResourceResolver {
+interface StaticDeploys extends ResourceResolver {
+	readonly read: NonNullable<ResourceResolver["read"]>;
+	readonly converge: ResourceResolver["reconcile"];
+}
+
+function createStaticDeploys(options: NetlifyResolverOptions): StaticDeploys {
 	const siteId = (request: ResolveRequest) =>
 		identifier(field(request.desired, "siteId"));
 	const filesOf = (request: ResolveRequest) => {
@@ -514,20 +590,20 @@ function createStaticDeployResolver(
 		verifyArtifact = true,
 	): Promise<JsonObject | undefined> => {
 		const send = await caller(options, request, transport);
-		const site = await send(
-			"GET",
-			`/sites/${encodeURIComponent(siteId(request))}`,
-		);
+		const site = await send({
+			method: "GET",
+			path: `/sites/${encodeURIComponent(siteId(request))}`,
+		});
 		status(site, [200]);
 		scopedSite(object(site), options, siteId(request));
 		let physicalId = request.ref.physicalId;
 		if (!physicalId) {
 			const matches: string[] = [];
 			for (let page = 1; page <= MAX_PAGES; page++) {
-				const response = await send(
-					"GET",
-					`/sites/${encodeURIComponent(siteId(request))}/deploys?page=${page}&per_page=${PAGE_SIZE}`,
-				);
+				const response = await send({
+					method: "GET",
+					path: `/sites/${encodeURIComponent(siteId(request))}/deploys?page=${page}&per_page=${PAGE_SIZE}`,
+				});
 				status(response, [200]);
 				const records = parseJsonValue(response.body);
 				if (!isJsonArray(records))
@@ -542,7 +618,7 @@ function createStaticDeployResolver(
 							"netlify returned an invalid deployment record",
 						);
 					if (
-						record.title === artifactTitle(request) &&
+						readTitle(record.title)?.operation === artifactTitle(request) &&
 						record.site_id === siteId(request)
 					)
 						matches.push(field(record, "id"));
@@ -564,10 +640,10 @@ function createStaticDeployResolver(
 			}
 			if (!physicalId) return undefined;
 		}
-		const response = await send(
-			"GET",
-			`/deploys/${encodeURIComponent(identifier(physicalId))}`,
-		);
+		const response = await send({
+			method: "GET",
+			path: `/deploys/${encodeURIComponent(identifier(physicalId))}`,
+		});
 		if (response.status === 404 || response.status === 410) return undefined;
 		status(response, [200]);
 		const record = object(response);
@@ -576,11 +652,13 @@ function createStaticDeployResolver(
 				"RESOLVER_OUTPUT_UNPARSEABLE",
 				"netlify deployment identity or site scope differs from the approved resource",
 			);
-		if (record.title !== artifactTitle(request))
+		if (readTitle(record.title)?.operation !== artifactTitle(request))
 			throw new ResolverError(
 				"RESOLVER_OUTPUT_UNPARSEABLE",
 				"netlify deployment artifact does not match the approved operation",
 			);
+		if (request.owner !== undefined)
+			claimDeploy(request, physicalId, record.title);
 		const outputs = {
 			id: field(record, "id"),
 			siteId: siteId(request),
@@ -634,16 +712,18 @@ function createStaticDeployResolver(
 					"netlify requested bytes outside the approved artifact",
 				);
 		const send = await caller(options, request, transport),
-			id = identifier(field(found, "id"));
+			authority = claimDeploy(request, field(found, "id"), found.operationId),
+			id = identifier(authority.physicalId);
 		for (const [path, content] of Object.entries(files))
 			if (required.includes(hashes[path] ?? ""))
 				status(
-					await send(
-						"PUT",
-						`/deploys/${encodeURIComponent(id)}/files/${path.slice(1).split("/").map(encodeURIComponent).join("/")}`,
-						content,
-						"application/octet-stream",
-					),
+					await send({
+						method: "PUT",
+						authority,
+						path: `/deploys/${encodeURIComponent(id)}/files/${path.slice(1).split("/").map(encodeURIComponent).join("/")}`,
+						body: content,
+						contentType: "application/octet-stream",
+					}),
 					[200],
 				);
 		return (
@@ -653,6 +733,117 @@ function createStaticDeployResolver(
 			)) ?? found
 		);
 	};
+	const converge: ResourceResolver["reconcile"] = async (raw, transport) => {
+		const request = parsed(raw, NETLIFY_STATIC_DEPLOY_PRODUCT_ID);
+		filesOf(request);
+		const found = await observe(request, transport);
+		if (found) {
+			const resumed = await resume(request, found, transport);
+			return result(
+				request.ref.physicalId ? "noop" : "adopt",
+				field(resumed, "id"),
+				resumed,
+			);
+		}
+		if (request.ref.physicalId) {
+			refuse(
+				"netlify known deployment is absent; a fresh deployment requires a new approved intent",
+			);
+		}
+		const files = request.desired.files;
+		if (!isJsonObject(files) || Object.keys(files).length === 0)
+			refuse("netlify static deploy requires a nonempty UTF-8 file map");
+		const hashes = Object.fromEntries(
+			Object.entries(files).map(([path, content]) => {
+				if (
+					!isJsonString(content) ||
+					!path.startsWith("/") ||
+					path.includes("..") ||
+					path.includes("\\") ||
+					path.length > 512
+				)
+					refuse(
+						"netlify static files require absolute safe paths and UTF-8 text content",
+					);
+				return [
+					path,
+					createHash("sha1").update(content).digest("hex"),
+				] as const;
+			}),
+		);
+		const send = await caller(options, request, transport);
+		const site = await send({
+			method: "GET",
+			path: `/sites/${encodeURIComponent(siteId(request))}`,
+		});
+		status(site, [200]);
+		scopedSite(object(site), options, siteId(request));
+		const title =
+			artifactTitle(request) +
+			(request.owner === undefined
+				? ""
+				: TITLE_OWNER_FIELD + resourceOwnerMark(request.owner));
+		const response = await send({
+			method: "POST",
+			authority: "create",
+			path: `/sites/${encodeURIComponent(siteId(request))}/deploys?title=${encodeURIComponent(title)}`,
+			body: JSON.stringify({ files: hashes, draft: true }),
+		});
+		status(response, [200]);
+		const created = object(response),
+			id = identifier(field(created, "id"));
+		if (created.site_id !== siteId(request))
+			throw new ResolverError(
+				"RESOLVER_OUTPUT_UNPARSEABLE",
+				"netlify created a deployment in a different site",
+			);
+		const authority = claimDeploy(
+			{ ...request, ref: { ...request.ref, physicalId: id } },
+			id,
+			created.title,
+		);
+		if (created.required !== undefined && !isJsonArray(created.required))
+			throw new ResolverError(
+				"RESOLVER_OUTPUT_UNPARSEABLE",
+				"netlify returned an invalid required-file list",
+			);
+		const required = created.required ?? [];
+		if (!isJsonArray(required) || !required.every(isJsonString))
+			throw new ResolverError(
+				"RESOLVER_OUTPUT_UNPARSEABLE",
+				"netlify returned invalid required file identities",
+			);
+		for (const hash of required)
+			if (!Object.values(hashes).includes(hash))
+				throw new ResolverError(
+					"RESOLVER_OUTPUT_UNPARSEABLE",
+					"netlify requested file bytes outside the approved artifact",
+				);
+		for (const [path, content] of Object.entries(files))
+			if (required.includes(hashes[path] ?? "")) {
+				if (!isJsonString(content)) refuse("invalid static file content");
+				status(
+					await send({
+						method: "PUT",
+						authority,
+						path: `/deploys/${encodeURIComponent(id)}/files/${path.slice(1).split("/").map(encodeURIComponent).join("/")}`,
+						body: content,
+						contentType: "application/octet-stream",
+					}),
+					[200],
+				);
+			}
+		const observed = await observe(
+			{ ...request, ref: { ...request.ref, physicalId: id } },
+			transport,
+		);
+		if (!observed)
+			throw new ResolverError(
+				"RESOLVER_OUTPUT_UNPARSEABLE",
+				"netlify deployment acknowledgement has no independent readback yet; retain its operation journal and reconcile",
+			);
+		return result("create", id, observed);
+	};
 	return {
 		providerId: "netlify",
 		productId: NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
@@ -661,120 +852,34 @@ function createStaticDeployResolver(
 			const found = await observe(request, transport);
 			return found ? result("noop", field(found, "id"), found) : undefined;
 		},
+		converge,
 		async reconcile(raw, transport) {
-			const request = parsed(raw, NETLIFY_STATIC_DEPLOY_PRODUCT_ID);
-			filesOf(request);
-			const found = await observe(request, transport);
-			if (found) {
-				const resumed = await resume(request, found, transport);
-				return result(
-					request.ref.physicalId ? "noop" : "adopt",
-					field(resumed, "id"),
-					resumed,
-				);
-			}
-			if (request.ref.physicalId) {
-				refuse(
-					"netlify known deployment is absent; a fresh deployment requires a new approved intent",
-				);
-			}
-			const files = request.desired.files;
-			if (!isJsonObject(files) || Object.keys(files).length === 0)
-				refuse("netlify static deploy requires a nonempty UTF-8 file map");
-			const hashes = Object.fromEntries(
-				Object.entries(files).map(([path, content]) => {
-					if (
-						!isJsonString(content) ||
-						!path.startsWith("/") ||
-						path.includes("..") ||
-						path.includes("\\") ||
-						path.length > 512
-					)
-						refuse(
-							"netlify static files require absolute safe paths and UTF-8 text content",
-						);
-					return [
-						path,
-						createHash("sha1").update(content).digest("hex"),
-					] as const;
-				}),
-			);
-			const send = await caller(options, request, transport);
-			// Verify the site's owning account before uploading any bytes.
-			const site = await send(
-				"GET",
-				`/sites/${encodeURIComponent(siteId(request))}`,
-			);
-			status(site, [200]);
-			scopedSite(object(site), options, siteId(request));
-			const title = artifactTitle(request);
-			const response = await send(
-				"POST",
-				`/sites/${encodeURIComponent(siteId(request))}/deploys?title=${encodeURIComponent(title)}`,
-				JSON.stringify({ files: hashes, draft: true }),
-			);
-			status(response, [200]);
-			const created = object(response),
-				id = identifier(field(created, "id"));
-			if (created.site_id !== siteId(request))
-				throw new ResolverError(
-					"RESOLVER_OUTPUT_UNPARSEABLE",
-					"netlify created a deployment in a different site",
-				);
-			if (created.required !== undefined && !isJsonArray(created.required))
-				throw new ResolverError(
-					"RESOLVER_OUTPUT_UNPARSEABLE",
-					"netlify returned an invalid required-file list",
-				);
-			const required = created.required ?? [];
-			if (!isJsonArray(required) || !required.every(isJsonString))
-				throw new ResolverError(
-					"RESOLVER_OUTPUT_UNPARSEABLE",
-					"netlify returned invalid required file identities",
-				);
-			for (const hash of required)
-				if (!Object.values(hashes).includes(hash))
-					throw new ResolverError(
-						"RESOLVER_OUTPUT_UNPARSEABLE",
-						"netlify requested file bytes outside the approved artifact",
-					);
-			for (const [path, content] of Object.entries(files))
-				if (required.includes(hashes[path] ?? "")) {
-					if (!isJsonString(content)) refuse("invalid static file content");
-					status(
-						await send(
-							"PUT",
-							`/deploys/${encodeURIComponent(id)}/files/${path.slice(1).split("/").map(encodeURIComponent).join("/")}`,
-							content,
-							"application/octet-stream",
-						),
-						[200],
-					);
-				}
-			const observed = await observe(
-				{ ...request, ref: { ...request.ref, physicalId: id } },
-				transport,
-			);
-			if (!observed)
-				throw new ResolverError(
-					"RESOLVER_OUTPUT_UNPARSEABLE",
-					"netlify deployment acknowledgement has no independent readback yet; retain its operation journal and reconcile",
-				);
-			return result("create", id, observed);
+			const outcome = await converge(raw, transport);
+			if (outcome.action === "adopt")
+				claimDeploy(raw, outcome.physicalId, outcome.outputs.operationId);
+			return outcome;
 		},
 		async delete(raw, transport) {
 			const request = parsed(raw, NETLIFY_STATIC_DEPLOY_PRODUCT_ID);
 			if (!request.ref.physicalId)
-				refuse(
+				throw new ResolverError(
+					"RESOLVER_OWNERSHIP_UNPROVEN",
 					"netlify deployment deletion requires its observed physical identity",
 				);
-			if (!(await observe(request, transport, false))) return;
+			const found = await observe(request, transport, false);
+			if (!found) return;
+			const authority = claimDeploy(
+				request,
+				field(found, "id"),
+				found.operationId,
+			);
 			const send = await caller(options, request, transport);
 			status(
-				await send(
-					"DELETE",
-					`/deploys/${encodeURIComponent(identifier(request.ref.physicalId))}`,
-				),
+				await send({
+					method: "DELETE",
+					authority,
+					path: `/deploys/${encodeURIComponent(identifier(authority.physicalId))}`,
+				}),
 				[204, 404, 410],
 			);
 		},
@@ -797,7 +902,7 @@ export function netlifyResolvers(
 		refuse("netlify requires bounded artifact limits");
 	return Object.freeze([
 		createSiteResolver(options),
-		createStaticDeployResolver(options),
+		createStaticDeploys(options),
 	]);
 }
 
