@@ -9,7 +9,7 @@
 		"pactSpecification": {
 			"version": "3.0.0"
 		},
-		"evidence": "Hand-authored consumer expectations from Google's REST references: Cloud Storage buckets insert/get/patch/delete (https://cloud.google.com/storage/docs/json_api/v1/buckets), Pub/Sub projects.topics create/get/delete (https://cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics), Secret Manager projects.secrets (https://cloud.google.com/secret-manager/docs/reference/rest/v1/projects.secrets), Cloud Tasks projects.locations.queues (https://cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues), the Cloud SQL Admin API instances and operations (https://cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances, https://cloud.google.com/sql/docs/postgres/admin-api/rest/v1/operations), Memorystore for Redis projects.locations.instances and operations (https://cloud.google.com/memorystore/docs/redis/reference/rest/v1/projects.locations.instances), Cloud Run v2 services, jobs and operations (https://cloud.google.com/run/docs/reference/rest/v2/projects.locations.services, https://cloud.google.com/run/docs/reference/rest/v2/projects.locations.jobs) and Google's error model (https://cloud.google.com/apis/design/errors). Ids, the access token and the token-shaped text in two error messages are synthetic. No provider has verified this pact; it is not captured traffic. Pub/Sub projects.topics.patch takes its update mask in the body only, because the method maps body \"*\" (https://cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics/patch); Cloud Storage error codes (https://cloud.google.com/storage/docs/json_api/v1/status-codes) and the Google error model status codes (https://cloud.google.com/apis/design/errors#handling_errors) give the error bodies; checked 2026-12-19."
+		"evidence": "Hand-authored consumer expectations from Google's REST references: Cloud Storage buckets insert/get/patch/delete (https://cloud.google.com/storage/docs/json_api/v1/buckets), Pub/Sub projects.topics create/get/delete (https://cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics), Secret Manager projects.secrets (https://cloud.google.com/secret-manager/docs/reference/rest/v1/projects.secrets), Cloud Tasks projects.locations.queues (https://cloud.google.com/tasks/docs/reference/rest/v2/projects.locations.queues), the Cloud SQL Admin API instances and operations (https://cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances, https://cloud.google.com/sql/docs/postgres/admin-api/rest/v1/operations), Memorystore for Redis projects.locations.instances and operations (https://cloud.google.com/memorystore/docs/redis/reference/rest/v1/projects.locations.instances), Cloud Run v2 services, jobs and operations (https://cloud.google.com/run/docs/reference/rest/v2/projects.locations.services, https://cloud.google.com/run/docs/reference/rest/v2/projects.locations.jobs) and Google's error model (https://cloud.google.com/apis/design/errors). Ids, the access token and the token-shaped text in two error messages are synthetic. No provider has verified this pact; it is not captured traffic. Pub/Sub projects.topics.patch takes its update mask in the body only, because the method maps body \"*\" (https://cloud.google.com/pubsub/docs/reference/rest/v1/projects.topics/patch); Cloud Storage error codes (https://cloud.google.com/storage/docs/json_api/v1/status-codes) and the Google error model status codes (https://cloud.google.com/apis/design/errors#handling_errors) give the error bodies; checked 2026-12-19. The hobo-owner labels are written in the create requests and read back as each resource's labels, settings.userLabels for Cloud SQL (https://cloud.google.com/sql/docs/postgres/label-instance), and the hobo.dev/owner annotation for Cloud Run; checked 2026-12-26."
 	},
 	"interactions": [
 		{
@@ -57,6 +57,9 @@
 						"uniformBucketLevelAccess": {
 							"enabled": true
 						}
+					},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			},
@@ -78,6 +81,9 @@
 						"uniformBucketLevelAccess": {
 							"enabled": true
 						}
+					},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			}
@@ -110,6 +116,9 @@
 						"uniformBucketLevelAccess": {
 							"enabled": true
 						}
+					},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			}
@@ -138,7 +147,10 @@
 					"versioning": {
 						"enabled": false
 					},
-					"iamConfiguration": {}
+					"iamConfiguration": {},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -170,6 +182,9 @@
 						"uniformBucketLevelAccess": {
 							"enabled": true
 						}
+					},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			}
@@ -213,6 +228,9 @@
 						"uniformBucketLevelAccess": {
 							"enabled": true
 						}
+					},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			}
@@ -229,30 +247,6 @@
 			},
 			"response": {
 				"status": 204
-			}
-		},
-		{
-			"description": "delete absent bucket hobo-assets",
-			"request": {
-				"method": "DELETE",
-				"path": "/storage/v1/b/hobo-assets",
-				"headers": {
-					"accept": "application/json",
-					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
-				}
-			},
-			"response": {
-				"status": 404,
-				"headers": {
-					"content-type": "application/json; charset=UTF-8"
-				},
-				"body": {
-					"error": {
-						"code": 404,
-						"message": "Not found",
-						"status": "NOT_FOUND"
-					}
-				}
 			}
 		},
 		{
@@ -314,7 +308,10 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"messageRetentionDuration": "600s"
+					"messageRetentionDuration": "600s",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			},
 			"response": {
@@ -324,7 +321,10 @@
 				},
 				"body": {
 					"name": "projects/hobo-demo/topics/orders",
-					"messageRetentionDuration": "600s"
+					"messageRetentionDuration": "600s",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -338,7 +338,11 @@
 					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
 					"content-type": "application/json"
 				},
-				"body": {}
+				"body": {
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
+				}
 			},
 			"response": {
 				"status": 200,
@@ -346,7 +350,10 @@
 					"content-type": "application/json; charset=UTF-8"
 				},
 				"body": {
-					"name": "projects/hobo-demo/topics/orders"
+					"name": "projects/hobo-demo/topics/orders",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -367,7 +374,10 @@
 				},
 				"body": {
 					"name": "projects/hobo-demo/topics/orders",
-					"messageRetentionDuration": "600s"
+					"messageRetentionDuration": "600s",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -402,7 +412,10 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"messageRetentionDuration": "600s"
+					"messageRetentionDuration": "600s",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			},
 			"response": {
@@ -435,30 +448,6 @@
 					"content-type": "application/json; charset=UTF-8"
 				},
 				"body": {}
-			}
-		},
-		{
-			"description": "delete absent topic orders",
-			"request": {
-				"method": "DELETE",
-				"path": "/v1/projects/hobo-demo/topics/orders",
-				"headers": {
-					"accept": "application/json",
-					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
-				}
-			},
-			"response": {
-				"status": 404,
-				"headers": {
-					"content-type": "application/json; charset=UTF-8"
-				},
-				"body": {
-					"error": {
-						"code": 404,
-						"message": "Not found",
-						"status": "NOT_FOUND"
-					}
-				}
 			}
 		},
 		{
@@ -498,6 +487,9 @@
 				"body": {
 					"replication": {
 						"automatic": {}
+					},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			},
@@ -512,7 +504,10 @@
 						"automatic": {}
 					},
 					"createTime": "2026-11-10T12:00:00Z",
-					"etag": "\"1\""
+					"etag": "\"1\"",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -537,7 +532,10 @@
 						"automatic": {}
 					},
 					"createTime": "2026-11-10T12:00:00Z",
-					"etag": "\"1\""
+					"etag": "\"1\"",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -557,30 +555,6 @@
 					"content-type": "application/json; charset=UTF-8"
 				},
 				"body": {}
-			}
-		},
-		{
-			"description": "delete absent secret session-signing",
-			"request": {
-				"method": "DELETE",
-				"path": "/v1/projects/hobo-demo/secrets/session-signing",
-				"headers": {
-					"accept": "application/json",
-					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
-				}
-			},
-			"response": {
-				"status": 404,
-				"headers": {
-					"content-type": "application/json; charset=UTF-8"
-				},
-				"body": {
-					"error": {
-						"code": 404,
-						"message": "Not found",
-						"status": "NOT_FOUND"
-					}
-				}
 			}
 		},
 		{
@@ -700,30 +674,6 @@
 			}
 		},
 		{
-			"description": "delete absent queue mailers",
-			"request": {
-				"method": "DELETE",
-				"path": "/v2/projects/hobo-demo/locations/us-central1/queues/mailers",
-				"headers": {
-					"accept": "application/json",
-					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
-				}
-			},
-			"response": {
-				"status": 404,
-				"headers": {
-					"content-type": "application/json; charset=UTF-8"
-				},
-				"body": {
-					"error": {
-						"code": 404,
-						"message": "Not found",
-						"status": "NOT_FOUND"
-					}
-				}
-			}
-		},
-		{
 			"description": "instance orders-db is absent",
 			"request": {
 				"method": "GET",
@@ -763,7 +713,10 @@
 					"databaseVersion": "POSTGRES_15",
 					"settings": {
 						"tier": "db-custom-1-3840",
-						"dataDiskSizeGb": 20
+						"dataDiskSizeGb": 20,
+						"userLabels": {
+							"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						}
 					}
 				}
 			},
@@ -797,7 +750,10 @@
 					"databaseVersion": "POSTGRES_15",
 					"settings": {
 						"tier": "db-custom-1-3840",
-						"dataDiskSizeGb": 20
+						"dataDiskSizeGb": 20,
+						"userLabels": {
+							"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						}
 					}
 				}
 			},
@@ -831,7 +787,10 @@
 					"databaseVersion": "POSTGRES_15",
 					"settings": {
 						"tier": "db-custom-1-3840",
-						"dataDiskSizeGb": 20
+						"dataDiskSizeGb": 20,
+						"userLabels": {
+							"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						}
 					}
 				}
 			},
@@ -932,7 +891,10 @@
 					"connectionName": "hobo-demo:us-central1:orders-db",
 					"settings": {
 						"tier": "db-custom-1-3840",
-						"dataDiskSizeGb": 20
+						"dataDiskSizeGb": 20,
+						"userLabels": {
+							"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						}
 					}
 				}
 			}
@@ -961,7 +923,10 @@
 					"state": "RUNNABLE",
 					"settings": {
 						"tier": "db-custom-1-3840",
-						"dataDiskSizeGb": 10
+						"dataDiskSizeGb": 10,
+						"userLabels": {
+							"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						}
 					}
 				}
 			}
@@ -990,7 +955,10 @@
 					"state": "RUNNABLE",
 					"settings": {
 						"tier": "db-custom-1-3840",
-						"dataDiskSizeGb": 20
+						"dataDiskSizeGb": 20,
+						"userLabels": {
+							"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						}
 					}
 				}
 			}
@@ -1075,30 +1043,6 @@
 			}
 		},
 		{
-			"description": "delete absent instance orders-db",
-			"request": {
-				"method": "DELETE",
-				"path": "/v1/projects/hobo-demo/instances/orders-db",
-				"headers": {
-					"accept": "application/json",
-					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
-				}
-			},
-			"response": {
-				"status": 404,
-				"headers": {
-					"content-type": "application/json; charset=UTF-8"
-				},
-				"body": {
-					"error": {
-						"code": 404,
-						"message": "Not found",
-						"status": "NOT_FOUND"
-					}
-				}
-			}
-		},
-		{
 			"description": "instance session-cache is absent",
 			"request": {
 				"method": "GET",
@@ -1135,7 +1079,10 @@
 				"body": {
 					"memorySizeGb": 1,
 					"tier": "BASIC",
-					"redisVersion": "REDIS_7_0"
+					"redisVersion": "REDIS_7_0",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			},
 			"response": {
@@ -1157,7 +1104,10 @@
 						"locationId": "us-central1-a",
 						"host": "10.0.0.3",
 						"port": 6379,
-						"state": "READY"
+						"state": "READY",
+						"labels": {
+							"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						}
 					}
 				}
 			}
@@ -1173,7 +1123,10 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"memorySizeGb": 1
+					"memorySizeGb": 1,
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			},
 			"response": {
@@ -1195,7 +1148,10 @@
 						"locationId": "us-central1-a",
 						"host": "10.0.0.3",
 						"port": 6379,
-						"state": "READY"
+						"state": "READY",
+						"labels": {
+							"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						}
 					}
 				}
 			}
@@ -1213,7 +1169,10 @@
 				"body": {
 					"memorySizeGb": 1,
 					"tier": "BASIC",
-					"redisVersion": "REDIS_7_0"
+					"redisVersion": "REDIS_7_0",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			},
 			"response": {
@@ -1277,7 +1236,10 @@
 					"locationId": "us-central1-a",
 					"host": "10.0.0.3",
 					"port": 6379,
-					"state": "READY"
+					"state": "READY",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -1304,7 +1266,10 @@
 					"locationId": "europe-west1-b",
 					"host": "10.0.0.3",
 					"port": 6379,
-					"state": "READY"
+					"state": "READY",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -1341,7 +1306,10 @@
 						"locationId": "us-central1-a",
 						"host": "10.0.0.3",
 						"port": 6379,
-						"state": "READY"
+						"state": "READY",
+						"labels": {
+							"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						}
 					}
 				}
 			}
@@ -1369,7 +1337,10 @@
 					"locationId": "us-central1-a",
 					"host": "10.0.0.3",
 					"port": 6379,
-					"state": "READY"
+					"state": "READY",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -1423,30 +1394,6 @@
 			}
 		},
 		{
-			"description": "delete absent instance session-cache",
-			"request": {
-				"method": "DELETE",
-				"path": "/v1/projects/hobo-demo/locations/us-central1/instances/session-cache",
-				"headers": {
-					"accept": "application/json",
-					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF"
-				}
-			},
-			"response": {
-				"status": 404,
-				"headers": {
-					"content-type": "application/json; charset=UTF-8"
-				},
-				"body": {
-					"error": {
-						"code": 404,
-						"message": "Not found",
-						"status": "NOT_FOUND"
-					}
-				}
-			}
-		},
-		{
 			"description": "service storefront is absent",
 			"request": {
 				"method": "GET",
@@ -1491,6 +1438,9 @@
 						"scaling": {
 							"maxInstanceCount": 4
 						}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			},
@@ -1521,7 +1471,11 @@
 							"scaling": {
 								"maxInstanceCount": 4
 							}
-						}
+						},
+						"annotations": {
+							"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						},
+						"etag": "\"CNrun\""
 					}
 				}
 			}
@@ -1547,6 +1501,9 @@
 						"scaling": {
 							"maxInstanceCount": 4
 						}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			},
@@ -1619,7 +1576,11 @@
 							"scaling": {
 								"maxInstanceCount": 4
 							}
-						}
+						},
+						"annotations": {
+							"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						},
+						"etag": "\"CNrun\""
 					}
 				}
 			}
@@ -1658,7 +1619,11 @@
 						"scaling": {
 							"maxInstanceCount": 4
 						}
-					}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					},
+					"etag": "\"CNrun\""
 				}
 			}
 		},
@@ -1680,7 +1645,11 @@
 								"image": "us-docker.pkg.dev/hobo-demo/app/storefront:v2"
 							}
 						]
-					}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					},
+					"etag": "\"CNrun\""
 				}
 			},
 			"response": {
@@ -1707,7 +1676,11 @@
 									"image": "us-docker.pkg.dev/hobo-demo/app/storefront:v2"
 								}
 							]
-						}
+						},
+						"annotations": {
+							"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						},
+						"etag": "\"CNrun\""
 					}
 				}
 			}
@@ -1743,7 +1716,11 @@
 								"image": "us-docker.pkg.dev/hobo-demo/app/storefront:v2"
 							}
 						]
-					}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					},
+					"etag": "\"CNrun\""
 				}
 			}
 		},
@@ -1814,6 +1791,9 @@
 							],
 							"maxRetries": 1
 						}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			},
@@ -1837,7 +1817,11 @@
 								],
 								"maxRetries": 1
 							}
-						}
+						},
+						"annotations": {
+							"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						},
+						"etag": "\"CNrun\""
 					}
 				}
 			}
@@ -1869,7 +1853,11 @@
 							],
 							"maxRetries": 1
 						}
-					}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					},
+					"etag": "\"CNrun\""
 				}
 			}
 		},
@@ -1913,7 +1901,10 @@
 					"content-type": "application/json; charset=UTF-8"
 				},
 				"body": {
-					"name": "projects/hobo-demo/topics/thing"
+					"name": "projects/hobo-demo/topics/thing",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -1934,7 +1925,10 @@
 				},
 				"body": {
 					"name": "projects/hobo-demo/topics/thing",
-					"messageRetentionDuration": "300s"
+					"messageRetentionDuration": "300s",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -1955,7 +1949,10 @@
 				},
 				"body": {
 					"name": "projects/hobo-demo/topics/thing",
-					"messageRetentionDuration": "600s"
+					"messageRetentionDuration": "600s",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -2065,7 +2062,11 @@
 					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
 					"content-type": "application/json"
 				},
-				"body": {}
+				"body": {
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
+				}
 			},
 			"response": {
 				"status": 200,
@@ -2073,7 +2074,10 @@
 					"content-type": "application/json; charset=UTF-8"
 				},
 				"body": {
-					"name": "projects/hobo-demo/topics/thing"
+					"name": "projects/hobo-demo/topics/thing",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -2087,7 +2091,11 @@
 					"authorization": "Bearer ya29fakeaccesstokenvalue0123456789ABCDEF",
 					"content-type": "application/json"
 				},
-				"body": {}
+				"body": {
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
+				}
 			},
 			"response": {
 				"status": 409,
@@ -2128,7 +2136,10 @@
 				},
 				"body": {
 					"name": "projects/hobo-demo/topics/thing",
-					"messageRetentionDuration": "600s"
+					"messageRetentionDuration": "600s",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -2254,7 +2265,11 @@
 								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
 							}
 						]
-					}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					},
+					"etag": "\"CNrun\""
 				}
 			}
 		},
@@ -2290,7 +2305,11 @@
 								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v1"
 							}
 						]
-					}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					},
+					"etag": "\"CNrun\""
 				}
 			}
 		},
@@ -2326,7 +2345,11 @@
 								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
 							}
 						]
-					}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					},
+					"etag": "\"CNrun\""
 				}
 			}
 		},
@@ -2347,6 +2370,9 @@
 								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
 							}
 						]
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			},
@@ -2382,6 +2408,9 @@
 								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
 							}
 						]
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			},
@@ -2415,7 +2444,11 @@
 									"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
 								}
 							]
-						}
+						},
+						"annotations": {
+							"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						},
+						"etag": "\"CNrun\""
 					}
 				}
 			}
@@ -2462,7 +2495,11 @@
 								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
 							}
 						]
-					}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					},
+					"etag": "\"CNrun\""
 				}
 			},
 			"response": {
@@ -2495,7 +2532,11 @@
 									"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
 								}
 							]
-						}
+						},
+						"annotations": {
+							"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						},
+						"etag": "\"CNrun\""
 					}
 				}
 			}
@@ -2518,7 +2559,11 @@
 								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
 							}
 						]
-					}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					},
+					"etag": "\"CNrun\""
 				}
 			},
 			"response": {
@@ -2551,7 +2596,11 @@
 									"image": "us-docker.pkg.dev/hobo-demo/app/thing:v2"
 								}
 							]
-						}
+						},
+						"annotations": {
+							"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						},
+						"etag": "\"CNrun\""
 					}
 				}
 			}
@@ -2573,7 +2622,11 @@
 								"image": "us-docker.pkg.dev/hobo-demo/app/thing:v3"
 							}
 						]
-					}
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					},
+					"etag": "\"CNrun\""
 				}
 			},
 			"response": {
@@ -2638,7 +2691,10 @@
 					"locationId": "us-central1-a",
 					"host": "10.0.0.5",
 					"port": 6379,
-					"state": "READY"
+					"state": "READY",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -2665,7 +2721,10 @@
 					"locationId": "europe-west1-b",
 					"host": "10.0.0.5",
 					"port": 6379,
-					"state": "READY"
+					"state": "READY",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -2681,7 +2740,10 @@
 				},
 				"body": {
 					"memorySizeGb": 1,
-					"tier": "BASIC"
+					"tier": "BASIC",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			},
 			"response": {
@@ -2714,7 +2776,10 @@
 				},
 				"body": {
 					"memorySizeGb": 1,
-					"tier": "BASIC"
+					"tier": "BASIC",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			},
 			"response": {
@@ -2741,7 +2806,10 @@
 						"locationId": "us-central1-a",
 						"host": "10.0.0.5",
 						"port": 6379,
-						"state": "READY"
+						"state": "READY",
+						"labels": {
+							"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						}
 					}
 				}
 			}
@@ -2757,7 +2825,10 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"memorySizeGb": 1
+					"memorySizeGb": 1,
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			},
 			"response": {
@@ -2784,7 +2855,10 @@
 						"locationId": "us-central1-a",
 						"host": "10.0.0.5",
 						"port": 6379,
-						"state": "READY"
+						"state": "READY",
+						"labels": {
+							"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+						}
 					}
 				}
 			}
@@ -2800,7 +2874,10 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"memorySizeGb": 1
+					"memorySizeGb": 1,
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			},
 			"response": {
@@ -2910,7 +2987,10 @@
 					"location": "US",
 					"locationType": "multi-region",
 					"storageClass": "STANDARD",
-					"etag": "CAE="
+					"etag": "CAE=",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -2947,6 +3027,9 @@
 							"enabled": false
 						},
 						"publicAccessPrevention": "inherited"
+					},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			}
@@ -2963,7 +3046,10 @@
 				},
 				"body": {
 					"name": "thing",
-					"location": "US"
+					"location": "US",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			},
 			"response": {
@@ -2983,7 +3069,10 @@
 					"location": "US",
 					"locationType": "multi-region",
 					"storageClass": "STANDARD",
-					"etag": "CAE="
+					"etag": "CAE=",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -3018,7 +3107,10 @@
 					"location": "US",
 					"locationType": "multi-region",
 					"storageClass": "COLDLINE",
-					"etag": "CAE="
+					"etag": "CAE=",
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+					}
 				}
 			}
 		},
@@ -3058,6 +3150,9 @@
 					"etag": "CAE=",
 					"versioning": {
 						"enabled": true
+					},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			}
@@ -3104,6 +3199,9 @@
 							"lockedTime": "2026-11-17T12:00:00.000Z"
 						},
 						"publicAccessPrevention": "inherited"
+					},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			}
@@ -3147,6 +3245,9 @@
 							"enabled": false
 						},
 						"publicAccessPrevention": "enforced"
+					},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			}
@@ -3188,6 +3289,9 @@
 					"etag": "CAE=",
 					"versioning": {
 						"enabled": true
+					},
+					"labels": {
+						"hobo-owner": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 					}
 				}
 			}

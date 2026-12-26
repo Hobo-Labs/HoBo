@@ -22,7 +22,10 @@ import {
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import type { JsonObject } from "../src/json.js";
-import { createResolverBackedIacProvider } from "../src/resolver-iac-provider.js";
+import {
+	createResolverBackedIacProvider,
+	deploymentOwner,
+} from "../src/resolver-iac-provider.js";
 
 // A Secrets Manager secret scheduled for deletion, through the resolver-backed
 // IacProvider: what preview, drift and apply say about it (ADR-0175).
@@ -135,6 +138,12 @@ function accountWith(deletedDate: number | undefined) {
 			ARN: `arn:aws:secretsmanager:us-east-1:123456789012:secret:${NAME}-AbCdEf`,
 			Name: NAME,
 			Description: "payment provider key",
+			Tags: [
+				{
+					Key: "hobo:owner",
+					Value: deploymentOwner("hobo-dev", DEPLOYMENT_ID),
+				},
+			],
 			...(state.deletedDate === undefined
 				? undefined
 				: { DeletedDate: state.deletedDate }),

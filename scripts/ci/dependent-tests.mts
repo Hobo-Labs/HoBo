@@ -1936,9 +1936,11 @@ const CHROMIUM_TEST_FILES = new Map([
 		"packages/internal/ui/control-api",
 		[
 			"test/application-browser.test.ts",
+			"test/capability-pages.test.ts",
 			"test/console-browser.test.ts",
 			"test/deployment-pages.test.ts",
 			"test/installation-browser.test.ts",
+			"test/marketplace-pages.test.ts",
 			"test/organization-pages.test.ts",
 		],
 	],
