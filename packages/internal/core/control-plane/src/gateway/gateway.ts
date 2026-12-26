@@ -387,6 +387,7 @@ async function admitDeployment(
 		prepared ??= planCommand(deps, command, context.tenant, registry);
 		return prepared;
 	};
+	let disallowed: PlanRemediation[] = [];
 	const { refusals, withdraw } = await admitRelease(deps.store, {
 		...quotaScope,
 		bindle: command.bindle,
@@ -403,19 +404,25 @@ async function admitDeployment(
 					({ provider }) => provider,
 				);
 			const { outcome } = await prepare();
-			return outcome.ok
-				? outcome.decisions.map(({ providerId }) => providerId)
-				: [];
+			if (outcome.ok)
+				return outcome.decisions.map(({ providerId }) => providerId);
+			disallowed = outcome.remediations.filter(
+				({ code }) => code === "catalog.entry-not-allowed",
+			);
+			return [];
 		},
 	});
-	if (refusals.length > 0)
+	if (refusals.length > 0) {
+		const rejection = releaseRejection(command.deploymentId, refusals);
 		return {
 			status: "rejected",
 			streamId,
 			deploymentId: command.deploymentId,
 			seq: prior.at(-1)?.seq ?? 0,
-			...releaseRejection(command.deploymentId, refusals),
+			...rejection,
+			remediations: [...disallowed, ...rejection.remediations],
 		};
+	}
 	deps.onReleaseAdmission?.(withdraw);
 	const claimQuota = async () => {
 		if (deps.tenantQuota)

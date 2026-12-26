@@ -570,3 +570,49 @@ it("does not take an install for a withdrawn budgeted replay", async () => {
 		{ activeInstalls: 0 },
 	]);
 });
+
+it("gives the organization's reason and keeps the release place free when its catalog blocks the provider", async () => {
+	const h = host();
+	await h.publish();
+	const { store } = h;
+	const principal = "idp.example/ada";
+	const member = { tenant: "acme", principal };
+	let issued = 0;
+	const organizations = openOrganizations({
+		store,
+		member,
+		newId: () => `id-${++issued}`,
+		mayAssignProject: async () => true,
+	});
+	const { id } = await organizations.create("Acme");
+	const { workspaces } = await organizations.createWorkspace(id, "Main");
+	await organizations.assignProject(id, workspaces[0]?.id ?? "", "shop");
+	await openCatalogs({ store, member, registry }).decideShared(
+		id,
+		"self",
+		"blocked",
+		"No contract",
+	);
+	const refused = await deploy(
+		{
+			store,
+			actorHost: createInMemoryActorHost(),
+			registry,
+			catalogs: openCatalogAuthority({ store }),
+			nowMs: () => now,
+		},
+		{ deploymentId: "shop", bindle: sample },
+		{ tenant: "acme", actor: { kind: "user", id: principal } },
+	);
+	expect(refused).toMatchObject({
+		status: "rejected",
+		remediations: [
+			{
+				code: "catalog.entry-not-allowed",
+				remediation: expect.stringContaining("No contract"),
+			},
+			{},
+		],
+	});
+	expect(await h.up("globex")).toBe("planned");
+});
