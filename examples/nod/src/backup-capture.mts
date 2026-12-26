@@ -115,8 +115,8 @@ async function requireSpace(
 		);
 }
 
-async function isIdle(
-	{ host }: CaptureInput,
+export async function isIdle(
+	host: BackupHost,
 	{ containers, running }: Awaited<ReturnType<typeof inspectInstallation>>,
 ) {
 	if (!running.includes("server")) return true;
@@ -339,7 +339,7 @@ export async function captureInstallation(input: CaptureInput) {
 			const paused = await input.exclusive(async () => {
 				const installation = await approved();
 				const state = await inspectInstallation(host, installation);
-				if (!(await isIdle(input, state))) return undefined;
+				if (!(await isIdle(host, state))) return undefined;
 				return {
 					...state,
 					installation,
