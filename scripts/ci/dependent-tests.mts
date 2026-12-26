@@ -1931,7 +1931,15 @@ const CHROMIUM_TEST_FILES = new Map([
 		],
 	],
 	["apps/mcp", ["test/secret-capture-framed.browser.test.ts"]],
-	["packages/internal/ui/control-api", ["test/application-browser.test.ts"]],
+	[
+		"packages/internal/ui/control-api",
+		[
+			"test/application-browser.test.ts",
+			"test/console-browser.test.ts",
+			"test/installation-browser.test.ts",
+			"test/organization-pages.test.ts",
+		],
+	],
 	[
 		"packages/internal/providers/data/wasm-sqlite",
 		["test/opfs.browser.test.ts"],

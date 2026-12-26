@@ -5,7 +5,6 @@ import { pathToFileURL } from "node:url";
 import { toJson } from "@bufbuild/protobuf";
 import { canonicalJson } from "@hobo/core";
 import { PricingCatalogSchema } from "@hobo/economics-pricing";
-import { parseDocument } from "yaml";
 import type { ApiSection } from "./_generated/provider_manifest_pb.js";
 import { toPricingCatalog } from "./billing.js";
 import {
@@ -20,6 +19,7 @@ import {
 	parseProviderManifest,
 } from "./parse.js";
 import { toCapabilityManifest } from "./publish.js";
+import { isObject, readYaml } from "./yaml.js";
 
 const USAGE =
 	"usage: hobo-provider-manifest check <file> | lower <file> <outDir> | generate <file> <outDir>";
@@ -43,11 +43,11 @@ function slug(value: string): string {
 }
 
 export function isApiSpec(text: string): boolean {
-	const root = parseDocument(text).toJS();
+	const read = readYaml(text);
 	return (
-		Object(root) === root &&
-		!Array.isArray(root) &&
-		("openapi" in root || "swagger" in root)
+		"value" in read &&
+		isObject(read.value) &&
+		("openapi" in read.value || "swagger" in read.value)
 	);
 }
 

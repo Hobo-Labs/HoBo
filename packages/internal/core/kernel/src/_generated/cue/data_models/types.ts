@@ -11,9 +11,11 @@ export type EphemeralKey = string
 export type EphemeralVersion = string
 export type EphemeralTtlMs = number
 export type PrincipalKind = ("user" | "agent" | "service" | "system")
+export type ExecutionAvailability = ("available" | "credential-required" | "unsupported" | "unknown")
+export type InputText = string
+export type ExecutionEvidence = (LiveExecution | NonLiveExecution)
 export type DuplicatePolicy = ("throw" | "replace")
 export type ExtensionPointId = string
-export type InputText = string
 export type PortNumber = number
 export type NonNegativeInteger = number
 export type PositiveInteger = number
@@ -81,6 +83,11 @@ EphemeralCommandCost?: EphemeralCommandCost
 EphemeralCommandUsage?: EphemeralCommandUsage
 PrincipalKind?: PrincipalKind
 PrincipalRef?: PrincipalRef
+ExecutionAvailability?: ExecutionAvailability
+LiveRun?: LiveRun
+LiveExecution?: LiveExecution
+NonLiveExecution?: NonLiveExecution
+ExecutionEvidence?: ExecutionEvidence
 DuplicatePolicy?: DuplicatePolicy
 ExtensionPointId?: ExtensionPointId
 PluginExtensionDeclaration?: PluginExtensionDeclaration
@@ -364,6 +371,22 @@ export interface PrincipalRef {
 delegated_by?: PrincipalRef
 id: string
 kind: PrincipalKind
+}
+export interface LiveRun {
+date: CalendarDate
+outcome: "passed"
+revision: string
+target: InputText
+url: TermsUrl
+}
+export interface LiveExecution {
+availability: ExecutionAvailability
+mode: "live"
+run?: LiveRun
+}
+export interface NonLiveExecution {
+availability: ("available" | "unsupported" | "unknown")
+mode: ("simulation" | "browser" | "emulator" | "local" | "unknown")
 }
 export interface PluginExtensionDeclaration {
 export_name: string
