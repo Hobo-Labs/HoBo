@@ -15,6 +15,7 @@ import {
 	AggregateInvariantError,
 	defineAggregate,
 } from "@hobo/data-cqrs";
+import { parseDeploymentPlan } from "@hobo/manifest-plan";
 import type { CatalogAuthority } from "../catalogs/index.js";
 import {
 	deploymentPlanned,
@@ -51,12 +52,14 @@ import {
 	DeploymentHistoryMovedError,
 	type DeploymentOccupancy,
 	type DeploymentQuotaAuthority,
+	DeploymentQuotaDeniedError,
 	occupy,
 	releaseDeploymentQuota,
 	releaseStaleClaim,
 	VACANT,
 	vacatedAt,
 } from "./deployment-quota.js";
+import { admitRelease, releaseRejection } from "./deployment-release.js";
 
 // The Gateway (control-plane.md "Services"): command ingress. It authenticates
 // the principal, authorizes against tenant + scope, turns a command into events,
@@ -89,6 +92,8 @@ export interface GatewayDeps {
 	/** Trusted snapshot/quote resolution and durable shared-budget admission. */
 	hostingBudgetAuthority?: SharedHostingBudgetAuthority;
 	tenantQuota?: DeploymentQuotaAuthority;
+	nowMs?: () => number;
+	onReleaseAdmission?: (withdraw: () => Promise<void>) => void;
 }
 
 export interface AuthzResult {
@@ -229,6 +234,51 @@ export async function deploy(
 		}
 }
 
+async function planCommand(
+	deps: GatewayDeps,
+	command: DeployCommand,
+	tenant: string,
+	registry: PlannerRegistry,
+): Promise<{ outcome: PlanResult; authority?: SharedHostingBudgetAuthority }> {
+	const { deploymentId, bindle, config } = command;
+	const planConfig: PlanConfig = { deploymentId };
+	if (config?.objective !== undefined) planConfig.objective = config.objective;
+	if (config?.region !== undefined) planConfig.region = config.region;
+	if (config?.unavailableProviders !== undefined)
+		planConfig.unavailableProviders = config.unavailableProviders;
+	const budgetId = config?.budgetId;
+	if (budgetId === undefined)
+		return { outcome: plan(bindle, planConfig, registry) };
+	const authority = deps.hostingBudgetAuthority;
+	if (!authority?.resolve || authority.persistence !== "durable-cas")
+		return {
+			outcome: admissionRejected(
+				deploymentId,
+				"budget.authority-required",
+				"budget-aware deployment requires a durable shared authority with trusted quote resolution",
+			),
+		};
+	const input = await authority.resolve({
+		budgetId,
+		tenantId: tenant,
+		bindle,
+		objective:
+			planConfig.objective ??
+			manifestHostingPolicy(bindle).budgetPolicy?.objective ??
+			"min-cost",
+	});
+	if (input.budget.budgetId !== budgetId || input.budget.tenantId !== tenant)
+		return {
+			outcome: admissionRejected(
+				deploymentId,
+				"budget.scope-mismatch",
+				"resolved budget belongs to a different requested scope or tenant",
+			),
+		};
+	planConfig.hostingBudget = input;
+	return { outcome: plan(bindle, planConfig, registry), authority };
+}
+
 async function admitDeployment(
 	deps: GatewayDeps,
 	command: DeployCommand,
@@ -275,7 +325,7 @@ async function admitDeployment(
 		if (event.type === "deployment.Requested") latestIndex = index;
 	const latest = latestIndex < 0 ? undefined : prior[latestIndex];
 	const completed =
-		latestIndex < 0
+		latest === undefined
 			? undefined
 			: prior
 					.slice(latestIndex + 1)
@@ -285,7 +335,6 @@ async function admitDeployment(
 							event.type === "deployment.Planned" ||
 							event.type === "deployment.PlanRejected",
 					);
-	const latestCompleted = completed !== undefined;
 	const budgeted = prior.some(
 		(event) => event.type === "hosting.BudgetReserved",
 	);
@@ -312,7 +361,7 @@ async function admitDeployment(
 		latest.data.bindleHash === bindleHash &&
 		canonicalJson(latest.data.config ?? {}) ===
 			canonicalJson(command.config ?? {});
-	if (latest !== undefined && !sameInput && !latestCompleted)
+	if (latest !== undefined && !sameInput && !completed)
 		throw new AggregateInvariantError(
 			"deployment is pending with different input; reconcile its recorded effects before retrying admission",
 		);
@@ -320,17 +369,64 @@ async function admitDeployment(
 		throw new AggregateInvariantError(
 			"deployment ID was already bound to different input (a budgeted deployment changes through a hosting transition)",
 		);
+	if (sameInput && completed && withdrawn.length > 0)
+		return {
+			status: "rejected",
+			streamId,
+			deploymentId: command.deploymentId,
+			seq: completed.seq,
+			reason: `plan rejected: ${withdrawn.length} resource(s) could not be satisfied`,
+			remediations: withdrawn.map(({ remediation }) => remediation),
+		};
 	const quotaScope = {
 		tenant: context.tenant,
 		deploymentId: command.deploymentId,
 	};
+	let prepared: ReturnType<typeof planCommand> | undefined;
+	const prepare = () => {
+		prepared ??= planCommand(deps, command, context.tenant, registry);
+		return prepared;
+	};
+	const { refusals, withdraw } = await admitRelease(deps.store, {
+		...quotaScope,
+		bindle: command.bindle,
+		history: prior,
+		nowMs: (deps.nowMs ?? Date.now)(),
+		replan: reconsider,
+		providers: async () => {
+			if (
+				sameInput &&
+				completed?.type === "deployment.Planned" &&
+				isJsonObject(completed.data)
+			)
+				return parseDeploymentPlan(completed.data.plan).resources.map(
+					({ provider }) => provider,
+				);
+			const { outcome } = await prepare();
+			return outcome.ok
+				? outcome.decisions.map(({ providerId }) => providerId)
+				: [];
+		},
+	});
+	if (refusals.length > 0)
+		return {
+			status: "rejected",
+			streamId,
+			deploymentId: command.deploymentId,
+			seq: prior.at(-1)?.seq ?? 0,
+			...releaseRejection(command.deploymentId, refusals),
+		};
+	deps.onReleaseAdmission?.(withdraw);
 	const claimQuota = async () => {
 		if (deps.tenantQuota)
 			return await claimOpenDeploymentQuota(
 				{ store: deps.store, tenantQuota: deps.tenantQuota },
 				quotaScope,
 				prior,
-			);
+			).catch(async (error: Error) => {
+				if (error instanceof DeploymentQuotaDeniedError) await withdraw();
+				throw error;
+			});
 	};
 	const releaseQuota = async () => {
 		if (deps.tenantQuota)
@@ -339,16 +435,10 @@ async function admitDeployment(
 				quotaScope,
 			);
 	};
+	const vacate = async () => {
+		await releaseQuota().finally(withdraw);
+	};
 	if (latest !== undefined && sameInput) {
-		if (completed && withdrawn.length > 0)
-			return {
-				status: "rejected",
-				streamId,
-				deploymentId: command.deploymentId,
-				seq: completed.seq,
-				reason: `plan rejected: ${withdrawn.length} resource(s) could not be satisfied`,
-				remediations: withdrawn.map(({ remediation }) => remediation),
-			};
 		if (completed && isJsonObject(completed.data)) {
 			if (completed.type === "deployment.Planned") {
 				await claimQuota();
@@ -387,7 +477,7 @@ async function admitDeployment(
 					remediations: PlanRemediation[];
 				}>
 			).data;
-			await releaseQuota();
+			await vacate();
 			return {
 				status: "rejected",
 				streamId,
@@ -432,66 +522,24 @@ async function admitDeployment(
 			throw error;
 		});
 
-	const planConfig: PlanConfig = { deploymentId: command.deploymentId };
-	if (command.config?.objective !== undefined)
-		planConfig.objective = command.config.objective;
-	if (command.config?.region !== undefined)
-		planConfig.region = command.config.region;
-	if (command.config?.unavailableProviders !== undefined)
-		planConfig.unavailableProviders = command.config.unavailableProviders;
-
-	let outcome: PlanResult;
+	const { outcome: planned, authority } = await prepare();
+	let outcome = planned;
 	let hostingReservationId: string | undefined;
-	const budgetId = command.config?.budgetId;
-	if (budgetId !== undefined) {
-		const authority = deps.hostingBudgetAuthority;
-		if (!authority?.resolve || authority.persistence !== "durable-cas") {
+	if (outcome.ok && outcome.hostingCommitment && authority) {
+		const reserved = await authority.reserve({
+			reservationId: `hosting:${context.tenant}:${command.deploymentId}`,
+			planHash: outcome.planHash,
+			commitment: outcome.hostingCommitment,
+			intent: "deploy",
+		});
+		if (!reserved.ok)
 			outcome = admissionRejected(
 				command.deploymentId,
-				"budget.authority-required",
-				"budget-aware deployment requires a durable shared authority with trusted quote resolution",
+				"budget.reservation-denied",
+				reserved.reason,
 			);
-		} else {
-			const input = await authority.resolve({
-				budgetId,
-				tenantId: context.tenant,
-				bindle: command.bindle,
-				objective:
-					planConfig.objective ??
-					manifestHostingPolicy(command.bindle).budgetPolicy?.objective ??
-					"min-cost",
-			});
-			if (
-				input.budget.budgetId !== budgetId ||
-				input.budget.tenantId !== context.tenant
-			)
-				outcome = admissionRejected(
-					command.deploymentId,
-					"budget.scope-mismatch",
-					"resolved budget belongs to a different requested scope or tenant",
-				);
-			else {
-				planConfig.hostingBudget = input;
-				outcome = plan(command.bindle, planConfig, registry);
-				if (outcome.ok && outcome.hostingCommitment) {
-					const reservationId = `hosting:${context.tenant}:${command.deploymentId}`;
-					const reserved = await authority.reserve({
-						reservationId,
-						planHash: outcome.planHash,
-						commitment: outcome.hostingCommitment,
-						intent: "deploy",
-					});
-					if (!reserved.ok)
-						outcome = admissionRejected(
-							command.deploymentId,
-							"budget.reservation-denied",
-							reserved.reason,
-						);
-					else hostingReservationId = reserved.reservationId;
-				}
-			}
-		}
-	} else outcome = plan(command.bindle, planConfig, registry);
+		else hostingReservationId = reserved.reservationId;
+	}
 
 	const facts: EventInput[] = [];
 	if (outcome.ok) {
@@ -550,7 +598,7 @@ async function admitDeployment(
 			result.hostingReservationId = hostingReservationId;
 		return result;
 	}
-	await releaseQuota();
+	await vacate();
 	return {
 		status: "rejected",
 		streamId,

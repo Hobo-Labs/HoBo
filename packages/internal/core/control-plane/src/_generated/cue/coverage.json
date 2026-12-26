@@ -1,6 +1,6 @@
 {
-  "supported": 127,
-  "total": 151,
+  "supported": 129,
+  "total": 153,
   "definitions": [
     {
       "name": "OrganizationId",
@@ -627,6 +627,18 @@
           "via": "#HostingDestinationLiability"
         }
       ]
+    },
+    {
+      "name": "ReleaseSubject",
+      "file": "deployment_release.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "ReleaseAdmitted",
+      "file": "deployment_release.cue",
+      "line": 9,
+      "supported": true
     },
     {
       "name": "CloudPlanObjective",

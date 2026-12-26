@@ -14,6 +14,7 @@ from a web page backed by a private API. That example runs without Docker.
 | Run a CI job | [Connect a repo](ci/setup-guide.md) · [Runner order](../packages/internal/ci/core/RUNNER-ORDER.md) · [Test shards](ci/unit-test-shards.md) · [Performance](ci/performance.md) |
 | Operate a CI agent | [Run a pilot](ci/agent-operations.md) · [Rehearse locally](ci/agent-rehearsal.md) · [Recover a worker](ci/agent-recovery.md) · [Error codes](ci/errors.md) |
 | Promote a release | [Release pipelines](release/pipelines.md) · [Pricing releases](release/pipelines-pricing.md) · [CD runbooks](runbooks/cd/index.md) |
+| Open or stop a public application | [Application runbooks](runbooks/applications/index.md) |
 | Diagnose a fleet issue | [Fleet runbooks](runbooks/fleet/index.md) · [Get help](../SUPPORT.md) |
 
 ## Layout

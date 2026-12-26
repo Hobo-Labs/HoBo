@@ -539,7 +539,7 @@ a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 | --- | --- |
 | Local emulator | HoBo's local worker serves the app. This is the default. |
 | Runs on this computer | The Bindle runs in your approved local containers. |
-| Live, not verified | A cloud target or a remote broker does the work. |
+| Live, not verified | A cloud target, a remote broker or a rented server does the work. |
 | Simulation | A caller injected a test runtime or a mock broker. |
 | Not known | A delivery runtime brings its own executor. |
 
@@ -824,6 +824,35 @@ It reads `owner://HOBO_BILLING_DATABASE_URL`, and for `charge` also
 the month's metered usage at the cost book's rates with what the providers
 charged. `test/hosted-billing.test.ts` runs the whole path against PostgreSQL with
 fixture prices. No Stripe account or provider bill has been used.
+
+`reconcile` also lists `unexpected` charges: a resource that cost more than its
+metered usage allows, one nobody expected, or one in another currency. It checks
+this before the month ends too. If there is one, it stops new deployments of every
+switched-on public application on this host and names them in `stoppedReleases`.
+
+`hobo broker release --request <file>` operates the release record that
+[`@hobo/control-plane`](../../packages/internal/core/control-plane/README.md)
+checks before a public application is deployed to a Yard, and before an update to a
+different bundle. Its images must be pinned to a digest. `hobo up --broker` hands
+the deployment to another host, which does not check the record yet, so do not
+offer a public application through a remote broker. Running the application
+on this computer, which is what `hobo up` does without a Yard, is not checked. The
+file holds one JSON document with an `action`:
+
+| `action` | Other fields |
+| --- | --- |
+| `publish` | `record`, with a `version` above the current one. Replaces the record and ends an earlier stop. |
+| `stop` | `application`, `cause` (`cross-owner-exposure`, `unexpected-charge` or `operator`), `reportedBy`, `detail`. Refuses new deployments at once. Fails if this host has no record for that application. |
+| `status` | None. Every action also returns each application's record, stop, active installs and current refusals. |
+
+An agent may send `stop` and `status`, but not `publish`: that needs the owner's own
+terminal. A process counts as an agent when it is `hobo-mcp`, or when
+`HOBO_AGENT_ID` or an agent SVID is set. Existing installs are never stopped,
+changed or removed.
+
+The record is in the event store of the host that deploys, which for the `hobo` and
+`hobo-mcp` commands is `runtime` in the HoBo home. `hobo-mcp` uses that same store
+for deployments too, so an agent and the owner see the same ones.
 
 `createProductionYardRuntime` is the async production composition. It requires a
 caller-owned persistent directory and trusted clock. `configureHosting` receives
@@ -2389,7 +2418,7 @@ forbids.
 JSON values are JSON-encoded rather than dropped; encoding is deterministic
 because `parseResolveOutcome` sorts keys by code unit). The outcome's own
 metadata lands under a reserved `hobo.resolver.` namespace:
-`…contract`, `…action`, `…physicalId`, and `…diagnostics` (a JSON array, present
+`…productId`, `…contract`, `…action`, `…physicalId`, and `…diagnostics` (a JSON array, present
 only when the resolver emitted any). A resolver output inside that namespace is
 refused rather than shadowed.
 
@@ -2422,10 +2451,16 @@ refused rather than shadowed.
   compared: …") instead of turning the report into drift. For a machine reader
   the same keys are in `hobo.resolver.drift.notCompared`, a sorted JSON list
   present only when a key was left out.
-- **No state of its own.** This driver threads no `physicalId`, so convergence
-  rests entirely on each resolver's deterministic-name lookup. The visible
-  consequence is that a re-apply reports `adopt` rather than `noop` — honest,
-  since the run neither created the resource nor knew its id.
+- **Ownership comes from the deployment's own record.** Every request carries an
+  `owner` digest of the tenant and deployment, which resolvers
+  write on what they create and require back before a change or delete. It also
+  carries the `physicalId` of the last recorded apply of the same product, until
+  a recorded destroy clears it. An id the resolver reported as `unproven` is kept
+  under `hobo.resolver.unproven` and never pinned. A deployment id is the project folder's name, so
+  two projects with the same folder name under one tenant share an owner.
+  To hand an existing resource to the deployment, list the name the refusal
+  quotes in `HOBO_IMPORT_RESOURCES`, separated by commas. A resource that
+  carries another deployment's mark is refused all the same.
 - **`destroy` refuses what it cannot route.** "Already gone" at the provider is
   success (the resolvers treat a 404 that way), but a teardown whose plan cannot
   be recovered throws rather than reporting a green no-op over a real, billed

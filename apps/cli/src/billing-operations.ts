@@ -18,6 +18,11 @@ import { createStripeBillingProvider } from "@hobo/fleet-connectivity";
 import { z } from "zod";
 import { createCdOwnerSessions } from "./cd-release-session.js";
 import { reconcileProviderCharges } from "./hosted-billing.js";
+import { parsedBy } from "./parsed-by.js";
+import {
+	type ReleaseStore,
+	stopReleasesForCharge,
+} from "./release-operations.js";
 
 const DATABASE_ENTRY = "HOBO_BILLING_DATABASE_URL";
 const STRIPE_ENTRY = "HOBO_BILLING_STRIPE_KEY";
@@ -72,20 +77,6 @@ export const openBillingHost: OpenBillingHost = async (input) => {
 		throw error;
 	}
 };
-
-function parsedBy<T>(parse: (value: JsonValue) => T) {
-	return z.json().transform((value, context): T => {
-		try {
-			return parse(value);
-		} catch (error) {
-			context.addIssue({
-				code: "custom",
-				message: error instanceof Error ? error.message : "invalid document",
-			});
-			return z.NEVER;
-		}
-	});
-}
 
 const tenant = z.string().transform((value, context) => {
 	try {
@@ -153,6 +144,7 @@ class BillingRefusal extends Error {
 async function runBillingOperation(
 	host: BillingHost,
 	operation: z.infer<typeof Operation>,
+	releases: ReleaseStore,
 	nowMs: () => number,
 ): Promise<object> {
 	const { billing } = host;
@@ -205,7 +197,20 @@ async function runBillingOperation(
 		}
 		case "reconcile": {
 			const { action: _action, ...input } = operation;
-			return reconcileProviderCharges({ billing, nowMs }, input);
+			const report = await reconcileProviderCharges({ billing, nowMs }, input);
+			return {
+				...report,
+				stoppedReleases:
+					report.unexpected.length === 0
+						? []
+						: await stopReleasesForCharge(
+								releases,
+								`${input.periodId}: ${report.unexpected.join("; ")}`
+									.replace(/[\s\p{Cc}]+/gu, " ")
+									.trim(),
+								nowMs(),
+							),
+			};
 		}
 	}
 }
@@ -230,6 +235,7 @@ export async function billingCommand(input: {
 	readonly request: JsonValue;
 	readonly cwd: string;
 	readonly env: NodeJS.ProcessEnv;
+	readonly releases: ReleaseStore;
 	readonly open?: OpenBillingHost;
 	readonly nowMs?: () => number;
 }): Promise<CommandResult> {
@@ -253,6 +259,7 @@ export async function billingCommand(input: {
 		const result = await runBillingOperation(
 			host,
 			parsed.data,
+			input.releases,
 			input.nowMs ?? Date.now,
 		);
 		return {
