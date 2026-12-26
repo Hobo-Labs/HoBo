@@ -262,6 +262,11 @@ also asks the identity service whether the SVID is still current, so
 `revokeSvid` or a role-change rotation invalidates old handles. Rebind
 on rotation. The verifier grants no owner authority or secret access.
 
+A workload identity carries one capability. To open several observation
+sources with one bearer, issue it for `tool:cd` and list the sources in the
+binding's `sources`. The profile still decides which of them are served, and
+an identity without `tool:cd` gets none.
+
 ### Inspect an agent run
 
 Call `createAgentProjections(auth, host)` for one authorized run and pass
