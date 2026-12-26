@@ -120,14 +120,20 @@ export interface InfisicalAdmin {
 		readonly name: string;
 		readonly role: "viewer" | "member";
 	}): Promise<{ readonly identityId: OwnedIdentity }>;
-	attachOidcAuth(identityId: string, trust: InfisicalOidcTrust): Promise<void>;
+	attachOidcAuth(
+		identityId: OwnedIdentity,
+		trust: InfisicalOidcTrust,
+	): Promise<void>;
 	/**
 	 * Replace the OIDC trust of an identity that already has OIDC Auth: the
 	 * repair path when the subject a workload's tokens carry has changed.
 	 * Never creates an identity or a second auth method.
 	 */
-	updateOidcAuth(identityId: string, trust: InfisicalOidcTrust): Promise<void>;
-	deleteIdentity(identityId: string): Promise<void>;
+	updateOidcAuth(
+		identityId: OwnedIdentity,
+		trust: InfisicalOidcTrust,
+	): Promise<void>;
+	deleteIdentity(identityId: OwnedIdentity): Promise<void>;
 	/**
 	 * Whether this admin's token still works: "revoked" when Infisical
 	 * answers 401 to reading `identityId`. The claim's finalize step asks it
