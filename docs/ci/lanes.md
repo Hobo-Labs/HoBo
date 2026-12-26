@@ -308,7 +308,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   so `workspace-tests.scope.sh` prints `whole-workspace=true` and the forecast
   prices such a plan from its own recorded times. Two shards alone on a runner
   are uneven, so a pair is priced at its slowest recorded time: 271 seconds in
-  a scoped plan and 436 in a whole-workspace plan. Each merge-group validation
+  a scoped plan and 436 in a whole-workspace plan. The kill-sequence suite that
+  joined `release-integration` on 2026-12-24 raised that lane from 17–34
+  seconds to 83–133, so it is priced at 133. Each merge-group validation
   job prints its forecast and its actual time as a `lane time forecast`
   notice, and CI health raises Q2 when they drift apart.
   Budget 75 seconds for local setup and reporting and 156 seconds for
