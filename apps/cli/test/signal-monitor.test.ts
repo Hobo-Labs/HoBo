@@ -399,8 +399,8 @@ async function rowsOf(world: World, call: Caller, source: string) {
 	let cursor: string | undefined;
 	do {
 		world.advance(1000);
-		const { page } = await call(source, cursor);
-		if (!page) throw new Error(`${source} is unavailable`);
+		const { page, raw } = await call(source, cursor);
+		if (!page) throw new Error(`${source} is unavailable: ${raw}`);
 		rows.push(...page.rows);
 		cursor = page.cursor;
 	} while (cursor);
@@ -752,14 +752,18 @@ describe("the HTTP workload grant", () => {
 	});
 });
 
-it("serves a registration from the built hobo-mcp over HTTP until its input closes", async () => {
+it("answers its first reads over HTTP from modules the built hobo-mcp loaded before serving", async () => {
 	const home = mkdtempSync(join(tmpdir(), "hobo-signals-"));
 	onTestFinished(() => rmSync(home, { recursive: true, force: true }));
 	const fixture = (path: string) =>
 		fileURLToPath(new URL(path, import.meta.url));
+	const lateModules = join(home, "late-modules.txt");
+	writeFileSync(lateModules, "");
 	const host = spawn(
 		process.execPath,
 		[
+			"--import",
+			new URL("fixtures/record-late-modules.mts", import.meta.url).href,
 			fixture("../dist/bin/hobo-mcp.js"),
 			"--monitor",
 			home,
@@ -771,6 +775,7 @@ it("serves a registration from the built hobo-mcp over HTTP until its input clos
 			"0",
 		],
 		{
+			cwd: home,
 			env: { PATH: process.env.PATH ?? "", HOME: home, HOBO_HOME: home },
 			stdio: ["pipe", "pipe", "ignore"],
 		},
@@ -801,7 +806,11 @@ it("serves a registration from the built hobo-mcp over HTTP until its input clos
 		...LOCAL_OBSERVATION_SOURCES,
 		"monitoring-logs",
 	]);
-	expect(pageOf(await ask(message(2, "monitoring-health")))).toBeDefined();
+	for (const source of LOCAL_OBSERVATION_SOURCES)
+		expect(await ask(message(2, source))).toContain('"isError":false');
+	expect(readFileSync(lateModules, "utf8")).toBe("");
+	await ask(message(3, "cd", "status"));
+	expect(readFileSync(lateModules, "utf8")).toContain("file:");
 	host.stdin.end();
 	expect(await once(host, "exit")).toEqual([0, null]);
 }, 30000);
