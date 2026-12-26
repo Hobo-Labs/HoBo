@@ -3,10 +3,17 @@ import { createHoboCli } from "@hobo/commands";
 import {
 	capabilityForTool,
 	createHoboMcpServer,
+	type ObservationProjection,
 	restrictMonitoring,
 } from "@hobo/mcp";
+import { parseObservationPage } from "@hobo/mcp/observations";
 import { expect, it, vi } from "vitest";
-import type { JsonObject } from "../src/json.js";
+import {
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	parseJsonObject,
+} from "../src/json.js";
 import {
 	handleMcpMessage,
 	handleMonitoringPost,
@@ -26,7 +33,10 @@ function setup() {
 		},
 		{ profile: "governance-observer", cwd: "/yard", camp: "prod", isCurrent },
 	);
-	const read = vi.fn(async () => ({ rows: [], more: false }));
+	const read = vi.fn<ObservationProjection>(async () => ({
+		rows: [],
+		more: false,
+	}));
 	const server = createHoboMcpServer({
 		cli: createHoboCli(),
 		projections: { [source]: read },
@@ -35,7 +45,16 @@ function setup() {
 		JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
 	const call = (method: string, params: JsonObject = {}) =>
 		handleMcpMessage(server, auth, rpc(method, params));
-	return { auth, server, call, source, isCurrent, read, rpc };
+	const post = (
+		value = rpc("tools/call", { name: source }),
+		origin = "https://relay.invalid",
+	) =>
+		new Request("https://relay.invalid/mcp", {
+			method: "POST",
+			body: value,
+			headers: { "Content-Type": "application/json", origin },
+		});
+	return { auth, server, call, source, isCurrent, read, rpc, post };
 }
 it("shows only authorized tools and typed read resources and rejects mixed input before dispatch", async () => {
 	const { call, source, isCurrent, read } = setup();
@@ -76,14 +95,8 @@ it("shows only authorized tools and typed read resources and rejects mixed input
 	expect((await call("resources/read", { uri }))?.error?.code).toBe(-32002);
 });
 it("requires a restricted authenticated HTTP context and rejects cross-origin and oversized requests", async () => {
-	const { auth, server, rpc, source } = setup();
+	const { auth, server, rpc, source, post } = setup();
 	const body = rpc("tools/call", { name: source });
-	const post = (value = body, origin = "https://relay.invalid") =>
-		new Request("https://relay.invalid/mcp", {
-			method: "POST",
-			body: value,
-			headers: { "Content-Type": "application/json", origin },
-		});
 	const verify = async () => auth;
 	expect(
 		(
@@ -127,4 +140,53 @@ it("withdraws cancelled stdio queries", async () => {
 	);
 	await serving;
 	expect(output.readableLength).toBe(0);
+});
+
+it("returns the same drift evidence and revocation refusal over stdio and HTTP", async () => {
+	const { auth, server, read, source, isCurrent, post, rpc } = setup();
+	const row = {
+		seq: 1,
+		observedAtMs: 1000,
+		state: "unhealthy",
+		evidence: "b".repeat(64),
+	} as const;
+	read.mockResolvedValue({ rows: [row], more: false });
+	const body = rpc("tools/call", { name: source });
+	async function compare() {
+		const input = new PassThrough();
+		const output = new PassThrough();
+		const serving = serveMcpStdio({ server, auth, input, output });
+		input.end(`${body}\n`);
+		await serving;
+		const stdio = parseJsonObject(String(output.read()));
+		const http = await handleMonitoringPost(
+			post(body),
+			server,
+			async () => auth,
+		);
+		expect(http.status).toBe(200);
+		expect(await http.json()).toEqual(stdio);
+		return stdio.result;
+	}
+	const granted = await compare();
+	expect(granted).toMatchObject({ isError: false });
+	if (
+		!isJsonObject(granted) ||
+		!Array.isArray(granted.content) ||
+		!isJsonObject(granted.content[0]) ||
+		!isJsonString(granted.content[0].text)
+	)
+		throw Error("Missing observation page");
+	expect(
+		parseObservationPage(parseJsonObject(granted.content[0].text)),
+	).toMatchObject({ source, rows: [row], complete: true });
+	expect(read).toHaveBeenCalledTimes(2);
+	isCurrent.mockReturnValue(false);
+	expect(await compare()).toEqual({
+		isError: true,
+		content: [
+			{ type: "text", text: JSON.stringify({ code: "MCP_SCOPE_DENIED" }) },
+		],
+	});
+	expect(read).toHaveBeenCalledTimes(2);
 });
