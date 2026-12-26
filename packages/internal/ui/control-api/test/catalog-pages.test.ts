@@ -12,7 +12,15 @@ import {
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import type { Browser } from "playwright";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	expect,
+	it,
+	onTestFinished,
+} from "vitest";
 import { catalogPages } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
 import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
@@ -274,3 +282,23 @@ it.each([
 	},
 	60_000,
 );
+
+it("says when a capability review still stops an allowed provider", async () => {
+	const { id } = await open({
+		tenant: "acme",
+		principal: "idp.example/ada",
+	}).organizations.create("Acme");
+	const ada = await world.signIn("ada");
+	const page = async () => (await ada.get(`/console/catalogs/${id}`)).text();
+	expect(await page()).not.toContain("The capability review does not allow");
+	const definitions = registry.definitions;
+	onTestFinished(() => {
+		registry.definitions = definitions;
+	});
+	registry.definitions = () =>
+		definitions().map((definition) => ({
+			...definition,
+			registeredVersion: `sha256:${"0".repeat(64)}`,
+		}));
+	expect(await page()).toContain("The capability review does not allow");
+});
