@@ -423,6 +423,7 @@ export const auditPages = (audit: AuditReader): ConsolePage[] => [
 
 - `session` holds the verified tenant and principal. Never take either from the address or a form.
 - `markup` escapes every value that is not itself `markup`. Pages have no scripts and use the shared styles, so a page works by keyboard and on narrow screens when it uses plain links, forms, headings and labels.
+- The shell hides the "Updated" time of a widget. The server draws the page and does not know the reader's time zone.
 - `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
 - A page changes data only in `post`, which returns the page to show next. Build its form with `form(action, fields)`, which adds the token that `post` requires.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
@@ -437,8 +438,15 @@ import { openOrganizations } from "@hobo/control-plane/organizations";
 import { organizationPages } from "@hobo/ui-control-api/console-pages";
 
 const pages = organizationPages((member) =>
-	openOrganizations({ store, member, newId: randomUUID, mayAssignProject }),
+	openOrganizations({
+		store,
+		member,
+		newId: randomUUID,
+		mayAssignProject: (project) => ownsProject(member, project),
+	}),
 );
 ```
+
+`ownsProject` is the host's check that this person owns the project. Always bind it to the session, because the pages accept any project ID that it allows.
 
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
