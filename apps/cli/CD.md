@@ -316,7 +316,7 @@ asks for every Camp its bootstrap token covers; narrow that with
 | Sources | `source define`, `source list`, `source poll` |
 | Pipelines | `pipeline apply`, `pipeline show`, `pipeline graph`, `pipeline list` |
 | Windows | `window define`, `window list`, `window override` |
-| Promotion | `promote`, `approve`, `reject`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `verify rerun`, `verify stop`, `metrics` |
+| Promotion | `promote`, `approve`, `reject`, `abort`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `verify rerun`, `verify stop`, `metrics` |
 | Agents | `agent token`, `agent enroll`, `agent approve-key`, `agent accept`, `agent run`, `agent revoke` |
 | Publishers | `publisher define` |
 | Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp enroll`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
@@ -327,7 +327,10 @@ asks for every Camp its bootstrap token covers; narrow that with
 how builds move through the pipelines. Each pipeline stage lists its current
 build, the promotions in flight with their state (`AWAITING_APPROVAL`,
 `AWAITING_WINDOW`, `ROLLING_OUT`), the builds ready to promote and any held
-automatic promotion. `--camp` and `--pipeline` narrow it. It does not report the
+automatic promotion. It also lists the builds still soaking with the time left,
+lineage exemptions apart from the promotions that wait for approval, recently
+finished promotions with their reasons, verification runs, and the actions an
+agent proposed. `--camp` and `--pipeline` narrow it. It does not report the
 app in the working directory; `hobo status` does.
 
 `build show` lists the build's history in time order, by instant, so times written with
@@ -504,6 +507,26 @@ edit. To recover:
 
 `GET /v1/cd/camps/{id}/status` returns the same `drift` object.
 
+### Stopping a release and proposing actions
+
+`abort <promotion-id> --reason <text>` stops a promotion that is still running
+and restores every Camp it changed. The reason and the caller stay on the
+promotion, and a repeat returns the recorded outcome. For a promotion that
+already finished, use `rollback --camp <camp> --reason <text>`.
+
+`promote origin`, `approve`, `reject`, `abort`, `verify rerun` and `rollback`
+run the same commands in the CLI, the MCP `cd` tool and the operator dashboard,
+under the same policy. An agent, or anyone acting for one, may only propose,
+unless the policy grants it that action. `reject`, `abort`, `verify rerun` and
+`rollback` are then recorded as a proposal and change nothing. The same request
+returns the same proposal. A person who holds the grant runs `approve
+<proposal-id>`, which carries the action out under their name, or `reject
+<proposal-id> --reason <text>`. After that the same request returns the recorded
+decision, so change the reason or the `--idempotency-key` to ask again. Approve
+a `verify rerun` on a host that can run its suite, with the same `--yard` file
+if it needs one. A proposal that nobody decides expires. `hobo cd status` lists
+the open ones. `hobo incident open` rolls back through the same command.
+
 ### Promotion graph over MCP
 
 The MCP `cd` tool accepts `["pipeline", "graph", "<name>"]` and returns the
@@ -523,6 +546,15 @@ grant for the same tenant, subject, principal, pipeline and session, both
 before and after the read. The expiry may be renewed between the two. Without that grant the tool answers `NOT_FOUND`.
 `pipelineGraph.audit` receives one event for each read that started with a
 valid grant.
+
+The same tool takes the delivery actions above, except `approve`; see
+[its README](../mcp/README.md#request-a-delivery-action) for the arguments. The
+local owner's `hobo-mcp` acts as `agent:mcp-assistant`, so its requests become
+proposals that the person at the terminal decides. An embedding host sets
+`delegatedCd.delivery`: `actions` is the host's `cd.deliveryActions`, `resolve`
+returns an unexpired grant for the same tenant, subject, principal, application
+and verb, and `audit` receives one event for each admitted request. Without that
+grant the tool answers `NOT_FOUND`.
 
 ### Examples
 
@@ -559,8 +591,9 @@ hobo cd reconcile --camp hobo-ci-relay/hobo-ci-relay/preview --yard apps/relay/d
 hobo cd preview create hobo-ci-relay@1 --source-camp hobo-ci-relay/hobo-ci-relay/preview --ttl-ms 86400000 --pipeline hobo-ci-relay --node preview --idempotency-key preview-42
 hobo cd preview list
 hobo cd promote origin hobo-ci-relay --pipeline hobo-ci-relay --node preview
-hobo cd approve promo_example
-hobo cd reject promo_example --reason failed-smoke-check
+hobo cd approve promo_0123456789abcdef01234567
+hobo cd reject promo_0123456789abcdef01234567 --reason failed-smoke-check
+hobo cd abort promo_0123456789abcdef01234567 --reason error-rate-doubled
 hobo cd verify show ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086
 hobo cd verify rerun ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086 --reason metrics-source-restored --idempotency-key verify-rerun-1 --yard apps/relay/deploy/yard.ts
 hobo cd verify stop ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086 --reason wrong-thresholds
@@ -747,6 +780,13 @@ take effect on the next authority check. Cookie sessions also require the
 exact configured origin and CSRF verification.
 
 The HTTP listener reserves `POST /v1/cd/actions/{verb}` for that mount.
+`POST /v1/cd/actions/delivery` takes one delivery action as JSON, for example
+`{"verb":"abort","id":"<promotion-id>","reason":"<text>"}`. An `approver`
+approves and rejects, an `executor` promotes by origin, aborts and re-runs a
+verification, and an `incident-operator` aborts and rolls back. A
+`proposal-agent` role lets an agent propose, and a `reader` cannot act. This
+route answers 200 when it applied the action and 202 when it recorded a
+proposal, with the proposal ID. The rest of this section covers release actions.
 Function hosts call `handleOperatorAction(req, res, path)` before reading
 the body and use `handle` for ordinary requests. A 202 receipt confirms
 acceptance. Read `/v1/cd/operations/{operationId}` for the latest effect
