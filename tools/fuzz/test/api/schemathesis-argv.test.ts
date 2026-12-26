@@ -90,7 +90,9 @@ describe("schemathesis argv", () => {
 				fc.option(argvValue, { nil: undefined }),
 				(url, spec) => {
 					rmSync(log, { force: true });
-					const run = runSchemathesis({ url, spec });
+					const run = runSchemathesis(
+						spec === undefined ? { url } : { url, spec },
+					);
 					expect(run.status).toBe(0);
 					expect(recordedRun()).toEqual({
 						options: { url, checks: "all" },
