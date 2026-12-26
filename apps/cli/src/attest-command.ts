@@ -5,6 +5,7 @@ import {
 	foldErasedSubjects,
 } from "@hobo/control-plane";
 
+import { defaultHoboHome } from "./hobo-home.js";
 import { credentialAuditToOcsf } from "./ocsf-export.js";
 import { visibleDeployment } from "./project-ownership.js";
 
@@ -26,7 +27,24 @@ export function createAttestCommand(
 	deps: AttestCommandDeps = {},
 ): CommandModule<"attest"> {
 	return {
-		run: async ({ context, flags }) => {
+		run: async ({ args, context, flags }) => {
+			const [subject] = args;
+			if (subject === "netlify") {
+				const { recordNetlifyEvidence } = await import(
+					"./provider-evidence.js"
+				);
+				return recordNetlifyEvidence(defaultHoboHome());
+			}
+			if (subject !== undefined)
+				return {
+					ok: false,
+					status: "usage",
+					code: "HOBO_CLI_USAGE",
+					message: `hobo attest: "${subject}" is not something HoBo can attest`,
+					remediation: [
+						"Use `hobo attest` for the audit export or `hobo attest netlify` for live provider evidence.",
+					],
+				};
 			const { runtime } = deps;
 			if (!runtime) {
 				return {

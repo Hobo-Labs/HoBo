@@ -326,3 +326,86 @@ it("serves only owner-approved prebuilt builds through a managed Camp and restor
 	);
 	expect(spawned()).toBe(0);
 });
+
+it("says that a repeated rollback or preview command started nothing and accepts a new key", async () => {
+	const { allow, open, finishVerificationWindow } = await managedHost();
+	const runtime = await open();
+	onTestFinished(() => runtime.close());
+	const before = await record(runtime, 1);
+	const after = await record(runtime, 2);
+	await allow(before.buildId, after.buildId);
+	const run = async (args: string[], flags = {}) => {
+		const result = await runCdDeploySubcommand(runtime.host, args, {
+			format: "json",
+			...flags,
+		});
+		expect(result.ok, result.message).toBe(true);
+		return result;
+	};
+	const current = async () => (await runtime.cd.desired.current(camp))?.buildId;
+	const release = async (buildId: string, key: string) => {
+		await run(["promote", buildId], { camp, "idempotency-key": key });
+		const { cd, ctx } = runtime;
+		await cd.promotions.tick(ctx);
+		await cd.rollouts.tick(ctx);
+		expect(await current()).toBe(buildId);
+		const report = await runtime.conductor([camp]).reconcileOnce(camp, ctx);
+		expect(report.status).toBe(ReconcileStatus.CONVERGED);
+		await cd.inventory.tick(ctx);
+		await cd.rollouts.tick(ctx);
+		finishVerificationWindow();
+		await cd.verification.tick(ctx);
+		await cd.rollouts.tick(ctx);
+		await cd.promotions.tick(ctx);
+	};
+	const rollback = (flags = {}) =>
+		run(["rollback"], { camp, reason: "slo-burn", ...flags });
+	await release(before.buildId, "one");
+	await release(after.buildId, "two");
+	expect((await rollback()).code).toBe("HOBO_CD_ROLLBACK_REQUESTED");
+	expect(await rollback()).toMatchObject({
+		code: "HOBO_CD_ROLLBACK_ALREADY_ENDED",
+		message: expect.stringContaining("pass a new --idempotency-key"),
+	});
+	expect(await current()).toBe(before.buildId);
+	await release(after.buildId, "three");
+	const repeated = await runCdDeploySubcommand(runtime.host, ["rollback"], {
+		camp,
+		reason: "slo-burn",
+		format: "json",
+	});
+	expect(await current()).toBe(after.buildId);
+	expect(repeated).toMatchObject({
+		ok: false,
+		code: "rollback-already-ended",
+		remediation: [expect.stringContaining("--idempotency-key")],
+	});
+	expect((await rollback({ "idempotency-key": "again" })).code).toBe(
+		"HOBO_CD_ROLLBACK_REQUESTED",
+	);
+	expect(await current()).toBe(before.buildId);
+
+	const preview = (flags = {}) =>
+		run(["preview", "create", before.buildId], {
+			"source-camp": camp,
+			"ttl-ms": "1000",
+			...flags,
+		});
+	const live = async () => (await runtime.cd.promotions.listPreviews()).length;
+	expect((await preview()).code).toBe("HOBO_CD_PREVIEW_CREATED");
+	expect((await preview()).code).toBe("HOBO_CD_PREVIEW_CREATED");
+	expect(await live()).toBe(1);
+	finishVerificationWindow();
+	await runtime.cd.promotions.expirePreviews(runtime.ctx);
+	expect(await live()).toBe(0);
+	const expired = await preview();
+	expect(await live()).toBe(0);
+	expect(expired).toMatchObject({
+		code: "HOBO_CD_PREVIEW_ALREADY_ENDED",
+		message: expect.stringContaining("pass a new --idempotency-key"),
+	});
+	expect((await preview({ "idempotency-key": "again" })).code).toBe(
+		"HOBO_CD_PREVIEW_CREATED",
+	);
+	expect(await live()).toBe(1);
+});

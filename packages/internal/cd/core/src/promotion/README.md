@@ -76,6 +76,10 @@ Camp is restored; a later tick finishes the rest, for a driver-only promotion
 too. A Camp whose database already contracted keeps its Set and reports
 `rollback-past-contract`.
 
+An abort starts no further hook. A task that is already running is asked until it
+gives a result, then undone like any other finished task. For a Camp whose
+database already contracted, compensations are withheld.
+
 ### One operation per Camp
 
 A promotion drive, a compensation, a rollback or a preview teardown claims the
@@ -111,8 +115,10 @@ promotion, as `trails-migration-refused` with the code of the cause:
 | `55000` | The source does not run with `wal_level = logical` |
 | A code of the data engine | It refuses the schema, plan, record or options |
 
-Correct the cause and promote again. Every other error is retried, because it may
-pass by itself. To stop a promotion that keeps retrying, promote another build to
+Correct the cause, then promote again with a new idempotency key
+(`hobo cd promote … --idempotency-key <k>`). Without one, the same request returns
+the promotion that already ended. The migration resumes from its journal. Every
+other error is retried, because it may pass by itself. To stop a promotion that keeps retrying, promote another build to
 the Camp; it supersedes this one. A `contract` is always retried, because
 authority may already have moved.
 
@@ -312,7 +318,7 @@ never re-checks:
 | `gatekeeper.ts` | `DeployGate`, `FanoutAggregateGate` | `evaluateGatekeeper` with the Camp's enforced Rail pack (binding, else Station Rail, else permissive default); can-deploy fails closed on unknown running versions; unverified provenance and stale trust evidence deny; residency over declared Yard regions; ownership conflicts (I22); windows passed through; candidate Rail evaluated in shadow and recorded through `ShadowRecorder` (D24). |
 | `approval.ts` | `ApprovalPort` | A2H handoff (NotificationPort) decided by an authorized human; CloudEvents webhook approver with an HMAC-SHA256 signed callback; the decision records the authenticated caller principal, and the body's `approver` only as an `unverified-approver=` claim. Subjects `promotion:<id>/<scope>`. |
 | `trails.ts` | `TrailsMigrations` | Bound to `@hobo/trails` `executeDataMigration` by composition; label `hobo.cd/data-migration`. |
-| `hooks.ts` | `HookRunner`, `NotificationPort` | RUNBOOK → `RunbookExecutor` (`createRunbookExecutor` in `@hobo/cli`), SUITE → `VerifyPort`, NOTIFY → CloudEvents structured mode. NOTIFY is best-effort. Hook failures forward only codes declared by `HOOK_REASON` and the fail-closed unconfigured runbook/suite codes; unregistered codes are filtered. |
+| `hooks.ts` | `HookRunner`, `NotificationPort` | RUNBOOK → `RunbookExecutor` (`createRunbookExecutor` in `@hobo/cli`), SUITE → `VerifyPort`, ACTION tasks → `ActionExecutor`, NOTIFY → CloudEvents structured mode. NOTIFY is best-effort. Hook failures forward only codes declared by `HOOK_REASON` and the fail-closed unconfigured runbook/suite/action codes; unregistered codes are filtered. |
 
 ## Contracts and proofs
 
@@ -361,6 +367,9 @@ A failing sink never fails a command.
 | `promotion-gate-denied` | The gate denied; the following reasons name the gate (`policy`, `contracts`, `residency`, `trust`, `posture`). | Fix each named cause; for `unknown-running-versions` rebuild the Camp's running-contract snapshot. |
 | `ownership-conflict` | A posture rule contradicts a Set-owned value and the Delta keeps it. | Change the declaration of the named resource, or retire the rule. |
 | `fanout-budget-exceeded` | The fan-out's Camp count or summed cost quotes exceed the Rail/entitlement/Station budget. | Narrow the placement or raise the budget; nothing started. |
+| `promotion-action-unsupported` | No executor allows an ACTION task, or its compensation, for a target Camp. Nothing was written. | Compose an executor that allows the action, or remove the task from the hooks. |
+| `task-failed` / `task-outcome-unknown` | A task used its attempts, or its deadline passed without a result. | Check the executor's record for the step key, fix the cause and promote again. |
+| `task-compensation-failed` / `task-compensation-withheld` | A completed task was not undone. | Check the executor's record and undo the operation by hand if it is still needed. |
 | `promotion-suite-unsupported` | The host cannot run a verification suite or SUITE hook that the node declares for a target Camp. Nothing was written. | Compose a runner that supports the suite, or remove it from the node. |
 | `promotion-verification-failed` | Verification ended FAIL or INCONCLUSIVE; the Camp was rolled back. | Inspect the verification checks named in the promotion's reasons; promote a fixed build. |
 | `rollback-past-contract` | Trails already contracted the old data shape. | Run the compensating Trails `expand` named in the remediation, then roll back. |
@@ -436,6 +445,50 @@ receive an idempotencyKey in their arguments or body. Suite runners receive
 it with the input. Use that key to deduplicate the external operation. Failed
 steps have no success receipt. The normal failure and compensation policies
 still apply and notification delivery remains best effort.
+
+### Reusable tasks
+
+A pipeline can declare `tasks` and a hook can name one with `task` and typed
+`inputs` in place of `kind` and `ref`. A task runs a RUNBOOK, a SUITE or an
+ACTION. An ACTION is a named operation of the composed `ActionExecutor`; the
+engine never evaluates a script. `#TaskDefinitionRecord` in
+`data-models/pipelines.cue` holds the limits: 1 to 10 attempts, a retry delay
+and a required wait deadline. Only an ACTION takes inputs. ON_FAILURE hooks
+cannot name a task. A runbook runs again if the host stops before its result is
+recorded, so write runbooks that can be repeated, or use an ACTION.
+
+The runner writes a `TaskStepRecord` to the promotion stream before it calls
+the executor. It pins the call, its inputs, the compensation, the attempt and
+the deadline, so a restart or a pipeline edit changes none of them.
+
+| State | Meaning | Next |
+|---|---|---|
+| STARTED | The attempt was, or is about to be, sent. | The same attempt is sent again with the same key until the executor gives a result. |
+| RETRYING | The executor reported a definite failure and attempts and time remain. | The next attempt starts at `retry_at`. |
+| SUCCEEDED | The executor reported success. | The next hook. |
+| FAILED | The last attempt failed, or no time remains to retry. | The promotion fails. |
+| UNKNOWN | The deadline passed without a result. An ACTION is asked once more first. | The promotion fails and the task counts as possibly done. |
+
+An executor must return the recorded result for a key it already completed. It
+may run a failed operation again only when `attempt` is greater than the one it
+recorded. It must not start new work after `deadlineAtMs`. A thrown error means
+the result is not known. While a step waits, the
+service polls after 1 s, doubling to 30 s, and writes nothing.
+
+After a failure the service runs the ON_FAILURE hooks, restores the earlier
+release and lets a running task reach a result. It then waits up to 30 minutes for that release to converge and undoes
+tasks that succeeded or whose result is unknown, newest first and one at a time.
+Each compensation has its own key and its own attempts. A task that definitely
+failed is not undone. Compensations are withheld, with
+`task-compensation-withheld`, when the restore was refused, no earlier release
+exists, the restored release did not converge, a task step is unreadable, or an
+earlier compensation did not finish. Withheld and failed compensations need an operator.
+
+A newer build waits for an older promotion's open step until that step's
+deadline, and for its owed compensations. The older promotion starts no further
+task meanwhile. A promotion that is superseded after its steps finished does not
+run compensations. Neither does a rollback, including the one a reviewed canary
+makes when its time runs out.
 
 ## Review a pull request
 
