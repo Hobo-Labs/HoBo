@@ -51,13 +51,20 @@ function gigabytes(bytes: number | undefined): number {
 	return bytes / BYTES_PER_GB;
 }
 
+function egressCap({ sandboxPricing }: Lease): number {
+	return gigabytes(
+		sandboxPricing &&
+			sandboxPricing.maxEgressBytes + sandboxPricing.networkHeadroomBytes,
+	);
+}
+
 export function admitCiCompute(
 	plan: CiTenantPlan,
 	reference: PlanAdmissionReference,
 	lease: Lease,
 	at: string,
 ): Promise<PlanAdmissionDecision> {
-	const egressGb = gigabytes(lease.sandboxReservedAllowance?.egressBytes);
+	const egressGb = egressCap(lease);
 	const usage: PlannedUsage[] = [
 		{ ...CI_COMPUTE, quantity: seconds(lease.reservedMinutes * 60) },
 	];

@@ -1,6 +1,6 @@
 {
-  "supported": 80,
-  "total": 117,
+  "supported": 81,
+  "total": 118,
   "definitions": [
     {
       "name": "SandboxAllowance",
@@ -996,81 +996,87 @@
       "supported": true
     },
     {
-      "name": "CiPlanTime",
+      "name": "CiPlanResource",
       "file": "plan_endpoint.cue",
       "line": 6,
       "supported": true
     },
     {
-      "name": "CiPlanQuantity",
+      "name": "CiPlanTime",
       "file": "plan_endpoint.cue",
       "line": 7,
       "supported": true
     },
     {
+      "name": "CiPlanQuantity",
+      "file": "plan_endpoint.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
       "name": "CiPlanAdmitRequest",
       "file": "plan_endpoint.cue",
-      "line": 9,
+      "line": 10,
       "supported": true
     },
     {
       "name": "CiPlanAllowed",
       "file": "plan_endpoint.cue",
-      "line": 18,
+      "line": 19,
       "supported": true
     },
     {
       "name": "CiPlanDenied",
       "file": "plan_endpoint.cue",
-      "line": 25,
+      "line": 26,
       "supported": true
     },
     {
       "name": "CiPlanSpent",
       "file": "plan_endpoint.cue",
-      "line": 31,
+      "line": 32,
       "supported": true
     },
     {
       "name": "CiPlanSettlement",
       "file": "plan_endpoint.cue",
-      "line": 33,
+      "line": 34,
       "supported": true
     },
     {
       "name": "CiPlanRelease",
       "file": "plan_endpoint.cue",
-      "line": 43,
+      "line": 44,
       "supported": true
     },
     {
       "name": "CiPlanSettled",
       "file": "plan_endpoint.cue",
-      "line": 48,
+      "line": 49,
       "supported": true
     },
     {
       "name": "CiPlanReleased",
       "file": "plan_endpoint.cue",
-      "line": 50,
+      "line": 51,
       "supported": true
     },
     {
       "name": "PlanEndpointRecord",
       "file": "plan_endpoint.cue",
-      "line": 52,
+      "line": 53,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "plan_endpoint.cue:52:1"
+          "at": "plan_endpoint.cue:53:1"
         }
       ]
     },
     {
       "name": "PlanEndpoint",
       "file": "plan_endpoint.cue",
-      "line": 53,
+      "line": 54,
       "supported": false,
       "unsupported": [
         {

@@ -605,14 +605,22 @@ async function admitToPlan(
 	plan: CiTenantPlan,
 	lease: Lease,
 	at: string,
-): Promise<boolean> {
-	const decision = await admitCiCompute(plan, planReference(lease), lease, at);
+	returnHold: () => Promise<void>,
+): Promise<void> {
+	const decision = await admitCiCompute(
+		plan,
+		planReference(lease),
+		lease,
+		at,
+	).catch(async (error) => {
+		await returnHold().catch(() => undefined);
+		throw error;
+	});
 	if (decision.verdict === "deny")
 		throw new BudgetAdmissionDeniedError(
 			"policy.denied",
 			`${decision.code}: ${decision.reason}`,
 		);
-	return decision.admission === "created";
 }
 
 export function createCiAsyncSharedBudgetHooks(
@@ -664,8 +672,11 @@ export function createCiAsyncSharedBudgetHooks(
 				measurements,
 				true,
 			);
-			const admitted =
-				plan && !existing ? await admitToPlan(plan, lease, at) : false;
+			const returnHold = async () => {
+				if (plan && !existing && !(await mayHoldBudget(lease)))
+					await plan.admission.release(planReference(lease));
+			};
+			if (plan && !existing) await admitToPlan(plan, lease, at, returnHold);
 			const reserved = await authority
 				.reserve({
 					reservationId: ciReservationId(lease),
@@ -676,8 +687,7 @@ export function createCiAsyncSharedBudgetHooks(
 					now: at,
 				})
 				.catch(async (error) => {
-					if (admitted && !(await mayHoldBudget(lease)))
-						await plan?.admission.release(planReference(lease));
+					await returnHold();
 					throw error;
 				});
 			recheckCommitted(

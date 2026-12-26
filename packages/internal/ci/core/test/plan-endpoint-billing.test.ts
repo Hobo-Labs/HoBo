@@ -86,7 +86,7 @@ it.skipIf(!connectionString)(
 			tenantId,
 			admissionKey: "ci:lease-1",
 			run: "lease-1",
-			resource: "offer-1",
+			resource: `offer-${"1".repeat(300)}`,
 			completedAt: "2026-10-30T12:03:00Z",
 			computeSeconds: 180,
 			egressGb: 0.5,
@@ -157,8 +157,8 @@ describe("a plan host that does not answer for one account", () => {
 			http: async ({ body }) => {
 				const { tenantId } = JSON.parse(body ?? "");
 				asked.push(tenantId);
-				return tenantId === "down"
-					? { status: 503, headers: {}, body: "" }
+				return tenantId !== "up"
+					? { status: tenantId === "down" ? 503 : 400, headers: {}, body: "" }
 					: {
 							status: 200,
 							headers: {},
@@ -186,12 +186,21 @@ describe("a plan host that does not answer for one account", () => {
 		expect([
 			await admit("down"),
 			await admit("down"),
+			await admit("rejected"),
+			await admit("rejected"),
 			await admit("up"),
 			await admit("up"),
-		]).toEqual(["plan-unavailable", "plan-unavailable", "allow", "allow"]);
+		]).toEqual([
+			"plan-unavailable",
+			"plan-unavailable",
+			"plan-unavailable",
+			"plan-unavailable",
+			"allow",
+			"allow",
+		]);
 		nowMs = CI_PLAN_PAUSE_MS;
 		await admit("down");
-		expect(asked).toEqual(["down", "up", "up", "down"]);
+		expect(asked).toEqual(["down", "rejected", "rejected", "up", "up", "down"]);
 	});
 
 	it.each(["", "{}", '{"settled":true}', '{"verdict":"allow"}'])(
@@ -214,6 +223,20 @@ describe("a plan host that does not answer for one account", () => {
 		},
 	);
 });
+
+it.each(["http://plans.example", "https://plans.example/v1", "plans.example"])(
+	"does not send the token to %s",
+	(origin) => {
+		expect(() =>
+			createCiPlanClient({
+				origin,
+				token: TOKEN,
+				nowMs: () => 0,
+				http: async () => ({ status: 200, headers: {}, body: "" }),
+			}),
+		).toThrow("https origin");
+	},
+);
 
 it("refuses a request it cannot serve and reports a ledger failure", async () => {
 	const failures: string[] = [];

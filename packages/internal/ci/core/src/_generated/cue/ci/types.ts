@@ -9,6 +9,7 @@ export type AssignmentEventType = number
 export type CiPlanTenantId = string
 export type CiPlanAdmissionKey = string
 export type CiPlanLabel = string
+export type CiPlanResource = string
 export type CiPlanTime = string
 export type CiPlanQuantity = number
 export type CiPlanSpent = {"verdict":"spent"}
@@ -74,6 +75,7 @@ AssignmentEventType?: AssignmentEventType
 CiPlanTenantId?: CiPlanTenantId
 CiPlanAdmissionKey?: CiPlanAdmissionKey
 CiPlanLabel?: CiPlanLabel
+CiPlanResource?: CiPlanResource
 CiPlanTime?: CiPlanTime
 CiPlanQuantity?: CiPlanQuantity
 CiPlanAdmitRequest?: CiPlanAdmitRequest
@@ -459,7 +461,7 @@ admissionKey: CiPlanAdmissionKey
 completedAt: CiPlanTime
 computeSeconds: CiPlanQuantity
 egressGb: CiPlanQuantity
-resource: CiPlanLabel
+resource: CiPlanResource
 run: CiPlanLabel
 tenantId: CiPlanTenantId
 }
