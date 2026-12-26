@@ -31,7 +31,8 @@ pnpm --filter @hobo/training-ax run lint
 pnpm --filter @hobo/training-ax run test
 ```
 
-`test` uses a mock model and no network. `test:live` replays the Pact and runs
+`test` uses a mock model and no network. It checks that a configured teacher
+model, not the student, proposes the tuned text. `test:live` replays the Pact and runs
 the optimizer against a real model behind an OpenAI-compatible server, such as
 a local llama.cpp server with an open-weights model. It needs no credential and
 fails without `HOBO_TRAINING_LIVE_BASE_URL`; CI does not run it.

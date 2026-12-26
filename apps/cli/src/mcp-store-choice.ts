@@ -870,25 +870,28 @@ button:not(:disabled){cursor:pointer}
 <button type="submit" disabled>Use this store</button><div id="say" role="status"></div></form>
 <script>
 (function(){
-var nextId=1,pending={},family="cd",cwd,choiceTicket,inputReady=false;
+var nextId=1,pending={},family="cd",cwd,choiceTicket,inputReady=false,sending=false;
 function post(m){window.parent.postMessage(m,"*")}
 function request(method,params){var id=nextId++;post({jsonrpc:"2.0",id:id,method:method,params:params});return new Promise(function(res,rej){pending[id]={res:res,rej:rej}})}
 function notify(method,params){post({jsonrpc:"2.0",method:method,params:params})}
 var f=document.getElementById("f"),say=document.getElementById("say"),button=f.querySelector("button");
-function ready(){button.disabled=!(inputReady&&choiceTicket)}
+function ready(){button.disabled=sending||!(inputReady&&choiceTicket)}
+function retry(text){say.textContent=text;sending=false;ready();if(!button.disabled)button.focus()}
 function picked(){return f.querySelector("input[name=store]:checked")}
 function show(){var s=(picked()||{}).value;
 Array.prototype.forEach.call(document.querySelectorAll("[data-for]"),function(e){e.hidden=e.getAttribute("data-for")!==s});
 notify("ui/notifications/size-changed",{height:Math.ceil(document.documentElement.scrollHeight)})}
 f.addEventListener("change",show);show();
-f.addEventListener("submit",function(e){e.preventDefault();if(!inputReady||!choiceTicket)return;var d=new FormData(f),args={family:family,choiceTicket:choiceTicket},label=(picked()||{getAttribute:function(){return ""}}).getAttribute("data-label");
+function sendChoice(e){e.preventDefault();if(button.disabled||!f.reportValidity())return;sending=true;ready();var d=new FormData(f),args={family:family,choiceTicket:choiceTicket},label=(picked()||{getAttribute:function(){return ""}}).getAttribute("data-label");
 if(cwd)args.cwd=cwd;
 d.forEach(function(v,k){var t=String(v).trim();var el=f.elements[k];if(t&&(!el||!el.hidden))args[k]=t});
 request("tools/call",{name:"${SUBMIT_STORE_CHOICE_TOOL}",arguments:args}).then(function(r){
-var t=(r&&r.content&&r.content[0]&&r.content[0].text)||"";say.textContent=t;
-var status=(r&&r.structuredContent&&r.structuredContent.status)||"";
-if(r&&!r.isError)request("ui/message",{role:"user",content:[{type:"text",text:"I chose "+label+" as the secret store ("+status+")."}]}).catch(function(){})},
-function(){say.textContent="Not recorded: the request did not complete. Try again."})});
+var t=(r&&r.content&&r.content[0]&&r.content[0].text)||"";if(!r||r.isError){retry(t);return}
+say.textContent=t;sending=false;choiceTicket=undefined;ready();
+var status=(r.structuredContent&&r.structuredContent.status)||"";
+request("ui/message",{role:"user",content:[{type:"text",text:"I chose "+label+" as the secret store ("+status+")."}]}).catch(function(){})},
+function(){retry("Not recorded: the request did not complete. Try again.")})}
+button.addEventListener("click",sendChoice);f.addEventListener("submit",sendChoice);
 window.addEventListener("message",function(ev){if(ev.source!==window.parent)return;var m=ev.data;if(!m||m.jsonrpc!=="2.0")return;
 if(m.method===undefined&&m.id!==undefined){var w=pending[m.id];if(!w)return;delete pending[m.id];m.error?w.rej(m.error):w.res(m.result);return}
 if(m.method==="ui/notifications/tool-input"&&m.params&&m.params.arguments){if(m.params.arguments.family)family=m.params.arguments.family;if(typeof m.params.arguments.cwd==="string")cwd=m.params.arguments.cwd;inputReady=true;ready()}

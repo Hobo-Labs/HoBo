@@ -1,0 +1,16 @@
+diff --git a/dist/cli.js b/dist/cli.js
+--- a/dist/cli.js
++++ b/dist/cli.js
+@@ -16,9 +16,9 @@
+ import { exports } from "resolve.exports";
+ import { escapePath, glob, globSync, isDynamicPattern } from "tinyglobby";
+ import picomatch from "picomatch";
+-import { createVirtualFileSystem } from "typescript/unstable/fs";
+-import { API, DiagnosticCategory } from "typescript/unstable/sync";
+-import { NodeFlags, SyntaxKind, isArrayTypeNode, isAsExpression, isBigIntLiteral, isCallExpression, isClassDeclaration, isEnumDeclaration, isExportAssignment, isExportDeclaration, isExpressionStatement, isFunctionDeclaration, isIdentifier, isImportDeclaration, isInterfaceDeclaration, isLiteralTypeNode, isMethodDeclaration, isModuleDeclaration, isNamedExports, isNamedImports, isNamespaceImport, isNonNullExpression, isNumericLiteral, isParenthesizedExpression, isPrefixUnaryExpression, isPrivateIdentifier, isPropertyAccessExpression, isPropertySignatureDeclaration, isSatisfiesExpression, isStringLiteral, isTemplateLiteralToken, isTypeAliasDeclaration, isTypeAssertion, isTypeLiteralNode, isTypeOperatorNode, isTypeReferenceNode, isUnionTypeNode, isVariableStatement } from "typescript/unstable/ast";
++import { createVirtualFileSystem } from "../../../../../../patches/dist/konsistent-typescript/dist/api/fs.js";
++import { API, DiagnosticCategory } from "../../../../../../patches/dist/konsistent-typescript/dist/api/sync/api.js";
++import { NodeFlags, SyntaxKind, isArrayTypeNode, isAsExpression, isBigIntLiteral, isCallExpression, isClassDeclaration, isEnumDeclaration, isExportAssignment, isExportDeclaration, isExpressionStatement, isFunctionDeclaration, isIdentifier, isImportDeclaration, isInterfaceDeclaration, isLiteralTypeNode, isMethodDeclaration, isModuleDeclaration, isNamedExports, isNamedImports, isNamespaceImport, isNonNullExpression, isNumericLiteral, isParenthesizedExpression, isPrefixUnaryExpression, isPrivateIdentifier, isPropertyAccessExpression, isPropertySignatureDeclaration, isSatisfiesExpression, isStringLiteral, isTemplateLiteralToken, isTypeAliasDeclaration, isTypeAssertion, isTypeLiteralNode, isTypeOperatorNode, isTypeReferenceNode, isUnionTypeNode, isVariableStatement } from "../../../../../../patches/dist/konsistent-typescript/dist/ast/index.js";
+ //#region \0rolldown/runtime.js
+ var __defProp = Object.defineProperty;
+ var __esmMin = (fn, res, err) => () => {

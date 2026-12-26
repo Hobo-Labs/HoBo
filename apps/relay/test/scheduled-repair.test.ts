@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
+import { createGithubAppManifest } from "@hobo/ci-gh-actions";
 import { describe, expect, it, vi } from "vitest";
 import { parseRelayQueueMessage } from "../src/relay-queue.js";
 import { createScheduledRepairHandler } from "../src/scheduled-repair.js";
 import {
 	createStrandedSweep,
+	REQUIRED_ACCESS,
 	STRANDED_SWEEP_FULL_LOOK_WINDOWS,
 	STRANDED_SWEEP_WINDOW_SECONDS,
 	STRANDED_SWEEP_WINDOWS_AHEAD,
@@ -301,6 +303,27 @@ describe("the relay's own sweep for stranded runs", () => {
 			h.clock.advance(STRANDED_SWEEP_WINDOW_SECONDS * 1000);
 		}
 		expect(github.run.attempt).toBe(2);
+	});
+
+	it("needs no permission the App manifest does not request", () => {
+		const origin = "https://relay.example.test";
+		const { defaultPermissions } = createGithubAppManifest({
+			name: "HoBo CI",
+			relayUrl: origin,
+			manifestCallbackUrl: `${origin}/ci/app-bootstrap/callback`,
+			installationCallbackUrl: `${origin}/ci/app-registration/install-callback`,
+		});
+		const requested = new Map(Object.entries(defaultPermissions));
+		expect(REQUIRED_ACCESS.map(([name]) => name)).toEqual([
+			"actions",
+			"checks",
+			"contents",
+		]);
+		expect(
+			REQUIRED_ACCESS.filter(
+				([name, levels]) => !levels.includes(requested.get(name) ?? ""),
+			),
+		).toEqual([]);
 	});
 
 	it("cancels nothing when the App could not take the run up again", async () => {

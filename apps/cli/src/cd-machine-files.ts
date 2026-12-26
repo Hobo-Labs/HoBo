@@ -12,7 +12,7 @@ import {
 	statfs,
 	writeFile,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { z } from "zod";
 import {
@@ -20,6 +20,7 @@ import {
 	applicationFileName,
 	validateApplication,
 } from "./cd-application.js";
+import { ApplicationDrift, modified } from "./cd-application-drift.js";
 import { parseJsonValue } from "./json.js";
 import { sameFile } from "./same-file.js";
 
@@ -249,6 +250,37 @@ export async function intact(
 	if (!item.files?.some((f) => join(directory, f.path) === item.entry))
 		throw new Error("Missing verified predecessor index.");
 	await verify(directory, item.files, content);
+}
+
+export async function undrifted(root: string, item: Pointer) {
+	try {
+		await intact(root, item);
+	} catch (error) {
+		const directory = join(root, item.build.slice(7));
+		const files = item.files ?? [];
+		const drift = (driftKind: string) =>
+			new ApplicationDrift([
+				{ resource: "application", physicalId: item.build, driftKind },
+			]);
+		if (!(await exists(directory))) throw drift("deleted");
+		const changed = new Set<string>();
+		for (const member of files)
+			await readInstalledFile(directory, member, member.size).catch(() =>
+				changed.add(member.path),
+			);
+		const expected = new Set(files.map(({ path }) => path));
+		const entries = await readdir(directory, {
+			recursive: true,
+			withFileTypes: true,
+		}).catch(() => []);
+		for (const entry of entries) {
+			const path = relative(directory, join(entry.parentPath, entry.name))
+				.split(sep)
+				.join("/");
+			if (!entry.isDirectory() && !expected.has(path)) changed.add(path);
+		}
+		throw changed.size > 0 ? drift(modified([...changed].sort())) : error;
+	}
 }
 
 export async function checkMachineCapacity(

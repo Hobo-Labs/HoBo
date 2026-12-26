@@ -34,6 +34,7 @@ export type EngineDocumentRef = Readonly<{
 	kind: "Application" | "Kustomization";
 	name: string;
 	namespace: string;
+	project?: string;
 }>;
 
 export type RenderedPublication = Readonly<{
@@ -155,6 +156,7 @@ export function renderPublication(
 			kind: "Application",
 			name,
 			namespace: config.endpoint.namespace,
+			project: config.endpoint.project,
 		};
 		engineFile = `${dir}/argo-cd.application.json`;
 		engineDoc = {
@@ -174,7 +176,10 @@ export function renderPublication(
 				},
 				syncPolicy: config.autoSync
 					? {
-							automated: { prune: config.prune, selfHeal: true },
+							automated: {
+								...(config.prune && { prune: true }),
+								selfHeal: true,
+							},
 							syncOptions: ["CreateNamespace=true"],
 						}
 					: { syncOptions: ["CreateNamespace=true"] },

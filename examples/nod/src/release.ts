@@ -38,3 +38,20 @@ export const nodRelease: Release = {
 		url: "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
 	},
 };
+
+export const backupScript: Asset = {
+	name: `backup-${revision}.sh`,
+	bytes: 3792,
+	sha256: "54c5f51999449e9738261be273313d92df476988db6d6686377f384295a0eb94",
+	url: `https://raw.githubusercontent.com/n8n-io/nod/${revision}/deployment/self-host/backup.sh`,
+};
+
+export const restoreScript: Asset = {
+	name: `restore-${revision}.sh`,
+	bytes: 4730,
+	sha256: "71c73d1efd3cfcfe28ebf87b3ffc0bf90452299b486ddc4620e2ad9b37ec7c99",
+	url: `https://raw.githubusercontent.com/n8n-io/nod/${revision}/deployment/self-host/restore.sh`,
+};
+
+export const backupHelperImage =
+	"node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20";

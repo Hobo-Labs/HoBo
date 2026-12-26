@@ -23,6 +23,7 @@ import type {
 import {
 	computeEvidenceDigest,
 	DIGEST_PATTERN,
+	type DocumentedLifetime,
 	type EvidenceCheckOutcome,
 	type EvidenceSourceRef,
 	type EvidenceVerifier,
@@ -46,6 +47,10 @@ import type {
 export interface EvidenceCheckBag {
 	[check: string]: EvidenceCheckOutcome;
 }
+
+export type InapplicableCheckRecord = NonNullable<
+	TrustEvidence["inapplicableChecks"]
+>;
 
 export interface SelectionEvidenceFacts {
 	readonly evidenceExpiresAtMs: number;
@@ -96,6 +101,7 @@ export interface AnonymousTrustEvidenceArtifact {
 export class LiveEvidenceError extends Error {
 	readonly code:
 		| "EVIDENCE_CONTAINS_SECRET"
+		| "EVIDENCE_EXCUSES_APPLICABLE_CHECK"
 		| "EVIDENCE_UPGRADES_UNKNOWN"
 		| "EVIDENCE_WINDOW_INVALID"
 		| "EVIDENCE_PROVENANCE_INVALID";
@@ -103,6 +109,7 @@ export class LiveEvidenceError extends Error {
 	constructor(
 		code:
 			| "EVIDENCE_CONTAINS_SECRET"
+			| "EVIDENCE_EXCUSES_APPLICABLE_CHECK"
 			| "EVIDENCE_UPGRADES_UNKNOWN"
 			| "EVIDENCE_WINDOW_INVALID"
 			| "EVIDENCE_PROVENANCE_INVALID",
@@ -131,6 +138,8 @@ export type LiveEvidenceInput = {
 	readonly realizations?: readonly RealizationKind[];
 	readonly sponsorBacked?: boolean;
 	readonly sourceRefs: readonly EvidenceSourceRef[];
+	readonly inapplicableChecks?: InapplicableCheckRecord;
+	readonly documentedLifetime?: DocumentedLifetime;
 	readonly signer: EvidenceSigner;
 	/** Extra checks the runner decided, such as cleanup. */
 	readonly additionalChecks?: Readonly<Record<string, EvidenceCheckOutcome>>;
@@ -167,15 +176,33 @@ export function checksFromReports(
  */
 export function standardTrustChecksFrom(
 	reports: readonly AnonymousConformanceReport[],
+	inapplicableChecks: InapplicableCheckRecord = {},
 ): EvidenceCheckBag {
+	const excused = new Set(Object.keys(inapplicableChecks));
 	const detailed = checksFromReports(reports);
 	const look = (check: string): EvidenceCheckOutcome =>
 		detailed[check] ?? "unknown";
+	const worstApplicable = (checks: readonly string[]): EvidenceCheckOutcome => {
+		const applicable = checks.filter((check) => !excused.has(check));
+		return applicable.length === 0
+			? "unknown"
+			: applicable.map(look).reduce(worst);
+	};
 
-	const suiteOutcome = Object.values(detailed).reduce<EvidenceCheckOutcome>(
-		(accumulator, outcome) => worst(accumulator, outcome),
-		"pass",
-	);
+	const exportParts = [
+		MIGRATION_CHECKS.exportIntegrityDigest,
+		MIGRATION_CHECKS.importVerifiedAtDistinctDestination,
+	];
+	const exportProfile = STANDARD_TRUST_CHECKS.exportProfile;
+	if (
+		excused.has(exportProfile) &&
+		exportParts.some((check) => !excused.has(check))
+	) {
+		throw new LiveEvidenceError(
+			"EVIDENCE_EXCUSES_APPLICABLE_CHECK",
+			`check ${exportProfile} cannot be inapplicable while one of ${exportParts.join(", ")} applies`,
+		);
+	}
 
 	return {
 		[STANDARD_TRUST_CHECKS.officialBootstrapContract]: worst(
@@ -188,22 +215,21 @@ export function standardTrustChecksFrom(
 		[STANDARD_TRUST_CHECKS.claimVerification]: look(
 			CLAIM_CHECKS.independentVerification,
 		),
-		[STANDARD_TRUST_CHECKS.credentialRotation]: worst(
-			worst(
-				look(CLAIM_CHECKS.obligationsGateCompletion),
-				look(CLAIM_CHECKS.preClaimCredentialRevoked),
-			),
-			look(BINDING_CHECKS.rotationPreservesIdentity),
-		),
-		[STANDARD_TRUST_CHECKS.exportProfile]: worst(
-			look(MIGRATION_CHECKS.exportIntegrityDigest),
-			look(MIGRATION_CHECKS.importVerifiedAtDistinctDestination),
-		),
+		[STANDARD_TRUST_CHECKS.credentialRotation]: worstApplicable([
+			CLAIM_CHECKS.obligationsGateCompletion,
+			CLAIM_CHECKS.preClaimCredentialRevoked,
+			BINDING_CHECKS.rotationPreservesIdentity,
+		]),
+		...(excused.has(exportProfile)
+			? undefined
+			: { [exportProfile]: worstApplicable(exportParts) }),
 		[STANDARD_TRUST_CHECKS.standardBinding]: worst(
 			look(BINDING_CHECKS.roundTrip),
 			look(BINDING_CHECKS.credentialsAreRefs),
 		),
-		[STANDARD_TRUST_CHECKS.conformanceSuite]: suiteOutcome,
+		[STANDARD_TRUST_CHECKS.conformanceSuite]: worstApplicable(
+			Object.keys(detailed),
+		),
 	};
 }
 
@@ -243,12 +269,18 @@ export function emitAnonymousTrustEvidence(
 		);
 	}
 
+	const inapplicableChecks = input.inapplicableChecks ?? {};
+	assertExcusedChecksNeverRan(input.reports, inapplicableChecks);
 	const checks: EvidenceCheckBag = {
-		...checksFromReports(input.reports),
-		...standardTrustChecksFrom(input.reports),
+		...Object.fromEntries(
+			Object.entries(checksFromReports(input.reports)).filter(
+				([check]) => !Object.hasOwn(inapplicableChecks, check),
+			),
+		),
+		...standardTrustChecksFrom(input.reports, inapplicableChecks),
 		...input.additionalChecks,
 	};
-	assertNoUpgradedUnknowns(input.reports, checks);
+	assertNoUpgradedUnknowns(input.reports, checks, inapplicableChecks);
 
 	const evidenceInput = {
 		schemaVersion: TRUST_EVIDENCE_SCHEMA_VERSION,
@@ -266,6 +298,12 @@ export function emitAnonymousTrustEvidence(
 			: undefined),
 		...(input.sponsorBacked !== undefined
 			? { sponsorBacked: input.sponsorBacked }
+			: undefined),
+		...(input.inapplicableChecks !== undefined
+			? { inapplicableChecks: input.inapplicableChecks }
+			: undefined),
+		...(input.documentedLifetime !== undefined
+			? { documentedLifetime: input.documentedLifetime }
 			: undefined),
 		sourceRefs: input.sourceRefs,
 	} as const;
@@ -312,6 +350,35 @@ export function emitAnonymousTrustEvidence(
 	return artifact;
 }
 
+export function assertExcusedChecksNeverRan(
+	reports: readonly AnonymousConformanceReport[],
+	inapplicableChecks: InapplicableCheckRecord,
+): void {
+	const results = reports.flatMap((report) => report.cases);
+	const declared = new Set<string>([
+		...reports.flatMap((report) => Object.keys(report.checks)),
+		STANDARD_TRUST_CHECKS.exportProfile,
+	]);
+	for (const check of Object.keys(inapplicableChecks)) {
+		if (!declared.has(check)) {
+			throw new LiveEvidenceError(
+				"EVIDENCE_EXCUSES_APPLICABLE_CHECK",
+				`check ${check} is excused, but no suite in this run decides it`,
+			);
+		}
+		const ran = results.find(
+			(result) =>
+				result.check === check && result.failureCode !== "check.unsupported",
+		);
+		if (ran !== undefined) {
+			throw new LiveEvidenceError(
+				"EVIDENCE_EXCUSES_APPLICABLE_CHECK",
+				`check ${check} is excused, but case ${ran.caseId} ended as ${ran.outcome}: ${ran.detail}`,
+			);
+		}
+	}
+}
+
 /**
  * Refuse to emit an artifact that claims more than the run proved.
  *
@@ -322,9 +389,11 @@ export function emitAnonymousTrustEvidence(
 export function assertNoUpgradedUnknowns(
 	reports: readonly AnonymousConformanceReport[],
 	checks: Readonly<Record<string, EvidenceCheckOutcome>>,
+	inapplicableChecks: InapplicableCheckRecord = {},
 ): void {
 	const observed = checksFromReports(reports);
 	for (const [check, outcome] of Object.entries(observed)) {
+		if (Object.hasOwn(inapplicableChecks, check)) continue;
 		const emitted = checks[check];
 		if (emitted === undefined) {
 			throw new LiveEvidenceError(

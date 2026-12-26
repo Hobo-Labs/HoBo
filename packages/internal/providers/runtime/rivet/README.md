@@ -14,7 +14,7 @@ uses a real RivetKit actor and an asynchronous lease host.
 | Durable mailbox | action-first `hobo_inbox` (not raw Rivet queue) |
 | Effects | `hobo_outbox` staged with facts; dispatch after commit |
 
-RivetKit, its WASM package, and the Rivet Engine image are pinned to 3.1.3.
+RivetKit, its WASM package, and the Rivet Engine image are pinned to 3.1.4.
 RivetKit requires Node.js `^22.20.0 || >=24.5.0`.
 `loadRivetkit()` uses dynamic import for ESM and CommonJS hosts. The live tests
 exercise the pinned upstream engine separately from the HoBo local host, verify
@@ -57,7 +57,7 @@ Its tests and live fixtures import `@hobo/runtime-core` by name, never through `
   implementation of the synchronous `ActorHost` contract exists. Use the
   separate asynchronous Rivet journal for distributed leases and facts; a
   local journal cannot be labeled `rivetkit`.
-- The 3.1.3 pin does not migrate data from an existing Rivet 2 engine. An
+- The 3.1.4 pin does not migrate data from an existing Rivet 2 engine. An
   operator must establish and verify an upstream migration before upgrading
   an existing deployment.
 - Rivet 3 drops Rivet 2's `@secure-exec` isolate family. The local journal
@@ -90,13 +90,13 @@ Its tests and live fixtures import `@hobo/runtime-core` by name, never through `
   `test/support/live-fixture.ts`. They refuse to start outside the `live`
   project, so an engine test in a file named outside that pattern fails
   instead of running unbounded.
-- A live fixture exits as soon as it reports success. RivetKit 3.1.3 releases
+- A live fixture exits as soon as it reports success. RivetKit 3.1.4 releases
   its native callbacks only when V8 collects the registry, so a finished
   fixture otherwise stays alive until the next idle garbage collection, which
   takes 8 seconds alone and over 50 seconds on a loaded host.
-- The Rivet 3.1.3 engine CLI ships platform packages for darwin (arm64, x64)
+- The Rivet 3.1.4 engine CLI ships platform packages for darwin (arm64, x64)
   and linux (arm64, x64 — static musl binaries that also run on glibc hosts);
-  Rivet 2's win32 package has no 3.1.3 successor. `loadRivetkit()` and the
+  Rivet 2's win32 package has no 3.1.4 successor. `loadRivetkit()` and the
   local-engine live test reject win32 before native-module loading; Windows
   local-engine paths remain unsupported until upstream ships a binary.
 - Raw Rivet queue **receive-loss** is not HoBo at-least-once. Inbox rows are authority.

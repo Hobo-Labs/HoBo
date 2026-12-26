@@ -36,6 +36,10 @@
 			"types": "./dist/owner-store-session.d.ts",
 			"default": "./dist/owner-store-session.js"
 		},
+		"./local-container-maintenance": {
+			"types": "./dist/local-container-maintenance.d.ts",
+			"default": "./dist/local-container-maintenance.js"
+		},
 		"./cd-release-session": {
 			"types": "./dist/cd-release-session.d.ts",
 			"default": "./dist/cd-release-session.js"
@@ -77,6 +81,7 @@
 		"@hobo/identity-auth-md": "workspace:*",
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/cd-pagerduty": "workspace:*",
 		"@hobo/cd-s3": "workspace:*",
 		"@hobo/cd-core": "workspace:*",
 		"@hobo/cd-package-registries": "workspace:*",
@@ -160,6 +165,11 @@
 		"@hobo/cloud-defaults": "workspace:*",
 		"@hobo/cd-source-adapters": "workspace:*",
 		"@hobo/identity-better-auth": "workspace:*",
+		"@hobo/packs-better-auth": "workspace:*",
+		"@hobo/data-core": "workspace:*",
+		"@hobo/data-sqlite": "workspace:*",
+		"@hobo/bindles": "workspace:*",
+		"@hobo/trails": "workspace:*",
 		"@hobo-labs/core": "workspace:*",
 		"@hobo-labs/platform-sdk": "workspace:*",
 		"@hobo-labs/sdk": "workspace:*",
@@ -175,9 +185,7 @@
 		"@hobo/agent-skills": "workspace:*",
 		"@hobo/ci-agent": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
-		"@hobo/data-core": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
-		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/data-events": "workspace:*",
 		"@hobo/runners-agent37": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
@@ -192,12 +200,11 @@
 		"fast-check": "^4.3.0",
 		"playwright": "1.62.1",
 		"jsdom": "26.1.0",
-		"pg": "8.22.0",
+		"pg": "8.23.1",
 		"selfsigned": "^5.5.0",
 		"undici": "7.30.5",
 		"vitest": "^5.1.2",
 		"@hobo/testing-conformance": "workspace:*",
-		"@hobo/bindles": "workspace:*",
 		"@hobo/camps": "workspace:*",
 		"@hobo/contracts": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
@@ -207,7 +214,6 @@
 		"@hobo/iac-pulumi": "workspace:*",
 		"@hobo/policy": "workspace:*",
 		"@hobo/stations": "workspace:*",
-		"@hobo/trails": "workspace:*",
 		"@hobo/yard-vercel": "workspace:*",
 		"@hobo/yards": "workspace:*"
 	},

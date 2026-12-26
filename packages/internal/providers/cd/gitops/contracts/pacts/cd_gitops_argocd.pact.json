@@ -12,7 +12,7 @@
 			"request": {
 				"method": "GET",
 				"path": "/api/v1/applications/hobo-prod",
-				"query": "appNamespace=argocd",
+				"query": "appNamespace=argocd&project=default",
 				"headers": {
 					"authorization": "Bearer argo-token"
 				}
@@ -48,7 +48,7 @@
 			"request": {
 				"method": "GET",
 				"path": "/api/v1/applications/hobo-prod",
-				"query": "appNamespace=argocd"
+				"query": "appNamespace=argocd&project=default"
 			},
 			"response": {
 				"status": 200,
@@ -71,7 +71,7 @@
 			"request": {
 				"method": "GET",
 				"path": "/api/v1/applications/hobo-prod",
-				"query": "appNamespace=argocd"
+				"query": "appNamespace=argocd&project=default"
 			},
 			"response": {
 				"status": 200,
@@ -101,7 +101,7 @@
 			"request": {
 				"method": "GET",
 				"path": "/api/v1/applications/hobo-prod",
-				"query": "appNamespace=argocd"
+				"query": "appNamespace=argocd&project=default"
 			},
 			"response": {
 				"status": 404,

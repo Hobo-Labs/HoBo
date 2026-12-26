@@ -70,7 +70,7 @@
 		"esbuild": "0.28.2",
 		"fast-check": "^4.3.0",
 		"jose": "6.3.1",
-		"ws": "8.23.2"
+		"ws": "8.23.3"
 	},
 	"scripts": {
 		"build:generate-local": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-assets.mts",
