@@ -1460,6 +1460,14 @@ export function catalogRealizedProvider(
 	return ids.find((id) => provider === id || provider === MANIFEST_IDS[id]);
 }
 
+export function providerIdsOf(provider: string): readonly string[] {
+	return (
+		Object.entries(MANIFEST_IDS).find((ids) => ids.includes(provider)) ?? [
+			provider,
+		]
+	);
+}
+
 export type CatalogBuild = Readonly<{
 	buildId: string;
 	labels: Readonly<Record<string, string>>;

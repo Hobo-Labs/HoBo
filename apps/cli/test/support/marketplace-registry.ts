@@ -29,12 +29,17 @@ export async function openMarketplaceRegistry(
 		subject: "spiffe://hobo/publisher",
 		jwks: issuer.jwks(),
 	};
-	const listing = async (publisher: string, name: string, signed: string) => {
+	const listing = async (
+		publisher: string,
+		name: string,
+		signed: string,
+		provider = "cloudflare",
+	) => {
 		const manifest: BundleManifest = {
 			schema: BUNDLE_MANIFEST_SCHEMA,
 			name,
 			version: "1.0.0",
-			provider: "cloudflare",
+			provider,
 			capabilities: [{ port: "hobo:kv", features: [] }],
 			description: "Original text",
 		};
@@ -67,6 +72,7 @@ export async function openMarketplaceRegistry(
 		listings: [
 			await listing("tools", "kv-cache", "Original text"),
 			await listing("tools", "tampered", "Other text"),
+			await listing("tools", "site-host", "Original text", "netlify"),
 			await listing("inside", "house-queue", "Original text"),
 		],
 	});

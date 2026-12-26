@@ -41,6 +41,7 @@ import type {
 import { consoleAdminPages } from "./console-admin.js";
 import { openConsoleProviders } from "./console-providers.js";
 import { consoleDataDir } from "./home-catalogs.js";
+import { providerIdsOf } from "./provider-hosting-catalog.js";
 
 type Deployments = Pick<EventStore, "read">;
 
@@ -217,6 +218,28 @@ export async function openConsoleHost(
 			mayAssignProject: (project) =>
 				ownsProject(deployments, signIn, member, project),
 		});
+	const catalogsOf = (member: OrganizationMember) => ({
+		organizations: organizationsOf(member),
+		catalogs: openCatalogs({ store, member, registry }),
+	});
+	const rulingsOf = (member: OrganizationMember) => {
+		const { organizations, catalogs } = catalogsOf(member);
+		return {
+			organizations,
+			catalogs: {
+				async rule(organization: string, provider: string) {
+					const own = await catalogs.rule(organization, provider);
+					if (own.ruling === "refused") return own;
+					for (const id of providerIdsOf(provider)) {
+						if (id === provider) continue;
+						const other = await catalogs.rule(organization, id);
+						if (other.ruling === "refused") return other;
+					}
+					return own;
+				},
+			},
+		};
+	};
 	const pages: ConsolePage[] = [
 		...organizationPages(organizationsOf),
 		...deploymentPages({
@@ -248,26 +271,26 @@ export async function openConsoleHost(
 			},
 			report,
 		}),
-		...catalogPages((member) => ({
-			organizations: organizationsOf(member),
-			catalogs: openCatalogs({ store, member, registry }),
-		})),
+		...catalogPages(catalogsOf),
 	];
 	if (market !== undefined)
 		pages.push(
-			...marketplacePages(async (member) => {
-				const own = await organizationsOf(member).list();
-				return openMarketplace({
-					...market,
-					now: Date.now,
-					report: (problem) =>
-						report(new Error(problem.replace(/\p{C}+/gu, " "))),
-					viewer: {
-						tenant: member.tenant,
-						organizations: own.map(({ id }) => id),
-					},
-				});
-			}),
+			...marketplacePages(
+				async (member) => {
+					const own = await organizationsOf(member).list();
+					return openMarketplace({
+						...market,
+						now: Date.now,
+						report: (problem) =>
+							report(new Error(problem.replace(/\p{C}+/gu, " "))),
+						viewer: {
+							tenant: member.tenant,
+							organizations: own.map(({ id }) => id),
+						},
+					});
+				},
+				{ open: rulingsOf, report },
+			),
 		);
 	if (operatorTenant !== undefined)
 		pages.push(
