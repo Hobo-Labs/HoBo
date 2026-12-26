@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { parseManifest } from "@hobo/bindles";
 import {
@@ -25,6 +25,7 @@ import {
 import {
 	createResolverRegistry,
 	type HttpTransport,
+	parseResolveRequest,
 	type ResolveRequest,
 	ResolverError,
 	type ResourceResolver,
@@ -45,7 +46,10 @@ import {
 	type JsonValue,
 	parseJsonObject,
 } from "../../src/json.js";
-import { createResolverBackedIacProvider } from "../../src/resolver-iac-provider.js";
+import {
+	createResolverBackedIacProvider,
+	deploymentOwner,
+} from "../../src/resolver-iac-provider.js";
 
 export const ACCOUNT_SETTING = "HOBO_CLOUDFLARE_RESTART_LIVE_ACCOUNT_ID";
 
@@ -169,6 +173,10 @@ function textAt(record: JsonObject, key: string, what: string): string {
 	return value;
 }
 
+function workerNamed(physicalId: string): string {
+	return physicalId.slice(physicalId.lastIndexOf("/") + 1);
+}
+
 export function connectCloudflare(input: {
 	readonly run: string;
 	readonly accountId: string;
@@ -178,10 +186,41 @@ export function connectCloudflare(input: {
 	const { run, accountId, token } = input;
 	const worker = gateWorkerName(run);
 	const { script } = gateArtifact(run);
+	const workerUrl = cloudflareApiUrl(
+		`/accounts/${encodeURIComponent(accountId)}/workers/scripts/${worker}`,
+	);
+	const marker = {
+		type: "plain_text",
+		name: "HOBO_RESTART_GATE",
+		text: randomUUID(),
+	};
 	let writes = 0;
 	const transport = guardedCloudflareTransport(async (request) => {
+		if (request.method === "DELETE") {
+			if (request.url !== workerUrl)
+				throw new GateFailure("the deletion names a different Worker");
+			const response = await get("/settings");
+			if (response.status === 404) return response;
+			if (response.status !== 200)
+				throw new GateFailure(
+					`Cloudflare answered ${response.status} for the Worker`,
+				);
+			const envelope = parseJsonObject(response.body);
+			const { bindings } = objectAt(envelope, "result");
+			if (envelope.success !== true || !isDeepStrictEqual(bindings, [marker]))
+				throw new GateFailure("the Worker does not carry this run's marker");
+		}
 		if (request.method !== "GET") writes += 1;
-		return await input.transport(request);
+		const response = await input.transport(request);
+		if (
+			request.method === "DELETE" &&
+			response.status !== 200 &&
+			response.status !== 404
+		)
+			throw new GateFailure(
+				`Cloudflare answered ${response.status} to the deletion`,
+			);
+		return response;
 	});
 	const workers = cloudflareResolverRegistry({
 		accountId,
@@ -200,6 +239,7 @@ export function connectCloudflare(input: {
 			...request.desired,
 			script,
 			compatibilityDate: "2025-01-01",
+			bindings: [marker],
 			workersDev: false,
 		},
 	});
@@ -210,7 +250,8 @@ export function connectCloudflare(input: {
 		read: (request, via) => readWorker(withArtifact(request), via),
 		delete: (request, via) => workers.delete(withArtifact(request), via),
 	};
-	const own: ResolveRequest = {
+	const own = parseResolveRequest({
+		owner: deploymentOwner("restart-gate", `restart-gate-${run}`),
 		ref: {
 			slot: "service",
 			productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
@@ -218,28 +259,26 @@ export function connectCloudflare(input: {
 		},
 		desired: {},
 		credentialRef: CREDENTIAL_REF,
-	};
+	});
 
 	const get = (part: string) =>
 		transport({
 			method: "GET",
-			url: cloudflareApiUrl(
-				`/accounts/${encodeURIComponent(accountId)}/workers/scripts/${worker}/${part}`,
-			),
+			url: `${workerUrl}${part}`,
 			headers: { authorization: `Bearer ${token}` },
 			timeoutMs: CLOUDFLARE_MAX_TIMEOUT_MS,
 			maxResponseBytes: CLOUDFLARE_MAX_RESPONSE_BYTES,
 		});
 
 	async function exists(): Promise<boolean> {
-		const { status } = await get("settings");
+		const { status } = await get("/settings");
 		if (status !== 200 && status !== 404)
 			throw new GateFailure(`Cloudflare answered ${status} for the Worker`);
 		return status === 200;
 	}
 
 	async function servingVersion(): Promise<string | undefined> {
-		const response = await get("deployments");
+		const response = await get("/deployments");
 		if (response.status !== 200) return undefined;
 		const { deployments } = objectAt(parseJsonObject(response.body), "result");
 		const latest = isJsonArray(deployments) ? deployments[0] : undefined;
@@ -259,9 +298,7 @@ export function connectCloudflare(input: {
 		exists,
 		servingVersion,
 		read: async () => await resolver.read?.(own, transport),
-		remove: async () => {
-			await resolver.delete(own, transport);
-		},
+		remove: () => resolver.delete(own, transport),
 	};
 }
 
@@ -386,10 +423,12 @@ export function openGateYard(
 			return {
 				deploymentId,
 				planHash: textAt(planned, "planHash", "the journaled plan hash"),
-				worker: textAt(
-					outputs,
-					"hobo.resolver.physicalId",
-					"the journaled Worker identity",
+				worker: workerNamed(
+					textAt(
+						outputs,
+						"hobo.resolver.physicalId",
+						"the journaled Worker identity",
+					),
 				),
 				artifactDigest: textAt(
 					outputs,
@@ -555,7 +594,7 @@ async function readBack(
 	if (!isJsonString(digest) || observed.outputs.ready !== true)
 		throw new GateFailure("Cloudflare does not report the Worker as ready");
 	return {
-		worker: observed.physicalId,
+		worker: workerNamed(observed.physicalId),
 		artifactDigest: digest,
 		versionId: await waitForVersion(cloudflare, deps),
 	};
@@ -579,7 +618,7 @@ async function cleanUp(
 	for (;;) {
 		let failure = "the Worker still exists";
 		try {
-			if (!(await cloudflare.exists().catch(() => true))) quiet += 1;
+			if (!(await cloudflare.exists())) quiet += 1;
 			else {
 				quiet = 0;
 				if (now() >= settled) {
