@@ -26,11 +26,6 @@ const TROUBLED: ReadonlySet<ResourceLifecycle> = new Set([
 	"reconciliation-required",
 ]);
 
-const IN_FLIGHT: ReadonlySet<ResourceLifecycle> = new Set([
-	"provisioning",
-	"destroying",
-]);
-
 type Recorded = Exclude<DeploymentCondition, "stalled">;
 
 function redeployedUnchanged(
@@ -39,8 +34,7 @@ function redeployedUnchanged(
 ): boolean {
 	if (
 		!events.some(({ type }) => type === CLOUD_EVENTS.DeploymentDeployed) ||
-		changedSinceLastDeployed(events) ||
-		computeDrift(row).status !== "in-sync"
+		changedSinceLastDeployed(events)
 	)
 		return false;
 	const recorded = recordedResources(events);
@@ -50,45 +44,7 @@ function redeployedUnchanged(
 	});
 }
 
-function deployedWithoutPlan({
-	resources,
-	imported,
-}: DeploymentViewRow): Recorded {
-	const states = Object.values(resources);
-	if (states.some((state) => TROUBLED.has(state))) return "needs-attention";
-	if (states.some((state) => IN_FLIGHT.has(state))) return "changing";
-	return imported !== true &&
-		states.length > 0 &&
-		states.every((state) => state === "provisioned")
-		? "as-planned"
-		: "unknown";
-}
-
-export function recordedCondition(
-	row: DeploymentViewRow,
-	events: readonly EventEnvelope[],
-): Recorded {
-	const states = Object.values(row.resources);
-	switch (row.status) {
-		case "needs-human":
-		case "rejected":
-			return "needs-attention";
-		case "rolled-back":
-			return "ended";
-	}
-	if (
-		row.plan === undefined &&
-		states.length > 0 &&
-		states.every((state) => state === "destroyed")
-	)
-		return "ended";
-	if (row.status !== "deployed") {
-		if (states.some((state) => TROUBLED.has(state))) return "needs-attention";
-		return row.status === "planned" && redeployedUnchanged(row, events)
-			? "as-planned"
-			: "changing";
-	}
-	if (row.plan === undefined) return deployedWithoutPlan(row);
+function againstPlan(row: DeploymentViewRow): Recorded {
 	switch (computeDrift(row).status) {
 		case "in-sync":
 			return "as-planned";
@@ -99,6 +55,37 @@ export function recordedCondition(
 		case "unknown":
 			return "unknown";
 	}
+}
+
+export function recordedCondition(
+	row: DeploymentViewRow,
+	events: readonly EventEnvelope[],
+	release: boolean,
+): Recorded {
+	const states = Object.values(row.resources);
+	switch (row.status) {
+		case "needs-human":
+		case "rejected":
+			return "needs-attention";
+		case "rolled-back":
+			return "ended";
+	}
+	if (states.some((state) => TROUBLED.has(state))) return "needs-attention";
+	if (
+		row.plan === undefined &&
+		states.length > 0 &&
+		states.every((state) => state === "destroyed")
+	)
+		return "ended";
+	if (
+		states.includes("destroying") ||
+		(release && states.includes("destroyed"))
+	)
+		return "changing";
+	return row.status === "deployed" ||
+		(row.status === "planned" && redeployedUnchanged(row, events))
+		? againstPlan(row)
+		: "changing";
 }
 
 export function conditionAt(

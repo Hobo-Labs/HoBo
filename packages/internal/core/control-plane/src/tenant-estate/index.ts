@@ -24,10 +24,7 @@ import {
 	type ResourceLifecycle,
 } from "../projections/deployment-view.js";
 import { collectStream } from "../store/index.js";
-import {
-	type TenantKeyStore,
-	TenantLifecycleError,
-} from "../tenant-lifecycle/index.js";
+import type { TenantKeyStore } from "../tenant-lifecycle/index.js";
 import { answering } from "./answering.js";
 import {
 	conditionAt,
@@ -113,7 +110,11 @@ interface Observation {
 
 const DEPLOYMENTS = "deployment:";
 const RELEASES = "release:";
-const KNOWN: ReadonlySet<string> = new Set(Object.values(CLOUD_EVENTS));
+const OWNERSHIP_ONLY: ReadonlySet<string> = new Set([
+	CLOUD_EVENTS.DeploymentHeld,
+	CLOUD_EVENTS.DeploymentClaimed,
+	CLOUD_EVENTS.SubjectErasureRequested,
+]);
 const DEADLINE_MS = 10_000;
 const SILENT_DEADLINES = 3;
 const NO_TOTALS: OrganizationTotals = {
@@ -176,23 +177,21 @@ function foldDeployment(
 		)
 	)
 		throw new DeploymentHistoryScopeError();
+	if (events.every(({ type }) => OWNERSHIP_ONLY.has(type))) return undefined;
 	const row = deploymentViewProjection.get(
 		deploymentViewProjection.fold([...events]),
 		deploymentId,
 	);
-	if (row === undefined && !events.every(({ type }) => KNOWN.has(type)))
-		throw new Error("a deployment stream holds only unknown events");
 	const last = events.at(-1);
-	return (
-		row &&
-		last && {
-			...identity,
-			status: row.status,
-			condition: recordedCondition(row, events),
-			resources: counted(row.resources),
-			lastEventAt: last.ts,
-		}
-	);
+	if (row === undefined || last === undefined)
+		throw new Error("a deployment stream describes no deployment");
+	return {
+		...identity,
+		status: row.status,
+		condition: recordedCondition(row, events, identity.release !== undefined),
+		resources: counted(row.resources),
+		lastEventAt: last.ts,
+	};
 }
 
 function foldTotals(
@@ -253,27 +252,41 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 	const { journal, store, keys, operatorTenant } = options;
 	const { now = Date.now, deadlineMs = DEADLINE_MS } = options;
 	const silenceMs = deadlineMs * SILENT_DEADLINES;
-	const steady: Pick<DurableEventStore, "read" | "readAll"> = {
-		read: (stream, from) => answering(store.read(stream, from), silenceMs),
-		readAll: (page) => answering(journal.readAll(page), silenceMs),
-	};
+	const steady = {
+		read: (stream: string, from?: number) =>
+			answering(store.read(stream, from), silenceMs),
+		readAll: (page: Parameters<DurableEventStore["readAll"]>[0]) =>
+			answering(journal.readAll(page), silenceMs),
+	} satisfies Pick<DurableEventStore, "read" | "readAll">;
 	const held = new Map<string, HeldTenant>();
 	let last: { position: bigint; id: string } | undefined;
 	let latest: Observation | undefined;
 	let running: Promise<boolean> | undefined;
 
+	function tell(cause: Error): void {
+		try {
+			options.report?.(cause);
+		} catch {
+			return;
+		}
+	}
+
 	async function attempt<T>(
 		work: () => T | Promise<T>,
-		recoverable: (error: Error) => boolean = () => true,
 	): Promise<{ readonly value: T } | undefined> {
 		try {
 			return { value: await work() };
-		} catch (cause) {
-			const error = cause instanceof Error ? cause : new Error(String(cause));
-			if (!recoverable(error)) throw error;
-			options.report?.(error);
+		} catch (error) {
+			tell(error instanceof Error ? error : new Error(String(error)));
 			return undefined;
 		}
+	}
+
+	async function requireStores(): Promise<void> {
+		const page = steady.readAll({ limit: 1 });
+		await page.next();
+		await page.return(undefined);
+		await readLifecycles();
 	}
 
 	function note(event: EventEnvelope): void {
@@ -319,11 +332,11 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 		streamId: string,
 		fold: (events: readonly EventEnvelope[]) => T,
 	): Promise<{ readonly value: T } | undefined> {
-		const events = await attempt(
-			() => collectStream(steady, streamId),
-			(error) => error instanceof TenantLifecycleError,
+		const read = await attempt(async () =>
+			fold(await collectStream(steady, streamId)),
 		);
-		return events && attempt(() => fold(events.value));
+		if (read === undefined) await requireStores();
+		return read;
 	}
 
 	async function open(tenant: string, entry: HeldTenant): Promise<void> {

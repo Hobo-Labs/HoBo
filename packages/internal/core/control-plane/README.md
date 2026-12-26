@@ -655,16 +655,16 @@ A reading has one of three states. `current` was started at most `deadlineMs` (1
 
 | Condition of a deployment | Recorded facts |
 | ---- | ---- |
-| `as-planned` | Deployed, and every planned resource is provisioned. Without a recorded plan, as for a Set that HoBo CD realizes, every recorded resource is provisioned. This is what the journal says, not a health check. |
+| `as-planned` | Deployed, and every planned resource is provisioned. This is what the journal says, not a health check. |
 | `changing` | A change is under way. |
 | `stalled` | A change is under way, but nothing was recorded for an hour. |
 | `needs-attention` | Rejected, failed, waiting for a person, or different from its plan. |
 | `ended` | Rolled back, or without a plan and with every resource destroyed. |
-| `unknown` | The records cannot be read, or they hold no plan to compare with. |
+| `unknown` | The records cannot be read, or they hold no plan to compare with. That includes each Set that HoBo CD realizes, because only the HoBo CD ledger knows which Set is in force. |
 
-Each application release is listed as a deployment of its own, with its generation in `release`. A deployment that is only held for HoBo CD is not listed, because its resources are recorded under the Sets that realize it.
+Each application release is listed as a deployment of its own, with its generation in `release`. A deployment that is only held or claimed is not listed, because its resources are recorded under the Sets that realize it.
 
-A deployment or an organization journal whose content cannot be opened or understood is `unreadable`. It does not affect the other tenants and is read again on the next call. When closures and erasures cannot be read, every tenant has the state `unknown`. `report` receives the errors.
+A deployment or an organization journal whose content cannot be opened or understood is `unreadable`. It does not affect the other tenants and is read again on the next call. If the journal or the key store does not answer either, the whole reading fails instead. When closures and erasures cannot be read, every tenant has the state `unknown`. `report` receives the errors.
 
 Readings hold deployment IDs and counts, and never names of people, organizations or resources. The first call reads the whole journal. Later calls read only what is new, and start over when the journal was restored from a backup. Records of an erased tenant are dropped.
 
