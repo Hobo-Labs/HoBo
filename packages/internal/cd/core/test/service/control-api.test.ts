@@ -1384,6 +1384,9 @@ describe("scoped application releases", () => {
 			breach: { reason: "HEALTH_BREACH" },
 		});
 		expect(regressed.desired[0]).not.toHaveProperty("stable");
+		expect((await read(failed.planId)).desired[0].breach).toEqual({
+			reason: "HEALTH_BREACH",
+		});
 	});
 
 	it("separates a closed change window from conflicts, approvals and missing telemetry", async () => {
