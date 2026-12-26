@@ -39,10 +39,13 @@ import {
 	DEFAULT_MAX_LIST_PAGES,
 	DIGITALOCEAN_BLOCK_STORAGE_PRODUCT_ID,
 	DIGITALOCEAN_DROPLET_PRODUCT_ID,
+	DIGITALOCEAN_FIREWALL_PRODUCT_ID,
 	DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 	DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID,
+	DIGITALOCEAN_NETWORK_PRODUCT_IDS,
 	DIGITALOCEAN_SPACES_PRODUCT_ID,
+	DIGITALOCEAN_VPC_PRODUCT_ID,
 	type DigitalOceanResolverOptions,
 	digitaloceanResolverRegistry,
 	redactDigitalOceanText,
@@ -93,6 +96,7 @@ const OWNER = `sha256:${"b".repeat(64)}`;
 interface RequestInput {
 	readonly productId: string;
 	readonly logicalId?: string;
+	readonly imports?: string[];
 	readonly physicalId?: string;
 	readonly desired?: Rec;
 	readonly credentialRef?: string;
@@ -109,6 +113,7 @@ function observation(input: RequestInput): ResolveRequest {
 				: undefined),
 		},
 		desired: input.desired ?? {},
+		...(input.imports && { imports: input.imports }),
 		credentialRef: input.credentialRef ?? CREDENTIAL_REF,
 	});
 }
@@ -148,6 +153,8 @@ const COLLECTION_NOUNS: ReadonlyMap<string, string> = new Map([
 	["load_balancers", "load balancers"],
 	["volumes", "volumes"],
 	["kubernetes_clusters", "kubernetes clusters"],
+	["vpcs", "vpcs"],
+	["firewalls", "firewalls"],
 ]);
 
 function collectionNoun(listKey: string): string {
@@ -783,6 +790,7 @@ describe("outputs from a sparse record", () => {
 		);
 		expect(outcome?.outputs).toEqual({
 			name: "thing",
+			tags: [`hobo-owner:${OWNER}`],
 			ready: false,
 			operationConfirmed: false,
 		});
@@ -968,6 +976,8 @@ describe("delete races", () => {
 			DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 			"kubernetes_clusters",
 		],
+		["network", DIGITALOCEAN_VPC_PRODUCT_ID, "vpcs"],
+		["firewall", DIGITALOCEAN_FIREWALL_PRODUCT_ID, "firewalls"],
 	])(
 		"treats a 404 on the %s delete as already gone",
 		async (_label, productId, listKey) => {
@@ -978,6 +988,9 @@ describe("delete races", () => {
 				resolverFor(productId).delete(
 					request({
 						productId,
+						...(DIGITALOCEAN_NETWORK_PRODUCT_IDS.includes(productId) && {
+							imports: ["thing"],
+						}),
 						...(productId === DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID && {
 							physicalId: LOAD_BALANCER_ID,
 						}),

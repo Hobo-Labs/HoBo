@@ -16,6 +16,8 @@ const API_HOST = "api.digitalocean.com";
 const COLLECTIONS = [
 	["/v2/databases", "databases", "database", 201],
 	["/v2/droplets", "droplets", "droplet", 202],
+	["/v2/vpcs", "vpcs", "vpc", 201],
+	["/v2/firewalls", "firewalls", "firewall", 202],
 	["/v2/load_balancers", "load_balancers", "load_balancer", 202],
 	["/v2/volumes", "volumes", "volume", 201],
 	["/v2/kubernetes/clusters", "kubernetes_clusters", "kubernetes_cluster", 201],
@@ -72,6 +74,16 @@ export function fakeDigitalOcean(): FakeDigitalOcean {
 	let allocated = 100;
 
 	function controlPlane(request: TransportRequest, url: URL) {
+		if (
+			request.method === "GET" &&
+			url.pathname === "/v2/tags/hobo-server%3Aapi"
+		)
+			return answer(200, {
+				tag: {
+					name: "hobo-server:api",
+					resources: { count: 0, droplets: { count: 0 } },
+				},
+			});
 		if (url.pathname.startsWith(NAMESPACES_PATH)) {
 			const uuid = url.pathname.slice(NAMESPACES_PATH.length);
 			return answer(200, {
