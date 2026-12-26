@@ -143,13 +143,29 @@ connection strings the owner's store holds.
 
 ## Deployment topology
 
-Operator-enabled mounts serve a read-only topology at
+Operator-enabled mounts serve the topology at
 `/v1/cd/dashboard?pipeline=<name>`. It reads the same CD projection as
 `/v1/cd/pipelines/<name>` and shows upstream sources and stages, current
-build, and current Sets by Camp. A projection that names one stage twice
+build, and current Sets by Camp. Each stage lists its automatic-promotion pins,
+builds that are ready or still soaking with the time left, lineage exemptions
+apart from promotions waiting for approval, running and recently finished
+promotions with their reasons, and verification runs. Actions that agents
+proposed appear above the stages. A projection that names one stage twice
 renders the retry state instead of a page. The public Vercel entry denies operator
 reads by default. Enable operator reads only on a host with its own
 operator authentication.
+
+When the host enables reviewed commands and the signed-in operator covers the
+pipeline's application, the page also offers the actions that fit each entry:
+promote from a source that reaches the stage, approve, reject, abort, retry a
+finished verification that has not been retried yet, and roll back. All except promote and approve need a reason. The
+page posts them to `/v1/cd/actions/delivery` with the operator session and its
+CSRF token, and the host runs the same command as `hobo cd` and the MCP `cd`
+tool. An operator acts only on the applications of their session. An agent's
+action is recorded as a proposal. Each verb also needs the operator's release
+role (see `apps/cli/CD.md`). After a refusal the page sends a new request key;
+after a lost answer it repeats the same one, so the action runs once. For
+everyone else the page has no buttons and no script.
 
 ### Review an application release
 
@@ -211,6 +227,11 @@ provider record before another write.
 the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
 through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
 package sits in the workspace.
+
+`test/delivery-dashboard-browser.test.ts` drives the delivery actions on the
+topology page over a real journal: an abort that acts once, an agent whose abort
+stays a proposal, operators of another application or tenant, and a mount
+without operator sign-in.
 
 `test/release-dashboard-browser.test.ts` drives the operator dashboard in
 Chromium at 360 and 1440 px. It covers the four release reads and eleven

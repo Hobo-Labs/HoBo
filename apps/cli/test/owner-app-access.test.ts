@@ -180,6 +180,67 @@ it("rejects foreign verification links and disabled grants without showing codes
 	expect(await disabled.run()).toBe("unsupported");
 	expect(disabled.shown).toEqual([]);
 });
+function throttle(headers: Record<string, string> = {}, status = 429) {
+	return new Response("", { status, headers });
+}
+it("keeps one device code through rate limits and respects both GitHub clocks", async () => {
+	const flow = ceremony([
+		Response.json(device),
+		throttle({ "retry-after": "12" }),
+		Response.json({ error: "authorization_pending" }),
+		throttle(
+			{
+				"retry-after": new Date(38000).toUTCString(),
+				"x-ratelimit-remaining": "0",
+				"x-ratelimit-reset": "42",
+			},
+			403,
+		),
+		Response.json(approval),
+		Response.json(installed),
+		Response.json(linked),
+	]);
+	expect(await flow.run()).toBe("authorized");
+	expect(flow.shown).toEqual([device.user_code]);
+	expect(flow.waits).toEqual([5000, 12000, 5000, 20000]);
+	expect(
+		new Set(flow.requests.slice(1, 5).map((r) => String(r.init.body))).size,
+	).toBe(1);
+});
+it("bounds throttling across pending responses and preserves slow_down", async () => {
+	const flow = ceremony([
+		Response.json(device),
+		Response.json({ error: "slow_down", interval: 18 }),
+		throttle({ "retry-after": "1" }),
+		Response.json({ error: "authorization_pending" }),
+		throttle({ "retry-after": "5" }),
+		throttle(),
+	]);
+	expect(await flow.run()).toBe("transient");
+	expect(flow.waits).toEqual([5000, 18000, 18000, 18000, 18000]);
+	expect(flow.requests).toHaveLength(6);
+});
+it.each([
+	[throttle({ "retry-after": "895" }), "expired"],
+	[throttle({ "retry-after": "broken" }), "transient"],
+	[throttle({}, 403), "transient"],
+	[
+		Response.json(
+			{ error: "access_denied" },
+			{ status: 403, headers: { "retry-after": "10" } },
+		),
+		"denied",
+	],
+	[Response.json({ error: "expired_token" }, { status: 429 }), "expired"],
+	[throttle({ "retry-after": "1" }, 503), "transient"],
+] as const)(
+	"does not replay an unsafe or expired poll",
+	async (response, outcome) => {
+		const flow = ceremony([Response.json(device), response]);
+		expect(await flow.run()).toBe(outcome);
+		expect(flow.requests).toHaveLength(2);
+	},
+);
 it("does not poll after expiry or cancellation", async () => {
 	const expired = ceremony([Response.json({ ...device, expires_in: 5 })]);
 	expect(await expired.run()).toBe("expired");
