@@ -87,10 +87,35 @@ async function json(response: Response, limit = 16384) {
 			}
 			chunks.push(part.value);
 		}
+		if (size === 0) return undefined;
 		return parseJsonValue(Buffer.concat(chunks).toString("utf8"));
 	} finally {
 		reader.releaseLock();
 	}
+}
+
+function refusedPollRetryDelay(response: Response, now: number) {
+	const { headers, status } = response;
+	const retry = headers.get("retry-after");
+	const exhausted = headers.get("x-ratelimit-remaining") === "0";
+	if (status !== 429 && !(status === 403 && (retry !== null || exhausted)))
+		return;
+	if (headers.has("x-github-sso")) return;
+	const reset = exhausted ? headers.get("x-ratelimit-reset") : null;
+	if (reset !== null && !/^\d+$/u.test(reset)) return;
+	let wait = reset === null ? 0 : Number(reset) * 1000 - now;
+	if (retry !== null) {
+		const delayMs = /^\d+$/u.test(retry)
+			? Number(retry) * 1000
+			: Date.parse(retry) - now;
+		if (
+			!Number.isFinite(delayMs) ||
+			(!/^\d+$/u.test(retry) && new Date(now + delayMs).toUTCString() !== retry)
+		)
+			return;
+		wait = Math.max(wait, delayMs);
+	}
+	return wait > 0 ? wait : 60000;
 }
 
 async function installationAccess(
@@ -205,18 +230,30 @@ export async function checkOwnerAppAccess(
 		checkOwnerSignal(signal);
 		await present(code.user_code);
 		checkOwnerSignal(signal);
-		while (now() + interval < deadline) {
-			await sleep(interval);
+		let backoff = 0;
+		let retries = 0;
+		while (now() + Math.max(backoff, interval) < deadline) {
+			await sleep(Math.max(backoff, interval));
+			backoff = 0;
 			checkOwnerSignal(signal);
 			if (now() >= deadline) return "expired";
 			const response = await post("oauth/access_token", {
 				device_code: code.device_code,
 				grant_type: "urn:ietf:params:oauth:grant-type:device_code",
 			});
-			const body = await json(response);
+			const body = response.body === null ? undefined : await json(response);
 			checkOwnerSignal(signal);
 			if (now() >= deadline) return "expired";
-			if (![200, 400, 401, 403].includes(response.status)) return "transient";
+			if (response.status === 429 || response.status === 403) {
+				const refused = refusal.safeParse(body).data;
+				if (refused) return deviceFailure(refused.error);
+				const wait = refusedPollRetryDelay(response, now());
+				if (wait === undefined || retries >= 2) return "transient";
+				retries++;
+				backoff = wait;
+				continue;
+			}
+			if (![200, 400, 401].includes(response.status)) return "transient";
 			const error = refusal.safeParse(body).data;
 			if (error) {
 				if (response.status === 200 || response.status === 400) {
