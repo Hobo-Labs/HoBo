@@ -14,6 +14,7 @@ import type { startCdServer } from "./cd-serve.js";
 import { topologyFilesOf } from "./cd-topology.js";
 import { resolveAgentPrincipal } from "./credential-presenter.js";
 import { isDefaultHome } from "./hobo-home.js";
+import type { HostingServer, serveHosting } from "./hosting-host.js";
 import { openLocalApplication } from "./local-application.js";
 import { deployWithUp } from "./local-installation.js";
 import type { LocalTrialReader } from "./local-trial.js";
@@ -56,6 +57,7 @@ export interface ServeControlCommandDeps {
 	readonly trialRuntime?: YardRuntime | undefined;
 	readonly sweepIntervalMs?: number;
 	readonly hostOwnsTrialStore?: boolean;
+	readonly serveHosting?: typeof serveHosting;
 	readonly serveCd?: (input: {
 		readonly env: NodeJS.ProcessEnv;
 		readonly hoboHome: string;
@@ -222,14 +224,16 @@ export function createServeControlCommand(
 			const env = deps.env ?? process.env;
 			const target = args[0] ?? "control";
 			if (target === "cd") return serveCd(deps, flags, env);
+			if (target === "hosting") return serveHostingTarget(deps, flags, env);
 			if (target !== "control") {
 				return {
 					ok: false,
 					code: "HOBO_SERVE_USAGE",
-					message: `hobo serve: unknown target '${target}' (supported: control, cd)`,
+					message: `hobo serve: unknown target '${target}' (supported: control, cd, hosting)`,
 					remediation: [
 						"hobo serve control [--port 8790]",
 						"hobo serve cd [--port 8791] [--host 127.0.0.1] [--simulate]",
+						"hobo serve hosting [--port 8792] [--host 127.0.0.1]",
 					],
 					data: {
 						usage: "hobo serve control [--port 8790]",
@@ -412,5 +416,63 @@ async function serveCd(
 		code: "HOBO_SERVE_CD_STOPPED",
 		message: "hobo serve cd: drained and stopped",
 		data: { url: started.url, simulated: simulate },
+	};
+}
+
+async function serveHostingTarget(
+	deps: ServeControlCommandDeps,
+	flags: VerbFlags<"serve">,
+	env: NodeJS.ProcessEnv,
+): Promise<CommandResult> {
+	const log = deps.log ?? ((line: string) => console.error(line));
+	const { HostingHostRefusal, serveHosting } = await import(
+		"./hosting-host.js"
+	);
+	const port = deps.port ?? Number(flags.port ?? 8792);
+	let server: HostingServer;
+	try {
+		server = await (deps.serveHosting ?? serveHosting)({
+			cwd: flags.cwd,
+			env,
+			hoboHome:
+				deps.hoboHome ?? (flags.home ? flags.home : defaultHoboHome(env)),
+			host: deps.host ?? flags.host ?? "127.0.0.1",
+			port,
+			log,
+		});
+	} catch (error) {
+		if (error instanceof HostingHostRefusal)
+			return {
+				ok: false,
+				status: "refused",
+				code: error.code,
+				message: `hobo serve hosting: ${error.message}`,
+				remediation: [error.remediation],
+				data: { target: "hosting" },
+			};
+		throw error instanceof Error &&
+			"code" in error &&
+			error.code === "EADDRINUSE"
+			? portInUse(port)
+			: error;
+	}
+	const data = { url: server.url, port: server.port };
+	log(`hobo serve hosting: ${server.url} plan=/v1/ci/plan ready=/readyz`);
+	if (!(deps.once ?? flags.once === true))
+		await new Promise<void>((stopped) => {
+			const stop = () => {
+				process.removeListener("SIGINT", stop);
+				process.removeListener("SIGTERM", stop);
+				stopped();
+			};
+			process.once("SIGINT", stop);
+			process.once("SIGTERM", stop);
+		});
+	await server.close();
+	return {
+		ok: true,
+		code: "HOBO_SERVE_HOSTING_STOPPED",
+		message: `hobo serve hosting: stopped ${server.url}`,
+		data,
 	};
 }

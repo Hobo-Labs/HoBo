@@ -706,6 +706,56 @@ deployment is never limited or billed.
 `hostedCiPlan(billing)` gives the CI hooks the same plan and store. Without
 `billing` nothing is metered or limited. HoBo ships no plans or prices.
 
+### Run a metered host
+
+`hobo serve hosting [--port 8792] [--host 127.0.0.1] [--home <path>]` starts
+`createProductionYardRuntime` with billing and keeps its state in
+`<home>/hosting`. It reads these entries from the CD owner store once, at start.
+Restart it after you change one.
+
+| Entry | Value |
+| --- | --- |
+| `HOBO_HOSTING_HOST` | The host's settings, below |
+| `HOBO_HOSTING_PLAN_TOKEN` | Bearer token of the CI plan endpoint: 32 random bytes, base64url. The relay holds the same value |
+| `HOBO_HOSTING_TLS_KEY`, `HOBO_HOSTING_TLS_CERT` | PEM key and certificate for the origin's name |
+| `HOBO_BILLING_DATABASE_URL` | The billing store's PostgreSQL |
+
+```json
+{
+  "v": 1,
+  "tenant": "operator",
+  "origin": "https://plans.example.com",
+  "storage": [
+    { "tenantId": "acme", "resource": "db-1", "databaseUrlEntry": "ACME_DATABASE_URL" }
+  ]
+}
+```
+
+`tenant` is the operator's own hosting tenant. The host does not start when an
+entry is missing, the certificate does not cover the origin, or the billing
+database does not answer. SIGTERM finishes open requests, then stops.
+
+- **CI plans.** `/v1/ci/plan` answers the
+  [plan endpoint](../../packages/internal/ci/core/README.md#the-plan-endpoint) over
+  HTTPS, so a CI relay without a database can refuse, queue and meter work. Every
+  call needs the token and the origin's host name.
+- **Storage.** Each `storage` entry names one customer's own PostgreSQL database.
+  `databaseUrlEntry` is the store entry that holds its connection string. The host
+  reads `pg_database_size` once in each UTC hour and bills that hour as
+  `resource.storage` in `gb-month`: gigabytes of 1,000,000,000 bytes times the
+  hour's share of the month. An hour without a reading is not billed. A reading
+  the billing store did not accept is kept in memory and sent again every five
+  minutes, so a restart during a billing outage loses it. The customer's plan needs
+  a `resource.storage` meter, or the month cannot be closed.
+- **Deployments.** The command has no source of provider quotes or approved
+  deployment templates, so it refuses every deployment. A host that has them calls
+  `serveHosting` from `@hobo/cli` with its own `configureHosting`.
+- **Health.** `/healthz` answers while the process runs. `/readyz` answers 503
+  while the billing store does not.
+
+Web traffic that a hosted application sends is not measured yet, so it is not
+billed. CI egress is.
+
 `hobo broker billing --request <file>` operates that store. The file holds one
 JSON document with an `action`:
 

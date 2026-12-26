@@ -721,6 +721,9 @@ importers:
       '@hobo/data-neon':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/neon
+      '@hobo/data-postgres':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/postgres
       '@hobo/data-prisma-postgres':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/prisma-postgres
@@ -862,6 +865,9 @@ importers:
       oxc-transform:
         specifier: 0.162.0
         version: 0.162.0
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
       tar-stream:
         specifier: 3.3.0
         version: 3.3.0
@@ -902,9 +908,6 @@ importers:
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
-      '@hobo/data-postgres':
-        specifier: workspace:*
-        version: link:../../packages/internal/data/postgres
       '@hobo/economics-backend-routing':
         specifier: workspace:*
         version: link:../../packages/internal/economics/backend-routing
@@ -977,9 +980,6 @@ importers:
       jsdom:
         specifier: 26.1.0
         version: 26.1.0(supports-color@11.0.0)
-      pg:
-        specifier: 8.23.1
-        version: 8.23.1
       playwright:
         specifier: 1.62.1
         version: 1.62.1

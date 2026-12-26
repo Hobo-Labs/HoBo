@@ -15,6 +15,8 @@ export type CampEnvironmentType = string
 export type CampManagement = ("CAMP_MANAGEMENT_UNSPECIFIED" | "CAMP_MANAGEMENT_MANAGED" | "CAMP_MANAGEMENT_OBSERVE_ONLY")
 export type KubernetesName = string
 export type HoboRelayOrigin = string
+export type HostingName = string
+export type HostingStoreEntry = string
 export type ExpoReleaseDigest = string
 export type ExpoReleaseName = string
 export type ExpoReleaseId = string
@@ -82,6 +84,10 @@ HostingCredentialScopeChallenge?: HostingCredentialScopeChallenge
 HostingFinancialResourceBinding?: HostingFinancialResourceBinding
 HostingFinancialLifecycleEvidence?: HostingFinancialLifecycleEvidence
 HostingFinancialLiabilityEvidence?: HostingFinancialLiabilityEvidence
+HostingName?: HostingName
+HostingStoreEntry?: HostingStoreEntry
+HostingStorageDatabase?: HostingStorageDatabase
+HostingHost?: HostingHost
 ExpoReleaseDigest?: ExpoReleaseDigest
 ExpoReleaseName?: ExpoReleaseName
 ExpoReleaseId?: ExpoReleaseId
@@ -408,6 +414,17 @@ export interface HostingFinancialLiabilityEvidence {
 binding: HostingFinancialResourceBinding
 finalized?: boolean
 liabilityJson: string
+}
+export interface HostingStorageDatabase {
+databaseUrlEntry: HostingStoreEntry
+resource: HostingName
+tenantId: string
+}
+export interface HostingHost {
+origin: string
+storage: HostingStorageDatabase[]
+tenant: HostingName
+v: 1
 }
 export interface PublishedUpdatePin {
 manifestDigest: ExpoReleaseDigest

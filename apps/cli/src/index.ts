@@ -364,6 +364,12 @@ export {
 	type HostingFinancialResourceScope,
 	hostingFinancialEvidenceSigningPayload,
 } from "./hosting-financial-evidence.js";
+export {
+	type HostingHostInput,
+	HostingHostRefusal,
+	type HostingServer,
+	serveHosting,
+} from "./hosting-host.js";
 export { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 export {
 	createDurableHostingMutationScope,

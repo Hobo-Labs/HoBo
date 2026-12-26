@@ -1,0 +1,1 @@
+{"v":1,"tenant":"acme","origin":"https://plans.example.test","storage":[{"tenantId":"customer-1","resource":"db-1","databaseUrlEntry":"postgres://db.example.test/app"}]}

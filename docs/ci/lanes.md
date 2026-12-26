@@ -1148,8 +1148,8 @@ a runner that can start a gVisor sandbox. Only the `Fleet integration` workflow 
 ## CLI and tenant stores on PostgreSQL
 
 The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority,
-hosted tenant billing, the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
-and runs the CLI's three suites that need a server, and the tenant erasure and deployment quota suites of
+hosted tenant billing, the metered hosted host, the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
+and runs the CLI's four suites that need a server, and the tenant erasure and deployment quota suites of
 `tools/control-plane-integration`. Workspace shards skip them. The lane fails when a test is skipped. A merge group
 runs it only when it is validated as a refreshed pull request.
 

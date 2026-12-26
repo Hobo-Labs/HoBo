@@ -1,6 +1,6 @@
 {
-  "supported": 99,
-  "total": 108,
+  "supported": 103,
+  "total": 112,
   "definitions": [
     {
       "name": "Id",
@@ -600,6 +600,30 @@
           "via": "#HostingFinancialEvidenceClaims"
         }
       ]
+    },
+    {
+      "name": "HostingName",
+      "file": "hosting_host.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "HostingStoreEntry",
+      "file": "hosting_host.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "HostingStorageDatabase",
+      "file": "hosting_host.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "HostingHost",
+      "file": "hosting_host.cue",
+      "line": 12,
+      "supported": true
     },
     {
       "name": "ExpoReleaseDigest",
