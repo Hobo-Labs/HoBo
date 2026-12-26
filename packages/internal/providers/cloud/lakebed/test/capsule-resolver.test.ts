@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
 	matchTrafficRoutingOfferings,
+	parseResolveRequest,
 	parseTrafficRoutingProviderProfile,
 	type ResolveRequest,
 	ResolverError,
@@ -603,6 +604,7 @@ describe("PACT: capsule resolver and lakebed-deploy driver host", () => {
 			async deploy(input) {
 				const recorded = interaction("/deploy", state);
 				expect(input.artifactDigest).toBe(recorded.request.body.artifactDigest);
+				expect(input.ownerMark).toBe(recorded.request.body.ownerMark);
 				// SAFETY: the recorded /deploy body carries the program object.
 				const program = recorded.request.body.program as JsonObject;
 				expect(input.program).toMatchObject(program);
@@ -629,10 +631,17 @@ describe("PACT: capsule resolver and lakebed-deploy driver host", () => {
 			resolveCredential,
 		}).get(LAKEBED_CAPSULE_PRODUCT_ID);
 		const fx = world();
-		const created = await capsule?.reconcile(request(), fx.transport);
+		const { ref, desired, credentialRef } = request();
+		const owned = parseResolveRequest({
+			ref: { ...ref },
+			desired,
+			credentialRef,
+			owner: `sha256:${"a1".repeat(32)}`,
+		});
+		const created = await capsule?.reconcile(owned, fx.transport);
 		expect(created?.action).toBe("create");
-		await capsule?.delete(request({}, "shop-prod"), fx.transport);
-		const read = await capsule?.read?.(request({}, "shop-prod"), fx.transport);
+		await capsule?.delete(owned, fx.transport);
+		const read = await capsule?.read?.(owned, fx.transport);
 		expect(read?.outputs.lifecycleStatus).toBe("absent");
 	});
 });
