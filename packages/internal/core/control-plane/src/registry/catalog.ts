@@ -604,6 +604,7 @@ export function foldRegistryStream(
 			if (!isJsonString(providerId) || providerId.length === 0) continue;
 			if (version === undefined) approved.add(providerId);
 			else {
+				if (!checkCapabilityDecision(event.data).ok) continue;
 				const reviewed = current(providerId);
 				if (reviewed?.version === version) pinned.set(providerId, reviewed);
 			}
@@ -617,12 +618,17 @@ export function foldRegistryStream(
 		}
 	}
 	const serving = new Map(pinned);
-	for (const providerId of installed.keys()) {
+	for (const [providerId, definitions] of installed) {
 		const latest = current(providerId);
-		if (latest === undefined) continue;
-		if (approved.has(providerId)) serving.set(providerId, latest);
-		else if (pinned.get(providerId)?.version === latest.version)
+		if (approved.has(providerId)) {
+			// Legacy unversioned approvals can follow definition records alone.
+			serving.set(
+				providerId,
+				latest ?? capabilityVersion(definitions, { manifestIndexDigest: "" }),
+			);
+		} else if (latest && pinned.get(providerId)?.version === latest.version) {
 			approved.add(providerId);
+		}
 	}
 	return { installed, approved, serving };
 }
