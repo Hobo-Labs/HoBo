@@ -93,6 +93,9 @@ hobo trails plan
 hobo trails inspect <id>
 ```
 
+`contracts/pacts/trails-boundary.pact.json` records what the CLI reads from the
+runner. `test/trails-boundary.pact.test.ts` replays it.
+
 ## Principles
 
 1. Continuous identity = platform recipe, Matching/policy, dual fixtures — **no Trail authoring required**.

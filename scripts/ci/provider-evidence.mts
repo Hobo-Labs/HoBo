@@ -17,9 +17,11 @@ import {
 import { cueBinary } from "./dependency-advisories.mts";
 import {
 	type CitedSource,
+	providerSources,
 	readObservations,
 	type SourceFinding,
 	sourceFindings,
+	unofferedSources,
 } from "./evidence-observations.mts";
 import { attempt, reportVerdicts, type Verdict } from "./signal-issues.mts";
 
@@ -237,11 +239,16 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 		{
 			E1: await attempt(async () => {
 				const evidence = await readProviderEvidence();
+				const observations = readObservations(cueBinary(env));
+				const cited = citedSources(evidence);
 				return evidenceVerdict(
 					evidence,
 					await sourceFindings(
-						citedSources(evidence),
-						readObservations(cueBinary(env)),
+						[
+							...cited,
+							...unofferedSources(providerSources(), observations, cited),
+						],
+						observations,
 					),
 					now.getTime(),
 				);
