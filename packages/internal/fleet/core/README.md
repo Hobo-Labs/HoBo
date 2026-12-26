@@ -173,8 +173,6 @@ Trust record, member record, audit and stream sequences are compared as numbers 
   written by `test/client/client.pact.test.ts`) and
   `contracts/ephemeral-assignment-replica.pact.json` (the cache replica, replayed by
   `test/assignment/replica-pact.test.ts`).
-- **Contract snapshot:** `contracts/api.snapshot.d.ts`, checked by
-  `node scripts/dev/emit-fleet-contracts.mts --check`.
 - **Tests:** `test/<area>/` per subpath; `pnpm exec turbo run test --filter @hobo/fleet-core`.
   A run that selects no file fails. Integration tests live in the packages that
   implement these ports, so this one has no `test:integration` script.

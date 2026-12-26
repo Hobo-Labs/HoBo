@@ -6,7 +6,3 @@ side, and `@hobo/fleet-authority` from the server side.
 
 `ephemeral-assignment-replica.pact.json` holds what the cache replica of an
 assignment exchanges. The suites under `test/assignment/` replay it.
-
-`api.snapshot.d.ts`, when present, is the emitted declaration of the package's
-frozen entry points, written by `scripts/dev/emit-fleet-contracts.mts --write` and
-compared by `--check`; only the coordinator changes it.
