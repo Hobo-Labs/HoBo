@@ -54,7 +54,6 @@ export {
 export {
 	type ImageDigest,
 	type ImageRepository,
-	manifestPathFor,
 	type ParsedPinnedImageRef,
 	type PinnedImageRef,
 	parseImageDigest,
