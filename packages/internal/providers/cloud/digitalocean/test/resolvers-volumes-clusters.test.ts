@@ -80,6 +80,8 @@ function resolverFor(
 	return resolver;
 }
 
+const OWNER = `sha256:${"b".repeat(64)}`;
+
 function request(input: {
 	readonly productId: string;
 	readonly logicalId: string;
@@ -93,6 +95,7 @@ function request(input: {
 		},
 		desired: input.desired ?? {},
 		credentialRef: CREDENTIAL_REF,
+		owner: OWNER,
 	});
 }
 

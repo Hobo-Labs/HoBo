@@ -1,27 +1,60 @@
 {
-	"consumer": {"name":"HoboDigitalOceanResolvers"},
-	"provider": {"name":"DigitalOceanApiV2"},
+	"consumer": {
+		"name": "HoboDigitalOceanResolvers"
+	},
+	"provider": {
+		"name": "DigitalOceanApiV2"
+	},
 	"interactions": [
 		{
 			"description": "databases absent: list databases, none exist",
 			"request": {
 				"method": "GET",
 				"path": "/v2/databases?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"databases":[],"links":{},"meta":{"total":0}}}
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"databases": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
 		},
 		{
 			"description": "databases absent: create the ledger postgres cluster",
 			"request": {
 				"method": "POST",
 				"path": "/v2/databases",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"name":"ledger","engine":"pg","region":"nyc3","size":"db-s-1vcpu-1gb"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "ledger",
+					"engine": "pg",
+					"region": "nyc3",
+					"size": "db-s-1vcpu-1gb",
+					"tags": [
+						"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					]
+				}
 			},
 			"response": {
 				"status": 201,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"database": {
 						"id": "9cc10173-e9ea-4176-9dbc-a4cee4c4ff30",
@@ -41,7 +74,10 @@
 							"user": "doadmin",
 							"password": "SUPERSECRETPASSWORD",
 							"ssl": true
-						}
+						},
+						"tags": [
+							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						]
 					}
 				}
 			}
@@ -51,12 +87,25 @@
 			"request": {
 				"method": "POST",
 				"path": "/v2/databases",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"name":"hot","engine":"valkey","region":"nyc3"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hot",
+					"engine": "valkey",
+					"region": "nyc3",
+					"tags": [
+						"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					]
+				}
 			},
 			"response": {
 				"status": 201,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"database": {
 						"id": "b2f1c7d4-0a3e-4c58-9f61-7d2e8a4b5c13",
@@ -76,7 +125,10 @@
 							"user": "doadmin",
 							"password": "SUPERSECRETPASSWORD",
 							"ssl": true
-						}
+						},
+						"tags": [
+							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						]
 					}
 				}
 			}
@@ -86,11 +138,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/databases?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"databases": [
 						{
@@ -111,11 +168,16 @@
 								"user": "doadmin",
 								"password": "SUPERSECRETPASSWORD",
 								"ssl": true
-							}
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -124,11 +186,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/databases/9cc10173-e9ea-4176-9dbc-a4cee4c4ff30",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"database": {
 						"id": "9cc10173-e9ea-4176-9dbc-a4cee4c4ff30",
@@ -148,7 +215,10 @@
 							"user": "doadmin",
 							"password": "SUPERSECRETPASSWORD",
 							"ssl": true
-						}
+						},
+						"tags": [
+							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						]
 					}
 				}
 			}
@@ -158,11 +228,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/databases?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"databases": [
 						{
@@ -184,11 +259,16 @@
 								"password": "SUPERSECRETPASSWORD",
 								"ssl": true
 							},
-							"created_at": "2026-08-01T09:00:00Z"
+							"created_at": "2026-08-01T09:00:00Z",
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -197,39 +277,73 @@
 			"request": {
 				"method": "PUT",
 				"path": "/v2/databases/4f6d8a2e-6c9b-4b1e-9a51-1f3c2d7e8b90/resize",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"size":"db-s-2vcpu-4gb","num_nodes":1}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"size": "db-s-2vcpu-4gb",
+					"num_nodes": 1
+				}
 			},
-			"response": {"status":202}
+			"response": {
+				"status": 202
+			}
 		},
 		{
 			"description": "databases hold the ledger cluster online: destroy the ledger cluster",
 			"request": {
 				"method": "DELETE",
 				"path": "/v2/databases/4f6d8a2e-6c9b-4b1e-9a51-1f3c2d7e8b90",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":204}
+			"response": {
+				"status": 204
+			}
 		},
 		{
 			"description": "databases hold the ledger cluster online: list databases after the destroy",
 			"request": {
 				"method": "GET",
 				"path": "/v2/databases?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"databases":[],"links":{},"meta":{"total":0}}}
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"databases": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
 		},
 		{
 			"description": "databases hold the ledger cluster in ams3: list databases",
 			"request": {
 				"method": "GET",
 				"path": "/v2/databases?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"databases": [
 						{
@@ -250,11 +364,16 @@
 								"user": "doadmin",
 								"password": "SUPERSECRETPASSWORD",
 								"ssl": true
-							}
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -263,11 +382,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/databases?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"databases": [
 						{
@@ -312,7 +436,9 @@
 						}
 					],
 					"links": {},
-					"meta": {"total":2}
+					"meta": {
+						"total": 2
+					}
 				}
 			}
 		},
@@ -321,11 +447,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/databases?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"databases": [
 						{
@@ -1929,8 +2060,14 @@
 							"status": "online"
 						}
 					],
-					"links": {"pages":{"next":"https://api.digitalocean.com/v2/databases?page=2&per_page=200"}},
-					"meta": {"total":600}
+					"links": {
+						"pages": {
+							"next": "https://api.digitalocean.com/v2/databases?page=2&per_page=200"
+						}
+					},
+					"meta": {
+						"total": 600
+					}
 				}
 			}
 		},
@@ -1939,11 +2076,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/databases?page=2&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"databases": [
 						{
@@ -3547,8 +3689,14 @@
 							"status": "online"
 						}
 					],
-					"links": {"pages":{"next":"https://api.digitalocean.com/v2/databases?page=3&per_page=200"}},
-					"meta": {"total":600}
+					"links": {
+						"pages": {
+							"next": "https://api.digitalocean.com/v2/databases?page=3&per_page=200"
+						}
+					},
+					"meta": {
+						"total": 600
+					}
 				}
 			}
 		},
@@ -3557,21 +3705,48 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/databases?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"databases":[],"links":{},"meta":{"total":0}}}
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"databases": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
 		},
 		{
 			"description": "databases refuse the ledger create: create the ledger postgres cluster is rejected",
 			"request": {
 				"method": "POST",
 				"path": "/v2/databases",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"name":"ledger","engine":"pg"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "ledger",
+					"engine": "pg",
+					"tags": [
+						"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					]
+				}
 			},
 			"response": {
 				"status": 422,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"id": "unprocessable_entity",
 					"message": "request abcdefghij0123456789ABCDEFGHIJ0123456789 was rejected",
@@ -3584,32 +3759,76 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[],"links":{},"meta":{"total":0}}}
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"droplets": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
 		},
 		{
 			"description": "droplets absent: create the edge-1 droplet",
 			"request": {
 				"method": "POST",
 				"path": "/v2/droplets",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"name":"edge-1","region":"nyc3","size":"s-1vcpu-1gb","image":"ubuntu-24-04-x64"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "edge-1",
+					"region": "nyc3",
+					"size": "s-1vcpu-1gb",
+					"image": "ubuntu-24-04-x64",
+					"tags": [
+						"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					]
+				}
 			},
 			"response": {
 				"status": 202,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplet": {
 						"id": 3164444,
 						"name": "edge-1",
 						"status": "new",
 						"size_slug": "s-1vcpu-1gb",
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"networks": {"v4":[]},
-						"tags": []
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"networks": {
+							"v4": []
+						},
+						"tags": [
+							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						]
 					},
-					"links": {"actions":[{"id":7515,"rel":"create","href":"https://api.digitalocean.com/v2/actions/7515?droplet=3164444"}]}
+					"links": {
+						"actions": [
+							{
+								"id": 7515,
+								"rel": "create",
+								"href": "https://api.digitalocean.com/v2/actions/7515?droplet=3164444"
+							}
+						]
+					}
 				}
 			}
 		},
@@ -3618,11 +3837,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplets": [
 						{
@@ -3630,13 +3854,22 @@
 							"name": "edge-1",
 							"status": "new",
 							"size_slug": "s-1vcpu-1gb",
-							"region": {"slug":"nyc3","name":"New York 3"},
-							"networks": {"v4":[]},
-							"tags": []
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"networks": {
+								"v4": []
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -3645,11 +3878,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplets": [
 						{
@@ -3657,13 +3895,29 @@
 							"name": "edge-1",
 							"status": "active",
 							"size_slug": "s-1vcpu-1gb",
-							"region": {"slug":"nyc3","name":"New York 3"},
-							"networks": {"v4":[{"ip_address":"203.0.113.7","netmask":"255.255.240.0","gateway":"203.0.113.1","type":"public"}]},
-							"tags": []
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"networks": {
+								"v4": [
+									{
+										"ip_address": "203.0.113.7",
+										"netmask": "255.255.240.0",
+										"gateway": "203.0.113.1",
+										"type": "public"
+									}
+								]
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -3672,16 +3926,35 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[],"links":{},"meta":{"total":0}}}
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"droplets": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
 		},
 		{
 			"description": "droplets absent before a tagged api create: create the api droplet with hosting marker tags",
 			"request": {
 				"method": "POST",
 				"path": "/v2/droplets",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
 				"body": {
 					"name": "api",
 					"region": "nyc3",
@@ -3695,21 +3968,36 @@
 			},
 			"response": {
 				"status": 202,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplet": {
 						"id": 17,
 						"name": "api",
 						"status": "new",
 						"size_slug": "s-1vcpu-1gb",
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"networks": {"v4":[]},
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"networks": {
+							"v4": []
+						},
 						"tags": [
 							"hobo-artifact:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 						]
 					},
-					"links": {"actions":[{"id":7515,"rel":"create","href":"https://api.digitalocean.com/v2/actions/7515?droplet=17"}]}
+					"links": {
+						"actions": [
+							{
+								"id": 7515,
+								"rel": "create",
+								"href": "https://api.digitalocean.com/v2/actions/7515?droplet=17"
+							}
+						]
+					}
 				}
 			}
 		},
@@ -3718,19 +4006,29 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets/17",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplet": {
 						"id": 17,
 						"name": "api",
 						"status": "active",
 						"size_slug": "s-1vcpu-1gb",
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"networks": {"v4":[]},
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"networks": {
+							"v4": []
+						},
 						"tags": [
 							"hobo-artifact:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -3744,19 +4042,29 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets/17",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplet": {
 						"id": 17,
 						"name": "api",
 						"status": "active",
 						"size_slug": "s-1vcpu-1gb",
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"networks": {"v4":[]},
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"networks": {
+							"v4": []
+						},
 						"tags": []
 					}
 				}
@@ -3767,20 +4075,32 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets/17",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplet": {
 						"id": 17,
 						"name": "renamed",
 						"status": "active",
 						"size_slug": "s-1vcpu-1gb",
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"networks": {"v4":[]},
-						"tags": []
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"networks": {
+							"v4": []
+						},
+						"tags": [
+							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						]
 					}
 				}
 			}
@@ -3790,21 +4110,34 @@
 			"request": {
 				"method": "DELETE",
 				"path": "/v2/droplets/17",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":204}
+			"response": {
+				"status": 204
+			}
 		},
 		{
 			"description": "droplet 17 is gone: read droplet 17",
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets/17",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 404,
-				"headers": {"content-type":"application/json"},
-				"body": {"id":"not_found","message":"The resource you were accessing could not be found."}
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "not_found",
+					"message": "The resource you were accessing could not be found."
+				}
 			}
 		},
 		{
@@ -3812,20 +4145,32 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets/17",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplet": {
 						"id": 17,
 						"name": "api",
 						"status": "new",
 						"size_slug": "s-1vcpu-1gb",
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"networks": {"v4":[]},
-						"tags": []
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"networks": {
+							"v4": []
+						},
+						"tags": [
+							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						]
 					}
 				}
 			}
@@ -3835,20 +4180,32 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets/17",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplet": {
 						"id": 17,
 						"name": "api",
 						"status": "active",
 						"size_slug": "s-1vcpu-1gb",
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"networks": {"v4":[]},
-						"tags": []
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"networks": {
+							"v4": []
+						},
+						"tags": [
+							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						]
 					}
 				}
 			}
@@ -3858,20 +4215,32 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets/17",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplet": {
 						"id": 17,
 						"name": "api",
 						"status": "off",
 						"size_slug": "s-1vcpu-1gb",
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"networks": {"v4":[]},
-						"tags": []
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"networks": {
+							"v4": []
+						},
+						"tags": [
+							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						]
 					}
 				}
 			}
@@ -3881,20 +4250,32 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets/17",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplet": {
 						"id": 17,
 						"name": "api",
 						"status": "archive",
 						"size_slug": "s-1vcpu-1gb",
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"networks": {"v4":[]},
-						"tags": []
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"networks": {
+							"v4": []
+						},
+						"tags": [
+							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						]
 					}
 				}
 			}
@@ -3904,244 +4285,1129 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/droplets?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"droplets": [
-						{"id":1,"name":"api","status":"active"},
-						{"id":2,"name":"other-1","status":"active"},
-						{"id":3,"name":"other-2","status":"active"},
-						{"id":4,"name":"other-3","status":"active"},
-						{"id":5,"name":"other-4","status":"active"},
-						{"id":6,"name":"other-5","status":"active"},
-						{"id":7,"name":"other-6","status":"active"},
-						{"id":8,"name":"other-7","status":"active"},
-						{"id":9,"name":"other-8","status":"active"},
-						{"id":10,"name":"other-9","status":"active"},
-						{"id":11,"name":"other-10","status":"active"},
-						{"id":12,"name":"other-11","status":"active"},
-						{"id":13,"name":"other-12","status":"active"},
-						{"id":14,"name":"other-13","status":"active"},
-						{"id":15,"name":"other-14","status":"active"},
-						{"id":16,"name":"other-15","status":"active"},
-						{"id":17,"name":"other-16","status":"active"},
-						{"id":18,"name":"other-17","status":"active"},
-						{"id":19,"name":"other-18","status":"active"},
-						{"id":20,"name":"other-19","status":"active"},
-						{"id":21,"name":"other-20","status":"active"},
-						{"id":22,"name":"other-21","status":"active"},
-						{"id":23,"name":"other-22","status":"active"},
-						{"id":24,"name":"other-23","status":"active"},
-						{"id":25,"name":"other-24","status":"active"},
-						{"id":26,"name":"other-25","status":"active"},
-						{"id":27,"name":"other-26","status":"active"},
-						{"id":28,"name":"other-27","status":"active"},
-						{"id":29,"name":"other-28","status":"active"},
-						{"id":30,"name":"other-29","status":"active"},
-						{"id":31,"name":"other-30","status":"active"},
-						{"id":32,"name":"other-31","status":"active"},
-						{"id":33,"name":"other-32","status":"active"},
-						{"id":34,"name":"other-33","status":"active"},
-						{"id":35,"name":"other-34","status":"active"},
-						{"id":36,"name":"other-35","status":"active"},
-						{"id":37,"name":"other-36","status":"active"},
-						{"id":38,"name":"other-37","status":"active"},
-						{"id":39,"name":"other-38","status":"active"},
-						{"id":40,"name":"other-39","status":"active"},
-						{"id":41,"name":"other-40","status":"active"},
-						{"id":42,"name":"other-41","status":"active"},
-						{"id":43,"name":"other-42","status":"active"},
-						{"id":44,"name":"other-43","status":"active"},
-						{"id":45,"name":"other-44","status":"active"},
-						{"id":46,"name":"other-45","status":"active"},
-						{"id":47,"name":"other-46","status":"active"},
-						{"id":48,"name":"other-47","status":"active"},
-						{"id":49,"name":"other-48","status":"active"},
-						{"id":50,"name":"other-49","status":"active"},
-						{"id":51,"name":"other-50","status":"active"},
-						{"id":52,"name":"other-51","status":"active"},
-						{"id":53,"name":"other-52","status":"active"},
-						{"id":54,"name":"other-53","status":"active"},
-						{"id":55,"name":"other-54","status":"active"},
-						{"id":56,"name":"other-55","status":"active"},
-						{"id":57,"name":"other-56","status":"active"},
-						{"id":58,"name":"other-57","status":"active"},
-						{"id":59,"name":"other-58","status":"active"},
-						{"id":60,"name":"other-59","status":"active"},
-						{"id":61,"name":"other-60","status":"active"},
-						{"id":62,"name":"other-61","status":"active"},
-						{"id":63,"name":"other-62","status":"active"},
-						{"id":64,"name":"other-63","status":"active"},
-						{"id":65,"name":"other-64","status":"active"},
-						{"id":66,"name":"other-65","status":"active"},
-						{"id":67,"name":"other-66","status":"active"},
-						{"id":68,"name":"other-67","status":"active"},
-						{"id":69,"name":"other-68","status":"active"},
-						{"id":70,"name":"other-69","status":"active"},
-						{"id":71,"name":"other-70","status":"active"},
-						{"id":72,"name":"other-71","status":"active"},
-						{"id":73,"name":"other-72","status":"active"},
-						{"id":74,"name":"other-73","status":"active"},
-						{"id":75,"name":"other-74","status":"active"},
-						{"id":76,"name":"other-75","status":"active"},
-						{"id":77,"name":"other-76","status":"active"},
-						{"id":78,"name":"other-77","status":"active"},
-						{"id":79,"name":"other-78","status":"active"},
-						{"id":80,"name":"other-79","status":"active"},
-						{"id":81,"name":"other-80","status":"active"},
-						{"id":82,"name":"other-81","status":"active"},
-						{"id":83,"name":"other-82","status":"active"},
-						{"id":84,"name":"other-83","status":"active"},
-						{"id":85,"name":"other-84","status":"active"},
-						{"id":86,"name":"other-85","status":"active"},
-						{"id":87,"name":"other-86","status":"active"},
-						{"id":88,"name":"other-87","status":"active"},
-						{"id":89,"name":"other-88","status":"active"},
-						{"id":90,"name":"other-89","status":"active"},
-						{"id":91,"name":"other-90","status":"active"},
-						{"id":92,"name":"other-91","status":"active"},
-						{"id":93,"name":"other-92","status":"active"},
-						{"id":94,"name":"other-93","status":"active"},
-						{"id":95,"name":"other-94","status":"active"},
-						{"id":96,"name":"other-95","status":"active"},
-						{"id":97,"name":"other-96","status":"active"},
-						{"id":98,"name":"other-97","status":"active"},
-						{"id":99,"name":"other-98","status":"active"},
-						{"id":100,"name":"other-99","status":"active"},
-						{"id":101,"name":"other-100","status":"active"},
-						{"id":102,"name":"other-101","status":"active"},
-						{"id":103,"name":"other-102","status":"active"},
-						{"id":104,"name":"other-103","status":"active"},
-						{"id":105,"name":"other-104","status":"active"},
-						{"id":106,"name":"other-105","status":"active"},
-						{"id":107,"name":"other-106","status":"active"},
-						{"id":108,"name":"other-107","status":"active"},
-						{"id":109,"name":"other-108","status":"active"},
-						{"id":110,"name":"other-109","status":"active"},
-						{"id":111,"name":"other-110","status":"active"},
-						{"id":112,"name":"other-111","status":"active"},
-						{"id":113,"name":"other-112","status":"active"},
-						{"id":114,"name":"other-113","status":"active"},
-						{"id":115,"name":"other-114","status":"active"},
-						{"id":116,"name":"other-115","status":"active"},
-						{"id":117,"name":"other-116","status":"active"},
-						{"id":118,"name":"other-117","status":"active"},
-						{"id":119,"name":"other-118","status":"active"},
-						{"id":120,"name":"other-119","status":"active"},
-						{"id":121,"name":"other-120","status":"active"},
-						{"id":122,"name":"other-121","status":"active"},
-						{"id":123,"name":"other-122","status":"active"},
-						{"id":124,"name":"other-123","status":"active"},
-						{"id":125,"name":"other-124","status":"active"},
-						{"id":126,"name":"other-125","status":"active"},
-						{"id":127,"name":"other-126","status":"active"},
-						{"id":128,"name":"other-127","status":"active"},
-						{"id":129,"name":"other-128","status":"active"},
-						{"id":130,"name":"other-129","status":"active"},
-						{"id":131,"name":"other-130","status":"active"},
-						{"id":132,"name":"other-131","status":"active"},
-						{"id":133,"name":"other-132","status":"active"},
-						{"id":134,"name":"other-133","status":"active"},
-						{"id":135,"name":"other-134","status":"active"},
-						{"id":136,"name":"other-135","status":"active"},
-						{"id":137,"name":"other-136","status":"active"},
-						{"id":138,"name":"other-137","status":"active"},
-						{"id":139,"name":"other-138","status":"active"},
-						{"id":140,"name":"other-139","status":"active"},
-						{"id":141,"name":"other-140","status":"active"},
-						{"id":142,"name":"other-141","status":"active"},
-						{"id":143,"name":"other-142","status":"active"},
-						{"id":144,"name":"other-143","status":"active"},
-						{"id":145,"name":"other-144","status":"active"},
-						{"id":146,"name":"other-145","status":"active"},
-						{"id":147,"name":"other-146","status":"active"},
-						{"id":148,"name":"other-147","status":"active"},
-						{"id":149,"name":"other-148","status":"active"},
-						{"id":150,"name":"other-149","status":"active"},
-						{"id":151,"name":"other-150","status":"active"},
-						{"id":152,"name":"other-151","status":"active"},
-						{"id":153,"name":"other-152","status":"active"},
-						{"id":154,"name":"other-153","status":"active"},
-						{"id":155,"name":"other-154","status":"active"},
-						{"id":156,"name":"other-155","status":"active"},
-						{"id":157,"name":"other-156","status":"active"},
-						{"id":158,"name":"other-157","status":"active"},
-						{"id":159,"name":"other-158","status":"active"},
-						{"id":160,"name":"other-159","status":"active"},
-						{"id":161,"name":"other-160","status":"active"},
-						{"id":162,"name":"other-161","status":"active"},
-						{"id":163,"name":"other-162","status":"active"},
-						{"id":164,"name":"other-163","status":"active"},
-						{"id":165,"name":"other-164","status":"active"},
-						{"id":166,"name":"other-165","status":"active"},
-						{"id":167,"name":"other-166","status":"active"},
-						{"id":168,"name":"other-167","status":"active"},
-						{"id":169,"name":"other-168","status":"active"},
-						{"id":170,"name":"other-169","status":"active"},
-						{"id":171,"name":"other-170","status":"active"},
-						{"id":172,"name":"other-171","status":"active"},
-						{"id":173,"name":"other-172","status":"active"},
-						{"id":174,"name":"other-173","status":"active"},
-						{"id":175,"name":"other-174","status":"active"},
-						{"id":176,"name":"other-175","status":"active"},
-						{"id":177,"name":"other-176","status":"active"},
-						{"id":178,"name":"other-177","status":"active"},
-						{"id":179,"name":"other-178","status":"active"},
-						{"id":180,"name":"other-179","status":"active"},
-						{"id":181,"name":"other-180","status":"active"},
-						{"id":182,"name":"other-181","status":"active"},
-						{"id":183,"name":"other-182","status":"active"},
-						{"id":184,"name":"other-183","status":"active"},
-						{"id":185,"name":"other-184","status":"active"},
-						{"id":186,"name":"other-185","status":"active"},
-						{"id":187,"name":"other-186","status":"active"},
-						{"id":188,"name":"other-187","status":"active"},
-						{"id":189,"name":"other-188","status":"active"},
-						{"id":190,"name":"other-189","status":"active"},
-						{"id":191,"name":"other-190","status":"active"},
-						{"id":192,"name":"other-191","status":"active"},
-						{"id":193,"name":"other-192","status":"active"},
-						{"id":194,"name":"other-193","status":"active"},
-						{"id":195,"name":"other-194","status":"active"},
-						{"id":196,"name":"other-195","status":"active"},
-						{"id":197,"name":"other-196","status":"active"},
-						{"id":198,"name":"other-197","status":"active"},
-						{"id":199,"name":"other-198","status":"active"},
-						{"id":200,"name":"other-199","status":"active"}
+						{
+							"id": 1,
+							"name": "api",
+							"status": "active"
+						},
+						{
+							"id": 2,
+							"name": "other-1",
+							"status": "active"
+						},
+						{
+							"id": 3,
+							"name": "other-2",
+							"status": "active"
+						},
+						{
+							"id": 4,
+							"name": "other-3",
+							"status": "active"
+						},
+						{
+							"id": 5,
+							"name": "other-4",
+							"status": "active"
+						},
+						{
+							"id": 6,
+							"name": "other-5",
+							"status": "active"
+						},
+						{
+							"id": 7,
+							"name": "other-6",
+							"status": "active"
+						},
+						{
+							"id": 8,
+							"name": "other-7",
+							"status": "active"
+						},
+						{
+							"id": 9,
+							"name": "other-8",
+							"status": "active"
+						},
+						{
+							"id": 10,
+							"name": "other-9",
+							"status": "active"
+						},
+						{
+							"id": 11,
+							"name": "other-10",
+							"status": "active"
+						},
+						{
+							"id": 12,
+							"name": "other-11",
+							"status": "active"
+						},
+						{
+							"id": 13,
+							"name": "other-12",
+							"status": "active"
+						},
+						{
+							"id": 14,
+							"name": "other-13",
+							"status": "active"
+						},
+						{
+							"id": 15,
+							"name": "other-14",
+							"status": "active"
+						},
+						{
+							"id": 16,
+							"name": "other-15",
+							"status": "active"
+						},
+						{
+							"id": 17,
+							"name": "other-16",
+							"status": "active"
+						},
+						{
+							"id": 18,
+							"name": "other-17",
+							"status": "active"
+						},
+						{
+							"id": 19,
+							"name": "other-18",
+							"status": "active"
+						},
+						{
+							"id": 20,
+							"name": "other-19",
+							"status": "active"
+						},
+						{
+							"id": 21,
+							"name": "other-20",
+							"status": "active"
+						},
+						{
+							"id": 22,
+							"name": "other-21",
+							"status": "active"
+						},
+						{
+							"id": 23,
+							"name": "other-22",
+							"status": "active"
+						},
+						{
+							"id": 24,
+							"name": "other-23",
+							"status": "active"
+						},
+						{
+							"id": 25,
+							"name": "other-24",
+							"status": "active"
+						},
+						{
+							"id": 26,
+							"name": "other-25",
+							"status": "active"
+						},
+						{
+							"id": 27,
+							"name": "other-26",
+							"status": "active"
+						},
+						{
+							"id": 28,
+							"name": "other-27",
+							"status": "active"
+						},
+						{
+							"id": 29,
+							"name": "other-28",
+							"status": "active"
+						},
+						{
+							"id": 30,
+							"name": "other-29",
+							"status": "active"
+						},
+						{
+							"id": 31,
+							"name": "other-30",
+							"status": "active"
+						},
+						{
+							"id": 32,
+							"name": "other-31",
+							"status": "active"
+						},
+						{
+							"id": 33,
+							"name": "other-32",
+							"status": "active"
+						},
+						{
+							"id": 34,
+							"name": "other-33",
+							"status": "active"
+						},
+						{
+							"id": 35,
+							"name": "other-34",
+							"status": "active"
+						},
+						{
+							"id": 36,
+							"name": "other-35",
+							"status": "active"
+						},
+						{
+							"id": 37,
+							"name": "other-36",
+							"status": "active"
+						},
+						{
+							"id": 38,
+							"name": "other-37",
+							"status": "active"
+						},
+						{
+							"id": 39,
+							"name": "other-38",
+							"status": "active"
+						},
+						{
+							"id": 40,
+							"name": "other-39",
+							"status": "active"
+						},
+						{
+							"id": 41,
+							"name": "other-40",
+							"status": "active"
+						},
+						{
+							"id": 42,
+							"name": "other-41",
+							"status": "active"
+						},
+						{
+							"id": 43,
+							"name": "other-42",
+							"status": "active"
+						},
+						{
+							"id": 44,
+							"name": "other-43",
+							"status": "active"
+						},
+						{
+							"id": 45,
+							"name": "other-44",
+							"status": "active"
+						},
+						{
+							"id": 46,
+							"name": "other-45",
+							"status": "active"
+						},
+						{
+							"id": 47,
+							"name": "other-46",
+							"status": "active"
+						},
+						{
+							"id": 48,
+							"name": "other-47",
+							"status": "active"
+						},
+						{
+							"id": 49,
+							"name": "other-48",
+							"status": "active"
+						},
+						{
+							"id": 50,
+							"name": "other-49",
+							"status": "active"
+						},
+						{
+							"id": 51,
+							"name": "other-50",
+							"status": "active"
+						},
+						{
+							"id": 52,
+							"name": "other-51",
+							"status": "active"
+						},
+						{
+							"id": 53,
+							"name": "other-52",
+							"status": "active"
+						},
+						{
+							"id": 54,
+							"name": "other-53",
+							"status": "active"
+						},
+						{
+							"id": 55,
+							"name": "other-54",
+							"status": "active"
+						},
+						{
+							"id": 56,
+							"name": "other-55",
+							"status": "active"
+						},
+						{
+							"id": 57,
+							"name": "other-56",
+							"status": "active"
+						},
+						{
+							"id": 58,
+							"name": "other-57",
+							"status": "active"
+						},
+						{
+							"id": 59,
+							"name": "other-58",
+							"status": "active"
+						},
+						{
+							"id": 60,
+							"name": "other-59",
+							"status": "active"
+						},
+						{
+							"id": 61,
+							"name": "other-60",
+							"status": "active"
+						},
+						{
+							"id": 62,
+							"name": "other-61",
+							"status": "active"
+						},
+						{
+							"id": 63,
+							"name": "other-62",
+							"status": "active"
+						},
+						{
+							"id": 64,
+							"name": "other-63",
+							"status": "active"
+						},
+						{
+							"id": 65,
+							"name": "other-64",
+							"status": "active"
+						},
+						{
+							"id": 66,
+							"name": "other-65",
+							"status": "active"
+						},
+						{
+							"id": 67,
+							"name": "other-66",
+							"status": "active"
+						},
+						{
+							"id": 68,
+							"name": "other-67",
+							"status": "active"
+						},
+						{
+							"id": 69,
+							"name": "other-68",
+							"status": "active"
+						},
+						{
+							"id": 70,
+							"name": "other-69",
+							"status": "active"
+						},
+						{
+							"id": 71,
+							"name": "other-70",
+							"status": "active"
+						},
+						{
+							"id": 72,
+							"name": "other-71",
+							"status": "active"
+						},
+						{
+							"id": 73,
+							"name": "other-72",
+							"status": "active"
+						},
+						{
+							"id": 74,
+							"name": "other-73",
+							"status": "active"
+						},
+						{
+							"id": 75,
+							"name": "other-74",
+							"status": "active"
+						},
+						{
+							"id": 76,
+							"name": "other-75",
+							"status": "active"
+						},
+						{
+							"id": 77,
+							"name": "other-76",
+							"status": "active"
+						},
+						{
+							"id": 78,
+							"name": "other-77",
+							"status": "active"
+						},
+						{
+							"id": 79,
+							"name": "other-78",
+							"status": "active"
+						},
+						{
+							"id": 80,
+							"name": "other-79",
+							"status": "active"
+						},
+						{
+							"id": 81,
+							"name": "other-80",
+							"status": "active"
+						},
+						{
+							"id": 82,
+							"name": "other-81",
+							"status": "active"
+						},
+						{
+							"id": 83,
+							"name": "other-82",
+							"status": "active"
+						},
+						{
+							"id": 84,
+							"name": "other-83",
+							"status": "active"
+						},
+						{
+							"id": 85,
+							"name": "other-84",
+							"status": "active"
+						},
+						{
+							"id": 86,
+							"name": "other-85",
+							"status": "active"
+						},
+						{
+							"id": 87,
+							"name": "other-86",
+							"status": "active"
+						},
+						{
+							"id": 88,
+							"name": "other-87",
+							"status": "active"
+						},
+						{
+							"id": 89,
+							"name": "other-88",
+							"status": "active"
+						},
+						{
+							"id": 90,
+							"name": "other-89",
+							"status": "active"
+						},
+						{
+							"id": 91,
+							"name": "other-90",
+							"status": "active"
+						},
+						{
+							"id": 92,
+							"name": "other-91",
+							"status": "active"
+						},
+						{
+							"id": 93,
+							"name": "other-92",
+							"status": "active"
+						},
+						{
+							"id": 94,
+							"name": "other-93",
+							"status": "active"
+						},
+						{
+							"id": 95,
+							"name": "other-94",
+							"status": "active"
+						},
+						{
+							"id": 96,
+							"name": "other-95",
+							"status": "active"
+						},
+						{
+							"id": 97,
+							"name": "other-96",
+							"status": "active"
+						},
+						{
+							"id": 98,
+							"name": "other-97",
+							"status": "active"
+						},
+						{
+							"id": 99,
+							"name": "other-98",
+							"status": "active"
+						},
+						{
+							"id": 100,
+							"name": "other-99",
+							"status": "active"
+						},
+						{
+							"id": 101,
+							"name": "other-100",
+							"status": "active"
+						},
+						{
+							"id": 102,
+							"name": "other-101",
+							"status": "active"
+						},
+						{
+							"id": 103,
+							"name": "other-102",
+							"status": "active"
+						},
+						{
+							"id": 104,
+							"name": "other-103",
+							"status": "active"
+						},
+						{
+							"id": 105,
+							"name": "other-104",
+							"status": "active"
+						},
+						{
+							"id": 106,
+							"name": "other-105",
+							"status": "active"
+						},
+						{
+							"id": 107,
+							"name": "other-106",
+							"status": "active"
+						},
+						{
+							"id": 108,
+							"name": "other-107",
+							"status": "active"
+						},
+						{
+							"id": 109,
+							"name": "other-108",
+							"status": "active"
+						},
+						{
+							"id": 110,
+							"name": "other-109",
+							"status": "active"
+						},
+						{
+							"id": 111,
+							"name": "other-110",
+							"status": "active"
+						},
+						{
+							"id": 112,
+							"name": "other-111",
+							"status": "active"
+						},
+						{
+							"id": 113,
+							"name": "other-112",
+							"status": "active"
+						},
+						{
+							"id": 114,
+							"name": "other-113",
+							"status": "active"
+						},
+						{
+							"id": 115,
+							"name": "other-114",
+							"status": "active"
+						},
+						{
+							"id": 116,
+							"name": "other-115",
+							"status": "active"
+						},
+						{
+							"id": 117,
+							"name": "other-116",
+							"status": "active"
+						},
+						{
+							"id": 118,
+							"name": "other-117",
+							"status": "active"
+						},
+						{
+							"id": 119,
+							"name": "other-118",
+							"status": "active"
+						},
+						{
+							"id": 120,
+							"name": "other-119",
+							"status": "active"
+						},
+						{
+							"id": 121,
+							"name": "other-120",
+							"status": "active"
+						},
+						{
+							"id": 122,
+							"name": "other-121",
+							"status": "active"
+						},
+						{
+							"id": 123,
+							"name": "other-122",
+							"status": "active"
+						},
+						{
+							"id": 124,
+							"name": "other-123",
+							"status": "active"
+						},
+						{
+							"id": 125,
+							"name": "other-124",
+							"status": "active"
+						},
+						{
+							"id": 126,
+							"name": "other-125",
+							"status": "active"
+						},
+						{
+							"id": 127,
+							"name": "other-126",
+							"status": "active"
+						},
+						{
+							"id": 128,
+							"name": "other-127",
+							"status": "active"
+						},
+						{
+							"id": 129,
+							"name": "other-128",
+							"status": "active"
+						},
+						{
+							"id": 130,
+							"name": "other-129",
+							"status": "active"
+						},
+						{
+							"id": 131,
+							"name": "other-130",
+							"status": "active"
+						},
+						{
+							"id": 132,
+							"name": "other-131",
+							"status": "active"
+						},
+						{
+							"id": 133,
+							"name": "other-132",
+							"status": "active"
+						},
+						{
+							"id": 134,
+							"name": "other-133",
+							"status": "active"
+						},
+						{
+							"id": 135,
+							"name": "other-134",
+							"status": "active"
+						},
+						{
+							"id": 136,
+							"name": "other-135",
+							"status": "active"
+						},
+						{
+							"id": 137,
+							"name": "other-136",
+							"status": "active"
+						},
+						{
+							"id": 138,
+							"name": "other-137",
+							"status": "active"
+						},
+						{
+							"id": 139,
+							"name": "other-138",
+							"status": "active"
+						},
+						{
+							"id": 140,
+							"name": "other-139",
+							"status": "active"
+						},
+						{
+							"id": 141,
+							"name": "other-140",
+							"status": "active"
+						},
+						{
+							"id": 142,
+							"name": "other-141",
+							"status": "active"
+						},
+						{
+							"id": 143,
+							"name": "other-142",
+							"status": "active"
+						},
+						{
+							"id": 144,
+							"name": "other-143",
+							"status": "active"
+						},
+						{
+							"id": 145,
+							"name": "other-144",
+							"status": "active"
+						},
+						{
+							"id": 146,
+							"name": "other-145",
+							"status": "active"
+						},
+						{
+							"id": 147,
+							"name": "other-146",
+							"status": "active"
+						},
+						{
+							"id": 148,
+							"name": "other-147",
+							"status": "active"
+						},
+						{
+							"id": 149,
+							"name": "other-148",
+							"status": "active"
+						},
+						{
+							"id": 150,
+							"name": "other-149",
+							"status": "active"
+						},
+						{
+							"id": 151,
+							"name": "other-150",
+							"status": "active"
+						},
+						{
+							"id": 152,
+							"name": "other-151",
+							"status": "active"
+						},
+						{
+							"id": 153,
+							"name": "other-152",
+							"status": "active"
+						},
+						{
+							"id": 154,
+							"name": "other-153",
+							"status": "active"
+						},
+						{
+							"id": 155,
+							"name": "other-154",
+							"status": "active"
+						},
+						{
+							"id": 156,
+							"name": "other-155",
+							"status": "active"
+						},
+						{
+							"id": 157,
+							"name": "other-156",
+							"status": "active"
+						},
+						{
+							"id": 158,
+							"name": "other-157",
+							"status": "active"
+						},
+						{
+							"id": 159,
+							"name": "other-158",
+							"status": "active"
+						},
+						{
+							"id": 160,
+							"name": "other-159",
+							"status": "active"
+						},
+						{
+							"id": 161,
+							"name": "other-160",
+							"status": "active"
+						},
+						{
+							"id": 162,
+							"name": "other-161",
+							"status": "active"
+						},
+						{
+							"id": 163,
+							"name": "other-162",
+							"status": "active"
+						},
+						{
+							"id": 164,
+							"name": "other-163",
+							"status": "active"
+						},
+						{
+							"id": 165,
+							"name": "other-164",
+							"status": "active"
+						},
+						{
+							"id": 166,
+							"name": "other-165",
+							"status": "active"
+						},
+						{
+							"id": 167,
+							"name": "other-166",
+							"status": "active"
+						},
+						{
+							"id": 168,
+							"name": "other-167",
+							"status": "active"
+						},
+						{
+							"id": 169,
+							"name": "other-168",
+							"status": "active"
+						},
+						{
+							"id": 170,
+							"name": "other-169",
+							"status": "active"
+						},
+						{
+							"id": 171,
+							"name": "other-170",
+							"status": "active"
+						},
+						{
+							"id": 172,
+							"name": "other-171",
+							"status": "active"
+						},
+						{
+							"id": 173,
+							"name": "other-172",
+							"status": "active"
+						},
+						{
+							"id": 174,
+							"name": "other-173",
+							"status": "active"
+						},
+						{
+							"id": 175,
+							"name": "other-174",
+							"status": "active"
+						},
+						{
+							"id": 176,
+							"name": "other-175",
+							"status": "active"
+						},
+						{
+							"id": 177,
+							"name": "other-176",
+							"status": "active"
+						},
+						{
+							"id": 178,
+							"name": "other-177",
+							"status": "active"
+						},
+						{
+							"id": 179,
+							"name": "other-178",
+							"status": "active"
+						},
+						{
+							"id": 180,
+							"name": "other-179",
+							"status": "active"
+						},
+						{
+							"id": 181,
+							"name": "other-180",
+							"status": "active"
+						},
+						{
+							"id": 182,
+							"name": "other-181",
+							"status": "active"
+						},
+						{
+							"id": 183,
+							"name": "other-182",
+							"status": "active"
+						},
+						{
+							"id": 184,
+							"name": "other-183",
+							"status": "active"
+						},
+						{
+							"id": 185,
+							"name": "other-184",
+							"status": "active"
+						},
+						{
+							"id": 186,
+							"name": "other-185",
+							"status": "active"
+						},
+						{
+							"id": 187,
+							"name": "other-186",
+							"status": "active"
+						},
+						{
+							"id": 188,
+							"name": "other-187",
+							"status": "active"
+						},
+						{
+							"id": 189,
+							"name": "other-188",
+							"status": "active"
+						},
+						{
+							"id": 190,
+							"name": "other-189",
+							"status": "active"
+						},
+						{
+							"id": 191,
+							"name": "other-190",
+							"status": "active"
+						},
+						{
+							"id": 192,
+							"name": "other-191",
+							"status": "active"
+						},
+						{
+							"id": 193,
+							"name": "other-192",
+							"status": "active"
+						},
+						{
+							"id": 194,
+							"name": "other-193",
+							"status": "active"
+						},
+						{
+							"id": 195,
+							"name": "other-194",
+							"status": "active"
+						},
+						{
+							"id": 196,
+							"name": "other-195",
+							"status": "active"
+						},
+						{
+							"id": 197,
+							"name": "other-196",
+							"status": "active"
+						},
+						{
+							"id": 198,
+							"name": "other-197",
+							"status": "active"
+						},
+						{
+							"id": 199,
+							"name": "other-198",
+							"status": "active"
+						},
+						{
+							"id": 200,
+							"name": "other-199",
+							"status": "active"
+						}
 					],
-					"links": {"pages":{"next":"https://api.digitalocean.com/v2/droplets?page=2&per_page=200"}},
-					"meta": {"total":250}
+					"links": {
+						"pages": {
+							"next": "https://api.digitalocean.com/v2/droplets?page=2&per_page=200"
+						}
+					},
+					"meta": {
+						"total": 250
+					}
 				}
 			}
 		},
 		{
 			"description": "droplets fill the first page: list droplets page 2",
-			"request": {"method":"GET","path":"/v2/droplets?page=2&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":201,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]},{"id":202,"name":"api","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]}],"links":{},"meta":{"total":202}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/droplets?page=2&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"droplets": [
+						{
+							"id": 201,
+							"name": "thing",
+							"status": "active",
+							"size_slug": "s-1vcpu-1gb",
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"networks": {
+								"v4": []
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
+						},
+						{
+							"id": 202,
+							"name": "api",
+							"status": "active",
+							"size_slug": "s-1vcpu-1gb",
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"networks": {
+								"v4": []
+							},
+							"tags": []
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 202
+					}
+				}
+			}
 		},
 		{
 			"description": "load balancers absent: list load balancers, none exist",
 			"request": {
 				"method": "GET",
 				"path": "/v2/load_balancers?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"load_balancers":[],"links":{},"meta":{"total":0}}}
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"load_balancers": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
 		},
 		{
 			"description": "load balancers absent: create the public-lb load balancer",
 			"request": {
 				"method": "POST",
 				"path": "/v2/load_balancers",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"name":"public-lb","region":"nyc3"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "public-lb",
+					"region": "nyc3"
+				}
 			},
 			"response": {
 				"status": 202,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"load_balancer": {
 						"id": "4de7ac8b-495b-4884-9a69-1050c6793cd6",
@@ -4150,8 +5416,18 @@
 						"status": "new",
 						"algorithm": "round_robin",
 						"redirect_http_to_https": false,
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"forwarding_rules": [{"entry_protocol":"http","entry_port":80,"target_protocol":"http","target_port":80}]
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"forwarding_rules": [
+							{
+								"entry_protocol": "http",
+								"entry_port": 80,
+								"target_protocol": "http",
+								"target_port": 80
+							}
+						]
 					}
 				}
 			}
@@ -4161,11 +5437,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/load_balancers?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"load_balancers": [
 						{
@@ -4175,12 +5456,49 @@
 							"status": "active",
 							"algorithm": "round_robin",
 							"redirect_http_to_https": false,
-							"region": {"slug":"nyc3","name":"New York 3"},
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
 							"forwarding_rules": []
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "load balancers hold public-lb on round robin: read the load balancer",
+			"request": {
+				"method": "GET",
+				"path": "/v2/load_balancers/4de7ac8b-495b-4884-9a69-1050c6793cd6",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"load_balancer": {
+						"id": "4de7ac8b-495b-4884-9a69-1050c6793cd6",
+						"name": "public-lb",
+						"ip": "203.0.113.10",
+						"status": "active",
+						"algorithm": "round_robin",
+						"redirect_http_to_https": false,
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"forwarding_rules": []
+					}
 				}
 			}
 		},
@@ -4189,12 +5507,22 @@
 			"request": {
 				"method": "PUT",
 				"path": "/v2/load_balancers/4de7ac8b-495b-4884-9a69-1050c6793cd6",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"name":"public-lb","region":"nyc3","algorithm":"least_connections"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "public-lb",
+					"region": "nyc3",
+					"algorithm": "least_connections"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"load_balancer": {
 						"id": "4de7ac8b-495b-4884-9a69-1050c6793cd6",
@@ -4203,8 +5531,18 @@
 						"status": "active",
 						"algorithm": "least_connections",
 						"redirect_http_to_https": false,
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"forwarding_rules": [{"entry_protocol":"http","entry_port":80,"target_protocol":"http","target_port":80}]
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"forwarding_rules": [
+							{
+								"entry_protocol": "http",
+								"entry_port": 80,
+								"target_protocol": "http",
+								"target_port": 80
+							}
+						]
 					}
 				}
 			}
@@ -4214,25 +5552,75 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/apps?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"apps":[],"links":{},"meta":{"total":0}}}
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"apps": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
 		},
 		{
 			"description": "apps absent: create the storefront app",
 			"request": {
 				"method": "POST",
 				"path": "/v2/apps",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"spec":{"name":"storefront"}}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"spec": {
+						"name": "storefront",
+						"envs": [
+							{
+								"key": "HOBO_OWNERSHIP_REF",
+								"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+								"type": "GENERAL",
+								"scope": "RUN_TIME"
+							}
+						]
+					}
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"app": {
 						"id": "c2a93513-8d9b-4223-9d61-5e7272c81cf5",
-						"spec": {"name":"storefront","region":"nyc","services":[{"name":"web","instance_size_slug":"basic-xxs"}]},
+						"spec": {
+							"name": "storefront",
+							"region": "nyc",
+							"services": [
+								{
+									"name": "web",
+									"instance_size_slug": "basic-xxs"
+								}
+							],
+							"envs": [
+								{
+									"key": "HOBO_OWNERSHIP_REF",
+									"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+									"type": "GENERAL",
+									"scope": "RUN_TIME"
+								}
+							]
+						},
 						"created_at": "2026-08-19T12:00:00Z"
 					}
 				}
@@ -4243,22 +5631,49 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/apps?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"apps": [
 						{
 							"id": "c2a93513-8d9b-4223-9d61-5e7272c81cf5",
-							"spec": {"services":[{"instance_size_slug":"basic-xxs","name":"web"}],"name":"storefront","region":"nyc"},
+							"spec": {
+								"services": [
+									{
+										"instance_size_slug": "basic-xxs",
+										"name": "web"
+									}
+								],
+								"name": "storefront",
+								"region": "nyc",
+								"envs": [
+									{
+										"key": "HOBO_OWNERSHIP_REF",
+										"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"type": "GENERAL",
+										"scope": "RUN_TIME"
+									}
+								]
+							},
 							"live_url": "https://storefront.ondigitalocean.app",
-							"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000002","phase":"ACTIVE"}
+							"active_deployment": {
+								"id": "f1e2d3c4-0000-4000-8000-000000000002",
+								"phase": "ACTIVE"
+							}
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4267,22 +5682,49 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/apps?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"apps": [
 						{
 							"id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-							"spec": {"name":"shop","region":"nyc","services":[{"name":"web","instance_count":1}]},
+							"spec": {
+								"name": "shop",
+								"region": "nyc",
+								"services": [
+									{
+										"name": "web",
+										"instance_count": 1
+									}
+								],
+								"envs": [
+									{
+										"key": "HOBO_OWNERSHIP_REF",
+										"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"type": "GENERAL",
+										"scope": "RUN_TIME"
+									}
+								]
+							},
 							"live_url": "https://shop.ondigitalocean.app",
-							"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000001","phase":"ACTIVE"}
+							"active_deployment": {
+								"id": "f1e2d3c4-0000-4000-8000-000000000001",
+								"phase": "ACTIVE"
+							}
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4291,30 +5733,90 @@
 			"request": {
 				"method": "PUT",
 				"path": "/v2/apps/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"spec":{"name":"shop","workers":[{"name":"worker-one","instance_count":4}]}}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"spec": {
+						"name": "shop",
+						"workers": [
+							{
+								"name": "worker-one",
+								"instance_count": 4,
+								"envs": [
+									{
+										"key": "HOBO_OWNERSHIP_REF",
+										"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"type": "GENERAL",
+										"scope": "RUN_TIME"
+									}
+								]
+							}
+						],
+						"envs": [
+							{
+								"key": "HOBO_OWNERSHIP_REF",
+								"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+								"type": "GENERAL",
+								"scope": "RUN_TIME"
+							}
+						]
+					}
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"app": {
 						"id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
 						"spec": {
 							"name": "shop",
 							"region": "nyc",
-							"services": [{"name":"web","instance_count":1}],
+							"services": [
+								{
+									"name": "web",
+									"instance_count": 1
+								}
+							],
 							"workers": [
 								{
 									"name": "worker-one",
-									"image": {"registry_type":"DOCR","repository":"worker","tag":"v1"},
+									"image": {
+										"registry_type": "DOCR",
+										"repository": "worker",
+										"tag": "v1"
+									},
 									"instance_size_slug": "apps-s-1vcpu-1gb",
-									"instance_count": 4
+									"instance_count": 4,
+									"envs": [
+										{
+											"key": "HOBO_OWNERSHIP_REF",
+											"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+											"type": "GENERAL",
+											"scope": "RUN_TIME"
+										}
+									]
+								}
+							],
+							"envs": [
+								{
+									"key": "HOBO_OWNERSHIP_REF",
+									"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+									"type": "GENERAL",
+									"scope": "RUN_TIME"
 								}
 							]
 						},
 						"live_url": "https://shop.ondigitalocean.app",
-						"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000001","phase":"ACTIVE"}
+						"active_deployment": {
+							"id": "f1e2d3c4-0000-4000-8000-000000000001",
+							"phase": "ACTIVE"
+						}
 					}
 				}
 			}
@@ -4324,30 +5826,95 @@
 			"request": {
 				"method": "PUT",
 				"path": "/v2/apps/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"spec":{"name":"shop","services":[{"name":"web","instance_count":1}],"workers":[{"name":"worker-one"}]}}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"spec": {
+						"name": "shop",
+						"services": [
+							{
+								"name": "web",
+								"instance_count": 1
+							}
+						],
+						"workers": [
+							{
+								"name": "worker-one",
+								"envs": [
+									{
+										"key": "HOBO_OWNERSHIP_REF",
+										"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"type": "GENERAL",
+										"scope": "RUN_TIME"
+									}
+								]
+							}
+						],
+						"envs": [
+							{
+								"key": "HOBO_OWNERSHIP_REF",
+								"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+								"type": "GENERAL",
+								"scope": "RUN_TIME"
+							}
+						]
+					}
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"app": {
 						"id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
 						"spec": {
 							"name": "shop",
 							"region": "nyc",
-							"services": [{"name":"web","instance_count":1}],
+							"services": [
+								{
+									"name": "web",
+									"instance_count": 1
+								}
+							],
 							"workers": [
 								{
 									"name": "worker-one",
-									"image": {"registry_type":"DOCR","repository":"worker","tag":"v1"},
+									"image": {
+										"registry_type": "DOCR",
+										"repository": "worker",
+										"tag": "v1"
+									},
 									"instance_size_slug": "apps-s-1vcpu-1gb",
-									"instance_count": 2
+									"instance_count": 2,
+									"envs": [
+										{
+											"key": "HOBO_OWNERSHIP_REF",
+											"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+											"type": "GENERAL",
+											"scope": "RUN_TIME"
+										}
+									]
+								}
+							],
+							"envs": [
+								{
+									"key": "HOBO_OWNERSHIP_REF",
+									"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+									"type": "GENERAL",
+									"scope": "RUN_TIME"
 								}
 							]
 						},
 						"live_url": "https://shop.ondigitalocean.app",
-						"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000001","phase":"ACTIVE"}
+						"active_deployment": {
+							"id": "f1e2d3c4-0000-4000-8000-000000000001",
+							"phase": "ACTIVE"
+						}
 					}
 				}
 			}
@@ -4357,30 +5924,95 @@
 			"request": {
 				"method": "PUT",
 				"path": "/v2/apps/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"spec":{"name":"shop","services":[{"name":"web","instance_count":1}],"jobs":[{"name":"job-one"}]}}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"spec": {
+						"name": "shop",
+						"services": [
+							{
+								"name": "web",
+								"instance_count": 1
+							}
+						],
+						"jobs": [
+							{
+								"name": "job-one",
+								"envs": [
+									{
+										"key": "HOBO_OWNERSHIP_REF",
+										"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"type": "GENERAL",
+										"scope": "RUN_TIME"
+									}
+								]
+							}
+						],
+						"envs": [
+							{
+								"key": "HOBO_OWNERSHIP_REF",
+								"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+								"type": "GENERAL",
+								"scope": "RUN_TIME"
+							}
+						]
+					}
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"app": {
 						"id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
 						"spec": {
 							"name": "shop",
 							"region": "nyc",
-							"services": [{"name":"web","instance_count":1}],
+							"services": [
+								{
+									"name": "web",
+									"instance_count": 1
+								}
+							],
 							"jobs": [
 								{
 									"name": "job-one",
-									"image": {"registry_type":"DOCR","repository":"worker","tag":"v1"},
+									"image": {
+										"registry_type": "DOCR",
+										"repository": "worker",
+										"tag": "v1"
+									},
 									"instance_size_slug": "apps-s-1vcpu-1gb",
-									"instance_count": 2
+									"instance_count": 2,
+									"envs": [
+										{
+											"key": "HOBO_OWNERSHIP_REF",
+											"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+											"type": "GENERAL",
+											"scope": "RUN_TIME"
+										}
+									]
+								}
+							],
+							"envs": [
+								{
+									"key": "HOBO_OWNERSHIP_REF",
+									"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+									"type": "GENERAL",
+									"scope": "RUN_TIME"
 								}
 							]
 						},
 						"live_url": "https://shop.ondigitalocean.app",
-						"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000001","phase":"ACTIVE"}
+						"active_deployment": {
+							"id": "f1e2d3c4-0000-4000-8000-000000000001",
+							"phase": "ACTIVE"
+						}
 					}
 				}
 			}
@@ -4390,11 +6022,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/apps?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"apps": [
 						{
@@ -4402,22 +6039,52 @@
 							"spec": {
 								"name": "shop",
 								"region": "nyc",
-								"services": [{"name":"web","instance_count":1}],
+								"services": [
+									{
+										"name": "web",
+										"instance_count": 1
+									}
+								],
 								"workers": [
 									{
 										"name": "worker-one",
-										"image": {"registry_type":"DOCR","repository":"worker","tag":"v1"},
+										"image": {
+											"registry_type": "DOCR",
+											"repository": "worker",
+											"tag": "v1"
+										},
 										"instance_size_slug": "apps-s-1vcpu-1gb",
-										"instance_count": 2
+										"instance_count": 2,
+										"envs": [
+											{
+												"key": "HOBO_OWNERSHIP_REF",
+												"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+												"type": "GENERAL",
+												"scope": "RUN_TIME"
+											}
+										]
+									}
+								],
+								"envs": [
+									{
+										"key": "HOBO_OWNERSHIP_REF",
+										"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"type": "GENERAL",
+										"scope": "RUN_TIME"
 									}
 								]
 							},
 							"live_url": "https://shop.ondigitalocean.app",
-							"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000001","phase":"ACTIVE"}
+							"active_deployment": {
+								"id": "f1e2d3c4-0000-4000-8000-000000000001",
+								"phase": "ACTIVE"
+							}
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4426,11 +6093,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/apps?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"apps": [
 						{
@@ -4438,16 +6110,43 @@
 							"spec": {
 								"name": "shop",
 								"region": "nyc",
-								"services": [{"name":"web","instance_count":1}],
-								"databases": [{"name":"db","engine":"PG"}],
-								"domains": [{"domain":"shop.example"}]
+								"services": [
+									{
+										"name": "web",
+										"instance_count": 1
+									}
+								],
+								"databases": [
+									{
+										"name": "db",
+										"engine": "PG"
+									}
+								],
+								"domains": [
+									{
+										"domain": "shop.example"
+									}
+								],
+								"envs": [
+									{
+										"key": "HOBO_OWNERSHIP_REF",
+										"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"type": "GENERAL",
+										"scope": "RUN_TIME"
+									}
+								]
 							},
 							"live_url": "https://shop.ondigitalocean.app",
-							"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000001","phase":"ACTIVE"}
+							"active_deployment": {
+								"id": "f1e2d3c4-0000-4000-8000-000000000001",
+								"phase": "ACTIVE"
+							}
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4456,32 +6155,110 @@
 			"request": {
 				"method": "PUT",
 				"path": "/v2/apps/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"spec":{"name":"shop","databases":[{"name":"db"}],"domains":[{"domain":"shop.example"}],"workers":[{"name":"worker-one"}]}}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"spec": {
+						"name": "shop",
+						"databases": [
+							{
+								"name": "db"
+							}
+						],
+						"domains": [
+							{
+								"domain": "shop.example"
+							}
+						],
+						"workers": [
+							{
+								"name": "worker-one",
+								"envs": [
+									{
+										"key": "HOBO_OWNERSHIP_REF",
+										"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"type": "GENERAL",
+										"scope": "RUN_TIME"
+									}
+								]
+							}
+						],
+						"envs": [
+							{
+								"key": "HOBO_OWNERSHIP_REF",
+								"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+								"type": "GENERAL",
+								"scope": "RUN_TIME"
+							}
+						]
+					}
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"app": {
 						"id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
 						"spec": {
 							"name": "shop",
 							"region": "nyc",
-							"services": [{"name":"web","instance_count":1}],
-							"databases": [{"name":"db","engine":"PG"}],
-							"domains": [{"domain":"shop.example"}],
+							"services": [
+								{
+									"name": "web",
+									"instance_count": 1
+								}
+							],
+							"databases": [
+								{
+									"name": "db",
+									"engine": "PG"
+								}
+							],
+							"domains": [
+								{
+									"domain": "shop.example"
+								}
+							],
 							"workers": [
 								{
 									"name": "worker-one",
-									"image": {"registry_type":"DOCR","repository":"worker","tag":"v1"},
+									"image": {
+										"registry_type": "DOCR",
+										"repository": "worker",
+										"tag": "v1"
+									},
 									"instance_size_slug": "apps-s-1vcpu-1gb",
-									"instance_count": 2
+									"instance_count": 2,
+									"envs": [
+										{
+											"key": "HOBO_OWNERSHIP_REF",
+											"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+											"type": "GENERAL",
+											"scope": "RUN_TIME"
+										}
+									]
+								}
+							],
+							"envs": [
+								{
+									"key": "HOBO_OWNERSHIP_REF",
+									"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+									"type": "GENERAL",
+									"scope": "RUN_TIME"
 								}
 							]
 						},
 						"live_url": "https://shop.ondigitalocean.app",
-						"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000001","phase":"ACTIVE"}
+						"active_deployment": {
+							"id": "f1e2d3c4-0000-4000-8000-000000000001",
+							"phase": "ACTIVE"
+						}
 					}
 				}
 			}
@@ -4491,22 +6268,55 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/apps?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"apps": [
 						{
 							"id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-							"spec": {"name":"shop","region":"nyc","services":[{"name":"web","instance_count":1}],"workers":[{"name":"other-worker","instance_count":5}]},
+							"spec": {
+								"name": "shop",
+								"region": "nyc",
+								"services": [
+									{
+										"name": "web",
+										"instance_count": 1
+									}
+								],
+								"workers": [
+									{
+										"name": "other-worker",
+										"instance_count": 5
+									}
+								],
+								"envs": [
+									{
+										"key": "HOBO_OWNERSHIP_REF",
+										"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"type": "GENERAL",
+										"scope": "RUN_TIME"
+									}
+								]
+							},
 							"live_url": "https://shop.ondigitalocean.app",
-							"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000001","phase":"ACTIVE"}
+							"active_deployment": {
+								"id": "f1e2d3c4-0000-4000-8000-000000000001",
+								"phase": "ACTIVE"
+							}
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4515,31 +6325,96 @@
 			"request": {
 				"method": "PUT",
 				"path": "/v2/apps/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"spec":{"name":"shop","workers":[{"name":"other-worker"},{"name":"worker-one"}]}}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"spec": {
+						"name": "shop",
+						"workers": [
+							{
+								"name": "other-worker"
+							},
+							{
+								"name": "worker-one",
+								"envs": [
+									{
+										"key": "HOBO_OWNERSHIP_REF",
+										"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"type": "GENERAL",
+										"scope": "RUN_TIME"
+									}
+								]
+							}
+						],
+						"envs": [
+							{
+								"key": "HOBO_OWNERSHIP_REF",
+								"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+								"type": "GENERAL",
+								"scope": "RUN_TIME"
+							}
+						]
+					}
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"app": {
 						"id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
 						"spec": {
 							"name": "shop",
 							"region": "nyc",
-							"services": [{"name":"web","instance_count":1}],
+							"services": [
+								{
+									"name": "web",
+									"instance_count": 1
+								}
+							],
 							"workers": [
-								{"name":"other-worker","instance_count":5},
+								{
+									"name": "other-worker",
+									"instance_count": 5
+								},
 								{
 									"name": "worker-one",
-									"image": {"registry_type":"DOCR","repository":"worker","tag":"v1"},
+									"image": {
+										"registry_type": "DOCR",
+										"repository": "worker",
+										"tag": "v1"
+									},
 									"instance_size_slug": "apps-s-1vcpu-1gb",
-									"instance_count": 2
+									"instance_count": 2,
+									"envs": [
+										{
+											"key": "HOBO_OWNERSHIP_REF",
+											"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+											"type": "GENERAL",
+											"scope": "RUN_TIME"
+										}
+									]
+								}
+							],
+							"envs": [
+								{
+									"key": "HOBO_OWNERSHIP_REF",
+									"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+									"type": "GENERAL",
+									"scope": "RUN_TIME"
 								}
 							]
 						},
 						"live_url": "https://shop.ondigitalocean.app",
-						"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000001","phase":"ACTIVE"}
+						"active_deployment": {
+							"id": "f1e2d3c4-0000-4000-8000-000000000001",
+							"phase": "ACTIVE"
+						}
 					}
 				}
 			}
@@ -4549,18 +6424,67 @@
 			"request": {
 				"method": "PUT",
 				"path": "/v2/apps/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"spec":{"name":"shop","workers":[{"name":"other-worker"}]}}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"spec": {
+						"name": "shop",
+						"workers": [
+							{
+								"name": "other-worker"
+							}
+						],
+						"envs": [
+							{
+								"key": "HOBO_OWNERSHIP_REF",
+								"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+								"type": "GENERAL",
+								"scope": "RUN_TIME"
+							}
+						]
+					}
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"app": {
 						"id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-						"spec": {"name":"shop","region":"nyc","services":[{"name":"web","instance_count":1}],"workers":[{"name":"other-worker","instance_count":5}]},
+						"spec": {
+							"name": "shop",
+							"region": "nyc",
+							"services": [
+								{
+									"name": "web",
+									"instance_count": 1
+								}
+							],
+							"workers": [
+								{
+									"name": "other-worker",
+									"instance_count": 5
+								}
+							],
+							"envs": [
+								{
+									"key": "HOBO_OWNERSHIP_REF",
+									"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+									"type": "GENERAL",
+									"scope": "RUN_TIME"
+								}
+							]
+						},
 						"live_url": "https://shop.ondigitalocean.app",
-						"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000001","phase":"ACTIVE"}
+						"active_deployment": {
+							"id": "f1e2d3c4-0000-4000-8000-000000000001",
+							"phase": "ACTIVE"
+						}
 					}
 				}
 			}
@@ -4570,11 +6494,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/apps?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"apps": [
 						{
@@ -4582,23 +6511,56 @@
 							"spec": {
 								"name": "shop",
 								"region": "nyc",
-								"services": [{"name":"web","instance_count":1}],
+								"services": [
+									{
+										"name": "web",
+										"instance_count": 1
+									}
+								],
 								"workers": [
-									{"name":"other-worker","instance_count":5},
+									{
+										"name": "other-worker",
+										"instance_count": 5
+									},
 									{
 										"name": "worker-one",
-										"image": {"registry_type":"DOCR","repository":"worker","tag":"v1"},
+										"image": {
+											"registry_type": "DOCR",
+											"repository": "worker",
+											"tag": "v1"
+										},
 										"instance_size_slug": "apps-s-1vcpu-1gb",
-										"instance_count": 2
+										"instance_count": 2,
+										"envs": [
+											{
+												"key": "HOBO_OWNERSHIP_REF",
+												"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+												"type": "GENERAL",
+												"scope": "RUN_TIME"
+											}
+										]
+									}
+								],
+								"envs": [
+									{
+										"key": "HOBO_OWNERSHIP_REF",
+										"value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+										"type": "GENERAL",
+										"scope": "RUN_TIME"
 									}
 								]
 							},
 							"live_url": "https://shop.ondigitalocean.app",
-							"active_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000001","phase":"ACTIVE"}
+							"active_deployment": {
+								"id": "f1e2d3c4-0000-4000-8000-000000000001",
+								"phase": "ACTIVE"
+							}
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4607,27 +6569,45 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/apps/app17",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"app": {
 						"id": "app17",
 						"spec": {
 							"name": "api",
-							"envs": [{"key":"HOBO_ARTIFACT_DIGEST","value":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]
+							"envs": [
+								{
+									"key": "HOBO_ARTIFACT_DIGEST",
+									"value": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+								}
+							]
 						},
 						"active_deployment": {
 							"id": "f1e2d3c4-0000-4000-8000-000000000003",
 							"phase": "ACTIVE",
 							"spec": {
 								"name": "api",
-								"envs": [{"key":"HOBO_ARTIFACT_DIGEST","value":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}]
+								"envs": [
+									{
+										"key": "HOBO_ARTIFACT_DIGEST",
+										"value": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+									}
+								]
 							}
 						},
-						"in_progress_deployment": {"id":"f1e2d3c4-0000-4000-8000-000000000004","phase":"DEPLOYING"},
+						"in_progress_deployment": {
+							"id": "f1e2d3c4-0000-4000-8000-000000000004",
+							"phase": "DEPLOYING"
+						},
 						"live_url": "https://api-app17.ondigitalocean.app"
 					}
 				}
@@ -4638,28 +6618,62 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/volumes?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"volumes":[],"links":{},"meta":{"total":0}}}
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"volumes": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
 		},
 		{
 			"description": "volumes absent: create the data-1 volume",
 			"request": {
 				"method": "POST",
 				"path": "/v2/volumes",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"name":"data-1","size_gigabytes":10,"region":"nyc3"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "data-1",
+					"size_gigabytes": 10,
+					"region": "nyc3",
+					"tags": [
+						"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					]
+				}
 			},
 			"response": {
 				"status": 201,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"volume": {
 						"id": "506f78a4-e098-11e5-ad9f-000f53306ae1",
 						"name": "data-1",
 						"size_gigabytes": 10,
-						"region": {"slug":"nyc3","name":"New York 3"},
-						"droplet_ids": []
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"droplet_ids": [],
+						"tags": [
+							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						]
 					}
 				}
 			}
@@ -4669,23 +6683,36 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/volumes?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"volumes": [
 						{
 							"id": "506f78a4-e098-11e5-ad9f-000f53306ae1",
 							"name": "data-1",
 							"size_gigabytes": 10,
-							"region": {"slug":"nyc3","name":"New York 3"},
-							"droplet_ids": []
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"droplet_ids": [],
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4694,23 +6721,36 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/volumes?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"volumes": [
 						{
 							"id": "506f78a4-e098-11e5-ad9f-000f53306ae1",
 							"name": "data-1",
 							"size_gigabytes": 10,
-							"region": {"slug":"nyc3","name":"New York 3"},
-							"droplet_ids": []
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"droplet_ids": [],
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4719,12 +6759,22 @@
 			"request": {
 				"method": "POST",
 				"path": "/v2/volumes/506f78a4-e098-11e5-ad9f-000f53306ae1/actions",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"type":"resize","size_gigabytes":50,"region":"nyc3"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"type": "resize",
+					"size_gigabytes": 50,
+					"region": "nyc3"
+				}
 			},
 			"response": {
 				"status": 202,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"action": {
 						"id": 72531856,
@@ -4742,23 +6792,36 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/volumes?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"volumes": [
 						{
 							"id": "506f78a4-e098-11e5-ad9f-000f53306ae1",
 							"name": "data-1",
 							"size_gigabytes": 50,
-							"region": {"slug":"nyc3","name":"New York 3"},
-							"droplet_ids": []
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"droplet_ids": [],
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4767,33 +6830,51 @@
 			"request": {
 				"method": "DELETE",
 				"path": "/v2/volumes/506f78a4-e098-11e5-ad9f-000f53306ae1",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":204}
+			"response": {
+				"status": 204
+			}
 		},
 		{
 			"description": "volumes hold data-1 formatted ext4: list volumes",
 			"request": {
 				"method": "GET",
 				"path": "/v2/volumes?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"volumes": [
 						{
 							"id": "506f78a4-e098-11e5-ad9f-000f53306ae1",
 							"name": "data-1",
 							"size_gigabytes": 10,
-							"region": {"slug":"nyc3","name":"New York 3"},
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
 							"droplet_ids": [],
-							"filesystem_type": "ext4"
+							"filesystem_type": "ext4",
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4802,23 +6883,36 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/volumes?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"volumes": [
 						{
 							"id": "506f78a4-e098-11e5-ad9f-000f53306ae1",
 							"name": "data-1",
 							"size_gigabytes": 100,
-							"region": {"slug":"nyc3","name":"New York 3"},
-							"droplet_ids": []
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"droplet_ids": [],
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4827,21 +6921,48 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/kubernetes/clusters?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"kubernetes_clusters":[],"links":{},"meta":{"total":0}}}
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kubernetes_clusters": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
 		},
 		{
 			"description": "kubernetes clusters absent: create the apps-1 cluster",
 			"request": {
 				"method": "POST",
 				"path": "/v2/kubernetes/clusters",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json","content-type":"application/json"},
-				"body": {"name":"apps-1","region":"nyc3"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "apps-1",
+					"region": "nyc3",
+					"tags": [
+						"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					]
+				}
 			},
 			"response": {
 				"status": 201,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"kubernetes_cluster": {
 						"id": "bd5f5959-5e1e-4205-a714-a914373942af",
@@ -4849,7 +6970,13 @@
 						"region": "nyc3",
 						"version": "1.31.1-do.0",
 						"endpoint": "",
-						"status": {"state":"provisioning","message":"provisioning"}
+						"status": {
+							"state": "provisioning",
+							"message": "provisioning"
+						},
+						"tags": [
+							"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						]
 					}
 				}
 			}
@@ -4859,11 +6986,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/kubernetes/clusters?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"kubernetes_clusters": [
 						{
@@ -4872,11 +7004,19 @@
 							"region": "nyc3",
 							"version": "1.31.1-do.0",
 							"endpoint": "",
-							"status": {"state":"provisioning","message":"provisioning"}
+							"status": {
+								"state": "provisioning",
+								"message": "provisioning"
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4885,11 +7025,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/kubernetes/clusters?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"kubernetes_clusters": [
 						{
@@ -4898,11 +7043,18 @@
 							"region": "nyc3",
 							"version": "1.31.1-do.0",
 							"endpoint": "https://bd5f5959-5e1e-4205-a714-a914373942af.k8s.ondigitalocean.com",
-							"status": {"state":"running"}
+							"status": {
+								"state": "running"
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4911,20 +7063,30 @@
 			"request": {
 				"method": "DELETE",
 				"path": "/v2/kubernetes/clusters/bd5f5959-5e1e-4205-a714-a914373942af",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
-			"response": {"status":204}
+			"response": {
+				"status": 204
+			}
 		},
 		{
 			"description": "kubernetes clusters hold apps-1 in sfo3: list clusters",
 			"request": {
 				"method": "GET",
 				"path": "/v2/kubernetes/clusters?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"kubernetes_clusters": [
 						{
@@ -4933,11 +7095,18 @@
 							"region": "sfo3",
 							"version": "1.31.1-do.0",
 							"endpoint": "https://bd5f5959-5e1e-4205-a714-a914373942af.k8s.ondigitalocean.com",
-							"status": {"state":"running"}
+							"status": {
+								"state": "running"
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
@@ -4946,11 +7115,16 @@
 			"request": {
 				"method": "GET",
 				"path": "/v2/kubernetes/clusters?page=1&per_page=200",
-				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": {"content-type":"application/json"},
+				"headers": {
+					"content-type": "application/json"
+				},
 				"body": {
 					"kubernetes_clusters": [
 						{
@@ -4959,129 +7133,890 @@
 							"region": "nyc3",
 							"version": "1.31.1-do.0",
 							"endpoint": "",
-							"status": {"state":"provisioning","message":"provisioning"}
+							"status": {
+								"state": "provisioning",
+								"message": "provisioning"
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
 						}
 					],
 					"links": {},
-					"meta": {"total":1}
+					"meta": {
+						"total": 1
+					}
 				}
 			}
 		},
 		{
 			"description": "droplets hold two named thing: list droplets",
-			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":41,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]},{"id":42,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]}],"links":{},"meta":{"total":2}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/droplets?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"droplets": [
+						{
+							"id": 41,
+							"name": "thing",
+							"status": "active",
+							"size_slug": "s-1vcpu-1gb",
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"networks": {
+								"v4": []
+							},
+							"tags": []
+						},
+						{
+							"id": 42,
+							"name": "thing",
+							"status": "active",
+							"size_slug": "s-1vcpu-1gb",
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"networks": {
+								"v4": []
+							},
+							"tags": []
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 2
+					}
+				}
+			}
 		},
 		{
 			"description": "droplets hold thing-2: list droplets",
-			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":43,"name":"thing-2","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/droplets?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"droplets": [
+						{
+							"id": 43,
+							"name": "thing-2",
+							"status": "active",
+							"size_slug": "s-1vcpu-1gb",
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"networks": {
+								"v4": []
+							},
+							"tags": []
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "droplets hold thing new: list droplets",
-			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":31,"name":"thing","status":"new","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/droplets?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"droplets": [
+						{
+							"id": 31,
+							"name": "thing",
+							"status": "new",
+							"size_slug": "s-1vcpu-1gb",
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"networks": {
+								"v4": []
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "droplets hold thing with both addresses: list droplets",
-			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":30,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[{"ip_address":"10.0.0.2","netmask":"255.255.240.0","gateway":"10.0.0.1","type":"private"},{"ip_address":"203.0.113.7","netmask":"255.255.240.0","gateway":"203.0.113.1","type":"public"}]},"tags":[]}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/droplets?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"droplets": [
+						{
+							"id": 30,
+							"name": "thing",
+							"status": "active",
+							"size_slug": "s-1vcpu-1gb",
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"networks": {
+								"v4": [
+									{
+										"ip_address": "10.0.0.2",
+										"netmask": "255.255.240.0",
+										"gateway": "10.0.0.1",
+										"type": "private"
+									},
+									{
+										"ip_address": "203.0.113.7",
+										"netmask": "255.255.240.0",
+										"gateway": "203.0.113.1",
+										"type": "public"
+									}
+								]
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "droplets hold thing on a private network only: list droplets",
-			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":32,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[{"ip_address":"10.0.0.2","netmask":"255.255.240.0","gateway":"10.0.0.1","type":"private"}]},"tags":[]}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/droplets?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"droplets": [
+						{
+							"id": 32,
+							"name": "thing",
+							"status": "active",
+							"size_slug": "s-1vcpu-1gb",
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"networks": {
+								"v4": [
+									{
+										"ip_address": "10.0.0.2",
+										"netmask": "255.255.240.0",
+										"gateway": "10.0.0.1",
+										"type": "private"
+									}
+								]
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "droplets refuse the token: list droplets is unauthorized",
-			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":401,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"unauthorized","message":"Unable to authenticate you."}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/droplets?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "unauthorized",
+					"message": "Unable to authenticate you."
+				}
+			}
 		},
 		{
 			"description": "droplets are rate limited: list droplets is refused",
-			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":429,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"too_many_requests","message":"API rate limit exceeded."}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/droplets?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "too_many_requests",
+					"message": "API rate limit exceeded."
+				}
+			}
 		},
 		{
 			"description": "droplets fail on the server: list droplets errors",
-			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":500,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"server_error","message":"Unexpected server-side error"}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/droplets?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 500,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "server_error",
+					"message": "Unexpected server-side error"
+				}
+			}
 		},
 		{
 			"description": "databases hold thing creating: list databases",
-			"request": {"method":"GET","path":"/v2/databases?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"databases":[{"id":"9d5a4263-7f81-42a3-8edf-4a5b6c7d8e9f","name":"thing","engine":"pg","version":"16","region":"nyc3","size":"db-s-1vcpu-1gb","num_nodes":1,"status":"creating"}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/databases?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"databases": [
+						{
+							"id": "9d5a4263-7f81-42a3-8edf-4a5b6c7d8e9f",
+							"name": "thing",
+							"engine": "pg",
+							"version": "16",
+							"region": "nyc3",
+							"size": "db-s-1vcpu-1gb",
+							"num_nodes": 1,
+							"status": "creating",
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "databases hold thing on mysql: list databases",
-			"request": {"method":"GET","path":"/v2/databases?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"databases":[{"id":"ae6b5374-8092-43b4-9fe0-5b6c7d8e9fa0","name":"thing","engine":"mysql","version":"8","region":"nyc3","size":"db-s-1vcpu-1gb","num_nodes":1,"status":"online"}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/databases?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"databases": [
+						{
+							"id": "ae6b5374-8092-43b4-9fe0-5b6c7d8e9fa0",
+							"name": "thing",
+							"engine": "mysql",
+							"version": "8",
+							"region": "nyc3",
+							"size": "db-s-1vcpu-1gb",
+							"num_nodes": 1,
+							"status": "online",
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "load balancers hold thing new: list load balancers",
-			"request": {"method":"GET","path":"/v2/load_balancers?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"load_balancers":[{"id":"bf7c6485-91a3-44c5-a0f1-6c7d8e9fa0b1","name":"thing","ip":"","status":"new","algorithm":"round_robin","region":{"slug":"nyc3","name":"New York 3"},"forwarding_rules":[]}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/load_balancers?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"load_balancers": [
+						{
+							"id": "bf7c6485-91a3-44c5-a0f1-6c7d8e9fa0b1",
+							"name": "thing",
+							"ip": "",
+							"status": "new",
+							"algorithm": "round_robin",
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"forwarding_rules": []
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "droplets hold thing as it is deleted elsewhere: list droplets",
-			"request": {"method":"GET","path":"/v2/droplets?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"droplets":[{"id":51,"name":"thing","status":"active","size_slug":"s-1vcpu-1gb","region":{"slug":"nyc3","name":"New York 3"},"networks":{"v4":[]},"tags":[]}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/droplets?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"droplets": [
+						{
+							"id": 51,
+							"name": "thing",
+							"status": "active",
+							"size_slug": "s-1vcpu-1gb",
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"networks": {
+								"v4": []
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "droplets hold thing as it is deleted elsewhere: delete thing, already gone",
-			"request": {"method":"DELETE","path":"/v2/droplets/51","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":404,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"not_found","message":"The resource you requested could not be found."}}
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/droplets/51",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "not_found",
+					"message": "The resource you requested could not be found."
+				}
+			}
 		},
 		{
 			"description": "databases hold thing as it is deleted elsewhere: list databases",
-			"request": {"method":"GET","path":"/v2/databases?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"databases":[{"id":"5a1c0e2f-3b4d-4e6f-8a9b-0c1d2e3f4a5b","name":"thing","engine":"pg","version":"16","region":"nyc3","size":"db-s-1vcpu-1gb","num_nodes":1,"status":"online"}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/databases?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"databases": [
+						{
+							"id": "5a1c0e2f-3b4d-4e6f-8a9b-0c1d2e3f4a5b",
+							"name": "thing",
+							"engine": "pg",
+							"version": "16",
+							"region": "nyc3",
+							"size": "db-s-1vcpu-1gb",
+							"num_nodes": 1,
+							"status": "online",
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "databases hold thing as it is deleted elsewhere: delete thing, already gone",
-			"request": {"method":"DELETE","path":"/v2/databases/5a1c0e2f-3b4d-4e6f-8a9b-0c1d2e3f4a5b","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":404,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"not_found","message":"The resource you requested could not be found."}}
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/databases/5a1c0e2f-3b4d-4e6f-8a9b-0c1d2e3f4a5b",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "not_found",
+					"message": "The resource you requested could not be found."
+				}
+			}
 		},
 		{
 			"description": "load balancers hold thing as it is deleted elsewhere: list load balancers",
-			"request": {"method":"GET","path":"/v2/load_balancers?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"load_balancers":[{"id":"6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c","name":"thing","ip":"203.0.113.80","status":"active","algorithm":"round_robin","region":{"slug":"nyc3","name":"New York 3"},"forwarding_rules":[]}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/load_balancers?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"load_balancers": [
+						{
+							"id": "6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c",
+							"name": "thing",
+							"ip": "203.0.113.80",
+							"status": "active",
+							"algorithm": "round_robin",
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"forwarding_rules": []
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "load balancers hold thing as it is deleted elsewhere: read the load balancer",
+			"request": {
+				"method": "GET",
+				"path": "/v2/load_balancers/6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"load_balancer": {
+						"id": "6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c",
+						"name": "thing",
+						"ip": "203.0.113.80",
+						"status": "active",
+						"algorithm": "round_robin",
+						"region": {
+							"slug": "nyc3",
+							"name": "New York 3"
+						},
+						"forwarding_rules": []
+					}
+				}
+			}
 		},
 		{
 			"description": "load balancers hold thing as it is deleted elsewhere: delete thing, already gone",
-			"request": {"method":"DELETE","path":"/v2/load_balancers/6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":404,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"not_found","message":"The resource you requested could not be found."}}
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/load_balancers/6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "not_found",
+					"message": "The resource you requested could not be found."
+				}
+			}
 		},
 		{
 			"description": "volumes hold thing as it is deleted elsewhere: list volumes",
-			"request": {"method":"GET","path":"/v2/volumes?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"volumes":[{"id":"7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d","name":"thing","size_gigabytes":10,"region":{"slug":"nyc3","name":"New York 3"},"droplet_ids":[]}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/volumes?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"volumes": [
+						{
+							"id": "7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d",
+							"name": "thing",
+							"size_gigabytes": 10,
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"droplet_ids": [],
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "volumes hold thing as it is deleted elsewhere: delete thing, already gone",
-			"request": {"method":"DELETE","path":"/v2/volumes/7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":404,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"not_found","message":"The resource you requested could not be found."}}
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/volumes/7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "not_found",
+					"message": "The resource you requested could not be found."
+				}
+			}
 		},
 		{
 			"description": "kubernetes clusters hold thing as it is deleted elsewhere: list kubernetes clusters",
-			"request": {"method":"GET","path":"/v2/kubernetes/clusters?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"kubernetes_clusters":[{"id":"8d4f3152-6e70-4192-bdce-3f4a5b6c7d8e","name":"thing","region":"nyc3","version":"1.31.1-do.0","endpoint":"https://8d4f3152-6e70-4192-bdce-3f4a5b6c7d8e.k8s.ondigitalocean.com","status":{"state":"running"}}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/kubernetes/clusters?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"kubernetes_clusters": [
+						{
+							"id": "8d4f3152-6e70-4192-bdce-3f4a5b6c7d8e",
+							"name": "thing",
+							"region": "nyc3",
+							"version": "1.31.1-do.0",
+							"endpoint": "https://8d4f3152-6e70-4192-bdce-3f4a5b6c7d8e.k8s.ondigitalocean.com",
+							"status": {
+								"state": "running"
+							},
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "kubernetes clusters hold thing as it is deleted elsewhere: delete thing, already gone",
-			"request": {"method":"DELETE","path":"/v2/kubernetes/clusters/8d4f3152-6e70-4192-bdce-3f4a5b6c7d8e","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":404,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"not_found","message":"The resource you requested could not be found."}}
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/kubernetes/clusters/8d4f3152-6e70-4192-bdce-3f4a5b6c7d8e",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "not_found",
+					"message": "The resource you requested could not be found."
+				}
+			}
 		},
 		{
 			"description": "volumes hold thing while deletes are rate limited: list volumes",
-			"request": {"method":"GET","path":"/v2/volumes?page=1&per_page=200","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":200,"headers":{"content-type":"application/json"},"body":{"volumes":[{"id":"7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d","name":"thing","size_gigabytes":10,"region":{"slug":"nyc3","name":"New York 3"},"droplet_ids":[]}],"links":{},"meta":{"total":1}}}
+			"request": {
+				"method": "GET",
+				"path": "/v2/volumes?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"volumes": [
+						{
+							"id": "7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d",
+							"name": "thing",
+							"size_gigabytes": 10,
+							"region": {
+								"slug": "nyc3",
+								"name": "New York 3"
+							},
+							"droplet_ids": [],
+							"tags": [
+								"hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							]
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
 		},
 		{
 			"description": "volumes hold thing while deletes are rate limited: delete thing is refused",
-			"request": {"method":"DELETE","path":"/v2/volumes/7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d","headers":{"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}},
-			"response": {"status":429,"headers":{"content-type":"application/json","ratelimit-limit":"5000","ratelimit-remaining":"4816","ratelimit-reset":"1444931833"},"body":{"id":"too_many_requests","message":"API rate limit exceeded."}}
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/volumes/7c3e2041-5d6f-4081-acbd-2e3f4a5b6c7d",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "too_many_requests",
+					"message": "API rate limit exceeded."
+				}
+			}
+		},
+		{
+			"description": "load balancer edge exists: destroy the load balancer",
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/load_balancers/4de7ac8b-495b-4884-9a69-1050c6793cd6",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "apps hold shop: destroy the shop app",
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/apps/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+				}
+			}
 		}
 	],
-	"metadata": {"pactSpecification":{"version":"3.0.0"},"provenance":["DigitalOcean API v2 reference, Droplets, Databases, Load Balancers, Block Storage and Kubernetes list and delete operations: https://docs.digitalocean.com/reference/api/digitalocean/ (checked 2026-12-19)", "DigitalOcean API v2 shared error responses and rate-limit headers: https://github.com/digitalocean/openapi/tree/main/specification/shared/responses (unauthorized.yml, too_many_requests.yml, server_error.yml, not_found.yml, unprocessable_entity.yml; checked 2026-12-19)", "DigitalOcean API v2 pagination with page and per_page: https://docs.digitalocean.com/reference/api/digitalocean/#section/Introduction/Links-and-Pagination (checked 2026-12-19)"]}
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"provenance": [
+			"DigitalOcean API v2 reference, Droplets, Databases, Load Balancers, Block Storage and Kubernetes list and delete operations: https://docs.digitalocean.com/reference/api/digitalocean/ (checked 2026-12-19)",
+			"DigitalOcean API v2 shared error responses and rate-limit headers: https://github.com/digitalocean/openapi/tree/main/specification/shared/responses (unauthorized.yml, too_many_requests.yml, server_error.yml, not_found.yml, unprocessable_entity.yml; checked 2026-12-19)",
+			"DigitalOcean API v2 pagination with page and per_page: https://docs.digitalocean.com/reference/api/digitalocean/#section/Introduction/Links-and-Pagination (checked 2026-12-19)"
+		]
+	}
 }

@@ -41,17 +41,19 @@ pnpm --filter @hobo/cloud-digitalocean test
   Functions, and App Platform workers and jobs. A worker and a job really are *components
   inside* an app spec rather than standalone resources — but that shapes the
   resolver rather than preventing it: `PUT /v2/apps/{id}` replaces the whole
-  spec, so a component converges by read-modify-write, which is idempotent. Two
-  rules keep that safe, and both are tested: the component resolver never
-  creates the app (that would race the resolver that owns it), and every part of
-  the spec it does not own is carried through the write.
+  spec, so a component converges by read-modify-write, which is idempotent. Three
+  rules keep that safe, and all are tested: the component resolver never
+  creates the app (that would race the resolver that owns it), it changes only
+  an app that carries the requesting deployment's owner marker, and every part of the spec it does
+  not own is carried through the write.
 - **Functions has two layers, and only the outer one is on the v2 API.** An
   earlier revision of this README said there was no function resource at all.
   That was inspecting the wrong layer: `/v2/functions/namespaces` manages
   namespaces, and each namespace record carries an `api_host` serving an
   OpenWhisk-compatible API where a function *is* addressable —
   `GET|PUT|DELETE /api/v1/namespaces/{ns}/actions/{name}`, with
-  `PUT ?overwrite=true` being create-or-replace and therefore idempotent. The
+  `PUT ?overwrite=false` creating only when the name is free. The resolver
+  sends `?overwrite=true` only for a function it has proven its own. The
   non-determinism the old note described belongs to `doctl serverless deploy`,
   which builds an archive from a source tree; that is a build step in the CLI,
   not the API. `DIGITALOCEAN_UNRESOLVED_PRODUCT_IDS` is now empty, and stays
@@ -83,6 +85,60 @@ pnpm --filter @hobo/cloud-digitalocean test
   rows. An empty slot is a gap an author can see; a row pointing at a product
   that does not exist is a portability lie.
 
+## Which resources HoBo may change
+
+A matching name does not make a resource HoBo's. Every resolver writes the owner
+that asked in the create call, where DigitalOcean has a place for it, and reads it
+back before it updates or deletes anything. A resource without that proof is refused
+with `RESOLVER_OWNERSHIP_UNPROVEN` and left as it was. To hand a resource to a
+deployment, set the marker to the value the refusal names.
+
+| Product | Proof |
+| --- | --- |
+| Managed databases, Droplets, Block Storage volumes, DOKS clusters | `hobo-owner:<owner>` tag |
+| App Platform services and static sites | `HOBO_OWNERSHIP_REF` in the app's `spec.envs` |
+| App Platform workers and jobs | `HOBO_OWNERSHIP_REF` in the component's own `envs` |
+| Functions | `hobo-owner` annotation |
+| Load Balancers | The id this deployment recorded, or the exact generated name `hobo-<owner mark>` |
+| Spaces | The recorded `<region>/<bucket>` id, or the exact generated name `hobo-<owner mark>` |
+
+A Load Balancer's `tag` selects its Droplets and Spaces documents no bucket tags, so
+neither can carry a marker. If the answer to their create is lost before the id is
+recorded, a retry with an authored name finds the resource and refuses it; check it
+and remove it by hand. Writing tags needs the `tag:create` scope on the token.
+
+The id of a Spaces bucket is `<region>/<bucket>`, for example `nyc3/assets`, and the
+id of a function is `<namespace>/<function>`. When a request pins such an id and
+`desired.region`, `desired.namespaceId` or the name now leads elsewhere, the resolver
+refuses it with `RESOLVER_PRODUCT_UNSUPPORTED` before it reads or changes the bucket or
+function. HoBo does not move either. Set the value back, or delete the recorded
+resource first.
+
+HoBo cannot detect every bucket somebody else made in your account. A reconcile
+checks `HEAD /{bucket}` and sends `PUT /{bucket}` only on a `404`. A bucket that your
+account gains between the two calls could be recorded as HoBo's if Spaces answers the
+`PUT` with success. DigitalOcean's
+[create-bucket reference](https://docs.digitalocean.com/reference/api/spaces/) shows
+only `200 OK` and does not say what a `PUT` for a bucket you already own returns
+(read 2026-12-26). HoBo has not tested it against Spaces. A `409` is refused.
+
+Workers and jobs share the app's spec, so the owners are compared:
+
+- A worker or job is added, changed or removed only in an app whose own marker names
+  the same deployment. An unmarked app or another deployment's app is refused.
+- An app is not deleted while it holds a worker or job marked by another deployment.
+  Remove that component with the deployment that added it, or take it out of the app
+  spec yourself, then delete the app again. Unmarked components go with the app.
+- An app update keeps the marked workers and jobs that `desired.spec` does not name.
+  If `desired.spec` names one of them, the update is refused when another deployment
+  marked it. When this deployment marked it, the authored body replaces it and the
+  marker stays, so the worker or job resolver can still change and remove it. Define a
+  component in one place only, or the two resolvers overwrite each other on every run.
+- `desired.spec` cannot set `HOBO_OWNERSHIP_REF` on a worker or job itself.
+
+`read` refuses an unproven resource when the request names an owner. Without an
+owner it only observes.
+
 ## Convergence, and what it costs
 
 Persisted `ref.physicalId` pins every observation and deletion to the exact provider
@@ -95,10 +151,10 @@ drifting state remain unconfirmed. A mutation acknowledgement does not confirm t
 operation; the durable host observes again, and retirement requires a fresh absent read.
 App Platform keeps readiness false while another deployment is in progress.
 
-Hosting `artifactDigest` and `ownershipRef` are canonical SHA-256 references. Droplet
-creation writes them as native tags; App Platform writes general runtime environment
-markers and reads them only from the active deployment's spec. Outputs never copy the
-requested marker into evidence. Native tags identify a resource; an independent
+Hosting `artifactDigest` is a canonical SHA-256 reference. Droplet creation writes it
+as a native tag; App Platform writes a general runtime environment marker and reads
+it only from the active deployment's spec. Outputs never copy the requested marker
+into evidence. Native tags identify a resource; an independent
 application probe must still prove the served artifact and health. Explicit `userData`
 can supply non-sensitive bootstrap code for a Droplet; it must not contain credentials.
 
