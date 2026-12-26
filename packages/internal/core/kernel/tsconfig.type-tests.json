@@ -6,6 +6,7 @@
 		"test/eventstore-read.type-tests.ts",
 		"test/measure.type-tests.ts",
 		"test/reserved-headers.type-tests.ts",
+		"test/resource-ownership.type-tests.ts",
 		"test/revocation.type-tests.ts",
 		"test/traffic-routing.type-tests.ts"
 	]
