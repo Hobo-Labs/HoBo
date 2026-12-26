@@ -79,7 +79,7 @@ function claimText(value: JsonValue): string {
 			.map((entry) =>
 				Array.isArray(entry)
 					? claimText(entry)
-					: claimText(entry).replace(/[%,]/gu, encodeURIComponent),
+					: claimText(entry).replace(/%(?=(?:25)*2C)|,/gu, encodeURIComponent),
 			)
 			.join(",");
 	if (value === null) return "";

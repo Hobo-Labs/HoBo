@@ -109,7 +109,7 @@ describe("OIDC assertions", () => {
 			fetch: p.world.fetchImpl,
 			now: () => NOW,
 		});
-		const groups = ["ops", "sales,admins", ["on call", "a%2Cb"]];
+		const groups = ["ops", "sales,admins", ["on call", "a%2Cb", "100%"]];
 		const verified = await verifier.verifyOidc(
 			jwt(
 				{ alg: "RS256", kid: "rsa-1" },
@@ -119,7 +119,7 @@ describe("OIDC assertions", () => {
 			AUDIENCE,
 		);
 		expect(verified.ok && verified.value.claims).toMatchObject({
-			groups: "ops,sales%2Cadmins,on call,a%252Cb",
+			groups: "ops,sales%2Cadmins,on call,a%252Cb,100%",
 			org: "a,b",
 		});
 	});
