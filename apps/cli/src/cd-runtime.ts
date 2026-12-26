@@ -103,6 +103,7 @@ import { readS3ArtifactSelection } from "@hobo/cd-s3";
 import {
 	RUNNER_FLEET_BINDLE,
 	RUNNER_HOST_PRODUCT_ID,
+	RUNNER_RELEASE_ARTIFACTS,
 	type RunnerHostPorts,
 	runnerFleetDeclaration,
 	runnerHostIdForCamp,
@@ -202,6 +203,7 @@ import {
 	bindApplicationSources,
 	stageReleaseApplication,
 } from "./cd-release-sources.js";
+import { RUNNER_RELEASE_TRUST } from "./cd-runner-release-trust.js";
 import {
 	type CdSecretReader,
 	type CdStoreOpener,
@@ -1149,6 +1151,10 @@ async function openComposedCdRuntime(
 			now,
 		}),
 		trustPolicy: options.trustPolicy ?? {},
+		signedReleases: {
+			artifacts: Object.values(RUNNER_RELEASE_ARTIFACTS),
+			policy: declared.trustPolicy ?? RUNNER_RELEASE_TRUST,
+		},
 		policyPack,
 		topology,
 		...(options.fleet !== undefined ? { fleet: options.fleet } : undefined),
