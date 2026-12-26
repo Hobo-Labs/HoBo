@@ -262,9 +262,10 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations and workspaces. It listens on `127.0.0.1:8792` unless
-you pass `--host` and `--port`. Put a TLS proxy that keeps the `Host` header in
-front of it. It serves none of the routes of `hobo serve control`.
+manage their organizations and workspaces, and see the recorded status and
+topology of the projects in them. It listens on `127.0.0.1:8792` unless you pass
+`--host` and `--port`. Put a TLS proxy that keeps the `Host` header in front of
+it. It serves none of the routes of `hobo serve control`.
 
 ```json
 {
@@ -306,6 +307,9 @@ front of it. It serves none of the routes of `hobo serve control`.
 - A project can join a workspace only when HoBo recorded its deployment for the
   same tenant and the person who adds it holds that deployment, after signing in
   with `hobo login` at the same OIDC issuer.
+- The Deployments pages show a deployment only while the person who holds it is a
+  member of the organization that lists its project. After a hand-over to someone
+  outside the organization, the pages say "Missing".
 
 Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart

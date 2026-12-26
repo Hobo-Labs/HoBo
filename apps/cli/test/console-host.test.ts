@@ -210,6 +210,21 @@ describe("the hosted console in the built hobo command", () => {
 		];
 		expect(refused.map(({ status }) => status)).toEqual([404, 404, 404, 404]);
 
+		const deployed = await (await ada.visit("/console/deployments")).text();
+		expect(deployed).toContain('<a href="/console/deployments/shop">shop</a>');
+		expect(deployed).toContain("Requested · ");
+		expect(deployed).not.toContain("blog");
+		const shop = await ada.visit("/console/deployments/shop");
+		expect(shop.status).toBe(200);
+		expect(await shop.text()).toContain("No resources are recorded");
+		for (const [visitor, project] of [
+			[ada, "blog"],
+			[cy, "shop"],
+		] as const)
+			expect(
+				(await visitor.visit(`/console/deployments/${project}`)).status,
+			).toBe(404);
+
 		await host.stop();
 		host = await start();
 		expect((await ada.visit(path)).headers.get("location")).toBe(
@@ -218,6 +233,58 @@ describe("the hosted console in the built hobo command", () => {
 		const back = await signIn("ada");
 		expect(await (await back.visit(path)).text()).toContain("Acme Shipping");
 		expect(await (await back.visit(workspace)).text()).toContain("shop");
+
+		expect((await back.visit("/console/deployments/shop")).status).toBe(200);
+		const store = createRuntimeLocalEventStore({
+			dataDir: join(directory, "home", "runtime"),
+		});
+		await store.append(
+			"deployment:shop",
+			[
+				{
+					type: CLOUD_EVENTS.DeploymentClaimed,
+					data: {
+						deploymentId: "shop",
+						newOwner: { kind: "user", id: "user:bo" },
+						accepted: true,
+						identity: { issuer: issuer.origin, tenant: "acme" },
+					},
+				},
+			],
+			{
+				expectedSeq: 1,
+				tenant: "acme",
+				actor: { kind: "user", id: "user:bo" },
+			},
+		);
+		for (const path of ["/console/deployments", "/console/deployments/shop"]) {
+			const page = await (await back.visit(path)).text();
+			expect(page).toContain("Missing");
+			expect(page).not.toContain("Requested");
+		}
+
+		await store.append(
+			"deployment:shop",
+			[
+				{
+					type: CLOUD_EVENTS.DeploymentClaimed,
+					data: {
+						deploymentId: "blog",
+						newOwner: { kind: "user", id: "user:ada" },
+						accepted: true,
+						identity: { issuer: issuer.origin, tenant: "acme" },
+					},
+				},
+			],
+			{
+				expectedSeq: 2,
+				tenant: "acme",
+				actor: { kind: "user", id: "user:ada" },
+			},
+		);
+		store.close();
+		const listed = await back.visit("/console/deployments");
+		expect(await listed.text()).toContain("Unavailable");
 	}, 60_000);
 
 	it("serves both tenants by keyboard, wide and narrow", async () => {
