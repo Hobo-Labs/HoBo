@@ -14,7 +14,7 @@ to the mock) with inventory + provider verification gates.
 | Route53 DNS API | HoboConnectivity | Route53DnsApi | HTTPS REST + SigV4 | `pacts/route53-dns-api.pact.json` / `consumer/route53-dns.contract.test.ts` | `provider/external-apis.provider.test.ts` | `createPactFetch` | provider_verified |
 | Tailscale control plane | HoboConnectivity | TailscaleControlApi | HTTPS REST | `pacts/tailscale-control-api.pact.json` / `consumer/tailscale-control.contract.test.ts` | `provider/external-apis.provider.test.ts` | `createPactFetch` | provider_verified |
 | Netbird management | HoboConnectivity | NetbirdManagementApi | HTTPS REST | `pacts/netbird-management-api.pact.json` / `consumer/netbird-management.contract.test.ts`, `../test/overlay-join-credential.test.ts` | `provider/external-apis.provider.test.ts` | `createPactFetch`, `pactBackedTransport` | provider_verified |
-| Stripe billing | HoboConnectivity | StripeBillingApi | HTTPS form REST | `pacts/stripe-billing-api.pact.json` / `consumer/stripe-billing.contract.test.ts`, `../test/pure/billing-provider.test.ts` | `provider/external-apis.provider.test.ts` | `createPactFetch`, `pactBackedTransport` | provider_verified |
+| Stripe billing | HoboConnectivity | StripeBillingApi | HTTPS form REST | `pacts/stripe-billing-api.pact.json` / `consumer/stripe-billing.contract.test.ts` | `provider/external-apis.provider.test.ts` | `pactBackedTransport` | provider_verified |
 | OPA policy evaluate | HoboConnectivity | OpaPolicyApi | HTTPS JSON | `pacts/opa-policy-api.pact.json` / `consumer/opa-policy.contract.test.ts` | `provider/external-apis.provider.test.ts` | `createPactFetch` | provider_verified |
 
 ## Notes

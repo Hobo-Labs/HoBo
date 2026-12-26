@@ -306,6 +306,9 @@ function lineageLines(step: z.infer<typeof assignment>) {
 		...(keepSet
 			? [`On the CD host: ${keepSet}`, "Then propose a new plan."]
 			: []),
+		...(step.rolloutStatus === "NOT_STARTED"
+			? ["The host sent nothing. Propose a new plan."]
+			: []),
 	];
 	if (!breach) return lines;
 	const { previous } = breach;

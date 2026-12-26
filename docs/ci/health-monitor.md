@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the manual-only check signal (V1), the nightly check signal (V2), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the merge queue deadline signals (Q1, Q2), the manual-only check signal (V1), the nightly check signal (V2), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -256,10 +256,29 @@ Definitions marked unsigned are left out, because selection refuses them whateve
 that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a
 date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is.
 
+## Merge queue deadline
+
+A merge-group planner chooses a plan that finishes inside the merge queue's check timeout, which it reads from
+`.github/rulesets/main.json`. GitHub enforces the live rule, not that file, so a step of the `CI health` job reads
+`GET /repos/{repo}/rules/branches/main` once per run and compares the two.
+
+| Signal | Reads | Breach | What to do |
+| --- | --- | --- | --- |
+| **Q1** queue timeout | the live `merge_queue` rule's `check_response_timeout_minutes` | it differs from the recorded ruleset | Find out which value is intended. Correct the file, or ask the owner to correct the setting. `scripts/test/workflow-job-timeouts.test.ts` then holds the merge-group job limit to five minutes less |
+
+| **Q2** lane times | the `lane time forecast` notice each merge-group validation job leaves, in the newest two of the last five finished groups that carry one | a job ran over 25% and over 60 seconds longer than its forecast | Read the job the issue links. If the slower time is real and stays, raise that lane in `scripts/ci/validation-pool.mts`; if one test got slow, fix the test |
+
+The forecast in the notice is the one the planner uses, so a table that has gone stale shows up here before a group
+misses its deadline. Reading it takes at most about 55 requests, usually 20 or fewer.
+It gives way when the shared GitHub allowance runs low, and Q2 is then `unknown` until the next run.
+Each issue closes itself once its signal is clear. A read that returns no merge queue rule, or no notice in any of
+the five groups, is `unknown` (exit 2) and leaves the issue as it is. The script is `scripts/ci/merge-deadline-health.mts`; its tests are in
+`scripts/test/ruleset-drift.test.ts`.
+
 ## Manual-only checks
 
 A lane whose definition in `scripts/ci/lanes` lists `workflow_dispatch` and no other event cannot fail a pull
-request, so a change that breaks it merges green. The last step of the `CI health` job reads when each such lane
+request, so a change that breaks it merges green. A step of the `CI health` job reads when each such lane
 last ran on `main` and writes one line per lane to the step summary and to the V1 issue. It adds no job and starts
 no lane. It does the same for the suites of `verification.yml` that are not lanes and for every workflow whose only
 event is `workflow_dispatch`, which it judges by the result of the whole run.
