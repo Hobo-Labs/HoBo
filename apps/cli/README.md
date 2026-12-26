@@ -688,6 +688,36 @@ The wire contracts and CUE/PACT fixtures live with `@hobo/control-plane` and
 `@hobo/economics-broker`; these offline tests do not verify a live provider API. See the
 [hosting transition design](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/hosting-budget-transitions.md).
 
+`configureHosting` may also return `billing`, a store from
+[`@hobo/economics-billing`](../../packages/internal/economics/billing/README.md). Each
+deployment is then checked against the tenant's plan before it reserves budget,
+metered once when its reservation settles, and refused when the tenant has no plan.
+A move to another provider counts as a deployment. A teardown or a restored
+deployment is never limited or billed.
+`hostedCiPlan(billing)` gives the CI hooks the same plan and store. Without
+`billing` nothing is metered or limited. HoBo ships no plans or prices.
+
+`hobo broker billing --request <file>` operates that store. The file holds one
+JSON document with an `action`:
+
+| `action` | Other fields |
+| --- | --- |
+| `publish-plan` | `plan` |
+| `subscribe` | `subscription`: tenant, plan, revision and first month |
+| `end-subscription` | `end`: tenant and first month without a plan |
+| `usage` | `period`: tenant and month; shows usage, plan balance and held reservations |
+| `release` | `tenantId`, `admissionKey` of work that crashed |
+| `close` | `period`; creates the month's invoice once |
+| `invoices` | `tenantId` |
+| `charge` | `invoiceId`; sends the invoice to Stripe |
+| `reconcile` | `periodId`, `costBook`, provider `charges`, `observedThrough`, optional `tenantId` and `toleranceBasisPoints` |
+
+It reads `owner://HOBO_BILLING_DATABASE_URL`, and for `charge` also
+`owner://HOBO_BILLING_STRIPE_KEY`, from the CD owner store. `reconcile` compares
+the month's metered usage at the cost book's rates with what the providers
+charged. `test/hosted-billing.test.ts` runs the whole path against PostgreSQL with
+fixture prices. No Stripe account or provider bill has been used.
+
 `createProductionYardRuntime` is the async production composition. It requires a
 caller-owned persistent directory and trusted clock. `configureHosting` receives
 the same SQLite event partition used by the gateway and returns the actual provider
