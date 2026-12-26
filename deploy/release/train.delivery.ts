@@ -61,6 +61,12 @@ const BINDING = {
 	},
 } as const satisfies Record<Family, Readonly<Record<string, string>>>;
 
+const OWNED = {
+	npm: { "hobo.cd/owned": "@hobo-labs/*@alpha" },
+	oci: {},
+	pages: { "hobo.cd/owned": `${repository}#gh-pages` },
+} as const satisfies Record<Family, Readonly<Record<string, string>>>;
+
 // Per-channel binding overrides. The npm stable Camp only re-reads a public
 // package (`observe`), so it binds anonymous reads and resolves no credential:
 // the job that promotes stable never holds the npm token.
@@ -144,6 +150,7 @@ export const camps = RELEASE_FAMILIES.flatMap((family) =>
 			"hobo.release/family": family,
 			"hobo.release/channel": channel,
 			...BINDING[family],
+			...OWNED[family],
 			...channelBinding(family, channel),
 			"hobo.cd/realize-mode": MODE[channel],
 		},

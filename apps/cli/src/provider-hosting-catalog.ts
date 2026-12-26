@@ -79,6 +79,7 @@ import {
 	createClaimableOperationKeyDeriver,
 	createResolverRegistry,
 	type HttpTransport,
+	parseResolveRequest,
 	type ResolveRequest,
 	ResolverError,
 	type ResourceResolver,
@@ -1395,6 +1396,7 @@ export const CATALOG_REALIZER_LABELS = Object.freeze({
 	githubPagesPath: "hobo.cd/github.pages.path",
 	githubCommitMessage: "hobo.cd/github.commit-message",
 	realizeMode: "hobo.cd/realize-mode",
+	owned: "hobo.cd/owned",
 } as const);
 
 export const CATALOG_REALIZER_REFUSAL_CODES = Object.freeze([
@@ -1495,6 +1497,22 @@ export type CatalogCampBindingDeps = Readonly<{
 	resolveCredential: (ref: string) => Promise<Readonly<Record<string, string>>>;
 }>;
 
+function importedNames(
+	owned: readonly string[],
+	names: readonly string[],
+): string[] {
+	const patterns = owned.map((entry) => entry.split("*"));
+	return names.filter((name) =>
+		patterns.some(([before = "", after]) => {
+			if (after === undefined) return name === before;
+			const middle = name.slice(before.length, name.length - after.length);
+			return (
+				name === before + middle + after && /^[A-Za-z0-9._-]+$/u.test(middle)
+			);
+		}),
+	);
+}
+
 function bindingRefusal(campId: string, message: string): never {
 	throw new CatalogRealizerError(
 		"catalog-binding-invalid",
@@ -1583,15 +1601,18 @@ export function catalogCampBinding(
 	const request = (
 		logicalId: string,
 		desired: CoreJsonObject,
-	): ResolveRequest => ({
-		ref: {
-			slot: "service",
-			productId,
-			logicalId: logicalIdOf(logicalId),
-		},
-		desired,
-		credentialRef,
-	});
+		names: readonly string[] = [],
+	): ResolveRequest =>
+		parseResolveRequest({
+			ref: {
+				slot: "service",
+				productId,
+				logicalId: logicalIdOf(logicalId),
+			},
+			desired,
+			credentialRef,
+			imports: importedNames(listOf(label(L.owned)), names),
+		});
 	switch (providerId) {
 		case "npm": {
 			const registry = npmRegistryOf(camp.campId, required(L.npmRegistry));
@@ -1637,15 +1658,19 @@ export function catalogCampBinding(
 								`Camp ${camp.campId} requires npm provenance, and build ${build.buildId} carries no Sigstore bundle for ${artifact.name}. Remediation: record the package's Sigstore provenance bundle (${artifact.name}.sigstore) in the build; HoBo never publishes a provenance-required package without one`,
 							);
 						out.push(
-							request(`npm-${artifact.name}`, {
-								registry: base,
-								packageName,
-								version: artifact.name.slice(at + 1),
-								distTag,
-								artifactDigest: artifact.digest,
-								access: "public",
-								...(bundle ? { provenanceDigest: bundle.digest } : undefined),
-							}),
+							request(
+								`npm-${artifact.name}`,
+								{
+									registry: base,
+									packageName,
+									version: artifact.name.slice(at + 1),
+									distTag,
+									artifactDigest: artifact.digest,
+									access: "public",
+									...(bundle ? { provenanceDigest: bundle.digest } : undefined),
+								},
+								[`${packageName}@${distTag}`, artifact.name],
+							),
 						);
 					}
 					return out;
@@ -1716,16 +1741,20 @@ export function catalogCampBinding(
 							);
 						const repository = groups.repo ?? "";
 						out.push(
-							request(`oci-${artifact.name}`, {
-								registry: host,
-								repository,
-								digest: artifact.digest,
-								tags,
-								copyReferrers: false,
-								...(from && from !== repository
-									? { sourceRegistry: host, sourceRepository: from }
-									: undefined),
-							}),
+							request(
+								`oci-${artifact.name}`,
+								{
+									registry: host,
+									repository,
+									digest: artifact.digest,
+									tags,
+									copyReferrers: false,
+									...(from && from !== repository
+										? { sourceRegistry: host, sourceRepository: from }
+										: undefined),
+								},
+								tags.map((tag) => `${host}/${repository}:${tag}`),
+							),
 						);
 					}
 					return out;
@@ -1862,15 +1891,24 @@ export function catalogCampBinding(
 					return build.artifacts
 						.filter((artifact) => artifact.kind === "STATIC_ASSETS")
 						.map((artifact) =>
-							request(`pages-${owner}-${repo}`, {
-								owner,
-								repo,
-								publishMode: "branch",
-								branch,
-								path,
-								artifactDigest: artifact.digest,
-								...(message ? { commitMessage: message } : undefined),
-							}),
+							request(
+								`pages-${owner}-${repo}`,
+								{
+									owner,
+									repo,
+									publishMode: "branch",
+									branch,
+									path,
+									artifactDigest: artifact.digest,
+									...(message ? { commitMessage: message } : undefined),
+								},
+								listOf(label(L.owned)).filter(
+									(name) =>
+										name.toLowerCase() ===
+											`${owner}/${repo}#`.toLowerCase() +
+												branch.toLowerCase() && name.endsWith(`#${branch}`),
+								),
+							),
 						);
 				},
 			});
