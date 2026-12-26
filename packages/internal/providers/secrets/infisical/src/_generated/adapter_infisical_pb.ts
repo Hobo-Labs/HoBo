@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file adapter_infisical.proto.
  */
 export const file_adapter_infisical: GenFile = /*@__PURE__*/
-  fileDesc("ChdhZGFwdGVyX2luZmlzaWNhbC5wcm90bxIWaG9iby5hZGFwdGVyX2luZmlzaWNhbCJiChBJbmZpc2ljYWxCaW5kaW5nEhAKCHNpdGVfdXJsGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSEwoLZW52aXJvbm1lbnQYAyABKAkSEwoLc2VjcmV0X3BhdGgYBCABKAkihwEKFkluZmlzaWNhbExvZ2luUmVzcG9uc2USFAoMYWNjZXNzX3Rva2VuGAEgASgJEhIKCmV4cGlyZXNfaW4YAiABKA0SLwoUYWNjZXNzX3Rva2VuX21heF90dGwYAyABKA1SEWFjY2Vzc1Rva2VuTWF4VFRMEhIKCnRva2VuX3R5cGUYBCABKAkiaQoPSW5maXNpY2FsU2VjcmV0EhIKCnNlY3JldF9rZXkYASABKAkSFAoMc2VjcmV0X3ZhbHVlGAIgASgJEg8KB3ZlcnNpb24YAyABKA0SGwoTc2VjcmV0X3ZhbHVlX2hpZGRlbhgEIAEoCCJPChNJbmZpc2ljYWxTZWNyZXRMaXN0EjgKB3NlY3JldHMYASADKAsyJy5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbFNlY3JldCIfChFJbmZpc2ljYWxBcHByb3ZhbBIKCgJpZBgBIAEoCSKPAQoXSW5maXNpY2FsU2VjcmV0RW52ZWxvcGUSNwoGc2VjcmV0GAEgASgLMicuaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxTZWNyZXQSOwoIYXBwcm92YWwYAiABKAsyKS5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEFwcHJvdmFsIkwKFkluZmlzaWNhbEVycm9yRW52ZWxvcGUSDgoGcmVxX2lkGAEgASgJEhMKC3N0YXR1c19jb2RlGAIgASgNEg0KBWVycm9yGAMgASgJIj0KGUluZmlzaWNhbE9pZGNMb2dpblJlcXVlc3QSEwoLaWRlbnRpdHlfaWQYASABKAkSCwoDand0GAIgASgJIk4KIkluZmlzaWNhbFVuaXZlcnNhbEF1dGhMb2dpblJlcXVlc3QSEQoJY2xpZW50X2lkGAEgASgJEhUKDWNsaWVudF9zZWNyZXQYAiABKAkiMwobSW5maXNpY2FsVG9rZW5SZXZva2VSZXF1ZXN0EhQKDGFjY2Vzc190b2tlbhgBIAEoCSIvChxJbmZpc2ljYWxUb2tlblJldm9rZVJlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkifwobSW5maXNpY2FsU2VjcmV0V3JpdGVSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSEwoLZW52aXJvbm1lbnQYAiABKAkSEwoLc2VjcmV0X3BhdGgYAyABKAkSFAoMc2VjcmV0X3ZhbHVlGAQgASgJEgwKBHR5cGUYBSABKAkiJQoUR2l0aHViQWN0aW9uc0lkVG9rZW4SDQoFdmFsdWUYASABKAkiUgoZSW5maXNpY2FsQm9vdHN0cmFwUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCRIUCgxvcmdhbml6YXRpb24YAyABKAkiSAoWSW5maXNpY2FsQm9vdHN0cmFwVXNlchIKCgJpZBgBIAEoCRINCgVlbWFpbBgCIAEoCRITCgtzdXBlcl9hZG1pbhgDIAEoCCI/ChVJbmZpc2ljYWxPcmdhbml6YXRpb24SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRzbHVnGAMgASgJIi0KHEluZmlzaWNhbElkZW50aXR5Q3JlZGVudGlhbHMSDQoFdG9rZW4YASABKAkigQEKGkluZmlzaWNhbEJvb3RzdHJhcElkZW50aXR5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSSQoLY3JlZGVudGlhbHMYAyABKAsyNC5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbElkZW50aXR5Q3JlZGVudGlhbHMi9gEKGkluZmlzaWNhbEJvb3RzdHJhcFJlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkSPAoEdXNlchgCIAEoCzIuLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsQm9vdHN0cmFwVXNlchJDCgxvcmdhbml6YXRpb24YAyABKAsyLS5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbE9yZ2FuaXphdGlvbhJECghpZGVudGl0eRgEIAEoCzIyLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsQm9vdHN0cmFwSWRlbnRpdHkidQodSW5maXNpY2FsQ3JlYXRlUHJvamVjdFJlcXVlc3QSFAoMcHJvamVjdF9uYW1lGAEgASgJEgwKBHNsdWcYAiABKAkSDAoEdHlwZRgDIAEoCRIiChpzaG91bGRfY3JlYXRlX2RlZmF1bHRfZW52cxgEIAEoCCI8ChBJbmZpc2ljYWxQcm9qZWN0EgoKAmlkGAEgASgJEgwKBHNsdWcYAiABKAkSDgoGb3JnX2lkGAMgASgJIlsKHkluZmlzaWNhbENyZWF0ZVByb2plY3RSZXNwb25zZRI5Cgdwcm9qZWN0GAEgASgLMiguaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxQcm9qZWN0ImUKHEluZmlzaWNhbENyZWF0ZUZvbGRlclJlcXVlc3QSFAoMd29ya3NwYWNlX2lkGAEgASgJEhMKC2Vudmlyb25tZW50GAIgASgJEgwKBG5hbWUYAyABKAkSDAoEcGF0aBgEIAEoCSIrCg9JbmZpc2ljYWxGb2xkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCSJYCh1JbmZpc2ljYWxDcmVhdGVGb2xkZXJSZXNwb25zZRI3CgZmb2xkZXIYASABKAsyJy5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEZvbGRlciIkChRJbmZpc2ljYWxQcm9qZWN0Um9sZRIMCgRyb2xlGAEgASgJInIKJUluZmlzaWNhbENyZWF0ZVByb2plY3RJZGVudGl0eVJlcXVlc3QSDAoEbmFtZRgBIAEoCRI7CgVyb2xlcxgCIAMoCzIsLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsUHJvamVjdFJvbGUiQQoRSW5maXNpY2FsSWRlbnRpdHkSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgpwcm9qZWN0X2lkGAMgASgJIlgKGUluZmlzaWNhbElkZW50aXR5UmVzcG9uc2USOwoIaWRlbnRpdHkYASABKAsyKS5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbElkZW50aXR5IrcBCiZJbmZpc2ljYWxQcm9qZWN0SWRlbnRpdHlMaXN0TWVtYmVyc2hpcBITCgtpZGVudGl0eV9pZBgBIAEoCRI7CgVyb2xlcxgCIAMoCzIsLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsUHJvamVjdFJvbGUSOwoIaWRlbnRpdHkYAyABKAsyKS5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbElkZW50aXR5IoQBCiRJbmZpc2ljYWxQcm9qZWN0SWRlbnRpdHlMaXN0UmVzcG9uc2USXAoUaWRlbnRpdHlfbWVtYmVyc2hpcHMYASADKAsyPi5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbFByb2plY3RJZGVudGl0eUxpc3RNZW1iZXJzaGlwIvACCh5JbmZpc2ljYWxBdHRhY2hPaWRjQXV0aFJlcXVlc3QSGgoSb2lkY19kaXNjb3ZlcnlfdXJsGAEgASgJEhQKDGJvdW5kX2lzc3VlchgCIAEoCRIXCg9ib3VuZF9hdWRpZW5jZXMYAyABKAkSXQoMYm91bmRfY2xhaW1zGAQgAygLMkcuaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxBdHRhY2hPaWRjQXV0aFJlcXVlc3QuQm91bmRDbGFpbXNFbnRyeRIVCg1ib3VuZF9zdWJqZWN0GAUgASgJEigKEGFjY2Vzc190b2tlbl90dGwYBiABKA1SDmFjY2Vzc1Rva2VuVFRMEi8KFGFjY2Vzc190b2tlbl9tYXhfdHRsGAcgASgNUhFhY2Nlc3NUb2tlbk1heFRUTBoyChBCb3VuZENsYWltc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiPAoZSW5maXNpY2FsSWRlbnRpdHlPaWRjQXV0aBIKCgJpZBgBIAEoCRITCgtpZGVudGl0eV9pZBgCIAEoCSJwCh9JbmZpc2ljYWxBdHRhY2hPaWRjQXV0aFJlc3BvbnNlEk0KEmlkZW50aXR5X29pZGNfYXV0aBgBIAEoCzIxLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsSWRlbnRpdHlPaWRjQXV0aCJEChpJbmZpc2ljYWxBZ2VudFZhdWx0UHJvamVjdBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBHR5cGUYAyABKAkiZgoeSW5maXNpY2FsQWdlbnRWYXVsdFByb2plY3RMaXN0EkQKCHByb2plY3RzGAEgAygLMjIuaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxBZ2VudFZhdWx0UHJvamVjdCJOChpJbmZpc2ljYWxBZ2VudFZhdWx0U2VydmljZRIMCgRuYW1lGAEgASgJEgwKBHR5cGUYAiABKAkSFAoMaG9zdF9wYXR0ZXJuGAMgASgJImYKHkluZmlzaWNhbEFnZW50VmF1bHRTZXJ2aWNlTGlzdBJECghzZXJ2aWNlcxgBIAMoCzIyLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsQWdlbnRWYXVsdFNlcnZpY2UiSAoYSW5maXNpY2FsQWdlbnRWYXVsdFByb3h5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEgoKaXNfaGVhbHRoeRgDIAEoCCJhChxJbmZpc2ljYWxBZ2VudFZhdWx0UHJveHlMaXN0EkEKB3Byb3hpZXMYASADKAsyMC5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEFnZW50VmF1bHRQcm94eSKNAQolSW5maXNpY2FsQWdlbnRWYXVsdENyZWF0ZVByb3h5UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSFgoOdHJhZmZpY19wb2xpY3kYBCABKAkSFQoNcG9sbF9pbnRlcnZhbBgFIAEoDSJ9CiVJbmZpc2ljYWxBZ2VudFZhdWx0UHJveHlUb2tlblJlc3BvbnNlEj8KBXByb3h5GAEgASgLMjAuaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxBZ2VudFZhdWx0UHJveHkSEwoLcHJveHlfdG9rZW4YAiABKAkiUwonSW5maXNpY2FsQWdlbnRWYXVsdENlcnRpZmljYXRlQXV0aG9yaXR5EhMKC2NlcnRpZmljYXRlGAEgASgJEhMKC2ZpbmdlcnByaW50GAIgASgJIn4KL0luZmlzaWNhbEFnZW50VmF1bHRDZXJ0aWZpY2F0ZUF1dGhvcml0eVJlc3BvbnNlEksKAmNhGAEgASgLMj8uaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxBZ2VudFZhdWx0Q2VydGlmaWNhdGVBdXRob3JpdHkiawonSW5maXNpY2FsQWdlbnRWYXVsdENyZWF0ZVNlc3Npb25SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSEAoIc2VydmljZXMYAiADKAkSCwoDdHRsGAMgASgJEg0KBWxhYmVsGAQgASgJIksKGkluZmlzaWNhbEFnZW50VmF1bHRTZXNzaW9uEgoKAmlkGAEgASgJEg0KBXRva2VuGAIgASgJEhIKCmV4cGlyZXNfYXQYAyABKAkiaQoiSW5maXNpY2FsQWdlbnRWYXVsdFNlc3Npb25SZXNwb25zZRJDCgdzZXNzaW9uGAEgASgLMjIuaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxBZ2VudFZhdWx0U2Vzc2lvbiJcCiRJbmZpc2ljYWxBZ2VudFZhdWx0U2Vzc2lvbkNyZWRlbnRpYWwSDAoEdHlwZRgBIAEoCRIOCgZoZWFkZXIYAiABKAkSFgoOYWRkZWRfYnlfcHJveHkYAyABKAgiRwoeSW5maXNpY2FsQWdlbnRWYXVsdFBsYWNlaG9sZGVyEhMKC3BsYWNlaG9sZGVyGAEgASgJEhAKCHN1cmZhY2VzGAIgAygJIu4BCiFJbmZpc2ljYWxBZ2VudFZhdWx0U2Vzc2lvblNlcnZpY2USDAoEbmFtZRgBIAEoCRIMCgR0eXBlGAIgASgJEg0KBWhvc3RzGAMgAygJElAKCmNyZWRlbnRpYWwYBCABKAsyPC5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEFnZW50VmF1bHRTZXNzaW9uQ3JlZGVudGlhbBJMCgxwbGFjZWhvbGRlcnMYBSADKAsyNi5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEFnZW50VmF1bHRQbGFjZWhvbGRlciJ0CiVJbmZpc2ljYWxBZ2VudFZhdWx0U2Vzc2lvblNlcnZpY2VMaXN0EksKCHNlcnZpY2VzGAEgAygLMjkuaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxBZ2VudFZhdWx0U2Vzc2lvblNlcnZpY2ViBnByb3RvMw");
+  fileDesc("ChdhZGFwdGVyX2luZmlzaWNhbC5wcm90bxIWaG9iby5hZGFwdGVyX2luZmlzaWNhbCJiChBJbmZpc2ljYWxCaW5kaW5nEhAKCHNpdGVfdXJsGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSEwoLZW52aXJvbm1lbnQYAyABKAkSEwoLc2VjcmV0X3BhdGgYBCABKAkihwEKFkluZmlzaWNhbExvZ2luUmVzcG9uc2USFAoMYWNjZXNzX3Rva2VuGAEgASgJEhIKCmV4cGlyZXNfaW4YAiABKA0SLwoUYWNjZXNzX3Rva2VuX21heF90dGwYAyABKA1SEWFjY2Vzc1Rva2VuTWF4VFRMEhIKCnRva2VuX3R5cGUYBCABKAkiaQoPSW5maXNpY2FsU2VjcmV0EhIKCnNlY3JldF9rZXkYASABKAkSFAoMc2VjcmV0X3ZhbHVlGAIgASgJEg8KB3ZlcnNpb24YAyABKA0SGwoTc2VjcmV0X3ZhbHVlX2hpZGRlbhgEIAEoCCJPChNJbmZpc2ljYWxTZWNyZXRMaXN0EjgKB3NlY3JldHMYASADKAsyJy5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbFNlY3JldCIfChFJbmZpc2ljYWxBcHByb3ZhbBIKCgJpZBgBIAEoCSKPAQoXSW5maXNpY2FsU2VjcmV0RW52ZWxvcGUSNwoGc2VjcmV0GAEgASgLMicuaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxTZWNyZXQSOwoIYXBwcm92YWwYAiABKAsyKS5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEFwcHJvdmFsIkwKFkluZmlzaWNhbEVycm9yRW52ZWxvcGUSDgoGcmVxX2lkGAEgASgJEhMKC3N0YXR1c19jb2RlGAIgASgNEg0KBWVycm9yGAMgASgJIj0KGUluZmlzaWNhbE9pZGNMb2dpblJlcXVlc3QSEwoLaWRlbnRpdHlfaWQYASABKAkSCwoDand0GAIgASgJIk4KIkluZmlzaWNhbFVuaXZlcnNhbEF1dGhMb2dpblJlcXVlc3QSEQoJY2xpZW50X2lkGAEgASgJEhUKDWNsaWVudF9zZWNyZXQYAiABKAkiMwobSW5maXNpY2FsVG9rZW5SZXZva2VSZXF1ZXN0EhQKDGFjY2Vzc190b2tlbhgBIAEoCSIvChxJbmZpc2ljYWxUb2tlblJldm9rZVJlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkifwobSW5maXNpY2FsU2VjcmV0V3JpdGVSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSEwoLZW52aXJvbm1lbnQYAiABKAkSEwoLc2VjcmV0X3BhdGgYAyABKAkSFAoMc2VjcmV0X3ZhbHVlGAQgASgJEgwKBHR5cGUYBSABKAkiJQoUR2l0aHViQWN0aW9uc0lkVG9rZW4SDQoFdmFsdWUYASABKAkiUgoZSW5maXNpY2FsQm9vdHN0cmFwUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCRIUCgxvcmdhbml6YXRpb24YAyABKAkiSAoWSW5maXNpY2FsQm9vdHN0cmFwVXNlchIKCgJpZBgBIAEoCRINCgVlbWFpbBgCIAEoCRITCgtzdXBlcl9hZG1pbhgDIAEoCCI/ChVJbmZpc2ljYWxPcmdhbml6YXRpb24SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRzbHVnGAMgASgJIi0KHEluZmlzaWNhbElkZW50aXR5Q3JlZGVudGlhbHMSDQoFdG9rZW4YASABKAkigQEKGkluZmlzaWNhbEJvb3RzdHJhcElkZW50aXR5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSSQoLY3JlZGVudGlhbHMYAyABKAsyNC5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbElkZW50aXR5Q3JlZGVudGlhbHMi9gEKGkluZmlzaWNhbEJvb3RzdHJhcFJlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkSPAoEdXNlchgCIAEoCzIuLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsQm9vdHN0cmFwVXNlchJDCgxvcmdhbml6YXRpb24YAyABKAsyLS5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbE9yZ2FuaXphdGlvbhJECghpZGVudGl0eRgEIAEoCzIyLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsQm9vdHN0cmFwSWRlbnRpdHkidQodSW5maXNpY2FsQ3JlYXRlUHJvamVjdFJlcXVlc3QSFAoMcHJvamVjdF9uYW1lGAEgASgJEgwKBHNsdWcYAiABKAkSDAoEdHlwZRgDIAEoCRIiChpzaG91bGRfY3JlYXRlX2RlZmF1bHRfZW52cxgEIAEoCCJKChBJbmZpc2ljYWxQcm9qZWN0EgoKAmlkGAEgASgJEgwKBHNsdWcYAiABKAkSDgoGb3JnX2lkGAMgASgJEgwKBHR5cGUYBCABKAkiWwoeSW5maXNpY2FsQ3JlYXRlUHJvamVjdFJlc3BvbnNlEjkKB3Byb2plY3QYASABKAsyKC5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbFByb2plY3QiZQocSW5maXNpY2FsQ3JlYXRlRm9sZGVyUmVxdWVzdBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSEwoLZW52aXJvbm1lbnQYAiABKAkSDAoEbmFtZRgDIAEoCRIMCgRwYXRoGAQgASgJIisKD0luZmlzaWNhbEZvbGRlchIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJIlgKHUluZmlzaWNhbENyZWF0ZUZvbGRlclJlc3BvbnNlEjcKBmZvbGRlchgBIAEoCzInLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsRm9sZGVyIk8KE0luZmlzaWNhbEZvbGRlckxpc3QSOAoHZm9sZGVycxgBIAMoCzInLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsRm9sZGVyIiQKFEluZmlzaWNhbFByb2plY3RSb2xlEgwKBHJvbGUYASABKAkicgolSW5maXNpY2FsQ3JlYXRlUHJvamVjdElkZW50aXR5UmVxdWVzdBIMCgRuYW1lGAEgASgJEjsKBXJvbGVzGAIgAygLMiwuaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxQcm9qZWN0Um9sZSJBChFJbmZpc2ljYWxJZGVudGl0eRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhIKCnByb2plY3RfaWQYAyABKAkiWAoZSW5maXNpY2FsSWRlbnRpdHlSZXNwb25zZRI7CghpZGVudGl0eRgBIAEoCzIpLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsSWRlbnRpdHkitwEKJkluZmlzaWNhbFByb2plY3RJZGVudGl0eUxpc3RNZW1iZXJzaGlwEhMKC2lkZW50aXR5X2lkGAEgASgJEjsKBXJvbGVzGAIgAygLMiwuaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxQcm9qZWN0Um9sZRI7CghpZGVudGl0eRgDIAEoCzIpLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsSWRlbnRpdHkihAEKJEluZmlzaWNhbFByb2plY3RJZGVudGl0eUxpc3RSZXNwb25zZRJcChRpZGVudGl0eV9tZW1iZXJzaGlwcxgBIAMoCzI+LmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsUHJvamVjdElkZW50aXR5TGlzdE1lbWJlcnNoaXAi8AIKHkluZmlzaWNhbEF0dGFjaE9pZGNBdXRoUmVxdWVzdBIaChJvaWRjX2Rpc2NvdmVyeV91cmwYASABKAkSFAoMYm91bmRfaXNzdWVyGAIgASgJEhcKD2JvdW5kX2F1ZGllbmNlcxgDIAEoCRJdCgxib3VuZF9jbGFpbXMYBCADKAsyRy5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEF0dGFjaE9pZGNBdXRoUmVxdWVzdC5Cb3VuZENsYWltc0VudHJ5EhUKDWJvdW5kX3N1YmplY3QYBSABKAkSKAoQYWNjZXNzX3Rva2VuX3R0bBgGIAEoDVIOYWNjZXNzVG9rZW5UVEwSLwoUYWNjZXNzX3Rva2VuX21heF90dGwYByABKA1SEWFjY2Vzc1Rva2VuTWF4VFRMGjIKEEJvdW5kQ2xhaW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASI8ChlJbmZpc2ljYWxJZGVudGl0eU9pZGNBdXRoEgoKAmlkGAEgASgJEhMKC2lkZW50aXR5X2lkGAIgASgJInAKH0luZmlzaWNhbEF0dGFjaE9pZGNBdXRoUmVzcG9uc2USTQoSaWRlbnRpdHlfb2lkY19hdXRoGAEgASgLMjEuaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxJZGVudGl0eU9pZGNBdXRoIkQKGkluZmlzaWNhbEFnZW50VmF1bHRQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEdHlwZRgDIAEoCSJmCh5JbmZpc2ljYWxBZ2VudFZhdWx0UHJvamVjdExpc3QSRAoIcHJvamVjdHMYASADKAsyMi5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEFnZW50VmF1bHRQcm9qZWN0Ik4KGkluZmlzaWNhbEFnZW50VmF1bHRTZXJ2aWNlEgwKBG5hbWUYASABKAkSDAoEdHlwZRgCIAEoCRIUCgxob3N0X3BhdHRlcm4YAyABKAkiZgoeSW5maXNpY2FsQWdlbnRWYXVsdFNlcnZpY2VMaXN0EkQKCHNlcnZpY2VzGAEgAygLMjIuaG9iby5hZGFwdGVyX2luZmlzaWNhbC5JbmZpc2ljYWxBZ2VudFZhdWx0U2VydmljZSJIChhJbmZpc2ljYWxBZ2VudFZhdWx0UHJveHkSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgppc19oZWFsdGh5GAMgASgIImEKHEluZmlzaWNhbEFnZW50VmF1bHRQcm94eUxpc3QSQQoHcHJveGllcxgBIAMoCzIwLmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsQWdlbnRWYXVsdFByb3h5Io0BCiVJbmZpc2ljYWxBZ2VudFZhdWx0Q3JlYXRlUHJveHlSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIWCg50cmFmZmljX3BvbGljeRgEIAEoCRIVCg1wb2xsX2ludGVydmFsGAUgASgNIn0KJUluZmlzaWNhbEFnZW50VmF1bHRQcm94eVRva2VuUmVzcG9uc2USPwoFcHJveHkYASABKAsyMC5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEFnZW50VmF1bHRQcm94eRITCgtwcm94eV90b2tlbhgCIAEoCSJTCidJbmZpc2ljYWxBZ2VudFZhdWx0Q2VydGlmaWNhdGVBdXRob3JpdHkSEwoLY2VydGlmaWNhdGUYASABKAkSEwoLZmluZ2VycHJpbnQYAiABKAkifgovSW5maXNpY2FsQWdlbnRWYXVsdENlcnRpZmljYXRlQXV0aG9yaXR5UmVzcG9uc2USSwoCY2EYASABKAsyPy5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEFnZW50VmF1bHRDZXJ0aWZpY2F0ZUF1dGhvcml0eSJrCidJbmZpc2ljYWxBZ2VudFZhdWx0Q3JlYXRlU2Vzc2lvblJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIQCghzZXJ2aWNlcxgCIAMoCRILCgN0dGwYAyABKAkSDQoFbGFiZWwYBCABKAkiSwoaSW5maXNpY2FsQWdlbnRWYXVsdFNlc3Npb24SCgoCaWQYASABKAkSDQoFdG9rZW4YAiABKAkSEgoKZXhwaXJlc19hdBgDIAEoCSJpCiJJbmZpc2ljYWxBZ2VudFZhdWx0U2Vzc2lvblJlc3BvbnNlEkMKB3Nlc3Npb24YASABKAsyMi5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEFnZW50VmF1bHRTZXNzaW9uIlwKJEluZmlzaWNhbEFnZW50VmF1bHRTZXNzaW9uQ3JlZGVudGlhbBIMCgR0eXBlGAEgASgJEg4KBmhlYWRlchgCIAEoCRIWCg5hZGRlZF9ieV9wcm94eRgDIAEoCCJHCh5JbmZpc2ljYWxBZ2VudFZhdWx0UGxhY2Vob2xkZXISEwoLcGxhY2Vob2xkZXIYASABKAkSEAoIc3VyZmFjZXMYAiADKAki7gEKIUluZmlzaWNhbEFnZW50VmF1bHRTZXNzaW9uU2VydmljZRIMCgRuYW1lGAEgASgJEgwKBHR5cGUYAiABKAkSDQoFaG9zdHMYAyADKAkSUAoKY3JlZGVudGlhbBgEIAEoCzI8LmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsQWdlbnRWYXVsdFNlc3Npb25DcmVkZW50aWFsEkwKDHBsYWNlaG9sZGVycxgFIAMoCzI2LmhvYm8uYWRhcHRlcl9pbmZpc2ljYWwuSW5maXNpY2FsQWdlbnRWYXVsdFBsYWNlaG9sZGVyInQKJUluZmlzaWNhbEFnZW50VmF1bHRTZXNzaW9uU2VydmljZUxpc3QSSwoIc2VydmljZXMYASADKAsyOS5ob2JvLmFkYXB0ZXJfaW5maXNpY2FsLkluZmlzaWNhbEFnZW50VmF1bHRTZXNzaW9uU2VydmljZWIGcHJvdG8z");
 
 /**
  * Where a deployment reads its configuration and secrets: the Infisical site,
@@ -575,6 +575,11 @@ export type InfisicalProject = Message<"hobo.adapter_infisical.InfisicalProject"
    * @generated from field: string org_id = 3;
    */
   orgId: string;
+
+  /**
+   * @generated from field: string type = 4;
+   */
+  type: string;
 };
 
 /**
@@ -675,6 +680,23 @@ export const InfisicalCreateFolderResponseSchema: GenMessage<InfisicalCreateFold
   messageDesc(file_adapter_infisical, 24);
 
 /**
+ * @generated from message hobo.adapter_infisical.InfisicalFolderList
+ */
+export type InfisicalFolderList = Message<"hobo.adapter_infisical.InfisicalFolderList"> & {
+  /**
+   * @generated from field: repeated hobo.adapter_infisical.InfisicalFolder folders = 1;
+   */
+  folders: InfisicalFolder[];
+};
+
+/**
+ * Describes the message hobo.adapter_infisical.InfisicalFolderList.
+ * Use `create(InfisicalFolderListSchema)` to create a new message.
+ */
+export const InfisicalFolderListSchema: GenMessage<InfisicalFolderList> = /*@__PURE__*/
+  messageDesc(file_adapter_infisical, 25);
+
+/**
  * POST /api/v1/projects/{projectId}/identities: a machine identity scoped to
  * one project, with its project role, in one request.
  *
@@ -692,7 +714,7 @@ export type InfisicalProjectRole = Message<"hobo.adapter_infisical.InfisicalProj
  * Use `create(InfisicalProjectRoleSchema)` to create a new message.
  */
 export const InfisicalProjectRoleSchema: GenMessage<InfisicalProjectRole> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 25);
+  messageDesc(file_adapter_infisical, 26);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalCreateProjectIdentityRequest
@@ -714,7 +736,7 @@ export type InfisicalCreateProjectIdentityRequest = Message<"hobo.adapter_infisi
  * Use `create(InfisicalCreateProjectIdentityRequestSchema)` to create a new message.
  */
 export const InfisicalCreateProjectIdentityRequestSchema: GenMessage<InfisicalCreateProjectIdentityRequest> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 26);
+  messageDesc(file_adapter_infisical, 27);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalIdentity
@@ -741,7 +763,7 @@ export type InfisicalIdentity = Message<"hobo.adapter_infisical.InfisicalIdentit
  * Use `create(InfisicalIdentitySchema)` to create a new message.
  */
 export const InfisicalIdentitySchema: GenMessage<InfisicalIdentity> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 27);
+  messageDesc(file_adapter_infisical, 28);
 
 /**
  * The answer of POST /api/v1/projects/{projectId}/identities and of
@@ -761,7 +783,7 @@ export type InfisicalIdentityResponse = Message<"hobo.adapter_infisical.Infisica
  * Use `create(InfisicalIdentityResponseSchema)` to create a new message.
  */
 export const InfisicalIdentityResponseSchema: GenMessage<InfisicalIdentityResponse> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 28);
+  messageDesc(file_adapter_infisical, 29);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalProjectIdentityListMembership
@@ -788,7 +810,7 @@ export type InfisicalProjectIdentityListMembership = Message<"hobo.adapter_infis
  * Use `create(InfisicalProjectIdentityListMembershipSchema)` to create a new message.
  */
 export const InfisicalProjectIdentityListMembershipSchema: GenMessage<InfisicalProjectIdentityListMembership> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 29);
+  messageDesc(file_adapter_infisical, 30);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalProjectIdentityListResponse
@@ -805,7 +827,7 @@ export type InfisicalProjectIdentityListResponse = Message<"hobo.adapter_infisic
  * Use `create(InfisicalProjectIdentityListResponseSchema)` to create a new message.
  */
 export const InfisicalProjectIdentityListResponseSchema: GenMessage<InfisicalProjectIdentityListResponse> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 30);
+  messageDesc(file_adapter_infisical, 31);
 
 /**
  * POST /api/v1/auth/oidc-auth/identities/{identityId}: trust one workload
@@ -858,7 +880,7 @@ export type InfisicalAttachOidcAuthRequest = Message<"hobo.adapter_infisical.Inf
  * Use `create(InfisicalAttachOidcAuthRequestSchema)` to create a new message.
  */
 export const InfisicalAttachOidcAuthRequestSchema: GenMessage<InfisicalAttachOidcAuthRequest> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 31);
+  messageDesc(file_adapter_infisical, 32);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalIdentityOidcAuth
@@ -880,7 +902,7 @@ export type InfisicalIdentityOidcAuth = Message<"hobo.adapter_infisical.Infisica
  * Use `create(InfisicalIdentityOidcAuthSchema)` to create a new message.
  */
 export const InfisicalIdentityOidcAuthSchema: GenMessage<InfisicalIdentityOidcAuth> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 32);
+  messageDesc(file_adapter_infisical, 33);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAttachOidcAuthResponse
@@ -897,7 +919,7 @@ export type InfisicalAttachOidcAuthResponse = Message<"hobo.adapter_infisical.In
  * Use `create(InfisicalAttachOidcAuthResponseSchema)` to create a new message.
  */
 export const InfisicalAttachOidcAuthResponseSchema: GenMessage<InfisicalAttachOidcAuthResponse> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 33);
+  messageDesc(file_adapter_infisical, 34);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultProject
@@ -924,7 +946,7 @@ export type InfisicalAgentVaultProject = Message<"hobo.adapter_infisical.Infisic
  * Use `create(InfisicalAgentVaultProjectSchema)` to create a new message.
  */
 export const InfisicalAgentVaultProjectSchema: GenMessage<InfisicalAgentVaultProject> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 34);
+  messageDesc(file_adapter_infisical, 35);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultProjectList
@@ -941,7 +963,7 @@ export type InfisicalAgentVaultProjectList = Message<"hobo.adapter_infisical.Inf
  * Use `create(InfisicalAgentVaultProjectListSchema)` to create a new message.
  */
 export const InfisicalAgentVaultProjectListSchema: GenMessage<InfisicalAgentVaultProjectList> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 35);
+  messageDesc(file_adapter_infisical, 36);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultService
@@ -968,7 +990,7 @@ export type InfisicalAgentVaultService = Message<"hobo.adapter_infisical.Infisic
  * Use `create(InfisicalAgentVaultServiceSchema)` to create a new message.
  */
 export const InfisicalAgentVaultServiceSchema: GenMessage<InfisicalAgentVaultService> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 36);
+  messageDesc(file_adapter_infisical, 37);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultServiceList
@@ -985,7 +1007,7 @@ export type InfisicalAgentVaultServiceList = Message<"hobo.adapter_infisical.Inf
  * Use `create(InfisicalAgentVaultServiceListSchema)` to create a new message.
  */
 export const InfisicalAgentVaultServiceListSchema: GenMessage<InfisicalAgentVaultServiceList> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 37);
+  messageDesc(file_adapter_infisical, 38);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultProxy
@@ -1012,7 +1034,7 @@ export type InfisicalAgentVaultProxy = Message<"hobo.adapter_infisical.Infisical
  * Use `create(InfisicalAgentVaultProxySchema)` to create a new message.
  */
 export const InfisicalAgentVaultProxySchema: GenMessage<InfisicalAgentVaultProxy> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 38);
+  messageDesc(file_adapter_infisical, 39);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultProxyList
@@ -1029,7 +1051,7 @@ export type InfisicalAgentVaultProxyList = Message<"hobo.adapter_infisical.Infis
  * Use `create(InfisicalAgentVaultProxyListSchema)` to create a new message.
  */
 export const InfisicalAgentVaultProxyListSchema: GenMessage<InfisicalAgentVaultProxyList> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 39);
+  messageDesc(file_adapter_infisical, 40);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultCreateProxyRequest
@@ -1066,7 +1088,7 @@ export type InfisicalAgentVaultCreateProxyRequest = Message<"hobo.adapter_infisi
  * Use `create(InfisicalAgentVaultCreateProxyRequestSchema)` to create a new message.
  */
 export const InfisicalAgentVaultCreateProxyRequestSchema: GenMessage<InfisicalAgentVaultCreateProxyRequest> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 40);
+  messageDesc(file_adapter_infisical, 41);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultProxyTokenResponse
@@ -1088,7 +1110,7 @@ export type InfisicalAgentVaultProxyTokenResponse = Message<"hobo.adapter_infisi
  * Use `create(InfisicalAgentVaultProxyTokenResponseSchema)` to create a new message.
  */
 export const InfisicalAgentVaultProxyTokenResponseSchema: GenMessage<InfisicalAgentVaultProxyTokenResponse> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 41);
+  messageDesc(file_adapter_infisical, 42);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultCertificateAuthority
@@ -1110,7 +1132,7 @@ export type InfisicalAgentVaultCertificateAuthority = Message<"hobo.adapter_infi
  * Use `create(InfisicalAgentVaultCertificateAuthoritySchema)` to create a new message.
  */
 export const InfisicalAgentVaultCertificateAuthoritySchema: GenMessage<InfisicalAgentVaultCertificateAuthority> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 42);
+  messageDesc(file_adapter_infisical, 43);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultCertificateAuthorityResponse
@@ -1127,7 +1149,7 @@ export type InfisicalAgentVaultCertificateAuthorityResponse = Message<"hobo.adap
  * Use `create(InfisicalAgentVaultCertificateAuthorityResponseSchema)` to create a new message.
  */
 export const InfisicalAgentVaultCertificateAuthorityResponseSchema: GenMessage<InfisicalAgentVaultCertificateAuthorityResponse> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 43);
+  messageDesc(file_adapter_infisical, 44);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultCreateSessionRequest
@@ -1159,7 +1181,7 @@ export type InfisicalAgentVaultCreateSessionRequest = Message<"hobo.adapter_infi
  * Use `create(InfisicalAgentVaultCreateSessionRequestSchema)` to create a new message.
  */
 export const InfisicalAgentVaultCreateSessionRequestSchema: GenMessage<InfisicalAgentVaultCreateSessionRequest> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 44);
+  messageDesc(file_adapter_infisical, 45);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultSession
@@ -1186,7 +1208,7 @@ export type InfisicalAgentVaultSession = Message<"hobo.adapter_infisical.Infisic
  * Use `create(InfisicalAgentVaultSessionSchema)` to create a new message.
  */
 export const InfisicalAgentVaultSessionSchema: GenMessage<InfisicalAgentVaultSession> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 45);
+  messageDesc(file_adapter_infisical, 46);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultSessionResponse
@@ -1203,7 +1225,7 @@ export type InfisicalAgentVaultSessionResponse = Message<"hobo.adapter_infisical
  * Use `create(InfisicalAgentVaultSessionResponseSchema)` to create a new message.
  */
 export const InfisicalAgentVaultSessionResponseSchema: GenMessage<InfisicalAgentVaultSessionResponse> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 46);
+  messageDesc(file_adapter_infisical, 47);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultSessionCredential
@@ -1230,7 +1252,7 @@ export type InfisicalAgentVaultSessionCredential = Message<"hobo.adapter_infisic
  * Use `create(InfisicalAgentVaultSessionCredentialSchema)` to create a new message.
  */
 export const InfisicalAgentVaultSessionCredentialSchema: GenMessage<InfisicalAgentVaultSessionCredential> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 47);
+  messageDesc(file_adapter_infisical, 48);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultPlaceholder
@@ -1252,7 +1274,7 @@ export type InfisicalAgentVaultPlaceholder = Message<"hobo.adapter_infisical.Inf
  * Use `create(InfisicalAgentVaultPlaceholderSchema)` to create a new message.
  */
 export const InfisicalAgentVaultPlaceholderSchema: GenMessage<InfisicalAgentVaultPlaceholder> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 48);
+  messageDesc(file_adapter_infisical, 49);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultSessionService
@@ -1289,7 +1311,7 @@ export type InfisicalAgentVaultSessionService = Message<"hobo.adapter_infisical.
  * Use `create(InfisicalAgentVaultSessionServiceSchema)` to create a new message.
  */
 export const InfisicalAgentVaultSessionServiceSchema: GenMessage<InfisicalAgentVaultSessionService> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 49);
+  messageDesc(file_adapter_infisical, 50);
 
 /**
  * @generated from message hobo.adapter_infisical.InfisicalAgentVaultSessionServiceList
@@ -1306,5 +1328,5 @@ export type InfisicalAgentVaultSessionServiceList = Message<"hobo.adapter_infisi
  * Use `create(InfisicalAgentVaultSessionServiceListSchema)` to create a new message.
  */
 export const InfisicalAgentVaultSessionServiceListSchema: GenMessage<InfisicalAgentVaultSessionServiceList> = /*@__PURE__*/
-  messageDesc(file_adapter_infisical, 50);
+  messageDesc(file_adapter_infisical, 51);
 

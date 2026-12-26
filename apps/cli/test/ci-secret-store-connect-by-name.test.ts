@@ -38,10 +38,14 @@ interface Organization {
 	identities: { id: string; name: string }[];
 }
 
-function world(organization: Organization) {
+function world(
+	organization: Organization,
+	trusted = new Set(organization.identities.map(({ id }) => id)),
+) {
 	const calls: string[] = [];
 	const created: string[] = [];
-	const fetch: Fetch = async (request, init) => {
+	const projectIdentities: { id: string; name: string }[] = [];
+	const answer: Fetch = async (request, init) => {
 		const url = new URL(String(request));
 		const method = init?.method ?? "GET";
 		calls.push(`${method} ${url.host}${url.pathname}`);
@@ -102,17 +106,50 @@ function world(organization: Organization) {
 				url.pathname === "/api/v1/projects/proj-deploy-made/identities"
 			) {
 				created.push("identity hobo-ci-deploy-reader");
+				projectIdentities.push({
+					id: "reader-made",
+					name: "hobo-ci-deploy-reader",
+				});
 				return Response.json({ identity: { id: "reader-made" } });
 			}
+			if (
+				method === "GET" &&
+				/^\/api\/v1\/projects\/[^/]+\/memberships\/identities$/u.test(
+					url.pathname,
+				)
+			)
+				return Response.json({
+					identityMemberships: projectIdentities.map((identity) => ({
+						identityId: identity.id,
+						identity,
+					})),
+				});
 			if (url.pathname.startsWith("/api/v1/auth/oidc-auth/identities/")) {
 				const identityId = url.pathname.split("/").at(-1) ?? "";
+				if (trusted.has(identityId) === (method === "POST"))
+					return Response.json({}, { status: 400 });
+				if (method === "GET") return Response.json({});
+				trusted.add(identityId);
 				created.push(`${method} trust ${identityId}`);
 				return Response.json({ identityOidcAuth: { id: "oidc", identityId } });
 			}
 		}
 		return Response.json({}, { status: 404 });
 	};
-	return { fetch, calls, created };
+	const interrupted = (at: number, when: "before" | "after"): Fetch => {
+		let writes = 0;
+		return async (request, init) => {
+			const isWrite =
+				new URL(String(request)).host === "app.infisical.com" &&
+				init?.method === "POST";
+			const stops = isWrite && writes++ === at;
+			if (stops && when === "before") throw new Error("connection reset");
+			const response = await answer(request, init);
+			if (stops) throw new Error("response lost");
+			return response;
+		};
+	};
+	return { fetch: answer, interrupted, calls, created };
 }
 
 const credentials = {
@@ -129,8 +166,6 @@ function connect(fetch: Fetch, signIns: { count: number }) {
 		cwd,
 		values: { repo: "Hobo-Labs/HoBo" },
 		env: {},
-		interactive: false,
-		prompt: async () => "",
 		now: () => 1_700_000_000_000,
 		bindingStore: ownerStoreStandIn(cwd),
 		credentials,
@@ -205,6 +240,34 @@ describe("hobo ci secret-store connect finds the relay's layout by name", () => 
 		});
 	});
 
+	it.each(
+		[0, 1, 2].flatMap((step) => [
+			[step, "before"] as const,
+			[step, "after"] as const,
+		]),
+	)(
+		"finishes the reader when write %i stopped %s it took effect",
+		async (step, when) => {
+			const { fetch, interrupted, created } = world({
+				projects: FULL.projects.filter((p) => p.name !== "hobo-ci-deploy"),
+				identities: FULL.identities.filter(
+					(i) => i.name !== "hobo-ci-deploy-reader",
+				),
+			});
+			expect(
+				await connect(interrupted(step, when), { count: 0 }),
+			).toMatchObject({ ok: false });
+			expect(await connect(fetch, { count: 0 })).toMatchObject({ ok: true });
+			expect(created).toEqual([
+				"project hobo-ci-deploy",
+				"identity hobo-ci-deploy-reader",
+				"POST trust reader-made",
+				"PATCH trust reader-made",
+				"PATCH trust deploy-identity",
+			]);
+		},
+	);
+
 	it("names what it could not find instead of making the relay's or the writer's identity", async () => {
 		const { fetch, created } = world({
 			projects: FULL.projects,
@@ -226,8 +289,6 @@ describe("hobo ci secret-store connect finds the relay's layout by name", () => 
 			cwd,
 			values: { repo: "Hobo-Labs/HoBo" },
 			env: {},
-			interactive: false,
-			prompt: async () => "",
 			bindingStore: ownerStoreStandIn(cwd),
 			credentials,
 			fetch,

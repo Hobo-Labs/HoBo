@@ -53,12 +53,87 @@ export type EnrollmentState = ("ENROLLMENT_STATE_PENDING" | "ENROLLMENT_STATE_AC
  * 0 (omitted) tolerates indefinitely.
  */
 export type UInt641 = string
+export type HookRef = Text
 export type Availability = ("AVAILABILITY_UNSPECIFIED" | "AVAILABILITY_ONE_OF" | "AVAILABILITY_ALL" | "AVAILABILITY_QUORUM")
 export type AutoPromotion = ("AUTO_PROMOTION_UNSPECIFIED" | "AUTO_PROMOTION_DISABLED" | "AUTO_PROMOTION_NEWEST" | "AUTO_PROMOTION_MATCH_UPSTREAM" | "AUTO_PROMOTION_MATCH_NODE")
 export type RolloutStrategy = (("ROLLOUT_STRATEGY_ALL_AT_ONCE" | "ROLLOUT_STRATEGY_CANARY" | "ROLLOUT_STRATEGY_BLUE_GREEN" | "ROLLOUT_STRATEGY_EXPERIMENT") & ("ROLLOUT_STRATEGY_UNSPECIFIED" | "ROLLOUT_STRATEGY_ALL_AT_ONCE" | "ROLLOUT_STRATEGY_CANARY" | "ROLLOUT_STRATEGY_BLUE_GREEN" | "ROLLOUT_STRATEGY_EXPERIMENT"))
 export type PolicyMode = ("POLICY_MODE_INFORM" | "POLICY_MODE_ENFORCE")
-export type HookKind = ("HOOK_KIND_RUNBOOK" | "HOOK_KIND_NOTIFY" | "HOOK_KIND_SUITE")
+export type HookKind = ("HOOK_KIND_RUNBOOK" | "HOOK_KIND_NOTIFY" | "HOOK_KIND_SUITE" | "HOOK_KIND_ACTION")
 export type HookPoint = ("HOOK_POINT_BEFORE_APPLY" | "HOOK_POINT_AFTER_CONVERGED" | "HOOK_POINT_AFTER_QUALIFIED" | "HOOK_POINT_ON_FAILURE")
+export type TaskInputName = string
+export type TaskDelayMs = string
+export type TaskWaitMs = string
+export type TaskAttempts = number
+export type TaskText = string
+export type TaskInteger = string
+export type TaskValueRecord = ({
+text: TaskText
+} | {
+integer: TaskInteger
+} | {
+flag: boolean
+})
+export type HookRecord = ({
+kind: ("HOOK_KIND_RUNBOOK" | "HOOK_KIND_NOTIFY" | "HOOK_KIND_SUITE")
+point: HookPoint
+ref: HookRef
+} | {
+inputs?: TaskArgumentRecord[]
+point: ("HOOK_POINT_BEFORE_APPLY" | "HOOK_POINT_AFTER_CONVERGED" | "HOOK_POINT_AFTER_QUALIFIED")
+task: Slug
+})
+export type TaskInputType = ("TASK_INPUT_TYPE_TEXT" | "TASK_INPUT_TYPE_INTEGER" | "TASK_INPUT_TYPE_FLAG")
+export type TaskInputRecord = ({
+defaultValue?: {
+text: TaskText
+}
+name: TaskInputName
+type: "TASK_INPUT_TYPE_TEXT"
+} | {
+defaultValue?: {
+integer: TaskInteger
+}
+name: TaskInputName
+type: "TASK_INPUT_TYPE_INTEGER"
+} | {
+defaultValue?: {
+flag: boolean
+}
+name: TaskInputName
+type: "TASK_INPUT_TYPE_FLAG"
+})
+export type TaskDefinitionRecord = ({
+compensation?: Slug
+kind: "HOOK_KIND_RUNBOOK"
+maxAttempts?: TaskAttempts
+name: Slug
+ref: HookRef
+retryDelayMs?: TaskDelayMs
+waitDeadlineMs: TaskWaitMs
+} | {
+compensation?: Slug
+/**
+ * @maxItems 32
+ */
+inputs?: TaskInputRecord[]
+kind: "HOOK_KIND_ACTION"
+maxAttempts?: TaskAttempts
+name: Slug
+ref: HookRef
+retryDelayMs?: TaskDelayMs
+waitDeadlineMs: TaskWaitMs
+} | {
+compensation?: Slug
+kind: "HOOK_KIND_SUITE"
+maxAttempts?: TaskAttempts
+name: Slug
+ref: HookRef
+retryDelayMs?: TaskDelayMs
+waitDeadlineMs: TaskWaitMs
+})
+export type TaskStepState = ("TASK_STEP_STATE_STARTED" | "TASK_STEP_STATE_RETRYING" | "TASK_STEP_STATE_SUCCEEDED" | "TASK_STEP_STATE_FAILED" | "TASK_STEP_STATE_UNKNOWN")
+export type TaskStepKey = string
+export type TaskStepRecord = TaskStepRecord1
 /**
  * Rising strictly within 1–100 and ending at 100 is checked by the parse boundary.
  * 
@@ -173,13 +248,29 @@ EnrollmentState?: EnrollmentState
 CampConditionRecord?: CampConditionRecord
 CampClaimRecord?: CampClaimRecord
 TolerationRecord?: TolerationRecord
+HookRef?: HookRef
 Availability?: Availability
 AutoPromotion?: AutoPromotion
 RolloutStrategy?: RolloutStrategy
 PolicyMode?: PolicyMode
 HookKind?: HookKind
 HookPoint?: HookPoint
+TaskInputName?: TaskInputName
+TaskDelayMs?: TaskDelayMs
+TaskWaitMs?: TaskWaitMs
+TaskAttempts?: TaskAttempts
+TaskText?: TaskText
+TaskInteger?: TaskInteger
+TaskValueRecord?: TaskValueRecord
+TaskArgumentRecord?: TaskArgumentRecord
 HookRecord?: HookRecord
+TaskInputType?: TaskInputType
+TaskInputRecord?: TaskInputRecord
+TaskDefinitionRecord?: TaskDefinitionRecord
+TaskCallRecord?: TaskCallRecord
+TaskStepState?: TaskStepState
+TaskStepKey?: TaskStepKey
+TaskStepRecord?: TaskStepRecord
 BuildOriginSlotRecord?: BuildOriginSlotRecord
 StagePercents?: StagePercents
 PipelineBase?: PipelineBase
@@ -392,14 +483,14 @@ export interface FanoutHaltedBody {
 atMs: number
 reason: ReasonRecord
 status?: (FanoutStatusRecord & {
-state?: "FANOUT_STATE_HALTED"
+state: "FANOUT_STATE_HALTED"
 })
 }
 export interface FanoutResumedBody {
 atMs: number
 baseline: number
 status?: (FanoutStatusRecord & {
-state?: "FANOUT_STATE_RUNNING"
+state: "FANOUT_STATE_RUNNING"
 })
 }
 /**
@@ -438,10 +529,29 @@ key: Key
 tolerationMs?: (UInt64 & UInt641)
 value?: Short
 }
-export interface HookRecord {
-kind: HookKind
+export interface TaskArgumentRecord {
+name: TaskInputName
+value: TaskValueRecord
+}
+export interface TaskCallRecord {
+inputs?: TaskArgumentRecord[]
+kind: ("HOOK_KIND_RUNBOOK" | "HOOK_KIND_SUITE" | "HOOK_KIND_ACTION")
+maxAttempts: TaskAttempts
+ref: HookRef
+retryDelayMs?: TaskDelayMs
+task: Slug
+waitDeadlineMs: TaskWaitMs
+}
+export interface TaskStepRecord1 {
+attempt: TaskAttempts
+call: TaskCallRecord
+compensates?: TaskStepKey
+compensation?: TaskCallRecord
+deadlineAt: Timestamp
+key: TaskStepKey
 point: HookPoint
-ref: Text
+retryAt?: Timestamp
+state: TaskStepState
 }
 export interface BuildOriginSlotRecord {
 autoPromotion?: AutoPromotion
@@ -456,6 +566,7 @@ bindle: Text
 definedBy?: string
 name: Slug
 schemaVersion?: "hobo.cd.pipeline/v1"
+tasks?: TaskDefinitionRecord[]
 }
 export interface BuildAvailabilityRecord {
 availableAt: Timestamp

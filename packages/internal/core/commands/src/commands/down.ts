@@ -128,6 +128,25 @@ export function createDownCommand(
 			const destroyed = result.status === "destroyed";
 			const missing = result.missingRecoveryEvidence ?? [];
 			const unverified = result.unverifiedResources ?? [];
+			const observed = result.progress.filter((step) =>
+				step.type.startsWith("hosting."),
+			);
+			const hosted = observed.length > 0;
+			const settling = result.progress.find(
+				({ type }) => type === "resource.BudgetHeld",
+			);
+			const reason = settling
+				? settling.detail
+				: observed.map(({ detail }) => detail).join(" ");
+			const keptResources = result.progress.flatMap(
+				({ detail, resourceId, type }) =>
+					type === "resource.Kept" && resourceId
+						? [{ resourceId, detail }]
+						: [],
+			);
+			const kept = keptResources.length
+				? ` Not deleted, still running and billing at the provider: ${keptResources.map(({ resourceId }) => resourceId).join(", ")}.`
+				: "";
 			const handoff = destroyed
 				? undefined
 				: {
@@ -148,13 +167,30 @@ export function createDownCommand(
 											? "Inspect these resources in the Yard that provisioned them. Confirm their destruction there or reconcile their physical inventory with the Camp before retrying."
 											: "Inspect these resources with their provider. Resolve any uncertain result, or restore a resource that was removed from the Bindle, then rerun `hobo down`.",
 									}
-								: {
-										limitation: "Teardown completion is unverified.",
-										evidenceGap:
-											"A terminal teardown result has not been recorded.",
-										nextAction:
-											"Inspect the Camp with `hobo cd status` and the progress above, fix the cause, then rerun `hobo down`.",
-									}),
+								: settling
+									? {
+											limitation:
+												"The resources are deleted. The money reserved for them is still held.",
+											evidenceGap: settling.detail,
+											nextAction:
+												"Ask the budget owner to settle the reservation against the provider's final bill. Another `hobo down` does not release it.",
+										}
+									: hosted
+										? {
+												limitation:
+													"Cleanup is not confirmed. Provider charges can continue until it is.",
+												evidenceGap:
+													reason ||
+													"The provider has not confirmed the cleanup and the final bill yet.",
+												nextAction: `Check \`hobo cd hosting-status ${deploymentId}\` for the current step. Fix what it reports, then rerun \`hobo down\`. It continues the same teardown.`,
+											}
+										: {
+												limitation: "Teardown completion is unverified.",
+												evidenceGap:
+													"A terminal teardown result has not been recorded.",
+												nextAction:
+													"Inspect the Camp with `hobo cd status` and the progress above, fix the cause, then rerun `hobo down`.",
+											}),
 					};
 
 			return {
@@ -168,12 +204,16 @@ export function createDownCommand(
 							? DELIVERY_REFUSAL.teardownUnverified
 							: "HOBO_DOWN_INCOMPLETE",
 				message: destroyed
-					? `hobo down destroyed ${result.destroyed.length} resources (${result.destroyed.join(", ")})`
+					? hosted
+						? `hobo down finished. The provider confirmed the cleanup.${kept}`
+						: `hobo down destroyed ${result.destroyed.length} resources (${result.destroyed.join(", ")})`
 					: missing.length > 0
 						? `hobo down destroyed nothing: ${missing.join(", ")} ${missing.length === 1 ? "has" : "have"} no recovery evidence.`
 						: unverified.length > 0
 							? `Teardown could not be verified for ${unverified.join(", ")}.`
-							: `hobo down needs attention (status ${result.status})`,
+							: hosted
+								? `hobo down is not finished${reason ? `: ${reason}` : "."}${kept}`
+								: `hobo down needs attention (status ${result.status})`,
 				remediation: handoff ? [handoff.nextAction] : [],
 				data: {
 					command: "down",
@@ -181,6 +221,7 @@ export function createDownCommand(
 					destroyed: result.destroyed,
 					unverifiedResources: result.unverifiedResources,
 					missingRecoveryEvidence: result.missingRecoveryEvidence,
+					...(keptResources.length ? { keptResources } : undefined),
 					progress: result.progress,
 					identity: session.principal.id,
 					delivery: receipt,

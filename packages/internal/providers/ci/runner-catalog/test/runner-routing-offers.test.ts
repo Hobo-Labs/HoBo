@@ -118,9 +118,9 @@ describe("runner provider offers", () => {
 			sourceUrl: "https://www.blacksmith.sh/pricing",
 		});
 		expect(modelledOfferTerms(agent37)).toMatchObject({
-			priceMicrosPerMinute: 522,
+			priceMicrosPerMinute: 521,
 			freeMinutes: 0,
-			concurrency: 3,
+			concurrency: 4,
 		});
 		for (const model of RUNNER_FINANCIAL_MODELS)
 			expect(

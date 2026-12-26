@@ -6,6 +6,7 @@ import { extname, join, resolve } from "node:path";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
+import nod from "@hobo/example-nod/src/bindle.ts";
 import type { ModelDeclared } from "@hobo/example-nod/src/first-use.ts";
 import {
 	type Browser,
@@ -32,6 +33,7 @@ for (let i = 2; i < process.argv.length; i += 2) {
 
 const DIST = resolve(args.get("--dist") ?? "dist");
 const PORT = Number(args.get("--port") ?? 0);
+const shots = args.get("--screenshots");
 const STRIPPED = process.env.HOBO_PAGES_STRIP_WIT === "1";
 
 interface MimeByExt {
@@ -558,6 +560,100 @@ async function verifyDataPath(browser: Browser, width: number) {
 	await page.context().close();
 }
 
+async function verifyNodInstall(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 900 } });
+	page.setDefaultTimeout(20_000);
+	await page.goto(`${origin}/HoBo/examples/#nod`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const story = page.locator("[data-story=nod]");
+	const details = story.locator("[data-nod-install]");
+	const summary = details.locator("summary");
+	const fits = () =>
+		page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth,
+		);
+	const focused = (locator: Locator) =>
+		locator.evaluate((el) => el === document.activeElement);
+	check(
+		`nod install: the page says managed hosting isn't available before anything opens at ${width}px`,
+		(await summary.isVisible()) &&
+			(await summary.textContent())?.includes(
+				"Managed Nod hosting isn’t available",
+			) === true,
+	);
+	await story.locator("[data-nod-data] summary").focus();
+	await page.keyboard.press("Tab");
+	const reached = await focused(summary);
+	await page.keyboard.press("Enter");
+	const [guide, install] = [
+		details.locator("a").nth(0),
+		details.locator("a").nth(1),
+	];
+	await install.waitFor();
+	await page.keyboard.press("Tab");
+	const guideReached = await focused(guide);
+	await page.keyboard.press("Tab");
+	check(
+		`nod install: the keyboard opens it and reaches both links at ${width}px`,
+		reached && guideReached && (await focused(install)) && (await fits()),
+	);
+	check(
+		`nod install: the link keeps the app and opens the owner page on this computer at ${width}px`,
+		(await install.getAttribute("href")) ===
+			`http://127.0.0.1:8790/operations?app=${nod.name}` &&
+			(await install.getAttribute("target")) === "_blank" &&
+			(await install.getAttribute("rel")) === "noreferrer" &&
+			(await details.textContent())?.includes("only while it runs") === true,
+	);
+	check(
+		`nod install: links look like links at ${width}px`,
+		await details
+			.locator("a")
+			.evaluateAll((links) =>
+				links.every((link) =>
+					getComputedStyle(link).textDecorationLine.includes("underline"),
+				),
+			),
+	);
+	const noPurchase = async () => {
+		const controls = await page
+			.locator("button:visible, a:visible, input[type=submit]:visible")
+			.allTextContents();
+		return !controls.some((text) =>
+			/\b(?:buy|purchase|checkout|pay|order|subscribe)\b/iu.test(text),
+		);
+	};
+	check(
+		`nod install: no control offers a purchase at ${width}px`,
+		await noPurchase(),
+	);
+	if (shots)
+		await page.screenshot({
+			path: join(shots, `nod-install-${width}.png`),
+			fullPage: true,
+		});
+	await story.locator("[data-node=route]:visible").click();
+	const dialog = page.locator("[data-routing]");
+	const local = dialog.locator("[data-nod-install]");
+	const hiddenFirst = await local.isHidden();
+	await dialog.locator("[name=nod-model][value=local]").check();
+	check(
+		`nod install: choosing the bundled model shows the same install steps at ${width}px`,
+		hiddenFirst &&
+			(await local.locator("a").nth(1).isVisible()) &&
+			(await dialog.locator("[data-hosting]").isHidden()) &&
+			(await noPurchase()) &&
+			(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)),
+	);
+	if (shots) {
+		await local.scrollIntoViewIfNeeded();
+		await page.screenshot({
+			path: join(shots, `nod-install-rules-${width}.png`),
+		});
+	}
+	await page.context().close();
+}
+
 async function verifyOwnModels(browser: Browser) {
 	const page = await openPage(browser);
 	page.setDefaultTimeout(20_000);
@@ -676,6 +772,11 @@ async function verifyChoices(browser: Browser, width: number) {
 	await story.locator("[data-inference=openai]").click();
 	await provider.locator("#provider-secret").fill(secrets[1]);
 	await provider.locator("[data-done]").click();
+	await page.waitForFunction(
+		() =>
+			document.querySelector<HTMLInputElement>("#provider-secret")?.value ===
+			"",
+	);
 	check(
 		`choices: tokens are in use but not in the page or its address at ${width}px`,
 		(await verdict("[data-target=vercel]")) === "Ready" &&
@@ -730,7 +831,7 @@ async function verifyChoices(browser: Browser, width: number) {
 			)),
 		choices(),
 	);
-	await page.goto(`${origin}/HoBo/examples/#nod?start=9`);
+	await page.goto(`${origin}/HoBo/examples/#hello?start=9`);
 	await ready();
 	await chooseRule("route", "private");
 	await page.locator("[data-run]").click();
@@ -741,8 +842,8 @@ async function verifyChoices(browser: Browser, width: number) {
 	await shows(page, "app");
 	check(
 		`choices: browser history never brings back an old rule at ${width}px`,
-		choices() === "rule=standby#nod?start=9" &&
-			(await page.locator("[data-app=nod] [data-nod]").isVisible()),
+		choices() === "rule=standby#hello?start=9" &&
+			(await page.locator("[data-app=hello] iframe").isVisible()),
 		choices(),
 	);
 	await page.context().close();
@@ -894,12 +995,12 @@ async function verifyHosting(browser: Browser) {
 	});
 	page.setDefaultTimeout(10_000);
 	await page.clock.setFixedTime("2026-12-24T12:00:00Z");
-	await page.goto(`${origin}/HoBo/examples/#nod`);
+	await page.goto(`${origin}/HoBo/examples/#agent`);
 	await page.locator(".guide-layout[aria-busy=false]").waitFor();
 	const editor = page.locator("[data-routing]");
 	const hosting = editor.locator("[data-hosting]");
 	const open = () =>
-		page.locator("[data-story=nod] [data-node=route]:visible").click();
+		page.locator("[data-story=agent] [data-node=route]:visible").click();
 	const apply = editor.locator("[type=submit]");
 	const limit = hosting.locator("[name=hosting-limit]");
 	const ends = hosting.locator("[name=credit-expires]");
@@ -987,7 +1088,7 @@ async function verifyHosting(browser: Browser) {
 				"Your hosting plan changed",
 	);
 
-	await page.locator("[data-story=nod] [data-target=browser]").click();
+	await page.locator("[data-story=agent] [data-target=browser]").click();
 	const target = page.locator("[data-destination]");
 	await target.locator("[name=include-provider]").uncheck();
 	await target.locator("[data-save]").click();
@@ -1112,7 +1213,7 @@ async function verifyModelStep(browser: Browser, width: number) {
 
 	const study = step.locator("[name=model-study]");
 	const trace = step.locator("[data-model-trace]");
-	await tabTo(step.locator("summary"));
+	await tabTo(step.locator("details:not([data-nod-install]) > summary"));
 	await page.keyboard.press("Enter");
 	const silent = await trace.isHidden();
 	await study.check();
@@ -1374,8 +1475,8 @@ if (STRIPPED) {
 		);
 		await node("source").click();
 		check(
-			"guide: nine visible descriptions in one app picker",
-			(await page.locator(".catalog-copy span:visible").count()) === 9 &&
+			"guide: eight visible descriptions in one app picker",
+			(await page.locator(".catalog-copy span:visible").count()) === 8 &&
 				(await node("source").isVisible()),
 		);
 		await page.keyboard.press("Escape");
@@ -1529,22 +1630,16 @@ if (STRIPPED) {
 			(await routing.isHidden()) && (await preview.isVisible()),
 		);
 		const app = page.frameLocator("[data-preview] iframe");
-		const input = app.getByRole("textbox", { name: "New task" });
-		await input.fill("Try HoBo");
-		await input.press("Enter");
-		await app.getByText("Saved on this device").waitFor();
-		const task = app.getByRole("checkbox", { name: "Try HoBo" });
-		await task.press("Space");
+		const name = app.getByRole("textbox");
+		await name.fill("Ada");
+		await name.press("Enter");
+		const greeted = app.getByText("Hello, Ada!", { exact: true }).first();
+		await greeted.waitFor();
 		check(
-			"guide: keyboard focus follows the saved task",
-			await task.evaluate((box) => box.matches(":focus")),
-		);
-		check(
-			"guide: task added and completed in the running app",
-			await task.isChecked(),
+			"guide: the keyboard sends a greeting in the running app",
+			await greeted.isVisible(),
 		);
 
-		await app.getByText("Saved on this device").waitFor();
 		await page.reload();
 		await page.locator(".guide-layout[aria-busy=false]").waitFor();
 		check(
@@ -1553,11 +1648,8 @@ if (STRIPPED) {
 				"Live",
 		);
 		await run.click();
-		await task.waitFor();
-		check(
-			"guide: restored the checked item after a reload",
-			await task.isChecked(),
-		);
+		await name.waitFor();
+		check("guide: the app runs again after a reload", await name.isEditable());
 		await settled(page);
 		await backToRouting(page);
 		await swap("native");
@@ -2017,6 +2109,7 @@ if (STRIPPED) {
 			pageErrors.slice(0, 3).join(" · "),
 		);
 		for (const width of [390, 1440]) await verifyIntro(browser, width);
+		for (const width of [390, 1440]) await verifyNodInstall(browser, width);
 		await Promise.all([
 			verifyHosting(browser),
 			verifyNodPreview(browser),

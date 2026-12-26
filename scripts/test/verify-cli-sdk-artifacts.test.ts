@@ -1,32 +1,28 @@
 import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import fc from "fast-check";
 import { z } from "zod";
 import { parseLockfile } from "../lib/pnpm-lockfile.mts";
 import { distributionNames } from "../release/distributions.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 import {
-	allowlistedHoistedEffectNpmLsProblem,
 	assertCompleteSdkManifest,
+	assertCustomerDependencyTree,
+	assertSingleEffectCopy,
 	checkDependencyProtocols,
-	isolatedProcessEnv,
-	listSdkConsumerDependencyTree,
+	missingPinnedVersions,
 	packOfflineDependency,
 	registry,
 	resolveSdkAdapterConsumerPeers,
-	resolveSdkConsumerEffectVersion,
 	resolveSdkConsumerPeers,
-	sdkConsumerNpmInstallArgv,
-	sdkConsumerOverrides,
-	sdkConsumerPackageJson,
+	satisfiesPinnedRange,
 	sdkInstallTimeout,
 	verifyCliProvenance,
 	verifyCliSdkArtifacts,
@@ -69,236 +65,134 @@ test("the lockfile holds every peer version the offline SDK consumer installs", 
 	);
 });
 
-test("SDK consumer direct installs match npm overrides for workspace-pinned peers", () => {
-	const overrides = sdkConsumerOverrides(REPO_ROOT);
-	for (const spec of resolveSdkConsumerPeers(REPO_ROOT)) {
-		const at = spec.lastIndexOf("@");
-		assert.ok(at > 0, spec);
-		const name = spec.slice(0, at);
-		const version = spec.slice(at + 1);
-		if (Object.hasOwn(overrides, name))
-			assert.equal(
-				version,
-				overrides[name],
-				`npm install ${spec} would EOVERRIDE against consumer overrides[${name}]`,
-			);
-	}
+test("a pinned range accepts only the versions npm would pick for it", () => {
+	for (const [version, range, expected] of [
+		["4.2.2", "~4.2.1", true],
+		["4.2.0", "~4.2.1", false],
+		["4.2.1", "~4.1.7", false],
+		["4.2.1", "4.2.0", false],
+		["1.9.0", "^1.2.3", true],
+		["2.0.0", "^1.2.3", false],
+		["0.6.2", "^0.5.0", false],
+		["0.0.4", "^0.0.3", false],
+		["1.2.4-rc.1", "^1.2.3", false],
+		["1.0.0-rc.24", "~1.0.0-rc.23", true],
+		["3.0.0", ">=2 <4", true],
+	] as const)
+		assert.equal(
+			satisfiesPinnedRange(version, range),
+			expected,
+			`${version} against ${range}`,
+		);
 });
 
-test("SDK consumer overrides pin hoisted effect for distilled.cloud peer ranges", () => {
-	const effect = resolveSdkConsumerEffectVersion(REPO_ROOT);
-	const overrides = sdkConsumerOverrides(REPO_ROOT);
-	assert.equal(overrides.effect, effect);
-	assert.equal(overrides["effect@~4.1.7"], effect);
-	assert.equal(overrides["effect@~4.2.0"], effect);
-});
-
-test("SDK consumer npm ls allowlists the hoisted effect ELSPROBLEMS line", () => {
-	const consumer = join(tmpdir(), "consumer");
-	const effect = "4.2.1";
-	assert.equal(
-		allowlistedHoistedEffectNpmLsProblem(consumer, effect),
-		`invalid: effect@${effect} ${resolve(consumer, "node_modules/effect")}`,
+test("the offline registry fills upstream version gaps and refuses HoBo's own", () => {
+	const upstream = {
+		name: "upstream",
+		version: "1.0.0",
+		dependencies: { leaf: "~2.1.0" },
+		peerDependencies: { host: "3.0.0", skipped: "9.0.0" },
+		peerDependenciesMeta: { skipped: { optional: true } },
+	};
+	const index = new Map(
+		[
+			upstream,
+			{ name: "leaf", version: "2.2.0" },
+			{ name: "host", version: "3.1.0" },
+			{ name: "skipped", version: "1.0.0" },
+		].map((manifest) => [
+			manifest.name,
+			new Map([[manifest.version, { manifest }]]),
+		]),
+	);
+	const published = { name: "@hobo-labs/sdk", version: "1.0.0" };
+	assert.deepEqual(
+		missingPinnedVersions(index, [
+			{ ...published, dependencies: { upstream: "1.0.0" } },
+		]),
+		new Map([
+			["leaf", new Set(["2.1.0"])],
+			["host", new Set(["3.0.0"])],
+		]),
+	);
+	assert.throws(
+		() =>
+			missingPinnedVersions(index, [
+				{ ...published, dependencies: { leaf: "~2.1.0" } },
+			]),
+		/@hobo-labs\/sdk needs leaf@~2\.1\.0/u,
 	);
 });
 
-test("SDK consumer npm ls accepts hoisted effect with top-level override", async () => {
-	const effect = resolveSdkConsumerEffectVersion(REPO_ROOT);
-	const root = await mkdtemp(join(tmpdir(), "hobo-sdk-effect-peer-"));
-	try {
-		const cache = join(root, "npm-cache");
-		const packDir = join(root, "pack");
-		const userConfig = join(root, "user.npmrc");
-		const globalConfig = join(root, "global.npmrc");
-		await mkdir(cache);
-		await mkdir(packDir);
-		await writeFile(userConfig, "");
-		await writeFile(globalConfig, "");
-		const sdkDir = join(packDir, "fake-sdk");
-		await mkdir(sdkDir);
-		await writeFile(
-			join(sdkDir, "package.json"),
-			JSON.stringify({
-				name: "@hobo-labs/fake-sdk-effect",
-				version: "1.0.0",
-				dependencies: { effect },
-			}),
-		);
-		const packed = JSON.parse(
-			execFileSync(
-				"npm",
-				[
-					"pack",
-					"--json",
-					"--ignore-scripts",
-					"--offline",
-					"--pack-destination",
-					packDir,
-				],
-				{ cwd: sdkDir, encoding: "utf8" },
-			),
-		) as Array<{ filename: string }>;
-		const archive = join(packDir, packed[0]?.filename ?? "");
-		const consumer = join(root, "consumer");
-		await mkdir(consumer);
-		await writeFile(
-			join(consumer, "package.json"),
-			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
-		);
-		const npmConfig = [
-			"--registry=https://registry.npmjs.org",
-			`--cache=${cache}`,
-			`--userconfig=${userConfig}`,
-			`--globalconfig=${globalConfig}`,
-		];
-		const env = isolatedProcessEnv();
-		await new Promise<void>((resolve, reject) => {
-			execFile(
-				"npm",
-				sdkConsumerNpmInstallArgv(npmConfig, [
-					archive,
-					"@distilled.cloud/core@1.0.0-rc.23",
-					`effect@${effect}`,
-				]),
-				{
-					cwd: consumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: sdkInstallTimeout(process.env),
-				},
-				(error) => (error ? reject(error) : resolve()),
-			);
+test("npm ls problems pass only for the effect peer Alchemy pins upstream", () => {
+	const consumer = resolve("consumer");
+	const effect = `invalid: effect@4.2.2 ${join(consumer, "node_modules/effect")}`;
+	const upstream = '"~4.1.7" from node_modules/@distilled.cloud/core';
+	const listing = (invalid: string, problems: string[]) =>
+		JSON.stringify({
+			problems,
+			dependencies: { effect: { version: "4.2.2", invalid } },
 		});
-		const tree = JSON.parse(
-			execFileSync("npm", ["ls", "--all", "--json", ...npmConfig], {
-				cwd: consumer,
-				encoding: "utf8",
-			}),
-		) as {
-			dependencies?: {
-				effect?: { version?: string; invalid?: string; overridden?: boolean };
-			};
-		};
-		assert.equal(tree.dependencies?.effect?.version, effect);
-		assert.equal(tree.dependencies?.effect?.invalid, undefined);
-		assert.equal(tree.dependencies?.effect?.overridden, true);
-		await listSdkConsumerDependencyTree(consumer, npmConfig, env);
-	} finally {
-		await rm(root, { recursive: true, force: true });
-	}
+	const lock = {
+		packages: {
+			"node_modules/host": {
+				peerDependenciesMeta: { typescript: { optional: true } },
+			},
+		},
+	};
+	assert.doesNotThrow(() =>
+		assertCustomerDependencyTree(
+			consumer,
+			listing(upstream, [effect, "extraneous: typescript@6.0.3 /consumer"]),
+			lock,
+		),
+	);
+	for (const [output, message] of [
+		[
+			listing(`${upstream}, "4.2.1" from node_modules/@hobo-labs/sdk`, [
+				effect,
+			]),
+			/@hobo-labs\/sdk/u,
+		],
+		[
+			listing(upstream, [effect, "missing: react@19, required by x@1"]),
+			/missing: react/u,
+		],
+		[
+			listing(upstream, [
+				`invalid: effect@4.2.2 ${join(consumer, "node_modules/x/node_modules/effect")}`,
+			]),
+			/unexpected problems/u,
+		],
+		[
+			listing(upstream, [effect, "extraneous: left@1.0.0 /consumer"]),
+			/extraneous: left/u,
+		],
+		[JSON.stringify({ dependencies: {} }), /remove ALCHEMY_PINNED/u],
+	] as const)
+		assert.throws(
+			() => assertCustomerDependencyTree(consumer, output, lock),
+			message,
+		);
 });
 
-test("SDK consumer npm ls rejects caret peers saved without --save-exact", async () => {
-	const root = await mkdtemp(join(tmpdir(), "hobo-sdk-eoverride-"));
+test("a customer install must hold one effect copy", async () => {
+	const root = await mkdtemp(join(tmpdir(), "hobo-sdk-effect-copies-"));
 	try {
-		const consumer = join(root, "consumer");
-		const cache = join(root, "npm-cache");
-		const userConfig = join(root, "user.npmrc");
-		const globalConfig = join(root, "global.npmrc");
-		await mkdir(consumer);
-		await mkdir(cache);
-		await writeFile(userConfig, "");
-		await writeFile(globalConfig, "");
-		await writeFile(
-			join(consumer, "package.json"),
-			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
-		);
-		const npmConfig = [
-			"--registry=https://registry.npmjs.org",
-			`--cache=${cache}`,
-			`--userconfig=${userConfig}`,
-			`--globalconfig=${globalConfig}`,
-		];
-		const env = isolatedProcessEnv();
-		const corePeers = resolveSdkConsumerPeers(REPO_ROOT);
-		const adapterPeers = resolveSdkAdapterConsumerPeers(REPO_ROOT);
-		await new Promise<void>((resolve, reject) => {
-			execFile(
-				"npm",
-				[
-					"install",
-					"--ignore-scripts",
-					"--no-audit",
-					"--no-fund",
-					...npmConfig,
-					...corePeers,
-				],
-				{
-					cwd: consumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: sdkInstallTimeout(process.env),
-				},
-				(error) => (error ? reject(error) : resolve()),
+		const lock = (paths: string[]) =>
+			writeFile(
+				join(root, "package-lock.json"),
+				JSON.stringify({
+					packages: Object.fromEntries(paths.map((path) => [path, {}])),
+				}),
 			);
-		});
-		const coreSaved = JSON.parse(
-			readFileSync(join(consumer, "package.json"), "utf8"),
-		) as { dependencies: Record<string, string> };
-		assert.equal(coreSaved.dependencies.react, undefined);
-		assert.equal(coreSaved.dependencies["@types/react"], undefined);
-
-		const adapterConsumer = join(root, "adapter-consumer");
-		await mkdir(adapterConsumer);
-		await writeFile(
-			join(adapterConsumer, "package.json"),
-			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
-		);
-		await new Promise<void>((resolve, reject) => {
-			execFile(
-				"npm",
-				[
-					"install",
-					"--ignore-scripts",
-					"--no-audit",
-					"--no-fund",
-					...npmConfig,
-					...adapterPeers,
-				],
-				{
-					cwd: adapterConsumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: sdkInstallTimeout(process.env),
-				},
-				(error) => (error ? reject(error) : resolve()),
-			);
-		});
-		const saved = JSON.parse(
-			readFileSync(join(adapterConsumer, "package.json"), "utf8"),
-		) as { dependencies: Record<string, string> };
-		assert.equal(saved.dependencies["@types/react"], "^19.3.4");
-		assert.equal(saved.dependencies.react, "^19.3.1");
-		await assert.rejects(
-			listSdkConsumerDependencyTree(adapterConsumer, npmConfig, env),
-			/EOVERRIDE|conflicts with direct dependency/i,
-		);
-
-		const exactConsumer = join(root, "consumer-exact");
-		await mkdir(exactConsumer);
-		await writeFile(
-			join(exactConsumer, "package.json"),
-			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
-		);
-		await new Promise<void>((resolve, reject) => {
-			execFile(
-				"npm",
-				sdkConsumerNpmInstallArgv(npmConfig, adapterPeers),
-				{
-					cwd: exactConsumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: sdkInstallTimeout(process.env),
-				},
-				(error) => (error ? reject(error) : resolve()),
-			);
-		});
-		const exactSaved = JSON.parse(
-			readFileSync(join(exactConsumer, "package.json"), "utf8"),
-		) as { dependencies: Record<string, string> };
-		assert.equal(exactSaved.dependencies["@types/react"], "19.3.4");
-		assert.equal(exactSaved.dependencies.react, "19.3.1");
-		await listSdkConsumerDependencyTree(exactConsumer, npmConfig, env);
+		await lock(["node_modules/effect", "node_modules/effect-autocode"]);
+		await assertSingleEffectCopy(root);
+		await lock([
+			"node_modules/effect",
+			"node_modules/@hobo-labs/sdk/node_modules/effect",
+		]);
+		await assert.rejects(assertSingleEffectCopy(root), /share one effect copy/);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
@@ -464,7 +358,7 @@ test("registry close waits for packing after a client disconnects", async () => 
 			]),
 		],
 	]);
-	const server = await registry(index, "/unused", "/unused", async () => {
+	const server = await registry(index, "/unused", async () => {
 		started();
 		await finish;
 		order.push("packed");
@@ -513,7 +407,7 @@ test("registry close waits for remaining archives after one pack fails", async (
 			]),
 		],
 	]);
-	const server = await registry(index, "/unused", "/unused", async (root) => {
+	const server = await registry(index, "/unused", async (root) => {
 		if (root === "/bad") {
 			await packing;
 			throw new Error("pack failed");
@@ -550,7 +444,7 @@ test("registry closes an archive response when packing fails", async () => {
 			]),
 		],
 	]);
-	const server = await registry(index, "/unused", "/unused", async () => {
+	const server = await registry(index, "/unused", async () => {
 		throw new Error("pack failed");
 	});
 	try {
@@ -605,7 +499,6 @@ test("prepares only required, unambiguous runtime dependencies once and shares t
 	const server = await registry(
 		index,
 		"/unused",
-		"/unused",
 		async (root) => {
 			calls.push(root);
 			return Buffer.from(root);
@@ -622,11 +515,16 @@ test("prepares only required, unambiguous runtime dependencies once and shares t
 	}
 });
 
-test("offline registry maps simultaneous versions to the same bytes as isolated npm packs", async () => {
+function archivedFile(archive: Buffer, name: string): string {
+	return execFileSync("tar", ["-xOzf", "-", `package/${name}`], {
+		input: archive,
+		encoding: "utf8",
+	});
+}
+
+test("offline registry serves each simultaneous version its own archive", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-batch-"));
-	const cache = join(root, "cache");
 	try {
-		await mkdir(cache);
 		const name = "@test/fixture";
 		const versions = new Map<
 			string,
@@ -641,7 +539,7 @@ test("offline registry maps simultaneous versions to the same bytes as isolated 
 			await writeFile(join(source, "index.js"), version);
 			versions.set(version, { root: source, manifest });
 		}
-		const server = await registry(new Map([[name, versions]]), root, cache);
+		const server = await registry(new Map([[name, versions]]), root);
 		try {
 			const response = await fetch(server.url + encodeURIComponent(name));
 			assert.equal(response.status, 200);
@@ -655,16 +553,13 @@ test("offline registry maps simultaneous versions to the same bytes as isolated 
 					),
 				})
 				.parse(await response.json());
-			for (const [version, item] of versions) {
+			for (const version of versions.keys()) {
 				const dist = metadata.versions[version]?.dist;
 				assert.ok(dist);
 				const bytes = Buffer.from(
 					await (await fetch(dist.tarball)).arrayBuffer(),
 				);
-				assert.deepEqual(
-					bytes,
-					await packOfflineDependency(item.root, root, cache),
-				);
+				assert.equal(archivedFile(bytes, "index.js"), version);
 				assert.equal(
 					dist.integrity,
 					`sha512-${createHash("sha512").update(bytes).digest("base64")}`,
@@ -685,38 +580,43 @@ test("offline registry maps simultaneous versions to the same bytes as isolated 
 	}
 });
 
-test("offline dependency packing never runs package lifecycle scripts", async () => {
+test("an offline archive keeps hard-linked files and drops scripts and local settings", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-pack-"));
 	try {
 		const source = join(root, "source");
-		const packs = join(root, "packs");
-		const cache = join(root, "cache");
-		await mkdir(source);
-		await mkdir(packs);
-		await mkdir(cache);
+		await mkdir(join(source, "node_modules/nested"), { recursive: true });
 		await writeFile(
 			join(source, "package.json"),
 			JSON.stringify({
-				name: "unsafe-lifecycle-fixture",
+				name: "fixture",
 				devEngines: { packageManager: { name: "pnpm", onFail: "error" } },
 				version: "1.0.0",
-				scripts: {
-					prepare: "node -e \"throw new Error('lifecycle executed')\"",
-				},
+				scripts: { prepare: "exit 1" },
 			}),
 		);
 		await writeFile(join(source, "index.js"), "export default 1;\n");
-		const archive = await packOfflineDependency(source, packs, cache);
-		assert.ok(archive.length > 0);
-		const file = join(root, "package.tgz");
-		await writeFile(file, archive);
-		const packed = JSON.parse(
-			execFileSync("tar", ["-xOzf", file, "package/package.json"], {
-				encoding: "utf8",
-			}),
+		await link(join(source, "index.js"), join(source, "twin.js"));
+		for (const name of [".npmrc", ".env", ".env.local"])
+			await writeFile(join(source, name), "local");
+		await writeFile(join(source, "node_modules/nested/index.js"), "");
+		const archive = await packOfflineDependency(source, root, "2.0.0");
+		assert.deepEqual(JSON.parse(archivedFile(archive, "package.json")), {
+			name: "fixture",
+			version: "2.0.0",
+		});
+		const entries = execFileSync("tar", ["-tvzf", "-"], {
+			input: archive,
+			encoding: "utf8",
+		});
+		assert.deepEqual(
+			entries
+				.split("\n")
+				.filter((line) => line.startsWith("-"))
+				.map((line) => line.split(" ").at(-1))
+				.sort(),
+			["package/index.js", "package/package.json", "package/twin.js"],
 		);
-		assert.equal(packed.scripts, undefined);
-		assert.equal(packed.devEngines, undefined);
+		assert.doesNotMatch(entries, /^[^d-]/mu);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
@@ -953,135 +853,6 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 			/Unsafe CLI provenance path/,
 		);
 	} finally {
-		await rm(root, { recursive: true, force: true });
-	}
-});
-
-test("offline repack isolates inherited npm credentials, configs and proxies", async () => {
-	const root = await mkdtemp(join(tmpdir(), "hobo-cli-npm-env-"));
-	const keys = [
-		"PATH",
-		"HOBO_TEST_SENTINEL",
-		"NPM_CONFIG_USERCONFIG",
-		"NPM_CONFIG_GLOBALCONFIG",
-		"npm_config_registry",
-		"HTTPS_PROXY",
-	] as const;
-	const prior = new Map(keys.map((key) => [key, process.env[key]]));
-	try {
-		const bin = join(root, "bin");
-		const source = join(root, "source");
-		const packs = join(root, "packs");
-		const cache = join(root, "cache");
-		await Promise.all([bin, source, packs, cache].map((dir) => mkdir(dir)));
-		await writeFile(
-			join(source, "package.json"),
-			JSON.stringify({ name: "fixture", version: "1.0.0" }),
-		);
-		const fakeNpm = join(bin, "npm");
-		await writeFile(
-			fakeNpm,
-			`#!/usr/bin/env node
-const fs = require("node:fs");
-const path = require("node:path");
-for (const key of ["HOME", "HOBO_TEST_SENTINEL", "NPM_CONFIG_USERCONFIG", "NPM_CONFIG_GLOBALCONFIG", "npm_config_registry", "HTTPS_PROXY"]) {
-  if (Object.hasOwn(process.env, key)) process.exit(31);
-}
-const args = process.argv.slice(2);
-const value = (key) => {
-  const bound = args.find((arg) => arg.startsWith(key + "="));
-  return bound === undefined ? args[args.indexOf(key) + 1] : bound.slice(key.length + 1);
-};
-const user = value("--userconfig");
-const global = value("--globalconfig");
-if (!user || !global || user === global || fs.readFileSync(user, "utf8") !== "" || fs.readFileSync(global, "utf8") !== "" || !args.includes("--offline")) process.exit(32);
-fs.writeFileSync(path.join(value("--pack-destination"), "fixture.tgz"), "archive");
-process.stdout.write(JSON.stringify([{ id:"fixture@1.0.0",filename: "fixture.tgz" }]));
-`,
-		);
-		await chmod(fakeNpm, 0o755);
-		process.env.PATH = `${bin}:${prior.get("PATH") ?? ""}`;
-		process.env.HOBO_TEST_SENTINEL = "must-not-reach-subprocess";
-		process.env.NPM_CONFIG_USERCONFIG = join(root, "host-user.npmrc");
-		process.env.NPM_CONFIG_GLOBALCONFIG = join(root, "host-global.npmrc");
-		process.env.npm_config_registry = "https://registry.invalid";
-		process.env.HTTPS_PROXY = "http://127.0.0.1:1";
-		assert.equal(
-			(await packOfflineDependency(source, packs, cache)).toString(),
-			"archive",
-		);
-	} finally {
-		for (const key of keys) {
-			const value = prior.get(key);
-			if (value === undefined) delete process.env[key];
-			else process.env[key] = value;
-		}
-		await rm(root, { recursive: true, force: true });
-	}
-});
-
-test("offline repack hands npm each config path as one option value", async () => {
-	const root = await mkdtemp(join(tmpdir(), "hobo-cli-npm-argv-"));
-	const prior = process.env.PATH;
-	try {
-		const bin = join(root, "bin");
-		const source = join(root, "source");
-		const packs = join(root, "packs");
-		await Promise.all([bin, source, packs].map((dir) => mkdir(dir)));
-		await writeFile(
-			join(source, "package.json"),
-			JSON.stringify({ name: "fixture", version: "1.0.0" }),
-		);
-		const received = join(root, "received-cache");
-		const fakeNpm = join(bin, "npm");
-		await writeFile(
-			fakeNpm,
-			`#!/usr/bin/env node
-const fs = require("node:fs");
-const path = require("node:path");
-const { parseArgs } = require("node:util");
-const { values } = parseArgs({
-  args: process.argv.slice(2),
-  strict: true,
-  allowPositionals: true,
-  options: {
-    json: { type: "boolean" },
-    "ignore-scripts": { type: "boolean" },
-    offline: { type: "boolean" },
-    userconfig: { type: "string" },
-    globalconfig: { type: "string" },
-    cache: { type: "string" },
-    "pack-destination": { type: "string" },
-  },
-});
-fs.writeFileSync(${JSON.stringify(received)}, values.cache);
-fs.writeFileSync(path.join(values["pack-destination"], "fixture.tgz"), "archive");
-process.stdout.write(JSON.stringify([{ id: "fixture@1.0.0", filename: "fixture.tgz" }]));
-`,
-		);
-		await chmod(fakeNpm, 0o755);
-		process.env.PATH = `${bin}:${prior ?? ""}`;
-		await fc.assert(
-			fc.asyncProperty(
-				fc
-					.tuple(
-						fc.constantFrom("", "-", "--"),
-						fc.string({ minLength: 1 }).filter((text) => !text.includes("\0")),
-					)
-					.map(([prefix, text]) => `${prefix}${text}`),
-				async (cache) => {
-					assert.equal(
-						(await packOfflineDependency(source, packs, cache)).toString(),
-						"archive",
-					);
-					assert.equal(readFileSync(received, "utf8"), cache);
-				},
-			),
-			{ numRuns: 25 },
-		);
-	} finally {
-		if (prior === undefined) delete process.env.PATH;
-		else process.env.PATH = prior;
 		await rm(root, { recursive: true, force: true });
 	}
 });

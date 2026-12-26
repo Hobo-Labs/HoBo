@@ -30,9 +30,11 @@ import {
 	PromotionRecordSchema,
 	PromotionState,
 	type ReasonRecord,
+	ReconcileStatus,
 	RolloutStrategy,
 	SetOrigin,
 	type SetRecord,
+	type TaskDefinitionRecord,
 	type VerificationSpecRecord,
 	VerificationSpecRecordSchema,
 	VerificationVerdict,
@@ -40,7 +42,11 @@ import {
 import { checkPromotionAbortRequest } from "../_generated/cue/unnamed/parse.js";
 import { approvalSubject, createApprovalLedger } from "../adapters/approval.js";
 import type { FanoutAggregateGate } from "../adapters/gatekeeper.js";
-import { createHookRunner, type HookRunner } from "../adapters/hooks.js";
+import {
+	createHookRunner,
+	type HookRunner,
+	type HookSubject,
+} from "../adapters/hooks.js";
 import {
 	deltaIdFor,
 	diffResolvedSets,
@@ -63,6 +69,7 @@ import {
 import { readJournal } from "../journal.js";
 import { VIA_APPROVAL } from "../pipelines/availability.js";
 import type {
+	ActionTarget,
 	ApprovalStatus,
 	BuildId,
 	CampId,
@@ -159,6 +166,16 @@ import {
 	startedFact,
 	stepFact,
 } from "./state.js";
+import {
+	deadlineOf,
+	isOpen,
+	openTasks,
+	owedCompensations,
+	TASK_REASON,
+	tasksUsedBy,
+	unknownWithoutUndo,
+	withheldReasons,
+} from "./tasks.js";
 
 export type PromotionServiceDeps = Parameters<
 	CdFactories["createPromotionService"]
@@ -169,7 +186,7 @@ export type PromotionServiceDeps = Parameters<
 	};
 	readonly trails?: TrailsMigrations;
 	readonly aggregate?: FanoutAggregateGate;
-	readonly hooks?: HookRunner;
+	readonly hooks?: Pick<HookRunner, "run">;
 	readonly placed?: PlacedCamps;
 	readonly previewHost?: ReleasePreviewHost;
 };
@@ -219,6 +236,31 @@ function isFinishedOn(view: PromotionView, campId: CampId): boolean {
 	);
 }
 
+const RESTORE_WAIT_MS = CD_DEFAULTS.verificationProgressDeadlineMs;
+
+function heldUntilMs(view: PromotionView, campId: CampId): number {
+	const progress = view.camps.get(campId);
+	if (
+		!progress ||
+		progress.steps.has(STEP.compensated) ||
+		(progress.terminal !== undefined &&
+			(!needsCompensation(progress) || !journaledFailure(view)))
+	)
+		return 0;
+	const openUntil = [...progress.tasks.values()].filter(isOpen).map(deadlineOf);
+	const failures = [...view.camps.values()].flatMap(
+		(camp) => camp.steps.get(STEP.failed)?.atMs ?? [],
+	);
+	const owed = owedCompensations(progress.tasks);
+	const until = Math.max(0, ...openUntil, ...(owed.length > 0 ? failures : []));
+	return failures.length === 0
+		? until
+		: owed.reduce(
+				(sum, step) => sum + Number(step.compensation?.waitDeadlineMs ?? 0n),
+				owed.length > 0 ? until + RESTORE_WAIT_MS : until,
+			);
+}
+
 function strategyOf(
 	view: PromotionView,
 	node: PipelineNodeRecord | undefined,
@@ -231,6 +273,8 @@ function strategyOf(
 function operationOf(view: PromotionView): CampOperation {
 	return `promotion:${view.promotionId}`;
 }
+
+const RESTORE_REFUSED = "restore-refused";
 
 const LINEAGE_FREE: ReadonlySet<DeltaIntent> = new Set(["down", "depart"]);
 
@@ -419,15 +463,9 @@ type PromotionWithPreviews = PromotionService &
 export function createPromotionService(
 	d: PromotionServiceDeps,
 ): PromotionWithPreviews {
-	const hooks =
-		d.hooks ??
-		createHookRunner({
-			store: d.store,
-			runbooks: d.runbooks,
-			suites: d.suites,
-			notify: d.notify,
-			telemetry: d.telemetry,
-		});
+	const tasks = createHookRunner(d);
+	const hooks = d.hooks ?? tasks;
+	const taskWaits = new Map<string, number>();
 	const execution = createCampExecution(d);
 	const resolvedByDelta = new Map<string, ResolvedDeploymentSet>();
 	const order: string[] = [];
@@ -564,6 +602,7 @@ export function createPromotionService(
 		input: AcquireInput,
 		interrupted: string,
 		view: PromotionView,
+		nowMs: number,
 	): Promise<boolean> {
 		if (isClosed(view)) return true;
 		if (interrupted !== operationOf(view)) return false;
@@ -574,6 +613,7 @@ export function createPromotionService(
 		return (
 			view.request.subject !== BuildSubject.RAIL &&
 			view.camps.get(input.campId)?.terminal === undefined &&
+			nowMs >= heldUntilMs(view, input.campId) &&
 			order.indexOf(view.promotionId) < newer &&
 			(await appliedSet(view, input.campId)) === ""
 		);
@@ -702,7 +742,7 @@ export function createPromotionService(
 		const loaded = await load(operation.slice(operation.indexOf(":") + 1));
 		const allowed =
 			(await isPreviewTeardown(input)) ||
-			(loaded && (await reconciles(input, operation, loaded.view)));
+			(loaded && (await reconciles(input, operation, loaded.view, ctx.now())));
 		if (!allowed) return acquired;
 		return execution.acquire(
 			{ ...input, reconciles: (doubt) => doubt === operation },
@@ -924,6 +964,14 @@ export function createPromotionService(
 		)
 			return;
 		return node;
+	}
+
+	async function tasksOf(
+		request: Readonly<{ pipeline?: string }>,
+	): Promise<readonly TaskDefinitionRecord[]> {
+		return request.pipeline
+			? ((await d.pipelines.get(request.pipeline))?.tasks ?? [])
+			: [];
 	}
 
 	async function governedBy(
@@ -1339,6 +1387,7 @@ export function createPromotionService(
 				),
 			]);
 		if (release && !node) return nodeChanged();
+		let yielding = false;
 		if (!has(STEP.applied)) {
 			const mine = order.indexOf(view.promotionId);
 			let held = false;
@@ -1346,15 +1395,26 @@ export function createPromotionService(
 				if (other.promotionId === view.promotionId || other.rolledBack)
 					continue;
 				const theirs = other.camps.get(campId);
-				if (!theirs || theirs.terminal !== undefined) continue;
-				if (order.indexOf(other.promotionId) > mine) {
+				if (!theirs) continue;
+				const newer = order.indexOf(other.promotionId) > mine;
+				if (
+					theirs.terminal !== undefined &&
+					(newer || ctx.now() >= heldUntilMs(other, campId))
+				)
+					continue;
+				if (newer) {
 					if (isDriverOnly(other.request) && theirs.steps.size === 0) continue;
+					if (ctx.now() < heldUntilMs(view, campId)) {
+						yielding = true;
+						continue;
+					}
 					await supersede(view, campId, other, ctx, claim);
 					return;
 				}
 				if (
-					(await recordApplied(other, campId, ctx, claim)) &&
-					!(await replaceable(other, theirs, view))
+					ctx.now() < heldUntilMs(other, campId) ||
+					((await recordApplied(other, campId, ctx, claim)) &&
+						!(await replaceable(other, theirs, view)))
 				)
 					held = true;
 				else await supersede(other, campId, view, ctx, claim);
@@ -1530,32 +1590,48 @@ export function createPromotionService(
 			pipeline: view.request.pipeline,
 			node: view.request.node,
 		};
-		if (!has(STEP.beforeApply)) {
+		const runHooks = async (
+			point: HookPoint,
+			done: StepName,
+		): Promise<boolean> => {
+			if (has(done)) return true;
+			const waitKey = `${view.promotionId}|${campId}`;
+			if (ctx.now() < (taskWaits.get(waitKey) ?? 0)) return false;
+			const defined = await tasksOf(view.request);
 			const ran = await claim.run(() =>
 				hooks.run(
-					{ hooks: node?.hooks ?? [], point: HookPoint.BEFORE_APPLY, subject },
+					{
+						hooks: yielding ? [] : (node?.hooks ?? []),
+						tasks: defined,
+						point,
+						subject,
+						fence: claim.fence,
+						mayStart: () => claim.run(async () => {}),
+					},
 					ctx,
 				),
 			);
+			if (!ran.ok && ran.waitUntilMs !== undefined) {
+				taskWaits.set(waitKey, ran.waitUntilMs);
+				return false;
+			}
+			taskWaits.delete(waitKey);
 			if (!ran.ok)
 				return fail([
 					reason(
 						PROMOTION_REASON.hookFailed,
-						`BEFORE_APPLY hooks failed for Camp ${campId}`,
+						`${HookPoint[point]} hooks failed for Camp ${campId}`,
 						"See the hook reasons below.",
 						campId,
 					),
 					...ran.reasons,
 				]);
-			await appendStep(
-				view,
-				campId,
-				STEP.beforeApply,
-				String(ran.value),
-				ctx,
-				claim,
-			);
-		}
+			if (yielding) return false;
+			await appendStep(view, campId, done, String(ran.value), ctx, claim);
+			return true;
+		};
+		if (!(await runHooks(HookPoint.BEFORE_APPLY, STEP.beforeApply))) return;
+		if (yielding) return;
 		const migration = await migrationFor(build, campId);
 		if (!migration.ok) return fail(migration.reasons);
 		const migrationId = migration.value;
@@ -1770,36 +1846,8 @@ export function createPromotionService(
 				claim,
 			);
 		}
-		if (!has(STEP.afterConverged)) {
-			const ran = await claim.run(() =>
-				hooks.run(
-					{
-						hooks: node?.hooks ?? [],
-						point: HookPoint.AFTER_CONVERGED,
-						subject,
-					},
-					ctx,
-				),
-			);
-			if (!ran.ok)
-				return fail([
-					reason(
-						PROMOTION_REASON.hookFailed,
-						`AFTER_CONVERGED hooks failed for Camp ${campId}`,
-						"See the hook reasons below.",
-						campId,
-					),
-					...ran.reasons,
-				]);
-			await appendStep(
-				view,
-				campId,
-				STEP.afterConverged,
-				String(ran.value),
-				ctx,
-				claim,
-			);
-		}
+		if (!(await runHooks(HookPoint.AFTER_CONVERGED, STEP.afterConverged)))
+			return;
 		if (!has(STEP.qualified)) {
 			let verificationId = progress.steps.get(STEP.verification)?.handle;
 			const rolloutId = progress.steps.get(STEP.rollout)?.handle;
@@ -1906,36 +1954,8 @@ export function createPromotionService(
 				claim,
 			);
 		}
-		if (!has(STEP.afterQualified)) {
-			const ran = await claim.run(() =>
-				hooks.run(
-					{
-						hooks: node?.hooks ?? [],
-						point: HookPoint.AFTER_QUALIFIED,
-						subject,
-					},
-					ctx,
-				),
-			);
-			if (!ran.ok)
-				return fail([
-					reason(
-						PROMOTION_REASON.hookFailed,
-						`AFTER_QUALIFIED hooks failed for Camp ${campId}`,
-						"See the hook reasons below.",
-						campId,
-					),
-					...ran.reasons,
-				]);
-			await appendStep(
-				view,
-				campId,
-				STEP.afterQualified,
-				String(ran.value),
-				ctx,
-				claim,
-			);
-		}
+		if (!(await runHooks(HookPoint.AFTER_QUALIFIED, STEP.afterQualified)))
+			return;
 		await appendOutcome(
 			view,
 			campId,
@@ -2068,13 +2088,22 @@ export function createPromotionService(
 		for (const campId of [...view.camps.keys()].map(asCamp)) {
 			const known = view.camps.get(campId);
 			if (!known || !needsCompensation(known)) continue;
+			if (
+				ctx.now() < (taskWaits.get(`${promotionId}|${campId}|undo`) ?? 0) ||
+				(openTasks(known.tasks).length === 0 &&
+					(await undoReadiness(known, view, ctx)) === "waiting")
+			) {
+				complete = false;
+				continue;
+			}
 			const visited = await claimed(
 				promotionId,
 				campId,
 				operationOf(view),
 				ctx,
 				async (fresh, claim) => {
-					await compensateCamp(fresh, campId, failure, ctx, claim);
+					if (!(await compensateCamp(fresh, campId, failure, ctx, claim)))
+						complete = false;
 					return undefined;
 				},
 			);
@@ -2112,17 +2141,89 @@ export function createPromotionService(
 		return view;
 	}
 
+	async function undoReadiness(
+		progress: CampProgress,
+		view: PromotionView,
+		ctx: CdContext,
+	): Promise<"ready" | "waiting" | Readonly<{ withheld: string }>> {
+		const restored = progress.steps.get(STEP.restored);
+		const applied = progress.steps.get(STEP.applied)?.handle;
+		if (!restored || !applied) return "ready";
+		if (restored.handle === RESTORE_REFUSED)
+			return { withheld: "the previous release was not restored" };
+		if (view.request.subject === BuildSubject.RAIL) return "ready";
+		if (restored.handle === applied)
+			return { withheld: "no earlier release replaced the failed one" };
+		const observed = await d.desired.status(asCamp(progress.campId));
+		if (
+			observed?.status === ReconcileStatus.CONVERGED &&
+			observed.setId === restored.handle
+		)
+			return "ready";
+		return ctx.now() < restored.atMs + RESTORE_WAIT_MS
+			? "waiting"
+			: { withheld: "the restored release did not converge" };
+	}
+
+	async function undoTasks(
+		view: PromotionView,
+		progress: CampProgress,
+		subject: HookSubject,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<readonly ReasonRecord[] | "waiting"> {
+		const { campId } = progress;
+		const waitKey = `${view.promotionId}|${campId}|undo`;
+		const settled = await claim.run(() =>
+			tasks.settle({ subject, fence: claim.fence }, ctx),
+		);
+		if ("waitUntilMs" in settled) {
+			taskWaits.set(waitKey, settled.waitUntilMs);
+			return "waiting";
+		}
+		const owed = owedCompensations(settled.steps);
+		const unknown = unknownWithoutUndo(settled.steps, campId);
+		if (progress.unreadableTasks.size > 0)
+			return [
+				...unknown,
+				...[...progress.unreadableTasks].map((key) =>
+					reason(
+						TASK_REASON.compensationWithheld,
+						`Task step ${key} is unreadable, so no task was compensated.`,
+						"Read the step in the promotion journal and the executor's record, then undo it by hand if needed.",
+						campId,
+					),
+				),
+				...withheldReasons(owed, campId, "a task step is unreadable"),
+			];
+		if (owed.length === 0) return unknown;
+		const readiness = await undoReadiness(progress, view, ctx);
+		if (readiness === "waiting") return readiness;
+		if (readiness !== "ready")
+			return [...unknown, ...withheldReasons(owed, campId, readiness.withheld)];
+		const undone = await claim.run(() =>
+			tasks.compensate({ subject, fence: claim.fence }, ctx),
+		);
+		if (!undone.ok && undone.waitUntilMs !== undefined) {
+			taskWaits.set(waitKey, undone.waitUntilMs);
+			return "waiting";
+		}
+		taskWaits.delete(waitKey);
+		return undone.ok ? unknown : [...unknown, ...undone.reasons];
+	}
+
 	async function compensateCamp(
 		view: PromotionView,
 		campId: CampId,
 		failure: CampFailure,
 		ctx: CdContext,
 		claim: CampClaim,
-	): Promise<void> {
+	): Promise<boolean> {
 		const progress = view.camps.get(campId);
-		if (!progress || !needsCompensation(progress)) return;
+		if (!progress || !needsCompensation(progress)) return true;
 		const node = await nodeOf(view);
-		const restored = progress.steps.has(STEP.compensated);
+		const compensated = progress.steps.has(STEP.compensated);
+		const restored = compensated || progress.steps.has(STEP.restored);
 		const failed = campId === failure.campId;
 		const subject = {
 			promotionId: view.promotionId,
@@ -2151,10 +2252,12 @@ export function createPromotionService(
 		const openDelta = progress.steps.get(STEP.resolved)?.handle;
 		if (
 			openDelta &&
+			!restored &&
 			!progress.steps.has(STEP.applied) &&
 			view.request.subject !== BuildSubject.RAIL
 		)
 			await claim.run(() => d.desired.reject(asDelta(openDelta), reasons, ctx));
+		let handle = progress.steps.get(STEP.restored)?.handle ?? "unapplied";
 		if (!restored && progress.steps.has(STEP.applied)) {
 			const contracted = progress.steps.get(STEP.contracted)?.handle;
 			const outcome = contracted
@@ -2167,15 +2270,23 @@ export function createPromotionService(
 						claim,
 					);
 			if (!outcome.ok) reasons.push(...outcome.reasons);
-			await appendStep(
-				view,
-				campId,
-				STEP.compensated,
-				outcome.ok ? outcome.value : "restore-refused",
-				ctx,
-				claim,
-			);
+			handle = outcome.ok ? outcome.value : RESTORE_REFUSED;
 		}
+		if (
+			!compensated &&
+			(owedCompensations(progress.tasks).length > 0 ||
+				openTasks(progress.tasks).length > 0 ||
+				unknownWithoutUndo(progress.tasks, campId).length > 0 ||
+				progress.unreadableTasks.size > 0)
+		) {
+			await appendStep(view, campId, STEP.restored, handle, ctx, claim);
+			const undone = await undoTasks(view, progress, subject, ctx, claim);
+			if (undone === "waiting") return false;
+			const told = new Set(reasons.map(({ message }) => message));
+			reasons.push(...undone.filter(({ message }) => !told.has(message)));
+		}
+		if (!compensated && progress.steps.has(STEP.applied))
+			await appendStep(view, campId, STEP.compensated, handle, ctx, claim);
 		await appendOutcome(
 			view,
 			campId,
@@ -2187,6 +2298,7 @@ export function createPromotionService(
 			ctx,
 			claim,
 		);
+		return true;
 	}
 
 	async function restoreCamp(
@@ -2472,7 +2584,11 @@ export function createPromotionService(
 		const { trigger } = loaded;
 		let view = loaded.view;
 		if (isClosed(view)) return;
-		if (isDriverOnly(view.request) && !allowDriverOnly && !isAborted(view))
+		if (
+			isDriverOnly(view.request) &&
+			!allowDriverOnly &&
+			!journaledFailure(view)
+		)
 			return;
 		const everyone = all ?? (await views());
 		let failure: CampFailure | undefined;
@@ -2617,9 +2733,23 @@ export function createPromotionService(
 		);
 	}
 
+	async function unsupportedAction(
+		tasks: readonly TaskDefinitionRecord[],
+		targets: readonly CampId[],
+	): Promise<ActionTarget | undefined> {
+		for (const task of tasks)
+			if (task.kind === HookKind.ACTION)
+				for (const campId of targets) {
+					const target = { action: task.ref, campId };
+					if ((await d.actions.supports(target)) !== true) return target;
+				}
+		return undefined;
+	}
+
 	async function unsupportedSuite(
 		policy: ParsedVerificationSpec,
 		node: PipelineNodeRecord | undefined,
+		tasks: readonly TaskDefinitionRecord[],
 		targets: readonly CampId[],
 	): Promise<SuiteTarget | undefined> {
 		const suites = new Set([
@@ -2629,6 +2759,9 @@ export function createPromotionService(
 			...(node?.hooks ?? [])
 				.filter((hook) => hook.kind === HookKind.SUITE)
 				.map((hook) => hook.ref),
+			...tasks
+				.filter((task) => task.kind === HookKind.SUITE)
+				.map((task) => task.ref),
 		]);
 		for (const suite of suites)
 			for (const campId of targets)
@@ -2767,9 +2900,11 @@ export function createPromotionService(
 			);
 		const policy = parseVerificationSpec(node?.verification ?? defaultSpec());
 		if (!policy.ok) return policy;
+		const used = tasksUsedBy(node, await tasksOf(input));
 		const unsupported = await unsupportedSuite(
 			policy.value,
 			node,
+			used,
 			input.targets,
 		);
 		if (unsupported)
@@ -2778,6 +2913,14 @@ export function createPromotionService(
 				`No runner supports suite ${unsupported.suite} on Camp ${unsupported.campId}.`,
 				"Compose a runner that supports the suite, or remove it from the node's verification and hooks.",
 				unsupported.suite,
+			);
+		const unsupportedTask = await unsupportedAction(used, input.targets);
+		if (unsupportedTask)
+			return refusal(
+				PROMOTION_REASON.actionUnsupported,
+				`No executor supports action ${unsupportedTask.action} on Camp ${unsupportedTask.campId}.`,
+				"Configure an action executor that allows the action, or remove the task from the node's hooks.",
+				unsupportedTask.action,
 			);
 		if (!isRail(build) && d.traffic) {
 			const strategy = effectiveStrategy(

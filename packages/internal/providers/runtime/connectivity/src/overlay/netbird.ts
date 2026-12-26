@@ -15,6 +15,8 @@ import {
 	type NetbirdApiClient,
 } from "./netbird-api.js";
 
+const DNS_GROUP_DESCRIPTION = "HoBo hierarchical DNS zones";
+
 export function createNetbirdOverlay(options?: {
 	readonly metering?: MeteringBus;
 	readonly managementUrl?: string;
@@ -166,9 +168,21 @@ export function createNetbirdOverlay(options?: {
 			let applied = false;
 			if (api) {
 				try {
-					const group = await api.upsertDnsNameserverGroup({
-						name: `hobo-${config.tenantId}`,
-						description: "HoBo hierarchical DNS zones",
+					const name = `hobo-${config.tenantId}`;
+					const sameName = (await api.listDnsNameserverGroups()).filter(
+						(existing) => existing.name === name,
+					);
+					if (
+						sameName.some(
+							({ description }) => description !== DNS_GROUP_DESCRIPTION,
+						)
+					)
+						throw new Error(
+							`a DNS nameserver group that HoBo did not create is named ${name}`,
+						);
+					const desired = {
+						name,
+						description: DNS_GROUP_DESCRIPTION,
 						nameservers: config.nameservers.map((ip) => ({
 							ip,
 							nsType: "udp",
@@ -176,11 +190,18 @@ export function createNetbirdOverlay(options?: {
 						domains: [...config.domains],
 						enabled: true,
 						primary: false,
-					});
+					};
+					const targets =
+						sameName.length > 0
+							? sameName.map(({ id }) => ({ ...desired, id }))
+							: [desired];
+					for (const target of targets) {
+						const group = await api.upsertDnsNameserverGroup(target);
+						notes.push(
+							`netbird DNS nameserver group ${group.name} domains=[${group.domains.join(",")}]`,
+						);
+					}
 					applied = true;
-					notes.push(
-						`netbird DNS nameserver group ${group.name} domains=[${group.domains.join(",")}]`,
-					);
 				} catch (error) {
 					notes.push(
 						`netbird DNS upsert failed: ${error instanceof Error ? error.message : String(error)}`,

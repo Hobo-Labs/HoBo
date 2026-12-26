@@ -45,6 +45,10 @@ a:hover{text-decoration-thickness:2px}
 #faults,#guides{list-style:none;padding:0}
 #faults li{border-left:3px solid var(--spark);padding:.2rem .75rem;margin:.75rem 0}
 #faults small{display:block}
+#removal h3{margin:1.3rem 0 .5rem}
+#removal ul{padding-left:1.2rem}
+#removal li{margin:.35rem 0}
+#removal dl{margin:.4rem 0 1rem;gap:.3rem .7rem}
 #guides li{padding:.35rem 0}
 #upkeep>.grid{border:0;margin:0;padding:0}
 a.primary{background:var(--ink);color:var(--paper);border-radius:.25rem;padding:.6rem .9rem;text-decoration:none}
@@ -90,7 +94,7 @@ const content = `
 <div class="line"><h1 id="application">Deployment controls</h1><strong id="health"></strong></div>
 <dl id="facts" class="facts"></dl>
 <p id="chosen" hidden></p>
-<div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="confirm" hidden>Confirm a reply</button><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="restart" hidden>Plan restart</button><button id="pause" hidden>Plan pause</button><button id="restore" hidden>Plan restore</button><a href="#plan" id="change">Plan a change</a></div>
+<div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="confirm" hidden>Confirm a reply</button><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="restart" hidden>Plan restart</button><button id="pause" hidden>Plan pause</button><button class="danger" id="cleanup" hidden>Plan deletion</button><button id="restore" hidden>Plan restore</button><a href="#plan" id="change">Plan a change</a></div>
 ${installationPanel}${applicationSummary}<div id="context" hidden></div>
 ${servicePanel}
 ${applicationPanel}<div class="grid" id="controls">
@@ -98,7 +102,7 @@ ${applicationPanel}<div class="grid" id="controls">
 <h2>Plan a change</h2>
 <form id="plan">
 <div class="row"><label>Action<select id="action">
-<option value="retry">Retry deployment</option><option value="promote">Promote revision</option><option value="restore">Restore backup</option><option value="cleanup">Remove revision</option><option value="renew-certificate">Renew certificate</option><option value="expand-volume">Replace full volume</option><option value="refresh-binding">Refresh binding</option><option value="restart">Restart deployment</option><option value="pause">Pause deployment</option><option value="resume">Resume deployment</option>
+<option value="retry">Retry deployment</option><option value="promote">Promote revision</option><option value="restore">Restore backup</option><option value="cleanup">Delete deployment</option><option value="renew-certificate">Renew certificate</option><option value="expand-volume">Replace full volume</option><option value="refresh-binding">Refresh binding</option><option value="restart">Restart deployment</option><option value="pause">Pause deployment</option><option value="resume">Resume deployment</option>
 </select></label>
 <label>Target<input id="target" required maxlength="128" autocomplete="off"></label></div>
 <div class="row"><label>Spending limit<input required id="budget" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,6})?" maxlength="17" value="0"></label>
@@ -110,6 +114,7 @@ ${applicationPanel}<div class="grid" id="controls">
 <h2>Review and decision</h2>
 <p id="hint">Create a plan or paste a proposal from a collaborator. Check the deployment, cost and recovery options before approving.</p>
 <p id="phase" hidden></p><dl id="review"></dl>
+<div id="removal" hidden></div>
 <p id="price">No quote yet. Review a change to check its maximum cost.</p>
 <div class="row"><button class="primary" disabled id="approve">Approve</button><button disabled id="execute">Run change</button><button class="danger" disabled id="cancel">Cancel approval</button></div>
 <label>Operation ID<input id="id" autocomplete="off" maxlength="64"></label>
@@ -177,7 +182,14 @@ const phases={
 const outcomes={
  restart:{started:"Restart started. Check progress for a verified result.",recovered:"Restart verified. Refresh status for current health."},
  pause:{started:"Pause started. Check progress for a verified result.",recovered:"Pause verified. Stored data is kept. Refresh status to see it stopped."},
- resume:{started:"Resume started. Check progress for a verified result.",recovered:"Resume verified. Refresh status for current health."}
+ resume:{started:"Resume started. Check progress for a verified result.",recovered:"Resume verified. Refresh status for current health."},
+ cleanup:{
+  proposed:"Awaiting approval. Nothing has been deleted. To keep the data, pause the deployment instead.",
+  approved:"Approved. Nothing has been deleted yet. Delete it or cancel approval.",
+  started:"Deletion started. Check progress for a verified result.",
+  recovered:"Deletion verified. Everything listed for removal is gone.",
+  unknown:"The deletion is not finished, or it could not be confirmed. Check again. If items are still listed, plan another deletion. It removes only what is left."
+ }
 }
 const phase=r=>outcomes[r.approval?.plan.request.action]?.[r.status]||phases[r.status]
 const can=action=>!offered||offered.includes(action)
@@ -273,6 +285,45 @@ async function send(body,done,path="/v1/operations") {
   else if(!get("phase").hidden)get("phase").focus({preventScroll:true})
  }
 }
+let removal
+function add(parent,name,content){
+ const element=document.createElement(name)
+ if(content)element.textContent=content
+ parent.append(element)
+ return element
+}
+function showRemoval(r){
+ const panel=get("removal"), plan=r?.approval.plan
+ panel.replaceChildren()
+ const waiting=["proposed","approved"].includes(r?.status)
+ panel.hidden=plan?.request.action!=="cleanup"||["cancelled","failed"].includes(r.status)
+ removal=panel.hidden?undefined:{id:plan.operationId,account:r.removal||(waiting&&removal?.id===plan.operationId?removal.account:undefined)}
+ if(panel.hidden)return
+ const account=removal.account
+ if(!account){
+  add(panel,"p",waiting?"This page has no list of what is deleted and what stays. Review a new change to get one before you approve.":"The list of what is left and what stays could not be read. Check progress to read it again.").className="warn"
+  return
+ }
+ if(account.removes.length){
+  add(panel,"h3",waiting?"To be deleted":"Not confirmed as deleted")
+  const list=add(panel,"ul")
+  for(const {item,charge} of account.removes){
+   const entry=add(list,"li",item)
+   add(entry,"br")
+   add(entry,"small","Cost while it exists · "+charge)
+  }
+ }else add(panel,"p","Nothing is left to delete.")
+ add(panel,"h3",waiting?"Will stay":"Still kept")
+ for(const kept of account.keeps){
+  const entry=add(panel,"section")
+  add(entry,"strong",kept.item)
+  const terms=add(entry,"dl")
+  for(const [name,detail] of [["Held by",kept.custodian],["Ends",kept.deadline],["Cost",kept.charge],["Next",kept.next]]){
+   add(terms,"dt",name)
+   add(terms,"dd",detail)
+  }
+ }
+}
 function reset(){
  approval=undefined
  checking=false
@@ -282,6 +333,7 @@ function reset(){
  text("phase","")
  get("audit").hidden=true
  show("review",[])
+ get("removal").hidden=true
  text("price","No quote yet. Review a change to check its maximum cost.")
 }
 function review(r){
@@ -295,12 +347,13 @@ function review(r){
  ["Valid until",local(q.expiresAtMs)],["Revision",b.revision],
  ["Evidence",b.evidenceRef+" · "+local(b.observedAtMs)],["Condition",labels[b.condition]],
  ["Effect",r.effect||q.action+" "+q.target],
- ["Rollback",q.action==="cleanup"?"Destructive. Requires a verified backup.":r.rollback||"Restore "+b.rollbackRef],
+ ["Rollback",r.rollback||(q.action==="cleanup"?"Destructive. Recover only from a separately verified backup.":"Restore "+b.rollbackRef)],
  ["Rollback reference",b.rollbackRef],["Approval digest",r.approval.approvalDigest]
  ]
  text("price",r.maximumCostMicros===undefined?"No current quote. The spending limit still applies.":"Maximum cost · "+money(r.maximumCostMicros)+" of "+money(q.budgetMicros)+" allowed")
  if(r.evidenceRef)items.push(["Latest evidence",r.evidenceRef])
  show("review",items)
+ showRemoval(r)
  get("hint").hidden=true
  get("phase").hidden=false
  get("phase").tabIndex=-1
@@ -313,7 +366,7 @@ function review(r){
  get("cancel").disabled=r.status!=="approved"
  checking=r.status==="unknown"
  get("execute").disabled=r.status!=="approved"&&!checking
- get("execute").textContent=checking?"Check again":{cleanup:"Remove revision",restart:"Restart deployment",pause:"Pause deployment",resume:"Resume deployment"}[q.action]||"Run change"
+ get("execute").textContent=checking?"Check again":{cleanup:"Delete deployment",restart:"Restart deployment",pause:"Pause deployment",resume:"Resume deployment"}[q.action]||"Run change"
  get("execute").classList.toggle("danger",q.action==="cleanup")
  if(r.audit){get("audit").hidden=false;text("audit",JSON.stringify(r.audit,null,2))}
 }
@@ -332,13 +385,13 @@ ${installationClient}function clearObservation(){
  for(const id of ["context","health","next","scope","history","audit","facts"])text(id,"")
  offered=undefined
  get("planning").hidden=get("change").hidden=false
- for(const id of ["context","history","audit","restore","retry","restart","pause","resume","confirm"])get(id).hidden=true
+ for(const id of ["context","history","audit","restore","retry","restart","pause","resume","cleanup","confirm"])get(id).hidden=true
  for(const id of ["id","approval","target","grant"])get(id).value=""
 }
 function onObservation(r){
  showChosen(r.scope.project)
  installedProject=r.scope.project
- if(renderInstallation(r.installation,installedProject))return
+ if(renderInstallation(r.installation,installedProject))return offerRemoval(r)
  fact=r.fact
  offered=r.actions
  get("planning").hidden=get("change").hidden=offered?.length===0
@@ -359,6 +412,7 @@ function onObservation(r){
   get("resume").hidden=fact.condition!=="stopped"||!can("resume")
   get("restart").hidden=["stopped","unknown"].includes(fact.condition)||r.application===undefined||!can("restart")
   get("pause").hidden=fact.condition==="stopped"||r.application===undefined||!can("pause")
+  get("cleanup").hidden=r.application===undefined||!can("cleanup")
   get("action").value=[actions[fact.condition],"retry",...(offered||[])].find(action=>action&&can(action))||""
   suggest()
  }
@@ -381,7 +435,7 @@ function observe(intent){
   if(previous&&deployment===path(previous.scope))get("id").value=previous.operationId
  })
 }
-for(const action of ["restore","retry","restart","pause","resume"])click(action,()=>{
+for(const action of ["restore","retry","restart","pause","resume","cleanup"])click(action,()=>{
  reset()
  get("action").value=action
  suggest()
