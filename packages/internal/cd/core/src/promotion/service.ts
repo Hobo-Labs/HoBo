@@ -1721,6 +1721,14 @@ export function createPromotionService(
 					),
 					...planned.reasons,
 				]);
+			await appendStep(
+				view,
+				campId,
+				STEP.rolloutPlanned,
+				planned.value.rolloutId,
+				ctx,
+				claim,
+			);
 			await claim.run(() => d.rollouts.run(planned.value, ctx));
 			await appendStep(
 				view,
@@ -2148,23 +2156,6 @@ export function createPromotionService(
 		)
 			await claim.run(() => d.desired.reject(asDelta(openDelta), reasons, ctx));
 		if (!restored && progress.steps.has(STEP.applied)) {
-			if (
-				!progress.steps.has(STEP.rollout) &&
-				view.request.subject !== BuildSubject.RAIL
-			) {
-				const planned = await claim.run(() =>
-					planRollout(view, campId, node, ctx).catch(() => undefined),
-				);
-				if (planned?.ok)
-					await appendStep(
-						view,
-						campId,
-						STEP.rollout,
-						planned.value.rolloutId,
-						ctx,
-						claim,
-					);
-			}
 			const contracted = progress.steps.get(STEP.contracted)?.handle;
 			const outcome = contracted
 				? pastContract(campId, contracted)
@@ -2206,8 +2197,10 @@ export function createPromotionService(
 		claim: CampClaim,
 	): Promise<Outcome<string>> {
 		const campId = asCamp(progress.campId);
-		const rolloutId = progress.steps.get(STEP.rollout)?.handle;
-		if (rolloutId)
+		const rolloutIds = [STEP.rolloutPlanned, STEP.rollout].flatMap(
+			(step) => progress.steps.get(step)?.handle ?? [],
+		);
+		for (const rolloutId of new Set(rolloutIds))
 			await claim.run(() =>
 				d.rollouts.rollback(
 					{ rolloutId: asRollout(rolloutId), reason: why },
@@ -2459,6 +2452,7 @@ export function createPromotionService(
 							claim,
 							failureMeta(error.reasons),
 						);
+						await stopOnFailure();
 					}
 					throw error;
 				}
@@ -3085,7 +3079,12 @@ export function createPromotionService(
 			});
 			loaded = await load(promotionId);
 		}
-		await advance(promotionId, ctx);
+		await advance(promotionId, ctx).catch((error) =>
+			metric(PROMOTION_METRIC.stepError, ctx.now(), {
+				camp: "",
+				error: error instanceof Error ? error.name : "unknown",
+			}),
+		);
 		const value = await record(promotionId);
 		return value ? { ok: true, value } : unknown;
 	}

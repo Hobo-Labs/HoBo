@@ -38,6 +38,7 @@ export const STEP = Object.freeze({
 	beforeApply: "before-apply",
 	expanded: "expanded",
 	applied: "applied",
+	rolloutPlanned: "rollout-planned",
 	rollout: "rollout",
 	converged: "converged",
 	afterConverged: "after-converged",
@@ -378,10 +379,16 @@ export function campState(progress: CampProgress): PromotionState {
 	return PromotionState.QUEUED;
 }
 
+function isSettled(view: PromotionView, camp: CampProgress): boolean {
+	if (camp.terminal !== "promoted" || view.sagaCompleted)
+		return camp.terminal !== undefined;
+	return ![...view.camps.values()].some(({ failure }) => failure);
+}
+
 export function overallState(view: PromotionView): PromotionState {
 	if (view.rolledBack) return PromotionState.ROLLED_BACK;
 	const camps = [...view.camps.values()];
-	if (camps.length > 0 && camps.every((camp) => camp.terminal !== undefined)) {
+	if (camps.length > 0 && camps.every((camp) => isSettled(view, camp))) {
 		if (
 			camps.some(
 				(camp) => camp.terminal === "failed" || camp.terminal === "compensated",
@@ -396,7 +403,7 @@ export function overallState(view: PromotionView): PromotionState {
 	}
 	let least: PromotionState | undefined;
 	for (const camp of camps) {
-		if (camp.terminal !== undefined) continue;
+		if (isSettled(view, camp)) continue;
 		const state = campState(camp);
 		if (least === undefined || (RANK.get(state) ?? 0) < (RANK.get(least) ?? 0))
 			least = state;
@@ -407,9 +414,7 @@ export function overallState(view: PromotionView): PromotionState {
 export function recordOf(view: PromotionView): PromotionRecord {
 	if (view.rolledBack && view.camps.size === 0) return view.rolledBack;
 	const reasons = [...view.camps.values()].flatMap((camp) =>
-		camp.terminal === undefined
-			? [...(camp.failure?.reasons ?? [])]
-			: camp.reasons,
+		isSettled(view, camp) ? camp.reasons : [...(camp.failure?.reasons ?? [])],
 	);
 	return create(PromotionRecordSchema, {
 		...view.request,

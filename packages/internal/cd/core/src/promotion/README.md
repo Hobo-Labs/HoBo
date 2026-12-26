@@ -42,7 +42,7 @@ promotion keeps waiting.
 | 9 | BEFORE_APPLY hooks | `HookRunner` | step `before-apply` |
 | 10 | Trails `expand` when the build changes data shape | `TrailsMigrations` | step `expanded` (migration id) |
 | 11 | apply: Set (sealed with the gate decision) or, for `RAIL`, `CampPolicy.bind` | `DeltaLedger.apply` / `CampPolicy` | step `applied` (Set id / binding) |
-| 12 | progressive rollout (workloads only) | `RolloutOrchestrator` | steps `rollout`, `converged` |
+| 12 | progressive rollout (workloads only) | `RolloutOrchestrator` | steps `rollout-planned`, `rollout`, `converged` |
 | 13 | AFTER_CONVERGED hooks | `HookRunner` | step `after-converged` |
 | 14 | verify and require PASS (I5) | `VerificationEngine` or `RolloutOrchestrator` | step `verification` for a fresh run |
 | 15 | `build.Qualified` → AFTER_QUALIFIED hooks → `env.Promoted` | `BuildLedger.qualify` | steps `qualified`, `after-qualified`; `env.Promoted` |

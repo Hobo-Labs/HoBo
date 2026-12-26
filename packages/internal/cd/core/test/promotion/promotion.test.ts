@@ -672,9 +672,14 @@ describe("promotion saga (WP6)", () => {
 			const rollback = vi
 				.spyOn(h.rollouts, "rollback")
 				.mockRejectedValueOnce(new Error("host stopped"));
-			await h.service
-				.abort?.({ promotionId, reason: "bad release" }, h.ctx())
-				.catch(() => undefined);
+			const aborted = await h.service.abort?.(
+				{ promotionId, reason: "bad release" },
+				h.ctx(),
+			);
+			expect(aborted?.ok && aborted.value.reasons[0]?.code).toBe(
+				PROMOTION_REASON.aborted,
+			);
+			expect(aborted?.ok && aborted.value.state).toBe(PromotionState.VERIFYING);
 			expect(rollback).toHaveBeenCalledOnce();
 			expect((await h.desired.current(camp("staging-2")))?.buildId).toBe("f1");
 			rollback.mockRestore();
@@ -791,13 +796,48 @@ describe("promotion saga (WP6)", () => {
 				}
 				return append(...input);
 			});
+			const rollback = vi
+				.spyOn(h.rollouts, "rollback")
+				.mockRejectedValue(new Error("provider unavailable"));
 			await h.service.tick(h.ctx());
 			expect(raced).toBe(true);
+			const pending = await h.service.get(promotionId);
+			expect(pending?.state).toBe(PromotionState.VERIFYING);
+			expect(pending?.reasons[0]?.code).toBe(PROMOTION_REASON.aborted);
+			rollback.mockRestore();
+			h.clock.advance(HOUR);
 			await h.service.tick(h.ctx());
 			expect((await h.service.get(promotionId))?.state).toBe(
 				PromotionState.FAILED,
 			);
 			expect((await h.desired.current(camp("staging-1")))?.buildId).toBe("f0");
+		});
+
+		it("keeps the abort reason when the Camp fails at the same moment", async () => {
+			const h = harness();
+			const promotionId = await verifying(h, ["staging-1"]);
+			h.verification.pending = false;
+			h.verification.verdict = VerificationVerdict.FAIL;
+			const append = h.store.append.bind(h.store);
+			let raced = false;
+			vi.spyOn(h.store, "append").mockImplementation(async (...input) => {
+				if (
+					!raced &&
+					input[1][0]?.meta?.idempotencyKey === "step:staging-1:failed"
+				) {
+					raced = true;
+					await h
+						.restart()
+						.abort?.({ promotionId, reason: "bad release" }, h.ctx());
+				}
+				return append(...input);
+			});
+			await h.service.tick(h.ctx());
+			expect(raced).toBe(true);
+			await h.service.tick(h.ctx());
+			const record = await h.service.get(promotionId);
+			expect(record?.state).toBe(PromotionState.FAILED);
+			expect(record?.reasons[0]?.code).toBe(PROMOTION_REASON.aborted);
 		});
 
 		it("cancels a promotion queued behind another one", async () => {
@@ -842,6 +882,7 @@ describe("promotion saga (WP6)", () => {
 				h.ctx(),
 			);
 			if (!started.ok) throw new Error("expected the promotion to start");
+			vi.spyOn(h.rollouts, "plan").mockRejectedValue(new Error("replanned"));
 			await h.restart().abort?.(
 				{
 					promotionId: pid(started.value.promotionId),
@@ -874,9 +915,7 @@ describe("promotion saga (WP6)", () => {
 			vi.spyOn(h.rollouts, "rollback").mockRejectedValueOnce(
 				new Error("host stopped"),
 			);
-			await h.service
-				.abort?.({ promotionId, reason: "bad release" }, h.ctx())
-				.catch(() => undefined);
+			await h.service.abort?.({ promotionId, reason: "bad release" }, h.ctx());
 			h.clock.advance(HOUR);
 			await h.restart().tick(h.ctx());
 			expect((await h.service.get(promotionId))?.state).toBe(

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	Availability,
 	BuildOrigin,
+	PromotionState,
 	QuorumRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS } from "../../src/events.js";
@@ -107,6 +108,26 @@ describe("available", () => {
 		});
 		expect(prod.map((a) => a.buildId)).toEqual(["f1"]);
 		expect(prod[0]?.availableAt).toBe(new Date(T0 + 30 * MINUTE).toISOString());
+	});
+
+	it("withdraws a Camp's qualification when its promotion fails afterwards", async () => {
+		const h = await arranged(Availability.ONE_OF);
+		h.ledger.add("f1", T0 - HOUR);
+		h.ledger.qualify("f1", "staging-1", "shop", "staging", T0);
+		await h.promoted("f1", ["staging-1"], "shop", "staging");
+		expect(await ids(h, "prod")).toEqual(["f1"]);
+		h.c.set(T0 + MINUTE);
+		await h.promoted(
+			"f1",
+			["staging-1"],
+			"shop",
+			"staging",
+			PromotionState.FAILED,
+		);
+		expect(await ids(h, "prod")).toEqual([]);
+		h.ledger.qualify("f1", "staging-1", "shop", "staging", T0 + HOUR);
+		h.c.set(T0 + HOUR);
+		expect(await ids(h, "prod")).toEqual(["f1"]);
 	});
 
 	it("counts only continuous time spent running each build across restarts", async () => {
