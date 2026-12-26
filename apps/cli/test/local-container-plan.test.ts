@@ -165,7 +165,28 @@ it("binds every declared service, dependency, image reference and published port
 			};
 		}),
 	];
-	for (const changed of mismatches) {
+	const released = (option: string) => {
+		const { web } = definition.resources;
+		if (!web) throw new Error("missing fixture container");
+		return {
+			...definition,
+			resources: {
+				...definition.resources,
+				web: {
+					...web,
+					annotations: [
+						...web.annotations,
+						{ provider: "hobo", option, config: {} },
+					],
+				},
+			},
+		};
+	};
+	expect(matchContainerGraph(released("release"), parsed, images)).toEqual({
+		name: "web",
+		port: 8080,
+	});
+	for (const changed of [...mismatches, released("schedule")]) {
 		expect(
 			() => matchContainerGraph(changed, parsed, images),
 			changed.name,

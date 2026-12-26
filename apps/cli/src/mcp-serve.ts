@@ -21,8 +21,9 @@ import {
 	scopeRunVault,
 	whichOnPath,
 } from "@hobo/ci";
-import { deploymentIdFor } from "@hobo/commands";
+import { deploymentIdFor, type YardRuntime } from "@hobo/commands";
 import { createBoundedFetchTransport } from "@hobo/core";
+import { prepareHoboHome } from "@hobo/core/hobo-home";
 import {
 	capabilityForTool,
 	createHoboMcpServer,
@@ -52,6 +53,7 @@ import {
 	wantsOpenSesameRelaunch,
 } from "./credentials-opensesame.js";
 import type { DeploymentRecords } from "./deployment-records.js";
+import { openHomeRuntime } from "./home-runtime.js";
 import {
 	createLocalObservationProjections,
 	LOCAL_OBSERVATION_SOURCES,
@@ -216,6 +218,7 @@ export function composeHoboMcp(options: {
 	readonly agentVault?: AgentVaultProxyDeps;
 	readonly relayLogin?: Partial<RelayLoginDeps> & { readonly waitMs?: number };
 	readonly monitor?: MonitorTarget;
+	readonly yardRuntime?: YardRuntime;
 	readonly signals?: ObservationProjections;
 }) {
 	if (options.bitwardenRelay && (options.ephemeralOwner || options.delegatedCd))
@@ -1095,6 +1098,9 @@ export function composeHoboMcp(options: {
 	const cli = createComposedHoboCli({
 		ownerAbsent: true,
 		cdAgentId: "mcp-assistant",
+		...(options.yardRuntime
+			? { yardRuntime: options.yardRuntime, requireRealExecution: true }
+			: undefined),
 		...(options.delegatedCd ? { delegatedCd: options.delegatedCd } : undefined),
 		ownerChannel: owner,
 		ownerSession: {
@@ -1382,8 +1388,6 @@ export async function serveHoboMcp(
 		readonly output: NodeJS.WritableStream;
 	} = { input: process.stdin, output: process.stdout },
 ): Promise<number> {
-	// The default runtime's throwaway event store is removed on exit; as the
-	// entry point, this process has it removed on a signal too.
 	removeOwnedDirsOnSignals();
 	await import("./typescript-loader.js");
 	// The box's egress (proxy, bypass list, CA), for every fetch in this
@@ -1440,6 +1444,7 @@ export async function serveHoboMcp(
 	const composed = composeHoboMcp({
 		output: io.output,
 		workingDir,
+		yardRuntime: await openHomeRuntime(prepareHoboHome(process.env), {}),
 		ownerAccess: process.argv.includes("--separate-owner-stores")
 			? "separate"
 			: "reuse",
