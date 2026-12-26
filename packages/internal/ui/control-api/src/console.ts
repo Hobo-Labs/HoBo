@@ -16,6 +16,7 @@ export type ConsolePath = `/console/${string}`;
 
 export type ConsoleRequest = Readonly<{
 	session: ConsoleSession;
+	origin: string;
 	param(name: string): string;
 	query: URLSearchParams;
 	form(action: ConsolePath, fields: Markup, className?: "row"): Markup;
@@ -31,7 +32,7 @@ export type ConsolePage = Readonly<{
 	post?(
 		request: ConsoleRequest,
 		form: URLSearchParams,
-	): Promise<ConsoleRedirect>;
+	): Promise<ConsoleRedirect | ConsoleView>;
 }>;
 
 export type ConsoleMount = Readonly<{
@@ -259,6 +260,7 @@ export function createConsoleListener(
 			const { session, csrf } = live;
 			const request: ConsoleRequest = {
 				session,
+				origin,
 				param(name) {
 					const value = params.get(name);
 					if (value === undefined)
@@ -305,7 +307,10 @@ export function createConsoleListener(
 		const { page, request } = find(url, live);
 		if (page.post === undefined)
 			throw new ConsoleRefusal(405, "This page accepts no changes.");
-		const next = new URL((await page.post(request, fields)).redirect, origin);
+		const answer = await page.post(request, fields);
+		if (!("redirect" in answer))
+			return send(res, 200, { ...frame(live, url.pathname), ...answer });
+		const next = new URL(answer.redirect, origin);
 		redirect(res, `${next.pathname}${next.search}`);
 	}
 
