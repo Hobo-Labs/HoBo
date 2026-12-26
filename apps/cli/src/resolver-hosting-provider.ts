@@ -170,6 +170,10 @@ export interface ResolverHostingTransitionProvider
 	unconfirmedTeardown(
 		request: HostingOperationRequest,
 	): Promise<readonly string[]>;
+	unconfirmedRoute(
+		plan: HostingOperationRequest["plan"],
+		side: "source" | "target",
+	): Promise<string | undefined>;
 }
 
 const slots = new Map<string, CapabilitySlot>([
@@ -938,21 +942,24 @@ export function createResolverHostingTransitionProvider(
 		)
 			throw new Error("hosting operation expired before routing I/O");
 	}
-	function configuredRouting(request: HostingOperationRequest) {
+	function configuredRouting(request: HostingPlan) {
 		return routes.has(request.plan.deploymentId) ? routing(request) : undefined;
 	}
-	async function targetRouteInactive(request: HostingOperationRequest) {
+	async function unconfirmedRoute(
+		{ plan }: HostingPlan,
+		side: "source" | "target",
+	) {
+		const planId = routes.get(plan.deploymentId)?.[side].planId;
+		if (!planId) return undefined;
 		try {
-			const plans = configuredRouting(request);
-			if (!plans) return true;
-			const status = await plans.port.status(plans.target.planId);
-			return (
-				status?.planId === plans.target.planId &&
+			const status = await routing({ plan }).port.status(planId);
+			const inactive =
+				status?.planId === planId &&
 				!status.active &&
-				status.realized === "none"
-			);
+				status.realized === "none";
+			return inactive ? undefined : planId;
 		} catch {
-			return false;
+			return planId;
 		}
 	}
 	async function prepareInstallRemoval(request: HostingOperationRequest) {
@@ -987,7 +994,7 @@ export function createResolverHostingTransitionProvider(
 		}
 		await deleteResources(request, deletes);
 	}
-	function routing(request: HostingOperationRequest) {
+	function routing(request: HostingPlan) {
 		const plans = routes.get(request.plan.deploymentId);
 		if (
 			!plans ||
@@ -1306,7 +1313,7 @@ export function createResolverHostingTransitionProvider(
 					(await observations(request, request.plan.targetPlanId, true)).every(
 						(row) => row.status === "absent" && row.operationTerminal,
 					) &&
-					(!removingInstall || (await targetRouteInactive(request)));
+					!(removingInstall && (await unconfirmedRoute(request, "target")));
 			if ((action === Action.SETTLE || restoring) && !removingInstall) {
 				const kept = await keptResources(request);
 				const resources = await billingResources(request);
@@ -1473,11 +1480,12 @@ export function createResolverHostingTransitionProvider(
 				} catch {
 					unconfirmed.push(name);
 				}
-			if (firstInstall(request) && !(await targetRouteInactive(request)))
-				unconfirmed.push(
-					routes.get(plan.deploymentId)?.target.planId ?? "route",
-				);
+			const route = firstInstall(request)
+				? await unconfirmedRoute(request, "target")
+				: undefined;
+			if (route) unconfirmed.push(route);
 			return unconfirmed;
 		},
+		unconfirmedRoute: (plan, side) => unconfirmedRoute({ plan }, side),
 	};
 }

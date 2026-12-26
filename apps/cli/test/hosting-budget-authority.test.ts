@@ -1112,8 +1112,98 @@ describe("hosting execution of an admitted deployment", () => {
 			}).execution.down(app.down);
 			expect(down, JSON.stringify(down)).toMatchObject({ status: "destroyed" });
 			expect(app.actions.at(-1)).toBe(HostingTransitionAction.RETIRE);
+			expect(
+				await app
+					.open({
+						templates,
+						provider: {
+							...app.provider,
+							unconfirmedRoute: async (_plan, side) => `route:${side}`,
+						},
+						decommissionTemplates: new Map([
+							[
+								"app",
+								{
+									...app.retirement,
+									sourcePlanId: app.template.sourcePlanId,
+									sourceIncarnationId: "v1",
+								},
+							],
+						]),
+					})
+					.execution.down(app.down),
+			).toMatchObject({
+				status: "needs-human",
+				unverifiedResources: ["route:source"],
+			});
 		},
 	);
+
+	it("leaves a cancelled deployment to down instead of tearing it down in up", async () => {
+		const app = await admitted();
+		const up = { admission: app.admission, session };
+		await app.open({ maximumStepsPerResume: 1 }).execution.up(up);
+		await app.open().cancel("app");
+		expect(await app.open().execution.up(up)).toMatchObject({
+			status: "needs-human",
+			progress: [{ detail: expect.stringContaining("run `hobo down`") }],
+		});
+		expect(app.actions).toEqual([]);
+	});
+
+	it("says a deployment still runs while its own bill is open", async () => {
+		let clock = NOW;
+		let final = false;
+		const app = await admitted(
+			{},
+			{
+				nowMs: () => clock,
+				observe: ({ plan, operation }) =>
+					plan.intent !== "decommission" &&
+					operation.action === HostingTransitionAction.SETTLE
+						? { usageFinal: final }
+						: {},
+			},
+		);
+		await app.open().execution.up({ admission: app.admission, session });
+		const deployed = [...app.actions];
+		expect(await app.open().execution.down(app.down)).toMatchObject({
+			status: "needs-human",
+			progress: [{ detail: expect.stringContaining("still running") }],
+		});
+		expect(app.actions).toEqual(deployed);
+		final = true;
+		clock += 10;
+		expect(await app.open().execution.down(app.down)).toMatchObject({
+			status: "destroyed",
+		});
+	});
+
+	it("asks for no second teardown when a retired deployment is blocked", async () => {
+		const app = await admitted(
+			{},
+			{
+				observe: ({ plan, operation }) =>
+					plan.intent === "decommission" &&
+					operation.action === HostingTransitionAction.SETTLE
+						? { outcome: "failed" }
+						: {},
+			},
+		);
+		await app.open().execution.up({ admission: app.admission, session });
+		const down = await app.open().execution.down(app.down);
+		expect(down).toMatchObject({
+			status: "needs-human",
+			progress: [
+				{},
+				{
+					type: "resource.BudgetHeld",
+					detail: expect.stringContaining("no new decommission template"),
+				},
+			],
+		});
+		expect(JSON.stringify(down)).not.toContain("new transition ID");
+	});
 
 	it("waits after a provider timeout while retiring and never deletes twice", async () => {
 		let clock = NOW;

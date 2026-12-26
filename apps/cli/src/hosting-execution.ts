@@ -31,7 +31,10 @@ export interface ProductionHostingExecutionOptions
 		Partial<
 			Pick<
 				ResolverHostingTransitionProvider,
-				"describeTeardown" | "checkTeardown" | "unconfirmedTeardown"
+				| "describeTeardown"
+				| "checkTeardown"
+				| "unconfirmedTeardown"
+				| "unconfirmedRoute"
 			>
 		>;
 	readonly templates: ReadonlyMap<string, HostingTransitionPlanInput>;
@@ -49,7 +52,11 @@ export function createProductionHostingExecution(
 	const coordinator = createHostingTransitionCoordinator({
 		...options,
 		async authorize(request) {
-			if (request.reason === "restore" || request.reason === "retirement")
+			if (
+				request.reason === "restore" ||
+				(request.reason === "retirement" &&
+					request.plan.intent === "decommission")
+			)
 				await checkTeardown(request.plan);
 			return options.authorize(request);
 		},
@@ -183,6 +190,12 @@ export function createProductionHostingExecution(
 			);
 		return financial.commitment;
 	}
+	function finishing(action: HostingTransitionAction) {
+		return (
+			action === HostingTransitionAction.RETIRE ||
+			action === HostingTransitionAction.SETTLE
+		);
+	}
 	async function orRefuse<T>(read: () => Promise<T>): Promise<T> {
 		try {
 			return await read();
@@ -246,15 +259,15 @@ export function createProductionHostingExecution(
 				: operation.action !== HostingTransitionAction.RESTORE)
 		)
 			return [];
-		return (
-			(await options.provider.unconfirmedTeardown?.({
+		return [
+			...((await options.provider.unconfirmedTeardown?.({
 				plan,
 				operation,
 				reservationId,
 				fenceToken: options.context.fenceToken,
 				signal: AbortSignal.timeout(plan.operationTimeoutMs),
-			})) ?? []
-		);
+			})) ?? []),
+		];
 	}
 	function unverified(names: readonly string[], caution = ""): DownProgress {
 		return names.map((resourceId) => ({
@@ -268,10 +281,20 @@ export function createProductionHostingExecution(
 		removed = false,
 	): DownProgress {
 		if (state.phase !== HostingTransitionPhase.BLOCKED) return [];
+		if (
+			state.sourceRetirementConfirmed &&
+			state.plan?.intent === "decommission"
+		)
+			return [
+				{
+					type: "resource.BudgetHeld",
+					detail: `BLOCKED: ${state.blockedReason}; the resources are deleted and no new decommission template is needed; budget reservation ${state.reservationId} stays held until its owner settles it against the provider's final bill`,
+				},
+			];
 		const action = removed
 			? "nothing is left to delete, so no rerun is needed"
 			: state.plan?.intent === "decommission"
-				? "fix the cause, approve a decommission template with a new transition ID, then rerun `hobo down`"
+				? `fix the cause, approve a decommission template with a new transition ID, then rerun \`hobo down\`; budget reservation ${state.reservationId} of this attempt stays held until its owner settles it`
 				: `fix the cause and rerun \`hobo down\`; if it stays blocked, delete what the deployment created at its provider and have the owner of budget reservation ${state.reservationId} settle it`;
 		return [
 			{
@@ -288,15 +311,40 @@ export function createProductionHostingExecution(
 		const settled = observed?.phase === HostingTransitionPhase.SETTLED;
 		const { scope, progress } = await teardownScope(plan, settled);
 		const open = observed ? await unconfirmed(observed) : [];
+		if (
+			plan &&
+			(settled ||
+				observed?.sourceRetirementConfirmed ||
+				observed?.operation?.mutationDispatched)
+		) {
+			const restored =
+				plan.sourceIncarnationId === template(deploymentId).sourceIncarnationId;
+			const route = await options.provider.unconfirmedRoute?.(
+				plan,
+				restored ? "source" : "target",
+			);
+			if (route) open.push(route);
+		}
+		const billing =
+			observed?.sourceRetirementConfirmed &&
+			!settled &&
+			observed.phase !== HostingTransitionPhase.BLOCKED;
 		return {
-			status: settled && !scope?.irremovable ? "destroyed" : "needs-human",
+			status:
+				settled && !scope?.irremovable && !open.length
+					? "destroyed"
+					: "needs-human",
 			deploymentId,
 			destroyed: [],
 			...(open.length ? { unverifiedResources: open } : undefined),
 			progress: [
 				{
 					type: "hosting.DecommissionObserved",
-					detail: observed ? observed.blockedReason : "nothing was deleted",
+					detail: billing
+						? `the resources are deleted; waiting for the final bill, so rerun \`hobo down\` to check it again: ${observed.blockedReason}`
+						: observed
+							? observed.blockedReason
+							: "nothing was deleted",
 				},
 				...(observed ? blocked(observed) : []),
 				...unverified(open),
@@ -308,6 +356,15 @@ export function createProductionHostingExecution(
 				})),
 			],
 		};
+	}
+	function nextStep({ operation, phase }: HostingTransitionState) {
+		if (!operation || operation.action === HostingTransitionAction.RESTORE)
+			return "";
+		if (finishing(operation.action))
+			return "the deployment is still running: rerun `hobo down` after this deployment settles, with an approved decommission template";
+		return phase === HostingTransitionPhase.BLOCKED
+			? ""
+			: `the current deployment step can still finish: rerun \`hobo down\` after ${new Date(operation.deadlineAtMs).toISOString()}`;
 	}
 	async function cancelled(
 		deploymentId: string,
@@ -336,7 +393,9 @@ export function createProductionHostingExecution(
 			progress: [
 				{
 					type: "hosting.TransitionObserved",
-					detail: observed.blockedReason,
+					detail: [observed.blockedReason, nextStep(observed)]
+						.filter(Boolean)
+						.join("; "),
 				},
 				...blocked(observed, removed),
 				...(removed
@@ -380,7 +439,24 @@ export function createProductionHostingExecution(
 				existingReservationId: reservationId,
 				commitment,
 			});
-			await coordinator.propose(plan);
+			const proposed = await coordinator.propose(plan);
+			if (
+				proposed.cancelRequested &&
+				proposed.phase !== HostingTransitionPhase.SETTLED
+			)
+				return {
+					status: "needs-human",
+					deploymentId: admitted.deploymentId,
+					planHash: admitted.planHash,
+					plan: admitted.plan,
+					provisioned: [],
+					progress: [
+						{
+							type: "hosting.TransitionObserved",
+							detail: "teardown was requested; run `hobo down`",
+						},
+					],
+				};
 			const state = await resume(plan.transitionId);
 			const complete = state.phase === HostingTransitionPhase.SETTLED;
 			return {
@@ -438,19 +514,24 @@ export function createProductionHostingExecution(
 					],
 				);
 			if (state.phase !== HostingTransitionPhase.SETTLED) {
-				if (
-					state.plan &&
-					state.operation &&
-					!(
-						state.operation.action === HostingTransitionAction.RESTORE &&
-						state.operation.mutationDispatched
+				const { plan, operation, phase } = state;
+				const ending = operation !== undefined && finishing(operation.action);
+				if (!ending || phase === HostingTransitionPhase.BLOCKED) {
+					if (
+						plan &&
+						operation &&
+						!ending &&
+						!(
+							operation.action === HostingTransitionAction.RESTORE &&
+							operation.mutationDispatched
+						)
 					)
-				)
-					await checkTeardown(state.plan);
-				await coordinator.cancel(
-					input.transitionId ?? "",
-					"operator requested hosting teardown",
-				);
+						await checkTeardown(plan);
+					await coordinator.cancel(
+						input.transitionId ?? "",
+						"operator requested hosting teardown",
+					);
+				}
 				state = await resume(input.transitionId ?? "");
 			}
 			if (

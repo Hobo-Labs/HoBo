@@ -763,8 +763,9 @@ an uncertain application delete.
 
 A rerun never sends a teardown again. It only reads the provider. When a deletion
 is not confirmed, `down` lists that resource as unverified: delete it at the
-provider, then rerun `hobo down` to confirm. A finished teardown returns the same
-result without a new quote, reservation or provider call.
+provider, then rerun `hobo down` to confirm. A finished teardown needs no new quote
+or reservation; a rerun only checks its route again. After `hosting-cancel`, `hobo up`
+stops and leaves the teardown to `hobo down`.
 
 `down` never reports `destroyed` while a version of the deployment still runs. After
 a failed upgrade was rolled back, it retires the restored version. That needs a
@@ -784,12 +785,15 @@ without one, `down` refuses and names both.
   budget reservation is held until its owner settles it against the provider's final
   bill. Every data resource needs an entry in `destructiveResourceApprovals` before
   the install starts; otherwise the install has to be removed at the provider.
-- **Unknown routes.** A route counts as removed only when its adapter reports it
-  inactive. Otherwise it is listed as unverified. An adapter that remembers only the
+- **Routes.** `down` does not revoke the route of a retired version. A route counts
+  as removed only when its adapter reports it inactive. Otherwise it is listed as
+  unverified and `down` stays `needs-human`, even after the final bill. An adapter that remembers only the
   routes of its own process cannot confirm a route from an earlier one, so check that
   route at the provider.
 - **Blocked teardowns.** `resource.TeardownBlocked` gives the reason and the next
-  step. A blocked retirement needs a decommission template with a new transition ID.
+  step. A blocked retirement needs a decommission template with a new transition ID,
+  and its old reservation stays held. Once the resources are confirmed deleted, no new
+  template is needed: only the final bill is open.
 - **Refusals.** Missing or mismatched teardown configuration is reported with a
   code (`HOBO_HOSTING_UNKNOWN`, `HOBO_HOSTING_NOT_CONFIGURED` or
   `HOBO_HOSTING_EVIDENCE_INVALID`) and the step that fixes it, before any deletion.

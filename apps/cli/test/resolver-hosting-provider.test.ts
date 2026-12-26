@@ -19,6 +19,7 @@ import {
 	HostingDestinationLiabilitySchema,
 	type HostingOperationRequest,
 	HostingTransitionAction,
+	HostingTransitionPhase,
 	type HostingTransitionPlanInput,
 	HostingTransitionPlanSchema,
 	hashDeploymentPlan,
@@ -1107,6 +1108,11 @@ describe("production resolver hosting execution", () => {
 		);
 		expect(created).toHaveLength(1);
 		const retirement = host.retirementOf(host.move);
+		expect(await host.down(retirement)).toMatchObject({
+			status: "needs-human",
+			unverifiedResources: ["route:target"],
+		});
+		fx.route.active = false;
 		const down = await host.down(retirement);
 		expect(fx.deletions()).toEqual(created);
 		expect(fx.resources.has("customer-database")).toBe(true);
@@ -1272,10 +1278,36 @@ describe("production resolver hosting execution", () => {
 			remediation: [expect.stringContaining("earlier artifacts")],
 		});
 		expect(fx.deletions()).toEqual([]);
+		fx.route.active = false;
 		const down = await second.down(second.retirementOf(upgraded));
 		expect(down, JSON.stringify(down)).toMatchObject({ status: "destroyed" });
 		expect(down.progress).toHaveLength(1);
 		expect(fx.deletions()).toEqual([created]);
+	});
+
+	it("settles a healthy first install whose database may not be deleted", async () => {
+		const created: string[] = [];
+		const fx = await fixture({
+			serving: "match",
+			database: true,
+			plans: nothingBefore,
+			provider: {
+				billing: {
+					observe: async (request) =>
+						created.map((name) => bill(request, name, 3)),
+				},
+			},
+		});
+		const host = await supervised(fx);
+		await host.install();
+		created.push(
+			...[...fx.resources].filter((name) => name.startsWith("hobo-")),
+		);
+		const state = await host.resume();
+		expect(state.phase, state.blockedReason).toBe(
+			HostingTransitionPhase.SETTLED,
+		);
+		expect(fx.deletions()).toEqual([]);
 	});
 
 	it("removes what a failed first install created and says what is still open", async () => {
@@ -1480,7 +1512,16 @@ describe("production resolver hosting execution", () => {
 			name.startsWith("hobo-"),
 		);
 		fx.resources.delete(created);
-		expect(await host.down()).toMatchObject({ status: "needs-human" });
+		expect(await host.down()).toMatchObject({
+			status: "needs-human",
+			progress: [
+				{
+					detail: expect.stringContaining(
+						`rerun \`hobo down\` after ${new Date(1000 + host.move.operationTimeoutMs).toISOString()}`,
+					),
+				},
+			],
+		});
 		expect(fx.deletions()).toEqual([]);
 		clock += host.move.operationTimeoutMs;
 		expect(await host.down()).toMatchObject({
