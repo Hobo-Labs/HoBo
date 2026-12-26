@@ -254,20 +254,23 @@ the 90-day window from `packages/internal/manifest/profiles/src/evidence-window.
 | --- | --- | --- | --- |
 | **E1** provider evidence | `evidenceExpiresAtMs` on every signed product definition and `validUntil` on every runner price, in `packages/internal/providers`; the pages they cite; and the records in `provider_evidence.cue` | any has expired, or expires within 30 days; a page no longer says what was recorded; or a date has no record | Open each page the issue lists. Correct the definition where the page changed, then record what the page says and the date you read it |
 
-The date records that a person read the page. Never move it to clear the issue without reading, and an agent must
-not move it at all. The issue lists every dated product, soonest first, and closes itself once all have more than
-30 days left and every page still says what was recorded. A definition that names no page is listed with every
-page its package cites.
+The date records that a person or an agent opened the page and compared it with the definition. Never move it to
+clear the issue without that reading. An agent that does the reading opens each page itself, corrects what changed
+and records `readBy: "agent"`. The owner's legal review of vendor terms is separate, and no agent dates it. The
+issue lists every dated product, soonest first, and closes itself once all have more than 30 days left and every
+page still says what was recorded. A definition that names no page is listed with every page its package cites.
 
 **What was observed.** A date alone does not show that anyone read a page. So `provider_evidence.cue` records, for
 each cited page, the date and what the page said that supports the product: `quotes` copied from its visible text,
 or, for a page about an npm package, the latest version on that date. `read` names another address with the same
-content when the cited page refuses programs, as github.com does. The issue marks each page that fails:
+content when the cited page refuses programs, as github.com does. `readBy` says whether an `agent` or a `person` read
+the page, and every record dated 2026-12-26 or later must have it. An older record without it does not say who read
+the page. The issue marks each page that fails:
 
 | Mark | Meaning | Signal |
 | --- | --- | --- |
 | **changed** | The page is gone or lacks a quote, or npm's release dates give another latest version for the recorded date | breach |
-| **unobserved** | The product carries a later date than the record, or there is no record, or no dated product cites it | breach |
+| **unobserved** | The product carries a later date than the record, or there is no record, or no dated product cites it and its package no longer names it | breach |
 | **unread** | The page answered with an error, or did not answer, three times | `unknown`: the issue stays as it is |
 
 The npm latest is computed from the release times as of the recorded date, so a later release does not breach.
@@ -292,10 +295,7 @@ The test does not compare plan fees, free minutes or concurrency with the page. 
 date that no product's expiry is computed from, such as a list-price transcription or an upstream version pin.
 
 Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
-that declare no expiry and packs whose caller supplies one. The test asks for no record while every product a source
-file dates is unsigned; signing one needs a record in the same pull request.
-
-A package that is not built, or an expiry that is not a
+that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a
 date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is. So does a page that could not be
 read, unless something else breaches.
 

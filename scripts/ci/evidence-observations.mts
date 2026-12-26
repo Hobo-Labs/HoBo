@@ -20,7 +20,6 @@ const CHECKED_DATE =
 	/\b(?:\w*CHECKED(?:_AT)?|checkedAt|checkedOn)\s*[:=]\s*"(\d{4}-\d{2}-\d{2})"/gu;
 const PROVIDER_PACKAGE = /^packages\/internal\/providers\/[^/]+\/[^/]+/u;
 const DATES_A_PRODUCT = /\bproviderEvidenceExpiresAtMs\(/u;
-const SIGNATURE_DEFAULT = /\bevidenceSignatureValid\s*\?\?\s*(true|false)\b/gu;
 const MICRODOLLARS = 1_000_000;
 const GONE = [404, 410];
 const ENTITIES = new Map([
@@ -34,6 +33,7 @@ const ENTITIES = new Map([
 
 export type Observation = Readonly<{
 	checkedAt: string;
+	readBy?: "agent" | "person";
 	read?: string;
 	quotes?: readonly string[];
 	npm?: Readonly<{ name: string; latest: string }>;
@@ -266,18 +266,29 @@ export function providerSources(
 	);
 }
 
-function onlyUnsigned(text: string): boolean {
-	const defaults = [...text.matchAll(SIGNATURE_DEFAULT)];
-	return (
-		defaults.length > 0 && defaults.every(([, signed]) => signed === "false")
+export function unofferedSources(
+	sources: Readonly<Record<string, string>>,
+	observations: Observations,
+	cited: readonly CitedSource[],
+): CitedSource[] {
+	return Object.entries(observations).flatMap(([directory, records]) =>
+		Object.entries(records).flatMap(([url, { checkedAt }]) =>
+			!cited.some(
+				(source) => source.directory === directory && source.url === url,
+			) &&
+			Object.entries(sources).some(
+				([file, text]) =>
+					file.startsWith(`${directory}/`) && text.includes(`"${url}"`),
+			)
+				? [{ directory, url, checkedAt }]
+				: [],
+		),
 	);
 }
 
 function datedPackages(sources: Readonly<Record<string, string>>): string[] {
 	return Object.entries(sources).flatMap(([file, text]) =>
-		DATES_A_PRODUCT.test(text) && !onlyUnsigned(text)
-			? (PROVIDER_PACKAGE.exec(file) ?? [])
-			: [],
+		DATES_A_PRODUCT.test(text) ? (PROVIDER_PACKAGE.exec(file) ?? []) : [],
 	);
 }
 

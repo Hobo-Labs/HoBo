@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import fc from "fast-check";
 import {
@@ -14,6 +16,7 @@ import {
 	type RunnerPrice,
 	readObservations,
 	sourceFindings,
+	unofferedSources,
 	unrecordedDates,
 	unrecordedPrices,
 } from "../ci/evidence-observations.mts";
@@ -321,6 +324,27 @@ describe("the observations behind the dates", () => {
 		assert.equal(finding?.kind, "unobserved");
 	});
 
+	it("keeps reading a recorded page the package names before its product is offered", async () => {
+		const observed = recorded("2026-08-08");
+		const naming = (text: string) =>
+			unofferedSources({ [`${DIRECTORY}/src/forms.ts`]: text }, observed, []);
+		const named = naming(`url: "${url}"`);
+		assert.deepEqual(named, [
+			{ directory: DIRECTORY, url, checkedAt: "2026-08-08" },
+		]);
+		const [moved] = await sourceFindings(named, observed, answering(404));
+		assert.equal(moved?.kind, "changed");
+		assert.deepEqual(naming("url: undefined"), []);
+		assert.deepEqual(
+			unofferedSources(
+				{ [`${DIRECTORY}/src/forms.ts`]: `url: "${url}"` },
+				observed,
+				named,
+			),
+			[],
+		);
+	});
+
 	it("refuses a dated product that cites no source", () => {
 		assert.throws(
 			() => citedSources([{ ...dated("bare", NOW), sources: [] }]),
@@ -356,6 +380,35 @@ describe("the observations behind the dates", () => {
 		);
 	});
 
+	it("rejects a record from 26 December on that does not say who read the page", (t) => {
+		const directory = mkdtempSync(join(tmpdir(), "provider-evidence-"));
+		t.after(() => rmSync(directory, { recursive: true }));
+		const records = readFileSync(
+			new URL("../ci/data-models/provider_evidence.cue", import.meta.url),
+			"utf8",
+		);
+		const reading = (name: string, fields: string) => {
+			const file = join(directory, `${name}.cue`);
+			writeFileSync(
+				file,
+				`${records}\nobservations: "${DIRECTORY}": "${url}": {${fields}, quotes: ["claim it within 60 minutes"]}\n`,
+			);
+			return () => readObservations(cueBinary(process.env), file);
+		};
+		assert.throws(
+			reading("unsigned", 'checkedAt: "2026-12-26"'),
+			/readBy: field is required but not present/u,
+		);
+		assert.throws(
+			reading("other", 'checkedAt: "2026-12-26", readBy: "nobody"'),
+			/readBy/u,
+		);
+		assert.doesNotThrow(
+			reading("agent", 'checkedAt: "2026-12-26", readBy: "agent"'),
+		);
+		assert.doesNotThrow(reading("older", 'checkedAt: "2026-12-25"'));
+	});
+
 	it("rejects a dated product in a package that records nothing", () => {
 		const file = `${DIRECTORY}/src/definition.ts`;
 		const checked = 'export const EXAMPLE_CHECKED_AT = "2026-12-25";\n';
@@ -368,24 +421,6 @@ describe("the observations behind the dates", () => {
 			[`${file}: nothing records what a source said on 2026-12-25`],
 		);
 		assert.deepEqual(recordsNothing(checked), []);
-	});
-
-	it("asks for a record once a dated product is signed", () => {
-		const file = `${DIRECTORY}/src/definition.ts`;
-		const product = (...signed: readonly boolean[]) =>
-			unrecordedDates(
-				{
-					[file]: `const source = { checkedAt: "2026-12-25" };
-const expires = providerEvidenceExpiresAtMs(source.checkedAt);
-${signed.map((value) => `f({ evidenceSignatureValid: overrides.evidenceSignatureValid ?? ${value} });`).join("\n")}`,
-				},
-				{},
-			);
-		assert.deepEqual(product(false), []);
-		for (const signed of [[], [true], [false, true]])
-			assert.deepEqual(product(...signed), [
-				`${file}: nothing records what a source said on 2026-12-25`,
-			]);
 	});
 
 	it("records what a source said on every date the provider packages carry", () => {
