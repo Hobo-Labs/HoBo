@@ -89,6 +89,13 @@ export const READERS = {
 		runsPerHour: 1,
 		givesWay: false,
 	},
+	"lane-times": {
+		workflow: "ci-health.yml",
+		share: "monitoring",
+		requestsPerRun: 60,
+		runsPerHour: 1,
+		givesWay: true,
+	},
 	"manual-lanes": {
 		workflow: "ci-health.yml",
 		share: "monitoring",

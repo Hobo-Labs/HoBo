@@ -3,10 +3,11 @@ import {
 	type AppendOptions,
 	type AppendResult,
 	createEventEnvelope,
+	EVENTSTORE_LIMITS,
 	type EventEnvelope,
 	type EventInput,
-	type EventPosition,
 	type JsonValue,
+	journalPage,
 	MissingFenceError,
 	OptimisticSequenceConflictError,
 	type PositionedEvent,
@@ -127,6 +128,11 @@ export function openJournalStore(
 			if (locks.get(streamId) === tail) locks.delete(streamId);
 		}
 	};
+
+	async function* positionedFrom(from: number): AsyncIterable<PositionedEvent> {
+		for await (const message of transport.messages(JOURNAL_SUBJECTS, from))
+			yield* decodeEvents(message);
+	}
 
 	return {
 		async append(
@@ -316,23 +322,16 @@ export function openJournalStore(
 			return { streamId, revision: head.revision, ownerEpoch: head.ownerEpoch };
 		},
 
-		async *readAll(
-			options?: Readonly<{ after?: EventPosition; limit?: number }>,
-		): AsyncIterable<PositionedEvent> {
-			const after = options?.after;
-			const limit = options?.limit ?? Number.POSITIVE_INFINITY;
-			if (limit <= 0) return;
+		readAll(page) {
+			const options = {
+				...page,
+				limit: page?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+			};
 			const from =
-				after === undefined ? 1 : Math.max(1, streamSequenceOf(after));
-			let yielded = 0;
-			for await (const message of transport.messages(JOURNAL_SUBJECTS, from)) {
-				for (const positioned of decodeEvents(message)) {
-					if (after !== undefined && positioned.position <= after) continue;
-					yield positioned;
-					yielded += 1;
-					if (yielded >= limit) return;
-				}
-			}
+				options.after === undefined
+					? 1
+					: Math.max(1, streamSequenceOf(options.after));
+			return journalPage(positionedFrom(from), options);
 		},
 
 		close: () => transport.close(),

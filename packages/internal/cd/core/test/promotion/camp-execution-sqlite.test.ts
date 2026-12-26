@@ -1194,7 +1194,7 @@ it("changes no Set when the Rail under a reviewed rollback cannot be restored", 
 	expect((await h.desired.current(DEV))?.buildId).toBe("f0");
 });
 
-it("ends a promotion whose migration is refused, and promotes again once corrected", async () => {
+it("ends a promotion whose migration is refused, and promotes again with a new key once corrected", async () => {
 	let denied = true;
 	const execute = vi.fn(async (): Promise<DataMigrationRun> => {
 		if (denied)
@@ -1212,9 +1212,14 @@ it("ends a promotion whose migration is refused, and promotes again once correct
 	expect(refused?.reasons.map(({ code }) => code)).toContain(
 		TRAILS_REASON.refused,
 	);
+	expect(refused?.reasons[0]?.remediation).toContain("new idempotency key");
 	expect(execute).toHaveBeenCalledTimes(1);
 
 	denied = false;
+	expect(accepted(await f.promote(second))).toMatchObject({
+		promotionId,
+		state: PromotionState.REJECTED,
+	});
 	accepted(
 		await service.promote(
 			{ buildId: fid("f1"), targets: [DEV], idempotencyKey: "corrected" },

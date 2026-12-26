@@ -125,8 +125,16 @@ Neither the preview nor a refusal from `hobo offer` or `hobo up` shows them the
 project or home path. For the same terms and `--at`, the preview has the same
 `data.termsDigest` as the owner's review, so the two can be compared.
 `data.offerDigest` also covers the signature, so only the owner's review has it.
-HoBo cannot tell an agent from the owner when the
-agent runs in the owner's own shell without `HOBO_AGENT_ID`.
+
+A declined offer stops an agent's `hobo up` if the decline is in the home given
+by `--home`, the session's `HOBO_HOME` or the operating system account's default
+`~/.hobo`. These checks guard against mistakes, not against a hostile program
+running as the owner's own operating system user. Such a program can unset
+`HOBO_AGENT_ID` and act as the owner, read or change files in the HoBo home, or
+copy the project to a new path, where no decision applies. A decline in a custom
+home is also missed if the agent points `HOBO_HOME` elsewhere. To stop those, run
+the agent as another operating system user, or in a container without the HoBo
+home.
 
 `hobo up` checks the recorded decision before any provider or broker call.
 Without the owner, it checks the session's own HoBo home first, so `--home`
@@ -1908,9 +1916,15 @@ MCP server and `hobo runbook` steps never receive the claim token or URL.
 session's own HoBo home, whatever `--home` says, before it places anything. It
 then returns the command the owner runs with the same HoBo home to claim the
 deployment. `--token-file saved:<id>` in that command reads the saved token, and
-a successful claim deletes it. A program that can read files as the same
-operating system user can read it too. If the token cannot be saved, it refuses with
-`HOBO_UP_CLAIM_TOKEN_UNSAVABLE` before asking the broker for anything. An agent
+a successful claim deletes it. The file also names the broker that issued the
+token, and `hobo claim` refuses to send it to another one with
+`HOBO_CLAIM_BROKER_MISMATCH`. The next `hobo up` or remote `hobo claim`
+with that home deletes tokens that expired more than a day ago, and files
+without a readable expiry after 30 days. A program that can read files as the same
+operating system user can read it too. If the token directory is unusable, it
+refuses with `HOBO_UP_CLAIM_TOKEN_UNSAVABLE` before asking the broker for
+anything. If saving fails after the broker answers, it stops before placement
+with `HOBO_UP_CLAIM_TOKEN_LOST`. An agent
 identity is `HOBO_AGENT_ID`, `HOBO_AGENT_SVID` or `SPIFFE_ENDPOINT_SOCKET`. These
 sessions can read `hobo claim status`, but every other `hobo claim` is refused
 with `HOBO_CLAIM_UNAUTHORIZED`. Their `hobo up` results also leave out the
@@ -2355,7 +2369,7 @@ works after a restart. A confirmed `--revoke` replaces the cookie with
 `signed-out`. Nothing secret reaches the profile, a file, the environment or a
 tool result.
 
-- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), migrates the Better Auth store, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), migrates the Better Auth store, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`. When the owner store still holds the cookie of an earlier session, setup deletes that session from the auth store once the new cookie is stored. `previousSession` reports `revoked`, or `unknown` when the old session may still be live, and the message then says why. If the owner store refuses the new cookie, setup fails and the session you had keeps working.
 - **Store migration:** `src/better-auth-store.ts` binds the store as the
   relational `hobo:data` resource `auth_db`, plans its schema with
   `@hobo/packs-better-auth` and applies it through the gated executor in
@@ -2399,6 +2413,35 @@ GitHub Actions, Blacksmith, and Depot publish their recorded terms URL and
 review date in the capabilities manifest. `hobo add` shows the reference at
 installation and returns it as `data.terms` in JSON. The operator's own vendor
 agreement governs usage. Older capabilities documents may omit the reference.
+
+## Record live evidence for Netlify's anonymous site
+
+`hobo attest netlify` tests Netlify's anonymous deploy with the owner at the
+terminal, signs the result with the owner's key and writes it to
+`<HoBo home>/evidence/netlify-anonymous-static-site.json`, where `hobo offer`
+reads it. It is for people who maintain provider evidence. It has been tested
+only with stand-ins, never against Netlify.
+
+Before it creates anything, it refuses when:
+
+- there is no interactive terminal, or it runs in CI;
+- the recorded reading of Netlify's pages has passed, or is about to pass, its
+  90 days;
+- the owner's secret store lacks `HOBO_EVIDENCE_SIGNING_KEY` (an Ed25519 private
+  key in PEM form) or `HOBO_NETLIFY_OWNER_TOKEN` (a Netlify personal access
+  token);
+- no trust root under `<HoBo home>/trust-roots/` accepts that key for Netlify.
+  The refusal prints the file to save, because trusting a key is the owner's
+  decision.
+
+After the owner types `publish`, it deploys two small password-protected pages.
+The owner claims the first in the browser and pastes back the address Netlify
+shows; HoBo deletes that site at the end. Nobody claims the second, and HoBo
+watches until Netlify removes it, which Netlify documents as one hour. The
+evidence is published only when it passes the same trust gate that `hobo offer`
+uses. If a site could not be confirmed gone, the result names it.
+
+Source: `src/provider-evidence.ts`; tests: `test/provider-evidence.test.ts`.
 
 ## Check a folder or pinned image without running it
 
@@ -2722,9 +2765,9 @@ the owner store, and gives access to maintenance keys of its own. It refuses
 the names of the deployment's credentials. Work inside `exclusive` keeps
 `hobo up` and `hobo down` for the same project waiting, for up to 45 seconds,
 until it ends. `approved` reads the recorded approval again, so a long-running
-application follows later approvals. Opening it, `approved`, `key` and `exclusive`
-are refused while the project is signed in as an account that does not own the
-local deployment. Call `close` to sign out.
+application follows later approvals. Opening it, `approved`, `key`, `savedKey`, `restore` and
+`exclusive` are refused while the project is signed in as an account that does not
+own the local deployment. Call `close` to sign out.
 
 `savedKey` reads the maintenance key that a backup of another installation names.
 `restore` puts such a backup into an empty project. It refuses a project that has

@@ -25,7 +25,6 @@ const decisions = new Map([
 	["release.OperationAccepted", "accepted"],
 	["release.OperationUncertain", "uncertain"],
 	["release.OperationCancelled", "cancelled"],
-	["release.RecoveryRequested", "recovery"],
 	["release.PlanAccepted", "plan"],
 	["release.DriftDetected", "drift"],
 	["release.DuplicateSuppressed", "duplicate"],
@@ -178,10 +177,6 @@ export function createReleaseSignals(
 							: "hold";
 				break;
 			}
-			case "release.RecoveryObserved":
-				decision =
-					stringAt(data, "status") === "READY" ? "recovered" : "breach";
-				break;
 			case "release.ControlChanged":
 				if (data.paused === true) {
 					timing("stop", plan, at, true);

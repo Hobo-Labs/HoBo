@@ -46,9 +46,13 @@ export function openLocalDeploymentEvents(projectDir: string) {
 export async function projectScope(
 	projectDir: string,
 ): Promise<DeploymentAccessScope> {
-	const { tenant, principal } =
+	const { tenant, principal, issuer } =
 		(await loadSession(projectDir)) ?? createFixtureSession();
-	return { tenant, actor: principal };
+	return {
+		tenant,
+		actor: principal,
+		...(issuer !== undefined && { identity: { issuer, tenant } }),
+	};
 }
 
 export const otherTenantRemediation =
@@ -88,7 +92,11 @@ export async function visibleDeployment(
 	const recorded = await collectStream(store, `deployment:${deploymentId}`);
 	if (
 		recorded.every((event) => event.tenant === scope.tenant) &&
-		mayAccessDeployment(foldDeploymentOwnership(recorded), scope.actor)
+		mayAccessDeployment(
+			foldDeploymentOwnership(recorded),
+			scope.actor,
+			scope.identity,
+		)
 	)
 		assertImportNamesResources(recorded);
 	const events = await readAccessibleDeployment(store, deploymentId, scope);
@@ -113,7 +121,7 @@ export async function yardDeployStanding(
 	anonymous = false,
 ): Promise<"open" | "other-owner" | "started-signed-out"> {
 	const fixture = createFixtureSession();
-	const { tenant, actor } = anonymous
+	const { tenant, actor, identity }: DeploymentAccessScope = anonymous
 		? { tenant: fixture.tenant, actor: fixture.principal }
 		: await projectScope(projectDir);
 	const events = await collectStream(
@@ -123,7 +131,7 @@ export async function yardDeployStanding(
 	const ownership = foldDeploymentOwnership(events);
 	if (
 		events.every((event) => event.tenant === tenant) &&
-		holdsDeployment(ownership, actor)
+		holdsDeployment(ownership, actor, identity)
 	) {
 		assertImportNamesResources(events);
 		return "open";
@@ -139,13 +147,13 @@ export async function mayClaimRecorded(
 	projectDir: string,
 	deploymentId = deploymentIdFor(projectDir),
 ): Promise<boolean> {
-	const { tenant, actor } = await projectScope(projectDir);
+	const { tenant, actor, identity } = await projectScope(projectDir);
 	const events = await collectStream(store, `deployment:${deploymentId}`);
 	const ownership = foldDeploymentOwnership(events);
 	const allowed =
 		events.every((event) => event.tenant === tenant) &&
-		(mayClaimDeployment(ownership, actor) ||
-			mayAccessDeployment(ownership, actor));
+		(mayClaimDeployment(ownership, actor, identity) ||
+			mayAccessDeployment(ownership, actor, identity));
 	if (allowed) assertImportNamesResources(events);
 	return allowed;
 }
