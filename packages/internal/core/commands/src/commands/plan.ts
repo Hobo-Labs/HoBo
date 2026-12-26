@@ -1,5 +1,4 @@
-import { loadBindleDefinition } from "@hobo/app-loader";
-import type { BindleDefinition } from "@hobo/bindles";
+import { compileProjectManifest } from "@hobo/app-loader";
 import type { CommandResult } from "@hobo/cli-shell";
 import {
 	manifestHostingPolicy,
@@ -23,32 +22,31 @@ import {
 	billingLines,
 	projectBilling,
 } from "../cloud/billing.js";
-import { definitionBoundaryRefusal } from "../cloud/boundaries.js";
+import { externalBoundaryRefusal } from "../cloud/boundaries.js";
 import {
 	COST_BOOK_FILE,
 	costLines,
 	projectCostsAndQuotes,
 } from "../cloud/costs.js";
-import { labelExecution, withExecution } from "../cloud/execution.js";
-import { deploymentIdFor, resolveProjectManifest } from "../cloud/manifest.js";
+import { withExecution } from "../cloud/execution.js";
+import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
 import {
 	changeSummaryLine,
 	deliveryResources,
 	upWhatIf,
 } from "../cloud/what-if.js";
-import type { CommandModule } from "../shell/registry.js";
+import type { CommandModule, VerbRunInput } from "../shell/registry.js";
 
 export interface PlanCommandDeps {
 	readonly execution?: ParsedExecutionEvidence;
-	readonly executionForPlan?: (
-		componentHost: string,
-		source: BindleDefinition | null,
-	) => ParsedExecutionEvidence;
 	readonly runtime?: YardRuntime;
 	readonly preflightRuntime?: YardPreflightRuntime;
 	readonly session?: YardSession;
 	readonly now?: () => number;
+	readonly previewLocalUp?: (
+		input: VerbRunInput<"plan">,
+	) => Promise<CommandResult | undefined>;
 }
 
 export function createPlanCommand(
@@ -56,7 +54,8 @@ export function createPlanCommand(
 ): CommandModule<"plan"> {
 	const command: CommandModule<"plan"> = {
 		implemented: Boolean(deps.runtime || deps.preflightRuntime),
-		run: async ({ context, flags, args }) => {
+		run: async (input) => {
+			const { context, flags, args } = input;
 			const { runtime, preflightRuntime } = deps;
 			if (!runtime && !preflightRuntime) {
 				return stubResult("plan");
@@ -74,14 +73,16 @@ export function createPlanCommand(
 				};
 			}
 			const projectDir = context.projectDir ?? context.cwd;
-			const { manifest: bindle, fromArtifact } =
-				await resolveProjectManifest(projectDir);
+			const local = await deps.previewLocalUp?.(input);
+			if (local && !(local.ok && local.data?.resources)) return local;
+			const bindle = local
+				? await compileProjectManifest(projectDir)
+				: await loadProjectManifest(projectDir);
 			if (!bindle) {
-				return stubResult("plan");
+				return local ?? stubResult("plan");
 			}
 
-			const definition = await loadBindleDefinition(projectDir);
-			const boundary = definitionBoundaryRefusal(definition, "plan");
+			const boundary = await externalBoundaryRefusal(projectDir, "plan");
 			if (boundary !== undefined) return boundary;
 
 			const deploymentId = deploymentIdFor(projectDir);
@@ -115,6 +116,19 @@ export function createPlanCommand(
 					data: { command: "plan", deploymentId },
 				};
 			}
+			const estimates = {
+				...(costs
+					? { costs: costs.statement, quotes: costs.quotes }
+					: undefined),
+				...(billing ? { billing } : undefined),
+			};
+			const estimateLines = `${costs ? `\n${costLines(costs.statement)}` : ""}${billing ? `\n${billingLines(billing)}` : ""}`;
+			if (local)
+				return {
+					...local,
+					message: `${local.message ?? ""}${estimateLines}`,
+					data: { ...local.data, deploymentId, ...estimates },
+				};
 			const budgetId =
 				flags.budgetId ??
 				preflightRuntime?.defaultHostingBudgetId ??
@@ -227,11 +241,11 @@ export function createPlanCommand(
 					};
 				}
 			}
-			const result: CommandResult = {
+			return {
 				ok: true,
 				status: "ok",
 				code: "HOBO_OK",
-				message: `hobo plan ok (${rendered.resources.length} resources, ${changes ? `${changeSummaryLine(changes)}, ` : "placement only, "}planHash ${rendered.planHash})${costs ? `\n${costLines(costs.statement)}` : ""}${billing ? `\n${billingLines(billing)}` : ""}`,
+				message: `hobo plan ok (${rendered.resources.length} resources, ${changes ? `${changeSummaryLine(changes)}, ` : "placement only, "}planHash ${rendered.planHash})${estimateLines}`,
 				data: {
 					command: "plan",
 					deploymentId,
@@ -240,17 +254,9 @@ export function createPlanCommand(
 					resources: rendered.resources,
 					plan: rendered.plan,
 					changes,
-					...(costs
-						? { costs: costs.statement, quotes: costs.quotes }
-						: undefined),
-					...(billing ? { billing } : undefined),
+					...estimates,
 				},
 			};
-			const execution = deps.executionForPlan?.(
-				bindle.value.componentHost.kind,
-				fromArtifact ? null : definition,
-			);
-			return execution ? labelExecution("plan", result, execution) : result;
 		},
 	};
 	return withExecution("plan", command, () => deps.execution);

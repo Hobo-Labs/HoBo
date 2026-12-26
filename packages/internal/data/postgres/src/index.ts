@@ -60,6 +60,7 @@ export {
 	mutationsOf,
 	SLOT_HORIZON,
 	SLOT_PROBE,
+	SLOT_RESTART,
 	SLOT_SETTLED,
 } from "./engine/capture.js";
 export {

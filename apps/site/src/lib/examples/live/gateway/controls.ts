@@ -90,6 +90,7 @@ export function gatewayControls(
 		},
 		note: () =>
 			"You can preview prices without a key. Keys clear after each run.",
+		remembers: (tag) => !hosted() && remembered(root, tag),
 	});
 	const { keys, endpoints } = editor;
 	function change() {
@@ -116,7 +117,6 @@ export function gatewayControls(
 		if (!pending && !offers.some((m) => m.tag === provider.tag)) void refresh();
 		editor.open(provider, selected[provider.tag] ?? provider.initial, {
 			custom: !hosted(),
-			placeholder: stored(tag) ? "Using saved key · optional override" : "",
 		});
 	}
 	for (const provider of providers) {
