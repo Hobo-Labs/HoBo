@@ -1,29 +1,79 @@
 {
-	"consumer": { "name": "hobo-fuzz" },
-	"provider": { "name": "bindles-manifest" },
+	"consumer": {
+		"name": "hobo-fuzz"
+	},
+	"provider": {
+		"name": "bindles-manifest"
+	},
 	"interactions": [
 		{
-			"description": "equivalent key-shuffled manifests hash identically",
+			"description": "a manifest hashes to its canonical digest",
 			"request": {
 				"method": "POST",
 				"path": "/canonical-hash",
-				"headers": { "content-type": "application/json" },
 				"body": {
 					"schema": "hobo.manifest/v1",
-					"componentHost": { "kind": "wasmtime", "version": "1.0.0" },
+					"componentHost": {
+						"kind": "wasmtime",
+						"version": "1.0.0"
+					},
 					"resources": {
-						"db": { "type": "data.v1", "port": "hobo:data" }
+						"db": {
+							"type": "data.v1",
+							"port": "hobo:data"
+						},
+						"site": {
+							"type": "website.v1",
+							"bind": [
+								"db"
+							]
+						}
 					}
 				}
 			},
 			"response": {
 				"status": 200,
-				"headers": { "content-type": "application/json" },
-				"body": { "ok": true, "algorithm": "sha256" }
+				"body": {
+					"hash": "sha256:910c27d449deeb305141134e6a897b0485a2432f75bc71f9a9de14a1933278d9"
+				}
+			}
+		},
+		{
+			"description": "equivalent key-shuffled manifests hash identically",
+			"request": {
+				"method": "POST",
+				"path": "/canonical-hash",
+				"body": {
+					"resources": {
+						"site": {
+							"bind": [
+								"db"
+							],
+							"type": "website.v1"
+						},
+						"db": {
+							"port": "hobo:data",
+							"type": "data.v1"
+						}
+					},
+					"componentHost": {
+						"version": "1.0.0",
+						"kind": "wasmtime"
+					},
+					"schema": "hobo.manifest/v1"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"hash": "sha256:910c27d449deeb305141134e6a897b0485a2432f75bc71f9a9de14a1933278d9"
+				}
 			}
 		}
 	],
 	"metadata": {
-		"pactSpecification": { "version": "3.0.0" }
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
 	}
 }
