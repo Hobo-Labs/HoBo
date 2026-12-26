@@ -18,7 +18,7 @@ import type { ConsoleSession } from "../console-session.js";
 import { type Markup, markup } from "../markup.js";
 import { widget } from "./widget.js";
 
-const LIST = "/console/organizations";
+export const LIST = "/console/organizations";
 
 const REFUSALS = {
 	"not-found": [404, "There is no such organization or workspace here."],
@@ -49,7 +49,10 @@ const REFUSALS = {
 	readonly [ConsoleRefusal["status"], string]
 >;
 
-async function answered<T>(work: Promise<T>, back: ConsolePath): Promise<T> {
+export async function answered<T>(
+	work: Promise<T>,
+	back: ConsolePath,
+): Promise<T> {
 	try {
 		return await work;
 	} catch (error) {
@@ -70,7 +73,7 @@ async function answered<T>(work: Promise<T>, back: ConsolePath): Promise<T> {
 	}
 }
 
-const organizationPath = (id: string): ConsolePath =>
+export const organizationPath = (id: string): ConsolePath =>
 	`${LIST}/${encodeURIComponent(id)}`;
 const workspacePath = (organization: string, id: string): ConsolePath =>
 	`${organizationPath(organization)}/workspaces/${encodeURIComponent(id)}`;
@@ -142,10 +145,12 @@ function organizationBody(
 				"row",
 			)
 		: undefined;
-	const rename = permits(organization, request, "administer")
+	const administers = permits(organization, request, "administer");
+	const manage = administers ? "Manage members" : "See members";
+	const rename = administers
 		? markup`<section aria-labelledby="settings"><h2 id="settings">Settings</h2>${request.form(`${path}/rename`, nameFields("Organization name", "Rename organization", name), "row")}</section>`
 		: undefined;
-	return markup`<p><a href="${LIST}">All organizations</a></p>${overview(organization)}<section aria-labelledby="workspaces"><h2 id="workspaces">Workspaces</h2>${list}${create}</section><section aria-labelledby="members"><h2 id="members">Members</h2><ul class="list">${people}</ul></section>${rename}`;
+	return markup`<p><a href="${LIST}">All organizations</a></p>${overview(organization)}<section aria-labelledby="workspaces"><h2 id="workspaces">Workspaces</h2>${list}${create}</section><section aria-labelledby="members"><h2 id="members">Members</h2><ul class="list">${people}</ul><p><a href="${path}/members">${manage}</a></p></section>${rename}`;
 }
 
 function workspaceBody(
@@ -188,7 +193,7 @@ function workspaceBody(
 	return markup`<p><a href="${organizationPath(organization.id)}">${organization.name}</a></p><section aria-labelledby="projects"><h2 id="projects">Projects</h2>${list}${add}</section>${settings}`;
 }
 
-export function organizationPages(
+export function ownOrganizationPages(
 	open: (session: ConsoleSession) => Organizations,
 ): readonly ConsolePage[] {
 	const changing = (
@@ -231,10 +236,10 @@ export function organizationPages(
 				const list =
 					rows.length > 0
 						? markup`<ul class="list">${rows}</ul>`
-						: markup`<p>You belong to no organization yet. Create one, or ask an owner to add you.</p>`;
+						: markup`<p>You belong to no organization yet. Create one, or ask an owner for an invitation code.</p>`;
 				return {
 					title: "Organizations",
-					body: markup`${list}<section aria-labelledby="create"><h2 id="create">Create an organization</h2>${form(LIST, nameFields("Organization name", "Create organization"), "row")}</section>`,
+					body: markup`${list}<p><a href="${`${LIST}/join`}">Join with an invitation code</a></p><section aria-labelledby="create"><h2 id="create">Create an organization</h2>${form(LIST, nameFields("Organization name", "Create organization"), "row")}</section>`,
 				};
 			},
 			post: async ({ session }, form) => ({

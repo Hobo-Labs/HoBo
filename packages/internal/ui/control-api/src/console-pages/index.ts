@@ -1,1 +1,12 @@
-export { organizationPages } from "./organizations.js";
+import type { Organizations } from "@hobo/control-plane/organizations";
+import type { ConsolePage } from "../console.js";
+import type { ConsoleSession } from "../console-session.js";
+import { memberPages } from "./members.js";
+import { ownOrganizationPages } from "./organizations.js";
+
+export const organizationPages = (
+	open: (session: ConsoleSession) => Organizations,
+): readonly ConsolePage[] => [
+	...ownOrganizationPages(open),
+	...memberPages(open),
+];

@@ -453,7 +453,7 @@ export const auditPages = (audit: AuditReader): ConsolePage[] => [
 - `markup` escapes every value that is not itself `markup`. Pages have no scripts and use the shared styles, so a page works by keyboard and on narrow screens when it uses plain links, forms, headings and labels.
 - The shell hides the "Updated" time of a widget. The server draws the page and does not know the reader's time zone.
 - `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
-- A page changes data only in `post`, which returns the page to show next. Build its form with `form(action, fields)`, which adds the token that `post` requires.
+- A page changes data only in `post`, which returns the address to show next, or a view for something that is shown once and must not be in an address. Build its form with `form(action, fields)`, which adds the token that `post` requires.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
 
 ### Organization pages
@@ -476,5 +476,7 @@ const pages = organizationPages((member) =>
 ```
 
 `ownsProject` is the host's check that this person owns the project. Always bind it to the session, because the pages accept any project ID that it allows.
+
+The pages also cover members, at `/console/organizations/:organization/members`. An owner changes roles, removes members and creates invitation codes. HoBo contacts nobody: the code is shown once, and the owner gives it to one person, who enters it at `/console/organizations/join`. That person must already have a place in the tenant through `signIn.directory`, because an invitation gives access to an organization and never to the console itself. Removing a member asks for confirmation, and the only owner has neither control. Every change applies to the member's next request and is recorded in the organization journal, as described in [`@hobo/control-plane`](../../core/control-plane/README.md#organizations-and-workspaces).
 
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
