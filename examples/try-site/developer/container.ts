@@ -76,7 +76,7 @@ export function localContainer(spec: ContainerSpec, place: ContainerPlace) {
 	return {
 		remove,
 		removeContainer,
-		async start() {
+		async start(signal?: AbortSignal) {
 			const hasData = (await volumes()).length > 0;
 			const undo = hasData ? removeContainer : remove;
 			try {
@@ -85,12 +85,26 @@ export function localContainer(spec: ContainerSpec, place: ContainerPlace) {
 				await docker("start", name);
 			} catch (error) {
 				await undo();
+				signal?.throwIfAborted();
 				throw error;
 			}
 			return { undo, url: spec.url(`127.0.0.1:${port}`) };
 		},
 		async stop() {
 			if ((await containers()).length > 0) await docker("stop", name);
+		},
+		async isRunning() {
+			return (await docker("ps", "--quiet", ...owned)).length > 0;
+		},
+		async lastLogLines() {
+			const { stdout, stderr } = await run("docker", [
+				"logs",
+				"--tail",
+				"5",
+				"--",
+				name,
+			]);
+			return `${stdout}${stderr}`.trim();
 		},
 		async publishedPorts() {
 			const ports = await docker("ps", ...owned, "--format", "{{.Ports}}");

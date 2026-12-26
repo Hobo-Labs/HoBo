@@ -5,15 +5,22 @@ import { checkExample } from "./check.js";
 import { chooseStore, StoreRefused } from "./choose-store.js";
 import { DockerFailed } from "./container.js";
 import { type DeveloperExample, runOffline } from "./example.js";
-import { localStore } from "./local-store.js";
+import { checkPlace, localStore, StoreNotReady } from "./local-store.js";
 import { PortInUse, serveApi } from "./serve.js";
+
+class Interrupted extends Error {}
+
+function whenInterrupted() {
+	const interrupted = new AbortController();
+	for (const signal of ["SIGINT", "SIGTERM"])
+		process.on(signal, () => interrupted.abort(new Interrupted()));
+	return interrupted.signal;
+}
 
 async function start<Store>(example: DeveloperExample<Store>, choice: string) {
 	chooseStore(example, choice);
 	const local = localStore(example);
-	const interrupted = new AbortController();
-	for (const signal of ["SIGINT", "SIGTERM"])
-		process.on(signal, () => interrupted.abort());
+	const interrupted = whenInterrupted();
 	let running: Awaited<ReturnType<typeof local.start>> | undefined;
 	await using site = await serveApi(
 		(request) =>
@@ -26,13 +33,13 @@ async function start<Store>(example: DeveloperExample<Store>, choice: string) {
 		"Starting a store on this computer. The first start downloads its container.",
 	);
 	try {
-		running = await local.start(interrupted.signal);
+		running = await local.start(interrupted);
 		console.log(
 			`${example.title} is at ${site.url}\nPress Ctrl+C to stop. Your data is kept.`,
 		);
-		if (!interrupted.signal.aborted) await once(interrupted.signal, "abort");
+		if (!interrupted.aborted) await once(interrupted, "abort");
 	} catch (error) {
-		if (!interrupted.signal.aborted) throw error;
+		if (!(error instanceof Interrupted)) throw error;
 	} finally {
 		await running?.close();
 		await local.stop();
@@ -48,9 +55,14 @@ async function demo<Store>(example: DeveloperExample<Store>) {
 }
 
 async function reset<Store>(example: DeveloperExample<Store>) {
-	const local = localStore(example);
-	await local.remove();
-	const leftovers = await local.leftovers();
+	const stores = [
+		localStore(example),
+		localStore(example, checkPlace(example)),
+	];
+	for (const store of stores) await store.remove();
+	const leftovers = (
+		await Promise.all(stores.map((store) => store.leftovers()))
+	).flat();
 	if (leftovers.length > 0)
 		throw new Error(`These are still here: ${leftovers.join(", ")}`);
 	console.log("Deleted the data and the container.");
@@ -64,8 +76,11 @@ async function check<Store>(example: DeveloperExample<Store>) {
 		}).trim();
 	const revision = git("rev-parse", "HEAD");
 	const uncommittedChanges = git("status", "--porcelain") !== "";
-	const result = await checkExample(example, (step) =>
-		console.error(`${Math.round(performance.now() / 1000)}s  ok  ${step}`),
+	const result = await checkExample(
+		example,
+		(step) =>
+			console.error(`${Math.round(performance.now() / 1000)}s  ok  ${step}`),
+		whenInterrupted(),
 	);
 	console.log(
 		JSON.stringify(
@@ -104,14 +119,19 @@ export async function runCommand<Store>(example: DeveloperExample<Store>) {
 		if (action) await action(example);
 		else await start(example, values.store ?? example.stores.standard);
 	} catch (error) {
+		process.exitCode = 1;
+		if (error instanceof Interrupted) {
+			console.error("Stopped early. Deleted what the check made.");
+			return;
+		}
 		if (
 			!(error instanceof StoreRefused) &&
 			!(error instanceof PortInUse) &&
 			!(error instanceof DockerFailed) &&
+			!(error instanceof StoreNotReady) &&
 			!(error instanceof TypeError)
 		)
 			throw error;
 		console.error(error.message);
-		process.exitCode = 1;
 	}
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chooseStore, StoreRefused } from "./choose-store.js";
 import { askInOrder, type DeveloperExample, runOffline } from "./example.js";
-import { localStore } from "./local-store.js";
+import { checkPlace, localStore } from "./local-store.js";
 import { serveApi } from "./serve.js";
 
 type Report = (step: string) => void;
@@ -9,23 +9,21 @@ type Report = (step: string) => void;
 export async function checkExample<Store>(
 	example: DeveloperExample<Store>,
 	report: Report,
+	signal: AbortSignal,
 ) {
 	const steps: string[] = [];
 	const done = (step: string) => {
 		steps.push(step);
 		report(step);
+		signal.throwIfAborted();
 	};
 	const { answers: expected } = await runOffline(example);
-	const place = {
-		name: `hobo-${example.id}-check`,
-		port: example.storePort + 10,
-	};
-	const local = localStore(example, place);
+	const local = localStore(example, checkPlace(example));
 	await local.remove();
 	assert.deepEqual(await local.leftovers(), []);
 
 	const session = async () => {
-		const opened = await local.start();
+		const opened = await local.start(signal);
 		const site = await serveApi(example.api(opened.store), 0);
 		return {
 			software: opened.software,
@@ -59,7 +57,7 @@ export async function checkExample<Store>(
 			const [stopped] = await api.ask([example.kept]);
 			assert.equal(stopped?.result, '503 {"error":"store-unavailable"}');
 			done("stopped store: answers 503");
-			const again = await local.start();
+			const again = await local.start(signal);
 			await again.close();
 			assert.deepEqual(await api.ask([example.kept]), kept);
 			done("stopped store: recovers when the store starts again");
@@ -86,6 +84,9 @@ export async function checkExample<Store>(
 			done("after reset: gives the same answers again");
 		}
 		return { software: [software], steps };
+	} catch (error) {
+		signal.throwIfAborted();
+		throw error;
 	} finally {
 		await local.remove();
 		assert.deepEqual(await local.leftovers(), []);

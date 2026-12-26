@@ -528,7 +528,8 @@ provider deletes it.
 <summary>Provider limits and dates</summary>
 
 - [Cloudflare](https://developers.cloudflare.com/workers/platform/claim-deployments/)
-  gives you 60 minutes to claim a temporary account.
+  deletes a temporary account that you don’t claim within 60 minutes (read
+  2026-12-26).
 - [Neon](https://neon.com/docs/reference/claimable-neon) deletes an unclaimed
   database after 72 hours. It holds up to 100 MB and allows 1 GB of transfer.
   Read on 2026-12-26.

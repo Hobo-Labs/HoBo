@@ -81,7 +81,9 @@ export type OwnershipTerm = {
 	readonly recipe: string;
 	readonly provider: string;
 	readonly claimWithinMinutes: number;
-	readonly unclaimed: (typeof STANDARD_RECIPE_TERMS)[number]["yards"][number]["lease"]["cleanupPolicy"];
+	readonly unclaimed:
+		| (typeof STANDARD_RECIPE_TERMS)[number]["yards"][number]["lease"]["cleanupPolicy"]
+		| "provider-deletes";
 };
 export type CatalogApp = Omit<ParsedAppListing, "targets" | "developer"> & {
 	readonly targets: readonly CatalogTarget[];
@@ -158,15 +160,18 @@ const claimWindowMinutes: ReadonlyMap<string, number> = new Map([
 const ownershipTerms = (recipes: readonly string[]): OwnershipTerm[] =>
 	STANDARD_RECIPE_TERMS.filter(({ id }) => recipes.includes(id)).flatMap(
 		({ id, yards }) =>
-			yards.map(({ providerId, lease }) => ({
-				recipe: id,
-				provider: providerId,
-				claimWithinMinutes: Math.min(
-					lease.claimByMsFromStart / 60_000,
-					claimWindowMinutes.get(providerId) ?? Number.POSITIVE_INFINITY,
-				),
-				unclaimed: lease.cleanupPolicy,
-			})),
+			yards.map(({ providerId, lease }) => {
+				const leaseMinutes = lease.claimByMsFromStart / 60_000;
+				const providerMinutes =
+					claimWindowMinutes.get(providerId) ?? leaseMinutes;
+				const providerFirst = providerMinutes < leaseMinutes;
+				return {
+					recipe: id,
+					provider: providerId,
+					claimWithinMinutes: providerFirst ? providerMinutes : leaseMinutes,
+					unclaimed: providerFirst ? "provider-deletes" : lease.cleanupPolicy,
+				};
+			}),
 	);
 
 function parseTargets(

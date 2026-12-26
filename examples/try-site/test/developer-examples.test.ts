@@ -123,7 +123,10 @@ function describeExample<Store>(example: DeveloperExample<Store>) {
 					recipe: example.recipe,
 					provider: providerId,
 					claimWithinMinutes: providerId === "cloudflare" ? 60 : 24 * 60,
-					unclaimed: lease.cleanupPolicy,
+					unclaimed:
+						providerId === "cloudflare"
+							? "provider-deletes"
+							: lease.cleanupPolicy,
 				})),
 			);
 		});
