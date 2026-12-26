@@ -36,6 +36,7 @@ export interface SecretsPort {
 	 * refuses a store without it rather than emulating it with read-then-put.
 	 */
 	createOnly?(name: string, value: string): Promise<SecretsCreateOnlyResult>;
+	proveWritable?(names: readonly string[]): Promise<void>;
 }
 
 /** The outcome of `SecretsPort.createOnly`. */
