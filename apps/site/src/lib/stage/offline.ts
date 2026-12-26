@@ -27,9 +27,7 @@ async function saveOffline() {
 		el.remove();
 	for (const link of page.querySelectorAll<HTMLAnchorElement>('a[href^="/"]'))
 		link.href = new URL(link.pathname, location.origin).href;
-	const styles = Array.from(
-		page.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
-	);
+	const styles = Array.from(page.querySelectorAll("style"));
 	const assets = Array.from(
 		page.querySelectorAll<HTMLImageElement | HTMLScriptElement>(
 			"img[src],script[src]",
@@ -39,15 +37,13 @@ async function saveOffline() {
 		...assets.map(async (el) => {
 			el.src = await embed(el.src);
 		}),
-		...styles.map(async (link) => {
-			let css = await (await read(link.href)).text();
+		...styles.map(async (style) => {
+			let css = style.textContent ?? "";
 			const paths = new Set(
 				Array.from(css.matchAll(/url\(["']?(\/[^"')]+)["']?\)/g), (m) => m[1]),
 			);
 			for (const path of paths) css = css.replaceAll(path, await embed(path));
-			const style = page.createElement("style");
 			style.textContent = css;
-			link.replaceWith(style);
 		}),
 	]);
 	const icon = page.querySelector<HTMLLinkElement>('link[rel="icon"]');

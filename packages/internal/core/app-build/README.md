@@ -11,6 +11,11 @@ The commands package owns argument parsing, exit codes, remediation and
 deployment handoff. Its loader uses the same project path checks and source
 snapshots as the build engine. Codegen owns the compiler and generated tree.
 
+Adjacent container services build in groups of up to four in sorted service
+order. Each group
+finishes before the next service starts. If any build fails, the first
+error in service order wins and the previous generated tree stays intact.
+
 Container services use gzip level 4 for OCI export through Docker Buildx or
 `buildctl`. Both rewrite timestamps using the source date epoch. The build
 checks layer digests and uncompressed diff IDs before accepting an archive.

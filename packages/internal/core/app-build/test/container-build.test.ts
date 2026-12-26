@@ -101,6 +101,47 @@ async function archiveFixture(root: string, mode: LayerCase): Promise<Buffer> {
 }
 
 describe("executable container artifact boundary", () => {
+	it("drains a failed container batch in service order before starting more work", async () => {
+		const root = await mkdtemp(join(tmpdir(), "hobo-build-pair-"));
+		const services = ["e", "d", "c", "b", "a"].map((name) => ({
+			name,
+			language: "python",
+			runtime: "container" as const,
+			sourceRoot: name,
+			entrypoint: `${name}/app.py`,
+		}));
+		const steps: string[] = [];
+		try {
+			await writeBuildFixtureProject(root, { services });
+			await runCodegen({ projectRoot: root, check: false });
+			await expect(
+				runBuild({
+					json: true,
+					projectRoot: root,
+					targetRuntime: "container",
+					sourceDateEpoch: parseSourceDateEpoch("0"),
+					containerBuild: async ({ service }) => {
+						steps.push(service.name);
+						if (service.name === "a") await Promise.resolve();
+						steps.push(`end-${service.name}`);
+						throw new Error(`failed-${service.name}`);
+					},
+				}),
+			).rejects.toThrow("failed-a");
+			expect(steps).toEqual([
+				"a",
+				"b",
+				"end-b",
+				"c",
+				"end-c",
+				"d",
+				"end-d",
+				"end-a",
+			]);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
 	it.each([
 		["single", null],
 		["shared", null],

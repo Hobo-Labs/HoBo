@@ -30,6 +30,7 @@ import {
 	CliError,
 	type CommandModule,
 	type CommandResult,
+	compileProjectManifest,
 	componentHostExecution,
 	createPlanCommand,
 	createUpCommand,
@@ -41,7 +42,14 @@ import {
 	withExecution,
 	type YardRuntime,
 } from "@hobo/commands";
-import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
+import {
+	collectStream,
+	manifestHostingPolicy,
+	releasedApplicationNames,
+	releaseRefusals,
+	releaseRejection,
+} from "@hobo/control-plane";
+import type { EventStore } from "@hobo/core";
 import {
 	type ComponentHostKind,
 	DEFAULT_BARE_METAL_YARD_NAME,
@@ -109,6 +117,12 @@ import {
 	resolveLocalContainerSecrets,
 } from "./local-containers.js";
 import {
+	compiledFileNotice,
+	refuseMissingSource,
+	resourceList,
+	sourceResources,
+} from "./local-definition.js";
+import {
 	hasRunningWorker,
 	LocalDeploymentUnhealthy,
 	localDeploymentLease,
@@ -150,6 +164,7 @@ import {
 	otherTenantRemediation,
 	yardDeployStanding,
 } from "./project-ownership.js";
+import { releaseUnchecked } from "./release-operations.js";
 import {
 	inspectStaticSite,
 	outputSelectionRefusal,
@@ -178,6 +193,58 @@ async function loadApprovedBindleDefinition(projectDir: string) {
 	return loadBindleDefinition(projectDir, {
 		importModule: importApprovedBindleModule,
 	});
+}
+
+const NO_RELEASES: Pick<EventStore, "read"> = {
+	async *read() {},
+};
+
+async function refuseUncheckedRelease(
+	store: Pick<EventStore, "read">,
+	artifact: Awaited<ReturnType<typeof loadProjectManifest>>,
+	projectDir: string,
+	tenant: string | undefined,
+	now: () => number,
+): Promise<CommandResult | undefined> {
+	const deploymentId = deploymentIdFor(projectDir);
+	const bindles = [artifact, await compileProjectManifest(projectDir)].filter(
+		(bindle) => bindle !== null,
+	);
+	const refusals = await Promise.all(
+		bindles.map((bindle) =>
+			releaseRefusals(store, {
+				bindle,
+				deploymentId,
+				tenant: tenant ?? "local",
+				history: [],
+				serving: false,
+				nowMs: now(),
+				providers: async () => [],
+			}),
+		),
+	);
+	const undeclared =
+		bindles.length === 0 && (await releasedApplicationNames(store)).length > 0;
+	const { reason, remediations } = undeclared
+		? releaseUnchecked(deploymentId, "declaration-missing")
+		: releaseRejection(
+				deploymentId,
+				refusals.find((found) => found.length > 0) ?? [],
+			);
+	if (remediations.length === 0) return undefined;
+	return {
+		ok: false,
+		status: "rejected",
+		code: "HOBO_PLAN_REJECTED",
+		message: `hobo up rejected: ${reason}`,
+		remediation: [
+			"A remote broker receives only the name of a Bindle, so it cannot check this one. Deploy without --broker, on the host that holds the release record.",
+			...remediations.map(
+				(item) => `${item.resource} (${item.code}): ${item.remediation}`,
+			),
+		],
+		data: { command: "up", deploymentId, reason, remediations },
+	};
 }
 
 export interface BrokerAwareUpCommandDeps {
@@ -459,6 +526,9 @@ export function createBrokerAwareUpCommand(
 					const definition = site
 						? { name: staticSiteName(projectDir) }
 						: await loadBindleDefinition(projectDir);
+					const notice = site
+						? undefined
+						: await compiledFileNotice(projectDir);
 					if (
 						flags.rotateAccess &&
 						!(
@@ -478,26 +548,28 @@ export function createBrokerAwareUpCommand(
 					if (!(await localInputsCurrent())) return refuseChangedInputs();
 					if (budgetRequiredNow()) return refuseBudgetFallback();
 					return definition === null
-						? {
-								ok: false,
-								status: "no_bindle",
-								code: "HOBO_UP_NO_BINDLE",
-								message: `hobo up --what-if: no loadable bindle in ${projectDir}`,
-								data: { command: "up", whatIf: true, projectDir },
-							}
+						? refuseMissingSource(projectDir, true)
 						: {
 								ok: true,
 								status: "ok",
 								code: "HOBO_OK",
 								message: site
 									? `Would serve ${site.summary.files} files (${site.summary.bytes} bytes) on the local Yard at a loopback URL. Run hobo up with the same --cwd to start.`
-									: `hobo up --what-if would place bindle ${definition.name} on the local Yard${flags.rotateAccess ? " and replace its access credential" : ""}`,
+									: [
+											`hobo up --what-if would place bindle ${definition.name} on the local Yard${flags.rotateAccess ? " and replace its access credential" : ""}${"resources" in definition ? resourceList(definition) : ""}`,
+											notice,
+										]
+											.filter(Boolean)
+											.join("\n"),
 								data: {
 									command: "up",
 									whatIf: true,
 									mode: "local",
 									projectDir,
 									bindle: definition.name,
+									...("resources" in definition && {
+										resources: sourceResources(definition),
+									}),
 									...("resources" in definition &&
 										bindleRuntimes(definition).includes("oci") && {
 											componentHost: "oci",
@@ -612,20 +684,11 @@ export function createBrokerAwareUpCommand(
 						: await loadBindleDefinition(projectDir);
 					if (!(await localInputsCurrent())) return refuseChangedInputs();
 					if (budgetRequiredNow()) return refuseBudgetFallback();
-					if (definition === null) {
-						return {
-							ok: false,
-							status: "no_bindle",
-							code: "HOBO_UP_NO_BINDLE",
-							message: `hobo up: no loadable bindle in ${projectDir}`,
-							remediation: [
-								"Add src/bindle.ts (or dist/bindle.js) exporting a default bindle.",
-								"Or hobo.bindle.json for the local Yard event-sourced lane.",
-								"See examples/hello-bindle for the minimal shape.",
-							],
-							data: { command: "up", projectDir, mode: "local" },
-						};
-					}
+					if (definition === null)
+						return refuseMissingSource(projectDir, false);
+					const notice = site
+						? undefined
+						: await compiledFileNotice(projectDir);
 					if (!localInputsHash) return refuseChangedInputs();
 					const result = await runLocalUp({
 						projectDir,
@@ -656,9 +719,15 @@ export function createBrokerAwareUpCommand(
 							return refuseOtherOwner();
 						throw error;
 					});
-					return signOutWarning
-						? { ...result, data: { ...result.data, warning: signOutWarning } }
-						: result;
+					return {
+						...result,
+						message: [result.message, result.ok && notice]
+							.filter(Boolean)
+							.join("\n"),
+						...(signOutWarning && {
+							data: { ...result.data, warning: signOutWarning },
+						}),
+					};
 				}
 
 				const definition = await loadBindleDefinition(projectDir);
@@ -675,6 +744,15 @@ export function createBrokerAwareUpCommand(
 						data: { command: "up", projectDir },
 					};
 				}
+
+				const unchecked = await refuseUncheckedRelease(
+					deps.ownershipStore ?? NO_RELEASES,
+					financialManifest,
+					projectDir,
+					readTenant(env),
+					deps.now ?? Date.now,
+				);
+				if (unchecked) return unchecked;
 
 				// Remote path
 				emitProgress(

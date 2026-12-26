@@ -5,7 +5,6 @@ import {
 	resolveAuthContext,
 	scopeAuthorizesCapability,
 } from "@hobo/mcp";
-import { createAccessCommand } from "./access-command.js";
 import type { OperationsHost } from "./operations.js";
 export type OperationResolver = (
 	auth: AuthContext,
@@ -14,6 +13,7 @@ export function operationBinding(resolve: OperationResolver) {
 	return async (auth: AuthContext) => {
 		const bound = await resolve(auth);
 		if (!bound || !sameAccount(bound, auth)) return;
+		const { createAccessCommand } = await import("./access-command.js");
 		return createAccessCommand({ operations: bound });
 	};
 }

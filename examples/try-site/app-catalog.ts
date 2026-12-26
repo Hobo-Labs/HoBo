@@ -1,9 +1,18 @@
+import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { STANDARD_RECIPE_TERMS } from "@hobo/cloud-defaults/deployment-recipes";
 import { CueConstraintError, type CueViolation } from "@hobo/core/cue";
-import type { ParsedExecutionEvidence } from "@hobo/core/execution-evidence";
-import { parseExecutionEvidence } from "@hobo/core/execution-evidence-schemas";
+import {
+	type ParsedExecutionEvidence,
+	type ParsedTestRun,
+	type RunSubject,
+	verifiedLiveRun,
+} from "@hobo/core/execution-evidence";
+import {
+	checkTestRun,
+	parseExecutionEvidence,
+} from "@hobo/core/execution-evidence-schemas";
 import {
 	isJsonArray,
 	isJsonObject,
@@ -28,6 +37,7 @@ import {
 
 const LISTING_VERSION = "hobo.app-listing/v1";
 const LISTINGS = "examples/try-site/listings";
+const RUNS = "examples/try-site/test-runs";
 const credentialPatterns = [
 	PREFIXED_ACCESS_TOKEN,
 	DATABASE_CREDENTIAL_URL,
@@ -44,6 +54,11 @@ const recipeIds: ReadonlySet<string> = new Set(
 
 export type ListingSource = { readonly file: string; readonly text: string };
 export type ReadDocument = (file: string) => Promise<string | undefined>;
+export type DigestSource = (file: string) => Promise<string | undefined>;
+export type RecordedRuns = {
+	readonly runs: readonly ListingSource[];
+	readonly digestSource: DigestSource;
+};
 export type CatalogProblem = {
 	readonly file: string;
 	readonly path: string;
@@ -55,6 +70,8 @@ export type CatalogTarget = Omit<
 > & {
 	readonly evidence: ParsedExecutionEvidence;
 	readonly deploy: boolean;
+	readonly version?: string;
+	readonly run?: ParsedTestRun;
 };
 export type CatalogApp = Omit<ParsedAppListing, "targets"> & {
 	readonly targets: readonly CatalogTarget[];
@@ -121,8 +138,18 @@ function reportRepeats(
 	}
 }
 
-function parseTargets(listing: ParsedAppListing, report: Report) {
+function parseTargets(
+	listing: ParsedAppListing,
+	report: Report,
+): CatalogTarget[] {
 	return listing.targets.flatMap((target, index) => {
+		if (target.evidence.run !== undefined) {
+			report(
+				`/targets/${index}/evidence/run`,
+				`comes from a recorded run in ${RUNS}; remove it here`,
+			);
+			return [];
+		}
 		try {
 			const evidence = parseExecutionEvidence(target.evidence);
 			const deploy =
@@ -193,6 +220,13 @@ const explain = ({ keyword, message }: CueViolation) =>
 		? "has a form this field doesn’t allow; see examples/try-site/data-models/app_catalog.cue"
 		: message;
 
+const explainRun = ({ path: at, keyword, message }: CueViolation) => {
+	if (keyword !== "pattern") return message;
+	return at.startsWith("/artifacts/")
+		? "needs a resolved digest, as in name@sha256:…"
+		: "has a form a public run record doesn’t allow; see #TestRun in packages/internal/core/kernel/data-models/execution_evidence.cue";
+};
+
 function reportVariant(
 	value: JsonValue | undefined,
 	checks: VariantChecks,
@@ -209,17 +243,30 @@ function reportVariant(
 			report(at + violation.path, explain(violation));
 }
 
-function parseListing(
-	text: string,
-	report: Report,
-): ParsedAppListing | undefined {
-	let value: JsonValue;
+function parseJson(text: string, report: Report): JsonValue | undefined {
 	try {
-		value = JSON.parse(text);
+		return JSON.parse(text);
 	} catch {
 		report("", "is not valid JSON");
 		return undefined;
 	}
+}
+
+function hasSecrets(value: JsonValue, report: Report): boolean {
+	let leaked = false;
+	reportSecrets(value, "", (at, message) => {
+		leaked = true;
+		report(at, message);
+	});
+	return leaked;
+}
+
+function parseListing(
+	text: string,
+	report: Report,
+): ParsedAppListing | undefined {
+	const value = parseJson(text, report);
+	if (value === undefined) return undefined;
 	if (!isJsonObject(value) || value.schemaVersion !== LISTING_VERSION) {
 		report(
 			"/schemaVersion",
@@ -227,12 +274,7 @@ function parseListing(
 		);
 		return undefined;
 	}
-	let leaked = false;
-	reportSecrets(value, "", (at, message) => {
-		leaked = true;
-		report(at, message);
-	});
-	if (leaked) return undefined;
+	if (hasSecrets(value, report)) return undefined;
 	const checked = checkAppListing(value);
 	if (checked.ok) return checked.value;
 	const inside = ({ path: at }: CueViolation, field: string) =>
@@ -248,12 +290,88 @@ function parseListing(
 	return undefined;
 }
 
+function parseRun(text: string, report: Report): ParsedTestRun | undefined {
+	const value = parseJson(text, report);
+	if (value === undefined || hasSecrets(value, report)) return undefined;
+	const checked = checkTestRun(value);
+	if (checked.ok) return checked.value;
+	for (const violation of checked.violations)
+		report(violation.path, explainRun(violation));
+	return undefined;
+}
+
+export const runFile = (app: string, target: string) =>
+	`${RUNS}/${app}.${target}.json`;
+
+const sha256 = (value: string | Uint8Array) =>
+	createHash("sha256").update(value).digest("hex");
+
+async function targetVersion(
+	source: NonNullable<CatalogTarget["source"]>,
+	digestSource: DigestSource,
+	report: (index: number, message: string) => void,
+): Promise<string | undefined> {
+	const digests = await Promise.all(source.map(digestSource));
+	for (const [index, digest] of digests.entries())
+		if (digest === undefined)
+			report(index, `names no file in the repository: ${source[index]}`);
+	const files = source.map((file, index) => `${digests[index]}  ${file}\n`);
+	return digests.includes(undefined)
+		? undefined
+		: `sha256:${sha256(files.sort().join(""))}`;
+}
+
+async function withRuns(
+	{ file, app }: ListedApp,
+	runs: ReadonlyMap<string, ParsedTestRun>,
+	digestSource: DigestSource,
+	report: (file: string, path: string, message: string) => void,
+): Promise<CatalogApp> {
+	const targets = await Promise.all(
+		app.targets.map(async (target, index): Promise<CatalogTarget> => {
+			const version =
+				target.source &&
+				(await targetVersion(target.source, digestSource, (at, message) =>
+					report(file, `/targets/${index}/source/${at}`, message),
+				));
+			const name = runFile(app.id, target.id);
+			const run = runs.get(name);
+			if (run && !target.source)
+				report(name, "", `needs a source list on this target in ${file}`);
+			if (run && run.target !== target.id)
+				report(name, "/target", `ran on another target than ${target.id}`);
+			if (run && run.mode !== target.evidence.mode)
+				report(
+					name,
+					"/mode",
+					`is ${run.mode}, but ${file} lists this target as ${target.evidence.mode}`,
+				);
+			if (version === undefined) return target;
+			const { mode, availability } = target.evidence;
+			const subject: RunSubject = { mode, target: target.id, version };
+			const live = verifiedLiveRun(run, subject);
+			return {
+				...target,
+				version,
+				...(run && { run }),
+				...(live && {
+					evidence: parseExecutionEvidence({ mode, availability, run: live }),
+				}),
+			};
+		}),
+	);
+	return { ...app, targets };
+}
+
+type ListedApp = { readonly file: string; readonly app: CatalogApp };
+
 export async function buildAppCatalog(
 	sources: readonly ListingSource[],
 	readDocument: ReadDocument,
+	recorded: RecordedRuns,
 ): Promise<AppCatalog> {
 	const problems: CatalogProblem[] = [];
-	const listed: { readonly file: string; readonly app: CatalogApp }[] = [];
+	const listed: ListedApp[] = [];
 	for (const { file, text } of sources) {
 		const report: Report = (at, message) =>
 			problems.push({ file, path: at, message });
@@ -281,27 +399,67 @@ export async function buildAppCatalog(
 	};
 	reportShared("/id", ({ id }) => id);
 	reportShared("/page/anchor", ({ page }) => page.anchor);
+	const report = (file: string, at: string, message: string) => {
+		problems.push({ file, path: at, message });
+	};
+	const targetFiles = new Set(
+		listed.flatMap(({ app }) =>
+			app.targets.map((target) => runFile(app.id, target.id)),
+		),
+	);
+	const runs = new Map<string, ParsedTestRun>();
+	for (const { file, text } of recorded.runs) {
+		if (problems.length === 0 && !targetFiles.has(file))
+			report(file, "", "names no app and target in the listings");
+		const run = parseRun(text, (at, message) => report(file, at, message));
+		if (run) runs.set(file, run);
+	}
+	const apps = await Promise.all(
+		listed.map((entry) => withRuns(entry, runs, recorded.digestSource, report)),
+	);
 	if (problems.length > 0) throw new AppCatalogError(problems);
 	return {
 		schemaVersion: "hobo.app-catalog/v1",
-		apps: listed
-			.map(({ app }) => app)
-			.sort((a, b) => a.page.order - b.page.order || (a.id < b.id ? -1 : 1)),
+		apps: apps.sort(
+			(a, b) => a.page.order - b.page.order || (a.id < b.id ? -1 : 1),
+		),
 	};
 }
 
-export async function loadAppCatalog(repoRoot: string): Promise<AppCatalog> {
-	const directory = path.join(repoRoot, LISTINGS);
-	const files = (await readdir(directory))
-		.filter((file) => file.endsWith(".json"))
-		.sort();
-	const sources = await Promise.all(
+async function readJsonFiles(
+	repoRoot: string,
+	directory: string,
+): Promise<ListingSource[]> {
+	const names = await readdir(path.join(repoRoot, directory)).catch(
+		(error: NodeJS.ErrnoException) => {
+			if (error.code === "ENOENT") return [];
+			throw error;
+		},
+	);
+	const files = names.filter((file) => file.endsWith(".json")).sort();
+	return Promise.all(
 		files.map(async (file) => ({
-			file: `${LISTINGS}/${file}`,
-			text: await readFile(path.join(directory, file), "utf8"),
+			file: `${directory}/${file}`,
+			text: await readFile(path.join(repoRoot, directory, file), "utf8"),
 		})),
 	);
-	return buildAppCatalog(sources, (file) =>
-		readFile(path.join(repoRoot, file), "utf8").catch(() => undefined),
+}
+
+const digestFile = (file: string) =>
+	readFile(file).then(sha256, () => undefined);
+
+export async function loadAppCatalog(repoRoot: string): Promise<AppCatalog> {
+	const [listings, runs] = await Promise.all([
+		readJsonFiles(repoRoot, LISTINGS),
+		readJsonFiles(repoRoot, RUNS),
+	]);
+	return buildAppCatalog(
+		listings,
+		(file) =>
+			readFile(path.join(repoRoot, file), "utf8").catch(() => undefined),
+		{
+			runs,
+			digestSource: (file) => digestFile(path.join(repoRoot, file)),
+		},
 	);
 }

@@ -211,6 +211,7 @@ export const SERVE_SUBCOMMANDS = table({
 		control: [],
 		console: ["config"],
 		cd: ["simulate", "yard"],
+		hosting: [],
 	},
 	defaultSubcommand: "control",
 });

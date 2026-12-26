@@ -1,3 +1,4 @@
+import type { CredentialResolver } from "@hobo/cd-core";
 import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
 import type { OwnerChannel } from "@hobo/ci";
 import {
@@ -20,6 +21,7 @@ import {
 import type { ParsedInfisicalBinding } from "@hobo/secrets-infisical";
 import { capability } from "@hobo-labs/core";
 import { z } from "zod";
+import { readRelayDeployToken } from "./ci-relay-deploy-credential.js";
 import type { RelayPlacement } from "./ci-relay-yard.js";
 import type { SecretStoreBindingStore } from "./ci-secret-store.js";
 import { type JsonObject, parseJsonObject } from "./json.js";
@@ -40,11 +42,16 @@ const Answer = z.object({
 	action: z.literal("accept"),
 	content: z.record(z.string(), z.string()),
 });
+type RelayRefusal = CommandResult & {
+	ok: false;
+	code: string;
+	message: string;
+};
 function reject(
 	code: string,
 	message: string,
 	gaps?: RelayConfigGaps,
-): CommandResult {
+): RelayRefusal {
 	return {
 		ok: false,
 		status: "rejected",
@@ -56,7 +63,7 @@ function reject(
 	};
 }
 
-function handOverRequired(error: RelaySetupWriteError): CommandResult {
+function handOverRequired(error: RelaySetupWriteError): RelayRefusal {
 	return reject(
 		"HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN",
 		`${error.remedy} ${error.written.length === 0 ? "HoBo wrote nothing" : `HoBo wrote ${error.written.join(", ")} before this`}; run the command again after the change.`,
@@ -162,7 +169,7 @@ async function complete(
 	binding: ParsedInfisicalBinding,
 	gaps: RelayConfigGaps,
 	inspect: (proposed?: ReadonlyMap<string, string>) => Promise<RelayConfigGaps>,
-): Promise<CommandResult | undefined> {
+): Promise<RelayRefusal | undefined> {
 	const owner = input.owner;
 	const settings = owner?.storeSettings;
 	if (
@@ -301,7 +308,7 @@ export async function bitwardenProductionOrigin(
 
 export async function relayPreflight(
 	input: RelayPreflight,
-): Promise<CommandResult | undefined> {
+): Promise<RelayRefusal | undefined> {
 	const { placement, store, text } = input;
 	const origin = placement.productionOrigin;
 	if (
@@ -376,6 +383,7 @@ export async function checkRelayDeployment(
 	ownerEntries: () =>
 		| import("./owner-store-session.js").OwnerStoreEntries
 		| undefined,
+	ownerCredentials?: () => CredentialResolver | undefined,
 ) {
 	const definition = await loadBindleDefinition(cwd);
 	if (definition?.name !== HOBO_CI_COMPONENTS.relay.bindle) return;
@@ -409,7 +417,15 @@ export async function checkRelayDeployment(
 				binding ? "bitwardenRelayJunction" : undefined,
 			),
 		);
-		return await relayPreflight({ placement, store, text });
+		const blocked = await relayPreflight({ placement, store, text });
+		if (blocked) return blocked;
+		const resolver = ownerCredentials?.();
+		const credential = await readRelayDeployToken(
+			resolver ? { ownerCredentials: resolver } : {},
+		);
+		return credential.ok
+			? undefined
+			: reject(credential.code, credential.message);
 	} catch (error) {
 		if (error instanceof SecretStoreBindingRefusal)
 			return reject(error.code, error.message);

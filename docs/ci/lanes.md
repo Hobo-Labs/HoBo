@@ -451,7 +451,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   prebuild fetches a digest-pinned BusyBox layer through the registry API.
   It adds `@hobo/schema-tools` when an affected package’s build, check or test
   script runs it, as a `test:schema` script does;
-  a whole-workspace affected plan keeps the full install. Two workspaces that
+  a whole-workspace affected plan keeps the full install. The typecheck-dependents
+  group installs the packages it type-checks and the packages they build first. Two workspaces that
   share a directory or a package name stop the planner with a
   `DuplicateKeyConflict` instead of the later one replacing the earlier one.
   Unrecognized install

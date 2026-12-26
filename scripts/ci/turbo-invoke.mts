@@ -22,6 +22,8 @@ export function turboCacheEmpty(env: NodeJS.ProcessEnv = process.env): boolean {
 	);
 }
 
+export const NO_TASK_CACHE = "local:,remote:";
+
 export type TurboInvoke = Readonly<{
 	command: string;
 	prefix: readonly string[];

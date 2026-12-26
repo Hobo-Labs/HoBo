@@ -74,6 +74,19 @@ takes only a parsed record. `parseExecutionEvidence` and
 loading the validators. Dated vendor facts keep the separate 90-day window in
 `@hobo/manifest-profiles`.
 
+A `#TestRun` in the same file records one test of one version of an app on one
+target. It holds the revision, artifacts by digest, measured resources and a
+verdict for each of `probe`, `firstUse`, `backup`, `restore` and `teardown`:
+`passed`, `failed`, `never-run` or `not-applicable`. `runStatus(run, subject,
+nowMs)` compares it with the target, mode and version you ask about. A run of
+another target or mode reads as `never-run`, and a run of another version as
+`other-version`. A run passes only when the probe, the first use and the
+teardown passed and no step failed, so a server that only answered its health
+check reads as `unverified`. So does a run that names no artifact. A pass turns
+`stale` after 30 days.
+`verifiedLiveRun` turns a passing live run with a URL into the `run` that
+`live-verified` needs, and returns nothing for any other run.
+
 The `@hobo/core/reserved-headers` entrypoint is the one strip for headers
 that carry HoBo's own authority or configuration. `#ReservedHeaderName` in
 `data-models/reserved_header.cue` lists them: every `x-hobo-*` and
