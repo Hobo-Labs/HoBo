@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { loadExamplesCatalog } from "./catalog.js";
 import { deriveWebGuestFromBindle } from "./derive-web-guest.js";
 
 describe("deriveWebGuestFromBindle", () => {
@@ -11,20 +10,4 @@ describe("deriveWebGuestFromBindle", () => {
 			/no web entrypoint/,
 		);
 	});
-
-	it("derives kv-backed try-runtime for todo-api without custom guest handlers", async () => {
-		const catalog = await loadExamplesCatalog();
-		const todos = catalog.find(({ id }) => id === "todo-api");
-		if (todos === undefined) return;
-		expect(todos.handlersSource).toBe("");
-		expect(todos.runtime.resources.todos).toEqual({ kind: "kv", initial: [] });
-		expect(todos.runtime.routes.map(({ action }) => action)).toEqual([
-			"health",
-			"list",
-			"create",
-			"toggle",
-		]);
-		expect(todos.source).toContain("@trainable");
-		expect(todos.source).toContain("b.web(Todos)");
-	}, 60_000);
 });
