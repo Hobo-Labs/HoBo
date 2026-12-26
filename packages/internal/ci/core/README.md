@@ -599,12 +599,14 @@ support plans. A sandbox job is metered by how long its guest ran, in whole
 seconds. A caller with its own reservation store uses `admitCiCompute` and
 `finishCiCompute` directly.
 
-A sandbox job also uses egress. `reserve` asks for the job's egress allowance as
-`resource.egress` in GB of 1,000,000,000 bytes, and `settle` meters the bytes the
+A sandbox job also uses egress. `reserve` asks for the most the job's guest
+may send, its egress limit plus the network headroom, as `resource.egress` in GB
+of 1,000,000,000 bytes, and `settle` meters the bytes the
 provider reported for the stopped session under `<reservation ID>:egress`. A plan
 without a `resource.egress` meter therefore refuses a sandbox job that may send
 data, before the job can produce usage that no invoice can price. Bytes that a
 sandbox proxy counts are not added, because the provider's figure includes them.
+Subscribe a tenant to a plan with both meters before its first sandbox job.
 
 ### The plan endpoint
 
@@ -630,7 +632,8 @@ ledger. A ledger failure is HTTP 503 and reaches `onFailure`.
 call waits at most 5 seconds. Any answer other than a valid decision is a
 `CiPlanUnavailableError`, never a permission to start work. After a failed
 `admit` the client does not ask again for that tenant for 30 seconds, so the
-caller can go on to other tenants. The client keeps no usage: a caller must hold
+caller can go on to other tenants. HTTP 400 or 413 refuses that one request and
+pauses nothing. `origin` must be HTTPS, or HTTP on this machine. The client keeps no usage: a caller must hold
 a settlement until `settle` returns.
 
 The root entrypoint and scheduler target Node. Cloudflare Workers import the

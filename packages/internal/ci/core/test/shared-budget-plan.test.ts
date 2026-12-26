@@ -16,8 +16,8 @@ import {
 } from "@hobo/economics-broker";
 import { afterEach, expect, it, vi } from "vitest";
 import {
-	SandboxAllowanceSchema,
 	SandboxMeasuredUsageSchema,
+	SandboxPricingSchema,
 } from "../src/_generated/ci_pb.js";
 import {
 	ciReservationId,
@@ -189,8 +189,9 @@ it("asks the plan for the egress a sandbox job may use", async () => {
 		reason: "no egress",
 	}));
 	const row = lease();
-	row.sandboxReservedAllowance = create(SandboxAllowanceSchema, {
-		egressBytes: 2_000_000_000,
+	row.sandboxPricing = create(SandboxPricingSchema, {
+		maxEgressBytes: 1_900_000_000,
+		networkHeadroomBytes: 100_000_000,
 	});
 	await admitCiCompute(
 		{
@@ -231,6 +232,28 @@ it("returns the plan reservation when the budget refuses the job", async () => {
 	const { hooks, admitted, released } = planned({}, 10);
 	await expect(hooks.reserve(lease())).rejects.toThrow();
 	expect(admitted).toHaveLength(1);
+	expect(released).toHaveLength(1);
+});
+
+it.each([
+	["the reply to its first request was lost", new Error("no answer")],
+	["a repeated request finds it and the budget refuses the job", undefined],
+])("returns the plan reservation when %s", async (_case, lost) => {
+	const { hooks, released } = planned(
+		{
+			admit: async () => {
+				if (lost) throw lost;
+				return {
+					verdict: "allow",
+					planId: "fixture",
+					planRevision: 1,
+					admission: "existing",
+				};
+			},
+		},
+		10,
+	);
+	await expect(hooks.reserve(lease())).rejects.toThrow(lost?.message);
 	expect(released).toHaveLength(1);
 });
 
