@@ -1470,6 +1470,9 @@ importers:
       '@hobo/cli':
         specifier: workspace:*
         version: link:../../apps/cli
+      '@hobo/cloud-defaults':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/defaults
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
@@ -1482,6 +1485,9 @@ importers:
       '@hobo/management':
         specifier: workspace:*
         version: link:../../packages/internal/core/management
+      '@hobo/manifest-recipes':
+        specifier: workspace:*
+        version: link:../../packages/internal/manifest/recipes
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../packages/internal/core/redaction
@@ -1491,6 +1497,12 @@ importers:
       '@hobo/trails':
         specifier: workspace:*
         version: link:../../packages/internal/core/trails
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/yards
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@types/node':
         specifier: 24.19.5
