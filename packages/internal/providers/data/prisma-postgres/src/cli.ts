@@ -15,7 +15,6 @@ import { PrismaProviderError } from "./errors.js";
 /**
  * Reviewed and pinned. Bumping this is a deliberate change: re-read the CLI's
  * `--json` output shape (`DatabaseResult`/`DatabaseError`) before you do.
- * Latest published version at review time (2026-08-08) was also 1.2.1.
  */
 export const PINNED_CREATE_DB_VERSION = "1.2.1";
 export const CREATE_DB_PACKAGE = "create-db";

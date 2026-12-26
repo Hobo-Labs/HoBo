@@ -91,6 +91,7 @@ export {
 } from "./executor/executor.js";
 export {
 	claimDeployment,
+	claimMachineDeployment,
 	type DeploymentClaimResult,
 	type DeploymentClaimStatus,
 	holdDeployment,
@@ -116,7 +117,6 @@ export {
 	deploymentStreamId,
 	type GatewayContext,
 	type GatewayDeps,
-	UnauthorizedCommandError,
 } from "./gateway/gateway.js";
 export type {
 	HostingReservationIdentity,
@@ -152,6 +152,7 @@ export {
 } from "./hosting-transition/model.js";
 export { type LowerOptions, lowerManifest } from "./intent.js";
 export {
+	type AccountIdentity,
 	ANONYMOUS_PRINCIPAL,
 	type CompensationContext,
 	type CompensationDeps,
@@ -174,6 +175,8 @@ export {
 	holdsDeployment,
 	iacProgramFor,
 	isConverged,
+	isMachineAccount,
+	MACHINE_ACCOUNT_PREFIX,
 	mayAccessDeployment,
 	type OrchestratorContext,
 	type OrchestratorDeps,
@@ -210,6 +213,7 @@ export {
 	runCompensation,
 	runOrchestrator,
 	samePrincipal,
+	UnauthorizedCommandError,
 } from "./orchestrator/index.js";
 export {
 	type CapabilityVerdict,

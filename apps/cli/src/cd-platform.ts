@@ -13,6 +13,7 @@ export {
 	HOST_PASS_SUBSCRIPTION,
 	HOST_PASS_SUCCEEDED,
 } from "./cd-host.js";
+export { onCallStoreCredentials } from "./cd-on-call.js";
 export type { CdReleaseOperators, CdReleaseSession } from "./cd-operators.js";
 export {
 	type OwnerJournal,

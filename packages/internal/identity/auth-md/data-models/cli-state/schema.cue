@@ -67,7 +67,7 @@ package authmdcli
 	deployments?:             [...#Ref]
 	ownedDeployments?:        [...#Ref]
 	initiation?:              #ClaimInitiationRecord & {registrationRef: ref}
-	principal?:          #ClaimedAgentPrincipalRecord & {registrationRef: ref, binding: session, preClaimScopes: scopes}
+	principal?:               #ClaimedAgentPrincipalRecord & {registrationRef: ref, binding: session, preClaimScopes: scopes}
 }
 
 // This shape is ONLY accepted for the owner-only private custody file.
@@ -91,5 +91,5 @@ package authmdcli
 	deployments?:           [...#Ref]
 	ownedDeployments?:      [...#Ref]
 	initiation?:            #StoredCliAuthMdClaimInitiationRecord & {registrationRef: ref}
-	principal?:          #ClaimedAgentPrincipalRecord & {registrationRef: ref, binding: session, preClaimScopes: scopes}
+	principal?:             #ClaimedAgentPrincipalRecord & {registrationRef: ref, binding: session, preClaimScopes: scopes}
 }

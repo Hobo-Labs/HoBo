@@ -2,7 +2,11 @@ import type { EventInput, PrincipalRef } from "@hobo/core";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { describe, expect, it } from "vitest";
 import {
+	type AccountIdentity,
 	claimDeployment,
+	claimMachineDeployment,
+	createInProcessCredentialBroker,
+	createInProcessExecutor,
 	deploy,
 	deploymentImported,
 	deploymentViewProjection,
@@ -10,7 +14,10 @@ import {
 	foldDeploymentOwnership,
 	holdDeployment,
 	holdsDeployment,
+	MACHINE_ACCOUNT_PREFIX,
 	readAccessibleDeployment,
+	runCompensation,
+	runOrchestrator,
 } from "../src/index.js";
 import { bindle, registry } from "./support/memory-gateway.js";
 import { memoryStore } from "./support/memory-store.js";
@@ -21,6 +28,7 @@ const user = (name: string): PrincipalRef => ({
 });
 const TENANT = "acme-corp";
 const deploymentId = "shop";
+const here = { issuer: "https://id.example.com", tenant: TENANT };
 
 function harness() {
 	const { store, log } = memoryStore();
@@ -264,8 +272,10 @@ describe("deployment ownership", () => {
 		).toStrictEqual({
 			owner: user("alice"),
 			holder: user("alice"),
+			holderIdentity: undefined,
 			claimed: undefined,
 			pendingClaimBy: undefined,
+			pendingClaimIdentity: undefined,
 		});
 	});
 
@@ -316,4 +326,382 @@ describe("deployment ownership", () => {
 			await h.admit(id.includes(":") ? id : `user:${id}`, "kv", h.store, "");
 		},
 	);
+});
+
+describe("accounts that share a name", () => {
+	const others: [string, AccountIdentity | undefined][] = [
+		["another tenant", { ...here, tenant: "globex" }],
+		["another issuer", { ...here, issuer: "https://other.example.com" }],
+		["no identity", undefined],
+	];
+	const as = (name: string, identity?: AccountIdentity) => ({
+		tenant: TENANT,
+		actor: user(name),
+		...(identity && { identity }),
+	});
+
+	it.each(others)("refuses the holder's name from %s", async (_, other) => {
+		const h = harness();
+		const admit = (identity?: AccountIdentity) =>
+			deploy(
+				{ store: h.store, actorHost: createInMemoryActorHost(), registry },
+				{ deploymentId, bindle: bindle("kv") },
+				as("alice", identity),
+			);
+		await admit(here);
+		await expect(admit(other)).rejects.toThrow(refused);
+		expect(
+			await holdDeployment(h.store, deploymentId, as("alice", other)),
+		).toBe("denied");
+		expect(
+			await readAccessibleDeployment(h.store, deploymentId, as("alice", other)),
+		).toEqual([]);
+		expect(
+			await claimDeployment(
+				h.store,
+				{ deploymentId, account: "acme" },
+				as("alice", other),
+			),
+		).toEqual({ status: "denied" });
+		await admit(here);
+		expect(h.view()?.holderIdentity).toEqual(here);
+	});
+
+	it.each(others)("refuses an offer accepted from %s", async (_, other) => {
+		const h = harness();
+		await holdDeployment(h.store, deploymentId, as("alice", here));
+		const claim = async (name: string, identity?: AccountIdentity) =>
+			(
+				await claimDeployment(
+					h.store,
+					{ deploymentId, account: "acme" },
+					as(name, identity),
+				)
+			).status;
+		expect(await claim("alice", here)).toBe("claimed");
+		expect(await claim("acme", other)).toBe("denied");
+		expect(await claim("acme", here)).toBe("accepted");
+		expect(await claim("acme", other)).toBe("denied");
+	});
+
+	it("records the account that accepts an offer made without an identity", async () => {
+		const h = harness();
+		await holdDeployment(h.store, deploymentId, as("machine"));
+		const claim = { deploymentId, account: "acme" };
+		await claimDeployment(h.store, claim, as("machine"));
+		const elsewhere = { ...here, tenant: "globex" };
+		await claimDeployment(h.store, claim, as("acme", elsewhere));
+		expect(h.view()?.holderIdentity).toEqual(elsewhere);
+		expect(
+			await readAccessibleDeployment(h.store, deploymentId, as("acme", here)),
+		).toEqual([]);
+	});
+
+	it("adds the identity of a holder recorded without one", async () => {
+		const h = harness();
+		await holdDeployment(h.store, deploymentId, as("alice"));
+		const other = { ...here, issuer: "https://other.example.com" };
+		expect(await holdDeployment(h.store, deploymentId, as("alice", here))).toBe(
+			"held",
+		);
+		expect(foldDeploymentOwnership(h.log).holderIdentity).toEqual(here);
+		expect(await holdDeployment(h.store, deploymentId, as("alice", here))).toBe(
+			"held",
+		);
+		expect(h.log).toHaveLength(2);
+		expect(
+			await holdDeployment(h.store, deploymentId, as("alice", other)),
+		).toBe("denied");
+	});
+
+	it("moves a machine account's deployment to a signed-in account in one event", async () => {
+		const h = harness();
+		const machine = `${MACHINE_ACCOUNT_PREFIX}1000`;
+		const local = { tenant: TENANT, actor: { ...user(""), id: machine } };
+		const claim = async (
+			account: string,
+			scope: Parameters<typeof claimDeployment>[2],
+		) =>
+			(await claimDeployment(h.store, { deploymentId, account }, scope)).status;
+		expect(await holdDeployment(h.store, deploymentId, local)).toBe("held");
+
+		const agent: PrincipalRef = {
+			kind: "agent",
+			id: "agent:helper",
+			delegatedBy: local.actor,
+		};
+		for (const actor of [local.actor, agent]) {
+			const scope = { tenant: TENANT, actor, identity: here };
+			expect(await holdDeployment(h.store, deploymentId, scope)).toBe("denied");
+			expect(await claim("acme", scope)).toBe("denied");
+			expect(
+				await readAccessibleDeployment(h.store, deploymentId, scope),
+			).toEqual([]);
+		}
+		expect(await claim("acme", as("acme", here))).toBe("denied");
+		expect(await claim(machine, local)).toBe("invalid-account");
+		expect(h.log).toHaveLength(1);
+
+		expect(await claim("acme", local)).toBe("denied");
+		const elsewhere = { ...here, tenant: "globex" };
+		const takeOver = async (
+			actor: PrincipalRef,
+			identity: AccountIdentity,
+			from = machine,
+		) =>
+			(
+				await claimMachineDeployment(
+					h.store,
+					{ deploymentId, machine: { ...local.actor, id: from } },
+					{ actor, identity },
+				)
+			).status;
+		for (const [actor, identity, from] of [
+			[user("acme"), elsewhere, `${MACHINE_ACCOUNT_PREFIX}1001`],
+			[user("acme"), { ...elsewhere, issuer: "" }, machine],
+			[user("anonymous"), elsewhere, machine],
+			[
+				{ ...user(""), id: `${ERASED_PRINCIPAL_PREFIX}digest` },
+				elsewhere,
+				machine,
+			],
+			[local.actor, elsewhere, machine],
+			[agent, elsewhere, machine],
+			[{ kind: "service", id: "service:acme" }, elsewhere, machine],
+			[{ ...user("acme"), delegatedBy: user("bob") }, elsewhere, machine],
+		] as const)
+			expect(await takeOver(actor, identity, from)).toBe("denied");
+		expect(h.log).toHaveLength(1);
+
+		expect(await takeOver(user("acme"), elsewhere)).toBe("accepted");
+		expect(h.log).toHaveLength(2);
+		expect(h.log.map(({ tenant }) => tenant)).toEqual([TENANT, TENANT]);
+		expect(h.view()?.holderIdentity).toEqual(elsewhere);
+		expect(await takeOver(user("acme"), elsewhere)).toBe("already-owned");
+		expect(await takeOver(user("acme"), here)).toBe("denied");
+		expect(await takeOver(user("alice"), elsewhere)).toBe("denied");
+		expect(await holdDeployment(h.store, deploymentId, local)).toBe("denied");
+	});
+
+	it("never takes a deployment from a signed-in account", async () => {
+		const h = harness();
+		await holdDeployment(h.store, deploymentId, as("alice"));
+		expect(
+			await claimMachineDeployment(
+				h.store,
+				{ deploymentId, machine: user("alice") },
+				{ actor: user("acme"), identity: here },
+			),
+		).toEqual({ status: "denied" });
+	});
+
+	it("moves nothing when another claim of a machine account's deployment lands first", async () => {
+		const h = harness();
+		const machine = { ...user(""), id: `${MACHINE_ACCOUNT_PREFIX}1000` };
+		await holdDeployment(h.store, deploymentId, {
+			tenant: TENANT,
+			actor: machine,
+		});
+		const takeOver = (name: string) =>
+			claimMachineDeployment(
+				h.store,
+				{ deploymentId, machine },
+				{ actor: user(name), identity: here },
+			);
+		const results = await Promise.allSettled([
+			takeOver("acme"),
+			takeOver("alice"),
+		]);
+		expect(results.map(({ status }) => status).sort()).toEqual([
+			"fulfilled",
+			"rejected",
+		]);
+		expect(h.log).toHaveLength(2);
+		expect(foldDeploymentOwnership(h.log).pendingClaimBy).toBeUndefined();
+	});
+
+	it("keeps an offer for its account after the holder is erased", async () => {
+		const h = harness();
+		await h.record(
+			{ type: "deployment.Held", data: { deploymentId } },
+			{ kind: "user", id: `${ERASED_PRINCIPAL_PREFIX}digest` },
+		);
+		await h.record(
+			{
+				type: "deployment.Claimed",
+				data: { deploymentId, newOwner: user("acme") },
+			},
+			{ kind: "user", id: `${ERASED_PRINCIPAL_PREFIX}digest` },
+		);
+		expect(await h.claim("bob", "bob")).toBe("denied");
+		expect(await h.claim("acme", "acme")).toBe("accepted");
+	});
+
+	it("refuses an identity without an issuer or tenant", async () => {
+		const h = harness();
+		const partial = { issuer: here.issuer } as AccountIdentity;
+		expect(
+			await holdDeployment(h.store, deploymentId, as("alice", partial)),
+		).toBe("denied");
+		await h.record(
+			{ type: "deployment.Held", data: { deploymentId, identity: partial } },
+			user("alice"),
+		);
+		expect(await h.visible("alice")).toBe(false);
+		expect(await h.claim("alice", "acme")).toBe("denied");
+	});
+
+	it("keeps an anonymous deployment visible to the account that offered it", async () => {
+		const h = harness();
+		await h.admit("anonymous");
+		expect(await h.claim("alice", "acme")).toBe("claimed");
+		expect(await h.visible("alice")).toBe(true);
+		expect(await h.visible("bob")).toBe(false);
+		await h.claim("acme", "acme");
+		expect(await h.visible("alice")).toBe(false);
+	});
+});
+
+async function running(owner: string, identity?: AccountIdentity) {
+	const { store: memory, log } = memoryStore();
+	const refusing = new Set<string>();
+	const onFailure: Array<() => Promise<void>> = [];
+	const store: typeof memory = {
+		...memory,
+		append: async (stream, events, options) => {
+			const appended = await memory.append(stream, events, options);
+			if (events.some(({ type }) => type === "resource.Failed"))
+				for (const react of onFailure) await react();
+			return appended;
+		},
+	};
+	const actorHost = createInMemoryActorHost();
+	const live = new Set<string>();
+	const deps = {
+		store,
+		actorHost,
+		broker: createInProcessCredentialBroker(),
+		executor: createInProcessExecutor({
+			iac: {
+				id: "local",
+				preview: async ({ resourceId }) => {
+					if (refusing.has(resourceId)) throw new Error("quota");
+					return { summary: "one change", changes: 1 };
+				},
+				apply: async ({ resourceId }) => {
+					live.add(resourceId);
+					return {};
+				},
+				destroy: async ({ resourceId }) => {
+					live.delete(resourceId);
+				},
+				refresh: async () => ({ drift: false, observed: {} }),
+			},
+		}),
+	};
+	const context = (name: string, account?: AccountIdentity) => ({
+		tenant: TENANT,
+		actor: user(name),
+		...(account && { identity: account }),
+	});
+	const planned = await deploy(
+		{ store, actorHost, registry },
+		{ deploymentId, bindle: bindle("kv", ["first", "sessions"]) },
+		context(owner, identity),
+	);
+	if (planned.status !== "planned") throw new Error(planned.reason);
+	const { plan } = planned;
+	const up = (name: string, account?: AccountIdentity) =>
+		runOrchestrator(deps, plan, deploymentId, {
+			...context(name, account),
+			noGoThresholdResources: new Set(["sessions"]),
+		});
+	const down = (name: string, account?: AccountIdentity) =>
+		runCompensation(
+			deps,
+			plan,
+			deploymentId,
+			{ resourceId: "sessions", reason: "teardown" },
+			context(name, account),
+		);
+	return {
+		log,
+		live,
+		refusing,
+		onFailure,
+		up,
+		down,
+		claim: (name: string, account: string) =>
+			claimDeployment(store, { deploymentId, account }, context(name)),
+	};
+}
+
+describe("running and stopping a deployment", () => {
+	it("is refused to other accounts before anything is recorded or destroyed", async () => {
+		const h = await running("alice");
+		await expect(h.up("bob")).rejects.toThrow(refused);
+		expect(h.live.size).toBe(0);
+		await h.up("alice");
+		const recorded = h.log.length;
+		await expect(h.up("bob")).rejects.toThrow(refused);
+		await expect(h.down("bob")).rejects.toMatchObject({
+			code: "gateway.unauthorized",
+			message: refused,
+		});
+		expect(h.log).toHaveLength(recorded);
+		expect([...h.live]).toEqual(["first", "sessions"]);
+		await expect(h.down("alice")).resolves.toMatchObject({
+			status: "rolled-back",
+		});
+		expect(h.live.size).toBe(0);
+	});
+
+	it("moves to the new owner when the claim is accepted", async () => {
+		const h = await running("alice");
+		await h.up("alice");
+		await h.claim("alice", "acme");
+		await expect(h.down("acme")).rejects.toThrow(refused);
+		await h.claim("acme", "acme");
+		await expect(h.up("alice")).rejects.toThrow(refused);
+		await expect(h.down("alice")).rejects.toThrow(refused);
+		expect([...h.live]).toEqual(["first", "sessions"]);
+		await expect(h.down("acme")).resolves.toMatchObject({
+			status: "rolled-back",
+		});
+	});
+
+	it("rolls back a failed run whose deployment was accepted meanwhile", async () => {
+		const h = await running("alice");
+		await h.claim("alice", "acme");
+		h.refusing.add("sessions");
+		h.onFailure.push(async () => {
+			expect([...h.live]).toEqual(["first"]);
+			await h.claim("acme", "acme");
+		});
+		await expect(h.up("alice")).resolves.toMatchObject({
+			status: "rolled-back",
+		});
+		expect(h.live.size).toBe(0);
+		await expect(h.up("alice")).rejects.toThrow(refused);
+	});
+
+	it("tells accounts with the same name apart", async () => {
+		const other = { ...here, issuer: "https://other.example.com" };
+		const h = await running("alice", here);
+		await h.up("alice", here);
+		await expect(h.down("alice", other)).rejects.toThrow(refused);
+		await expect(h.down("alice")).rejects.toThrow(refused);
+		await expect(h.down("alice", here)).resolves.toMatchObject({
+			status: "rolled-back",
+		});
+	});
+
+	it("lets the tenant stop an anonymous deployment that nobody has claimed", async () => {
+		const h = await running("anonymous");
+		await h.up("anonymous");
+		await expect(h.up("bob")).rejects.toThrow(refused);
+		await expect(h.down("bob")).resolves.toMatchObject({
+			status: "rolled-back",
+		});
+	});
 });

@@ -6,6 +6,11 @@ export const RECONCILE_BACKOFF = Object.freeze({
 	maxMs: CD_DEFAULTS.leaseTtlMs,
 });
 
+export const LEASE_HELD_BACKOFF = Object.freeze({
+	baseMs: 4 * CD_DEFAULTS.serviceTickMs,
+	maxMs: 4 * CD_DEFAULTS.serviceTickMs,
+});
+
 export function jitterFraction(
 	reconcilerId: string,
 	campId: string,

@@ -7,7 +7,6 @@ export interface EndedAuthSession {
 	readonly handleDigest: string;
 	readonly issuerSessionId: string;
 	readonly authDbPath: string;
-	readonly cacheFound: boolean;
 }
 
 function recordPath(hoboHome: string, handleDigest: string): string {
@@ -17,13 +16,12 @@ function recordPath(hoboHome: string, handleDigest: string): string {
 
 export function recordEndedAuthSession(
 	hoboHome: string,
-	{ handleDigest, issuerSessionId, authDbPath, cacheFound }: EndedAuthSession,
+	{ handleDigest, issuerSessionId, authDbPath }: EndedAuthSession,
 ): void {
 	writeSessionDocument(recordPath(hoboHome, handleDigest), {
 		handleDigest,
 		issuerSessionId,
 		authDbPath,
-		cacheFound,
 	});
 }
 
@@ -40,7 +38,6 @@ export function findEndedAuthSession(
 				handleDigest,
 				issuerSessionId: raw.issuerSessionId,
 				authDbPath,
-				cacheFound: raw.cacheFound === true,
 			}
 		: undefined;
 }

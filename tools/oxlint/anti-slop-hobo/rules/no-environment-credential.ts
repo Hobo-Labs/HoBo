@@ -1,7 +1,7 @@
 import type { ESTree } from "@oxlint/plugins";
 import { defineRule } from "@oxlint/plugins";
-
 import { isCredentialName } from "../../../../scripts/checks/secret-storage.mts";
+import type { Property } from "../shared/nodes.ts";
 
 const ENVIRONMENT_LOCATOR = /^env:\/\/([A-Za-z_][A-Za-z0-9_]*)/u;
 const STRING_QUOTES = new Set(["'", '"']);
@@ -64,7 +64,7 @@ function stubbedName(node: ESTree.CallExpression): string | undefined {
 	return first === undefined ? undefined : stringText(first);
 }
 
-function propertyKey(node: ESTree.Property): string | undefined {
+function propertyKey(node: Property): string | undefined {
 	if (node.key.type === "Identifier") return node.key.name;
 	return stringText(node.key);
 }
