@@ -1,0 +1,80 @@
+{
+	"schemaVersion": "hobo.app-listing/v1",
+	"id": "seat-booking",
+	"title": "Seat booking",
+	"outcome": "Keep seats in sync across devices.",
+	"page": {
+		"anchor": "workerd",
+		"group": "interactive",
+		"order": 40,
+		"icon": "seat",
+		"source": "Seat booking",
+		"heading": "Book a seat",
+		"intro": "Book a seat for a show. Connect Cloudflare to share seats with other people.",
+		"startNote": "First run downloads about 70 MB. Bookings stay on this device."
+	},
+	"sample": {
+		"input": "Book a seat for the matinee",
+		"result": "The matinee shows one more seat taken."
+	},
+	"data": [
+		{
+			"what": "Seat bookings",
+			"goes": "Stay on this device. A Cloudflare copy stores them on Cloudflare, where anyone with the link can book or reset seats."
+		}
+	],
+	"requirements": [
+		"A desktop browser with WebAssembly, and about 70 MB to download.",
+		"To publish on Cloudflare, the HoBo examples companion running on your computer."
+	],
+	"minimumResources": {
+		"status": "not-tested",
+		"note": "No minimum has been measured for this app."
+	},
+	"setup": [
+		{
+			"question": "Who can book?",
+			"options": [
+				"Anyone with the link, when Cloudflare is ready",
+				"Only you, in this browser"
+			],
+			"standard": "Anyone with the link, when Cloudflare is ready"
+		}
+	],
+	"health": {
+		"status": "none",
+		"reason": "No health check is recorded for this app."
+	},
+	"credentials": [],
+	"firstUse": [
+		"Book a seat for the matinee.",
+		"Reload the page and check that the seat is still taken."
+	],
+	"how": "Cloudflare’s workerd runs inside a Linux guest on your device. Each show is a Durable Object with its own SQLite storage. A solo preview needs no cloud account.",
+	"links": [],
+	"support": {
+		"path": "apps/site/README.md",
+		"section": "try-an-app-in-your-browser"
+	},
+	"recipes": [],
+	"targets": [
+		{
+			"id": "browser",
+			"name": "This browser",
+			"offer": "Solo preview",
+			"evidence": {
+				"mode": "browser",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "cloudflare",
+			"name": "Cloudflare",
+			"offer": "Shared seats",
+			"evidence": {
+				"mode": "live",
+				"availability": "available"
+			}
+		}
+	]
+}
