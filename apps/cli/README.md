@@ -263,6 +263,31 @@ selects. It never starts an install.
 If the approval makes this a trial, the terms on the page say when it ends, what
 HoBo then deletes and how to keep it.
 
+#### Sign in to the application
+
+If the approval names an `accessSecret` and the application is open, the page
+offers its sign-in value to the owner:
+
+1. Select **Get sign-in value**. HoBo signs in to your
+   owner store, which can ask you to confirm. The page names
+   the address that the value is for.
+2. Select **Show it once** within two minutes. The page shows the value for one
+   minute.
+3. Copy it, select **Open my** application and paste it into the application's
+   own sign-in form.
+
+HoBo reads the value from the owner store when you show it, so a value replaced
+by `hobo up --rotate-access` is the one you get. HoBo keeps no copy in a file, a
+link or a log. A handoff ends when it is used, when it expires, when you ask for
+another one, when the application's address changes and when the command stops.
+Another account gets nothing. If the store cannot be read, the page says so and
+the terminal says why.
+
+Every handoff shows the same value until `hobo up --rotate-access` replaces it,
+so a copy that you leave somewhere keeps working. To sign in on another device,
+ask for the value again. A rotation replaces it and restarts the application, which ends the sessions that
+used the old one if the application ties them to it.
+
 #### Change a running deployment
 
 The page offers these changes after you review and approve each one:
