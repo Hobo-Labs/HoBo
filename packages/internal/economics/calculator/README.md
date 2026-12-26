@@ -200,6 +200,8 @@ Iterating this argument over the finite input tree composes the local
 checks. This assumes ordinary data properties on plain JSON objects,
 standard intrinsic functions and no exception from diagnostic formatting.
 
+The package `typecheck` covers every file under `test/`.
+
 ## Time and uncertainty
 
 The financial model uses fixed observations and bounded choices. The Z3 obligations in
