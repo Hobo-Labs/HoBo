@@ -1,6 +1,6 @@
 {
-  "supported": 183,
-  "total": 213,
+  "supported": 184,
+  "total": 214,
   "definitions": [
     {
       "name": "BudgetPolicyIdentifier",
@@ -496,74 +496,80 @@
       "supported": true
     },
     {
+      "name": "ImportedNames",
+      "file": "resource_resolver.cue",
+      "line": 44,
+      "supported": true
+    },
+    {
       "name": "ResolverId",
       "file": "resource_resolver.cue",
-      "line": 45,
+      "line": 47,
       "supported": true
     },
     {
       "name": "Directive",
       "file": "resource_resolver.cue",
-      "line": 51,
+      "line": 53,
       "supported": true
     },
     {
       "name": "LogicalId",
       "file": "resource_resolver.cue",
-      "line": 54,
+      "line": 56,
       "supported": true
     },
     {
       "name": "PhysicalId",
       "file": "resource_resolver.cue",
-      "line": 57,
+      "line": 59,
       "supported": true
     },
     {
       "name": "TransportGuardPolicyRecord",
       "file": "resource_resolver.cue",
-      "line": 59,
+      "line": 61,
       "supported": true
     },
     {
       "name": "TransportRequestRecord",
       "file": "resource_resolver.cue",
-      "line": 68,
+      "line": 70,
       "supported": true
     },
     {
       "name": "TransportGuardRefusalRecord",
       "file": "resource_resolver.cue",
-      "line": 77,
+      "line": 79,
       "supported": true
     },
     {
       "name": "ResolvedResourceRefRecord",
       "file": "resource_resolver.cue",
-      "line": 82,
+      "line": 84,
       "supported": true
     },
     {
       "name": "ResolveRequestRecord",
       "file": "resource_resolver.cue",
-      "line": 89,
+      "line": 91,
       "supported": true
     },
     {
       "name": "ResolveOutcomeRecord",
       "file": "resource_resolver.cue",
-      "line": 103,
+      "line": 106,
       "supported": true
     },
     {
       "name": "ResolverRefusalRecord",
       "file": "resource_resolver.cue",
-      "line": 113,
+      "line": 117,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "resource_resolver.cue:119:2"
+          "at": "resource_resolver.cue:123:2"
         }
       ]
     },

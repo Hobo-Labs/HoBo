@@ -224,11 +224,13 @@ it("uses one Station registration for Alchemy and a native plugin, verifies the 
 	const productId = "vendor.container/v1";
 	const calls: string[] = [];
 	let live: ResolveOutcome | undefined;
+	const owner = `sha256:${"c".repeat(64)}`;
 	const registry = createResolverRegistry([
 		{
 			productId,
 			providerId: "vendor",
 			async read(request, http) {
+				expect(request.owner).toBe(owner);
 				await http({
 					method: "GET",
 					url: `https://host.example/${request.ref.logicalId}`,
@@ -239,6 +241,7 @@ it("uses one Station registration for Alchemy and a native plugin, verifies the 
 				return live;
 			},
 			async reconcile(request, http) {
+				expect(request.owner).toBe(owner);
 				expect(request.desired.image).toBe(image);
 				await http({
 					method: "PUT",
@@ -300,7 +303,7 @@ it("uses one Station registration for Alchemy and a native plugin, verifies the 
 		camp: "host/live",
 		environment: "production",
 		build: `sha256:${"b".repeat(64)}`,
-		owner: `sha256:${"c".repeat(64)}`,
+		owner,
 		fence: 1n,
 		signal: new AbortController().signal,
 		credentials: { resolve: offline },

@@ -756,6 +756,7 @@ describe("owner store session", () => {
 						slot: "web",
 						productId: HOSTINGER_WEB_HOSTING_PRODUCT_ID,
 						logicalId: "example.com",
+						physicalId: "example.com",
 					},
 					desired: { orderId: 8675309 },
 					credentialRef: "owner://HOSTINGER_API_TOKEN",

@@ -19,6 +19,7 @@ import {
 	createBoundedFetchTransport,
 	createClaimableOperationKeyDeriver,
 	type JsonObject,
+	parseResolveRequest,
 } from "@hobo/core";
 import { createDurableHostingMutationJournal } from "#hobo/cli/hosting-mutation-journal";
 import * as cloudflare from "#hobo/cloud-cloudflare";
@@ -273,12 +274,11 @@ async function acceptCloudflare(
 	const scriptName = `hobo-budget-${run.runId}`;
 	const marker = "hobo-budget-generic-acceptance";
 	const script = `export default { async fetch() { return new Response("${marker}", {headers:{"content-type":"text/plain"}}); } };`;
-	const request = {
+	const request = parseResolveRequest({
 		ref: {
-			slot: "service" as const,
+			slot: "service",
 			productId: cloudflare.CLOUDFLARE_WORKERS_PRODUCT_ID,
 			logicalId: scriptName,
-			physicalId: scriptName,
 		},
 		desired: {
 			name: scriptName,
@@ -288,19 +288,12 @@ async function acceptCloudflare(
 			workersDev: true,
 		},
 		credentialRef: "hobo-secret://manual/cloudflare-api-token",
-	};
-	const createRequest = {
-		...request,
-		ref: {
-			slot: "service" as const,
-			productId: request.ref.productId,
-			logicalId: scriptName,
-		},
-	};
+		owner: `sha256:${digest(scriptName)}`,
+	});
 	let createConfirmed = false;
 	let observation: JsonObject = {};
 	try {
-		const created = await resolver.reconcile(createRequest, transport);
+		const created = await resolver.reconcile(request, transport);
 		createConfirmed = true;
 		await run.writePrivate("native-create.json", created);
 		const observed = await resolver.read(

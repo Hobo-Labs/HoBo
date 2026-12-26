@@ -118,7 +118,14 @@ it.each(["netlify", "vercel"])(
 				return json({ id: "site-1", name: "site", account_id: "account" });
 			}
 			if (url.pathname.startsWith("/v9/projects/"))
-				return json({ id: "prj_one", accountId: "team_one", framework: null });
+				return json({
+					id: "prj_one",
+					name: "site",
+					accountId: "team_one",
+					framework: null,
+				});
+			if (url.pathname === "/v10/projects/prj_one/env")
+				return json({ envs: [] });
 			if (url.pathname === "/v7/deployments")
 				return json({
 					deployments: posts ? [{ uid: "dpl_one", meta }] : [],
@@ -164,13 +171,18 @@ it.each(["netlify", "vercel"])(
 
 it("checks an immutable Worker and rejects conflicting source before upload", async () => {
 	const worker = release("worker", "export default {};");
+	const owner = sha256Digest(Buffer.from(worker.owner)).slice(7, 47);
 	let source = "export default {};";
 	const { host, close } = await harness(async (request) => {
 		expect(request.method).toBe("GET");
 		if (request.url.endsWith("/settings"))
 			return json({
 				success: true,
-				result: { compatibility_date: "2026-01-01", bindings: [] },
+				result: {
+					compatibility_date: "2026-01-01",
+					bindings: [],
+					tags: [`hobo-owner=${owner}`],
+				},
 			});
 		if (request.url.endsWith("/subdomain"))
 			return json({ success: true, result: { enabled: false } });
