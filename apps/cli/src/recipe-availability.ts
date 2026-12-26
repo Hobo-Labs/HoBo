@@ -5,7 +5,10 @@ import { CATALOG_GAPS, FIRST_PARTY_CANDIDATES } from "./first-party-catalog.js";
 export interface RecipeUnavailableReason {
 	readonly productDefinitionId: string;
 	readonly providerId: string;
-	readonly code: "NO_REGISTERED_DRIVER" | "EVIDENCE_STALE";
+	readonly code:
+		| "NO_REGISTERED_DRIVER"
+		| "CONFORMANCE_FAILED"
+		| "EVIDENCE_STALE";
 	readonly detail: string;
 }
 
@@ -33,14 +36,34 @@ function evidenceProblem(
 	return undefined;
 }
 
+function serverProblem(
+	{ implementsProfiles }: SelectionCandidate,
+	serverProfileId: string,
+): Problem | undefined {
+	return implementsProfiles.some(
+		({ profileId, conformance }) =>
+			profileId === serverProfileId && conformance === "pass",
+	)
+		? undefined
+		: {
+				code: "CONFORMANCE_FAILED",
+				detail: "HoBo has not proven it on a live account",
+			};
+}
+
 function productProblem(
 	runnable: readonly SelectionCandidate[],
 	productDefinitionId: string,
 	providerId: string,
 	nowMs: number,
+	serverProfileId: string | undefined,
 ): Problem | undefined {
-	const problems = runnable.map((candidate) =>
-		evidenceProblem(candidate, nowMs),
+	const problems = runnable.map(
+		(candidate) =>
+			(serverProfileId === undefined
+				? undefined
+				: serverProblem(candidate, serverProfileId)) ??
+			evidenceProblem(candidate, nowMs),
 	);
 	if (problems.includes(undefined)) return undefined;
 	return (
@@ -59,7 +82,12 @@ export function recipeUnavailableReasons(
 	catalog: readonly SelectionCandidate[] = FIRST_PARTY_CANDIDATES,
 ): readonly RecipeUnavailableReason[] {
 	const reasons = new Map<string, RecipeUnavailableReason>();
-	for (const { productDefinitionId, yardId } of recipe.placements) {
+	for (const {
+		productDefinitionId,
+		yardId,
+		server,
+		satisfiesProfileId,
+	} of recipe.placements) {
 		const providerId =
 			recipe.yards.find((yard) => yard.yardId === yardId)?.providerId ??
 			"unknown";
@@ -72,6 +100,7 @@ export function recipeUnavailableReasons(
 			productDefinitionId,
 			providerId,
 			nowMs,
+			server ? satisfiesProfileId : undefined,
 		);
 		if (problem !== undefined)
 			reasons.set(productDefinitionId, {
@@ -87,6 +116,7 @@ export function recipeUnavailableReasons(
 
 const PROBLEMS = {
 	NO_REGISTERED_DRIVER: "no driver for",
+	CONFORMANCE_FAILED: "no qualified driver for",
 	EVIDENCE_STALE: "no current evidence for",
 } as const;
 
