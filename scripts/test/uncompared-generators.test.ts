@@ -105,3 +105,37 @@ it("resolves the Node entry file from the script's workspace", () => {
 		["scripts/emit.mts"],
 	);
 });
+
+it("keeps newlines and escaped quotes inside printed arguments", () => {
+	const scripts = { verify: `node ${PLANTED} --check` };
+	for (const text of [
+		`printf '%s' 'first\n${scripts.verify}\nlast'`,
+		'echo "first\npnpm run verify\nlast"',
+		String.raw`echo "escaped \" && pnpm run verify && \""`,
+		'# "comment\necho ok # && pnpm run verify',
+	])
+		assert.deepEqual(comparedGenerators(scripts, [text]), [], text);
+	for (const text of [
+		'echo "first\n# still quoted\nlast" && pnpm run verify',
+		String.raw`echo "escaped \" # text" && pnpm run verify`,
+		'# "comment\npnpm run verify',
+		"# comment \\\npnpm run verify",
+		"pnpm run \\\n  verify",
+	])
+		assert.deepEqual(comparedGenerators(scripts, [text]), [PLANTED], text);
+});
+
+it("follows Turbo root tasks only before the forwarding separator", () => {
+	const scripts = { verify: `node ${PLANTED} --check` };
+	for (const text of [
+		"turbo run test -- //#verify",
+		"pnpm exec turbo run test -- pnpm run verify",
+		`turbo run test -- ${scripts.verify}`,
+	])
+		assert.deepEqual(comparedGenerators(scripts, [text]), [], text);
+	for (const text of [
+		"turbo run //#verify -- --flag",
+		"pnpm exec turbo run test -- //#other && pnpm run verify",
+	])
+		assert.deepEqual(comparedGenerators(scripts, [text]), [PLANTED], text);
+});

@@ -20,7 +20,8 @@ type Generators = Readonly<{
 const COMPARE_MODE = /["']--check["']/u;
 const WRITES = /\bwriteFile(?:Sync)?\(/u;
 const TEST_CODE = /(?:^|\/)(?:test|tests|features)\/|\.(?:test|spec)\./u;
-const COMMENT = /("[^"]*"|'[^']*')|(?<![^\s;|&()])#.*/gu;
+const SHELL_LITERAL_OR_COMMENT =
+	/"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\[\s\S]|(?<![^\s;|&()])#.*/gu;
 const NODE_VALUE =
 	/^(?:--conditions|-C|--import|--require|-r|--loader|--experimental-loader)(?:=|$)/u;
 const NODE_FLAG =
@@ -92,21 +93,26 @@ function scriptNames(words: readonly string[]): string[] {
 		return [name];
 	if (program === "node" && verb === "scripts/dev/verify-checks.mts")
 		return words.slice(2);
-	if (program === "turbo" && verb === "run")
-		return words
+	if (program === "turbo" && verb === "run") {
+		const end = words.indexOf("--");
+		const tasks = end < 0 ? words : words.slice(0, end);
+		return tasks
 			.filter((task) => task.startsWith("//#"))
 			.map((task) => task.slice(3));
+	}
 	return program.startsWith("//#") ? [program.slice(3)] : [];
 }
 
 function generatorCommands(text: string, home: string) {
-	const lines = text.replace(/\\\n\s*/gu, " ").split("\n");
-	return lines.flatMap((line) => {
-		const source = line
-			.replace(COMMENT, "$1")
-			.replace(/^\s*(?:-\s+)?run:\s+/u, "");
-		return shellCommands(source, home);
-	});
+	const lines = text
+		.replace(SHELL_LITERAL_OR_COMMENT, (token) => {
+			if (token.startsWith("#") || token === "\\\n") return "";
+			return /[\\\n]/u.test(token) ? '" "' : token;
+		})
+		.split("\n");
+	return lines.flatMap((line) =>
+		shellCommands(line.replace(/^\s*(?:-\s+)?run:\s+/u, ""), home),
+	);
 }
 
 function unwrapGenerator(dir: string, words: readonly string[]) {
