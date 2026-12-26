@@ -8,12 +8,18 @@ import {
 	type OwnerSignInEntries,
 	ownerSignInCache,
 	scopeForOwnerProject,
+	secretStoreLocatorPath,
 } from "@hobo/ci";
+import { fileSettingsStore } from "@hobo/ui-connect";
 import type { TrustedVault } from "@hobo-labs/core";
 import { OwnerDeviceFailure } from "./owner-device-failure.js";
 import { ownerWriteGuard } from "./owner-write-guard.js";
 
 export type DeviceStorePolicy = "ephemeral" | "remember" | "reuse-only";
+
+export function readOwnerLocator(project: string) {
+	return fileSettingsStore(secretStoreLocatorPath(project)).read();
+}
 
 function selected<T>(cwd: string, use: (cache: OwnerSignInCache) => T) {
 	const project = realpathSync(cwd);

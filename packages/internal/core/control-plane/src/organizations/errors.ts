@@ -18,6 +18,20 @@ export class OrganizationError extends Error {
 	}
 }
 
+export type MembershipErrorCode =
+	| "not-a-member"
+	| "already-a-member"
+	| "invitation-unavailable";
+
+export class MembershipError extends Error {
+	readonly code: MembershipErrorCode;
+	constructor(code: MembershipErrorCode, message: string) {
+		super(message);
+		this.name = "MembershipError";
+		this.code = code;
+	}
+}
+
 export function unreadable(): OrganizationError {
 	return new OrganizationError(
 		"journal-invalid",
