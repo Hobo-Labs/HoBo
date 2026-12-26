@@ -2,7 +2,7 @@
 import "../../styles/trail/appearance.css";
 import CheckoutTimeline from "../../components/CheckoutTimeline.astro";
 import Base from "../../layouts/Base.astro";
-import {checkoutEvidence,describeStep,seconds} from "../../lib/examples/checkout-evidence";
+import {checkoutEvidence,describeStage,describeStep,seconds} from "../../lib/examples/checkout-evidence";
 import {href} from "../../lib/url";
 
 const repository="https://github.com/Hobo-Labs/HoBo";
@@ -11,8 +11,8 @@ const replay=evidence?.replay;
 const at=(path:string)=>`${repository}/blob/${replay?.revision}/${path}`;
 const day=replay&&new Intl.DateTimeFormat("en-GB",{dateStyle:"long",timeZone:"UTC"}).format(new Date(replay.runDate));
 const runs=replay&&evidence?[
-	{name:"Budget run",heading:"When the credit ran out",...replay.budget,timeline:evidence.timelines.budget},
-	{name:"Failure run",heading:"When the new host stopped",...replay.recovery,timeline:evidence.timelines.recovery},
+	{name:"Budget run",heading:"When we ended the credit",...replay.budget,timeline:evidence.timelines.budget},
+	{name:"Failure run",heading:"When we stopped the new host",...replay.recovery,timeline:evidence.timelines.recovery},
 ]:[];
 const command="node --import ./scripts/lib/ts-loader.mts examples/try-site/checkout-replay.ts apps/site/src/evidence/checkout.json";
 ---
@@ -25,7 +25,7 @@ const command="node --import ./scripts/lib/ts-loader.mts examples/try-site/check
 		{replay&&<>
 			<p hidden data-tested={replay.runDate}><span class="badge">Run locally on {day}</span></p>
 			<p hidden class="notice" data-expired>This run was recorded on {day} and is no longer current. Record a new one before you rely on it.</p>
-			<p>We ran HoBo’s checkout example twice on one computer. In the first run a credit ran out and HoBo moved the traffic to the cheaper host. In the second we stopped that host halfway through the move, and HoBo moved the traffic back.</p>
+			<p>We ran HoBo’s checkout example twice on one computer. In the first run we ended a made-up credit and HoBo moved the traffic to the cheaper host. In the second we stopped that host halfway through the move, and HoBo moved the traffic back.</p>
 			<p>“AWS” and “Cloudflare” on this page are two local processes that stand in for those hosts. We used no cloud account and nothing was billed.</p>
 			<h2>Results</h2>
 			<table aria-label="Requests and response times in both runs">
@@ -41,7 +41,8 @@ const command="node --import ./scripts/lib/ts-loader.mts examples/try-site/check
 					<tr><th scope="row">Slowest</th>{runs.map(({totals})=><td>{totals.latencyMs.max} ms</td>)}</tr>
 				</tbody>
 			</table>
-			<p>After we stopped the Cloudflare process, AWS was serving again and had passed its health check {seconds(replay.recovery.fault.recoveryMs)} later.</p>
+			<p>The counts leave out the warm-up requests and health checks sent by the test itself.</p>
+			<p>AWS kept running throughout. HoBo noticed the stopped Cloudflare process when a request to it failed, and sent all traffic back to AWS. AWS passed its health check {seconds(replay.recovery.fault.recoveryMs)} after we stopped Cloudflare. With fewer requests, noticing can take longer.</p>
 			{runs.map(({name,heading,steps,stages,timeline})=><section>
 				<h2>{heading}</h2>
 				<CheckoutTimeline label={name} timeline={timeline}/>
@@ -53,7 +54,7 @@ const command="node --import ./scripts/lib/ts-loader.mts examples/try-site/check
 					<summary>Requests at each stage</summary>
 					<table aria-label={`Requests at each stage of the ${name.toLowerCase()}`}>
 						<thead><tr><th scope="col">Stage</th><th scope="col">AWS</th><th scope="col">Cloudflare</th><th scope="col">Failed</th><th scope="col">Median</th></tr></thead>
-						<tbody>{stages.map(stage=><tr><th scope="row">{stage.stage}</th><td>{stage.aws}</td><td>{stage.cloudflare}</td><td>{stage.failed}</td><td>{stage.latencyMs.p50} ms</td></tr>)}</tbody>
+						<tbody>{stages.map(stage=><tr><th scope="row">{describeStage(stage.stage)}</th><td>{stage.aws}</td><td>{stage.cloudflare}</td><td>{stage.failed}</td><td>{stage.latencyMs.p50} ms</td></tr>)}</tbody>
 					</table>
 				</details>
 			</section>)}
@@ -75,9 +76,9 @@ const command="node --import ./scripts/lib/ts-loader.mts examples/try-site/check
 			<h2>Why checkout can use two hosts</h2>
 			<p>This checkout example keeps no data between requests, so either host can answer any of them. A personal assistant such as Nod keeps chats, settings and reminders in one database. Two copies would soon disagree, and both could send the same reminder. Moving it means stopping the old server, copying the data and starting the new one. Follow the <a href={`${repository}/blob/main/examples/nod/README.md#move-nod-to-another-server`}>steps for moving Nod</a> instead.</p>
 			<h2>Check it yourself</h2>
-			<p>The <a href={`${repository}/blob/main/apps/site/src/evidence/checkout.json`}>recorded run</a> holds times, statuses, prices and decisions. In a copy of the repository, this command recalculates every total and decision on this page without using the network:</p>
-			<pre class="astro-code"><code>{`pnpm install --frozen-lockfile\npnpm exec turbo run build --filter=@hobo/economics-backend-routing\n${command}`}</code></pre>
-			<p>The replay shows that the record agrees with itself. It cannot show who recorded it.</p>
+			<p>The <a href={`${repository}/blob/main/apps/site/src/evidence/checkout.json`}>recorded run</a> holds times, statuses, prices and decisions. In a copy of the repository, the first two commands install and build the replay. The third recalculates every total and decision on this page without using the network. The last prints the SHA-256 to compare with the one below:</p>
+			<pre class="astro-code"><code>{`pnpm install --frozen-lockfile\npnpm exec turbo run build --filter=@hobo/economics-backend-routing\n${command}\nsha256sum apps/site/src/evidence/checkout.json`}</code></pre>
+			<p>The replay shows that the record agrees with itself. It cannot show who recorded it, or that the run happened as recorded.</p>
 			<dl>
 				<dt>Revision</dt><dd><a href={`${repository}/tree/${replay.revision}`}><code>{replay.revision.slice(0,12)}</code></a>, on Node.js {replay.nodeVersion}</dd>
 				<dt>Source</dt><dd><a href={at("examples/try-site/checkout/application.ts")}>Checkout app</a>, <a href={at("scripts/ops/staging-cutover-run.mts")}>move and failure run</a>, <a href={at("examples/try-site/checkout-evidence.ts")}>replay</a> and <a href={at("examples/try-site/data-models/checkout_evidence.cue")}>record format</a></dd>

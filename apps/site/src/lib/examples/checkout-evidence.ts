@@ -13,7 +13,8 @@ export type CheckoutStep = CheckoutReplay["budget"]["steps"][number];
 
 const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
 
-export const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
+export const seconds = (ms: number) =>
+	`${(Math.round(ms / 10) / 100).toFixed(2)} s`;
 
 function describeDecision(step: Extract<CheckoutStep, { kind: "decision" }>) {
 	const price = (host: Host) => {
@@ -28,6 +29,12 @@ function describeDecision(step: Extract<CheckoutStep, { kind: "decision" }>) {
 	return step.outcome === "noop"
 		? `HoBo stayed on ${step.selected}. ${prices}`
 		: `HoBo chose ${step.selected}. ${prices}`;
+}
+
+export function describeStage(stage: string) {
+	if (stage === "baseline") return "Before the move";
+	if (stage === "restored") return "Back on AWS";
+	return stage.replace(/^ramp-(\d+)$/u, "$1% on Cloudflare");
 }
 
 export function describeStep(step: CheckoutStep) {
@@ -45,7 +52,7 @@ export function describeStep(step: CheckoutStep) {
 		case "fault":
 			return "We killed the Cloudflare process.";
 		case "refusal":
-			return `The limit dropped to ${dollars(step.capMicros)}. HoBo refused ${step.refused} requests before sending them, the last at ${seconds(step.untilMs)}.`;
+			return `We lowered the limit to ${dollars(step.capMicros)}. HoBo refused ${step.refused} requests before sending them, the last at ${seconds(step.untilMs)}.`;
 	}
 }
 

@@ -3,8 +3,10 @@ import { expect, it } from "vitest";
 import text from "../../evidence/checkout.json?raw";
 import {
 	checkoutEvidence,
+	describeStage,
 	describeStep,
 	readCheckoutEvidence,
+	seconds,
 } from "./checkout-evidence.js";
 
 const record = "../../evidence/checkout.json";
@@ -47,7 +49,7 @@ it("describes the choice, shift, refusal, stopped host and recovery", () => {
 			"HoBo chose Cloudflare. AWS cost $8.00 and Cloudflare cost $3.00, with a limit of $5.00.",
 			"HoBo chose neither host. AWS cost $8.00 and Cloudflare cost $3.00, with a limit of $2.00.",
 			expect.stringContaining(
-				"The limit dropped to $2.00. HoBo refused 5 requests before sending them",
+				"We lowered the limit to $2.00. HoBo refused 5 requests before sending them",
 			),
 			"We killed the Cloudflare process.",
 			"Cloudflare failed its health check.",
@@ -55,6 +57,30 @@ it("describes the choice, shift, refusal, stopped host and recovery", () => {
 			"AWS passed its health check.",
 		]),
 	);
+});
+
+it("names every recorded stage in plain words", () => {
+	const stages = [
+		...(checkoutEvidence?.replay.budget.stages ?? []),
+		...(checkoutEvidence?.replay.recovery.stages ?? []),
+	].map(({ stage }) => describeStage(stage));
+	expect(new Set(stages)).toEqual(
+		new Set([
+			"Before the move",
+			"10% on Cloudflare",
+			"50% on Cloudflare",
+			"100% on Cloudflare",
+			"Back on AWS",
+		]),
+	);
+});
+
+it("rounds every half hundredth of a second up", () => {
+	expect([23_835, 25_095, 34_165].map(seconds)).toEqual([
+		"23.84 s",
+		"25.10 s",
+		"34.17 s",
+	]);
 });
 
 it("approves only the exact record the owner reviewed", () => {

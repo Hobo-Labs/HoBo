@@ -11,7 +11,7 @@ const counts=timeline.lanes.map(({name,marks})=>`${name} ${marks.length}`).join(
 	<div role="img" aria-label={`${label}. Requests by result: ${counts}.`}>
 		<div class="row">
 			<span>Cloudflare share</span>
-			<div class="shares">{timeline.shares.map(({percent,width})=><span style={`width:${width}%`}>{width>5&&`${percent}%`}</span>)}</div>
+			<div class="shares">{timeline.shares.map(({percent,width})=><span style={`width:${width}%`} title={`${percent}%`}>{width>5&&`${percent}%`}</span>)}</div>
 		</div>
 		{timeline.lanes.map(({name,marks})=>
 			<div class="row">
