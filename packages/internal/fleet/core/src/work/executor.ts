@@ -372,6 +372,19 @@ export function executor(
 			if (until <= nowMs) handled.delete(seen);
 		if (handled.has(digest)) return;
 		handled.set(digest, expiresAtMs);
+		try {
+			await considerOffer(offer, digest, nowMs);
+		} catch (error) {
+			handled.delete(digest);
+			throw error;
+		}
+	}
+
+	async function considerOffer(
+		offer: WorkOffer,
+		digest: WorkDigest,
+		nowMs: number,
+	): Promise<void> {
 		const planned = await plan(offer, digest);
 		if (planned === undefined) return;
 		const own = await ownObservation(planned.record, parseFleetId(offer.fleet));
