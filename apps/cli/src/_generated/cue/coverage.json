@@ -1,6 +1,6 @@
 {
-  "supported": 112,
-  "total": 121,
+  "supported": 113,
+  "total": 122,
   "definitions": [
     {
       "name": "Id",
@@ -808,19 +808,25 @@
     {
       "name": "LocalContainerAsset",
       "file": "local_container_approval.cue",
-      "line": 3,
+      "line": 5,
       "supported": true
     },
     {
       "name": "LocalContainerDestination",
       "file": "local_container_approval.cue",
-      "line": 8,
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "PublicOrigin",
+      "file": "local_container_approval.cue",
+      "line": 15,
       "supported": true
     },
     {
       "name": "LocalContainerApproval",
       "file": "local_container_approval.cue",
-      "line": 13,
+      "line": 17,
       "supported": true
     }
   ]
