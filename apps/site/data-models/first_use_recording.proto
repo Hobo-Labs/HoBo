@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package hobo.site.firstuse;
+
+message RecordingStep {
+  string id = 1;
+  uint32 starts_at_ms = 2;
+  string image_alt = 3;
+  string transcript = 4;
+}
+
+message RecordingCut {
+  uint32 at_ms = 1;
+  uint32 removed_ms = 2;
+  string reason = 3;
+}
+
+message RecordingFile {
+  string name = 1;
+  string digest = 2;
+}
+
+message RecordingReview {
+  string date = 1;
+  string frames = 2;
+  string audio = 3;
+  string captions = 4;
+  string addresses = 5;
+  repeated RecordingFile files = 6;
+  string record = 7;
+}
+
+message RecordingWalkthrough {
+  string date = 1;
+  bool fresh_account = 2;
+  bool finished = 3;
+  uint32 actions = 4;
+  uint32 elapsed_ms = 5;
+  uint32 errors = 6;
+  uint32 terminal_commands = 7;
+  uint32 configuration_edits = 8;
+  repeated string extra_setup = 9;
+  uint32 guide_version = 10;
+}
+
+message FirstUseRecording {
+  string schema_version = 1;
+  string execution = 2;
+  uint32 guide_version = 3;
+  string bundle = 4;
+  string hobo_revision = 5;
+  string nod_revision = 6;
+  string started_at = 7;
+  string ended_at = 8;
+  string retest_on = 9;
+  uint32 duration_ms = 10;
+  repeated RecordingCut cuts = 11;
+  repeated RecordingStep steps = 12;
+  RecordingReview review = 13;
+  optional RecordingWalkthrough walkthrough = 14;
+}

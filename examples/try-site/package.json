@@ -10,6 +10,8 @@
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"issue-tracker": "node --import ../../scripts/lib/ts-loader.mts issue-tracker/command.ts",
+		"leaderboard": "node --import ../../scripts/lib/ts-loader.mts leaderboard/command.ts",
+		"sql-api": "node --import ../../scripts/lib/ts-loader.mts sql-api/command.ts",
 		"routing:demo": "pnpm -w exec turbo run build --filter=@hobo/yard-aws --filter=@hobo/yard-cloudflare --filter=@hobo/iac-alchemy --filter=@hobo/economics-backend-routing --output-logs=errors-only && node --import ../../scripts/lib/ts-loader.mts budget-route.ts"
 	},
 	"dependencies": {
@@ -25,9 +27,14 @@
 		"@hobo/cloud-netlify": "workspace:*",
 		"@hobo/cloud-webernetes": "workspace:*",
 		"@hobo/core": "workspace:*",
+		"@hobo/data-kv": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/packs-framework": "workspace:*",
+		"@hobo/packs-postgres-oci": "workspace:*",
+		"@hobo/packs-valkey-oci": "workspace:*",
 		"@hobo/redaction": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
 		"@hobo/secrets-locators": "workspace:*",
@@ -43,7 +50,9 @@
 		"@hobo/repo-root": "workspace:*",
 		"@supabase/supabase-js": "2.120.1",
 		"@types/node": "^24.13.2",
+		"@types/pg": "8.23.1",
 		"esbuild": "0.28.2",
+		"pg": "8.23.1",
 		"playwright": "1.62.1",
 		"ws": "8.23.3"
 	}
