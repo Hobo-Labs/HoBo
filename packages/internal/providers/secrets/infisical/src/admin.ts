@@ -35,6 +35,7 @@ import {
 	type JsonValue,
 	toJsonString,
 } from "@bufbuild/protobuf";
+import { isJsonObject } from "@hobo/core/json";
 import {
 	InfisicalAttachOidcAuthRequestSchema,
 	InfisicalAttachOidcAuthResponseSchema,
@@ -45,9 +46,11 @@ import {
 	InfisicalCreateProjectIdentityRequestSchema,
 	InfisicalCreateProjectRequestSchema,
 	InfisicalCreateProjectResponseSchema,
+	InfisicalFolderListSchema,
 	InfisicalIdentityResponseSchema,
 	type InfisicalProjectIdentityListMembership,
 	InfisicalProjectIdentityListResponseSchema,
+	InfisicalProjectSchema,
 } from "./_generated/adapter_infisical_pb.js";
 import { parseInfisicalBinding } from "./binding.js";
 import { type Answer, failure, readBody } from "./client.js";
@@ -253,6 +256,16 @@ export async function bootstrapInfisicalInstance(options: {
 	});
 }
 
+export interface InfisicalLayoutLookup {
+	findProject(slug: string): Promise<string | undefined>;
+	folderExists(input: {
+		readonly projectId: string;
+		readonly environment: string;
+		readonly name: string;
+		readonly parentPath?: string;
+	}): Promise<boolean>;
+}
+
 /** The provisioning calls, authenticated with one access token. */
 export function createInfisicalAdmin(options: {
 	readonly siteUrl: string;
@@ -260,7 +273,7 @@ export function createInfisicalAdmin(options: {
 	readonly accessToken: string;
 	readonly fetch?: Send;
 	readonly timeoutMs?: number;
-}): InfisicalAdmin {
+}): InfisicalAdmin & InfisicalLayoutLookup {
 	input("admin credentials", TOKEN.test(options.accessToken));
 	const site = siteOf(options.siteUrl);
 	const send = options.fetch ?? fetch;
@@ -368,6 +381,28 @@ export function createInfisicalAdmin(options: {
 			return { projectId };
 		},
 
+		async findProject(slug) {
+			const operation = "find project";
+			input(operation, SLUG.test(slug));
+			const answer = await call(
+				operation,
+				"GET",
+				`/api/v1/projects/slug/${encodeURIComponent(slug)}`,
+			);
+			if (answer.status === 404) return undefined;
+			const body = okBody(operation, answer);
+			const project = parse(operation, () =>
+				fromJson(InfisicalProjectSchema, body, { ignoreUnknownFields: true }),
+			);
+			if (
+				!ID.test(project.id) ||
+				project.slug !== slug ||
+				project.type !== "secret-manager"
+			)
+				throw new InfisicalError(operation, "invalid-response");
+			return project.id;
+		},
+
 		async createFolder({ projectId, environment, name, parentPath }) {
 			const operation = "create folder";
 			const path = parentPath ?? "/";
@@ -405,6 +440,31 @@ export function createInfisicalAdmin(options: {
 			if (!ID.test(folderId))
 				throw new InfisicalError(operation, "invalid-response");
 			return { folderId };
+		},
+
+		async folderExists({ projectId, environment, name, parentPath }) {
+			const operation = "list folders";
+			const path = parentPath ?? "/";
+			input(
+				operation,
+				ID.test(projectId) &&
+					FOLDER.test(name) &&
+					parseInfisicalBinding({
+						projectId,
+						environment,
+						secretPath: path,
+					}).secretPath === path,
+			);
+			const query = new URLSearchParams({ projectId, environment, path });
+			const answer = await call(operation, "GET", `/api/v2/folders?${query}`);
+			const body = okBody(operation, answer);
+			if (!isJsonObject(body) || !Array.isArray(body.folders))
+				throw new InfisicalError(operation, "invalid-response");
+			return parse(operation, () =>
+				fromJson(InfisicalFolderListSchema, body, {
+					ignoreUnknownFields: true,
+				}),
+			).folders.some((folder) => folder.name === name);
 		},
 
 		async findProjectIdentity({ projectId, name }) {
