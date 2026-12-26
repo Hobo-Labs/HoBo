@@ -2669,8 +2669,8 @@ Linux container:
 | Measure | Value |
 |---|---|
 | Backend requests | 12 to Prometheus and about 7 each to Jaeger and Loki a minute, whatever the number of clients |
-| One tool call over standard streams | 3 ms median, 9 ms at the 95th percentile |
-| One tool call over HTTP | 5 ms median, 13 ms at the 95th percentile |
+| One tool call over standard streams | 3 ms median, 7 ms at the 95th percentile |
+| One tool call over HTTP | 5 ms median, 8 ms at the 95th percentile |
 | One backend request | 3 to 28 ms to Prometheus, 2 to 8 ms to Jaeger, 5 to 7 ms to Loki |
 | Start to first `tools/list` | 5 seconds, three hosts starting together |
 
