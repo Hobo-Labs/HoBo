@@ -9,6 +9,13 @@ release_images() {
 		return
 	fi
 	base="$(lane_pr_base)"
+	if [ "$1" = "--staging" ] && ! git diff --quiet "$base" HEAD -- \
+		'scripts/ci/lanes/release-staging.*' \
+		scripts/ci/lanes/lib/release-images.sh \
+		scripts/release/stage-affected-release-images.mts; then
+		HOBO_CHECK_BASE="$base" node --no-warnings scripts/release/release-oci-affected.mts --all "$@"
+		return
+	fi
 	HOBO_CHECK_BASE="$base" node --no-warnings scripts/release/release-oci-affected.mts --explain "$@"
 }
 

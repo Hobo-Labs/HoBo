@@ -708,7 +708,10 @@ whose Dockerfile, manifest entry or build scripts changed, and the images built
 from them, without publishing any. `release-staging` covers a changed package
 or lockfile: it stages the files each image ships and, for the SDK, packs the
 npm archives, installs them as a customer does and runs the acceptance
-programs. Neither runs in an ordinary merge group. The manual `ci-guard` suite
+programs. A change to `release-staging` itself stages every image, about four
+minutes on four cores. `release-oci-live` splits the images over two shards,
+and a shard keeps its number when only one is planned. Neither lane runs in an
+ordinary merge group. The manual `ci-guard` suite
 inspects the workflow definitions. The 12 GiB disk guard applies
 on self-hosted workers.
 

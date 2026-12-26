@@ -2,7 +2,8 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/release-images.sh"
 SHARD="${LANE_SHARD:-0}"
-SHARD_TOTAL="${LANE_SHARDS:-1}"
+SHARD_TOTAL="${LANE_SHARD:+2}"
+SHARD_TOTAL="${SHARD_TOTAL:-1}"
 
 IMAGE_IDS="$(release_images --docker "--shard=$SHARD/$SHARD_TOTAL")"
 echo "shard ${SHARD}/${SHARD_TOTAL}: ${IMAGE_IDS:-none}"
