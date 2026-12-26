@@ -18,7 +18,12 @@ import {
 	type VerifiedDestination,
 } from "../src/index.js";
 import { compareRankedRecipes, type RankedRecipe } from "../src/prefer.js";
-import { findStandardRecipe, fixtureYard } from "./catalog.js";
+import {
+	compileInputForServer,
+	findStandardRecipe,
+	fixtureYard,
+	PRIVATE_SERVER,
+} from "./catalog.js";
 import {
 	CATALOG,
 	CHEAP_INCOMPATIBLE_CANDIDATE,
@@ -27,13 +32,11 @@ import {
 	compileInputFor,
 	connectivity,
 	EVIDENCE,
-	evidenceFor,
 	NOW,
 	policyWith,
 	registry,
 	requestForRecipe,
 	TRUST_REQUIREMENT,
-	toCandidate,
 	VERIFIER,
 } from "./fixtures.js";
 
@@ -551,67 +554,8 @@ describe("compareDestinations", () => {
 	});
 });
 it("checks the requested VM and host capabilities for any application", () => {
-	const server = {
-		definitionId: "fixture.private-server/v1",
-		providerId: "fixture",
-		profiles: ["api.http/v1"],
-		runtimeModels: ["vm_iaas"],
-		producesBindingProfiles: ["binding.http/v1"],
-	} as const;
-	const host = fixtureYard("server", server.providerId, {
-		api: server.definitionId,
-	});
-	const recipe = parseSolutionRecipe({
-		schemaVersion: "hobo.solution-recipe/v1",
-		id: "recipe.test.private-server/v1",
-		displayName: "Private server",
-		description: "One private server.",
-		yards: [
-			{
-				yard: host,
-				resourceOnly: false,
-				sponsored: false,
-				lease: {
-					bootstrapClass: "anonymous-claimable",
-					cleanupPolicy: "delete",
-					renewable: false,
-					claimByMsFromStart: DAY,
-				},
-			},
-		],
-		placements: [
-			{
-				placementId: "app",
-				yard: host,
-				campId: "host",
-				primitive: "api",
-				capabilityRef: "app",
-				satisfiesProfileId: "api.http/v1",
-				runtimeModel: "vm_iaas",
-				claim: {
-					mode: "resource-claim",
-					atomicity: "single-resource",
-					actionCount: 1,
-					deadlineMsFromStart: DAY,
-					creatorAuthorityAfterClaim: "rotatable",
-				},
-			},
-		],
-		edges: [],
-		delivers: {
-			...neonSandbox.delivers,
-			claimCount: 1,
-			persistence: "persistent",
-			realtime: "websocket",
-		},
-		bootstrap: { ...neonSandbox.bootstrap, sourceDisclosure: "public-source" },
-	});
-	const catalog = [toCandidate(server)];
-	const options = compileInputFor(recipe, {
-		catalog,
-		catalogDigest: catalogDigestOf(catalog),
-		evidence: [evidenceFor(server)],
-	});
+	const recipe = parseSolutionRecipe(PRIVATE_SERVER);
+	const options = compileInputForServer(recipe);
 	const result = compileRecipe(options);
 	if (!result.ok) throw new Error(JSON.stringify(result.rejections));
 	const capabilities = new Set([
