@@ -98,6 +98,57 @@
 			}
 		},
 		{
+			"description": "publish the first version of a package with public access",
+			"providerState": "@hobo-fixtures/widget does not exist",
+			"request": {
+				"method": "PUT",
+				"path": "/@hobo-fixtures/widget",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer npm_fixtureRegistryToken0123456789",
+					"content-type": "application/json"
+				},
+				"body": {
+					"_id": "@hobo-fixtures/widget",
+					"name": "@hobo-fixtures/widget",
+					"description": "HoBo npm realizer fixture",
+					"dist-tags": {
+						"candidate": "1.2.3"
+					},
+					"versions": {
+						"1.2.3": {
+							"_id": "@hobo-fixtures/widget@1.2.3",
+							"name": "@hobo-fixtures/widget",
+							"version": "1.2.3",
+							"dist": {
+								"integrity": "sha512-/2lMF+pHLO98EvhE7UwpjN3zIWIEAHGL6Ilj/V8hyz66K/Z+HjioNeRNfj/CkOf7e8ss+P9NcTTHGAB1wyL7NQ==",
+								"shasum": "7bf7ff758708f85075d2b6c9a7bc8afdac381911",
+								"tarball": "https://registry.npmjs.org/@hobo-fixtures/widget/-/widget-1.2.3.tgz"
+							}
+						}
+					},
+					"access": "public",
+					"_attachments": {
+						"@hobo-fixtures/widget-1.2.3.tgz": {
+							"content_type": "application/octet-stream",
+							"data": "H4sIAAAAAAAC/+2VwU7EIBCGOfcpJlz2ot2BdmuiMTGe9ODNF8B2XFlbaIBqo/HdTVu8GI9uEyPfZZKfHwYO/9Cr+lntaatNQ2N+8OwIIGJVlvCTPlNIYMWuQiGqCktgKPBMIjBkKzD4oBxD/IVHIk6XjvWP0NlmaCmnsbcueLiEjchlXmwuMpb4B/Qx/7HmB2/NyvmXsvyef7Gb/Cn/x+c9A+BGdcTPgV892Qd7+qjHMDjy21fd7Cnwk8nyQs5raybXPCAWtSFfO92HuHJjry2YvgNHqtVv5CCetbhbXZPxc6e72/tF65Set379Pzz7SJMnkUgkVuATM/pJTgAMAAA=",
+							"length": 257
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true
+				},
+				"headers": {
+					"content-type": "application/json",
+					"npm-notice": "npm tokens that bypass 2FA are being restricted for account changes and direct publishing. Learn how to prepare: https://gh.io/npm-gat-bypass2fa-deprecation"
+				}
+			}
+		},
+		{
 			"description": "observe the published version and its dist-tags",
 			"providerState": "@hobo-fixtures/widget@1.2.3 is published and tagged candidate",
 			"request": {
@@ -151,6 +202,30 @@
 			"request": {
 				"method": "PUT",
 				"path": "/-/package/@hobo-fixtures/widget/dist-tags/stable",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer npm_fixtureRegistryToken0123456789",
+					"content-type": "application/json"
+				},
+				"body": "1.2.3"
+			},
+			"response": {
+				"status": 201,
+				"body": {
+					"ok": true
+				},
+				"headers": {
+					"content-type": "application/json",
+					"npm-notice": "npm tokens that bypass 2FA are being restricted for account changes and direct publishing. Learn how to prepare: https://gh.io/npm-gat-bypass2fa-deprecation"
+				}
+			}
+		},
+		{
+			"description": "move the candidate dist-tag to 1.2.3",
+			"providerState": "@hobo-fixtures/widget@1.2.3 is published and the candidate dist-tag does not name it",
+			"request": {
+				"method": "PUT",
+				"path": "/-/package/@hobo-fixtures/widget/dist-tags/candidate",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_fixtureRegistryToken0123456789",
@@ -253,6 +328,46 @@
 					"_rev": "1-0123456789abcdef",
 					"name": "@hobo-fixtures/widget",
 					"dist-tags": {
+						"latest": "1.2.3"
+					},
+					"versions": {
+						"1.2.3": {
+							"deprecated": "This version was retired by HoBo continuous delivery."
+						}
+					},
+					"time": {
+						"1.2.3": "2026-11-12T00:00:00.000Z"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"ok": true
+				},
+				"headers": {
+					"content-type": "application/json",
+					"npm-notice": "npm tokens that bypass 2FA are being restricted for account changes and direct publishing. Learn how to prepare: https://gh.io/npm-gat-bypass2fa-deprecation"
+				}
+			}
+		},
+		{
+			"description": "deprecate version 1.2.3 tagged candidate",
+			"providerState": "@hobo-fixtures/widget@1.2.3 is published and tagged candidate",
+			"request": {
+				"method": "PUT",
+				"path": "/@hobo-fixtures/widget",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer npm_fixtureRegistryToken0123456789",
+					"content-type": "application/json"
+				},
+				"body": {
+					"_id": "@hobo-fixtures/widget",
+					"_rev": "1-0123456789abcdef",
+					"name": "@hobo-fixtures/widget",
+					"dist-tags": {
+						"candidate": "1.2.3",
 						"latest": "1.2.3"
 					},
 					"versions": {
@@ -475,56 +590,6 @@
 			}
 		},
 		{
-			"description": "publish refused with the latest dist-tag: the version already exists (403 cannot publish over)",
-			"providerState": "@hobo-fixtures/widget@1.2.3 is published but the CDN still serves a 404",
-			"request": {
-				"method": "PUT",
-				"path": "/@hobo-fixtures/widget",
-				"headers": {
-					"accept": "application/json",
-					"authorization": "Bearer npm_fixtureRegistryToken0123456789",
-					"content-type": "application/json"
-				},
-				"body": {
-					"_id": "@hobo-fixtures/widget",
-					"name": "@hobo-fixtures/widget",
-					"description": "HoBo npm realizer fixture",
-					"dist-tags": {
-						"latest": "1.2.3"
-					},
-					"versions": {
-						"1.2.3": {
-							"_id": "@hobo-fixtures/widget@1.2.3",
-							"name": "@hobo-fixtures/widget",
-							"version": "1.2.3",
-							"dist": {
-								"integrity": "sha512-/2lMF+pHLO98EvhE7UwpjN3zIWIEAHGL6Ilj/V8hyz66K/Z+HjioNeRNfj/CkOf7e8ss+P9NcTTHGAB1wyL7NQ==",
-								"shasum": "7bf7ff758708f85075d2b6c9a7bc8afdac381911",
-								"tarball": "https://registry.npmjs.org/@hobo-fixtures/widget/-/widget-1.2.3.tgz"
-							}
-						}
-					},
-					"access": null,
-					"_attachments": {
-						"@hobo-fixtures/widget-1.2.3.tgz": {
-							"content_type": "application/octet-stream",
-							"data": "H4sIAAAAAAAC/+2VwU7EIBCGOfcpJlz2ot2BdmuiMTGe9ODNF8B2XFlbaIBqo/HdTVu8GI9uEyPfZZKfHwYO/9Cr+lntaatNQ2N+8OwIIGJVlvCTPlNIYMWuQiGqCktgKPBMIjBkKzD4oBxD/IVHIk6XjvWP0NlmaCmnsbcueLiEjchlXmwuMpb4B/Qx/7HmB2/NyvmXsvyef7Gb/Cn/x+c9A+BGdcTPgV892Qd7+qjHMDjy21fd7Cnwk8nyQs5raybXPCAWtSFfO92HuHJjry2YvgNHqtVv5CCetbhbXZPxc6e72/tF65Set379Pzz7SJMnkUgkVuATM/pJTgAMAAA=",
-							"length": 257
-						}
-					}
-				}
-			},
-			"response": {
-				"status": 403,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"error": "You cannot publish over the previously published versions: 1.2.3."
-				}
-			}
-		},
-		{
 			"description": "observe a package unpublished in its entirety",
 			"providerState": "@hobo-fixtures/widget was unpublished, including 1.2.3",
 			"request": {
@@ -564,11 +629,12 @@
 			}
 		},
 		{
-			"description": "observe 1.2.3 tagged candidate while stable still names 1.2.2",
-			"providerState": "@hobo-fixtures/widget@1.2.3 is published and tagged candidate, stable is on 1.2.2",
+			"description": "read a package unpublished in its entirety uncached",
+			"providerState": "@hobo-fixtures/widget was unpublished, including 1.2.3",
 			"request": {
 				"method": "GET",
 				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
@@ -581,7 +647,47 @@
 					"cache-control": "public, max-age=300",
 					"etag": "\"<etag>\"",
 					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
-					"cf-cache-status": "HIT",
+					"cf-cache-status": "DYNAMIC",
+					"vary": "accept-encoding, accept"
+				},
+				"body": {
+					"_id": "@hobo-fixtures/widget",
+					"_rev": "3-0123456789abcdef",
+					"name": "@hobo-fixtures/widget",
+					"time": {
+						"created": "2026-01-01T00:00:00.000Z",
+						"modified": "2026-01-02T00:00:00.000Z",
+						"unpublished": {
+							"time": "2026-01-02T00:00:00.000Z",
+							"versions": [
+								"1.2.2",
+								"1.2.3"
+							]
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "read 1.2.3 tagged candidate while stable still names 1.2.2 uncached",
+			"providerState": "@hobo-fixtures/widget@1.2.3 is published and tagged candidate, stable is on 1.2.2",
+			"request": {
+				"method": "GET",
+				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json",
+					"cache-control": "public, max-age=300",
+					"etag": "\"<etag>\"",
+					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
+					"cf-cache-status": "DYNAMIC",
 					"vary": "accept-encoding, accept"
 				},
 				"body": {
@@ -612,11 +718,12 @@
 			}
 		},
 		{
-			"description": "observe 1.2.4 holding every dist-tag",
+			"description": "read 1.2.4 holding every dist-tag uncached",
 			"providerState": "@hobo-fixtures/widget@1.2.4 is the only version and holds every dist-tag",
 			"request": {
 				"method": "GET",
 				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
@@ -629,7 +736,7 @@
 					"cache-control": "public, max-age=300",
 					"etag": "\"<etag>\"",
 					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
-					"cf-cache-status": "HIT",
+					"cf-cache-status": "DYNAMIC",
 					"vary": "accept-encoding, accept"
 				},
 				"body": {
@@ -662,118 +769,12 @@
 			}
 		},
 		{
-			"description": "observe 1.2.3 and 1.2.4 after 1.2.3 was published beside them",
-			"providerState": "@hobo-fixtures/widget@1.2.3 was published tagged candidate beside 1.2.4",
-			"request": {
-				"method": "GET",
-				"path": "/@hobo-fixtures/widget",
-				"headers": {
-					"accept": "application/json",
-					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json",
-					"cache-control": "public, max-age=300",
-					"etag": "\"<etag>\"",
-					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
-					"cf-cache-status": "HIT",
-					"vary": "accept-encoding, accept"
-				},
-				"body": {
-					"_id": "@hobo-fixtures/widget",
-					"_rev": "1-0123456789abcdef",
-					"name": "@hobo-fixtures/widget",
-					"dist-tags": {
-						"latest": "1.2.4",
-						"beta": "1.2.4",
-						"candidate": "1.2.3",
-						"stable": "1.2.4"
-					},
-					"versions": {
-						"1.2.4": {
-							"name": "@hobo-fixtures/widget",
-							"version": "1.2.4",
-							"dist": {
-								"integrity": "sha512-1/z/9xjKordCBvBX1NRBmMublH7c4e0El/nv774JYga9NXUK40yUR4nL3GOoOPT8L4lh5ZWxL1pWSsmrqIP5YQ==",
-								"shasum": "f47d6ea7c2e4dfd3c313a8cb46ebccf18b8b2a55",
-								"tarball": "https://registry.npmjs.org/@hobo-fixtures/widget/-/widget-1.2.4.tgz"
-							}
-						},
-						"1.2.3": {
-							"name": "@hobo-fixtures/widget",
-							"version": "1.2.3",
-							"dist": {
-								"integrity": "sha512-/2lMF+pHLO98EvhE7UwpjN3zIWIEAHGL6Ilj/V8hyz66K/Z+HjioNeRNfj/CkOf7e8ss+P9NcTTHGAB1wyL7NQ==",
-								"shasum": "7bf7ff758708f85075d2b6c9a7bc8afdac381911",
-								"tarball": "https://registry.npmjs.org/@hobo-fixtures/widget/-/widget-1.2.3.tgz"
-							}
-						}
-					},
-					"time": {
-						"created": "2026-11-12T00:00:00.000Z",
-						"modified": "2026-11-12T00:00:00.000Z",
-						"1.2.4": "2026-11-12T00:00:00.000Z",
-						"1.2.3": "2026-11-12T00:00:00.000Z"
-					}
-				}
-			}
-		},
-		{
-			"description": "observe 1.2.3 published with other bytes",
-			"providerState": "@hobo-fixtures/widget@1.2.3 is published with other bytes",
-			"request": {
-				"method": "GET",
-				"path": "/@hobo-fixtures/widget",
-				"headers": {
-					"accept": "application/json",
-					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json",
-					"cache-control": "public, max-age=300",
-					"etag": "\"<etag>\"",
-					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
-					"cf-cache-status": "HIT",
-					"vary": "accept-encoding, accept"
-				},
-				"body": {
-					"_id": "@hobo-fixtures/widget",
-					"_rev": "1-0123456789abcdef",
-					"name": "@hobo-fixtures/widget",
-					"dist-tags": {
-						"latest": "1.2.3"
-					},
-					"versions": {
-						"1.2.3": {
-							"name": "@hobo-fixtures/widget",
-							"version": "1.2.3",
-							"dist": {
-								"integrity": "sha512-8EuBL8HGm8dNiQmTBJrTDnJCWKpRRheL0kCxQnYkQ4kwfi3Tt4nn2AQNuZrL52jPHpTzOgFtCV5q9n2JnVYvFQ==",
-								"shasum": "d65e1c62a0b11f575597100db99e686c1ced8cf5",
-								"tarball": "https://registry.npmjs.org/@hobo-fixtures/widget/-/widget-1.2.3.tgz"
-							}
-						}
-					},
-					"time": {
-						"created": "2026-11-12T00:00:00.000Z",
-						"modified": "2026-11-12T00:00:00.000Z",
-						"1.2.3": "2026-11-12T00:00:00.000Z"
-					}
-				}
-			}
-		},
-		{
-			"description": "observe 1.2.3 published with other bytes and no shasum",
+			"description": "read 1.2.3 published with other bytes and no shasum uncached",
 			"providerState": "@hobo-fixtures/widget@1.2.3 is published with other bytes and records no shasum",
 			"request": {
 				"method": "GET",
 				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
@@ -786,7 +787,7 @@
 					"cache-control": "public, max-age=300",
 					"etag": "\"<etag>\"",
 					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
-					"cf-cache-status": "HIT",
+					"cf-cache-status": "DYNAMIC",
 					"vary": "accept-encoding, accept"
 				},
 				"body": {
@@ -815,11 +816,12 @@
 			}
 		},
 		{
-			"description": "observe 1.2.3 whose integrity names no strong hash",
+			"description": "read 1.2.3 whose integrity names no strong hash uncached",
 			"providerState": "@hobo-fixtures/widget@1.2.3 records only a sha1 integrity",
 			"request": {
 				"method": "GET",
 				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
@@ -832,7 +834,7 @@
 					"cache-control": "public, max-age=300",
 					"etag": "\"<etag>\"",
 					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
-					"cf-cache-status": "HIT",
+					"cf-cache-status": "DYNAMIC",
 					"vary": "accept-encoding, accept"
 				},
 				"body": {
@@ -862,11 +864,12 @@
 			}
 		},
 		{
-			"description": "observe 1.2.3 whose shasum disagrees with its integrity",
+			"description": "read 1.2.3 whose shasum disagrees with its integrity uncached",
 			"providerState": "@hobo-fixtures/widget@1.2.3 records our integrity with another shasum",
 			"request": {
 				"method": "GET",
 				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
@@ -879,7 +882,7 @@
 					"cache-control": "public, max-age=300",
 					"etag": "\"<etag>\"",
 					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
-					"cf-cache-status": "HIT",
+					"cf-cache-status": "DYNAMIC",
 					"vary": "accept-encoding, accept"
 				},
 				"body": {
@@ -909,11 +912,12 @@
 			}
 		},
 		{
-			"description": "observe 1.2.4 after 1.2.3 was published and unpublished",
+			"description": "read 1.2.4 after 1.2.3 was published and unpublished uncached",
 			"providerState": "@hobo-fixtures/widget@1.2.3 was unpublished, 1.2.4 is published",
 			"request": {
 				"method": "GET",
 				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
@@ -926,7 +930,7 @@
 					"cache-control": "public, max-age=300",
 					"etag": "\"<etag>\"",
 					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
-					"cf-cache-status": "HIT",
+					"cf-cache-status": "DYNAMIC",
 					"vary": "accept-encoding, accept"
 				},
 				"body": {
@@ -957,11 +961,12 @@
 			}
 		},
 		{
-			"description": "observe a package unpublished in its entirety that never held 1.2.3",
+			"description": "read a package unpublished in its entirety that never held 1.2.3 uncached",
 			"providerState": "@hobo-fixtures/widget was unpublished, listing only 1.2.2",
 			"request": {
 				"method": "GET",
 				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
@@ -974,7 +979,7 @@
 					"cache-control": "public, max-age=300",
 					"etag": "\"<etag>\"",
 					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
-					"cf-cache-status": "HIT",
+					"cf-cache-status": "DYNAMIC",
 					"vary": "accept-encoding, accept"
 				},
 				"body": {
@@ -1137,11 +1142,12 @@
 			}
 		},
 		{
-			"description": "observe refused: the token is invalid (401 Basic, Bearer challenge)",
+			"description": "read refused: the token is invalid (401 Basic, Bearer challenge)",
 			"providerState": "the registry token is revoked",
 			"request": {
 				"method": "GET",
 				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
@@ -1328,6 +1334,67 @@
 					"time": {
 						"created": "2026-11-12T00:00:00.000Z",
 						"modified": "2026-11-12T00:00:00.000Z",
+						"1.2.3": "2026-11-12T00:00:00.000Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "read 1.2.3 published beside 1.2.4 holding every dist-tag uncached",
+			"providerState": "@hobo-fixtures/widget@1.2.3 is published and every dist-tag names 1.2.4",
+			"request": {
+				"method": "GET",
+				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json",
+					"cache-control": "public, max-age=300",
+					"etag": "\"<etag>\"",
+					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
+					"cf-cache-status": "DYNAMIC",
+					"vary": "accept-encoding, accept"
+				},
+				"body": {
+					"_id": "@hobo-fixtures/widget",
+					"_rev": "1-0123456789abcdef",
+					"name": "@hobo-fixtures/widget",
+					"dist-tags": {
+						"latest": "1.2.4",
+						"beta": "1.2.4",
+						"candidate": "1.2.4",
+						"stable": "1.2.4"
+					},
+					"versions": {
+						"1.2.4": {
+							"name": "@hobo-fixtures/widget",
+							"version": "1.2.4",
+							"dist": {
+								"integrity": "sha512-1/z/9xjKordCBvBX1NRBmMublH7c4e0El/nv774JYga9NXUK40yUR4nL3GOoOPT8L4lh5ZWxL1pWSsmrqIP5YQ==",
+								"shasum": "f47d6ea7c2e4dfd3c313a8cb46ebccf18b8b2a55",
+								"tarball": "https://registry.npmjs.org/@hobo-fixtures/widget/-/widget-1.2.4.tgz"
+							}
+						},
+						"1.2.3": {
+							"name": "@hobo-fixtures/widget",
+							"version": "1.2.3",
+							"dist": {
+								"integrity": "sha512-/2lMF+pHLO98EvhE7UwpjN3zIWIEAHGL6Ilj/V8hyz66K/Z+HjioNeRNfj/CkOf7e8ss+P9NcTTHGAB1wyL7NQ==",
+								"shasum": "7bf7ff758708f85075d2b6c9a7bc8afdac381911",
+								"tarball": "https://registry.npmjs.org/@hobo-fixtures/widget/-/widget-1.2.3.tgz"
+							}
+						}
+					},
+					"time": {
+						"created": "2026-11-12T00:00:00.000Z",
+						"modified": "2026-11-12T00:00:00.000Z",
+						"1.2.4": "2026-11-12T00:00:00.000Z",
 						"1.2.3": "2026-11-12T00:00:00.000Z"
 					}
 				}
@@ -1530,6 +1597,56 @@
 					"_rev": "2-0123456789abcdef",
 					"name": "@hobo-fixtures/widget",
 					"dist-tags": {
+						"latest": "1.2.3"
+					},
+					"versions": {
+						"1.2.3": {
+							"name": "@hobo-fixtures/widget",
+							"version": "1.2.3",
+							"dist": {
+								"integrity": "sha512-/2lMF+pHLO98EvhE7UwpjN3zIWIEAHGL6Ilj/V8hyz66K/Z+HjioNeRNfj/CkOf7e8ss+P9NcTTHGAB1wyL7NQ==",
+								"shasum": "7bf7ff758708f85075d2b6c9a7bc8afdac381911",
+								"tarball": "https://registry.npmjs.org/@hobo-fixtures/widget/-/widget-1.2.3.tgz"
+							},
+							"deprecated": "This version was retired by HoBo continuous delivery."
+						}
+					},
+					"time": {
+						"created": "2026-11-12T00:00:00.000Z",
+						"modified": "2026-11-12T00:00:00.000Z",
+						"1.2.3": "2026-11-12T00:00:00.000Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "confirm the deprecation of 1.2.3 tagged candidate uncached",
+			"providerState": "@hobo-fixtures/widget@1.2.3 is deprecated and tagged candidate",
+			"request": {
+				"method": "GET",
+				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json",
+					"cache-control": "public, max-age=300",
+					"etag": "\"<etag>\"",
+					"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
+					"cf-cache-status": "DYNAMIC",
+					"vary": "accept-encoding, accept"
+				},
+				"body": {
+					"_id": "@hobo-fixtures/widget",
+					"_rev": "2-0123456789abcdef",
+					"name": "@hobo-fixtures/widget",
+					"dist-tags": {
+						"candidate": "1.2.3",
 						"latest": "1.2.3"
 					},
 					"versions": {
@@ -1763,11 +1880,12 @@
 			}
 		},
 		{
-			"description": "observe a scoped package that has never been published, with the exchanged token",
+			"description": "read a scoped package that has never been published, with the exchanged token, uncached",
 			"providerState": "@hobo-fixtures/widget does not exist",
 			"request": {
 				"method": "GET",
 				"path": "/@hobo-fixtures/widget",
+				"query": "write=true",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_shortLivedPublishToken9876543210"
@@ -1777,7 +1895,7 @@
 				"status": 404,
 				"headers": {
 					"content-type": "application/json",
-					"cf-cache-status": "HIT"
+					"cf-cache-status": "DYNAMIC"
 				},
 				"body": {
 					"error": "Not found"
@@ -1885,11 +2003,12 @@
 			}
 		},
 		{
-			"description": "observe an unscoped package that has never been published, with the exchanged token",
+			"description": "read an unscoped package that has never been published, with the exchanged token, uncached",
 			"providerState": "hobo-fixtures-widget does not exist",
 			"request": {
 				"method": "GET",
 				"path": "/hobo-fixtures-widget",
+				"query": "write=true",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_shortLivedPublishToken9876543210"
@@ -1899,7 +2018,7 @@
 				"status": 404,
 				"headers": {
 					"content-type": "application/json",
-					"cf-cache-status": "HIT"
+					"cf-cache-status": "DYNAMIC"
 				},
 				"body": {
 					"error": "Not found"
@@ -2007,11 +2126,12 @@
 			}
 		},
 		{
-			"description": "observe a package that has never been published on a Verdaccio origin with a base path",
+			"description": "read a package that has never been published on a Verdaccio origin with a base path uncached",
 			"providerState": "@hobo-fixtures/widget does not exist on Verdaccio",
 			"request": {
 				"method": "GET",
 				"path": "/registry/@hobo-fixtures/widget",
+				"query": "write=true",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer npm_fixtureRegistryToken0123456789"
@@ -2021,7 +2141,7 @@
 				"status": 404,
 				"headers": {
 					"content-type": "application/json",
-					"cf-cache-status": "HIT"
+					"cf-cache-status": "DYNAMIC"
 				},
 				"body": {
 					"error": "Not found"

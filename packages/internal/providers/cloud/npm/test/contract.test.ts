@@ -121,10 +121,10 @@ async function refused(promise: Promise<unknown> | undefined) {
 	throw new Error("expected a refusal");
 }
 
-const NEVER_PUBLISHED = "observe a package that has never been published";
+const NEVER_PUBLISHED =
+	"read the writable packument uncached before the version exists";
+const RECORDED = "@hobo-fixtures/widget@1.2.3";
 const PUBLISH = "publish version 1.2.3 with an explicit dist-tag";
-const UNCACHED =
-	"read the writable packument uncached (before deprecating, and to confirm any mutation)";
 
 describe("npm registry consumer pact", () => {
 	it("names the consumer and provider", () => {
@@ -146,13 +146,19 @@ describe("npm registry consumer pact", () => {
 		const latestOnly = registryWorld("latestOnly");
 		const oidcPublished = registryWorld("oidcUnscopedPublished");
 		await token?.reconcile(request(), fresh.transport);
-		await token?.reconcile(request({ distTag: "stable" }), fresh.transport);
-		await token?.delete(request(), latestOnly.transport);
+		await token?.reconcile(
+			request({ distTag: "stable" }, RECORDED),
+			fresh.transport,
+		);
+		await token?.delete(request({}, RECORDED), latestOnly.transport);
 		await oidc?.read?.(
-			request({
-				packageName: UNSCOPED_NAME,
-				artifactDigest: digestOf(UNSCOPED_TARBALL),
-			}),
+			request(
+				{
+					packageName: UNSCOPED_NAME,
+					artifactDigest: digestOf(UNSCOPED_TARBALL),
+				},
+				`${UNSCOPED_NAME}@1.2.3`,
+			),
 			oidcPublished.transport,
 		);
 		const seen = [fresh, latestOnly, oidcPublished].flatMap(
@@ -195,7 +201,10 @@ describe("npm registry consumer pact", () => {
 
 	it("parses the recorded packument as the converged fixture version", async () => {
 		const world = registryWorld("published");
-		const outcome = await resolver()?.read?.(request(), world.transport);
+		const outcome = await resolver()?.read?.(
+			request({}, RECORDED),
+			world.transport,
+		);
 		expectServedInOrder(
 			world,
 			"observe the published version and its dist-tags",
@@ -252,20 +261,18 @@ describe("npm registry consumer pact", () => {
 		expect(error).toBeInstanceOf(NpmOtpRequiredError);
 	});
 
-	it("resolves the recorded 403 'cannot publish over' by the uncached read that shows our bytes", async () => {
-		const world = registryWorld("latestBehindCdn");
-		const outcome = await resolver()?.reconcile(
-			request({ distTag: "latest" }),
-			world.transport,
+	it("reports the recorded 403 'cannot publish over' while the origin still shows no version", async () => {
+		const world = registryWorld("originBehind");
+		const error = await refused(
+			resolver()?.reconcile(request(), world.transport),
 		);
 		expectServedInOrder(
 			world,
 			NEVER_PUBLISHED,
-			"publish refused with the latest dist-tag: the version already exists (403 cannot publish over)",
-			UNCACHED,
+			"publish refused: the version already exists (403 cannot publish over)",
+			NEVER_PUBLISHED,
 		);
-		expect(outcome?.outputs).toMatchObject({ ready: true, distTag: "latest" });
-		expect(outcome?.physicalId).toBe("@hobo-fixtures/widget@1.2.3");
+		expect(error).toMatchObject({ code: "RESOLVER_PROVIDER_REJECTED" });
 	});
 
 	it("refuses a version listed by the recorded wholly-unpublished packument as previously unpublished", async () => {
@@ -273,7 +280,10 @@ describe("npm registry consumer pact", () => {
 		const error = await refused(
 			resolver()?.reconcile(request(), world.transport),
 		);
-		expectServedInOrder(world, "observe a package unpublished in its entirety");
+		expectServedInOrder(
+			world,
+			"read a package unpublished in its entirety uncached",
+		);
 		expect(error).toBeInstanceOf(NpmVersionConflictError);
 		expect(error).toMatchObject({
 			reason: "npm-version-previously-unpublished",
