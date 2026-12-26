@@ -254,6 +254,11 @@ tooling or documentation changes in a separate PR. A problem you fix under the
 Boy Scout rule in another package gets its own PR too; stack your branch on it
 when your change needs the fix.
 
+Workspace lookup uses the deepest matching pattern in `pnpm-workspace.yaml`.
+A directory that contains a more specific workspace pattern stays a container
+even if the child manifest is missing. Only the parsed patterns are reused.
+Package lookup checks the current manifest each time.
+
 A vertical feature spanning packages **requires a PR stack**, even for one
 issue. For example, introduce a compatible contract in `packages/core` against
 `main`, expose it in `packages/sdk` against the core branch, then use it in
