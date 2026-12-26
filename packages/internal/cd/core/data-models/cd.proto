@@ -678,6 +678,7 @@ enum HookKind {
   HOOK_KIND_RUNBOOK = 1;
   HOOK_KIND_NOTIFY = 2;
   HOOK_KIND_SUITE = 3;
+  HOOK_KIND_ACTION = 4;
 }
 
 enum HookPoint {
@@ -688,10 +689,80 @@ enum HookPoint {
   HOOK_POINT_ON_FAILURE = 4;
 }
 
+message TaskValueRecord {
+  oneof value {
+    string text = 1;
+    int64 integer = 2;
+    bool flag = 3;
+  }
+}
+
+message TaskArgumentRecord {
+  string name = 1;
+  TaskValueRecord value = 2;
+}
+
 message HookRecord {
   HookKind kind = 1;
   HookPoint point = 2;
   string ref = 3;
+  string task = 4;
+  repeated TaskArgumentRecord inputs = 5;
+}
+
+enum TaskInputType {
+  TASK_INPUT_TYPE_UNSPECIFIED = 0;
+  TASK_INPUT_TYPE_TEXT = 1;
+  TASK_INPUT_TYPE_INTEGER = 2;
+  TASK_INPUT_TYPE_FLAG = 3;
+}
+
+message TaskInputRecord {
+  string name = 1;
+  TaskInputType type = 2;
+  TaskValueRecord default_value = 3;
+}
+
+message TaskDefinitionRecord {
+  string name = 1;
+  HookKind kind = 2;
+  string ref = 3;
+  repeated TaskInputRecord inputs = 4;
+  uint32 max_attempts = 5;
+  uint64 retry_delay_ms = 6;
+  uint64 wait_deadline_ms = 7;
+  string compensation = 8;
+}
+
+message TaskCallRecord {
+  string task = 1;
+  HookKind kind = 2;
+  string ref = 3;
+  repeated TaskArgumentRecord inputs = 4;
+  uint32 max_attempts = 5;
+  uint64 retry_delay_ms = 6;
+  uint64 wait_deadline_ms = 7;
+}
+
+enum TaskStepState {
+  TASK_STEP_STATE_UNSPECIFIED = 0;
+  TASK_STEP_STATE_STARTED = 1;
+  TASK_STEP_STATE_RETRYING = 2;
+  TASK_STEP_STATE_SUCCEEDED = 3;
+  TASK_STEP_STATE_FAILED = 4;
+  TASK_STEP_STATE_UNKNOWN = 5;
+}
+
+message TaskStepRecord {
+  string key = 1;
+  HookPoint point = 2;
+  TaskStepState state = 3;
+  uint32 attempt = 4;
+  string deadline_at = 5;
+  string retry_at = 6;
+  TaskCallRecord call = 7;
+  TaskCallRecord compensation = 8;
+  string compensates = 9;
 }
 
 message BuildOriginSlotRecord {
@@ -734,6 +805,7 @@ message PipelineRecord {
   string defined_by = 5;
   // For RAIL, `bindle` holds the Rail id.
   BuildSubject subject = 6;
+  repeated TaskDefinitionRecord tasks = 7;
 }
 
 message BuildAvailabilityRecord {

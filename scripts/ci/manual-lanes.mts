@@ -16,18 +16,20 @@ import { type Lane, loadLanes } from "./ci-lanes.mts";
 import { attempt, reportVerdicts, type Verdict } from "./signal-issues.mts";
 
 const DISPATCH = "workflow_dispatch";
+const SCHEDULE = "schedule";
 const WORKFLOWS_DIR = ".github/workflows";
 const VERIFICATION_WORKFLOW = `${WORKFLOWS_DIR}/verification.yml`;
 const SUITE_INPUT = "${{ inputs.verification }}";
 const DAY_MS = 86_400_000;
 export const MAX_PASS_AGE_DAYS = 30;
 export const MAX_NIGHTLY_PASS_AGE_DAYS = 3;
-const NIGHTLY_WORKFLOWS = ["coverage-nightly.yml"];
+export const MAX_WEEKLY_PASS_AGE_DAYS = 15;
+export const MONITOR_WORKFLOW = `${WORKFLOWS_DIR}/ci-health.yml`;
 const RUNS_PER_PAGE = 100;
 const VERDICTS = ["success", "failure", "timed_out", "startup_failure"];
 const MAX_RUN_PAGES = 5;
 const GUIDE =
-	"See docs/ci/health-monitor.md (manual-only and nightly checks) for what this signal means and what to do.";
+	"See docs/ci/health-monitor.md (manual-only and scheduled checks) for what this signal means and what to do.";
 
 export type ManualCheck = Readonly<{
 	id: string;
@@ -35,7 +37,7 @@ export type ManualCheck = Readonly<{
 	job: string | undefined;
 	runTitle: string | undefined;
 	needsRecentPass: boolean;
-	nightly?: boolean;
+	schedule?: Readonly<{ maxPassAgeDays: number; dispatchCounts: boolean }>;
 }>;
 
 export type Outcome = Readonly<{
@@ -67,10 +69,12 @@ export function workflowEvents(workflow: string): readonly string[] {
 	return events;
 }
 
+function dispatchInputs(workflow: string): string {
+	return /^ {4}inputs:\n((?:(?: {6}.*)?\n)+)/mu.exec(workflow)?.[1] ?? "";
+}
+
 function needsAnswersToRun(workflow: string): boolean {
-	const [, inputs = ""] =
-		/^ {4}inputs:\n((?:(?: {6}.*)?\n)+)/mu.exec(workflow) ?? [];
-	return inputs
+	return dispatchInputs(workflow)
 		.split(/^ {6}(?=\S)/mu)
 		.some(
 			(input) =>
@@ -160,7 +164,7 @@ function needsAttention(check: ManualCheck, state: LaneState): boolean {
 }
 
 function passAgeLimit(check: ManualCheck): number {
-	return check.nightly ? MAX_NIGHTLY_PASS_AGE_DAYS : MAX_PASS_AGE_DAYS;
+	return check.schedule?.maxPassAgeDays ?? MAX_PASS_AGE_DAYS;
 }
 
 export function laneState(
@@ -202,15 +206,16 @@ function dispatchCommand({ id, workflow, runTitle }: ManualCheck): string {
 function describeAction(check: ManualCheck, state: LaneState): string {
 	if (!check.needsRecentPass)
 		return "; an operation that needs inputs, so only a failure counts";
-	return needsAttention(check, state)
-		? `. Run it: \`${dispatchCommand(check)}\``
-		: "";
+	if (!needsAttention(check, state)) return "";
+	return check.schedule?.dispatchCounts === false
+		? ". Only a scheduled run that passes clears it"
+		: `. Run it: \`${dispatchCommand(check)}\``;
 }
 
 export function manualLanesVerdict(
 	lanes: readonly Readonly<{ lane: ManualCheck; state: LaneState }>[],
 	nowMs: number,
-	kind: "manual-only" | "nightly" = "manual-only",
+	kind: "manual-only" | "scheduled" = "manual-only",
 ): Verdict {
 	const attention = (["red", "stale", "never run"] as const).flatMap((kind) => {
 		const ids = lanes
@@ -225,12 +230,17 @@ export function manualLanesVerdict(
 		summary:
 			attention.length > 0
 				? `${kind} checks: ${attention.join("; ")}`
-				: `no ${kind} check is red, and each of the ${lanes.filter(({ lane }) => lane.needsRecentPass).length} that should pass did so on main in the last ${kind === "nightly" ? MAX_NIGHTLY_PASS_AGE_DAYS : MAX_PASS_AGE_DAYS} days`,
+				: `no ${kind} check is red, and each of the ${lanes.filter(({ lane }) => lane.needsRecentPass).length} that should pass did so on main in the last ${kind === "scheduled" ? `${MAX_NIGHTLY_PASS_AGE_DAYS} days, or ${MAX_WEEKLY_PASS_AGE_DAYS} for a weekly one` : `${MAX_PASS_AGE_DAYS} days`}`,
 		evidence: lanes.map(
 			({ lane, state }) =>
 				`\`${lane.id}\`: ${describeState(state, nowMs)}${describeAction(lane, state)}`,
 		),
 	};
+}
+
+function countedEvent({ schedule }: ManualCheck): string | undefined {
+	if (!schedule) return DISPATCH;
+	return schedule.dispatchCounts ? undefined : SCHEDULE;
 }
 
 async function readOutcomes(
@@ -242,9 +252,8 @@ async function readOutcomes(
 	const outcomes = new Map<string, Outcome[]>();
 	for (const { id } of lanes) outcomes.set(id, []);
 	const file = workflow.split("/").at(-1);
-	const event = lanes.every(({ nightly }) => nightly)
-		? ""
-		: `event=${DISPATCH}&`;
+	const [counted] = lanes.map(countedEvent);
+	const event = counted === undefined ? "" : `event=${counted}&`;
 	for (let page = 1; ; page += 1) {
 		const listed = asObject(
 			await http.github(
@@ -322,24 +331,61 @@ export async function readManualLanes(
 	}));
 }
 
-export function nightlyChecks(
-	readWorkflow: (path: string) => string,
-): ManualCheck[] {
-	return NIGHTLY_WORKFLOWS.map((id) => {
-		const workflow = `${WORKFLOWS_DIR}/${id}`;
-		const events = workflowEvents(readWorkflow(workflow));
-		for (const event of ["schedule", DISPATCH])
-			if (!events.includes(event))
-				throw new Error(`${workflow} must run on ${event}`);
-		return {
-			id,
-			workflow,
-			job: undefined,
-			runTitle: undefined,
-			needsRecentPass: true,
-			nightly: true,
-		};
+function schedulePassAgeLimit(workflow: string, text: string): number {
+	const crons = [
+		...text.matchAll(/^ {4}- cron: (["']?)(.+?)\1(?:\s+#.*)?$/gmu),
+	].map(([, , cron = ""]) => cron.trim().split(/\s+/u));
+	const limits = crons.map(([, , dayOfMonth, month, dayOfWeek]) => {
+		if (dayOfMonth !== "*" || month !== "*" || dayOfWeek === undefined)
+			throw new Error(
+				`${workflow}: the monitor judges daily and weekly schedules only; use * for the day of the month and the month`,
+			);
+		return dayOfWeek === "*"
+			? MAX_NIGHTLY_PASS_AGE_DAYS
+			: MAX_WEEKLY_PASS_AGE_DAYS;
 	});
+	if (limits.length === 0)
+		throw new Error(
+			`${workflow}: a schedule must list its times as \`- cron:\` entries`,
+		);
+	return Math.min(...limits);
+}
+
+export function scheduledChecks(
+	workflows: Readonly<Record<string, string>>,
+): ManualCheck[] {
+	return Object.entries(workflows).flatMap(([workflow, text]) => {
+		const events = workflowEvents(text);
+		if (workflow === MONITOR_WORKFLOW || !events.includes(SCHEDULE)) return [];
+		return [
+			{
+				id: workflow.slice(WORKFLOWS_DIR.length + 1),
+				workflow,
+				job: undefined,
+				runTitle: undefined,
+				needsRecentPass: true,
+				schedule: {
+					maxPassAgeDays: schedulePassAgeLimit(workflow, text),
+					dispatchCounts:
+						events.includes(DISPATCH) &&
+						events.every((event) => [SCHEDULE, DISPATCH].includes(event)) &&
+						dispatchInputs(text) === "",
+				},
+			},
+		];
+	});
+}
+
+export function readWorkflows(): Readonly<Record<string, string>> {
+	return Object.fromEntries(
+		readdirSync(WORKFLOWS_DIR)
+			.filter((file) => /\.ya?ml$/u.test(file))
+			.sort()
+			.map((file) => {
+				const path = `${WORKFLOWS_DIR}/${file}`;
+				return [path, readFileSync(path, "utf8")];
+			}),
+	);
 }
 
 export function manualChecks(): ManualCheck[] {
@@ -350,18 +396,9 @@ export function manualChecks(): ManualCheck[] {
 	const suites = suiteOptions(read(VERIFICATION_WORKFLOW) ?? "")
 		.filter((id) => !laneIds.includes(id))
 		.map((id) => ({ id, from: VERIFICATION_WORKFLOW }));
-	const workflows = Object.fromEntries(
-		readdirSync(WORKFLOWS_DIR)
-			.filter((file) => /\.ya?ml$/u.test(file))
-			.sort()
-			.map((file) => {
-				const path = `${WORKFLOWS_DIR}/${file}`;
-				return [path, readFileSync(path, "utf8")];
-			}),
-	);
 	return [
 		...[...lanes, ...suites].map((source) => dispatchedLane(source, read)),
-		...dispatchedWorkflows(workflows),
+		...dispatchedWorkflows(readWorkflows()),
 	];
 }
 
@@ -393,11 +430,11 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 				await readManualLanes(
 					http,
 					repository,
-					nightlyChecks((path) => readFileSync(path, "utf8")),
+					scheduledChecks(readWorkflows()),
 					now.getTime(),
 				),
 				now.getTime(),
-				"nightly",
+				"scheduled",
 			),
 		),
 	};

@@ -694,6 +694,8 @@ changed file. Shared test infrastructure, `scripts/test/`, and an untraced
 `.github/` path select the whole suite. The static release contract tests
 (`RELEASE_CONTRACT_TESTS`) stay with that selection.
 
+The `scripts-tests` suite also runs the OptimizeXP harness and feature tests and the fleet deployment asset tests.
+
 The scripts-test selection builds its file graph once for each repository snapshot, so asking it about
 several changes reads and parses each file once.
 
@@ -825,11 +827,12 @@ groups; the OCI release workflow creates provenance and SBOM attestations.
 assert the CI fabric contract against the checked-out workflows and lanes.
 The manual suite also runs the guard package tests and arbitre.
 Verified evidence can satisfy a repeated check when its inputs still match.
-The cold developer loop, CI and release harness tests, runner-image and
-dependency-image verification, simulations, formal models, and mutation sweeps
-run on demand. The `ci-deps-image` lane accepts only `workflow_dispatch`; pull
-requests and merge groups leave it unplanned, and the manual verification
-workflow runs it. The `main` ruleset requires only `PR impact gate`.
+The cold developer loop, CI and release harness tests, runner-image
+verification, simulations, formal models, and mutation sweeps run on demand.
+The `ci-deps-image` lane builds the dependency layer, without pushing it, on a
+pull request that changes its recipe or the pnpm settings, `.npmrc`,
+`.pnpmfile.cjs` or patches it installs with. A changed lockfile alone does not
+start it, because the pull request already installs from that lockfile. The `main` ruleset requires only `PR impact gate`.
 Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
 and dependency requirements before setup. A suite whose lane needs Docker runs
@@ -971,7 +974,7 @@ stand-in provider conformance suites must use another basename, for example
 took 573 seconds on a hosted runner (25 December 2026), over the 480-second lane limit; the merge took 88 to 101. It asks
 for GitHub-hosted machines, because the floors count tests that start PostgreSQL in Docker.
 Signal V2 is raised when a run fails or three days pass without a pass
-([nightly checks](health-monitor.md#nightly-checks)). No pull request checks coverage: some floors count
+([scheduled checks](health-monitor.md#scheduled-checks)). No pull request checks coverage: some floors count
 tests in other packages, so measuring only the changed package would fail wrongly. `apps/cli` alone reached 86.64% of
 statements against its floor of 87% on 23 December 2026, and 87.25% with the other packages' tests.
 

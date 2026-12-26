@@ -3,17 +3,25 @@ set -euo pipefail
 if [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then
   exit 0
 fi
-if [ "${EVENT_NAME:-}" != "pull_request" ]; then
-  echo "pull requests only; Main workspace plan runs the deps image check on trunk"
-  exit 78
-fi
+case "${EVENT_NAME:-}" in
+  pull_request | merge_group*) ;;
+  *)
+    echo "the CI deps image publisher builds this image on main"
+    exit 78
+    ;;
+esac
 base="${CI_BASE:-}"
 if [ -z "$base" ]; then exit 0; fi
 changed="$(git diff --name-only "$base" HEAD -- \
+  .npmrc \
+  .pnpmfile.cjs \
+  patches \
+  pnpm-workspace.yaml \
   packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps \
   scripts/ci/deps-key.mts \
   scripts/ci/deps-layer-buckets.mts \
   scripts/ci/deps-layer.mts \
+  scripts/ci/lanes/ci-deps-image.sh \
   scripts/lib/deps-key.mts \
   scripts/lib/ts-source-resolve.mts \
   packages/internal/providers/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts \
