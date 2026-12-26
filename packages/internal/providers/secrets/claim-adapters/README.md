@@ -74,6 +74,13 @@ owner's action). The provisioning and finalize functions take a
 binding carries one; the tests assert it. The owner reveals their action with
 `hobo claim open secret-store` in their own terminal.
 
+A self-hosted setup that stops halfway continues when `provision` runs again
+with the same `HOBO_HOME`. The generated password is sealed before the
+bootstrap and HoBo's token right after it, both until finalize, and each
+project, folder and identity is looked up before it is created. If the
+bootstrap's own answer is lost, the token is gone: the error says to reset the
+instance, which is still empty.
+
 ## Records and contracts
 
 - [`data-models/claim_adapter.proto`](data-models/claim_adapter.proto)
