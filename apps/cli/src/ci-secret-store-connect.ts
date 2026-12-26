@@ -296,7 +296,10 @@ export async function runCiSecretStoreConnect(
 		});
 		trust = githubDeployTrust(subject);
 		readerTrust = githubDeployReaderTrust(subject);
-		if (makeReader && lookup.session !== undefined) {
+		if (
+			lookup.session !== undefined &&
+			(makeReader || knownReader === undefined)
+		) {
 			const made = await ensureDeployReader({
 				siteUrl: text(input, "site-url") ?? "https://app.infisical.com",
 				session: lookup.session,

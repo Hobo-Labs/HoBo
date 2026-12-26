@@ -933,8 +933,10 @@ reader (Viewer, with the reader's GitHub OIDC trust) when they are missing,
 and takes the Vercel team from the team that holds the `hobo-ci` project, read
 with HoBo's Vercel connection (`hobo cd up`). It never creates the relay or
 writer identity: a missing one refuses with
-`HOBO_CI_SECRET_STORE_LAYOUT_MISSING`, naming it. Ids given as options win, as
-before:
+`HOBO_CI_SECRET_STORE_LAYOUT_MISSING`, naming it. If a run stops while it makes
+the deploy project or the reader, run it again: it finds what the earlier run
+made and adds the reader's trust if that is what was missing. Ids given as
+options win, as before:
 
 ```sh
 hobo ci secret-store connect --cwd apps/relay --repo <owner/name>
