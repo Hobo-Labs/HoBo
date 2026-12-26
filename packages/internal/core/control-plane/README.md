@@ -459,12 +459,12 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   release record names. `publishRelease`, `stopRelease` and every admission are
   facts on one stream, so a stop and the last free place are decided in order. A
   refused deployment records nothing. A deployment that was admitted and is still
-  planned passes again with the same bundle after a stop, an expiry or a change of
+  planned passes again with every bundle it was admitted for after a stop, an expiry or a change of
   record. A different bundle is checked again, and so is a deployment that was torn
   down. Every image must name its `sha256` digest. After a teardown on another stream, call
   `vacateRelease`. A caller that does not go through `deploy` calls `admitRelease`,
-  and its `withdraw` when the deployment then fails: a new install gives its place
-  back, and an existing one keeps its previous bundle.
+  and its `withdraw` when a new install is then refused, which frees its place. An
+  install keeps its place until it is torn down.
 - **Store** (`src/store/`) — the core **EventStore** port (an append-only event
   store) backed by runtime-local's sqlite engine in tests (Decision D6). The
   aggregate write path runs as a single-writer **actor** via the ActorHost lease.

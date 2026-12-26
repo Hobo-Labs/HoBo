@@ -822,13 +822,13 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 						},
 					}),
 				};
-			if (driver)
-				return vacated(
-					await driver.down(
-						options,
-						activeResourceIds(history, deploymentId, session.tenant),
-					),
+			if (driver) {
+				const torn = await driver.down(
+					options,
+					activeResourceIds(history, deploymentId, session.tenant),
 				);
+				return (await driver.awaiting(deploymentId)) ? torn : vacated(torn);
+			}
 			const planResult = pureplan(bindle, deploymentId);
 			if (!planResult.ok) {
 				return {
@@ -928,6 +928,7 @@ interface DesiredStateDriver {
 		}>,
 		activeResources: readonly string[],
 	): Promise<DriverDown>;
+	awaiting(deploymentId: string): Promise<boolean>;
 }
 
 type Refused = Readonly<{
@@ -951,6 +952,12 @@ const FAILED_PROMOTION: ReadonlySet<PromotionState> = new Set([
 	PromotionState.REJECTED,
 	PromotionState.FAILED,
 	PromotionState.SUPERSEDED,
+]);
+const WAITING_PROMOTION: ReadonlySet<PromotionState> = new Set([
+	PromotionState.QUEUED,
+	PromotionState.RESOLVING,
+	PromotionState.AWAITING_APPROVAL,
+	PromotionState.AWAITING_WINDOW,
 ]);
 const HELD_PROMOTION: ReadonlySet<PromotionState> = new Set([
 	PromotionState.AWAITING_APPROVAL,
@@ -1470,6 +1477,13 @@ function createDesiredStateDriver(
 	}
 
 	return {
+		async awaiting(deploymentId) {
+			const campId = campIdOf(campFor(deploymentId));
+			return (await cd.promotions.list({ campId })).some(({ state }) =>
+				WAITING_PROMOTION.has(state),
+			);
+		},
+
 		async up(bindle, options, { take, release }) {
 			const startedMs = now();
 			const { deploymentId, session } = options;
@@ -1579,10 +1593,7 @@ function createDesiredStateDriver(
 						{ passes: 0, buildId: selected.buildId, alias: selected.alias },
 					);
 				withdraw = admission.withdraw;
-				await take().catch(async (error: Error) => {
-					await withdraw();
-					throw error;
-				});
+				await take();
 				build = selected;
 				emit({
 					type: "build.Recorded",

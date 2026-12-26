@@ -47,6 +47,7 @@ type DeploymentRef = Omit<ReleaseSubject, "application">;
 
 interface RecordedAdmission extends ReleaseAdmitted {
 	readonly seq: number;
+	readonly bundles: ReadonlySet<string>;
 }
 
 interface ReleaseEntry {
@@ -104,12 +105,20 @@ function foldReleases(history: readonly EventEnvelope[]): ReleaseEntries {
 			}
 			case CLOUD_EVENTS.ReleaseDeploymentAdmitted: {
 				const admission = parseReleaseAdmitted(data);
-				amend(admission.application, ({ admissions }) => ({
-					admissions: new Map(admissions).set(subjectKey(admission), {
-						...admission,
-						seq,
-					}),
-				}));
+				amend(admission.application, ({ admissions }) => {
+					const key = subjectKey(admission);
+					const earlier = admissions.get(key);
+					const bundles = new Set(
+						earlier?.vacatedAt === admission.vacatedAt ? earlier?.bundles : [],
+					).add(admission.bundle);
+					return {
+						admissions: new Map(admissions).set(key, {
+							...admission,
+							seq,
+							bundles,
+						}),
+					};
+				});
 				break;
 			}
 			case CLOUD_EVENTS.ReleaseDeploymentVacated: {
@@ -310,7 +319,7 @@ export interface ReleaseAdmission {
 
 interface ReleaseJudgement {
 	readonly refusals: readonly ReleaseRefusal[];
-	readonly replaced: ReadonlyMap<string, RecordedAdmission>;
+	readonly serving: boolean;
 	readonly facts: readonly EventInput[];
 }
 
@@ -325,7 +334,6 @@ async function judgeRelease(
 	const occupancy = deploymentOccupancy(request.history);
 	const vacated = vacatedAt(occupancy);
 	const serving = request.serving ?? occupancy.planned;
-	const replaced = new Map<string, RecordedAdmission>();
 	let refusals: readonly ReleaseRefusal[] = [];
 	const facts: EventInput[] = [];
 	for (const application of releasedApplications(entries, claims)) {
@@ -334,7 +342,7 @@ async function judgeRelease(
 		if (
 			serving &&
 			admitted?.vacatedAt === vacated &&
-			admitted.bundle === bundle
+			admitted.bundles.has(bundle)
 		)
 			continue;
 		const signIns = new Set(
@@ -360,7 +368,6 @@ async function judgeRelease(
 		);
 		if (!verdict.admitted) refusals = [...refusals, ...verdict.refusals];
 		else if (record) {
-			if (admitted) replaced.set(application, admitted);
 			facts.push({
 				type: CLOUD_EVENTS.ReleaseDeploymentAdmitted,
 				data: {
@@ -376,7 +383,7 @@ async function judgeRelease(
 			});
 		}
 	}
-	return { refusals, replaced, facts: refusals.length > 0 ? [] : facts };
+	return { refusals, serving, facts: refusals.length > 0 ? [] : facts };
 }
 
 function claimsNothing(bindle: HoboManifest): boolean {
@@ -397,24 +404,17 @@ async function withdrawAdmissions(
 	store: ReleaseStore,
 	request: DeploymentRef,
 	written: readonly EventEnvelope[],
-	replaced: ReleaseJudgement["replaced"],
 ): Promise<void> {
 	const key = subjectKey(request);
 	await appendRelease(store, RELEASE_ACTOR, async (entries) =>
 		written.flatMap(({ data, seq }): EventInput[] => {
 			const { application, deploymentId, tenant } = parseReleaseAdmitted(data);
 			if (entries.get(application)?.admissions.get(key)?.seq !== seq) return [];
-			const previous = replaced.get(application);
-			if (!previous)
-				return [
-					{
-						type: CLOUD_EVENTS.ReleaseDeploymentVacated,
-						data: { application, deploymentId, tenant },
-					},
-				];
-			const { seq: _seq, ...admission } = previous;
 			return [
-				{ type: CLOUD_EVENTS.ReleaseDeploymentAdmitted, data: admission },
+				{
+					type: CLOUD_EVENTS.ReleaseDeploymentVacated,
+					data: { application, deploymentId, tenant },
+				},
 			];
 		}),
 	);
@@ -428,7 +428,7 @@ export async function admitRelease(
 		return { refusals: [], withdraw: async () => {} };
 	let judged: ReleaseJudgement = {
 		refusals: [],
-		replaced: new Map(),
+		serving: false,
 		facts: [],
 	};
 	const written = await appendRelease(store, RELEASE_ACTOR, async (entries) => {
@@ -437,8 +437,9 @@ export async function admitRelease(
 	});
 	return {
 		refusals: judged.refusals,
-		withdraw: () =>
-			withdrawAdmissions(store, request, written, judged.replaced),
+		withdraw: async () => {
+			if (!judged.serving) await withdrawAdmissions(store, request, written);
+		},
 	};
 }
 
