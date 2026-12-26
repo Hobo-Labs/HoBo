@@ -9,6 +9,7 @@ import {
 	parseSolutionRecipe,
 	RecipeIdError,
 	RecipePolicyError,
+	readRecipeTerms,
 	SolutionRecipeError,
 	type SolutionRecipeInput,
 	tryParseRecipeId,
@@ -217,6 +218,25 @@ describe("dedicated server terms", () => {
 		{ setupDigest: undefined },
 	])("refuses %j", (change) => {
 		expect(() => parse(change)).toThrow(SolutionRecipeError);
+	});
+
+	it("refuses a region the yard does not allow", () => {
+		const terms = (regions: readonly string[]) =>
+			readRecipeTerms({
+				...PRIVATE_SERVER,
+				yards: [{ ...yard, yardId: "server", providerId: "fixture", regions }],
+				placements: [
+					{
+						...app,
+						yardId: "server",
+						productDefinitionId: "fixture.private-server/v1",
+						server: SERVER_TERMS,
+					},
+				],
+			});
+		const { region } = SERVER_TERMS;
+		expect(terms([region, "elsewhere"]).placements).toHaveLength(1);
+		expect(() => terms(["elsewhere"])).toThrow(/region is not one its yard/u);
 	});
 
 	it("refuses terms on anything but one VM in one yard", () => {

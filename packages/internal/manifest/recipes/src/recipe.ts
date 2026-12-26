@@ -511,6 +511,17 @@ export function readRecipeTerms(input: RecipeTermsInput): RecipeTerms {
 				`placement ${placement.placementId} server terms need one yard and one vm_iaas placement in a camp`,
 			);
 		}
+		const { regions = [] } = yard;
+		if (
+			placement.server !== undefined &&
+			regions.length > 0 &&
+			!regions.includes(placement.server.region)
+		) {
+			throw new SolutionRecipeError(
+				recipeId,
+				`placement ${placement.placementId} server region is not one its yard allows`,
+			);
+		}
 		const profile = parseProfileId(placement.satisfiesProfileId);
 		if (profile.primitive !== placement.primitive) {
 			throw new SolutionRecipeError(

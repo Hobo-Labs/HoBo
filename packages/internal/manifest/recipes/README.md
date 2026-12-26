@@ -141,10 +141,12 @@ const server = {
 };
 ```
 
-`region`, `size` and `image` are the provider's own names. `hours` is how long
-the server may run, up to 8,760. `maximumUsdMicros` is the most the owner agrees
-to spend over that time, in millionths of a US dollar. It is a limit, not a
-price. `setupDigest` is the `sha256:` digest of the script the server runs on
+`region`, `size` and `image` are the provider's own names. If the Yard lists
+regions, `region` must be one of them. `hours` is the time the spending limit
+covers, up to 8,760. The provider deletes nothing when it ends, so the caller
+must tell the owner that billing continues. `maximumUsdMicros` is the most the
+owner agrees to spend over that time, in millionths of a US dollar. It is a
+limit, not a price. `setupDigest` is the `sha256:` digest of the script the server runs on
 first boot.
 
 The parser refuses `server` unless the recipe has one Yard and one `vm_iaas`
