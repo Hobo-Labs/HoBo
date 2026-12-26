@@ -1,7 +1,7 @@
 {
 	"recipeId": "recipe.vercel-prisma.claimable-issue-tracker/v1",
 	"topologyDigest": "sha256:6b9aeb293fd5f345dcd42bcb27eeafcb9435a32f2e12e0f005fc78df24ef91a8",
-	"resolutionDigest": "sha256:1f9f70813ea206baca3def6274376eb5c48ca8f799cab3edddeb801ca6db0a5d",
+	"resolutionDigest": "sha256:cf9f55e9b266e7eb091d12a904147ada339adb8e8469092ccd3d96bf60f519a0",
 	"topology": {
 		"schemaVersion": "hobo.resolved-topology/v1",
 		"recipeId": "recipe.vercel-prisma.claimable-issue-tracker/v1",
@@ -77,7 +77,7 @@
 		"actionCount": 2,
 		"providerCount": 2,
 		"atomicity": "best-effort-saga",
-		"earliestDeadlineMs": 1700172800000,
+		"earliestDeadlineMs": 1700086400000,
 		"items": [
 			{
 				"claimId": "claim/db",
@@ -86,7 +86,7 @@
 				"providerId": "prisma",
 				"mode": "resource-claim",
 				"actionCount": 1,
-				"deadlineMs": 1700172800000,
+				"deadlineMs": 1700086400000,
 				"creatorAuthorityAfterClaim": "rotatable",
 				"postClaimActions": [
 					"rotate-binding"
@@ -99,7 +99,7 @@
 				"providerId": "vercel",
 				"mode": "project-transfer",
 				"actionCount": 1,
-				"deadlineMs": 1700172800000,
+				"deadlineMs": 1700086400000,
 				"creatorAuthorityAfterClaim": "reauthorization-required",
 				"postClaimActions": [
 					"reauthorize-agent",
@@ -116,7 +116,7 @@
 			"bootstrapClass": "sponsor",
 			"cleanupPolicy": "transfer",
 			"renewable": false,
-			"claimByMs": 1700172800000
+			"claimByMs": 1700086400000
 		},
 		{
 			"leaseId": "lease/data",
@@ -125,7 +125,7 @@
 			"bootstrapClass": "anonymous-claimable",
 			"cleanupPolicy": "retain-until-provider-expiry",
 			"renewable": false,
-			"claimByMs": 1700172800000
+			"claimByMs": 1700086400000
 		}
 	],
 	"portability": {

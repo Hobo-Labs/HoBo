@@ -1,10 +1,10 @@
 {
 	"schemaVersion": "hobo.deployment-offer/v1",
-	"offerId": "offer/b3d4cce85da3133b6f65cd9464bd170a461c0dbb7674bdbb0e0647ca05758dca",
+	"offerId": "offer/07c4309ee9adf41e7247fec65e751c5a781f22493826c5395bc5d224364fe607",
 	"recipeId": "recipe.cloudflare.claimable-webhook-inbox/v1",
 	"deploymentRef": "junction/recipe-cloudflare-claimable-webhook-inbox-v1",
 	"topologyDigest": "sha256:32728b322eb88a316df9169ac068ec9fbcd278747769f8635b7f804371b72641",
-	"resolutionDigest": "sha256:f429da5af2367614eb26ffaf617e198c4ff2f44e85a355220d7fe26ec5b65cbb",
+	"resolutionDigest": "sha256:7cfe8b55c7b160df031da9f1ea97d2a672f4dea141c730a1091405160cb4340e",
 	"catalogDigest": "sha256:891553d43ffb3f1d80a58f35c14df4500216e82df0e5f0ce617008df67f3caec",
 	"profileRegistryDigest": "sha256:5c876e208189e2d5d7a0762708c5f59fe1ba2b7c0bb79665a79aa5eebbb029d4",
 	"placements": [
@@ -42,7 +42,7 @@
 		"actionCount": 1,
 		"providerCount": 1,
 		"atomicity": "single-resource",
-		"earliestDeadlineMs": 1700086400000,
+		"earliestDeadlineMs": 1700003600000,
 		"items": [
 			{
 				"claimId": "claim/inbox",
@@ -50,7 +50,7 @@
 				"providerId": "cloudflare",
 				"mode": "account-claim",
 				"actionCount": 1,
-				"deadlineMs": 1700086400000,
+				"deadlineMs": 1700003600000,
 				"creatorAuthorityAfterClaim": "rotatable"
 			}
 		]
@@ -70,7 +70,7 @@
 			"bootstrapClass": "anonymous-claimable",
 			"cleanupPolicy": "delete",
 			"renewable": false,
-			"claimByMs": 1700086400000
+			"claimByMs": 1700003600000
 		}
 	],
 	"trustEvidenceRefs": [
@@ -96,7 +96,7 @@
 	"signature": {
 		"algorithm": "test.detached-digest/v1",
 		"keyId": "test-key-1",
-		"payloadDigest": "sha256:5a5bee179f7dcb20e99ddbbf492c2004b0e667561d37e5bdfa7686631d3a3827",
-		"signature": "sig:5a5bee179f7dcb20"
+		"payloadDigest": "sha256:83167172db454a5c9a4e5f1da4aa05f11994ad9b8eb0f1855fdc96ea414f7e9d",
+		"signature": "sig:83167172db454a5c"
 	}
 }
