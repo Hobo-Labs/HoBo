@@ -50,4 +50,5 @@ export type RelayOwnerRefusal =
 	| "not_bound"
 	| "github_refused"
 	| "writer_refused"
+	| "ownership_unproven"
 	| "store_unavailable";

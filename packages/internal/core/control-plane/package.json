@@ -24,6 +24,10 @@
 			"types": "./dist/organizations/index.d.ts",
 			"default": "./dist/organizations/index.js"
 		},
+		"./capability-review": {
+			"types": "./dist/capability-review/index.d.ts",
+			"default": "./dist/capability-review/index.js"
+		},
 		"./projects": {
 			"types": "./dist/projects/index.d.ts",
 			"default": "./dist/projects/index.js"
