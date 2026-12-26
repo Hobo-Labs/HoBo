@@ -349,7 +349,7 @@
     {
       "name": "HostingTransitionState",
       "file": "hosting_transition.cue",
-      "line": 124,
+      "line": 125,
       "supported": false,
       "unsupported": [
         {
@@ -427,7 +427,7 @@
     {
       "name": "HostingTransitionEvent",
       "file": "hosting_transition.cue",
-      "line": 132,
+      "line": 133,
       "supported": false,
       "unsupported": [
         {

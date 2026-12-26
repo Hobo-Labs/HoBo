@@ -146,6 +146,15 @@ try {
 	handoff.witness("NoRecoveredRotation");
 
 	const access = model("OwnerAppAccess");
+	access.mutate(
+		"TrustMismatchedHomepage",
+		"UnverifiedDiscovery",
+		'(phase\' = "request")',
+		'(phase\' \\in {"request", "homepage"})',
+	);
+	access.witness("NoHomepageRepair");
+	access.witness("NoVisibilityRepair");
+	access.witness("NoRegistrationRepair");
 	assert.equal(
 		Number(access.config.match(/^CONSTANT Limit = (\d+)$/mu)?.[1]),
 		OWNER_INSTALLATION_CHECKS,
