@@ -3,10 +3,12 @@ import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import {
+	JournalMemberNotClaimableError,
 	type JournalMemberProvisioner,
 	journalFleetRuntime,
 	journalMemberClaimEntry,
 	journalMemberUrlEntry,
+	prepareJournalClaim,
 	prepareJournalFleet,
 } from "../src/index.js";
 
@@ -33,20 +35,27 @@ function serialStore(base: OpenedSecretStore): OpenedSecretStore {
 	};
 }
 
+const CLAIM_URL = "https://claimable.neon.tech/claim?user_code=ABCD-2345";
+const CLAIM_EXPIRES_AT_MS = Date.parse("2026-12-26T13:15:00Z");
+
 function fakeNeon(failOn?: string) {
 	const created: string[] = [];
+	const issued: string[] = [];
 	const provisioner: JournalMemberProvisioner = {
 		plan: "neon-claimable",
-		async create({ member, idempotencyKey }) {
-			if (member === failOn) throw new Error("neon.new is unreachable");
+		async create({ member }) {
+			if (member === failOn) throw new Error("Neon is unreachable");
 			created.push(member);
 			return {
 				connectionString: `postgresql://u:p@${member}.neon.example/db`,
-				claimUrl: `https://neon.new/claim/${idempotencyKey}`,
 			};
 		},
+		async issueClaimLink({ idempotencyKey }) {
+			issued.push(idempotencyKey);
+			return { url: CLAIM_URL, expiresAtMs: CLAIM_EXPIRES_AT_MS };
+		},
 	};
-	return { provisioner, created };
+	return { provisioner, created, issued };
 }
 
 describe("prepareJournalFleet", () => {
@@ -123,11 +132,9 @@ describe("prepareJournalFleet", () => {
 		for (const member of neon.created) {
 			const url = await store.port.access(journalMemberUrlEntry(member));
 			expect(url.status === "ok" && url.material).toMatch(/^postgresql:/u);
-			const claim = await store.port.access(journalMemberClaimEntry(member));
-			expect(claim.status).toBe("ok");
+			expect(step.detail).toContain(`hobo cd journal claim ${member}`);
 		}
 		expect(step.detail).not.toContain("postgresql://");
-		expect(step.detail).not.toContain("neon.new/claim");
 		expect(step.detail).not.toContain("infisical://proj/");
 		expect(await familySettings(store, "cd").read()).toMatchObject({
 			HOBO_CD_POSTGRES_FLEET:
@@ -195,7 +202,6 @@ describe("prepareJournalFleet", () => {
 					}
 					return {
 						connectionString: `postgresql://${member}.example/db`,
-						claimUrl: "https://example.invalid/claim",
 					};
 				},
 			};
@@ -328,5 +334,50 @@ describe("prepareJournalFleet", () => {
 		expect(
 			await runtime.readSecret(journalMemberUrlEntry("journal-1")),
 		).toMatch(/^postgresql:/u);
+	});
+});
+
+describe("prepareJournalClaim", () => {
+	it("puts a fresh link for one member into the store and names where", async () => {
+		const store = memoryStore();
+		const neon = fakeNeon();
+		await prepareJournalFleet({ store, provisioners: [neon.provisioner] });
+		const step = await prepareJournalClaim({
+			store,
+			provisioners: [neon.provisioner],
+			member: "journal-witness",
+		});
+		expect(step).toEqual({
+			member: "journal-witness",
+			linkEntry: journalMemberClaimEntry("journal-witness"),
+			connectionEntry: journalMemberUrlEntry("journal-witness"),
+			expiresAtMs: CLAIM_EXPIRES_AT_MS,
+		});
+		expect(neon.issued).toEqual(["hobo-cd-journal:journal-witness"]);
+		expect(await store.port.access(step.linkEntry)).toMatchObject({
+			status: "ok",
+			material: CLAIM_URL,
+		});
+	});
+
+	it("refuses a member it cannot issue a link for", async () => {
+		const store = memoryStore();
+		const neon = fakeNeon();
+		const claim = (
+			member: string,
+			provisioners: readonly JournalMemberProvisioner[],
+		) => prepareJournalClaim({ store, provisioners, member });
+		await expect(claim("journal-1", [neon.provisioner])).rejects.toThrow(
+			"Run hobo cd up to create it",
+		);
+		await prepareJournalFleet({ store, provisioners: [neon.provisioner] });
+		await expect(claim("journal-9", [neon.provisioner])).rejects.toThrow(
+			"journal-1, journal-2, journal-3, journal-witness",
+		);
+		const { create, plan } = neon.provisioner;
+		await expect(claim("journal-1", [{ create, plan }])).rejects.toBeInstanceOf(
+			JournalMemberNotClaimableError,
+		);
+		expect(neon.issued).toEqual([]);
 	});
 });
