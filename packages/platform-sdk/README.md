@@ -130,7 +130,7 @@ Discovery builds no resources and reads no credentials.
 
 A native resolver receives the release owner as `request.owner` on every read
 and reconcile. Mark what the resolver creates with it, and refuse an existing
-resource that does not carry it.
+resource that does not carry it. The desired properties never name an owner.
 Each request that changes something carries an `authority`: `"create"` for a new
 resource, or the `OwnedResource` that `claimOwnership` returned.
 

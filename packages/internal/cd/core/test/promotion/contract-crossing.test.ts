@@ -504,6 +504,62 @@ describe("a contract that is due after a rollback", () => {
 		expect(trail.contracts).toBe(1);
 	});
 
+	it("waits to retry a held contract when a later rollout is unfinished", async () => {
+		const { h, trail, promote, running } = shop(HOUR);
+		await promote("fa");
+		await promote("fb", "orders-v2");
+		await promote("fx");
+		trail.finishes = false;
+		h.clock.advance(2 * HOUR);
+		await h.service.tick(h.ctx());
+		expect(trail.contracts).toBe(1);
+		trail.reading = "not-contracted";
+		h.verification.verdictByCamp.set(DEV, VerificationVerdict.UNSPECIFIED);
+		await promote("fc");
+		expect((await running()).build).toBe("fc");
+		trail.finishes = true;
+		h.clock.advance(HOUR);
+		await h.service.tick(h.ctx());
+		expect(trail.contracts).toBe(1);
+		h.verification.verdictByCamp.set(DEV, VerificationVerdict.FAIL);
+		h.clock.advance(HOUR);
+		await h.service.tick(h.ctx());
+		expect((await running()).build).toBe("fx");
+		h.clock.advance(HOUR);
+		await h.service.tick(h.ctx());
+		expect(trail.contracts).toBe(2);
+	});
+
+	it("waits after one Camp promotes while another can still fail the group", async () => {
+		const { h, trail, promote, running } = shop(HOUR);
+		h.pipelines.define("shop", [
+			pipelineNode("dev", {
+				campIds: [DEV, PROD],
+				requiredSoakMs: BigInt(HOUR),
+			}),
+		]);
+		await promote("fa");
+		await promote("fb", "orders-v2");
+		await promote("fx");
+		h.verification.verdictByCamp.set(PROD, VerificationVerdict.UNSPECIFIED);
+		await promote("fc", "", { targets: [PROD, DEV] });
+		expect(h.store.events(CD_EVENTS.EnvPromoted).at(-1)?.data).toMatchObject({
+			buildId: "fc",
+			targetCampIds: [DEV],
+		});
+		expect((await h.desired.current(PROD))?.buildId).toBe("fc");
+		h.clock.advance(2 * HOUR);
+		await h.service.tick(h.ctx());
+		expect(trail.contracts).toBe(0);
+		h.verification.verdictByCamp.set(PROD, VerificationVerdict.FAIL);
+		h.clock.advance(HOUR);
+		await h.service.tick(h.ctx());
+		expect((await running()).build).toBe("fx");
+		h.clock.advance(HOUR);
+		await h.service.tick(h.ctx());
+		expect(trail.contracts).toBe(1);
+	});
+
 	it("runs once after a later build that follows its Set", async () => {
 		const { h, trail, promote } = shop(HOUR);
 		await promote("fa");

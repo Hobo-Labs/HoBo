@@ -7,7 +7,11 @@ import {
 	SandboxTier,
 } from "@hobo/fleet-core";
 import { claimAgentDirectory } from "./agent-directory.js";
-import { createRegistryImageStore, type ImageStore } from "./image.js";
+import {
+	createRegistryImageStore,
+	type ImageStore,
+	imageWork,
+} from "./image.js";
 import {
 	APPLE_CONTAINER_RUNTIME,
 	createMicroVmSandboxDriver,
@@ -28,6 +32,7 @@ import { recoverDeadAgents } from "./recovery.js";
 import {
 	type RuntimeResolution,
 	resolveSandboxRuntime,
+	runtimeWork,
 } from "./runtime-provision.js";
 
 export async function sandboxDrivers(
@@ -101,10 +106,19 @@ export type HostSetup = Readonly<{
 	cgroups: Cgroups;
 }>;
 
+function rootlessRun(): string {
+	return join(
+		process.env.XDG_RUNTIME_DIR ?? tmpdir(),
+		`hobo-fleet-${process.getuid?.() ?? 0}`,
+	);
+}
+
 export async function probeLinuxHost(
 	settings: SandboxSettings,
+	log: FleetLog,
 ): Promise<HostSetup> {
 	const euid = process.geteuid?.() ?? 0;
+	await recoverDeadAgents(runtimeWork(settings.cacheDir), log);
 	const runtime = await resolveSandboxRuntime({
 		hostRuntime: settings.hostRuntime,
 		cacheDir: settings.cacheDir,
@@ -117,7 +131,7 @@ export async function probeLinuxHost(
 	const privilege = await probePrivilege({
 		euid,
 		host: REAL_HOST,
-		trial: userNamespaceTrial(runsc),
+		trial: userNamespaceTrial(runsc, rootlessRun()),
 	});
 	return { runtime, privilege, cgroups: probeCgroups(euid, REAL_HOST) };
 }
@@ -221,14 +235,13 @@ export async function platformCandidates(
 	if (platform === "darwin")
 		return [createMicroVmSandboxDriver(APPLE_CONTAINER_RUNTIME, log)];
 	if (platform !== "linux") return [];
-	return linuxDriversFor(await probeLinuxHost(settings), log);
+	return linuxDriversFor(await probeLinuxHost(settings, log), log);
 }
 
 export async function linuxDriversFor(
 	setup: HostSetup,
 	log: FleetLog,
 ): Promise<readonly SandboxDriver[]> {
-	const uid = process.getuid?.() ?? 0;
 	const rootful = setup.privilege.mode === "rootful";
 	const home = rootful
 		? traversable("/var/lib/hobo-fleet")
@@ -236,13 +249,12 @@ export async function linuxDriversFor(
 				process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"),
 				"hobo-fleet",
 			);
-	const run = rootful
-		? traversable("/run/hobo-fleet")
-		: join(process.env.XDG_RUNTIME_DIR ?? tmpdir(), `hobo-fleet-${uid}`);
+	const run = rootful ? traversable("/run/hobo-fleet") : rootlessRun();
+	const imageCache = rootful
+		? traversable(join(home, "images"))
+		: join(home, "images");
 	const images = createRegistryImageStore({
-		cacheDir: rootful
-			? traversable(join(home, "images"))
-			: join(home, "images"),
+		cacheDir: imageCache,
 		fetch,
 		idShift:
 			rootful && setup.runtime.ok && setup.runtime.runtime.name !== "runsc"
@@ -252,6 +264,7 @@ export async function linuxDriversFor(
 	try {
 		const { path: workRoot } = await claimAgentDirectory(run);
 		await recoverDeadAgents(run, log);
+		await recoverDeadAgents(imageWork(imageCache), log);
 		return linuxCandidates(setup, { log, run, workRoot, images });
 	} catch (error) {
 		log("hobo_fleet_sandbox_unavailable", {

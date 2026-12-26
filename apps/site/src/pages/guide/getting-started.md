@@ -27,14 +27,15 @@ or [build a local example](#build-a-local-example).
 1. [Open Nod on the examples page](/HoBo/examples/#nod).
 2. Select **Edit rules**, choose **Keep it on this device** and select
    **Apply rules**. The default rule also publishes a public Netlify copy.
-3. Select **Run app** and enter your name.
+3. Select **Run app**. When Nod opens, ask it to draft a short message.
 
-- **Expect:** a greeting with your name in the same tab. Nothing is published.
+- **Expect:** a draft in the same tab. Nothing is published. The first start
+  downloads about 300 MB and can take a few minutes.
 - **If it fails:** read the message beside the button and reload to try again.
   If **This browser** says **Unsupported**, this device can’t run the app.
   Try another app.
-- **Next:** [try Nod](/HoBo/examples/?rule=private#nod) in the same tab or
-  [compare places to run an app](/HoBo/guide/).
+- **Next:** [follow your first use of Nod](/HoBo/guide/nod/) from this example
+  to removal, or [compare places to run an app](/HoBo/guide/).
 
 ## Set up Nod on a computer you control
 
@@ -47,8 +48,8 @@ edition keeps running on your own machine.
   [local Nod setup](https://github.com/Hobo-Labs/HoBo/tree/main/examples/nod#start-the-assistant)
   lists the memory, disk and tools.
 
-Follow that setup until you can open Nod and sign in. HoBo hasn’t yet checked
-setup, restore and deletion of the local edition on a fresh machine.
+[Your first use of Nod](/HoBo/guide/nod/) has every step from setup to removal,
+with the terminal commands. It says which steps were checked, when and how.
 
 - **Expect:** a reply through the local model. The first one can take several
   minutes. Reload the page and check that the conversation is still there.
@@ -115,15 +116,15 @@ owner store and recover them from its history.
 - **If it fails:** from the HoBo checkout, run `node examples/nod/src/status.mts`
   and follow the action it prints. Keep the volumes and owner entries until
   Nod opens again.
-- **Next:** make a backup. Run `hobo down` first so the database isn’t being
-  written, then save the volumes and original owner entries together.
+- **Next:** while Nod runs, [make a backup](/HoBo/guide/nod/#export). Nod pauses
+  for a moment and starts again by itself. Keep the original owner entries.
 
 ## Delete Nod
 
 Deleting removes conversations and files for good.
 
-- **You need:** a tested backup of anything you want to keep, made while Nod
-  was [paused](#recover-or-stop-nod).
+- **You need:** a tested [backup](/HoBo/guide/nod/#export) of anything you want
+  to keep.
 
 **In your browser,**
 

@@ -2066,20 +2066,14 @@ export function createPromotionService(
 		if (ctx.now() < promotedAt + soakMs) return;
 		const campId = asCamp(progress.campId);
 		if (migrationWaiting(view, campId, "contract", ctx)) return;
-		if (
-			(!progress.steps.has(STEP.contractStarted) &&
-				(await laterUnfinished(view, campId))) ||
-			(await rolledBackPast(campId, progress))
-		) {
+		if (await rolledBackPast(campId, progress)) {
 			postponeMigration(view, campId, "contract", ctx, undefined);
 			return;
 		}
-		let state: ContractState = "not-contracted";
-		if (!progress.steps.has(STEP.contractStarted))
-			await claim.run(() =>
-				appendStep(view, campId, STEP.contractStarted, migrationId, ctx, claim),
-			);
-		else state = await readContract(campId, migrationId, ctx, claim);
+		const started = progress.steps.has(STEP.contractStarted);
+		const state = started
+			? await readContract(campId, migrationId, ctx, claim)
+			: "not-contracted";
 		if (state === "unreadable") {
 			postponeMigration(
 				view,
@@ -2090,6 +2084,14 @@ export function createPromotionService(
 			);
 			return;
 		}
+		if (state === "not-contracted" && (await laterUnfinished(view, campId))) {
+			postponeMigration(view, campId, "contract", ctx, undefined);
+			return;
+		}
+		if (!started)
+			await claim.run(() =>
+				appendStep(view, campId, STEP.contractStarted, migrationId, ctx, claim),
+			);
 		if (state !== "contracted") {
 			const ran = await migrate(
 				view,
@@ -2195,11 +2197,17 @@ export function createPromotionService(
 			currentSetId === view.camps.get(campId)?.steps.get(STEP.applied)?.handle
 		)
 			return false;
-		return (await views()).some(({ camps }) => {
-			const progress = camps.get(campId);
+		return (await views()).some((later) => {
+			const progress = later.camps.get(campId);
+			if (
+				!progress ||
+				progress.steps.get(STEP.applied)?.handle !== currentSetId ||
+				isClosed(later)
+			)
+				return false;
 			return (
-				progress?.steps.get(STEP.applied)?.handle === currentSetId &&
-				progress?.terminal === undefined
+				[...later.camps.values()].some((camp) => camp.terminal === undefined) ||
+				(needsCompensation(progress) && journaledFailure(later) !== undefined)
 			);
 		});
 	}

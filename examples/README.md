@@ -36,10 +36,15 @@ API request with empty memory.
 
 ## Compare deployment recipes
 
-Use the [checkout, SQL API and leaderboard walkthroughs](try-site/README.md#compare-developer-recipes)
-to inspect routing, resource ownership and portability without a provider
-account. The checkout fixture runs requests through the gateway. The SQL API
-and leaderboard fixtures compile their deployment offers for review.
+The [checkout, SQL API and leaderboard](try-site/README.md#compare-developer-recipes)
+run on your computer without a provider account. Each one shows its expected
+answers, one failure with its fix, what it costs and how to delete what it made.
+
+| App | What you’ll see | Execution mode |
+| --- | --- | --- |
+| Checkout | Two hosts answer, then a request over budget is refused. | Local fixture |
+| SQL API | Create a record and read it back. | Local fixture, or a local database in Docker |
+| Leaderboard | Two players take turns in first place. | Local fixture, or a local store in Docker |
 
 ## Explore through tests
 

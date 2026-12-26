@@ -23,6 +23,7 @@ the lane.
 | `connection.ts` | TLS-only connection options |
 | `nats-client.ts` | The client as ports: `BusConnection`, `JetStreamPort`, `JetStreamManagerPort`, `NatsClients` |
 | `nats-wire.ts` | `BusWire` over JetStream |
+| `shared-consumer.ts` | One consumer read by every subscriber of a stream on a connection |
 
 Unit tests run every port against an in-memory `BusWire`
 (`test/support/memory-wire.ts`), including `runBusConformance`. `nats-wire.ts`,
@@ -73,8 +74,24 @@ skip without it unless `CI` is set, and the lane's checks run them with it.
   record it last published with `putTrust` in this process (its own write),
   else the one its `trust` callback answers.
 - **Consumers.** A device's consumers are named by its `MemberId`, one per
-  stream at a time; the authority's get a fresh random name each.
+  stream at a time, because its permissions name no other; the authority's get
+  a fresh random name each. Subscribers of one stream on a device's connection
+  therefore share one consumer (`shared-consumer.ts`): a device that both
+  dispatches and executes reads offers twice, and one in two fleets reads
+  submissions twice. Each subscriber keeps its own position, and the consumer
+  is opened again at the earliest of them when one joins. A handler that takes
+  long holds up the other subscribers of that stream. Snapshots under one name
+  (`kvEntries`, `streamRead`) run one after another.
+- **A dropped consumer.** The server drops a consumer nobody has read for five
+  minutes. On every reconnect the shared consumer is opened again at the
+  subscribers' positions. If the reader ends without a reconnect or cannot
+  start, the connection retries from those positions after a second, until
+  its subscribers leave or the connection closes.
   `resumeFrom` is not consulted: every subscription states its own `from`.
+- **A handler that fails.** The message is delivered to that subscriber again
+  after a second, in order, while the other subscribers go on. After five
+  failures it is skipped and logged as `hobo_fleet_bus_status` with `status`
+  `message-skipped`, its subject and its sequence.
 
 ## Rotating account-signing and scoped keys (L41)
 

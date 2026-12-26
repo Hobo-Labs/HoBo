@@ -61,7 +61,9 @@ export interface ServeControlCommandDeps {
 	readonly sweepIntervalMs?: number;
 	readonly hostOwnsTrialStore?: boolean;
 	readonly deployments?: Pick<EventStore, "read">;
+	readonly builtInProviders?: readonly string[];
 	readonly serveHosting?: typeof serveHosting;
+	readonly teardownRuntime?: YardRuntime | undefined;
 	readonly serveCd?: (input: {
 		readonly env: NodeJS.ProcessEnv;
 		readonly hoboHome: string;
@@ -435,7 +437,12 @@ async function serveConsole(
 	env: NodeJS.ProcessEnv,
 ): Promise<CommandResult> {
 	const configPath = flags.subcommandOptions?.config;
-	if (configPath === undefined || deps.deployments === undefined)
+	const { deployments, builtInProviders } = deps;
+	if (
+		configPath === undefined ||
+		deployments === undefined ||
+		builtInProviders === undefined
+	)
 		throw new UsageError("hobo serve console needs its configuration", [
 			"Pass --config <file>. The file is described under Hosted console in apps/cli/README.md.",
 		]);
@@ -453,13 +460,15 @@ async function serveConsole(
 	const hosted = await openConsoleHost({
 		configPath: resolve(flags.cwd, configPath),
 		hoboHome,
-		deployments: deps.deployments,
+		deployments,
+		builtInProviders,
+		runtime: deps.teardownRuntime,
 		credentials: owner.credentials,
 		report: ({ message }) => log(`hobo serve console: ${message}`),
 	});
 	const close = async (bound?: { close(): Promise<void> }) => {
 		await bound?.close();
-		hosted.close();
+		await hosted.close();
 		await owner.close(log);
 	};
 	const bound = await startControlServer(

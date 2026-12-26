@@ -286,10 +286,11 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations, members and workspaces, and see the recorded status and
-topology of the projects in them. It listens on `127.0.0.1:8792` unless you pass
-`--host` and `--port`. Put a TLS proxy that keeps the `Host` header in front of
-it. It serves none of the routes of `hobo serve control`.
+manage their organizations, members, workspaces, projects and provider catalogs.
+They can review provider capabilities and see the recorded status and topology
+of their projects. It listens on `127.0.0.1:8792` unless you pass `--host` and
+`--port`. Put a TLS proxy that keeps the `Host` header in front of it. It serves
+none of the routes of `hobo serve control`.
 
 ```json
 {
@@ -342,6 +343,10 @@ it. It serves none of the routes of `hobo serve control`.
 - The Deployments pages show a deployment only while the person who holds it is a
   member of the organization that lists its project. After a hand-over to someone
   outside the organization, the pages say "Missing".
+- Under "Capabilities", an owner or operator requests a provider by its manifest
+  and an owner who did not request it approves or refuses that version.
+  `hobo plan` and `hobo deploy` do not use these decisions yet: they read the
+  providers added with `hobo add` and `hobo registry add`.
 
 Add `marketplace` to let people browse a registry's entries:
 
@@ -365,7 +370,41 @@ Add `marketplace` to let people browse a registry's entries:
 
 Without `marketplace` the console has no marketplace pages.
 
-Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
+An owner decides under Catalogs which providers the organization's projects may
+use: those installed in this HoBo home and those that HoBo can deliver to.
+[Organization catalogs](#organization-catalogs) says where a decision applies.
+A provider with a package name and a short name, such as `@hobo/cloud-cloudflare`
+and `cloudflare`, is listed once, and the decision applies to both names.
+CI runner hosts and providers of your own Yards are not listed, so the rule for
+providers without a decision applies to them.
+
+The Audit page shows an owner who did what, when and to which resource in an
+organization and its projects. It shows what happened to a deployment while the
+person who held it was a member, and what whoever added the project did before
+they first joined. What a person did between leaving and rejoining stays hidden.
+After the deployment passes to someone else, or its holder leaves, only requests
+to erase a person still appear. Keep an old provider in `signIn` for as long as
+you need the history of its accounts.
+
+A person has one name in an organization, such as `login.example.com/ada`, and
+another in a deployment, `user:ada`. Search for the part they share, `ada`.
+Erasing one name does not erase the other.
+
+To delete a project, its owner in the organization must also hold its deployment.
+The console asks how to recover each resource that holds data, then runs the same
+teardown checks as `hobo down`. It destroys resources itself only when the command
+was composed with a runtime that needs nothing from the project, such as
+`createComposedHoboCli({ yardRuntime })`. Otherwise the deletion fails and says to
+run `hobo down` in the project. Continue the deletion in the console afterwards.
+A project that HoBo CD delivers can be deleted only from a console composed with that
+CD runtime.
+A project with budgeted hosting cannot be deleted in the console, because its
+shutdown is not recorded where the console can check it. Run `hobo down` in the
+project, then archive it in the console. A deployment that HoBo did not record in this home,
+such as one started with a local `hobo up`, is not listed and keeps running.
+
+Organizations, project settings, catalog decisions and capability reviews are
+kept in `$HOBO_HOME/console`, beside the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
 signs everyone out. Run one instance for each home.
 
@@ -2575,6 +2614,11 @@ durable `deployment.Planned` fact**, never fabricated: the plan node's
 `productId` keys the resolver lookup (ADR-0157) and its `realizationParameters`
 become `ResolveRequest.desired`.
 
+The registry must hand out core's `RegisteredResolver`, as
+`createResolverRegistry` does. HoBo then stops a change or deletion that a
+resolver sends without proof that it owns the resource. The owner travels only in
+`ResolveRequest.owner`, never among the desired properties.
+
 The Pulumi bridge hands the engine one resource at a time. Before the first one
 is previewed or applied it checks every resource in the app's plan, so a Worker
 the engine will not deploy stops the app before its stores are created. `hobo up`
@@ -3016,8 +3060,9 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 `local`. It lists `cd` (status and logs only) and the first three sources
 below. `--signals <absolute registration file>` adds the others for one
 service. A source the registration does not configure is not listed.
-The monitoring server can list incidents without loading deployment commands.
-MCP loads the CI argument parser and the access command on demand.
+The monitoring server loads what these three sources read before it serves,
+so a slow start never uses up a read's 3 seconds. The full server loads the
+CI argument parser and the access command on demand.
 
 | Source | Rows |
 |---|---|
@@ -3045,8 +3090,10 @@ they agree on what is running. Inspect and graph also list every record in
 CD promotions and `hobo down` in random order and checks the views agree
 after each step.
 
-A journal that cannot be opened makes the read fail. It never answers as
-an empty page. Other tools are not served, so register this server beside
+`monitoring-health` reads only the local lease. It does not open the Yard
+event log or the CD journal. Release and incident queries still check all
+three sources. If a required source cannot be read, the query fails instead
+of returning an empty page. Other tools are not served, so register this server beside
 the full `hobo-mcp` rather than in place of it. The HoBo Claude app reads
 from it as `hobo-monitor`.
 

@@ -1,0 +1,97 @@
+{
+	"schemaVersion": "hobo.contributed-app/v1",
+	"id": "hello-card",
+	"title": "Hello card",
+	"version": "1.0.0",
+	"outcome": "Publish a page that says hello.",
+	"contributor": {
+		"name": "Example contributor",
+		"url": "https://example.com/contributor"
+	},
+	"support": "https://example.com/hello-card/issues",
+	"folder": "app/../../other",
+	"source": {
+		"repository": "https://example.com/contributor/hello-card",
+		"revision": "0123456789abcdef0123456789abcdef01234567"
+	},
+	"requirements": [
+		"The hobo command."
+	],
+	"settings": [
+		{
+			"question": "Who can open it?",
+			"options": [
+				"Only you",
+				"Anyone with the link"
+			],
+			"standard": "Only you"
+		}
+	],
+	"credentials": [
+		{
+			"name": "Mail account",
+			"reference": "owner://HELLO_CARD_MAIL",
+			"purpose": "Sends the card."
+		}
+	],
+	"generatedSecrets": [
+		{
+			"name": "Session key",
+			"reference": "owner://HELLO_CARD_SESSION",
+			"purpose": "Signs the visitor’s session."
+		}
+	],
+	"data": [
+		{
+			"what": "The page",
+			"goes": "Served from your computer."
+		}
+	],
+	"targets": [
+		{
+			"id": "computer",
+			"name": "This computer",
+			"offer": "Private page",
+			"evidence": {
+				"mode": "emulator",
+				"availability": "available"
+			}
+		}
+	],
+	"health": [
+		{
+			"target": "computer",
+			"path": "/",
+			"status": 200
+		}
+	],
+	"firstUse": [
+		"Open the address that HoBo prints."
+	],
+	"outputs": [
+		{
+			"name": "Page address",
+			"use": "Open it in a browser."
+		},
+		{
+			"name": "Session key",
+			"use": "Connect a second page to the same session.",
+			"reference": "owner://HELLO_CARD_SESSION"
+		}
+	],
+	"teardown": {
+		"removes": [
+			"The running page and its address."
+		],
+		"keeps": [
+			"The files in the app folder."
+		]
+	},
+	"notices": [
+		{
+			"subject": "Hello card",
+			"license": "MIT",
+			"url": "https://example.com/contributor/hello-card/license"
+		}
+	]
+}

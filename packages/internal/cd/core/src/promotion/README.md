@@ -171,8 +171,10 @@ One rule covers every migration that ran on the Camp, whichever Set is current:
   Set from before the `contract`.
 - A `contract` that is due does not start while the Camp is rolled back to a Set
   from before the promoted one, or while a later promotion on the Camp is
-  unfinished. It becomes due again when the promoted Set is restored or the later
-  promotion ends.
+  unfinished. A retry that Trails reports as `not-contracted` waits too. Even
+  after this Camp promotes, a failure on another Camp in the group can require
+  restoring its predecessor. The contract can run once the promoted Set is
+  restored or the later promotion finishes, including any group compensation.
 
 ### Claims and doubt
 
