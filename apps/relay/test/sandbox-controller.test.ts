@@ -550,6 +550,20 @@ describe("isolated runner lifecycle", () => {
 			sandboxCommandId: "cmd_1",
 		});
 	});
+	it.each([
+		{ cause: "the provider refuses", event: "ci.SandboxLaunchFailed" },
+		{ cause: "the relay withdraws", event: "ci.LeaseUncertain" },
+	])("records $event when $cause a launch", async ({ event }) => {
+		const f = fixture();
+		if (event === "ci.SandboxLaunchFailed")
+			vi.mocked(f.driver.create).mockRejectedValue(new Error("refused"));
+		else
+			f.store.configureSandboxEgress = async () => {
+				throw new Error("configuration revision conflict");
+			};
+		await f.controller.launch(id);
+		expect(f.events).toContain(event);
+	});
 	it("stops and retains budget after a lost JIT response instead of retrying", async () => {
 		const f = fixture();
 		f.github.request.mockRejectedValueOnce(new Error("connection lost"));

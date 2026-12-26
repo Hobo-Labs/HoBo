@@ -2,6 +2,7 @@ import { create, toJsonString } from "@bufbuild/protobuf";
 import {
 	effectiveCiAccount,
 	JobSchema,
+	type Lease,
 	parseCiPolicy,
 	route,
 	SandboxPricingSchema,
@@ -58,7 +59,10 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
  */
 export interface SandboxCompositionStore
 	extends SandboxLeaseStore,
-		Pick<HostedRelayStore, "policySnapshot" | "accountLeases"> {
+		Pick<
+			HostedRelayStore,
+			"policySnapshot" | "accountLeases" | "placementLeases"
+		> {
 	sandboxProxyUsage(
 		accountId: string,
 		leaseId: string,
@@ -119,6 +123,23 @@ export function createAgent37SandboxDrivers(
 					network: { allow: parseAgent37NetworkAllow(domains) },
 				};
 	return { driver: createAgent37SandboxDriver({ ...options, pool }) };
+}
+
+async function launchUse(
+	store: SandboxCompositionStore,
+	lease: Lease,
+): Promise<Lease[]> {
+	const placed = await store.placementLeases?.(
+		lease.accountId,
+		lease.createdAt,
+	);
+	const recent = await store.accountLeases(lease.accountId);
+	if (!placed) return recent;
+	const finished = recent.filter(
+		(entry) => entry.state === "completed" && entry.sandboxPricing,
+	);
+	const finishedIds = new Set(finished.map(({ id }) => id));
+	return [...placed.filter(({ id }) => !finishedIds.has(id)), ...finished];
 }
 
 /** Sandbox execution is opt-in until deployment-specific platform limits and
@@ -229,7 +250,7 @@ export function createSandboxComposition(options: {
 							entry.provider === "vercel" && entry.backend === "sandbox",
 					),
 				},
-				(await store.accountLeases(lease.accountId)).filter(
+				(await launchUse(store, lease)).filter(
 					(entry) => entry.id !== lease.id,
 				),
 				options.now?.() ?? new Date().toISOString(),
