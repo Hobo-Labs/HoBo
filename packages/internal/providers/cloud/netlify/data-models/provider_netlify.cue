@@ -32,8 +32,6 @@ package provider_netlify
 // package; the claim action is validated against it by shape.
 #NetlifyClaimHost: "app.netlify.com"
 
-// Documented: "You have one hour to claim ownership of the deployed project…
-// After one hour, unclaimed projects are removed." (checked 2026-08-08)
 #AnonymousClaimWindowMs: 3600000
 
 // The CLI build this adapter parses `--json` output from. Bumping the pinned
@@ -71,16 +69,17 @@ package provider_netlify
 }
 
 #AnonymousDeployFactsRecord: {
-	site_id:              #SiteId
-	site_name:            string & !=""
-	deploy_id:            string & !=""
-	site_url:             =~"^https://"
-	deploy_url?:          =~"^https://"
-	claim_url_secret_ref: #SecretRefLocator
-	claim_action_id:      string & !=""
-	deployed_at_ms:       #EpochMillis
-	claim_deadline_at_ms: #EpochMillis
-	expiry_source:        #ExpirySource
+	site_id:                      #SiteId
+	site_name:                    string & !=""
+	deploy_id:                    string & !=""
+	site_url:                     =~"^https://"
+	deploy_url?:                  =~"^https://"
+	claim_url_secret_ref:         #SecretRefLocator
+	visitor_password_secret_ref?: #SecretRefLocator
+	claim_action_id:              string & !=""
+	deployed_at_ms:               #EpochMillis
+	claim_deadline_at_ms:         #EpochMillis
+	expiry_source:                #ExpirySource
 	// A derived deadline is the documented window applied to the deploy
 	// instant. A provider-reported one is whatever Netlify said, and only that
 	// case may differ.

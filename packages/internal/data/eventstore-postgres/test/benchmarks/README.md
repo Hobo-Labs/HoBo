@@ -7,12 +7,13 @@ connection. Run here with local dependencies isolated from the workspace.
 
 ```sh
 npm install --prefix . --no-save --package-lock=false \
-  pg@8.22.0 postgres@3.4.11 pg-copy-streams@7.0.0 \
+  pg@8.23.1 postgres@3.4.11 pg-copy-streams@7.0.0 \
   drizzle-orm@0.44.7 knex@3.3.0 kysely@0.28.21 \
   typeorm@0.3.31 sequelize@6.37.8 \
-  prisma@6.19.0 @prisma/client@6.19.0 @prisma/adapter-pg@6.19.0 \
-  @types/pg@8.15.5 @types/pg-copy-streams@1.2.5
-./node_modules/.bin/prisma generate --schema schema.prisma
+  @prisma/orm-postgres@8.0.1 @prisma/orm-framework@8.0.1 \
+  @prisma/orm-family-sql@8.0.1 @prisma/orm-target-postgres@8.0.1 \
+  @prisma/orm-toolchain@8.0.1 temporal-polyfill@1.0.8 \
+  @types/pg@8.23.1 @types/pg-copy-streams@1.2.5
 ../../../../../../node_modules/.bin/tsc --ignoreConfig --noEmit --skipLibCheck --target esnext --module nodenext --strict --noUncheckedIndexedAccess --types node compare.mts full.mts
 node compare.mts --smoke
 node full.mts --smoke
@@ -54,7 +55,7 @@ includes generation. Local timings on a shared machine vary with load.
 | Kysely | 0.603 | 8.83 |
 | Drizzle | 12.461 | 22.15 |
 | TypeORM | 6.090 | 17.01 |
-| Prisma createMany | — | 42.78 |
+| Prisma createAndCount | — | 42.78 |
 | Sequelize bulkCreate | — | 12.71 |
 
 The gap between fixed VALUES and Drizzle fell from 97× in generation to

@@ -12,6 +12,8 @@ import type {
 	ReconcilerId,
 	ReconcilerLease,
 } from "../../ports.js";
+import { createCampExecution } from "../../promotion/camp-execution.js";
+import { promotionIdFor } from "../../promotion/ids.js";
 import {
 	createPlanGeneration,
 	planIdentity,
@@ -61,6 +63,7 @@ import {
 } from "./review.js";
 
 type HostedStep = ReviewedPlan["assignments"][number];
+type Node = Review["nodes"][number];
 function dispatchAction(step: HostedStep) {
 	return step.operation === "restore" ? "recover" : "execute";
 }
@@ -128,6 +131,17 @@ export function createReviewedDelivery<
 			...backend().cd.scope.base,
 			desired: backend().cd.desired,
 		}));
+	async function claimCamp(step: HostedStep) {
+		const { campId } = step.target;
+		const reconcilerId = "cd-release-controller";
+		if (!validCamp(campId, step) || !controllerId(reconcilerId)) return;
+		return transport().claim({
+			reconcilerId,
+			campId,
+			holderId,
+			ttlMs: 60000,
+		});
+	}
 	async function live(ctx: CdContext) {
 		const r = await current(ctx);
 		const transaction = active.get(ctx);
@@ -240,20 +254,13 @@ export function createReviewedDelivery<
 			const node = await running(step, ctx);
 			const t = active.get(ctx);
 			const { campId } = step.target;
-			const reconcilerId = "cd-release-controller";
-			if (!t || !validCamp(campId, step) || !controllerId(reconcilerId))
-				return unavailable();
+			if (!t) return unavailable();
 			const existing = t.leases.get(campId);
 			if (existing) {
 				if (!(await holds(existing, step, ctx))) return unavailable();
 				return existing;
 			}
-			const claimed = await transport().claim({
-				reconcilerId,
-				campId,
-				holderId,
-				ttlMs: 60000,
-			});
+			const claimed = (await claimCamp(step)) ?? unavailable();
 			if (!claimed.ok) {
 				if (
 					node.yard &&
@@ -587,6 +594,45 @@ export function createReviewedDelivery<
 				}
 			}
 		};
+		async function neverSent({ operationId, provider, yard, key, step }: Node) {
+			if (provider.native) return false;
+			let intended = false;
+			for await (const event of instance.store.read(
+				`cd-operation-${operationId}`,
+			)) {
+				if (event.type !== "release.OperationIntent") return false;
+				intended = true;
+			}
+			if (!intended) return true;
+			if (!yard || yard.restore || !validCamp(yard.campId, step)) return false;
+			return !(await createCampExecution(instance.cd.scope.base).claimed(
+				yard.campId,
+				`promotion:${promotionIdFor(tenant, key)}`,
+			));
+		}
+		async function unsent(planDigest: Digest, ctx: CdContext) {
+			if (advancing) return false;
+			advancing = true;
+			const leases: ReconcilerLease[] = [];
+			try {
+				const r = await current(ctx);
+				if (r.plan.planDigest !== planDigest) return false;
+				for (const { step } of r.nodes) {
+					const { campId } = step.target;
+					if (leases.some((lease) => lease.campId === campId)) continue;
+					const lease = await claimCamp(step);
+					if (!lease?.ok) return false;
+					leases.push(lease.value);
+				}
+				for (const node of r.nodes) if (!(await neverSent(node))) return false;
+				return true;
+			} finally {
+				await Promise.allSettled(
+					leases.map((lease) => transport().release(lease)),
+				);
+				advancing = false;
+			}
+		}
 		const proposals: ReleaseProposalReads | undefined = inventory
 			? {
 					async mayRead(expected, ctx) {
@@ -733,6 +779,7 @@ export function createReviewedDelivery<
 					return result.ok ? { ok: true, value: result.evidence } : result;
 				},
 				dispatch,
+				unsent,
 			},
 		};
 	}

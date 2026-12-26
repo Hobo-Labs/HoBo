@@ -18,6 +18,7 @@ import { NetlifyProviderError } from "./provider-errors.js";
 
 export type SecretPurpose =
 	| "anonymous-claim-url"
+	| "anonymous-visitor-password"
 	| "anonymous-session"
 	| "authenticated-api-token";
 

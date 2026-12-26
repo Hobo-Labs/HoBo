@@ -9,7 +9,6 @@
 	},
 	"include": [
 		"index.ts",
-		"adapters/**/*.ts",
 		"ai/**/*.ts",
 		"connectors/**/*.ts",
 		"patterns/**/*.ts",

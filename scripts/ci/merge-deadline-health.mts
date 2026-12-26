@@ -6,6 +6,7 @@ import {
 	asText,
 	createHttp,
 	githubApiAccess,
+	givingWay,
 	type Http,
 	type JsonValue,
 	parseAnnotations,
@@ -130,11 +131,15 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 	const repository = env.GITHUB_REPOSITORY;
 	if (!repository) throw new Error("set GITHUB_REPOSITORY");
 	const access = githubApiAccess(env);
-	const http = createHttp({
+	const connection = {
 		token: access.token ?? "",
 		apiUrl: access.apiUrl,
 		fetch,
-	});
+	};
+	const http = createHttp({ ...connection, reader: "merge-deadline" });
+	const laneTimes = givingWay(
+		createHttp({ ...connection, reader: "lane-times" }),
+	);
 	const verdicts = {
 		Q1: await attempt(async () =>
 			queueTimeoutVerdict(
@@ -143,7 +148,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 			),
 		),
 		Q2: await attempt(async () =>
-			laneTimesVerdict(await readLaneForecasts(http, repository)),
+			laneTimesVerdict(await readLaneForecasts(laneTimes, repository)),
 		),
 	};
 	return reportVerdicts(verdicts, {

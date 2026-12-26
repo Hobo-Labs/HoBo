@@ -7,12 +7,14 @@ tags: [hobo, ci, hosting, evidence]
 
 # Hosting evidence observation
 
-The manually dispatched `HoBo hosting evidence (read-only)` workflow holds no
-store coordinates: they live only in the owner's own secret store and are never
-committed. Run from the workflow, it reports `unavailable` and fails, naming the
-owner store session (HoBo MCP's `choose_secret_store`) as the place to observe
-from. Given a binding from that session, the observation checks whether the
-main-branch GitHub Actions identity can list names in the relay's Infisical
+The manually dispatched `HoBo hosting evidence (read-only)` workflow reads
+store coordinates only from the optional `secret_store_binding` dispatch input
+(the same JSON as the owner's `HOBO_CI_SECRET_STORE_BINDING` store entry;
+coordinates are never committed or stored in GitHub Actions secrets). When that
+input is omitted, the run prints `unavailable`, succeeds, and names
+`choose_secret_store` as the place to copy the binding from. When the input is
+set, the observation checks whether the main-branch GitHub Actions identity can
+list names in the relay's Infisical
 folder. A claimed legacy binding may use the confined repair parser for this
 read-only observation; that does not admit it to any real deploy command. Foreign, pending, or malformed
 bindings return unavailable before any provider request. The workflow uses the
@@ -39,5 +41,6 @@ presence does not verify its value,
 provider permissions, account quota, shared-IP capacity, or hosting budget.
 The workflow reports CI and CD `can-deploy` as not evaluated; run those commands
 with the actual enrolled hosting supervisor before deploying or testing the
-relay. An unavailable observation fails the job without printing provider error
-bodies or credentials.
+relay. A dispatch with no `secret_store_binding` input succeeds with
+`unavailable`. A dispatch with binding JSON that cannot be observed fails the job
+without printing provider error bodies or credentials.

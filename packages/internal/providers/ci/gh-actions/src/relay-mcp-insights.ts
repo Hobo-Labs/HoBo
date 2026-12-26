@@ -413,7 +413,7 @@ export function registerRelayMcpInsightTools(
 		{
 			title: "List route decisions",
 			description:
-				"The account's relay jobs from the route journal, newest first: where each ran, why, and every runner type passed over, in words. Pass the returned `next` as `cursor` for the next page.",
+				"The account's routing decisions from the route journal, newest first: where each ran, why, and every runner type passed over, in words. Pass the returned `next` as `cursor` for the next page.",
 			inputSchema: {
 				repository: Repository.optional(),
 				outcome: z.enum(ACTIVITY_OUTCOMES).optional(),
@@ -428,7 +428,7 @@ export function registerRelayMcpInsightTools(
 					.min(1)
 					.max(RELAY_MCP_INSIGHT_MAX_DAYS * 24)
 					.optional()
-					.describe("Only the last hours; the journal keeps 90 days."),
+					.describe("Only the last hours; the journal keeps at most 90 days."),
 				limit: z.number().int().min(1).max(ACTIVITY_PAGE_MAX).optional(),
 				cursor: z.string().min(1).max(800).optional(),
 			},

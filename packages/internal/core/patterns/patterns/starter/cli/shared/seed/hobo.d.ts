@@ -9,11 +9,7 @@ declare module "@hobo/sdk" {
 
 	export interface HoboOptions {
 		name: string;
-		template:
-			| "starter.cli.todo"
-			| "starter.cli.api"
-			| "starter.cli.agent"
-			| "starter.cli.fullstack";
+		template: "starter.cli.api" | "starter.cli.agent" | "starter.cli.fullstack";
 	}
 
 	export interface HoboRequest {

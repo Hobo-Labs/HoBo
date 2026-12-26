@@ -16,13 +16,14 @@ import {
 	ERASED_PRINCIPAL_PREFIX,
 	foldDeploymentOwnership,
 	holdsDeployment,
+	isMachineAccount,
 	madePendingClaim,
 	matchesIdentity,
 	mayAccessDeployment,
 	samePrincipal,
 	usableIdentity,
 } from "../orchestrator/ownership.js";
-import { collectStream, currentFenceToken } from "../store/index.js";
+import { collectStream, loadFenceToken } from "../store/index.js";
 import { authorize } from "./gateway.js";
 
 export type DeploymentClaimResult =
@@ -61,9 +62,9 @@ export function mayClaimDeployment(
 		samePrincipal(owner, actor) ||
 		(actor.kind !== "user" && owner?.id === actor.id);
 	return (
-		(offered && matchesIdentity(pendingClaimIdentity, identity)) ||
+		(offered && matchesIdentity(pendingClaimIdentity, actor, identity)) ||
 		(samePrincipal(holder, actor) &&
-			matchesIdentity(holderIdentity, identity)) ||
+			matchesIdentity(holderIdentity, actor, identity)) ||
 		madePendingClaim(ownership, actor, identity)
 	);
 }
@@ -75,7 +76,7 @@ async function record(
 	stream: string,
 	{ tenant, actor }: DeploymentAccessScope,
 ): Promise<void> {
-	const fenceToken = currentFenceToken(store, stream);
+	const fenceToken = await loadFenceToken(store, stream);
 	await emit(store, stream, [event], {
 		expectedSeq: history.at(-1)?.seq ?? 0,
 		actor,
@@ -126,6 +127,7 @@ export async function claimDeployment(
 	if (
 		!/^\S+$/u.test(account) ||
 		account.startsWith(ERASED_PRINCIPAL_PREFIX) ||
+		isMachineAccount(newOwner) ||
 		samePrincipal(newOwner, ANONYMOUS_PRINCIPAL)
 	)
 		return { status: "invalid-account" };
@@ -147,7 +149,8 @@ export async function claimDeployment(
 	const repeated = named && !(pending && accepted);
 	if (
 		!authorize(actor).allowed ||
-		!usableIdentity(identity) ||
+		isMachineAccount(actor) ||
+		!usableIdentity(actor, identity) ||
 		!(
 			mayClaimDeployment(ownership, actor, identity) ||
 			(repeated && mayAccessDeployment(ownership, actor, identity))
@@ -180,4 +183,49 @@ export async function claimDeployment(
 		newOwner,
 		correctable,
 	};
+}
+
+export async function claimMachineDeployment(
+	store: EventStore,
+	{ deploymentId, machine }: { deploymentId: string; machine: PrincipalRef },
+	{ actor, identity }: { actor: PrincipalRef; identity: AccountIdentity },
+): Promise<DeploymentClaimResult> {
+	const stream = `deployment:${deploymentId}`;
+	const events = await collectStream(store, stream);
+	const ownership = foldDeploymentOwnership(events);
+	const { holder, holderIdentity, owner: previousOwner } = ownership;
+	const tenant = events[0]?.tenant;
+	if (previousOwner === undefined || tenant === undefined)
+		return { status: "no-deployment" };
+	assertDeploymentHistoryScope(events, deploymentId, tenant);
+	if (
+		!authorize(actor).allowed ||
+		actor.kind !== "user" ||
+		actor.delegatedBy !== undefined ||
+		actor.id.startsWith(ERASED_PRINCIPAL_PREFIX) ||
+		samePrincipal(ANONYMOUS_PRINCIPAL, actor) ||
+		!usableIdentity(actor, identity)
+	)
+		return { status: "denied" };
+	const claim = { previousOwner, newOwner: actor, correctable: false };
+	if (
+		holderIdentity !== undefined &&
+		holdsDeployment(ownership, actor, identity)
+	)
+		return { status: "already-owned", ...claim };
+	if (!isMachineAccount(machine) || !samePrincipal(holder, machine))
+		return { status: "denied" };
+	await record(
+		store,
+		events,
+		deploymentClaimed({
+			deploymentId,
+			newOwner: actor,
+			accepted: true,
+			identity,
+		}),
+		stream,
+		{ tenant, actor },
+	);
+	return { status: "accepted", ...claim };
 }
