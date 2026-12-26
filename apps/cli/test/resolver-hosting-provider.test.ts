@@ -1310,12 +1310,19 @@ describe("production resolver hosting execution", () => {
 		expect(fx.deletions()).toEqual([]);
 	});
 
-	it("removes what a failed first install created and says what is still open", async () => {
+	it("removes a failed first install and settles it once its final bill arrives", async () => {
 		let clock = 1000;
+		let billed: string[] = [];
 		const fx = await fixture({
 			serving: "wrong-health",
 			nowMs: () => clock,
 			plans: nothingBefore,
+			provider: {
+				billing: {
+					observe: async (request) =>
+						billed.map((name) => bill(request, name, 3)),
+				},
+			},
 		});
 		const host = await supervised(fx);
 		await host.install();
@@ -1329,22 +1336,39 @@ describe("production resolver hosting execution", () => {
 		expect(down).toMatchObject({
 			status: "needs-human",
 			progress: [
-				{ type: "hosting.TransitionObserved" },
 				{
-					type: "resource.BudgetHeld",
-					detail: expect.stringContaining("hosting:tenant:move"),
+					type: "hosting.TransitionObserved",
+					detail: expect.stringContaining("waiting for the final bill"),
 				},
 			],
 		});
 		expect(down).not.toHaveProperty("unverifiedResources");
-		for (let rerun = 0; rerun < 3; rerun++) {
+		for (let rerun = 0; rerun < 5; rerun++) {
 			clock += 20;
 			const again = await host.down();
 			expect(again.status).toBe("needs-human");
-			expect(again.progress.at(-1)).toEqual(down.progress.at(-1));
+			expect(JSON.stringify(again)).not.toContain("BLOCKED");
 		}
-		expect(fx.deletions()).toEqual(created);
 		expect(host.budget.row("hosting:tenant:move").status).toBe("uncertain");
+
+		billed = created;
+		clock += 20;
+		fx.route.reported = "unknown";
+		expect(await host.down()).toMatchObject({
+			status: "needs-human",
+			unverifiedResources: ["route:target"],
+		});
+		expect(host.budget.row("hosting:tenant:move")).toMatchObject({
+			status: "settled",
+			settledMicros: 3,
+		});
+		fx.route.reported = undefined;
+		expect(await host.down()).toMatchObject({
+			status: "destroyed",
+			progress: [{ detail: expect.stringContaining("final bill is settled") }],
+		});
+		expect(fx.deletions()).toEqual(created);
+		expect(fx.routingCalls).toEqual(["revoke:route:target"]);
 	});
 
 	it("never lets a failed first install delete itself until its owner runs down", async () => {
@@ -1422,7 +1446,12 @@ describe("production resolver hosting execution", () => {
 		fx.removeAtProvider(database);
 		const confirmed = await host.down();
 		expect(confirmed).not.toHaveProperty("unverifiedResources");
-		expect(confirmed.progress.at(-1)?.type).toBe("resource.BudgetHeld");
+		expect(confirmed.progress).toEqual([
+			{
+				type: "hosting.TransitionObserved",
+				detail: expect.stringContaining("waiting for the final bill"),
+			},
+		]);
 	});
 
 	it("sends nothing until every check of the teardown passes", async () => {

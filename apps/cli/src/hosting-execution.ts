@@ -292,7 +292,7 @@ export function createProductionHostingExecution(
 				},
 			];
 		const action = removed
-			? "nothing is left to delete, so no rerun is needed"
+			? "nothing is left to delete; rerun `hobo down` to check the final bill"
 			: state.plan?.intent === "decommission"
 				? `fix the cause, approve a decommission template with a new transition ID, then rerun \`hobo down\`; budget reservation ${state.reservationId} of this attempt stays held until its owner settles it`
 				: `fix the cause and rerun \`hobo down\`; if it stays blocked, delete what the deployment created at its provider and have the owner of budget reservation ${state.reservationId} settle it`;
@@ -302,6 +302,9 @@ export function createProductionHostingExecution(
 				detail: `BLOCKED: ${state.blockedReason}; ${action}`,
 			},
 		];
+	}
+	function awaitingBill({ blockedReason }: HostingTransitionState) {
+		return `the resources are deleted; waiting for the final bill, so rerun \`hobo down\` to check it again: ${blockedReason}`;
 	}
 	async function retired(
 		deploymentId: string,
@@ -341,7 +344,7 @@ export function createProductionHostingExecution(
 				{
 					type: "hosting.DecommissionObserved",
 					detail: billing
-						? `the resources are deleted; waiting for the final bill, so rerun \`hobo down\` to check it again: ${observed.blockedReason}`
+						? awaitingBill(observed)
 						: observed
 							? observed.blockedReason
 							: "nothing was deleted",
@@ -374,38 +377,48 @@ export function createProductionHostingExecution(
 			observed.phase === HostingTransitionPhase.SETTLED &&
 			observed.compensationCleanupConfirmed;
 		const removing =
-			!finished &&
-			observed.operation?.action === HostingTransitionAction.RESTORE &&
-			observed.operation.mutationDispatched;
+			observed.compensationCleanupConfirmed ||
+			(observed.operation?.action === HostingTransitionAction.RESTORE &&
+				observed.operation.mutationDispatched);
 		const { scope } = removing
-			? await teardownScope(observed.plan, false)
+			? await teardownScope(
+					observed.plan,
+					observed.compensationCleanupConfirmed,
+				)
 			: { scope: undefined };
 		const open = await unconfirmed(observed);
+		if (
+			observed.plan &&
+			observed.compensationCleanupConfirmed &&
+			(finished || scope?.firstInstall)
+		) {
+			const route = await options.provider.unconfirmedRoute?.(
+				observed.plan,
+				"target",
+			);
+			if (route) open.push(route);
+		}
 		const removed =
 			options.provider.unconfirmedTeardown !== undefined &&
 			scope?.firstInstall === true &&
-			!open.length;
+			(observed.compensationCleanupConfirmed || !open.length);
 		return {
-			status: finished ? "destroyed" : "needs-human",
+			status: finished && !open.length ? "destroyed" : "needs-human",
 			deploymentId,
 			destroyed: [],
 			...(open.length ? { unverifiedResources: open } : undefined),
 			progress: [
 				{
 					type: "hosting.TransitionObserved",
-					detail: [observed.blockedReason, nextStep(observed)]
-						.filter(Boolean)
-						.join("; "),
+					detail: finished
+						? "the resources are deleted and the final bill is settled"
+						: removed
+							? awaitingBill(observed)
+							: [observed.blockedReason, nextStep(observed)]
+									.filter(Boolean)
+									.join("; "),
 				},
 				...blocked(observed, removed),
-				...(removed
-					? [
-							{
-								type: "resource.BudgetHeld",
-								detail: `everything the failed install created is deleted; budget reservation ${observed.reservationId} stays held until its owner settles it against the provider's final bill`,
-							},
-						]
-					: []),
 				...unverified(
 					open,
 					scope?.firstInstall

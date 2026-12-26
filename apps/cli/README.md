@@ -781,10 +781,13 @@ without one, `down` refuses and names both.
   explains it, `down` refuses with `HOBO_HOSTING_EVIDENCE_INVALID`.
 - **Failed first install.** `hobo up` leaves a failed first install in place. With no
   earlier version to restore, `down` revokes the route when the routing adapter
-  supports it and deletes what the install created. It then stays `needs-human`: the
-  budget reservation is held until its owner settles it against the provider's final
-  bill. Every data resource needs an entry in `destructiveResourceApprovals` before
-  the install starts; otherwise the install has to be removed at the provider.
+  supports it and deletes what the install created. The budget reservation stays held
+  until the provider's final bill; rerun `down` to check it, and it reports
+  `destroyed` once the bill is settled. The hold cannot settle while the route is
+  unconfirmed, or when the install stopped before the provider returned the identity
+  of a resource; its owner then settles it by hand. Every data resource needs an entry
+  in `destructiveResourceApprovals` before the install starts; otherwise the install
+  has to be removed at the provider.
 - **Routes.** `down` does not revoke the route of a retired version. A route counts
   as removed only when its adapter reports it inactive. Otherwise it is listed as
   unverified and `down` stays `needs-human`, even after the final bill. An adapter that remembers only the
