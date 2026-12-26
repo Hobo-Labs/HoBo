@@ -1018,6 +1018,12 @@
 	}
 }
 
+.guide[data-describing] .guide-stage > :not([data-story]) {
+	display: none;
+}
+[data-described] .route-map {
+	padding-bottom: 4.5rem;
+}
 .destination-title {
 	display: flex;
 	align-items: baseline;
