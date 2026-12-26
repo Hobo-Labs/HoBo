@@ -116,6 +116,11 @@ describe("claimOwnership", () => {
 			{ owner: OWNER, physicalId: "arn:uploads" },
 			marked(undefined),
 		],
+		[
+			"a customer name containing the generated name",
+			{ owner: OWNER },
+			{ ...RECORDED, name: `customer-hobo-${"ab".repeat(13)}-backup` },
+		],
 		["an unrecorded id", { owner: OWNER }, RECORDED],
 		[
 			"a different recorded id",
