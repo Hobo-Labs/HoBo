@@ -441,11 +441,19 @@ export async function deliverArtifactRelease(
 				restoring = true;
 				continue;
 			}
-			const held = restored.reasons.some(
-				(r) => r.code === PROMOTION_REASON.campHeld,
-			);
-			if (!held || ctx.now() >= deadline || ctx.signal?.aborted)
+			const codes = restored.reasons.map((r) => r.code);
+			const uncertain = codes.includes(PROMOTION_REASON.contractUncertain);
+			if (
+				!(uncertain || codes.includes(PROMOTION_REASON.campHeld)) ||
+				ctx.now() >= deadline ||
+				ctx.signal?.aborted
+			)
 				return receipt("rollback-refused");
+			if (uncertain)
+				await d.promotions.tick(ctx, {
+					promotionId: id,
+					allowDriverOnly: true,
+				});
 			if (!(await pause(deadline))) return receipt("clock-stalled");
 			promotion = (await d.promotions.get(id)) ?? promotion;
 			continue;
