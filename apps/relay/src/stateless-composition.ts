@@ -430,6 +430,7 @@ export async function composeStatelessRelay(
 		state: fleet.state,
 		config: { read: async () => (await current()).snapshot },
 		environment,
+		nowMs,
 		usage: providerSpend,
 		intake: {
 			enqueue: (delivery) =>
@@ -627,6 +628,7 @@ export async function composeStatelessRelay(
 				providerSettings,
 				async () => (await store.configuration())?.configuration,
 				recorder,
+				store.providerStanding,
 			);
 		const signed = await signInProviders(request);
 		if (signed instanceof Response) return signed;

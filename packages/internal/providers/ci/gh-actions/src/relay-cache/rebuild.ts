@@ -24,6 +24,7 @@ import {
 	listRunWorkflowJobs,
 } from "../github.js";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
+import { labelJobOf } from "../label-job.js";
 import { githubCiProviders } from "../provider-contracts.js";
 import { servedRunnerLabel } from "../runner-labels.js";
 import {
@@ -376,7 +377,16 @@ export async function resolveUncertainLease(
 
 const StatusRunList = z.object({
 	workflow_runs: z
-		.array(z.object({ id: z.number().int().positive() }))
+		.array(
+			z.object({
+				id: z.number().int().positive(),
+				display_title: z.string().optional(),
+				event: z.string().optional(),
+				path: z.string().optional(),
+				actor: z.object({ id: z.number() }).nullish(),
+				repository: z.object({ private: z.boolean() }).optional(),
+			}),
+		)
 		.max(100),
 });
 
@@ -403,7 +413,7 @@ export async function rebuildInflight(
 		for (const connection of config?.connections ?? []) {
 			if (connection.accountId !== accountId) continue;
 			for (const status of ["queued", "in_progress"] as const) {
-				let runs: { id: number }[];
+				let runs: z.infer<typeof StatusRunList>["workflow_runs"];
 				try {
 					const response = await github.request(
 						connection.installationId,
@@ -429,6 +439,11 @@ export async function rebuildInflight(
 						)) {
 							if (found.status !== "queued" && found.status !== "in_progress")
 								continue;
+							const labelJob = labelJobOf(connection, run, found);
+							if (labelJob) {
+								await store.observeLabelJob(labelJob, at);
+								continue;
+							}
 							const runner = found.runner_name ?? "";
 							if (runner && !leaseIdFromBoxRunnerName(runner)) continue;
 							if (!runner && !servedRunnerLabel(found.labels ?? [])) continue;

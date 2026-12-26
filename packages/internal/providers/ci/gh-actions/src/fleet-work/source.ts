@@ -13,10 +13,8 @@ import {
 import { z } from "zod";
 import type { GithubTransport } from "../github.js";
 import { createGithubJobPoller } from "../isolated-worker/github-job-poller.js";
-import {
-	memoryRequestForJob,
-	resolveWorkerMemoryConfig,
-} from "../isolated-worker/memory-classes.js";
+import { JOB_SIZING } from "../isolated-worker/job-machine.js";
+import { memoryRequestForJob } from "../isolated-worker/memory-classes.js";
 import { storageReserveForJob } from "../isolated-worker/storage-job-classes.js";
 import {
 	jitRunnerRegistrationLabels,
@@ -31,11 +29,6 @@ import { GITHUB_EGRESS, GITHUB_RUNNER_IMAGE } from "./runner.js";
 const MIB = 1024 * 1024;
 const PREPARED_HOLD_MS = 10 * 60_000;
 const RUN_CACHE = 512;
-
-const SIZING = resolveWorkerMemoryConfig(
-	{},
-	{ totalMemoryMb: 1_048_576, trunkSlots: 0 },
-);
 
 const Delivery = z.object({
 	action: z.string(),
@@ -122,7 +115,7 @@ function authorOf(run: RunFacts): string {
 }
 
 function sizeOf(name: string, label: string) {
-	const memory = memoryRequestForJob(name, SIZING);
+	const memory = memoryRequestForJob(name, JOB_SIZING);
 	return create(WorkNeedsSchema, {
 		memoryMb: memory.memoryMb,
 		diskMb: Math.ceil(storageReserveForJob(name).workRootBytes / MIB),

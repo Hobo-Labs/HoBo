@@ -79,7 +79,11 @@ import {
 	prepareOnboarding,
 } from "./onboarding.js";
 import { githubCiProviders } from "./provider-contracts.js";
-import { RoutingRepository, selectProvider } from "./provider-routing.js";
+import {
+	type ProviderStandingPort,
+	RoutingRepository,
+	selectProvider,
+} from "./provider-routing.js";
 import {
 	observedRunnerLabels,
 	PROVIDER_SETTINGS_PATH,
@@ -90,6 +94,7 @@ import {
 
 /** What the account control plane needs from a store beyond the relay's own port. */
 export interface HostedControlStore extends HostedRelayStore {
+	providerStanding?: ProviderStandingPort;
 	reattestRate(
 		input: {
 			accountId: string;
@@ -479,6 +484,8 @@ export function createHostedControlPlane(options: {
 						{ id: 1, repository: target.data },
 						connection.repository,
 						url.searchParams,
+						[],
+						await store.providerStanding?.standing(accountId),
 					);
 					return response(
 						200,

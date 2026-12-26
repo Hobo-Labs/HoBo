@@ -622,7 +622,7 @@ describe("the stateless relay's cache commands per Sandbox job", () => {
 		// it (3: the lease, the meter, its write).
 		expect(cost).toEqual({
 			"webhook queued": 3,
-			"intake: queue, reserve, launch": 58,
+			"intake: queue, reserve, launch": 64,
 			"webhook in_progress": 3,
 			"intake: in_progress": 6,
 			"steps: three first rungs": 5,
@@ -632,7 +632,7 @@ describe("the stateless relay's cache commands per Sandbox job", () => {
 			"step: chain end": 2,
 		});
 		expect(Object.values(cost).reduce((sum, value) => sum + value, 0)).toBe(
-			108,
+			114,
 		);
 	});
 });

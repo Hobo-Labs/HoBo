@@ -22,7 +22,7 @@ import {
 	getRun,
 	listRunWorkflowJobs,
 } from "../github.js";
-import { heldRoutingOptions } from "../held-routing.js";
+import { heldRoutingOptions, placementLeases } from "../held-routing.js";
 import type { HostedRelayStore, IsolatedRunnerHost } from "../hosted-relay.js";
 import { isIsolatedContainerOffer } from "../isolated-backend.js";
 import {
@@ -909,9 +909,9 @@ export function createIsolatedContainerController(options: {
 					enabled: entry.enabled && isIsolatedContainerOffer(entry),
 				})),
 			},
-			(await options.store.accountLeases(lease.accountId)).filter(
-				(entry) => entry.id !== lease.id,
-			),
+			(
+				await placementLeases(options.store, lease.accountId, lease.createdAt)
+			).filter((entry) => entry.id !== lease.id),
 			at,
 			{
 				...heldRoutingOptions(account, lease, at),

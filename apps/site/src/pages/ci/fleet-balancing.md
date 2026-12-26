@@ -313,6 +313,9 @@ decision.refusals; // [{ memberId, code, reason }]
 - Before a job is queued, the planner can compare labels. After GitHub binds the label, only runners serving it can claim the job. Admission checks the account’s objective, active leases and budget.
 - Agent37, Modal and Boat sandbox prices can inform a plan. HoBo cannot start a runner on them today: see [What HoBo can start for a job](/HoBo/ci/providers/#what-hobo-can-start-for-a-job).
 - The box reports its own health.
+- On a hosted relay, a job that asked for a rented provider's label holds one of that provider's slots and the cost of its longest allowed run. When it finishes, the minutes it used stay on the month's spend.
+- On a hosted relay, a rented provider that fails to start three jobs within 30 minutes is passed over. After a backoff it gets one trial job, and it is used again once that job starts.
+- A local relay (`hobo ci serve`) does neither yet.
 - A new paid plan requires explicit policy authorization.
 
 ## Related

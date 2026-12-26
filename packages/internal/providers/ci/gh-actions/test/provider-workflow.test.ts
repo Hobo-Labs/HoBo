@@ -1,4 +1,5 @@
 import { runInNewContext } from "node:vm";
+import type { RunnerRouteSkip } from "@hobo/ci-core";
 import { expect, it } from "vitest";
 import { parse } from "yaml";
 import { z } from "zod";
@@ -143,4 +144,123 @@ it("binds custom Tuist profiles to the saved platform and provider", () => {
 		);
 	expect(route("macos-arm64")?.runner).toBe(label);
 	expect(route("linux-x64")).toBeUndefined();
+});
+
+it("skips a provider that stopped starting jobs unless nothing else fits", () => {
+	const settings = (["depot", "blacksmith"] as const).reduce(
+		(current, key, priority) =>
+			updateProviderSettings(
+				current,
+				JSON.stringify({
+					integration: { ...buildRunnerIntegration(key), enabled: true },
+					routing: {
+						repositoryIds: [11],
+						priority: priority + 1,
+						publicRepositories: false,
+					},
+				}),
+			),
+		parseProviderSettings(),
+	);
+	const route = (...down: string[]) => {
+		const passedOver: RunnerRouteSkip[] = [];
+		const chosen = selectProvider(
+			settings,
+			{
+				id: 10,
+				repository: { id: 11, private: true, owner: { type: "Organization" } },
+			},
+			"org/repo",
+			new URLSearchParams(),
+			passedOver,
+			(provider) =>
+				down.includes(provider)
+					? { reason: "provider_unhealthy", detail: "it is down" }
+					: undefined,
+		);
+		return [
+			chosen?.provider,
+			...passedOver.map(({ key, reason }) => `${key}: ${reason}`),
+		];
+	};
+	expect(route()).toEqual(["depot", "blacksmith: ranked_lower"]);
+	expect(route("depot")).toEqual(["blacksmith", "depot: provider_unhealthy"]);
+	expect(route("depot", "blacksmith")).toEqual([
+		"depot",
+		"blacksmith: provider_unhealthy",
+	]);
+});
+
+it("asks for a machine big enough for the job, whatever the priority", () => {
+	const settings = (["depot", "blacksmith"] as const).reduce(
+		(current, key, priority) =>
+			updateProviderSettings(
+				current,
+				JSON.stringify({
+					integration: {
+						...buildRunnerIntegration(key, {
+							runsOn: [
+								key === "depot"
+									? "depot-ubuntu-24.04"
+									: "blacksmith-8vcpu-ubuntu-2404",
+							],
+						}),
+						enabled: true,
+					},
+					routing: {
+						repositoryIds: [11],
+						priority: priority + 1,
+						publicRepositories: false,
+					},
+				}),
+			),
+		parseProviderSettings(),
+	);
+	const route = (query: string) =>
+		selectProvider(
+			settings,
+			{
+				id: 10,
+				repository: { id: 11, private: true, owner: { type: "Organization" } },
+			},
+			"org/repo",
+			new URLSearchParams(query),
+		)?.provider;
+	expect(route("")).toBe("depot");
+	expect(route("vcpus=8")).toBe("blacksmith");
+	expect(route("vcpus=16")).toBeUndefined();
+	expect(route("vcpus=lots")).toBeUndefined();
+});
+
+it("offers a provider's next label when the first one is refused", () => {
+	const [first, second] = labelChoices("starsling");
+	if (!first || !second) throw new Error("two labels needed");
+	const settings = updateProviderSettings(
+		parseProviderSettings(),
+		JSON.stringify({
+			integration: {
+				...buildRunnerIntegration("starsling", { runsOn: [first, second] }),
+				enabled: true,
+			},
+			routing: { repositoryIds: [11], priority: 1, publicRepositories: false },
+		}),
+	);
+	const route = (...full: string[]) =>
+		selectProvider(
+			settings,
+			{
+				id: 10,
+				repository: { id: 11, private: true, owner: { type: "Organization" } },
+			},
+			"org/repo",
+			new URLSearchParams(),
+			[],
+			(_provider, label) =>
+				full.includes(label)
+					? { reason: "offer_full", detail: "1 of 1 in use" }
+					: undefined,
+		)?.runner;
+	expect(route()).toBe(first);
+	expect(route(first)).toBe(second);
+	expect(route(first, second)).toBeUndefined();
 });
