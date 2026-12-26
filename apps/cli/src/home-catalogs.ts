@@ -5,6 +5,7 @@ import {
 	openCatalogAuthority,
 } from "@hobo/control-plane/catalogs";
 import type { DurableEventStore } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	createRuntimeLocalEventStore,
 	defaultDbPath,
@@ -63,10 +64,14 @@ export function relayCatalogs(
 	catalogs: CatalogAuthority,
 	yards: readonly { name: string; providerId: string }[],
 ): Pick<CatalogAuthority, "planning"> {
-	const providers = new Map(
-		yards.map(({ name, providerId }) => [`yard:${name}`, providerId]),
+	const named = collectUnique(
+		yards,
+		({ name }) => `yard:${name}`,
+		(first, second) => first.providerId === second.providerId,
 	);
-	const actual = (id: string) => providers.get(id) ?? id;
+	if (named.kind === "conflict")
+		throw new Error("Two Yards with one name use different providers.");
+	const actual = (id: string) => named.entries.get(id)?.providerId ?? id;
 	return {
 		async planning(registry, scope) {
 			const running =
@@ -83,7 +88,10 @@ export function relayCatalogs(
 				{
 					...registry,
 					providers: () => [
-						...new Set([...registry.providers(), ...providers.values()]),
+						...new Set([
+							...registry.providers(),
+							...yards.map(({ providerId }) => providerId),
+						]),
 					],
 				},
 				{ ...scope, ...(running && { running }) },

@@ -679,7 +679,7 @@ it.each(["alone", "also offered by another Camp"])(
 			),
 		);
 		const opened = await openCdRuntime({
-			...(offered === "alone" ? {} : { registry }),
+			registry: offered === "alone" ? undefined : registry,
 			env: {
 				HOBO_TENANT: tenant,
 				HOBO_STATION: station,

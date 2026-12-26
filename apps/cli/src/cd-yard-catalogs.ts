@@ -10,7 +10,6 @@ import type {
 } from "@hobo/control-plane/catalogs";
 import { APPLICATION_PROVIDER } from "./cd-application.js";
 import type { YardRoute } from "./cd-yard-routes.js";
-
 import { isJsonObject, isJsonString } from "./json.js";
 
 export type YardCatalogs = Pick<CatalogAuthority, "planning"> &
