@@ -17,6 +17,7 @@ Use only a trusted checkout. The runner executes generated page code, TypeScript
 
 | Model | Property | Bound |
 | --- | --- | --- |
+| RelayAccess | An owner-directed retry checks the saved relay token and policy. Changed scope or removed entries prevent writes. Pending values require approval after successful verification. A corrected account with no pending values requires no write. | One connected store, one installation and a Boolean for missing settings |
 | OwnerRecovery | Reuse-only cannot request credentials. Each host requires fresh approval. A missing, invalid, deleted, expired or revoked selection stops recovery. Only transient reads repeat. | Two hosts, three attempts per read, 144 states |
 | OwnerExchange | Each sequence-zero exchange makes at most three HTTP attempts. A second submission of the same ciphertext requires an initial transport failure followed by a refused lookup. Two refusals end that exchange. Later actions are sent once. | One packet, 24 states |
 | OwnerHandoff | A reply can be recovered only by its current peer with the same body before expiry or a later packet. Resume rotates the ticket. One pending answer can be accepted once across resumes. | Three key epochs, one prompt, 27 states |
