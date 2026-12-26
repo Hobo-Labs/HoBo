@@ -1,4 +1,4 @@
-import {
+import fs, {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -8,9 +8,10 @@ import {
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
 	componentizePrivateGuest,
@@ -231,6 +232,42 @@ describe("componentizing a private guest", () => {
 		});
 		expect(second.workDir).toBe(first.workDir);
 		expect(jco.runs()).toBe(1);
+	});
+
+	it("rebuilds if another writer removes the marker during a cache read", async () => {
+		const jco = countingJco();
+		const options = {
+			resourceName: "api",
+			hoboHome: dirname(jco.bin),
+			guestSourcePath: stagedGuest("export default 1;"),
+			jcoBin: jco.bin,
+		};
+		try {
+			const { workDir } = await componentizePrivateGuest(options);
+			const marker = join(workDir, ".componentize-ok");
+			const read = fs.readFileSync;
+			const probe = vi
+				.spyOn(fs, "readFileSync")
+				.mockImplementation((file, encoding) => {
+					if (file === marker && existsSync(marker)) rmSync(marker);
+					return read(file, encoding);
+				});
+			syncBuiltinESMExports();
+			try {
+				await componentizePrivateGuest(options);
+			} finally {
+				probe.mockRestore();
+				syncBuiltinESMExports();
+			}
+			await componentizePrivateGuest(options);
+			expect(jco.runs()).toBe(2);
+		} finally {
+			rmSync(options.hoboHome, { recursive: true, force: true });
+			rmSync(dirname(options.guestSourcePath), {
+				recursive: true,
+				force: true,
+			});
+		}
 	});
 
 	it("shares concurrent builds and evicts failed jobs before retry", async () => {

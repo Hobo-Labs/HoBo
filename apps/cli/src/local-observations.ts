@@ -11,11 +11,11 @@ import {
 import {
 	type DeploymentRecord,
 	type DeploymentRecords,
+	INCIDENT_STATES,
 	isLiveDeployment,
 	unhandledDeploymentMode,
 	type YardDeploymentView,
 } from "./deployment-records.js";
-import { INCIDENT_STATES } from "./incident-command.js";
 
 type Page = Awaited<ReturnType<ObservationProjection>>;
 type Row = Page["rows"][number];

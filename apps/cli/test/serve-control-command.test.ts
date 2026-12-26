@@ -7,7 +7,10 @@ import { createHoboCli, parseArgv } from "@hobo/commands";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HostingHostRefusal } from "../src/hosting-host.js";
-import { createServeControlCommand } from "../src/serve-control-command.js";
+import {
+	createServeControlCommand,
+	type ServeControlCommandDeps,
+} from "../src/serve-control-command.js";
 import { type NamedFlags, parsedInput } from "./support/parsed-input.js";
 
 const temps: string[] = [];
@@ -257,6 +260,24 @@ describe("home resolution", () => {
 			flags: { home: dir },
 		} as never);
 		expect(result.data?.hoboHome).toBe(dir);
+	});
+
+	it("reads release records from HOBO_HOME, where `hobo broker release` writes", async () => {
+		const env = { HOBO_HOME: home() };
+		const dir = home();
+		const serveCd = vi.fn<NonNullable<ServeControlCommandDeps["serveCd"]>>(
+			async () => ({
+				ok: false,
+				code: "fixture",
+				message: "fixture",
+				remediation: [],
+			}),
+		);
+		const command = createServeControlCommand({ env, serveCd, log: () => {} });
+		await command.run(parsedInput("serve", ["cd"], { home: dir }) as never);
+		expect(serveCd).toHaveBeenCalledWith(
+			expect.objectContaining({ hoboHome: dir, releaseHome: env.HOBO_HOME }),
+		);
 	});
 
 	it("ignores an empty --home rather than treating it as a path", async () => {

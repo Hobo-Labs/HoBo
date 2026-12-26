@@ -25,8 +25,10 @@ does not invoke the guest. Dependencies start before private components,
 in batches of two. Handler order follows declaration order. A failed batch
 closes every sandbox that started.
 
-The default compiler remains Cranelift. On supported machines,
-`createWasmRuntimeHost({ compiler: "winch" })` trades execution speed and
+The default compiler remains Cranelift. For startup-sensitive workloads
+set `HOBO_WASM_COMPILER=winch` in the host environment. An explicit
+`createWasmRuntimeHost({ compiler: "cranelift" })` or `"winch"` setting
+takes precedence. On supported machines, Winch trades execution speed and
 Wasm feature coverage for faster cold compilation. Winch can reject modules
 that use tail calls. Both compilers retain the same network restrictions.
 
@@ -50,7 +52,11 @@ A fixed work directory also checks the SHA-256 digest of the component
 to detect replacements with identical size and modification time.
 A cache hit restores a missing or changed `guest.mjs` from the requested
 source bytes without running the compiler again.
-Concurrent requests for the same build share a compiler process. Distinct
+Concurrent requests for the same build share a compiler process. For dynamic
+guests in the default cache, processes sharing a local HoBo home also
+coordinate misses. A waiter verifies the completed entry before reuse.
+If the writer exits or exceeds the compiler timeout, a waiter can compile
+independently. A claim alone never certifies the output. Distinct
 builds targeting one directory run in sequence within the host process.
 Each cache miss uses private source and output paths so overlapping builds
 cannot compile each other’s input. The published paths in a fixed work

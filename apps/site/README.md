@@ -4,6 +4,8 @@ The GitHub Pages site for HoBo: landing page, developer docs, and agent docs, se
 <https://hobo-labs.github.io/HoBo/>.
 
 Built with [Astro](https://astro.build) in static output mode — no client-side framework.
+`build.inlineStylesheets` is `always`, so each page carries its own styles. One lost
+stylesheet request, or a page restored from an older release, cannot leave it unstyled.
 Release verification probes the latest GitHub Pages build and succeeds only when
 it is built for the current `gh-pages` head, so a stale live site cannot qualify
 a new release.
@@ -423,7 +425,8 @@ hidden. The font license ships at `public/fonts/chewy-LICENSE.txt`.
 After `pnpm --filter @hobo/site build`, run `pnpm --filter @hobo/site landing:verify-dist`.
 The release check serves the built site under `/HoBo/` and exercises the walk,
 keyboard and touch navigation, links, the offline copy, the request simulator,
-motion settings, no-script fallback and resource budget. Set
+motion settings, no-script fallback and resource budget. It also fails if any page links an
+external stylesheet. Set
 `PLAYWRIGHT_CHROMIUM_PATH` to use an existing Chromium executable. The check starts
 Chromium with `--disable-smooth-scrolling`: Playwright emulates the reduced-motion
 media query but leaves the browser animating keyboard scrolls, and a busy machine
