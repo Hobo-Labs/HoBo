@@ -7,6 +7,112 @@
 	},
 	"interactions": [
 		{
+			"description": "list the zone's load balancers before the first create",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-a/load_balancers?per_page=100",
+				"headers": {
+					"authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [],
+					"result_info": {
+						"page": 1,
+						"per_page": 100,
+						"count": 0,
+						"total_count": 0,
+						"total_pages": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "list the account's pools before the first create",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools?per_page=100",
+				"headers": {
+					"authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [],
+					"result_info": {
+						"page": 1,
+						"per_page": 100,
+						"count": 0,
+						"total_count": 0,
+						"total_pages": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "replace the configuration of the load balancer an earlier attempt created",
+			"request": {
+				"method": "PUT",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-1",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "checkout.example.test",
+					"fallback_pool": "pool-1",
+					"steering_policy": "random",
+					"enabled": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-1",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "checkout.example.test",
+						"enabled": true,
+						"proxied": false,
+						"ttl": 30,
+						"default_pools": [
+							"pool-1"
+						],
+						"fallback_pool": "pool-1",
+						"steering_policy": "random",
+						"random_steering": {
+							"default_weight": 1,
+							"pool_weights": {
+								"pool-1": 1
+							}
+						}
+					}
+				}
+			}
+		},
+		{
 			"description": "create pool 1 with its sole origin at full share",
 			"request": {
 				"method": "POST",
@@ -1038,7 +1144,9 @@
 			"https://developers.cloudflare.com/load-balancing/understand-basics/traffic-steering/steering-policies/standard-options/",
 			"https://developers.cloudflare.com/load-balancing/understand-basics/traffic-steering/steering-policies/geo-steering/",
 			"https://developers.cloudflare.com/load-balancing/understand-basics/traffic-steering/steering-policies/dynamic-steering/",
-			"https://developers.cloudflare.com/load-balancing/reference/region-mapping-api/"
+			"https://developers.cloudflare.com/load-balancing/reference/region-mapping-api/",
+			"https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/methods/list/",
+			"https://developers.cloudflare.com/api/resources/load_balancers/methods/list/"
 		]
 	}
 }

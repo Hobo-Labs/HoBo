@@ -86,6 +86,7 @@ import type {
 	SubscriptionRecord,
 	TaintEffect,
 	TaintRecord,
+	TaskArgumentRecord,
 	TrustedPublisherRecord,
 	VerificationResultRecord,
 	VerificationSpecRecord,
@@ -620,13 +621,20 @@ export type ActionRequest = Readonly<{
 	action: string;
 	idempotencyKey: string;
 	attempt: number;
-	inputs: JsonObject;
+	inputs: readonly TaskArgumentRecord[];
 	subject: ActionSubject;
 	deadlineAtMs: number;
 	compensates?: string;
 }>;
 
 export type ActionProgress = Readonly<{ status: "succeeded" | "running" }>;
+
+export class ActionUnansweredError extends Error {
+	override readonly name = "ActionUnansweredError";
+	constructor(readonly reason: ReasonRecord) {
+		super(reason.message);
+	}
+}
 
 export interface ActionExecutor {
 	supports(target: ActionTarget): Promise<boolean>;

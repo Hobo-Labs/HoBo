@@ -1,15 +1,36 @@
 import { createHash } from "node:crypto";
-import { Resolver } from "node:dns/promises";
+import { NODATA, NOTFOUND, Resolver } from "node:dns/promises";
 import { request } from "node:https";
 import { isIP } from "node:net";
 import { canonicalDomain, type DomainIntent } from "./routes.js";
 
+const publicResolver = () => new Resolver({ timeout: 3000, tries: 2 });
+
+const holds = (records: readonly string[][], proof: string) =>
+	records.some((parts) => parts.join("") === proof);
+
+export async function domainClaim(
+	name: string,
+	proof: string,
+	resolver: Pick<Resolver, "resolveTxt"> = publicResolver(),
+): Promise<"owned" | "foreign" | "vacant" | "unreadable"> {
+	const host = canonicalDomain(name);
+	try {
+		const records = await resolver.resolveTxt(`_hobo.${host}`);
+		if (!records.length) return "vacant";
+		return holds(records, proof) ? "owned" : "foreign";
+	} catch (error) {
+		return error instanceof Error &&
+			"code" in error &&
+			(error.code === NOTFOUND || error.code === NODATA)
+			? "vacant"
+			: "unreadable";
+	}
+}
+
 export async function propagation(
 	intent: DomainIntent,
-	resolver: Pick<Resolver, "resolveTxt" | "resolveCname"> = new Resolver({
-		timeout: 3000,
-		tries: 2,
-	}),
+	resolver: Pick<Resolver, "resolveTxt" | "resolveCname"> = publicResolver(),
 ) {
 	const host = canonicalDomain(intent.host);
 	const [proof, targets] = await Promise.allSettled([
@@ -17,8 +38,7 @@ export async function propagation(
 		resolver.resolveCname(host),
 	]);
 	const challengeMatched =
-		proof.status === "fulfilled" &&
-		proof.value.some((parts) => parts.join("") === intent.proof);
+		proof.status === "fulfilled" && holds(proof.value, intent.proof);
 	const target =
 		targets.status === "fulfilled" && targets.value.length === 1
 			? targets.value[0]

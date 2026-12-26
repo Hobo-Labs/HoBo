@@ -1,6 +1,6 @@
 {
-  "supported": 28,
-  "total": 28,
+  "supported": 31,
+  "total": 31,
   "definitions": [
     {
       "name": "D1JournalName",
@@ -90,6 +90,24 @@
       "name": "UnitFraction",
       "file": "load_balancing.cue",
       "line": 3,
+      "supported": true
+    },
+    {
+      "name": "LoadBalancingOrigin",
+      "file": "load_balancing_page.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "LoadBalancingResource",
+      "file": "load_balancing_page.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "LoadBalancingPage",
+      "file": "load_balancing_page.cue",
+      "line": 16,
       "supported": true
     },
     {
