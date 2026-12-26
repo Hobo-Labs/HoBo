@@ -1,22 +1,76 @@
 {
-	"consumer": { "name": "hobo-bindle-hono-app" },
-	"provider": { "name": "@hobo/bindles-hono" },
+	"consumer": {
+		"name": "hobo-bindle-hono-app"
+	},
+	"provider": {
+		"name": "@hobo/bindles-hono"
+	},
 	"interactions": [
 		{
 			"description": "honoEntrypoint returns a thunk whose fetch handles GET /hello",
 			"request": {
 				"method": "GET",
 				"path": "/hello",
-				"query": { "name": "Adapter" }
+				"query": {
+					"name": "Adapter"
+				}
 			},
 			"response": {
 				"status": 200,
-				"headers": { "content-type": "application/json" },
-				"body": { "ok": true, "name": "Adapter" }
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ok": true,
+					"name": "Adapter"
+				}
+			}
+		},
+		{
+			"description": "the request method, headers and body reach the route",
+			"request": {
+				"method": "POST",
+				"path": "/hello",
+				"headers": {
+					"content-type": "application/json",
+					"x-request-id": "request-1"
+				},
+				"body": {
+					"name": "Body"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json",
+					"x-request-id": "request-1"
+				},
+				"body": {
+					"ok": true,
+					"name": "Body"
+				}
+			}
+		},
+		{
+			"description": "a path the app does not route is answered by the app",
+			"request": {
+				"method": "GET",
+				"path": "/missing"
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"ok": false
+				}
 			}
 		}
 	],
 	"metadata": {
-		"pactSpecification": { "version": "2.0.0" }
+		"pactSpecification": {
+			"version": "2.0.0"
+		}
 	}
 }

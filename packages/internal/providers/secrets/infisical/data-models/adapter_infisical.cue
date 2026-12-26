@@ -27,7 +27,19 @@ package adapter_infisical
 	version:     int & >=1
 	// A read needs false; a names-only listing (viewSecretValue=false) is true.
 	secretValueHidden?: bool
+	secretMetadata?:    [...#InfisicalMetadata]
 	...
+}
+
+#InfisicalMetadata: {
+	key:   string & =~"^.{1,255}$"
+	value: string & =~"^.{0,1020}$"
+	...
+}
+
+#HoboMark: {
+	key:   "managed-by"
+	value: "hobo"
 }
 
 #InfisicalSecretList: {
@@ -75,7 +87,16 @@ package adapter_infisical
 	...
 }
 
-#InfisicalSecretWriteRequest: {
+#InfisicalSecretCreateRequest: {
+	projectId:      #InfisicalBinding.projectId
+	environment:    #InfisicalBinding.environment
+	secretPath:     #InfisicalBinding.secretPath
+	secretValue:    string
+	type:           "shared"
+	secretMetadata: [#HoboMark]
+}
+
+#InfisicalSecretUpdateRequest: {
 	projectId:   #InfisicalBinding.projectId
 	environment: #InfisicalBinding.environment
 	secretPath:  #InfisicalBinding.secretPath
@@ -131,7 +152,8 @@ package adapter_infisical
 }
 
 #InfisicalProject: {
-	id: #id
+	id:           #id
+	description?: string | null
 	...
 }
 
@@ -161,7 +183,19 @@ package adapter_infisical
 
 #InfisicalIdentity: {
 	id:         #id
-	projectId?: #id
+	projectId?: #id | null
+	metadata?:  [...#InfisicalMetadata]
+	...
+}
+
+#InfisicalOrganizationIdentity: {
+	identity: #InfisicalIdentity
+	metadata: [...#InfisicalMetadata]
+	...
+}
+
+#InfisicalOrganizationIdentityResponse: {
+	identity: #InfisicalOrganizationIdentity
 	...
 }
 
@@ -185,6 +219,7 @@ package adapter_infisical
 	slug:                    string & =~"^[a-z0-9][a-z0-9-]{0,35}$"
 	type:                    "secret-manager"
 	shouldCreateDefaultEnvs: true
+	projectDescription:      "managed-by=hobo"
 }
 
 #InfisicalCreateFolderRequest: {
@@ -197,7 +232,8 @@ package adapter_infisical
 #InfisicalCreateProjectIdentityRequest: {
 	name: string & =~"^[a-z0-9][a-z0-9-]{0,63}$"
 	// The relay and the deploy identity read, each in its own project.
-	roles: [#InfisicalProjectRole]
+	roles:    [#InfisicalProjectRole]
+	metadata: [#HoboMark]
 }
 
 #InfisicalProjectIdentityListMembership: {

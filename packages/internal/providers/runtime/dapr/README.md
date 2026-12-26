@@ -86,7 +86,8 @@ lease, a host killed during a write, and the store and sidecars killed during a
 write. `test/actor-journal-faults-live.test.ts` loses single requests and replies
 between the journal and a real sidecar. Both need `HOBO_DAPRD_BIN` and
 `HOBO_VALKEY_SERVER_BIN`, the paths of the two server binaries, and are skipped
-without them. No other state store has been tested.
+without them. They listen on ports from 20000 to 32767, below the range Linux
+uses for outgoing connections. No other state store has been tested.
 
 Within one host, each key has one live lease and a fence that rises on every
 grant. An append is refused when its lease was released, expired, superseded or
@@ -150,6 +151,13 @@ count; the adapter does not persist that count across sidecar restarts.
 ## Doctor
 
 `diagnoseDaprReadiness()` feeds `hobo doctor`. Absent Dapr → fidelity=`simulated` unless a client is injected.
+
+## Runtime host contract
+
+`contracts/runtime-dapr-boundary.pact.json` records what the runtime core
+relies on: the offline ensure report, the lease with its fence token and the
+refusal of a second writer. `test/runtime-dapr-boundary.pact.test.ts` replays
+it against `createDaprRuntimeHost`.
 
 ## Permanent non-goals
 

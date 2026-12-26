@@ -214,13 +214,21 @@ async function altered(change: (manifest: BuildManifestRecord) => void) {
 	});
 }
 
-async function blobOf(artifact: string) {
+async function uniqueBlobOf(image: ImageName) {
 	return withStoreWriter(storeRoot, async (store) => {
 		const { artifacts } = await store.manifest(bundle);
-		const hex = artifacts
-			.find(({ name }) => name === artifact)
-			?.digest.replace("sha256:", "");
-		if (!hex) throw new Error(`No ${artifact} in the bundle.`);
+		const prefix = `${image}.tar/`;
+		const otherArtifactDigests = new Set(
+			artifacts
+				.filter(({ name }) => !name.startsWith(prefix))
+				.map(({ digest }) => digest),
+		);
+		const part = artifacts.find(
+			({ name, digest }) =>
+				name.startsWith(prefix) && !otherArtifactDigests.has(digest),
+		);
+		if (!part) throw new Error(`No unique part of ${image}.tar in the bundle.`);
+		const hex = part.digest.replace("sha256:", "");
 		return join(storeRoot, "blobs/sha256", hex.slice(0, 2), hex);
 	});
 }
@@ -355,7 +363,7 @@ it.each<[string, RegExp, (manifest: BuildManifestRecord) => void]>([
 });
 
 it("refuses damaged and missing files before changing the host", async () => {
-	const blob = await blobOf("inference.tar/0001");
+	const blob = await uniqueBlobOf("inference");
 	const original = await readFile(blob);
 	await writeFile(blob, "damaged");
 	await expectRefusal(bundle, /artifact-corrupt/u);

@@ -29,6 +29,7 @@
 	},
 	"devDependencies": {
 		"@hobo/repo-root": "workspace:*",
+		"@pact-foundation/pact": "17.1.5",
 		"@types/node": "^22.15.3"
 	}
 }

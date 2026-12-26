@@ -76,6 +76,7 @@ type References = Readonly<{
 	files: readonly string[];
 	dirs: readonly string[];
 	globs: readonly string[];
+	globbed: readonly string[];
 }>;
 
 type Inputs = Readonly<{
@@ -90,6 +91,7 @@ const STRING = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/gu;
 const INTERPOLATION = /\$\{[^}]*\}/u;
 const PATH_CALL = /\b(?:join|resolve|URL)\(([^()]*)\)/gu;
 const SHELL_PATH = /(?:\.{1,2}\/)?[\w@.-]+(?:\/[\w@.*-]+)+/gu;
+const GLOB_CALL = /\bglobSync\(\s*(["'`])([^"'`$]+)\1/gu;
 const GLOB_TEXT = /^[\w@.\-/*{},]+$/u;
 const ONLY_DOTS = /^(?:\.{1,2}\/?)+$/u;
 const LINE_COMMENT = /^[ \t]*\/\/.*$/gmu;
@@ -204,6 +206,10 @@ export function createScriptsTestGraph(repo: Repo) {
 			files: [...into.files],
 			dirs: [...into.dirs],
 			globs: [...into.globs],
+			globbed:
+				CODE.test(file) && owner === undefined
+					? [...source.matchAll(GLOB_CALL)].map(([, , glob = ""]) => glob)
+					: [],
 		};
 		cache.set(file, result);
 		return result;
@@ -421,10 +427,14 @@ export function reachedScriptsTests(
 		files: new Set([...repo.files, ...changed]),
 	});
 	const names = (test: string, path: string) =>
-		[...graph.imports(test)].some(
-			(file) =>
-				!inWorkspace(file) && graph.references(file).files.includes(path),
-		);
+		[...graph.imports(test)].some((file) => {
+			if (inWorkspace(file)) return false;
+			const { files, globbed } = graph.references(file);
+			return (
+				files.includes(path) ||
+				globbed.some((glob) => posix.matchesGlob(path, glob))
+			);
+		});
 	return scriptsTests(repo).filter(
 		(test) =>
 			shared.some((path) => covers(graph.inputs(test), path)) ||

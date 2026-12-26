@@ -47,6 +47,7 @@ export {
 	isIsolatedRetirementTransition,
 	validateIsolatedRetirementTransition,
 } from "./isolated-retirement.js";
+export { offerMinuteQuote, usageBeyondReport } from "./label-work.js";
 export type { CiObserver, QuarantinedWebhook } from "./observer.js";
 export {
 	ciBudgetIdentity,
@@ -63,13 +64,12 @@ export {
 	scopedBudgetSignalUpdate,
 } from "./policy.js";
 export { authorizeObservedPools } from "./pool-authorization.js";
-export { type CiPayerId, ciPayerId } from "./provider-account.js";
+export { type CiPayerId, ciPayerId, hasCiPayer } from "./provider-account.js";
 export type {
 	CiProviderContract,
 	CiProviderRegistry,
 } from "./provider-contract.js";
 export {
-	ACTIVE_STATES,
 	type CiOfferPassed,
 	type CiRoutingCandidateCost,
 	type CiRoutingOptions,
@@ -178,6 +178,7 @@ export {
 	finishCiCompute,
 	settleCiPlan,
 } from "./tenant-plan.js";
+export { ACTIVE_STATES } from "./usage-watermark.js";
 export {
 	isWebhookDeliveryId,
 	MAX_WEBHOOKS_PER_INSTALLATION_WINDOW,

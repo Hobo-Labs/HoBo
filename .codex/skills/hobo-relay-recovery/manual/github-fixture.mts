@@ -140,7 +140,14 @@ export function fixture(
 	const open = (existingApp = false) =>
 		journey({
 			existingApp,
-			inventory,
+			inventory:
+				inventory ??
+				(async () => ({
+					state: "unconfigured",
+					code: "GITHUB_APP_UNKNOWN",
+					complete: true,
+					candidates: [],
+				})),
 			origin,
 			repo,
 			record,

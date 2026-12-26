@@ -96,6 +96,16 @@ export async function inventory(
 		return { state: "unknown", code: "GITHUB_CANCELLED", complete: false };
 	return {
 		...result,
+		registration:
+			registration && result.code !== "GITHUB_IDENTITY_MISMATCH"
+				? {
+						owner: registration.owner.login,
+						kind: registration.owner.type,
+						slug: registration.slug,
+						id: String(registration.id),
+						clientId: registration.client_id,
+					}
+				: undefined,
 		previous,
 		candidates: result.candidates?.filter(
 			(app) => app.slug.toLowerCase() !== connector,

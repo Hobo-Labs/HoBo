@@ -449,3 +449,74 @@ test("existing App evidence survives restart without granting permission, even w
 	assert.equal(state.probes, 0);
 	assert.equal(port.names().length, 2);
 });
+
+test("an inconclusive GitHub inventory invalidates review and recovers without a second login", async () => {
+	await using work = await mkdtempDisposable(
+		join(tmpdir(), "github-inventory-"),
+	);
+	const clear: GithubDiscovery = {
+		state: "unconfigured",
+		code: "GITHUB_APP_UNKNOWN",
+		complete: true,
+		candidates: [],
+	};
+	let observation: GithubDiscovery | undefined = clear;
+	const { flow, state } = fixture(join(work.path, "receipt"), async () => {
+		if (!observation) throw new Error("timeout");
+		return observation;
+	});
+	for (const failure of [
+		undefined,
+		{ state: "unknown", code: "GITHUB_RATE_LIMITED" },
+		{ ...clear, complete: false },
+		{ ...clear, complete: undefined },
+		{ ...clear, candidates: undefined },
+	] as const) {
+		observation = clear;
+		await flow.inspect("review");
+		assert.equal(flow.get().phase, "review");
+		observation = failure;
+		assert.equal(await flow.inspect("create"), undefined);
+		assert.equal(flow.get().phase, "unknown");
+		assert.equal(flow.get().action, "check");
+		observation = clear;
+		assert.equal(await flow.inspect("create"), undefined);
+		assert.equal(flow.get().phase, "empty");
+	}
+	await flow.inspect("review");
+	assert.equal((await flow.inspect("create"))?.kind, "manifest");
+	assert.equal(state.conversions, 0);
+	await flow.close();
+});
+
+test("a registration link cannot attest installation or release mismatched saved credentials", async () => {
+	await using work = await mkdtempDisposable(join(tmpdir(), "github-keys-"));
+	for (const kind of ["User", "Organization"] as const) {
+		const registration = {
+			slug: "hobo-ci",
+			id: "45",
+			clientId: "Iv1.private",
+			owner: "maintainer",
+			kind,
+		};
+		const { open, port } = fixture(join(work.path, kind), async () => ({
+			state: "unknown",
+			code: "GITHUB_INCOMPLETE",
+			registration,
+		}));
+		await port.put("HOBO_CI_GITHUB_APP_ID", "45");
+		const flow = open(true);
+		assert.equal(await flow.confirm(), false);
+		assert.equal(
+			flow.get().registrationSettings,
+			kind === "User"
+				? "https://github.com/settings/apps/hobo-ci"
+				: "https://github.com/organizations/maintainer/settings/apps/hobo-ci",
+		);
+		assert(!JSON.stringify(flow.get()).includes("Iv1.private"));
+		await port.put("HOBO_CI_GITHUB_APP_ID", "46");
+		await flow.inspect();
+		assert.equal(flow.get().registrationSettings, undefined);
+		await flow.close();
+	}
+});

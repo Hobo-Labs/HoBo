@@ -119,6 +119,7 @@ import "list"
 	settledMicros:                  #TransitionInteger
 	destinationLiabilities?:        [...#HostingDestinationLiability]
 	destinationLiabilityFinalized?: bool
+	sourceEmptyByPlan?:             bool
 	...
 }
 #HostingTransitionState: {

@@ -168,6 +168,32 @@ describe("explicit Alchemy primitive mapping", () => {
 		expect(observed).toBe(true);
 		expect(iterations).toBe(1);
 	});
+	it("maps a resource that names a public release like one that does not", () => {
+		const release = {
+			provider: "hobo",
+			option: "release",
+			config: { application: "app", modelSignIn: "local" },
+		};
+		const annotated = (annotation: typeof release) =>
+			mapBindleToAlchemy(
+				{
+					...declaration,
+					resources: {
+						...declaration.resources,
+						store: {
+							...declaration.resources.store,
+							annotations: [annotation],
+						},
+					},
+				},
+				mappers([]),
+				supportedRequirements,
+			);
+		expect(() => annotated(release)).not.toThrow();
+		expect(() => annotated({ ...release, provider: "other" })).toThrow(
+			"does not support annotation other:release",
+		);
+	});
 	it("passes the validated resource group only to declared dependents", async () => {
 		const selected = mappers([]);
 		let observed = false;

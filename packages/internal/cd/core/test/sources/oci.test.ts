@@ -18,6 +18,7 @@ import type {
 	OciResolutionBindings,
 	OciSelection,
 } from "../../src/sources/drivers/oci-resolution.js";
+import { latin1Bytes } from "../../src/sources/json.js";
 import {
 	COMMIT_A,
 	COMMIT_B,
@@ -277,6 +278,84 @@ function sub(extra: SubscriptionInit = {}) {
 }
 
 describe("OCI driver", () => {
+	it("decodes every byte without truncating Unicode or sharing mutable storage", () => {
+		const bytes = Uint8Array.from({ length: 256 }, (_, index) => index);
+		const decoded = latin1Bytes(String.fromCharCode(...bytes));
+		expect(decoded).toEqual(bytes);
+		decoded?.slice().fill(0);
+		expect(decoded).toEqual(bytes);
+		expect(latin1Bytes("a\u0100")).toBeUndefined();
+		expect(latin1Bytes("a🌍")).toBeUndefined();
+	});
+
+	it.each([true, false])(
+		"checks every tag and reads a shared manifest once per discovery (first HEAD supplies a digest: %s)",
+		async (complete) => {
+			const tags = ["1.0.0", "1.1.0", "1.2.0"];
+			const response = json({ schemaVersion: 2, mediaType: manifestType });
+			const digest = digestOf(response);
+			const fixture = new FixtureTransport([
+				{ url: `${OCI_BASE}/tags/list?n=1000`, response: json({ tags }) },
+				...tags.map(
+					(tag, i): Exchange => ({
+						method: "HEAD",
+						url: `${OCI_BASE}/manifests/${tag}`,
+						responseHeaders:
+							complete || i > 0 ? { "docker-content-digest": digest } : {},
+					}),
+				),
+				{ url: `${OCI_BASE}/manifests/1.0.0`, response },
+				{ url: `${OCI_BASE}/manifests/${digest}`, response },
+			]);
+			const driver = createOciDriver({ http: fixture.http });
+			for (let i = 0; i < 2; i++) {
+				const result = await driver.discover(
+					{ source: "app", subscription: sub(), signal },
+					context(clock().now),
+				);
+				expect(
+					result.ok &&
+						result.value.artifacts.map((item) => [
+							item.version,
+							item.artifact?.digest,
+						]),
+				).toEqual(tags.map((tag) => [tag, digest]));
+			}
+			expect(fixture.requests.filter((r) => r.method === "HEAD")).toHaveLength(
+				6,
+			);
+			expect(
+				fixture.requests.filter(
+					(r) => r.method === "GET" && r.url.includes("/manifests/"),
+				),
+			).toHaveLength(2);
+		},
+	);
+	it("rejects a digest mismatch before sharing metadata across tags", async () => {
+		const digest = digestOf("different manifest");
+		const fixture = new FixtureTransport([
+			{
+				url: `${OCI_BASE}/tags/list?n=1000`,
+				response: json({ tags: ["1.0.0"] }),
+			},
+			{
+				method: "HEAD",
+				url: `${OCI_BASE}/manifests/1.0.0`,
+				responseHeaders: { "docker-content-digest": digest },
+			},
+			{
+				url: `${OCI_BASE}/manifests/${digest}`,
+				response: json({ schemaVersion: 2 }),
+			},
+		]);
+		const result = await createOciDriver({ http: fixture.http }).discover(
+			{ source: "app", subscription: sub(), signal },
+			context(clock().now),
+		);
+		expect(fixture.unmatched).toEqual([]);
+		expect(result.ok).toBe(false);
+	});
+
 	it("pins a single publisher-verified ZIP across ten replays after a retag and resumes a dropped range", async () => {
 		const h = await registryFixture("interrupted");
 		const identities = new Set<ReturnType<typeof digestOf>>();

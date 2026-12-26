@@ -65,9 +65,11 @@ flag.
 
 For a standalone private module that only returns a fixed string from
 `new Response("…")`, the packaged compiler can emit a WASI HTTP component
-directly. This includes default arrow functions, named `app`, `handler` and
-`fetch` arrows, and object `fetch` arrows with no parameter or an unused
-`req` or `request` parameter. It constructs the response through the vendored
+directly. This includes default functions and named `app`, `handler` and
+`fetch` functions. Arrows may use an expression or a single return statement.
+Object `fetch` methods and arrows also qualify. Each handler must have no
+parameter or an unused `req` or `request` parameter. The component
+constructs the response through the vendored
 proxy world, with UTF-8 byte length and a plain-text content type. The
 component uses one 64 KiB memory page and accepts bodies up to 32 KiB. The
 cache digest includes the generated WebAssembly text. Code that uses request
@@ -112,6 +114,14 @@ The vendored `wit/wasi-http` interface is read from this package's own
 `wit/` directory, next to `dist/` or `src/`. Tests that need repository files
 outside the package, such as `examples/hello-bindle`, reach them through
 `repoPath` from `@hobo/repo-root`.
+
+## Runtime host contract
+
+`contracts/runtime-wasm-host.pact.json` records what the composition root
+relies on: a ready toolchain, the Wasmtime process boundary of a private serve
+and the refusal of a missing dependency source.
+`test/runtime-wasm-host.pact.test.ts` replays it against
+`createWasmRuntimeHost`.
 
 ## Architecture rules
 

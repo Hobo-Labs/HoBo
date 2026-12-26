@@ -190,6 +190,7 @@ export async function syncMainRed(
 				`/repos/${run.repository}/issues/${issue.number}/comments`,
 				{
 					method: "POST",
+					writes: "issue",
 					body: JSON.stringify({
 						body: `main is green again at ${run.sha} ([run](${run.runUrl})).`,
 					}),
@@ -197,6 +198,7 @@ export async function syncMainRed(
 			);
 			await http.github(`/repos/${run.repository}/issues/${issue.number}`, {
 				method: "PATCH",
+				writes: "issue",
 				body: JSON.stringify({ state: "closed" }),
 			});
 			done.push(`closed #${issue.number}`);
@@ -223,6 +225,7 @@ export async function syncMainRed(
 		if (existing) {
 			await http.github(`/repos/${run.repository}/issues/${existing.number}`, {
 				method: "PATCH",
+				writes: "issue",
 				body: JSON.stringify({ body }),
 			});
 			done.push(`updated #${existing.number}`);
@@ -230,6 +233,7 @@ export async function syncMainRed(
 		}
 		const created = await http.github(`/repos/${run.repository}/issues`, {
 			method: "POST",
+			writes: "issue",
 			body: JSON.stringify({ title, body, labels: [ISSUE_LABEL] }),
 		});
 		done.push(`opened #${asNumber(asObject(created)?.number) ?? "?"}`);

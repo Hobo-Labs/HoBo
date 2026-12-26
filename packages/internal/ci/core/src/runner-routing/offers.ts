@@ -11,7 +11,7 @@ import {
 	hasCiPayer,
 	hasUniqueCiOfferPayers,
 } from "../provider-account.js";
-import { ACTIVE_STATES, shouldCountLocalUsage } from "../routing.js";
+import { ACTIVE_STATES, shouldCountLocalUsage } from "../usage-watermark.js";
 import type { RunnerProviderState } from "./balance.js";
 import type { RunnerFinancialModel, RunnerOfferCatalog } from "./models.js";
 import {

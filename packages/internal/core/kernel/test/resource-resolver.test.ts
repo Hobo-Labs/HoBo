@@ -97,6 +97,7 @@ describe("resolver vocabularies", () => {
 			"RESOLVER_PRODUCT_UNSUPPORTED",
 			"RESOLVER_PROVIDER_REJECTED",
 			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"RESOLVER_OWNERSHIP_UNPROVEN",
 		]);
 		expect(Object.isFrozen(RESOLVER_ERROR_CODES)).toBe(true);
 	});

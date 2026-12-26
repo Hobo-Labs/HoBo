@@ -1,4 +1,5 @@
 import { isFresh } from "@hobo/core/freshness";
+import type { JobFact } from "../_generated/relay_job_pb.js";
 import { MACHINE_DISCONNECT_SLACK_MS } from "./retries.js";
 
 export type ProviderOutcome = Readonly<{
@@ -131,4 +132,35 @@ export function isProviderMiss(
 		options.missedAfterMs,
 		MACHINE_DISCONNECT_SLACK_MS,
 	);
+}
+
+export function providerOutcomeOfJob(
+	job: Pick<JobFact, "queuedAtMs" | "startedAtMs" | "completedAtMs">,
+	nowMs: number,
+	options: ProviderHealthOptions = PROVIDER_HEALTH_DEFAULTS,
+): ProviderOutcome | undefined {
+	if (job.startedAtMs !== undefined)
+		return { atMs: job.startedAtMs, started: true };
+	const waitedUntil = job.completedAtMs ?? nowMs;
+	if (!isProviderMiss(job.queuedAtMs, waitedUntil, options)) return undefined;
+	return {
+		atMs: Math.min(job.queuedAtMs + options.missedAfterMs, waitedUntil),
+		started: false,
+	};
+}
+
+export function countsForProviderHealth(
+	health: ProviderHealth,
+	job: Pick<JobFact, "queuedAtMs">,
+	outcome: ProviderOutcome,
+): boolean {
+	const newest = Math.max(
+		health.trippedAtMs ?? Number.NEGATIVE_INFINITY,
+		...health.outcomes.map((kept) => kept.atMs),
+	);
+	if (outcome.atMs < newest) return false;
+	if (outcome.started) return true;
+	if (health.trippedAtMs === undefined) return true;
+	const trialFrom = health.trialStartedAtMs ?? health.nextTrialAtMs;
+	return trialFrom === undefined || job.queuedAtMs >= trialFrom;
 }

@@ -1,8 +1,24 @@
-import { nodPort, ready } from "./ingress.mts";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
-export async function localNodStatus(port = nodPort) {
+import { nodPort, ready } from "./ingress.mts";
+import { type ServedAddress, servedAddress } from "./public-address.mts";
+import { checkAddress } from "./public-check.mts";
+
+export const installedAddress = () =>
+	servedAddress(process.env.HOBO_HOME ?? join(homedir(), ".hobo"));
+
+export async function localNodStatus(
+	port = nodPort,
+	address?: ServedAddress,
+	checkPublic = checkAddress,
+) {
 	const observedAt = new Date().toISOString();
-	const signInChallenge = await ready(port).catch(() => undefined);
+	const origin = address && `https://${address.host}`;
+	const [signInChallenge, open] = await Promise.all([
+		ready(port, origin).catch(() => undefined),
+		address && checkPublic(address),
+	]);
 	return {
 		observedAt,
 		ownerAccess: "unverified",
@@ -14,11 +30,17 @@ export async function localNodStatus(port = nodPort) {
 					next: "Check whether the local installation is running, then check status again.",
 				}
 			: signInChallenge
-				? {
-						status: "ready-for-sign-in",
-						reason: "sign-in-challenge",
-						next: "Open Nod on this computer and sign in through its own interface.",
-					}
+				? open && !open.ready
+					? {
+							status: "degraded",
+							reason: "public-address-not-ready",
+							next: open.reason,
+						}
+					: {
+							status: "ready-for-sign-in",
+							reason: "sign-in-challenge",
+							next: `Open Nod ${origin ? `at ${origin}` : "on this computer"} and sign in through its own interface.`,
+						}
 				: {
 						status: "degraded",
 						reason: "unexpected-session-response",
@@ -28,7 +50,7 @@ export async function localNodStatus(port = nodPort) {
 }
 
 if (import.meta.main) {
-	const report = await localNodStatus();
+	const report = await localNodStatus(nodPort, await installedAddress());
 	console.log(`Nod local status: ${report.status} (${report.reason})`);
 	console.log(`Observed: ${report.observedAt}`);
 	console.log(`Sign-in and model connection: ${report.ownerAccess}`);

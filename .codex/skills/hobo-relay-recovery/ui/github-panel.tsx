@@ -251,6 +251,11 @@ function GithubControls({
 		}
 	}, [editing]);
 	const items = actions(value, internal);
+	if (value.registrationSettings)
+		items.unshift({
+			label: "Open GitHub App settings",
+			href: value.registrationSettings,
+		});
 	if (internal && !value.pending && value.phase !== "uncertain") {
 		for (const candidate of value.candidates ?? [])
 			items.push({ label: "Choose " + candidate, step: "edit", candidate });
@@ -270,19 +275,21 @@ function GithubControls({
 			? "GitHub shows " +
 				value.observed +
 				" on this repository. Deployment still requires the matching saved connection."
-			: value.issue === "OWNER"
-				? "GitHub couldn’t verify this account and account type. Check the repository selection."
-				: value.action === "authorize"
-					? "The App is installed. Continue to link it to the relay. Existing authorization will be reused."
-					: value.issue === "BINDING"
-						? "GitHub confirmed access, but the saved relay account does not confirm this installation. Deployment waits for a matching account."
-						: value.issue === "REPORTED"
-							? "We’ll check the App you reported when the saved connection is available. New App creation is off."
-							: value.issue === "TARGET"
-								? "The checkout has no verified GitHub repository."
-								: value.issue === "RUNTIME"
-									? "The owner store is connected. The runtime binding still needs verification before setup."
-									: summary;
+			: value.issue === "INCOMPLETE"
+				? "GitHub couldn’t confirm the full list of installations. We’ll check again automatically. You can also check now. No new App was created."
+				: value.issue === "OWNER"
+					? "GitHub couldn’t verify this account and account type. Check the repository selection."
+					: value.action === "authorize"
+						? "The App is installed. Continue to link it to the relay. Existing authorization will be reused."
+						: value.issue === "BINDING"
+							? "GitHub confirmed access, but the saved relay account does not confirm this installation. Deployment waits for a matching account."
+							: value.issue === "REPORTED"
+								? "We’ll check the App you reported when the saved connection is available. New App creation is off."
+								: value.issue === "TARGET"
+									? "The checkout has no verified GitHub repository."
+									: value.issue === "RUNTIME"
+										? "The owner store is connected. The runtime binding still needs verification before setup."
+										: summary;
 	async function press(step: GithubStep | "edit", candidate?: string) {
 		if (lock.current) return;
 		if (step === "edit") {
@@ -357,6 +364,13 @@ function GithubControls({
 						{title}
 					</h2>
 					<p className="hobo-muted">{message}</p>
+					{value.registrationSettings && (
+						<p>
+							In GitHub, open Private keys to review the App’s signing keys.
+							Keep any working keys active. Only use HoBo’s private owner dialog
+							for a replacement PEM file.
+						</p>
+					)}
 					{value.previous && (
 						<p>
 							Registered by {value.previous.owner} ·{" "}

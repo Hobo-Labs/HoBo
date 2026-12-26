@@ -6,7 +6,9 @@ simulators. It never calls Azure, AWS, GCP, or paid SaaS.
 
 Wire shapes live in [`data-models/fuzz.proto`](./data-models/fuzz.proto)
 (documentation-only; no `buf.yaml`) and the Bindle hash boundary is fixtured in
-[`contracts/pacts/fuzz-bindles-canonical.pact.json`](./contracts/pacts/fuzz-bindles-canonical.pact.json).
+[`contracts/pacts/fuzz-bindles-canonical.pact.json`](./contracts/pacts/fuzz-bindles-canonical.pact.json),
+replayed through `hashManifest` by
+[`test/property/fuzz-bindles-canonical.pact.test.ts`](./test/property/fuzz-bindles-canonical.pact.test.ts).
 The in-process API surface is described by
 [`contracts/openapi/control-sim.v1.yaml`](./contracts/openapi/control-sim.v1.yaml).
 

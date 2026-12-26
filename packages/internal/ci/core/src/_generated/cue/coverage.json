@@ -58,12 +58,12 @@
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:391:2",
+          "at": "ci.cue:392:2",
           "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:392:2",
+          "at": "ci.cue:393:2",
           "via": "#CommonBudgetPolicyJson"
         }
       ]
@@ -88,12 +88,12 @@
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:391:2",
+          "at": "ci.cue:392:2",
           "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:392:2",
+          "at": "ci.cue:393:2",
           "via": "#CommonBudgetPolicyJson"
         }
       ]
@@ -106,12 +106,12 @@
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:391:2",
+          "at": "ci.cue:392:2",
           "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:392:2",
+          "at": "ci.cue:393:2",
           "via": "#CommonBudgetPolicyJson"
         }
       ]
@@ -130,12 +130,12 @@
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:391:2",
+          "at": "ci.cue:392:2",
           "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:392:2",
+          "at": "ci.cue:393:2",
           "via": "#CommonBudgetPolicyJson"
         }
       ]
@@ -179,36 +179,36 @@
     {
       "name": "Lease",
       "file": "ci.cue",
-      "line": 173,
+      "line": 174,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:235:2"
+          "at": "ci.cue:236:2"
         }
       ]
     },
     {
       "name": "CiEvent",
       "file": "ci.cue",
-      "line": 247,
+      "line": 248,
       "supported": true
     },
     {
       "name": "CiRoutingRefusal",
       "file": "ci.cue",
-      "line": 248,
+      "line": 249,
       "supported": true
     },
     {
       "name": "Snapshot",
       "file": "ci.cue",
-      "line": 249,
+      "line": 250,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:235:2",
+          "at": "ci.cue:236:2",
           "via": "#Lease"
         }
       ]
@@ -216,34 +216,29 @@
     {
       "name": "SequencedCiEvent",
       "file": "ci.cue",
-      "line": 250,
+      "line": 251,
       "supported": true
     },
     {
       "name": "CiEventPage",
       "file": "ci.cue",
-      "line": 251,
+      "line": 252,
       "supported": true
     },
     {
       "name": "Ci",
       "file": "ci.cue",
-      "line": 253,
+      "line": 254,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:290:75",
+          "at": "ci.cue:291:75",
           "via": "#BudgetSignal"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:293:75",
-          "via": "#BudgetSignal"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "ci.cue:302:3",
+          "at": "ci.cue:294:75",
           "via": "#BudgetSignal"
         },
         {
@@ -252,23 +247,23 @@
           "via": "#BudgetSignal"
         },
         {
+          "construct": "if-comprehension",
+          "at": "ci.cue:304:3",
+          "via": "#BudgetSignal"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:357:2",
+          "at": "ci.cue:358:2",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "call:or",
-          "at": "ci.cue:360:55",
+          "at": "ci.cue:361:55",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:361:2",
-          "via": "#DesiredCiPolicy"
-        },
-        {
-          "construct": "let",
-          "at": "ci.cue:365:2",
+          "at": "ci.cue:362:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -277,8 +272,8 @@
           "via": "#DesiredCiPolicy"
         },
         {
-          "construct": "field-reference",
-          "at": "ci.cue:368:16",
+          "construct": "let",
+          "at": "ci.cue:367:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -287,24 +282,24 @@
           "via": "#DesiredCiPolicy"
         },
         {
+          "construct": "field-reference",
+          "at": "ci.cue:370:16",
+          "via": "#DesiredCiPolicy"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:371:3",
+          "at": "ci.cue:372:3",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:235:2",
+          "at": "ci.cue:236:2",
           "via": "#Lease"
         },
         {
           "construct": "pattern-label",
-          "at": "ci.cue:255:88",
+          "at": "ci.cue:256:88",
           "via": "#PipelineStep"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "ci.cue:391:2",
-          "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
@@ -313,12 +308,17 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:345:2",
-          "via": "#CiPolicyProvider"
+          "at": "ci.cue:393:2",
+          "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
           "at": "ci.cue:346:2",
+          "via": "#CiPolicyProvider"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:347:2",
           "via": "#CiPolicyProvider"
         }
       ]
@@ -326,24 +326,24 @@
     {
       "name": "PipelineStep",
       "file": "ci.cue",
-      "line": 255,
+      "line": 256,
       "supported": false,
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "ci.cue:255:88"
+          "at": "ci.cue:256:88"
         }
       ]
     },
     {
       "name": "Pipeline",
       "file": "ci.cue",
-      "line": 256,
+      "line": 257,
       "supported": false,
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "ci.cue:255:88",
+          "at": "ci.cue:256:88",
           "via": "#PipelineStep"
         }
       ]
@@ -351,175 +351,170 @@
     {
       "name": "PipelineStepResult",
       "file": "ci.cue",
-      "line": 264,
+      "line": 265,
       "supported": true
     },
     {
       "name": "PipelineArtifact",
       "file": "ci.cue",
-      "line": 265,
+      "line": 266,
       "supported": true
     },
     {
       "name": "PipelineResult",
       "file": "ci.cue",
-      "line": 266,
+      "line": 267,
       "supported": true
     },
     {
       "name": "BudgetSignalData",
       "file": "ci.cue",
-      "line": 275,
+      "line": 276,
       "supported": true
     },
     {
       "name": "CiBudgetIdentity",
       "file": "ci.cue",
-      "line": 287,
+      "line": 288,
       "supported": true
     },
     {
       "name": "BudgetSignal",
       "file": "ci.cue",
-      "line": 288,
+      "line": 289,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:290:75"
+          "at": "ci.cue:291:75"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:293:75"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "ci.cue:302:3"
+          "at": "ci.cue:294:75"
         },
         {
           "construct": "if-comprehension",
           "at": "ci.cue:303:3"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:304:3"
         }
       ]
     },
     {
       "name": "CiProviderScaleSet",
       "file": "ci.cue",
-      "line": 308,
+      "line": 309,
       "supported": true
     },
     {
       "name": "CiProviderEngine",
       "file": "ci.cue",
-      "line": 314,
+      "line": 315,
       "supported": true
     },
     {
       "name": "CiProviderPoolSize",
       "file": "ci.cue",
-      "line": 315,
+      "line": 316,
       "supported": true
     },
     {
       "name": "CiProviderPoolNetwork",
       "file": "ci.cue",
-      "line": 316,
+      "line": 317,
       "supported": true
     },
     {
       "name": "CiProviderPoolBudget",
       "file": "ci.cue",
-      "line": 317,
+      "line": 318,
       "supported": true
     },
     {
       "name": "CiProviderWorkerPool",
       "file": "ci.cue",
-      "line": 320,
+      "line": 321,
       "supported": true
     },
     {
       "name": "CiPolicyProvider",
       "file": "ci.cue",
-      "line": 334,
+      "line": 335,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:345:2"
+          "at": "ci.cue:346:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:346:2"
+          "at": "ci.cue:347:2"
         }
       ]
     },
     {
       "name": "CiPolicyPool",
       "file": "ci.cue",
-      "line": 348,
+      "line": 349,
       "supported": true
     },
     {
       "name": "CiPolicyBudget",
       "file": "ci.cue",
-      "line": 349,
+      "line": 350,
       "supported": true
     },
     {
       "name": "CiPolicyThreshold",
       "file": "ci.cue",
-      "line": 350,
+      "line": 351,
       "supported": true
     },
     {
       "name": "CiPolicyRouting",
       "file": "ci.cue",
-      "line": 351,
+      "line": 352,
       "supported": true
     },
     {
       "name": "DesiredCiPolicy",
       "file": "ci.cue",
-      "line": 352,
+      "line": 353,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "ci.cue:357:2"
+          "at": "ci.cue:358:2"
         },
         {
           "construct": "call:or",
-          "at": "ci.cue:360:55"
+          "at": "ci.cue:361:55"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:361:2"
-        },
-        {
-          "construct": "let",
-          "at": "ci.cue:365:2"
+          "at": "ci.cue:362:2"
         },
         {
           "construct": "let",
           "at": "ci.cue:366:2"
         },
         {
-          "construct": "field-reference",
-          "at": "ci.cue:368:16"
+          "construct": "let",
+          "at": "ci.cue:367:2"
         },
         {
           "construct": "field-reference",
           "at": "ci.cue:369:16"
         },
         {
-          "construct": "hidden-field",
-          "at": "ci.cue:371:3"
+          "construct": "field-reference",
+          "at": "ci.cue:370:16"
         },
         {
-          "construct": "if-comprehension",
-          "at": "ci.cue:345:2",
-          "via": "#CiPolicyProvider"
+          "construct": "hidden-field",
+          "at": "ci.cue:372:3"
         },
         {
           "construct": "if-comprehension",
@@ -528,12 +523,17 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:391:2",
-          "via": "#CommonBudgetPolicyJson"
+          "at": "ci.cue:347:2",
+          "via": "#CiPolicyProvider"
         },
         {
           "construct": "if-comprehension",
           "at": "ci.cue:392:2",
+          "via": "#CommonBudgetPolicyJson"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:393:2",
           "via": "#CommonBudgetPolicyJson"
         }
       ]
@@ -541,16 +541,16 @@
     {
       "name": "CommonBudgetPolicyJson",
       "file": "ci.cue",
-      "line": 377,
+      "line": 378,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:391:2"
+          "at": "ci.cue:392:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:392:2"
+          "at": "ci.cue:393:2"
         }
       ]
     },
@@ -757,17 +757,12 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:290:75",
+          "at": "ci.cue:291:75",
           "via": "#BudgetSignal"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:293:75",
-          "via": "#BudgetSignal"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "ci.cue:302:3",
+          "at": "ci.cue:294:75",
           "via": "#BudgetSignal"
         },
         {
@@ -776,23 +771,23 @@
           "via": "#BudgetSignal"
         },
         {
+          "construct": "if-comprehension",
+          "at": "ci.cue:304:3",
+          "via": "#BudgetSignal"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:357:2",
+          "at": "ci.cue:358:2",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "call:or",
-          "at": "ci.cue:360:55",
+          "at": "ci.cue:361:55",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:361:2",
-          "via": "#DesiredCiPolicy"
-        },
-        {
-          "construct": "let",
-          "at": "ci.cue:365:2",
+          "at": "ci.cue:362:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -801,8 +796,8 @@
           "via": "#DesiredCiPolicy"
         },
         {
-          "construct": "field-reference",
-          "at": "ci.cue:368:16",
+          "construct": "let",
+          "at": "ci.cue:367:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -811,18 +806,23 @@
           "via": "#DesiredCiPolicy"
         },
         {
+          "construct": "field-reference",
+          "at": "ci.cue:370:16",
+          "via": "#DesiredCiPolicy"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:371:3",
+          "at": "ci.cue:372:3",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:235:2",
+          "at": "ci.cue:236:2",
           "via": "#Lease"
         },
         {
           "construct": "pattern-label",
-          "at": "ci.cue:255:88",
+          "at": "ci.cue:256:88",
           "via": "#PipelineStep"
         },
         {
@@ -842,22 +842,22 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:391:2",
-          "via": "#CommonBudgetPolicyJson"
-        },
-        {
-          "construct": "if-comprehension",
           "at": "ci.cue:392:2",
           "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:345:2",
-          "via": "#CiPolicyProvider"
+          "at": "ci.cue:393:2",
+          "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
           "at": "ci.cue:346:2",
+          "via": "#CiPolicyProvider"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:347:2",
           "via": "#CiPolicyProvider"
         }
       ]
@@ -887,17 +887,12 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:290:75",
+          "at": "ci.cue:291:75",
           "via": "#BudgetSignal"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:293:75",
-          "via": "#BudgetSignal"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "ci.cue:302:3",
+          "at": "ci.cue:294:75",
           "via": "#BudgetSignal"
         },
         {
@@ -906,23 +901,23 @@
           "via": "#BudgetSignal"
         },
         {
+          "construct": "if-comprehension",
+          "at": "ci.cue:304:3",
+          "via": "#BudgetSignal"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:357:2",
+          "at": "ci.cue:358:2",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "call:or",
-          "at": "ci.cue:360:55",
+          "at": "ci.cue:361:55",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:361:2",
-          "via": "#DesiredCiPolicy"
-        },
-        {
-          "construct": "let",
-          "at": "ci.cue:365:2",
+          "at": "ci.cue:362:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -931,8 +926,8 @@
           "via": "#DesiredCiPolicy"
         },
         {
-          "construct": "field-reference",
-          "at": "ci.cue:368:16",
+          "construct": "let",
+          "at": "ci.cue:367:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -941,24 +936,24 @@
           "via": "#DesiredCiPolicy"
         },
         {
+          "construct": "field-reference",
+          "at": "ci.cue:370:16",
+          "via": "#DesiredCiPolicy"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:371:3",
+          "at": "ci.cue:372:3",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:235:2",
+          "at": "ci.cue:236:2",
           "via": "#Lease"
         },
         {
           "construct": "pattern-label",
-          "at": "ci.cue:255:88",
+          "at": "ci.cue:256:88",
           "via": "#PipelineStep"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "ci.cue:391:2",
-          "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
@@ -967,12 +962,17 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:345:2",
-          "via": "#CiPolicyProvider"
+          "at": "ci.cue:393:2",
+          "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
           "at": "ci.cue:346:2",
+          "via": "#CiPolicyProvider"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:347:2",
           "via": "#CiPolicyProvider"
         }
       ]
@@ -1081,17 +1081,12 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:290:75",
+          "at": "ci.cue:291:75",
           "via": "#BudgetSignal"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:293:75",
-          "via": "#BudgetSignal"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "ci.cue:302:3",
+          "at": "ci.cue:294:75",
           "via": "#BudgetSignal"
         },
         {
@@ -1100,23 +1095,23 @@
           "via": "#BudgetSignal"
         },
         {
+          "construct": "if-comprehension",
+          "at": "ci.cue:304:3",
+          "via": "#BudgetSignal"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:357:2",
+          "at": "ci.cue:358:2",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "call:or",
-          "at": "ci.cue:360:55",
+          "at": "ci.cue:361:55",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:361:2",
-          "via": "#DesiredCiPolicy"
-        },
-        {
-          "construct": "let",
-          "at": "ci.cue:365:2",
+          "at": "ci.cue:362:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -1125,8 +1120,8 @@
           "via": "#DesiredCiPolicy"
         },
         {
-          "construct": "field-reference",
-          "at": "ci.cue:368:16",
+          "construct": "let",
+          "at": "ci.cue:367:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -1135,24 +1130,24 @@
           "via": "#DesiredCiPolicy"
         },
         {
+          "construct": "field-reference",
+          "at": "ci.cue:370:16",
+          "via": "#DesiredCiPolicy"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:371:3",
+          "at": "ci.cue:372:3",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:235:2",
+          "at": "ci.cue:236:2",
           "via": "#Lease"
         },
         {
           "construct": "pattern-label",
-          "at": "ci.cue:255:88",
+          "at": "ci.cue:256:88",
           "via": "#PipelineStep"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "ci.cue:391:2",
-          "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
@@ -1161,12 +1156,17 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:345:2",
-          "via": "#CiPolicyProvider"
+          "at": "ci.cue:393:2",
+          "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
           "at": "ci.cue:346:2",
+          "via": "#CiPolicyProvider"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:347:2",
           "via": "#CiPolicyProvider"
         }
       ]
@@ -1305,17 +1305,12 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:290:75",
+          "at": "ci.cue:291:75",
           "via": "#BudgetSignal"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:293:75",
-          "via": "#BudgetSignal"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "ci.cue:302:3",
+          "at": "ci.cue:294:75",
           "via": "#BudgetSignal"
         },
         {
@@ -1324,23 +1319,23 @@
           "via": "#BudgetSignal"
         },
         {
+          "construct": "if-comprehension",
+          "at": "ci.cue:304:3",
+          "via": "#BudgetSignal"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:357:2",
+          "at": "ci.cue:358:2",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "call:or",
-          "at": "ci.cue:360:55",
+          "at": "ci.cue:361:55",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:361:2",
-          "via": "#DesiredCiPolicy"
-        },
-        {
-          "construct": "let",
-          "at": "ci.cue:365:2",
+          "at": "ci.cue:362:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -1349,8 +1344,8 @@
           "via": "#DesiredCiPolicy"
         },
         {
-          "construct": "field-reference",
-          "at": "ci.cue:368:16",
+          "construct": "let",
+          "at": "ci.cue:367:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -1359,18 +1354,23 @@
           "via": "#DesiredCiPolicy"
         },
         {
+          "construct": "field-reference",
+          "at": "ci.cue:370:16",
+          "via": "#DesiredCiPolicy"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:371:3",
+          "at": "ci.cue:372:3",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:235:2",
+          "at": "ci.cue:236:2",
           "via": "#Lease"
         },
         {
           "construct": "pattern-label",
-          "at": "ci.cue:255:88",
+          "at": "ci.cue:256:88",
           "via": "#PipelineStep"
         },
         {
@@ -1385,22 +1385,22 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:391:2",
-          "via": "#CommonBudgetPolicyJson"
-        },
-        {
-          "construct": "if-comprehension",
           "at": "ci.cue:392:2",
           "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:345:2",
-          "via": "#CiPolicyProvider"
+          "at": "ci.cue:393:2",
+          "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
           "at": "ci.cue:346:2",
+          "via": "#CiPolicyProvider"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:347:2",
           "via": "#CiPolicyProvider"
         }
       ]
@@ -1528,17 +1528,12 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:290:75",
+          "at": "ci.cue:291:75",
           "via": "#BudgetSignal"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "ci.cue:293:75",
-          "via": "#BudgetSignal"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "ci.cue:302:3",
+          "at": "ci.cue:294:75",
           "via": "#BudgetSignal"
         },
         {
@@ -1547,23 +1542,23 @@
           "via": "#BudgetSignal"
         },
         {
+          "construct": "if-comprehension",
+          "at": "ci.cue:304:3",
+          "via": "#BudgetSignal"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:357:2",
+          "at": "ci.cue:358:2",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "call:or",
-          "at": "ci.cue:360:55",
+          "at": "ci.cue:361:55",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:361:2",
-          "via": "#DesiredCiPolicy"
-        },
-        {
-          "construct": "let",
-          "at": "ci.cue:365:2",
+          "at": "ci.cue:362:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -1572,8 +1567,8 @@
           "via": "#DesiredCiPolicy"
         },
         {
-          "construct": "field-reference",
-          "at": "ci.cue:368:16",
+          "construct": "let",
+          "at": "ci.cue:367:2",
           "via": "#DesiredCiPolicy"
         },
         {
@@ -1582,18 +1577,23 @@
           "via": "#DesiredCiPolicy"
         },
         {
+          "construct": "field-reference",
+          "at": "ci.cue:370:16",
+          "via": "#DesiredCiPolicy"
+        },
+        {
           "construct": "hidden-field",
-          "at": "ci.cue:371:3",
+          "at": "ci.cue:372:3",
           "via": "#DesiredCiPolicy"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:235:2",
+          "at": "ci.cue:236:2",
           "via": "#Lease"
         },
         {
           "construct": "pattern-label",
-          "at": "ci.cue:255:88",
+          "at": "ci.cue:256:88",
           "via": "#PipelineStep"
         },
         {
@@ -1603,22 +1603,22 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:391:2",
-          "via": "#CommonBudgetPolicyJson"
-        },
-        {
-          "construct": "if-comprehension",
           "at": "ci.cue:392:2",
           "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
-          "at": "ci.cue:345:2",
-          "via": "#CiPolicyProvider"
+          "at": "ci.cue:393:2",
+          "via": "#CommonBudgetPolicyJson"
         },
         {
           "construct": "if-comprehension",
           "at": "ci.cue:346:2",
+          "via": "#CiPolicyProvider"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:347:2",
           "via": "#CiPolicyProvider"
         },
         {

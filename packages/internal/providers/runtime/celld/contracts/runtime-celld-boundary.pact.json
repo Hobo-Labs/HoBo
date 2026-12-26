@@ -1,18 +1,196 @@
 {
-	"consumer": { "name": "@hobo/runtime-core" },
-	"provider": { "name": "RuntimeCelldBoundary" },
-	"metadata": { "pactSpecification": { "version": "3.0.0" } },
+	"consumer": {
+		"name": "@hobo/runtime-core"
+	},
+	"provider": {
+		"name": "RuntimeCelldBoundary"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	},
 	"interactions": [
 		{
 			"description": "doctor refuses public operator port",
 			"request": {
 				"method": "POST",
 				"path": "/runtime-host/doctor",
-				"body": { "kind": "celld", "operatorPortPublic": true }
+				"body": {
+					"campId": "prod",
+					"tenantId": "acme",
+					"bucketUri": "s3://acme-cells",
+					"bucketSecretRef": "secret/celld-bucket",
+					"advertise": "cell-a.internal:8081",
+					"internalListen": "10.0.0.12:8081",
+					"overlay": "tailscale",
+					"svidBindingRef": "svid://camp/celld",
+					"operatorPortPublic": true
+				}
 			},
 			"response": {
 				"status": 400,
-				"body": { "code": "OPERATOR_PORT_PUBLIC", "ready": false }
+				"body": {
+					"name": "CelldConfigError",
+					"code": "OPERATOR_PORT_PUBLIC"
+				}
+			}
+		},
+		{
+			"description": "doctor refuses hostile multi-tenancy",
+			"request": {
+				"method": "POST",
+				"path": "/runtime-host/doctor",
+				"body": {
+					"campId": "prod",
+					"tenantId": "acme",
+					"bucketUri": "s3://acme-cells",
+					"bucketSecretRef": "secret/celld-bucket",
+					"advertise": "cell-a.internal:8081",
+					"internalListen": "10.0.0.12:8081",
+					"overlay": "tailscale",
+					"svidBindingRef": "svid://camp/celld",
+					"isolation": "hostile"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"name": "CelldConfigError",
+					"code": "HOSTILE_ISOLATION"
+				}
+			}
+		},
+		{
+			"description": "doctor refuses secret material in place of a locator",
+			"request": {
+				"method": "POST",
+				"path": "/runtime-host/doctor",
+				"body": {
+					"campId": "prod",
+					"tenantId": "acme",
+					"bucketUri": "s3://acme-cells",
+					"bucketSecretRef": "AKIAEXAMPLE",
+					"advertise": "cell-a.internal:8081",
+					"internalListen": "10.0.0.12:8081",
+					"overlay": "tailscale",
+					"svidBindingRef": "svid://camp/celld"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"name": "CelldConfigError",
+					"code": "SECRET_MATERIAL"
+				}
+			}
+		},
+		{
+			"description": "doctor refuses a filesystem bucket",
+			"request": {
+				"method": "POST",
+				"path": "/runtime-host/doctor",
+				"body": {
+					"campId": "prod",
+					"tenantId": "acme",
+					"bucketUri": "file:///tmp/cells",
+					"bucketSecretRef": "secret/celld-bucket",
+					"advertise": "cell-a.internal:8081",
+					"internalListen": "10.0.0.12:8081",
+					"overlay": "tailscale",
+					"svidBindingRef": "svid://camp/celld"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"name": "CelldConfigError",
+					"code": "BUCKET_SCHEME"
+				}
+			}
+		},
+		{
+			"description": "doctor refuses a Component Model host claim",
+			"request": {
+				"method": "POST",
+				"path": "/runtime-host/doctor",
+				"body": {
+					"campId": "prod",
+					"tenantId": "acme",
+					"bucketUri": "s3://acme-cells",
+					"bucketSecretRef": "secret/celld-bucket",
+					"advertise": "cell-a.internal:8081",
+					"internalListen": "10.0.0.12:8081",
+					"overlay": "tailscale",
+					"svidBindingRef": "svid://camp/celld",
+					"componentModelWasm": true
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"name": "CelldConfigError",
+					"code": "WASM_COMPONENT_MODEL"
+				}
+			}
+		},
+		{
+			"description": "doctor refuses a fleet without a private overlay",
+			"request": {
+				"method": "POST",
+				"path": "/runtime-host/doctor",
+				"body": {
+					"campId": "prod",
+					"tenantId": "acme",
+					"bucketUri": "s3://acme-cells",
+					"bucketSecretRef": "secret/celld-bucket",
+					"advertise": "cell-a.internal:8081",
+					"internalListen": "10.0.0.12:8081",
+					"overlay": "public",
+					"svidBindingRef": "svid://camp/celld"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"name": "CelldConfigError",
+					"code": "OVERLAY_REQUIRED"
+				}
+			}
+		},
+		{
+			"description": "doctor reports a private fleet and asks for the missing bucket probe",
+			"request": {
+				"method": "POST",
+				"path": "/runtime-host/doctor",
+				"body": {
+					"campId": "prod",
+					"tenantId": "acme",
+					"bucketUri": "s3://acme-cells",
+					"bucketSecretRef": "secret/celld-bucket",
+					"advertise": "cell-a.internal:8081",
+					"internalListen": "10.0.0.12:8081",
+					"overlay": "tailscale",
+					"svidBindingRef": "svid://camp/celld"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"overlayRequired": true,
+					"overlayPresent": true,
+					"operatorPortPrivate": true,
+					"bucketCasProbed": false,
+					"bucketCasOk": false,
+					"hostileRejected": true,
+					"fidelity": "config-only",
+					"celldOnFlux": {
+						"status": "unsupported"
+					},
+					"remediation": [
+						"Provide a mocked or live CAS probe before claiming bucket fidelity."
+					]
+				}
 			}
 		}
 	]

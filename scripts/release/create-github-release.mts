@@ -26,6 +26,7 @@ import {
 	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
 } from "../../deploy/release/pages-timing.ts";
 import { camps } from "../../deploy/release/train.delivery.ts";
+import type { GithubWrite } from "../ci/ci-health.mts";
 import {
 	checkInputText,
 	inputOrDefault,
@@ -1289,6 +1290,11 @@ export function releaseNotesWithinLimit(
 	return `${head}${/^[\uDC00-\uDFFF]/u.test(tail) ? tail.slice(1) : tail}`;
 }
 
+const RELEASE_WRITE = {
+	method: "POST",
+	writes: "release",
+} as const satisfies GithubWrite;
+
 export async function ensureGitHubRelease(options: {
 	readonly repository: string;
 	readonly token: string;
@@ -1343,7 +1349,7 @@ export async function ensureGitHubRelease(options: {
 					);
 				}
 				const notes = await request(`${base}/generate-notes`, {
-					method: "POST",
+					method: RELEASE_WRITE.method,
 					headers,
 					body: JSON.stringify({
 						tag_name: options.tag,
@@ -1362,7 +1368,7 @@ export async function ensureGitHubRelease(options: {
 					throw new Error("POST release notes: response is not JSON");
 				}
 				const made = await request(base, {
-					method: "POST",
+					method: RELEASE_WRITE.method,
 					headers,
 					body: JSON.stringify({
 						tag_name: options.tag,

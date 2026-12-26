@@ -1,10 +1,10 @@
 {
 	"schemaVersion": "hobo.deployment-offer/v1",
-	"offerId": "offer/bd82039729d50c003797023271772fd984037fae8cf657819887b9b3256418b9",
+	"offerId": "offer/4e2629b6caf05b19ea03bca5be2a7d0e2935c1a7099a170d4cbcaa8a42db780f",
 	"recipeId": "recipe.cloudflare-neon.portable-sql-api/v1",
 	"deploymentRef": "junction/recipe-cloudflare-neon-portable-sql-api-v1",
 	"topologyDigest": "sha256:312c55b15dd3ee8f5c515246c61c107d5118a7117a823d53f052c7c11a237813",
-	"resolutionDigest": "sha256:3e24693710a484cc7229a18f69845551203320ea5cd423c7cb08527723aea5a2",
+	"resolutionDigest": "sha256:f39148532454980fce8acb11dc78ad604d1ab6b8309af8e9aa03afb89bef77ef",
 	"catalogDigest": "sha256:891553d43ffb3f1d80a58f35c14df4500216e82df0e5f0ce617008df67f3caec",
 	"profileRegistryDigest": "sha256:5c876e208189e2d5d7a0762708c5f59fe1ba2b7c0bb79665a79aa5eebbb029d4",
 	"placements": [
@@ -64,7 +64,7 @@
 				"mode": "resource-claim",
 				"actionCount": 1,
 				"deadlineMs": 1700086400000,
-				"creatorAuthorityAfterClaim": "rotatable"
+				"creatorAuthorityAfterClaim": "absent"
 			}
 		]
 	},
@@ -96,7 +96,7 @@
 	],
 	"trustEvidenceRefs": [
 		"cloudflare.temporary-workers-api/v1#sha256:cdcd88566d33d7d5548f8b3c464c2c11163873900894d20d11ba46afa9bba931",
-		"neon.claimable-postgres/v1#sha256:2b1d404bd632371e23b7e98d52ee236c6b96585a6a473e154e9f9728f2588ac6"
+		"neon.claimable-postgres/v1#sha256:0ad9fbca0ac5825f04e337c0b489fad168b0c7def66ddfcc3eaa03e518841340"
 	],
 	"conformanceEvidenceRefs": [
 		"conformance/cloudflare.temporary-workers-api/v1/api.http/v1",
@@ -119,7 +119,7 @@
 	"signature": {
 		"algorithm": "test.detached-digest/v1",
 		"keyId": "test-key-1",
-		"payloadDigest": "sha256:5a2337f883179556ce47b18556a362d6ce1c2a5afe53d64158571ef8701995e7",
-		"signature": "sig:5a2337f883179556"
+		"payloadDigest": "sha256:fffce762c54250f8177fd3974b03ca15d6e2fffb9400dea5ce10860ee6b112b3",
+		"signature": "sig:fffce762c54250f8"
 	}
 }

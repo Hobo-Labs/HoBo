@@ -102,10 +102,14 @@ it("discovers public identifiers only for the selected slug and origin", async (
 			"https://other.example.com",
 			request,
 		),
-	).toBeUndefined();
+	).toEqual({
+		problem: "homepage",
+		ownerLogin: "maintainer",
+		ownerType: "User",
+	});
 	expect(
 		await lookupOwnerApp("../app", signal, target.origin, request),
-	).toBeUndefined();
+	).toEqual({ problem: "identity" });
 	expect(routes).toEqual(["/apps/example-app", "/apps/example-app"]);
 });
 it("checks the signed identity, manifest, hook and installation before returning the client ID", async () => {
@@ -357,4 +361,29 @@ it("requires the configured App slug and complete unsuspended access", async () 
 			await diagnoseOwnerApp(credentials, signal, target, request),
 		).toEqual({ problem });
 	}
+});
+
+it.each([
+	[404, "registration"],
+	[403, "visibility"],
+	[429, "transient"],
+	[503, "transient"],
+] as const)(
+	"preserves the public registration failure for HTTP %i",
+	async (status, problem) => {
+		expect(
+			await lookupOwnerApp(
+				"example-app",
+				signal,
+				target.origin,
+				async () => new Response(null, { status }),
+			),
+		).toEqual({ problem });
+	},
+);
+it("does not trust identifiers or links from a different registration", async () => {
+	const { request } = fixture({ ...registration, slug: "other" });
+	expect(
+		await lookupOwnerApp("example-app", signal, target.origin, request),
+	).toEqual({ problem: "identity" });
 });

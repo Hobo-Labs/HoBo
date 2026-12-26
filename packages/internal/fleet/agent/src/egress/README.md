@@ -26,4 +26,5 @@
   `component: "egress"`, the host and the reason; paths, headers and bodies
   are never logged.
 
-Tests: `test/egress/proxy.test.ts`.
+Tests: `test/egress/proxy.test.ts`, and `test/contracts/egress-proxy.pact.test.ts`
+for what a job gets from the proxy.

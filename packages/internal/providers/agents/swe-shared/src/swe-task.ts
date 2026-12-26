@@ -96,6 +96,11 @@ export async function runSweTask(
 	};
 }
 
+function isEditAction(action: string): boolean {
+	const verb = /^[\w-]+:(\S+)/u.exec(action)?.[1] ?? action;
+	return verb.includes("edit") || verb.includes("write");
+}
+
 export function extractSweTaskReport(
 	taskId: string,
 	facts: readonly AcpSessionFact[],
@@ -104,8 +109,7 @@ export function extractSweTaskReport(
 	const edits = replayed.decisions
 		.filter(
 			(decision) =>
-				decision.effect === "allow" &&
-				(decision.action.includes("edit") || decision.action.includes("write")),
+				decision.effect === "allow" && isEditAction(decision.action),
 		)
 		.map((decision) => decision.action);
 	return Object.freeze(

@@ -40,7 +40,7 @@ import {
 	parseCiPolicy,
 } from "./policy.js";
 import type { CiProviderRegistry } from "./provider-contract.js";
-import { ACTIVE_STATES, type CiOfferPassed, route } from "./routing.js";
+import { type CiOfferPassed, route } from "./routing.js";
 import {
 	announceLease,
 	type LeaseObserver,
@@ -55,6 +55,7 @@ import {
 	LeaseStore,
 	type RateReattestation,
 } from "./store.js";
+import { ACTIVE_STATES } from "./usage-watermark.js";
 import {
 	type ClaimedWebhook,
 	isWebhookDeliveryId,

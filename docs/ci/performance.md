@@ -800,17 +800,24 @@ and went red on main when three packages the file does not reach were added. The
 package. It asserts that no module of `packages/internal/core/kernel/src` reaches the generated file (with the `./`
 edge back, `plugin-manifest.ts` and `index.ts` do, and the failure names them), that `packages/internal/core/kernel`
 runs whole, and that `packages/internal/economics/broker`, `packages/internal/core/contracts` and `packages/internal/data/events`, which import
-`@hobo/core` and name nothing wider, are skipped. Adding a package changes none of that. The same
-file's root-config cases list by name the packages whose vitest config merges the root one
-(`packages/internal/core/commands`, `apps/cli`, and `packages/internal/providers/cloud/aws-yard` and
-`packages/internal/providers/cloud/cloudflare-yard`, which took over the Alchemy provider tests, and
-`packages/internal/providers/iac/alchemy-rivet`); that list changes when such a package is added, and the failure
-says which list to edit. Nothing in CI runs this test file: `test:root` runs only `test/`, the unit
-lanes skip `node:test` files, `scripts/dev/relevant-check-policy.ts` selects `read-stdin.test.ts` and
-`job-scope.test.ts` for a planner change but not this file, and `test:scripts` is in no workflow. Run
-it by hand after changing the planner: `node --import ./scripts/lib/ts-loader.mts --test scripts/test/dependent-tests.test.ts`
-(or `pnpm run test:scripts` for the whole directory), with `turbo` on `PATH` for the two cases that
-read the real turbo graph. The edge is dropped
+`@hobo/core` and name nothing wider, are skipped. Adding a package changes none of that.
+
+The root-config cases in `scripts/test/dependent-tests.test.ts` check which suites run in full
+when the shared Vitest config or its home setup changes. Both `packages/internal/providers/cd/argocd`
+and `packages/internal/providers/cd/gitops` import `builtWorkspaceModule` from that config.
+The list also covers `apps/cli`, `packages/internal/core/commands`, `packages/internal/providers/iac/alchemy-rivet`
+and the two workspaces that took over the Alchemy provider tests,
+`packages/internal/providers/cloud/aws-yard` and `packages/internal/providers/cloud/cloudflare-yard`.
+List each workspace once in the test's `merging` array. A duplicate fails the comparison because
+the planner selects each suite once.
+
+The [reached scripts tests](lanes.md) lane runs this file when a pull request reaches it.
+To check a planner change locally, run
+`node --import ./scripts/lib/ts-loader.mts --test scripts/test/dependent-tests.test.ts`
+with `turbo` on `PATH` for the cases that read the real graph.
+Run `pnpm run test:scripts` for the whole directory.
+
+The edge is dropped
 only where the literal is provably a string test: the first argument of `startsWith`, `endsWith`,
 `includes`, `replace` or `replaceAll` (what is searched for), an operand of `===`, `!==`, `==` or
 `!=`, or a `case` label. Everywhere else it stays (`new URL("../", import.meta.url)` with or without a

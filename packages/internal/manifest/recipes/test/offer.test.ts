@@ -5,6 +5,7 @@ import {
 	buildDeploymentOffer,
 	canonicalOfferBytes,
 	compileRecipe,
+	type DedicatedServerTerms,
 	type DeploymentOffer,
 	declineOffer,
 	OfferSecretLeakError,
@@ -349,7 +350,7 @@ describe("acceptance binding", () => {
 	});
 
 	it("requires fresh consent for changes to each server term", () => {
-		const serverOffer = (server?: typeof SERVER_TERMS) => {
+		const serverOffer = (server?: DedicatedServerTerms) => {
 			const recipe = parseSolutionRecipe({
 				...PRIVATE_SERVER,
 				placements: PRIVATE_SERVER.placements.map((placement) => ({
@@ -390,7 +391,7 @@ describe("acceptance binding", () => {
 				owner: OWNER,
 			}).reasons.map((reason) => reason.code);
 		expect(reasonsFor(offer)).toEqual([]);
-		const changes: readonly Partial<typeof SERVER_TERMS>[] = [
+		const changes: readonly Partial<DedicatedServerTerms>[] = [
 			{ region: "ams3" },
 			{ size: "s-4vcpu-8gb" },
 			{ image: "ubuntu-26-04-x64" },
@@ -400,9 +401,10 @@ describe("acceptance binding", () => {
 			{ hours: 25 },
 			{ maximumUsdMicros: 1_000_001 },
 			{ setupDigest: `sha256:${"b".repeat(64)}` },
+			{ publicWeb: true },
 		];
 		expect(changes.flatMap(Object.keys).sort()).toEqual(
-			Object.keys(SERVER_TERMS).sort(),
+			[...Object.keys(SERVER_TERMS), "publicWeb"].sort(),
 		);
 		const variants = changes.map((change) => ({ ...SERVER_TERMS, ...change }));
 		for (const server of [undefined, ...variants]) {

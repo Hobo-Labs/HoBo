@@ -74,7 +74,14 @@ function decode(segment: string): JsonValue | undefined {
 
 function claimText(value: JsonValue): string {
 	if (isText(value)) return value;
-	if (Array.isArray(value)) return value.map(claimText).join(",");
+	if (Array.isArray(value))
+		return value
+			.map((entry) =>
+				Array.isArray(entry)
+					? claimText(entry)
+					: claimText(entry).replace(/%(?=(?:25)*2C)|,/gu, encodeURIComponent),
+			)
+			.join(",");
 	if (value === null) return "";
 	return isRecord(value) ? JSON.stringify(value) : String(value);
 }

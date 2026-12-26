@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { GithubThrottled, githubThrottle } from "#hobo/ci-core/stranded-sweep";
+import type { GithubWrite } from "./ci-health.mts";
 
 export type OpenPull = Readonly<{
 	number: number;
@@ -151,7 +152,7 @@ async function getJson(
 async function send(
 	fetcher: Fetch,
 	token: string,
-	method: "POST" | "PATCH",
+	{ method }: GithubWrite,
 	path: string,
 	body: Readonly<Record<string, string>>,
 ): Promise<void> {
@@ -401,14 +402,14 @@ async function main(): Promise<void> {
 			await send(
 				fetch,
 				token,
-				"PATCH",
+				{ method: "PATCH", writes: "pull request" },
 				`/repos/${repository}/pulls/${item.number}`,
 				{ state: "closed" },
 			);
 			await send(
 				fetch,
 				token,
-				"POST",
+				{ method: "POST", writes: "pull request" },
 				`/repos/${repository}/issues/${item.number}/comments`,
 				{ body: supersessionComment(item) },
 			);

@@ -58,6 +58,7 @@ message DedicatedServerTerms {
   uint32 hours = 7;
   int64 maximum_usd_micros = 8;
   string setup_digest = 9;
+  bool public_web = 10;
 }
 
 message RecipeClaimExpectation {

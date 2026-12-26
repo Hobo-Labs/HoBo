@@ -395,6 +395,12 @@ function evaluateTokens(
 				.toLowerCase()
 				.startsWith(expressionText(prefix).toLowerCase());
 		}
+		if (name.toLowerCase() === "endswith") {
+			const [text = null, suffix = null] = args;
+			return expressionText(text)
+				.toLowerCase()
+				.endsWith(expressionText(suffix).toLowerCase());
+		}
 		if (name.toLowerCase() === "fromjson")
 			return parseJson(expressionText(args[0] ?? null));
 		if (name.toLowerCase() === "format")

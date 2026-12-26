@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildCorrelation } from "../src/correlation.js";
 import { buildEvidencePack } from "../src/evidence.js";
 import { evaluateRecordingPolicy } from "../src/policy.js";
@@ -362,6 +362,37 @@ it.each(["replay.ErrorLinked", "replay.Ended"])(
 			status: "ended",
 			correlation: { errorId: "after" },
 		});
+	},
+);
+
+it.each(["get", "upsert"] as const)(
+	"allows a queued retry and stop after an error link fails at index.%s",
+	async (operation) => {
+		const { index, blobs } = createMemoryDualFixtures();
+		const correlation = buildCorrelation({ stationId: "station:local" });
+		const lifecycle: string[] = [];
+		const tracker = createTracker({
+			correlation,
+			store: blobs,
+			index,
+			flushIntervalMs: 0,
+			onEvent: (event) => lifecycle.push(event.type),
+		});
+		await tracker.flush();
+		const failure = new Error("index unavailable");
+		vi.spyOn(index, operation).mockRejectedValueOnce(failure);
+		const [, , ended] = await Promise.all([
+			expect(tracker.linkError("failed", "discard")).rejects.toBe(failure),
+			tracker.linkError("retry"),
+			tracker.stop(),
+		]);
+		expect(ended?.correlation).toEqual({ ...correlation, errorId: "retry" });
+		expect(await index.get(tracker.sessionId)).toEqual(ended);
+		expect(lifecycle).toEqual([
+			"replay.Started",
+			"replay.ErrorLinked",
+			"replay.Ended",
+		]);
 	},
 );
 

@@ -313,10 +313,6 @@ async function connect(
 		cwd,
 		env: {},
 		values: {},
-		interactive: false,
-		prompt: async () => {
-			throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
-		},
 		fetch: async (input, init) => {
 			const url = new URL(input instanceof Request ? input.url : String(input));
 			const method =

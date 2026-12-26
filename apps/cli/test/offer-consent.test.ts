@@ -555,6 +555,16 @@ describe("who may decide", () => {
 		expect(await world.events()).toEqual([]);
 	});
 
+	it("records a decline of reviewed terms after the product evidence expires", async () => {
+		const run = await scenario();
+		const { decline } = await run.review();
+		run.clock.now = Date.parse("2099-01-01T00:00:00.000Z");
+		expect(await run.offer([RECIPE_ID])).toMatchObject({
+			code: "HOBO_OFFER_RECIPE_UNAVAILABLE",
+		});
+		expect(await run.offer(decline)).toMatchObject({ ok: true });
+	});
+
 	it("blocks deployment after a decline until the owner withdraws it", async () => {
 		const world = await scenario();
 		const { decline, digest } = await world.review();

@@ -23,7 +23,7 @@ export type CgroupPlacement =
 
 const DEFAULT_CGROUPS: CgroupPlacement = {
 	mode: "delegated",
-	parent: "/hobo-fleet",
+	parent: "/",
 };
 
 // domain-view: the subset of the OCI runtime spec (1.x) this driver writes; field names are the spec's.
@@ -197,8 +197,10 @@ export function cgroupsPath(
 	cgroups: CgroupPlacement,
 	id: string,
 ): string {
-	if (cgroups.mode === "delegated") return `${cgroups.parent}/${id}`;
-	return flavor === "runsc" ? "" : `/hobo-fleet/${id}`;
+	if (cgroups.mode === "delegated" && cgroups.parent !== "/")
+		return `${cgroups.parent}/${id}`;
+	if (flavor === "oci") return `/hobo-fleet/${id}`;
+	return cgroups.mode === "sentry" ? "" : `/hobo-fleet-${id}`;
 }
 
 export function hostPidsBackstop(pids: number): number {

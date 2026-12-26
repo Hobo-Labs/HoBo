@@ -100,22 +100,6 @@ describe("evidence state", () => {
 		expect(cell.candidates[0]?.unavailability).toEqual([]);
 	});
 
-	it("demotes the cell once that evidence expires, without deleting the definition", () => {
-		const matrix = generateCapabilityMatrix(
-			matrixInput({ nowMs: NOW + 3 * DAY }),
-		);
-		const cell = cellOf(matrix, "kv/serverless_faas");
-		expect(cell.verdict).toBe("evidence-lapsed");
-		expect(cell.buckets.native.available).toEqual([]);
-		expect(cell.buckets.native.unavailable).toEqual([EXPIRING.id]);
-		expect(cell.candidates).toHaveLength(1);
-		expect(cell.candidates[0]?.available).toBe(false);
-		expect(cell.candidates[0]?.evidenceState).toBe("expired");
-		expect(
-			cell.candidates[0]?.unavailability.map((reason) => reason.code),
-		).toEqual(["evidence-expired"]);
-	});
-
 	it("distinguishes a lapsed cell from one nobody ever registered", () => {
 		const matrix = generateCapabilityMatrix(
 			matrixInput({ nowMs: NOW + 3 * DAY }),

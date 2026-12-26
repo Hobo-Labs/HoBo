@@ -22,6 +22,7 @@ export type OnePasswordItem = {
 	category: string;
 	vaultId: string;
 	fields: OnePasswordItemField[];
+	tags: string[];
 	version: number;
 };
 

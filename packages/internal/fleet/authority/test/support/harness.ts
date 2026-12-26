@@ -43,7 +43,7 @@ import {
 import { createTestAuthority } from "@hobo/fleet-core/testing";
 import { assembleAuthority } from "../../src/compose/assemble.js";
 import { createPolicyDecisionRecorder } from "../../src/identity/decisions.js";
-import { createStaticPrincipalDirectory } from "../../src/identity/directory.js";
+import { createPrincipalDirectory } from "../../src/identity/directory.js";
 import { createAuthorityHandler } from "../../src/service/http.js";
 
 export const ISSUER = "https://authority.fleet.test";
@@ -130,14 +130,16 @@ export async function createHarness(
 		policy: allowByTag(),
 		decisions: createPolicyDecisionRecorder(),
 		issuer,
-		directory: createStaticPrincipalDirectory([
-			{
-				principal: "user:alice",
-				tenant: "test",
-				tags: ["fleet-admin", "auditor"],
-			},
-			{ principal: "user:bob", tenant: "test", tags: ["fleet-admin"] },
-		]),
+		directory: createPrincipalDirectory({
+			entries: [
+				{
+					principal: "user:alice",
+					tenant: "test",
+					tags: ["fleet-admin", "auditor"],
+				},
+				{ principal: "user:bob", tenant: "test", tags: ["fleet-admin"] },
+			],
+		}),
 		accounts: {
 			async verify(bearer) {
 				return bearer === ACCOUNT_CREDENTIAL

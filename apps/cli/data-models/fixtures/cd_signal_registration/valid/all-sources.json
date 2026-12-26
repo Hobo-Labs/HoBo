@@ -1,0 +1,71 @@
+{
+	"v": 1,
+	"project": "shop",
+	"service": "checkout",
+	"dependency": "payments",
+	"environment": "production",
+	"deployment": {
+		"stationId": "station-1",
+		"yardId": "yard-1",
+		"provider": "local",
+		"region": "local",
+		"baseline": {
+			"version": "1.4.0",
+			"revision": "checkout-1.4.0",
+			"digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"ciRun": "run-1.4.0",
+			"promotionId": "promote-1.4.0"
+		},
+		"candidate": {
+			"version": "1.5.0",
+			"revision": "checkout-1.5.0",
+			"digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"ciRun": "run-1.5.0",
+			"promotionId": "promote-1.5.0"
+		}
+	},
+	"metrics": {
+		"endpoint": "http://127.0.0.1:9090",
+		"traffic": {
+			"baseline": "sum(increase(checkout_requests_total{cohort=\"baseline\"}[1m]))",
+			"candidate": "sum(increase(checkout_requests_total{cohort=\"candidate\"}[1m]))"
+		},
+		"signals": {
+			"errors": {
+				"baseline": "(sum(rate(checkout_requests_total{cohort=\"baseline\",code=~\"5..\"}[1m])) or vector(0)) / sum(rate(checkout_requests_total{cohort=\"baseline\"}[1m]))",
+				"candidate": "(sum(rate(checkout_requests_total{cohort=\"candidate\",code=~\"5..\"}[1m])) or vector(0)) / sum(rate(checkout_requests_total{cohort=\"candidate\"}[1m]))",
+				"limit": 0.05,
+				"objective": 0.99
+			},
+			"latency": {
+				"baseline": "histogram_quantile(0.95, sum by (le) (rate(checkout_seconds_bucket{cohort=\"baseline\"}[1m])))",
+				"candidate": "histogram_quantile(0.95, sum by (le) (rate(checkout_seconds_bucket{cohort=\"candidate\"}[1m])))",
+				"limit": 0.4
+			},
+			"dependency": {
+				"baseline": "sum(rate(checkout_requests_total{cohort=\"baseline\",code!=\"503\"}[1m])) / sum(rate(checkout_requests_total{cohort=\"baseline\"}[1m]))",
+				"candidate": "sum(rate(checkout_requests_total{cohort=\"candidate\",code!=\"503\"}[1m])) / sum(rate(checkout_requests_total{cohort=\"candidate\"}[1m]))",
+				"limit": 0.95
+			},
+			"network": {
+				"baseline": "histogram_quantile(0.95, sum by (le) (rate(provider_seconds_bucket{cohort=\"baseline\"}[1m])))",
+				"candidate": "histogram_quantile(0.95, sum by (le) (rate(provider_seconds_bucket{cohort=\"candidate\"}[1m])))",
+				"limit": 0.3
+			},
+			"capacity": {
+				"baseline": "max_over_time(provider_pool_utilization{cohort=\"baseline\"}[1m])",
+				"candidate": "max_over_time(provider_pool_utilization{cohort=\"candidate\"}[1m])",
+				"limit": 0.8
+			}
+		}
+	},
+	"traces": {
+		"endpoint": "http://127.0.0.1:16686"
+	},
+	"logs": {
+		"endpoint": "http://127.0.0.1:3100",
+		"query": "{service_name=\"checkout\"}"
+	}
+}

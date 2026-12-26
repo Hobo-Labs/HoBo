@@ -1,0 +1,34 @@
+{
+	"v": 1,
+	"project": "shop",
+	"service": "checkout",
+	"dependency": "payments",
+	"environment": "production",
+	"deployment": {
+		"stationId": "station-1",
+		"yardId": "yard-1",
+		"provider": "local",
+		"region": "local",
+		"baseline": {
+			"version": "1.4.0",
+			"revision": "checkout-1.4.0",
+			"digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"ciRun": "run-1.4.0",
+			"promotionId": "promote-1.4.0"
+		},
+		"candidate": {
+			"version": "1.5.0",
+			"revision": "checkout-1.5.0",
+			"digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"ciRun": "run-1.5.0",
+			"promotionId": "promote-1.5.0"
+		}
+	},
+	"logs": {
+		"endpoint": "https://logs.example.test/tenant-a",
+		"query": "{service_name=\"checkout\"}",
+		"credential": "owner://LOKI_READ_TOKEN"
+	}
+}

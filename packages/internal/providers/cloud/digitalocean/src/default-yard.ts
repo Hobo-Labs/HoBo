@@ -26,14 +26,6 @@
  *
  * Determinism: no clock, no randomness, no environment reads. Two calls with
  * the same options are deep-equal.
- *
- * HONEST SCOPE — what deploys: this package registers no Resource Definitions
- * for the `digitalocean.*` product ids, so a deploy attempted against this Yard
- * fails closed at resolution (`YARD_BINDING_PRODUCT_UNKNOWN`) until definitions
- * land. It does ship resolvers, but for 12 of the 16 ids only
- * (`DIGITALOCEAN_RESOLVED_PRODUCT_IDS`), and those are proven against an
- * injected fake transport — no live DigitalOcean call has been made from this
- * repo.
  */
 import {
 	type SlotCatalog,
