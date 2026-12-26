@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { existsSync } from "node:fs";
 
 import {
@@ -64,6 +64,7 @@ export interface InfisicalAccessOptions {
 	readonly apiOrigin?: string;
 	/** The workload's OIDC issuer: OIDC Auth instead of a bearer token. */
 	readonly workloadOidc?: WorkloadOidc;
+	readonly server?: boolean;
 	readonly exists?: (file: string) => boolean;
 	/** How to reach an owner who is not at this machine (a remote dev box). */
 	readonly owner?: OwnerChannel;
@@ -122,6 +123,17 @@ const SECRET_MANAGER = "secret-manager";
 const HOBO_PROJECT = "hobo";
 const PRODUCTION_SLUGS = ["production", "prod", "staging", "dev"] as const;
 
+const SERVER_MARK = /(?:^|\s)managed-by=hobo-server-[0-9a-f]{16}(?:\s|$)/u;
+const matchesOnlyItself = (claim: string) =>
+	/^[\w@.:|/=-]{1,255}$/u.test(claim) &&
+	!(claim.includes("|") && claim.includes("/"));
+
+const serverNameFor = ({ issuer, audience, subject }: WorkloadOidc) =>
+	`hobo-server-${createHash("sha256")
+		.update(JSON.stringify([issuer, audience, subject]))
+		.digest("hex")
+		.slice(0, 16)}`;
+
 const isSecretManager = (project: InfisicalProject) =>
 	(project.type ?? SECRET_MANAGER) === SECRET_MANAGER;
 
@@ -161,6 +173,14 @@ const identityMetadata = z.object({
 		metadata: z
 			.array(z.object({ key: z.string(), value: z.string() }))
 			.default([]),
+	}),
+});
+const identityOidc = z.object({
+	identityOidcAuth: z.object({
+		oidcDiscoveryUrl: z.string(),
+		boundIssuer: z.string(),
+		boundAudiences: z.string(),
+		boundSubject: z.string().nullish(),
 	}),
 });
 const tokenCreated = z.object({ accessToken: z.string().min(1) });
@@ -327,6 +347,27 @@ export async function provisionInfisicalAccess(
 		remediation,
 	});
 
+	const { server = false, workloadOidc: oidc } = options;
+	if (
+		server &&
+		(oidc === undefined ||
+			!matchesOnlyItself(oidc.subject) ||
+			!matchesOnlyItself(oidc.audience))
+	)
+		return refused(
+			"SERVER_IDENTITY",
+			"Infisical cannot trust exactly one person from this HoBo sign-in: its account or audience name is missing or has unsupported characters.",
+			[
+				"Sign in with hobo login through an issuer whose subject and audience use only letters, digits and _ @ . : = - with either | or /.",
+			],
+		);
+	const name =
+		server && oidc !== undefined
+			? serverNameFor(oidc)
+			: `hobo-${options.family}`;
+	const newProject = server ? name : HOBO_PROJECT;
+	const newProjectMark = server ? `managed-by=${name}` : HOBO_MARK_TEXT;
+
 	const obtained = await infisicalOwnerSession(options);
 	if (obtained.kind !== "session") return obtained;
 	let session = obtained.jwt;
@@ -416,7 +457,7 @@ export async function provisionInfisicalAccess(
 				throw error;
 			}
 		};
-		let project = await configured(options.projectId);
+		let project = server ? undefined : await configured(options.projectId);
 		if (project === undefined) {
 			const { projects } = await call(
 				"listing the Secrets Management projects",
@@ -424,10 +465,20 @@ export async function provisionInfisicalAccess(
 				"GET",
 				`/api/v1/projects?${new URLSearchParams({ type: SECRET_MANAGER })}`,
 			);
-			const candidates = projects.filter(isSecretManager);
-			const marked = candidates.filter((candidate) =>
-				descriptionCarriesMark(candidate.description),
+			const candidates = projects.filter(
+				(candidate) =>
+					isSecretManager(candidate) &&
+					(server
+						? (candidate.description ?? "")
+								.split(/\s+/u)
+								.includes(newProjectMark)
+						: !SERVER_MARK.test(candidate.description ?? "")),
 			);
+			const marked = server
+				? candidates
+				: candidates.filter((candidate) =>
+						descriptionCarriesMark(candidate.description),
+					);
 			const offered = marked.length > 0 ? marked : candidates;
 			project =
 				marked.length === 1
@@ -465,7 +516,6 @@ export async function provisionInfisicalAccess(
 					);
 			}
 		}
-		const name = `hobo-${options.family}`;
 		const listed = await call(
 			"listing the organization's identities",
 			orgIdentities,
@@ -500,17 +550,44 @@ export async function provisionInfisicalAccess(
 					"To keep it as yours, rename it: HoBo then creates its own.",
 				],
 			);
+		const methods = existing?.authMethods ?? [];
+		if (server && oidc !== undefined && existing && methods.length > 0) {
+			const trusted = methods.includes("oidc-auth")
+				? (
+						await call(
+							"reading whom the identity trusts",
+							identityOidc,
+							"GET",
+							`/api/v1/auth/oidc-auth/identities/${existing.id}`,
+						)
+					).identityOidcAuth
+				: undefined;
+			if (
+				methods.length > 1 ||
+				trusted?.oidcDiscoveryUrl !== oidc.discoveryUrl ||
+				trusted.boundIssuer !== oidc.issuer ||
+				trusted.boundAudiences !== oidc.audience ||
+				trusted.boundSubject !== oidc.subject
+			)
+				return refused(
+					"SERVER_IDENTITY",
+					`The Infisical machine identity ${name} no longer trusts only your HoBo sign-in, so HoBo left it unchanged.`,
+					[
+						`Delete that identity in Infisical (${api}, Organization Settings → Access Control → Machine Identities), then run again: HoBo creates a new one.`,
+					],
+				);
+		}
 		project ??= (
 			await call(
-				`creating the ${HOBO_PROJECT} project`,
+				`creating the ${newProject} project`,
 				oneProject,
 				"POST",
 				"/api/v1/projects",
 				{
-					projectName: HOBO_PROJECT,
+					projectName: newProject,
 					type: SECRET_MANAGER,
 					shouldCreateDefaultEnvs: true,
-					projectDescription: HOBO_MARK_TEXT,
+					projectDescription: newProjectMark,
 				},
 			)
 		).project;
@@ -549,8 +626,6 @@ export async function provisionInfisicalAccess(
 				)
 			).identity.id;
 		knownIds.push(identityId);
-		const methods = existing?.authMethods ?? [];
-		const oidc = options.workloadOidc;
 		if (oidc !== undefined && !methods.includes("oidc-auth"))
 			await call(
 				"attaching OIDC Auth",
@@ -563,6 +638,9 @@ export async function provisionInfisicalAccess(
 					boundAudiences: oidc.audience,
 					boundSubject: oidc.subject,
 					boundClaims: {},
+					...(server
+						? { accessTokenTTL: 3600, accessTokenMaxTTL: 3600 }
+						: undefined),
 				},
 			);
 		else if (oidc === undefined && !methods.includes("token-auth"))

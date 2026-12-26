@@ -12,6 +12,7 @@ import {
 	ownerStoreSessionEnvironment,
 	storeWriteUncertain,
 } from "../src/index.js";
+import { signInOwnerStore } from "../src/owner-sign-in.js";
 
 const UNCERTAIN_WRITES = [
 	[
@@ -230,5 +231,58 @@ describe("owner store continuity", () => {
 			"connection lost",
 		);
 		expect(marked).toBe(true);
+	});
+});
+
+it("asks for the identity, not a store token, when the owner's HoBo sign-in opens Infisical", async () => {
+	const owner = await ownerStore("cd", createTrustedVault(), {
+		env: {
+			HOBO_SECRET_STORE: "infisical",
+			INFISICAL_SIGN_IN: "hobo",
+			INFISICAL_PROJECT_ID: "proj",
+		},
+		locator: { read: async () => ({}), write: async () => {} },
+		hoboSession: async () => "header.payload.signature",
+		fetch: async () => {
+			throw new Error("nothing to send without an identity");
+		},
+	});
+	expect(owner.missing).toEqual([]);
+	expect(owner.unopened?.remediation.join(" ")).toContain(
+		"INFISICAL_IDENTITY_ID",
+	);
+});
+
+it("refuses the HoBo sign-in for a run that has none, instead of asking for a store token", async () => {
+	const vault = createTrustedVault();
+	const deps = {
+		env: {
+			HOBO_SECRET_STORE: "infisical",
+			INFISICAL_SIGN_IN: "hobo",
+			INFISICAL_PROJECT_ID: "proj",
+			INFISICAL_IDENTITY_ID: "identity-1",
+		},
+		locator: { read: async () => ({}), write: async () => {} },
+		runCommand: async () => {
+			throw new Error("the store's own sign-in must not start");
+		},
+	};
+	expect(
+		await signInOwnerStore({
+			family: "cd",
+			vault,
+			open: () => ownerStore("cd", vault, deps),
+			deps,
+			plainEnv: deps.env,
+			workloadOidc: undefined,
+			whatIf: false,
+			handOff: false,
+			silent: false,
+			emit: () => {},
+		}),
+	).toMatchObject({
+		kind: "refused",
+		code: "HOBO_CD_INFISICAL_SIGN_IN",
+		remediation: [expect.stringContaining("your own computer")],
 	});
 });
