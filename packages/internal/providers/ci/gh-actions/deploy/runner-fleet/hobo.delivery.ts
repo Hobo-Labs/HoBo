@@ -4,6 +4,7 @@ import {
 	parseRunnerHosts,
 	runnerFleetDelivery,
 	runnerFleetRail,
+	runnerFleetReleases,
 	runnerFleetTopology,
 } from "../../src/runner-fleet-delivery.js";
 
@@ -17,6 +18,7 @@ if (!parsed.ok)
 const releaseIndexBase = process.env.HOBO_CI_RUNNER_RELEASE_INDEX?.trim();
 const delivery = runnerFleetDelivery(parsed.value, {
 	repository: "Hobo-Labs/HoBo",
+	releases: runnerFleetReleases(parsed.value),
 	...(releaseIndexBase ? { releaseIndexBase } : undefined),
 });
 

@@ -8,6 +8,7 @@ ScopeGaps == {"install", "authorize", "suspended"}
 \* redirect_uri_mismatch, invalid_grant_type and unsupported_grant_type
 \* to configuration. Incorrect device codes expire. Throttling and
 \* transport errors are transient. SSO challenges require authorization.
+Rechecks == ScopeGaps \cup {"transient"}
 Failures == {"denied", "expired", "transient", "configuration"}
 Reasons == {"missing", "rejected", "renewed", "disabled", "granted",
             "visible", "stored", "pending"} \cup Failures \cup ScopeGaps
@@ -42,7 +43,7 @@ Inspect ==
     /\ checks' = checks + 1
     /\ reason' \in {"visible", "expired", "transient"} \cup ScopeGaps
     /\ phase' = IF reason' = "visible" THEN "signed"
-                ELSE IF reason' \in ScopeGaps /\ checks' < Limit THEN "review"
+                ELSE IF reason' \in Rechecks /\ checks' < Limit THEN "review"
                 ELSE "decide"
     /\ UNCHANGED <<active, app, repo, approved, hint, runners>>
 Recheck ==
@@ -112,6 +113,8 @@ SaveConsent == phase \in {"write", "saved"} => approved
 SessionFence == ~active => phase = "stopped"
 KnownIdentity == phase \in {"request", "poll", "signed"} => hint
 NoStaleConsent == phase \in {"request", "signed", "discover"} => ~runners /\ ~approved
+RecheckReason == phase = "review" => reason \in Rechecks /\ checks > 0
+NoTransientRetry == ~(phase = "review" /\ reason = "transient")
 PendingGrant == phase = "poll" => reason = "pending" /\ checks = 0
 NoRejectedRecovery == ~(reason = "rejected" /\ phase = "request")
 NoDisabledSuccess == ~(reason = "disabled" /\ phase = "saved")
