@@ -119,7 +119,7 @@ beforeAll(async () => {
 				report: ({ message }) => state.problems.push(message),
 			},
 		),
-		{ ada: ["acme"], bo: ["acme"], cy: ["globex"] },
+		{ ada: ["acme"], bo: ["acme"], dana: ["acme"], cy: ["globex"] },
 	);
 }, 60_000);
 beforeEach(() => {
@@ -177,6 +177,25 @@ it("shows a member only their own organizations", async () => {
 	const outside = await textOf("cy");
 	expect(outside).toContain("You belong to no organization");
 	expect(outside).not.toMatch(/Initech|Hooli|Umbrella/u);
+});
+
+it("keeps rulings distinct when a member belongs to two organizations with the same name", async () => {
+	const secondOwner = { tenant: "acme", principal: "idp.example/other" };
+	const first = ids.get("Initech") ?? "";
+	const other = organizationsOf(secondOwner);
+	const second = (await other.create("Initech")).id;
+	const viewer = "idp.example/dana";
+	await organizationsOf(ADA).setMember(first, viewer, "viewer");
+	await other.setMember(second, viewer, "viewer");
+	await catalogsOf(secondOwner).decideShared(second, PROVIDER, "approved", "");
+	const page = await textOf("dana");
+	expect(page).toContain(`Initech (${first}) Provider not allowed.`);
+	expect(page).toContain(`Initech (${second}) Provider allowed.`);
+	state.unreadable = second;
+	expect(await textOf("dana")).toContain(
+		`Initech (${second}) Could not be read.`,
+	);
+	expect(await textOf("ada")).not.toContain(second);
 });
 
 it("never shows an unreadable decision as allowed", async () => {

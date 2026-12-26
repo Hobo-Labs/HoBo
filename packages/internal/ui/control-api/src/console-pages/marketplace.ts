@@ -155,8 +155,16 @@ async function rulingsOn(
 		);
 	try {
 		const { organizations, catalogs } = open(session);
+		const visible = await organizations.list();
+		const key = (name: string) => name.normalize("NFKC").toLowerCase();
+		const counts = new Map<string, number>();
+		for (const { name } of visible) {
+			const folded = key(name);
+			counts.set(folded, (counts.get(folded) ?? 0) + 1);
+		}
 		return await Promise.all(
-			(await organizations.list()).map(async ({ id, name }) => {
+			visible.map(async ({ id, name: label }) => {
+				const name = counts.get(key(label)) === 1 ? label : `${label} (${id})`;
 				try {
 					return { name, ruling: await catalogs.rule(id, provider) };
 				} catch (cause) {

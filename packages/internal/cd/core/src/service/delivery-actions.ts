@@ -82,6 +82,7 @@ const CD_ACTION = {
 
 const RETRY_LATER: ReadonlySet<string> = new Set([
 	PROMOTION_REASON.campHeld,
+	PROMOTION_REASON.contractUncertain,
 	PROMOTION_REASON.journalConflict,
 	"verification-journal-conflict",
 	"verification-revision-unobserved",

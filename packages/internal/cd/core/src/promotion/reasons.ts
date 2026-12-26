@@ -47,6 +47,7 @@ export const PROMOTION_REASON = Object.freeze({
 	fanoutAggregateUnavailable: "promotion-fanout-aggregate-unavailable",
 	rollbackNoPredecessor: "rollback-no-predecessor",
 	rollbackPastContract: "rollback-past-contract",
+	contractUncertain: "rollback-contract-uncertain",
 	rollbackTargetUnusable: "rollback-target-unusable",
 	notFound: "promotion-not-found",
 	journalConflict: "promotion-journal-conflict",
