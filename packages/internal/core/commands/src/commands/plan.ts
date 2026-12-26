@@ -185,7 +185,11 @@ export function createPlanCommand(
 								config,
 							})
 						: runtime
-							? createYardClient(runtime).plan(bindle, { deploymentId, config })
+							? await createYardClient(runtime).preview(bindle, {
+									deploymentId,
+									session: session ?? createFixtureSession(),
+									config,
+								})
 							: undefined;
 			if (!rendered) return stubResult("plan");
 
