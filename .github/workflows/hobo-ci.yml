@@ -30,6 +30,21 @@ jobs:
     needs: [relay-validate]
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
+    concurrency:
+      group: >-
+        ${{ github.event_name == 'pull_request' && startsWith(needs.relay-validate.outputs.runner, 'ubuntu-') &&
+            format('hosted-pull-request-{0}',
+              endsWith(github.event.pull_request.number, '1') && '1' ||
+              endsWith(github.event.pull_request.number, '2') && '2' ||
+              endsWith(github.event.pull_request.number, '3') && '3' ||
+              endsWith(github.event.pull_request.number, '4') && '4' ||
+              endsWith(github.event.pull_request.number, '5') && '5' ||
+              endsWith(github.event.pull_request.number, '6') && '6' ||
+              endsWith(github.event.pull_request.number, '7') && '7' ||
+              endsWith(github.event.pull_request.number, '8') && '8' ||
+              endsWith(github.event.pull_request.number, '9') && '9' || '0') ||
+            format('fabric-validate-{0}', github.run_id) }}
+      queue: max
     timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
     permissions:
       actions: read
@@ -47,7 +62,7 @@ jobs:
     outputs:
       groups: ${{ steps.distribute.outputs.groups }}
       indexes: ${{ steps.distribute.outputs.indexes }}
-      docker-lanes: ${{ steps.distribute.outputs.docker-lanes }}
+      docker-lanes: ${{ steps.distribute.outputs.groups != '' && steps.distribute.outputs.docker-lanes || steps.check.outputs.docker-lanes }}
       worker-evidence: ${{ steps.distribute.outputs.worker-evidence }}
       local: ${{ steps.check.outcome }}
       partial-checkpoint: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.partial == 'true' && steps.pr-tree.outputs.proven-lanes || '' }}
@@ -212,7 +227,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GHCR_TOKEN: ${{ github.token }}
           HOBO_CI_INDEXES: ${{ github.job == 'validate-parts' && needs.validate.outputs.indexes || '' }}
-          HOBO_CI_DOCKER: ${{ github.job == 'validate-docker' && 'only' || github.job == 'validate-retry' && 'all' || 'exclude' }}
+          HOBO_CI_DOCKER: >-
+            ${{ github.job == 'validate-docker' && 'only' ||
+              (github.job == 'validate-retry' ||
+              (github.job == 'validate' && github.event_name == 'pull_request' && runner.environment == 'github-hosted')) && 'all' ||
+              'exclude' }}
           HOBO_CI_DOCKER_LANES: ${{ github.job == 'validate-docker' && needs.validate.outputs.docker-lanes || '' }}
           HOBO_CI_WORKER_EVIDENCE: ${{ github.job == 'validate-parts' && needs.validate.outputs.worker-evidence || '' }}
           HOBO_CI_VERIFIED_IMPACT: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.verified-impact == 'true' }}
@@ -326,6 +345,12 @@ jobs:
     needs: [relay-validate-parts, validate]
     if: ${{ !cancelled() && needs.relay-validate-parts.result == 'success' }}
     runs-on: ${{ needs.relay-validate-parts.outputs.runner }}
+    concurrency:
+      group: >-
+        ${{ github.event_name == 'pull_request' && startsWith(needs.relay-validate-parts.outputs.runner, 'ubuntu-') &&
+            format('hosted-pull-request-{0}', matrix.part) ||
+            format('fabric-validate-part-{0}-{1}', github.run_id, matrix.part) }}
+      queue: max
     timeout-minutes: *validation-timeout
     permissions: &validation-permissions
       actions: read
@@ -354,6 +379,21 @@ jobs:
     needs: [relay-validate-docker, validate]
     if: ${{ !cancelled() && needs.relay-validate-docker.result == 'success' }}
     runs-on: ${{ needs.relay-validate-docker.outputs.runner }}
+    concurrency: &hosted-pull-request-slot
+      group: >-
+        ${{ github.event_name == 'pull_request' &&
+            format('hosted-pull-request-{0}',
+              endsWith(github.event.pull_request.number, '1') && '1' ||
+              endsWith(github.event.pull_request.number, '2') && '2' ||
+              endsWith(github.event.pull_request.number, '3') && '3' ||
+              endsWith(github.event.pull_request.number, '4') && '4' ||
+              endsWith(github.event.pull_request.number, '5') && '5' ||
+              endsWith(github.event.pull_request.number, '6') && '6' ||
+              endsWith(github.event.pull_request.number, '7') && '7' ||
+              endsWith(github.event.pull_request.number, '8') && '8' ||
+              endsWith(github.event.pull_request.number, '9') && '9' || '0') ||
+            format('fabric-hosted-{0}', github.run_id) }}
+      queue: max
     timeout-minutes: *validation-timeout
     permissions: *validation-permissions
     outputs:
@@ -411,6 +451,16 @@ jobs:
     needs: [validate, validate-parts, validate-docker, relay-validate, relay-validate-parts, relay-validate-docker]
     if: ${{ !cancelled() && needs.validate.outputs.checks-failed != 'true' && needs.validate-parts.outputs.checks-failed != 'true' && needs.validate-docker.outputs.checks-failed != 'true' && (needs.validate.result == 'failure' || needs.validate-parts.result == 'failure' || needs.validate-docker.result == 'failure' || needs.relay-validate.result == 'failure' || needs.relay-validate-parts.result == 'failure' || needs.relay-validate-docker.result == 'failure') }}
     runs-on: ubuntu-latest
+    concurrency: &hosted-pull-request-gate
+      group: >-
+        ${{ github.event_name == 'pull_request' &&
+            format('hosted-pull-request-gate-{0}',
+              (endsWith(github.event.pull_request.number, '1') || endsWith(github.event.pull_request.number, '6')) && '1' ||
+              (endsWith(github.event.pull_request.number, '2') || endsWith(github.event.pull_request.number, '7')) && '2' ||
+              (endsWith(github.event.pull_request.number, '3') || endsWith(github.event.pull_request.number, '8')) && '3' ||
+              (endsWith(github.event.pull_request.number, '4') || endsWith(github.event.pull_request.number, '9')) && '4' || '0') ||
+            format('fabric-gate-{0}', github.run_id) }}
+      queue: max
     timeout-minutes: 5
     permissions:
       actions: read
@@ -497,6 +547,7 @@ jobs:
     needs: [validate-direct]
     if: ${{ !cancelled() && needs.validate-direct.result == 'failure' }}
     runs-on: ubuntu-latest
+    concurrency: *hosted-pull-request-gate
     timeout-minutes: 5
     permissions:
       actions: read
@@ -514,6 +565,7 @@ jobs:
     needs: [validation-probe, validate-direct, direct-probe, relay-validate, validate, validate-docker]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.run_attempt != '1' && needs.relay-validate.result == 'skipped') || (needs.validation-probe.result == 'success' && needs.validation-probe.outputs.retry == 'true' && needs.validate-direct.result == 'skipped') || (needs.direct-probe.result == 'success' && needs.direct-probe.outputs.retry == 'true') || (needs.validate-direct.result == 'success' && needs.validate-direct.outputs.docker-lanes != '' && needs.validate-docker.result != 'success')) }}
     runs-on: ubuntu-latest
+    concurrency: *hosted-pull-request-slot
     timeout-minutes: *validation-timeout
     permissions: *validation-permissions
     env: *validation-env
@@ -524,6 +576,7 @@ jobs:
     needs: [validate, validate-direct, validate-retry, validate-parts, validate-docker]
     if: ${{ always() && needs.validate.outputs.gates-nothing != 'true' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false)) }}
     runs-on: ubuntu-latest
+    concurrency: *hosted-pull-request-gate
     timeout-minutes: 5
     permissions:
       actions: read
@@ -565,6 +618,7 @@ jobs:
       - *publish-tree
       - *publish-checkpoint
       - name: Check the validation results
+        id: result
         env:
           GATE: >-
             ${{ needs.validate-retry.result == 'success' ||
@@ -577,3 +631,8 @@ jobs:
               (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||
               needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}
         run: test "$GATE" = true
+      - name: Say that this re-run needs every job
+        if: ${{ !cancelled() && steps.result.outcome == 'failure' && github.run_attempt != '1' && needs.validate-retry.result == 'skipped' }}
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: echo "::error title=Re-run all jobs::This re-run validated nothing, and the gate does not accept an earlier attempt. Choose Re-run all jobs. The NEEDS value above shows what the gate received."

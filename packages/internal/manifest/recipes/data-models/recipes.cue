@@ -52,6 +52,7 @@ import (
 	hours:              int & >0 & <=8760
 	maximum_usd_micros: int & >0 & <=9007199254740991
 	setup_digest:       #Digest
+	public_web?:        true
 }
 
 #RecipePlacement: {
