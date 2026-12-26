@@ -590,11 +590,21 @@ write; an uncertain commit or transport failure must use a different error.
 plan denial is a `policy.denied` admission error. `settle` meters the billed
 seconds as `run.compute`, using the reservation ID so a retry counts once, and
 then releases the plan reservation. Retrying a committed budget hold does not ask
-the plan again. A cancelled or budget-refused job releases it
-without usage. The synchronous hooks run inside a SQLite transaction and do not
+the plan again. A cancelled job releases it without usage. Direct and remote
+plans share the same admission and retry rules described below.
+The synchronous hooks run inside a SQLite transaction and do not
 support plans. A sandbox job is metered by how long its guest ran, in whole
 seconds. A caller with its own reservation store uses `admitCiCompute` and
 `finishCiCompute` directly.
+
+A sandbox job also uses egress. `reserve` asks for the most the job's guest
+may send, its egress limit plus the network headroom, as `resource.egress` in GB
+of 1,000,000,000 bytes, and `settle` meters the bytes the
+provider reported for the stopped session under `<reservation ID>:egress`. A plan
+without a `resource.egress` meter therefore refuses a sandbox job that may send
+data, before the job can produce usage that no invoice can price. Bytes that a
+sandbox proxy counts are not added, because the provider's figure includes them.
+Subscribe a tenant to a plan with both meters before its first sandbox job.
 
 `route()` also takes what the caller knows about the job and its providers:
 
@@ -611,6 +621,42 @@ reservation. Pass it to `route()` as leases too, active while it runs and
 completed afterwards, so it uses the same allowance, budget and concurrency.
 `offerMinuteQuote` prices such a lease against the ones already counted.
 `usageBeyondReport` removes the spend a provider's own report already covers.
+
+### The plan endpoint
+
+`@hobo/ci-core/plan-endpoint` carries plan questions over HTTPS, so a service
+that holds no ledger can ask the host that does. `createCiPlanEndpoint({plan,
+token, onFailure})` answers three `POST` requests under `/v1/ci/plan`:
+
+| Path | Body | Answer |
+| --- | --- | --- |
+| `/admit` | `CiPlanAdmitRequest` | `CiPlanAllowed`, `CiPlanDenied`, or `CiPlanSpent` for work that is already metered and released |
+| `/settle` | `CiPlanSettlement` | `CiPlanSettled`, once the usage is recorded and the reservation is released |
+| `/release` | `CiPlanRelease` | `CiPlanReleased`, with `released: false` when nothing was held |
+
+Every request can be repeated. The admission key names the job, so a second
+`admit` returns the reservation it already has and a second `settle` records
+nothing. Usage already recorded for a key stays as it was first recorded.
+Requests need the bearer token, which has at least 32 characters. The endpoint
+takes only admission keys that start with `ci:` and only compute and egress, so
+its token cannot charge a deployment. The token can act for every tenant on the
+ledger. A ledger failure is HTTP 503 and reaches `onFailure`.
+
+`createCiPlanClient({origin, token, http, nowMs})` returns a `CiTenantPlan`. A
+call waits at most 5 seconds. Any answer other than a valid decision is a
+`CiPlanUnavailableError`, never a permission to start work. After a failed
+`admit` the client does not ask again for that tenant for 30 seconds, so the
+caller can go on to other tenants. HTTP 400 or 413 refuses that one request and
+pauses nothing. `origin` must be HTTPS, or HTTP on this machine. The client keeps no usage: a caller must hold
+a settlement until `settle` returns.
+
+For both kinds of plan, the shared budget hooks check available capacity before
+requesting a new plan hold. If a reply is lost or a budget write fails, retry
+the same reservation ID. Another client may still commit that job, so the
+hooks leave its plan hold in place. For an abandoned job, stop all writers for
+that ID and check the durable budget ledger. Only release the plan hold directly
+if no budget reservation committed. Otherwise use the usual cancellation or
+settlement path.
 
 The root entrypoint and scheduler target Node. Cloudflare Workers import the
 portable `@hobo/ci-core/execution` entrypoint, which has no Node ledger or Dispatcher

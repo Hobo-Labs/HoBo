@@ -37,6 +37,7 @@ import {
 	registerProviderFact,
 	resourceDefinitionRevisionFacts,
 } from "../src/index.js";
+import { registeredCapabilityVersion } from "../src/registry/catalog.js";
 
 function fixtureFeatures(input: JsonValue | undefined): string[] {
 	return Array.isArray(input) ? input.filter(isJsonString) : [];
@@ -811,6 +812,41 @@ describe("the event-backed registry", () => {
 			"database",
 			"queue",
 		]);
+	});
+
+	test("serves approved definition records from before provider manifests", async () => {
+		const initial = registerProviderFact(provider());
+		const registry = registryOver([
+			...resourceDefinitionRevisionFacts(initial, []).facts,
+			approveProviderFact("acme"),
+		]);
+		await registry.refresh();
+		expect(registry.definitions().map((d) => d.id)).toEqual(["acme:database"]);
+		expect(registry.held()).toEqual([]);
+	});
+
+	test("requires the review reason when replaying a versioned approval", async () => {
+		const initial = registerProviderFact(provider());
+		const version = registeredCapabilityVersion(initial.data)?.version;
+		expect(version).toBeDefined();
+		for (const reason of [undefined, "", " "]) {
+			const registry = registryOver([
+				initial,
+				{
+					type: CLOUD_EVENTS.ProviderApproved,
+					data: {
+						providerId: "acme",
+						version,
+						...(reason !== undefined && { reason }),
+					},
+				},
+			]);
+			await registry.refresh();
+			expect(registry.definitions()).toEqual([]);
+			expect(registry.held()).toEqual([
+				{ providerId: "acme", ports: ["database"] },
+			]);
+		}
 	});
 
 	test("definition revisions replay once and reject stale predecessors", async () => {

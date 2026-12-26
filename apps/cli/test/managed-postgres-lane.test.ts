@@ -1,4 +1,9 @@
-import { type JsonObject, parseJsonObject } from "@hobo/core/json";
+import {
+	type JsonObject,
+	type JsonValue,
+	parseJsonObject,
+} from "@hobo/core/json";
+import { isJsonObject } from "@hobo/core/json-value";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -50,6 +55,11 @@ function fakeApi(answer: (call: Call) => Reply) {
 	};
 	const deps: ProviderDeps = { fetchImpl, sleep: async () => {} };
 	return { calls, deps };
+}
+
+function objectAt(body: JsonObject, field: string): JsonObject {
+	const value = Object.hasOwn(body, field) ? body[field] : undefined;
+	return isJsonObject(value) ? value : {};
 }
 
 function laneDeps(overrides: Partial<LaneDeps> = {}) {
@@ -353,11 +363,15 @@ describe("managed PostgreSQL lane", () => {
 		async ({ mode, host, named }) => {
 			const instance = `/v1/projects/lane/instances/${NAME}`;
 			let exists = false;
-			const { calls, deps } = fakeApi(({ method, url }) => {
+			let userLabels: JsonValue = {};
+			const { calls, deps } = fakeApi(({ method, url, body }) => {
 				if (url.pathname.includes("/operations/"))
 					return [200, { name: "op", status: "DONE" }];
 				if (method === "DELETE") exists = false;
-				if (method === "POST") exists = true;
+				if (method === "POST" && url.pathname.endsWith("/instances")) {
+					exists = true;
+					userLabels = objectAt(body, "settings").userLabels ?? {};
+				}
 				if (method !== "GET") return [200, { name: "op", status: "RUNNING" }];
 				if (!exists) return [404, { error: { code: 404 } }];
 				return [
@@ -373,7 +387,7 @@ describe("managed PostgreSQL lane", () => {
 							{ type: "PRIMARY", ipAddress: "203.0.113.7" },
 						],
 						serverCaCert: { cert: "lane-ca" },
-						settings: { ipConfiguration: { serverCaMode: mode } },
+						settings: { ipConfiguration: { serverCaMode: mode }, userLabels },
 					},
 				];
 			});

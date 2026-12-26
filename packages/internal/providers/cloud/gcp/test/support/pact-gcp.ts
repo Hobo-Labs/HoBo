@@ -16,6 +16,8 @@ export const GCP_RESOLVERS_PACT = parsePactDocument(
 	PACT_PATH,
 );
 
+export const GCP_PACT_OWNER = `sha256:${"a1".repeat(32)}`;
+
 export type Answers = Readonly<
 	Record<string, Readonly<Record<string, string>>>
 >;
