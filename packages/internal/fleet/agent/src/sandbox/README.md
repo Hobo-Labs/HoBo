@@ -41,7 +41,12 @@ none).
 - **Limits** (`privilege.ts`, `oci-config.ts`). Delegated cgroups when the
   agent may create them (root on a writable hierarchy, or a user whose
   cgroup's parent is writable with `memory` and `pids` enabled); runsc is
-  then tried with cgroups first and in sentry mode second. Sentry mode:
+  then tried with cgroups first and in sentry mode second. On a writable
+  hierarchy, rootful runsc puts each workload and forwarder in a separate
+  `/hobo-fleet-<container-id>` leaf. runsc removes the cgroups it created
+  when a container stops. With a shared intermediate directory, removing
+  the first pod can fail while another pod is still running. Rootless runsc
+  uses the existing delegated parent. Sentry mode:
   `runsc --ignore-cgroups`; the pids limit is `RLIMIT_NPROC` (counted by the
   sentry, per sandbox) and the memory limit each process's `RLIMIT_AS`; disk
   stays bounded by the sized tmpfs work directories. runsc 20261026.0 has no
