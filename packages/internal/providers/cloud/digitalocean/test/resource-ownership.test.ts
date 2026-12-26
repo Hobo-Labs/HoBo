@@ -266,6 +266,52 @@ describeResourceOwnership("DigitalOcean", {
 	},
 });
 
+it.each([
+	DIGITALOCEAN_DROPLET_PRODUCT_ID,
+	DIGITALOCEAN_SPACES_PRODUCT_ID,
+	DIGITALOCEAN_FUNCTIONS_PRODUCT_ID,
+	DIGITALOCEAN_APP_WORKER_PRODUCT_ID,
+	DIGITALOCEAN_APP_JOB_PRODUCT_ID,
+])(
+	"never recreates %s if the pinned resource disappears after the first read",
+	async (productId) => {
+		const product = productFor(productId);
+		const account = fakeDigitalOcean();
+		product.prepare?.(account);
+		const resolver = resolverFor(productId);
+		const { physicalId } = await resolver.reconcile(
+			requestFor(productId, { owner: OWNER }),
+			account.transport,
+		);
+		const probes =
+			productId === DIGITALOCEAN_FUNCTIONS_PRODUCT_ID
+				? ["GET", "GET"]
+				: [productId === DIGITALOCEAN_SPACES_PRODUCT_ID ? "HEAD" : "GET"];
+		const methods: string[] = [];
+		const disappearing: HttpTransport = async (request) => {
+			methods.push(request.method);
+			const response = await account.transport(request);
+			if (methods.length === probes.length) {
+				if (productId === DIGITALOCEAN_FUNCTIONS_PRODUCT_ID)
+					account.functions.delete(physicalId);
+				else if (productId === DIGITALOCEAN_SPACES_PRODUCT_ID)
+					account.buckets.delete(physicalId);
+				else if (productId === DIGITALOCEAN_DROPLET_PRODUCT_ID)
+					account.records.get("droplets")?.delete(physicalId);
+				else product.prepare?.(account);
+			}
+			return response;
+		};
+		await expect(
+			resolver.reconcile(
+				requestFor(productId, { owner: OWNER, physicalId }),
+				disappearing,
+			),
+		).rejects.toMatchObject({ code: "RESOLVER_PROVIDER_REJECTED" });
+		expect(methods).toEqual([...probes, ...probes]);
+	},
+);
+
 describe("reading a resource HoBo did not create", () => {
 	it.each([...PRODUCTS.keys()])(
 		"%s is refused to a deployment and shown to an observer",
