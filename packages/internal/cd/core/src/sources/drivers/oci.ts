@@ -382,7 +382,7 @@ export class Registry {
 		return { ok: true, value: tags };
 	}
 
-	async manifestDigest(reference: string): Promise<Outcome<string>> {
+	async manifestReference(reference: string): Promise<Outcome<string>> {
 		const head = await this.read({
 			method: "HEAD",
 			url: this.url(`/manifests/${reference}`),
@@ -390,9 +390,7 @@ export class Registry {
 		});
 		if (!head.ok) return head;
 		const digest = header(head.value, "docker-content-digest");
-		if (digest && isDigest(digest)) return { ok: true, value: digest };
-		const manifest = await this.manifest(reference);
-		return manifest.ok ? { ok: true, value: manifest.value.digest } : manifest;
+		return { ok: true, value: digest && isDigest(digest) ? digest : reference };
 	}
 
 	async manifest(reference: string): Promise<
@@ -417,23 +415,25 @@ export class Registry {
 				`manifest ${reference} is not JSON`,
 			);
 		const claimed = header(response.value, "docker-content-digest");
-		const computed = `sha256:${sha256Hex(latin1Bytes(response.value.body) ?? encode(response.value.body))}`;
-		const digest = isDigest(reference)
+		const expected = isDigest(reference)
 			? reference
 			: claimed && isDigest(claimed)
 				? claimed
-				: computed;
-		const bytes = digestBytes(response.value.body, digest);
-		if (!bytes || (claimed !== undefined && claimed !== digest)) {
+				: undefined;
+		const bytes =
+			expected === undefined
+				? (latin1Bytes(response.value.body) ?? encode(response.value.body))
+				: digestBytes(response.value.body, expected);
+		if (!bytes || (claimed !== undefined && claimed !== expected)) {
 			return upstreamInvalid(
 				this.locator.display,
-				`manifest ${reference} does not hash to ${digest}`,
+				`manifest ${reference} does not match its declared digest`,
 			);
 		}
 		return {
 			ok: true,
 			value: {
-				digest,
+				digest: expected ?? `sha256:${sha256Hex(bytes)}`,
 				document,
 				bytes,
 				mediaType:
@@ -497,6 +497,25 @@ export class Registry {
 
 function annotation(document: JsonValue, key: string): string | undefined {
 	return text(field(document, "annotations"), key);
+}
+
+function manifestSummary({
+	digest,
+	document,
+}: {
+	digest: string;
+	document: JsonValue;
+}) {
+	return {
+		digest,
+		revision: annotation(document, OCI_REVISION_ANNOTATION),
+		mediaType: text(document, "mediaType") ?? "",
+		isPackage:
+			field(document, "artifactType") !== undefined ||
+			list(document, "manifests").some(
+				(child) => field(child, "artifactType") !== undefined,
+			),
+	};
 }
 
 export function attestationOf(
@@ -583,10 +602,7 @@ export function createOciDriver(
 			const newestBuild =
 				subscription.selection === SelectionStrategy.NEWEST_BUILD;
 			const placeholders: Candidate[] = [];
-			const documents = new Map<
-				string,
-				Readonly<{ digest: string; document: JsonValue }>
-			>();
+			const summaries = new Map<string, ReturnType<typeof manifestSummary>>();
 			if (newestBuild) {
 				const filtered = selectCandidates(
 					{
@@ -614,7 +630,7 @@ export function createOciDriver(
 						OCI_CREATED_ANNOTATION,
 					);
 					if (!created || Number.isNaN(Date.parse(created))) continue;
-					documents.set(candidate.version, manifest.value);
+					summaries.set(candidate.version, manifestSummary(manifest.value));
 					placeholders.push({
 						...candidate,
 						rank: `${new Date(created).toISOString()}\u0000${candidate.version}`,
@@ -631,28 +647,28 @@ export function createOciDriver(
 			const picked = selectCandidates(subscription, placeholders, input.cursor);
 			const artifacts = [];
 			for (const candidate of picked.selected) {
-				let read = documents.get(candidate.version);
-				if (!read) {
-					const head = await registry.manifestDigest(candidate.version);
+				let reference = candidate.version;
+				if (!newestBuild) {
+					const head = await registry.manifestReference(reference);
 					if (!head.ok) return head;
-					const manifest = await registry.manifest(head.value);
-					if (!manifest.ok) return manifest;
-					read = manifest.value;
+					reference = head.value;
 				}
-				const { digest, document } = read;
-				const revision = annotation(document, OCI_REVISION_ANNOTATION);
+				let summary = summaries.get(reference);
+				if (!summary) {
+					const manifest = await registry.manifest(reference);
+					if (!manifest.ok) return manifest;
+					summary = manifestSummary(manifest.value);
+					summaries.set(summary.digest, summary);
+				}
+				const { digest, revision, mediaType, isPackage } = summary;
 				const artifact = create(ArtifactRefSchema, {
 					name: subscription.artifactName || subscription.name,
-					kind:
-						field(document, "artifactType") !== undefined ||
-						list(document, "manifests").some(
-							(child) => field(child, "artifactType") !== undefined,
-						)
-							? ArtifactKind.PACKAGE
-							: subscription.artifactKind || ArtifactKind.OCI_IMAGE,
+					kind: isPackage
+						? ArtifactKind.PACKAGE
+						: subscription.artifactKind || ArtifactKind.OCI_IMAGE,
 					digest,
 					coordinate: `${locator.value.display}@${digest}`,
-					mediaType: text(document, "mediaType") ?? "",
+					mediaType,
 					ecosystem: "oci",
 				});
 				const item: Candidate = { ...candidate, artifact };

@@ -37,13 +37,21 @@ export interface LocalObservationHost {
 export interface MonitorTarget {
 	readonly cwd: string;
 	readonly camp: string;
+	readonly signals?: string;
+	readonly listen?: number;
 }
 
-function digest(...parts: readonly string[]): string {
+export interface MonitorGrant {
+	readonly sources: readonly (keyof ObservationProjections)[];
+	readonly version?: string;
+	readonly isCurrent?: () => boolean;
+}
+
+export function digest(...parts: readonly string[]): string {
 	return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
-function page(rows: readonly Row[], after: number, limit: number): Page {
+export function page(rows: readonly Row[], after: number, limit: number): Page {
 	const next = rows.filter((row) => row.seq > after);
 	return { rows: next.slice(0, limit), more: next.length > limit };
 }
@@ -220,13 +228,16 @@ export function createLocalObservationProjections(
 export function localMonitoringAuth(
 	operator: AuthContext,
 	target: MonitorTarget,
+	{ sources, version, isCurrent = () => true }: MonitorGrant = {
+		sources: LOCAL_OBSERVATION_SOURCES,
+	},
 ): AuthContext {
 	return restrictMonitoring(
 		{
 			...operator,
 			scope: [
 				...operator.scope,
-				...LOCAL_OBSERVATION_SOURCES.map((source) => {
+				...sources.map((source) => {
 					const { port, resource, verb } = capabilityForTool(source);
 					return { port, resource, verbs: [verb] };
 				}),
@@ -236,22 +247,44 @@ export function localMonitoringAuth(
 			profile: "sre",
 			cwd: target.cwd,
 			camp: target.camp,
-			isCurrent: () => true,
+			...(version === undefined ? undefined : { version }),
+			isCurrent,
 		},
 	);
+}
+
+function flagValue(argv: readonly string[], flag: string): string | undefined {
+	const at = argv.indexOf(flag);
+	return at < 0 ? undefined : (argv[at + 1] ?? "");
 }
 
 export function monitorTargetOf(
 	argv: readonly string[],
 ): MonitorTarget | undefined {
-	const at = argv.indexOf("--monitor");
-	if (at < 0) return undefined;
-	const cwd = argv[at + 1] ?? "";
-	const campAt = argv.indexOf("--camp");
-	const camp = campAt < 0 ? "local" : (argv[campAt + 1] ?? "");
+	const cwd = flagValue(argv, "--monitor");
+	const signals = flagValue(argv, "--signals");
+	const listen = flagValue(argv, "--listen");
+	if (cwd === undefined) {
+		if (signals !== undefined || listen !== undefined)
+			throw new Error("--signals and --listen need --monitor");
+		return undefined;
+	}
+	const camp = flagValue(argv, "--camp") ?? "local";
 	if (!isAbsolute(cwd))
 		throw new Error("--monitor needs the project's absolute directory");
 	if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(camp))
 		throw new Error("--camp needs a Camp name");
-	return Object.freeze({ cwd, camp });
+	if (signals !== undefined && !isAbsolute(signals))
+		throw new Error("--signals needs the registration file's absolute path");
+	if (
+		listen !== undefined &&
+		(!/^[0-9]{1,5}$/.test(listen) || Number(listen) > 65535)
+	)
+		throw new Error("--listen needs a port from 0 to 65535");
+	return Object.freeze({
+		cwd,
+		camp,
+		...(signals === undefined ? undefined : { signals }),
+		...(listen === undefined ? undefined : { listen: Number(listen) }),
+	});
 }
