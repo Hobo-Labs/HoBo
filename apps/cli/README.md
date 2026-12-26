@@ -411,6 +411,8 @@ The exemption applies only when all of these are true:
   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `VERCEL_TOKEN`.
 - The HoBo home has no Yard deployment recorded under the project's name.
 - No OIDC issuer is configured. A configured issuer still needs `hobo login`.
+- No account is signed in to the project. A saved project session keeps the
+  sign-in.
 
 If any of these is unclear, such as an unreadable profile, the sign-in stays.
 Every other command keeps it, including `hobo ci`, `hobo cd` and `hobo claim`.
@@ -1884,6 +1886,25 @@ and `claim status` answer as if there is no deployment. This also applies to
 you while you are signed out. A deployment started while signed out can be
 inspected and stopped by every account in the project. Run `hobo claim` for your
 own account to take it over.
+
+Approved local containers are different. When you start them signed out, the
+project records your Linux account, by its user ID, as the holder. Only that
+Linux account can run `hobo up` and `hobo down` while signed out. The Linux
+account is never used for a broker, a cloud target, `hobo ci` or `hobo cd`.
+
+To move such a deployment to a hosted account:
+
+1. Set `HOBO_OIDC_ISSUER` and run `hobo login` in the project. `hobo up` and
+   `hobo down` are now refused until you finish the next step.
+2. As the same Linux account, run `hobo claim <account>` with the name of the
+   account you signed in as. While the deployment runs, your approval file must
+   still be valid.
+
+`hobo login` saves the issuer and tenant with the account, and HoBo compares
+all three. The same account name from another issuer or tenant is a different
+account, so it cannot start, inspect, stop or claim the deployment. A saved
+session that is damaged or does not name its issuer is refused with
+`HOBO_PROJECT_SESSION_INVALID`; run `hobo login` again.
 
 To hand a deployment over, run `hobo claim <account>`. Nothing changes until
 that account signs in to the project and runs `hobo claim` for itself.

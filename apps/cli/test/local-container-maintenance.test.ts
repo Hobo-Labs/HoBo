@@ -202,10 +202,10 @@ it("closes backups and restores to an account that does not own the deployment",
 	expect(values).toEqual(saved);
 
 	await signIn("alice");
-	await claimLocalDeployment(projectDir, "bob", true);
+	await claimLocalDeployment(projectDir, "bob", true, async () => false);
 	await maintenance.exclusive(operation);
 	await signIn("bob");
-	await claimLocalDeployment(projectDir, "bob", true);
+	await claimLocalDeployment(projectDir, "bob", true, async () => false);
 	await expect(open()).resolves.toMatchObject({ id });
 	await signIn("alice");
 	await expect(maintenance.exclusive(operation)).rejects.toThrow(refused);

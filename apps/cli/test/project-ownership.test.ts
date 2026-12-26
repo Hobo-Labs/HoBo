@@ -277,6 +277,22 @@ describe("who holds a local deployment", () => {
 		await holdLocalDeployment(sameName.cwd);
 	});
 
+	it("is no one for a session that does not name its issuer", async () => {
+		const p = await project();
+		await persistSession(p.cwd, {
+			...createFixtureSession({ subject: "alice" }),
+			token: "verified",
+		});
+		for (const command of [["up"], ["down"], ["claim", "alice"]])
+			expect((await p.run(...command)).code, command.join(" ")).toBe(
+				"HOBO_PROJECT_SESSION_INVALID",
+			);
+		await expect(holdLocalDeployment(p.cwd)).rejects.toThrow("saved sign-in");
+		expect(await p.recorded()).toBe(0);
+		await writeFile(path.join(p.cwd, ".hobo/session.json"), "{");
+		expect((await p.run("up")).code).toBe("HOBO_PROJECT_SESSION_INVALID");
+	});
+
 	it("stays with a project folder that is renamed", async () => {
 		const p = await project();
 		await p.signIn("alice");

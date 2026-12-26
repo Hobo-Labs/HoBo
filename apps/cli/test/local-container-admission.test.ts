@@ -12,9 +12,17 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindle } from "@hobo/bindles";
-import { deploymentIdFor } from "@hobo/commands";
+import {
+	createFixtureSession,
+	deploymentIdFor,
+	persistSession,
+} from "@hobo/commands";
 import { parseCliRequest } from "@hobo/commands/argv";
-import { holdDeployment } from "@hobo/control-plane";
+import {
+	collectStream,
+	foldDeploymentOwnership,
+	holdDeployment,
+} from "@hobo/control-plane";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, expect, it, vi } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
@@ -28,12 +36,21 @@ import { installRuntime } from "../src/installed-runtimes.js";
 import * as containers from "../src/local-containers.js";
 import { localTrialRef } from "../src/local-trial.js";
 import { operationalSession } from "../src/operational-session.js";
-import { projectScope } from "../src/project-ownership.js";
+import {
+	holdLocalDeployment,
+	localDeploymentHidden,
+	operatingSystemAccount,
+	projectScope,
+	withLocalStore,
+} from "../src/project-ownership.js";
 import { createRelayOwnerSessions } from "../src/relay-owner-session.js";
 
 const roots: string[] = [];
+const stores: { close?: () => void }[] = [];
 afterEach(async () => {
 	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
+	for (const store of stores.splice(0)) store.close?.();
 	await Promise.all(
 		roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
 	);
@@ -376,25 +393,29 @@ it("finds the approval in the home that an interrupted start used", async () => 
 	expect(await app.admit("down")).toEqual({ approvedContainers: app.digest });
 });
 
+async function recordRunning(app: Fixture, componentHost = "oci") {
+	const receipt = join(app.projectDir, ".hobo/local-deployment.json");
+	await writeFile(
+		receipt,
+		JSON.stringify({
+			schemaVersion: "hobo.local-deployment/v1",
+			projectDir: app.projectDir,
+			hoboHome: app.hoboHome,
+			pid: process.pid,
+			controlUrl: "http://127.0.0.1:1/lease/sample",
+			leaseId: "sample",
+			componentHost,
+		}),
+	);
+	return receipt;
+}
+
 it("stops a running deployment without a sign-in only when it is containers", async () => {
 	const app = await fixture();
 	await mkdir(join(app.projectDir, ".hobo"));
-	const record = (componentHost: string) =>
-		writeFile(
-			join(app.projectDir, ".hobo/local-deployment.json"),
-			JSON.stringify({
-				schemaVersion: "hobo.local-deployment/v1",
-				projectDir: app.projectDir,
-				hoboHome: app.hoboHome,
-				pid: process.pid,
-				controlUrl: "http://127.0.0.1:1/lease/sample",
-				leaseId: "sample",
-				componentHost,
-			}),
-		);
-	await record("oci");
+	await recordRunning(app);
 	expect(await app.admit("down")).toEqual({ approvedContainers: app.digest });
-	await record("local");
+	await recordRunning(app, "local");
 	expect(await app.admit("down")).toBe("denied");
 });
 
@@ -533,4 +554,134 @@ it("gives an approved local run no Yard to deploy to or tear down from", async (
 		expect(await reaches(true, ...argv), argv[0]).toBe(false);
 	}
 	runtime.store.close?.();
+});
+
+async function startedSignedOut() {
+	const app = await fixture();
+	const runtime = createDefaultYardRuntime({ dataDir: join(app.root, "yard") });
+	stores.push(runtime.store);
+	vi.stubEnv("HOBO_HOME", app.hoboHome);
+	await holdLocalDeployment(app.projectDir, false, true);
+	return {
+		...app,
+		signIn: (subject: string, tenant: string, issuer: string) =>
+			persistSession(app.projectDir, {
+				...createFixtureSession({ subject, tenant }),
+				token: "verified",
+				issuer,
+			}),
+		signOut: () => rm(join(app.projectDir, ".hobo/session.json")),
+		run: async (...argv: string[]) => {
+			const { stdout } = await createComposedHoboCli({
+				yardRuntime: runtime,
+			}).run([...argv, "--json"], { cwd: app.projectDir });
+			return JSON.parse(stdout);
+		},
+		events: () =>
+			withLocalStore(app.projectDir, (store, id) =>
+				collectStream(store, `deployment:${id}`),
+			),
+		hidden: () => localDeploymentHidden(app.projectDir),
+	};
+}
+const ISSUER = "https://id.example.com";
+
+it("records the Linux account that starts approved containers signed out", async () => {
+	const app = await startedSignedOut();
+	expect(foldDeploymentOwnership(await app.events()).holder).toEqual(
+		operatingSystemAccount(),
+	);
+	await holdLocalDeployment(app.projectDir, false, true);
+	expect(await app.events()).toHaveLength(1);
+	expect(await app.hidden()).toBe(false);
+
+	vi.spyOn(process, "getuid").mockReturnValue(4_242);
+	expect(await app.hidden()).toBe(true);
+	await expect(
+		holdLocalDeployment(app.projectDir, false, true),
+	).rejects.toThrow("different principal");
+	await app.signIn("alice", "acme", ISSUER);
+	for (const command of [["up"], ["claim", "alice"]]) {
+		const refused = await app.run(...command);
+		expect(refused.status, command[0]).toBe("denied");
+		expect(JSON.stringify(refused)).not.toContain("signed out");
+	}
+	expect((await app.run("down")).code).toBe(
+		"HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED",
+	);
+	expect(await app.events()).toHaveLength(1);
+});
+
+it("moves a deployment started signed out to one hosted account", async () => {
+	const app = await startedSignedOut();
+	expect(await app.run("claim", "alice")).toMatchObject({
+		code: "HOBO_CLAIM_SIGN_IN_REQUIRED",
+	});
+	await app.signIn("alice", "acme", ISSUER);
+	expect(await app.admit("up")).toBe("denied");
+	for (const verb of ["up", "down"])
+		expect(await app.run(verb)).toMatchObject({
+			status: "denied",
+			remediation: [
+				expect.stringContaining("hobo claim <account>"),
+				expect.anything(),
+			],
+		});
+	expect((await app.run("claim", "bob")).code).toBe(
+		"HOBO_CLAIM_SIGN_IN_REQUIRED",
+	);
+	const receipt = await recordRunning(app);
+	await chmod(app.approval, 0o644);
+	expect((await app.run("claim", "alice")).code).toBe(
+		"HOBO_CLAIM_APPROVAL_REQUIRED",
+	);
+	await rm(receipt);
+	expect(await app.events()).toHaveLength(1);
+
+	expect((await app.run("claim", "alice")).status).toBe("claimed");
+	expect(await app.hidden()).toBe(false);
+	await holdLocalDeployment(app.projectDir, false, true);
+	expect((await app.run("claim", "alice")).status).toBe("already_claimed");
+	const claimed = await app.events();
+	expect(claimed).toHaveLength(2);
+
+	for (const [subject, tenant, issuer] of [
+		["alice", "other", ISSUER],
+		["alice", "acme", "https://other.example.com"],
+		["bob", "acme", ISSUER],
+	] as const) {
+		const who = `${subject} ${tenant} ${issuer}`;
+		await app.signIn(subject, tenant, issuer);
+		expect(await app.hidden(), who).toBe(true);
+		await expect(holdLocalDeployment(app.projectDir)).rejects.toThrow(
+			"different principal",
+		);
+		expect((await app.run("up")).code, who).toBe("HOBO_UP_DENIED");
+		expect((await app.run("down")).status, who).toBe("not_deployed");
+		expect((await app.run("claim", subject)).code, who).toBe(
+			"HOBO_CLAIM_DENIED",
+		);
+	}
+	await app.signOut();
+	expect(await app.hidden()).toBe(true);
+	expect((await app.run("claim", "alice")).code).toBe("HOBO_CLAIM_DENIED");
+	expect(await app.events()).toEqual(claimed);
+});
+
+it("never matches an account that was recorded without its identity across tenants", async () => {
+	const app = await fixture();
+	await persistSession(
+		app.projectDir,
+		createFixtureSession({ subject: "alice", tenant: "acme" }),
+	);
+	await holdLocalDeployment(app.projectDir);
+	await persistSession(app.projectDir, {
+		...createFixtureSession({ subject: "alice", tenant: "other" }),
+		token: "verified",
+		issuer: ISSUER,
+	});
+	expect(await localDeploymentHidden(app.projectDir)).toBe(true);
+	await expect(
+		holdLocalDeployment(app.projectDir, false, true),
+	).rejects.toThrow("different principal");
 });

@@ -123,8 +123,11 @@ import {
 } from "./owner-claim-token.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
+	claimStartedHere,
+	claimStartedHereRemediation,
 	LocalDeploymentOwnerError,
 	localDeploymentHidden,
+	localStarter,
 	otherTenantRemediation,
 	yardDeployStanding,
 } from "./project-ownership.js";
@@ -351,7 +354,9 @@ export function createBrokerAwareUpCommand(
 				const { ownershipStore } = deps;
 				if (target.kind === "local") {
 					if (await localDeploymentHidden(projectDir))
-						return refuseOtherOwner();
+						return (await localStarter(projectDir)) === "this-account"
+							? refuseSignedOutStart(claimStartedHereRemediation)
+							: refuseOtherOwner();
 					const standing =
 						yardUp && financialManifest && ownershipStore
 							? await yardDeployStanding(
@@ -362,14 +367,10 @@ export function createBrokerAwareUpCommand(
 							: "open";
 					if (standing === "other-owner") return refuseOtherOwner();
 					if (standing === "started-signed-out")
-						return {
-							...refuseOtherOwner(),
-							message: "hobo up: this deployment was started while signed out",
-							remediation: [
-								"Run `hobo claim <account>` with the account you signed in as to take it over.",
-								otherTenantRemediation,
-							],
-						};
+						return refuseSignedOutStart([
+							claimStartedHere,
+							otherTenantRemediation,
+						]);
 				}
 
 				// Local zero-config: prefer event-sourced Yard lane when runtime is wired
@@ -1216,6 +1217,14 @@ function refuseOtherOwner() {
 		message: "hobo up: deployment belongs to a different principal",
 		remediation: ["Sign in as its owner with `hobo login`."],
 		data: { command: "up" },
+	};
+}
+
+function refuseSignedOutStart(remediation: readonly string[]) {
+	return {
+		...refuseOtherOwner(),
+		message: "hobo up: this deployment was started while signed out",
+		remediation,
 	};
 }
 
