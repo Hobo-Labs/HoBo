@@ -15,8 +15,7 @@ const entries = docsSearchEntries(nav);
 		<div class="container">
 			<h1>Search the docs</h1>
 			<p class="hero-sub">
-				Titles and section labels from this site. No analytics. On GitHub Pages
-				this index ships with the static build.
+				Search by page title, section or path. Use several words to narrow the list.
 			</p>
 			<label class="docs-search-label" for="docs-search">
 				Find a page
@@ -25,8 +24,10 @@ const entries = docsSearchEntries(nav);
 					type="search"
 					placeholder="getting started, bindle, camp…"
 					autocomplete="off"
+					aria-controls="docs-search-results"
 				/>
 			</label>
+			<p id="docs-search-status" role="status"></p>
 			<ul id="docs-search-results" class="docs-search-results">
 				{
 					entries.map((entry) => (
@@ -42,23 +43,37 @@ const entries = docsSearchEntries(nav);
 </Base>
 
 <script>
+	import { docsSearchFilter } from "../lib/docs-search";
+
 	const input = document.getElementById("docs-search");
 	const results = document.getElementById("docs-search-results");
-	if (input instanceof HTMLInputElement && results) {
+	const status = document.getElementById("docs-search-status");
+	if (input instanceof HTMLInputElement && results && status) {
+		const items = results.querySelectorAll<HTMLLIElement>("li");
 		const apply = () => {
-			const q = input.value.trim().toLowerCase();
-			for (const item of results.querySelectorAll<HTMLLIElement>("li")) {
-				const hay = item.dataset.searchHay ?? "";
-				item.hidden = q.length > 0 && !hay.includes(q);
+			const matches = docsSearchFilter(input.value);
+			let count = 0;
+			for (const item of items) {
+				item.hidden = !matches(item.dataset.searchHay ?? "");
+				if (!item.hidden) count++;
 			}
+			status.textContent = count
+				? `${count} ${count === 1 ? "page" : "pages"}`
+				: "No pages found. Try fewer words or clear the search.";
 		};
-		const params = new URLSearchParams(window.location.search);
-		const initial = params.get("q");
-		if (initial) {
-			input.value = initial;
-		}
-		input.addEventListener("input", apply);
-		apply();
+		const restore = () => {
+			input.value = new URLSearchParams(location.search).get("q") ?? "";
+			apply();
+		};
+		input.addEventListener("input", () => {
+			apply();
+			const url = new URL(location.href);
+			if (input.value.trim()) url.searchParams.set("q", input.value.trim());
+			else url.searchParams.delete("q");
+			history.replaceState(history.state, "", url);
+		});
+		window.addEventListener("pageshow", restore);
+		restore();
 	}
 </script>
 
@@ -76,6 +91,7 @@ const entries = docsSearchEntries(nav);
 	}
 	.docs-search-label input {
 		font: inherit;
+		min-width: 0;
 		padding: 0.55rem 0.7rem;
 		border: 2px solid var(--ink);
 		box-shadow: 3px 3px 0 var(--ink);

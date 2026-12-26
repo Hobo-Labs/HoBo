@@ -6,6 +6,10 @@ import { refusalText, sharedStanding } from "./standing.js";
 
 export type SuppliedProvider = Readonly<{ id: string; organization?: string }>;
 
+export type DecisionId = (provider: string) => string;
+
+export const ownDecision: DecisionId = (provider) => provider;
+
 export type Governor = Readonly<{ id: string; name: string; catalog: Catalog }>;
 
 export type OwnEntry = PrivateEntry &
@@ -35,6 +39,7 @@ export function rulingOf(
 	governors: readonly Governor[],
 	shared: ReadonlySet<string>,
 	own: readonly OwnEntry[],
+	decisionId: DecisionId,
 ) {
 	return (supplied: SuppliedProvider, inUse: boolean): string | undefined => {
 		if (supplied.organization === undefined && shared.has(supplied.id)) {
@@ -42,7 +47,10 @@ export function rulingOf(
 				const refused = refusalText(
 					name,
 					supplied.id,
-					sharedStanding(catalog, { kind: "provider", id: supplied.id }),
+					sharedStanding(catalog, {
+						kind: "provider",
+						id: decisionId(supplied.id),
+					}),
 					inUse,
 				);
 				if (refused !== undefined) return refused;

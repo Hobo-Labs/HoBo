@@ -3363,6 +3363,15 @@ function createResolver(
 			);
 		}
 		const desired = parseJsonObject(JSON.stringify(request.desired));
+		if (
+			spec.productId === AWS_LAMBDA_PRODUCT_ID &&
+			Object.hasOwn(desired, "ownershipRef")
+		)
+			throw new ResolverError(
+				"RESOLVER_PRODUCT_UNSUPPORTED",
+				"Lambda does not accept desired.ownershipRef. Set request.owner instead.",
+				spec.productId,
+			);
 		const directivesOn = parseSettings(
 			desired,
 			{ ...COMMON_SETTINGS, ...spec.settings },
