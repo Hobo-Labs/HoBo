@@ -9,7 +9,10 @@ import {
 } from "@hobo/core/execution-evidence";
 import nod from "@hobo/example-nod/src/bindle.ts";
 import type { ModelDeclared } from "@hobo/example-nod/src/first-use.ts";
-import type { CatalogApp } from "@hobo/example-try-site/app-catalog.ts";
+import type {
+	CatalogApp,
+	CommunityApp,
+} from "@hobo/example-try-site/app-catalog.ts";
 import {
 	type Browser,
 	type BrowserContextOptions,
@@ -617,6 +620,26 @@ async function verifyAppDetails(browser: Browser, width: number) {
 				app.targets
 					.filter(({ id }) => listed.includes(id))
 					.every(({ id, deploy }) => ready.includes(id) === deploy),
+		);
+	}
+	for (const app of community) {
+		await page.goto(`${origin}/HoBo/examples/#${app.id}`);
+		await page.reload();
+		await page.locator(".guide-layout[aria-busy=false]").waitFor();
+		const story = page.locator(`[data-story="${app.id}"]`);
+		const details = story.locator("[data-app-details]");
+		await details.locator("> summary").focus();
+		await page.keyboard.press("Enter");
+		check(
+			`community app: ${app.id} says HoBo has not verified it and how to install it at ${width}px`,
+			(await story
+				.getByText("Not verified by HoBo", { exact: true })
+				.isVisible()) &&
+				(await details.getByText(app.commands.start).isVisible()) &&
+				(await page.locator("[data-run]").isHidden()) &&
+				(await page.evaluate(
+					() => document.documentElement.scrollWidth <= window.innerWidth,
+				)),
 		);
 	}
 	await page.clock.setFixedTime(Date.now() + 2 * LIVE_RUN_WINDOW_MS);
@@ -1555,7 +1578,8 @@ const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
 const catalogRes = await fetch(`${origin}/HoBo/examples/index.json`);
 check("catalog: /HoBo/examples/index.json responds", catalogRes.ok);
-const { apps: listedApps } = (await catalogRes.json()) as {
+const { apps: listedApps, community } = (await catalogRes.json()) as {
+	community: CommunityApp[];
 	apps: (CatalogApp & {
 		example?: { id: string; source: string; deployKind: string };
 	})[];
@@ -1570,6 +1594,7 @@ const picks = [
 	"gateway",
 	"sandbox",
 	...anchorsIn("interactive"),
+	...community.map(({ id }) => id),
 ];
 const catalog = listedApps.flatMap(({ example }) => example ?? []);
 for (const id of ["hello-world"]) {

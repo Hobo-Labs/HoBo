@@ -3,9 +3,14 @@ import {
 	readExecutionEvidence,
 } from "@hobo/core/execution-evidence-schemas";
 import type { JsonObject } from "@hobo/core/json";
+import { buildAppCatalog } from "@hobo/example-try-site/app-catalog.ts";
+import starter from "@hobo/example-try-site/community-starter/listing.json" with {
+	type: "json",
+};
 import { describe, expect, it } from "vitest";
 import {
 	backendFeatures,
+	communityFacts,
 	evidenceNote,
 	loadListings,
 	runNotes,
@@ -58,9 +63,6 @@ const tested = {
 const notes = (run?: JsonObject) =>
 	runNotes({
 		id: "browser",
-		name: "This browser",
-		offer: "Try it",
-		deploy: true,
 		evidence: readExecutionEvidence({
 			mode: "browser",
 			availability: "available",
@@ -124,10 +126,53 @@ it("describes an app the page can’t run and never lists it as runnable", async
 	expect(splitListings([first.app, undeployable])).toEqual({
 		runnable: [first],
 		described: [{ anchor: "elsewhere", app: undeployable }],
+		community: [],
 	});
 	expect(() => splitListings([deployable])).toThrow("#elsewhere");
 	const reserved = { ...undeployable, page: { ...page, anchor: "sandbox" } };
 	expect(() => splitListings([reserved])).toThrow("#sandbox");
+});
+
+const directory = "examples/try-site/community/my-app";
+const { community } = await buildAppCatalog(
+	[],
+	async () => undefined,
+	{ runs: [], digestSource: async () => "b".repeat(64) },
+	[
+		{
+			directory,
+			files: [`${directory}/listing.json`, `${directory}/app/index.html`],
+			refused: [],
+			text: JSON.stringify(starter),
+		},
+	],
+);
+const [contributed] = community;
+if (!contributed) throw new Error("The catalog dropped the starter.");
+
+it("tells people how to install and remove a community app", () => {
+	const facts = new Map(communityFacts(contributed));
+	expect(facts.get("Install it")).toEqual([
+		"pnpm hobo up --cwd 'examples/try-site/community/my-app/app'",
+	]);
+	expect(facts.get("Remove it")).toEqual([
+		"pnpm hobo down --cwd 'examples/try-site/community/my-app/app'",
+	]);
+	expect(facts.get("Health check")).toEqual(["This computer: / answers 200"]);
+	expect(facts.get("Where it runs")).toContainEqual({
+		text: "Test: Never run",
+	});
+});
+
+it("keeps community apps apart from HoBo's own", () => {
+	expect(splitListings([], [contributed])).toEqual({
+		runnable: [],
+		described: [],
+		community: [contributed],
+	});
+	expect(() => splitListings([], [{ ...contributed, id: "gateway" }])).toThrow(
+		"#gateway",
+	);
 });
 
 it("gives a working feature its run and a missing one its next step", () => {

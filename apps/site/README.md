@@ -738,6 +738,17 @@ Notes:
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
 
+## Community apps
+
+Apps in `examples/try-site/community` appear under **Community apps** in the
+same menu. The page shows how to install each one but never runs it. Each says
+**Not verified by HoBo**. The
+build stops if an app's ID is already used on the page. To add one, follow
+[Contribute an app](../../examples/README.md#contribute-an-app).
+
+`pnpm --filter @hobo/site examples:validate` checks these listings too, and
+names the file and field of each problem.
+
 ## Contributing a browser example
 
 Set a source's `meta.json` visibility to `private` or its `retired` flag to true to exclude it from the catalog before its code, topology or handlers are read.
