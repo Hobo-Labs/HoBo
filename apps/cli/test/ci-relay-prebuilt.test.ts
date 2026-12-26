@@ -260,7 +260,7 @@ async function stage(
 }
 
 describe("hobo ci deploy: stage on the preview node", () => {
-	it.each(["accepted", "declined", "unchanged", "untrusted"])(
+	it.each(["accepted", "declined", "unchanged", "untrusted", "foreign"])(
 		"requires verified private repair before staging (%s)",
 		async (mode) => {
 			const vercel = prebuiltVercel();
@@ -271,6 +271,7 @@ describe("hobo ci deploy: stage on the preview node", () => {
 			const infisical = pactBackedTransport(INFISICAL_PACT);
 			let writes = 0;
 			let prompts = 0;
+			let uncertain = 0;
 			let reads = 0;
 			const ran = await deploy([...PINNED, "--wait"], {
 				...steppingClock(),
@@ -296,6 +297,9 @@ describe("hobo ci deploy: stage on the preview node", () => {
 						read: async () => ({}),
 						write: async () => {},
 						runStoreWrite: async (op) => op(),
+						markUncertainWrite: () => {
+							uncertain++;
+						},
 					},
 					askForm: async (params) => {
 						prompts++;
@@ -326,7 +330,18 @@ describe("hobo ci deploy: stage on the preview node", () => {
 					)
 						return Response.json({ statusCode: 401 }, { status: 401 });
 					if ((init?.method ?? "GET") === "GET")
-						return Response.json({ statusCode: 404 }, { status: 404 });
+						return mode === "foreign"
+							? Response.json({
+									secret: {
+										secretKey: key,
+										secretValue: "<hidden-by-infisical>",
+										secretValueHidden: true,
+										version: 1,
+										type: "shared",
+										secretMetadata: [],
+									},
+								})
+							: Response.json({ statusCode: 404 }, { status: 404 });
 					writes++;
 					return Response.json({ secret: { secretKey: key, version: 1 } });
 				},
@@ -339,7 +354,7 @@ describe("hobo ci deploy: stage on the preview node", () => {
 				infisical.calls.filter(
 					(call) => call.path === "/api/v1/auth/token/revoke",
 				),
-			).toHaveLength(writes);
+			).toHaveLength(mode === "foreign" ? 1 : writes);
 			expect(infisical.countUnmatched()).toBe(0);
 			expect(infisical.fidelityViolations()).toEqual([]);
 			expect(JSON.stringify(ran.envelope)).not.toContain(value);
@@ -351,8 +366,13 @@ describe("hobo ci deploy: stage on the preview node", () => {
 			} else {
 				expect(ran.envelope).toMatchObject({
 					ok: false,
-					code: "HOBO_CI_RELAY_CONFIG_INCOMPLETE",
+					code:
+						mode === "foreign"
+							? "HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN"
+							: "HOBO_CI_RELAY_CONFIG_INCOMPLETE",
+					message: expect.stringContaining(key),
 				});
+				expect(uncertain).toBe(0);
 				expect(vercel.state.sent).toEqual([]);
 				expect(build.runs).toEqual([]);
 			}
