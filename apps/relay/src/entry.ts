@@ -28,6 +28,7 @@ import {
 	QueueHandoffError,
 	redeliverRefusedWakeup,
 } from "./queue-forwarding.js";
+import { createRelayHost, type HeldRelay } from "./relay-host.js";
 import {
 	encodeRelayQueueMessage,
 	parseRelayQueueMessage,
@@ -38,6 +39,7 @@ import {
 	createRelayRuntimeConfigLoader,
 	type RelayConfigGaps,
 	type RelayConfigSource,
+	type RelayRuntimeConfig,
 	RelayRuntimeConfigError,
 	type RelayRuntimeConfigLoader,
 	relayConfigSourceFromEnv,
@@ -195,58 +197,86 @@ export function buildCommit(
 	return /^[0-9a-f]{40}$/u.test(value) ? value : null;
 }
 
-let startup: Promise<StatelessRelay> | undefined;
-async function application(): Promise<StatelessRelay> {
-	if (startup) {
-		const running = startup;
-		const relay = await running;
-		const { kind, config } = configLoader();
-		if (kind === "bitwarden-oidc") return relay;
-		const loaded = await config.load().catch(() => undefined);
-		if (!loaded || relay.composedFor(loaded)) return relay;
-		if (startup === running) startup = undefined;
-	}
-	return start();
+async function composeRelay(): Promise<StatelessRelay> {
+	const { kind, binding, read, config } = configLoader();
+	const scoped = kind === "bitwarden-oidc" ? await config.load() : undefined;
+	return composeStatelessRelay({
+		env: process.env,
+		config: scoped
+			? { load: async () => scoped, invalidate: config.invalidate }
+			: config,
+		configService: kind,
+		configStaleSince: () => configStaleSince,
+		send,
+		...(kind === "infisical" && binding !== undefined
+			? {
+					ownerSignOut: {
+						read,
+						write: createInfisicalRelaySetupWriter(binding),
+					},
+				}
+			: undefined),
+	});
 }
 
-function start(): Promise<StatelessRelay> {
-	startup ??= Promise.resolve()
-		.then(async () => {
-			const { kind, binding, read, config } = configLoader();
-			const scoped =
-				kind === "bitwarden-oidc" ? await config.load() : undefined;
-			if (scoped) startup = undefined;
-			return composeStatelessRelay({
-				env: process.env,
-				config: scoped
-					? { load: async () => scoped, invalidate: config.invalidate }
-					: config,
-				configService: kind,
-				configStaleSince: () => configStaleSince,
-				send,
-				...(kind === "infisical" && binding !== undefined
-					? {
-							ownerSignOut: {
-								read,
-								write: createInfisicalRelaySetupWriter(binding),
-							},
-						}
-					: undefined),
-			});
-		})
-		.catch((error) => {
-			// Every request but /healthz answers 503 until this succeeds; say why.
-			reportRelayFailure(
-				"hobo_ci_relay_init_failed",
-				{ stage: "stateless" },
-				error instanceof Error ? error : undefined,
-			);
-			startup = undefined;
-			throw error instanceof Error
-				? new RelayStartError(relayStartState(error), relayStartGaps(error))
-				: new RelayStartError(RELAY_START_STATES.startFailed);
-		});
-	return startup;
+const HOST_FAILURE_EVENTS = Object.freeze({
+	stateless: "hobo_ci_relay_init_failed",
+	replace: "hobo_ci_relay_replace_failed",
+	close: "hobo_ci_relay_close_failed",
+} as const);
+
+const relayHost = createRelayHost<StatelessRelay, RelayRuntimeConfig>({
+	compose: composeRelay,
+	load: () => configLoader().config.load(),
+	composedFor: (relay, config) => relay.composedFor(config),
+	close: (relay) => relay.close(),
+	nowMs: () => Date.now(),
+	onFailure: (stage, error) =>
+		reportRelayFailure(HOST_FAILURE_EVENTS[stage], { stage }, error),
+});
+
+async function holdRelay(): Promise<HeldRelay<StatelessRelay>> {
+	try {
+		if (scopedConfig())
+			return { relay: await composeScopedRelay(), release: () => undefined };
+		return await relayHost.hold();
+	} catch (error) {
+		throw error instanceof Error
+			? new RelayStartError(relayStartState(error), relayStartGaps(error))
+			: new RelayStartError(RELAY_START_STATES.startFailed);
+	}
+}
+
+function scopedConfig(): boolean {
+	try {
+		return configLoader().kind === "bitwarden-oidc";
+	} catch {
+		return false;
+	}
+}
+
+async function composeScopedRelay(): Promise<StatelessRelay> {
+	try {
+		return await composeRelay();
+	} catch (error) {
+		reportRelayFailure(
+			HOST_FAILURE_EVENTS.stateless,
+			{ stage: "stateless" },
+			error instanceof Error ? error : undefined,
+		);
+		throw error;
+	}
+}
+
+async function withRelay<Result>(
+	use: (relay: StatelessRelay) => Promise<Result>,
+): Promise<Result> {
+	const { relay, release } = await holdRelay();
+	try {
+		return await use(relay);
+	} finally {
+		release();
+	}
 }
 
 export type RelaySetupHost = Readonly<{
@@ -295,7 +325,7 @@ function relaySetup(): RelaySetupHost | undefined {
 		}
 		setupMcp = createRelaySetupMcp({
 			publicOrigin: origin,
-			gaps: () => relaySetupGaps(application),
+			gaps: () => relaySetupGaps(() => withRelay(async () => undefined)),
 			entries: RELAY_SETUP_ENTRIES,
 			accept: acceptRelaySetupValue,
 			write:
@@ -317,6 +347,7 @@ export function createHttpEntry(
 	load: () => Promise<{
 		origin: string;
 		handle: (request: Request) => Promise<Response>;
+		release?: () => void;
 	}>,
 	options: Readonly<{
 		commit?: string | null;
@@ -339,11 +370,15 @@ export function createHttpEntry(
 		}
 		try {
 			const app = await load();
-			await createNodeRelayHandler({
-				origin: app.origin,
-				handle: app.handle,
-				streams: streamsBody,
-			})(request, response);
+			try {
+				await createNodeRelayHandler({
+					origin: app.origin,
+					handle: app.handle,
+					streams: streamsBody,
+				})(request, response);
+			} finally {
+				app.release?.();
+			}
 		} catch (error) {
 			if (response.headersSent) {
 				response.end();
@@ -397,7 +432,12 @@ export function createHttpEntry(
 		}
 	};
 }
-export const http = createHttpEntry(application, {
+async function heldApplication() {
+	const { relay, release } = await holdRelay();
+	return { origin: relay.origin, handle: relay.handle, release };
+}
+
+export const http = createHttpEntry(heldApplication, {
 	commit: buildCommit(process.env),
 	setup: relaySetup,
 });
@@ -452,7 +492,7 @@ export const retryQueueWakeup: RetryHandler = (error, metadata) => {
 
 async function handOver(parsed: RelayQueueMessage): Promise<void> {
 	if (process.env.VERCEL_ENV !== "production") {
-		await (await application()).run(parsed);
+		await withRelay((relay) => relay.run(parsed));
 		return;
 	}
 	const config = await configLoader().config.load();

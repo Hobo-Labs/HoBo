@@ -1,6 +1,10 @@
 import { create, type JsonValue } from "@bufbuild/protobuf";
 import { JobSchema, LeaseSchema } from "@hobo/ci-core";
-import { describe, expect, it } from "vitest";
+import {
+	CI_PLAN_PATH,
+	createCiPlanEndpoint,
+} from "@hobo/ci-core/plan-endpoint";
+import { describe, expect, it, vi } from "vitest";
 import { createQueueHandoffHandler } from "../src/queue-forwarding.js";
 import {
 	createLeaseStepScheduler,
@@ -100,6 +104,51 @@ describe("the stateless relay's queue messages", () => {
 			}),
 		).rejects.toThrow(RelayQueueMessageError);
 		expect(sent).toHaveLength(1);
+	});
+
+	it("queues usage for exactly the resources the plan host accepts", async () => {
+		const token = "t".repeat(43);
+		const endpoint = createCiPlanEndpoint({
+			token,
+			onFailure: () => undefined,
+			plan: {
+				admission: {
+					admit: async () => {
+						throw new Error("not asked");
+					},
+					release: async () => true,
+				},
+				metering: { sinkId: "memory", emit: () => undefined },
+			},
+		});
+		const send = vi.fn<RelayQueueSend>(async () => undefined);
+		const answers = [201, 1000, 1001].map(async (length) => {
+			const settlement = {
+				tenantId: "hobo-labs",
+				admissionKey: `ci:${LEASE}`,
+				run: LEASE,
+				resource: "r".repeat(length),
+				completedAt: "2026-11-11T12:00:00.000Z",
+				computeSeconds: 60,
+				egressGb: 0,
+			};
+			const { status } = await endpoint({
+				method: "POST",
+				path: `${CI_PLAN_PATH}/settle`,
+				authorization: `Bearer ${token}`,
+				body: JSON.stringify(settlement),
+			});
+			const queued = await sendPlanUsage(send, { settlement, resend: 0 }).then(
+				() => true,
+				() => false,
+			);
+			return { status, queued };
+		});
+		expect(await Promise.all(answers)).toEqual([
+			{ status: 200, queued: true },
+			{ status: 200, queued: true },
+			{ status: 400, queued: false },
+		]);
 	});
 
 	it("accepts repair ticks and refuses delivery IDs without an envelope", () => {

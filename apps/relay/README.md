@@ -272,7 +272,10 @@ the workspace, the command can use `vercel` on `PATH`.
   the deployment to restore by hand). Vercel rollback has no conditional
   current-target input, so an external promotion between the pre-rollback
   check and the rollback cannot be prevented; the result reports the observed
-  outcome and requires manual recovery when it is not `rolled-back`.
+  outcome and requires manual recovery when it is not `rolled-back`. A build
+  from before account plans does not start while `HOBO_CI_PLAN_ORIGIN` or
+  `HOBO_CI_PLAN_TOKEN` is set: remove both before rolling back to one
+  ([Account plans](#account-plans)).
 
 The pipeline is delivery-as-code beside the Yard,
 [`deploy/delivery.ts`](deploy/delivery.ts) (`hobo cd pipeline apply --file
@@ -655,7 +658,10 @@ HoBo at that origin about each account's plan
 the reservations and the usage. With neither entry the relay asks nobody and
 admits jobs as before. With only one it does not start, and `/readyz` names the
 other under `missing`. A running instance reads the entries again within a
-minute and composes the relay anew when either changed.
+minute and composes the relay anew when either changed. The old relay serves
+until the new one is ready and closes after its last request. If the new one
+cannot start, the relay reports `hobo_ci_relay_replace_failed`, keeps serving the
+old one, with the old settings, and tries again after a minute.
 
 - **Before a job** the relay asks the host to reserve the job's largest
   possible usage. It waits at most 5 seconds. If the host refuses, or does not
@@ -683,9 +689,19 @@ minute and composes the relay anew when either changed.
   record and its idempotency key, so the queue's 24-hour dedupe window does not
   drop it. The consumer does this itself, so it also covers a production relay
   that cannot start.
+- **Turning it on.** Deploy a build that knows the entries and let its
+  production verification pass, then add both. Older builds refuse them.
 - **Removing the entries** while usage is queued keeps it queued. It is
-  delivered once both entries are back. Jobs that end while the entries are
-  gone are not billed.
+  delivered once both entries are back. A job that still runs when they are
+  removed is not billed, and the host keeps its reservation, which counts
+  against the account's plan for the rest of the period: a lease does not record
+  that a plan admitted it. So first switch off the accounts' offers
+  (`"enabled": false` in `HOBO_CI_CONFIG_JSON`), let the running jobs finish, then
+  remove both entries and switch the offers back on.
+- **Rolling back** to a build from before account plans: remove both entries
+  first, in the order above. Such a build refuses the unknown entries, so it does
+  not start while either is set, and HoBo's own rollback after a failed
+  verification does not remove them.
 
 Two cases can still lose usage. An instance that has not yet read newly added
 entries (up to a minute, longer while the config service does not answer) retires

@@ -48,7 +48,7 @@ package vercel
 	tenantId:       string & =~"^[^\\p{Cc}\\p{Z}]([^\\p{Cc}]{0,198}[^\\p{Cc}\\p{Z}])?$"
 	admissionKey:   string & =~"^ci:[!-~]{1,180}$"
 	run:            string & =~"^[^\\p{Cc}]{1,200}$"
-	resource:       string & =~"^[^\\p{Cc}]{1,200}$"
+	resource:       string & =~"^[^\\p{Cc}]{1,1000}$"
 	completedAt:    string & =~"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?Z$"
 	computeSeconds: number & >=0 & <1000000000000000000
 	egressGb:       number & >=0 & <1000000000000000000

@@ -57,6 +57,9 @@ const composed: ComposedRelay[] = [];
 const relay = {
 	fail: true,
 	composed,
+	attempts: 0,
+	closed: [] as number[],
+	answer: async (path: string) => `relay ${path}`,
 	run: vi.fn(async () => undefined),
 };
 vi.spyOn(composition, "composeStatelessRelay").mockImplementation(
@@ -69,17 +72,22 @@ vi.spyOn(composition, "composeStatelessRelay").mockImplementation(
 				nowMs: Date.now,
 				send: options.send,
 			});
+			relay.attempts += 1;
 			if (relay.fail) throw new Error("cache binding refused");
 			relay.composed.push({
 				send: options.send,
 				configStaleSince: () => options.configStaleSince?.(),
 			});
+			const number = relay.composed.length;
 			return {
 				origin: "https://relay.example.test",
 				handle: async (request: Request) =>
-					new Response(`relay ${new URL(request.url).pathname}`),
+					new Response(await relay.answer(new URL(request.url).pathname)),
 				run: relay.run,
 				composedFor,
+				close: async () => {
+					relay.closed.push(number);
+				},
 			};
 		}),
 );
@@ -229,6 +237,79 @@ describe("the relay entry", () => {
 		config.plan = {};
 		expect(await ask()).toBe(before + 3);
 		expect(await ask()).toBe(before + 3);
+	});
+
+	it("keeps serving the old relay when its replacement cannot start, and asks again only after a minute", async () => {
+		const ask = async () => (await fetch(`${base}/v1/anything`)).status;
+		await ask();
+		const { attempts } = relay;
+		const composedBefore = relay.composed.length;
+		const closedBefore = relay.closed.length;
+		const start = Date.now();
+		const now = vi.spyOn(Date, "now").mockReturnValue(start);
+		const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		config.plan = {
+			HOBO_CI_PLAN_ORIGIN: "https://plan.example.test",
+			HOBO_CI_PLAN_TOKEN: "r".repeat(43),
+		};
+		relay.fail = true;
+		try {
+			expect([await ask(), await ask(), await ask()]).toEqual([200, 200, 200]);
+			expect(relay.attempts).toBe(attempts + 1);
+			expect(log).toHaveBeenCalledWith(
+				expect.stringContaining("hobo_ci_relay_replace_failed"),
+			);
+			expect(relay.closed).toHaveLength(closedBefore);
+			relay.fail = false;
+			now.mockReturnValue(start + 60_000);
+			expect(await ask()).toBe(200);
+			expect(relay.composed).toHaveLength(composedBefore + 1);
+			expect(relay.closed).toEqual([
+				...relay.closed.slice(0, closedBefore),
+				composedBefore,
+			]);
+		} finally {
+			relay.fail = false;
+			now.mockRestore();
+			log.mockRestore();
+			config.plan = {};
+		}
+	});
+
+	it("closes a replaced relay once, after its last request has finished", async () => {
+		await fetch(`${base}/v1/anything`);
+		const old = relay.composed.length;
+		const { answer } = relay;
+		const reached = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<string>();
+		relay.answer = async (path) => {
+			if (path !== "/v1/slow") return answer(path);
+			reached.resolve();
+			return finish.promise;
+		};
+		try {
+			const slow = fetch(`${base}/v1/slow`);
+			await reached.promise;
+			config.plan = {
+				HOBO_CI_PLAN_ORIGIN: "https://plan.example.test",
+				HOBO_CI_PLAN_TOKEN: "s".repeat(43),
+			};
+			await Promise.all([
+				fetch(`${base}/v1/anything`),
+				fetch(`${base}/v1/anything`),
+			]);
+			expect(relay.composed).toHaveLength(old + 1);
+			expect(relay.closed).not.toContain(old);
+			finish.resolve("slow answer");
+			expect(await (await slow).text()).toBe("slow answer");
+			await vi.waitFor(() => expect(relay.closed).toContain(old));
+			await fetch(`${base}/v1/anything`);
+			expect(relay.closed.filter((number) => number === old)).toHaveLength(1);
+			expect(relay.closed).not.toContain(old + 1);
+		} finally {
+			relay.answer = answer;
+			config.plan = {};
+		}
 	});
 
 	it("sends plan usage again before it expires, and keeps the old copy until that succeeds", async () => {
