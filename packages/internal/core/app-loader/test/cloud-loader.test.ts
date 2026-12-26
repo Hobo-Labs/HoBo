@@ -489,6 +489,18 @@ describe("compileProjectManifest", () => {
 		expect(compiled({ SIGN_IN: "off" }).manifestHash).not.toBe(manifestHash);
 	});
 
+	it("tells one external endpoint from another by the manifest hash", () => {
+		const hashOf = (http: string) =>
+			collectBindleManifest(
+				targetFromBindleDefinition(
+					bindle("shop", (b) => ({
+						model: b.external({ endpoints: { http } }),
+					})),
+				),
+			).manifestHash;
+		expect(hashOf("https://a.example")).not.toBe(hashOf("https://b.example"));
+	});
+
 	it("returns null rather than throwing when collection fails", async () => {
 		// The `catch` around the fold. A definition that loads but cannot be
 		// collected — an unsupported kind, a name the collector rejects — falls

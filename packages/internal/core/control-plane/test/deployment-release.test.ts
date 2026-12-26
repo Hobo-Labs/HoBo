@@ -238,7 +238,7 @@ it.each([
 	},
 );
 
-it("keeps an install on its own bundle when an update to it fails", async () => {
+it("lets an install return to every bundle it was admitted for", async () => {
 	const h = host();
 	const changed = application(
 		{ dependency, release: { application: "sample", modelSignIn: "local" } },
@@ -277,9 +277,33 @@ it("keeps an install on its own bundle when an update to it fails", async () => 
 	await h.stop();
 	expect(await refused(changed)).toEqual([]);
 	await update.withdraw();
-	await update.withdraw();
 	expect(await refused(sample)).toEqual([]);
-	expect(await refused(changed)).toEqual(["stopped"]);
+	expect(await refused(application({ dependency }, "queue"))).toContain(
+		"stopped",
+	);
+	expect(await releaseStatuses(h.store, now)).toMatchObject([
+		{ activeInstalls: 1 },
+	]);
+});
+
+it("frees the place of a first install that is held, retried and refused", async () => {
+	const h = host();
+	await h.publish();
+	const request = {
+		tenant: "a",
+		deploymentId: "a-app",
+		history: [],
+		serving: false,
+		nowMs: now,
+		providers: async () => ["self"],
+		bindle: sample,
+	};
+	await admitRelease(h.store, request);
+	const retried = await admitRelease(h.store, request);
+	await retried.withdraw();
+	expect(await releaseStatuses(h.store, now)).toMatchObject([
+		{ activeInstalls: 0 },
+	]);
 });
 
 it("does not count an admission whose deployment ID another tenant holds", async () => {

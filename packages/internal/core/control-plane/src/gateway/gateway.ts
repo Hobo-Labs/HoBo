@@ -358,8 +358,7 @@ async function admitDeployment(
 			);
 	};
 	const vacate = async () => {
-		await releaseQuota();
-		await withdraw();
+		await releaseQuota().finally(withdraw);
 	};
 	if (latest !== undefined && sameInput) {
 		const completed = prior
@@ -444,7 +443,6 @@ async function admitDeployment(
 			},
 		)
 		.catch(async (error: Error) => {
-			if (error instanceof DeploymentHistoryMovedError) await withdraw();
 			if (
 				error instanceof DeploymentHistoryMovedError &&
 				deps.tenantQuota &&
