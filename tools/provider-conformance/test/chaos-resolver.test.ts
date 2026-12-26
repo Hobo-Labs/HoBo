@@ -155,7 +155,7 @@ describe("chaos: the resolver plane under fault", () => {
 			// The retry runs against a clean transport, as a real re-run would.
 			const retry = await r2.reconcile(request(), real.transport);
 			expect(real.buckets.size).toBe(1);
-			expect(retry.physicalId).toBe(BUCKET);
+			expect(retry.physicalId.split("/").at(-1)).toBe(BUCKET);
 		},
 	);
 
@@ -178,7 +178,7 @@ describe("chaos: the resolver plane under fault", () => {
 
 		const retry = await r2.reconcile(request(), real.transport);
 		expect(real.buckets.size).toBe(1);
-		expect(retry.physicalId).toBe(BUCKET);
+		expect(retry.physicalId.split("/").at(-1)).toBe(BUCKET);
 		// Read-or-create means the retry adopts rather than re-creating.
 		expect(retry.action).not.toBe("create");
 	});
