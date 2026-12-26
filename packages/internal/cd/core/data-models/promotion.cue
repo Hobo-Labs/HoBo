@@ -104,6 +104,11 @@ import "strings"
 	node?:        #Id
 }
 
+#PromotionAbortRequest: {
+	promotionId!: #PromotionId
+	reason!:      string & =~"\\S" & strings.MaxRunes(1024)
+}
+
 // `saga.Started` on a promotion stream: the name carries the Delta intent.
 #PromotionSagaStarted: {
 	sagaId:      =~"^cd\\.promotion:(promo|rollback|preview)_[0-9a-f]{24}$"
@@ -114,7 +119,7 @@ import "strings"
 #StepName:
 	"resolved" | "gated" | "awaiting-window" | "approval-requested" |
 		"approved" | "approval-denied" | "before-apply" | "expanded" | "applied" |
-		"rollout" | "converged" | "after-converged" | "verification" | "qualified" |
+		"rollout-planned" | "rollout" | "converged" | "after-converged" | "verification" | "qualified" |
 		"after-qualified" | "contracted" | "failed" | "compensated"
 
 #PromotionSagaStep: #PromotionProgressStep | #RollbackExecutionClaimStep
@@ -142,7 +147,7 @@ import "strings"
 
 #PromotionProgressStep: {
 	sagaId:      =~"^cd\\.promotion:(promo|rollback|preview)_[0-9a-f]{24}$"
-	step:        =~"^[A-Za-z0-9][A-Za-z0-9._/-]*\\|(resolved|gated|awaiting-window|approval-requested|approved|approval-denied|before-apply|expanded|applied|rollout|converged|after-converged|verification|qualified|after-qualified|contracted|failed|compensated)$"
+	step:        =~"^[A-Za-z0-9][A-Za-z0-9._/-]*\\|(resolved|gated|awaiting-window|approval-requested|approved|approval-denied|before-apply|expanded|applied|rollout-planned|rollout|converged|after-converged|verification|qualified|after-qualified|contracted|failed|compensated)$"
 	emittedType: string & strings.MaxRunes(1024)
 }
 
