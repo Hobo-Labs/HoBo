@@ -2,8 +2,17 @@
 set -euo pipefail
 bash scripts/ci/lanes/ci-deps-image.scope.sh || exit $?
 
+recipe_changed=false
+if [ -n "${CI_BASE:-}" ] && ! git diff --quiet "$CI_BASE" HEAD -- \
+  packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps \
+  scripts/ci/deps-layer-buckets.mts \
+  scripts/ci/lanes/ci-deps-image.sh; then
+  recipe_changed=true
+fi
+
 key="$(node --no-warnings scripts/ci/deps-key.mts)"
 actual="$(docker image inspect hobo-ci-deps:local --format '{{ index .Config.Labels "hobo.ci.deps-key" }}' 2>/dev/null || true)"
+if [ "$recipe_changed" = true ]; then actual=""; fi
 if [ "$actual" = "$key" ]; then
   echo "hobo-ci-deps:local already carries deps key ${key}"
   exit 0
@@ -12,7 +21,9 @@ fi
 candidate="hobo-ci-deps:${key}"
 remote="ghcr.io/${GITHUB_REPOSITORY,,}/hobo-ci-deps:${key}"
 source=build
-if docker image inspect "$candidate" >/dev/null 2>&1; then
+if [ "$recipe_changed" = true ]; then
+  echo "the deps image recipe changed; building it even if its key is published"
+elif docker image inspect "$candidate" >/dev/null 2>&1; then
   source=local
 elif docker manifest inspect "$remote" >/dev/null 2>&1; then
   docker pull "$remote"

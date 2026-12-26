@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import fc from "fast-check";
+import { scheduleSignalFindings } from "../checks/lint-actions.ts";
 import type { Http, JsonValue } from "../ci/ci-health.mts";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import {
@@ -9,12 +10,16 @@ import {
 	dispatchedWorkflows,
 	isManualOnly,
 	laneState,
+	MAX_NIGHTLY_PASS_AGE_DAYS,
 	MAX_PASS_AGE_DAYS,
+	MAX_WEEKLY_PASS_AGE_DAYS,
 	type ManualCheck,
 	manualChecks,
 	manualLanesVerdict,
 	type Outcome,
 	readManualLanes,
+	readWorkflows,
+	scheduledChecks,
 } from "../ci/manual-lanes.mts";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
@@ -187,6 +192,114 @@ describe("which lanes are manual-only and what dispatches them", () => {
 				() => dispatchedLane({ id: "new-lane", from }, readWorkflow),
 				/new-lane runs only on manual dispatch, but no workflow can dispatch it/,
 			);
+	});
+});
+
+describe("which workflows the scheduled signal reports", () => {
+	const PATH = ".github/workflows/any.yml";
+	const scheduled = (crons: readonly string[], others = "") =>
+		`name: Any\non:\n  schedule:\n${crons.map((cron) => `    - cron: "${cron}"\n`).join("")}${others}\npermissions:\n  contents: read\n`;
+	const DISPATCH = "  workflow_dispatch:\n";
+	const scheduleOf = (text: string) =>
+		scheduledChecks({ [PATH]: text })[0]?.schedule;
+
+	it("leaves no scheduled workflow of this repository without one", () => {
+		const workflows = new Map(
+			Object.entries(readWorkflows()).map(([path, text]) => [
+				path.split("/").at(-1) ?? "",
+				text,
+			]),
+		);
+		assert.deepEqual(scheduleSignalFindings(workflows), []);
+		const coverageOnly = (texts: Readonly<Record<string, string>>) =>
+			scheduledChecks(texts).filter(({ id }) => id === "coverage-nightly.yml");
+		const unreported = scheduleSignalFindings(workflows, coverageOnly).map(
+			(finding) => finding.split(":")[0],
+		);
+		for (const file of [
+			"fuzz-nightly.yml",
+			"native-supervisor.yml",
+			"release-hobo.yml",
+			"stage-gate-s0.yml",
+		])
+			assert.ok(unreported.includes(file), file);
+		assert.ok(!unreported.includes("coverage-nightly.yml"));
+	});
+
+	it("refuses a schedule the monitor cannot read", () => {
+		const flow = "on: { schedule: [{ cron: '1 2 * * *' }] }\njobs: {}\n";
+		const spread =
+			"on:\n  schedule:\n    -\n      cron: '1 2 * * *'\njobs: {}\n";
+		for (const [text, reason] of [
+			[flow, /list its events as keys/u],
+			[spread, /list its times as/u],
+			[scheduled(["1 2 1 * *"]), /daily and weekly schedules only/u],
+			[scheduled(["1 2 * 6 *"]), /daily and weekly schedules only/u],
+		] as const) {
+			const [finding = ""] = scheduleSignalFindings(
+				new Map([["any.yml", text]]),
+			);
+			assert.match(finding, /^any\.yml: runs on a schedule, but no CI health/u);
+			assert.match(finding, reason);
+		}
+		assert.deepEqual(
+			scheduleSignalFindings(new Map([["any.yml", scheduled(["1 2 * * *"])]])),
+			[],
+		);
+	});
+
+	it("allows a weekly schedule longer than a daily one, and takes the shortest of several", () => {
+		const limit = (...crons: readonly string[]) =>
+			scheduleOf(scheduled(crons))?.maxPassAgeDays;
+		assert.equal(limit("1 2 * * *"), MAX_NIGHTLY_PASS_AGE_DAYS);
+		assert.equal(limit("*/5 * * * *"), MAX_NIGHTLY_PASS_AGE_DAYS);
+		assert.equal(limit("1 2 * * 1"), MAX_WEEKLY_PASS_AGE_DAYS);
+		assert.equal(limit("1 2 * * 1", "1 2 * * *"), MAX_NIGHTLY_PASS_AGE_DAYS);
+	});
+
+	it("counts a dispatched run only when it can do nothing a scheduled one does not", async () => {
+		const inputs = "    inputs:\n      dry-run:\n        default: true\n";
+		for (const [others, expected] of [
+			[DISPATCH, "passed"],
+			["", "red"],
+			[`${DISPATCH}${inputs}`, "red"],
+			[`  push:\n    branches: [main]\n${DISPATCH}`, "red"],
+		] as const) {
+			const checks = scheduledChecks({
+				[PATH]: scheduled(["1 2 * * *"], others),
+			});
+			const run = (daysAgo: number, conclusion: string) => ({
+				id: daysAgo,
+				conclusion,
+				head_sha: "a".repeat(40),
+				updated_at: outcome(daysAgo, true).at,
+				html_url: `https://example.test/${daysAgo}`,
+			});
+			const http: Http = {
+				token: "",
+				requests: () => 0,
+				allowance: () => undefined,
+				raw: () => Promise.reject(new Error("unused")),
+				github: (path) =>
+					Promise.resolve({
+						workflow_runs: [
+							...(path.includes("event=schedule") ? [] : [run(0, "success")]),
+							run(1, "failure"),
+							run(2, "success"),
+						],
+					}),
+			};
+			const read = await readManualLanes(http, "o/r", checks, NOW);
+			assert.deepEqual(
+				read.map(({ state }) => state.kind),
+				[expected],
+			);
+			if (expected === "red")
+				assert.match(
+					manualLanesVerdict(read, NOW, "scheduled").evidence[0] ?? "",
+					/Only a scheduled run that passes clears it$/u,
+				);
+		}
 	});
 });
 

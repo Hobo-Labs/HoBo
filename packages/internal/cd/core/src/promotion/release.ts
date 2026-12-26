@@ -11,6 +11,7 @@ import {
 	RolloutStrategy,
 	SetOrigin,
 	type SetRecord,
+	TaskDefinitionRecordSchema,
 } from "../_generated/cd_pb.js";
 import {
 	checkReleaseObservation,
@@ -79,6 +80,11 @@ export function releaseNodeHash(
 		bindle: pipeline.bindle,
 		subject: pipeline.subject,
 		node: body(PipelineNodeRecordSchema, node),
+		...(node.hooks.some((hook) => hook.task !== "") && {
+			tasks: pipeline.tasks.map((task) =>
+				body(TaskDefinitionRecordSchema, task),
+			),
+		}),
 	});
 }
 export function releasePlanHash({ resolved, delta }: Prepared) {
@@ -383,9 +389,11 @@ export async function deliverArtifactRelease(
 		const stream = await readStream(d.store, CD_STREAMS.promotion(id));
 		if (stream.some((e) => e.tenant !== d.tenant))
 			return hold("invalid-journal");
-		const applied = foldPromotion(id, stream)
-			?.camps.get(target)
-			?.steps.get(STEP.applied)?.handle;
+		const steps = foldPromotion(id, stream)?.camps.get(target)?.steps;
+		const applied = steps?.get(STEP.applied)?.handle;
+		const compensating =
+			steps?.has(STEP.failed) === true &&
+			promotion.state < PromotionState.ROLLED_BACK;
 		if (!applied && !restoring && promotion.state >= PromotionState.ROLLED_BACK)
 			return receipt("canary-not-applied");
 		const ours = candidate(current, r, applied);
@@ -393,6 +401,7 @@ export async function deliverArtifactRelease(
 			applied &&
 			!ours &&
 			!restoring &&
+			!compensating &&
 			promotion.state < PromotionState.ROLLED_BACK
 		)
 			return hold("superseded");
@@ -414,6 +423,7 @@ export async function deliverArtifactRelease(
 			return receipt("restored", prior.digest);
 		if (
 			!restoring &&
+			!compensating &&
 			ours &&
 			(promotion.state >= PromotionState.ROLLED_BACK || elapsed >= p.waitMs / 2)
 		) {
@@ -442,10 +452,10 @@ export async function deliverArtifactRelease(
 		}
 		if (ctx.now() >= deadline || ctx.signal?.aborted)
 			return receipt("route-unverified");
-		if (!restoring && elapsed >= p.waitMs / 2 && !ours)
+		if (!restoring && !compensating && elapsed >= p.waitMs / 2 && !ours)
 			return receipt("canary-not-applied");
 		if (!restoring && promotion.state < PromotionState.PROMOTED) {
-			if (!ours) {
+			if (!ours && !compensating) {
 				const fresh = await evaluate(d, p, r.stage, ctx);
 				if (fresh.state === "held" || identity(fresh.review).id !== id)
 					return hold("unapproved-drift");
@@ -459,9 +469,10 @@ export async function deliverArtifactRelease(
 			}
 			promotion = next;
 		}
-		const wakeAt = restoring
-			? deadline
-			: Math.min(deadline, start + Math.ceil(p.waitMs / 2));
+		const wakeAt =
+			restoring || compensating
+				? deadline
+				: Math.min(deadline, start + Math.ceil(p.waitMs / 2));
 		if (!(await pause(wakeAt))) return receipt("clock-stalled");
 	}
 }

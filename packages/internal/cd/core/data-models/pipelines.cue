@@ -18,6 +18,7 @@ import (
 #Slug:      =~"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
 #Timestamp: =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
 #Text:      string & !="" & strings.MaxRunes(1024)
+#HookRef:   #Text & =~"\\S"
 #UInt64:    =~"^[0-9]+$"
 #Percent:   int & >=0 & <=100
 
@@ -29,13 +30,101 @@ import (
 #DepartureAction: "DEPARTURE_ACTION_UNSPECIFIED" | "DEPARTURE_ACTION_DELETE" | "DEPARTURE_ACTION_ORPHAN" | "DEPARTURE_ACTION_ORPHAN_DATA"
 #PurgeMode:       "PURGE_MODE_UNSPECIFIED" | "PURGE_MODE_GRACEFUL" | "PURGE_MODE_NEVER" | "PURGE_MODE_IMMEDIATE"
 
-#HookKind:  "HOOK_KIND_RUNBOOK" | "HOOK_KIND_NOTIFY" | "HOOK_KIND_SUITE"
+#HookKind:  "HOOK_KIND_RUNBOOK" | "HOOK_KIND_NOTIFY" | "HOOK_KIND_SUITE" | "HOOK_KIND_ACTION"
 #HookPoint: "HOOK_POINT_BEFORE_APPLY" | "HOOK_POINT_AFTER_CONVERGED" | "HOOK_POINT_AFTER_QUALIFIED" | "HOOK_POINT_ON_FAILURE"
 
+#TaskInputName: =~"^[a-z][A-Za-z0-9]{0,62}$"
+#TaskDelayMs:   =~"^(0|[1-9][0-9]{0,8})$"
+#TaskWaitMs:    =~"^[1-9][0-9]{0,8}$"
+#TaskAttempts:  int & >=1 & <=10
+#TaskText:      strings.MaxRunes(1024)
+#TaskInteger:   =~"^(0|-?[1-9][0-9]{0,17})$"
+
+#TaskValueRecord: {text: #TaskText} | {integer: #TaskInteger} | {flag: bool}
+
+#TaskArgumentRecord: {
+	name:  #TaskInputName
+	value: #TaskValueRecord
+}
+
 #HookRecord: {
-	kind:  #HookKind
+	kind:  "HOOK_KIND_RUNBOOK" | "HOOK_KIND_NOTIFY" | "HOOK_KIND_SUITE"
 	point: #HookPoint
-	ref:   #Text
+	ref:   #HookRef
+} | {
+	point:   "HOOK_POINT_BEFORE_APPLY" | "HOOK_POINT_AFTER_CONVERGED" | "HOOK_POINT_AFTER_QUALIFIED"
+	task:    #Slug
+	inputs?: [...#TaskArgumentRecord]
+}
+
+#TaskInputType: "TASK_INPUT_TYPE_TEXT" | "TASK_INPUT_TYPE_INTEGER" | "TASK_INPUT_TYPE_FLAG"
+
+#TaskInputRecord: {
+	name!:         #TaskInputName
+	type!:         "TASK_INPUT_TYPE_TEXT"
+	defaultValue?: {text!: #TaskText}
+} | {
+	name!:         #TaskInputName
+	type!:         "TASK_INPUT_TYPE_INTEGER"
+	defaultValue?: {integer!: #TaskInteger}
+} | {
+	name!:         #TaskInputName
+	type!:         "TASK_INPUT_TYPE_FLAG"
+	defaultValue?: {flag!: bool}
+}
+
+#TaskDefinitionRecord: {
+	name!:           #Slug
+	kind!:           "HOOK_KIND_RUNBOOK"
+	ref!:            #HookRef
+	maxAttempts?:    #TaskAttempts
+	retryDelayMs?:   #TaskDelayMs
+	waitDeadlineMs!: #TaskWaitMs
+	compensation?:   #Slug
+} | {
+	name!:           #Slug
+	kind!:           "HOOK_KIND_ACTION"
+	ref!:            #HookRef
+	inputs?:         [...#TaskInputRecord] & list.MaxItems(32)
+	maxAttempts?:    #TaskAttempts
+	retryDelayMs?:   #TaskDelayMs
+	waitDeadlineMs!: #TaskWaitMs
+	compensation?:   #Slug
+} | {
+	name!:           #Slug
+	kind!:           "HOOK_KIND_SUITE"
+	ref!:            #HookRef
+	maxAttempts?:    #TaskAttempts
+	retryDelayMs?:   #TaskDelayMs
+	waitDeadlineMs!: #TaskWaitMs
+	compensation?:   #Slug
+}
+
+#TaskCallRecord: {
+	task!:           #Slug
+	kind!:           "HOOK_KIND_RUNBOOK" | "HOOK_KIND_SUITE" | "HOOK_KIND_ACTION"
+	ref!:            #HookRef
+	inputs?:         [...#TaskArgumentRecord]
+	maxAttempts!:    #TaskAttempts
+	retryDelayMs?:   #TaskDelayMs
+	waitDeadlineMs!: #TaskWaitMs
+}
+
+#TaskStepState: "TASK_STEP_STATE_STARTED" | "TASK_STEP_STATE_RETRYING" | "TASK_STEP_STATE_SUCCEEDED" | "TASK_STEP_STATE_FAILED" | "TASK_STEP_STATE_UNKNOWN"
+
+#TaskStepKey: =~"^[0-9a-f]{64}$"
+
+#TaskStepRecord: {
+	key!:          #TaskStepKey
+	point!:        #HookPoint
+	state!:        #TaskStepState
+	attempt!:      #TaskAttempts
+	deadlineAt!:   #Timestamp
+	retryAt?:      #Timestamp
+	call!:         #TaskCallRecord
+	compensation?: #TaskCallRecord
+	compensates?:  #TaskStepKey
+	if state == "TASK_STEP_STATE_RETRYING" {retryAt!: #Timestamp}
 }
 
 #BuildOriginSlotRecord: {
@@ -121,6 +210,7 @@ import (
 	name:           #Slug
 	bindle:         #Text
 	definedBy?:     string
+	tasks?:         [...#TaskDefinitionRecord]
 }
 
 #PipelineRecord: {

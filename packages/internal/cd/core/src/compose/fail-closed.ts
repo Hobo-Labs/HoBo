@@ -1,6 +1,7 @@
 import type { RoutingPlanId } from "@hobo/core";
 import type { FanoutAggregateDeps } from "../adapters/gatekeeper.js";
 import type {
+	ActionExecutor,
 	CampId,
 	NotificationPort,
 	OtelMetricPoint,
@@ -40,6 +41,27 @@ export function unconfiguredRunbooks(
 				"compose-runbook-unconfigured",
 				`RUNBOOK ${input.path} cannot run: no executor is composed`,
 				input.path,
+			);
+		},
+	};
+	return Object.freeze(port);
+}
+
+export function unconfiguredActions(
+	d: Readonly<{ telemetry?: TelemetrySink }> = {},
+): ActionExecutor {
+	const port: ActionExecutor = {
+		async supports() {
+			return false;
+		},
+		async execute(request, ctx) {
+			count(d.telemetry, FAIL_CLOSED_METRICS.refused, ctx.now(), {
+				"hobo.cd.port": "actions",
+			});
+			return composeRefusal(
+				"compose-action-unconfigured",
+				`action ${request.action} cannot run: no executor is composed`,
+				request.action,
 			);
 		},
 	};

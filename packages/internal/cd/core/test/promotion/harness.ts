@@ -10,6 +10,7 @@ import {
 } from "../../src/promotion/index.js";
 import type { Mutable } from "../../src/promotion/journal.js";
 import {
+	FakeActions,
 	FakeBuild,
 	FakeCampPolicy,
 	FakeDesired,
@@ -54,6 +55,7 @@ export function harness(options: HarnessOptions = {}) {
 	const rollouts = new FakeRollouts();
 	const verification = new FakeVerification();
 	const runbooks = new FakeRunbooks();
+	const actions = new FakeActions();
 	const suites = new FakeSuites();
 	const notify = new FakeNotify();
 	const campPolicy = new FakeCampPolicy();
@@ -81,6 +83,7 @@ export function harness(options: HarnessOptions = {}) {
 			rollouts,
 			verification,
 			runbooks,
+			actions,
 			suites,
 			notify,
 			campPolicy,
@@ -109,6 +112,7 @@ export function harness(options: HarnessOptions = {}) {
 		rollouts,
 		verification,
 		runbooks,
+		actions,
 		suites,
 		notify,
 		campPolicy,

@@ -92,6 +92,7 @@ export function modelForm(dialog: HTMLElement) {
 		guideElement(charge, "span").textContent = step?.charge?.text ?? "";
 		say(get("[data-model-status]"), step?.status ?? "");
 		get("[data-model-help]").hidden = answer?.choice !== "none";
+		get("[data-model-local]").hidden = !path?.staysOnServer;
 		trace.hidden = !consent.checked;
 		trace.value = JSON.stringify(record.events());
 		return step;

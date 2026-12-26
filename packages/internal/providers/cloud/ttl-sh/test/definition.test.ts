@@ -11,6 +11,7 @@ import { describe, it } from "vitest";
 
 import {
 	createTtlShArtifactTransportCandidate,
+	createTtlShResourceSemantics,
 	TTL_SH_ARTIFACT_TRANSPORT_CANDIDATE,
 	TTL_SH_ARTIFACT_TRANSPORT_PROFILE,
 	TTL_SH_ARTIFACT_TRANSPORT_PROFILE_ID,
@@ -163,12 +164,18 @@ describe("evidence and shape", () => {
 		assert.equal(candidate.providerId, "ttl-sh");
 	});
 
-	it("dates every source and marks the ones nobody re-fetched", () => {
+	it("dates the sources that were read and rests on no other", () => {
 		assert.ok(TTL_SH_SOURCE_REFS.length >= 2);
 		for (const source of TTL_SH_SOURCE_REFS) {
-			assert.equal(source.checkedAt, TTL_SH_EVIDENCE_CHECKED_AT);
+			assert.equal(
+				source.checkedAt,
+				source.verified ? TTL_SH_EVIDENCE_CHECKED_AT : undefined,
+			);
 			assert.match(source.url, /^https:\/\//u);
-			assert.ok(source.verified === true || source.verified === false);
+			assert.equal(
+				createTtlShResourceSemantics().sourceEvidenceRefs.includes(source.url),
+				source.verified,
+			);
 		}
 		// The landing page was fetched on the checked date, which is where the
 		// 24-hour ceiling and the zero-credential rule come from.

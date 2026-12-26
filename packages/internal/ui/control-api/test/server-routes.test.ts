@@ -560,3 +560,13 @@ describe("the yard SSE stream", () => {
 		await reader.cancel();
 	});
 });
+
+describe("a port that is already in use", () => {
+	it("rejects and leaves the running server alone", async () => {
+		const first = await start();
+		await expect(start({ port: first.port })).rejects.toMatchObject({
+			code: "EADDRINUSE",
+		});
+		expect((await call(first.url, "/health")).status).toBe(200);
+	});
+});
