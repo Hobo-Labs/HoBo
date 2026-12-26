@@ -203,6 +203,14 @@ message RegistryCatalogEntry {
 message ProviderApprovedRecord {
   string provider_id = 1;
   string approved_by = 2;
+  string version = 3;
+  string reason = 4;
+}
+
+message CapabilityDecision {
+  string provider_id = 1;
+  string version = 2;
+  string reason = 3;
 }
 
 // ---- S2-03a/b: Orchestrator + ResourceActor FSM + Executor wire records ----
