@@ -39,6 +39,7 @@ export type VerifiedGithubAssignment = {
 export type GithubAssignmentLookup = {
 	lookupAssignment(
 		runnerName: string,
+		runIdHint?: string,
 	): Promise<VerifiedGithubAssignment | undefined>;
 };
 
@@ -64,7 +65,10 @@ export async function authorizeStartFence(
 	if (!parsed.success)
 		return { ok: false, reason: "malformed start-fence request" };
 	const body = parsed.data;
-	const verified = await lookup.lookupAssignment(body.runnerName);
+	const verified = await lookup.lookupAssignment(
+		body.runnerName,
+		body.executionKey.workflowJob.runId,
+	);
 	if (verified === undefined)
 		return { ok: false, reason: "github reports no assignment for runner" };
 	if (verified.runnerName !== body.runnerName)

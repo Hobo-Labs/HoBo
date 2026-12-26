@@ -22,6 +22,13 @@ PR is merged and its connection activated, workflows select HoBo with one line:
 runs-on: hobo
 ```
 
+GitHub can report a workflow as queued while one job is running and a
+sibling waits for a runner. For start-fenced slots the hook can name one
+additional run to inspect alongside the active-run listing. The relay
+requires matching live GitHub job records, runner identity, labels, group,
+attempt, commit and unset conclusions for that fallback. A queued job
+cannot authorize a start. A truncated scan still blocks authorization.
+
 HoBo reserves the account's budget before dispatching a provider host. That host
 claims a single-use JIT configuration with GitHub OIDC and starts the official
 Actions runner. GitHub assigns an original queued job to that runner. The

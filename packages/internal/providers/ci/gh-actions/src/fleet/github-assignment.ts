@@ -62,7 +62,7 @@ export function createStrictGithubAssignmentLookup(
 ): GithubAssignmentLookup {
 	const trusted = scopeSchema.parse(scope);
 	return {
-		async lookupAssignment(runnerName) {
+		async lookupAssignment(runnerName, runIdHint) {
 			if (runnerName !== trusted.runnerName)
 				throw new Error("runner name differs from trusted slot");
 			const runs = await listInProgressWorkflowRunIds(
@@ -71,8 +71,15 @@ export function createStrictGithubAssignmentLookup(
 				trusted.repository,
 				trusted.inProgressRunLimit,
 			);
+			const runsIncludingHint = new Set(runs);
+			if (runIdHint !== undefined) {
+				const hinted = Number(runIdHint);
+				if (!positiveSafe(hinted) || String(hinted) !== runIdHint)
+					throw new Error("unsafe GitHub run hint");
+				runsIncludingHint.add(hinted);
+			}
 			let candidate: GithubRunWorkflowJob | undefined;
-			for (const runId of runs) {
+			for (const runId of runsIncludingHint) {
 				if (!positiveSafe(runId)) throw new Error("unsafe GitHub run identity");
 				const jobs = await listRunWorkflowJobs(
 					api,
@@ -87,7 +94,7 @@ export function createStrictGithubAssignmentLookup(
 					if (idMatches !== nameMatches)
 						throw new Error("conflicting GitHub runner identity");
 					if (!idMatches) continue;
-					if (job.status !== "in_progress")
+					if (job.status !== "in_progress" || job.conclusion != null)
 						throw new Error("GitHub runner status is uncertain");
 					if (
 						job.runner_group_id !== trusted.runnerGroupId ||
@@ -124,6 +131,7 @@ export function createStrictGithubAssignmentLookup(
 				latest.run_id !== candidate.run_id ||
 				latest.run_attempt !== candidate.run_attempt ||
 				latest.status !== "in_progress" ||
+				latest.conclusion != null ||
 				latest.runner_id !== trusted.runnerId ||
 				latest.runner_name !== trusted.runnerName ||
 				latest.runner_group_id !== trusted.runnerGroupId ||
@@ -140,9 +148,24 @@ export function createStrictGithubAssignmentLookup(
 				run.id !== candidate.run_id ||
 				run.repository.id !== trusted.repositoryId ||
 				run.run_attempt !== candidate.run_attempt ||
-				run.status !== "in_progress"
+				run.conclusion !== null ||
+				(run.status !== "in_progress" && run.status !== "queued") ||
+				(candidate.head_sha !== undefined &&
+					candidate.head_sha !== run.head_sha) ||
+				(latest.head_sha !== undefined && latest.head_sha !== run.head_sha)
 			)
 				throw new Error("GitHub run identity or status changed during lookup");
+			if (run.status === "queued" || !runs.includes(run.id)) {
+				if (
+					String(run.id) !== runIdHint ||
+					!/^[a-f0-9]{40}$/.test(run.head_sha) ||
+					candidate.head_sha !== run.head_sha ||
+					latest.head_sha !== run.head_sha ||
+					candidate.conclusion !== null ||
+					latest.conclusion !== null
+				)
+					throw new Error("GitHub job lacks live evidence for the hinted run");
+			}
 			return {
 				runnerName: trusted.runnerName,
 				accountId: trusted.accountId,
