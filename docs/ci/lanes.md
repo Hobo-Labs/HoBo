@@ -655,8 +655,8 @@ composition. Manual dispatch, uncertain diffs and dependency changes run them.
 
 Promotion keeps root typechecking for orchestration-only edits. Changes to the
 CI planner, workflow dispatcher, validation pool, lane checkpoints and manual
-verification tests alone do not require the root product test suite. Local
-checks still cover these edits and mixed product edits retain product tests.
+verification tests alone do not require the root product test suite. The
+`reached-scripts-tests` lane covers these edits and mixed product edits retain product tests.
 Run `scripts-tests` in the manual verification workflow to check the dependency
 image publisher, its permissions, and its relay and cache policies.
 Changes to the publisher still select the provider tests that read its deployment
@@ -686,7 +686,17 @@ and its own temporary state directory.
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
 
-Use the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
+A pull request runs the `scripts/test` files its diff reaches. The `reached-scripts-tests` lane
+selects a test when a changed file is the test, is imported by it, or is a file it names. A changed
+file inside a workspace package counts only when the test's own scripts import or name it, because
+almost every scripts test depends on some package. The lane sits in the validation job, asks for no
+job of its own, ends after eight minutes, and is skipped when no test is reached. It does not run in
+merge groups. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
+scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) and the deep tests each
+Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one. The
+repositories those tests create ignore `HOBO_CHECK_BASE`, so a developer who sets it sees the same result.
+
+Dispatch the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
 to run repository script tests, developer-environment tests, and skill mirror
 checks. The suite builds the workspace dependencies those tests import and
 shares Node's compiled bytecode across subprocesses. `scripts/ci/scripts-test-selection.mts`

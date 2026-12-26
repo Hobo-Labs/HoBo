@@ -293,7 +293,10 @@ event is `workflow_dispatch`, which it judges by the result of the whole run.
 
 **V1** covers every manual-only check, so there is one issue; it closes itself once all of them have passed. Its
 lines carry the `gh workflow run` command for each lane that needs one. A red lane stays red until it is
-dispatched again on `main`, because nothing else runs it. Cancelled and skipped jobs are not verdicts. A pass
+dispatched again on `main`, because nothing else runs it. Three suites also run on a schedule: `scripts-tests` and `ci-guard` every night and
+`deep-tests` every Sunday. The monitor counts those runs too, so a red night opens the issue without anyone
+starting it. Their API reads are the `verification` entry of `READERS` in
+`scripts/ci/github-allowance.mts`. Cancelled and skipped jobs are not verdicts. A pass
 says nothing about commits after it: a break shows only once the lane is dispatched or its pass passes the limit.
 
 The lanes come from the definitions, so a new one is covered without a change here. Each is matched to its runs
@@ -321,12 +324,12 @@ Cancelled runs are not verdicts. A new workflow reads `never run` until its firs
 
 A dispatched run counts like a scheduled one only when the workflow starts on nothing else and its dispatch takes no
 inputs. Otherwise a dry run or a push could hide a failed schedule, so only scheduled runs count. For those
-(`cd-site.yml`, `merge-queue-reaper.yml`, `pr-supersession.yml` and `release-hobo.yml`) the signal stays raised until
+(`cd-site.yml`, `merge-queue-reaper.yml`, `pr-supersession.yml`, `release-hobo.yml` and `verification.yml`) the signal stays raised until
 the next scheduled run passes, even when someone has already released by hand.
 
 `pnpm run actions:lint` refuses a workflow with a schedule that the signal would miss: `on:` or its `cron` entries
 written in a form the monitor does not read, or a schedule tied to a day of the month or a month, for which there is no
-limit. The monitor reads one page of runs per workflow, ten requests in all, inside the 100 that the `manual-lanes` entry of
+limit. The monitor reads one page of runs per workflow, eleven requests in all, inside the 100 that the `manual-lanes` entry of
 `READERS` in `scripts/ci/github-allowance.mts` allows each run. The step used 35 on 2026-12-26.
 
 Before this, V2 covered only `coverage-nightly.yml`. The nightly release failed on 18 to 22 December and again on 25
