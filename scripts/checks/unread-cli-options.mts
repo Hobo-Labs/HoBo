@@ -76,8 +76,8 @@ export function trackedUnreadCliOptions(staged: boolean): UnreadCliOption[] {
 		],
 		{ encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
 	);
-	const nothingMatched = listing.status === 1 && listing.stderr === "";
-	if (listing.status !== 0 && !nothingMatched)
+	const noMatches = listing.status === 1 && listing.stderr === "";
+	if (listing.status !== 0 && !noMatches)
 		throw new Error(`git grep failed: ${listing.stderr}`);
 	const lines = new Map<string, string[]>();
 	for (const row of listing.stdout.split("\n")) {
