@@ -1,7 +1,145 @@
 {
-  "supported": 16,
-  "total": 16,
+  "supported": 39,
+  "total": 39,
   "definitions": [
+    {
+      "name": "AppId",
+      "file": "app_catalog.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Title",
+      "file": "app_catalog.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Line",
+      "file": "app_catalog.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "Revision",
+      "file": "app_catalog.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "WebLink",
+      "file": "app_catalog.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "RecipeId",
+      "file": "app_catalog.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "Page",
+      "file": "app_catalog.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "Sample",
+      "file": "app_catalog.cue",
+      "line": 23,
+      "supported": true
+    },
+    {
+      "name": "DataFlow",
+      "file": "app_catalog.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "UntestedResources",
+      "file": "app_catalog.cue",
+      "line": 33,
+      "supported": true
+    },
+    {
+      "name": "TestedResources",
+      "file": "app_catalog.cue",
+      "line": 38,
+      "supported": true
+    },
+    {
+      "name": "MinimumResources",
+      "file": "app_catalog.cue",
+      "line": 49,
+      "supported": true
+    },
+    {
+      "name": "SetupDecision",
+      "file": "app_catalog.cue",
+      "line": 51,
+      "supported": true
+    },
+    {
+      "name": "HealthProbe",
+      "file": "app_catalog.cue",
+      "line": 57,
+      "supported": true
+    },
+    {
+      "name": "Probed",
+      "file": "app_catalog.cue",
+      "line": 63,
+      "supported": true
+    },
+    {
+      "name": "Unprobed",
+      "file": "app_catalog.cue",
+      "line": 68,
+      "supported": true
+    },
+    {
+      "name": "Health",
+      "file": "app_catalog.cue",
+      "line": 73,
+      "supported": true
+    },
+    {
+      "name": "CredentialReference",
+      "file": "app_catalog.cue",
+      "line": 75,
+      "supported": true
+    },
+    {
+      "name": "SupportDocument",
+      "file": "app_catalog.cue",
+      "line": 82,
+      "supported": true
+    },
+    {
+      "name": "Link",
+      "file": "app_catalog.cue",
+      "line": 87,
+      "supported": true
+    },
+    {
+      "name": "Upstream",
+      "file": "app_catalog.cue",
+      "line": 92,
+      "supported": true
+    },
+    {
+      "name": "ListingTarget",
+      "file": "app_catalog.cue",
+      "line": 97,
+      "supported": true
+    },
+    {
+      "name": "AppListing",
+      "file": "app_catalog.cue",
+      "line": 104,
+      "supported": true
+    },
     {
       "name": "Micros",
       "file": "checkout_evidence.cue",
