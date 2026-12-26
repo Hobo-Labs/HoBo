@@ -221,6 +221,7 @@ export function catalogPages(
 		},
 		{
 			path: `${one}/entries`,
+			maxFormBytes: 192 * 1024,
 			async post({ session, param }, form) {
 				const organization = param("organization");
 				const id = await answered(

@@ -592,4 +592,6 @@ const pages = catalogPages((member) => ({
 
 `organizationsOf` opens the organizations as for the organization pages. `registry` must hold the providers that deployments plan with. The pages only record decisions. Pass `openCatalogAuthority({ store })` to the gateway that plans, or the decisions have no effect.
 
+The private provider proposal form accepts up to 192 KiB so a browser can send a 20,000-character YAML manifest after URL encoding. Other forms keep their own limits.
+
 An owner decides on providers, an operator can only propose a private one, and a viewer only reads. Everyone else gets "not found". A decision on a private provider applies to the content that the page showed. If the content changed since then, the page refuses it and asks for a new review.

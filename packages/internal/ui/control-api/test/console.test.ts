@@ -149,7 +149,7 @@ it("accepts a change only from its own form", async () => {
 	]);
 	expect(refused.map(({ status }) => status)).toEqual([403, 403, 403, 403]);
 	const large = await ada.post("/console/notes", {
-		note: "x".repeat(200_000),
+		note: "x".repeat(40_000),
 		_csrf,
 	});
 	expect(large.status).toBe(400);
