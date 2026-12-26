@@ -196,10 +196,11 @@ Read this before assuming what the package does.
 which the host reads from the owner's store, and an optional `schema`. It keeps
 one pool for the layer's lifetime and sets the schema when a connection opens,
 so use a direct or session-pooled URL, not a transaction pooler. It never
-creates the schema. Run the gated migration first. Queries and connection
-attempts are time-limited, so an unreachable database gives 503. Migrations
-through this layer have no query limit. A URL for another host must state
-`sslmode`; use `verify-full`. Every session check reads the database.
+creates the schema. Run the gated migration from `@hobo/packs-better-auth`
+first. Its role needs `CREATE` on the database, because the snapshot goes in a
+schema of its own. Queries and connection attempts are time-limited, so an
+unreachable database gives 503. A URL for another host must state `sslmode`;
+use `verify-full`. Every session check reads the database.
 `createHoboBetterAuthLayer` refuses a `SecondaryStorage`, because Better Auth
 trusts one before the database and a session signed out on one box could stay
 valid on another. A sign-up holds a connection while it hashes the password, so
@@ -215,17 +216,16 @@ when it fails to delete the session.
 
 `@hobo/identity-better-auth/alchemy` wraps `@alchemy.run/better-auth` with a
 Kysely dialect over the installed `@hobo/core/sqlite` provider (`node:sqlite`
-by default) (`createNodeSqliteBetterAuthDatabaseLayer`), schema migrations
-(`runHoboBetterAuthMigrations`), a read-only schema check
-(`verifyHoboBetterAuthSchema`), `Config.Redacted("HOBO_AUTH_SECRET")` signing
-(`createHoboBetterAuthLayer`, `fingerprintSigningSecret`) and fail-closed HTTP
-middleware (`createHoboBetterAuthHttpApp`: 401 when unauthenticated, 503 when
-the session lookup fails). `readHoboBetterAuthConfig` reads the signing secret,
-base URL, base path, trusted origins and optional GitHub App OAuth client from
-Effect `Config`. Use the stable HTTPS issuer origin and list exact HTTPS
-origins for production. Better Auth uses secure cookies for HTTPS issuers.
-Local HTTP issuers and their HTTP trusted origins must use loopback hostnames
-or addresses. Register the GitHub App callback at
+by default) (`createNodeSqliteBetterAuthDatabaseLayer`), a read-only schema
+check (`verifyHoboBetterAuthSchema`), `Config.Redacted("HOBO_AUTH_SECRET")`
+signing (`createHoboBetterAuthLayer`, `fingerprintSigningSecret`) and
+fail-closed HTTP middleware (`createHoboBetterAuthHttpApp`: 401 when
+unauthenticated, 503 when the session lookup fails). `readHoboBetterAuthConfig`
+reads the signing secret, base URL, base path, trusted origins and optional
+GitHub App OAuth client from Effect `Config`. Use the stable HTTPS issuer
+origin and list exact HTTPS origins for production. Better Auth uses secure
+cookies for HTTPS issuers. Local HTTP issuers and their HTTP trusted origins
+must use loopback hostnames or addresses. Register the GitHub App callback at
 `<issuer-origin><base-path>/callback/github`. The package root does not load
 Alchemy.
 

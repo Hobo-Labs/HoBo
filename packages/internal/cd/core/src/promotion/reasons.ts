@@ -91,3 +91,11 @@ export function reason(
 export function refuse(...reasons: ReasonRecord[]): Refusal {
 	return { ok: false, reasons };
 }
+
+export const ACTION_UNANSWERED = Object.freeze({
+	undeclared: "action-executor-undeclared",
+	credential: "action-credential-unavailable",
+	unreachable: "action-executor-unreachable",
+	refused: "action-executor-refused",
+	invalid: "action-executor-answer-invalid",
+} as const);

@@ -263,6 +263,36 @@ describe("SVID scope resolved through @hobo/identity-core", () => {
 		expect(await verify(request)).toBeUndefined();
 	});
 
+	it("opens the enrolled monitoring sources only to a workload that holds the cd tool, within its profile", async () => {
+		const namesFor = async (resource: string) => {
+			const { identity, issued, now } = await issue(resource);
+			const verify = createMonitoringVerifier(identity, {
+				tenant: "acme",
+				subject: issued.svid.subject,
+				identityId: issued.svid.identityId,
+				audience: "hobo-mcp",
+				profile: "delivery-advisor",
+				version: "v1",
+				camp: "prod",
+				cwd: "/yard",
+				isCurrent: () => true,
+				now: () => Date.parse(now),
+				sources: ["monitoring-slo", "monitoring-logs"],
+			});
+			const auth = await verify(
+				new Request("https://example.test/mcp", {
+					headers: { Authorization: `Bearer ${issued.token}` },
+				}),
+			);
+			return auth?.scope.map((entry) => entry.resource);
+		};
+		expect(await namesFor("tool:cd")).toEqual([
+			"tool:cd",
+			"tool:monitoring-slo",
+		]);
+		expect(await namesFor("tool:plan")).toEqual([]);
+	});
+
 	it("gates tools by the scope of a real issued JWT-SVID", async () => {
 		const { identity, issued, now } = await issue("tool:plan");
 		const resolved = await resolveAuthContext(identity, {

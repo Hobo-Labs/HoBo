@@ -13,12 +13,17 @@ import {
 	TaskStepState,
 } from "../../src/_generated/cd_pb.js";
 import { CD_DEFAULTS, CD_STREAMS } from "../../src/events.js";
-import type { ActionRequest, PromoteRequest } from "../../src/ports.js";
+import {
+	type ActionRequest,
+	ActionUnansweredError,
+	type PromoteRequest,
+} from "../../src/ports.js";
 import {
 	foldPromotion,
 	PROMOTION_REASON,
 	TASK_REASON,
 } from "../../src/promotion/index.js";
+import { ACTION_UNANSWERED, reason } from "../../src/promotion/reasons.js";
 import { pipelineNode } from "./doubles.js";
 import { harness } from "./harness.js";
 import { camp, fid, MemoryEventStore, MINUTE, pid } from "./store.js";
@@ -192,7 +197,10 @@ describe("promotion tasks", () => {
 		expect(w.called()).toEqual(["schema.expand", "health.check"]);
 		expect(w.actions.requests[0]).toMatchObject({
 			attempt: 1,
-			inputs: { table: "orders", batch: "500" },
+			inputs: [
+				{ name: "table", value: { value: { case: "text", value: "orders" } } },
+				{ name: "batch", value: { value: { case: "integer", value: 500n } } },
+			],
 			subject: { campId: "dev-1", pipeline: "shop", node: "dev" },
 		});
 	});
@@ -230,7 +238,15 @@ describe("promotion tasks", () => {
 	it("asks once more at the recorded deadline, then undoes an unknown outcome", async () => {
 		const w = world();
 		w.actions.respond = ({ action }) => {
-			if (action === "schema.expand") throw new Error("connection reset");
+			if (action === "schema.expand")
+				throw new ActionUnansweredError(
+					reason(
+						ACTION_UNANSWERED.unreachable,
+						"The executor did not answer.",
+						"Check that the executor runs.",
+						action,
+					),
+				);
 			return done;
 		};
 		await w.release("f1");
@@ -249,7 +265,12 @@ describe("promotion tasks", () => {
 			TaskStepState.UNKNOWN,
 			TaskStepState.SUCCEEDED,
 		]);
-		expect(await w.reasons()).toContain(TASK_REASON.outcomeUnknown);
+		expect(await w.reasons()).toEqual(
+			expect.arrayContaining([
+				TASK_REASON.outcomeUnknown,
+				ACTION_UNANSWERED.unreachable,
+			]),
+		);
 	});
 
 	it("accepts a result the executor recorded while the host was stopped past the deadline", async () => {
@@ -427,7 +448,7 @@ describe("promotion tasks", () => {
 		}
 		expect(w.called().slice(ran + 2)).toEqual(["schema.revert"]);
 		expect(w.actions.requests.at(-1)).toMatchObject({
-			inputs: { table: "orders" },
+			inputs: [{ name: "table" }],
 			compensates: w.actions.requests[ran]?.idempotencyKey,
 		});
 		expect(await w.state()).toBe(PromotionState.FAILED);

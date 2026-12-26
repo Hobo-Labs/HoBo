@@ -27,11 +27,12 @@ the review.
 
 | Interaction | What it pins |
 |---|---|
-| create the placement namespace | `POST /api/v1/namespaces` and the exact Namespace manifest, including the `app.kubernetes.io/managed-by` label cleanup keys off |
+| create the placement namespace | `POST /api/v1/namespaces` and the exact Namespace manifest, including the `app.kubernetes.io/managed-by` label and the `hobo.dev/created-for` annotation a retry recognises it by |
 | AlreadyExists on that create | A 409 is not a failure — it is the second run of the same deploy |
-| read the existing namespace | Adoption is a re-read, and the adopted record is marked as *not* created here |
+| read the existing namespace | Adoption is a re-read, and the adopted record is marked as *not* created here, unless the namespace carries HoBo's annotation |
 | create the workload deployment | The whole Deployment manifest: `maxSurge: 1`, no service-account token, no privilege escalation, all capabilities dropped, resources in normalized units |
 | create the ClusterIP service | ClusterIP only, one named port, selector matching the deployment |
+| AlreadyExists on the deployment or service create, then the read back | A retry continues with the object HoBo created; the `hobo.dev/placement` annotation says it is the same placement |
 | rollout half converged | `readyReplicas < desiredReplicas` reads as `progressing` |
 | rollout complete | `available`, with the controller's observed generation current |
 | rollout past its progress deadline | `failed` **while every replica counter looks healthy** — the case that justifies deriving a phase instead of reading one |
