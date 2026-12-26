@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
 	copyFileSync,
 	existsSync,
@@ -10,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { Worker } from "node:worker_threads";
 import { installSqliteProvider, sqliteProvider } from "@hobo/core/sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -98,6 +100,37 @@ function whileWriting(path: string, open: () => void): number {
 		writer.close();
 	}
 	return inspections;
+}
+async function heldByAnotherThread(
+	path: string,
+	begin: string,
+	open: (release: () => void) => void,
+): Promise<void> {
+	const ready = new Int32Array(new SharedArrayBuffer(4));
+	const worker = new Worker(
+		`const { DatabaseSync } = require("node:sqlite");
+		const { parentPort, workerData } = require("node:worker_threads");
+		const db = new DatabaseSync(workerData.path);
+		db.exec(workerData.begin);
+		parentPort.postMessage("held");
+		Atomics.wait(workerData.ready, 0, 0, 10000);
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+		db.exec("COMMIT");
+		db.close();`,
+		{ eval: true, workerData: { path, begin, ready } },
+	);
+	const exited = once(worker, "exit");
+	function release() {
+		Atomics.store(ready, 0, 1);
+		Atomics.notify(ready, 0);
+	}
+	try {
+		await once(worker, "message");
+		open(release);
+	} finally {
+		release();
+		await exited;
+	}
 }
 const current = `${JOURNAL_SCHEMA_SQL} PRAGMA user_version=2;`;
 describe("current SQLite journal format", () => {
@@ -256,6 +289,74 @@ describe("current SQLite journal format", () => {
 			driver.close();
 		}
 	});
+	it.each([
+		["writes its first schema", "", `BEGIN IMMEDIATE; ${current}`, "-journal"],
+		[
+			"holds the lock WAL mode needs",
+			"CREATE TABLE app_rows(id)",
+			"BEGIN IMMEDIATE",
+			undefined,
+		],
+	])(
+		"opens a journal while another connection %s",
+		async (_label, base, begin, sidecar) => {
+			const path = disk(base);
+			await heldByAnotherThread(path, begin, (release) => {
+				expect(Object.keys(fingerprint(path))[1]).toBe(sidecar);
+				release();
+				const driver = createNodeSqliteDriver({ path });
+				const journal = new SqliteJournal(driver);
+				try {
+					expect(String(driver.pragma("journal_mode"))).toBe("wal");
+					expect(Number(driver.pragma("user_version"))).toBe(2);
+					expect(journal.getStreamHead("absent")).toBeUndefined();
+				} finally {
+					journal.close();
+				}
+			});
+		},
+	);
+	it("reads the version and the tables of a new journal from one snapshot", () => {
+		const path = disk("PRAGMA journal_mode=WAL");
+		const driver = createNodeSqliteDriver({ path });
+		let created = false;
+		const journal = new SqliteJournal({
+			...driver,
+			prepare(sql) {
+				const statement = driver.prepare(sql);
+				if (created || sql !== "PRAGMA user_version") return statement;
+				created = true;
+				return {
+					...statement,
+					get() {
+						const row = statement.get();
+						const other = new DatabaseSync(path);
+						other.exec(`BEGIN; ${current} COMMIT;`);
+						other.close();
+						return row;
+					},
+				};
+			},
+		});
+		try {
+			expect(created).toBe(true);
+			expect(Number(driver.pragma("user_version"))).toBe(2);
+		} finally {
+			journal.close();
+		}
+	});
+	it("refuses a rollback journal that a crashed writer left, without replaying it", () => {
+		const original = disk("CREATE TABLE app_rows(id)");
+		const path = join(directory(), "journal.sqlite");
+		const writer = new DatabaseSync(original);
+		try {
+			writer.exec("BEGIN IMMEDIATE; INSERT INTO app_rows VALUES (1)");
+			for (const s of ["", "-journal"]) copyFileSync(original + s, path + s);
+		} finally {
+			writer.close();
+		}
+		refused(path);
+	}, 15_000);
 	it("still refuses an unsupported journal that another connection never stops writing", () => {
 		const path = disk("CREATE TABLE events(id,data)");
 		whileWriting(path, () => {

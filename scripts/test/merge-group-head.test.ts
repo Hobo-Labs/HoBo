@@ -251,6 +251,10 @@ describe("merge-group head check", () => {
 	const WIDE = "tsconfig.base.json";
 	const lanes = loadLanes();
 	const treeLanes = lanes.filter(({ verdict }) => verdict !== "outside");
+	const queueOnlyLanes = lanes.filter(
+		({ events }) =>
+			events.includes("merge_group") && !events.includes("pull_request"),
+	);
 	const planned = (
 		event: string,
 		changed: readonly string[],
@@ -337,8 +341,11 @@ describe("merge-group head check", () => {
 				git("diff", "--name-only", advanced, to).split("\n");
 			const event = planEvent("merge_group", String(overlap.length > 0));
 			assert.deepEqual(
-				planned(event, changed(group)),
-				planned("pull_request", changed(refreshed), treeLanes),
+				[...planned(event, changed(group))].sort(),
+				[
+					...planned("pull_request", changed(refreshed), treeLanes),
+					...planned("merge_group", changed(refreshed), queueOnlyLanes),
+				].sort(),
 			);
 		});
 

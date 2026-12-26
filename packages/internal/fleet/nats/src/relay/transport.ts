@@ -43,6 +43,9 @@ const HANDSHAKE_MS = 15_000;
 const CREDIT_MS = 30_000;
 const REBIND_MS = 1_000;
 const MAX_SESSIONS = 256;
+const REOPEN_FIRST_MS = 100;
+const REOPEN_MAX_MS = 1_000;
+const ANSWERED_SESSIONS = 4_096;
 const PROOF = new TextEncoder().encode("hobo-fleet/bus-relay/v1 open");
 const ACCEPTED = new Uint8Array([1]);
 const RELAY_SESSION = /^[0-9a-f]{32}$/u;
@@ -78,6 +81,58 @@ function deadline(ms: number, signal: AbortSignal | undefined) {
 		};
 	});
 	return { reached, clear };
+}
+
+async function deadlineReached(ms: number, signal: AbortSignal): Promise<void> {
+	const limit = deadline(ms, signal);
+	await limit.reached;
+	limit.clear();
+}
+
+async function repeatUntil(
+	settled: AbortSignal,
+	send: () => Promise<void>,
+): Promise<void> {
+	for (
+		let waitMs = REOPEN_FIRST_MS;
+		;
+		waitMs = Math.min(waitMs * 2, REOPEN_MAX_MS)
+	) {
+		await deadlineReached(waitMs, settled);
+		if (settled.aborted) return;
+		await send().catch(() => undefined);
+	}
+}
+
+async function sealedProof(
+	raw: FleetStream,
+	keys: Parameters<typeof frameStream>[1],
+): Promise<Readonly<{ framed: FleetStream; proof: Uint8Array }>> {
+	const sealed: Uint8Array[] = [];
+	let sealing = true;
+	const framed = frameStream(
+		{
+			...raw,
+			async write(chunk) {
+				if (sealing) sealed.push(chunk);
+				else await raw.write(chunk);
+			},
+		},
+		keys,
+	);
+	await framed.write(PROOF);
+	sealing = false;
+	return { framed, proof: new Uint8Array(Buffer.concat(sealed)) };
+}
+
+function precededBy(first: Uint8Array, raw: FleetStream): FleetStream {
+	return {
+		...raw,
+		async *read() {
+			yield first;
+			yield* raw.read();
+		},
+	};
 }
 
 function decodeGrant(envelope: SignedEnvelope): SessionGrant | undefined {
@@ -128,6 +183,17 @@ export function createRelayTransport(
 	let acceptor: Acceptor | undefined;
 	let rebind: ReturnType<typeof setInterval> | undefined;
 	const channels = new Map<string, Channel>();
+	const answered = new Set<string>();
+
+	const answerOnce = (id: string): boolean => {
+		if (answered.has(id)) return false;
+		answered.add(id);
+		for (const oldest of answered) {
+			if (answered.size <= ANSWERED_SESSIONS) break;
+			answered.delete(oldest);
+		}
+		return true;
+	};
 
 	const open = (id: string, to: MemberId, on: FleetBus): Channel => {
 		const channel = createChannel({
@@ -162,12 +228,9 @@ export function createRelayTransport(
 		} catch {
 			return;
 		}
-		if (
-			current === undefined ||
-			channels.has(id) ||
-			channels.size >= maxSessions
-		) {
-			if (!channels.has(id)) await resetTo(on, from, id);
+		if (channels.has(id) || !answerOnce(id)) return;
+		if (current === undefined || channels.size >= maxSessions) {
+			await resetTo(on, from, id);
 			return;
 		}
 		const channel = open(id, from, on);
@@ -196,10 +259,13 @@ export function createRelayTransport(
 		const proven = (async () => {
 			const shared = await self.agree(initiator.sealPublicKey);
 			const derived = sessionKeys(shared, `${id}:${grant.sessionId}`);
-			const framed = frameStream(channel.stream(""), {
-				send: derived.acceptorToInitiator,
-				receive: derived.initiatorToAcceptor,
-			});
+			const framed = frameStream(
+				precededBy(message.proof, channel.stream("")),
+				{
+					send: derived.acceptorToInitiator,
+					receive: derived.initiatorToAcceptor,
+				},
+			);
 			const messages = framed.read()[Symbol.asyncIterator]();
 			const first = await messages.next();
 			return first.done !== true && sameBytes(first.value, PROOF)
@@ -226,6 +292,7 @@ export function createRelayTransport(
 		try {
 			await opened.framed.write(ACCEPTED);
 		} catch {
+			answered.delete(id);
 			refuse("the dialler went away");
 			return;
 		}
@@ -309,35 +376,27 @@ export function createRelayTransport(
 		const id = randomBytes(16).toString("hex");
 		const channel = open(id, to, on);
 		const limit = deadline(handshakeMs, signal);
+		const settled = new AbortController();
 		const attempt = (async (): Promise<Outcome<FleetStream>> => {
-			await on.relay.send(
-				to,
-				id,
-				encodeRelayMessage({
-					type: RELAY_MESSAGE.OPEN,
-					from: self.memberId,
-					grant: toBinary(SignedEnvelopeSchema, grantEnvelope),
-				}),
-			);
 			const shared = await self.agree(acceptorSeal);
 			const derived = sessionKeys(shared, `${id}:${grant.sessionId}`);
-			const framed = frameStream(channel.stream(""), {
+			const { framed, proof } = await sealedProof(channel.stream(""), {
 				send: derived.initiatorToAcceptor,
 				receive: derived.acceptorToInitiator,
 			});
-			const proofSent = await framed.write(PROOF).then(
-				() => true,
-				() => false,
-			);
+			const opening = encodeRelayMessage({
+				type: RELAY_MESSAGE.OPEN,
+				from: self.memberId,
+				proof,
+				grant: toBinary(SignedEnvelopeSchema, grantEnvelope),
+			});
+			await on.relay.send(to, id, opening);
+			void repeatUntil(settled.signal, () => on.relay.send(to, id, opening));
 			const messages = framed.read()[Symbol.asyncIterator]();
 			const answer = await messages
 				.next()
 				.catch(() => ({ done: true, value: undefined }) as const);
-			if (
-				!proofSent ||
-				answer.done === true ||
-				!sameBytes(answer.value, ACCEPTED)
-			) {
+			if (answer.done === true || !sameBytes(answer.value, ACCEPTED)) {
 				channel.reset("refused", true);
 				return fail("session-denied", "the acceptor refused the session");
 			}
@@ -353,6 +412,7 @@ export function createRelayTransport(
 			return fail<FleetStream>("unavailable", error.message);
 		});
 		const outcome = await Promise.race([attempt, limit.reached]);
+		settled.abort();
 		limit.clear();
 		if (outcome !== "late") return outcome;
 		channel.reset("the dial was abandoned");

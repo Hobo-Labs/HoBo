@@ -35,9 +35,14 @@ another process keeps writing and no stable copy can be made in three attempts,
 the check reads the live database through a read-only connection instead. A
 process can therefore open a journal that a busy host is writing.
 
-Several processes can open a new path at the same time: one creates the journal
-and the others wait for it. A rollback journal left by a crashed writer is still
-refused, while one that belongs to a live writer is not.
+A read-only preview may inspect a live writer's committed snapshot. It refuses
+a hot rollback journal that would need recovery. A writable open also waits for
+a cold rollback journal to disappear before changing the database.
+
+Several processes can open the same new file at once: one creates the schema and
+the others wait for it. If the rollback journal remains after the five-second
+lock wait, opening fails and the files stay unchanged. An active writer can
+hold the lock that long, so this alone does not establish that it crashed.
 
 ## Engine profiles
 
