@@ -817,3 +817,53 @@ describe("when the journal does not answer", () => {
 		expect(reads).toBe(1);
 	});
 });
+
+it("does not report an empty estate when the first lifecycle scan fails", async () => {
+	const h = harness();
+	h.keys.closures = () => {
+		throw new Error("offline");
+	};
+	expect(await h.estate.read()).toEqual({ state: "unavailable" });
+});
+
+it("keeps tenants known only from closures across repeated incomplete scans", async () => {
+	const h = harness();
+	await h.keys.close({ tenant: "acme", closedAt: "2026-12-02T00:00:00.000Z" });
+	await h.keys.close({
+		tenant: "globex",
+		closedAt: "2026-12-02T00:00:00.000Z",
+	});
+	const first = await h.estate.read();
+	expect(tenantsOf(first).map(({ tenant }) => tenant)).toEqual([
+		"acme",
+		"globex",
+	]);
+	const { closures } = h.keys;
+	h.keys.closures = async function* () {
+		for await (const closure of closures()) {
+			yield closure;
+			throw new Error("offline");
+		}
+	};
+	for (let retry = 0; retry < 2; retry++) {
+		h.clock.ms += 5000;
+		const reading = await h.estate.read();
+		expect(reading).toMatchObject({
+			state: "stale",
+			tenants: ["acme", "globex"].map((tenant) => ({
+				tenant,
+				lifecycle: { state: "unknown" },
+				deployments: "unreadable",
+				totals: "unreadable",
+			})),
+		});
+	}
+	h.keys.closures = closures;
+	expect(await h.estate.read()).toMatchObject({
+		state: "current",
+		tenants: [
+			{ tenant: "acme", lifecycle: { state: "closed" } },
+			{ tenant: "globex", lifecycle: { state: "closed" } },
+		],
+	});
+});
