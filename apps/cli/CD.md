@@ -398,6 +398,20 @@ Promotions and rollbacks derive a deterministic idempotency key from their
 inputs (override with `--idempotency-key`), so the same request twice is one
 request (I12).
 
+Once that request has ended, the same command starts nothing and says to pass a
+new `--idempotency-key`:
+
+| Repeated command | Answer |
+|---|---|
+| `promote`, after the promotion ended | `HOBO_CD_PROMOTION_ALREADY_ENDED` with the state it ended in, exit 0 |
+| `rollback`, while the Camp still runs the restored build | `HOBO_CD_ROLLBACK_ALREADY_ENDED`, exit 0 |
+| `rollback`, after another release reached the Camp | Refused with `rollback-already-ended`, exit 1. The newer release keeps running |
+| `preview create`, after the preview expired or was refused | `HOBO_CD_PREVIEW_ALREADY_ENDED`, exit 0 |
+
+`promote` exits 0 when its request is recorded, even if the promotion is refused
+straight away. Read the outcome from the promotion's `state` or `hobo cd status`,
+not from the exit code.
+
 ### One definition, many Camps
 
 HoBo's equivalent of an Argo CD ApplicationSet has three records:
