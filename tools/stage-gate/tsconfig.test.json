@@ -2,8 +2,9 @@
 	"extends": "../../tsconfig.base.json",
 	"compilerOptions": {
 		"noEmit": true,
+		"allowImportingTsExtensions": true,
 		"rootDir": ".",
 		"types": ["node"]
 	},
-	"include": ["src", "test", "contracts"]
+	"include": ["src", "test", "contracts", "scripts"]
 }

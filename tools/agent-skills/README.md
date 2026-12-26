@@ -66,3 +66,6 @@ describe canonical CLI and MCP operations. The website `llms.txt` and
 The conformance tests read the repository's own `.agents/skills` tree through
 `repoPath` from [`@hobo/repo-root`](../repo-root), so they find it wherever the
 package lives.
+
+`pnpm --filter @hobo/agent-skills run typecheck` checks `src/`, then `src/` and `test/`
+together (`tsconfig.test.json`).

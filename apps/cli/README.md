@@ -125,8 +125,16 @@ Neither the preview nor a refusal from `hobo offer` or `hobo up` shows them the
 project or home path. For the same terms and `--at`, the preview has the same
 `data.termsDigest` as the owner's review, so the two can be compared.
 `data.offerDigest` also covers the signature, so only the owner's review has it.
-HoBo cannot tell an agent from the owner when the
-agent runs in the owner's own shell without `HOBO_AGENT_ID`.
+
+A declined offer stops an agent's `hobo up` if the decline is in the home given
+by `--home`, the session's `HOBO_HOME` or the operating system account's default
+`~/.hobo`. These checks guard against mistakes, not against a hostile program
+running as the owner's own operating system user. Such a program can unset
+`HOBO_AGENT_ID` and act as the owner, read or change files in the HoBo home, or
+copy the project to a new path, where no decision applies. A decline in a custom
+home is also missed if the agent points `HOBO_HOME` elsewhere. To stop those, run
+the agent as another operating system user, or in a container without the HoBo
+home.
 
 `hobo up` checks the recorded decision before any provider or broker call.
 Without the owner, it checks the session's own HoBo home first, so `--home`
@@ -207,7 +215,7 @@ receive it. Anyone who can read that terminal can use it first.
 
 The page works on `127.0.0.1` only. The project supplies the checks. Its
 `package.json` exports `./application` as a path, or with an `import` or
-`default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
+`default` path. Its `localObserver({ scope, project, confirmedByOwner, hoboHome, dataPath })` returns an
 `ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
 your permissions, as it does the Bindle. Without that export, without both a
 container approval and a [`localInstallation`](#install-from-the-owner-page), or
@@ -278,13 +286,18 @@ state and plan a new change.
 
 While the command runs, it checks the deployment once a minute. It checks
 nothing until an install from this page has finished. Failed checks
-add up to one alert each for a full disk and an unreachable address. The alert
-shows on the page, survives a restart of the command and clears on the first
-good check. HoBo sends alerts to nobody and checks nothing while the command is
+add up to one alert each for a full disk, an unreachable address and a failed
+backup. The alert shows on the page, survives a restart of the command and
+clears on the first good check. HoBo sends alerts to nobody and checks nothing while the command is
 stopped. Each alert counts up to about 1,000 failed checks.
 
-The backup shows as unknown, because HoBo does not back up local container
-volumes yet and has no result to check. No alert is raised for a missing backup.
+HoBo does not back up local container volumes itself. The page shows a backup
+result only when the application reports one. A failed backup raises an alert,
+and the next completed one clears it. **Completed** means that the backup
+finished, not that a restore of it was checked. Without a result the backup shows
+as unknown and raises no alert. To report one, the exported `localObserver`
+receives `hoboHome` and returns `backup` with `backupCompletedAtMs`. Its `guides`
+can link to the steps for a backup.
 
 **Preview report** builds a redacted support report. Review it, then download or
 erase it. It stays in the memory of this command for up to 24 hours, so it is
@@ -1908,9 +1921,15 @@ MCP server and `hobo runbook` steps never receive the claim token or URL.
 session's own HoBo home, whatever `--home` says, before it places anything. It
 then returns the command the owner runs with the same HoBo home to claim the
 deployment. `--token-file saved:<id>` in that command reads the saved token, and
-a successful claim deletes it. A program that can read files as the same
-operating system user can read it too. If the token cannot be saved, it refuses with
-`HOBO_UP_CLAIM_TOKEN_UNSAVABLE` before asking the broker for anything. An agent
+a successful claim deletes it. The file also names the broker that issued the
+token, and `hobo claim` refuses to send it to another one with
+`HOBO_CLAIM_BROKER_MISMATCH`. The next `hobo up` or remote `hobo claim`
+with that home deletes tokens that expired more than a day ago, and files
+without a readable expiry after 30 days. A program that can read files as the same
+operating system user can read it too. If the token directory is unusable, it
+refuses with `HOBO_UP_CLAIM_TOKEN_UNSAVABLE` before asking the broker for
+anything. If saving fails after the broker answers, it stops before placement
+with `HOBO_UP_CLAIM_TOKEN_LOST`. An agent
 identity is `HOBO_AGENT_ID`, `HOBO_AGENT_SVID` or `SPIFFE_ENDPOINT_SOCKET`. These
 sessions can read `hobo claim status`, but every other `hobo claim` is refused
 with `HOBO_CLAIM_UNAUTHORIZED`. Their `hobo up` results also leave out the
@@ -2399,6 +2418,35 @@ GitHub Actions, Blacksmith, and Depot publish their recorded terms URL and
 review date in the capabilities manifest. `hobo add` shows the reference at
 installation and returns it as `data.terms` in JSON. The operator's own vendor
 agreement governs usage. Older capabilities documents may omit the reference.
+
+## Record live evidence for Netlify's anonymous site
+
+`hobo attest netlify` tests Netlify's anonymous deploy with the owner at the
+terminal, signs the result with the owner's key and writes it to
+`<HoBo home>/evidence/netlify-anonymous-static-site.json`, where `hobo offer`
+reads it. It is for people who maintain provider evidence. It has been tested
+only with stand-ins, never against Netlify.
+
+Before it creates anything, it refuses when:
+
+- there is no interactive terminal, or it runs in CI;
+- the recorded reading of Netlify's pages has passed, or is about to pass, its
+  90 days;
+- the owner's secret store lacks `HOBO_EVIDENCE_SIGNING_KEY` (an Ed25519 private
+  key in PEM form) or `HOBO_NETLIFY_OWNER_TOKEN` (a Netlify personal access
+  token);
+- no trust root under `<HoBo home>/trust-roots/` accepts that key for Netlify.
+  The refusal prints the file to save, because trusting a key is the owner's
+  decision.
+
+After the owner types `publish`, it deploys two small password-protected pages.
+The owner claims the first in the browser and pastes back the address Netlify
+shows; HoBo deletes that site at the end. Nobody claims the second, and HoBo
+watches until Netlify removes it, which Netlify documents as one hour. The
+evidence is published only when it passes the same trust gate that `hobo offer`
+uses. If a site could not be confirmed gone, the result names it.
+
+Source: `src/provider-evidence.ts`; tests: `test/provider-evidence.test.ts`.
 
 ## Check a folder or pinned image without running it
 

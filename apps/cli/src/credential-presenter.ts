@@ -355,8 +355,8 @@ export function resolveAgentPrincipal(
 	if (env.HOBO_AGENT_ID) {
 		return { kind: "agent", id: env.HOBO_AGENT_ID };
 	}
-	const svid = env.HOBO_AGENT_SVID ?? env.SPIFFE_ENDPOINT_SOCKET;
-	if (!svid || svid.length === 0) return null;
+	const svid = env.HOBO_AGENT_SVID || env.SPIFFE_ENDPOINT_SOCKET;
+	if (!svid) return null;
 	if (svid.startsWith("spiffe://")) {
 		return { kind: "agent", id: svid };
 	}

@@ -306,7 +306,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   That price holds only for a scoped plan. A change that selects every
   package also runs as eight shards, and each then takes about 390 seconds,
   so `workspace-tests.scope.sh` prints `whole-workspace=true` and the forecast
-  prices such a plan from its own recorded times.
+  prices such a plan from its own recorded times. Two shards alone on a runner
+  are uneven, so a pair is priced at its slowest recorded time: 271 seconds in
+  a scoped plan and 436 in a whole-workspace plan. Each merge-group validation
+  job prints its forecast and its actual time as a `lane time forecast`
+  notice, and CI health raises Q2 when they drift apart.
   Budget 75 seconds for local setup and reporting and 156 seconds for
   distributed execution. For independent workers the forecast deducts 34
   seconds for the avoided join based on runs 49323167688 and 49329518428.
