@@ -114,6 +114,7 @@ export function createReleaseWatch(
 			transition: Transition,
 			severity: AlertSeverity,
 			evidence: string,
+			signal: AbortSignal,
 		) => Promise<void>;
 	}>,
 ) {
@@ -240,8 +241,28 @@ export function createReleaseWatch(
 		)
 			return "suppressed";
 		pending = true;
+		const delivery = new AbortController();
+		const cancel = () => delivery.abort();
+		const timer = setTimeout(cancel, 5000);
+		ctx.signal?.addEventListener("abort", cancel, { once: true });
 		try {
-			await notify(next, next === "escalated" ? "page" : severity, evidence);
+			if (ctx.signal?.aborted) return "denied";
+			const interrupted = new Promise<void>((resolve) => {
+				delivery.signal.addEventListener("abort", () => resolve(), {
+					once: true,
+				});
+			});
+			await Promise.race([
+				notify(
+					next,
+					next === "escalated" ? "page" : severity,
+					evidence,
+					delivery.signal,
+				),
+				interrupted,
+			]);
+			if (delivery.signal.aborted)
+				return ctx.signal?.aborted ? "denied" : "unavailable";
 			escalated =
 				next === "escalated" && (active === "missing" || active === "breach")
 					? active
@@ -250,8 +271,10 @@ export function createReleaseWatch(
 			started = minute;
 			return next;
 		} catch {
-			return "unavailable";
+			return ctx.signal?.aborted ? "denied" : "unavailable";
 		} finally {
+			clearTimeout(timer);
+			ctx.signal?.removeEventListener("abort", cancel);
 			pending = false;
 		}
 	}
