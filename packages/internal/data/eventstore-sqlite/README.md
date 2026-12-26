@@ -35,6 +35,11 @@ another process keeps writing and no stable copy can be made in three attempts,
 the check reads the live database through a read-only connection instead. A
 process can therefore open a journal that a busy host is writing.
 
+Several processes can open the same new file at once: one creates the schema and
+the others wait for it. A rollback journal that is still there after the
+five-second lock wait was left by a crashed writer, so the open is refused and
+the files keep their bytes.
+
 ## Engine profiles
 
 | Profile | Driver | Journal | Notes |
