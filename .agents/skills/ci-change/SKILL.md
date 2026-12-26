@@ -82,7 +82,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   Docker lanes out, because the probe may pick a box; when they did not pass
   in `validate-docker`, `validate-retry` runs the whole plan after it. A
   manual re-run (attempt 2 or later) skips `relay-validate` and goes straight
-  to `validate-retry`.
+  to `validate-retry`. Re-run all jobs: re-running only the failed ones never
+  starts it, so the gate fails.
 - `required-checks` ("PR impact gate") runs on `ubuntu-latest` for merge
   groups and ready pull requests. On a same-repository pull request that was
   split into groups, unless the parts already recorded their evidence

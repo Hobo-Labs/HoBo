@@ -566,6 +566,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   leaves the Docker lanes out, since the provider it picks may be a box
   without Docker; when they did not pass in `validate-docker`, GitHub runs the
   whole plan on Ubuntu after the direct attempt. Full workflow reruns use GitHub directly.
+  Use "Re-run all jobs", not "Re-run failed jobs", when only the gate was
+  cancelled or failed. A partial re-run does not start `validate-retry`, and
+  the gate fails even though validation had passed. The likely cause is that
+  `relay-validate` runs on the first attempt only: the re-run marks it
+  skipped, and `validate`, which needs it, then counts as skipped too. The
+  failure happened to all five such runs read on
+  2026-12-26. The gate then names the fix and prints the results it received.
+  It does not accept an earlier attempt, because a skipped `validate-docker`
+  can mean that the plan had no Docker lanes or that the attempt was cancelled.
   The queue reaper and CI health monitor run independently on GitHub.
   The gate job also runs on GitHub. On a pull request its `!cancelled()` guard
   releases the concurrency group when a newer push cancels the run. A merge
