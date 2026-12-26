@@ -26,3 +26,11 @@ export function docsSearchEntries(
 	}
 	return entries;
 }
+
+export function docsSearchFilter(query: string): (haystack: string) => boolean {
+	const terms = query
+		.toLowerCase()
+		.split(/[\s/-]+/u)
+		.filter(Boolean);
+	return (haystack) => terms.every((term) => haystack.includes(term));
+}
