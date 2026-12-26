@@ -18,7 +18,8 @@ const DEEPEST = 16;
 export const assignedSecretPatterns = [
 	/:\/\/[^\s/@]{1,300}@/,
 	/\bbearer\s{1,8}(?=\S{0,200}\d)\S{8}/i,
-	/(?:password|secret|token|key)["']?\s{0,8}[:=]\s{0,8}["']?(?!owner:\/\/)(?=[^\s"']{0,200}\d)[^\s"']{8}/i,
+	/(?:password|secret|token)["']?\s{0,8}[:=]\s{0,8}["']?(?!owner:\/\/)(?=[^\s"']{0,200}\d)[^\s"']{6}/i,
+	/key["']?\s{0,8}[:=]\s{0,8}["']?(?!owner:\/\/)(?=[^\s"']{0,200}\d)[^\s"']{8}/i,
 ];
 
 const credentialPatterns = [

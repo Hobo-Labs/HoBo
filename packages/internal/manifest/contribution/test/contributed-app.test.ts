@@ -102,6 +102,7 @@ describe("readContributedApp", () => {
 			},
 			"/outputs/0/reference",
 		],
+		["a short password", { outcome: "password=hunter2" }, "/outcome"],
 		["look-alike letters", { title: "Hello (V\u0435rified)" }, "/title"],
 		[
 			"a secret that HoBo keeps",
