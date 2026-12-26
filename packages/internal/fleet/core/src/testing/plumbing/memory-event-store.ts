@@ -204,10 +204,13 @@ export function createMemoryEventStore(): FleetEventStore {
 		},
 
 		async *readAll(page) {
-			for await (const { position, event } of journalPage(log.slice(), {
-				...page,
-				limit: page?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
-			}))
+			for await (const { position, event } of journalPage(
+				log.slice(Number(page?.after ?? 0n)),
+				{
+					...page,
+					limit: page?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+				},
+			))
 				yield { position, event: structuredClone(event) };
 		},
 	};
