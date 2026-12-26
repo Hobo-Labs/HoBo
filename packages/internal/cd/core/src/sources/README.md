@@ -75,13 +75,21 @@ first. The service re-checks SemVer/lexical order against its own history and
 skips anything not newer (`source-older-than-high-water`): an older tag is
 never discovered after a newer one.
 
-**Provenance.** With `requireProvenance`, the driver must fetch attestations
-(OCI referrers); each is verified through the `ProvenanceVerifier` port with
+**Provenance.** With `requireProvenance`, or for an artifact named by the
+Station's [signed-release rule](../provenance/README.md#signed-releases), the
+driver must fetch attestations. OCI uses referrers. An HTTP index uses the
+Sigstore bundle at `<index URL>.sigstore.json`, whose subjects are the newest
+artifact and the index file itself. While the bundle is missing, or covers
+another copy of the index, the poll fails and is retried, and nothing is
+journaled. A signed index must use `SEMVER` or `LEXICAL`. Each attestation is verified through the `ProvenanceVerifier` port with
 the subscription's pinned `trustedBuilderIds` / `trustedSignerIdentities`.
-An artifact without an attestation is skipped with `source-provenance-missing`;
+An OCI artifact without an attestation is skipped with `source-provenance-missing`;
 one whose attestations all fail is skipped with `source-provenance-rejected`
 plus the verifier's reasons. Skips are journaled and advance the cursor (the
-fix is to publish a newer, signed version).
+fix is to publish a newer, signed version). Under a signed-release rule each
+discovery also records the rule's id as `meta.trustPolicy`. When the rule
+changes, or is first set, versions refused for lack of trust are judged again
+once, unless a newer version was already accepted.
 
 **Assembly.** `INDEPENDENT` pairs each new artifact with the latest artifact
 of every other subscription; `SAME_VERSION` / `SAME_COMMIT` pair artifacts
@@ -127,6 +135,8 @@ truth), but a manual (`automatic: false`) source waits for the next nudge.
 | `source-git-capability-missing` | Git server without protocol v2 or `uploadpack.allowFilter` | Enable `protocol.version=2` and `uploadpack.allowFilter` on the server. Discovery never clones. |
 | `source-transport-not-binary-safe` | The composed `HttpTransport` decodes binary bodies as UTF-8 | Compose a transport that returns binary content (packfiles, blobs, packages) as latin1, one char per byte. |
 | `skipped` with `source-provenance-missing` | Image pushed without an attestation | Sign it (Sigstore bundle or in-toto attestation pushed as an OCI referrer) and publish a new tag; the skipped tag stays skipped (forward-only). |
+| Polls fail with `source-provenance-missing` | An HTTP index has no bundle beside it | Publish `<index URL>.sigstore.json` from the signing workflow. The next poll reads it. |
+| `source-upstream-invalid`: "the index is not the one its signature covers" | The index changed after signing, or a publication is still in progress | Wait for the next poll. If it persists, publish the index and its bundle again from the signing workflow. |
 | `skipped` with `source-provenance-rejected` | Attestation from an unpinned builder/signer | Compare the attestation with `trustedBuilderIds` / `trustedSignerIdentities`; fix the pin or re-sign. |
 | `refused` with `source-build-refused` | The ledger refused the manifest (e.g. digest not at its coordinate) | Read the ledger reasons in the event meta; fix the artifact and publish a newer version. |
 | `deferred` events, no build | Assembly is waiting for another subscription | Check the missing subscription named in the reason; for `SAME_COMMIT` make sure images carry `org.opencontainers.image.revision`. |

@@ -28,6 +28,7 @@ import type {
 	Refusal,
 	TelemetrySink,
 } from "../ports.js";
+import type { SignedReleases } from "../provenance/signed-releases.js";
 import {
 	body,
 	decode,
@@ -60,6 +61,7 @@ export type BuildLedgerDeps = CdBase & {
 	readonly artifacts: ArtifactVerifier;
 	readonly telemetry: TelemetrySink;
 	readonly authorizer?: CdAuthorizer;
+	readonly signedReleases?: SignedReleases;
 };
 
 type BuildState = {
@@ -230,7 +232,7 @@ export function createBuildLedger(deps: BuildLedgerDeps): BuildLedger {
 				id,
 			);
 		}
-		return undefined;
+		return deps.signedReleases?.refuse(state.record);
 	}
 
 	async function govern(
@@ -365,6 +367,10 @@ export function createBuildLedger(deps: BuildLedgerDeps): BuildLedger {
 			if (!parsed.ok) return refused(parsed, "record");
 			const { buildId, alias } = buildIdentity(parsed.value);
 			const existing = await load(buildId);
+			const untrusted = deps.signedReleases?.refuse(
+				existing.record ?? { manifest: parsed.value, origin: input.origin },
+			);
+			if (untrusted) return refused(untrusted, "record");
 			if (existing.record) return { ok: true, value: existing.record };
 			const verified = await deps.artifacts.verify(parsed.value, ctx);
 			if (!verified.ok) {
