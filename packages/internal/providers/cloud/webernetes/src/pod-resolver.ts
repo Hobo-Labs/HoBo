@@ -20,14 +20,17 @@
  * remediation is a new station id for the new version.
  */
 import {
+	claimOwnership,
 	createResolverRegistry,
 	type HttpTransport,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
 	ResolverError,
 	type ResourceResolver,
+	resourceOwnerMark,
 } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
 import { isJsonObject, isJsonString } from "@hobo/core/json-value";
@@ -45,6 +48,7 @@ export const WEBERNETES_POD_PRODUCT_ID = "webernetes.pod/v1";
 
 const PROVIDER_ID = "webernetes";
 const DIGEST = /^sha256:[a-f0-9]{64}$/u;
+const OWNER_MARK = /^[a-f0-9]{40}$/u;
 const DESIRED_KEYS = new Set(["stationId", "artifactDigest"]);
 const PROBE_TIMEOUT_MS = 5_000;
 const PROBE_MAX_BYTES = 64 * 1024;
@@ -58,6 +62,7 @@ export type WebernetesStationRecord =
 			readonly claimUrl: string;
 			/** The content address of the artifact the station serves, if known. */
 			readonly artifactDigest?: string;
+			readonly ownerMark?: string;
 	  }
 	| { readonly state: "released" };
 
@@ -68,6 +73,7 @@ export type WebernetesStationRecord =
 export interface WebernetesStationHost {
 	provision(input: {
 		readonly stationId: string;
+		readonly ownerMark?: string;
 	}): Promise<{ stationUrl: string; claimUrl: string }>;
 	/** `undefined` means the host has never stood this station up. */
 	describe(input: {
@@ -144,8 +150,16 @@ interface Running {
 	readonly state: "running";
 	readonly station: WebernetesLocalEndpoint;
 	readonly artifactDigest: string | undefined;
+	readonly ownerMark: string | undefined;
 }
 type Observed = Running | { readonly state: "released" } | undefined;
+
+function parseOwnerMark(value: JsonValue | undefined): string | undefined {
+	if (value === undefined) return undefined;
+	if (!isJsonString(value) || !OWNER_MARK.test(value))
+		unparseable("Webernetes station owner mark is malformed");
+	return value;
+}
 
 function parseRecord(value: JsonValue | undefined): Observed {
 	if (value === undefined || value === null) return undefined;
@@ -170,6 +184,7 @@ function parseRecord(value: JsonValue | undefined): Observed {
 		state: "running",
 		station,
 		artifactDigest: isJsonString(digest) ? digest : undefined,
+		ownerMark: parseOwnerMark(value.ownerMark),
 	};
 }
 
@@ -203,6 +218,20 @@ export function createWebernetesResolvers(
 	async function describe(stationId: string): Promise<Observed> {
 		const record = await call(() => host.describe({ stationId }), "describe");
 		return parseRecord(JSON.parse(JSON.stringify(record ?? null)));
+	}
+	function claim(parsed: Target, found: Running): OwnedResource {
+		return claimOwnership(parsed.request, {
+			label: "Webernetes station",
+			name: parsed.stationId,
+			physicalId: parsed.stationId,
+			evidence:
+				found.ownerMark === undefined
+					? { kind: "recorded-id" }
+					: { kind: "mark", field: "ownerMark", value: found.ownerMark },
+		});
+	}
+	async function release(owned: OwnedResource): Promise<void> {
+		await call(() => host.release({ stationId: owned.physicalId }), "release");
 	}
 	async function probe(
 		station: WebernetesLocalEndpoint,
@@ -295,9 +324,12 @@ export function createWebernetesResolvers(
 		productId: WEBERNETES_POD_PRODUCT_ID,
 		async read(raw, transport) {
 			const parsed = target(raw);
+			const observed = await describe(parsed.stationId);
+			if (observed?.state === "running" && parsed.request.owner !== undefined)
+				claim(parsed, observed);
 			return outcome(
 				parsed,
-				await describe(parsed.stationId),
+				observed,
 				transport,
 				parsed.request.ref.physicalId === parsed.stationId ? "noop" : "adopt",
 			);
@@ -305,6 +337,7 @@ export function createWebernetesResolvers(
 		async reconcile(raw, transport) {
 			const parsed = target(raw);
 			let observed = await describe(parsed.stationId);
+			if (observed?.state === "running") claim(parsed, observed);
 			let action: ResolveOutcome["action"] =
 				parsed.request.ref.physicalId === parsed.stationId ? "noop" : "adopt";
 			if (observed?.state === "released")
@@ -323,8 +356,15 @@ export function createWebernetesResolvers(
 					"deliver the new version to a new station id and shift traffic in-process",
 				);
 			if (observed === undefined) {
+				const { owner } = parsed.request;
 				const provisioned = await call(
-					() => host.provision({ stationId: parsed.stationId }),
+					() =>
+						host.provision({
+							stationId: parsed.stationId,
+							...(owner === undefined
+								? undefined
+								: { ownerMark: resourceOwnerMark(owner) }),
+						}),
 					"provision",
 				);
 				parseRecord({
@@ -339,6 +379,7 @@ export function createWebernetesResolvers(
 						`Webernetes station ${parsed.stationId} was provisioned but the host does not describe it running`,
 						HOST_REMEDIATION,
 					);
+				if (observed.ownerMark !== undefined) claim(parsed, observed);
 			}
 			const result = await outcome(parsed, observed, transport, action);
 			if (!result)
@@ -347,10 +388,9 @@ export function createWebernetesResolvers(
 		},
 		async delete(raw) {
 			const parsed = target(raw);
-			await call(
-				() => host.release({ stationId: parsed.stationId }),
-				"release",
-			);
+			const before = await describe(parsed.stationId);
+			if (before === undefined || before.state === "released") return;
+			await release(claim(parsed, before));
 			const after = await describe(parsed.stationId);
 			if (after?.state === "running")
 				reject(
