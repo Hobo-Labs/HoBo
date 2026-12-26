@@ -1,4 +1,5 @@
 import type { DestinationDialog } from "../../destination.js";
+import { targetExecution } from "../../execution.js";
 import { guideElement } from "../../guide-element.js";
 import type { RoutingRules } from "../../routing-rules.js";
 import { validBudget } from "../budget.js";
@@ -143,6 +144,10 @@ export function sandboxControls(
 			"box",
 			p.label + " · " + p.machine,
 			p.description + " Estimate for one minute is " + p.estimatedCents + "¢.",
+			targetExecution(
+				id,
+				keys.has(id) || stored(id) ? "available" : "credential-required",
+			),
 			() => {
 				const key = secret.value.trim();
 				if (include.checked && key && !/^[!-~]{1,4096}$/u.test(key)) {

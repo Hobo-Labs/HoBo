@@ -1,4 +1,5 @@
 import type { SecretsAccessResult, SecretsPort } from "@hobo/identity-core";
+import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { z } from "zod";
 
 import {
@@ -14,19 +15,6 @@ import {
 	bitwardenSignIn,
 } from "./bitwarden-provision.js";
 
-/**
- * A secret store in a Bitwarden-compatible **vault** rather than Secrets
- * Manager: what Vaultwarden offers, and what a Bitwarden organization without
- * Secrets Manager offers. Each secret is a secure note in one organization
- * collection (`hobo`): its name is the note's name, its value the note's
- * text, both encrypted with the organization key the run holds in memory
- * (from the owner's approved login request). The run signs in to the API with
- * the owner's personal API key, again whenever the session expires.
- *
- * Bitwarden keeps one revision of an item, so a secret has one version: its
- * revision date.
- */
-
 export interface BitwardenVaultPortOptions {
 	readonly endpoints: BitwardenEndpoints;
 	readonly apiKey: BitwardenApiKey;
@@ -39,6 +27,16 @@ export interface BitwardenVaultPortOptions {
 }
 
 const SECURE_NOTE = 2;
+const TEXT_FIELD = 0;
+const MARK = { name: "managed-by", value: "hobo" } as const;
+
+const cipherField = z.object({
+	type: z.number(),
+	name: z.string().nullish(),
+	value: z.string().nullish(),
+	linkedId: z.number().nullish(),
+});
+type CipherField = z.infer<typeof cipherField>;
 
 const syncCiphers = z.object({
 	ciphers: z.array(
@@ -50,6 +48,7 @@ const syncCiphers = z.object({
 			name: z.string().nullish(),
 			notes: z.string().nullish(),
 			key: z.string().nullish(),
+			fields: z.array(cipherField).nullish(),
 			revisionDate: z.string(),
 			creationDate: z.string().nullish(),
 			deletedDate: z.string().nullish(),
@@ -66,6 +65,7 @@ interface Note {
 	readonly creationDate: string;
 	/** Decrypt the value only when it is read. */
 	readonly value: () => string;
+	readonly fields: () => readonly CipherField[];
 }
 
 function createdAt(note: Pick<Note, "creationDate">): number {
@@ -171,6 +171,12 @@ export function createBitwardenVaultSecretsPort(
 				creationDate: cipher.creationDate ?? cipher.revisionDate,
 				value: () =>
 					encryptedNotes === undefined ? "" : decrypt(encryptedNotes, key),
+				fields: () =>
+					(cipher.fields ?? []).map((field) => ({
+						...field,
+						name: field.name ? decrypt(field.name, key) : field.name,
+						value: field.value ? decrypt(field.value, key) : field.value,
+					})),
 			});
 		}
 		return out;
@@ -195,12 +201,21 @@ export function createBitwardenVaultSecretsPort(
 		source: "provider-federation",
 	});
 
-	const body = (name: string, value: string) => ({
+	const body = (
+		name: string,
+		value: string,
+		fields: readonly CipherField[],
+	) => ({
 		type: SECURE_NOTE,
 		organizationId: options.organizationId,
 		name: encryptEncString(name, orgKey),
 		notes: encryptEncString(value, orgKey),
 		secureNote: { type: 0 },
+		fields: fields.map((field) => ({
+			...field,
+			name: field.name ? encryptEncString(field.name, orgKey) : field.name,
+			value: field.value ? encryptEncString(field.value, orgKey) : field.value,
+		})),
 		folderId: null,
 		favorite: false,
 		reprompt: 0,
@@ -211,7 +226,7 @@ export function createBitwardenVaultSecretsPort(
 			method: "POST",
 			headers: { "Content-Type": "application/json; charset=utf-8" },
 			body: JSON.stringify({
-				cipher: body(name, value),
+				cipher: body(name, value, [{ type: TEXT_FIELD, ...MARK }]),
 				collectionIds: [options.collectionId],
 			}),
 		});
@@ -221,21 +236,50 @@ export function createBitwardenVaultSecretsPort(
 		return { versionId: saved.revisionDate };
 	};
 
+	const requireOwnNotes = (operation: string, found: readonly Note[]): void => {
+		const foreign = found.filter(
+			(note) =>
+				!note
+					.fields()
+					.some(
+						(field) => field.name === MARK.name && field.value === MARK.value,
+					),
+		);
+		if (foreign.length === 0) return;
+		const list = foreign
+			.map((note) => `"${note.name}" (${note.id})`)
+			.join(", ");
+		throw new BitwardenError(
+			operation,
+			"ownership-unproven",
+			`Bitwarden already has these secure notes without a custom field "${MARK.name}" with the value "${MARK.value}", so HoBo left them unchanged: ${list}. Add that text field to each to hand it to HoBo, or rename it.`,
+		);
+	};
+
 	return {
 		id: `bitwarden-vault:${options.organizationId}/${options.collectionId}`,
 		kind: "bitwarden",
 		async put(name, value) {
 			const existing = await find(name);
 			if (existing === undefined) return create(name, value);
+			requireOwnNotes("update secret", [existing]);
 			const saved = await call(savedCipher, `/ciphers/${existing.id}`, {
 				method: "PUT",
 				headers: { "Content-Type": "application/json; charset=utf-8" },
 				body: JSON.stringify({
-					...body(name, value),
+					...body(name, value, existing.fields()),
 					lastKnownRevisionDate: existing.revisionDate,
 				}),
 			});
 			return { versionId: saved.revisionDate };
+		},
+		async proveWritable(names) {
+			const wanted = new Set(names);
+			const oldest = new Map<string, Note>();
+			for (const note of [...(await notes())].sort(oldestNoteFirst))
+				if (wanted.has(note.name) && !oldest.has(note.name))
+					oldest.set(note.name, note);
+			requireOwnNotes("check secrets", [...oldest.values()]);
 		},
 		async access(name) {
 			const note = await find(name);
