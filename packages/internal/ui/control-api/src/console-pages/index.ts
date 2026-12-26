@@ -9,6 +9,7 @@ export {
 	type DeploymentPagesOptions,
 	deploymentPages,
 } from "./deployments.js";
+export { marketplacePages } from "./marketplace.js";
 
 export const organizationPages = (
 	open: (session: ConsoleSession) => Organizations,

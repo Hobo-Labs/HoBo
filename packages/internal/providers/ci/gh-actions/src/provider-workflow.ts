@@ -21,8 +21,8 @@ jobs:
             const url = new URL(process.env.HOBO_ROUTE)
             const token = await core.getIDToken(url.href)
             url.searchParams.set("platform", process.env.PLATFORM)
-            for (const key of ["provider", "label"]) {
-              const value = process.env["HOBO_" + key.toUpperCase()]
+            for (const key of ["provider", "label", "vcpus", "memory-gb"]) {
+              const value = process.env["HOBO_" + key.toUpperCase().replace("-", "_")]
               if (value) url.searchParams.set(key, value)
             }
             const response = await fetch(url, {
