@@ -229,7 +229,7 @@ it("never shows withheld records as empty ones", async () => {
 	const all = await (await olu.get(ADMIN)).text();
 	expect(all).toContain("<strong>deployments unknown</strong>");
 	expect(all).not.toContain("0 deployments");
-	expect(figuresOf(all)).toEqual(["3", "–", "–", "–"]);
+	expect(figuresOf(all)).toEqual(["–", "–", "–", "–"]);
 	const one = await (await olu.get(tenantPage("acme"))).text();
 	expect(one).toContain("Open or closed: unknown");
 	expect(one).toContain("usage is unknown");
@@ -241,6 +241,36 @@ it("never shows withheld records as empty ones", async () => {
 	expect(await (await olu.get(tenantPage("acme"))).text()).toContain(
 		"Recorded as planned",
 	);
+});
+
+it("says that the list may be incomplete while closures cannot be read", async () => {
+	const partial = "this list may be incomplete";
+	const olu = await world.signIn("olu");
+	const read = async (path: string) => {
+		const answer = await olu.get(path);
+		return [answer.status, await answer.text()] as const;
+	};
+	const initech = [`${ADMIN}?find=initech`, tenantPage("initech")] as const;
+	faults.keys = true;
+	const [, all] = await read(ADMIN);
+	expect(all).toContain("globex");
+	expect(all).not.toContain("initech");
+	expect(all).toContain(partial);
+	const [, search] = await read(initech[0]);
+	expect(search).toContain(partial);
+	const [status, detail] = await read(initech[1]);
+	expect(status).toBe(503);
+	expect(detail).not.toContain("There is no tenant with that name");
+
+	faults.keys = false;
+	for (const path of [ADMIN, initech[0]]) {
+		const [, whole] = await read(path);
+		expect(whole).toContain("initech");
+		expect(whole).not.toContain(partial);
+	}
+	expect(figuresOf((await read(ADMIN))[1])[0]).toBe("4");
+	expect((await read(initech[1]))[0]).toBe(200);
+	expect((await read(tenantPage("nobody")))[0]).toBe(404);
 });
 
 const units = (usedUnits: number) => ({
@@ -385,6 +415,10 @@ it.each([
 		faults.journal = true;
 		await page.reload();
 		await page.getByRole("alert").waitFor();
+		await inspect(page, width);
+		Object.assign(faults, { journal: false, keys: true });
+		await page.goto(`${world.origin}${ADMIN}`);
+		await page.getByText("this list may be incomplete").waitFor();
 		await inspect(page, width);
 		expect(problems).toEqual([]);
 		await context.close();
