@@ -726,8 +726,10 @@ builds the layouts it will publish. Each candidate must pass inspection before
 handoff. The site validates the assembled distribution before publishing it.
 The `pages-dist` lane builds the site and runs the Pages release's two
 rendered checks in Chromium when a pull request changes `apps/site/` or
-`examples/`, or the lane itself; before it, those checks first ran after merge. It takes about two
-minutes from a cold build. Its `downloads`
+`examples/`, or the lane itself; before it, those checks first ran after merge.
+It runs landing verification, then examples verification, so both suites keep
+stable timeouts on shared runners. It takes about two minutes from a cold build
+for the build step alone. Its `downloads`
 are the hosts the site build fetches digest-pinned assets from, as in
 `pr-affected`.
 Pull requests check the release images their changes reach, from the input

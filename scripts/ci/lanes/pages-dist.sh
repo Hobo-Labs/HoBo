@@ -11,9 +11,7 @@ fi
 verify() {
 	node --import ./scripts/lib/ts-loader.mts "apps/site/scripts/$1-verify-dist.mts" --dist apps/site/dist
 }
-verify examples &
-examples=$!
 status=0
 verify landing || status=$?
-wait "$examples" || status=$?
+verify examples || status=$?
 exit "$status"
