@@ -1,4 +1,5 @@
 import type { OpenedSecretStore } from "@hobo/ci";
+import { must } from "@hobo/core/total-access";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	createOnePasswordSecretsPort,
@@ -22,11 +23,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { neonJournalProvisioner } from "../src/cd-journal-provisioners.js";
 import { secretStoreClaims } from "../src/secret-store-claims.js";
+import { fakeClaimableNeon } from "./support/claimable-neon.js";
 import { infisicalClaimStore } from "./support/infisical-claim-store.js";
-
-// Neon Claimable Postgres has no server-side idempotency: a second create is a
-// second anonymous database, and its credential is lost. The provisioner
-// creates only after an atomic claim in the owner's store.
 
 function memoryStore(): OpenedSecretStore {
 	return {
@@ -35,18 +33,6 @@ function memoryStore(): OpenedSecretStore {
 		reference: (name) => `infisical://proj/prod/hobo-cd/${name}`,
 	};
 }
-
-const created = {
-	id: "01999999-0000-7000-8000-000000000001",
-	status: "UNCLAIMED",
-	neon_project_id: "fake-project-00000001",
-	connection_string:
-		"postgresql://neondb_owner:fixture@ep-fake-000001-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require",
-	claim_url: "https://neon.new/claim/01999999-0000-7000-8000-000000000001",
-	expires_at: "2026-08-11T12:00:00.000Z",
-	created_at: "2026-08-08T12:00:00.000Z",
-	updated_at: "2026-08-08T12:00:00.000Z",
-};
 
 function secretsManager() {
 	const secrets = new Map<string, BitwardenSecret>();
@@ -166,17 +152,13 @@ function onePasswordVault() {
 
 const fixtureClaims = (store: OpenedSecretStore) =>
 	secretStoreClaims(store, {
-		prefix: "HOBO_CD_JOURNAL_CLAIM_",
+		prefix: "HOBO_CD_JOURNAL_PROJECT_",
 		allowFixture: true,
 	});
 
 async function expectOneDatabase(machine: () => OpenedSecretStore) {
-	const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
-		String(input).endsWith("/database")
-			? Response.json(created, { status: 201 })
-			: Response.json(created),
-	);
-	const provisioner = neonJournalProvisioner(fetch);
+	const neon = fakeClaimableNeon();
+	const provisioner = neonJournalProvisioner(neon.fetch);
 	const input = {
 		member: "journal-1",
 		idempotencyKey: "hobo-cd-journal:journal-1",
@@ -191,18 +173,15 @@ async function expectOneDatabase(machine: () => OpenedSecretStore) {
 				name: "ClaimStoreUnavailableError",
 			});
 	expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1);
-	expect(
-		fetch.mock.calls.filter(([, init]) => init?.method === "POST"),
-	).toHaveLength(1);
+	expect(neon.registrations()).toBe(1);
 	const again = await provisioner.create({ ...input, store: machine() });
-	expect(again.connectionString).toBe(created.connection_string);
+	expect(again.connectionString).toBe(neon.projects[0]?.databaseUrl);
 }
 
 describe("the CD journal provisioner", () => {
 	it("does not create an anonymous database without a durable atomic claim", async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>();
 		const provisioner = neonJournalProvisioner(fetch);
-		// A fixture store, or a real one without an atomic create, holds no claim.
 		const withoutCreateOnly: OpenedSecretStore = {
 			...memoryStore(),
 			port: { ...createMemorySecretsPort(), createOnly: undefined },
@@ -251,8 +230,8 @@ describe("the CD journal provisioner", () => {
 		});
 		await expectOneDatabase(machine);
 		expect([...infisical.values.keys()]).toEqual([
-			"HOBO_CD_JOURNAL_CLAIM_HOBO_CD_JOURNAL_JOURNAL_1_1",
-			"HOBO_CD_JOURNAL_CLAIM_HOBO_CD_JOURNAL_JOURNAL_1_1_RESULT",
+			"HOBO_CD_JOURNAL_PROJECT_HOBO_CD_JOURNAL_JOURNAL_1_1",
+			"HOBO_CD_JOURNAL_PROJECT_HOBO_CD_JOURNAL_JOURNAL_1_1_RESULT",
 		]);
 	});
 
@@ -280,12 +259,8 @@ describe("the CD journal provisioner", () => {
 			port: createBitwardenSecretsPort({ client: manager.client, binding }),
 			reference: (name) => `bitwarden://fixture/${name}`,
 		};
-		const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
-			String(input).endsWith("/database")
-				? Response.json(created, { status: 201 })
-				: Response.json(created),
-		);
-		const provisioner = neonJournalProvisioner(fetch);
+		const neon = fakeClaimableNeon();
+		const provisioner = neonJournalProvisioner(neon.fetch);
 		const input = {
 			member: "journal-1",
 			idempotencyKey: "hobo-cd-journal:journal-1",
@@ -301,61 +276,51 @@ describe("the CD journal provisioner", () => {
 				expect(result.reason).not.toMatchObject({
 					name: "ClaimStoreUnavailableError",
 				});
-		expect(
-			fetch.mock.calls.filter(([, init]) => init?.method === "POST"),
-		).toHaveLength(1);
+		expect(neon.registrations()).toBe(1);
 		const again = await provisioner.create(input);
-		expect(again.connectionString).toBe(created.connection_string);
+		expect(again.connectionString).toBe(neon.projects[0]?.databaseUrl);
 	});
 
 	it("creates once under a claim in the owner's store, and adopts on a re-run", async () => {
 		const store = memoryStore();
-		const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
-			String(input).endsWith("/database")
-				? Response.json(created, { status: 201 })
-				: Response.json(created),
-		);
-		const provisioner = neonJournalProvisioner(fetch, fixtureClaims);
+		const neon = fakeClaimableNeon();
+		const provisioner = neonJournalProvisioner(neon.fetch, fixtureClaims);
 		const input = {
 			member: "journal-1",
 			idempotencyKey: "hobo-cd-journal:journal-1",
 			store,
 		};
-		// Two machines at once: one claim, one database.
 		const attempts = await Promise.allSettled([
 			provisioner.create(input),
 			provisioner.create(input),
 		]);
 		expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1);
-		const posts = () =>
-			fetch.mock.calls.filter(([, init]) => init?.method === "POST").length;
-		expect(posts()).toBe(1);
-		// The claim, with the database id, is in the store.
+		expect(neon.registrations()).toBe(1);
 		const claim = await store.port.access(
-			"HOBO_CD_JOURNAL_CLAIM_HOBO_CD_JOURNAL_JOURNAL_1_1_RESULT",
+			"HOBO_CD_JOURNAL_PROJECT_HOBO_CD_JOURNAL_JOURNAL_1_1_RESULT",
 		);
 		expect(
 			claim.status === "ok" && JSON.parse(claim.material ?? "{}"),
 		).toMatchObject({
 			state: "created",
-			databaseId: created.id,
+			allocation: { identity: { projectId: neon.projects[0]?.id } },
 		});
-		// A later run adopts the database it made instead of creating another.
 		const again = await provisioner.create(input);
-		expect(again.connectionString).toBe(created.connection_string);
-		expect(posts()).toBe(1);
+		expect(again.connectionString).toBe(neon.projects[0]?.databaseUrl);
+		expect(neon.registrations()).toBe(1);
 	});
 
 	it("tries again after a definite failure, under a new attempt", async () => {
 		const store = memoryStore();
 		let first = true;
-		const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+		const neon = fakeClaimableNeon();
+		const fetch: typeof globalThis.fetch = async (...request) => {
 			if (first) {
 				first = false;
 				return new Response('{"message":"slow down"}', { status: 429 });
 			}
-			return Response.json(created, { status: 201 });
-		});
+			return neon.fetch(...request);
+		};
 		const provisioner = neonJournalProvisioner(fetch, fixtureClaims);
 		const input = {
 			member: "journal-2",
@@ -364,12 +329,52 @@ describe("the CD journal provisioner", () => {
 		};
 		await expect(provisioner.create(input)).rejects.toThrow();
 		await expect(provisioner.create(input)).resolves.toMatchObject({
-			connectionString: created.connection_string,
+			connectionString: expect.stringContaining("ep-fake-000001"),
 		});
 		const second = await store.port.access(
-			"HOBO_CD_JOURNAL_CLAIM_HOBO_CD_JOURNAL_JOURNAL_2_2_RESULT",
+			"HOBO_CD_JOURNAL_PROJECT_HOBO_CD_JOURNAL_JOURNAL_2_2_RESULT",
 		);
 		expect(second.status).toBe("ok");
+	});
+
+	it("issues a new link for a project HoBo registered and says when it cannot", async () => {
+		const store = memoryStore();
+		const neon = fakeClaimableNeon();
+		const provisioner = neonJournalProvisioner(neon.fetch, fixtureClaims);
+		const input = { idempotencyKey: "hobo-cd-journal:journal-1", store };
+		expect(await provisioner.renewClaimLink?.(input)).toBeUndefined();
+		const first = await provisioner.create({ ...input, member: "journal-1" });
+		const project = must(neon.projects[0], "project");
+		const renewed = await provisioner.renewClaimLink?.(input);
+		expect(renewed).toMatchObject({ state: "unclaimed" });
+		expect(renewed).not.toMatchObject({ claimUrl: first.claimUrl });
+		for (const [state, expected] of [
+			["transferring", { state: "unavailable" }],
+			["expired", { state: "unavailable" }],
+			["reconciled", { state: "claimed" }],
+		] as const) {
+			project.state = state;
+			expect(await provisioner.renewClaimLink?.(input)).toMatchObject(expected);
+		}
+		expect(neon.registrations()).toBe(1);
+	});
+
+	it("keeps a new database whose claim link could not be issued", async () => {
+		const neon = fakeClaimableNeon();
+		const provisioner = neonJournalProvisioner(
+			async (input, init) =>
+				String(input).endsWith("/claim")
+					? Response.json({}, { status: 403 })
+					: neon.fetch(input, init),
+			fixtureClaims,
+		);
+		expect(
+			await provisioner.create({
+				member: "journal-1",
+				idempotencyKey: "hobo-cd-journal:journal-1",
+				store: memoryStore(),
+			}),
+		).toEqual({ connectionString: neon.projects[0]?.databaseUrl });
 	});
 
 	it("refuses colliding intent names instead of adopting another intent", async () => {
@@ -379,7 +384,7 @@ describe("the CD journal provisioner", () => {
 		const claim = {
 			key: "journal-a/b",
 			state: "in-flight" as const,
-			ref: "hobo-cd",
+			source: "hobo-cd",
 			attemptedAtMs: 1,
 		};
 		expect(await first.claim(claim)).toBe(true);
@@ -392,7 +397,7 @@ describe("the CD journal provisioner", () => {
 	it("does not disclose malformed stored material in a parse error", async () => {
 		const store = memoryStore();
 		await store.port.put(
-			"HOBO_CD_JOURNAL_CLAIM_JOURNAL_1_1",
+			"HOBO_CD_JOURNAL_PROJECT_JOURNAL_1_1",
 			"sensitive-malformed-claim-material",
 		);
 		await expect(fixtureClaims(store).get("journal-1")).rejects.toThrow(
@@ -407,15 +412,15 @@ describe("the CD journal provisioner", () => {
 		const claim = {
 			key: "journal-1",
 			state: "in-flight" as const,
-			ref: "hobo-cd",
+			source: "hobo-cd",
 			attemptedAtMs: 1,
 		};
 		expect(await first.claim(claim)).toBe(true);
-		await first.put({ ...claim, state: "failed" });
+		await first.settle({ ...claim, state: "failed" });
 		expect(await second.claim({ ...claim, attemptedAtMs: 2 })).toBe(true);
-		await expect(
-			first.put({ ...claim, state: "created", databaseId: "old-db" }),
-		).rejects.toThrow(/No matching claim/);
+		await expect(first.settle({ ...claim, state: "failed" })).rejects.toThrow(
+			/No matching claim/,
+		);
 		await expect(first.claim(claim)).rejects.toThrow(/cannot reuse/);
 		expect(await second.get(claim.key)).toMatchObject({
 			state: "in-flight",
@@ -427,13 +432,12 @@ describe("the CD journal provisioner", () => {
 		const store = memoryStore();
 		const terminal = {
 			key: "journal-terminal",
-			state: "created",
-			ref: "hobo-cd",
+			state: "failed",
+			source: "hobo-cd",
 			attemptedAtMs: 1,
-			databaseId: "terminal-db",
 		};
 		await store.port.put(
-			"HOBO_CD_JOURNAL_CLAIM_JOURNAL_TERMINAL_1",
+			"HOBO_CD_JOURNAL_PROJECT_JOURNAL_TERMINAL_1",
 			JSON.stringify(terminal),
 		);
 		await expect(fixtureClaims(store).get(terminal.key)).rejects.toThrow(

@@ -33,11 +33,10 @@ import {
 	type TransportRequest,
 } from "@hobo/core";
 import {
-	createNeonClaimableDatabaseDriver,
-	createNeonClaimableResolver,
-	createNeonClient,
-	NEON_DEFINITION_ID,
-	createInMemoryIdempotencyStore as neonStore,
+	CLAIMABLE_NEON_DEFINITION_ID,
+	createClaimableNeonClient,
+	createClaimableNeonDriver,
+	createClaimableNeonResolver,
 } from "@hobo/data-neon";
 import {
 	createPrismaClaimableDatabaseDriver,
@@ -358,18 +357,27 @@ describe("production catalog metadata reaches shipped native mutation contracts"
 			let productId: string;
 			let parameters: JsonObject;
 			if (providerId === "neon") {
-				productId = NEON_DEFINITION_ID;
-				parameters = { idempotencyKey: "author-key", ref: "hobo-validation" };
-				resolver = createNeonClaimableResolver({
+				productId = CLAIMABLE_NEON_DEFINITION_ID;
+				parameters = {
+					idempotencyKey: "author-key",
+					source: "hobo-validation",
+				};
+				resolver = createClaimableNeonResolver({
 					...common,
-					driver: createNeonClaimableDatabaseDriver({
-						client: createNeonClient({
-							transport: { request: dispatch },
-							store: neonStore(),
-							clock,
+					driver: createClaimableNeonDriver({
+						client: createClaimableNeonClient({
+							http: dispatch,
+							store: {
+								visibility: "private-custody",
+								get: async () => undefined,
+								claim: async () => true,
+								settle: async () => {},
+							},
+							clock: clock,
 						}),
 						custody,
 						clock,
+						producerEvidenceRef: "hobo.evidence/test",
 					}),
 				});
 			} else if (providerId === "prisma") {
@@ -408,19 +416,6 @@ describe("production catalog metadata reaches shipped native mutation contracts"
 				desired: compiled(providerId, productId, parameters),
 				credentialRef: "vault://anonymous/provider",
 			});
-			if (providerId === "neon") {
-				await expect(resolver.read?.(request, dispatch)).resolves.toBe(
-					undefined,
-				);
-				await expect(
-					resolver.read?.(
-						{ ...request, desired: { ...request.desired, unsupported: true } },
-						dispatch,
-					),
-				).rejects.toThrow("unsupported desired fields");
-				expect(allocations).toBe(0);
-				return;
-			}
 			await expect(resolver.reconcile(request, dispatch)).rejects.toThrow(
 				"outcome is unconfirmed",
 			);
@@ -433,7 +428,7 @@ describe("production catalog metadata reaches shipped native mutation contracts"
 		(providerId) => {
 			const parameters =
 				providerId === "neon"
-					? { idempotencyKey: "author-key", ref: "hobo-validation" }
+					? { idempotencyKey: "author-key", source: "hobo-validation" }
 					: { idempotencyKey: "author-key" };
 			const result = compiled(
 				providerId,

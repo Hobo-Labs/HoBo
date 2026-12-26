@@ -183,7 +183,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 		const world = await startTlsWorld({
 			"app.infisical.com": api.handle,
 			"api.vercel.com": vercel.handle,
-			"neon.new": neon.handle,
+			"claimable.neon.tech": neon.handle,
 		});
 		const locator = secretStoreLocatorPath(REPO, { XDG_CONFIG_HOME: config });
 		mkdirSync(path.dirname(locator), { recursive: true });
@@ -302,7 +302,9 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			expect(fourth).not.toContain(copied);
 			expect(world.blocked).toEqual([]);
 			expect(world.requests).not.toContainEqual(
-				expect.stringMatching(/^neon\.new POST \/api\/v1\/database$/u),
+				expect.stringMatching(
+					/^claimable\.neon\.tech POST \/v1\/agent\/identity$/u,
+				),
 			);
 			expect(JSON.parse(fourth)).toMatchObject({
 				ok: true,

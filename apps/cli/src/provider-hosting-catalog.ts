@@ -69,7 +69,7 @@ import {
 	type VercelResolverOptions,
 	vercelResolverRegistry,
 } from "@hobo/cloud-vercel";
-import { createNeonClaimableResolver } from "@hobo/data-neon";
+import { createClaimableNeonResolver } from "@hobo/data-neon";
 import { createPrismaClaimableResolver } from "@hobo/data-prisma-postgres";
 import { createUpstashTemporaryRedisResolver } from "@hobo/data-upstash";
 import {
@@ -206,7 +206,7 @@ export type HostingProviderCatalogEntry =
 	| TokenEntry<
 			"neon",
 			Omit<
-				Parameters<typeof createNeonClaimableResolver>[0],
+				Parameters<typeof createClaimableNeonResolver>[0],
 				"deriveOperationKey"
 			>
 	  >
@@ -458,7 +458,7 @@ export const PROVIDER_DELIVERY_COVERAGE: readonly ProviderDeliveryCoverage[] =
 			coverage: true,
 			products: ["webernetes.pod/v1"],
 		}),
-		data("neon", "@hobo/data-neon", "createNeonClaimableResolver"),
+		data("neon", "@hobo/data-neon", "createClaimableNeonResolver"),
 		data(
 			"prisma",
 			"@hobo/data-prisma-postgres",
@@ -615,7 +615,7 @@ function logicalCredential<T>(leases: ReadonlyMap<string, Lease<T>>) {
 
 function claimableOptions(
 	options: Pick<
-		Parameters<typeof createNeonClaimableResolver>[0],
+		Parameters<typeof createClaimableNeonResolver>[0],
 		"scope" | "repository" | "journal"
 	>,
 ) {
@@ -1097,7 +1097,7 @@ export function createProductionHostingProviderCatalog(
 			}
 			case "neon":
 				registry = createResolverRegistry([
-					createNeonClaimableResolver({
+					createClaimableNeonResolver({
 						...entry.options,
 						...claimableOptions(entry.options),
 						deriveOperationKey: privateClaimableKey(entry.lease),

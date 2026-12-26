@@ -1,68 +1,106 @@
-import type { JournalMemberProvisioner } from "@hobo/cd";
-import { createFetchTransport, createNeonClient } from "@hobo/data-neon";
-
+import type { JournalMemberClaim, JournalMemberProvisioner } from "@hobo/cd";
+import type { OpenedSecretStore } from "@hobo/ci";
+import { supportsAtomicOwnerClaim } from "@hobo/ci/owner-store-errors";
 import {
-	type DurableClaimStore,
-	secretStoreClaims,
-} from "./secret-store-claims.js";
+	type ClaimableNeonIntentStore,
+	claimableNeonHttp,
+	createClaimableNeonClient,
+	NeonProviderError,
+} from "@hobo/data-neon";
 
-// The databases `hobo cd up` creates for the CD journal's fleet.
-//
-// Neon Claimable Postgres (`@hobo/provider-neon`): an unauthenticated create,
-// so provisioning needs no account and no key. Every such database is in one
-// region of one vendor (Postgres 17, AWS us-east-2, per Neon's documentation),
-// so members on it alone do not spread across failure domains, which the
-// fleet's continuity shortfalls say when it opens; a provisioner for another
-// vendor joins this list to change that. An unclaimed database expires: its
-// claim link is kept in the owner's store, and claiming keeps the connection
-// string working.
+import { secretStoreClaims } from "./secret-store-claims.js";
 
-/** Neon Claimable Postgres as a journal member provisioner. */
+const WITHOUT_LINK = new Map<string, JournalMemberClaim>([
+	["PROJECT_CLAIMED", { state: "claimed" }],
+	[
+		"CLAIM_IN_PROGRESS",
+		{
+			state: "unavailable",
+			detail: "its owner is moving it to a Neon organization now",
+		},
+	],
+	[
+		"LEASE_EXPIRED",
+		{
+			state: "unavailable",
+			detail: "Neon deleted it because nobody claimed it in time",
+		},
+	],
+	[
+		"PROVIDER_AUTH_FAILED",
+		{
+			state: "unavailable",
+			detail:
+				"Neon no longer accepts HoBo's access to it, so it was claimed or has expired",
+		},
+	],
+]);
+
 export function neonJournalProvisioner(
 	fetchImpl: typeof globalThis.fetch = globalThis.fetch,
-	/** Test seam: the claim store; by default the owner's store (`secret-store-claims.ts`). */
-	claims?: (
-		store: Parameters<JournalMemberProvisioner["create"]>[0]["store"],
-	) => DurableClaimStore,
+	claims?: (store: OpenedSecretStore) => ClaimableNeonIntentStore,
 ): JournalMemberProvisioner {
+	const open = (owner: OpenedSecretStore) => {
+		const store = (
+			claims ??
+			((opened) =>
+				secretStoreClaims(opened, { prefix: "HOBO_CD_JOURNAL_PROJECT_" }))
+		)(owner);
+		return {
+			store,
+			client: createClaimableNeonClient({
+				http: claimableNeonHttp(fetchImpl),
+				store,
+				clock: () => Date.now(),
+			}),
+		};
+	};
 	return {
 		plan: "neon-claimable",
+		claimAdvice:
+			"A Neon claim link lasts about 15 minutes: run hobo cd up again for new ones. Claiming replaces the database password, so afterwards copy the new connection string from Neon into the store.",
 		...(claims === undefined
 			? { requiredOwnerStoreCapability: "atomic-create" as const }
 			: undefined),
 		async create({ idempotencyKey, store: owner }) {
-			// Neon has no server-side idempotency. An in-memory claim cannot
-			// prevent a second process or a retry after a crash from creating
-			// another anonymous database and losing the first credential, so
-			// the claim is kept in the owner's store, made with its atomic
-			// create; a store without one is refused (the error says so).
-			const store = (
-				claims ??
-				((opened) =>
-					secretStoreClaims(opened, { prefix: "HOBO_CD_JOURNAL_CLAIM_" }))
-			)(owner);
-			const client = createNeonClient({
-				transport: createFetchTransport({ fetchImpl }),
-				store,
-				clock: () => Date.now(),
-			});
-			const { response } = await client.createDatabase({
-				ref: "hobo-cd",
+			const { client } = open(owner);
+			const { allocation } = await client.register({
+				source: "hobo-cd",
 				idempotencyKey,
 			});
-			if (response.connectionString === null)
-				throw new Error(
-					"Neon returned a database that was already claimed, without its connection string",
-				);
+			const { databaseUrl } = await client.connection(allocation.identity);
+			const claimUrl = await client.handOver(allocation.identity).then(
+				(offer) => offer.claimUrl,
+				() => undefined,
+			);
 			return {
-				connectionString: response.connectionString,
-				claimUrl: response.claimUrl,
+				connectionString: databaseUrl,
+				...(claimUrl === undefined ? undefined : { claimUrl }),
 			};
+		},
+		async renewClaimLink({ idempotencyKey, store: owner }) {
+			if (claims === undefined && !supportsAtomicOwnerClaim(owner))
+				return undefined;
+			const { client, store } = open(owner);
+			const recorded = await store.get(idempotencyKey);
+			if (recorded?.state !== "created") return undefined;
+			try {
+				const { claimUrl } = await client.handOver(
+					recorded.allocation.identity,
+				);
+				return { state: "unclaimed", claimUrl };
+			} catch (cause) {
+				const known =
+					cause instanceof NeonProviderError
+						? WITHOUT_LINK.get(cause.code)
+						: undefined;
+				if (known === undefined) throw cause;
+				return known;
+			}
 		},
 	};
 }
 
-/** The provisioners `hobo cd up` uses by default. */
 export function defaultJournalProvisioners(): readonly JournalMemberProvisioner[] {
 	return [neonJournalProvisioner()];
 }

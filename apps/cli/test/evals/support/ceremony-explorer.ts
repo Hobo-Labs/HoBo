@@ -167,7 +167,7 @@ export async function runSchedule(
 	const world = await startTlsWorld({
 		"app.infisical.com": api.handle,
 		"api.vercel.com": vercel.handle,
-		"neon.new": neon.handle,
+		"claimable.neon.tech": neon.handle,
 	});
 
 	for (const where of new Set([REPO, process.cwd()])) {

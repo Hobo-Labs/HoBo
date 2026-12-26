@@ -38,10 +38,9 @@ import {
 	type ResourceResolver,
 } from "@hobo/core";
 import {
-	createNeonClaimableDatabaseDriver,
-	createNeonClient,
-	NEON_DEFINITION_ID,
-	createInMemoryIdempotencyStore as neonStore,
+	CLAIMABLE_NEON_DEFINITION_ID,
+	createClaimableNeonClient,
+	createClaimableNeonDriver,
 } from "@hobo/data-neon";
 import {
 	createNodeProcessRunner,
@@ -323,14 +322,20 @@ describe("production native provider catalog", () => {
 				lease: await fx.lease("neon", "neon://accounts/account", material),
 				options: {
 					...neon,
-					driver: createNeonClaimableDatabaseDriver({
-						client: createNeonClient({
-							transport: { request: refuseIO },
-							store: neonStore(),
+					driver: createClaimableNeonDriver({
+						client: createClaimableNeonClient({
+							http: refuseIO,
+							store: {
+								visibility: "private-custody",
+								get: async () => undefined,
+								claim: async () => true,
+								settle: async () => {},
+							},
 							clock: neon.clock,
 						}),
 						custody: neon.custody,
 						clock: neon.clock,
+						producerEvidenceRef: "hobo.evidence/test",
 					}),
 				},
 				...common,
@@ -388,7 +393,7 @@ describe("production native provider catalog", () => {
 			NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
 			VERCEL_STATIC_DEPLOY_PRODUCT_ID,
 			RAILWAY_SERVICE_PRODUCT_ID,
-			NEON_DEFINITION_ID,
+			CLAIMABLE_NEON_DEFINITION_ID,
 			PRISMA_DEFINITION_ID,
 			UPSTASH_DEFINITION_ID,
 		];
@@ -769,14 +774,20 @@ describe("production native provider catalog", () => {
 			]),
 		).toThrow("secondary credential");
 		const neon = fx.dataScope("neon");
-		const driver = createNeonClaimableDatabaseDriver({
-			client: createNeonClient({
-				transport: { request: refuseIO },
-				store: neonStore(),
+		const driver = createClaimableNeonDriver({
+			client: createClaimableNeonClient({
+				http: refuseIO,
+				store: {
+					visibility: "private-custody",
+					get: async () => undefined,
+					claim: async () => true,
+					settle: async () => {},
+				},
 				clock: neon.clock,
 			}),
 			custody: neon.custody,
 			clock: neon.clock,
+			producerEvidenceRef: "hobo.evidence/test",
 		});
 		expect(() =>
 			createProductionHostingProviderCatalog([

@@ -1430,6 +1430,12 @@ owner store, so two concurrent runs create one Neon database. Infisical,
 Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
 A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
 
+`hobo cd up` creates the journal's databases with Claimable Neon and stores a
+claim link for each. A link lasts about 15 minutes; run the command again for new
+ones. Claiming a database replaces its password, so copy the new connection
+string from Neon into the store afterwards. Databases an earlier release created
+on neon.new keep working while Neon serves them, but get no new links.
+
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production
 revision and all approved aliases before clearing its project lock. A conflicting

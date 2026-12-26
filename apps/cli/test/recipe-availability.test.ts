@@ -6,7 +6,7 @@ import type { ResourceDefinition } from "@hobo/control-plane";
 import { must } from "@hobo/core/total-access";
 import type { SelectionCandidate } from "@hobo/manifest-profiles";
 import { readRecipeTerms } from "@hobo/manifest-recipes";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
 import {
 	CATALOG_GAPS,
@@ -20,6 +20,9 @@ import {
 } from "../src/recipe-availability.js";
 import { writeOfferProject } from "./support/offer-projects.js";
 
+const NOW = Date.parse("2026-12-26T12:00:00.000Z");
+const UNCHECKED = "no person has recorded that they checked";
+
 const recipes = STANDARD_RECIPE_TERMS.map(readRecipeTerms);
 const recipe = (id: string) =>
 	must(
@@ -32,6 +35,7 @@ function register(productDefinitionId: string): SelectionCandidate {
 		...must(FIRST_PARTY_CANDIDATES[0], "candidate"),
 		definitionId: productDefinitionId,
 		hasRegisteredDriver: true,
+		evidenceExpiresAtMs: NOW + 1,
 	};
 }
 
@@ -59,13 +63,24 @@ async function runCli(
 const recipesCommand = (...args: string[]) => runCli(["recipes", ...args]);
 
 const NEON_RECIPE = "recipe.neon.claimable-sql-sandbox/v1";
+const neonDefinition = must(
+	FIRST_PARTY_DEFINITIONS.find(({ id }) => id === "neon.claimable-postgres/v1"),
+	"Neon definition",
+);
 const neonDriver: ResourceDefinition = {
-	...must(FIRST_PARTY_DEFINITIONS[0], "definition"),
-	id: "neon.claimable-postgres/v1",
+	...neonDefinition,
+	semantics: {
+		...must(neonDefinition.semantics, "semantics"),
+		evidenceExpiresAtMs: NOW + 86_400_000,
+	},
 };
 
 const dirs: string[] = [];
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+});
 afterEach(async () => {
+	vi.useRealTimers();
 	for (const dir of dirs.splice(0))
 		await rm(dir, { recursive: true, force: true });
 });
@@ -85,7 +100,9 @@ async function offer(
 describe("recipe availability", () => {
 	it("follows the catalog for every shipped recipe", () => {
 		const registered = new Set(
-			FIRST_PARTY_CANDIDATES.map((candidate) => candidate.definitionId),
+			FIRST_PARTY_CANDIDATES.filter(
+				({ evidenceExpiresAtMs = 0 }) => evidenceExpiresAtMs > NOW,
+			).map((candidate) => candidate.definitionId),
 		);
 		for (const entry of recipes) {
 			const missing = new Set(
@@ -109,10 +126,20 @@ describe("recipe availability", () => {
 		const reasons = recipes.flatMap((entry) => recipeUnavailableReasons(entry));
 		expect(reasons.length).toBeGreaterThan(0);
 		for (const reason of reasons)
-			expect(reason.detail).toBe(gaps.get(reason.providerId));
+			expect(reason).toMatchObject(
+				reason.providerId === "neon"
+					? {
+							code: "EVIDENCE_STALE",
+							detail: expect.stringContaining(UNCHECKED),
+						}
+					: {
+							code: "NO_REGISTERED_DRIVER",
+							detail: gaps.get(reason.providerId),
+						},
+			);
 	});
 
-	it("becomes available when its last missing product gets a driver", () => {
+	it("becomes available only with a driver and current evidence", () => {
 		const sandbox = recipe("recipe.neon.claimable-sql-sandbox/v1");
 		expect(recipeUnavailableReasons(sandbox)).toMatchObject([
 			{ productDefinitionId: "neon.claimable-postgres/v1", providerId: "neon" },
@@ -126,6 +153,16 @@ describe("recipe availability", () => {
 				{ ...driver, hasRegisteredDriver: false },
 			]),
 		).toHaveLength(1);
+		expect(
+			recipeUnavailableReasons(sandbox, [
+				{ ...driver, evidenceExpiresAtMs: NOW },
+			]),
+		).toMatchObject([
+			{
+				code: "EVIDENCE_STALE",
+				detail: expect.stringContaining("expired on 2026-12-26"),
+			},
+		]);
 		expect(
 			recipeUnavailableReasons(
 				recipe("recipe.cloudflare-neon.portable-sql-api/v1"),
@@ -142,6 +179,7 @@ describe("recipe availability", () => {
 		expect(reason).toEqual({
 			productDefinitionId: "netlify.anonymous-static-site/v1",
 			providerId: "netlify",
+			code: "NO_REGISTERED_DRIVER",
 			detail:
 				"HoBo's catalog has no driver for netlify.anonymous-static-site/v1",
 		});
@@ -174,12 +212,10 @@ describe("hobo recipes", () => {
 		);
 		expect(message.split("\n").slice(1)).toEqual(
 			unavailable.map((entry) =>
-				expect.stringContaining(
-					`Unavailable: ${entry.recipeId}: no driver for`,
-				),
+				expect.stringContaining(`Unavailable: ${entry.recipeId}: no `),
 			),
 		);
-		expect(message).toContain("Neon is retiring neon.new");
+		expect(message).toContain(UNCHECKED);
 	});
 
 	it("shows why a recipe is unavailable, and nothing when it has its drivers", async () => {
@@ -189,7 +225,7 @@ describe("hobo recipes", () => {
 		);
 		expect(neon.ok).toBe(true);
 		expect(neon.message).toContain(
-			"\nUnavailable: no driver for neon.claimable-postgres/v1 (Neon is retiring neon.new",
+			`\nUnavailable: no current evidence for neon.claimable-postgres/v1 (${UNCHECKED}`,
 		);
 		expect(neon.data.unavailableReasons).toHaveLength(1);
 		const netlify = await recipesCommand(
@@ -220,10 +256,10 @@ describe("hobo offer", () => {
 				],
 			},
 		});
-		expect(refused.message).toContain("Neon is retiring neon.new");
+		expect(refused.message).toContain(UNCHECKED);
 	});
 
-	it("asks for Yards once every product has a driver", async () => {
+	it("asks for Yards once every product has a driver and current evidence", async () => {
 		const installed = await offer(NEON_RECIPE, [neonDriver]);
 		expect(installed.code).toBe("HOBO_OFFER_YARDS_REQUIRED");
 	});

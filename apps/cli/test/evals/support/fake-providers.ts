@@ -5,6 +5,7 @@ import { cdStoreCoordinatesText } from "@hobo/cd";
 
 import { z } from "zod";
 
+import { fakeClaimableNeon } from "../../support/claimable-neon.js";
 import { bodyOf, json, type ProviderHandler } from "./tls-world.js";
 
 type VercelProjectEnv = Readonly<{
@@ -260,37 +261,15 @@ export function fakeVercel(staged?: { sha: string; bindingDigest: string }) {
 }
 
 export function fakeNeon() {
-	const calls: string[] = [];
-	const databases = new Map<string, Readonly<Record<string, string | null>>>();
+	const neon = fakeClaimableNeon();
 	const handle: ProviderHandler = async (request, response) => {
-		const url = new URL(request.url ?? "/", "https://neon.new");
-		const method = request.method ?? "GET";
-		calls.push(`${method} ${url.pathname}`);
-		await bodyOf(request);
-		if (method === "POST" && url.pathname === "/api/v1/database") {
-			const id = randomUUID();
-			const now = Date.now();
-			const record = {
-				id,
-				status: "UNCLAIMED",
-				neon_project_id: `proj-${id.slice(0, 8)}`,
-				connection_string: `postgresql://owner:secret@ep-${id.slice(0, 8)}.neon.tech/neondb`,
-				claim_url: `https://neon.new/database/${id}`,
-				expires_at: new Date(now + 72 * 3600_000).toISOString(),
-				created_at: new Date(now).toISOString(),
-				updated_at: new Date(now).toISOString(),
-			};
-			databases.set(id, record);
-			return json(response, 201, record);
-		}
-		const found = /^\/api\/v1\/database\/([0-9a-f-]+)$/u.exec(url.pathname);
-		if (method === "GET" && found !== null) {
-			const record = databases.get(found[1] ?? "");
-			return record === undefined
-				? json(response, 404, { message: "not found" })
-				: json(response, 200, record);
-		}
-		return json(response, 404, { message: url.pathname });
+		const answer = neon.respond({
+			method: request.method ?? "GET",
+			path: new URL(request.url ?? "/", "https://claimable.neon.tech").pathname,
+			authorization: request.headers.authorization,
+			body: await bodyOf(request),
+		});
+		return json(response, answer.status, answer.body);
 	};
-	return { handle, calls, databases };
+	return { handle, calls: neon.calls };
 }
