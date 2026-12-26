@@ -174,8 +174,9 @@ the values with `cue export`, so CUE enforces the constraints whenever the value
 
 **Conflicts.** For each stuck queue entry the job fetches three commits without history or file contents
 (the pull request's head, `main` and their merge base) and runs `git merge-tree`, which reads only the
-files both sides changed. `contents: read` covers the fetch and `issues: write` the comment, so the job
-needs no further permission. An entry it cannot check keeps the close and reopen advice with the reason,
+files both sides changed. `contents: read` covers the fetch. The comment needs `pull-requests: write`:
+`issues: write` covers comments on issues only, and GitHub answers 403 for one on a pull request. Only the
+`Merge flow` job holds that permission. An entry it cannot check keeps the close and reopen advice with the reason,
 and a comment GitHub refuses is a warning on the run.
 
 **Issues.** The same `ci-health` label and assignee, titled `[ci-health] M<n>: <summary>`. A breach opens

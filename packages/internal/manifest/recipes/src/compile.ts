@@ -356,6 +356,9 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 			...(placement.runtimeModel !== undefined
 				? { runtimeModel: placement.runtimeModel }
 				: undefined),
+			...(placement.server !== undefined
+				? { server: placement.server }
+				: undefined),
 			producesBindingProfiles: [...candidate.producesBindingProfiles].sort(
 				compareCodeUnits,
 			),

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { appendFile, writeFile } from "node:fs/promises";
+import { appendFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { createFixtureSession, persistSession } from "@hobo/commands";
@@ -215,15 +215,20 @@ describe.runIf(process.platform === "linux")(
 				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
 				remediation: ["Free port 8080."],
 			});
-			const marker = join(
-				app.hoboHome,
-				"local-containers",
-				`${createHash("sha256").update(app.projectDir).digest("hex")}.restoring`,
-			);
-			await writeFile(marker, "");
-			await expect(app.up()).resolves.toMatchObject({
-				status: "restore_unfinished",
-			});
+			const id = createHash("sha256").update(app.projectDir).digest("hex");
+			for (const [suffix, status] of [
+				["restoring", "restore_unfinished"],
+				["removing", "removal_unfinished"],
+			]) {
+				const marker = join(
+					app.hoboHome,
+					"local-containers",
+					`${id}.${suffix}`,
+				);
+				await writeFile(marker, "");
+				await expect(app.up()).resolves.toMatchObject({ status });
+				await rm(marker);
+			}
 			expect(app.values).toEqual(saved);
 			expect(app.start).not.toHaveBeenCalled();
 		});
