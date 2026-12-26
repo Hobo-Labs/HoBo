@@ -25,6 +25,7 @@ import {
 	type FanoutId,
 	type Outcome,
 	type PromotionId,
+	PromotionState,
 	ReasonRecordSchema,
 	type ReconcilerId,
 	ReconcilerMode,
@@ -43,6 +44,7 @@ import {
 	reconcilerEnrollment,
 } from "@hobo/cd-core/agent";
 import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
+import { promotionIdFor } from "@hobo/cd-core/promotion";
 import { observedDrift } from "@hobo/cd-core/reconcile";
 import {
 	type DeclaredOnly,
@@ -71,6 +73,7 @@ import {
 } from "./cd-fanout.js";
 import { readPipelineGraph } from "./cd-pipeline-graph.js";
 import {
+	isMoving,
 	pipelineStatusLines,
 	readPipelineStatus,
 } from "./cd-pipeline-status.js";
@@ -970,18 +973,22 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 				const node = text(flags, "node");
 				const source = text(flags, "source-camp");
 				const strategyFlag = text(flags, "strategy");
+				const key = idempotencyKey(
+					flags,
+					"promote",
+					build.buildId,
+					[...targets].sort().join(","),
+					pipeline,
+					node,
+				);
+				const earlier = await host.cd.promotions.get(
+					promotionIdFor(host.ctx.tenant, key),
+				);
 				const result = await host.cd.promotions.promote(
 					{
 						buildId: asBuild(build.buildId),
 						targets,
-						idempotencyKey: idempotencyKey(
-							flags,
-							"promote",
-							build.buildId,
-							[...targets].sort().join(","),
-							pipeline,
-							node,
-						),
+						idempotencyKey: key,
 						...(pipeline ? { pipeline } : undefined),
 						...(node ? { node } : undefined),
 						...(source ? { sourceCampId: asCamp(source) } : undefined),
@@ -999,13 +1006,28 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 					},
 					host.ctx,
 				);
-				return outcome(host, "promote", format, result, (promotion) => ({
-					code: promotion.proposal
-						? "HOBO_CD_PROMOTION_PROPOSED"
-						: "HOBO_CD_PROMOTION_REQUESTED",
-					summary: `${promotion.proposal ? "proposed" : "promotion"} ${promotion.promotionId} of ${build.alias} → ${targets.join(", ")}`,
-					data: { promotion },
-				}));
+				return outcome(host, "promote", format, result, (promotion) => {
+					const subject = `${promotion.promotionId} of ${build.alias} → ${targets.join(", ")}`;
+					const requested = `${promotion.proposal ? "proposed" : "promotion"} ${subject}`;
+					const state = PromotionState[promotion.state];
+					if (earlier && !isMoving(earlier))
+						return {
+							code: "HOBO_CD_PROMOTION_ALREADY_ENDED",
+							summary: `promotion ${subject} already ended as ${state}, so nothing was started; pass a new --idempotency-key to promote again`,
+							data: { promotion },
+						};
+					const stopped =
+						!isMoving(promotion) && promotion.state !== PromotionState.PROMOTED;
+					return {
+						code: promotion.proposal
+							? "HOBO_CD_PROMOTION_PROPOSED"
+							: "HOBO_CD_PROMOTION_REQUESTED",
+						summary: stopped
+							? `${requested} ended as ${state}; pass a new --idempotency-key to promote again`
+							: requested,
+						data: { promotion },
+					};
+				});
 			},
 		},
 		approve: {

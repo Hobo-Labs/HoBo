@@ -398,6 +398,11 @@ Promotions and rollbacks derive a deterministic idempotency key from their
 inputs (override with `--idempotency-key`), so the same request twice is one
 request (I12).
 
+When a promotion has ended, the same `promote` command starts nothing. It returns
+that promotion with code `HOBO_CD_PROMOTION_ALREADY_ENDED` and the state it ended
+in. To promote the same build again, for example after you correct the cause of a
+refusal, pass a new `--idempotency-key`.
+
 ### One definition, many Camps
 
 HoBo's equivalent of an Argo CD ApplicationSet has three records:
