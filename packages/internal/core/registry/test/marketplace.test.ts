@@ -322,6 +322,35 @@ it.each([
 	},
 );
 
+it("resolves simultaneous reviews independently of listing order", async () => {
+	const expired = await review(lab, {
+		kind: "conformance",
+		subject: DIGEST,
+		expiresAt: NOW,
+	});
+	const failed = await review(lab, {
+		kind: "conformance",
+		subject: DIGEST,
+		outcome: "failed",
+		summary: "The contract changed.",
+	});
+	for (const [extra, status] of [
+		[expired, "expired"],
+		[failed, "failed"],
+	] as const) {
+		const evidence = [...good.evidence, extra];
+		const first = await open([{ ...good, evidence }]).get(REF);
+		const reversed = await open([
+			{ ...good, evidence: evidence.toReversed() },
+		]).get(REF);
+		expect(first).toEqual(reversed);
+		expect(first).toMatchObject({
+			state: "preview-only",
+			evidence: { conformance: { status } },
+		});
+	}
+});
+
 it("keeps generated entries as previews", async () => {
 	const generated = { ...publisher, tier: "generated-sandbox" };
 	expect(

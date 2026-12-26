@@ -47,7 +47,9 @@ The evidence covers publisher identity, build provenance, conformance and
 security review. A review counts only when a configured reviewer signed
 `evidenceDigest(record)` for that exact version, so a publisher cannot vouch for
 itself. Build provenance counts only when an accepted builder signed the
-statement's `stableDigest`. The newest review of each kind decides.
+statement's `stableDigest`. The newest review of each kind decides. When
+reviews share an issue time, a failure takes precedence. For the same outcome,
+the review that expires first decides, counting the signature's expiry too.
 
 A private publisher belongs to one organization in one tenant. Its entries are
 dropped before any check for every other viewer, and `get` answers as if they did
