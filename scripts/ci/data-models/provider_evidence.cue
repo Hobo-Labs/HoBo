@@ -10,6 +10,8 @@ import (
 
 #Observation: {
 	checkedAt: time.Format("2006-01-02")
+	readBy?:   "agent" | "person"
+	if checkedAt >= "2026-12-26" {readBy!: _}
 	{
 		read?:  #Url
 		quotes: [...string & strings.MinRunes(12)] & list.MinItems(1)
@@ -75,6 +77,7 @@ observations: {
 		}
 		"https://docs.boat.dev/ci.md": {
 			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes: [
 				"| `small` | **\\$0.00175** | 2 vCPU | 4 GB |",
 				"| `default` | **\\$0.0035** | 4 vCPU | 8 GB |",
@@ -110,6 +113,7 @@ observations: {
 		}
 		"https://www.agent37.com/docs/agents-api/vm-instances.md": {
 			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["| 4 | 8 GB | 2-100 GB | 6 GB | \\$22.48 |"]
 			usdPerMinute: "agent37-vm-4vcpu": 22.48 / (30 * 24 * 60)
 		}
@@ -164,6 +168,7 @@ observations: {
 		}
 		"https://developers.cloudflare.com/containers/platform/pricing/": {
 			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["$0.0000025 per additional GiB-second", "$0.000020 per additional vCPU-second"]
 			usdPerMinute: "cloudflare-sandbox-4vcpu": (4*0.000020 + 12*0.0000025) * 60
 		}
@@ -179,7 +184,8 @@ observations: {
 		}
 	}
 	"packages/internal/providers/cloud/cloudflare": "https://developers.cloudflare.com/workers/platform/claim-deployments/": {
-		checkedAt: "2026-12-25"
+		checkedAt: "2026-12-26"
+		readBy:    "agent"
 		quotes: [
 			"must complete the claim within 60 minutes. Opening the claim URL before the deadline is not enough",
 			"Up to 1,000 files, with each asset up to 5 MiB",
@@ -189,17 +195,18 @@ observations: {
 	}
 	"packages/internal/providers/cloud/digitalocean": {
 		"https://docs.digitalocean.com/products/droplets/": {
-			checkedAt: "2026-11-10"
-			quotes: [
-				"DigitalOcean Droplets are Linux-based virtual machines (VMs) that run on top of virtualized hardware",
-			]
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
+			quotes:    ["DigitalOcean Droplets are Linux-based virtual machines (VMs) that run on top of virtualized hardware"]
 		}
 		"https://docs.digitalocean.com/products/volumes/": {
-			checkedAt: "2026-11-10"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["Volumes are network-attached block storage"]
 		}
 		"https://docs.digitalocean.com/products/app-platform/details/limits/": {
-			checkedAt: "2026-11-10"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes: [
 				"The host instances running App Platform containers do not provide persistent data storage",
 				"App Platform runs containers on host instances it manages",
@@ -208,63 +215,76 @@ observations: {
 	}
 	"packages/internal/providers/cloud/netlify": {
 		"https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["You have one hour to claim ownership of the deployed project", "After one hour, unclaimed projects are removed"]
 		}
 		"https://docs.netlify.com/deploy/create-deploys/": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["This creates a temporary project with a live URL that you can claim within one hour"]
 		}
 		"https://cli.netlify.com/commands/deploy/": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["deploy anonymously and create a claimable site instead of requiring authentication", "Do not run build command before deploying"]
 		}
 		"https://registry.npmjs.org/netlify-cli/latest": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			npm:       {name: "netlify-cli", latest: "27.33.0"}
 		}
 	}
 	"packages/internal/providers/cloud/ttl-sh": {
 		"https://ttl.sh": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["Push and pull without any credentials whatsoever", "Set your TTL from minutes to 24 hours", "Free forever. Zero sign-up."]
 		}
 		"https://github.com/opencontainers/distribution-spec": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			read:      "https://raw.githubusercontent.com/opencontainers/distribution-spec/main/spec.md"
 			quotes:    ["To push a manifest, perform a `PUT` request to a path in the following format"]
 		}
 	}
 	"packages/internal/providers/cloud/vercel": {
 		"https://vercel.com/docs/deployments/claim-deployments": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["This returns a code (valid for 24 hours) that allows the agent to transfer the project to another team", "resource transfer are Neon, Supabase, and Prisma"]
 		}
 		"https://vercel.com/docs/integrations/create-integration/marketplace-flows": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["will not automatically redeploy the projects. The user must redeploy them manually"]
 		}
 		"https://vercel.com/docs/functions/limitations": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["Hobby: 300s default and maximum"]
 		}
 		"https://vercel.com/docs/rest-api/reference/endpoints/deployments/create-a-new-deployment": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["/v13/deployments", "inline small files directly in the request body"]
 		}
 		for path in ["projects", "reference/endpoints/projects"] {
 			"https://vercel.com/docs/rest-api/\(path)/create-project-transfer-request": {
-				checkedAt: "2026-12-25"
+				checkedAt: "2026-12-26"
+				readBy:    "agent"
 				quotes:    ["Returns a code that remains valid for 24 hours", "/projects/{idOrName}/transfer-request"]
 			}
 			"https://vercel.com/docs/rest-api/\(path)/find-a-project-by-id-or-name": {
-				checkedAt: "2026-12-25"
+				checkedAt: "2026-12-26"
+				readBy:    "agent"
 				quotes:    ["/v9/projects/{idOrName}"]
 			}
 		}
 		for path in ["authentication", "reference/endpoints/authentication"] {
 			"https://vercel.com/docs/rest-api/\(path)/delete-an-authentication-token": {
-				checkedAt: "2026-12-25"
+				checkedAt: "2026-12-26"
+				readBy:    "agent"
 				quotes:    ["/v3/user/tokens/{tokenId}", "it will no longer be valid for future HTTP requests"]
 			}
 		}
@@ -285,30 +305,36 @@ observations: {
 	}
 	"packages/internal/providers/data/prisma-postgres": {
 		"https://docs.prisma.io/docs/postgres/npx-create-db": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["72 hours by default; --ttl sets 30m or 1h to 72h", "https://create-db.prisma.io/claim?projectID=proj_"]
 		}
 		"https://www.npmjs.com/package/create-db/v/1.2.1": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			npm:       {name: "create-db", latest: "1.10.0"}
 		}
 		"https://github.com/prisma/create-db": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			read:      "https://raw.githubusercontent.com/prisma/create-db/main/README.md"
 			quotes:    ["The default TTL is 72 hours", "Rate limiting (100 requests/minute)"]
 		}
 	}
 	"packages/internal/providers/data/upstash": {
 		"https://upstash.com/docs/redis/sdks/ts/getstarted": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["Free, no signup; the response is markdown with credentials and a quickstart"]
 		}
 		"https://upstash.com/docs/redis/help/support": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["support@upstash.com"]
 		}
 		"https://upstash.com/blog/redis-database-for-agents": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["and you get the same database back. The endpoint returns the existing credentials", "Unclaimed databases auto-delete after three days"]
 		}
 	}
