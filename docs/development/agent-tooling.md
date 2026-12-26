@@ -288,6 +288,8 @@ applies while its glob matches files, so move the glob when a package moves.
 Each test file starts in the folder of the package that owns it, as it does under
 that package's own config, and every `@hobo/*` module, subpaths included,
 resolves to its source, so a class is loaded once and its coverage is counted.
+The nightly [coverage workflow](../ci/lanes.md) runs it with `--shard`, where a run writes a blob
+report and checks no floor, and then checks the floors with `--merge-reports`.
 
 `pnpm run lint:test-deps` (`scripts/checks/test-workspace-deps.mts`) reports a test that imports a workspace package its own package does not declare. It reads the tracked files with `git ls-files`, including those in checked-out submodules. Its git calls drop the repository-locating `GIT_*` variables that git exports to hooks, so a pre-commit run lists each submodule's own index, not the superproject's. `agent:check` selects it whenever a source or manifest under `packages/`, `apps/`, `tools/` or `examples/`, the workspace list, the ts-autocode submodule, Turbo or TypeScript configuration, the runtime reach registry or the checker itself changes, so a test that adds an undeclared reach fails in the pull request that adds it rather than in the next repo-wide run; its stored verdict is keyed by every tracked file, so a changed test file is always checked again.
 
@@ -747,16 +749,27 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | `jaeger-client>uuid` | the Dagger SDK no longer brings in `jaeger-client` |
 | `svgo>css-select`, `svgo>css-what` | `svgo` depends on `css-select` 7 and `css-what` 8.1.0 or later |
 
-To take the newest version the existing ranges allow, name the packages and keep the seven-day wait. This
+`pnpm-workspace.yaml` applies the seven-day wait to every install, add and update that picks new versions:
+
+| Setting | Why |
+| --- | --- |
+| `minimumReleaseAge: 10080` | seven days, in minutes; pnpm's own default is one day |
+| `minimumReleaseAgeStrict: false` | strict mode refuses `pnpm add` and `--fix-lockfile` while the lockfile pins a version under a week old |
+| `trustLockfile: true` | without it, every install, frozen ones included, re-checks versions already pinned and fails on a young one |
+
+With strict mode off, pnpm still takes a young version when you name it exactly or when nothing older fits. The
+`release-age` lane below refuses it. `--fix-lockfile` can move a pinned young version back to an older one.
+
+To take the newest version the existing ranges allow, name the packages. This
 changes only `pnpm-lock.yaml`; `--no-save` keeps the manifests as they are:
 
 ```bash
-pnpm update -r --depth Infinity <package...> --lockfile-only --no-save --ignore-scripts \
-  --config.minimum-release-age=10080 --config.minimum-release-age-strict=false --config.trust-lockfile=true
+pnpm update -r --depth Infinity <package...> --lockfile-only --no-save --ignore-scripts
 ```
 
-With `minimumReleaseAgeStrict` off, pnpm adds every younger version it accepts to `minimumReleaseAgeExclude` in
-`pnpm-workspace.yaml`. Delete those entries before committing, or the packages skip the one-week wait.
+pnpm adds every younger version it accepts to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. Delete those
+entries before committing. `standards:check` refuses them, and any change to the three settings
+(`scripts/checks/release-age-settings.mts`), because exceptions belong in `release_age.cue` with a reason.
 
 The [`release-age` lane](../ci/lanes.md#seven-day-wait-on-new-versions) checks the wait on every pull request that
 changes `pnpm-lock.yaml`, however the versions got there. It fails on an added version that has been on npm for
@@ -770,7 +783,7 @@ update (with at most a workspace `package.json` pin, which the gate also does no
 documentation line. A root `package.json` or `pnpm-workspace.yaml` change still does.
 
 pnpm 10 applied the seven-day wait to versions the lockfile already pinned, so every npm run failed or timed
-out from 16 November to 21 December 2026. pnpm 12 with the flags Dependabot passes to it applies the wait only
+out from 16 November to 21 December 2026. pnpm 12 with `trustLockfile` applies the wait only
 to versions it newly picks.
 
 ## PR impact classification (shadow)
@@ -869,6 +882,8 @@ Use `pnpm run check:changed:build -- --base=<ref>` only when you intentionally n
 `standards:check` also refuses a tracked `package.json` that lists one dependency twice in the same `dependencies`, `devDependencies`, `optionalDependencies` or `peerDependencies` section (`scripts/checks/duplicate-manifest-keys.mts`). JSON keeps only the last entry and Biome does not lint JSON, so the duplicate is otherwise silent. `scripts/test/duplicate-manifest-keys.test.ts` covers the rule.
 
 `standards:check` also refuses a root `package.json` command named as a test, check, lint, typecheck, eval, guard, validate or verify command when no workflow, action, mise task or CI lane runs it (`scripts/checks/unreached-commands.mts`). A command that only starts other root commands needs no entry, because each of those is judged itself. Run the command in the lane that owns its files, delete it when another command runs the same files, or give the reason it stays local in `LOCAL_ONLY_COMMANDS`. A reason for a command that CI runs, or that no longer exists, is only reported, so a pull request that adds a lane cannot fail the ones queued behind it. The rule reads command text, so it cannot see a command that a script starts by building its name, and it does not check package-level scripts. It judges nothing when the root manifest has no `scripts`. Two of those reasons rest on measurements: a full `test:coverage` run took 80 minutes on four shared CPUs, and `test:oracles` checks every mutant for hours, so the manual `cd-mutation` lane runs a fixed sample instead.
+
+`standards:check` also refuses a test that runs only when a variable is set, unless one CI command both sets that variable and runs that file (`scripts/checks/gated-tests.mts`). A lane that sets the variable for another file does not count. When CI must not have what the test needs, say so in `GATE_DECLARATIONS`: `needs` names an owner account, a prepared cluster or a tool HoBo does not install; `alternativeTo` names a variable that CI provides for the same file; `providedBy` names the script that provides it, which must mention the file. Each entry carries a reason, and an entry whose tests a lane now covers is reported as a warning, so a pull request that adds a lane cannot fail the ones queued behind it. A name ending in `_*` covers one account's variables. The rule reads `skipIf`, `runIf`, a `skip` option, a choice between a test function and its `.skip`, and an `if` around a `.skip()` call. It does not see a test that returns early without skipping, a file that a Vitest configuration leaves out, or a test skipped because a program is missing from `PATH`.
 
 `standards:check` also refuses a test command, in the root or in any workspace `package.json`, that selects no test, and any script or Vitest config that sets `passWithNoTests` (`scripts/checks/empty-test-commands.mts`). It reads `vitest run` filters, excludes and config includes, `node --test` patterns, Cucumber config paths, `run-tests.ts` categories, and the packages and scripts that `turbo run` and `pnpm --filter` name, and compares them with the tracked files. Point a refused command at the tests it names or remove it. Runs scoped to changed files or to a shard may be empty, so `run-changed-tests.mts` and `dependent-tests.mts` add the option themselves. The rule cannot see a `-t` name or a Cucumber tag that matches nothing, a test that skips itself at run time, or a selection that another program builds. `scripts/test/empty-test-commands.test.ts` refuses one planted command of each form.
 

@@ -25,6 +25,7 @@ import { isJsonString } from "./json.js";
 import { buildLocalHostingDoctorSection } from "./local-hosting-doctor.js";
 import { buildMessagingDoctorSection } from "./messaging-doctor.js";
 import type { OwnerSessionStatus } from "./owner-store-session.js";
+import { readTenant } from "./tenant.js";
 import {
 	buildToolchainDoctorSection,
 	type ToolchainDoctorSection,
@@ -175,10 +176,7 @@ export function createDoctorCommand(
 			// Continuous identity migration dual fixtures (ADR-0070 extension) —
 			// offline dual-consistency oracle; fidelity remains simulated without real IdPs.
 			const dual = createContractAssertedDualFixtures({
-				tenant:
-					(isJsonString(env.HOBO_TENANT) && env.HOBO_TENANT) ||
-					profile?.session?.tenant ||
-					"local",
+				tenant: readTenant(env) || profile?.session?.tenant || "local",
 			});
 			const dualOracle = dualVerifyClaims({
 				mapping: dual.mapping,
@@ -215,9 +213,7 @@ export function createDoctorCommand(
 
 			// Trails (continuous migration plane) — identity hands-off + local dual fixtures.
 			const trailTenant =
-				(isJsonString(env.HOBO_TENANT) && env.HOBO_TENANT) ||
-				profile?.session?.tenant ||
-				"local";
+				readTenant(env) || profile?.session?.tenant || "local";
 			const trailFx = createContractAssertedTrailFixtures({
 				tenant: trailTenant,
 			});

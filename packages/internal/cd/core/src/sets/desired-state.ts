@@ -1,7 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import {
-	type DurableEventStore,
 	type EventEnvelope,
 	type EventInput,
 	type EventPosition,
@@ -29,6 +28,7 @@ import {
 	ROLLOUT_ROLLBACK_PREFIX,
 	SET_SCHEMA,
 } from "../events.js";
+import { type CdEventStore, readJournal } from "../journal.js";
 import type {
 	ArtifactStore,
 	CampId,
@@ -125,7 +125,7 @@ function changeKey(change: { resource: string; kind: ChangeKind }): string {
 }
 
 export function createDesiredState(d: DesiredStateDeps): DesiredState {
-	const store: DurableEventStore = d.store;
+	const store: CdEventStore = d.store;
 	const deltaCamps = new Map<string, CampId>();
 	const setCamps = new Map<string, CampId>();
 
@@ -175,7 +175,7 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 	): Promise<CampId | undefined> {
 		const cached = cache.get(id);
 		if (cached !== undefined) return cached;
-		for await (const { event } of store.readAll({ filter: { type } })) {
+		for await (const { event } of readJournal(store, { filter: { type } })) {
 			const campId = textMember(event.data, "campId");
 			if (member(event.data, idField) === id && campId !== undefined) {
 				cache.set(id, asCampId(campId));
@@ -770,7 +770,7 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 					campId: CampId;
 					event: EventEnvelope;
 				}[] = [];
-				const reads = store.readAll(readOptions(cursor, single));
+				const reads = readJournal(store, readOptions(cursor, single));
 				for await (const { position, event } of reads) {
 					cursor = position;
 					const campId = byStream.get(event.streamId);

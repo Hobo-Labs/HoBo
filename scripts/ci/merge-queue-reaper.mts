@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { GithubThrottled, githubThrottle } from "#hobo/ci-core/stranded-sweep";
+import { THROTTLED_TITLE } from "./github-allowance.mts";
 
 export type QueueRun = Readonly<{
 	id: number;
@@ -194,8 +196,15 @@ async function getJson(
 			body,
 			nowMs,
 		);
-		if (waitMs === undefined || nowMs + waitMs > clock.giveUpAtMs)
-			throw new Error(failure);
+		if (waitMs === undefined || nowMs + waitMs > clock.giveUpAtMs) {
+			const throttle = githubThrottle(response.status, response.headers, body);
+			throw throttle
+				? new GithubThrottled(url, response.status, {
+						...throttle,
+						detail: `${throttle.detail} (${quota})`,
+					})
+				: new Error(failure);
+		}
 		clock.log(`${failure}; reading again in ${Math.ceil(waitMs / 1000)} s`);
 		await clock.sleep(waitMs);
 	}
@@ -207,6 +216,24 @@ export async function main(
 	now: () => number = Date.now,
 	log: (line: string) => void = (line) => console.log(line),
 	sleep: (ms: number) => Promise<void> = (ms) => delay(ms),
+): Promise<number> {
+	try {
+		return await reap(env, fetcher, now, log, sleep);
+	} catch (error) {
+		if (!(error instanceof GithubThrottled)) throw error;
+		log(
+			`::error title=${THROTTLED_TITLE}::merge-queue-reaper: ${error.message}; no run was cancelled, and the next pass checks every pending run again`,
+		);
+		return 1;
+	}
+}
+
+async function reap(
+	env: NodeJS.ProcessEnv,
+	fetcher: Fetch,
+	now: () => number,
+	log: (line: string) => void,
+	sleep: (ms: number) => Promise<void>,
 ): Promise<number> {
 	const token = env.GITHUB_TOKEN ?? "";
 	const repository = env.GITHUB_REPOSITORY ?? "";

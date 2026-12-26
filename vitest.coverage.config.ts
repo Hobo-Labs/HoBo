@@ -63,7 +63,7 @@ function nodeTestSuites(): string[] {
 	}).filter((file) => isNodeTestFile(path.join(root, file)));
 }
 
-export default defineConfig({
+const config = defineConfig({
 	plugins: [resolveWorkspaceSources()],
 	test: {
 		environment: "node",
@@ -760,3 +760,10 @@ export default defineConfig({
 		},
 	},
 });
+
+const measuresOneShard = process.argv.some((argument) =>
+	argument.startsWith("--shard"),
+);
+if (measuresOneShard) delete config.test?.coverage?.thresholds;
+
+export default config;

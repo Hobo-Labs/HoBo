@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { GithubThrottled } from "#hobo/ci-core/stranded-sweep";
 import {
 	checkInputText,
 	inputOrDefault,
@@ -17,11 +18,13 @@ import {
 	asText,
 	createHttp,
 	githubApiAccess,
+	givingWay,
 	type Http,
 	type JsonValue,
+	logAllowance,
 	parseJson,
-	RateLimited,
 } from "./ci-health.mts";
+import { READERS } from "./github-allowance.mts";
 import {
 	type ConflictingFiles,
 	commentOnConflict,
@@ -54,10 +57,13 @@ export const MAIN_BRANCH = "main";
 export const MERGED_REMOVAL_TOLERANCE_MS = 120_000;
 
 const PAGE_SIZE = 100;
-const MAX_EVENT_PAGES = 40;
+export const MAX_REQUESTS = READERS["merge-flow"].requestsPerRun;
+const RESERVED_FOR_ISSUES = 20;
+const MAX_EVENT_PAGES = 80;
 const MAX_RUN_PAGES_PER_SLICE = 10;
 const EVENT_READ_CONCURRENCY = 4;
 const HOUR_MS = 3_600_000;
+const RUN_SLICE_MS = HOUR_MS / 2;
 const MINUTE_MS = 60_000;
 
 export type Thresholds = Readonly<{
@@ -70,7 +76,6 @@ export type Thresholds = Readonly<{
 	maxQueueDwellP90Minutes: number;
 	maxRunlessEntryMinutes: number;
 	maxQueueStallMinutes: number;
-	maxRequests: number;
 }>;
 
 export type LandedPull = Readonly<{
@@ -185,8 +190,14 @@ export type MergeFlowMetrics = Readonly<{
 	ci: Readonly<{
 		runs: number;
 		stackLayerRuns: number;
+		mergeGroupRunWall: Distribution;
 		cancelledByEvent: Readonly<EventCounts>;
 		skippedByEvent: Readonly<EventCounts>;
+	}>;
+	queueDwell: Readonly<{
+		waitBeforeRun: Distribution;
+		mergeGroupCi: Distribution;
+		afterCiBeforeMerge: Distribution;
 	}>;
 }>;
 
@@ -402,6 +413,29 @@ function headSince(
 		.reduce(later, queuedAt);
 }
 
+export function queueDwellParts(
+	recorded: Recorded,
+	pull: LandedPull,
+): Readonly<{ wait: number; ci: number; after: number }> | undefined {
+	if (pull.queuedAt === null) return undefined;
+	const successful = queueRunsSince(recorded, pull.number, pull.queuedAt)
+		.filter(
+			(run) =>
+				run.conclusion === "success" &&
+				run.completedAt !== undefined &&
+				ms(run.completedAt) <= ms(pull.mergedAt),
+		)
+		.sort((left, right) => ms(left.createdAt) - ms(right.createdAt));
+	const first = successful[0];
+	const last = successful.at(-1);
+	if (first === undefined || last?.completedAt === undefined) return undefined;
+	return {
+		wait: minutesBetween(pull.queuedAt, first.createdAt),
+		ci: minutesBetween(first.createdAt, last.completedAt),
+		after: minutesBetween(last.completedAt, pull.mergedAt),
+	};
+}
+
 function greenSince(
 	recorded: Recorded,
 	number: number,
@@ -589,9 +623,31 @@ export function computeMetrics(
 			stackLayerRuns: recorded.runs.filter((run) =>
 				run.baseRefs.some((base) => base !== MAIN_BRANCH),
 			).length,
+			mergeGroupRunWall: distribution(
+				recorded.runs.flatMap((run) =>
+					run.event === "merge_group" &&
+					run.conclusion === "success" &&
+					run.completedAt !== undefined &&
+					ms(run.createdAt) >= ms(recorded.windowStart) &&
+					ms(run.completedAt) <= ms(recorded.windowEnd)
+						? [minutesBetween(run.createdAt, run.completedAt)]
+						: [],
+				),
+			),
 			cancelledByEvent: countBy(recorded.runs, "cancelled"),
 			skippedByEvent: countBy(recorded.runs, "skipped"),
 		},
+		queueDwell: (() => {
+			const parts = landed.flatMap((pull) => {
+				const breakdown = queueDwellParts(recorded, pull);
+				return breakdown ? [breakdown] : [];
+			});
+			return {
+				waitBeforeRun: distribution(parts.map((part) => part.wait)),
+				mergeGroupCi: distribution(parts.map((part) => part.ci)),
+				afterCiBeforeMerge: distribution(parts.map((part) => part.after)),
+			};
+		})(),
 	};
 }
 
@@ -672,9 +728,11 @@ export function signalM3(
 	metrics: MergeFlowMetrics,
 	thresholds: Thresholds,
 ): SignalResult {
-	const { queueTime, removals } = metrics;
+	const { queueTime, queueDwell, ci, removals } = metrics;
 	const evidence = [
 		`queue time median ${queueTime.medianMinutes ?? "n/a"} min, p90 ${queueTime.p90Minutes ?? "n/a"} min over ${plural(queueTime.count, "landing")}`,
+		`where queue time goes (matched landings): wait before first merge_group run p90 ${minutes(queueDwell.waitBeforeRun.p90Minutes)}, merge_group CI p90 ${minutes(queueDwell.mergeGroupCi.p90Minutes)}, after green before merged p90 ${minutes(queueDwell.afterCiBeforeMerge.p90Minutes)}`,
+		`merge_group workflow wall p90 ${minutes(ci.mergeGroupRunWall.p90Minutes)} over ${plural(ci.mergeGroupRunWall.count, "successful run")} in the window`,
 		`left the queue: ${removals.merged} landed on main, ${removals.folded} merged into a stack branch, ${removals.evicted} evicted by the queue, ${removals.dequeued} removed by a person`,
 	];
 	if (queueTime.p90Minutes === null)
@@ -827,7 +885,8 @@ export function renderReport(report: MergeFlowReport): string {
 	if (report.failure) lines.push("", `**Failed:** ${report.failure}`);
 	const metrics = report.metrics;
 	if (metrics) {
-		const { gaps, leadTime, queueTime, removals, stacks, ci } = metrics;
+		const { gaps, leadTime, queueTime, queueDwell, removals, stacks, ci } =
+			metrics;
 		lines.push(
 			"",
 			"| Metric | Value |",
@@ -837,6 +896,9 @@ export function renderReport(report: MergeFlowReport): string {
 			`| Gaps over ${report.thresholds.slowGapMinutes} min | ${gaps.slowCount}, ${gaps.slowTotalMinutes} min in all |`,
 			`| Lead time (ready to merged) | median ${minutes(leadTime.medianMinutes)}, p90 ${minutes(leadTime.p90Minutes)} |`,
 			`| Merge queue time | median ${minutes(queueTime.medianMinutes)}, p90 ${minutes(queueTime.p90Minutes)} over ${queueTime.count} |`,
+			`| Queue wait before merge_group | median ${minutes(queueDwell.waitBeforeRun.medianMinutes)}, p90 ${minutes(queueDwell.waitBeforeRun.p90Minutes)} over ${queueDwell.waitBeforeRun.count} |`,
+			`| merge_group CI on matched landings | median ${minutes(queueDwell.mergeGroupCi.medianMinutes)}, p90 ${minutes(queueDwell.mergeGroupCi.p90Minutes)} |`,
+			`| merge_group run wall clock | median ${minutes(ci.mergeGroupRunWall.medianMinutes)}, p90 ${minutes(ci.mergeGroupRunWall.p90Minutes)} over ${ci.mergeGroupRunWall.count} |`,
 			`| Queue entries without a run | ${metrics.runlessEntries.length === 0 ? "none" : metrics.runlessEntries.map((entry) => `#${entry.number} (${entry.waitedMinutes} min)`).join(", ")} |`,
 			`| Queue removals | ${removals.merged} landed, ${removals.folded} merged into a stack branch, ${removals.evicted} evicted, ${removals.dequeued} removed by a person |`,
 			`| Open stacks | ${stacks.count}${stacks.deepest ? `; deepest #${stacks.deepest.bottom}: ${stacks.deepest.layers} layers, oldest layer #${stacks.deepest.oldestLayer} ${stacks.deepest.oldestLayerAgeHours} h` : ""} |`,
@@ -899,7 +961,6 @@ export function parseThresholds(value: JsonValue | undefined): Thresholds {
 		maxQueueDwellP90Minutes: field("maxQueueDwellP90Minutes"),
 		maxRunlessEntryMinutes: field("maxRunlessEntryMinutes"),
 		maxQueueStallMinutes: field("maxQueueStallMinutes"),
-		maxRequests: field("maxRequests"),
 	};
 }
 
@@ -1104,12 +1165,35 @@ export function parseRunRecords(page: JsonValue | undefined): RunRecord[] {
 
 type Budget = Readonly<{ left: () => boolean }>;
 
+type PullEvents = Readonly<{
+	coveredSince: string;
+	of: (number: number) => readonly JsonValue[];
+}>;
+
+export function pullEvents(newestFirst: readonly JsonValue[]): PullEvents {
+	const byPull = new Map<number, JsonValue[]>();
+	for (const entry of [...newestFirst].reverse()) {
+		const number = asNumber(asObject(asObject(entry)?.issue)?.number);
+		if (number === undefined) continue;
+		const events = byPull.get(number);
+		if (events) events.push(entry);
+		else byPull.set(number, [entry]);
+	}
+	return {
+		coveredSince:
+			asText(asObject(newestFirst.at(-1))?.created_at) ??
+			new Date(8.64e15).toISOString(),
+		of: (number) => byPull.get(number) ?? [],
+	};
+}
+
 async function readLanded(
 	http: Http,
 	repository: string,
 	start: string,
 	end: string,
 	budget: Budget,
+	known: PullEvents,
 ): Promise<Readonly<{ landed: LandedPull[]; truncated: boolean }>> {
 	const merged: MergedPull[] = [];
 	let truncated = true;
@@ -1132,6 +1216,13 @@ async function readLanded(
 			for (;;) {
 				const pull = merged[cursor++];
 				if (!pull) return;
+				if (ms(pull.createdAt) > ms(known.coveredSince)) {
+					landed.push({
+						...pull,
+						...landingTimes(known.of(pull.number), pull.mergedAt),
+					});
+					continue;
+				}
 				if (!budget.left()) {
 					truncated = true;
 					landed.push({ ...pull, readyAt: null, queuedAt: null });
@@ -1179,25 +1270,40 @@ async function readQueueEvents(
 		removals: QueueRemoval[];
 		enqueues: PullEvent[];
 		landable: PullEvent[];
+		events: PullEvents;
 		truncated: boolean;
 	}>
 > {
 	const removals: QueueRemoval[] = [];
 	const enqueues: PullEvent[] = [];
 	const landable: PullEvent[] = [];
+	const read: JsonValue[] = [];
 	for (let page = 1; page <= MAX_EVENT_PAGES && budget.left(); page++) {
 		const document = await http.github(
 			`/repos/${repository}/issues/events?per_page=${PAGE_SIZE}&page=${page}`,
 		);
 		const rows = asList(document);
+		read.push(...rows);
 		removals.push(...parseRemovals(document, start, end));
 		enqueues.push(...parseEnqueues(document, start, end));
 		landable.push(...parseLandable(document, start, end));
 		const oldest = asText(asObject(rows.at(-1))?.created_at);
 		if (rows.length < PAGE_SIZE || (oldest && ms(oldest) < ms(start)))
-			return { removals, enqueues, landable, truncated: false };
+			return {
+				removals,
+				enqueues,
+				landable,
+				events: pullEvents(read),
+				truncated: false,
+			};
 	}
-	return { removals, enqueues, landable, truncated: true };
+	return {
+		removals,
+		enqueues,
+		landable,
+		events: pullEvents(read),
+		truncated: true,
+	};
 }
 
 async function readRuns(
@@ -1209,14 +1315,12 @@ async function readRuns(
 ): Promise<Readonly<{ runs: RunRecord[]; truncated: boolean }>> {
 	const runs: RunRecord[] = [];
 	let truncated = false;
-	for (
-		let sliceStart = ms(start);
-		sliceStart < ms(end);
-		sliceStart += HOUR_MS
-	) {
+	const slices = Math.ceil((ms(end) - ms(start)) / RUN_SLICE_MS);
+	for (let slice = slices - 1; slice >= 0; slice--) {
+		const sliceStart = ms(start) + slice * RUN_SLICE_MS;
 		const from = new Date(sliceStart).toISOString();
 		const to = new Date(
-			Math.min(sliceStart + HOUR_MS - 1000, ms(end)),
+			Math.min(sliceStart + RUN_SLICE_MS - 1000, ms(end)),
 		).toISOString();
 		let complete = false;
 		for (
@@ -1248,8 +1352,15 @@ export async function readRecorded(
 ): Promise<Recorded> {
 	const budget: Budget = { left: () => http.requests() < maxRequests };
 	const open = await readOpen(http, repository, budget);
-	const landed = await readLanded(http, repository, start, end, budget);
 	const queue = await readQueueEvents(http, repository, start, end, budget);
+	const landed = await readLanded(
+		http,
+		repository,
+		start,
+		end,
+		budget,
+		queue.events,
+	);
 	const runs = await readRuns(http, repository, start, end, budget);
 	return {
 		repository,
@@ -1357,6 +1468,7 @@ export function ghCliHttp(): Http {
 	return {
 		token: "",
 		requests: () => count,
+		allowance: () => undefined,
 		raw: () => Promise.reject(new Error("gh api transport reads no raw URLs")),
 		async github(path, request) {
 			count += 1;
@@ -1436,8 +1548,10 @@ export async function main(
 					token: access.token ?? "",
 					apiUrl: access.apiUrl,
 					fetch: io.fetch,
+					reader: "merge-flow",
 				})
 			: ghCliHttp();
+	const reading = givingWay(http, io.now);
 	const windowStart = new Date(
 		nowMs - thresholds.windowHours * HOUR_MS,
 	).toISOString();
@@ -1464,13 +1578,13 @@ export async function main(
 		const recorded = replay
 			? decodeRecorded(readFileSync(replay))
 			: await withEntryMerges(
-					http,
+					reading,
 					await readRecorded(
-						http,
+						reading,
 						repository,
 						windowStart,
 						generatedAt,
-						thresholds.maxRequests,
+						MAX_REQUESTS - RESERVED_FOR_ISSUES,
 					),
 					thresholds,
 					io.conflicts(repository, access.token ?? ""),
@@ -1493,7 +1607,7 @@ export async function main(
 			dryRun,
 			outcome: "failed",
 			failure:
-				error instanceof RateLimited
+				error instanceof GithubThrottled
 					? `rate limited: ${error.message}`
 					: error instanceof Error
 						? error.message
@@ -1511,6 +1625,7 @@ export async function main(
 	}
 	const markdown = renderReport(report);
 	io.log(markdown);
+	logAllowance(http, "merge-flow", io.log);
 	writeFileSync(
 		env.MERGE_FLOW_REPORT_PATH || REPORT_FILE,
 		`${JSON.stringify(report, null, 2)}\n`,

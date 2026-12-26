@@ -27,7 +27,7 @@ const ROOT_IMPORTS = readRootImports(
 );
 
 const IMPORT_PATTERN =
-	/^\s*import\s+(?:type\s+)?(?:[\w*{}\s$,]+\s+from\s+)?["']([^"']+)["']/gm;
+	/^\s*import\s+(?!type\s)(?:[\w*{}\s$,]+\s+from\s+)?["']([^"']+)["']/gm;
 
 function collectRelativeCiModules(
 	entry: string,

@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
+import { readFileSync } from "node:fs";
 import {
 	cp,
 	lstat,
@@ -25,13 +26,16 @@ import { promisify } from "node:util";
 
 import { z } from "zod";
 import { guardLoopbackRequests } from "#hobo/core/loopback";
+import { parseLockfile } from "../lib/pnpm-lockfile.mts";
 import { readWorkspaceMap } from "../lib/workspace-packages.mts";
-import { distributionNames } from "./distributions.mts";
+import { distributionNames, sdkAdapterWorkspaceSet } from "./distributions.mts";
 import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 
 const exec = promisify(execFile);
 
-function npmOverridesFromPnpm(pnpmOverrides: Readonly<Record<string, string>>) {
+export function npmOverridesFromPnpm(
+	pnpmOverrides: Readonly<Record<string, string>>,
+) {
 	const pinned: Record<string, string> = {};
 	const underParent = new Map<string, Record<string, string>>();
 	for (const [selector, version] of Object.entries(pnpmOverrides)) {
@@ -650,15 +654,300 @@ async function verifyArchiveBytes(
 	);
 }
 
-export const SDK_CONSUMER_PEERS = Object.freeze([
-	"react@19.2.3",
-	"react-dom@19.2.3",
-	"@types/react@19.2.2",
-	"eventsource@4.1.1",
-	"@cloudflare/workers-types@5.20261117.1",
-	"drizzle-orm@1.0.0-rc.5",
-	"vitest@5.1.2",
+const SDK_CORE_CONSUMER_PEER_ORDER = Object.freeze([
+	"eventsource",
+	"@cloudflare/workers-types",
+	"drizzle-orm",
+	"vitest",
+] as const);
+
+const SDK_ADAPTER_CONSUMER_PEER_ORDER = Object.freeze([
+	"react",
+	"react-dom",
+	"@types/react",
+] as const);
+
+const SDK_ADAPTER_WORKSPACE_OVERRIDDEN_PEERS = new Set<string>([
+	"react",
+	"react-dom",
+	"@types/react",
 ]);
+
+const SDK_CONSUMER_PEER_PINNED_VERSIONS: Readonly<Record<string, string>> =
+	Object.freeze({
+		eventsource: "4.1.1",
+		"@cloudflare/workers-types": "5.20261117.1",
+		"drizzle-orm": "1.0.0-rc.5",
+		vitest: "5.1.2",
+	});
+
+const SDK_CONSUMER_EFFECT_PEER_RANGES = Object.freeze([
+	"~4.1.7",
+	"~4.2.0",
+] as const);
+
+type SdkConsumerOverrideValue = string | Record<string, string>;
+type SdkConsumerOverrides = Record<string, SdkConsumerOverrideValue>;
+
+function distilledCloudPackageNames(workspace: string): readonly string[] {
+	const { packages } = parseLockfile(
+		readFileSync(join(workspace, "pnpm-lock.yaml"), "utf8"),
+	);
+	const names = new Set<string>();
+	for (const key of packages.keys()) {
+		const match = /^@distilled\.cloud\/[^@]+/u.exec(key);
+		if (match) names.add(match[0]);
+	}
+	return [...names].sort();
+}
+
+const nestedSdkOverrideSchema = z.record(z.string(), z.string());
+
+function readNestedSdkOverride(
+	value: SdkConsumerOverrideValue | undefined,
+): Record<string, string> {
+	if (value === undefined) return {};
+	const parsed = nestedSdkOverrideSchema.safeParse(value);
+	return parsed.success ? { ...parsed.data } : {};
+}
+
+function withDistilledCloudEffectOverride(
+	workspace: string,
+	overrides: SdkConsumerOverrides,
+	effect: string,
+) {
+	const next = { ...overrides };
+	for (const name of distilledCloudPackageNames(workspace))
+		withNestedDependencyOverride(next, name, "effect", effect);
+	return next satisfies SdkConsumerOverrides;
+}
+
+function sdkConsumerEffectRangeOverrides(
+	effect: string,
+): Record<string, string> {
+	return Object.fromEntries(
+		SDK_CONSUMER_EFFECT_PEER_RANGES.map((range) => [`effect@${range}`, effect]),
+	);
+}
+
+function withNestedDependencyOverride(
+	overrides: SdkConsumerOverrides,
+	parent: string,
+	dependency: string,
+	version: string,
+): void {
+	const nested = readNestedSdkOverride(overrides[parent]);
+	nested[dependency] = version;
+	overrides[parent] = nested;
+}
+
+const sdkCliManifestSchema = z.object({
+	dependencies: z
+		.object({
+			effect: z
+				.string()
+				.regex(/^\d+\.\d+\.\d+$/u, "apps/cli must pin effect@x.y.z"),
+		})
+		.optional(),
+});
+
+export function resolveSdkConsumerEffectVersion(workspace: string): string {
+	const cli = sdkCliManifestSchema.parse(
+		JSON.parse(readFileSync(join(workspace, "apps/cli/package.json"), "utf8")),
+	);
+	const version = cli.dependencies?.effect;
+	if (version === undefined)
+		throw new Error(
+			"apps/cli must pin effect@x.y.z for SDK artifact verification",
+		);
+	const { packages } = parseLockfile(
+		readFileSync(join(workspace, "pnpm-lock.yaml"), "utf8"),
+	);
+	if (!packages.has(`effect@${version}`))
+		throw new Error(
+			`pnpm-lock.yaml must list effect@${version} for SDK artifact verification`,
+		);
+	return version;
+}
+
+export function sdkConsumerOverrides(workspace: string): SdkConsumerOverrides {
+	const effect = resolveSdkConsumerEffectVersion(workspace);
+	return withDistilledCloudEffectOverride(
+		workspace,
+		{
+			...npmOverridesFromPnpm(readWorkspaceMap(workspace, "overrides")),
+			effect,
+			...sdkConsumerEffectRangeOverrides(effect),
+		} satisfies SdkConsumerOverrides,
+		effect,
+	);
+}
+
+export function sdkConsumerPackageJson(workspace: string) {
+	return {
+		name: "cli-sdk-consumer",
+		overrides: sdkConsumerOverrides(workspace),
+		version: "1.0.0",
+		private: true,
+		type: "module",
+	};
+}
+
+export function sdkConsumerNpmInstallArgv(
+	npmConfig: readonly string[],
+	installSpecs: readonly string[],
+): string[] {
+	return [
+		"install",
+		"--ignore-scripts",
+		"--no-audit",
+		"--no-fund",
+		"--save-exact",
+		...npmConfig,
+		...installSpecs,
+	];
+}
+
+const npmLsProblemsSchema = z.looseObject({
+	problems: z.array(z.string()).optional(),
+});
+
+const execFileStdoutSchema = z.object({
+	stdout: z.string(),
+});
+
+export function allowlistedHoistedEffectNpmLsProblem(
+	consumerDir: string,
+	effectVersion: string,
+): string {
+	return `invalid: effect@${effectVersion} ${resolve(consumerDir, "node_modules/effect")}`;
+}
+
+export async function listSdkConsumerDependencyTree(
+	consumerDir: string,
+	npmConfig: readonly string[],
+	env: NodeJS.ProcessEnv,
+	workspace?: string,
+): Promise<void> {
+	let stdout = "";
+	let exitCode = 0;
+	let execError: unknown;
+	try {
+		const result = await exec("npm", ["ls", "--all", "--json", ...npmConfig], {
+			cwd: consumerDir,
+			env,
+			maxBuffer: 16 * 1024 * 1024,
+			timeout: 120_000,
+		});
+		stdout = result.stdout;
+	} catch (error) {
+		execError = error;
+		exitCode = 1;
+		const captured = execFileStdoutSchema.safeParse(error);
+		if (captured.success) stdout = captured.data.stdout;
+		else throw error;
+	}
+	if (!stdout) throw new Error("npm ls produced no JSON output");
+	const problems = npmLsProblemsSchema.parse(JSON.parse(stdout)).problems ?? [];
+	if (exitCode === 0 && problems.length === 0) return;
+	const effectVersion =
+		workspace === undefined
+			? undefined
+			: resolveSdkConsumerEffectVersion(workspace);
+	if (effectVersion === undefined) {
+		if (exitCode === 0 && problems.length === 0) return;
+		if (execError) throw execError;
+		throw new Error(
+			problems.length > 0
+				? `npm ls reported problems:\n${problems.join("\n")}`
+				: "npm ls exited with a non-zero status",
+		);
+	}
+	const allowed = allowlistedHoistedEffectNpmLsProblem(
+		consumerDir,
+		effectVersion,
+	);
+	const unexpected = problems.filter((problem) => problem !== allowed);
+	if (unexpected.length > 0)
+		throw new Error(
+			`npm ls reported unexpected problems:\n${unexpected.join("\n")}`,
+		);
+}
+
+export async function assertCoreSdkConsumerHasNoReact(
+	consumerDir: string,
+	_npmConfig: readonly string[],
+	_env: NodeJS.ProcessEnv,
+): Promise<void> {
+	let listed = false;
+	try {
+		await lstat(join(consumerDir, "node_modules", "react"));
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT")
+			listed = true;
+		else throw error;
+	}
+	if (!listed)
+		throw new Error(
+			"Core SDK consumer install must not resolve the React peer graph",
+		);
+}
+
+function resolveSdkPeerInstallSpecs(
+	workspace: string,
+	order: readonly string[],
+	workspacePinned: ReadonlySet<string>,
+): readonly string[] {
+	const overrides = npmOverridesFromPnpm(
+		readWorkspaceMap(workspace, "overrides"),
+	);
+	return order.map((name) => {
+		const override = overrides[name];
+		if (workspacePinned.has(name)) {
+			if (!override)
+				throw new Error(
+					`pnpm-workspace overrides must pin ${name} for SDK artifact verification`,
+				);
+			return `${name}@${override}`;
+		}
+		const version = override ?? SDK_CONSUMER_PEER_PINNED_VERSIONS[name];
+		if (!version)
+			throw new Error(`SDK consumer peer ${name} has no pinned version`);
+		return `${name}@${version}`;
+	});
+}
+
+export function sdkAdapterConsumerPackageJson(workspace: string) {
+	return {
+		name: "cli-sdk-adapter-consumer",
+		overrides: sdkConsumerOverrides(workspace),
+		version: "1.0.0",
+		private: true,
+		type: "module",
+	};
+}
+
+export function resolveSdkConsumerPeers(workspace: string): readonly string[] {
+	const effect = resolveSdkConsumerEffectVersion(workspace);
+	return [
+		...resolveSdkPeerInstallSpecs(
+			workspace,
+			SDK_CORE_CONSUMER_PEER_ORDER,
+			new Set(),
+		),
+		`effect@${effect}`,
+	];
+}
+
+export function resolveSdkAdapterConsumerPeers(
+	workspace: string,
+): readonly string[] {
+	return resolveSdkPeerInstallSpecs(
+		workspace,
+		SDK_ADAPTER_CONSUMER_PEER_ORDER,
+		SDK_ADAPTER_WORKSPACE_OVERRIDDEN_PEERS,
+	);
+}
 
 export async function verifyCliSdkArtifacts(
 	stage: string,
@@ -670,7 +959,8 @@ export async function verifyCliSdkArtifacts(
 	const temp = await mkdtemp(join(tmpdir(), "hobo-cli-sdk-verify-"));
 	const index: RegistryIndex = new Map();
 	try {
-		const archives: string[] = [];
+		const coreArchives: string[] = [];
+		const adapterArchives: string[] = [];
 		const required: string[] = [];
 		let protobufRange: string | undefined;
 		for (const pkg of artifacts.packages) {
@@ -690,12 +980,17 @@ export async function verifyCliSdkArtifacts(
 				);
 			addPackage(index, { manifest, archive: await readFile(file) });
 			await verifyArchiveBytes(file, workspace, temp);
-			archives.push(file);
+			if (sdkAdapterWorkspaceSet.has(pkg.workspace)) adapterArchives.push(file);
+			else coreArchives.push(file);
 			required.push(...requiredDependencies(manifest));
 			if (pkg.workspace === "@hobo/policy")
 				protobufRange = manifest.dependencies?.["@bufbuild/protobuf"];
 		}
 		assertCompleteSdkManifest(artifacts);
+		if (adapterArchives.length !== sdkAdapterWorkspaceSet.size)
+			throw new Error(
+				"SDK artifact manifest is missing framework adapter tarballs",
+			);
 		if (!protobufRange)
 			throw new Error("Staged broker has no protobuf runtime dependency");
 		await indexInstalledPackages(workspace, index);
@@ -712,22 +1007,14 @@ export async function verifyCliSdkArtifacts(
 		const env = isolatedProcessEnv();
 		await writeFile(
 			join(consumer, "package.json"),
-			JSON.stringify({
-				name: "cli-sdk-consumer",
-				overrides: {
-					...npmOverridesFromPnpm(readWorkspaceMap(workspace, "overrides")),
-					"effect@~4.1.7": "4.2.1",
-				},
-				version: "1.0.0",
-				private: true,
-				type: "module",
-			}),
+			JSON.stringify(sdkConsumerPackageJson(workspace)),
 		);
-		const peers = [
-			...SDK_CONSUMER_PEERS,
+		const corePeers = [
+			...resolveSdkConsumerPeers(workspace),
 			`@bufbuild/protobuf@${protobufRange}`,
 		];
-		for (const spec of peers)
+		const adapterPeers = resolveSdkAdapterConsumerPeers(workspace);
+		for (const spec of [...corePeers, ...adapterPeers])
 			required.push(spec.slice(0, spec.lastIndexOf("@")));
 		const server = await registry(index, packs, cache, undefined, required);
 		try {
@@ -743,15 +1030,7 @@ export async function verifyCliSdkArtifacts(
 			];
 			await exec(
 				"npm",
-				[
-					"install",
-					"--ignore-scripts",
-					"--no-audit",
-					"--no-fund",
-					...npm,
-					...archives,
-					...peers,
-				],
+				sdkConsumerNpmInstallArgv(npm, [...coreArchives, ...corePeers]),
 				{
 					cwd: consumer,
 					env,
@@ -759,12 +1038,7 @@ export async function verifyCliSdkArtifacts(
 					timeout: sdkInstallTimeout(process.env),
 				},
 			);
-			await exec("npm", ["ls", "--all", "--json", ...npm], {
-				cwd: consumer,
-				env,
-				maxBuffer: 16 * 1024 * 1024,
-				timeout: 120_000,
-			});
+			await assertCoreSdkConsumerHasNoReact(consumer, npm, env);
 			await cp(
 				join(
 					dirname(fileURLToPath(import.meta.url)),
@@ -893,6 +1167,50 @@ export async function verifyCliSdkArtifacts(
 					"acceptance-tsconfig.json",
 				],
 				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+			);
+			const adapterConsumer = join(temp, "adapter-consumer");
+			await mkdir(adapterConsumer);
+			await writeFile(
+				join(adapterConsumer, "package.json"),
+				JSON.stringify(sdkAdapterConsumerPackageJson(workspace)),
+			);
+			await exec(
+				"npm",
+				sdkConsumerNpmInstallArgv(npm, [
+					...coreArchives,
+					...adapterArchives,
+					...corePeers,
+					...adapterPeers,
+				]),
+				{
+					cwd: adapterConsumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: sdkInstallTimeout(process.env),
+				},
+			);
+			await listSdkConsumerDependencyTree(adapterConsumer, npm, env, workspace);
+			await cp(
+				join(
+					dirname(fileURLToPath(import.meta.url)),
+					"cli-sdk-adapters-acceptance-child.mts",
+				),
+				join(adapterConsumer, "adapters-acceptance.mts"),
+			);
+			await exec(
+				process.execPath,
+				[
+					"--experimental-strip-types",
+					"--no-warnings",
+					"--",
+					join(adapterConsumer, "adapters-acceptance.mts"),
+				],
+				{
+					cwd: adapterConsumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: 120_000,
+				},
 			);
 		} finally {
 			await server.close();
