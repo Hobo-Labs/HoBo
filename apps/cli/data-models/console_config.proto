@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package hobo.console.v1;
+
+message ConsoleProvider {
+  string name = 1;
+  string kind = 2;
+  string issuer = 3;
+  string client_id = 4;
+  optional string client_secret = 5;
+  repeated string scopes = 6;
+}
+
+message ConsolePerson {
+  string principal = 1;
+  string tenant = 2;
+}
+
+message ConsoleClaim {
+  string tenant = 1;
+  string claim = 2;
+  string equals = 3;
+  string issuer = 4;
+}
+
+message ConsoleConfig {
+  uint32 v = 1;
+  string origin = 2;
+  repeated ConsoleProvider sign_in = 3;
+  repeated ConsolePerson people = 4;
+  repeated ConsoleClaim claims = 5;
+}

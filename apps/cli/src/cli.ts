@@ -790,6 +790,7 @@ export function createComposedHoboCli(
 					...(options.controlMounts && {
 						controlMounts: options.controlMounts,
 					}),
+					deployments: runtime.store,
 					ownerEntries: containerOwner
 						? (cwd) => containerOwner.entries(cwd, "cd")
 						: undefined,
