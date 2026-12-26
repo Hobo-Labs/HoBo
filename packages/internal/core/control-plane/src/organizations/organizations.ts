@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { DurableEventStore } from "@hobo/core";
 import { CueConstraintError } from "@hobo/core/cue";
@@ -7,19 +8,26 @@ import {
 	parsePrincipal,
 } from "../_generated/cue/organizations/parse.js";
 import type {
-	Member,
+	Invitation,
+	InvitedRole,
 	Role,
 	Workspace,
 } from "../_generated/cue/organizations/types.js";
-import { ERASED_PRINCIPAL_PREFIX } from "../orchestrator/ownership.js";
 import { type OrganizationPermission, organizationPermits } from "./access.js";
-import { OrganizationError, unreadable } from "./errors.js";
+import { MembershipError, OrganizationError, unreadable } from "./errors.js";
 import {
 	applyFact,
 	type OrganizationFact,
 	organizationStream,
 	parseFact,
 } from "./events.js";
+import {
+	hasOtherOwner,
+	INVITATION_LIFETIME_MS,
+	invitationDigest,
+	isErased,
+	pendingInvitations,
+} from "./members.js";
 
 export interface OrganizationMember {
 	readonly tenant: string;
@@ -31,6 +39,12 @@ export interface OrganizationsOptions {
 	readonly member: OrganizationMember;
 	readonly newId: () => string;
 	readonly mayAssignProject: (project: string) => Promise<boolean>;
+	readonly now?: () => number;
+}
+
+export interface IssuedInvitation {
+	readonly invitation: Invitation;
+	readonly code: string;
 }
 
 export interface Organizations {
@@ -46,10 +60,21 @@ export interface Organizations {
 		principal: string,
 		role: Role,
 	): Promise<ParsedOrganization>;
+	changeRole(
+		organization: string,
+		principal: string,
+		role: Role,
+	): Promise<ParsedOrganization>;
 	removeMember(
 		organization: string,
 		principal: string,
 	): Promise<ParsedOrganization>;
+	invite(organization: string, role: InvitedRole): Promise<IssuedInvitation>;
+	cancelInvitation(
+		organization: string,
+		invitation: string,
+	): Promise<ParsedOrganization>;
+	acceptInvitation(code: string): Promise<ParsedOrganization>;
 	createWorkspace(
 		organization: string,
 		name: string,
@@ -97,22 +122,34 @@ function refuseTakenName(
 		throw new OrganizationError("name-taken", "that name is already in use");
 }
 
-const live = ({ principal }: Member) =>
-	!principal.startsWith(ERASED_PRINCIPAL_PREFIX);
-
 function refuseLastOwner(
 	organization: ParsedOrganization,
 	principal: string,
 ): void {
-	const others = organization.members.some(
-		(member) =>
-			member.role === "owner" && member.principal !== principal && live(member),
-	);
-	if (!others)
+	if (!hasOtherOwner(organization, principal))
 		throw new OrganizationError(
 			"last-owner",
 			"an organization keeps at least one owner",
 		);
+}
+
+const isMember = ({ members }: ParsedOrganization, principal: string) =>
+	members.some((entry) => entry.principal === principal);
+
+function withRole(
+	held: ParsedOrganization,
+	principal: string,
+	role: Role,
+): OrganizationFact | undefined {
+	if (role !== "owner") refuseLastOwner(held, principal);
+	return held.members.some(
+		(entry) => entry.principal === principal && entry.role === role,
+	)
+		? undefined
+		: {
+				type: "organization.MemberSet",
+				data: { organization: held.id, principal, role },
+			};
 }
 
 function workspaceOf(organization: ParsedOrganization, id: string): Workspace {
@@ -125,7 +162,7 @@ function workspaceOf(organization: ParsedOrganization, id: string): Workspace {
 export function openOrganizations(
 	options: OrganizationsOptions,
 ): Organizations {
-	const { store, newId, mayAssignProject } = options;
+	const { store, newId, mayAssignProject, now = Date.now } = options;
 	const { tenant } = options.member;
 	const principal = parsePrincipal(options.member.principal);
 	const stream = organizationStream(tenant);
@@ -243,27 +280,79 @@ export function openOrganizations(
 					: { type: "organization.Renamed", data: { organization, name } };
 			}),
 		setMember: (organization, member, role) =>
+			change(organization, "administer", (held) =>
+				withRole(held, member, role),
+			),
+		changeRole: (organization, member, role) =>
 			change(organization, "administer", (held) => {
-				if (role !== "owner") refuseLastOwner(held, member);
-				return held.members.some(
-					(entry) => entry.principal === member && entry.role === role,
-				)
-					? undefined
-					: {
-							type: "organization.MemberSet",
-							data: { organization, principal: member, role },
-						};
+				if (!isMember(held, member))
+					throw new MembershipError(
+						"not-a-member",
+						"that person is not a member",
+					);
+				return withRole(held, member, role);
 			}),
 		removeMember: (organization, member) =>
 			change(organization, "administer", (held) => {
-				if (!held.members.some((entry) => entry.principal === member))
-					return undefined;
+				if (!isMember(held, member)) return undefined;
 				refuseLastOwner(held, member);
 				return {
 					type: "organization.MemberRemoved",
 					data: { organization, principal: member },
 				};
 			}),
+		async invite(organization, role) {
+			const code = randomBytes(32).toString("base64url");
+			const invitation: Invitation = {
+				id: newId(),
+				role,
+				codeDigest: invitationDigest(code),
+				inviter: principal,
+				expiresAtMs: now() + INVITATION_LIFETIME_MS,
+			};
+			await change(organization, "administer", () => ({
+				type: "organization.MemberInvited",
+				data: { organization, invitation },
+			}));
+			return { invitation, code };
+		},
+		cancelInvitation: (organization, invitation) =>
+			change(organization, "administer", ({ invitations }) =>
+				invitations.some(({ id }) => id === invitation)
+					? {
+							type: "organization.InvitationCancelled",
+							data: { organization, invitation },
+						}
+					: undefined,
+			),
+		acceptInvitation(code) {
+			const digest = invitationDigest(code);
+			return commit((organizations) => {
+				for (const organization of organizations.values()) {
+					const invitation = pendingInvitations(organization, now()).find(
+						({ codeDigest }) => codeDigest === digest,
+					);
+					if (invitation === undefined) continue;
+					if (isMember(organization, principal))
+						throw new MembershipError(
+							"already-a-member",
+							"you are already a member of that organization",
+						);
+					return {
+						type: "organization.InvitationAccepted",
+						data: {
+							organization: organization.id,
+							invitation: invitation.id,
+							principal,
+						},
+					};
+				}
+				throw new MembershipError(
+					"invitation-unavailable",
+					"that invitation cannot be used",
+				);
+			});
+		},
 		createWorkspace(organization, name) {
 			const workspace = newId();
 			return change(organization, "configure", (held) => {
@@ -304,7 +393,7 @@ export function openOrganizations(
 					return undefined;
 				const taken = [...organizations.values()].some(
 					(entry) =>
-						entry.members.some(live) &&
+						entry.members.some((member) => !isErased(member.principal)) &&
 						entry.workspaces.some(({ projects }) => projects.includes(project)),
 				);
 				if (!permitted || taken)
