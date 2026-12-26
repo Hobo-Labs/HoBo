@@ -46,7 +46,13 @@ export async function trustedCertificate(): Promise<
 	const pems = await generate([{ name: "commonName", value: "127.0.0.1" }], {
 		algorithm: "sha256",
 		extensions: [
-			{ name: "subjectAltName", altNames: [{ type: 2, value: "localhost" }] },
+			{
+				name: "subjectAltName",
+				altNames: [
+					{ type: 2, value: "localhost" },
+					{ type: 7, ip: "127.0.0.1" },
+				],
+			},
 		],
 	});
 	const trusted = getCACertificates("default");

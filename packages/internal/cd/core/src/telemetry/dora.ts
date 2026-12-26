@@ -1,10 +1,5 @@
 import { type DescMessage, fromJson } from "@bufbuild/protobuf";
-import type {
-	DurableEventStore,
-	EventEnvelope,
-	EventPosition,
-	JsonValue,
-} from "@hobo/core";
+import type { EventEnvelope, EventPosition, JsonValue } from "@hobo/core";
 import {
 	BuildRecordSchema,
 	BuildSubject,
@@ -13,6 +8,7 @@ import {
 	SetRecordSchema,
 } from "../_generated/cd_pb.js";
 import { CD_EVENTS } from "../events.js";
+import { type CdEventStore, readJournal } from "../journal.js";
 import type { DoraMetrics } from "../ports.js";
 
 export const DAY_MS = 86_400_000 as const;
@@ -141,7 +137,7 @@ export type DoraProjection = Readonly<{
 }>;
 
 export function createDoraProjection(
-	store: DurableEventStore,
+	store: CdEventStore,
 	tenant: string,
 ): DoraProjection {
 	let cursor: EventPosition | undefined;
@@ -165,7 +161,7 @@ export function createDoraProjection(
 			let read = 0;
 			const options =
 				cursor === undefined ? { tenant } : { tenant, after: cursor };
-			for await (const { position, event } of store.readAll(options)) {
+			for await (const { position, event } of readJournal(store, options)) {
 				cursor = position;
 				read += 1;
 				const atMs = ms(event.ts);

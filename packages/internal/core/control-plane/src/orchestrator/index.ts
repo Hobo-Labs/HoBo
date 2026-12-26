@@ -31,15 +31,19 @@ export {
 	runOrchestrator,
 } from "./orchestrator.js";
 export {
+	type AccountIdentity,
 	ANONYMOUS_PRINCIPAL,
 	type DeploymentAccessScope,
 	type DeploymentOwnership,
 	ERASED_PRINCIPAL_PREFIX,
 	foldDeploymentOwnership,
 	holdsDeployment,
+	isMachineAccount,
+	MACHINE_ACCOUNT_PREFIX,
 	mayAccessDeployment,
 	readAccessibleDeployment,
 	samePrincipal,
+	UnauthorizedCommandError,
 } from "./ownership.js";
 export {
 	type ReconciliationFinancialEvidence,

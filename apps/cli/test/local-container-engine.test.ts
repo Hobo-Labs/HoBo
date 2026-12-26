@@ -6,6 +6,7 @@ import {
 	hasProjectContainers,
 	localContainerControl,
 	localContainerEngine,
+	mountedVolumes,
 	refuseProjectDrift,
 	removeLocalContainers,
 } from "../src/local-container-engine.js";
@@ -706,6 +707,10 @@ describe("interrupted local container starts", () => {
 			const failed = engine().start((phase) => phases.push(phase));
 			await expect(failed).rejects.toThrow(reason);
 			await expect(failed).rejects.toThrow("Run `hobo up` again to retry");
+			await expect(failed).rejects.toMatchObject({
+				pending: new Set(["db", "web"]),
+				failed: reason !== "Service db timed out",
+			});
 			await expect(failed).rejects.not.toThrow("Service web");
 			expect(phases).toEqual(["Starting"]);
 			expect(docker.containers.size).toBe(0);
@@ -1155,6 +1160,23 @@ describe("local container drift", () => {
 	});
 });
 
+describe("mounted volumes", () => {
+	it("lists each volume once and asks Docker nothing more without containers", async () => {
+		const run = vi
+			.fn(async (_args: string[]) => "")
+			.mockResolvedValueOnce("1\n2")
+			.mockResolvedValueOnce("shared\nanonymous\n\nshared");
+		expect(await mountedVolumes(projectName, run)).toEqual([
+			"anonymous",
+			"shared",
+		]);
+		expect(run.mock.calls[1]?.[0].slice(-2)).toEqual(["1", "2"]);
+		run.mockClear();
+		expect(await mountedVolumes(projectName, run)).toEqual([]);
+		expect(run).toHaveBeenCalledOnce();
+	});
+});
+
 describe("local container control", () => {
 	it("refuses drift from the approval before a change starts anything", async () => {
 		const { run, state } = fixture();
@@ -1191,5 +1213,7 @@ describe("local container control", () => {
 			"restart --no-deps --timeout 10 web db",
 			"start",
 		]);
+		state.active = [];
+		await expect(control.resume()).rejects.toThrow("did not start");
 	});
 });

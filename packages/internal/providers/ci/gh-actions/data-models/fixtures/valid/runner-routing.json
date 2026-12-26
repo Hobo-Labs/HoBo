@@ -28,7 +28,7 @@
     "trunkSlots": 1,
     "trunkLend": 0,
     "prCapWithTrunk": 1,
-    "mergeGroupLeases": 1,
+    "mergeGroupLeases": 2,
     "capacityVolatilityMb": 1024,
     "trunkHeadroomFleetDeferMs": 45000,
     "jobAdmission": "pull"

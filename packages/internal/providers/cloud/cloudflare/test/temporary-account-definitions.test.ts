@@ -2,6 +2,7 @@ import {
 	createCapabilityProfileRegistry,
 	DEFAULT_TRUST_POLICY,
 	parseCapabilityRequirement,
+	providerEvidenceExpiresAtMs,
 	type SelectionCandidate,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
@@ -16,9 +17,10 @@ import {
 	CLOUDFLARE_TEMPORARY_WORKERS_WEB,
 	withEvidenceExpiry,
 } from "../src/temporary-account-definitions.js";
+import { CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT } from "../src/temporary-account-resources.js";
 
 const registry = createCapabilityProfileRegistry(STANDARD_CAPABILITY_PROFILES);
-const NOW = Date.parse("2026-08-08T12:00:00.000Z");
+const NOW = Date.parse("2026-12-25T12:00:00.000Z");
 
 /** A genuine PostgreSQL product, for the comparison D1 must lose. */
 const REAL_POSTGRES: SelectionCandidate = {
@@ -204,7 +206,9 @@ describe("cloudflare.temporary-hyperdrive/v1 is connectivity only", () => {
 });
 
 describe("the documentation reading expires after 90 days", () => {
-	const EXPIRES_AT = Date.parse("2026-11-06T00:00:00.000Z");
+	const EXPIRES_AT = providerEvidenceExpiresAtMs(
+		CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT,
+	);
 	const select = (candidates: readonly SelectionCandidate[], nowMs: number) =>
 		selectCapabilityImplementation({
 			requirement: parseCapabilityRequirement({

@@ -20,10 +20,12 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createDownCommand,
+	createFixtureSession,
 	createHoboCli,
 	createLoginCommand,
 	createPlanCommand,
 	createUpCommand,
+	persistSession,
 	type YardRuntime,
 } from "../src/index.js";
 
@@ -291,7 +293,17 @@ describe("hobo down drives the compensation/destroy path to Destroyed", () => {
 			const up = await cli.run(["up", "--json"], { cwd });
 			expect(JSON.parse(up.stdout).status).toBe("deployed");
 
-			const down = await cli.run(["down", "--json"], { cwd });
+			const down = await cli.run(
+				[
+					"down",
+					"--json",
+					"--recovery",
+					"sessions=waiver:fixture",
+					"--recovery",
+					"assets=waiver:fixture",
+				],
+				{ cwd },
+			);
 			expect(down.exitCode).toBe(0);
 			const envelope = JSON.parse(down.stdout) as {
 				ok: boolean;
@@ -333,4 +345,33 @@ describe("cloud verbs emit valid JSON envelopes end to end", () => {
 			}
 		});
 	});
+});
+
+describe("previews of a deployment another account owns", () => {
+	it.each([["plan"], ["up", "--what-if"], ["down", "--what-if"]])(
+		"answers `hobo %s %s` as if nothing is deployed",
+		async (...args) => {
+			await withProject(HELLO_BINDLE, async (cwd) => {
+				const shared = (runtime: ReturnType<typeof makeRuntime>) =>
+					createHoboCli({
+						commands: {
+							plan: createPlanCommand({ runtime }),
+							up: createUpCommand({ runtime }),
+							down: createDownCommand({ runtime }),
+						},
+					});
+				const command = [...args.filter((arg) => arg !== undefined), "--json"];
+				const owned = shared(makeRuntime());
+				await persistSession(cwd, createFixtureSession({ subject: "alice" }));
+				await owned.run(["up"], { cwd });
+				const before = await owned.run(command, { cwd });
+
+				await persistSession(cwd, createFixtureSession({ subject: "bob" }));
+				const other = await owned.run(command, { cwd });
+				const absent = await shared(makeRuntime()).run(command, { cwd });
+				expect(other.stdout).toBe(absent.stdout);
+				expect(other.stdout).not.toBe(before.stdout);
+			});
+		},
+	);
 });

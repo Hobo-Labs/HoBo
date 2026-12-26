@@ -27,10 +27,12 @@ import {
 	readDeploymentHistory,
 } from "../orchestrator/history-scope.js";
 import {
+	type AccountIdentity,
 	advanceDeploymentOwnership,
+	assertDeploymentOwner,
 	type DeploymentOwnership,
 	foldDeploymentOwnership,
-	holdsDeployment,
+	UnauthorizedCommandError,
 } from "../orchestrator/ownership.js";
 import type {
 	DeploymentPlan,
@@ -72,6 +74,7 @@ export interface DeployCommand {
 export interface GatewayContext {
 	tenant: string;
 	actor: PrincipalRef;
+	identity?: AccountIdentity;
 	correlationId?: string;
 }
 
@@ -87,14 +90,6 @@ export interface GatewayDeps {
 export interface AuthzResult {
 	allowed: boolean;
 	reason?: string;
-}
-
-export class UnauthorizedCommandError extends Error {
-	readonly code = "gateway.unauthorized";
-	constructor(reason: string) {
-		super(reason);
-		this.name = "UnauthorizedCommandError";
-	}
 }
 
 // Stubbed authorization (S2-01 scope): only attributable principals may issue
@@ -113,16 +108,6 @@ export function authorize(actor: PrincipalRef): AuthzResult {
 	return { allowed: true };
 }
 
-function assertHeldBy(
-	ownership: DeploymentOwnership,
-	actor: PrincipalRef,
-): void {
-	if (!holdsDeployment(ownership, actor))
-		throw new UnauthorizedCommandError(
-			"deployment belongs to a different principal",
-		);
-}
-
 interface DeploymentState {
 	requested: boolean;
 	occupancy: DeploymentOccupancy;
@@ -133,6 +118,7 @@ type DeploymentIntent = DeployCommand & {
 	bindleHash: string;
 	tenant: string;
 	actor: PrincipalRef;
+	identity?: AccountIdentity;
 	claimedAt: number | undefined;
 };
 
@@ -150,7 +136,7 @@ const deploymentAggregate: Aggregate<DeploymentState, DeploymentIntent> =
 			ownership: advanceDeploymentOwnership(state.ownership, event),
 		}),
 		decide: (state, command, emitter) => {
-			assertHeldBy(state.ownership, command.actor);
+			assertDeploymentOwner(state.ownership, command);
 			if (
 				command.claimedAt !== undefined &&
 				command.claimedAt !== vacatedAt(state.occupancy)
@@ -166,6 +152,7 @@ const deploymentAggregate: Aggregate<DeploymentState, DeploymentIntent> =
 				bindleHash: command.bindleHash,
 				tenant: command.tenant,
 				config: command.config ?? {},
+				...(command.identity && { identity: command.identity }),
 			});
 			emitter.emit("deployment.Requested", requested.data as JsonObject);
 		},
@@ -249,7 +236,7 @@ async function admitDeployment(
 				"deployment belongs to a different tenant",
 			);
 	}
-	assertHeldBy(foldDeploymentOwnership(prior), context.actor);
+	assertDeploymentOwner(foldDeploymentOwnership(prior), context);
 	let latestIndex = -1;
 	for (const [index, event] of prior.entries())
 		if (event.type === "deployment.Requested") latestIndex = index;
@@ -371,6 +358,7 @@ async function admitDeployment(
 				bindleHash,
 				tenant: context.tenant,
 				actor: context.actor,
+				...(context.identity && { identity: context.identity }),
 				claimedAt,
 			},
 			{

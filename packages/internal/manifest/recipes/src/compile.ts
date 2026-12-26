@@ -53,6 +53,7 @@ import {
 	detectProfileWidening,
 	detectRealizationWidening,
 	detectSemanticWidenings,
+	documentedLifetimeNotice,
 	sortWidenings,
 	type WideningNotice,
 } from "./widening.js";
@@ -369,12 +370,27 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 		),
 	].sort(compareCodeUnits);
 	const evidenceByProduct = evidenceByProductOf(input.evidence);
+	const productById = new Map(
+		[...candidateByPlacement.values()].map((candidate) => [
+			candidate.definitionId,
+			candidate,
+		]),
+	);
+	for (const placement of recipe.placements) {
+		const lifetime = evidenceByProduct.get(
+			placement.productDefinitionId,
+		)?.documentedLifetime;
+		if (lifetime === undefined) continue;
+		widenings.push(documentedLifetimeNotice(lifetime, placement.placementId));
+	}
 	const trustBundle = evaluateTrustBundle({
 		subjects: requiredProducts.map((productDefinitionId) => {
 			const record = evidenceByProduct.get(productDefinitionId);
+			const product = productById.get(productDefinitionId);
 			return {
 				subjectId: productDefinitionId,
 				...(record !== undefined ? { evidence: record } : undefined),
+				...(product !== undefined ? { product } : undefined),
 			};
 		}),
 		requirement: input.trustRequirement,
@@ -563,7 +579,8 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 	const allowed = new Set(policy.allowedWidenings);
 	const sortedWidenings = sortWidenings(widenings);
 	for (const notice of sortedWidenings) {
-		if (allowed.has(notice.kind)) continue;
+		if (notice.rejectionCode === undefined || allowed.has(notice.kind))
+			continue;
 		reject({
 			code: notice.rejectionCode,
 			detail: `${notice.kind}: ${notice.detail} — policy does not permit this widening`,

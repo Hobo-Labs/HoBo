@@ -741,7 +741,7 @@ its own expiry.
 | `GET /.well-known/oauth-authorization-server` | Issuer `<origin>`; `/oauth/authorize`, `/oauth/token`, `/oauth/register`; `code`, `authorization_code` and `refresh_token`, `S256`, auth method `none` |
 | `POST /oauth/register` | Public clients only. One to four redirect URIs of at most 400 characters: `https`, `http` on `127.0.0.1`, `localhost` or `[::1]`, or a private-use scheme such as Cursor's `cursor://` (never `javascript:`, `data:`, `file:` and the like). The `client_id` is the sealed registration; nothing is stored |
 | `GET /oauth/authorize` | Needs a sealed `client_id` and one of its redirect URIs (a loopback redirect may use any port, RFC 8252). Until both are known an error is a plain page, never a redirect. Then `response_type=code`, an `S256` `code_challenge` and, if sent, `resource` `<origin>/mcp` are required, or the client is sent `invalid_request`, `unsupported_response_type` or `invalid_target`. A valid request shows a consent page naming the client and its redirect |
-| `POST /oauth/authorize` | The consent form, accepted only with the relay's own `Origin`. Allowing it sets a ten-minute browser-binding cookie and sends the owner to GitHub's web authorization with the App's client id, `redirect_uri` `<origin>/oauth/callback` and a sealed ten-minute `state` |
+| `POST /oauth/authorize` | The consent form, accepted only with the relay's own `Origin`. The page's `Referrer-Policy` is `same-origin`, because a browser posts a form from a `no-referrer` page with `Origin: null`. Its `form-action` also names the client's redirect origin (or scheme), because Chromium applies it to every redirect that follows the form. Allowing it sets a ten-minute browser-binding cookie and sends the owner to GitHub's web authorization with the App's client id, `redirect_uri` `<origin>/oauth/callback` and a sealed ten-minute `state` |
 | `GET /oauth/callback` | Opens the state, checks the browser-binding cookie, exchanges GitHub's code with the App's client secret, and resolves the GitHub user exactly as owner sign-in does (`createRelayOwnerLogin`'s `signIn`, which also revokes the user token and refuses the sign-in with `server_error` unless GitHub answers the revoke with its documented 204). An owner is sent back with a sealed authorization code (60 seconds, bound to the client, redirect, code challenge and account) plus `state` and `iss`; anyone else gets `access_denied` |
 | `POST /oauth/token` | `authorization_code` checks the client, redirect, expiry and the PKCE verifier; `refresh_token` checks the client and expiry, then rechecks with the App's installation token that the GitHub user still owns one of the account's installations (`GET /orgs/{org}/memberships/{login}` for an organization). Both return a one-hour access token in the owner sign-in's account-credential format, so the account authenticator accepts it unchanged, and a new 30-day refresh token |
 
@@ -1943,6 +1943,7 @@ the port's 30-day cap.
 | `worker-health:<deployment>:<component>` | `RelayWorkerHealth` (`@hobo/relay`) | 24 h | `@hobo/relay`'s `CacheWorkerHealth` |
 | `provider-spend:<provider>:<providerAccountId>` | what the provider's usage API last reported for the month | 30 days, refreshed | the host's `ProviderUsagePort` |
 | `ring:{hobo-ci:<environment>:feed:<accountId>}:seq`, `…:e:<n>` | counter; `hobo.ci.CiEvent` JSON | 1 h, 500 entries per account | A lease's change of state; `ci.BudgetOverrun`, `ci.AssignmentUnknown`, `ci.LeaseRebuilt`; `ci.JobQueued`, `ci.JobExpired`, `ci.JobAssignmentCleared`, and `ci.JobCompleted` for a job no lease took. Not a write that leaves a lease's state alone (an observed job id, a Sandbox sub-stage) |
+| `ring:{hobo-ci:<environment>:routes:<accountId>}:seq`, `…:e:<n>` | counter; `hobo.ci.RunnerRouteEvent` JSON | 24 h, 1,000 entries per account | `CacheRouteJournal`: a new lease and a `POST /ci/providers/route` answer. Losing it loses explanations, never a job |
 
 ### Helpers on the cache (phase 5)
 
@@ -2227,15 +2228,30 @@ records that `hobo ci` commands and agents read from one route table.
 
 - Every path needs an account token with the `policy:read` scope, the one the
   account API's other reads use, and answers only that token's account:
-  routes and machines are read by account id, runs only from the
-  repositories the account has connected. A repository, run or attempt of
+  machines are read by account id, routes and runs only from the
+  repositories the account has connected now. A repository, run or attempt of
   another account answers 404, as one that does not exist would, and a row a
   store hands back for another account is dropped.
 - Stored records are protobuf JSON; reports are plain JSON. Lists take
   `limit` (1 to 200, default 50) and the previous page's `next` as `cursor`,
   and reach at most 1,000 rows deep; `since` is epoch milliseconds, 90 days
   back by default for lists and 30 for reports.
-- A host that keeps no journal, machine registry or run history (the
+- The journal also holds the relay's own decisions, told apart by `mode`:
+  `lease` for the offer a new lease took, `provider` for an answer to
+  `POST /ci/providers/route`. Neither walks the committed runner order.
+  Automatic retry reads `relay` entries only. The Node host records leases in
+  its SQLite journal when it has one. `apps/relay` passes
+  `CacheRouteJournal`, which keeps the last 24 hours, at most 1,000 entries
+  per account. Each is written after the decision stands. A write that fails or
+  takes over a second is reported as `hobo_ci_route_record_failed` and changes
+  nothing: a host wraps its writes in `recordRoute` for that limit. A queued
+  job without a lease has no entry yet, and a lease cancelled while it was
+  being made has none.
+- `createConnectedReadApi` builds the read API from a host's connections and
+  the stores it has. A token reads only the repositories connected through the
+  installations it is bound to. When there are none, a read that covers
+  repositories answers 404 and says so, not an empty list.
+- A host that keeps no machine registry or run history (the
   stateless Vercel host, ADR-0179) passes `undefined` for it. Its paths then
   answer 404 `not-stored-here` with the command that reads GitHub instead,
   such as `hobo ci signals` or `gh run list`. The runner order is read from
@@ -2257,7 +2273,8 @@ records that `hobo ci` commands and agents read from one route table.
 
 `createReadApi` returns a handler that answers a read API path and returns
 `undefined` for any other, so a relay can try it before its control routes.
-No deployed relay serves it yet, so the channel is built, not proven.
+`apps/relay` and the Node relay both mount it. It has not been checked on a
+deployed relay.
 
 ## MCP insight tools
 
