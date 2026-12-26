@@ -453,8 +453,10 @@ export const auditPages = (audit: AuditReader): ConsolePage[] => [
 - `markup` escapes every value that is not itself `markup`. Pages have no scripts and use the shared styles, so a page works by keyboard and on narrow screens when it uses plain links, forms, headings and labels.
 - The shell hides the "Updated" time of a widget. The server draws the page and does not know the reader's time zone.
 - `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
+- `tenant` reserves a page for the people of one tenant. For everybody else the page is not in the navigation and answers "not found".
 - A page changes data only in `post`, which returns the page to show next. Build its form with `form(action, fields)`, which adds the token that `post` requires.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
+- List a test that opens a browser under this package in `CHROMIUM_TEST_FILES` in `scripts/ci/dependent-tests.mts`. CI gives a browser only to the tests named there.
 
 ### Organization pages
 
@@ -514,3 +516,29 @@ The pages show what HoBo recorded. They do not measure live health.
 ### Topology list
 
 `stageList` and `stageCss` from `@hobo/ui-control-api/stages` draw a graph as an ordered list. Each stage links to the stages it depends on and has a table of its placements. `stageList` returns `undefined` when two stages have the same name. The styles read `--ink`, `--paper`, `--mute` and `--spark` from the page.
+
+### Admin pages
+
+`adminPages(options)` returns the pages on which the operator of the control plane looks after all tenants. They are read-only.
+
+```ts
+import { openTenantEstate } from "@hobo/control-plane/tenant-estate";
+import { adminPages } from "@hobo/ui-control-api/console-pages";
+
+const operatorTenant = "yard-operators";
+const pages = adminPages({
+	operatorTenant,
+	estate: openTenantEstate({ journal, store, keys, operatorTenant, report }),
+	usage: (tenant) => quotas.readUsage(tenant),
+	report,
+});
+```
+
+A person is an operator when `signIn.directory` places them in `operatorTenant` and they have chosen that tenant. **Everybody in that tenant can see every tenant**, so use a tenant that holds operators and nobody else. No role inside an organization grants this access, not even that of an owner. The directory is asked again on every request.
+
+| Page | Shows |
+| --- | --- |
+| `/console/admin` | Counts of tenants and of deployments that have not ended, a search, and every tenant with the ones that need a look first. |
+| `/console/admin/tenant?id=<tenant>` | Whether the tenant is open, its deployments and releases, its limits, and how many organizations, workspaces, projects and members it has. |
+
+The pages say what the records support. Without a first reading they show no figures. An old reading carries a warning and its time. A deployment that cannot be read is "Unknown". While closures and erasures cannot be read, the deployments and organizations of every tenant are unknown, and the page shows no counts for them. "Recorded as planned" repeats the journal and is not a health check. `usage` is optional and has 10 seconds to answer. `report` receives its failures. The page tells apart limits that this control plane does not report, that nobody set, and that could not be read.
