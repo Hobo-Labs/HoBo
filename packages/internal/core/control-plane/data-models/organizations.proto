@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package hobo.cloud.organizations;
+
+message Member {
+  string principal = 1;
+  string role = 2;
+}
+
+message Workspace {
+  string id = 1;
+  string name = 2;
+  repeated string projects = 3;
+}
+
+message Organization {
+  string id = 1;
+  string name = 2;
+  repeated Member members = 3;
+  repeated Workspace workspaces = 4;
+}
+
+message OrganizationCreated {
+  string organization = 1;
+  string name = 2;
+  string owner = 3;
+}
+
+message OrganizationRenamed {
+  string organization = 1;
+  string name = 2;
+}
+
+message MemberSet {
+  string organization = 1;
+  string principal = 2;
+  string role = 3;
+}
+
+message MemberRemoved {
+  string organization = 1;
+  string principal = 2;
+}
+
+message WorkspaceCreated {
+  string organization = 1;
+  string workspace = 2;
+  string name = 3;
+}
+
+message WorkspaceRenamed {
+  string organization = 1;
+  string workspace = 2;
+  string name = 3;
+}
+
+message WorkspaceRemoved {
+  string organization = 1;
+  string workspace = 2;
+}
+
+message ProjectAssigned {
+  string organization = 1;
+  string workspace = 2;
+  string project = 3;
+}
+
+message ProjectUnassigned {
+  string organization = 1;
+  string workspace = 2;
+  string project = 3;
+}
