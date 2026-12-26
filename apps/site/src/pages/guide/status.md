@@ -60,6 +60,12 @@ The settings for each target and model provider on the [Examples](/HoBo/examples
 
 No target has a recorded live test today, so none is labelled “Live, verified”. The [provider matrix](https://github.com/Hobo-Labs/HoBo/blob/main/docs/reference/live-provider-matrix.md) lists what each provider adapter can do.
 
+### What a recorded test covers
+
+On the Examples page, **How it works and what it needs** lists the last test of each target. A test starts the app, checks that it answers, uses it once and cleans up. Backup and restore are listed too. Each step passed, failed, was never run or doesn’t apply.
+
+A test counts only for the target and app version it ran on. If the app changes, it says “Not run since the app changed”. After 30 days it says “Last check expired”. A test that skipped the first use says “Not fully tested”, even if the server answered.
+
 ### A plan is not a deployment
 
 `hobo plan` and `--what-if` show what would change. They change nothing and end with “Preview only, nothing changed.” A deployment is active only after `hobo up` reports success. `hobo down` removes it.
