@@ -145,7 +145,7 @@ describe("the capability profile it implements", () => {
 		assert.equal(implementation.realization, "native");
 		assert.match(
 			implementation.conformanceRef,
-			/offline-fixtures@2026-12-25$/u,
+			/offline-fixtures@2026-12-26$/u,
 		);
 	});
 

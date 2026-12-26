@@ -1,8 +1,11 @@
 export {
-	NEON_DATABASE_STATUSES,
-	type NeonDatabaseResponse,
-	type NeonDatabaseStatus,
-	parseNeonDatabaseResponse,
+	NEON_PROJECT_STATUSES,
+	type NeonClaimCode,
+	type NeonDatabaseObservation,
+	type NeonProjectIdentity,
+	type NeonProjectStatus,
+	parseNeonIdentity,
+	serializeNeonIdentity,
 } from "./api.js";
 export {
 	type BuildBindingInput,
@@ -67,7 +70,6 @@ export {
 	type OwnershipSignal,
 	type OwnershipVerification,
 	type ProvisionInput,
-	type RotationAttestation,
 } from "./driver.js";
 export {
 	isProviderError,
@@ -96,12 +98,10 @@ export {
 } from "./managed-postgres.js";
 export {
 	assertArgvSafe,
-	buildLogicalCopyPlan,
 	buildPgDumpArgv,
 	buildPgRestoreArgv,
 	buildPsqlArgv,
 	createPostgresMigrationDriver,
-	type LogicalCopyPlan,
 	libpqEnv,
 	type MigrationDriverOptions,
 	type MigrationOutcome,
@@ -128,6 +128,12 @@ export {
 	toProvisionReceipt,
 } from "./receipt.js";
 export { createNeonClaimableResolver } from "./resolver.js";
+export {
+	createNeonClaimablePostgresSemantics,
+	createNeonResourceDefinition,
+	NEON_RESOURCE_DEFINITION,
+	type NeonResourceDefinition,
+} from "./semantics.js";
 export { confirmsNeonSqlProbe } from "./sql-probe.js";
 export {
 	assertAllowedEndpoint,
