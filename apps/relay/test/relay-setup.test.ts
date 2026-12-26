@@ -271,11 +271,70 @@ describe("the setup writer", () => {
 			{ clientId: "owner-client", clientSecret: "fixture-client-secret" },
 			new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
 		);
-		const requests = sent();
-		expect(requests.at(0)).toBe("POST /api/v1/auth/universal-auth/login");
-		expect(requests).toContain("PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON");
-		expect(requests.at(-1)).toBe("POST /api/v1/auth/token/revoke");
+		expect(sent()).toEqual([
+			"POST /api/v1/auth/universal-auth/login",
+			expect.stringMatching(
+				/^GET \/api\/v4\/secrets\/HOBO_CI_CONFIG_JSON.*viewSecretValue=false/u,
+			),
+			"POST /api/v4/secrets/HOBO_CI_CONFIG_JSON",
+			expect.stringMatching(
+				/^GET \/api\/v4\/secrets\/HOBO_CI_CONFIG_JSON.*viewSecretValue=false/u,
+			),
+			"PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON",
+			"POST /api/v1/auth/token/revoke",
+		]);
 		expectContract(world);
+	});
+
+	it("reports an entry HoBo did not make as itself, leaves it unchanged and revokes the token", async () => {
+		const { world, sent } = store();
+		const fetchImpl: typeof fetch = async (input, init) => {
+			const recorded = await world.fetchImpl(input, init);
+			if (init?.method !== "GET") return recorded;
+			const { secret } = z
+				.object({ secret: z.record(z.string(), z.unknown()) })
+				.parse(await recorded.json());
+			return Response.json({ secret: { ...secret, secretMetadata: [] } });
+		};
+		await expect(
+			createInfisicalRelaySetupWriter(binding, { fetch: fetchImpl })(
+				{ clientId: "owner-client", clientSecret: "fixture-client-secret" },
+				new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
+			),
+		).rejects.toMatchObject({
+			code: "ownership-unproven",
+			written: [],
+			remedy: expect.stringMatching(
+				/unchanged: HOBO_CI_CONFIG_JSON\. Add the metadata managed-by=hobo/u,
+			),
+		});
+		expect(sent()).toEqual([
+			"POST /api/v1/auth/universal-auth/login",
+			expect.stringMatching(/^GET /u),
+			"POST /api/v1/auth/token/revoke",
+		]);
+		expectContract(world);
+	});
+
+	it("names the entries it wrote before a later one was refused", async () => {
+		const { world } = store();
+		const fetchImpl: typeof fetch = async (input, init) => {
+			if (!String(input).includes("/secrets/HOBO_CI_PUBLIC_URL"))
+				return world.fetchImpl(input, init);
+			return Response.json({}, { status: init?.method === "GET" ? 404 : 403 });
+		};
+		await expect(
+			createInfisicalRelaySetupWriter(binding, { fetch: fetchImpl })(
+				{ clientId: "owner-client", clientSecret: "fixture-client-secret" },
+				new Map([
+					["HOBO_CI_CONFIG_JSON", VALUE],
+					["HOBO_CI_PUBLIC_URL", "https://relay.example"],
+				]),
+			),
+		).rejects.toMatchObject({
+			code: "writer-refused",
+			written: ["HOBO_CI_CONFIG_JSON"],
+		});
 	});
 
 	it("fails closed when the store does not confirm the writer token revoke", async () => {
@@ -293,10 +352,18 @@ describe("the setup writer", () => {
 				new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
 			),
 		).rejects.toMatchObject({ code: "revocation-unconfirmed" });
-		const requests = sent();
-		expect(requests.at(0)).toBe("POST /api/v1/auth/universal-auth/login");
-		expect(requests).toContain("PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON");
-		expect(requests.at(-1)).toBe("POST /api/v1/auth/token/revoke");
+		expect(sent()).toEqual([
+			"POST /api/v1/auth/universal-auth/login",
+			expect.stringMatching(
+				/^GET \/api\/v4\/secrets\/HOBO_CI_CONFIG_JSON.*viewSecretValue=false/u,
+			),
+			"POST /api/v4/secrets/HOBO_CI_CONFIG_JSON",
+			expect.stringMatching(
+				/^GET \/api\/v4\/secrets\/HOBO_CI_CONFIG_JSON.*viewSecretValue=false/u,
+			),
+			"PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON",
+			"POST /api/v1/auth/token/revoke",
+		]);
 		expectContract(world);
 	});
 

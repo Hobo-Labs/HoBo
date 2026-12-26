@@ -14,6 +14,7 @@ import {
 import {
 	createInfisicalClient,
 	InfisicalError,
+	type InfisicalErrorCode,
 	type ParsedInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import type { z } from "zod";
@@ -122,11 +123,12 @@ export function acceptRelaySetupValue(
 	return setting.safeParse(candidate).success ? candidate : undefined;
 }
 
-const REFUSED_CODES: ReadonlySet<string> = new Set([
-	"login-denied",
-	"unauthorized",
-	"forbidden",
-	"approval-required",
+const REFUSALS = new Map<InfisicalErrorCode, RelaySetupWriteRefusal>([
+	["login-denied", "writer-refused"],
+	["unauthorized", "writer-refused"],
+	["forbidden", "writer-refused"],
+	["approval-required", "writer-refused"],
+	["ownership-unproven", "ownership-unproven"],
 ]);
 
 export function createInfisicalRelaySetupWriter(
@@ -144,18 +146,29 @@ export function createInfisicalRelaySetupWriter(
 			retry: { attempts: 1 },
 			...(options.fetch === undefined ? undefined : { fetch: options.fetch }),
 		});
-		let refusal: RelaySetupWriteRefusal | undefined;
+		let refused: RelaySetupWriteError | undefined;
+		const written: string[] = [];
 		try {
 			await client.signIn();
-			for (const [name, value] of entries) await client.putSecret(name, value);
+			await client.proveWritable([...entries.keys()]);
+			for (const [name, value] of entries) {
+				await client.putSecret(name, value);
+				written.push(name);
+			}
 		} catch (error) {
-			refusal =
-				error instanceof InfisicalError && REFUSED_CODES.has(error.code)
-					? "writer-refused"
-					: "store-unavailable";
+			const code =
+				(error instanceof InfisicalError
+					? REFUSALS.get(error.code)
+					: undefined) ?? "store-unavailable";
+			refused = new RelaySetupWriteError(code, {
+				written,
+				...(code === "ownership-unproven" && error instanceof InfisicalError
+					? { remedy: error.message }
+					: undefined),
+			});
 		}
 		requireAccessEnded(await endWriterSession(client, credential.clientId));
-		if (refusal !== undefined) throw new RelaySetupWriteError(refusal);
+		if (refused !== undefined) throw refused;
 	};
 }
 
