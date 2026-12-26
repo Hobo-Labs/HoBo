@@ -56,6 +56,14 @@ export {
 	type InfisicalSignOut,
 } from "./client.js";
 export { InfisicalError, type InfisicalErrorCode } from "./errors.js";
+export {
+	carriesMark,
+	descriptionCarriesMark,
+	HOBO_MARK,
+	HOBO_MARK_TEXT,
+	type OwnedIdentity,
+	recordedIdentity,
+} from "./ownership.js";
 export { infisicalSecretRef, parseInfisicalSecretRef } from "./secret-ref.js";
 export { createInfisicalSecretsPort } from "./secrets-port.js";
 export type { ParsedSecret, ParsedSecretName } from "./wire.js";
