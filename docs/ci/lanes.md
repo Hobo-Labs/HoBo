@@ -182,7 +182,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   another provider's runner are not capped. The
   [runner share model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.md)
   states what is proven, and `scripts/test/ci-fabric-concurrency.test.ts` ties
-  it to the workflow.
+  it to the workflow. Nothing caps merge groups, releases and monitors
+  against each other: while the queue keeps rebuilding many groups, a monitor
+  can still wait.
 - **Jobs** in `hobo-ci.yml`:
   - `validate` ("Validate planned checks", or "Main integration" on `main`)
     plans with `scripts/ci/workflow.mts distribute`. It runs a focused plan
@@ -192,11 +194,17 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     runs whenever `validate` succeeds with groups, even when another job up
     its `needs` chain was skipped.
   - `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
-    (`needs.docker`). `validate` and `validate-parts` ask the relay for
-    `os: linux`, which the box's Docker-less just-in-time pool can answer, so
-    `distribute` takes the Docker lanes out of the plan before the cost
-    split and writes them to `validate`'s `docker-lanes` output. The split
-    and its merge-group rule see only the other lanes. While a merge group is
+    (`needs.docker`) when `validate` did not. `validate` and
+    `validate-parts` ask the relay for `os: linux`, which the box's
+    Docker-less just-in-time pool can answer. A pull request whose `validate`
+    landed on a GitHub-hosted runner and does not split runs its Docker lanes
+    there, beside the others, so it waits for a slot once. In every other case
+    (a box, a split, a merge group) `validate` leaves them out and names them
+    in its `docker-lanes` output. The step that leaves lanes out writes that
+    output: `distribute` when it splits, `ci:verify` otherwise. A merge group
+    that reuses a pull request's evidence never runs `distribute`, and still
+    gets its Docker lanes. The split and its merge-group rule see only the
+    lanes without Docker. While a merge group is
     active, a pull request splits only when queued and running jobs plus its
     groups fit in 15 of the 20 hosted runners. A run that GitHub counts but does
     not list counts as one job; an unreadable count, or six or more runs in
@@ -210,8 +218,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     differ from the planner's or `HOBO_CI_DOCKER_LANES` is padded (only an
     unset or empty value means `[]`), and uploads `validation-part-docker`, which
     the gate checks with the split's receipts. It starts after `validate`
-    finishes, so in a plan that does not split the Docker lanes run after
-    the other lanes rather than beside them.
+    finishes.
     `scripts/test/local-pool-docker-jobs.test.ts` derives each Docker lane's
     jobs and relay request from `hobo-ci.yml` and the planner.
     A test that imports `testcontainers` runs only in a Docker lane: the
@@ -491,7 +498,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pnpm scripts, shell files and local actions in step order, and tracks what
   those steps have installed and built. A script then fails the check when an
   import it evaluates at load names a package no earlier step installed, a
-  `dist/` file no earlier step built, or a package no manifest declares. Lazy
+  `dist/` file no earlier step built, also through a root `#hobo/...` import, or
+  a package no manifest declares. Each lane script is held to the same rule,
+  starting from nothing built and from the install its `needs` declares. Lazy
   imports, step conditions and commands other than `node` scripts are not judged.
   The `pr-gate-validation` lane runs it on every pull request and merge group,
   whatever changed; `scripts/test/sparse-checkout-closure.test.ts` holds its
@@ -594,6 +603,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   leaves the Docker lanes out, since the provider it picks may be a box
   without Docker; when they did not pass in `validate-docker`, GitHub runs the
   whole plan on Ubuntu after the direct attempt. Full workflow reruns use GitHub directly.
+  Use "Re-run all jobs", not "Re-run failed jobs", when only the gate was
+  cancelled or failed. A partial re-run does not start `validate-retry`, and
+  the gate fails even though validation had passed. The likely cause is that
+  `relay-validate` runs on the first attempt only: the re-run marks it
+  skipped, and `validate`, which needs it, then counts as skipped too. The
+  failure happened to all five such runs read on
+  2026-12-26. The gate then names the fix and prints the results it received.
+  It does not accept an earlier attempt, because a skipped `validate-docker`
+  can mean that the plan had no Docker lanes or that the attempt was cancelled.
   The queue reaper and CI health monitor run independently on GitHub.
   The gate job also runs on GitHub. On a pull request its `!cancelled()` guard
   releases the concurrency group when a newer push cancels the run. A merge
@@ -773,8 +791,8 @@ A change to `release-staging` itself stages every image, about four minutes
 on four cores. `release-oci-live` splits the images over two shards,
 and a shard keeps its number when only one is planned. Neither lane runs in an
 ordinary merge group. `runner-controller-release` builds the controller that
-`release-runner-controller-build` hands to the signing job, without signing or
-publishing it, when a change reaches the build script, the package, a workspace
+`release-runner-controller-build` hands to the signing job and starts it with
+`--self-check`, without signing or publishing it, when a change reaches the build script, the package, a workspace
 dependency or the daemon's bundled `scripts/lib/deps-key.mts` helper. The manual `ci-guard` suite
 inspects the workflow definitions. The 12 GiB disk guard applies
 on self-hosted workers.
@@ -1185,6 +1203,8 @@ and checks by SHA-512 (`packages/internal/fleet/agent/src/sandbox/runtime-provis
   and the start fence that stops a fork's job.
 - As root: the isolation suite again, because the agent limits a rootful sandbox with cgroups and a rootless one
   through gVisor.
+
+The lane took 83 to 89 seconds on a GitHub-hosted machine (2026-12-26).
 
 The lane fails when no sandbox starts and when a test is skipped. It asks for a GitHub-hosted machine through
 `needs.docker`. It starts no container, but needs that machine's kernel and passwordless `sudo`, first to allow

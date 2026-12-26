@@ -1,46 +1,74 @@
-import type { JsonObject, JsonValue } from "@hobo/core/json";
+import {
+	type JsonObject,
+	type JsonValue,
+	parseJsonValue,
+} from "@hobo/core/json";
 import { isJsonObject, isJsonString } from "@hobo/core/json-value";
 import { NeonProviderError, redactProviderText } from "./errors.js";
 
-export const NEON_DATABASE_STATUSES = [
-	"UNCLAIMED",
-	"CLAIMING",
-	"CLAIMED",
+export const NEON_PROJECT_STATUSES = [
+	"unclaimed",
+	"pending",
+	"accepted",
+	"reconciled",
 ] as const;
 
-export type NeonDatabaseStatus = (typeof NEON_DATABASE_STATUSES)[number];
+export type NeonProjectStatus = (typeof NEON_PROJECT_STATUSES)[number];
 
-export type NeonDatabaseResponse = {
-	/** UUID v7 assigned by the claimable-database service. */
-	readonly databaseId: string;
-	readonly status: NeonDatabaseStatus;
-	readonly neonProjectId: string;
-	/** Pooled Postgres URI. `null` once the database has been claimed. */
-	readonly connectionString: string | null;
-	readonly claimUrl: string;
-	/**
-	 * Provider-reported expiry, verbatim from `expires_at`. This driver never
-	 * synthesizes a 72-hour timer from a local clock: the documented lifetime
-	 * is a default, not a guarantee, and a locally computed deadline silently
-	 * disagrees with the provider the moment either one changes.
-	 */
+export type NeonClaimProgress = Exclude<NeonProjectStatus, "unclaimed">;
+
+export type NeonProjectIdentity = {
+	readonly projectId: string;
+	readonly identityAssertion: string;
 	readonly expiresAtMs: number;
-	readonly expiresAtIso: string;
-	readonly createdAtMs: number;
-	readonly updatedAtMs: number;
 };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-const PROJECT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
-const CLAIM_URL_HOSTS = new Set(["neon.new"]);
+export type NeonRegistration = {
+	readonly identity: NeonProjectIdentity;
+	readonly postgresGranted: boolean;
+};
 
-function contractError(
-	message: string,
-	detail?: { preview?: string; message?: string; host?: string },
-): never {
+export type NeonDatabaseObservation = {
+	readonly projectId: string;
+	readonly status: NeonProjectStatus;
+	readonly connectionString: string | null;
+	readonly expiresAtMs: number;
+	readonly expiresAtIso: string;
+};
+
+export type NeonClaimCode = {
+	readonly claimUrl: string;
+	readonly expiresAtMs: number;
+	readonly pollIntervalMs: number;
+};
+
+export type NeonErrorEnvelope = {
+	readonly code: string;
+	readonly retryable: boolean;
+};
+
+const PROJECT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+const TOKEN = /^[A-Za-z0-9._~+/=-]{1,8192}$/u;
+const CLAIM_ORIGIN = "https://claimable.neon.tech";
+
+function contractError(message: string, preview?: string): never {
 	throw new NeonProviderError("PROVIDER_CONTRACT_CHANGED", message, {
-		...(detail !== undefined ? { detail } : undefined),
+		...(preview === undefined ? undefined : { detail: { preview } }),
 	});
+}
+
+function parseBody(body: string): JsonObject {
+	const decoded = parseJsonValue(body);
+	if (!isJsonObject(decoded))
+		contractError(
+			"Claimable Neon response was not a JSON object",
+			redactProviderText(body, 80),
+		);
+	return decoded;
+}
+
+function own(record: JsonObject, key: string): JsonValue | undefined {
+	return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
 function requireString(
@@ -48,126 +76,157 @@ function requireString(
 	key: string,
 	maxLength: number,
 ): string {
-	const value = Object.hasOwn(record, key) ? record[key] : undefined;
-	if (!isJsonString(value) || value.length === 0 || value.length > maxLength) {
+	const value = own(record, key);
+	if (!isJsonString(value) || value.length === 0 || value.length > maxLength)
 		contractError(
-			`claimable-database response field ${key} is not a bounded string`,
+			`Claimable Neon response field ${key} is not a bounded string`,
 		);
-	}
+	return value;
+}
+
+function requireObject(record: JsonObject, key: string): JsonObject {
+	const value = own(record, key);
+	if (!isJsonObject(value))
+		contractError(`Claimable Neon response field ${key} is not an object`);
 	return value;
 }
 
 function requireInstantMs(record: JsonObject, key: string): number {
-	const raw = requireString(record, key, 64);
-	const parsed = Date.parse(raw);
-	if (!Number.isFinite(parsed)) {
+	const parsed = Date.parse(requireString(record, key, 64));
+	if (!Number.isFinite(parsed))
 		contractError(
-			`claimable-database response field ${key} is not an ISO 8601 instant`,
+			`Claimable Neon response field ${key} is not an ISO 8601 instant`,
 		);
-	}
 	return parsed;
 }
 
-function isNeonDatabaseStatus(value: string): value is NeonDatabaseStatus {
-	switch (value) {
-		case "UNCLAIMED":
-		case "CLAIMING":
-		case "CLAIMED":
-			return true;
+function requireSeconds(record: JsonObject, key: string): number {
+	const value = own(record, key);
+	if (!Number.isSafeInteger(value) || Number(value) <= 0)
+		contractError(
+			`Claimable Neon response field ${key} is not a number of seconds`,
+		);
+	return Number(value);
+}
+
+function requireToken(record: JsonObject, key: string): string {
+	const value = requireString(record, key, 8192);
+	if (!TOKEN.test(value))
+		contractError(`Claimable Neon response field ${key} is not a token`);
+	return value;
+}
+
+export function serializeNeonIdentity(identity: NeonProjectIdentity): string {
+	return JSON.stringify({
+		projectId: identity.projectId,
+		identityAssertion: identity.identityAssertion,
+		expiresAtMs: identity.expiresAtMs,
+	});
+}
+
+export function parseNeonIdentity(serialized: string): NeonProjectIdentity {
+	const record = parseJsonValue(serialized);
+	if (!isJsonObject(record))
+		contractError("the saved Neon project identity is not valid");
+	const expiresAtMs = own(record, "expiresAtMs");
+	if (!Number.isSafeInteger(expiresAtMs) || Number(expiresAtMs) <= 0)
+		contractError("the saved Neon project identity has no expiry");
+	return {
+		projectId: parseNeonProjectId(requireString(record, "projectId", 64)),
+		identityAssertion: requireToken(record, "identityAssertion"),
+		expiresAtMs: Number(expiresAtMs),
+	};
+}
+
+export function parseNeonProjectId(value: string): string {
+	if (!PROJECT_ID.test(value))
+		contractError("Neon project id is not a plain identifier");
+	return value;
+}
+
+export function parseNeonRegistration(body: string): NeonRegistration {
+	const record = parseBody(body);
+	const project = requireObject(record, "project");
+	const capabilities = own(record, "capabilities");
+	if (!Array.isArray(capabilities))
+		contractError("Claimable Neon response field capabilities is not a list");
+	return {
+		identity: {
+			projectId: parseNeonProjectId(requireString(project, "id", 64)),
+			identityAssertion: requireToken(record, "identity_assertion"),
+			expiresAtMs: requireInstantMs(project, "expires_at"),
+		},
+		postgresGranted: capabilities.some(
+			(entry) =>
+				isJsonObject(entry) &&
+				own(entry, "capability") === "postgres" &&
+				own(entry, "granted") === true,
+		),
+	};
+}
+
+export function parseNeonAccessToken(body: string): string {
+	const record = parseBody(body);
+	if (requireString(record, "token_type", 16).toLowerCase() !== "bearer")
+		contractError("Claimable Neon returned a token that is not a bearer token");
+	return requireToken(record, "access_token");
+}
+
+export function parseNeonCredentials(body: string): NeonDatabaseObservation {
+	const record = parseBody(body);
+	const expiresAtMs = requireInstantMs(record, "expires_at");
+	return {
+		projectId: parseNeonProjectId(requireString(record, "project_id", 64)),
+		status: "unclaimed",
+		connectionString: requireString(record, "database_url", 2048),
+		expiresAtMs,
+		expiresAtIso: new Date(expiresAtMs).toISOString(),
+	};
+}
+
+export function parseNeonClaimProgress(body: string): NeonClaimProgress {
+	const state = requireString(parseBody(body), "state", 32);
+	switch (state) {
+		case "pending":
+		case "accepted":
+		case "reconciled":
+			return state;
 		default:
-			return false;
+			return contractError(
+				`Claimable Neon returned unknown claim state ${redactProviderText(state, 32)}`,
+			);
 	}
 }
 
-/** Parse a response body from `POST /api/v1/database` or `GET /api/v1/database/:id`. */
-export function parseNeonDatabaseResponse(body: string): NeonDatabaseResponse {
-	let decoded: JsonValue;
-	try {
-		// SAFETY: JSON.parse yields a JSON value at this document boundary.
-		decoded = JSON.parse(body) as JsonValue;
-	} catch {
-		contractError("claimable-database response was not JSON", {
-			preview: redactProviderText(body, 80),
-		});
-	}
-	if (!isJsonObject(decoded)) {
-		contractError("claimable-database response was not a JSON object");
-	}
-	const record = decoded;
-
-	// The documented error envelope: `{ message, hint? }` with no `id`.
-	if (record.id === undefined && isJsonString(record.message)) {
-		contractError("claimable-database returned an error envelope", {
-			message: redactProviderText(record.message, 120),
-		});
-	}
-
-	const databaseId = requireString(record, "id", 64);
-	if (!UUID.test(databaseId)) {
-		contractError("claimable-database id is not a UUID");
-	}
-
-	const status = requireString(record, "status", 32);
-	if (!isNeonDatabaseStatus(status)) {
-		contractError(
-			`claimable-database returned unknown status ${redactProviderText(status, 32)}`,
-		);
-	}
-
-	const neonProjectId = requireString(record, "neon_project_id", 128);
-	if (!PROJECT_ID.test(neonProjectId)) {
-		contractError(
-			"claimable-database neon_project_id is not a plain identifier",
-		);
-	}
-
-	const rawConnection = record.connection_string;
-	if (rawConnection !== null && !isJsonString(rawConnection)) {
-		contractError(
-			"claimable-database connection_string is neither a string nor null",
-		);
-	}
-	if (isJsonString(rawConnection) && rawConnection.length > 2048) {
-		contractError(
-			"claimable-database connection_string exceeds the 2048 byte cap",
-		);
-	}
-
-	const claimUrl = requireString(record, "claim_url", 512);
-	let parsedClaimUrl: URL;
-	try {
-		parsedClaimUrl = new URL(claimUrl);
-	} catch {
-		contractError("claimable-database claim_url is not a URL");
-	}
+export function parseNeonClaimCode(body: string, nowMs: number): NeonClaimCode {
+	const record = parseBody(body);
+	const claimUrl = requireString(record, "verification_uri_complete", 512);
+	const parsed = URL.canParse(claimUrl) ? new URL(claimUrl) : undefined;
 	if (
-		parsedClaimUrl.protocol !== "https:" ||
-		!CLAIM_URL_HOSTS.has(parsedClaimUrl.hostname)
-	) {
+		parsed === undefined ||
+		parsed.origin !== CLAIM_ORIGIN ||
+		parsed.pathname !== "/claim" ||
+		parsed.username !== "" ||
+		parsed.password !== ""
+	)
 		contractError(
-			"claimable-database claim_url does not point at an official Neon host",
-			{
-				host: parsedClaimUrl.hostname,
-			},
+			"Claimable Neon verification_uri_complete does not point at the official claim page",
 		);
-	}
-
-	const expiresAtMs = requireInstantMs(record, "expires_at");
-	const createdAtMs = requireInstantMs(record, "created_at");
-	const updatedAtMs = requireInstantMs(record, "updated_at");
-	if (expiresAtMs <= createdAtMs) {
-		contractError("claimable-database expires_at is not after created_at");
-	}
-
 	return {
-		databaseId,
-		status,
-		neonProjectId,
-		connectionString: isJsonString(rawConnection) ? rawConnection : null,
-		claimUrl: parsedClaimUrl.toString(),
-		expiresAtMs,
-		expiresAtIso: new Date(expiresAtMs).toISOString(),
-		createdAtMs,
-		updatedAtMs,
+		claimUrl: parsed.toString(),
+		expiresAtMs: nowMs + requireSeconds(record, "expires_in") * 1000,
+		pollIntervalMs: requireSeconds(record, "interval") * 1000,
 	};
+}
+
+export function readNeonErrorEnvelope(
+	body: string,
+): NeonErrorEnvelope | undefined {
+	const decoded = parseJsonValue(body);
+	const error = isJsonObject(decoded) ? own(decoded, "error") : undefined;
+	if (!isJsonObject(error)) return undefined;
+	const code = own(error, "code");
+	return isJsonString(code) && /^[a-z_]{1,64}$/u.test(code)
+		? { code, retryable: own(error, "retryable") === true }
+		: undefined;
 }

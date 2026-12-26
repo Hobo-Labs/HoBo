@@ -59,15 +59,17 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   `indexes` and runs nothing else. While a
   merge-group run is queued or running, a pull request splits only when active
   jobs plus its groups leave five of the 20 hosted runners free.
-  Pull request jobs on `ubuntu-*` runners hold at most 11 of the 20, through
+  Pull request jobs on `ubuntu-*` runners hold at most 15 of the 20, through
   the `hosted-pull-request-*` concurrency groups. Give every new job that a
   pull request can start one of those groups with `queue: max`; a job without
   one can starve merge groups (`verify-ci-queue-recovery`).
 - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
   per group, on a 4-CPU relay. Each part uploads `validation-part-N`. Docker
   lanes are never in a group.
-- `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
-  (`validate`'s `docker-lanes` output) after `validate`, on a relay that asks
+- `validate-docker` ("Validate Docker lanes") runs the Docker lanes that
+  `validate` left out (its `docker-lanes` output). A pull request on a
+  GitHub-hosted runner that does not split runs them in `validate` instead,
+  so it queues for one slot once. The job runs on a relay that asks
   for `github: ubuntu-latest` alone, which no box pool answers. It uploads
   `validation-part-docker`.
 - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
@@ -86,7 +88,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   Docker lanes out, because the probe may pick a box; when they did not pass
   in `validate-docker`, `validate-retry` runs the whole plan after it. A
   manual re-run (attempt 2 or later) skips `relay-validate` and goes straight
-  to `validate-retry`.
+  to `validate-retry`. Re-run all jobs: re-running only the failed ones never
+  starts it, so the gate fails.
 - `required-checks` ("PR impact gate") runs on `ubuntu-latest` for merge
   groups and ready pull requests. On a same-repository pull request that was
   split into groups, unless the parts already recorded their evidence
