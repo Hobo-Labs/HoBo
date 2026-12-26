@@ -112,6 +112,11 @@ custom lifecycle hooks to pnpm. The launcher's source is a Turbo cache input.
 With at least four CPUs and 16 GiB of memory, the CLI test task runs four
 duration-balanced Vitest shards. Build-sensitive fixtures share a shard. Turbo
 records success only after every shard passes.
+The shared Vitest configuration lets Node load compiled workspace JavaScript
+directly. Changes to the root config or its test home setup also select the
+Argo CD suite because it imports that rule. Vite still transforms source
+and test files, plus the commands and
+app-loader packages that resolve JavaScript specifiers to TypeScript sources.
 Within the static and policy stages, up to three independent checks run at
 once. The boundary check saves module facts before the test dependency check
 reads them. Both checks use the source path and content to identify reusable

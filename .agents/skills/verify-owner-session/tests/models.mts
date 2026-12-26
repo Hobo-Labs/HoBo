@@ -177,6 +177,13 @@ try {
 		'"disabled" THEN "signed"',
 		'"disabled" THEN "decide"',
 	);
+	access.witness("NoSecondPollRetry");
+	access.mutate(
+		"UnboundedThrottle",
+		"SameGrant",
+		"retries < 2",
+		"retries <= 2",
+	);
 	access.mutate(
 		"IgnoreDenial",
 		"DenialRespected",
