@@ -61,7 +61,7 @@ function usdMicrosRoundedUp(value: JsonValue | undefined): number | undefined {
 	return Number.isSafeInteger(micros) ? micros : undefined;
 }
 
-function dropletSize(record: JsonObject): DigitalOceanDropletSize {
+function quotableSize(record: JsonObject): DigitalOceanDropletSize | undefined {
 	const slug = optionalString(record, "slug");
 	const vcpus = optionalInteger(record, "vcpus");
 	const memoryMb = optionalInteger(record, "memory");
@@ -81,9 +81,7 @@ function dropletSize(record: JsonObject): DigitalOceanDropletSize {
 		!Array.isArray(regions) ||
 		!regions.every(isJsonString)
 	)
-		throw unreadable(
-			`digitalocean list sizes: size ${JSON.stringify(slug ?? "without a slug")} has no usable price, capacity or region list, so nothing can be quoted from this answer`,
-		);
+		return undefined;
 	return Object.freeze({
 		slug,
 		vcpus,
@@ -102,6 +100,7 @@ export async function readDropletSizes(
 	const maxListPages = assertListPages(options.maxListPages);
 	const token = await resolveToken(options, options.resolveCredential);
 	const sizes = new Map<string, DigitalOceanDropletSize>();
+	let listed = 0;
 	for (let page = 1; page <= maxListPages; page += 1) {
 		const { sizes: items } = expectOk(
 			await send(
@@ -114,19 +113,26 @@ export async function readDropletSizes(
 			throw unreadable(
 				"digitalocean list sizes: the answer holds no readable list of sizes",
 			);
-		for (const size of items.map(dropletSize)) {
+		listed += items.length;
+		for (const size of items.map(quotableSize)) {
+			if (size === undefined) continue;
 			if (sizes.has(size.slug))
 				throw unreadable(
 					`digitalocean list sizes: ${size.slug} is listed twice, so its price is ambiguous`,
 				);
 			sizes.set(size.slug, size);
 		}
-		if (items.length < PAGE_SIZE)
+		if (items.length < PAGE_SIZE) {
+			if (listed > 0 && sizes.size === 0)
+				throw unreadable(
+					"digitalocean list sizes: no listed size has a usable price, capacity and region list",
+				);
 			return Object.freeze(
 				[...sizes.values()].sort((left, right) =>
 					compareCodeUnits(left.slug, right.slug),
 				),
 			);
+		}
 	}
 	throw new ResolverError(
 		"RESOLVER_PROVIDER_REJECTED",

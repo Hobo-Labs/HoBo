@@ -811,13 +811,20 @@ function knownPhysicalId(request: ResolveRequest): string | undefined {
  * created in `nyc3` because nobody said otherwise is a residency incident, not
  * a convenience.
  */
+function desiredRegion(
+	context: DigitalOceanResolverContext,
+): string | undefined {
+	return (
+		optionalString(context.desired, "region") ??
+		optionalString(context.desired, "location")
+	);
+}
+
 function requiredRegion(
 	context: DigitalOceanResolverContext,
 	productId: string,
 ): string {
-	const region =
-		optionalString(context.desired, "region") ??
-		optionalString(context.desired, "location");
+	const region = desiredRegion(context);
 	if (region === undefined) {
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
@@ -1235,7 +1242,7 @@ function dropletDiagnostics(
 			`droplet is ${status}, not active: DigitalOcean provisions asynchronously and this resolver does not poll, so the create is accepted, not confirmed`,
 		);
 	}
-	const wantedRegion = optionalString(context.desired, "region");
+	const wantedRegion = desiredRegion(context);
 	const actualRegion = optionalString(nestedRecord(record, "region"), "slug");
 	if (
 		wantedRegion !== undefined &&
@@ -1258,11 +1265,13 @@ function dropletDiagnostics(
 		);
 	}
 	const wantedImage = optionalString(context.desired, "image");
-	const actualImage = optionalString(nestedRecord(record, "image"), "slug");
+	const actualImage = dropletImage(record);
+	const imageId = optionalInteger(nestedRecord(record, "image"), "id");
 	if (
 		wantedImage !== undefined &&
 		actualImage !== undefined &&
-		wantedImage !== actualImage
+		wantedImage !== actualImage &&
+		wantedImage !== String(imageId)
 	) {
 		diagnostics.push(
 			`droplet runs image ${actualImage} but the request asks for ${wantedImage}; rebuilding a droplet destroys its disk, so the drift is reported for a human`,
@@ -1278,6 +1287,14 @@ function dropletDiagnostics(
 		diagnostics.push(
 			`droplet is in network ${actualVpc} but the request asks for ${wantedVpc}; this resolver never moves a droplet between networks, so the drift is reported for a human`,
 		);
+	}
+	const { tags: wantedTags } = context.desired;
+	const actualTags = Array.isArray(record.tags) ? record.tags : [];
+	for (const tag of Array.isArray(wantedTags) ? wantedTags : []) {
+		if (!actualTags.includes(tag))
+			diagnostics.push(
+				`droplet does not carry the requested tag ${String(tag)}, so a firewall that targets the tag does not cover it`,
+			);
 	}
 	return diagnostics;
 }
@@ -2638,7 +2655,7 @@ function vpcOutcome(
 	const ipRange = optionalString(record, "ip_range");
 	const diagnostics: string[] = [];
 	for (const [label, wanted, actual] of [
-		["region", optionalString(context.desired, "region"), region],
+		["region", desiredRegion(context), region],
 		["address range", optionalString(context.desired, "ipRange"), ipRange],
 	] as const) {
 		if (wanted !== undefined && actual !== undefined && wanted !== actual) {
@@ -2702,6 +2719,7 @@ const FIREWALL_COLLECTION: Collection = Object.freeze({
 });
 
 const FIREWALL_PROTOCOLS = Object.freeze(["tcp", "udp", "icmp"]);
+const FIREWALL_RULE_FIELDS = Object.freeze(["protocol", "ports", "addresses"]);
 const FIREWALL_PORTS_PATTERN = /^(?:0|[1-9]\d{0,4}(?:-[1-9]\d{0,4})?)$/u;
 const TAG_NAME_PATTERN = /^[A-Za-z0-9:_-]{1,255}$/u;
 
@@ -2729,11 +2747,13 @@ function desiredFirewallRules(
 			!FIREWALL_PROTOCOLS.includes(rule.protocol) ||
 			!isJsonString(rule.ports) ||
 			!FIREWALL_PORTS_PATTERN.test(rule.ports) ||
+			(rule.protocol === "icmp" && rule.ports !== "0") ||
+			!Object.keys(rule).every((key) => FIREWALL_RULE_FIELDS.includes(key)) ||
 			addresses.length === 0 ||
 			!addresses.every((address) => isJsonString(address) && address !== "")
 		)
 			throw firewallRefusal(
-				`every desired.${direction} rule needs a protocol (tcp, udp or icmp), ports ("443", "8000-9000", or "0" for all) and at least one address range`,
+				`every desired.${direction} rule needs a protocol (tcp, udp or icmp), ports ("443", "8000-9000", or "0" for all, which icmp requires), at least one address range and no other field; every rule allows traffic`,
 			);
 		return {
 			protocol: rule.protocol,
@@ -2756,29 +2776,24 @@ function requiredTargetTag(context: DigitalOceanResolverContext): string {
 function firewallGrants(
 	raw: JsonValue | undefined,
 	peerKey: "sources" | "destinations",
-): readonly string[] {
+): readonly string[] | undefined {
 	if (raw === null) return [];
 	const grants = new Set<string>();
-	const unreadable = () =>
-		new ResolverError(
-			"RESOLVER_OUTPUT_UNPARSEABLE",
-			"DigitalOcean returned a firewall rule that cannot be read, so what the firewall allows is unknown",
-		);
-	if (!Array.isArray(raw)) throw unreadable();
+	if (!Array.isArray(raw)) return undefined;
 	for (const rule of raw) {
-		if (!isJsonObject(rule)) throw unreadable();
+		if (!isJsonObject(rule)) return undefined;
 		const protocol = optionalString(rule, "protocol");
 		const statedPorts = optionalString(rule, "ports");
 		const ports = statedPorts === "all" ? "0" : statedPorts;
 		const peers = rule[peerKey];
 		if (protocol === undefined || ports === undefined || !isJsonObject(peers))
-			throw unreadable();
+			return undefined;
 		const action = optionalString(rule, "action") ?? "allow";
 		if (Object.values(peers).every((v) => !Array.isArray(v) || v.length === 0))
 			grants.add(`${action} ${protocol} ${ports} without peers`);
 		for (const [kind, values] of Object.entries(peers)) {
 			if (values === null) continue;
-			if (!Array.isArray(values)) throw unreadable();
+			if (!Array.isArray(values)) return undefined;
 			for (const value of values)
 				grants.add(
 					`${action} ${protocol} ${ports} ${kind} ${stableJson(value)}`,
@@ -2808,11 +2823,15 @@ function firewallOutcome(
 	] as const) {
 		const wanted = desiredFirewallRules(context, direction);
 		const actual = firewallGrants(actualRules, peerKey);
+		if (actual === undefined) {
+			diagnostics.push(
+				`firewall ${direction} rules cannot be read, so what the firewall allows is unknown`,
+			);
+			continue;
+		}
 		if (wanted === undefined && direction === "outbound") continue;
-		if (
-			stableJson([...firewallGrants(wanted ?? [], peerKey)]) !==
-			stableJson([...actual])
-		)
+		const asked = firewallGrants(wanted ?? [], peerKey) ?? [];
+		if (stableJson([...asked]) !== stableJson([...actual]))
 			diagnostics.push(
 				`firewall ${direction} rules differ from the request; they are never rewritten here, so the drift is reported for a human`,
 			);

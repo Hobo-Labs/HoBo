@@ -1099,6 +1099,55 @@ describe("droplets", () => {
 		expect(outcome.outputs.publicIpv4).toBe("203.0.113.7");
 		expect(outcome.diagnostics.join(" ")).toContain("power-off");
 	});
+
+	it.each([
+		["its region under location", { location: "sfo3" }, "is in nyc3"],
+		["a tag the server lacks", { tags: ["guarded"] }, "requested tag guarded"],
+	])("does not call a server ready with %s", async (_label, change, reason) => {
+		const { region, ...rest } = dropletRequest.desired;
+		const outcome = checked(
+			await resolverFor(DIGITALOCEAN_DROPLET_PRODUCT_ID).reconcile(
+				request({
+					...dropletRequest,
+					desired: {
+						...rest,
+						...("location" in change ? undefined : { region }),
+						...change,
+					},
+				}),
+				apiWorld("droplets hold edge-1 active").transport,
+			),
+		);
+		expect(outcome.outputs.ready).toBe(false);
+		expect(outcome.diagnostics.join(" ")).toContain(reason);
+	});
+
+	it.each([
+		["ubuntu-24-04-x64", { id: 7, slug: "ubuntu-24-04-x64" }, true],
+		["7", { id: 7, slug: "ubuntu-24-04-x64" }, true],
+		["ubuntu-24-04-x64", { id: 9, slug: null }, false],
+	])("compares image %s with %o", async (image, observed, ready) => {
+		const droplet = {
+			id: 1,
+			name: "edge-1",
+			status: "active",
+			image: observed,
+		};
+		const outcome = checked(
+			await resolverFor(DIGITALOCEAN_DROPLET_PRODUCT_ID).reconcile(
+				request({
+					...dropletRequest,
+					desired: { ...dropletRequest.desired, image },
+				}),
+				async () => ({
+					status: 200,
+					headers: {},
+					body: JSON.stringify({ droplets: [droplet] }),
+				}),
+			),
+		);
+		expect(outcome.outputs.ready).toBe(ready);
+	});
 });
 
 describe("load balancers", () => {

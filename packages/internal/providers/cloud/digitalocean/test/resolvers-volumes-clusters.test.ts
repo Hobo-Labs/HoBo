@@ -1,4 +1,5 @@
 import type {
+	HttpTransport,
 	ResolveOutcome,
 	ResolveRequest,
 	ResourceResolver,
@@ -86,12 +87,16 @@ function request(input: {
 	readonly productId: string;
 	readonly logicalId: string;
 	readonly desired?: Rec;
+	readonly physicalId?: string;
 }): ResolveRequest {
 	return parseResolveRequest({
 		ref: {
 			slot: "data",
 			productId: input.productId,
 			logicalId: input.logicalId,
+			...(input.physicalId === undefined
+				? undefined
+				: { physicalId: input.physicalId }),
 		},
 		desired: input.desired ?? {},
 		credentialRef: CREDENTIAL_REF,
@@ -776,6 +781,27 @@ describe("the private network and firewall around a server", () => {
 			"an unreadable inbound rule",
 			{ ...firewallRequest.desired, inbound: [{ protocol: "tcp" }] },
 		],
+		[
+			"a rule that denies traffic",
+			{
+				...firewallRequest.desired,
+				inbound: [
+					{
+						protocol: "tcp",
+						ports: "22",
+						addresses: ["0.0.0.0/0"],
+						action: "deny",
+					},
+				],
+			},
+		],
+		[
+			"a port on icmp",
+			{
+				...firewallRequest.desired,
+				outbound: [{ protocol: "icmp", ports: "8", addresses: ["0.0.0.0/0"] }],
+			},
+		],
 		["no usable tag", { ...firewallRequest.desired, targetTag: "a b" }],
 	])("sends nothing for a firewall with %s", async (_label, desired) => {
 		const calls: string[] = [];
@@ -792,20 +818,27 @@ describe("the private network and firewall around a server", () => {
 		expect(calls).toEqual([]);
 	});
 
-	it("refuses a firewall whose rules the answer leaves out", async () => {
-		const failure = await failureOf(async () => {
-			await resolverFor(DIGITALOCEAN_FIREWALL_PRODUCT_ID).read(
-				request(firewallRequest),
-				async () => ({
-					status: 200,
-					headers: {},
-					body: JSON.stringify({
-						firewalls: [{ id: "fw", name: "fw-1", status: "succeeded" }],
-					}),
-				}),
-			);
-		});
-		expect(failure.code).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
+	it("reports unreadable firewall rules and still deletes the firewall", async () => {
+		const deleted: string[] = [];
+		const transport: HttpTransport = async ({ method, url }) => {
+			if (method === "DELETE") {
+				deleted.push(new URL(url).pathname);
+				return { status: 204, headers: {}, body: "" };
+			}
+			const firewall = { id: "fw", name: "fw-1", status: "succeeded" };
+			return {
+				status: 200,
+				headers: {},
+				body: JSON.stringify({ firewall, firewalls: [firewall] }),
+			};
+		};
+		const resolver = resolverFor(DIGITALOCEAN_FIREWALL_PRODUCT_ID);
+		const known = request({ ...firewallRequest, physicalId: "fw" });
+		const observed = await resolver.read(known, transport);
+		expect(observed?.outputs.ready).toBe(false);
+		expect(observed?.diagnostics.join(" ")).toContain("cannot be read");
+		await resolver.delete(known, transport);
+		expect(deleted).toEqual(["/v2/firewalls/fw"]);
 	});
 
 	it("reports a network in another region, and that it is the region default", async () => {

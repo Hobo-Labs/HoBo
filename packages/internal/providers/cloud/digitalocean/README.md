@@ -185,8 +185,9 @@ load-bearing.
   tag. Rules that differ from the request are reported, never rewritten.
 
 `readDropletSizes` returns each size's capacity, regions and price from
-DigitalOcean's own answer, in millionths of a dollar rounded up. An answer with a
-missing or zero price is refused. `readDigitalOceanAccount` returns the account
+DigitalOcean's own answer, in millionths of a dollar rounded up. A size
+without a usable price, capacity or region list is left out, so it cannot be
+quoted. `readDigitalOceanAccount` returns the account
 and team ids, the account status and the Droplet limit.
 
 ## Host forms for self-hosted data stores

@@ -197,9 +197,14 @@ describe("hosting identity and readiness", () => {
 				available: true,
 				...(price_hourly === undefined ? undefined : { price_hourly }),
 			};
+			const priced = { ...size, slug: "s-1vcpu-2gb", price_hourly: 0.01 };
+			const quoted = await readDropletSizes(
+				reading(async () => json(200, { sizes: [size, priced] })),
+			);
+			expect(quoted.map(({ slug }) => slug)).toEqual(["s-1vcpu-2gb"]);
 			await expect(
 				readDropletSizes(reading(async () => json(200, { sizes: [size] }))),
-			).rejects.toThrow(/no usable price/u);
+			).rejects.toThrow(/no listed size/u);
 		},
 	);
 	it("identifies the account and team a token belongs to", async () => {
