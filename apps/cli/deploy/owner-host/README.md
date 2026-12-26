@@ -100,10 +100,12 @@ request releases the control channel and retains the owner session. Call
 
 ## Recovery
 
-Bitwarden setup, binding and runtime reads get up to three attempts for
-transient failures, including a reset or timeout wrapped by Node fetch.
-HoBo rechecks the selected session before each attempt. Cancellation stops
-setup retries. Access denial and missing entries do not trigger a retry.
+Bitwarden setup, binding and runtime reads get up to three attempts when
+the store throws a transient error, such as a connection reset or timeout
+from the vault client. HoBo rechecks the selected session before each attempt.
+Cancellation stops setup retries. Denials and missing entries do not trigger
+a retry. This includes SDK errors that the Secrets Manager adapter reports
+as denials.
 A dropped verification read can repeat without repeating a write. If the
 write result is uncertain, reconcile it in the private owner dialog.
 
