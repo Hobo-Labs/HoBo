@@ -11,7 +11,7 @@ export function handedOverInfisicalToken(): TrustedVault {
 export function fakeWorkload(): CdWorkloadDeps {
 	return {
 		teamSlug: async () => "acme",
-		enableProjectOidc: async () => "absent",
+		enableProjectOidc: async () => undefined,
 		admin: () => ({
 			createProject: async () => ({ projectId: "unused" }),
 			createFolder: async () => ({ folderId: "unused" }),

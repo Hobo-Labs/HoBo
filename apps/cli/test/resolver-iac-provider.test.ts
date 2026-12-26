@@ -357,7 +357,7 @@ describe("resolver-backed IacProvider: apply and convergence", () => {
 describe("resolver-backed IacProvider: ownership", () => {
 	async function requestsFor(
 		store: RuntimeLocalEventStore,
-		productId = BLIND_PRODUCT_ID,
+		resourceId = "sessions",
 	): Promise<ResolveRequest> {
 		const seen: ResolveRequest[] = [];
 		const driver = createResolverBackedIacProvider({
@@ -365,13 +365,13 @@ describe("resolver-backed IacProvider: ownership", () => {
 			registry: createResolverRegistry([
 				{
 					providerId: "blind",
-					productId,
+					productId: BLIND_PRODUCT_ID,
 					reconcile: async (request) => {
 						seen.push(request);
 						return parseResolveOutcome({
 							contract: RESOLVER_CONTRACT,
 							action: "create",
-							physicalId: "blind-1",
+							physicalId: `blind-${request.ref.logicalId}`,
 							outputs: {},
 						});
 					},
@@ -381,7 +381,7 @@ describe("resolver-backed IacProvider: ownership", () => {
 			transport: unreachableTransport,
 			credentialRef: CREDENTIAL_REF,
 		});
-		await applyAndRecord(store, driver, "sessions");
+		await applyAndRecord(store, driver, resourceId);
 		const [request] = seen;
 		if (request === undefined) throw new Error("the resolver was not called");
 		return request;
@@ -432,6 +432,23 @@ describe("resolver-backed IacProvider: ownership", () => {
 		expect(second.owner).toBe(first.owner);
 		expect(seen[0]?.owner).toMatch(/^sha256:[a-f0-9]{64}$/u);
 		expect(seen[0]?.owner).not.toBe(first.owner);
+	});
+
+	it("pins each resource to its own recorded id under one deployment owner", async () => {
+		const store = await storeWithPlan([
+			blindNode,
+			{ ...blindNode, name: "carts" },
+		]);
+		const sessions = await requestsFor(store);
+		const carts = await requestsFor(store, "carts");
+		expect(sessions.owner).toMatch(/^sha256:[a-f0-9]{64}$/u);
+		expect(sessions.ref.physicalId).toBeUndefined();
+		expect(carts.owner).toBe(sessions.owner);
+		expect(carts.ref.physicalId).toBeUndefined();
+		expect((await requestsFor(store)).ref.physicalId).toBe("blind-sessions");
+		expect((await requestsFor(store, "carts")).ref.physicalId).toBe(
+			"blind-carts",
+		);
 	});
 
 	it("passes the recorded id only after an apply of the same product", async () => {
