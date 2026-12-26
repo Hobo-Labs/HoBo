@@ -369,7 +369,10 @@ network I/O. Concurrent losers observe or refuse; they do not create a second pr
 The included in-memory store provides local CAS for tests and single-process use.
 A seed with two records for one key throws `DuplicateKeyConflict` (`@hobo/core`)
 instead of keeping the last.
-Ambiguous creates retain their intent. Reads honor `Retry-After` using the injected
+After a 5xx response to a create, the project may already exist. Even if the
+response names a known error such as `project_claimed`, the store keeps the key
+in flight so a restarted client cannot create a second project.
+Reads honor `Retry-After` using the injected
 clock, and the fetch adapter uses core's streaming byte cap and total deadline.
 
 This is a data dependency. Provider status and a successful `pg_dump` do not prove
