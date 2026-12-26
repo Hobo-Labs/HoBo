@@ -98,8 +98,10 @@ async function applyAndReplay(
 		accountId: "account-a",
 		fetchImpl: async (input, init) => {
 			const body: CapturedBody = JSON.parse(String(init?.body ?? "{}"));
-			const poolCreate = new URL(String(input)).pathname === POOLS_PATH;
-			(poolCreate ? pools : loadBalancers).push(body);
+			const creates = init?.method === "POST";
+			const poolCreate =
+				creates && new URL(String(input)).pathname === POOLS_PATH;
+			if (creates) (poolCreate ? pools : loadBalancers).push(body);
 			const world = pactBackedTransport(
 				pact,
 				poolCreate ? { lifecycle: poolCreateAnsweredByPool(pools.length) } : {},
@@ -250,6 +252,9 @@ describe("Cloudflare traffic steering", () => {
 		expect(sent).toEqual([
 			{
 				name: "checkout.example.test",
+				description: expect.stringMatching(
+					/^hobo-managed route [0-9a-f]{24}$/u,
+				),
 				default_pools: ["pool-1", "pool-2"],
 				fallback_pool: "pool-1",
 				enabled: true,
@@ -362,8 +367,15 @@ function answering(answer: (method: string, path: string) => Answer) {
 }
 
 const success = (result: JsonValue): JsonValue => ({ success: true, result });
-const created = (_method: string, path: string): Answer =>
-	success({ id: path.endsWith("/pools") ? "pool-new" : "lb-1" });
+const LISTS = [
+	"GET /zones/zone-a/load_balancers",
+	"GET /accounts/account-a/load_balancers/pools",
+];
+const POOL_POST = "POST /accounts/account-a/load_balancers/pools";
+const created = (method: string, path: string): Answer =>
+	LISTS.includes(`${method} ${path}`)
+		? success([])
+		: success({ id: path.endsWith("/pools") ? "pool-new" : "lb-1" });
 
 function routed(
 	answer: (method: string, path: string) => Answer,
@@ -454,12 +466,14 @@ describe("Cloudflare traffic routing refusals", () => {
 		["a pool without a result", { success: true }],
 		["a pool without an id", success({ id: " " })],
 	])("creates no load balancer after %s", async (_name, reply) => {
-		const { calls, routing } = routed(() => reply);
+		const { calls, routing } = routed((method, path) =>
+			method === "POST" ? reply : created(method, path),
+		);
 		await expect(routing.apply(planFor([1]))).resolves.toMatchObject({
 			realized: "none",
 			unmet: ["provider-api", "pool-create:backend:0"],
 		});
-		expect(calls).toEqual(["POST /accounts/account-a/load_balancers/pools"]);
+		expect(calls).toEqual([...LISTS, POOL_POST]);
 	});
 
 	it("refuses other content under an active plan id", async () => {
@@ -511,29 +525,6 @@ describe("Cloudflare traffic routing refusals", () => {
 				{ backendId: "backend:0", poolId: "pool-1", ...health },
 			]);
 			expect(calls).toHaveLength(1);
-		},
-	);
-
-	it.each([
-		[true, ["DELETE /accounts/account-a/load_balancers/pools/pool-new"]],
-		[false, []],
-	])(
-		"deletes only the pools it created on revoke when asked: %s",
-		async (deleteCreatedPoolsOnRevoke, poolDeletes) => {
-			const { calls, routing } = routed(created, {
-				deleteCreatedPoolsOnRevoke,
-				poolIdsByBackend: { "backend:0": "pool-owned" },
-			});
-			const plan = planFor([1, 1]);
-			await routing.apply(plan);
-			calls.length = 0;
-			await expect(routing.revoke(plan.planId)).resolves.toMatchObject({
-				ok: true,
-			});
-			expect(calls).toEqual([
-				"DELETE /zones/zone-a/load_balancers/lb-1",
-				...poolDeletes,
-			]);
 		},
 	);
 

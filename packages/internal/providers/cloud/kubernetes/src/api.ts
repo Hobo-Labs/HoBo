@@ -5,6 +5,7 @@ import {
 	type JsonObject,
 } from "@hobo/core/json";
 import { contractChanged, redactClusterText } from "./errors.js";
+import { MANAGED_BY_LABEL, MANAGED_BY_VALUE } from "./placement.js";
 
 const DNS_1123_LABEL = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/u;
 const UID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -205,6 +206,19 @@ export function parseApiStatus(body: string): ApiStatus {
 			: "",
 		code,
 	};
+}
+
+export function carriesHoboMark(
+	body: string,
+	annotation: string,
+	value: string,
+): boolean {
+	const metadata = child(decodeObject(body, "object"), "metadata", "object");
+	return (
+		!Object.hasOwn(metadata, "deletionTimestamp") &&
+		optionalChild(metadata, "labels")[MANAGED_BY_LABEL] === MANAGED_BY_VALUE &&
+		optionalChild(metadata, "annotations")[annotation] === value
+	);
 }
 
 export function parseNamespaceRecord(

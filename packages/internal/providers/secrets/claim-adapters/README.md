@@ -8,17 +8,16 @@ secrets or variables.
 
 ## Offers, in HoBo's preference order
 
-| # | Kind | Agent auth | Owner's claim | Relay binding |
+| # | Kind | Set up by | Owner's claim | Relay binding |
 |---|---|---|---|---|
-| 1 | `auth-md` | anonymous registration through [`@hobo/identity-auth-md`](../../../identity/auth-md/README.md) | the store's claim page | designed |
-| 2 | `cloudflare-temporary` | a Cloudflare temporary account through [`@hobo/cloud-cloudflare`](../../cloud/cloudflare) | Cloudflare's claim URL, within 60 minutes | designed |
-| 3 | `infisical-self-hosted` | the self-hosted admin bootstrap through [`@hobo/secrets-infisical`](../infisical/README.md) | a sealed sign-in; finalize revokes HoBo | built |
-| 4 | `infisical-cloud-attach` | none (attach-only) | the owner's own `infisical login` | built |
+| 1 | `infisical-cloud-attach` | the owner (attach-only) | the owner's own `infisical login` | built |
+| 2 | `infisical-self-hosted` | the self-hosted admin bootstrap through [`@hobo/secrets-infisical`](../infisical/README.md) | a sealed sign-in; finalize revokes HoBo | built |
+| 3, 4 | `1password-attach`, `bitwarden-attach` | the owner | the owner's own account | never: a workload would need a stored token |
 
 Each offer carries its cost, availability, source and the date its facts were
 read (`DEFAULT_SECRET_STORE_OFFERS`). `selectSecretStore` is the routing seam:
-hard gates (evidence gathered by the deploy; the relay's runtime binding built
-unless `allowDesigned`), then preference. It returns the choice and every skip
+hard gates (evidence gathered by the deploy, a workload that signs in without a
+stored token, a relay runtime binding that is built), then preference. It returns the choice and every skip
 with its reason.
 
 ## What is in here
@@ -31,16 +30,6 @@ with its reason.
   read and format.
 - `claim.ts`: the claim bundle (`@hobo/claims`), one-time action sealing
   bound to the owner principal `hobo claim open` redeems with.
-- `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`,
-  `authMdClaimActionOpener`. Provisioning registers the agent and seals the
-  claim grant (`#AuthMdSealedClaim`: claim URL, claim token and its expiry,
-  the claiming human's email and the post-claim scopes) in a reusable owned
-  action that lasts until the claim token expires. Each `hobo claim open`
-  passes it to `authMdClaimActionOpener`, which starts a fresh
-  `/agent/identity/claim` attempt and returns its `verification_uri`,
-  `user_code` and the code's own expiry. Its tests answer from the
-  `@hobo/identity-auth-md` pact (`test/support/auth-md-service.ts`).
-- `cloudflare.ts`: `provisionCloudflareTemporaryStore`.
 - `infisical.ts`: `relayStoreLayout`, `provisionSelfHostedInfisical`,
   `verifySelfHostedInfisicalClaim`, `attachInfisicalCloud`,
   `updateDeployIdentityTrust` (a connect re-run replaces the deploy
@@ -73,6 +62,13 @@ owner's action). The provisioning and finalize functions take a
 `OwnerPrincipal` (`owner`), which only that principal can redeem. Nothing this package returns, throws, or puts in a bundle or
 binding carries one; the tests assert it. The owner reveals their action with
 `hobo claim open secret-store` in their own terminal.
+
+A self-hosted setup that stops halfway continues when `provision` runs again
+with the same `HOBO_HOME`. The generated password is sealed before the
+bootstrap and HoBo's token right after it, both until finalize, and each
+project, folder and identity is looked up before it is created. If the
+bootstrap's own answer is lost, the token is gone: the error says to reset the
+instance, which is still empty.
 
 ## Records and contracts
 
@@ -109,11 +105,9 @@ replay; snapshots back its read store like any other claim bundle.
 
 ## Honest scope
 
-Exercised against local stand-ins only: no request to Infisical, Cloudflare,
-an auth.md store, Vercel or GitHub has been made from this repository. The
-config-service Worker, an auth.md store's runtime binding, the Yard placing
-Infisical on the compute fleet, the Vercel deploy-token claim step, and the
-verification of Cloudflare and auth.md claims are designed, not built.
+Exercised against local stand-ins only: this package's tests make no request to
+Infisical, Vercel or GitHub. The Yard placing Infisical on the compute fleet and
+the Vercel deploy-token claim step are designed, not built.
 
 ```sh
 pnpm --filter @hobo/secrets-claim-adapters run build
