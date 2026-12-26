@@ -151,7 +151,9 @@ export const backendFeatures = ({
 type OwnershipTerm = NonNullable<CatalogApp["developer"]>["ownership"][number];
 
 const whenUnclaimed = {
-	delete: () => "HoBo deletes it if you don’t.",
+	delete: () => "If you don’t, HoBo deletes it.",
+	"provider-deletes": (provider: string) =>
+		`If you don’t, ${provider} deletes it.`,
 	transfer: () => "Ownership moves to your account.",
 	"retain-until-provider-expiry": (provider: string) =>
 		`If you don’t, it stays until ${provider} deletes it.`,

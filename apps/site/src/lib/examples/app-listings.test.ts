@@ -191,7 +191,7 @@ describe("developerFacts", () => {
 		);
 		expect(facts.get("If it fails")?.[0]).toContain(failure.fix);
 		expect(facts.get("If you use the hosted recipe")).toEqual([
-			"Cloudflare: claim it within 60 minutes. HoBo deletes it if you don’t.",
+			"Cloudflare: claim it within 60 minutes. If you don’t, Cloudflare deletes it.",
 			"Neon: claim it within 24 hours. If you don’t, it stays until Neon deletes it.",
 		]);
 		expect(facts.get("Clean up")).toEqual(sql.developer.cleanup);
