@@ -144,7 +144,7 @@ describe("provision", () => {
 
 	it("uses the provider-reported expiry and records its source", async () => {
 		const { record } = await provisionFixture();
-		expect(record.expiresAtIso).toBe("2026-12-28T12:00:00.000Z");
+		expect(record.expiresAtIso).toBe("2026-08-11T12:00:00.000Z");
 		expect(record.expirySource).toBe("provider-reported");
 	});
 
@@ -318,7 +318,7 @@ describe("observation and ownership", () => {
 
 describe("lease", () => {
 	it("raises LEASE_EXPIRED once the provider expiry has passed", async () => {
-		const nowMs = Date.parse("2026-12-29T00:00:00.000Z");
+		const nowMs = Date.parse("2026-08-12T00:00:00.000Z");
 		const { record } = await provisionFixture({ nowMs });
 		const { driver } = buildDriver({ nowMs });
 		try {
@@ -331,7 +331,7 @@ describe("lease", () => {
 	});
 
 	it("does not expire a claimed database", async () => {
-		const nowMs = Date.parse("2026-12-29T00:00:00.000Z");
+		const nowMs = Date.parse("2026-08-12T00:00:00.000Z");
 		const { driver } = buildDriver({ state: "claimed", nowMs });
 		const record = await driver.observe({
 			databaseId: FIXTURE_DATABASE_ID,

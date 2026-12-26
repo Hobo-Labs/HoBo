@@ -21,14 +21,14 @@ function definition(
 	schema: CueDefinition["schema"],
 	cuePackage = "p",
 ): CueDefinition {
-	return {
+	const described = {
 		name,
 		package: cuePackage,
 		file: "p.cue",
 		line: 1,
 		supported: schema !== undefined,
-		schema,
 	};
+	return schema === undefined ? described : { ...described, schema };
 }
 
 const definitions: readonly CueDefinition[] = [

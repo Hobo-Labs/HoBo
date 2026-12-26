@@ -15,11 +15,12 @@ describe("product CLI", () => {
 		expect(world.lastStdout).toContain("doctor");
 	});
 
-	it("returns a nonzero status and a structured error for an unwired command", () => {
+	it("names the replacement when a removed command is run", () => {
 		const world = createWorld("cli-product");
 		runHoboCli(world, "deploy --json");
-		assertExitCode(world, 1);
-		assertJsonFieldEquals(world, "status", "not_implemented");
-		assertJsonFieldEquals(world, "code", "HOBO_CLI_STUB");
+		assertExitCode(world, 2);
+		assertJsonFieldEquals(world, "status", "error");
+		assertJsonFieldEquals(world, "code", "HOBO_CLI_USAGE");
+		expect(world.lastStdout).toContain("Use `hobo up`");
 	});
 });

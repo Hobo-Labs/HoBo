@@ -319,7 +319,8 @@ export async function createControlApiServer(
 		}, publicOrigin),
 	);
 
-	await new Promise<void>((resolve) => {
+	await new Promise<void>((resolve, reject) => {
+		server.once("error", reject);
 		server.listen(port, host, () => resolve());
 	});
 	const address = server.address();

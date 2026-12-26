@@ -215,7 +215,7 @@ receive it. Anyone who can read that terminal can use it first.
 
 The page works on `127.0.0.1` only. The project supplies the checks. Its
 `package.json` exports `./application` as a path, or with an `import` or
-`default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
+`default` path. Its `localObserver({ scope, project, confirmedByOwner, hoboHome, dataPath })` returns an
 `ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
 your permissions, as it does the Bindle. Without that export, without both a
 container approval and a [`localInstallation`](#install-from-the-owner-page), or
@@ -286,13 +286,18 @@ state and plan a new change.
 
 While the command runs, it checks the deployment once a minute. It checks
 nothing until an install from this page has finished. Failed checks
-add up to one alert each for a full disk and an unreachable address. The alert
-shows on the page, survives a restart of the command and clears on the first
-good check. HoBo sends alerts to nobody and checks nothing while the command is
+add up to one alert each for a full disk, an unreachable address and a failed
+backup. The alert shows on the page, survives a restart of the command and
+clears on the first good check. HoBo sends alerts to nobody and checks nothing while the command is
 stopped. Each alert counts up to about 1,000 failed checks.
 
-The backup shows as unknown, because HoBo does not back up local container
-volumes yet and has no result to check. No alert is raised for a missing backup.
+HoBo does not back up local container volumes itself. The page shows a backup
+result only when the application reports one. A failed backup raises an alert,
+and the next completed one clears it. **Completed** means that the backup
+finished, not that a restore of it was checked. Without a result the backup shows
+as unknown and raises no alert. To report one, the exported `localObserver`
+receives `hoboHome` and returns `backup` with `backupCompletedAtMs`. Its `guides`
+can link to the steps for a backup.
 
 **Preview report** builds a redacted support report. Review it, then download or
 erase it. It stays in the memory of this command for up to 24 hours, so it is
@@ -682,6 +687,36 @@ free allocation, tampering, restart, reservation adoption and final settlement.
 The wire contracts and CUE/PACT fixtures live with `@hobo/control-plane` and
 `@hobo/economics-broker`; these offline tests do not verify a live provider API. See the
 [hosting transition design](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/hosting-budget-transitions.md).
+
+`configureHosting` may also return `billing`, a store from
+[`@hobo/economics-billing`](../../packages/internal/economics/billing/README.md). Each
+deployment is then checked against the tenant's plan before it reserves budget,
+metered once when its reservation settles, and refused when the tenant has no plan.
+A move to another provider counts as a deployment. A teardown or a restored
+deployment is never limited or billed.
+`hostedCiPlan(billing)` gives the CI hooks the same plan and store. Without
+`billing` nothing is metered or limited. HoBo ships no plans or prices.
+
+`hobo broker billing --request <file>` operates that store. The file holds one
+JSON document with an `action`:
+
+| `action` | Other fields |
+| --- | --- |
+| `publish-plan` | `plan` |
+| `subscribe` | `subscription`: tenant, plan, revision and first month |
+| `end-subscription` | `end`: tenant and first month without a plan |
+| `usage` | `period`: tenant and month; shows usage, plan balance and held reservations |
+| `release` | `tenantId`, `admissionKey` of work that crashed |
+| `close` | `period`; creates the month's invoice once |
+| `invoices` | `tenantId` |
+| `charge` | `invoiceId`; sends the invoice to Stripe |
+| `reconcile` | `periodId`, `costBook`, provider `charges`, `observedThrough`, optional `tenantId` and `toleranceBasisPoints` |
+
+It reads `owner://HOBO_BILLING_DATABASE_URL`, and for `charge` also
+`owner://HOBO_BILLING_STRIPE_KEY`, from the CD owner store. `reconcile` compares
+the month's metered usage at the cost book's rates with what the providers
+charged. `test/hosted-billing.test.ts` runs the whole path against PostgreSQL with
+fixture prices. No Stripe account or provider bill has been used.
 
 `createProductionYardRuntime` is the async production composition. It requires a
 caller-owned persistent directory and trusted clock. `configureHosting` receives

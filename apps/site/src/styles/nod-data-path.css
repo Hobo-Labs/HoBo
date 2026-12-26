@@ -8,7 +8,7 @@
 .data-path summary {
 	font-weight: 650;
 }
-.data-path ul {
+.data-path :is(ul, ol) {
 	display: grid;
 	gap: 0.6rem;
 	margin: 0.6rem 0 0;
@@ -24,4 +24,12 @@
 .guide .data-path p {
 	max-width: 70ch;
 	margin-top: 0.6rem;
+}
+.data-path ol {
+	padding-inline-start: 1.3rem;
+	list-style: decimal;
+}
+.data-path a {
+	text-decoration: underline;
+	text-underline-offset: 0.2rem;
 }

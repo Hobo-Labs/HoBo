@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 
 for (const adapter of ["hono", "wasp", "convex"] as const) {
 	await import(["@hobo-labs", `sdk-${adapter}`].join("/"));
 }
 const { reactEntrypoint } = await import(["@hobo-labs", "sdk-react"].join("/"));
-const { createElement } = await import("react");
+const { createElement } = createRequire(import.meta.url)("react");
 const handle = reactEntrypoint((request: Request) =>
 	createElement("p", null, new URL(request.url).pathname),
 )();

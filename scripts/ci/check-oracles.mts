@@ -27,9 +27,9 @@ const args = process.argv.slice(2);
 const partitionIndex = args.indexOf("--partition-sources");
 const partition = partitionIndex !== -1;
 if (partition) args.splice(partitionIndex, 1);
-const outIndex = args.findLastIndex(
-	(arg) => arg === "--out" || arg.startsWith("--out="),
-);
+const outIndex = args
+	.map((arg) => arg === "--out" || arg.startsWith("--out="))
+	.lastIndexOf(true);
 let reportDir: string;
 if (outIndex === -1) {
 	reportDir = mkdtempSync(join(tmpdir(), "hobo-oracles-"));

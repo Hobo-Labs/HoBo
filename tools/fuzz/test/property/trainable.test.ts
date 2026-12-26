@@ -10,7 +10,7 @@ describe("trainable silver fuzz", () => {
 	it("holds gold seeds and fail-closed oracles on a pure labeler", () => {
 		const fn = (input: FuzzValue) => {
 			const text =
-				input && Object(input) === input && "text" in input
+				"text" in Object(input)
 					? String((input as { text?: unknown }).text ?? "")
 					: "";
 			return { label: text.includes("invoice") ? "billing" : "other" };
@@ -67,7 +67,7 @@ describe("trainable silver fuzz", () => {
 
 	it("probes an own __proto__ key alongside each object seed", () => {
 		const echoesInputWithSeedText = (input: FuzzValue): FuzzValue => {
-			if (!input || Object(input) !== input || !Object.hasOwn(input, "text")) {
+			if (!Object.hasOwn(Object(input), "text")) {
 				return {};
 			}
 			const { constructor: _dropped, ...rest } = input as Record<
