@@ -6,6 +6,7 @@ import {
 	type SandboxDriver,
 	SandboxTier,
 } from "@hobo/fleet-core";
+import { claimAgentDirectory } from "./agent-directory.js";
 import { createRegistryImageStore, type ImageStore } from "./image.js";
 import {
 	APPLE_CONTAINER_RUNTIME,
@@ -23,6 +24,7 @@ import {
 	REAL_HOST,
 	userNamespaceTrial,
 } from "./privilege.js";
+import { recoverDeadAgents } from "./recovery.js";
 import {
 	type RuntimeResolution,
 	resolveSandboxRuntime,
@@ -139,6 +141,7 @@ export function linuxCandidates(
 	input: Readonly<{
 		log: FleetLog;
 		run: string;
+		workRoot: string;
 		images: ImageStore;
 		makeCalls?: (
 			binary: string,
@@ -187,7 +190,7 @@ export function linuxCandidates(
 			cgroups: placement,
 			calls: makeCalls(path, join(input.run, `state-${name}`), flags),
 			images: input.images,
-			workRoot: join(input.run, "sandbox"),
+			workRoot: input.workRoot,
 			rootless,
 			log: input.log,
 		});
@@ -221,10 +224,10 @@ export async function platformCandidates(
 	return linuxDriversFor(await probeLinuxHost(settings), log);
 }
 
-export function linuxDriversFor(
+export async function linuxDriversFor(
 	setup: HostSetup,
 	log: FleetLog,
-): readonly SandboxDriver[] {
+): Promise<readonly SandboxDriver[]> {
 	const uid = process.getuid?.() ?? 0;
 	const rootful = setup.privilege.mode === "rootful";
 	const home = rootful
@@ -246,5 +249,18 @@ export function linuxDriversFor(
 				? ROOTFUL_ID_BASE
 				: 0,
 	});
-	return linuxCandidates(setup, { log, run, images });
+	try {
+		const { path: workRoot } = await claimAgentDirectory(run);
+		await recoverDeadAgents(run, log);
+		return linuxCandidates(setup, { log, run, workRoot, images });
+	} catch (error) {
+		log("hobo_fleet_sandbox_unavailable", {
+			tier: BOTH_TIERS,
+			reason: `no directory for this agent in ${run}: ${String(error)}`.slice(
+				0,
+				300,
+			),
+		});
+		return [createMicroVmSandboxDriver(KATA_RUNTIME, log)];
+	}
 }

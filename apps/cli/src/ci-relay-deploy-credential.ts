@@ -1,6 +1,6 @@
 import type { CredentialResolver } from "@hobo/cd-core";
 import { VERCEL_DEPLOY_ENTRIES } from "@hobo/ci";
-import type { TrustedVault } from "@hobo-labs/core";
+import { z } from "zod";
 
 import {
 	OWNER_CREDENTIAL_SCHEME,
@@ -17,14 +17,12 @@ export const RELAY_DEPLOY_READER_OIDC_AUDIENCE = `${RELAY_GITHUB_OIDC_AUDIENCE}/
 // public-contract: the owner-store locator hobo ci deploy reads the Vercel deploy token from (the entry hobo cd up keeps).
 export const RELAY_DEPLOY_TOKEN_REF = `${OWNER_CREDENTIAL_SCHEME}${VERCEL_DEPLOY_ENTRIES.token}`;
 
-const RUN_VAULT_TOKEN = "VERCEL_TOKEN";
-
 const RELAY_DEPLOY_TOKEN_SCOPE = "vercel.deploy:hobo-ci-relay";
 
-const TOKEN = /^[!-~]{8,4096}$/u;
+const TOKEN = z.string().regex(/^[!-~]{8,4096}$/u);
 
 export type RelayDeployToken =
-	| Readonly<{ ok: true; token: string; source: "owner-store" | "run-vault" }>
+	| Readonly<{ ok: true; token: string; source: "owner-store" }>
 	| Readonly<{ ok: false; code: string; message: string }>;
 
 const sessionAbsent = (): RelayDeployToken => ({
@@ -45,30 +43,20 @@ const notAToken = (): RelayDeployToken => ({
 	message: `${RELAY_DEPLOY_TOKEN_REF} in the owner's store is not a single-line Vercel token. Run hobo cd up again to reconnect HoBo's Vercel account.`,
 });
 
-function accepted(
-	token: string,
-	source: "owner-store" | "run-vault",
-): RelayDeployToken {
-	return TOKEN.test(token) ? { ok: true, token, source } : notAToken();
-}
-
 export async function readRelayDeployToken(input: {
 	readonly ownerCredentials?: CredentialResolver;
-	readonly runVault?: TrustedVault;
 }): Promise<RelayDeployToken> {
-	const kept = input.runVault?.reveal(RUN_VAULT_TOKEN);
-	if (input.ownerCredentials === undefined)
-		return kept === undefined || kept === ""
-			? sessionAbsent()
-			: accepted(kept, "run-vault");
+	if (input.ownerCredentials === undefined) return sessionAbsent();
 	try {
 		const resolved = await input.ownerCredentials.resolve(
 			RELAY_DEPLOY_TOKEN_REF,
 			RELAY_DEPLOY_TOKEN_SCOPE,
 		);
-		return accepted(resolved.token ?? "", "owner-store");
+		const token = TOKEN.safeParse(resolved.token);
+		return token.success
+			? { ok: true, token: token.data, source: "owner-store" }
+			: notAToken();
 	} catch (error) {
-		if (kept !== undefined && kept !== "") return accepted(kept, "run-vault");
 		if (
 			error instanceof OwnerCredentialUnavailable &&
 			error.reason === "no-session"

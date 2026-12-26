@@ -40,6 +40,8 @@ label{font-weight:600}
 form.row{align-items:end}
 form.row label{flex:1 1 12rem;min-width:0}
 label>input,label>select,label>textarea{display:block;margin-top:.25rem;width:100%}
+textarea,pre{font-family:ui-monospace,monospace;font-size:.875rem}
+pre{background:var(--cream);margin:0;padding:1rem;white-space:pre-wrap}
 summary{cursor:pointer;font-weight:600;padding-block:.5rem}
 :focus-visible{outline:3px solid var(--spark);outline-offset:3px}
 .skip{background:var(--paper);left:1rem;padding:.6rem .9rem;position:absolute;top:-10rem}
