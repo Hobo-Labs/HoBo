@@ -348,6 +348,27 @@ describe("the audit trail of an organization", () => {
 		expect((await ada.search(id, { resource: member })).events).toHaveLength(1);
 	});
 
+	it("shows the invited role and no invitation code", async () => {
+		const { as, ada, id } = await owned();
+		const { code, invitation } = await ada.organizations.invite(id, "viewer");
+		await as(BO).organizations.acceptInvitation(code);
+		const { events } = await ada.search(id, { action: "invit" });
+		expect(events).toMatchObject([
+			{
+				action: "organization.InvitationAccepted",
+				resource: { kind: "member", id: BO },
+			},
+			{
+				action: "organization.MemberInvited",
+				actor: { kind: "user", id: ADA },
+				role: "viewer",
+			},
+		]);
+		const text = JSON.stringify(events);
+		expect(text).not.toContain(code);
+		expect(text).not.toContain(invitation.codeDigest);
+	});
+
 	it("leaves out a person who asked to be erased", async () => {
 		const { ada, id, record } = await owned();
 		await ada.organizations.setMember(id, BO, "viewer");

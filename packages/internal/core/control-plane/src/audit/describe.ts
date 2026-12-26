@@ -78,7 +78,10 @@ export function createDescriber(
 	return (event: EventEnvelope): AuditEvent => {
 		const data = objectOf(event.data);
 		const origin = originOf(event.actor);
-		const role = checkRole(data.role);
+		const { invitation } = data;
+		const role = checkRole(
+			isJsonObject(invitation) ? invitation.role : data.role,
+		);
 		return {
 			id: event.id,
 			at: new Date(event.ts).toISOString(),
