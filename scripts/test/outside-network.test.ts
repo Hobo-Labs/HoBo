@@ -40,6 +40,7 @@ function runLane(
 				encoding: "utf8",
 				env: {
 					...process.env,
+					NODE_OPTIONS: "",
 					EVENT_NAME: event,
 					GITHUB_STEP_SUMMARY: join(dir, "summary"),
 				},

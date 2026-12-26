@@ -6560,15 +6560,9 @@ importers:
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../../core/claims
-      '@hobo/cloud-cloudflare':
-        specifier: workspace:*
-        version: link:../../cloud/cloudflare
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
-      '@hobo/identity-auth-md':
-        specifier: workspace:*
-        version: link:../../../identity/auth-md
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../identity/core

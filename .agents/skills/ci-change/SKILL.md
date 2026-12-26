@@ -166,6 +166,10 @@ for real ones. Known pins:
   the job's list rather than pinning the list in a test. It also fails when a
   step starts a script whose load-time imports no earlier step has installed or
   built; move the install or build before the step, or drop the import.
+- `scripts/checks/post-merge-artifacts.mts` fails when a job builds or publishes
+  an artifact that no pull request lane names in its `from`. Add a lane that
+  builds the artifact without publishing it, started by the inputs that can
+  break it. Record a reason only when no lane can.
 - `pnpm run actions:lint` checks relay pairs, pinned `uses`, permissions,
   `deps-layer` steps and class labels.
 - `actions-lock.yml` changes need `actions.lock` refreshed.

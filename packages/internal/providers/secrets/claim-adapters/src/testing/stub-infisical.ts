@@ -104,6 +104,63 @@ export async function startStubInfisical(): Promise<StubInfisical> {
 					error: "Unauthorized",
 				});
 
+			const missing = () => send(404, { reqId: "req-404", statusCode: 404 });
+			const refused = () =>
+				send(400, { reqId: "req-400", statusCode: 400, error: "BadRequest" });
+			const url = new URL(path, "http://stub.invalid");
+			const bySlug = /^\/api\/v1\/projects\/slug\/([^/]+)$/u.exec(path);
+			if (request.method === "GET" && bySlug) {
+				const project = projects.find((entry) => entry.slug === bySlug[1]);
+				if (!project) return missing();
+				return send(200, { ...project, type: "secret-manager" });
+			}
+			if (request.method === "GET" && url.pathname === "/api/v2/folders") {
+				return send(200, {
+					folders: folders.filter(
+						(folder) =>
+							folder.projectId === url.searchParams.get("projectId") &&
+							folder.environment === url.searchParams.get("environment"),
+					),
+				});
+			}
+			const members =
+				/^\/api\/v1\/projects\/([^/]+)\/memberships\/identities$/u.exec(
+					url.pathname,
+				);
+			if (request.method === "GET" && members) {
+				const offset = Number(url.searchParams.get("offset"));
+				const limit = Number(url.searchParams.get("limit"));
+				const found = identities.filter(
+					(entry) => entry.projectId === members[1],
+				);
+				return send(200, {
+					identityMemberships: found
+						.slice(offset, offset + limit)
+						.map(({ id, name, role }) => ({
+							identityId: id,
+							roles: [{ role }],
+							identity: { id, name },
+						})),
+					totalCount: found.length,
+				});
+			}
+			if (
+				request.method === "POST" &&
+				path === "/api/v1/projects" &&
+				projects.some((entry) => entry.slug === body.slug)
+			)
+				return refused();
+			if (
+				request.method === "POST" &&
+				path === "/api/v1/folders" &&
+				folders.some(
+					(folder) =>
+						folder.projectId === body.workspaceId &&
+						folder.environment === body.environment &&
+						folder.name === body.name,
+				)
+			)
+				return refused();
 			if (request.method === "POST" && path === "/api/v1/projects") {
 				const id = next("proj");
 				projects.push({ id, slug: String(body.slug) });
@@ -133,9 +190,18 @@ export async function startStubInfisical(): Promise<StubInfisical> {
 			const oidc = /^\/api\/v1\/auth\/oidc-auth\/identities\/([^/]+)$/u.exec(
 				path,
 			);
+			if (request.method === "GET" && oidc) {
+				const identity = identities.find((entry) => entry.id === oidc[1]);
+				if (!identity) return missing();
+				if (!identity.oidc) return refused();
+				return send(200, {
+					identityOidcAuth: { id: "oidc", identityId: identity.id },
+				});
+			}
 			if (request.method === "POST" && oidc) {
 				const identity = identities.find((entry) => entry.id === oidc[1]);
 				if (!identity) return send(404, { reqId: "req-404", statusCode: 404 });
+				if (identity.oidc) return refused();
 				identity.oidc = body;
 				return send(200, {
 					identityOidcAuth: { id: next("oidc"), identityId: identity.id },

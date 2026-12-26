@@ -158,55 +158,6 @@ export function buildBetterAuthProps(
 	};
 }
 
-export function runHoboBetterAuthMigrations(
-	options: HoboBetterAuthOptions = {},
-): Effect.Effect<
-	{ readonly applied: boolean; readonly signingKeyFingerprint: string },
-	Config.ConfigError | BetterAuthMigrationError,
-	Database | RuntimeContext
-> {
-	return Effect.gen(function* () {
-		const config = yield* readHoboBetterAuthConfig;
-		const database = yield* Database;
-		const signingKeyFingerprint = fingerprintSigningSecret(
-			config.signingSecret,
-		);
-		if (database.migrate === undefined) {
-			return { applied: false, signingKeyFingerprint };
-		}
-		const migrate = database.migrate;
-		yield* Effect.scoped(
-			Effect.gen(function* () {
-				const connect = yield* migrate.connect;
-				const rawDb = yield* connect;
-				const props = buildBetterAuthProps(config, options);
-				const migrations = yield* Effect.tryPromise({
-					try: () =>
-						getMigrations({
-							...props,
-							database: rawDb,
-							secret: Redacted.value(config.signingSecret),
-						}),
-					catch: (cause) =>
-						new BetterAuthMigrationError({
-							message: "Failed to prepare Better Auth schema migrations",
-							cause,
-						}),
-				});
-				yield* Effect.tryPromise({
-					try: () => migrations.runMigrations(),
-					catch: (cause) =>
-						new BetterAuthMigrationError({
-							message: "Failed to apply Better Auth schema migrations",
-							cause,
-						}),
-				});
-			}),
-		);
-		return { applied: true, signingKeyFingerprint };
-	});
-}
-
 const SCHEMA_CHECK_TIMEOUT_MS = 60_000;
 
 export function verifyHoboBetterAuthSchema(
