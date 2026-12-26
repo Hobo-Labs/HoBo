@@ -10,12 +10,6 @@ export {
 	SecretStoreBindingSchema,
 } from "./_generated/claim_adapter_pb.js";
 export {
-	AUTH_MD_PROVIDER_ID,
-	authMdClaimActionOpener,
-	probeAuthMdStore,
-	provisionAuthMdStore,
-} from "./auth-md.js";
-export {
 	BUNDLED_SECRET_STORE_BINDING_FILE,
 	formatSecretStoreBinding,
 	type ParsedSecretStoreBinding,
@@ -25,11 +19,6 @@ export {
 	SECRET_STORE_BINDING_ENTRY,
 } from "./binding.js";
 export type { ClaimActionCustody } from "./claim-custody.js";
-export {
-	CLOUDFLARE_PROVIDER_ID,
-	type CloudflareStoreReceipt,
-	provisionCloudflareTemporaryStore,
-} from "./cloudflare.js";
 export { DEFAULT_SECRET_STORE_OFFERS, SECRET_STORE_KINDS } from "./defaults.js";
 export {
 	DEPLOY_READER_AUDIENCE_SUFFIX,
