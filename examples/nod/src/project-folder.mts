@@ -64,10 +64,12 @@ export async function copyProject(
 			await realpath(join(source, "node_modules")),
 			join(staged, "node_modules"),
 		);
-		const repository = relative(staged, resolve(source, "..", ".."));
+		const [from, to] = [await realpath(source), dirname(staged)];
 		for (const name of linkedFiles)
 			await rewrite(join(staged, name), (text) =>
-				text.replaceAll("../../", `${repository}/`),
+				text.replaceAll(/(?:\.\.\/)+[^\s"\\]*/gu, (path) =>
+					relative(join(to, basename(target)), resolve(from, path)),
+				),
 			);
 		await pinFolder(staged, revision);
 		await rename(staged, target);

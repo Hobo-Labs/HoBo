@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { openLocalContainerMaintenance } from "@hobo/cli/local-container-maintenance";
 import { constantTimeEqual } from "@hobo/core/constant-time";
+import { isJsonObject, isJsonString, parseJsonValue } from "@hobo/core/json";
 import { withSqliteLease } from "@hobo/data-sqlite";
 
 import { ensureAsset, present, privateDirectory } from "./assets.mts";
@@ -34,7 +35,12 @@ import {
 import { prepareImages } from "./prepare-images.mts";
 import { copyProject, pinFolder, pinnedRevisionOf } from "./project-folder.mts";
 import { proxySettings, useProxy, warnWithoutDaemonProxy } from "./proxy.mts";
-import { type Release, releaseOf, releases } from "./release.ts";
+import {
+	type Release,
+	releaseOf,
+	releases,
+	restoreScriptOf,
+} from "./release.ts";
 import { databaseQuery, requestSession, restoreNod } from "./restore.mts";
 import {
 	type Attempt,
@@ -61,6 +67,7 @@ const toolFolder = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export interface Deployment {
 	readonly down: (folder: string) => Promise<void>;
 	readonly prepare: (folder: string, release: Release) => Promise<void>;
+	readonly restoreScript: (release: Release) => Promise<string>;
 	readonly up: (folder: string) => Promise<void>;
 }
 
@@ -118,6 +125,8 @@ const projectOf = async (folder: string) =>
 	createHash("sha256")
 		.update(await realpath(folder))
 		.digest("hex");
+
+const projectNameOf = (project: string) => `hobo-${project.slice(0, 20)}`;
 
 const sameImages = (first: Prepared["images"], second: Prepared["images"]) =>
 	first.server === second.server &&
@@ -230,18 +239,58 @@ export async function upgradeNod(options: UpgradeOptions) {
 		});
 	}
 
-	async function requireOneScheduler(server: string | undefined) {
-		const running = await host.docker(
+	async function runningNods() {
+		const found = await host.docker(
 			"ps",
-			"--quiet",
-			"--no-trunc",
-			"--filter",
-			"label=com.docker.compose.service=server",
-			"--filter",
-			"label=org.opencontainers.image.revision",
+			"--format",
+			'{{.Label "com.docker.compose.project"}}',
+			...releases.flatMap(({ images }) => [
+				"--filter",
+				`ancestor=${images.server}`,
+			]),
 		);
-		if (!server || running !== server)
+		return found.split("\n").filter(Boolean);
+	}
+
+	async function requireOneScheduler(projectName: string) {
+		const running = await runningNods();
+		if (running.length !== 1 || running[0] !== projectName)
 			throw new VerificationFailure("scheduler");
+	}
+
+	async function recoveryFolderUnused(from: Release) {
+		if (!(await present(recoveryFolder))) return true;
+		const pinned = await pinnedRevisionOf(recoveryFolder).catch(() => "");
+		if (pinned !== from.revision) return false;
+		const name = projectNameOf(await projectOf(recoveryFolder));
+		const volumes = await host.docker(
+			"volume",
+			"ls",
+			"--quiet",
+			"--filter",
+			`name=^${name}_`,
+		);
+		return !volumes && !(await readServices(host, name)).length;
+	}
+
+	async function readyRecovery(from: Release) {
+		say(`Preparing ${recoveryFolder}, in case the upgrade fails.`);
+		try {
+			if (!(await present(recoveryFolder)))
+				await copyProject(toolFolder, recoveryFolder, from.revision);
+			await deployment.restoreScript(from);
+			await deployment.prepare(recoveryFolder, from);
+			const maintenance = await openMaintenance({
+				projectDir: recoveryFolder,
+				hoboHome: home,
+			});
+			await maintenance.close();
+		} catch (error) {
+			throw new Error(
+				`Nod was not stopped, because ${recoveryFolder} is not ready for a recovery. Connect the owner store for that folder as you did for this one, then run this command again.`,
+				{ cause: error },
+			);
+		}
 	}
 
 	const withBackups = async <T,>(
@@ -288,6 +337,9 @@ export async function upgradeNod(options: UpgradeOptions) {
 		if (options.injectFailure && !canary)
 			throw new Error("Only a canary can be made to fail on purpose.");
 		say("Checking the newest backup and this computer. Nod keeps running.");
+		const { interrupted } = await readBackupReport(
+			await nodBackupJournal(home, folder),
+		);
 		const backup = await withBackups(maintenance, from, false, (backups) =>
 			backups.newest(),
 		).catch(() => undefined);
@@ -298,6 +350,17 @@ export async function upgradeNod(options: UpgradeOptions) {
 		const dockerRoot = await host
 			.docker("info", "--format", "{{.DockerRootDir}}")
 			.catch(() => "");
+		const homeBytes = expansion * bytes + spareBytes;
+		const dockerBytes = expansion * bytes + firstInstallBytes;
+		const devices = await Promise.all(
+			[home, dockerRoot].map((path) =>
+				stat(path).then(
+					({ dev }) => dev,
+					() => undefined,
+				),
+			),
+		);
+		const oneDisk = devices.includes(undefined) || devices[0] === devices[1];
 		const approval = prepared && approvalOf(project, from.revision, prepared);
 		const reasons = checkUpgrade(
 			{
@@ -308,21 +371,25 @@ export async function upgradeNod(options: UpgradeOptions) {
 				imagePlatforms: await preparedPlatforms(prepared),
 				validUntilMs: prepared?.validUntilMs,
 				archiveMatches:
+					!interrupted &&
 					backup?.manifest.revision === from.revision &&
 					backup.manifest.project === maintenance.projectName,
 				healthy: await sessions(maintenance).then(
 					({ accepted }) => accepted,
 					() => false,
 				),
-				recoveryFolderFree: !(await present(recoveryFolder)),
+				recoveryFolderUnused: await recoveryFolderUnused(from),
+				onlyNod: (await runningNods()).every(
+					(name) => name === maintenance.projectName,
+				),
 				disks: [
 					{
 						available: await free(home).catch(() => undefined),
-						required: expansion * bytes + spareBytes,
+						required: homeBytes + (oneDisk ? dockerBytes : 0),
 					},
 					{
 						available: await free(dockerRoot).catch(() => undefined),
-						required: expansion * bytes + firstInstallBytes,
+						required: dockerBytes + (oneDisk ? homeBytes : 0),
 					},
 				],
 				canary,
@@ -355,7 +422,7 @@ export async function upgradeNod(options: UpgradeOptions) {
 				);
 				if (!(await isIdle(host, found))) return undefined;
 				await beforeStopping();
-				for (const name of ["ingress", "server"])
+				for (const name of ["ingress", "server", "browser", "workspace"])
 					for (const { id, service } of found.containers)
 						if (service === name) await host.docker("stop", id);
 				return found;
@@ -384,9 +451,9 @@ export async function upgradeNod(options: UpgradeOptions) {
 	) {
 		say("Starting the earlier Nod again. Its data was not changed.");
 		const release = releaseOf(started.from);
-		await stopEverything(folder, projectName);
 		await pinFolder(folder, release.revision);
 		await deployment.prepare(folder, release);
+		await stopEverything(folder, projectName);
 		await deployment.up(folder);
 		await journal.record({
 			type: "nod.UpgradeUndone",
@@ -429,8 +496,11 @@ export async function upgradeNod(options: UpgradeOptions) {
 		if (!(await present(target)))
 			await copyProject(toolFolder, target, release.revision);
 		await deployment.prepare(target, release);
+		const targetName = projectNameOf(await projectOf(target));
+		const script = await deployment.restoreScript(release);
 		const restoreArchive = () =>
 			restore({
+				script,
 				projectDir: target,
 				home,
 				host,
@@ -447,27 +517,33 @@ export async function upgradeNod(options: UpgradeOptions) {
 		const { lastRestore, loaded } = await readBackupReport(
 			await nodBackupJournal(home, target),
 		);
-		if (!loaded && !lastRestore) await restoreArchive();
-		await deployment.up(target);
-		if (!lastRestore && (await restoreArchive()) !== "verified")
-			throw new Error(
-				"The restored Nod is not verified yet. Run this command again.",
-			);
 		const maintenance = await openMaintenance({
 			projectDir: target,
 			hoboHome: home,
 		});
 		try {
+			const usedSince =
+				lastRestore !== undefined ||
+				(await readServices(host, targetName)).some(({ running }) => running);
+			if (!lastRestore && (!loaded || maintenance.unfinishedRestore()))
+				await restoreArchive();
+			if ((await runningNods()).some((name) => name !== targetName))
+				throw new Error(
+					"Another Nod server runs on this computer. Run hobo down in its folder, then run this command again.",
+				);
+			await deployment.up(target);
+			if (!lastRestore && (await restoreArchive()) !== "verified")
+				throw new Error(
+					"The restored Nod is not verified yet. Run this command again.",
+				);
 			const found = await sessions(maintenance);
 			if (!found.accepted) throw new VerificationFailure("owner-session");
 			const after = await observed(found, migration.startedAtMs);
-			const changed = difference(migration.before, after);
+			const changed = difference(migration.before, after, { usedSince });
 			if (changed) throw new VerificationFailure(changed);
 			if (after.schemaSha256 !== migration.before.schemaSha256)
 				throw new Error("The restored database has another schema.");
-			await requireOneScheduler(
-				found.containers.find(({ service }) => service === "server")?.id,
-			);
+			await requireOneScheduler(targetName);
 			await journal.record({
 				type: "nod.UpgradeRecovered",
 				data: {
@@ -512,9 +588,7 @@ export async function upgradeNod(options: UpgradeOptions) {
 		const after = await observed(found, migration.startedAtMs);
 		const changed = difference(migration.before, after);
 		if (changed) throw new VerificationFailure(changed);
-		await requireOneScheduler(
-			found.containers.find(({ service }) => service === "server")?.id,
-		);
+		await requireOneScheduler(maintenance.projectName);
 		const migrated = after.schemaSha256 !== migration.before.schemaSha256;
 		if (options.injectFailure) {
 			say(
@@ -531,6 +605,7 @@ export async function upgradeNod(options: UpgradeOptions) {
 		from: Release,
 	) {
 		const { canary, prepared } = await measure(journal, maintenance, from);
+		await readyRecovery(from);
 		const target = releaseOf(prepared.revision);
 		const recordStart = () =>
 			journal.record({
@@ -626,22 +701,23 @@ export async function upgradeNod(options: UpgradeOptions) {
 			throw new Error(
 				`This Nod was restored into ${attempt.started.recoveryFolder}. Upgrade that folder instead.`,
 			);
+		if (attempt && !attempt.verified && !attempt.undone) {
+			const projectName = projectNameOf(project);
+			if (attempt.migration)
+				return recover(
+					journal,
+					attempt,
+					projectName,
+					attempt.failed?.reason ?? "interrupted",
+				);
+			await undo(journal, attempt, projectName);
+			return "undone" as const;
+		}
 		const maintenance = await openMaintenance({
 			projectDir: folder,
 			hoboHome: home,
 		});
 		try {
-			if (attempt && !attempt.verified && !attempt.undone) {
-				if (attempt.migration)
-					return await recover(
-						journal,
-						attempt,
-						maintenance.projectName,
-						attempt.failed?.reason ?? "interrupted",
-					);
-				await undo(journal, attempt, maintenance.projectName);
-				return "undone" as const;
-			}
 			return await start(
 				journal,
 				maintenance,
@@ -664,10 +740,24 @@ async function runNode(folder: string, home: string, args: readonly string[]) {
 		throw new Error(`${basename(args[0] ?? "")} did not finish.`);
 }
 
-const proxyFolder = (home: string, { revision }: Release) =>
+async function approvedModel(home: string, folder: string) {
+	const path = join(
+		home,
+		"local-containers",
+		`${await projectOf(folder)}.json`,
+	);
+	const approval = parseJsonValue(await readFile(path, "utf8"));
+	const assets = isJsonObject(approval) ? approval.assets : undefined;
+	const model = isJsonObject(assets) ? assets.MODEL_PATH : undefined;
+	const found = isJsonObject(model) ? model.path : undefined;
+	if (!isJsonString(found)) throw new Error(`Prepare Nod in ${folder} first.`);
+	return found;
+}
+
+const assetFolder = (home: string, { revision }: Release) =>
 	join(upgradeLayout(home).assets, revision);
 
-export function localDeployment(home: string, model?: string): Deployment {
+export function localDeployment(home: string, model: string): Deployment {
 	const hobo = join(
 		dirname(fileURLToPath(import.meta.resolve("@hobo/cli"))),
 		"bin",
@@ -676,6 +766,12 @@ export function localDeployment(home: string, model?: string): Deployment {
 	return {
 		down: (folder) => runNode(folder, home, [hobo, "down"]),
 		up: (folder) => runNode(folder, home, [hobo, "up"]),
+		restoreScript: (release) =>
+			ensureAsset(
+				restoreScriptOf(release.revision),
+				assetFolder(home, release),
+				false,
+			),
 		async prepare(folder, release) {
 			await rm(join(folder, ".assets", release.proxy.name), { force: true });
 			await runNode(folder, home, [
@@ -685,18 +781,20 @@ export function localDeployment(home: string, model?: string): Deployment {
 				"--home",
 				home,
 				"--proxy",
-				join(proxyFolder(home, release), release.proxy.name),
-				...(model ? ["--model", model] : []),
+				join(assetFolder(home, release), release.proxy.name),
+				"--model",
+				model,
 			]);
 		},
 	};
 }
 
-async function saveProxies(home: string, offline: boolean) {
+async function saveAssets(home: string, offline: boolean) {
 	for (const release of releases) {
-		const directory = proxyFolder(home, release);
+		const directory = assetFolder(home, release);
 		await privateDirectory(directory);
 		await ensureAsset(release.proxy, directory, offline);
+		await ensureAsset(restoreScriptOf(release.revision), directory, offline);
 	}
 }
 
@@ -710,7 +808,7 @@ async function prepareCandidate(home: string, offline: boolean) {
 	try {
 		const run = hostCommands(scratch, outbound.variables);
 		await requireSupportedHost(run);
-		await saveProxies(home, offline);
+		await saveAssets(home, offline);
 		if (!offline) {
 			await requireImageBuilder(run);
 			if (outbound.proxied) await warnWithoutDaemonProxy(run);
@@ -744,6 +842,8 @@ function describeAttempt({
 	undone,
 	verified,
 }: Attempt) {
+	const kept = (same: boolean) =>
+		same ? "unchanged" : "changed after the restore";
 	const checked = verified?.after ?? recovered?.after;
 	const downtimeMs = verified?.downtimeMs ?? recovered?.downtimeMs;
 	const outcome = verified
@@ -770,7 +870,7 @@ function describeAttempt({
 		...(checked && migration
 			? [
 					`  Messages:            ${checked.messages}, history unchanged`,
-					`  Workspace files:     ${checked.files}, contents unchanged`,
+					`  Workspace files:     ${checked.files}, contents ${kept(checked.filesSha256 === migration.before.filesSha256)}`,
 					`  Saved credentials:   ${checked.credentials}, ${checked.sealedValues} protected values opened`,
 					`  Channels:            ${checked.channels}, ${checked.channelsOn} on`,
 					`  Access token:        ${recovered ? "renewed, sign in again" : "unchanged"}`,
@@ -802,6 +902,11 @@ function absolute(name: string, value: string | undefined) {
 	return value;
 }
 
+async function newPath(name: string, value: string | undefined) {
+	const path = absolute(name, value);
+	return join(await realpath(dirname(path)), basename(path));
+}
+
 async function main(args: readonly string[]) {
 	const { positionals, values } = parseArgs({
 		args: args.filter((arg) => arg !== "--"),
@@ -811,7 +916,6 @@ async function main(args: readonly string[]) {
 			folder: { type: "string" },
 			"recovery-folder": { type: "string" },
 			approve: { type: "string" },
-			model: { type: "string" },
 			offline: { type: "boolean", default: false },
 			"valid-days": { type: "string", default: "7" },
 			"wait-minutes": { type: "string", default: "10" },
@@ -833,10 +937,19 @@ async function main(args: readonly string[]) {
 		return;
 	}
 	if (action === "canary") {
-		const folder = absolute("folder", values.folder);
+		const folder = await newPath("folder", values.folder);
 		if (await present(folder))
 			throw new Error("Give --folder as a path that does not exist yet.");
 		await withUpgrades(home, Date.now, async (journal) => {
+			const { attempts } = await journal.report();
+			if (
+				attempts.some(({ started }) =>
+					[started.folder, started.recoveryFolder].includes(folder),
+				)
+			)
+				throw new Error(
+					"An earlier upgrade used this path, and its data may still be here. Give --folder as another path.",
+				);
 			await copyProject(toolFolder, folder, await pinnedRevisionOf(toolFolder));
 			await journal.record({
 				type: "nod.UpgradeCanaryCreated",
@@ -868,19 +981,16 @@ async function main(args: readonly string[]) {
 	const stop = new AbortController();
 	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
 		process.on(signal, () => stop.abort());
-	const recoveryFolder = absolute("recovery-folder", values["recovery-folder"]);
+	const folder = values.folder ? absolute("folder", values.folder) : toolFolder;
 	const outcome = await upgradeNod({
-		folder: values.folder ? absolute("folder", values.folder) : toolFolder,
+		folder,
 		home,
-		recoveryFolder: join(
-			await realpath(dirname(recoveryFolder)),
-			basename(recoveryFolder),
-		),
+		recoveryFolder: await newPath("recovery-folder", values["recovery-folder"]),
 		approve: values.approve,
 		injectFailure: values["inject-failure"],
 		waitMs: count("wait-minutes", values["wait-minutes"], 1440) * minute,
 		signal: stop.signal,
-		deployment: localDeployment(home, values.model),
+		deployment: localDeployment(home, await approvedModel(home, folder)),
 	});
 	console.log(describeUpgrades(await readUpgradeReport(home)));
 	process.exitCode = outcome === "upgraded" ? 0 : 1;

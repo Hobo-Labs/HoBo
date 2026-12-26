@@ -101,12 +101,14 @@ export async function observe({
 export function difference(
 	before: Observation,
 	after: Observation,
+	{ usedSince = false }: { readonly usedSince?: boolean } = {},
 ): FailureReason | undefined {
 	if (
 		after.messages < before.messages ||
 		after.historySha256 !== before.historySha256
 	)
 		return "history";
+	if (usedSince) return undefined;
 	if (after.files !== before.files || after.filesSha256 !== before.filesSha256)
 		return "files";
 	if (

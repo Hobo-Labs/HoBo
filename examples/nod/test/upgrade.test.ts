@@ -7,9 +7,10 @@ import type { LocalContainerMaintenance } from "@hobo/cli/local-container-mainte
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { parseBackupManifest } from "../src/_generated/cue/nod_backup/parse.js";
-import type { NodBackups } from "../src/backup.mts";
+import { type NodBackups, nodBackupJournal } from "../src/backup.mts";
 import type { BackupHost } from "../src/backup-host.mts";
 import { services } from "../src/backup-installation.mts";
+import { openBackupJournal } from "../src/backup-journal.mts";
 import { copyProject, pinnedRevisionOf } from "../src/project-folder.mts";
 import { releaseOf, releases } from "../src/release.ts";
 import {
@@ -21,7 +22,10 @@ import {
 	withUpgrades,
 } from "../src/upgrade.mts";
 import { readUpgradeReport } from "../src/upgrade-journal.mts";
-import { requireUpgradedRevision } from "../src/upgraded-revision.mts";
+import {
+	forbidOlderRevision,
+	requireUpgradedRevision,
+} from "../src/upgraded-revision.mts";
 
 const source = resolve(import.meta.dirname, "..");
 const [from = "", to = ""] = releases.map(({ revision }) => revision);
@@ -71,10 +75,15 @@ function openWorld() {
 		prepareFails: false,
 		busy: 0,
 		strayServer: false,
+		strayAfterUpgrade: false,
+		recoveryUnready: false,
+		unfinishedRestore: false,
+		earlierFiles: "a b",
 		changed: {} as Record<string, string>,
 		log: [] as string[],
 		said: [] as string[],
 	};
+	const approved = new Map<string, string>();
 	const upgraded = (project: string) => installed(project).schema === to;
 	const answers = (project: string, sql: string) => {
 		const answer = (name: string, usual: string) =>
@@ -100,10 +109,10 @@ function openWorld() {
 				if (!state.imagesPresent) throw new Error("No such image");
 				return `${state.platform} ${digest(last.replace("nod-", "").replace(":", " "))}`;
 			}
-			if (command === "ps" && last.includes("image.revision"))
+			if (command === "ps" && last.startsWith("ancestor="))
 				return [
 					...[...installations].flatMap(([project, { running }]) =>
-						running.has("server") ? [`${project}/server`] : [],
+						running.has("server") ? [project] : [],
 					),
 					...(state.strayServer ? ["stray"] : []),
 				].join("\n");
@@ -114,6 +123,7 @@ function openWorld() {
 					? services.map((service) => `${name}/${service}`).join("\n")
 					: "";
 			}
+			if (command === "volume") return "";
 			if (command === "stop") {
 				state.log.push(`stop ${last.split("/")[1]}`);
 				installed(last.split("/")[0] ?? "").running.delete(
@@ -159,7 +169,9 @@ function openWorld() {
 		measure: async (args) => {
 			const project =
 				/src=(hobo-[0-9a-f]{20})_/u.exec(args.join(" "))?.[1] ?? "";
-			return upgraded(project) ? (state.changed.files ?? "a b") : "a b";
+			return upgraded(project)
+				? (state.changed.files ?? "a b")
+				: state.earlierFiles;
 		},
 		script: () => Promise.reject(new Error("unexpected script")),
 		commandLine: async () => "",
@@ -170,9 +182,14 @@ function openWorld() {
 			const found = installations.get(nameOf(folder));
 			if (found) Object.assign(found, { exists: false }).running.clear();
 		},
+		restoreScript: async () => "/invented/restore.sh",
 		async prepare(folder, { revision }) {
 			await requireUpgradedRevision(home, sha(folder), revision);
-			if (state.prepareFails) throw new Error("Preparation failed.");
+			if (state.prepareFails && revision === to)
+				throw new Error("Preparation failed.");
+			if (state.recoveryUnready && folder.endsWith("-recovered"))
+				throw new Error("No owner store is connected.");
+			approved.set(folder, revision);
 			expect(await pinnedRevisionOf(folder)).toBe(revision);
 		},
 		async up(folder) {
@@ -182,6 +199,7 @@ function openWorld() {
 				`up ${basename(folder)} ${revision === to ? "new" : "old"} on ${found.schema === to ? "new" : "old"}`,
 			);
 			found.schema = revision;
+			if (state.strayAfterUpgrade && revision === to) state.strayServer = true;
 			if (state.upFails && revision === to) throw new Error("up failed");
 			Object.assign(found, { exists: true, revision });
 			for (const name of services) found.running.add(name);
@@ -193,6 +211,8 @@ function openWorld() {
 		readonly projectDir: string;
 	}): Promise<LocalContainerMaintenance> => {
 		const projectName = nameOf(projectDir);
+		if (approved.get(projectDir) !== (await pinnedRevisionOf(projectDir)))
+			throw new Error("The approval is for another file.");
 		return {
 			id: sha(projectDir),
 			projectName,
@@ -207,7 +227,7 @@ function openWorld() {
 			keyReference: (name) => `owner://${name}`,
 			key: async () => createSecretKey(randomBytes(32)),
 			savedKey: async () => undefined,
-			unfinishedRestore: () => false,
+			unfinishedRestore: () => state.unfinishedRestore,
 			restore: () => Promise.reject(new Error("unexpected restore")),
 			exclusive: (operation) => operation(),
 			close: async () => undefined,
@@ -281,6 +301,7 @@ function openWorld() {
 		return "loaded";
 	};
 	function add(folder: string, revision: string, running = true) {
+		approved.set(folder, revision);
 		installations.set(nameOf(folder), {
 			exists: running,
 			revision,
@@ -306,6 +327,7 @@ function openWorld() {
 		root,
 		home,
 		state,
+		restore,
 		installed: (name: string) => installed(nameOf(join(root, name))),
 		prepare,
 		async install(name: string, canary: boolean) {
@@ -359,6 +381,8 @@ afterEach(() => rm(world.root, { recursive: true, force: true }));
 const recoveredLog = [
 	"stop ingress",
 	"stop server",
+	"stop browser",
+	"stop workspace",
 	"backup frozen",
 	"down canary",
 	"up canary new on old",
@@ -372,7 +396,7 @@ it("upgrades a canary in place, then the installation once its owner approves", 
 	const { home, install, installed, prepare, root, state, upgrade } = world;
 	await prepare();
 	expect(await upgrade("canary")).toBe("upgraded");
-	expect(state.log).toEqual(recoveredLog.slice(0, 5));
+	expect(state.log).toEqual(recoveredLog.slice(0, 7));
 	const { attempts, prepared } = await readUpgradeReport(home);
 	expect(attempts).toMatchObject([
 		{ started: { canary: true, from, to }, verified: { migrated: true } },
@@ -427,7 +451,7 @@ it.each([
 	[
 		"insufficient-or-unknown-disk",
 		() => {
-			world.state.free = 1024;
+			world.state.free = 10.2 * 1024 ** 3;
 		},
 	],
 	[
@@ -437,8 +461,14 @@ it.each([
 		},
 	],
 	[
-		"recovery-folder-exists",
+		"recovery-folder-in-use",
 		() => mkdirSync(join(world.root, "canary-recovered")),
+	],
+	[
+		"another-nod-running",
+		() => {
+			world.state.strayServer = true;
+		},
 	],
 ])("refuses with %s before it stops anything", async (reason, spoil) => {
 	await world.prepare();
@@ -478,6 +508,8 @@ it("restores the earlier Nod elsewhere after a failure that follows the migratio
 	await expect(
 		requireUpgradedRevision(home, sha(join(root, "canary")), from),
 	).rejects.toThrow("must not start");
+	await forbidOlderRevision(home, "later", from);
+	await requireUpgradedRevision(home, "later", to);
 	await expect(upgrade("canary")).rejects.toThrow("Upgrade that folder");
 });
 
@@ -513,12 +545,12 @@ it.each([
 it("counts a second running server as a failure and finishes the recovery once it is gone", async () => {
 	const { home, prepare, state, upgrade } = world;
 	await prepare();
-	state.strayServer = true;
-	await expect(upgrade("canary")).rejects.toThrow("scheduler");
+	state.strayAfterUpgrade = true;
+	await expect(upgrade("canary")).rejects.toThrow("Another Nod server");
 	expect((await readUpgradeReport(home)).attempts[0]).toMatchObject({
 		failed: { reason: "scheduler" },
 	});
-	state.strayServer = false;
+	Object.assign(state, { strayAfterUpgrade: false, strayServer: false });
 	expect(await upgrade("canary")).toBe("recovered");
 	expect(state.log.filter((line) => line.includes("up canary "))).toEqual([
 		"up canary new on old",
@@ -533,21 +565,27 @@ it.each([
 	await prepare();
 	Object.assign(state, broken);
 	await expect(upgrade("canary")).rejects.toThrow("before the new Nod started");
-	if (state.prepareFails) {
-		state.prepareFails = false;
-		expect(await upgrade("canary")).toBe("undone");
-	}
 	expect(state.log.at(-1)).toBe("up canary old on old");
 	expect(state.log.join()).not.toContain("up canary new");
 	expect(installed("canary").running.size).toBe(services.length);
 	expect(await pinnedRevisionOf(join(root, "canary"))).toBe(from);
 	expect((await readUpgradeReport(home)).attempts[0]?.undone).toBeDefined();
-	state.backupFails = false;
+	Object.assign(state, { backupFails: false, prepareFails: false });
 	expect(await upgrade("canary")).toBe("upgraded");
 });
 
-it("copies a folder whose pins name one release", async () => {
+it("copies a folder with one release and working scripts, also from another copy", async () => {
 	const folder = join(world.root, "canary");
+	mkdirSync(join(world.root, "deeper", "still"), { recursive: true });
+	const second = join(world.root, "deeper", "still", "copy");
+	await copyProject(folder, second, from);
+	const { scripts } = JSON.parse(
+		readFileSync(join(second, "package.json"), "utf8"),
+	);
+	const loader = String(scripts.upgrade).split(" ")[2] ?? "";
+	expect(resolve(second, loader)).toBe(
+		resolve(source, "../../scripts/lib/ts-loader.mts"),
+	);
 	const compose = readFileSync(join(folder, "local.compose.json"), "utf8");
 	expect(compose).toContain(releaseOf(from).images.server);
 	expect(compose).not.toContain(to);
@@ -564,4 +602,86 @@ it("leaves a busy Nod alone and records nothing", async () => {
 	expect(state.log).toEqual([]);
 	expect(installed("canary").running.size).toBe(services.length);
 	expect((await readUpgradeReport(home)).attempts).toEqual([]);
+});
+
+it("stops nothing while the recovery folder is not ready", async () => {
+	const { prepare, state, upgrade } = world;
+	await prepare();
+	state.recoveryUnready = true;
+	await expect(upgrade("canary")).rejects.toThrow("Nod was not stopped");
+	expect(state.log).toEqual([]);
+	state.recoveryUnready = false;
+	expect(await upgrade("canary")).toBe("upgraded");
+});
+
+it("starts the earlier Nod again after a cut between the new pins and their approval", async () => {
+	const { prepare, root, state, upgrade } = world;
+	await prepare();
+	state.prepareFails = true;
+	const cut = upgrade("canary", {
+		say(line) {
+			if (line.startsWith("Starting the earlier")) throw new Error("cut");
+		},
+	});
+	await expect(cut).rejects.toThrow("Run this command again");
+	expect(await pinnedRevisionOf(join(root, "canary"))).toBe(to);
+	expect(await upgrade("canary")).toBe("undone");
+	expect(state.log.at(-1)).toBe("up canary old on old");
+});
+
+it("finishes a recovery whose restored Nod was used before the last check", async () => {
+	const { home, prepare, restore, state, upgrade } = world;
+	await prepare();
+	const cut = upgrade("canary", {
+		injectFailure: true,
+		async restore(options) {
+			if ((await restore(options)) === "verified") throw new Error("cut");
+			return "loaded";
+		},
+	});
+	await expect(cut).rejects.toThrow("cut");
+	state.earlierFiles = "a changed";
+	expect(await upgrade("canary")).toBe("recovered");
+	expect(describeUpgrades(await readUpgradeReport(home))).toContain(
+		"contents changed after the restore",
+	);
+});
+
+it("repeats a restore that was cut off after it loaded the data", async () => {
+	const { home, prepare, root, state, upgrade } = world;
+	await prepare();
+	const cut = upgrade("canary", {
+		injectFailure: true,
+		async restore({ archive }) {
+			const directory = await nodBackupJournal(
+				home,
+				join(root, "canary-recovered"),
+			);
+			mkdirSync(directory, { recursive: true, mode: 0o700 });
+			const journal = openBackupJournal(directory, () => state.at);
+			await journal.record({
+				type: "nod.BackupRestoreLoaded",
+				data: {
+					archive: shared,
+					capturedAtMs: state.at,
+					lastChangeAtMs: null,
+					loadedAtMs: state.at,
+					messages: 6,
+					sealedValues: 1,
+					sourceStoppedAtMs: null,
+					startedAtMs: state.at,
+				},
+			});
+			journal.close();
+			throw new Error(`cut ${archive}`);
+		},
+	});
+	await expect(cut).rejects.toThrow("cut");
+	state.unfinishedRestore = true;
+	expect(await upgrade("canary")).toBe("recovered");
+	expect(state.log).toEqual([
+		...recoveredLog.slice(0, 7),
+		"down canary",
+		...recoveredLog.slice(7),
+	]);
 });

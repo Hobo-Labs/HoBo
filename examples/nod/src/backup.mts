@@ -38,6 +38,7 @@ import {
 	openBackupVault,
 } from "./backup-vault.mts";
 import { nodPort } from "./ingress.mts";
+import { pinnedRevisionOf } from "./project-folder.mts";
 import {
 	type Asset,
 	backupHelperImage,
@@ -157,6 +158,10 @@ export async function openNodBackups(options: BackupOptions) {
 
 	let pausedNod = false;
 	async function capture() {
+		if ((await pinnedRevisionOf(projectDir)) !== release.revision)
+			throw new Error(
+				"This folder now holds another Nod version. Start this command again.",
+			);
 		const captured = await captureInstallation({
 			host,
 			approved: () => readInstallation(maintenance),

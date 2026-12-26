@@ -5,7 +5,8 @@ export interface UpgradeEvidence {
 	readonly validUntilMs: number | undefined;
 	readonly archiveMatches: boolean;
 	readonly healthy: boolean;
-	readonly recoveryFolderFree: boolean;
+	readonly recoveryFolderUnused: boolean;
+	readonly onlyNod: boolean;
 	readonly disks: readonly {
 		readonly available: number | undefined;
 		readonly required: number;
@@ -24,11 +25,13 @@ const refusals = {
 	"preparation-expired":
 		"The prepared upgrade has expired. Run upgrade prepare again.",
 	"verified-backup-required":
-		"There is no intact backup of this Nod at its current revision. Run pnpm --silent backup run in its folder first.",
+		"There is no intact backup of this Nod at its current revision, or the last backup was cut off. Run pnpm --silent backup run in its folder first.",
 	"installation-unhealthy":
 		"Nod is not fully running or does not accept its access token. Run hobo up in its folder first.",
-	"recovery-folder-exists":
-		"The recovery folder already exists. Give a path that does not exist yet.",
+	"another-nod-running":
+		"Another Nod server runs on this computer. Run hobo down in its folder first.",
+	"recovery-folder-in-use":
+		"The recovery folder holds something else. Give a path that does not exist yet.",
 	"insufficient-or-unknown-disk":
 		"There is not enough free disk to back Nod up and to restore it beside the upgraded copy.",
 	"passed-canary-required":
@@ -77,7 +80,8 @@ export function checkUpgrade(
 		],
 		[evidence.archiveMatches, "verified-backup-required"],
 		[evidence.healthy, "installation-unhealthy"],
-		[evidence.recoveryFolderFree, "recovery-folder-exists"],
+		[evidence.onlyNod, "another-nod-running"],
+		[evidence.recoveryFolderUnused, "recovery-folder-in-use"],
 		[
 			evidence.disks.every(
 				({ available, required }) =>
