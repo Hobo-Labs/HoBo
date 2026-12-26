@@ -125,6 +125,11 @@ export function createStartFenceHandler(deps: {
 				claim.profileId === binding.profileId &&
 				(claim.state === "start-authorized" || claim.state === "running") &&
 				executionKeyId(claim.key) === executionKeyId(parsedBinding.key);
+			const currentAssignment = () =>
+				lookup.lookupAssignment(
+					binding.runnerName,
+					binding.executionKey.workflowJob.runId,
+				);
 			const matchesAssignment = (
 				current: VerifiedGithubAssignment | undefined,
 			): boolean =>
@@ -134,7 +139,7 @@ export function createStartFenceHandler(deps: {
 				executionKeyId(
 					parseExecutionKey(JSON.stringify(current.executionKey)),
 				) === executionKeyId(parsedBinding.key);
-			if (!matchesAssignment(await lookup.lookupAssignment(binding.runnerName)))
+			if (!matchesAssignment(await currentAssignment()))
 				return answer(503, { authorized: false });
 			const existing = await deps.store.executionClaimById(binding.claimId);
 			if (existing && !matchesClaim(existing))
@@ -144,9 +149,7 @@ export function createStartFenceHandler(deps: {
 			try {
 				if (!matchesClaim(result.claim))
 					return answer(503, { authorized: false });
-				if (
-					!matchesAssignment(await lookup.lookupAssignment(binding.runnerName))
-				)
+				if (!matchesAssignment(await currentAssignment()))
 					return answer(503, { authorized: false });
 				if (!matchesClaim(await deps.store.executionClaimById(binding.claimId)))
 					return answer(503, { authorized: false });

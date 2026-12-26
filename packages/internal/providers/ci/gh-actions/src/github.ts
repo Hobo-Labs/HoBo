@@ -95,6 +95,8 @@ const RunWorkflowJob = z.object({
 	id: z.number().int().positive(),
 	run_id: z.number().int().positive(),
 	run_attempt: z.number().int().positive().optional(),
+	head_sha: z.string().optional(),
+	conclusion: z.string().nullable().optional(),
 	status: z.string(),
 	labels: z.array(z.string()).optional(),
 	runner_name: z.string().nullable().optional(),
@@ -235,6 +237,8 @@ export async function getJob(
 		.object({
 			id: z.number().int().positive(),
 			run_id: z.number().int().positive(),
+			head_sha: z.string().optional(),
+			conclusion: z.string().nullable().optional(),
 			status: z.string(),
 			labels: z.array(z.string()),
 			name: z.string().optional(),

@@ -41,11 +41,16 @@ const run = {
 	repository: { id: 101, private: true },
 	head_repository: { id: 101 },
 };
+type ObservedJob = typeof job & {
+	head_sha?: string;
+	conclusion?: string | null;
+};
 function apiFor(
 	options: {
-		jobs?: Array<typeof job>;
-		latest?: typeof job;
-		run?: typeof run;
+		listed?: boolean;
+		jobs?: ObservedJob[];
+		latest?: ObservedJob;
+		run?: Omit<typeof run, "conclusion"> & { conclusion: string | null };
 		fail?: boolean;
 	} = {},
 ) {
@@ -54,7 +59,9 @@ function apiFor(
 			expect(installationId).toBe(10);
 			if (options.fail) return new Response("", { status: 503 });
 			if (path.includes("/actions/runs?"))
-				return Response.json({ workflow_runs: [{ id: 9 }] });
+				return Response.json({
+					workflow_runs: options.listed === false ? [] : [{ id: 9 }],
+				});
 			if (path.includes("/actions/runs/9/jobs?"))
 				return Response.json({ jobs: options.jobs ?? [job] });
 			if (path.endsWith("/actions/runs/9"))
@@ -237,4 +244,80 @@ it("binds generated GitHub job and run identities to the verified response", asy
 		}),
 		{ seed: 614477, numRuns: 50 },
 	);
+});
+
+const sha = "1".repeat(40);
+const live = { ...job, head_sha: sha, conclusion: null };
+const waiting = { ...run, status: "queued", head_sha: sha };
+
+it.each([
+	{ jobs: [job] },
+	{ jobs: [{ ...live, conclusion: "success" }] },
+	{ latest: { ...live, conclusion: "cancelled" } },
+	{ run: { ...waiting, conclusion: "failure" } },
+	{ jobs: [{ ...live, status: "queued" }] },
+	{ jobs: [{ ...live, head_sha: "a".repeat(40) }] },
+	{ latest: { ...live, status: "queued" } },
+	{ latest: { ...live, head_sha: "b".repeat(40) } },
+	{ latest: { ...live, run_attempt: 2 } },
+	{ latest: { ...live, runner_id: 123 } },
+	{ run: { ...waiting, status: "completed" } },
+	{ run: { ...waiting, head_sha: "c".repeat(40) } },
+	{ run: { ...waiting, status: "waiting" } },
+	{ run: { ...waiting, run_attempt: 2 } },
+])("rejects an unconfirmed job when its parent queues", async (changes) => {
+	const api = apiFor({ jobs: [live], latest: live, run: waiting, ...changes });
+	await expect(
+		createStrictGithubAssignmentLookup(api, scope).lookupAssignment(
+			scope.runnerName,
+			"9",
+		),
+	).rejects.toThrow();
+});
+
+it.each(["09", "1e2", "/9", "9007199254740993", "0"])(
+	"rejects a malformed workflow lookup hint %s",
+	async (hint) => {
+		await expect(
+			createStrictGithubAssignmentLookup(apiFor(), scope).lookupAssignment(
+				scope.runnerName,
+				hint,
+			),
+		).rejects.toThrow(/run/i);
+	},
+);
+
+it("requires direct confirmation for a queued or unlisted workflow", async () => {
+	const flags = [false, true];
+	for (const status of ["queued", "in_progress", "completed"]) {
+		for (const listed of flags) {
+			for (const hinted of flags) {
+				for (const confirmed of flags) {
+					const observation = confirmed ? live : job;
+					const api = apiFor({
+						listed,
+						jobs: [observation],
+						latest: observation,
+						run: { ...waiting, status },
+					});
+					const assignment = createStrictGithubAssignmentLookup(
+						api,
+						scope,
+					).lookupAssignment(scope.runnerName, hinted ? "9" : undefined);
+					if (!listed && !hinted) {
+						await expect(assignment).resolves.toBeUndefined();
+					} else if (
+						status === "completed" ||
+						((!listed || status === "queued") && !(confirmed && hinted))
+					) {
+						await expect(assignment).rejects.toThrow(/GitHub/);
+					} else {
+						await expect(assignment).resolves.toMatchObject({
+							executionKey: { workflowJob: { runId: "9", jobId: "1" } },
+						});
+					}
+				}
+			}
+		}
+	}
 });

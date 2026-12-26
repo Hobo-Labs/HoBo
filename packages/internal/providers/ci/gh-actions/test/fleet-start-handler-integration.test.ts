@@ -186,20 +186,41 @@ async function initializedStore() {
 	return store;
 }
 
-it("routes a verified GitHub assignment through SQLite, with an idempotent receipt retry", async () => {
+it.each(["in_progress", "queued"])(
+	"routes a live job from a %s workflow through SQLite exactly once",
+	checkAssignment,
+);
+
+async function checkAssignment(status: string) {
 	const store = await initializedStore();
 	try {
 		let githubCalls = 0;
+		const sha = "f".repeat(40);
+		const active = { ...job, head_sha: sha, conclusion: null };
 		const api = {
 			async request(installationId: number, path: string) {
 				expect(installationId).toBe(10);
 				githubCalls++;
 				if (path.includes("/actions/runs?"))
-					return Response.json({ workflow_runs: [{ id: 9 }] });
+					return Response.json({
+						workflow_runs: status === "queued" ? [] : [{ id: 9 }],
+					});
 				if (path.includes("/actions/runs/9/jobs?"))
-					return Response.json({ jobs: [job] });
-				if (path.endsWith("/actions/jobs/1")) return Response.json(job);
-				if (path.endsWith("/actions/runs/9")) return Response.json(run);
+					return Response.json({
+						jobs: [
+							active,
+							{
+								...job,
+								id: 2,
+								runner_id: 0,
+								runner_name: null,
+								status: "queued",
+							},
+						],
+					});
+				if (path.endsWith("/actions/jobs/1")) return Response.json(active);
+				if (path.endsWith("/actions/runs/9"))
+					return Response.json({ ...run, status, head_sha: sha });
 				throw new Error(`unexpected request ${path}`);
 			},
 		};
@@ -275,7 +296,7 @@ it("routes a verified GitHub assignment through SQLite, with an idempotent recei
 	} finally {
 		store.close();
 	}
-});
+}
 
 it("removes a start binding when the assignment changes after commit", async () => {
 	const store = await initializedStore();
