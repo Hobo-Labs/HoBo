@@ -10,7 +10,7 @@ export interface VercelCliResult {
 
 export type VercelCliRunner = (args: VercelCliArgs) => Promise<VercelCliResult>;
 
-export type AttachmentOutcome = "present" | "connected" | "created" | "failed";
+export type AttachmentOutcome = "present" | "created" | "failed";
 
 export interface AttachmentResult {
 	readonly attachment: MarketplaceAttachment;
@@ -33,12 +33,8 @@ export function planRelayProvisioning(
 			when: `if not: does the team have ${attachment.resource}`,
 		},
 		{
-			args: connectArgs(attachment, project, target),
-			when: `if the team has it: connect it to ${project} for ${target}`,
-		},
-		{
 			args: addArgs(attachment, target),
-			when: `if the team has none: provision it, connected to ${project} for ${target}`,
+			when: `if the team has none (one it has is left to the owner): provision it, connected to ${project} for ${target}`,
 		},
 	]);
 }
@@ -61,24 +57,6 @@ function listAllArgs(attachment: MarketplaceAttachment) {
 		"--all",
 		"--integration",
 		integrationOf(attachment),
-		"--json",
-	];
-}
-
-function connectArgs(
-	attachment: MarketplaceAttachment,
-	project: string,
-	target: RelayTarget,
-) {
-	return [
-		"integration",
-		"resource",
-		"connect",
-		attachment.resource,
-		project,
-		"--environment",
-		target,
-		"--yes",
 		"--json",
 	];
 }
@@ -159,14 +137,10 @@ async function provisionOne(
 		const exists = listsResource(team.stdout, attachment.resource);
 		if (exists === undefined)
 			return failed("the Vercel CLI listing was not JSON");
-		if (exists) {
-			const connect = await input.run(
-				connectArgs(attachment, input.project, input.target),
+		if (exists)
+			return failed(
+				`the team already has a resource named ${attachment.resource} that is not connected to ${input.project}, so HoBo cannot tell it made it and left it unchanged; to use it, run vercel integration resource connect ${attachment.resource} ${input.project} --environment ${input.target}, or rename it`,
 			);
-			return connect.code === 0
-				? { attachment, outcome: "connected" }
-				: failed("the Vercel CLI could not connect the resource");
-		}
 		const add = await input.run(addArgs(attachment, input.target));
 		return add.code === 0
 			? { attachment, outcome: "created" }

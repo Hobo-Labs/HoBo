@@ -165,7 +165,10 @@ credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md
   `owner_id` pinned), Viewer, in `hobo-ci`; `hobo-ci-writer` with OIDC Auth
   trusting GitHub Actions, create/edit, in `hobo-ci`; and
   `hobo-ci-deploy-reader` with OIDC Auth trusting GitHub Actions, read-only
-  Viewer, in `hobo-ci-deploy` only. The writer job uses protected GitHub
+  Viewer, in `hobo-ci-deploy` only. Put `managed-by=hobo` in the description of
+  each project and the metadata `managed-by` = `hobo` on each identity:
+  `connect` uses what it finds by name only with that mark, or with its id
+  passed as an option. The writer job uses protected GitHub
   environment `hobo-ci-app-credentials`; the deploy job uses
   `hobo-ci-deploy`. Their respective OIDC subjects end in
   `:environment:hobo-ci-app-credentials` and `:environment:hobo-ci-deploy` after
@@ -288,6 +291,11 @@ existing OIDC):
   App-credential deposit, never deploy-token reads. Deploy-token reads require
   the distinct `hobo-ci-deploy-reader`. The MCP/owner `hobo-secret-writer`
   keeps its one-use Universal Auth and has no GitHub Actions trust.
+  Its role needs `create` and **Describe Secret** on secrets to add an entry,
+  and `edit` to overwrite one: HoBo reads each entry's metadata, never its
+  value, before the first write, and overwrites only an entry with the metadata
+  `managed-by` = `hobo`. To hand one of your entries over, add that metadata to
+  it in Infisical; to keep it, rename it ([permissions](https://infisical.com/docs/internals/permissions/project-permissions); checked 2026-12-26).
 - **Scope:** relay reads `/hobo-ci-relay` in `prod`; writer deposits there;
   the deploy reader is a Viewer-only member of the `hobo-ci-deploy` project
   only. `verify` reads the deploy credential's value, checks that exact role,
@@ -493,7 +501,8 @@ because preview qualified it, sets the production Camp's non-secret
 configuration, waits for READY and verifies `/healthz` and `/readyz` (each must
 answer 200). Production is not deployed until preview qualifies the commit.
 For the prebuilt recovery path, HoBo attempts the rollback described in
-[the relay guide](README.md#deploying-the-relay-with-hobo). With `HOBO_CI_RELAY_STAGED_PRODUCTION=true` production is staged
+[the relay guide](README.md#deploying-the-relay-with-hobo), including what to
+remove first when the previous build is from before account plans. With `HOBO_CI_RELAY_STAGED_PRODUCTION=true` production is staged
 without assigning domains, verified on the staged deployment, and promoted
 only after it passes; every promotion is confirmed by a fresh production read
 naming the staged candidate, then the public origin `HOBO_CI_RELAY_PUBLIC_URL`
@@ -503,9 +512,14 @@ production. No workflow runs it: only an owner store
 session holds the Vercel token. When `--provision` is requested, the cache step
 runs the Vercel CLI (pinned in `tools/vercel-cli/package.json`) with the
 deploy token in its environment: it lists the project's `upstash` resources,
-and, when `hobo-ci-cache` is missing, connects the team's resource of that name
-for production or provisions one (`vercel integration add upstash/upstash-kv
---name hobo-ci-cache --environment production --no-env-pull --non-interactive`).
+and, when the team has no `hobo-ci-cache`, provisions one (`vercel integration
+add upstash/upstash-kv --name hobo-ci-cache --environment production
+--no-env-pull --non-interactive`). A resource of that name the project is not
+connected to is left alone, because HoBo cannot tell it made it: connect it
+yourself with `vercel integration resource connect`, or rename it. The same
+holds when `integration add` made the resource but its answer was lost: a run
+that finds it connected reports it present, and one that finds it unconnected
+leaves it, because Vercel keeps no mark on it that HoBo could check.
 Its outcome is in the job summary; a failure there does not stop the deploy.
 
 Not a checklist: the [`hobo-deploy`](../../.claude/skills/hobo-deploy/SKILL.md)
@@ -559,6 +573,7 @@ refuses a folder holding any other key, and names it (never its value).
 | `VALKEY_URL` (`redis://` or `rediss://`, with its password), `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`, `BLOB_STORE_ID` | no | owner: cache-fleet members the deployment's environment does not bind, typically the Aiven for Valkey URL (ADR-0179 one-time action 4). A name the environment also sets keeps the environment's value; start-up logs only which names came from here |
 | `HOBO_CI_CACHE_OFFERS_JSON` (a `RelayCacheOffers` document, [`data-models/cache_offers.proto`](data-models/cache_offers.proto)) | no | owner: the cache fleet's offers, budget caps, switch marks and `membershipEpochs` (the one-active fleet's `membership_epochs`, false unless set); defaults come from the offer catalog in [`offers/`](offers/) ([Offers as provider manifests](README.md#offers-as-provider-manifests)) |
 | `VERCEL_USAGE_TOKEN` | no | owner: a Vercel access token scoped to the team that pays for the Sandboxes, of a member whose role may read billing (Billing is the narrowest). The repair tick reads the team's charges with it ([Provider spend](README.md#provider-spend)); without it Sandbox budgets use the configured spend |
+| `HOBO_CI_PLAN_ORIGIN` (an HTTPS origin, no path) + `HOBO_CI_PLAN_TOKEN` (32 random bytes, base64url: the bearer token that host accepts) | both or neither | owner: the hosted HoBo the relay asks about account plans ([Account plans](README.md#account-plans)). With one of them the relay does not start and names the other. Remove both before rolling back to a build from before account plans, which refuses them |
 
 **What the relay does with the onboarding entries** (phase 5,
 [Helpers on the cache](README.md#helpers-on-the-cache)). It only reads them.

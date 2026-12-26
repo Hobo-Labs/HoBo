@@ -1941,6 +1941,7 @@ const CHROMIUM_TEST_FILES = new Map([
 			"test/deployment-pages.test.ts",
 			"test/installation-browser.test.ts",
 			"test/marketplace-pages.test.ts",
+			"test/member-pages.test.ts",
 			"test/organization-pages.test.ts",
 		],
 	],

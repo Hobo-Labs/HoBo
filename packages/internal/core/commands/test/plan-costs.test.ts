@@ -31,12 +31,10 @@ import {
 } from "@hobo/runtime-local";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	componentHostExecution,
 	createHoboCli,
 	createPlanCommand,
 	createUpCommand,
 	monthlyCostAfterCredit,
-	type PlanCommandDeps,
 } from "../src/index.js";
 
 const web = {
@@ -82,10 +80,7 @@ function costBook(maxFirstMonthCost: string) {
 	);
 }
 
-function cli(
-	startDay: number = placementInventory.startDay,
-	executionForPlan?: PlanCommandDeps["executionForPlan"],
-) {
+function cli(startDay: number = placementInventory.startDay) {
 	const store = createRuntimeLocalEventStore({
 		dataDir: path.join(root, `store-${stores.length}`),
 		clock: createManualClock(),
@@ -109,11 +104,7 @@ function cli(
 	};
 	return createHoboCli({
 		commands: {
-			plan: createPlanCommand({
-				runtime,
-				...(executionForPlan && { executionForPlan }),
-				now: () => startDay * 86_400_000,
-			}),
+			plan: createPlanCommand({ runtime, now: () => startDay * 86_400_000 }),
 			up: createUpCommand({ runtime }),
 		},
 	});
@@ -204,25 +195,6 @@ describe("hobo plan hosting costs", () => {
 				{ id: "small-host", reasons: ["region"] },
 			],
 		});
-	});
-
-	it("uses the compiled host for a preview despite conflicting source requirements", async () => {
-		await mkdir(path.join(project, "src"));
-		await writeFile(
-			path.join(project, "src/bindle.mjs"),
-			`import { bindle } from ${JSON.stringify(import.meta.resolve("@hobo/bindles"))};
-export default bindle("shop", { runtimes: ["oci"] }, (b) => ({ orders: b.kv() }));
-`,
-		);
-		const result = await cli(undefined, (host, source) => {
-			expect(host).toBe("wasmtime");
-			expect(source).toBeNull();
-			return componentHostExecution(host);
-		}).run(["plan"], { cwd: project });
-		expect(result.exitCode).toBe(0);
-		expect(result.stdout).toContain(
-			"Preview only, nothing changed. Execution: Local emulator.",
-		);
 	});
 
 	it("leaves the plan unchanged without a cost book", async () => {

@@ -17,9 +17,14 @@ import { QueueHandoffError } from "../src/queue-forwarding.js";
 import type { RelayQueueSend } from "../src/relay-queue.js";
 import * as runtimeConfig from "../src/relay-runtime-config.js";
 import * as composition from "../src/stateless-composition.js";
+import { createRelayTenantPlan } from "../src/tenant-plan.js";
 
 let refreshFailed: ((error: Error) => void) | undefined;
-const config = { reads: 0 };
+type PlanEntries = Partial<
+	Record<"HOBO_CI_PLAN_ORIGIN" | "HOBO_CI_PLAN_TOKEN", string>
+>;
+type ConfigStub = { reads: number; plan: PlanEntries };
+const config: ConfigStub = { reads: 0, plan: {} };
 vi.spyOn(runtimeConfig, "relayConfigSourceFromEnv").mockImplementation(() => ({
 	kind: "env",
 	read: async () => {
@@ -36,6 +41,7 @@ vi.spyOn(runtimeConfig, "createRelayRuntimeConfigLoader").mockImplementation(
 				return {
 					HOBO_CI_PUBLIC_URL: "https://relay.example.test",
 					CRON_SECRET: "cron-secret",
+					...config.plan,
 				};
 			}),
 			invalidate: () => undefined,
@@ -51,23 +57,37 @@ const composed: ComposedRelay[] = [];
 const relay = {
 	fail: true,
 	composed,
+	attempts: 0,
+	closed: [] as number[],
+	answer: async (path: string) => `relay ${path}`,
 	run: vi.fn(async () => undefined),
 };
 vi.spyOn(composition, "composeStatelessRelay").mockImplementation(
 	vi
 		.fn()
 		.mockImplementation(async (options: composition.StatelessRelayOptions) => {
-			await options.config.load();
+			const { composedFor } = createRelayTenantPlan({
+				config: await options.config.load(),
+				fetch,
+				nowMs: Date.now,
+				send: options.send,
+			});
+			relay.attempts += 1;
 			if (relay.fail) throw new Error("cache binding refused");
 			relay.composed.push({
 				send: options.send,
 				configStaleSince: () => options.configStaleSince?.(),
 			});
+			const number = relay.composed.length;
 			return {
 				origin: "https://relay.example.test",
 				handle: async (request: Request) =>
-					new Response(`relay ${new URL(request.url).pathname}`),
+					new Response(await relay.answer(new URL(request.url).pathname)),
 				run: relay.run,
+				composedFor,
+				close: async () => {
+					relay.closed.push(number);
+				},
 			};
 		}),
 );
@@ -106,7 +126,7 @@ const metadata: MessageMetadata = {
 	region: "iad1",
 };
 
-function callback() {
+function callback(resend?: RelayQueueSend) {
 	let registered:
 		| ((message: JsonValue, metadata: MessageMetadata) => Promise<void>)
 		| undefined;
@@ -115,12 +135,15 @@ function callback() {
 		token: "queue-test-token",
 		deploymentId: "dpl_test",
 	});
-	registerQueueConsumer({
-		handleNodeCallback: (handler, options) => {
-			registered = handler;
-			return client.handleNodeCallback(handler, options);
+	registerQueueConsumer(
+		{
+			handleNodeCallback: (handler, options) => {
+				registered = handler;
+				return client.handleNodeCallback(handler, options);
+			},
 		},
-	});
+		resend,
+	);
 	if (!registered) throw new Error("no callback registered");
 	return registered;
 }
@@ -193,6 +216,148 @@ describe("the relay entry", () => {
 				body: null,
 			},
 		]);
+	});
+
+	it("composes again when the plan host's settings change, and only then", async () => {
+		const ask = async () => {
+			expect((await fetch(`${base}/v1/anything`)).status).toBe(200);
+			return relay.composed.length;
+		};
+		const before = await ask();
+		expect(await ask()).toBe(before);
+		const token = "p".repeat(43);
+		config.plan = {
+			HOBO_CI_PLAN_ORIGIN: "https://plan.example.test",
+			HOBO_CI_PLAN_TOKEN: token,
+		};
+		expect(await ask()).toBe(before + 1);
+		expect(await ask()).toBe(before + 1);
+		config.plan = { ...config.plan, HOBO_CI_PLAN_TOKEN: "q".repeat(43) };
+		expect(await ask()).toBe(before + 2);
+		config.plan = {};
+		expect(await ask()).toBe(before + 3);
+		expect(await ask()).toBe(before + 3);
+	});
+
+	it("keeps serving the old relay when its replacement cannot start, and asks again only after a minute", async () => {
+		const ask = async () => (await fetch(`${base}/v1/anything`)).status;
+		await ask();
+		const { attempts } = relay;
+		const composedBefore = relay.composed.length;
+		const closedBefore = relay.closed.length;
+		const start = Date.now();
+		const now = vi.spyOn(Date, "now").mockReturnValue(start);
+		const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		config.plan = {
+			HOBO_CI_PLAN_ORIGIN: "https://plan.example.test",
+			HOBO_CI_PLAN_TOKEN: "r".repeat(43),
+		};
+		relay.fail = true;
+		try {
+			expect([await ask(), await ask(), await ask()]).toEqual([200, 200, 200]);
+			expect(relay.attempts).toBe(attempts + 1);
+			expect(log).toHaveBeenCalledWith(
+				expect.stringContaining("hobo_ci_relay_replace_failed"),
+			);
+			expect(relay.closed).toHaveLength(closedBefore);
+			relay.fail = false;
+			now.mockReturnValue(start + 60_000);
+			expect(await ask()).toBe(200);
+			expect(relay.composed).toHaveLength(composedBefore + 1);
+			expect(relay.closed).toEqual([
+				...relay.closed.slice(0, closedBefore),
+				composedBefore,
+			]);
+		} finally {
+			relay.fail = false;
+			now.mockRestore();
+			log.mockRestore();
+			config.plan = {};
+		}
+	});
+
+	it("closes a replaced relay once, after its last request has finished", async () => {
+		await fetch(`${base}/v1/anything`);
+		const old = relay.composed.length;
+		const { answer } = relay;
+		const reached = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<string>();
+		relay.answer = async (path) => {
+			if (path !== "/v1/slow") return answer(path);
+			reached.resolve();
+			return finish.promise;
+		};
+		try {
+			const slow = fetch(`${base}/v1/slow`);
+			await reached.promise;
+			config.plan = {
+				HOBO_CI_PLAN_ORIGIN: "https://plan.example.test",
+				HOBO_CI_PLAN_TOKEN: "s".repeat(43),
+			};
+			await Promise.all([
+				fetch(`${base}/v1/anything`),
+				fetch(`${base}/v1/anything`),
+			]);
+			expect(relay.composed).toHaveLength(old + 1);
+			expect(relay.closed).not.toContain(old);
+			finish.resolve("slow answer");
+			expect(await (await slow).text()).toBe("slow answer");
+			await vi.waitFor(() => expect(relay.closed).toContain(old));
+			await fetch(`${base}/v1/anything`);
+			expect(relay.closed.filter((number) => number === old)).toHaveLength(1);
+			expect(relay.closed).not.toContain(old + 1);
+		} finally {
+			relay.answer = answer;
+			config.plan = {};
+		}
+	});
+
+	it("sends plan usage again before it expires, and keeps the old copy until that succeeds", async () => {
+		process.env.VERCEL_ENV = "production";
+		const usage = {
+			kind: "plan-usage",
+			tenantId: "hobo-labs",
+			admissionKey: "ci:lease-1",
+			run: "lease-1",
+			resource: "vercel",
+			completedAt: "2026-11-02T12:05:00.000Z",
+			computeSeconds: 60,
+			egressGb: 0,
+			resend: 0,
+		};
+		const refused = new QueueHandoffError(503, 30);
+		vi.mocked(forwarding.forwardQueueHandoff).mockRejectedValue(refused);
+		const send = vi
+			.fn<RelayQueueSend>()
+			.mockRejectedValueOnce(new Error("queue unreachable"))
+			.mockResolvedValue(undefined);
+		try {
+			await quietly(async () => {
+				await expect(
+					callback(send)(usage, { ...metadata, createdAt: new Date() }),
+				).rejects.toBe(refused);
+				expect(send).not.toHaveBeenCalled();
+				await expect(callback(send)(usage, metadata)).rejects.toThrow(
+					"queue unreachable",
+				);
+				await callback(send)(usage, metadata);
+			});
+			expect(send).toHaveBeenLastCalledWith(
+				"hobo-ci-plan-usage",
+				{ ...usage, resend: 1 },
+				{
+					idempotencyKey: "ci:lease-1:1",
+					delaySeconds: 30,
+					retentionSeconds: 604_800,
+				},
+			);
+		} finally {
+			vi.mocked(forwarding.forwardQueueHandoff).mockImplementation(
+				async (options) => {
+					forwarded.push(options);
+				},
+			);
+		}
 	});
 
 	it("defers a refused handoff on the queue, naming only the status", async () => {
