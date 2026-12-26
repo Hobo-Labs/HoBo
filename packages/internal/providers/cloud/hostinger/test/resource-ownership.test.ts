@@ -1,4 +1,5 @@
 import {
+	type HttpTransport,
 	parseResolveRequest,
 	type ResolveRequest,
 	type ResourceResolver,
@@ -127,6 +128,65 @@ describeResourceOwnership("Hostinger", {
 			inventory: account.inventory,
 		};
 	},
+});
+
+it.each([
+	HOSTINGER_WEB_HOSTING_PRODUCT_ID,
+	HOSTINGER_STATIC_SITE_PRODUCT_ID,
+	HOSTINGER_MYSQL_PRODUCT_ID,
+])(
+	"never recreates %s if the pinned resource disappears after the first read",
+	async (productId) => {
+		const account = fakeHostinger();
+		const resolver = resolverFor(productId);
+		const { physicalId } = await resolver.reconcile(
+			requestFor(productId, { owner: OWNER }),
+			account.transport,
+		);
+		const methods: string[] = [];
+		const disappearing: HttpTransport = async (request) => {
+			methods.push(request.method);
+			const response = await account.transport(request);
+			if (methods.length === 1) {
+				if (productId === HOSTINGER_MYSQL_PRODUCT_ID)
+					account.databases.delete(physicalId);
+				else account.websites.delete(physicalId);
+			}
+			return response;
+		};
+		await expect(
+			resolver.reconcile(
+				requestFor(productId, { owner: OWNER, physicalId }),
+				disappearing,
+			),
+		).rejects.toMatchObject({ code: "RESOLVER_PROVIDER_REJECTED" });
+		expect(methods).toEqual(["GET", "GET"]);
+	},
+);
+
+it("does not try the desired VPS when the recorded machine disappears", async () => {
+	const account = fakeHostinger();
+	const request = requestFor(HOSTINGER_VPS_PRODUCT_ID, {
+		owner: OWNER,
+		physicalId: "8",
+	});
+	if (request.owner === undefined) throw new Error("the request has an owner");
+	const hostname = `hobo-${resourceOwnerNameMark(request.owner)}`;
+	account.machines.set("7", fakeMachine(7, hostname, "running"));
+	account.machines.set("8", fakeMachine(8, NAME, "running"));
+	const calls: string[] = [];
+	const disappearing: HttpTransport = async (call) => {
+		calls.push(`${call.method} ${new URL(call.url).pathname}`);
+		const response = await account.transport(call);
+		if (calls.length === 1) account.machines.delete("8");
+		return response;
+	};
+	await expect(
+		resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(request, disappearing),
+	).rejects.toMatchObject({ code: "RESOLVER_PROVIDER_REJECTED" });
+	const probe = "GET /api/vps/v1/virtual-machines/8";
+	expect(calls).toEqual([probe, probe]);
+	expect(account.machines.get("7")?.hostname).toBe(hostname);
 });
 
 describe("a resource HoBo has no record of", () => {
