@@ -278,17 +278,28 @@ Compare it with the pinned version when you next read the page. Quotes are compa
 cite an address whose request creates something, such as `https://upstash.com/start-redis`.
 
 `scripts/test/provider-evidence.test.ts` runs without the network on every pull request that touches root
-`package.json` or provider packages, a provider package's `src`, or the records. When a dated product needs a
-new observation, copy the exact words from the cited page into `scripts/ci/data-models/provider_evidence.cue`.
-A paraphrase from a provider note will fail the monitor’s text comparison. A page that only moves or rewords a fact
-also shows as **changed**: check that the fact still holds, then replace the quote. The test rejects:
+`package.json` or provider packages, a provider package's `src`, its contracts, or the records. When a dated
+product needs a new observation, copy the exact words from the cited page into
+`scripts/ci/data-models/provider_evidence.cue`. A paraphrase from a provider note will fail the monitor’s text
+comparison. A page that only moves or rewords a fact also shows as **changed**: check that the fact still holds,
+then replace the quote. The test rejects:
 
 - a `CHECKED_AT`, `checkedAt` or `checkedOn` date later than every record for its package, or in a package that dates
   a product and has no record;
 - a runner price, in the financial models or the hosted price list, that differs from the `usdPerMinute` recorded for
   the page it cites, or that has no such record;
 - a runner price whose `observedAt` is later than that record;
-- a recorded price no runner has.
+- a recorded price no runner has;
+- a request in a guest provider's recorded contract that no quote for that package documents. `recordedCalls` names
+  the contract;
+- a package with a dated product and no such contract, unless every product in it declares
+  `bootstrap: "operator-credential"` and so needs the owner's own account.
+
+Copy the address into the quote as the page prints it. `{name}`, `$NAME` or an empty segment stands for any value;
+`<name>` in Markdown is read as a tag, so `/v2/<name>/manifests/<reference>` is recorded as `/v2//manifests/`. A
+command is recorded with its subcommand, such as `npx create-db create`. Because the monitor compares the same quotes
+with the live page, a page that drops an endpoint HoBo calls breaches. The check compares paths and commands, not
+hosts, methods or fields.
 
 A record computes each price from the figures its page prints, such as `0.036 / 60` for an hourly rate. The catalog
 may round up to the next millionth of a dollar. So a runner price, its date and its record change in the same pull
