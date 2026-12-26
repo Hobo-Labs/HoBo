@@ -28,6 +28,7 @@ import {
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import type { ConsoleMount, ConsolePage } from "@hobo/ui-control-api";
 import {
+	auditPages,
 	capabilityPages,
 	catalogPages,
 	deploymentPages,
@@ -41,6 +42,7 @@ import type {
 	ConsoleProvider,
 } from "./_generated/cue/console/types.js";
 import { consoleAdminPages } from "./console-admin.js";
+import { openConsoleAudit } from "./console-audit.js";
 import { openConsoleProviders } from "./console-providers.js";
 import { consoleDataDir } from "./home-catalogs.js";
 
@@ -267,6 +269,15 @@ export async function openConsoleHost(
 			organizations: organizationsOf(member),
 			catalogs: openCatalogs({ store, member, registry }),
 		})),
+		...auditPages((member) =>
+			openConsoleAudit({
+				member,
+				organizations: organizationsOf(member),
+				journal: store,
+				deployments,
+				holds: (ownership, person) => holdsProject(ownership, signIn, person),
+			}),
+		),
 	];
 	if (market !== undefined)
 		pages.push(

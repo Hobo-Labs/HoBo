@@ -376,7 +376,20 @@ use: those installed in this HoBo home and those that HoBo can deliver to.
 CI runner hosts and providers of your own Yards are not listed, so the rule for
 providers without a decision applies to them.
 
-Organizations, catalog decisions and capability reviews are kept in `$HOBO_HOME/console`, beside
+The Audit page shows an owner who did what, when and to which resource in an
+organization and its projects. It shows what happened to a deployment while the
+person who held it was a member, and what whoever added the project did before
+they first joined. What a person did between leaving and rejoining stays hidden.
+After the deployment passes to someone else, or its holder leaves, only requests
+to erase a person still appear. Keep an old provider in `signIn` for as long as
+you need the history of its accounts.
+
+A person has one name in an organization, such as `login.example.com/ada`, and
+another in a deployment, `user:ada`. Search for the part they share, `ada`.
+Erasing one name does not erase the other.
+
+Organizations, catalog decisions and capability reviews are kept in
+`$HOBO_HOME/console`, beside
 the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
 signs everyone out. Run one instance for each home.

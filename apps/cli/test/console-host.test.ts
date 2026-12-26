@@ -12,7 +12,7 @@ import {
 	matchResource,
 } from "@hobo/control-plane";
 import { capabilityRegistryStream } from "@hobo/control-plane/capability-review";
-import type { JsonObject } from "@hobo/core";
+import type { EventInput, JsonObject } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { chromium, type Locator } from "playwright";
 import {
@@ -29,6 +29,9 @@ import { CLIENT_ID, openOidcIssuer } from "./support/oidc-issuer.js";
 
 const HOBO = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
 const LIST = "/console/organizations";
+const AUDIT = "/console/audit";
+const PLAIN = "correct-horse-battery";
+const TOKEN = `ghp_${"a1B2".repeat(9)}`;
 
 let directory: string;
 let origin: string;
@@ -142,6 +145,7 @@ async function recordDeployment(
 	project: string,
 	id: string,
 	identity?: Readonly<{ issuer: string; tenant: string }>,
+	later: readonly EventInput[] = [],
 ) {
 	const store = createRuntimeLocalEventStore({
 		dataDir: join(directory, "home", "runtime"),
@@ -153,7 +157,7 @@ async function recordDeployment(
 			: CLOUD_EVENTS.DeploymentRequested;
 	await store.append(
 		`deployment:${project}`,
-		[{ type, data: { deploymentId: project, tenant, identity } }],
+		[{ type, data: { deploymentId: project, tenant, identity } }, ...later],
 		{ expectedSeq: 0, tenant, actor: { kind: "user", id } },
 	);
 	store.close();
@@ -196,6 +200,26 @@ beforeAll(async () => {
 		issuer: "https://other.example",
 	});
 	await recordDeployment("imported", "user:ada");
+	await recordDeployment("handed", "user:ada", identity, [
+		{
+			type: CLOUD_EVENTS.ResourceProvisioned,
+			data: {
+				deploymentId: "handed",
+				tenant: "acme",
+				resourceId: "before-handover",
+			},
+		},
+	]);
+	const audited = { deploymentId: "audited", tenant: "acme" };
+	await recordDeployment(
+		"audited",
+		"user:ada",
+		identity,
+		["orders", TOKEN].map((resourceId) => ({
+			type: CLOUD_EVENTS.ResourceProvisioned,
+			data: { ...audited, resourceId, outputs: { password: PLAIN } },
+		})),
+	);
 	host = await start();
 }, 90_000);
 
@@ -204,6 +228,49 @@ afterAll(async () => {
 	await issuer?.close();
 	await rm(directory, { recursive: true, force: true });
 });
+
+async function openPages() {
+	const browser = await launch();
+	return async (person: string, width: number) => {
+		const context = await browser.newContext({
+			ignoreHTTPSErrors: true,
+			viewport: { width, height: 800 },
+		});
+		const page = await context.newPage();
+		const reach = async (name: string) => {
+			for (let step = 0; step < 40; step++) {
+				await page.keyboard.press("Tab");
+				const label = await page.evaluate(() => {
+					const focused = document.activeElement;
+					const text =
+						focused instanceof HTMLInputElement ||
+						focused instanceof HTMLSelectElement
+							? focused.labels?.[0]?.firstChild?.textContent
+							: (focused?.getAttribute("aria-label") ?? focused?.textContent);
+					return text?.trim();
+				});
+				if (label === name) return;
+			}
+			throw new Error(`Keyboard focus never reached ${name}`);
+		};
+		const follow = async (name: string) => {
+			await reach(name);
+			await page.keyboard.press("Enter");
+		};
+		const heading = async (name: string) => {
+			await page.getByRole("heading", { name, level: 1 }).waitFor();
+			expect(
+				await page.evaluate(() => document.documentElement.scrollWidth),
+			).toBeLessThanOrEqual(width);
+		};
+		await page.goto(`${origin}/console`);
+		await follow("Continue with work");
+		await page.waitForURL(/\/authorize\?/u);
+		await follow(person);
+		await heading("Organizations");
+		return { page, reach, follow, heading };
+	};
+}
 
 describe("the hosted console in the built hobo command", () => {
 	it("keeps two tenants apart and keeps their data over a restart", async () => {
@@ -358,47 +425,132 @@ describe("the hosted console in the built hobo command", () => {
 		]);
 	}, 60_000);
 
+	it("shows an owner who did what, by keyboard, wide and narrow", async () => {
+		const ada = await signIn("ada");
+		const created = await ada.post(LIST, { name: "Audited" });
+		const path = created.headers.get("location") ?? "";
+		await ada.post(`${path}/workspaces`, { name: "Production" });
+		const workspace =
+			/href="([^"]+\/workspaces\/[^"]+)"/u.exec(
+				await (await ada.visit(path)).text(),
+			)?.[1] ?? "";
+		const added = await ada.post(`${workspace}/projects`, {
+			project: "audited",
+		});
+		expect(added.status).toBe(303);
+		const audit = `${AUDIT}?organization=${path.split("/").at(-1)}`;
+
+		const cy = await signIn("cy");
+		const foreign = await cy.visit(audit);
+		expect(foreign.status).toBe(404);
+		expect(await foreign.text()).not.toContain("orders");
+		const signedOut = await fetch(new URL(audit, origin), {
+			redirect: "manual",
+		});
+		expect(signedOut.headers.get("location")).toBe("/console/sign-in");
+		const whole = await (await ada.visit(audit)).text();
+		expect(whole).toContain("orders");
+		for (const secret of [PLAIN, TOKEN]) {
+			expect(whole).not.toContain(secret);
+			const search = await ada.visit(`${audit}&resource=${secret}`);
+			expect(await search.text()).toContain("No events match this search.");
+		}
+
+		const enter = await openPages();
+		for (const width of [1280, 320]) {
+			const { page, reach, follow, heading } = await enter("ada", width);
+			await follow("Audit");
+			await heading("Audit");
+			await reach("Organization");
+			await page.keyboard.type("Audited");
+			await reach("Resource or project");
+			await page.keyboard.type("orders");
+			await page.keyboard.press("Enter");
+			await page.waitForURL(/[?&]resource=orders(?:&|$)/u);
+			await heading("Audit");
+			const found = page
+				.getByRole("listitem")
+				.filter({ has: page.locator("h3") });
+			expect(await found.count()).toBe(1);
+			expect(await found.textContent()).toContain("orders");
+			expect(await found.textContent()).toContain("ada");
+		}
+
+		const invited = await ada.post(`${path}/members/invitations`, {
+			role: "viewer",
+		});
+		const code =
+			/<code[^>]*>([^<]+)<\/code>/u.exec(await invited.text())?.[1] ?? "";
+		const bo = await signIn("bo");
+		expect((await bo.post(`${LIST}/join`, { code })).status).toBe(303);
+		const refused = await bo.visit(audit);
+		expect(refused.status).toBe(403);
+		expect(await refused.text()).not.toContain("orders");
+		const joined = await (await ada.visit(audit)).text();
+		expect(joined).toContain("organization.InvitationAccepted");
+		expect(joined).not.toContain(code);
+	}, 60_000);
+
+	it("hides from an owner what happens after a deployment is handed over", async () => {
+		const ada = await signIn("ada");
+		const created = await ada.post(LIST, { name: "Handing over" });
+		const path = created.headers.get("location") ?? "";
+		await ada.post(`${path}/workspaces`, { name: "Production" });
+		const workspace =
+			/href="([^"]+\/workspaces\/[^"]+)"/u.exec(
+				await (await ada.visit(path)).text(),
+			)?.[1] ?? "";
+		const added = await ada.post(`${workspace}/projects`, {
+			project: "handed",
+		});
+		expect(added.status).toBe(303);
+		const audit = `${AUDIT}?organization=${path.split("/").at(-1)}`;
+		const shown = async () => (await ada.visit(audit)).text();
+		expect(await shown()).toContain("before-handover");
+
+		const store = createRuntimeLocalEventStore({
+			dataDir: join(directory, "home", "runtime"),
+		});
+		const scope = { deploymentId: "handed", tenant: "acme" };
+		const bo = { kind: "user", id: "user:bo" } as const;
+		await store.append(
+			"deployment:handed",
+			[
+				{
+					type: CLOUD_EVENTS.DeploymentClaimed,
+					data: {
+						...scope,
+						newOwner: bo,
+						accepted: true,
+						identity: { issuer: issuer.origin, tenant: "acme" },
+					},
+				},
+				{
+					type: CLOUD_EVENTS.ResourceProvisioned,
+					data: { ...scope, resourceId: "after-handover" },
+				},
+			],
+			{ expectedSeq: 2, tenant: "acme", actor: bo },
+		);
+		await store.append(
+			"recovery-evidence:handed",
+			[
+				{
+					type: "recovery.EvidenceRecorded",
+					data: { evidence: { resourceId: "evidence-after" } },
+				},
+			],
+			{ expectedSeq: 0, tenant: "acme", actor: bo },
+		);
+		store.close();
+		const after = await shown();
+		expect(after).toContain("before-handover");
+		for (const hidden of ["after-handover", "evidence-after", "user:bo"])
+			expect(after).not.toContain(hidden);
+	});
+
 	it("lets an owner hand over membership and take it back", async () => {
-		const browser = await launch();
-		const enter = async (person: string, width: number) => {
-			const context = await browser.newContext({
-				ignoreHTTPSErrors: true,
-				viewport: { width, height: 800 },
-			});
-			const page = await context.newPage();
-			const reach = async (name: string) => {
-				for (let step = 0; step < 40; step++) {
-					await page.keyboard.press("Tab");
-					const label = await page.evaluate(() => {
-						const focused = document.activeElement;
-						const text =
-							focused instanceof HTMLInputElement ||
-							focused instanceof HTMLSelectElement
-								? focused.labels?.[0]?.firstChild?.textContent
-								: (focused?.getAttribute("aria-label") ?? focused?.textContent);
-						return text?.trim();
-					});
-					if (label === name) return;
-				}
-				throw new Error(`Keyboard focus never reached ${name}`);
-			};
-			const follow = async (name: string) => {
-				await reach(name);
-				await page.keyboard.press("Enter");
-			};
-			const heading = async (name: string) => {
-				await page.getByRole("heading", { name, level: 1 }).waitFor();
-				expect(
-					await page.evaluate(() => document.documentElement.scrollWidth),
-				).toBeLessThanOrEqual(width);
-			};
-			await page.goto(`${origin}/console`);
-			await follow("Continue with work");
-			await page.waitForURL(/\/authorize\?/u);
-			await follow(person);
-			await heading("Organizations");
-			return { page, reach, follow, heading };
-		};
+		const enter = await openPages();
 		const owner = await signIn("ada");
 		const created = await owner.post(LIST, { name: "Harbor" });
 		const path = created.headers.get("location") ?? "";
