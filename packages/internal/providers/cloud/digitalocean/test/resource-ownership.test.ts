@@ -171,18 +171,10 @@ const PRODUCTS: ReadonlyMap<string, OwnedProduct> = new Map([
 		},
 	],
 	[
-		DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
-		{
-			proof: "recorded-id",
-			desired: { region: "nyc3", algorithm: "round_robin" },
-			seed: named("load_balancers"),
-		},
-	],
-	[
 		DIGITALOCEAN_VPC_PRODUCT_ID,
 		{
-			proof: "recorded-id",
-			desired: { region: "nyc3", ipRange: "10.10.10.0/24" },
+			proof: "mark",
+			desired: { region: "nyc3" },
 			seed: named("vpcs"),
 		},
 	],
@@ -192,9 +184,17 @@ const PRODUCTS: ReadonlyMap<string, OwnedProduct> = new Map([
 			proof: "recorded-id",
 			desired: {
 				targetTag: "hobo-server:api",
-				outbound: [{ protocol: "tcp", ports: "443", addresses: ["0.0.0.0/0"] }],
+				outbound: [{ protocol: "tcp", ports: "443", addresses: ["::/0"] }],
 			},
 			seed: named("firewalls"),
+		},
+	],
+	[
+		DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
+		{
+			proof: "recorded-id",
+			desired: { region: "nyc3", algorithm: "round_robin" },
+			seed: named("load_balancers"),
 		},
 	],
 	[

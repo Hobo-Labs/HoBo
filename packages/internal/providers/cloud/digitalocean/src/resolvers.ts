@@ -3090,35 +3090,27 @@ const VPC_COLLECTION: Collection = Object.freeze({
 	nameOf: (record: JsonObject) => optionalString(record, "name"),
 });
 
-function claimNetworkResource(
+function vpcOwnerMark(record: JsonObject): string | undefined {
+	const description = optionalString(record, "description");
+	return description?.startsWith(OWNER_TAG_PREFIX)
+		? description.slice(OWNER_TAG_PREFIX.length)
+		: undefined;
+}
+
+function claimVpc(
 	context: DigitalOceanResolverContext,
-	collection: Collection,
 	record: JsonObject,
 ): OwnedResource {
 	return claimOwnership(context.request, {
-		label: `DigitalOcean ${collection.itemKey}`,
+		label: "VPC network",
 		name: optionalString(record, "name") ?? context.name,
-		physicalId: identityOf(
-			record,
-			`digitalocean ${collection.itemKey} ${context.name}`,
-		),
-		evidence: { kind: "recorded-id" },
+		physicalId: identityOf(record, `digitalocean read vpc ${context.name}`),
+		evidence: {
+			kind: "mark",
+			field: `${JSON.stringify(OWNER_TAG_PREFIX)} description value`,
+			value: vpcOwnerMark(record),
+		},
 	});
-}
-
-async function networkForReconcile(
-	context: DigitalOceanResolverContext,
-	collection: Collection,
-): Promise<JsonObject | undefined> {
-	const observed = await findByName(context, collection);
-	if (observed !== undefined)
-		claimNetworkResource(context, collection, observed);
-	else if (context.knownPhysicalId !== undefined)
-		throw new ResolverError(
-			"RESOLVER_PROVIDER_REJECTED",
-			"the pinned physical resource is absent; a replacement requires a new authorized resource identity",
-		);
-	return observed;
 }
 
 function vpcOutcome(
@@ -3157,16 +3149,17 @@ const VPC_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findByName(context, VPC_COLLECTION);
 		if (observed === undefined) return undefined;
-		refuseForeign(context, () =>
-			claimNetworkResource(context, VPC_COLLECTION, observed),
-		);
+		refuseForeign(context, () => claimVpc(context, observed));
 		return vpcOutcome(context, settledAction(context), observed);
 	},
 	async reconcile(context) {
 		const region = requiredRegion(context, DIGITALOCEAN_VPC_PRODUCT_ID);
-		const observed = await networkForReconcile(context, VPC_COLLECTION);
-		if (observed !== undefined)
+		const observed = await findByName(context, VPC_COLLECTION);
+		if (observed !== undefined) {
+			claimVpc(context, observed);
 			return vpcOutcome(context, settledAction(context), observed);
+		}
+		const { owner } = context.request;
 		const created = expectOk(
 			await send(context, {
 				method: "POST",
@@ -3176,6 +3169,9 @@ const VPC_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 					name: context.name,
 					region,
 					ip_range: optionalString(context.desired, "ipRange"),
+					...(owner !== undefined && {
+						description: `${OWNER_TAG_PREFIX}${owner}`,
+					}),
 				},
 			}),
 			`digitalocean create vpc ${context.name}`,
@@ -3186,7 +3182,7 @@ const VPC_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 			nestedRecord(created, VPC_COLLECTION.itemKey),
 		);
 	},
-	remove: (context) => removeNamed(context, VPC_COLLECTION),
+	remove: (context) => removeNamed(context, VPC_COLLECTION, claimVpc),
 };
 
 const FIREWALL_COLLECTION: Collection = Object.freeze({
@@ -3200,6 +3196,21 @@ const FIREWALL_PROTOCOLS = Object.freeze(["tcp", "udp", "icmp"]);
 const FIREWALL_RULE_FIELDS = Object.freeze(["protocol", "ports", "addresses"]);
 const FIREWALL_PORTS_PATTERN = /^(?:0|[1-9]\d{0,4}(?:-[1-9]\d{0,4})?)$/u;
 const TAG_NAME_PATTERN = /^[A-Za-z0-9:_-]{1,255}$/u;
+
+function claimFirewall(
+	context: DigitalOceanResolverContext,
+	record: JsonObject,
+): OwnedResource {
+	return claimOwnership(context.request, {
+		label: "Cloud Firewall",
+		name: optionalString(record, "name") ?? context.name,
+		physicalId: identityOf(
+			record,
+			`digitalocean read firewall ${context.name}`,
+		),
+		evidence: { kind: "recorded-id" },
+	});
+}
 
 function firewallRefusal(detail: string): ResolverError {
 	return new ResolverError(
@@ -3370,9 +3381,7 @@ const FIREWALL_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findByName(context, FIREWALL_COLLECTION);
 		if (observed === undefined) return undefined;
-		refuseForeign(context, () =>
-			claimNetworkResource(context, FIREWALL_COLLECTION, observed),
-		);
+		refuseForeign(context, () => claimFirewall(context, observed));
 		return firewallOutcome(context, settledAction(context), observed);
 	},
 	async reconcile(context) {
@@ -3383,9 +3392,11 @@ const FIREWALL_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 			throw firewallRefusal(
 				"the request states no outbound rule — set desired.outbound to the traffic the server may send; none is assumed",
 			);
-		const observed = await networkForReconcile(context, FIREWALL_COLLECTION);
-		if (observed !== undefined)
+		const observed = await findByName(context, FIREWALL_COLLECTION);
+		if (observed !== undefined) {
+			claimFirewall(context, observed);
 			return firewallOutcome(context, settledAction(context), observed);
+		}
 		await ensureTag(context, targetTag);
 		const created = expectOk(
 			await send(context, {
@@ -3407,21 +3418,25 @@ const FIREWALL_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 			nestedRecord(created, FIREWALL_COLLECTION.itemKey),
 		);
 	},
-	remove: (context) => removeNamed(context, FIREWALL_COLLECTION),
+	remove: (context) => removeNamed(context, FIREWALL_COLLECTION, claimFirewall),
 };
 
 async function removeNamed(
 	context: DigitalOceanResolverContext,
 	collection: Collection,
+	claim: (
+		context: DigitalOceanResolverContext,
+		record: JsonObject,
+	) => OwnedResource,
 ): Promise<void> {
 	const observed = await findByName(context, collection);
 	if (observed === undefined) return;
 	const label = `digitalocean delete ${collection.itemKey} ${context.name}`;
-	const authority = claimNetworkResource(context, collection, observed);
+	const owned = claim(context, observed);
 	const response = await send(context, {
 		method: "DELETE",
-		authority,
-		path: `${collection.path}/${encodeURIComponent(authority.physicalId)}`,
+		authority: owned,
+		path: `${collection.path}/${encodeURIComponent(owned.physicalId)}`,
 	});
 	if (!isNotFound(response)) expectOk(response, label);
 }

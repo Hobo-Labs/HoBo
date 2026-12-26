@@ -43,7 +43,6 @@ import {
 	DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 	DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID,
-	DIGITALOCEAN_NETWORK_PRODUCT_IDS,
 	DIGITALOCEAN_SPACES_PRODUCT_ID,
 	DIGITALOCEAN_VPC_PRODUCT_ID,
 	type DigitalOceanResolverOptions,
@@ -96,7 +95,6 @@ const OWNER = `sha256:${"b".repeat(64)}`;
 interface RequestInput {
 	readonly productId: string;
 	readonly logicalId?: string;
-	readonly imports?: string[];
 	readonly physicalId?: string;
 	readonly desired?: Rec;
 	readonly credentialRef?: string;
@@ -113,7 +111,6 @@ function observation(input: RequestInput): ResolveRequest {
 				: undefined),
 		},
 		desired: input.desired ?? {},
-		...(input.imports && { imports: input.imports }),
 		credentialRef: input.credentialRef ?? CREDENTIAL_REF,
 	});
 }
@@ -790,9 +787,9 @@ describe("outputs from a sparse record", () => {
 		);
 		expect(outcome?.outputs).toEqual({
 			name: "thing",
-			tags: [`hobo-owner:${OWNER}`],
 			ready: false,
 			operationConfirmed: false,
+			tags: [`hobo-owner:${OWNER}`],
 		});
 	});
 
@@ -964,7 +961,13 @@ describe("drift is reported, not fixed", () => {
 });
 
 describe("delete races", () => {
-	const LOAD_BALANCER_ID = "6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c";
+	const RECORDED_IDS: ReadonlyMap<string, string> = new Map([
+		[
+			DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
+			"6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c",
+		],
+		[DIGITALOCEAN_FIREWALL_PRODUCT_ID, "bb4b2611-3d72-467b-8602-280330ecd65c"],
+	]);
 
 	it.each([
 		["droplet", DIGITALOCEAN_DROPLET_PRODUCT_ID, "droplets"],
@@ -984,16 +987,12 @@ describe("delete races", () => {
 			// Two reconciles racing is normal. The second finds the resource in the
 			// list, deletes it, and gets a 404 — which is the goal state, not a
 			// failure to retry or escalate.
+			const physicalId = RECORDED_IDS.get(productId);
 			await expect(
 				resolverFor(productId).delete(
 					request({
 						productId,
-						...(DIGITALOCEAN_NETWORK_PRODUCT_IDS.includes(productId) && {
-							imports: ["thing"],
-						}),
-						...(productId === DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID && {
-							physicalId: LOAD_BALANCER_ID,
-						}),
+						...(physicalId !== undefined && { physicalId }),
 					}),
 					pact(
 						`${collectionNoun(listKey)} hold thing as it is deleted elsewhere`,

@@ -97,17 +97,19 @@ deployment, set the marker to the value the refusal names.
 
 | Product | Proof |
 | --- | --- |
+| VPC networks | `hobo-owner:<owner>` at the start of the description |
 | Managed databases, Droplets, Block Storage volumes, DOKS clusters | `hobo-owner:<owner>` tag |
 | App Platform services and static sites | `HOBO_OWNERSHIP_REF` in the app's `spec.envs` |
 | App Platform workers and jobs | `HOBO_OWNERSHIP_REF` in the component's own `envs` |
 | Functions | `hobo-owner` annotation |
-| Load Balancers, VPCs and firewalls | The id this deployment recorded, or the exact generated name `hobo-<owner mark>` |
+| Load Balancers, Cloud Firewalls | The id this deployment recorded, or the exact generated name `hobo-<owner mark>` |
 | Spaces | The recorded `<region>/<bucket>` id, or the exact generated name `hobo-<owner mark>` |
 
-Load Balancer and firewall tags select Droplets. VPCs and Spaces buckets have
-no owner tag. If a create response is lost before the id is recorded, HoBo
-refuses to adopt a matching authored name on retry. Verify the resource before
-explicitly importing its name. Writing tags needs the `tag:create` scope on the token.
+A Load Balancer's `tag` and a Cloud Firewall's `tags` select the Droplets they
+apply to, and Spaces documents no bucket tags, so none of the three can carry a
+marker. If the answer to their create is lost before the id is recorded, a retry
+with an authored name finds the resource and refuses it; check it, then remove it
+or import its name. Writing tags needs the `tag:create` scope on the token.
 
 The id of a Spaces bucket is `<region>/<bucket>`, for example `nyc3/assets`, and the
 id of a function is `<namespace>/<function>`. When a request pins such an id and

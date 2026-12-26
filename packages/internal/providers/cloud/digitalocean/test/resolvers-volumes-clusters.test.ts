@@ -90,7 +90,6 @@ function request(input: {
 	readonly logicalId: string;
 	readonly desired?: Rec;
 	readonly physicalId?: string;
-	readonly imports?: string[];
 }): ResolveRequest {
 	return parseResolveRequest({
 		ref: {
@@ -104,7 +103,6 @@ function request(input: {
 		desired: input.desired ?? {},
 		credentialRef: CREDENTIAL_REF,
 		owner: OWNER,
-		...(input.imports && { imports: input.imports }),
 	});
 }
 
@@ -711,33 +709,46 @@ const sent = (world: PactWorld) =>
 	world.calls.map((call) => `${call.method} ${call.path.split("?")[0]}`);
 
 describe("the private network and firewall around a server", () => {
+	const FIREWALL_ID = "bb4b2611-3d72-467b-8602-280330ecd65c";
+
 	it.each([
-		["vpcs", "net-1", networkRequest],
-		["firewalls", "fw-1", firewallRequest],
+		{
+			noun: "vpcs",
+			name: "net-1",
+			input: networkRequest,
+			list: "GET /v2/vpcs?page=1&per_page=200",
+			afterCreate: "vpcs absent: list vpcs after the net-1 create",
+			recorded: {},
+			action: "adopt",
+		},
+		{
+			noun: "firewalls",
+			name: "fw-1",
+			input: firewallRequest,
+			list: `GET /v2/firewalls/${FIREWALL_ID}`,
+			afterCreate: "firewalls absent: read fw-1 after its create",
+			recorded: { physicalId: FIREWALL_ID },
+			action: "noop",
+		},
 	])(
-		"creates one of the %s, refuses name-only adoption and accepts an explicit import",
-		async (noun, name, input) => {
+		"creates one of the $noun and finds it afterwards",
+		async ({ noun, name, input, list, afterCreate, recorded, action }) => {
 			const world = digitaloceanWorld(`${noun} absent`, {
 				lifecycle: createdOnce({
 					create: `POST /v2/${noun}`,
-					list: `GET /v2/${noun}?page=1&per_page=200`,
-					afterCreate: `${noun} absent: list ${noun} after the ${name} create`,
+					list,
+					afterCreate,
 				}),
 			});
 			const resolver = resolverFor(input.productId);
 			const first = await resolver.reconcile(request(input), world.transport);
-			await expect(
-				resolver.reconcile(request(input), world.transport),
-			).rejects.toMatchObject({
-				code: "RESOLVER_OWNERSHIP_UNPROVEN",
-			});
 			const second = await resolver.reconcile(
-				request({ ...input, imports: [name] }),
+				request({ ...input, ...recorded }),
 				world.transport,
 			);
 			expect(first.outputs.operationConfirmed).toBe(false);
 			expect(second).toMatchObject({
-				action: "adopt",
+				action,
 				physicalId: first.physicalId,
 				diagnostics: [],
 				outputs: { name, ready: true, operationConfirmed: true },
@@ -780,7 +791,7 @@ describe("the private network and firewall around a server", () => {
 		const outcome = await resolverFor(
 			DIGITALOCEAN_FIREWALL_PRODUCT_ID,
 		).reconcile(
-			request({ ...firewallRequest, imports: [firewallRequest.logicalId] }),
+			request({ ...firewallRequest, physicalId: FIREWALL_ID }),
 			world.transport,
 		);
 		expect(outcome.outputs.ready).toBe(false);
@@ -788,7 +799,7 @@ describe("the private network and firewall around a server", () => {
 			expect.stringContaining("inbound rules differ"),
 			expect.stringContaining("does not cover the tag hobo-server:api"),
 		]);
-		expect(sent(world)).toEqual(["GET /v2/firewalls"]);
+		expect(world.calls.map(({ method }) => method)).not.toContain("POST");
 	});
 
 	it.each([
@@ -860,7 +871,7 @@ describe("the private network and firewall around a server", () => {
 	it("reports a network in another region, and that it is the region default", async () => {
 		const world = digitaloceanWorld("vpcs hold net-1 as the default of sfo3");
 		const outcome = await resolverFor(DIGITALOCEAN_VPC_PRODUCT_ID).reconcile(
-			request({ ...networkRequest, imports: [networkRequest.logicalId] }),
+			request(networkRequest),
 			world.transport,
 		);
 		expect(outcome.outputs).toMatchObject({
