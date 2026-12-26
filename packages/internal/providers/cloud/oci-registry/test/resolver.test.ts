@@ -190,6 +190,33 @@ describe("release builds credential refusals", () => {
 });
 
 describe("converge: copy from a source registry", () => {
+	it.each([
+		[1024, 2],
+		[512, 1],
+	])(
+		"bounds concurrent blob reads at a %i byte budget",
+		async (maxBlobBytes, expected) => {
+			const fixture = image({ platform: "amd64", binary: false, size: 640 });
+			const w = world();
+			seedImage(w, SOURCE, "ci/app", fixture);
+			let active = 0;
+			let peak = 0;
+			const transport: HttpTransport = async (req) => {
+				if (req.method !== "GET" || !req.url.includes("/blobs/"))
+					return w.transport(req);
+				active++;
+				peak = Math.max(peak, active);
+				try {
+					return await w.transport(req);
+				} finally {
+					active--;
+				}
+			};
+			await resolverOf({ maxBlobBytes }).reconcile(request(fixture), transport);
+			expect(peak).toBe(expected);
+		},
+	);
+
 	it("uploads every blob, PUTs the manifest by digest, then the declared tag; digest unchanged", async () => {
 		const fixture = image({ platform: "amd64", binary: true });
 		const w = world();
@@ -287,6 +314,17 @@ describe("converge: copy from a source registry", () => {
 		const mounts = w.calls.filter(
 			(call) => call.method === "POST" && call.url.includes("mount="),
 		);
+		const exchanges = w.calls.filter(
+			({ url }) =>
+				url.startsWith(TARGET_REALM) &&
+				new URL(url).searchParams
+					.getAll("scope")
+					.includes("repository:team/build:pull") &&
+				new URL(url).searchParams
+					.getAll("scope")
+					.includes("repository:team/app:pull,push"),
+		);
+		expect(exchanges).toHaveLength(1);
 		// One mount per blob; the first may be re-sent once after a token exchange.
 		expect(
 			new Set(mounts.map((call) => new URL(call.url).searchParams.get("mount")))

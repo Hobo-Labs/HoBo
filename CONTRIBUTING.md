@@ -109,9 +109,11 @@ On POSIX systems with Node's `execve`, full verification routes Turbo's plain
 standard pretest build check. The launcher removes itself from the child PATH
 and delegates installs, commands with extra arguments, compound scripts and
 custom lifecycle hooks to pnpm. The launcher's source is a Turbo cache input.
-With at least four CPUs and 16 GiB of memory, the CLI test task runs four
-duration-balanced Vitest shards. Build-sensitive fixtures share a shard. Turbo
-records success only after every shard passes.
+With at least four CPUs and 16 GiB of memory, the CLI test task first runs
+the Vitest shard whose fixtures can rebuild workspace packages. Once that
+shard passes, four duration-balanced shards run in parallel. This keeps CLI
+readers from importing files during a Turbo restore. Turbo records success
+only after every shard passes.
 The shared Vitest configuration lets Node load compiled workspace JavaScript
 directly. Changes to the root config or its test home setup also select the
 Argo CD suite because it imports that rule. Vite still transforms source

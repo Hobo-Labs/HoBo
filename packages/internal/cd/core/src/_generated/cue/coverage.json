@@ -1,6 +1,6 @@
 {
-  "supported": 307,
-  "total": 371,
+  "supported": 309,
+  "total": 373,
   "definitions": [
     {
       "name": "Digest",
@@ -87,21 +87,33 @@
       "supported": true
     },
     {
+      "name": "SignedReleasePolicy",
+      "file": "artifacts.cue",
+      "line": 86,
+      "supported": true
+    },
+    {
+      "name": "SignedReleaseRule",
+      "file": "artifacts.cue",
+      "line": 97,
+      "supported": true
+    },
+    {
       "name": "ArtifactReasonCode",
       "file": "artifacts.cue",
-      "line": 87,
+      "line": 103,
       "supported": true
     },
     {
       "name": "ProvenanceReasonCode",
       "file": "artifacts.cue",
-      "line": 89,
+      "line": 105,
       "supported": true
     },
     {
       "name": "ReasonRecord",
       "file": "artifacts.cue",
-      "line": 91,
+      "line": 107,
       "supported": true
     },
     {
@@ -1507,39 +1519,39 @@
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "sources.cue:58:2"
+          "at": "sources.cue:57:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:63:2"
+          "at": "sources.cue:62:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:66:2"
+          "at": "sources.cue:65:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:73:2"
+          "at": "sources.cue:72:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:77:2"
+          "at": "sources.cue:76:2"
         }
       ]
     },
     {
       "name": "SourceBuildSource",
       "file": "sources.cue",
-      "line": 83,
+      "line": 82,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:94:2"
+          "at": "sources.cue:93:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:99:2"
+          "at": "sources.cue:98:2"
         },
         {
           "construct": "if-comprehension",
@@ -1553,27 +1565,27 @@
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "sources.cue:58:2",
+          "at": "sources.cue:57:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:63:2",
+          "at": "sources.cue:62:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:66:2",
+          "at": "sources.cue:65:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:73:2",
+          "at": "sources.cue:72:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:77:2",
+          "at": "sources.cue:76:2",
           "via": "#SourceSubscription"
         }
       ]
@@ -1581,43 +1593,43 @@
     {
       "name": "SourceArtifactRef",
       "file": "sources.cue",
-      "line": 105,
+      "line": 104,
       "supported": true
     },
     {
       "name": "SourceProvenanceRef",
       "file": "sources.cue",
-      "line": 115,
+      "line": 114,
       "supported": true
     },
     {
       "name": "SourceDiscoveredArtifact",
       "file": "sources.cue",
-      "line": 127,
+      "line": 126,
       "supported": true
     },
     {
       "name": "SubscriptionKind",
       "file": "sources.cue",
-      "line": 138,
+      "line": 137,
       "supported": true
     },
     {
       "name": "SelectionStrategy",
       "file": "sources.cue",
-      "line": 139,
+      "line": 138,
       "supported": true
     },
     {
       "name": "AssemblyRule",
       "file": "sources.cue",
-      "line": 140,
+      "line": 139,
       "supported": true
     },
     {
       "name": "SubscriptionRecord",
       "file": "sources.cue",
-      "line": 141,
+      "line": 140,
       "supported": false,
       "unsupported": [
         {
@@ -1632,27 +1644,27 @@
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "sources.cue:58:2",
+          "at": "sources.cue:57:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:63:2",
+          "at": "sources.cue:62:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:66:2",
+          "at": "sources.cue:65:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:73:2",
+          "at": "sources.cue:72:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:77:2",
+          "at": "sources.cue:76:2",
           "via": "#SourceSubscription"
         }
       ]
@@ -1660,17 +1672,17 @@
     {
       "name": "BuildSourceRecord",
       "file": "sources.cue",
-      "line": 142,
+      "line": 141,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:94:2",
+          "at": "sources.cue:93:2",
           "via": "#SourceBuildSource"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:99:2",
+          "at": "sources.cue:98:2",
           "via": "#SourceBuildSource"
         },
         {
@@ -1685,27 +1697,27 @@
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "sources.cue:58:2",
+          "at": "sources.cue:57:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:63:2",
+          "at": "sources.cue:62:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:66:2",
+          "at": "sources.cue:65:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:73:2",
+          "at": "sources.cue:72:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:77:2",
+          "at": "sources.cue:76:2",
           "via": "#SourceSubscription"
         }
       ]
@@ -1713,25 +1725,25 @@
     {
       "name": "DiscoveredArtifactRecord",
       "file": "sources.cue",
-      "line": 143,
+      "line": 142,
       "supported": true
     },
     {
       "name": "SourceReasonCode",
       "file": "sources.cue",
-      "line": 145,
+      "line": 144,
       "supported": true
     },
     {
       "name": "SourceReason",
       "file": "sources.cue",
-      "line": 147,
+      "line": 146,
       "supported": true
     },
     {
       "name": "SourceDiscoveryMeta",
       "file": "sources.cue",
-      "line": 157,
+      "line": 156,
       "supported": false,
       "unsupported": [
         {

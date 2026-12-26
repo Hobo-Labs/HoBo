@@ -57,6 +57,7 @@ export interface OfferCommandDeps {
 	readonly now?: () => number;
 	readonly env?: NodeJS.ProcessEnv;
 	readonly ownerAbsent?: boolean;
+	readonly loadManifest?: typeof loadProjectManifest;
 }
 
 type TrialCost =
@@ -66,10 +67,11 @@ type TrialCost =
 async function costAfterTrial(
 	projectDir: string,
 	offer: DeploymentOffer,
+	loadManifest: typeof loadProjectManifest,
 ): Promise<TrialCost> {
 	const manifest =
 		offer.guestLeases.length > 0 && !rentsServer(offer)
-			? await loadProjectManifest(projectDir).catch(() => null)
+			? await loadManifest(projectDir).catch(() => null)
 			: null;
 	if (manifest === null) return { ok: true, monthlyCost: undefined };
 	try {
@@ -565,7 +567,11 @@ export function createOfferCommand(
 				);
 				if (!compiled.ok) return compiled.refusal;
 				const { offer } = compiled;
-				const cost = await costAfterTrial(projectDir, offer);
+				const cost = await costAfterTrial(
+					projectDir,
+					offer,
+					deps.loadManifest ?? loadProjectManifest,
+				);
 				if (!cost.ok) return cost.refusal;
 				const { monthlyCost } = cost;
 				if (ownerAbsent) return unsignedPreview(offer, monthlyCost);

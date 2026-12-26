@@ -137,6 +137,7 @@ const MAX_TAGS = 64;
 const MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
 const MAX_DEPTH = 2;
 const MAX_UPLOAD_RESYNCS = 3;
+const MAX_CONCURRENT_BLOBS = 4;
 const MAX_MONOLITHIC_FALLBACK_BYTES = 64 * 1024 * 1024;
 const BLOB_UPLOADS_SEGMENT = "uploads";
 const GHCR_BLOB_UPLOAD_SEGMENT = "upload";
@@ -890,6 +891,32 @@ export function createOciRegistryResolvers(
 		return response;
 	}
 
+	async function ensureBlobs(
+		copy: Copy,
+		blobs: readonly Descriptor[],
+	): Promise<void> {
+		for (let index = 0; index < blobs.length; ) {
+			const batch: Descriptor[] = [];
+			let bytes = 0;
+			for (const blob of blobs.slice(index, index + MAX_CONCURRENT_BLOBS)) {
+				if (
+					batch.length &&
+					(bytes + blob.size > maxBlobBytes ||
+						batch.some((entry) => entry.digest === blob.digest))
+				)
+					break;
+				batch.push(blob);
+				bytes += blob.size;
+			}
+			index += batch.length;
+			const results = await Promise.allSettled(
+				batch.map((blob) => ensureBlob(copy, blob)),
+			);
+			for (const result of results)
+				if (result.status === "rejected") throw result.reason;
+		}
+	}
+
 	async function copyManifest(
 		copy: Copy,
 		digest: string,
@@ -910,7 +937,7 @@ export function createOciRegistryResolvers(
 		const parsed = parseManifest(loaded.text, loaded.mediaType);
 		for (const child of parsed.children)
 			await copyManifest(copy, child.digest, depth + 1);
-		for (const blob of parsed.blobs) await ensureBlob(copy, blob);
+		await ensureBlobs(copy, parsed.blobs);
 		copy.stats.blobsSkipped += parsed.skipped.length;
 		await putManifest(copy, digest, digest, loaded.bytes, parsed.mediaType);
 		copy.stats.manifestsPut++;

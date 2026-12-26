@@ -94,6 +94,12 @@ evidence and reject target selectors that the hosting authority cannot verify.
 `up --what-if` uses the same session selection as `up`, including an anonymous
 session when `--anonymous` or `--temporary` is selected.
 
+`createPlanCommand` accepts `previewLocalUp` for a host whose `up` runs the
+source Bindle on this computer. The plan then shows that preview, or the same
+refusal, and estimates costs from the source Bindle. When the preview returns
+`undefined`, or a host passes none, the plan places the resources in
+`hobo.bindle.json`, or in the compiled source when that file is absent.
+
 `hobo plan` estimates hosting costs when the project has a `hobo.costs.json` file
 beside its Bindle. `hobo up --what-if` does too when a deployment runtime is
 configured; the preview for the local Yard shows no costs.
@@ -247,6 +253,10 @@ Set. If the Camp lacks the original resource's physical ID, teardown exits with
 still records active resources after the Camp reports convergence. The owning
 Yard can complete teardown and record each destruction. A repeated `down` on
 an empty estate succeeds.
+
+## Organization catalogs
+
+When the runtime has `catalogs`, `hobo plan` applies the catalogs of the organizations that govern the project, using the signed-in account. It refuses a provider that `hobo up` would refuse, and shows the owner's reason. A resource that already runs stays on its provider unless an owner blocks that provider.
 
 ## Usage
 

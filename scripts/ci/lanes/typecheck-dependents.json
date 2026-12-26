@@ -1,0 +1,20 @@
+{
+  "id": "typecheck-dependents",
+  "name": "Type-check dependents",
+  "from": "scripts/ci/typecheck-dependents.mts",
+  "events": [
+    "merge_group"
+  ],
+  "turbo": true,
+  "seconds": 30,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 15,
+  "notes": "Decides whether a merge group breaks the type-check of a package that depends on what it changes. Type-checks the changed packages and their transitive dependents on the merged tree, with typecheck alone and no lint or tests. Runs beside pr-gate-validation so it reuses that lane's build. Cold on four cores: 28 s for every package."
+}

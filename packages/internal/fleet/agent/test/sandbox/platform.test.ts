@@ -25,6 +25,7 @@ function build(setup: HostSetup) {
 	const drivers = linuxCandidates(setup, {
 		log,
 		run: "/run/hobo-test",
+		workRoot: "/run/hobo-test/agent",
 		images: { rootfs: async () => rootfs },
 		makeCalls(binary, _stateRoot, flags): OciCalls {
 			made.push({ binary, flags });

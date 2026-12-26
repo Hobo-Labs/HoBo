@@ -101,21 +101,39 @@ async function registryFixture(fault = "") {
 	});
 	const file = { ...descriptor(document, manifestType), artifactType };
 	const exchanges: Exchange[] = [];
+	const layerUrls = new Set<string>();
+	let active = 0;
+	let peak = 0;
 	function image(architecture: string) {
 		const platform = { os: "linux", architecture };
 		const config = json(platform);
-		const data = `layer-${architecture}`;
+		const data = Array.from(
+			{ length: 5 },
+			(_, i) => `layer-${architecture}-${i}`,
+		);
 		const body = json({
 			schemaVersion: 2,
 			mediaType: manifestType,
 			config: descriptor(config, "application/vnd.oci.image.config.v1+json"),
-			layers: [descriptor(data, "application/vnd.oci.image.layer.v1.tar+gzip")],
+			layers: data.map((value) =>
+				descriptor(value, "application/vnd.oci.image.layer.v1.tar+gzip"),
+			),
 		});
 		exchanges.push(
 			{ url: `${OCI_BASE}/manifests/${digestOf(body)}`, response: body },
 			{ url: `${OCI_BASE}/blobs/${digestOf(config)}`, response: config },
-			{ url: `${OCI_BASE}/blobs/${digestOf(data)}`, response: data },
 		);
+		for (const value of data) {
+			const url = `${OCI_BASE}/blobs/${digestOf(value)}`;
+			layerUrls.add(url);
+			exchanges.push({
+				url,
+				response:
+					fault === "bad-layer" && value.endsWith("-1")
+						? "x".repeat(value.length)
+						: value,
+			});
+		}
 		return { ...descriptor(body, manifestType), platform };
 	}
 	const armImage = image("arm64");
@@ -215,7 +233,14 @@ async function registryFixture(fault = "") {
 				body,
 			};
 		}
-		return fixture.http(request);
+		if (!layerUrls.has(request.url)) return fixture.http(request);
+		active++;
+		peak = Math.max(peak, active);
+		try {
+			return await fixture.http(request);
+		} finally {
+			active--;
+		}
 	};
 	const driver = createOciDriver({ http });
 	const request = { source: "app", subscription: sub(), signal };
@@ -259,6 +284,11 @@ async function registryFixture(fault = "") {
 		file,
 		armImage,
 		amdImage,
+		layerReads: () => ({
+			active,
+			peak,
+			total: fixture.requests.filter((r) => layerUrls.has(r.url)).length,
+		}),
 		bytes,
 		ranges,
 		verifier,
@@ -405,7 +435,8 @@ describe("OCI driver", () => {
 	});
 	it("keeps image selection independent and refuses a platform without an exact match", async () => {
 		const h = await registryFixture();
-		expect(await h.resolve(arm)).toMatchObject({
+		const result = await h.resolve(arm);
+		expect(result).toMatchObject({
 			ok: true,
 			value: {
 				selection: arm,
@@ -416,6 +447,12 @@ describe("OCI driver", () => {
 				},
 			},
 		});
+		expect(h.layerReads()).toEqual({ active: 0, peak: 4, total: 5 });
+		expect(
+			result.ok && result.value.layers.map((layer) => layer.digest),
+		).toEqual(
+			Array.from({ length: 5 }, (_, i) => digestOf(`layer-arm64-${i}`)),
+		);
 		expect((await h.resolve({ ...arm, architecture: "s390x" })).ok).toBe(false);
 		expect(
 			h.fixture.requests.some(
@@ -424,6 +461,11 @@ describe("OCI driver", () => {
 					request.url.endsWith(h.amdImage.digest),
 			),
 		).toBe(false);
+	});
+	it("drains a corrupt image batch without requesting the next layer", async () => {
+		const h = await registryFixture("bad-layer");
+		expect((await h.resolve(arm)).ok).toBe(false);
+		expect(h.layerReads()).toEqual({ active: 0, peak: 4, total: 4 });
 	});
 	it("refuses ambiguous layers, unsupported media, failed publisher or corrupt bytes before delivery", async () => {
 		for (const fault of [

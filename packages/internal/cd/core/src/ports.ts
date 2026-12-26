@@ -1427,6 +1427,7 @@ export interface CdFactories {
 		d: CdBase & {
 			readonly artifacts: ArtifactVerifier;
 			readonly telemetry: TelemetrySink;
+			readonly signedReleases?: import("./provenance/signed-releases.js").SignedReleases;
 		},
 	): BuildLedger;
 	createTrustedPublisherVerifier(
@@ -1451,6 +1452,7 @@ export interface CdFactories {
 			readonly webhookSecrets: CredentialResolver;
 			readonly resolution?: import("./sources/resolution.js").SourceResolutionBindings;
 			readonly resolutionJitter?: boolean;
+			readonly signedReleases?: import("./provenance/signed-releases.js").SignedReleases;
 			readonly registrySources?: RegistrySources;
 			readonly webhookReceivers?: readonly import("./sources/webhooks/receivers.js").WebhookReceiver[];
 		},
@@ -1475,6 +1477,7 @@ export interface CdFactories {
 			>;
 			readonly artifacts: ArtifactStore;
 			readonly http: HttpTransport;
+			readonly signedReleases?: import("./provenance/signed-releases.js").SignedReleases;
 		},
 	): ArtifactVerifier;
 	createProvenanceVerifier(
