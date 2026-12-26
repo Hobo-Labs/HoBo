@@ -105,6 +105,7 @@
 		"@hobo/fleet-agent": "workspace:*",
 		"@hobo/fleet-authority": "workspace:*",
 		"@hobo/fleet-nats": "workspace:*",
+		"@hobo/fleet-signin": "workspace:*",
 		"@hobo/fleet-p2p": "workspace:*",
 		"@hobo/cd": "workspace:*",
 		"@hobo/ci": "workspace:*",
