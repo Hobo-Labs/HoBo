@@ -753,11 +753,16 @@ App Platform sibling component writes also serialize on the whole native parent
 using a shared SQLite CAS lock. A lost response retains that lock; clock expiry
 never unlocks an unknown native write.
 
-Hosted `hobo down` can be rerun at any time. A finished teardown returns the same
-result without a new quote, reservation or provider call. An unfinished one resumes
-its recorded operation: each delete is claimed in the mutation journal just before
-it is sent, so a rerun sends the ones that were never sent and never repeats one
-whose outcome is unknown.
+Hosted `hobo down` sends each teardown once. It first checks everything that can
+fail for every resource: destruction approvals, credentials, liabilities, routing
+configuration and route status. If a check fails, it deletes nothing and names the
+cause. Deletion then stops at the first error, so a database is never deleted after
+an uncertain application delete.
+
+A rerun never sends a teardown again. It only reads the provider. When a deletion
+is not confirmed, `down` lists that resource as unverified: delete it at the
+provider, then rerun `hobo down` to confirm. A finished teardown returns the same
+result without a new quote, reservation or provider call.
 
 `down` never reports `destroyed` while a version of the deployment still runs. After
 a failed upgrade was rolled back, it retires the restored version. That needs a
@@ -765,18 +770,24 @@ decommission template naming the restored artifact and its `sourceIncarnationId`
 without one, `down` refuses and names both.
 
 - **Kept resources.** `down` deletes a resource only when a durable receipt shows
-  that this deployment, or an earlier version of it, created it. Any other resource,
-  such as one pinned through `resourceIdentities`, is left running and listed as
-  `resource.Kept`. Its bill is not part of the settlement. When earlier artifacts or
-  receipts are missing, so that the origin cannot be traced, `down` refuses with
-  `HOBO_HOSTING_EVIDENCE_INVALID` and deletes nothing.
+  that this deployment, or an earlier version of it, created it. A resource that was
+  there before, pinned through `resourceIdentities`, is left running and listed as
+  `resource.Kept`. Its bill is not part of the settlement. If the application itself
+  or every resource would be kept, `down` deletes nothing and stays `needs-human`.
+  When an earlier artifact, receipt or transition record is missing and no pin
+  explains it, `down` refuses with `HOBO_HOSTING_EVIDENCE_INVALID`.
 - **Failed first install.** `hobo up` leaves a failed first install in place. With no
   earlier version to restore, `down` revokes the route when the routing adapter
-  supports it and deletes what the install created. It then stays `needs-human`: the budget reservation is held until its owner settles
-  it against the provider's final bill. If a deletion cannot be confirmed, the
-  resources are listed as unverified. Every data resource needs an entry in
-  `destructiveResourceApprovals` before the install starts; otherwise nothing is
-  deleted, and the install has to be removed at the provider.
+  supports it and deletes what the install created. It then stays `needs-human`: the
+  budget reservation is held until its owner settles it against the provider's final
+  bill. Every data resource needs an entry in `destructiveResourceApprovals` before
+  the install starts; otherwise the install has to be removed at the provider.
+- **Unknown routes.** A route counts as removed only when its adapter reports it
+  inactive. Otherwise it is listed as unverified. An adapter that remembers only the
+  routes of its own process cannot confirm a route from an earlier one, so check that
+  route at the provider.
+- **Blocked teardowns.** `resource.TeardownBlocked` gives the reason and the next
+  step. A blocked retirement needs a decommission template with a new transition ID.
 - **Refusals.** Missing or mismatched teardown configuration is reported with a
   code (`HOBO_HOSTING_UNKNOWN`, `HOBO_HOSTING_NOT_CONFIGURED` or
   `HOBO_HOSTING_EVIDENCE_INVALID`) and the step that fixes it, before any deletion.

@@ -157,16 +157,19 @@ type HostingPlan = Pick<HostingOperationRequest, "plan">;
 
 export interface HostingTeardownScope {
 	readonly kept: readonly string[];
+	readonly irremovable: boolean;
 	readonly firstInstall: boolean;
-	readonly installed: readonly string[];
 }
 
 export interface ResolverHostingTransitionProvider
 	extends HostingTransitionProvider {
-	continueTeardown(request: HostingOperationRequest): Promise<void>;
 	describeTeardown(
 		plan: HostingOperationRequest["plan"],
 	): Promise<HostingTeardownScope>;
+	checkTeardown(plan: HostingOperationRequest["plan"]): Promise<void>;
+	unconfirmedTeardown(
+		request: HostingOperationRequest,
+	): Promise<readonly string[]>;
 }
 
 const slots = new Map<string, CapabilitySlot>([
@@ -466,7 +469,18 @@ export function createResolverHostingTransitionProvider(
 			const previous = (
 				await transition(plan.tenantId, origin.sourceIncarnationId)
 			)?.plan;
-			if (previous?.deploymentId !== plan.deploymentId) return false;
+			if (!previous) {
+				if (
+					pinned ||
+					resourceIdentities.get(origin.sourcePlanId)?.has(node.name)
+				)
+					return false;
+				throw unprovenOrigin(
+					node.name,
+					`transition ${origin.sourceIncarnationId} is not recorded and no resource identity pins it as pre-existing`,
+				);
+			}
+			if (previous.deploymentId !== plan.deploymentId) return false;
 			if (previous.targetPlanId !== origin.sourcePlanId)
 				throw unprovenOrigin(
 					node.name,
@@ -799,10 +813,12 @@ export function createResolverHostingTransitionProvider(
 		request: HostingOperationRequest,
 		artifactId: string,
 		retiringOnly = false,
+		only?: string,
 	) {
 		const rows: ResourceLifecycleObservation[] = [];
 		const kept = await keptResources(request);
 		for (const node of artifact(artifactId).resources) {
+			if (only && node.name !== only) continue;
 			if (retiringOnly && (shared(request, node) || kept.has(node.name)))
 				continue;
 			const bound = await resource(
@@ -873,44 +889,13 @@ export function createResolverHostingTransitionProvider(
 			}
 		return rows;
 	}
-	async function attemptOnce(
-		request: HostingOperationRequest,
-		step: string,
-		action: (begin: () => Promise<void>) => Promise<void>,
-	) {
-		const journal = options.mutationJournal;
-		const { operationId, mutationResumes } = request.operation;
-		const mutationId = `hosting-teardown:${operationId}:${mutationResumes}:${step}`;
-		const requestDigest = `sha256:${createHash("sha256")
-			.update(JSON.stringify([request.plan.planDigest, mutationId]))
-			.digest("hex")}`;
-		const entry = { mutationId, requestDigest };
-		const prior = await journal.inspect?.(entry);
-		if (prior && prior.status !== "missing") return;
-		const attempt = { claim: "" };
-		const begin = async () => {
-			attempt.claim ||= (await journal.claim(entry)).status;
-			if (attempt.claim !== "claimed")
-				throw new Error("hosting teardown step was already attempted");
-		};
-		try {
-			await action(begin);
-			await begin();
-			await journal.acknowledge(mutationId, requestDigest);
-		} catch (error) {
-			if (attempt.claim === "claimed")
-				await journal.uncertain(mutationId, requestDigest);
-			else if (attempt.claim) return;
-			throw error;
-		}
-	}
-	async function deletableResources(
+	async function preparedDeletes(
 		request: HostingOperationRequest,
 		artifactId: string,
 	) {
 		const plan = artifact(artifactId);
 		const kept = await keptResources(request);
-		const nodes = [];
+		const deletes = [];
 		for (const name of [...plan.dependencyOrder].reverse()) {
 			const node = plan.resources.find((row) => row.name === name);
 			if (!node)
@@ -919,26 +904,20 @@ export function createResolverHostingTransitionProvider(
 				);
 			if (shared(request, node) || kept.has(name)) continue;
 			destructionAllowed(request, node);
-			nodes.push(node);
+			const bound = await resource(request, artifactId, node);
+			await verifyMutation(request, bound.binding, bound.resolver.providerId);
+			deletes.push({ node, bound });
 		}
-		return nodes;
+		return deletes;
 	}
 	async function deleteResources(
 		request: HostingOperationRequest,
-		artifactId: string,
+		deletes: Awaited<ReturnType<typeof preparedDeletes>>,
 	) {
-		for (const node of await deletableResources(request, artifactId))
-			await attemptOnce(request, `delete:${node.name}`, async (begin) => {
-				const bound = await resource(request, artifactId, node);
-				await verifyMutation(request, bound.binding, bound.resolver.providerId);
-				const transport = checkedTransport(request, async (call) => {
-					if (call.method !== "GET" && call.method !== "HEAD") await begin();
-					return bound.binding.transport(call);
-				});
-				await mutateResource(request, node, bound, () =>
-					bound.resolver.delete(bound.resolve, transport),
-				);
-			});
+		for (const { node, bound } of deletes)
+			await mutateResource(request, node, bound, () =>
+				bound.resolver.delete(bound.resolve, bound.transport),
+			);
 	}
 	async function verifyRouting(
 		request: HostingOperationRequest,
@@ -962,9 +941,34 @@ export function createResolverHostingTransitionProvider(
 	function configuredRouting(request: HostingOperationRequest) {
 		return routes.has(request.plan.deploymentId) ? routing(request) : undefined;
 	}
-	async function targetRouteActive(request: HostingOperationRequest) {
+	async function targetRouteInactive(request: HostingOperationRequest) {
+		try {
+			const plans = configuredRouting(request);
+			if (!plans) return true;
+			const status = await plans.port.status(plans.target.planId);
+			return (
+				status?.planId === plans.target.planId &&
+				!status.active &&
+				status.realized === "none"
+			);
+		} catch {
+			return false;
+		}
+	}
+	async function prepareInstallRemoval(request: HostingOperationRequest) {
 		const plans = configuredRouting(request);
-		return (await plans?.port.status(plans.target.planId))?.active === true;
+		const status = await plans?.port.status(plans.target.planId);
+		const revocable =
+			plans?.port.revoke &&
+			status &&
+			(status.active || status.realized !== "none")
+				? plans
+				: undefined;
+		if (revocable) await verifyRouting(request, revocable);
+		return {
+			revocable,
+			deletes: await preparedDeletes(request, request.plan.targetPlanId),
+		};
 	}
 	async function removeFirstInstall(request: HostingOperationRequest) {
 		const { plan } = request;
@@ -975,17 +979,13 @@ export function createResolverHostingTransitionProvider(
 			throw new Error(
 				"a failed first install is removed only when its owner asks for it",
 			);
-		const plans = configuredRouting(request);
-		await deletableResources(request, plan.targetPlanId);
-		if (plans?.port.revoke && (await targetRouteActive(request)))
-			await attemptOnce(request, "revoke-route", async (begin) => {
-				await verifyRouting(request, plans);
-				await begin();
-				const revoked = await plans.port.revoke?.(plans.target.planId);
-				if (!revoked?.ok)
-					throw new Error("routing adapter did not revoke the failed install");
-			});
-		await deleteResources(request, request.plan.targetPlanId);
+		const { revocable, deletes } = await prepareInstallRemoval(request);
+		if (revocable) {
+			const revoked = await revocable.port.revoke?.(revocable.target.planId);
+			if (!revoked?.ok)
+				throw new Error("routing adapter did not revoke the failed install");
+		}
+		await deleteResources(request, deletes);
 	}
 	function routing(request: HostingOperationRequest) {
 		const plans = routes.get(request.plan.deploymentId);
@@ -1073,7 +1073,7 @@ export function createResolverHostingTransitionProvider(
 		};
 	}
 
-	const provider: ResolverHostingTransitionProvider = {
+	return {
 		contractId: `hobo.hosting-resolver-execution/v2:${createHash("sha256")
 			.update(
 				canonicalHostingEvidence({
@@ -1196,22 +1196,17 @@ export function createResolverHostingTransitionProvider(
 					servingArtifact,
 					await observations(request, servingArtifact),
 				);
-				const applyRoute = async (begin?: () => Promise<void>) => {
-					await verifyRouting(request, plans);
-					await begin?.();
-					const result = await plans.port.apply(plan);
-					if (
-						result.planId !== plan.planId ||
-						result.provider !== plans.port.provider ||
-						result.realized !== "full"
-					)
-						throw new Error(
-							"routing adapter did not realize the exact approved plan",
-						);
-				};
-				if (action === Action.SHIFT) await applyRoute();
-				else {
-					await attemptOnce(request, "restore-route", applyRoute);
+				await verifyRouting(request, plans);
+				const result = await plans.port.apply(plan);
+				if (
+					result.planId !== plan.planId ||
+					result.provider !== plans.port.provider ||
+					result.realized !== "full"
+				)
+					throw new Error(
+						"routing adapter did not realize the exact approved plan",
+					);
+				if (action === Action.RESTORE) {
 					const status = await plans.port.status(plan.planId);
 					if (
 						status?.planId !== plan.planId ||
@@ -1224,10 +1219,16 @@ export function createResolverHostingTransitionProvider(
 						request.plan.sourcePlanId,
 						await observations(request, request.plan.sourcePlanId),
 					);
-					await deleteResources(request, request.plan.targetPlanId);
+					await deleteResources(
+						request,
+						await preparedDeletes(request, request.plan.targetPlanId),
+					);
 				}
 			} else if (action === Action.RETIRE) {
-				await deleteResources(request, request.plan.sourcePlanId);
+				await deleteResources(
+					request,
+					await preparedDeletes(request, request.plan.sourcePlanId),
+				);
 			} else
 				throw new Error(
 					"hosting observation actions cannot mutate provider state",
@@ -1249,10 +1250,10 @@ export function createResolverHostingTransitionProvider(
 					(action === Action.SETTLE && current?.restorationConfirmed === true);
 			const decommission = request.plan.intent === "decommission";
 			const removingInstall = restoring && firstInstall(request);
-			const cancelled =
+			const moving =
 				!decommission &&
-				current?.cancelRequested === true &&
 				[Action.PREPARE, Action.SHIFT, Action.VERIFY].includes(action);
+			const cancelled = moving && current?.cancelRequested === true;
 			const liability =
 				decommission || restoring || cancelled
 					? { liabilities: [], finalized: true }
@@ -1304,7 +1305,8 @@ export function createResolverHostingTransitionProvider(
 				targetRetired =
 					(await observations(request, request.plan.targetPlanId, true)).every(
 						(row) => row.status === "absent" && row.operationTerminal,
-					) && !(removingInstall && (await targetRouteActive(request)));
+					) &&
+					(!removingInstall || (await targetRouteInactive(request)));
 			if ((action === Action.SETTLE || restoring) && !removingInstall) {
 				const kept = await keptResources(request);
 				const resources = await billingResources(request);
@@ -1364,7 +1366,12 @@ export function createResolverHostingTransitionProvider(
 			const stopped =
 				ready || options.nowMs() >= request.operation.deadlineAtMs;
 			if (decommission) ready = sourceRetired;
-			if (removingInstall || cancelled) ready = false;
+			const unfitInstall =
+				moving &&
+				firstInstall(request) &&
+				(observed.healthyBackends < constraints.minimumHealthyBackends ||
+					observed.latencyMs > constraints.maximumLatencyMs);
+			if (removingInstall || cancelled || unfitInstall) ready = false;
 			const evidenceRef = `sha256:${createHash("sha256")
 				.update(
 					JSON.stringify({
@@ -1404,19 +1411,73 @@ export function createResolverHostingTransitionProvider(
 				destinationLiabilityFinalized: liability.finalized,
 			};
 		},
-		async continueTeardown(request) {
-			if (![Action.RESTORE, Action.RETIRE].includes(request.operation.action))
-				throw new Error("only a recorded teardown can be continued");
-			await provider.execute(request);
-		},
-		describeTeardown: async (plan) => ({
-			kept: [...(await keptResources({ plan }))],
-			firstInstall: firstInstall({ plan }),
-			installed:
+		async describeTeardown(plan) {
+			const kept = await keptResources({ plan });
+			const retiring =
 				plan.intent === "decommission"
-					? []
-					: artifact(plan.targetPlanId).resources.map((row) => row.name),
-		}),
+					? artifact(plan.sourcePlanId).resources
+					: undefined;
+			return {
+				kept: [...kept],
+				irremovable:
+					retiring !== undefined &&
+					(retiring.length === kept.size ||
+						retiring.some(
+							(node) =>
+								kept.has(node.name) &&
+								["compute", "service"].includes(node.port),
+						)),
+				firstInstall: firstInstall({ plan }),
+			};
+		},
+		async checkTeardown(plan) {
+			const decommission = plan.intent === "decommission";
+			if (!decommission && !firstInstall({ plan })) return;
+			const at = options.nowMs();
+			const request: HostingOperationRequest = {
+				plan,
+				operation: {
+					$typeName: "hobo.cloud.hosting.HostingTransitionOperation",
+					operationId: `${plan.transitionId}:teardown-check`,
+					operationDigest: "",
+					action: decommission ? Action.RETIRE : Action.RESTORE,
+					startedAtMs: at,
+					deadlineAtMs: at + plan.operationTimeoutMs,
+					observationAttempts: 0,
+					nextObservationAtMs: at,
+					mutationDispatched: false,
+					mutationResumes: 0,
+				},
+				reservationId: "",
+				fenceToken: options.context.fenceToken,
+				signal: AbortSignal.timeout(plan.operationTimeoutMs),
+			};
+			await operatingLiabilities(request, false, true);
+			if (decommission) await preparedDeletes(request, plan.sourcePlanId);
+			else await prepareInstallRemoval(request);
+		},
+		async unconfirmedTeardown(request) {
+			const { plan } = request;
+			const artifactId =
+				plan.intent === "decommission" ? plan.sourcePlanId : plan.targetPlanId;
+			const unconfirmed: string[] = [];
+			for (const { name } of artifact(artifactId).resources)
+				try {
+					const rows = await observations(request, artifactId, true, name);
+					if (
+						rows.some(
+							(row) => row.status !== "absent" || !row.operationTerminal,
+						)
+					)
+						unconfirmed.push(name);
+				} catch {
+					unconfirmed.push(name);
+				}
+			if (firstInstall(request) && !(await targetRouteInactive(request)))
+				unconfirmed.push(
+					routes.get(plan.deploymentId)?.target.planId ?? "route",
+				);
+			return unconfirmed;
+		},
 	};
-	return provider;
 }

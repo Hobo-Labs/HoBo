@@ -1266,6 +1266,18 @@ describe("hosting execution of an admitted deployment", () => {
 				"HOBO_HOSTING_NOT_CONFIGURED",
 			],
 			[
+				{
+					provider: {
+						...app.provider,
+						describeTeardown: async () => {
+							throw new Error("store unavailable");
+						},
+					},
+				},
+				"store unavailable",
+				"HOBO_HOSTING_EVIDENCE_INVALID",
+			],
+			[
 				{ budget: quoted },
 				"bounded cleanup quote",
 				"HOBO_HOSTING_EVIDENCE_INVALID",

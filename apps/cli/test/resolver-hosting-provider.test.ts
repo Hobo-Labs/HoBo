@@ -75,7 +75,11 @@ async function fixture(
 	const resources = new Set(["old-worker"]);
 	if (options.database) resources.add("customer-database");
 	const deleted = new Set<string>();
-	const route = { active: true, broken: false };
+	const route = {
+		active: true,
+		broken: false,
+		reported: undefined as "unknown" | "partial" | undefined,
+	};
 	const failingDeletes = new Set<string>();
 	const routingCalls: string[] = [];
 	let healthArtifact = "";
@@ -530,10 +534,12 @@ async function fixture(
 								},
 								status: async (planId: typeof targetRoute.planId) => {
 									if (route.broken) throw new Error("route status timed out");
+									if (route.reported === "unknown") return null;
 									return parseRoutingStatus({
 										planId,
-										active: route.active,
-										realized: route.active ? "full" : "none",
+										active: route.active && !route.reported,
+										realized:
+											route.reported ?? (route.active ? "full" : "none"),
 										notes: [],
 									});
 								},
@@ -595,6 +601,10 @@ async function fixture(
 		routingCalls,
 		route,
 		failingDeletes,
+		removeAtProvider: (name: string) => {
+			resources.delete(name);
+			deleted.add(name);
+		},
 		deletions: () =>
 			calls
 				.filter((call) => call.method === "DELETE")
@@ -1115,7 +1125,7 @@ describe("production resolver hosting execution", () => {
 		expect(fx.deletions()).toEqual(created);
 	});
 
-	it("finishes without a bill when every resource was there before the deployment", async () => {
+	it("never calls a deployment destroyed when its application was there before", async () => {
 		const fx = await fixture({
 			serving: "match",
 			plans: (source, target) => {
@@ -1138,11 +1148,35 @@ describe("production resolver hosting execution", () => {
 		});
 		await host.install();
 		expect(await host.down(host.retirementOf(host.move))).toMatchObject({
-			status: "destroyed",
-			progress: [{}, { type: "resource.Kept", resourceId: "app" }],
+			status: "needs-human",
+			progress: [
+				{},
+				{
+					type: "resource.Kept",
+					resourceId: "app",
+					detail: expect.stringContaining("delete it at its provider"),
+				},
+			],
 		});
+		expect(host.budget.row("hosting:tenant:retirement").status).toBe("missing");
 		expect(fx.deletions()).toEqual([]);
 		expect(fx.resources.has("old-worker")).toBe(true);
+	});
+
+	it("refuses a missing transition record unless the resource is pinned", async () => {
+		const fx = await fixture({ serving: "match" });
+		const retirement = { ...fx.request.plan, intent: "decommission" };
+		expect(await fx.provider.describeTeardown(retirement)).toMatchObject({
+			kept: ["app"],
+		});
+		const unpinned = createResolverHostingTransitionProvider({
+			...fx.defaults,
+			resourceIdentities: new Map(),
+		});
+		await expect(unpinned.describeTeardown(retirement)).rejects.toMatchObject({
+			code: "HOBO_HOSTING_EVIDENCE_INVALID",
+			message: expect.stringContaining("prior-creation is not recorded"),
+		});
 	});
 
 	it("deletes a resource that an earlier version of the deployment created", async () => {
@@ -1295,84 +1329,111 @@ describe("production resolver hosting execution", () => {
 		);
 		for (let run = 0; run < 2; run++) {
 			const state = await host.resume();
-			expect(state.operation?.action).toBe(HostingTransitionAction.RESTORE);
+			expect(state.operation?.action).toBe(HostingTransitionAction.PREPARE);
 			expect(state.cancelRequested).toBe(false);
 			clock += 20;
 		}
 		expect(fx.deletions()).toEqual([]);
 		expect(fx.routingCalls).toEqual([]);
+		clock += 10 * host.move.operationTimeoutMs;
 		const down = await host.down();
 		expect(fx.deletions(), JSON.stringify(down)).toEqual(created);
 		expect(fx.routingCalls).toEqual(["revoke:route:target"]);
 	});
 
-	it("sends only the deletes that were never sent when down is rerun", async () => {
-		let clock = 1000;
-		const approved = {
-			destructiveResourceApprovals: new Map([
-				["deploy", new Set(["database"])],
-			]),
-		};
-		const install = async (provider: Partial<ProviderOptions>) => {
-			const fx = await fixture({
-				serving: "wrong-health",
-				database: true,
-				nowMs: () => clock,
-				plans: nothingBefore,
-				provider,
-			});
-			const host = await supervised(fx);
-			await host.install();
-			const [database = "", app = ""] = [...fx.resources].filter((name) =>
-				name.startsWith("hobo-"),
-			);
-			return { fx, host, database, app };
-		};
-		const { fx, host, database, app } = await install(approved);
-		fx.route.broken = true;
-		expect(await host.down()).toMatchObject({ status: "needs-human" });
-		expect(fx.deletions()).toEqual([]);
-		fx.route.broken = false;
-		fx.failingDeletes.add(app);
-		clock += 20;
-		expect(await host.down()).toMatchObject({
-			status: "needs-human",
-			progress: expect.arrayContaining([
-				expect.objectContaining({ type: "resource.CleanupInterrupted" }),
-			]),
+	async function failedInstall(
+		nowMs: () => number,
+		provider: Partial<ProviderOptions> = {},
+	) {
+		const fx = await fixture({
+			serving: "wrong-health",
+			database: true,
+			nowMs,
+			plans: nothingBefore,
+			provider,
 		});
+		const host = await supervised(fx);
+		await host.install();
+		const [database = "", app = ""] = [...fx.resources].filter((name) =>
+			name.startsWith("hobo-"),
+		);
+		return { fx, host, database, app };
+	}
+	const approved = {
+		destructiveResourceApprovals: new Map([["deploy", new Set(["database"])]]),
+	};
+
+	it("never deletes the database after an uncertain application delete", async () => {
+		let clock = 1000;
+		const { fx, host, database, app } = await failedInstall(
+			() => clock,
+			approved,
+		);
+		fx.failingDeletes.add(app);
+		let down = await host.down();
 		const sent = fx.deletions();
 		expect(new Set(sent)).toEqual(new Set([app]));
-		for (let rerun = 0; rerun < 2; rerun++) {
+		for (let rerun = 0; rerun < 4; rerun++) {
 			clock += 20;
-			expect(await host.down()).toMatchObject({
+			down = await host.down();
+			expect(down).toMatchObject({
 				status: "needs-human",
 				unverifiedResources: ["app", "database"],
 			});
-			expect(fx.deletions()).toEqual([...sent, database]);
 		}
-
-		const refused = await install({});
-		await refused.host.down();
-		clock += 20;
-		expect(await refused.host.down()).toMatchObject({
-			status: "needs-human",
-			progress: expect.arrayContaining([
-				{
-					type: "resource.CleanupInterrupted",
-					detail: expect.stringContaining("retention policy approval"),
-				},
-			]),
+		expect(down.progress).toContainEqual({
+			type: "resource.TeardownBlocked",
+			detail: expect.stringMatching(/^BLOCKED: .*; fix the cause and rerun/u),
 		});
-		expect(refused.fx.deletions()).toEqual([]);
-		expect(refused.fx.routingCalls).toEqual([]);
+		expect(fx.deletions()).toEqual(sent);
+		fx.removeAtProvider(app);
+		fx.removeAtProvider(database);
+		const confirmed = await host.down();
+		expect(confirmed).not.toHaveProperty("unverifiedResources");
+		expect(confirmed.progress.at(-1)?.type).toBe("resource.BudgetHeld");
 	});
 
-	it("never revokes a route that belongs to another tenant", async () => {
+	it("sends nothing until every check of the teardown passes", async () => {
 		let clock = 1000;
+		const refused = await failedInstall(() => clock);
+		await expect(refused.host.down()).rejects.toMatchObject({
+			code: "HOBO_HOSTING_EVIDENCE_INVALID",
+			message: expect.stringContaining("retention policy approval"),
+		});
+		expect(refused.fx.routingCalls).toEqual([]);
+		expect(refused.fx.deletions()).toEqual([]);
+
+		const { fx, host, database, app } = await failedInstall(
+			() => clock,
+			approved,
+		);
+		fx.route.broken = true;
+		await expect(host.down()).rejects.toThrow("route status timed out");
+		expect(fx.deletions()).toEqual([]);
+		fx.route.broken = false;
+		clock += 10 * host.move.operationTimeoutMs;
+		await host.down();
+		expect(fx.deletions()).toEqual([app, database]);
+	});
+
+	it.each(["unknown", "partial"] as const)(
+		"lists a route with %s status as unverified",
+		async (reported) => {
+			const { fx, host } = await failedInstall(() => 1000, approved);
+			fx.route.reported = reported;
+			const down = await host.down();
+			expect(fx.deletions()).toHaveLength(2);
+			expect(down).toMatchObject({
+				status: "needs-human",
+				unverifiedResources: ["route:target"],
+			});
+			expect(JSON.stringify(down)).not.toContain("is deleted");
+		},
+	);
+
+	it("never revokes a route that belongs to another tenant", async () => {
 		const fx = await fixture({
 			serving: "wrong-health",
-			nowMs: () => clock,
 			plans: nothingBefore,
 		});
 		const configured = fx.defaults.routing.get("deploy");
@@ -1397,18 +1458,9 @@ describe("production resolver hosting execution", () => {
 			}),
 		});
 		await host.install();
-		await host.down();
-		expect(fx.routingCalls).toEqual([]);
-		clock += 20;
-		expect(await host.down()).toMatchObject({
-			status: "needs-human",
-			unverifiedResources: ["app"],
-			progress: expect.arrayContaining([
-				{
-					type: "resource.CleanupInterrupted",
-					detail: expect.stringContaining("missing or foreign"),
-				},
-			]),
+		await expect(host.down()).rejects.toMatchObject({
+			code: "HOBO_HOSTING_EVIDENCE_INVALID",
+			message: expect.stringContaining("missing or foreign"),
 		});
 		expect(fx.routingCalls).toEqual([]);
 		expect(fx.deletions()).toEqual([]);
@@ -1433,13 +1485,13 @@ describe("production resolver hosting execution", () => {
 		clock += host.move.operationTimeoutMs;
 		expect(await host.down()).toMatchObject({
 			status: "needs-human",
-			unverifiedResources: ["app"],
+			unverifiedResources: ["route:target"],
 			progress: [
 				{},
 				{
 					type: "resource.OutcomeUnverified",
-					resourceId: "app",
-					detail: expect.stringContaining("rerun `hobo down`"),
+					resourceId: "route:target",
+					detail: expect.stringContaining("rerun `hobo down` to confirm"),
 				},
 			],
 		});

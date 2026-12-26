@@ -13,7 +13,6 @@ import {
 	HostingTransitionPlanSchema,
 	type HostingTransitionState,
 	hashDeploymentPlan,
-	hostingAdapterContractDigest,
 } from "@hobo/control-plane";
 import { isJsonObject } from "./json.js";
 import type {
@@ -32,7 +31,7 @@ export interface ProductionHostingExecutionOptions
 		Partial<
 			Pick<
 				ResolverHostingTransitionProvider,
-				"describeTeardown" | "continueTeardown"
+				"describeTeardown" | "checkTeardown" | "unconfirmedTeardown"
 			>
 		>;
 	readonly templates: ReadonlyMap<string, HostingTransitionPlanInput>;
@@ -47,7 +46,14 @@ export interface ProductionHostingExecutionOptions
 export function createProductionHostingExecution(
 	options: ProductionHostingExecutionOptions,
 ) {
-	const coordinator = createHostingTransitionCoordinator(options);
+	const coordinator = createHostingTransitionCoordinator({
+		...options,
+		async authorize(request) {
+			if (request.reason === "restore" || request.reason === "retirement")
+				await checkTeardown(request.plan);
+			return options.authorize(request);
+		},
+	});
 	const maximumSteps = options.maximumStepsPerResume ?? 32;
 	if (
 		!Number.isSafeInteger(maximumSteps) ||
@@ -177,18 +183,39 @@ export function createProductionHostingExecution(
 			);
 		return financial.commitment;
 	}
+	async function orRefuse<T>(read: () => Promise<T>): Promise<T> {
+		try {
+			return await read();
+		} catch (error) {
+			if (error instanceof CliError) throw error;
+			throw new CliError(
+				`hosting teardown was refused: ${error instanceof Error ? error.message : String(error)}`,
+				1,
+				"HOBO_HOSTING_EVIDENCE_INVALID",
+				[
+					"Fix the cause, then rerun `hobo down`. If it cannot be fixed, delete the deployment's resources at their provider.",
+				],
+			);
+		}
+	}
+	async function checkTeardown(
+		plan: NonNullable<HostingTransitionState["plan"]>,
+	) {
+		await orRefuse(async () => options.provider.checkTeardown?.(plan));
+	}
 	async function teardownScope(
 		plan: HostingTransitionState["plan"],
 		settled: boolean,
-	): Promise<{ scope?: HostingTeardownScope; progress: DownProgress }> {
-		if (!plan || !options.provider.describeTeardown) return { progress: [] };
+	): Promise<{
+		scope?: HostingTeardownScope | undefined;
+		progress: DownProgress;
+	}> {
+		if (!plan) return { progress: [] };
+		const describe = async () => options.provider.describeTeardown?.(plan);
+		if (!settled) return { scope: await orRefuse(describe), progress: [] };
 		try {
-			return {
-				scope: await options.provider.describeTeardown(plan),
-				progress: [],
-			};
+			return { scope: await describe(), progress: [] };
 		} catch (error) {
-			if (!settled && error instanceof CliError) throw error;
 			return {
 				progress: [
 					{
@@ -205,121 +232,79 @@ export function createProductionHostingExecution(
 			? !scope.firstInstall
 			: Boolean(plan?.sourceIncarnationId || plan?.sourceLiabilities.length);
 	}
-	async function withinDeadline(
-		timeoutMs: number,
-		work: (signal: AbortSignal) => Promise<void>,
-	) {
-		const abort = new AbortController();
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		try {
-			await Promise.race([
-				work(abort.signal),
-				new Promise<never>((_resolve, reject) => {
-					timer = setTimeout(() => {
-						abort.abort();
-						reject(new Error("the cleanup deadline expired"));
-					}, timeoutMs);
-				}),
-			]);
-		} finally {
-			clearTimeout(timer);
-		}
-	}
-	async function sendUnattemptedDeletes(state: HostingTransitionState) {
-		const { plan, operation } = state;
-		const provider = options.provider;
-		const retiring = plan?.intent === "decommission";
+	async function unconfirmed({
+		plan,
+		operation,
+		reservationId,
+		sourceRetirementConfirmed,
+	}: HostingTransitionState) {
 		if (
-			!plan?.commitment ||
-			!provider.continueTeardown ||
+			!plan ||
 			!operation?.mutationDispatched ||
-			operation.action !==
-				(retiring
-					? HostingTransitionAction.RETIRE
-					: HostingTransitionAction.RESTORE) ||
-			state.phase === HostingTransitionPhase.BLOCKED ||
-			(retiring
-				? state.sourceRetirementConfirmed
-				: !state.cancelRequested || state.lastObservation?.targetRetired)
+			(plan.intent === "decommission"
+				? sourceRetirementConfirmed
+				: operation.action !== HostingTransitionAction.RESTORE)
 		)
-			return;
-		const at = options.nowMs();
-		const deadlineAtMs = Math.min(
-			at + plan.operationTimeoutMs,
-			...(retiring ? [plan.horizonEndMs, plan.commitment.validUntilMs] : []),
-		);
-		if (deadlineAtMs <= at)
-			throw new Error("the approved cleanup window has expired");
-		if (hostingAdapterContractDigest(provider) !== plan.adapterContractDigest)
-			throw new Error(
-				"the hosting configuration changed after this operation was approved",
-			);
-		const grant = await options.budget.lookup({
-			reservationId: state.reservationId,
-			tenantId: plan.tenantId,
-			commitmentHash: plan.commitment.commitmentHash,
-		});
-		if (
-			!["held", "uncertain"].includes(grant.status) ||
-			grant.reservedMicros < plan.commitment.reservedMicros ||
-			grant.executionDigest !== plan.planDigest ||
-			grant.financialPlanHash !== (plan.financialPlanHash || plan.planDigest)
-		)
-			throw new Error("the budget reservation no longer covers this cleanup");
-		const request = {
-			plan,
-			operation: { ...operation, deadlineAtMs },
-			reservationId: state.reservationId,
-			fenceToken: options.context.fenceToken,
-		};
-		const authorization = await options.authorize({
-			...request,
-			reason: retiring ? "retirement" : "restore",
-		});
-		if (!authorization.allowed)
-			throw new Error(authorization.reason ?? "policy refused the cleanup");
-		await withinDeadline(deadlineAtMs - at, async (signal) =>
-			provider.continueTeardown?.({ ...request, signal }),
+			return [];
+		return (
+			(await options.provider.unconfirmedTeardown?.({
+				plan,
+				operation,
+				reservationId,
+				fenceToken: options.context.fenceToken,
+				signal: AbortSignal.timeout(plan.operationTimeoutMs),
+			})) ?? []
 		);
 	}
-	async function continueCleanup(
+	function unverified(names: readonly string[], caution = ""): DownProgress {
+		return names.map((resourceId) => ({
+			type: "resource.OutcomeUnverified",
+			resourceId,
+			detail: `its deletion is not confirmed and \`hobo down\` does not send it again; ${caution}delete it at the provider if it still exists, then rerun \`hobo down\` to confirm`,
+		}));
+	}
+	function blocked(
 		state: HostingTransitionState,
-	): Promise<DownProgress> {
-		try {
-			await sendUnattemptedDeletes(state);
-			return [];
-		} catch (error) {
-			return [
-				{
-					type: "resource.CleanupInterrupted",
-					detail: `${error instanceof Error ? error.message : String(error)}; rerun \`hobo down\` to send the deletes that were never sent`,
-				},
-			];
-		}
+		removed = false,
+	): DownProgress {
+		if (state.phase !== HostingTransitionPhase.BLOCKED) return [];
+		const action = removed
+			? "nothing is left to delete, so no rerun is needed"
+			: state.plan?.intent === "decommission"
+				? "fix the cause, approve a decommission template with a new transition ID, then rerun `hobo down`"
+				: `fix the cause and rerun \`hobo down\`; if it stays blocked, delete what the deployment created at its provider and have the owner of budget reservation ${state.reservationId} settle it`;
+		return [
+			{
+				type: "resource.TeardownBlocked",
+				detail: `BLOCKED: ${state.blockedReason}; ${action}`,
+			},
+		];
 	}
 	async function retired(
 		deploymentId: string,
-		observed: HostingTransitionState,
-		interruption: DownProgress = [],
+		plan: HostingTransitionState["plan"],
+		observed?: HostingTransitionState,
 	): Promise<DownResult> {
-		const settled = observed.phase === HostingTransitionPhase.SETTLED;
-		const { scope, progress } = await teardownScope(observed.plan, settled);
+		const settled = observed?.phase === HostingTransitionPhase.SETTLED;
+		const { scope, progress } = await teardownScope(plan, settled);
+		const open = observed ? await unconfirmed(observed) : [];
 		return {
-			status: settled ? "destroyed" : "needs-human",
+			status: settled && !scope?.irremovable ? "destroyed" : "needs-human",
 			deploymentId,
 			destroyed: [],
+			...(open.length ? { unverifiedResources: open } : undefined),
 			progress: [
 				{
 					type: "hosting.DecommissionObserved",
-					detail: observed.blockedReason,
+					detail: observed ? observed.blockedReason : "nothing was deleted",
 				},
-				...(settled ? [] : interruption),
+				...(observed ? blocked(observed) : []),
+				...unverified(open),
 				...progress,
 				...(scope?.kept ?? []).map((resourceId) => ({
 					type: "resource.Kept",
 					resourceId,
-					detail:
-						"not deleted: there is no record that this deployment created it, so it keeps running and billing at its provider",
+					detail: `not deleted: there is no record that this deployment created it, so it keeps running and billing at its provider${scope?.irremovable ? "; the deployment cannot be retired while it is there, so delete it at its provider if it is no longer needed" : ""}`,
 				})),
 			],
 		};
@@ -327,50 +312,47 @@ export function createProductionHostingExecution(
 	async function cancelled(
 		deploymentId: string,
 		observed: HostingTransitionState,
-		interruption: DownProgress = [],
 	): Promise<DownResult> {
 		const finished =
 			observed.phase === HostingTransitionPhase.SETTLED &&
 			observed.compensationCleanupConfirmed;
-		const observation = {
-			type: "hosting.TransitionObserved",
-			detail: observed.blockedReason,
-		};
-		const result: DownResult = {
+		const removing =
+			!finished &&
+			observed.operation?.action === HostingTransitionAction.RESTORE &&
+			observed.operation.mutationDispatched;
+		const { scope } = removing
+			? await teardownScope(observed.plan, false)
+			: { scope: undefined };
+		const open = await unconfirmed(observed);
+		const removed =
+			options.provider.unconfirmedTeardown !== undefined &&
+			scope?.firstInstall === true &&
+			!open.length;
+		return {
 			status: finished ? "destroyed" : "needs-human",
 			deploymentId,
 			destroyed: [],
-			progress: [observation, ...interruption],
-		};
-		if (
-			finished ||
-			observed.operation?.action !== HostingTransitionAction.RESTORE
-		)
-			return result;
-		const { scope } = await teardownScope(observed.plan, false);
-		if (!scope?.firstInstall) return result;
-		if (observed.lastObservation?.targetRetired)
-			return {
-				...result,
-				progress: [
-					observation,
-					{
-						type: "resource.BudgetHeld",
-						detail: `everything the failed install created is deleted; budget reservation ${observed.reservationId} stays held until its owner settles it against the provider's final bill`,
-					},
-				],
-			};
-		return {
-			...result,
-			unverifiedResources: scope.installed,
+			...(open.length ? { unverifiedResources: open } : undefined),
 			progress: [
-				...result.progress,
-				...scope.installed.map((resourceId) => ({
-					type: "resource.OutcomeUnverified",
-					resourceId,
-					detail:
-						"deletion after the failed install is not confirmed; rerun `hobo down`, and if it still exists then, delete it and its route at the provider",
-				})),
+				{
+					type: "hosting.TransitionObserved",
+					detail: observed.blockedReason,
+				},
+				...blocked(observed, removed),
+				...(removed
+					? [
+							{
+								type: "resource.BudgetHeld",
+								detail: `everything the failed install created is deleted; budget reservation ${observed.reservationId} stays held until its owner settles it against the provider's final bill`,
+							},
+						]
+					: []),
+				...unverified(
+					open,
+					scope?.firstInstall
+						? ""
+						: "check that traffic is back on the earlier version, ",
+				),
 			],
 		};
 	}
@@ -432,13 +414,18 @@ export function createProductionHostingExecution(
 				priorRetirement?.transitionId &&
 				(await coordinator.load(priorRetirement.transitionId));
 			if (retiring) {
-				await teardownScope(
+				const { scope } = await teardownScope(
 					retiring.plan,
 					retiring.phase === HostingTransitionPhase.SETTLED,
 				);
-				const interruption = await continueCleanup(retiring);
+				if (
+					scope?.irremovable &&
+					!retiring.sourceRetirementConfirmed &&
+					!retiring.operation?.mutationDispatched
+				)
+					return retired(deploymentId, retiring.plan);
 				const observed = await resume(priorRetirement.transitionId ?? "");
-				return retired(deploymentId, observed, interruption);
+				return retired(deploymentId, observed.plan, observed);
 			}
 			let state = await coordinator.load(input.transitionId ?? "");
 			if (!state)
@@ -450,13 +437,19 @@ export function createProductionHostingExecution(
 						`Check \`hobo cd hosting-status ${deploymentId}\` in the Yard that ran \`hobo up\`, then rerun \`hobo down\` there.`,
 					],
 				);
-			let interruption: DownProgress = [];
 			if (state.phase !== HostingTransitionPhase.SETTLED) {
-				interruption = await continueCleanup(
-					await coordinator.cancel(
-						input.transitionId ?? "",
-						"operator requested hosting teardown",
-					),
+				if (
+					state.plan &&
+					state.operation &&
+					!(
+						state.operation.action === HostingTransitionAction.RESTORE &&
+						state.operation.mutationDispatched
+					)
+				)
+					await checkTeardown(state.plan);
+				await coordinator.cancel(
+					input.transitionId ?? "",
+					"operator requested hosting teardown",
 				);
 				state = await resume(input.transitionId ?? "");
 			}
@@ -570,12 +563,14 @@ export function createProductionHostingExecution(
 					financialPlanHash: "",
 					commitment: financial,
 				});
-				await teardownScope(approved, false);
+				const { scope } = await teardownScope(approved, false);
+				if (scope?.irremovable) return retired(deploymentId, approved);
+				await checkTeardown(approved);
 				await coordinator.propose(approved);
 				const observed = await resume(approved.transitionId);
-				return retired(deploymentId, observed);
+				return retired(deploymentId, observed.plan, observed);
 			}
-			return cancelled(deploymentId, state, interruption);
+			return cancelled(deploymentId, state);
 		},
 	};
 	return {
