@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { relayIf, relayRunsOn } from "../checks/lint-actions.ts";
+import { mergeQueueTimeoutMinutes } from "../ci/ci-lanes.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -266,8 +267,8 @@ function assertJobTimeout(
 	if (file === "hobo-ci.yml" && jobId === "validate") {
 		assert.equal(
 			raw,
-			"${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}",
-			`${label} must reserve five minutes for reporting within the 45-minute merge-queue deadline`,
+			`\${{ github.event_name == 'merge_group' && ${mergeQueueTimeoutMinutes() - 5} || github.event_name == 'pull_request' && 90 || 40 }}`,
+			`${label} must reserve five minutes for reporting within the merge queue's check timeout`,
 		);
 		return;
 	}

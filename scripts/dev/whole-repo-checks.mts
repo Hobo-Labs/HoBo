@@ -62,7 +62,7 @@ function readsPackages(
 export const WHOLE_REPO_CHECKS = new Map<string, readonly Part[]>(
 	Object.entries({
 		"source:guard": wholeTreeAgainstBase("source:guard"),
-		"tools:doctor": wholeTreeAgainstBase("tools:doctor"),
+		"tools:doctor": wholeTree("tools:doctor"),
 		"lint:boundaries": wholeTree("lint:boundaries"),
 		"fleet:vocabulary": wholeTree("fleet:vocabulary"),
 		"lint:test-deps": wholeTree("lint:test-deps"),

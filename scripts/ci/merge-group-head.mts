@@ -38,8 +38,8 @@ export type GateAnswer =
 	| Readonly<{ state: "unreadable"; why: string }>;
 
 export type HeadAnswer =
-	| Readonly<{ sha: string }>
-	| Readonly<{ sha?: undefined; why: string }>;
+	| Readonly<{ sha: string; parentLayer?: string | undefined }>
+	| Readonly<{ sha?: undefined; parentLayer?: undefined; why: string }>;
 
 const GATE_ADVICE = {
 	missing:
@@ -51,7 +51,11 @@ const GATE_ADVICE = {
 } satisfies Record<Exclude<GateState, "success">, string>;
 
 export type MergeResult = Readonly<{ tree: string; clean: boolean }>;
-export type MergeTree = (base: string, head: string) => MergeResult;
+export type MergeTree = (
+	base: string,
+	head: string,
+	mergeBase?: string,
+) => MergeResult;
 
 export type GroupHeadInput = Readonly<{
 	pull: number;
@@ -60,6 +64,8 @@ export type GroupHeadInput = Readonly<{
 	groupTree: string;
 	groupParents: readonly string[];
 	headAncestry: readonly string[];
+	baseTree: string;
+	parentLayer: string | undefined;
 	mergeTree: MergeTree;
 }>;
 
@@ -77,10 +83,32 @@ function builtFrom(input: GroupHeadInput): readonly string[] {
 	});
 }
 
+function appliesOnlyThisLayer(
+	input: GroupHeadInput,
+	parentLayer: string,
+): boolean {
+	const parentOntoBase = input.mergeTree(input.base, parentLayer);
+	if (!parentOntoBase.clean || parentOntoBase.tree !== input.baseTree)
+		return false;
+	const layer = input.mergeTree(input.base, input.head, parentLayer);
+	return layer.clean && layer.tree === input.groupTree;
+}
+
 export function checkGroupHead(input: GroupHeadInput): GroupHeadCheck {
 	const expected = input.mergeTree(input.base, input.head);
 	if (expected.clean && expected.tree === input.groupTree)
 		return { ok: true, tree: expected.tree, overlap: [] };
+	if (
+		input.parentLayer !== undefined &&
+		appliesOnlyThisLayer(input, input.parentLayer)
+	)
+		return {
+			ok: true,
+			tree: input.groupTree,
+			overlap: [
+				`the group applies PR #${input.pull}'s own diff on top of its parent layer ${input.parentLayer}, which the base already holds`,
+			],
+		};
 	const stale = builtFrom(input);
 	const merged = expected.clean
 		? `merges to tree ${expected.tree}`
@@ -89,10 +117,13 @@ export function checkGroupHead(input: GroupHeadInput): GroupHeadCheck {
 		stale.length > 0
 			? `The group was built from a stale PR-side commit: ${stale.join(" or ")}.`
 			: "The PR-side commit the group was built from could not be named.";
+	const advice = expected.clean
+		? `Queue the pull request again so GitHub rebuilds the group from ${input.head}.`
+		: "Queueing this head again fails the same way. Merge origin/main into the branch, resolve the conflict and push, then queue the pull request once its gate passes.";
 	return {
 		ok: false,
 		stale,
-		message: `Merge group tree ${input.groupTree} does not match PR #${input.pull}'s current head ${input.head}, which ${merged} on base ${input.base}. ${source} Queue the pull request again so GitHub rebuilds the group from ${input.head}.`,
+		message: `Merge group tree ${input.groupTree} does not match PR #${input.pull}'s current head ${input.head}, which ${merged} on base ${input.base}. ${source} ${advice}`,
 	};
 }
 
@@ -104,13 +135,14 @@ function git(cwd: string, args: readonly string[]): string {
 }
 
 export function gitMergeTree(cwd: string): MergeTree {
-	return (base, head) => {
+	return (base, head, mergeBase) => {
 		const result = spawnSync(
 			"git",
 			[
 				"merge-tree",
 				"--write-tree",
 				"--no-messages",
+				...(mergeBase === undefined ? [] : [`--merge-base=${mergeBase}`]),
 				"--end-of-options",
 				base,
 				head,
@@ -124,6 +156,17 @@ export function gitMergeTree(cwd: string): MergeTree {
 			);
 		return { tree, clean: result.status === 0 };
 	};
+}
+
+function isAncestor(cwd: string, ancestor: string, head: string): boolean {
+	return (
+		SHA.test(ancestor) &&
+		spawnSync(
+			"git",
+			["merge-base", "--is-ancestor", "--end-of-options", ancestor, head],
+			{ cwd },
+		).status === 0
+	);
 }
 
 function ensureCommit(cwd: string, sha: string): void {
@@ -182,6 +225,12 @@ export async function checkCheckout(
 			`--max-count=${STALE_HEAD_ANCESTRY}`,
 			head,
 		]).split("\n"),
+		baseTree: git(options.cwd, ["rev-parse", `${base}^{tree}`]),
+		parentLayer:
+			current.parentLayer !== undefined &&
+			isAncestor(options.cwd, current.parentLayer, head)
+				? current.parentLayer
+				: undefined,
 		mergeTree: gitMergeTree(options.cwd),
 	});
 	if (!checked.ok) return checked;
@@ -198,7 +247,10 @@ export async function checkCheckout(
 	for (const ancestor of ["refs/remotes/origin/main", entry.base]) {
 		if (ancestor !== base) run("merge-base", "--is-ancestor", ancestor, base);
 	}
-	return { ...checked, overlap: staleBase(run, base, head, group) };
+	return {
+		...checked,
+		overlap: [...checked.overlap, ...staleBase(run, base, head, group)],
+	};
 }
 
 export type GithubFetch = (
@@ -452,9 +504,14 @@ export function mergeGroupReads(
 				const sha = asText(asObject(body?.head)?.sha);
 				if (asNumber(body?.number) !== pull || !sha)
 					throw incomplete("GitHub gave no head commit");
-				return sha;
+				const target = asObject(body?.base);
+				const targetBranch = asText(target?.ref);
+				const parentLayer = asText(target?.sha);
+				return parentLayer && targetBranch && targetBranch !== "main"
+					? { sha, parentLayer }
+					: { sha };
 			});
-			return "why" in answer ? answer : { sha: answer.value };
+			return "why" in answer ? answer : answer.value;
 		},
 		readGate: async (head) => {
 			for (let settling = 1; ; settling += 1) {

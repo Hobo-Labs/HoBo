@@ -452,7 +452,7 @@ function lintAttestedSkips(
 const acceptanceDigest =
 	"34e2ca3e39c2b04ad8fa7965a980d1833505dc84673a492b439af11a7f2e06d2";
 const hostingEvidenceDigest =
-	"1e40cb3031992ee2fbb0fd211baece9a426fe4bf866648459009cd88a363d0ef";
+	"b3f4a522141c0b1c10daf53406d4f3616cde7eb26323f6f87e1d2165898094f6";
 const vercelEvidenceDigest =
 	"558ecc7bceeafd45706b5f14cc9e8570dca9fb671400e1183b903f5e97971b08";
 

@@ -16,6 +16,7 @@ import type {
 	StreamFilter,
 	Subscription,
 } from "@hobo/core";
+import { EVENTSTORE_LIMITS, journalPage } from "@hobo/core";
 import type {
 	BuildManifestRecord,
 	BuildSourceRecord,
@@ -145,27 +146,11 @@ export class MemoryEventStore implements DurableEventStore {
 		}
 	}
 
-	async *readAll(options: ReadAllOptions = {}): AsyncIterable<PositionedEvent> {
-		let yielded = 0;
-		for (const entry of this.all) {
-			if (options.after !== undefined && entry.position <= options.after)
-				continue;
-			if (options.tenant !== undefined && entry.event.tenant !== options.tenant)
-				continue;
-			if (
-				options.filter?.type !== undefined &&
-				entry.event.type !== options.filter.type
-			)
-				continue;
-			if (
-				options.filter?.streamId !== undefined &&
-				entry.event.streamId !== options.filter.streamId
-			)
-				continue;
-			if (options.limit !== undefined && yielded >= options.limit) return;
-			yielded += 1;
-			yield entry;
-		}
+	readAll(options?: ReadAllOptions) {
+		return journalPage(this.all, {
+			...options,
+			limit: options?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+		});
 	}
 
 	subscribe(

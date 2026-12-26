@@ -242,6 +242,11 @@ function decision(
 		];
 	if (facts.withdrawn)
 		return ["Held", "This release was withdrawn. Select an eligible release."];
+	if (target.rolloutStatus === "NOT_STARTED")
+		return [
+			"Held",
+			"The host stopped before it sent anything. Nothing changed. Propose a new plan.",
+		];
 	if (facts.state === "uncertain")
 		return ["Held", "Resolve the uncertain outcome before retrying."];
 	if (facts.state === "cancelled")

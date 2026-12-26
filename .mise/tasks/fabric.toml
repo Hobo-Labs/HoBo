@@ -10,7 +10,7 @@ run = "pnpm run pins:fetch ts-autocode"
 ["ci:check-wide"]
 run = [
   "pnpm run source:guard",
-  "pnpm run tools:doctor --base=${MERGE_GROUP_BASE_SHA:-}",
+  "pnpm run tools:doctor",
   "pnpm run lint:boundaries",
   "pnpm run fleet:vocabulary",
   "pnpm run lint:test-deps",
