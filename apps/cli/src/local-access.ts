@@ -7,7 +7,7 @@ import {
 	localAccessCredential,
 	type OpenOwnerSession,
 	readLocalAccess,
-	terminalSignIn,
+	terminalSignInFrom,
 } from "./local-containers.js";
 import { unappliedSecrets } from "./local-deployment.js";
 import {
@@ -56,7 +56,8 @@ export function openLocalAccess({
 	hoboHome,
 	id: deployment,
 	now = Date.now,
-	openSession = () => createOwnerStoreSessions({ signIn: terminalSignIn }),
+	openSession = () =>
+		createOwnerStoreSessions({ signIn: terminalSignInFrom(hoboHome) }),
 	ownerEntries,
 	origin,
 	projectDir,
