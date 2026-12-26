@@ -113,7 +113,7 @@ deadline; what was still pending is reported as `drain-deadline-exceeded` in
 
 | Path | Value |
 |---|---|
-| `/v1/cd/pipelines/{name}` | graph: per node `edges`, `camps` (current build + Set per Camp), `available` builds, and for placed nodes `placement`, `decisionId`, `qualified` |
+| `/v1/cd/pipelines/{name}` | graph: per node `edges`, `camps` (current build + Set per Camp), `available` builds, and for placed nodes `placement`, `decisionId`, `qualified`; `delivery` holds what an operator decides on: automatic-promotion `holds`, `candidates` with `lineage` (`ready`, `soaking`, `none`) and `remainingSoakMs`, lineage `exemptions` apart from promotions awaiting `approvals`, `moving` and the last five `finished` promotions with their reasons, and each Camp's `verifications` including re-runs; `proposals` lists the actions on this pipeline's application that agents proposed and nobody has decided |
 | `/v1/cd/builds/{id}` | Builds (id or alias) with a timeline across Camps: `recorded`, `promotion`, `qualified`, `approved`, `yanked`, `retired` |
 | `/v1/cd/promotions?camp=&limit=` | promotions (limit 1–1000, default 100) |
 | `/v1/cd/camps?set=&taint=&condition=` | inventory; `taint` = `NO_PLACE`/`NO_RUN`/key; `condition` = `READY`, `READY=false`, … |
@@ -179,6 +179,53 @@ review. Refresh a stale preview after any change to the target,
 predecessor, policy, approvals, generation or verification. An absent
 proposal reader blocks agent proposals. Ordinary reconciliation and
 non-agent clients without this reader retain the existing command path.
+
+## Delivery actions
+
+`createDeliveryActions` gives the CLI, MCP and the dashboard one set of typed
+commands (`data-models/delivery_actions.cue`). The composition exposes it as
+`cd.deliveryActions`.
+
+| Verb | Runs | Needs |
+|---|---|---|
+| `promote-origin` | `pipelines.promoteByOrigin`; selecting the automatic candidate again releases its hold | pipeline, node, origin, idempotency key |
+| `approve`, `reject` | the decision on a promotion or on a proposal | the id; `reject` also a reason |
+| `abort` | `promotions.abort` | promotion id, reason |
+| `retry-verification` | `verificationCommands.rerun` | verification id, reason, idempotency key |
+| `rollback` | `promotions.rollback` | Camp, reason, idempotency key, optional Set |
+
+An agent, or anyone acting for one, may only propose. `promote-origin` then
+starts a promotion that waits for approval. The other changes are journaled as
+`delivery.ActionProposed` in `cd-delivery-<proposal-id>`, and the same request
+returns the same proposal. A person who holds the grant for the proposed
+action approves it, which runs it as that person, or rejects it with a reason.
+Once a proposal is decided, the same request returns the recorded outcome: what
+it applied, why it was refused, or the reason it was rejected. A rollback
+proposal can no longer be approved once its Camp runs another build. The
+rollback checks the proposed build again while holding the Camp claim, so
+a deployment during approval leaves the new build in place. A rollback key
+that already ended returns `delivery-action-ended` when the Camp
+has changed since. An approved proposal that could not run yet, for example
+because its Camp is held, stays open: approve it again to finish it. An
+undecided proposal expires after
+`CD_DEFAULTS.approvalTtlMs`.
+
+A host with release roles checks each verb with `releaseVerbFor` and
+`roleAdmits`, the table release actions use:
+
+| Role | Delivery verbs |
+|---|---|
+| `approver` | `approve`, `reject` |
+| `executor` | `promote-origin`, `abort`, `retry-verification` |
+| `incident-operator` | `abort`, `rollback` |
+| `proposal-agent` | proposals, for an agent or anyone acting for one |
+| `reader` | none |
+
+A caller limited to some applications passes a `DeliveryScope`. An action on
+any other application's delivery, or from another tenant, returns
+`delivery-action-not-found` and journals nothing. `parseDeliveryAction` and
+`deliveryActionResponse` are the HTTP boundary: 200 when applied, 202 when
+proposed, and 403, 404 or 409 when refused.
 
 ## Typed failures (`SERVICE_FAILURES`)
 
@@ -318,3 +365,23 @@ a revision that later failed on the same destination, whichever release carried
 it. An earlier healthy revision takes its place. The view reads
 the HoBo journal only, so a revision changed directly at the provider does not
 appear in either field.
+
+## Observe a release
+
+Observation is off by default. To watch one release, pass `releaseObservation`
+to `createCdService`. Supply authorized, read-only `application`,
+`infrastructure` and `control` watches with the same binding and closed
+minute buckets. Set `cwd`, `camp`, the SRE `queueName` and a grant revocation
+signal (`revoked`). The service uses its own tenant and principal. Its store
+must support stream heads and atomic checkpoint and queue writes.
+
+After a successful store probe the running service starts at most one pass
+without holding up delivery. A failed pass retries on a later tick from the
+committed checkpoint. Readers must honor cancellation. A timed out reader
+keeps its slot until it settles. Revoke the grant to stop reads, then drain
+and restart with new authorized watches to change scope or omit the option
+to disable observation.
+
+Inspect the `release-observation` check separately from service readiness.
+Reading or completing a pass does not establish release health. The observer
+queues incident work without invoking inference or changing traffic.

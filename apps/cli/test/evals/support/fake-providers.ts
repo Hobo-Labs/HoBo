@@ -99,7 +99,12 @@ export function fakeVercel(staged?: { sha: string; bindingDigest: string }) {
 	const tokens = new Set<string>();
 	const deployments: string[] = [];
 	const projects = new Map<string, VercelProjectEnv[]>();
-	if (staged) projects.set("hobo-cd", []);
+	const issuingToTeam = new Set<string>();
+	const latest = new Map<string, { meta: Readonly<Record<string, string>> }>();
+	if (staged) {
+		projects.set("hobo-cd", []);
+		latest.set("hobo-cd", { meta: { hoboBuild: `hobo-cd-${staged.sha}` } });
+	}
 	const handle: ProviderHandler = async (request, response) => {
 		const url = new URL(request.url ?? "/", "https://api.vercel.com");
 		const method = request.method ?? "GET";
@@ -181,6 +186,12 @@ export function fakeVercel(staged?: { sha: string; bindingDigest: string }) {
 				? json(response, 200, {
 						id: `prj_${name}`,
 						name,
+						oidcTokenConfig: issuingToTeam.has(name)
+							? { enabled: true, issuerMode: "team" }
+							: { enabled: false },
+						latestDeployments: [latest.get(name)].filter(
+							(deployment) => deployment !== undefined,
+						),
 						...(production !== undefined
 							? { targets: { production: { id: production } } }
 							: undefined),
@@ -221,15 +232,20 @@ export function fakeVercel(staged?: { sha: string; bindingDigest: string }) {
 			return json(response, 201, {});
 		}
 		const patched = /^\/v9\/projects\/([^/]+)$/u.exec(url.pathname);
-		if (method === "PATCH" && patched !== null)
-			return projects.has(decodeURIComponent(patched[1] ?? ""))
-				? json(response, 200, {
-						oidcTokenConfig: { enabled: true, issuerMode: "team" },
-					})
-				: json(response, 404, { error: { code: "not_found" } });
+		if (method === "PATCH" && patched !== null) {
+			const name = decodeURIComponent(patched[1] ?? "").replace(/^prj_/u, "");
+			if (!projects.has(name))
+				return json(response, 404, { error: { code: "not_found" } });
+			issuingToTeam.add(name);
+			return json(response, 200, {
+				oidcTokenConfig: { enabled: true, issuerMode: "team" },
+			});
+		}
 		if (method === "POST" && /^\/v1[03]\/deployments$/u.test(url.pathname)) {
 			const id = `dpl_${randomUUID().replace(/-/gu, "")}`;
 			deployments.push(id);
+			const { name, meta = {} } = JSON.parse(body);
+			latest.set(String(name), { meta });
 			return json(response, 200, {
 				id,
 				url: `hobo-cd-${id.slice(4, 12)}.vercel.app`,
