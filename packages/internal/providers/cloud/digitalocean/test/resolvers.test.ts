@@ -37,6 +37,7 @@ import {
 	DIGITALOCEAN_MANAGED_MYSQL_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_VALKEY_PRODUCT_ID,
+	DIGITALOCEAN_NETWORK_PRODUCT_IDS,
 	DIGITALOCEAN_RESOLVED_PRODUCT_IDS,
 	DIGITALOCEAN_SPACES_PRODUCT_ID,
 	DIGITALOCEAN_UNRESOLVED_PRODUCT_IDS,
@@ -789,7 +790,10 @@ describe("the Functions resolver converges an action on its namespace host", () 
 describe("the registry covers exactly the products that can converge", () => {
 	it("registers a resolver for every resolved product id", () => {
 		const registry = digitaloceanResolverRegistry(options());
-		for (const productId of DIGITALOCEAN_RESOLVED_PRODUCT_IDS) {
+		for (const productId of [
+			...DIGITALOCEAN_RESOLVED_PRODUCT_IDS,
+			...DIGITALOCEAN_NETWORK_PRODUCT_IDS,
+		]) {
 			expect(registry.get(productId)?.productId).toBe(productId);
 		}
 	});

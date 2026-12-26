@@ -9,7 +9,9 @@ import type { PactWorld } from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	DIGITALOCEAN_BLOCK_STORAGE_PRODUCT_ID,
+	DIGITALOCEAN_FIREWALL_PRODUCT_ID,
 	DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
+	DIGITALOCEAN_VPC_PRODUCT_ID,
 	type DigitalOceanResolverOptions,
 	digitaloceanResolverRegistry,
 } from "../src/index.js";
@@ -675,5 +677,148 @@ describe("DOKS clusters", () => {
 			),
 		).resolves.toBeUndefined();
 		expect(world.calls.some((c) => c.method === "DELETE")).toBe(false);
+	});
+});
+
+const networkRequest = {
+	productId: DIGITALOCEAN_VPC_PRODUCT_ID,
+	logicalId: "net-1",
+	desired: { region: "nyc3", ipRange: "10.10.10.0/24" },
+} as const;
+
+const firewallRequest = {
+	productId: DIGITALOCEAN_FIREWALL_PRODUCT_ID,
+	logicalId: "fw-1",
+	desired: {
+		targetTag: "hobo-server:api",
+		outbound: [
+			{ protocol: "tcp", ports: "443", addresses: ["0.0.0.0/0", "::/0"] },
+		],
+	},
+} as const;
+
+const sent = (world: PactWorld) =>
+	world.calls.map((call) => `${call.method} ${call.path.split("?")[0]}`);
+
+describe("the private network and firewall around a server", () => {
+	it.each([
+		["vpcs", "net-1", networkRequest],
+		["firewalls", "fw-1", firewallRequest],
+	])(
+		"creates one of the %s and adopts it afterwards",
+		async (noun, name, input) => {
+			const world = digitaloceanWorld(`${noun} absent`, {
+				lifecycle: createdOnce({
+					create: `POST /v2/${noun}`,
+					list: `GET /v2/${noun}?page=1&per_page=200`,
+					afterCreate: `${noun} absent: list ${noun} after the ${name} create`,
+				}),
+			});
+			const resolver = resolverFor(input.productId);
+			const first = await resolver.reconcile(request(input), world.transport);
+			const second = await resolver.reconcile(request(input), world.transport);
+			expect(first.outputs.operationConfirmed).toBe(false);
+			expect(second).toMatchObject({
+				action: "adopt",
+				physicalId: first.physicalId,
+				diagnostics: [],
+				outputs: { name, ready: true, operationConfirmed: true },
+			});
+			expect(countOf(world, "POST", `/v2/${noun}`)).toBe(1);
+		},
+	);
+
+	it("has the tag in place before a firewall that allows nothing in", async () => {
+		const world = digitaloceanWorld("firewalls absent");
+		await resolverFor(DIGITALOCEAN_FIREWALL_PRODUCT_ID).reconcile(
+			request(firewallRequest),
+			world.transport,
+		);
+		expect(sent(world)).toEqual([
+			"GET /v2/firewalls",
+			"GET /v2/tags/hobo-server%3Aapi",
+			"POST /v2/tags",
+			"POST /v2/firewalls",
+		]);
+		expect(bodyOf(world, 3)).toMatchObject({
+			inbound_rules: [],
+			tags: ["hobo-server:api"],
+		});
+	});
+
+	it("does not create a tag that already exists", async () => {
+		const world = digitaloceanWorld("firewalls absent, server tag present");
+		await resolverFor(DIGITALOCEAN_FIREWALL_PRODUCT_ID).reconcile(
+			request(firewallRequest),
+			world.transport,
+		);
+		expect(sent(world)).not.toContain("POST /v2/tags");
+	});
+
+	it("does not call a firewall ready when it was opened or lost its tag", async () => {
+		const world = digitaloceanWorld(
+			"firewalls hold fw-1 opened to ssh and off the server tag",
+		);
+		const outcome = await resolverFor(
+			DIGITALOCEAN_FIREWALL_PRODUCT_ID,
+		).reconcile(request(firewallRequest), world.transport);
+		expect(outcome.outputs.ready).toBe(false);
+		expect(outcome.diagnostics).toEqual([
+			expect.stringContaining("inbound rules differ"),
+			expect.stringContaining("does not cover the tag hobo-server:api"),
+		]);
+		expect(sent(world)).toEqual(["GET /v2/firewalls"]);
+	});
+
+	it.each([
+		["no outbound rule", { targetTag: "hobo-server:api" }],
+		[
+			"an unreadable inbound rule",
+			{ ...firewallRequest.desired, inbound: [{ protocol: "tcp" }] },
+		],
+		["no usable tag", { ...firewallRequest.desired, targetTag: "a b" }],
+	])("sends nothing for a firewall with %s", async (_label, desired) => {
+		const calls: string[] = [];
+		const failure = await failureOf(async () => {
+			await resolverFor(DIGITALOCEAN_FIREWALL_PRODUCT_ID).reconcile(
+				request({ ...firewallRequest, desired }),
+				async (call) => {
+					calls.push(call.url);
+					return { status: 500, headers: {}, body: "" };
+				},
+			);
+		});
+		expect(failure.code).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
+		expect(calls).toEqual([]);
+	});
+
+	it("refuses a firewall whose rules the answer leaves out", async () => {
+		const failure = await failureOf(async () => {
+			await resolverFor(DIGITALOCEAN_FIREWALL_PRODUCT_ID).read(
+				request(firewallRequest),
+				async () => ({
+					status: 200,
+					headers: {},
+					body: JSON.stringify({
+						firewalls: [{ id: "fw", name: "fw-1", status: "succeeded" }],
+					}),
+				}),
+			);
+		});
+		expect(failure.code).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
+	});
+
+	it("reports a network in another region, and that it is the region default", async () => {
+		const world = digitaloceanWorld("vpcs hold net-1 as the default of sfo3");
+		const outcome = await resolverFor(DIGITALOCEAN_VPC_PRODUCT_ID).reconcile(
+			request(networkRequest),
+			world.transport,
+		);
+		expect(outcome.outputs).toMatchObject({
+			ready: false,
+			regionDefault: true,
+		});
+		expect(outcome.diagnostics.join(" ")).toContain("region sfo3");
+		expect(sent(world)).toEqual(["GET /v2/vpcs"]);
 	});
 });

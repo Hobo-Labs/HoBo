@@ -4917,6 +4917,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+      '@hobo/manifest-profiles':
+        specifier: workspace:*
+        version: link:../../../manifest/profiles
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction

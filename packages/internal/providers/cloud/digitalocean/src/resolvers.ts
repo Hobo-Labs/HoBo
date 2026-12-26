@@ -197,7 +197,15 @@ export const DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID = productIdOf(
 	"kubernetesCluster",
 );
 
-/** Every product this module resolves, id-sorted for a deterministic registry. */
+export const DIGITALOCEAN_VPC_PRODUCT_ID = "digitalocean.vpc/v1";
+export const DIGITALOCEAN_FIREWALL_PRODUCT_ID = "digitalocean.firewall/v1";
+
+export const DIGITALOCEAN_NETWORK_PRODUCT_IDS: readonly string[] =
+	Object.freeze([
+		DIGITALOCEAN_FIREWALL_PRODUCT_ID,
+		DIGITALOCEAN_VPC_PRODUCT_ID,
+	]);
+
 export const DIGITALOCEAN_RESOLVED_PRODUCT_IDS: readonly string[] =
 	Object.freeze(
 		[
@@ -280,7 +288,7 @@ export interface SpacesKeyPair {
 export const DEFAULT_MAX_LIST_PAGES = 20;
 
 /** Records per page requested from a collection endpoint. */
-const PAGE_SIZE = 200;
+export const PAGE_SIZE = 200;
 
 /**
  * A credential locator, using the same grammar core's `parseResolveRequest`
@@ -323,7 +331,7 @@ export function redactDigitalOceanText(text: string, limit = 400): string {
 // Small shared parsers
 // ---------------------------------------------------------------------------
 
-function optionalString(
+export function optionalString(
 	record: JsonObject | undefined,
 	key: string,
 ): string | undefined {
@@ -332,7 +340,7 @@ function optionalString(
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
-function optionalBoolean(
+export function optionalBoolean(
 	record: JsonObject | undefined,
 	key: string,
 ): boolean | undefined {
@@ -341,7 +349,7 @@ function optionalBoolean(
 	return isJsonBoolean(value) ? value : undefined;
 }
 
-function optionalInteger(
+export function optionalInteger(
 	record: JsonObject | undefined,
 	key: string,
 ): number | undefined {
@@ -468,7 +476,10 @@ function observedEnvMarkers(record: JsonObject): JsonObject {
 	return markers;
 }
 
-function nestedRecord(record: JsonObject | undefined, key: string): JsonObject {
+export function nestedRecord(
+	record: JsonObject | undefined,
+	key: string,
+): JsonObject {
 	if (record === undefined) return {};
 	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonObject(value) ? value : {};
@@ -495,7 +506,7 @@ function identityOf(record: JsonObject, label: string): string {
 // The wire
 // ---------------------------------------------------------------------------
 
-interface DigitalOceanCall {
+export interface DigitalOceanCall {
 	readonly method: TransportMethod;
 	/** Host-relative, with every dynamic segment already encoded. */
 	readonly path: string;
@@ -508,8 +519,8 @@ interface DigitalOceanCall {
  * legal-TypeScript security defect, and the token is in the header of every one
  * of these requests.
  */
-async function send(
-	context: DigitalOceanResolverContext,
+export async function send(
+	context: Pick<DigitalOceanResolverContext, "transport" | "token">,
 	call: DigitalOceanCall,
 ): Promise<TransportResponse> {
 	const body = call.json === undefined ? undefined : JSON.stringify(call.json);
@@ -597,7 +608,10 @@ function providerRejection(
 }
 
 /** A successful response as a record; any 4xx/5xx is a typed refusal. */
-function expectOk(response: TransportResponse, label: string): JsonObject {
+export function expectOk(
+	response: TransportResponse,
+	label: string,
+): JsonObject {
 	if (response.status >= 400) throw providerRejection(response, label);
 	return parseJsonRecord(response, label);
 }
@@ -607,7 +621,7 @@ function expectOk(response: TransportResponse, label: string): JsonObject {
 // ---------------------------------------------------------------------------
 
 /** Everything a resolver body needs, with the credential already resolved. */
-interface DigitalOceanResolverContext {
+export interface DigitalOceanResolverContext {
 	readonly request: ResolveRequest;
 	readonly transport: HttpTransport;
 	readonly token: string;
@@ -648,7 +662,7 @@ function settledAction(context: DigitalOceanResolverContext): ResolverAction {
 	return context.knownPhysicalId === undefined ? "adopt" : "noop";
 }
 
-function assertListPages(pages: number | undefined): number {
+export function assertListPages(pages: number | undefined): number {
 	if (pages === undefined) return DEFAULT_MAX_LIST_PAGES;
 	if (!Number.isSafeInteger(pages) || pages < 1 || pages > 500) {
 		throw new ResolverError(
@@ -666,8 +680,8 @@ function assertListPages(pages: number | undefined): number {
  * and a host that hands back nothing is missing, never "carry on
  * unauthenticated", which would surface at DigitalOcean as a confusing 401.
  */
-async function resolveToken(
-	request: ResolveRequest,
+export async function resolveToken(
+	request: Pick<ResolveRequest, "credentialRef">,
 	resolve: (ref: string) => Promise<string>,
 ): Promise<string> {
 	const ref = request.credentialRef;
@@ -1157,6 +1171,14 @@ const DROPLET_COLLECTION: Collection = Object.freeze({
 	nameOf: (record: JsonObject) => optionalString(record, "name"),
 });
 
+function dropletImage(record: JsonObject): string | undefined {
+	const image = nestedRecord(record, "image");
+	const id = optionalInteger(image, "id");
+	return (
+		optionalString(image, "slug") ?? (id === undefined ? undefined : String(id))
+	);
+}
+
 function dropletOutputs(record: JsonObject) {
 	const networks = nestedRecord(record, "networks");
 	const v4 = Array.isArray(networks.v4) ? networks.v4 : [];
@@ -1169,6 +1191,14 @@ function dropletOutputs(record: JsonObject) {
 	const region = nestedRecord(record, "region");
 	return {
 		...observedTagMarkers(record),
+		vcpus: optionalInteger(record, "vcpus"),
+		memoryMb: optionalInteger(record, "memory"),
+		diskGb: optionalInteger(record, "disk"),
+		image: dropletImage(record),
+		vpcUuid: optionalString(record, "vpc_uuid"),
+		tags: Array.isArray(record.tags)
+			? record.tags.filter(isJsonString).sort(compareCodeUnits)
+			: undefined,
 		ready: optionalString(record, "status") === "active",
 		operationConfirmed: optionalString(record, "status") === "active",
 		...(optionalString(record, "name") !== undefined
@@ -1225,6 +1255,28 @@ function dropletDiagnostics(
 	) {
 		diagnostics.push(
 			`droplet is size ${actualSize} but the request asks for ${wantedSize}; resizing a droplet requires a power-off, which this resolver will not do to a running machine on its own — action left for a human`,
+		);
+	}
+	const wantedImage = optionalString(context.desired, "image");
+	const actualImage = optionalString(nestedRecord(record, "image"), "slug");
+	if (
+		wantedImage !== undefined &&
+		actualImage !== undefined &&
+		wantedImage !== actualImage
+	) {
+		diagnostics.push(
+			`droplet runs image ${actualImage} but the request asks for ${wantedImage}; rebuilding a droplet destroys its disk, so the drift is reported for a human`,
+		);
+	}
+	const wantedVpc = optionalString(context.desired, "vpcUuid");
+	const actualVpc = optionalString(record, "vpc_uuid");
+	if (
+		wantedVpc !== undefined &&
+		actualVpc !== undefined &&
+		wantedVpc !== actualVpc
+	) {
+		diagnostics.push(
+			`droplet is in network ${actualVpc} but the request asks for ${wantedVpc}; this resolver never moves a droplet between networks, so the drift is reported for a human`,
 		);
 	}
 	return diagnostics;
@@ -2570,6 +2622,307 @@ const BLOCK_STORAGE_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 	},
 };
 
+const VPC_COLLECTION: Collection = Object.freeze({
+	path: "/v2/vpcs",
+	listKey: "vpcs",
+	itemKey: "vpc",
+	nameOf: (record: JsonObject) => optionalString(record, "name"),
+});
+
+function vpcOutcome(
+	context: DigitalOceanResolverContext,
+	action: ResolverAction,
+	record: JsonObject,
+): ResolveOutcome {
+	const region = optionalString(record, "region");
+	const ipRange = optionalString(record, "ip_range");
+	const diagnostics: string[] = [];
+	for (const [label, wanted, actual] of [
+		["region", optionalString(context.desired, "region"), region],
+		["address range", optionalString(context.desired, "ipRange"), ipRange],
+	] as const) {
+		if (wanted !== undefined && actual !== undefined && wanted !== actual) {
+			diagnostics.push(
+				`network has ${label} ${actual} but the request asks for ${wanted}; a network is never replaced, so the drift is reported for a human`,
+			);
+		}
+	}
+	return outcome(
+		action,
+		identityOf(record, `digitalocean vpc ${context.name}`),
+		{
+			ready: region !== undefined && ipRange !== undefined,
+			name: optionalString(record, "name"),
+			region,
+			ipRange,
+			regionDefault: optionalBoolean(record, "default"),
+		},
+		diagnostics,
+	);
+}
+
+const VPC_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
+	async read(context) {
+		const observed = await findByName(context, VPC_COLLECTION);
+		return observed === undefined
+			? undefined
+			: vpcOutcome(context, settledAction(context), observed);
+	},
+	async reconcile(context) {
+		const region = requiredRegion(context, DIGITALOCEAN_VPC_PRODUCT_ID);
+		const observed = await findByName(context, VPC_COLLECTION);
+		if (observed !== undefined)
+			return vpcOutcome(context, settledAction(context), observed);
+		const created = expectOk(
+			await send(context, {
+				method: "POST",
+				path: VPC_COLLECTION.path,
+				json: {
+					name: context.name,
+					region,
+					ip_range: optionalString(context.desired, "ipRange"),
+				},
+			}),
+			`digitalocean create vpc ${context.name}`,
+		);
+		return vpcOutcome(
+			context,
+			"create",
+			nestedRecord(created, VPC_COLLECTION.itemKey),
+		);
+	},
+	remove: (context) => removeNamed(context, VPC_COLLECTION),
+};
+
+const FIREWALL_COLLECTION: Collection = Object.freeze({
+	path: "/v2/firewalls",
+	listKey: "firewalls",
+	itemKey: "firewall",
+	nameOf: (record: JsonObject) => optionalString(record, "name"),
+});
+
+const FIREWALL_PROTOCOLS = Object.freeze(["tcp", "udp", "icmp"]);
+const FIREWALL_PORTS_PATTERN = /^(?:0|[1-9]\d{0,4}(?:-[1-9]\d{0,4})?)$/u;
+const TAG_NAME_PATTERN = /^[A-Za-z0-9:_-]{1,255}$/u;
+
+function firewallRefusal(detail: string): ResolverError {
+	return new ResolverError(
+		"RESOLVER_PRODUCT_UNSUPPORTED",
+		`${DIGITALOCEAN_FIREWALL_PRODUCT_ID}: ${detail}`,
+	);
+}
+
+function desiredFirewallRules(
+	context: DigitalOceanResolverContext,
+	direction: "inbound" | "outbound",
+): JsonObject[] | undefined {
+	const rules = context.desired[direction];
+	if (rules === undefined) return undefined;
+	if (!Array.isArray(rules))
+		throw firewallRefusal(`desired.${direction} must be a list of rules`);
+	return rules.map((rule) => {
+		const addresses =
+			isJsonObject(rule) && Array.isArray(rule.addresses) ? rule.addresses : [];
+		if (
+			!isJsonObject(rule) ||
+			!isJsonString(rule.protocol) ||
+			!FIREWALL_PROTOCOLS.includes(rule.protocol) ||
+			!isJsonString(rule.ports) ||
+			!FIREWALL_PORTS_PATTERN.test(rule.ports) ||
+			addresses.length === 0 ||
+			!addresses.every((address) => isJsonString(address) && address !== "")
+		)
+			throw firewallRefusal(
+				`every desired.${direction} rule needs a protocol (tcp, udp or icmp), ports ("443", "8000-9000", or "0" for all) and at least one address range`,
+			);
+		return {
+			protocol: rule.protocol,
+			ports: rule.ports,
+			action: "allow",
+			[direction === "inbound" ? "sources" : "destinations"]: { addresses },
+		};
+	});
+}
+
+function requiredTargetTag(context: DigitalOceanResolverContext): string {
+	const tag = optionalString(context.desired, "targetTag");
+	if (tag === undefined || !TAG_NAME_PATTERN.test(tag))
+		throw firewallRefusal(
+			"set desired.targetTag to the tag the protected servers carry; it may contain only letters, numbers, colons, dashes and underscores, up to 255 characters",
+		);
+	return tag;
+}
+
+function firewallGrants(
+	raw: JsonValue | undefined,
+	peerKey: "sources" | "destinations",
+): readonly string[] {
+	if (raw === null) return [];
+	const grants = new Set<string>();
+	const unreadable = () =>
+		new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"DigitalOcean returned a firewall rule that cannot be read, so what the firewall allows is unknown",
+		);
+	if (!Array.isArray(raw)) throw unreadable();
+	for (const rule of raw) {
+		if (!isJsonObject(rule)) throw unreadable();
+		const protocol = optionalString(rule, "protocol");
+		const statedPorts = optionalString(rule, "ports");
+		const ports = statedPorts === "all" ? "0" : statedPorts;
+		const peers = rule[peerKey];
+		if (protocol === undefined || ports === undefined || !isJsonObject(peers))
+			throw unreadable();
+		const action = optionalString(rule, "action") ?? "allow";
+		if (Object.values(peers).every((v) => !Array.isArray(v) || v.length === 0))
+			grants.add(`${action} ${protocol} ${ports} without peers`);
+		for (const [kind, values] of Object.entries(peers)) {
+			if (values === null) continue;
+			if (!Array.isArray(values)) throw unreadable();
+			for (const value of values)
+				grants.add(
+					`${action} ${protocol} ${ports} ${kind} ${stableJson(value)}`,
+				);
+		}
+	}
+	return [...grants].sort(compareCodeUnits);
+}
+
+function firewallOutcome(
+	context: DigitalOceanResolverContext,
+	action: ResolverAction,
+	record: JsonObject,
+): ResolveOutcome {
+	const diagnostics: string[] = [];
+	for (const { direction, peerKey, actualRules } of [
+		{
+			direction: "inbound",
+			peerKey: "sources",
+			actualRules: record.inbound_rules,
+		},
+		{
+			direction: "outbound",
+			peerKey: "destinations",
+			actualRules: record.outbound_rules,
+		},
+	] as const) {
+		const wanted = desiredFirewallRules(context, direction);
+		const actual = firewallGrants(actualRules, peerKey);
+		if (wanted === undefined && direction === "outbound") continue;
+		if (
+			stableJson([...firewallGrants(wanted ?? [], peerKey)]) !==
+			stableJson([...actual])
+		)
+			diagnostics.push(
+				`firewall ${direction} rules differ from the request; they are never rewritten here, so the drift is reported for a human`,
+			);
+	}
+	const tags = Array.isArray(record.tags)
+		? record.tags.filter(isJsonString).sort(compareCodeUnits)
+		: [];
+	const targetTag = optionalString(context.desired, "targetTag");
+	if (targetTag !== undefined && !tags.includes(targetTag))
+		diagnostics.push(
+			`firewall does not cover the tag ${targetTag}, so servers carrying it are not protected by it`,
+		);
+	const status = optionalString(record, "status");
+	if (status === "failed")
+		diagnostics.push("DigitalOcean reports that applying the firewall failed");
+	const pending = record.pending_changes;
+	return outcome(
+		action,
+		identityOf(record, `digitalocean firewall ${context.name}`),
+		{
+			ready:
+				status === "succeeded" &&
+				(!Array.isArray(pending) || pending.length === 0),
+			name: optionalString(record, "name"),
+			status,
+			tags,
+		},
+		diagnostics,
+	);
+}
+
+async function ensureTag(
+	context: DigitalOceanResolverContext,
+	tag: string,
+): Promise<void> {
+	const label = `digitalocean ensure tag ${tag}`;
+	const found = await send(context, {
+		method: "GET",
+		path: `/v2/tags/${encodeURIComponent(tag)}`,
+	});
+	const response = isNotFound(found)
+		? await send(context, {
+				method: "POST",
+				path: "/v2/tags",
+				json: { name: tag },
+			})
+		: found;
+	const record = nestedRecord(expectOk(response, label), "tag");
+	if (optionalString(record, "name") !== tag)
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			`${label}: DigitalOcean answered with a different tag name, so the firewall would not cover the requested tag`,
+		);
+}
+
+const FIREWALL_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
+	async read(context) {
+		const observed = await findByName(context, FIREWALL_COLLECTION);
+		return observed === undefined
+			? undefined
+			: firewallOutcome(context, settledAction(context), observed);
+	},
+	async reconcile(context) {
+		const targetTag = requiredTargetTag(context);
+		const inbound = desiredFirewallRules(context, "inbound") ?? [];
+		const outbound = desiredFirewallRules(context, "outbound");
+		if (outbound === undefined || outbound.length === 0)
+			throw firewallRefusal(
+				"the request states no outbound rule — set desired.outbound to the traffic the server may send; none is assumed",
+			);
+		const observed = await findByName(context, FIREWALL_COLLECTION);
+		if (observed !== undefined)
+			return firewallOutcome(context, settledAction(context), observed);
+		await ensureTag(context, targetTag);
+		const created = expectOk(
+			await send(context, {
+				method: "POST",
+				path: FIREWALL_COLLECTION.path,
+				json: {
+					name: context.name,
+					inbound_rules: inbound,
+					outbound_rules: outbound,
+					tags: [targetTag],
+				},
+			}),
+			`digitalocean create firewall ${context.name}`,
+		);
+		return firewallOutcome(
+			context,
+			"create",
+			nestedRecord(created, FIREWALL_COLLECTION.itemKey),
+		);
+	},
+	remove: (context) => removeNamed(context, FIREWALL_COLLECTION),
+};
+
+async function removeNamed(
+	context: DigitalOceanResolverContext,
+	collection: Collection,
+): Promise<void> {
+	const observed = await findByName(context, collection);
+	if (observed === undefined) return;
+	const label = `digitalocean delete ${collection.itemKey} ${context.name}`;
+	const response = await send(context, {
+		method: "DELETE",
+		path: `${collection.path}/${encodeURIComponent(identityOf(observed, label))}`,
+	});
+	if (!isNotFound(response)) expectOk(response, label);
+}
+
 // ---------------------------------------------------------------------------
 // DOKS clusters — /v2/kubernetes/clusters
 // ---------------------------------------------------------------------------
@@ -2952,6 +3305,8 @@ export function digitaloceanResolvers(
 			productId: DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 			...KUBERNETES_CLUSTER_SPEC,
 		},
+		{ productId: DIGITALOCEAN_VPC_PRODUCT_ID, ...VPC_SPEC },
+		{ productId: DIGITALOCEAN_FIREWALL_PRODUCT_ID, ...FIREWALL_SPEC },
 	];
 	return Object.freeze(
 		[...specs]
