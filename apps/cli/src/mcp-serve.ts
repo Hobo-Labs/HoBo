@@ -19,7 +19,6 @@ import {
 	saveOwnerSignInCache,
 	scopeForOwnerProject,
 	scopeRunVault,
-	secretStoreLocatorPath,
 	whichOnPath,
 } from "@hobo/ci";
 import { deploymentIdFor } from "@hobo/commands";
@@ -30,7 +29,6 @@ import {
 	type ObservationProjections,
 	scopeAuthorizesCapability,
 } from "@hobo/mcp";
-import { fileSettingsStore } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo-labs/core";
 import type { AgentVaultProxyDeps } from "./agent-vault-broker.js";
 import type { createBitwardenRelayHost } from "./bitwarden-host.js";
@@ -88,7 +86,11 @@ import {
 	OwnerDeviceFailure,
 	readOwnerSession,
 } from "./owner-device-failure.js";
-import { restoreDeviceStore, saveDeviceStore } from "./owner-device-store.js";
+import {
+	readOwnerLocator,
+	restoreDeviceStore,
+	saveDeviceStore,
+} from "./owner-device-store.js";
 import { ownerSecretsStatus } from "./owner-secrets-session.js";
 import {
 	createOwnerStoreSessions,
@@ -734,9 +736,7 @@ export function composeHoboMcp(options: {
 				assertCurrent();
 				const values =
 					sessionSettings.get(key) ??
-					(options.ephemeralOwner
-						? {}
-						: await fileSettingsStore(secretStoreLocatorPath(project)).read());
+					(options.ephemeralOwner ? {} : await readOwnerLocator(project));
 				assertCurrent();
 				return selectionRequiredScopes.has(key)
 					? Object.fromEntries(
@@ -754,9 +754,7 @@ export function composeHoboMcp(options: {
 					);
 				const previous =
 					sessionSettings.get(key) ??
-					(options.ephemeralOwner
-						? {}
-						: await fileSettingsStore(secretStoreLocatorPath(project)).read());
+					(options.ephemeralOwner ? {} : await readOwnerLocator(project));
 				assertCurrent();
 				const current = sessionSettings.get(key) ?? previous;
 				if (!sameOwnerSettings(current, values)) {
@@ -1228,29 +1226,32 @@ export function composeHoboMcp(options: {
 					revision === settings.selectionRevision()
 				);
 			};
+			const restoreSignal = signal
+				? AbortSignal.any([signal, settings.selectionSignal])
+				: settings.selectionSignal;
 			const configured = projection
-				? await fileSettingsStore(secretStoreLocatorPath(project)).read()
+				? await readOwnerSession(() => readOwnerLocator(project), restoreSignal)
 				: {};
+			if (
+				configured.HOBO_SECRET_STORE &&
+				configured.HOBO_SECRET_STORE !== "bitwarden"
+			)
+				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
 			if (!canRestore()) return false;
 			let vault = scopeRunVault(createTrustedVault());
 			let saved: ReturnType<typeof restoreDeviceStore>;
 			try {
-				saved = await readOwnerSession(
-					() => {
-						if (!canRestore())
-							throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
-						try {
-							return restoreDeviceStore(project, vault);
-						} catch (error) {
-							vault.clear();
-							vault = scopeRunVault(createTrustedVault());
-							throw error;
-						}
-					},
-					signal
-						? AbortSignal.any([signal, settings.selectionSignal])
-						: settings.selectionSignal,
-				);
+				saved = await readOwnerSession(() => {
+					if (!canRestore())
+						throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+					try {
+						return restoreDeviceStore(project, vault);
+					} catch (error) {
+						vault.clear();
+						vault = scopeRunVault(createTrustedVault());
+						throw error;
+					}
+				}, restoreSignal);
 				if (!canRestore())
 					throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
 				if (!saved) return false;
