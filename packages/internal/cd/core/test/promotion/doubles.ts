@@ -27,17 +27,23 @@ import {
 	PolicyBindingRecordSchema,
 	PolicyMode,
 	type ProvenanceRef,
+	type ReconcileObservationRecord,
 	type RolloutPlanRecord,
 	RolloutPlanRecordSchema,
 	RolloutStrategy,
 	type SetRecord,
 	SetRecordSchema,
+	type TaskDefinitionRecord,
 	type VerificationResultRecord,
 	VerificationResultRecordSchema,
 	VerificationVerdict,
 } from "../../src/_generated/cd_pb.js";
 import { deltaIdFor, diffResolvedSets } from "../../src/adapters/planning.js";
 import type {
+	ActionExecutor,
+	ActionProgress,
+	ActionRequest,
+	ActionTarget,
 	BuildId,
 	BuildLedger,
 	CampId,
@@ -270,6 +276,7 @@ export class FakePipelines implements PipelineController {
 		name: string,
 		nodes: PipelineNodeRecord[],
 		subject = BuildSubject.BINDLE,
+		tasks: TaskDefinitionRecord[] = [],
 	): void {
 		this.pipelines.set(
 			name,
@@ -278,6 +285,7 @@ export class FakePipelines implements PipelineController {
 				bindle: "acme/shop",
 				nodes,
 				subject,
+				tasks,
 			}),
 		);
 	}
@@ -393,8 +401,9 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 		if (!stored) throw new Error(`resolved-set-missing ${set.setId}`);
 		return stored.resolved;
 	}
-	async status() {
-		return undefined;
+	readonly observed = new Map<string, ReconcileObservationRecord>();
+	async status(campId: string) {
+		return this.observed.get(campId);
 	}
 	async *changes(): AsyncIterable<never> {}
 	async open(delta: DeltaRecord): Promise<Outcome<DeltaRecord>> {
@@ -780,6 +789,24 @@ export class FakeRunbooks implements RunbookExecutor {
 				],
 			};
 		return { ok: true as const, value: { steps: 1 } };
+	}
+}
+
+export class FakeActions implements ActionExecutor {
+	readonly requests: ActionRequest[] = [];
+	readonly supported = new Set<string>();
+	respond: (
+		request: ActionRequest,
+	) => Outcome<ActionProgress> | Promise<Outcome<ActionProgress>> = () => ({
+		ok: true,
+		value: { status: "succeeded" },
+	});
+	async supports({ action }: ActionTarget) {
+		return this.supported.has(action);
+	}
+	async execute(request: ActionRequest) {
+		this.requests.push(request);
+		return this.respond(request);
 	}
 }
 

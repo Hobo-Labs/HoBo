@@ -382,9 +382,8 @@ export type TtlShResourceSemantics = {
 
 export type ProviderSourceRef = {
 	readonly url: string;
-	readonly checkedAt: string;
+	readonly checkedAt?: string;
 	readonly note: string;
-	/** False when the URL could not be fetched and the fact rests on docs. */
 	readonly verified: boolean;
 };
 
@@ -399,7 +398,6 @@ export const TTL_SH_SOURCE_REFS: readonly ProviderSourceRef[] = [
 	},
 	{
 		url: "https://github.com/replicatedhq/ttl.sh",
-		checkedAt: TTL_SH_EVIDENCE_CHECKED_AT,
 		note: "deployment source for the registry, built on zot: anonymous, TTL supplied as the image tag, no public delete documented",
 		verified: false,
 	},
@@ -432,7 +430,9 @@ export function createTtlShResourceSemantics(
 		executorRef: TTL_SH_EXECUTOR_REF,
 		permissionProfileRef: TTL_SH_PERMISSION_PROFILE_REF,
 		trustEvidenceRef: TTL_SH_TRUST_EVIDENCE_REF,
-		sourceEvidenceRefs: TTL_SH_SOURCE_REFS.map((source) => source.url),
+		sourceEvidenceRefs: TTL_SH_SOURCE_REFS.filter(
+			(source) => source.verified,
+		).map((source) => source.url),
 		remediation: [
 			{
 				code: "LEASE_EXPIRED",
