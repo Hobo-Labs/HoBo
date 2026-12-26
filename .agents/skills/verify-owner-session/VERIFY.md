@@ -20,13 +20,21 @@ Use only a trusted checkout. The runner executes generated page code, TypeScript
 | RelayAccess | An owner-directed retry checks the saved relay token and policy. Changed scope or removed entries prevent writes. Pending values require approval after successful verification. A corrected account with no pending values requires no write. | One connected store, one installation and a Boolean for missing settings |
 | OwnerRecovery | Reuse-only cannot request credentials. Each host requires fresh approval. A missing, invalid, deleted, expired or revoked selection stops recovery. Only transient reads repeat. | Two hosts, three attempts per read, 144 states |
 | OwnerExchange | Each sequence-zero exchange makes at most three HTTP attempts. A second submission of the same ciphertext requires an initial transport failure followed by a refused lookup. Two refusals end that exchange. Later actions are sent once. | One packet, 24 states |
+| OwnerRecovery with write verification | After one approved write, a transient readback can retry without returning to the write step. | 68 additional states, 212 total including the 144 above |
 | OwnerHandoff | A reply can be recovered only by its current peer with the same body before expiry or a later packet. Resume rotates the ticket. One pending answer can be accepted once across resumes. | Three key epochs, one prompt, 27 states |
 | OwnerAppAccess | Discovery and identity errors support rechecking. Disabled device flow offers signed recovery immediately at issue or poll. Other configuration refusals allow identity rediscovery or signed recovery. A new request after the first requires an owner action. A device grant alone cannot authorize a write. Both signed identity and repository verification, an active session and explicit consent are required. | One approved project, five installation checks per grant, 1,322 distinct states |
 | PairedDelivery | A session check precedes dispatch. Uncertain dispatch ends the run. Production requires a qualified preview and successful completion requires matching build. A confirmed pre-dispatch refusal permits an explicit owner correction. | Two targets, 26 states including correction loops |
 
 The recovery and exchange models require eventual decisions under weak fairness. Each read, transport attempt and owner review must resolve. A user can leave review pending indefinitely. No progress guarantee applies during a permanent outage or an indefinitely paused delivery.
 
-The model checks include 36 weakened guards with expected invariant violations. Sixteen additional reachability witnesses exercise both success and refusal paths, including a successful last attempt after restart, late revocation, ticket recovery after an answer, double denial and ambiguous production dispatch.
+The table and test totals describe the original grant checks. Run the checker for current counts. Registration
+discovery distinguishes hidden Apps, access refusals, mismatched homepages,
+conflicting identities, temporary outages and unclassified responses. Each
+returns to discovery after correction. The UnverifiedDiscovery invariant
+excludes an accepted hint, signed authority and save consent throughout
+these steps. Three reachability checks exercise registration, visibility
+and homepage repair. A mutation that trusts a mismatched homepage must fail.
+A stored App ID and key can instead enter signed verification directly.
 
 The Z3 checks cover the retry budget for arbitrary positive limits, monotone revision fences, atomic replacement after complete writes, fixed expiry on resume, nonce separation by sequence and direction, and the 32-bit nonce suffix bound. Six satisfiable controls exercise a possible retry and unsafe alternatives.
 

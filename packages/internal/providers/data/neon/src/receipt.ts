@@ -27,6 +27,7 @@ import type {
 	NeonProvisionReceipt as NeonProvisionReceiptWire,
 	NeonReceiptEndpoints as NeonReceiptEndpointsWire,
 } from "./_generated/provider_neon_pb.js";
+import { parseNeonIdentity } from "./api.js";
 import type { NeonClaimableDatabase, NeonClaimState } from "./driver.js";
 import { NeonProviderError } from "./errors.js";
 import type { DomainView, WireFields } from "./wire.js";
@@ -67,7 +68,7 @@ export type NeonReceiptClaimSummary = DomainView<
 export type NeonProvisionReceipt = DomainView<
 	NeonProvisionReceiptWire,
 	{
-		schemaVersion: "hobo.provider-neon.receipt/v2";
+		schemaVersion: "hobo.provider-neon.receipt/v3";
 		credentialRef?: string;
 		directCredentialRef?: string;
 		expiresAtMs: number;
@@ -87,7 +88,6 @@ export type NeonProviderFact = DomainView<
 			| "provider.neon.database.provisioned"
 			| "provider.neon.database.adopted"
 			| "provider.neon.database.observed"
-			| "provider.neon.claim.pending-rotation"
 			| "provider.neon.claim.completed"
 			| "provider.neon.lease.expired";
 		occurredAtMs: number;
@@ -108,7 +108,6 @@ export const NEON_BINDING_PROFILE_REFS = [
 
 export const NEON_MIGRATION_PROFILE_REFS = [
 	"migration.postgres.pg-dump/v1",
-	"migration.postgres.logical-copy/v1",
 ] as const;
 
 /** Shapes that must never appear in a serialized output. */
@@ -119,9 +118,13 @@ const FORBIDDEN: readonly {
 	{
 		name: "native-capability-id",
 		pattern:
-			/"(?:databaseId|database_id|neonProjectId|neon_project_id)"\s*:\s*"[^"]+"/u,
+			/"(?:projectId|project_id|identityAssertion|identity_assertion)"\s*:\s*"[^"]+"/u,
 	},
-	{ name: "claim-capability-url", pattern: /https:\/\/neon\.new\/claim\//u },
+	{
+		name: "claim-capability-url",
+		pattern: /https:\/\/claimable\.neon\.tech\/claim/u,
+	},
+	{ name: "json-web-token", pattern: /\beyJ[A-Za-z0-9_-]{5,}\./u },
 	{ name: "postgres-uri", pattern: /postgres(?:ql)?:\/\//iu },
 	{ name: "bearer-token", pattern: /Bearer\s+\S+/iu },
 	{
@@ -202,23 +205,9 @@ async function sealIdentity(
 		);
 		const resourceRef = await claimableResourceRef(options.scope, request);
 		const opaquePhysicalId = await claimablePublicResourceId(
-			record.databaseId,
+			record.identity.expose(),
 			operationKey,
 		);
-		const nativeIdentity = await depositSecret(
-			options.custody,
-			record.databaseId,
-			{
-				providerId: record.providerId,
-				resourceRef,
-				purpose: "native-resource-id",
-			},
-		);
-		const claim = await depositSecret(options.custody, record.claim.claimUrl, {
-			providerId: record.providerId,
-			resourceRef,
-			purpose: "claim-url",
-		});
 		const endpoint = await depositSecret(
 			options.custody,
 			JSON.stringify(record.endpoints),
@@ -235,7 +224,7 @@ async function sealIdentity(
 					purpose: "capability-binding",
 				})
 			: undefined;
-		const project = await depositSecret(options.custody, record.neonProjectId, {
+		const project = await depositSecret(options.custody, record.projectId, {
 			providerId: record.providerId,
 			resourceRef: `${resourceRef}/project`,
 			purpose: "native-resource-id",
@@ -243,8 +232,7 @@ async function sealIdentity(
 		return {
 			resourceRef,
 			opaquePhysicalId,
-			nativeIdentityRef: nativeIdentity.ref,
-			claimRef: claim.ref,
+			nativeIdentityRef: publicCredentialRef(record.identity.ref),
 			endpointRef: endpoint.ref,
 			nativeProjectRef: project.ref,
 			...(binding ? { bindingRef: binding.ref } : undefined),
@@ -271,9 +259,8 @@ function normalizedCapabilityText(value: string): string {
 function assertPublicIdentity(value: JsonValue, record: NeonClaimableDatabase) {
 	const serialized = normalizedCapabilityText(JSON.stringify(value));
 	for (const hidden of [
-		record.databaseId,
-		record.neonProjectId,
-		record.claim.claimUrl,
+		record.projectId,
+		parseNeonIdentity(record.identity.expose()).identityAssertion,
 	]) {
 		if (!hidden || serialized.includes(normalizedCapabilityText(hidden)))
 			throw new NeonProviderError(
@@ -301,7 +288,7 @@ export async function toProvisionReceipt(
 ): Promise<NeonProvisionReceipt> {
 	const identity = await sealIdentity(record, options);
 	const receipt: NeonProvisionReceipt = {
-		schemaVersion: "hobo.provider-neon.receipt/v2",
+		schemaVersion: "hobo.provider-neon.receipt/v3",
 		definitionId: record.definitionId,
 		providerId: record.providerId,
 		resourceRef: identity.resourceRef,
@@ -327,7 +314,6 @@ export async function toProvisionReceipt(
 			state: record.claim.state,
 			boundary: record.claim.boundary,
 			atomicity: record.claim.atomicity,
-			claimRef: identity.claimRef,
 			blockingActionIds: record.claim.actions
 				.filter((action) => action.blocking && !action.completed)
 				.map((action) => action.id),
@@ -365,15 +351,6 @@ export async function toProviderFacts(
 			},
 		},
 	];
-	if (record.claim.state === "claimed-pending-rotation")
-		facts.push({
-			...base,
-			kind: "provider.neon.claim.pending-rotation",
-			detail: {
-				reason:
-					"the pre-claim credential remains live until the owner rotates it",
-			},
-		});
 	if (record.claim.state === "complete")
 		facts.push({ ...base, kind: "provider.neon.claim.completed", detail: {} });
 	if (record.claim.state === "expired")
