@@ -262,7 +262,7 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations and workspaces. It listens on `127.0.0.1:8792` unless
+manage their organizations, members and workspaces. It listens on `127.0.0.1:8792` unless
 you pass `--host` and `--port`. Put a TLS proxy that keeps the `Host` header in
 front of it. It serves none of the routes of `hobo serve control`.
 
@@ -599,6 +599,24 @@ a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 component host from the deployment, so both show the same label. The MCP
 server runs the same commands, so its tools label a project the same way.
 
+## The definition `plan` and `up` use
+
+On this computer both use the source Bindle, because `up` has to run its code
+and `hobo.bindle.json` holds none. `plan` shows the same preview as
+`up --what-if`, plus costs, and lists the resources in `data.resources`:
+
+| Files in the project | `plan` and `up` |
+| --- | --- |
+| Source only, or both and they agree | Use the source. |
+| Both, and they differ | Use the source and say that `hobo.bindle.json` does not match it. |
+| `hobo.bindle.json` only | Refuse with `HOBO_UP_NO_BINDLE`. Add `src/bindle.ts` to continue. |
+
+The cost after a trial that `hobo offer` quotes follows the same rule. A budget
+policy in either file still stops a local `up`. For a cloud Yard, both
+commands use `hobo.bindle.json` when it is present and compile the source when
+it is not. With a remote broker selected, `plan` reads that file in the same way
+and does not know where the broker will run the Bindle.
+
 ## Command session enforcement
 
 The installed `hobo` launcher defaults to `HOBO_SESSION_MODE=required`.
@@ -856,6 +874,56 @@ A move to another provider counts as a deployment. A teardown or a restored
 deployment is never limited or billed.
 `hostedCiPlan(billing)` gives the CI hooks the same plan and store. Without
 `billing` nothing is metered or limited. HoBo ships no plans or prices.
+
+### Run a metered host
+
+`hobo serve hosting [--port 8792] [--host 127.0.0.1] [--home <path>]` starts
+`createProductionYardRuntime` with billing and keeps its state in
+`<home>/hosting`. It reads these entries from the CD owner store once, at start.
+Restart it after you change one.
+
+| Entry | Value |
+| --- | --- |
+| `HOBO_HOSTING_HOST` | The host's settings, below |
+| `HOBO_HOSTING_PLAN_TOKEN` | Bearer token of the CI plan endpoint: 32 random bytes, base64url. The relay holds the same value |
+| `HOBO_HOSTING_TLS_KEY`, `HOBO_HOSTING_TLS_CERT` | PEM key and certificate for the origin's name |
+| `HOBO_BILLING_DATABASE_URL` | The billing store's PostgreSQL |
+
+```json
+{
+  "v": 1,
+  "tenant": "operator",
+  "origin": "https://plans.example.com",
+  "storage": [
+    { "tenantId": "acme", "resource": "db-1", "databaseUrlEntry": "ACME_DATABASE_URL" }
+  ]
+}
+```
+
+`tenant` is the operator's own hosting tenant. The host does not start when an
+entry is missing, the certificate does not cover the origin, or the billing
+database does not answer. SIGTERM finishes open requests, then stops.
+
+- **CI plans.** `/v1/ci/plan` answers the
+  [plan endpoint](../../packages/internal/ci/core/README.md#the-plan-endpoint) over
+  HTTPS, so a CI relay without a database can refuse, queue and meter work. Every
+  call needs the token and the origin's host name.
+- **Storage.** Each `storage` entry names one customer's own PostgreSQL database.
+  `databaseUrlEntry` is the store entry that holds its connection string. The host
+  reads `pg_database_size` once in each UTC hour and bills that hour as
+  `resource.storage` in `gb-month`: gigabytes of 1,000,000,000 bytes times the
+  hour's share of the month. An hour without a reading is not billed. A reading
+  the billing store did not accept is kept in memory and sent again every five
+  minutes, so a restart during a billing outage loses it. The customer's plan needs
+  a `resource.storage` meter, or the month cannot be closed.
+- **Deployments.** The command has no source of provider quotes or approved
+  deployment templates, so it refuses every deployment. A host that has them calls
+  `serveHosting` from `@hobo/cli` with its own `configureHosting`.
+- **Health.** `/healthz` answers while the process runs. `/readyz` answers 503
+  while the billing store does not.
+
+Web traffic that a hosted application sends is not measured yet, so it is not
+billed. CI egress is.
 
 `hobo broker billing --request <file>` operates that store. The file holds one
 JSON document with an `action`:
@@ -1905,7 +1973,7 @@ hobo ci deploy --cwd apps/relay --ref main \
 | `--target preview\|production` | default `preview`; production is never implied |
 | `--team <team_id>` | the Vercel team, else `VERCEL_TEAM_ID`; a canonical `team_…` id, or the token's own scope when neither is set |
 | `--set NAME=value` | a non-secret setting to apply for the target's environment first (repeatable): a `config()` `env.*` field, or an input a chosen binding asks for |
-| `--provision` | attach the Marketplace bindings the Camp chooses first, idempotently, with the Vercel CLI (`src/ci-relay-provision.ts`); a failure is reported, not fatal |
+| `--provision` | attach the Marketplace bindings the Camp chooses first, idempotently, with the Vercel CLI (`src/ci-relay-provision.ts`); a resource of the same name that is not connected to the project is left alone; a failure is reported, not fatal |
 | `--wait` | drive the deployment to READY and verify it, with a 20-minute budget: preview by its Vercel deployment record, production at `HOBO_CI_RELAY_URL`; ERROR, CANCELED or timeout is `HOBO_CI_DEPLOY_NOT_READY` |
 | `--dry-run` | print the plan and send nothing |
 
@@ -1985,7 +2053,7 @@ change.**
 
 ```text
 Dry run: nothing was sent to Vercel, and no deploy token was read.
-Deploy hobo-ci-relay (kv cache, secret config, queue hobo-ci, queue hobo-ci-intake, queue hobo-ci-lease-steps, schedule hobo-ci-repair, api relay)
+Deploy hobo-ci-relay (kv cache, secret config, queue hobo-ci, queue hobo-ci-intake, queue hobo-ci-lease-steps, queue hobo-ci-plan-usage, schedule hobo-ci-repair, api relay)
   placed by Yard hobo-ci-relay (provider vercel, iad1), Camp hobo-ci-relay/production
   to Vercel project hobo-ci, scope team_hobo, target preview
   from github example/hobo@main (0123456789abcdef0123456789abcdef01234567)

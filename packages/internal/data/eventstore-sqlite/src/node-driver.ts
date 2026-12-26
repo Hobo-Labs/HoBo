@@ -34,7 +34,8 @@ export function createNodeSqliteDriver(
 		!fileState(options.path) &&
 		["-wal", "-shm", "-journal"].some((suffix) =>
 			fileState(options.path + suffix),
-		)
+		) &&
+		!fileState(options.path)
 	)
 		throw new JournalFormatError("SQLite sidecars exist without a main file");
 	const openOptions: DatabaseSyncOpenOptions = {
@@ -66,6 +67,16 @@ export function createNodeSqliteDriver(
 function fileState(path: string): string {
 	const file = statSync(path, { bigint: true, throwIfNoEntry: false });
 	return file ? `${file.dev}-${file.ino}-${file.size}-${file.ctimeNs}` : "";
+}
+
+function outlastsLockWait(path: string): boolean {
+	const deadline = performance.now() + NATIVE_PRAGMAS.busy_timeout;
+	const pause = new Int32Array(new SharedArrayBuffer(4));
+	while (fileState(path)) {
+		if (performance.now() >= deadline) return true;
+		Atomics.wait(pause, 0, 0, 10);
+	}
+	return false;
 }
 
 function inspectReadonly(path: string, immutable: boolean): void {
@@ -120,13 +131,13 @@ function inspectCopy(path: string): void {
 function previewNativeJournal(path: string): void {
 	const wal = `${path}-wal`;
 	for (let attempt = 0; attempt < 3; attempt++) {
-		const before = fileState(path);
-		const walBefore = fileState(wal);
-		if (fileState(`${path}-journal`))
+		if (outlastsLockWait(`${path}-journal`))
 			throw new JournalFormatError(
 				"a rollback journal requires an offline integrity check",
 			);
-		if (!walBefore && fileState(`${path}-shm`))
+		const before = fileState(path);
+		const walBefore = fileState(wal);
+		if (!walBefore && fileState(`${path}-shm`) && !fileState(wal))
 			throw new JournalFormatError(
 				"a shared-memory sidecar exists without its WAL",
 			);

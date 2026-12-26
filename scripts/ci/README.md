@@ -212,6 +212,13 @@ producers to succeed. On pull requests `release-staging` stages the affected ima
 the packed SDK, and `release-oci-live` builds the images whose recipe changed;
 a manual `release-oci-live` run builds them all. The release train checks the engine pricing subpath in a clean npm consumer.
 
+`typecheck-dependents.mts` is the merge-group lane that type-checks the changed
+packages and their transitive dependents. `scope <base>` exits 78 when no
+type-check reads the change and `run <base>` builds what the selected packages
+need, then runs `typecheck` alone. Run it locally with
+`node scripts/ci/typecheck-dependents.mts run origin/main`. Test:
+`scripts/test/typecheck-dependents.test.ts`.
+
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
 the full fabric or only the **Merge group smoke** job (`turbo run build

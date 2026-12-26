@@ -114,7 +114,9 @@ function isMatchSelection<T>(value: T): value is T & MatchSelection {
 		isText(member(value, "resource")) &&
 		isText(member(value, "providerId")) &&
 		isText(member(value, "port")) &&
-		isText(member(value, "rationale"))
+		isText(member(value, "rationale")) &&
+		(member(value, "catalogOrganization") === undefined ||
+			isText(member(value, "catalogOrganization")))
 	);
 }
 

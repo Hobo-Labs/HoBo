@@ -43,14 +43,14 @@ Ship targets stay **pre-release**: OSS public docs (this site), local-first deve
 
 ## How HoBo labels a run
 
-The [Examples](/HoBo/examples/) target settings and the output of `hobo plan`, `hobo up`, `hobo down` and `hobo dev` use the same labels.
+The settings for each target and model provider on the [Examples](/HoBo/examples/) page use these labels. So does the output of `hobo plan`, `hobo up`, `hobo down` and `hobo dev`, in a terminal or through the MCP server.
 
 | Label | What it means |
 |---|---|
 | **Simulation** | A stand-in answered. Nothing was deployed. |
 | **Runs in this browser** | The app runs in your tab and stops when you close it. |
 | **Local emulator** | HoBo stands in for the cloud service on your computer. |
-| **Runs on this computer** | Your own containers run on your computer. |
+| **Runs on this computer** | Your own containers or model server run on your computer. |
 | **Live, verified** | A test passed on the real service in the last 30 days. The label names the run, revision, target and date. |
 | **Live, last check expired** | The last passing test is more than 30 days old. |
 | **Live, not verified** | The real service is used, but HoBo has no recorded test of it. |

@@ -44,11 +44,17 @@ export default bindle("shared-app", {}, (b) => ({ data: b.kv() }));
 `,
 	);
 	const yardRuntime = await openHomeRuntime(home, {});
-	const deployed = await createComposedHoboCli({ yardRuntime }).run(
-		["up", "--json"],
-		{ cwd: projectDir },
-	);
+	const cloud = createComposedHoboCli({ yardRuntime });
+	const deployed = await cloud.run(["up", "--json"], { cwd: projectDir });
 	expect(deployed.exitCode, deployed.stdout).toBe(0);
+
+	const planned = await cloud.run(["plan", "--json"], { cwd: projectDir });
+	expect(planned.exitCode, planned.stdout).toBe(0);
+	const cloudPlan = Envelope.parse(JSON.parse(planned.stdout));
+	expect(cloudPlan.data.changes?.summary).toMatchObject({
+		create: 0,
+		"no-op": 1,
+	});
 
 	const run = (entry: string, args: readonly string[], input = "") =>
 		spawnSync(
@@ -100,10 +106,12 @@ export default bindle("shared-app", {}, (b) => ({ data: b.kv() }));
 	);
 	for (const [status, plan, down] of [overMcp, overCli]) {
 		expect(status?.data.live).toEqual(["yard:shared-app"]);
-		expect(plan?.data.changes?.summary).toMatchObject({
-			create: 0,
-			"no-op": 1,
+		expect(plan).toMatchObject({
+			status: "ok",
+			code: "HOBO_OK",
+			data: { resources: [{ name: "data", kind: "kv" }] },
 		});
+		expect(plan?.data.changes).toBeUndefined();
 		expect(down).toMatchObject({
 			status: "needs-human",
 			code: "HOBO_HOSTING_AUTHORITY_REQUIRED",

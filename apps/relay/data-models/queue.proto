@@ -29,6 +29,18 @@ message HostedLeaseStep {
   HostedLeaseStepJob job = 5;
 }
 
+message HostedPlanUsage {
+  string kind = 1;
+  string tenant_id = 2;
+  string admission_key = 3;
+  string run = 4;
+  string resource = 5;
+  string completed_at = 6;
+  double compute_seconds = 7;
+  double egress_gb = 8;
+  uint32 resend = 9;
+}
+
 message HostedStrandedSweep {
   string kind = 1;
 }
