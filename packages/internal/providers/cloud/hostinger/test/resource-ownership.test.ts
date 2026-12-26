@@ -1,0 +1,222 @@
+import {
+	parseResolveRequest,
+	type ResolveRequest,
+	type ResourceResolver,
+	resourceOwnerNameMark,
+} from "@hobo/core";
+import type { JsonObject } from "@hobo/core/json";
+import { describeResourceOwnership } from "@hobo/testing-conformance/cloud";
+import { describe, expect, it } from "vitest";
+import {
+	HOSTINGER_DNS_ZONE_PRODUCT_ID,
+	HOSTINGER_MYSQL_PRODUCT_ID,
+	HOSTINGER_STATIC_SITE_PRODUCT_ID,
+	HOSTINGER_VPS_PRODUCT_ID,
+	HOSTINGER_WEB_HOSTING_PRODUCT_ID,
+	hostingerResolverRegistry,
+} from "../src/index.js";
+import {
+	type FakeHostinger,
+	fakeHostinger,
+	fakeMachine,
+} from "./support/fake-hostinger.js";
+
+const OWNER = `sha256:${"e".repeat(64)}`;
+const NAME = "example.com";
+const CUSTOMER_ZONE = [
+	{ name: "@", type: "MX", ttl: 300, records: [{ content: "10 mail." }] },
+];
+const AUTHORED_ZONE = [
+	{ name: "@", type: "A", ttl: 300, records: [{ content: "203.0.113.9" }] },
+];
+
+const registry = hostingerResolverRegistry({
+	resolveCredential: async () => "fake-token",
+	resolveDatabasePassword: async () => "fake-password",
+});
+
+function resolverFor(productId: string): ResourceResolver {
+	const resolver = registry.get(productId);
+	if (resolver === undefined) throw new Error(`no resolver for ${productId}`);
+	return resolver;
+}
+
+interface OwnedProduct {
+	readonly proof: "recorded-id" | "never-mutates";
+	readonly desired: JsonObject;
+	readonly seed: (account: FakeHostinger) => void;
+}
+
+const site: OwnedProduct = {
+	proof: "recorded-id",
+	desired: { orderId: 7 },
+	seed: ({ websites }) =>
+		websites.set(NAME, { domain: NAME, is_enabled: true }),
+};
+
+const PRODUCTS: ReadonlyMap<string, OwnedProduct> = new Map([
+	[HOSTINGER_WEB_HOSTING_PRODUCT_ID, site],
+	[HOSTINGER_STATIC_SITE_PRODUCT_ID, site],
+	[
+		HOSTINGER_MYSQL_PRODUCT_ID,
+		{
+			proof: "recorded-id",
+			desired: {
+				hostingAccount: "u123456",
+				databaseUser: "app",
+				websiteDomain: NAME,
+			},
+			seed: ({ databases }) => databases.set(`u123456/${NAME}`, { name: NAME }),
+		},
+	],
+	[
+		HOSTINGER_DNS_ZONE_PRODUCT_ID,
+		{
+			proof: "never-mutates",
+			desired: { records: AUTHORED_ZONE },
+			seed: ({ zones }) => zones.set(NAME, CUSTOMER_ZONE),
+		},
+	],
+	[
+		HOSTINGER_VPS_PRODUCT_ID,
+		{
+			proof: "never-mutates",
+			desired: { virtualMachineId: "7", publicKeyId: 3 },
+			seed: ({ machines }) =>
+				machines.set("7", fakeMachine(7, NAME, "running")),
+		},
+	],
+]);
+
+function productFor(productId: string): OwnedProduct {
+	const product = PRODUCTS.get(productId);
+	if (product === undefined) throw new Error(`no world for ${productId}`);
+	return product;
+}
+
+function requestFor(
+	productId: string,
+	identity: { readonly owner?: string; readonly physicalId?: string },
+	name = NAME,
+	desired: JsonObject = {},
+): ResolveRequest {
+	const { owner, physicalId } = identity;
+	return parseResolveRequest({
+		ref: {
+			slot: "service",
+			productId,
+			logicalId: name,
+			...(physicalId !== undefined && { physicalId }),
+		},
+		desired: { ...productFor(productId).desired, ...desired },
+		credentialRef: "owner://HOSTINGER_API_TOKEN",
+		...(owner !== undefined && { owner }),
+	});
+}
+
+describeResourceOwnership("Hostinger", {
+	registry,
+	world: (productId) => {
+		const product = productFor(productId);
+		const account = fakeHostinger();
+		return {
+			proof: product.proof,
+			transport: account.transport,
+			request: (identity) => requestFor(productId, identity),
+			seedForeign: () => product.seed(account),
+			inventory: account.inventory,
+		};
+	},
+});
+
+describe("a resource HoBo has no record of", () => {
+	it.each([...PRODUCTS.keys()])(
+		"%s is refused to a deployment and shown to an observer",
+		async (productId) => {
+			const account = fakeHostinger();
+			productFor(productId).seed(account);
+			const resolver = resolverFor(productId);
+			const owned = requestFor(productId, { owner: OWNER });
+			for (const operation of ["read", "reconcile", "delete"] as const)
+				await expect(
+					resolver[operation]?.(owned, account.transport),
+				).rejects.toMatchObject({ code: "RESOLVER_OWNERSHIP_UNPROVEN" });
+			await expect(
+				resolver.read?.(requestFor(productId, {}), account.transport),
+			).resolves.toMatchObject({ action: "adopt" });
+		},
+	);
+});
+
+it("leaves a customer's database in another account alone when the account changes", async () => {
+	const account = fakeHostinger();
+	const resolver = resolverFor(HOSTINGER_MYSQL_PRODUCT_ID);
+	const { physicalId } = await resolver.reconcile(
+		requestFor(HOSTINGER_MYSQL_PRODUCT_ID, { owner: OWNER }),
+		account.transport,
+	);
+	account.databases.set(`u654321/${NAME}`, { name: NAME });
+	const before = account.inventory();
+	const moved = requestFor(
+		HOSTINGER_MYSQL_PRODUCT_ID,
+		{ owner: OWNER, physicalId },
+		NAME,
+		{ hostingAccount: "u654321" },
+	);
+	for (const operation of ["reconcile", "delete"] as const)
+		await expect(
+			resolver[operation](moved, account.transport),
+		).rejects.toMatchObject({
+			code: "RESOLVER_PRODUCT_UNSUPPORTED",
+			message: expect.stringContaining(`"u123456/${NAME}"`),
+		});
+	expect(account.inventory()).toBe(before);
+});
+
+describe("resources a customer bought and a deployment recorded", () => {
+	it("replaces and resets the recorded zone", async () => {
+		const account = fakeHostinger();
+		account.zones.set(NAME, CUSTOMER_ZONE);
+		const resolver = resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID);
+		const request = requestFor(HOSTINGER_DNS_ZONE_PRODUCT_ID, {
+			owner: OWNER,
+			physicalId: NAME,
+		});
+		await expect(
+			resolver.reconcile(request, account.transport),
+		).resolves.toMatchObject({ action: "update" });
+		expect(account.zones.get(NAME)).toEqual(AUTHORED_ZONE);
+		await resolver.delete(request, account.transport);
+		expect(account.zones.get(NAME)).toEqual([]);
+	});
+
+	it("sets up the recorded machine once", async () => {
+		const account = fakeHostinger();
+		account.machines.set("7", fakeMachine(7, "srv7", "initial"));
+		const resolver = resolverFor(HOSTINGER_VPS_PRODUCT_ID);
+		const request = requestFor(HOSTINGER_VPS_PRODUCT_ID, {
+			owner: OWNER,
+			physicalId: "7",
+		});
+		await expect(
+			resolver.reconcile(request, account.transport),
+		).resolves.toMatchObject({ action: "create" });
+		await expect(
+			resolver.reconcile(request, account.transport),
+		).resolves.toMatchObject({ action: "noop" });
+	});
+
+	it("takes over a machine the customer gave the deployment's generated name", async () => {
+		const account = fakeHostinger();
+		const { owner } = requestFor(HOSTINGER_VPS_PRODUCT_ID, { owner: OWNER });
+		if (owner === undefined) throw new Error("the request has an owner");
+		const hostname = `hobo-${resourceOwnerNameMark(owner)}`;
+		account.machines.set("8", fakeMachine(8, hostname, "running"));
+		await expect(
+			resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
+				requestFor(HOSTINGER_VPS_PRODUCT_ID, { owner }, hostname),
+				account.transport,
+			),
+		).resolves.toMatchObject({ action: "adopt", physicalId: "8" });
+	});
+});
