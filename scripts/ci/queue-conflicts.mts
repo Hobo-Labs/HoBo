@@ -80,16 +80,40 @@ export function gitConflicts(remote: string, token: string): ConflictingFiles {
 				main,
 				head,
 			);
-			const { status, stdout, stderr } = git(
-				"merge-tree",
-				"--write-tree",
-				"--name-only",
-				"--no-messages",
-				"-z",
+			const mergeTree = (...operands: readonly string[]) =>
+				git(
+					"merge-tree",
+					"--write-tree",
+					"--name-only",
+					"--no-messages",
+					"-z",
+					...operands,
+				);
+			let { status, stdout, stderr } = mergeTree(
 				`--merge-base=${base}`,
 				main,
 				head,
 			);
+			if (stderr.includes("unknown option `merge-base")) {
+				const { status: unshallowStatus } = git(
+					"fetch",
+					"--unshallow",
+					"origin",
+				);
+				if (unshallowStatus !== 0) {
+					run(
+						"fetch",
+						"--quiet",
+						"--no-tags",
+						"--filter=blob:none",
+						"origin",
+						base,
+						main,
+						head,
+					);
+				}
+				({ status, stdout, stderr } = mergeTree(main, head));
+			}
 			if (status === 0) return [];
 			const files = stdout.split("\0").slice(1).filter(Boolean);
 			if (status !== 1 || files.length === 0)

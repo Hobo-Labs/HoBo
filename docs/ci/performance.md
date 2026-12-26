@@ -101,7 +101,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   and image-specific candidate suffix so shared Docker daemons keep cleanup
   separate. The CLI job has 30 minutes; the other image jobs keep 20.
 - **Parallel isolated containers.** The box worker (`packages/internal/providers/ci/gh-actions/scripts/isolated-worker-daemon.mts`)
-  runs up to `runnerRouting.box.slots` (`.hobo/ci.json`) jobs at once, subject to both slot and memory admission. Exact job names
+  runs up to `runnerRouting.box.slots` (`.hobo/ci.json`) jobs at once, subject to both slot and memory admission. Jobs from at most
+  `runnerRouting.box.mergeGroupLeases` merge groups (committed as 2) hold slots there at the same time. Exact job names
   select light/standard/heavy hard container limits (3072/4096/6144 MiB); active, reserved and warm requests
   must sum within host/cgroup memory minus at least 2048 MiB reserve. On the 15989 MiB box that budget is
   13941 MiB, so three mixed classes can fit but three heavy jobs cannot. Job preflight derives the Node heap,
@@ -545,7 +546,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   vitest config and `packages/internal/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
   `capVitestWorkers` (the root config through `vitestWorkerLimit`, which leaves `maxWorkers` out
   when no cap applies, as `exactOptionalPropertyTypes` requires). `packages/internal/ci/core` has its own config with no
-  cap, and the lane runs two of its files. Its global setup starts a local PostgreSQL when the runner has one
+  cap, and the lane runs three of its files. Its global setup starts a local PostgreSQL when the runner has one
   installed, so its workspace run skips these tests on some runners and not on others. `packages/internal/data/eventstore-postgres`
   has its own config with no cap too, and the lane runs two of its files. The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
   override every config (single-worker pins included) and which `scripts/test/memory-env.test.ts`

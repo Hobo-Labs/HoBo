@@ -7,9 +7,9 @@ on:
     inputs:
       secret_store_binding:
         description: >-
-          Optional JSON copied from the owner store entry HOBO_CI_SECRET_STORE_BINDING
-          after choose_secret_store. Omit to record that coordinates are not in CI.
-        required: false
+          JSON copied from the owner store entry HOBO_CI_SECRET_STORE_BINDING
+          after choose_secret_store. Without it there is nothing to observe.
+        required: true
         type: string
 
 permissions:
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   relay-observe:
-    if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.secret_store_binding != ''
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:

@@ -32,6 +32,9 @@ export function journalStoreFactory(
 			async *read(streamId, fromSeq) {
 				yield* (await ready).read(streamId, fromSeq);
 			},
+			async *readAll(page) {
+				yield* (await ready).readAll(page);
+			},
 			subscribe(filter, handler) {
 				const subscription = ready.then((opened) =>
 					opened.subscribe(filter, handler),
