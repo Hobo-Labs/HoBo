@@ -16,7 +16,9 @@ import {
 	type JetStreamPort,
 	NATS,
 	type NatsClients,
+	type StreamDelivery,
 } from "./nats-client.js";
+import { type SharedConsumer, sharedConsumer } from "./shared-consumer.js";
 import type { BusWire, PublishResult, WireMessage } from "./wire.js";
 
 const NANOS_PER_MS = 1_000_000;
@@ -32,6 +34,13 @@ function isWrongLastSequence(error: Error): boolean {
 		error instanceof JetStreamApiError &&
 		(error.code === 10071 || /wrong last sequence/iu.test(error.message))
 	);
+}
+
+async function* wireMessages(
+	messages: AsyncIterable<StreamDelivery>,
+): AsyncIterable<WireMessage> {
+	for await (const { subject, data, seq } of messages)
+		yield { subject, data, sequence: seq };
 }
 
 export type NatsWireOptions = Readonly<{
@@ -50,12 +59,18 @@ export function natsWire(
 		manager ??= clients.jetstreamManager(connection, { checkAPI: false });
 		return manager;
 	};
+	const shared = new Map<
+		string,
+		Readonly<{ filter: string; consumer: SharedConsumer }>
+	>();
 	let state: "connected" | "disconnected" | "closed" = "connected";
 	void (async () => {
 		for await (const status of connection.status()) {
 			if (status.type === "disconnect") state = "disconnected";
 			else if (status.type === "reconnect") state = "connected";
 			else continue;
+			if (state === "connected")
+				for (const { consumer } of shared.values()) consumer.reopen();
 			options.onStatus?.(state);
 		}
 	})();
@@ -78,10 +93,10 @@ export function natsWire(
 
 	const createConsumer = async (
 		stream: string,
+		name: string,
 		filter: string,
 		deliver: BusStart | "last-per-subject",
 	) => {
-		const name = options.consumerName();
 		const manager = await jsm();
 		await manager.consumers.delete(stream, name).catch(() => false);
 		const start =
@@ -95,7 +110,7 @@ export function natsWire(
 								deliver_policy: DeliverPolicy.StartSequence,
 								opt_start_seq: deliver.after + 1,
 							};
-		await manager.consumers.add(stream, {
+		const created = await manager.consumers.add(stream, {
 			name,
 			filter_subject: filter,
 			ack_policy: AckPolicy.None,
@@ -103,18 +118,90 @@ export function natsWire(
 			...start,
 		});
 		return {
+			after: created.delivered.stream_seq,
 			consumer: await js.consumers.get(stream, name),
 			remove: () => manager.consumers.delete(stream, name).catch(() => false),
 		};
 	};
 
-	const snapshot = async (
+	const snapshots = new Map<string, Promise<void>>();
+	const inTurn = <T>(key: string, read: () => Promise<T>): Promise<T> => {
+		const result = (snapshots.get(key) ?? Promise.resolve()).then(read);
+		const settled = result.then(
+			() => undefined,
+			() => undefined,
+		);
+		snapshots.set(key, settled);
+		void settled.then(() => {
+			if (snapshots.get(key) === settled) snapshots.delete(key);
+		});
+		return result;
+	};
+
+	const consumerOn = (stream: string, filter: string): SharedConsumer => {
+		const name = options.consumerName();
+		const key = `${stream}.${name}`;
+		const known = shared.get(key);
+		if (known !== undefined) {
+			if (known.filter !== filter)
+				throw new Error(
+					`consumer ${name} already reads ${known.filter} of ${stream}`,
+				);
+			return known.consumer;
+		}
+		const consumer = sharedConsumer(
+			async (from) => {
+				const opened = await createConsumer(stream, name, filter, from);
+				let stop = async () => undefined;
+				return {
+					after: opened.after,
+					async read() {
+						const messages = await opened.consumer.consume({
+							max_messages: 256,
+						});
+						stop = async () => {
+							await messages.close();
+						};
+						return wireMessages(messages);
+					},
+					async close() {
+						await stop();
+						await opened.remove();
+					},
+				};
+			},
+			() => state !== "closed",
+			() => shared.delete(key),
+		);
+		shared.set(key, { filter, consumer });
+		return consumer;
+	};
+
+	const snapshot = (
+		stream: string,
+		filter: string,
+		deliver: "start" | "last-per-subject",
+		limit: number,
+	) => {
+		const name = options.consumerName();
+		return inTurn(`${stream}.${name}`, () =>
+			snapshotAs(name, stream, filter, deliver, limit),
+		);
+	};
+
+	const snapshotAs = async (
+		name: string,
 		stream: string,
 		filter: string,
 		deliver: "start" | "last-per-subject",
 		limit: number,
 	): Promise<Readonly<{ messages: WireMessage[]; capped: boolean }>> => {
-		const { consumer, remove } = await createConsumer(stream, filter, deliver);
+		const { consumer, remove } = await createConsumer(
+			stream,
+			name,
+			filter,
+			deliver,
+		);
 		const messages: WireMessage[] = [];
 		try {
 			if ((await consumer.info(true)).num_pending === 0)
@@ -134,6 +221,7 @@ export function natsWire(
 					});
 					pending = message.info.pending;
 					received += 1;
+					if (pending === 0) break;
 				}
 				if (messages.length > limit)
 					return { messages: messages.slice(0, limit), capped: true };
@@ -210,38 +298,8 @@ export function natsWire(
 			);
 			return messages;
 		},
-		consume(stream, filter, from, handler): Subscription {
-			let stopped = false;
-			let stop = async () => undefined;
-			const running = (async () => {
-				const { consumer, remove } = await createConsumer(stream, filter, from);
-				try {
-					const messages = await consumer.consume({ max_messages: 256 });
-					stop = async () => {
-						await messages.close();
-					};
-					if (stopped) await messages.close();
-					for await (const message of messages) {
-						if (stopped) break;
-						await handler({
-							subject: message.subject,
-							data: message.data,
-							sequence: message.seq,
-						});
-					}
-				} finally {
-					await remove();
-				}
-			})();
-			running.catch(() => undefined);
-			return {
-				async stop() {
-					stopped = true;
-					await stop();
-					await running.catch(() => undefined);
-				},
-			};
-		},
+		consume: (stream, filter, from, handler) =>
+			consumerOn(stream, filter).subscribe(from, handler),
 		async publish(subject, data) {
 			connection.publish(subject, data);
 			await connection.flush();
