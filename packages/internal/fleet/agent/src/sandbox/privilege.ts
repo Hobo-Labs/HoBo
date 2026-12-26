@@ -119,7 +119,7 @@ export function probeCgroups(euid: number, host: HostFacts): Cgroups {
 		if (unified && host.writable(ROOT))
 			return {
 				mode: "delegated",
-				parent: "/hobo-fleet",
+				parent: "/",
 				detail: "root on a writable cgroup v2 hierarchy",
 			};
 		if (
@@ -129,7 +129,7 @@ export function probeCgroups(euid: number, host: HostFacts): Cgroups {
 		)
 			return {
 				mode: "delegated",
-				parent: "/hobo-fleet",
+				parent: "/",
 				detail: "root on writable cgroup v1 memory and pids hierarchies",
 			};
 		return {

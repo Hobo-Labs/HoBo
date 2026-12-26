@@ -59,6 +59,10 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   `indexes` and runs nothing else. While a
   merge-group run is queued or running, a pull request splits only when active
   jobs plus its groups leave five of the 20 hosted runners free.
+  Pull request jobs on `ubuntu-*` runners hold at most 11 of the 20, through
+  the `hosted-pull-request-*` concurrency groups. Give every new job that a
+  pull request can start one of those groups with `queue: max`; a job without
+  one can starve merge groups (`verify-ci-queue-recovery`).
 - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
   per group, on a 4-CPU relay. Each part uploads `validation-part-N`. Docker
   lanes are never in a group.
