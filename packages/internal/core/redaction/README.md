@@ -138,6 +138,8 @@ long-token profile at 50k texts on three seeds with its growth and sweep.
 Five slow pattern sweeps (`SWEPT_APART`) have a file of their own, so they run
 beside the rest; `hostile-text.deep.test.ts` sweeps every pattern not listed there.
 
+The package `typecheck` covers every file under `test/`.
+
 ## Architecture
 
 The package is pure functions over strings: it has no commands and emits no
