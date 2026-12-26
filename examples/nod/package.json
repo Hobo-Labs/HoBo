@@ -6,6 +6,7 @@
 	"type": "module",
 	"exports": {
 		"./application": "./src/application.mts",
+		"./hobo-recipes": "./src/recipes.ts",
 		"./src/*": "./src/*"
 	},
 	"scripts": {
@@ -25,14 +26,18 @@
 		"@hobo/bindles": "workspace:*",
 		"@hobo/cd-core": "workspace:*",
 		"@hobo/cli": "workspace:*",
+		"@hobo/cloud-defaults": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/management": "workspace:*",
+		"@hobo/manifest-recipes": "workspace:*",
 		"@hobo/redaction": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/trails": "workspace:*",
+		"@hobo/yards": "workspace:*",
 		"age-encryption": "0.3.1",
+		"effect": "4.2.1",
 		"tar-stream": "3.3.0"
 	},
 	"devDependencies": {

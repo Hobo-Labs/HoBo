@@ -32,6 +32,7 @@ interface FakeProject {
 	name: string;
 	slug: string;
 	type?: string;
+	description?: string;
 	environments: { name: string; slug: string; id: string }[];
 }
 
@@ -47,6 +48,11 @@ const secretsProject = (
 	slug: name,
 	type: "secret-manager",
 	environments: slugs.map(env),
+});
+
+const handedOver = (project: FakeProject): FakeProject => ({
+	...project,
+	description: "Shared secrets. managed-by=hobo",
 });
 
 /** Infisical's API as the run reaches it, recording what was created. */
@@ -288,6 +294,7 @@ describe("SPEC R1 + R4: HoBo creates the identity through the API", () => {
 		expect(api.calls[2]?.body).toMatchObject({
 			organizationId: ORG,
 			role: "no-access",
+			metadata: [{ key: "managed-by", value: "hobo" }],
 		});
 		expect(result).toMatchObject({
 			kind: "ready",
@@ -296,6 +303,89 @@ describe("SPEC R1 + R4: HoBo creates the identity through the API", () => {
 			environment: "prod",
 			auth: "token",
 			token: "identity-token",
+		});
+	});
+
+	it("leaves an identity of the owner's with the same name alone, and uses the one it recorded", async () => {
+		const api = fakeInfisical();
+		const foreign: typeof fetch = async (input, init) => {
+			const { pathname } = new URL(String(input));
+			const answer = await api.fetch(input, init);
+			const identity = { id: "ident-1", name: "hobo-cd", authMethods: [] };
+			if (pathname.endsWith("/identity-memberships"))
+				return Response.json({ identityMemberships: [{ identity }] });
+			if (pathname === "/api/v1/identities/ident-1")
+				return Response.json({
+					identity: {
+						identity,
+						metadata: [{ key: "managed-by", value: "terraform" }],
+					},
+				});
+			return answer;
+		};
+		const provision = (recorded: { recordedIdentityId?: string }) =>
+			provisionInfisicalAccess({
+				...base(fakeMachine({ cliOnPath: true, signedIn: true }), api),
+				fetch: foreign,
+				...recorded,
+			});
+		expect(await provision({})).toMatchObject({
+			kind: "refused",
+			code: "HOBO_CD_INFISICAL_OWNERSHIP_UNPROVEN",
+		});
+		expect(api.calls.filter((call) => call.method !== "GET")).toEqual([]);
+		expect(await provision({ recordedIdentityId: "ident-1" })).toMatchObject({
+			kind: "ready",
+			identityId: "ident-1",
+		});
+		expect(api.calls.map((call) => call.path)).not.toContain(
+			"/api/v1/identities",
+		);
+	});
+
+	it("creates nothing while the identity's name is the owner's, and picks its own among namesakes", async () => {
+		const api = fakeInfisical([]);
+		const namesakes = (ids: readonly string[]): typeof fetch => {
+			return async (input, init) => {
+				const { pathname } = new URL(String(input));
+				const answer = await api.fetch(input, init);
+				const identity = (id: string) => ({
+					id,
+					name: "hobo-cd",
+					authMethods: [],
+				});
+				if (pathname.endsWith("/identity-memberships"))
+					return Response.json({
+						identityMemberships: ids.map((id) => ({ identity: identity(id) })),
+					});
+				const read = /^\/api\/v1\/identities\/(.+)$/u.exec(pathname)?.[1];
+				if (read !== undefined)
+					return Response.json({
+						identity: {
+							identity: identity(read),
+							metadata:
+								read === "ident-1"
+									? [{ key: "managed-by", value: "hobo" }]
+									: [],
+						},
+					});
+				return answer;
+			};
+		};
+		const provision = (ids: readonly string[]) =>
+			provisionInfisicalAccess({
+				...base(fakeMachine({ cliOnPath: true, signedIn: true }), api),
+				projectId: undefined,
+				fetch: namesakes(ids),
+			});
+		expect(await provision(["ident-owner"])).toMatchObject({
+			kind: "refused",
+			code: "HOBO_CD_INFISICAL_OWNERSHIP_UNPROVEN",
+		});
+		expect(api.calls.filter((call) => call.method !== "GET")).toEqual([]);
+		expect(await provision(["ident-owner", "ident-1"])).toMatchObject({
+			kind: "ready",
+			identityId: "ident-1",
 		});
 	});
 
@@ -495,7 +585,7 @@ describe("SPEC R9: HoBo resolves its own project and environment", () => {
 				type: "agent-vault",
 				environments: [env("prod")],
 			},
-			secretsProject("proj-sm", "secrets", ["dev", "prod"]),
+			handedOver(secretsProject("proj-sm", "secrets", ["dev", "prod"])),
 		]);
 		const result = await provisionInfisicalAccess({
 			...base(signedIn(), api),
@@ -577,6 +667,7 @@ describe("SPEC R9: HoBo resolves its own project and environment", () => {
 			projectName: "hobo",
 			type: "secret-manager",
 			shouldCreateDefaultEnvs: true,
+			projectDescription: "managed-by=hobo",
 		});
 		expect(result).toMatchObject({
 			kind: "ready",
@@ -589,22 +680,64 @@ describe("SPEC R9: HoBo resolves its own project and environment", () => {
 	});
 
 	it.each([
-		["name", secretsProject("proj-h", "HoBo")],
-		["slug", { ...secretsProject("proj-h", "Platform"), slug: "hobo" }],
-	])(
-		"prefers the project with the %s hobo among several",
-		async (_label, own) => {
-			const api = fakeInfisical([secretsProject("proj-a", "billing"), own]);
-			const result = await provisionInfisicalAccess({
-				...base(signedIn(), api),
-				projectId: "missing-project",
-				folder,
+		[
+			"only one handed to it, over an unmarked one named hobo",
+			[
+				secretsProject("proj-a", "hobo"),
+				handedOver(secretsProject("proj-h", "platform")),
+			],
+		],
+		[
+			"one named hobo among several handed to it",
+			[
+				handedOver(secretsProject("proj-a", "billing")),
+				handedOver(secretsProject("proj-h", "HoBo")),
+			],
+		],
+		[
+			"one with the slug hobo among several handed to it",
+			[
+				handedOver(secretsProject("proj-a", "billing")),
+				handedOver({ ...secretsProject("proj-h", "Platform"), slug: "hobo" }),
+			],
+		],
+	])("uses the %s", async (_label, projects) => {
+		const api = fakeInfisical(projects);
+		const result = await provisionInfisicalAccess({
+			...base(signedIn(), api),
+			projectId: "missing-project",
+			folder,
+		});
+		expect(result).toMatchObject({ kind: "ready", projectId: "proj-h" });
+	});
+
+	it.each(["secrets", "hobo"])(
+		"changes nothing in the only project, %s, until the owner hands it over",
+		async (name) => {
+			const api = fakeInfisical([secretsProject("proj-a", name, ["qa"])]);
+			const run = (owner?: ReturnType<typeof choosing>["owner"]) =>
+				provisionInfisicalAccess({
+					...base(signedIn(), api),
+					projectId: undefined,
+					folder,
+					...(owner ? { owner } : undefined),
+				});
+			const result = await run();
+			expect(result).toMatchObject({
+				kind: "refused",
+				code: "HOBO_CD_INFISICAL_OWNERSHIP_UNPROVEN",
 			});
-			expect(result).toMatchObject({ kind: "ready", projectId: "proj-h" });
+			expect(said(result)).toContain(`(${name})`);
+			expect(said(result)).toContain("managed-by=hobo");
+			expect(api.calls.some((c) => c.method === "POST")).toBe(false);
+			expect(await run(choosing(name).owner)).toMatchObject({
+				kind: "ready",
+				projectId: "proj-a",
+			});
 		},
 	);
 
-	it("refuses several projects with none named hobo, naming them without ids", async () => {
+	it("refuses several projects with none handed to it, naming them without ids", async () => {
 		const api = fakeInfisical([
 			{
 				...secretsProject("proj-a", "billing"),
@@ -667,7 +800,7 @@ describe("SPEC R9: HoBo resolves its own project and environment", () => {
 		};
 	};
 
-	it("asks the owner which project when several have none named hobo, by name only", async () => {
+	it("asks the owner which project when none is handed to it, by name only", async () => {
 		const owner = choosing("payments");
 		const result = await provisionInfisicalAccess({
 			...base(signedIn(), ambiguous()),
