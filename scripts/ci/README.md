@@ -12,6 +12,12 @@ that shares that page. The DigitalOcean entries cover Droplets, block storage
 and the persistence limits of App Platform containers. Run
 `node --test scripts/test/provider-evidence.test.ts` to check coverage.
 
+For Jog, the list prices cover all standard and Max sizes, including the
+two explicit 2-vCPU aliases. Check the [runner table](https://usejog.com/docs/runners/)
+before updating the provider catalog. Keep the aliases at their base label’s
+rate. Treat list prices as estimates until there is a provider receipt for
+the actual charge or credit usage.
+
 ## Child-process arguments
 
 A ref, path, image, account or duration taken from data never sits where the

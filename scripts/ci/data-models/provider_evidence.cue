@@ -114,9 +114,35 @@ observations: {
 			usdPerMinute: "agent37-vm-4vcpu": 22.48 / (30 * 24 * 60)
 		}
 		"https://usejog.com/docs/runners/": {
-			checkedAt: "2026-11-09"
-			quotes:    ["jog-4vcpu 4 vCPU · 16 GB $0.0024", "5,000 free minutes a month while you have credits"]
-			usdPerMinute: "jog-4vcpu": 0.0024
+			checkedAt: "2026-12-26"
+			quotes: [
+				"jog (or jog-2vcpu) 2 vCPU · 8 GB $0.0012",
+				"jog-4vcpu 4 vCPU · 16 GB $0.0024",
+				"jog-8vcpu 8 vCPU · 32 GB $0.0044",
+				"jog-16vcpu 16 vCPU · 64 GB $0.0088",
+				"jog-32vcpu 32 vCPU · 128 GB $0.0176",
+				"jog-max 2 vCPU · 8 GB $0.0024",
+				"jog-max-4vcpu 4 vCPU · 16 GB $0.0048",
+				"jog-max-8vcpu 8 vCPU · 32 GB $0.0088",
+				"jog-max-16vcpu 16 vCPU · 64 GB $0.0176",
+				"jog-max-32vcpu 32 vCPU · 128 GB $0.0352",
+				"jog-max-2vcpu names the same machine as jog-max",
+				"5,000 free minutes a month while you have credits",
+			]
+			usdPerMinute: {
+				"jog":            0.0012
+				"jog-2vcpu":      0.0012
+				"jog-4vcpu":      0.0024
+				"jog-8vcpu":      0.0044
+				"jog-16vcpu":     0.0088
+				"jog-32vcpu":     0.0176
+				"jog-max":        0.0024
+				"jog-max-2vcpu":  0.0024
+				"jog-max-4vcpu":  0.0048
+				"jog-max-8vcpu":  0.0088
+				"jog-max-16vcpu": 0.0176
+				"jog-max-32vcpu": 0.0352
+			}
 		}
 		"https://modal.com/pricing": {
 			checkedAt: "2026-11-09"
