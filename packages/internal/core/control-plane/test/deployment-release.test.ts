@@ -1,0 +1,326 @@
+import { canonicalManifestHash, parseManifest } from "@hobo/bindles";
+import type { PrincipalRef } from "@hobo/core";
+import type { JsonObject } from "@hobo/core/json";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import {
+	type DeploymentRelease,
+	parseDeploymentRelease,
+} from "@hobo/policy/deployment-release";
+import { expect, it } from "vitest";
+import {
+	admitRelease,
+	deploy,
+	publishRelease,
+	releaseRefusals,
+	releaseStatuses,
+	stopRelease,
+	vacateRelease,
+} from "../src/index.js";
+import { registry } from "./support/memory-gateway.js";
+import { memoryStore } from "./support/memory-store.js";
+
+const OPERATOR: PrincipalRef = { kind: "user", id: "user:operator" };
+const now = Date.parse("2026-01-10T12:00:00Z");
+const proof = "https://example.test/fixture";
+
+function application(annotations: JsonObject, port = "kv") {
+	return parseManifest({
+		schema: "hobo.manifest/v1",
+		componentHost: { kind: "wasmtime", version: "1.0.0" },
+		resources: { server: { type: "data.v1", port, annotations } },
+	});
+}
+const digest = `sha256:${"a".repeat(64)}`;
+const dependency = { image: `registry.test:5000/sample:1.0@${digest}` };
+const sample = application({
+	dependency,
+	release: { application: "sample", modelSignIn: "local" },
+});
+const bundle = canonicalManifestHash(sample);
+
+function record(change: Partial<DeploymentRelease> = {}) {
+	const verified = {
+		state: "verified",
+		bundle,
+		verifiedBy: "fixture reviewer",
+		checkedOn: "2026-01-01",
+		expiresOn: "2026-01-20",
+		proof,
+	} as const;
+	return parseDeploymentRelease({
+		schema: "hobo.deployment-release/v1",
+		application: "sample",
+		version: 1,
+		switch: "on",
+		images: ["registry.test:5000/sample", "acme/sample"],
+		target: { bundle, provider: "self", modelSignIn: "local" },
+		decision: {
+			state: "go",
+			decidedBy: "fixture owner",
+			decidedOn: "2026-01-05",
+			retestOn: "2026-01-25",
+			measured: ["fixture outcome"],
+			knownGaps: [],
+			proof,
+		},
+		legal: {
+			state: "approved",
+			reviewedBy: "fixture counsel",
+			reviewedOn: "2026-01-02",
+			proof,
+		},
+		support: {
+			state: "staffed",
+			accountable: "fixture lead",
+			contact: "fixture channel",
+			until: "2026-01-15",
+		},
+		stage: { name: "internal", accountable: "fixture lead", maxInstalls: 1 },
+		evidence: {
+			firstUse: verified,
+			offline: verified,
+			costs: verified,
+			backup: verified,
+			recovery: verified,
+			cleanup: verified,
+		},
+		...change,
+	});
+}
+
+function host() {
+	const { store, log } = memoryStore();
+	const actorHost = createInMemoryActorHost();
+	return {
+		store,
+		log,
+		publish: (change?: Partial<DeploymentRelease>) =>
+			publishRelease(store, record(change), OPERATOR),
+		stop: () =>
+			stopRelease(
+				store,
+				{
+					application: "sample",
+					cause: "cross-owner-exposure",
+					reportedBy: "fixture operator",
+					detail: "fixture incident",
+				},
+				OPERATOR,
+			),
+		async up(
+			tenant: string,
+			bindle = sample,
+			nowMs = now,
+			deploymentId = `${tenant}-app`,
+		) {
+			const result = await deploy(
+				{ store, actorHost, registry, nowMs: () => nowMs },
+				{ deploymentId, bindle },
+				{ tenant, actor: { kind: "user", id: `user:${tenant}` } },
+			);
+			return result.status === "planned"
+				? "planned"
+				: result.remediations.map(({ code }) => code);
+		},
+	};
+}
+
+it("refuses a declared application on a host without its record, and records nothing", async () => {
+	const h = host();
+	expect(await h.up("a")).toEqual(["release.record-missing"]);
+	expect(h.log).toEqual([]);
+});
+
+it("keeps an install in place through a stop and an expiry, and refuses new ones", async () => {
+	const h = host();
+	await h.publish();
+	expect(await h.up("a")).toBe("planned");
+	expect(await h.up("b")).toEqual(["release.limit-reached"]);
+	await h.stop();
+	const later = Date.parse("2026-03-01T00:00:00Z");
+	expect(await h.up("a", sample, later)).toBe("planned");
+	expect(await h.up("b")).toEqual(["release.stopped", "release.limit-reached"]);
+	await expect(h.publish()).rejects.toMatchObject({
+		code: "release.version-superseded",
+	});
+	await h.publish({ version: 2 });
+	await vacateRelease(h.store, {
+		deploymentId: "a-app",
+		tenant: "a",
+	});
+	expect(await h.up("b")).toBe("planned");
+	expect(await h.up("a")).toEqual(["release.limit-reached"]);
+});
+
+it("recognises the application by its images when the declaration is removed", async () => {
+	const h = host();
+	await h.publish();
+	expect(await h.up("a", application({ dependency }))).toEqual([
+		"release.bundle-mismatch",
+		"release.model-sign-in-mismatch",
+	]);
+	expect(
+		await h.up("a", application({ dependency: { image: "other:1.0" } })),
+	).toBe("planned");
+});
+
+it("does not let an unrelated deployment turn into a gated one", async () => {
+	const h = host();
+	await h.publish({ switch: "off" });
+	expect(await h.up("a", application({}))).toBe("planned");
+	expect(await h.up("a")).toEqual(["release.switched-off"]);
+});
+
+it("admits one of two deployments that race for the last place", async () => {
+	const h = host();
+	await h.publish();
+	const results = await Promise.all([h.up("a"), h.up("b")]);
+	expect(results).toContain("planned");
+	expect(results).toContainEqual(["release.limit-reached"]);
+	expect(await releaseStatuses(h.store, now)).toMatchObject([
+		{ application: "sample", activeInstalls: 1 },
+	]);
+});
+
+it("refuses a bundle that no provider can serve", async () => {
+	const h = host();
+	const unplaced = application(
+		{ release: { application: "sample", modelSignIn: "local" } },
+		"none",
+	);
+	await h.publish();
+	expect(await h.up("b", unplaced)).toEqual([
+		"release.bundle-mismatch",
+		"release.provider-mismatch",
+	]);
+	expect(await h.up("a")).toBe("planned");
+});
+
+it("keeps an install admitted when an update to it cannot be placed", async () => {
+	const h = host();
+	await h.publish();
+	expect(await h.up("a")).toBe("planned");
+	expect(await h.up("a", application({}, "none"))).not.toBe("planned");
+	expect(await h.up("b")).toEqual(["release.limit-reached"]);
+	await h.stop();
+	expect(await h.up("a")).toBe("planned");
+});
+
+it("checks an install again when its bundle changes", async () => {
+	const h = host();
+	await h.publish();
+	expect(await h.up("a")).toBe("planned");
+	await h.stop();
+	const changed = application({
+		dependency,
+		release: { application: "sample", modelSignIn: "other" },
+	});
+	expect(await h.up("a", changed)).toEqual([
+		"release.stopped",
+		"release.bundle-mismatch",
+		"release.model-sign-in-mismatch",
+	]);
+	expect(await h.up("a")).toBe("planned");
+});
+
+it.each([
+	"acme/sample:1",
+	"docker.io/acme/sample",
+	"index.docker.io/Acme/sample",
+])(
+	"recognises %s as the application and refuses its movable tag",
+	async (image) => {
+		const h = host();
+		await h.publish();
+		expect(await h.up("a", application({ dependency: { image } }))).toContain(
+			"release.image-not-pinned",
+		);
+	},
+);
+
+it("keeps an install on its own bundle when an update to it fails", async () => {
+	const h = host();
+	const changed = application(
+		{ dependency, release: { application: "sample", modelSignIn: "local" } },
+		"http",
+	);
+	const target = canonicalManifestHash(changed);
+	const { evidence } = record();
+	const proven = { ...evidence.costs, bundle: target };
+	const request = (bindle: typeof sample) => ({
+		tenant: "a",
+		deploymentId: "a-app",
+		history: [],
+		serving: true,
+		nowMs: now,
+		providers: async () => ["self"],
+		bindle,
+	});
+	const refused = async (bindle: typeof sample) =>
+		(await releaseRefusals(h.store, request(bindle))).map(({ code }) => code);
+	await h.publish();
+	await admitRelease(h.store, request(sample));
+	await h.publish({
+		version: 2,
+		target: { bundle: target, provider: "self", modelSignIn: "local" },
+		evidence: {
+			firstUse: proven,
+			offline: proven,
+			costs: proven,
+			backup: proven,
+			recovery: proven,
+			cleanup: proven,
+		},
+	});
+	const update = await admitRelease(h.store, request(changed));
+	expect(update.refusals).toEqual([]);
+	await h.stop();
+	expect(await refused(changed)).toEqual([]);
+	await update.withdraw();
+	await update.withdraw();
+	expect(await refused(sample)).toEqual([]);
+	expect(await refused(changed)).toEqual(["stopped"]);
+});
+
+it("does not count an admission whose deployment ID another tenant holds", async () => {
+	const h = host();
+	await h.publish({
+		stage: { name: "internal", accountable: "fixture lead", maxInstalls: 1 },
+	});
+	expect(await h.up("b", application({}), now, "shared")).toBe("planned");
+	expect(await h.up("a", sample, now, "shared").catch(() => "denied")).toBe(
+		"denied",
+	);
+	expect(await releaseStatuses(h.store, now)).toMatchObject([
+		{ activeInstalls: 0 },
+	]);
+	expect(await h.up("c")).toBe("planned");
+});
+
+it("gives the place back when the tenant's quota refuses, and names no tenant user", async () => {
+	const h = host();
+	await h.publish();
+	const quota = {
+		claim: async () => {
+			throw Object.assign(new Error("fixture"), { code: "limit-reached" });
+		},
+		release: async () => ({ kind: "released" as const }),
+	};
+	await expect(
+		deploy(
+			{
+				store: h.store,
+				actorHost: createInMemoryActorHost(),
+				registry,
+				nowMs: () => now,
+				tenantQuota: quota,
+			},
+			{ deploymentId: "a-app", bindle: sample },
+			{ tenant: "a", actor: { kind: "user", id: "user:a" } },
+		),
+	).rejects.toMatchObject({ code: "gateway.quota-denied" });
+	expect(await h.up("b")).toBe("planned");
+	expect(
+		JSON.stringify(h.log.filter(({ type }) => type.startsWith("release."))),
+	).not.toContain("user:a");
+});

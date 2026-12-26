@@ -57,6 +57,10 @@ export const CLOUD_EVENTS = Object.freeze({
 	// rebuild.
 	SubjectErasureRequested: "subject.ErasureRequested",
 	DeploymentImported: "deployment.Imported",
+	ReleasePublished: "release.Published",
+	ReleaseStopped: "release.Stopped",
+	ReleaseDeploymentAdmitted: "release.DeploymentAdmitted",
+	ReleaseDeploymentVacated: "release.DeploymentVacated",
 	DerivativeUpgradeStarted: "derivative.UpgradeStarted",
 	DerivativeUpgradeSucceeded: "derivative.UpgradeSucceeded",
 	DerivativeUpgradeFailed: "derivative.UpgradeFailed",

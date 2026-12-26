@@ -1,6 +1,6 @@
 {
-  "supported": 79,
-  "total": 103,
+  "supported": 81,
+  "total": 105,
   "definitions": [
     {
       "name": "HostingFinancialName",
@@ -501,6 +501,18 @@
           "via": "#HostingDestinationLiability"
         }
       ]
+    },
+    {
+      "name": "ReleaseSubject",
+      "file": "deployment_release.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "ReleaseAdmitted",
+      "file": "deployment_release.cue",
+      "line": 9,
+      "supported": true
     },
     {
       "name": "CloudPlanObjective",

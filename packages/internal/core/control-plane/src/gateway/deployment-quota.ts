@@ -98,7 +98,9 @@ export function vacatedAt(state: DeploymentOccupancy): number {
 	return state.vacated.at(-1) ?? 0;
 }
 
-function occupancy(history: readonly EventEnvelope[]): DeploymentOccupancy {
+export function deploymentOccupancy(
+	history: readonly EventEnvelope[],
+): DeploymentOccupancy {
 	return history.reduce(occupy, VACANT);
 }
 
@@ -131,7 +133,7 @@ export async function claimDeploymentQuota(
 	scope: DeploymentQuotaScope,
 	history: readonly EventEnvelope[],
 ): Promise<void> {
-	const { vacated } = occupancy(history);
+	const { vacated } = deploymentOccupancy(history);
 	await releaseVacated(quota, scope, vacated);
 	await quota
 		.claim({
@@ -160,14 +162,14 @@ export async function claimOpenDeploymentQuota(
 	scope: DeploymentQuotaScope,
 	history: readonly EventEnvelope[],
 ): Promise<number> {
-	const before = occupancy(history);
+	const before = deploymentOccupancy(history);
 	const claimedAt = vacatedAt(before);
 	if (before.closed) {
 		await releaseVacated(deps.tenantQuota, scope, before.vacated);
 		return claimedAt;
 	}
 	await claimDeploymentQuota(deps.tenantQuota, scope, history);
-	const after = occupancy(
+	const after = deploymentOccupancy(
 		await readDeploymentHistory(deps.store, scope.deploymentId, scope.tenant),
 	);
 	if (vacatedAt(after) === claimedAt) return claimedAt;
@@ -199,5 +201,9 @@ export async function releaseDeploymentQuota(
 		scope.deploymentId,
 		scope.tenant,
 	);
-	await releaseVacated(deps.tenantQuota, scope, occupancy(history).vacated);
+	await releaseVacated(
+		deps.tenantQuota,
+		scope,
+		deploymentOccupancy(history).vacated,
+	);
 }

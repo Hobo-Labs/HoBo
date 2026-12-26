@@ -453,6 +453,18 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   failed or a concurrent `deploy` moved the journal, it stays until that
   deployment has run and been torn down. Imports hold no unit until their first `deploy`, and CD and
   release streams do not pass through `deploy`.
+  `deploy` also decides whether a public application may be deployed, with
+  `evaluateDeploymentRelease` from `@hobo/policy`. It applies to a manifest that
+  declares a `release` annotation, or that uses an image repository a published
+  release record names. `publishRelease`, `stopRelease` and every admission are
+  facts on one stream, so a stop and the last free place are decided in order. A
+  refused deployment records nothing. A deployment that was admitted and is still
+  planned passes again with the same bundle after a stop, an expiry or a change of
+  record. A different bundle is checked again, and so is a deployment that was torn
+  down. Every image must name its `sha256` digest. After a teardown on another stream, call
+  `vacateRelease`. A caller that does not go through `deploy` calls `admitRelease`,
+  and its `withdraw` when the deployment then fails: a new install gives its place
+  back, and an existing one keeps its previous bundle.
 - **Store** (`src/store/`) — the core **EventStore** port (an append-only event
   store) backed by runtime-local's sqlite engine in tests (Decision D6). The
   aggregate write path runs as a single-writer **actor** via the ActorHost lease.
@@ -502,7 +514,9 @@ parameter named `__proto__` stays data.
 ### Event catalog
 
 `deployment.Requested` · `match.Decided` · `deployment.Planned` ·
-`deployment.PlanRejected` · `provider.Registered` (per-resource subjects like
+`deployment.PlanRejected` · `release.Published` · `release.Stopped` ·
+`release.DeploymentAdmitted` · `release.DeploymentVacated` ·
+`provider.Registered` (per-resource subjects like
 `match.Decided:<resource>` are carried in the fact body, since the core envelope
 type pattern forbids a colon in the type string). The package entry exports
 `MatchDecidedSchema`, the generated protobuf descriptor of the `match.Decided`

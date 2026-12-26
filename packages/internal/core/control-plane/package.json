@@ -43,6 +43,7 @@
 		"@hobo/manifest-request": "workspace:*",
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/policy": "workspace:*",
 		"@hobo/data-cqrs": "workspace:*",
 		"@hobo/economics-pricing": "workspace:*"
 	},
