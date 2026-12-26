@@ -361,37 +361,130 @@ describe("the CD workload identity", () => {
 		expect(recorded).toEqual(["prj_recorded", "prj_recorded"]);
 	});
 
-	it("keeps the identity saved first when two runs race, and deletes its own", async () => {
+	it("requires an atomic claim before setting up an unsaved identity", async () => {
 		const { admin, calls } = fakeAdmin();
-		const port = createMemorySecretsPort({ id: "memory" });
-		const racing: OpenedSecretStore = {
-			...infisicalStore(port),
-			port: {
-				...port,
-				access: async (name) =>
-					name !== CD_WORKLOAD_IDENTITY_ENTRY ||
-					calls.includes("delete 00000000-0000-4000-8000-000000000001")
-						? port.access(name)
-						: { status: "denied", reason: "missing", code: "secret-not-found" },
-				createOnly: async (name, value) => {
-					await port.put(name, "00000000-0000-4000-8000-0000000000bb");
-					return value === "00000000-0000-4000-8000-0000000000bb"
-						? { created: true, versionId: "1" }
-						: { created: false };
+		const store = infisicalStore();
+		const { createOnly: _createOnly, ...port } = store.port;
+		await expect(
+			ensureCdWorkloadIdentity({
+				store: { ...store, port },
+				vault: signedInVault(),
+				project: "hobo-cd",
+				environment: "preview",
+				deps: {
+					teamSlug: vercel.teamSlug,
+					admin: () => admin,
+					enableProjectOidc: async () => {
+						calls.push("vercel");
+						return "prj_1";
+					},
+				},
+			}),
+		).rejects.toThrow("atomic create");
+		expect(calls).toEqual([]);
+	});
+
+	it("retains the identity another run adopted by name before the creator saved it", async () => {
+		const { admin, calls } = fakeAdmin();
+		const store = infisicalStore();
+		const vault = signedInVault();
+		const retryVault = signedInVault();
+		const id = "00000000-0000-4000-8000-000000000001";
+		const retry = fakeAdmin({ name: "hobo-cd", id, oidc: true });
+		await ensureCdWorkloadIdentity({
+			store: {
+				...store,
+				port: {
+					...store.port,
+					async createOnly() {
+						await ensureCdWorkloadIdentity({
+							store,
+							vault: retryVault,
+							project: "hobo-cd",
+							environment: "preview",
+							deps: { ...vercel, admin: () => retry.admin },
+						});
+						return { created: false };
+					},
 				},
 			},
-		};
-		const vault = signedInVault();
-		await ensureCdWorkloadIdentity({
-			store: racing,
 			vault,
 			project: "hobo-cd",
 			environment: "preview",
 			deps: { ...vercel, admin: () => admin },
 		});
-		expect(calls).toContain("delete 00000000-0000-4000-8000-000000000001");
-		expect(handedOff(vault)).toContain("00000000-0000-4000-8000-0000000000bb");
+		expect(calls).not.toContain(`delete ${id}`);
+		expect(handedOff(vault)).toContain(id);
+		expect(handedOff(retryVault)).toEqual(handedOff(vault));
+		expect(
+			await store.port.listVersions(CD_WORKLOAD_IDENTITY_ENTRY),
+		).toHaveLength(1);
 	});
+
+	it.each(["created", "adopted"])(
+		"keeps the first saved identity when this run %s another one",
+		async (source) => {
+			const loser = "00000000-0000-4000-8000-000000000001";
+			const winner = "00000000-0000-4000-8000-0000000000bb";
+			const { admin, calls } = fakeAdmin(
+				source === "adopted"
+					? { name: "hobo-cd", id: loser, oidc: false }
+					: undefined,
+			);
+			const port = createMemorySecretsPort();
+			const vault = signedInVault();
+			await ensureCdWorkloadIdentity({
+				store: infisicalStore(port),
+				vault,
+				project: "hobo-cd",
+				environment: "preview",
+				deps: {
+					...vercel,
+					admin: () => ({
+						...admin,
+						async attachOidcAuth(id, trust) {
+							await admin.attachOidcAuth(id, trust);
+							await port.put(CD_WORKLOAD_IDENTITY_ENTRY, winner);
+						},
+					}),
+				},
+			});
+			expect(calls.filter((call) => call.startsWith("delete "))).toEqual(
+				source === "created" ? [`delete ${loser}`] : [],
+			);
+			expect(handedOff(vault)).toContain(winner);
+			expect(await port.listVersions(CD_WORKLOAD_IDENTITY_ENTRY)).toHaveLength(
+				1,
+			);
+		},
+	);
+
+	it.each([undefined, "", "bad/id"])(
+		"keeps its candidate if it cannot confirm the winner (%s)",
+		async (winner) => {
+			const { admin, calls } = fakeAdmin();
+			const port = createMemorySecretsPort();
+			const vault = signedInVault();
+			await expect(
+				ensureCdWorkloadIdentity({
+					store: infisicalStore({
+						...port,
+						async createOnly(name) {
+							if (winner !== undefined) await port.put(name, winner);
+							return { created: false };
+						},
+					}),
+					vault,
+					project: "hobo-cd",
+					environment: "preview",
+					deps: { ...vercel, admin: () => admin },
+				}),
+			).rejects.toThrow();
+			expect(calls).toContain("attach 00000000-0000-4000-8000-000000000001");
+			expect(calls.some((call) => call.startsWith("delete "))).toBe(false);
+			expect(handedOff(vault)).toBeUndefined();
+		},
+	);
 
 	it("says why it did nothing where it cannot apply", async () => {
 		const { admin, calls } = fakeAdmin();

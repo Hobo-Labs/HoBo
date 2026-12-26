@@ -111,7 +111,9 @@ the owner's own sign-ins and the providers' APIs. Nobody creates it by hand
    so only `owner_id` is pinned; the next `hobo cd up` adds `project_id`.
    The identity's id is kept in the store (`HOBO_CD_WORKLOAD_IDENTITY_ID`).
    A re-run reuses the identity and re-applies its trust. When two runs race,
-   the identity saved first is kept and the other is deleted. When the
+   an atomic create keeps the first saved id. A run deletes only an identity
+   it created itself, and only after reading a different valid id from the store.
+   When the
    project already has an identity named `hobo-cd` that carries the metadata
    `managed-by=hobo` (an interrupted run made it), it adopts that one: it
    attaches or replaces its OIDC trust and keeps its id. An identity of that
@@ -215,7 +217,7 @@ that keeps what the data is for:
 | `cd-config`  | `rebuildable` | References into the secret store, which keeps its own replicas; `hobo cd up` rebuilds them idempotently. |
 
 `hobo cd up` plans that fleet (`src/journal-fleet.ts`): a writer, the policy's
-standbys and a witness, each a Neon Claimable Postgres database by default.
+standbys and a witness, each a Claimable Neon database by default.
 Creating a missing Neon member requires a durable, owner-scoped store with an
 atomic create-if-absent operation; Neon cannot deduplicate a create across
 processes or after a crash. Every owner store offers one: Infisical through its

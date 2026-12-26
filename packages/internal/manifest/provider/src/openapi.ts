@@ -1,6 +1,6 @@
 import type { JsonObject, JsonValue } from "@bufbuild/protobuf";
-import { parseDocument } from "yaml";
 import type { ManifestIssue } from "./parse.js";
+import { isObject, readYaml } from "./yaml.js";
 
 export const HTTP_METHODS = [
 	"get",
@@ -43,12 +43,6 @@ export type ParsedApiSpec = ApiDescription & {
 export type ApiSpecResult =
 	| { readonly ok: true; readonly api: ParsedApiSpec }
 	| { readonly ok: false; readonly issues: readonly ManifestIssue[] };
-
-function isObject(value: JsonValue | undefined): value is JsonObject {
-	return value !== undefined && value !== null && Object(value) === value
-		? !Array.isArray(value)
-		: false;
-}
 
 function text(value: JsonValue | undefined): string {
 	return value === undefined || value === null || isObject(value)
@@ -229,15 +223,8 @@ export function parseOpenApiJson(value: JsonValue | undefined): ApiSpecResult {
 }
 
 export function parseOpenApi(source: string): ApiSpecResult {
-	const document = parseDocument(source);
-	if (document.errors.length > 0) {
-		return {
-			ok: false,
-			issues: document.errors.map((error) => ({
-				path: "",
-				message: error.message,
-			})),
-		};
-	}
-	return parseOpenApiJson(document.toJS() as JsonValue);
+	const read = readYaml(source);
+	return "issues" in read
+		? { ok: false, issues: read.issues }
+		: parseOpenApiJson(read.value);
 }
