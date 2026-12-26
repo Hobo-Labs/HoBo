@@ -9,6 +9,10 @@ import {
 	type ResolvedDeploymentSet,
 } from "@hobo/control-plane";
 import {
+	type CatalogAuthority,
+	suppliedBy,
+} from "@hobo/control-plane/catalogs";
+import {
 	type BuildRecord,
 	ChangeKind,
 	type DeltaRecord,
@@ -49,6 +53,7 @@ export type CampPlanning = Readonly<{
 export type PlanningDeps = CdBase & {
 	readonly desired: DesiredStateReader;
 	readonly registry: PlannerRegistry;
+	readonly catalogs?: Pick<CatalogAuthority, "planning">;
 	readonly declaration: (
 		build: BuildRecord,
 	) => Promise<Declaration | undefined>;
@@ -62,6 +67,7 @@ export const PLANNING_REASON = Object.freeze({
 	declarationMismatch: "planning-declaration-mismatch",
 	campUnknown: "planning-camp-unknown",
 	planRejected: "planning-plan-rejected",
+	providerRefused: "planning-provider-refused",
 	sourceUnresolvable: "planning-source-unresolvable",
 } as const);
 
@@ -241,6 +247,8 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 	async function planFor(
 		build: BuildRecord,
 		campId: CampId,
+		before: ResolvedDeploymentSet | undefined,
+		actor: CdContext["principal"],
 	): Promise<Outcome<ResolvedDeploymentSet>> {
 		const source = previewSourceOf(campId);
 		const declared = await d.camp(campId);
@@ -291,10 +299,17 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 					),
 				],
 			};
+		const registry =
+			(await d.catalogs?.planning(d.registry, {
+				tenant: d.tenant,
+				actor,
+				deploymentId: build.manifest?.bindle ?? "",
+				running: suppliedBy(before?.matches ?? []),
+			})) ?? d.registry;
 		const result = plan(
 			declaration,
 			{ ...camp.config, deploymentId: `${campId}:${build.buildId}` },
-			d.registry,
+			registry,
 		);
 		if (!result.ok)
 			return {
@@ -315,6 +330,9 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 			providerId: decision.providerId,
 			port: decision.port,
 			rationale: decision.rationale,
+			...(decision.catalogOrganization !== undefined && {
+				catalogOrganization: decision.catalogOrganization,
+			}),
 		}));
 		return {
 			ok: true,
@@ -361,6 +379,35 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 	}
 
 	return {
+		async refusals({ build, campId, before, after }, ctx) {
+			const running = suppliedBy(before.matches);
+			const entering = [...suppliedBy(after.matches)].filter(
+				([resource, { id, organization }]) => {
+					const current = running.get(resource);
+					return current?.id !== id || current.organization !== organization;
+				},
+			);
+			if (entering.length === 0) return [];
+			const governed = await d.catalogs?.planning(d.registry, {
+				tenant: d.tenant,
+				actor: ctx.principal,
+				deploymentId: build.manifest?.bindle ?? "",
+				running: new Map(),
+			});
+			return entering.flatMap(([resource, { id }]) => {
+				const refused = governed?.refusal?.(id, resource);
+				return refused === undefined
+					? []
+					: [
+							reason(
+								PLANNING_REASON.providerRefused,
+								`${resource}: ${refused}`,
+								"Ask an owner of the organization to change its catalog, or promote a build that does not need this provider.",
+								campId,
+							),
+						];
+			});
+		},
 		async resolve(input, ctx: CdContext) {
 			const base = input.base ?? (await d.desired.current(input.campId));
 			const before = await baseResolved(base);
@@ -377,7 +424,12 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 					? withoutCompute(before)
 					: emptyResolved(d.tenant, input.campId, input.campId, "min-cost");
 			} else {
-				const planned = await planFor(input.build, input.campId);
+				const planned = await planFor(
+					input.build,
+					input.campId,
+					before,
+					ctx.principal,
+				);
 				if (!planned.ok) return planned;
 				resolved =
 					input.intent === "up" &&
