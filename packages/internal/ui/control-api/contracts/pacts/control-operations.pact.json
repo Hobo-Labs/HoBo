@@ -58,6 +58,43 @@
 					"reason": "stale"
 				}
 			}
+		},
+		{
+			"description": "An owner is offered the sign-in value without seeing it",
+			"request": {
+				"method": "POST",
+				"path": "/v1/operations/access",
+				"body": {
+					"intent": "offer"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"status": "offered",
+					"handoffId": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+					"origin": "https://assistant.example.org",
+					"validForMs": 120000
+				}
+			}
+		},
+		{
+			"description": "A spent handoff returns no value",
+			"request": {
+				"method": "POST",
+				"path": "/v1/operations/access",
+				"body": {
+					"intent": "redeem",
+					"handoffId": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+				}
+			},
+			"response": {
+				"status": 409,
+				"body": {
+					"status": "refused",
+					"reason": "handoff_spent"
+				}
+			}
 		}
 	],
 	"metadata": {

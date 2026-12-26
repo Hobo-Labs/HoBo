@@ -128,7 +128,10 @@ The release cache test copies the root pnpm pin and uses the same
 offline without changing the lockfile between cache checks.
 Each stage prints individual timings and waits for active checks before
 returning a failure. Install, schema verification, typecheck, build and test
-stages stay ordered.
+stages stay ordered. After static checks pass, `verify:pretest` runs the policy
+checks alongside schema verification, typechecking and the build. Unit tests
+start only after both paths succeed. A failure waits for the other active path
+to finish before returning its status.
 To measure end-to-end reuse, run `pnpm run verify:full --benchmark`. It times two
 complete invocations, including the install check. The first starts with empty
 local Turbo, incremental workspace build, lint, code generation, Node, Bun and
@@ -258,6 +261,11 @@ the root lockfile only when required by that change. Send standalone repository
 tooling or documentation changes in a separate PR. A problem you fix under the
 Boy Scout rule in another package gets its own PR too; stack your branch on it
 when your change needs the fix.
+
+Workspace lookup uses the deepest matching pattern in `pnpm-workspace.yaml`.
+A directory that contains a more specific workspace pattern stays a container
+even if the child manifest is missing. Only the parsed patterns are reused.
+Package lookup checks the current manifest each time.
 
 A vertical feature spanning packages **requires a PR stack**, even for one
 issue. For example, introduce a compatible contract in `packages/core` against

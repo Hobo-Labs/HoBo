@@ -16,7 +16,7 @@ import {
 } from "../src/receipt.js";
 import {
 	createStubCustody,
-	FIXTURE_DATABASE_ID,
+	FIXTURE_IDENTITY,
 	FIXTURE_NOW_MS,
 	fixedClock,
 	type NeonApiState,
@@ -28,7 +28,9 @@ import {
 afterEach(verifyNeonApisHonouredPact);
 
 const FORBIDDEN_LITERALS = [
-	"01999999-0000-7000-8000-000000000001",
+	FIXTURE_IDENTITY.projectId,
+	FIXTURE_IDENTITY.identityAssertion,
+	"claimable.neon.tech/claim",
 	"postgres://",
 	"postgresql://",
 	"Bearer ",
@@ -55,8 +57,8 @@ async function artifacts() {
 		idempotencyKey: "hobo:resource:demo-db:0001",
 		resourceRef: "hobo://yard/demo/data/main",
 	});
-	const claimed = await driverFor("claimed").observe({
-		databaseId: FIXTURE_DATABASE_ID,
+	const claimed = await driverFor("reconciled").observe({
+		identity: FIXTURE_IDENTITY,
 		resourceRef: provisioned.resourceRef,
 		previous: provisioned,
 	});

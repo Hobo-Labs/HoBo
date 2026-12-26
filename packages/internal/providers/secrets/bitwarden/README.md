@@ -29,6 +29,16 @@ world as `POST /sdk/secrets.<call>`, a `PactLifecycle` orders the recorded
 answers for create, update and racing claims, and each test checks that every
 call matched a recorded interaction.
 
+## Only HoBo's own secrets are changed
+
+Every secret HoBo creates has the line `managed-by=hobo` in its notes. `put`
+finds a secret by its key in the bound project, and replaces its value only if
+the notes have that line; the notes are kept. Any other secret is left as it
+is and `put` throws `ownership-unproven`, naming the secret. To hand such a
+secret to HoBo, add the line `managed-by=hobo` to its notes; to keep it,
+rename it. `proveWritable(names)` makes the same check for several secrets
+without changing any, and names every secret that lacks the line.
+
 ## Create-only claims
 
 Secrets Manager has no conditional create: two `create` calls with one key

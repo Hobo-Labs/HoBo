@@ -316,6 +316,8 @@ describe("hobo ci deploy: stage on the preview node", () => {
 						"Bearer fixture-owner-token"
 					)
 						return Response.json({ statusCode: 401 }, { status: 401 });
+					if ((init?.method ?? "GET") === "GET")
+						return Response.json({ statusCode: 404 }, { status: 404 });
 					writes++;
 					return Response.json({ secret: { secretKey: key, version: 1 } });
 				},

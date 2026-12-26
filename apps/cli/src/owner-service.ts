@@ -1,9 +1,8 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
-import { applyEgressToProcess, secretStoreLocatorPath } from "@hobo/ci";
+import { applyEgressToProcess } from "@hobo/ci";
 import { parseBitwardenBinding } from "@hobo/relay/preflight";
-import { fileSettingsStore } from "@hobo/ui-connect";
 import { createBitwardenRelayHost } from "./bitwarden-host.js";
 import { bitwardenProductionOrigin } from "./ci-relay-preflight.js";
 import { composeHoboMcp } from "./mcp-serve.js";
@@ -12,8 +11,13 @@ import {
 	localOperatorAuth,
 	serveMcpStdio,
 } from "./mcp-stdio.js";
-import { OwnerDeviceFailure, ownerFailure } from "./owner-device-failure.js";
+import {
+	OwnerDeviceFailure,
+	ownerFailure,
+	readOwnerSession,
+} from "./owner-device-failure.js";
 import type { HostedPairing } from "./owner-device-operations.js";
+import { readOwnerLocator } from "./owner-device-store.js";
 import { ownerGrant } from "./owner-grant.js";
 import { ownerTransport } from "./owner-transport.js";
 
@@ -49,9 +53,10 @@ export async function startOwnerService(
 	});
 	const lifetime = new AbortController();
 	const recover = async (signal = lifetime.signal) => {
-		const configured = await fileSettingsStore(
-			secretStoreLocatorPath(projectDir),
-		).read();
+		const configured = await readOwnerSession(
+			() => readOwnerLocator(projectDir),
+			signal,
+		);
 		if (
 			configured.HOBO_SECRET_STORE &&
 			configured.HOBO_SECRET_STORE !== "bitwarden"
