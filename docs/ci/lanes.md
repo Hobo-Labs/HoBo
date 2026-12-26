@@ -171,7 +171,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   (`hosted-pull-request-0` to `-9`, picked by the last digit of the pull
   request number, or by the part number for `validate-parts`) and one for the
   gate and the probes. The other nine runners stay free for merge groups,
-  releases and monitors. A job waits for its slot without holding a runner, and
+  releases and monitors, which share them without a cap: while the queue
+  keeps rebuilding many groups, a monitor can still wait. A job waits for its slot without holding a runner, and
   nothing is cancelled to make room. The cost is that two pull requests whose
   numbers end in the same digit validate one after the other even when runners
   are free. `queue: max` holds 100 waiting jobs per slot; GitHub cancels any
