@@ -14,6 +14,7 @@ import {
 	inspectHostingEvidence,
 	runHostingEvidence,
 } from "../ci/hosting-evidence.mts";
+import { dispatchedWorkflows } from "../ci/manual-lanes.mts";
 import { relayInputDirs, touchesRelay } from "../ci/relay-inputs.mts";
 
 const credentialFreeBinding = {
@@ -355,10 +356,10 @@ describe("trusted-main hosting evidence", () => {
 		assert.equal(JSON.stringify(result).includes("hidden-access-token"), false);
 	});
 
-	it("succeeds without a binding secret and fails when observation does not complete", async () => {
+	it("succeeds only when it observed the store", async () => {
 		const missing = await runHostingEvidence(baseEnv);
 		assert.equal(missing.report.status, "unavailable");
-		assert.equal(missing.exitCode, 0);
+		assert.equal(missing.exitCode, 1);
 		const failed = await runHostingEvidence({
 			...baseEnv,
 			HOBO_CI_SECRET_STORE_BINDING: bindingText,
@@ -381,7 +382,16 @@ describe("trusted-main hosting evidence", () => {
 		assert.match(workflow, /github\.repository == 'Hobo-Labs\/HoBo'/u);
 		assert.match(workflow, /contents: read\n {2}id-token: write/u);
 		assert.match(workflow, /persist-credentials: false/u);
-		assert.match(workflow, /secret_store_binding:/u);
+		assert.match(
+			workflow,
+			/^ {4}if: .+ && inputs\.secret_store_binding != ''$/mu,
+		);
+		assert.deepEqual(
+			dispatchedWorkflows({
+				".github/workflows/hosting-evidence.yml": workflow,
+			}).map(({ needsRecentPass }) => needsRecentPass),
+			[false],
+		);
 		assert.match(
 			workflow,
 			/HOBO_CI_SECRET_STORE_BINDING: \$\{\{ inputs\.secret_store_binding \}\}/u,

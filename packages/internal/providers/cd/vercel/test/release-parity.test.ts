@@ -338,6 +338,30 @@ it("gives the same way out of an unknown outcome in the CLI and the dashboard", 
 	);
 }, 30_000);
 
+it("says that nothing was sent when the host stopped before it started a plan", async () => {
+	const name = app("abandoned");
+	world.observe(name, {});
+	const stopped = await world.abandon({
+		app: name,
+		version: "2.4.0",
+		generation: 0,
+	});
+
+	expect(await rows(stopped.releaseId)).toEqual([
+		"Held: The host stopped before it sent anything. Nothing changed. Propose a new plan.",
+	]);
+	const printed = await command("reader", [
+		"operations",
+		"show",
+		stopped.operationId,
+	]);
+	expect(printed.exitCode).toBe(1);
+	expect(printed.stderr).toContain(
+		"The host sent nothing. Propose a new plan.",
+	);
+	expect(printed.stdout + printed.stderr).not.toContain("hobo cd rollback");
+}, 30_000);
+
 it("marks an open failed release stale when another release restores its target", async () => {
 	const name = app("watched");
 	const { candidate } = await failed(name);

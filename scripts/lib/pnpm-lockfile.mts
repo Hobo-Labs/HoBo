@@ -145,6 +145,22 @@ export function importerClosure(
 	return seen;
 }
 
+export function missingSnapshots(lockfile: Lockfile): string[] {
+	const wanted = [
+		...lockfile.importers.values(),
+		...lockfile.snapshots.values(),
+	]
+		.flatMap(({ deps }) => deps)
+		.filter(([, value]) => !value.startsWith("link:"));
+	const missing = wanted.flatMap(([name, value]) => {
+		const named = `${name}@${value}`;
+		return lockfile.snapshots.has(named) || lockfile.snapshots.has(value)
+			? []
+			: [named];
+	});
+	return [...new Set(missing)].sort();
+}
+
 const REGISTRY_PACKAGE = /^(@[^/]+\/[^@]+|[^@][^@]*)@(\d[^()]*)/u;
 
 export function productionPackages(
