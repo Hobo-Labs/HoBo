@@ -50,7 +50,7 @@ export const providerAccess = {
 	luxor: ["either", "public"],
 	flamewill: ["organization", "public"],
 	homemade: ["organization", "public"],
-	jog: ["either", "private"],
+	jog: ["either", "opt-in"],
 	heaven: ["either", "private"],
 	tuist: ["organization", "public"],
 } as const satisfies Record<

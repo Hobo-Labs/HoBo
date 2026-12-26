@@ -6,6 +6,7 @@ import type {
 	RunnerOfferCatalog,
 	RunnerOfferIdentity,
 } from "@hobo/ci-core";
+import { runnerAccessPolicies } from "./access-policies.js";
 import {
 	HOSTED_RUNNER_PROVIDERS,
 	RELAYRUNNER_OBSERVED_AT,
@@ -119,6 +120,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 		monthlyFeeUsd: "20.00",
 		concurrency: 100,
 		eligibility: {
+			accessPolicy: runnerAccessPolicies.boat,
 			publicRepositories: "opt-in",
 			...HOSTED_VM,
 			organizationOnly: false,
@@ -188,6 +190,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 		billing: "per-second",
 		monthlyFreeMinutes: "2500",
 		eligibility: {
+			accessPolicy: runnerAccessPolicies.jog,
 			publicRepositories: "opt-in",
 			...HOSTED_VM,
 			organizationOnly: false,
@@ -512,6 +515,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 		billing: "per-second",
 		monthlyFreeMinutes: "1500",
 		eligibility: {
+			accessPolicy: runnerAccessPolicies.blacksmith,
 			publicRepositories: "yes",
 			...HOSTED_VM,
 			organizationOnly: true,
@@ -536,6 +540,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 		monthlyFeeUsd: "20.00",
 		monthlyFreeMinutes: "1000",
 		eligibility: {
+			accessPolicy: runnerAccessPolicies.depot,
 			publicRepositories: "opt-in",
 			...HOSTED_VM,
 			organizationOnly: true,
@@ -711,6 +716,40 @@ export const HOSTED_LIST_PRICES: ReadonlyMap<string, HostedListPrice> = new Map<
 				},
 			] as const,
 	),
+	[
+		"jog",
+		{
+			kind: "priced",
+			provider: "jog",
+			rates: (
+				[
+					[2, 12],
+					[4, 24],
+					[8, 44],
+					[16, 88],
+					[32, 176],
+				] as const
+			).flatMap(([vcpus, price]) => {
+				return ["jog", "jog-max"].flatMap((prefix) =>
+					(vcpus === 2
+						? [prefix, `${prefix}-2vcpu`]
+						: [`${prefix}-${vcpus}vcpu`]
+					).map((label) =>
+						listRate(
+							vcpus,
+							label,
+							((price * (prefix === "jog" ? 1 : 2)) / 10000).toFixed(4),
+							"per-second",
+						),
+					),
+				);
+			}),
+			source: "https://usejog.com/docs/runners/",
+			observedAt: "2026-12-14T00:00:00Z",
+			validUntil: "2027-03-14T00:00:00Z",
+			note: "Published Linux x64 rates before credits. Jog Max costs twice the standard rate.",
+		},
+	],
 	[
 		"blacksmith",
 		{

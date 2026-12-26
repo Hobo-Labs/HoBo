@@ -53,6 +53,8 @@ jobs:
             packages/internal/ci/core/src/pool-authorization.ts
             packages/internal/ci/core/src/stranded-sweep.ts
             scripts/ci/capture-recovery.mts
+            packages/internal/ci/core/src/runner-access.ts
+            packages/internal/providers/ci/runner-catalog/src/access-policies.ts
             scripts/ci/ledger-refresh.mts
             scripts/ci/merge-queue-head.mts
             scripts/ci/github-allowance.mts

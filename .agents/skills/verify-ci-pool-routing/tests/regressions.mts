@@ -14,7 +14,7 @@ const SUPPORT = ['routing-regressions.ts', 'captured-runs.ts'].map((file) => pat
 const PREFLIGHT = path.join('.github', 'actions', 'ci-runner-preflight');
 const PREFLIGHT_FILES = ['runner-binding.mts', 'merge-group-live.mts'] as const;
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-const CI_FILES = ['route-runner.mts', 'runner-routing.mts', 'pool-routing.mts', 'pick-job.mts', 'reroute-stranded.mts', 'capture-recovery.mts', 'ledger-refresh.mts'] as const;
+const CI_FILES = ['route-runner.mts', 'runner-routing.mts', 'pool-routing.mts', 'pick-job.mts', 'reroute-stranded.mts', 'capture-recovery.mts', 'ledger-refresh.mts', 'github-allowance.mts'] as const;
 
 const CI_CORE = path.join('packages', 'internal', 'ci', 'core', 'src');
 const CI_CORE_FILES = ['pool-authorization.ts', 'stranded-sweep.ts'] as const;
@@ -40,6 +40,10 @@ function copyTree(dir: string, edits: readonly Edit[]) {
   mkdirSync(path.join(dir, PREFLIGHT), { recursive: true });
   for (const file of PREFLIGHT_FILES) cpSync(path.join(repo, PREFLIGHT, file), path.join(dir, PREFLIGHT, file));
   mkdirSync(path.join(dir, 'packages', 'internal', 'ci', 'core', 'src'), { recursive: true });
+  for (const file of ['packages/internal/ci/core/src/runner-access.ts', 'packages/internal/providers/ci/runner-catalog/src/access-policies.ts']) {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    cpSync(path.join(repo, file), path.join(dir, file));
+  }
   for (const file of CI_CORE_FILES) cpSync(path.join(repo, CI_CORE, file), path.join(dir, CI_CORE, file));
   for (const file of [...SUPPORT, ...properties.map(propertyFile)])
     cpSync(path.join(testsDir, file), path.join(dir, 'scripts', 'test', file));

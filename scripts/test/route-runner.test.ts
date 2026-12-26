@@ -3566,6 +3566,8 @@ describe("the route script's checkout", () => {
 			for (const path of [
 				"package.json",
 				"packages/internal/ci/core/src/pool-authorization.ts",
+				"packages/internal/ci/core/src/runner-access.ts",
+				"packages/internal/providers/ci/runner-catalog/src/access-policies.ts",
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
 				"scripts/ci/pool-routing.mts",
@@ -3607,7 +3609,7 @@ describe("the workflows that route", () => {
 		if (seen.has(path)) return seen;
 		seen.add(path);
 		for (const [, named = ""] of read(path).matchAll(
-			/^(?:import|export)\s[^;]*?from\s+"([^"]+)"/gms,
+			/^(?:import|export)\s(?!type\s)[^;]*?from\s+"([^"]+)"/gms,
 		)) {
 			const specifier = relativeSpecifier(rootImports, path, named);
 			if (specifier.startsWith("node:")) continue;
@@ -3640,6 +3642,8 @@ describe("the workflows that route", () => {
 		const needed = loadedBy("scripts/ci/route-runner.mts");
 		assert.deepEqual([...needed].sort(), [
 			"packages/internal/ci/core/src/pool-authorization.ts",
+			"packages/internal/ci/core/src/runner-access.ts",
+			"packages/internal/providers/ci/runner-catalog/src/access-policies.ts",
 			"scripts/ci/pool-routing.mts",
 			"scripts/ci/route-runner.mts",
 			"scripts/ci/runner-routing.mts",
@@ -3864,6 +3868,49 @@ describe("prepaid-only external capacity", () => {
 		);
 	});
 
+	it("applies scoped Jog policy before using the wallet", async () => {
+		const provider = candidate("jog", "jog");
+		const now = () => Date.parse("2026-12-14T09:00:00Z");
+		const check = (repository: string) =>
+			prepaidVerdict(provider, {
+				now,
+				publicRepository: true,
+				access: {
+					repository,
+					event: "push",
+					runId: "8",
+					attempt: 1,
+					fork: false,
+					observations: [
+						{
+							provider: "jog",
+							repository: "org/code",
+							label: "jog",
+							visibility: "public",
+							ownerType: "user",
+							observedAt: new Date(now()).toISOString(),
+							installed: true,
+							repositorySelected: true,
+							enabled: true,
+							creditsAvailable: true,
+							sizeAvailable: true,
+							run: {
+								event: "push",
+								runId: "8",
+								attempt: 1,
+								actor: "write",
+								triggeringActor: "admin",
+							},
+						},
+					],
+				},
+			});
+		assert.equal((await check("org/code")).eligible, true);
+		assert.deepEqual(await check("org/other"), {
+			eligible: false,
+			why: "provider-access",
+		});
+	});
 	it("spreads work to the pool with the most idle runners, then the most prepaid minutes", () => {
 		const boat = candidate("boat", "boat");
 		const depot = candidate("depot", "depot-ubuntu-24.04");

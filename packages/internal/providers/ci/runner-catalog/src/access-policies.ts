@@ -1,0 +1,53 @@
+import type { RunnerAccessPolicy } from "@hobo/ci-core/runner-order";
+
+export const JOG_LABEL = /^jog(?:-max)?(?:-(?:2|4|8|16|32)vcpu)?$/u;
+
+export const runnerAccessPolicies = {
+	jog: {
+		group: "unrestricted",
+		publicAccess: "group",
+		publicEvents: [
+			"push",
+			"merge_group",
+			"schedule",
+			"workflow_dispatch",
+			"repository_dispatch",
+			"release",
+			"pull_request",
+		],
+		waitlist: true,
+		prepaid: true,
+		sizeLimit: true,
+		retainPublicRules: true,
+		requireWrite: true,
+		acceptsLabel: (label: string) => JOG_LABEL.test(label),
+	},
+	blacksmith: { organizationOnly: true, publicAccess: "supported" },
+	depot: { organizationOnly: true, group: "effective", publicAccess: "group" },
+	warpbuild: {
+		organizationOnly: true,
+		group: "effective",
+		publicAccess: "group",
+	},
+	boat: { publicAccess: "confirm", publicUsers: true },
+	namespace: { publicAccess: "supported" },
+	ubicloud: { publicAccess: "confirm" },
+	"runs-on": { publicAccess: "confirm" },
+	starsling: { organizationOnly: true, publicAccess: "supported" },
+	monkci: { organizationOnly: true, publicAccess: "supported" },
+	runloft: { publicAccess: "supported" },
+	latchkey: { organizationOnly: true, publicAccess: "supported" },
+	berrybox: { organizationOnly: true, publicAccess: "private" },
+	celesto: { organizationOnly: true, publicAccess: "supported" },
+	instabox: { publicAccess: "supported" },
+	lizard: { publicAccess: "confirm" },
+	groundbox: { publicAccess: "supported" },
+	checklane: { publicAccess: "supported" },
+	avrea: { publicAccess: "supported" },
+	luxor: { publicAccess: "supported" },
+	flamewill: { organizationOnly: true, publicAccess: "supported" },
+	homemade: { organizationOnly: true, publicAccess: "supported" },
+	heaven: { publicAccess: "private" },
+	tuist: { organizationOnly: true, publicAccess: "supported" },
+	custom: { publicAccess: "confirm" },
+} as const satisfies Readonly<Record<string, RunnerAccessPolicy>>;

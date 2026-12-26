@@ -1,3 +1,4 @@
+import { JOG_LABEL } from "./access-policies.js";
 import {
 	HOSTED_RUNNER_PROVIDERS,
 	type HostedRunnerProvider,
@@ -30,7 +31,7 @@ const bridgeLabels = {
 	flamewill:
 		/^flamewill-(2vcpu-8gb|4vcpu-16gb|8vcpu-32gb|16vcpu-64gb)-ubuntu-2404$/,
 	homemade: /^homemade-(nano|tiny|small|medium|large)$/,
-	jog: /^jog(-max)?(-(2|4|8|16|32)vcpu)?$/,
+	jog: JOG_LABEL,
 	heaven: /^heaven-(small|medium|large|(2|4|8|16)vcpu-ubuntu-2404)$/,
 	tuist: /^tuist-linux$/,
 } satisfies Record<HostedRunnerProvider, RegExp>;

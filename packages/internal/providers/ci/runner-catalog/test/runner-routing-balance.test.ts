@@ -61,11 +61,32 @@ function member(
 const PUBLIC_ORG_PR: RunnerDemand = {
 	id: "Hobo-Labs/HoBo:1:2:1",
 	minutes: 10,
-	repository: { visibility: "public", ownerType: "organization" },
+	repository: {
+		slug: "Hobo-Labs/HoBo",
+		visibility: "public",
+		ownerType: "organization",
+	},
+	event: "pull_request",
 	forkPullRequest: false,
 	needsDocker: true,
 	isolationRequired: false,
 };
+
+const boatAccess: RunnerProviderState["repositoryAccess"] = [
+	{
+		provider: "boat",
+		label: "boat",
+		repository: "hobo-labs/hobo",
+		visibility: "public",
+		ownerType: "organization",
+		installed: true,
+		repositorySelected: true,
+		enabled: true,
+		publicAllowed: true,
+		anyone: true,
+		observedAt: NOW,
+	},
+];
 
 function balance(
 	members: readonly RunnerProviderState[],
@@ -267,10 +288,48 @@ describe("runner provider eligibility", () => {
 		const jog = balance([
 			member("jog-4vcpu", { publicRepositoriesEnabled: true }),
 		]);
-		expect(refusal(jog, "jog-4vcpu")).toBeUndefined();
+		expect(refusal(jog, "jog-4vcpu")).toBe("fleet.visibility");
+		const admitted = balance(
+			[
+				member("jog-4vcpu", {
+					repositoryAccess: [
+						{
+							provider: "jog",
+							label: "jog-4vcpu",
+							repository: "Hobo-Labs/HoBo",
+							visibility: "public",
+							ownerType: "organization",
+							observedAt: NOW,
+							installed: true,
+							enabled: true,
+							repositorySelected: true,
+							creditsAvailable: true,
+							waitlisted: false,
+							sizeAvailable: true,
+							runnerGroup: {
+								repositories: "all",
+								workflows: "all",
+								allowPublic: true,
+							},
+							run: {
+								runId: "1",
+								attempt: 1,
+								event: "push",
+								actor: "write",
+								triggeringActor: "write",
+							},
+						},
+					],
+				}),
+			],
+			{
+				demand: { ...PUBLIC_ORG_PR, event: "push", runId: "1", runAttempt: 1 },
+			},
+		);
+		expect(refusal(admitted, "jog-4vcpu")).toBeUndefined();
 		expect(
 			refusal(
-				balance([member("boat", { publicRepositoriesEnabled: true })]),
+				balance([member("boat", { repositoryAccess: boatAccess })]),
 				"boat",
 			),
 		).toBeUndefined();
@@ -741,7 +800,7 @@ describe("prepaid-only runner spending", () => {
 
 	it("admits a metered provider only while verified prepaid credit covers the job", () => {
 		const boat = (prepaid?: RunnerProviderState["prepaid"]) => {
-			const state = member("boat", { publicRepositoriesEnabled: true });
+			const state = member("boat", { repositoryAccess: boatAccess });
 			return prepaid === undefined ? state : { ...state, prepaid };
 		};
 		expect(prepaidOnly([boat(covered)]).selected?.memberId).toBe("boat");

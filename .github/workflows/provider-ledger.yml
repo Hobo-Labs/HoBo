@@ -47,6 +47,8 @@ jobs:
             packages/internal/ci/core/src/pool-authorization.ts
             packages/internal/ci/core/src/stranded-sweep.ts
             scripts/ci/ref-message.mts
+            packages/internal/ci/core/src/runner-access.ts
+            packages/internal/providers/ci/runner-catalog/src/access-policies.ts
             scripts/ci/runner-routing.mts
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
