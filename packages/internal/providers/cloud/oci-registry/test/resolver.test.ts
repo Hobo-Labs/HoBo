@@ -314,6 +314,17 @@ describe("converge: copy from a source registry", () => {
 		const mounts = w.calls.filter(
 			(call) => call.method === "POST" && call.url.includes("mount="),
 		);
+		const exchanges = w.calls.filter(
+			({ url }) =>
+				url.startsWith(TARGET_REALM) &&
+				new URL(url).searchParams
+					.getAll("scope")
+					.includes("repository:team/build:pull") &&
+				new URL(url).searchParams
+					.getAll("scope")
+					.includes("repository:team/app:pull,push"),
+		);
+		expect(exchanges).toHaveLength(1);
 		// One mount per blob; the first may be re-sent once after a token exchange.
 		expect(
 			new Set(mounts.map((call) => new URL(call.url).searchParams.get("mount")))

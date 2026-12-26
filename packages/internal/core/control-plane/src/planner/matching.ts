@@ -43,6 +43,21 @@ export interface MatchRejected {
 
 export type MatchOutcome = MatchAccepted | MatchRejected;
 
+export function catalogRefusal(
+	intent: Pick<ResourceIntent, "name" | "port" | "require">,
+	refused: readonly { readonly reason: string }[],
+): PlanRemediation {
+	const reasons = [...new Set(refused.map(({ reason }) => reason))];
+	return {
+		resource: intent.name,
+		code: "catalog.entry-not-allowed",
+		requiredPort: intent.port,
+		requiredFeatures: intent.require,
+		missing: [],
+		remediation: `${reasons.join(" ")} Ask an owner of the organization to change its catalog, or change what ${intent.name} requires.`,
+	};
+}
+
 function rankByCost(a: ResourceDefinition, b: ResourceDefinition): number {
 	if (a.specificity !== b.specificity) return b.specificity - a.specificity;
 	if (a.priority !== b.priority) return b.priority - a.priority;
@@ -94,6 +109,52 @@ export function matchResource(
 	unavailable?: ReadonlySet<string>,
 	choose?: (count: number) => number,
 ): MatchOutcome {
+	const { refusal } = registry;
+	const matchWith = (
+		refuses: PlannerRegistry["refusal"],
+		pick?: typeof choose,
+	) =>
+		matchCandidates(
+			intent,
+			registry,
+			refuses,
+			placementContext,
+			hosting,
+			unavailable,
+			pick,
+		);
+	const outcome = matchWith(refusal, choose);
+	if (outcome.ok || refusal === undefined || !matchWith(undefined).ok)
+		return outcome;
+	const refused = registry.definitions().flatMap(({ port, providerId }) => {
+		const reason =
+			port === intent.port ? refusal(providerId, intent.name) : undefined;
+		return reason === undefined ? [] : [{ providerId, reason }];
+	});
+	const sufficient = refused.filter(
+		({ providerId }) =>
+			matchWith((other, resource) =>
+				other === providerId ? undefined : refusal(other, resource),
+			).ok,
+	);
+	return {
+		ok: false,
+		remediation: catalogRefusal(
+			intent,
+			sufficient.length > 0 ? sufficient : refused,
+		),
+	};
+}
+
+function matchCandidates(
+	intent: ResourceIntent,
+	registry: PlannerRegistry,
+	refusal: PlannerRegistry["refusal"],
+	placementContext?: PlacementContext,
+	hosting?: HostingPlanningPass,
+	unavailable?: ReadonlySet<string>,
+	choose?: (count: number) => number,
+): MatchOutcome {
 	const problem = placementObjectiveProblem(
 		intent.objective,
 		hosting !== undefined,
@@ -108,6 +169,12 @@ export function matchResource(
 	const rejectedCandidates: { definitionId: string; reason: string }[] = [];
 	let lastMissing: string[] | undefined;
 	const unavailableHits: string[] = [];
+	const refuse = (candidate: ResourceDefinition): boolean => {
+		const reason = refusal?.(candidate.providerId, intent.name);
+		if (reason === undefined) return false;
+		rejectedCandidates.push({ definitionId: candidate.id, reason });
+		return true;
+	};
 
 	for (const candidate of candidates) {
 		if (unavailable?.has(candidate.providerId)) {
@@ -123,11 +190,11 @@ export function matchResource(
 			features: intent.require,
 		});
 		if (verdict.kind === "full") {
-			accepted.push(candidate);
+			if (!refuse(candidate)) accepted.push(candidate);
 		} else if (verdict.kind === "partial") {
 			lastMissing = verdict.missing;
 			if (intent.negotiation === "prefer") {
-				accepted.push(candidate);
+				if (!refuse(candidate)) accepted.push(candidate);
 			} else {
 				rejectedCandidates.push({
 					definitionId: candidate.id,
@@ -398,6 +465,9 @@ export function matchResource(
 			costOptimumClaimed: false,
 		},
 		catalogContentHash: registry.catalogHash,
+		...(winner.organization === undefined
+			? undefined
+			: { catalogOrganization: winner.organization }),
 	};
 	if (region) decision.region = region;
 

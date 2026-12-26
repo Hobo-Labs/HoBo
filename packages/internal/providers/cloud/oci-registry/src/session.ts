@@ -159,7 +159,9 @@ function captureRedirects(inner: HttpTransport): HttpTransport {
 	};
 }
 
-function serializeWrites(inner: HttpTransport): HttpTransport {
+function serializeWrites(
+	inner: RegistrySession["send"],
+): RegistrySession["send"] {
 	let ready = Promise.resolve();
 	return (request) => {
 		if (request.method === "GET" || request.method === "HEAD")
@@ -191,15 +193,12 @@ export function openSession(options: {
 	const { endpoint, limits } = options;
 	const credential = checkCredential(options.credential);
 	const host = endpoint.host;
-	const registry = guardTransport(
-		captureRedirects(serializeWrites(options.transport)),
-		{
-			allowedHosts: [host],
-			allowedPathPrefixes: ["/v2/"],
-			maxTimeoutMs: limits.timeoutMs,
-			maxResponseBytes: limits.maxResponseBytes,
-		},
-	);
+	const registry = guardTransport(captureRedirects(options.transport), {
+		allowedHosts: [host],
+		allowedPathPrefixes: ["/v2/"],
+		maxTimeoutMs: limits.timeoutMs,
+		maxResponseBytes: limits.maxResponseBytes,
+	});
 	const realms = new Map<string, HttpTransport>();
 	for (const realm of endpoint.authRealms ?? []) {
 		const url = new URL(realm);
@@ -313,7 +312,7 @@ export function openSession(options: {
 
 	return {
 		host,
-		async send(request) {
+		send: serializeWrites(async (request) => {
 			const key = [...request.scopes].sort().join(" ");
 			const initial =
 				authorizations.get(key) ??
@@ -348,7 +347,7 @@ export function openSession(options: {
 					"grant the credential behind the locator pull/push on the repository",
 				);
 			return second;
-		},
+		}),
 		async followBlobRedirect(location, maxResponseBytes) {
 			const allowlisted = [...(endpoint.blobRedirectHosts ?? [])];
 			const storage = guardTransport(captureRedirects(options.transport), {

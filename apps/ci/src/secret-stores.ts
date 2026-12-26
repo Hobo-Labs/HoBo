@@ -17,8 +17,10 @@ import {
 	createInfisicalSecretsPort,
 	githubActionsJwtSource,
 	type InfisicalAgentVaultApi,
+	InfisicalError,
 	infisicalBindingFromEnv,
 	infisicalSecretRef,
+	type JwtSource,
 	oidcAuth,
 	ownerAuthFromEnv,
 	type ParsedInfisicalBinding,
@@ -33,6 +35,7 @@ import {
 } from "./bitwarden-provision.js";
 import { createBitwardenVaultSecretsPort } from "./bitwarden-vault-port.js";
 import {
+	HOBO_SIGN_IN,
 	INFISICAL_OAUTH_DOCS,
 	INFISICAL_OAUTH_REDIRECT_URI,
 	InfisicalOAuthError,
@@ -177,6 +180,7 @@ export interface SecretStoreDeps {
 	 * types a token.
 	 */
 	readonly workloadOidc?: Env;
+	readonly hoboSession?: JwtSource;
 	/**
 	 * Where an Infisical OAuth sign-in (`INFISICAL_SIGN_IN=oauth`) shows the
 	 * owner its approval page. Without it, or with `noBrowser` (a handed-off
@@ -391,6 +395,41 @@ async function bitwardenSdkClient(
 	return client;
 }
 
+const NEW_HOBO_SIGN_IN =
+	"Run hobo login on this machine, approve its code from any device, then run this again.";
+
+async function hoboSessionRefusal(
+	client: ReturnType<typeof createInfisicalClient>,
+): Promise<Extract<SecretStoreOpening, { ok: false }> | undefined> {
+	try {
+		await client.signIn();
+		return undefined;
+	} catch (error) {
+		const code = error instanceof InfisicalError ? error.code : "unavailable";
+		if (code === "jwt-unavailable")
+			return {
+				ok: false,
+				message: "Your HoBo sign-in on this machine is missing or has expired.",
+				remediation: [NEW_HOBO_SIGN_IN],
+			};
+		if (code === "login-denied")
+			return {
+				ok: false,
+				message: "Infisical refused your HoBo sign-in for this server.",
+				remediation: [
+					"Run hobo login with the account you used on your computer, and use the settings hobo up printed there.",
+				],
+			};
+		return {
+			ok: false,
+			message: `Infisical did not confirm your HoBo sign-in (${code}).`,
+			remediation: [
+				"Check that this machine can reach Infisical, then run this again.",
+			],
+		};
+	}
+}
+
 /** Open the chosen store with the owner's own sign-in, or say how to sign in. */
 export async function openSecretStore(
 	id: SecretStoreId,
@@ -401,16 +440,43 @@ export async function openSecretStore(
 	// The adapters read their inputs from an env-shaped record: build it in
 	// memory from the coordinates and the vault, never from process.env.
 	const oauthSelected = coordinates.INFISICAL_SIGN_IN === OAUTH_SIGN_IN;
+	const hoboSelected = coordinates.INFISICAL_SIGN_IN === HOBO_SIGN_IN;
 	const env: Env = {
 		...coordinates,
-		INFISICAL_TOKEN: oauthSelected
-			? undefined
-			: signIn.reveal("INFISICAL_TOKEN"),
+		INFISICAL_TOKEN:
+			oauthSelected || hoboSelected
+				? undefined
+				: signIn.reveal("INFISICAL_TOKEN"),
 	};
 	switch (id) {
 		case "infisical": {
 			let auth: ReturnType<typeof ownerAuthFromEnv>;
-			if (!oauthSelected) {
+			if (hoboSelected) {
+				if (deps.hoboSession === undefined)
+					return {
+						ok: false,
+						message:
+							"This command cannot open Infisical with your HoBo sign-in.",
+						remediation: [
+							"Run it on your own computer, without INFISICAL_SIGN_IN=hobo.",
+						],
+					};
+				try {
+					auth = oidcAuth({
+						identityId: coordinates.INFISICAL_IDENTITY_ID,
+						jwt: deps.hoboSession,
+					});
+				} catch {
+					return {
+						ok: false,
+						message:
+							"The Infisical identity for this HoBo sign-in is missing or malformed.",
+						remediation: [
+							"Set INFISICAL_IDENTITY_ID as hobo up printed it on your computer.",
+						],
+					};
+				}
+			} else if (!oauthSelected) {
 				try {
 					auth = ownerAuthFromEnv(env);
 				} catch {
@@ -497,6 +563,10 @@ export async function openSecretStore(
 					...(deps.fetch !== undefined ? { fetch: deps.fetch } : undefined),
 				});
 				const binding = infisicalBindingFromEnv(env);
+				if (hoboSelected) {
+					const refusal = await hoboSessionRefusal(client);
+					if (refusal !== undefined) return refusal;
+				}
 				return {
 					ok: true,
 					store: {

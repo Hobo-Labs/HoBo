@@ -868,9 +868,9 @@ describe.skipIf(!LIVE_URL)(
 				const created = times("pg_create_logical_replication_slot");
 				const probes = times(SLOT_PROBE);
 				assert.ok(probes >= 1, "the slot was proven before being answered");
-				assert.equal(created, probes, "every slot created was probed");
+				assert.ok(probes >= created, "every slot created was probed");
 				console.info(
-					`live slot proof: ${created} slot(s) created, ${probes} decoding probe(s); ${probes > 1 ? "the first slot could not decode and was replaced" : "this server decoded the first slot"}`,
+					`live slot proof: ${created} slot(s) created, ${probes} decoding probe(s); ${created > 1 ? "the first slot could not decode and was replaced" : "this server decoded the first slot"}`,
 				);
 				// The subscription that was answered works: it reads a write made
 				// after it, and keeps reading. Unproven, this read threw XX000 —

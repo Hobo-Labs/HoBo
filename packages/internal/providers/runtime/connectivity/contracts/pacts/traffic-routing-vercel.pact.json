@@ -1,7 +1,31 @@
 {
-	"consumer": { "name": "HoboConnectivity" },
-	"provider": { "name": "VercelTrafficRoutingApi" },
+	"consumer": {
+		"name": "HoboConnectivity"
+	},
+	"provider": {
+		"name": "VercelTrafficRoutingApi"
+	},
 	"interactions": [
+		{
+			"description": "read a project without a rolling release configuration",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/prj_checkout/rolling-release/config",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"rollingRelease": null
+				}
+			}
+		},
 		{
 			"description": "configure rolling release stages",
 			"request": {
@@ -15,8 +39,14 @@
 				"body": {
 					"target": "production",
 					"stages": [
-						{ "targetPercentage": 25, "requireApproval": false },
-						{ "targetPercentage": 100, "requireApproval": false }
+						{
+							"targetPercentage": 25,
+							"requireApproval": false
+						},
+						{
+							"targetPercentage": 100,
+							"requireApproval": false
+						}
 					]
 				}
 			},
@@ -26,8 +56,14 @@
 					"rollingRelease": {
 						"target": "production",
 						"stages": [
-							{ "targetPercentage": 25, "requireApproval": false },
-							{ "targetPercentage": 100, "requireApproval": false }
+							{
+								"targetPercentage": 25,
+								"requireApproval": false
+							},
+							{
+								"targetPercentage": 100,
+								"requireApproval": false
+							}
 						]
 					}
 				}
@@ -52,7 +88,9 @@
 				"body": {
 					"rollingRelease": {
 						"state": "ACTIVE",
-						"canaryDeployment": { "id": "dpl_canary" }
+						"canaryDeployment": {
+							"id": "dpl_canary"
+						}
 					}
 				}
 			}
@@ -68,7 +106,9 @@
 				"body": {
 					"rollingRelease": {
 						"state": "ACTIVE",
-						"canaryDeployment": { "id": "dpl_canary" }
+						"canaryDeployment": {
+							"id": "dpl_canary"
+						}
 					}
 				}
 			}
@@ -81,11 +121,82 @@
 			},
 			"response": {
 				"status": 200,
-				"body": { "rollingRelease": null }
+				"body": {
+					"rollingRelease": null
+				}
 			}
 		},
 		{
-			"description": "stage project routes for path rewrites",
+			"description": "list route versions with nothing staged",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/prj_checkout/routes/versions",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"versions": [
+						{
+							"id": "ver_live",
+							"s3Key": "routes/ver_live",
+							"lastModified": 1,
+							"createdBy": "user_operator",
+							"isLive": true,
+							"ruleCount": 2
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "list project routes with and without HoBo's mark",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/prj_checkout/routes",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"routes": [
+						{
+							"id": "hobo-8595613eb0133d147b603b35-0",
+							"name": "hobo:plan:checkout:rewrites:0",
+							"description": "hobo-managed route 8595613eb0133d147b603b35",
+							"enabled": true,
+							"route": {
+								"src": "/api/:path*",
+								"dest": "https://api.example.test/:path*"
+							}
+						},
+						{
+							"id": "hobo-plan-checkout-rewrites-0",
+							"name": "hobo:plan:checkout:rewrites:0",
+							"enabled": true,
+							"route": {
+								"src": "/api/:path*",
+								"dest": "https://api.example.test/:path*"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "merge project routes for path rewrites",
 			"request": {
 				"method": "PUT",
 				"path": "/v1/projects/prj_checkout/routes",
@@ -95,10 +206,8 @@
 					"Content-Type": "application/json"
 				},
 				"body": {
-					"overwrite": true,
 					"routes": [
 						{
-							"id": "hobo-plan-checkout-rewrites-0",
 							"name": "hobo:plan:checkout:rewrites:0",
 							"enabled": true,
 							"route": {
@@ -111,14 +220,17 @@
 			},
 			"response": {
 				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
 				"body": {
 					"version": {
 						"id": "ver_routes_1",
 						"s3Key": "routes/ver_routes_1",
-						"lastModified": 1,
-						"createdBy": "test",
+						"lastModified": 2,
+						"createdBy": "user_operator",
 						"isStaging": true,
-						"ruleCount": 1
+						"ruleCount": 2
 					}
 				}
 			}
@@ -151,90 +263,11 @@
 					}
 				}
 			}
-		},
-		{
-			"description": "observe project routes",
-			"request": {
-				"method": "GET",
-				"path": "/v1/projects/prj_checkout/routes"
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"routes": [
-						{
-							"id": "hobo-plan-checkout-rewrites-0",
-							"name": "hobo:plan:checkout:rewrites:0",
-							"enabled": true,
-							"route": {
-								"src": "/api/:path*",
-								"dest": "https://api.example.test/:path*"
-							}
-						}
-					]
-				}
-			}
-		},
-		{
-			"description": "clear project routes on revoke",
-			"request": {
-				"method": "PUT",
-				"path": "/v1/projects/prj_checkout/routes",
-				"headers": {
-					"Accept": "application/json",
-					"Authorization": "Bearer test-token",
-					"Content-Type": "application/json"
-				},
-				"body": {
-					"overwrite": true,
-					"routes": []
-				}
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"version": {
-						"id": "ver_routes_empty",
-						"s3Key": "routes/ver_routes_empty",
-						"lastModified": 3,
-						"createdBy": "test",
-						"isStaging": true,
-						"ruleCount": 0
-					}
-				}
-			}
-		},
-		{
-			"description": "promote empty routes on revoke",
-			"request": {
-				"method": "POST",
-				"path": "/v1/projects/prj_checkout/routes/versions",
-				"headers": {
-					"Accept": "application/json",
-					"Authorization": "Bearer test-token",
-					"Content-Type": "application/json"
-				},
-				"body": {
-					"id": "ver_routes_empty",
-					"action": "promote"
-				}
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"version": {
-						"id": "ver_routes_empty",
-						"s3Key": "routes/ver_routes_empty",
-						"lastModified": 4,
-						"createdBy": "test",
-						"isLive": true,
-						"ruleCount": 0
-					}
-				}
-			}
 		}
 	],
 	"metadata": {
-		"pactSpecification": { "version": "3.0.0" }
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
 	}
 }
