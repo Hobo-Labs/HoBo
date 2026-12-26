@@ -86,10 +86,16 @@ const KINDS = {
 } as const;
 type Kind = keyof typeof KINDS;
 
-const listed = z.object({ name: z.string(), trial: z.string() });
-type DockerObject = z.infer<typeof listed> & { readonly kind: Kind };
+const listed = z.object({
+	name: z.string(),
+	trial: z.string(),
+	id: z.string().optional(),
+	project: z.string().optional(),
+	approval: z.string().optional(),
+});
+export type DockerObject = z.infer<typeof listed> & { readonly kind: Kind };
 
-async function objectsOf(
+export async function objectsOf(
 	projectName: string,
 	run: Docker,
 ): Promise<readonly DockerObject[]> {
@@ -102,7 +108,7 @@ async function objectsOf(
 					"--filter",
 					filter,
 					"--format",
-					`{"name":{{json .${name}}},"trial":{{json (.Label "${TRIAL_LABEL}")}}}`,
+					`{"name":{{json .${name}}},"id":{{json .${kind === "volume" ? "Name" : "ID"}}},"trial":{{json (.Label "${TRIAL_LABEL}")}},"project":{{json (.Label "com.docker.compose.project")}},"approval":{{json (.Label "io.hobo.approval")}}}`,
 				]);
 			const rows = await Promise.all([
 				list(`label=com.docker.compose.project=${projectName}`),
