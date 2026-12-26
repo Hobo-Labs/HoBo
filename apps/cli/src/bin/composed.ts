@@ -1,5 +1,5 @@
 import "@hobo-labs/platform-sdk/storage/sqlite/install";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { applyEgressToProcess, openInBrowser } from "@hobo/ci";
 import type { parseArgv } from "@hobo/commands/argv";
 import type { HoboCli } from "@hobo/commands/shell";
@@ -206,34 +206,18 @@ async function runNamingHome(
 		});
 		return writeResult(await cli.run(args));
 	}
-	const [
-		{ createCloudflareProvider },
-		{ createBareMetalProvider },
-		{ createComposedHoboCli },
-		{
-			bootstrapDefaultProviders,
-			createDefaultYardRuntime,
-			toRegistrableProvider,
-		},
-	] = await Promise.all([
-		import("@hobo/cloud-cloudflare"),
-		import("../local-provider.js"),
+	const [{ createComposedHoboCli }, { openHomeRuntime }] = await Promise.all([
 		import("../cli.js"),
-		import("../compose.js"),
+		import("../home-runtime.js"),
 	]);
 	const home = runsAVerb(args) ? prepareHoboHome(process.env) : undefined;
 	const namedHome = parsed.flags.home;
 	if (home !== undefined && namedHome !== null && namedHome.length > 0)
 		ensureHoboHome(resolve(namedHome));
-	const runtime = createDefaultYardRuntime({
-		...(home === undefined ? undefined : { dataDir: join(home, "runtime") }),
+	const runtime = await openHomeRuntime(home, {
 		...options,
 		projectDir: workingDirOf(args, process.cwd()),
 	});
-	await bootstrapDefaultProviders(runtime, [
-		toRegistrableProvider(createCloudflareProvider()),
-		createBareMetalProvider(),
-	]);
 	const cli = createComposedHoboCli({
 		yardRuntime: runtime,
 		requireRealExecution: true,

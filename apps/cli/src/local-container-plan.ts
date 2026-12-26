@@ -280,10 +280,11 @@ export function matchContainerGraph(
 	let endpoint: { name: string; port: number } | undefined;
 	for (const [name, spec] of Object.entries(plan.services)) {
 		const resource = definition.resources[name];
-		const annotation = resource?.annotations[0];
+		const [annotation, ...others] =
+			resource?.annotations.filter(({ option }) => option !== "release") ?? [];
 		requireMatch(
 			resource?.kind === "container" &&
-				resource.annotations.length === 1 &&
+				others.length === 0 &&
 				resource.declaredAllow.length === 0 &&
 				annotation?.provider === "hobo" &&
 				annotation.option === "dependency",
