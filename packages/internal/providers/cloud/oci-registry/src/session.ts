@@ -22,10 +22,10 @@
  * A second 401 is a refusal, never a loop.
  */
 import {
+	type AuthorizedCall,
 	guardTransport,
 	type HttpTransport,
 	ResolverError,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import { type Challenge, parseChallenge } from "./challenge.js";
@@ -71,15 +71,14 @@ export interface SessionLimits {
 	readonly maxResponseBytes: number;
 }
 
-export interface SessionRequest {
-	readonly method: TransportMethod;
+export type SessionRequest = AuthorizedCall & {
 	/** Path plus query, starting with `/v2/`. */
 	readonly path: string;
 	readonly scopes: readonly string[];
 	readonly headers?: Readonly<Record<string, string>>;
 	readonly body?: string;
 	readonly maxResponseBytes?: number;
-}
+};
 
 /** Private header carrying a captured 3xx `Location`; never sent to a peer. */
 // public-contract: shared by session.ts and resolver.ts; never on the wire.
@@ -288,6 +287,9 @@ export function openSession(options: {
 				: { ...request.headers },
 			timeoutMs: limits.timeoutMs,
 			maxResponseBytes: request.maxResponseBytes ?? limits.maxResponseBytes,
+			...(request.authority === undefined
+				? undefined
+				: { authority: request.authority }),
 		};
 		return request.body === undefined
 			? registry(outbound)

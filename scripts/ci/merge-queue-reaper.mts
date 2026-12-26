@@ -2,6 +2,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { GithubThrottled, githubThrottle } from "#hobo/ci-core/stranded-sweep";
+import type { GithubWrite } from "./ci-health.mts";
 import { THROTTLED_TITLE } from "./github-allowance.mts";
 
 export type QueueRun = Readonly<{
@@ -340,11 +341,12 @@ async function reap(
 		log(`orphaned run ${run.id} (${run.workflow}) on ${run.branch}`);
 	if (dryRun) return 0;
 	let failed = 0;
+	const cancel: GithubWrite = { method: "POST", writes: "workflow run" };
 	const forceCancel = async (run: QueueRun) => {
 		const response = await fetcher(
 			`${api}/repos/${repository}/actions/runs/${run.id}/force-cancel`,
 			{
-				method: "POST",
+				method: cancel.method,
 				headers: {
 					accept: "application/vnd.github+json",
 					authorization: `Bearer ${token}`,

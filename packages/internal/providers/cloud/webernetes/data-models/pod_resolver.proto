@@ -32,4 +32,5 @@ message WebernetesStationRecord {
   string station_url = 2;
   string claim_url = 3;
   string artifact_digest = 4;
+  string owner_mark = 5;
 }

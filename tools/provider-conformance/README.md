@@ -27,7 +27,8 @@ test inputs.
 - `test/provider-cloudflare-iac-conformance.test.ts`: Cloudflare realized
   programs pass `@hobo/iac-pulumi` validation and backend conformance.
 - `test/railway-deployment-journal.test.ts`: Railway single-dispatch
-  deployments over a SQLite event store.
+  deployments over a SQLite event store. After reopening, the test reads
+  every journal page to check for duplicate deployments and leaked credentials.
 - `test/upstash-blob-budget.test.ts`: Upstash Blob credential minting reserves
   and claims budget through `@hobo/economics-broker` before the provider call.
 

@@ -10,7 +10,7 @@
 			"version": "3.0.0"
 		},
 		"provenance": "Hand-authored consumer expectations (HoBo.CD GitHub Pages realizer) against the GitHub REST API (X-GitHub-Api-Version 2022-11-28), written from the documentation page each interaction cites: repository read, Pages site read/delete, Pages builds, the Git Data API (blobs, trees, commits, refs), Actions artifacts, Pages deployments and github-pages environment deployments and statuses. Not provider-verified and not captured live traffic. Response headers follow GitHub's documented set (x-github-request-id, x-github-media-type, x-ratelimit-limit/remaining/used/reset/resource, x-accepted-github-permissions on a permission 403, retry-after on a secondary rate limit) and error bodies GitHub's {message, documentation_url, status}; request ids and rate-limit counters are fixture values. Blob and tree ids are what git computes for the fixture sites; commit ids and environment deployment ids are fixture values GitHub would mint.",
-		"matching": "The offline world in test/support/world.ts answers every request from these interactions through pactBackedTransport: method and path with query select the interactions, request headers must match, and a recorded request body must be a subset of what was sent, so blob, tree and commit creation is answered by the interaction whose body was sent. A PactLifecycle picks which recorded interaction answers a state-dependent read (branch heads, the latest Pages build, the Pages site, deployments and their statuses) and moves between states on the writes GitHub documents as changing them. Authorization and the Actions OIDC token are placeholders: the world checks the fixture credential itself and sends the placeholder."
+		"matching": "The offline world in test/support/world.ts answers every request from these interactions through pactBackedTransport: method and path with query select the interactions, request headers must match, and a recorded request body must be a subset of what was sent, so blob, tree and commit creation is answered by the interaction whose body was sent. A PactLifecycle picks which recorded interaction answers a state-dependent read (branch heads, the latest Pages build, the Pages site, deployments and their statuses) and moves between states on the writes GitHub documents as changing them. Authorization and the Actions OIDC token are placeholders: the world checks the fixture credential itself and sends the placeholder. Commit messages are recorded with the HoBo-Owner trailer of the fixture deployment; the world replays a commit under that trailer and reads it back with the trailer that was sent."
 	},
 	"interactions": [
 		{
@@ -635,6 +635,41 @@
 			}
 		},
 		{
+			"description": "observe the latest Pages build building on the /docs v1 commit beside a customer's files",
+			"providerState": "GitHub is building the /docs v1 commit beside a customer's files",
+			"documentation": "https://docs.github.com/en/rest/pages/pages#get-latest-pages-build",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/pages/builds/latest",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000082:1A2BBE",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4870",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "130"
+				},
+				"body": {
+					"status": "building",
+					"commit": "c7069f701291598d247040b27c2cfaa3180ee086",
+					"error": {
+						"message": null
+					}
+				}
+			}
+		},
+		{
 			"description": "observe that no Pages build exists yet",
 			"providerState": "Pages has never built",
 			"documentation": "https://docs.github.com/en/rest/pages/pages#get-latest-pages-build",
@@ -1181,6 +1216,146 @@
 					"object": {
 						"type": "commit",
 						"sha": "9059f01dd5d50f25516ccda9003648a52da43106"
+					}
+				}
+			}
+		},
+		{
+			"description": "observe main at a customer's commit without docs/",
+			"providerState": "main is at a customer's commit without docs/",
+			"documentation": "https://docs.github.com/en/rest/git/refs#get-a-reference",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/ref/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:00007F:1A2BBB",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4873",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "127"
+				},
+				"body": {
+					"ref": "refs/heads/main",
+					"object": {
+						"type": "commit",
+						"sha": "b39f008e318efd2bb988d724a161b61c6909677f"
+					}
+				}
+			}
+		},
+		{
+			"description": "observe main at the /docs v1 commit beside a customer's files",
+			"providerState": "main is at the /docs v1 commit beside a customer's files",
+			"documentation": "https://docs.github.com/en/rest/git/refs#get-a-reference",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/ref/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:00007F:1A2BBB",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4873",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "127"
+				},
+				"body": {
+					"ref": "refs/heads/main",
+					"object": {
+						"type": "commit",
+						"sha": "c7069f701291598d247040b27c2cfaa3180ee086"
+					}
+				}
+			}
+		},
+		{
+			"description": "observe main at a customer's commit that changed docs/",
+			"providerState": "main is at a customer's commit that changed docs/",
+			"documentation": "https://docs.github.com/en/rest/git/refs#get-a-reference",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/ref/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:00007F:1A2BBB",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4873",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "127"
+				},
+				"body": {
+					"ref": "refs/heads/main",
+					"object": {
+						"type": "commit",
+						"sha": "e7ee0373f0952a198d346ad11edb74d795f01995"
+					}
+				}
+			}
+		},
+		{
+			"description": "observe main at a customer's commit that made docs a file",
+			"providerState": "main is at a customer's commit that made docs a file",
+			"documentation": "https://docs.github.com/en/rest/git/refs#get-a-reference",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/ref/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:00007F:1A2BBB",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4873",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "127"
+				},
+				"body": {
+					"ref": "refs/heads/main",
+					"object": {
+						"type": "commit",
+						"sha": "d2e4c7f687d5f894f2d86f7cb36f0fb94a735da2"
 					}
 				}
 			}
@@ -1928,6 +2103,51 @@
 			}
 		},
 		{
+			"description": "create the branch root holding v1 under docs/ beside a customer's files",
+			"providerState": "a customer's branch root exists",
+			"documentation": "https://docs.github.com/en/rest/git/trees#create-a-tree",
+			"request": {
+				"method": "POST",
+				"path": "/repos/hobo-fixtures/site/git/trees",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"tree": [
+						{
+							"path": "docs",
+							"mode": "040000",
+							"type": "tree",
+							"sha": "a0c9daf45e98407cb437743cec9e0da25c7744fa"
+						}
+					],
+					"base_tree": "5ae578b922536dedd9e6ddc0364098bc0bf01fcb"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000069:1A2BA5",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4895",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "105"
+				},
+				"body": {
+					"sha": "a9e1f744cc060f9f36ead82c2f43c8bae8dafcb6",
+					"tree": [],
+					"truncated": false
+				}
+			}
+		},
+		{
 			"description": "create the branch root holding v1 under docs/",
 			"providerState": "every entry exists",
 			"documentation": "https://docs.github.com/en/rest/git/trees#create-a-tree",
@@ -2045,6 +2265,184 @@
 							"mode": "040000",
 							"type": "tree",
 							"sha": "9792a363e96fba79ce7f900b5d523795c13c4d07"
+						}
+					],
+					"truncated": false
+				}
+			}
+		},
+		{
+			"description": "list the branch root of a customer's commit without docs/",
+			"providerState": "a customer's commit without docs/ exists",
+			"documentation": "https://docs.github.com/en/rest/git/trees#get-a-tree",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/trees/5ae578b922536dedd9e6ddc0364098bc0bf01fcb",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000081:1A2BBD",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4871",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "129"
+				},
+				"body": {
+					"sha": "5ae578b922536dedd9e6ddc0364098bc0bf01fcb",
+					"tree": [
+						{
+							"path": "README.md",
+							"mode": "100644",
+							"type": "blob",
+							"sha": "4e08fc94addeb244748afe6a57e9b68ce0e324d1"
+						}
+					],
+					"truncated": false
+				}
+			}
+		},
+		{
+			"description": "list the branch root of the /docs v1 commit beside a customer's files",
+			"providerState": "the /docs v1 commit beside a customer's files exists",
+			"documentation": "https://docs.github.com/en/rest/git/trees#get-a-tree",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/trees/a9e1f744cc060f9f36ead82c2f43c8bae8dafcb6",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000081:1A2BBD",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4871",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "129"
+				},
+				"body": {
+					"sha": "a9e1f744cc060f9f36ead82c2f43c8bae8dafcb6",
+					"tree": [
+						{
+							"path": "README.md",
+							"mode": "100644",
+							"type": "blob",
+							"sha": "4e08fc94addeb244748afe6a57e9b68ce0e324d1"
+						},
+						{
+							"path": "docs",
+							"mode": "040000",
+							"type": "tree",
+							"sha": "a0c9daf45e98407cb437743cec9e0da25c7744fa"
+						}
+					],
+					"truncated": false
+				}
+			}
+		},
+		{
+			"description": "list the branch root of a customer's commit that changed docs/",
+			"providerState": "a customer's commit that changed docs/ exists",
+			"documentation": "https://docs.github.com/en/rest/git/trees#get-a-tree",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/trees/36d94e301ed660e2738b60bb3793258092e39844",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000081:1A2BBD",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4871",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "129"
+				},
+				"body": {
+					"sha": "36d94e301ed660e2738b60bb3793258092e39844",
+					"tree": [
+						{
+							"path": "README.md",
+							"mode": "100644",
+							"type": "blob",
+							"sha": "4e08fc94addeb244748afe6a57e9b68ce0e324d1"
+						},
+						{
+							"path": "docs",
+							"mode": "040000",
+							"type": "tree",
+							"sha": "9792a363e96fba79ce7f900b5d523795c13c4d07"
+						}
+					],
+					"truncated": false
+				}
+			}
+		},
+		{
+			"description": "list the branch root of a customer's commit that made docs a file",
+			"providerState": "a customer's commit that made docs a file exists",
+			"documentation": "https://docs.github.com/en/rest/git/trees#get-a-tree",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/trees/f615180acd869db4df89731e4c152b58c0a80dfd",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000081:1A2BBD",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4871",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "129"
+				},
+				"body": {
+					"sha": "f615180acd869db4df89731e4c152b58c0a80dfd",
+					"tree": [
+						{
+							"path": "README.md",
+							"mode": "100644",
+							"type": "blob",
+							"sha": "4e08fc94addeb244748afe6a57e9b68ce0e324d1"
+						},
+						{
+							"path": "docs",
+							"mode": "100644",
+							"type": "blob",
+							"sha": "c09fb3fd174b7df5e3f3961795ff0a12951653c6"
 						}
 					],
 					"truncated": false
@@ -2224,7 +2622,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "Publish sha256:41f4611f61889860d181ee38c20947bb4171c81c22810f6fae3c0b9a6480672c (HoBo.CD)",
+					"message": "Publish sha256:41f4611f61889860d181ee38c20947bb4171c81c22810f6fae3c0b9a6480672c (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"tree": "9792a363e96fba79ce7f900b5d523795c13c4d07",
 					"parents": [
 						"35c00edfa4d0ffdfffc33ca95876aa0a6849c1c9"
@@ -2271,7 +2669,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "Publish sha256:41f4611f61889860d181ee38c20947bb4171c81c22810f6fae3c0b9a6480672c (HoBo.CD)",
+					"message": "Publish sha256:41f4611f61889860d181ee38c20947bb4171c81c22810f6fae3c0b9a6480672c (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"tree": "168177449b1c1dcbc66d3462ddd37c1f091b0077",
 					"parents": [
 						"0e406990a255aaede81f0072730ee270f5e0709b"
@@ -2318,7 +2716,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)",
+					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"tree": "a0c9daf45e98407cb437743cec9e0da25c7744fa",
 					"parents": [
 						"4281fb71d292b675aa015a996d97585de2abdcdf"
@@ -2365,7 +2763,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)",
+					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"tree": "a0c9daf45e98407cb437743cec9e0da25c7744fa",
 					"parents": []
 				}
@@ -2423,7 +2821,7 @@
 					"tree": {
 						"sha": "a0c9daf45e98407cb437743cec9e0da25c7744fa"
 					},
-					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)",
+					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"parents": []
 				}
 			}
@@ -2459,7 +2857,7 @@
 					"tree": {
 						"sha": "9792a363e96fba79ce7f900b5d523795c13c4d07"
 					},
-					"message": "Publish sha256:41f4611f61889860d181ee38c20947bb4171c81c22810f6fae3c0b9a6480672c (HoBo.CD)",
+					"message": "Publish sha256:41f4611f61889860d181ee38c20947bb4171c81c22810f6fae3c0b9a6480672c (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"parents": [
 						{
 							"sha": "35c00edfa4d0ffdfffc33ca95876aa0a6849c1c9"
@@ -2482,7 +2880,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)",
+					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"tree": "5d45960422cb7a6f96ceb4f9c955d7eebe9262ef",
 					"parents": []
 				}
@@ -2506,6 +2904,53 @@
 						"sha": "5d45960422cb7a6f96ceb4f9c955d7eebe9262ef"
 					},
 					"parents": []
+				}
+			}
+		},
+		{
+			"description": "create the /docs v1 commit beside a customer's files",
+			"providerState": "main is at a customer's commit without docs/",
+			"documentation": "https://docs.github.com/en/rest/git/commits#create-a-commit",
+			"request": {
+				"method": "POST",
+				"path": "/repos/hobo-fixtures/site/git/commits",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+					"tree": "a9e1f744cc060f9f36ead82c2f43c8bae8dafcb6",
+					"parents": [
+						"b39f008e318efd2bb988d724a161b61c6909677f"
+					]
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:00006A:1A2BA6",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4894",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "106"
+				},
+				"body": {
+					"sha": "c7069f701291598d247040b27c2cfaa3180ee086",
+					"tree": {
+						"sha": "a9e1f744cc060f9f36ead82c2f43c8bae8dafcb6"
+					},
+					"parents": [
+						{
+							"sha": "b39f008e318efd2bb988d724a161b61c6909677f"
+						}
+					]
 				}
 			}
 		},
@@ -2540,9 +2985,50 @@
 					"tree": {
 						"sha": "5d45960422cb7a6f96ceb4f9c955d7eebe9262ef"
 					},
-					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)",
+					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"parents": []
 				}
+			}
+		},
+		{
+			"description": "find the latest commit that changed docs/ at the /docs v1 commit",
+			"providerState": "the /docs v1 commit exists",
+			"documentation": "https://docs.github.com/en/rest/commits/commits#list-commits",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/commits",
+				"query": "sha=0e406990a255aaede81f0072730ee270f5e0709b&path=docs&per_page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:00006D:1A2BA9",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4891",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "109"
+				},
+				"body": [
+					{
+						"sha": "0e406990a255aaede81f0072730ee270f5e0709b",
+						"commit": {
+							"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+							"tree": {
+								"sha": "5d45960422cb7a6f96ceb4f9c955d7eebe9262ef"
+							}
+						},
+						"parents": []
+					}
+				]
 			}
 		},
 		{
@@ -2576,13 +3062,304 @@
 					"tree": {
 						"sha": "168177449b1c1dcbc66d3462ddd37c1f091b0077"
 					},
-					"message": "Publish sha256:41f4611f61889860d181ee38c20947bb4171c81c22810f6fae3c0b9a6480672c (HoBo.CD)",
+					"message": "Publish sha256:41f4611f61889860d181ee38c20947bb4171c81c22810f6fae3c0b9a6480672c (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"parents": [
 						{
 							"sha": "0e406990a255aaede81f0072730ee270f5e0709b"
 						}
 					]
 				}
+			}
+		},
+		{
+			"description": "read a customer's commit without docs/",
+			"providerState": "a customer's commit without docs/ exists",
+			"documentation": "https://docs.github.com/en/rest/git/commits#get-a-commit-object",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/commits/b39f008e318efd2bb988d724a161b61c6909677f",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000080:1A2BBC",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4872",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "128"
+				},
+				"body": {
+					"sha": "b39f008e318efd2bb988d724a161b61c6909677f",
+					"tree": {
+						"sha": "5ae578b922536dedd9e6ddc0364098bc0bf01fcb"
+					},
+					"message": "Customer's own commit",
+					"parents": []
+				}
+			}
+		},
+		{
+			"description": "read the /docs v1 commit beside a customer's files",
+			"providerState": "the /docs v1 commit beside a customer's files exists",
+			"documentation": "https://docs.github.com/en/rest/git/commits#get-a-commit-object",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/commits/c7069f701291598d247040b27c2cfaa3180ee086",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000080:1A2BBC",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4872",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "128"
+				},
+				"body": {
+					"sha": "c7069f701291598d247040b27c2cfaa3180ee086",
+					"tree": {
+						"sha": "a9e1f744cc060f9f36ead82c2f43c8bae8dafcb6"
+					},
+					"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+					"parents": [
+						{
+							"sha": "b39f008e318efd2bb988d724a161b61c6909677f"
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "read a customer's commit that changed docs/",
+			"providerState": "a customer's commit that changed docs/ exists",
+			"documentation": "https://docs.github.com/en/rest/git/commits#get-a-commit-object",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/commits/e7ee0373f0952a198d346ad11edb74d795f01995",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000080:1A2BBC",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4872",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "128"
+				},
+				"body": {
+					"sha": "e7ee0373f0952a198d346ad11edb74d795f01995",
+					"tree": {
+						"sha": "36d94e301ed660e2738b60bb3793258092e39844"
+					},
+					"message": "Customer edits docs",
+					"parents": [
+						{
+							"sha": "c7069f701291598d247040b27c2cfaa3180ee086"
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "read a customer's commit that made docs a file",
+			"providerState": "a customer's commit that made docs a file exists",
+			"documentation": "https://docs.github.com/en/rest/git/commits#get-a-commit-object",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/git/commits/d2e4c7f687d5f894f2d86f7cb36f0fb94a735da2",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000080:1A2BBC",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4872",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "128"
+				},
+				"body": {
+					"sha": "d2e4c7f687d5f894f2d86f7cb36f0fb94a735da2",
+					"tree": {
+						"sha": "f615180acd869db4df89731e4c152b58c0a80dfd"
+					},
+					"message": "Customer replaces docs",
+					"parents": [
+						{
+							"sha": "e7ee0373f0952a198d346ad11edb74d795f01995"
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "find the latest commit that changed docs/ at the /docs v2 commit",
+			"providerState": "the /docs v2 commit exists",
+			"documentation": "https://docs.github.com/en/rest/commits/commits#list-commits",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/commits",
+				"query": "sha=9059f01dd5d50f25516ccda9003648a52da43106&path=docs&per_page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000080:1A2BBC",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4872",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "128"
+				},
+				"body": [
+					{
+						"sha": "9059f01dd5d50f25516ccda9003648a52da43106",
+						"commit": {
+							"message": "Publish sha256:41f4611f61889860d181ee38c20947bb4171c81c22810f6fae3c0b9a6480672c (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+							"tree": {
+								"sha": "168177449b1c1dcbc66d3462ddd37c1f091b0077"
+							}
+						},
+						"parents": [
+							{
+								"sha": "0e406990a255aaede81f0072730ee270f5e0709b"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"description": "find the latest commit that changed docs/ at the /docs v1 commit beside a customer's files",
+			"providerState": "the /docs v1 commit beside a customer's files exists",
+			"documentation": "https://docs.github.com/en/rest/commits/commits#list-commits",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/commits",
+				"query": "sha=c7069f701291598d247040b27c2cfaa3180ee086&path=docs&per_page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000080:1A2BBC",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4872",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "128"
+				},
+				"body": [
+					{
+						"sha": "c7069f701291598d247040b27c2cfaa3180ee086",
+						"commit": {
+							"message": "Publish sha256:3ff25bdd1dac37190060494768953fde86eca6aa69bb7d02976c06edcb8130e2 (HoBo.CD)\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+							"tree": {
+								"sha": "a9e1f744cc060f9f36ead82c2f43c8bae8dafcb6"
+							}
+						},
+						"parents": [
+							{
+								"sha": "b39f008e318efd2bb988d724a161b61c6909677f"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"description": "find the latest commit that changed docs/ at a customer's commit that changed docs/",
+			"providerState": "a customer's commit that changed docs/ exists",
+			"documentation": "https://docs.github.com/en/rest/commits/commits#list-commits",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/commits",
+				"query": "sha=e7ee0373f0952a198d346ad11edb74d795f01995&path=docs&per_page=1",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000080:1A2BBC",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4872",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "128"
+				},
+				"body": [
+					{
+						"sha": "e7ee0373f0952a198d346ad11edb74d795f01995",
+						"commit": {
+							"message": "Customer edits docs",
+							"tree": {
+								"sha": "36d94e301ed660e2738b60bb3793258092e39844"
+							}
+						},
+						"parents": [
+							{
+								"sha": "c7069f701291598d247040b27c2cfaa3180ee086"
+							}
+						]
+					}
+				]
 			}
 		},
 		{
@@ -2599,7 +3376,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "deploy: 0123456789abcdef0123456789abcdef01234567",
+					"message": "deploy: 0123456789abcdef0123456789abcdef01234567\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"tree": "5fb0d339eee98a1266eea41cdf6e7e03a16fa84b",
 					"parents": []
 				}
@@ -2657,7 +3434,7 @@
 					"tree": {
 						"sha": "5fb0d339eee98a1266eea41cdf6e7e03a16fa84b"
 					},
-					"message": "deploy: 0123456789abcdef0123456789abcdef01234567",
+					"message": "deploy: 0123456789abcdef0123456789abcdef01234567\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"parents": []
 				}
 			}
@@ -2676,7 +3453,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "deploy: 0123456789abcdef0123456789abcdef01234567",
+					"message": "deploy: 0123456789abcdef0123456789abcdef01234567\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"tree": "297af70cf0210e599e22883ffc27b7c91bf7726f",
 					"parents": []
 				}
@@ -2734,7 +3511,7 @@
 					"tree": {
 						"sha": "297af70cf0210e599e22883ffc27b7c91bf7726f"
 					},
-					"message": "deploy: 0123456789abcdef0123456789abcdef01234567",
+					"message": "deploy: 0123456789abcdef0123456789abcdef01234567\n\nHoBo-Owner: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
 					"parents": []
 				}
 			}
@@ -2935,6 +3712,46 @@
 					"object": {
 						"type": "commit",
 						"sha": "9059f01dd5d50f25516ccda9003648a52da43106"
+					}
+				}
+			}
+		},
+		{
+			"description": "fast-forward main to the /docs v1 commit beside a customer's files (force: false)",
+			"providerState": "main is at a customer's commit without docs/",
+			"documentation": "https://docs.github.com/en/rest/git/refs#update-a-reference",
+			"request": {
+				"method": "PATCH",
+				"path": "/repos/hobo-fixtures/site/git/refs/heads/main",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"sha": "c7069f701291598d247040b27c2cfaa3180ee086",
+					"force": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:00007E:1A2BBA",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4874",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "126"
+				},
+				"body": {
+					"ref": "refs/heads/main",
+					"object": {
+						"type": "commit",
+						"sha": "c7069f701291598d247040b27c2cfaa3180ee086"
 					}
 				}
 			}
@@ -3574,6 +4391,45 @@
 						"id": 7000001,
 						"sha": "a0c9daf45e98407cb437743cec9e0da25c7744fa",
 						"ref": "a0c9daf45e98407cb437743cec9e0da25c7744fa",
+						"task": "deploy",
+						"environment": "github-pages",
+						"created_at": "2026-01-01T00:00:00Z"
+					}
+				]
+			}
+		},
+		{
+			"description": "list the github-pages environment deployments: 7000002 of a foreign build",
+			"providerState": "1 github-pages deployments exist, newest first",
+			"documentation": "https://docs.github.com/en/rest/deployments/deployments#list-deployments",
+			"request": {
+				"method": "GET",
+				"path": "/repos/hobo-fixtures/site/deployments",
+				"query": "environment=github-pages&per_page=30",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000198:1A2CD4",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4592",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "408"
+				},
+				"body": [
+					{
+						"id": 7000002,
+						"sha": "ffffffffffffffffffffffffffffffffffffffff",
+						"ref": "ffffffffffffffffffffffffffffffffffffffff",
 						"task": "deploy",
 						"environment": "github-pages",
 						"created_at": "2026-01-01T00:00:00Z"

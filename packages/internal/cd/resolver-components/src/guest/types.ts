@@ -33,6 +33,7 @@ export interface WitResolveRequest {
 	readonly desiredJson: string;
 	readonly observedJson: string | null;
 	readonly credentialRef: string;
+	readonly owner: string | null;
 }
 
 export type WitResolverAction =
@@ -53,6 +54,7 @@ export interface WitResolveOutcome {
 export interface WitReadResult {
 	readonly outcome: WitResolveOutcome;
 	readonly attributes: readonly WitHeader[];
+	readonly owner: string | null;
 }
 
 export interface WitResourceClass {

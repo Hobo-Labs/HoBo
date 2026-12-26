@@ -31,7 +31,7 @@ or the symptom below.
 | Artifact corrupted at rest; blob missing | [Artifact store](./artifacts.md) |
 | Argo CD / Flux publisher not converging | [GitOps publisher](./cd-gitops.md) |
 | ClusterProfile import, ManifestWork or Karmada binding problems | [Kubernetes fleets](./cd-kube-fleet.md) |
-| Resolver component denied egress, trapped, or out of fuel | [Resolver components](./resolver-components.md) |
+| Resolver component denied egress, trapped, out of fuel, or refused a resource it cannot prove is its own | [Resolver components](./resolver-components.md) |
 | PostgreSQL journal: lease lost, version too old, pool exhausted | [PostgreSQL journal](./storage-postgres.md) |
 
 ## Re-assembling

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import {
 	createBoundedFetchTransport,
 	matchTrafficRoutingOfferings,
+	parseResolveRequest,
 	parseTrafficRoutingProviderProfile,
 	type ResolveRequest,
 	ResolverError,
@@ -43,6 +44,7 @@ const DIGEST = `sha256:${"3".repeat(64)}`;
 interface Interaction {
 	readonly description: string;
 	readonly type: string;
+	readonly body: JsonValue;
 	readonly response: JsonValue;
 }
 function loadPact(): readonly Interaction[] {
@@ -58,20 +60,24 @@ function loadPact(): readonly Interaction[] {
 	) as {
 		interactions: {
 			description: string;
-			request: { type: string };
+			request: { type: string; body: JsonValue };
 			response: { body: JsonValue };
 		}[];
 	};
 	return pact.interactions.map((entry) => ({
 		description: entry.description,
 		type: entry.request.type,
+		body: entry.request.body,
 		response: entry.response.body,
 	}));
 }
-function pactBody(description: string): JsonValue {
+function pactInteraction(description: string): Interaction {
 	const found = loadPact().find((entry) => entry.description === description);
 	if (!found) throw new Error(`pact has no interaction ${description}`);
-	return found.response;
+	return found;
+}
+function pactBody(description: string): JsonValue {
+	return pactInteraction(description).response;
 }
 
 const PROBE_PACT_PATH = fileURLToPath(
@@ -226,6 +232,38 @@ describe("Webernetes pod resolver (local station host)", () => {
 			lifecycleStatus: "ready",
 		});
 	});
+	it("provisions with its owner mark and releases what the host describes with it", async () => {
+		const provisions: Parameters<WebernetesStationHost["provision"]>[0][] = [];
+		const world = pactWorld({
+			describeAfterProvision: pactBody(
+				"describe a running station with its owner",
+			),
+		});
+		const { host, log, transport } = world;
+		const resolver = resolverFor({
+			...world,
+			host: {
+				...host,
+				async provision(input) {
+					provisions.push(input);
+					return host.provision(input);
+				},
+			},
+		});
+		const { ref, desired, credentialRef } = request();
+		const owned = parseResolveRequest({
+			ref: { ...ref },
+			desired,
+			credentialRef,
+			owner: `sha256:${"a1".repeat(32)}`,
+		});
+		await resolver.reconcile(owned, transport);
+		expect(provisions).toEqual([
+			pactInteraction("provision a local station for an owner").body,
+		]);
+		await resolver.delete(owned, transport);
+		expect(log).toContain("release shop");
+	});
 	it("probes only the parsed local station URL with GET and no credential", async () => {
 		const world = pactWorld();
 		await resolverFor(world).reconcile(request(), world.transport);
@@ -242,19 +280,19 @@ describe("Webernetes pod resolver (local station host)", () => {
 		);
 		expect(JSON.stringify(outcome)).not.toContain("/claim");
 	});
-	it("adopts a running station without provisioning again (convergent)", async () => {
+	it("keeps its recorded station without provisioning again (convergent)", async () => {
 		const world = pactWorld({ initially: "running" });
 		const outcome = await resolverFor(world).reconcile(
-			request(),
+			request({}, "shop"),
 			world.transport,
 		);
-		expect(outcome.action).toBe("adopt");
+		expect(outcome.action).toBe("noop");
 		expect(world.log).toEqual(["describe shop"]);
 	});
 	it("reports pending, never ready, when the probe fails (I5)", async () => {
 		const world = pactWorld({ initially: "running", station: "expired" });
 		const outcome = await resolverFor(world).reconcile(
-			request(),
+			request({}, "shop"),
 			world.transport,
 		);
 		expect(outcome.outputs).toMatchObject({
@@ -278,16 +316,19 @@ describe("Webernetes pod resolver (local station host)", () => {
 	});
 	it("reports pending when the probe cannot connect", async () => {
 		const world = pactWorld({ initially: "running" });
-		const outcome = await resolverFor(world).reconcile(request(), async () => {
-			throw new Error("ECONNREFUSED");
-		});
+		const outcome = await resolverFor(world).reconcile(
+			request({}, "shop"),
+			async () => {
+				throw new Error("ECONNREFUSED");
+			},
+		);
 		expect(outcome.outputs).toMatchObject({ ready: false, probeStatus: 0 });
 	});
 	it("refuses an artifact replacement in place: a new version needs a new station", async () => {
 		const world = pactWorld({ initially: "running" });
 		const error = await rejection(
 			resolverFor(world).reconcile(
-				request({ artifactDigest: `sha256:${"4".repeat(64)}` }),
+				request({ artifactDigest: `sha256:${"4".repeat(64)}` }, "shop"),
 				world.transport,
 			),
 		);
@@ -334,7 +375,7 @@ describe("Webernetes pod resolver (local station host)", () => {
 			},
 		});
 		const outcome = await resolverFor(world).reconcile(
-			request(),
+			request({}, "shop"),
 			world.transport,
 		);
 		expect(outcome.outputs.locality).toBe("private-network");
@@ -358,7 +399,11 @@ describe("Webernetes pod resolver (local station host)", () => {
 		const world = pactWorld({ initially: "running" });
 		const resolver = resolverFor(world);
 		await resolver.delete(request({}, "shop"), world.transport);
-		expect(world.log).toEqual(["release shop", "describe shop"]);
+		expect(world.log).toEqual([
+			"describe shop",
+			"release shop",
+			"describe shop",
+		]);
 		const after = await resolver.read?.(request({}, "shop"), world.transport);
 		expect(after?.outputs).toMatchObject({
 			absenceConfirmed: true,
@@ -432,18 +477,19 @@ describe("Webernetes pod resolver (local station host)", () => {
 });
 
 describe("Webernetes station-host PACT messages satisfy the CUE wire contract", () => {
-	it.each(["describe a running station", "describe a released station"])(
-		"%s is a #WebernetesStationRecord",
-		(description) => {
-			expect(() =>
-				cueVet(
-					"pod_resolver.cue",
-					"#WebernetesStationRecord",
-					JSON.stringify(pactBody(description)),
-				),
-			).not.toThrow();
-		},
-	);
+	it.each([
+		"describe a running station",
+		"describe a running station with its owner",
+		"describe a released station",
+	])("%s is a #WebernetesStationRecord", (description) => {
+		expect(() =>
+			cueVet(
+				"pod_resolver.cue",
+				"#WebernetesStationRecord",
+				JSON.stringify(pactBody(description)),
+			),
+		).not.toThrow();
+	});
 	it("CUE rejects a running record without a station URL", () => {
 		expect(() =>
 			cueVet(

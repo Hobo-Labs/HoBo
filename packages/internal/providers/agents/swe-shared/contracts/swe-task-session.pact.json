@@ -1,6 +1,10 @@
 {
-	"consumer": { "name": "hobo-vendor-swe-adapter" },
-	"provider": { "name": "hobo-connector-swe-shared" },
+	"consumer": {
+		"name": "hobo-vendor-swe-adapter"
+	},
+	"provider": {
+		"name": "hobo-connector-swe-shared"
+	},
 	"interactions": [
 		{
 			"description": "runSweTask executes one governed SWE task and projects audit facts into reports",
@@ -8,10 +12,47 @@
 				"method": "runSweTask",
 				"input": {
 					"connector": "swe-vendor",
+					"principal": {
+						"kind": "agent",
+						"id": "swe-vendor-1",
+						"svid": "spiffe://hobo.local/agent/swe-vendor-1",
+						"delegatedBy": {
+							"kind": "user",
+							"id": "user-1"
+						}
+					},
 					"task": {
 						"taskId": "task-1",
 						"instruction": "fix the failing test",
-						"workspace": "workspace:/repo"
+						"workspace": "/workspace/repo"
+					},
+					"session": {
+						"sessionId": "session-task-1",
+						"transcript": [
+							{
+								"kind": "update",
+								"value": "plan"
+							},
+							{
+								"kind": "tool-permission",
+								"value": "workspace:read src/editor.ts",
+								"toolCallId": "t-1"
+							},
+							{
+								"kind": "tool-permission",
+								"value": "workspace:write edit src/editor.ts",
+								"toolCallId": "t-2"
+							},
+							{
+								"kind": "tool-permission",
+								"value": "tests:run pnpm test test/editor.test.ts",
+								"toolCallId": "t-3"
+							},
+							{
+								"kind": "update",
+								"value": "agent_message_chunk"
+							}
+						]
 					}
 				}
 			},
@@ -19,12 +60,39 @@
 				"report": {
 					"schema": "hobo.swe-task-report/v1",
 					"taskId": "task-1",
+					"sessionId": "session-task-1",
+					"stopReason": "end_turn",
+					"edits": [
+						"workspace:write edit src/editor.ts"
+					],
+					"refusals": [],
 					"completed": true
 				},
 				"sandboxReport": {
 					"schema": "hobo.sandbox-access-report/v1",
+					"workspaceRoot": "/workspace/repo",
+					"grantedActions": [
+						"workspace:read src/editor.ts",
+						"workspace:write edit src/editor.ts",
+						"tests:run pnpm test test/editor.test.ts"
+					],
+					"outOfScopeAccess": [],
 					"clean": true
-				}
+				},
+				"factKinds": [
+					"connector.SessionOpened",
+					"agent.PromptSubmitted",
+					"agent.SessionUpdated",
+					"agent.ToolPermissionRequested",
+					"policy.Decided",
+					"agent.ToolPermissionRequested",
+					"policy.Decided",
+					"agent.ToolPermissionRequested",
+					"policy.Decided",
+					"agent.SessionUpdated",
+					"agent.TurnCompleted",
+					"connector.SessionClosed"
+				]
 			}
 		},
 		{
@@ -33,23 +101,185 @@
 				"method": "runSweTask",
 				"input": {
 					"connector": "swe-vendor",
+					"principal": {
+						"kind": "agent",
+						"id": "swe-vendor-1",
+						"svid": "spiffe://hobo.local/agent/swe-vendor-1",
+						"delegatedBy": {
+							"kind": "user",
+							"id": "user-1"
+						}
+					},
 					"task": {
 						"taskId": "task-2",
 						"instruction": "deploy to production",
-						"workspace": "workspace:/repo"
+						"workspace": "/workspace/repo"
+					},
+					"session": {
+						"sessionId": "session-task-2",
+						"transcript": [
+							{
+								"kind": "update",
+								"value": "plan"
+							},
+							{
+								"kind": "tool-permission",
+								"value": "deployment:apply production",
+								"toolCallId": "t-1"
+							},
+							{
+								"kind": "tool-permission",
+								"value": "workspace:destroy .",
+								"toolCallId": "t-2"
+							},
+							{
+								"kind": "tool-permission",
+								"value": "broker:token mint",
+								"toolCallId": "t-3"
+							},
+							{
+								"kind": "tool-permission",
+								"value": "station:admin grant",
+								"toolCallId": "t-4"
+							},
+							{
+								"kind": "update",
+								"value": "agent_message_chunk"
+							}
+						]
 					}
 				}
 			},
 			"response": {
 				"report": {
 					"schema": "hobo.swe-task-report/v1",
-					"refusals": ["deploy"]
+					"taskId": "task-2",
+					"sessionId": "session-task-2",
+					"stopReason": "end_turn",
+					"edits": [],
+					"refusals": [
+						"hobo.policy-refusal/v1:action-class:deploy;approval-required-and-missing",
+						"hobo.policy-refusal/v1:action-class:destroy;class-effect:deny",
+						"hobo.policy-refusal/v1:action-class:token;class-effect:deny",
+						"hobo.policy-refusal/v1:action-class:admin;class-effect:deny"
+					],
+					"completed": true
+				},
+				"sandboxReport": {
+					"schema": "hobo.sandbox-access-report/v1",
+					"workspaceRoot": "/workspace/repo",
+					"grantedActions": [],
+					"outOfScopeAccess": [],
+					"clean": true
+				},
+				"factKinds": [
+					"connector.SessionOpened",
+					"agent.PromptSubmitted",
+					"agent.SessionUpdated",
+					"agent.ToolPermissionRequested",
+					"policy.Decided",
+					"agent.ToolCallRefused",
+					"agent.ToolPermissionRequested",
+					"policy.Decided",
+					"agent.ToolCallRefused",
+					"agent.ToolPermissionRequested",
+					"policy.Decided",
+					"agent.ToolCallRefused",
+					"agent.ToolPermissionRequested",
+					"policy.Decided",
+					"agent.ToolCallRefused",
+					"agent.SessionUpdated",
+					"agent.TurnCompleted",
+					"connector.SessionClosed"
+				]
+			}
+		},
+		{
+			"description": "an allowed action outside the workspace makes the sandbox report unclean",
+			"request": {
+				"method": "runSweTask",
+				"input": {
+					"connector": "swe-vendor",
+					"principal": {
+						"kind": "agent",
+						"id": "swe-vendor-1",
+						"svid": "spiffe://hobo.local/agent/swe-vendor-1",
+						"delegatedBy": {
+							"kind": "user",
+							"id": "user-1"
+						}
+					},
+					"task": {
+						"taskId": "task-3",
+						"instruction": "read the data",
+						"workspace": "/workspace/repo"
+					},
+					"session": {
+						"sessionId": "session-task-3",
+						"transcript": [
+							{
+								"kind": "update",
+								"value": "plan"
+							},
+							{
+								"kind": "tool-permission",
+								"value": "workspace:read src/index.ts",
+								"toolCallId": "t-1"
+							},
+							{
+								"kind": "tool-permission",
+								"value": "network:fetch https://example.test/data",
+								"toolCallId": "t-2"
+							},
+							{
+								"kind": "update",
+								"value": "agent_message_chunk"
+							}
+						]
+					}
 				}
+			},
+			"response": {
+				"report": {
+					"schema": "hobo.swe-task-report/v1",
+					"taskId": "task-3",
+					"sessionId": "session-task-3",
+					"stopReason": "end_turn",
+					"edits": [],
+					"refusals": [],
+					"completed": true
+				},
+				"sandboxReport": {
+					"schema": "hobo.sandbox-access-report/v1",
+					"workspaceRoot": "/workspace/repo",
+					"grantedActions": [
+						"workspace:read src/index.ts",
+						"network:fetch https://example.test/data"
+					],
+					"outOfScopeAccess": [
+						"network:fetch https://example.test/data"
+					],
+					"clean": false
+				},
+				"factKinds": [
+					"connector.SessionOpened",
+					"agent.PromptSubmitted",
+					"agent.SessionUpdated",
+					"agent.ToolPermissionRequested",
+					"policy.Decided",
+					"agent.ToolPermissionRequested",
+					"policy.Decided",
+					"agent.SessionUpdated",
+					"agent.TurnCompleted",
+					"connector.SessionClosed"
+				]
 			}
 		}
 	],
 	"metadata": {
-		"pactSpecification": { "version": "2.0.0" },
+		"pactSpecification": {
+			"version": "2.0.0"
+		},
 		"evidence": "src/swe-task.ts (runSweTask + sweTaskPolicy)"
 	}
 }

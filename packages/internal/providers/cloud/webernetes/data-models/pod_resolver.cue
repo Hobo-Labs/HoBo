@@ -32,4 +32,5 @@ package provider_webernetes
 		claimUrl:   =~"^https?://"
 	}
 	artifactDigest?: #PodDigest
+	ownerMark?:      =~"^[a-f0-9]{40}$"
 }

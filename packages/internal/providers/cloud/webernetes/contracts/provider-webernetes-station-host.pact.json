@@ -49,6 +49,35 @@
 			}
 		},
 		{
+			"description": "provision a local station for an owner",
+			"request": {
+				"type": "provision",
+				"body": { "stationId": "shop", "ownerMark": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1" }
+			},
+			"response": {
+				"body": {
+					"stationUrl": "http://127.0.0.1:4321/api/anon/host/shop/",
+					"claimUrl": "http://127.0.0.1:4321/api/anon/host/shop/claim"
+				}
+			}
+		},
+		{
+			"description": "describe a running station with its owner",
+			"request": {
+				"type": "describe",
+				"body": { "stationId": "shop" }
+			},
+			"response": {
+				"body": {
+					"state": "running",
+					"stationUrl": "http://127.0.0.1:4321/api/anon/host/shop/",
+					"claimUrl": "http://127.0.0.1:4321/api/anon/host/shop/claim",
+					"artifactDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+					"ownerMark": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+				}
+			}
+		},
+		{
 			"description": "release a station",
 			"request": {
 				"type": "release",
