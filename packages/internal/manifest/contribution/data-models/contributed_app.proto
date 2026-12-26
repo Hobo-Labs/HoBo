@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package hobo.manifest.contribution;
+
+message Contributor {
+  string name = 1;
+  string url = 2;
+}
+
+message Source {
+  string repository = 1;
+  string revision = 2;
+}
+
+message DataFlow {
+  string what = 1;
+  string goes = 2;
+}
+
+message Setting {
+  string question = 1;
+  repeated string options = 2;
+  string standard = 3;
+}
+
+message Credential {
+  string name = 1;
+  string reference = 2;
+  string purpose = 3;
+}
+
+message Output {
+  string name = 1;
+  string use = 2;
+  optional string reference = 3;
+}
+
+message HealthProbe {
+  string target = 1;
+  string path = 2;
+  int32 status = 3;
+}
+
+message Teardown {
+  repeated string removes = 1;
+  repeated string keeps = 2;
+}
+
+message Notice {
+  string subject = 1;
+  string license = 2;
+  string url = 3;
+}
+
+message Evidence {
+  string mode = 1;
+  string availability = 2;
+}
+
+message Target {
+  string id = 1;
+  string name = 2;
+  string offer = 3;
+  Evidence evidence = 4;
+}
+
+message ContributedApp {
+  string schema_version = 1;
+  string id = 2;
+  string title = 3;
+  string version = 4;
+  string outcome = 5;
+  Contributor contributor = 6;
+  string support = 7;
+  string folder = 8;
+  Source source = 9;
+  repeated string requirements = 10;
+  repeated Setting settings = 11;
+  repeated Credential credentials = 12;
+  repeated Credential generated_secrets = 13;
+  repeated DataFlow data = 14;
+  repeated Target targets = 15;
+  repeated HealthProbe health = 16;
+  repeated string first_use = 17;
+  repeated Output outputs = 18;
+  Teardown teardown = 19;
+  repeated Notice notices = 20;
+}

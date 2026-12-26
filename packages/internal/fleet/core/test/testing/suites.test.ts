@@ -1,4 +1,12 @@
-import { afterAll, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { SandboxTier } from "../../src/_generated/fleet_pb.js";
 import { BUS_ASSERTIONS } from "../../src/testing/conformance/bus.js";
 import {
@@ -49,6 +57,12 @@ import {
 } from "./harness.js";
 
 describe("runBusConformance", () => {
+	beforeEach(() => {
+		vi.useFakeTimers().setTimerTickMode("nextTimerAsync");
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
 	describe("the in-memory bus passes", () => {
 		runBusConformance(async () => createMemoryBus(Date.now));
 	});
