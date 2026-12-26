@@ -14,6 +14,7 @@ import type {
 	HostedRelayStore,
 	IsolatedRunnerHost,
 } from "@hobo/ci-gh-actions";
+import { SANDBOX_LAUNCH_FAILED } from "@hobo/ci-gh-actions/relay-cache";
 import {
 	providerIssuedId,
 	requireAccessEnded,
@@ -253,14 +254,18 @@ export function createSandboxController(options: {
 		}
 		throw new Error("runner lookup exceeds page limit");
 	}
-	async function uncertain(id: string, states: readonly string[]) {
+	async function uncertain(
+		id: string,
+		states: readonly string[],
+		type: string,
+	) {
 		await options.store.transition(
 			id,
 			states,
 			(lease) => {
 				lease.state = "uncertain";
 			},
-			"ci.LeaseUncertain",
+			type,
 			now(),
 		);
 	}
@@ -439,13 +444,24 @@ export function createSandboxController(options: {
 				? "proxy_create"
 				: "guest_create";
 			let status: number | undefined;
+			let hasProviderFailed = false;
+			const askProvider = async <T>(call: Promise<T>): Promise<T> => {
+				try {
+					return await call;
+				} catch (error) {
+					hasProviderFailed = true;
+					throw error;
+				}
+			};
 			try {
 				if (auth.proxy && options.proxyDriver) {
-					const proxy = await options.proxyDriver.create({
-						...auth.proxy.create,
-						name: proxyName,
-						timeoutMs: planned.reservedMinutes * 60_000 + auth.proxy.extraMs,
-					});
+					const proxy = await askProvider(
+						options.proxyDriver.create({
+							...auth.proxy.create,
+							name: proxyName,
+							timeoutMs: planned.reservedMinutes * 60_000 + auth.proxy.extraMs,
+						}),
+					);
 					if (
 						proxy.name !== proxyName ||
 						!proxy.sessionId ||
@@ -499,16 +515,14 @@ export function createSandboxController(options: {
 					);
 					if (!startingProxy) throw new Error("proxy start revoked");
 					phase = "proxy_start";
-					const command = await options.proxyDriver.start(
-						proxyName,
-						proxy.sessionId,
-						{
+					const command = await askProvider(
+						options.proxyDriver.start(proxyName, proxy.sessionId, {
 							...auth.proxy.config,
 							leaseId: id,
 							proxySessionId: proxy.sessionId,
 							quotaToken: proxyToken,
 							proxyOrigin: proxy.origin,
-						},
+						}),
 					);
 					if (!command.commandId) throw new Error("proxy command missing");
 					const runningProxy = await options.store.transition(
@@ -559,7 +573,7 @@ export function createSandboxController(options: {
 				if (proxyOrigin)
 					guestConfig.forwardUrl = `${proxyOrigin}/sandbox/egress`;
 				phase = "guest_create";
-				const sandbox = await options.driver.create(guestConfig);
+				const sandbox = await askProvider(options.driver.create(guestConfig));
 				if (sandbox.name !== name || !sandbox.sessionId)
 					throw new Error("sandbox identity mismatch");
 				if (
@@ -591,13 +605,15 @@ export function createSandboxController(options: {
 				);
 				phase = "proxy_bind";
 				if (auth.proxy && options.proxyDriver)
-					await options.proxyDriver.bind(
-						proxyOrigin,
-						proxyToken,
-						sandbox.sessionId,
+					await askProvider(
+						options.proxyDriver.bind(
+							proxyOrigin,
+							proxyToken,
+							sandbox.sessionId,
+						),
 					);
 				phase = "runner_prepare";
-				await options.driver.prepare(name, sandbox.sessionId);
+				await askProvider(options.driver.prepare(name, sandbox.sessionId));
 				phase = "reauthorize";
 				const refreshed = await options.authorize(created);
 				if (
@@ -692,7 +708,11 @@ export function createSandboxController(options: {
 					status,
 					error instanceof ProxyStartupError ? error.reason : undefined,
 				);
-				await uncertain(id, ["dispatching", "dispatched", "claiming"]);
+				await uncertain(
+					id,
+					["dispatching", "dispatched", "claiming"],
+					hasProviderFailed ? SANDBOX_LAUNCH_FAILED : "ci.LeaseUncertain",
+				);
 				await controller.reconcile(id, true).catch(() => report(id, "cleanup"));
 			}
 		},
