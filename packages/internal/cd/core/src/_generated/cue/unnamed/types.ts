@@ -482,14 +482,14 @@ export interface FanoutHaltedBody {
 atMs: number
 reason: ReasonRecord
 status?: (FanoutStatusRecord & {
-state?: "FANOUT_STATE_HALTED"
+state: "FANOUT_STATE_HALTED"
 })
 }
 export interface FanoutResumedBody {
 atMs: number
 baseline: number
 status?: (FanoutStatusRecord & {
-state?: "FANOUT_STATE_RUNNING"
+state: "FANOUT_STATE_RUNNING"
 })
 }
 /**

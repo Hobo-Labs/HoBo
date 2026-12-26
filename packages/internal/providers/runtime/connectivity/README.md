@@ -414,7 +414,7 @@ await agent.heartbeat(); // Funnel + CNAME reconcile
 | JWT-SVID | Not here: `@hobo/identity-core` `JwtSvidIssuer` and `verifyJwtWithJwks` are the one SVID implementation; elevated capabilities are minted and verified through them (no shared secret, no HS256) |
 | Overlay transport | `createOverlayTransport(overlay)`: the HoBo Fleet `overlay` `FleetTransport` (below) |
 | Tailscale MagicDNS | Control-plane **API** split DNS when the caller passes `apiKey` resolved from the owner's store (`owner://TS_API_KEY`; the environment is not read) + local `--accept-dns` |
-| Netbird | Management HTTP: enroll, peers, DNS nameserver groups |
+| Netbird | Management HTTP: enroll, peers, DNS nameserver groups. Split DNS keeps one group per tenant, `hobo-<tenant>`: it lists the groups first and updates its own, recognised by name and description. It changes nothing when the list is unreadable or another owner's group has that name |
 | Billing | **Stripe PaymentIntent** REST provider (below) |
 | Policy | OPA HTTP → `opa eval --data=<module> --stdin-input -- <package>.allow` → **rego-lite** JSON documents; a malformed or unknown `when` predicate or action list is refused, never dropped |
 

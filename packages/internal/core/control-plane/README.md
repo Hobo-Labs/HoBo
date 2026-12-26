@@ -315,6 +315,15 @@ retirement is required; an absent source has no serving latency or capability
 to report. Cancellation before retirement stops destructive I/O and retains the
 hold for unused-liability reconciliation. Once retirement was dispatched,
 cancellation continues observation and settlement and cannot recreate the source.
+The same holds after retirement is confirmed: cancelling while only the final
+bill is outstanding never records the source as intact.
+
+A final bill can arrive after `maximumObservationAttempts` settlement checks. A
+decommission whose source is confirmed retired then stays `RECONCILING` with its
+hold and stops scheduling checks. Each later `dispatch` or `observe` call reads
+the provider at most once per `observationBackoffMs`, never deletes again, and
+settles when the final usage arrives. Every other operation that exhausts its
+observation budget becomes `BLOCKED`.
 
 Incomplete idempotent provider operations can use the explicit
 `resumeMutation(transitionId)` command. Approval must set

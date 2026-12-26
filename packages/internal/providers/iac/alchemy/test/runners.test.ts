@@ -438,6 +438,61 @@ describe("Alchemy v2 runner providers", () => {
 		expect(hostingerRegistry.activeRunnerIds()).toEqual([]);
 	});
 
+	it.each([
+		["Hostinger refuses", { status: 500, body: {} }],
+		["its answer is lost", undefined],
+	])(
+		"starts the machine again when %s the first start",
+		async (_what, failure) => {
+			const hostinger = recordedHostinger();
+			const registry = createInMemoryHostingerRunnerRegistry();
+			const failures = [failure];
+			const backend = createAlchemyRunnerBackend({
+				hostinger: {
+					registry,
+					maxConcurrency: 1,
+					credentialLocator: "owner://HOSTINGER_FLEET",
+					resolveCredential: () => "hostinger-key",
+					transport: async (request) => {
+						const answer = await hostinger.transport(request);
+						if (failures.length === 0) return answer;
+						const failed = failures.pop();
+						if (failed === undefined) throw new Error("connection reset");
+						return failed;
+					},
+				},
+			});
+			const job = {
+				jobId: "job-2",
+				poolId: "77001",
+				tier: "hostinger",
+				label: "hobo-fleet",
+			} as const;
+			await expect(backend.provisionRunner(job)).rejects.toThrow();
+			expect(registry.activeRunnerIds()).toEqual([]);
+
+			await expect(backend.provisionRunner(job)).resolves.toEqual({
+				runnerId: "hostinger:job-2:77001",
+			});
+			expect(hostinger.urls).toHaveLength(2);
+			expect(registry.activeRunnerIds()).toEqual(["hostinger:job-2:77001"]);
+		},
+	);
+
+	it("starts a machine whose first start is still unanswered for a second job", async () => {
+		const registry = createInMemoryHostingerRunnerRegistry();
+		const slot = { machineId: "77001", labels: [], maxConcurrency: 2 };
+		const first = await registry.registerSlot({ ...slot, jobId: "a" });
+		expect(await registry.registerSlot({ ...slot, jobId: "b" })).toMatchObject({
+			shouldPowerOn: true,
+		});
+		await registry.releaseSlot(first.runnerId);
+		await registry.markPoweredOn("77001");
+		expect(await registry.registerSlot({ ...slot, jobId: "a" })).toMatchObject({
+			shouldPowerOn: false,
+		});
+	});
+
 	it("reports a Hostinger start sent with a bearer the pact does not record as a fidelity violation", async () => {
 		const hostinger = hostingerWorld();
 		const backend = createAlchemyRunnerBackend({

@@ -60,6 +60,8 @@ export async function openApplicationWorld({
 		history: [] as Partial<ApplicationObservation>[] | undefined,
 		lost: false,
 		lostAfter: false,
+		stored: ["volume app_data", "volume app_uploads"],
+		held: undefined as string | undefined,
 		user: viewer ? "viewer" : "owner",
 		onObserve: () => {},
 		onResolve: () => {},
@@ -81,6 +83,7 @@ export async function openApplicationWorld({
 		},
 		verify: async () => true,
 	});
+	const pause = effect("stopped");
 	const host = {
 		scope,
 		tenant: scope.tenant,
@@ -99,10 +102,34 @@ export async function openApplicationWorld({
 			};
 		},
 		effects: {
-			pause: effect("stopped"),
+			pause,
 			resume: effect("healthy"),
 			retry: effect("healthy"),
 			restart: effect("healthy"),
+			cleanup: {
+				...effect("unknown"),
+				async execute(operation: Parameters<typeof pause.execute>[0]) {
+					await pause.execute(operation);
+					state.stored = state.stored.filter((item) => item === state.held);
+				},
+				verify: async () => state.stored.length === 0,
+				account: async () => ({
+					inventoryRef: state.stored.join(),
+					removes: state.stored.map((item) => ({
+						item,
+						charge: "Disk space on this computer",
+					})),
+					keeps: [
+						{
+							item: "7 encrypted backups",
+							custodian: "You, on this computer",
+							deadline: "None. They stay until you delete them.",
+							charge: "Disk space on this computer",
+							next: "Delete the backup folder when you no longer need it.",
+						},
+					],
+				}),
+			},
 		},
 	};
 	const application = {

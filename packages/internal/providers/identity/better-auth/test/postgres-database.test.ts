@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
+import { SecondaryStorage } from "@alchemy.run/better-auth";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -20,9 +21,8 @@ import {
 	it,
 } from "vitest";
 import {
-	createMemorySecondaryStorageLayer,
+	createNodeSqliteBetterAuthDatabaseLayer,
 	createPostgresBetterAuthDatabaseLayer,
-	createSqliteSecondaryStorageLayer,
 	Database,
 	RuntimeContext,
 	runHoboBetterAuthMigrations,
@@ -241,22 +241,28 @@ describe("createPostgresBetterAuthDatabaseLayer", () => {
 	);
 
 	it.each([
-		["memory", createMemorySecondaryStorageLayer().layer],
-		["SQLite", createSqliteSecondaryStorageLayer(":memory:")],
-	])("refuses a host-local %s session cache", async (_, secondaryStorage) => {
+		["SQLite", createNodeSqliteBetterAuthDatabaseLayer(":memory:")],
+		["PostgreSQL", databaseLayer("public", "postgresql://127.0.0.1:1/auth")],
+	])("refuses a session cache in front of %s", async (_, database) => {
 		const outcome = await Effect.runPromiseExit(
 			Effect.void.pipe(
 				Effect.provide(
 					createAuthServerLayer({
-						database: databaseLayer("public", "postgresql://127.0.0.1:1/auth"),
+						database,
 						baseUrl: BASE_URL,
-						secondaryStorage,
+						secondaryStorage: Layer.succeed(SecondaryStorage, {
+							get: () => Effect.succeed(null),
+							set: () => Effect.void,
+							delete: () => Effect.void,
+							getAndDelete: () => Effect.succeed(null),
+							increment: () => Effect.succeed(1),
+						}),
 					}),
 				),
 			),
 		);
 		expect(Exit.isFailure(outcome)).toBe(true);
-		expect(String(outcome)).toContain("host-local SecondaryStorage");
+		expect(String(outcome)).toContain("SecondaryStorage before the database");
 	});
 });
 

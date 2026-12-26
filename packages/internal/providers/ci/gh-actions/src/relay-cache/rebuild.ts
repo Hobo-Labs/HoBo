@@ -6,6 +6,7 @@ import {
 	effectiveCiAccount,
 	type Job,
 	JobSchema,
+	jobAccountId,
 	type Lease,
 	LeaseSchema,
 	type Offer,
@@ -204,7 +205,18 @@ export async function rebuildLease(
 	}
 	const github = await discovery.job(job);
 	if (!github) return { kind: "unknown" };
+	const releaseHolds = async (keep?: number) =>
+		store.releasePlanHolds(
+			jobAccountId(
+				(await access.snapshot()).state.configuration?.connections ?? [],
+				job,
+			),
+			candidates.flatMap((entry) =>
+				entry.generation === keep ? [] : [entry.leaseId],
+			),
+		);
 	if (github.status === "completed") {
+		await releaseHolds();
 		await access.restoreJob(key, (current) =>
 			current?.state === "terminal"
 				? undefined
@@ -223,6 +235,7 @@ export async function rebuildLease(
 	const chosen = evidence[0];
 	if (!chosen) {
 		if (github.status === "queued") {
+			await releaseHolds((record?.generation ?? 0) + (record?.leaseId ? 1 : 0));
 			await access.queue(job, at, github.createdAt);
 			return { kind: "pending" };
 		}

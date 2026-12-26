@@ -71,6 +71,7 @@
 					{
 						"id": "dns-1",
 						"name": "hobo-acme",
+						"description": "HoBo hierarchical DNS zones",
 						"nameservers": [{ "ip": "100.100.100.100" }],
 						"domains": ["hobo.test"],
 						"enabled": true
@@ -128,6 +129,7 @@
 					{
 						"id": "dns-1",
 						"name": "hobo-acme",
+						"description": "HoBo hierarchical DNS zones",
 						"nameservers": [{ "ip": "100.100.100.100" }],
 						"domains": ["hobo.test"],
 						"enabled": true

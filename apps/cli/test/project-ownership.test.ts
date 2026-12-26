@@ -288,6 +288,18 @@ describe("an account whose sign-in names its issuer", () => {
 		expect(await p.recorded()).toBe(recorded);
 	});
 
+	it("keeps a deployment it made before sign-ins named an issuer", async () => {
+		const p = await project();
+		await p.signIn("alice");
+		await p.run("up");
+		await holdLocalDeployment(p.cwd);
+		await p.signInFrom("https://id.example.test");
+		expect(await localDeploymentHidden(p.cwd)).toBe(false);
+		expect(
+			await p.run("down", "--recovery", "sessions=waiver:test data"),
+		).toMatchObject({ status: "destroyed" });
+	});
+
 	it("keeps its local deployment", async () => {
 		const p = await project();
 		await p.signInFrom("https://id.example.test");
@@ -320,6 +332,22 @@ describe("who holds a local deployment", () => {
 		const sameName = await project();
 		await sameName.signIn("alice");
 		await holdLocalDeployment(sameName.cwd);
+	});
+
+	it("is no one for a session that does not name its issuer", async () => {
+		const p = await project();
+		await persistSession(p.cwd, {
+			...createFixtureSession({ subject: "alice" }),
+			token: "verified",
+		});
+		for (const command of [["up"], ["down"], ["claim", "alice"]])
+			expect((await p.run(...command)).code, command.join(" ")).toBe(
+				"HOBO_PROJECT_SESSION_INVALID",
+			);
+		await expect(holdLocalDeployment(p.cwd)).rejects.toThrow("saved sign-in");
+		expect(await p.recorded()).toBe(0);
+		await writeFile(path.join(p.cwd, ".hobo/session.json"), "{");
+		expect((await p.run("up")).code).toBe("HOBO_PROJECT_SESSION_INVALID");
 	});
 
 	it("stays with a project folder that is renamed", async () => {

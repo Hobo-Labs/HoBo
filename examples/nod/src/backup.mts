@@ -38,11 +38,13 @@ import {
 	openBackupVault,
 } from "./backup-vault.mts";
 import { nodPort } from "./ingress.mts";
+import { pinnedRevisionOf } from "./project-folder.mts";
 import {
 	type Asset,
 	backupHelperImage,
-	backupScript,
+	backupScriptOf,
 	nodRelease,
+	type Release,
 } from "./release.ts";
 import { restoreNod, stopPrecisionMs } from "./restore.mts";
 
@@ -58,6 +60,7 @@ export interface BackupOptions {
 	readonly waitMs: number;
 	readonly intervalMs?: number | undefined;
 	readonly destination?: BackupDestination | undefined;
+	readonly release?: Release;
 	readonly script?: string | undefined;
 	readonly scriptAsset?: Asset;
 	readonly signal: AbortSignal;
@@ -88,6 +91,7 @@ export async function openNodBackups(options: BackupOptions) {
 		openMaintenance = openLocalContainerMaintenance,
 		projectDir,
 		reachable = nodAnswers,
+		release = nodRelease,
 		say = console.log,
 		signal,
 		waitMs,
@@ -154,13 +158,17 @@ export async function openNodBackups(options: BackupOptions) {
 
 	let pausedNod = false;
 	async function capture() {
+		if ((await pinnedRevisionOf(projectDir)) !== release.revision)
+			throw new Error(
+				"This folder now holds another Nod version. Start this command again.",
+			);
 		const captured = await captureInstallation({
 			host,
 			approved: () => readInstallation(maintenance),
 			composePath: join(projectDir, "local.compose.json"),
-			revision: nodRelease.revision,
+			revision: release.revision,
 			script: await ensureAsset(
-				options.scriptAsset ?? backupScript,
+				options.scriptAsset ?? backupScriptOf(release.revision),
 				layout.root,
 				false,
 				options.script,
@@ -327,6 +335,16 @@ export async function openNodBackups(options: BackupOptions) {
 			}),
 		copy: () => vault.exclusive(copyLatest),
 		verify: () => vault.exclusive(verifyAll),
+		newest: () =>
+			vault.exclusive(async () => {
+				const [record] = await vault.records();
+				if (!record) return undefined;
+				return {
+					digest: record.archive,
+					manifest: await vault.verify(record),
+					path: vault.pathOf(record),
+				};
+			}),
 		report: () => journal.report(),
 		async close() {
 			journal.close();
