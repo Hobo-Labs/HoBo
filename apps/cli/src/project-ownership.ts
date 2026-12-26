@@ -35,6 +35,7 @@ import {
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
 import { isJsonObject, isJsonString } from "./json.js";
 import { projectSessionPath } from "./profile-files.js";
+import { systemClock } from "./system-clock.js";
 
 type Store = YardRuntime["store"];
 
@@ -51,6 +52,7 @@ function localDeploymentEventsDir(projectDir: string): string {
 export function openLocalDeploymentEvents(projectDir: string) {
 	return createRuntimeLocalEventStore({
 		dataDir: localDeploymentEventsDir(projectDir),
+		clock: systemClock,
 	});
 }
 
