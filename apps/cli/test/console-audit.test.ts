@@ -76,7 +76,11 @@ async function world() {
 		setDay(date: number) {
 			today = day(date);
 		},
-		async resources(facts: readonly Fact[], evidence: readonly Fact[] = []) {
+		async resources(
+			facts: readonly Fact[],
+			evidence: readonly Fact[] = [],
+			afterDeploymentRead = () => {},
+		) {
 			const streams = new Map([
 				["deployment:shop", facts],
 				["recovery-evidence:shop", evidence],
@@ -100,6 +104,7 @@ async function world() {
 								type: type ?? CLOUD_EVENTS.ResourceProvisioned,
 								data: { ...data },
 							});
+						if (streamId === "deployment:shop") afterDeploymentRead();
 					},
 				},
 				holds: ({ holder, holderIdentity }, { principal }) =>
@@ -178,6 +183,55 @@ it("keeps the record of a person who left, up to the day they left", async () =>
 	]);
 	expect(names).toEqual(["as-member"]);
 });
+
+it("does not open what a person did before they joined", async () => {
+	const { id, organizations, resources, setDay } = await world();
+	setDay(20);
+	await organizations.setMember(id, `${HOST}/bo`, "viewer");
+	const { names } = await resources([
+		holds(1, "ada"),
+		does(2, "ada", "ada-first"),
+		accepts(12, "bo"),
+		does(15, "bo", "before-joining"),
+		does(21, "bo", "as-member"),
+	]);
+	expect(names).toEqual(["ada-first", "as-member"]);
+});
+
+it("does not credit an import to the person who holds it next", async () => {
+	const { resources } = await world();
+	const { names } = await resources([
+		{ on: 1, by: "importer", type: CLOUD_EVENTS.DeploymentImported },
+		does(2, "importer", "imported"),
+		holds(3, "ada"),
+		does(4, "ada", "deployed"),
+	]);
+	expect(names).toEqual(["deployed"]);
+});
+
+it("hides evidence of a new holder who takes over during a search", async () => {
+	const { resources } = await world();
+	const facts = [holds(1, "ada")];
+	const evidence: Fact[] = [];
+	let reads = 0;
+	const { names } = await resources(facts, evidence, () => {
+		reads += 1;
+		if (reads !== 4) return;
+		facts.push(accepts(11, "bo"));
+		evidence.push(does(12, "bo", "evidence-after"));
+	});
+	expect(names).toEqual([]);
+	expect(evidence).toHaveLength(1);
+});
+
+it("reads a deployment with thousands of deploys", async () => {
+	const { resources } = await world();
+	const { names } = await resources([
+		...Array.from({ length: 5_000 }, () => holds(1, "ada")),
+		does(2, "ada", "orders"),
+	]);
+	expect(names).toEqual(["orders"]);
+}, 5_000);
 
 it("honours an erasure requested while no member held the deployment", async () => {
 	const { resources } = await world();

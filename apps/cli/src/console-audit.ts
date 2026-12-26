@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
 	CLOUD_EVENTS,
 	collectStream,
@@ -28,17 +29,21 @@ const OWNERSHIP_EVENTS: ReadonlySet<string> = new Set([
 ]);
 
 function continues(
-	{ holder, holderIdentity }: DeploymentOwnership,
+	{ holder, holderIdentity, owner }: DeploymentOwnership,
 	next: DeploymentOwnership,
 	claimed: boolean,
 ): boolean {
-	if (holder === undefined) return true;
+	if (holder === undefined)
+		return (
+			owner === undefined ||
+			next.holder === undefined ||
+			samePrincipal(owner, next.holder)
+		);
 	if (next.holder === undefined || !samePrincipal(holder, next.holder))
 		return false;
 	return holderIdentity === undefined
 		? next.holderIdentity === undefined || !claimed
-		: holderIdentity.issuer === next.holderIdentity?.issuer &&
-				holderIdentity.tenant === next.holderIdentity.tenant;
+		: isDeepStrictEqual(holderIdentity, next.holderIdentity);
 }
 
 function tenuresOf(events: readonly EventEnvelope[]): Tenure[] {
@@ -47,14 +52,16 @@ function tenuresOf(events: readonly EventEnvelope[]): Tenure[] {
 	const tenures = [current];
 	for (const event of events) {
 		if (OWNERSHIP_EVENTS.has(event.type)) {
-			changes.push(event);
-			const ownership = foldDeploymentOwnership(changes);
-			const claimed = event.type === CLOUD_EVENTS.DeploymentClaimed;
-			if (continues(current.ownership, ownership, claimed))
-				current.ownership = ownership;
-			else {
-				current = { ownership, events: [] };
-				tenures.push(current);
+			const ownership = foldDeploymentOwnership([...changes, event]);
+			if (!isDeepStrictEqual(ownership, current.ownership)) {
+				changes.push(event);
+				const claimed = event.type === CLOUD_EVENTS.DeploymentClaimed;
+				if (continues(current.ownership, ownership, claimed))
+					current.ownership = ownership;
+				else {
+					current = { ownership, events: [] };
+					tenures.push(current);
+				}
 			}
 		}
 		current.events.push(event);
@@ -64,25 +71,35 @@ function tenuresOf(events: readonly EventEnvelope[]): Tenure[] {
 
 async function membershipsOf(journal: Reader, tenant: string, id: string) {
 	const changes = new Map<string, { at: number; joined: boolean }[]>();
-	for await (const { type, ts, data } of journal.read(
+	const assigners = new Map<string, Set<string>>();
+	for await (const { type, ts, actor, data } of journal.read(
 		organizationStream(tenant),
 	)) {
 		if (!isJsonObject(data) || data.organization !== id) continue;
+		if (type === "organization.ProjectAssigned" && isJsonString(data.project))
+			assigners.set(
+				data.project,
+				(assigners.get(data.project) ?? new Set()).add(actor.id),
+			);
 		const principal = data.owner ?? data.principal;
 		if (!isJsonString(principal)) continue;
-		changes.set(principal, [
-			...(changes.get(principal) ?? []),
-			{ at: Date.parse(ts), joined: type !== "organization.MemberRemoved" },
-		]);
+		const known = changes.get(principal) ?? [];
+		known.push({
+			at: Date.parse(ts),
+			joined: type !== "organization.MemberRemoved",
+		});
+		changes.set(principal, known);
 	}
-	return (at: number) =>
-		[...changes]
-			.filter(
-				([, known]) =>
-					(known.filter((change) => change.at <= at).at(-1) ?? known[0])
-						?.joined,
-			)
-			.map(([principal]) => principal);
+	return {
+		principals: [...changes.keys()],
+		wasMember(principal: string, project: string, at: number) {
+			const last = changes
+				.get(principal)
+				?.filter((change) => change.at <= at)
+				.at(-1);
+			return last?.joined ?? assigners.get(project)?.has(principal) ?? false;
+		},
+	};
 }
 
 export function openConsoleAudit(
@@ -102,43 +119,55 @@ export function openConsoleAudit(
 	const trail: AuditTrail = {
 		async search(id, query) {
 			await organizations.get(id, "administer");
-			const membersAt = await membershipsOf(journal, tenant, id);
-			const heldAt = ({ ownership }: Tenure, at: number) =>
-				membersAt(at).some((principal) =>
-					holds(ownership, { tenant, principal }),
+			const { principals, wasMember } = await membershipsOf(
+				journal,
+				tenant,
+				id,
+			);
+			const readTenures = async (project: string) => {
+				const events = await collectStream(
+					deployments,
+					deploymentStreamId(project),
 				);
-			const readTenures = async (project: string) =>
-				tenuresOf(
-					await collectStream(deployments, deploymentStreamId(project)),
-				);
+				return tenuresOf(events).map(({ ownership, events }, index) => {
+					const holders = principals.filter((principal) =>
+						holds(ownership, { tenant, principal }),
+					);
+					return {
+						events,
+						from:
+							index === 0
+								? Number.NEGATIVE_INFINITY
+								: Date.parse(events[0]?.ts ?? ""),
+						heldAt: (at: number) =>
+							holders.some((principal) => wasMember(principal, project, at)),
+					};
+				});
+			};
 
 			async function* readDeployment(project: string) {
-				for (const tenure of await readTenures(project))
-					for (const event of tenure.events)
+				for (const { events, heldAt } of await readTenures(project))
+					for (const event of events)
 						if (
 							event.type === CLOUD_EVENTS.SubjectErasureRequested ||
-							heldAt(tenure, Date.parse(event.ts))
+							heldAt(Date.parse(event.ts))
 						)
 							yield event;
 			}
 
 			async function* readEvidence(project: string) {
-				const tenures = (await readTenures(project)).map((tenure, index) => ({
-					tenure,
-					from:
-						index === 0
-							? Number.NEGATIVE_INFINITY
-							: Date.parse(tenure.events[0]?.ts ?? ""),
-				}));
-				for await (const event of deployments.read(
+				const recorded = await collectStream(
+					deployments,
 					recoveryEvidenceStream(project),
-				)) {
+				);
+				const tenures = await readTenures(project);
+				for (const event of recorded) {
 					const at = Date.parse(event.ts);
-					const holding = tenures.filter(
+					const covering = tenures.filter(
 						({ from }, index) =>
 							from <= at && at <= (tenures[index + 1]?.from ?? at),
 					);
-					if (holding.every(({ tenure }) => heldAt(tenure, at))) yield event;
+					if (covering.every(({ heldAt }) => heldAt(at))) yield event;
 				}
 			}
 
