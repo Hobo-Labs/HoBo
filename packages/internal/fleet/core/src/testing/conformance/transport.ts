@@ -19,6 +19,7 @@ import {
 	type ConformanceAssertion,
 	ensure,
 	eventually,
+	granted,
 	pause,
 	sameBytes,
 } from "./assertion.js";
@@ -38,6 +39,7 @@ const MIB = 1024 * 1024;
 const BULK_BYTES = 64 * MIB;
 const WAIT_MS = 10_000;
 const QUIET_MS = 200;
+const GRANTED_DIAL = "a granted dial";
 const MINUTE = 60_000;
 const GREETING = new Uint8Array([0x2a]);
 
@@ -266,11 +268,7 @@ export const TRANSPORT_ASSERTIONS: readonly ConformanceAssertion<TransportMake>[
 					};
 					const { envelope } = await grantFor(pair);
 					const outcome = await dial(pair, envelope);
-					ensure(
-						outcome.ok,
-						`a granted dial failed: ${outcome.ok ? "" : outcome.error.message}`,
-					);
-					const stream = outcome.value;
+					const stream = granted(outcome, GRANTED_DIAL);
 					for (let index = 0; index < BULK_BYTES / MIB; index += 1)
 						await stream.write(chunk);
 					const back = await readAll(stream, answer.length);
@@ -298,14 +296,14 @@ export const TRANSPORT_ASSERTIONS: readonly ConformanceAssertion<TransportMake>[
 					);
 					const { envelope, sessionId } = await grantFor(pair);
 					const outcome = await dial(pair, envelope);
-					ensure(outcome.ok, "a granted dial failed");
-					await outcome.value.write(new Uint8Array([1]));
+					const stream = granted(outcome, GRANTED_DIAL);
+					await stream.write(new Uint8Array([1]));
 					await eventually(
 						() => pair.accepted.length === 1,
 						WAIT_MS,
 						"the acceptor's handler was not called",
 					);
-					await outcome.value.close();
+					await stream.close();
 					const seen = pair.authorisations[0];
 					ensure(
 						pair.authorisations.length === 1 && seen !== undefined,
@@ -354,15 +352,17 @@ export const TRANSPORT_ASSERTIONS: readonly ConformanceAssertion<TransportMake>[
 			name: "an expired grant is refused, even from a peer granted before",
 			async check(make) {
 				await withPair(make, async (pair) => {
-					const granted = await dial(pair, (await grantFor(pair)).envelope);
-					ensure(granted.ok, "a granted dial failed");
-					await granted.value.write(new Uint8Array([1]));
+					const stream = granted(
+						await dial(pair, (await grantFor(pair)).envelope),
+						GRANTED_DIAL,
+					);
+					await stream.write(new Uint8Array([1]));
 					await eventually(
 						() => pair.accepted.length === 1,
 						WAIT_MS,
 						"the acceptor's handler was not called",
 					);
-					await granted.value.close();
+					await stream.close();
 					const { envelope } = await grantFor(pair, { expiresInMs: -MINUTE });
 					const outcome = await dial(pair, envelope);
 					ensure(
@@ -405,8 +405,7 @@ export const TRANSPORT_ASSERTIONS: readonly ConformanceAssertion<TransportMake>[
 						acceptorCounts = await stream.close();
 					};
 					const outcome = await dial(pair, (await grantFor(pair)).envelope);
-					ensure(outcome.ok, "a granted dial failed");
-					const stream = outcome.value;
+					const stream = granted(outcome, GRANTED_DIAL);
 					await stream.write(randomBytes(1000));
 					await readAll(stream, 500);
 					await stream.write(randomBytes(1));

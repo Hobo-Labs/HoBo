@@ -539,6 +539,56 @@ describe("deleting a project", () => {
 		});
 		expect(await ada.list(organization)).toEqual([left]);
 	});
+	it("keeps a protected replacement in the same workspace when unassignment retries", async () => {
+		const { store, newId, ada, host, organization, workspace } = await placed();
+		let attempts = 0;
+		const worker = openProjectHost({
+			store: {
+				read: store.read,
+				async append(stream, events, options) {
+					if (
+						events.some(
+							({ type }) => type === "organization.ProjectUnassigned",
+						) &&
+						++attempts === 1
+					) {
+						await ada.remove(organization, "shop", []);
+						await host.idle();
+						await ada.create(organization, workspace, "shop", "Replacement");
+						await ada.configure(organization, "shop", {
+							name: "Replacement",
+							description: "",
+							protected: true,
+						});
+					}
+					return store.append(stream, events, options);
+				},
+			},
+			newId,
+			deployments: () => ({
+				inspect: async () => ({ standing: "none", resources: [] }),
+				async teardown() {
+					throw new Error("there is no deployment");
+				},
+			}),
+			report: (error) => {
+				throw error;
+			},
+		});
+		await worker
+			.as({ tenant: TENANT, principal: ADA })
+			.remove(organization, "shop", []);
+		await worker.idle();
+		const replacement = await ada.get(organization, "shop");
+		expect(replacement).toMatchObject({
+			name: "Replacement",
+			protected: true,
+			workspace: { id: workspace },
+		});
+		expect(replacement.deletion).toBeUndefined();
+		expect(attempts).toBe(1);
+	});
+
 	for (const phase of ["inspect", "teardown"] as const) {
 		it.each(["replace", "protect", "move", "fail"])(
 			"stops a stale deletion when another writer can %s the project or request during " +

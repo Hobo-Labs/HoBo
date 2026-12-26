@@ -350,7 +350,14 @@ export function openProjectHost({
 				await pending();
 			}
 			if (workspace !== undefined)
-				await organizations.unassignProject(organization, workspace, id);
+				await organizations.unassignProject(
+					organization,
+					workspace,
+					id,
+					async () => {
+						await pending();
+					},
+				);
 			return { status: "destroyed", destroyed: [] };
 		}
 
