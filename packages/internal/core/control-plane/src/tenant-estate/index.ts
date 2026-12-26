@@ -60,7 +60,7 @@ export interface TenantSummary {
 	readonly tenant: string;
 	readonly lifecycle: TenantState;
 	readonly lastEventAt: string | undefined;
-	readonly deployments: readonly TenantDeployment[];
+	readonly deployments: readonly TenantDeployment[] | "unreadable";
 	readonly totals: OrganizationTotals | "unreadable";
 }
 
@@ -217,14 +217,16 @@ function summarize({
 	return [...new Set([...tenants.keys(), ...(states?.keys() ?? [])])]
 		.sort(compareCodeUnits)
 		.map((tenant) => {
-			const entry = states && tenants.get(tenant);
+			const entry = tenants.get(tenant);
+			const lifecycle: TenantState =
+				states === undefined
+					? { state: "unknown" }
+					: (states.get(tenant) ?? { state: "open" });
+			const known = { tenant, lifecycle, lastEventAt: entry?.lastEventAt };
+			if (lifecycle.state === "unknown")
+				return { ...known, totals: "unreadable", deployments: "unreadable" };
 			return {
-				tenant,
-				lifecycle:
-					states === undefined
-						? { state: "unknown" }
-						: (states.get(tenant) ?? { state: "open" }),
-				lastEventAt: entry?.lastEventAt,
+				...known,
 				totals: entry?.totals ?? NO_TOTALS,
 				deployments: [...(entry?.deployments ?? [])]
 					.sort(([a], [b]) => compareCodeUnits(a, b))
@@ -425,6 +427,9 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 				}
 				await open(tenant, entry);
 			}
+			for (const tenant of erased)
+				if (lifecycles?.tenants.get(tenant)?.state !== "erased")
+					lifecycles?.tenants.set(tenant, { state: "unknown" });
 			latest = {
 				observedAtMs,
 				states: lifecycles?.tenants,

@@ -686,7 +686,7 @@ A reading has one of three states. `current` was started at most `deadlineMs` (1
 
 Each application release is listed as a deployment of its own, with its generation in `release`. A deployment that is only held or claimed is not listed, because its resources are recorded under the Sets that realize it.
 
-A deployment or an organization journal whose content cannot be opened or understood is `unreadable`. It does not affect the other tenants and is read again on the next call. If the journal or the key store does not answer either, the whole reading fails instead. When closures and erasures cannot be read, every tenant has the state `unknown`. The reading withholds deployment and organization details until a complete scan succeeds. A tenant erasure immediately clears those details from cached readings, even if the scan later stalls. `report` receives the errors.
+A deployment or an organization journal whose content cannot be opened or understood is `unreadable`. It does not affect the other tenants and is read again on the next call. If the journal or the key store does not answer either, the whole reading fails instead. When closures and erasures cannot be read, every tenant has the state `unknown`. Its `deployments` and `totals` are then `unreadable`, not empty, until a complete scan succeeds. A tenant erasure immediately clears those details from cached readings, even if the scan later stalls. `report` receives the errors.
 
 Readings hold deployment IDs and counts, and never names of people, organizations or resources. The first call reads the whole journal. Later calls read only what is new, and start over when the journal was restored from a backup. Records of an erased tenant are dropped.
 

@@ -97,7 +97,10 @@ const tenantsOf = (reading: TenantEstateReading) =>
 const conditionsOf = (reading: TenantEstateReading) =>
 	Object.fromEntries(
 		tenantsOf(reading).flatMap(({ deployments }) =>
-			deployments.map((entry) => [entry.deploymentId, entry.condition]),
+			(deployments === "unreadable" ? [] : deployments).map((entry) => [
+				entry.deploymentId,
+				entry.condition,
+			]),
 		),
 	);
 
@@ -479,7 +482,8 @@ describe("when the journal does not answer", () => {
 		expect(tenantsOf(current)[0]).toMatchObject({
 			tenant: "acme",
 			lifecycle: { state: "unknown" },
-			...empty,
+			deployments: "unreadable",
+			totals: "unreadable",
 		});
 		expect(conditionsOf(current)).toEqual({});
 		expect(reads).not.toHaveBeenCalled();
@@ -535,7 +539,8 @@ describe("when the journal does not answer", () => {
 		expect(tenantsOf(reading)[0]).toMatchObject({
 			tenant: "acme",
 			lifecycle: { state: "unknown" },
-			deployments: [],
+			deployments: "unreadable",
+			totals: "unreadable",
 		});
 		expect(conditionsOf(reading)).toEqual({});
 		expect(reads).not.toHaveBeenCalled();
@@ -566,8 +571,8 @@ describe("when the journal does not answer", () => {
 		const reads = vi.spyOn(h.journal, "read");
 		const first = await h.estate.read();
 		expect(tenantsOf(first)).toMatchObject([
-			{ lifecycle: { state: "unknown" }, deployments: [] },
-			{ lifecycle: { state: "unknown" }, deployments: [] },
+			{ lifecycle: { state: "unknown" }, deployments: "unreadable" },
+			{ lifecycle: { state: "unknown" }, deployments: "unreadable" },
 		]);
 		expect(reads).not.toHaveBeenCalled();
 		h.keys.tombstones = tombstones;
@@ -591,11 +596,35 @@ describe("when the journal does not answer", () => {
 		};
 		expect(await h.estate.read()).toMatchObject({
 			state: "stale",
-			tenants: [{ lifecycle: { state: "unknown" }, deployments: [] }],
+			tenants: [{ lifecycle: { state: "unknown" }, deployments: "unreadable" }],
 		});
 		h.keys.closures = closures;
 		h.journal.readAll = readAll;
 		expect(conditionsOf(await h.estate.read()).shop).toBe("changing");
+	});
+
+	it("does not call a tenant open when its erasure is found during the first reading", async () => {
+		const h = harness();
+		await h.record("acme", "shop", PLANNED);
+		await h.lifecycle.close("acme");
+		await h.lifecycle.erase({
+			tenant: "acme",
+			confirm: "acme",
+			statement: "waiver:asked",
+		});
+		const { closures, tombstones } = h.keys;
+		h.keys.closures = async function* () {};
+		h.keys.tombstones = async function* () {};
+		expect(tenantsOf(await h.estate.read())[0]).toMatchObject({
+			lifecycle: { state: "unknown" },
+			deployments: "unreadable",
+			totals: "unreadable",
+		});
+		Object.assign(h.keys, { closures, tombstones });
+		expect(tenantsOf(await h.estate.read())[0]).toMatchObject({
+			lifecycle: { state: "erased" },
+			deployments: [],
+		});
 	});
 
 	it("survives a report that fails", async () => {
