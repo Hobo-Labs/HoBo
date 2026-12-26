@@ -1,14 +1,32 @@
 import { execFile } from "node:child_process";
-import { statfs } from "node:fs/promises";
-import { promisify } from "node:util";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import {
+	copyFile,
+	mkdtemp,
+	realpath,
+	rm,
+	stat,
+	statfs,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { isDeepStrictEqual, promisify } from "node:util";
+import "@hobo/data-node-sqlite/install";
 import {
 	isJsonArray,
+	isJsonNumber,
 	isJsonObject,
 	isJsonString,
 	type JsonValue,
 	parseJsonValue,
 } from "@hobo/core/json";
 import type { ApplicationObservation } from "@hobo/management/operations";
+import {
+	createRuntimeLocalEventStore,
+	defaultDbPath,
+} from "@hobo/runtime-local";
 import nod from "./bindle.ts";
 import { revision } from "./images.ts";
 import { nodPort, ready } from "./ingress.mts";
@@ -123,7 +141,81 @@ async function diskAt(path: string) {
 		: { usedMiB: Math.ceil(used / mebibyte), totalMiB };
 }
 
+type BackupResult = Pick<
+	ApplicationObservation,
+	"backup" | "backupCompletedAtMs" | "backupVerifiedAtMs"
+>;
+
+async function readBackupResult(hoboHome: string): Promise<BackupResult> {
+	const project = await realpath(new URL("..", import.meta.url));
+	const id = createHash("sha256").update(project).digest("hex");
+	const dataDir = join(
+		await realpath(hoboHome),
+		...["backups", "nod", id, "journal"],
+	);
+	if (!existsSync(defaultDbPath(dataDir))) return {};
+	const copy = await mkdtemp(join(tmpdir(), "nod-backup-result-"));
+	try {
+		await copyJournal(defaultDbPath(dataDir), defaultDbPath(copy));
+		return await foldBackupResult(copy);
+	} finally {
+		await rm(copy, { recursive: true, force: true });
+	}
+}
+
+async function copyJournal(source: string, target: string) {
+	const files = ["", "-wal"];
+	const state = () =>
+		Promise.all(
+			files.map((suffix) =>
+				stat(source + suffix).then(
+					({ ino, size, ctimeMs }) => `${ino}-${size}-${ctimeMs}`,
+					() => undefined,
+				),
+			),
+		);
+	for (let attempt = 0; attempt < 5; attempt++) {
+		const before = await state();
+		await Promise.all(
+			files.map(async (suffix, index) => {
+				await rm(target + suffix, { force: true });
+				if (before[index])
+					await copyFile(source + suffix, target + suffix).catch((error) => {
+						if (error.code !== "ENOENT") throw error;
+					});
+			}),
+		);
+		if (isDeepStrictEqual(before, await state())) return;
+		await sleep(50);
+	}
+	throw new Error("The backup journal kept changing.");
+}
+
+async function foldBackupResult(dataDir: string): Promise<BackupResult> {
+	const store = createRuntimeLocalEventStore({ dataDir });
+	try {
+		let result: BackupResult = {};
+		for await (const { data, type } of store.read("nod-backups")) {
+			if (!isJsonObject(data)) continue;
+			const { completedAtMs, verifiedAtMs } = data;
+			if (type === "nod.BackupFailed") result = { ...result, backup: "failed" };
+			if (type === "nod.BackupCompleted" && isJsonNumber(completedAtMs))
+				result = {
+					...result,
+					backup: "completed",
+					backupCompletedAtMs: completedAtMs,
+				};
+			if (type === "nod.BackupRestoreVerified" && isJsonNumber(verifiedAtMs))
+				result = { ...result, backupVerifiedAtMs: verifiedAtMs };
+		}
+		return result;
+	} finally {
+		store.close();
+	}
+}
+
 export function localNodObserver({
+	hoboHome,
 	confirmedByOwner = false,
 	containers,
 	dataPath,
@@ -133,6 +225,7 @@ export function localNodObserver({
 	readonly scope: ApplicationObservation["scope"];
 	readonly containers: (signal: AbortSignal) => Promise<readonly Container[]>;
 	readonly dataPath?: string;
+	readonly hoboHome?: string;
 	readonly confirmedByOwner?: boolean;
 	readonly port?: number;
 }) {
@@ -140,10 +233,13 @@ export function localNodObserver({
 		clock: { now: () => new Date().toISOString() },
 		async observe(signal: AbortSignal): Promise<ApplicationObservation> {
 			const observedAtMs = Date.now();
-			const [challenge, found, disk] = await Promise.all([
+			const [challenge, found, disk, backup] = await Promise.all([
 				ready(port).catch(() => undefined),
 				containers(signal).catch(() => undefined),
 				dataPath ? diskAt(dataPath).catch(() => undefined) : undefined,
+				hoboHome
+					? readBackupResult(hoboHome).catch(() => undefined)
+					: undefined,
 			]);
 			const removed = found?.length === 0 && challenge === undefined;
 			const server = found?.find(({ Service }) => Service === "server");
@@ -185,10 +281,11 @@ export function localNodObserver({
 				logs: [],
 				guides: [
 					{
-						label: "Nod local guide",
+						label: "Nod guide, including how to back up",
 						url: "https://github.com/Hobo-Labs/HoBo/blob/main/examples/nod/README.md",
 					},
 				],
+				...backup,
 			};
 			return disk ? { ...observation, disk } : observation;
 		},

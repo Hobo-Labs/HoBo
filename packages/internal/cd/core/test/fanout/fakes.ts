@@ -11,6 +11,7 @@ import {
 	type DurableCommitRequest,
 	type DurableCommitResult,
 	type DurableEventStore,
+	EVENTSTORE_LIMITS,
 	type EventEnvelope,
 	type EventInput,
 	type EventPosition,
@@ -18,6 +19,7 @@ import {
 	type FenceToken,
 	type JsonObject,
 	type JsonValue,
+	journalPage,
 	OptimisticSequenceConflictError,
 	type PartitionId,
 	type PositionedEvent,
@@ -252,24 +254,11 @@ export class MemoryEventStore implements DurableEventStore {
 			if (event.seq > fromSeq) yield event;
 	}
 
-	async *readAll(options: ReadAllOptions = {}): AsyncIterable<PositionedEvent> {
-		for (const entry of this.all.slice()) {
-			if (options.after !== undefined && entry.position <= options.after)
-				continue;
-			if (options.tenant !== undefined && entry.event.tenant !== options.tenant)
-				continue;
-			if (
-				options.filter?.type !== undefined &&
-				entry.event.type !== options.filter.type
-			)
-				continue;
-			if (
-				options.filter?.streamId !== undefined &&
-				entry.event.streamId !== options.filter.streamId
-			)
-				continue;
-			yield entry;
-		}
+	readAll(options?: ReadAllOptions) {
+		return journalPage(this.all.slice(), {
+			...options,
+			limit: options?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+		});
 	}
 
 	subscribe(

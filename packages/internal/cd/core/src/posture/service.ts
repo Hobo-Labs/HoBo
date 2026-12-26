@@ -26,7 +26,7 @@
 // (rule, resource, Set, ownership, fix) and Delta ids are derived from them.
 import { create } from "@bufbuild/protobuf";
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
-import type { EventPosition, JsonObject, ReadAllOptions } from "@hobo/core";
+import type { EventPosition, JournalQuery, JsonObject } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	type PosturePack,
@@ -125,7 +125,7 @@ type Timed<T> = Readonly<{ record: T; atMs: number }>;
 function readOptions(
 	cursor: EventPosition | undefined,
 	base: Readonly<{ tenant: string; filter?: { streamId: string } }>,
-): ReadAllOptions {
+): JournalQuery {
 	return cursor === undefined ? base : { ...base, after: cursor };
 }
 

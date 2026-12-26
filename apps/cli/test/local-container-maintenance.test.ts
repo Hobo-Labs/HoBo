@@ -184,7 +184,10 @@ it("closes backups and restores to an account that does not own the deployment",
 	await signIn("alice");
 	await holdLocalDeployment(projectDir);
 	const maintenance = await open();
-	await maintenance.key("BACKUP_KEY", { create: true });
+	const reference = maintenance.keyReference("BACKUP_KEY");
+	const created = await maintenance.key("BACKUP_KEY", { create: true });
+	const read = await maintenance.savedKey(reference, "BACKUP_KEY");
+	expect(created && read?.equals(created)).toBe(true);
 	const saved = new Map(values);
 	session.establish.mockClear();
 
@@ -198,6 +201,12 @@ it("closes backups and restores to an account that does not own the deployment",
 		await expect(maintenance.key(name, { create: true })).rejects.toThrow(
 			refused,
 		);
+	await expect(maintenance.savedKey(reference, "BACKUP_KEY")).rejects.toThrow(
+		refused,
+	);
+	await expect(
+		maintenance.restore({ source: reference, secrets: {}, load: operation }),
+	).rejects.toThrow(refused);
 	expect(operation).not.toHaveBeenCalled();
 	expect(values).toEqual(saved);
 

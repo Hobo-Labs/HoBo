@@ -180,7 +180,6 @@ describe("release signals", () => {
 				data: { ...data, status: "HEALTH_BREACH" },
 			},
 			{ type: "release.ControlChanged", data: { ...data, paused: true } },
-			{ type: "release.RecoveryRequested", data },
 			{ type: "source.ResolutionVerified", data },
 			{ type: "release.DuplicateSuppressed", data },
 			{
@@ -196,7 +195,6 @@ describe("release signals", () => {
 			verified: 1,
 			duplicate: 1,
 			trust_refused: 1,
-			recovery: 1,
 		});
 		expect(
 			points

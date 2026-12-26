@@ -1,5 +1,5 @@
 import { create, fromJson } from "@bufbuild/protobuf";
-import type { JsonValue } from "@hobo/core";
+import { type JsonValue, readJournal } from "@hobo/core";
 import { toBinary } from "@hobo/core/protobuf";
 import {
 	FLEET_RECORD_CONTEXT,
@@ -31,7 +31,7 @@ async function lastRecords(
 	store: FleetEventStore,
 ): Promise<ReadonlyMap<string, JsonValue>> {
 	const last = new Map<string, JsonValue>();
-	for await (const { event } of store.readAll()) {
+	for await (const { event } of readJournal(store)) {
 		if (
 			!event.streamId.startsWith(MEMBER_PREFIX) &&
 			!event.streamId.startsWith(FLEET_PREFIX)

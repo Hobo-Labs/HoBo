@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file composition.proto.
  */
 export const file_composition: GenFile = /*@__PURE__*/
-  fileDesc("ChFjb21wb3NpdGlvbi5wcm90bxIJaG9iby5ob2JvIpkBChdDb21wb3NlZFJ1bnRpbWVNYW5pZmVzdBIMCgRsYW5lGAEgASgJEhMKC2V2ZW50X3N0b3JlGAIgASgJEhIKCmFjdG9yX2hvc3QYAyABKAkSEAoIZXhlY3V0b3IYBCABKAkSEwoLaWFjX2JhY2tlbmQYBSABKAkSEQoJcHJvdmlkZXJzGAYgAygJEg0KBXZlcmJzGAcgAygJIkUKF0xvY2FsRGVwbG95bWVudFJlc291cmNlEgwKBGtpbmQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZvcmlnaW4YAyABKAkipwMKFkxvY2FsRGVwbG95bWVudFJlY2VpcHQSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSEwoLcHJvamVjdF9kaXIYAiABKAkSEQoJaG9ib19ob21lGAMgASgJEgsKA3BpZBgEIAEoBRITCgtwcmltYXJ5X3VybBgFIAEoCRITCgtjb250cm9sX3VybBgGIAEoCRIQCghsZWFzZV9pZBgHIAEoCRISCgpzdGFydGVkX2F0GAggASgJEhMKC2JpbmRsZV9uYW1lGAkgASgJEhYKDmNvbXBvbmVudF9ob3N0GAogASgJEhEKCWJyb2tlcl9pZBgLIAEoCRIPCgdjYW1wX2lkGAwgASgJEhMKC3Byb3ZpZGVyX2lkGA0gASgJEgwKBHBvcnQYDiABKA0SFAoMcHJvYmVfc3RhdHVzGA8gASgFEhIKCmV4cGlyZXNfYXQYECABKAkSGwoTY29udGVudF9maW5nZXJwcmludBgRIAEoCRI1CglyZXNvdXJjZXMYEiADKAsyIi5ob2JvLmhvYm8uTG9jYWxEZXBsb3ltZW50UmVzb3VyY2Ui9wEKFUxvY2FsRGVwbG95bWVudExhdW5jaBITCgtwcm9qZWN0X2RpchgBIAEoCRIRCglob2JvX2hvbWUYAiABKAkSFgoOY29tcG9uZW50X2hvc3QYAyABKAkSEAoIbGVhc2VfaWQYBCABKAkSEwoLYmluZGxlX25hbWUYBSABKAkSEQoJYnJva2VyX2lkGAYgASgJEg8KB2NhbXBfaWQYByABKAkSEwoLcHJvdmlkZXJfaWQYCCABKAkSDAoEcG9ydBgJIAEoDRITCgt0dGxfc2Vjb25kcxgKIAEoDRIbChNjb250ZW50X2ZpbmdlcnByaW50GAsgASgJImMKHUxvY2FsRGVwbG95bWVudExpZmVjeWNsZUV2ZW50EjIKB3JlY2VpcHQYASABKAsyIS5ob2JvLmhvYm8uTG9jYWxEZXBsb3ltZW50UmVjZWlwdBIOCgZyZWFzb24YAiABKAkiUAoQQ2lSZXBvc2l0b3J5TGluaxIUCgxyZWxheV9vcmlnaW4YASABKAkSEgoKYWNjb3VudF9pZBgCIAEoCRISCgpyZXBvc2l0b3J5GAMgASgJYgZwcm90bzM");
+  fileDesc("ChFjb21wb3NpdGlvbi5wcm90bxIJaG9iby5ob2JvIpkBChdDb21wb3NlZFJ1bnRpbWVNYW5pZmVzdBIMCgRsYW5lGAEgASgJEhMKC2V2ZW50X3N0b3JlGAIgASgJEhIKCmFjdG9yX2hvc3QYAyABKAkSEAoIZXhlY3V0b3IYBCABKAkSEwoLaWFjX2JhY2tlbmQYBSABKAkSEQoJcHJvdmlkZXJzGAYgAygJEg0KBXZlcmJzGAcgAygJIkUKF0xvY2FsRGVwbG95bWVudFJlc291cmNlEgwKBGtpbmQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZvcmlnaW4YAyABKAkipwMKFkxvY2FsRGVwbG95bWVudFJlY2VpcHQSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSEwoLcHJvamVjdF9kaXIYAiABKAkSEQoJaG9ib19ob21lGAMgASgJEgsKA3BpZBgEIAEoBRITCgtwcmltYXJ5X3VybBgFIAEoCRITCgtjb250cm9sX3VybBgGIAEoCRIQCghsZWFzZV9pZBgHIAEoCRISCgpzdGFydGVkX2F0GAggASgJEhMKC2JpbmRsZV9uYW1lGAkgASgJEhYKDmNvbXBvbmVudF9ob3N0GAogASgJEhEKCWJyb2tlcl9pZBgLIAEoCRIPCgdjYW1wX2lkGAwgASgJEhMKC3Byb3ZpZGVyX2lkGA0gASgJEgwKBHBvcnQYDiABKA0SFAoMcHJvYmVfc3RhdHVzGA8gASgFEhIKCmV4cGlyZXNfYXQYECABKAkSGwoTY29udGVudF9maW5nZXJwcmludBgRIAEoCRI1CglyZXNvdXJjZXMYEiADKAsyIi5ob2JvLmhvYm8uTG9jYWxEZXBsb3ltZW50UmVzb3VyY2Ui9wEKFUxvY2FsRGVwbG95bWVudExhdW5jaBITCgtwcm9qZWN0X2RpchgBIAEoCRIRCglob2JvX2hvbWUYAiABKAkSFgoOY29tcG9uZW50X2hvc3QYAyABKAkSEAoIbGVhc2VfaWQYBCABKAkSEwoLYmluZGxlX25hbWUYBSABKAkSEQoJYnJva2VyX2lkGAYgASgJEg8KB2NhbXBfaWQYByABKAkSEwoLcHJvdmlkZXJfaWQYCCABKAkSDAoEcG9ydBgJIAEoDRITCgt0dGxfc2Vjb25kcxgKIAEoDRIbChNjb250ZW50X2ZpbmdlcnByaW50GAsgASgJImMKHUxvY2FsRGVwbG95bWVudExpZmVjeWNsZUV2ZW50EjIKB3JlY2VpcHQYASABKAsyIS5ob2JvLmhvYm8uTG9jYWxEZXBsb3ltZW50UmVjZWlwdBIOCgZyZWFzb24YAiABKAkiTgoWTG9jYWxJbnN0YWxsYXRpb25FdmVudBIMCgRzdGVwGAEgASgNEg8KB3Byb2JsZW0YAiABKAkSFQoNZGVwbG95bWVudF9pZBgDIAEoCSJQChBDaVJlcG9zaXRvcnlMaW5rEhQKDHJlbGF5X29yaWdpbhgBIAEoCRISCgphY2NvdW50X2lkGAIgASgJEhIKCnJlcG9zaXRvcnkYAyABKAliBnByb3RvMw");
 
 /**
  * Explicit fixture composition evidence and product local-deployment contracts.
@@ -298,6 +298,33 @@ export const LocalDeploymentLifecycleEventSchema: GenMessage<LocalDeploymentLife
   messageDesc(file_composition, 4);
 
 /**
+ * @generated from message hobo.hobo.LocalInstallationEvent
+ */
+export type LocalInstallationEvent = Message<"hobo.hobo.LocalInstallationEvent"> & {
+  /**
+   * @generated from field: uint32 step = 1;
+   */
+  step: number;
+
+  /**
+   * @generated from field: string problem = 2;
+   */
+  problem: string;
+
+  /**
+   * @generated from field: string deployment_id = 3;
+   */
+  deploymentId: string;
+};
+
+/**
+ * Describes the message hobo.hobo.LocalInstallationEvent.
+ * Use `create(LocalInstallationEventSchema)` to create a new message.
+ */
+export const LocalInstallationEventSchema: GenMessage<LocalInstallationEvent> = /*@__PURE__*/
+  messageDesc(file_composition, 5);
+
+/**
  * User-owned CLI link. Credentials never enter this record or the repository.
  *
  * @generated from message hobo.hobo.CiRepositoryLink
@@ -324,5 +351,5 @@ export type CiRepositoryLink = Message<"hobo.hobo.CiRepositoryLink"> & {
  * Use `create(CiRepositoryLinkSchema)` to create a new message.
  */
 export const CiRepositoryLinkSchema: GenMessage<CiRepositoryLink> = /*@__PURE__*/
-  messageDesc(file_composition, 5);
+  messageDesc(file_composition, 6);
 
