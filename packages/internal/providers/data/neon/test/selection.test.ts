@@ -181,5 +181,7 @@ describe("data.postgres/v1 selection", () => {
 			NEON_CLAIMABLE_POSTGRES_CANDIDATE.structuredCapabilities;
 		expect(capabilities.extensions).toBeUndefined();
 		expect(capabilities.maxConnections).toBeUndefined();
+		expect(NEON_CLAIMABLE_POSTGRES_CANDIDATE.supportsRotation).toBe(false);
+		expect(NEON_CLAIMABLE_POSTGRES_CANDIDATE.supportsRevocation).toBe(false);
 	});
 });
