@@ -57,40 +57,45 @@ async function published(answers: readonly boolean[]) {
 	throw new Error("the feed published nothing");
 }
 
+const received = new Map<string, unknown>();
 let dir = "";
 beforeAll(async () => {
 	dir = await mkdtemp(join(tmpdir(), "status-feed-pact-"));
+	for (const row of minutes) {
+		await new Pact({
+			consumer: "StatusPage",
+			provider,
+			dir,
+			logLevel: "error",
+		})
+			.addAsynchronousInteraction()
+			.expectsToReceive(row.minute, (builder) =>
+				builder.withJSONContent(row.event),
+			)
+			.executeTest(async ({ contents }) => {
+				received.set(row.minute, contents.content);
+			});
+	}
 });
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
 it.each(minutes)("the status page shows $minute as $status", async (row) => {
 	const envelope = await published([]);
-	await new Pact({
-		consumer: "StatusPage",
-		provider,
-		dir,
-		logLevel: "error",
-	})
-		.addAsynchronousInteraction()
-		.expectsToReceive(row.minute, (builder) =>
-			builder.withJSONContent(row.event),
-		)
-		.executeTest(async ({ contents }) => {
-			const { type, data } = JSON.parse(JSON.stringify(contents.content));
-			expect(type).toBe(STATUS_SIGNAL_EVENTS.SloMeasured);
-			const page = createStatusPageProjection();
-			const [scope] = page.query(page.fold([{ ...envelope, type, data }]));
-			expect(scope?.scopeKey).toBe(row.event.data.scopeKey);
-			expect(scope?.components[data.componentId]).toMatchObject({
-				label: data.componentLabel,
-				status: row.status,
-			});
-		});
+	const { type, data } = JSON.parse(JSON.stringify(received.get(row.minute)));
+	expect(type).toBe(STATUS_SIGNAL_EVENTS.SloMeasured);
+	const page = createStatusPageProjection();
+	const [scope] = page.query(page.fold([{ ...envelope, type, data }]));
+	expect(scope?.scopeKey).toBe(row.event.data.scopeKey);
+	expect(scope?.components[data.componentId]).toMatchObject({
+		label: data.componentLabel,
+		status: row.status,
+	});
 });
 
 it("the authority's feed publishes those events", async () => {
 	const files = await readdir(dir);
 	expect(files).toHaveLength(1);
+	const verified: string[] = [];
 	await new MessageProviderPact({
 		provider,
 		logLevel: "error",
@@ -100,9 +105,11 @@ it("the authority's feed publishes those events", async () => {
 				minute,
 				async () => {
 					const { type, data } = await published(answers);
+					verified.push(minute);
 					return { type, data };
 				},
 			]),
 		),
 	}).verify();
+	expect(verified.sort()).toEqual(minutes.map((row) => row.minute).sort());
 });

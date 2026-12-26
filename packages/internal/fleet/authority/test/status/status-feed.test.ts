@@ -1,7 +1,8 @@
-import type { EventEnvelope, JsonObject } from "@hobo/core";
+import { type EventEnvelope, type JsonObject, readJournal } from "@hobo/core";
 import type { FleetEventStore } from "@hobo/fleet-core";
 import { createMemoryEventStore } from "@hobo/fleet-core/testing";
 import {
+	createStatusPageProjection,
 	type SloMeasuredData,
 	STATUS_SIGNAL_EVENTS,
 } from "@hobo/observability-status-page";
@@ -18,7 +19,7 @@ function clock(start = START) {
 
 async function measured(store: FleetEventStore): Promise<EventEnvelope[]> {
 	const out: EventEnvelope[] = [];
-	for await (const positioned of store.readAll())
+	for await (const positioned of readJournal(store))
 		if (positioned.event.type === STATUS_SIGNAL_EVENTS.SloMeasured)
 			out.push(positioned.event);
 	return out;
@@ -121,5 +122,26 @@ describe("createStatusFeed", () => {
 		const events = await measured(store);
 		expect(byComponent(events, "fleet-enrollment-api")).toHaveLength(3);
 		expect(byComponent(events, "fleet-nats-callout")).toHaveLength(3);
+	});
+
+	it("is folded by the status page into one component row each", async () => {
+		const store = createMemoryEventStore();
+		const time = clock();
+		const feed = createStatusFeed({ store, now: time.now, log: () => {} });
+		feed.record("enrollment-api", false);
+		time.advance(MINUTE);
+		await feed.tick();
+
+		const projection = createStatusPageProjection();
+		const rows = projection.query(projection.fold(await measured(store)));
+		expect(rows).toHaveLength(1);
+		const row = rows[0];
+		expect(Object.keys(row?.components ?? {}).sort()).toEqual([
+			"fleet-enrollment-api",
+			"fleet-nats-callout",
+		]);
+		expect(row?.components["fleet-enrollment-api"]?.status).not.toBe(
+			"operational",
+		);
 	});
 });
