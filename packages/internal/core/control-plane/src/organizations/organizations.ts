@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { DurableEventStore } from "@hobo/core";
-import { CueConstraintError } from "@hobo/core/cue";
 import { isOptimisticConflict } from "@hobo/core/eventstore";
 import {
 	type ParsedOrganization,
@@ -14,13 +13,14 @@ import type {
 	Workspace,
 } from "../_generated/cue/organizations/types.js";
 import { type OrganizationPermission, organizationPermits } from "./access.js";
-import { MembershipError, OrganizationError, unreadable } from "./errors.js";
+import { MembershipError, OrganizationError } from "./errors.js";
 import {
 	applyFact,
 	type OrganizationFact,
 	organizationStream,
 	parseFact,
 } from "./events.js";
+import { authorized, readOrganizations } from "./journal.js";
 import {
 	hasOtherOwner,
 	INVITATION_LIFETIME_MS,
@@ -167,45 +167,12 @@ export function openOrganizations(
 	const principal = parsePrincipal(options.member.principal);
 	const stream = organizationStream(tenant);
 
-	async function read() {
-		const organizations = new Map<string, ParsedOrganization>();
-		let expectedSeq = 0;
-		for await (const event of store.read(stream)) {
-			if (event.tenant !== tenant || event.seq !== expectedSeq + 1)
-				throw unreadable();
-			try {
-				applyFact(organizations, parseFact(event));
-			} catch (error) {
-				throw error instanceof CueConstraintError ? unreadable() : error;
-			}
-			expectedSeq = event.seq;
-		}
-		return { organizations, expectedSeq };
-	}
+	const read = () => readOrganizations(store, tenant);
 
 	const visible = (organizations: ReadonlyMap<string, ParsedOrganization>) =>
 		[...organizations.values()].filter((organization) =>
 			organizationPermits(organization, principal, "read"),
 		);
-
-	function authorized(
-		organizations: ReadonlyMap<string, ParsedOrganization>,
-		id: string,
-		permission: OrganizationPermission,
-	): ParsedOrganization {
-		const organization = organizations.get(id);
-		if (
-			organization === undefined ||
-			!organizationPermits(organization, principal, "read")
-		)
-			throw new OrganizationError("not-found", "organization not found");
-		if (!organizationPermits(organization, principal, permission))
-			throw new OrganizationError(
-				"forbidden",
-				"your role does not allow this change",
-			);
-		return organization;
-	}
 
 	async function commit(
 		decide: (
@@ -251,7 +218,7 @@ export function openOrganizations(
 		) => OrganizationFact | undefined,
 	) =>
 		commit((organizations) => {
-			const organization = authorized(organizations, id, permission);
+			const organization = authorized(organizations, principal, id, permission);
 			return decide(organization, organizations) ?? organization;
 		});
 
@@ -260,7 +227,12 @@ export function openOrganizations(
 			return visible((await read()).organizations);
 		},
 		async get(id, permission = "read") {
-			return authorized((await read()).organizations, id, permission);
+			return authorized(
+				(await read()).organizations,
+				principal,
+				id,
+				permission,
+			);
 		},
 		create(name) {
 			const organization = newId();
