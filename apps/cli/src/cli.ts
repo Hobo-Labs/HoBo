@@ -98,6 +98,7 @@ export interface ComposedHoboCliOptions {
 	readonly operations?: OperationsSession;
 	readonly controlMounts?: ControlMounts;
 	readonly delegatedCd?: CdMcpDelegation;
+	readonly cdAgentId?: string;
 	readonly cdOperator?: Pick<CdReleaseClient, "credentials" | "fetch">;
 	readonly regionJurisdictions?: RegionJurisdictionCatalog;
 	/**
@@ -403,6 +404,16 @@ export function createComposedHoboCli(
 			});
 		}),
 	};
+	const agentHost = () =>
+		options.cdAgentId === undefined
+			? {}
+			: {
+					env: {
+						...process.env,
+						HOBO_AGENT_ID:
+							process.env.HOBO_AGENT_ID?.trim() || options.cdAgentId,
+					},
+				};
 	const delivery = lazyCommand(async () => {
 		const { createCdDeliveryCommand } = await import(
 			"./cd-delivery-command.js"
@@ -411,6 +422,7 @@ export function createComposedHoboCli(
 			remoteOwner:
 				options.ownerChannel !== undefined || options.delegatedCd !== undefined,
 			hosting: options.hosting?.supervisor,
+			...agentHost(),
 			...(options.ownerSession !== undefined
 				? { credentialsFor: options.ownerSession.credentials }
 				: undefined),
@@ -717,7 +729,7 @@ export function createComposedHoboCli(
 			// CD failure disposition (A2H default / sandboxed self-heal).
 			incident: lazyCommand(async () => {
 				const { createIncidentCommand } = await import("./incident-command.js");
-				return createIncidentCommand();
+				return createIncidentCommand(agentHost());
 			}),
 			down,
 			doctor: lazyCommand(async () => {
