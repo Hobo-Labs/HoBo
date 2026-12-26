@@ -272,6 +272,13 @@ The page offers these changes after you review and approve each one:
 | Restart | All of them stop, then start in dependency order and must become healthy. Another restart is refused for five minutes. Not offered while the disk is full or a certificate has failed, because a restart fixes neither. |
 | Resume | They start in dependency order and must become healthy. |
 | Retry | Unhealthy services restart, then stopped ones start. Healthy ones keep running. |
+| Delete | They stop. HoBo then deletes the containers, networks and volumes it created, with all their data. This cannot be undone. |
+
+**Plan deletion** lists each item that goes and each item that stays, as
+`hobo down --delete` does. The approval covers only the listed containers,
+networks and volumes, so a change to them needs a new plan. The page offers no
+deletion if the deployment was started with another HoBo home. A deletion that cannot be confirmed shows
+what is left. Plan another one to remove the rest.
 
 A container that the approval does not name makes the change fail before
 anything stops or starts. Restart, resume and retry also refuse a network, mount, port or
@@ -304,8 +311,8 @@ erase it. It stays in the memory of this command for up to 24 hours, so it is
 also gone when the command stops. HoBo sends it to nobody.
 
 Resume from the page before you run `hobo up` on a paused deployment, or run
-`hobo down` first. After `hobo down` no container is left, so the page offers no
-change. Run `hobo up` to start again with the same volumes. While a deployment
+`hobo down` first. After `hobo down` no container is left, so the page offers only
+the deletion of the volumes that remain. Run `hobo up` to start again with the same volumes. While a deployment
 is paused, `hobo status` still reports it as running, because its local worker
 keeps running. Check the page instead. Restore and renewal
 are not available here.
@@ -458,8 +465,8 @@ The exemption applies only when all of these are true:
 - The approval file under `local-containers` in the HoBo home is valid for this
   project. Your account owns the file and its folder, no other account can read
   them, and neither is a symbolic link.
-- `--cwd`, `--home`, `--what-if` and the output options are the only options
-  given. Any other option, such as `--broker`, `--camp`, `--to` or
+- `--cwd`, `--home`, `--what-if`, `--delete` and the output options are the only
+  options given. Any other option, such as `--broker`, `--camp`, `--to` or
   `--rotate-access`, keeps the sign-in.
 - No broker, Camp or cloud target is selected by the HoBo profile or an
   environment variable. The variables are
@@ -755,6 +762,49 @@ App Platform sibling component writes also serialize on the whole native parent
 using a shared SQLite CAS lock. A lost response retains that lock; clock expiry
 never unlocks an unknown native write.
 
+Hosted `hobo down` sends each teardown once. It first checks everything that can
+fail for every resource: destruction approvals, credentials, liabilities, routing
+configuration and route status. If a check fails, it deletes nothing and names the
+cause. Deletion then stops at the first error, so a database is never deleted after
+an uncertain application delete.
+
+A rerun never sends a teardown again. It only reads the provider. When a deletion
+is not confirmed, `down` lists that resource as unverified: delete it at the
+provider, then rerun `hobo down` to confirm. A finished teardown needs no new quote
+or reservation; a rerun only checks its route again. After `hosting-cancel`, `hobo up`
+stops and leaves the teardown to `hobo down`.
+
+`down` never reports `destroyed` while a version of the deployment still runs. After
+a failed upgrade was rolled back, it retires the restored version. That needs a
+decommission template naming the restored artifact and its `sourceIncarnationId`;
+without one, `down` refuses and names both.
+
+- **Kept resources.** `down` deletes a resource only when a durable receipt shows
+  that this deployment, or an earlier version of it, created it. A resource that was
+  there before, pinned through `resourceIdentities`, is left running and listed as
+  `resource.Kept`. Its bill is not part of the settlement. If the application itself
+  or every resource would be kept, `down` deletes nothing and stays `needs-human`.
+  When an earlier artifact, receipt or transition record is missing and no pin
+  explains it, `down` refuses with `HOBO_HOSTING_EVIDENCE_INVALID`.
+- **Failed first install.** `hobo up` leaves a failed first install in place. With no
+  earlier version to restore, `down` revokes the route when the routing adapter
+  supports it and deletes what the install created. It then stays `needs-human`: the
+  budget reservation is held until its owner settles it against the provider's final
+  bill. Every data resource needs an entry in `destructiveResourceApprovals` before
+  the install starts; otherwise the install has to be removed at the provider.
+- **Routes.** `down` does not revoke the route of a retired version. A route counts
+  as removed only when its adapter reports it inactive. Otherwise it is listed as
+  unverified and `down` stays `needs-human`, even after the final bill. An adapter that remembers only the
+  routes of its own process cannot confirm a route from an earlier one, so check that
+  route at the provider.
+- **Blocked teardowns.** `resource.TeardownBlocked` gives the reason and the next
+  step. A blocked retirement needs a decommission template with a new transition ID,
+  and its old reservation stays held. Once the resources are confirmed deleted, no new
+  template is needed: only the final bill is open.
+- **Refusals.** Missing or mismatched teardown configuration is reported with a
+  code (`HOBO_HOSTING_UNKNOWN`, `HOBO_HOSTING_NOT_CONFIGURED` or
+  `HOBO_HOSTING_EVIDENCE_INVALID`) and the step that fixes it, before any deletion.
+
 ### Self-hosted control plane
 
 The embedded local broker is the default. Hosted brokers, hosting relays, and
@@ -871,6 +921,17 @@ data HoBo did not create, such as a restored backup. HoBo uses an adopted
 volume, never generates new credentials over it and refuses any other volume
 that it did not create.
 
+The approval can also hold an optional `publicOrigin`: the exact HTTPS origin
+that browsers use through a reverse proxy on the same host, such as
+`https://nod.example.com`. A path, port, IP address or other scheme is refused.
+HoBo puts it wherever an environment value in `local.compose.json` contains
+`${HOBO_PUBLIC_ORIGIN}`, and refuses an approval whose origin no service
+receives. Without `publicOrigin` the variable is the loopback address. The
+published port stays on 127.0.0.1 in both cases, and HoBo's own readiness
+request there sends the public `Host`. `hobo up` reports the origin as
+`data.publicOrigin`. It does not check DNS, the certificate or the proxy, so the
+origin in that result does not mean that the address works.
+
 The deployment receipt records each resource with the origin `created` or
 `adopted`. `hobo down` removes containers and networks. It lists the volumes
 it kept with their origin in `data.kept`, and `--what-if` lists them in
@@ -879,6 +940,40 @@ when an image declares a data path that `local.compose.json` does not mount. The
 next `hobo up` does not reuse those. For a local deployment,
 `hobo down --recovery` is refused before anything stops, because `down` removes
 no data volume.
+
+Choose between pausing and deleting:
+
+| Command | What it does |
+| --- | --- |
+| `hobo down` | Stops the services and keeps the volumes. `hobo up` continues with the same data and address. |
+| `hobo down --delete --what-if` | Lists what a deletion would remove and what would stay. It changes nothing. |
+| `hobo down --delete` | Stops the services, then deletes the containers, networks and volumes HoBo created, with all their data. It cannot be undone. |
+
+Export or back up the data first if you want to keep it. `--delete` works only
+for approved local containers, and only for the account that owns the
+deployment. It prints the list and asks you to type a phrase that ends with a
+code for exactly that list. Only the owner can answer, in their own terminal.
+There is no flag that skips the question, and an agent session is refused. If
+the list changes while you answer, nothing is stopped or deleted and you start
+again. If it changes after HoBo began to stop the services, HoBo deletes nothing
+more and says that the deletion is not finished.
+
+A deletion never removes adopted volumes or anything else HoBo did not create.
+For each item it leaves, HoBo names who holds it, when it ends, what it costs
+and what you can do. An app can add its own items, such as backups: its
+`./application` module exports `localRetained({ hoboHome })`, which returns a
+list of `{ item, custodian, deadline, charge, next }`. Without that export, HoBo
+says that the app does not list them. The items include the images, the owner-store entries and
+the local approval record. Deleting an installation does not erase events a
+provider already recorded, and it does not disconnect accounts you connected
+separately.
+
+If Docker does not confirm that everything is gone, the result is
+`HOBO_LOCAL_DELETE_PENDING` with the items that are left. Run the command again
+to finish. It asks again and deletes only what remains. From the first volume
+it deletes until it is finished, `hobo up` refuses to start on the data that is
+left. Once nothing is left, a
+repeated deletion does nothing.
 
 The worker launches without pulling or building images. HoBo generates
 credentials in the selected CD owner store and refuses to replace missing
@@ -915,6 +1010,7 @@ reuses them. Before you can replace their credential, stop them with
 | `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
 | `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
 | `restore_unfinished` | An application's restore of this Bindle was interrupted | Run the same restore again. It removes what the interrupted one left behind. |
+| `removal_unfinished` | A confirmed `hobo down --delete` stopped while it deleted the data volumes | Run `hobo down --delete` to finish, then `hobo up` for a new installation. |
 | `restored_elsewhere` | A newer copy was restored from this Bindle or from a backup of it | Use the newest copy. To return to the original, stop every restored copy, remove the `HOBO_<ID>_ACTIVE_COPY` entry that the refusal names, then run `hobo up` in the original project. |
 | `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
 | `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |

@@ -100,8 +100,11 @@ none).
   `io.kubernetes.cri.container-type` / `io.kubernetes.cri.sandbox-id`), on the
   sentry's loopback-only network stack (`--network=none`). The workload's pid
   namespace is a child of the forwarder's, so it cannot see the forwarder.
-  The forwarder's root file system is the host's `/`, read-only, so the
-  host's node runs unchanged, plus the per-sandbox socket directory; it holds
+  The forwarder's root file system is the host's `/`, read-only, for the
+  libraries the host's node needs, plus the per-sandbox socket directory and
+  the agent's own node, mounted at `/tmp/hobo-node`: when the agent is root
+  the forwarder's user may not be able to reach node's directory (a version
+  manager installs it under `/root`, mode 0700); it holds
   no capability, runs as `FORWARDER_HOST_UID` when the agent is root (0,
   the agent's own id, rootless), and connects to the agent's Unix sockets
   through runsc `--host-uds=open` (runsc's gofer connects as the caller's
