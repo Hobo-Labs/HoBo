@@ -24,4 +24,5 @@ message LocalContainerApproval {
   optional string access_secret = 9;
   optional LocalContainerDestination destination = 10;
   optional uint32 trial_seconds = 11;
+  optional string public_origin = 12;
 }
