@@ -90,6 +90,7 @@ import (
 #SuppliedByRef:    {scope: #Scope & #PortScope}
 #PortScope:        {port: "p", resource: string}
 #DiscriminatedRef: {v: #Int | #Bottom}
+#BranchStruct:     {kind!: "t", d?: {text!: string}} | {kind!: "n", d?: {whole!: int}}
 #ScalarDisj:       {a: string | int | null}
 
 #UnsupportedFloat:               {a: float}

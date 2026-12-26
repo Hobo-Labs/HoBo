@@ -762,6 +762,9 @@ func definitionNamed(root cue.Value, key string) cue.Value {
 }
 
 func member(v cue.Value, name string) (field cue.Value, supplied bool) {
+	if !v.Exists() {
+		return cue.Value{}, false
+	}
 	fields, err := v.Fields(cue.Optional(true))
 	if err != nil {
 		return cue.Value{}, false
