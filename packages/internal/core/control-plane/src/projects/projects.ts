@@ -296,37 +296,37 @@ export function openProjectHost({
 			const { records } = await read();
 			const tornDown =
 				records.get(recordKey(organization, id))?.deletion?.tornDown === true;
-			const placed = await placement(organization, id);
 			const { standing, resources } = await target.inspect(id);
 			if (standing === "other-holder")
 				return blocked("another account holds this project's deployment");
-			if (standing === "held") {
-				if (placed === undefined) {
-					if (!tornDown || resources.length > 0)
-						return blocked(
-							"the project left its workspace, so its resources were not touched",
-						);
-				} else {
-					const outcome = await target.teardown(id, evidence);
-					if (outcome.status !== "destroyed") return outcome;
-					const { destroyed } = outcome;
-					await settle(organization, id, deletion, () => [
-						{
-							type: "project.TornDown",
-							data: {
-								organization,
-								project: id,
-								deletion,
-								destroyed: [...destroyed],
-							},
+			if (standing === "held" && (!tornDown || resources.length > 0)) {
+				const { workspaces } = await organizations.get(
+					organization,
+					"administer",
+				);
+				if (!workspaces.some(({ projects }) => projects.includes(id)))
+					return blocked(
+						"the project left its workspace, so its resources were not touched",
+					);
+				const outcome = await target.teardown(id, evidence);
+				if (outcome.status !== "destroyed") return outcome;
+				const { destroyed } = outcome;
+				await settle(organization, id, deletion, () => [
+					{
+						type: "project.TornDown",
+						data: {
+							organization,
+							project: id,
+							deletion,
+							destroyed: [...destroyed],
 						},
-					]);
-					const after = await target.inspect(id);
-					if (after.standing === "other-holder" || after.resources.length > 0)
-						return blocked(
-							"the teardown ended while resources were still recorded",
-						);
-				}
+					},
+				]);
+				const after = await target.inspect(id);
+				if (after.standing === "other-holder" || after.resources.length > 0)
+					return blocked(
+						"the teardown ended while resources were still recorded",
+					);
 			}
 			const left = await placement(organization, id);
 			if (left !== undefined)

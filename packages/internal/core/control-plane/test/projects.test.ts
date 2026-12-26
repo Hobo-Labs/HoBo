@@ -539,4 +539,46 @@ describe("deleting a project", () => {
 		});
 		expect(await ada.list(organization)).toEqual([left]);
 	});
+	for (const phase of ["inspect", "teardown"] as const) {
+		it(`handles loss of ownership during ${phase} without repeating teardown`, async () => {
+			const { store, newId, organizations, organization } = await placed();
+			const other = organizations(BO);
+			let inspecting = 0;
+			let attempts = 0;
+			const demote = () => other.setMember(organization, ADA, "viewer");
+			const host = openProjectHost({
+				store,
+				newId,
+				deployments: () => ({
+					async inspect() {
+						if (++inspecting === 2 && phase === "inspect") await demote();
+						return { standing: "held", resources: [] };
+					},
+					async teardown() {
+						attempts++;
+						if (phase === "teardown" && attempts === 1) await demote();
+						return { status: "destroyed", destroyed: ["sessions"] };
+					},
+				}),
+				report: (error) => {
+					throw error;
+				},
+			});
+			const ada = host.as({ tenant: TENANT, principal: ADA });
+			await ada.remove(organization, "shop", waiver);
+			await host.idle();
+			expect(attempts).toBe(phase === "inspect" ? 0 : 1);
+			await other.setMember(organization, ADA, "owner");
+			expect((await ada.get(organization, "shop")).deletion?.status).toBe(
+				"failed",
+			);
+			await ada.remove(organization, "shop", waiver);
+			await host.idle();
+			expect(attempts).toBe(1);
+			expect((await ada.get(organization, "shop")).deletion).toMatchObject({
+				status: "deleted",
+				destroyed: ["sessions"],
+			});
+		});
+	}
 });
