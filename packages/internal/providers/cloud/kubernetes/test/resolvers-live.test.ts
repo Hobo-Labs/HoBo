@@ -13,7 +13,7 @@ const kubeconfigPath = process.env.HOBO_KUBERNETES_LIVE_KUBECONFIG;
 const namespace = process.env.HOBO_KUBERNETES_LIVE_NAMESPACE;
 
 it.skipIf(!kubeconfigPath)(
-	"creates, observes, and removes a ClusterIP Service through the real apiserver",
+	"creates, updates and removes its own ClusterIP Service and refuses another deployment's through the real apiserver",
 	async () => {
 		if (!kubeconfigPath || !namespace)
 			throw new Error(
@@ -29,15 +29,18 @@ it.skipIf(!kubeconfigPath)(
 		}).get(KUBERNETES_SERVICE_PRODUCT_ID);
 		if (!resolver) throw new Error("Kubernetes Service resolver missing");
 		const name = `hobo-live-${randomUUID()}`;
-		const request = parseResolveRequest({
-			ref: {
-				slot: "api",
-				productId: KUBERNETES_SERVICE_PRODUCT_ID,
-				logicalId: name,
-			},
-			credentialRef: "secret://camp/live-test",
-			desired: { namespace, spec: { ports: [{ port: 80 }] } },
-		});
+		const requestFor = (owner: string, port = 80) =>
+			parseResolveRequest({
+				ref: {
+					slot: "api",
+					productId: KUBERNETES_SERVICE_PRODUCT_ID,
+					logicalId: name,
+				},
+				credentialRef: "secret://camp/live-test",
+				desired: { namespace, spec: { ports: [{ port }] } },
+				owner: `sha256:${owner.repeat(64)}`,
+			});
+		const request = requestFor("a");
 		expect(await resolver.read(request, transport)).toBeUndefined();
 		try {
 			const created = await resolver.reconcile(request, transport);
@@ -47,6 +50,17 @@ it.skipIf(!kubeconfigPath)(
 				physicalId: created.physicalId,
 				outputs: { clusterDns: `${name}.${namespace}.svc.cluster.local` },
 			});
+			const updated = await resolver.reconcile(
+				requestFor("a", 8080),
+				transport,
+			);
+			expect(updated.action).toBe("update");
+			for (const operation of ["reconcile", "read", "delete"] as const) {
+				await expect(
+					resolver[operation](requestFor("b"), transport),
+				).rejects.toMatchObject({ code: "RESOLVER_OWNERSHIP_UNPROVEN" });
+			}
+			expect(await resolver.read(request, transport)).toBeDefined();
 		} finally {
 			await resolver.delete(request, transport);
 			await expect

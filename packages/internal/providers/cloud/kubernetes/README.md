@@ -97,6 +97,24 @@ contradiction: a Job, an Ingress and a PersistentVolumeClaim are real
 allocatable built-in objects, but they are not rows of the *cross-cloud* table,
 which maps capability ports onto a provider's headline products.
 
+## Which objects the resolvers change
+
+A resolver writes the `app.kubernetes.io/managed-by: hobo` label and a
+`hobo.dev/owner` annotation naming the deployment into the manifest it creates.
+When an object with the wanted name already exists, it goes on only if both are
+there and the annotation names the deployment that asked. Anything else, another
+HoBo deployment's object included, is refused with
+`RESOLVER_OWNERSHIP_UNPROVEN` before a patch or a delete is sent. A create whose
+response was lost is recognised on the retry, because the annotation went out
+with the create.
+
+A patch carries the `metadata.uid` of the object that was checked and a delete
+sends it as `preconditions.uid`, so the apiserver refuses either one when the
+object was deleted and recreated in between. `desired.labels` may not set
+`app.kubernetes.io/managed-by` to anything else. Objects the resolvers created
+before the annotation existed carry no proof: add the label and the annotation
+the refusal names, or remove the object.
+
 ## Three deliberate refusals in the resolvers
 
 1. **The namespace is never defaulted.** A fallback to `default` would put a
@@ -121,9 +139,10 @@ which maps capability ports onto a provider's headline products.
 
 ## Honest scope for the resolver lane
 
-- **Live Service lifecycle.** The opt-in resolver test created, read, and
-  deleted a ClusterIP Service over verified TLS against a disposable Kubernetes
-  v1.34.1 apiserver with etcd. It confirmed the Service was absent after
+- **Live Service lifecycle.** The opt-in resolver test created, read, patched
+  and deleted a ClusterIP Service over verified TLS against a disposable
+  Kubernetes v1.34.1 apiserver with etcd, and was refused when another owner
+  asked for the same Service. It confirmed the Service was absent after
   deletion. The proof covers the Service resolver; workload rollout and the
   other catalog entries are outside this live test. Their offline tests use
   an injected transport.

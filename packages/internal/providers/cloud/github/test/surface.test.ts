@@ -29,6 +29,7 @@ import {
 	memoryStore,
 	OIDC,
 	options,
+	PHYSICAL,
 	request,
 	SITE_DEPLOY,
 	SITE_V1,
@@ -186,14 +187,15 @@ describe("GitHub data models vet real records", () => {
 		).toThrow();
 
 		const workflow = githubWorld({ buildType: "workflow" });
-		const deploymentRequest = request({
+		const deploymentDesired = {
 			publishMode: "pages-deployment",
 			branch: undefined,
 			path: undefined,
 			artifactDigest: SITE_DEPLOY.digest,
 			actionsArtifactId: 42,
 			actionsArtifactDigest: `sha256:${"a".repeat(64)}`,
-		});
+		};
+		const deploymentRequest = request(deploymentDesired);
 		const deployed = await resolver?.reconcile(
 			deploymentRequest,
 			workflow.transport,
@@ -205,7 +207,7 @@ describe("GitHub data models vet real records", () => {
 			"succeed",
 		);
 		const live = await resolver?.reconcile(
-			deploymentRequest,
+			request(deploymentDesired, PHYSICAL),
 			workflow.transport,
 		);
 		expect(live?.outputs.ready).toBe(true);

@@ -31,6 +31,7 @@ export {
 	createGithubPagesResolvers,
 	GITHUB_PAGES_DELETE_ACTIONS,
 	GITHUB_PAGES_DIRECTIVES,
+	GITHUB_PAGES_OWNER_TRAILER,
 	GITHUB_PAGES_PUBLISH_MODES,
 	type GithubArtifactBlobReader,
 	type GithubPagesPublishMode,

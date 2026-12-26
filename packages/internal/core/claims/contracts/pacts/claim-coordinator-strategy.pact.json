@@ -1,78 +1,250 @@
 {
-	"consumer": { "name": "hobo-claim-coordinator" },
-	"provider": { "name": "hobo-claim-strategy" },
+	"consumer": {
+		"name": "hobo-claim-strategy"
+	},
+	"provider": {
+		"name": "hobo-claim-coordinator"
+	},
 	"interactions": [
 		{
-			"description": "initiate a resource claim and receive a one-time action reference",
+			"description": "initiating a resource claim secures the id of its sealed one-time action and its deadline",
 			"request": {
 				"method": "POST",
 				"path": "/claim/initiate",
 				"body": {
-					"itemId": "claim-item-db",
-					"subjectRef": "resource:neon/db-1",
-					"claimStrategyRef": "claim.neon.database/v1",
-					"idempotencyKey": "deploy-1:claim-item-db"
+					"commands": [
+						{
+							"kind": "BeginClaimItem",
+							"itemId": "claim-item-db",
+							"at": 1786190400000
+						},
+						{
+							"kind": "RecordClaimAction",
+							"itemId": "claim-item-db",
+							"oneTimeActionRef": "claim-item-db.owner",
+							"deadline": 1786406400000
+						}
+					]
 				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"itemId": "claim-item-db",
-					"status": "in-progress",
-					"oneTimeActionRef": "hobo-secret://tenant-1/one-time/claim-item-db",
-					"deadline": "2026-08-11T00:00:00.000Z"
+					"lifecycle": "ClaimPending",
+					"items": [
+						{
+							"id": "claim-item-db",
+							"status": "in-progress",
+							"oneTimeActionRef": "claim-item-db.owner",
+							"deadline": 1786406400000
+						},
+						{
+							"id": "claim-item-web",
+							"status": "pending"
+						}
+					],
+					"events": [
+						{
+							"type": "ClaimItemStarted",
+							"itemId": "claim-item-db"
+						},
+						{
+							"type": "ClaimActionSecured",
+							"itemId": "claim-item-db",
+							"oneTimeActionRef": "claim-item-db.owner",
+							"deadline": 1786406400000
+						}
+					]
 				}
 			}
 		},
 		{
 			"description": "observing a provider-reported claim never completes the item by itself",
 			"request": {
-				"method": "GET",
-				"path": "/claim/observe",
-				"query": { "itemId": "claim-item-db" }
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"itemId": "claim-item-db",
-					"providerReportedClaimed": true,
-					"status": "observed"
-				}
-			}
-		},
-		{
-			"description": "independent ownership verification is what completes the item",
-			"request": {
 				"method": "POST",
-				"path": "/claim/verify",
-				"body": { "itemId": "claim-item-db" }
+				"path": "/claim/observe",
+				"body": {
+					"commands": [
+						{
+							"kind": "ObserveClaimItem",
+							"itemId": "claim-item-db",
+							"observedStatus": "claimed",
+							"at": 1786190400000
+						}
+					]
+				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"itemId": "claim-item-db",
-					"status": "verified",
-					"evidenceRef": "evidence:neon/ownership/db-1",
-					"creatorAuthorityAfterClaim": "rotatable",
-					"postClaimActions": [
-						{ "id": "rotate-db", "kind": "rotate-binding", "blocking": true }
+					"lifecycle": "ClaimPending",
+					"items": [
+						{
+							"id": "claim-item-db",
+							"status": "observed",
+							"providerReportedClaim": true
+						},
+						{
+							"id": "claim-item-web",
+							"status": "pending"
+						}
+					],
+					"events": [
+						{
+							"type": "ClaimStatusObserved",
+							"itemId": "claim-item-db",
+							"observedStatus": "claimed"
+						}
 					]
 				}
 			}
 		},
 		{
-			"description": "a partially claimed bundle compensates rather than reporting success",
+			"description": "independent ownership verification records the evidence and still requires the binding rotation",
 			"request": {
 				"method": "POST",
-				"path": "/claim/compensate",
-				"body": { "bundleId": "bundle-1", "reason": "partial-claim" }
+				"path": "/claim/verify",
+				"body": {
+					"commands": [
+						{
+							"kind": "VerifyOwnership",
+							"itemId": "claim-item-db",
+							"verified": true,
+							"evidenceRef": "evidence:neon/ownership/db-1",
+							"creatorAuthorityAfterClaim": "rotatable"
+						}
+					]
+				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"bundleId": "bundle-1",
-					"status": "compensating",
-					"retainedSubjects": ["resource:neon/db-1"]
+					"lifecycle": "ClaimedNeedsRotation",
+					"items": [
+						{
+							"id": "claim-item-db",
+							"status": "needs-rotation",
+							"evidenceRef": "evidence:neon/ownership/db-1",
+							"creatorAuthorityAfterClaim": "rotatable",
+							"postClaimActions": [
+								"rotate-binding"
+							],
+							"completedPostClaimActions": []
+						},
+						{
+							"id": "claim-item-web",
+							"status": "pending"
+						}
+					],
+					"events": [
+						{
+							"type": "OwnershipVerified",
+							"itemId": "claim-item-db",
+							"evidenceRef": "evidence:neon/ownership/db-1"
+						},
+						{
+							"type": "CapabilityBindingRotationRequired",
+							"itemId": "claim-item-db"
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "a partially claimed bundle compensates and cleans up only the resource nobody owns",
+			"request": {
+				"method": "POST",
+				"path": "/claim/compensate",
+				"body": {
+					"commands": [
+						{
+							"kind": "VerifyOwnership",
+							"itemId": "claim-item-db",
+							"verified": true,
+							"evidenceRef": "evidence:neon/ownership/db-1",
+							"creatorAuthorityAfterClaim": "rotatable"
+						},
+						{
+							"kind": "CompensateFailedClaim",
+							"bundleId": "bundle-1",
+							"reason": "partial-claim"
+						},
+						{
+							"kind": "ExpireGuestLease",
+							"leaseId": "lease-1",
+							"at": 1786449600000
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"lifecycle": "Compensating",
+					"items": [
+						{
+							"id": "claim-item-db",
+							"status": "needs-rotation"
+						},
+						{
+							"id": "claim-item-web",
+							"status": "expired"
+						}
+					],
+					"events": [
+						{
+							"type": "OwnershipVerified",
+							"itemId": "claim-item-db"
+						},
+						{
+							"type": "CapabilityBindingRotationRequired",
+							"itemId": "claim-item-db"
+						},
+						{
+							"type": "ClaimCompensationStarted",
+							"bundleId": "bundle-1",
+							"reason": "partial-claim"
+						},
+						{
+							"type": "GuestLeaseExpired",
+							"leaseId": "lease-1"
+						},
+						{
+							"type": "GuestLeaseCleanupRequested",
+							"leaseId": "lease-1",
+							"subjectRef": "resource:netlify/site-1",
+							"cleanupPolicy": "delete",
+							"dueAt": 1786449600000
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "refusal: a claim nobody verified cannot be reported complete",
+			"request": {
+				"method": "POST",
+				"path": "/claim/complete",
+				"body": {
+					"commands": [
+						{
+							"kind": "ObserveClaimItem",
+							"itemId": "claim-item-db",
+							"observedStatus": "claimed",
+							"at": 1786190400000
+						},
+						{
+							"kind": "CompleteClaimItem",
+							"itemId": "claim-item-db",
+							"at": 1786190400000
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 409,
+				"body": {
+					"code": "CLAIM_NOT_VERIFIED"
 				}
 			}
 		}
