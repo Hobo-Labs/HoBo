@@ -45,14 +45,16 @@ export async function startLiveServer(cwd: string) {
 				START_LIMIT_MS,
 			);
 		});
+		const info = liveServerInfo.parse(
+			JSON.parse(
+				readFileSync(join(cwd, ".impeccable/live/server.json"), "utf8"),
+			),
+		);
+		return { info, stop };
 	} catch (error) {
 		await stop();
 		throw error;
 	} finally {
 		clearTimeout(limit);
 	}
-	const info = liveServerInfo.parse(
-		JSON.parse(readFileSync(join(cwd, ".impeccable/live/server.json"), "utf8")),
-	);
-	return { info, stop };
 }

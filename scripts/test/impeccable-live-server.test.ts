@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { startLiveServer } from "./support/live-server.mts";
 
@@ -35,6 +36,27 @@ test("a live server that exits before it is ready reports its own error", async 
 			startLiveServer(root),
 			/exited \(1\)[\s\S]*already running on port/u,
 		);
+	} finally {
+		await first.stop();
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a background launch cannot report another server as its own", async () => {
+	const root = mkdtempSync(join(tmpdir(), "hobo-live-background-"));
+	const first = await startLiveServer(root);
+	try {
+		const result = spawnSync(
+			process.execPath,
+			[
+				resolve(".agents/skills/impeccable/scripts/live-server.mjs"),
+				"--background",
+			],
+			{ cwd: root, encoding: "utf8", timeout: 15000 },
+		);
+		assert.equal(result.status, 1);
+		assert.match(result.stderr, /exited .* before it was ready/u);
+		assert.equal(result.stdout, "");
 	} finally {
 		await first.stop();
 		rmSync(root, { recursive: true, force: true });

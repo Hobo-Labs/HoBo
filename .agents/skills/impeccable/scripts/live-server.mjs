@@ -1613,7 +1613,7 @@ if (args.includes('--background')) {
   while (Date.now() < deadline) {
     try {
       const { info } = readLiveServerInfo(process.cwd()) || {};
-      if (info.pid !== process.pid) {
+      if (info.pid === child.pid) {
         // Output JSON so the agent can read port + token from stdout.
         console.log(JSON.stringify(info));
         process.exit(0);
