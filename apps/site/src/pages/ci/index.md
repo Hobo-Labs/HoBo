@@ -60,7 +60,7 @@ Pre-release, like the rest of HoBo; the [Trail map](/HoBo/guide/status/) lists w
 |---|---|
 | Box admission on `hobo` and `hobo-trunk` | A workflow that reads the route table |
 | Provider models, pricing and fleet balancing | Counting label-routed jobs against the budget |
-| Box host health | Health for rented providers, and host drivers for the eleven sandbox providers, from Agent37 to Runloop |
+| Box host health | Health for rented providers, and host drivers for the ten sandbox providers, from Agent37 to Cloudflare Sandbox |
 
 ## Related
 

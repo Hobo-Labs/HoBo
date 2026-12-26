@@ -182,7 +182,7 @@ describe("a self-hosted Infisical, bootstrapped and handed over by claim", () =>
 			store.redeem({
 				id: item?.oneTimeActionRef ?? "",
 				principal: owner,
-				audience: "cloudflare-temporary",
+				audience: "another-store",
 				now: NOW.getTime() + 2000,
 			}),
 		).rejects.toMatchObject({ code: "ONE_TIME_ACTION_EXPIRED" });
