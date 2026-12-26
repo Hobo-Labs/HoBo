@@ -173,6 +173,8 @@ describe("prepareJournalFleet", () => {
 				renewals.push(idempotencyKey);
 				if (idempotencyKey.endsWith("journal-2")) return { state: "claimed" };
 				if (idempotencyKey.endsWith("journal-3")) throw new Error("no answer");
+				if (idempotencyKey.endsWith("witness"))
+					return { state: "unavailable", detail: "the project expired" };
 				return {
 					state: "unclaimed",
 					claimUrl: "https://claim.example/renewed",
@@ -200,7 +202,12 @@ describe("prepareJournalFleet", () => {
 			"https://claim.example/hobo-cd-journal:journal-2",
 		);
 		expect(step.detail).toContain("Links last 15 minutes.");
-		expect(step.detail).toContain("No new claim link for journal-3");
+		expect(step.detail).toContain(
+			"No new claim link for journal-3: the provider did not confirm one",
+		);
+		expect(step.detail).toContain(
+			"No new claim link for journal-witness: the project expired.",
+		);
 		expect(step.detail).toContain(
 			"Already claimed: journal-2. Each needs its current connection string under HOBO_CD_POSTGRES_URL_JOURNAL_2.",
 		);

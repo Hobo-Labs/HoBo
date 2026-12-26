@@ -27,6 +27,7 @@ export {
 	JOURNAL_WITNESS_SETTING,
 	type JournalFleetLayout,
 	type JournalFleetMember,
+	type JournalMemberClaim,
 	type JournalMemberProvisioner,
 	journalFleetLayout,
 	journalFleetRuntime,
