@@ -110,7 +110,6 @@ function compiled(
 		contentDigest: content,
 		logicalId: name,
 		operationId: `op-${providerId}`,
-		ownershipRef: "tenant/deployment/incarnation/resource",
 		source,
 	};
 	if (source)
@@ -292,13 +291,11 @@ describe("production catalog metadata reaches shipped native mutation contracts"
 			if (!mutation) throw new Error("native request missing");
 			if (providerId === "netlify" || providerId === "vercel") {
 				expect(desired.operationId).toBe(`op-${providerId}`);
-				expect(desired.ownershipRef).toBeUndefined();
 				expect(desired.artifactDigest).toBeUndefined();
 				expect(
 					providerId === "netlify" ? desired.siteId : desired.projectId,
 				).toBe(providerId === "netlify" ? "site-approved" : "prj_approved");
 			} else {
-				expect(desired.ownershipRef).toMatch(/^sha256:[a-f0-9]{64}$/);
 				expect(desired.artifactDigest).toBe(graph);
 				expect(desired.operationId).toBeUndefined();
 				expect(desired.name).toBe(name);
@@ -449,7 +446,7 @@ describe("production catalog metadata reaches shipped native mutation contracts"
 		});
 	});
 
-	it("retains source names and rejects conflicting ownership or content markers", () => {
+	it("retains source names and rejects conflicting content markers", () => {
 		expect(
 			compiled("aws", AWS_LAMBDA_PRODUCT_ID, { name: "approved-source" }, true),
 		).toEqual({ name: "approved-source" });
@@ -460,13 +457,12 @@ describe("production catalog metadata reaches shipped native mutation contracts"
 				source: true,
 				artifactId: graph,
 				logicalId: "approved-source",
-				ownershipRef: "tenant/deploy/incarnation/source",
 				operationId: "source-read",
 			}),
 		).toThrow("pinned physical");
 		expect(() =>
 			compiled("aws", AWS_LAMBDA_PRODUCT_ID, {
-				ownershipRef: `sha256:${"f".repeat(64)}`,
+				artifactDigest: `sha256:${"f".repeat(64)}`,
 			}),
 		).toThrow("conflicts");
 		expect(() =>

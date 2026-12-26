@@ -2563,6 +2563,11 @@ durable `deployment.Planned` fact**, never fabricated: the plan node's
 `productId` keys the resolver lookup (ADR-0157) and its `realizationParameters`
 become `ResolveRequest.desired`.
 
+The registry must hand out core's `RegisteredResolver`, as
+`createResolverRegistry` does. HoBo then stops a change or deletion that a
+resolver sends without proof that it owns the resource. The owner travels only in
+`ResolveRequest.owner`, never among the desired properties.
+
 The Pulumi bridge hands the engine one resource at a time. Before the first one
 is previewed or applied it checks every resource in the app's plan, so a Worker
 the engine will not deploy stops the app before its stores are created. `hobo up`
