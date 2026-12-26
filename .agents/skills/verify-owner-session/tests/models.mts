@@ -175,6 +175,12 @@ try {
 		"TRUE",
 	);
 	access.mutate(
+		"RecheckExpired",
+		"RecheckReason",
+		"reason' \\in Rechecks",
+		"reason' \\in (Rechecks \\cup {\"expired\"})",
+	);
+	access.mutate(
 		"ExtraGrantCheck",
 		"BoundedGrant",
 		"checks' < Limit",
@@ -212,6 +218,7 @@ try {
 		"NoExhaustedFallback",
 		"NoExpiredFallback",
 		"NoTransientFallback",
+		"NoTransientRetry",
 		"NoConfigurationFallback",
 		"NoRefreshedLookup",
 	])
