@@ -250,9 +250,14 @@ describe("merge-group head check", () => {
 	];
 	const WIDE = "tsconfig.base.json";
 	const lanes = loadLanes();
-	const planned = (event: string, changed: readonly string[]) =>
+	const mergeGroupLanes = lanes.filter((lane) => lane.verdict !== "outside");
+	const planned = (
+		event: string,
+		changed: readonly string[],
+		eligible = lanes,
+	) =>
 		plan({
-			lanes,
+			lanes: eligible,
 			event,
 			changed,
 			attestedJobs: [],
@@ -333,7 +338,7 @@ describe("merge-group head check", () => {
 			const event = planEvent("merge_group", String(overlap.length > 0));
 			assert.deepEqual(
 				planned(event, changed(group)),
-				planned("pull_request", changed(refreshed)),
+				planned("pull_request", changed(refreshed), mergeGroupLanes),
 			);
 		});
 
