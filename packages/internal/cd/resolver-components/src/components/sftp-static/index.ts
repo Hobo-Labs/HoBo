@@ -6,13 +6,6 @@
 // only in agent mode, only at its registered loopback address, and the host
 // attaches the bridge token from the agent-local credential store.
 //
-// Bridge API (HTTPS, bearer token attached by the host):
-//   GET    /v1/files/<path>          200 + x-hobo-sha256 | 404
-//   PUT    /v1/files/<path>          body = file content, x-hobo-sha256
-//   DELETE /v1/files/<path>          2xx | 404
-//   GET    /v1/files?prefix=<path>   200 JSON [{ "path", "sha256" }]
-//   GET    /v1/health                200
-//
 // Desired state: remotePath (absolute), content (text), digest (sha256:<hex>),
 // mode (optional octal string, e.g. "0644").
 import {
@@ -24,6 +17,7 @@ import {
 	properties,
 	type ResolverGuestImports,
 	rejected,
+	type WitHeader,
 	type WitInstance,
 	type WitReadResult,
 	type WitResolveOutcome,
@@ -47,6 +41,7 @@ export const SFTP_STATIC_SOURCE =
 const SFTP_BRIDGE_DEFAULT_HOST = "sftp-bridge.hobo.local" as const;
 
 const SHA_HEADER = "x-hobo-sha256";
+const OWNER_HEADER = "x-hobo-resource-owner";
 
 export interface SftpBridgeOptions {
 	readonly host?: string;
@@ -151,6 +146,8 @@ export function sftpStaticGuest(
 			if (existing === desired.digest) {
 				action = request.ref.physicalId === null ? "adopt" : "noop";
 			} else {
+				const ownerMark: readonly WitHeader[] =
+					request.owner === null ? [] : [[OWNER_HEADER, request.owner]];
 				const put = await host.authorizedFetch(
 					{
 						method: "PUT",
@@ -158,6 +155,7 @@ export function sftpStaticGuest(
 						headers: [
 							[SHA_HEADER, desired.digest],
 							["x-hobo-file-mode", desired.mode],
+							...ownerMark,
 						],
 						body: desired.content,
 					},
@@ -198,6 +196,7 @@ export function sftpStaticGuest(
 					["mode", mode],
 					["sha256", sha256],
 				],
+				owner: header(current.ok, OWNER_HEADER) ?? null,
 			});
 		};
 
