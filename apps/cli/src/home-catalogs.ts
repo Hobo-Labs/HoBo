@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	type CatalogAuthority,
@@ -20,7 +20,17 @@ function consoleJournal(hoboHome: string): Journal {
 	const dataDir = consoleDataDir(hoboHome);
 	return {
 		async *read(stream, fromSeq) {
-			if (!existsSync(defaultDbPath(dataDir))) return;
+			try {
+				await stat(defaultDbPath(dataDir));
+			} catch (error) {
+				if (
+					error instanceof Error &&
+					"code" in error &&
+					error.code === "ENOENT"
+				)
+					return;
+				throw error;
+			}
 			const store = createRuntimeLocalEventStore({ dataDir });
 			try {
 				yield* store.read(stream, fromSeq);
@@ -47,4 +57,44 @@ export function openHomeCatalogs(
 				),
 		},
 	});
+}
+
+export function relayCatalogs(
+	catalogs: CatalogAuthority,
+	yards: readonly { name: string; providerId: string }[],
+): Pick<CatalogAuthority, "planning"> {
+	const providers = new Map(
+		yards.map(({ name, providerId }) => [`yard:${name}`, providerId]),
+	);
+	const actual = (id: string) => providers.get(id) ?? id;
+	return {
+		async planning(registry, scope) {
+			const running =
+				scope.running &&
+				new Map(
+					[...scope.running].map(([resource, supplied]) => [
+						resource,
+						supplied.organization === undefined
+							? { id: actual(supplied.id) }
+							: supplied,
+					]),
+				);
+			const governed = await catalogs.planning(
+				{
+					...registry,
+					providers: () => [
+						...new Set([...registry.providers(), ...providers.values()]),
+					],
+				},
+				{ ...scope, ...(running && { running }) },
+			);
+			const refusal = governed.refusal;
+			if (!refusal) return registry;
+			return {
+				...governed,
+				providers: () => registry.providers(),
+				refusal: (id, resource) => refusal(actual(id), resource),
+			};
+		},
+	};
 }

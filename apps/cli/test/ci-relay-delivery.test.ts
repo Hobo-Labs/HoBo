@@ -454,6 +454,50 @@ describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 		).toBe(false);
 	}, 60_000);
 
+	it.each(["relay", "joined"])(
+		"refuses the %s Yard provider when blocked by name",
+		async (which) => {
+			const h = await harness();
+			const provider = which === "relay" ? yard.providerId : "infisical";
+			const { id, catalogs } = await homeOrganization(
+				h.home,
+				"local",
+				HOBO_CI_COMPONENTS.relay.bindle,
+				{
+					...createRegistryFromProviders([]),
+					providers: () => [provider],
+				},
+			);
+			await catalogs.decideShared(id, provider, "blocked", "No contract");
+			const refused = await deliver(h, "preview");
+			expect(refused.ok).toBe(false);
+			expect(JSON.stringify(refused)).toContain(
+				`Acme does not allow ${provider}`,
+			);
+			expect(h.deployed).toEqual([]);
+		},
+	);
+
+	it("delivers when the catalog approves all Yard providers by name", async () => {
+		const h = await harness();
+		const providers = [
+			yard,
+			...(await loadRelayJoinedYards(RELAY_DIR, yard)),
+		].map(({ providerId }) => providerId);
+		const { id, catalogs } = await homeOrganization(
+			h.home,
+			"local",
+			HOBO_CI_COMPONENTS.relay.bindle,
+			{ ...createRegistryFromProviders([]), providers: () => providers },
+		);
+		await catalogs.setUnlisted(id, "blocked");
+		for (const provider of providers)
+			await catalogs.decideShared(id, provider, "approved", "");
+		const outcome = await deliver(h, "preview");
+		expect(outcome.ok, outcome.ok ? "" : outcome.message).toBe(true);
+		expect(h.deployed).toHaveLength(1);
+	});
+
 	it("deploys nothing for an organization that has not approved the relay's Yard", async () => {
 		const h = await harness();
 		const { id, catalogs } = await homeOrganization(

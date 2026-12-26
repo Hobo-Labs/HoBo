@@ -1,4 +1,8 @@
-import type { PlannerRegistry } from "@hobo/control-plane";
+import { AsyncLocalStorage } from "node:async_hooks";
+import type {
+	PlannerRegistry,
+	ResolvedDeploymentSet,
+} from "@hobo/control-plane";
 import type {
 	CatalogAuthority,
 	PlanningScope,
@@ -7,8 +11,14 @@ import type {
 import { APPLICATION_PROVIDER } from "./cd-application.js";
 import type { YardRoute } from "./cd-yard-routes.js";
 
+import { isJsonObject, isJsonString } from "./json.js";
+
 export type YardCatalogs = Pick<CatalogAuthority, "planning"> &
 	Readonly<{
+		withApplication<T>(
+			before: ResolvedDeploymentSet | undefined,
+			plan: () => Promise<T>,
+		): Promise<T>;
 		yardRefusals(
 			scope: Omit<PlanningScope, "running">,
 			running: ReadonlyMap<string, SuppliedProvider>,
@@ -24,26 +34,35 @@ export function yardCatalogs(
 	const yards = [...(routes?.values() ?? [])].map(
 		({ yard }) => yard.providerId,
 	);
-	const offered = new Set(registry.providers());
+	const application = new AsyncLocalStorage<string | undefined>();
 	const withYards = (base: PlannerRegistry): PlannerRegistry => ({
 		...base,
 		providers: () => [...new Set([...base.providers(), ...yards])],
 	});
 	return {
+		withApplication(before, plan) {
+			const resource = before?.plan.resources.find(
+				({ name }) => name === "application",
+			);
+			const pin = resource?.realizationParameters?.yardBinding;
+			const provider =
+				isJsonObject(pin) && isJsonString(pin.provider)
+					? pin.provider
+					: undefined;
+			return application.run(provider, plan);
+		},
 		planning(base, scope) {
 			if (yards.length === 0) return catalogs.planning(base, scope);
-			const running = new Map<string, SuppliedProvider>();
-			for (const [resource, supplied] of scope.running ?? [])
-				running.set(
-					resource,
-					supplied.organization === undefined && !offered.has(supplied.id)
-						? { id: APPLICATION_PROVIDER }
-						: supplied,
-				);
-			return catalogs.planning(withYards(base), {
-				...scope,
-				...(scope.running && { running }),
-			});
+			const current = scope.running?.get("application");
+			if (
+				!current ||
+				current.organization !== undefined ||
+				current.id !== application.getStore()
+			)
+				return catalogs.planning(withYards(base), scope);
+			const running = new Map(scope.running);
+			running.set("application", { id: APPLICATION_PROVIDER });
+			return catalogs.planning(withYards(base), { ...scope, running });
 		},
 		async yardRefusals(scope, running, selected) {
 			const staying = new Map(

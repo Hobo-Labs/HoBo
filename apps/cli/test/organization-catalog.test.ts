@@ -43,6 +43,15 @@ it("plans and deploys only what the project's organization allows", async () => 
 		(await cli.run([verb, "--json"], { cwd: project })).stdout;
 	expect(await run("plan")).toContain("hobo plan ok");
 
+	const consolePath = path.join(home, "console");
+	writeFileSync(consolePath, "not a directory");
+	for (const verb of ["plan", "up"]) {
+		const result = await cli.run([verb, "--json"], { cwd: project });
+		expect(result.exitCode, verb).not.toBe(0);
+		expect(result.stdout).not.toContain('"provider":"@hobo/cloud-cloudflare"');
+	}
+	rmSync(consolePath);
+
 	const { id, catalogs } = await homeOrganization(
 		home,
 		"acme",

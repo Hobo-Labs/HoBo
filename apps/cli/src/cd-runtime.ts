@@ -1663,15 +1663,15 @@ function withYardResolution(
 	return {
 		...inner,
 		async resolve(input, ctx) {
-			const outcome = await inner.resolve(input, ctx);
 			const route = routes.get(input.campId);
-			if (
-				!outcome.ok ||
-				!route ||
-				input.intent === "down" ||
-				input.intent === "depart"
-			)
-				return outcome;
+			if (!route || input.intent === "down" || input.intent === "depart")
+				return inner.resolve(input, ctx);
+			const base = input.base ?? (await scope.desired.current(input.campId));
+			const before = base ? await scope.desired.resolved(base) : undefined;
+			const outcome = await catalogs.withApplication(before, () =>
+				inner.resolve(base ? { ...input, base } : input, ctx),
+			);
+			if (!outcome.ok) return outcome;
 			try {
 				const planned = outcome.value.resolved;
 				const [resource] = planned.plan.resources;
@@ -1808,9 +1808,6 @@ function withYardResolution(
 						rationale: pin.binding,
 					});
 				}
-				const before = input.base
-					? await scope.desired.resolved(input.base)
-					: undefined;
 				const refused = await catalogs.yardRefusals(
 					{
 						tenant: ctx.tenant,
