@@ -255,7 +255,8 @@ function tenantBody(
 	usage: Parameters<typeof limits>[0],
 	query: URLSearchParams,
 ): Markup {
-	const erased = lifecycle.state === "erased";
+	if (lifecycle.state === "erased")
+		return markup`<p><a href="${ADMIN}">All tenants</a></p>${freshness(reading)}<p>${lifecycleText(lifecycle)}. The records of this tenant were erased.</p>`;
 	const held = totals === "unreadable" ? undefined : totals;
 	const ordered = [...listed(deployments)].sort(
 		(a, b) => URGENCY.indexOf(a.condition) - URGENCY.indexOf(b.condition),
@@ -265,19 +266,17 @@ function tenantBody(
 			? markup`<p class="alert">The deployments of this tenant could not be read.</p>`
 			: ordered.length > 0
 				? paged(ordered, query, TENANT, deploymentRow)
-				: markup`<p>${erased ? "The records of this tenant were erased." : "No deployments are recorded."}</p>`;
-	const structure = erased
-		? markup`<p>The records of this tenant were erased.</p>`
-		: markup`${held === undefined ? markup`<p class="alert">The organizations of this tenant could not be read.</p>` : undefined}${figures(
-				"tenant",
-				reading.observedAtMs,
-				[
-					["Organizations", held?.organizations],
-					["Workspaces", held?.workspaces],
-					["Projects", held?.projects],
-					["Members", held?.members],
-				],
-			)}`;
+				: markup`<p>No deployments are recorded.</p>`;
+	const structure = markup`${held === undefined ? markup`<p class="alert">The organizations of this tenant could not be read.</p>` : undefined}${figures(
+		"tenant",
+		reading.observedAtMs,
+		[
+			["Organizations", held?.organizations],
+			["Workspaces", held?.workspaces],
+			["Projects", held?.projects],
+			["Members", held?.members],
+		],
+	)}`;
 	return markup`<p><a href="${ADMIN}">All tenants</a></p>${freshness(reading)}<p>${lifecycleText(lifecycle)}. ${lastEventAt === undefined ? "Nothing is recorded." : markup`Last recorded event ${time(lastEventAt)}.`}</p><section aria-labelledby="deployments"><h2 id="deployments">Deployments</h2>${list}</section><section aria-labelledby="limits"><h2 id="limits">Limits</h2>${limits(usage)}</section><section aria-labelledby="structure"><h2 id="structure">Organizations</h2>${structure}</section>`;
 }
 
@@ -297,12 +296,25 @@ export function adminPages(options: AdminPagesOptions): readonly ConsolePage[] {
 		return read;
 	}
 
-	async function usageOf(tenant: string) {
-		if (options.usage === undefined) return "off";
+	function tenantOf(read: Reading, id: string | null): TenantSummary {
+		const summary = read.tenants.find(({ tenant }) => tenant === id);
+		if (summary === undefined)
+			throw new ConsoleRefusal(
+				404,
+				"There is no tenant with that name here.",
+				ADMIN,
+			);
+		return summary;
+	}
+
+	async function usageOf(
+		usage: NonNullable<AdminPagesOptions["usage"]>,
+		tenant: string,
+	): Promise<Parameters<typeof limits>[0]> {
 		const waiting = new AbortController();
 		try {
 			return await Promise.race([
-				options.usage(tenant),
+				usage(tenant),
 				delay(usageTimeoutMs, undefined, { signal: waiting.signal }).then(
 					() => {
 						throw new Error("The limits of a tenant took too long to read");
@@ -331,18 +343,24 @@ export function adminPages(options: AdminPagesOptions): readonly ConsolePage[] {
 			path: TENANT,
 			tenant: operatorTenant,
 			async get({ query }) {
-				const read = await reading();
 				const id = query.get("id");
-				const summary = read.tenants.find(({ tenant }) => tenant === id);
-				if (summary === undefined)
-					throw new ConsoleRefusal(
-						404,
-						"There is no tenant with that name here.",
-						ADMIN,
-					);
+				let read = await reading();
+				let summary = tenantOf(read, id);
+				let usage: Parameters<typeof limits>[0] = "off";
+				if (
+					options.usage &&
+					summary.lifecycle.state !== "erased" &&
+					summary.lifecycle.state !== "unknown"
+				) {
+					usage = await usageOf(options.usage, summary.tenant);
+					read = await reading();
+					summary = tenantOf(read, id);
+				}
+				if (options.usage && summary.lifecycle.state === "unknown")
+					usage = "failed";
 				return {
 					title: summary.tenant,
-					body: tenantBody(read, summary, await usageOf(summary.tenant), query),
+					body: tenantBody(read, summary, usage, query),
 				};
 			},
 		},

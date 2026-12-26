@@ -33,6 +33,7 @@ let directory: string;
 let store: RuntimeLocalEventStore;
 let world: Awaited<ReturnType<typeof openConsoleWorld>>;
 const reported: string[] = [];
+const erased = new Set<string>();
 const faults = { journal: false, keys: false, tenant: "", aheadMs: 0 };
 type ReadUsage = NonNullable<AdminPagesOptions["usage"]>;
 const noUsage: ReadUsage = async () => undefined;
@@ -76,6 +77,7 @@ beforeEach(async () => {
 	});
 	usage.read = noUsage;
 	reported.length = 0;
+	erased.clear();
 	directory = await mkdtemp(join(tmpdir(), "hobo-admin-"));
 	store = createRuntimeLocalEventStore({
 		dataDir: join(directory, "store"),
@@ -102,7 +104,14 @@ beforeEach(async () => {
 				if (faults.keys) throw new Error("the key store is away");
 				yield { tenant: "initech", closedAt: "2026-12-01T09:30:00.000Z" };
 			},
-			async *tombstones() {},
+			async *tombstones() {
+				for (const tenant of erased)
+					yield {
+						tenant,
+						statement: "erased",
+						shreddedAt: new Date(WRITTEN + HOUR).toISOString(),
+					};
+			},
 		},
 		operatorTenant: OPERATOR,
 		now: () => WRITTEN + faults.aheadMs,
@@ -223,6 +232,7 @@ it("never shows withheld records as empty ones", async () => {
 	expect(figuresOf(all)).toEqual(["3", "–", "–", "–"]);
 	const one = await (await olu.get(tenantPage("acme"))).text();
 	expect(one).toContain("Open or closed: unknown");
+	expect(one).toContain("usage is unknown");
 	expect(one).toContain("The deployments of this tenant could not be read.");
 	expect(one).toContain("The organizations of this tenant could not be read.");
 	expect(one).not.toContain("No deployments are recorded");
@@ -256,6 +266,33 @@ it.each<[string, ReadUsage, string, string[]?]>([
 		expect(reported).toEqual(errors);
 	},
 );
+
+it("drops tenant details when erasure happens while limits are being read", async () => {
+	const started = Promise.withResolvers<string>();
+	const resume = Promise.withResolvers<ReturnType<typeof units>>();
+	const requests: string[] = [];
+	usage.read = (tenant) => {
+		requests.push(tenant);
+		started.resolve(tenant);
+		return resume.promise;
+	};
+	const olu = await world.signIn("olu");
+	const pending = olu.get(tenantPage("acme"));
+	expect(await started.promise).toBe("acme");
+	erased.add("acme");
+	faults.aheadMs = HOUR;
+	resume.resolve(units(7));
+	const response = await pending;
+	expect(response.status).toBe(200);
+	const detail = await response.text();
+	expect(detail).toContain("Erased <time");
+	expect(detail).not.toContain("shop");
+	expect(detail).not.toContain("requests: 7 of 10");
+	expect(figuresOf(detail)).toEqual([]);
+	const again = await olu.get(tenantPage("acme"));
+	expect(await again.text()).toContain("Erased <time");
+	expect(requests).toEqual(["acme"]);
+});
 
 it("refuses to open without a tenant for the operators", () => {
 	expect(() =>
