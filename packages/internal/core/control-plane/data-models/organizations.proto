@@ -13,11 +13,20 @@ message Workspace {
   repeated string projects = 3;
 }
 
+message Invitation {
+  string id = 1;
+  string role = 2;
+  string code_digest = 3;
+  string inviter = 4;
+  int64 expires_at_ms = 5;
+}
+
 message Organization {
   string id = 1;
   string name = 2;
   repeated Member members = 3;
   repeated Workspace workspaces = 4;
+  repeated Invitation invitations = 5;
 }
 
 message OrganizationCreated {
@@ -40,6 +49,22 @@ message MemberSet {
 message MemberRemoved {
   string organization = 1;
   string principal = 2;
+}
+
+message MemberInvited {
+  string organization = 1;
+  Invitation invitation = 2;
+}
+
+message InvitationAccepted {
+  string organization = 1;
+  string invitation = 2;
+  string principal = 3;
+}
+
+message InvitationCancelled {
+  string organization = 1;
+  string invitation = 2;
 }
 
 message WorkspaceCreated {

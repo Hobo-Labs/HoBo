@@ -1432,6 +1432,7 @@ perform budget admission.
 ## Local Rivet scenarios
 
 `test/live-fixture.ts` isolates each child process, caps its output and stops its process group on timeout or exit. `test/support/rivet-test-engine.ts` reserves loopback ports, starts the engine with local storage and bounds shutdown. Each scenario still supplies its loader, environment, resource assertions, success marker and domain-specific cleanup. The live suites run locally and exercise actual engine processes.
+The job, scheduler, KV and queue children finish client, registry and engine cleanup before flushing their success marker and exiting. This prevents idle native SQLite workers from holding a completed fixture open. The parent still checks the deadline, exit status and marker.
 
 ## Test profile
 

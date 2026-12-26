@@ -123,13 +123,15 @@ export type AppendOne = Readonly<{
 	tenant: string;
 	actor: PrincipalRef;
 	fence?: () => Promise<void>;
+	expectedSeq?: number;
 }>;
 
 export async function appendOnce(
 	input: AppendOne,
 ): Promise<EventEnvelope | undefined> {
 	for (let attempt = 0; attempt < 2; attempt += 1) {
-		const expectedSeq = await streamRevision(input.store, input.streamId);
+		const expectedSeq =
+			input.expectedSeq ?? (await streamRevision(input.store, input.streamId));
 		await input.fence?.();
 		try {
 			const result = await input.store.append(

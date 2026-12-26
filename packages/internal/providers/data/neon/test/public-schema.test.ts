@@ -92,12 +92,12 @@ describe("Neon public projection CUE", () => {
 				vet(parseJsonValue(JSON.stringify(fact)), "#NeonProviderFact"),
 			).not.toThrow();
 	});
-	it("rejects legacy native identities and plaintext claim URLs", async () => {
+	it("rejects native identities and plaintext claim URLs", async () => {
 		const { receipt } = await example();
 		expect(() =>
 			vet(
 				parseJsonValue(
-					JSON.stringify({ ...receipt, databaseId: "private-native-id" }),
+					JSON.stringify({ ...receipt, projectId: "private-native-id" }),
 				),
 				"#NeonProvisionReceipt",
 			),
@@ -109,7 +109,7 @@ describe("Neon public projection CUE", () => {
 						...receipt,
 						claim: {
 							...receipt.claim,
-							claimRef: "https://provider.example/claim/private",
+							claimUrl: "https://provider.example/claim/private",
 						},
 					}),
 				),

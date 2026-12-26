@@ -88,7 +88,9 @@ export function principalKey(principal: PrincipalRef): string {
 	return `${principal.kind}:${principal.id}`;
 }
 
-function agentClass(principal: PrincipalRef | undefined): boolean {
+export function proposesByDefault(
+	principal: PrincipalRef | undefined,
+): boolean {
 	let current = principal;
 	while (current !== undefined) {
 		if (current.kind === "agent") return true;
@@ -295,7 +297,7 @@ export function createCdAuthorizer(d: CdAuthorizerDeps): CdDecisionAuthorizer {
 				tenant: d.tenant,
 				subject: clean,
 				cd: {
-					agentClass: agentClass(ctx.principal),
+					agentClass: proposesByDefault(ctx.principal),
 					counterpartHolders,
 					principalKey: who,
 					separateEnrollmentApprovers: separate,

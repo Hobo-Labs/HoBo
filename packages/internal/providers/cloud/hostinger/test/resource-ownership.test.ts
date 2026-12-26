@@ -144,15 +144,14 @@ it.each([
 			account.transport,
 		);
 		const methods: string[] = [];
-		const disappearing: HttpTransport = async (request) => {
-			methods.push(request.method);
-			const response = await account.transport(request);
+		const disappearing: HttpTransport = (request) => {
 			if (methods.length === 1) {
 				if (productId === HOSTINGER_MYSQL_PRODUCT_ID)
 					account.databases.delete(physicalId);
 				else account.websites.delete(physicalId);
 			}
-			return response;
+			methods.push(request.method);
+			return account.transport(request);
 		};
 		await expect(
 			resolver.reconcile(
@@ -175,11 +174,10 @@ it("does not try the desired VPS when the recorded machine disappears", async ()
 	account.machines.set("7", fakeMachine(7, hostname, "running"));
 	account.machines.set("8", fakeMachine(8, NAME, "running"));
 	const calls: string[] = [];
-	const disappearing: HttpTransport = async (call) => {
-		calls.push(`${call.method} ${new URL(call.url).pathname}`);
-		const response = await account.transport(call);
+	const disappearing: HttpTransport = (call) => {
 		if (calls.length === 1) account.machines.delete("8");
-		return response;
+		calls.push(`${call.method} ${new URL(call.url).pathname}`);
+		return account.transport(call);
 	};
 	await expect(
 		resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(request, disappearing),

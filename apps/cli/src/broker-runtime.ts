@@ -481,6 +481,15 @@ async function localContainerApproval(
 	};
 }
 
+export function bindleRuntimes(
+	definition: BindleDefinition,
+): readonly string[] {
+	return [
+		...collectRequiredRuntimes(definition),
+		...(definition.requirements?.runtimes ?? []),
+	];
+}
+
 export async function resolveEmbeddedBindlePlacement(
 	input: Omit<Parameters<typeof resolveBindlePlacement>[0], "yard"> & {
 		readonly localContainersOnly?: boolean;
@@ -488,10 +497,7 @@ export async function resolveEmbeddedBindlePlacement(
 ): Promise<PlacementResult> {
 	const options = { ...input };
 	const hoboHome = options.hoboHome ?? defaultHoboHome();
-	const runtimes = [
-		...collectRequiredRuntimes(options.definition),
-		...(options.definition.requirements?.runtimes ?? []),
-	];
+	const runtimes = bindleRuntimes(options.definition);
 	const approval = await localContainerApproval(options, hoboHome, runtimes);
 	const host = approval
 		? "local"
