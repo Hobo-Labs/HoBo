@@ -12,6 +12,15 @@ then ENFORCE) and observed continuously as posture.
 - Runbooks: [`docs/runbooks/cd/`](../../../../docs/runbooks/cd/index.md)
 - Operator surface (`hobo cd`, `hobo serve cd`, `hobo incident`): `apps/cli/CD.md`
 
+## OCI discovery
+
+For version selection, discovery checks each selected tag with HEAD. Tags
+that point to the same digest share verified manifest metadata within that
+discovery. If HEAD omits the digest, discovery reads the tag and computes
+the digest from its manifest. The next discovery checks the tags again.
+Newest-build selection reads each candidate's creation annotation before
+ranking it.
+
 ## Verify a completed application archive
 
 Pass the published ZIP, tar or gzip-compressed tar bytes to `readArchive`
