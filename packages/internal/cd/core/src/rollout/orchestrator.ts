@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { create, equals, type JsonValue, toJson } from "@bufbuild/protobuf";
-import type { EventPosition, ReadAllOptions } from "@hobo/core";
 import { parseTrafficRoutingOfferingId } from "@hobo/core";
 import { isFresh } from "@hobo/core/freshness";
 import {
@@ -22,8 +21,10 @@ import {
 	CD_DEFAULTS,
 	CD_EVENTS,
 	DELTA_SCHEMA,
+	ROLLOUT_ROLLBACK_PREFIX,
 	WINDOW_CLOSED,
 } from "../events.js";
+import { readJournal } from "../journal.js";
 import type {
 	ApprovalPort,
 	BuildId,
@@ -124,7 +125,7 @@ export function storeExperimentConclusions(d: CdBase): ExperimentConclusions {
 	return {
 		async conclusion(experimentId) {
 			let verdict: ExperimentVerdict | undefined;
-			for await (const entry of d.store.readAll({
+			for await (const entry of readJournal(d.store, {
 				tenant: d.tenant,
 				filter: { type: EXPERIMENT_CONCLUDED },
 			})) {
@@ -366,7 +367,7 @@ export function createRolloutOrchestrator(
 	}
 
 	function rollbackDeltaId(state: RolloutLedgerState, campId: string): DeltaId {
-		return `delta-rollback-${digest({ rolloutId: state.rolloutId, campId }).slice(0, 24)}` as DeltaId;
+		return `${ROLLOUT_ROLLBACK_PREFIX}${digest({ rolloutId: state.rolloutId, campId }).slice(0, 24)}` as DeltaId;
 	}
 
 	async function rollbackStep(
@@ -1549,21 +1550,12 @@ export function createRolloutOrchestrator(
 			const ids = new Set<RolloutId>();
 			const prefix = ROLLOUT_LEDGER.stream("");
 
-			const filter = { type: CD_EVENTS.RolloutLowered };
-			let after: EventPosition | undefined;
-			for (;;) {
-				const previous = after;
-				const page: ReadAllOptions =
-					after === undefined
-						? { tenant: d.tenant, filter }
-						: { tenant: d.tenant, filter, after };
-				for await (const entry of d.store.readAll(page)) {
-					after = entry.position;
-					if (entry.event.streamId.startsWith(prefix))
-						ids.add(entry.event.streamId.slice(prefix.length) as RolloutId);
-				}
-				if (after === previous) break;
-			}
+			for await (const { event } of readJournal(d.store, {
+				tenant: d.tenant,
+				filter: { type: CD_EVENTS.RolloutLowered },
+			}))
+				if (event.streamId.startsWith(prefix))
+					ids.add(event.streamId.slice(prefix.length) as RolloutId);
 			let unsupported: UnsupportedRolloutEvent | undefined;
 			for (const rolloutId of [...ids].sort()) {
 				if (terminal.has(rolloutId)) continue;

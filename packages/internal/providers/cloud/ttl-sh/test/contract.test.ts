@@ -321,7 +321,10 @@ describe("replaying each interaction through the guarded transport", () => {
 		const response = await replay(interaction);
 		assert.equal(response.status, 404);
 
-		const error = ttlShErrorForStatus(response.status, { method: "GET" });
+		const error = ttlShErrorForStatus(response.status, {
+			method: "GET",
+			lease: { expiresAtMs: 1_000, nowMs: 2_000 },
+		});
 		assert.equal(error.code, "LEASE_EXPIRED");
 		// Retrying a reaped artifact just spends time; the fix is a new push.
 		assert.equal(error.retryable, false);

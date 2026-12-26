@@ -1,12 +1,13 @@
 import type { CommandModule, YardRuntime } from "@hobo/commands";
 import { deploymentIdFor } from "@hobo/commands";
 import {
-	collectStream,
 	credentialAuditProjection,
 	foldErasedSubjects,
 } from "@hobo/control-plane";
 
+import { defaultHoboHome } from "./hobo-home.js";
 import { credentialAuditToOcsf } from "./ocsf-export.js";
+import { visibleDeployment } from "./project-ownership.js";
 
 export interface AttestCommandDeps {
 	// The shared Yard runtime whose durable log carries the credential-audit facts
@@ -26,7 +27,24 @@ export function createAttestCommand(
 	deps: AttestCommandDeps = {},
 ): CommandModule<"attest"> {
 	return {
-		run: async ({ context, flags }) => {
+		run: async ({ args, context, flags }) => {
+			const [subject] = args;
+			if (subject === "netlify") {
+				const { recordNetlifyEvidence } = await import(
+					"./provider-evidence.js"
+				);
+				return recordNetlifyEvidence(defaultHoboHome());
+			}
+			if (subject !== undefined)
+				return {
+					ok: false,
+					status: "usage",
+					code: "HOBO_CLI_USAGE",
+					message: `hobo attest: "${subject}" is not something HoBo can attest`,
+					remediation: [
+						"Use `hobo attest` for the audit export or `hobo attest netlify` for live provider evidence.",
+					],
+				};
 			const { runtime } = deps;
 			if (!runtime) {
 				return {
@@ -41,17 +59,11 @@ export function createAttestCommand(
 
 			const projectDir = context.projectDir ?? flags.cwd ?? context.cwd;
 			const deploymentId = deploymentIdFor(projectDir);
-			const stream = `deployment:${deploymentId}`;
-			const snapshot = await credentialAuditProjection.rebuildFromZero(
-				runtime.store,
-				stream,
+			const { events } = await visibleDeployment(runtime.store, projectDir);
+			const rows = credentialAuditProjection.query(
+				credentialAuditProjection.fold(events),
 			);
-			const rows = credentialAuditProjection.query(snapshot);
-			// Crypto-shred: subjects that requested erasure are redacted on rebuild
-			// (HOBO-295) without rewriting any historical event.
-			const erasedSubjects = foldErasedSubjects(
-				await collectStream(runtime.store, stream),
-			);
+			const erasedSubjects = foldErasedSubjects(events);
 
 			if (rows.length === 0) {
 				return {

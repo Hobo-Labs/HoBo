@@ -236,7 +236,10 @@ The `env` argument is read when the transport is constructed. A proxy value that
 is not a valid HTTP(S) URL throws `HOBO_SETTING_INVALID` synchronously during
 construction. Proxy selection uses the first nonempty `HTTPS_PROXY`,
 `https_proxy`, `ALL_PROXY`, or `all_proxy`;
-the bypass list uses `NO_PROXY` then `no_proxy`. The extra CA bundle uses
+the bypass list uses `NO_PROXY` then `no_proxy`. An entry can be a host, a
+domain or an address range such as `10.0.0.0/8` or `fd00::/8`. A range matches
+only a URL whose host is an IP address; a host name is not resolved to compare
+it. The extra CA bundle uses
 `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, then `REQUESTS_CA_BUNDLE`.
 The process keeps the TLS contexts built for at most 16 distinct trust bundles
 and drops the least recently used one beyond that.
@@ -286,9 +289,10 @@ match the active TLS configuration.
 Driven end to end in tests through the real connect page server with a scripted
 browser and a pact-driven GitHub fake; the in-memory `SecretsPort` stands in
 for Infisical. Not yet run against live GitHub or a live store from this
-repository. `hobo ci up` plans the relay but the plan is rejected until a
-provider for its queues, cache and config service is registered (the CD
-project's Vercel junction).
+repository. `hobo ci plan` accepts every relay resource on the relay's own
+Yards (`apps/cli/test/ci-up-relay.test.ts`). `hobo ci up` refuses with
+`HOBO_CI_UP_VERCEL_NOT_CONNECTED` until your secret store holds the Vercel
+connection `hobo cd up` makes.
 
 The secret-custody test and the hobo-deploy skill eval read repository files
 (`scripts/lib/ts-loader.mts`, the lifecycle sources, both skill mirrors)

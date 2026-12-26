@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createHttpEntry } from "../src/entry.js";
 import { RELAY_QUEUE_TOPICS } from "../src/relay-queue.js";
-import { INVITATION, ORIGIN, openStatelessRelay } from "./stateless-harness.js";
+import {
+	INVITATION,
+	ORIGIN,
+	openStatelessRelay,
+	REPOSITORY,
+} from "./stateless-harness.js";
 
 const JOB = 4001;
 const MINUTE = 60_000;
@@ -500,6 +505,74 @@ describe("the stateless relay's probes", () => {
 	});
 });
 
+describe("the stateless relay's routing decisions", () => {
+	const routes = async (
+		h: Awaited<ReturnType<typeof openStatelessRelay>>,
+		token = h.token,
+	) =>
+		h.relay.handle(
+			new Request(
+				`${ORIGIN}/ci/accounts/self/routes?since=${h.clock.nowMs() - 60 * MINUTE}`,
+				{ headers: { authorization: `Bearer ${token}` } },
+			),
+		);
+	const queueOne = async (
+		h: Awaited<ReturnType<typeof openStatelessRelay>>,
+	) => {
+		await warm(h);
+		h.jobs.set(JOB, {
+			id: JOB,
+			status: "queued",
+			runnerName: null,
+			runnerId: null,
+		});
+		await h.webhook("queued", JOB);
+		await h.drain(RELAY_QUEUE_TOPICS.intake);
+		const [lease] = await leases(h);
+		if (!lease) throw new Error("no lease");
+		return lease;
+	};
+
+	it("serves the decision behind a new lease to its account, and to nobody else", async () => {
+		const h = await openStatelessRelay();
+		expect(await (await routes(h)).json()).toEqual({ routes: [] });
+		const lease = await queueOne(h);
+		const answer = await routes(h);
+		expect(answer.status).toBe(200);
+		expect(await answer.json()).toMatchObject({
+			routes: [
+				{
+					mode: "lease",
+					jobId: lease.id,
+					request: { repository: REPOSITORY, job: `job-${JOB}` },
+					decision: { outcome: "routed", runner: lease.runsOn },
+				},
+			],
+		});
+		expect((await routes(h, "not-a-token")).status).toBe(401);
+	});
+
+	it("runs the job the same when the journal cannot be written", async () => {
+		const failing = { on: false };
+		const h = await openStatelessRelay({
+			failCommand: (command) =>
+				failing.on && command.some((part) => `${part}`.includes(":routes:")),
+		});
+		failing.on = true;
+		const lease = await queueOne(h);
+		expect(lease.state).toBe("running");
+		expect(h.failures).toEqual([]);
+		expect(h.lines).toContainEqual(
+			expect.objectContaining({
+				event: "hobo_ci_route_record_failed",
+				mode: "lease",
+			}),
+		);
+		failing.on = false;
+		expect(await (await routes(h)).json()).toEqual({ routes: [] });
+	});
+});
+
 describe("the stateless relay's cache commands per Sandbox job", () => {
 	it("meters each phase of one job, pinned so a change in cost is a reviewed change", async () => {
 		const h = await openStatelessRelay();
@@ -549,17 +622,17 @@ describe("the stateless relay's cache commands per Sandbox job", () => {
 		// it (3: the lease, the meter, its write).
 		expect(cost).toEqual({
 			"webhook queued": 3,
-			"intake: queue, reserve, launch": 56,
+			"intake: queue, reserve, launch": 58,
 			"webhook in_progress": 3,
 			"intake: in_progress": 6,
 			"steps: three first rungs": 5,
 			"webhook completed": 3,
-			"intake: completed": 2,
-			"step: stop and settle": 24,
+			"intake: completed": 3,
+			"step: stop and settle": 25,
 			"step: chain end": 2,
 		});
 		expect(Object.values(cost).reduce((sum, value) => sum + value, 0)).toBe(
-			104,
+			108,
 		);
 	});
 });

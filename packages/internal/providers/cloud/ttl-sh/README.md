@@ -21,22 +21,44 @@ and the clock is a number you pass in.
 
 | Aspect | Value | Source | Checked |
 |---|---|---|---|
-| Push | `ttl.sh/<name>:<ttl>`, OCI distribution API over HTTPS | [ttl.sh](https://ttl.sh) | 2026-08-08 |
-| Signup required | No — anonymous in both directions | [ttl.sh](https://ttl.sh) | 2026-08-08 |
-| Credential | None issued, none accepted | [ttl.sh](https://ttl.sh) | 2026-08-08 |
-| Read access | Anyone holding the reference can pull | [ttl.sh](https://ttl.sh) | 2026-08-08 |
-| Lifetime | The TTL in the tag, `1m`–`24h` | [replicatedhq/ttl.sh](https://github.com/replicatedhq/ttl.sh) | 2026-08-08 |
-| Delete | No endpoint; the registry's reaper is the only teardown | same | 2026-08-08 |
-| Claim | Does not exist | same | 2026-08-08 |
-| Cost | Free, on the service's own allowance | same | 2026-08-08 |
+| Push | `ttl.sh/<name>:<ttl>`, OCI distribution API over HTTPS | [ttl.sh](https://ttl.sh) | 2026-12-25 |
+| Signup required | No — anonymous in both directions | [ttl.sh](https://ttl.sh) | 2026-12-25 |
+| Credential | None issued, none accepted | [ttl.sh](https://ttl.sh) | 2026-12-25 |
+| Read access | Anyone holding the reference can pull | [ttl.sh](https://ttl.sh) | 2026-12-25 |
+| Lifetime | The TTL in the tag, `1m`–`24h` | [replicatedhq/ttl.sh](https://github.com/replicatedhq/ttl.sh) | 2026-12-25 |
+| Delete | No public delete is documented, so HoBo relies on expiry | same | 2026-12-25 |
+| Claim | Does not exist | same | 2026-12-25 |
+| Cost | Free, on the service's own allowance | same | 2026-12-25 |
 
 The rows citing [ttl.sh](https://ttl.sh) were read off the live landing page on
-2026-08-08, which is where the wording "set your TTL from minutes to 24 hours"
+2026-12-25, which is where the wording "set your TTL from minutes to 24 hours"
 and the `:5m | :1h | :24h` examples come from, and `TTL_SH_SOURCE_REFS` marks that
-source `verified: true`. The `replicatedhq/ttl.sh` repository responds but its
-contents were not re-read, so it stays `verified: false` — the "no delete
-endpoint" fact rests on documentation, and a catalog owner can see that before
-signing the evidence.
+source `verified: true`. Nobody recorded a review of the `replicatedhq/ttl.sh`
+repository on that date, so it stays `verified: false`, and a catalog owner can
+see that before signing the evidence.
+
+### What the published source shows, but nobody promises
+
+The repository describes how the registry is deployed. These points come from its
+files, not from a statement by the service or a test against it, so none of them
+becomes a structured capability:
+
+- **Deletion exists inside the registry.** It is built on
+  [zot](https://zotregistry.dev), and a cleaner
+  [deletes manifests](https://github.com/replicatedhq/ttl.sh/blob/main/docker-compose.yaml)
+  when they expire. The
+  [proxy](https://github.com/replicatedhq/ttl.sh/blob/main/ansible/templates/nginx_site.conf.j2)
+  does not restrict HTTP methods, and the
+  [zot configuration](https://github.com/replicatedhq/ttl.sh/blob/main/ansible/templates/zot-config.json.j2)
+  sets no access control. Someone who knows a reference might therefore be able
+  to delete the artifact before its TTL. HoBo has not tried this and sends no
+  delete. Do not plan on an artifact surviving until its TTL.
+- **The proxy accepts request bodies up to 10,000 MB** (`client_max_body_size
+  10000m`). That bounds one request, not an image, and the service does not
+  promise it.
+- **Blob reads can redirect** (`redirectBlobURL: true`). The host that pulls the
+  image may be sent to object storage and must be able to reach it. HoBo reads
+  only manifests through its guarded transport, where a redirect is still refused.
 
 ### Facts that could not be verified
 
@@ -46,7 +68,7 @@ measured.
 
 | Not verified | How it is handled |
 |---|---|
-| Maximum artifact size | Not declared. Inventing a ceiling would put a fabricated limit into a plan. |
+| Maximum artifact size | Not declared. The service states none; the proxy setting above is not an artifact limit. |
 | Rate limits | Not declared. A 429 is mapped to `PROVIDER_RATE_LIMITED` at runtime instead. |
 | Region / residency | `regions: []`. The service publishes none and reports none back. |
 | Availability, SLA, support | None promised, so `providerClass` is `experimental`, which keeps this out of automatic selection unless an operator lowers `minimumProviderClass` deliberately. |
@@ -237,9 +259,9 @@ The flow for one pushed artifact:
 
 `toGuestLease()` is the projection into the durable lease record: `renewable:
 false`, no `claimBy`, and `cleanupPolicy: "retain-until-provider-expiry"`,
-because there is nothing HoBo can delete. A cleanup "failure" here is the
-documented behaviour of the service, not a HoBo bug, and the definition says so
-rather than letting the claim plane retry a delete that does not exist.
+because the service documents no delete HoBo could call. A cleanup "failure" here
+is expected, not a HoBo bug, and the definition says so rather than letting the
+claim plane retry an undocumented delete.
 
 ## Error codes
 
@@ -248,10 +270,18 @@ rather than letting the claim plane retry a delete that does not exist.
 `TRANSPORT_NOT_ALLOWED`, `CREDENTIAL_REFUSED`, `INVALID_IMAGE_REFERENCE`,
 `GUESSABLE_ARTIFACT_NAME`, `TTL_OUT_OF_RANGE`, `ARTIFACT_PUSH_FAILED`,
 `UNSAFE_TOOL_INVOCATION`, `REFERENCE_REUSED`, `LEASE_EXPIRED`,
+`MISSING_BEFORE_EXPIRY`, `ARTIFACT_NOT_FOUND`,
 `ARTIFACT_DURABLE_USE_REFUSED`, `PROMOTION_TARGET_INVALID`. Messages and
 detail values are redacted at construction; digests survive redaction, because
 `sha256:<64 hex>` is the artifact's identity and is exactly the shape a generic
 "long opaque blob" rule would otherwise eat.
+
+A 404 means different things at different times, so `ttlShErrorForStatus` takes
+the artifact's recorded expiry and the current time as `lease`. At or after the
+expiry it is `LEASE_EXPIRED`. Before it, the registry lost an artifact it should
+still hold: `MISSING_BEFORE_EXPIRY`. Without a recorded expiry nothing says
+whether the TTL ran out, so it is `ARTIFACT_NOT_FOUND`. The fix for all three is
+a new push.
 
 `PROVIDER_OPERATION_AMBIGUOUS` is the one worth reading twice. A push that died
 on a 5xx or a reset socket may or may not have landed, and calling that

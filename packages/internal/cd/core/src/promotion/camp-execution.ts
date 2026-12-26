@@ -10,6 +10,7 @@ import {
 	createSagaStartedEvent,
 	createSagaStepEmittedEvent,
 } from "@hobo/data-events";
+import { isJsonArray } from "../builds/json.js";
 import { CD_DEFAULTS, CD_STREAMS } from "../events.js";
 import type { CampId, CdContext } from "../ports.js";
 import { streamRevision } from "../posture/journal.js";
@@ -26,6 +27,8 @@ export type CampResolution = "settled" | "unchanged" | "interrupted";
 export type CampClaim = Readonly<{
 	operation: CampOperation | "";
 	interrupted: string;
+	displaced: readonly string[];
+	origin: string;
 	fence: () => Promise<void>;
 	run: <T>(effect: () => Promise<T>) => Promise<T>;
 	release: (resolution: CampResolution) => Promise<void>;
@@ -53,6 +56,8 @@ type Tail = Readonly<{
 	operation: string;
 	expiresAtMs: number | undefined;
 	doubt: string;
+	displaced: readonly string[];
+	origin: string;
 }>;
 
 const FREE: Tail = {
@@ -61,10 +66,16 @@ const FREE: Tail = {
 	operation: "",
 	expiresAtMs: undefined,
 	doubt: "",
+	displaced: [],
+	origin: "",
 };
 
 function text(value: JsonValue | undefined): string {
 	return isText(value) ? String(value) : "";
+}
+
+function operations(value: JsonValue | undefined): readonly string[] {
+	return isJsonArray(value) ? value.filter(isText).map(String) : [];
 }
 
 function tailOf(event: EventEnvelope): Tail {
@@ -81,6 +92,8 @@ function tailOf(event: EventEnvelope): Tail {
 					? Number(expiry)
 					: 0,
 		doubt: text(event.meta?.campExecutionDoubt),
+		displaced: operations(event.meta?.campExecutionDisplaced),
+		origin: text(event.meta?.campExecutionOrigin),
 	};
 }
 
@@ -128,6 +141,8 @@ export function createCampExecution(
 		operation: CampOperation,
 		sagaId: string,
 		inherited: string,
+		displaced: readonly string[],
+		origin: string,
 		ctx: CdContext,
 	): CampClaim {
 		let renewAtMs = ctx.now() + CD_DEFAULTS.leaseRenewMs;
@@ -157,6 +172,8 @@ export function createCampExecution(
 					meta: {
 						campExecutionOperation: operation,
 						campExecutionExpiresAtMs: ctx.now() + CD_DEFAULTS.leaseTtlMs,
+						campExecutionDisplaced: [...displaced],
+						campExecutionOrigin: origin,
 					},
 				},
 				ctx,
@@ -172,6 +189,8 @@ export function createCampExecution(
 		return {
 			operation,
 			interrupted: inherited,
+			displaced,
+			origin,
 			fence,
 			async run(effect) {
 				await fence();
@@ -208,6 +227,9 @@ export function createCampExecution(
 								meta: {
 									campExecutionOperation: operation,
 									campExecutionDoubt: doubt,
+									campExecutionDisplaced:
+										resolution === "settled" ? [] : [...displaced],
+									campExecutionOrigin: origin,
 								},
 							},
 							ctx,
@@ -222,6 +244,12 @@ export function createCampExecution(
 	return {
 		async interrupted(campId: CampId, ctx: CdContext): Promise<string> {
 			return interruptedOperation(await tail(campId), ctx.now());
+		},
+
+		async claimed(campId: CampId, operation: CampOperation): Promise<boolean> {
+			for await (const event of d.store.read(CD_STREAMS.campExecution(campId)))
+				if (tailOf(event).operation === operation) return true;
+			return false;
 		},
 
 		async acquire(
@@ -250,6 +278,10 @@ export function createCampExecution(
 					ok: false,
 					contention: { state: "in-doubt", operation: doubt },
 				};
+			const origin = doubt === "" ? sagaId : head.origin || head.sagaId;
+			const displaced = [...new Set([...head.displaced, doubt])].filter(
+				(item) => item !== "" && item !== operation,
+			);
 			const fact = createSagaStartedEvent({
 				sagaId,
 				name: `${CAMP_EXECUTION_SAGA}/${operation}`,
@@ -265,6 +297,8 @@ export function createCampExecution(
 					meta: {
 						campExecutionOperation: operation,
 						campExecutionExpiresAtMs: ctx.now() + CD_DEFAULTS.leaseTtlMs,
+						campExecutionDisplaced: [...displaced],
+						campExecutionOrigin: origin,
 					},
 				},
 				ctx,
@@ -273,7 +307,15 @@ export function createCampExecution(
 			return acquired.sagaId === sagaId
 				? {
 						ok: true,
-						claim: claimOf(campId, operation, sagaId, doubt, ctx),
+						claim: claimOf(
+							campId,
+							operation,
+							sagaId,
+							doubt,
+							displaced,
+							origin,
+							ctx,
+						),
 					}
 				: {
 						ok: false,

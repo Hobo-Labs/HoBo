@@ -12,6 +12,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/merge-flow-metrics.mts
             scripts/ci/ci-health.mts
+            scripts/ci/github-allowance.mts
       - run: node scripts/ci/merge-flow-metrics.mts
 
   gate-cone-without-kernel:
@@ -43,11 +44,14 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             scripts/ci/merge-flow-metrics.mts
+            scripts/ci/queue-conflicts.mts
             scripts/ci/ci-health.mts
+            scripts/ci/github-allowance.mts
             scripts/ci/runner-routing.mts
             scripts/ci/signal-issues.mts
             scripts/ci/data-models/merge_flow.cue
             scripts/lib/input-schemas.mts
             /package.json
+            packages/internal/ci/core/src/stranded-sweep.ts
             packages/internal/core/kernel/src/
       - run: node scripts/ci/merge-flow-metrics.mts

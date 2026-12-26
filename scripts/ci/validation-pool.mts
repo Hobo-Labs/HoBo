@@ -13,9 +13,11 @@ import {
 	estimateFabricExecution,
 	type LaneResult,
 	loadLanes,
+	mergeQueueTimeoutMinutes,
 	NOT_NEEDED,
 } from "./ci-lanes.mts";
 import { checkpointBinding } from "./lane-checkpoints.mts";
+import type { LaneForecast } from "./lane-forecast.mts";
 
 const observedSeconds = new Map([
 	["workspace-tests", 115],
@@ -30,6 +32,38 @@ const observedSeconds = new Map([
 	["pr-offpath", 8],
 	["release-integration:0/1", 12],
 ]);
+
+const WORKSPACE_PAIR = "workspace-tests on their own runner";
+
+const slowestScopedSeconds = new Map([
+	["workspace-tests", 115],
+	[WORKSPACE_PAIR, 271],
+	["pricing-gate:0/2", 200],
+	["pricing-gate:1/2", 112],
+	["aws-emulator", 115],
+	["better-auth-postgres", 54],
+	["cloudflare-container", 12],
+	["cloudflare-workerd", 24],
+	["pr-gate-validation", 132],
+	["pr-affected", 35],
+	["data-live", 195],
+	["fleet-enrollment-strict-store", 36],
+	["kv-live", 33],
+	["pinned-images-docker", 54],
+	["pr-offpath", 29],
+	["release-integration:0/1", 34],
+]);
+
+const slowestWholeWorkspaceSeconds = new Map([
+	...slowestScopedSeconds,
+	["workspace-tests", 390],
+	[WORKSPACE_PAIR, 436],
+	["pr-gate-validation", 153],
+	["pr-affected", 563],
+	["pr-offpath", 48],
+]);
+
+const AFFECTED_SECONDS_AFTER_WORKSPACE_TESTS = 156;
 
 const measuredLaneSeconds = new Map([
 	["data-live", 145],
@@ -59,28 +93,63 @@ export function packByMeasuredTime(lanes: readonly string[]): string[][] {
 	return [first.ids, second.ids].filter((ids) => ids.length);
 }
 
+function executionSeconds(
+	list: readonly string[],
+	recorded: ReadonlyMap<string, number>,
+): number {
+	const shards = list.filter((id) => id.startsWith("workspace-tests:")).length;
+	const pair = shards && shards <= 2 ? recorded.get(WORKSPACE_PAIR) : undefined;
+	return estimateFabricExecution({
+		list,
+		lanes: new Map(loadLanes().map((lane) => [lane.id, lane])),
+		workers: 4,
+		workspaceWorkers: 2,
+		seconds: (id) => {
+			if (pair && id.startsWith("workspace-tests:")) return pair;
+			const seconds = recorded.get(id) ?? recorded.get(laneId(id));
+			return id === "pr-affected" && seconds && shards
+				? Math.min(seconds, AFFECTED_SECONDS_AFTER_WORKSPACE_TESTS)
+				: seconds;
+		},
+	}).seconds;
+}
+
+export function laneForecast(
+	lanes: readonly string[],
+	wholeWorkspace: boolean,
+	actual: number,
+): LaneForecast {
+	return {
+		wholeWorkspace,
+		forecast: executionSeconds(
+			lanes,
+			wholeWorkspace ? slowestWholeWorkspaceSeconds : slowestScopedSeconds,
+		),
+		actual,
+		lanes,
+	};
+}
+
 export function distributionCost(
 	planned: readonly string[],
 	groups: readonly string[][],
 	workerEvidence = false,
 	queueSeconds = 0,
+	recorded: ReadonlyMap<string, number> = observedSeconds,
 ) {
-	const lanes = new Map(loadLanes().map((lane) => [lane.id, lane]));
-	const execute = (list: readonly string[]) =>
-		estimateFabricExecution({
-			list,
-			lanes,
-			workers: 4,
-			workspaceWorkers: 2,
-			seconds: (id) =>
-				observedSeconds.get(id) ?? observedSeconds.get(id.split(":")[0] ?? ""),
-		}).seconds;
+	const execute = (list: readonly string[]) => executionSeconds(list, recorded);
 	const local = 75 + execute(planned);
 	const distributed =
 		(workerEvidence ? 122 : 156) +
 		queueSeconds +
 		Math.max(...groups.map(execute));
 	return { local, distributed };
+}
+
+export function speedForecastSeconds(
+	wholeWorkspace: boolean,
+): ReadonlyMap<string, number> {
+	return wholeWorkspace ? slowestWholeWorkspaceSeconds : observedSeconds;
 }
 
 export function partQueueSeconds(plannerQueueSeconds: number): number {
@@ -92,6 +161,7 @@ export function keepsSplit(
 	groups: readonly string[][],
 	workerEvidence: boolean,
 	plannerQueueSeconds: number | undefined,
+	wholeWorkspace = false,
 ): boolean {
 	if (plannerQueueSeconds === undefined) return true;
 	const { local, distributed } = distributionCost(
@@ -99,8 +169,124 @@ export function keepsSplit(
 		groups,
 		workerEvidence,
 		partQueueSeconds(plannerQueueSeconds),
+		speedForecastSeconds(wholeWorkspace),
 	);
 	return distributed + 20 <= local;
+}
+
+const LONGEST_RECORDED_RUNNER_WAIT_SECONDS = 1025;
+const GATE_RESERVE_SECONDS = 300;
+const DOCKER_SETUP_SECONDS = 90;
+
+export type MergeGroupPlan = Readonly<{
+	split: boolean;
+	fits: boolean;
+	local: number;
+	distributed: number;
+	limit: number;
+}>;
+
+function planMergeGroup(
+	input: Readonly<{
+		planned: readonly string[];
+		groups: readonly string[][];
+		docker: readonly string[];
+		wholeWorkspace: boolean;
+		plannerQueueSeconds: number;
+		elapsedSeconds: number;
+	}>,
+): MergeGroupPlan {
+	const { planned, groups, wholeWorkspace, plannerQueueSeconds } = input;
+	const slowest = wholeWorkspace
+		? slowestWholeWorkspaceSeconds
+		: slowestScopedSeconds;
+	const cost = distributionCost(
+		planned,
+		groups,
+		false,
+		LONGEST_RECORDED_RUNNER_WAIT_SECONDS,
+		slowest,
+	);
+	const docker = input.docker.length
+		? DOCKER_SETUP_SECONDS + executionSeconds(input.docker, slowest)
+		: 0;
+	const local =
+		input.elapsedSeconds +
+		cost.local +
+		(docker ? plannerQueueSeconds + docker : 0);
+	const distributed =
+		input.elapsedSeconds +
+		Math.max(
+			cost.distributed,
+			docker ? LONGEST_RECORDED_RUNNER_WAIT_SECONDS + docker : 0,
+		);
+	const limit = mergeQueueTimeoutMinutes() * 60 - GATE_RESERVE_SECONDS;
+	const localFits = local <= limit;
+	const distributedFits = distributed <= limit;
+	return {
+		split:
+			localFits && distributedFits
+				? keepsSplit(
+						planned,
+						groups,
+						false,
+						plannerQueueSeconds,
+						wholeWorkspace,
+					)
+				: localFits === distributedFits
+					? distributed < local
+					: distributedFits,
+		fits: localFits || distributedFits,
+		local,
+		distributed,
+		limit,
+	};
+}
+
+export type FabricPlan = Readonly<{
+	split: boolean;
+	deadline?: MergeGroupPlan;
+}>;
+
+export type PlannerTiming = Readonly<{
+	queueSeconds: number;
+	elapsedSeconds: number;
+}>;
+
+export function chooseFabricPlan(
+	input: Readonly<{
+		event: string;
+		yields: boolean;
+		planned: readonly string[];
+		groups: readonly string[][];
+		docker: readonly string[];
+		wholeWorkspace: boolean;
+		workerEvidence: boolean;
+		timing: PlannerTiming | undefined;
+	}>,
+): FabricPlan {
+	const { planned, groups, timing, wholeWorkspace } = input;
+	if (!groups.length || input.yields) return { split: false };
+	if (input.event === "merge_group" && timing) {
+		const deadline = planMergeGroup({
+			planned,
+			groups,
+			docker: input.docker,
+			wholeWorkspace,
+			plannerQueueSeconds: timing.queueSeconds,
+			elapsedSeconds: timing.elapsedSeconds,
+		});
+		return { split: deadline.split, deadline };
+	}
+	return {
+		split: keepsSplit(
+			planned,
+			groups,
+			input.workerEvidence,
+			timing?.queueSeconds,
+			wholeWorkspace,
+		),
+	};
 }
 
 const HOSTED_RUNNERS = 20;

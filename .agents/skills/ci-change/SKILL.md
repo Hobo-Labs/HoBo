@@ -68,7 +68,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   `validation-part-docker`.
 - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
   publishes the Biome and anti-slop lint cache.
-- Recovery: `validation-probe` runs when a validation job or its relay fails.
+- Recovery: `validation-probe` runs when a validation job or its relay fails,
+  unless the job's `checks-failed` output says a check failed.
   It retries only when every failure was a runner that never set up or
   dropped mid-job, and `scripts/ci/validation-fallback.mts` picks an
   independent provider from `main`'s routing scripts. For a merge group it
@@ -112,7 +113,9 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
 - A lane that lists `pull_request` but not `merge_group` declares `"verdict"`:
   `"tree"` when only the tested tree decides it, so a refreshed merge group runs
   it too, or `"outside"` when a live service, an advisory feed or pull request
-  metadata can change it, so it runs on pull requests only.
+  metadata can change it, so it runs on pull requests only. A `"tree"` lane that
+  reaches an outside host fails on pull requests unless the host is listed in
+  `"downloads"`, which is only for content checked against a pinned digest.
 - `<id>.scope.sh` runs with Node and no `node_modules`. It exits 78 when the
   change does not need the lane, and may print `shards=[…]`.
 - A lane script never repeats checkout, preflight, the turbo cache, the pnpm
@@ -373,8 +376,9 @@ ones already on `main`.
   GitHub shows the push (`docs/ci/stack-landing.md`).
 - `main` is squash-only with linear history, and its merge queue squashes.
   `.github/rulesets/main.json` records that ruleset; `pnpm run ruleset:check`
-  names any merge-method or linear-history setting on GitHub that differs from
-  it. Change the live settings only when the owner asks.
+  names any merge-method, linear-history or queue-timeout setting on GitHub
+  that differs from it. CI scripts read the queue timeout from that file
+  (`mergeQueueTimeoutMinutes`), so never write the number into a script. Change the live settings only when the owner asks.
 - Fix a red pull request in place on its branch. Never open a replacement pull
   request, and never close one after landing it.
 - Check the draft flag before calling a pull request ready, and verify every

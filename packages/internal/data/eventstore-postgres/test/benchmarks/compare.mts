@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
+import {
+	defineContract,
+	field,
+	model,
+	postgres16,
+	postgresDriver,
+	type,
+} from "@prisma/orm-postgres/contract-builder";
+import postgres from "@prisma/orm-postgres/runtime";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { bigint, integer, pgSchema, text } from "drizzle-orm/pg-core";
 import knex from "knex";
 import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 import { from as copyFrom } from "pg-copy-streams";
-import postgres from "postgres";
+import postgresJs from "postgres";
 import { DataTypes, Sequelize } from "sequelize";
 import { DataSource } from "typeorm";
 import { createPostgresEventStore } from "../../dist/index.js";
@@ -23,12 +30,40 @@ const store = createPostgresEventStore({
 	config: { connectionString: url, schema },
 });
 const pool = new pg.Pool({ connectionString: url, max: 1 });
-const sql = postgres(url, { max: 1 });
+const prismaPool = new pg.Pool({ connectionString: url, max: 1 });
+const sql = postgresJs(url, { max: 1 });
 const k = knex({ client: "pg", connection: url, pool: { min: 0, max: 1 } });
 const orm = new DataSource({ type: "postgres", url, poolSize: 1 });
-const prisma = new PrismaClient({
-	adapter: new PrismaPg({ connectionString: url, max: 1 }, { schema }),
+const contract = defineContract({
+	requiredCapabilities: [...postgres16, ...postgresDriver],
+	namespaces: [schema],
+	models: {
+		events: model("events", {
+			namespace: schema,
+			fields: {
+				global_position: field.column(type.BigInt()).id(),
+				stream_id: field.column(type.Text()),
+				seq: field.column(type.Int4()),
+				id: field.column(type.Text()),
+				type: field.column(type.Text()),
+				v: field.column(type.Int4()),
+				ts: field.column(type.Text()),
+				actor: field.column(type.Text()),
+				tenant: field.column(type.Text()),
+				project: field.column(type.Text()).optional(),
+				causation_id: field.column(type.Text()).optional(),
+				correlation_id: field.column(type.Text()).optional(),
+				lane: field.column(type.Text()).optional(),
+				payload_codec: field.column(type.Text()),
+				data: field.column(type.Text()),
+				metadata_codec: field.column(type.Text()),
+				meta: field.column(type.Text()),
+				idempotency_key: field.column(type.Text()).optional(),
+			},
+		}),
+	},
 });
+const prisma = postgres({ contract, pg: prismaPool });
 const seq = new Sequelize(url, { logging: false, pool: { max: 1 } });
 const dr = drizzle(pool);
 const drTable = pgSchema(schema).table("events", {
@@ -99,7 +134,7 @@ const cols: (keyof Row)[] = [
 	"idempotency_key",
 ];
 assert.deepEqual(cols, Object.keys(fixture(1, 0)));
-const model = seq.define(
+const seqModel = seq.define(
 	"events",
 	Object.fromEntries(
 		cols.map((c) => [
@@ -193,8 +228,13 @@ const writes = {
 	kysely: (r: Row[]) => insertKy(r).execute(),
 	drizzle: (r: Row[]) => insertDr(r).execute(),
 	typeorm: (r: Row[]) => typeInsert(r).execute(),
-	prisma: (r: Row[]) => prisma.events.createMany({ data: r }),
-	sequelize: (r: Row[]) => model.bulkCreate(r, { returning: false }),
+	prisma: (r: Row[]) => {
+		const events = prisma.orm[schema]?.events;
+		if (events === undefined)
+			throw new Error(`Prisma namespace ${schema} is not in the contract`);
+		return events.createAndCount(r);
+	},
+	sequelize: (r: Row[]) => seqModel.bulkCreate(r, { returning: false }),
 };
 const smoke = process.argv.includes("--smoke");
 let n = 0;
@@ -290,7 +330,7 @@ try {
 	await Promise.all([
 		store.end(),
 		sql.end(),
-		prisma.$disconnect(),
+		prisma.close().finally(() => prismaPool.end()),
 		seq.close(),
 		k.destroy(),
 		orm.isInitialized ? orm.destroy() : undefined,

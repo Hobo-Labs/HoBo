@@ -81,6 +81,35 @@ pnpm staging:cutover --probes-per-step=41
 Add `--fail-canary` to fail the health check at 50% and confirm that traffic
 returns to the first host within 60 seconds. It works only on loopback.
 
+Add `--deny-recovery` instead to fail the same check and then refuse the
+recovery. The run passes only when the refusal leaves recovery pending, no route
+write follows it, and a control loop restarted from the checkpoint file also
+writes nothing. Traffic stays split at 50% until cleanup restores the first
+host. Cleanup is a separate step and is not counted as recovery.
+
+Add `--stop-canary` to kill the canary's process at 50%. The rehearsal starts
+each host as its own process, so requests really fail until traffic is back on
+the first host. The run passes only when a request failed and none failed
+outside that window. `fault` records when the process was stopped and how long
+recovery took.
+
+## Capture public evidence
+
+```sh
+pnpm run build -- --filter @hobo/cli
+pnpm checkout:evidence --out=/absolute/path/checkout.json
+```
+
+This runs the loopback rehearsal twice, once as described below and once with
+`--stop-canary`, in about two minutes. It needs a clean checkout, because the
+file names the commit that produced it. The file holds only the fields in the
+[evidence contract](../../examples/try-site/data-models/checkout_evidence.cue):
+times, statuses, latency, demo prices and routing decisions. The contract has no
+field for an endpoint, an account or a tenant, and only accepts a local run
+without a bill. The command replays the file before it writes it. To check it
+again, see the
+[try-site guide](../../examples/try-site/README.md#replay-checkout-evidence-offline).
+
 ## What a run does
 
 | Step | Synthetic budget | Expected result |
@@ -147,6 +176,14 @@ records each decision, the policy approval, health observations, every request,
 and the versions, failures and latency at each stage. Refusals are counted apart
 from availability. Requests sent while a route change is being applied are
 listed as `transition`. Billed costs are `null` until the provider's invoice.
+
+`journal` links the report to the routing state. It names the private
+`checkpoint-*.json` file and lists every checkpoint with its state version, plan,
+phase, percentage and SHA-256. The file keeps only the newest checkpoint, so its
+digest matches the last entry. `journal.routeWrites` lists the control loop's
+route writes in order; the first route and cleanup are not included. Match plan
+IDs with `facts` to follow one change. `recoveryDenial` is `null` unless the run
+used `--deny-recovery`.
 
 `execution` is `live` only when the run used the real network, `emulated` for
 fake transports and `local-loopback` for the rehearsal. Endpoints, hostnames,

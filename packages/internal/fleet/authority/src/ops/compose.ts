@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { create } from "@bufbuild/protobuf";
+import { readJournal } from "@hobo/core";
 import { fromBinary } from "@hobo/core/protobuf";
 import { openSqlite } from "@hobo/core/sqlite";
 import {
@@ -12,10 +13,11 @@ import {
 	TrustRecordSchema,
 } from "@hobo/fleet-core";
 import { connectAuthorityBus, createJournalEventStore } from "@hobo/fleet-nats";
+import { defaultDbPath } from "@hobo/runtime-local";
 import {
-	createRuntimeLocalEventStore,
-	defaultDbPath,
-} from "@hobo/runtime-local";
+	createSqliteFleetStore,
+	type SqliteFleetStore,
+} from "../compose/sqlite-store.js";
 import type { JournalArchiver } from "./archive.js";
 import type { OpsConfig } from "./config.js";
 import type { OpsContext } from "./index.js";
@@ -79,7 +81,7 @@ export function jsonlArchiver(
 		format: "jsonl",
 		async dump() {
 			const lines: string[] = [];
-			for await (const { event } of (await store()).readAll())
+			for await (const { event } of readJournal(await store()))
 				lines.push(JSON.stringify(event));
 			return new TextEncoder().encode(lines.join("\n"));
 		},
@@ -143,16 +145,12 @@ export async function compose(
 
 	if (config.profile === "standalone") {
 		const dbPath = defaultDbPath(config.dataDir);
-		let opened: ReturnType<typeof createRuntimeLocalEventStore> | undefined;
+		let opened: SqliteFleetStore | undefined;
 		return {
 			ok: true,
 			value: {
 				async store() {
-					opened ??= createRuntimeLocalEventStore({
-						dataDir: config.dataDir,
-						dbPath,
-						clock: { now: () => new Date(context.now()).toISOString() },
-					});
+					opened ??= createSqliteFleetStore(config.dataDir, context.now);
 					return opened;
 				},
 				bus: connected,

@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createFileOneTimeActionStore } from "../src/one-time-action-store-file.js";
 import {
 	CLAIM_ACTION_KEY,
+	EVIDENCE_SIGNING_KEY,
+	NETLIFY_OWNER_TOKEN,
 	ownerKeys,
 	PULUMI_STATE_KEY,
 } from "../src/owner-key-vault.js";
@@ -46,6 +48,34 @@ describe("ownerKeysFor", () => {
 			ownerKeysFor({ env: {}, verb: "claim", subcommand: "open" }),
 		).toEqual([CLAIM_ACTION_KEY]);
 		expect(
+			ownerKeysFor({
+				env: {},
+				verb: "claim",
+				subcommand: "finalize",
+				localTrialClaim: true,
+			}),
+		).toEqual([]);
+		expect(
+			ownerKeysFor({ env: {}, verb: "offer", subcommand: "accept" }),
+		).toEqual([CLAIM_ACTION_KEY]);
+		expect(
+			ownerKeysFor({ env: {}, verb: "offer", subcommand: "status" }),
+		).toEqual([]);
+		expect(
+			ownerKeysFor({
+				env: { HOBO_AGENT_ID: "agent-1" },
+				verb: "claim",
+				subcommand: "open",
+			}),
+		).toEqual([]);
+		expect(
+			ownerKeysFor({
+				env: { HOBO_AGENT_ID: "agent-1" },
+				verb: "offer",
+				subcommand: "recipe.example/v1",
+			}),
+		).toEqual([]);
+		expect(
 			ownerKeysFor({ env: live("/w"), verb: "up", subcommand: "" }),
 		).toEqual([PULUMI_STATE_KEY]);
 		for (const subcommand of ["status", "runs", "serve", "deploy", ""]) {
@@ -72,6 +102,12 @@ describe("ownerKeysFor", () => {
 		expect(
 			ownerKeysFor({ env: live("/w"), verb: null, subcommand: "" }),
 		).toEqual([]);
+		expect(
+			ownerKeysFor({ env: {}, verb: "attest", subcommand: "netlify" }),
+		).toEqual([EVIDENCE_SIGNING_KEY, NETLIFY_OWNER_TOKEN]);
+		expect(ownerKeysFor({ env: {}, verb: "attest", subcommand: "" })).toEqual(
+			[],
+		);
 		// A disposable workspace keeps its key in memory; no store is needed.
 		expect(
 			ownerKeysFor({

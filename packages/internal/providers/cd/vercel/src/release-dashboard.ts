@@ -1,8 +1,16 @@
+import { createHash } from "node:crypto";
 import type { FeedRequest, FeedResponse } from "@hobo/cd-core";
 import {
+	isReleaseBreach,
 	isReleaseHistory,
 	isReleaseTrail,
+	isVerifiedRevision,
+	isWindowHold,
+	keepSetCommand,
+	type ReleaseBreach,
 	type ReleaseTrail,
+	type VerifiedRevision,
+	type WindowHold,
 } from "@hobo/cd-core/service";
 import type { CdHost } from "@hobo/cli/cd-platform";
 import { z } from "zod";
@@ -25,6 +33,11 @@ const label = z
 			? "Redacted"
 			: value,
 	);
+const redacted = <T extends VerifiedRevision>(value: T): T => ({
+	...value,
+	version: label.parse(value.version),
+	revision: label.parse(value.revision),
+});
 const timestamp = z.iso.datetime({ offset: true });
 const summary = z.object({
 	releaseId: digest,
@@ -46,12 +59,27 @@ const target = z.object({
 	provider: label.optional(),
 	campId: label.optional(),
 	predecessorId: label.optional(),
+	currentSetId: label.optional(),
+	operationId: digest.optional(),
 	dependencyIds: z.array(label).max(1024).optional(),
 	recovery: label.optional(),
 	unit: label.optional(),
 	percent: z.number().int().min(0).max(100).optional(),
 	assurance: label.optional(),
 	evidenceRefs: z.array(digest).max(64),
+	rolloutStatus: label.optional(),
+	hold: z.custom<WindowHold>(isWindowHold).optional(),
+	stable: z
+		.custom<VerifiedRevision>(isVerifiedRevision)
+		.transform(redacted)
+		.optional(),
+	breach: z
+		.custom<ReleaseBreach>(isReleaseBreach)
+		.transform((breach) => ({
+			...breach,
+			...(breach.previous && { previous: redacted(breach.previous) }),
+		}))
+		.optional(),
 });
 const detail = summary
 	.extend({
@@ -136,9 +164,13 @@ function parse<T>(feed: FeedResponse, schema: z.ZodType<T>) {
 		.safeParse(JSON.parse(new TextDecoder().decode(feed.body)));
 	return result.success ? result.data.value : undefined;
 }
-function monitor(path: string, latest?: Detail["timeline"][number]) {
+function monitor(
+	path: string,
+	latest?: Detail["timeline"][number],
+	decisions = "",
+) {
 	const anchor = latest
-		? ` data-release="${latest.releaseId}" data-after="${latest.position}"`
+		? ` data-release="${latest.releaseId}" data-after="${latest.position}" data-decisions="${decisions}"`
 		: "";
 	const state = latest
 		? "Loading live updates…"
@@ -167,9 +199,54 @@ function listHtml(page: z.infer<typeof listing>, cursor: string | null) {
 			: '<p class="empty">No releases in this view.</p>')
 	);
 }
-function decision(target: Target, facts: Detail, observed: Detail["observed"]) {
+function reasonsFor(
+	target: Target,
+	facts: Detail,
+	observed: Detail["observed"],
+) {
+	const breached = facts.desired.filter((item) => item.breach);
+	return facts.reasons.filter((reason) => {
+		if (reason === "OUTSIDE_WINDOW") return target.hold === reason;
+		if (reason === "HEALTH_BREACH")
+			return !!target.breach || (!!observed && facts.health === "unhealthy");
+		if (reason === "RECOVERY_UNAVAILABLE")
+			return (
+				!breached.length ||
+				(!!target.breach &&
+					(!target.breach.previous ||
+						breached.every((item) => item.breach?.previous)))
+			);
+		return true;
+	});
+}
+const NO_SAMPLES =
+	"No health samples arrive until a health source is connected. See Release health in CD.md.";
+const stoppedSteps = new Map([
+	["PAUSED", "This step is paused. Resume it to continue."],
+	["POLICY", "The release policy holds this step. Review the plan."],
+	["DEPENDENCY", "An earlier step must finish first."],
+	["REVOKED", "Approval for this step was revoked. Propose a new plan."],
+]);
+function decision(
+	target: Target,
+	facts: Detail,
+	observed: Detail["observed"],
+	reasons: readonly string[],
+) {
+	if (target.rolloutStatus === "UNKNOWN_OUTCOME")
+		return [
+			"Held",
+			keepSetCommand(target)
+				? "The result of this step is unknown, and this plan cannot run again. Check what the destination serves. Run this on the CD host, then propose a new plan:"
+				: "The result of this step is unknown, and this plan cannot run again. Check what the destination serves, then propose a new plan.",
+		];
 	if (facts.withdrawn)
 		return ["Held", "This release was withdrawn. Select an eligible release."];
+	if (target.rolloutStatus === "NOT_STARTED")
+		return [
+			"Held",
+			"The host stopped before it sent anything. Nothing changed. Propose a new plan.",
+		];
 	if (facts.state === "uncertain")
 		return ["Held", "Resolve the uncertain outcome before retrying."];
 	if (facts.state === "cancelled")
@@ -177,18 +254,52 @@ function decision(target: Target, facts: Detail, observed: Detail["observed"]) {
 			"Failed",
 			"The step was cancelled. Review the timeline before retrying.",
 		];
+	if (target.breach?.previous?.restoredBy)
+		return [
+			"Recovered",
+			"This revision failed its health policy. The previous healthy revision was restored.",
+		];
+	if (target.breach)
+		return [
+			"Failed",
+			target.breach.previous && reasons.includes("RECOVERY_UNAVAILABLE")
+				? "This revision failed its health policy. The previous healthy revision cannot be restored."
+				: target.breach.previous
+					? "This revision failed its health policy. Review recovery to the previous healthy revision."
+					: "This revision failed its health policy. No previous healthy revision is recorded.",
+		];
+	if (reasons.includes("DENIED"))
+		return ["Held", "A reviewer rejected this plan. Propose a new one."];
 	if (observed && facts.health === "unhealthy")
 		return ["Failed", "Unhealthy. Halt exposure and review recovery."];
 	if (observed && facts.health === "stale")
 		return ["Stale", "Refresh health evidence before continuing."];
 	if (
 		(facts.pendingApprovals ?? 0) > 0 ||
-		facts.reasons.includes("APPROVAL_REQUIRED")
+		reasons.includes("APPROVAL_REQUIRED")
 	)
 		return ["Held", "An independent approval is required."];
-	if (facts.reasons.includes("SOURCE_PENDING"))
+	if (reasons.includes("OUTSIDE_WINDOW"))
+		return ["Held", "The change window is closed. Wait for it to open."];
+	const stopped = stoppedSteps.get(target.rolloutStatus ?? "");
+	if (stopped) return ["Held", stopped];
+	if (observed && observed.revision !== target.revision)
+		return ["Held", "The current revision differs. Verify the destination."];
+	if (
+		!observed &&
+		target.rolloutStatus === "READY" &&
+		target.stable?.releaseId === facts.releaseId &&
+		target.stable.revision === target.revision &&
+		reasons.every((reason) => reason === "HEALTH_UNKNOWN")
+	)
+		return [
+			"Promoted",
+			`This revision passed its health policy. ${NO_SAMPLES}`,
+		];
+	if (reasons.includes("HEALTH_UNKNOWN")) return ["Pending", NO_SAMPLES];
+	if (reasons.includes("SOURCE_PENDING"))
 		return ["Pending", "Wait for the provider to finish processing."];
-	if (facts.reasons.length)
+	if (reasons.length)
 		return ["Held", "Resolve the listed blockers before continuing."];
 	if (!observed)
 		return [
@@ -204,8 +315,6 @@ function decision(target: Target, facts: Detail, observed: Detail["observed"]) {
 			observed.revision === target.predecessorId)
 	)
 		return ["Recovered", "The predecessor is healthy. Continue monitoring."];
-	if (observed.revision !== target.revision)
-		return ["Held", "The current revision differs. Verify the destination."];
 	const exposure = observed.exposure;
 	if (
 		exposure &&
@@ -220,6 +329,25 @@ function decision(target: Target, facts: Detail, observed: Detail["observed"]) {
 function fact(name: string, value: string) {
 	return `<div><dt>${name}</dt><dd>${escapeHtml(value)}</dd></div>`;
 }
+function revisionFact(name: string, value: VerifiedRevision) {
+	return `<div><dt>${name}</dt><dd><a href="${link(value.releaseId)}">${escapeHtml(value.version)}</a> · ${escapeHtml(value.revision)}</dd></div>`;
+}
+function lineage({ stable, breach }: Target) {
+	const { previous } = breach ?? {};
+	return [
+		stable
+			? revisionFact("Stable revision", stable)
+			: fact("Stable revision", "None verified"),
+		breach && fact("Failure reason", breach.reason),
+		breach &&
+			(previous
+				? revisionFact("Previous healthy", previous)
+				: fact("Previous healthy", "None recorded")),
+		previous?.restoredBy && fact("Restored by plan", previous.restoredBy),
+	]
+		.filter(Boolean)
+		.join("");
+}
 function trust(value: string | undefined) {
 	if (value === "identical-bytes") return "Identical bytes";
 	if (value === "provider-revision") return "Provider revision";
@@ -228,7 +356,8 @@ function trust(value: string | undefined) {
 function row(target: Target, facts: Detail) {
 	const observed =
 		facts.observed?.targetId === target.targetId ? facts.observed : undefined;
-	const [status, reason] = decision(target, facts, observed);
+	const reasons = reasonsFor(target, facts, observed);
+	const [status, reason] = decision(target, facts, observed, reasons);
 	const current = observed?.exposure;
 	const recovery =
 		target.recovery &&
@@ -239,17 +368,18 @@ function row(target: Target, facts: Detail) {
 		!facts.withdrawn
 			? `Eligible · ${target.recovery}`
 			: "Unavailable";
-	const blockers = facts.reasons.length
-		? ` · ${escapeHtml(facts.reasons.join(", "))}`
-		: "";
+	const keepSet = keepSetCommand(target);
+	const command = keepSet ? ` <code>${escapeHtml(keepSet)}</code>` : "";
+	const blockers = reasons.length ? ` · ${escapeHtml(reasons.join(", "))}` : "";
 	const source =
 		[target.provider, target.campId].filter(Boolean).join(" · ") || "Unknown";
 	const dependencies = target.dependencyIds?.join(", ");
 	const evidence = target.evidenceRefs.length
 		? target.evidenceRefs.join(" · ")
 		: "None";
-	return `<li class="stage"><div class="row"><h3>${escapeHtml(target.memberKey)} · ${escapeHtml(target.stepId)}</h3><span class="release-state" data-state="${status}">${status}</span></div>
- <p>${reason}${blockers}</p><dl class="facts">
+	const history = lineage(target);
+	const html = `<li class="stage"><div class="row"><h3>${escapeHtml(target.memberKey)} · ${escapeHtml(target.stepId)}</h3><span class="release-state" data-state="${status}">${status}</span></div>
+ <p>${reason}${command}${blockers}</p><dl class="facts">
  ${fact("Source", source)}
  ${fact("Requested", target.percent === undefined ? "Unknown" : `${target.percent}% ${target.unit ?? "unknown"}`)}
  ${fact("Observed", current ? `${current.numerator} / ${current.denominator} ${current.unit}` : "Unknown")}
@@ -258,6 +388,7 @@ function row(target: Target, facts: Detail) {
  ${fact("Predecessor", target.predecessorId ?? "Unknown")}
  ${fact("Current revision", observed?.revision ?? "Unknown")}
  ${fact("Proposed revision", target.revision)}
+ ${history}
  ${fact("Operation", facts.operationId ?? "No operation recorded")}
  ${fact("Next actions", facts.nextActions.join(", ") || "None")}
  ${fact("Trust", trust(target.assurance))}
@@ -265,6 +396,7 @@ function row(target: Target, facts: Detail) {
  ${fact("Recovery", recovery)}
  <div><dt>Health evidence</dt><dd>${observed ? `${facts.health} · ${when(new Date(observed.observedAt).toISOString())}` : "Not yet observed"}</dd></div>
  </dl><details><summary>Target and evidence for ${escapeHtml(target.stepId)}</summary><dl class="facts">${fact("Target", target.targetId)}${fact("Evidence references", evidence)}</dl></details></li>`;
+	return { html, decision: [status, reason, command, blockers, history] };
 }
 function detailsHtml(
 	plan: Detail,
@@ -272,17 +404,18 @@ function detailsHtml(
 	limited: boolean,
 	trails = plan.trails ?? [],
 ) {
-	const targets = plan.desired
-		.map((target) =>
-			row(
-				target,
-				operations.find(
-					(op) =>
-						op.targetId === target.targetId && op.stepId === target.stepId,
-				) ?? plan,
-			),
-		)
-		.join("");
+	const rows = plan.desired.map((target) =>
+		row(
+			target,
+			operations.find(
+				(op) => op.targetId === target.targetId && op.stepId === target.stepId,
+			) ?? plan,
+		),
+	);
+	const targets = rows.map(({ html }) => html).join("");
+	const decisions = createHash("sha256")
+		.update(JSON.stringify(rows.map(({ decision }) => decision)))
+		.digest("hex");
 	const timeline = plan.timeline
 		.map((item) => {
 			const op = operations.find((o) => item.operationId === o.operationId);
@@ -295,7 +428,7 @@ function detailsHtml(
 		newest && BigInt(newest.position) > BigInt(last?.position ?? "0")
 			? newest
 			: last;
-	return `${monitor(link(plan.releaseId), cursor)}<div class="summary"><div class="row"><h2>${escapeHtml(plan.app)} · ${escapeHtml(plan.version)}</h2><strong>${plan.withdrawn ? "Withdrawn" : trust(plan.assurance)}</strong></div>
+	return `${monitor(link(plan.releaseId), cursor, decisions)}<div class="summary"><div class="row"><h2>${escapeHtml(plan.app)} · ${escapeHtml(plan.version)}</h2><strong>${plan.withdrawn ? "Withdrawn" : trust(plan.assurance)}</strong></div>
  <code>${plan.releaseId}</code>${plan.planId ? `<p>Plan <code>${plan.planId}</code></p>` : ""}<p>Recorded ${when(plan.recordedAt)}</p></div>
  <h2>Targets</h2>${limited ? '<p class="empty">Showing observations for the eight most recent operations. Older observations may be unavailable.</p>' : ""}
  ${targets ? `<ol class="stages">${targets}</ol>` : '<p class="empty">No proposed targets yet.</p>'}

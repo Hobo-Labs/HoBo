@@ -31,7 +31,7 @@ import {
 	toDirectHost,
 } from "./connection-string.js";
 import { depositSecret, type SecretCustodyPort } from "./custody.js";
-import { NeonProviderError } from "./errors.js";
+import { NeonProviderError, neonProductRetiring } from "./errors.js";
 import type { DomainView } from "./wire.js";
 
 export const NEON_DEFINITION_ID = "neon.claimable-postgres/v1";
@@ -247,7 +247,7 @@ export function createNeonClaimableDatabaseDriver(
 ): NeonClaimableDatabaseDriver {
 	const producerEvidenceRef =
 		options.producerEvidenceRef ??
-		"hobo.evidence/provider-neon/claimable-postgres@2026-08-08";
+		"hobo.evidence/provider-neon/claimable-postgres@2026-12-25";
 
 	/**
 	 * The only place a plaintext connection string exists. It is deposited
@@ -410,13 +410,14 @@ export function createNeonClaimableDatabaseDriver(
 		providerId: NEON_PROVIDER_ID,
 
 		async provision(input) {
-			const outcome = await options.client.createDatabase({
+			const outcome = await options.client.adoptDatabase({
 				ref: input.ref,
 				idempotencyKey: input.idempotencyKey,
 				...(input.enableLogicalReplication !== undefined
 					? { enableLogicalReplication: input.enableLogicalReplication }
 					: undefined),
 			});
+			if (outcome === undefined) throw neonProductRetiring();
 			return toRecord(outcome.response, {
 				resourceRef: input.resourceRef,
 				adopted: outcome.adopted,

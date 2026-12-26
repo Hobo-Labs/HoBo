@@ -43,7 +43,7 @@ import {
 	FAKE_CLAIM_URL,
 } from "./fixtures/temporary-account-fixtures.js";
 
-const NOW = Date.parse("2026-08-08T12:00:00.000Z");
+const NOW = Date.parse("2026-12-25T12:00:00.000Z");
 const ACCOUNT_EXPIRES = NOW + 7 * 60_000;
 const CLAIM_EXPIRES = NOW + 9 * 60_000;
 
@@ -102,7 +102,7 @@ describe("temporary-account resource allowlist", () => {
 		expect(CLOUDFLARE_TEMPORARY_ACCOUNT_SOURCE_URL).toBe(
 			"https://developers.cloudflare.com/workers/platform/claim-deployments/",
 		);
-		expect(CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT).toBe("2026-08-08");
+		expect(CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT).toBe("2026-12-25");
 	});
 
 	it("records the documented numeric ceilings in the doc's own units", () => {
@@ -296,7 +296,7 @@ describe("provisionTemporaryAccountYard", () => {
 		// The documented 60-minute window is recorded as documentation only.
 		expect(receipt.lease.documentedClaimWindowMinutes).toBe(60);
 		expect(receipt.lease.claimExpiresAtMs).not.toBe(NOW + 60 * 60_000);
-		expect(receipt.lease.documentedClaimWindowCheckedAt).toBe("2026-08-08");
+		expect(receipt.lease.documentedClaimWindowCheckedAt).toBe("2026-12-25");
 	});
 
 	it("declares reauthorization-required creator authority and one claim action", async () => {

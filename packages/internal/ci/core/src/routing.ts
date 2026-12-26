@@ -1,3 +1,4 @@
+import { create } from "@bufbuild/protobuf";
 import { evaluateBudgetPolicy } from "@hobo/core";
 import { minorUnits } from "@hobo/core/measure";
 import { validFinancialTime } from "@hobo/economics-broker";
@@ -12,6 +13,10 @@ import type {
 	Offer,
 	SandboxAllowance,
 } from "./_generated/ci_pb.js";
+import {
+	type RunnerRouteSkip,
+	RunnerRouteSkipSchema,
+} from "./_generated/runner_route_pb.js";
 import { allocationQuote } from "./decimal-allocation.js";
 import {
 	ciBudgetIdentity,
@@ -26,6 +31,8 @@ import {
 } from "./provider-account.js";
 import type { CiProviderRegistry } from "./provider-contract.js";
 import { ciRouteFromDecision } from "./route-decision.js";
+import type { RunnerSkipReason } from "./runner-order/decide.js";
+import { offerAtCommercialTerms } from "./runner-routing/pricing.js";
 import { sandboxReservationQuote } from "./sandbox-pricing.js";
 import {
 	ciUsageAtOrBefore,
@@ -51,6 +58,10 @@ export type CiRoutingRefusal = Pick<
 	CiRoutingRefusalWire,
 	"code" | "reason" | "offerId"
 >;
+export type CiOfferPassed = Readonly<{
+	reason: RunnerSkipReason;
+	detail: string;
+}>;
 export interface CiRoutingOptions {
 	providers: CiProviderRegistry;
 	/** A plan requiring a native bound is never execution authorization. */
@@ -58,6 +69,11 @@ export interface CiRoutingOptions {
 	attempt?: number;
 	queueDurationMs?: number;
 	onRefusal?: (refusal: CiRoutingRefusal) => void;
+	switchedOff?: (offerId: string) => CiOfferPassed | undefined;
+}
+
+function usd(micros: number): string {
+	return `$${(micros / 1_000_000).toFixed(6)}`;
 }
 
 export function compareCiRoutingCandidates(
@@ -202,25 +218,67 @@ export function route(
 			providerSpent,
 		]),
 	);
+	const passedOver: RunnerRouteSkip[] = [];
+	const pass = (offer: Offer, reason: RunnerSkipReason, detail: string) => {
+		passedOver.push(
+			create(RunnerRouteSkipSchema, {
+				key: offer.provider,
+				reason,
+				detail: `offer ${offer.id}: ${detail}`,
+			}),
+		);
+		return [];
+	};
 	const candidates = providerAccounting.flatMap(
-		({ offer, reserved, used, providerSpent }) => {
-			const provider = options.providers.get(offer.provider);
-			if (!provider) return [];
+		({ offer: configured, reserved, used, providerSpent }) => {
+			const provider = options.providers.get(configured.provider);
+			if (!provider)
+				return pass(configured, "offer_unusable", "no such provider here");
+			if (!configured.enabled) {
+				const off = options.switchedOff?.(configured.id);
+				return pass(
+					configured,
+					off?.reason ?? "offer_unusable",
+					off?.detail ?? "it is turned off",
+				);
+			}
+			let offer: Offer;
+			try {
+				offer = offerAtCommercialTerms(configured, now, minutes);
+			} catch (error) {
+				refuse(
+					"offer.commercial-terms-unusable",
+					error instanceof Error ? error.message : "invalid commercial terms",
+					configured.id,
+				);
+				return pass(
+					configured,
+					"offer_unusable",
+					"its commercial terms do not cover this job",
+				);
+			}
 			try {
 				provider.validateOffer(offer);
 			} catch {
-				return [];
+				return pass(offer, "offer_unusable", "its provider rejects it");
 			}
+			if (!offer.backend || !offer.bridgeAcknowledged)
+				return pass(offer, "offer_unusable", "it is not set up");
 			if (
-				!options.providers.has(offer.provider) ||
-				!offer.backend ||
-				!offer.enabled ||
-				!offer.bridgeAcknowledged ||
 				!ciUsageAtOrBefore(offer.observedAt, now) ||
 				!ciUsageAtOrBefore(now, offer.validUntil, minutes * 60000)
 			)
-				return [];
-			if (reserved.length >= offer.concurrency) return [];
+				return pass(
+					offer,
+					"offer_unusable",
+					"its price is not confirmed for the whole job",
+				);
+			if (reserved.length >= offer.concurrency)
+				return pass(
+					offer,
+					"offer_full",
+					`${reserved.length} of ${offer.concurrency} in use`,
+				);
 			let free = 0;
 			let reservedFree = 0;
 			let paid: number;
@@ -232,7 +290,7 @@ export function route(
 					(offer.sandboxPricing.proxyVmRequired &&
 						offer.priceMicrosPerMinute !== 0)
 				)
-					return [];
+					return pass(offer, "offer_unusable", "its sandbox price is invalid");
 				if (
 					offer.sandboxAllowance &&
 					(reserved.some((lease) => !lease.sandboxReservedAllowance) ||
@@ -242,14 +300,22 @@ export function route(
 								!lease.sandboxUsedAllowance,
 						))
 				)
-					return [];
+					return pass(
+						offer,
+						"offer_unusable",
+						"its remaining sandbox allowance is unknown",
+					);
 				const extraMs = offer.sandboxPricing.proxyVmRequired
 					? offer.sandboxPricing.proxyVmExtraMs
 					: 0;
 				if (
 					!ciUsageAtOrBefore(now, offer.validUntil, minutes * 60000 + extraMs)
 				)
-					return [];
+					return pass(
+						offer,
+						"offer_unusable",
+						"its price is not confirmed for the whole job",
+					);
 				try {
 					const quote = sandboxReservationQuote(
 						offer.sandboxPricing,
@@ -276,7 +342,7 @@ export function route(
 					paid = quote.paidMicros;
 					sandboxReservedAllowance = quote.reservedAllowance;
 				} catch {
-					return [];
+					return pass(offer, "offer_unusable", "its cost cannot be computed");
 				}
 			} else {
 				const usedFree = used
@@ -293,14 +359,21 @@ export function route(
 						minorUnits(offer.priceMicrosPerMinute),
 					));
 				} catch {
-					return [];
+					return pass(offer, "offer_unusable", "its cost cannot be computed");
 				}
 			}
-			if (
-				spent + held + paid > account.budgetMicros ||
-				providerSpent + paid > offer.budgetMicros
-			)
-				return [];
+			if (spent + held + paid > account.budgetMicros)
+				return pass(
+					offer,
+					"budget_limit",
+					`it costs ${usd(paid)}, and ${usd(spent + held)} of the account budget of ${usd(account.budgetMicros)} is spent or held`,
+				);
+			if (providerSpent + paid > offer.budgetMicros)
+				return pass(
+					offer,
+					"budget_limit",
+					`it costs ${usd(paid)}, and ${usd(providerSpent)} of its budget of ${usd(offer.budgetMicros)} is spent or held`,
+				);
 			if (common) {
 				const durationMs =
 					minutes * 60000 +
@@ -317,7 +390,11 @@ export function route(
 						"CI host duration extends beyond the funded period",
 						offer.id,
 					);
-					return [];
+					return pass(
+						offer,
+						"budget_limit",
+						"the job could outlast the funded period",
+					);
 				}
 				const measurements = [
 					{ key: "work.cost", unit: "USD.micros", value: paid },
@@ -357,7 +434,7 @@ export function route(
 				});
 				if (!verdict.ok) {
 					refuse(verdict.code, verdict.reason, offer.id);
-					return [];
+					return pass(offer, "budget_limit", verdict.reason);
 				}
 			}
 			return [{ offer, free, reservedFree, paid, sandboxReservedAllowance }];
@@ -405,12 +482,30 @@ export function route(
 			})),
 		},
 	});
-	return ciRouteFromDecision(
+	const selected = ciRouteFromDecision(
 		decision,
 		eligible,
 		minutes,
 		common?.enforcement === "strict",
 	);
+	const terms = (candidate: (typeof candidates)[number]) =>
+		candidate.sandboxReservedAllowance
+			? `${usd(candidate.paid)} after its included sandbox allowance`
+			: `${usd(candidate.paid)} and ${candidate.reservedFree} included minutes`;
+	const rankedAgainst = (winner: Offer) => {
+		const chosen = prioritized.find(
+			(candidate) => candidate.offer.id === winner.id,
+		);
+		for (const candidate of prioritized)
+			if (chosen && candidate !== chosen)
+				pass(
+					candidate.offer,
+					"ranked_lower",
+					`${terms(candidate)}, against ${terms(chosen)}`,
+				);
+		return passedOver;
+	};
+	return selected && { ...selected, passedOver: rankedAgainst(selected.offer) };
 }
 
 export function providerOffer(
@@ -427,5 +522,13 @@ export function providerOffer(
 			candidate.providerAccountId === lease.providerAccountId,
 	);
 	if (!offer) throw new Error("lease offer missing from configuration");
-	return offer;
+	try {
+		return offerAtCommercialTerms(
+			offer,
+			lease.createdAt,
+			lease.reservedMinutes,
+		);
+	} catch {
+		return offer;
+	}
 }

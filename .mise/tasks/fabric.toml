@@ -10,6 +10,7 @@ run = "pnpm run pins:fetch ts-autocode"
 ["ci:check-wide"]
 run = [
   "pnpm run source:guard",
+  "pnpm run tools:doctor",
   "pnpm run lint:boundaries",
   "pnpm run fleet:vocabulary",
   "pnpm run lint:test-deps",
@@ -17,6 +18,7 @@ run = [
   "pnpm run konsistent",
   "pnpm run lint:docs",
   "pnpm run design:lint",
+  "pnpm run skills:mirror-check",
   "pnpm run case:check",
   "pnpm run test:schema",
   "pnpm run test:unit",

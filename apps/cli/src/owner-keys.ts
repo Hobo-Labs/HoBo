@@ -9,8 +9,11 @@ import {
 } from "@hobo/ci";
 import { isLifecycleAction } from "@hobo/commands/shell";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
+import { resolveAgentPrincipal } from "./credential-presenter.js";
 import {
 	CLAIM_ACTION_KEY,
+	EVIDENCE_SIGNING_KEY,
+	NETLIFY_OWNER_TOKEN,
 	ownerKeys,
 	PULUMI_STATE_KEY,
 } from "./owner-key-vault.js";
@@ -49,6 +52,7 @@ export interface LoadOwnerKeysInput {
 	/** The verb and its first argument: only the keys it uses are read. */
 	readonly verb: string | null;
 	readonly subcommand: string;
+	readonly localTrialClaim?: boolean;
 	/** Help renders without accessing owner keys. */
 	readonly help?: boolean;
 	/** Where the store locator is committed (the verb's working directory). */
@@ -88,15 +92,22 @@ export function ciUsesYard(subcommand: string): boolean {
 
 /** Which keys this invocation uses (nothing opens the store for a verb that uses none). */
 export function ownerKeysFor(
-	input: Pick<LoadOwnerKeysInput, "env" | "verb" | "subcommand" | "help">,
+	input: Pick<
+		LoadOwnerKeysInput,
+		"env" | "verb" | "subcommand" | "help" | "localTrialClaim"
+	>,
 ): readonly string[] {
 	if (input.help || input.verb === null) return [];
 	const keys: string[] = [];
 	if (
-		input.verb === "claim" ||
+		(((input.verb === "claim" && !input.localTrialClaim) ||
+			(input.verb === "offer" && input.subcommand !== "status")) &&
+			resolveAgentPrincipal(input.env) === null) ||
 		(input.verb === "ci" && input.subcommand === "secret-store")
 	)
 		keys.push(CLAIM_ACTION_KEY);
+	if (input.verb === "attest" && input.subcommand === "netlify")
+		keys.push(EVIDENCE_SIGNING_KEY, NETLIFY_OWNER_TOKEN);
 	// These CI commands run without composing the Yard or its Pulumi backend.
 	const ciWithoutYard = input.verb === "ci" && !ciUsesYard(input.subcommand);
 	if (

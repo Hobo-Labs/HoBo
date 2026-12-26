@@ -1,12 +1,11 @@
 import { create } from "@bufbuild/protobuf";
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import {
-	type DurableEventStore,
 	type EventEnvelope,
 	type EventInput,
 	type EventPosition,
+	type JournalQuery,
 	OptimisticSequenceConflictError,
-	type ReadAllOptions,
 } from "@hobo/core";
 import {
 	ArtifactKind,
@@ -26,8 +25,10 @@ import {
 	CD_STREAMS,
 	DELTA_SCHEMA,
 	RESOLVED_SET_MEDIA_TYPE,
+	ROLLOUT_ROLLBACK_PREFIX,
 	SET_SCHEMA,
 } from "../events.js";
+import { type CdEventStore, readJournal } from "../journal.js";
 import type {
 	ArtifactStore,
 	CampId,
@@ -95,7 +96,7 @@ const CHANGE_TYPES: ReadonlySet<string> = new Set([
 function readOptions(
 	after: EventPosition | undefined,
 	streamId: string | undefined,
-): ReadAllOptions {
+): JournalQuery {
 	if (after !== undefined && streamId !== undefined)
 		return { after, filter: { streamId } };
 	if (after !== undefined) return { after };
@@ -124,7 +125,7 @@ function changeKey(change: { resource: string; kind: ChangeKind }): string {
 }
 
 export function createDesiredState(d: DesiredStateDeps): DesiredState {
-	const store: DurableEventStore = d.store;
+	const store: CdEventStore = d.store;
 	const deltaCamps = new Map<string, CampId>();
 	const setCamps = new Map<string, CampId>();
 
@@ -174,7 +175,7 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 	): Promise<CampId | undefined> {
 		const cached = cache.get(id);
 		if (cached !== undefined) return cached;
-		for await (const { event } of store.readAll({ filter: { type } })) {
+		for await (const { event } of readJournal(store, { filter: { type } })) {
 			const campId = textMember(event.data, "campId");
 			if (member(event.data, idField) === id && campId !== undefined) {
 				cache.set(id, asCampId(campId));
@@ -280,6 +281,13 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 		return comparable(a) === comparable(b);
 	}
 
+	function isRolloutRollback(delta: DeltaRecord): boolean {
+		return (
+			delta.intent === "rollback" &&
+			delta.deltaId.startsWith(ROLLOUT_ROLLBACK_PREFIX)
+		);
+	}
+
 	function supersedable(
 		state: CampSpecState,
 		delta: DeltaRecord,
@@ -288,11 +296,10 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 		const open = state.deltas.get(state.openDeltaId)?.record;
 		if (
 			open !== undefined &&
-			open.intent === "rollback" &&
-			open.changes.length === 0 &&
+			isRolloutRollback(open) &&
 			delta.intent === "rollback" &&
+			!isRolloutRollback(delta) &&
 			!delta.proposal &&
-			delta.changes.length > 0 &&
 			delta.baseSetId === open.baseSetId
 		)
 			return open.deltaId;
@@ -763,7 +770,7 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 					campId: CampId;
 					event: EventEnvelope;
 				}[] = [];
-				const reads = store.readAll(readOptions(cursor, single));
+				const reads = readJournal(store, readOptions(cursor, single));
 				for await (const { position, event } of reads) {
 					cursor = position;
 					const campId = byStream.get(event.streamId);

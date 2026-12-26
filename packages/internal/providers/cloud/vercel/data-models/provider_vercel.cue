@@ -27,7 +27,6 @@ package provider_vercel
 // The dashboard host that serves the human ceremony. This package never calls it.
 #VercelClaimHost: "vercel.com"
 
-// Documented on the create-project-transfer-request reference (checked 2026-08-08).
 #TransferCodeTtlMs: 86400000
 
 #SponsoredClaimSubjectKind: "SPONSORED_CLAIM_SUBJECT_KIND_PROJECT" |
@@ -159,8 +158,6 @@ package provider_vercel
 	definition_id:               "vercel.drop-station/v1"
 	separate_from_definition_id: "vercel.sponsored-project-transfer/v1"
 	bootstrap_class:             "anonymous-claimable"
-	// Retaining a Drop project requires a Vercel account, which is exactly why
-	// it is not a direct anonymous deployment.
 	account_required_to_retain:  true
 	direct_anonymous_deployment: false
 	rationale:                   string & !=""

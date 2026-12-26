@@ -31,6 +31,7 @@ function planned(limitSeconds: number) {
 	const held = new Map<string, number>();
 	const usage = new Map<string, UsageEvent>();
 	const diagnostics: string[] = [];
+	const announced: string[] = [];
 	const outage = { active: false };
 	const limit = { seconds: limitSeconds };
 	const afterAdmit = { run: async (_verdict: "allow" | "deny") => {} };
@@ -73,6 +74,7 @@ function planned(limitSeconds: number) {
 	};
 	const harness = openRelayCache(configuration(), {
 		onDiagnostic: (event) => diagnostics.push(event),
+		onLeaseReserved: ({ lease }) => void announced.push(lease.id),
 		plan: {
 			admission: {
 				admit,
@@ -95,6 +97,7 @@ function planned(limitSeconds: number) {
 		held,
 		usage,
 		diagnostics,
+		announced,
 		outage,
 		limit,
 		afterAdmit,
@@ -139,6 +142,7 @@ it("leaves a job queued while its account's plan is full, then runs it", async (
 	expect((await relay.store.activeLeases()).map(({ id }) => id)).toEqual([
 		first?.id,
 	]);
+	expect(relay.announced).toEqual([first?.id]);
 	await relay.store.withdrawQueuedJob(job(1), LATER);
 	expect(relay.usage.size).toBe(0);
 	expect(await relay.store.reserve(account, job(2), LATER)).toMatchObject({

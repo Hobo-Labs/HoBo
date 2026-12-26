@@ -5,9 +5,11 @@ import type {
 	EventPosition,
 	HttpTransport,
 	PositionedEvent,
+	ReadAllOptions,
 	TransportRequest,
 	TransportResponse,
 } from "@hobo/core";
+import { EVENTSTORE_LIMITS, journalPage } from "@hobo/core";
 import type {
 	CredentialResolver,
 	OtelMetricPoint,
@@ -80,12 +82,11 @@ export function journalStore(
 		event,
 	}));
 	return {
-		async *readAll(options?: { after?: EventPosition }) {
-			for (const entry of positioned) {
-				if (options?.after !== undefined && entry.position <= options.after)
-					continue;
-				yield entry;
-			}
+		readAll(options?: ReadAllOptions) {
+			return journalPage(positioned, {
+				...options,
+				limit: options?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+			});
 		},
 	};
 }

@@ -1,11 +1,4 @@
-import type {
-	DurableEventStore,
-	EventInput,
-	EventPosition,
-	PositionedEvent,
-	PrincipalRef,
-	StreamFilter,
-} from "@hobo/core";
+import type { DurableEventStore, EventInput, PrincipalRef } from "@hobo/core";
 import { isOptimisticConflict } from "@hobo/core/eventstore";
 import type {
 	SubjectErased,
@@ -65,31 +58,6 @@ export function subjectErased(data: SubjectErased): EventInput {
 			idempotencyKey: `subject-erased:${data.statement}:${data.residualEvents ?? "unknown"}`,
 		},
 	};
-}
-
-export async function* everyEvent(
-	journal: Pick<DurableEventStore, "readAll">,
-	{
-		after: from,
-		...query
-	}: {
-		readonly tenant?: string;
-		readonly filter?: StreamFilter;
-		readonly after?: EventPosition | undefined;
-	},
-): AsyncGenerator<PositionedEvent> {
-	let after = from;
-	for (;;) {
-		const start = after;
-		for await (const item of journal.readAll({
-			...query,
-			...(start === undefined ? undefined : { after: start }),
-		})) {
-			after = item.position;
-			yield item;
-		}
-		if (after === start) return;
-	}
 }
 
 const RECORD_ATTEMPTS = 8;

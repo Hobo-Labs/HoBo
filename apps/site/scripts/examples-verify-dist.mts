@@ -6,6 +6,7 @@ import { extname, join, resolve } from "node:path";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
+import type { ModelDeclared } from "@hobo/example-nod/src/first-use.ts";
 import {
 	type Browser,
 	type BrowserContextOptions,
@@ -729,7 +730,7 @@ async function verifyChoices(browser: Browser, width: number) {
 			)),
 		choices(),
 	);
-	await page.goto(`${origin}/HoBo/examples/#todo?start=9`);
+	await page.goto(`${origin}/HoBo/examples/#hello?start=9`);
 	await ready();
 	await chooseRule("route", "private");
 	await page.locator("[data-run]").click();
@@ -740,8 +741,8 @@ async function verifyChoices(browser: Browser, width: number) {
 	await shows(page, "app");
 	check(
 		`choices: browser history never brings back an old rule at ${width}px`,
-		choices() === "rule=standby#todo?start=9" &&
-			(await page.locator("[data-app=todo] iframe").isVisible()),
+		choices() === "rule=standby#hello?start=9" &&
+			(await page.locator("[data-app=hello] iframe").isVisible()),
 		choices(),
 	);
 	await page.context().close();
@@ -780,9 +781,9 @@ async function verifyRetry(browser: Browser, width: number) {
 			.locator("[data-target=netlify] [data-verdict]")
 			.textContent()) === "Failed" &&
 		!(await page.locator("[data-copies] a").count());
-	await page.goto(`${origin}/HoBo/examples/?off=browser#todo`);
+	await page.goto(`${origin}/HoBo/examples/?off=browser#nod`);
 	await ready();
-	await page.locator("[data-story=todo] [data-node=source]:visible").click();
+	await page.locator("[data-story=nod] [data-node=source]:visible").click();
 	await page.locator("[data-pick=hello]").click();
 	await run.click();
 	await page.locator("[data-guide][data-state=checking]").waitFor();
@@ -893,12 +894,12 @@ async function verifyHosting(browser: Browser) {
 	});
 	page.setDefaultTimeout(10_000);
 	await page.clock.setFixedTime("2026-12-24T12:00:00Z");
-	await page.goto(`${origin}/HoBo/examples/#todo`);
+	await page.goto(`${origin}/HoBo/examples/#agent`);
 	await page.locator(".guide-layout[aria-busy=false]").waitFor();
 	const editor = page.locator("[data-routing]");
 	const hosting = editor.locator("[data-hosting]");
 	const open = () =>
-		page.locator("[data-story=todo] [data-node=route]:visible").click();
+		page.locator("[data-story=agent] [data-node=route]:visible").click();
 	const apply = editor.locator("[type=submit]");
 	const limit = hosting.locator("[name=hosting-limit]");
 	const ends = hosting.locator("[name=credit-expires]");
@@ -986,7 +987,7 @@ async function verifyHosting(browser: Browser) {
 				"Your hosting plan changed",
 	);
 
-	await page.locator("[data-story=todo] [data-target=browser]").click();
+	await page.locator("[data-story=agent] [data-target=browser]").click();
 	const target = page.locator("[data-destination]");
 	await target.locator("[name=include-provider]").uncheck();
 	await target.locator("[data-save]").click();
@@ -1001,6 +1002,168 @@ async function verifyHosting(browser: Browser) {
 				.getByText("Change the region to Anywhere to consider")
 				.isVisible()),
 		moved ?? "",
+	);
+	await page.context().close();
+}
+
+async function verifyModelStep(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 844 } });
+	page.setDefaultTimeout(10_000);
+	await page.clock.setFixedTime("2026-12-24T12:00:00Z");
+	const changes: string[] = [];
+	page.on("request", (request) => {
+		if (request.method() !== "GET" || request.url().startsWith(NETLIFY))
+			changes.push(request.url());
+	});
+	await page.goto(`${origin}/HoBo/examples/#nod`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const editor = page.locator("[data-routing]");
+	const step = editor.locator("[data-model-step]");
+	const hosting = editor.locator("[data-hosting]");
+	const status = step.locator("[data-model-status]");
+	const route = page.locator("[data-story=nod] [data-node=route]:visible");
+	const answer = (value: string) => step.locator(`[value=${value}]`);
+	const accept = step.locator("[name=model-charge]");
+	const apply = editor.locator("[type=submit]");
+	const tabTo = async (target: Locator) => {
+		for (let i = 0; i < 40; i++) {
+			if (await target.evaluate((el) => el.matches(":focus"))) return true;
+			await page.keyboard.press("Tab");
+		}
+		return false;
+	};
+	const open = async () => {
+		await route.focus();
+		await page.keyboard.press("Enter");
+	};
+
+	await open();
+	check(
+		`nod model: no hosting plan shows before a model is chosen at ${width}px`,
+		(await hosting.isHidden()) &&
+			(await accept.isHidden()) &&
+			(await status.textContent()) === "Choose a model to see hosting plans.",
+	);
+	await tabTo(answer("plan"));
+	await page.keyboard.press("Space");
+	const asked = await hosting.isHidden();
+	const visibleText = async (region: string) =>
+		(
+			await step
+				.locator(region)
+				.locator("dt, dd")
+				.filter({ visible: true })
+				.allTextContents()
+		).join("\n");
+	const facts = await visibleText("[data-model-facts]");
+	const unknowns = await visibleText("[data-model-unconfirmed]");
+	check(
+		`nod model: a plan shows its charge, recipient and next step at ${width}px`,
+		asked &&
+			[
+				"Your own Plus or Pro plan",
+				"OpenAI bills",
+				"Sign in with ChatGPT",
+			].every((text) => facts.includes(text)),
+		facts,
+	);
+	check(
+		`nod model: remote sign-in, quota and policy read as unknown at ${width}px`,
+		[
+			"Sign-in on a rented server",
+			"Usage limit",
+			"Data policy",
+			"Where chats are processed",
+		].every((label) => unknowns.includes(`${label}\nUnknown.`)),
+		unknowns,
+	);
+	const reached = await tabTo(accept);
+	await page.keyboard.press("Space");
+	check(
+		`nod model: the keyboard accepts the charge and reaches a plan at ${width}px`,
+		reached &&
+			(await hosting.isVisible()) &&
+			(await hosting.getByText("free model routes").first().isVisible()) &&
+			(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)),
+	);
+	const region = hosting.locator("[name=hosting-region]");
+	const kept = await tabTo(region);
+	await page.keyboard.press("ArrowDown");
+	check(
+		`nod model: a region warns that chats can leave it at ${width}px`,
+		kept &&
+			!!(
+				await hosting.locator("[data-model-region]").textContent()
+			)?.startsWith("Your chats may leave the European Union"),
+	);
+	const limit = hosting.locator("[name=hosting-limit]");
+	await limit.fill("20");
+	await answer("plan").focus();
+	await page.keyboard.press("ArrowDown");
+	const renewed =
+		(await answer("api").isChecked()) &&
+		!(await accept.isChecked()) &&
+		(await hosting.isHidden());
+	await page.keyboard.press("ArrowUp");
+	check(
+		`nod model: each new charge needs its own confirmation at ${width}px`,
+		renewed && !(await accept.isChecked()) && (await hosting.isHidden()),
+	);
+
+	const study = step.locator("[name=model-study]");
+	const trace = step.locator("[data-model-trace]");
+	await tabTo(step.locator("summary"));
+	await page.keyboard.press("Enter");
+	const silent = await trace.isHidden();
+	await study.check();
+	await answer("none").check();
+	const events: ModelDeclared[] = JSON.parse(await trace.inputValue());
+	check(
+		`nod model: only a consented choice and its time are recorded at ${width}px`,
+		silent &&
+			events.map(({ choice }) => choice).join() === "none" &&
+			events.every(
+				(event) => Object.keys(event).join() === "kind,choice,elapsedMs",
+			),
+		await trace.inputValue(),
+	);
+	await study.uncheck();
+	const help = step.locator("[data-model-help] a");
+	check(
+		`nod model: no usable model offers help and no plan at ${width}px`,
+		(await hosting.isHidden()) &&
+			(await accept.isHidden()) &&
+			(await help.isVisible()) &&
+			(await help.getAttribute("target")) === "_blank" &&
+			(await apply.isEnabled()),
+	);
+	await tabTo(apply);
+	await page.keyboard.press("Enter");
+	const back = await route.evaluate((el) => el.matches(":focus"));
+	const stayed = new URL(page.url()).hash === "#nod";
+	await open();
+	check(
+		`nod model: leaving returns to Nod with nothing set up or held at ${width}px`,
+		back &&
+			stayed &&
+			(await answer("none").isChecked()) &&
+			(await limit.inputValue()) === "20" &&
+			(await page.locator("[data-copies]").isHidden()) &&
+			(await page.locator("[data-app=nod]").isHidden()) &&
+			changes.length === 0,
+		changes.join(),
+	);
+	await answer("plan").check();
+	await accept.check();
+	for (const typed of ["1500", "15000"]) await limit.fill(typed);
+	const refused = await apply.isDisabled();
+	await answer("none").check();
+	await apply.click();
+	await open();
+	check(
+		`nod model: an invalid hosting limit is never saved at ${width}px`,
+		refused && (await limit.inputValue()) === "20",
+		await limit.inputValue(),
 	);
 	await page.context().close();
 }
@@ -1041,7 +1204,7 @@ const catalog = (await catalogRes.json()) as readonly {
 	source: string;
 	deployKind: string;
 }[];
-for (const id of ["hello-world", "todo-api"]) {
+for (const id of ["hello-world"]) {
 	const entries = catalog.filter((entry) => entry.id === id);
 	check(
 		`catalog: ${id} ships once as a browser app`,
@@ -1149,9 +1312,9 @@ if (STRIPPED) {
 
 		const run = page.locator("[data-run]");
 		const pickTarget = (id: string) =>
-			page.locator("[data-story]:visible [data-target=" + id + "]");
-		for (const id of ["todo", "hello", "agent", "workerd", "native", "nod"]) {
-			await page.goto(origin + "/HoBo/examples/?demo=" + id + "#" + id);
+			page.locator(`[data-story]:visible [data-target=${id}]`);
+		for (const id of ["nod", "hello", "agent", "workerd", "native"]) {
+			await page.goto(`${origin}/HoBo/examples/?demo=${id}#${id}`);
 			await page.locator(".guide-layout[aria-busy=false]").waitFor();
 			const verdicts = await page
 				.locator("[data-story]:visible [data-target]")
@@ -1162,7 +1325,7 @@ if (STRIPPED) {
 					),
 				);
 			check(
-				"guide: " + id + " routes to every ready target without a choice",
+				`guide: ${id} routes to every ready target without a choice`,
 				(await run.isEnabled()) &&
 					verdicts.join(",") ===
 						(id === "workerd"
@@ -1181,29 +1344,27 @@ if (STRIPPED) {
 						await page
 							.locator("[data-desktop-link]")
 							.evaluate((a) => (a as HTMLAnchorElement).href),
-					).hash ===
-						"#" + id,
+					).hash === `#${id}`,
 			);
 			await page.keyboard.press("Escape");
 			await pickTarget("cloudflare").click();
 			const dialog = page.locator("[data-destination]");
 			check(
-				"guide: " + id + " sets up Cloudflare from its target",
+				`guide: ${id} sets up Cloudflare from its target`,
 				(await dialog.locator("[data-live-link]").isVisible()) &&
 					new URL(
 						await dialog
 							.locator("[data-live-link]")
 							.evaluate((a) => (a as HTMLAnchorElement).href),
-					).hash ===
-						"#" + id,
+					).hash === `#${id}`,
 			);
 			await page.keyboard.press("Escape");
 		}
 		const node = (name: string) =>
-			page.locator("[data-story]:visible [data-node=" + name + "]:visible");
+			page.locator(`[data-story]:visible [data-node=${name}]:visible`);
 		async function swap(id: string) {
 			await node("source").click({ timeout: 5000 });
-			await page.locator("[data-pick=" + id + "]").click({ timeout: 5000 });
+			await page.locator(`[data-pick=${id}]`).click({ timeout: 5000 });
 		}
 		await page.setViewportSize({ width: 850, height: 900 });
 		check(
@@ -1213,23 +1374,21 @@ if (STRIPPED) {
 		);
 		await node("source").click();
 		check(
-			"guide: nine visible descriptions in one app picker",
-			(await page.locator(".catalog-copy span:visible").count()) === 9 &&
+			"guide: eight visible descriptions in one app picker",
+			(await page.locator(".catalog-copy span:visible").count()) === 8 &&
 				(await node("source").isVisible()),
 		);
 		await page.keyboard.press("Escape");
 		const editor = page.locator("[data-routing]");
 		const rule = (id: string) =>
-			editor
-				.locator('[name=rule][value="' + id + '"]')
-				.check({ timeout: 5000 });
+			editor.locator(`[name=rule][value="${id}"]`).check({ timeout: 5000 });
 		const amount = (value: string) =>
-			editor.locator('[data-amount="' + value + '"]').click({ timeout: 5000 });
+			editor.locator(`[data-amount="${value}"]`).click({ timeout: 5000 });
 		const apply = () =>
 			editor.locator("[type=submit]").click({ timeout: 5000 });
 		const plan = page.locator("[data-story]:visible [data-route-plan]");
 		const target = page.locator("[data-destination]");
-		await swap("todo");
+		await swap("nod");
 		await node("route").click();
 		await rule("private");
 		await page.keyboard.press("Escape");
@@ -1321,20 +1480,18 @@ if (STRIPPED) {
 			["agent", "[data-target=netlify]"],
 			["native", "[data-target=browser]"],
 			["nod", "[data-target=netlify]"],
-			["todo", "[data-target=browser]"],
+			["hello", "[data-target=browser]"],
 		]) {
 			await swap(id);
 			check(
-				"guide: source switches to " + id + " and its own destinations",
-				(await page
-					.locator("[data-story=" + id + "] " + selector)
-					.isVisible()) &&
+				`guide: source switches to ${id} and its own destinations`,
+				(await page.locator(`[data-story=${id}] ${selector}`).isVisible()) &&
 					(await node("route").isVisible()) &&
 					!(await page.locator("[data-preview]").isVisible()),
 			);
 		}
 		await page.setViewportSize({ width: 1280, height: 720 });
-		await swap("todo");
+		await swap("hello");
 		await run.click();
 		await settled(page);
 		check(
@@ -1345,10 +1502,10 @@ if (STRIPPED) {
 					.locator("[data-copies] a", { hasText: "Open site" })
 					.getAttribute("target")) === "_blank" &&
 				(await page.locator("[data-full-screen]").getAttribute("href")) ===
-					"/HoBo/examples/app/#todo",
+					"/HoBo/examples/app/#hello",
 		);
 		await shows(page, "app");
-		const routing = page.locator("[data-story=todo]");
+		const routing = page.locator("[data-story=hello]");
 		const preview = page.locator("[data-preview]");
 		check(
 			"guide: a finished deployment replaces routing with the app",
@@ -1372,22 +1529,16 @@ if (STRIPPED) {
 			(await routing.isHidden()) && (await preview.isVisible()),
 		);
 		const app = page.frameLocator("[data-preview] iframe");
-		const input = app.getByRole("textbox", { name: "New task" });
-		await input.fill("Try HoBo");
-		await input.press("Enter");
-		await app.getByText("Saved on this device").waitFor();
-		const task = app.getByRole("checkbox", { name: "Try HoBo" });
-		await task.press("Space");
+		const name = app.getByRole("textbox");
+		await name.fill("Ada");
+		await name.press("Enter");
+		const greeted = app.getByText("Hello, Ada!", { exact: true }).first();
+		await greeted.waitFor();
 		check(
-			"guide: keyboard focus follows the saved task",
-			await task.evaluate((box) => box.matches(":focus")),
-		);
-		check(
-			"guide: task added and completed in the running app",
-			await task.isChecked(),
+			"guide: the keyboard sends a greeting in the running app",
+			await greeted.isVisible(),
 		);
 
-		await app.getByText("Saved on this device").waitFor();
 		await page.reload();
 		await page.locator(".guide-layout[aria-busy=false]").waitFor();
 		check(
@@ -1396,11 +1547,8 @@ if (STRIPPED) {
 				"Live",
 		);
 		await run.click();
-		await task.waitFor();
-		check(
-			"guide: restored the checked item after a reload",
-			await task.isChecked(),
-		);
+		await name.waitFor();
+		check("guide: the app runs again after a reload", await name.isEditable());
 		await settled(page);
 		await backToRouting(page);
 		await swap("native");
@@ -1585,13 +1733,13 @@ if (STRIPPED) {
 					(native
 						? constantTimeEqual(
 								request.headers()["x-api-key"],
-								tag + "-example",
+								`${tag}-example`,
 							) &&
 							request.headers()["anthropic-dangerous-direct-browser-access"] ===
 								"true"
 						: constantTimeEqual(
 								request.headers().authorization,
-								"Bearer " + tag + "-example",
+								`Bearer ${tag}-example`,
 							));
 				await route.fulfill({
 					json: native
@@ -1607,19 +1755,19 @@ if (STRIPPED) {
 							},
 				});
 			});
-			const provider = page.locator("[data-provider=" + tag + "]");
+			const provider = page.locator(`[data-provider=${tag}]`);
 			await provider.click();
 			await page
-				.locator('[name=gateway-model][value="' + model + '"]')
+				.locator(`[name=gateway-model][value="${model}"]`)
 				.check({ timeout: 5000 });
-			await page.locator("#provider-secret").fill(tag + "-example");
+			await page.locator("#provider-secret").fill(`${tag}-example`);
 			await page.locator("[data-policy] [data-done]").click();
 			await run.click();
 			await page
 				.locator("[data-guide][data-state=done] [data-output]")
 				.waitFor({ timeout: 6000 });
 			check(
-				"guide: " + tag + " sends only the selected model and clears the key",
+				`guide: ${tag} sends only the selected model and clears the key`,
 				sent &&
 					((await page.locator("[data-output]").textContent()) ?? "").includes(
 						"Tokyo",
@@ -1664,7 +1812,7 @@ if (STRIPPED) {
 				);
 				await rule("preferred");
 				await apply();
-			} else await ci.locator('[data-limit="' + limit + '"]').click();
+			} else await ci.locator(`[data-limit="${limit}"]`).click();
 			check(
 				"guide: " +
 					limit +
@@ -1672,7 +1820,7 @@ if (STRIPPED) {
 					runner +
 					" without a dispatch",
 				(await ci
-					.locator("[data-quoted][data-target=" + runner + "]")
+					.locator(`[data-quoted][data-target=${runner}]`)
 					.isVisible()) &&
 					((await ci.locator("[data-winner]").textContent()) ?? "").includes(
 						"estimated",
@@ -1695,7 +1843,7 @@ if (STRIPPED) {
 		await run.click();
 		const form = new URLSearchParams((await registration).postData() ?? "");
 		const manifest = JSON.parse(form.get("manifest") ?? "{}");
-		const callback = origin + "/HoBo/examples/github/";
+		const callback = `${origin}/HoBo/examples/github/`;
 		check(
 			"guide: both GitHub steps return to the current site",
 			manifest.redirect_url === callback &&
@@ -1730,7 +1878,7 @@ if (STRIPPED) {
 		);
 		const keys = page.locator("[data-destination]");
 		for (const provider of providerList) {
-			await sandbox.locator("[data-target=" + provider + "]").click();
+			await sandbox.locator(`[data-target=${provider}]`).click();
 			check(
 				"guide: " +
 					provider +
@@ -1812,7 +1960,7 @@ if (STRIPPED) {
 				},
 			});
 		});
-		await limited.goto(origin + "/HoBo/examples/#native");
+		await limited.goto(`${origin}/HoBo/examples/#native`);
 		await limited.locator(".guide-layout[aria-busy=false]").waitFor();
 		const desktop = await limited
 			.locator("[data-pick]")
@@ -1821,8 +1969,7 @@ if (STRIPPED) {
 			);
 		check(
 			"guide: every app stays available when previews are unsupported",
-			desktop.join(",") ===
-				"todo,hello,ci,gateway,sandbox,agent,workerd,native,nod",
+			desktop.join(",") === "nod,hello,ci,gateway,sandbox,agent,workerd,native",
 			desktop.join(","),
 		);
 		check(
@@ -1842,9 +1989,9 @@ if (STRIPPED) {
 				desktop.length,
 		);
 		await limited.keyboard.press("Escape");
-		await limited.goto(origin + "/HoBo/examples/#todo");
+		await limited.goto(`${origin}/HoBo/examples/#nod`);
 		await limited.locator(".guide-layout[aria-busy=false]").waitFor();
-		await limited.locator("[data-story=todo] [data-node=source]").click();
+		await limited.locator("[data-story=nod] [data-node=source]").click();
 		await limited.locator("[data-pick=gateway]").click();
 		await limited.locator("[data-settings-open]").click();
 		await limited.locator("[name=models]").selectOption("device");
@@ -1864,6 +2011,8 @@ if (STRIPPED) {
 		await Promise.all([
 			verifyHosting(browser),
 			verifyNodPreview(browser),
+			verifyModelStep(browser, 390),
+			verifyModelStep(browser, 1440),
 			verifyDataPath(browser, 390),
 			verifyDataPath(browser, 1440),
 			verifyOwnModels(browser),

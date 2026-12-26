@@ -22,6 +22,11 @@ promotion id. Its initial request and generic ticks leave it pending;
 `tick(ctx, { promotionId, allowDriverOnly: true })` advances only the owning
 promotion, so a generic `tick` cannot bypass `AFTER_QUALIFIED` finalization.
 Reusing the key with a different `driverOnly` value fails idempotency reuse.
+A driver-only request replaces an older promotion only after its driver starts
+it, so a request that a stopped host records late cannot displace a newer plan.
+If the driver stops for good after applying, a newer driver-only promotion on
+that Camp waits for the old rollout to end, then supersedes it. An ordinary
+promotion keeps waiting.
 
 | # | Step (per Camp) | Port | Recorded as |
 |---|---|---|---|
@@ -73,20 +78,49 @@ retry with the same idempotency key; a release canary retries it until its wait
 budget ends. A drive that only waits writes nothing. If the claim store fails,
 the operation fails with the store's error, not as a held Camp.
 
-A held Trails migration is the one wait that needs a claim, because `run` may
-change data. After a hold the service waits 10 s before it claims the Camp and
-asks Trails again, then doubles the wait up to 640 s. The wait is kept in memory,
+A stopped Trails migration is the one wait that needs a claim, because `run` may
+change data. Trails either held the migration or could not run it, for example
+because a database dropped its connection (`trails-migration-error`). Both leave
+the promotion in progress. The service waits 10 s before it claims the Camp and
+asks Trails again, then doubles the wait up to 640 s. An attempt that could not
+run also counts as a step error in the metrics. A migration that failed and
+restored its snapshot (`trails-migration-failed`) ends the promotion.
+The wait is kept in memory,
 so a restarted worker asks once more. A tick for one `promotionId` asks at once,
 because its caller, such as a release canary, has its own deadline.
 
+An `expand` that cannot succeed until someone changes the setup also ends the
+promotion, as `trails-migration-refused` with the code of the cause:
+
+| Code | Cause |
+| --- | --- |
+| `42501` | A missing permission |
+| `28000`, `28P01` | The server rejected the role |
+| `3D000` | The database does not exist |
+| `55000` | The source does not run with `wal_level = logical` |
+| A code of the data engine | It refuses the schema, plan, record or options |
+
+Correct the cause, then promote again with a new idempotency key
+(`hobo cd promote … --idempotency-key <k>`). Without one, the same request returns
+the promotion that already ended. The migration resumes from its journal. Every
+other error is retried, because it may pass by itself. To stop a promotion that keeps retrying, promote another build to
+the Camp; it supersedes this one. A `contract` is always retried, because
+authority may already have moved.
+
 A claim whose lease lapsed, or whose rollback could not record its result,
-leaves the Camp in doubt. So does a rollback effect that fails without a result:
-zeroing the rollout, restoring the Rail binding or applying the Delta. A rollback
-that fails before those leaves the Camp as it was. The interrupted promotion resumes itself, because its
-effects can be repeated safely. An interrupted rollback does not, because
-repeating a rollback to the predecessor can restore the bad Set. Only a
-rollback naming `toSetId` or `expectedCurrentSetId` clears that doubt. It also
-clears the doubt of an interrupted promotion, as do:
+leaves the Camp in doubt. So does a rollback effect that fails without a
+result: zeroing the rollout, restoring the Rail binding or applying the Delta.
+A rollback that fails before those leaves the Camp as it was. The interrupted
+promotion resumes itself, because its effects can be repeated safely. An
+interrupted rollback does not resume by itself, because repeating a rollback to
+the predecessor can restore the bad Set. One that names `toSetId` can be sent
+again with its own key: it continues while the Camp is still in doubt about it
+and the Set has not changed since it started. Once another operation settles the
+Camp, that key stays refused. Any other rollback must name `toSetId` or
+`expectedCurrentSetId` to clear that doubt. A claim also lists every interrupted
+operation it took over, so the rollback that finally settles the Camp stops all
+of their promotions. A reviewed rollback also clears the doubt of an interrupted
+promotion, as do:
 
 - a newer promotion, if the interrupted one targets a Bindle and applied
   nothing on the Camp. The newer one supersedes it.
@@ -212,14 +246,19 @@ durable event store that preserves claim metadata and unique tokens.
 A claim whose result is unknown must be inspected and reconciled before new
 work. A crash, lost acknowledgement, denied operation after the execution
 claim, or result-append failure can leave such a claim even when no effect
-occurred. An unfinished legacy claim predating execution fencing is also
-refused; completed historical results are returned only when their binding
-can be matched. A changed current Set is refused for reconciliation. The
-rollback rechecks its base before preparing a Delta, and the desired-state
-port must atomically enforce that base through apply. The Camp's execution
-claim covers different rollback keys and concurrent promotions. External
-provider behavior and changes made outside this service require separate
-coordination.
+occurred. The exception is a rollback that names `toSetId`: while the Camp is
+in doubt about it and the Set it started from is still current, a retry with the
+same key records its own execution token and continues. The retry opens a new
+Delta on the same base and rejects the one left open, so the Set changes at most
+once.
+
+An unfinished legacy claim predating execution fencing is also refused;
+completed historical results are returned only when their binding can be
+matched. A changed current Set is refused for reconciliation. The rollback
+rechecks its base before preparing a Delta, and the desired-state port must
+atomically enforce that base through apply. The Camp's execution claim covers
+different rollback keys and concurrent promotions. External provider behavior
+and changes made outside this service require separate coordination.
 
 ## Parse, don't validate
 
@@ -305,7 +344,7 @@ A failing sink never fails a command.
 | `promotion-placement-unresolved` | The node uses a `placement` and no recorded decision resolves its Camps (or no placement reader is composed). | Decide the placement for the node first; compose `placed: placedCampsFrom({ fanout, placement })`. |
 | `lineage-unsatisfied` | The build is not available to the node (not qualified upstream or not soaked). | Promote it through the upstream node, wait for `required_soak_ms`, or record an expiring `build.Bypassed` hotfix for the Camp (`BuildLedger.approve`, governed `build.bypass`). |
 | `shadow-required` | A Rail is promoted to ENFORCE without a qualified INFORM node upstream. | Bind it in INFORM first and let posture verification qualify it. |
-| `promotion-superseded` | Newer builds were queued for the Camp before this one applied. | Nothing; the newest proceeds. |
+| `promotion-superseded` | Newer builds were queued for the Camp before this one applied, or its driver stopped and a newer driver-only promotion replaced it. | Nothing; the newest proceeds. |
 | State `AWAITING_WINDOW` (`window-closed`) | A freeze is active; nothing applies (I17). | Wait for the window, or record a governed `window.Overridden`. |
 | State `AWAITING_APPROVAL` | A proposal, a `require-approval` gate effect, or `approval_required`. | Decide it with `hobo cd approve <promotion-id>` or `hobo cd reject <promotion-id> --reason <text>` (`hobo cd status` lists it; a human or granted principal), answer the A2H handoff, or the webhook approver's callback. Unanswered requests expire after 24 h. |
 | `promotion-gate-denied` | The gate denied; the following reasons name the gate (`policy`, `contracts`, `residency`, `trust`, `posture`). | Fix each named cause; for `unknown-running-versions` rebuild the Camp's running-contract snapshot. |
@@ -318,7 +357,7 @@ A failing sink never fails a command.
 | `promotion-trails-unavailable` | The build names a migration but no Trails sequencer is composed. | Compose `createTrailsMigrations` (WP18 does this in `hobo serve cd`). |
 | `promotion-delta-refused` / `delta-overlap` | Another Delta is open for the Camp. | Find it with `DesiredStateReader`; a promotion that died mid-flight is resumed by `tick`. The next operation on the Camp rejects a Delta that an interrupted one abandoned. |
 | `promotion-camp-held` | A promotion, rollback or preview teardown holds the Camp. | Retry the rollback with the same idempotency key once it finishes. A promotion waits for a later tick by itself. |
-| `promotion-journal-conflict` saying an operation was interrupted | A worker stopped or lost a result, so what it changed is unknown. | `tick` resumes an interrupted promotion once its claim lapses. It skips a driver-only promotion such as a release canary: rerun its driver, or promote a newer build if it applied nothing, or roll back with `--to <set-id>`. After an interrupted rollback, inspect the Camp's current Set, then run `hobo cd rollback` with a new idempotency key and `--to <set-id>` naming the Set you want. `hobo cd fanout rollback <id>` does this for a fan-out. An expired preview is torn down without it. |
+| `promotion-journal-conflict` saying an operation was interrupted | A worker stopped or lost a result, so what it changed is unknown. | `tick` resumes an interrupted promotion once its claim lapses. It skips a driver-only promotion such as a release canary: rerun its driver, or promote a newer build if it applied nothing, or roll back with `--to <set-id>`. For a reviewed release, the release view names the Set to use. If the interrupted rollback named `--to <set-id>`, no later operation settled on the Camp and its current Set has not changed, run it again with the same idempotency key. After an interrupted rollback, inspect the Camp's current Set, then run `hobo cd rollback` with a new idempotency key and `--to <set-id>` naming the Set you want. `hobo cd fanout rollback <id>` does this for a fan-out. An expired preview is torn down without it. |
 | `hobo.cd.promotion.contended` rising | Drivers keep finding a Camp claimed (`held`), interrupted (`in-doubt`) or taken over (`lost`). | For `in-doubt`, find the interrupted rollback on the Camp and reconcile it as above. |
 | `hobo.cd.promotion.step_error` rising | A port is throwing (transient). | Check the named dependency (orchestrator, verification, approval endpoint); promotions resume on recovery. |
 | `approval-signature-invalid` (401 on the callback) | The callback token was not signed with the configured secret. | Check the approver uses the token it received; rotate the secret ref if leaked (old tokens then fail closed). |
@@ -440,8 +479,8 @@ The service checks lineage, traffic capability and suite availability
 before admission. For each target Camp it asks `VerifyPort.supports` about
 every external verification suite and SUITE hook. The query must have no side
 effects. A `false` answer refuses the promotion before any write. If the query
-fails, the request throws without writing and the caller retries it. A runner
-that does not implement `supports` is admitted and fails when the suite runs.
+fails, the request throws without writing and the caller retries it. Every
+runner must implement `supports`.
 The driver requires a verified healthy predecessor at the target.
 The route observer must independently attest the active Set and digest,
 measurement time and consecutive healthy samples. Return no evidence when

@@ -11,15 +11,19 @@ import {
 	type ParsedRunnerOrder,
 	type RouteFacts,
 	RUNNER_RETRY_TARGETS,
+	type RunnerListPrice,
 	RunnerOrderSchema,
 	RunnerRouteDecisionSchema,
 	type RunnerRouteRequest,
 	RunnerRouteRequestSchema,
 	relayInputLabels,
+	runnerListPrice,
 } from "@hobo/ci-core";
 import { parseCiRunnerOrder } from "@hobo/ci-gh-actions/cli-serve";
 import type { createCiRelayClient } from "@hobo/ci-gh-actions/client";
+import { hostedListRate } from "@hobo/ci-gh-actions/runner-financial-catalog";
 import {
+	githubRunnerCatalog,
 	HOSTED_RUNNER_PROVIDERS,
 	RUNNER_STEP_KEYS,
 } from "@hobo/ci-gh-actions/runner-order-catalog";
@@ -317,6 +321,15 @@ export async function runCiRoute(input: {
 				: total,
 		0,
 	);
+	const listPrice: RunnerListPrice =
+		decision.runner === ""
+			? { status: "unknown", reason: "no runner can take the job" }
+			: runnerListPrice(
+					githubRunnerCatalog,
+					decision.step,
+					decision.runner,
+					hostedListRate,
+				);
 	const receipt = {
 		mode: "preview",
 		capacity: {
@@ -328,6 +341,7 @@ export async function runCiRoute(input: {
 			usedMinutes: facts.minutes?.usedMinutes ?? null,
 			monthlySpendUsd: Object.fromEntries(facts.spendUsd),
 		},
+		listPrice,
 		jobsStarted: 0,
 		reservationsCreated: 0,
 		reconciliation: "unknown",
@@ -342,6 +356,7 @@ export async function runCiRoute(input: {
 		`Preview capacity: ${receipt.capacity.reportedMachineSlots ?? "unknown"} reported machine slots; fleet taking: ${receipt.capacity.fleetTaking ?? "unknown"}.`,
 		`Included minutes: ${receipt.quotedUsage.usedMinutes ?? "unknown"} used of ${receipt.quotedUsage.includedMinutes ?? "unknown"}.`,
 		`Reported monthly spend (USD): ${[...facts.spendUsd].map(([provider, amount]) => `${provider} ${amount}`).join(", ") || "unknown"}.`,
+		`List price: ${listPrice.status === "unknown" ? `unknown: ${listPrice.reason}` : `$${listPrice.usdPerMinute} a minute on ${listPrice.provider}, ${listPrice.status === "modeled" ? "modeled by HoBo, not a price the vendor prints" : "the vendor's list price"}`}.`,
 		"Preview started zero jobs and created zero reservations. Actual job charge and reconciliation are unknown.",
 	];
 	if (decision.skipped.length > 0)

@@ -1,12 +1,5 @@
 import type { JsonValue } from "../../json-inspect.js";
-export const apps = [
-	"todo",
-	"hello",
-	"agent",
-	"workerd",
-	"native",
-	"nod",
-] as const;
+export const apps = ["nod", "hello", "agent", "workerd", "native"] as const;
 export type App = (typeof apps)[number];
 export type Relay = "gateway" | "sandbox";
 export type Workload = App | Relay;
@@ -14,13 +7,12 @@ export function isApp(value: JsonValue | undefined): value is App {
 	return apps.some((app) => app === value);
 }
 export function hasList(kind: string) {
-	return kind === "agent" || kind === "todo";
+	return kind === "agent";
 }
 export function staticSite(kind: Workload) {
 	return isApp(kind) && kind !== "workerd";
 }
 export const appNames = {
-	todo: "To-do list",
 	hello: "Welcome page",
 	agent: "Packing assistant",
 	workerd: "Seat booking",

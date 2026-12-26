@@ -2,20 +2,26 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { githubAllowance } from "#hobo/ci-core/stranded-sweep";
 import {
 	type Plan,
 	REFRESHED_MERGE_GROUP,
 	runsPullRequestLanes,
 } from "./ci-lanes.mts";
+import { allowanceNotice, MAX_COUNTED_RUNS } from "./github-allowance.mts";
+import { LANE_FORECAST_TITLE, laneForecastMessage } from "./lane-forecast.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
+	chooseFabricPlan,
 	distributionCost,
 	dockerRuns,
 	independentPricingGroups,
-	keepsSplit,
+	laneForecast,
+	type PlannerTiming,
 	partQueueSeconds,
 	receiptBinding,
 	scopeLanes,
+	speedForecastSeconds,
 	validateReceipt,
 	validationGroups,
 	validationPart,
@@ -229,7 +235,7 @@ export function checkpointScope(
 		: "";
 }
 
-async function plannerQueueSeconds(): Promise<number | undefined> {
+export async function plannerTiming(): Promise<PlannerTiming | undefined> {
 	const {
 		GITHUB_TOKEN: token,
 		GITHUB_API_URL: api,
@@ -251,6 +257,8 @@ async function plannerQueueSeconds(): Promise<number | undefined> {
 				signal: AbortSignal.timeout(5000),
 			},
 		);
+		const allowance = githubAllowance(response.headers);
+		if (allowance) console.log(allowanceNotice("fabric-planner", allowance));
 		if (!response.ok) return undefined;
 		const { jobs } = (await response.json()) as {
 			jobs?: {
@@ -264,9 +272,18 @@ async function plannerQueueSeconds(): Promise<number | undefined> {
 			(entry) => entry.runner_name === runner && entry.status === "in_progress",
 		);
 		if (!job?.created_at || !job.started_at) return undefined;
-		const seconds =
+		const queueSeconds =
 			(Date.parse(job.started_at) - Date.parse(job.created_at)) / 1000;
-		return Number.isFinite(seconds) ? Math.max(0, seconds) : undefined;
+		const runCreated = Math.min(
+			...(jobs ?? []).map((entry) => Date.parse(entry.created_at ?? "")),
+		);
+		const elapsedSeconds = Math.round((Date.now() - runCreated) / 1000);
+		return Number.isFinite(queueSeconds) && Number.isFinite(elapsedSeconds)
+			? {
+					queueSeconds: Math.max(0, queueSeconds),
+					elapsedSeconds: Math.max(0, elapsedSeconds),
+				}
+			: undefined;
 	} catch {
 		return undefined;
 	}
@@ -307,8 +324,6 @@ export async function activeMergeGroups(): Promise<number | undefined> {
 	}
 }
 
-const ACTIVE_RUN_LIMIT = 40;
-
 export async function activeJobs(): Promise<number | undefined> {
 	const {
 		GITHUB_TOKEN: token,
@@ -334,7 +349,7 @@ export async function activeJobs(): Promise<number | undefined> {
 		const pages = await Promise.all(
 			["queued", "in_progress"].map((status) =>
 				read<{ total_count: number; workflow_runs: { id: number }[] }>(
-					`?status=${status}&per_page=${ACTIVE_RUN_LIMIT}`,
+					`?status=${status}&per_page=${MAX_COUNTED_RUNS}`,
 				),
 			),
 		);
@@ -343,12 +358,12 @@ export async function activeJobs(): Promise<number | undefined> {
 				sum + Math.max(0, page.total_count - page.workflow_runs.length),
 			0,
 		);
-		if (pages.some((page) => page.workflow_runs.length >= ACTIVE_RUN_LIMIT))
+		if (pages.some((page) => page.workflow_runs.length >= MAX_COUNTED_RUNS))
 			return undefined;
 		const runs = new Set(
 			pages.flatMap((page) => page.workflow_runs.map((run) => run.id)),
 		);
-		if (runs.size > ACTIVE_RUN_LIMIT) return undefined;
+		if (runs.size > MAX_COUNTED_RUNS) return undefined;
 		const jobs = await Promise.all(
 			[...runs].map((id) =>
 				read<{ total_count: number; jobs: { status: string }[] }>(
@@ -387,9 +402,9 @@ async function distribute(): Promise<void> {
 			process.env.PR_HEAD_REPO_FULL_NAME === process.env.GITHUB_REPOSITORY &&
 			independentPricingGroups(planned),
 	);
-	const [queued, mergeGroups] = planned.length
+	const [timing, mergeGroups] = planned.length
 		? await Promise.all([
-				plannerQueueSeconds(),
+				plannerTiming(),
 				event === "pull_request" ? activeMergeGroups() : 0,
 			])
 		: [undefined, 0];
@@ -398,20 +413,38 @@ async function distribute(): Promise<void> {
 		activeJobs: jobs,
 		groups: planned.length,
 	});
-	const groups =
-		!yields && keepsSplit(shared, planned, workerEvidence, queued)
-			? planned
-			: [];
+	const queued = timing?.queueSeconds;
+	const { wholeWorkspace } = selected;
+	const { split, deadline } = chooseFabricPlan({
+		event,
+		yields,
+		planned: shared,
+		groups: planned,
+		docker,
+		wholeWorkspace,
+		workerEvidence,
+		timing,
+	});
+	const groups = split ? planned : [];
 	if (planned.length) {
 		const estimate = distributionCost(
 			shared,
 			planned,
 			workerEvidence,
 			partQueueSeconds(queued ?? 0),
+			speedForecastSeconds(wholeWorkspace),
 		);
 		console.log(
-			`Fabric distribution forecast: ${planned.length} runners, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}, jobs queued or running=${mergeGroups ? (jobs ?? "unknown") : "not read"}; ${groups.length ? "splitting" : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
+			`Fabric distribution forecast: ${planned.length} runners, ${wholeWorkspace ? "whole workspace" : "scoped"} plan, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}, jobs queued or running=${mergeGroups ? (jobs ?? "unknown") : "not read"}; ${groups.length ? "splitting" : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
 		);
+		if (deadline)
+			console.log(
+				`Merge queue deadline: ${timing?.elapsedSeconds}s already spent; with Docker lanes and slow runners this runner finishes at ${deadline.local}s and ${planned.length} runners at ${deadline.distributed}s, against a limit of ${deadline.limit}s`,
+			);
+		if (deadline && !deadline.fits)
+			console.log(
+				`::warning title=merge group may miss the queue deadline::Neither plan is forecast to finish within ${deadline.limit}s of the run's start (one runner ${deadline.local}s, ${planned.length} runners ${deadline.distributed}s). Chose the faster: ${deadline.split ? "splitting" : "one runner"}.`,
+			);
 	}
 	if (workerEvidence && groups.length)
 		appendFileSync(process.env.GITHUB_OUTPUT, "worker-evidence=true\n");
@@ -531,9 +564,10 @@ function verify(): void {
 			: "";
 	const execution = performance.now();
 	runLanes(lanes, flags);
-	console.log(
-		`PR impact gate lane execution: ${Math.round((performance.now() - execution) / 1000)}s`,
-	);
+	const executed = Math.round((performance.now() - execution) / 1000);
+	console.log(`PR impact gate lane execution: ${executed}s`);
+	if (event === "merge_group")
+		reportLaneForecast(lanes.split(","), selected.wholeWorkspace, executed);
 	if (index) {
 		const dir = join(process.env.RUNNER_TEMP ?? "/tmp", "hobo-lanes");
 		const results = validateReceipt(
@@ -569,6 +603,22 @@ function verify(): void {
 						: [],
 				results,
 			}),
+		);
+	}
+}
+
+function reportLaneForecast(
+	lanes: readonly string[],
+	wholeWorkspace: boolean,
+	executed: number,
+): void {
+	try {
+		console.log(
+			`::notice title=${LANE_FORECAST_TITLE}::${laneForecastMessage(laneForecast(lanes, wholeWorkspace, executed))}`,
+		);
+	} catch (error) {
+		console.log(
+			`::warning title=${LANE_FORECAST_TITLE} unavailable::${error instanceof Error ? error.message : String(error)}`,
 		);
 	}
 }

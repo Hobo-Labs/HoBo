@@ -1,6 +1,6 @@
 {
-  "supported": 24,
-  "total": 24,
+  "supported": 27,
+  "total": 27,
   "definitions": [
     {
       "name": "ControlApiError",
@@ -66,6 +66,24 @@
       "name": "CdTimelineEntry",
       "file": "control_api.cue",
       "line": 67,
+      "supported": true
+    },
+    {
+      "name": "ApplicationInstallText",
+      "file": "control_api.cue",
+      "line": 74,
+      "supported": true
+    },
+    {
+      "name": "ApplicationInstallStep",
+      "file": "control_api.cue",
+      "line": 76,
+      "supported": true
+    },
+    {
+      "name": "ApplicationInstallation",
+      "file": "control_api.cue",
+      "line": 81,
       "supported": true
     },
     {

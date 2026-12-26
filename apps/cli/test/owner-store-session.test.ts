@@ -139,6 +139,86 @@ describe("owner store session", () => {
 		await sessions.close();
 	});
 
+	it("returns nothing from a session that was replaced during any step of an operation", async () => {
+		const binding = {
+			kind: "bitwarden-oidc",
+			endpoint: "https://projection.example.test",
+			vercelTeamId: "team_hobo",
+			vercelTeamSlug: "hobo-labs",
+			vercelProjectId: "prj_relay",
+			vercelProjectName: "hobo-ci",
+			environment: "production",
+		} as const;
+		type Entries = ReturnType<
+			ReturnType<typeof createOwnerStoreSessions>["entries"]
+		>;
+		type Sessions = ReturnType<typeof createOwnerStoreSessions>;
+		const operations = {
+			read: (entries: Entries) => entries.read("HOSTINGER_API_TOKEN"),
+			"read binding": (entries: Entries) =>
+				entries.read(SECRET_STORE_BINDING_ENTRY),
+			write: (entries: Entries) =>
+				entries.write("HOSTINGER_API_TOKEN", HOSTINGER_TOKEN),
+			relay: async (entries: Entries) => entries.readBitwardenRelay?.(),
+			pin: async (entries: Entries) =>
+				entries.pinBitwardenDeployment?.(binding, "dpl_staged", "stage"),
+			resolve: (_entries: Entries, sessions: Sessions) =>
+				sessions
+					.credentials(CWD, "ci")
+					.resolve("owner://HOSTINGER_API_TOKEN", { tenant: "t" } as never),
+		};
+		for (const [name, operate] of Object.entries(operations)) {
+			let steps = 0;
+			let replaceAt = 0;
+			const pins: string[] = [];
+			const stored = await storeHolding({
+				HOSTINGER_API_TOKEN: HOSTINGER_TOKEN,
+			});
+			const step = () => {
+				steps += 1;
+				if (steps === replaceAt) sessions.invalidate?.(CWD, "ci");
+			};
+			const port: SecretsPort = {
+				...stored,
+				async access(entry) {
+					step();
+					return stored.access(entry);
+				},
+				async put(entry, value) {
+					step();
+					return stored.put(entry, value);
+				},
+			};
+			const sessions = createOwnerStoreSessions({
+				signIn: signedIn(
+					ownerStoreFor({ chosen: true, id: "bitwarden", port }),
+				),
+				bitwardenBinding: { cwd: CWD, binding },
+				async pinBitwardenDeployment(_binding, _id, phase, read) {
+					pins.push(phase);
+					step();
+					if (phase !== "revoke") await read();
+				},
+			});
+			await sessions.establish(CWD, "ci");
+			await operate(sessions.entries(CWD, "ci"), sessions);
+			const total = steps;
+			expect(total, name).toBeGreaterThan(0);
+			for (replaceAt = 1; replaceAt <= total; replaceAt += 1) {
+				await sessions.establish(CWD, "ci");
+				const entries = sessions.entries(CWD, "ci");
+				steps = 0;
+				pins.length = 0;
+				await expect(
+					operate(entries, sessions),
+					`${name} at step ${replaceAt} of ${total}`,
+				).rejects.toBeInstanceOf(OwnerCredentialUnavailable);
+			}
+			if (name === "pin") expect(pins).toEqual(["stage", "revoke"]);
+			await sessions.close();
+		}
+	});
+
 	it("opens the requested CI or CD family folder during owner sign-in", async () => {
 		const folders: string[] = [];
 		const port = await storeHolding({});
@@ -459,6 +539,22 @@ describe("owner store session", () => {
 			code: "HOBO_OWNER_SIGN_IN",
 		});
 
+		const unanswered = createOwnerStoreSessions({
+			signIn: signedIn({
+				...ownerStoreFor({ chosen: true }),
+				unopened: {
+					message: `Infisical refused the sign-in for ${PRIVATE_PROJECT}.`,
+					remediation: [],
+				},
+			}),
+		});
+		expect(await unanswered.establish(CWD)).toEqual({
+			status: "sign-in-needed",
+			store: "Infisical",
+			code: "HOBO_OWNER_SIGN_IN",
+			reason: "Infisical refused the sign-in for <id>.",
+		});
+
 		const thrown = createOwnerStoreSessions({
 			signIn: async () => {
 				throw new Error(`cannot reach ${PRIVATE_PROJECT}`);
@@ -589,6 +685,34 @@ describe("owner store session", () => {
 		await expect(entries.read("not a name")).rejects.toBeInstanceOf(
 			OwnerCredentialUnavailable,
 		);
+	});
+
+	it("looks up an entry without taking an unreadable store for a missing one", async () => {
+		const port = await storeHolding({ SAVED_ENTRY: "synthetic" });
+		let readable = true;
+		const sessions = createOwnerStoreSessions({
+			signIn: signedIn(
+				ownerStoreFor({
+					chosen: true,
+					port: {
+						...port,
+						access: (name) =>
+							readable
+								? port.access(name)
+								: Promise.reject(new Error("synthetic outage")),
+					},
+				}),
+			),
+		});
+		await sessions.establish(CWD);
+		const { lookup } = sessions.entries(CWD);
+		expect(await lookup?.("SAVED_ENTRY")).toBe("synthetic");
+		expect(await lookup?.("OTHER_ENTRY")).toBeUndefined();
+		readable = false;
+		await expect(lookup?.("SAVED_ENTRY")).rejects.toThrow(
+			OwnerCredentialUnavailable,
+		);
+		await sessions.close();
 	});
 
 	it("gives Hostinger's resolvers the owner's token through the session, only in the request header", async () => {

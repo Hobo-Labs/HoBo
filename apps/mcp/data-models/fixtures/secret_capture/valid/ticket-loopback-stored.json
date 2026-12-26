@@ -5,6 +5,5 @@
 	"channel": "loopback-page",
 	"state": "stored",
 	"openedAt": "2026-11-12T10:00:00Z",
-	"expiresAt": "2026-11-12T10:10:00Z",
-	"url": "http://127.0.0.1:43123/capture/cap_DDDDDDDDDDDDDDDDDDDDDD"
+	"expiresAt": "2026-11-12T10:10:00Z"
 }
