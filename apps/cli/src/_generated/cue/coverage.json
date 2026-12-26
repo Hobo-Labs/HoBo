@@ -1,6 +1,6 @@
 {
-  "supported": 97,
-  "total": 106,
+  "supported": 98,
+  "total": 107,
   "definitions": [
     {
       "name": "Id",
@@ -427,9 +427,15 @@
       "supported": true
     },
     {
-      "name": "LocalDeploymentLifecycleEvent",
+      "name": "LocalInstallationEvent",
       "file": "composition.cue",
       "line": 62,
+      "supported": true
+    },
+    {
+      "name": "LocalDeploymentLifecycleEvent",
+      "file": "composition.cue",
+      "line": 67,
       "supported": true
     },
     {

@@ -10,10 +10,12 @@ import {
 	type DurableCommitRequest,
 	type DurableCommitResult,
 	type DurableEventStore,
+	EVENTSTORE_LIMITS,
 	type EventEnvelope,
 	type EventInput,
 	type EventPosition,
 	type JsonObject,
+	journalPage,
 	OptimisticSequenceConflictError,
 	type PositionedEvent,
 	type PrincipalRef,
@@ -172,28 +174,11 @@ export class MemoryEventStore implements DurableEventStore {
 			if (event.seq > fromSeq) yield event;
 	}
 
-	async *readAll(options: ReadAllOptions = {}): AsyncIterable<PositionedEvent> {
-		let yielded = 0;
-		const snapshot = this.all.slice();
-		for (const entry of snapshot) {
-			if (options.after !== undefined && entry.position <= options.after)
-				continue;
-			if (options.tenant !== undefined && entry.event.tenant !== options.tenant)
-				continue;
-			if (
-				options.filter?.type !== undefined &&
-				entry.event.type !== options.filter.type
-			)
-				continue;
-			if (
-				options.filter?.streamId !== undefined &&
-				entry.event.streamId !== options.filter.streamId
-			)
-				continue;
-			if (options.limit !== undefined && yielded >= options.limit) return;
-			yielded += 1;
-			yield entry;
-		}
+	readAll(options?: ReadAllOptions) {
+		return journalPage(this.all.slice(), {
+			...options,
+			limit: options?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+		});
 	}
 
 	getStreamHead(streamId: string): StreamHead | undefined {

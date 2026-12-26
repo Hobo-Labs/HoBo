@@ -1,4 +1,4 @@
-import type { EventEnvelope, EventPosition, ReadAllOptions } from "@hobo/core";
+import type { EventEnvelope, EventPosition, JournalQuery } from "@hobo/core";
 import { type CdEventStore, readJournal } from "../journal.js";
 
 export type Fold = (event: EventEnvelope, position: EventPosition) => void;
@@ -29,7 +29,7 @@ export class CatchUpProjection {
 		for (const type of Object.keys(this.folds).sort()) {
 			const after = this.cursors.get(type);
 			let last = after;
-			const options: ReadAllOptions =
+			const options: JournalQuery =
 				after === undefined
 					? { filter: { type }, tenant: this.tenant }
 					: { filter: { type }, tenant: this.tenant, after };

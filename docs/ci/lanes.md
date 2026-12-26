@@ -937,12 +937,14 @@ there is no manager. macOS and Windows have no lane.
 See [native service supervisors](../reference/live-provider-matrix.md#native-service-supervisors).
 
 [`coverage-nightly.yml`](../../.github/workflows/coverage-nightly.yml) runs `pnpm run test:coverage` every day at
-01:37 UTC and on dispatch. Eight shards each measure one eighth of the test files, two at a time, because the hosted
+01:37 UTC and on dispatch. Twelve shards each measure one twelfth of the test files, two at a time, because the hosted
 runners are shared with the merge queue. A last job merges their reports and checks every coverage floor. The merge runs
 with `--silent` so replayed blob output does not overflow the hosted log before thresholds are checked. It fails when
 a report is missing. `vitest.coverage.config.ts` excludes `**/test/live-*.test.ts` (credential-gated live lanes), so
 stand-in provider conformance suites must use another basename, for example
-`anonymous-site-live-conformance.test.ts` in `@hobo/cloud-netlify`. In a local run on four CPUs (24 December 2026) a shard took 281 to 340 seconds and the merge 104. It asks for GitHub-hosted machines, because the floors count tests that start PostgreSQL in Docker.
+`anonymous-site-live-conformance.test.ts` in `@hobo/cloud-netlify`. With eight shards the slowest
+took 573 seconds on a hosted runner (25 December 2026), over the 480-second lane limit; the merge took 88 to 101. It asks
+for GitHub-hosted machines, because the floors count tests that start PostgreSQL in Docker.
 Signal V2 is raised when a run fails or three days pass without a pass
 ([nightly checks](health-monitor.md#nightly-checks)). No pull request checks coverage: some floors count
 tests in other packages, so measuring only the changed package would fail wrongly. `apps/cli` alone reached 86.64% of

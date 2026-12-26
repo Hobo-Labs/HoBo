@@ -473,6 +473,23 @@ Nod was unavailable at most, how many backups are kept, when the next is due,
 the last copy, and the last failed backup and copy. A result that HoBo did not
 see is `unknown`.
 
+The page of `hobo serve control` shows the last result too. One alert opens when
+the last recorded backup failed, and closes when the next one completes.
+**Completed** there means that the backup was read back and checked. A tested
+restore has its own time, in the installation that you restored to.
+
+Some problems raise no alert, so also check the time of the last completed
+backup:
+
+- a command that stops before it opens the backups, for example without a
+  sign-in or without the key of earlier backups
+- a backup cut off by a crash or power loss, or a failure that a full disk kept
+  HoBo from recording
+- less than about 10 MB free in the temporary folder, which the page needs to
+  read the result
+- a schedule that no longer runs
+- a failed other copy, which only `backup report` shows
+
 `Last verified restore` stays `unknown` until a restore is tested. A checked
 backup is complete and unaltered, but that does not prove that Nod starts from
 it. [Restore a backup](#restore-nod-from-a-backup) to find out.

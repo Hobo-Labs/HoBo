@@ -9,7 +9,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { removeProjectResources } from "../src/local-container-engine.js";
 import { openLocalContainerMaintenance } from "../src/local-container-maintenance.js";
@@ -150,7 +150,10 @@ it("restores the saved keys, renews access and lets only the newest copy start",
 	expect(await original.start()).toEqual(saved);
 
 	const first = await installation("first");
+	const setup = first.marker.replace(/restoring$/u, "setup.json");
+	await writeFile(setup, '["data"]');
 	await restore(first, original);
+	expect(await first.files()).not.toContain(basename(setup));
 	const started = await first.start();
 	expect(started.VAULT).toBe(saved.VAULT);
 	expect(started.ACCESS).toMatch(/^[0-9a-f]{64}$/u);
