@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Issue tracker</title>
+		<style>
+			:root { color-scheme: light dark; font: 1rem/1.5 system-ui, sans-serif; }
+			body { margin: 0 auto; max-width: 44rem; padding: 1.5rem 1rem; }
+			form:not([hidden]), li > div { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+			label { display: grid; gap: 0.25rem; }
+			input, button { font: inherit; min-height: 2.75rem; padding: 0.25rem 0.75rem; box-sizing: border-box; max-width: 100%; }
+			ul { list-style: none; padding: 0; }
+			li { border-top: 1px solid; padding: 1rem 0; }
+			[data-problem] { font-weight: 600; }
+		</style>
+	</head>
+	<body>
+		<h1>Issue tracker</h1>
+		<p>Runs on a Supabase stack on this computer. Use made-up details only.</p>
+		<p role="alert" data-problem></p>
+		<form data-sign-in hidden>
+			<label>Email <input name="email" type="email" autocomplete="username" required /></label>
+			<label>Password <input name="password" type="password" autocomplete="current-password" minlength="12" required /></label>
+			<button type="submit" name="action" value="sign-in">Sign in</button>
+			<button type="submit" name="action" value="sign-up">Create account</button>
+		</form>
+		<main data-tracker hidden>
+			<p>Signed in as <strong data-account></strong>. <span role="status" data-live></span></p>
+			<button type="button" data-sign-out>Sign out</button>
+			<h2>Issues</h2>
+			<form data-create>
+				<label>New issue <input name="title" maxlength="200" /></label>
+				<button type="submit">Add issue</button>
+			</form>
+			<p data-empty>No issues yet.</p>
+			<ul data-issues></ul>
+		</main>
+		<template>
+			<li>
+				<div>
+					<label>Title <input name="title" maxlength="200" /></label>
+					<button type="button" data-rename>Save title</button>
+					<button type="button" data-toggle></button>
+				</div>
+				<p>Status: <strong data-status></strong></p>
+				<div>
+					<label>Attach a file (up to 1 MB) <input name="file" type="file" /></label>
+					<button type="button" data-download hidden></button>
+				</div>
+			</li>
+		</template>
+		<script type="module" src="/page.js"></script>
+	</body>
+</html>

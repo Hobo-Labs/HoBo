@@ -166,8 +166,11 @@ export function natsWire(
 						return wireMessages(messages);
 					},
 					async close() {
-						await stop();
-						await opened.remove();
+						try {
+							await stop();
+						} finally {
+							await opened.remove();
+						}
 					},
 				};
 			},

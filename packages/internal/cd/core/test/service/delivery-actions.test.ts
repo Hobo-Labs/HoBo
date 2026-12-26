@@ -225,7 +225,11 @@ describe("delivery actions", () => {
 		expect(value(await send(again))).toMatchObject({ status: "applied", id });
 	});
 
-	it.each(["verification-still-running", "verification-suite-unsupported"])(
+	it.each([
+		"verification-still-running",
+		"verification-suite-unsupported",
+		PROMOTION_REASON.contractUncertain,
+	])(
 		"keeps an approved proposal open when it cannot run yet: %s",
 		async (cause) => {
 			const { h, actions, refusals, reruns } = world();

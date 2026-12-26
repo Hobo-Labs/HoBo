@@ -434,15 +434,15 @@ Write a module that returns `ConsolePage` records and pass them in `pages`:
 ```ts
 import { type ConsolePage, ConsoleRefusal, markup } from "@hobo/ui-control-api";
 
-export const auditPages = (audit: AuditReader): ConsolePage[] => [
+export const notePages = (notes: NoteReader): ConsolePage[] => [
 	{
-		path: "/console/audit",
-		navigation: "Audit",
-		async get({ session, query, form }) {
-			const events = await audit.list(session, query.get("actor") ?? "");
+		path: "/console/notes",
+		navigation: "Notes",
+		async get({ session, query }) {
+			const found = await notes.list(session, query.get("text") ?? "");
 			return {
-				title: "Audit",
-				body: markup`<ul class="list">${events.map(({ type }) => markup`<li>${type}</li>`)}</ul>`,
+				title: "Notes",
+				body: markup`<ul class="list">${found.map(({ text }) => markup`<li>${text}</li>`)}</ul>`,
 			};
 		},
 	},
@@ -484,6 +484,25 @@ The pages also cover members, at `/console/organizations/:organization/members`.
 
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
 
+### Project pages
+
+`projectPages({ organizations, projects })` from `@hobo/ui-control-api/console-pages` returns the pages that create, rename, configure, archive, restore and delete projects. Both functions take the session, and must return what that session's tenant and person may use:
+
+```ts
+import { openProjectHost } from "@hobo/control-plane/projects";
+import { projectPages } from "@hobo/ui-control-api/console-pages";
+
+const host = openProjectHost({ store, newId: randomUUID, deployments, report });
+const pages = projectPages({
+	organizations: openMemberOrganizations,
+	projects: (session) => host.as(session),
+});
+```
+
+Owners and operators change settings and archive projects. Only an owner can delete one, and only the account that holds the deployment. Archiving hides a project and does not stop its deployment.
+
+The deletion page lists the recorded resources, asks for a recovery statement for each one that holds data, and asks for the project ID. If the resources change before the owner confirms, nothing is deleted and the owner reviews them again. The settings form refuses in the same way when somebody else changed the settings first. The project's page then shows one of four states: deleting, stopped midway, failed with its reason and what remains, or deleted with what was destroyed. Reload the page to see a change. Await `host.idle()` before you close the store.
+
 ### Admin pages
 
 `adminPages(options)` returns the pages on which the operator of the control plane looks after all tenants. They are read-only.
@@ -509,6 +528,29 @@ A person is an operator when `signIn.directory` places them in `operatorTenant` 
 | `/console/admin/tenant?id=<tenant>` | Whether the tenant is open, its deployments and releases, its limits, and how many organizations, workspaces, projects and members it has. |
 
 The pages say what the records support. Without a first reading they show no figures. An old reading carries a warning and its time. A deployment that cannot be read is "Unknown". While closures and erasures cannot be read, the deployments and organizations of every tenant are unknown, and the page shows no counts for them. "Recorded as planned" repeats the journal and is not a health check. `usage` is optional and has 10 seconds to answer. `report` receives its failures. The page tells apart limits that this control plane does not report, that nobody set, and that could not be read.
+
+### Audit page
+
+`auditPages(open)` from `@hobo/ui-control-api/console-pages` returns the page at `/console/audit`, where an owner finds who did what, when and to which resource. `open(session)` returns the organizations of that session's tenant and person, and the audit trail over them:
+
+```ts
+import { openAuditTrail } from "@hobo/control-plane/audit";
+import { auditPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = auditPages((member) => {
+	const organizations = openOrganizations({ ...options, store, member });
+	const { tenant } = member;
+	const trail = openAuditTrail({
+		tenant,
+		organizations,
+		journal: store,
+		deployments,
+	});
+	return { organizations, trail };
+});
+```
+
+`store` holds the organizations and `deployments` the deployment events. The trail shows everything that `deployments` returns for a project of the organization. If a deployment can pass to somebody outside it, the host must leave out what happened while an outsider held it. The search is in the address, so a reader can bookmark or share it. Times are in UTC. A person who owns no organization sees only that explanation. An operator or viewer who asks for an organization is refused, and an organization of another tenant is "not found". The "Audit trail" section of the `@hobo/control-plane` README says which events it holds and what it redacts.
 
 ### Deployment pages
 

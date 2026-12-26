@@ -92,6 +92,15 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 	assert.equal(
 		workspaceTestsNeedChromium({
 			...plan,
+			subsets: new Map([
+				["packages/internal/ui/control-api", ["test/project-pages.test.ts"]],
+			]),
+		}),
+		true,
+	);
+	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
 			full: ["packages/internal/providers/data/wasm-sqlite"],
 		}),
 		true,

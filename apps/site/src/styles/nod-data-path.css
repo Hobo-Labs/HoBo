@@ -5,6 +5,9 @@
 [data-story] > .data-path {
 	margin: 1rem var(--inset) 0;
 }
+.data-path > .data-path {
+	margin-top: 0.75rem;
+}
 .data-path summary {
 	font-weight: 650;
 }

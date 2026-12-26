@@ -6,6 +6,11 @@ export type TrailsPhase = "expand" | "contract";
 
 export type TrailsMigration = Readonly<{ migrationId: string }>;
 
+export type TrailsContractState =
+	| "not-contracted"
+	| "in-progress"
+	| "contracted";
+
 export type DataMigrationRun = Readonly<{
 	status: "completed" | "contract-blocked" | "held" | "rolled-back" | "failed";
 	dualWindowOpen: boolean;
@@ -25,6 +30,10 @@ export interface TrailsMigrations {
 		}>,
 		ctx: CdContext,
 	): Promise<Outcome<DataMigrationRun>>;
+	contractState(
+		input: Readonly<{ migrationId: string; campId: CampId }>,
+		ctx: CdContext,
+	): Promise<TrailsContractState>;
 }
 
 export const MIGRATION_LABEL = "hobo.cd/data-migration" as const;
@@ -80,6 +89,7 @@ export type TrailsDeps = Readonly<{
 		}>,
 	) => Promise<DataMigrationRun>;
 	migrationFor?: TrailsMigrations["migrationFor"];
+	contractState: TrailsMigrations["contractState"];
 }>;
 
 function phaseSucceeded(phase: TrailsPhase, run: DataMigrationRun): boolean {
@@ -96,6 +106,7 @@ export function createTrailsMigrations(d: TrailsDeps): TrailsMigrations {
 		});
 	return {
 		migrationFor,
+		contractState: d.contractState,
 		async run(input) {
 			let run: DataMigrationRun;
 			try {

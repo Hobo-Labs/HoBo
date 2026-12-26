@@ -54,7 +54,7 @@ export function sharedConsumer(
 		}
 		subscriber.waiting = true;
 		lost = true;
-		scheduleLater();
+		retryLater();
 	}
 
 	function deliver(message: WireMessage): Promise<void> {
@@ -76,14 +76,23 @@ export function sharedConsumer(
 	}
 
 	async function start(opened: OpenedConsumer): Promise<Reader> {
-		const messages = await opened.read();
+		const messages = await opened.read().catch(async (cause) => {
+			await opened.close();
+			throw cause;
+		});
 		let stopped = false;
 		const running = (async () => {
 			for await (const message of messages) {
 				if (stopped) break;
 				await deliver(message);
 			}
-		})().catch(() => undefined);
+		})()
+			.catch(() => undefined)
+			.then(() => {
+				if (stopped) return;
+				lost = true;
+				retryLater();
+			});
 		return {
 			opened,
 			async stop() {
@@ -123,18 +132,17 @@ export function sharedConsumer(
 		if (opened !== undefined) reader = await start(opened);
 	}
 
-	function schedule(): Promise<void> {
-		clearTimeout(retry);
-		turn = turn.then(arrange).catch(() => {
-			if (subscribers.size > 0 && reopenable()) scheduleLater();
-		});
-		return turn;
-	}
-
-	function scheduleLater(): void {
+	function retryLater(): void {
+		if (subscribers.size === 0 || !reopenable()) return;
 		clearTimeout(retry);
 		retry = setTimeout(() => void schedule(), REOPEN_MS);
 		retry.unref();
+	}
+
+	function schedule(): Promise<void> {
+		clearTimeout(retry);
+		turn = turn.then(arrange).catch(retryLater);
+		return turn;
 	}
 
 	function leave(subscriber: Subscriber): void {

@@ -2,6 +2,7 @@ import type { BusStart, Subscription } from "@hobo/fleet-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUCKETS, STREAMS } from "../src/bus/names.js";
 import { natsWire } from "../src/bus/nats-wire.js";
+import { sharedConsumer } from "../src/bus/shared-consumer.js";
 import { topologySpecs } from "../src/bus/topology.js";
 import { createFakeServer } from "./support/fake-nats.js";
 
@@ -143,6 +144,73 @@ afterEach(() => {
 });
 
 describe("the one consumer a device may have on a stream", () => {
+	it("releases a consumer whose reader could not start", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const close = vi.fn(async () => undefined);
+		const consumer = sharedConsumer(
+			async () => ({
+				after: 0,
+				async read() {
+					throw new Error("reader unavailable");
+				},
+				close,
+			}),
+			() => true,
+			() => undefined,
+			() => undefined,
+		);
+		const subscription = consumer.subscribe("start", async () => undefined);
+		await settle();
+		expect(vi.getTimerCount()).toBe(1);
+		await subscription.stop();
+		expect(vi.getTimerCount()).toBe(0);
+		expect(close).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(["ends", "throws"])(
+		"resumes at the last delivery when the stream %s without a reconnect",
+		async (outcome) => {
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			const starts: BusStart[] = [];
+			const seen: number[] = [];
+			const close = vi.fn(async () => undefined);
+			const consumer = sharedConsumer(
+				async (from) => {
+					starts.push(from);
+					const first = starts.length === 1;
+					return {
+						after: 0,
+						async read() {
+							return (async function* () {
+								const data = new Uint8Array([1]);
+								const subject = "fleet.offer.f";
+								yield { subject, data, sequence: 1 };
+								if (!first) yield { subject, data, sequence: 2 };
+								else if (outcome === "throws") throw new Error("lost stream");
+							})();
+						},
+						close,
+					};
+				},
+				() => true,
+				() => undefined,
+				() => undefined,
+			);
+			const subscription = consumer.subscribe("start", async ({ sequence }) => {
+				seen.push(sequence);
+			});
+			await settle();
+			expect(seen).toEqual([1]);
+			await vi.advanceTimersByTimeAsync(1_000);
+			await settle();
+			expect(starts).toEqual(["start", { after: 1 }]);
+			expect(seen).toEqual([1, 2]);
+			await subscription.stop();
+			expect(close).toHaveBeenCalledTimes(2);
+			expect(vi.getTimerCount()).toBe(0);
+		},
+	);
+
 	it("gives each subscriber every message once and in order, in every order of joins, leaves, publishes and expiry", async () => {
 		expect(orders(6)).toHaveLength(4_096);
 		expect(await violations(6, DEVICE_WORLD)).toEqual([]);

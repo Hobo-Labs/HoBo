@@ -84,13 +84,14 @@ skip without it unless `CI` is set, and the lane's checks run them with it.
   (`kvEntries`, `streamRead`) run one after another.
 - **A dropped consumer.** The server drops a consumer nobody has read for five
   minutes. On every reconnect the shared consumer is opened again at the
-  subscribers' positions, and a consumer that cannot be opened is tried again
-  every second until its subscribers leave or the connection closes.
+  subscribers' positions. If the reader ends without a reconnect or cannot
+  start, the connection retries from those positions after a second, until
+  its subscribers leave or the connection closes.
+  `resumeFrom` is not consulted: every subscription states its own `from`.
 - **A handler that fails.** The message is delivered to that subscriber again
   after a second, in order, while the other subscribers go on. After five
   failures it is skipped and logged as `hobo_fleet_bus_status` with `status`
   `message-skipped`, its subject and its sequence.
-  `resumeFrom` is not consulted: every subscription states its own `from`.
 
 ## Rotating account-signing and scoped keys (L41)
 

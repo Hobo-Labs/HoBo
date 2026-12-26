@@ -24,7 +24,7 @@ import type { Outcome, RolloutStatus, SetId } from "../../src/ports.js";
 import { createCampExecution } from "../../src/promotion/camp-execution.js";
 import { PROMOTION_REASON } from "../../src/promotion/index.js";
 import { keepSetCommand } from "../../src/service/index.js";
-import { pipelineNode, resolvedFor } from "./doubles.js";
+import { pipelineNode, resolvedFor, unfinished } from "./doubles.js";
 import { type HarnessOptions, harness } from "./harness.js";
 import { camp, fid, OPERATOR, pid, TENANT } from "./store.js";
 
@@ -1086,7 +1086,9 @@ it.each([
 				};
 			},
 		);
-		const f = fixture({ trails: createTrailsMigrations({ execute }) });
+		const f = fixture({
+			trails: createTrailsMigrations({ execute, contractState: unfinished }),
+		});
 		f.h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
 		accepted(await f.promote(first));
 		const service = f.h.withStore(second);
@@ -1201,7 +1203,9 @@ it("ends a promotion whose migration is refused, and promotes again with a new k
 			throw Object.assign(new Error("permission denied"), { code: "42501" });
 		return { status: "completed", dualWindowOpen: false, blockedReasons: [] };
 	});
-	const f = fixture({ trails: createTrailsMigrations({ execute }) });
+	const f = fixture({
+		trails: createTrailsMigrations({ execute, contractState: unfinished }),
+	});
 	f.h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
 	const { promotionId } = accepted(await f.promote(first));
 	const service = f.h.withStore(second);
@@ -1235,7 +1239,9 @@ it("supersedes a promotion whose migration keeps failing when another build is p
 	const execute = vi.fn(async (): Promise<DataMigrationRun> => {
 		throw new Error("connection terminated");
 	});
-	const f = fixture({ trails: createTrailsMigrations({ execute }) });
+	const f = fixture({
+		trails: createTrailsMigrations({ execute, contractState: unfinished }),
+	});
 	f.h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
 	const { promotionId } = accepted(await f.promote(first));
 	const service = f.h.withStore(second);
@@ -1259,7 +1265,9 @@ it("asks Trails again at once when a caller ticks one promotion", async () => {
 			blockedReasons: [],
 		}),
 	);
-	const f = fixture({ trails: createTrailsMigrations({ execute }) });
+	const f = fixture({
+		trails: createTrailsMigrations({ execute, contractState: unfinished }),
+	});
 	f.h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
 	const { promotionId } = accepted(await f.promote(first));
 	const service = f.h.withStore(second);

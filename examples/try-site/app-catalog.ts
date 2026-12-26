@@ -17,6 +17,7 @@ import {
 	isJsonArray,
 	isJsonObject,
 	isJsonString,
+	type JsonObject,
 	type JsonValue,
 } from "@hobo/core/json";
 import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/redaction";
@@ -28,7 +29,9 @@ import {
 
 import {
 	checkAppListing,
+	checkMissingFeature,
 	checkProbed,
+	checkProvenFeature,
 	checkTestedResources,
 	checkUnprobed,
 	checkUntestedResources,
@@ -191,6 +194,12 @@ async function checkReferences(
 		if (!options.some((option) => option === standard))
 			report(`/setup/${index}/standard`, "is not one of the options");
 
+	reportRepeats(
+		(listing.backends ?? []).map(({ id }) => id),
+		(index) => `/backends/${index}/id`,
+		report,
+	);
+
 	const { path: document, section } = listing.support;
 	const markdown = await readDocument(document);
 	if (markdown === undefined)
@@ -214,6 +223,47 @@ const variants = {
 		"not-tested": checkUntestedResources,
 	},
 } satisfies Partial<Record<keyof ParsedAppListing, VariantChecks>>;
+
+const featureChecks = {
+	live: checkProvenFeature,
+	local: checkProvenFeature,
+	planned: checkMissingFeature,
+	unsupported: checkMissingFeature,
+} satisfies VariantChecks;
+const featureNames = ["sql", "authentication", "files", "realtime"] as const;
+
+type VariantField = {
+	readonly at: string;
+	readonly value: JsonValue | undefined;
+	readonly checks: VariantChecks;
+};
+
+function variantFields(listing: JsonObject): readonly VariantField[] {
+	const { backends } = listing;
+	return [
+		{
+			at: "/health",
+			value: listing.health,
+			checks: variants.health,
+		},
+		{
+			at: "/minimumResources",
+			value: listing.minimumResources,
+			checks: variants.minimumResources,
+		},
+		...(isJsonArray(backends) ? backends : []).flatMap((backend, index) =>
+			isJsonObject(backend)
+				? featureNames
+						.filter((name) => Object.hasOwn(backend, name))
+						.map((name) => ({
+							at: `/backends/${index}/${name}`,
+							value: backend[name],
+							checks: featureChecks,
+						}))
+				: [],
+		),
+	];
+}
 
 const explain = ({ keyword, message }: CueViolation) =>
 	keyword === "pattern"
@@ -280,11 +330,11 @@ function parseListing(
 	const inside = ({ path: at }: CueViolation, field: string) =>
 		at === field || at.startsWith(`${field}/`);
 	const remaining = new Set(checked.violations);
-	for (const [name, checks] of Object.entries<VariantChecks>(variants)) {
-		const found = checked.violations.filter((item) => inside(item, `/${name}`));
+	for (const { at, value: field, checks } of variantFields(value)) {
+		const found = checked.violations.filter((item) => inside(item, at));
 		if (found.length === 0) continue;
 		for (const item of found) remaining.delete(item);
-		reportVariant(value[name], checks, `/${name}`, report);
+		reportVariant(field, checks, at, report);
 	}
 	for (const item of remaining) report(item.path, explain(item));
 	return undefined;

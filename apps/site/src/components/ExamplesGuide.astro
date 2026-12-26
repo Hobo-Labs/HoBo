@@ -1,6 +1,6 @@
 ---
 import type { ComponentProps } from "astro/types";
-import { loadListings } from "../lib/examples/app-listings";
+import { type CatalogApp, loadListings } from "../lib/examples/app-listings";
 import { describeBindle } from "../lib/examples/live/bindles";
 import { isPlace } from "../lib/examples/live/pool";
 import { SANDBOX_PROVIDERS } from "../lib/examples/live/sandbox/providers";
@@ -17,13 +17,14 @@ import InferenceRoute from "./InferenceRoute.astro";
 import NodDataPath from "./NodDataPath.astro";
 import NodInstall from "./NodInstall.astro";
 import RouteOrigin from "./RouteOrigin.astro";
+import RouteSource from "./RouteSource.astro";
 import RoutingRules from "./RoutingRules.astro";
 import "../styles/examples-guide.css";
 import "../styles/guide-view.css";
 import "../styles/inference-route.css";
 
 const listings = await loadListings();
-const applications = listings.map(({ anchor, app }) => ({
+const describe = <Anchor extends string>({ anchor, app }: { anchor: Anchor; app: CatalogApp }) => ({
 	id: anchor,
 	name: app.title,
 	summary: app.outcome,
@@ -32,7 +33,9 @@ const applications = listings.map(({ anchor, app }) => ({
 	intro: app.page.intro,
 	source: app.page.source,
 	app,
-}));
+});
+const applications = listings.runnable.map(describe);
+const described = listings.described.map(describe);
 const routes = [
 	{
 		id: "ci",
@@ -69,10 +72,11 @@ const routes = [
 	},
 ] as const;
 const examples = [...applications, ...routes];
+const catalog = [...applications, ...described];
 const groups = [
-	{ title: "Web apps", items: applications.filter(({ app }) => app.page.group === "web") },
+	{ title: "Web apps", items: catalog.filter(({ app }) => app.page.group === "web") },
 	{ title: "CI & AI routers", items: routes },
-	{ title: "Interactive apps", items: applications.filter(({ app }) => app.page.group === "interactive") },
+	{ title: "Interactive apps", items: catalog.filter(({ app }) => app.page.group === "interactive") },
 ];
 
 const liveUrl = import.meta.env.PUBLIC_HOBO_LIVE_URL;
@@ -298,6 +302,26 @@ const companion =
 							</section>
 						);
 					})
+				}
+				{
+					described.map((item) => (
+						<section data-story={item.id} data-described hidden aria-labelledby={`title-${item.id}`}>
+							<header>
+								<h2 tabindex="-1" id={`title-${item.id}`}>
+									{item.title}
+								</h2>
+								<p>{item.intro}</p>
+							</header>
+							<div class="destination-title">
+								<strong>HoBo can’t deploy this app yet.</strong>
+								<span>{item.app.page.startNote}</span>
+							</div>
+							<div class="route-map">
+								<RouteSource icon={item.icon} source={item.source} name={item.name} />
+							</div>
+							<AppDetails app={item.app} />
+						</section>
+					))
 				}
 				<div class="guide-fields consent" data-consent hidden>
 					<p data-publish-terms hidden></p>
