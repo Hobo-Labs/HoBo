@@ -35,11 +35,11 @@ export type TransportPolicy = {
 	readonly timeoutMs: number;
 };
 
-export const NEON_ALLOWED_HOSTS = ["neon.new"] as const;
+export const NEON_ALLOWED_HOSTS = ["claimable.neon.tech"] as const;
 
 export const DEFAULT_TRANSPORT_POLICY: TransportPolicy = {
 	allowedHosts: NEON_ALLOWED_HOSTS,
-	allowedPathPrefix: "/api/v1/",
+	allowedPathPrefix: "/v1/",
 	maxResponseBytes: 64 * 1024,
 	timeoutMs: 15_000,
 };

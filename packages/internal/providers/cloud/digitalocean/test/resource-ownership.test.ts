@@ -288,9 +288,7 @@ it.each([
 				? ["GET", "GET"]
 				: [productId === DIGITALOCEAN_SPACES_PRODUCT_ID ? "HEAD" : "GET"];
 		const methods: string[] = [];
-		const disappearing: HttpTransport = async (request) => {
-			methods.push(request.method);
-			const response = await account.transport(request);
+		const disappearing: HttpTransport = (request) => {
 			if (methods.length === probes.length) {
 				if (productId === DIGITALOCEAN_FUNCTIONS_PRODUCT_ID)
 					account.functions.delete(physicalId);
@@ -300,7 +298,8 @@ it.each([
 					account.records.get("droplets")?.delete(physicalId);
 				else product.prepare?.(account);
 			}
-			return response;
+			methods.push(request.method);
+			return account.transport(request);
 		};
 		await expect(
 			resolver.reconcile(

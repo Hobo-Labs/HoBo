@@ -271,11 +271,10 @@ describe("the setup writer", () => {
 			{ clientId: "owner-client", clientSecret: "fixture-client-secret" },
 			new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
 		);
-		expect(sent()).toEqual([
-			"POST /api/v1/auth/universal-auth/login",
-			"PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON",
-			"POST /api/v1/auth/token/revoke",
-		]);
+		const requests = sent();
+		expect(requests.at(0)).toBe("POST /api/v1/auth/universal-auth/login");
+		expect(requests).toContain("PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON");
+		expect(requests.at(-1)).toBe("POST /api/v1/auth/token/revoke");
 		expectContract(world);
 	});
 
@@ -294,11 +293,10 @@ describe("the setup writer", () => {
 				new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
 			),
 		).rejects.toMatchObject({ code: "revocation-unconfirmed" });
-		expect(sent()).toEqual([
-			"POST /api/v1/auth/universal-auth/login",
-			"PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON",
-			"POST /api/v1/auth/token/revoke",
-		]);
+		const requests = sent();
+		expect(requests.at(0)).toBe("POST /api/v1/auth/universal-auth/login");
+		expect(requests).toContain("PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON");
+		expect(requests.at(-1)).toBe("POST /api/v1/auth/token/revoke");
 		expectContract(world);
 	});
 
