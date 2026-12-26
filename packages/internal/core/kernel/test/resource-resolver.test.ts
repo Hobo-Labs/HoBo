@@ -536,10 +536,44 @@ describe("createResolverRegistry", () => {
 		expect(reads).toBe(1);
 	});
 
-	it("hands out the registered object itself when it declares no directives", () => {
-		const plain = resolver();
+	it("stops every operation of a resolver that writes without proof", async () => {
+		const sent: string[] = [];
+		const transport: HttpTransport = async ({ method }) => {
+			sent.push(method);
+			return { status: 200, headers: {}, body: "{}" };
+		};
+		const send = async (_: ResolveRequest, guarded: HttpTransport) => {
+			await guarded({
+				method: "DELETE",
+				url: "https://api.example.test/things/uploads",
+				headers: {},
+				timeoutMs: 1,
+				maxResponseBytes: 1,
+			});
+			throw new Error("the delete was sent");
+		};
+		const registered = createResolverRegistry([
+			resolver({
+				reconcile: send,
+				delete: send,
+				read: send,
+				observeAbsence: send,
+			}),
+		]).get("vercel.postgres");
+		const request = parseResolveRequest(requestInput());
 
-		expect(createResolverRegistry([plain]).get("vercel.postgres")).toBe(plain);
+		for (const operation of [
+			"reconcile",
+			"delete",
+			"read",
+			"observeAbsence",
+		] as const) {
+			await expect(
+				registered?.[operation]?.(request, transport),
+				operation,
+			).rejects.toMatchObject({ code: "RESOLVER_OWNERSHIP_UNPROVEN" });
+		}
+		expect(sent).toEqual([]);
 	});
 
 	it("refuses a sparse directive list, which names nothing in its hole", () => {

@@ -241,15 +241,13 @@ function providerOver(
 				source: false,
 				productId,
 				logicalId: plan.name,
-				ownershipRef: plan.offerDigest,
 				operationId: plan.offerDigest,
 				artifactId: plan.terms.setupDigest,
 				parameters: desiredOf(kind, plan),
 			});
 			if (!desired)
 				throw new Error("The hosting catalog cannot prepare a server.");
-			const owner = kind === "server" ? desired.ownershipRef : plan.offerDigest;
-			if (!isJsonString(owner)) throw notOurs();
+			const owner = plan.offerDigest;
 			const physicalId = plan.physicalIds.get(kind);
 			const request = parseResolveRequest({
 				ref: {
