@@ -162,7 +162,7 @@ const DATA_PARADIGM: DataParadigmMap = {
 	secret: "secret",
 };
 
-function digestOf(config: JsonObject | null): string {
+function digestOf(config: JsonObject): string {
 	return `sha256:${createHash("sha256").update(canonicalJson(config)).digest("hex")}`;
 }
 
@@ -173,9 +173,12 @@ function annotationsFor(declared: readonly ProviderAnnotation[]): JsonObject {
 	const release = readPublicRelease(declared);
 	return {
 		...(cadence === undefined ? undefined : { cadence }),
-		...(isJsonString(image)
-			? { dependency: { image, config: digestOf(dependency) } }
-			: undefined),
+		...(dependency && {
+			dependency: {
+				...(isJsonString(image) && { image }),
+				config: digestOf(dependency),
+			},
+		}),
 		...(release === undefined ? undefined : { release }),
 	};
 }
