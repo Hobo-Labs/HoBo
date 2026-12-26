@@ -13,6 +13,10 @@ import {
 import type { FanoutCostAuthority } from "@hobo/cd-core/compose";
 import { parseActionExecutors } from "@hobo/cd-core/promotion";
 import {
+	parseSignedReleasePolicy,
+	type SignedReleasePolicy,
+} from "@hobo/cd-core/provenance";
+import {
 	isYard,
 	TOPOLOGY_CONTRACT_VERSION,
 	type Yard,
@@ -158,6 +162,7 @@ export type TopologyOutcome =
 			value: readonly CampTopology[];
 			routes?: ReadonlyMap<string, YardRoute>;
 			fanoutCost?: FanoutCostAuthority;
+			trustPolicy?: SignedReleasePolicy;
 			actionExecutors?: readonly ActionEndpointRecord[];
 	  }>
 	| TopologyRefusal;
@@ -197,6 +202,7 @@ class TopologyParseError extends Error {
 	constructor(
 		readonly code: TopologyRefusal["code"],
 		message: string,
+		readonly remediation = INVALID_REMEDIATION,
 	) {
 		super(message);
 	}
@@ -378,7 +384,23 @@ export function parseTopologyExports(
 			} catch {
 				throw new TopologyParseError(
 					"cd-topology-invalid",
+					"fanoutCost is invalid.",
 					"Export one fanoutCost from a trusted module, with quote and budget functions and an optional entitlement function.",
+				);
+			}
+		}
+		const policies = roots.filter((root) => Object.hasOwn(root, "trustPolicy"));
+		let trustPolicy: SignedReleasePolicy | undefined;
+		if (policies.length > 0) {
+			try {
+				if (serialized || policies.length !== 1)
+					throw new TypeError("Ambiguous trust policy");
+				trustPolicy = parseSignedReleasePolicy(policies[0]?.trustPolicy);
+			} catch {
+				throw new TopologyParseError(
+					"cd-topology-invalid",
+					"trustPolicy is invalid.",
+					"Export one trustPolicy from a trusted module, with at least one builderIds entry, one signerIdentities entry, and sigstore with a trustedRoot and at least one issuers entry.",
 				);
 			}
 		}
@@ -413,6 +435,7 @@ export function parseTopologyExports(
 			ok: true,
 			...(registered ? { routes } : undefined),
 			...(fanoutCost ? { fanoutCost } : undefined),
+			...(trustPolicy ? { trustPolicy } : undefined),
 			actionExecutors: readActionExecutors(executors, options.source),
 			value: [
 				...projected,
@@ -430,7 +453,7 @@ export function parseTopologyExports(
 			remediation:
 				error.code === "cd-topology-station-mismatch"
 					? "Declare the Camp for this Station (HOBO_STATION), or leave stationId empty. Match HOBO_TENANT to the registered Station."
-					: INVALID_REMEDIATION,
+					: error.remediation,
 		};
 	}
 }
@@ -460,6 +483,7 @@ export async function loadTopologyFiles(
 ): Promise<TopologyOutcome> {
 	const out: CampTopology[] = [];
 	const routes = new Map<string, YardRoute>();
+	let trustPolicy: SignedReleasePolicy | undefined;
 	let fanoutCost: FanoutCostAuthority | undefined;
 	const actionExecutors: ActionEndpointRecord[] = [];
 	for (const file of files) {
@@ -517,6 +541,16 @@ export async function loadTopologyFiles(
 				};
 			fanoutCost = parsed.fanoutCost;
 		}
+		if (parsed.trustPolicy) {
+			if (trustPolicy)
+				return {
+					ok: false,
+					code: "cd-topology-invalid",
+					message: "More than one topology file exports trustPolicy.",
+					remediation: "Export trustPolicy from one delivery module only.",
+				};
+			trustPolicy = parsed.trustPolicy;
+		}
 		for (const executor of parsed.actionExecutors ?? []) {
 			if (
 				actionExecutors.some(
@@ -540,6 +574,7 @@ export async function loadTopologyFiles(
 		value: out,
 		...(routes.size > 0 ? { routes } : undefined),
 		actionExecutors,
+		...(trustPolicy ? { trustPolicy } : undefined),
 		...(fanoutCost ? { fanoutCost } : undefined),
 	};
 }

@@ -155,8 +155,8 @@ function yard(
 						: result.status,
 			};
 		},
-		async down(owner: string) {
-			const { result } = await client.teardown(sample, {
+		async down(owner: string, source: "bindle" | "record" = "bindle") {
+			const options = {
 				deploymentId: `${owner}-app`,
 				session: session(owner),
 				recoveryEvidence: [
@@ -165,7 +165,11 @@ function yard(
 						statement: "waiver:test data",
 					}),
 				],
-			});
+			};
+			const { result } =
+				source === "record"
+					? await client.teardownRecorded(options)
+					: await client.teardown(sample, options);
 			return result.status;
 		},
 	};
@@ -201,9 +205,14 @@ it.each(["cloud", "cd"] as const)(
 	},
 );
 
-it.each(["cloud", "cd"] as const)(
-	"keeps a replacement install when the old %s teardown retries the vacancy",
-	async (lane) => {
+it.each([
+	["cloud", "bindle"],
+	["cloud", "record"],
+	["cd", "bindle"],
+	["cd", "record"],
+] as const)(
+	"keeps a replacement install when the old %s teardown from the %s retries the vacancy",
+	async (lane, source) => {
 		const { store, up, down, onVacate } = yard(lane);
 		await publishRelease(store, release(1), OPERATOR);
 		expect((await up("a")).outcome).toBe("deployed");
@@ -212,28 +221,34 @@ it.each(["cloud", "cd"] as const)(
 			expect((await up("a")).outcome).toBe("deployed");
 			replaced = true;
 		});
-		expect(await down("a")).toBe("destroyed");
+		expect(await down("a", source)).toBe("destroyed");
 		expect(replaced).toBe(true);
 		expect((await up("b")).outcome).toEqual(["release.limit-reached"]);
 	},
 );
 
-it("keeps the place if a promotion starts while CD teardown retries", async () => {
-	const { store, up, down, setPromotionState, onVacate } = yard("cd");
-	await publishRelease(store, release(1), OPERATOR);
-	expect((await up("a")).outcome).toBe("deployed");
-	onVacate(async () => {
-		setPromotionState(PromotionState.APPLYING);
-		await publishRelease(store, release(2), OPERATOR);
-	});
-	expect(await down("a")).toBe("destroyed");
-	expect((await up("b")).outcome).toEqual(["release.limit-reached"]);
-	setPromotionState(PromotionState.REJECTED);
-	expect(await down("a")).toBe("destroyed");
-	expect(await releaseStatuses(store, Date.now())).toMatchObject([
-		{ activeInstalls: 0 },
-	]);
-});
+it.each(["bindle", "record"] as const)(
+	"keeps the place if a promotion starts while CD teardown from the %s retries",
+	async (source) => {
+		const { store, up, down, setPromotionState, onVacate } = yard("cd");
+		await publishRelease(store, release(1), OPERATOR);
+		expect((await up("a")).outcome).toBe("deployed");
+		let retried = false;
+		onVacate(async () => {
+			retried = true;
+			setPromotionState(PromotionState.APPLYING);
+			await publishRelease(store, release(2), OPERATOR);
+		});
+		expect(await down("a", source)).toBe("destroyed");
+		expect(retried).toBe(true);
+		expect((await up("b")).outcome).toEqual(["release.limit-reached"]);
+		setPromotionState(PromotionState.REJECTED);
+		expect(await down("a", source)).toBe("destroyed");
+		expect(await releaseStatuses(store, Date.now())).toMatchObject([
+			{ activeInstalls: 0 },
+		]);
+	},
+);
 
 it("withdraws only the rejected reopening when a second host installs under the same key", async () => {
 	let onClaim: (() => Promise<void>) | undefined;
@@ -280,22 +295,25 @@ it("returns the first place refused on a deployment already serving an unrelated
 	]);
 });
 
-it("keeps the place of a torn down install while its promotion can still apply", async () => {
-	const { store, up, down, holdPromotions, setPromotionState } = yard("cd");
-	const active = async () =>
-		(await releaseStatuses(store, Date.now()))[0]?.activeInstalls;
-	await publishRelease(store, release(1), OPERATOR);
-	holdPromotions();
-	expect((await up("a")).outcome).toEqual(["HOBO_PROMOTION_HELD"]);
-	await down("a");
-	expect(await active()).toBe(1);
-	setPromotionState(PromotionState.APPLYING);
-	expect(await down("a")).toBe("destroyed");
-	expect((await up("b")).outcome).toEqual(["release.limit-reached"]);
-	setPromotionState(PromotionState.REJECTED);
-	await down("a");
-	expect(await active()).toBe(0);
-});
+it.each(["bindle", "record"] as const)(
+	"keeps the place after CD teardown from the %s while a promotion can still apply",
+	async (source) => {
+		const { store, up, down, holdPromotions, setPromotionState } = yard("cd");
+		const active = async () =>
+			(await releaseStatuses(store, Date.now()))[0]?.activeInstalls;
+		await publishRelease(store, release(1), OPERATOR);
+		holdPromotions();
+		expect((await up("a")).outcome).toEqual(["HOBO_PROMOTION_HELD"]);
+		await down("a", source);
+		expect(await active()).toBe(1);
+		setPromotionState(PromotionState.APPLYING);
+		expect(await down("a", source)).toBe("destroyed");
+		expect((await up("b")).outcome).toEqual(["release.limit-reached"]);
+		setPromotionState(PromotionState.REJECTED);
+		await down("a", source);
+		expect(await active()).toBe(0);
+	},
+);
 
 it("lets an owner redeploy the bundle they rolled back to during a stop", async () => {
 	const { store, client, session, up } = yard("cd");

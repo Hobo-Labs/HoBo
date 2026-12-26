@@ -3,6 +3,7 @@ import { isJsonObject, isJsonString } from "@hobo/core/json";
 import { compareCodeUnits } from "@hobo/core/order";
 import type { ParsedAuditQuery } from "../_generated/cue/audit/parse.js";
 import type { AuditEvent, AuditPage } from "../_generated/cue/audit/types.js";
+import { capabilityRegistryStream } from "../capability-review/index.js";
 import { foldErasedSubjects } from "../events.js";
 import { accountPrincipal } from "../orchestrator/ownership.js";
 import { recoveryEvidenceStream } from "../orchestrator/recovery-evidence.js";
@@ -143,6 +144,11 @@ export function openAuditTrail(options: AuditTrailOptions): AuditTrail {
 			scope: { kind: "organization", id },
 			holds: ({ data }) => isJsonObject(data) && data.organization === id,
 		};
+		const reviews: Source = {
+			...organization,
+			stream: capabilityRegistryStream(tenant, id),
+			holds: () => true,
+		};
 		const assigned = assignments();
 		for await (const event of eventsOf(organization)) assigned.note(event);
 		const ofProjects = [...new Set([...projects, ...assigned.of(id)])].flatMap(
@@ -157,7 +163,7 @@ export function openAuditTrail(options: AuditTrailOptions): AuditTrail {
 					}),
 				),
 		);
-		return [organization, ...ofProjects];
+		return [organization, reviews, ...ofProjects];
 	}
 
 	async function erasedIn(sources: readonly Source[]) {

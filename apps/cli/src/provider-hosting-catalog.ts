@@ -1479,6 +1479,7 @@ export type CatalogCampBinding = Readonly<{
 	mode: CatalogRealizeMode;
 	registry: HostingResolverRegistry;
 	requests(build: CatalogBuild): readonly ResolveRequest[];
+	recordedIdPrefix?(request: ResolveRequest): string;
 	materialize?(
 		request: ResolveRequest,
 	): Promise<Readonly<{ request: ResolveRequest; expectedDigest: string }>>;
@@ -1675,6 +1676,7 @@ export function catalogCampBinding(
 					}
 					return out;
 				},
+				recordedIdPrefix: ({ desired }) => `${String(desired.packageName)}@`,
 			});
 		}
 		case "oci-registry": {
@@ -1759,6 +1761,8 @@ export function catalogCampBinding(
 					}
 					return out;
 				},
+				recordedIdPrefix: ({ desired }) =>
+					`${host}/${String(desired.repository)}@`,
 			});
 		}
 		case "netlify": {

@@ -199,9 +199,10 @@ async function besideOthers(made: World): Promise<void> {
 }
 
 describe("recoverDeadAgents", () => {
-	it("finishes from every state a killed agent or a killed recovery leaves, and touches nothing else", async () => {
-		for (const leftovers of subsets(LEFTOVERS))
-			for (const state of ["agent", "dead"]) {
+	for (const leftovers of subsets(LEFTOVERS)) {
+		for (const state of ["agent", "dead"]) {
+			const what = `${state} with ${leftovers.join(", ") || "no leftovers"}`;
+			it(`finishes recovery from ${what} and touches nothing else`, async () => {
 				const made = world();
 				await besideOthers(made);
 				const others = made.contents();
@@ -215,7 +216,6 @@ describe("recoverDeadAgents", () => {
 					.filter((path) => !others.includes(path))
 					.filter((path) => !/^(?:cgroup|run)\/[a-z-]+$/u.test(path))
 					.filter((path) => path !== "cgroup/unified/hobo-fleet");
-				const what = `${state} with ${leftovers.join(", ")}`;
 				expect({ what, left, reports }).toEqual({
 					what,
 					left: [],
@@ -224,8 +224,9 @@ describe("recoverDeadAgents", () => {
 				expect(
 					others.filter((path) => !made.contents().includes(path)),
 				).toEqual([]);
-			}
-	});
+			});
+		}
+	}
 
 	it("keeps the directory that names the sandboxes until everything they own is gone, then retries", async () => {
 		const made = world();

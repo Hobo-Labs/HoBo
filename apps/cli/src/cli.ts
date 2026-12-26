@@ -300,6 +300,9 @@ export function createComposedHoboCli(
 			ownerEntries: containerOwner
 				? (cwd) => containerOwner.entries(cwd, "cd")
 				: undefined,
+			server: {
+				ownerFor: (cwd) => ownerForFamily(options.ownerChannel, "cd", cwd),
+			},
 			authMdFetch: options.authMdFetch ?? fetch,
 		});
 	});

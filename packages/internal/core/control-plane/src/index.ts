@@ -219,6 +219,7 @@ export {
 	readAccessibleDeployment,
 	reconcileResource,
 	recordedResources,
+	recordedTeardownPlan,
 	recordRecoveryEvidence,
 	recoveryEvidenceStream,
 	requiresRecoveryEvidence,

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { chmod, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import {
 	SignedEnvelopeSchema,
 } from "@hobo/fleet-core";
 import { runKeyStoreConformance } from "@hobo/fleet-core/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { createFileKeyStore } from "../../src/keystore/index.js";
 import {
 	decodeAgentState,
@@ -20,7 +20,9 @@ import {
 const posix = process.platform !== "win32";
 
 function scratch(): string {
-	return mkdtempSync(join(tmpdir(), "hobo-fleet-keystore-"));
+	const dir = mkdtempSync(join(tmpdir(), "hobo-fleet-keystore-"));
+	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+	return dir;
 }
 
 function freshHome(): string {

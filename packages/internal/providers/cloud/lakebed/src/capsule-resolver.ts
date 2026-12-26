@@ -21,8 +21,10 @@
  */
 import {
 	type CapabilityPortKind,
+	claimOwnership,
 	createResolverRegistry,
 	type HttpTransport,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
@@ -30,6 +32,7 @@ import {
 	ResolverError,
 	type ResourcePlan,
 	type ResourceResolver,
+	resourceOwnerMark,
 } from "@hobo/core";
 import {
 	instrumentResolvers,
@@ -49,6 +52,7 @@ export const LAKEBED_CAPSULE_PRODUCT_ID = "lakebed.capsule/v1";
 
 const PROVIDER_ID = "lakebed";
 const DIGEST = /^sha256:[a-f0-9]{64}$/u;
+const OWNER_MARK = /^[a-f0-9]{40}$/u;
 const DEPLOYMENT_ID = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 const RESOURCE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/u;
 const DESIRED_KEYS = new Set(["deploymentId", "artifactDigest", "resources"]);
@@ -66,6 +70,7 @@ export type LakebedCapsuleRecord =
 			readonly url: string;
 			/** The content address of the artifact the capsule serves, if known. */
 			readonly artifactDigest?: string;
+			readonly ownerMark?: string;
 	  }
 	| { readonly state: "retired"; readonly deploymentId: string };
 
@@ -74,6 +79,7 @@ export interface LakebedDeployHost {
 	deploy(input: {
 		readonly program: DriverProgram;
 		readonly artifactDigest: string;
+		readonly ownerMark?: string;
 		readonly token: string;
 	}): Promise<{ readonly deploymentId: string }>;
 	/** `undefined` means Lakebed has never seen this deployment id. */
@@ -200,14 +206,13 @@ function target(raw: ResolveRequest): Target {
 	};
 }
 
-type Observed =
-	| {
-			readonly state: "live";
-			readonly url: string;
-			readonly artifactDigest?: string;
-	  }
-	| { readonly state: "retired" }
-	| undefined;
+interface Live {
+	readonly state: "live";
+	readonly url: string;
+	readonly artifactDigest?: string;
+	readonly ownerMark: string | undefined;
+}
+type Observed = Live | { readonly state: "retired" } | undefined;
 
 function parseCapsuleUrl(value: JsonValue | undefined): string {
 	if (!isJsonString(value)) unparseable("Lakebed capsule URL is missing");
@@ -232,6 +237,13 @@ function parseCapsuleUrl(value: JsonValue | undefined): string {
 	return url.origin;
 }
 
+function parseOwnerMark(value: JsonValue | undefined): string | undefined {
+	if (value === undefined) return undefined;
+	if (!isJsonString(value) || !OWNER_MARK.test(value))
+		unparseable("Lakebed capsule owner mark is malformed");
+	return value;
+}
+
 function parseCapsuleRecord(
 	value: JsonValue | undefined,
 	deploymentId: string,
@@ -247,7 +259,8 @@ function parseCapsuleRecord(
 	const digest = value.artifactDigest;
 	if (digest !== undefined && (!isJsonString(digest) || !DIGEST.test(digest)))
 		unparseable("Lakebed capsule artifact digest is not a content address");
-	const live = { state: "live" as const, url };
+	const ownerMark = parseOwnerMark(value.ownerMark);
+	const live = { state: "live" as const, url, ownerMark };
 	return digest === undefined ? live : { ...live, artifactDigest: digest };
 }
 
@@ -318,6 +331,23 @@ export function createLakebedResolvers(
 		return parseCapsuleRecord(
 			JSON.parse(JSON.stringify(record ?? null)),
 			parsed.deploymentId,
+		);
+	}
+	function claim(parsed: Target, found: Live): OwnedResource {
+		return claimOwnership(parsed.request, {
+			label: "Lakebed capsule",
+			name: parsed.deploymentId,
+			physicalId: parsed.deploymentId,
+			evidence:
+				found.ownerMark === undefined
+					? { kind: "recorded-id" }
+					: { kind: "mark", field: "ownerMark", value: found.ownerMark },
+		});
+	}
+	async function retire(owned: OwnedResource, secret: string): Promise<void> {
+		await call(
+			() => host.retire({ deploymentId: owned.physicalId, token: secret }),
+			"retire",
 		);
 	}
 	async function probe(url: string, transport: HttpTransport): Promise<number> {
@@ -401,9 +431,12 @@ export function createLakebedResolvers(
 		async read(raw, transport) {
 			const parsed = target(raw);
 			const secret = await token(parsed.request.credentialRef);
+			const observed = await describe(parsed, secret);
+			if (observed?.state === "live" && parsed.request.owner !== undefined)
+				claim(parsed, observed);
 			return outcome(
 				parsed,
-				await describe(parsed, secret),
+				observed,
 				transport,
 				parsed.request.ref.physicalId === parsed.deploymentId
 					? "noop"
@@ -414,6 +447,7 @@ export function createLakebedResolvers(
 			const parsed = target(raw);
 			const secret = await token(parsed.request.credentialRef);
 			let observed = await describe(parsed, secret);
+			if (observed?.state === "live") claim(parsed, observed);
 			let action: ResolveOutcome["action"] =
 				parsed.request.ref.physicalId === parsed.deploymentId
 					? "noop"
@@ -433,6 +467,7 @@ export function createLakebedResolvers(
 					"deliver the new version to a new deployment id and shift traffic in-process",
 				);
 			if (observed === undefined) {
+				const { owner } = parsed.request;
 				const { driver } = realizeResourcePlans(plans(parsed), {
 					deploymentId: parsed.deploymentId,
 				});
@@ -442,6 +477,9 @@ export function createLakebedResolvers(
 							program: driver,
 							artifactDigest: parsed.artifactDigest,
 							token: secret,
+							...(owner === undefined
+								? undefined
+								: { ownerMark: resourceOwnerMark(owner) }),
 						}),
 					"deploy",
 				);
@@ -454,6 +492,7 @@ export function createLakebedResolvers(
 						`Lakebed deployment ${parsed.deploymentId} was deployed but the driver does not describe it live`,
 						HOST_REMEDIATION,
 					);
+				if (observed.ownerMark !== undefined) claim(parsed, observed);
 			}
 			const result = await outcome(parsed, observed, transport, action);
 			if (!result) unparseable("Lakebed capsule disappeared during reconcile");
@@ -464,10 +503,7 @@ export function createLakebedResolvers(
 			const secret = await token(parsed.request.credentialRef);
 			const before = await describe(parsed, secret);
 			if (before === undefined || before.state === "retired") return;
-			await call(
-				() => host.retire({ deploymentId: parsed.deploymentId, token: secret }),
-				"retire",
-			);
+			await retire(claim(parsed, before), secret);
 			const after = await describe(parsed, secret);
 			if (after?.state === "live")
 				reject(

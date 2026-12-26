@@ -43,6 +43,7 @@ export const DELIVERY_MODULE_TOPOLOGY_EXPORTS = Object.freeze([
 	"camps",
 	"rails",
 	"fanoutCost",
+	"trustPolicy",
 	"gitopsPublishers",
 	"actionExecutors",
 ] as const);

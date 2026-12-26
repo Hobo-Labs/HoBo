@@ -200,3 +200,6 @@ checks and alerts, and add capacity only after checking provider quota.
 The egress proxy forwards header maps and the state decoder builds `lastSequence` with `Object.fromEntries`, so keys such as `__proto__` stay data.
 
 `test`, `test:unit` and `test:integration` fail when they select no file.
+
+A test that makes a temporary folder removes it when that test finishes. The
+keystore ones hold test keys.

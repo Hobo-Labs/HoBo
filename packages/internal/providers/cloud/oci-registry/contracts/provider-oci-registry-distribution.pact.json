@@ -128,6 +128,17 @@
 			"matchingRules": { "request": { "path": { "combine": "AND", "matchers": [{ "match": "regex", "regex": "^/v2/.+/referrers/sha256:[a-f0-9]{64}$" }] } } }
 		},
 		{
+			"description": "list the tags of a repository, with a Link header when more follow",
+			"providerState": "the repository holds more tags than one page",
+			"request": { "method": "GET", "path": "/v2/team/app/tags/list", "query": "n=100" },
+			"response": {
+				"status": 200,
+				"headers": { "content-type": "application/json", "link": "</v2/team/app/tags/list?n=100&last=stable>; rel=\"next\"" },
+				"body": { "name": "team/app", "tags": ["prod", "stable"] }
+			},
+			"matchingRules": { "request": { "path": { "combine": "AND", "matchers": [{ "match": "regex", "regex": "^/v2/.+/tags/list$" }] } } }
+		},
+		{
 			"description": "DELETE a declared tag or, under policy, a manifest by digest",
 			"providerState": "the registry supports deletion",
 			"request": { "method": "DELETE", "path": "/v2/team/app/manifests/stable" },

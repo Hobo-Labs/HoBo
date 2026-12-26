@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { CampManagement } from "@hobo/cd-core";
 import { repoPath, repoRoot } from "@hobo/repo-root";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { RUNNER_RELEASE_TRUST } from "../src/cd-runner-release-trust.js";
 import {
 	loadTopologyFiles,
 	mergeTopologyReaders,
@@ -354,6 +355,40 @@ describe("topology files (parse once with the generated schemas)", () => {
 				cwd: ".",
 				stationId: "local",
 				importModule: async () => ({ fanoutCost }),
+			}),
+		).toMatchObject(refused);
+	});
+
+	it("accepts one complete trustPolicy, from a trusted module only", async () => {
+		const options = { stationId: "local", source: "delivery.ts" };
+		const trustPolicy = RUNNER_RELEASE_TRUST;
+		expect(parseTopologyExports({ trustPolicy }, options)).toMatchObject({
+			ok: true,
+			trustPolicy,
+		});
+		const refused = {
+			ok: false,
+			code: "cd-topology-invalid",
+			remediation: expect.stringContaining("trustPolicy"),
+		};
+		for (const exports of [
+			{ trustPolicy: {} },
+			{ trustPolicy: undefined },
+			{ trustPolicy: { ...trustPolicy, signerIdentities: [] } },
+			{ trustPolicy, default: { trustPolicy } },
+		])
+			expect(parseTopologyExports(exports, options)).toMatchObject(refused);
+		expect(
+			parseTopologyExports(
+				{ trustPolicy },
+				{ ...options, source: "yard.json" },
+			),
+		).toMatchObject(refused);
+		expect(
+			await loadTopologyFiles(["one.ts", "two.ts"], {
+				cwd: ".",
+				stationId: "local",
+				importModule: async () => ({ trustPolicy }),
 			}),
 		).toMatchObject(refused);
 	});
