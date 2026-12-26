@@ -4169,6 +4169,9 @@ importers:
       '@hobo/secrets-infisical':
         specifier: workspace:*
         version: link:../../secrets/infisical
+      '@hobo/ui-control-api':
+        specifier: workspace:*
+        version: link:../../../ui/control-api
       '@hobo/yard-vercel':
         specifier: workspace:*
         version: link:../../cloud/vercel-yard

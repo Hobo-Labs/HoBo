@@ -155,6 +155,9 @@ renders the retry state instead of a page. The public Vercel entry denies operat
 reads by default. Enable operator reads only on a host with its own
 operator authentication.
 
+`stageList` from `@hobo/ui-control-api/stages` draws the stages, as it does on
+the hosted console's deployment pages.
+
 When the host enables reviewed commands and the signed-in operator covers the
 pipeline's application, the page also offers the actions that fit each entry:
 promote from a source that reaches the stage, approve, reject, abort, retry a
