@@ -1,7 +1,61 @@
 {
-  "supported": 96,
-  "total": 120,
+  "supported": 105,
+  "total": 129,
   "definitions": [
+    {
+      "name": "Text",
+      "file": "audit.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Minute",
+      "file": "audit.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Cursor",
+      "file": "audit.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "PlainPrincipal",
+      "file": "audit.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "AuditQuery",
+      "file": "audit.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "AuditActor",
+      "file": "audit.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "AuditResource",
+      "file": "audit.cue",
+      "line": 24,
+      "supported": true
+    },
+    {
+      "name": "AuditEvent",
+      "file": "audit.cue",
+      "line": 29,
+      "supported": true
+    },
+    {
+      "name": "AuditPage",
+      "file": "audit.cue",
+      "line": 40,
+      "supported": true
+    },
     {
       "name": "HostingFinancialName",
       "file": "hosting_planning.cue",

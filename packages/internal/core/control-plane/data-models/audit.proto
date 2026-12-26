@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package hobo.cloud.audit;
+
+message AuditQuery {
+  optional string actor = 1;
+  optional string resource = 2;
+  optional string action = 3;
+  optional string from = 4;
+  optional string until = 5;
+  optional bool credentials = 6;
+  optional string before = 7;
+}
+
+message AuditActor {
+  string kind = 1;
+  string id = 2;
+}
+
+message AuditResource {
+  string kind = 1;
+  string id = 2;
+}
+
+message AuditEvent {
+  string id = 1;
+  string at = 2;
+  string action = 3;
+  AuditActor actor = 4;
+  AuditActor on_behalf_of = 5;
+  AuditResource resource = 6;
+  optional string project = 7;
+  optional string role = 8;
+}
+
+message AuditPage {
+  repeated AuditEvent events = 1;
+  optional string older = 2;
+}

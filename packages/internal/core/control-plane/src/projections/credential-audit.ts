@@ -1,5 +1,12 @@
-import type { EventEnvelope } from "@hobo/core";
-import { defineProjection, type Projection } from "@hobo/data-cqrs";
+import { createHash } from "node:crypto";
+import type { EventEnvelope, JsonValue } from "@hobo/core";
+import { isJsonObject, isJsonString } from "@hobo/core/json";
+import {
+	type ApplyHandler,
+	defineProjection,
+	type Projection,
+} from "@hobo/data-cqrs";
+import { auditText } from "../audit/text.js";
 
 // The CredentialAudit projection (S3-04 — ai-native-agent-auth.md §6.2/§6.8). It
 // folds the identity/token/session event families into a queryable audit of
@@ -131,6 +138,56 @@ export interface CredentialAuditRow {
 	migrationEventCount: number;
 }
 
+const KEY_FIELDS = new Set(["correlationId", "grantId"]);
+
+function auditKey(id: string): string {
+	return auditText(id) === id
+		? id
+		: `[redacted:${createHash("sha256").update(id).digest("hex").slice(0, 16)}]`;
+}
+
+function auditValue(field: string, value: JsonValue): JsonValue {
+	if (isJsonString(value))
+		return KEY_FIELDS.has(field) ? auditKey(value) : auditText(value);
+	if (field !== "scope" || !isJsonObject(value)) return value;
+	return Object.fromEntries(
+		["port", "resource", "action"].flatMap((name) => {
+			const part = new Map(Object.entries(value)).get(name);
+			return isJsonString(part) ? [[name, auditText(part)]] : [];
+		}),
+	);
+}
+
+function audited(event: EventEnvelope): EventEnvelope {
+	const { correlationId, data } = event;
+	return {
+		...event,
+		...(correlationId !== undefined && {
+			correlationId: auditKey(correlationId),
+		}),
+		...(isJsonObject(data) && {
+			data: Object.fromEntries(
+				Object.entries(data).map(([field, value]) => [
+					field,
+					auditValue(field, value),
+				]),
+			),
+		}),
+	};
+}
+
+const auditedHandlers = (
+	handlers: Record<string, ApplyHandler<CredentialAuditRow>>,
+) =>
+	Object.fromEntries(
+		Object.entries(handlers).map(
+			([type, apply]): [string, ApplyHandler<CredentialAuditRow>] => [
+				type,
+				(row, event) => apply(row, audited(event)),
+			],
+		),
+	);
+
 function correlationKey(event: EventEnvelope): string {
 	// SAFETY: `const data = event.data as` is required at this I/O or test boundary.
 	const data = event.data as
@@ -235,8 +292,8 @@ function grant(row: CredentialAuditRow, grantId: string): CredentialGrantAudit {
 export const credentialAuditProjection: Projection<CredentialAuditRow> =
 	defineProjection<CredentialAuditRow>({
 		name: "credential-audit",
-		key: correlationKey,
-		on: {
+		key: (event) => correlationKey(audited(event)),
+		on: auditedHandlers({
 			[CREDENTIAL_AUDIT_EVENTS.IdentityIssued]: (row, event) =>
 				foldIdentityEvent(row, event),
 			[CREDENTIAL_AUDIT_EVENTS.IdentityRotated]: (row, event) =>
@@ -464,7 +521,7 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				];
 				return next;
 			},
-		},
+		}),
 	});
 
 export interface CompactionResult {

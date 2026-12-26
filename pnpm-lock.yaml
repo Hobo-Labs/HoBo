@@ -2272,6 +2272,9 @@ importers:
       '@hobo/manifest-request':
         specifier: workspace:*
         version: link:../../manifest/request
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:../redaction
     devDependencies:
       '@hobo/model-check':
         specifier: workspace:*

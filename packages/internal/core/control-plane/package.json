@@ -24,6 +24,10 @@
 			"types": "./dist/organizations/index.d.ts",
 			"default": "./dist/organizations/index.js"
 		},
+		"./audit": {
+			"types": "./dist/audit/index.d.ts",
+			"default": "./dist/audit/index.js"
+		},
 		"./release": {
 			"types": "./dist/release/index.d.ts",
 			"default": "./dist/release/index.js"
@@ -48,7 +52,8 @@
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/data-cqrs": "workspace:*",
-		"@hobo/economics-pricing": "workspace:*"
+		"@hobo/economics-pricing": "workspace:*",
+		"@hobo/redaction": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/model-check": "workspace:*",

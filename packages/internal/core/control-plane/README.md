@@ -634,6 +634,28 @@ Changes are events on `organizations:<tenant>`, appended against the sequence th
 
 With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` as `personalData` so that erasing a person also covers the memberships that somebody else recorded. An erased owner no longer counts as an owner, and an erased person cannot be added again (`person-erased`). Hand the organization to another owner before you erase its only one: nobody can administer it afterwards. Its projects can be placed elsewhere once none of its members is left.
 
+## Audit trail
+
+`@hobo/control-plane/audit` shows the owner of an organization who did what, when and to which resource. `openAuditTrail({ tenant, organizations, journal, deployments })` takes the `openOrganizations` of the signed-in person, the event store that holds the organizations and the one that holds the deployments. Pass it a search made with `parseAuditQuery`:
+
+```ts
+const trail = openAuditTrail({ tenant, organizations, journal, deployments });
+const { events, older } = await trail.search(
+	organization,
+	parseAuditQuery({ actor: "ada", resource: "shop", from: "2026-12-01T00:00" }),
+);
+```
+
+- `actor`, `resource` and `action` match any part of the text shown, in either case. `from` and `until` are UTC minutes and include both ends. `credentials: true` keeps the events of `credentialAuditProjection`.
+- A page has at most 50 events, newest first. Pass `older` as `before` for the next page. New events do not move the pages.
+- Only an owner can search. An operator or viewer gets `forbidden`, and anyone else `not-found`.
+- The trail holds the changes to the organization and the deployment and recovery-evidence events of its projects. A project now in a workspace also shows its events from before any organization held it. One that was removed keeps the events from while it was assigned, so removing a project hides nothing it did. Events from while another organization held a project are shown to that organization alone.
+- Hosting transitions and release attempts have journals of their own and are not shown. Neither are events of the tenant that name no project, such as those of a Station connection, because they belong to no organization.
+- An event carries its action, people, resource, project and role. Nothing else of its data leaves the trail. Text that looks like a credential is redacted first, so a search cannot confirm a secret either.
+- A user named by a `subject.ErasureRequested` event of the organization or one of its projects is shown as `[erased]` and cannot be searched for.
+
+Each search reads the streams from the start, twice, so its cost grows with the history of the projects. `data-models/audit.cue` constrains the search and the records.
+
 ## Ordering
 
 Deployment epochs and recovery claims compare event sequences as sequences, and placement review sorts text by UTF-16 code units. Catalog prices are a total order: priced amounts by value, with every unpriced or unparseable cost tied after them.
