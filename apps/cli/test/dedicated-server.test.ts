@@ -4,7 +4,7 @@ import path from "node:path";
 import { DIGITALOCEAN_DROPLET_PRODUCT_ID } from "@hobo/cloud-digitalocean";
 import type { DedicatedServerTerms } from "@hobo/manifest-recipes";
 import { claimOwnership, parseResolveRequest } from "@hobo-labs/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	provisionDedicatedServer,
 	removeDedicatedServer,
@@ -74,8 +74,10 @@ async function up(
 	offerDigest = OFFER,
 	setup = SETUP,
 	terms: DedicatedServerTerms = TERMS,
+	prepareAccess?: () => Promise<Record<string, string>>,
 ) {
 	return provisionDedicatedServer({
+		...(prepareAccess && { prepareAccess }),
 		project,
 		provider: await connect(),
 		transport: api.transport,
@@ -777,5 +779,48 @@ it("does not send a retry if a renamed server appears during repricing", async (
 	expect((await readServerRecord(project))?.steps.get("server")).toMatchObject({
 		state: "unconfirmed",
 		atMs: sentAt,
+	});
+});
+
+describe("the server's sign-in", () => {
+	const SETTINGS = { INFISICAL_SIGN_IN: "hobo" };
+	const failing = async () => {
+		throw new Error("signed out");
+	};
+	const sent = () => api.requests.filter(({ method }) => method !== "GET");
+
+	it("is not prepared for a server that would cost more than the offer", async () => {
+		const prepareAccess = vi.fn(async () => SETTINGS);
+		await expect(
+			up(OFFER, SETUP, { ...TERMS, maximumUsdMicros: 1 }, prepareAccess),
+		).rejects.toMatchObject({ code: "HOBO_SERVER_PRICE_CHANGED" });
+		expect(prepareAccess).not.toHaveBeenCalled();
+	});
+
+	it("is ready before the first request and before a retried one", async () => {
+		await expect(up(OFFER, SETUP, TERMS, failing)).rejects.toThrow(
+			"signed out",
+		);
+		expect(sent()).toEqual([]);
+		expect(await readServerRecord(project)).toBeUndefined();
+
+		await expect(refusedCreate()).rejects.toMatchObject({
+			code: "HOBO_SERVER_CREATE_REFUSED",
+		});
+		const before = api.creates().length;
+		await expect(up(OFFER, SETUP, TERMS, failing)).rejects.toThrow(
+			"signed out",
+		);
+		expect(api.creates()).toHaveLength(before);
+	});
+
+	it("does not stop the check of a server that already exists", async () => {
+		await up();
+		const { record, ready } = await up(OFFER, SETUP, TERMS, failing);
+		expect([ready, record.settings]).toEqual([true, undefined]);
+		const later = await up(OFFER, SETUP, TERMS, async () => SETTINGS);
+		expect(later.record.settings).toEqual(SETTINGS);
+		const kept = await up(OFFER, SETUP, TERMS, failing);
+		expect(kept.record.settings).toEqual(SETTINGS);
 	});
 });

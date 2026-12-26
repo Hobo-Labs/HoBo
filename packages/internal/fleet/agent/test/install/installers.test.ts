@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -147,6 +147,7 @@ describe("installService", () => {
 			else process.env[name] = value;
 		}
 		saved.clear();
+		rmSync(home, { recursive: true, force: true });
 	});
 
 	it("writes the systemd user unit and answers its path", async () => {

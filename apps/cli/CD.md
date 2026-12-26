@@ -120,6 +120,14 @@ Camp's labels bind where (`CATALOG_REALIZER_LABELS` in
 | github | `hobo.cd/github.repository` (`owner/repo`), `hobo.cd/github.pages.branch`, `hobo.cd/github.pages.path` | a `STATIC_ASSETS` `hobo.static-site-tree/v1` index (its file blobs in the store), label `hobo.cd/github.commit-message` |
 | netlify | `hobo.cd/netlify.account-id`, `hobo.cd/netlify.account-slug`, `hobo.cd/netlify.site-id` | one STATIC_ASSETS tree, candidate Camps only |
 
+A Camp moves an existing dist-tag or image tag only when it points at content
+the Camp's own status history records, and a Pages branch only when its latest
+commit carries the Camp's owner trailer. Anything else ends in
+`RESOLVER_OWNERSHIP_UNPROVEN` and nothing is changed. A CD home that does not
+outlive the run, as on a hosted runner, has no history, so its topology names
+the tags and the branch it owns with `hobo.cd/owned`. A branch that carries
+another deployment's trailer is refused even when it is named.
+
 Netlify creates a draft preview for an existing site. It accepts the same
 digest-pinned static tree as GitHub Pages with up to 256 UTF-8 files and
 one MiB total. The conductor checks the index and file hashes before sending
@@ -543,6 +551,56 @@ export const fanoutCost = {
     stationId === "team" ? { limit: 5, used: 0 } : undefined,
 };
 ```
+
+#### Signed runner releases
+
+A Station accepts the runner controller releases `hobo-ci-worker-release` and
+`hobo-ci-local-runner-release` only when HoBo's release workflow signed them:
+
+- signer and builder:
+  `https://github.com/Hobo-Labs/HoBo/.github/workflows/release-hobo.yml@refs/heads/main`
+- issuer: `https://token.actions.githubusercontent.com`
+- root: Sigstore's public-good root
+
+Nothing needs to be set. The rule covers every way a build enters the Station,
+so `build record` cannot add such a release by hand, and a build recorded
+before the rule existed cannot be promoted or rolled back to. Other artifacts
+are not affected. A version refused before the Station had this rule is judged
+again at the next poll, unless a newer one was already accepted.
+
+To run releases from another workflow, for example a fork's, export
+`trustPolicy` from the module that `--yard` or `HOBO_CD_TOPOLOGY` loads. It
+replaces the rule above:
+
+```ts
+const workflow =
+  "https://github.com/acme/hobo/.github/workflows/release-hobo.yml@refs/heads/main";
+export const trustPolicy = {
+  signerIdentities: [workflow],
+  builderIds: [workflow],
+  sigstore: {
+    trustedRoot: "public-good-seed",
+    issuers: ["https://token.actions.githubusercontent.com"],
+  },
+};
+```
+
+Each list needs at least one entry and is matched exactly. `trustedRoot` can
+also be a Sigstore `TrustedRoot` object. An empty or incomplete policy, or more
+than one, stops the Station from starting; it never means "accept everything".
+Only one loaded module may export it, and a JSON file cannot.
+
+| Refusal | Meaning |
+| --- | --- |
+| `source-provenance-missing` | The index has no `<index>.sigstore.json` beside it. The poll is retried. |
+| `source-upstream-invalid`, "the index is not the one its signature covers" | The index changed after it was signed. The poll is retried. |
+| `provenance-signature-invalid` | The signature does not verify against the trusted root. |
+| `provenance-signer-untrusted` | Another workflow, branch or repository signed it. |
+| `provenance-issuer-untrusted`, `provenance-builder-untrusted` | The certificate came from another issuer, or another builder made the file. |
+| `build-release-untrusted` | The build did not come from a signed index this Station checked. |
+
+The rule covers the controller file. A host that runs the controller as a
+container runs the image instead, which this rule does not check.
 
 `quote` receives `{ build, campId }`.
 

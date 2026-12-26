@@ -22,10 +22,10 @@
  * A second 401 is a refusal, never a loop.
  */
 import {
+	type AuthorizedCall,
 	guardTransport,
 	type HttpTransport,
 	ResolverError,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import { type Challenge, parseChallenge } from "./challenge.js";
@@ -71,15 +71,14 @@ export interface SessionLimits {
 	readonly maxResponseBytes: number;
 }
 
-export interface SessionRequest {
-	readonly method: TransportMethod;
+export type SessionRequest = AuthorizedCall & {
 	/** Path plus query, starting with `/v2/`. */
 	readonly path: string;
 	readonly scopes: readonly string[];
 	readonly headers?: Readonly<Record<string, string>>;
 	readonly body?: string;
 	readonly maxResponseBytes?: number;
-}
+};
 
 /** Private header carrying a captured 3xx `Location`; never sent to a peer. */
 // public-contract: shared by session.ts and resolver.ts; never on the wire.
@@ -156,6 +155,22 @@ function captureRedirects(inner: HttpTransport): HttpTransport {
 			[REDIRECT_HEADER, location],
 		]);
 		return { status: response.status, headers, body: response.body };
+	};
+}
+
+function serializeWrites(
+	inner: RegistrySession["send"],
+): RegistrySession["send"] {
+	let ready = Promise.resolve();
+	return (request) => {
+		if (request.method === "GET" || request.method === "HEAD")
+			return inner(request);
+		const response = ready.then(() => inner(request));
+		ready = response.then(
+			() => undefined,
+			() => undefined,
+		);
+		return response;
 	};
 }
 
@@ -288,6 +303,9 @@ export function openSession(options: {
 				: { ...request.headers },
 			timeoutMs: limits.timeoutMs,
 			maxResponseBytes: request.maxResponseBytes ?? limits.maxResponseBytes,
+			...(request.authority === undefined
+				? undefined
+				: { authority: request.authority }),
 		};
 		return request.body === undefined
 			? registry(outbound)
@@ -296,7 +314,7 @@ export function openSession(options: {
 
 	return {
 		host,
-		async send(request) {
+		send: serializeWrites(async (request) => {
 			const key = [...request.scopes].sort().join(" ");
 			const initial =
 				authorizations.get(key) ??
@@ -331,7 +349,7 @@ export function openSession(options: {
 					"grant the credential behind the locator pull/push on the repository",
 				);
 			return second;
-		},
+		}),
 		async followBlobRedirect(location, maxResponseBytes) {
 			const allowlisted = [...(endpoint.blobRedirectHosts ?? [])];
 			const storage = guardTransport(captureRedirects(options.transport), {
@@ -396,13 +414,12 @@ export function decodeBody(
 	encoding: TransportBodyEncoding,
 ): Uint8Array {
 	if (encoding === "utf-8") return Buffer.from(body, "utf8");
-	for (let index = 0; index < body.length; index++)
-		if (body.charCodeAt(index) > 0xff)
-			throw new ResolverError(
-				"RESOLVER_OUTPUT_UNPARSEABLE",
-				"latin1 transport delivered a code unit above 0xFF; the host transport is not a byte transport",
-				OCI_REGISTRY_IMAGE_PRODUCT_ID,
-			);
+	if (/[\u0100-\u{10ffff}]/u.test(body))
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"latin1 transport delivered a code unit above 0xFF; the host transport is not a byte transport",
+			OCI_REGISTRY_IMAGE_PRODUCT_ID,
+		);
 	return Buffer.from(body, "latin1");
 }
 
@@ -411,7 +428,12 @@ export function encodeBody(
 	bytes: Uint8Array,
 	encoding: TransportBodyEncoding,
 ): string | undefined {
-	if (encoding === "latin1") return Buffer.from(bytes).toString("latin1");
+	if (encoding === "latin1")
+		return Buffer.from(
+			bytes.buffer,
+			bytes.byteOffset,
+			bytes.byteLength,
+		).toString("latin1");
 	try {
 		return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
 			bytes,

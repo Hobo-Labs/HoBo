@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { CredentialResolver } from "@hobo/cd-core";
 import { UsageError } from "@hobo/commands";
 import {
+	collectStream,
 	type DeploymentOwnership,
+	deploymentStreamId,
 	foldDeploymentOwnership,
 	readAccessibleDeployment,
 	samePrincipal,
@@ -16,26 +18,35 @@ import {
 import { type EventStore, parseBudgetPolicyDocumentJson } from "@hobo/core";
 import { createPrincipalDirectory } from "@hobo/fleet-authority";
 import { fleetSignInFactories } from "@hobo/fleet-signin";
+import {
+	httpListingSource,
+	openMarketplace,
+	parseMarketplaceTrust,
+} from "@hobo/registry/marketplace";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
-import type { ConsoleMount } from "@hobo/ui-control-api";
+import type { ConsoleMount, ConsolePage } from "@hobo/ui-control-api";
 import {
 	auditPages,
+	deploymentPages,
+	marketplacePages,
 	organizationPages,
 } from "@hobo/ui-control-api/console-pages";
 import { checkConsoleConfig } from "./_generated/cue/console/parse.js";
 import type {
 	ConsoleConfig,
+	ConsoleMarketplace,
 	ConsoleProvider,
 } from "./_generated/cue/console/types.js";
+import { consoleAdminPages } from "./console-admin.js";
 import { openConsoleAudit } from "./console-audit.js";
 
 type Deployments = Pick<EventStore, "read">;
 
 export type ConsoleHost = Readonly<{ mount: ConsoleMount; close(): void }>;
 
-async function readConsoleConfig(path: string): Promise<ConsoleConfig> {
+async function readDocument(subject: string, path: string) {
 	const refuse = (reason: string) =>
-		new UsageError(`The console configuration ${path} ${reason}.`, [
+		new UsageError(`${subject} ${path} ${reason}.`, [
 			"Correct the file as described under Hosted console in apps/cli/README.md.",
 		]);
 	const text = await readFile(path, "utf8").catch(() => {
@@ -47,6 +58,14 @@ async function readConsoleConfig(path: string): Promise<ConsoleConfig> {
 	} catch {
 		throw refuse("is not valid JSON");
 	}
+	return { document, refuse };
+}
+
+async function readConsoleConfig(path: string): Promise<ConsoleConfig> {
+	const { document, refuse } = await readDocument(
+		"The console configuration",
+		path,
+	);
 	const checked = checkConsoleConfig(document);
 	if (!checked.ok) throw refuse("does not have the expected fields");
 	const hosts = checked.value.signIn.map(({ issuer }) => new URL(issuer).host);
@@ -78,6 +97,37 @@ function signInProvider(
 		}),
 	});
 	return { ...provider, id: name };
+}
+
+function registryListings(registry: string) {
+	try {
+		return httpListingSource(registry);
+	} catch {
+		throw new UsageError(`${registry} is not a usable registry address.`, [
+			"Correct marketplace.registry in the console configuration.",
+		]);
+	}
+}
+
+async function readMarketplace(
+	{ registry, trust }: ConsoleMarketplace,
+	configPath: string,
+) {
+	const listings = registryListings(registry);
+	const { document, refuse } = await readDocument(
+		"The marketplace trust record",
+		resolve(dirname(configPath), trust),
+	);
+	let accepted: ReturnType<typeof parseMarketplaceTrust>;
+	try {
+		accepted = parseMarketplaceTrust(document);
+	} catch {
+		throw refuse("does not have the expected fields");
+	}
+	const ids = accepted.publishers.map(({ id }) => id);
+	if (new Set(ids).size !== ids.length)
+		throw refuse("names two publishers with one id");
+	return { listings, trust: accepted };
 }
 
 function accountOf(signIn: readonly ConsoleProvider[], principal: string) {
@@ -138,7 +188,11 @@ export async function openConsoleHost(
 		signIn,
 		people = [],
 		claims = [],
+		operatorTenant,
+		marketplace,
 	} = await readConsoleConfig(input.configPath);
+	const market =
+		marketplace && (await readMarketplace(marketplace, input.configPath));
 	const providers = signIn.map((entry) => signInProvider(entry, credentials));
 	const directory = createPrincipalDirectory({
 		entries: people.map(({ principal, tenant }) => ({
@@ -160,23 +214,77 @@ export async function openConsoleHost(
 			mayAssignProject: (project) =>
 				ownsProject(deployments, signIn, member, project),
 		});
+	const pages: ConsolePage[] = [
+		...organizationPages(organizationsOf),
+		...deploymentPages({
+			open: organizationsOf,
+			async *history(project, { members }) {
+				const events = await collectStream(
+					deployments,
+					deploymentStreamId(project),
+				);
+				const tenant = events[0]?.tenant;
+				if (tenant === undefined) return;
+				const ownership = foldDeploymentOwnership(events);
+				const holder = members.find(({ principal }) =>
+					holdsProject(ownership, signIn, { tenant, principal }),
+				);
+				const account = holder && accountOf(signIn, holder.principal);
+				if (account === undefined) return;
+				const { issuer, actor } = account;
+				const recorded: Deployments = {
+					async *read() {
+						yield* events;
+					},
+				};
+				yield* await readAccessibleDeployment(recorded, project, {
+					tenant,
+					actor,
+					identity: { issuer, tenant },
+				});
+			},
+			report,
+		}),
+		...auditPages((member) =>
+			openConsoleAudit({
+				member,
+				organizations: organizationsOf(member),
+				journal: store,
+				deployments,
+				holds: (ownership, person) => holdsProject(ownership, signIn, person),
+			}),
+		),
+	];
+	if (market !== undefined)
+		pages.push(
+			...marketplacePages(async (member) => {
+				const own = await organizationsOf(member).list();
+				return openMarketplace({
+					...market,
+					now: Date.now,
+					report: (problem) =>
+						report(new Error(problem.replace(/\p{C}+/gu, " "))),
+					viewer: {
+						tenant: member.tenant,
+						organizations: own.map(({ id }) => id),
+					},
+				});
+			}),
+		);
+	if (operatorTenant !== undefined)
+		pages.push(
+			...consoleAdminPages({
+				operatorTenant,
+				deployments,
+				organizations: store,
+				report,
+			}),
+		);
 	return {
 		mount: {
 			origin,
 			signIn: { providers, directory },
-			pages: [
-				...organizationPages(organizationsOf),
-				...auditPages((member) =>
-					openConsoleAudit({
-						member,
-						organizations: organizationsOf(member),
-						journal: store,
-						deployments,
-						holds: (ownership, person) =>
-							holdsProject(ownership, signIn, person),
-					}),
-				),
-			],
+			pages,
 			report,
 		},
 		close: () => store.close(),

@@ -239,6 +239,7 @@ export function liftResolveRequest(
 			source.credentialRef,
 			"resolve-request.credential-ref",
 		),
+		owner: optionalString(source.owner, "resolve-request.owner"),
 	});
 }
 
@@ -291,6 +292,7 @@ export function liftReadResult(
 	return Object.freeze({
 		outcome: liftOutcome(source.outcome),
 		attributes: headers(source.attributes, "read-result.attributes"),
+		owner: optionalString(source.owner, "read-result.owner"),
 	});
 }
 

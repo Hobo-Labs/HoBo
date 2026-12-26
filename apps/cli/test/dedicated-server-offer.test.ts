@@ -10,6 +10,10 @@ import { defaultDbPath } from "@hobo/runtime-local";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import {
+	type PrepareServerAccess,
+	shellSettings,
+} from "../src/browserless-sign-in.js";
+import {
 	withServerDown,
 	withServerStatus,
 } from "../src/dedicated-server-command.js";
@@ -85,6 +89,11 @@ const timing = {
 		clock += ms;
 	},
 };
+const ACCESS = {
+	ok: true,
+	settings: { INFISICAL_SIGN_IN: "hobo", HOBO_OIDC_AUDIENCE: "it's" },
+} as const;
+const prepareAccess = vi.fn<PrepareServerAccess>(async () => ACCESS);
 const ownerEntries = {
 	read: async (name: string) =>
 		name === "DIGITALOCEAN_TOKEN" ? token : undefined,
@@ -108,7 +117,7 @@ async function run(argv: readonly string[], runtime = tested) {
 			offerRuntime: runtime,
 			now: () => clock,
 			ownerEntries: () => ownerEntries,
-			server: { transport: api.transport, timing },
+			server: { transport: api.transport, timing, prepareAccess },
 			startLocalDeployment: vi.fn(async () => {
 				throw new Error("the application must not start on this computer");
 			}),
@@ -225,6 +234,7 @@ describe("one accepted offer for a dedicated server", () => {
 			data: { server: { mayBeBilled: [] } },
 		});
 		expect(down.message).toContain("still bills the time");
+		expect(down.message).toContain("Keep its project");
 		expect(down.message).toContain(LIVE);
 		expect(api.records.droplets.size).toBe(0);
 		expect((await run(["down", "--delete"])).message).toBe("local");
@@ -360,6 +370,38 @@ describe("one accepted offer for a dedicated server", () => {
 			message: expect.stringContaining("not proven it on a live account"),
 			data: { unavailableReasons: [{ code: "CONFORMANCE_FAILED" }] },
 		});
+	});
+
+	it("rents nothing while the server could not be signed in to", async () => {
+		await accept();
+		const refused = {
+			ok: false,
+			message: "No issuer is configured.",
+			remediation: "Run `hobo login`.",
+		} as const;
+		prepareAccess.mockResolvedValueOnce(refused);
+		expect(await run(["up", ...where()])).toMatchObject({
+			ok: false,
+			code: "HOBO_SERVER_UNAVAILABLE",
+			message:
+				"hobo up: No issuer is configured. HoBo sent no request for a server.",
+			remediation: ["Run `hobo login`."],
+		});
+		expect(api.requests.filter(({ method }) => method !== "GET")).toEqual([]);
+
+		const up = await run(["up", ...where()]);
+		expect(up.message).toContain(shellSettings(ACCESS.settings));
+		expect(up.message).toContain("export HOBO_OIDC_AUDIENCE='it'\\''s'");
+
+		const status = await run(["status"]);
+		expect(status.message).toContain(shellSettings(ACCESS.settings));
+
+		prepareAccess.mockClear();
+		const again = await run(["up", ...where()]);
+		expect(again).toMatchObject({ ok: true, status: "server_ready" });
+		expect(again.data).toMatchObject({ serverSettings: ACCESS.settings });
+		expect(prepareAccess).not.toHaveBeenCalled();
+		expect(api.creates()).toHaveLength(1);
 	});
 
 	it("does not rent a server if the offer expires during sign-in", async () => {

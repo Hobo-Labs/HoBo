@@ -37,6 +37,31 @@ afterAll(async () => {
 	await rm(root, { recursive: true, force: true });
 });
 
+it.each([
+	["winch", undefined, true],
+	["winch", "cranelift", false],
+	[undefined, undefined, false],
+] as const)(
+	"uses the host compiler setting %s with override %s",
+	async (setting, override, fast) => {
+		const host = createWasmRuntimeHost(override ? { compiler: override } : {});
+		const result = await host.servePrivate({
+			...context,
+			env: { ...context.env, HOBO_WASM_COMPILER: setting },
+			privateComponents: context.privateComponents.slice(0, 1),
+		});
+		try {
+			const response = await result.handlers.get("first")?.(
+				new Request("http://app.example/"),
+			);
+			const body = await response?.json();
+			expect(body.args.includes("-Ccompiler=winch")).toBe(fast);
+		} finally {
+			await result.close();
+		}
+	},
+);
+
 it("preserves order, isolation and the first request when listeners start out of order", async () => {
 	const result = await createWasmRuntimeHost({
 		compiler: "winch",

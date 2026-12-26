@@ -29,6 +29,7 @@ import {
 	type CampMembers,
 	type CampReconciler,
 	type CampTopology,
+	CD_EVENTS,
 	CD_STREAMS,
 	type CdContext,
 	type CredentialResolver,
@@ -90,6 +91,7 @@ import {
 	STEP,
 } from "@hobo/cd-core/promotion";
 import { createDriftPolicy } from "@hobo/cd-core/reconcile";
+import { foldCampStatus } from "@hobo/cd-core/sets";
 import { definitionDigest } from "@hobo/cd-core/sources";
 import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
 import { registrySources } from "@hobo/cd-package-registries/sources";
@@ -103,6 +105,7 @@ import { readS3ArtifactSelection } from "@hobo/cd-s3";
 import {
 	RUNNER_FLEET_BINDLE,
 	RUNNER_HOST_PRODUCT_ID,
+	RUNNER_RELEASE_ARTIFACTS,
 	type RunnerHostPorts,
 	runnerFleetDeclaration,
 	runnerHostIdForCamp,
@@ -187,6 +190,10 @@ import {
 	createPublishedUpdateAdapter,
 	type PublishedUpdateHost,
 } from "./cd-published-update.js";
+import {
+	createCdReleaseAdmission,
+	openHomeReleases,
+} from "./cd-release-admission.js";
 import type { DesktopFeedTrust } from "./cd-release-feed.js";
 import {
 	bindHostedRelease,
@@ -198,6 +205,7 @@ import {
 	bindApplicationSources,
 	stageReleaseApplication,
 } from "./cd-release-sources.js";
+import { RUNNER_RELEASE_TRUST } from "./cd-runner-release-trust.js";
 import {
 	type CdSecretReader,
 	type CdStoreOpener,
@@ -257,6 +265,7 @@ export type CdRuntimeOptions = Readonly<{
 	env: Readonly<Record<string, string | undefined>>;
 	/** HOBO_HOME. */
 	home: string;
+	releaseHome?: string;
 	cwd: string;
 	/** `--simulate`: the only path to fixtures. */
 	simulate: boolean;
@@ -475,6 +484,7 @@ export async function openCdRuntime(
 		}
 	}
 	let retained = false;
+	const releases = openHomeReleases(options.releaseHome ?? options.home);
 	let opened: Awaited<ReturnType<CdStoreOpener>> | undefined;
 	const openStore: CdStoreOpener = async (selection, clock, readSecret) => {
 		opened = await (options.openStore ?? openCdStore)(
@@ -490,6 +500,7 @@ export async function openCdRuntime(
 			config,
 			publicOrigin,
 			agentIssuer,
+			releases,
 		);
 		retained = result.ok;
 		return result;
@@ -502,6 +513,7 @@ export async function openCdRuntime(
 	} finally {
 		if (!retained) {
 			try {
+				releases.close();
 				await closeCdStore(opened);
 			} finally {
 				agentIssuer?.close();
@@ -515,6 +527,7 @@ async function openComposedCdRuntime(
 	config: CdComposeConfig,
 	publicOrigin: string | undefined,
 	agentIssuer: Awaited<ReturnType<typeof ownerCdSvidIssuer>> | undefined,
+	releases: ReturnType<typeof openHomeReleases>,
 ): Promise<Outcome<CdRuntime>> {
 	// Declared topology is read before the journal opens: a malformed file
 	// refuses the command with nothing opened.
@@ -879,11 +892,28 @@ async function openComposedCdRuntime(
 		options.gate?.subject
 			? undefined
 			: { stationId: config.stationId, subject: UNRESTRICTED_SUBJECT };
+	const release =
+		config.store.backend === "memory"
+			? undefined
+			: createCdReleaseAdmission({
+					store: releases.store,
+					tenant: config.tenant,
+					station: config.stationId,
+					now,
+					desired: () => cd.desired,
+					build: (id) => cd.build.get(id),
+					declaration: host.planning.declaration,
+					onStoreError: reportReleaseStoreError,
+				});
 	const factories = withRunnerHostHealthIngest(
 		{
 			...defaultCdFactories,
 			...sourceAdapterFactories,
 			...applicationSources?.factories,
+			createDesiredState(deps) {
+				const desired = defaultCdFactories.createDesiredState(deps);
+				return release?.desired(desired) ?? desired;
+			},
 			createArtifactStore(config, deps) {
 				runtimeArtifacts = defaultCdFactories.createArtifactStore(config, deps);
 				return runtimeArtifacts;
@@ -1045,6 +1075,10 @@ async function openComposedCdRuntime(
 								onUnanswered: reportUnansweredAction,
 							}),
 			}),
+			gate: (scope) => {
+				const gate = adapters.gate(scope);
+				return release?.gate(gate) ?? gate;
+			},
 			...options.deliveryHooks,
 			...(composeOnCall && {
 				notify: (scope) => {
@@ -1084,7 +1118,7 @@ async function openComposedCdRuntime(
 					config.stationId,
 				);
 				yardResolver = resolver;
-				return resolver;
+				return release?.resolver(resolver) ?? resolver;
 			},
 
 			suites: (scope) => {
@@ -1119,6 +1153,10 @@ async function openComposedCdRuntime(
 			now,
 		}),
 		trustPolicy: options.trustPolicy ?? {},
+		signedReleases: {
+			artifacts: Object.values(RUNNER_RELEASE_ARTIFACTS),
+			policy: declared.trustPolicy ?? RUNNER_RELEASE_TRUST,
+		},
 		policyPack,
 		topology,
 		...(options.fleet !== undefined ? { fleet: options.fleet } : undefined),
@@ -1327,6 +1365,7 @@ async function openComposedCdRuntime(
 			close: async () => {
 				try {
 					agentIssuer?.close();
+					releases.close();
 				} finally {
 					await closeCdStore(opened);
 				}
@@ -1377,6 +1416,16 @@ function reportRunnerHostIngestError(error: Error): void {
 		`${JSON.stringify({
 			level: "warn",
 			event: "hobo_cd_runner_host_ingest_failed",
+			message: error.message,
+		})}\n`,
+	);
+}
+
+function reportReleaseStoreError(error: Error): void {
+	process.stderr.write(
+		`${JSON.stringify({
+			level: "warn",
+			event: "hobo_cd_release_store_failed",
 			message: error.message,
 		})}\n`,
 	);
@@ -1962,6 +2011,36 @@ async function campLost(
 	}
 }
 
+const CATALOG_RESOURCE_KIND = "catalog-resolver";
+
+async function recordedPhysicalIds(
+	store: Pick<DurableEventStore, "read"> | undefined,
+	campId: CampId,
+	tenant: string,
+): Promise<readonly string[]> {
+	if (!store) return [];
+	const ids: string[] = [];
+	let fence = 0n;
+	for await (const event of store.read(CD_STREAMS.campStatus(campId))) {
+		if (event.tenant !== tenant) continue;
+		const observation = foldCampStatus([event]);
+		if (observation?.campId !== campId) continue;
+		const token = BigInt(observation.fenceToken);
+		if (token < fence) continue;
+		fence = token;
+		if (event.type !== CD_EVENTS.StatusObserved) continue;
+		for (const row of observation.resources)
+			if (
+				row.kind === CATALOG_RESOURCE_KIND &&
+				row.resource !== "" &&
+				row.healthy &&
+				row.physicalId !== ""
+			)
+				ids.push(row.physicalId);
+	}
+	return ids;
+}
+
 export function createCatalogResolverRealizer(
 	deps: Readonly<{
 		store?: DurableEventStore;
@@ -2084,7 +2163,7 @@ export function createCatalogResolverRealizer(
 			resources: resources.map((r) =>
 				create(ResourceObservationSchema, {
 					...r,
-					kind: "catalog-resolver",
+					kind: CATALOG_RESOURCE_KIND,
 				}),
 			),
 		});
@@ -2155,14 +2234,25 @@ export function createCatalogResolverRealizer(
 					"RESOLVER_PRODUCT_UNSUPPORTED",
 					`${binding.providerId} registry has no ${binding.productId} resolver`,
 				);
+			const recorded = binding.recordedIdPrefix
+				? await recordedPhysicalIds(deps.store, input.campId, ctx.tenant)
+				: [];
 			let pending = false;
 			for (const original of requests) {
 				await holdCamp();
 				const prepared = await binding.materialize?.(original);
 				const wanted = prepared?.request ?? original;
+				const prefix = binding.recordedIdPrefix?.(wanted);
+				const physicalId =
+					prefix === undefined
+						? undefined
+						: recorded.filter((id) => id.startsWith(prefix)).at(-1);
 				const request = parseResolveRequest({
 					...wanted,
-					ref: { ...wanted.ref },
+					ref: {
+						...wanted.ref,
+						...(physicalId === undefined ? undefined : { physicalId }),
+					},
 					...(binding.mode === "converge" && {
 						owner: deploymentOwner(ctx.tenant, input.campId),
 					}),
@@ -2187,7 +2277,13 @@ export function createCatalogResolverRealizer(
 				if (!ready) pending = true;
 				resources.push({
 					resource: request.ref.logicalId,
-					physicalId: outcome && !outcome.unproven ? outcome.physicalId : "",
+					physicalId:
+						outcome !== undefined &&
+						!outcome.unproven &&
+						(mode === "converge" ||
+							outcome.physicalId === request.ref.physicalId)
+							? outcome.physicalId
+							: "",
 					healthy: ready,
 				});
 			}

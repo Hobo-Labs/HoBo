@@ -198,7 +198,7 @@ recipes name.
 
 The offer shows the size, region, image, access, end time and the most the
 server may cost. That maximum is a limit, not the provider's price. `hobo up`
-reads the current price and stops before it creates anything if the server would
+reads the current price and stops before it creates a server if that would
 cost more by the end time. The owner store supplies `DIGITALOCEAN_TOKEN` through
 the project's owner session.
 
@@ -227,6 +227,30 @@ owner mark. If the provider never answered the create request, HoBo sends no
 second one for ten minutes, because the first server may still appear. In that
 time `hobo down --delete` also keeps the record open. A server that appears
 later than that is not found, so check the account if a request went unanswered.
+
+#### Sign in on a server without a browser
+
+`hobo up` prepares the server's sign-in from your own computer before it rents
+anything. If it cannot, it says why and creates no server. You need:
+
+- Infisical as the CD owner store. 1Password and Bitwarden are refused, because
+  each needs one of your store credentials on the server.
+- `HOBO_OIDC_ISSUER` set to an issuer with device sign-in that Infisical can reach
+  over HTTPS.
+- A current `hobo login` on your own computer.
+
+`hobo up` then creates an Infisical project and a machine identity for this server,
+and prints `export` lines without secrets. In the provider's console, paste them
+into the server's shell and run `hobo login`. Approve its code from any device.
+`hobo up` on the server uses that sign-in until it expires and does not ask again
+before then. In a new shell, paste the lines again. `hobo status` on your own
+computer shows them.
+
+The server can read its own Infisical project and not your others. Your store
+credentials never reach it. Its saved HoBo sign-in can open that project until it
+expires. `hobo down --delete` does not remove the project or the identity, both
+named `hobo-server-…`. Delete the identity in Infisical afterwards. Keep the project
+while you keep a backup from that server, because the backup's key is only there.
 
 The held amount is separate from a hosting budget. A project that requires a
 hosting budget cannot rent a server yet, and `hobo up` refuses with
@@ -262,9 +286,10 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations, members and workspaces. It listens on `127.0.0.1:8792` unless
-you pass `--host` and `--port`. Put a TLS proxy that keeps the `Host` header in
-front of it. It serves none of the routes of `hobo serve control`.
+manage their organizations, members and workspaces, and see the recorded status and
+topology of the projects in them. It listens on `127.0.0.1:8792` unless you pass
+`--host` and `--port`. Put a TLS proxy that keeps the `Host` header in front of
+it. It serves none of the routes of `hobo serve control`.
 
 ```json
 {
@@ -287,7 +312,8 @@ front of it. It serves none of the routes of `hobo serve control`.
       "equals": "globex",
       "tenant": "globex"
     }
-  ]
+  ],
+  "operatorTenant": "yard-operators"
 }
 ```
 
@@ -303,16 +329,49 @@ front of it. It serves none of the routes of `hobo serve control`.
   sign-in carries that whole value: `globex` does not match the group
   `globex contractors`. Someone without either has no access. Restart the
   command after you change the file.
+- `operatorTenant` turns on the admin pages at `/console/admin`. Everyone whom
+  `people` or `claims` places in that tenant can see every tenant with recorded
+  deployments or organizations, so give it to operators and nobody else. For
+  everyone else, owners of an organization included, the pages do not exist.
+  They are read-only and report no limits. Nothing in this command closes or
+  erases a tenant, so each one is shown as open. Leave it out to serve no admin
+  pages.
 - A project can join a workspace only when HoBo recorded its deployment for the
   same tenant and the person who adds it holds that deployment, after signing in
   with `hobo login` at the same OIDC issuer.
+- The Deployments pages show a deployment only while the person who holds it is a
+  member of the organization that lists its project. After a hand-over to someone
+  outside the organization, the pages say "Missing".
+
+Add `marketplace` to let people browse a registry's entries:
+
+```json
+"marketplace": {
+  "registry": "https://registry.example.com",
+  "trust": "marketplace-trust.json"
+}
+```
+
+- `registry` is an address without a path. Plain HTTP works only for `localhost`
+  and `127.0.0.1`, with a port other than 80.
+- `trust` is a JSON file, found from the folder of the configuration. It names the
+  publishers, builders and reviewers you accept, and holds only their public
+  keys. `#MarketplaceTrust` in
+  [`marketplace.cue`](../../packages/internal/core/registry/data-models/marketplace.cue)
+  gives its fields. Nothing the registry sends can change it.
+- A private publisher names one tenant and one organization ID, the last part of
+  that organization's address in the console. Only its members see the entries.
+- The pages only show entries. They install nothing.
+
+Without `marketplace` the console has no marketplace pages.
 
 The Audit page shows an owner who did what, when and to which resource in an
 organization and its projects. It shows what happened to a deployment while the
-person who held it was a member, and the earlier history of whoever added the
-project. After the deployment passes to someone else, or its holder leaves, only
-requests to erase a person still appear. Keep an old provider in `signIn` for as
-long as you need the history of its accounts.
+person who held it was a member, and what whoever added the project did before
+they first joined. What a person did between leaving and rejoining stays hidden.
+After the deployment passes to someone else, or its holder leaves, only requests
+to erase a person still appear. Keep an old provider in `signIn` for as long as
+you need the history of its accounts.
 
 A person has one name in an organization, such as `login.example.com/ada`, and
 another in a deployment, `user:ada`. Search for the part they share, `ada`.
@@ -704,6 +763,19 @@ Use a configured OIDC issuer and `hobo login` for a reusable profile. Replace
 legacy fixture profiles by signing in again. If discovery or verification
 fails, restore issuer access before retrying. Remove the profile session
 and revoke its token at the issuer to end OIDC access.
+
+To set up a project without a configured issuer, store or working relay,
+run `hobo ci up --hand-off` or `hobo cd up --hand-off`. The CLI prints one
+private `HOBO_OWNER_PAGE` invitation to stderr and waits. Keep the invitation
+private. For a remote agent, use the host's private port forwarding to reach
+the same loopback address and port. Review the command, then choose the store
+in HoBo's form. Only the approved command can continue in this process.
+Closing the session discards its store connection. Use HoBo MCP's
+`choose_secret_store` for a session that spans multiple commands.
+
+This first-use path accepts only `--cwd` and `--json` in addition to the
+exact hand-off command. Unattended jobs, explicit relay selection and
+deployment commands still require their usual verified access.
 
 If the relay reports `HOBO_RELAY_LOGIN_NOT_CONFIGURED`, the command stops.
 Ask the relay administrator to finish setup. For commands without `--relay`,
@@ -2944,6 +3016,8 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 `local`. It lists `cd` (status and logs only) and the first three sources
 below. `--signals <absolute registration file>` adds the others for one
 service. A source the registration does not configure is not listed.
+The monitoring server can list incidents without loading deployment commands.
+MCP loads the CI argument parser and the access command on demand.
 
 | Source | Rows |
 |---|---|

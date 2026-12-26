@@ -85,6 +85,16 @@ const endpoint = z
 		),
 	})
 	.readonly();
+const sourceFence = z.custom<{
+	heldToken(
+		scope: Readonly<{ tenant: string; dataset: string }>,
+	): Promise<string | undefined>;
+}>(
+	(value) =>
+		value instanceof Object &&
+		"heldToken" in value &&
+		value.heldToken instanceof Function,
+);
 function callback<
 	K extends "acquire" | "policy" | "soakDecision" | "revalidate",
 >() {
@@ -574,6 +584,65 @@ async function run(
 	};
 }
 
+function handoverRead(
+	move: YardMigration,
+	scope: Scope,
+	setId: string,
+	ctx: CdContext,
+) {
+	return {
+		...move,
+		setId,
+		clock: () => new Date(ctx.now()).toISOString(),
+		scope: { tenant: scope.tenant, dataset: move.schema.name },
+	};
+}
+
+async function handoverState(
+	move: YardMigration,
+	input: ReturnType<typeof handoverRead>,
+): Promise<"not-contracted" | "in-progress" | "contracted"> {
+	const inspection = await inspectDataHandover(input);
+	const facts = await move.journal.load(inspection.migrationId);
+	const authority = await readCampDataAuthority(input);
+	const terminal = facts.at(-1);
+	const held = (endpoint: Endpoint) =>
+		authority?.generation === move.expectedGeneration + 1 &&
+		authority.current.yard === endpoint.yard &&
+		authority.current.provider === endpoint.provider &&
+		authority.current.accountId === endpoint.accountId &&
+		authority.current.resourceId === endpoint.resourceId;
+	if (!verified(facts)) return "in-progress";
+	if (
+		inspection.status === "completed" &&
+		terminal?.type === MIGRATION_EVENTS.Completed &&
+		held(move.target)
+	)
+		return "contracted";
+	const restored =
+		terminal?.type === MIGRATION_EVENTS.RolledBack &&
+		terminal.data.lossless === true;
+	if (!held(move.source)) return "in-progress";
+	if (restored) return "not-contracted";
+	if (facts.some((f) => f.type === MIGRATION_EVENTS.CutOver))
+		return "in-progress";
+	const attempt = facts
+		.filter(
+			(f) =>
+				(f.type === MIGRATION_EVENTS.PhaseApplied &&
+					f.data.phase === "shift-reads") ||
+				f.type === MIGRATION_EVENTS.FenceRequested ||
+				(f.type === MIGRATION_EVENTS.Held && f.data.compensated === true),
+		)
+		.at(-1);
+	if (!attempt) return "not-contracted";
+	if (attempt.type === MIGRATION_EVENTS.FenceRequested) return "in-progress";
+	const fence = sourceFence.parse(move.source.engine.fence);
+	return (await fence.heldToken(input.scope)) === undefined
+		? "not-contracted"
+		: "in-progress";
+}
+
 export async function yardMigrationStatus(
 	deps: Omit<Dependencies, "gate">,
 	scope: Scope,
@@ -605,28 +674,14 @@ export async function yardMigrationStatus(
 			record.sourceSetId
 	)
 		return "breach";
-	const input = {
-		...move,
-		setId: record.sourceSetId,
-		clock: () => new Date(ctx.now()).toISOString(),
-		scope: { tenant: scope.tenant, dataset: move.schema.name },
-	};
+	const input = handoverRead(move, scope, record.sourceSetId, ctx);
 	const inspection = await inspectDataHandover(input);
 	const facts = await move.journal.load(inspection.migrationId);
 	if (!verified(facts) || inspection.status === "blocked") return "breach";
 	if (!contracted) return "pending";
-	const authority = await readCampDataAuthority(input);
-	if (
-		inspection.status !== "completed" ||
-		facts.at(-1)?.type !== MIGRATION_EVENTS.Completed ||
-		authority?.generation !== move.expectedGeneration + 1 ||
-		authority.current.yard !== move.target.yard ||
-		authority.current.provider !== move.target.provider ||
-		authority.current.accountId !== move.target.accountId ||
-		authority.current.resourceId !== move.target.resourceId
-	)
-		return "breach";
-	return "verified";
+	return (await handoverState(move, input)) === "contracted"
+		? "verified"
+		: "breach";
 }
 
 export async function verifyYardRollback(
@@ -664,28 +719,11 @@ export async function verifyYardRollback(
 		approved({ ...scope, campId: move.campId }, destination) !== move
 	)
 		throw new Error("The migration has a different source or destination.");
-	const input = {
-		...move,
-		setId: destination.sourceSetId,
-		clock: () => new Date(ctx.now()).toISOString(),
-		scope: { tenant: scope.tenant, dataset: move.schema.name },
-	};
-	const inspection = await inspectDataHandover(input);
-	const facts = await move.journal.load(inspection.migrationId);
-	const terminal = facts.at(-1);
-	const restored =
-		terminal?.type === MIGRATION_EVENTS.RolledBack &&
-		terminal.data.lossless === true;
-	const authority = await readCampDataAuthority(input);
 	if (
-		!verified(facts) ||
-		(facts.some((f) => f.type === MIGRATION_EVENTS.CutOver) && !restored) ||
-		!authority ||
-		authority.generation !== move.expectedGeneration + 1 ||
-		authority.current.yard !== move.source.yard ||
-		authority.current.provider !== move.source.provider ||
-		authority.current.accountId !== move.source.accountId ||
-		authority.current.resourceId !== move.source.resourceId
+		(await handoverState(
+			move,
+			handoverRead(move, scope, destination.sourceSetId, ctx),
+		)) !== "not-contracted"
 	)
 		throw new Error("Rollback depends on restoring the source authority.");
 }
@@ -781,7 +819,23 @@ export function yardTrails(
 			}
 		},
 	};
-	const trails: TrailsMigrations = {
+	const contractState = async (
+		{ migrationId, campId }: { migrationId: string; campId: string },
+		ctx: CdContext,
+	) => {
+		const record = await read(deps, migrationId);
+		if (!record || record.source || ctx.tenant !== tenant)
+			throw new Error("No active migration.");
+		const scope = { tenant, station, campId, routes };
+		const move = approved(scope, record);
+		if (record.grants !== (await grants(file, move, record.build)))
+			throw new Error("The migration grant changed.");
+		return handoverState(
+			move,
+			handoverRead(move, scope, record.sourceSetId, ctx),
+		);
+	};
+	const trails: Pick<TrailsMigrations, "migrationFor" | "run"> = {
 		async migrationFor({ build, campId }) {
 			if (!(await migration(build))) return undefined;
 			const migrationId = handle(tenant, campId, build.buildId);
@@ -798,8 +852,14 @@ export function yardTrails(
 			}
 		},
 		async run(request, ctx) {
-			return createTrailsMigrations({
-				async execute({ migrationId, campId, phase, promotionId }) {
+			const adapter = {
+				contractState,
+				async execute({
+					migrationId,
+					campId,
+					phase,
+					promotionId,
+				}: Parameters<TrailsMigrations["run"]>[0]) {
 					const record = await read(deps, migrationId);
 					if (!record || record.source || ctx.tenant !== tenant)
 						throw new Error("No active migration.");
@@ -814,8 +874,9 @@ export function yardTrails(
 						promotionId,
 					);
 				},
-			}).run(request, ctx);
+			};
+			return createTrailsMigrations(adapter).run(request, ctx);
 		},
 	};
-	return { gate, trails };
+	return { gate, trails: { ...trails, contractState } };
 }

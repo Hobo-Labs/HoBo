@@ -2,7 +2,8 @@
 
 - `resolver-component-host.pact.json` — consumer `@hobo/cd-core/reconcile`,
   provider `ResolverComponentHost`: reconcile converges then noops, a
-  non-allowlisted egress is a typed `RESOLVER_PROVIDER_REJECTED` /
+  file the request neither recorded nor owns is refused with
+  `RESOLVER_OWNERSHIP_UNPROVEN`, a non-allowlisted egress is a typed `RESOLVER_PROVIDER_REJECTED` /
   `component.egress-denied`, and observe reports retained fields never as
   drift.
 - `resolver-guest-imports.pact.json` — consumer

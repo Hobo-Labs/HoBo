@@ -42,6 +42,25 @@
       }
     },
     {
+      "description": "a file the request neither recorded nor owns is refused before the component may change it",
+      "providerState": "the upload endpoint holds a file this deployment did not create",
+      "request": {
+        "method": "POST",
+        "path": "/resolver/http/artifact-upload/reconcile",
+        "body": {
+          "ref": { "slot": "web", "productId": "http/artifact-upload", "logicalId": "site" },
+          "credentialRef": "vault://acme/upload-token",
+          "owner": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "code": "RESOLVER_OWNERSHIP_UNPROVEN"
+        }
+      }
+    },
+    {
       "description": "a component reaching a non-allowlisted host is refused with a typed resolver error",
       "providerState": "a component whose reconcile calls evil.example",
       "request": {

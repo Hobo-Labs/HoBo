@@ -10,6 +10,13 @@ export {
 	type ProvenanceReasonCode,
 } from "./reasons.js";
 export {
+	createSignedReleases,
+	parseSignedReleasePolicy,
+	type SignedReleasePolicy,
+	type SignedReleaseRule,
+	type SignedReleases,
+} from "./signed-releases.js";
+export {
 	type HoboJwtPolicy,
 	ProvenanceTrustPolicyError,
 	parseTrustPolicy,

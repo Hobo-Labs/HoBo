@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runKeyStoreConformance } from "@hobo/fleet-core/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { createExternalSignerKeyStore } from "../../src/keystore/index.js";
 
 const helper = fileURLToPath(
@@ -12,7 +12,9 @@ const helper = fileURLToPath(
 );
 
 function scratch(): string {
-	return mkdtempSync(join(tmpdir(), "hobo-fleet-signer-"));
+	const dir = mkdtempSync(join(tmpdir(), "hobo-fleet-signer-"));
+	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+	return dir;
 }
 
 function storeFor(mode = "honest") {

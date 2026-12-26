@@ -16,6 +16,7 @@ import {
 	type ServerHold,
 	type ServerProject,
 	type ServerRecord,
+	type ServerSettings,
 	type ServerStep,
 	type ServerStepKind,
 	serverDirectory,
@@ -515,6 +516,7 @@ export async function provisionDedicatedServer(
 		readonly offerDigest: string;
 		readonly terms: DedicatedServerTerms;
 		readonly setup: string;
+		readonly prepareAccess?: () => Promise<ServerSettings>;
 	},
 ): Promise<ProvisionedServer> {
 	const { project, provider, offerDigest, terms, setup } = input;
@@ -567,10 +569,20 @@ export async function provisionDedicatedServer(
 			);
 		};
 		const resumed = existing?.closed === false;
+		const keepAccess = async (settings: ServerSettings | undefined) => {
+			if (settings !== undefined)
+				await appendServerEvent(project, {
+					type: "server.AccessPrepared",
+					data: { atMs: run.timing.now(), settings },
+				});
+		};
 		if (!resumed) {
 			const data = await priced();
 			input.requireOffer?.();
+			const settings = await input.prepareAccess?.();
+			input.requireOffer?.();
 			await appendServerEvent(project, { type: "server.Held", data });
+			await keepAccess(settings);
 		}
 		const opened = await run.current();
 		requireSameAccount(opened, provider);
@@ -597,8 +609,12 @@ export async function provisionDedicatedServer(
 						"HOBO_SERVER_PRICE_CHANGED",
 						`The provider now charges ${usd(heldUsdMicros)} for this server, more than the ${usd(record.hold.heldUsdMicros)} held for it. HoBo sent no new request. Run \`hobo down --delete\`, then accept a new offer.`,
 					);
+				if (record.settings === undefined)
+					await keepAccess(await input.prepareAccess?.());
 			},
 		);
+		if ((await run.current()).settings === undefined)
+			await keepAccess(await input.prepareAccess?.().catch(() => undefined));
 		let server: ObservedServerPart | undefined = created;
 		const part = run.partOf("server", await run.current(), setup, {
 			id: undefined,

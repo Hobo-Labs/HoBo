@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package hobo.cloud.projects;
+
+message ProjectCreated {
+  string organization = 1;
+  string project = 2;
+  string name = 3;
+}
+
+message ProjectRenamed {
+  string organization = 1;
+  string project = 2;
+  string name = 3;
+}
+
+message ProjectConfigured {
+  string organization = 1;
+  string project = 2;
+  string description = 3;
+  bool protected = 4;
+}
+
+message ProjectArchived {
+  string organization = 1;
+  string project = 2;
+}
+
+message ProjectRestored {
+  string organization = 1;
+  string project = 2;
+}
+
+message ProjectDeletionRequested {
+  string organization = 1;
+  string project = 2;
+  string deletion = 3;
+}
+
+message ProjectDeletionFailed {
+  string organization = 1;
+  string project = 2;
+  string deletion = 3;
+  string reason = 4;
+  repeated string destroyed = 5;
+  repeated string remaining = 6;
+  repeated string missing_evidence = 7;
+}
+
+message ProjectTornDown {
+  string organization = 1;
+  string project = 2;
+  string deletion = 3;
+  repeated string destroyed = 4;
+}
+
+message ProjectDeleted {
+  string organization = 1;
+  string project = 2;
+  string deletion = 3;
+}

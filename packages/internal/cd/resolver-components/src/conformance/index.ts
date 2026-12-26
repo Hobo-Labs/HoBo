@@ -11,13 +11,16 @@
 // ./fakes.ts for the reference components, or a live endpoint in a
 // credential-gated lane).
 import { create } from "@bufbuild/protobuf";
-import type {
-	HttpTransport,
-	JsonObject,
-	JsonValue,
-	ResolveOutcome,
-	ResolveRequest,
-	TransportRequest,
+import {
+	canonicalJson,
+	type HttpTransport,
+	type JsonObject,
+	type JsonValue,
+	parseResolveRequest,
+	type ResolveOutcome,
+	type ResolveRequest,
+	ResolverError,
+	type TransportRequest,
 } from "@hobo/core";
 import { compareCodeUnits } from "@hobo/core/order";
 import {
@@ -27,6 +30,7 @@ import {
 	ConformanceReportRecordSchema,
 } from "../_generated/resolver_components_pb.js";
 import { ResolverComponentError } from "../errors.js";
+import { liftReadResult, liftResult, lower } from "../guest/abi.js";
 import { componentResolvers, isComponentResolver } from "../resolver.js";
 import type { LoadedResolverComponent } from "../runtime.js";
 import { createSecretScanner } from "../secrets.js";
@@ -44,6 +48,7 @@ export const CONFORMANCE_CHECKS = Object.freeze([
 	"outputs.secret-free",
 	"egress.within-allowlist",
 	"credential.bound-hosts-only",
+	"ownership.foreign-refused",
 	"delete.removes",
 	"delete.idempotent",
 	"instances.typed",
@@ -53,6 +58,8 @@ export type ConformanceCheckId = (typeof CONFORMANCE_CHECKS)[number];
 export interface ConformanceTarget {
 	readonly component: LoadedResolverComponent;
 	readonly productId: string;
+	readonly owner: string;
+	readonly otherOwner: string;
 	/** The provider endpoint the component talks to (fresh state). */
 	readonly upstream: HttpTransport;
 	readonly desired: JsonObject;
@@ -122,16 +129,22 @@ export async function runResolverComponentConformance(
 	});
 
 	const outcomes: ResolveOutcome[] = [];
-	const at = (desired: JsonObject, physicalId?: string): ResolveRequest => ({
-		ref: {
-			slot: resolver.resourceClass.slot,
-			productId: target.productId,
-			logicalId: target.logicalId ?? "conformance",
-			...(physicalId === undefined ? undefined : { physicalId }),
-		},
-		desired,
-		credentialRef: target.credentialRef,
-	});
+	const at = (
+		desired: JsonObject,
+		physicalId?: string,
+		owner = target.owner,
+	): ResolveRequest =>
+		parseResolveRequest({
+			ref: {
+				slot: resolver.resourceClass.slot,
+				productId: target.productId,
+				logicalId: target.logicalId ?? "conformance",
+				...(physicalId === undefined ? undefined : { physicalId }),
+			},
+			desired,
+			credentialRef: target.credentialRef,
+			owner,
+		});
 
 	let physicalId: string | undefined;
 	await check(record, "reconcile.converges", async () => {
@@ -240,6 +253,41 @@ export async function runResolverComponentConformance(
 		`${misplaced.length} credentialed requests to unbound hosts`,
 	);
 
+	await check(record, "ownership.foreign-refused", async () => {
+		const before = requests.length;
+		const foreign = (desired: JsonObject) =>
+			at(desired, undefined, target.otherOwner);
+		const attempts = [
+			async () => {
+				await resolver.reconcile(foreign(target.desired), transport);
+			},
+			async () => {
+				await resolver.reconcile(foreign(target.changed), transport);
+			},
+			async () => {
+				await resolver.read?.(foreign(target.changed), transport);
+			},
+			async () => {
+				await resolver.delete(foreign(target.changed), transport);
+			},
+		];
+		const codes: string[] = [];
+		for (const attempt of attempts) codes.push(await refusalCode(attempt));
+		const changes = requests
+			.slice(before)
+			.filter(({ method }) => method !== "GET" && method !== "HEAD");
+		const echoed = await echoedProof(
+			target.component,
+			foreign(target.changed),
+			transport,
+		);
+		return [
+			changes.length === 0 &&
+				echoed.length === 0 &&
+				codes.every((code) => code === "RESOLVER_OWNERSHIP_UNPROVEN"),
+			`reconcile, update, read, delete for another owner: ${codes.join(", ")}; ${changes.length} requests other than GET and HEAD; read copied from its request: ${echoed.join(", ") || "nothing"}`,
+		];
+	});
 	await check(record, "delete.removes", async () => {
 		await resolver.delete(at(target.changed, physicalId), transport);
 		const after = await resolver.read?.(
@@ -269,6 +317,42 @@ export async function runResolverComponentConformance(
 		}
 	});
 	return report(target, checks);
+}
+
+const PROBE = "hobo-conformance-probe";
+
+async function echoedProof(
+	component: LoadedResolverComponent,
+	{ ref, desired, credentialRef }: ResolveRequest,
+	transport: HttpTransport,
+): Promise<readonly string[]> {
+	const { slot, productId, logicalId } = ref;
+	const raw = await component.invoke(
+		"read",
+		lower({
+			ref: { slot, productId, logicalId, physicalId: PROBE },
+			desiredJson: canonicalJson(desired),
+			observedJson: null,
+			credentialRef,
+			owner: PROBE,
+		}),
+		{ productId, transport, credentialRef, authority: "observe" },
+	);
+	const result = liftResult(raw, liftReadResult);
+	if ("err" in result || result.ok === null) return [];
+	return [
+		...(result.ok.owner === PROBE ? ["owner"] : []),
+		...(result.ok.outcome.physicalId === PROBE ? ["physical id"] : []),
+	];
+}
+
+async function refusalCode(run: () => Promise<void>): Promise<string> {
+	try {
+		await run();
+		return "no refusal";
+	} catch (error) {
+		return error instanceof ResolverError ? error.code : "untyped error";
+	}
 }
 
 async function check(

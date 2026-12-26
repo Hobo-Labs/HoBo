@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
-import type {
-	HttpTransport,
-	JsonValue,
-	ResolveRequest,
-	TransportRequest,
-	TransportResponse,
+import {
+	type HttpTransport,
+	type JsonValue,
+	parseResolveRequest,
+	type ResolveRequest,
+	type TransportRequest,
+	type TransportResponse,
 } from "@hobo/core";
 import {
 	isJsonArray,
@@ -27,6 +28,7 @@ import {
 import { expect } from "vitest";
 import {
 	GITHUB_MAX_RESPONSE_BYTES,
+	GITHUB_PAGES_OWNER_TRAILER,
 	GITHUB_PAGES_SITE_PRODUCT_ID,
 	type GithubPagesResolverOptions,
 } from "../../src/index.js";
@@ -34,10 +36,12 @@ import { digestOf, SITE_V1 } from "../../src/testing.js";
 
 export const OWNER = "hobo-fixtures";
 export const REPO = "site";
+export const DEPLOYMENT_OWNER = `sha256:${"a1".repeat(32)}`;
 export const TOKEN = "ghp_fixtureGithubToken0123456789abcdef";
 export const OIDC =
 	"eyJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJodHRwczovL2dpdGh1Yi5jb20vaG9ibyJ9.c2lnbmF0dXJl";
 export const API = "https://api.github.com";
+export const PHYSICAL = `${OWNER}/${REPO}`;
 const PREFIX = `/repos/${OWNER}/${REPO}`;
 const TOKEN_PLACEHOLDER = "Bearer <github-token>";
 const OIDC_PLACEHOLDER = "<actions-oidc-token>";
@@ -480,6 +484,30 @@ function bodyWithPlaceholder(body: string | undefined): string | undefined {
 	return JSON.stringify({ ...parsed, oidc_token: OIDC_PLACEHOLDER });
 }
 
+const TRAILER = new RegExp(
+	`\n\n${GITHUB_PAGES_OWNER_TRAILER}: [0-9a-f]{40}$`,
+	"u",
+);
+const RECORDED_TRAILER = `\n\n${GITHUB_PAGES_OWNER_TRAILER}: ${"a1".repeat(20)}`;
+
+interface TrailedCommit {
+	readonly body: string;
+	readonly trailer: string;
+}
+
+function underRecordedTrailer(body: string | undefined): TrailedCommit {
+	const commit = objectOf(JSON.parse(body ?? "null"));
+	const message = commit?.message;
+	if (!isJsonString(message))
+		throw new Error("world: a commit was sent without a message");
+	const trailer = TRAILER.exec(message)?.[0] ?? "";
+	const subject = message.slice(0, message.length - trailer.length);
+	return {
+		body: JSON.stringify({ ...commit, message: subject + RECORDED_TRAILER }),
+		trailer,
+	};
+}
+
 export interface PagesBuild {
 	readonly commit: string;
 	status: string;
@@ -495,6 +523,7 @@ export interface WorldFaults {
 	rateLimitOnce: boolean;
 	secondaryRateLimitOnce: boolean;
 	hideDeploymentStatusReads: number;
+	latestDeploymentStates: readonly string[] | undefined;
 	autoBuild: boolean;
 }
 
@@ -505,6 +534,7 @@ export function githubWorld(options: WorldOptions = {}) {
 	const snapshots = new Map<string, Snapshot>();
 	let snapshot = initialSnapshot(options);
 	const builds: PagesBuild[] = [];
+	const trailers = new Map<string, string>();
 	let phase:
 		| {
 				world: PactWorld;
@@ -523,6 +553,7 @@ export function githubWorld(options: WorldOptions = {}) {
 		rateLimitOnce: false,
 		secondaryRateLimitOnce: false,
 		hideDeploymentStatusReads: 0,
+		latestDeploymentStates: undefined,
 		autoBuild: true,
 	};
 
@@ -670,6 +701,50 @@ export function githubWorld(options: WorldOptions = {}) {
 		};
 	}
 
+	function withSentTrailer(value: JsonValue): JsonValue {
+		if (isJsonArray(value)) return value.map(withSentTrailer);
+		const { sha, message, commit } = objectOf(value) ?? {};
+		if (!isJsonString(sha)) return value;
+		const trailer = trailers.get(sha);
+		if (trailer === undefined) return value;
+		const resigned = (text: JsonValue | undefined) =>
+			isJsonString(text) ? text.replace(RECORDED_TRAILER, trailer) : null;
+		const listed = objectOf(commit);
+		return listed === undefined
+			? { ...objectOf(value), message: resigned(message) }
+			: {
+					...objectOf(value),
+					commit: { ...listed, message: resigned(listed.message) },
+				};
+	}
+
+	async function replayCommits(
+		request: TransportRequest,
+		override?: readonly [string, string],
+	): Promise<TransportResponse> {
+		const path = new URL(request.url).pathname.slice(PREFIX.length);
+		if (request.method === "POST" && path === "/git/commits") {
+			const { body, trailer } = underRecordedTrailer(request.body);
+			const response = await replay({ ...request, body }, override);
+			const sha =
+				response.status === 201
+					? field(JSON.parse(response.body), "sha")
+					: undefined;
+			if (isJsonString(sha)) trailers.set(sha, trailer);
+			return response;
+		}
+		const response = await replay(request, override);
+		if (
+			response.status !== 200 ||
+			!(path === "/commits" || path.startsWith("/git/commits/"))
+		)
+			return response;
+		return {
+			...response,
+			body: JSON.stringify(withSentTrailer(JSON.parse(response.body))),
+		};
+	}
+
 	async function replay(
 		request: TransportRequest,
 		override?: readonly [string, string],
@@ -814,7 +889,13 @@ export function githubWorld(options: WorldOptions = {}) {
 				describedBy(selector, "hidden Pages deployment", byStatus(404)),
 			];
 		}
-		const response = await replay(request, override);
+		const response = await replayCommits(request, override);
+		const states = faults.latestDeploymentStates;
+		if (states !== undefined && path.endsWith("/statuses"))
+			return {
+				...response,
+				body: JSON.stringify(states.map((state) => ({ state }))),
+			};
 		if (mutation && matches(faults.dropReply, path)) {
 			faults.dropReply = undefined;
 			throw new Error("ETIMEDOUT");
@@ -873,6 +954,31 @@ export function githubWorld(options: WorldOptions = {}) {
 		setDeploymentStatus(version: JsonValue | undefined, status: string) {
 			enter(settled(snapshot, String(version), status));
 		},
+		foreignBranch(branch = "gh-pages", message = "foreign writer") {
+			const foreign = [...COMMITS].find(
+				([, commit]) => commit.message === message,
+			)?.[0];
+			if (foreign === undefined)
+				throw new Error("world: the pact records no foreign commit");
+			enter({ ...snapshot, [SLOT.branch(branch)]: branchAt(branch, foreign) });
+		},
+		served(): string {
+			if (answering(snapshot, SLOT.pages).response.status !== 200)
+				return "nothing";
+			const deployments = deploymentsOf(snapshot).map((entry) => [
+				field(entry, "id"),
+				field(entry, "sha"),
+			]);
+			const heads = BRANCHES.flatMap((branch) => {
+				const head = headOf(snapshot, branch);
+				return head === undefined
+					? []
+					: [[branch, head, trailers.get(head) ?? null, builds.length]];
+			});
+			return deployments.length + heads.length === 0
+				? "nothing"
+				: JSON.stringify({ deployments, heads });
+		},
 		foreignDeployment(version: string) {
 			enter(settled(deployed(snapshot, version), version, "succeed"));
 		},
@@ -919,7 +1025,7 @@ export function request(
 			value === undefined ? [] : [[key, value] as const],
 		),
 	);
-	return {
+	return parseResolveRequest({
 		ref: {
 			slot: "web",
 			productId: GITHUB_PAGES_SITE_PRODUCT_ID,
@@ -927,7 +1033,8 @@ export function request(
 			...(physicalId ? { physicalId } : undefined),
 		},
 		desired,
+		owner: DEPLOYMENT_OWNER,
 		...(observed ? { observed } : undefined),
 		credentialRef: "vault://cd/github/pages",
-	};
+	});
 }

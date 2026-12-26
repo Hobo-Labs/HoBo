@@ -30,6 +30,7 @@ import {
 	CliError,
 	type CommandModule,
 	type CommandResult,
+	compileProjectManifest,
 	componentHostExecution,
 	createPlanCommand,
 	createUpCommand,
@@ -41,7 +42,14 @@ import {
 	withExecution,
 	type YardRuntime,
 } from "@hobo/commands";
-import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
+import {
+	collectStream,
+	manifestHostingPolicy,
+	releasedApplicationNames,
+	releaseRefusals,
+	releaseRejection,
+} from "@hobo/control-plane";
+import type { EventStore } from "@hobo/core";
 import {
 	type ComponentHostKind,
 	DEFAULT_BARE_METAL_YARD_NAME,
@@ -156,6 +164,7 @@ import {
 	otherTenantRemediation,
 	yardDeployStanding,
 } from "./project-ownership.js";
+import { releaseUnchecked } from "./release-operations.js";
 import {
 	inspectStaticSite,
 	outputSelectionRefusal,
@@ -184,6 +193,58 @@ async function loadApprovedBindleDefinition(projectDir: string) {
 	return loadBindleDefinition(projectDir, {
 		importModule: importApprovedBindleModule,
 	});
+}
+
+const NO_RELEASES: Pick<EventStore, "read"> = {
+	async *read() {},
+};
+
+async function refuseUncheckedRelease(
+	store: Pick<EventStore, "read">,
+	artifact: Awaited<ReturnType<typeof loadProjectManifest>>,
+	projectDir: string,
+	tenant: string | undefined,
+	now: () => number,
+): Promise<CommandResult | undefined> {
+	const deploymentId = deploymentIdFor(projectDir);
+	const bindles = [artifact, await compileProjectManifest(projectDir)].filter(
+		(bindle) => bindle !== null,
+	);
+	const refusals = await Promise.all(
+		bindles.map((bindle) =>
+			releaseRefusals(store, {
+				bindle,
+				deploymentId,
+				tenant: tenant ?? "local",
+				history: [],
+				serving: false,
+				nowMs: now(),
+				providers: async () => [],
+			}),
+		),
+	);
+	const undeclared =
+		bindles.length === 0 && (await releasedApplicationNames(store)).length > 0;
+	const { reason, remediations } = undeclared
+		? releaseUnchecked(deploymentId, "declaration-missing")
+		: releaseRejection(
+				deploymentId,
+				refusals.find((found) => found.length > 0) ?? [],
+			);
+	if (remediations.length === 0) return undefined;
+	return {
+		ok: false,
+		status: "rejected",
+		code: "HOBO_PLAN_REJECTED",
+		message: `hobo up rejected: ${reason}`,
+		remediation: [
+			"A remote broker receives only the name of a Bindle, so it cannot check this one. Deploy without --broker, on the host that holds the release record.",
+			...remediations.map(
+				(item) => `${item.resource} (${item.code}): ${item.remediation}`,
+			),
+		],
+		data: { command: "up", deploymentId, reason, remediations },
+	};
 }
 
 export interface BrokerAwareUpCommandDeps {
@@ -220,7 +281,10 @@ export interface BrokerAwareUpCommandDeps {
 	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
 	readonly openOwnerSession?: OpenOwnerSession | undefined;
 	readonly allocateLocalPort?: () => Promise<number>;
-	readonly server?: Pick<ServerDependencies, "transport" | "timing">;
+	readonly server?: Pick<
+		ServerDependencies,
+		"transport" | "timing" | "prepareAccess" | "ownerFor"
+	>;
 }
 
 export function createBrokerAwareUpCommand(
@@ -551,6 +615,8 @@ export function createBrokerAwareUpCommand(
 						server,
 						project: serverProject(deps.env, projectDir),
 						dependencies: {
+							env,
+							signInHome: hoboHome,
 							...deps.server,
 							ownerEntries: deps.ownerEntries,
 							openSession: deps.openOwnerSession,
@@ -683,6 +749,15 @@ export function createBrokerAwareUpCommand(
 						data: { command: "up", projectDir },
 					};
 				}
+
+				const unchecked = await refuseUncheckedRelease(
+					deps.ownershipStore ?? NO_RELEASES,
+					financialManifest,
+					projectDir,
+					readTenant(env),
+					deps.now ?? Date.now,
+				);
+				if (unchecked) return unchecked;
 
 				// Remote path
 				emitProgress(

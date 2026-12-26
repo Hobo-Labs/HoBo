@@ -3,8 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseManifest } from "@hobo/bindles";
 import {
+	claimDeployment,
+	collectStream,
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
+	deploymentRequested,
+	loadFenceToken,
 	type PlannerRegistry,
 	parseRecoveryEvidence,
 } from "@hobo/control-plane";
@@ -114,7 +118,13 @@ async function heldTeardown(overrides: Pick<YardRuntime, "tenantQuota"> = {}) {
 	});
 	expect(up.status).toBe("deployed");
 	expect((await down()).status).toBe("needs-human");
-	return { down, destroy, provider, volumes };
+	const recorded = (outcomeRecovery: OutcomeRecovery) =>
+		createYardClient({ ...runtime, outcomeRecovery }).teardownRecorded({
+			deploymentId: "shop",
+			session,
+			recoveryEvidence: evidence,
+		});
+	return { down, destroy, provider, volumes, recorded, store };
 }
 
 type Held = Awaited<ReturnType<typeof heldTeardown>>;
@@ -161,6 +171,86 @@ it("destroys again after the host verifies the first attempt changed nothing", a
 	expect(held.volumes.size).toBe(0);
 	expect(held.destroy).toHaveBeenCalledTimes(2);
 });
+
+it("resumes recorded teardown after verifying the previous destroy had no effect", async () => {
+	const held = await heldTeardown();
+	held.provider.inUse = false;
+	const { result } = await held.recorded(recovery(held, untouched));
+	expect(result).toMatchObject({ status: "destroyed", destroyed: ["orders"] });
+	expect(held.destroy).toHaveBeenCalledTimes(2);
+});
+
+it("reauthorizes recorded teardown if ownership changes during recovery", async () => {
+	const held = await heldTeardown();
+	held.provider.inUse = false;
+	const claim = async (id: string) =>
+		claimDeployment(
+			held.store,
+			{ deploymentId: "shop", account: "bob" },
+			{ tenant: session.tenant, actor: { kind: "user", id } },
+		);
+	const observer = recovery(held, untouched, {
+		observe: async () => {
+			await claim(session.principal.id);
+			await claim("user:bob");
+			return untouched;
+		},
+	});
+	await expect(held.recorded(observer)).rejects.toMatchObject({
+		code: "gateway.unauthorized",
+	});
+	const events = await collectStream(held.store, "deployment:shop");
+	expect(events.some(({ type }) => type === "resource.Reconciled")).toBe(false);
+	expect(held.destroy).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])(
+	"refuses a new deployment request during recorded recovery (budgeted=%s)",
+	async (budgeted) => {
+		const held = await heldTeardown();
+		held.provider.inUse = false;
+		const observer = recovery(held, untouched, {
+			observe: async () => {
+				const stream = "deployment:shop";
+				const history = await collectStream(held.store, stream);
+				const fenceToken = await loadFenceToken(held.store, stream);
+				await held.store.append(
+					stream,
+					[
+						deploymentRequested({
+							deploymentId: "shop",
+							tenant: session.tenant,
+							bindleHash: "new-request",
+							config: budgeted ? { budgetId: "hosting" } : {},
+						}),
+					],
+					{
+						actor: session.principal,
+						tenant: session.tenant,
+						expectedSeq: history.length,
+						...(fenceToken !== undefined && { fenceToken }),
+					},
+				);
+				return untouched;
+			},
+		});
+		const { result } = await held.recorded(observer);
+		expect(result).toMatchObject({
+			status: "needs-human",
+			destroyed: [],
+			progress: [
+				{
+					type: "deployment.TeardownBlocked",
+					detail: expect.stringContaining(
+						budgeted ? "Budgeted hosting" : "changed during recovery",
+					),
+				},
+			],
+		});
+		expect(held.destroy).toHaveBeenCalledOnce();
+		expect(held.volumes.has("orders")).toBe(true);
+	},
+);
 
 it("finishes without a second destroy when the host verifies the resource is gone", async () => {
 	const held = await heldTeardown();

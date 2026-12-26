@@ -6,6 +6,7 @@ import {
 	openAuditTrail,
 	parseAuditQuery,
 } from "../src/audit/index.js";
+import { openCapabilityReviews } from "../src/capability-review/index.js";
 import { openOrganizations, type Role } from "../src/organizations/index.js";
 import { credentialAuditProjection } from "../src/projections/credential-audit.js";
 import { memoryJournal } from "./support/memory-tenancy.js";
@@ -76,6 +77,12 @@ function harness() {
 		});
 		return {
 			organizations,
+			reviews: openCapabilityReviews({
+				store: journal,
+				member: { tenant, principal },
+				organizations,
+				builtIn: [],
+			}),
 			search: (organization: string, query: AuditQuery = {}) =>
 				trail.search(organization, parseAuditQuery(query)),
 		};
@@ -174,6 +181,57 @@ describe("the audit trail of an organization", () => {
 			await actions({ from: "2026-12-03T09:30", until: "2026-12-03T11:00" }),
 		).toEqual(["token.Granted", "resource.Provisioned"]);
 		expect(await actions({ actor: "yard", until: "2026-12-03T09:29" })).toEqual(
+			[],
+		);
+	});
+
+	it("holds who requested, approved and refused a capability", async () => {
+		const { as, ada, id } = await owned();
+		await ada.organizations.setMember(id, BO, "operator");
+		const other = await ada.organizations.create("Other");
+		const provider = {
+			id: "acme-cloud",
+			regions: ["eu-west"],
+			capabilities: [
+				{
+					port: "kv",
+					satisfies: {
+						negotiate: () => ({ kind: "full" as const }),
+						acceptsFeatureReplay: () => true,
+					},
+					estimateCost: () => ({ sku: "kv", unit: "month" }),
+				},
+			],
+			capabilityManifest: () => ({
+				providerId: "acme-cloud",
+				capabilities: { capabilities: [{ port: "kv", features: ["ttl"] }] },
+				cost: { currency: "EUR" },
+				published: { "/.well-known/capability-manifest/index.json": "{}" },
+			}),
+		};
+		const { latest } = await as(BO).reviews.request(id, provider);
+		const decision = {
+			providerId: provider.id,
+			version: latest.version,
+			reason: "Checked the terms",
+		};
+		await ada.reviews.approve(id, decision);
+		await ada.reviews.reject(id, decision);
+
+		const resource = { kind: "resource", id: "acme-cloud" };
+		const { events } = await ada.search(id, { resource: "acme-cloud" });
+		expect(
+			events.map(({ action, actor, resource }) => ({
+				action,
+				actor: actor.id,
+				resource,
+			})),
+		).toEqual([
+			{ action: "provider.Rejected", actor: ADA, resource },
+			{ action: "provider.Approved", actor: ADA, resource },
+			{ action: "provider.Registered", actor: BO, resource },
+		]);
+		expect((await ada.search(other.id, { action: "provider" })).events).toEqual(
 			[],
 		);
 	});

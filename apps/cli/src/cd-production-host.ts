@@ -453,6 +453,7 @@ export async function serveProductionCd(
 				...controller?.runtime,
 				env: station ? { ...journal.env, HOBO_STATION: station } : journal.env,
 				home: hoboHome,
+				releaseHome: input.releaseHome ?? hoboHome,
 				cwd,
 				credentials: restricted,
 				simulate: false,

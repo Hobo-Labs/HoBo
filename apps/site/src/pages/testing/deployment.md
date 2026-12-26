@@ -18,7 +18,7 @@ Deploys are **plans before actions**. You can fail a gate without provisioning a
 
 ### `hobo plan`
 
-Pure rehearsal: resolution, cost, policy verdicts. A blocked gate is a **no-op** on infrastructure — the plan output *is* the test result.
+On your own computer, it previews what `hobo up` would start from the source Bindle. For a cloud Yard, it is a pure rehearsal: resolution, cost, policy verdicts. A blocked gate is a **no-op** on infrastructure — the plan output *is* the test result.
 
 ### Local lane
 

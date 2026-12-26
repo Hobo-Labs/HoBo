@@ -63,6 +63,10 @@ const entries = docsSearchEntries(nav);
 </script>
 
 <style>
+	.hero .container {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
 	.docs-search-label {
 		display: grid;
 		gap: 0.4rem;
@@ -84,7 +88,7 @@ const entries = docsSearchEntries(nav);
 		margin: 0 0 3rem;
 		max-width: 36rem;
 	}
-	.docs-search-results li {
+	.docs-search-results li:not([hidden]) {
 		display: flex;
 		justify-content: space-between;
 		gap: 1rem;
