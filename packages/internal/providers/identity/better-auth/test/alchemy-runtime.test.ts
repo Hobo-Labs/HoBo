@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openSqlite } from "@hobo/core/sqlite";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
@@ -11,18 +10,14 @@ import { Kysely, sql } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	BetterAuthMemory,
-	BetterAuthStorageError,
-	createMemorySecondaryStorageLayer,
 	createNodeSqliteBetterAuthDatabaseLayer,
-	createSqliteSecondaryStorageLayer,
 	RuntimeContext,
-	runHoboBetterAuthMigrations,
-	SecondaryStorage,
 	verifyHoboBetterAuthSchema,
 } from "../src/alchemy/index.js";
 import { NodeSqliteDialect } from "../src/alchemy/node-sqlite-dialect.js";
 import {
 	buildConfigLayer,
+	createBetterAuthTables,
 	createAuthServerLayer as createServerLayer,
 	decodeMeResponse,
 	extractCookieHeader,
@@ -48,15 +43,18 @@ function createAuthServerLayer({
 	});
 }
 
-describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reuse, and SecondaryStorage contract", () => {
+describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reuse", () => {
 	it("persists Better Auth sessions in node:sqlite across HoBo server restarts using brokered owner://HOBO_AUTH_SECRET", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-better-auth-restart-"));
 		tempDirs.push(dir);
 		const dbPath = join(dir, "auth.sqlite");
 		const baseUrl = "http://127.0.0.1";
 
-		const migrationOutcome = await Effect.runPromise(
-			runHoboBetterAuthMigrations({ id: "HoboAuthTest" }).pipe(
+		await createBetterAuthTables(
+			createNodeSqliteBetterAuthDatabaseLayer(dbPath),
+		);
+		const checked = await Effect.runPromise(
+			verifyHoboBetterAuthSchema().pipe(
 				Effect.provide(
 					Layer.mergeAll(
 						createNodeSqliteBetterAuthDatabaseLayer(dbPath),
@@ -66,10 +64,7 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 				),
 			),
 		);
-		expect(migrationOutcome.applied).toBe(true);
-		expect(migrationOutcome.signingKeyFingerprint).toMatch(
-			/^sha256:[0-9a-f]{64}$/u,
-		);
+		expect(checked.signingKeyFingerprint).toMatch(/^sha256:[0-9a-f]{64}$/u);
 
 		const firstRun = await Effect.runPromise(
 			Effect.gen(function* () {
@@ -157,34 +152,23 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 		expect(rotatedSecretRestart).toBe(401);
 	});
 
-	it("reuses sessions across a second box sharing SQLite + SecondaryStorage + brokered secret, and propagates sign-out", async () => {
+	it("reuses sessions across a second box sharing SQLite + brokered secret, and propagates sign-out", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-better-auth-cross-box-"));
 		tempDirs.push(dir);
 		const dbPath = join(dir, "shared-auth.sqlite");
-		const secondaryPath = join(dir, "shared-secondary.sqlite");
 		const baseUrl = "http://127.0.0.1";
 
-		await Effect.runPromise(
-			runHoboBetterAuthMigrations({ id: "HoboAuthTest" }).pipe(
-				Effect.provide(
-					Layer.mergeAll(
-						createNodeSqliteBetterAuthDatabaseLayer(dbPath),
-						buildConfigLayer({ baseUrl }),
-						RuntimeContext.phantom,
-					),
-				),
-			),
+		await createBetterAuthTables(
+			createNodeSqliteBetterAuthDatabaseLayer(dbPath),
 		);
 
 		const boxAServer = createAuthServerLayer({
 			dbPath,
 			baseUrl,
-			secondaryStorage: createSqliteSecondaryStorageLayer(secondaryPath),
 		});
 		const boxBServer = createAuthServerLayer({
 			dbPath,
 			baseUrl,
-			secondaryStorage: createSqliteSecondaryStorageLayer(secondaryPath),
 		});
 
 		const signedInOnBoxA = await Effect.runPromise(
@@ -257,25 +241,14 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 		tempDirs.push(dir);
 		const dbPath = join(dir, "auth-outage.sqlite");
 		const baseUrl = "http://127.0.0.1";
-		const { layer: secondaryLayer, controller } =
-			createMemorySecondaryStorageLayer();
 
-		await Effect.runPromise(
-			runHoboBetterAuthMigrations({ id: "HoboAuthTest" }).pipe(
-				Effect.provide(
-					Layer.mergeAll(
-						createNodeSqliteBetterAuthDatabaseLayer(dbPath),
-						buildConfigLayer({ baseUrl }),
-						RuntimeContext.phantom,
-					),
-				),
-			),
+		await createBetterAuthTables(
+			createNodeSqliteBetterAuthDatabaseLayer(dbPath),
 		);
 
 		const serverLayer = createAuthServerLayer({
 			dbPath,
 			baseUrl,
-			secondaryStorage: secondaryLayer,
 		});
 
 		const statusOnOutage = await Effect.runPromise(
@@ -292,7 +265,9 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 					),
 				);
 				const cookie = extractCookieHeader(signUpRes.headers);
-				controller.setUnavailable(true);
+				const db = openSqlite(dbPath);
+				db.exec('ALTER TABLE "session" RENAME TO "session_gone"');
+				db.close();
 				const res = yield* client.execute(
 					HttpClientRequest.get("/api/me").pipe(
 						HttpClientRequest.setHeader("cookie", cookie),
@@ -303,99 +278,6 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 		);
 
 		expect(statusOnOutage).toBe(503);
-	});
-
-	it("verifies all five SecondaryStorage contract invariants on memory and SQLite adapters", async () => {
-		let nowMs = 1_700_000_000_000;
-		const advanceSeconds = (seconds: number) => {
-			nowMs += seconds * 1000;
-		};
-		const dir = mkdtempSync(join(tmpdir(), "hobo-secondary-contract-"));
-		tempDirs.push(dir);
-		const memory = createMemorySecondaryStorageLayer({ now: () => nowMs });
-		const sqliteLayer = createSqliteSecondaryStorageLayer(
-			join(dir, "secondary.sqlite"),
-			{ now: () => nowMs },
-		);
-
-		const adapters = [
-			{ name: "memory", layer: memory.layer },
-			{ name: "sqlite", layer: sqliteLayer },
-		] as const;
-
-		for (const adapter of adapters) {
-			const result = await Effect.runPromise(
-				Effect.gen(function* () {
-					const storage = yield* SecondaryStorage;
-					const counters = yield* Effect.all(
-						Array.from({ length: 5 }, () => storage.increment("rl:fixed", 10)),
-						{ concurrency: "unbounded" },
-					);
-
-					advanceSeconds(6);
-					const sixth = yield* storage.increment("rl:fixed", 10);
-
-					advanceSeconds(5);
-					const resetCounter = yield* storage.increment("rl:fixed", 10);
-
-					yield* storage.set("once:key", "secret-handle", 30);
-					const getDelOutcomes = yield* Effect.all(
-						Array.from({ length: 4 }, () => storage.getAndDelete("once:key")),
-						{ concurrency: "unbounded" },
-					);
-
-					yield* storage.set("ttl:key", "short-lived", 5);
-					const beforeExpiry = yield* storage.get("ttl:key");
-					advanceSeconds(6);
-					const afterExpiry = yield* storage.get("ttl:key");
-
-					yield* storage.delete("never-existed");
-
-					return {
-						counters: [...counters].sort((a, b) => a - b),
-						sixth,
-						resetCounter,
-						getDelOutcomes,
-						beforeExpiry,
-						afterExpiry,
-					};
-				}).pipe(
-					Effect.provide(Layer.merge(adapter.layer, RuntimeContext.phantom)),
-				),
-			);
-
-			expect(result.counters, adapter.name).toEqual([1, 2, 3, 4, 5]);
-			expect(result.sixth, adapter.name).toBe(6);
-			expect(result.resetCounter, adapter.name).toBe(1);
-			expect(
-				result.getDelOutcomes.filter((v) => v === "secret-handle"),
-				adapter.name,
-			).toHaveLength(1);
-			expect(
-				result.getDelOutcomes.filter((v) => v === null),
-				adapter.name,
-			).toHaveLength(3);
-			expect(result.beforeExpiry, adapter.name).toBe("short-lived");
-			expect(result.afterExpiry, adapter.name).toBeNull();
-		}
-
-		memory.controller.setUnavailable(true);
-		const failedExit = await Effect.runPromise(
-			Effect.gen(function* () {
-				const storage = yield* SecondaryStorage;
-				return yield* Effect.exit(storage.get("any-key"));
-			}).pipe(
-				Effect.provide(Layer.merge(memory.layer, RuntimeContext.phantom)),
-			),
-		);
-		expect(Exit.isFailure(failedExit)).toBe(true);
-		if (Exit.isFailure(failedExit)) {
-			const reason = failedExit.cause.reasons[0];
-			expect(reason?._tag).toBe("Fail");
-			if (reason?._tag === "Fail") {
-				expect(reason.error).toBeInstanceOf(BetterAuthStorageError);
-			}
-		}
 	});
 
 	it("serializes concurrent Kysely transactions across NodeSqliteDialect connection leases and closes cleanly", async () => {
@@ -453,8 +335,8 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 			};
 			return {
 				migrate: () =>
-					Effect.runPromise(
-						runHoboBetterAuthMigrations().pipe(Effect.provide(services)),
+					createBetterAuthTables(
+						createNodeSqliteBetterAuthDatabaseLayer(dbPath),
 					),
 				verify: () =>
 					Effect.runPromise(
@@ -531,16 +413,8 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 		tempDirs.push(dir);
 		const dbPath = join(dir, "auth.sqlite");
 		const baseUrl = "https://auth.example.test";
-		await Effect.runPromise(
-			runHoboBetterAuthMigrations().pipe(
-				Effect.provide(
-					Layer.mergeAll(
-						createNodeSqliteBetterAuthDatabaseLayer(dbPath),
-						buildConfigLayer({ baseUrl, trustedOrigins: baseUrl }),
-						RuntimeContext.phantom,
-					),
-				),
-			),
+		await createBetterAuthTables(
+			createNodeSqliteBetterAuthDatabaseLayer(dbPath),
 		);
 		const cookies = await Effect.runPromise(
 			Effect.gen(function* () {

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createFixtureSession } from "@hobo/commands";
+import { createFixtureSession, loadSession } from "@hobo/commands";
 import {
 	createInMemoryKms,
 	type JwtSvidClaims,
@@ -225,6 +225,43 @@ describe("hobo login — device-code grant (issuer configured)", () => {
 			`${ISSUER}/.well-known/jwks.json`,
 		]);
 	});
+
+	it("saves the issuer with the account in the project session", async () => {
+		const { fetchImpl } = createFakeIssuerFetch({
+			tokenResponses: [
+				jsonResponse(200, {
+					access_token: await issuer.signJwtSvid(svidClaims()),
+				}),
+			],
+		});
+		await createBrokerAwareLoginCommand({ env, fetchImpl, ...seams() }).run(
+			runInput(),
+		);
+		expect(await loadSession(cwd)).toMatchObject({
+			issuer: ISSUER,
+			tenant: "acme",
+			principal: { id: "user:tyler" },
+		});
+	});
+
+	it.each(["machine-account:uid:1000", "subject:erased", "user:anonymous"])(
+		"refuses the reserved account name %s",
+		async (id) => {
+			const token = await issuer.signJwtSvid({
+				...svidClaims(),
+				parentPrincipal: { kind: "user", id },
+			});
+			const { fetchImpl } = createFakeIssuerFetch({
+				tokenResponses: [jsonResponse(200, { access_token: token })],
+			});
+			expect(
+				await createBrokerAwareLoginCommand({ env, fetchImpl, ...seams() }).run(
+					runInput(),
+				),
+			).toMatchObject({ ok: false, code: "HOBO_OIDC_SUBJECT_RESERVED" });
+			expect(await loadSession(cwd)).toBeNull();
+		},
+	);
 
 	it("accepts a verified token without nbf, which OIDC issuers may omit", async () => {
 		const { nbf: _nbf, ...claims } = svidClaims();

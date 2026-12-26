@@ -10,6 +10,7 @@ import { type BudgetPolicy, parseBudgetPolicy } from "@hobo/core";
 import { isQuoteVector, QuoteEngine } from "@hobo/economics-pricing";
 import { describe, expect, it } from "vitest";
 import {
+	hostedListRate,
 	RUNNER_FINANCIAL_MODELS,
 	RUNNER_PROVIDER_KINDS,
 	type RunnerModelId,
@@ -123,7 +124,6 @@ describe("runner financial models", () => {
 			"local",
 			"modal",
 			"northflank",
-			"runloop",
 		]);
 	});
 
@@ -191,9 +191,21 @@ describe("runner financial models", () => {
 		expect(billed("hobo-box", 10)).toBe("0");
 		expect(billed("github-hosted-public", 10)).toBe("0");
 		expect(billed("github-hosted-private", 10)).toBe("0.06");
-		expect(billed("boat", 10)).toBe("0.006");
-		expect(billed("agent37-vm-4vcpu", 10)).toBe("0.00522");
+		expect(billed("boat", 10)).toBe("0.035");
+		expect(billed("boat-sandbox", 10)).toBe("0.006");
+		expect(billed("agent37-vm-4vcpu", 10)).toBe("0.00521");
 		expect(billed("modal-sandbox-4vcpu", 10)).toBe("0.07932");
+	});
+
+	it("list Boat's CI rate for each size, not its sandbox rate", () => {
+		expect(
+			["boat-small", "boat", "boat-large", "boat-xlarge"].map(
+				(label) => hostedListRate("boat", label)?.usdPerMinute,
+			),
+		).toEqual(["0.00175", "0.0035", "0.007", "0.01944"]);
+		expect(hostedListRate("boat", "boat")?.usdPerMinute).toBe(
+			runnerFinancialModel("boat")?.usdPerMinute,
+		);
 	});
 
 	it("charge nothing while included minutes remain, then the overage", () => {
@@ -219,8 +231,8 @@ describe("runner financial models", () => {
 	});
 
 	it("count the plan fee as the job's cost only when the job opens the plan", () => {
-		expect(billed("boat", 10, { subscribed: true })).toBe("0.006");
-		expect(billed("boat", 10, { subscribed: false })).toBe("20.006");
+		expect(billed("boat", 10, { subscribed: true })).toBe("0.035");
+		expect(billed("boat", 10, { subscribed: false })).toBe("20.035");
 		expect(billed("depot-4vcpu", 10, { subscribed: false })).toBe("20");
 	});
 
@@ -252,6 +264,10 @@ describe("runner provider eligibility", () => {
 			"off until the owner turns public repositories on at the provider",
 		).toBe("fleet.visibility");
 		expect(refusal(result, "depot-4vcpu")).toBe("fleet.visibility");
+		const jog = balance([
+			member("jog-4vcpu", { publicRepositoriesEnabled: true }),
+		]);
+		expect(refusal(jog, "jog-4vcpu")).toBeUndefined();
 		expect(
 			refusal(
 				balance([member("boat", { publicRepositoriesEnabled: true })]),
@@ -281,6 +297,10 @@ describe("runner provider eligibility", () => {
 		expect(refusal(personal, "blacksmith-4vcpu")).toBe(
 			"fleet.organization-only",
 		);
+		expect(
+			refusal(personal, "lizard-runner-4vcpu"),
+			"Lizard installs on a personal account too",
+		).toBeUndefined();
 		expect(refusal(balance(all), "agent-box")).toBe("fleet.docker");
 		const fork = balance(all, {
 			demand: { ...PUBLIC_ORG_PR, needsDocker: false, forkPullRequest: true },
@@ -559,7 +579,7 @@ describe("runner provider balancing", () => {
 		const result = balance([member("agent37-vm-4vcpu")], {
 			demand: { ...PUBLIC_ORG_PR, minutes: 1 },
 		});
-		expect(result.selected?.incrementalBilledMicros).toBe(522);
+		expect(result.selected?.incrementalBilledMicros).toBe(521);
 	});
 });
 
@@ -691,7 +711,7 @@ describe("runner provider budget policy", () => {
 		];
 		expect(
 			balance(members).selected?.memberId,
-			"nine free minutes leave one paid minute: 8,000 micros against 5,220",
+			"nine free minutes leave one paid minute: 8,000 micros against 5,210",
 		).toBe("agent37-vm-4vcpu");
 		expect(
 			balance(members, { policy: policy({ objective: "maximize-credits" }) })

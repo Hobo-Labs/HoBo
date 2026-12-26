@@ -16,11 +16,12 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import {
 	type CommandModule,
+	type CommandResult,
 	deploymentIdFor,
 	hasHostingCustody,
 	loadProjectManifest,
@@ -43,12 +44,14 @@ import {
 	credentialProofs,
 } from "./local-container-credentials.js";
 import {
+	type dockerCommand,
 	interruptedByDrift,
 	LocalContainerQuarantineError,
 	mountedVolumes,
 } from "./local-container-engine.js";
 import { containerProjectIdentity } from "./local-container-plan.js";
 import {
+	hasContainerApproval,
 	type InterruptedStartCleanup,
 	localContainersRemain,
 	stopAbandonedLocalContainers,
@@ -68,15 +71,23 @@ import {
 	LOCK_FILE,
 } from "./local-deployment-lock.js";
 import {
+	type DeletionTerminal,
+	deleteLocalInstallation,
+	localRemoval,
+	ownerTerminal,
+} from "./local-removal.js";
+import {
 	advancingPhases,
 	isLocalWorkerPhase,
 	type LocalStartPhase,
 } from "./local-start-phase.js";
 import type { LocalTrial } from "./local-trial.js";
 import {
+	claimStartedHereRemediation,
 	holdLocalDeployment,
 	LocalDeploymentOwnerError,
 	localDeploymentHidden,
+	localStarter,
 	openLocalDeploymentEvents,
 	visibleDeployment,
 } from "./project-ownership.js";
@@ -331,6 +342,13 @@ export async function readContainerHome(projectDir: string) {
 	return home;
 }
 
+export async function deployedContainerHome(projectDir: string) {
+	return (
+		(await readLocalDeployment(projectDir))?.hoboHome ??
+		(await readContainerHome(projectDir))
+	);
+}
+
 const CONTAINER_START_DEADLINE_MS = 480_000;
 
 export function retainedExpiry(
@@ -422,7 +440,11 @@ export async function startLocalDeployment(
 	await mkdir(dir, { recursive: true });
 	const releaseLock = acquireLocalDeploymentLock(dir);
 	try {
-		await holdLocalDeployment(projectDir, Boolean(launch.ttlSeconds));
+		await holdLocalDeployment(
+			projectDir,
+			Boolean(launch.ttlSeconds),
+			localContainerDigest !== undefined,
+		);
 		const contentFingerprint = await fingerprintLocalDeployment(
 			projectDir,
 			hoboHome,
@@ -799,12 +821,94 @@ async function keptVolumes(
 	];
 }
 
+export async function whileLocalDeploymentStopped<T>(
+	projectDir: string,
+	then: () => Promise<T>,
+): Promise<T> {
+	const receipt = await readLocalDeployment(projectDir);
+	if (receipt) await stopLocalDeploymentLease(projectDir, receipt.leaseId);
+	const lockDirectory = directory(projectDir);
+	if (!present(lockDirectory)) return then();
+	const releaseLock = acquireLocalDeploymentLock(lockDirectory);
+	try {
+		if (await readLocalDeployment(projectDir))
+			throw new Error("This deployment just started again");
+		return await then();
+	} finally {
+		releaseLock();
+	}
+}
+
+async function deleteLocalDeployment(
+	project: string,
+	selected: {
+		readonly hidden: boolean;
+		readonly receipt: LocalDeploymentReceipt | undefined;
+		readonly recovery: boolean;
+		readonly whatIf: boolean;
+	},
+	{
+		run,
+		terminal = ownerTerminal(process.env),
+	}: {
+		readonly run?: typeof dockerCommand;
+		readonly terminal?: DeletionTerminal;
+	},
+): Promise<CommandResult> {
+	const { hidden, receipt, recovery, whatIf } = selected;
+	if (recovery)
+		return {
+			ok: false,
+			status: "usage_error",
+			code: "HOBO_USAGE",
+			message:
+				"hobo down: --delete does not take --recovery. Nothing was deleted and the statement was not recorded.",
+			remediation: [
+				"Make your own backup first, then run `hobo down --delete`.",
+			],
+			data: { command: "down" },
+		};
+	const projectDir = await realpath(project);
+	const hoboHome =
+		receipt?.hoboHome ??
+		(await readContainerHome(projectDir)) ??
+		defaultHoboHome();
+	const { id } = containerProjectIdentity(projectDir);
+	if (
+		hidden ||
+		(receipt && receipt.componentHost !== "oci") ||
+		!hasContainerApproval(hoboHome, id)
+	)
+		return {
+			ok: false,
+			status: "refused",
+			code: "HOBO_LOCAL_DELETE_UNAVAILABLE",
+			message:
+				"hobo down: --delete removes a local container deployment of the account signed in to this project, and there is none here. Nothing was deleted.",
+			remediation: [
+				"Run `hobo down` without --delete to stop another kind of deployment.",
+			],
+			data: { command: "down" },
+		};
+	return deleteLocalInstallation({
+		name: receipt?.bindleName ?? basename(projectDir),
+		removal: localRemoval({ projectDir, hoboHome }, run),
+		terminal,
+		whatIf,
+		stopped: (then) => whileLocalDeploymentStopped(projectDir, then),
+	});
+}
+
 export function createLocalDeploymentDownCommand(
 	store: YardRuntime["store"],
 	yardDown?: CommandModule<"down">,
 	stopInterruptedStart = stopInterruptedLocalStart,
 	mounted = mountedVolumes,
 	cloud?: Pick<YardRuntime, "hostingBudgetRequired">,
+	deletion: {
+		readonly run?: typeof dockerCommand;
+		readonly terminal?: DeletionTerminal;
+	} = {},
 ): CommandModule<"down"> {
 	return {
 		implemented: true,
@@ -818,6 +922,30 @@ export function createLocalDeploymentDownCommand(
 				: await readLocalDeployment(projectDir);
 			const deploymentId = deploymentIdFor(projectDir);
 			const { hidden, events } = await visibleDeployment(store, projectDir);
+			if (
+				localHidden &&
+				events.length === 0 &&
+				(await localStarter(projectDir)) === "this-account"
+			)
+				return {
+					ok: false,
+					status: "denied",
+					code: "HOBO_DOWN_DENIED",
+					message: "hobo down: this deployment was started while signed out",
+					remediation: claimStartedHereRemediation,
+					data: { command: "down" },
+				};
+			if (input.flags.delete)
+				return deleteLocalDeployment(
+					projectDir,
+					{
+						hidden: localHidden,
+						receipt,
+						recovery: Boolean(input.flags.recovery?.length),
+						whatIf: input.flags.whatIf === true,
+					},
+					deletion,
+				);
 			const recorded = hasHostingCustody(events);
 			if (recorded) {
 				if (yardDown && !receipt) {

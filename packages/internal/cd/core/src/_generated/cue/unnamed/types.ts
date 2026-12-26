@@ -134,6 +134,8 @@ waitDeadlineMs: TaskWaitMs
 export type TaskStepState = ("TASK_STEP_STATE_STARTED" | "TASK_STEP_STATE_RETRYING" | "TASK_STEP_STATE_SUCCEEDED" | "TASK_STEP_STATE_FAILED" | "TASK_STEP_STATE_UNKNOWN")
 export type TaskStepKey = string
 export type TaskStepRecord = TaskStepRecord1
+export type OwnerCredentialRef = string
+export type ActionExecutionStatus = ("ACTION_EXECUTION_STATUS_RUNNING" | "ACTION_EXECUTION_STATUS_SUCCEEDED" | "ACTION_EXECUTION_STATUS_FAILED")
 /**
  * Rising strictly within 1–100 and ending at 100 is checked by the parse boundary.
  * 
@@ -271,6 +273,13 @@ TaskCallRecord?: TaskCallRecord
 TaskStepState?: TaskStepState
 TaskStepKey?: TaskStepKey
 TaskStepRecord?: TaskStepRecord
+OwnerCredentialRef?: OwnerCredentialRef
+RemoteActionExecutor?: RemoteActionExecutor
+LoopbackActionExecutor?: LoopbackActionExecutor
+ActionSubjectRecord?: ActionSubjectRecord
+ActionExecutionRequestRecord?: ActionExecutionRequestRecord
+ActionExecutionStatus?: ActionExecutionStatus
+ActionExecutionRecord?: ActionExecutionRecord
 BuildOriginSlotRecord?: BuildOriginSlotRecord
 StagePercents?: StagePercents
 PipelineBase?: PipelineBase
@@ -483,14 +492,14 @@ export interface FanoutHaltedBody {
 atMs: number
 reason: ReasonRecord
 status?: (FanoutStatusRecord & {
-state?: "FANOUT_STATE_HALTED"
+state: "FANOUT_STATE_HALTED"
 })
 }
 export interface FanoutResumedBody {
 atMs: number
 baseline: number
 status?: (FanoutStatusRecord & {
-state?: "FANOUT_STATE_RUNNING"
+state: "FANOUT_STATE_RUNNING"
 })
 }
 /**
@@ -552,6 +561,45 @@ key: TaskStepKey
 point: HookPoint
 retryAt?: Timestamp
 state: TaskStepState
+}
+export interface RemoteActionExecutor {
+/**
+ * @minItems 1
+ */
+actions: [HookRef, ...(HookRef)[]]
+credentialRef: OwnerCredentialRef
+endpoint: string
+name: Slug
+}
+export interface LoopbackActionExecutor {
+/**
+ * @minItems 1
+ */
+actions: [HookRef, ...(HookRef)[]]
+credentialRef?: OwnerCredentialRef
+endpoint: string
+name: Slug
+}
+export interface ActionSubjectRecord {
+buildId: string
+campId: string
+node: Slug
+pipeline: Slug
+promotionId: string
+}
+export interface ActionExecutionRequestRecord {
+action: HookRef
+attempt: TaskAttempts
+compensates?: TaskStepKey
+deadlineAt: Timestamp
+inputs?: TaskArgumentRecord[]
+subject: ActionSubjectRecord
+}
+export interface ActionExecutionRecord {
+attempt: TaskAttempts
+idempotencyKey: TaskStepKey
+status: ActionExecutionStatus
+[k: string]: unknown | undefined
 }
 export interface BuildOriginSlotRecord {
 autoPromotion?: AutoPromotion

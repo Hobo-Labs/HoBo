@@ -281,7 +281,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   A verified group with the same tree as its base has no changes to compare.
   For changed groups, ambiguous history
   or unexpected parents fail the step, and an overlap selects the lanes a
-  refreshed pull request would run. The drift check reads local Git objects
+  refreshed pull request would run, except those whose verdict is `outside`.
+  The drift check reads local Git objects
   and grants no credit toward other checks.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
@@ -308,7 +309,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   so `workspace-tests.scope.sh` prints `whole-workspace=true` and the forecast
   prices such a plan from its own recorded times. Two shards alone on a runner
   are uneven, so a pair is priced at its slowest recorded time: 271 seconds in
-  a scoped plan and 436 in a whole-workspace plan. Each merge-group validation
+  a scoped plan and 436 in a whole-workspace plan. The kill-sequence suite that
+  joined `release-integration` on 2026-12-24 raised that lane from 17–34
+  seconds to 83–133, so it is priced at 133. Each merge-group validation
   job prints its forecast and its actual time as a `lane time forecast`
   notice, and CI health raises Q2 when they drift apart.
   Budget 75 seconds for local setup and reporting and 156 seconds for
@@ -466,6 +469,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   whatever changed; `scripts/test/sparse-checkout-closure.test.ts` holds its
   negative controls, including the imports that stopped the nightly releases of
   2026-12-18 to 12-20.
+  `scripts/checks/post-merge-artifacts.mts` runs in the same lane. It finds
+  every workflow job that can publish (write access to packages, pages,
+  contents, id-token or attestations) and every job before it that uploads an
+  artifact. Each must be named in the `from` of a lane that runs on pull
+  requests, or have a reason in that file. A reason that excuses nothing is
+  refused too. It trusts `from`: that the lane builds the artifact, and starts
+  for its inputs, is for the reviewer to check.
   Provider checks fall back to the pricing suite's Turbo archive on a Fabric miss.
   Install logs report actual pnpm reuse and downloads separately from layer matches.
   All verification installs bound fetch concurrency. Plugin-only installs use symlinked executables.
@@ -653,8 +663,8 @@ composition. Manual dispatch, uncertain diffs and dependency changes run them.
 
 Promotion keeps root typechecking for orchestration-only edits. Changes to the
 CI planner, workflow dispatcher, validation pool, lane checkpoints and manual
-verification tests alone do not require the root product test suite. Local
-checks still cover these edits and mixed product edits retain product tests.
+verification tests alone do not require the root product test suite. The
+`reached-scripts-tests` lane covers these edits and mixed product edits retain product tests.
 Run `scripts-tests` in the manual verification workflow to check the dependency
 image publisher, its permissions, and its relay and cache policies.
 Changes to the publisher still select the provider tests that read its deployment
@@ -684,7 +694,17 @@ and its own temporary state directory.
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
 
-Use the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
+A pull request runs the `scripts/test` files its diff reaches. The `reached-scripts-tests` lane
+selects a test when a changed file is the test, is imported by it, or is a file it names. A changed
+file inside a workspace package counts only when the test's own scripts import or name it, because
+almost every scripts test depends on some package. The lane sits in the validation job, asks for no
+job of its own, ends after eight minutes, and is skipped when no test is reached. It does not run in
+merge groups. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
+scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) and the deep tests each
+Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one. The
+repositories those tests create ignore `HOBO_CHECK_BASE`, so a developer who sets it sees the same result.
+
+Dispatch the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
 to run repository script tests, developer-environment tests, and skill mirror
 checks. The suite builds the workspace dependencies those tests import and
 shares Node's compiled bytecode across subprocesses. `scripts/ci/scripts-test-selection.mts`
@@ -704,8 +724,26 @@ release train builds and inspects the actual OCI layouts before handoff and
 verifies the installable CLI candidate. Docker runs when the release train
 builds the layouts it will publish. Each candidate must pass inspection before
 handoff. The site validates the assembled distribution before publishing it.
-The `ci-guard` and `release-oci-live` manual suites inspect the workflow
-definitions and a local OCI release candidate. The 12 GiB disk guard applies
+The `pages-dist` lane builds the site and runs the Pages release's two
+rendered checks in Chromium when a pull request changes `apps/site/` or
+`examples/`, or the lane itself; before it, those checks first ran after merge. It takes about two
+minutes from a cold build. Its `downloads`
+are the hosts the site build fetches digest-pinned assets from, as in
+`pr-affected`.
+Pull requests check the release images their changes reach, from the input
+keys `release-oci-affected.mts` computes. `release-oci-live` builds the images
+whose Dockerfile, manifest entry or build scripts changed, and the images built
+from them, without publishing any. `release-staging` covers a changed package
+or lockfile: it stages the files each image ships and, for the SDK, packs the
+npm archives, installs them as a customer does and runs the acceptance
+programs. Its build includes the site, so its
+`downloads` are the hosts of the site's digest-pinned assets. Both lanes use
+`pr-check` as the release version, because a pull request's ref names none.
+A change to `release-staging` itself stages every image, about four minutes
+on four cores. `release-oci-live` splits the images over two shards,
+and a shard keeps its number when only one is planned. Neither lane runs in an
+ordinary merge group. The manual `ci-guard` suite
+inspects the workflow definitions. The 12 GiB disk guard applies
 on self-hosted workers.
 
 The changed-file Oxlint check batches up to 2,000 misses per process. For the
@@ -816,11 +854,12 @@ groups; the OCI release workflow creates provenance and SBOM attestations.
 assert the CI fabric contract against the checked-out workflows and lanes.
 The manual suite also runs the guard package tests and arbitre.
 Verified evidence can satisfy a repeated check when its inputs still match.
-The cold developer loop, CI and release harness tests, runner-image and
-dependency-image verification, simulations, formal models, and mutation sweeps
-run on demand. The `ci-deps-image` lane accepts only `workflow_dispatch`; pull
-requests and merge groups leave it unplanned, and the manual verification
-workflow runs it. The `main` ruleset requires only `PR impact gate`.
+The cold developer loop, CI and release harness tests, runner-image
+verification, simulations, formal models, and mutation sweeps run on demand.
+The `ci-deps-image` lane builds the dependency layer, without pushing it, on a
+pull request that changes its recipe or the pnpm settings, `.npmrc`,
+`.pnpmfile.cjs` or patches it installs with. A changed lockfile alone does not
+start it, because the pull request already installs from that lockfile. The `main` ruleset requires only `PR impact gate`.
 Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
 and dependency requirements before setup. A suite whose lane needs Docker runs
@@ -962,7 +1001,7 @@ stand-in provider conformance suites must use another basename, for example
 took 573 seconds on a hosted runner (25 December 2026), over the 480-second lane limit; the merge took 88 to 101. It asks
 for GitHub-hosted machines, because the floors count tests that start PostgreSQL in Docker.
 Signal V2 is raised when a run fails or three days pass without a pass
-([nightly checks](health-monitor.md#nightly-checks)). No pull request checks coverage: some floors count
+([scheduled checks](health-monitor.md#scheduled-checks)). No pull request checks coverage: some floors count
 tests in other packages, so measuring only the changed package would fail wrongly. `apps/cli` alone reached 86.64% of
 statements against its floor of 87% on 23 December 2026, and 87.25% with the other packages' tests.
 
@@ -1109,8 +1148,8 @@ a runner that can start a gVisor sandbox. Only the `Fleet integration` workflow 
 ## CLI and tenant stores on PostgreSQL
 
 The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority,
-the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
-and runs the CLI's two suites that need a server, and the tenant erasure and deployment quota suites of
+hosted tenant billing, the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
+and runs the CLI's three suites that need a server, and the tenant erasure and deployment quota suites of
 `tools/control-plane-integration`. Workspace shards skip them. The lane fails when a test is skipped. A merge group
 runs it only when it is validated as a refreshed pull request.
 

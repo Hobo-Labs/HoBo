@@ -50,7 +50,7 @@ For this public, organization-owned repository, the job fits inside Blacksmithâ€
 | 3 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
 | 4 | HoBo box worker | `hobo` | $0 |
 | 5 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
-| 6 | Agent37 VM instance | `hobo` | $0.01044 |
+| 6 | Agent37 VM instance | `hobo` | $0.01042 |
 | 7 | Boat sandbox (API) | `hobo` | $0.012 |
 | 8 | Freestyle VM | `hobo` | $0.08816 |
 | 9 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
@@ -58,14 +58,13 @@ For this public, organization-owned repository, the job fits inside Blacksmithâ€
 | 11 | E2B sandbox (Pro) | `hobo` | $0.1104 |
 | 12 | Blaxel sandbox | `hobo` | $0.1104 |
 | 13 | Modal Sandbox | `hobo` | $0.15864 |
-| 14 | Runloop Devbox | `hobo` | $0.2112 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
 | Box of the agent that opened the pull request | `fleet.docker` | member has no Docker daemon |
 | Remote actions-runner-controller scale set | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Boat CI runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
-| Jog runner | `fleet.visibility` | provider does not serve public repositories |
+| Jog runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
 | Northflank sandbox | `fleet.docker` | member has no Docker daemon |
@@ -87,7 +86,7 @@ The box drops out with `fleet.capacity`. The cheapest rented provider that may s
 | 2 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
 | 3 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
 | 4 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
-| 5 | Agent37 VM instance | `hobo` | $0.01044 |
+| 5 | Agent37 VM instance | `hobo` | $0.01042 |
 | 6 | Boat sandbox (API) | `hobo` | $0.012 |
 | 7 | Freestyle VM | `hobo` | $0.08816 |
 | 8 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
@@ -95,7 +94,6 @@ The box drops out with `fleet.capacity`. The cheapest rented provider that may s
 | 10 | E2B sandbox (Pro) | `hobo` | $0.1104 |
 | 11 | Blaxel sandbox | `hobo` | $0.1104 |
 | 12 | Modal Sandbox | `hobo` | $0.15864 |
-| 13 | Runloop Devbox | `hobo` | $0.2112 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -103,7 +101,7 @@ The box drops out with `fleet.capacity`. The cheapest rented provider that may s
 | Box of the agent that opened the pull request | `fleet.docker` | member has no Docker daemon |
 | Remote actions-runner-controller scale set | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Boat CI runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
-| Jog runner | `fleet.visibility` | provider does not serve public repositories |
+| Jog runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
 | Northflank sandbox | `fleet.docker` | member has no Docker daemon |
@@ -127,9 +125,9 @@ This private trunk job can use a shared ARC cluster. Jog also qualifies and wins
 | 4 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
 | 5 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
 | 6 | Remote actions-runner-controller scale set | `hobo-arc` | $0 |
-| 7 | Agent37 VM instance | `hobo` | $0.01044 |
-| 8 | Boat CI runner | `boat` | $0.012 |
-| 9 | Boat sandbox (API) | `hobo` | $0.012 |
+| 7 | Agent37 VM instance | `hobo` | $0.01042 |
+| 8 | Boat sandbox (API) | `hobo` | $0.012 |
+| 9 | Boat CI runner | `boat` | $0.07 |
 | 10 | Freestyle VM | `hobo` | $0.08816 |
 | 11 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
 | 12 | Daytona sandbox (container) | `hobo` | $0.1104 |
@@ -138,7 +136,6 @@ This private trunk job can use a shared ARC cluster. Jog also qualifies and wins
 | 15 | Blaxel sandbox | `hobo` | $0.1104 |
 | 16 | GitHub-hosted runner (private repository) | `ubuntu-24.04` | $0.12 |
 | 17 | Modal Sandbox | `hobo` | $0.15864 |
-| 18 | Runloop Devbox | `hobo` | $0.2112 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -160,7 +157,7 @@ The job is queued on the label `hobo`. A queued job cannot change its label, so 
 | Rank | Member | Job asks for | Adds to the bill |
 | --- | --- | --- | --- |
 | 1 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
-| 2 | Agent37 VM instance | `hobo` | $0.01044 |
+| 2 | Agent37 VM instance | `hobo` | $0.01042 |
 | 3 | Boat sandbox (API) | `hobo` | $0.012 |
 | 4 | Freestyle VM | `hobo` | $0.08816 |
 | 5 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
@@ -168,7 +165,6 @@ The job is queued on the label `hobo`. A queued job cannot change its label, so 
 | 7 | E2B sandbox (Pro) | `hobo` | $0.1104 |
 | 8 | Blaxel sandbox | `hobo` | $0.1104 |
 | 9 | Modal Sandbox | `hobo` | $0.15864 |
-| 10 | Runloop Devbox | `hobo` | $0.2112 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -208,7 +204,7 @@ A $5 budget with $5 committed. Every provider that would add to the bill is refu
 | Box of the agent that opened the pull request | `fleet.docker` | member has no Docker daemon |
 | Remote actions-runner-controller scale set | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Boat CI runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
-| Jog runner | `fleet.visibility` | provider does not serve public repositories |
+| Jog runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
 | Northflank sandbox | `fleet.docker` | member has no Docker daemon |
@@ -222,7 +218,6 @@ A $5 budget with $5 committed. Every provider that would add to the bill is refu
 | E2B sandbox (Pro) | `budget.policy.exhausted` | projected commitments exceed the budget |
 | Freestyle VM | `budget.policy.exhausted` | projected commitments exceed the budget |
 | Blaxel sandbox | `budget.policy.exhausted` | projected commitments exceed the budget |
-| Runloop Devbox | `budget.policy.exhausted` | projected commitments exceed the budget |
 
 <!-- generated:budget-spent:end -->
 
@@ -239,7 +234,7 @@ The box has free slots, but its [host health](/HoBo/ci/host-health/) is critical
 | 2 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
 | 3 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
 | 4 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
-| 5 | Agent37 VM instance | `hobo` | $0.01044 |
+| 5 | Agent37 VM instance | `hobo` | $0.01042 |
 | 6 | Boat sandbox (API) | `hobo` | $0.012 |
 | 7 | Freestyle VM | `hobo` | $0.08816 |
 | 8 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
@@ -247,7 +242,6 @@ The box has free slots, but its [host health](/HoBo/ci/host-health/) is critical
 | 10 | E2B sandbox (Pro) | `hobo` | $0.1104 |
 | 11 | Blaxel sandbox | `hobo` | $0.1104 |
 | 12 | Modal Sandbox | `hobo` | $0.15864 |
-| 13 | Runloop Devbox | `hobo` | $0.2112 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -255,7 +249,7 @@ The box has free slots, but its [host health](/HoBo/ci/host-health/) is critical
 | Box of the agent that opened the pull request | `fleet.docker` | member has no Docker daemon |
 | Remote actions-runner-controller scale set | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Boat CI runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
-| Jog runner | `fleet.visibility` | provider does not serve public repositories |
+| Jog runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
 | Northflank sandbox | `fleet.docker` | member has no Docker daemon |
@@ -317,7 +311,7 @@ decision.refusals; // [{ memberId, code, reason }]
 ## Placement and execution
 
 - Before a job is queued, the planner can compare labels. After GitHub binds the label, only runners serving it can claim the job. Admission checks the accountâ€™s objective, active leases and budget.
-- Agent37, Modal and Boat sandbox prices can inform a plan. Launching a runner on those sandboxes requires a host driver.
+- Agent37, Modal and Boat sandbox prices can inform a plan. HoBo cannot start a runner on them today: see [What HoBo can start for a job](/HoBo/ci/providers/#what-hobo-can-start-for-a-job).
 - The box reports its own health.
 - A new paid plan requires explicit policy authorization.
 

@@ -44,6 +44,7 @@ let hoboHome: string;
 let id: string;
 const values = new Map<string, string>();
 let unreachable = false;
+let ignoreWrites = false;
 const session = {
 	establish: vi.fn(async () => ({ status: "established" }) as never),
 	credentials: () => ({
@@ -58,7 +59,7 @@ const session = {
 	entries: () => ({
 		read: async (name: string) => values.get(name),
 		write: async (name: string, value: string) => {
-			values.set(name, value);
+			if (!ignoreWrites) values.set(name, value);
 		},
 	}),
 	close: vi.fn(async () => undefined),
@@ -73,6 +74,7 @@ const open = () =>
 beforeEach(async () => {
 	values.clear();
 	unreachable = false;
+	ignoreWrites = false;
 	vi.clearAllMocks();
 	root = await realpath(await mkdtemp(join(tmpdir(), "hobo-maintenance-")));
 	projectDir = join(root, "app");
@@ -125,6 +127,28 @@ it("creates a maintenance key once, only when asked, and keeps deployment keys o
 		"did not answer",
 	);
 	expect(values.get(entry)).toBe("damaged");
+});
+
+it("replaces a key when asked, so that nothing it sealed opens again", async () => {
+	const maintenance = await open();
+	const replace = (name: string) =>
+		maintenance.key(name, { create: false, replace: true });
+	expect(await replace("EXPORT_KEY")).toBeUndefined();
+	expect(values.size).toBe(0);
+	const first = await maintenance.key("EXPORT_KEY", { create: true });
+	const other = await maintenance.key("BACKUP_KEY", { create: true });
+
+	const second = await replace("EXPORT_KEY");
+
+	expect(first && second?.equals(first)).toBe(false);
+	const read = async (name: string) => maintenance.key(name, { create: false });
+	expect(second && (await read("EXPORT_KEY"))?.equals(second)).toBe(true);
+	expect(other && (await read("BACKUP_KEY"))?.equals(other)).toBe(true);
+	for (const reserved of ["VAULT", "ACTIVE_COPY"])
+		await expect(replace(reserved)).rejects.toThrow("already use");
+
+	ignoreWrites = true;
+	await expect(replace("EXPORT_KEY")).rejects.toThrow("did not confirm");
 });
 
 it("keeps a start or stop of the same Bindle waiting until maintenance ends", async () => {
@@ -211,10 +235,10 @@ it("closes backups and restores to an account that does not own the deployment",
 	expect(values).toEqual(saved);
 
 	await signIn("alice");
-	await claimLocalDeployment(projectDir, "bob", true);
+	await claimLocalDeployment(projectDir, "bob", true, async () => false);
 	await maintenance.exclusive(operation);
 	await signIn("bob");
-	await claimLocalDeployment(projectDir, "bob", true);
+	await claimLocalDeployment(projectDir, "bob", true, async () => false);
 	await expect(open()).resolves.toMatchObject({ id });
 	await signIn("alice");
 	await expect(maintenance.exclusive(operation)).rejects.toThrow(refused);

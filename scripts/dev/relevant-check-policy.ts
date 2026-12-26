@@ -45,10 +45,6 @@ export type RelevantCheckPolicyOptions = {
 	all?: boolean;
 	includeBuild?: boolean;
 	includeBroadSweeps?: boolean;
-	/**
-	 * The caller requires separate jobs to run all selected workspace tests
-	 * and the scripts lane (`workspace_tests` and `scripts-tests` in CI).
-	 */
 	workspaceTestsCoveredExternally?: boolean;
 	promotion?: boolean;
 	pluginCheckCoveredExternally?: boolean;
@@ -543,6 +539,13 @@ export function selectRelevantChecks(
 		});
 	}
 
+	if (files.some((file) => file.endsWith(".cue")))
+		checks.push({
+			command: "pnpm",
+			args: ["run", "tools:doctor"],
+			reason: "CUE files changed; CI refuses any that cue fmt would change",
+		});
+
 	if (rootSchemaChanged) {
 		checks.push({
 			command: "pnpm",
@@ -930,7 +933,8 @@ export function selectRelevantChecks(
 		});
 	if (
 		rootTestsChanged ||
-		touched(["tools/cue-ts", "tools/oxlint", "oxlint.config.ts"])
+		touched(["tools/cue-ts", "tools/oxlint", "oxlint.config.ts"]) ||
+		touchedAny([/^vitest[^/]*\.config\.ts$/u])
 	) {
 		const batchRoot =
 			options.promotion &&

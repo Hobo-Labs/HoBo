@@ -64,7 +64,7 @@ import "strings"
 	node:        #Id
 	buildId:     #Id
 	decisionId:  #Id
-	state:       #FanoutState & !="FANOUT_STATE_UNSPECIFIED"
+	state!:      #FanoutState & !="FANOUT_STATE_UNSPECIFIED"
 	groupIndex?: int & >=0
 	pending?:    [...#Id]
 	inFlight?:   [...#Id]
@@ -121,13 +121,13 @@ import "strings"
 #FanoutHaltedBody: {
 	reason:  #ReasonRecord
 	atMs:    int & >=0
-	status?: #FanoutStatusRecord & {state: "FANOUT_STATE_HALTED"}
+	status?: #FanoutStatusRecord & {state!: "FANOUT_STATE_HALTED"}
 }
 
 #FanoutResumedBody: {
 	baseline: int & >=0
 	atMs:     int & >=0
-	status?:  #FanoutStatusRecord & {state: "FANOUT_STATE_RUNNING"}
+	status?:  #FanoutStatusRecord & {state!: "FANOUT_STATE_RUNNING"}
 }
 
 // fanout.Completed (COMPLETED or SUPERSEDED) and fanout.RolledBack.

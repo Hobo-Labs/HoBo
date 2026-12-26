@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	cpSync,
 	existsSync,
 	mkdirSync,
@@ -595,12 +596,18 @@ describe("CI deps workflow contract", () => {
 		assert.ok(runLanes > login);
 	});
 
-	it("runs from manual verification and never promotes", () => {
-		assert.deepEqual(laneDefinition.events, ["workflow_dispatch"]);
-		assert.equal(scopeRun({ EVENT_NAME: "workflow_dispatch" }).status, 0);
-		for (const event of ["merge_group", "push"])
-			assert.equal(scopeRun({ EVENT_NAME: event }).status, 78, event);
-		assert.equal(scopeRun({ EVENT_NAME: "pull_request" }).status, 0);
+	it("runs on pull requests and from manual verification and never promotes", () => {
+		assert.deepEqual(laneDefinition.events, [
+			"pull_request",
+			"workflow_dispatch",
+		]);
+		for (const event of [
+			"workflow_dispatch",
+			"pull_request",
+			"merge_group_refreshed",
+		])
+			assert.equal(scopeRun({ EVENT_NAME: event }).status, 0, event);
+		assert.equal(scopeRun({ EVENT_NAME: "push" }).status, 78);
 		assert.equal(laneDefinition.turbo, false);
 		assert.equal(laneDefinition.needs.docker, true);
 		assert.deepEqual(relayRequest(laneDefinition.needs.docker), {
@@ -618,6 +625,51 @@ describe("CI deps workflow contract", () => {
 		assert.ok(!lane.toLowerCase().includes("promote verified"));
 		assert.ok(!lane.includes("$GITHUB_OUTPUT"));
 		assert.ok(!lane.includes("$GITHUB_ENV"));
+	});
+
+	it("builds a changed recipe even when GHCR has an image under its key", () => {
+		const directory = mkdtempSync(join(tmpdir(), "hobo-deps-lane-"));
+		const stub = (name: string, body: string) => {
+			writeFileSync(join(directory, name), `#!/bin/bash\n${body}\n`);
+			chmodSync(join(directory, name), 0o755);
+		};
+		stub("bash", 'echo "bash $1" >>"$COMMAND_LOG"');
+		stub("node", 'if [[ "$2" == *deps-key.mts ]]; then echo same-key; fi');
+		stub("git", "exit $RECIPE_CHANGED");
+		stub(
+			"docker",
+			'echo "docker $1 $2" >>"$COMMAND_LOG"; if [ "$1 $2" = "image inspect" ]; then exit 1; fi',
+		);
+		const commands = (recipeChanged: "0" | "1") => {
+			const log = join(directory, `log-${recipeChanged}`);
+			const run = spawnSync(
+				"/bin/bash",
+				[join(root, "scripts/ci/lanes/ci-deps-image.sh")],
+				{
+					cwd: root,
+					encoding: "utf8",
+					env: {
+						PATH: `${directory}:/usr/bin:/bin`,
+						CI_BASE: "base",
+						GITHUB_REPOSITORY: "hobo-labs/hobo",
+						COMMAND_LOG: log,
+						RECIPE_CHANGED: recipeChanged,
+					},
+				},
+			);
+			assert.equal(run.status, 0, run.stderr);
+			return readFileSync(log, "utf8");
+		};
+		try {
+			const reused = commands("0");
+			assert.match(reused, /docker pull/u);
+			assert.doesNotMatch(reused, /build-deps\.sh/u);
+			const built = commands("1");
+			assert.match(built, /build-deps\.sh/u);
+			assert.doesNotMatch(built, /docker pull/u);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
 	});
 
 	it("reuses local or GHCR hits without building, on pull requests and on main", () => {

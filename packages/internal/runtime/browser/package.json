@@ -22,6 +22,7 @@
 	},
 	"devDependencies": {
 		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
 		"@types/node": "^22.15.29",
 		"typescript": "7.1.2",
 		"vitest": "^5.1.2"

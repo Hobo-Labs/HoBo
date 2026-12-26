@@ -1,4 +1,9 @@
 export {
+	ACTION_CREDENTIAL_SCOPE,
+	createHttpActionExecutor,
+	parseActionExecutors,
+} from "../adapters/action-executor.js";
+export {
 	type A2HApproverDeps,
 	APPROVAL_REASON,
 	APPROVAL_REQUESTED_TYPE,

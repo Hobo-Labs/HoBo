@@ -1,4 +1,6 @@
+import type { SecondaryStorage } from "@alchemy.run/better-auth";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import { getMigrations } from "better-auth/db/migration";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as HttpServer from "effect/http/HttpServer";
@@ -8,10 +10,9 @@ import * as Schema from "effect/Schema";
 import {
 	createHoboBetterAuthHttpApp,
 	createHoboBetterAuthLayer,
-	type Database,
+	Database,
 	HoboBetterAuthCurrentUser,
 	RuntimeContext,
-	type SecondaryStorage,
 } from "../src/alchemy/index.js";
 
 const MeResponseSchema = Schema.Struct({
@@ -48,6 +49,29 @@ export function buildConfigLayer(options: {
 				options.trustedOrigins ??
 				`${options.baseUrl},http://box-b.hobo.localhost`,
 		}),
+	);
+}
+
+export function createBetterAuthTables(database: Layer.Layer<Database>) {
+	return Effect.runPromise(
+		Effect.gen(function* () {
+			const { migrate } = yield* Database;
+			if (migrate === undefined)
+				return yield* Effect.die("this database cannot be migrated");
+			const connect = yield* migrate.connect;
+			const connection = yield* connect;
+			const migrations = yield* Effect.promise(() =>
+				getMigrations({
+					database: connection,
+					emailAndPassword: { enabled: true },
+					secret: SHARED_OWNER_SIGNING_SECRET,
+				}),
+			);
+			yield* Effect.promise(() => migrations.runMigrations());
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(database, RuntimeContext.phantom)),
+		),
 	);
 }
 

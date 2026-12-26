@@ -51,6 +51,14 @@ implements.
   option bag; `createKubernetesApiClient` creates the Namespace, Deployment and
   ClusterIP Service through an injected HTTP transport; `provisionWorkload`
   orders those three and returns a receipt.
+- **Retry of an interrupted placement.** Each object carries an annotation
+  naming what it was created for: `hobo.dev/created-for` on the Namespace and
+  `hobo.dev/placement` on the Deployment and Service. When a create answers
+  `AlreadyExists`, the client reads the object back and continues with it only
+  if it has HoBo's `managed-by` label and the same annotation, and is not being
+  deleted. Any other Deployment or Service is a `PROVISIONING_CONFLICT`; any
+  other Namespace is adopted and never deleted. Objects created before these
+  annotations existed count as someone else's.
 - **Rollout truth.** `observeRollout` reads the Deployment's `/status`
   subresource and reports the phase the controller's own generation and
   conditions support.
@@ -190,7 +198,8 @@ the bad case:
   `AlreadyExists` (adopt the namespace) can be told apart from a 409 `Conflict`
   (stale resourceVersion), which want opposite responses.
 - `NamespaceRecord.createdByHobo` makes "we created this" a field rather than an
-  assumption. It is what `cleanupWorkload` reads before issuing a DELETE.
+  assumption. It is what `cleanupWorkload` reads before issuing a DELETE, and a
+  retry gets it from the annotation on the namespace.
 - Apiserver JSON and kubeconfig fields are read as own properties only, and the
   slot factories copy option bags into null-prototype records, so a key such as
   `__proto__` or `constructor` stays data instead of reaching `Object.prototype`.

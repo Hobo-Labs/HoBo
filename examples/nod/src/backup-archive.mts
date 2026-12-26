@@ -24,6 +24,12 @@ export type BackupItemName = keyof BackupManifest["items"];
 export type Bytes = AsyncIterable<Uint8Array>;
 export type Digest = `sha256:${string}`;
 
+export type ReceiveItem = (
+	name: BackupItemName,
+	bytes: number,
+	content: Bytes,
+) => Promise<void>;
+
 export const completeMarker = "nod-self-host-backup-v1\n";
 
 export const backupItems = [
@@ -285,9 +291,11 @@ export async function openBackup(
 		key,
 		into,
 		accept,
+		each,
 	}: {
 		readonly key: KeyObject;
 		readonly into?: string;
+		readonly each?: ReceiveItem | undefined;
 		readonly accept?: (manifest: BackupManifest) => Promise<void>;
 	},
 ) {
@@ -325,12 +333,17 @@ export async function openBackup(
 				into && name !== ".env"
 					? await open(join(into, name), "wx", 0o600)
 					: undefined;
-			try {
+			async function* received() {
 				for await (const part of content.take(item.bytes)) {
 					itemHash.update(part);
 					if (name === ".env") settings.push(part);
 					await file?.writeFile(part);
+					yield part;
 				}
+			}
+			try {
+				if (each) await each(name, item.bytes, received());
+				else for await (const _part of received());
 				await file?.sync();
 			} finally {
 				await file?.close();

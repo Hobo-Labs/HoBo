@@ -5,14 +5,11 @@ import {
 	type BetterAuthInstance,
 	BetterAuthMigrationError,
 	type BetterAuthProps,
-	BetterAuthStorageError,
 	Database,
 	type DatabaseService,
 	SecondaryStorage,
-	type SecondaryStorageService,
 } from "@alchemy.run/better-auth";
 import { Memory as BetterAuthMemory } from "@alchemy.run/better-auth/Memory";
-import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import { RuntimeContext } from "alchemy/RuntimeContext";
 import { getMigrations } from "better-auth/db/migration";
 import type * as Config from "effect/Config";
@@ -43,12 +40,9 @@ export {
 	BetterAuthMemory,
 	BetterAuthMigrationError,
 	type BetterAuthProps,
-	BetterAuthStorageError,
 	Database,
 	type DatabaseService,
 	RuntimeContext,
-	SecondaryStorage,
-	type SecondaryStorageService,
 };
 
 export class HoboBetterAuthUnauthorized extends Data.TaggedError(
@@ -164,55 +158,6 @@ export function buildBetterAuthProps(
 	};
 }
 
-export function runHoboBetterAuthMigrations(
-	options: HoboBetterAuthOptions = {},
-): Effect.Effect<
-	{ readonly applied: boolean; readonly signingKeyFingerprint: string },
-	Config.ConfigError | BetterAuthMigrationError,
-	Database | RuntimeContext
-> {
-	return Effect.gen(function* () {
-		const config = yield* readHoboBetterAuthConfig;
-		const database = yield* Database;
-		const signingKeyFingerprint = fingerprintSigningSecret(
-			config.signingSecret,
-		);
-		if (database.migrate === undefined) {
-			return { applied: false, signingKeyFingerprint };
-		}
-		const migrate = database.migrate;
-		yield* Effect.scoped(
-			Effect.gen(function* () {
-				const connect = yield* migrate.connect;
-				const rawDb = yield* connect;
-				const props = buildBetterAuthProps(config, options);
-				const migrations = yield* Effect.tryPromise({
-					try: () =>
-						getMigrations({
-							...props,
-							database: rawDb,
-							secret: Redacted.value(config.signingSecret),
-						}),
-					catch: (cause) =>
-						new BetterAuthMigrationError({
-							message: "Failed to prepare Better Auth schema migrations",
-							cause,
-						}),
-				});
-				yield* Effect.tryPromise({
-					try: () => migrations.runMigrations(),
-					catch: (cause) =>
-						new BetterAuthMigrationError({
-							message: "Failed to apply Better Auth schema migrations",
-							cause,
-						}),
-				});
-			}),
-		);
-		return { applied: true, signingKeyFingerprint };
-	});
-}
-
 const SCHEMA_CHECK_TIMEOUT_MS = 60_000;
 
 export function verifyHoboBetterAuthSchema(
@@ -283,8 +228,6 @@ export function verifyHoboBetterAuthSchema(
 	});
 }
 
-const hostLocalStorage = new WeakSet<SecondaryStorageService>();
-
 export interface HoboBetterAuthService {
 	readonly config: HoboBetterAuthResolvedConfig;
 	readonly signingKeyFingerprint: string;
@@ -303,15 +246,10 @@ export function createHoboBetterAuthLayer(
 		HoboBetterAuth,
 		Effect.gen(function* () {
 			const config = yield* readHoboBetterAuthConfig;
-			const { provider } = yield* Database;
-			const secondary = yield* Effect.serviceOption(SecondaryStorage);
-			if (
-				provider !== "sqlite" &&
-				Option.exists(secondary, (storage) => hostLocalStorage.has(storage))
-			) {
+			if (Option.isSome(yield* Effect.serviceOption(SecondaryStorage))) {
 				return yield* Effect.die(
 					new Error(
-						`A host-local SecondaryStorage cannot be used with a ${provider} store: a session signed out on one box would stay valid on another. Remove it, or supply one that every box shares.`,
+						"Better Auth would trust a SecondaryStorage before the database, so a session signed out on one box could stay valid on another. Remove it.",
 					),
 				);
 			}
@@ -473,258 +411,6 @@ export function createHoboBetterAuthHttpApp(options: {
 			Effect.provideService(HoboBetterAuthCurrentUser, resolved.success),
 		);
 	});
-}
-
-export interface SecondaryStorageFaultController {
-	setUnavailable(unavailable: boolean): void;
-}
-
-export interface MemorySecondaryStorageHandle {
-	readonly layer: Layer.Layer<SecondaryStorage>;
-	readonly controller: SecondaryStorageFaultController;
-}
-
-interface StoredKvEntry {
-	readonly value: string;
-	readonly expiresAtMs: number | null;
-}
-
-export function createMemorySecondaryStorageLayer(options?: {
-	readonly now?: () => number;
-}): MemorySecondaryStorageHandle {
-	const now = options?.now ?? (() => Date.now());
-	const entries = new Map<string, StoredKvEntry>();
-	let unavailable = false;
-
-	const guardAvailable = (
-		operation: string,
-	): Effect.Effect<void, BetterAuthStorageError> =>
-		unavailable
-			? Effect.fail(
-					new BetterAuthStorageError({
-						message: `SecondaryStorage unavailable during ${operation}`,
-					}),
-				)
-			: Effect.void;
-
-	const readLive = (key: string): StoredKvEntry | undefined => {
-		const entry = entries.get(key);
-		if (entry === undefined) return undefined;
-		if (entry.expiresAtMs !== null && now() >= entry.expiresAtMs) {
-			entries.delete(key);
-			return undefined;
-		}
-		return entry;
-	};
-
-	const service: SecondaryStorageService = {
-		get: Effect.fnUntraced(function* (key: string) {
-			yield* guardAvailable("get");
-			const entry = readLive(key);
-			return entry === undefined ? null : entry.value;
-		}),
-		set: Effect.fnUntraced(function* (
-			key: string,
-			value: string,
-			ttlSeconds?: number,
-		) {
-			yield* guardAvailable("set");
-			const expiresAtMs =
-				ttlSeconds !== undefined ? now() + ttlSeconds * 1000 : null;
-			entries.set(key, { value, expiresAtMs });
-		}),
-		delete: Effect.fnUntraced(function* (key: string) {
-			yield* guardAvailable("delete");
-			entries.delete(key);
-		}),
-		getAndDelete: Effect.fnUntraced(function* (key: string) {
-			yield* guardAvailable("getAndDelete");
-			const entry = readLive(key);
-			if (entry === undefined) return null;
-			entries.delete(key);
-			return entry.value;
-		}),
-		increment: Effect.fnUntraced(function* (key: string, ttlSeconds: number) {
-			yield* guardAvailable("increment");
-			const current = readLive(key);
-			if (current === undefined) {
-				const expiresAtMs = now() + ttlSeconds * 1000;
-				entries.set(key, { value: "1", expiresAtMs });
-				return 1;
-			}
-			const parsed = Number.parseInt(current.value, 10);
-			const next = (Number.isNaN(parsed) ? 0 : parsed) + 1;
-			entries.set(key, {
-				value: String(next),
-				expiresAtMs: current.expiresAtMs,
-			});
-			return next;
-		}),
-	};
-
-	hostLocalStorage.add(service);
-	return {
-		layer: Layer.succeed(SecondaryStorage, service),
-		controller: {
-			setUnavailable: (next) => {
-				unavailable = next;
-			},
-		},
-	};
-}
-
-const KvRowSchema = Schema.Struct({
-	value: Schema.String,
-	expires_at_ms: Schema.NullOr(Schema.Finite),
-});
-const decodeKvRow = Schema.decodeUnknownSync(KvRowSchema);
-
-export function createSqliteSecondaryStorageLayer(
-	filename: string,
-	options?: { readonly now?: () => number },
-): Layer.Layer<SecondaryStorage> {
-	const now = options?.now ?? (() => Date.now());
-
-	const openStore = () => {
-		const db = openSqlite(filename);
-		db.exec("PRAGMA busy_timeout = 5000;");
-		if (filename !== ":memory:") {
-			db.exec("PRAGMA journal_mode = WAL;");
-		}
-		db.exec(`
-			CREATE TABLE IF NOT EXISTS hobo_better_auth_secondary_kv (
-				key TEXT PRIMARY KEY,
-				value TEXT NOT NULL,
-				expires_at_ms INTEGER
-			);
-		`);
-		return db;
-	};
-
-	const withStore = <A>(
-		operation: string,
-		run: (db: SqliteConnection) => A,
-	): Effect.Effect<A, BetterAuthStorageError> =>
-		Effect.try({
-			try: () => {
-				const db = openStore();
-				try {
-					return run(db);
-				} finally {
-					db.close();
-				}
-			},
-			catch: (cause) =>
-				new BetterAuthStorageError({
-					message: `SQLite SecondaryStorage failed during ${operation}`,
-					cause,
-				}),
-		});
-
-	const service: SecondaryStorageService = {
-		get: (key) =>
-			withStore("get", (db) => {
-				const raw = db
-					.prepare(
-						"SELECT value, expires_at_ms FROM hobo_better_auth_secondary_kv WHERE key = ?",
-					)
-					.get(key);
-				if (raw === undefined) return null;
-				const row = decodeKvRow(raw);
-				if (row.expires_at_ms !== null && now() >= row.expires_at_ms) {
-					db.prepare(
-						"DELETE FROM hobo_better_auth_secondary_kv WHERE key = ?",
-					).run(key);
-					return null;
-				}
-				return row.value;
-			}),
-		set: (key, value, ttlSeconds) =>
-			withStore("set", (db) => {
-				const expiresAtMs =
-					ttlSeconds !== undefined ? now() + ttlSeconds * 1000 : null;
-				db.prepare(
-					`INSERT INTO hobo_better_auth_secondary_kv (key, value, expires_at_ms)
-					VALUES (?, ?, ?)
-					ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at_ms = excluded.expires_at_ms`,
-				).run(key, value, expiresAtMs);
-			}),
-		delete: (key) =>
-			withStore("delete", (db) => {
-				db.prepare(
-					"DELETE FROM hobo_better_auth_secondary_kv WHERE key = ?",
-				).run(key);
-			}),
-		getAndDelete: (key) =>
-			withStore("getAndDelete", (db) => {
-				db.exec("BEGIN IMMEDIATE");
-				try {
-					const raw = db
-						.prepare(
-							"SELECT value, expires_at_ms FROM hobo_better_auth_secondary_kv WHERE key = ?",
-						)
-						.get(key);
-					if (raw === undefined) {
-						db.exec("COMMIT");
-						return null;
-					}
-					const row = decodeKvRow(raw);
-					db.prepare(
-						"DELETE FROM hobo_better_auth_secondary_kv WHERE key = ?",
-					).run(key);
-					db.exec("COMMIT");
-					if (row.expires_at_ms !== null && now() >= row.expires_at_ms) {
-						return null;
-					}
-					return row.value;
-				} catch (error) {
-					db.exec("ROLLBACK");
-					throw error;
-				}
-			}),
-		increment: (key, ttlSeconds) =>
-			withStore("increment", (db) => {
-				const currentNow = now();
-				db.exec("BEGIN IMMEDIATE");
-				try {
-					const raw = db
-						.prepare(
-							"SELECT value, expires_at_ms FROM hobo_better_auth_secondary_kv WHERE key = ?",
-						)
-						.get(key);
-					if (raw === undefined) {
-						const expiresAtMs = currentNow + ttlSeconds * 1000;
-						db.prepare(
-							"INSERT INTO hobo_better_auth_secondary_kv (key, value, expires_at_ms) VALUES (?, '1', ?)",
-						).run(key, expiresAtMs);
-						db.exec("COMMIT");
-						return 1;
-					}
-					const row = decodeKvRow(raw);
-					if (row.expires_at_ms !== null && currentNow >= row.expires_at_ms) {
-						const expiresAtMs = currentNow + ttlSeconds * 1000;
-						db.prepare(
-							"UPDATE hobo_better_auth_secondary_kv SET value = '1', expires_at_ms = ? WHERE key = ?",
-						).run(expiresAtMs, key);
-						db.exec("COMMIT");
-						return 1;
-					}
-					const parsed = Number.parseInt(row.value, 10);
-					const next = (Number.isNaN(parsed) ? 0 : parsed) + 1;
-					db.prepare(
-						"UPDATE hobo_better_auth_secondary_kv SET value = ? WHERE key = ?",
-					).run(String(next), key);
-					db.exec("COMMIT");
-					return next;
-				} catch (error) {
-					db.exec("ROLLBACK");
-					throw error;
-				}
-			}),
-	};
-
-	hostLocalStorage.add(service);
-	return Layer.succeed(SecondaryStorage, service);
 }
 
 export { type HoboBetterAuthResolvedConfig, readHoboBetterAuthConfig };

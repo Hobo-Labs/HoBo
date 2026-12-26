@@ -32,8 +32,6 @@ interface Resource {
 	readonly origins?: readonly { readonly address: string }[];
 }
 
-type Answer = Resource | readonly Resource[];
-
 interface WorldOptions {
 	readonly ignoresSteering?: boolean;
 	readonly refusesSteering?: boolean;
@@ -57,12 +55,21 @@ function createWorld(options: WorldOptions = {}) {
 	let ids = 0;
 	let deleteFailures = options.deleteFailures ?? 0;
 
-	const answer = (result: Answer, pages = 1) =>
-		Response.json({
+	const answer = (result: Resource) => Response.json({ success: true, result });
+	const answerPage = (entries: readonly Resource[], page: number) => {
+		const result = entries.slice(page - 1, page);
+		return Response.json({
 			success: true,
 			result,
-			result_info: { total_pages: pages },
+			result_info: {
+				page,
+				per_page: 1,
+				count: result.length,
+				total_count: entries.length,
+				total_pages: entries.length,
+			},
 		});
+	};
 	const refuse = (status: number) =>
 		Response.json({ success: false, result: null }, { status });
 
@@ -75,9 +82,8 @@ function createWorld(options: WorldOptions = {}) {
 		);
 		const whole = collections.get(path);
 		if (whole && method === "GET") {
-			const entries = [...whole.values()];
 			const page = Number(url.searchParams.get("page") ?? 1);
-			return answer(entries.slice(page - 1, page), Math.max(entries.length, 1));
+			return answerPage([...whole.values()], page);
 		}
 		if (whole && method === "POST") {
 			ids += 1;

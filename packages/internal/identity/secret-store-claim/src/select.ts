@@ -46,8 +46,6 @@ export type SecretStoreRoute = Readonly<{
 export function selectSecretStore(input: {
 	readonly offers: readonly ParsedSecretStoreOffer[];
 	readonly evidence: readonly ParsedSecretStoreEvidence[];
-	/** Route to a store the relay cannot read yet (tests, previews of the design). */
-	readonly allowDesigned?: boolean;
 	readonly now: Date;
 }): SecretStoreRoute {
 	const preferences = new Set(input.offers.map((offer) => offer.preference));
@@ -71,7 +69,7 @@ export function selectSecretStore(input: {
 			reason = `the relay would need a stored ${offer.provider} token where it runs; ${offer.provider} serves the owner's side only`;
 		else if (seen === undefined) reason = "not probed by this deploy";
 		else if (!seen.available) reason = seen.detail;
-		else if (offer.runtimeBinding !== "built" && input.allowDesigned !== true)
+		else if (offer.runtimeBinding !== "built")
 			reason =
 				"the relay cannot read this store yet (runtime binding designed, not built)";
 		if (reason !== undefined) {

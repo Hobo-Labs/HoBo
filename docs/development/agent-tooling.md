@@ -769,7 +769,8 @@ pnpm update -r --depth Infinity <package...> --lockfile-only --no-save --ignore-
 
 pnpm adds every younger version it accepts to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. Delete those
 entries before committing. `standards:check` refuses them, and any change to the three settings
-(`scripts/checks/release-age-settings.mts`), because exceptions belong in `release_age.cue` with a reason.
+(`scripts/checks/release-age-settings.mts`), because exceptions belong in `release_age.cue` with a reason. With
+`--staged` it reads them from the staged file, not the working copy.
 
 The [`release-age` lane](../ci/lanes.md#seven-day-wait-on-new-versions) checks the wait on every pull request that
 changes `pnpm-lock.yaml`, however the versions got there. It fails on an added version that has been on npm for
@@ -878,6 +879,8 @@ Use `pnpm run check:changed:build -- --base=<ref>` only when you intentionally n
 `standards:check` accepts `--base=<ref>` and falls back to `HEAD~1` when that ref is unavailable in a sandbox checkout without remotes; normal clones should still pass `origin/main` or the PR base.
 
 `standards:check` also refuses a tracked file that downloads something with `curl`, `wget` or `fetch` and then executes, extracts or installs it without a pinned digest (`scripts/checks/pinned-downloads.mts`). TypeScript downloads through `fetchPinned(url, sha256)` from `@hobo/core/fetch-pinned`; shell scripts, Dockerfiles and workflows download to a file and check it with `sha256sum -c` against the pinned digest before using it; piping a download into a shell or archive tool is refused even then. `scripts/test/pinned-downloads.test.ts` runs the rule over the refused and accepted fixtures in `scripts/test/fixtures/pinned-downloads/` and over the tracked tree.
+
+`standards:check` also refuses a CLI option that nothing reads (`scripts/checks/unread-cli-options.mts`). It collects the options declared in the CLI shell's tables and in the `parseArgs` tables under `apps/cli/src` and `packages/internal/core/commands/src`, then looks for each name as a property, a quoted name or a destructured field in those sources. A checkout without those sources has nothing to refuse. Remove a refused option with its help and docs, or make its command use it. The rule matches names, so it misses an unread option that shares its name with something else, and an option that is read but cannot change the result. `scripts/test/unread-cli-options.test.ts` plants an unread option in each kind of table.
 
 `standards:check` also refuses a tracked `package.json` that lists one dependency twice in the same `dependencies`, `devDependencies`, `optionalDependencies` or `peerDependencies` section (`scripts/checks/duplicate-manifest-keys.mts`). JSON keeps only the last entry and Biome does not lint JSON, so the duplicate is otherwise silent. `scripts/test/duplicate-manifest-keys.test.ts` covers the rule.
 

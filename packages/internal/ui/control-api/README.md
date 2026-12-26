@@ -31,7 +31,8 @@ credential. An endpoint that throws or returns an unreadable answer is reported
 as `UNAVAILABLE` without its details, and the server refuses to start with
 limits or an origin it cannot hold to.
 
-PACT: `contracts/pacts/control-api.pact.json`
+PACT: `contracts/pacts/control-api.pact.json`, replayed against the running server by
+`test/control-api.pact.test.ts`.
 
 Its tests import other workspace packages by name, never through `../` into their files.
 
@@ -243,6 +244,14 @@ execution as every other change, and need the matching `pause`, `resume` and
 `retry` effects on the SDK host. While a change is approved or started, the
 page address keeps its operation ID, so reopening it checks progress and does
 not run the change again.
+
+A host that supports deletion attaches a `cleanup` effect with an `account`
+function. The page then offers **Plan deletion**. The review lists every item
+that goes and every item that stays, with who holds it, when it ends, what it
+costs and what the owner can do next. A deletion that cannot be confirmed stays
+pending and shows what is left. Checking again never deletes anything. Planning
+another deletion removes only what is left. The install view offers the deletion too, for
+what a failed install or an unfinished deletion left behind.
 
 List the changes the host can carry out as `actions` on the handler, for example
 `["retry", "pause", "resume"]`. The page then hides every other change. The list

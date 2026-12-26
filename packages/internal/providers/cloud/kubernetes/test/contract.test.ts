@@ -208,7 +208,7 @@ function assertMatchesPactRequest(
 
 describe("the pact file itself", () => {
 	it("names this package as the consumer and dates its source", () => {
-		expect(pact.consumer.name).toBe("@hobo/cloud-kubernetes");
+		expect(pact.consumer.name).toBe("HoboKubernetesPlacement");
 		expect(pact.provider.name).toBe("KubernetesApiServer");
 		expect(pact.metadata.source.apiVersions).toEqual(["v1", "apps/v1"]);
 		expect(pact.metadata.source.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
@@ -279,6 +279,30 @@ describe("adoption, verified against the pact", () => {
 			await clientOver(transport).createOrAdoptNamespace(placement);
 
 		expect(namespace.createdByHobo).toBe(false);
+	});
+
+	it("continues with every object HoBo created when the creates lost their answers", async () => {
+		const replayed = [
+			"AlreadyExists when the namespace",
+			"read back the namespace",
+			"AlreadyExists when the deployment",
+			"read back the deployment",
+			"AlreadyExists when the service",
+			"read back the service",
+		].map(interaction);
+		const transport = transportReplaying(...replayed);
+
+		const receipt = await provisionWorkload({
+			client: clientOver(transport),
+			placement,
+		});
+
+		for (const [index, expected] of replayed.entries()) {
+			const request = transport.requests[index];
+			if (request === undefined) throw new Error("a request was not sent");
+			assertMatchesPactRequest(request, expected);
+		}
+		expect(receipt.adopted).toBe(false);
 	});
 });
 

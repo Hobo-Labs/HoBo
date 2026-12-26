@@ -10,6 +10,7 @@ export {
 	bootstrapInfisicalInstance,
 	createInfisicalAdmin,
 	type InfisicalAdmin,
+	type InfisicalLayoutLookup,
 	type InfisicalOidcTrust,
 } from "./admin.js";
 export type {

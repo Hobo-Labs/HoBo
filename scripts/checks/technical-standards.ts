@@ -15,6 +15,7 @@ import { releaseAgeSettingFindings } from "./release-age-settings.mts";
 import { PACT_LEDGER, trackedPactReplayFindings } from "./replayed-pacts.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
 import { ciCallers, unreachedCommandFindings } from "./unreached-commands.mts";
+import { trackedUnreadCliOptions } from "./unread-cli-options.mts";
 
 type Mode = "worktree" | "staged";
 
@@ -217,6 +218,7 @@ const stagedManifests = new Set(
 				"--",
 				"package.json",
 				"*/package.json",
+				"pnpm-workspace.yaml",
 			])
 				.trim()
 				.split("\n")
@@ -517,6 +519,18 @@ if (unpinnedNodeFindings.length > 0) {
 			"Entrypoints that start lanes must use the Node mise.toml pins, not the first one on PATH. In a shell script source scripts/lib/pinned-node.sh and call use_pinned_node before node; in a hook config or root script run `sh <root>/scripts/dev/with-pinned-node.sh node ...`:",
 			...unpinnedNodeFindings.map(
 				(finding) => `- ${finding.file}:${finding.line}: ${finding.text}`,
+			),
+		].join("\n"),
+	);
+}
+
+const unreadOptions = trackedUnreadCliOptions(mode === "staged");
+if (unreadOptions.length > 0) {
+	fail(
+		[
+			"The CLI accepts these options but no CLI source reads them, so they change nothing. Remove each option with its help and docs, or make the command use it:",
+			...unreadOptions.map(
+				({ file, line, option }) => `- ${file}:${line}: ${option}`,
 			),
 		].join("\n"),
 	);

@@ -43,7 +43,7 @@ export interface OcmRealizerRecord {
 clusters: [CampClusterRecord, ...(CampClusterRecord)[]]
 departureAction?: DepartureAction
 hub: (KubeHubRecord & {
-kind?: "HUB_KIND_OCM"
+kind: "HUB_KIND_OCM"
 })
 schemaVersion?: "hobo.cd-kube-fleet.ocm/v1"
 }
@@ -54,7 +54,7 @@ export interface KarmadaRealizerRecord {
 clusters: [CampClusterRecord, ...(CampClusterRecord)[]]
 departureAction?: DepartureAction
 hub: (KubeHubRecord & {
-kind?: "HUB_KIND_KARMADA"
+kind: "HUB_KIND_KARMADA"
 })
 schemaVersion?: "hobo.cd-kube-fleet.karmada/v1"
 }

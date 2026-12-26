@@ -242,7 +242,10 @@ function volumeCommand(
 }
 const gone = "6".repeat(64);
 const password = "17".repeat(32);
-function fixture(destination?: LocalContainerPlan["approval"]["destination"]) {
+function fixture(
+	destination?: LocalContainerPlan["approval"]["destination"],
+	publicOrigin?: string,
+) {
 	const before: Member[] = [];
 	const state = {
 		imageIds: [images.web, images.db],
@@ -303,17 +306,17 @@ function fixture(destination?: LocalContainerPlan["approval"]["destination"]) {
 				throw new Error("Unexpected engine command");
 		}
 	};
-	const http = vi.fn(
-		async (_url: RequestInfo | URL, _init?: RequestInit) =>
-			new Response(null, { status: state.status }),
-	);
+	const http = vi.fn(async (_url: string, _host?: string) => state.status);
 	const engine = localContainerEngine(
-		destination
-			? { ...plan, approval: { ...plan.approval, destination } }
+		destination || publicOrigin
+			? {
+					...plan,
+					approval: { ...plan.approval, destination, publicOrigin },
+				}
 			: plan,
 		snapshot,
 		{ DB_PASSWORD: password },
-		{ run, fetch: http },
+		{ run, status: http },
 	);
 	return { state, commands, compose, http, engine, run };
 }
@@ -364,10 +367,7 @@ describe("local container lifecycle", () => {
 			},
 		});
 		expect(engine.primaryUrl).toBe("http://127.0.0.1:8080");
-		expect(http).toHaveBeenCalledWith(
-			engine.primaryUrl,
-			expect.objectContaining({ redirect: "manual" }),
-		);
+		expect(http).toHaveBeenCalledWith(engine.primaryUrl, "127.0.0.1:8080");
 		await expect(engine.check()).resolves.toBe(true);
 		await engine.close();
 		expect(compose).toHaveLength(2);
@@ -381,6 +381,15 @@ describe("local container lifecycle", () => {
 		)) {
 			expect(args).toContain(`label=com.docker.compose.project=${projectName}`);
 		}
+	});
+
+	it("asks for the approved public host while connecting over loopback", async () => {
+		const { engine, http } = fixture(undefined, "https://nod-1.example.test");
+		await engine.start();
+		expect(http).toHaveBeenCalledWith(
+			"http://127.0.0.1:8080",
+			"nod-1.example.test",
+		);
 	});
 
 	it("refuses a volume with an unknown owner before any mutation", async () => {
@@ -594,7 +603,7 @@ function dockerProject() {
 			plan,
 			snapshot,
 			{ DB_PASSWORD: password },
-			{ run, fetch: async () => new Response(null, { status: 200 }) },
+			{ run, status: async () => 200 },
 		);
 	return { docker, run, engine };
 }
@@ -1110,7 +1119,7 @@ describe("local container drift", () => {
 			},
 			current,
 			{ DB_PASSWORD: password },
-			{ run, fetch: async () => new Response(null, { status: 200 }) },
+			{ run, status: async () => 200 },
 		);
 		const mounting = (source: string) => {
 			docker.put("web", "exited", "none");
