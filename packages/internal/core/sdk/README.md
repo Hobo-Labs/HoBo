@@ -283,10 +283,21 @@ postcondition, and never invokes the driver. It ends in `recovered` or
 has started, the earlier one stays `unknown`, because a new probe describes
 the later change.
 
-For cleanup the probe must establish the health of the retained deployment
-or environment and the driver must verify removal of the target. Keep
-irreversible operations disabled when their safety conditions cannot be
-verified. A missing driver returns `unsupported`.
+Cleanup deletes the target, so no healthy or known condition is required
+afterwards. The driver's postcondition decides: `true` records `recovered`,
+and anything else leaves the operation `unknown`, also when the driver threw.
+It stays pending until a check confirms the removal or the owner approves a
+new cleanup, which is the safe retry. A driver that cleans up part of an
+environment must check the health of the retained part itself.
+
+A driver can supply `account`, which returns what a cleanup `removes` and what
+it `keeps`, each kept item with its custodian, deadline, charge and next step.
+The proposal, the result and `inspect` carry it as `removal`. In a result,
+`removes` holds only what is still there. The host must change its
+observation when the inventory changes, so that an approval for an older
+inventory is stale. A proposal whose account cannot be read is refused with
+`refresh_before_retry`. Keep irreversible operations disabled when their safety
+conditions cannot be verified. A missing driver returns `unsupported`.
 
 The proof command also checks the approval claim model and a mutation
 that omits compare-and-swap. The model assumes a linearizable append with

@@ -704,6 +704,12 @@ release train builds and inspects the actual OCI layouts before handoff and
 verifies the installable CLI candidate. Docker runs when the release train
 builds the layouts it will publish. Each candidate must pass inspection before
 handoff. The site validates the assembled distribution before publishing it.
+The `pages-dist` lane builds the site and runs the Pages release's two
+rendered checks in Chromium when a pull request changes `apps/site/` or
+`examples/`, or the lane itself; before it, those checks first ran after merge. It takes about two
+minutes from a cold build. Its `downloads`
+are the hosts the site build fetches digest-pinned assets from, as in
+`pr-affected`.
 Pull requests check the release images their changes reach, from the input
 keys `release-oci-affected.mts` computes. `release-oci-live` builds the images
 whose Dockerfile, manifest entry or build scripts changed, and the images built
@@ -712,8 +718,9 @@ or lockfile: it stages the files each image ships and, for the SDK, packs the
 npm archives, installs them as a customer does and runs the acceptance
 programs. Its build includes the site, so its
 `downloads` are the hosts of the site's digest-pinned assets. Both lanes use
-`pr-check` as the release version, because a pull request's ref names none. A change to `release-staging` itself stages every image, about four
-minutes on four cores. `release-oci-live` splits the images over two shards,
+`pr-check` as the release version, because a pull request's ref names none.
+A change to `release-staging` itself stages every image, about four minutes
+on four cores. `release-oci-live` splits the images over two shards,
 and a shard keeps its number when only one is planned. Neither lane runs in an
 ordinary merge group. The manual `ci-guard` suite
 inspects the workflow definitions. The 12 GiB disk guard applies
@@ -1121,8 +1128,8 @@ a runner that can start a gVisor sandbox. Only the `Fleet integration` workflow 
 ## CLI and tenant stores on PostgreSQL
 
 The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority,
-the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
-and runs the CLI's two suites that need a server, and the tenant erasure and deployment quota suites of
+hosted tenant billing, the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
+and runs the CLI's three suites that need a server, and the tenant erasure and deployment quota suites of
 `tools/control-plane-integration`. Workspace shards skip them. The lane fails when a test is skipped. A merge group
 runs it only when it is validated as a refreshed pull request.
 
