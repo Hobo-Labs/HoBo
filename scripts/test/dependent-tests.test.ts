@@ -2687,6 +2687,7 @@ describe("planDependentTests", () => {
 			reexports: 'export { default } from "../../vitest.config.ts";\n',
 			compiled: 'import root from "../../vitest.config.js";\n',
 			core: 'import core from "../../vitest.core.config.ts";\n',
+			names: 'export default { setupFiles: ["../../test/setup/homes.ts"] };\n',
 			alone: "export default {};\n",
 			none: undefined,
 		};
@@ -2705,7 +2706,8 @@ describe("planDependentTests", () => {
 					'import "./scripts/ci/workers.mts";\nnew URL("./test/setup/homes.ts", import.meta.url);\n',
 				"vitest.core.config.ts": 'import root from "./vitest.config.ts";\n',
 				"scripts/ci/workers.mts": "export {};\n",
-				"test/setup/homes.ts": "export {};\n",
+				"test/setup/homes.ts": 'import "./shared.ts";\n',
+				"test/setup/shared.ts": "export {};\n",
 				"test/setup/unnamed.ts": "export {};\n",
 				...Object.fromEntries(
 					kinds.flatMap(([kind, config]) => [
@@ -2729,7 +2731,8 @@ describe("planDependentTests", () => {
 		];
 		for (const [path, full] of [
 			["vitest.config.ts", merging],
-			["test/setup/homes.ts", merging],
+			["test/setup/homes.ts", [...merging, "packages/names"].sort()],
+			["test/setup/shared.ts", [...merging, "packages/names"].sort()],
 			["scripts/ci/workers.mts", merging],
 			["vitest.core.config.ts", ["packages/core"]],
 			["test/setup/unnamed.ts", []],
