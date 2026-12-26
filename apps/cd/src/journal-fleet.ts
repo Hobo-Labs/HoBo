@@ -30,7 +30,10 @@ export interface JournalMemberProvisioner {
 		readonly member: string;
 		readonly idempotencyKey: string;
 		readonly store: OpenedSecretStore;
-	}): Promise<{ readonly connectionString: string }>;
+	}): Promise<{
+		readonly connectionString: string;
+		readonly expiresAtMs?: number;
+	}>;
 	issueClaimLink?(input: {
 		readonly idempotencyKey: string;
 		readonly store: OpenedSecretStore;
@@ -187,6 +190,7 @@ export async function prepareJournalFleet(input: {
 	type FleetOutcome = {
 		readonly kind: "unchanged" | "completed";
 		readonly state: FleetState;
+		readonly claimBeforeMs: number;
 	};
 	const outcome = await withPreparedStoreWriteLock<FleetWrite, FleetOutcome>(
 		store,
@@ -195,7 +199,11 @@ export async function prepareJournalFleet(input: {
 			if (state.missing.length === 0 && state.unchangedSettings)
 				return {
 					kind: "completed",
-					result: { kind: "unchanged", state } as const,
+					result: {
+						kind: "unchanged",
+						state,
+						claimBeforeMs: Infinity,
+					} as const,
 				} as const;
 			const operations = state.missing.map((member) => {
 				const provisioner = input.provisioners.find(
@@ -215,6 +223,7 @@ export async function prepareJournalFleet(input: {
 			return { kind: "write", value: { state, operations } } as const;
 		},
 		async ({ state, operations }) => {
+			let claimBeforeMs = Infinity;
 			try {
 				for (const { member, provisioner } of operations) {
 					const created = await provisioner.create({
@@ -230,6 +239,10 @@ export async function prepareJournalFleet(input: {
 						journalMemberUrlEntry(member.id),
 						created.connectionString,
 					);
+					claimBeforeMs = Math.min(
+						claimBeforeMs,
+						created.expiresAtMs ?? Infinity,
+					);
 				}
 				const latest = await settings.read();
 				await settings.write({
@@ -239,7 +252,7 @@ export async function prepareJournalFleet(input: {
 						.map(entry)
 						.join(","),
 				});
-				return { kind: "completed", state } as const;
+				return { kind: "completed", state, claimBeforeMs } as const;
 			} catch {
 				throw new OwnerStoreOperationUncertainError();
 			}
@@ -252,9 +265,12 @@ export async function prepareJournalFleet(input: {
 			outcome: "unchanged",
 			detail: `fleet ${roster}; connection strings in ${store.id}`,
 		};
+	const deadline = Number.isFinite(outcome.claimBeforeMs)
+		? ` before ${new Date(outcome.claimBeforeMs).toISOString()}`
+		: "";
 	const claims =
 		missing.length > 0
-			? ` Claim each new database to keep it, because an unclaimed one expires: ${missing.map((member) => `hobo cd journal claim ${member.id}`).join(", ")}.`
+			? ` Claim each new database${deadline} to keep it, because an unclaimed one expires: ${missing.map((member) => `hobo cd journal claim ${member.id}`).join(", ")}.`
 			: "";
 	return {
 		id: "cd-journal",

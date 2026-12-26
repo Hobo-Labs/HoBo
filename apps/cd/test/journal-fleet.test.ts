@@ -39,6 +39,8 @@ function serialStore(base: OpenedSecretStore): OpenedSecretStore {
 const CLAIM_URL = "https://claimable.neon.tech/claim?user_code=ABCD-2345";
 const CLAIM_EXPIRES_AT_MS = Date.parse("2026-12-26T13:15:00Z");
 
+const DATABASE_EXPIRES_AT_MS = Date.parse("2026-12-29T06:00:00Z");
+
 function fakeNeon(failOn?: string) {
 	const created: string[] = [];
 	const issued: string[] = [];
@@ -49,6 +51,7 @@ function fakeNeon(failOn?: string) {
 			created.push(member);
 			return {
 				connectionString: `postgresql://u:p@${member}.neon.example/db`,
+				expiresAtMs: DATABASE_EXPIRES_AT_MS + created.length,
 			};
 		},
 		async issueClaimLink({ idempotencyKey }) {
@@ -135,6 +138,7 @@ describe("prepareJournalFleet", () => {
 			expect(url.status === "ok" && url.material).toMatch(/^postgresql:/u);
 			expect(step.detail).toContain(`hobo cd journal claim ${member}`);
 		}
+		expect(step.detail).toContain("before 2026-12-29T06:00:00.001Z");
 		expect(step.detail).not.toContain("postgresql://");
 		expect(step.detail).not.toContain("infisical://proj/");
 		expect(await familySettings(store, "cd").read()).toMatchObject({
