@@ -29,6 +29,8 @@ import { syncProviderPaths } from "../ci/provider-paths.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import { secretArgumentFindings } from "./secret-arguments.mts";
+import { gitRepo } from "./sparse-checkout-closure.mts";
+import { writePermissionFindings } from "./workflow-write-permissions.mts";
 
 const lintActionsRepoRoot = join(import.meta.dirname, "..", "..");
 const requireFromRepo = createRequire(import.meta.url);
@@ -953,6 +955,8 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"release-hobo.yml:relay-release-publish-cli",
 	"release-hobo.yml:relay-release-service-images",
 	"release-hobo.yml:relay-release-npm",
+	"release-hobo.yml:relay-release-runner-controller",
+	"release-hobo.yml:relay-release-runner-controller-build",
 	"release-hobo.yml:relay-release-tag",
 	"ci-deps-publish.yml:relay-publish",
 	"ci-deps-publish.yml:relay-runner-image",
@@ -1313,6 +1317,7 @@ function lintAllowance(errors: string[], repoRoot: string): void {
 		...allowanceFindings(workflows, actions),
 	);
 	if (repoRoot !== lintActionsRepoRoot) return;
+	errors.push(...writePermissionFindings(gitRepo(repoRoot)));
 	for (const [name, { workflow }] of Object.entries(BUDGET.readers))
 		if (!workflows.has(workflow))
 			errors.push(

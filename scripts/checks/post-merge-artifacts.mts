@@ -43,6 +43,8 @@ export const NO_PULL_REQUEST_CHECK = {
 		"publishes the images that release-oci-build-tag built",
 	"release-hobo.yml#release-publish-cli":
 		"publishes the images that release-oci-build-cli built",
+	"release-hobo.yml#release-runner-controller":
+		"signs and publishes the controller that release-runner-controller-build built",
 	"release-hobo.yml#release-tag":
 		"tags the artifacts the earlier release jobs built",
 } satisfies Readonly<Record<string, string>>;

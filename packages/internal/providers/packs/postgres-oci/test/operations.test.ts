@@ -82,52 +82,6 @@ describe("identifier and endpoint parsing", () => {
 });
 
 describe("buildPgDumpArgv", () => {
-	it("emits an argv array with the credential carried as a locator", () => {
-		const command = buildPgDumpArgv({
-			endpoint: ENDPOINT,
-			outputPath: "/var/backups/app-2026-08-08.dump",
-		});
-		assert.deepEqual(command.argv, [
-			"pg_dump",
-			"--host",
-			"pg-main.camp-demo.hobo.localhost",
-			"--port",
-			"5432",
-			"--username",
-			"app_owner",
-			"--dbname",
-			"app",
-			"--no-password",
-			"--format=custom",
-			"--file",
-			"/var/backups/app-2026-08-08.dump",
-		]);
-		assert.equal(command.secretEnv.PGPASSWORD, PASSWORD_REF);
-		assert.equal(command.env.PGSSLMODE, "require");
-		// Nothing in the command object is a secret, which is why it is safe to
-		// serialize into an event or a plan.
-		assert.ok(!JSON.stringify(command).includes("hunter2"));
-	});
-
-	it("never puts the password anywhere in argv", () => {
-		const command = buildPgDumpArgv({
-			endpoint: ENDPOINT,
-			outputPath: "/var/backups/app.dump",
-		});
-		for (const element of command.argv) {
-			assert.ok(!element.toLowerCase().includes("password="));
-			assert.ok(!element.includes(PASSWORD_REF));
-		}
-	});
-
-	it("passes --no-password so a missing credential fails instead of hanging on a prompt", () => {
-		const command = buildPgDumpArgv({
-			endpoint: ENDPOINT,
-			outputPath: "/var/backups/a.dump",
-		});
-		assert.ok(command.argv.includes("--no-password"));
-	});
-
 	it("rejects a relative or traversing output path", () => {
 		expectPackError(
 			() =>

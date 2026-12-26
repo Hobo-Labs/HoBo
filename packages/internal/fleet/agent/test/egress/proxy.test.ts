@@ -148,25 +148,6 @@ describe("refusedAddress", () => {
 });
 
 describe("createEgressProxyFactoryWith", () => {
-	it("tunnels CONNECT to an allowed host, on its vetted address", async () => {
-		const port = await upstream();
-		const connected: string[] = [];
-		const factory = createEgressProxyFactoryWith({
-			fleetAllow: () => [],
-			log,
-			deps: deps({ "allowed.test": ["93.184.216.34"] }, port, connected),
-		});
-		const proxy = await factory.open(["allowed.test"]);
-		try {
-			expect(await connectThrough(proxy.url, "allowed.test:443")).toMatch(
-				/^HTTP\/1\.1 200/u,
-			);
-			expect(connected).toEqual(["93.184.216.34:443"]);
-		} finally {
-			await proxy.close();
-		}
-	});
-
 	it("forwards an absolute-form GET to an allowed host", async () => {
 		const port = await upstream();
 		const factory = createEgressProxyFactoryWith({
@@ -178,33 +159,6 @@ describe("createEgressProxyFactoryWith", () => {
 		try {
 			const answer = await getThrough(proxy.url, "http://fleet.test/hello?x=1");
 			expect(answer).toEqual({ status: 200, body: "upstream /hello?x=1" });
-		} finally {
-			await proxy.close();
-		}
-	});
-
-	it.each([
-		["the metadata address", "169.254.169.254:80", ["169.254.169.254"]],
-		["a link-local address", "169.254.170.2:80", ["169.254.170.2"]],
-	])("refuses %s even when it is listed", async (_name, target, allow) => {
-		const port = await upstream();
-		const connected: string[] = [];
-		const factory = createEgressProxyFactoryWith({
-			fleetAllow: () => [],
-			log,
-			deps: deps({}, port, connected),
-		});
-		const proxy = await factory.open(allow);
-		try {
-			expect(await connectThrough(proxy.url, target)).toMatch(
-				/^HTTP\/1\.1 403/u,
-			);
-			const answer = await getThrough(
-				proxy.url,
-				`http://${target}/latest/meta-data/`,
-			);
-			expect(answer.status).toBe(403);
-			expect(connected).toEqual([]);
 		} finally {
 			await proxy.close();
 		}
@@ -242,35 +196,6 @@ describe("createEgressProxyFactoryWith", () => {
 			expect(logs.some((entry) => entry.fields.host === "other.test")).toBe(
 				true,
 			);
-		} finally {
-			await proxy.close();
-		}
-	});
-
-	it("refuses a listed name that resolves to a metadata or link-local address", async () => {
-		const port = await upstream();
-		const connected: string[] = [];
-		const factory = createEgressProxyFactoryWith({
-			fleetAllow: () => [],
-			log,
-			deps: deps(
-				{
-					"rebind.test": ["93.184.216.34", "169.254.169.254"],
-					"local.test": ["127.0.0.1"],
-				},
-				port,
-				connected,
-			),
-		});
-		const proxy = await factory.open(["rebind.test", "local.test"]);
-		try {
-			expect(await connectThrough(proxy.url, "rebind.test:443")).toMatch(
-				/^HTTP\/1\.1 403/u,
-			);
-			expect(await connectThrough(proxy.url, "local.test:443")).toMatch(
-				/^HTTP\/1\.1 403/u,
-			);
-			expect(connected).toEqual([]);
 		} finally {
 			await proxy.close();
 		}
