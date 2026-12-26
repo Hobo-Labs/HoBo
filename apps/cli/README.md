@@ -308,9 +308,10 @@ front of it. It serves none of the routes of `hobo serve control`.
   with `hobo login` at the same OIDC issuer.
 
 The Audit page shows an owner who did what, when and to which resource in an
-organization and its projects. It shows what happened to a deployment while a
-current member of the organization held it. After the deployment passes to
-someone else, only requests to erase a person still appear.
+organization and its projects. It shows what happened to a deployment while the
+person who held it was a member. After the deployment passes to someone else, or
+its holder leaves, only requests to erase a person still appear. Keep an old
+provider in `signIn` for as long as you need the history of its accounts.
 
 A person has one name in an organization, such as `login.example.com/ada`, and
 another in a deployment, `user:ada`. Search for the part they share, `ada`.
