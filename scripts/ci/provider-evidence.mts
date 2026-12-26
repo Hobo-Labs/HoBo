@@ -2,7 +2,7 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PROVIDER_EVIDENCE_WINDOW_MS } from "../../packages/internal/manifest/profiles/src/evidence-window.ts";
+import { PROVIDER_EVIDENCE_WINDOW_MS } from "#hobo/manifest-profiles/evidence-window";
 import { listPackageDirs, REPO_ROOT } from "../lib/workspace-packages.mts";
 import {
 	asList,

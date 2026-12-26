@@ -245,7 +245,8 @@ HoBo refuses a provider product once the evidence behind it is out of date, on e
 Tests use fixed clocks, so they stay green when that happens. The `Provider evidence` job builds the provider
 packages, reads the expiry each one publishes and compares it with today, on the two-hour schedule and on dispatch.
 It then reads every page those products cite and compares it with what was recorded. It never runs on a pull
-request, so neither a date that passes nor a page that changes can turn an unrelated change red.
+request, so neither a date that passes nor a page that changes can turn an unrelated change red. The job takes
+the 90-day window from `packages/internal/manifest/profiles/src/evidence-window.ts`, the one the packages use.
 
 | Signal | Computed from | Breach | What to do |
 | --- | --- | --- | --- |
