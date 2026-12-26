@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	DEFAULT_RECIPE_POLICY,
+	type DedicatedServerTerms,
 	DeploymentRequestError,
 	parseDeploymentRequest,
 	parseRecipeId,
@@ -12,7 +13,13 @@ import {
 	type SolutionRecipeInput,
 	tryParseRecipeId,
 } from "../src/index.js";
-import { findStandardRecipe, STANDARD_SOLUTION_RECIPES } from "./catalog.js";
+import {
+	findStandardRecipe,
+	fixtureYard,
+	PRIVATE_SERVER,
+	SERVER_TERMS,
+	STANDARD_SOLUTION_RECIPES,
+} from "./catalog.js";
 import { capabilityFor } from "./fixtures.js";
 
 function requireInput(id: string) {
@@ -153,6 +160,95 @@ describe("parseSolutionRecipe", () => {
 				],
 			}),
 		).toThrow(SolutionRecipeError);
+	});
+});
+
+describe("dedicated server terms", () => {
+	const [app] = PRIVATE_SERVER.placements;
+	const [yard] = PRIVATE_SERVER.yards;
+	type ServerChange = {
+		readonly [Field in keyof DedicatedServerTerms]?:
+			| string
+			| number
+			| undefined;
+	} & { readonly ignored?: boolean };
+	type PlacementChange = {
+		readonly [Field in "campId" | "runtimeModel"]?: string | undefined;
+	};
+	const parse = (
+		server: ServerChange,
+		placement: PlacementChange = {},
+		recipe: Partial<SolutionRecipeInput> = {},
+	) =>
+		parseSolutionRecipe({
+			...PRIVATE_SERVER,
+			placements: [
+				{ ...app, ...placement, server: { ...SERVER_TERMS, ...server } },
+			],
+			...recipe,
+		} as SolutionRecipeInput);
+
+	it("keeps exactly the declared terms", () => {
+		expect(parse({ ignored: true }).placements[0]?.server).toEqual(
+			SERVER_TERMS,
+		);
+	});
+
+	it.each([
+		...["region", "size", "image"].flatMap((field) =>
+			["", "a b", "a\n", "-a", "a".repeat(129), undefined, 7].map((value) => ({
+				[field]: value,
+			})),
+		),
+		...[
+			"minimumVcpus",
+			"minimumMemoryMb",
+			"minimumDiskGb",
+			"hours",
+			"maximumUsdMicros",
+		].flatMap((field) =>
+			[0, -1, 1.5, Number.NaN, 2 ** 53, "1", undefined].map((value) => ({
+				[field]: value,
+			})),
+		),
+		{ hours: 8_761 },
+		{ minimumDiskGb: 2 ** 32 },
+		{ setupDigest: "sha256:abc" },
+		{ setupDigest: undefined },
+	])("refuses %j", (change) => {
+		expect(() => parse(change)).toThrow(SolutionRecipeError);
+	});
+
+	it("refuses terms on anything but one VM in one yard", () => {
+		const alone = /one yard and one vm_iaas placement in a camp/u;
+		const other = { ...app, server: SERVER_TERMS };
+		const spare = fixtureYard("spare", "fixture", {
+			api: "fixture.spare/v1",
+		});
+		expect(() => parse({}, { runtimeModel: "oci" })).toThrow(alone);
+		expect(() => parse({}, { runtimeModel: undefined })).toThrow(alone);
+		expect(() =>
+			parse(
+				{},
+				{ campId: undefined },
+				{ yards: [{ ...yard, resourceOnly: true }] },
+			),
+		).toThrow(alone);
+		expect(() =>
+			parse({}, {}, { yards: [yard, { ...yard, yard: spare }] }),
+		).toThrow(alone);
+		expect(() =>
+			parse(
+				{},
+				{},
+				{
+					placements: [
+						other,
+						{ ...app, placementId: "second", capabilityRef: "second" },
+					],
+				},
+			),
+		).toThrow(alone);
 	});
 });
 
