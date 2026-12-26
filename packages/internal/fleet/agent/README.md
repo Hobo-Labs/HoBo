@@ -203,3 +203,7 @@ The egress proxy forwards header maps and the state decoder builds `lastSequence
 
 A test that makes a temporary folder removes it when that test finishes. The
 keystore ones hold test keys.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
