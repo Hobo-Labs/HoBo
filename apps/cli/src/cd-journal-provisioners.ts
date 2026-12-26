@@ -43,7 +43,10 @@ export function neonJournalProvisioner(
 				throw new Error(
 					"Someone already claimed this Neon database, so Neon returned no connection string for it",
 				);
-			return { connectionString: response.connectionString };
+			return {
+				connectionString: response.connectionString,
+				expiresAtMs: response.expiresAtMs,
+			};
 		},
 		async issueClaimLink({ idempotencyKey, store }) {
 			const held = claimsOf(store);

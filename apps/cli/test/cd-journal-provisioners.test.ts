@@ -186,6 +186,7 @@ async function expectOneDatabase(machine: () => OpenedSecretStore) {
 	expect(creates()).toBe(1);
 	const again = await provisioner.create({ ...input, store: machine() });
 	expect(again.connectionString).toBe(NEON_FIXTURE_CONNECTION);
+	expect(again.expiresAtMs).toBeGreaterThan(Date.now());
 }
 
 describe("the CD journal provisioner", () => {

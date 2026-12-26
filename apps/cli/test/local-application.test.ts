@@ -594,7 +594,8 @@ it("reports the deployment to its owner without private values", async (ctx) => 
 	expect(reply.status).toBe(200);
 	const body = await reply.text();
 	expect(body).toContain('"state":"ready-for-sign-in"');
-	for (const hidden of ["Sample", "sample-", "4312", fixture.projectName])
+	expect(body).not.toMatch(/\b4312\b/u);
+	for (const hidden of ["Sample", "sample-", fixture.projectName])
 		expect(body).not.toContain(hidden);
 });
 
