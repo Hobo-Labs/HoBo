@@ -37,6 +37,13 @@ export type NodeAvailability = Readonly<{
 	approvedCampIds: readonly string[];
 }>;
 
+export type CandidateStanding = Readonly<{
+	lineage: "ready" | "soaking" | "none";
+	availableAtMs: number;
+	remainingSoakMs: number;
+	exemptions: readonly BuildBypassedRecord[];
+}>;
+
 export type AvailabilityInput = Readonly<{
 	pipeline: PipelineRecord;
 	nodes: ReadonlyMap<string, PipelineNodeRecord>;
@@ -128,6 +135,37 @@ function nodeDomain(input: AvailabilityInput): readonly string[] {
 		: input.node.campIds;
 }
 
+function activeExemptions(
+	input: AvailabilityInput,
+): readonly BuildBypassedRecord[] {
+	const domain = new Set(nodeDomain(input));
+	return input.facts.approvals.filter((approval) => {
+		const expires = ms(approval.expiresAt);
+		return (
+			domain.has(approval.campId) &&
+			expires !== undefined &&
+			expires > input.nowMs
+		);
+	});
+}
+
+export function candidateStanding(
+	input: AvailabilityInput,
+): CandidateStanding | undefined {
+	const now = buildAvailability(input);
+	const eventual = now?.lineage
+		? now
+		: buildAvailability({ ...input, nowMs: Number.MAX_SAFE_INTEGER });
+	const standing = eventual ?? now;
+	if (!standing) return undefined;
+	return {
+		lineage: now?.lineage ? "ready" : eventual ? "soaking" : "none",
+		availableAtMs: standing.availableAtMs,
+		remainingSoakMs: Math.max(0, standing.availableAtMs - input.nowMs),
+		exemptions: activeExemptions(input),
+	};
+}
+
 export function buildAvailability(
 	input: AvailabilityInput,
 ): NodeAvailability | undefined {
@@ -175,15 +213,7 @@ export function buildAvailability(
 		}
 	}
 
-	const domain = new Set(nodeDomain(input));
-	const approvals = input.facts.approvals.filter((approval) => {
-		const expires = ms(approval.expiresAt);
-		return (
-			domain.has(approval.campId) &&
-			expires !== undefined &&
-			expires > input.nowMs
-		);
-	});
+	const approvals = activeExemptions(input);
 	const approvedCampIds = [
 		...new Set(approvals.map((approval) => approval.campId)),
 	].sort();
