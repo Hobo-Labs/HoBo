@@ -1,6 +1,12 @@
 # Contracts
 
-`@hobo/fleet-p2p` is scaffolded by the fleet contract commit.
-`placeholder.pact.json` holds no interactions yet; it exists so the package's
-contract folder is present from the first commit. The lanes that build this
-package add one pact per service boundary it crosses (for the authority, its HTTP API) and replay each from both sides in `test/`.
+This package keeps no Pact file here. `test/contracts/session.pact.test.ts`
+holds the bytes two devices exchange to open a session:
+the protocol name, the first frame and the answer that admits it. Devices of
+different releases meet here, so a change to any of them is a new protocol.
+It generates its Pact in a temporary directory on each run and verifies the real
+code against it.
+
+`api.snapshot.d.ts`, when present, is the emitted declaration of the package's
+frozen entry points, written by `scripts/dev/emit-fleet-contracts.mts --write` and
+compared by `--check`; only the coordinator changes it.
