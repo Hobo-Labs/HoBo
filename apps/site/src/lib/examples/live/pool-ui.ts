@@ -1,3 +1,4 @@
+import { readExecutionEvidence } from "@hobo/core/execution-evidence-schemas";
 import type { DestinationDialog } from "../destination.js";
 import { targetExecution } from "../execution.js";
 import { guideElement } from "../guide-element.js";
@@ -54,13 +55,23 @@ export function poolControls(
 		"[name=include-provider]",
 	);
 
-	const pool = () =>
+	const listed = (selector: string) =>
 		Array.from(
-			context.story().querySelectorAll<HTMLElement>("[data-target]"),
+			context.story().querySelectorAll<HTMLElement>(selector),
 			(el) => el.dataset.target,
 		).filter(isPlace);
+	const pool = () => listed("[data-target]");
+	const notReady = () => new Set(listed("[data-target][data-not-ready]"));
+	const listedEvidence = (place: Place) =>
+		readExecutionEvidence(
+			JSON.parse(
+				guideElement<HTMLElement>(context.story(), `[data-target=${place}]`)
+					.dataset.evidence ?? "null",
+			),
+		);
 	const plan = (choice: PoolRule = rule) =>
 		planPool(pool(), choice, {
+			notReady: notReady(),
 			local: context.local(),
 			companion: context.companion(),
 			excluded,
@@ -75,15 +86,21 @@ export function poolControls(
 		const { provision, skipped } = plan(choice);
 		const later = waiting(skipped);
 		const routed = provision.map(({ place }) => place);
+		const held = notReady();
+		const offered = pool().filter((place) => !held.has(place));
 		return [
 			routed.length ? `Routes to ${placeList(routed)}` : "No target is ready",
 			choice === "private"
 				? "Your app stays on this device."
 				: later.length
 					? `${joining(later.map(placeLabel))} once set up. Select a target to configure it.`
-					: routed.length
-						? "Every target in this pool is ready."
-						: "Select a target to turn it on.",
+					: !offered.length
+						? "HoBo can’t deploy this app yet."
+						: !routed.length
+							? "Select a target to turn it on."
+							: held.size
+								? `${placeList([...held])} can’t run this app yet.`
+								: "Every target in this pool is ready.",
 		];
 	}
 
@@ -101,7 +118,10 @@ export function poolControls(
 			target.toggleAttribute("data-quoted", !!role && !state);
 			target.toggleAttribute(
 				"data-excluded",
-				reason === "Off" || reason === "Blocked" || reason === "Unsupported",
+				reason === "Off" ||
+					reason === "Not ready" ||
+					reason === "Blocked" ||
+					reason === "Unsupported",
 			);
 			guideElement(target, "[data-verdict]").textContent = state
 				? state
@@ -140,7 +160,9 @@ export function poolControls(
 			resources: resources(),
 			places: pool().filter(
 				(place) =>
-					!excluded.has(place) && (place === "browser" || choice !== "private"),
+					!excluded.has(place) &&
+					!notReady().has(place) &&
+					(place === "browser" || choice !== "private"),
 			),
 			local: context.local(),
 			model,
@@ -185,21 +207,24 @@ export function poolControls(
 		const provider = id === "browser" ? undefined : id;
 		const info = provider ? PROVIDERS[provider] : undefined;
 		const setup = provider === "cloudflare" && !context.companion();
-		include.checked = !excluded.has(id);
+		const held = notReady().has(id);
+		const listed = listedEvidence(id);
+		include.checked = !held && !excluded.has(id);
+		include.disabled = held;
 		include.onchange = null;
 		get("[data-include-label]").textContent = "Route to this target";
 		get(".box-links").hidden = !info;
-		get("[data-key-link]").hidden = !info?.tokens;
+		get("[data-key-link]").hidden = held || !info?.tokens;
 		if (info?.tokens) get("[data-key-link]").setAttribute("href", info.tokens);
 		get("[data-key-link]").textContent = "Create a token";
 		if (info) get("[data-rates]").setAttribute("href", info.pricing);
-		get("[data-terms-row]").hidden = !info;
+		get("[data-terms-row]").hidden = held || !info;
 		if (info) {
 			get("[data-terms-name]").textContent = `${info.label}’s`;
 			get("[data-terms-link]").setAttribute("href", info.terms);
 			get("[data-privacy-link]").setAttribute("href", info.privacy);
 		}
-		get("[data-key-editor]").hidden = !info?.tokens;
+		get("[data-key-editor]").hidden = held || !info?.tokens;
 		get("[data-key-label]").textContent = info?.anonymous
 			? "Access token (optional)"
 			: "Access token";
@@ -210,17 +235,19 @@ export function poolControls(
 		secret.placeholder = "";
 		secret.value = (provider && keys.get(provider)) ?? "";
 		secret.oninput = () => secret.setCustomValidity("");
-		get("[data-box-warning]").textContent = setup
-			? "Cloudflare only accepts requests from a server. HoBo’s desktop companion handles that for you."
-			: info?.anonymous
-				? info.tokens
-					? "No account needed. Add a token to deploy to your own account instead."
-					: "No account needed. Claim your copy after it’s live to keep it."
-				: info
-					? "Deploys a new project to your account. Delete it there when you finish."
-					: context.local()
-						? "Nothing leaves your device."
-						: "This browser can’t run this app. HoBo routes it to your other targets.";
+		get("[data-box-warning]").textContent = held
+			? "HoBo won’t deploy this app here until its listing says this target is ready."
+			: setup
+				? "Cloudflare only accepts requests from a server. HoBo’s desktop companion handles that for you."
+				: info?.anonymous
+					? info.tokens
+						? "No account needed. Add a token to deploy to your own account instead."
+						: "No account needed. Claim your copy after it’s live to keep it."
+					: info
+						? "Deploys a new project to your account. Delete it there when you finish."
+						: context.local()
+							? "Nothing leaves your device."
+							: "This browser can’t run this app. HoBo routes it to your other targets.";
 		dialog.open(
 			"box",
 			placeLabel(id),
@@ -229,11 +256,14 @@ export function poolControls(
 				: "Runs the app in this tab. No account needed.",
 			targetExecution(
 				id,
-				setup || (!provider && !context.local())
-					? "unsupported"
-					: !provider || info?.anonymous || keys.has(provider)
-						? "available"
-						: "credential-required",
+				held
+					? listed.availability
+					: setup || (!provider && !context.local())
+						? "unsupported"
+						: !provider || info?.anonymous || keys.has(provider)
+							? "available"
+							: "credential-required",
+				listed.mode === "live" && listed.run ? { [id]: listed.run } : {},
 			),
 			() => {
 				const key = secret.value.trim();
@@ -242,6 +272,7 @@ export function poolControls(
 					secret.reportValidity();
 					return false;
 				}
+				if (held) return true;
 				if (include.checked) excluded.delete(id);
 				else excluded.add(id);
 				failed.delete(id);
@@ -253,7 +284,7 @@ export function poolControls(
 				return true;
 			},
 		);
-		get("[data-setup-slot]").hidden = !setup;
+		get("[data-setup-slot]").hidden = held || !setup;
 	}
 
 	return {
