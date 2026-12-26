@@ -235,6 +235,15 @@ The page dated 2026-12-25 documents:
 The [changelog of 2026-07-14](https://developers.cloudflare.com/changelog/post/2026-07-14-temporary-accounts-api/)
 announces REST provisioning.
 
+Two endpoints that HoBo calls inside the temporary account are not on that page.
+Cloudflare documents them in its API reference, read on 2026-12-26:
+
+- [`POST /accounts/{account_id}/workers/scripts/{script_name}/subdomain`](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/subdomain/methods/create/)
+- [`GET /accounts/{account_id}/workers/scripts/{script_name}/settings`](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/script_and_version_settings/methods/get/)
+
+The reference marks the whole Workers script API as deprecated and states no end
+date. The claim page still uploads Workers through it.
+
 The documentation review counts for 90 days, as for every provider. After that,
 selection rejects the temporary-account products with `EVIDENCE_STALE` until a
 person reads the source again and updates

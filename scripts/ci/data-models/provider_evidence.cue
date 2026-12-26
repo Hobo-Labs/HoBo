@@ -127,14 +127,27 @@ observations: {
 			quotes:    ["actions_linux $0.006", "linux_4_core $0.012"]
 		}
 	}
-	"packages/internal/providers/cloud/cloudflare": "https://developers.cloudflare.com/workers/platform/claim-deployments/": {
-		checkedAt: "2026-12-25"
-		quotes: [
-			"must complete the claim within 60 minutes. Opening the claim URL before the deadline is not enough",
-			"Up to 1,000 files, with each asset up to 5 MiB",
-			"One database, with up to 100 MB per database and 100 MB total",
-			"/client/v4/provisioning/previews/challenge",
-		]
+	"packages/internal/providers/cloud/cloudflare": {
+		"https://developers.cloudflare.com/workers/platform/claim-deployments/": {
+			checkedAt: "2026-12-26"
+			quotes: [
+				"must complete the claim within 60 minutes. Opening the claim URL before the deadline is not enough",
+				"Up to 1,000 files, with each asset up to 5 MiB",
+				"One database, with up to 100 MB per database and 100 MB total",
+				#"curl "https://api.cloudflare.com/client/v4/provisioning/previews/challenge" \ -X POST"#,
+				#"curl "https://api.cloudflare.com/client/v4/provisioning/previews" \ -X POST"#,
+				#"https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SCRIPT_NAME" \ -X PUT"#,
+				"https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain",
+			]
+		}
+		"https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/subdomain/methods/create/": {
+			checkedAt: "2026-12-26"
+			quotes:    ["https://api.cloudflare.com/client/v4/accounts/{account_id}/workers/scripts/{script_name}/subdomain"]
+		}
+		"https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/script_and_version_settings/methods/get/": {
+			checkedAt: "2026-12-26"
+			quotes:    ["https://api.cloudflare.com/client/v4/accounts/{account_id}/workers/scripts/{script_name}/settings"]
+		}
 	}
 	"packages/internal/providers/cloud/netlify": {
 		"https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/": {
