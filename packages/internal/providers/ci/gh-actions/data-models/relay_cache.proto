@@ -76,6 +76,32 @@ message RelayCacheInflightEntry {
   string sandbox_reserved_allowance_json = 9;
   string created_at = 10;
   string runs_on = 11;
+  string launch_requested_at = 12;
+}
+
+message RelayCacheLabelHold {
+  string job_key = 1;
+  string offer_id = 2;
+  string provider = 3;
+  string provider_account_id = 4;
+  string runs_on = 5;
+  string queued_at = 6;
+  string started_at = 7;
+  string observed_at = 8;
+  double reserved_minutes = 9;
+  double reserved_free_minutes = 10;
+  double reserved_paid_micros = 11;
+  bool pickup_missed = 12;
+}
+
+message RelayCacheOfferUsage {
+  string offer_id = 1;
+  string provider = 2;
+  string provider_account_id = 3;
+  string completed_at = 4;
+  double billed_minutes = 5;
+  double billed_free_minutes = 6;
+  double paid_micros = 7;
 }
 
 // `inflight:<accountId>`. A small set, updated by compare-and-set; admission
@@ -90,6 +116,11 @@ message RelayCacheInflight {
   // emptied): priced offers stay paused until a rebuild pass restores holds.
   bool holds_known = 4;
   string rebuilt_at = 5;
+  repeated RelayCacheLabelHold label_holds = 6;
+  repeated RelayCacheOfferUsage usage = 7;
+  repeated string settled_label_jobs = 8;
+  repeated string offer_health_json = 9;
+  repeated string closed_label_jobs = 10;
 }
 
 // `pending`. Job keys waiting for capacity, oldest first, bounded. Rebuildable

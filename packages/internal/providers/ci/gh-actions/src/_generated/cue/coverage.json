@@ -1,6 +1,6 @@
 {
-  "supported": 112,
-  "total": 137,
+  "supported": 114,
+  "total": 139,
   "definitions": [
     {
       "name": "InstalledOffer",
@@ -1049,99 +1049,111 @@
       "supported": true
     },
     {
-      "name": "RelayCacheInflight",
+      "name": "RelayCacheLabelHold",
       "file": "onboarding.cue",
       "line": 241,
       "supported": true
     },
     {
-      "name": "RelayCachePending",
+      "name": "RelayCacheOfferUsage",
       "file": "onboarding.cue",
       "line": 242,
       "supported": true
     },
     {
-      "name": "RelayCacheDelivery",
+      "name": "RelayCacheInflight",
       "file": "onboarding.cue",
       "line": 243,
       "supported": true
     },
     {
-      "name": "RelayCacheSandboxEgress",
+      "name": "RelayCachePending",
       "file": "onboarding.cue",
       "line": 244,
       "supported": true
     },
     {
-      "name": "RelayCacheAccountId",
+      "name": "RelayCacheDelivery",
       "file": "onboarding.cue",
       "line": 245,
       "supported": true
     },
     {
-      "name": "RelayCacheWebhookScan",
+      "name": "RelayCacheSandboxEgress",
       "file": "onboarding.cue",
       "line": 246,
       "supported": true
     },
     {
-      "name": "RelayCacheQueuedCursor",
+      "name": "RelayCacheAccountId",
       "file": "onboarding.cue",
       "line": 247,
       "supported": true
     },
     {
-      "name": "RelayCacheQueuedScan",
+      "name": "RelayCacheWebhookScan",
       "file": "onboarding.cue",
       "line": 248,
       "supported": true
     },
     {
+      "name": "RelayCacheQueuedCursor",
+      "file": "onboarding.cue",
+      "line": 249,
+      "supported": true
+    },
+    {
+      "name": "RelayCacheQueuedScan",
+      "file": "onboarding.cue",
+      "line": 250,
+      "supported": true
+    },
+    {
       "name": "RelayCacheSealed",
       "file": "onboarding.cue",
-      "line": 251,
+      "line": 253,
       "supported": true
     },
     {
       "name": "RelayCacheOAuthState",
       "file": "onboarding.cue",
-      "line": 254,
+      "line": 256,
       "supported": true
     },
     {
       "name": "RelayCacheOAuthSession",
       "file": "onboarding.cue",
-      "line": 255,
+      "line": 257,
       "supported": true
     },
     {
       "name": "RelayCacheOwnerSession",
       "file": "onboarding.cue",
-      "line": 256,
+      "line": 258,
       "supported": true
     },
     {
       "name": "RelayCacheAppState",
       "file": "onboarding.cue",
-      "line": 257,
+      "line": 259,
       "supported": true
     },
     {
       "name": "RelayCacheVerifiedInstallations",
       "file": "onboarding.cue",
-      "line": 258,
+      "line": 260,
       "supported": true
     },
     {
       "name": "RelayCacheProxyMeter",
       "file": "onboarding.cue",
-      "line": 259,
+      "line": 261,
       "supported": true
     },
     {
       "name": "Onboarding",
       "file": "onboarding.cue",
-      "line": 260,
+      "line": 262,
       "supported": false,
       "unsupported": [
         {

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file relay_cache.proto.
  */
 export const file_relay_cache: GenFile = /*@__PURE__*/
-  fileDesc("ChFyZWxheV9jYWNoZS5wcm90bxISaG9iby5jaS5naF9hY3Rpb25zIiwKEFJlbGF5Q2FjaGVJbnRlbnQSDAoEa2luZBgBIAEoCRIKCgJhdBgCIAEoCSKXAQoPUmVsYXlDYWNoZUxlYXNlEhIKCmxlYXNlX2pzb24YASABKAkSDwoHam9iX2tleRgCIAEoCRISCgpnZW5lcmF0aW9uGAMgASgNEjUKB2ludGVudHMYBCADKAsyJC5ob2JvLmNpLmdoX2FjdGlvbnMuUmVsYXlDYWNoZUludGVudBIUCgxyZWJ1aWx0X2Zyb20YBSABKAkiOQoUUmVsYXlDYWNoZUFzc2lnbm1lbnQSEAoIbGVhc2VfaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoCSL2AQoNUmVsYXlDYWNoZUpvYhIPCgdqb2Jfa2V5GAEgASgJEg0KBXN0YXRlGAIgASgJEhIKCmdlbmVyYXRpb24YAyABKA0SEAoIbGVhc2VfaWQYBCABKAkSGAoQcGVuZGluZ19qb2JfanNvbhgFIAEoCRIVCg1maXJzdF9zZWVuX2F0GAYgASgJEhkKEXF1ZXVlX2RlYWRsaW5lX2F0GAcgASgJEjoKCGFzc2lnbmVkGAggASgLMiguaG9iby5jaS5naF9hY3Rpb25zLlJlbGF5Q2FjaGVBc3NpZ25tZW50EhcKD3Rlcm1pbmFsX3JlYXNvbhgJIAEoCSKiAgoXUmVsYXlDYWNoZUluZmxpZ2h0RW50cnkSEAoIbGVhc2VfaWQYASABKAkSDwoHam9iX2tleRgCIAEoCRIQCghvZmZlcl9pZBgDIAEoCRIQCghwcm92aWRlchgEIAEoCRIbChNwcm92aWRlcl9hY2NvdW50X2lkGAUgASgJEhwKFHJlc2VydmVkX3BhaWRfbWljcm9zGAYgASgBEh0KFXJlc2VydmVkX2ZyZWVfbWludXRlcxgHIAEoARIYChByZXNlcnZlZF9taW51dGVzGAggASgBEicKH3NhbmRib3hfcmVzZXJ2ZWRfYWxsb3dhbmNlX2pzb24YCSABKAkSEgoKY3JlYXRlZF9hdBgKIAEoCRIPCgdydW5zX29uGAsgASgJIqgBChJSZWxheUNhY2hlSW5mbGlnaHQSEgoKYWNjb3VudF9pZBgBIAEoCRI8CgdlbnRyaWVzGAIgAygLMisuaG9iby5jaS5naF9hY3Rpb25zLlJlbGF5Q2FjaGVJbmZsaWdodEVudHJ5EhcKD3JlY2VudF90ZXJtaW5hbBgDIAMoCRITCgtob2xkc19rbm93bhgEIAEoCBISCgpyZWJ1aWx0X2F0GAUgASgJIiUKEVJlbGF5Q2FjaGVQZW5kaW5nEhAKCGpvYl9rZXlzGAEgAygJIk8KElJlbGF5Q2FjaGVEZWxpdmVyeRITCgtmaW5nZXJwcmludBgBIAEoCRITCgtyZWNlaXZlZF9hdBgCIAEoCRIPCgdpZ25vcmVkGAMgASgIIlIKF1JlbGF5Q2FjaGVTYW5kYm94RWdyZXNzEhAKCGxlYXNlX2lkGAEgASgJEhIKCmFjY291bnRfaWQYAiABKAkSEQoJbWF4X2J5dGVzGAMgASgBIkIKFVJlbGF5Q2FjaGVXZWJob29rU2NhbhISCgpjdXJzb3JfdXJsGAEgASgJEhUKDWNoZWNrcG9pbnRfYXQYAiABKAkijgEKFlJlbGF5Q2FjaGVRdWV1ZWRDdXJzb3ISDAoEcGFnZRgBIAEoDRIMCgRydW5zGAIgAygBEg4KBmxvYWRlZBgDIAEoCBIQCghoYXNfbmV4dBgEIAEoCBIRCglydW5faW5kZXgYBSABKA0SEAoIam9iX3BhZ2UYBiABKA0SEQoJam9iX2luZGV4GAcgASgNInYKFFJlbGF5Q2FjaGVRdWV1ZWRTY2FuEjoKBmN1cnNvchgBIAEoCzIqLmhvYm8uY2kuZ2hfYWN0aW9ucy5SZWxheUNhY2hlUXVldWVkQ3Vyc29yEg4KBmR1ZV9tcxgCIAEoARISCgp0b3VjaGVkX21zGAMgASgBIkUKEFJlbGF5Q2FjaGVTZWFsZWQSDgoGa2V5X2lkGAEgASgJEg0KBW5vbmNlGAIgASgMEhIKCmNpcGhlcnRleHQYAyABKAwiggEKFFJlbGF5Q2FjaGVPQXV0aFN0YXRlEhYKDmJyb3dzZXJfZGlnZXN0GAEgASgJEhIKCmFjY291bnRfaWQYAiABKAkSEAoIdmVyaWZpZXIYAyABKAkSFQoNY29udHJvbF90b2tlbhgEIAEoCRIVCg1leHBpcmVzX2F0X21zGAUgASgBIoMBChZSZWxheUNhY2hlT0F1dGhTZXNzaW9uEhIKCmFjY291bnRfaWQYASABKAkSEQoJZ2l0aHViX2lkGAIgASgBEhQKDGdpdGh1Yl90b2tlbhgDIAEoCRIVCg1jb250cm9sX3Rva2VuGAQgASgJEhUKDWV4cGlyZXNfYXRfbXMYBSABKAEiYQoSUmVsYXlDYWNoZUFwcFN0YXRlEg8KB3B1cnBvc2UYASABKAkSEgoKYWNjb3VudF9pZBgCIAEoCRIPCgdzdWJqZWN0GAMgASgJEhUKDWV4cGlyZXNfYXRfbXMYBCABKAEiWwofUmVsYXlDYWNoZVZlcmlmaWVkSW5zdGFsbGF0aW9ucxISCgphY2NvdW50X2lkGAEgASgJEg4KBmFwcF9pZBgCIAEoARIUCgx2ZXJpZmllZF9pZHMYAyADKAEiQwoWUmVsYXlDYWNoZU93bmVyU2Vzc2lvbhISCgphY2NvdW50X2lkGAEgASgJEhUKDWV4cGlyZXNfYXRfbXMYAiABKAEicQoUUmVsYXlDYWNoZVByb3h5TWV0ZXISEAoIbGVhc2VfaWQYASABKAkSGAoQcHJveHlfc2Vzc2lvbl9pZBgCIAEoCRINCgVieXRlcxgDIAEoARINCgVjYWxscxgEIAEoARIPCgdyZWFkX2F0GAUgASgJYgZwcm90bzM");
+  fileDesc("ChFyZWxheV9jYWNoZS5wcm90bxISaG9iby5jaS5naF9hY3Rpb25zIiwKEFJlbGF5Q2FjaGVJbnRlbnQSDAoEa2luZBgBIAEoCRIKCgJhdBgCIAEoCSKXAQoPUmVsYXlDYWNoZUxlYXNlEhIKCmxlYXNlX2pzb24YASABKAkSDwoHam9iX2tleRgCIAEoCRISCgpnZW5lcmF0aW9uGAMgASgNEjUKB2ludGVudHMYBCADKAsyJC5ob2JvLmNpLmdoX2FjdGlvbnMuUmVsYXlDYWNoZUludGVudBIUCgxyZWJ1aWx0X2Zyb20YBSABKAkiOQoUUmVsYXlDYWNoZUFzc2lnbm1lbnQSEAoIbGVhc2VfaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoCSL2AQoNUmVsYXlDYWNoZUpvYhIPCgdqb2Jfa2V5GAEgASgJEg0KBXN0YXRlGAIgASgJEhIKCmdlbmVyYXRpb24YAyABKA0SEAoIbGVhc2VfaWQYBCABKAkSGAoQcGVuZGluZ19qb2JfanNvbhgFIAEoCRIVCg1maXJzdF9zZWVuX2F0GAYgASgJEhkKEXF1ZXVlX2RlYWRsaW5lX2F0GAcgASgJEjoKCGFzc2lnbmVkGAggASgLMiguaG9iby5jaS5naF9hY3Rpb25zLlJlbGF5Q2FjaGVBc3NpZ25tZW50EhcKD3Rlcm1pbmFsX3JlYXNvbhgJIAEoCSK/AgoXUmVsYXlDYWNoZUluZmxpZ2h0RW50cnkSEAoIbGVhc2VfaWQYASABKAkSDwoHam9iX2tleRgCIAEoCRIQCghvZmZlcl9pZBgDIAEoCRIQCghwcm92aWRlchgEIAEoCRIbChNwcm92aWRlcl9hY2NvdW50X2lkGAUgASgJEhwKFHJlc2VydmVkX3BhaWRfbWljcm9zGAYgASgBEh0KFXJlc2VydmVkX2ZyZWVfbWludXRlcxgHIAEoARIYChByZXNlcnZlZF9taW51dGVzGAggASgBEicKH3NhbmRib3hfcmVzZXJ2ZWRfYWxsb3dhbmNlX2pzb24YCSABKAkSEgoKY3JlYXRlZF9hdBgKIAEoCRIPCgdydW5zX29uGAsgASgJEhsKE2xhdW5jaF9yZXF1ZXN0ZWRfYXQYDCABKAkiogIKE1JlbGF5Q2FjaGVMYWJlbEhvbGQSDwoHam9iX2tleRgBIAEoCRIQCghvZmZlcl9pZBgCIAEoCRIQCghwcm92aWRlchgDIAEoCRIbChNwcm92aWRlcl9hY2NvdW50X2lkGAQgASgJEg8KB3J1bnNfb24YBSABKAkSEQoJcXVldWVkX2F0GAYgASgJEhIKCnN0YXJ0ZWRfYXQYByABKAkSEwoLb2JzZXJ2ZWRfYXQYCCABKAkSGAoQcmVzZXJ2ZWRfbWludXRlcxgJIAEoARIdChVyZXNlcnZlZF9mcmVlX21pbnV0ZXMYCiABKAESHAoUcmVzZXJ2ZWRfcGFpZF9taWNyb3MYCyABKAESFQoNcGlja3VwX21pc3NlZBgMIAEoCCK3AQoUUmVsYXlDYWNoZU9mZmVyVXNhZ2USEAoIb2ZmZXJfaWQYASABKAkSEAoIcHJvdmlkZXIYAiABKAkSGwoTcHJvdmlkZXJfYWNjb3VudF9pZBgDIAEoCRIUCgxjb21wbGV0ZWRfYXQYBCABKAkSFgoOYmlsbGVkX21pbnV0ZXMYBSABKAESGwoTYmlsbGVkX2ZyZWVfbWludXRlcxgGIAEoARITCgtwYWlkX21pY3JvcxgHIAEoASLxAgoSUmVsYXlDYWNoZUluZmxpZ2h0EhIKCmFjY291bnRfaWQYASABKAkSPAoHZW50cmllcxgCIAMoCzIrLmhvYm8uY2kuZ2hfYWN0aW9ucy5SZWxheUNhY2hlSW5mbGlnaHRFbnRyeRIXCg9yZWNlbnRfdGVybWluYWwYAyADKAkSEwoLaG9sZHNfa25vd24YBCABKAgSEgoKcmVidWlsdF9hdBgFIAEoCRI8CgtsYWJlbF9ob2xkcxgGIAMoCzInLmhvYm8uY2kuZ2hfYWN0aW9ucy5SZWxheUNhY2hlTGFiZWxIb2xkEjcKBXVzYWdlGAcgAygLMiguaG9iby5jaS5naF9hY3Rpb25zLlJlbGF5Q2FjaGVPZmZlclVzYWdlEhoKEnNldHRsZWRfbGFiZWxfam9icxgIIAMoCRIZChFvZmZlcl9oZWFsdGhfanNvbhgJIAMoCRIZChFjbG9zZWRfbGFiZWxfam9icxgKIAMoCSIlChFSZWxheUNhY2hlUGVuZGluZxIQCghqb2Jfa2V5cxgBIAMoCSJPChJSZWxheUNhY2hlRGVsaXZlcnkSEwoLZmluZ2VycHJpbnQYASABKAkSEwoLcmVjZWl2ZWRfYXQYAiABKAkSDwoHaWdub3JlZBgDIAEoCCJSChdSZWxheUNhY2hlU2FuZGJveEVncmVzcxIQCghsZWFzZV9pZBgBIAEoCRISCgphY2NvdW50X2lkGAIgASgJEhEKCW1heF9ieXRlcxgDIAEoASJCChVSZWxheUNhY2hlV2ViaG9va1NjYW4SEgoKY3Vyc29yX3VybBgBIAEoCRIVCg1jaGVja3BvaW50X2F0GAIgASgJIo4BChZSZWxheUNhY2hlUXVldWVkQ3Vyc29yEgwKBHBhZ2UYASABKA0SDAoEcnVucxgCIAMoARIOCgZsb2FkZWQYAyABKAgSEAoIaGFzX25leHQYBCABKAgSEQoJcnVuX2luZGV4GAUgASgNEhAKCGpvYl9wYWdlGAYgASgNEhEKCWpvYl9pbmRleBgHIAEoDSJ2ChRSZWxheUNhY2hlUXVldWVkU2NhbhI6CgZjdXJzb3IYASABKAsyKi5ob2JvLmNpLmdoX2FjdGlvbnMuUmVsYXlDYWNoZVF1ZXVlZEN1cnNvchIOCgZkdWVfbXMYAiABKAESEgoKdG91Y2hlZF9tcxgDIAEoASJFChBSZWxheUNhY2hlU2VhbGVkEg4KBmtleV9pZBgBIAEoCRINCgVub25jZRgCIAEoDBISCgpjaXBoZXJ0ZXh0GAMgASgMIoIBChRSZWxheUNhY2hlT0F1dGhTdGF0ZRIWCg5icm93c2VyX2RpZ2VzdBgBIAEoCRISCgphY2NvdW50X2lkGAIgASgJEhAKCHZlcmlmaWVyGAMgASgJEhUKDWNvbnRyb2xfdG9rZW4YBCABKAkSFQoNZXhwaXJlc19hdF9tcxgFIAEoASKDAQoWUmVsYXlDYWNoZU9BdXRoU2Vzc2lvbhISCgphY2NvdW50X2lkGAEgASgJEhEKCWdpdGh1Yl9pZBgCIAEoARIUCgxnaXRodWJfdG9rZW4YAyABKAkSFQoNY29udHJvbF90b2tlbhgEIAEoCRIVCg1leHBpcmVzX2F0X21zGAUgASgBImEKElJlbGF5Q2FjaGVBcHBTdGF0ZRIPCgdwdXJwb3NlGAEgASgJEhIKCmFjY291bnRfaWQYAiABKAkSDwoHc3ViamVjdBgDIAEoCRIVCg1leHBpcmVzX2F0X21zGAQgASgBIlsKH1JlbGF5Q2FjaGVWZXJpZmllZEluc3RhbGxhdGlvbnMSEgoKYWNjb3VudF9pZBgBIAEoCRIOCgZhcHBfaWQYAiABKAESFAoMdmVyaWZpZWRfaWRzGAMgAygBIkMKFlJlbGF5Q2FjaGVPd25lclNlc3Npb24SEgoKYWNjb3VudF9pZBgBIAEoCRIVCg1leHBpcmVzX2F0X21zGAIgASgBInEKFFJlbGF5Q2FjaGVQcm94eU1ldGVyEhAKCGxlYXNlX2lkGAEgASgJEhgKEHByb3h5X3Nlc3Npb25faWQYAiABKAkSDQoFYnl0ZXMYAyABKAESDQoFY2FsbHMYBCABKAESDwoHcmVhZF9hdBgFIAEoCWIGcHJvdG8z");
 
 /**
  * An intent recorded on the lease before an external call: the event type
@@ -246,6 +246,11 @@ export type RelayCacheInflightEntry = Message<"hobo.ci.gh_actions.RelayCacheInfl
    * @generated from field: string runs_on = 11;
    */
   runsOn: string;
+
+  /**
+   * @generated from field: string launch_requested_at = 12;
+   */
+  launchRequestedAt: string;
 };
 
 /**
@@ -254,6 +259,125 @@ export type RelayCacheInflightEntry = Message<"hobo.ci.gh_actions.RelayCacheInfl
  */
 export const RelayCacheInflightEntrySchema: GenMessage<RelayCacheInflightEntry> = /*@__PURE__*/
   messageDesc(file_relay_cache, 4);
+
+/**
+ * @generated from message hobo.ci.gh_actions.RelayCacheLabelHold
+ */
+export type RelayCacheLabelHold = Message<"hobo.ci.gh_actions.RelayCacheLabelHold"> & {
+  /**
+   * @generated from field: string job_key = 1;
+   */
+  jobKey: string;
+
+  /**
+   * @generated from field: string offer_id = 2;
+   */
+  offerId: string;
+
+  /**
+   * @generated from field: string provider = 3;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: string provider_account_id = 4;
+   */
+  providerAccountId: string;
+
+  /**
+   * @generated from field: string runs_on = 5;
+   */
+  runsOn: string;
+
+  /**
+   * @generated from field: string queued_at = 6;
+   */
+  queuedAt: string;
+
+  /**
+   * @generated from field: string started_at = 7;
+   */
+  startedAt: string;
+
+  /**
+   * @generated from field: string observed_at = 8;
+   */
+  observedAt: string;
+
+  /**
+   * @generated from field: double reserved_minutes = 9;
+   */
+  reservedMinutes: number;
+
+  /**
+   * @generated from field: double reserved_free_minutes = 10;
+   */
+  reservedFreeMinutes: number;
+
+  /**
+   * @generated from field: double reserved_paid_micros = 11;
+   */
+  reservedPaidMicros: number;
+
+  /**
+   * @generated from field: bool pickup_missed = 12;
+   */
+  pickupMissed: boolean;
+};
+
+/**
+ * Describes the message hobo.ci.gh_actions.RelayCacheLabelHold.
+ * Use `create(RelayCacheLabelHoldSchema)` to create a new message.
+ */
+export const RelayCacheLabelHoldSchema: GenMessage<RelayCacheLabelHold> = /*@__PURE__*/
+  messageDesc(file_relay_cache, 5);
+
+/**
+ * @generated from message hobo.ci.gh_actions.RelayCacheOfferUsage
+ */
+export type RelayCacheOfferUsage = Message<"hobo.ci.gh_actions.RelayCacheOfferUsage"> & {
+  /**
+   * @generated from field: string offer_id = 1;
+   */
+  offerId: string;
+
+  /**
+   * @generated from field: string provider = 2;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: string provider_account_id = 3;
+   */
+  providerAccountId: string;
+
+  /**
+   * @generated from field: string completed_at = 4;
+   */
+  completedAt: string;
+
+  /**
+   * @generated from field: double billed_minutes = 5;
+   */
+  billedMinutes: number;
+
+  /**
+   * @generated from field: double billed_free_minutes = 6;
+   */
+  billedFreeMinutes: number;
+
+  /**
+   * @generated from field: double paid_micros = 7;
+   */
+  paidMicros: number;
+};
+
+/**
+ * Describes the message hobo.ci.gh_actions.RelayCacheOfferUsage.
+ * Use `create(RelayCacheOfferUsageSchema)` to create a new message.
+ */
+export const RelayCacheOfferUsageSchema: GenMessage<RelayCacheOfferUsage> = /*@__PURE__*/
+  messageDesc(file_relay_cache, 6);
 
 /**
  * `inflight:<accountId>`. A small set, updated by compare-and-set; admission
@@ -292,6 +416,31 @@ export type RelayCacheInflight = Message<"hobo.ci.gh_actions.RelayCacheInflight"
    * @generated from field: string rebuilt_at = 5;
    */
   rebuiltAt: string;
+
+  /**
+   * @generated from field: repeated hobo.ci.gh_actions.RelayCacheLabelHold label_holds = 6;
+   */
+  labelHolds: RelayCacheLabelHold[];
+
+  /**
+   * @generated from field: repeated hobo.ci.gh_actions.RelayCacheOfferUsage usage = 7;
+   */
+  usage: RelayCacheOfferUsage[];
+
+  /**
+   * @generated from field: repeated string settled_label_jobs = 8;
+   */
+  settledLabelJobs: string[];
+
+  /**
+   * @generated from field: repeated string offer_health_json = 9;
+   */
+  offerHealthJson: string[];
+
+  /**
+   * @generated from field: repeated string closed_label_jobs = 10;
+   */
+  closedLabelJobs: string[];
 };
 
 /**
@@ -299,7 +448,7 @@ export type RelayCacheInflight = Message<"hobo.ci.gh_actions.RelayCacheInflight"
  * Use `create(RelayCacheInflightSchema)` to create a new message.
  */
 export const RelayCacheInflightSchema: GenMessage<RelayCacheInflight> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 5);
+  messageDesc(file_relay_cache, 7);
 
 /**
  * `pending`. Job keys waiting for capacity, oldest first, bounded. Rebuildable
@@ -319,7 +468,7 @@ export type RelayCachePending = Message<"hobo.ci.gh_actions.RelayCachePending"> 
  * Use `create(RelayCachePendingSchema)` to create a new message.
  */
 export const RelayCachePendingSchema: GenMessage<RelayCachePending> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 6);
+  messageDesc(file_relay_cache, 8);
 
 /**
  * `delivery:<deliveryId>`. Webhook dedupe for paths the queue's idempotency
@@ -349,7 +498,7 @@ export type RelayCacheDelivery = Message<"hobo.ci.gh_actions.RelayCacheDelivery"
  * Use `create(RelayCacheDeliverySchema)` to create a new message.
  */
 export const RelayCacheDeliverySchema: GenMessage<RelayCacheDelivery> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 7);
+  messageDesc(file_relay_cache, 9);
 
 /**
  * `sbx:egress:<sandboxId>`. Binds a guest sandbox's egress counter to its lease.
@@ -378,7 +527,7 @@ export type RelayCacheSandboxEgress = Message<"hobo.ci.gh_actions.RelayCacheSand
  * Use `create(RelayCacheSandboxEgressSchema)` to create a new message.
  */
 export const RelayCacheSandboxEgressSchema: GenMessage<RelayCacheSandboxEgress> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 8);
+  messageDesc(file_relay_cache, 10);
 
 /**
  * `repair:webhook:<appId>:cursor`. Where the App's delivery-history scan
@@ -404,7 +553,7 @@ export type RelayCacheWebhookScan = Message<"hobo.ci.gh_actions.RelayCacheWebhoo
  * Use `create(RelayCacheWebhookScanSchema)` to create a new message.
  */
 export const RelayCacheWebhookScanSchema: GenMessage<RelayCacheWebhookScan> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 9);
+  messageDesc(file_relay_cache, 11);
 
 /**
  * The queued-job scan's position in one repository and run status.
@@ -453,7 +602,7 @@ export type RelayCacheQueuedCursor = Message<"hobo.ci.gh_actions.RelayCacheQueue
  * Use `create(RelayCacheQueuedCursorSchema)` to create a new message.
  */
 export const RelayCacheQueuedCursorSchema: GenMessage<RelayCacheQueuedCursor> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 10);
+  messageDesc(file_relay_cache, 12);
 
 /**
  * `repair:queued:<appId>:scan:<accountId>:<installationId>:<repositoryId>:<status>`.
@@ -484,7 +633,7 @@ export type RelayCacheQueuedScan = Message<"hobo.ci.gh_actions.RelayCacheQueuedS
  * Use `create(RelayCacheQueuedScanSchema)` to create a new message.
  */
 export const RelayCacheQueuedScanSchema: GenMessage<RelayCacheQueuedScan> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 11);
+  messageDesc(file_relay_cache, 13);
 
 /**
  * A value sealed with AES-256-GCM under a key derived from the session key
@@ -517,7 +666,7 @@ export type RelayCacheSealed = Message<"hobo.ci.gh_actions.RelayCacheSealed"> & 
  * Use `create(RelayCacheSealedSchema)` to create a new message.
  */
 export const RelayCacheSealedSchema: GenMessage<RelayCacheSealed> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 12);
+  messageDesc(file_relay_cache, 14);
 
 /**
  * Sealed in `oauth:state:<hmac>`: one GitHub OAuth `state`, consumed once.
@@ -556,7 +705,7 @@ export type RelayCacheOAuthState = Message<"hobo.ci.gh_actions.RelayCacheOAuthSt
  * Use `create(RelayCacheOAuthStateSchema)` to create a new message.
  */
 export const RelayCacheOAuthStateSchema: GenMessage<RelayCacheOAuthState> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 13);
+  messageDesc(file_relay_cache, 15);
 
 /**
  * Sealed in `oauth:session:<hmac>`: one operator session for fifteen minutes.
@@ -595,7 +744,7 @@ export type RelayCacheOAuthSession = Message<"hobo.ci.gh_actions.RelayCacheOAuth
  * Use `create(RelayCacheOAuthSessionSchema)` to create a new message.
  */
 export const RelayCacheOAuthSessionSchema: GenMessage<RelayCacheOAuthSession> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 14);
+  messageDesc(file_relay_cache, 16);
 
 /**
  * `app:state:<hmac>`: one App-installation `state`, consumed once.
@@ -629,7 +778,7 @@ export type RelayCacheAppState = Message<"hobo.ci.gh_actions.RelayCacheAppState"
  * Use `create(RelayCacheAppStateSchema)` to create a new message.
  */
 export const RelayCacheAppStateSchema: GenMessage<RelayCacheAppState> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 15);
+  messageDesc(file_relay_cache, 17);
 
 /**
  * `app:installations:<accountId>`. Installations an operator proved they
@@ -660,7 +809,7 @@ export type RelayCacheVerifiedInstallations = Message<"hobo.ci.gh_actions.RelayC
  * Use `create(RelayCacheVerifiedInstallationsSchema)` to create a new message.
  */
 export const RelayCacheVerifiedInstallationsSchema: GenMessage<RelayCacheVerifiedInstallations> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 16);
+  messageDesc(file_relay_cache, 18);
 
 /**
  * `owner:session:<hmac>`: an owner who redeemed the onboarding invitation,
@@ -685,7 +834,7 @@ export type RelayCacheOwnerSession = Message<"hobo.ci.gh_actions.RelayCacheOwner
  * Use `create(RelayCacheOwnerSessionSchema)` to create a new message.
  */
 export const RelayCacheOwnerSessionSchema: GenMessage<RelayCacheOwnerSession> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 17);
+  messageDesc(file_relay_cache, 19);
 
 /**
  * `sbx:proxy-meter:<leaseId>`. What the lease's proxy VM reported it
@@ -727,5 +876,5 @@ export type RelayCacheProxyMeter = Message<"hobo.ci.gh_actions.RelayCacheProxyMe
  * Use `create(RelayCacheProxyMeterSchema)` to create a new message.
  */
 export const RelayCacheProxyMeterSchema: GenMessage<RelayCacheProxyMeter> = /*@__PURE__*/
-  messageDesc(file_relay_cache, 18);
+  messageDesc(file_relay_cache, 20);
 

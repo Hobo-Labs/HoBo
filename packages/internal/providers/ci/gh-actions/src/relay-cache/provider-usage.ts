@@ -64,13 +64,46 @@ function earliestOf(
 	return earliest;
 }
 
-function measureOffer(offer: Offer, measured: ProviderOfferSpend): void {
-	const { coveredThrough, monthSpentMicros } = measured;
-	if (
+function isBehindConfigured(
+	offer: Offer,
+	{ coveredThrough, monthSpentMicros }: ProviderOfferSpend,
+): boolean {
+	return (
 		monthSpentMicros < offer.spentMicros &&
 		monthOf(offer.observedAt) === monthOf(coveredThrough)
-	)
-		return;
+	);
+}
+
+export const NOTHING_REPORTED: ReadonlyMap<string, number> = new Map();
+
+export function reportedThisMonth(
+	account: Account,
+	readings: ReadonlyMap<string, ProviderOfferSpend> | undefined,
+	nowMs: number,
+): ReadonlyMap<string, number> {
+	const month = monthStartMs(nowMs);
+	const reported = new Map<string, number>();
+	for (const offer of account.offers) {
+		const reading = readings?.get(offer.id);
+		if (
+			reading &&
+			Date.parse(reading.coveredThrough) === month &&
+			monthOf(offer.observedAt) <= month &&
+			!isBehindConfigured(offer, reading)
+		)
+			reported.set(offer.id, reading.monthSpentMicros);
+	}
+	const total = [...reported.values()].reduce((sum, value) => sum + value, 0);
+	const isAccountAhead =
+		account.usageObservedAt !== "" &&
+		monthOf(account.usageObservedAt) === month &&
+		account.spentMicros > total;
+	return isAccountAhead ? NOTHING_REPORTED : reported;
+}
+
+function measureOffer(offer: Offer, measured: ProviderOfferSpend): void {
+	const { coveredThrough, monthSpentMicros } = measured;
+	if (isBehindConfigured(offer, measured)) return;
 	offer.spentMicros = monthSpentMicros;
 	if (
 		offer.freeMinutes === 0 &&

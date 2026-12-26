@@ -106,21 +106,46 @@ import {
 	RelayCacheProxyMeterSchema,
 	RelayCacheSandboxEgressSchema,
 } from "../_generated/relay_cache_pb.js";
+import type { PlacementChecks } from "../held-routing.js";
+import {
+	jobMachineNeeds,
+	offerMachine,
+} from "../isolated-worker/job-machine.js";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
+import { enabledLabelOffer } from "../label-offer.js";
 import { githubCiProviders } from "../provider-contracts.js";
+import {
+	type ProviderStandingPort,
+	UNKNOWN_SPEND,
+} from "../provider-routing.js";
 import { shouldAbortIsolatedLease } from "../runner-tiers.js";
 import { compareJournalPositions } from "./event-order.js";
 import {
 	isDeterministicLeaseId,
-	parseRelayJobKey,
 	RELAY_MAX_GENERATION,
 	relayJobKey,
 	relayLeaseId,
 } from "./lease-id.js";
 import {
+	entryLease,
+	type LabelJobObservation,
+	type LaunchFact,
+	labelOfferRefusal,
+	noteLaunch,
+	noteOverduePickups,
+	observedUse,
+	observeLabelJob,
+	offerHealthState,
+	settleLeaseUsage,
+	startTrialIfDue,
+	unhealthyOfferIds,
+} from "./placement-ledger.js";
+import {
 	isPricedOffer,
 	NO_PROVIDER_USAGE,
+	NOTHING_REPORTED,
 	type ProviderUsagePort,
+	reportedThisMonth,
 	withProviderUsage,
 } from "./provider-usage.js";
 import {
@@ -286,6 +311,45 @@ function isIsolatedCiOffer(offer: Offer | undefined): boolean {
 				offer.freeMinutes === 0 &&
 				offer.priceMicrosPerMinute === 0))
 	);
+}
+
+function placementChecksOf(
+	record: RelayCacheInflight,
+	account: Account,
+	job: Pick<Job, "name" | "memoryMb" | "vcpus">,
+	nowMs: number,
+): PlacementChecks {
+	return {
+		machine: jobMachineNeeds(job),
+		machineOf: (offer) => offerMachine(offer, false),
+		unhealthyOfferIds: unhealthyOfferIds(record, account.offers, nowMs),
+	};
+}
+
+export const SANDBOX_LAUNCH_FAILED = "ci.SandboxLaunchFailed";
+
+function launchFact(
+	before: Lease,
+	lease: Lease,
+	type: string,
+	at: string,
+): LaunchFact | undefined {
+	if (lease.provider === "hobo-box-worker" || before.state === lease.state)
+		return undefined;
+	if (lease.state === "dispatching") return "requested";
+	if (lease.state === "claiming") return "started";
+	if (lease.state === "running")
+		return before.state === "claiming" ? undefined : "started";
+	if (
+		lease.state !== "uncertain" ||
+		(before.state !== "dispatching" && before.state !== "dispatched")
+	)
+		return undefined;
+	const isProviderFailure = lease.sandboxPricing
+		? type === SANDBOX_LAUNCH_FAILED
+		: before.state === "dispatched";
+	if (!isProviderFailure) return "withdrawn";
+	return ciQueueDeadlineOpen(lease.queueDeadlineAt, at) ? "failed" : undefined;
 }
 
 /** Validate provider-confirmed terminal usage before using it in accounting. */
@@ -769,7 +833,12 @@ export class RelayCacheStore {
 			0,
 			...record.entries.map((entry) => entry.reservedMinutes),
 		);
-		return relayLeaseTtl({ reservedMinutes: minutes + 60 });
+		return record.usage.length +
+			record.labelHolds.length +
+			record.offerHealthJson.length >
+			0
+			? RELAY_TTL.usage
+			: relayLeaseTtl({ reservedMinutes: minutes + 60 });
 	}
 
 	/** Read-modify-CAS the account's index; `change` returns false for no write. */
@@ -798,15 +867,25 @@ export class RelayCacheStore {
 	private async retireFromIndex(
 		accountId: string,
 		leaseIds: readonly string[],
+		completed: readonly Lease[] = [],
 	): Promise<void> {
 		if (leaseIds.length === 0) return;
 		const gone = new Set(leaseIds);
+		const account = completed.length
+			? (await this.snapshot()).state.configuration?.accounts.find(
+					({ id }) => id === accountId,
+				)
+			: undefined;
 		await this.mutateIndex(accountId, (record) => {
-			const before = record.entries.length;
+			const held = new Set(record.entries.map(({ leaseId }) => leaseId));
+			noteOverduePickups(record, this.nowMs());
 			record.entries = record.entries.filter(
 				(entry) => !gone.has(entry.leaseId),
 			);
-			if (record.entries.length === before) return false;
+			if (record.entries.length === held.size) return false;
+			for (const lease of completed)
+				if (held.has(lease.id) && gone.has(lease.id))
+					settleLeaseUsage(record, lease, account);
 			record.recentTerminal = [
 				...record.recentTerminal.filter((id) => !gone.has(id)),
 				...leaseIds,
@@ -904,10 +983,14 @@ export class RelayCacheStore {
 		ended: readonly EndedEntry[],
 	): Promise<void> {
 		const { plan } = this.options;
+		const completed = ended.flatMap(({ lease }) =>
+			lease?.state === "completed" ? [lease] : [],
+		);
 		if (!plan)
 			return this.retireFromIndex(
 				accountId,
 				ended.map(({ id }) => id),
+				completed,
 			);
 		const finished = await Promise.all(
 			ended.map(async ({ id, lease }) => {
@@ -924,35 +1007,10 @@ export class RelayCacheStore {
 		await this.retireFromIndex(
 			accountId,
 			finished.flat().flatMap(({ id, written }) => (written ? [id] : [])),
+			completed,
 		);
 		for (const { id, written } of finished.flat())
 			if (!written) await this.dropUnwritten(accountId, id);
-	}
-
-	private entryLease(accountId: string, entry: RelayCacheInflightEntry): Lease {
-		const job = parseRelayJobKey(entry.jobKey);
-		return create(LeaseSchema, {
-			id: entry.leaseId,
-			accountId,
-			offerId: entry.offerId,
-			provider: entry.provider,
-			providerAccountId: entry.providerAccountId,
-			runsOn: entry.runsOn,
-			reservedPaidMicros: entry.reservedPaidMicros,
-			reservedFreeMinutes: entry.reservedFreeMinutes,
-			reservedMinutes: entry.reservedMinutes,
-			sandboxReservedAllowance: entry.sandboxReservedAllowanceJson
-				? decodeRecord(
-						SandboxAllowanceSchema,
-						entry.sandboxReservedAllowanceJson,
-					)
-				: undefined,
-			state: "reserved",
-			repositoryId: job.repositoryId,
-			jobId: job.jobId,
-			runAttempt: job.runAttempt,
-			createdAt: entry.createdAt,
-		});
 	}
 
 	private indexEntry(lease: Lease): RelayCacheInflightEntry {
@@ -1116,6 +1174,90 @@ export class RelayCacheStore {
 	async accountLeases(accountId: string): Promise<Lease[]> {
 		return this.inflight([accountId], true);
 	}
+
+	async placementLeases(
+		accountId: string,
+		heldBefore?: string,
+	): Promise<Lease[]> {
+		return (
+			await this.routingView(await this.snapshot(), accountId, heldBefore)
+		).leases;
+	}
+
+	async placementChecks(
+		accountId: string,
+		job: Pick<Job, "name" | "memoryMb" | "vcpus">,
+	): Promise<PlacementChecks> {
+		const snapshot = await this.snapshot();
+		const account = snapshot.state.configuration?.accounts.find(
+			({ id }) => id === accountId,
+		);
+		const record = (await this.readIndexes([accountId])).get(accountId)?.record;
+		if (!account || !record) return {};
+		const nowMs = this.nowMs();
+		noteOverduePickups(record, nowMs);
+		return placementChecksOf(record, account, job, nowMs);
+	}
+
+	async observeLabelJob(
+		job: LabelJobObservation,
+		at: string,
+		expectedRevision?: number,
+	): Promise<void> {
+		const snapshot = await this.checkRevision(expectedRevision);
+		const account = snapshot.state.configuration?.accounts.find(
+			({ id }) => id === job.accountId,
+		);
+		if (!account) return;
+		const effective = this.effective(
+			snapshot,
+			await this.measured(snapshot, account),
+		);
+		await this.mutateIndex(job.accountId, (record) =>
+			observeLabelJob(record, effective, job, at),
+		);
+	}
+
+	readonly providerStanding: ProviderStandingPort = {
+		standing: async (accountId) => {
+			const snapshot = await this.snapshot();
+			const configured = snapshot.state.configuration?.accounts.find(
+				({ id }) => id === accountId,
+			);
+			if (!configured) return () => undefined;
+			const [{ leases, own }, account] = await Promise.all([
+				this.routingView(snapshot, accountId),
+				this.measured(snapshot, configured).then((measured) =>
+					this.effective(snapshot, measured),
+				),
+			]);
+			const nowMs = this.nowMs();
+			noteOverduePickups(own.record, nowMs);
+			return (provider, runsOn) => {
+				const offer = enabledLabelOffer(account.offers, provider, runsOn);
+				return (
+					(offer &&
+						(own.record.holdsKnown
+							? labelOfferRefusal(account, offer, leases, nowMs)
+							: UNKNOWN_SPEND)) ??
+					(offerHealthState(own.record, { provider, runsOn }, nowMs) ===
+					"unhealthy"
+						? {
+								reason: "provider_unhealthy",
+								detail: "it has stopped starting jobs",
+							}
+						: undefined)
+				);
+			};
+		},
+		chosen: async (accountId, provider, runsOn) => {
+			await this.mutateIndex(accountId, (record) => {
+				const nowMs = this.nowMs();
+				const overdue = noteOverduePickups(record, nowMs);
+				return startTrialIfDue(record, { provider, runsOn }, nowMs) || overdue;
+			});
+		},
+	};
 
 	/** In-flight leases and the recently ended ones each index remembers. Not a history. */
 	async all(): Promise<Lease[]> {
@@ -1376,13 +1518,48 @@ export class RelayCacheStore {
 	// -------------------------------------------------------------------------
 
 	/** Every account's in-flight holds as leases routing can count; the reserving account's index too. */
-	private async routingView(snapshot: RelayConfigSnapshot, accountId: string) {
+	private async reportedSinceMonthStart(
+		snapshot: RelayConfigSnapshot,
+	): Promise<ReadonlyMap<string, ReadonlyMap<string, number>>> {
+		const nowMs = this.nowMs();
+		return new Map(
+			await Promise.all(
+				(snapshot.state.configuration?.accounts ?? []).map(
+					async (account) =>
+						[
+							account.id,
+							reportedThisMonth(
+								account,
+								await this.usage.observed(account).catch(() => undefined),
+								nowMs,
+							),
+						] as const,
+				),
+			),
+		);
+	}
+
+	private async routingView(
+		snapshot: RelayConfigSnapshot,
+		accountId: string,
+		heldBefore?: string,
+	) {
 		const ids = [...new Set([...this.accountIds(snapshot), accountId])];
-		const indexes = await this.readIndexes(ids);
+		const [indexes, reportedMicros] = await Promise.all([
+			this.readIndexes(ids),
+			this.reportedSinceMonthStart(snapshot),
+		]);
 		const leases: Lease[] = [];
-		for (const [id, { record }] of indexes)
-			for (const entry of record.entries)
-				leases.push(this.entryLease(id, entry));
+		for (const [id, { record }] of indexes) {
+			for (const entry of record.entries) leases.push(entryLease(id, entry));
+			leases.push(
+				...observedUse(record, {
+					nowMs: this.nowMs(),
+					reportedMicros: reportedMicros.get(id) ?? NOTHING_REPORTED,
+					...(heldBefore === undefined ? undefined : { heldBefore }),
+				}),
+			);
+		}
 		const own = indexes.get(accountId) ?? {
 			record: create(RelayCacheInflightSchema, {
 				accountId,
@@ -1663,6 +1840,9 @@ export class RelayCacheStore {
 						: "it has no workflow to run this job",
 				};
 			};
+			const next = clone(RelayCacheInflightSchema, own.record);
+			const nowMs = Date.parse(input.at);
+			const overdue = noteOverduePickups(next, nowMs);
 			const selected = route(
 				{
 					...effective,
@@ -1682,9 +1862,16 @@ export class RelayCacheStore {
 					attempt: job.runAttempt + input.generation,
 					queueDurationMs: input.queueDurationMs,
 					switchedOff,
+					...placementChecksOf(next, effective, job, nowMs),
 				},
 			);
-			if (!selected) return undefined;
+			if (!selected) {
+				if (overdue)
+					await this.mutateIndex(effective.id, (record) =>
+						noteOverduePickups(record, nowMs),
+					);
+				return undefined;
+			}
 			const lease = create(LeaseSchema, {
 				id: input.id,
 				budgetAdmissionAttempt: input.generation + 1,
@@ -1721,7 +1908,7 @@ export class RelayCacheStore {
 			});
 			const reserved = { lease, passedOver: selected.passedOver };
 			if (existing && !this.options.plan) return reserved;
-			const next = clone(RelayCacheInflightSchema, own.record);
+			startTrialIfDue(next, selected.offer, nowMs);
 			next.entries = next.entries.filter((entry) => entry.leaseId !== input.id);
 			next.entries.push(this.indexEntry(lease));
 			const written = await this.write(
@@ -1832,9 +2019,32 @@ export class RelayCacheStore {
 		if (!result) return undefined;
 		const { lease, before } = result;
 		await this.emitLease(lease, type, at, before.state);
+		await this.recordLaunch(before, lease, type, at);
 		if (TERMINAL.has(lease.state) && !TERMINAL.has(before.state))
 			await this.retireEnded(lease.accountId, [{ id: lease.id, lease }]);
 		return lease;
+	}
+
+	private async recordLaunch(
+		before: Lease,
+		lease: Lease,
+		type: string,
+		at: string,
+	): Promise<void> {
+		const fact = launchFact(before, lease, type, at);
+		if (!fact) return;
+		try {
+			await this.mutateIndex(lease.accountId, (record) => {
+				const entry = record.entries.find(
+					({ leaseId }) => leaseId === lease.id,
+				);
+				return entry ? noteLaunch(record, entry, fact, at) : false;
+			});
+		} catch {
+			this.options.onDiagnostic?.("hobo_ci_relay_launch_unrecorded", {
+				accountId: lease.accountId,
+			});
+		}
 	}
 
 	private async authorizeHeldEffect(
@@ -1872,7 +2082,11 @@ export class RelayCacheStore {
 			lease.reservedMinutes < effective.startupMinutes
 		)
 			return false;
-		const { leases } = await this.routingView(snapshot, lease.accountId);
+		const { leases } = await this.routingView(
+			snapshot,
+			lease.accountId,
+			lease.createdAt,
+		);
 		// Queue time is a budget-policy measurement only; such accounts are refused here.
 		const job = ciBudgetPolicy(effective)
 			? await this.readJob(relayJobKey(lease))

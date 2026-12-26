@@ -152,37 +152,47 @@ it("readmits a reserved free host when refreshed evidence has no remaining balan
 	expect(h.store.get(lease.id)?.state).toBe("cancelled");
 	expect(h.store.pendingJobs()).toHaveLength(1);
 });
-it("requeues an unlaunched reservation when a cheaper host becomes eligible", async () => {
-	const h = setup();
-	const account = h.configuration.accounts[0];
-	const expensive = account?.offers[0];
-	if (!account || !expensive) throw new Error("missing offer");
-	expensive.freeMinutes = 0;
-	const original = await reserve(h);
-	const cheaper = clone(OfferSchema, expensive);
-	cheaper.id = "github-cheaper";
-	cheaper.provider = "github";
-	cheaper.providerAccountId = "github-account";
-	cheaper.runsOn = "ubuntu-24.04";
-	cheaper.priceMicrosPerMinute = 1000;
-	account.offers.push(cheaper);
-	persist(h);
+it.each([true, false])(
+	"requeues an unlaunched reservation when a cheaper host becomes eligible, unless it is unhealthy (%s)",
+	async (healthy) => {
+		const h = setup();
+		h.relay.options.store.placementChecks = async () => ({
+			unhealthyOfferIds: new Set(healthy ? [] : ["github-cheaper"]),
+		});
+		const account = h.configuration.accounts[0];
+		const expensive = account?.offers[0];
+		if (!account || !expensive) throw new Error("missing offer");
+		expensive.freeMinutes = 0;
+		const original = await reserve(h);
+		const cheaper = clone(OfferSchema, expensive);
+		cheaper.id = "github-cheaper";
+		cheaper.provider = "github";
+		cheaper.providerAccountId = "github-account";
+		cheaper.runsOn = "ubuntu-24.04";
+		cheaper.priceMicrosPerMinute = 1000;
+		account.offers.push(cheaper);
+		persist(h);
 
-	await h.relay.dispatchPending();
-	expect(h.api.dispatches).toBe(0);
-	expect(h.store.get(original.id)?.state).toBe("cancelled");
-	expect(h.store.pendingJobs().map((entry) => entry.id)).toEqual([1]);
+		await h.relay.dispatchPending();
+		if (!healthy) {
+			expect(h.store.get(original.id)?.state).not.toBe("cancelled");
+			return;
+		}
+		expect(h.api.dispatches).toBe(0);
+		expect(h.store.get(original.id)?.state).toBe("cancelled");
+		expect(h.store.pendingJobs().map((entry) => entry.id)).toEqual([1]);
 
-	h.api.strictLeaseId = false;
-	h.api.hostLabel = cheaper.runsOn;
-	await h.relay.dispatchPending();
-	const replacement = h.store.all().find((entry) => entry.id !== original.id);
-	expect(replacement).toMatchObject({
-		offerId: cheaper.id,
-		state: "dispatched",
-	});
-	expect(h.api.dispatches).toBe(1);
-});
+		h.api.strictLeaseId = false;
+		h.api.hostLabel = cheaper.runsOn;
+		await h.relay.dispatchPending();
+		const replacement = h.store.all().find((entry) => entry.id !== original.id);
+		expect(replacement).toMatchObject({
+			offerId: cheaper.id,
+			state: "dispatched",
+		});
+		expect(h.api.dispatches).toBe(1);
+	},
+);
 it("keeps the existing reservation when the new host costs the same", async () => {
 	const h = setup();
 	const account = h.configuration.accounts[0];

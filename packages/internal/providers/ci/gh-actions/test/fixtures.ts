@@ -174,6 +174,7 @@ export class ContractApi implements GithubAppTransport {
 	hostLabel = "blacksmith-2vcpu-ubuntu-2404";
 	dispatchLabel?: string;
 	violations: string[] = [];
+	projectFile: string | undefined;
 	private equal(actual: string, expected: string): void {
 		if (actual !== expected) {
 			this.violations.push(`expected ${expected}; received ${actual}`);
@@ -191,6 +192,13 @@ export class ContractApi implements GithubAppTransport {
 		body?: string,
 	): Promise<Response> {
 		this.equal(String(installation), "10");
+		if (method === "GET" && path === "/repos/org/repo/contents/.hobo/ci.json")
+			return this.projectFile === undefined
+				? Response.json({ message: "Not Found" }, { status: 404 })
+				: Response.json({
+						encoding: "base64",
+						content: Buffer.from(this.projectFile).toString("base64"),
+					});
 		if (method === "GET" && path === "/repos/org/repo/actions/runs/11")
 			return Response.json(this.original);
 		if (method === "GET" && path === "/repos/org/repo/actions/runs/22/jobs")

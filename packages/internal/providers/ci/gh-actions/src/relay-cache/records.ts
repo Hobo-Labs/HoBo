@@ -92,6 +92,7 @@ export const RELAY_TTL = Object.freeze({
 	verifiedInstallations: ttl(RELAY_VERIFIED_INSTALLATION_TTL_MS),
 	workerHealth: ttl(RELAY_WORKER_HEALTH_TTL_MS),
 	providerSpend: ttl(RELAY_PROVIDER_SPEND_TTL_MS),
+	usage: ttl(EPHEMERAL_STATE_MAX_TTL_MS),
 	revokedSessionFamily: ttl(RELAY_REVOKED_SESSION_FAMILY_TTL_MS),
 	ownerSignOutLock: ttl(RELAY_OWNER_SIGN_OUT_LOCK_TTL_MS),
 });

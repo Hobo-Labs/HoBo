@@ -1874,8 +1874,9 @@ launch checks can then count recently finished leases twice, which reads high.
 A failed read keeps the configured spend and reports
 `hobo_ci_relay_provider_usage_unavailable`. `configuration()` and lease
 rebuild read the configuration as written: rebuild needs when a price was
-observed, and webhook intake needs no spend. Finished
-leases add nothing to admission. `NO_PROVIDER_USAGE`, the default, measures
+observed, and webhook intake needs no spend. A finished lease on
+a per-minute offer stays on its offer's allowance and budget until the month
+ends or a reading covers it. `NO_PROVIDER_USAGE`, the default, measures
 nothing. An index the cache lost comes back with `holdsKnown: false`, and priced offers
 (a per-minute price, a dated commercial rate that is not free, or any Sandbox offer) stay paused until the rebuild pass
 calls `markHoldsKnown`. Each provider entitlement belongs to one configured
@@ -1887,6 +1888,48 @@ that account's admission while the liability is unresolved. Sandbox discovery
 identifies the Vercel billing team. Recovery reserves the full Sandbox charge
 when the matching rate card covers the job, including its proxy VM.
 Broker budget-policy accounts require the shared financial authority.
+
+**Work that skipped the relay.** A job can choose a provider by its own label.
+The relay never placed it, but it uses the same slots and money. When a
+connected repository's `workflow_job` delivery names the label of one of the
+account's `gh-actions` offers, `observeLabelJob` holds a slot and the longest
+allowed runtime until the job completes, then keeps what it used for the month.
+Nothing is refused: the job is already running, so a hold can go over the cap,
+and the next placement sees it. A delivery GitHub repeats counts once. A hold
+whose completion never arrives ends after a day. The rebuild pass restores holds
+for running jobs. Jobs on GitHub's standard runners in a public repository take
+a slot and cost nothing; its larger runners are charged there too. Usage from the last day always counts on top of the
+provider's own bill, which can lag that far; older usage counts only as far as
+it exceeds the bill. That can count a prompt bill twice for a day, never too
+little. A lease already placed is only weighed against work
+that was there before it.
+
+**Provider health.** For every rented runner label, a launched host that never
+started and a label job nobody picked up within 10 minutes each count as a miss.
+A failed call to GitHub or a launch the relay stopped is not one, and a miss is taken back when a late delivery
+shows the job had started. Three misses in 30 minutes stop new placements there while another offer can take the job. After a backoff
+of 10 minutes, doubling up to an hour, one job is sent as a trial, and a job that
+starts clears the record. The 10 minutes start when the relay first sees the job
+queued, so time spent waiting for a deployment approval is not a miss.
+
+**Asking for a provider's label.** `POST /ci/providers/route` answers from the
+same records. It skips a provider that is unhealthy, and one whose matching
+enabled offer has no free slot, no budget left or no confirmed price; while the
+holds are unknown it skips every provider with such an offer. A provider without
+an offer has no cap here. Only an unhealthy provider is used when nothing else
+fits. Budget policies are judged at their strictest, as for a first attempt that
+has not waited, because the route does not know the job's history. The answer
+holds nothing itself: the job counts once GitHub delivers its
+`workflow_job` event, so jobs that ask in the same moment can pass a cap
+together. `vcpus` and `memory-gb` (`HOBO_VCPUS` and `HOBO_MEMORY_GB` in the
+generated workflow) rule out labels known to be smaller.
+
+**Machine size.** Admission passes over a machine that is too small. Memory
+comes from the job's class (`memory-classes.ts`). The CPU count is
+`runnerOrder.autoSizeVcpus` in `.hobo/ci.json` on the default branch, when it is
+set. A runner label whose size is not in the catalog stays eligible, and so do
+the owner's own box and Sandbox hosts, which are sized by their own settings. A
+GitHub label counts as the private-repository machine.
 
 **Sandbox proxy token.** Derived, not stored: 16 bytes of lease id then the
 first 16 bytes of HMAC-SHA256 of the lease id under `proxyTokenKey`
@@ -1933,7 +1976,7 @@ the port's 30-day cap.
 |---|---|---|---|
 | `lease:<leaseId>` | `RelayCacheLease` (lease as `hobo.ci.Lease` JSON, job key, generation, latest intent per kind, rebuild evidence) | Active: max(24 h, reserved minutes + proxy VM time) + 1 h, refreshed per transition. Ended: 24 h | `reserve` (putIfAbsent), every transition (CAS), rebuild |
 | `job:<repositoryId>:<jobId>:<runAttempt>` | `RelayCacheJob`: state (`pending`, `taken`, `idle`, `terminal`), generation, current lease id, pending job JSON, first-seen time, queue deadline, assignment fence | Terminal: 24 h. Taken: its lease's TTL. Otherwise 25 h | `queue`, `reserve`, `observe`, `expireQueued`, `withdrawQueuedJob`, `clearAssignedJob`, rebuild |
-| `inflight:<accountId>` | `RelayCacheInflight`: in-flight entries (offer, provider account, holds, allowance), the last 50 ended lease ids, `holdsKnown` | The longest entry's lease TTL | Admission, retirement, pruning, `markHoldsKnown` |
+| `inflight:<accountId>` | `RelayCacheInflight`: in-flight entries (offer, provider account, holds, allowance), the last 50 ended lease ids, `holdsKnown`, label work, this month's finished usage per offer, provider health | The longest entry's lease TTL; 30 days while it holds label work, usage or health | Admission, retirement, pruning, `markHoldsKnown`, `workflow_job` deliveries for other labels |
 | `pending` | `RelayCachePending`: job keys waiting for capacity, oldest first, at most 2000 | 25 h, refreshed | `queue` adds; `pendingJobs` prunes keys whose record left `pending`, by compare-and-set on the set it read |
 | `delivery:<deliveryId>` | `RelayCacheDelivery`: fingerprint, received time, ignored | 24 h | `acceptWebhook`, `acceptIgnoredWebhook` |
 | `delivery-body:<installationId>:<sha256>` | delivery id | 24 h | Same: a signed body under a new id is a replay |
