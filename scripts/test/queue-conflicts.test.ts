@@ -28,6 +28,7 @@ const thresholds: Thresholds = {
 	maxRunlessEntryMinutes: 10,
 	maxQueueStallMinutes: 30,
 	maxHealthReportAgeHours: 48,
+	maxRunnerWaitMinutes: 8,
 };
 
 const at = (clock: string) => `2026-12-23T${clock}:00Z`;

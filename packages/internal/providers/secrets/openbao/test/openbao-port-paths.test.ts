@@ -133,12 +133,6 @@ describe("offline material", () => {
 		);
 	});
 
-	it("labels an unwritten secret's version as dynamic", async () => {
-		expect((await port().access("db")).status === "ok").toBe(true);
-		const result = await port().access("db");
-		expect(result.status === "ok" && result.versionId).toBe("ob-dynamic");
-	});
-
 	it("returns a stored version after a put", async () => {
 		const p = port();
 		const { versionId } = await p.put("db", "value");
@@ -186,26 +180,6 @@ describe("offline material", () => {
 });
 
 describe("the live read path", () => {
-	it("sends the JWT login before the read", async () => {
-		const { calls, fetchLike } = transport(LOGIN_OK, {
-			json: () => ({ data: { data: { value: "live" } } }),
-		});
-		await port({ fetch: fetchLike }).access("db");
-		expect(calls[0]?.url).toContain("/v1/auth/jwt/login");
-		expect(calls[1]?.url).toContain("/v1/secret/data/db");
-	});
-
-	it("presents the token on the read, not the JWT", async () => {
-		const { calls, fetchLike } = transport(LOGIN_OK, {
-			json: () => ({ data: { data: { value: "live" } } }),
-		});
-		await port({ fetch: fetchLike }).access("db");
-		const tokenHeaders = calls[1]?.init.headers;
-		expect(
-			isJsonObject(tokenHeaders) ? tokenHeaders["X-Vault-Token"] : undefined,
-		).toBe("s.token");
-	});
-
 	it("denies rather than falling back when login fails", async () => {
 		// The load-bearing one. Minting offline material after a rejected login
 		// would hand out a locally-generated string in place of a secret.

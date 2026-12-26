@@ -34,7 +34,8 @@ import {
 	onlyBackupCommand,
 } from "./backup-vault.mts";
 import { availableBytes } from "./host.mts";
-import { nodPort } from "./ingress.mts";
+import { askNod } from "./ingress.mts";
+import { approvedOrigin } from "./public-address.mts";
 import {
 	type Asset,
 	nodRelease,
@@ -70,11 +71,15 @@ export interface RestoreOptions {
 	readonly say?: (line: string) => void;
 }
 
-export const requestSession = (token: string) =>
-	fetch(`http://127.0.0.1:${nodPort}/api/session`, {
+export const requestSession = async (
+	token: string,
+	home: string,
+	projectDir: string,
+) =>
+	askNod("/api/session", {
+		origin: await approvedOrigin(home, projectDir),
 		headers: { authorization: `Bearer ${token}` },
-		redirect: "manual",
-		signal: AbortSignal.timeout(10_000),
+		waitMs: 10_000,
 	}).then(({ status }) => status);
 
 async function archiveReader(
@@ -155,7 +160,6 @@ export async function restoreNod(options: RestoreOptions) {
 		release = nodRelease,
 		say = console.log,
 		signal,
-		signIn = requestSession,
 		sourceStoppedAtMs,
 	} = options;
 	const startedAtMs = now();
@@ -163,6 +167,9 @@ export async function restoreNod(options: RestoreOptions) {
 		throw new Error("--source-stopped is in the future.");
 	const home = await realpath(options.home);
 	const host = options.host ?? backupHost(home);
+	const signIn =
+		options.signIn ??
+		((token: string) => requestSession(token, home, projectDir));
 	const read = await archiveReader(archive, home, signal);
 	const { keyRef } = await readBackupKeyReference(read());
 	const maintenance = await openMaintenance({ projectDir, hoboHome: home });

@@ -1,6 +1,8 @@
 # Contracts
 
-`@hobo/fleet-core` is scaffolded by the fleet contract commit.
-`placeholder.pact.json` holds no interactions yet; it exists so the package's
-contract folder is present from the first commit. The lanes that build this
-package add one pact per service boundary it crosses (for the authority, its HTTP API) and replay each from both sides in `test/`.
+`fleet-authority.pact.json` holds the requests the authority client makes of the
+authority's HTTP API. `test/client/client.pact.test.ts` replays it from the client
+side, and `@hobo/fleet-authority` from the server side.
+
+`ephemeral-assignment-replica.pact.json` holds what the cache replica of an
+assignment exchanges. The suites under `test/assignment/` replay it.
