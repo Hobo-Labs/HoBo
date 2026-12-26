@@ -29,10 +29,16 @@ package console
 	equals!: #Text
 }
 
+#ConsoleMarketplace: {
+	registry!: #HttpsOrigin | =~"^http://(localhost|127\\.0\\.0\\.1):[1-9][0-9]{0,4}$"
+	trust!:    #Text
+}
+
 #ConsoleConfig: {
-	v!:      1
-	origin!: #HttpsOrigin | =~"^http://localhost:[1-9][0-9]{0,4}$"
-	signIn!: [#ConsoleProvider, ...#ConsoleProvider]
-	people?: [...#ConsolePerson]
-	claims?: [...#ConsoleClaim]
+	v!:           1
+	origin!:      #HttpsOrigin | =~"^http://localhost:[1-9][0-9]{0,4}$"
+	signIn!:      [#ConsoleProvider, ...#ConsoleProvider]
+	people?:      [...#ConsolePerson]
+	claims?:      [...#ConsoleClaim]
+	marketplace?: #ConsoleMarketplace
 }

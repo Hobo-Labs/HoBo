@@ -23,10 +23,16 @@ message ConsoleClaim {
   string issuer = 4;
 }
 
+message ConsoleMarketplace {
+  string registry = 1;
+  string trust = 2;
+}
+
 message ConsoleConfig {
   uint32 v = 1;
   string origin = 2;
   repeated ConsoleProvider sign_in = 3;
   repeated ConsolePerson people = 4;
   repeated ConsoleClaim claims = 5;
+  optional ConsoleMarketplace marketplace = 6;
 }
