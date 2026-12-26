@@ -43,6 +43,7 @@ function projectFiles(hoboHome: string, id: string) {
 		lock: file("sqlite"),
 		rotation: file("rotation"),
 		restoring: file("restoring"),
+		removing: file("removing"),
 		copy: file("copy"),
 	};
 }
@@ -51,7 +52,8 @@ export function ownerEntryPrefix(id: string) {
 	return `HOBO_${id.slice(0, 16).toUpperCase()}_`;
 }
 
-const activeCopy = (prefix: string) => `${prefix}ACTIVE_COPY`;
+export const activeCopyName = "ACTIVE_COPY";
+const activeCopy = (prefix: string) => `${prefix}${activeCopyName}`;
 const copyPattern = /^(HOBO_[0-9A-F]{16}_)\.[0-9a-f-]{36}$/u;
 
 function copyRoot(copy: string, entry: string) {
@@ -82,7 +84,18 @@ async function writeSynced(path: string, content: string) {
 export const hasUnfinishedRestore = (hoboHome: string, id: string) =>
 	existsSync(projectFiles(hoboHome, id).restoring);
 
-export function refuseUnfinishedRestore(hoboHome: string, id: string) {
+export const clearUnfinishedRestore = (hoboHome: string, id: string) =>
+	rm(projectFiles(hoboHome, id).restoring, { force: true });
+
+export const markDataRemoval = (hoboHome: string, id: string) =>
+	writeSynced(projectFiles(hoboHome, id).removing, "");
+
+export const clearDataRemoval = (hoboHome: string, id: string) =>
+	rm(projectFiles(hoboHome, id).removing, { force: true });
+
+export function refuseIncompleteData(hoboHome: string, id: string) {
+	if (existsSync(projectFiles(hoboHome, id).removing))
+		throw new LocalCredentialRefusal("removal_unfinished", []);
 	if (hasUnfinishedRestore(hoboHome, id))
 		throw new LocalCredentialRefusal("restore_unfinished", []);
 }
@@ -195,6 +208,7 @@ export async function restoreLocalContainers<T>(
 		if (prefix !== root) await write(activeCopy(prefix), copy);
 		await write(activeCopy(root), copy);
 		await clearSetupRecord(project.hoboHome, id);
+		await clearDataRemoval(project.hoboHome, id);
 		await rm(files.restoring);
 		return loaded;
 	} finally {

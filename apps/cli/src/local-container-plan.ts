@@ -162,6 +162,7 @@ export async function readContainerApproval(
 	return { approval, id, digest, projectName };
 }
 type Compose = z.infer<typeof composeSchema>;
+const publicOriginVariable = "${HOBO_PUBLIC_ORIGIN}";
 
 export function publishedPort(plan: Compose) {
 	const [binding] = Object.values(plan.services).flatMap(
@@ -183,7 +184,22 @@ export async function readApprovedCompose(
 			Object.hasOwn(plan.volumes, key),
 		),
 	);
+	resolvePublicOrigin(plan, approval.publicOrigin);
 	return plan;
+}
+
+function resolvePublicOrigin(plan: Compose, approved: string | undefined) {
+	let used = false;
+	for (const { environment = {} } of Object.values(plan.services))
+		for (const [name, value] of Object.entries(environment)) {
+			if (!value.includes(publicOriginVariable)) continue;
+			used = true;
+			environment[name] = value.replaceAll(
+				publicOriginVariable,
+				approved ?? `http://127.0.0.1:${publishedPort(plan)}`,
+			);
+		}
+	requireMatch(used || approved === undefined);
 }
 
 async function authorizeBindings(
