@@ -17,6 +17,8 @@ import {
 	InfisicalError,
 	type InfisicalLayoutLookup,
 	type InfisicalOidcTrust,
+	type OwnedIdentity,
+	recordedIdentity,
 } from "@hobo/secrets-infisical";
 import { SecretStoreBindingSchema } from "./_generated/claim_adapter_pb.js";
 import {
@@ -493,7 +495,7 @@ export async function verifySelfHostedInfisicalClaim(
 	});
 	try {
 		if ((await admin.probeToken(identityId)) === "valid")
-			await admin.deleteIdentity(identityId);
+			await admin.deleteIdentity(recordedIdentity(identityId));
 		if ((await admin.probeToken(identityId)) !== "revoked")
 			return { verified: false, evidenceRef: "bootstrap-token-still-valid" };
 	} catch (error) {
@@ -567,7 +569,7 @@ export async function attachInfisicalCloud(input: {
 export async function updateDeployIdentityTrust(input: {
 	readonly siteUrl: string;
 	readonly ownerAccessToken: string;
-	readonly deployIdentityId: string;
+	readonly deployIdentityId: OwnedIdentity;
 	readonly trust: InfisicalOidcTrust;
 	readonly fetch?: typeof fetch;
 }): Promise<void> {
