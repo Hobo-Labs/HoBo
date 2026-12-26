@@ -495,9 +495,10 @@ state: ("configured" | "not-configured" | "config-service-denied" | "config-serv
 writable?: boolean
 }
 export interface RelayMcpSetupResult {
-outcome: ("written" | "declined" | "cancelled" | "nothing-to-provide" | "nothing-valid" | "form-unavailable" | "store-not-writable" | "writer-refused" | "store-unavailable")
+outcome: ("written" | "declined" | "cancelled" | "nothing-to-provide" | "nothing-valid" | "form-unavailable" | "store-not-writable" | "writer-refused" | "ownership-unproven" | "store-unavailable")
 refused?: RelayMcpSetupEntry[]
 remaining?: RelayMcpSetupEntry[]
+remedy?: string
 written?: RelayMcpSetupEntry[]
 }
 export interface RunnerRoutingPool {
