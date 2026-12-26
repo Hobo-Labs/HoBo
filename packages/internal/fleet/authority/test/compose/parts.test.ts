@@ -27,11 +27,7 @@ import {
 	parsePrincipal,
 } from "../../src/identity/accounts.js";
 import { createPolicyDecisionRecorder } from "../../src/identity/decisions.js";
-import {
-	combineDirectories,
-	createClaimPrincipalDirectory,
-	createStaticPrincipalDirectory,
-} from "../../src/identity/directory.js";
+import { createPrincipalDirectory } from "../../src/identity/directory.js";
 import { createTagPolicyEngine } from "../../src/identity/policy.js";
 import { createHarness } from "../support/harness.js";
 
@@ -115,19 +111,20 @@ describe("the tag policy engine", () => {
 
 describe("principals and accounts", () => {
 	it("maps static entries, aliases and claim rules, merged per tenant", async () => {
-		const directory = combineDirectories([
-			createStaticPrincipalDirectory([
+		const directory = createPrincipalDirectory({
+			entries: [
 				{
 					principal: "user:github.com/octo",
 					tenant: "acme",
 					tags: ["auditor"],
 					aliases: ["user:login.example/octo@example.com"],
 				},
-			]),
-			createClaimPrincipalDirectory([
+			],
+			rules: [
 				{ tenant: "acme", claim: "org", equals: "acme", tags: ["fleet-admin"] },
-			]),
-		]);
+				{ tenant: "acme", claim: "org", equals: "hobo", tags: ["builder"] },
+			],
+		});
 		expect(
 			await directory.tenantsOf(
 				{ kind: "user", id: "github.com/octo" },
@@ -136,7 +133,7 @@ describe("principals and accounts", () => {
 		).toEqual([
 			{
 				tenant: "acme",
-				tags: ["auditor", "fleet-admin"],
+				tags: ["auditor", "builder", "fleet-admin"],
 				aliases: ["user:login.example/octo@example.com"],
 			},
 		]);

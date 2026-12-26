@@ -338,6 +338,7 @@ describe("one accepted offer for a dedicated server", () => {
 			status: "unavailable",
 			code: "HOBO_OFFER_RECIPE_UNAVAILABLE",
 			message: expect.stringContaining("not proven it on a live account"),
+			data: { unavailableReasons: [{ code: "CONFORMANCE_FAILED" }] },
 		});
 	});
 

@@ -52,7 +52,8 @@ Each part has its own README next to its code.
   records are `@hobo/fleet-core`'s. Parse, don't validate: settings and every record
   read from the bus are parsed derived types (`@hobo/fleet-core` ids and verified
   envelopes); nothing unparsed leaves an adapter.
-- **PACT:** `contracts/` (a placeholder until the callout and bus pacts land).
+- **PACT:** `test/contracts/callout.pact.test.ts`, what
+  `nats-server` gets from the auth callout.
 - **Conformance:** the bus passes `runBusConformance` and the journal store
   `runJournalConformance` from `@hobo/fleet-core/testing`; the journal harness
   takes its event-store types from the `@hobo/testing-conformance` export.

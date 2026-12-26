@@ -1,25 +1,75 @@
 {
-	"consumer": { "name": "hobo-composition-root" },
-	"provider": { "name": "runtime-wasm-host" },
+	"consumer": {
+		"name": "hobo-composition-root"
+	},
+	"provider": {
+		"name": "runtime-wasm-host"
+	},
 	"interactions": [
 		{
 			"description": "ensure wasm toolchain under HOBO_HOME",
 			"request": {
 				"method": "POST",
-				"path": "/runtime-host/ensure",
-				"body": { "kind": "wasm", "hoboHome": "/tmp/hobo-home" }
+				"path": "/runtime-host/ensure"
 			},
 			"response": {
 				"status": 200,
 				"body": {
 					"kind": "wasm",
-					"ready": true,
-					"isolateBoundary": "wasmtime_process"
+					"ready": true
+				}
+			}
+		},
+		{
+			"description": "serving private components reports the wasmtime process boundary",
+			"request": {
+				"method": "POST",
+				"path": "/runtime-host/serve-private",
+				"body": {
+					"wasmDependencies": [],
+					"privateComponents": []
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"kind": "wasm",
+					"isolation": {
+						"isolateBoundary": "wasmtime_process",
+						"privateSandboxes": 0,
+						"details": {
+							"dependencyCount": 0
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "a wasm dependency whose source is missing is refused before anything boots",
+			"request": {
+				"method": "POST",
+				"path": "/runtime-host/serve-private",
+				"body": {
+					"wasmDependencies": [
+						{
+							"resourceName": "cache",
+							"source": "/opt/wasm/cache.wasm"
+						}
+					],
+					"privateComponents": []
+				}
+			},
+			"response": {
+				"status": 422,
+				"body": {
+					"message": "wasm dependency 'cache' source not found: /opt/wasm/cache.wasm"
 				}
 			}
 		}
 	],
 	"metadata": {
-		"pactSpecification": { "version": "3.0.0" }
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
 	}
 }
