@@ -634,6 +634,33 @@ Changes are events on `organizations:<tenant>`, appended against the sequence th
 
 With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` as `personalData` so that erasing a person also covers the memberships that somebody else recorded. An erased owner no longer counts as an owner, and an erased person cannot be added again (`person-erased`). Hand the organization to another owner before you erase its only one: nobody can administer it afterwards. Its projects can be placed elsewhere once none of its members is left.
 
+## Projects
+
+`@hobo/control-plane/projects` keeps the name, description, deletion protection, archive state and deletion of each project in a workspace. A project's ID is its deployment ID. `openProjectHost({ store, newId, deployments, report }).as(member)` acts for one signed-in person, under the organization roles above.
+
+| Role | Read | Create, change settings, archive, restore | Delete |
+| ---- | ---- | ---- | ---- |
+| `owner` | yes | yes | yes |
+| `operator` | yes | yes | no |
+| `viewer` | yes | no | no |
+
+A project that somebody only placed in a workspace has its ID as its name until it is renamed. Archiving does not stop a deployment. An archived project must be restored before its settings change, and it can be deleted.
+
+`remove` records the request, returns, and runs the teardown that the host supplies through `deployments`. The person must also hold the deployment. `deletion.status` then says where it stands:
+
+| Status | Meaning |
+| ---- | ---- |
+| `pending` | This host is running the teardown. Other changes are refused with `deletion-running`. |
+| `interrupted` | The request is recorded, but this host is not running it, for example after a restart. Calling `remove` again continues it, and other changes are allowed. Only one host should serve a store: a second host shows another host's running deletion as `interrupted`. |
+| `failed` | The teardown stopped. `reason`, `remaining` and `missingEvidence` say why. The project stays in its workspace, and `remove` starts another attempt. |
+| `deleted` | No resource is recorded any more, and the project has left its workspace. The account that held the deployment can use the ID again. |
+
+A teardown counts as finished only when the deployment journal records no remaining resource. A project without a recorded deployment finishes without one. A deployment recorded for another tenant is treated as absent, and nothing says that it exists. When a project leaves its workspace while a deletion is unfinished, its resources are not touched, and the deletion fails and stays visible with that reason. Wait for `idle()` before closing the store.
+
+`projectInventory` reads the resources that a deployment still records and whether each holds data. `recordedTeardownPlan`, from the package root, returns the plan for a teardown that does not have the project's Bindle. It covers every resource that is not recorded as destroyed, in the specification that was provisioned, including those a later plan dropped. While a teardown is unfinished it returns the plan that teardown started with. It returns `undefined` when that plan cannot be matched or an unfinished prune is in the way. Then finish that change with `hobo up` or `hobo down` in the project first.
+
+Changes are events on `projects:<tenant>`, constrained by `data-models/projects.cue`. The events name the person who acted only in the envelope, so they need no `personalData` entry.
+
 ## Ordering
 
 Deployment epochs and recovery claims compare event sequences as sequences, and placement review sorts text by UTF-16 code units. Catalog prices are a total order: priced amounts by value, with every unpriced or unparseable cost tied after them.

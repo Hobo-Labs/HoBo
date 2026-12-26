@@ -1,6 +1,6 @@
 {
-  "supported": 96,
-  "total": 120,
+  "supported": 111,
+  "total": 135,
   "definitions": [
     {
       "name": "HostingFinancialName",
@@ -1137,6 +1137,96 @@
       "name": "ProjectUnassigned",
       "file": "organizations.cue",
       "line": 72,
+      "supported": true
+    },
+    {
+      "name": "RecordId",
+      "file": "projects.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "ProjectId",
+      "file": "projects.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "ProjectName",
+      "file": "projects.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Description",
+      "file": "projects.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "ResourceName",
+      "file": "projects.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "Reason",
+      "file": "projects.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "ProjectCreated",
+      "file": "projects.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "ProjectRenamed",
+      "file": "projects.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "ProjectConfigured",
+      "file": "projects.cue",
+      "line": 22,
+      "supported": true
+    },
+    {
+      "name": "ProjectArchived",
+      "file": "projects.cue",
+      "line": 29,
+      "supported": true
+    },
+    {
+      "name": "ProjectRestored",
+      "file": "projects.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "ProjectDeletionRequested",
+      "file": "projects.cue",
+      "line": 39,
+      "supported": true
+    },
+    {
+      "name": "ProjectDeletionFailed",
+      "file": "projects.cue",
+      "line": 45,
+      "supported": true
+    },
+    {
+      "name": "ProjectTornDown",
+      "file": "projects.cue",
+      "line": 55,
+      "supported": true
+    },
+    {
+      "name": "ProjectDeleted",
+      "file": "projects.cue",
+      "line": 62,
       "supported": true
     },
     {
