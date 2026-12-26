@@ -1608,6 +1608,7 @@ async function runLocalUp(input: {
 		return refuseChangedInputs("source-after-port");
 	if (input.budgetRequired()) return refuseBudgetFallback();
 	let trial: LocalTrial | undefined;
+	let publicOrigin: string | undefined;
 	if (digest !== undefined) {
 		const plan = await loadContainerPlan(
 			projectDir,
@@ -1616,6 +1617,7 @@ async function runLocalUp(input: {
 			definition,
 		);
 		if (plan.digest !== digest) throw new Error("Local approval changed");
+		publicOrigin = plan.approval.publicOrigin;
 		const admission = await beginLocalTrial({
 			runtime: input.trialRuntime,
 			hoboHome,
@@ -1677,7 +1679,7 @@ async function runLocalUp(input: {
 			code: "HOBO_OK",
 			message: input.site
 				? `${reused ? "Reusing" : "Serving"} ${input.site.summary.files} files at ${receipt.primaryUrl} on local Yard ${placement.yardName} (HTTP ${receipt.probeStatus}). From the same folder run hobo up to refresh or hobo down to stop.`
-				: `hobo up: ${reused ? "reusing" : "running"} ${definition.name} at ${receipt.primaryUrl}${trialTerms && `. ${trialTerms}`}`,
+				: `hobo up: ${reused ? "reusing" : "running"} ${definition.name} at ${receipt.primaryUrl}${publicOrigin === undefined ? "" : `. It is set to serve ${publicOrigin}, which HoBo has not checked`}${trialTerms && `. ${trialTerms}`}`,
 			data: {
 				command: "up",
 				projectDir,
@@ -1688,6 +1690,7 @@ async function runLocalUp(input: {
 				providerId: receipt.providerId,
 				componentHost: receipt.componentHost,
 				primaryUrl: receipt.primaryUrl,
+				...(publicOrigin !== undefined && { publicOrigin }),
 				deploymentId: receipt.leaseId,
 				pid: receipt.pid,
 				persistent: true,
