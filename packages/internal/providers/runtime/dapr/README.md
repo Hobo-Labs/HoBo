@@ -151,6 +151,13 @@ count; the adapter does not persist that count across sidecar restarts.
 
 `diagnoseDaprReadiness()` feeds `hobo doctor`. Absent Dapr → fidelity=`simulated` unless a client is injected.
 
+## Runtime host contract
+
+`contracts/runtime-dapr-boundary.pact.json` records what the runtime core
+relies on: the offline ensure report, the lease with its fence token and the
+refusal of a second writer. `test/runtime-dapr-boundary.pact.test.ts` replays
+it against `createDaprRuntimeHost`.
+
 ## Permanent non-goals
 
 - Full Dapr workflow engine parity (activity-name map is the supported surface)
