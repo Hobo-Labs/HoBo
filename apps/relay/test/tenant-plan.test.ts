@@ -13,6 +13,7 @@ import {
 	createCiPlanEndpoint,
 } from "@hobo/ci-core/plan-endpoint";
 import { parseTenantId, type UsageEvent } from "@hobo/core";
+import type { KvRedisExecutor } from "@hobo/data-kv";
 import { createRespExecutor } from "@hobo/data-kv/resp";
 import {
 	BILLABLE_USAGE,
@@ -445,6 +446,66 @@ describe("the relay's plan host", () => {
 	});
 });
 
+function isolatedCache(cache: KvRedisExecutor) {
+	const prefix = `relay-plan:${randomBytes(16).toString("hex")}:`;
+	const owned = new Set<string>();
+	const scoped = (key: string) => {
+		const name = prefix + key;
+		owned.add(name);
+		return name;
+	};
+	const engine: KvRedisExecutor = {
+		execute([verb, ...args]) {
+			if (verb === "EVAL" || verb === "EVALSHA") {
+				const count = Number(args[1]);
+				if (
+					!Number.isSafeInteger(count) ||
+					count < 0 ||
+					count > args.length - 2
+				)
+					throw new Error("Invalid script key count");
+				return cache.execute([
+					verb,
+					...args.slice(0, 2),
+					...args.slice(2, 2 + count).map(scoped),
+					...args.slice(2 + count),
+				]);
+			}
+			if (verb === "DEL") return cache.execute([verb, ...args.map(scoped)]);
+			if ((verb === "HMGET" || verb === "PEXPIRE") && args[0] !== undefined)
+				return cache.execute([verb, scoped(args[0]), ...args.slice(1)]);
+			throw new Error(`Unexpected relay cache command ${verb}`);
+		},
+	};
+	async function loseCache() {
+		if (owned.size === 0) return;
+		const reply = await cache.execute(["DEL", ...owned]);
+		expect(reply).toEqual({ kind: "value", value: expect.any(Number) });
+		owned.clear();
+	}
+	return { engine, loseCache };
+}
+
+it("loses only this plan test's cache keys and reports a refused reset", async () => {
+	const commands: Array<readonly string[]> = [];
+	const { engine, loseCache } = isolatedCache({
+		async execute(command) {
+			commands.push(command);
+			if (command[0] === "DEL") return { kind: "error", message: "refused" };
+			return { kind: "value", value: null };
+		},
+	});
+	await engine.execute(["HMGET", "job", "v"]);
+	await engine.execute(["EVAL", "script", "2", "job", "usage", "payload"]);
+	await expect(loseCache()).rejects.toThrow();
+	const job = commands[0]?.[1];
+	const usage = commands[1]?.[4];
+	expect(job).toMatch(/^relay-plan:[a-f0-9]+:job$/u);
+	expect(usage).toMatch(/^relay-plan:[a-f0-9]+:usage$/u);
+	expect(commands[1]).toEqual(["EVAL", "script", "2", job, usage, "payload"]);
+	expect(commands[2]).toEqual(["DEL", job, usage]);
+});
+
 const postgresUrl = process.env.HOBO_TEST_POSTGRES_URL;
 const valkeyUrl = process.env.HOBO_TEST_VALKEY_URL;
 
@@ -469,8 +530,8 @@ describe.skipIf(!postgresUrl || !valkeyUrl)(
 			cleanup.defer(() => pool.end());
 			const cache = createRespExecutor({ url: valkeyUrl ?? "" });
 			cleanup.defer(() => cache.close());
-			const loseCache = () => cache.execute(["FLUSHALL"]);
-			await loseCache();
+			const { engine, loseCache } = isolatedCache(cache);
+			cleanup.defer(loseCache);
 			let nowMs = () => Date.now();
 			const billing = createPostgresTenantBilling({
 				pool,
@@ -511,7 +572,7 @@ describe.skipIf(!postgresUrl || !valkeyUrl)(
 			const host = planHost({ admission: billing, metering: billing });
 			const h = await open(host, {
 				accountId,
-				cacheEngine: cache,
+				cacheEngine: engine,
 			});
 			nowMs = h.clock.nowMs;
 			return {

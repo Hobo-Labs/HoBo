@@ -46,6 +46,7 @@ const DEFAULT_SELECTION = {
 /** Kinds whose driver can fetch attestations for `require_provenance`. */
 export const PROVENANCE_KINDS: ReadonlySet<SubscriptionKind> = new Set([
 	SubscriptionKind.OCI_REPOSITORY,
+	SubscriptionKind.HTTP_INDEX,
 ]);
 
 function invalid(
@@ -330,7 +331,7 @@ function normalizeSubscription(
 			reason(
 				SOURCE_REASON.provenanceUnsupported,
 				`requireProvenance is not available for ${SubscriptionKind[item.kind]}: its driver cannot fetch attestations`,
-				"use an OCI subscription with referrer attestations, or ingest signed attestations through BuildIngest.attestation",
+				"use an OCI subscription with referrer attestations or an HTTP index with a signature beside it, or ingest signed attestations through BuildIngest.attestation",
 				`${at}.requireProvenance`,
 			),
 		);
