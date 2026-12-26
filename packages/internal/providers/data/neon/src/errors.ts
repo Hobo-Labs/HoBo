@@ -167,6 +167,12 @@ export function providerErrorForStatus(
 		...(options.envelope ? { providerCode: options.envelope.code } : undefined),
 		...(body ? { body } : undefined),
 	};
+	if (status >= 500 && options.operation === "create")
+		return new NeonProviderError(
+			"PROVIDER_OPERATION_AMBIGUOUS",
+			`Claimable Neon returned ${status} to a create; the project may or may not exist`,
+			{ detail },
+		);
 	const known =
 		options.envelope && PROVIDER_CODE_ERRORS.get(options.envelope.code);
 	if (known !== undefined)
@@ -184,12 +190,6 @@ export function providerErrorForStatus(
 					: undefined),
 				detail,
 			},
-		);
-	if (status >= 500 && options.operation === "create")
-		return new NeonProviderError(
-			"PROVIDER_OPERATION_AMBIGUOUS",
-			`Claimable Neon returned ${status} to a create; the project may or may not exist`,
-			{ detail },
 		);
 	if (status === 401 || status === 403)
 		return new NeonProviderError(
