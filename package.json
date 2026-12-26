@@ -217,7 +217,6 @@
 		"desktop-extension:build": "pnpm exec turbo run build --filter=@hobo/cli... && node --import ./scripts/lib/ts-loader.mts scripts/agent/build-desktop-extensions.mts",
 		"agent-plugin:check": "pnpm exec turbo run build --filter=@hobo/agent-skills && HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node scripts/agent/check-plugin.ts",
 		"docs:links": "node scripts/checks/doc-links.ts",
-		"fleet:contracts": "test -f scripts/checks/fleet-contracts.mts || (echo 'fleet:contracts: not built yet (scripts/checks/fleet-contracts.mts)' >&2; exit 1) && node scripts/checks/fleet-contracts.mts",
 		"fleet:docs": "test -f scripts/checks/fleet-docs.mts || (echo 'fleet:docs: not built yet (scripts/checks/fleet-docs.mts)' >&2; exit 1) && node scripts/checks/fleet-docs.mts",
 		"fleet:moved-tests": "test -f scripts/checks/fleet-moved-tests.mts || (echo 'fleet:moved-tests: not built yet (scripts/checks/fleet-moved-tests.mts)' >&2; exit 1) && node scripts/checks/fleet-moved-tests.mts",
 		"fleet:outcome": "test -f scripts/ops/fleet-outcome.mts || (echo 'fleet:outcome: not built yet (scripts/ops/fleet-outcome.mts)' >&2; exit 1) && node scripts/ops/fleet-outcome.mts",
