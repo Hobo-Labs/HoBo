@@ -32,16 +32,13 @@ Everything below was read on the date shown. The npm row is the strongest of
 them: the published `create-db@1.2.1` tarball was downloaded and its type
 declarations and bundled CLI source read directly, so the JSON contract this
 package parses is taken from the program that will actually run, not from prose
-about it. The two web pages were retrieved through a search index rather than a
-direct fetch (both direct fetches timed out from this environment); the quoted
-output blocks, flag tables, and claim steps below are verbatim from that
-retrieval, and every fact they contribute is independently corroborated by the
-tarball or by the `prisma/create-db` repository README.
+about it. The web pages describe `create-db@latest`; where they differ from the
+pinned version, the table after this one says which is which.
 
 | Source | Checked | What it confirmed |
 |---|---|---|
-| <https://www.prisma.io/docs/postgres/npx-create-db> (the `docs.prisma.io/docs/postgres/npx-create-db` path redirects here) | 2026-12-25 | No sign-up required; **24-hour default lifetime**; the claim URL printed as `https://create-db.prisma.io?projectID=proj_…`; the connection string form `postgresql://<username>:<password>@db.prisma.io:5432/postgres`; the six-step claim ceremony (open URL → sign in to the Prisma Data Platform → **choose a workspace with capacity** → *Authorize Prisma Create DB*); post-claim the database moves into the workspace, stops auto-deleting, and stays usable; the pretty output's `Your database will be deleted on <date> if not claimed.` sentence, in locale format |
-| <https://github.com/prisma/create-db> | 2026-12-25 | The CLI flag set (`--region/-r`, `--json/-j`, `--ttl/-t`, `--env/-e`, `--copy/-c`, `--quiet/-q`, `--open/-o`, `--interactive/-i`); the worker rate-limits at 100 requests/minute; unclaimed databases are deleted on a 24-hour schedule; the claim flow is OAuth into the Prisma Data Platform |
+| <https://www.prisma.io/docs/postgres/npx-create-db> (the `docs.prisma.io/docs/postgres/npx-create-db` path redirects here) | 2026-12-25 | No sign-up required; **72-hour default lifetime**, or `--ttl` from 30 minutes to 72 hours; the claim URL printed as `https://create-db.prisma.io/claim?projectID=proj_…`; a person claims the database with a Prisma account before its deletion time to keep it |
+| <https://github.com/prisma/create-db> | 2026-12-25 | The CLI flag set (`--region/-r`, `--json/-j`, `--ttl/-t`, `--env/-e`, `--copy/-c`, `--quiet/-q`, `--open/-o`, `--interactive/-i`); the worker rate-limits at 100 requests/minute; an unclaimed database is deleted after 72 hours by default; the claim flow is OAuth into the Prisma Data Platform |
 | <https://www.npmjs.com/package/create-db/v/1.2.1> | 2026-12-25 | The pinned version, and the `DatabaseResult`/`DatabaseError` shapes this package parses: `success`, `connectionString`, `claimUrl`, `deletionDate`, `region`, `name`, `projectId`, and on failure `error`, `message`, `status`, `rateLimitInfo.retryAfterMs`. **`deletionDate` is computed by the CLI from the local clock**, which is why this package labels the expiry source `cli-local-clock` |
 | <https://www.prisma.io/blog/give-your-agent-a-database> | 2026-12-25 | `--json` is the supported machine-readable path for agents, with a sample document matching the field names above |
 
@@ -55,7 +52,7 @@ packages on 2026-12-23. That comparison is not a human check and moves no date.
 
 | Fact | The page, or `create-db@1.10.0` | The pinned `create-db@1.2.1` |
 |---|---|---|
-| Latest version | `1.10.0`, published 2026-12-23 | Was the latest on 2026-12-25 |
+| Latest version | `1.10.0`, published 2026-12-23 | Published 2026-03-02; was the latest on 2026-08-08 |
 | Lifetime without `--ttl` | "72 hours by default" | Sends no lifetime and prints a `deletionDate` 24 hours ahead |
 | `--ttl` | "30m or 1h to 72h" | `30m` or `1h`–`24h`; anything longer is refused |
 | `deletionDate` | Takes the service's value when there is one, else computes it | Always computed from the local clock |

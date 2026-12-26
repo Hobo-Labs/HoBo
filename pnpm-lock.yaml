@@ -730,6 +730,9 @@ importers:
       '@hobo/data-upstash':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/upstash
+      '@hobo/economics-billing':
+        specifier: workspace:*
+        version: link:../../packages/internal/economics/billing
       '@hobo/fleet-agent':
         specifier: workspace:*
         version: link:../../packages/internal/fleet/agent
@@ -760,9 +763,6 @@ importers:
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../packages/internal/identity/core
-      '@hobo/identity-secret-store-claim':
-        specifier: workspace:*
-        version: link:../../packages/internal/identity/secret-store-claim
       '@hobo/junctions':
         specifier: workspace:*
         version: link:../../packages/internal/core/junctions
@@ -6782,6 +6782,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../testing/conformance
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5

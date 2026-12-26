@@ -251,7 +251,7 @@ describe("hobo plan bills", () => {
 		}
 		expect(stdout.match(/Warning:/gu)).toHaveLength(1);
 		expect(stdout).toContain(
-			"hobo down removes every resource, stored data included",
+			"hobo down removes every resource HoBo created, stored data included",
 		);
 	});
 

@@ -40,6 +40,7 @@ export const PROMOTION_REASON = Object.freeze({
 	rolloutFailed: "promotion-rollout-failed",
 	verificationFailed: "promotion-verification-failed",
 	suiteUnsupported: "promotion-suite-unsupported",
+	actionUnsupported: "promotion-action-unsupported",
 	qualifyFailed: "promotion-qualify-failed",
 	compensated: "promotion-group-compensated",
 	fanoutBudget: FANOUT_BUDGET_EXCEEDED,

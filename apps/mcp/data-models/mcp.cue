@@ -3,9 +3,9 @@ package hobo
 #McpToolDecisionEffect: "allow" | "deny"
 
 #McpCapabilityScope: {
-	port:     string & !=""
+	port!:    string & !=""
 	resource: string & !=""
-	verb:     string & !=""
+	verb!:    string & !=""
 }
 
 #McpToolDeclaration: {
@@ -15,8 +15,8 @@ package hobo
 	summary:         string & !=""
 	inputSchemaJson: string & !=""
 	capability: #McpCapabilityScope & {
-		port:     "hobo:mcp"
-		verb:     "call"
+		port!:    "hobo:mcp"
+		verb!:    "call"
 		resource: =~"^tool:[a-z][a-z0-9-]*$"
 	}
 }
