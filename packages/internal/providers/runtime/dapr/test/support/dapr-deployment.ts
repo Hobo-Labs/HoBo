@@ -1,8 +1,9 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { type AddressInfo, createServer } from "node:net";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -20,6 +21,8 @@ const STATE_STORE = "actorstate";
 const APP_ID = tenantScopedAppId("conformance", "camp", "app");
 const READY_TIMEOUT_MS = 30_000;
 const LOG_LIMIT = 8_000;
+const LISTEN_PORTS_BELOW_OUTGOING = { from: 20_000, to: 32_768 };
+const PORT_ATTEMPTS = 50;
 const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
 	"@hobo/testing-contract-harness/ts-source-loader",
 );
@@ -47,15 +50,30 @@ interface RunningServer {
 	readonly log: () => string;
 }
 
-function freePort(): Promise<number> {
-	return new Promise((resolve, reject) => {
-		const server = createServer();
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () => {
-			const { port } = server.address() as AddressInfo;
-			server.close(() => resolve(port));
-		});
-	});
+async function listenOn(port: number): Promise<Server | undefined> {
+	const server = createServer();
+	try {
+		server.listen(port, "127.0.0.1");
+		await once(server, "listening");
+		return server;
+	} catch {
+		return undefined;
+	}
+}
+
+async function freePorts(count: number): Promise<readonly number[]> {
+	const { from, to } = LISTEN_PORTS_BELOW_OUTGOING;
+	const held = new Map<number, Server>();
+	for (let tries = 0; held.size < count && tries < PORT_ATTEMPTS; tries++) {
+		const port = randomInt(from, to);
+		const server = await listenOn(port);
+		if (server) held.set(port, server);
+	}
+	await Promise.all(
+		[...held.values()].map((server) => once(server.close(), "close")),
+	);
+	if (held.size < count) throw new Error(`found no ${count} free ports`);
+	return [...held.keys()];
 }
 
 function startServer(command: string, args: readonly string[]): RunningServer {
@@ -114,11 +132,9 @@ export async function startDaprDeployment(
 	const data = join(directory, "state");
 	await mkdir(components);
 	await mkdir(data);
-	const statePort = await freePort();
+	const [statePort = 0, ...rest] = await freePorts(9);
 	await writeFile(join(components, "state.yaml"), component(statePort));
-	const sidecarPorts = await Promise.all(
-		[0, 1].map(() => Promise.all([0, 1, 2, 3].map(freePort))),
-	);
+	const sidecarPorts = [rest.slice(0, 4), rest.slice(4)];
 	const endpoints = sidecarPorts.map(([http]) => `http://127.0.0.1:${http}`);
 	let servers: RunningServer[] = [];
 
