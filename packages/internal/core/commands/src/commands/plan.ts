@@ -9,6 +9,7 @@ import {
 	createYardClient,
 	loadSession,
 	planHostingAuthoritatively,
+	sessionScope,
 	type YardPreflightRuntime,
 	type YardRuntime,
 	type YardSession,
@@ -184,20 +185,20 @@ export function createPlanCommand(
 			let changes: ReturnType<typeof upWhatIf> | undefined;
 			if (journaledRuntime) {
 				try {
-					const { tenant, principal } = session ?? createFixtureSession();
+					const scope = sessionScope(session ?? createFixtureSession());
 					const recorded =
 						!hosted && journaledRuntime.deployment.kind === "cd"
 							? await deliveryResources(
 									journaledRuntime.deployment,
 									journaledRuntime.store,
 									deploymentId,
-									{ tenant, actor: principal },
+									scope,
 								)
 							: recordedResources(
 									await readAccessibleDeployment(
 										journaledRuntime.store,
 										deploymentId,
-										{ tenant, actor: principal },
+										scope,
 									),
 								);
 					changes = upWhatIf(recorded, rendered.plan, mode);

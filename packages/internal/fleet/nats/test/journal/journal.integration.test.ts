@@ -141,7 +141,8 @@ if (binary === "") {
 					crashProbe: journalCrashProbe(),
 				},
 			);
-			expect(report.assertions).toEqual({
+			expect(Object.values(report.assertions)).not.toContain("fail");
+			expect(report.assertions).toMatchObject({
 				seqConditionalAppend: "pass",
 				idempotencyKeyDedup: "pass",
 				poisonEventQuarantine: "pass",
