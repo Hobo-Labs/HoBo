@@ -6,7 +6,7 @@ import type { ResourceDefinition } from "@hobo/control-plane";
 import { must } from "@hobo/core/total-access";
 import type { SelectionCandidate } from "@hobo/manifest-profiles";
 import { readRecipeTerms } from "@hobo/manifest-recipes";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
 import {
 	CATALOG_GAPS,
@@ -20,6 +20,8 @@ import {
 } from "../src/recipe-availability.js";
 import { writeOfferProject } from "./support/offer-projects.js";
 
+const NOW = Date.parse("2026-12-26T12:00:00.000Z");
+
 const recipes = STANDARD_RECIPE_TERMS.map(readRecipeTerms);
 const recipe = (id: string) =>
 	must(
@@ -32,6 +34,8 @@ function register(productDefinitionId: string): SelectionCandidate {
 		...must(FIRST_PARTY_CANDIDATES[0], "candidate"),
 		definitionId: productDefinitionId,
 		hasRegisteredDriver: true,
+		evidenceExpiresAtMs: NOW + 1,
+		evidenceSignatureValid: true,
 	};
 }
 
@@ -61,13 +65,24 @@ const recipesCommand = (...args: string[]) => runCli(["recipes", ...args]);
 const GAP_RECIPE = "recipe.cloudflare-neon.portable-sql-api/v1";
 const GAP_PRODUCT = "cloudflare.temporary-workers-api/v1";
 const GAP_DETAIL = "the Cloudflare temporary-account products do not declare";
+const definition = must(FIRST_PARTY_DEFINITIONS[0], "definition");
 const missingDriver: ResourceDefinition = {
-	...must(FIRST_PARTY_DEFINITIONS[0], "definition"),
+	...definition,
 	id: GAP_PRODUCT,
+	semantics: {
+		...must(definition.semantics, "semantics"),
+		evidenceExpiresAtMs: NOW + 1,
+		evidenceSignatureValid: true,
+		creatorAuthorityAfterClaim: "reauthorization-required",
+	},
 };
 
 const dirs: string[] = [];
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+});
 afterEach(async () => {
+	vi.useRealTimers();
 	for (const dir of dirs.splice(0))
 		await rm(dir, { recursive: true, force: true });
 });
@@ -96,7 +111,7 @@ describe("recipe availability", () => {
 					.filter((product) => !registered.has(product)),
 			);
 			expect(
-				recipeUnavailableReasons(entry).map(
+				recipeUnavailableReasons(entry, NOW).map(
 					(reason) => reason.productDefinitionId,
 				),
 				entry.id,
@@ -108,36 +123,62 @@ describe("recipe availability", () => {
 		const gaps = new Map(
 			CATALOG_GAPS.map((gap) => [gap.providerId, gap.detail]),
 		);
-		const reasons = recipes.flatMap((entry) => recipeUnavailableReasons(entry));
+		const reasons = recipes.flatMap((entry) =>
+			recipeUnavailableReasons(entry, NOW),
+		);
 		expect(reasons.length).toBeGreaterThan(0);
 		for (const reason of reasons)
 			expect(reason.detail).toBe(gaps.get(reason.providerId));
 	});
 
-	it("becomes available when its last missing product gets a driver", () => {
+	it("becomes available only with a driver and current evidence", () => {
 		const sandbox = recipe(GAP_RECIPE);
-		expect(recipeUnavailableReasons(sandbox)).toMatchObject([
+		expect(recipeUnavailableReasons(sandbox, NOW)).toMatchObject([
 			{ productDefinitionId: GAP_PRODUCT, providerId: "cloudflare" },
 		]);
 		const driver = register(GAP_PRODUCT);
 		const catalog = [...FIRST_PARTY_CANDIDATES, driver];
-		expect(recipeUnavailableReasons(sandbox, catalog)).toEqual([]);
+		expect(recipeUnavailableReasons(sandbox, NOW, catalog)).toEqual([]);
 		expect(
-			recipeUnavailableReasons(sandbox, [
+			recipeUnavailableReasons(sandbox, NOW, [
 				...FIRST_PARTY_CANDIDATES,
 				{ ...driver, hasRegisteredDriver: false },
 			]),
 		).toHaveLength(1);
+		const { evidenceExpiresAtMs: _expiry, ...unchecked } = driver;
+		for (const [candidate, detail] of [
+			[{ ...driver, evidenceExpiresAtMs: NOW }, "expired on 2026-12-26"],
+			[{ ...driver, evidenceSignatureValid: false }, "signature"],
+			[unchecked, "no check of the provider's current pages is recorded"],
+		] as const) {
+			const reasons = recipeUnavailableReasons(sandbox, NOW, [
+				...FIRST_PARTY_CANDIDATES,
+				candidate,
+			]);
+			expect(reasons).toMatchObject([
+				{ code: "EVIDENCE_STALE", detail: expect.stringContaining(detail) },
+			]);
+			expect(describeUnavailable(reasons)).toMatch(
+				/^no current evidence for cloudflare\.temporary-workers-api\/v1 \(/u,
+			);
+		}
+		expect(
+			recipeUnavailableReasons(sandbox, NOW, [driver]).map(
+				(reason) => reason.providerId,
+			),
+		).toEqual(["neon"]);
 	});
 
 	it("names a product whose provider has no recorded gap", () => {
 		const [reason] = recipeUnavailableReasons(
 			recipe("recipe.netlify.claimable-generated-report/v1"),
+			NOW,
 			[],
 		);
 		expect(reason).toEqual({
 			productDefinitionId: "netlify.anonymous-static-site/v1",
 			providerId: "netlify",
+			code: "NO_REGISTERED_DRIVER",
 			detail:
 				"HoBo's catalog has no driver for netlify.anonymous-static-site/v1",
 		});
@@ -147,6 +188,7 @@ describe("recipe availability", () => {
 		const text = describeUnavailable(
 			recipeUnavailableReasons(
 				recipe("recipe.cloudflare.claimable-webhook-inbox/v1"),
+				NOW,
 			),
 		);
 		expect(text).toMatch(
@@ -201,6 +243,28 @@ describe("hobo recipes", () => {
 		});
 		expect(shown.data.unavailableReasons).toEqual([]);
 	});
+
+	it("refuses an installed driver whose evidence expired", async () => {
+		vi.setSystemTime(NOW + 1);
+		const shown = await runCli(["recipes", "show", GAP_RECIPE], {
+			installed: [missingDriver],
+		});
+		expect(shown.data.unavailableReasons).toMatchObject([
+			{ code: "EVIDENCE_STALE" },
+		]);
+	});
+
+	it("states the product's claim authority over the recipe's copy", async () => {
+		const shown = await runCli(["recipes", "show", GAP_RECIPE], {
+			installed: [missingDriver],
+		});
+		expect(shown.data.placements).toContainEqual(
+			expect.objectContaining({
+				productDefinitionId: GAP_PRODUCT,
+				creatorAuthorityAfterClaim: "reauthorization-required",
+			}),
+		);
+	});
 });
 
 describe("hobo offer", () => {
@@ -216,7 +280,7 @@ describe("hobo offer", () => {
 		expect(refused.message).toContain(GAP_DETAIL);
 	});
 
-	it("asks for Yards once every product has a driver", async () => {
+	it("asks for Yards once every product has a driver and current evidence", async () => {
 		const installed = await offer(GAP_RECIPE, [missingDriver]);
 		expect(installed.code).toBe("HOBO_OFFER_YARDS_REQUIRED");
 	});
