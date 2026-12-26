@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/release-images.sh"
 SHARD="${LANE_SHARD:-0}"
 SHARD_TOTAL="${LANE_SHARDS:-1}"
 
-IMAGE_IDS="$(HOBO_CHECK_BASE=HEAD^1 node --no-warnings scripts/release/release-oci-affected.mts --all "--shard=$SHARD/$SHARD_TOTAL")"
+IMAGE_IDS="$(release_images --docker "--shard=$SHARD/$SHARD_TOTAL")"
 echo "shard ${SHARD}/${SHARD_TOTAL}: ${IMAGE_IDS:-none}"
 if [ -z "$IMAGE_IDS" ]; then
   exit 0
@@ -14,7 +15,7 @@ cli_built=0
 cli_prerequisite=0
 cleanup_images() {
   for id in $IMAGE_IDS; do
-    if [ "$id" = hobo-sdk ]; then continue; fi
+    if [[ "$id" == hobo-sdk || "$id" == hobo-fleet-* ]]; then continue; fi
     node --no-warnings scripts/release/build-release-oci-image.mts "$id" --cleanup-only || true
   done
   if [ "$cli_prerequisite" = 1 ]; then
@@ -30,9 +31,9 @@ export IMAGE_IDS
 export RUNNER_ENVIRONMENT="${RUNNER_ENVIRONMENT:-}"
 export HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="$IMAGE_IDS"
 export HOBO_RELEASE_TURBO_BASE=HEAD^1
-export HOBO_RELEASE_VERSION="pr-manual"
+export HOBO_RELEASE_VERSION="pr-check"
 export HOBO_RELEASE_REVISION="${GITHUB_SHA:-$(git rev-parse HEAD)}"
-export HOBO_TURBO_CONCURRENCY=1
+export HOBO_TURBO_CONCURRENCY="${HOBO_TURBO_CONCURRENCY:-1}"
 
 build() { node --no-warnings scripts/release/build-release-oci-image.mts "$@"; }
 build --prepare-host
@@ -79,6 +80,10 @@ build_one() {
 }
 failed=()
 for id in $IMAGE_IDS; do
+  if [[ "$id" == hobo-fleet-* ]]; then
+    if ! node --no-warnings scripts/release/push-release-service-image.mts --build-only "$id"; then failed+=("$id"); fi
+    continue
+  fi
   if [ "$id" = "hobo-mcp" ] || [ "$id" = "hobo-cli" ]; then continue; fi
   if ! build_one "$id"; then failed+=("$id"); fi
 done

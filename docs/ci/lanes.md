@@ -679,8 +679,14 @@ release train builds and inspects the actual OCI layouts before handoff and
 verifies the installable CLI candidate. Docker runs when the release train
 builds the layouts it will publish. Each candidate must pass inspection before
 handoff. The site validates the assembled distribution before publishing it.
-The `ci-guard` and `release-oci-live` manual suites inspect the workflow
-definitions and a local OCI release candidate. The 12 GiB disk guard applies
+Pull requests check the release images their changes reach, from the input
+keys `release-oci-affected.mts` computes. `release-oci-live` builds the images
+whose Dockerfile, manifest entry or build scripts changed, and the images built
+from them, without publishing any. `release-staging` covers a changed package
+or lockfile: it stages the files each image ships and, for the SDK, packs the
+npm archives, installs them as a customer does and runs the acceptance
+programs. Neither runs in an ordinary merge group. The manual `ci-guard` suite
+inspects the workflow definitions. The 12 GiB disk guard applies
 on self-hosted workers.
 
 The changed-file Oxlint check batches up to 2,000 misses per process. For the
