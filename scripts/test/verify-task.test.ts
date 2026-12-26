@@ -96,15 +96,19 @@ it("isolates workspace builds before parallel CLI readers and keeps smaller host
 	};
 	const memory = 16 * 1024 ** 3;
 	const phases = cliShards(cli, "test", 4, memory);
-	for (const buildStatus of [0, 7]) {
+	for (const [buildStatus, readerStatus] of [
+		[0, 0],
+		[7, 0],
+		[0, 9],
+	] as const) {
 		const events: string[] = [];
 		const code = await runPhases(phases, async (shards) => {
 			events.push(shards.join(" "));
 			await Promise.resolve();
 			events.push("done");
-			return shards.includes("1/5") ? buildStatus : 0;
+			return shards.includes("1/5") ? buildStatus : readerStatus;
 		});
-		assert.equal(code, buildStatus);
+		assert.equal(code, buildStatus || readerStatus);
 		assert.deepEqual(
 			events,
 			buildStatus === 0
@@ -121,3 +125,38 @@ it("isolates workspace builds before parallel CLI readers and keeps smaller host
 	);
 	assert.deepEqual(cliShards({ ...cli, name: "other" }, "test", 4, memory), []);
 });
+
+if (process.platform !== "win32") {
+	it("does not start reader shards after a cancelled writer exits cleanly", () => {
+		const root = mkdtempSync(join(tmpdir(), "verify-interrupt-"));
+		try {
+			const tool = join(root, "writer");
+			writeFileSync(
+				tool,
+				`#!${process.execPath}
+process.on("SIGTERM", () => process.exit(0));
+setTimeout(() => process.exit(8), 5000);
+process.kill(process.ppid, "SIGTERM");
+`,
+				{ mode: 0o755 },
+			);
+			const result = spawnSync(
+				process.execPath,
+				[
+					"--input-type=module",
+					"-e",
+					`
+				import { runPhases, runShards } from ${JSON.stringify(new URL("../dev/verify-task.mts", import.meta.url).href)};
+				process.exitCode = await runPhases([["1/5"], ["2/5"]], async (shards) =>
+					shards.includes("1/5") ? runShards(${JSON.stringify(tool)}, shards) : 9
+				);
+			`,
+				],
+				{ encoding: "utf8", timeout: 10_000 },
+			);
+			assert.equal(result.status, 1, result.stderr);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+}

@@ -84,7 +84,7 @@ export async function runPhases(
 	return 0;
 }
 
-async function runShards(executable: string, shards: string[]) {
+export async function runShards(executable: string, shards: string[]) {
 	const children = shards.map((shard) =>
 		spawn(
 			executable,
@@ -97,7 +97,9 @@ async function runShards(executable: string, shards: string[]) {
 			{ stdio: "inherit" },
 		),
 	);
+	let interrupted = false;
 	const interrupt = () => {
+		interrupted = true;
 		for (const child of children)
 			if (child.exitCode === null) child.kill("SIGTERM");
 	};
@@ -116,7 +118,7 @@ async function runShards(executable: string, shards: string[]) {
 					}),
 			),
 		);
-		return codes.find((code) => code !== 0) ?? 0;
+		return codes.find((code) => code !== 0) ?? (interrupted ? 1 : 0);
 	} finally {
 		process.off("SIGTERM", interrupt);
 		process.off("SIGINT", interrupt);
