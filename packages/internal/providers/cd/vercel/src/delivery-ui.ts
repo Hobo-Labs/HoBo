@@ -1,12 +1,12 @@
 export const deliveryCss = `
 .delivery{list-style:none;padding:0;margin:.85rem 0 0}.delivery+.stages{margin-top:1.2rem}
 .delivery li{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.4rem 1.2rem;padding:.55rem 0;border-top:1px solid var(--line)}
-.delivery li>div{flex:1 1 18rem;min-width:0}.delivery p{margin:.2rem 0 0;color:var(--quiet)}
+.delivery li>div{flex:1 1 18rem;min-width:0}.delivery p{margin:.2rem 0 0;color:var(--mute)}
 .actions{display:flex;flex-wrap:wrap;gap:.5rem}
 .actions button{background:var(--paper);color:var(--ink)}.actions button:hover{background:var(--ink);color:var(--paper)}
 #decide{flex:1 1 100%;padding:.8rem 0}#decide[hidden],#decide label[hidden]{display:none}#decide p{flex:1 1 100%;margin:0;color:var(--ink);font-weight:700}
 #cancel{background:var(--paper);color:var(--ink)}
-#outcome{border-inline-start:4px solid var(--accent);padding:.5rem 1rem;margin:1.2rem 0 0}#outcome:empty{display:none}
+#outcome{border-inline-start:4px solid var(--spark);padding:.5rem 1rem;margin:1.2rem 0 0}#outcome:empty{display:none}
 button:disabled{cursor:wait}
 `;
 

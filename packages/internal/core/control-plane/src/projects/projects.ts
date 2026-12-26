@@ -151,7 +151,7 @@ export function openProjectHost({
 				if (event.tenant !== tenant || event.seq !== expectedSeq + 1)
 					throw unreadable();
 				try {
-					applyFact(records, parseFact(event), event.ts);
+					applyFact(records, parseFact(event), event);
 				} catch (error) {
 					throw error instanceof CueConstraintError ? unreadable() : error;
 				}
@@ -538,7 +538,15 @@ export function openProjectHost({
 				}),
 			remove: (organization, id, evidence) =>
 				inTurn(tenant, async () => {
-					const workspace = await placement(organization, id);
+					const initial = await locate(
+						(await read()).records,
+						organization,
+						id,
+						"administer",
+					);
+					if (initial.record.deletion?.status === "deleted")
+						throw new ProjectError("not-found", "project not found");
+					const workspace = initial.workspace?.id;
 					refuseRunning(organization, id);
 					const key = runKey(organization, id);
 					let release = () => {};
@@ -555,13 +563,17 @@ export function openProjectHost({
 					try {
 						const { standing } = await reached(id);
 						await commit(async (records) => {
-							const { record } = await locate(
+							const { record, workspace: current } = await locate(
 								records,
 								organization,
 								id,
 								"administer",
 							);
-							if (record.deletion?.status === "deleted")
+							if (
+								record.deletion?.status === "deleted" ||
+								record.incarnation !== initial.record.incarnation ||
+								current?.id !== workspace
+							)
 								throw new ProjectError("not-found", "project not found");
 							if (standing === "other-holder")
 								throw new ProjectError(

@@ -436,3 +436,25 @@ it("takes no answer from an agent session, however it identifies itself", () => 
 	])
 		expect(ownerTerminal({ [name]: "worker" }).interactive).toBe(false);
 });
+
+it("labels a down preview even without a recorded deployment or Yard", async () => {
+	const root = await mkdtemp(join(tmpdir(), "hobo-no-deployment-"));
+	onTestFinished(() => rm(root, { recursive: true, force: true }));
+	const store = createRuntimeLocalEventStore({ dataDir: join(root, "events") });
+	onTestFinished(() => store.close());
+	const result = await createLocalDeploymentDownCommand(store).run({
+		args: [],
+		verb: "down",
+		flags: { whatIf: true },
+		context: { cwd: root, projectDir: root },
+		emitProgress: () => undefined,
+	});
+	expect(result).toMatchObject({
+		ok: true,
+		status: "not_deployed",
+		message: expect.stringContaining(
+			"Preview only, nothing changed. Execution: Not known.",
+		),
+		data: { whatIf: true, execution: { mode: "unknown" } },
+	});
+});
