@@ -831,7 +831,7 @@ async function verifyChoices(browser: Browser, width: number) {
 			)),
 		choices(),
 	);
-	await page.goto(`${origin}/HoBo/examples/#nod?start=9`);
+	await page.goto(`${origin}/HoBo/examples/#hello?start=9`);
 	await ready();
 	await chooseRule("route", "private");
 	await page.locator("[data-run]").click();
@@ -842,8 +842,8 @@ async function verifyChoices(browser: Browser, width: number) {
 	await shows(page, "app");
 	check(
 		`choices: browser history never brings back an old rule at ${width}px`,
-		choices() === "rule=standby#nod?start=9" &&
-			(await page.locator("[data-app=nod] [data-nod]").isVisible()),
+		choices() === "rule=standby#hello?start=9" &&
+			(await page.locator("[data-app=hello] iframe").isVisible()),
 		choices(),
 	);
 	await page.context().close();
@@ -995,12 +995,12 @@ async function verifyHosting(browser: Browser) {
 	});
 	page.setDefaultTimeout(10_000);
 	await page.clock.setFixedTime("2026-12-24T12:00:00Z");
-	await page.goto(`${origin}/HoBo/examples/#nod`);
+	await page.goto(`${origin}/HoBo/examples/#agent`);
 	await page.locator(".guide-layout[aria-busy=false]").waitFor();
 	const editor = page.locator("[data-routing]");
 	const hosting = editor.locator("[data-hosting]");
 	const open = () =>
-		page.locator("[data-story=nod] [data-node=route]:visible").click();
+		page.locator("[data-story=agent] [data-node=route]:visible").click();
 	const apply = editor.locator("[type=submit]");
 	const limit = hosting.locator("[name=hosting-limit]");
 	const ends = hosting.locator("[name=credit-expires]");
@@ -1088,7 +1088,7 @@ async function verifyHosting(browser: Browser) {
 				"Your hosting plan changed",
 	);
 
-	await page.locator("[data-story=nod] [data-target=browser]").click();
+	await page.locator("[data-story=agent] [data-target=browser]").click();
 	const target = page.locator("[data-destination]");
 	await target.locator("[name=include-provider]").uncheck();
 	await target.locator("[data-save]").click();
@@ -1475,8 +1475,8 @@ if (STRIPPED) {
 		);
 		await node("source").click();
 		check(
-			"guide: nine visible descriptions in one app picker",
-			(await page.locator(".catalog-copy span:visible").count()) === 9 &&
+			"guide: eight visible descriptions in one app picker",
+			(await page.locator(".catalog-copy span:visible").count()) === 8 &&
 				(await node("source").isVisible()),
 		);
 		await page.keyboard.press("Escape");
@@ -1630,22 +1630,16 @@ if (STRIPPED) {
 			(await routing.isHidden()) && (await preview.isVisible()),
 		);
 		const app = page.frameLocator("[data-preview] iframe");
-		const input = app.getByRole("textbox", { name: "New task" });
-		await input.fill("Try HoBo");
-		await input.press("Enter");
-		await app.getByText("Saved on this device").waitFor();
-		const task = app.getByRole("checkbox", { name: "Try HoBo" });
-		await task.press("Space");
+		const name = app.getByRole("textbox");
+		await name.fill("Ada");
+		await name.press("Enter");
+		const greeted = app.getByText("Hello, Ada!", { exact: true }).first();
+		await greeted.waitFor();
 		check(
-			"guide: keyboard focus follows the saved task",
-			await task.evaluate((box) => box.matches(":focus")),
-		);
-		check(
-			"guide: task added and completed in the running app",
-			await task.isChecked(),
+			"guide: the keyboard sends a greeting in the running app",
+			await greeted.isVisible(),
 		);
 
-		await app.getByText("Saved on this device").waitFor();
 		await page.reload();
 		await page.locator(".guide-layout[aria-busy=false]").waitFor();
 		check(
@@ -1654,11 +1648,8 @@ if (STRIPPED) {
 				"Live",
 		);
 		await run.click();
-		await task.waitFor();
-		check(
-			"guide: restored the checked item after a reload",
-			await task.isChecked(),
-		);
+		await name.waitFor();
+		check("guide: the app runs again after a reload", await name.isEditable());
 		await settled(page);
 		await backToRouting(page);
 		await swap("native");

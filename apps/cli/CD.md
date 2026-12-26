@@ -1291,7 +1291,8 @@ command that opens that release. `Restored by plan` appears once a restore
 passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
 A target that ended as `UNKNOWN_OUTCOME` prints the `hobo cd rollback` command
 that names its Camp's current Set. Run it on the CD host, then propose a new
-plan.
+plan. `NOT_STARTED` means the host stopped before it sent anything. Propose a
+new plan; no rollback is needed.
 A version or revision that looks like a credential is refused, not printed.
 The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
 `APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
@@ -1998,12 +1999,15 @@ incident operator needs fresh provider evidence first. Retry only after confirme
 absence and a safe retry decision. A rejected request exits 1.
 
 A Yard host that stops during `execute` or `recover` leaves the release at
-`UNKNOWN_OUTCOME` two minutes later, once a host runs again. The stopped plan
-stays refused, also with a new command key. To continue:
+`UNKNOWN_OUTCOME` two minutes later, once a host runs again. If the journal
+proves that `execute` sent nothing, the release ends as `NOT_STARTED` instead:
+propose a new plan. The stopped plan stays refused, also with a new command key.
+To continue after an unknown outcome:
 
 1. Wait for `UNKNOWN_OUTCOME`.
-2. Run the rollback below with the Camp's current Set. It sends nothing to the
-   provider. Skip it if the Camp has no Set yet.
+2. Run the rollback that the operation read prints, or the one below with the
+   Camp's current Set. It sends nothing to the provider. Skip it if the Camp has
+   no Set yet.
 3. Propose a new plan.
 
 A Yard with progressive traffic refuses the new plan and needs an incident

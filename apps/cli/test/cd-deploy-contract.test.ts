@@ -447,6 +447,13 @@ describe("release operator commands", () => {
 			expect((await read(target, ["UNKNOWN_OUTCOME"])).stderr).not.toContain(
 				"hobo cd rollback",
 			);
+		const unsent = await read({ ...unknown, rolloutStatus: "NOT_STARTED" }, [
+			"STALE_PLAN",
+		]);
+		expect(unsent.exitCode).toBe(1);
+		expect(unsent.stderr).toContain(
+			"The host sent nothing. Propose a new plan.",
+		);
 		const waiting = {
 			...promoted,
 			targetId: release,
