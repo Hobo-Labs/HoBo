@@ -17,8 +17,8 @@ import {
 	type HttpTransport,
 	type JsonObject,
 	parseResolveRequest,
+	type RegisteredResolver,
 	type ResourceMutationJournal,
-	type ResourceResolver,
 } from "@hobo-labs/core";
 import { z } from "zod";
 import type { MachineRelease } from "./cd-machine.js";
@@ -111,7 +111,7 @@ export async function publishHosted(
 		return host.http(request);
 	};
 	async function deliver(
-		resolver: ResourceResolver | undefined,
+		resolver: RegisteredResolver | undefined,
 		desired: JsonObject,
 		expected: string,
 		slot: "web" | "service",
@@ -194,7 +194,6 @@ export async function publishHosted(
 				timeoutSeconds: target.timeoutSeconds,
 				reservedConcurrency: target.reservedConcurrency,
 				architecture: target.architecture,
-				ownershipRef: owner,
 				artifactDigest: pinned[3],
 			},
 			pinned[3],

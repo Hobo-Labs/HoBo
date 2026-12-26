@@ -527,7 +527,7 @@ A person is an operator when `signIn.directory` places them in `operatorTenant` 
 | `/console/admin` | Counts of tenants and of deployments that have not ended, a search, and every tenant with the ones that need a look first. |
 | `/console/admin/tenant?id=<tenant>` | Whether the tenant is open, its deployments and releases, its limits, and how many organizations, workspaces, projects and members it has. |
 
-The pages say what the records support. Without a first reading they show no figures. An old reading carries a warning and its time. A deployment that cannot be read is "Unknown". While closures and erasures cannot be read, the deployments and organizations of every tenant are unknown, and the page shows no counts for them. "Recorded as planned" repeats the journal and is not a health check. `usage` is optional and has 10 seconds to answer. `report` receives its failures. The page tells apart limits that this control plane does not report, that nobody set, and that could not be read.
+The pages say what the records support. Without a first reading they show no figures. An old reading carries a warning and its time. For stale or incomplete readings, searches cover only the available records, the total tenant count is withheld, and a request for an unlisted tenant returns 503 until the records can be checked. A deployment that cannot be read is "Unknown". While closures and erasures cannot be read, the deployments and organizations of every tenant are unknown, and the page shows no counts for them. A tenant known only from its closure or erasure can then be missing, so the overview says that its list may be incomplete and does not count the tenants. "Recorded as planned" repeats the journal and is not a health check. `usage` is optional and has 10 seconds to answer. `report` receives its failures. The page tells apart limits that this control plane does not report, that nobody set, and that could not be read.
 
 ### Audit page
 
@@ -595,7 +595,7 @@ The pages show what HoBo recorded. They do not measure live health.
 
 ### Capability pages
 
-`capabilityPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization requests, approves and refuses the providers its deployments may use. `open(session)` must return the organizations and the capability reviews of that session's tenant and person:
+`capabilityPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization requests, approves and refuses providers. `open(session)` must return the organizations and the capability reviews of that session's tenant and person:
 
 ```ts
 import { openCapabilityReviews } from "@hobo/control-plane/capability-review";
@@ -614,10 +614,11 @@ const pages = capabilityPages((member) => {
 
 - An owner or operator pastes a provider manifest to request a review. The page shows what approval allows, what changed since the approved version, the manifest digest and the vendor terms. A manifest in which two mappings use the same port is refused, because HoBo would ignore one of them.
 - Only an owner decides, and never on their own request. Every decision needs a reason. If a newer version arrives while the owner reads, the approval is refused and nothing changes.
-- An approved version stays in use while a newer one waits, until an owner withdraws it. Withdrawing stops new plans from using it, not what already runs.
+- An approved version stays approved while a newer one waits, until an owner withdraws it.
+- The pages say that a decision does not change what `hobo plan` and `hobo deploy` use yet.
 - A viewer is refused. A person of another tenant gets the same "not found" answer as for an organization that does not exist.
 
-A planner uses these decisions only when it reads the organization's registry stream, `capabilityRegistryStream(tenant, organization)`.
+A planner uses these decisions only when it reads the organization's registry stream, `capabilityRegistryStream(tenant, organization)`. No HoBo command does so yet. Change the text of the pages when one does.
 
 ### Marketplace pages
 

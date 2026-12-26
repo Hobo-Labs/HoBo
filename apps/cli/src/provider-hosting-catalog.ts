@@ -80,6 +80,7 @@ import {
 	createResolverRegistry,
 	type HttpTransport,
 	parseResolveRequest,
+	type RegisteredResolver,
 	type ResolveRequest,
 	ResolverError,
 	type ResourceResolver,
@@ -231,8 +232,8 @@ export type HostingProviderCatalogEntry =
 
 /** Registry shape every provider package exports as `<name>ResolverRegistry`. */
 export interface HostingResolverRegistry {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
+	get(productId: string): RegisteredResolver | undefined;
+	list(): readonly RegisteredResolver[];
 }
 
 /**
@@ -756,7 +757,7 @@ function verifyNativeScope(entry: HostingProviderCatalogEntry) {
 		);
 }
 
-const OWNED_HOSTING_PRODUCTS = new Set([
+const ARTIFACT_MARKED_PRODUCTS = new Set([
 	AWS_LAMBDA_PRODUCT_ID,
 	AZURE_CONTAINER_APPS_PRODUCT_ID,
 	GCP_CLOUD_RUN_PRODUCT_ID,
@@ -769,15 +770,12 @@ const OWNED_HOSTING_PRODUCTS = new Set([
 	HETZNER_CLOUD_SERVER_PRODUCT_ID,
 ]);
 
-/** Compile only metadata implemented by the selected native product. The graph
- * marker records ownership and cannot substitute for observed content identity. */
 export function prepareHostingProviderDesired(
 	providerId: HostingProviderCatalogEntry["providerId"],
 	input: HostingDesiredInput,
 ): JsonObject {
 	if (
 		!input.logicalId ||
-		!input.ownershipRef ||
 		!input.operationId ||
 		!/^sha256:[a-f0-9]{64}$/u.test(input.artifactId)
 	)
@@ -857,7 +855,7 @@ export function prepareHostingProviderDesired(
 			for (const alias of ["vaultName", "cacheName", "tableName"])
 				if (result[alias] !== undefined) result[alias] = input.logicalId;
 	}
-	if (OWNED_HOSTING_PRODUCTS.has(input.productId)) {
+	if (ARTIFACT_MARKED_PRODUCTS.has(input.productId)) {
 		if (input.contentDigest !== undefined) {
 			if (!/^sha256:[a-f0-9]{64}$/u.test(input.contentDigest))
 				throw new Error("hosting content identity is malformed");
@@ -871,19 +869,6 @@ export function prepareHostingProviderDesired(
 					"native image differs from the approved resource content digest",
 				);
 		}
-		metadata(
-			"ownershipRef",
-			`sha256:${createHash("sha256")
-				.update(
-					JSON.stringify([
-						"hobo.hosting-ownership/v1",
-						providerId,
-						input.productId,
-						input.ownershipRef,
-					]),
-				)
-				.digest("hex")}`,
-		);
 		metadata("artifactDigest", input.artifactId);
 	}
 	if (providerId === "netlify" || providerId === "vercel")

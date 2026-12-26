@@ -11,6 +11,7 @@ import {
 	readAccessibleDeployment,
 	samePrincipal,
 } from "@hobo/control-plane";
+import { openCapabilityReviews } from "@hobo/control-plane/capability-review";
 import { openCatalogs } from "@hobo/control-plane/catalogs";
 import {
 	type OrganizationMember,
@@ -27,6 +28,8 @@ import {
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import type { ConsoleMount, ConsolePage } from "@hobo/ui-control-api";
 import {
+	auditPages,
+	capabilityPages,
 	catalogPages,
 	deploymentPages,
 	marketplacePages,
@@ -39,6 +42,7 @@ import type {
 	ConsoleProvider,
 } from "./_generated/cue/console/types.js";
 import { consoleAdminPages } from "./console-admin.js";
+import { openConsoleAudit } from "./console-audit.js";
 import { openConsoleProviders } from "./console-providers.js";
 import { consoleDataDir } from "./home-catalogs.js";
 import { providerIdsOf } from "./provider-hosting-catalog.js";
@@ -181,11 +185,12 @@ export async function openConsoleHost(
 		configPath: string;
 		hoboHome: string;
 		deployments: Deployments;
+		builtInProviders: readonly string[];
 		credentials: CredentialResolver;
 		report: (error: Error) => void;
 	}>,
 ): Promise<ConsoleHost> {
-	const { deployments, credentials, report } = input;
+	const { deployments, builtInProviders, credentials, report } = input;
 	const {
 		origin,
 		signIn,
@@ -271,7 +276,28 @@ export async function openConsoleHost(
 			},
 			report,
 		}),
+		...capabilityPages((member) => {
+			const organizations = organizationsOf(member);
+			return {
+				organizations,
+				reviews: openCapabilityReviews({
+					store,
+					member,
+					organizations,
+					builtIn: builtInProviders,
+				}),
+			};
+		}),
 		...catalogPages(catalogsOf),
+		...auditPages((member) =>
+			openConsoleAudit({
+				member,
+				organizations: organizationsOf(member),
+				journal: store,
+				deployments,
+				holds: (ownership, person) => holdsProject(ownership, signIn, person),
+			}),
+		),
 	];
 	if (market !== undefined)
 		pages.push(

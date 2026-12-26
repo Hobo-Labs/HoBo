@@ -12,7 +12,14 @@ import {
 	CI_PLAN_PAUSE_MS,
 	createCiPlanEndpoint,
 } from "@hobo/ci-core/plan-endpoint";
-import type { UsageEvent } from "@hobo/core";
+import { parseTenantId, type UsageEvent } from "@hobo/core";
+import type { KvRedisExecutor } from "@hobo/data-kv";
+import { createRespExecutor } from "@hobo/data-kv/resp";
+import {
+	BILLABLE_USAGE,
+	createPostgresTenantBilling,
+} from "@hobo/economics-billing";
+import { Pool } from "pg";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	forwardQueueHandoff,
@@ -40,7 +47,9 @@ beforeEach(() => {
 	return () => vi.restoreAllMocks();
 });
 
-function planHost() {
+type Plan = Parameters<typeof createCiPlanEndpoint>[0]["plan"];
+
+function planHost(ledger?: Plan) {
 	const token = randomBytes(32).toString("base64url");
 	const held = new Set<string>();
 	const usage = new Map<string, UsageEvent>();
@@ -49,7 +58,7 @@ function planHost() {
 	const endpoint = createCiPlanEndpoint({
 		token,
 		onFailure: () => undefined,
-		plan: {
+		plan: ledger ?? {
 			admission: {
 				async admit({ tenantId, admissionKey }) {
 					if (down.tenant === tenantId) throw new Error("billing unavailable");
@@ -161,7 +170,7 @@ async function deliverUsage(h: StatelessHarness) {
 	}
 }
 
-async function startJob(h: StatelessHarness) {
+async function startJob(h: StatelessHarness, accountId = "hobo-labs") {
 	await h.relay.run({
 		kind: "repair",
 		source: "static",
@@ -175,7 +184,7 @@ async function startJob(h: StatelessHarness) {
 	});
 	await h.webhook("queued", JOB);
 	await h.drain(RELAY_QUEUE_TOPICS.intake);
-	const [lease] = await h.relay.store.accountLeases("hobo-labs");
+	const [lease] = await h.relay.store.accountLeases(accountId);
 	if (!lease) throw new Error("no lease");
 	return lease;
 }
@@ -436,3 +445,219 @@ describe("the relay's plan host", () => {
 		expect(host.calls).toHaveLength(asked);
 	});
 });
+
+function isolatedCache(cache: KvRedisExecutor) {
+	const prefix = `relay-plan:${randomBytes(16).toString("hex")}:`;
+	const owned = new Set<string>();
+	const scoped = (key: string) => {
+		const name = prefix + key;
+		owned.add(name);
+		return name;
+	};
+	const engine: KvRedisExecutor = {
+		execute([verb, ...args]) {
+			if (verb === "EVAL" || verb === "EVALSHA") {
+				const count = Number(args[1]);
+				if (
+					!Number.isSafeInteger(count) ||
+					count < 0 ||
+					count > args.length - 2
+				)
+					throw new Error("Invalid script key count");
+				return cache.execute([
+					verb,
+					...args.slice(0, 2),
+					...args.slice(2, 2 + count).map(scoped),
+					...args.slice(2 + count),
+				]);
+			}
+			if (verb === "DEL") return cache.execute([verb, ...args.map(scoped)]);
+			if ((verb === "HMGET" || verb === "PEXPIRE") && args[0] !== undefined)
+				return cache.execute([verb, scoped(args[0]), ...args.slice(1)]);
+			throw new Error(`Unexpected relay cache command ${verb}`);
+		},
+	};
+	async function loseCache() {
+		if (owned.size === 0) return;
+		const reply = await cache.execute(["DEL", ...owned]);
+		expect(reply).toEqual({ kind: "value", value: expect.any(Number) });
+		owned.clear();
+	}
+	return { engine, loseCache };
+}
+
+it("loses only this plan test's cache keys and reports a refused reset", async () => {
+	const commands: Array<readonly string[]> = [];
+	const { engine, loseCache } = isolatedCache({
+		async execute(command) {
+			commands.push(command);
+			if (command[0] === "DEL") return { kind: "error", message: "refused" };
+			return { kind: "value", value: null };
+		},
+	});
+	await engine.execute(["HMGET", "job", "v"]);
+	await engine.execute(["EVAL", "script", "2", "job", "usage", "payload"]);
+	await expect(loseCache()).rejects.toThrow();
+	const job = commands[0]?.[1];
+	const usage = commands[1]?.[4];
+	expect(job).toMatch(/^relay-plan:[a-f0-9]+:job$/u);
+	expect(usage).toMatch(/^relay-plan:[a-f0-9]+:usage$/u);
+	expect(commands[1]).toEqual(["EVAL", "script", "2", job, usage, "payload"]);
+	expect(commands[2]).toEqual(["DEL", job, usage]);
+});
+
+const postgresUrl = process.env.HOBO_TEST_POSTGRES_URL;
+const valkeyUrl = process.env.HOBO_TEST_VALKEY_URL;
+
+describe.skipIf(!postgresUrl || !valkeyUrl)(
+	"the relay's plan host on PostgreSQL with a Valkey cache",
+	() => {
+		async function openLive(cleanup: AsyncDisposableStack) {
+			const today = new Date();
+			const nextMonthMs = Date.UTC(
+				today.getUTCFullYear(),
+				today.getUTCMonth() + 1,
+			);
+			const periodId = today.toISOString().slice(0, 7);
+			vi.useFakeTimers({
+				toFake: ["Date"],
+				now: Math.min(today.getTime(), nextMonthMs - 2 * DAY),
+			});
+			cleanup.defer(() => {
+				vi.useRealTimers();
+			});
+			const pool = new Pool({ connectionString: postgresUrl, max: 4 });
+			cleanup.defer(() => pool.end());
+			const cache = createRespExecutor({ url: valkeyUrl ?? "" });
+			cleanup.defer(() => cache.close());
+			const { engine, loseCache } = isolatedCache(cache);
+			cleanup.defer(loseCache);
+			let nowMs = () => Date.now();
+			const billing = createPostgresTenantBilling({
+				pool,
+				now: () => new Date(nowMs()).toISOString(),
+			});
+			const accountId = `acct-${randomBytes(6).toString("hex")}`;
+			const tenantId = parseTenantId(accountId);
+			const planId = `fixture-${accountId}`;
+			await billing.publishPlan({
+				planId,
+				revision: 1,
+				currency: "USD",
+				baseFeeMinor: 0,
+				discountBasisPoints: 0,
+				platformFeeBasisPoints: 0,
+				meters: [
+					{
+						...BILLABLE_USAGE.compute,
+						category: "CI compute",
+						includedQuantity: "0",
+						unitPriceMinor: "1",
+						limitQuantity: "500",
+					},
+					{
+						...BILLABLE_USAGE.egress,
+						category: "CI egress",
+						includedQuantity: "0",
+						unitPriceMinor: "0",
+					},
+				],
+			});
+			await billing.subscribe({
+				tenantId,
+				planId,
+				planRevision: 1,
+				effectivePeriod: periodId,
+			});
+			const host = planHost({ admission: billing, metering: billing });
+			const h = await open(host, {
+				accountId,
+				cacheEngine: engine,
+			});
+			nowMs = h.clock.nowMs;
+			return {
+				host,
+				h,
+				accountId,
+				loseCache,
+				async computeBilled() {
+					nowMs = () => nextMonthMs;
+					const { lines } = await billing.closePeriod({
+						tenantId,
+						periodId,
+					});
+					return lines.find(({ category }) => category === "CI compute")
+						?.quantity;
+				},
+			};
+		}
+
+		it("holds a job through an outage, keeps to the plan, and bills once after a second outage and a lost cache", async () => {
+			await using cleanup = new AsyncDisposableStack();
+			const { h, host, accountId, loseCache, computeBilled } =
+				await openLive(cleanup);
+			const { store } = h.relay;
+			await store.markHoldsKnown(accountId, h.clock.now());
+			const [account] =
+				(await store.configuration())?.configuration?.accounts ?? [];
+			if (!account) throw new Error("fixture account");
+
+			host.down.all = true;
+			await store.queue(demand(JOB), h.clock.now());
+			const reserve = (id: number) =>
+				store.reserve(account, demand(id), h.clock.now());
+			expect(await reserve(JOB)).toBeUndefined();
+			expect((await store.pendingJobs()).map(({ id }) => id)).toEqual([JOB]);
+
+			host.down.all = false;
+			h.clock.advance(CI_PLAN_PAUSE_MS);
+			const lease = await startJob(h, accountId);
+			expect((await startJob(h, accountId)).id).toBe(lease.id);
+			await store.queue(demand(5), h.clock.now());
+			expect(await reserve(5)).toBeUndefined();
+			expect((await store.pendingJobs()).map(({ id }) => id)).toEqual([5]);
+
+			host.down.all = true;
+			await endJob(h, lease);
+			const [usage] = usageMessages(h);
+			if (!usage) throw new Error("no usage");
+			await deliverUsage(h);
+			expect(usageMessages(h)).toHaveLength(1);
+			await loseCache();
+
+			host.down.all = false;
+			h.clock.advance(DAY);
+			await deliverUsage(h);
+			expect(usageMessages(h)).toEqual([]);
+			h.queued.push({ ...usage, dueMs: 0, expiresMs: h.clock.nowMs() + DAY });
+			await deliverUsage(h);
+			expect(usageMessages(h)).toEqual([]);
+			expect(await computeBilled()).toBe("60");
+		});
+
+		it("bills a job once from GitHub's times when the cache is lost while it runs", async () => {
+			await using cleanup = new AsyncDisposableStack();
+			const { h, accountId, loseCache, computeBilled } =
+				await openLive(cleanup);
+			const lease = await startJob(h, accountId);
+			await loseCache();
+			const startedMs = h.clock.nowMs();
+			h.clock.advance(3 * MINUTE);
+			Object.assign(h.github.job(JOB), {
+				status: "completed",
+				runnerName: `hobo-${lease.id}`,
+				runnerId: 31,
+				startedAt: new Date(startedMs).toISOString(),
+				completedAt: new Date(startedMs + 45_000).toISOString(),
+			});
+			for (let repeat = 0; repeat < 2; repeat += 1) {
+				await h.webhook("completed", JOB);
+				await h.drain(RELAY_QUEUE_TOPICS.intake);
+				await h.drain(RELAY_QUEUE_TOPICS.steps);
+				await deliverUsage(h);
+			}
+			expect(usageMessages(h)).toEqual([]);
+			expect(await computeBilled()).toBe("45");
+		});
+	},
+);
