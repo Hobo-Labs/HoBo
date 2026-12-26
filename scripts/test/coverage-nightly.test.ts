@@ -98,14 +98,14 @@ bash() { echo chromium; }`;
 		);
 		return { status: run.status, commands: run.stdout.trim().split("\n") };
 	}
-	const every = [0, 1, 2, 3, 4, 5, 6, 7];
+	const every = Array.from({ length: 12 }, (_, shard) => shard);
 
-	it("measures each eighth into its own report and fails when the tests fail", () => {
+	it("measures each twelfth into its own report and fails when the tests fail", () => {
 		for (const shard of every)
 			assert.match(
 				lane(shard, []).commands.at(-1) ?? "",
 				new RegExp(
-					`^run test:coverage --shard=${shard + 1}/8 .*coverage-reports/${shard}\\.json$`,
+					`^run test:coverage --shard=${shard + 1}/12 .*coverage-reports/${shard}\\.json$`,
 					"u",
 				),
 			);
@@ -113,17 +113,17 @@ bash() { echo chromium; }`;
 	});
 
 	it("merges only a complete set of reports and passes on a missed floor's exit code", () => {
-		assert.deepEqual(lane(8, every), {
+		assert.deepEqual(lane(12, every), {
 			status: 0,
 			commands: [
 				"run test:coverage --merge-reports=.tmp/coverage-reports --reporter=dot --silent",
 			],
 		});
-		assert.equal(lane(8, every, 1).status, 1);
+		assert.equal(lane(12, every, 1).status, 1);
 		for (const missing of every)
 			assert.equal(
 				lane(
-					8,
+					12,
 					every.filter((report) => report !== missing),
 				).status,
 				1,

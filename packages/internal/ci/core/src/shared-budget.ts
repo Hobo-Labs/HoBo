@@ -4,7 +4,9 @@ import {
 	type BudgetPolicyEvaluationContext,
 	canonicalBudgetPolicyJson,
 	evaluateBudgetPolicy,
+	type PlanAdmissionReference,
 	parseBudgetPolicyJson,
+	parseTenantId,
 } from "@hobo/core";
 import {
 	type AsyncBudgetAdmissionAuthority,
@@ -25,6 +27,11 @@ import {
 	SandboxPricingSchema,
 } from "./_generated/ci_pb.js";
 import { ciPayerId } from "./provider-account.js";
+import {
+	admitCiCompute,
+	type CiTenantPlan,
+	finishCiCompute,
+} from "./tenant-plan.js";
 
 export interface CiSharedBudgetHooks {
 	reserve(lease: Lease, measurements?: CiPolicyMeasurements): BudgetReservation;
@@ -587,10 +594,34 @@ export function createCiSharedBudgetHooks(
 	};
 }
 
+function planReference(lease: Lease): PlanAdmissionReference {
+	return {
+		tenantId: parseTenantId(lease.budgetTenantId),
+		admissionKey: ciReservationId(lease),
+	};
+}
+
+async function admitToPlan(
+	plan: CiTenantPlan,
+	lease: Lease,
+	at: string,
+): Promise<boolean> {
+	const decision = await admitCiCompute(plan, planReference(lease), lease, at);
+	if (decision.verdict === "deny")
+		throw new BudgetAdmissionDeniedError(
+			"policy.denied",
+			`${decision.code}: ${decision.reason}`,
+		);
+	return decision.admission === "created";
+}
+
 export function createCiAsyncSharedBudgetHooks(
-	options: CiSharedBudgetOptions & { authority: AsyncBudgetAdmissionAuthority },
+	options: CiSharedBudgetOptions & {
+		authority: AsyncBudgetAdmissionAuthority;
+		plan?: CiTenantPlan;
+	},
 ): CiAsyncSharedBudgetHooks {
-	const { authority } = options;
+	const { authority, plan } = options;
 	if (
 		options.mode !== undefined &&
 		options.mode !== "strict" &&
@@ -612,6 +643,11 @@ export function createCiAsyncSharedBudgetHooks(
 			);
 		return { ledger, existing };
 	};
+	const mayHoldBudget = (lease: Lease) =>
+		authority.lookup(ciReservationId(lease)).then(
+			(reservation) => reservation !== undefined,
+			() => true,
+		);
 	return {
 		async reserve(lease, measurements) {
 			const at = now();
@@ -628,14 +664,22 @@ export function createCiAsyncSharedBudgetHooks(
 				measurements,
 				true,
 			);
-			const reserved = await authority.reserve({
-				reservationId: ciReservationId(lease),
-				requestDigest: ciRequestDigest(lease),
-				quote,
-				identity: identity(lease),
-				expectedSeq: current.seq,
-				now: at,
-			});
+			const admitted =
+				plan && !existing ? await admitToPlan(plan, lease, at) : false;
+			const reserved = await authority
+				.reserve({
+					reservationId: ciReservationId(lease),
+					requestDigest: ciRequestDigest(lease),
+					quote,
+					identity: identity(lease),
+					expectedSeq: current.seq,
+					now: at,
+				})
+				.catch(async (error) => {
+					if (admitted && !(await mayHoldBudget(lease)))
+						await plan?.admission.release(planReference(lease));
+					throw error;
+				});
 			recheckCommitted(
 				lease,
 				reserved,
@@ -685,16 +729,24 @@ export function createCiAsyncSharedBudgetHooks(
 		async settle(lease, evidence) {
 			const reservation = await lookup(lease);
 			checkedUsage(lease, reservation, evidence, options);
-			return authority.settle(
+			const settled = await authority.settle(
 				reservation.reservationId,
 				lease.paidMicros,
 				evidence,
 			);
+			if (plan) await finishCiCompute(plan, planReference(lease), lease);
+			return settled;
 		},
 		async releaseUnused(lease, evidenceRef) {
 			const reservation = await lookup(lease);
 			checkedUnused(lease, reservation, evidenceRef, options);
-			return authority.release(reservation.reservationId, true, evidenceRef);
+			const released = await authority.release(
+				reservation.reservationId,
+				true,
+				evidenceRef,
+			);
+			await plan?.admission.release(planReference(lease));
+			return released;
 		},
 	};
 }

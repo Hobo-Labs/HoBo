@@ -15,6 +15,7 @@ import {
 	SetRecordSchema,
 	VerificationVerdict,
 } from "@hobo/cd-core";
+import { canonicalJson } from "@hobo/cd-core/boundary";
 import { releaseId } from "@hobo/cd-core/builds";
 import {
 	createPlanGeneration,
@@ -22,7 +23,12 @@ import {
 } from "@hobo/cd-core/promotion";
 import { releaseOperationId } from "@hobo/cd-core/reconcile";
 import { releaseRolloutStream } from "@hobo/cd-core/rollout";
-import { createCdControlApi } from "@hobo/cd-core/service";
+import {
+	createCdControlApi,
+	followStream,
+	NEVER_STARTED,
+	RELEASE_ACTION_REASONS,
+} from "@hobo/cd-core/service";
 import { openCdRuntime } from "@hobo/cli/cd-platform";
 import type { PrincipalRef } from "@hobo/core";
 import { z } from "zod";
@@ -30,6 +36,7 @@ import { createCdHttpEntry } from "../src/index.js";
 import { digest } from "./operator-world.js";
 
 const proof = digest("evidence");
+const canonicalDigest = <T>(value: T) => digest(canonicalJson(value));
 const owner: PrincipalRef = { kind: "user", id: "author" };
 const reviewer: PrincipalRef = { kind: "user", id: "reviewer" };
 type Condition = Readonly<{
@@ -335,6 +342,77 @@ export async function openLineageWorld() {
 			);
 		return { ...accepted, operationId };
 	}
+	async function abandon(rollout: Rollout) {
+		const accepted = await accept(rollout);
+		const { plan, planId, targetId } = accepted;
+		const operationId = releaseOperationId({
+			plan,
+			targetId,
+			stepId: "publish",
+			action: "deploy",
+		});
+		const request = {
+			operationId,
+			requestDigest: proof,
+			generation: plan.generation,
+			planDigest: planId,
+		};
+		const evidenceRefs = [planId, operationId, proof];
+		const requestRef = digest(`request ${operationId}`);
+		const follow = followStream(tenant, rollout.app);
+		const recorded = { tenant, actor: owner };
+		await store.append(
+			follow,
+			[
+				{
+					type: "release.ObservationScheduled",
+					data: {
+						...request,
+						requestRef,
+						actor: canonicalDigest(owner),
+						admission: canonicalDigest(evidenceRefs),
+						request: { subjectId: accepted.releaseId },
+					},
+				},
+			],
+			{ ...recorded, expectedSeq: 0 },
+		);
+		await store.append(
+			`cd-release-command-${requestRef}`,
+			[
+				{ type: "release.CommandClaimed", data: request },
+				{
+					type: "release.CommandDecided",
+					data: {
+						...request,
+						response: {
+							v: 1,
+							decision: "accepted",
+							reason: "ACCEPTED",
+							observedAt: now(),
+							remediation: RELEASE_ACTION_REASONS.ACCEPTED[1],
+							evidenceRefs,
+							app: rollout.app,
+							subjectId: accepted.releaseId,
+							operationId,
+						},
+					},
+				},
+			],
+			{ ...recorded, expectedSeq: 0 },
+		);
+		await store.append(
+			follow,
+			[
+				{
+					type: "release.ObservationStopped",
+					data: { ...request, reason: NEVER_STARTED },
+				},
+			],
+			{ ...recorded, expectedSeq: 1 },
+		);
+		return { ...accepted, operationId };
+	}
 	async function reject(rollout: Rollout) {
 		const prepared = await prepare(rollout);
 		const { plan, planId, targetId } = prepared;
@@ -454,6 +532,7 @@ export async function openLineageWorld() {
 		accept,
 		settle,
 		interrupt,
+		abandon,
 		reject,
 		async close() {
 			server.closeAllConnections();

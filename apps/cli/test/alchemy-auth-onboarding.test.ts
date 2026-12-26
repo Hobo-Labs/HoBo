@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdtempSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandRunInput } from "@hobo/commands";
@@ -344,60 +350,68 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		).toBe(true);
 	});
 
-	const signIn = async (
-		name: string,
-		options: (paths: {
-			home: string;
-			shared: string;
-		}) => Record<string, string> = () => ({}),
-	) => {
+	const signIn = async (name: string) => {
 		const home = makeTempDir(`hobo-alchemy-${name}-`);
 		const shared = makeTempDir(`hobo-alchemy-${name}-shared-`);
 		const authDb = join(shared, "auth.sqlite");
 		let heldCookieHeader: string | null = null;
+		let refuse: "read" | "write" | undefined;
 		const firstKey = "cached-session-signing-secret-at-least-32-chars";
-		let signingKey = firstKey;
+		const secrets = new Map([
+			["HOBO_AUTH_SECRET", firstKey],
+			["HOBO_AUTH_OWNER_PASSCODE", "synthetic-owner-passcode"],
+		]);
 		const cli = createBrokerAwareLoginCommand({
 			env: { HOBO_HOME: home },
 			alchemyAuth: () => ({
-				resolveOwnerSecret: (secret: string) =>
-					secret === "HOBO_AUTH_SECRET" ? signingKey : undefined,
+				resolveOwnerSecret: (secret: string) => secrets.get(secret),
 				sessionCustody: {
-					getSessionCookie: () => heldCookieHeader,
+					getSessionCookie: () => {
+						if (refuse === "read")
+							throw new Error("owner store refused the read");
+						return heldCookieHeader;
+					},
 					putSessionCookie: (cookie: string) => {
+						if (refuse === "write")
+							throw new Error("owner store refused the write");
 						heldCookieHeader = cookie;
 					},
 				},
 			}),
 		});
-		const setup = await cli.run(
-			makeLoginInput(
-				{
-					setup: true,
+		const setup = (path = authDb) =>
+			cli.run(
+				makeLoginInput(
+					{
+						setup: true,
+						home,
+						workspace: `ws-${name}`,
+						session: `sess-${name}`,
+						email: `${name}@hobo.localhost`,
+						box: `box-${name}`,
+						"auth-db": path,
+					},
 					home,
-					workspace: `ws-${name}`,
-					session: `sess-${name}`,
-					email: `${name}@hobo.localhost`,
-					box: `box-${name}`,
-					"auth-db": authDb,
-					...options({ home, shared }),
-				},
-				home,
-			),
-		);
-		expect(setup).toMatchObject({ ok: true });
+				),
+			);
+		const first = await setup();
+		expect(first).toMatchObject({ ok: true });
+		expect(first.data).not.toHaveProperty("previousSession");
 		return {
 			home,
-			shared,
+			setup,
+			refuseCookies: (what?: "read" | "write") => {
+				refuse = what;
+			},
 			signWith: (key = firstKey) => {
-				signingKey = key;
+				secrets.set("HOBO_AUTH_SECRET", key);
 			},
 			revoke: (more: { readonly issuer?: string } = {}) =>
 				cli.run(makeLoginInput({ revoke: true, home, ...more }, home)),
 			resume: () => cli.run(makeLoginInput({ resume: true, home }, home)),
 			authDb,
-			sessions: () => {
-				const db = openSqlite(authDb);
+			sessions: (path = authDb) => {
+				const db = openSqlite(path);
 				try {
 					return db.prepare('SELECT id FROM "session"').all().length;
 				} finally {
@@ -413,6 +427,82 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect((await box.revoke()).data).toMatchObject({ revoked: true });
 		expect(box.sessions()).toBe(0);
 	}, 60_000);
+
+	it.each(["with the same key", "after its signing key rotated"])(
+		"signs out the previous session when setup runs again %s",
+		async (when) => {
+			const box = await signIn(when.replaceAll(" ", "-"));
+			if (when.includes("rotated"))
+				box.signWith("another-signing-secret-at-least-32-characters");
+			expect(await box.setup()).toMatchObject({
+				ok: true,
+				data: { previousSession: "revoked" },
+			});
+			expect(box.sessions()).toBe(1);
+			expect(await box.resume()).toMatchObject({ ok: true });
+			expect((await box.revoke()).data).toMatchObject({ revoked: true });
+			expect(box.sessions()).toBe(0);
+		},
+	);
+
+	it("signs out the previous session in the auth store it came from, and says when it cannot", async () => {
+		const box = await signIn("moved");
+		const moved = join(box.home, "moved.sqlite");
+		expect((await box.setup(moved)).data).toMatchObject({
+			previousSession: "revoked",
+		});
+		expect([box.sessions(), box.sessions(moved)]).toEqual([0, 1]);
+
+		renameSync(moved, join(box.home, "renamed.sqlite"));
+		expect(
+			(await box.setup(join(box.home, "renamed.sqlite"))).data,
+		).toMatchObject({ previousSession: "revoked" });
+
+		rmSync(join(box.home, "renamed.sqlite"));
+		const lost = await box.setup();
+		expect(lost).toMatchObject({
+			ok: true,
+			data: { previousSession: "unknown" },
+		});
+		expect(lost.message).toContain("renamed.sqlite is missing");
+	});
+
+	it.each(["read", "write"] as const)(
+		"keeps the held session when the owner store refuses the cookie %s",
+		async (what) => {
+			const box = await signIn(`refused-${what}`);
+			box.refuseCookies(what);
+			await expect(box.setup()).rejects.toThrow(`refused the ${what}`);
+			expect(box.sessions()).toBe(1);
+			box.refuseCookies();
+			expect(await box.resume()).toMatchObject({ ok: true });
+		},
+	);
+
+	it("reports a previous session from another HoBo home that it cannot find", async () => {
+		const box = await signIn("other-home");
+		rmSync(join(box.home, "profile.json"));
+		const elsewhere = await box.setup(join(box.home, "own.sqlite"));
+		expect(elsewhere).toMatchObject({
+			ok: true,
+			data: { previousSession: "unknown" },
+		});
+		expect(elsewhere.message).toContain("own.sqlite");
+		expect(box.sessions()).toBe(1);
+	});
+
+	it("says nothing about a previous session that already ended", async () => {
+		const box = await signIn("ended");
+		const db = openSqlite(box.authDb);
+		try {
+			db.prepare('DELETE FROM "session"').run();
+		} finally {
+			db.close();
+		}
+		const again = await box.setup();
+		expect(again).toMatchObject({ ok: true });
+		expect(again.data).not.toHaveProperty("previousSession");
+	});
 
 	it("refuses a session that another box signed out", async () => {
 		const box = await signIn("elsewhere");

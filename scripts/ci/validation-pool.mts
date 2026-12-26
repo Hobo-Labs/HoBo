@@ -13,7 +13,7 @@ import {
 	estimateFabricExecution,
 	type LaneResult,
 	loadLanes,
-	MERGE_QUEUE_TIMEOUT_MINUTES,
+	mergeQueueTimeoutMinutes,
 	NOT_NEEDED,
 } from "./ci-lanes.mts";
 import { checkpointBinding } from "./lane-checkpoints.mts";
@@ -199,7 +199,7 @@ function planMergeGroup(
 			cost.distributed,
 			docker ? LONGEST_RECORDED_RUNNER_WAIT_SECONDS + docker : 0,
 		);
-	const limit = MERGE_QUEUE_TIMEOUT_MINUTES * 60 - GATE_RESERVE_SECONDS;
+	const limit = mergeQueueTimeoutMinutes() * 60 - GATE_RESERVE_SECONDS;
 	const localFits = local <= limit;
 	const distributedFits = distributed <= limit;
 	return {

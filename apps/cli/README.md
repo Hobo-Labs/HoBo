@@ -209,10 +209,52 @@ The page works on `127.0.0.1` only. The project supplies the checks. Its
 `package.json` exports `./application` as a path, or with an `import` or
 `default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
 `ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
-your permissions, as it does the Bindle. Without a container approval or that
-export, or when the project is signed in as an account that does not own the
-deployment, `hobo serve control` serves no operations page of its own. If the module
+your permissions, as it does the Bindle. Without that export, without both a
+container approval and a [`localInstallation`](#install-from-the-owner-page), or
+when the project is signed in as an account that does not own the deployment,
+`hobo serve control` serves no operations page of its own. If the module
 fails to load, the command says so and serves everything else.
+
+#### Install from the owner page
+
+A Bindle can let its owner install it from this page. Its `./application`
+module also exports `localInstallation`:
+
+```ts
+export const localInstallation = {
+  name: "Nod",
+  terms: ["Nod runs in containers on this computer."],
+  async prepare({ hoboHome, signal }) {},
+};
+```
+
+`terms` are the plain sentences the owner reads before starting. `prepare`
+downloads and builds what the Bindle needs and records its container approval.
+It must stop when `signal` aborts, and throw an error whose message names the
+next action. `localObserver` must return a fact before the first install too,
+for example that the application is stopped. Before an approval exists, HoBo
+loads the module only on Linux, for an owner in their own terminal, in a project
+that has a `local.compose.json`. HoBo then runs the same deployment as `hobo up`, with the same
+approval, owner store, checks and receipt.
+
+The page shows each step, the possible charges and what to do after a failure.
+A local install reserves and bills nothing. HoBo refuses it if the project, your
+HoBo profile or an environment variable selects a hosted target. Only a signed-in owner can start
+it. Reloading the page, a second click or a second `hobo serve control` joins
+the running install. Keep the command running until the install finishes. If it
+stops, run it again, open the new link and continue. Finished preparation is
+kept. **Open my** application appears once it answers and its address asks for
+sign-in.
+
+To send someone here with an application chosen, link to
+`http://127.0.0.1:8790/operations?app=<Bindle name>`. The page keeps the choice
+through sign-in and says so if it manages another application. The link only
+selects. It never starts an install.
+
+If the approval makes this a trial, the terms on the page say when it ends, what
+HoBo then deletes and how to keep it.
+
+#### Change a running deployment
 
 The page offers these changes after you review and approve each one:
 
@@ -234,7 +276,8 @@ says why. A refresh only reads. If this command stops during a
 change, the page calls the result uncertain. Run the command again, check the
 state and plan a new change.
 
-While the command runs, it checks the deployment once a minute. Failed checks
+While the command runs, it checks the deployment once a minute. It checks
+nothing until an install from this page has finished. Failed checks
 add up to one alert each for a full disk and an unreachable address. The alert
 shows on the page, survives a restart of the command and clears on the first
 good check. HoBo sends alerts to nobody and checks nothing while the command is
@@ -2312,7 +2355,7 @@ works after a restart. A confirmed `--revoke` replaces the cookie with
 `signed-out`. Nothing secret reaches the profile, a file, the environment or a
 tool result.
 
-- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), migrates the Better Auth store, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), migrates the Better Auth store, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`. When the owner store still holds the cookie of an earlier session, setup deletes that session from the auth store once the new cookie is stored. `previousSession` reports `revoked`, or `unknown` when the old session may still be live, and the message then says why. If the owner store refuses the new cookie, setup fails and the session you had keeps working.
 - **Store migration:** `src/better-auth-store.ts` binds the store as the
   relational `hobo:data` resource `auth_db`, plans its schema with
   `@hobo/packs-better-auth` and applies it through the gated executor in
@@ -2679,9 +2722,9 @@ the owner store, and gives access to maintenance keys of its own. It refuses
 the names of the deployment's credentials. Work inside `exclusive` keeps
 `hobo up` and `hobo down` for the same project waiting, for up to 45 seconds,
 until it ends. `approved` reads the recorded approval again, so a long-running
-application follows later approvals. Opening it, `approved`, `key` and `exclusive`
-are refused while the project is signed in as an account that does not own the
-local deployment. Call `close` to sign out.
+application follows later approvals. Opening it, `approved`, `key`, `savedKey`, `restore` and
+`exclusive` are refused while the project is signed in as an account that does not
+own the local deployment. Call `close` to sign out.
 
 `savedKey` reads the maintenance key that a backup of another installation names.
 `restore` puts such a backup into an empty project. It refuses a project that has

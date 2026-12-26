@@ -41,7 +41,7 @@ describe("getting-started guides", () => {
 		["start", guides.start],
 		["agent briefing", read("public/llms.txt")],
 	])("%s names the browser trial’s current controls", (_name, text) => {
-		expect(text).toContain(appNames.hello);
+		expect(text).toContain(appNames.nod);
 		expect(text).toContain(deviceOnly);
 	});
 });
