@@ -21,8 +21,8 @@ export const CD_JOURNAL_MEMBER_PLANS: Readonly<Record<string, MemberPlan>> =
 				},
 			],
 			evidence: {
-				source: "https://neon.com/docs/reference/claimable-postgres",
-				observedAt: "2026-08-08",
+				source: "https://neon.com/docs/reference/claimable-neon",
+				observedAt: "2026-12-26",
 			},
 		},
 		"prisma-postgres-claimable": {

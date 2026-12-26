@@ -20,7 +20,7 @@ On 2026-12-26 about 40 pull requests opened at once. From 04:38Z to 05:15Z their
 - `scripts/test/merge-queue-reaper.test.ts`: evaluates the workflow's expressions for each wakeup and requires the constants in `models/QueueRecovery.cfg` to match. The workflow from before the fix is its negative control.
 - `scripts/test/merge-queue-reaper.property.test.ts`: runs the reaper over random queue states for the same three properties.
 - `.github/workflows/hobo-ci.yml`: the job-level `concurrency` groups that hold pull request jobs on `ubuntu-*` runners to 15 slots.
-- `scripts/test/ci-fabric-concurrency.test.ts`: evaluates those groups for 200 pull request numbers and every part, and requires the slots, the runner limit, the largest split and the monitors to equal the constants in `models/RunnerShare.cfg`. Dropping a job's group, or its `queue: max`, fails it.
+- `scripts/test/ci-fabric-concurrency.test.ts`: evaluates those groups for 200 runs of 200 pull requests and every part, and requires the slots, the runner limit, the largest split and the monitors to equal the constants in `models/RunnerShare.cfg`. Dropping a job's group, or its `queue: max`, fails it. Ten runs in a row must take ten slots; keyed by pull request number, ten runs of one pull request take one.
 
 ## Run
 
@@ -71,7 +71,7 @@ In `QueueRecovery`, not assumed: that a merge-group run ever gets a runner, that
 - When an entry leaves and no Fabric run is requested or completes afterwards, nothing wakes recovery but the schedule, which GitHub often drops. The property excludes that case.
 - A run is one unit of work in the model, not a set of jobs. GitHub API failures and stale answers are not modelled.
 - The model is bounded. It is not a proof for every number of runs and slots.
-- `RunnerShare` treats merge groups and releases as finite. Enough of them at once can still make each other wait. It also says eventually, not within the queue's 45 minutes.
+- `RunnerShare` treats merge groups and releases as finite. Enough of them at once can still make each other wait. In a variant where merge groups keep returning, a monitor or a release can wait forever, because nothing caps merge groups. It also says eventually, not within the queue's 45 minutes.
 - The 20 runners are the account's limit, inferred from observed use. Jobs of other repositories in the account share it and are not modelled.
 - GitHub was observed to hold jobs back for a slot on 2026-12-26: three gates stayed `pending` while the gate of run 51920577619 was `queued`. Its order between waiting jobs is not known.
 

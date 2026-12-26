@@ -13,7 +13,10 @@ import type {
 	RegistryView,
 	Subscription,
 } from "../../../src/ports.js";
-import type { BusMake } from "../../../src/testing/conformance/bus.js";
+import {
+	BUS_ASSERTIONS,
+	type BusMake,
+} from "../../../src/testing/conformance/bus.js";
 import { createMemoryBus } from "../../../src/testing/plumbing/index.js";
 
 type Patch = (base: AuthorityBus) => Partial<AuthorityBus>;
@@ -30,6 +33,43 @@ const all = (subscriptions: readonly Subscription[]): Subscription => ({
 		await Promise.all(subscriptions.map((entry) => entry.stop()));
 	},
 });
+
+const FROM_NOW = new Set([
+	'a subscription from "new" skips retained messages',
+	"relay frames reach only their addressee, with their session id",
+]);
+
+export const FROM_NOW_ASSERTIONS = BUS_ASSERTIONS.filter(({ name }) =>
+	FROM_NOW.has(name),
+);
+
+export const subscribedAfter = (ms: number): BusMake =>
+	broken((base) => {
+		const later = (subscribe: () => Subscription): Subscription => {
+			let bound: Subscription | undefined;
+			const timer = setTimeout(() => {
+				bound = subscribe();
+			}, ms);
+			return {
+				async stop() {
+					clearTimeout(timer);
+					await bound?.stop();
+				},
+			};
+		};
+		return {
+			offers: {
+				...base.offers,
+				subscribe: (fleets, from, handler) =>
+					later(() => base.offers.subscribe(fleets, from, handler)),
+			},
+			relay: {
+				...base.relay,
+				subscribe: (self, handler) =>
+					later(() => base.relay.subscribe(self, handler)),
+			},
+		};
+	});
 
 type Checks = Readonly<{ expiry: boolean; sequence: boolean }>;
 
