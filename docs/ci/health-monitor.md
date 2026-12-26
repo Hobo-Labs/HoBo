@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M5) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the merge queue deadline signals (Q1, Q2), the manual-only check signal (V1), the scheduled workflow signal (V2), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M6) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the merge queue deadline signals (Q1, Q2), the manual-only check signal (V1), the scheduled workflow signal (V2), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -167,6 +167,7 @@ environment.
 | **M3** queue dwell | Merge-queue time p90 above `maxQueueDwellP90Minutes` (60) | Evidence splits each landing's queue time into wait before the first `merge_group` run, merge-group CI, and the gap after green before merged, plus merge_group workflow wall p90 in the window. A high queue-time p90 with a low merge_group wall p90 means backlog wait, not slow Fabric jobs. Also check evictions in the evidence. |
 | **M4** merge queue stuck | Either of two states. First, an open pull request whose last `added_to_merge_queue` is more than `maxRunlessEntryMinutes` (10) old and not followed by a removal has no `merge_group` run on a `gh-readonly-queue/…/pr-<n>-…` branch since then, while a pull request queued after it has one or it has headed the queue for more than those `maxRunlessEntryMinutes` (counted from its own entry or, if later, from when the last entry ahead of it left). The queue builds its oldest entries first, so a head without a run is stuck, as #6293 was from 05:58Z to 07:12Z on 2026-12-20; any other entry with no later run behind it is waiting for a build slot and is not reported. Queue membership comes from each pull request's own `added_to_merge_queue` and `removed_from_merge_queue` events and its open state, never from the `gh-readonly-queue` refs, which still listed `pr-3621-…` on 2026-12-20, two weeks after #3621 left the queue | Read the evidence first: for each stuck entry the monitor tries the merge with `main` (`scripts/ci/queue-conflicts.mts`), because the queue builds nothing for a pull request that conflicts and GitHub does not say so (#6965 and #7144 waited over an hour on 2026-12-23). If it names conflicting files, remove the pull request from the queue, merge `main` into its branch, push, and queue it again once CI passes. The monitor also comments this on the pull request, once each time it is queued. Otherwise close the pull request to take it out of the merge queue: turning auto-merge off leaves it queued, and REST has no dequeue call. Then reopen it and queue it again with `pnpm run stack:land -- --apply --pr=<n>`. On 2026-12-20 #6316, queued at 05:43Z, got no run while #6317 behind it ran green at 05:51Z. Second, `main` could have moved for more than `maxQueueStallMinutes` (30) and did not: the clock starts at the later of the last landing and the moment the first still-queued green `merge_group` run finished, so time with an empty queue or with groups still building does not count (on 2026-12-22 #6555 was reported 15 s after its group went green, because main had been quiet for 47 min before that). The evidence names the oldest queued entry. It advises closing that entry only when it has no run or its run finished more than `maxQueueStallMinutes` ago; otherwise leave it queued. On 2026-12-20 main sat at the 05:57Z landing while #6317 was green from 06:01Z. The stuck head was #6289, the oldest entry without a run: toggling its auto-merge changed nothing, and closing it moved `main` within 90 s |
 | **M5** CI health monitor stopped | The newest `ci-health-report` artifact is more than `maxHealthReportAgeHours` (48) old, or there is none. Every scheduled `CI health` job uploads one, breach or not, so a schedule GitHub no longer starts and a monitor that crashes both show. The longest gap between the 40 newest reports on 2026-12-26 was 22 hours. It costs one request per measurement. If the whole workflow is disabled, nothing reports it | The newest scheduled run of `ci-health.yml` |
+| **M6** merge groups waiting for a runner | A `merge_group` job has been queued for a GitHub-hosted runner for more than `maxRunnerWaitMinutes` (8). The summary says how many hosted runners pull request jobs and merge-group jobs hold at that moment. The limit sits between the 5.4 minutes a merge-group job waited at most before the stall of 2026-12-26 and the 22 minutes one waited during it. The jobs of active merge-group runs are read on every measurement, one request each. Pull request runs are read only once a merge-group job is over the limit. At most 30 requests go to both, and the summary says "at least" when some pull request runs were not read | If pull request jobs hold most of the 20 runners, too many pull requests are validating at once: check that every pull request job in `hobo-ci.yml` still has its `hosted-pull-request-*` concurrency group, and cancel superseded pull request runs. If they hold few, look at releases, scheduled workflows and other repositories in the account, which share the same limit |
 
 The thresholds live as data in `merge_flow.cue`, constrained by `#MergeFlowThresholds` in the same file.
 The workflow installs the cue release pinned in `mise.lock` (checksum checked) and the script reads
@@ -174,8 +175,9 @@ the values with `cue export`, so CUE enforces the constraints whenever the value
 
 **Conflicts.** For each stuck queue entry the job fetches three commits without history or file contents
 (the pull request's head, `main` and their merge base) and runs `git merge-tree`, which reads only the
-files both sides changed. `contents: read` covers the fetch and `issues: write` the comment, so the job
-needs no further permission. An entry it cannot check keeps the close and reopen advice with the reason,
+files both sides changed. `contents: read` covers the fetch. The comment needs `pull-requests: write`:
+`issues: write` covers comments on issues only, and GitHub answers 403 for one on a pull request. Only the
+`Merge flow` job holds that permission. An entry it cannot check keeps the close and reopen advice with the reason,
 and a comment GitHub refuses is a warning on the run.
 
 **Issues.** The same `ci-health` label and assignee, titled `[ci-health] M<n>: <summary>`. A breach opens
@@ -272,13 +274,22 @@ The npm latest is computed from the release times as of the recorded date, so a 
 Compare it with the pinned version when you next read the page. Quotes are compared without spaces or tags. Never
 cite an address whose request creates something, such as `https://upstash.com/start-redis`.
 
-`scripts/test/provider-evidence.test.ts` runs on pull requests without the network. It rejects a `CHECKED_AT`,
-`checkedAt` or `checkedOn` date in a recorded package's `src` that is later than every record for that package, so
-a date cannot move in code alone. It does not see runner prices, which are dated by `observedAt`, or a package
-with no record; the scheduled job catches both.
+`scripts/test/provider-evidence.test.ts` runs without the network on every pull request that changes a provider
+package's `src` or the records. It rejects:
 
-When a runner price or its cited page changes, update its record in `provider_evidence.cue` in the next pull
-request: add the new page with the date you read it, and delete the record of a page nothing cites any more.
+- a `CHECKED_AT`, `checkedAt` or `checkedOn` date later than every record for its package, or in a package that dates
+  a product and has no record;
+- a runner price, in the financial models or the hosted price list, that differs from the `usdPerMinute` recorded for
+  the page it cites, or that has no such record;
+- a runner price whose `observedAt` is later than that record;
+- a recorded price no runner has.
+
+A record computes each price from the figures its page prints, such as `0.036 / 60` for an hourly rate. The catalog
+may round up to the next millionth of a dollar. So a runner price, its date and its record change in the same pull
+request. Read the page, correct the figures and the quotes, and delete the record of a page nothing cites any more.
+
+The test does not compare plan fees, free minutes or concurrency with the page. It does not ask for a record of a
+date that no product's expiry is computed from, such as a list-price transcription or an upstream version pin.
 
 Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
 that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a

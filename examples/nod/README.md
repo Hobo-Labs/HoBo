@@ -8,7 +8,8 @@ You don’t need a hosted model account.
 This local edition can chat and work with files. Its browser and workspace
 have no network access, so web research, connected apps, external sites and
 hosted models are unavailable. The sign-in page listens only on this machine’s
-loopback interface. Use synthetic data when trying it out.
+loopback interface unless you [give Nod a public address](#give-nod-a-public-address).
+Use synthetic data when trying it out.
 
 ## Choose a model before buying hosting
 
@@ -291,6 +292,76 @@ is healthy. Never publish the port or share the owner token. A private
 preview gateway must authenticate the owner, enforce its own origin before
 forwarding requests and preserve streamed responses. An authenticated
 browser has full access to the assistant.
+
+## Give Nod a public address
+
+Nod stays on loopback until you name a base domain that you control. There is no
+default domain, and HoBo neither buys one nor changes your DNS. The server needs
+a public address with ports 80 and 443 open and unused.
+
+1. Prepare Nod with the base domain. Use a hostname only, without a scheme,
+   path or port:
+
+   ```sh
+   node prepare.mts --approve-local --home "$HOBO_HOME" --base-domain nod.example.com
+   ```
+
+   HoBo gives this HoBo home its own random host under that domain, such as
+   `nod-1f2e3d4c5b6a79880716.nod.example.com`, and prints two DNS records. If the
+   host already has a `_hobo.` TXT record from someone else, or DNS does not
+   answer, preparation stops and approves nothing.
+2. Create both records at your DNS provider. The TXT record shows that the host
+   is yours. The A or AAAA record points it at this server.
+3. Apply the approval and open the address. `hobo down` is needed only if Nod is
+   running, because a running Nod keeps its earlier address:
+
+   ```sh
+   hobo down
+   hobo up
+   node src/public-proxy.mts start --home "$HOBO_HOME"
+   ```
+
+`start` runs a pinned [Caddy](https://caddyserver.com/) container next to the
+Bindle. Caddy gets and renews the certificate, keeps the requested host and
+passes streamed replies and WebSocket upgrades to Nod on 127.0.0.1. It forwards
+only while Nod’s own sign-in check answers there. `hobo down` does not stop
+Caddy, so run `node src/public-proxy.mts stop` before you retire or remove Nod.
+The Bindle still publishes no public port. Caddy serves this one host, and its
+request logs are off, so no URL, referrer or credential is logged. Enter the
+sign-in token only in Nod’s form, never in an address.
+
+`node src/public-proxy.mts check --home "$HOBO_HOME"` reports **Ready** only
+when all of this holds, and otherwise says what to fix:
+
+- DNS answers, and the TXT record belongs to this HoBo home.
+- Every A and AAAA address answers on port 443.
+- The certificate is current, names this exact host and leads to a trusted
+  authority.
+- This installation answers, and Nod accepts exactly this origin and asks for
+  sign-in.
+
+The [operations page](#show-nod-on-the-operations-page) and
+[local status](#check-local-readiness) run the same check, and offer the address
+only while it passes. The check runs on the server itself. If your router cannot
+reach its own public address, it reports a failure although other networks work.
+Open the address from another network to confirm.
+
+Running any step again keeps the host, the certificate and Nod’s volumes. Later
+preparations, an upgrade and its recovery folder keep the address too. While it
+is active Nod refuses `http://127.0.0.1:4312/`, so the SSH tunnel above does not
+work. To return to loopback, run `node src/public-proxy.mts stop`, prepare with
+`--base-domain ""`, then run `hobo down` and `hobo up`. HoBo remembers the host
+for later. Remove the DNS records yourself.
+
+To use a private certificate authority with ACME, add `--acme-directory` with its
+directory URL and `--acme-root` with a PEM file of the root that signs both the
+directory’s certificate and yours. Every browser must trust that root. Later
+preparations keep the authority. To go back to a public one, prepare with the
+base domain and `--acme-directory ""`.
+
+The address record follows [`nod_address.proto`](data-models/nod_address.proto)
+and [`nod_address.cue`](data-models/nod_address.cue). The
+[address tests](test/public-address.test.ts) hold each refusal in place.
 
 ## Upgrade from port 4311
 
@@ -620,6 +691,75 @@ These are proposed targets, not promises:
 | Whole recovery on a prepared computer | 1 hour |
 | Age of the newest recovered change, with `backup schedule` | 24 hours |
 
+## Export Nod to a computer without HoBo
+
+An export lets you run your Nod somewhere else with Nod's own tools. It holds
+the newest backup in the form that Nod's `restore.sh` reads, the exact source
+revision, checksums, Nod's license and notices, and a `RESTORE.md` with every
+step. Restoring it needs no HoBo files or account.
+
+The export contains no Nod software. `RESTORE.md` names the public source and
+revision to download instead.
+
+Run these commands from `examples/nod`. Every command except `export report`
+asks you to sign in to your owner store. Nod keeps running and nothing in it
+changes.
+
+1. [Make a backup](#back-up-nod), if the newest one is too old.
+2. See what would be exported:
+
+   ```sh
+   pnpm --silent export create --home "$HOBO_HOME"
+   ```
+
+3. Run the command that it prints. Its `--approve` value belongs to that one
+   backup, so a newer backup needs a new approval.
+4. Copy the export to a folder that you choose:
+
+   ```sh
+   pnpm --silent export retrieve --home "$HOBO_HOME" \
+     --export <ID> --to /absolute/folder
+   ```
+
+   `--to` also takes `ssh://owner@host/absolute/folder` with
+   `--external-store`. SSH encrypts the transfer, and you must be able to
+   connect without a password prompt. HoBo refuses web addresses and never
+   creates a link.
+5. Open your owner store yourself and find the recovery key, in the entry that
+   the first command named. It ends in `_NOD_EXPORT_` and the ID. HoBo never
+   shows it or writes it to disk. Keep it apart from the export.
+6. Follow `RESTORE.md` on the new computer. Leave the new Nod stopped until
+   you switch, because two running copies both act on your schedules.
+
+| Command | What it does |
+| --- | --- |
+| `export create` | Shows what would be exported. With `--approve`, makes the export. |
+| `export retrieve` | Checks the key, the expiry and the file, copies the export and reads the copy back. |
+| `export revoke --export <ID>` | Deletes the export here and replaces its recovery key. |
+| `export report` | Lists each export with every retrieval, refusal and revocation. It needs no sign-in. |
+
+An export can be retrieved for 24 hours. `--valid-hours <number>` changes this,
+up to 168. After that, the next export command deletes the file. It also
+replaces the key if nobody retrieved the export. For a computer without internet
+access, `--notices <folder>` uses a `LICENSE` and a `NOTICE` that you already
+have. They must match the pinned checksums.
+
+Another person who signs in to their own owner store gets nothing, because the
+key is only in yours. Each export has its own key, so the key of your backups
+never leaves your owner store.
+
+Revoke an export as soon as you have restored it. A copy that you retrieved then
+no longer opens with the entry in your owner store. HoBo cannot recall a copy
+that someone already unpacked, or an old key that they wrote down. Many secret
+stores also keep earlier values, so delete the entry's history there.
+
+The exported Nod gets a new sign-in token and database password. It keeps the
+Vault key, because that key opens your saved credentials. The local model and
+its settings are not included, so connect a model after you switch.
+
+`RESTORE.md` also explains how to replace access, turn off the old Nod and check
+for remaining charges.
+
 ## What runs locally
 
 The [Nod server](https://github.com/n8n-io/nod/tree/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5)
@@ -631,7 +771,8 @@ or a private service publishes a port.
 The read-only mount alone cannot limit Docker API operations. The workspace
 and browser use Docker’s `none` networking mode, which removes the need for
 upstream’s privileged firewall service. Internal networks isolate the server,
-storage and inference. Only ingress publishes a port, on loopback. Its
+storage and inference. Only ingress publishes a port, on loopback, also with a
+[public address](#give-nod-a-public-address). Its
 [health check](src/ingress.mts) expects the [anonymous session challenge](contracts/pacts/ingress-to-nod.pact.json).
 Readiness confirms that Nod requires sign-in. Check a real reply and
 reload the conversation separately as described in step 5.
@@ -685,7 +826,9 @@ prints the observation time and next action. A direct sign-in challenge
 shows the server is ready for sign-in. It does not establish a signed-in
 owner session or verify the model. An unexpected response is degraded.
 An unreachable listener is unknown because the probe cannot tell whether
-the installation is paused, starting or unavailable.
+the installation is paused, starting or unavailable. With a
+[public address](#give-nod-a-public-address) the status is ready only if that
+address also passes its check. Set `HOBO_HOME` if you do not use `~/.hobo`.
 
 ### Show Nod on the operations page
 
@@ -776,7 +919,8 @@ runs has been recorded yet.
 You can move a Nod server that was installed on Linux from the
 [upstream self-hosted bundle](https://nod.n8n.io/docs/deploy/self-host/) with
 its own Postgres. An assistant started with `hobo up` cannot move this way,
-because the upstream backup needs keys that stay in your owner store. HoBo
+because the upstream backup needs keys that stay in your owner store.
+[Export it](#export-nod-to-a-computer-without-hobo) instead. HoBo
 checks the facts you collect and reports what happened. It does not copy
 data, change DNS or connect to either host. You run the move yourself with
 the [upstream backup and restore steps](https://nod.n8n.io/docs/deploy/server-operations/).
