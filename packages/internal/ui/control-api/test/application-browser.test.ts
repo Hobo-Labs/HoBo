@@ -462,11 +462,14 @@ it.each([
 		expect(
 			await page.evaluate(() => document.documentElement.scrollWidth),
 		).toBeLessThanOrEqual(width);
-		world.state.application = { backup: "verified" };
+		world.state.application = { backup: "completed" };
 		world.state.condition = "healthy";
 		await page.getByRole("button", { name: "Refresh status" }).click();
 		await observed(page);
 		expect(await rows.count()).toBe(0);
+		expect(await page.locator("#host").textContent()).toContain(
+			"Completed. No restore was checked.",
+		);
 		world.state.history = undefined;
 		await page.getByRole("button", { name: "Refresh status" }).click();
 		await observed(page);

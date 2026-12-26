@@ -8,6 +8,7 @@ import {
 	hasLocalInstallation,
 	removeProjectResources,
 } from "./local-container-engine.js";
+import { clearSetupRecord } from "./local-container-setup.js";
 import {
 	acquireLocalStateLock,
 	LocalStateLockBusyError,
@@ -193,6 +194,7 @@ export async function restoreLocalContainers<T>(
 		await writeFile(files.rotation, randomUUID(), { mode: 0o600 });
 		if (prefix !== root) await write(activeCopy(prefix), copy);
 		await write(activeCopy(root), copy);
+		await clearSetupRecord(project.hoboHome, id);
 		await rm(files.restoring);
 		return loaded;
 	} finally {

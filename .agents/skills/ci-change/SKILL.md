@@ -376,8 +376,9 @@ ones already on `main`.
   GitHub shows the push (`docs/ci/stack-landing.md`).
 - `main` is squash-only with linear history, and its merge queue squashes.
   `.github/rulesets/main.json` records that ruleset; `pnpm run ruleset:check`
-  names any merge-method or linear-history setting on GitHub that differs from
-  it. Change the live settings only when the owner asks.
+  names any merge-method, linear-history or queue-timeout setting on GitHub
+  that differs from it. CI scripts read the queue timeout from that file
+  (`mergeQueueTimeoutMinutes`), so never write the number into a script. Change the live settings only when the owner asks.
 - Fix a red pull request in place on its branch. Never open a replacement pull
   request, and never close one after landing it.
 - Check the draft flag before calling a pull request ready, and verify every
