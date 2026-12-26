@@ -51,7 +51,37 @@ describe("findProjectIdentity", () => {
 		expect(world.calls.map((call) => call.path)).toEqual([
 			`${MEMBERSHIPS}?limit=${PAGE}&offset=0`,
 			`${MEMBERSHIPS}?limit=${PAGE}&offset=${PAGE}`,
+			`/api/v1/projects/proj-paged/identities/identity-${PAGE + 5}`,
 		]);
+	});
+
+	it("refuses a same-named identity the owner made, and says how to hand it over", async () => {
+		const { admin: replay } = replayed();
+		const found = replay.findProjectIdentity({
+			projectId: "proj-1",
+			name: "owner-made",
+		});
+		await expect(found).rejects.toMatchObject({ code: "ownership-unproven" });
+		await expect(found).rejects.toThrow(
+			/owner-made \(owner-identity\).*managed-by=hobo.*pass its id/u,
+		);
+	});
+
+	it("proves an organization identity added to the project by its organization record", async () => {
+		const { world, admin: replay } = replayed();
+		expect(
+			await replay.findProjectIdentity({
+				projectId: "proj-1",
+				name: "org-made",
+			}),
+		).toBe("org-identity");
+		expect(world.calls.at(-1)?.path).toBe("/api/v1/identities/org-identity");
+		await expect(
+			replay.findProjectIdentity({
+				projectId: "proj-1",
+				name: "owner-writer",
+			}),
+		).rejects.toMatchObject({ code: "ownership-unproven" });
 	});
 
 	it("reports no identity only after reading every page", async () => {
@@ -100,7 +130,26 @@ describe("findProjectIdentity", () => {
 	});
 });
 
+describe("proveOrganizationIdentity", () => {
+	it("accepts an identity with HoBo's mark and refuses one without it", async () => {
+		const { admin: replay } = replayed();
+		expect(await replay.proveOrganizationIdentity("relay-identity")).toBe(
+			"relay-identity",
+		);
+		await expect(
+			replay.proveOrganizationIdentity("owner-writer"),
+		).rejects.toMatchObject({ code: "ownership-unproven" });
+	});
+});
+
 describe("finding what an interrupted setup made", () => {
+	it("refuses a project the owner made under the same slug", async () => {
+		const { admin: replay } = replayed();
+		await expect(replay.findProject("owner-made")).rejects.toMatchObject({
+			code: "ownership-unproven",
+		});
+	});
+
 	it("finds a project by its slug, and says when there is none", async () => {
 		const { admin: replay } = replayed();
 		expect(await replay.findProject("hobo-ci")).toBe("proj-1");

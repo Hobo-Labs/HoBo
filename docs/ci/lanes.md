@@ -165,6 +165,26 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,
   new computed imports and other entry points keep the conservative fallback.
+- **Runners a pull request may hold.** The account runs at most 20
+  GitHub-hosted jobs at once. In `hobo-ci.yml`, pull request jobs on an
+  `ubuntu-*` runner share 15 job-level concurrency groups: ten for validation
+  (`hosted-pull-request-0` to `-9`, picked by the last digit of the pull
+  request number, or by the part number for `validate-parts`) and five for the
+  gate and the probes (`hosted-pull-request-gate-0` to `-4`). Five runners
+  always stay free for merge groups, releases and monitors, and usually nine,
+  because a gate runs for seconds. A job waits for its slot without holding a
+  runner, and nothing is cancelled to make room. A job keeps its slot while it
+  waits for a runner, so a single gate slot let one waiting gate hold back
+  every other pull request. The cost is that two pull requests whose
+  numbers end in the same digit validate one after the other even when runners
+  are free. `queue: max` holds 100 waiting jobs per slot; GitHub cancels any
+  beyond that, which fails the gate, so push again or re-run the job. Jobs on
+  another provider's runner are not capped. The
+  [runner share model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.md)
+  states what is proven, and `scripts/test/ci-fabric-concurrency.test.ts` ties
+  it to the workflow. Nothing caps merge groups, releases and monitors
+  against each other: while the queue keeps rebuilding many groups, a monitor
+  can still wait.
 - **Jobs** in `hobo-ci.yml`:
   - `validate` ("Validate planned checks", or "Main integration" on `main`)
     plans with `scripts/ci/workflow.mts distribute`. It runs a focused plan
@@ -174,11 +194,17 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     runs whenever `validate` succeeds with groups, even when another job up
     its `needs` chain was skipped.
   - `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
-    (`needs.docker`). `validate` and `validate-parts` ask the relay for
-    `os: linux`, which the box's Docker-less just-in-time pool can answer, so
-    `distribute` takes the Docker lanes out of the plan before the cost
-    split and writes them to `validate`'s `docker-lanes` output. The split
-    and its merge-group rule see only the other lanes. While a merge group is
+    (`needs.docker`) when `validate` did not. `validate` and
+    `validate-parts` ask the relay for `os: linux`, which the box's
+    Docker-less just-in-time pool can answer. A pull request whose `validate`
+    landed on a GitHub-hosted runner and does not split runs its Docker lanes
+    there, beside the others, so it waits for a slot once. In every other case
+    (a box, a split, a merge group) `validate` leaves them out and names them
+    in its `docker-lanes` output. The step that leaves lanes out writes that
+    output: `distribute` when it splits, `ci:verify` otherwise. A merge group
+    that reuses a pull request's evidence never runs `distribute`, and still
+    gets its Docker lanes. The split and its merge-group rule see only the
+    lanes without Docker. While a merge group is
     active, a pull request splits only when queued and running jobs plus its
     groups fit in 15 of the 20 hosted runners. A run that GitHub counts but does
     not list counts as one job; an unreadable count, or six or more runs in
@@ -192,8 +218,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     differ from the planner's or `HOBO_CI_DOCKER_LANES` is padded (only an
     unset or empty value means `[]`), and uploads `validation-part-docker`, which
     the gate checks with the split's receipts. It starts after `validate`
-    finishes, so in a plan that does not split the Docker lanes run after
-    the other lanes rather than beside them.
+    finishes.
     `scripts/test/local-pool-docker-jobs.test.ts` derives each Docker lane's
     jobs and relay request from `hobo-ci.yml` and the planner.
     A test that imports `testcontainers` runs only in a Docker lane: the
@@ -473,7 +498,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pnpm scripts, shell files and local actions in step order, and tracks what
   those steps have installed and built. A script then fails the check when an
   import it evaluates at load names a package no earlier step installed, a
-  `dist/` file no earlier step built, or a package no manifest declares. Lazy
+  `dist/` file no earlier step built, also through a root `#hobo/...` import, or
+  a package no manifest declares. Each lane script is held to the same rule,
+  starting from nothing built and from the install its `needs` declares. Lazy
   imports, step conditions and commands other than `node` scripts are not judged.
   The `pr-gate-validation` lane runs it on every pull request and merge group,
   whatever changed; `scripts/test/sparse-checkout-closure.test.ts` holds its
@@ -576,6 +603,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   leaves the Docker lanes out, since the provider it picks may be a box
   without Docker; when they did not pass in `validate-docker`, GitHub runs the
   whole plan on Ubuntu after the direct attempt. Full workflow reruns use GitHub directly.
+  Use "Re-run all jobs", not "Re-run failed jobs", when only the gate was
+  cancelled or failed. A partial re-run does not start `validate-retry`, and
+  the gate fails even though validation had passed. The likely cause is that
+  `relay-validate` runs on the first attempt only: the re-run marks it
+  skipped, and `validate`, which needs it, then counts as skipped too. The
+  failure happened to all five such runs read on
+  2026-12-26. The gate then names the fix and prints the results it received.
+  It does not accept an earlier attempt, because a skipped `validate-docker`
+  can mean that the plan had no Docker lanes or that the attempt was cancelled.
   The queue reaper and CI health monitor run independently on GitHub.
   The gate job also runs on GitHub. On a pull request its `!cancelled()` guard
   releases the concurrency group when a newer push cancels the run. A merge
@@ -714,6 +750,8 @@ scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) 
 Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one. The
 repositories those tests create ignore `HOBO_CHECK_BASE`, so a developer who sets it sees the same result.
 
+The lane prepares Chromium when a selected test uses the Playwright browser helper.
+
 Dispatch the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
 to run repository script tests, developer-environment tests, and skill mirror
 checks. The suite builds the workspace dependencies those tests import and
@@ -724,7 +762,7 @@ changed file. Shared test infrastructure, `scripts/test/`, and an untraced
 `.github/` path select the whole suite. The static release contract tests
 (`RELEASE_CONTRACT_TESTS`) stay with that selection.
 
-The `scripts-tests` suite also runs the OptimizeXP harness and feature tests and the fleet deployment asset tests.
+The `scripts-tests` suite also type-checks the skill scripts and runs the OptimizeXP harness and feature tests and the fleet deployment asset tests.
 
 The scripts-test selection builds its file graph once for each repository snapshot, so asking it about
 several changes reads and parses each file once.
@@ -752,7 +790,10 @@ programs. Its build includes the site, so its
 A change to `release-staging` itself stages every image, about four minutes
 on four cores. `release-oci-live` splits the images over two shards,
 and a shard keeps its number when only one is planned. Neither lane runs in an
-ordinary merge group. The manual `ci-guard` suite
+ordinary merge group. `runner-controller-release` builds the controller that
+`release-runner-controller-build` hands to the signing job and starts it with
+`--self-check`, without signing or publishing it, when a change reaches the build script, the package, a workspace
+dependency or the daemon's bundled `scripts/lib/deps-key.mts` helper. The manual `ci-guard` suite
 inspects the workflow definitions. The 12 GiB disk guard applies
 on self-hosted workers.
 
@@ -1020,7 +1061,8 @@ statements against its floor of 87% on 23 December 2026, and 87.25% with the oth
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
 `scripts/checks/unreached-commands.mts` says why it is local-only. It also refuses a test command, root or
 package, that selects no test (`scripts/checks/empty-test-commands.mts`), and a committed pact that no test
-replays (`scripts/checks/replayed-pacts.mts`).
+replays (`scripts/checks/replayed-pacts.mts`). It refuses tooling that no project type-checks and tooling tests
+that no change or schedule starts (`scripts/checks/unchecked-tooling.mts`).
 
 Other local verification commands include the following.
 
@@ -1151,9 +1193,30 @@ fetched with `fetchPinned`, which refuses other bytes than the pinned digest nam
 `downloads`. A merge group runs the lane only when it is validated as a refreshed pull
 request.
 
-The sandbox suites (`fleet/agent/test/sandbox/isolation` and `fleet/authority/acceptance/enroll-and-run`) need
-a runner that can start a gVisor sandbox. Only the `Fleet integration` workflow prepares one, and it runs on a
-`fleet/**` push or by hand.
+## Fleet sandboxes on gVisor
+
+The `fleet-sandbox` lane runs on pull requests that change the fleet's agent, authority, core or NATS package, or
+the code that starts a GitHub job in a sandbox. It starts real sandboxes on the gVisor release that the agent pins
+and checks by SHA-512 (`packages/internal/fleet/agent/src/sandbox/runtime-provision.ts`):
+
+- As the job's own user, without root: the isolation suite, the test that enrolls a device and runs its owner's job,
+  and the start fence that stops a fork's job.
+- As root: the isolation suite again, because the agent limits a rootful sandbox with cgroups and a rootless one
+  through gVisor.
+
+The lane took 83 to 89 seconds on a GitHub-hosted machine (2026-12-26).
+
+The lane fails when no sandbox starts and when a test is skipped. It asks for a GitHub-hosted machine through
+`needs.docker`. It starts no container, but needs that machine's kernel and passwordless `sudo`, first to allow
+unprivileged user namespaces and then to run as root. Its verdict is `outside`, because one check reaches
+`example.com` through the sandbox's egress proxy and the test image comes from Docker Hub. So it runs in no merge
+group. It does not cover Kata, macOS or an operator's own `runc` or `crun`.
+
+[`fleet-integration.yml`](../../.github/workflows/fleet-integration.yml) runs this lane and `fleet-integration` every
+day at 02:53 UTC and on dispatch, so a change outside their paths cannot break them for long. Signal V2 is raised when
+a run fails or three days pass without a pass ([scheduled checks](health-monitor.md#scheduled-checks)). No lane runs
+`pnpm run fleet:soak`, which needs Docker and ten minutes, or `pnpm run fleet:verify`, which runs every fleet
+outcome.
 
 ## CLI and tenant stores on PostgreSQL
 

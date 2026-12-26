@@ -1,6 +1,7 @@
 import type { CommandResult, YardRuntime } from "@hobo/commands";
 import type { OfferConsent } from "@hobo/economics-broker";
 import {
+	type DedicatedServerTerms,
 	type DeploymentOffer,
 	type OfferOwner,
 	verifyAcceptance,
@@ -39,7 +40,16 @@ export interface OfferAttempt {
 	existing(deploymentId: string): ExistingDeployment;
 }
 
+export interface OfferedServer {
+	readonly expiresAtMs: number;
+	readonly offerDigest: string;
+	readonly providerId: string;
+	readonly target: string;
+	readonly terms: DedicatedServerTerms;
+}
+
 export interface AuthorizedOffer {
+	readonly server: OfferedServer | undefined;
 	readonly consent: OfferConsent;
 	readonly providerIds: readonly string[];
 	readonly camp: string | undefined;
@@ -169,7 +179,15 @@ function authorized(
 				.map((placement) => placement.providerId),
 		),
 	].sort();
+	const rented = offer.placements.find(({ server }) => server);
 	return {
+		server: rented?.server && {
+			expiresAtMs: offer.expiresAtMs,
+			offerDigest,
+			providerId: rented.providerId,
+			target: `server:${rented.providerId}`,
+			terms: rented.server,
+		},
 		consent: {
 			offerDigest,
 			topologyDigest: acceptance.topologyDigest,
@@ -316,6 +334,7 @@ export async function authorizeAcceptedOffer(
 		recipeId: offer.recipeId,
 		projectDir,
 		home,
+		evidenceAtMs: offer.issuedAtMs,
 	});
 	const replay = {
 		algorithm: offer.signature.algorithm,

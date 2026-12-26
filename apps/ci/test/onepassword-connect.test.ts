@@ -23,7 +23,13 @@ const binding = onePasswordBinding({
 function connect(token = "connect-token") {
 	const items = new Map<
 		string,
-		{ id: string; title: string; value: string; createdAt: string }
+		{
+			id: string;
+			title: string;
+			value: string;
+			createdAt: string;
+			tags?: string[];
+		}
 	>();
 	const seen: string[] = [];
 	const writes: { method: string; body: unknown }[] = [];
@@ -33,12 +39,18 @@ function connect(token = "connect-token") {
 		if (new Headers(init?.headers).get("authorization") !== `Bearer ${token}`)
 			return new Response(null, { status: 401 });
 		const base = `/v1/vaults/${VAULT}/items`;
-		const view = (i: { id: string; title: string; value: string }) => ({
+		const view = (i: {
+			id: string;
+			title: string;
+			value: string;
+			tags?: string[];
+		}) => ({
 			id: i.id,
 			title: i.title,
 			category: "PASSWORD",
 			vault: { id: VAULT },
 			version: 1,
+			tags: i.tags,
 			fields: [
 				{
 					id: "password",
@@ -62,6 +74,7 @@ function connect(token = "connect-token") {
 				id: `i${created}`,
 				title: body.title,
 				value: body.fields[0].value,
+				tags: body.tags,
 				createdAt: new Date(Date.UTC(2026, 11, 1, 0, 0, created)).toISOString(),
 			};
 			items.set(item.id, item);
@@ -168,6 +181,7 @@ describe("1Password Connect", () => {
 			},
 		});
 		const old = await client.items.get(VAULT, item.id);
+		expect(old).toMatchObject({ tags: ["hobo", "owner-tag"] });
 		await expect(
 			client.items.put({
 				...old,

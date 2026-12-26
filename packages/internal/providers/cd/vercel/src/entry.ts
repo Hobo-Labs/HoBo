@@ -254,6 +254,17 @@ export function createCdHttpEntry(
 							!!host.actions?.origin &&
 							!!host.authenticateOperator &&
 							!!host.handleOperatorAction,
+						async (app) => {
+							const cookie = feed.headers.cookie;
+							const session =
+								cookie === undefined
+									? undefined
+									: await host.authenticateOperator?.(
+											{ kind: "cookie", value: cookie },
+											perRequest.signal,
+										);
+							return session?.apps.includes(app) === true;
+						},
 					),
 					method === "HEAD",
 				);

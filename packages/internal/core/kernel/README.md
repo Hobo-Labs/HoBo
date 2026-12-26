@@ -56,6 +56,24 @@ answers 400 to any request target that is not an absolute `http` or `https`
 URL, which is every request a rebinding page can send. The anti-slop rule `require-loopback-guard` rejects a
 loopback `listen` whose `createServer` handler is not wrapped in either guard.
 
+The `@hobo/core/execution-evidence` entrypoint is the one label for where
+something ran. `data-models/execution_evidence.cue` keeps two fields apart.
+`mode` is `simulation`, `browser`, `emulator` (HoBo stands in for a cloud
+service on this computer), `local` (the app's own process or containers on this
+computer), `live` or `unknown`. `availability` is `available`,
+`credential-required`, `unsupported` or `unknown`; only `live` accepts
+`credential-required`. Any availability other than `available` decides the
+label. Only `live` accepts a `run`, and a run needs its URL, 40-character revision, target, date and a `passed`
+outcome. `executionStatus(evidence, nowMs)` returns the status whose text is in
+`executionLabels`. It returns `live-verified` only while the run is less than
+30 days old, `live-stale` after that and `live-unverified` without a run or
+with a date more than a day ahead of the clock. It
+takes only a parsed record. `parseExecutionEvidence` and
+`readExecutionEvidence`, which reads anything malformed as `unknown`, are in
+`@hobo/core/execution-evidence-schemas`, so a page can label a record without
+loading the validators. Dated vendor facts keep the separate 90-day window in
+`@hobo/manifest-profiles`.
+
 The `@hobo/core/reserved-headers` entrypoint is the one strip for headers
 that carry HoBo's own authority or configuration. `#ReservedHeaderName` in
 `data-models/reserved_header.cue` lists them: every `x-hobo-*` and
@@ -555,6 +573,33 @@ deployment wider than the lease is refused with `LEASE_SCOPE`, because two
 processes could then hold the same lease. It defaults to one process, so a
 caller that runs more must say so. A host whose own lease reaches less far than
 its family's passes `hostLeaseScope`; it can only narrow the evidence.
+
+## Proving a resource is HoBo's
+
+A name match is not proof of ownership. `ResolveRequest.owner` identifies the
+deployment that owns a resource, and a resolver writes `resourceOwnerMark(owner)`
+on what it creates. When it finds an existing resource it calls
+`claimOwnership(request, found)`, which returns an `OwnedResource` or throws
+`RESOLVER_OWNERSHIP_UNPROVEN` with what it found and what to do about it.
+
+| Evidence on the resource | Result |
+| --- | --- |
+| The requesting owner, whole or shortened by `resourceOwnerMark` | Owned |
+| The mark of another owner | Refused, even when its id was recorded |
+| No mark, on a product that can carry one | Refused |
+| No mark possible, id recorded by this deployment | Owned |
+| The exact generated name `hobo-<mark>` using `resourceOwnerNameMark(owner)` and no other mark | Owned |
+| The request has no owner but pins the exact id | Owned |
+
+`OwnedResource` has no public constructor. A resolver types its calls as
+`AuthorizedCall`, where `DELETE` accepts only an `OwnedResource`, and
+`guardMutations` refuses at run time any mutation sent without the authority its
+method needs. A `POST` that only reads declares `"observe"`; the guard cannot
+tell from the method whether that declaration is true.
+
+A product that can carry no mark is proven only by its recorded id. If the
+response to its creation is lost before the id is recorded, a retry finds the
+resource and refuses it.
 
 ## Position in the event architecture
 
