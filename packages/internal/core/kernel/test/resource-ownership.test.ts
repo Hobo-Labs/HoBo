@@ -17,7 +17,7 @@ const OWNER = `sha256:${"ab".repeat(32)}`;
 const OTHER = `sha256:${"cd".repeat(32)}`;
 
 function request(
-	fields: { owner?: string; physicalId?: string } = {},
+	fields: { owner?: string; physicalId?: string; imports?: string[] } = {},
 ): ResolveRequest {
 	return parseResolveRequest({
 		ref: {
@@ -31,6 +31,7 @@ function request(
 		desired: {},
 		credentialRef: "owner://AWS",
 		...(fields.owner === undefined ? undefined : { owner: fields.owner }),
+		...(fields.imports === undefined ? undefined : { imports: fields.imports }),
 	});
 }
 
@@ -104,6 +105,26 @@ describe("claimOwnership", () => {
 	});
 
 	it.each([
+		["an unmarked", marked(undefined)],
+		["an unrecorded", RECORDED],
+	])("proves %s resource whose name the operator imported", (_, found) => {
+		expect(
+			claimOwnership(request({ owner: OWNER, imports: ["uploads"] }), found)
+				.physicalId,
+		).toBe("arn:uploads");
+	});
+
+	it.each([
+		[
+			"an import of another name",
+			{ owner: OWNER, imports: ["upload"] },
+			RECORDED,
+		],
+		[
+			"another owner's mark on an imported name",
+			{ owner: OWNER, imports: ["uploads"] },
+			marked(markOf(OTHER)),
+		],
 		["an unmarked resource", { owner: OWNER }, marked(undefined)],
 		["another owner's mark", { owner: OWNER }, marked(markOf(OTHER))],
 		[
@@ -140,7 +161,7 @@ describe("claimOwnership", () => {
 				claimOwnership(request({ owner: OWNER }), marked(undefined)),
 			).message,
 		).toBe(
-			`S3 bucket "uploads" (arn:uploads) already exists and carries no hobo-owner tag. HoBo did not change or delete it. Give "uploads" another name in the Bindle, or rename or remove the existing resource yourself. To hand it to this deployment, set its hobo-owner tag to "${markOf(OWNER)}".`,
+			`S3 bucket "uploads" (arn:uploads) already exists and carries no hobo-owner tag. HoBo did not change or delete it. Give "uploads" another name in the Bindle, or rename or remove the existing resource yourself. To hand it to this deployment, set its hobo-owner tag to "${markOf(OWNER)}", or add "uploads" to the names it imports.`,
 		);
 	});
 
@@ -160,6 +181,12 @@ describe("the owner on a request", () => {
 			expect(refusal(() => request({ owner })).message).toMatch(/^owner: /u);
 		},
 	);
+});
+
+describe("the imports on a request", () => {
+	it.each([[[""]], [["two words"]]])("refuses %j", (imports) => {
+		expect(refusal(() => request({ imports })).message).toMatch(/^imports: /u);
+	});
 });
 
 describe("guardMutations", () => {

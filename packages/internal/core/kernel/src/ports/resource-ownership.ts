@@ -72,11 +72,13 @@ export function claimOwnership(
 }
 
 function isProven(request: ResolveRequest, found: FoundResource): boolean {
-	const { owner, ref } = request;
+	const { imports, owner, ref } = request;
+	const { evidence } = found;
+	const marked = evidence.kind === "mark" && evidence.value !== undefined;
+	if (!marked && imports?.includes(found.name)) return true;
 	const recorded = ref.physicalId === found.physicalId;
 	if (owner === undefined) return recorded;
-	const { evidence } = found;
-	if (evidence.kind === "mark" && evidence.value !== undefined) {
+	if (marked) {
 		return [owner, resourceOwnerMark(owner)].some(
 			(mark) => mark === evidence.value,
 		);
@@ -112,14 +114,13 @@ function missingProof(request: ResolveRequest, found: FoundResource): string {
 function remedy(request: ResolveRequest, found: FoundResource): string {
 	const rename = `Give ${JSON.stringify(request.ref.logicalId)} another name in the Bindle, or rename or remove the existing resource yourself`;
 	const { evidence } = found;
-	if (
-		request.owner === undefined ||
-		evidence.kind === "recorded-id" ||
-		evidence.value !== undefined
-	) {
-		return `${rename}.`;
-	}
-	return `${rename}. To hand it to this deployment, set its ${evidence.field} to ${JSON.stringify(resourceOwnerMark(request.owner))}.`;
+	const markable = evidence.kind === "mark";
+	if (markable && evidence.value !== undefined) return `${rename}.`;
+	const mark =
+		markable && request.owner !== undefined
+			? `set its ${evidence.field} to ${JSON.stringify(resourceOwnerMark(request.owner))}, or `
+			: "";
+	return `${rename}. To hand it to this deployment, ${mark}add ${JSON.stringify(found.name)} to the names it imports.`;
 }
 
 const READ_METHODS: ReadonlySet<TransportMethod> = new Set(["GET", "HEAD"]);

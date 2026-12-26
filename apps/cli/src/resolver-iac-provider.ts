@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import {
 	CLOUD_EVENTS,
 	collectStream,
 	type DeploymentPlan,
+	foldResourceActor,
 	type IacDiff,
 	type IacDriftReport,
 	type IacOutputs,
@@ -211,7 +213,11 @@ function stringifyOutput(value: JsonValue | undefined): string {
 	return encoded === undefined ? "null" : encoded;
 }
 
-function toIacOutputs(outcome: ResolveOutcome, resourceId: string): IacOutputs {
+function toIacOutputs(
+	outcome: ResolveOutcome,
+	resourceId: string,
+	productId: string,
+): IacOutputs {
 	const outputs: IacOutputs = {};
 	for (const key of Object.keys(outcome.outputs).sort(compareCodeUnits)) {
 		if (key.startsWith(RESERVED_OUTPUT_PREFIX)) {
@@ -224,6 +230,7 @@ function toIacOutputs(outcome: ResolveOutcome, resourceId: string): IacOutputs {
 		}
 		outputs[key] = stringifyOutput(cloneAsJson(outcome.outputs[key]));
 	}
+	outputs[`${RESERVED_OUTPUT_PREFIX}productId`] = productId;
 	outputs[`${RESERVED_OUTPUT_PREFIX}contract`] = outcome.contract;
 	outputs[`${RESERVED_OUTPUT_PREFIX}action`] = outcome.action;
 	outputs[`${RESERVED_OUTPUT_PREFIX}physicalId`] = outcome.physicalId;
@@ -328,6 +335,33 @@ interface BoundResource {
 	readonly request: ResolveRequest;
 }
 
+export function iacResourceOwner(
+	tenant: string,
+	deploymentId: string,
+	resourceName: string,
+): string {
+	const identity = JSON.stringify([
+		"hobo.resource-owner/v1",
+		tenant,
+		deploymentId,
+		resourceName,
+	]);
+	return `sha256:${createHash("sha256").update(identity).digest("hex")}`;
+}
+
+function recordedPhysicalId(
+	events: readonly EventEnvelope[],
+	resource: ResourcePlan,
+	productId: string,
+): { readonly physicalId?: string } {
+	const { outputs } = foldResourceActor(events, resource);
+	const physicalId = outputs[`${RESERVED_OUTPUT_PREFIX}physicalId`];
+	return physicalId !== undefined &&
+		outputs[`${RESERVED_OUTPUT_PREFIX}productId`] === productId
+		? { physicalId }
+		: {};
+}
+
 export function createResolverBackedIacProvider(
 	options: ResolverBackedIacProviderOptions,
 ): IacProvider {
@@ -400,20 +434,29 @@ export function createResolverBackedIacProvider(
 		// for credential-shaped keys and refuses a credentialRef that is material
 		// rather than a locator, before any of it reaches a provider call or a log.
 		//
-		// `logicalId` is the plan resource's own name — the stable author-facing
-		// id a redeploy reconciles against. `physicalId` is deliberately NOT
-		// threaded: this driver holds no state, so convergence rests on the
-		// resolver's own deterministic-name lookup. The visible consequence is
-		// that a re-apply reports `adopt` rather than `noop`, which is the honest
-		// reading — this run did not create the resource and did not know its id.
 		// `cloneAsJson` is the way into a parse boundary that takes untrusted
 		// JSON while this caller has already assembled the domain shape: same
 		// value, viewed as the JSON the parser is written against.
+		const tenant = events[0]?.tenant;
 		const request = parseResolveRequest(
 			cloneAsJson({
-				ref: { slot, productId, logicalId: resource.name },
+				ref: {
+					slot,
+					productId,
+					logicalId: resource.name,
+					...recordedPhysicalId(events, resource, productId),
+				},
 				desired: resource.realizationParameters ?? {},
 				credentialRef,
+				...(tenant === undefined
+					? undefined
+					: {
+							owner: iacResourceOwner(
+								tenant,
+								program.deploymentId,
+								resource.name,
+							),
+						}),
 			}),
 		);
 		// The registry is structural, so it may not be core's: the directive list
@@ -502,7 +545,7 @@ export function createResolverBackedIacProvider(
 			const outcome = parseResolveOutcome(
 				cloneAsJson(await bound.resolver.reconcile(bound.request, transport)),
 			);
-			return toIacOutputs(outcome, program.resourceId);
+			return toIacOutputs(outcome, program.resourceId, bound.productId);
 		},
 
 		async destroy(program: IacProgram): Promise<void> {
@@ -557,7 +600,11 @@ export function createResolverBackedIacProvider(
 			// untrusted JSON while the port hands us the domain type: same value,
 			// viewed as the JSON the parser is written against.
 			const observed = parseResolveOutcome(cloneAsJson(raw));
-			const outputs = toIacOutputs(observed, program.resourceId);
+			const outputs = toIacOutputs(
+				observed,
+				program.resourceId,
+				bound.productId,
+			);
 			if (observed.action === "delete") {
 				return {
 					drift: true,

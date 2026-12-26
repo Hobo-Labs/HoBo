@@ -164,13 +164,18 @@ it.each(["netlify", "vercel"])(
 
 it("checks an immutable Worker and rejects conflicting source before upload", async () => {
 	const worker = release("worker", "export default {};");
+	const owner = sha256Digest(Buffer.from(worker.owner)).slice(7, 47);
 	let source = "export default {};";
 	const { host, close } = await harness(async (request) => {
 		expect(request.method).toBe("GET");
 		if (request.url.endsWith("/settings"))
 			return json({
 				success: true,
-				result: { compatibility_date: "2026-01-01", bindings: [] },
+				result: {
+					compatibility_date: "2026-01-01",
+					bindings: [],
+					tags: [`hobo-owner=${owner}`],
+				},
 			});
 		if (request.url.endsWith("/subdomain"))
 			return json({ success: true, result: { enabled: false } });
