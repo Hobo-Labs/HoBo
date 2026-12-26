@@ -35,6 +35,7 @@ import {
 	parseFact,
 	readCatalogs,
 } from "./events.js";
+import { ownEntries, rulingOf } from "./ruling.js";
 import { type EntryStanding, sharedStanding } from "./standing.js";
 
 export type ListedEntry = EntryStanding &
@@ -55,8 +56,14 @@ export type OrganizationCatalog = Readonly<{
 	entries: readonly ListedEntry[];
 }>;
 
+export type ProviderRuling =
+	| Readonly<{ ruling: "allowed"; decided: boolean }>
+	| Readonly<{ ruling: "refused"; reason: string }>
+	| Readonly<{ ruling: "unknown" }>;
+
 export interface Catalogs {
 	get(organization: string): Promise<OrganizationCatalog>;
+	rule(organization: string, provider: string): Promise<ProviderRuling>;
 	setUnlisted(organization: string, state: string): Promise<void>;
 	decideShared(
 		organization: string,
@@ -181,6 +188,30 @@ export function openCatalogs({
 				unlisted: catalog.unlisted,
 				entries: [...shared, ...own],
 			};
+		},
+		async rule(id, provider) {
+			const { name } = await permitted(id, "read");
+			const { catalogs } = await readCatalogs(store, tenant);
+			const catalog = catalogs.get(id) ?? emptyCatalog(id);
+			await registry.refresh?.();
+			const governors = [{ id, name, catalog }];
+			const shared = new Set(registry.providers());
+			const own = ownEntries(governors, installedProviders(registry)).filter(
+				({ entry }) => readableDefinitions(entry).length > 0,
+			);
+			const offered = shared.has(provider);
+			if (!offered && !own.some(({ entry }) => entry.id === provider))
+				return { ruling: "unknown" };
+			const reason = rulingOf(
+				governors,
+				shared,
+				own,
+			)({ id: provider, ...(!offered && { organization: id }) }, false);
+			if (reason !== undefined) return { ruling: "refused", reason };
+			const { decided } = offered
+				? sharedStanding(catalog, { kind: "provider", id: provider })
+				: { decided: true };
+			return { ruling: "allowed", decided };
 		},
 		setUnlisted(organization, state) {
 			const unlisted = parseUnlistedState(state);
