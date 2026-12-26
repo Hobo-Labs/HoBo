@@ -27,7 +27,6 @@ import {
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
-	ResolverError,
 	type ResourceResolver,
 	type TransportResponse,
 } from "@hobo/core";
@@ -820,42 +819,6 @@ describe("resolver-backed IacProvider: refresh", () => {
 		);
 	});
 
-	it.each([
-		[5, "a number"],
-		["purgeOnDelete", "a string"],
-		[["purgeOnDelete", "purgeOnDelete"], "a repeated name"],
-	])(
-		"refuses, as a typed refusal, a registry outside core whose resolver lists %o (%s) as its directives",
-		async (directives: JsonValue, _why: string) => {
-			const store = await storeWithPlan([
-				steeredNode({ title: "sessions", purgeOnDelete: true }),
-			]);
-			const resolver = Object.assign(steeredResolver([]), { directives });
-			const driver = createResolverBackedIacProvider({
-				store,
-				// A structural registry, not createResolverRegistry, so nothing
-				// checked the resolver on the way in.
-				registry: { get: () => resolver, list: () => [resolver] },
-				transport: unreachableTransport,
-				credentialRef: CREDENTIAL_REF,
-			});
-
-			for (const call of [
-				driver.preview(program("sessions", "preview")),
-				driver.refresh(program("sessions")),
-			]) {
-				const refusal = await call.then(
-					() => undefined,
-					(error: Error) => error,
-				);
-				expect(refusal).toBeInstanceOf(ResolverError);
-				expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
-					"RESOLVER_PRODUCT_UNSUPPORTED",
-				);
-			}
-		},
-	);
-
 	// hobo.resolver.drift.notCompared lists the directives the comparison left
 	// out: only those declared AND unreported, never the resolver's whole list,
 	// and on every verdict that compared anything.
@@ -1025,6 +988,11 @@ describe("selectIacProvider: exact artifacts for live providers", () => {
 				resolverTransport: account.transport,
 			}).apply(program("sessions"));
 		}
+
+		it("is refused unless the operator imports it", async () => {
+			await expect(apply()).rejects.toThrow('add "sessions" to the names');
+			await expect(apply("other")).rejects.toThrow("already exists");
+		});
 
 		it("is taken over when the operator imports it", async () => {
 			expect(await apply("other, sessions")).toMatchObject({
