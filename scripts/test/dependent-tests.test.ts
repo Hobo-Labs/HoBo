@@ -3522,6 +3522,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 
 	const merging = [
 		"packages/internal/providers/cd/gitops",
+		"packages/internal/providers/cd/vercel",
 		"packages/internal/providers/cd/argocd",
 		"tools/fuzz",
 		"tools/control-plane-integration",

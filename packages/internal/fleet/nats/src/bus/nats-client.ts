@@ -85,7 +85,9 @@ export interface JetStreamManagerPort {
 		add(
 			stream: string,
 			config: Partial<ConsumerConfig>,
-		): Promise<Readonly<{ name: string }>>;
+		): Promise<
+			Readonly<{ name: string; delivered: Readonly<{ stream_seq: number }> }>
+		>;
 		delete(stream: string, name: string): Promise<boolean>;
 	};
 	readonly streams: {

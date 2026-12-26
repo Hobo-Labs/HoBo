@@ -3,6 +3,10 @@
 The GitHub Pages site for HoBo: landing page, developer docs, and agent docs, served at
 <https://hobo-labs.github.io/HoBo/>.
 
+Search matches all words in any order across page titles, sections and paths.
+The results count updates as you type. Copy the search URL to share the filter
+or return to it later. The 404 page also links to search.
+
 Built with [Astro](https://astro.build) in static output mode — no client-side framework.
 `build.inlineStylesheets` is `always`, so each page carries its own styles. One lost
 stylesheet request, or a page restored from an older release, cannot leave it unstyled.
