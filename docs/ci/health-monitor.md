@@ -280,6 +280,8 @@ with no record; the scheduled job catches both.
 
 When a runner price or its cited page changes, update its record in `provider_evidence.cue` in the next pull
 request: add the new page with the date you read it, and delete the record of a page nothing cites any more.
+`packages/internal/providers/cloud/digitalocean` host-form cites (Droplets, Volumes, App Platform limits) each
+need a matching observation for their `checkedAt` dates so `reached-scripts-tests` can replay without the network.
 
 Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
 that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a

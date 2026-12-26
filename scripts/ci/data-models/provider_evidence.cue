@@ -165,6 +165,23 @@ observations: {
 			quotes:    ["To push a manifest, perform a `PUT` request to a path in the following format"]
 		}
 	}
+	"packages/internal/providers/cloud/digitalocean": {
+		"https://docs.digitalocean.com/products/droplets/": {
+			checkedAt: "2026-11-10"
+			quotes:    ["DigitalOcean Droplets are Linux-based virtual machines (VMs) that run on top of virtualized hardware"]
+		}
+		"https://docs.digitalocean.com/products/volumes/": {
+			checkedAt: "2026-11-10"
+			quotes:    ["Volumes are network-attached block storage"]
+		}
+		"https://docs.digitalocean.com/products/app-platform/details/limits/": {
+			checkedAt: "2026-11-10"
+			quotes: [
+				"App Platform runs containers on host instances it manages",
+				"The host instances running App Platform containers do not provide persistent data storage",
+			]
+		}
+	}
 	"packages/internal/providers/cloud/vercel": {
 		"https://vercel.com/docs/deployments/claim-deployments": {
 			checkedAt: "2026-12-25"
