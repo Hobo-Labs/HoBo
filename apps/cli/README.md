@@ -1341,7 +1341,8 @@ The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
 `hobo cd up` creates a missing CD journal member only after claiming it in the
-owner store, so two concurrent runs create one Neon database. Infisical,
+owner store, so two concurrent runs create one Neon database. The claim keeps
+what Neon returned to identify that database, so a later run finds it again. Infisical,
 Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
 A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
 
