@@ -383,6 +383,7 @@ describe("owner store session", () => {
 			port: await storeHolding({ HOSTINGER_API_TOKEN: HOSTINGER_TOKEN }),
 		});
 		let finish: (() => void) | undefined;
+		const signOut = vi.fn(async () => ({ signedOut: true as const }));
 		let calls = 0;
 		const sessions = createOwnerStoreSessions({
 			signIn: async () => {
@@ -391,7 +392,9 @@ describe("owner store session", () => {
 					await new Promise<void>((resolve) => {
 						finish = resolve;
 					});
-				return { kind: "owner", owner };
+				if (calls < 2 || !owner.opened) return { kind: "owner", owner };
+				const opened = { ...owner.opened, signOut };
+				return { kind: "owner", owner: { ...owner, opened } };
 			},
 		});
 		await sessions.establish(CWD);
@@ -404,6 +407,7 @@ describe("owner store session", () => {
 		).rejects.toBeInstanceOf(OwnerCredentialUnavailable);
 		finish?.();
 		expect(await pending).toMatchObject({ code: "HOBO_OWNER_SESSION_CHANGED" });
+		expect(signOut).toHaveBeenCalledTimes(1);
 		expect(sessions.status(CWD)).toEqual({ established: false });
 		await sessions.close();
 	});
