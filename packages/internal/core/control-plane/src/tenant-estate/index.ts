@@ -267,6 +267,7 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 	let lifecycleScanPending = false;
 	let requests = 0;
 	let checkedThrough = 0;
+	let attemptedThrough = 0;
 
 	function tell(cause: Error): void {
 		try {
@@ -433,6 +434,7 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 
 	async function refreshLifecycles(): Promise<Lifecycles | undefined> {
 		const through = requests;
+		attemptedThrough = through;
 		const lifecycles = (await attempt(readLifecycles))?.value;
 		if (lifecycles) checkedThrough = through;
 		if (latest) {
@@ -446,7 +448,17 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 						entry.totals = "unreadable";
 				}
 			}
-			latest = { ...latest, states: lifecycles?.tenants };
+			latest = {
+				...latest,
+				states:
+					lifecycles?.tenants ??
+					new Map(
+						[...(latest.states?.keys() ?? [])].map((tenant) => [
+							tenant,
+							{ state: "unknown" },
+						]),
+					),
+			};
 		}
 		return lifecycles;
 	}
@@ -457,6 +469,14 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 			await Promise.resolve();
 			const lifecycles = await refreshLifecycles();
 			await follow();
+			if (
+				!lifecycles &&
+				(held.size === 0 ||
+					[...(latest?.states?.keys() ?? [])].some(
+						(tenant) => !held.has(tenant),
+					))
+			)
+				return false;
 			for (const [tenant, entry] of held) {
 				if (!lifecycles || erased.has(tenant)) continue;
 				const people = lifecycles.erasedPeople.get(tenant) ?? 0;
@@ -479,10 +499,11 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 					]),
 				),
 			};
+			return true;
 		});
-		if (latest?.states && requests > checkedThrough) await refreshLifecycles();
+		if (latest && requests > attemptedThrough) await refreshLifecycles();
 		running = undefined;
-		return done !== undefined;
+		return done?.value === true;
 	}
 
 	return {
