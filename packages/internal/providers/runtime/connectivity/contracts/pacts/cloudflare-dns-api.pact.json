@@ -61,7 +61,8 @@
 							"name": "web.myapp.hobo.example.com",
 							"type": "CNAME",
 							"content": "funnel.ts.net",
-							"ttl": 300
+							"ttl": 300,
+							"comment": "hobo-managed dns a51515000eb745477d8e4c3e"
 						}
 					]
 				}
@@ -230,8 +231,7 @@
 					"type": "A",
 					"name": "app.example.test",
 					"content": "203.0.113.10",
-					"proxied": false,
-					"comment": "hobo-managed"
+					"proxied": false
 				}
 			},
 			"response": {
@@ -248,7 +248,7 @@
 						"content": "203.0.113.10",
 						"proxied": false,
 						"ttl": 300,
-						"comment": "hobo-managed",
+						"comment": "hobo-managed dns c5adaac860527d3933dac952",
 						"created_on": "2026-01-01T00:00:00.000000Z",
 						"modified_on": "2026-01-01T00:00:00.000000Z"
 					}
@@ -307,7 +307,7 @@
 							"content": "203.0.113.10",
 							"proxied": false,
 							"ttl": 300,
-							"comment": "hobo-managed",
+							"comment": "hobo-managed dns 95ce81fc3eb39d62b783e6a6",
 							"created_on": "2026-01-01T00:00:00.000000Z",
 							"modified_on": "2026-01-01T00:00:00.000000Z"
 						}
@@ -335,8 +335,7 @@
 					"type": "A",
 					"name": "app.example.test",
 					"content": "203.0.113.10",
-					"proxied": false,
-					"comment": "hobo-managed"
+					"proxied": false
 				}
 			},
 			"response": {
@@ -353,7 +352,7 @@
 						"content": "203.0.113.10",
 						"proxied": false,
 						"ttl": 300,
-						"comment": "hobo-managed",
+						"comment": "hobo-managed dns 95ce81fc3eb39d62b783e6a6",
 						"created_on": "2026-01-01T00:00:00.000000Z",
 						"modified_on": "2026-01-01T00:00:00.000000Z"
 					}
@@ -407,7 +406,7 @@
 							"content": "203.0.113.10",
 							"proxied": false,
 							"ttl": 300,
-							"comment": "hobo-managed",
+							"comment": "hobo-managed dns 95ce81fc3eb39d62b783e6a6",
 							"created_on": "2026-01-01T00:00:00.000000Z",
 							"modified_on": "2026-01-01T00:00:00.000000Z"
 						}
@@ -462,8 +461,7 @@
 					"type": "A",
 					"name": "app.example.test",
 					"content": "203.0.113.10",
-					"proxied": false,
-					"comment": "hobo-managed"
+					"proxied": false
 				}
 			},
 			"response": {
@@ -506,7 +504,7 @@
 							"content": "203.0.113.10",
 							"proxied": false,
 							"ttl": 300,
-							"comment": "hobo-managed",
+							"comment": "hobo-managed dns d86631806b0290085a1b7ea1",
 							"created_on": "2026-01-01T00:00:00.000000Z",
 							"modified_on": "2026-01-01T00:00:00.000000Z"
 						}
@@ -534,8 +532,7 @@
 					"type": "A",
 					"name": "app.example.test",
 					"content": "203.0.113.10",
-					"proxied": false,
-					"comment": "hobo-managed"
+					"proxied": false
 				}
 			},
 			"response": {

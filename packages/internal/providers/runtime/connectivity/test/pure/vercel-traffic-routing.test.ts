@@ -430,7 +430,10 @@ describe("the request layer", () => {
 			{ mode: "rewrites", apiBase: "https://api.example.com//" },
 			world,
 		).apply(rewritesPlan());
-		expect(world.calls[0]?.path).toBe("/v1/projects/prj_checkout/routes");
+		for (const { path: requested } of world.calls) {
+			expect(requested).toMatch(/^\/v1\/projects\/prj_checkout\/routes/u);
+		}
+		expect(world.calls).not.toHaveLength(0);
 		expectContract(world);
 	});
 

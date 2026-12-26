@@ -38,9 +38,9 @@ from `@hobo/stations` against this simple adapter and the built-in profiles.
 | Adapter | Offerings (declared) | V1 realization |
 |---------|----------------------|----------------|
 | Simple | `inprocess.weighted` | Offline baseline; deterministic static weighted selection |
-| Cloudflare | `lb.lifecycle`, `lb.weighted`, `lb.health`*, `lb.locality`† | Create pools+LB when unmapped; update when mapped; revoke deletes LB |
+| Cloudflare | `lb.lifecycle`, `lb.weighted`, `lb.health`*, `lb.locality`† | Create pools+LB when unmapped; update when mapped; revoke deletes only a load balancer HoBo created. One mapped with `loadBalancerIdsByPlan` keeps serving with its last configuration, and revoke answers `ok: false` with a note that says so |
 | Funnel | `overlay.funnel`, `overlay.funnel.multi` | Multi-backend weighted selection + public Funnel tip (require multi-public opt-in); revoke reports `ok: true` only when no Funnel publish ran or the overlay refused it, and `ok: false` once a publish was enabled, unconfirmed or failed midway, since the overlay exposes no Funnel revoke |
-| Vercel | `edge.canary`, `edge.path`, `edge.header` | Rolling Releases + project routes (stage/promote); injectible `fetch`; Pact |
+| Vercel | `edge.canary`, `edge.path`, `edge.header` | Rolling Releases + project routes (merged by ID, staged, promoted); revoke removes only HoBo's own routes and rolling-release configuration; injectible `fetch`; Pact |
 | Lakebed | `inprocess.weighted`, `driver.route-bind` | Dual layer: in-process multi-backend + optional `lakebed:traffic-route` driver |
 
 \* health when monitors/observations configured.
@@ -54,8 +54,9 @@ Profiles export as `BUILTIN_TRAFFIC_ROUTING_PROFILES`. Core APIs:
 No adapter requires Kubernetes. **No always-deny stubs.** Missing credentials or
 platform-unsupported fragments return `partial`/`none` with concrete `unmet`
 notes; credentials never enter plans, metering events, or result notes.
-Cloudflare brownfield maps (`poolIdsByBackend` / `loadBalancerIdsByPlan`) still
-work; lifecycle create needs `accountId`. Provider effects remain authoritative
+Cloudflare brownfield maps (`poolIdsByBackend` / `loadBalancerIdsByPlan`) name
+resources the operator owns: apply changes them, revoke never deletes them.
+Lifecycle create needs `accountId`. Provider effects remain authoritative
 if best-effort metering delivery fails; active `planId` is idempotent and
 conflicting content fails closed.
 
@@ -270,7 +271,7 @@ No provider has verified these pacts, and none of them is captured traffic.
 | `contracts/pacts/route53-dns-api.pact.json` | [ListResourceRecordSets](https://docs.aws.amazon.com/Route53/latest/APIReference/API_ListResourceRecordSets.html) | `test/pure/route53-provider.test.ts`, `test/pure/dns-unreadable-response.test.ts` |
 | `contracts/pacts/opa-policy-api.pact.json` | [OPA Data API](https://www.openpolicyagent.org/docs/latest/rest-api/#data-api) | `test/opa-policy-engine.test.ts` |
 | `contracts/pacts/traffic-routing-cloudflare.pact.json` | [load balancers](https://developers.cloudflare.com/api/resources/load_balancers/), [pools](https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/), [pool health](https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/subresources/health/methods/get/) | `test/pure/traffic-routing.test.ts` |
-| `contracts/pacts/traffic-routing-vercel.pact.json` | [rolling releases](https://vercel.com/docs/rest-api/reference/endpoints/rolling-release), [project routes](https://vercel.com/docs/rest-api) | `test/pure/vercel-traffic-routing.test.ts`, `test/pure/traffic-routing-platforms.test.ts`, `test/pure/vercel-unmet-capabilities.test.ts` |
+| `contracts/pacts/traffic-routing-vercel.pact.json` | [rolling releases](https://vercel.com/docs/rest-api/reference/endpoints/rolling-release), [project routes](https://vercel.com/docs/rest-api) | `test/pure/vercel-traffic-routing.test.ts`, `test/pure/traffic-routing-platforms.test.ts`, `test/pure/vercel-unmet-capabilities.test.ts`; `@hobo/cloud-vercel` replays the revoke of project routes from its own pact |
 
 Each test replays its pact through `pactBackedTransport` (`test/support/pact-world.ts`)
 and fails if a request matched no interaction or broke its recorded path,

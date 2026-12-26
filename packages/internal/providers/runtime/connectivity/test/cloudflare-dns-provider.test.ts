@@ -342,7 +342,7 @@ describe("upsert", () => {
 		const { dns, calls } = provider({ zoneId: "zone-new" });
 		await dns.upsert("t", ZONE, RECORD);
 		const body = JSON.parse(String(calls[1]?.body));
-		expect(body.comment).toBe("hobo-managed");
+		expect(body.comment).toMatch(/^hobo-managed/u);
 		expect(body.proxied).toBe(false);
 	});
 
