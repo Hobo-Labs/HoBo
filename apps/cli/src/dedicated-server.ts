@@ -120,6 +120,14 @@ export class ServerRefusal extends Error {
 	}
 }
 
+export function notOurs(cause?: unknown): ServerRefusal {
+	return new ServerRefusal(
+		"HOBO_SERVER_NOT_OURS",
+		"A resource with this server's name exists in the account, but HoBo did not create it for this offer. HoBo left it alone.",
+		cause,
+	);
+}
+
 const HOUR_MS = 3_600_000;
 const CREATE_ORDER = ["network", "firewall", "server"] as const;
 const REMOVE_ORDER = ["server", "firewall", "network"] as const;
@@ -150,7 +158,7 @@ function watchMutations(inner: HttpTransport) {
 }
 
 export function serverNameOf(offerDigest: string): string {
-	return `hobo-${offerDigest.slice("sha256:".length, "sha256:".length + 24)}`;
+	return `hobo-${offerDigest.slice("sha256:".length, "sha256:".length + 26)}`;
 }
 
 function holdFor(
@@ -293,17 +301,14 @@ function session(input: ServerInput, offerDigest: string) {
 					`The account has ${listed.length} servers for this offer, and the provider bills each one. Run \`hobo down --delete\` to remove them.`,
 					error,
 				);
+			if (error instanceof ServerRefusal) throw error;
 			throw new ServerRefusal(
 				"HOBO_SERVER_PROVIDER_UNREACHABLE",
 				"The provider did not give a usable answer about this server. The held amount stays held.",
 				error,
 			);
 		}
-		if (observed !== undefined && !observed.owned)
-			throw new ServerRefusal(
-				"HOBO_SERVER_NOT_OURS",
-				"A resource with this server's name exists in the account, but HoBo did not create it for this offer. HoBo left it alone.",
-			);
+		if (observed !== undefined && !observed.owned) throw notOurs();
 		return observed;
 	}
 	async function awaitVisible(part: ServerPart, untilMs: number) {
@@ -398,11 +403,7 @@ async function converge(
 		run.watched.begin();
 		try {
 			const created = await part.create();
-			if (!created.owned)
-				throw new ServerRefusal(
-					"HOBO_SERVER_NOT_OURS",
-					"A resource with this server's name exists in the account, but HoBo did not create it for this offer. HoBo left it alone.",
-				);
+			if (!created.owned) throw notOurs();
 			return await done(created);
 		} catch (error) {
 			const { reply, status } = run.watched.outcome();

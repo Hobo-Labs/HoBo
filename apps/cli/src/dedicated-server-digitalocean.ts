@@ -15,9 +15,11 @@ import {
 	type HttpTransport,
 	parseResolveRequest,
 	type ResolveOutcome,
+	ResolverError,
 } from "@hobo-labs/core";
 import {
 	type DedicatedServerProvider,
+	notOurs,
 	type ObservedServerPart,
 	type ServerPlan,
 	ServerRefusal,
@@ -79,6 +81,17 @@ function desiredOf(kind: ServerStepKind, plan: ServerPlan): JsonObject {
 				...(plan.setup === undefined ? undefined : { userData: plan.setup }),
 			};
 		}
+	}
+}
+
+async function refusingForeign<T>(action: Promise<T>): Promise<T> {
+	try {
+		return await action;
+	} catch (error) {
+		throw error instanceof ResolverError &&
+			error.code === "RESOLVER_OWNERSHIP_UNPROVEN"
+			? notOurs(error)
+			: error;
 	}
 }
 
@@ -245,12 +258,19 @@ function providerOver(
 				},
 				desired,
 				credentialRef: binding.credentialRef,
+				owner: plan.offerDigest,
 			});
+			const ownerTags = [plan.offerDigest, desired.ownershipRef].map(
+				(owner) => `hobo-owner:${owner}`,
+			);
 			const observed = (outcome: ResolveOutcome): ObservedServerPart => ({
 				physicalId: outcome.physicalId,
 				owned:
 					kind !== "server" ||
-					outcome.outputs.ownershipRef === desired.ownershipRef,
+					(Array.isArray(outcome.outputs.tags) &&
+						outcome.outputs.tags.some(
+							(tag) => isJsonString(tag) && ownerTags.includes(tag),
+						)),
 				ready: outcome.outputs.ready === true,
 				permanent: outcome.outputs.regionDefault === true,
 				drifted:
@@ -262,13 +282,17 @@ function providerOver(
 			});
 			return {
 				async read() {
-					const outcome = await read.call(resolver, request, transport);
+					const outcome = await refusingForeign(
+						read.call(resolver, request, transport),
+					);
 					return outcome && observed(outcome);
 				},
 				async create() {
-					return observed(await resolver.reconcile(request, transport));
+					return observed(
+						await refusingForeign(resolver.reconcile(request, transport)),
+					);
 				},
-				remove: () => resolver.delete(request, transport),
+				remove: () => refusingForeign(resolver.delete(request, transport)),
 				...(kind === "server"
 					? {
 							listed: async () =>

@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { DedicatedServerTerms } from "@hobo/manifest-recipes";
+import { claimOwnership, parseResolveRequest } from "@hobo-labs/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	provisionDedicatedServer,
@@ -318,6 +319,28 @@ describe("an answer that stays uncertain", () => {
 			expect((await funds())?.status).toBe("uncertain");
 		},
 	);
+
+	it("names the server so that a lost answer can still be proven", () => {
+		const request = parseResolveRequest({
+			ref: {
+				slot: "service",
+				productId: "fixture.firewall/v1",
+				logicalId: NAME,
+			},
+			desired: {},
+			credentialRef: "owner://fixture",
+			owner: OFFER,
+		});
+		const claim = (name: string) =>
+			claimOwnership(request, {
+				label: "Firewall",
+				name,
+				physicalId: "firewall-1",
+				evidence: { kind: "recorded-id" },
+			}).physicalId;
+		expect(claim(NAME)).toBe("firewall-1");
+		expect(() => claim(`${NAME}0`)).toThrow("no record of creating it");
+	});
 
 	it("opens only the web ports when the offer says so", async () => {
 		const web = { ...TERMS, publicWeb: true } as const;
