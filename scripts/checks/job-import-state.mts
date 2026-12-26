@@ -9,6 +9,7 @@ import {
 } from "../ci/attestation.mts";
 import { exportTarget } from "../ci/dependent-tests.mts";
 import { packageName } from "../ci/job-scope.mts";
+import { type RootImports, readRootImports } from "../lib/root-imports.mts";
 import {
 	matchesWorkspaceGlob,
 	parseWorkspaceGlobs,
@@ -31,6 +32,7 @@ export type WorkspaceGraph = Readonly<{
 	byName: ReadonlyMap<string, WorkspaceNode>;
 	byDir: ReadonlyMap<string, WorkspaceNode>;
 	root: WorkspaceNode;
+	rootImports: RootImports;
 }>;
 
 export type JobState = Readonly<{
@@ -110,6 +112,7 @@ export function workspaceGraph(repo: TrackedRepo): WorkspaceGraph {
 		byName: new Map(nodes.map((node) => [node.name, node])),
 		byDir: new Map(nodes.map((node) => [node.dir, node])),
 		root: workspaceNode(ROOT, manifestAt(repo, ROOT)),
+		rootImports: readRootImports(repo.read("package.json")),
 	};
 }
 
@@ -228,9 +231,10 @@ export function eagerImports(
 		seen.add(file);
 		if (!CODE.test(file)) continue;
 		for (const specifier of eagerSpecifiers(repo.read(file) ?? "")) {
-			if (isBuiltin(specifier) || specifier.startsWith("#")) continue;
+			if (isBuiltin(specifier)) continue;
 			let target: string | undefined;
-			if (specifier.startsWith("."))
+			if (specifier.startsWith("#")) target = graph.rootImports.get(specifier);
+			else if (specifier.startsWith("."))
 				target = posix.normalize(posix.join(posix.dirname(file), specifier));
 			else {
 				const bare = bareImport(graph, file, specifier);

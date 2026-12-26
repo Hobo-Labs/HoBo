@@ -27,12 +27,16 @@ take it explicitly.
   answer cap, no redirects, and a 10 s timeout per request. Secret writes are
   sent once; an ambiguous response or transport failure reports
   `write-uncertain` so callers can reconcile before retrying.
+  `putSecret` creates the entry with HoBo's mark. When Infisical answers 400
+  or 409, it describes the entry without asking for its value and updates it
+  only if the mark is there; see
+  [Only what HoBo made is changed](#only-what-hobo-made-is-changed).
   `createSecret` issues a create request and returns `undefined` for HTTP 400
   or 409, which can have causes other than an existing key. Do not use it as
   an atomic claim unless the backend's uniqueness guarantee is independently
   verified.
 - **Port** (`createInfisicalSecretsPort`): `access` / `accessVersion` read,
-  `put` updates or creates (used only by `hobo ci`, the deploy workflow and
+  `put` creates, or updates what HoBo made (used only by `hobo ci`, the deploy workflow and
   the `hobo-mcp` secret capture; the relay's identity is read-only),
   `listVersions` returns the current version. `createOnly` creates the key
   and, when Infisical refuses with 400 or 409, reads it: an existing key is
@@ -87,9 +91,10 @@ take it explicitly.
 | Universal Auth login | `POST /api/v1/auth/universal-auth/login` `{clientId, clientSecret}` | <https://infisical.com/docs/api-reference/endpoints/universal-auth/login> |
 | List a folder | `GET /api/v4/secrets?projectId&environment&secretPath&viewSecretValue&recursive=false&expandSecretReferences=false&includeImports=false` | <https://infisical.com/docs/api-reference/endpoints/secrets/list> |
 | Read one | `GET /api/v4/secrets/{secretName}?projectId&environment&secretPath&type=shared[&version]` | <https://infisical.com/docs/api-reference/endpoints/secrets/read> |
-| Read a project identity's assigned roles | `GET /api/v1/projects/{projectId}/identities`, then select exactly one matching membership | <https://infisical.com/docs/api-reference/endpoints/project-identities-membership/list-identity-memberships> |
-| Create | `POST /api/v4/secrets/{secretName}` | <https://infisical.com/docs/api-reference/endpoints/secrets/create> |
-| Update | `PATCH /api/v4/secrets/{secretName}` | <https://infisical.com/docs/api-reference/endpoints/secrets/update> |
+| Read a project identity's assigned roles | `GET /api/v1/projects/{projectId}/memberships/identities`, then select exactly one matching membership | <https://infisical.com/docs/api-reference/endpoints/project-identities-membership/list-identity-memberships> |
+| Whether HoBo made an entry | `GET /api/v4/secrets/{secretName}?…&viewSecretValue=false` → `secretMetadata` | <https://infisical.com/docs/api-reference/endpoints/secrets/read> |
+| Create, with the mark | `POST /api/v4/secrets/{secretName}` `{…, secretMetadata}` | <https://infisical.com/docs/api-reference/endpoints/secrets/create> |
+| Update, leaving the metadata as it is | `PATCH /api/v4/secrets/{secretName}` | <https://infisical.com/docs/api-reference/endpoints/secrets/update> |
 | Revoke an access token this client obtained | `POST /api/v1/auth/token/revoke` `{accessToken}` (no Authorization header) | <https://infisical.com/docs/api-reference/endpoints/universal-auth/revoke-access-token> |
 
 Agent Vault (`src/agent-vault.ts`, `client.agentVault()`), for the proxy
@@ -119,11 +124,13 @@ Infisical's OpenAPI document (<https://app.infisical.com/api/docs/json>, read
 | Call | Endpoint |
 |---|---|
 | Bootstrap a fresh self-hosted instance (once) | `POST /api/v1/admin/bootstrap` `{email, password, organization}` → admin user, organization, instance-admin identity with its Token Auth token |
-| Create a project | `POST /api/v1/projects` `{projectName, slug, type: "secret-manager", shouldCreateDefaultEnvs: true}` |
+| Create a project | `POST /api/v1/projects` `{projectName, slug, type: "secret-manager", shouldCreateDefaultEnvs: true, projectDescription: "managed-by=hobo"}` |
 | Find a Secrets Management project by its slug | `GET /api/v1/projects/slug/{slug}` (404 = none) |
 | Create a folder | `POST /api/v1/folders` `{workspaceId, environment, name, path}` |
 | Whether a folder exists | `GET /api/v2/folders?projectId&environment&path` |
-| Create a project identity with its role | `POST /api/v1/projects/{projectId}/identities` `{name, roles: [{role}]}` |
+| Create a project identity with its role | `POST /api/v1/projects/{projectId}/identities` `{name, roles: [{role}], metadata}` |
+| Whether HoBo made a project identity | `GET /api/v1/projects/{projectId}/identities/{identityId}` → `metadata` |
+| Whether HoBo made an organization identity | `GET /api/v1/identities/{identityId}` → `metadata` |
 | Trust a workload issuer | `POST /api/v1/auth/oidc-auth/identities/{identityId}` |
 | Replace that trust (repair) | `PATCH /api/v1/auth/oidc-auth/identities/{identityId}` |
 | Delete an identity / probe a token | `DELETE` / `GET /api/v1/identities/{identityId}` (401 = the token is dead) |
@@ -140,6 +147,34 @@ Reads ask for literal values (`expandSecretReferences=false`) from the bound
 folder only, so the relay reads exactly what was written there. A write that a
 secret-protection policy turns into an approval request is reported as
 `approval-required`, not as success.
+
+## Only what HoBo made is changed
+
+A name proves nothing: the owner may already have a secret, identity or
+project with the name HoBo uses. HoBo writes a mark in the call that creates
+each of them and changes something it found by name only when it carries it:
+
+| Thing | Mark |
+|---|---|
+| Secret | metadata `managed-by` = `hobo` |
+| Machine identity | metadata `managed-by` = `hobo` |
+| Project | `managed-by=hobo` in the description |
+
+Anything else fails with the code `ownership-unproven` and stays as it was.
+The message names what was found; `proveWritable(names)` checks several secrets
+without changing any and names every one that lacks the mark. To hand it over to HoBo, add the mark in
+Infisical; otherwise rename it, or pass the identity's or project's id where a
+command takes one. Only creating an identity, finding it
+with its mark, or `recordedIdentity(id)` gives an `OwnedIdentity`. Use `recordedIdentity` for an id HoBo
+recorded or the owner passed, never for one found by name.
+
+Creating a secret needs the `create` action on `secrets`. Overwriting one
+also needs `edit` and `describeSecret` (Describe Secret), because HoBo reads
+the entry's metadata first; it never asks for the value, so `readValue` stays
+off. See Infisical's
+[project permissions](https://infisical.com/docs/internals/permissions/project-permissions).
+A project that requires encrypted secret metadata refuses the plain-text mark,
+so HoBo reports its creates as `rejected`.
 
 ## Configuration (not secrets)
 

@@ -7,6 +7,7 @@ import {
 	gitRepo,
 	requiredClosure,
 	type SparseRepo,
+	scanLanes,
 	scanRepository,
 	scanWorkflow,
 	sparseCovers,
@@ -58,6 +59,7 @@ describe("sparse-checkout closure", () => {
 		for (const job of [
 			".github/workflows/ci-health.yml#ci-health",
 			".github/workflows/ci-health.yml#merge-flow",
+			"scripts/ci/lanes/release-oci-live.sh",
 			".github/workflows/ci-health.yml#main-red",
 			".github/workflows/hobo-ci.yml#required-checks",
 			".github/workflows/hobo-ci.yml#validation-probe",
@@ -216,6 +218,41 @@ describe("sparse-checkout closure", () => {
 		]);
 		assert.deepEqual(missing("node packages/a/dist/cli.js"), [
 			"packages/a/dist/cli.js: no earlier step builds @x/a",
+		]);
+	});
+
+	it("reports a lane script that loads a build no lane step makes", () => {
+		const repo = gitRepo(root);
+		assert.ok(
+			scanLanes(repo).checked.includes("scripts/ci/lanes/release-oci-live.sh"),
+		);
+		const eager = edited(
+			repo,
+			"scripts/release/push-release-service-image.mts",
+			"import type { ReleaseImage }",
+			"import { publishReleaseGhcrImages, type ReleaseImage }",
+		);
+		assert.deepEqual(scanLanes(eager).findings.map(formatFinding), [
+			"scripts/ci/lanes/release-oci-live.sh job release-oci-live: scripts/release/create-github-release.mts cannot load packages/internal/providers/cd/release/dist/index.js: no earlier step builds @hobo/cd-release",
+		]);
+	});
+
+	it("starts a lane with installed packages only when it declares the install", () => {
+		const lane = (install: boolean) =>
+			scanLanes(
+				memoryRepo({
+					"package.json": JSON.stringify({
+						name: "root",
+						dependencies: { yaml: "1" },
+					}),
+					"scripts/ci/lanes/probe.json": JSON.stringify({ needs: { install } }),
+					"scripts/ci/lanes/probe.sh": "node scripts/probe.mts",
+					"scripts/probe.mts": 'import "yaml";',
+				}),
+			).findings.map(formatFinding);
+		assert.deepEqual(lane(true), []);
+		assert.deepEqual(lane(false), [
+			"scripts/ci/lanes/probe.sh job probe: scripts/probe.mts cannot load yaml: no earlier step installs the dependencies of root",
 		]);
 	});
 

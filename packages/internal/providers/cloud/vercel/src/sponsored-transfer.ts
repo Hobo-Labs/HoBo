@@ -39,7 +39,7 @@ import {
 
 import { VercelProviderError } from "./provider-errors.js";
 
-const CHECKED = "2026-12-25";
+const CHECKED = "2026-12-26";
 
 /** A third-party fact with the URL it came from and the date it was read. */
 // parallel-type-allowed: the proto VerifiedSourceRef is the design-time contract view and this package wires no buf codegen, so nothing generated exists to import; the TypeScript form is what the frozen source tables are authored as, with checkedOn kept a literal date string rather than a wire timestamp.
