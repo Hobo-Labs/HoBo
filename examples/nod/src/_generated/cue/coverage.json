@@ -1,7 +1,19 @@
 {
-  "supported": 58,
-  "total": 58,
+  "supported": 60,
+  "total": 60,
   "definitions": [
+    {
+      "name": "CertificateAuthority",
+      "file": "nod_address.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "PublicAddress",
+      "file": "nod_address.cue",
+      "line": 10,
+      "supported": true
+    },
     {
       "name": "Digest",
       "file": "nod_backup.cue",

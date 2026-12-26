@@ -28,6 +28,7 @@ import { type BackupHost, backupHost } from "../src/backup-host.mts";
 import { refuseOverrides, services } from "../src/backup-installation.mts";
 import { openBackupJournal } from "../src/backup-journal.mts";
 import { nodRelease } from "../src/release.ts";
+import { approvedCompose } from "./support/approved-compose.ts";
 
 const projectDir = resolve(import.meta.dirname, "..");
 const projectName = `hobo-${"c".repeat(20)}`;
@@ -45,9 +46,7 @@ function openWorld() {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "nod-backup-")));
 	const home = join(root, "home");
 	mkdirSync(home, { mode: 0o700 });
-	const compose = JSON.parse(
-		readFileSync(join(projectDir, "local.compose.json"), "utf8"),
-	);
+	const compose = approvedCompose(projectDir);
 	const template: Record<string, string> = compose.services.server.environment;
 	const state = {
 		running: new Set<string>(services),
