@@ -82,6 +82,7 @@ async function fixture(
 		reported: undefined as "unknown" | "partial" | undefined,
 	};
 	const failingDeletes = new Set<string>();
+	const applied = new Set<string>();
 	const routingCalls: string[] = [];
 	let healthArtifact = "";
 	let sourceHealthArtifact = "";
@@ -525,6 +526,7 @@ async function fixture(
 										}),
 								apply: async (route: typeof targetRoute) => {
 									routingCalls.push(route.planId);
+									applied.add(route.planId);
 									return parseApplyResult({
 										appliedRules: 1,
 										planId: route.planId,
@@ -535,7 +537,11 @@ async function fixture(
 								},
 								status: async (planId: typeof targetRoute.planId) => {
 									if (route.broken) throw new Error("route status timed out");
-									if (route.reported === "unknown") return null;
+									if (
+										route.reported === "unknown" ||
+										(options.plans === nothingBefore && !applied.has(planId))
+									)
+										return null;
 									return parseRoutingStatus({
 										planId,
 										active: route.active && !route.reported,
@@ -605,6 +611,10 @@ async function fixture(
 		removeAtProvider: (name: string) => {
 			resources.delete(name);
 			deleted.add(name);
+		},
+		reappearAtProvider: (name: string) => {
+			resources.add(name);
+			deleted.delete(name);
 		},
 		deletions: () =>
 			calls
@@ -739,6 +749,14 @@ async function supervised(
 		approve,
 		propose: coordinator.propose,
 		install,
+		shift: async () => {
+			await coordinator.observe(move.transitionId);
+			const state = await coordinator.dispatch(move.transitionId);
+			expect(state.operation).toMatchObject({
+				action: HostingTransitionAction.SHIFT,
+				mutationDispatched: true,
+			});
+		},
 		retirementOf,
 		resume: () => controller().resume(move.transitionId),
 		down,
@@ -1325,6 +1343,9 @@ describe("production resolver hosting execution", () => {
 			},
 		});
 		const host = await supervised(fx);
+		expect(await fx.provider.unconfirmedRoute(host.move, "target")).toBe(
+			"route:target",
+		);
 		await host.install();
 		const created = [...fx.resources].filter((name) =>
 			name.startsWith("hobo-"),
@@ -1332,7 +1353,6 @@ describe("production resolver hosting execution", () => {
 		expect(created).toHaveLength(1);
 		const down = await host.down();
 		expect(fx.deletions(), JSON.stringify(down)).toEqual(created);
-		expect(fx.routingCalls).toEqual(["revoke:route:target"]);
 		expect(down).toMatchObject({
 			status: "needs-human",
 			progress: [
@@ -1353,22 +1373,91 @@ describe("production resolver hosting execution", () => {
 
 		billed = created;
 		clock += 20;
-		fx.route.reported = "unknown";
 		expect(await host.down()).toMatchObject({
-			status: "needs-human",
-			unverifiedResources: ["route:target"],
+			status: "destroyed",
+			progress: [{ detail: expect.stringContaining("final bill is settled") }],
 		});
 		expect(host.budget.row("hosting:tenant:move")).toMatchObject({
 			status: "settled",
 			settledMicros: 3,
 		});
-		fx.route.reported = undefined;
-		expect(await host.down()).toMatchObject({
-			status: "destroyed",
-			progress: [{ detail: expect.stringContaining("final bill is settled") }],
-		});
 		expect(fx.deletions()).toEqual(created);
-		expect(fx.routingCalls).toEqual(["revoke:route:target"]);
+		expect(fx.routingCalls).toEqual([]);
+	});
+
+	it("settles a removed install but stays open while its served route is unconfirmed", async () => {
+		let clock = 1000;
+		const billed: string[] = [];
+		const fx = await fixture({
+			serving: "match",
+			nowMs: () => clock,
+			plans: nothingBefore,
+			provider: {
+				billing: {
+					observe: async (request) =>
+						billed.map((name) => bill(request, name, 3)),
+				},
+			},
+		});
+		const host = await supervised(fx);
+		await host.install();
+		await host.shift();
+		const down = await host.down();
+		expect(fx.routingCalls, JSON.stringify(down)).toEqual([
+			"route:target",
+			"revoke:route:target",
+		]);
+		const [created = ""] = fx.deletions();
+		fx.reappearAtProvider(created);
+		clock += 20;
+		const present = await host.down();
+		expect(present).toMatchObject({
+			status: "needs-human",
+			unverifiedResources: ["app"],
+		});
+		expect(JSON.stringify(present)).not.toMatch(
+			/resources are deleted|still running/u,
+		);
+
+		fx.removeAtProvider(created);
+		billed.push(created);
+		clock += 20;
+		fx.route.reported = "unknown";
+		expect(await host.down()).toMatchObject({
+			status: "needs-human",
+			unverifiedResources: ["route:target"],
+		});
+		expect(host.budget.row("hosting:tenant:move").status).toBe("settled");
+		fx.route.reported = undefined;
+		expect((await host.down()).status).toBe("destroyed");
+		expect(fx.deletions()).toEqual([created]);
+	});
+
+	it("names the owner of a hold that a plan with an earlier version keeps open", async () => {
+		const fx = await fixture({
+			serving: "wrong-health",
+			plans: (source) => {
+				nothingBefore(source);
+			},
+		});
+		fx.route.active = false;
+		fx.request.plan.sourceIncarnationId = "earlier-version";
+		const host = await supervised(fx);
+		await host.install();
+		const down = await host.down();
+		expect(fx.deletions()).toHaveLength(1);
+		expect(down).toMatchObject({
+			status: "needs-human",
+			progress: [
+				{},
+				{ detail: expect.stringContaining("no rerun is needed") },
+				{
+					type: "resource.BudgetHeld",
+					detail: expect.stringContaining("hosting:tenant:move"),
+				},
+			],
+		});
+		expect(JSON.stringify(down)).not.toContain("waiting for the final bill");
 	});
 
 	it("never lets a failed first install delete itself until its owner runs down", async () => {
@@ -1394,15 +1483,16 @@ describe("production resolver hosting execution", () => {
 		clock += 10 * host.move.operationTimeoutMs;
 		const down = await host.down();
 		expect(fx.deletions(), JSON.stringify(down)).toEqual(created);
-		expect(fx.routingCalls).toEqual(["revoke:route:target"]);
+		expect(fx.routingCalls).toEqual([]);
 	});
 
 	async function failedInstall(
 		nowMs: () => number,
 		provider: Partial<ProviderOptions> = {},
+		serving: "match" | "wrong-health" = "wrong-health",
 	) {
 		const fx = await fixture({
-			serving: "wrong-health",
+			serving,
 			database: true,
 			nowMs,
 			plans: nothingBefore,
@@ -1444,6 +1534,10 @@ describe("production resolver hosting execution", () => {
 		expect(fx.deletions()).toEqual(sent);
 		fx.removeAtProvider(app);
 		fx.removeAtProvider(database);
+		expect(await host.down()).toMatchObject({
+			progress: [{ detail: expect.stringContaining("to confirm it") }],
+		});
+		clock += 20;
 		const confirmed = await host.down();
 		expect(confirmed).not.toHaveProperty("unverifiedResources");
 		expect(confirmed.progress).toEqual([
@@ -1480,8 +1574,11 @@ describe("production resolver hosting execution", () => {
 	it.each(["unknown", "partial"] as const)(
 		"lists a route with %s status as unverified",
 		async (reported) => {
-			const { fx, host } = await failedInstall(() => 1000, approved);
+			let clock = 1000;
+			const { fx, host } = await failedInstall(() => clock, approved, "match");
+			await host.shift();
 			fx.route.reported = reported;
+			clock += host.move.operationTimeoutMs;
 			const down = await host.down();
 			expect(fx.deletions()).toHaveLength(2);
 			expect(down).toMatchObject({
@@ -1537,6 +1634,7 @@ describe("production resolver hosting execution", () => {
 		});
 		const host = await supervised(fx);
 		await host.install();
+		await host.shift();
 		const [created = ""] = [...fx.resources].filter((name) =>
 			name.startsWith("hobo-"),
 		);

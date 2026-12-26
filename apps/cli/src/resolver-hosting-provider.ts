@@ -15,6 +15,7 @@ import {
 	foldHostingTransition,
 	type HostingDestinationLiability,
 	type HostingOperationRequest,
+	HostingTransitionEventSchema,
 	type HostingTransitionProvider,
 	hashDeploymentPlan,
 	hostingTransitionContracts,
@@ -422,13 +423,37 @@ export function createResolverHostingTransitionProvider(
 		}
 		return { observation, seq };
 	}
-	async function transition(tenantId: string, transitionId: string) {
+	async function transitionHistory(tenantId: string, transitionId: string) {
 		const history = [];
 		for await (const event of options.store.read(
 			hostingTransitionStream(tenantId, transitionId),
 		))
 			history.push(event);
-		return foldHostingTransition(history);
+		return history;
+	}
+	async function transition(tenantId: string, transitionId: string) {
+		return foldHostingTransition(
+			await transitionHistory(tenantId, transitionId),
+		);
+	}
+	async function neverShifted({
+		tenantId,
+		transitionId,
+	}: HostingOperationRequest["plan"]) {
+		const history = await transitionHistory(tenantId, transitionId);
+		return (
+			foldHostingTransition(history) !== undefined &&
+			!history.some(({ type, data }) => {
+				if (!type.startsWith("hosting.Transition")) return false;
+				const operation = fromJson(
+					HostingTransitionEventSchema,
+					cloneAsJson(data),
+				).state?.operation;
+				return (
+					operation?.action === Action.SHIFT && operation.mutationDispatched
+				);
+			})
+		);
 	}
 	function unprovenOrigin(name: string, reason: string) {
 		return new CliError(
@@ -953,6 +978,13 @@ export function createResolverHostingTransitionProvider(
 		if (!planId) return undefined;
 		try {
 			const status = await routing({ plan }).port.status(planId);
+			if (
+				!status &&
+				side === "target" &&
+				firstInstall({ plan }) &&
+				(await neverShifted(plan))
+			)
+				return undefined;
 			const inactive =
 				status?.planId === planId &&
 				!status.active &&
