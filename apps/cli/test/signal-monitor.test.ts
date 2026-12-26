@@ -801,7 +801,12 @@ it("serves a registration from the built hobo-mcp over HTTP until its input clos
 		...LOCAL_OBSERVATION_SOURCES,
 		"monitoring-logs",
 	]);
-	expect(pageOf(await ask(message(2, "monitoring-health")))).toBeDefined();
+	const health = await ask(message(2, "monitoring-health"));
+	const { result }: Answer = JSON.parse(health);
+	expect(
+		pageOf(health),
+		result?.isError ? result.content[0].text : undefined,
+	).toBeDefined();
 	host.stdin.end();
 	expect(await once(host, "exit")).toEqual([0, null]);
 }, 30000);

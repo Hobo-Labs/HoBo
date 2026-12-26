@@ -2612,6 +2612,11 @@ durable `deployment.Planned` fact**, never fabricated: the plan node's
 `productId` keys the resolver lookup (ADR-0157) and its `realizationParameters`
 become `ResolveRequest.desired`.
 
+The registry must hand out core's `RegisteredResolver`, as
+`createResolverRegistry` does. HoBo then stops a change or deletion that a
+resolver sends without proof that it owns the resource. The owner travels only in
+`ResolveRequest.owner`, never among the desired properties.
+
 The Pulumi bridge hands the engine one resource at a time. Before the first one
 is previewed or applied it checks every resource in the app's plan, so a Worker
 the engine will not deploy stops the app before its stores are created. `hobo up`
@@ -3082,8 +3087,10 @@ they agree on what is running. Inspect and graph also list every record in
 CD promotions and `hobo down` in random order and checks the views agree
 after each step.
 
-A journal that cannot be opened makes the read fail. It never answers as
-an empty page. Other tools are not served, so register this server beside
+`monitoring-health` reads only the local lease. It does not open the Yard
+event log or the CD journal. Release and incident queries still check all
+three sources. If a required source cannot be read, the query fails instead
+of returning an empty page. Other tools are not served, so register this server beside
 the full `hobo-mcp` rather than in place of it. The HoBo Claude app reads
 from it as `hobo-monitor`.
 

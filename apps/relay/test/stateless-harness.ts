@@ -24,6 +24,7 @@ import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	createMemoryRedisExecutor,
 	createRedisEphemeralState,
+	type KvRedisExecutor,
 	meterExecutor,
 } from "@hobo/data-kv";
 import { APIError } from "@vercel/sandbox";
@@ -79,13 +80,13 @@ const pricing = () =>
 		plan: "hobby",
 	});
 
-function configuration(nowMs: number): string {
+function configuration(nowMs: number, accountId: string): string {
 	return toJsonString(
 		ConfigurationSchema,
 		create(ConfigurationSchema, {
 			accounts: [
 				create(AccountSchema, {
-					id: "hobo-labs",
+					id: accountId,
 					budgetMicros: 10_000_000,
 					maxRuntimeMinutes: 5,
 					startupMinutes: 1,
@@ -110,7 +111,7 @@ function configuration(nowMs: number): string {
 			],
 			connections: [
 				create(ConnectionSchema, {
-					accountId: "hobo-labs",
+					accountId,
 					repository: REPOSITORY,
 					repositoryId: 101,
 					installationId: 10,
@@ -129,12 +130,16 @@ function configuration(nowMs: number): string {
 export const INVITATION = "invitation-".padEnd(43, "x");
 
 /** The relay's configuration, as the `env` config source reads it. */
-export function relayEntries(nowMs: number, token: string) {
+export function relayEntries(
+	nowMs: number,
+	token: string,
+	accountId = "hobo-labs",
+) {
 	const key = (bytes: number) => randomBytes(bytes).toString("base64url");
 	return {
 		HOBO_CI_PUBLIC_URL: ORIGIN,
 		HOBO_CI_SESSION_KEY: key(32),
-		HOBO_CI_BOOTSTRAP_ACCOUNT_ID: "hobo-labs",
+		HOBO_CI_BOOTSTRAP_ACCOUNT_ID: accountId,
 		HOBO_CI_BOOTSTRAP_TOKEN_SHA256: createHash("sha256")
 			.update(INVITATION)
 			.digest("hex"),
@@ -143,7 +148,7 @@ export function relayEntries(nowMs: number, token: string) {
 		HOBO_CI_CONTROL_TOKENS_JSON: JSON.stringify({
 			tokens: [
 				{
-					accountId: "hobo-labs",
+					accountId,
 					installationIds: [10],
 					tokenSha256: createHash("sha256").update(token).digest("hex"),
 					scopes: [
@@ -156,7 +161,7 @@ export function relayEntries(nowMs: number, token: string) {
 				},
 			],
 		}),
-		HOBO_CI_CONFIG_JSON: configuration(nowMs),
+		HOBO_CI_CONFIG_JSON: configuration(nowMs, accountId),
 		CRON_SECRET: key(32),
 		HOBO_CI_GITHUB_APP_ID: "12345",
 		HOBO_CI_GITHUB_APP_PRIVATE_KEY: generateKeyPairSync("rsa", {
@@ -207,6 +212,8 @@ export type StatelessHarness = Awaited<ReturnType<typeof openStatelessRelay>>;
 /** Compose the relay over stand-ins; the clock starts now and moves only when told. */
 export async function openStatelessRelay(
 	options: {
+		accountId?: string;
+		cacheEngine?: KvRedisExecutor;
 		failCache?: () => boolean;
 		failCommand?: (command: readonly (string | number)[]) => boolean;
 		routeIdentity?: import("@hobo/ci-gh-actions").RouteIdentity;
@@ -232,7 +239,8 @@ export async function openStatelessRelay(
 		},
 	};
 	// The cache: an engine the test can replace, as a flushed store would be.
-	let engine = createMemoryRedisExecutor({ now: () => nowMs });
+	let engine =
+		options.cacheEngine ?? createMemoryRedisExecutor({ now: () => nowMs });
 	const meter = meterExecutor({
 		execute: (command) => {
 			if (options.failCache?.() || options.failCommand?.(command))
@@ -542,7 +550,7 @@ export async function openStatelessRelay(
 	};
 
 	const token = randomBytes(32).toString("base64url");
-	const entries = relayEntries(nowMs, token);
+	const entries = relayEntries(nowMs, token, options.accountId);
 	const lines: StatelessRelayLogLine[] = [];
 	const loader = createRelayRuntimeConfigLoader({
 		source: envRelayConfigSource({ ...entries, ...options.settings }),
