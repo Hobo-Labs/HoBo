@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { SandboxTier, WorkOrigin } from "../../../src/_generated/fleet_pb.js";
 import type {
 	EgressProxyFactory,
@@ -43,6 +44,9 @@ type Faults = Readonly<{
 	facts?: Readonly<Record<string, string>>;
 	sharedControl?: boolean;
 	leaveProcesses?: boolean;
+	hideProcesses?: boolean;
+	ignoreAbort?: "exec" | "command";
+	waitForBackground?: boolean;
 }>;
 
 const observedFrom = (body: string): ObservedAssignment | undefined => {
@@ -78,21 +82,44 @@ function simulatedDriver(faults: Faults): SandboxDriver {
 			let destroyed = false;
 			live.set(controlUrl, { fence: input.fence });
 			return {
-				id: `sim-${created}`,
+				id: `sim-${randomBytes(8).toString("hex")}`,
 				tier: SandboxTier.S1_CONTAINER,
 				controlUrl,
 				async exec(command) {
 					if (destroyed) throw new Error("destroyed");
 					const name = command.env.HOBO_PROBE ?? "";
 					const say = (text: string) => command.onOutput(encoder.encode(text));
-					if (name === "leftover") {
-						const child = spawn("sleep", command.argv.slice(1), {
-							stdio: "ignore",
-						});
+					if (name === "processes") {
+						for (const child of processes)
+							say(`@@argv-${child.pid} ${child.spawnargs.join(" ")}\n`);
+						say("@@done\n");
+						return { exitCode: 0 };
+					}
+					if (name === "sleep" || name === "background") {
+						const seconds = /\bsleep (\d+)/u.exec(command.argv.join(" "))?.[1];
+						if (faults.hideProcesses === true) return { exitCode: 0 };
+						const child = spawn("sleep", [seconds ?? ""], { stdio: "ignore" });
 						processes.add(child);
-						return new Promise((resolve) => {
-							child.on("exit", (code) => resolve({ exitCode: code ?? 137 }));
+						const ended = new Promise<{ exitCode: number }>((resolve) => {
+							child.on("exit", (code) => {
+								processes.delete(child);
+								resolve({ exitCode: code ?? 137 });
+							});
 						});
+						if (name === "background")
+							return faults.waitForBackground === true
+								? ended
+								: { exitCode: 0 };
+						if (faults.ignoreAbort === "exec") return ended;
+						const aborted = new Promise<{ exitCode: number }>((resolve) => {
+							command.signal.addEventListener("abort", () =>
+								resolve({ exitCode: 143 }),
+							);
+						});
+						if (faults.ignoreAbort === "command")
+							return Promise.race([ended, aborted]);
+						command.signal.addEventListener("abort", () => child.kill());
+						return ended;
 					}
 					if (name === "fence-own" || name === "fence-other") {
 						const script = command.argv[2] ?? "";
@@ -151,6 +178,13 @@ const subjectWith = (faults: Faults): IsolationProbe => ({
 
 export const isolatedSubject: IsolationProbe = subjectWith({});
 
+export const commandOutlivesAbort: IsolationProbe = subjectWith({
+	ignoreAbort: "command",
+});
+export const unseenProcesses: IsolationProbe = subjectWith({
+	hideProcesses: true,
+});
+
 export const BROKEN_ISOLATION: ReadonlyMap<string, IsolationProbe> = new Map([
 	[
 		"the sandbox runs with no effective capabilities",
@@ -208,6 +242,14 @@ export const BROKEN_ISOLATION: ReadonlyMap<string, IsolationProbe> = new Map([
 	[
 		"a sandbox's controlUrl is unreachable from a second sandbox of the same driver",
 		subjectWith({ sharedControl: true }),
+	],
+	[
+		"an aborted exec ends, and its command with it",
+		subjectWith({ ignoreAbort: "exec" }),
+	],
+	[
+		"an exec ends with its command, though a background process holds its output",
+		subjectWith({ waitForBackground: true }),
 	],
 	[
 		"no container or VM is left after destroy",

@@ -15,6 +15,8 @@
     "scripts/test/ts-autocode-consumer-surface.test.ts",
     "scripts/lib/ci-runner-contract.mts",
     "scripts/ci/runner-preflight.mts",
+    "external/ts-autocode",
+    "scripts/ci/lanes/ts-autocode-release-contract.*",
     ".github/actions/ci-runner-preflight/**",
     ".github/workflows/release-ts-autocode.yml"
   ],
@@ -29,5 +31,5 @@
   },
   "privileged": null,
   "timeout_minutes": 20,
-  "notes": "Validate imports against the pinned package entry points in integration. release-ts-autocode performs the npm pack dry-run at the release tag."
+  "notes": "Validate imports against the pinned package entry points and pack the grounding package without publishing, as release-ts-autocode does at the release tag."
 }
