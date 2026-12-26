@@ -13,6 +13,7 @@ import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import {
+	CD_WORKLOAD_IDENTITY_ENTRY,
 	OWNER_DEVICE_LINE_PREFIX,
 	prepareVercelConnection,
 	VERCEL_DEVICE_AUTHORIZATION_URL,
@@ -45,6 +46,11 @@ function infisicalSignedInWith(
 		async listVersions(name) {
 			if (!authorized()) throw new Error("401 from Infisical");
 			return port.listVersions(name);
+		},
+		async createOnly(name, value) {
+			if (!authorized()) throw new Error("401 from Infisical");
+			if (!port.createOnly) throw new Error("atomic create unavailable");
+			return port.createOnly(name, value);
 		},
 		async put(name, value) {
 			if (!authorized()) throw new Error("401 from Infisical");
@@ -255,6 +261,10 @@ describe("EVAL remote box: hobo cd up --hand-off", () => {
 		expect(
 			(await store.port.access("HOBO_CD_VERCEL_INSTALLATION_ID")).status,
 		).toBe("ok");
+		expect(await store.port.access(CD_WORKLOAD_IDENTITY_ENTRY)).toMatchObject({
+			status: "ok",
+			material: "00000000-0000-4000-8000-000000000001",
+		});
 		expect(outcome.credentials?.reveal("VERCEL_TOKEN")).toBe("vercel-token");
 		expect(owner.shown.map((line) => line.split(" ")[0])).toContain(
 			OWNER_DEVICE_LINE_PREFIX,

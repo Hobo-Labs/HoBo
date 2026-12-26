@@ -54,6 +54,10 @@ import { slow } from "./support/slow.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+const PAGES_COMMIT = new RegExp(
+	`^deploy: ${COMMIT}(?:\\n\\nHoBo-Owner: [0-9a-f]{40})?$`,
+	"u",
+);
 const GHCR_TOKEN = "ghs_releaseFixtureToken0123456789";
 const VERSION = "0.0.0-alpha.7";
 const REPOSITORY = "hobo-labs/hobo/hobo-sdk";
@@ -776,7 +780,7 @@ describe.skipIf(!built)(
 				seams: seams(withProbes(github, []), 700, fx.TOKEN),
 			});
 			const head = world.commits.get(world.head("gh-pages"));
-			expect(head?.message).toBe(`deploy: ${COMMIT}`);
+			expect(head?.message).toMatch(PAGES_COMMIT);
 			expect(world.publishedTree()).toBeDefined();
 			const report = JSON.parse(
 				readFileSync(releaseReportPath(home, "pages"), "utf8"),
@@ -824,8 +828,8 @@ describe.skipIf(!built)(
 					.mutations()
 					.filter((r) => r.method === "POST" && r.url.endsWith("/git/commits"));
 			expect(commits()).toHaveLength(1);
-			expect(world.commits.get(world.head("gh-pages"))?.message).toBe(
-				`deploy: ${COMMIT}`,
+			expect(world.commits.get(world.head("gh-pages"))?.message).toMatch(
+				PAGES_COMMIT,
 			);
 			await promoteSiteStable({ home, env, seams: releaseSeams });
 			const afterStable = JSON.parse(
