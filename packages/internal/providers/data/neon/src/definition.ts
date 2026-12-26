@@ -89,8 +89,8 @@ export function createNeonClaimablePostgresCandidate(
 			credentials: "rotated",
 		},
 		supportsExport: true,
-		supportsRotation: true,
-		supportsRevocation: true,
+		supportsRotation: false,
+		supportsRevocation: false,
 		// Anonymous, on the provider's free allowance. HoBo sponsors nothing.
 		sponsorExposureMinorUnits: 0,
 		hasRegisteredDriver: overrides.hasRegisteredDriver ?? true,
