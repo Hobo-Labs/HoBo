@@ -2681,6 +2681,71 @@ describe("planDependentTests", () => {
 		);
 	});
 
+	describe("a change to the root Vitest config", () => {
+		const configs = {
+			imports: 'import root from "../../vitest.config.ts";\n',
+			reexports: 'export { default } from "../../vitest.config.ts";\n',
+			compiled: 'import root from "../../vitest.config.js";\n',
+			core: 'import core from "../../vitest.core.config.ts";\n',
+			names: 'export default { setupFiles: ["../../test/setup/homes.ts"] };\n',
+			alone: "export default {};\n",
+			none: undefined,
+		};
+		const kinds = Object.entries(configs);
+		const tree = extend(
+			{
+				...repo,
+				workspaces: kinds.map(([kind]) => ({
+					dir: `packages/${kind}`,
+					name: `@t/${kind}`,
+					dependencies: [],
+				})),
+			},
+			{
+				"vitest.config.ts":
+					'import "./scripts/ci/workers.mts";\nnew URL("./test/setup/homes.ts", import.meta.url);\n',
+				"vitest.core.config.ts": 'import root from "./vitest.config.ts";\n',
+				"scripts/ci/workers.mts": "export {};\n",
+				"test/setup/homes.ts": 'import "./shared.ts";\n',
+				"test/setup/shared.ts": "export {};\n",
+				"test/setup/unnamed.ts": "export {};\n",
+				...Object.fromEntries(
+					kinds.flatMap(([kind, config]) => [
+						[
+							`packages/${kind}/package.json`,
+							manifest(`@t/${kind}`, "vitest run"),
+						],
+						[`packages/${kind}/test/${kind}.test.ts`, "export {};\n"],
+						...(config === undefined
+							? []
+							: [[`packages/${kind}/vitest.config.ts`, config]]),
+					]),
+				),
+			},
+		);
+		const merging = [
+			"packages/compiled",
+			"packages/core",
+			"packages/imports",
+			"packages/reexports",
+		];
+		for (const [path, full] of [
+			["vitest.config.ts", merging],
+			["test/setup/homes.ts", [...merging, "packages/names"].sort()],
+			["test/setup/shared.ts", [...merging, "packages/names"].sort()],
+			["scripts/ci/workers.mts", merging],
+			["vitest.core.config.ts", ["packages/core"]],
+			["test/setup/unnamed.ts", []],
+		] as const)
+			it(`runs whole exactly the suites whose config reaches ${path}`, () => {
+				assert.deepEqual(scoped(planDependentTests([path], tree)), {
+					full,
+					subsets: {},
+					skipped: [],
+				});
+			});
+	});
+
 	it("resolves an exports wildcard to the one file it names", () => {
 		const plan = scoped(
 			planDependentTests(["packages/lib/src/feat/a.ts"], repo),
@@ -3499,77 +3564,6 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			),
 		);
 	});
-
-	const tiered = [
-		"packages/internal/identity/auth-md",
-		"packages/internal/core/claims",
-		"packages/internal/testing/conformance",
-		"packages/internal/providers/packs/framework",
-		"packages/internal/core/redaction",
-		"packages/internal/providers/cloud/aws",
-		"packages/internal/providers/cloud/browser-wasm",
-		"packages/internal/providers/cloud/kubernetes",
-		"packages/internal/providers/data/neon",
-		"packages/internal/providers/cloud/netlify",
-		"packages/internal/providers/data/prisma-postgres",
-		"packages/internal/providers/cloud/ttl-sh",
-		"packages/internal/providers/data/upstash",
-		"packages/internal/providers/cloud/vercel",
-		"packages/internal/manifest/recipes",
-		"tools/redaction-test-harness",
-	];
-	const withTiered = (...others: string[]) => [...tiered, ...others].sort();
-
-	const merging = [
-		"packages/internal/manifest/contribution",
-		"packages/internal/providers/cd/gitops",
-		"packages/internal/providers/cd/vercel",
-		"packages/internal/providers/cd/argocd",
-		"tools/fuzz",
-		"tools/control-plane-integration",
-		"tools/iac-alchemy-integration",
-		"tools/provider-conformance",
-		"tools/provider-planning",
-		"tools/service-emulators",
-		"packages/internal/core/commands",
-		"packages/internal/core/codegen",
-		"packages/internal/core/app-loader",
-		"packages/internal/core/app-scaffold",
-		"packages/internal/core/cli-shell",
-		"packages/internal/core/deployment-client",
-		"packages/internal/core/app-build",
-		"apps/cli",
-		"packages/internal/providers/cloud/aws-yard",
-		"packages/internal/providers/cloud/cloudflare-yard",
-		"packages/internal/providers/iac/alchemy",
-		"packages/internal/providers/iac/alchemy-rivet",
-		"packages/internal/providers/runners/agent37",
-		"packages/internal/identity/secret-store-claim",
-		"packages/internal/providers/secrets/claim-adapters",
-		"apps/claude-app",
-		"packages/internal/economics/dispatcher",
-		"packages/internal/ui/widgets",
-		"apps/relay",
-		"packages/internal/cd/core",
-		"packages/internal/core/trails",
-		"packages/internal/identity/core",
-		"packages/internal/providers/ci/gh-actions",
-		"packages/internal/providers/runtime/rivet",
-		"tools/rivet-composition",
-	];
-	for (const [path, full] of [
-		["vitest.config.ts", withTiered(...merging)],
-		["test/setup/hobo-test-homes.ts", withTiered(...merging)],
-		["test/setup/isolate-hobo-home.ts", withTiered(...merging)],
-	] as const)
-		it(`runs the suites whose config reaches ${path}`, () => {
-			const planned = plan(path);
-			assert.deepEqual(
-				planned,
-				{ full, subsets: {}, skipped: [] },
-				`a change to ${path} plans ${JSON.stringify(planned)}, and this case expects the whole suites ${JSON.stringify(full)} and nothing else. If a package's vitest config now merges the root config (or one stopped), or a test now reads ${path}, update the list for ${path} in this file; otherwise the planner's reach changed and that is the bug.`,
-			);
-		});
 
 	for (const [owner, file] of [
 		["packages/internal/core/cli-shell", "test/shell-render.test.ts"],
