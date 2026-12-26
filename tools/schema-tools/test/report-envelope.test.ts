@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
 	createCodegenReport,
+	type DriftEntry,
 	exitCodeForReport,
 	parseCodegenStatus,
 	reportToJson,
@@ -34,7 +35,7 @@ describe("createCodegenReport", () => {
 	});
 
 	it("copies input arrays so later caller mutation cannot leak in", () => {
-		const drift = [{ path: "core/a_pb.ts", kind: "changed" as const }];
+		const drift: DriftEntry[] = [{ path: "core/a_pb.ts", kind: "changed" }];
 		const report = createCodegenReport({
 			status: "DRIFT",
 			drift,
