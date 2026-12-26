@@ -1,4 +1,12 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import {
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -78,7 +86,10 @@ export function localObserver({ scope, confirmedByOwner }) {
 }`;
 const bindle = `export default { name: "sample", resources: { db: {}, web: {} }, edges: [] };`;
 
-async function deployment({ onTestFinished }: TestContext) {
+async function deployment(
+	{ onTestFinished }: TestContext,
+	credentials: JsonObject = { secrets: {} },
+) {
 	const root = await mkdtemp(join(tmpdir(), "hobo-local-application-"));
 	onTestFinished(() => rm(root, { recursive: true, force: true }));
 	const projectDir = join(root, "project");
@@ -96,7 +107,7 @@ async function deployment({ onTestFinished }: TestContext) {
 		images,
 		assets: {},
 		files: {},
-		secrets: {},
+		...credentials,
 	});
 	const { id, projectName } = containerProjectIdentity(projectDir);
 	const approvalFile = join(approvals, `${id}.json`);
@@ -363,6 +374,71 @@ it("closes the page to an account that does not own the deployment", async (ctx)
 	expect((await request(served, session, status)).status).toBe(200);
 });
 
+it("hands the sign-in value once to the owner's session and to nobody else", async (ctx) => {
+	const sample = await deployment(ctx, {
+		secrets: { TOKEN: "hex" },
+		accessSecret: "TOKEN",
+	});
+	const { hoboHome, projectDir } = sample.input;
+	const signInAs = (subject: string) =>
+		persistSession(projectDir, createFixtureSession({ subject }));
+	await signInAs("alice");
+	await holdLocalDeployment(projectDir);
+	const value = randomBytes(32).toString("hex");
+	const entry = `HOBO_${sample.id.slice(0, 16).toUpperCase()}_TOKEN`;
+	const served = await serve(ctx, {
+		...sample,
+		input: {
+			...sample.input,
+			ownerEntries: () => ({
+				read: async (name) => (name === entry ? value : undefined),
+				write: async () => {},
+			}),
+		},
+	});
+	const session = await signIn(served);
+	const access = async (body: JsonObject, given = session) => {
+		const reply = await served.post("/v1/operations/access", body, given);
+		return { status: reply.status, text: await reply.text() };
+	};
+	const { handoffId } = parseJsonObject(
+		(await access({ intent: "offer" })).text,
+	);
+	assert(isJsonString(handoffId));
+	const redeem = { intent: "redeem", handoffId };
+	expect((await access(redeem, "")).status).toBe(403);
+	await signInAs("bob");
+	for (const body of [{ intent: "offer" }, redeem])
+		expect(await access(body)).toEqual({
+			status: 403,
+			text: '{"status":"denied","reason":"resource_access"}',
+		});
+	await signInAs("alice");
+	expect(parseJsonObject((await access(redeem)).text)).toEqual({
+		status: "revealed",
+		origin: "http://127.0.0.1:4312",
+		value,
+	});
+	expect((await access(redeem)).status).toBe(409);
+	const report = await served.post(
+		"/v1/operations/report",
+		{ intent: "preview" },
+		session,
+	);
+	expect(report.status).toBe(200);
+	expect(await report.text()).not.toContain(value);
+	await served.stop();
+	const files = await readdir(hoboHome, {
+		recursive: true,
+		withFileTypes: true,
+	});
+	for (const file of files.filter((entry) => entry.isFile()))
+		expect(
+			(await readFile(join(file.parentPath, file.name))).includes(value),
+		).toBe(false);
+	expect(sample.reports.join()).not.toContain(value);
+});
+
 it("prints no sign-in link without an owner's terminal, and expires the link", async (ctx) => {
 	const { input, run } = await deployment(ctx);
 	const local = await openLocalApplication(
@@ -506,6 +582,32 @@ it("does not call a restart verified when no container restarted", async (ctx) =
 	expect(world.changes).toEqual([]);
 });
 
+it("states that a stopped local installation costs nothing, unless its app names a charge", async (ctx) => {
+	const charges = async (module: string) => {
+		const fixture = await deployment(ctx);
+		await writeFile(join(fixture.input.projectDir, "observer.mjs"), module);
+		const served = await serve(ctx, fixture);
+		const { application } = await seen(served, await signIn(served));
+		return isJsonObject(application) ? application.stoppedCharges : undefined;
+	};
+	expect(await charges(observerModule)).toEqual([
+		{
+			item: "Host and storage on this computer",
+			monthlyMicros: 0,
+			currency: "USD",
+		},
+	]);
+	const named = [{ item: "Rented disk", currency: "USD" }];
+	expect(
+		await charges(
+			observerModule.replace(
+				"services, logs",
+				`stoppedCharges: ${JSON.stringify(named)}, services, logs`,
+			),
+		),
+	).toEqual(named);
+});
+
 it("counts failed checks into one alert across a restart of the host and clears it", async (ctx) => {
 	const fixture = await deployment(ctx);
 	const { input } = fixture;
@@ -594,7 +696,7 @@ it("reports the deployment to its owner without private values", async (ctx) => 
 	expect(reply.status).toBe(200);
 	const body = await reply.text();
 	expect(body).toContain('"state":"ready-for-sign-in"');
-	for (const hidden of ["Sample", "sample-", "4312", fixture.projectName])
+	for (const hidden of ["Sample", "sample-", ":4312", fixture.projectName])
 		expect(body).not.toContain(hidden);
 });
 
@@ -755,6 +857,92 @@ it("offers no change once the containers are removed", async (ctx) => {
 	});
 	fixture.world.members = [];
 	expect(await seen(served, session)).toMatchObject({ actions: [] });
+});
+
+it("deletes the installation the owner approved and nothing after it changed", async (ctx) => {
+	const fixture = await deployment(ctx);
+	const { projectName, world } = fixture;
+	let volumes = ["data", "uploads"];
+	let stuck = "uploads";
+	const removed: string[] = [];
+	const run = async (args: readonly string[]) => {
+		const row = (name: string, id: string, approval = "") =>
+			JSON.stringify({ name, id, trial: "", project: projectName, approval });
+		const listed = args.includes("--format");
+		if (args[0] === "ps" && listed)
+			return world.members
+				.map(({ approval, id, name }) =>
+					row(`${projectName}-${name}`, id, approval),
+				)
+				.join("\n");
+		if (args.join(" ").includes("range .Mounts")) return "";
+		if (args[0] === "image" || args[0] === "network") return "";
+		if (args[0] === "stop") return "";
+		if (args[0] === "rm") {
+			world.members = [];
+			return "";
+		}
+		if (args[0] !== "volume") return fixture.run(args);
+		if (args[1] === "rm") {
+			volumes = volumes.filter((name) => {
+				const gone = args.includes(`${projectName}_${name}`) && name !== stuck;
+				if (gone) removed.push(name);
+				return !gone;
+			});
+			return "";
+		}
+		if (args.includes("dangling=true")) return "";
+		const names = volumes.map((name) => `${projectName}_${name}`);
+		return names.map((name) => (listed ? row(name, name) : name)).join("\n");
+	};
+	const recordedHome = join(
+		fixture.input.projectDir,
+		".hobo/local-container-home.json",
+	);
+	await mkdir(join(fixture.input.projectDir, ".hobo"));
+	await writeFile(recordedHome, JSON.stringify(tmpdir()));
+	const served = await serve(ctx, { ...fixture, run });
+	const session = await signIn(served);
+	expect(await seen(served, session)).toMatchObject({
+		actions: ["pause", "restart", "resume", "retry"],
+	});
+	await writeFile(recordedHome, JSON.stringify(fixture.input.hoboHome));
+	expect(await seen(served, session)).toMatchObject({
+		actions: ["pause", "restart", "resume", "retry", "cleanup"],
+	});
+	const confirm = { intent: "confirm", revision };
+	await served.post("/v1/operations/confirm", confirm, session);
+	expect(await seen(served, session)).toMatchObject({
+		application: { model: "owner-confirmed" },
+	});
+
+	const outdated = await change(served, session, "cleanup");
+	volumes.push("later");
+	expect(await outdated.execute()).toMatchObject({ reason: "stale" });
+	expect(removed).toEqual([]);
+
+	const deletion = await change(served, session, "cleanup");
+	expect(await deletion.execute()).toMatchObject({
+		status: "unknown",
+		removal: { removes: [{ item: `volume ${projectName}_uploads` }] },
+	});
+	expect(removed).toEqual(["data", "later"]);
+	expect((await deletion.execute()).status).toBe("unknown");
+	expect(removed).toHaveLength(2);
+
+	stuck = "";
+	expect(await seen(served, session)).toMatchObject({ actions: ["cleanup"] });
+	const rest = await change(served, session, "cleanup");
+	for (let replay = 0; replay < 2; replay++)
+		expect(await rest.execute()).toMatchObject({
+			status: "recovered",
+			removal: { removes: [], keeps: expect.any(Array) },
+		});
+	expect(removed).toEqual(["data", "later", "uploads"]);
+	expect(await seen(served, session)).toMatchObject({
+		actions: [],
+		application: { model: "unknown" },
+	});
 });
 
 it("keeps serving the control API when the project's observer is broken", async (ctx) => {

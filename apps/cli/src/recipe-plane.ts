@@ -45,8 +45,9 @@ import {
 } from "@hobo/manifest-trust";
 import type { BindleDefinition } from "@hobo-labs/sdk";
 import { importCurrentModule } from "./current-module-import.js";
+import { setupDigestOf } from "./dedicated-server-setup.js";
 import { FIRST_PARTY_DEFINITIONS } from "./first-party-catalog.js";
-import { isJsonObject } from "./json.js";
+import { isJsonObject, isJsonString, parseJsonObject } from "./json.js";
 import { stationEvidenceVerifier } from "./trust-root.js";
 
 // The composition root for the anonymous deployment plane.
@@ -298,17 +299,46 @@ export function requireRecipeTerms(
 	return terms;
 }
 
+async function applicationRecipes(
+	projectDir: string,
+): Promise<string | undefined> {
+	const manifest = join(projectDir, "package.json");
+	if (!existsSync(manifest)) return undefined;
+	const { exports } = parseJsonObject(await readFile(manifest, "utf8"));
+	const target = isJsonObject(exports) ? exports["./hobo-recipes"] : undefined;
+	return isJsonString(target) ? join(projectDir, target) : undefined;
+}
+
+async function recipeModule(projectDir: string): Promise<string | undefined> {
+	const file = join(projectDir, ".hobo", "recipes.mjs");
+	return existsSync(file) ? file : applicationRecipes(projectDir);
+}
+
+export async function loadServerSetup(
+	projectDir: string,
+	setupDigest: string,
+): Promise<string | undefined> {
+	const file = await recipeModule(projectDir);
+	if (file === undefined) return undefined;
+	const authored = await importCurrentModule(file);
+	if (!("serverSetups" in authored) || !Array.isArray(authored.serverSetups))
+		return undefined;
+	return authored.serverSetups.find(
+		(setup) => isJsonString(setup) && setupDigestOf(setup) === setupDigest,
+	);
+}
+
 export async function loadProjectRecipes(
 	projectDir: string,
 ): Promise<readonly SolutionRecipe[]> {
-	const file = join(projectDir, ".hobo", "recipes.mjs");
-	if (!existsSync(file)) return [];
 	try {
+		const file = await recipeModule(projectDir);
+		if (file === undefined) return [];
 		const authored = await importCurrentModule(file);
 		if (!("default" in authored) || !Array.isArray(authored.default))
 			throw new RecipePlaneError(
 				"invalid-recipe-module",
-				"`.hobo/recipes.mjs` must default-export an array of recipes authored with imported Yards",
+				"The recipe module must default-export an array of recipes authored with imported Yards",
 			);
 		return createRecipeCatalog(authored.default).recipes;
 	} catch (cause) {
@@ -316,7 +346,7 @@ export async function loadProjectRecipes(
 		const reason = cause instanceof Error ? cause.message : String(cause);
 		throw new RecipePlaneError(
 			"invalid-recipe-module",
-			`Could not load ${file}: ${reason}`,
+			`Could not load the recipes of ${projectDir}: ${reason}`,
 			{ cause },
 		);
 	}
@@ -420,6 +450,31 @@ export function deploymentRequestFromBindle(
 				declared.has(dependency.fromCapabilityRef) &&
 				declared.has(dependency.toCapabilityRef),
 		),
+		requestedSemantics,
+	});
+}
+
+export function wholeServerRequest(
+	deploymentRef: string,
+	placement: Pick<
+		SolutionRecipe["placements"][number],
+		"capabilityRef" | "primitive" | "satisfiesProfileId"
+	>,
+	requestedSemantics: RecipeSemantics,
+): DeploymentRequest {
+	return parseDeploymentRequest({
+		deploymentRef,
+		capabilities: [
+			{
+				capabilityRef: placement.capabilityRef,
+				primitive: placement.primitive,
+				requirement: parseCapabilityRequirement({
+					requiredProfiles: [{ profileId: placement.satisfiesProfileId }],
+					preferredProfiles: [],
+					runtime: { allowed: ["vm_iaas"] },
+				}),
+			},
+		],
 		requestedSemantics,
 	});
 }

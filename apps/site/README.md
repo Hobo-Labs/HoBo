@@ -290,7 +290,8 @@ CUE and exercise the WIT contract. The consumer tests in
 `src/lib/examples/runtime/browser-station.test.ts` invoke the greeting
 and task guests and check their status codes and response bodies. The
 rendered test waits for the failed download message before pressing Enter
-because two consecutive failures can both display **Try again**.
+because two consecutive failures can both display **Try again**. It runs every
+test under `src/lib/`, so a new one there needs no entry in the script.
 
 The same command holds the examples page and its edge handler to one Pact
 contract. `contracts/examples-edge.pact.test.ts` runs the page's real request
@@ -301,6 +302,9 @@ code, then replays it against the real handler. No cloud provider is called.
 Site tests load native app modules and may compile TypeScript. Their bounded
 timeout follows `HOBO_TEST_TIMEOUT` (10 seconds by default), matching the other
 owning-package lanes; broader affected checks can supply a larger machine budget.
+On Node 24 the site test worker enables WebAssembly JavaScript Promise Integration
+so the kernel test can boot Linux and run `uname`. Runtimes that already expose
+`WebAssembly.Suspending` use their defaults.
 
 From the repository root, build the site and its workspace dependencies once before starting
 the dev server. The site reads the apps and Yard modules in `@hobo/example-try-site` while
@@ -411,7 +415,10 @@ After `pnpm --filter @hobo/site build`, run `pnpm --filter @hobo/site landing:ve
 The release check serves the built site under `/HoBo/` and exercises the walk,
 keyboard and touch navigation, links, the offline copy, the request simulator,
 motion settings, no-script fallback and resource budget. Set
-`PLAYWRIGHT_CHROMIUM_PATH` to use an existing Chromium executable.
+`PLAYWRIGHT_CHROMIUM_PATH` to use an existing Chromium executable. The check starts
+Chromium with `--disable-smooth-scrolling`: Playwright emulates the reduced-motion
+media query but leaves the browser animating keyboard scrolls, and a busy machine
+can drop that animation, so an `End` press moved nothing.
 
 ## Bo idling
 

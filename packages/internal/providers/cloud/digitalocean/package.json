@@ -26,6 +26,7 @@
 	"dependencies": {
 		"@hobo/aws-sigv4": "workspace:*",
 		"@hobo/core": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/redaction": "workspace:*"
 	},
 	"description": "HoBo DigitalOcean CloudProvider: App Platform/Droplets/Managed Databases/Spaces/Load Balancers behind the agnostic ports.",

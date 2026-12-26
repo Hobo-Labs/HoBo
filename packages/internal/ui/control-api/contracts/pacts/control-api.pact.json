@@ -8,6 +8,11 @@
 	"interactions": [
 		{
 			"description": "GET yard snapshot after station init",
+			"providerStates": [
+				{
+					"name": "the station station:local exists"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/v1/yard/snapshot",
@@ -25,18 +30,29 @@
 							"stationId": "station:local",
 							"status": "open"
 						},
-						"rails": [],
+						"rails": [
+							{
+								"id": "rail-bootstrap",
+								"activationStatus": "active",
+								"isBootstrap": true
+							}
+						],
 						"connections": [],
 						"metering": {
 							"trafficRate": 0
 						},
-						"seq": 0
+						"seq": 1
 					}
 				}
 			}
 		},
 		{
 			"description": "POST connection create through management path",
+			"providerStates": [
+				{
+					"name": "the station station:local exists"
+				}
+			],
 			"request": {
 				"method": "POST",
 				"path": "/v1/connection/create",
@@ -61,7 +77,35 @@
 			}
 		},
 		{
-			"description": "POST station rails activate",
+			"description": "POST station rails activate names a rail of the station",
+			"providerStates": [
+				{
+					"name": "the station station:local exists"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/v1/station/rails/activate",
+				"body": {
+					"hashOrId": "rail-bootstrap",
+					"stationId": "station:local"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"ok": true,
+					"code": "HOBO_OK"
+				}
+			}
+		},
+		{
+			"description": "POST station rails activate refuses a rail the station does not have",
+			"providerStates": [
+				{
+					"name": "the station station:local exists"
+				}
+			],
 			"request": {
 				"method": "POST",
 				"path": "/v1/station/rails/activate",
@@ -71,14 +115,20 @@
 				}
 			},
 			"response": {
-				"status": 200,
+				"status": 400,
 				"body": {
-					"ok": true
+					"ok": false,
+					"code": "rail-missing"
 				}
 			}
 		},
 		{
 			"description": "GET broker status",
+			"providerStates": [
+				{
+					"name": "the station station:local exists"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/v1/broker/status",
@@ -98,6 +148,11 @@
 		},
 		{
 			"description": "GET deployment view with no local cloud event source returns an honest empty view",
+			"providerStates": [
+				{
+					"name": "the station station:local exists"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/v1/deployments/view"
@@ -120,6 +175,11 @@
 		},
 		{
 			"description": "GET credential audit with no local credential event source returns an honest empty view",
+			"providerStates": [
+				{
+					"name": "the station station:local exists"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/v1/audit/credentials"

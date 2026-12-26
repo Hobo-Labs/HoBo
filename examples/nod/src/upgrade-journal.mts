@@ -1,15 +1,7 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import "@hobo/data-node-sqlite/install";
-import {
-	createRuntimeLocalEventStore,
-	defaultDbPath,
-} from "@hobo/runtime-local";
-
 import { parseUpgradeEvent } from "./_generated/cue/nod_upgrade/parse.js";
 import type { UpgradeEvent } from "./_generated/cue/nod_upgrade/types.js";
-
-const stream = "nod-upgrades";
+import { type Journal, openJournal, readJournal } from "./event-journal.mts";
+import { upgradeLayout } from "./layouts.mts";
 
 type Of<Type extends UpgradeEvent["type"]> = Extract<
 	UpgradeEvent,
@@ -82,53 +74,19 @@ function applied(report: UpgradeReport, event: UpgradeEvent): UpgradeReport {
 	}
 }
 
-export const upgradeLayout = (home: string) => {
-	const root = join(home, "upgrades", "nod");
-	return {
-		root,
-		journal: join(root, "journal"),
-		assets: join(root, "assets"),
-	};
+const kind = {
+	stream: "nod-upgrades",
+	parse: parseUpgradeEvent,
+	initial: nothingRecorded,
+	applied,
 };
 
-export type UpgradeJournal = ReturnType<typeof openUpgradeJournal>;
+export type UpgradeJournal = Journal<UpgradeEvent, UpgradeReport>;
 
-export function openUpgradeJournal(directory: string, now: () => number) {
-	const store = createRuntimeLocalEventStore({
-		dataDir: directory,
-		clock: { now: () => new Date(now()).toISOString() },
-	});
-	async function read() {
-		let report = nothingRecorded;
-		let seq = 0;
-		for await (const { type, data, seq: position } of store.read(stream)) {
-			report = applied(report, parseUpgradeEvent({ type, data }));
-			seq = position;
-		}
-		return { report, seq };
-	}
-	return {
-		report: async () => (await read()).report,
-		async record(event: UpgradeEvent) {
-			const { type, data } = parseUpgradeEvent(event);
-			const { seq } = await read();
-			await store.append(stream, [{ type, v: 1, data: { ...data } }], {
-				expectedSeq: seq,
-				actor: { kind: "user", id: "nod-owner" },
-				tenant: "nod",
-			});
-		},
-		close: () => store.close(),
-	};
-}
+export const openUpgradeJournal = (
+	directory: string,
+	now: () => number,
+): UpgradeJournal => openJournal(kind, directory, now);
 
-export async function readUpgradeReport(home: string): Promise<UpgradeReport> {
-	const { journal: directory } = upgradeLayout(home);
-	if (!existsSync(defaultDbPath(directory))) return nothingRecorded;
-	const journal = openUpgradeJournal(directory, Date.now);
-	try {
-		return await journal.report();
-	} finally {
-		journal.close();
-	}
-}
+export const readUpgradeReport = (home: string) =>
+	readJournal<UpgradeEvent, UpgradeReport>(kind, upgradeLayout(home).journal);

@@ -1,10 +1,8 @@
 # Contracts
 
-`@hobo/fleet-nats` is scaffolded by the fleet contract commit.
-`placeholder.pact.json` holds no interactions yet; it exists so the package's
-contract folder is present from the first commit. The lanes that build this
-package add one pact per service boundary it crosses (for the authority, its HTTP API) and replay each from both sides in `test/`.
-
-`api.snapshot.d.ts`, when present, is the emitted declaration of the package's
-frozen entry points, written by `scripts/dev/emit-fleet-contracts.mts --write` and
-compared by `--check`; only the coordinator changes it.
+This package keeps no Pact file here. `test/contracts/callout.pact.test.ts`
+holds what `nats-server` gets when it asks the auth callout
+about a connection: the claims of an admitted device and the reason for each
+refusal.
+It generates its Pact in a temporary directory on each run and verifies the real
+code against it.

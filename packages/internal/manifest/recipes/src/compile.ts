@@ -356,6 +356,9 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 			...(placement.runtimeModel !== undefined
 				? { runtimeModel: placement.runtimeModel }
 				: undefined),
+			...(placement.server !== undefined
+				? { server: placement.server }
+				: undefined),
 			producesBindingProfiles: [...candidate.producesBindingProfiles].sort(
 				compareCodeUnits,
 			),
@@ -521,6 +524,7 @@ export function compileRecipe(input: CompileRecipeInput): RecipeCompilation {
 		recipe,
 		resourceByPlacement,
 		yardByReference,
+		candidateByPlacement,
 		input.nowMs,
 	);
 	if (claims.actionCount > policy.maximumClaimActions) {
@@ -745,6 +749,7 @@ function deriveClaimFacts(
 		RecipePlacement["yard"],
 		SolutionRecipe["yards"][number]
 	>,
+	candidateByPlacement: ReadonlyMap<string, SelectionCandidate>,
 	nowMs: number,
 ): DerivedClaimFacts {
 	const items: DerivedClaimItem[] = [];
@@ -757,7 +762,9 @@ function deriveClaimFacts(
 		if (placement.claim.mode === "none") continue;
 		const yard = yardByReference.get(placement.yard);
 		const resource = resourceByPlacement.get(placement.placementId);
-		if (yard === undefined || resource === undefined) continue;
+		const product = candidateByPlacement.get(placement.placementId);
+		if (yard === undefined || resource === undefined || product === undefined)
+			continue;
 		providers.add(yard.providerId);
 		actionCount += placement.claim.actionCount;
 		worstRank = Math.max(worstRank, ATOMICITY_RANK[placement.claim.atomicity]);
@@ -779,7 +786,7 @@ function deriveClaimFacts(
 			mode: placement.claim.mode,
 			actionCount: placement.claim.actionCount,
 			...(deadlineMs !== undefined ? { deadlineMs } : undefined),
-			creatorAuthorityAfterClaim: placement.claim.creatorAuthorityAfterClaim,
+			creatorAuthorityAfterClaim: product.creatorAuthorityAfterClaim,
 			postClaimActions: [...placement.claim.postClaimActions],
 		});
 	}

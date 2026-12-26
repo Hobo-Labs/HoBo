@@ -1,6 +1,9 @@
 package data_models
 
-import "list"
+import (
+	"list"
+	"strings"
+)
 
 #Digest: =~"^sha256:[0-9a-f]{64}$"
 
@@ -37,6 +40,21 @@ import "list"
 	_actionsNeedDeadline: true & (action_count == 0 | deadline_ms_from_start != _|_)
 }
 
+#ServerSlug: =~"^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$" & strings.MaxRunes(128)
+
+#DedicatedServerTerms: {
+	region:             #ServerSlug
+	size:               #ServerSlug
+	image:              #ServerSlug
+	minimum_vcpus:      int & >0 & <=4294967295
+	minimum_memory_mb:  int & >0 & <=4294967295
+	minimum_disk_gb:    int & >0 & <=4294967295
+	hours:              int & >0 & <=8760
+	maximum_usd_micros: int & >0 & <=9007199254740991
+	setup_digest:       #Digest
+	public_web?:        true
+}
+
 #RecipePlacement: {
 	placement_id:          string & !=""
 	yard_id:               string & !=""
@@ -47,6 +65,11 @@ import "list"
 	claim:                 #RecipeClaimExpectation
 	camp_id?:              string & !=""
 	runtime_model?:        string & !=""
+	server?:               #DedicatedServerTerms
+	if server != _|_ {
+		camp_id:       string & !=""
+		runtime_model: "vm_iaas"
+	}
 }
 
 #RecipeConnectivityChoice: {
@@ -93,6 +116,8 @@ import "list"
 	edges:          [...#RecipeConnectivityEdge]
 	delivers:       #RecipeSemantics
 	bootstrap:      #RecipeBootstrapExpectation
+	_serverStandsAlone: true & (len([for placement in placements if placement.server != _|_ {placement}]) == 0 |
+		(len(yards) == 1 & len(placements) == 1))
 	// The delivered claim count is a fold of the placements, not a separate
 	// promise: a recipe cannot advertise one claim and then require three.
 	_claimCountMatchesPlacements: true & (delivers.claim_count ==
@@ -113,6 +138,7 @@ import "list"
 	product_definition_id:     string & !=""
 	realization:               #Realization
 	runtime_model?:            string & !=""
+	server?:                   #DedicatedServerTerms
 	produces_binding_profiles: [...string]
 }
 
@@ -167,6 +193,7 @@ import "list"
 	product_definition_id: string & !=""
 	realization:           #Realization
 	camp_id?:              string & !=""
+	server?:               #DedicatedServerTerms
 }
 
 #OfferProvider: {

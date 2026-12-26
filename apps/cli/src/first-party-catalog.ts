@@ -19,6 +19,7 @@
  *    registration only makes a product visible to that judgement.
  */
 
+import { DIGITALOCEAN_DROPLET_DEFINITION } from "@hobo/cloud-digitalocean";
 import {
 	NETLIFY_DEFINITIONS,
 	semanticsToSelectionCandidate,
@@ -30,6 +31,7 @@ import type {
 	ResourceDefinition,
 	ResourceDefinitionSemantics,
 } from "@hobo/control-plane";
+import { NEON_RESOURCE_DEFINITION } from "@hobo/data-neon";
 import { PRISMA_RESOURCE_DEFINITION } from "@hobo/data-prisma-postgres";
 import { UPSTASH_RESOURCE_DEFINITION } from "@hobo/data-upstash";
 import type { SelectionCandidate } from "@hobo/manifest-profiles";
@@ -41,11 +43,6 @@ export type CatalogGap = {
 };
 
 export const CATALOG_GAPS: readonly CatalogGap[] = Object.freeze([
-	{
-		providerId: "neon",
-		detail:
-			"Neon is retiring neon.new, and HoBo does not support its replacement, Claimable Neon, yet",
-	},
 	{
 		providerId: "cloudflare",
 		detail:
@@ -142,8 +139,10 @@ export const FIRST_PARTY_DEFINITIONS: readonly ResourceDefinition[] =
 	Object.freeze(
 		[
 			toResourceDefinition(UPSTASH_RESOURCE_DEFINITION),
+			toResourceDefinition(NEON_RESOURCE_DEFINITION),
 			toResourceDefinition(PRISMA_RESOURCE_DEFINITION),
 			toResourceDefinition(TTL_SH_RESOURCE_DEFINITION),
+			toResourceDefinition(DIGITALOCEAN_DROPLET_DEFINITION),
 			...NETLIFY_DEFINITIONS.map(toResourceDefinition),
 			...VERCEL_SPONSORED_DEFINITIONS.map(toResourceDefinition),
 			...LOCAL_DEFINITIONS.map(toResourceDefinition),

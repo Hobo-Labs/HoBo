@@ -122,6 +122,44 @@ selection and service wiring.
 capabilities in its private VM example. These TypeScript inputs stay within
 the process. The compiler's Protobuf, CUE and Pact contracts stay unchanged.
 
+## Set the terms for one dedicated server
+
+A recipe that places its whole application on one VM can state what may be
+allocated. Add `server` to the placement:
+
+```ts
+const server = {
+  region: "nyc3",
+  size: "s-2vcpu-4gb",
+  image: "ubuntu-24-04-x64",
+  minimumVcpus: 2,
+  minimumMemoryMb: 4096,
+  minimumDiskGb: 80,
+  hours: 24,
+  maximumUsdMicros: 1_000_000,
+  setupDigest,
+};
+```
+
+`region`, `size` and `image` are the provider's own names. If the Yard lists
+regions, `region` must be one of them. `hours` is the time the spending limit
+covers, up to 8,760. The provider deletes nothing when it ends, so the caller
+must tell the owner that billing continues. `maximumUsdMicros` is the most the
+owner agrees to spend over that time, in millionths of a US dollar. It is a
+limit, not a price. `setupDigest` is the `sha256:` digest of the script the
+server runs on first boot.
+
+A server accepts no inbound connection unless the terms say so. Add
+`publicWeb: true` for an application that serves a public address itself. It
+means TCP ports 80 and 443 from any address, and nothing else. Leave it out
+otherwise. The parser refuses `false`, so one set of terms has one digest.
+
+The parser refuses `server` unless the recipe has one Yard and one `vm_iaas`
+placement in a Camp. The terms are part of the topology digest and the signed
+offer, so changing any of them needs a new acceptance. An offer without them
+keeps its earlier bytes. This package checks the shape only: the caller compares
+the terms with the provider's live sizes and prices before it creates anything.
+
 ## No silent widening
 
 Postgres to generic relational, native to pack, pack to bridge, one claim to
@@ -254,7 +292,8 @@ the compiler reads no clock and no ambient state.
   and acceptance records plus the invariants (digest formats, a claim action
   count that requires a deadline, a provider count that has to fold from the
   claim items, a multi-resource bundle that cannot call itself
-  `single-resource`, a resource-only Yard that cannot carry Camps).
+  `single-resource`, a resource-only Yard that cannot carry Camps, server terms
+  that need a recipe of one VM).
 - `contracts/pacts/recipe-compiler.pact.json` — the conductor to compiler
   boundary, including the refusals: sponsor budget exceeded, undisclosed
   downgrade, an acceptance invalidated by a changed catalog digest, and one
