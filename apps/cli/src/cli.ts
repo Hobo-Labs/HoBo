@@ -299,13 +299,21 @@ export function createComposedHoboCli(
 				add,
 				candidates: installableProvidersFor,
 			});
-	const down = createLocalDeploymentDownCommand(
+	const localDown = createLocalDeploymentDownCommand(
 		runtime.store,
 		deployRuntime ? createDownCommand({ runtime: deployRuntime }) : undefined,
 		undefined,
 		undefined,
 		deployRuntime?.deployment.kind === "cloud" ? deployRuntime : undefined,
 	);
+	const down = lazyCommand<"down">(async () => {
+		const { withServerDown } = await import("./dedicated-server-command.js");
+		return withServerDown(localDown, {
+			ownerEntries: containerOwner
+				? (cwd) => containerOwner.entries(cwd, "cd")
+				: undefined,
+		});
+	});
 	// Delivery and hosting supervisors own their own executors, so wrapping the
 	// local executor cannot prove that they retain the prepared journal and store.
 	const cdUnavailableResult = (action: "up" | "down") => ({
@@ -822,10 +830,16 @@ export function createComposedHoboCli(
 				});
 			}),
 			status: lazyCommand(async () => {
-				const { createStatusCommand } = await import("./status-command.js");
-				return createStatusCommand({
-					sources: deploymentRecordSources({ store: runtime.store }),
-				});
+				const [{ createStatusCommand }, { withServerStatus }] =
+					await Promise.all([
+						import("./status-command.js"),
+						import("./dedicated-server-command.js"),
+					]);
+				return withServerStatus(
+					createStatusCommand({
+						sources: deploymentRecordSources({ store: runtime.store }),
+					}),
+				);
 			}),
 			inspect: lazyCommand(async () => {
 				const { createInspectCommand } = await import("./inspect-command.js");
