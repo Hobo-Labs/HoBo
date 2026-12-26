@@ -146,6 +146,15 @@ try {
 	handoff.witness("NoRecoveredRotation");
 
 	const access = model("OwnerAppAccess");
+	access.mutate(
+		"TrustMismatchedHomepage",
+		"UnverifiedDiscovery",
+		'(phase\' = "request")',
+		'(phase\' \\in {"request", "homepage"})',
+	);
+	access.witness("NoHomepageRepair");
+	access.witness("NoVisibilityRepair");
+	access.witness("NoRegistrationRepair");
 	assert.equal(
 		Number(access.config.match(/^CONSTANT Limit = (\d+)$/mu)?.[1]),
 		OWNER_INSTALLATION_CHECKS,
@@ -167,6 +176,13 @@ try {
 		"DisabledFallback",
 		'"disabled" THEN "signed"',
 		'"disabled" THEN "decide"',
+	);
+	access.witness("NoSecondPollRetry");
+	access.mutate(
+		"UnboundedThrottle",
+		"SameGrant",
+		"retries < 2",
+		"retries <= 2",
 	);
 	access.mutate(
 		"IgnoreDenial",
