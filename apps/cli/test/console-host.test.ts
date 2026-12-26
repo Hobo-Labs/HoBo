@@ -147,7 +147,7 @@ async function recordDeployment(
 			: CLOUD_EVENTS.DeploymentRequested;
 	await store.append(
 		`deployment:${project}`,
-		[{ type, data: { deploymentId: project, tenant, identity } }],
+		[{ type, data: { deploymentId: project, tenant, identity, config: {} } }],
 		{ expectedSeq: 0, tenant, actor: { kind: "user", id } },
 	);
 	store.close();
@@ -184,6 +184,7 @@ beforeAll(async () => {
 	await writeConfig(configPath);
 	const identity = { issuer: issuer.origin, tenant: "acme" };
 	await recordDeployment("shop", "user:ada", identity);
+	await recordDeployment("journal", "user:ada", identity);
 	await recordDeployment("blog", "user:cy", identity);
 	await recordDeployment("wiki", "user:ada", {
 		...identity,
@@ -495,6 +496,52 @@ describe("the hosted console in the built hobo command", () => {
 			).toBeLessThanOrEqual(width);
 			await context.close();
 		}
+	}, 60_000);
+
+	it("keeps a project whose resources it cannot destroy", async () => {
+		const PROJECTS = "/console/projects";
+		const ada = await signIn("ada");
+		const created = await ada.post(LIST, { name: "Projects" });
+		const path = created.headers.get("location") ?? "";
+		await ada.post(`${path}/workspaces`, { name: "Production" });
+		const workspace =
+			/href="[^"]+\/workspaces\/([^"]+)"/u.exec(
+				await (await ada.visit(path)).text(),
+			)?.[1] ?? "";
+		const organization = path.split("/").at(-1) ?? "";
+		const status = async (project: string) => {
+			const at = `${PROJECTS}/${organization}/${project}`;
+			await ada.post(PROJECTS, {
+				workspace: `${organization}/${workspace}`,
+				project,
+				name: project,
+			});
+			const review = await (await ada.visit(`${at}/delete`)).text();
+			const deleted = await ada.post(`${at}/delete`, {
+				confirm: project,
+				shown: /name="shown" value="([^"]+)"/u.exec(review)?.[1] ?? "",
+			});
+			let page = "";
+			await vi.waitFor(async () => {
+				page = await (await ada.visit(at)).text();
+				expect(page).not.toContain(">Deleting<");
+			});
+			return [
+				deleted.status,
+				/<h2 id="status">([^<]+)/u.exec(page)?.[1],
+				page.includes("does not list what the deployment runs"),
+			];
+		};
+		expect(await status("draft")).toEqual([303, "Deleted", false]);
+		expect(await status("journal")).toEqual([303, "Deletion failed", true]);
+		const cy = await signIn("cy");
+		const answers = [
+			await cy.visit(`${PROJECTS}/${organization}/journal`),
+			await cy.post(`${PROJECTS}/${organization}/journal/delete`, {
+				confirm: "journal",
+			}),
+		];
+		expect(answers.map(({ status: code }) => code)).toEqual([404, 404]);
 	}, 60_000);
 
 	it("refuses a person no directory entry places in a tenant", async () => {
