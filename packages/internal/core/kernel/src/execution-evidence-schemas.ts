@@ -1,10 +1,12 @@
 import {
 	checkExecutionEvidence,
+	checkTestRun,
 	type ParsedExecutionEvidence,
 	parseExecutionEvidence,
+	parseTestRun,
 } from "./_generated/cue/data_models/parse.js";
 
-export { parseExecutionEvidence };
+export { checkTestRun, parseExecutionEvidence, parseTestRun };
 
 export const UNKNOWN_EXECUTION = parseExecutionEvidence({
 	mode: "unknown",

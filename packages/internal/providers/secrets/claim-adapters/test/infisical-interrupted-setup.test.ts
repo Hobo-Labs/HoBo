@@ -127,6 +127,42 @@ describe("a self-hosted setup that stopped halfway", () => {
 		},
 	);
 
+	it.each([
+		[
+			"a project",
+			() => stub.projects.push({ id: "owner-project", slug: "hobo-ci" }),
+		],
+		[
+			"an identity",
+			() => {
+				stub.projects.push({
+					id: "marked-project",
+					slug: "hobo-ci",
+					description: "managed-by=hobo",
+				});
+				stub.identities.push({
+					id: "owner-identity",
+					name: "hobo-ci-relay",
+					projectId: "marked-project",
+					oidc: { boundSubject: "owner-subject" },
+				});
+			},
+		],
+	])(
+		"leaves %s with HoBo's name alone when HoBo did not make it",
+		async (_what, ownerMakes) => {
+			await expect(
+				provision(0, { at: 1, when: "before" }).result,
+			).rejects.toThrow();
+			ownerMakes();
+			const before = structuredClone([stub.projects, stub.identities]);
+			await expect(provision(1).result).rejects.toThrow(
+				/ownership-unproven.*managed-by=hobo/u,
+			);
+			expect([stub.projects, stub.identities]).toEqual(before);
+		},
+	);
+
 	it("says so when the bootstrap answer, and with it the only token, was lost", async () => {
 		const lost = { at: 0, when: "after" } as const;
 		await expect(provision(0, lost).result).rejects.toThrow();

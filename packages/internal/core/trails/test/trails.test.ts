@@ -171,7 +171,7 @@ describe("HoBo Trails", () => {
 
 	it("history baseline and repair", () => {
 		const store = new TrailHistoryStore();
-		const checksum = stepChecksum({ id: "s1" });
+		const checksum = stepChecksum({ id: "s1", kind: "schema" });
 		store.baseline({
 			trailId: "t",
 			trailVersion: "1",
@@ -188,7 +188,11 @@ describe("HoBo Trails", () => {
 			stepId: "s1",
 			target: "prod",
 			tenant: "acme",
-			checksum: stepChecksum({ id: "s1", fixed: true }),
+			checksum: stepChecksum({
+				id: "s1",
+				kind: "schema",
+				description: "fixed",
+			}),
 			appliedAt: new Date().toISOString(),
 		});
 		expect(repaired.status).toBe("repaired");

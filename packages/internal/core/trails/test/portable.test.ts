@@ -130,7 +130,7 @@ it("reopens a signed export on a clean host without controller credentials", asy
 	expect(restored.version).toBe("1.2.3");
 	expect(restored.elapsedMs).toBeGreaterThanOrEqual(0);
 	expect(restored.manifest).toContain("Reauthorize");
-	bundle.encrypted[0] ^= 1;
+	bundle.encrypted.writeUInt8(bundle.encrypted.readUInt8(0) ^ 1, 0);
 	await expect(
 		recoverApplication(profile, bundle, trust, destination),
 	).rejects.toThrow("signature");

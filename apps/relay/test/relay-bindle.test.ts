@@ -54,13 +54,14 @@ const kinds = Object.fromEntries(
 );
 
 describe("the relay declared as a HoBo app", () => {
-	it("is an HTTP entry, three queues, a schedule, a cache and a config service: no database", () => {
+	it("is an HTTP entry, four queues, a schedule, a cache and a config service: no database", () => {
 		expect(relay.name).toBe("hobo-ci-relay");
 		expect(kinds).toEqual({
 			[RELAY_RESOURCES.http]: "api",
 			[RELAY_RESOURCES.queue]: "queue",
 			[RELAY_RESOURCES.intake]: "queue",
 			[RELAY_RESOURCES.steps]: "queue",
+			[RELAY_RESOURCES.usage]: "queue",
 			[RELAY_RESOURCES.schedule]: "schedule",
 			[RELAY_RESOURCES.cache]: "kv",
 			[RELAY_RESOURCES.config]: "secret",
@@ -70,6 +71,7 @@ describe("the relay declared as a HoBo app", () => {
 			RELAY_RESOURCES.queue,
 			RELAY_RESOURCES.intake,
 			RELAY_RESOURCES.steps,
+			RELAY_RESOURCES.usage,
 		])
 			expect(relay.resources[topic]?.declaredAllow).toEqual([
 				"enqueue",
@@ -90,6 +92,7 @@ describe("the relay declared as a HoBo app", () => {
 				{ from: RELAY_RESOURCES.http, to: RELAY_RESOURCES.queue },
 				{ from: RELAY_RESOURCES.http, to: RELAY_RESOURCES.intake },
 				{ from: RELAY_RESOURCES.http, to: RELAY_RESOURCES.steps },
+				{ from: RELAY_RESOURCES.http, to: RELAY_RESOURCES.usage },
 				{ from: RELAY_RESOURCES.schedule, to: RELAY_RESOURCES.queue },
 			]),
 		);
@@ -163,6 +166,7 @@ describe("the declaration and the platform configuration agree", () => {
 			{ file: "api/queue.ts", topic: RELAY_RESOURCES.queue },
 			{ file: "api/intake.ts", topic: RELAY_RESOURCES.intake },
 			{ file: "api/lease-steps.ts", topic: RELAY_RESOURCES.steps },
+			{ file: "api/plan-usage.ts", topic: RELAY_RESOURCES.usage },
 		]);
 		for (const { file } of triggers) {
 			expect(existsSync(new URL(file, packageUrl)), file).toBe(true);
@@ -183,6 +187,7 @@ describe("the declaration and the platform configuration agree", () => {
 			repair: RELAY_RESOURCES.queue,
 			intake: RELAY_RESOURCES.intake,
 			steps: RELAY_RESOURCES.steps,
+			usage: RELAY_RESOURCES.usage,
 		});
 		// Every send names a topic from RELAY_QUEUE_TOPICS, never a literal.
 		const sources = readdirSync(new URL("src/", packageUrl))

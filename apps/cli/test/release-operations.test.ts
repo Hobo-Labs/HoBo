@@ -193,8 +193,9 @@ it("shows an agent on MCP the record the owner published, and keeps its stop", a
 		HOME: home,
 		HOBO_HOME: join(home, ".hobo"),
 	};
+	let sequence = 0;
 	const files = async (request: JsonObject) => {
-		const file = join(home, "request.json");
+		const file = join(home, `request-${++sequence}.json`);
 		await writeFile(file, JSON.stringify(request));
 		return ["release", "--request", file, "--json"];
 	};
@@ -206,7 +207,16 @@ it("shows an agent on MCP the record the owner published, and keeps its stop", a
 		);
 		return stdout;
 	};
-	await Promise.all([owner({ action: "status" }), owner({ action: "status" })]);
+	const first = await Promise.all([
+		owner({ action: "status" }),
+		owner({ action: "status" }),
+	]);
+	for (const output of first)
+		expect(z.json().parse(JSON.parse(output))).toMatchObject({
+			ok: true,
+			status: "status",
+			data: { releases: [] },
+		});
 	await owner({ action: "publish", record: record(1, { switch: "on" }) });
 	const agent = new Client({ name: "test", version: "0" });
 	await agent.connect(
