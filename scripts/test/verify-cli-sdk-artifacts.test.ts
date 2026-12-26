@@ -34,6 +34,13 @@ import {
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
+function registryEnv(): NodeJS.ProcessEnv {
+	const { NODE_EXTRA_CA_CERTS } = process.env;
+	const env = isolatedProcessEnv();
+	if (NODE_EXTRA_CA_CERTS) env.NODE_EXTRA_CA_CERTS = NODE_EXTRA_CA_CERTS;
+	return env;
+}
+
 async function stoppedListening(url: string): Promise<void> {
 	for (;;) {
 		try {
@@ -151,7 +158,7 @@ test("SDK consumer npm ls accepts hoisted effect with top-level override", async
 			`--userconfig=${userConfig}`,
 			`--globalconfig=${globalConfig}`,
 		];
-		const env = isolatedProcessEnv();
+		const env = registryEnv();
 		await new Promise<void>((resolve, reject) => {
 			execFile(
 				"npm",
@@ -209,7 +216,7 @@ test("SDK consumer npm ls rejects caret peers saved without --save-exact", async
 			`--userconfig=${userConfig}`,
 			`--globalconfig=${globalConfig}`,
 		];
-		const env = isolatedProcessEnv();
+		const env = registryEnv();
 		const corePeers = resolveSdkConsumerPeers(REPO_ROOT);
 		const adapterPeers = resolveSdkAdapterConsumerPeers(REPO_ROOT);
 		await new Promise<void>((resolve, reject) => {

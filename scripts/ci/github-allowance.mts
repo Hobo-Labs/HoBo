@@ -194,6 +194,13 @@ export const READERS = {
 		runsPerHour: 3,
 		givesWay: true,
 	},
+	verification: {
+		workflow: "verification.yml",
+		share: "delivery",
+		requestsPerRun: 3,
+		runsPerHour: 3,
+		givesWay: false,
+	},
 	"coverage-nightly": {
 		workflow: "coverage-nightly.yml",
 		share: "delivery",
