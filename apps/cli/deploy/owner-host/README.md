@@ -75,7 +75,11 @@ does not dispatch a deployment. Inspect the existing
 CI owner session with `doctor`. Check the selected Bitwarden store and run
 `can-deploy` in the canonical relay directory. A missing session or unreadable
 store requires reconciliation with the original profile and credential backend.
-Do not start another login or switch providers automatically.
+Each store locator read during startup and session restoration allows up to
+three attempts for temporary failures. Permission errors stop the read
+immediately. If the locator changes to a different provider, recovery stops
+before opening the saved selection. Check the configured provider before
+reconnecting. Do not start another login or switch providers automatically.
 
 Use HoBo's prebuilt preview and promote the verified receipt through the same
 owner session. Confirm the deployment record, expected serving revision,
@@ -99,6 +103,20 @@ request releases the control channel and retains the owner session. Call
 `await service()` only for service shutdown.
 
 ## Recovery
+
+Bitwarden setup, binding and runtime reads get up to three attempts when
+the store throws a transient error, such as a connection reset or timeout
+from the vault client. HoBo rechecks the selected session before each attempt.
+Cancellation stops setup retries. Denials and missing entries do not trigger
+a retry. This includes SDK errors that the Secrets Manager adapter reports
+as denials.
+A dropped verification read can repeat without repeating a write. If the
+write result is uncertain, reconcile it in the private owner dialog.
+
+If the host requires an outbound proxy, check its trusted CA and routing.
+Node 24.19 supports `--use-env-proxy` when the operator already supplies
+trusted proxy settings. Preserve local bypass rules and verify a relay
+read before requesting another sign-in. Keep proxy credentials out of logs.
 
 The unit keeps the completed deployment ID and authentication tag in
 `/var/lib/hobo-owner-grants/production.json` with mode 0600. HoBo checks
