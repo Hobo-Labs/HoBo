@@ -16,5 +16,6 @@ if [ -z "${NODE_V8_COVERAGE:-}" ]; then
 fi
 pnpm run test:scripts --include-manual
 pnpm run test:root --manual
+go -C tools/cue-ts test ./...
 pnpm --filter @hobo/agent-skills run test
 pnpm run skills:mirror-check
