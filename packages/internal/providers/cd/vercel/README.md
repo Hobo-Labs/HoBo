@@ -231,6 +231,10 @@ the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
 through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
 package sits in the workspace.
 
+Vitest runs these files in one worker with Node’s native module runner and
+the repository TypeScript loader. The two dashboard suites run in sequence
+so their browsers do not compete with each other.
+
 `test/delivery-dashboard-browser.test.ts` drives the delivery actions on the
 topology page over a real journal: an abort that acts once, an agent whose abort
 stays a proposal, operators of another application or tenant, and a mount
