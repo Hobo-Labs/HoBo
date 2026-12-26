@@ -837,6 +837,7 @@ export function createComposedHoboCli(
 					}),
 					deployments: runtime.store,
 					teardownRuntime: deployRuntime,
+					builtInProviders: runtime.registry.providers(),
 					ownerEntries: containerOwner
 						? (cwd) => containerOwner.entries(cwd, "cd")
 						: undefined,

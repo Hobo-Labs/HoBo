@@ -11,6 +11,7 @@ import {
 	readAccessibleDeployment,
 	samePrincipal,
 } from "@hobo/control-plane";
+import { openCapabilityReviews } from "@hobo/control-plane/capability-review";
 import {
 	type OrganizationMember,
 	openOrganizations,
@@ -27,6 +28,7 @@ import {
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import type { ConsoleMount, ConsolePage } from "@hobo/ui-control-api";
 import {
+	capabilityPages,
 	deploymentPages,
 	marketplacePages,
 	organizationPages,
@@ -187,11 +189,12 @@ export async function openConsoleHost(
 		hoboHome: string;
 		deployments: Deployments;
 		runtime?: YardRuntime | undefined;
+		builtInProviders: readonly string[];
 		credentials: CredentialResolver;
 		report: (error: Error) => void;
 	}>,
 ): Promise<ConsoleHost> {
-	const { deployments, runtime, credentials, report } = input;
+	const { deployments, runtime, builtInProviders, credentials, report } = input;
 	const {
 		origin,
 		signIn,
@@ -270,6 +273,18 @@ export async function openConsoleHost(
 				});
 			},
 			report,
+		}),
+		...capabilityPages((member) => {
+			const organizations = organizationsOf(member);
+			return {
+				organizations,
+				reviews: openCapabilityReviews({
+					store,
+					member,
+					organizations,
+					builtIn: builtInProviders,
+				}),
+			};
 		}),
 	];
 	if (market !== undefined)
