@@ -61,16 +61,15 @@ it("plans and deploys only what the project's organization allows", async () => 
 		deploymentIdFor(project),
 		runtime.registry,
 	);
-	const decide = (state: string, reason = "") =>
-		catalogs.decideShared(id, CLOUDFLARE, state, reason);
-
-	await decide("blocked", "No contract");
-	for (const verb of ["plan", "up"])
-		expect(await run(verb)).toContain(
-			`Acme does not allow ${CLOUDFLARE}: No contract.`,
-		);
-	await decide("approved");
-	expect(await run("plan")).toContain("hobo plan ok");
+	for (const name of [CLOUDFLARE, "cloudflare"]) {
+		await catalogs.decideShared(id, name, "blocked", "No contract");
+		for (const verb of ["plan", "up"])
+			expect(await run(verb), name).toContain(
+				`Acme does not allow ${CLOUDFLARE}: No contract.`,
+			);
+		await catalogs.decideShared(id, name, "approved", "");
+		expect(await run("plan"), name).toContain("hobo plan ok");
+	}
 	expect(await run("up")).toContain('"provider":"@hobo/cloud-cloudflare"');
 });
 

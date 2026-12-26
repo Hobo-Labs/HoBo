@@ -1,0 +1,54 @@
+---
+import { Code } from "astro:components";
+import type { RecordingStepId } from "../_generated/cue/data_models/types.js";
+import { commandCount, commands, duration, recording, stepSpan } from "../lib/examples/nod-first-use";
+
+interface Props {
+	id: RecordingStepId;
+	title: string;
+	checked: string;
+}
+
+const { id, title, checked } = Astro.props;
+const script: string | undefined = { ...commands }[id as keyof typeof commands];
+const count = script ? commandCount(script) : 0;
+const span = stepSpan(id);
+const image = recording?.image(id);
+---
+
+<h2 id={id}>{title}</h2>
+<slot />
+{script && <Code code={script} lang="sh" themes={{ light: "github-light-high-contrast", dark: "github-dark-high-contrast" }} defaultColor={false} />}
+<ul>
+	<li><strong>HoBo:</strong> <slot name="hobo" /></li>
+	<li><strong>Nod:</strong> <slot name="nod" /></li>
+	<li><strong>Terminal:</strong> {count === 0 ? "not needed." : `${count} commands.`} <slot name="terminal" /></li>
+	<li><strong>Checked:</strong> {checked}</li>
+	{!(span && image) && <li><strong>Recording:</strong> not recorded yet.</li>}
+	{span && image && <li data-recorded hidden><strong>Recording:</strong> this step took {duration(span.elapsedMs)}, waiting included.</li>}
+	{span && image && <li data-unrecorded><strong>Recording:</strong> no current recording.</li>}
+</ul>
+{span && image && (
+	<figure data-recorded hidden>
+		<img src={image} alt={span.imageAlt} loading="lazy" />
+		<figcaption>{span.transcript}</figcaption>
+	</figure>
+)}
+
+<style>
+	figure {
+		margin: 1.2rem 0;
+	}
+	img {
+		display: block;
+		width: 100%;
+		height: auto;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+	}
+	figcaption {
+		margin-top: 0.5rem;
+		color: var(--text-mute);
+		font-size: 0.9rem;
+	}
+</style>

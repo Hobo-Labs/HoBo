@@ -286,11 +286,11 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations, members, workspaces and provider catalogs, review provider
-capabilities, and see the recorded status and topology of their projects. It
-listens on `127.0.0.1:8792` unless you pass `--host` and `--port`. Put a TLS
-proxy that keeps the `Host` header in front of it. It serves none of the routes
-of `hobo serve control`.
+manage their organizations, members, workspaces, projects and provider catalogs.
+They can review provider capabilities and see the recorded status and topology
+of their projects. It listens on `127.0.0.1:8792` unless you pass `--host` and
+`--port`. Put a TLS proxy that keeps the `Host` header in front of it. It serves
+none of the routes of `hobo serve control`.
 
 ```json
 {
@@ -374,6 +374,8 @@ Without `marketplace` the console has no marketplace pages.
 An owner decides under Catalogs which providers the organization's projects may
 use: those installed in this HoBo home and those that HoBo can deliver to.
 [Organization catalogs](#organization-catalogs) says where a decision applies.
+A provider with a package name and a short name, such as `@hobo/cloud-cloudflare`
+and `cloudflare`, is listed once, and the decision applies to both names.
 CI runner hosts and providers of your own Yards are not listed, so the rule for
 providers without a decision applies to them.
 
@@ -389,9 +391,21 @@ A person has one name in an organization, such as `login.example.com/ada`, and
 another in a deployment, `user:ada`. Search for the part they share, `ada`.
 Erasing one name does not erase the other.
 
-Organizations, catalog decisions and capability reviews are kept in
-`$HOBO_HOME/console`, beside
-the recorded deployments.
+To delete a project, its owner in the organization must also hold its deployment.
+The console asks how to recover each resource that holds data, then runs the same
+teardown checks as `hobo down`. It destroys resources itself only when the command
+was composed with a runtime that needs nothing from the project, such as
+`createComposedHoboCli({ yardRuntime })`. Otherwise the deletion fails and says to
+run `hobo down` in the project. Continue the deletion in the console afterwards.
+A project that HoBo CD delivers can be deleted only from a console composed with that
+CD runtime.
+A project with budgeted hosting cannot be deleted in the console, because its
+shutdown is not recorded where the console can check it. Run `hobo down` in the
+project, then archive it in the console. A deployment that HoBo did not record in this home,
+such as one started with a local `hobo up`, is not listed and keeps running.
+
+Organizations, project settings, catalog decisions and capability reviews are
+kept in `$HOBO_HOME/console`, beside the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
 signs everyone out. Run one instance for each home.
 

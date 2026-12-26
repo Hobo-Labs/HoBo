@@ -1,6 +1,6 @@
 {
-  "supported": 47,
-  "total": 47,
+  "supported": 50,
+  "total": 50,
   "definitions": [
     {
       "name": "CalendarDate",
@@ -183,9 +183,27 @@
       "supported": true
     },
     {
-      "name": "AppListing",
+      "name": "ObservedEndpoint",
       "file": "app_catalog.cue",
       "line": 107,
+      "supported": true
+    },
+    {
+      "name": "Failure",
+      "file": "app_catalog.cue",
+      "line": 112,
+      "supported": true
+    },
+    {
+      "name": "DeveloperExample",
+      "file": "app_catalog.cue",
+      "line": 118,
+      "supported": true
+    },
+    {
+      "name": "AppListing",
+      "file": "app_catalog.cue",
+      "line": 127,
       "supported": true
     },
     {

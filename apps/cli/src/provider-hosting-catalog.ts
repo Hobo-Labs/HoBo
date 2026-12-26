@@ -103,6 +103,7 @@ import {
 } from "@hobo-labs/platform-sdk/runtimes/kubernetes";
 import type { createVerifiedHostingCredentialLease } from "./hosting-credential-scope.js";
 import { isJsonString, type JsonObject, parseJsonObject } from "./json.js";
+import { MANIFEST_IDS } from "./provider-ids.js";
 import type {
 	HostingDesiredInput,
 	HostingOperatingLiabilityReader,
@@ -277,32 +278,6 @@ export interface ProductionHostingCatalogOptions {
 	 */
 	readonly extraResolvers?: readonly ResourceResolver[];
 }
-
-// Exact manifest/native mappings; no package-name trimming at the trust boundary.
-const MANIFEST_IDS = Object.freeze({
-	aws: "@hobo/cloud-aws",
-	azure: "@hobo/cloud-azure",
-	gcp: "@hobo/cloud-gcp",
-	cloudflare: "@hobo/cloud-cloudflare",
-	digitalocean: "@hobo/cloud-digitalocean",
-	hetzner: "@hobo/cloud-hetzner",
-	hostinger: "@hobo/cloud-hostinger",
-	kubernetes: "@hobo/cloud-kubernetes",
-	netlify: "@hobo/cloud-netlify",
-	vercel: "@hobo/cloud-vercel",
-	railway: "@hobo/cloud-railway",
-	npm: "@hobo/cloud-npm",
-	"oci-registry": "@hobo/cloud-oci-registry",
-	github: "@hobo/cloud-github",
-	neon: "@hobo/data-neon",
-	prisma: "@hobo/data-prisma-postgres",
-	upstash: "@hobo/data-upstash",
-	lakebed: "@hobo/cloud-lakebed",
-	convex: "@hobo/data-convex",
-	flux: "@hobo/cloud-flux",
-	webernetes: "@hobo/cloud-webernetes",
-	"browser-wasm": "@hobo/cloud-browser-wasm",
-});
 
 const COMPONENT_PROVIDER_ID = /^[a-z0-9][a-z0-9.-]{0,62}$/u;
 
