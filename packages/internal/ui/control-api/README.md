@@ -482,6 +482,32 @@ const pages = organizationPages((member) =>
 
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
 
+### Admin pages
+
+`adminPages(options)` returns the pages on which the operator of the control plane looks after all tenants. They are read-only.
+
+```ts
+import { openTenantEstate } from "@hobo/control-plane/tenant-estate";
+import { adminPages } from "@hobo/ui-control-api/console-pages";
+
+const operatorTenant = "yard-operators";
+const pages = adminPages({
+	operatorTenant,
+	estate: openTenantEstate({ journal, store, keys, operatorTenant, report }),
+	usage: (tenant) => quotas.readUsage(tenant),
+	report,
+});
+```
+
+A person is an operator when `signIn.directory` places them in `operatorTenant` and they have chosen that tenant. **Everybody in that tenant can see every tenant**, so use a tenant that holds operators and nobody else. No role inside an organization grants this access, not even that of an owner. The directory is asked again on every request.
+
+| Page | Shows |
+| --- | --- |
+| `/console/admin` | Counts of tenants and of deployments that have not ended, a search, and every tenant with the ones that need a look first. |
+| `/console/admin/tenant?id=<tenant>` | Whether the tenant is open, its deployments and releases, its limits, and how many organizations, workspaces, projects and members it has. |
+
+The pages say what the records support. Without a first reading they show no figures. An old reading carries a warning and its time. A deployment that cannot be read is "Unknown". While closures and erasures cannot be read, the deployments and organizations of every tenant are unknown, and the page shows no counts for them. "Recorded as planned" repeats the journal and is not a health check. `usage` is optional and has 10 seconds to answer. `report` receives its failures. The page tells apart limits that this control plane does not report, that nobody set, and that could not be read.
+
 ### Deployment pages
 
 `deploymentPages({ open, history })` from `@hobo/ui-control-api/console-pages` returns the pages that show a tenant's deployments. `open(session)` returns the same organizations as above. `history(project)` reads the recorded events of one deployment, oldest first:
@@ -544,28 +570,29 @@ const pages = capabilityPages((member) => {
 
 A planner uses these decisions only when it reads the organization's registry stream, `capabilityRegistryStream(tenant, organization)`.
 
-### Admin pages
+### Marketplace pages
 
-`adminPages(options)` returns the pages on which the operator of the control plane looks after all tenants. They are read-only.
+`marketplacePages(open)` from `@hobo/ui-control-api/console-pages` returns the pages that list, search and show marketplace entries. `open(session)` must return the marketplace as that person may see it, so build its viewer from the session and that person's own organizations:
 
 ```ts
-import { openTenantEstate } from "@hobo/control-plane/tenant-estate";
-import { adminPages } from "@hobo/ui-control-api/console-pages";
+import { httpListingSource, openMarketplace } from "@hobo/registry/marketplace";
+import { marketplacePages } from "@hobo/ui-control-api/console-pages";
 
-const operatorTenant = "yard-operators";
-const pages = adminPages({
-	operatorTenant,
-	estate: openTenantEstate({ journal, store, keys, operatorTenant, report }),
-	usage: (tenant) => quotas.readUsage(tenant),
-	report,
-});
+const listings = httpListingSource("https://registry.example");
+const pages = marketplacePages(async (member) =>
+	openMarketplace({
+		listings,
+		trust,
+		now: Date.now,
+		report: (problem) => log.warn(problem),
+		viewer: {
+			tenant: member.tenant,
+			organizations: (await organizationsOf(member).list()).map(({ id }) => id),
+		},
+	}),
+);
 ```
 
-A person is an operator when `signIn.directory` places them in `operatorTenant` and they have chosen that tenant. **Everybody in that tenant can see every tenant**, so use a tenant that holds operators and nobody else. No role inside an organization grants this access, not even that of an owner. The directory is asked again on every request.
+`trust` is the operator's record of publishers, builders and reviewers, described in the [`@hobo/registry` README](../../core/registry/README.md#marketplace). `organizationsOf` opens that person's organizations as above.
 
-| Page | Shows |
-| --- | --- |
-| `/console/admin` | Counts of tenants and of deployments that have not ended, a search, and every tenant with the ones that need a look first. |
-| `/console/admin/tenant?id=<tenant>` | Whether the tenant is open, its deployments and releases, its limits, and how many organizations, workspaces, projects and members it has. |
-
-The pages say what the records support. Without a first reading they show no figures. An old reading carries a warning and its time. A deployment that cannot be read is "Unknown". While closures and erasures cannot be read, the deployments and organizations of every tenant are unknown, and the page shows no counts for them. "Recorded as planned" repeats the journal and is not a health check. `usage` is optional and has 10 seconds to answer. `report` receives its failures. The page tells apart limits that this control plane does not report, that nobody set, and that could not be read.
+Each entry shows its publisher, its version, and whether its publisher identity, build provenance, conformance and security review are verified, expired, failed or missing. A refused entry shows the reason and none of its contents. A private entry gives everyone outside its organization the same "not found" answer as an entry that does not exist. When the registry cannot be read, the reader is asked to try again and `report` receives the cause. The pages read the registry on every request and only show entries. They cannot install, buy or pay for anything.
