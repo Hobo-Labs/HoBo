@@ -820,7 +820,7 @@ hobo ci deploy --cwd apps/relay --ref main --sha <commit> \
 | `--repo`, `--project` | Override the Yard's `repository` and `project` (a fork, a scratch project) |
 | `--set NAME=value` | A non-secret setting the Bindle's `config()` declares, or an input a chosen binding asks for. Never a setting the Yard already sets, never a secret, and never a storage integration's variable (`DATABASE_*`, `REDIS_*`, `KV_*`, `UPSTASH_*`, `TURSO_*`, `LIBSQL_*`, `BLOB_*`, `VALKEY_*`) or a store coordinate (any `INFISICAL_*` name, `*_PROJECT_ID`, `*_TEAM_ID`, `*_ORG_ID`, `*_IDENTITY_ID`, OIDC, subject or binding name) |
 | `--provision` | Before deploying, attach the Marketplace bindings the Camp chooses (the Upstash cache), idempotently. Uses `HOBO_VERCEL_CLI`, the pinned workspace Vercel CLI, or `vercel` on `PATH`. A failed attachment is reported in `provisioned` and the deploy goes ahead |
-| `--wait` | Drive the deployment to READY and verification with a 20-minute budget checked between passes; ERROR or CANCELED is `HOBO_CI_DEPLOY_NOT_READY` |
+| `--wait` | Required for production. Drive the deployment to READY and verification with a 20-minute budget checked between passes; ERROR or CANCELED is `HOBO_CI_DEPLOY_NOT_READY` |
 | `--sha` | Required. The commit the build pins and the build is made from; the checkout must be at it (`HOBO_CI_DEPLOY_CHECKOUT_MISMATCH`) |
 
 `--target preview` builds once (`vercel pull`, `vercel build --prod`,
@@ -857,7 +857,15 @@ Production deploys only through HoBo with the owner's store session (the
 `hobo ci deploy` run where HoBo MCP's `choose_secret_store` established the
 session, or `hobo ci up`, which hands the same session to the deploy. Without
 a session the deploy refuses with `HOBO_CI_SECRET_STORE_SESSION_REQUIRED`
-before anything is sent. No GitHub Actions workflow deploys the relay: the
+before anything is sent. For the relay, `hobo can-deploy` checks both the
+bound runtime configuration and access to the deployment credential. A cached
+token or a relay login alone cannot authorize publication. HoBo repeats these
+read-only checks before provisioning, changing project settings, uploading a
+build and promoting it. If the binding changes, required values become missing
+or invalid, or the deployment token changes or becomes unavailable, delivery
+stops. Reconnect the store or repair the reported entries and start a new run.
+
+No GitHub Actions workflow deploys the relay: the
 [relay deploy workflow](../../.github/workflows/relay-deploy.yml) keeps only
 the `app-credentials` job `app-credentials.yml` calls. A relay left behind its
 sources does not go unnoticed: the [CI health monitor](../../docs/ci/health-monitor.md)

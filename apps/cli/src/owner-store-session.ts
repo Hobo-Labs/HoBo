@@ -18,6 +18,7 @@ import {
 	ownerStore,
 	signInOwnerStore,
 	storeLabel,
+	VERCEL_DEPLOY_ENTRIES,
 	withoutSecretEnv,
 } from "@hobo/ci";
 import { createGithubAppTransport } from "@hobo/ci-gh-actions";
@@ -943,6 +944,10 @@ export function withRelaySession(
 			const store = sessions.credentials(cwd, family);
 			return {
 				async resolve(ref, scope) {
+					if (
+						ref === `${OWNER_CREDENTIAL_SCHEME}${VERCEL_DEPLOY_ENTRIES.token}`
+					)
+						return store.resolve(ref, scope);
 					const held = relay.held();
 					if (held === undefined || sessions.status(cwd, family).established)
 						return store.resolve(ref, scope);

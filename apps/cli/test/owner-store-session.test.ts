@@ -289,6 +289,11 @@ describe("owner store session", () => {
 			}),
 			now: () => 0,
 		});
+		await expect(
+			withRelay
+				.credentials(CWD, "ci")
+				.resolve("owner://HOBO_CD_VERCEL_TOKEN", "vercel.deploy:hobo-ci-relay"),
+		).rejects.toMatchObject({ reason: "no-session" });
 		expect(
 			await withRelay
 				.credentials(CWD, "ci")

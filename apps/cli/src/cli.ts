@@ -789,8 +789,10 @@ export function createComposedHoboCli(
 						const { checkRelayDeployment } = await import(
 							"./ci-relay-preflight.js"
 						);
-						return checkRelayDeployment(cwd, () =>
-							ownerSession?.entries(cwd, "ci"),
+						return checkRelayDeployment(
+							cwd,
+							() => ownerSession?.entries(cwd, "ci"),
+							() => ownerSession?.credentials(cwd, "ci"),
 						);
 					},
 				});
