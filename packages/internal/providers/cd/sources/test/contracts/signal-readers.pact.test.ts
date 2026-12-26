@@ -208,7 +208,13 @@ describe("Loki", () => {
 							full: false,
 							untraced: 0,
 							records: [
-								{ traceId, spanId, endMs: 1798255180000, severity: "error" },
+								{
+									recordId: expect.stringMatching(/^[0-9a-f]{64}$/),
+									traceId,
+									spanId,
+									endMs: 1798255180000,
+									severity: "error",
+								},
 							],
 						},
 					},
@@ -306,6 +312,50 @@ describe("answers that cannot count as evidence", () => {
 				expect(
 					await readLokiRecords({ http, endpoint: url }, request),
 				).toMatchObject({ ok: true, value: { records: [{ severity }] } });
+			});
+	});
+
+	it("tells apart two records of one span in the same millisecond", async () => {
+		await interaction("loki", "two lines a fraction of a millisecond apart")
+			.withRequest("GET", "/loki/api/v1/query_range", (builder) =>
+				builder.query({
+					query: "{}",
+					start: `${fromMs}000000`,
+					end: `${atMs}000000`,
+					limit: "7",
+					direction: "forward",
+				}),
+			)
+			.willRespondWith(200, (builder) =>
+				builder.jsonBody({
+					status: "success",
+					data: {
+						resultType: "streams",
+						result: [
+							{
+								stream: { trace_id: traceId, span_id: spanId },
+								values: [
+									[`${atMs}000001`, "charging card"],
+									[`${atMs}200000`, "payment refused"],
+								],
+							},
+						],
+					},
+				}),
+			)
+			.executeTest(async ({ url }) => {
+				const read = async () => {
+					const result = await readLokiRecords(
+						{ http, endpoint: url },
+						{ query: "{}", fromMs, toMs: atMs, limit: 7 },
+					);
+					return result.ok
+						? result.value.records.map(({ recordId }) => recordId)
+						: [];
+				};
+				const first = await read();
+				expect(new Set(first).size).toBe(2);
+				expect(await read()).toEqual(first);
 			});
 	});
 

@@ -16,7 +16,7 @@ A monitoring host reads one release's signals with three functions. Each sends o
 |---|---|---|---|
 | `readPrometheusMinute` | Prometheus HTTP API | `GET /api/v1/query` at the end of one UTC minute | The value at that minute, or `undefined` when no series matches or the value is not finite (`0/0` is `NaN`) |
 | `readJaegerSpans` | Jaeger 2, API v3 | `GET /api/v3/traces` for one service and start-time window | Span identifiers, service, times and status |
-| `readLokiRecords` | Loki 3 | `GET /loki/api/v1/query_range` | Trace and span identifiers, time and severity |
+| `readLokiRecords` | Loki 3 | `GET /loki/api/v1/query_range` | A record digest, trace and span identifiers, time and severity |
 
 The endpoint is `https`, or `http` on loopback, and carries no userinfo or query. The host supplies resolved credential headers. Give the transport the redirect refusal of `createBoundedFetchTransport`.
 

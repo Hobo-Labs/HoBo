@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { JsonValue } from "@bufbuild/protobuf";
 import type { Outcome } from "@hobo/cd-core";
 import {
@@ -34,6 +35,7 @@ export type TraceSpan = Readonly<{
 	status: "ok" | "error";
 }>;
 export type LogRecord = Readonly<{
+	recordId: string;
 	traceId: string;
 	spanId: string;
 	endMs: number;
@@ -220,12 +222,15 @@ export async function readLokiRecords(
 	for (const { stream, values } of parsed.value.data.result) {
 		const trace = checkTraceId(stream.trace_id);
 		const span = checkSpanId(stream.span_id);
-		for (const [at] of values) {
+		for (const [at, line] of values) {
 			if (!trace.ok || !span.ok || !isJsonString(at)) {
 				untraced += 1;
 				continue;
 			}
 			records.push({
+				recordId: createHash("sha256")
+					.update(JSON.stringify([at, line, trace.value, span.value]))
+					.digest("hex"),
 				traceId: trace.value,
 				spanId: span.value,
 				endMs: milliseconds(at),
