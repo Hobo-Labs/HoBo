@@ -265,6 +265,8 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 	let latest: Observation | undefined;
 	let running: Promise<boolean> | undefined;
 	let lifecycleScanPending = false;
+	let requests = 0;
+	let checkedThrough = 0;
 
 	function tell(cause: Error): void {
 		try {
@@ -429,11 +431,31 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 		return { tenants, erasedPeople };
 	}
 
+	async function refreshLifecycles(): Promise<Lifecycles | undefined> {
+		const through = requests;
+		const lifecycles = (await attempt(readLifecycles))?.value;
+		if (lifecycles) checkedThrough = through;
+		if (latest) {
+			if (lifecycles) {
+				for (const tenant of erased)
+					if (lifecycles.tenants.get(tenant)?.state !== "erased")
+						lifecycles.tenants.set(tenant, { state: "unknown" });
+				for (const [tenant, count] of lifecycles.erasedPeople) {
+					const entry = latest.tenants.get(tenant);
+					if (entry && !erased.has(tenant) && entry.erasedPeople !== count)
+						entry.totals = "unreadable";
+				}
+			}
+			latest = { ...latest, states: lifecycles?.tenants };
+		}
+		return lifecycles;
+	}
+
 	async function refresh(): Promise<boolean> {
 		const done = await attempt(async () => {
 			const observedAtMs = now();
-			const lifecycles = (await attempt(readLifecycles))?.value;
-			if (latest) latest = { ...latest, states: lifecycles?.tenants };
+			await Promise.resolve();
+			const lifecycles = await refreshLifecycles();
 			await follow();
 			for (const [tenant, entry] of held) {
 				if (!lifecycles || erased.has(tenant)) continue;
@@ -458,6 +480,7 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 				),
 			};
 		});
+		if (latest?.states && requests > checkedThrough) await refreshLifecycles();
 		running = undefined;
 		return done !== undefined;
 	}
@@ -465,6 +488,7 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 	return {
 		async read() {
 			const asked = now();
+			const request = ++requests;
 			running ??= refresh();
 			let timer: NodeJS.Timeout | undefined;
 			const late = new Promise<false>((resolve) => {
@@ -478,7 +502,10 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 				state:
 					refreshed && observedAtMs >= asked - deadlineMs ? "current" : "stale",
 				observedAtMs,
-				tenants: summarize(latest, lifecycleScanPending),
+				tenants: summarize(
+					latest,
+					lifecycleScanPending || request > checkedThrough,
+				),
 			};
 		},
 	};
