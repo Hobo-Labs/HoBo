@@ -23,6 +23,7 @@ section{margin-top:1.6rem;border-top:2px solid;padding-top:1.3rem}
 section>h2{margin-bottom:.8rem}
 header form{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem}
 header>div{align-items:end}
+header>div>.mute{align-content:center;min-height:2.75rem}
 .list>li{border-top:1px solid color-mix(in srgb,var(--ink) 24%,transparent);padding:.9rem 0}
 .mute,small,time{color:var(--mute)}
 .alert{border-left:3px solid var(--spark);padding:.2rem .75rem;font-weight:600}
