@@ -1,3 +1,4 @@
+export { type CapabilityDesk, capabilityPages } from "./capabilities.js";
 export {
 	type DeploymentPagesOptions,
 	deploymentPages,
