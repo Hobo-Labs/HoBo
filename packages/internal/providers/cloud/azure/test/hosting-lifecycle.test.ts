@@ -80,8 +80,7 @@ describe("Container Apps authoritative hosting lifecycle", () => {
 			const input = request();
 			const { artifactDigest: _digest, ...settings } = input.desired;
 			const desired = {
-				...settings,
-				...(budgeted ? { artifactDigest: artifact } : {}),
+				...(budgeted ? input.desired : settings),
 				ownershipRef: "tenant/deployment/incarnation/app",
 			};
 			const target = { ...input, desired };
