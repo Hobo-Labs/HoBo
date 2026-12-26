@@ -33,7 +33,7 @@ with its reason.
 - `infisical.ts`: `relayStoreLayout`, `provisionSelfHostedInfisical`,
   `verifySelfHostedInfisicalClaim`, `attachInfisicalCloud`,
   `updateDeployIdentityTrust` (a connect re-run replaces the deploy
-  identity's OIDC trust in place). Provisioning grants the relay identity
+  identity's OIDC trust in place; it takes an `OwnedIdentity`). Provisioning grants the relay identity
   Viewer only in the relay project; the deploy identity and dedicated deploy
   reader are Viewer-only in the separate deploy-credential project.
 - `github-oidc.ts`: `resolveGithubOidcSubject` reads from GitHub the OIDC
@@ -66,7 +66,10 @@ binding carries one; the tests assert it. The owner reveals their action with
 A self-hosted setup that stops halfway continues when `provision` runs again
 with the same `HOBO_HOME`. The generated password is sealed before the
 bootstrap and HoBo's token right after it, both until finalize, and each
-project, folder and identity is looked up before it is created. If the
+project, folder and identity is looked up before it is created. A project or
+identity that has the right name but not HoBo's
+[mark](../infisical/README.md#only-what-hobo-made-is-changed) stops the setup
+with `ownership-unproven` and is left as it was. If the
 bootstrap's own answer is lost, the token is gone: the error says to reset the
 instance, which is still empty.
 

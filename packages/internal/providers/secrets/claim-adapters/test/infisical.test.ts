@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { type ActionCipher, createOwnedOneTimeActionStore } from "@hobo/claims";
 import { createOwnerAuthority } from "@hobo/identity-core";
+import { recordedIdentity } from "@hobo/secrets-infisical";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	attachInfisicalCloud,
@@ -378,7 +379,7 @@ describe("re-running connect against an existing store", () => {
 		await updateDeployIdentityTrust({
 			siteUrl: stub.url,
 			ownerAccessToken: stub.adminToken(),
-			deployIdentityId: binding.deployIdentityId,
+			deployIdentityId: recordedIdentity(binding.deployIdentityId),
 			trust: layout.deployTrust,
 		});
 		expect({
@@ -409,7 +410,7 @@ describe("re-running connect against an existing store", () => {
 		const error = await updateDeployIdentityTrust({
 			siteUrl: stub.url,
 			ownerAccessToken: stub.adminToken(),
-			deployIdentityId: "missing-identity",
+			deployIdentityId: recordedIdentity("missing-identity"),
 			trust: layout.deployTrust,
 		}).catch((caught: Error) => caught);
 		expect(error).toMatchObject({ code: "SECRET_STORE_PROVIDER_FAILED" });
