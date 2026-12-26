@@ -64,6 +64,7 @@ function request(name = "app", physicalId?: string) {
 			artifactDigest: artifact,
 		},
 		credentialRef: "secret://hosting/google",
+		owner,
 	});
 }
 function resolver() {
@@ -232,7 +233,7 @@ describe("Cloud Run authoritative hosting lifecycle", () => {
 			const world = cloudRun();
 			await expect(
 				resolver()[action](request("app-owned-elsewhere"), world.transport),
-			).rejects.toThrow(/ownership/);
+			).rejects.toMatchObject({ code: "RESOLVER_OWNERSHIP_UNPROVEN" });
 			expect(world.calls.filter((call) => call.method !== "GET")).toEqual([]);
 		}
 	});
