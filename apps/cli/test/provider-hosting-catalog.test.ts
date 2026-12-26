@@ -70,11 +70,12 @@ import {
 } from "../src/hosting-credential-scope.js";
 import { createDurableHostingMutationJournal } from "../src/hosting-mutation-journal.js";
 import { createDurableHostingResourceRepository } from "../src/hosting-resource-store.js";
-import { isJsonString, parseJsonValue } from "../src/json.js";
+import { isJsonString, type JsonValue, parseJsonValue } from "../src/json.js";
 import {
 	createProductionHostingProviderCatalog,
 	type HostingProviderCatalogEntry,
 } from "../src/provider-hosting-catalog.js";
+import { uploadedWorkerTags } from "./support/worker-upload.js";
 
 const dispose: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -422,7 +423,7 @@ describe("production native provider catalog", () => {
 	it("keeps native scope and material fixed across actual HTTP requests and phase changes", async () => {
 		const fx = fixture();
 		const calls: { path: string; authorization: string }[] = [];
-		let uploaded: { source: string } | undefined;
+		let uploaded: { source: string; tags: JsonValue } | undefined;
 		let contentReadbacks = 0;
 		const server = createServer((request, response) => {
 			const path = request.url ?? "";
@@ -448,7 +449,7 @@ describe("production native provider catalog", () => {
 						);
 						return;
 					}
-					uploaded = { source };
+					uploaded = { source, tags: uploadedWorkerTags(body) };
 					response.end(
 						JSON.stringify({ success: true, result: { id: "app" } }),
 					);
@@ -460,7 +461,7 @@ describe("production native provider catalog", () => {
 					response.end(
 						JSON.stringify({
 							success: true,
-							result: { id: "app", bindings: [] },
+							result: { id: "app", bindings: [], tags: uploaded.tags },
 						}),
 					);
 				else if (path.endsWith("/subdomain"))
@@ -563,6 +564,7 @@ describe("production native provider catalog", () => {
 							},
 						}) ?? {},
 					credentialRef: binding.credentialRef,
+					owner: `sha256:${"c".repeat(64)}`,
 				}),
 				binding.transport,
 			);
