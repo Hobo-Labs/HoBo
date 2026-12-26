@@ -90,13 +90,17 @@ function resolverFor(
 	return resolver;
 }
 
-function request(input: {
+const OWNER = `sha256:${"b".repeat(64)}`;
+
+interface RequestInput {
 	readonly productId: string;
 	readonly logicalId?: string;
 	readonly physicalId?: string;
 	readonly desired?: Rec;
 	readonly credentialRef?: string;
-}): ResolveRequest {
+}
+
+function observation(input: RequestInput): ResolveRequest {
 	return parseResolveRequest({
 		ref: {
 			slot: "data",
@@ -109,6 +113,10 @@ function request(input: {
 		desired: input.desired ?? {},
 		credentialRef: input.credentialRef ?? CREDENTIAL_REF,
 	});
+}
+
+function request(input: RequestInput): ResolveRequest {
+	return parseResolveRequest({ ...observation(input), owner: OWNER });
 }
 
 afterEach(assertWorldsHonouredThePact);
@@ -728,7 +736,7 @@ describe("outputs from a sparse record", () => {
 		"withholds readiness for a bare %s record",
 		async (_label, productId, listKey) => {
 			const outcome = await resolverFor(productId).read(
-				request({ productId }),
+				observation({ productId }),
 				withBody(`${collectionNoun(listKey)} absent`, {
 					[listKey]: [{ id: "id-1", name: "thing" }],
 				}),
@@ -767,13 +775,21 @@ describe("outputs from a sparse record", () => {
 	it("ignores a networks block that is not shaped as expected", async () => {
 		const outcome = await readDroplet(
 			withBody("droplets absent", {
-				droplets: [{ id: 30, name: "thing", networks: { v4: "nope" } }],
+				droplets: [
+					{
+						id: 30,
+						name: "thing",
+						networks: { v4: "nope" },
+						tags: [`hobo-owner:${OWNER}`],
+					},
+				],
 			}),
 		);
 		expect(outcome?.outputs).toEqual({
 			name: "thing",
 			ready: false,
 			operationConfirmed: false,
+			tags: [`hobo-owner:${OWNER}`],
 		});
 	});
 
@@ -890,7 +906,7 @@ describe("drift is reported, not fixed", () => {
 		const outcome = await resolverFor(
 			DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
 		).read(
-			request({ productId: DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID }),
+			observation({ productId: DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID }),
 			pact("load balancers hold thing new"),
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("accepted, not confirmed");
@@ -900,7 +916,7 @@ describe("drift is reported, not fixed", () => {
 		const outcome = await resolverFor(
 			DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
 		).read(
-			request({
+			observation({
 				productId: DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
 				logicalId: "public-lb",
 			}),
@@ -945,6 +961,14 @@ describe("drift is reported, not fixed", () => {
 });
 
 describe("delete races", () => {
+	const RECORDED_IDS: ReadonlyMap<string, string> = new Map([
+		[
+			DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
+			"6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c",
+		],
+		[DIGITALOCEAN_FIREWALL_PRODUCT_ID, "bb4b2611-3d72-467b-8602-280330ecd65c"],
+	]);
+
 	it.each([
 		["droplet", DIGITALOCEAN_DROPLET_PRODUCT_ID, "droplets"],
 		["database", DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID, "databases"],
@@ -963,9 +987,13 @@ describe("delete races", () => {
 			// Two reconciles racing is normal. The second finds the resource in the
 			// list, deletes it, and gets a 404 — which is the goal state, not a
 			// failure to retry or escalate.
+			const physicalId = RECORDED_IDS.get(productId);
 			await expect(
 				resolverFor(productId).delete(
-					request({ productId }),
+					request({
+						productId,
+						...(physicalId !== undefined && { physicalId }),
+					}),
 					pact(
 						`${collectionNoun(listKey)} hold thing as it is deleted elsewhere`,
 					),

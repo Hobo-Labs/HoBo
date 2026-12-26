@@ -70,16 +70,17 @@ describe("hosting identity and readiness", () => {
 	});
 	it("persists markers in native tags and only observes values read from the provider", async () => {
 		const artifactDigest = `sha256:${"a".repeat(64)}`,
-			ownershipRef = `sha256:${"b".repeat(64)}`;
+			owner = `sha256:${"b".repeat(64)}`;
 		const input = parseResolveRequest({
 			...unpinned,
 			desired: {
 				...request.desired,
 				artifactDigest,
-				ownershipRef,
+				ownershipRef: `sha256:${"d".repeat(64)}`,
 				size: "s-1vcpu-1gb",
 				image: "ubuntu-24-04-x64",
 			},
+			owner,
 		});
 		const world = digitaloceanWorld(
 			"droplets absent before a tagged api create",
@@ -104,7 +105,7 @@ describe("hosting identity and readiness", () => {
 		const applied = await resolver.reconcile(input, world.transport);
 		expect(applied.outputs.operationConfirmed).toBe(false);
 		expect(world.calls[1]?.body).toMatchObject({
-			tags: [`hobo-artifact:${artifactDigest}`, `hobo-owner:${ownershipRef}`],
+			tags: [`hobo-artifact:${artifactDigest}`, `hobo-owner:${owner}`],
 		});
 		const pinned = parseResolveRequest({
 			...input,
@@ -113,7 +114,6 @@ describe("hosting identity and readiness", () => {
 		const observed = await resolver.read?.(pinned, world.transport);
 		expect(observed?.outputs).toMatchObject({
 			artifactDigest,
-			ownershipRef,
 			ready: true,
 			operationConfirmed: true,
 			region: "nyc3",
@@ -123,10 +123,10 @@ describe("hosting identity and readiness", () => {
 			diskGb: 25,
 			image: "ubuntu-24-04-x64",
 			vpcUuid: "5a4981aa-9653-4bd1-bef5-d6bff52042e4",
-			tags: [`hobo-artifact:${artifactDigest}`, `hobo-owner:${ownershipRef}`],
+			tags: [`hobo-artifact:${artifactDigest}`, `hobo-owner:${owner}`],
 		});
 		expect(
-			(await resolver.read?.(pinned, world.transport))?.outputs,
+			(await resolver.read?.(request, world.transport))?.outputs,
 		).not.toHaveProperty("artifactDigest");
 	});
 	it("does not attest the requested app artifact while an older deployment remains active", async () => {
