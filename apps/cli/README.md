@@ -1434,9 +1434,18 @@ The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
 `hobo cd up` creates a missing CD journal member only after claiming it in the
-owner store, so two concurrent runs create one Neon database. Infisical,
+owner store, so two concurrent runs create one Neon database. The claim keeps
+what Neon returned to identify that database, so a later run finds it again. Infisical,
 Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
 A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
+
+An unclaimed journal database expires after 72 hours. When `hobo cd up` creates one, its
+result gives the time and the claim commands. `hobo cd journal claim <member>`
+puts a claim link in your secret store and prints the entry's name, not the link. The
+link works for 15 minutes. If HoBo has no saved sign-in for your store, run the command
+in a terminal: it asks you to sign in and signs out when the link is saved. Like every
+`hobo cd` command, the installed `hobo` needs a HoBo session first. [`apps/cd`](../cd/README.md) gives the steps to follow after
+you open it.
 
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production
