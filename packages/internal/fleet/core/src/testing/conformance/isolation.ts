@@ -36,6 +36,7 @@ export const PROBE_MOUNT = "/hobo-probe-ro";
 export const PROBE_PIDS = 64;
 const MARKER_FILE = "marker";
 const PROBE_TIMEOUT_MS = 60_000;
+const EXEC_END_MS = 10_000;
 
 const PSEUDO_FILESYSTEMS = new Set([
 	"proc",
@@ -205,7 +206,33 @@ const mountsOf = (output: string): Mount[] =>
 			options: (fields[3] ?? "").split(","),
 		}));
 
-function hostProcessesRunning(marker: string): number {
+const sleepMarker = () =>
+	`7${String(Math.floor(Math.random() * 9_000_000) + 1_000_000)}`;
+
+async function running(sandbox: Sandbox, marker: string): Promise<boolean> {
+	const facts = await probe(
+		sandbox,
+		"processes",
+		`for f in /proc/[0-9]*/cmdline; do echo "@@argv-$f $(tr '\\000' ' ' < "$f" 2>/dev/null)"; done; echo @@done`,
+	);
+	requireDone(facts, "processes");
+	return [...facts.facts.values()].some((argv) => argv === `sleep ${marker}`);
+}
+
+async function endsWithin(
+	exec: Promise<Readonly<{ exitCode: number }>>,
+	ms: number,
+): Promise<boolean> {
+	return Promise.race([
+		exec.then(
+			() => true,
+			() => true,
+		),
+		pause(ms).then(() => false),
+	]);
+}
+
+function hostProcessesOf(sandboxId: string, marker: string): number {
 	let entries: string[];
 	try {
 		entries = readdirSync("/proc").filter((entry) => /^\d+$/u.test(entry));
@@ -218,8 +245,9 @@ function hostProcessesRunning(marker: string): number {
 			const argv = readFileSync(join("/proc", entry, "cmdline"), "utf8").split(
 				"\0",
 			);
-			if (argv.includes(marker) && argv.some((arg) => arg.endsWith("sleep")))
-				count += 1;
+			const runsMarker =
+				argv.includes(marker) && argv.some((arg) => arg.endsWith("sleep"));
+			if (runsMarker || argv.some((arg) => arg.includes(sandboxId))) count += 1;
 		} catch {}
 	}
 	return count;
@@ -441,30 +469,80 @@ export const ISOLATION_ASSERTIONS: readonly ConformanceAssertion<IsolationProbe>
 			},
 		},
 		{
+			name: "an aborted exec ends, and its command with it",
+			async check(subject) {
+				const marker = sleepMarker();
+				await withSandbox(subject, async ({ sandbox }) => {
+					const stop = new AbortController();
+					const exec = sandbox.exec({
+						argv: ["sleep", marker],
+						env: { HOBO_PROBE: "sleep" },
+						signal: stop.signal,
+						onOutput() {},
+					});
+					await eventually(
+						() => running(sandbox, marker),
+						EXEC_END_MS,
+						"the command to abort never started, so the check proves nothing",
+					).finally(() => stop.abort());
+					ensure(
+						await endsWithin(exec, EXEC_END_MS),
+						"an aborted exec did not end",
+					);
+					ensure(
+						!(await running(sandbox, marker)),
+						"the command of an aborted exec is still running",
+					);
+				});
+			},
+		},
+		{
+			name: "an exec ends with its command, though a background process holds its output",
+			async check(subject) {
+				const marker = sleepMarker();
+				await withSandbox(subject, async ({ sandbox }) => {
+					const exec = sandbox.exec({
+						argv: ["sh", "-c", `sleep ${marker} & echo started`],
+						env: { HOBO_PROBE: "background" },
+						signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+						onOutput() {},
+					});
+					ensure(
+						await endsWithin(exec, EXEC_END_MS),
+						"an exec waited for a background process after its command ended",
+					);
+					ensure(
+						await running(sandbox, marker),
+						"the background process had ended, so the check proves nothing",
+					);
+				});
+			},
+		},
+		{
 			name: "no container or VM is left after destroy",
 			async check(subject) {
-				const marker = `7${String(Math.floor(Math.random() * 9_000_000) + 1_000_000)}`;
+				const marker = sleepMarker();
+				let sandboxId = "";
 				await withSandbox(subject, async ({ sandbox }) => {
-					const running = sandbox
-						.exec({
-							argv: ["sleep", marker],
-							env: { HOBO_PROBE: "leftover" },
-							signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-							onOutput() {},
-						})
-						.catch(() => ({ exitCode: -1 }));
+					sandboxId = sandbox.id;
+					const exec = sandbox.exec({
+						argv: ["sleep", marker],
+						env: { HOBO_PROBE: "sleep" },
+						signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+						onOutput() {},
+					});
 					await eventually(
-						() => hostProcessesRunning(marker) > 0,
+						() => hostProcessesOf(sandboxId, marker) > 0,
 						5_000,
-						"unused",
-					).catch(() => undefined);
+						`no host process names ${sandboxId} or runs its command, so the check proves nothing`,
+					);
 					await sandbox.destroy();
-					await Promise.race([running, pause(10_000)]);
+					await endsWithin(exec, 10_000);
 				});
 				await eventually(
-					() => hostProcessesRunning(marker) === 0,
+					() => hostProcessesOf(sandboxId, marker) === 0,
 					10_000,
-					`a process of a destroyed sandbox (sleep ${marker}) is still running`,
+					`a process of the destroyed sandbox ${sandboxId} (sleep ${marker}) is still running`,
 				);
 			},
 		},

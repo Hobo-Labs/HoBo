@@ -5,6 +5,7 @@ import {
 	readContainerApproval,
 } from "./local-container-plan.js";
 import {
+	activeCopyName,
 	hasUnfinishedRestore,
 	type LocalContainerRestore,
 	ownerEntryPrefix,
@@ -44,7 +45,7 @@ export interface LocalContainerMaintenance {
 	readonly keyReference: (name: string) => `owner://${string}`;
 	readonly key: (
 		name: string,
-		options: { readonly create: boolean },
+		options: { readonly create: boolean; readonly replace?: boolean },
 	) => Promise<KeyObject | undefined>;
 	readonly savedKey: (
 		reference: string,
@@ -114,6 +115,7 @@ export async function openLocalContainerMaintenance(input: {
 	function entryName(name: string) {
 		if (
 			!/^[A-Z][A-Z0-9_]{0,63}$/u.test(name) ||
+			name === activeCopyName ||
 			Object.hasOwn(approval.secrets, name)
 		)
 			throw new Error(
@@ -143,16 +145,20 @@ export async function openLocalContainerMaintenance(input: {
 			};
 		},
 		keyReference: (name) => `owner://${entryName(name)}`,
-		async key(name, { create }) {
+		async key(name, { create, replace = false }) {
 			await requireOwner();
 			const entry = entryName(name);
-			let value = await stored(entry);
-			if (value === undefined) {
-				if (!create) return undefined;
-				await entries.write(entry, randomBytes(keyBytes).toString("base64"));
-				value = await stored(entry);
-			}
-			return usableKey(entry, value);
+			const value = await stored(entry);
+			if (value === undefined && !create) return undefined;
+			if (value !== undefined && !replace) return usableKey(entry, value);
+			const written = randomBytes(keyBytes).toString("base64");
+			await entries.write(entry, written);
+			const confirmed = await stored(entry);
+			if (replace && confirmed !== written)
+				throw new Error(
+					`The owner store did not confirm that it replaced ${entry}. Run the same command again.`,
+				);
+			return usableKey(entry, confirmed);
 		},
 		async savedKey(reference, name) {
 			await requireOwner();

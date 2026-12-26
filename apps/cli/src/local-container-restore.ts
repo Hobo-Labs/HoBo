@@ -52,7 +52,8 @@ export function ownerEntryPrefix(id: string) {
 	return `HOBO_${id.slice(0, 16).toUpperCase()}_`;
 }
 
-const activeCopy = (prefix: string) => `${prefix}ACTIVE_COPY`;
+export const activeCopyName = "ACTIVE_COPY";
+const activeCopy = (prefix: string) => `${prefix}${activeCopyName}`;
 const copyPattern = /^(HOBO_[0-9A-F]{16}_)\.[0-9a-f-]{36}$/u;
 
 function copyRoot(copy: string, entry: string) {
