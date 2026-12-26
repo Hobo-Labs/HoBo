@@ -1155,7 +1155,9 @@ export function createSecretCaptureApp(
 					: new SecretCaptureError(
 							"SECRET_STORE_WRITE_FAILED",
 							`The secret store did not store ${ticket.spec.name} (${code}).`,
-							"Check the writer identity's role on this folder, then submit again.",
+							code === "ownership-unproven"
+								? "The store already has an entry of that name HoBo cannot tell it made, and it was left unchanged. Add the metadata managed-by=hobo to it to hand it over to HoBo, or rename it; the writer identity also needs the Describe Secret permission to see the metadata. Then submit again."
+								: "Check the writer identity's role on this folder, then submit again.",
 						);
 			return failed(ticket, refusal, "secret.CaptureRefused", code);
 		}

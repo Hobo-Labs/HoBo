@@ -729,35 +729,42 @@ describe("refusals before anything is opened", () => {
 		).toMatchObject({ code: "MCP_APPS_NOT_NEGOTIATED" });
 	});
 
-	it("reports a store failure by its code only", async () => {
-		const { app, watch } = setup({ failStore: "forbidden" });
-		const value = synthetic("SYNTHETIC-webhook", 24);
-		const ticket = ticketOf(
-			await app.callTool(
-				CAPTURE_SECRET_TOOL,
-				{ name: "HOBO_CI_WEBHOOK_SECRET" },
-				APPS,
-			),
-		);
-		const answer = result(
-			watch.outcome(
+	it.each([
+		{ failStore: "forbidden", remedy: "the writer identity's role" },
+		{ failStore: "ownership-unproven", remedy: "metadata managed-by=hobo" },
+	])(
+		"reports the store failure $failStore by its code only, with its remedy",
+		async ({ failStore, remedy }) => {
+			const { app, watch } = setup({ failStore });
+			const value = synthetic("SYNTHETIC-webhook", 24);
+			const ticket = ticketOf(
 				await app.callTool(
-					SUBMIT_SECRET_VALUE_TOOL,
-					{
-						ticketId: ticket.ticketId,
-						formToken: ticket.formToken,
-						sealed: await sealAsTheFormDoes(ticket, value),
-					},
+					CAPTURE_SECRET_TOOL,
+					{ name: "HOBO_CI_WEBHOOK_SECRET" },
 					APPS,
 				),
-			),
-		);
-		expect(answer.structuredContent).toMatchObject({
-			code: "SECRET_STORE_WRITE_FAILED",
-		});
-		expect(answer.content[0]?.text).toContain("(forbidden)");
-		watch.assertNever(value);
-	});
+			);
+			const answer = result(
+				watch.outcome(
+					await app.callTool(
+						SUBMIT_SECRET_VALUE_TOOL,
+						{
+							ticketId: ticket.ticketId,
+							formToken: ticket.formToken,
+							sealed: await sealAsTheFormDoes(ticket, value),
+						},
+						APPS,
+					),
+				),
+			);
+			expect(answer.structuredContent).toMatchObject({
+				code: "SECRET_STORE_WRITE_FAILED",
+			});
+			expect(answer.content[0]?.text).toContain(`(${failStore})`);
+			expect(JSON.stringify(answer)).toContain(remedy);
+			watch.assertNever(value);
+		},
+	);
 });
 
 describe("requests the capture tools refuse", () => {
