@@ -22,6 +22,14 @@ import {
 	type ParsedUnitFraction,
 	parseUnitFraction,
 } from "./_generated/cue/data_models/parse.js";
+import {
+	type CloudflareRequest,
+	findOwned,
+	listLoadBalancing,
+	poolName,
+	routeMarker,
+	sanitizeName,
+} from "./traffic-routing-inventory.js";
 import type { CloudflareTrafficSteering } from "./traffic-routing-offerings.js";
 
 export interface CloudflareBackendHealthObservation {
@@ -77,10 +85,10 @@ interface AppliedPlan {
 	readonly fingerprint: string;
 	readonly expected: ReturnType<typeof cloudflareLoadBalancer>;
 	readonly result: ApplyResult;
-	readonly createdLoadBalancer: boolean;
-	readonly createdPoolIds: readonly string[];
+	readonly marker: string;
 	readonly poolIdsByBackend: Readonly<Record<string, string>>;
 	revoked: boolean;
+	supersededBy?: RoutingPlanId;
 }
 
 export function createCloudflareTrafficRouting(
@@ -93,7 +101,9 @@ export function createCloudflareTrafficRouting(
 	const fetchImpl = options.fetchImpl ?? globalThis.fetch;
 	const applied = new Map<RoutingPlanId, AppliedPlan>();
 
-	async function request(path: string, init?: RequestInit) {
+	const loadBalancersPath = `/zones/${encodeURIComponent(options.zoneId)}/load_balancers`;
+
+	const request: CloudflareRequest = async (path, init) => {
 		if (!token || !fetchImpl) return { ok: false, status: 0, body: null };
 		try {
 			const response = await fetchImpl(`${base}${path}`, {
@@ -116,7 +126,7 @@ export function createCloudflareTrafficRouting(
 		} catch {
 			return { ok: false, status: 0, body: null };
 		}
-	}
+	};
 
 	return {
 		provider: "cloudflare",
@@ -171,18 +181,39 @@ export function createCloudflareTrafficRouting(
 			}
 
 			const { rule, policy } = realizable;
-			const poolResolution = await resolveOrCreatePools(rule, options, request);
-			if (poolResolution.ok === false) {
+			const refuse = async (refusal: Refusal) => {
 				const result = resultFor(
 					plan,
 					"none",
 					0,
-					[...unmet, ...poolResolution.unmet],
-					poolResolution.notes,
+					[...unmet, ...refusal.unmet],
+					refusal.notes,
 				);
 				await meter(options.metering, plan, "deny");
 				return result;
-			}
+			};
+			const targets = poolTargets(rule, options);
+			if (!targets.ok) return refuse(targets);
+
+			const marker = routeMarker(options.zoneId, plan);
+			const mappedLb = options.loadBalancerIdsByPlan?.[plan.planId]?.trim();
+			const loadBalancer = mappedLb
+				? ({ ok: true, id: mappedLb } as const)
+				: await findLoadBalancer(
+						request,
+						loadBalancersPath,
+						plan.intent.service,
+						marker,
+					);
+			if (!loadBalancer.ok) return refuse(loadBalancer);
+
+			const poolResolution = await resolvePools(
+				targets.targets,
+				marker,
+				options,
+				request,
+			);
+			if (!poolResolution.ok) return refuse(poolResolution);
 
 			const expected = cloudflareLoadBalancer(
 				plan,
@@ -191,27 +222,19 @@ export function createCloudflareTrafficRouting(
 				poolResolution.poolIds,
 				options.proxied,
 			);
-			const mappedLb = options.loadBalancerIdsByPlan?.[plan.planId]?.trim();
-			let externalId = mappedLb;
-			let createdLoadBalancer = false;
-			let response: { ok: boolean; status: number; body: JsonValue };
-
-			if (externalId) {
-				response = await request(
-					`/zones/${encodeURIComponent(options.zoneId)}/load_balancers/${encodeURIComponent(externalId)}`,
-					{ method: "PUT", body: JSON.stringify(expected) },
-				);
-			} else {
-				response = await request(
-					`/zones/${encodeURIComponent(options.zoneId)}/load_balancers`,
-					{ method: "POST", body: JSON.stringify(expected) },
-				);
-				const createdId = cloudflareResultId(response.body);
-				if (response.ok && cloudflareSuccess(response.body) && createdId) {
-					externalId = createdId;
-					createdLoadBalancer = true;
-				}
-			}
+			const existingId = loadBalancer.id;
+			const response = await request(
+				existingId
+					? `${loadBalancersPath}/${encodeURIComponent(existingId)}`
+					: loadBalancersPath,
+				{
+					method: existingId ? "PUT" : "POST",
+					body: JSON.stringify(
+						mappedLb ? expected : { ...expected, description: marker },
+					),
+				},
+			);
+			const externalId = existingId ?? cloudflareResultId(response.body);
 
 			if (!externalId || !response.ok || !cloudflareSuccess(response.body)) {
 				const result = resultFor(
@@ -232,7 +255,7 @@ export function createCloudflareTrafficRouting(
 				1,
 				unmet,
 				realized === "full"
-					? createdLoadBalancer
+					? existingId === undefined
 						? ["Cloudflare load balancer created"]
 						: []
 					: ["Cloudflare applied the provider-safe subset of the routing plan"],
@@ -243,14 +266,16 @@ export function createCloudflareTrafficRouting(
 				const poolId = poolResolution.poolIds[index];
 				if (poolId) poolIdsByBackend[backend.id] = poolId;
 			}
+			for (const other of applied.values())
+				if (other.externalId === externalId && !other.revoked)
+					other.supersededBy = plan.planId;
 			applied.set(plan.planId, {
 				externalId,
 				plan,
 				fingerprint,
 				expected,
 				result,
-				createdLoadBalancer,
-				createdPoolIds: poolResolution.createdPoolIds,
+				marker,
 				poolIdsByBackend,
 				revoked: false,
 			});
@@ -307,7 +332,7 @@ export function createCloudflareTrafficRouting(
 				);
 			}
 			const response = await request(
-				`/zones/${encodeURIComponent(options.zoneId)}/load_balancers/${encodeURIComponent(current.externalId)}`,
+				`${loadBalancersPath}/${encodeURIComponent(current.externalId)}`,
 			);
 			if (!response.ok || !cloudflareSuccess(response.body)) {
 				return parseRoutingStatus(
@@ -359,31 +384,24 @@ export function createCloudflareTrafficRouting(
 			}
 			if (current.revoked)
 				return parseRevokeResult(cloneAsJson({ ok: true, notes: [] }));
-			const response = await request(
-				`/zones/${encodeURIComponent(options.zoneId)}/load_balancers/${encodeURIComponent(current.externalId)}`,
-				{ method: "DELETE" },
-			);
-			if (!response.ok || !cloudflareSuccess(response.body)) {
+			if (current.supersededBy !== undefined) {
+				current.revoked = true;
 				return parseRevokeResult(
 					cloneAsJson({
-						ok: false,
-						notes: [providerFailure("revoke", response.status)],
+						ok: true,
+						notes: [`routing plan ${current.supersededBy} serves this route`],
 					}),
 				);
 			}
-			const accountId = options.accountId?.trim();
-			if (
-				options.deleteCreatedPoolsOnRevoke === true &&
-				accountId &&
-				current.createdPoolIds.length > 0
-			) {
-				for (const poolId of current.createdPoolIds) {
-					await request(
-						`/accounts/${encodeURIComponent(accountId)}/load_balancers/pools/${encodeURIComponent(poolId)}`,
-						{ method: "DELETE" },
-					);
-				}
-			}
+			const response = await request(
+				`${loadBalancersPath}/${encodeURIComponent(current.externalId)}`,
+				{ method: "DELETE" },
+			);
+			const failure = deleted(response)
+				? await deleteCreatedPools(current.marker, options, request)
+				: providerFailure("revoke", response.status);
+			if (failure !== undefined)
+				return parseRevokeResult(cloneAsJson({ ok: false, notes: [failure] }));
 			current.revoked = true;
 			return parseRevokeResult(cloneAsJson({ ok: true, notes: [] }));
 		},
@@ -570,28 +588,31 @@ function geographyPools(rule: RoutingRule, poolIds: readonly string[]) {
 	return { region_pools: regionPools, country_pools: countryPools };
 }
 
-async function resolveOrCreatePools(
+interface Refusal {
+	readonly ok: false;
+	readonly unmet: readonly string[];
+	readonly notes: readonly string[];
+}
+
+type PoolTarget =
+	| { readonly backendId: string; readonly mappedId: string }
+	| {
+			readonly backendId: string;
+			readonly mappedId?: never;
+			readonly address: string;
+			readonly poolsPath: string;
+	  };
+
+function poolTargets(
 	rule: RoutingRule,
 	options: CloudflareTrafficRoutingOptions,
-	request: (
-		path: string,
-		init?: RequestInit,
-	) => Promise<{ ok: boolean; status: number; body: JsonValue }>,
-): Promise<
-	| {
-			readonly ok: true;
-			readonly poolIds: string[];
-			readonly createdPoolIds: string[];
-	  }
-	| { readonly ok: false; readonly unmet: string[]; readonly notes: string[] }
-> {
-	const poolIds: string[] = [];
-	const createdPoolIds: string[] = [];
+): Refusal | { readonly ok: true; readonly targets: readonly PoolTarget[] } {
+	const targets: PoolTarget[] = [];
 	const accountId = options.accountId?.trim();
 	for (const backend of rule.backends) {
-		const mapped = options.poolIdsByBackend?.[backend.id]?.trim();
-		if (mapped) {
-			poolIds.push(mapped);
+		const mappedId = options.poolIdsByBackend?.[backend.id]?.trim();
+		if (mappedId) {
+			targets.push({ backendId: backend.id, mappedId });
 			continue;
 		}
 		if (!backend.endpoint) {
@@ -620,47 +641,169 @@ async function resolveOrCreatePools(
 				notes: ["backend endpoint must be an absolute HTTP(S) URL with host"],
 			};
 		}
-		const create = await request(
-			`/accounts/${encodeURIComponent(accountId)}/load_balancers/pools`,
-			{
-				method: "POST",
-				body: JSON.stringify({
-					name: `hobo-${sanitizeName(backend.id)}`,
-					origins: [
-						{
-							name: sanitizeName(backend.id),
-							address: origin.address,
-							enabled: true,
-							weight: SOLE_ORIGIN_SHARE,
-						},
-					],
-					enabled: true,
-					minimum_origins: 1,
-				}),
-			},
-		);
+		targets.push({
+			backendId: backend.id,
+			address: origin.address,
+			poolsPath: poolsPathOf(accountId),
+		});
+	}
+	const mapped = targets.flatMap(({ mappedId }) => mappedId ?? []);
+	const duplicates = mapped
+		.filter((poolId, index) => mapped.indexOf(poolId) !== index)
+		.map((poolId) => `duplicate-pool:${poolId}`);
+	return duplicates.length > 0
+		? {
+				ok: false,
+				unmet: [...new Set(duplicates)],
+				notes: ["Cloudflare pool ids must be unique across backends"],
+			}
+		: { ok: true, targets };
+}
+
+function poolsPathOf(accountId: string): string {
+	return `/accounts/${encodeURIComponent(accountId)}/load_balancers/pools`;
+}
+
+async function findLoadBalancer(
+	request: CloudflareRequest,
+	path: string,
+	service: string,
+	marker: string,
+): Promise<Refusal | { readonly ok: true; readonly id: string | undefined }> {
+	const inventory = await listLoadBalancing(request, path);
+	if (!inventory.ok) {
+		return {
+			ok: false,
+			unmet: ["provider-api", "load-balancer-list"],
+			notes: [providerFailure("load-balancer-list", inventory.status)],
+		};
+	}
+	const found = findOwned(inventory.resources, service, marker);
+	return found.kind === "conflict"
+		? {
+				ok: false,
+				unmet: ["load-balancer-conflict"],
+				notes: [
+					"the hostname already has a load balancer HoBo did not create for this route; map it with loadBalancerIdsByPlan to let HoBo replace its configuration",
+				],
+			}
+		: { ok: true, id: found.kind === "owned" ? found.id : undefined };
+}
+
+async function resolvePools(
+	targets: readonly PoolTarget[],
+	marker: string,
+	options: CloudflareTrafficRoutingOptions,
+	request: CloudflareRequest,
+): Promise<Refusal | { readonly ok: true; readonly poolIds: string[] }> {
+	const listed = targets.find((target) => target.mappedId === undefined);
+	const inventory =
+		listed?.mappedId === undefined && listed
+			? await listLoadBalancing(request, listed.poolsPath)
+			: ({ ok: true, resources: [] } as const);
+	if (!inventory.ok) {
+		return {
+			ok: false,
+			unmet: ["provider-api", "pool-list"],
+			notes: [providerFailure("pool-list", inventory.status)],
+		};
+	}
+	const mapped = new Set(Object.values(options.poolIdsByBackend ?? {}));
+	const located = targets.map((target) => {
+		if (target.mappedId !== undefined) return target;
+		const name = poolName(marker, target.backendId, target.address);
+		return {
+			...target,
+			name,
+			found: findOwned(inventory.resources, name, marker, target.address),
+		};
+	});
+	const conflicts = located.flatMap((target) =>
+		target.mappedId === undefined &&
+		(target.found.kind === "conflict" ||
+			(target.found.kind === "owned" && mapped.has(target.found.id)))
+			? [`pool-conflict:${target.backendId}`]
+			: [],
+	);
+	if (conflicts.length > 0) {
+		return {
+			ok: false,
+			unmet: conflicts,
+			notes: [
+				"a pool with the route's name differs from the one HoBo creates; map it with poolIdsByBackend or rename it",
+			],
+		};
+	}
+	const poolIds: string[] = [];
+	for (const target of located) {
+		if (target.mappedId !== undefined) {
+			poolIds.push(target.mappedId);
+			continue;
+		}
+		if (target.found.kind === "owned") {
+			poolIds.push(target.found.id);
+			continue;
+		}
+		const create = await request(target.poolsPath, {
+			method: "POST",
+			body: JSON.stringify({
+				name: target.name,
+				description: marker,
+				origins: [
+					{
+						name: sanitizeName(target.backendId),
+						address: target.address,
+						enabled: true,
+						weight: SOLE_ORIGIN_SHARE,
+					},
+				],
+				enabled: true,
+				minimum_origins: 1,
+			}),
+		});
 		const poolId = cloudflareResultId(create.body);
 		if (!create.ok || !cloudflareSuccess(create.body) || !poolId) {
 			return {
 				ok: false,
-				unmet: ["provider-api", `pool-create:${backend.id}`],
+				unmet: ["provider-api", `pool-create:${target.backendId}`],
 				notes: [providerFailure("pool-create", create.status)],
 			};
 		}
 		poolIds.push(poolId);
-		createdPoolIds.push(poolId);
 	}
-	const duplicates = poolIds
-		.filter((poolId, index) => poolIds.indexOf(poolId) !== index)
-		.map((poolId) => `duplicate-pool:${poolId}`);
-	if (duplicates.length > 0) {
-		return {
-			ok: false,
-			unmet: [...new Set(duplicates)],
-			notes: ["Cloudflare pool ids must be unique across backends"],
-		};
+	return { ok: true, poolIds };
+}
+
+async function deleteCreatedPools(
+	marker: string,
+	options: CloudflareTrafficRoutingOptions,
+	request: CloudflareRequest,
+): Promise<string | undefined> {
+	const accountId = options.accountId?.trim();
+	if (options.deleteCreatedPoolsOnRevoke !== true || !accountId)
+		return undefined;
+	const poolsPath = poolsPathOf(accountId);
+	const inventory = await listLoadBalancing(request, poolsPath);
+	if (!inventory.ok) return providerFailure("pool-list", inventory.status);
+	const mapped = new Set(Object.values(options.poolIdsByBackend ?? {}));
+	for (const pool of inventory.resources) {
+		if (pool.description !== marker || mapped.has(pool.id)) continue;
+		const response = await request(
+			`${poolsPath}/${encodeURIComponent(pool.id)}`,
+			{ method: "DELETE" },
+		);
+		if (!deleted(response))
+			return providerFailure("pool-delete", response.status);
 	}
-	return { ok: true, poolIds, createdPoolIds };
+	return undefined;
+}
+
+function deleted({
+	ok,
+	status,
+	body,
+}: Awaited<ReturnType<CloudflareRequest>>): boolean {
+	return status === 404 || (ok && cloudflareSuccess(body));
 }
 
 function poolOrigin(endpoint: string): { readonly address: string } | null {
@@ -702,10 +845,6 @@ function cloudflarePoolHealthy(body: JsonValue): boolean | undefined {
 		return flags.every(Boolean);
 	}
 	return undefined;
-}
-
-function sanitizeName(value: string): string {
-	return value.replace(/[^A-Za-z0-9_-]+/gu, "-").slice(0, 64);
 }
 
 const SOLE_ORIGIN_SHARE: ParsedUnitFraction = parseUnitFraction(1);
