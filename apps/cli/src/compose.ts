@@ -90,6 +90,7 @@ import {
 	type SharedHostingBudgetAuthority,
 } from "@hobo/control-plane";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import type { TenantBilling } from "@hobo/economics-billing";
 import {
 	type CloudProvider,
 	type ComponentHostEvent,
@@ -124,6 +125,7 @@ import {
 	requireOpenSesameSurrogate,
 	usesOpenSesameCredentials,
 } from "./credentials-opensesame.js";
+import { planBoundHostingAuthority } from "./hosted-billing.js";
 import {
 	createProductionHostingExecution,
 	type ProductionHostingExecutionOptions,
@@ -734,6 +736,7 @@ export interface ProductionYardRuntimeOptions
 		readonly registry: PlannerRegistry;
 		readonly authority: SharedHostingBudgetAuthority;
 		readonly budgetId: string;
+		readonly billing?: TenantBilling;
 		readonly execution: Omit<
 			ProductionHostingExecutionOptions,
 			"store" | "budget" | "budgetId" | "nowMs"
@@ -783,10 +786,16 @@ export async function createProductionYardRuntime(
 			throw new Error(
 				"production hosting requires durable financial admission, trusted quotes and native liability verification",
 			);
+		const authority = configured.billing
+			? planBoundHostingAuthority(configured.authority, {
+					billing: configured.billing,
+					nowMs: now,
+				})
+			: configured.authority;
 		const hostingController = createProductionHostingExecution({
 			...configured.execution,
 			store,
-			budget: configured.authority,
+			budget: authority,
 			budgetId: configured.budgetId,
 			nowMs: now,
 		});
@@ -795,7 +804,7 @@ export async function createProductionYardRuntime(
 			store,
 			registry: configured.registry,
 			hostingBudgetRequired: true,
-			hostingBudgetAuthority: configured.authority,
+			hostingBudgetAuthority: authority,
 			defaultHostingBudgetId: configured.budgetId,
 			hostingExecution: hostingController.execution,
 			hostingController,

@@ -124,14 +124,11 @@ build to production:
                               without one it stops with HOBO_CI_SECRET_STORE_SESSION_REQUIRED.
 
 Secret store options (hobo ci secret-store plan|provision; ADR-0179 amendment):
-  --auth-md <origin>          A store that may publish auth.md (repeatable)
   --fleet-host <origin>       A fresh Infisical the Yard placed on a compute fleet host
-  --owner-email <address>     Who claims the store: the admin a self-hosted store
-                              hands over, or the human an auth.md store binds
+  --owner-email <address>     Who claims a self-hosted store: its admin user
   --team <team_id>            Vercel team id the relay's identity trusts
   --vercel-team-slug <slug>   Vercel team slug (the OIDC issuer's path)
   --vercel-project-id <id>    The relay's Vercel project id (prj_...)
-  --allow-designed            Route to a store the relay cannot read yet
   Writes the coordinates to the owner's secret store, never the repository; never prints
   them or a claim link.
 Connect options (hobo ci secret-store connect; the owner's private store coordinates,
@@ -180,8 +177,8 @@ Run options:
   --runs <count>                Search this many recent runs with grep (1-50)
                                 For signals: read this many recent runs (1-100, default 50)
 
---follow, --level and --next are unsupported. GitHub Actions logs are
-unstructured; use --grep for text filtering.
+GitHub Actions logs are unstructured; use --grep for text filtering. There is
+no --follow, --level or --next.
 
 Use runs-on: hobo in a GitHub Actions workflow, then push a commit.
 Authentication: owner://HOBO_CI_ACCOUNT_TOKEN from the owner's store session

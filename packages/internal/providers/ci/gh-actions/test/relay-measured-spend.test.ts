@@ -97,6 +97,37 @@ describe("measured provider spend", () => {
 		expect(account.offers[0]?.spentMicros).toBe(5);
 	});
 
+	it.each([
+		{ rate: { priceMicrosPerMinute: 1000 }, usageObservedAt: "" },
+		{
+			rate: { priceMicrosPerMinute: 0, platformFeeMicrosPerMinute: 1 },
+			usageObservedAt: "",
+		},
+		{ rate: { priceMicrosPerMinute: 0 }, usageObservedAt: COVERED },
+		{
+			rate: { priceMicrosPerMinute: 1000, discountBps: 10_000 },
+			usageObservedAt: COVERED,
+		},
+	])(
+		"dates the account past an unmeasured offer only when its rate $rate is free",
+		async ({ rate, usageObservedAt }) => {
+			const account = configured([
+				{ id: "a" },
+				{
+					id: "b",
+					priceMicrosPerMinute: 0,
+					commercialTerms: {
+						rates: [{ effectiveFrom: THIS_MONTH, ...rate }],
+					},
+				},
+			]);
+			expect(await measured(account, { a: 70 })).toMatchObject({
+				spentMicros: 70,
+				usageObservedAt,
+			});
+		},
+	);
+
 	it("never lowers a figure recorded this month", async () => {
 		const account = configured([{ id: "a", spentMicros: 90 }], {
 			spentMicros: 120,

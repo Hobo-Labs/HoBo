@@ -9,7 +9,8 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
   (NFR-004 parity). Each tool name, CLI verb and capability must agree.
   A mismatch fails `assertToolSurfaceParity`, removes the tool from the
   public and authorized lists, and produces an audited denial before CLI dispatch.
-  The generated CUE parser checks the declaration. The server looks up
+  The generated CUE parser checks the declaration, which must state its
+  capability port and verb. The server looks up
   its complete binding in the command registry and dispatches the parsed snapshot.
   Duplicate names and unreadable schemas are excluded from listing and dispatch.
   Use `authorizeTool()` to apply the same rate limit and authorization without dispatch.
@@ -76,7 +77,11 @@ how builds move through one pipeline. An optional trailing `--json` is
 accepted. The result lists each node with its sources, upstream nodes,
 available builds, automatic promotion holds and Camps with their current
 build and Set. A node targeted by a Placement also lists the Camps the
-latest decision selected and the Camps that qualified.
+latest decision selected and the Camps that qualified. Each node's `delivery`
+lists soaking builds with the time left, lineage exemptions apart from
+promotions awaiting approval, promotions moving and recently finished with
+their reasons, and verification runs. `proposals` lists the actions that wait
+for a person.
 
 The caller needs the `cd` tool grant and
 `cdPipelineGraphCapability(pipeline)`. That grant covers every Camp in the
@@ -95,6 +100,36 @@ returns `NOT_FOUND`. A graph over 1 MiB returns `RESULT_TOO_LARGE`; read it
 with `hobo cd pipeline graph`. A server without a reader denies the call.
 `test/cd-pipeline-graph.test.ts` replays the graph interactions of the same
 pact.
+
+## Request a delivery action
+
+Call the `cd` tool with one of these argument lists. Each takes an optional
+trailing `--json`. `promote origin`, `verify rerun` and `rollback` also take
+`--idempotency-key <key>`.
+
+| `args` | Verb |
+| --- | --- |
+| `promote origin <source> --pipeline <name> --node <name>` | `promote-origin` |
+| `reject <promotion-id\|proposal-id> --reason <text>` | `reject` |
+| `abort <promotion-id> --reason <text>` | `abort` |
+| `verify rerun <verification-id> --reason <text>` | `retry-verification` |
+| `rollback --camp <camp> --reason <text> [--to <set-id>]` | `rollback` |
+
+An agent's request is recorded as a proposal and changes nothing until a person
+with the grant runs `hobo cd approve <proposal-id>`. The result is `PROPOSED`
+with that ID. It is `APPLIED` only when the CD policy grants the agent the
+action itself. There is no approve action over MCP. The same request sent twice
+returns the same proposal.
+
+The caller needs the `cd` tool grant and `cdDeliveryCapability(app, verb)`.
+`cdEveryDeliveryCapability(verb)` covers every app. An unknown ID and an ID of
+an app outside the grant both return `NOT_FOUND`.
+
+Supply the host with `createHoboMcpServer({cli, cdDelivery})`. It receives the
+verified tenant, principal and typed request, and must check `admitsApp(app)`
+for the app the action belongs to before it records anything. Requests and
+receipts are parsed with the parsers generated from
+`data-models/delivery_request.cue`.
 
 ## Scoped monitoring
 

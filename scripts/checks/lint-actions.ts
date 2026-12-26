@@ -24,6 +24,7 @@ import {
 	optsOutOfPropagation,
 	skippableJobs,
 } from "../ci/job-results.mts";
+import { MONITOR_WORKFLOW, scheduledChecks } from "../ci/manual-lanes.mts";
 import { syncProviderPaths } from "../ci/provider-paths.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
@@ -1269,6 +1270,28 @@ export function allowanceFindings(
 	});
 }
 
+export function scheduleSignalFindings(
+	workflows: ReadonlyMap<string, string>,
+	watched: typeof scheduledChecks = scheduledChecks,
+): readonly string[] {
+	return [...workflows].flatMap(([file, text]) => {
+		const on = asObject(workflowDocument(text))?.on;
+		const path = `.github/workflows/${file}`;
+		if (!triggers(on).includes("schedule") || path === MONITOR_WORKFLOW)
+			return [];
+		const refused = (reason: string) => [
+			`${file}: runs on a schedule, but no CI health signal reports it when it fails or stops (scheduledChecks in scripts/ci/manual-lanes.mts): ${reason}`,
+		];
+		try {
+			return watched({ [path]: text }).some(({ workflow }) => workflow === path)
+				? []
+				: refused("the monitor does not list it");
+		} catch (error) {
+			return refused(error instanceof Error ? error.message : String(error));
+		}
+	});
+}
+
 function lintAllowance(errors: string[], repoRoot: string): void {
 	const directory = join(repoRoot, ".github", "workflows");
 	const workflows = new Map(
@@ -1284,6 +1307,7 @@ function lintAllowance(errors: string[], repoRoot: string): void {
 			.map(([name, path]) => [name, readFileSync(path, "utf8")]),
 	);
 	errors.push(
+		...scheduleSignalFindings(workflows),
 		...budgetFindings(BUDGET),
 		...allowanceFindings(workflows, actions),
 	);

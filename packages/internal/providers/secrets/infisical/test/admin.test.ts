@@ -99,3 +99,39 @@ describe("findProjectIdentity", () => {
 		await expect(lookup).rejects.toMatchObject({ code: "invalid-response" });
 	});
 });
+
+describe("finding what an interrupted setup made", () => {
+	it("finds a project by its slug, and says when there is none", async () => {
+		const { admin: replay } = replayed();
+		expect(await replay.findProject("hobo-ci")).toBe("proj-1");
+		expect(await replay.findProject("hobo-absent")).toBeUndefined();
+	});
+
+	it("tells the relay's folder from one that is not there", async () => {
+		const { admin: replay } = replayed();
+		const root = { projectId: "proj-1", environment: "prod" };
+		expect(await replay.folderExists({ ...root, name: "hobo-ci-relay" })).toBe(
+			true,
+		);
+		expect(await replay.folderExists({ ...root, name: "absent" })).toBe(false);
+	});
+
+	it.each([
+		["another slug", { id: "proj-1", slug: "other", type: "secret-manager" }],
+		["another product", { id: "proj-1", slug: "hobo-ci", type: "kms" }],
+	])("refuses a project with %s", async (_what, body) => {
+		await expect(
+			admin(async () => Response.json(body)).findProject("hobo-ci"),
+		).rejects.toMatchObject({ code: "invalid-response" });
+	});
+
+	it("does not read a missing folder list as an empty one", async () => {
+		await expect(
+			admin(async () => Response.json({})).folderExists({
+				projectId: "proj-1",
+				environment: "prod",
+				name: "hobo-ci-relay",
+			}),
+		).rejects.toMatchObject({ code: "invalid-response" });
+	});
+});
