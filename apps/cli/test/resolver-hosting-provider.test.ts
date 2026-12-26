@@ -37,7 +37,6 @@ import {
 	parseRoutingStatus,
 	type ResolveRequest,
 	type ResourceResolver,
-	resourceOwnerNameMark,
 } from "@hobo/core";
 import { repoPath } from "@hobo/repo-root";
 import {
@@ -53,6 +52,7 @@ import {
 	createResolverHostingTransitionProvider,
 	type HostingResourceLifecycleReader,
 } from "../src/resolver-hosting-provider.js";
+import { deploymentOwner } from "../src/resolver-iac-provider.js";
 
 type ProviderOptions = Parameters<
 	typeof createResolverHostingTransitionProvider
@@ -83,6 +83,26 @@ function recordingRequests(
 		},
 		list: () => registry.list().map(recording),
 	};
+}
+
+async function recordedIdentity(
+	registry: ReturnType<typeof cloudflareResolverRegistry>,
+	transport: HttpTransport,
+) {
+	const request = parseResolveRequest({
+		ref: {
+			slot: "service",
+			productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
+			logicalId: "old-worker",
+		},
+		desired: {},
+		credentialRef: "owner://cloudflare",
+	});
+	const found = await registry
+		.get(CLOUDFLARE_WORKERS_PRODUCT_ID)
+		?.read?.(request, transport);
+	if (!found) throw new Error("the source Worker is missing");
+	return { ...request.ref, physicalId: found.physicalId };
 }
 
 async function fixture(
@@ -119,7 +139,8 @@ async function fixture(
 			method = request.method ?? "";
 		calls.push({ method, path });
 		if (method === "GET" && path.startsWith("/native/")) {
-			const nativeId = decodeURIComponent(path.slice("/native/".length));
+			const physicalId = decodeURIComponent(path.slice("/native/".length));
+			const nativeId = physicalId.slice(physicalId.lastIndexOf("/") + 1);
 			response.end(
 				JSON.stringify({
 					tenantId: "tenant",
@@ -127,7 +148,7 @@ async function fixture(
 					providerAccountId: "account",
 					productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
 					resourceId: nativeId,
-					physicalId: nativeId,
+					physicalId,
 					operationId: request.headers["x-operation"],
 					status: resources.has(nativeId)
 						? "ready"
@@ -239,6 +260,12 @@ async function fixture(
 		store,
 		nowMs: () => 1000,
 	});
+	const cloudflare = cloudflareResolverRegistry({
+		accountId: "account",
+		resolveCredential: async () => "fixture-token",
+	});
+	const sourceIdentity = await recordedIdentity(cloudflare, transport);
+	calls.length = 0;
 	const source: DeploymentPlan = {
 		schema: "hobo.deployment-plan/v1",
 		objective: "min-cost",
@@ -456,19 +483,7 @@ async function fixture(
 			[
 				sourceHash,
 				new Map([
-					[
-						"app",
-						parseResolveRequest({
-							ref: {
-								slot: "service",
-								productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
-								logicalId: "old-worker",
-								physicalId: "old-worker",
-							},
-							desired: {},
-							credentialRef: "env://cloudflare",
-						}).ref,
-					],
+					["app", sourceIdentity],
 					["database", databaseIdentity],
 				]),
 			],
@@ -486,13 +501,7 @@ async function fixture(
 								environmentId: "22222222-2222-2222-2222-222222222222",
 								resolveCredential: async () => "fixture-token",
 							})
-						: recordingRequests(
-								cloudflareResolverRegistry({
-									accountId: "account",
-									resolveCredential: async () => "fixture-token",
-								}),
-								requests,
-							),
+						: recordingRequests(cloudflare, requests),
 					transport,
 					credentialRef: "env://cloudflare",
 					providerAccountId: "account",
@@ -504,7 +513,7 @@ async function fixture(
 								) => {
 									const response = await input.transport({
 										method: "GET",
-										url: `https://api.cloudflare.com/native/${encodeURIComponent(input.resourceId)}`,
+										url: `https://api.cloudflare.com/native/${encodeURIComponent(input.physicalId ?? input.resourceId)}`,
 										headers: {
 											"x-operation": input.request.operation.operationId,
 										},
@@ -1054,13 +1063,10 @@ describe("production resolver hosting execution", () => {
 		await fx.run(HostingTransitionAction.RETIRE);
 
 		const [created, retired] = [fx.requests.at(0), fx.requests.at(-1)];
-		if (created?.owner === undefined)
-			throw new Error("the target has no owner");
-		expect(created.ref.logicalId).toBe(
-			`hobo-${resourceOwnerNameMark(created.owner)}`,
-		);
+		expect(created?.owner).toBe(deploymentOwner("tenant", "deploy"));
+		expect(created?.imports).toEqual([created?.ref.logicalId]);
 		expect(retired).not.toHaveProperty("owner");
-		expect(retired?.ref.physicalId).toBe("old-worker");
+		expect(retired?.ref.physicalId).toMatch(/^(?:account\/)?old-worker$/u);
 	});
 
 	it("retires the source only after the replacement serves", async () => {

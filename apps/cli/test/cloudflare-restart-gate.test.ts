@@ -20,6 +20,7 @@ import {
 	openGateYard,
 	runCloudflareRestartGate,
 } from "./support/cloudflare-restart-gate.js";
+import { uploadedWorkerTags } from "./support/worker-upload.js";
 
 const RUN = "0a1b2c3d";
 const WORKER = gateWorkerName(RUN);
@@ -61,6 +62,7 @@ function reply(status: number, result: JsonValue): TransportResponse {
 interface FakeWorker {
 	source: string;
 	version: number;
+	tags: JsonValue;
 }
 
 function fakeCloudflare(
@@ -83,7 +85,7 @@ function fakeCloudflare(
 	let worker: FakeWorker | undefined =
 		options.existing === undefined
 			? undefined
-			: { source: options.existing, version: 0 };
+			: { source: options.existing, version: 0, tags: [] };
 	const transport: HttpTransport = async (request) => {
 		const { pathname } = new URL(request.url);
 		calls.push(`${request.method} ${pathname}`);
@@ -97,6 +99,7 @@ function fakeCloudflare(
 			worker = {
 				source: `${module ?? ""}${options.rewritesSource ? "//" : ""}`,
 				version: versions,
+				tags: uploadedWorkerTags(String(request.body)),
 			};
 			if (options.dropUploadReply) throw new TypeError("socket closed");
 			return reply(200, { id: WORKER });
@@ -133,7 +136,11 @@ function fakeCloudflare(
 				body: worker.source,
 			};
 		if (request.method === "GET" && pathname === `${SCRIPT}/settings`)
-			return reply(200, { compatibility_date: "2025-01-01", bindings: [] });
+			return reply(200, {
+				compatibility_date: "2025-01-01",
+				bindings: [],
+				tags: worker.tags,
+			});
 		if (request.method === "GET" && pathname === `${SCRIPT}/subdomain`)
 			return reply(200, { enabled: false });
 		if (request.method === "GET" && pathname === `${SCRIPT}/deployments`) {
@@ -459,7 +466,7 @@ describe("Cloudflare restart gate", () => {
 			outcome: "failed",
 			cleanup: {
 				confirmedAbsent: false,
-				failure: "unexpected failure (RESOLVER_PROVIDER_REJECTED)",
+				failure: "Cloudflare answered 500 to the deletion",
 			},
 		});
 		expect(() => gateEvidence(receipt, [TOKEN, ACCOUNT])).not.toThrow();

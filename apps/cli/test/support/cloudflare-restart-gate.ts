@@ -169,6 +169,10 @@ function textAt(record: JsonObject, key: string, what: string): string {
 	return value;
 }
 
+function workerNamed(physicalId: string): string {
+	return physicalId.slice(physicalId.lastIndexOf("/") + 1);
+}
+
 export function connectCloudflare(input: {
 	readonly run: string;
 	readonly accountId: string;
@@ -220,11 +224,11 @@ export function connectCloudflare(input: {
 		credentialRef: CREDENTIAL_REF,
 	};
 
-	const get = (part: string) =>
+	const call = (method: "GET" | "DELETE", part = "") =>
 		transport({
-			method: "GET",
+			method,
 			url: cloudflareApiUrl(
-				`/accounts/${encodeURIComponent(accountId)}/workers/scripts/${worker}/${part}`,
+				`/accounts/${encodeURIComponent(accountId)}/workers/scripts/${worker}${part}`,
 			),
 			headers: { authorization: `Bearer ${token}` },
 			timeoutMs: CLOUDFLARE_MAX_TIMEOUT_MS,
@@ -232,14 +236,14 @@ export function connectCloudflare(input: {
 		});
 
 	async function exists(): Promise<boolean> {
-		const { status } = await get("settings");
+		const { status } = await call("GET", "/settings");
 		if (status !== 200 && status !== 404)
 			throw new GateFailure(`Cloudflare answered ${status} for the Worker`);
 		return status === 200;
 	}
 
 	async function servingVersion(): Promise<string | undefined> {
-		const response = await get("deployments");
+		const response = await call("GET", "/deployments");
 		if (response.status !== 200) return undefined;
 		const { deployments } = objectAt(parseJsonObject(response.body), "result");
 		const latest = isJsonArray(deployments) ? deployments[0] : undefined;
@@ -260,7 +264,9 @@ export function connectCloudflare(input: {
 		servingVersion,
 		read: async () => await resolver.read?.(own, transport),
 		remove: async () => {
-			await resolver.delete(own, transport);
+			const { status } = await call("DELETE");
+			if (status !== 200 && status !== 404)
+				throw new GateFailure(`Cloudflare answered ${status} to the deletion`);
 		},
 	};
 }
@@ -386,10 +392,12 @@ export function openGateYard(
 			return {
 				deploymentId,
 				planHash: textAt(planned, "planHash", "the journaled plan hash"),
-				worker: textAt(
-					outputs,
-					"hobo.resolver.physicalId",
-					"the journaled Worker identity",
+				worker: workerNamed(
+					textAt(
+						outputs,
+						"hobo.resolver.physicalId",
+						"the journaled Worker identity",
+					),
 				),
 				artifactDigest: textAt(
 					outputs,
@@ -555,7 +563,7 @@ async function readBack(
 	if (!isJsonString(digest) || observed.outputs.ready !== true)
 		throw new GateFailure("Cloudflare does not report the Worker as ready");
 	return {
-		worker: observed.physicalId,
+		worker: workerNamed(observed.physicalId),
 		artifactDigest: digest,
 		versionId: await waitForVersion(cloudflare, deps),
 	};
