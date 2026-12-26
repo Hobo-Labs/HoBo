@@ -1832,9 +1832,18 @@ importers:
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../core/stations
-      sigstore:
-        specifier: 5.0.3
-        version: 5.0.3(supports-color@11.0.0)
+      '@sigstore/bundle':
+        specifier: 5.0.1
+        version: 5.0.1
+      '@sigstore/protobuf-specs':
+        specifier: 0.5.2
+        version: 0.5.2
+      '@sigstore/tuf':
+        specifier: 5.0.1
+        version: 5.0.1(supports-color@11.0.0)
+      '@sigstore/verify':
+        specifier: 4.1.5
+        version: 4.1.5
       tar:
         specifier: 8.1.9
         version: 8.1.9

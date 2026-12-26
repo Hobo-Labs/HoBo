@@ -36,6 +36,7 @@ import type {
 	ConsoleMarketplace,
 	ConsoleProvider,
 } from "./_generated/cue/console/types.js";
+import { consoleAdminPages } from "./console-admin.js";
 import { consoleDataDir } from "./home-catalogs.js";
 
 type Deployments = Pick<EventStore, "read">;
@@ -186,6 +187,7 @@ export async function openConsoleHost(
 		signIn,
 		people = [],
 		claims = [],
+		operatorTenant,
 		marketplace,
 	} = await readConsoleConfig(input.configPath);
 	const market =
@@ -257,6 +259,15 @@ export async function openConsoleHost(
 						organizations: own.map(({ id }) => id),
 					},
 				});
+			}),
+		);
+	if (operatorTenant !== undefined)
+		pages.push(
+			...consoleAdminPages({
+				operatorTenant,
+				deployments,
+				organizations: store,
+				report,
 			}),
 		);
 	return {

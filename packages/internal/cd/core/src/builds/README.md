@@ -105,6 +105,7 @@ All metrics are counters on `TelemetrySink`, with a `tenant` attribute:
 | `build-secret-in-record` | A coordinate, label or source field carries a credential. | Rotate the credential. Move it to a `credentialRef`. |
 | `build-action-ungoverned` on bypass | The ledger was composed without an authorizer. | Pass the `CdAuthorizer` to `createBuildLedger` (WP18 compose). |
 | `build-proposal-only` | An agent or other proposal-only principal tried to bypass or yank. | A granted principal applies the proposal. |
+| `build-release-untrusted` | The build carries an artifact that needs a signature this Station checked. | Publish through the signing workflow and let the Station discover the signed index. See [signed releases](../provenance/README.md#signed-releases). |
 | `build-journal-unreadable` | A build event body cannot be decoded. | Restore the stream from backup. Until then the build is unusable, by design. |
 | `hobo.cd.build.retention.aborted` rises | The sweep found an unreadable `set.Created` or `env.PromoteRequested`. | Find the event by position in the reason, repair it, and rerun the sweep. Nothing was retired. |
 | Builds unexpectedly retired | The rules above all said retire. | Retirement is final. Recording the same build again returns the retired record (same id). Promote newer builds. To keep builds longer, add a legal-hold label at build time or raise `keep_per_camp`. |
