@@ -720,6 +720,35 @@ the month's metered usage at the cost book's rates with what the providers
 charged. `test/hosted-billing.test.ts` runs the whole path against PostgreSQL with
 fixture prices. No Stripe account or provider bill has been used.
 
+`reconcile` also lists `unexpected` charges: a resource that cost more than its
+metered usage allows, one nobody expected, or one in another currency. It checks
+this before the month ends too. If there is one, it stops new deployments of every
+switched-on public application on this host and names them in `stoppedReleases`.
+
+`hobo broker release --request <file>` operates the release record that
+[`@hobo/control-plane`](../../packages/internal/core/control-plane/README.md)
+checks before a public application is deployed to a Yard, and before an update to a
+different bundle. Its images must be pinned to a digest. `hobo up --broker` hands
+the deployment to another host, which does not check the record yet, so do not
+offer a public application through a remote broker. Running the application
+on this computer, which is what `hobo up` does without a Yard, is not checked. The
+file holds one JSON document with an `action`:
+
+| `action` | Other fields |
+| --- | --- |
+| `publish` | `record`, with a `version` above the current one. Replaces the record and ends an earlier stop. |
+| `stop` | `application`, `cause` (`cross-owner-exposure`, `unexpected-charge` or `operator`), `reportedBy`, `detail`. Refuses new deployments at once. Fails if this host has no record for that application. |
+| `status` | None. Every action also returns each application's record, stop, active installs and current refusals. |
+
+An agent may send `stop` and `status`, but not `publish`: that needs the owner's own
+terminal. A process counts as an agent when it is `hobo-mcp`, or when
+`HOBO_AGENT_ID` or an agent SVID is set. Existing installs are never stopped,
+changed or removed.
+
+The record is in the event store of the host that deploys, which for the `hobo` and
+`hobo-mcp` commands is `runtime` in the HoBo home. `hobo-mcp` uses that same store
+for deployments too, so an agent and the owner see the same ones.
+
 `createProductionYardRuntime` is the async production composition. It requires a
 caller-owned persistent directory and trusted clock. `configureHosting` receives
 the same SQLite event partition used by the gateway and returns the actual provider

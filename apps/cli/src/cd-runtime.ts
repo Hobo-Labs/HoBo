@@ -336,6 +336,9 @@ export type CdRuntime = Readonly<{
 	issuerReady?: () => boolean;
 	ctx: CdContext;
 	host: CdDeployHost;
+	campConfig: NonNullable<
+		Extract<YardDeployment, { kind: "cd" }>["campConfig"]
+	>;
 	store: DurableEventStore;
 	conductor(campIds: readonly CampId[], holderId?: string): CampReconciler;
 	publisher(campIds: readonly CampId[], holderId?: string): CampReconciler;
@@ -1155,6 +1158,10 @@ async function openComposedCdRuntime(
 		ok: true,
 		value: Object.freeze({
 			cd,
+			async campConfig(campId: CampId) {
+				const region = (await topology.camp(campId))?.regions[0];
+				return region ? { region } : undefined;
+			},
 			...(escalations ? { escalations } : undefined),
 			...(enrollment &&
 				yardResolver && {
@@ -2279,6 +2286,7 @@ export async function cdYardDeployment(
 			write: writeBuildManifest,
 			parse: (bytes: Uint8Array) => parseBuildManifest(bytes),
 		},
+		campConfig: runtime.campConfig,
 		telemetry: runtime.cd.sink,
 		now: runtime.ctx.now,
 	});
