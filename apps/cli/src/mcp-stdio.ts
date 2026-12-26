@@ -4,7 +4,9 @@ import { parseArgv, parseLifecycleArgs } from "@hobo/commands";
 import {
 	type AuthContext,
 	CD_ALL_PIPELINE_GRAPHS,
+	CD_DELIVERY_VERBS,
 	capabilityForTool,
+	cdEveryDeliveryCapability,
 	type HoboMcpServer,
 	MCP_TOOL_SURFACE,
 	NO_HOST_SUPPORT,
@@ -103,7 +105,12 @@ export function localOperatorAuth(
 		},
 		scope: [
 			...tools.map(capabilityForTool),
-			...(tools.includes("cd") ? [CD_ALL_PIPELINE_GRAPHS] : []),
+			...(tools.includes("cd")
+				? [
+						CD_ALL_PIPELINE_GRAPHS,
+						...CD_DELIVERY_VERBS.map(cdEveryDeliveryCapability),
+					]
+				: []),
 		].map(({ port, resource, verb }) => ({ port, resource, verbs: [verb] })),
 	};
 }
