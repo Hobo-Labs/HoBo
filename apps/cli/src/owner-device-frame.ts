@@ -140,9 +140,9 @@ function clearActions(){
  returnCheck?.abort();returnCheck=undefined;
  fields.replaceChildren();
 }
-function allowedRecoveryLink(href){
+function allowedRecoveryLink(href,code){
  if(typeof href!=='string'||href.length>300)return false;
- if(href==='https://vercel.com/account/tokens')return true;
+ if(href==='https://vercel.com/oauth/device')return typeof code==='string'&&/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u.test(code);
  if(!href.startsWith('https://github.com/'))return false;
  const path=href.slice('https://github.com'.length);
  return ['/settings/apps','/settings/installations','/settings/apps/authorizations','/settings/applications','/login/device'].includes(path)
@@ -153,7 +153,7 @@ function allowedRecoveryLink(href){
 }
 function showDeviceCode(panel,code){
  const row=document.createElement('div'),value=document.createElement('output'),copy=document.createElement('button'),status=document.createElement('small');
- row.className='hobo-actions';value.textContent=code;value.setAttribute('aria-label','GitHub device code');
+ row.className='hobo-actions';value.textContent=code;value.setAttribute('aria-label','Device code');
  copy.type='button';copy.textContent='Copy code';status.setAttribute('role','status');
  copy.onclick=async()=>{
   let copied=false;
@@ -178,9 +178,11 @@ function showRecovery(params,allowCheck=false){
  if(typeof action.code==='string'&&/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u.test(action.code))showDeviceCode(panel,action.code);
  const links=Array.isArray(action.links)?action.links:[];
  for(const link of links){
-  if(!allowedRecoveryLink(link?.href)||typeof link.label!=='string'||!link.label.trim())continue;
+  if(!allowedRecoveryLink(link?.href,action.code)||typeof link.label!=='string'||!link.label.trim())continue;
   const a=document.createElement('a');
-  a.href=link.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=link.label;
+  a.href=link.href;
+  if(link.href==='https://vercel.com/oauth/device')a.search='?user_code='+encodeURIComponent(action.code);
+  a.target='_blank';a.rel='noopener noreferrer';a.textContent=link.label;
   a.setAttribute('aria-label',link.label+' (opens in a new tab)');
   if(allowCheck&&action.autocheck===true)a.onclick=()=>{
    returnCheck?.abort();returnCheck=new AbortController();
