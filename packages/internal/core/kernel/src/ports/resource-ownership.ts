@@ -81,7 +81,7 @@ function isProven(request: ResolveRequest, found: FoundResource): boolean {
 			(mark) => mark === evidence.value,
 		);
 	}
-	if (found.name.includes(resourceOwnerNameMark(owner))) return true;
+	if (found.name === `hobo-${resourceOwnerNameMark(owner)}`) return true;
 	return evidence.kind === "recorded-id" && recorded;
 }
 

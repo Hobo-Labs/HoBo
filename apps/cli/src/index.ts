@@ -557,8 +557,10 @@ export {
 	type HostingOperatingLiabilityInput,
 	type HostingOperatingLiabilityReader,
 	type HostingResourceLifecycleReader,
+	type HostingTeardownScope,
 	type ProductionResolverBinding,
 	type ResolverHostingProviderOptions,
+	type ResolverHostingTransitionProvider,
 } from "./resolver-hosting-provider.js";
 export {
 	createFetchHttpTransport,
