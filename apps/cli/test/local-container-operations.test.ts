@@ -90,3 +90,55 @@ it("bounds the stored checks of each alert without starving a later one", async 
 	await host.close();
 	store.close();
 });
+
+it("counts no failed check until the deployment is installed", async ({
+	onTestFinished,
+}) => {
+	const dataDir = await mkdtemp(join(tmpdir(), "hobo-local-operations-"));
+	onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const store = createRuntimeLocalEventStore({ dataDir });
+	const signal = new AbortController().signal;
+	let installed = false;
+	const host = localContainerOperations({
+		store,
+		scope,
+		deployed: async () => installed,
+		observe: async () => ({
+			scope,
+			name: "Sample",
+			revision: "r1",
+			evidenceRef: `check-${Date.now()}`,
+			observedAtMs: Date.now(),
+			install: "complete",
+			reachability: "unreachable",
+			ownerAccess: "unknown",
+			model: "unknown",
+			tls: "loopback-only",
+			services: [],
+			logs: [],
+			guides: [],
+		}),
+	});
+	const checks = async () => {
+		for (let index = 0; index < 4; index++) {
+			vi.advanceTimersByTime(60_000);
+			await host.settled();
+			await host.observe(signal);
+		}
+	};
+	await checks();
+	expect(await host.history(signal)).toEqual([]);
+	installed = true;
+	await checks();
+	expect(
+		applicationAlerts(await host.history(signal), Date.now()).map(
+			({ condition }) => condition,
+		),
+	).toEqual(["reachability"]);
+	await host.close();
+	store.close();
+});

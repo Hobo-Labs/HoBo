@@ -64,6 +64,12 @@ message LocalDeploymentLifecycleEvent {
   string reason = 2;
 }
 
+message LocalInstallationEvent {
+  uint32 step = 1;
+  string problem = 2;
+  string deployment_id = 3;
+}
+
 // User-owned CLI link. Credentials never enter this record or the repository.
 message CiRepositoryLink {
   string relay_origin = 1;
