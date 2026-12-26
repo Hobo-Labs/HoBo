@@ -209,11 +209,10 @@ function foldTotals(
 	return totalsOf([...organizations.values()]);
 }
 
-function summarize({
-	observedAtMs,
-	tenants,
-	states,
-}: Observation): TenantSummary[] {
+function summarize(
+	{ observedAtMs, tenants, states }: Observation,
+	lifecycleScanPending: boolean,
+): TenantSummary[] {
 	return [...new Set([...tenants.keys(), ...(states?.keys() ?? [])])]
 		.sort(compareCodeUnits)
 		.map((tenant) => {
@@ -223,8 +222,16 @@ function summarize({
 					? { state: "unknown" }
 					: (states.get(tenant) ?? { state: "open" });
 			const known = { tenant, lifecycle, lastEventAt: entry?.lastEventAt };
-			if (lifecycle.state === "unknown")
-				return { ...known, totals: "unreadable", deployments: "unreadable" };
+			if (
+				lifecycle.state === "unknown" ||
+				(lifecycleScanPending && lifecycle.state !== "erased")
+			)
+				return {
+					...known,
+					lifecycle: { state: "unknown" },
+					totals: "unreadable",
+					deployments: "unreadable",
+				};
 			return {
 				...known,
 				totals: entry?.totals ?? NO_TOTALS,
@@ -257,6 +264,7 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 	let last: { position: bigint; id: string } | undefined;
 	let latest: Observation | undefined;
 	let running: Promise<boolean> | undefined;
+	let lifecycleScanPending = false;
 
 	function tell(cause: Error): void {
 		try {
@@ -393,6 +401,15 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 	}
 
 	async function readLifecycles(): Promise<Lifecycles> {
+		lifecycleScanPending = true;
+		try {
+			return await scanLifecycles();
+		} finally {
+			lifecycleScanPending = false;
+		}
+	}
+
+	async function scanLifecycles(): Promise<Lifecycles> {
 		const tenants = new Map<string, TenantState>();
 		const erasedPeople = new Map<string, number>();
 		for await (const { tenant, closedAt } of answering(
@@ -461,7 +478,7 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 				state:
 					refreshed && observedAtMs >= asked - deadlineMs ? "current" : "stale",
 				observedAtMs,
-				tenants: summarize(latest),
+				tenants: summarize(latest, lifecycleScanPending),
 			};
 		},
 	};
