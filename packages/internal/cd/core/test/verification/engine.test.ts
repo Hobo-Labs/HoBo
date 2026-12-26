@@ -534,6 +534,25 @@ describe("durability and idempotency", () => {
 		expect(h.store.streamIds()).toHaveLength(1);
 	});
 
+	it("does not reuse a run that started before the revision was applied", async () => {
+		const h = harness([latencySource(BETTER)]);
+		const input = {
+			spec: comparisonSpec(),
+			buildId: fid("sha256:f1"),
+			campId: camp("camp-a"),
+			cohortAware: true,
+		};
+		const before = await h.engine.start(input, h.ctx);
+		h.time.advance(MINUTE);
+		const startedSinceMs = h.time.now();
+		const after = await h.engine.start({ ...input, startedSinceMs }, h.ctx);
+		expect(after).not.toBe(before);
+		h.time.advance(1);
+		expect(await h.make().start({ ...input, startedSinceMs }, h.ctx)).toBe(
+			after,
+		);
+	});
+
 	it("a crash resumes from the journal: a new engine completes the running verification", async () => {
 		const h = harness([latencySource(WORSE)]);
 		const id = await h.engine.start(

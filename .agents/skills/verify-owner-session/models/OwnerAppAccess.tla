@@ -1,8 +1,8 @@
 --------------------------- MODULE OwnerAppAccess ---------------------------
 EXTENDS Naturals
 CONSTANT Limit
-VARIABLES phase, reason, checks, active, app, repo, approved, hint, runners
-vars == <<phase, reason, checks, active, app, repo, approved, hint, runners>>
+VARIABLES retries, phase, reason, checks, active, app, repo, approved, hint, runners
+vars == <<retries, phase, reason, checks, active, app, repo, approved, hint, runners>>
 ScopeGaps == {"install", "authorize", "suspended"}
 \* Both device endpoints normalize incorrect_client_credentials,
 \* redirect_uri_mismatch, invalid_grant_type and unsupported_grant_type
@@ -13,23 +13,33 @@ Failures == {"denied", "expired", "transient", "configuration"}
 Reasons == {"missing", "rejected", "renewed", "disabled", "granted",
             "visible", "stored", "pending"} \cup Failures \cup ScopeGaps
 Repairs == ScopeGaps \cup {"configuration", "identity", "unknown", "transient"}
-Phases == {"discover", "lookupRetry", "identityRetry", "request", "poll",
+LookupRepairs == {"lookupRetry", "identityRetry", "registration", "visibility", "homepage", "unknownLookup"}
+Phases == {"discover", "request", "poll",
            "inspect", "review", "decide", "signed", "verify", "runners",
-           "confirm", "write", "saved", "stopped"} \cup Repairs
+           "confirm", "write", "saved", "stopped"} \cup Repairs \cup LookupRepairs
 Init == /\ reason \in {"missing", "stored"}
         /\ phase = IF reason = "stored" THEN "verify" ELSE "discover"
+        /\ retries = 0
         /\ checks = 0 /\ active = TRUE /\ app = FALSE /\ repo = FALSE
         /\ approved = FALSE /\ runners = FALSE
         /\ hint \in (IF reason = "stored" THEN BOOLEAN ELSE {FALSE})
 Discover ==
     /\ phase = "discover"
-    /\ phase' \in {"request", "lookupRetry", "identityRetry"}
+    /\ phase' \in ({"request"} \cup LookupRepairs)
     /\ hint' = (phase' = "request")
     /\ UNCHANGED <<reason, checks, active, app, repo, approved, runners>>
 RetryLookup ==
-    /\ phase \in {"lookupRetry", "identityRetry"} /\ phase' = "discover"
+    /\ phase \in LookupRepairs /\ phase' = "discover"
     /\ UNCHANGED <<reason, checks, active, app, repo, approved, hint, runners>>
 \* Authorization pending and slow_down are stuttering within the same grant.
+\* Throttles consume the same grant and never reset the original deadline.
+\* Expiry and exhausted retries exit via Device/expired or Device/transient.
+Throttle ==
+    /\ phase = "poll" /\ retries < 2
+    /\ retries' = retries + 1
+    /\ UNCHANGED <<phase, reason, checks, active, app, repo, approved, hint, runners>>
+SameGrant == retries \in 0..2 /\ (retries > 0 => phase = "poll" /\ hint /\ ~approved)
+NoSecondPollRetry == retries # 2
 Device ==
     /\ phase \in {"request", "poll"}
     /\ reason' \in Failures \cup {"disabled"} \cup
@@ -97,10 +107,15 @@ Stop ==
     /\ phase \notin {"saved", "stopped"} /\ active' = FALSE /\ phase' = "stopped"
     /\ UNCHANGED <<reason, checks, app, repo, approved, hint, runners>>
 Wait == /\ phase \in {"saved", "stopped"} /\ UNCHANGED vars
-Next == Discover \/ RetryLookup \/ Device \/ Inspect \/ Recheck \/ RequestAgain
+Advance == Discover \/ RetryLookup \/ Device \/ Inspect \/ Recheck \/ RequestAgain
         \/ ChooseSigned \/ SubmitKey \/ RejectKey \/ Verify \/ RetryCheck \/ EditKey
         \/ Approve \/ Save \/ Stop \/ Wait
+Next == Throttle \/ (Advance /\ retries' = 0)
 Spec == Init /\ [][Next]_vars
+UnverifiedDiscovery == phase \in LookupRepairs => ~hint /\ ~approved /\ ~app /\ ~repo
+NoHomepageRepair == phase # "homepage"
+NoVisibilityRepair == phase # "visibility"
+NoRegistrationRepair == phase # "registration"
 TypeOK == /\ phase \in Phases /\ reason \in Reasons /\ checks \in 0..Limit
           /\ active \in BOOLEAN /\ app \in BOOLEAN /\ repo \in BOOLEAN /\ approved \in BOOLEAN
           /\ hint \in BOOLEAN /\ runners \in BOOLEAN

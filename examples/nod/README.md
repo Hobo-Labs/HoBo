@@ -233,13 +233,17 @@ Restore the matching owner entries first, because HoBo creates no new
 credentials for existing data. The deployment receipt records adopted
 volumes separately, and `hobo down` keeps every volume.
 
-To preview local storage before pausing or deleting an installation, run
-`node examples/nod/src/teardown-preview.mts pause` or
-`node examples/nod/src/teardown-preview.mts delete` from the repository root.
-The command lists named volumes from the shipped layout so you can review
-what to keep or back up. Verify the actual installation before removing
-anything. Hosting charges, retained backups and separate model billing
-require their own checks.
+To delete this Nod and its data, run `hobo down --delete --what-if` in the same
+directory. It lists what would go and what would stay, and changes nothing. Then
+run `hobo down --delete` in your own terminal and type the phrase it shows. HoBo
+deletes the containers, networks and volumes it created. It keeps adopted
+volumes, and it names each item that stays with who holds it, when it ends and
+what it costs. For Nod these can be backups, exports, copies of both, retained
+bundles, downloaded files and a folder that an upgrade used. With a
+[public address](#give-nod-a-public-address), its container, certificate and DNS
+records stay too. [Back up Nod](#back-up-nod) first if you may want the data
+again. If the deletion is interrupted, run the same command again. This edition
+has no model account to cancel.
 
 ### Replace the sign-in token
 
