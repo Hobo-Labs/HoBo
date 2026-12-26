@@ -17,6 +17,9 @@
 	max-width: 70ch;
 	color: var(--text-mute);
 }
+.data-path li > span {
+	display: block;
+}
 .data-path strong {
 	display: block;
 	color: var(--text);

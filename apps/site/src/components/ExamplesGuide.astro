@@ -1,8 +1,12 @@
 ---
+import type { ComponentProps } from "astro/types";
+import { loadListings } from "../lib/examples/app-listings";
 import { describeBindle } from "../lib/examples/live/bindles";
+import { isPlace } from "../lib/examples/live/pool";
 import { SANDBOX_PROVIDERS } from "../lib/examples/live/sandbox/providers";
-import { appNames, PROVIDERS } from "../lib/examples/live/types";
+import { PROVIDERS } from "../lib/examples/live/types";
 import { href } from "../lib/url";
+import AppDetails from "./AppDetails.astro";
 import AppPreview from "./AppPreview.astro";
 import Destination from "./Destination.astro";
 import ExampleConnections from "./ExampleConnections.astro";
@@ -18,64 +22,17 @@ import "../styles/examples-guide.css";
 import "../styles/guide-view.css";
 import "../styles/inference-route.css";
 
-const destinations = [
-	["browser", "This browser"],
-	["cloudflare", "Cloudflare"],
-	["netlify", "Netlify"],
-	["vercel", "Vercel"],
-] as const;
-const applications = [
-	{
-		id: "nod",
-		name: appNames.nod,
-		summary: "Draft messages with a free AI model.",
-		icon: "computer",
-		title: "Draft a message with Nod",
-		intro: "Ask for a text, then change one detail. HoBo AI shares your chats across every model that’s ready.",
-		modes: ["Your own copy", "Share the app", "Share the app", "Share the app"],
-		source: "Nod",
-	},
-	{
-		id: "hello",
-		name: appNames.hello,
-		summary: "Publish a page that greets visitors by name.",
-		icon: "wave",
-		title: "Greet a visitor",
-		intro: "Type a name to see a personal greeting. HoBo publishes the page to each connected cloud.",
-		modes: ["Try a name", "Public page", "Public page", "Public page"],
-		source: "Greeting",
-	},
-	{
-		id: "agent",
-		name: appNames.agent,
-		summary: "Get a packing tip from AI on your device.",
-		icon: "chat",
-		title: "What did I forget?",
-		intro: "Get an AI packing tip. Each visitor’s trip details stay on their device.",
-		modes: ["Private AI", "Share the app", "Share the app", "Share the app"],
-		source: "Packing AI",
-	},
-	{
-		id: "workerd",
-		name: appNames.workerd,
-		summary: "Keep seats in sync across devices.",
-		icon: "seat",
-		title: "Book a seat",
-		intro: "Book a seat for a show. Connect Cloudflare to share seats with other people.",
-		modes: ["Solo preview", "Shared seats"],
-		source: "Seat booking",
-	},
-	{
-		id: "native",
-		name: appNames.native,
-		summary: "Run a native app and light the tent.",
-		icon: "tent",
-		title: "Pack for camp",
-		intro: "Pack three items to light the tent. Run the same scene on your device or in the cloud.",
-		modes: ["Linux app", "Cloud rendering", "Local rendering", "Local rendering"],
-		source: "Camp app",
-	},
-] as const;
+const listings = await loadListings();
+const applications = listings.map(({ anchor, app }) => ({
+	id: anchor,
+	name: app.title,
+	summary: app.outcome,
+	icon: app.page.icon as ComponentProps<typeof Icon>["name"],
+	title: app.page.heading,
+	intro: app.page.intro,
+	source: app.page.source,
+	app,
+}));
 const routes = [
 	{
 		id: "ci",
@@ -113,9 +70,9 @@ const routes = [
 ] as const;
 const examples = [...applications, ...routes];
 const groups = [
-	{ title: "Web apps", items: applications.slice(0, 2) },
+	{ title: "Web apps", items: applications.filter(({ app }) => app.page.group === "web") },
 	{ title: "CI & AI routers", items: routes },
-	{ title: "Interactive apps", items: applications.slice(2) },
+	{ title: "Interactive apps", items: applications.filter(({ app }) => app.page.group === "interactive") },
 ];
 
 const liveUrl = import.meta.env.PUBLIC_HOBO_LIVE_URL;
@@ -154,12 +111,13 @@ const companion =
 					examples.map((item, i) => {
 						const binding = describeBindle(item.id);
 						const app = binding.entry === "web";
+						const listing = "app" in item ? item.app : undefined;
 						const targets =
 							"targets" in item
 								? item.targets
-								: destinations
-										.slice(0, item.modes.length)
-										.map(([id, name], i) => [id, name, item.modes[i]] as const);
+								: item.app.targets
+										.filter(({ id }) => isPlace(id))
+										.map((target) => [target.id, target.name, target.offer, target] as const);
 						const pair = targets.length === 2;
 						const four = targets.length === 4;
 
@@ -171,6 +129,7 @@ const companion =
 								data-services={binding.services.join(" ")}
 								data-stores={binding.stores.join(" ")}
 								data-application={app || undefined}
+								data-start-note={listing?.page.startNote}
 								hidden={i !== 0}
 								aria-labelledby={`title-${i}`}
 							>
@@ -249,13 +208,15 @@ const companion =
 									<div class="route-map" data-routes data-pair={pair ? "true" : "false"} data-four={four || undefined} data-inference-map={item.id === "nod" || undefined}>
 										<RouteOrigin icon={item.icon} source={item.source} name={item.name} pair={pair} four={four} trace />
 										<fieldset class="route-targets" aria-label="Routing targets">
-											{targets.map(([id, name, mode]) => (
+											{targets.map(([id, name, mode, target]) => (
 												<button
 													type="button"
 													data-node="target"
 													aria-haspopup="dialog"
 													class="route-target"
 													data-target={id}
+													data-not-ready={(target && !target.deploy) || undefined}
+													data-evidence={target && JSON.stringify(target.evidence)}
 												>
 													{app && <Icon name={id === "browser" ? "browser" : "cloud"} />}
 													<div>
@@ -281,7 +242,9 @@ const companion =
 										{item.id === "nod" && <InferenceRoute from={targets.length} />}
 									</div>
 								)}
-								{item.id === "nod" && <><NodDataPath /><NodInstall /></>}
+								{listing && <AppDetails app={listing} />}
+								{item.id === "nod" && <NodDataPath />}
+								{listing?.targets.some(({ id, deploy }) => id === "managed" && !deploy) && <NodInstall />}
 
 								{item.id === "sandbox" && (
 									<div class="model-decision" role="status" data-sandbox-estimate>
