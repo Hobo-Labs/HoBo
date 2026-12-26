@@ -50,6 +50,7 @@ export const poolRule = (id: string | null | undefined) =>
 	poolRules.find((rule) => rule.id === id) ?? everywhere;
 
 export interface PoolState {
+	readonly notReady: ReadonlySet<Place>;
 	readonly local: boolean;
 	readonly companion: boolean;
 	readonly excluded: ReadonlySet<Place>;
@@ -58,6 +59,7 @@ export interface PoolState {
 }
 
 export function holdReason(place: Place, state: PoolState) {
+	if (state.notReady.has(place)) return "Not ready";
 	if (state.excluded.has(place)) return "Off";
 	if (state.failed.has(place)) return "Failed";
 	if (place === "browser") return state.local ? undefined : "Unsupported";
