@@ -168,7 +168,12 @@ export function linuxCandidates(
 	const makeCalls =
 		input.makeCalls ??
 		((binary, stateRoot, flags) =>
-			createOciCalls({ binary, stateRoot, globalFlags: flags }));
+			createOciCalls({
+				binary,
+				flavor: name === "runsc" ? "runsc" : "oci",
+				stateRoot,
+				globalFlags: flags,
+			}));
 	const oci = (
 		tiers: readonly SandboxTier[],
 		flavor: "runsc" | "oci",

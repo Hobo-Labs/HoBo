@@ -121,6 +121,12 @@ describe("value flags", () => {
 		).toEqual(["orders=backup:snap-1", "cache=waiver:rebuilt"]);
 	});
 
+	it("deletes only when `down` asks for it", () => {
+		expect(parse(["down"]).flags.delete).toBe(false);
+		expect(parse(["down", "--delete"]).flags.delete).toBe(true);
+		expect(() => parse(["up", "--delete"])).toThrow(/--delete/u);
+	});
+
 	it("accepts a value containing a dash that is not leading", () => {
 		expect(parse(["up", "--to", "rev-7-alpha"]).flags.to).toBe("rev-7-alpha");
 	});
