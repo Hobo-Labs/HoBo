@@ -3,7 +3,7 @@ import publication from "@hobo/example-nod/src/public-release.json" with {
 };
 import { parseDeploymentRelease } from "@hobo/policy/deployment-release";
 import { expect, it } from "vitest";
-import { nodRelease, releaseView } from "./nod-release";
+import { nodRelease, offlineProof, releaseView } from "./nod-release";
 
 const at = Date.parse("2026-12-26T12:00:00Z");
 const bundle = `sha256:${"a".repeat(64)}`;
@@ -63,4 +63,25 @@ it("opens for a complete record and closes by itself when its proof expires", ()
 			"Evidence for backup is not current.",
 		]),
 	);
+});
+
+it("shows the offline example only while its own proof is current", () => {
+	const { evidence } = open;
+	const otherBundle = { ...verified, bundle: `sha256:${"b".repeat(64)}` };
+	const withdrawn = {
+		state: "withdrawn",
+		withdrawnBy: "fixture reviewer",
+		withdrawnOn: "2026-12-26",
+		because: "fixture outage",
+	};
+	expect(offlineProof(at, open)?.proof).toBe(proof);
+	expect(offlineProof(at)).toBeUndefined();
+	expect(offlineProof(Date.parse("2027-01-10"), open)).toBeUndefined();
+	for (const offline of [otherBundle, withdrawn])
+		expect(
+			offlineProof(
+				at,
+				parseDeploymentRelease({ ...open, evidence: { ...evidence, offline } }),
+			),
+		).toBeUndefined();
 });
