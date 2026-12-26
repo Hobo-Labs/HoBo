@@ -493,7 +493,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pnpm scripts, shell files and local actions in step order, and tracks what
   those steps have installed and built. A script then fails the check when an
   import it evaluates at load names a package no earlier step installed, a
-  `dist/` file no earlier step built, or a package no manifest declares. Lazy
+  `dist/` file no earlier step built, also through a root `#hobo/...` import, or
+  a package no manifest declares. Each lane script is held to the same rule,
+  starting from nothing built and from the install its `needs` declares. Lazy
   imports, step conditions and commands other than `node` scripts are not judged.
   The `pr-gate-validation` lane runs it on every pull request and merge group,
   whatever changed; `scripts/test/sparse-checkout-closure.test.ts` holds its
