@@ -729,6 +729,8 @@ scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) 
 Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one. The
 repositories those tests create ignore `HOBO_CHECK_BASE`, so a developer who sets it sees the same result.
 
+The lane prepares Chromium when a selected test uses the Playwright browser helper.
+
 Dispatch the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
 to run repository script tests, developer-environment tests, and skill mirror
 checks. The suite builds the workspace dependencies those tests import and
@@ -767,7 +769,10 @@ programs. Its build includes the site, so its
 A change to `release-staging` itself stages every image, about four minutes
 on four cores. `release-oci-live` splits the images over two shards,
 and a shard keeps its number when only one is planned. Neither lane runs in an
-ordinary merge group. The manual `ci-guard` suite
+ordinary merge group. `runner-controller-release` builds the controller that
+`release-runner-controller-build` hands to the signing job, without signing or
+publishing it, when a change reaches the build script, the package, a workspace
+dependency or the daemon's bundled `scripts/lib/deps-key.mts` helper. The manual `ci-guard` suite
 inspects the workflow definitions. The 12 GiB disk guard applies
 on self-hosted workers.
 

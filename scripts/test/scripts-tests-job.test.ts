@@ -169,4 +169,54 @@ describe("scheduled and manual scripts verification", () => {
 			rmSync(directory, { recursive: true, force: true });
 		}
 	});
+
+	it("gives the reached tests a browser only when one of them opens it", () => {
+		const lane = lanes.find(({ id }) => id === "reached-scripts-tests");
+		assert.equal(lane?.needs.browser, true);
+		const directory = mkdtempSync(join(tmpdir(), "hobo-reached-browser-"));
+		const stub = (name: string, body: string) =>
+			writeFileSync(join(directory, name), `#!/usr/bin/env bash\n${body}\n`, {
+				mode: 0o755,
+			});
+		stub("git", "exit 0");
+		stub("chromium", "echo fixture");
+		stub(
+			"node",
+			'[[ "$*" == *--reached ]] && printf "%s\\n" "$REACHED"; exit 0',
+		);
+		stub("pnpm", 'printf "browser=%s" "${PLAYWRIGHT_CHROMIUM_PATH:-none}"');
+		const browserFor = (reached: string) => {
+			const { PLAYWRIGHT_CHROMIUM_PATH: _, ...env } = process.env;
+			const result = spawnSync(
+				"bash",
+				["scripts/ci/lanes/reached-scripts-tests.sh"],
+				{
+					encoding: "utf8",
+					env: {
+						...env,
+						PATH: `${directory}:${env.PATH ?? ""}`,
+						CI_BASE: "HEAD",
+						LANE_TMP: directory,
+						REACHED: reached,
+					},
+				},
+			);
+			assert.equal(result.status, 0, result.stderr);
+			return result.stdout;
+		};
+		try {
+			assert.equal(
+				browserFor(
+					"scripts/test/scripts-tests-job.test.ts\nscripts/test/impeccable-session-recovery.test.ts",
+				),
+				`browser=${join(directory, "chromium")}`,
+			);
+			assert.equal(
+				browserFor("scripts/test/scripts-test-selection.test.ts"),
+				"browser=none",
+			);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
 });
