@@ -50,15 +50,17 @@
  *     written from Hostinger's published API reference. They have not been
  *     replayed against the running service, so a field Hostinger has since
  *     renamed would fail at deploy time, not here.
- *   - 2 of the 5 catalogued products have resolvers. The other three are named
- *     in {@link HOSTINGER_UNRESOLVED_PRODUCT_IDS} with the reason.
  *   - The `productId` strings are read off the `./slots.js` factories, so the
  *     registry and the Yard catalog cannot drift apart.
  */
 
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
 	type HttpTransport,
+	type MutationAuthority,
+	type OwnedResource,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
@@ -66,7 +68,6 @@ import {
 	ResolverError,
 	type ResourceResolver,
 	type SlotBinding,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import {
@@ -277,11 +278,18 @@ function stableJson(value: JsonValue): string {
 // The wire
 // ---------------------------------------------------------------------------
 
-interface HostingerCall {
-	readonly method: TransportMethod;
+type HostingerCall = HostingerRequest & AuthorizedCall;
+
+interface HostingerRequest {
 	/** Host-relative, with every dynamic segment already encoded. */
 	readonly path: string;
 	readonly json?: unknown;
+}
+
+function forwardedAuthority(call: AuthorizedCall): {
+	readonly authority?: MutationAuthority;
+} {
+	return call.authority === undefined ? {} : { authority: call.authority };
 }
 
 /**
@@ -298,6 +306,7 @@ async function send(
 	const guarded = guardedHostingerTransport(context.transport);
 	return guarded({
 		method: call.method,
+		...forwardedAuthority(call),
 		url: hostingerApiUrl(call.path),
 		headers: {
 			accept: "application/json",
@@ -460,14 +469,29 @@ function outcome(
 	});
 }
 
-/**
- * Existing resource, no delta: `noop` when the caller already named it, `adopt`
- * when the resolver found something the request did not know about. On this
- * provider `adopt` is the *normal* outcome rather than an edge case, because
- * every resource here was bought before HoBo saw it.
- */
 function settledAction(context: HostingerResolverContext): ResolverAction {
 	return context.knownPhysicalId === undefined ? "adopt" : "noop";
+}
+
+function claimRecorded(
+	context: HostingerResolverContext,
+	found: {
+		readonly label: string;
+		readonly name: string;
+		readonly physicalId: string;
+	},
+): OwnedResource {
+	return claimOwnership(context.request, {
+		...found,
+		evidence: { kind: "recorded-id" },
+	});
+}
+
+function refuseForeign(
+	context: HostingerResolverContext,
+	claim: () => OwnedResource,
+): void {
+	if (context.request.owner !== undefined) claim();
 }
 
 /**
@@ -676,43 +700,65 @@ async function readVpsById(
 function purchaseRequired(name: string): ResolverError {
 	return new ResolverError(
 		"RESOLVER_PRODUCT_UNSUPPORTED",
-		`hostinger.vps/v1: no virtual machine in this account has hostname ${JSON.stringify(name)}, and none was named by desired.virtualMachineId. On Hostinger a VPS is allocated by placing a billing order, not by an API call — this resolver adopts and converges a machine you already own and will not spend the account's money to make one. Buy the plan, then set desired.virtualMachineId to the new instance (or set its hostname to ${JSON.stringify(name)}) and reconcile again. The transport guard does not allowlist /api/billing/v1/, so this refusal is enforced below this code, not just by it`,
+		`hostinger.vps/v1: no virtual machine in this account has hostname ${JSON.stringify(name)}, and none was named by desired.virtualMachineId. On Hostinger a VPS is allocated by placing a billing order, not by an API call — this resolver converges a machine you already own and will not spend the account's money to make one. Buy the plan, set the new machine's hostname to ${JSON.stringify(name)} and reconcile again; a name HoBo did not generate for this deployment also needs the machine id recorded as ref.physicalId. The transport guard does not allowlist /api/billing/v1/, so this refusal is enforced below this code, not just by it`,
 	);
+}
+
+function claimVps(
+	context: HostingerResolverContext,
+	machine: JsonObject,
+): OwnedResource {
+	return claimRecorded(context, {
+		label: "Virtual machine",
+		name: optionalString(machine, "hostname") ?? "",
+		physicalId: identityOf(machine, "hostinger read virtual machine"),
+	});
+}
+
+async function namedVps(
+	context: HostingerResolverContext,
+	id: string | undefined,
+): Promise<JsonObject> {
+	if (id === undefined) throw purchaseRequired(context.name);
+	const machine = await readVpsById(context, id);
+	if (machine === undefined) {
+		throw new ResolverError(
+			"RESOLVER_PROVIDER_REJECTED",
+			`${HOSTINGER_VPS_PRODUCT_ID}: desired.virtualMachineId ${JSON.stringify(id)} is not a machine in this account. A resolver that fell back to "create one" here would place a billing order, so it refuses instead`,
+		);
+	}
+	return machine;
 }
 
 const VPS_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findVpsByHostname(context);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					identityOf(observed, `hostinger read virtual machine`),
-					vpsOutputs(observed),
-					vpsDiagnostics(context, observed),
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () => claimVps(context, observed));
+		return outcome(
+			settledAction(context),
+			identityOf(observed, `hostinger read virtual machine`),
+			vpsOutputs(observed),
+			vpsDiagnostics(context, observed),
+		);
 	},
 	async reconcile(context) {
 		const productId = HOSTINGER_VPS_PRODUCT_ID;
 		refuseInlineSecrets(context, productId);
 
-		const adopted = await findVpsByHostname(context);
-		if (adopted !== undefined) {
+		const named = optionalString(context.desired, "virtualMachineId");
+		const machine =
+			(await findVpsByHostname(context)) ?? (await namedVps(context, named));
+		const owned = claimVps(context, machine);
+		if (
+			owned.physicalId !== named ||
+			optionalString(machine, "hostname") === context.name
+		) {
 			return outcome(
 				settledAction(context),
-				identityOf(adopted, "hostinger read virtual machine"),
-				vpsOutputs(adopted),
-				vpsDiagnostics(context, adopted),
-			);
-		}
-
-		const named = optionalString(context.desired, "virtualMachineId");
-		if (named === undefined) throw purchaseRequired(context.name);
-		const machine = await readVpsById(context, named);
-		if (machine === undefined) {
-			throw new ResolverError(
-				"RESOLVER_PROVIDER_REJECTED",
-				`${productId}: desired.virtualMachineId ${JSON.stringify(named)} is not a machine in this account. A resolver that fell back to "create one" here would place a billing order, so it refuses instead`,
+				owned.physicalId,
+				vpsOutputs(machine),
+				vpsDiagnostics(context, machine),
 			);
 		}
 
@@ -724,10 +770,10 @@ const VPS_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 			// The machine is already running something. Setting it up again would
 			// wipe the disk, so this converges the hostname only and reports the
 			// rest — the same rule as every other immutable-drift path here.
-			const renamed = await setHostname(context, named);
+			const renamed = await setHostname(context, owned);
 			return outcome("update", named, vpsOutputs(renamed), [
 				...vpsDiagnostics(context, renamed),
-				`machine ${named} was adopted by id and its hostname set to ${JSON.stringify(context.name)}; its OS was left alone, because re-running setup on a provisioned machine wipes the disk`,
+				`machine ${named} had its hostname set to ${JSON.stringify(context.name)}; its OS was left alone, because re-running setup on a provisioned machine wipes the disk`,
 			]);
 		}
 
@@ -742,6 +788,7 @@ const VPS_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 		expectRecord(
 			await send(context, {
 				method: "POST",
+				authority: owned,
 				path: `${VIRTUAL_MACHINES}/${encodeURIComponent(named)}/setup`,
 				json: {
 					hostname: context.name,
@@ -765,9 +812,10 @@ const VPS_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 		// a service nobody asked it to.
 		const observed = await findVpsByHostname(context);
 		if (observed === undefined) return;
+		const { physicalId } = claimVps(context, observed);
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
-			`hostinger.vps/v1: this resolver will not remove virtual machine ${identityOf(observed, "hostinger read virtual machine")}. Destroying a Hostinger VPS means cancelling a paid plan — a billing action, on a surface the transport guard does not allowlist. Cancel the plan in hPanel; the resource will then be absent and a later reconcile will say so`,
+			`hostinger.vps/v1: this resolver will not remove virtual machine ${physicalId}. Destroying a Hostinger VPS means cancelling a paid plan — a billing action, on a surface the transport guard does not allowlist. Cancel the plan in hPanel; the resource will then be absent and a later reconcile will say so`,
 		);
 	},
 };
@@ -775,12 +823,14 @@ const VPS_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 /** Set the machine's hostname and read back what the account now holds. */
 async function setHostname(
 	context: HostingerResolverContext,
-	id: string,
+	owned: OwnedResource,
 ): Promise<JsonObject> {
+	const id = owned.physicalId;
 	const label = `hostinger set hostname on virtual machine ${id}`;
 	expectRecord(
 		await send(context, {
 			method: "PUT",
+			authority: owned,
 			path: `${VIRTUAL_MACHINES}/${encodeURIComponent(id)}/hostname`,
 			json: { hostname: context.name },
 		}),
@@ -844,7 +894,16 @@ function zoneOutputs(
 	};
 }
 
+function claimZone(context: HostingerResolverContext): OwnedResource {
+	return claimRecorded(context, {
+		label: "DNS zone",
+		name: context.name,
+		physicalId: context.name,
+	});
+}
+
 const DNS_ZONE_SPEC: Omit<HostingerResolverSpec, "productId"> = {
+	addressOf: ({ name }) => name,
 	async read(context) {
 		const label = `hostinger read dns zone ${context.name}`;
 		const response = await send(context, {
@@ -853,6 +912,7 @@ const DNS_ZONE_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 		});
 		if (isNotFound(response)) return undefined;
 		const records = expectList(response, label);
+		refuseForeign(context, () => claimZone(context));
 		return outcome(
 			settledAction(context),
 			context.name,
@@ -875,6 +935,7 @@ const DNS_ZONE_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 			);
 		}
 		const observed = expectList(response, label);
+		const owned = claimZone(context);
 		if (
 			stableJson(parseJsonObject(JSON.stringify({ items: observed }))) ===
 			stableJson(parseJsonObject(JSON.stringify({ items: wanted })))
@@ -892,6 +953,7 @@ const DNS_ZONE_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 		expectRecord(
 			await send(context, {
 				method: "PUT",
+				authority: owned,
 				path: zonePath(context),
 				json: { overwrite: true, zone: wanted },
 			}),
@@ -909,9 +971,16 @@ const DNS_ZONE_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 		// Hostinger has no "delete this zone" — a domain you own always has one —
 		// so removal resets it to the provider default, and that is what the
 		// diagnostic on the reconcile path would have said if it could.
+		const observed = await send(context, {
+			method: "GET",
+			path: zonePath(context),
+		});
+		if (isNotFound(observed)) return;
+		expectList(observed, `hostinger read dns zone ${context.name}`);
 		const label = `hostinger reset dns zone ${context.name}`;
 		const response = await send(context, {
 			method: "DELETE",
+			authority: claimZone(context),
 			path: zonePath(context),
 		});
 		if (isNotFound(response)) return;
@@ -970,6 +1039,15 @@ async function findWebsite(
 	return matches[0];
 }
 
+function claimWebsite(context: HostingerResolverContext): OwnedResource {
+	const domain = websiteDomain(context);
+	return claimRecorded(context, {
+		label: "Website",
+		name: domain,
+		physicalId: domain,
+	});
+}
+
 function websiteOutputs(observed: JsonObject): JsonObject {
 	const username = optionalString(observed, "username");
 	const vhostType = optionalString(observed, "vhost_type");
@@ -1015,16 +1093,17 @@ function websiteSpec(
 			? HOSTINGER_STATIC_SITE_PRODUCT_ID
 			: HOSTINGER_WEB_HOSTING_PRODUCT_ID;
 	return {
+		addressOf: websiteDomain,
 		async read(context) {
 			const observed = await findWebsite(context);
-			return observed === undefined
-				? undefined
-				: outcome(
-						settledAction(context),
-						websiteDomain(context),
-						websiteOutputs(observed),
-						websiteDiagnostics(observed),
-					);
+			if (observed === undefined) return undefined;
+			refuseForeign(context, () => claimWebsite(context));
+			return outcome(
+				settledAction(context),
+				websiteDomain(context),
+				websiteOutputs(observed),
+				websiteDiagnostics(observed),
+			);
 		},
 		async reconcile(context) {
 			refuseInlineSecrets(context, productId);
@@ -1033,7 +1112,7 @@ function websiteSpec(
 			if (observed !== undefined) {
 				return outcome(
 					settledAction(context),
-					domain,
+					claimWebsite(context).physicalId,
 					websiteOutputs(observed),
 					websiteDiagnostics(observed),
 				);
@@ -1048,6 +1127,7 @@ function websiteSpec(
 			expectRecord(
 				await send(context, {
 					method: "POST",
+					authority: "create",
 					path: WEBSITES_PATH,
 					json: {
 						domain,
@@ -1071,7 +1151,7 @@ function websiteSpec(
 			if (created === undefined) {
 				throw new ResolverError(
 					"RESOLVER_PROVIDER_REJECTED",
-					`${label}: Hostinger accepted the create but the site is not listed afterwards. Reporting success here would record a resource that may not exist; re-running reconcile is safe and will either find it or create it once`,
+					`${label}: Hostinger accepted the create but the site is not listed afterwards. Reporting success here would record a resource that may not exist; if it appears later, HoBo has no record of creating it and will refuse it`,
 					productId,
 				);
 			}
@@ -1092,6 +1172,7 @@ function websiteSpec(
 			const label = `hostinger delete website ${domain}`;
 			const response = await send(context, {
 				method: "DELETE",
+				authority: claimWebsite(context),
 				path: `${WEBSITES_PATH}/${encodeURIComponent(domain)}`,
 			});
 			if (isNotFound(response)) return;
@@ -1213,17 +1294,30 @@ async function databasePassword(
 	return material;
 }
 
+function databaseId(context: HostingerResolverContext): string {
+	return `${encodeURIComponent(hostingAccount(context))}/${context.name}`;
+}
+
+function claimDatabase(context: HostingerResolverContext): OwnedResource {
+	return claimRecorded(context, {
+		label: "MySQL database",
+		name: context.name,
+		physicalId: databaseId(context),
+	});
+}
+
 const MYSQL_SPEC: Omit<HostingerResolverSpec, "productId"> = {
+	addressOf: databaseId,
 	async read(context) {
 		const observed = await findDatabase(context);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					context.name,
-					databaseOutputs(observed),
-					[],
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () => claimDatabase(context));
+		return outcome(
+			settledAction(context),
+			databaseId(context),
+			databaseOutputs(observed),
+			[],
+		);
 	},
 	async reconcile(context) {
 		const productId = HOSTINGER_MYSQL_PRODUCT_ID;
@@ -1236,7 +1330,7 @@ const MYSQL_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 			// somebody's tables.
 			return outcome(
 				settledAction(context),
-				context.name,
+				claimDatabase(context).physicalId,
 				databaseOutputs(observed),
 				[],
 			);
@@ -1261,6 +1355,7 @@ const MYSQL_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 		expectRecord(
 			await send(context, {
 				method: "POST",
+				authority: "create",
 				path: databasesPath(context),
 				json: {
 					name: context.name,
@@ -1277,11 +1372,11 @@ const MYSQL_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 		if (created === undefined) {
 			throw new ResolverError(
 				"RESOLVER_PROVIDER_REJECTED",
-				`${label}: Hostinger accepted the create but the database is not listed afterwards. Reporting success here would record a resource that may not exist; re-running reconcile is safe and will either find it or create it once`,
+				`${label}: Hostinger accepted the create but the database is not listed afterwards. Reporting success here would record a resource that may not exist; if it appears later, HoBo has no record of creating it and will refuse it`,
 				productId,
 			);
 		}
-		return outcome("create", context.name, databaseOutputs(created), [
+		return outcome("create", databaseId(context), databaseOutputs(created), [
 			"the user password came from the injected resolveDatabasePassword and is not in desired, in an output, or in this diagnostic; rotate it through Hostinger's change-password endpoint, not by re-running this resolver",
 			"the endpoint output is a locator, not a DSN: a connection string would carry the password, and outputs are recorded alongside desired",
 		]);
@@ -1292,6 +1387,7 @@ const MYSQL_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 		const label = `hostinger delete database ${context.name}`;
 		const response = await send(context, {
 			method: "DELETE",
+			authority: claimDatabase(context),
 			path: `${databasesPath(context)}/${encodeURIComponent(context.name)}`,
 		});
 		if (isNotFound(response)) return;
@@ -1306,9 +1402,28 @@ const MYSQL_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 /** Per-product behaviour; the wrapper owns credentials, naming, and refusals. */
 interface HostingerResolverSpec {
 	readonly productId: string;
+	addressOf?(context: HostingerResolverContext): string;
 	reconcile(context: HostingerResolverContext): Promise<ResolveOutcome>;
 	read(context: HostingerResolverContext): Promise<ResolveOutcome | undefined>;
 	remove(context: HostingerResolverContext): Promise<void>;
+}
+
+function refuseMovedResource(
+	context: HostingerResolverContext,
+	requested: string | undefined,
+): void {
+	const { knownPhysicalId: recorded, request } = context;
+	if (
+		recorded === undefined ||
+		requested === undefined ||
+		recorded === requested
+	)
+		return;
+	throw new ResolverError(
+		"RESOLVER_PRODUCT_UNSUPPORTED",
+		`${request.ref.productId}: this deployment recorded ${JSON.stringify(recorded)}, but the request addresses ${JSON.stringify(requested)}, which is another resource. HoBo does not move one and did not change or delete either. Set the name or domain, and desired.hostingAccount for a database, back to the recorded value, or delete the recorded one first and deploy the new one without its recorded id`,
+		request.ref.productId,
+	);
 }
 
 function createResolver(
@@ -1334,25 +1449,7 @@ function createResolver(
 			);
 		}
 		const token = await resolveToken(request, options.resolveCredential);
-		const physicalId = knownPhysicalId(request);
-		if (
-			physicalId !== undefined &&
-			spec.productId !== HOSTINGER_VPS_PRODUCT_ID
-		) {
-			const desired = parseJsonObject(JSON.stringify(request.desired));
-			const address =
-				spec.productId === HOSTINGER_WEB_HOSTING_PRODUCT_ID ||
-				spec.productId === HOSTINGER_STATIC_SITE_PRODUCT_ID
-					? (optionalString(desired, "domain") ??
-						resourceName(request, spec.productId))
-					: resourceName(request, spec.productId);
-			if (address !== physicalId)
-				throw new ResolverError(
-					"RESOLVER_PRODUCT_UNSUPPORTED",
-					"the pinned physical resource identity differs from the requested address",
-				);
-		}
-		return {
+		const context: HostingerResolverContext = {
 			request,
 			transport,
 			token,
@@ -1364,6 +1461,8 @@ function createResolver(
 					? options.resolveDatabasePassword
 					: undefined,
 		};
+		refuseMovedResource(context, spec.addressOf?.(context));
+		return context;
 	}
 
 	return {
@@ -1458,9 +1557,8 @@ export function hostingerResolvers(
 }
 
 /** The same resolvers, behind core's product-id lookup. */
-export function hostingerResolverRegistry(options: HostingerResolverOptions): {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
-} {
+export function hostingerResolverRegistry(
+	options: HostingerResolverOptions,
+): ReturnType<typeof createResolverRegistry> {
 	return createResolverRegistry(hostingerResolvers(options));
 }

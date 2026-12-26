@@ -71,16 +71,20 @@
 
 import { type AwsCredentials, signAwsRequest } from "@hobo/aws-sigv4";
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
 	type HttpTransport,
+	type MutationAuthority,
+	type OwnedResource,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
 	type ResolverAction,
 	ResolverError,
 	type ResourceResolver,
+	resourceOwnerMark,
 	type SlotBinding,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import {
@@ -197,7 +201,15 @@ export const DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID = productIdOf(
 	"kubernetesCluster",
 );
 
-/** Every product this module resolves, id-sorted for a deterministic registry. */
+export const DIGITALOCEAN_VPC_PRODUCT_ID = "digitalocean.vpc/v1";
+export const DIGITALOCEAN_FIREWALL_PRODUCT_ID = "digitalocean.firewall/v1";
+
+export const DIGITALOCEAN_NETWORK_PRODUCT_IDS: readonly string[] =
+	Object.freeze([
+		DIGITALOCEAN_FIREWALL_PRODUCT_ID,
+		DIGITALOCEAN_VPC_PRODUCT_ID,
+	]);
+
 export const DIGITALOCEAN_RESOLVED_PRODUCT_IDS: readonly string[] =
 	Object.freeze(
 		[
@@ -280,7 +292,7 @@ export interface SpacesKeyPair {
 export const DEFAULT_MAX_LIST_PAGES = 20;
 
 /** Records per page requested from a collection endpoint. */
-const PAGE_SIZE = 200;
+export const PAGE_SIZE = 200;
 
 /**
  * A credential locator, using the same grammar core's `parseResolveRequest`
@@ -323,7 +335,7 @@ export function redactDigitalOceanText(text: string, limit = 400): string {
 // Small shared parsers
 // ---------------------------------------------------------------------------
 
-function optionalString(
+export function optionalString(
 	record: JsonObject | undefined,
 	key: string,
 ): string | undefined {
@@ -332,7 +344,7 @@ function optionalString(
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
-function optionalBoolean(
+export function optionalBoolean(
 	record: JsonObject | undefined,
 	key: string,
 ): boolean | undefined {
@@ -341,7 +353,7 @@ function optionalBoolean(
 	return isJsonBoolean(value) ? value : undefined;
 }
 
-function optionalInteger(
+export function optionalInteger(
 	record: JsonObject | undefined,
 	key: string,
 ): number | undefined {
@@ -350,18 +362,29 @@ function optionalInteger(
 	return isJsonNumber(value) && Number.isSafeInteger(value) ? value : undefined;
 }
 
-function requestedMarker(
+function requestedArtifactDigest(
 	context: DigitalOceanResolverContext,
-	key: "artifactDigest" | "ownershipRef",
 ): string | undefined {
-	const value = context.desired[key];
+	const value = context.desired.artifactDigest;
 	if (value === undefined) return undefined;
-	if (!isJsonString(value) || !/^sha256:[a-f0-9]{64}$/u.test(value))
+	if (!isJsonString(value) || !SHA256_REFERENCE.test(value))
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
-			`desired.${key} must be a canonical sha256 reference`,
+			"desired.artifactDigest must be a canonical sha256 reference",
 		);
 	return value;
+}
+
+const SHA256_REFERENCE = /^sha256:[a-f0-9]{64}$/u;
+const ARTIFACT_TAG_PREFIX = "hobo-artifact:";
+const OWNER_TAG_PREFIX = "hobo-owner:";
+const ARTIFACT_ENV = "HOBO_ARTIFACT_DIGEST";
+const OWNER_ENV = "HOBO_OWNERSHIP_REF";
+const OWNER_ANNOTATION = "hobo-owner";
+
+function ownerTags(context: DigitalOceanResolverContext): string[] {
+	const { owner } = context.request;
+	return owner === undefined ? [] : [`${OWNER_TAG_PREFIX}${owner}`];
 }
 
 function markerTags(context: DigitalOceanResolverContext): string[] {
@@ -371,104 +394,153 @@ function markerTags(context: DigitalOceanResolverContext): string[] {
 			"RESOLVER_PRODUCT_UNSUPPORTED",
 			"desired.tags must contain strings",
 		);
-	const result = tags.filter(isJsonString);
-	for (const [key, prefix] of [
-		["artifactDigest", "hobo-artifact:"],
-		["ownershipRef", "hobo-owner:"],
-	] as const) {
-		const value = requestedMarker(context, key);
-		if (value !== undefined) {
-			if (result.some((tag) => tag.startsWith(prefix)))
-				throw new ResolverError(
-					"RESOLVER_PRODUCT_UNSUPPORTED",
-					"reserved hosting marker tags must be supplied through their dedicated fields",
-				);
-			result.push(`${prefix}${value}`);
-		}
+	const authored = tags.filter(isJsonString);
+	const artifact = requestedArtifactDigest(context);
+	const markers = [
+		...(artifact === undefined ? [] : [`${ARTIFACT_TAG_PREFIX}${artifact}`]),
+		...ownerTags(context),
+	];
+	for (const marker of markers) {
+		const prefix = marker.slice(0, marker.indexOf(":") + 1);
+		if (authored.some((tag) => tag.startsWith(prefix)))
+			throw new ResolverError(
+				"RESOLVER_PRODUCT_UNSUPPORTED",
+				`the ${JSON.stringify(prefix)} tag is written by HoBo and cannot be set in desired.tags`,
+			);
 	}
-	return result.sort(compareCodeUnits);
+	return [...authored, ...markers].sort(compareCodeUnits);
 }
 
-function observedTagMarkers(record: JsonObject): JsonObject {
+function observedArtifactTag(record: JsonObject): JsonObject {
 	const tags = Array.isArray(record.tags)
 		? record.tags.filter(isJsonString)
 		: [];
-	const markers: JsonObject = {};
-	for (const [key, prefix] of [
-		["artifactDigest", "hobo-artifact:"],
-		["ownershipRef", "hobo-owner:"],
-	] as const) {
-		const matches = tags.filter((tag) => tag.startsWith(prefix));
-		if (matches.length > 1)
-			throw new ResolverError(
-				"RESOLVER_OUTPUT_UNPARSEABLE",
-				"provider returned ambiguous hosting marker tags",
-			);
-		const value = matches[0]?.slice(prefix.length);
-		if (value !== undefined) {
-			if (!/^sha256:[a-f0-9]{64}$/u.test(value))
-				throw new ResolverError(
-					"RESOLVER_OUTPUT_UNPARSEABLE",
-					"provider returned an invalid hosting marker tag",
-				);
-			Object.assign(markers, { [key]: value });
-		}
-	}
-	return markers;
+	const matches = tags.filter((tag) => tag.startsWith(ARTIFACT_TAG_PREFIX));
+	if (matches.length > 1)
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"provider returned ambiguous hosting marker tags",
+		);
+	const artifactDigest = matches[0]?.slice(ARTIFACT_TAG_PREFIX.length);
+	if (artifactDigest === undefined) return {};
+	if (!SHA256_REFERENCE.test(artifactDigest))
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"provider returned an invalid hosting marker tag",
+		);
+	return { artifactDigest };
 }
 
-function markerEnvs(
-	context: DigitalOceanResolverContext,
-	raw: JsonValue | undefined,
-): JsonObject[] {
-	const envs = Array.isArray(raw) ? raw.filter(isJsonObject) : [];
-	const result = [...envs];
-	for (const [key, name] of [
-		["artifactDigest", "HOBO_ARTIFACT_DIGEST"],
-		["ownershipRef", "HOBO_OWNERSHIP_REF"],
-	] as const) {
-		const value = requestedMarker(context, key);
-		if (value !== undefined) {
-			if (envs.some((env) => env.key === name))
-				throw new ResolverError(
-					"RESOLVER_PRODUCT_UNSUPPORTED",
-					"reserved hosting environment markers must be supplied through their dedicated fields",
-				);
-			result.push({ key: name, value, type: "GENERAL", scope: "RUN_TIME" });
-		}
-	}
-	return result;
+function withMarkerEnvs(
+	record: JsonObject,
+	markers: Readonly<Record<string, string | undefined>>,
+): JsonObject {
+	const authored = Array.isArray(record.envs)
+		? record.envs.filter(isJsonObject)
+		: [];
+	const added = Object.entries(markers).flatMap(([key, value]) =>
+		value === undefined
+			? []
+			: [{ key, value, type: "GENERAL", scope: "RUN_TIME" }],
+	);
+	if (added.length === 0) return record;
+	if (authored.some((entry) => added.some(({ key }) => key === entry.key)))
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			`the environment variables ${added.map(({ key }) => key).join(" and ")} are written by HoBo and cannot be set in the request`,
+		);
+	return { ...record, envs: [...authored, ...added] };
 }
 
-function observedEnvMarkers(record: JsonObject): JsonObject {
+function observedArtifactEnv(record: JsonObject): JsonObject {
 	const envs = Array.isArray(record.envs)
 		? record.envs.filter(isJsonObject)
 		: [];
-	const markers: JsonObject = {};
-	for (const [key, name] of [
-		["artifactDigest", "HOBO_ARTIFACT_DIGEST"],
-		["ownershipRef", "HOBO_OWNERSHIP_REF"],
-	] as const) {
-		const matches = envs.filter((env) => env.key === name);
-		if (matches.length > 1)
-			throw new ResolverError(
-				"RESOLVER_OUTPUT_UNPARSEABLE",
-				"provider returned ambiguous hosting environment markers",
-			);
-		const value = matches[0]?.value;
-		if (value !== undefined) {
-			if (!isJsonString(value) || !/^sha256:[a-f0-9]{64}$/u.test(value))
-				throw new ResolverError(
-					"RESOLVER_OUTPUT_UNPARSEABLE",
-					"provider returned invalid hosting environment markers",
-				);
-			Object.assign(markers, { [key]: value });
-		}
-	}
-	return markers;
+	const matches = envs.filter((entry) => entry.key === ARTIFACT_ENV);
+	if (matches.length > 1)
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"provider returned ambiguous hosting environment markers",
+		);
+	const artifactDigest = matches[0]?.value;
+	if (artifactDigest === undefined) return {};
+	if (!isJsonString(artifactDigest) || !SHA256_REFERENCE.test(artifactDigest))
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"provider returned invalid hosting environment markers",
+		);
+	return { artifactDigest };
 }
 
-function nestedRecord(record: JsonObject | undefined, key: string): JsonObject {
+function keyedMark(
+	record: JsonObject,
+	listKey: "envs" | "annotations",
+	name: string,
+): string | undefined {
+	const items = answeredList(record, listKey).filter(isJsonObject);
+	return soleMark(
+		items
+			.filter((item) => item.key === name)
+			.map(({ value }) =>
+				isJsonString(value) ? value : JSON.stringify(value),
+			),
+	);
+}
+
+function tagMark(record: JsonObject): string | undefined {
+	return soleMark(
+		answeredList(record, "tags")
+			.filter(isJsonString)
+			.filter((tag) => tag.startsWith(OWNER_TAG_PREFIX))
+			.map((tag) => tag.slice(OWNER_TAG_PREFIX.length)),
+	);
+}
+
+function soleMark(marks: readonly string[]): string | undefined {
+	return marks.length === 0 ? undefined : marks.join(", ");
+}
+
+function answeredList(
+	record: JsonObject,
+	key: string,
+): readonly (JsonValue | undefined)[] {
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
+	if (value === undefined || value === null) return [];
+	if (Array.isArray(value)) return value;
+	throw new ResolverError(
+		"RESOLVER_OUTPUT_UNPARSEABLE",
+		`DigitalOcean answered ${JSON.stringify(key)} with something other than a list, so who owns the resource cannot be read`,
+	);
+}
+
+function claimTagged(
+	context: DigitalOceanResolverContext,
+	label: string,
+	record: JsonObject,
+): OwnedResource {
+	return claimOwnership(context.request, {
+		label,
+		name: optionalString(record, "name") ?? context.name,
+		physicalId: identityOf(record, `digitalocean read ${context.name}`),
+		evidence: {
+			kind: "mark",
+			field: `${JSON.stringify(OWNER_TAG_PREFIX)} tag value`,
+			value: tagMark(record),
+		},
+	});
+}
+
+function refuseForeign(
+	context: DigitalOceanResolverContext,
+	claim: () => OwnedResource,
+): void {
+	if (context.request.owner !== undefined) claim();
+}
+
+export function nestedRecord(
+	record: JsonObject | undefined,
+	key: string,
+): JsonObject {
 	if (record === undefined) return {};
 	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonObject(value) ? value : {};
@@ -479,7 +551,7 @@ function desiredOf(request: ResolveRequest): JsonObject {
 }
 
 /** DigitalOcean ids are numbers on Droplets and UUID strings elsewhere. */
-function identityOf(record: JsonObject, label: string): string {
+export function identityOf(record: JsonObject, label: string): string {
 	const value = record.id;
 	if (isJsonString(value) && value.trim().length > 0) return value;
 	if (isJsonNumber(value) && Number.isSafeInteger(value)) {
@@ -495,11 +567,18 @@ function identityOf(record: JsonObject, label: string): string {
 // The wire
 // ---------------------------------------------------------------------------
 
-interface DigitalOceanCall {
-	readonly method: TransportMethod;
+interface DigitalOceanRequest {
 	/** Host-relative, with every dynamic segment already encoded. */
 	readonly path: string;
 	readonly json?: unknown;
+}
+
+export type DigitalOceanCall = DigitalOceanRequest & AuthorizedCall;
+
+function forwardedAuthority(call: AuthorizedCall): {
+	readonly authority?: MutationAuthority;
+} {
+	return call.authority === undefined ? {} : { authority: call.authority };
 }
 
 /**
@@ -508,14 +587,15 @@ interface DigitalOceanCall {
  * legal-TypeScript security defect, and the token is in the header of every one
  * of these requests.
  */
-async function send(
-	context: DigitalOceanResolverContext,
+export async function send(
+	context: Pick<DigitalOceanResolverContext, "transport" | "token">,
 	call: DigitalOceanCall,
 ): Promise<TransportResponse> {
 	const body = call.json === undefined ? undefined : JSON.stringify(call.json);
 	const guarded = guardedDigitalOceanTransport(context.transport);
 	return guarded({
 		method: call.method,
+		...forwardedAuthority(call),
 		url: digitaloceanApiUrl(call.path),
 		headers: {
 			accept: "application/json",
@@ -597,7 +677,10 @@ function providerRejection(
 }
 
 /** A successful response as a record; any 4xx/5xx is a typed refusal. */
-function expectOk(response: TransportResponse, label: string): JsonObject {
+export function expectOk(
+	response: TransportResponse,
+	label: string,
+): JsonObject {
 	if (response.status >= 400) throw providerRejection(response, label);
 	return parseJsonRecord(response, label);
 }
@@ -607,7 +690,7 @@ function expectOk(response: TransportResponse, label: string): JsonObject {
 // ---------------------------------------------------------------------------
 
 /** Everything a resolver body needs, with the credential already resolved. */
-interface DigitalOceanResolverContext {
+export interface DigitalOceanResolverContext {
 	readonly request: ResolveRequest;
 	readonly transport: HttpTransport;
 	readonly token: string;
@@ -638,17 +721,26 @@ function outcome(
 	});
 }
 
-/**
- * Existing resource, no delta: `noop` when the caller already named it, `adopt`
- * when the resolver found something the request did not know about. The
- * distinction is the audit record — adopting an unmanaged resource is a fact an
- * operator should see, not something folded into "nothing happened".
- */
+function refuseMovedResource(
+	context: DigitalOceanResolverContext,
+	label: string,
+	requested: string,
+	fields: string,
+): void {
+	const { knownPhysicalId: recorded } = context;
+	if (recorded === undefined || recorded === requested) return;
+	throw new ResolverError(
+		"RESOLVER_PRODUCT_UNSUPPORTED",
+		`this deployment recorded ${label} ${JSON.stringify(recorded)}, but the request addresses ${JSON.stringify(requested)}, which is another ${label}. HoBo does not move one and did not change or delete either. Set ${fields} back to the recorded value, or delete the recorded one first and deploy the new one without its recorded id`,
+		context.request.ref.productId,
+	);
+}
+
 function settledAction(context: DigitalOceanResolverContext): ResolverAction {
 	return context.knownPhysicalId === undefined ? "adopt" : "noop";
 }
 
-function assertListPages(pages: number | undefined): number {
+export function assertListPages(pages: number | undefined): number {
 	if (pages === undefined) return DEFAULT_MAX_LIST_PAGES;
 	if (!Number.isSafeInteger(pages) || pages < 1 || pages > 500) {
 		throw new ResolverError(
@@ -666,8 +758,8 @@ function assertListPages(pages: number | undefined): number {
  * and a host that hands back nothing is missing, never "carry on
  * unauthenticated", which would surface at DigitalOcean as a confusing 401.
  */
-async function resolveToken(
-	request: ResolveRequest,
+export async function resolveToken(
+	request: Pick<ResolveRequest, "credentialRef">,
 	resolve: (ref: string) => Promise<string>,
 ): Promise<string> {
 	const ref = request.credentialRef;
@@ -797,13 +889,20 @@ function knownPhysicalId(request: ResolveRequest): string | undefined {
  * created in `nyc3` because nobody said otherwise is a residency incident, not
  * a convenience.
  */
+function desiredRegion(
+	context: DigitalOceanResolverContext,
+): string | undefined {
+	return (
+		optionalString(context.desired, "region") ??
+		optionalString(context.desired, "location")
+	);
+}
+
 function requiredRegion(
 	context: DigitalOceanResolverContext,
 	productId: string,
 ): string {
-	const region =
-		optionalString(context.desired, "region") ??
-		optionalString(context.desired, "location");
+	const region = desiredRegion(context);
 	if (region === undefined) {
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
@@ -1029,14 +1128,16 @@ function databaseSpec(
 	return {
 		async read(context) {
 			const observed = await findByName(context, DATABASE_COLLECTION);
-			return observed === undefined
-				? undefined
-				: outcome(
-						settledAction(context),
-						identityOf(observed, `digitalocean read database ${context.name}`),
-						databaseOutputs(observed),
-						databaseDiagnostics(context, observed, productId),
-					);
+			if (observed === undefined) return undefined;
+			refuseForeign(context, () =>
+				claimTagged(context, "Managed database", observed),
+			);
+			return outcome(
+				settledAction(context),
+				identityOf(observed, `digitalocean read database ${context.name}`),
+				databaseOutputs(observed),
+				databaseDiagnostics(context, observed, productId),
+			);
 		},
 		async reconcile(context) {
 			const observed = await findByName(context, DATABASE_COLLECTION);
@@ -1045,6 +1146,7 @@ function databaseSpec(
 				const created = expectOk(
 					await send(context, {
 						method: "POST",
+						authority: "create",
 						path: DATABASE_COLLECTION.path,
 						json: {
 							name: context.name,
@@ -1057,6 +1159,7 @@ function databaseSpec(
 								"db-s-1vcpu-1gb",
 							),
 							num_nodes: optionalInteger(context.desired, "nodeCount") ?? 1,
+							tags: ownerTags(context),
 							...(optionalString(context.desired, "version") !== undefined
 								? { version: optionalString(context.desired, "version") }
 								: undefined),
@@ -1089,10 +1192,8 @@ function databaseSpec(
 					databaseDiagnostics(context, database, productId),
 				);
 			}
-			const id = identityOf(
-				observed,
-				`digitalocean read database ${context.name}`,
-			);
+			const owned = claimTagged(context, "Managed database", observed);
+			const id = owned.physicalId;
 			const wantedSize = optionalString(context.desired, "size");
 			const wantedNodes = optionalInteger(context.desired, "nodeCount");
 			const currentSize = optionalString(observed, "size");
@@ -1112,6 +1213,7 @@ function databaseSpec(
 			expectOk(
 				await send(context, {
 					method: "PUT",
+					authority: owned,
 					path: `${DATABASE_COLLECTION.path}/${encodeURIComponent(id)}/resize`,
 					json: {
 						size: wantedSize ?? currentSize,
@@ -1138,6 +1240,7 @@ function databaseSpec(
 			const id = identityOf(observed, label);
 			const response = await send(context, {
 				method: "DELETE",
+				authority: claimTagged(context, "Managed database", observed),
 				path: `${DATABASE_COLLECTION.path}/${encodeURIComponent(id)}`,
 			});
 			if (isNotFound(response)) return;
@@ -1157,6 +1260,14 @@ const DROPLET_COLLECTION: Collection = Object.freeze({
 	nameOf: (record: JsonObject) => optionalString(record, "name"),
 });
 
+function dropletImage(record: JsonObject): string | undefined {
+	const image = nestedRecord(record, "image");
+	const id = optionalInteger(image, "id");
+	return (
+		optionalString(image, "slug") ?? (id === undefined ? undefined : String(id))
+	);
+}
+
 function dropletOutputs(record: JsonObject) {
 	const networks = nestedRecord(record, "networks");
 	const v4 = Array.isArray(networks.v4) ? networks.v4 : [];
@@ -1168,7 +1279,15 @@ function dropletOutputs(record: JsonObject) {
 		.find((entry) => optionalString(entry, "type") === "private");
 	const region = nestedRecord(record, "region");
 	return {
-		...observedTagMarkers(record),
+		...observedArtifactTag(record),
+		vcpus: optionalInteger(record, "vcpus"),
+		memoryMb: optionalInteger(record, "memory"),
+		diskGb: optionalInteger(record, "disk"),
+		image: dropletImage(record),
+		vpcUuid: optionalString(record, "vpc_uuid"),
+		tags: Array.isArray(record.tags)
+			? record.tags.filter(isJsonString).sort(compareCodeUnits)
+			: undefined,
 		ready: optionalString(record, "status") === "active",
 		operationConfirmed: optionalString(record, "status") === "active",
 		...(optionalString(record, "name") !== undefined
@@ -1205,7 +1324,7 @@ function dropletDiagnostics(
 			`droplet is ${status}, not active: DigitalOcean provisions asynchronously and this resolver does not poll, so the create is accepted, not confirmed`,
 		);
 	}
-	const wantedRegion = optionalString(context.desired, "region");
+	const wantedRegion = desiredRegion(context);
 	const actualRegion = optionalString(nestedRecord(record, "region"), "slug");
 	if (
 		wantedRegion !== undefined &&
@@ -1227,20 +1346,52 @@ function dropletDiagnostics(
 			`droplet is size ${actualSize} but the request asks for ${wantedSize}; resizing a droplet requires a power-off, which this resolver will not do to a running machine on its own — action left for a human`,
 		);
 	}
+	const wantedImage = optionalString(context.desired, "image");
+	const actualImage = dropletImage(record);
+	const imageId = optionalInteger(nestedRecord(record, "image"), "id");
+	if (
+		wantedImage !== undefined &&
+		actualImage !== undefined &&
+		wantedImage !== actualImage &&
+		wantedImage !== String(imageId)
+	) {
+		diagnostics.push(
+			`droplet runs image ${actualImage} but the request asks for ${wantedImage}; rebuilding a droplet destroys its disk, so the drift is reported for a human`,
+		);
+	}
+	const wantedVpc = optionalString(context.desired, "vpcUuid");
+	const actualVpc = optionalString(record, "vpc_uuid");
+	if (
+		wantedVpc !== undefined &&
+		actualVpc !== undefined &&
+		wantedVpc !== actualVpc
+	) {
+		diagnostics.push(
+			`droplet is in network ${actualVpc} but the request asks for ${wantedVpc}; this resolver never moves a droplet between networks, so the drift is reported for a human`,
+		);
+	}
+	const { tags: wantedTags } = context.desired;
+	const actualTags = Array.isArray(record.tags) ? record.tags : [];
+	for (const tag of Array.isArray(wantedTags) ? wantedTags : []) {
+		if (!actualTags.includes(tag))
+			diagnostics.push(
+				`droplet does not carry the requested tag ${String(tag)}, so a firewall that targets the tag does not cover it`,
+			);
+	}
 	return diagnostics;
 }
 
 const DROPLET_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findByName(context, DROPLET_COLLECTION);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					identityOf(observed, `digitalocean read droplet ${context.name}`),
-					dropletOutputs(observed),
-					dropletDiagnostics(context, observed),
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () => claimTagged(context, "Droplet", observed));
+		return outcome(
+			settledAction(context),
+			identityOf(observed, `digitalocean read droplet ${context.name}`),
+			dropletOutputs(observed),
+			dropletDiagnostics(context, observed),
+		);
 	},
 	async reconcile(context) {
 		const observed = await findByName(context, DROPLET_COLLECTION);
@@ -1251,7 +1402,7 @@ const DROPLET_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 			// mean taking a running machine down without being asked.
 			return outcome(
 				settledAction(context),
-				identityOf(observed, `digitalocean read droplet ${context.name}`),
+				claimTagged(context, "Droplet", observed).physicalId,
 				dropletOutputs(observed),
 				dropletDiagnostics(context, observed),
 			);
@@ -1261,6 +1412,7 @@ const DROPLET_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 		const created = expectOk(
 			await send(context, {
 				method: "POST",
+				authority: "create",
 				path: DROPLET_COLLECTION.path,
 				json: {
 					name: context.name,
@@ -1307,6 +1459,7 @@ const DROPLET_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 		const id = identityOf(observed, label);
 		const response = await send(context, {
 			method: "DELETE",
+			authority: claimTagged(context, "Droplet", observed),
 			path: `${DROPLET_COLLECTION.path}/${encodeURIComponent(id)}`,
 		});
 		if (isNotFound(response)) return;
@@ -1399,20 +1552,32 @@ function loadBalancerBody(context: DigitalOceanResolverContext) {
 	};
 }
 
+function claimLoadBalancer(
+	context: DigitalOceanResolverContext,
+	record: JsonObject,
+): OwnedResource {
+	return claimOwnership(context.request, {
+		label: "Load balancer",
+		name: optionalString(record, "name") ?? context.name,
+		physicalId: identityOf(
+			record,
+			`digitalocean read load balancer ${context.name}`,
+		),
+		evidence: { kind: "recorded-id" },
+	});
+}
+
 const LOAD_BALANCER_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findByName(context, LOAD_BALANCER_COLLECTION);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					identityOf(
-						observed,
-						`digitalocean read load balancer ${context.name}`,
-					),
-					loadBalancerOutputs(observed),
-					loadBalancerDiagnostics(observed),
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () => claimLoadBalancer(context, observed));
+		return outcome(
+			settledAction(context),
+			identityOf(observed, `digitalocean read load balancer ${context.name}`),
+			loadBalancerOutputs(observed),
+			loadBalancerDiagnostics(observed),
+		);
 	},
 	async reconcile(context) {
 		const observed = await findByName(context, LOAD_BALANCER_COLLECTION);
@@ -1421,6 +1586,7 @@ const LOAD_BALANCER_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 			const created = expectOk(
 				await send(context, {
 					method: "POST",
+					authority: "create",
 					path: LOAD_BALANCER_COLLECTION.path,
 					json: loadBalancerBody(context),
 				}),
@@ -1434,10 +1600,8 @@ const LOAD_BALANCER_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 				loadBalancerDiagnostics(record),
 			);
 		}
-		const id = identityOf(
-			observed,
-			`digitalocean read load balancer ${context.name}`,
-		);
+		const owned = claimLoadBalancer(context, observed);
+		const id = owned.physicalId;
 		const wantedAlgorithm = optionalString(context.desired, "algorithm");
 		const wantedRedirect = optionalBoolean(
 			context.desired,
@@ -1464,6 +1628,7 @@ const LOAD_BALANCER_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 		const updated = expectOk(
 			await send(context, {
 				method: "PUT",
+				authority: owned,
 				path: `${LOAD_BALANCER_COLLECTION.path}/${encodeURIComponent(id)}`,
 				json: loadBalancerBody(context),
 			}),
@@ -1484,6 +1649,7 @@ const LOAD_BALANCER_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 		const id = identityOf(observed, label);
 		const response = await send(context, {
 			method: "DELETE",
+			authority: claimLoadBalancer(context, observed),
 			path: `${LOAD_BALANCER_COLLECTION.path}/${encodeURIComponent(id)}`,
 		});
 		if (isNotFound(response)) return;
@@ -1513,7 +1679,7 @@ function appOutputs(record: JsonObject) {
 		"phase",
 	);
 	return {
-		...observedEnvMarkers(
+		...observedArtifactEnv(
 			nestedRecord(nestedRecord(record, "active_deployment"), "spec"),
 		),
 		ready:
@@ -1563,7 +1729,11 @@ function appDiagnostics(record: JsonObject): readonly string[] {
  * next reconcile. The one field this resolver owns is `name`, because the name
  * is what makes the lookup convergent.
  */
-function appSpec(context: DigitalOceanResolverContext, productId: string) {
+function appSpec(
+	context: DigitalOceanResolverContext,
+	productId: string,
+	owner: string | undefined,
+) {
 	const spec = context.desired.spec;
 	if (!isJsonObject(spec)) {
 		throw new ResolverError(
@@ -1571,10 +1741,48 @@ function appSpec(context: DigitalOceanResolverContext, productId: string) {
 			`${productId}: the request carries no desired.spec. An App Platform app is defined by its spec (services, static sites, env var references, ingress); this resolver forwards the spec you authored and owns only its name, because inventing a spec would deploy something nobody wrote`,
 		);
 	}
-	const envs = markerEnvs(context, spec.envs);
-	return envs.length === 0
-		? { ...spec, name: context.name }
-		: { ...spec, name: context.name, envs };
+	refuseAuthoredOwnerMarks(spec, productId);
+	return withMarkerEnvs(
+		{ ...spec, name: context.name },
+		{
+			[ARTIFACT_ENV]: requestedArtifactDigest(context),
+			[OWNER_ENV]: owner,
+		},
+	);
+}
+
+function refuseAuthoredOwnerMarks(spec: JsonObject, productId: string): void {
+	for (const kind of APP_COMPONENT_KINDS)
+		for (const { name, envs } of componentsOf(spec, kind)) {
+			if (!Array.isArray(envs)) continue;
+			if (!envs.filter(isJsonObject).some(({ key }) => key === OWNER_ENV))
+				continue;
+			throw new ResolverError(
+				"RESOLVER_PRODUCT_UNSUPPORTED",
+				`${productId}: the ${OWNER_ENV} environment variable is written by HoBo and cannot be set on ${componentNoun(kind)} ${JSON.stringify(name)} in desired.spec`,
+				productId,
+			);
+		}
+}
+
+function appOwnerMark(app: JsonObject): string | undefined {
+	return keyedMark(nestedRecord(app, "spec"), "envs", OWNER_ENV);
+}
+
+function claimApp(
+	context: DigitalOceanResolverContext,
+	app: JsonObject,
+): OwnedResource {
+	return claimOwnership(context.request, {
+		label: "App Platform app",
+		name: APP_COLLECTION.nameOf(app) ?? context.name,
+		physicalId: identityOf(app, `digitalocean read app ${context.name}`),
+		evidence: {
+			kind: "mark",
+			field: `${OWNER_ENV} app environment variable`,
+			value: appOwnerMark(app),
+		},
+	});
 }
 
 function appSpecEqual(left: JsonObject, right: JsonObject): boolean {
@@ -1602,25 +1810,26 @@ function appPlatformSpec(
 	return {
 		async read(context) {
 			const observed = await findByName(context, APP_COLLECTION);
-			return observed === undefined
-				? undefined
-				: outcome(
-						settledAction(context),
-						identityOf(observed, `digitalocean read app ${context.name}`),
-						appOutputs(observed),
-						appDiagnostics(observed),
-					);
+			if (observed === undefined) return undefined;
+			refuseForeign(context, () => claimApp(context, observed));
+			return outcome(
+				settledAction(context),
+				identityOf(observed, `digitalocean read app ${context.name}`),
+				appOutputs(observed),
+				appDiagnostics(observed),
+			);
 		},
 		async reconcile(context) {
-			const spec = appSpec(context, productId);
+			const requested = appSpec(context, productId, context.request.owner);
 			const observed = await findByName(context, APP_COLLECTION);
 			if (observed === undefined) {
 				const label = `digitalocean create app ${context.name}`;
 				const created = expectOk(
 					await send(context, {
 						method: "POST",
+						authority: "create",
 						path: APP_COLLECTION.path,
-						json: { spec },
+						json: { spec: requested },
 					}),
 					label,
 				);
@@ -1632,7 +1841,15 @@ function appPlatformSpec(
 					appDiagnostics(record),
 				);
 			}
-			const id = identityOf(observed, `digitalocean read app ${context.name}`);
+			const owned = claimApp(context, observed);
+			const id = owned.physicalId;
+			const spec = withAttachedComponents(
+				context,
+				context.request.owner === undefined
+					? appSpec(context, productId, appOwnerMark(observed))
+					: requested,
+				observed,
+			);
 			if (appSpecEqual(spec, nestedRecord(observed, "spec"))) {
 				return outcome(
 					settledAction(context),
@@ -1645,6 +1862,7 @@ function appPlatformSpec(
 			const updated = expectOk(
 				await send(context, {
 					method: "PUT",
+					authority: owned,
 					path: `${APP_COLLECTION.path}/${encodeURIComponent(id)}`,
 					json: { spec },
 				}),
@@ -1661,8 +1879,11 @@ function appPlatformSpec(
 			if (observed === undefined) return;
 			const label = `digitalocean delete app ${context.name}`;
 			const id = identityOf(observed, label);
+			const owned = claimApp(context, observed);
+			refuseForeignComponents(context, observed);
 			const response = await send(context, {
 				method: "DELETE",
+				authority: owned,
 				path: `${APP_COLLECTION.path}/${encodeURIComponent(id)}`,
 			});
 			if (isNotFound(response)) return;
@@ -1686,15 +1907,6 @@ function appPlatformSpec(
  *   GET    /api/v1/namespaces/{namespace}/actions/{name}?code=true
  *   PUT    /api/v1/namespaces/{namespace}/actions/{name}?overwrite=true
  *   DELETE /api/v1/namespaces/{namespace}/actions/{name}
- *
- * An earlier revision of this package concluded there was no convergent create
- * here, on the grounds that deploying a function is a non-deterministic source
- * upload. That describes `doctl serverless deploy`, which builds an archive
- * from a source tree — a build step in the CLI, not the API. The API takes an
- * action body, and `PUT ?overwrite=true` is create-or-replace: idempotent by
- * construction, which is the only property `reconcile` has to have. The wrong
- * layer was inspected, and the conclusion did not survive looking at the right
- * one.
  *
  * This resolver deploys an action that is *already built*. Producing the code
  * or the archive is a build concern and stays outside: `desired.action.exec`
@@ -1780,16 +1992,13 @@ async function functionsNamespace(
 async function sendFunctions(
 	context: DigitalOceanResolverContext,
 	ns: FunctionsNamespace,
-	call: {
-		readonly method: TransportMethod;
-		readonly path: string;
-		readonly json?: unknown;
-	},
+	call: DigitalOceanCall,
 ): Promise<TransportResponse> {
 	const body = call.json === undefined ? undefined : JSON.stringify(call.json);
 	const guarded = guardedFunctionsTransport(context.transport, ns.apiHost);
 	return guarded({
 		method: call.method,
+		...forwardedAuthority(call),
 		url: functionsUrl(ns.apiHost, call.path),
 		headers: {
 			accept: "application/json",
@@ -1826,7 +2035,10 @@ function actionPath(ns: FunctionsNamespace, name: string): string {
 }
 
 /** The action body the caller authored, with the name forced to ours. */
-function actionBody(context: DigitalOceanResolverContext): JsonObject {
+function actionBody(
+	context: DigitalOceanResolverContext,
+	owner: string | undefined,
+): JsonObject {
 	const action = context.desired.action;
 	if (!isJsonObject(action)) {
 		throw new ResolverError(
@@ -1842,7 +2054,25 @@ function actionBody(context: DigitalOceanResolverContext): JsonObject {
 			DIGITALOCEAN_FUNCTIONS_PRODUCT_ID,
 		);
 	}
-	return { ...action, name: context.name };
+	const authored = { ...action, name: context.name };
+	if (owner === undefined) return authored;
+	const annotations = Array.isArray(action.annotations)
+		? action.annotations
+		: [];
+	if (annotations.some((item) => annotationKey(item) === OWNER_ANNOTATION))
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			`the ${OWNER_ANNOTATION} annotation is written by HoBo and cannot be set in desired.action`,
+			DIGITALOCEAN_FUNCTIONS_PRODUCT_ID,
+		);
+	return {
+		...authored,
+		annotations: [...annotations, { key: OWNER_ANNOTATION, value: owner }],
+	};
+}
+
+function annotationKey(item: JsonValue | undefined): string {
+	return isJsonObject(item) ? (optionalString(item, "key") ?? "") : "";
 }
 
 /**
@@ -1882,13 +2112,32 @@ const PLATFORM_ANNOTATION_KEYS = Object.freeze([
 function withoutPlatformAnnotations(action: JsonObject): JsonObject {
 	const raw = action.annotations;
 	const annotations = Array.isArray(raw)
-		? raw.filter(
-				(item) =>
-					!isJsonObject(item) ||
-					!PLATFORM_ANNOTATION_KEYS.includes(optionalString(item, "key") ?? ""),
-			)
+		? raw
+				.filter(
+					(item) => !PLATFORM_ANNOTATION_KEYS.includes(annotationKey(item)),
+				)
+				.sort((left, right) =>
+					compareCodeUnits(annotationKey(left), annotationKey(right)),
+				)
 		: [];
 	return { ...action, annotations };
+}
+
+function matchesAuthored(observed: JsonObject, wanted: JsonObject): boolean {
+	const authored = authoredAction(wanted);
+	const authoredLimits = new Set(
+		Object.keys(isJsonObject(authored.limits) ? authored.limits : {}),
+	);
+	const answered = authoredAction(observed);
+	const limits = Object.fromEntries(
+		Object.entries(isJsonObject(answered.limits) ? answered.limits : {}).filter(
+			([limit]) => authoredLimits.has(limit),
+		),
+	);
+	return (
+		stableJson(withoutPlatformAnnotations({ ...answered, limits })) ===
+		stableJson(withoutPlatformAnnotations(authored))
+	);
 }
 
 function functionOutputs(
@@ -1928,72 +2177,139 @@ function functionOutputs(
 	};
 }
 
+async function findFunction(
+	context: DigitalOceanResolverContext,
+	ns: FunctionsNamespace,
+): Promise<JsonObject | undefined> {
+	const response = await sendFunctions(context, ns, {
+		method: "GET",
+		path: `${actionPath(ns, context.name)}?code=true`,
+	});
+	return isNotFound(response)
+		? undefined
+		: expectOk(response, `digitalocean read function ${context.name}`);
+}
+
+function functionOwnerMark(action: JsonObject): string | undefined {
+	return keyedMark(action, "annotations", OWNER_ANNOTATION);
+}
+
+function functionId(
+	context: DigitalOceanResolverContext,
+	ns: FunctionsNamespace,
+): string {
+	return `${ns.namespace}/${context.name}`;
+}
+
+async function pinnedNamespace(
+	context: DigitalOceanResolverContext,
+): Promise<FunctionsNamespace> {
+	const ns = await functionsNamespace(context);
+	refuseMovedResource(
+		context,
+		"function",
+		functionId(context, ns),
+		"desired.namespaceId",
+	);
+	return ns;
+}
+
+function claimFunction(
+	context: DigitalOceanResolverContext,
+	ns: FunctionsNamespace,
+	action: JsonObject,
+): OwnedResource {
+	return claimOwnership(context.request, {
+		label: "Function",
+		name: context.name,
+		physicalId: functionId(context, ns),
+		evidence: {
+			kind: "mark",
+			field: `${OWNER_ANNOTATION} annotation`,
+			value: functionOwnerMark(action),
+		},
+	});
+}
+
+const FUNCTION_WRITTEN_DIAGNOSTICS = Object.freeze([
+	"the action was accepted by the namespace; OpenWhisk warms a container on first invoke, so the function exists but has not been proven to run",
+	"the code or archive in desired.action.exec is deployed as authored: building it from a source tree is a build step this resolver does not perform, which is what keeps the same request producing the same function twice",
+]);
+
+const HTTP_CONFLICT = 409;
+
 const FUNCTIONS_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 	async read(context) {
-		const ns = await functionsNamespace(context);
-		const response = await sendFunctions(context, ns, {
-			method: "GET",
-			path: `${actionPath(ns, context.name)}?code=true`,
-		});
-		if (isNotFound(response)) return undefined;
-		const observed = expectOk(
-			response,
-			`digitalocean read function ${context.name}`,
-		);
+		const ns = await pinnedNamespace(context);
+		const observed = await findFunction(context, ns);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () => claimFunction(context, ns, observed));
 		return outcome(
 			settledAction(context),
-			`${ns.namespace}/${context.name}`,
+			functionId(context, ns),
 			functionOutputs(context, ns, observed),
 			[],
 		);
 	},
 	async reconcile(context) {
-		const ns = await functionsNamespace(context);
-		const wanted = actionBody(context);
-		const existing = await sendFunctions(context, ns, {
-			method: "GET",
-			path: `${actionPath(ns, context.name)}?code=true`,
-		});
-		const observed = isNotFound(existing)
-			? undefined
-			: expectOk(existing, `digitalocean read function ${context.name}`);
-		if (
-			observed !== undefined &&
-			stableJson(withoutPlatformAnnotations(authoredAction(observed))) ===
-				stableJson(withoutPlatformAnnotations(authoredAction(wanted)))
-		) {
+		const ns = await pinnedNamespace(context);
+		const requested = actionBody(context, context.request.owner);
+		const label = `digitalocean put function ${context.name}`;
+		let observed = await findFunction(context, ns);
+		if (observed === undefined) {
+			const response = await sendFunctions(context, ns, {
+				method: "PUT",
+				authority: "create",
+				path: `${actionPath(ns, context.name)}?overwrite=false`,
+				json: requested,
+			});
+			if (response.status !== HTTP_CONFLICT) {
+				return outcome(
+					"create",
+					functionId(context, ns),
+					functionOutputs(context, ns, expectOk(response, label)),
+					FUNCTION_WRITTEN_DIAGNOSTICS,
+				);
+			}
+			observed = await findFunction(context, ns);
+			if (observed === undefined) throw providerRejection(response, label);
+		}
+		const owned = claimFunction(context, ns, observed);
+		const wanted =
+			context.request.owner === undefined
+				? actionBody(context, functionOwnerMark(observed))
+				: requested;
+		if (matchesAuthored(observed, wanted)) {
 			return outcome(
 				settledAction(context),
-				`${ns.namespace}/${context.name}`,
+				owned.physicalId,
 				functionOutputs(context, ns, observed),
 				[],
 			);
 		}
-		// `overwrite=true` makes this create-or-replace, which is what lets the
-		// same request run twice and leave one function behind.
-		const label = `digitalocean put function ${context.name}`;
 		const written = expectOk(
 			await sendFunctions(context, ns, {
 				method: "PUT",
+				authority: owned,
 				path: `${actionPath(ns, context.name)}?overwrite=true`,
 				json: wanted,
 			}),
 			label,
 		);
 		return outcome(
-			observed === undefined ? "create" : "update",
-			`${ns.namespace}/${context.name}`,
+			"update",
+			owned.physicalId,
 			functionOutputs(context, ns, written),
-			[
-				"the action was accepted by the namespace; OpenWhisk warms a container on first invoke, so the function exists but has not been proven to run",
-				"the code or archive in desired.action.exec is deployed as authored: building it from a source tree is a build step this resolver does not perform, which is what keeps the same request producing the same function twice",
-			],
+			FUNCTION_WRITTEN_DIAGNOSTICS,
 		);
 	},
 	async remove(context) {
-		const ns = await functionsNamespace(context);
+		const ns = await pinnedNamespace(context);
+		const observed = await findFunction(context, ns);
+		if (observed === undefined) return;
 		const response = await sendFunctions(context, ns, {
 			method: "DELETE",
+			authority: claimFunction(context, ns, observed),
 			path: actionPath(ns, context.name),
 		});
 		if (isNotFound(response)) return;
@@ -2032,7 +2348,121 @@ const FUNCTIONS_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
  * read. It is the same read-modify-write race any shared-parent resource has,
  * and the diagnostic says so rather than pretending otherwise.
  */
-type AppComponentKind = "workers" | "jobs";
+const APP_COMPONENT_KINDS = Object.freeze(["workers", "jobs"] as const);
+
+type AppComponentKind = (typeof APP_COMPONENT_KINDS)[number];
+
+function byComponentName(left: JsonObject, right: JsonObject): number {
+	return compareCodeUnits(
+		optionalString(left, "name") ?? "",
+		optionalString(right, "name") ?? "",
+	);
+}
+
+interface MarkedComponent {
+	readonly kind: AppComponentKind;
+	readonly noun: string;
+	readonly name: string;
+	readonly mark: string;
+	readonly component: JsonObject;
+}
+
+function componentNoun(kind: AppComponentKind): string {
+	return kind === "workers" ? "worker" : "job";
+}
+
+function markedComponents(spec: JsonObject): readonly MarkedComponent[] {
+	return APP_COMPONENT_KINDS.flatMap((kind) =>
+		answeredList(spec, kind)
+			.filter(isJsonObject)
+			.flatMap((component) => {
+				const mark = keyedMark(component, "envs", OWNER_ENV);
+				return mark === undefined
+					? []
+					: [
+							{
+								kind,
+								noun: componentNoun(kind),
+								name: optionalString(component, "name") ?? "",
+								mark,
+								component,
+							},
+						];
+			}),
+	);
+}
+
+function belongsToRequest(
+	context: DigitalOceanResolverContext,
+	app: JsonObject,
+	{ mark }: MarkedComponent,
+): boolean {
+	const { owner } = context.request;
+	return owner === undefined
+		? mark === appOwnerMark(app)
+		: mark === owner || mark === resourceOwnerMark(owner);
+}
+
+function foreignComponentRefusal(
+	context: DigitalOceanResolverContext,
+	app: JsonObject,
+	{ noun, name }: MarkedComponent,
+	consequence: string,
+	remedy: string,
+): ResolverError {
+	return new ResolverError(
+		"RESOLVER_OWNERSHIP_UNPROVEN",
+		`App Platform app ${JSON.stringify(context.name)} (${identityOf(app, `digitalocean read app ${context.name}`)}) holds ${noun} ${JSON.stringify(name)}, whose ${OWNER_ENV} environment variable belongs to a different deployment. HoBo did not change or delete the app, because that would ${consequence} the ${noun}. ${remedy}`,
+		context.request.ref.productId,
+	);
+}
+
+function refuseForeignComponents(
+	context: DigitalOceanResolverContext,
+	app: JsonObject,
+): void {
+	const foreign = markedComponents(nestedRecord(app, "spec")).find(
+		(component) => !belongsToRequest(context, app, component),
+	);
+	if (foreign === undefined) return;
+	throw foreignComponentRefusal(
+		context,
+		app,
+		foreign,
+		"delete",
+		`Remove the ${foreign.noun} with the deployment that added it, or remove it from the app spec yourself, then delete the app again.`,
+	);
+}
+
+function withAttachedComponents(
+	context: DigitalOceanResolverContext,
+	authored: JsonObject,
+	app: JsonObject,
+): JsonObject {
+	const marked = markedComponents(nestedRecord(app, "spec"));
+	const merged = APP_COMPONENT_KINDS.flatMap((kind) => {
+		const attached = marked.filter((component) => component.kind === kind);
+		if (attached.length === 0) return [];
+		const own = componentsOf(authored, kind).map((component) => {
+			const same = attached.find(({ name }) => name === component.name);
+			if (same === undefined) return component;
+			if (!belongsToRequest(context, app, same))
+				throw foreignComponentRefusal(
+					context,
+					app,
+					same,
+					"overwrite",
+					`Give the ${same.noun} in desired.spec another name, or remove the existing one with the deployment that added it.`,
+				);
+			return withMarkerEnvs(component, { [OWNER_ENV]: same.mark });
+		});
+		const others = attached
+			.filter(({ name }) => !own.some((component) => component.name === name))
+			.map(({ component }) => component);
+		return [[kind, [...own, ...others].sort(byComponentName)] as const];
+	});
+	return { ...authored, ...Object.fromEntries(merged) };
+}
 
 /** The app this component belongs to. Required: it is not derivable. */
 function ownerAppName(
@@ -2054,6 +2484,7 @@ function ownerAppName(
 function componentSpec(
 	context: DigitalOceanResolverContext,
 	productId: string,
+	owner: string | undefined,
 ) {
 	const component = context.desired.component;
 	if (!isJsonObject(component)) {
@@ -2063,35 +2494,46 @@ function componentSpec(
 			productId,
 		);
 	}
-	return { ...component, name: context.name };
+	return withMarkerEnvs(
+		{ ...component, name: context.name },
+		{ [OWNER_ENV]: owner },
+	);
 }
 
-/** Find the app by an explicit name rather than by the request's own name. */
+function pinnedParentAppId(
+	context: DigitalOceanResolverContext,
+): string | undefined {
+	const { knownPhysicalId: pinned } = context;
+	if (pinned === undefined) return undefined;
+	const kind =
+		context.request.ref.productId === DIGITALOCEAN_APP_WORKER_PRODUCT_ID
+			? "workers"
+			: "jobs";
+	const suffix = `/${kind}/${context.name}`;
+	if (!pinned.endsWith(suffix))
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			"the pinned physical component identity differs from its requested app component",
+		);
+	const appId = pinned.slice(0, -suffix.length);
+	if (!appId)
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			"the pinned component has no physical app identity",
+		);
+	return appId;
+}
+
 async function findAppNamed(
 	context: DigitalOceanResolverContext,
 	appName: string,
 ): Promise<JsonObject | undefined> {
-	let physicalId = context.knownPhysicalId;
-	if (physicalId !== undefined) {
-		const kind =
-			context.request.ref.productId === DIGITALOCEAN_APP_WORKER_PRODUCT_ID
-				? "workers"
-				: "jobs";
-		const suffix = `/${kind}/${context.name}`;
-		if (!physicalId.endsWith(suffix))
-			throw new ResolverError(
-				"RESOLVER_PRODUCT_UNSUPPORTED",
-				"the pinned physical component identity differs from its requested app component",
-			);
-		physicalId = physicalId.slice(0, -suffix.length);
-		if (!physicalId)
-			throw new ResolverError(
-				"RESOLVER_PRODUCT_UNSUPPORTED",
-				"the pinned component has no physical app identity",
-			);
-	}
 	return findByName(
-		{ ...context, name: appName, knownPhysicalId: physicalId },
+		{
+			...context,
+			name: appName,
+			knownPhysicalId: pinnedParentAppId(context),
+		},
 		APP_COLLECTION,
 	);
 }
@@ -2145,12 +2587,7 @@ function specWithComponent(
 	const next =
 		replacement === undefined
 			? others
-			: [...others, replacement].sort((left, right) =>
-					compareCodeUnits(
-						optionalString(left, "name") ?? "",
-						optionalString(right, "name") ?? "",
-					),
-				);
+			: [...others, replacement].sort(byComponentName);
 	return {
 		...spec,
 		...(next.length > 0 ? { [kind]: next } : undefined),
@@ -2165,7 +2602,7 @@ function appComponentSpec(
 	kind: AppComponentKind,
 	productId: string,
 ): Omit<DigitalOceanResolverSpec, "productId"> {
-	const noun = kind === "workers" ? "worker" : "job";
+	const noun = componentNoun(kind);
 
 	function physicalId(
 		app: JsonObject,
@@ -2184,17 +2621,59 @@ function appComponentSpec(
 		);
 	}
 
-	async function putSpec(
+	function claimComponent(
 		context: DigitalOceanResolverContext,
 		app: JsonObject,
+		component: JsonObject,
+	): OwnedResource {
+		return claimOwnership(context.request, {
+			label: `App Platform ${noun}`,
+			name: context.name,
+			physicalId: physicalId(app, context),
+			evidence: {
+				kind: "mark",
+				field: `${OWNER_ENV} ${noun} environment variable`,
+				value: keyedMark(component, "envs", OWNER_ENV),
+			},
+		});
+	}
+
+	function claimParentApp(
+		context: DigitalOceanResolverContext,
+		app: JsonObject,
+		appName: string,
+	): OwnedResource {
+		const { ref } = context.request;
+		const pinnedAppId = pinnedParentAppId(context);
+		return claimApp(
+			{
+				...context,
+				name: appName,
+				request: {
+					...context.request,
+					ref: {
+						slot: ref.slot,
+						productId: ref.productId,
+						logicalId: appName,
+						...(pinnedAppId !== undefined && { physicalId: pinnedAppId }),
+					},
+				},
+			},
+			app,
+		);
+	}
+
+	async function putSpec(
+		context: DigitalOceanResolverContext,
+		parent: OwnedResource,
 		spec: JsonObject,
 		label: string,
 	): Promise<JsonObject> {
-		const appId = identityOf(app, label);
 		const updated = expectOk(
 			await send(context, {
 				method: "PUT",
-				path: `${APP_COLLECTION.path}/${encodeURIComponent(appId)}`,
+				authority: parent,
+				path: `${APP_COLLECTION.path}/${encodeURIComponent(parent.physicalId)}`,
 				json: { spec },
 			}),
 			label,
@@ -2207,18 +2686,22 @@ function appComponentSpec(
 			const app = await findAppNamed(context, ownerAppName(context, productId));
 			if (app === undefined) return undefined;
 			const component = findComponent(app, context.name);
-			return component === undefined
-				? undefined
-				: outcome(
-						settledAction(context),
-						physicalId(app, context),
-						componentOutputs(context, kind, app, component),
-						[],
-					);
+			if (component === undefined) return undefined;
+			refuseForeign(context, () => claimComponent(context, app, component));
+			return outcome(
+				settledAction(context),
+				physicalId(app, context),
+				componentOutputs(context, kind, app, component),
+				[],
+			);
 		},
 		async reconcile(context) {
 			const appName = ownerAppName(context, productId);
-			const wanted = componentSpec(context, productId);
+			const requested = componentSpec(
+				context,
+				productId,
+				context.request.owner,
+			);
 			const app = await findAppNamed(context, appName);
 			if (app === undefined) {
 				throw new ResolverError(
@@ -2228,6 +2711,16 @@ function appComponentSpec(
 				);
 			}
 			const observed = findComponent(app, context.name);
+			const parent = claimParentApp(context, app, appName);
+			if (observed !== undefined) claimComponent(context, app, observed);
+			const wanted =
+				observed !== undefined && context.request.owner === undefined
+					? componentSpec(
+							context,
+							productId,
+							keyedMark(observed, "envs", OWNER_ENV),
+						)
+					: requested;
 			if (observed !== undefined && appSpecEqual(observed, wanted)) {
 				return outcome(
 					settledAction(context),
@@ -2242,7 +2735,7 @@ function appComponentSpec(
 					: `digitalocean update ${noun} ${context.name} in app ${appName}`;
 			const record = await putSpec(
 				context,
-				app,
+				parent,
 				specWithComponent(app, kind, context.name, wanted),
 				label,
 			);
@@ -2269,10 +2762,12 @@ function appComponentSpec(
 			// An app that is gone took its components with it, and an app that
 			// never had this component is already in the wanted state.
 			if (app === undefined) return;
-			if (findComponent(app, context.name) === undefined) return;
+			const component = findComponent(app, context.name);
+			if (component === undefined) return;
+			claimComponent(context, app, component);
 			await putSpec(
 				context,
-				app,
+				claimParentApp(context, app, appName),
 				specWithComponent(app, kind, context.name, undefined),
 				`digitalocean remove ${noun} ${context.name} from app ${appName}`,
 			);
@@ -2291,20 +2786,10 @@ function appComponentSpec(
  * guard policy, its own credential, and its own send path. Folding it into the
  * control-plane path would mean one bad config value could send a personal
  * access token to a Spaces origin, or a Spaces key to the API.
- *
- * Convergence is a plain read-or-create: `HEAD /{bucket}` answers 200 or 404,
- * and 404 is the only signal that a create is needed. Bucket names are global
- * per region, so a 409 on create means somebody else owns the name — reported
- * rather than adopted, because adopting a bucket you do not own is worse than
- * failing.
  */
 async function sendSpaces(
 	context: DigitalOceanResolverContext,
-	call: {
-		readonly method: TransportMethod;
-		readonly path: string;
-		readonly body?: string;
-	},
+	call: { readonly path: string; readonly body?: string } & AuthorizedCall,
 ): Promise<TransportResponse> {
 	const region = requiredRegion(context, DIGITALOCEAN_SPACES_PRODUCT_ID);
 	const keys = context.spacesKeys;
@@ -2333,6 +2818,7 @@ async function sendSpaces(
 	const guarded = guardedSpacesTransport(context.transport, region);
 	return guarded({
 		method: call.method,
+		...forwardedAuthority(call),
 		url,
 		headers: lowerCaseHeaders(signed.headers),
 		...(call.body === undefined ? undefined : { body: call.body }),
@@ -2373,37 +2859,51 @@ function spacesOutputs(context: DigitalOceanResolverContext, region: string) {
 	};
 }
 
+async function bucketExists(
+	context: DigitalOceanResolverContext,
+): Promise<boolean> {
+	const response = await sendSpaces(context, {
+		method: "HEAD",
+		path: bucketPath(context),
+	});
+	if (isNotFound(response)) return false;
+	if (response.status >= 400) {
+		throw providerRejection(response, `spaces read bucket ${context.name}`);
+	}
+	return true;
+}
+
+function bucketId(context: DigitalOceanResolverContext): string {
+	return `${requiredRegion(context, DIGITALOCEAN_SPACES_PRODUCT_ID)}/${context.name}`;
+}
+
+function claimBucket(context: DigitalOceanResolverContext): OwnedResource {
+	return claimOwnership(context.request, {
+		label: "Spaces bucket",
+		name: context.name,
+		physicalId: bucketId(context),
+		evidence: { kind: "recorded-id" },
+	});
+}
+
 const SPACES_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 	async read(context) {
 		const region = requiredRegion(context, DIGITALOCEAN_SPACES_PRODUCT_ID);
-		const response = await sendSpaces(context, {
-			method: "HEAD",
-			path: bucketPath(context),
-		});
-		if (response.status === 404) return undefined;
-		if (response.status >= 400) {
-			throw providerRejection(response, `spaces read bucket ${context.name}`);
-		}
+		if (!(await bucketExists(context))) return undefined;
+		refuseForeign(context, () => claimBucket(context));
 		return outcome(
 			settledAction(context),
-			context.name,
+			bucketId(context),
 			spacesOutputs(context, region),
 			[],
 		);
 	},
 	async reconcile(context) {
 		const region = requiredRegion(context, DIGITALOCEAN_SPACES_PRODUCT_ID);
-		const head = await sendSpaces(context, {
-			method: "HEAD",
-			path: bucketPath(context),
-		});
-		if (head.status !== 404) {
-			if (head.status >= 400) {
-				throw providerRejection(head, `spaces read bucket ${context.name}`);
-			}
+		if (await bucketExists(context)) {
 			return outcome(
 				settledAction(context),
-				context.name,
+				claimBucket(context).physicalId,
 				spacesOutputs(context, region),
 				[],
 			);
@@ -2411,6 +2911,7 @@ const SPACES_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 		const label = `spaces create bucket ${context.name}`;
 		const created = await sendSpaces(context, {
 			method: "PUT",
+			authority: "create",
 			path: bucketPath(context),
 		});
 		if (created.status === 409) {
@@ -2420,14 +2921,21 @@ const SPACES_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 			);
 		}
 		if (created.status >= 400) throw providerRejection(created, label);
-		return outcome("create", context.name, spacesOutputs(context, region), [
-			"the bucket was created with Spaces' default private ACL; this resolver does not set an ACL, so a bucket meant to be public still needs one applied deliberately",
-		]);
+		return outcome(
+			"create",
+			bucketId(context),
+			spacesOutputs(context, region),
+			[
+				"the bucket was created with Spaces' default private ACL; this resolver does not set an ACL, so a bucket meant to be public still needs one applied deliberately",
+			],
+		);
 	},
 	async remove(context) {
+		if (!(await bucketExists(context))) return;
 		const label = `spaces delete bucket ${context.name}`;
 		const response = await sendSpaces(context, {
 			method: "DELETE",
+			authority: claimBucket(context),
 			path: bucketPath(context),
 		});
 		if (response.status === 404) return;
@@ -2471,14 +2979,14 @@ function volumeOutputs(record: JsonObject) {
 const BLOCK_STORAGE_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findByName(context, VOLUME_COLLECTION);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					identityOf(observed, `digitalocean read volume ${context.name}`),
-					volumeOutputs(observed),
-					[],
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () => claimTagged(context, "Volume", observed));
+		return outcome(
+			settledAction(context),
+			identityOf(observed, `digitalocean read volume ${context.name}`),
+			volumeOutputs(observed),
+			[],
+		);
 	},
 	async reconcile(context) {
 		const productId = DIGITALOCEAN_BLOCK_STORAGE_PRODUCT_ID;
@@ -2495,11 +3003,13 @@ const BLOCK_STORAGE_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 			const created = expectOk(
 				await send(context, {
 					method: "POST",
+					authority: "create",
 					path: VOLUME_COLLECTION.path,
 					json: {
 						name: context.name,
 						size_gigabytes: size,
 						region: requiredRegion(context, productId),
+						tags: ownerTags(context),
 						...(optionalString(context.desired, "filesystemType") !== undefined
 							? {
 									filesystem_type: optionalString(
@@ -2520,7 +3030,8 @@ const BLOCK_STORAGE_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 				[],
 			);
 		}
-		const id = identityOf(observed, `digitalocean read volume ${context.name}`);
+		const owned = claimTagged(context, "Volume", observed);
+		const id = owned.physicalId;
 		const wanted = optionalInteger(context.desired, "sizeGigabytes");
 		const actual = optionalInteger(observed, "size_gigabytes");
 		if (wanted === undefined || actual === undefined || wanted <= actual) {
@@ -2541,6 +3052,7 @@ const BLOCK_STORAGE_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 		expectOk(
 			await send(context, {
 				method: "POST",
+				authority: owned,
 				path: `${VOLUME_COLLECTION.path}/${encodeURIComponent(id)}/actions`,
 				json: {
 					type: "resize",
@@ -2563,12 +3075,356 @@ const BLOCK_STORAGE_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 		const id = identityOf(observed, label);
 		const response = await send(context, {
 			method: "DELETE",
+			authority: claimTagged(context, "Volume", observed),
 			path: `${VOLUME_COLLECTION.path}/${encodeURIComponent(id)}`,
 		});
 		if (isNotFound(response)) return;
 		expectOk(response, label);
 	},
 };
+
+const VPC_COLLECTION: Collection = Object.freeze({
+	path: "/v2/vpcs",
+	listKey: "vpcs",
+	itemKey: "vpc",
+	nameOf: (record: JsonObject) => optionalString(record, "name"),
+});
+
+function claimNetworkResource(
+	context: DigitalOceanResolverContext,
+	collection: Collection,
+	record: JsonObject,
+): OwnedResource {
+	return claimOwnership(context.request, {
+		label: `DigitalOcean ${collection.itemKey}`,
+		name: optionalString(record, "name") ?? context.name,
+		physicalId: identityOf(
+			record,
+			`digitalocean ${collection.itemKey} ${context.name}`,
+		),
+		evidence: { kind: "recorded-id" },
+	});
+}
+
+async function networkForReconcile(
+	context: DigitalOceanResolverContext,
+	collection: Collection,
+): Promise<JsonObject | undefined> {
+	const observed = await findByName(context, collection);
+	if (observed !== undefined)
+		claimNetworkResource(context, collection, observed);
+	else if (context.knownPhysicalId !== undefined)
+		throw new ResolverError(
+			"RESOLVER_PROVIDER_REJECTED",
+			"the pinned physical resource is absent; a replacement requires a new authorized resource identity",
+		);
+	return observed;
+}
+
+function vpcOutcome(
+	context: DigitalOceanResolverContext,
+	action: ResolverAction,
+	record: JsonObject,
+): ResolveOutcome {
+	const region = optionalString(record, "region");
+	const ipRange = optionalString(record, "ip_range");
+	const diagnostics: string[] = [];
+	for (const [label, wanted, actual] of [
+		["region", desiredRegion(context), region],
+		["address range", optionalString(context.desired, "ipRange"), ipRange],
+	] as const) {
+		if (wanted !== undefined && actual !== undefined && wanted !== actual) {
+			diagnostics.push(
+				`network has ${label} ${actual} but the request asks for ${wanted}; a network is never replaced, so the drift is reported for a human`,
+			);
+		}
+	}
+	return outcome(
+		action,
+		identityOf(record, `digitalocean vpc ${context.name}`),
+		{
+			ready: region !== undefined && ipRange !== undefined,
+			name: optionalString(record, "name"),
+			region,
+			ipRange,
+			regionDefault: optionalBoolean(record, "default"),
+		},
+		diagnostics,
+	);
+}
+
+const VPC_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
+	async read(context) {
+		const observed = await findByName(context, VPC_COLLECTION);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () =>
+			claimNetworkResource(context, VPC_COLLECTION, observed),
+		);
+		return vpcOutcome(context, settledAction(context), observed);
+	},
+	async reconcile(context) {
+		const region = requiredRegion(context, DIGITALOCEAN_VPC_PRODUCT_ID);
+		const observed = await networkForReconcile(context, VPC_COLLECTION);
+		if (observed !== undefined)
+			return vpcOutcome(context, settledAction(context), observed);
+		const created = expectOk(
+			await send(context, {
+				method: "POST",
+				authority: "create",
+				path: VPC_COLLECTION.path,
+				json: {
+					name: context.name,
+					region,
+					ip_range: optionalString(context.desired, "ipRange"),
+				},
+			}),
+			`digitalocean create vpc ${context.name}`,
+		);
+		return vpcOutcome(
+			context,
+			"create",
+			nestedRecord(created, VPC_COLLECTION.itemKey),
+		);
+	},
+	remove: (context) => removeNamed(context, VPC_COLLECTION),
+};
+
+const FIREWALL_COLLECTION: Collection = Object.freeze({
+	path: "/v2/firewalls",
+	listKey: "firewalls",
+	itemKey: "firewall",
+	nameOf: (record: JsonObject) => optionalString(record, "name"),
+});
+
+const FIREWALL_PROTOCOLS = Object.freeze(["tcp", "udp", "icmp"]);
+const FIREWALL_RULE_FIELDS = Object.freeze(["protocol", "ports", "addresses"]);
+const FIREWALL_PORTS_PATTERN = /^(?:0|[1-9]\d{0,4}(?:-[1-9]\d{0,4})?)$/u;
+const TAG_NAME_PATTERN = /^[A-Za-z0-9:_-]{1,255}$/u;
+
+function firewallRefusal(detail: string): ResolverError {
+	return new ResolverError(
+		"RESOLVER_PRODUCT_UNSUPPORTED",
+		`${DIGITALOCEAN_FIREWALL_PRODUCT_ID}: ${detail}`,
+	);
+}
+
+function desiredFirewallRules(
+	context: DigitalOceanResolverContext,
+	direction: "inbound" | "outbound",
+): JsonObject[] | undefined {
+	const rules = context.desired[direction];
+	if (rules === undefined) return undefined;
+	if (!Array.isArray(rules))
+		throw firewallRefusal(`desired.${direction} must be a list of rules`);
+	return rules.map((rule) => {
+		const addresses =
+			isJsonObject(rule) && Array.isArray(rule.addresses) ? rule.addresses : [];
+		if (
+			!isJsonObject(rule) ||
+			!isJsonString(rule.protocol) ||
+			!FIREWALL_PROTOCOLS.includes(rule.protocol) ||
+			!isJsonString(rule.ports) ||
+			!FIREWALL_PORTS_PATTERN.test(rule.ports) ||
+			(rule.protocol === "icmp" && rule.ports !== "0") ||
+			!Object.keys(rule).every((key) => FIREWALL_RULE_FIELDS.includes(key)) ||
+			addresses.length === 0 ||
+			!addresses.every((address) => isJsonString(address) && address !== "")
+		)
+			throw firewallRefusal(
+				`every desired.${direction} rule needs a protocol (tcp, udp or icmp), ports ("443", "8000-9000", or "0" for all, which icmp requires), at least one address range and no other field; every rule allows traffic`,
+			);
+		return {
+			protocol: rule.protocol,
+			ports: rule.ports,
+			action: "allow",
+			[direction === "inbound" ? "sources" : "destinations"]: { addresses },
+		};
+	});
+}
+
+function requiredTargetTag(context: DigitalOceanResolverContext): string {
+	const tag = optionalString(context.desired, "targetTag");
+	if (tag === undefined || !TAG_NAME_PATTERN.test(tag))
+		throw firewallRefusal(
+			"set desired.targetTag to the tag the protected servers carry; it may contain only letters, numbers, colons, dashes and underscores, up to 255 characters",
+		);
+	return tag;
+}
+
+function firewallGrants(
+	raw: JsonValue | undefined,
+	peerKey: "sources" | "destinations",
+): readonly string[] | undefined {
+	if (raw === null) return [];
+	const grants = new Set<string>();
+	if (!Array.isArray(raw)) return undefined;
+	for (const rule of raw) {
+		if (!isJsonObject(rule)) return undefined;
+		const protocol = optionalString(rule, "protocol");
+		const statedPorts = optionalString(rule, "ports");
+		const ports = statedPorts === "all" ? "0" : statedPorts;
+		const peers = rule[peerKey];
+		if (protocol === undefined || ports === undefined || !isJsonObject(peers))
+			return undefined;
+		const action = optionalString(rule, "action") ?? "allow";
+		if (Object.values(peers).every((v) => !Array.isArray(v) || v.length === 0))
+			grants.add(`${action} ${protocol} ${ports} without peers`);
+		for (const [kind, values] of Object.entries(peers)) {
+			if (values === null) continue;
+			if (!Array.isArray(values)) return undefined;
+			for (const value of values)
+				grants.add(
+					`${action} ${protocol} ${ports} ${kind} ${stableJson(value)}`,
+				);
+		}
+	}
+	return [...grants].sort(compareCodeUnits);
+}
+
+function firewallOutcome(
+	context: DigitalOceanResolverContext,
+	action: ResolverAction,
+	record: JsonObject,
+): ResolveOutcome {
+	const diagnostics: string[] = [];
+	for (const { direction, peerKey, actualRules } of [
+		{
+			direction: "inbound",
+			peerKey: "sources",
+			actualRules: record.inbound_rules,
+		},
+		{
+			direction: "outbound",
+			peerKey: "destinations",
+			actualRules: record.outbound_rules,
+		},
+	] as const) {
+		const wanted = desiredFirewallRules(context, direction);
+		const actual = firewallGrants(actualRules, peerKey);
+		if (actual === undefined) {
+			diagnostics.push(
+				`firewall ${direction} rules cannot be read, so what the firewall allows is unknown`,
+			);
+			continue;
+		}
+		if (wanted === undefined && direction === "outbound") continue;
+		const asked = firewallGrants(wanted ?? [], peerKey) ?? [];
+		if (stableJson([...asked]) !== stableJson([...actual]))
+			diagnostics.push(
+				`firewall ${direction} rules differ from the request; they are never rewritten here, so the drift is reported for a human`,
+			);
+	}
+	const tags = Array.isArray(record.tags)
+		? record.tags.filter(isJsonString).sort(compareCodeUnits)
+		: [];
+	const targetTag = optionalString(context.desired, "targetTag");
+	if (targetTag !== undefined && !tags.includes(targetTag))
+		diagnostics.push(
+			`firewall does not cover the tag ${targetTag}, so servers carrying it are not protected by it`,
+		);
+	const status = optionalString(record, "status");
+	if (status === "failed")
+		diagnostics.push("DigitalOcean reports that applying the firewall failed");
+	const pending = record.pending_changes;
+	return outcome(
+		action,
+		identityOf(record, `digitalocean firewall ${context.name}`),
+		{
+			ready:
+				status === "succeeded" &&
+				(!Array.isArray(pending) || pending.length === 0),
+			name: optionalString(record, "name"),
+			status,
+			tags,
+		},
+		diagnostics,
+	);
+}
+
+async function ensureTag(
+	context: DigitalOceanResolverContext,
+	tag: string,
+): Promise<void> {
+	const label = `digitalocean ensure tag ${tag}`;
+	const found = await send(context, {
+		method: "GET",
+		path: `/v2/tags/${encodeURIComponent(tag)}`,
+	});
+	const response = isNotFound(found)
+		? await send(context, {
+				method: "POST",
+				authority: "create",
+				path: "/v2/tags",
+				json: { name: tag },
+			})
+		: found;
+	const record = nestedRecord(expectOk(response, label), "tag");
+	if (optionalString(record, "name") !== tag)
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			`${label}: DigitalOcean answered with a different tag name, so the firewall would not cover the requested tag`,
+		);
+}
+
+const FIREWALL_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
+	async read(context) {
+		const observed = await findByName(context, FIREWALL_COLLECTION);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () =>
+			claimNetworkResource(context, FIREWALL_COLLECTION, observed),
+		);
+		return firewallOutcome(context, settledAction(context), observed);
+	},
+	async reconcile(context) {
+		const targetTag = requiredTargetTag(context);
+		const inbound = desiredFirewallRules(context, "inbound") ?? [];
+		const outbound = desiredFirewallRules(context, "outbound");
+		if (outbound === undefined || outbound.length === 0)
+			throw firewallRefusal(
+				"the request states no outbound rule — set desired.outbound to the traffic the server may send; none is assumed",
+			);
+		const observed = await networkForReconcile(context, FIREWALL_COLLECTION);
+		if (observed !== undefined)
+			return firewallOutcome(context, settledAction(context), observed);
+		await ensureTag(context, targetTag);
+		const created = expectOk(
+			await send(context, {
+				method: "POST",
+				authority: "create",
+				path: FIREWALL_COLLECTION.path,
+				json: {
+					name: context.name,
+					inbound_rules: inbound,
+					outbound_rules: outbound,
+					tags: [targetTag],
+				},
+			}),
+			`digitalocean create firewall ${context.name}`,
+		);
+		return firewallOutcome(
+			context,
+			"create",
+			nestedRecord(created, FIREWALL_COLLECTION.itemKey),
+		);
+	},
+	remove: (context) => removeNamed(context, FIREWALL_COLLECTION),
+};
+
+async function removeNamed(
+	context: DigitalOceanResolverContext,
+	collection: Collection,
+): Promise<void> {
+	const observed = await findByName(context, collection);
+	if (observed === undefined) return;
+	const label = `digitalocean delete ${collection.itemKey} ${context.name}`;
+	const authority = claimNetworkResource(context, collection, observed);
+	const response = await send(context, {
+		method: "DELETE",
+		authority,
+		path: `${collection.path}/${encodeURIComponent(authority.physicalId)}`,
+	});
+	if (!isNotFound(response)) expectOk(response, label);
+}
 
 // ---------------------------------------------------------------------------
 // DOKS clusters — /v2/kubernetes/clusters
@@ -2611,14 +3467,16 @@ function clusterOutputs(record: JsonObject) {
 const KUBERNETES_CLUSTER_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findByName(context, CLUSTER_COLLECTION);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					identityOf(observed, `digitalocean read cluster ${context.name}`),
-					clusterOutputs(observed),
-					clusterDiagnostics(observed),
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () =>
+			claimTagged(context, "Kubernetes cluster", observed),
+		);
+		return outcome(
+			settledAction(context),
+			identityOf(observed, `digitalocean read cluster ${context.name}`),
+			clusterOutputs(observed),
+			clusterDiagnostics(observed),
+		);
 	},
 	async reconcile(context) {
 		const productId = DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID;
@@ -2628,6 +3486,7 @@ const KUBERNETES_CLUSTER_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 			const created = expectOk(
 				await send(context, {
 					method: "POST",
+					authority: "create",
 					path: CLUSTER_COLLECTION.path,
 					json: {
 						name: context.name,
@@ -2638,6 +3497,7 @@ const KUBERNETES_CLUSTER_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 							productId,
 							"1.31.1-do.0",
 						),
+						tags: ownerTags(context),
 						node_pools: [
 							{
 								name: `${context.name}-pool`,
@@ -2667,7 +3527,7 @@ const KUBERNETES_CLUSTER_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 		// reported and left for a human, as everywhere else here.
 		return outcome(
 			settledAction(context),
-			identityOf(observed, `digitalocean read cluster ${context.name}`),
+			claimTagged(context, "Kubernetes cluster", observed).physicalId,
 			clusterOutputs(observed),
 			[
 				...clusterDiagnostics(observed),
@@ -2682,6 +3542,7 @@ const KUBERNETES_CLUSTER_SPEC: Omit<DigitalOceanResolverSpec, "productId"> = {
 		const id = identityOf(observed, label);
 		const response = await send(context, {
 			method: "DELETE",
+			authority: claimTagged(context, "Kubernetes cluster", observed),
 			path: `${CLUSTER_COLLECTION.path}/${encodeURIComponent(id)}`,
 		});
 		if (isNotFound(response)) return;
@@ -2801,16 +3662,7 @@ function createResolver(
 		const spacesKeys = signsRequests
 			? await resolveSpacesKeys(request, options.resolveSpacesCredential)
 			: undefined;
-		if (
-			signsRequests &&
-			knownPhysicalId(request) !== undefined &&
-			knownPhysicalId(request) !== resourceName(request, spec.productId)
-		)
-			throw new ResolverError(
-				"RESOLVER_PRODUCT_UNSUPPORTED",
-				"the pinned physical bucket identity differs from the requested name",
-			);
-		return {
+		const context: DigitalOceanResolverContext = {
 			request,
 			transport,
 			token,
@@ -2821,6 +3673,14 @@ function createResolver(
 			spacesKeys,
 			nowMs,
 		};
+		if (signsRequests)
+			refuseMovedResource(
+				context,
+				"Spaces bucket",
+				bucketId(context),
+				"desired.region and the bucket name",
+			);
+		return context;
 	}
 
 	return {
@@ -2952,6 +3812,8 @@ export function digitaloceanResolvers(
 			productId: DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 			...KUBERNETES_CLUSTER_SPEC,
 		},
+		{ productId: DIGITALOCEAN_VPC_PRODUCT_ID, ...VPC_SPEC },
+		{ productId: DIGITALOCEAN_FIREWALL_PRODUCT_ID, ...FIREWALL_SPEC },
 	];
 	return Object.freeze(
 		[...specs]
@@ -2963,9 +3825,6 @@ export function digitaloceanResolvers(
 /** The same resolvers, behind core's product-id lookup. */
 export function digitaloceanResolverRegistry(
 	options: DigitalOceanResolverOptions,
-): {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
-} {
+): ReturnType<typeof createResolverRegistry> {
 	return createResolverRegistry(digitaloceanResolvers(options));
 }
