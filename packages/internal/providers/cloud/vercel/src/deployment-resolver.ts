@@ -1,14 +1,16 @@
 import { createHash } from "node:crypto";
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	guardTransport,
 	type HttpTransport,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
 	ResolverError,
 	type ResourceResolver,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import {
@@ -19,6 +21,17 @@ import {
 } from "@hobo/core/json";
 import { isJsonArray, isJsonNumber, isJsonObject } from "@hobo/core/json-value";
 import { assertCredentialRef } from "./credential-ref.js";
+import {
+	claimDeployment,
+	deploymentMeta,
+	refuseUnrecorded,
+} from "./deployment-ownership.js";
+import {
+	claimProjectById,
+	claimProjectByMark,
+	projectEnvironmentPath,
+	VERCEL_PROJECT_ENVIRONMENT_PREFIX,
+} from "./project-ownership.js";
 import type { VercelResolverOptions } from "./resolvers.js";
 
 export const VERCEL_STATIC_DEPLOY_PRODUCT_ID = "vercel.static-deploy/v1";
@@ -164,16 +177,24 @@ export function createVercelStaticDeploymentResolver(
 			allowedHosts: ["api.vercel.com"],
 			allowedPathPrefixes: [
 				"/v9/projects/",
+				VERCEL_PROJECT_ENVIRONMENT_PREFIX,
 				"/v13/deployments",
 				"/v7/deployments",
 			],
 			maxTimeoutMs: 15000,
 			maxResponseBytes: 524288,
 		});
-		return async (method: TransportMethod, path: string, body?: JsonObject) => {
+		return async ({
+			path,
+			body,
+			...call
+		}: AuthorizedCall & {
+			readonly path: string;
+			readonly body?: JsonObject;
+		}) => {
 			const serialized = body === undefined ? undefined : JSON.stringify(body);
 			const outbound = {
-				method,
+				...call,
 				url: API + path,
 				headers: {
 					authorization: `Bearer ${token}`,
@@ -184,7 +205,7 @@ export function createVercelStaticDeploymentResolver(
 				maxResponseBytes: 524288,
 				...(serialized === undefined ? undefined : { body: serialized }),
 			};
-			if (method !== "POST") return dispatch(outbound);
+			if (call.method !== "POST") return dispatch(outbound);
 			const journal = options.mutationJournal;
 			if (journal?.persistence !== "durable-cas")
 				refuse(
@@ -224,10 +245,10 @@ export function createVercelStaticDeploymentResolver(
 		send: Awaited<ReturnType<typeof caller>>,
 		creation = false,
 	) => {
-		const response = await send(
-			"GET",
-			`/v9/projects/${encodeURIComponent(projectId(request))}${query()}`,
-		);
+		const response = await send({
+			method: "GET",
+			path: `/v9/projects/${encodeURIComponent(projectId(request))}${query()}`,
+		});
 		check(response, [200]);
 		const record = object(response);
 		if (
@@ -254,6 +275,27 @@ export function createVercelStaticDeploymentResolver(
 			refuse(
 				"vercel static deployment requires a verified static project without build, install, or root overrides",
 			);
+		return record;
+	};
+	const claimProject = async (
+		request: ResolveRequest,
+		record: JsonObject,
+		send: Awaited<ReturnType<typeof caller>>,
+	): Promise<OwnedResource> => {
+		const id = projectId(request);
+		if (request.owner === undefined)
+			return claimProjectById(request, { id, name: id, accountId: "" }, id);
+		const found = {
+			id,
+			name: field(record, "name"),
+			accountId: field(record, "accountId"),
+		};
+		const environment = await send({
+			method: "GET",
+			path: `${projectEnvironmentPath(found.id)}${query()}`,
+		});
+		check(environment, [200]);
+		return claimProjectByMark(request, found, object(environment));
 	};
 	const digest = async (
 		record: JsonObject,
@@ -319,10 +361,10 @@ export function createVercelStaticDeploymentResolver(
 			let until: string | undefined;
 			const seen = new Set<string>();
 			for (let page = 0; page < PAGE_LIMIT; page++) {
-				const response = await send(
-					"GET",
-					`/v7/deployments${query({ projectId: projectId(request), limit: "100", ...(until ? { until } : undefined) })}`,
-				);
+				const response = await send({
+					method: "GET",
+					path: `/v7/deployments${query({ projectId: projectId(request), limit: "100", ...(until ? { until } : undefined) })}`,
+				});
 				check(response, [200]);
 				const body = object(response);
 				if (!isJsonArray(body.deployments))
@@ -357,10 +399,10 @@ export function createVercelStaticDeploymentResolver(
 			}
 			if (!id) return undefined;
 		}
-		const response = await send(
-			"GET",
-			`/v13/deployments/${encodeURIComponent(identifier(id))}${query()}`,
-		);
+		const response = await send({
+			method: "GET",
+			path: `/v13/deployments/${encodeURIComponent(identifier(id))}${query()}`,
+		});
 		if (response.status === 404 || response.status === 410) return undefined;
 		check(response, [200]);
 		const record = object(response);
@@ -380,6 +422,7 @@ export function createVercelStaticDeploymentResolver(
 			invalid(
 				"vercel deployment operation marker differs from the approved artifact",
 			);
+		if (request.owner !== undefined) claimDeployment(request, id, record.meta);
 		const state = field(record, "readyState"),
 			terminal = ["READY", "ERROR", "CANCELED"].includes(state);
 		return {
@@ -416,17 +459,23 @@ export function createVercelStaticDeploymentResolver(
 					"known vercel deployment is absent; a fresh deployment requires a new approved intent",
 				);
 			const send = await caller(request, transport);
-			await verifyProject(request, send, true);
+			const project = await verifyProject(request, send, true);
+			const authority = await claimProject(request, project, send);
 			const name = identifier(field(request.desired, "name"));
-			const response = await send("POST", `/v13/deployments${query()}`, {
-				name,
-				project: projectId(request),
-				files: Object.entries(filesOf(request)).map(([file, data]) => ({
-					file: file.slice(1),
-					data,
-					encoding: "utf-8",
-				})),
-				meta: { hoboOperation: marker(request) },
+			const response = await send({
+				method: "POST",
+				authority,
+				path: `/v13/deployments${query()}`,
+				body: {
+					name,
+					project: projectId(request),
+					files: Object.entries(filesOf(request)).map(([file, data]) => ({
+						file: file.slice(1),
+						data,
+						encoding: "utf-8",
+					})),
+					meta: deploymentMeta(request, marker(request)),
+				},
 			});
 			check(response, [200, 201]);
 			const record = object(response),
@@ -444,15 +493,22 @@ export function createVercelStaticDeploymentResolver(
 		async delete(raw, transport) {
 			const request = parse(raw);
 			if (!request.ref.physicalId)
-				refuse(
+				refuseUnrecorded(
 					"vercel deployment deletion requires its observed physical identity",
 				);
 			if (!(await observe(request, transport, false))) return;
 			const send = await caller(request, transport);
-			const response = await send(
-				"DELETE",
-				`/v13/deployments/${encodeURIComponent(identifier(request.ref.physicalId))}${query()}`,
-			);
+			const authority = claimOwnership(request, {
+				label: "Vercel deployment",
+				name: request.ref.physicalId,
+				physicalId: request.ref.physicalId,
+				evidence: { kind: "recorded-id" },
+			});
+			const response = await send({
+				method: "DELETE",
+				authority,
+				path: `/v13/deployments/${encodeURIComponent(identifier(authority.physicalId))}${query()}`,
+			});
 			check(response, [200, 204, 404, 410]);
 		},
 	};

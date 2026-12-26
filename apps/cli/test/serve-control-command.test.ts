@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createHoboCli, parseArgv } from "@hobo/commands";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { HostingHostRefusal } from "../src/hosting-host.js";
 import { createServeControlCommand } from "../src/serve-control-command.js";
 import { type NamedFlags, parsedInput } from "./support/parsed-input.js";
 
@@ -64,6 +65,22 @@ describe("target selection", () => {
 			code: "cd-operator-host-refused",
 		});
 		expect(lines).toEqual([]);
+	});
+	it("reports why the hosted host did not start", async () => {
+		const command = createServeControlCommand({
+			hoboHome: home(),
+			env: {},
+			serveHosting: () =>
+				Promise.reject(new HostingHostRefusal("no token", "Add the token.")),
+		});
+		expect(
+			await command.run(parsedInput("serve", ["hosting"], {}) as never),
+		).toMatchObject({
+			ok: false,
+			code: "hosting-host-refused",
+			message: "hobo serve hosting: no token",
+			remediation: ["Add the token."],
+		});
 	});
 	it("serves the control plane", async () => {
 		const { result } = await serve(["control"]);
