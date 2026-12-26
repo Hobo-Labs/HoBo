@@ -51,7 +51,7 @@ the claim story and the capability story from contaminating each other.
 | Provider | Product | Capability profiles | Bootstrap | Claim | Binding |
 | --- | --- | --- | --- | --- | --- |
 | `netlify` | `netlify.anonymous-static-site/v1` | `web.static/v1`, `web.hosted/v1` | `netlify deploy --allow-anonymous --no-build --json` through an injected `ProcessRunner`; no account, no credential | **1** human action at the claim URL; deadline **1 hour**; `single-resource`; unclaimed ⇒ provider removes the project | `binding.http/v1` (no credentialed binding — a static site produces none, so no rotation obligation is invented) |
-| `netlify` | `netlify.authenticated-site/v1` (shape only — no driver, unselectable) | `web.static/v1`, `web.hosted/v1`, `web.ssr/v1`, `api.http/v1` | operator credential (`bootstrap.netlify.operator-credential/v1`) | none — the deploying team already owns the site | `binding.http/v1` |
+| `netlify` | `netlify.authenticated-site/v1` (unselectable definition with no registered executor; `netlifyResolverRegistry` has its resolver) | `web.static/v1`, `web.hosted/v1`, `web.ssr/v1`, `api.http/v1` | operator credential (`bootstrap.netlify.operator-credential/v1`) | none — the deploying team already owns the site | `binding.http/v1` |
 | `netlify` | temporary Environment Station (`temporary-station.ts`) | agent/temporary station | anonymous CLI deploy | pre-existing behaviour, unchanged | n/a |
 
 ### The CLI is a pinned, argv-shaped port
@@ -145,9 +145,8 @@ structure, not by documentation — no Netlify page documents a `claim_url` fiel
 in `--json` output. No revocation endpoint for an anonymous deploy session is
 documented, hence the injected probe. Functions, Edge Functions, and SSR are
 **not** verified on the anonymous path and are declared `false` there. The
-authenticated definition declares them, but this package ships **no
-authenticated driver**, so its `executorRef` is empty and
-`hasRegisteredDriver` is `false` — the candidate is therefore unselectable and
+authenticated definition declares them, but it names **no executor**, so its
+`executorRef` is empty and `hasRegisteredDriver` is `false` — the candidate is therefore unselectable and
 fails closed. It exists so the anonymous definition does not have to be widened
 to cover the richer surface, not as a product Matching can pick today. These
 facts are ranking input, never billing input, and no vendor signed anything.
@@ -293,7 +292,8 @@ mutationJournal})` registers the authenticated site definition and
 `netlify.static-deploy/v1`. Site creation independently verifies that the native
 account ID and account slug identify the same account. A site read must report
 that account ID; a deployment read must report the approved site and immutable
-operation title. Native POSTs require a durable CAS mutation journal. Lost
+operation title, followed by the owner mark when the request names an owner.
+Native POSTs require a durable CAS mutation journal. Lost
 acknowledgements are observed through bounded account/site deployment discovery;
 a pending upload resumes only its idempotent file PUTs. A missing pinned resource
 is never silently recreated.
@@ -305,6 +305,31 @@ file map and metadata title are not accepted as content evidence. Native ready
 state is not an application health or billing-final assertion. Deletion can use
 native scoped identity even when the public artifact is unhealthy. Independent
 absence and final usage remain necessary before budget release.
+
+#### Which resources HoBo may change
+
+A request names its deployment in `request.owner` and passes the ID it recorded
+at creation in `ref.physicalId`. A site or deploy without proof is not HoBo's:
+`reconcile` and `delete` answer `RESOLVER_OWNERSHIP_UNPROVEN` and send no
+change. `read` answers the same when the request has an owner; without an owner
+it only observes.
+
+| Product | Proof |
+| --- | --- |
+| `netlify.authenticated-site/v1` | The recorded site ID, or the site name `hobo-<owner's name mark>`. Netlify documents no tag or metadata field on site creation. Files are uploaded only to a proven site. |
+| `netlify.static-deploy/v1` | `hobo-owner=<mark>` in the deploy title, written in the create request when it has an owner. A deploy without that mark needs its recorded ID. Deletion always needs the recorded ID. |
+
+A static deploy creates a draft in the approved `siteId`; the caller vouches for
+that site.
+
+Once Netlify has answered a site create, `reconcile` always returns the new ID.
+When its first deploy, an upload or a later read fails, the outcome is `create`
+with `ready: false`, `operationConfirmed: false` and a diagnostic that names the
+failure. Reconcile again with that recorded ID to finish the site. If the answer
+to the create itself is lost, no ID is known, and a retry is refused unless the
+site name is the owner's name mark. Check the site in Netlify, then record its
+ID or remove it. To hand an existing site or deploy to a deployment, list the
+site name or deploy ID in `request.imports`.
 
 Both anonymous entry points use the pinned `netlify-cli@27.1.1`, `--no-build`,
 `--allow-anonymous`, and no production flag. They copy a bounded regular-file-only

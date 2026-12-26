@@ -213,12 +213,24 @@ export function carriesHoboMark(
 	annotation: string,
 	value: string,
 ): boolean {
-	const metadata = child(decodeObject(body, "object"), "metadata", "object");
+	const object = decodeObject(body, "object");
+	const metadata = child(object, "metadata", "object");
 	return (
 		!Object.hasOwn(metadata, "deletionTimestamp") &&
-		optionalChild(metadata, "labels")[MANAGED_BY_LABEL] === MANAGED_BY_VALUE &&
-		optionalChild(metadata, "annotations")[annotation] === value
+		hoboMark(object, annotation) === value
 	);
+}
+
+export function hoboMark(
+	object: JsonObject,
+	annotation: string,
+): string | undefined {
+	const metadata = optionalChild(object, "metadata");
+	const value = optionalChild(metadata, "annotations")[annotation];
+	return optionalChild(metadata, "labels")[MANAGED_BY_LABEL] ===
+		MANAGED_BY_VALUE && isJsonString(value)
+		? value
+		: undefined;
 }
 
 export function parseNamespaceRecord(
