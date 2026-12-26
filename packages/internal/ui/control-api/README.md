@@ -413,3 +413,44 @@ and `confirm` set to `true`. Check the returned `active` state and
 The backup command runs the approved schedule when due. A drill validates
 the latest sealed point in isolation. A missing stack returns 404.
 Refresh the review after a 409 or an uncertain outcome before retrying.
+
+## Hosted console
+
+`createControlApiServer({ hoboHome, console })` serves the tenant console under `/console` at `console.origin`. The origin must use HTTPS. `http://localhost:<port>` is accepted for local work. Such a server answers for the console and nothing else. It has no Station, connection, Yard, project, operations or CD routes on any address, because those trust every local caller.
+
+| Field | Purpose |
+| --- | --- |
+| `signIn.providers` | Browser sign-in providers, each with its own `id` of lowercase letters, digits and hyphens. The fleet sign-in providers already have this shape. Register `<origin>/console/sign-in/callback` with each one. |
+| `signIn.directory` | Names the tenants of a signed-in person, for example the fleet principal directory. It is asked again on every request, so a person removed from it loses access at once. A directory that decides from the provider's claims, such as a GitHub organization, sees the claims from the sign-in until the session ends. |
+| `pages` | The pages of the console. |
+| `report` | Receives unexpected errors. The reader sees a general message only. |
+
+A session lasts at most 12 hours and ends after 30 idle minutes. Sessions stay in the server's memory, so a restart signs everyone out and several replicas need sticky routing. The browser holds a random `__Host-` cookie that scripts cannot read. A person with several tenants chooses one in the header.
+
+### Add a page
+
+Write a module that returns `ConsolePage` records and pass them in `pages`:
+
+```ts
+import { type ConsolePage, ConsoleRefusal, markup } from "@hobo/ui-control-api";
+
+export const auditPages = (audit: AuditReader): ConsolePage[] => [
+	{
+		path: "/console/audit",
+		navigation: "Audit",
+		async get({ session, query, form }) {
+			const events = await audit.list(session, query.get("actor") ?? "");
+			return {
+				title: "Audit",
+				body: markup`<ul class="list">${events.map(({ type }) => markup`<li>${type}</li>`)}</ul>`,
+			};
+		},
+	},
+];
+```
+
+- `session` holds the verified tenant and principal. Never take either from the address or a form.
+- `markup` escapes every value that is not itself `markup`. Pages have no scripts and use the shared styles, so a page works by keyboard and on narrow screens when it uses plain links, forms, headings and labels.
+- `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
+- A page changes data only in `post`, which returns the page to show next. Build its form with `form(action, fields)`, which adds the token that `post` requires.
+- Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.

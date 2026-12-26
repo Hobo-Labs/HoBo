@@ -11,10 +11,25 @@ export type {
 	CdActionMount,
 	CdOperatorSession,
 } from "./cd-actions.js";
+export {
+	type ConsoleMount,
+	type ConsolePage,
+	type ConsolePath,
+	type ConsoleRedirect,
+	ConsoleRefusal,
+	type ConsoleRequest,
+	type ConsoleView,
+} from "./console.js";
+export type {
+	ConsoleIdentityProvider,
+	ConsoleSession,
+	ConsoleSignIn,
+} from "./console-session.js";
 export type {
 	ApplicationInstallation,
 	ApplicationInstaller,
 } from "./installation.js";
+export { type Markup, markup } from "./markup.js";
 export { operationSession } from "./owner-session.js";
 export type { ProjectReader } from "./projects.js";
 export {

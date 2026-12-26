@@ -86,6 +86,7 @@ export type ControlApiServerOptions = Readonly<{
 	/** Mount the CD read API, SSE stream and delivery feed under `/v1/cd/`. */
 	cd?: CdHttpMount;
 	cdActions?: CdActionMount;
+	console?: import("./console.js").ConsoleMount;
 	host?: string;
 	port?: number;
 	/** SSE poll interval ms (default 500). */
@@ -210,10 +211,27 @@ export async function createControlApiServer(
 
 	const commands = createActionListener(options.cdActions);
 	const publicOrigin = () =>
-		options.operations?.origin ?? options.cdActions?.origin;
+		options.console?.origin ??
+		options.operations?.origin ??
+		options.cdActions?.origin;
+	if (
+		options.console &&
+		(options.operations ??
+			options.projects ??
+			options.cd ??
+			options.cdActions) !== undefined
+	)
+		throw new Error("The console needs a server of its own");
+	const consolePages = options.console
+		? (await import("./console.js")).createConsoleListener(
+				options.console,
+				readRaw,
+			)
+		: undefined;
 	const server = createServer(
 		guardLoopbackRequests(async (req, res) => {
 			try {
+				if (consolePages) return await consolePages(req, res);
 				if (!req.url || !req.method) {
 					sendJson(res, 400, {
 						ok: false,

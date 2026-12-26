@@ -37,7 +37,7 @@ import {
 } from "./queue-conflicts.mts";
 import { type IssueOptions, syncSignalIssues } from "./signal-issues.mts";
 
-export const MERGE_FLOW_SIGNALS = ["M1", "M2", "M3", "M4", "M5"] as const;
+export const MERGE_FLOW_SIGNALS = ["M1", "M2", "M3", "M4", "M5", "M6"] as const;
 export type MergeFlowSignal = (typeof MERGE_FLOW_SIGNALS)[number];
 
 export const MERGE_FLOW_SIGNAL_NAMES = {
@@ -46,6 +46,7 @@ export const MERGE_FLOW_SIGNAL_NAMES = {
 	M3: "queue dwell",
 	M4: "merge queue stuck",
 	M5: "CI health monitor stopped",
+	M6: "merge groups waiting for a runner",
 } as const satisfies Readonly<Record<MergeFlowSignal, string>>;
 
 export const ARTIFACT_NAME = "merge-flow-report";
@@ -61,6 +62,7 @@ export const MERGED_REMOVAL_TOLERANCE_MS = 120_000;
 const PAGE_SIZE = 100;
 export const MAX_REQUESTS = READERS["merge-flow"].requestsPerRun;
 const RESERVED_FOR_ISSUES = 20;
+const RESERVED_FOR_JOBS = 30;
 const MAX_EVENT_PAGES = 80;
 const MAX_RUN_PAGES_PER_SLICE = 10;
 const EVENT_READ_CONCURRENCY = 4;
@@ -79,6 +81,7 @@ export type Thresholds = Readonly<{
 	maxRunlessEntryMinutes: number;
 	maxQueueStallMinutes: number;
 	maxHealthReportAgeHours: number;
+	maxRunnerWaitMinutes: number;
 }>;
 
 export type LandedPull = Readonly<{
@@ -117,6 +120,21 @@ export type RunRecord = Readonly<{
 	branch: string;
 	createdAt: string;
 	completedAt?: string | undefined;
+	activeId?: number | undefined;
+}>;
+
+export type HostedJob = Readonly<{
+	event: string;
+	run: number;
+	name: string;
+	createdAt: string;
+	started: boolean;
+}>;
+
+export type HostedJobs = Readonly<{
+	jobs: readonly HostedJob[];
+	unreadMergeGroups: number;
+	unreadPullRequests: number;
 }>;
 
 export type Recorded = Readonly<{
@@ -130,6 +148,7 @@ export type Recorded = Readonly<{
 	runs: readonly RunRecord[];
 	entryMerges?: readonly EntryMerge[];
 	healthReportAt?: string | null;
+	hostedJobs?: HostedJobs;
 	truncated: boolean;
 }>;
 
@@ -858,6 +877,60 @@ export function signalM5(
 		: { state: "clear", summary: last, evidence: [] };
 }
 
+export function mergeGroupJobsWaiting(
+	jobs: readonly HostedJob[],
+	now: string,
+	thresholds: Thresholds,
+): HostedJob[] {
+	return jobs
+		.filter(
+			(job) =>
+				job.event === "merge_group" &&
+				!job.started &&
+				minutesBetween(job.createdAt, now) > thresholds.maxRunnerWaitMinutes,
+		)
+		.sort((left, right) => ms(left.createdAt) - ms(right.createdAt));
+}
+
+export function signalM6(
+	{ hostedJobs, windowEnd }: Recorded,
+	thresholds: Thresholds,
+): SignalResult {
+	if (hostedJobs === undefined)
+		return {
+			state: "unknown",
+			summary: "the jobs of active runs were not read",
+			evidence: [],
+		};
+	const { jobs, unreadMergeGroups, unreadPullRequests } = hostedJobs;
+	const waiting = mergeGroupJobsWaiting(jobs, windowEnd, thresholds);
+	const oldest = waiting[0];
+	const limit = thresholds.maxRunnerWaitMinutes;
+	if (oldest) {
+		const holding = (event: string) =>
+			jobs.filter((job) => job.event === event && job.started).length;
+		return {
+			state: "breach",
+			summary: `${plural(waiting.length, "merge-group job")} waiting over ${limit} min for a GitHub-hosted runner, the oldest ${round(minutesBetween(oldest.createdAt, windowEnd))} min, while pull request jobs hold ${unreadPullRequests > 0 ? "at least " : ""}${holding("pull_request")} and merge-group jobs ${holding("merge_group")}`,
+			evidence: waiting.map(
+				(job) =>
+					`"${job.name}" of run ${job.run} has waited since ${job.createdAt}`,
+			),
+		};
+	}
+	return unreadMergeGroups > 0
+		? {
+				state: "unknown",
+				summary: `the jobs of ${plural(unreadMergeGroups, "active merge-group run")} were not read`,
+				evidence: [],
+			}
+		: {
+				state: "clear",
+				summary: `no merge-group job has waited over ${limit} min for a GitHub-hosted runner`,
+				evidence: [],
+			};
+}
+
 export type EvaluateOptions = Readonly<{
 	thresholds: Thresholds;
 	generatedAt: string;
@@ -876,6 +949,7 @@ export function evaluate(
 		M3: signalM3(metrics, options.thresholds),
 		M4: signalM4(metrics, options.thresholds),
 		M5: signalM5(recorded, options.thresholds),
+		M6: signalM6(recorded, options.thresholds),
 	};
 	return {
 		v: 1,
@@ -996,6 +1070,7 @@ export function parseThresholds(value: JsonValue | undefined): Thresholds {
 		maxRunlessEntryMinutes: field("maxRunlessEntryMinutes"),
 		maxQueueStallMinutes: field("maxQueueStallMinutes"),
 		maxHealthReportAgeHours: field("maxHealthReportAgeHours"),
+		maxRunnerWaitMinutes: field("maxRunnerWaitMinutes"),
 	};
 }
 
@@ -1180,8 +1255,8 @@ export function parseRunRecords(page: JsonValue | undefined): RunRecord[] {
 		const run = asObject(entry);
 		const event = asText(run?.event);
 		if (event === undefined) return [];
-		const completedAt =
-			asText(run?.status) === "completed" ? asText(run?.updated_at) : undefined;
+		const completed = asText(run?.status) === "completed";
+		const completedAt = completed ? asText(run?.updated_at) : undefined;
 		return [
 			{
 				event,
@@ -1189,6 +1264,7 @@ export function parseRunRecords(page: JsonValue | undefined): RunRecord[] {
 				branch: asText(run?.head_branch) ?? "",
 				createdAt: asText(run?.created_at) ?? "",
 				completedAt,
+				activeId: completed ? undefined : asNumber(run?.id),
 				baseRefs: asList(run?.pull_requests).flatMap((pull) => {
 					const ref = asText(asObject(asObject(pull)?.base)?.ref);
 					return ref === undefined ? [] : [ref];
@@ -1411,6 +1487,65 @@ export async function readRecorded(
 	};
 }
 
+export function parseHostedJobs(
+	page: JsonValue | undefined,
+	event: string,
+	run: number,
+): HostedJob[] {
+	return asList(asObject(page)?.jobs).flatMap((entry) => {
+		const job = asObject(entry);
+		const status = asText(job?.status);
+		const createdAt = asText(job?.created_at);
+		if (
+			createdAt === undefined ||
+			(status !== "queued" && status !== "in_progress") ||
+			!asList(job?.labels).some((label) => asText(label)?.startsWith("ubuntu-"))
+		)
+			return [];
+		return [
+			{
+				event,
+				run,
+				name: asText(job?.name) ?? "",
+				createdAt,
+				started: status === "in_progress",
+			},
+		];
+	});
+}
+
+export async function withHostedJobs(
+	http: Http,
+	recorded: Recorded,
+	thresholds: Thresholds,
+	maxRequests: number,
+): Promise<Recorded> {
+	const jobs: HostedJob[] = [];
+	const readJobs = async (event: string): Promise<number> => {
+		const active = recorded.runs.flatMap((run) =>
+			run.event === event && run.activeId !== undefined ? [run.activeId] : [],
+		);
+		let read = 0;
+		for (const run of active) {
+			if (http.requests() >= maxRequests) break;
+			const page = await http.github(
+				`/repos/${recorded.repository}/actions/runs/${run}/jobs?per_page=${PAGE_SIZE}`,
+			);
+			jobs.push(...parseHostedJobs(page, event, run));
+			read += 1;
+		}
+		return active.length - read;
+	};
+	const unreadMergeGroups = await readJobs("merge_group");
+	const starved =
+		mergeGroupJobsWaiting(jobs, recorded.windowEnd, thresholds).length > 0;
+	const unreadPullRequests = starved ? await readJobs("pull_request") : 0;
+	return {
+		...recorded,
+		hostedJobs: { jobs, unreadMergeGroups, unreadPullRequests },
+	};
+}
+
 export async function withEntryMerges(
 	http: Http,
 	recorded: Recorded,
@@ -1619,11 +1754,16 @@ export async function main(
 						healthReportAt:
 							(await lastReportAt(reading, repository, HEALTH_ARTIFACT_NAME)) ??
 							null,
-						...(await readRecorded(
+						...(await withHostedJobs(
 							reading,
-							repository,
-							windowStart,
-							generatedAt,
+							await readRecorded(
+								reading,
+								repository,
+								windowStart,
+								generatedAt,
+								MAX_REQUESTS - RESERVED_FOR_ISSUES - RESERVED_FOR_JOBS,
+							),
+							thresholds,
 							MAX_REQUESTS - RESERVED_FOR_ISSUES,
 						)),
 					},
@@ -1662,6 +1802,7 @@ export async function main(
 				M3: NOT_COMPUTED,
 				M4: NOT_COMPUTED,
 				M5: NOT_COMPUTED,
+				M6: NOT_COMPUTED,
 			},
 		};
 	}

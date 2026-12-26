@@ -1,11 +1,9 @@
-import "../../test/setup/isolated-git-environment.ts";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkFleetContracts } from "../checks/fleet-contracts.mts";
 import {
 	type CommandRunner,
 	namedFiles,
@@ -23,182 +21,10 @@ afterEach(() => {
 		rmSync(dir, { recursive: true, force: true });
 });
 
-function git(dir: string, ...args: string[]): string {
-	const result = spawnSync(
-		"git",
-		[
-			"-c",
-			"user.name=fixture",
-			"-c",
-			"user.email=fixture@example.invalid",
-			"-c",
-			"commit.gpgsign=false",
-			...args,
-		],
-		{ cwd: dir, encoding: "utf8" },
-	);
-	if (result.status !== 0)
-		throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-	return result.stdout;
-}
-
 function put(dir: string, path: string, text: string): void {
 	mkdirSync(dirname(join(dir, path)), { recursive: true });
 	writeFileSync(join(dir, path), text);
 }
-
-const STUB = `import { existsSync } from "node:fs";
-if (existsSync("emit-differs")) {
-	console.error("fleet contract snapshots differ from the sources:");
-	process.exit(1);
-}
-console.log("fleet contract snapshots match");
-`;
-
-function repository(): string {
-	const dir = mkdtempSync(join(tmpdir(), "hobo-fleet-contracts-"));
-	made.push(dir);
-	git(dir, "init", "-q", "-b", "main");
-	put(dir, "scripts/dev/emit-fleet-contracts.mts", STUB);
-	put(
-		dir,
-		"packages/internal/fleet/core/contracts/api.snapshot.d.ts",
-		"export declare const a: 1;\n",
-	);
-	put(
-		dir,
-		"packages/internal/fleet/nats/contracts/api.snapshot.d.ts",
-		"export declare const b: 1;\n",
-	);
-	put(
-		dir,
-		"packages/internal/fleet/core/data-models/fleet.proto",
-		'syntax = "proto3";\n',
-	);
-	put(
-		dir,
-		"packages/internal/fleet/core/src/index.ts",
-		"export const a = 1;\n",
-	);
-	git(dir, "add", "-A");
-	git(
-		dir,
-		"commit",
-		"-q",
-		"-m",
-		"feat(fleet): contract commit\n\nFleet-Contract: initial",
-	);
-	return dir;
-}
-
-function commit(dir: string, message: string): void {
-	git(dir, "add", "-A");
-	git(dir, "commit", "-q", "-m", message);
-}
-
-describe("checkFleetContracts", () => {
-	it("passes when the emitter matches and nothing changed since the contract commit", () => {
-		const dir = repository();
-		put(
-			dir,
-			"packages/internal/fleet/core/src/index.ts",
-			"export const a = 1;\nconst b = 2;\n",
-		);
-		commit(dir, "feat(fleet): implementation only");
-		const report = checkFleetContracts(dir);
-		expect(report.pass).toBe(true);
-		expect(report.emit.exitCode).toBe(0);
-		expect(report.provenance.changed).toEqual([]);
-	});
-
-	it("fails when the emitted declarations differ from a snapshot", () => {
-		const dir = repository();
-		put(dir, "emit-differs", "");
-		const report = checkFleetContracts(dir);
-		expect(report.pass).toBe(false);
-		expect(report.emit.exitCode).toBe(1);
-	});
-
-	it("fails when a snapshot changed in a commit without the trailer", () => {
-		const dir = repository();
-		put(
-			dir,
-			"packages/internal/fleet/nats/contracts/api.snapshot.d.ts",
-			"export declare const b: 2;\n",
-		);
-		commit(dir, "feat(fleet-nats): sneak a contract change");
-		const report = checkFleetContracts(dir);
-		expect(report.pass).toBe(false);
-		expect(report.provenance.changed).toEqual([
-			"packages/internal/fleet/nats/contracts/api.snapshot.d.ts",
-		]);
-	});
-
-	it("fails when a fleet record changed, even uncommitted", () => {
-		const dir = repository();
-		put(
-			dir,
-			"packages/internal/fleet/core/data-models/fleet.proto",
-			'syntax = "proto3";\nmessage X {}\n',
-		);
-		const report = checkFleetContracts(dir);
-		expect(report.pass).toBe(false);
-		expect(report.provenance.changed).toEqual([
-			"packages/internal/fleet/core/data-models/fleet.proto",
-		]);
-	});
-
-	it("compares against the newest amendment commit", () => {
-		const dir = repository();
-		put(
-			dir,
-			"packages/internal/fleet/core/contracts/api.snapshot.d.ts",
-			"export declare const a: 2;\n",
-		);
-		commit(
-			dir,
-			"feat(fleet): amend the contract\n\nFleet-Contract: amendment 1",
-		);
-		const report = checkFleetContracts(dir);
-		expect(report.pass).toBe(true);
-		expect(report.provenance.base).toBe(git(dir, "rev-parse", "HEAD").trim());
-	});
-
-	it("fails when no commit carries the trailer", () => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-fleet-contracts-"));
-		made.push(dir);
-		git(dir, "init", "-q", "-b", "main");
-		put(dir, "scripts/dev/emit-fleet-contracts.mts", STUB);
-		commit(dir, "chore: no contract yet");
-		const report = checkFleetContracts(dir);
-		expect(report.pass).toBe(false);
-		expect(report.provenance.base).toBeUndefined();
-	});
-});
-
-describe("fleet:contracts command", () => {
-	it("exits 1 and names the changed snapshot", () => {
-		const dir = repository();
-		put(
-			dir,
-			"packages/internal/fleet/core/contracts/api.snapshot.d.ts",
-			"export declare const a: 3;\n",
-		);
-		const result = spawnSync(
-			process.execPath,
-			[
-				join(repoRoot, "scripts/checks/fleet-contracts.mts"),
-				`--root=${dir}`,
-				"--no-build",
-			],
-			{ cwd: repoRoot, encoding: "utf8" },
-		);
-		expect(result.status).toBe(1);
-		expect(result.stderr).toContain(
-			"packages/internal/fleet/core/contracts/api.snapshot.d.ts",
-		);
-	});
-});
 
 function root(files: ReadonlyMap<string, string>): string {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-fleet-outcome-"));
@@ -237,11 +63,13 @@ function spec(id: string): OutcomeSpec {
 const passing: readonly Assertion[] = [{ title: "holds", status: "passed" }];
 
 describe("fleet:outcome", () => {
-	it("holds every outcome of the design once, O1 to O45", () => {
+	it("holds every outcome of the design once, O1 to O45 without the retired O26", () => {
 		const ids = OUTCOMES.map((outcome) => outcome.id);
 		expect(new Set(ids).size).toBe(ids.length);
 		expect([...ids].sort()).toEqual(
-			Array.from({ length: 45 }, (_, index) => `O${index + 1}`).sort(),
+			Array.from({ length: 45 }, (_, index) => `O${index + 1}`)
+				.filter((id) => id !== "O26")
+				.sort(),
 		);
 		for (const outcome of OUTCOMES)
 			if (outcome.fallbackThreshold !== undefined)

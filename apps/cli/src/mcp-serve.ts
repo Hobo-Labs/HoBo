@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import path from "node:path";
+import { finished } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import type { DeviceClock } from "@hobo/cd";
 import {
@@ -18,12 +19,16 @@ import {
 	saveOwnerSignInCache,
 	scopeForOwnerProject,
 	scopeRunVault,
-	secretStoreLocatorPath,
 	whichOnPath,
 } from "@hobo/ci";
 import { deploymentIdFor } from "@hobo/commands";
-import { createHoboMcpServer, type ObservationProjections } from "@hobo/mcp";
-import { fileSettingsStore } from "@hobo/ui-connect";
+import { createBoundedFetchTransport } from "@hobo/core";
+import {
+	capabilityForTool,
+	createHoboMcpServer,
+	type ObservationProjections,
+	scopeAuthorizesCapability,
+} from "@hobo/mcp";
 import { createTrustedVault } from "@hobo-labs/core";
 import type { AgentVaultProxyDeps } from "./agent-vault-broker.js";
 import type { createBitwardenRelayHost } from "./bitwarden-host.js";
@@ -31,6 +36,7 @@ import {
 	type CdMcpDelegation,
 	createDelegatedPipelineGraphReader,
 } from "./cd-mcp-delegation.js";
+import { lazyOwnerCredentials } from "./cd-owner-credentials.js";
 import { createOwnerPipelineGraphReader } from "./cd-pipeline-graph-owner.js";
 import { isStagedCdSelection } from "./cd-staged-selection.js";
 import { ownerSecretStoreBindingStore } from "./ci-secret-store.js";
@@ -44,6 +50,7 @@ import {
 import type { DeploymentRecords } from "./deployment-records.js";
 import {
 	createLocalObservationProjections,
+	LOCAL_OBSERVATION_SOURCES,
 	localMonitoringAuth,
 	type MonitorTarget,
 	monitorTargetOf,
@@ -66,6 +73,10 @@ import {
 } from "./mcp-stdio.js";
 import { createStoreChoiceApp } from "./mcp-store-choice.js";
 import {
+	monitoringWorkloadSubject,
+	serveMonitoringHttp,
+} from "./monitoring-listener.js";
+import {
 	type OperationResolver,
 	operationBinding,
 } from "./operation-binding.js";
@@ -75,7 +86,11 @@ import {
 	OwnerDeviceFailure,
 	readOwnerSession,
 } from "./owner-device-failure.js";
-import { restoreDeviceStore, saveDeviceStore } from "./owner-device-store.js";
+import {
+	readOwnerLocator,
+	restoreDeviceStore,
+	saveDeviceStore,
+} from "./owner-device-store.js";
 import { ownerSecretsStatus } from "./owner-secrets-session.js";
 import {
 	createOwnerStoreSessions,
@@ -92,6 +107,10 @@ import {
 	createRelayOwnerSessions,
 	type RelayLoginDeps,
 } from "./relay-owner-session.js";
+import {
+	createSignalMonitor,
+	readSignalRegistration,
+} from "./signal-monitor.js";
 
 interface OwnerWriteRoot {
 	active: boolean;
@@ -193,6 +212,7 @@ export function composeHoboMcp(options: {
 	readonly agentVault?: AgentVaultProxyDeps;
 	readonly relayLogin?: Partial<RelayLoginDeps> & { readonly waitMs?: number };
 	readonly monitor?: MonitorTarget;
+	readonly signals?: ObservationProjections;
 }) {
 	if (options.bitwardenRelay && (options.ephemeralOwner || options.delegatedCd))
 		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
@@ -716,9 +736,7 @@ export function composeHoboMcp(options: {
 				assertCurrent();
 				const values =
 					sessionSettings.get(key) ??
-					(options.ephemeralOwner
-						? {}
-						: await fileSettingsStore(secretStoreLocatorPath(project)).read());
+					(options.ephemeralOwner ? {} : await readOwnerLocator(project));
 				assertCurrent();
 				return selectionRequiredScopes.has(key)
 					? Object.fromEntries(
@@ -736,9 +754,7 @@ export function composeHoboMcp(options: {
 					);
 				const previous =
 					sessionSettings.get(key) ??
-					(options.ephemeralOwner
-						? {}
-						: await fileSettingsStore(secretStoreLocatorPath(project)).read());
+					(options.ephemeralOwner ? {} : await readOwnerLocator(project));
 				assertCurrent();
 				const current = sessionSettings.get(key) ?? previous;
 				if (!sameOwnerSettings(current, values)) {
@@ -1096,7 +1112,10 @@ export function composeHoboMcp(options: {
 		...(cdPipelineGraph ? { cdPipelineGraph } : undefined),
 		...(options.monitor
 			? {
-					projections: localProjections(options.monitor, cli.deploymentRecords),
+					projections: {
+						...localProjections(options.monitor, cli.deploymentRecords),
+						...options.signals,
+					},
 				}
 			: undefined),
 		...(options.operations
@@ -1207,29 +1226,32 @@ export function composeHoboMcp(options: {
 					revision === settings.selectionRevision()
 				);
 			};
+			const restoreSignal = signal
+				? AbortSignal.any([signal, settings.selectionSignal])
+				: settings.selectionSignal;
 			const configured = projection
-				? await fileSettingsStore(secretStoreLocatorPath(project)).read()
+				? await readOwnerSession(() => readOwnerLocator(project), restoreSignal)
 				: {};
+			if (
+				configured.HOBO_SECRET_STORE &&
+				configured.HOBO_SECRET_STORE !== "bitwarden"
+			)
+				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
 			if (!canRestore()) return false;
 			let vault = scopeRunVault(createTrustedVault());
 			let saved: ReturnType<typeof restoreDeviceStore>;
 			try {
-				saved = await readOwnerSession(
-					() => {
-						if (!canRestore())
-							throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
-						try {
-							return restoreDeviceStore(project, vault);
-						} catch (error) {
-							vault.clear();
-							vault = scopeRunVault(createTrustedVault());
-							throw error;
-						}
-					},
-					signal
-						? AbortSignal.any([signal, settings.selectionSignal])
-						: settings.selectionSignal,
-				);
+				saved = await readOwnerSession(() => {
+					if (!canRestore())
+						throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+					try {
+						return restoreDeviceStore(project, vault);
+					} catch (error) {
+						vault.clear();
+						vault = scopeRunVault(createTrustedVault());
+						throw error;
+					}
+				}, restoreSignal);
 				if (!canRestore())
 					throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
 				if (!saved) return false;
@@ -1334,6 +1356,16 @@ function localProjections(
 // hobo CLI (default LOCAL/MOCKED lane; live lanes stay credential-gated by
 // env) exposed over MCP stdio. Every tool call dispatches through the same
 // command registry as the `hobo` binary — one surface, two transports.
+function withDirectLoopback(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+	const bypass = env.NO_PROXY || env.no_proxy;
+	return bypass === "*"
+		? env
+		: {
+				...env,
+				NO_PROXY: [bypass, "127.0.0.1", "localhost"].filter(Boolean).join(","),
+			};
+}
+
 export async function serveHoboMcp(
 	io: {
 		readonly input: NodeJS.ReadableStream;
@@ -1346,9 +1378,55 @@ export async function serveHoboMcp(
 	await import("./typescript-loader.js");
 	// The box's egress (proxy, bypass list, CA), for every fetch in this
 	// process, before anything connects.
-	applyEgressToProcess(process.env);
 	const monitor = monitorTargetOf(process.argv);
+	applyEgressToProcess(
+		monitor?.signals ? withDirectLoopback(process.env) : process.env,
+	);
 	const workingDir = monitor?.cwd ?? process.cwd();
+	if (monitor?.listen !== undefined && process.stdout.isTTY)
+		throw new Error(
+			"--listen hands a bearer to the program that started it, so its output cannot be a terminal",
+		);
+	const operator = localOperatorAuth();
+	if (
+		monitor?.listen !== undefined &&
+		!scopeAuthorizesCapability(operator.scope, capabilityForTool("cd"))
+	)
+		throw new Error("--listen needs the cd tool, which HOBO_MCP_TOOLS omits");
+	const stopping = new AbortController();
+	const credentials = lazyOwnerCredentials({
+		cwd: workingDir,
+		env: process.env,
+	});
+	const sleep = async (ms: number, signal: AbortSignal) => {
+		await delay(ms, undefined, { signal });
+	};
+	const signals = monitor?.signals
+		? createSignalMonitor(await readSignalRegistration(monitor.signals), {
+				...monitor,
+				tenant: operator.tenant,
+				subjects: [
+					monitor.listen === undefined
+						? operator.subject
+						: monitoringWorkloadSubject(operator.tenant),
+				],
+				now: Date.now,
+				http: createBoundedFetchTransport({
+					fetchImpl: (url, init) =>
+						fetch(url, {
+							...init,
+							signal: AbortSignal.any([
+								stopping.signal,
+								...(init?.signal ? [init.signal] : []),
+							]),
+						}),
+				}),
+				credentials: credentials.credentials,
+				warn: (line) => console.error(line),
+				sleep,
+			})
+		: undefined;
+	const sources = [...LOCAL_OBSERVATION_SOURCES, ...(signals?.sources ?? [])];
 	const composed = composeHoboMcp({
 		output: io.output,
 		workingDir,
@@ -1358,13 +1436,44 @@ export async function serveHoboMcp(
 		projectDir: secretCaptureProjectDir(workingDir, process.env),
 		remote: true,
 		...(monitor ? { monitor } : undefined),
+		...(signals ? { signals: signals.projections } : undefined),
+	});
+	const watching = signals?.watch(stopping.signal).catch((error: Error) => {
+		console.error(`hobo: signal evidence has stopped: ${error.message}`);
 	});
 	try {
+		if (monitor?.listen !== undefined) {
+			finished(io.input.resume(), () => stopping.abort());
+			await serveMonitoringHttp({
+				server: composed.server,
+				target: monitor,
+				port: monitor.listen,
+				tenant: operator.tenant,
+				operator: operator.principal.id,
+				sources,
+				version: signals?.version ?? (async () => "local"),
+				isCurrent: signals?.isCurrent ?? (() => true),
+				handOff: (line) => io.output.write(line),
+				now: Date.now,
+				sleep,
+				signal: stopping.signal,
+			});
+			return 0;
+		}
+		const grant = (version: string) =>
+			monitor && signals
+				? localMonitoringAuth(operator, monitor, {
+						sources,
+						version,
+						isCurrent: () => signals.isCurrent(version),
+					})
+				: operator;
 		await serveMcpStdio({
 			server: composed.server,
-			auth: monitor
-				? localMonitoringAuth(localOperatorAuth(), monitor)
-				: localOperatorAuth(),
+			auth: monitor ? localMonitoringAuth(operator, monitor) : operator,
+			...(signals
+				? { refreshAuth: async () => grant(await signals.version()) }
+				: undefined),
 			input: io.input,
 			output: io.output,
 			session: composed.session,
@@ -1372,6 +1481,9 @@ export async function serveHoboMcp(
 	} finally {
 		// Closes open captures, stops the page and revokes the writer token,
 		// and stops any step still waiting on the owner.
+		stopping.abort();
+		await watching;
+		await credentials.close();
 		await composed.close();
 	}
 	return 0;
