@@ -28,7 +28,7 @@ export type AdminPagesOptions = Readonly<{
 	estate: TenantEstate;
 	usage?: (tenant: string) => Promise<TenantUsage | undefined>;
 	usageTimeoutMs?: number;
-	report?: (error: Error) => void;
+	report: (error: Error) => void;
 }>;
 
 type Reading = Exclude<TenantEstateReading, { state: "unavailable" }>;
@@ -71,11 +71,25 @@ const plural = (count: number, one: string, many = `${one}s`) =>
 const link = (path: ConsolePath, query: Readonly<Record<string, string>>) =>
 	`${path}?${new URLSearchParams(query)}`;
 
+function countDeployments(
+	deployments: readonly TenantDeployment[],
+	matches: (condition: DeploymentCondition) => boolean,
+): number {
+	return new Set(
+		deployments
+			.filter(({ condition }) => matches(condition))
+			.map(({ deploymentId }) => deploymentId),
+	).size;
+}
+
+const running = (deployments: readonly TenantDeployment[]) =>
+	countDeployments(deployments, (condition) => condition !== "ended");
+
 const concerns = (deployments: readonly TenantDeployment[]) =>
-	deployments.filter(({ condition }) => CONCERNS.has(condition)).length;
+	countDeployments(deployments, (condition) => CONCERNS.has(condition));
 
 const unknowns = (deployments: readonly TenantDeployment[]) =>
-	deployments.filter(({ condition }) => condition === "unknown").length;
+	countDeployments(deployments, (condition) => condition === "unknown");
 
 const hasUnknown = ({ lifecycle, totals, deployments }: TenantSummary) =>
 	lifecycle.state === "unknown" ||
@@ -151,7 +165,7 @@ function tenantRow(summary: TenantSummary): Markup {
 	const troubled = concerns(deployments);
 	const unread = unknowns(deployments);
 	const parts = [
-		markup` · ${plural(deployments.length, "deployment")}`,
+		markup` · ${plural(running(deployments), "deployment")}`,
 		...(troubled > 0
 			? [markup` · <strong>${troubled} to look at</strong>`]
 			: []),
@@ -168,7 +182,8 @@ function tenantRow(summary: TenantSummary): Markup {
 
 function overview(reading: Reading, query: URLSearchParams): Markup {
 	const { tenants, observedAtMs } = reading;
-	const deployments = tenants.flatMap((entry) => entry.deployments);
+	const total = (count: (held: readonly TenantDeployment[]) => number) =>
+		tenants.reduce((sum, { deployments }) => sum + count(deployments), 0);
 	const find = query.get("find") ?? "";
 	const wanted = find.trim().toLowerCase();
 	const found = tenants
@@ -184,9 +199,9 @@ function overview(reading: Reading, query: URLSearchParams): Markup {
 		observedAtMs,
 		[
 			["Tenants", tenants.length],
-			["Deployments", deployments.length],
-			["Deployments to look at", concerns(deployments)],
-			["Deployments unknown", unknowns(deployments)],
+			["Deployments", total(running)],
+			["Deployments to look at", total(concerns)],
+			["Deployments unknown", total(unknowns)],
 		],
 	)}</section><section aria-labelledby="tenants"><h2 id="tenants">Tenants</h2>${search}${list}</section>`;
 }
@@ -255,6 +270,7 @@ function tenantBody(
 export function adminPages(options: AdminPagesOptions): readonly ConsolePage[] {
 	const { operatorTenant, estate, report } = options;
 	const { usageTimeoutMs = USAGE_TIMEOUT_MS } = options;
+	if (!operatorTenant) throw new Error("Name the tenant of the operators");
 
 	async function reading(): Promise<Reading> {
 		const read = await estate.read();
@@ -273,10 +289,14 @@ export function adminPages(options: AdminPagesOptions): readonly ConsolePage[] {
 		try {
 			return await Promise.race([
 				options.usage(tenant),
-				delay(usageTimeoutMs, "failed" as const, { signal: waiting.signal }),
+				delay(usageTimeoutMs, undefined, { signal: waiting.signal }).then(
+					() => {
+						throw new Error("The limits of a tenant took too long to read");
+					},
+				),
 			]);
 		} catch (error) {
-			report?.(error instanceof Error ? error : new Error(String(error)));
+			report(error instanceof Error ? error : new Error(String(error)));
 			return "failed";
 		} finally {
 			waiting.abort();

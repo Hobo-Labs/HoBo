@@ -32,6 +32,7 @@ let browser: Browser;
 let directory: string;
 let store: RuntimeLocalEventStore;
 let world: Awaited<ReturnType<typeof openConsoleWorld>>;
+const reported: string[] = [];
 const faults = { journal: false, tenant: "", aheadMs: 0 };
 type ReadUsage = NonNullable<AdminPagesOptions["usage"]>;
 const noUsage: ReadUsage = async () => undefined;
@@ -69,6 +70,7 @@ afterAll(() => browser?.close());
 beforeEach(async () => {
 	Object.assign(faults, { journal: false, tenant: "", aheadMs: 0 });
 	usage.read = noUsage;
+	reported.length = 0;
 	directory = await mkdtemp(join(tmpdir(), "hobo-admin-"));
 	store = createRuntimeLocalEventStore({
 		dataDir: join(directory, "store"),
@@ -107,6 +109,7 @@ beforeEach(async () => {
 				estate,
 				usage: (tenant) => usage.read(tenant),
 				usageTimeoutMs: 200,
+				report: ({ message }) => reported.push(message),
 			}),
 		],
 		{ ada: ["acme"], olu: [OPERATOR] },
@@ -203,16 +206,53 @@ it("never presents missing or old records as healthy", async () => {
 const units = (usedUnits: number) => ({
 	resources: [{ kind: "requests", maxUnits: 10, usedUnits }],
 });
-it.each<[string, ReadUsage, string]>([
+it.each<[string, ReadUsage, string, string[]?]>([
 	["no", async () => undefined, "No limits are recorded"],
 	["free", async () => units(4), "requests: 4 of 10</li>"],
 	["used", async () => units(10), "<strong>Limit reached</strong>"],
-	["broken", () => Promise.reject(new Error("x")), "usage is unknown"],
-	["slow", () => new Promise(() => {}), "usage is unknown"],
-])("shows %s limits for what they are", async (_name, read, text) => {
-	usage.read = read;
+	["broken", () => Promise.reject(new Error("x")), "usage is unknown", ["x"]],
+	[
+		"slow",
+		() => new Promise(() => {}),
+		"usage is unknown",
+		["The limits of a tenant took too long to read"],
+	],
+])(
+	"shows %s limits for what they are",
+	async (_name, read, text, errors = []) => {
+		usage.read = read;
+		const olu = await world.signIn("olu");
+		expect(await (await olu.get(tenantPage("acme"))).text()).toContain(text);
+		expect(reported).toEqual(errors);
+	},
+);
+
+it("refuses to open without a tenant for the operators", () => {
+	expect(() =>
+		adminPages({
+			operatorTenant: "",
+			estate: { read: async () => ({ state: "unavailable" }) },
+			report: () => {},
+		}),
+	).toThrow("tenant of the operators");
+});
+
+it("counts an application once however often it was released", async () => {
+	for (const generation of ["g1", "g2", "g3"])
+		await store.append(
+			`release:shop:${generation}`,
+			[{ type: "deployment.Planned", data: { deploymentId: "shop" } }],
+			{
+				expectedSeq: 0,
+				tenant: "umbrella",
+				actor: { kind: "system", id: "yard" },
+			},
+		);
 	const olu = await world.signIn("olu");
-	expect(await (await olu.get(tenantPage("acme"))).text()).toContain(text);
+	const row = await (await olu.get(`${ADMIN}?find=umbrella`)).text();
+	expect(row).toContain("1 deployment ·");
+	const detail = await (await olu.get(tenantPage("umbrella"))).text();
+	expect(detail).toContain("shop, release g3");
 });
 
 it("puts problems first and pages through many tenants", async () => {
