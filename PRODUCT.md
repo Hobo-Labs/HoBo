@@ -122,8 +122,9 @@ cucumber behaviour suites, ADR + traceability records, and the Bo artwork above.
 the owner made honest scope binding, and future work must not fabricate these
 away:
 
-- Default deploy uses an **in-memory Pulumi stand-in** (`HONEST SCOPE` in
-  `apps/cli/src/compose.ts`).
+- The infrastructure engine is an **in-memory Pulumi stand-in** until a live
+  path is turned on (`HONEST SCOPE` in `apps/cli/src/compose.ts`). A default
+  `hobo up` runs the app on this computer and creates nothing at a provider.
 - Packages are **pre-release and not published to npm**.
 
 No testimonials, customers, benchmarks, pricing, or deployment claims exist.

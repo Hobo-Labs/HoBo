@@ -9,7 +9,8 @@ tags: [hobo, reference, providers, honesty]
 
 > **Purpose.** Stop reading “package exists” as “live multi-cloud apply works.”  
 > **Residual:** full multi-cloud live apply remains **H-E5**.  
-> **Default product lane:** in-memory Pulumi stand-in via `@hobo/cli` compose (HONEST SCOPE).
+> **Default product lane:** `hobo up` runs the app in a local worker or your approved containers. It calls no provider. The infrastructure engine behind `hobo drift` and `hobo import` stays an in-memory Pulumi stand-in until you turn on a live path.  
+> **Labels:** `plan`, `up`, `down` and `dev` name where they ran ([labels](https://hobo-labs.github.io/HoBo/guide/status/#how-hobo-labels-a-run)). A row here is not a passing live run, so no target counts as verified from this page.
 
 ## Legend
 
@@ -17,7 +18,7 @@ tags: [hobo, reference, providers, honesty]
 |---|---|
 | **IR / realize** | Emits `hobo.iac-program/v1` (or equivalent) — no cloud API call |
 | **Cred-gated apply** | Live HTTP/API path when tokens present; offline otherwise |
-| **In-memory** | Deterministic offline stand-in (default for plan/up) |
+| **In-memory** | Deterministic offline stand-in for the infrastructure engine |
 | **Stub** | Explicit unimplemented refuse |
 
 A credential-gated live lane reads its credential as an `owner://<NAME>` entry through the owner's store session (`apps/cli/src/owner-store-session.ts`), never from an environment variable or an `env://` locator, so the lanes live in `@hobo/cli` and run with `pnpm --filter @hobo/cli test:live`. Each lane skips, naming the entry, until HoBo MCP's `choose_secret_store` has established that session; a live run needs the owner. The variables a lane still reads name only the resource it observes.
