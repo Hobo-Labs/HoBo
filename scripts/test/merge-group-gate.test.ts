@@ -1635,7 +1635,9 @@ describe("merge-group S0 gate set scope", () => {
 		const calls = runGate({ SCOPE_OUT: "repo-wide", EQUAL_TREES: "true" });
 		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
 		assert.ok(
-			calls.some((call) => call.includes("sparse-checkout-closure.mts")),
+			["sparse-checkout-closure.mts", "post-merge-artifacts.mts"].every(
+				(check) => calls.some((call) => call.includes(check)),
+			),
 		);
 		assert.ok(
 			calls.every((call) => !call.includes("ci-runner-image-contract")),
