@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -13,6 +13,7 @@ import {
 import { type DeploymentOffer, offerPayloadBody } from "@hobo/manifest-recipes";
 import { sha256Of } from "@hobo/manifest-trust";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import {
 	createComposedHoboCli,
 	createDefaultYardRuntime,
@@ -378,6 +379,39 @@ describe("an offer decision", () => {
 			"HOBO_UP_OFFER_DECLINED",
 		);
 		expect(await effects(cwd)).toEqual(before);
+	});
+
+	it("stops an agent whose HOBO_HOME hides a decline in the account's own home", async () => {
+		const { cwd, accept, decline } = await reviewed();
+		const other = path.join(root, "other-home");
+		const relocated = async () => {
+			const result = await createBrokerAwareUpCommand({
+				runtime,
+				env: { HOBO_AGENT_ID: "agent:builder", HOBO_HOME: other },
+				accountHome: () => home,
+			}).run({
+				context: { cwd, projectDir: cwd },
+				flags: { broker: BROKER, anonymous: true },
+				args: [],
+				emitProgress: () => {},
+			} as never);
+			return result.code;
+		};
+		await cp(home, other, { recursive: true });
+		await decide(cwd, decline);
+		expect(await relocated()).toBe("HOBO_UP_OFFER_DECLINED");
+		await rm(path.join(home, "claims/offer-owner.json"));
+		expect(await relocated()).toBe("HOBO_OFFER_OWNER_UNKNOWN");
+		await decide(cwd, decline);
+		expect(fetched).not.toHaveBeenCalled();
+
+		const { stdout } = await cli.run(
+			["offer", ...accept, "--home", other, "--json"],
+			{ cwd },
+		);
+		expect(JSON.parse(stdout).status).toBe("accepted");
+		expect(await relocated()).not.toContain("OFFER");
+		expect(fetched).toHaveBeenCalled();
 	});
 
 	it("stops both clients when the owner key is revoked or replaced", async () => {

@@ -100,8 +100,10 @@ promotion, as `trails-migration-refused` with the code of the cause:
 | `55000` | The source does not run with `wal_level = logical` |
 | A code of the data engine | It refuses the schema, plan, record or options |
 
-Correct the cause and promote again. Every other error is retried, because it may
-pass by itself. To stop a promotion that keeps retrying, promote another build to
+Correct the cause, then promote again with a new idempotency key
+(`hobo cd promote … --idempotency-key <k>`). Without one, the same request returns
+the promotion that already ended. The migration resumes from its journal. Every
+other error is retried, because it may pass by itself. To stop a promotion that keeps retrying, promote another build to
 the Camp; it supersedes this one. A `contract` is always retried, because
 authority may already have moved.
 

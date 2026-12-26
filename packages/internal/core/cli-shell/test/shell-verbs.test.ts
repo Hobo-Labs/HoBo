@@ -117,6 +117,10 @@ describe("public CLI verbs", () => {
 		expect(help).toContain("hobo doctor --assist --fix");
 	});
 
+	it("tells the owner how to record live Netlify evidence", () => {
+		expect(verbHelpText("attest")).toContain("hobo attest netlify");
+	});
+
 	it("directs local operators from deployment to diagnostics in the same home", () => {
 		expect(verbHelpText("up")).toContain("hobo doctor");
 		for (const verb of ["up", "doctor"]) {
