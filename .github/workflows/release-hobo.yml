@@ -1154,7 +1154,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
-      os: linux
+      github: ubuntu-latest
 
   release-runner-controller-build:
     name: Build the runner controller release
@@ -1179,7 +1179,9 @@ jobs:
         with:
           fetch-depth: 1
           ref: ${{ needs.release-main-train-gate.outputs.release_sha }}
-          sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
+          sparse-paths: |
+            .hobo
+            ${{ env.RELEASE_SPARSE_PATHS }}
           submodules: "false"
       - uses: $/.github/actions/ci-runner-preflight
       - run: pnpm run pins:fetch ts-autocode
@@ -1188,7 +1190,7 @@ jobs:
           mode: release
       - name: Build the controller's workspace packages
         run: pnpm exec turbo run build --filter=@hobo/ci-gh-actions --output-logs=errors-only
-      - name: Build and index the controller release
+      - name: Build the controller release
         id: stage
         run: node --no-warnings scripts/release/runner-controller-release.mts stage --staged "${RUNNER_TEMP}/runner-controller" --github-output "$GITHUB_OUTPUT"
       - name: Upload the unsigned controller release
@@ -1198,6 +1200,18 @@ jobs:
           path: ${{ runner.temp }}/runner-controller
           if-no-files-found: error
           retention-days: 1
+      - name: Check that the controller was built on GitHub-hosted compute and starts
+        if: needs.release-main-train-gate.outputs.runner_controller_publish == 'true'
+        env:
+          BUILT_DIGEST: ${{ steps.stage.outputs.digest }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_ENVIRONMENT" != github-hosted ]; then
+            echo "::error::a controller built on a ${RUNNER_ENVIRONMENT} runner is not signed"
+            exit 1
+          fi
+          node --no-warnings scripts/release/runner-controller-release.mts check --staged "${RUNNER_TEMP}/runner-controller" --digest "$BUILT_DIGEST"
 
   relay-release-runner-controller:
     needs: [route, release-main-train-gate, release-qualify, release-toolchain-image, release-runner-controller-build]
@@ -1256,7 +1270,7 @@ jobs:
         with:
           name: hobo-runner-controller-unsigned
           path: ${{ runner.temp }}/runner-controller-unsigned
-      - name: Add the release to the published index and check that it starts
+      - name: Give the release its version and add it to the published index
         id: prepare
         env:
           GITHUB_TOKEN: ${{ github.token }}

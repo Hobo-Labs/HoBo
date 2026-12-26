@@ -21,14 +21,13 @@ import {
 	CONTROLLER_INDEX,
 	CONTROLLER_SETTING,
 	type ControllerTrust,
-	controllerBaseUrl,
+	openWorkerRegistry,
 	prepareControllerRelease,
 	pushControllerRelease,
 	readBackControllerRelease,
 	releaseFile,
 	releaseTrust,
 	selfCheckController,
-	tagWorkerImage,
 	verifyControllerRelease,
 } from "../release/runner-controller-release.mts";
 
@@ -130,37 +129,55 @@ describe("the runner controller publication switch", () => {
 			at,
 			[...at].sort((a, b) => a - b),
 		);
+	});
+
+	test("builds and starts the controller on GitHub-hosted compute that can write and sign nothing", () => {
+		assert.match(
+			job("relay-release-runner-controller-build"),
+			/\n {4}with:\n {6}github: ubuntu-latest\n/u,
+		);
 		const build = job("release-runner-controller-build");
 		assert.match(build, /\n {4}permissions:\n {6}contents: read\n {4}\w/u);
 		assert.doesNotMatch(build, /secrets\.|github\.token|attest/u);
+		const steps = ["mts stage", "upload-artifact@", "mts check"].map((step) =>
+			build.indexOf(step),
+		);
+		assert.ok(steps.every((index) => index > 0));
+		assert.deepEqual(
+			steps,
+			[...steps].sort((a, b) => a - b),
+		);
+		assert.doesNotMatch(
+			job("release-runner-controller"),
+			/mts check|self-check/u,
+		);
+		const guard =
+			/\n {8}run: \|\n((?: {10}.*\n)+)/u.exec(
+				build.slice(build.indexOf("GitHub-hosted compute and starts")),
+			)?.[1] ?? "";
+		const run = spawnSync("bash", ["-c", guard], {
+			env: { PATH: "/usr/bin:/bin", RUNNER_ENVIRONMENT: "self-hosted" },
+			encoding: "utf8",
+		});
+		assert.equal(run.status, 1);
+		assert.match(run.stdout, /self-hosted runner is not signed/u);
 	});
 });
 
-const baseUrl = controllerBaseUrl(REPOSITORY);
-function stage(body: string, version: string): string {
+const IMAGE = "v0123456789ab";
+const OTHER_IMAGE = "vba9876543210";
+const DAY1 = new Date("2026-12-26T03:17:00Z");
+const DAY2 = new Date("2026-12-27T03:17:00Z");
+const V1 = `release-20261226031700-${IMAGE}`;
+const V2 = `release-20261227031700-${IMAGE}`;
+
+function built(body: string) {
 	const dir = temp();
 	const bytes = Buffer.from(body);
 	const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 	writeFileSync(join(dir, releaseFile(digest)), bytes);
-	writeFileSync(
-		join(dir, CONTROLLER_INDEX),
-		JSON.stringify({
-			items: [
-				{
-					version,
-					url: `${baseUrl}${releaseFile(digest)}`,
-					digest,
-					size: bytes.byteLength,
-					mediaType: "text/javascript",
-				},
-			],
-		}),
-	);
-	return dir;
+	return { dir, digest };
 }
-const V1 = "release-20261226031700-v0123456789ab";
-const V2 = "release-20261227031700-v0123456789ab";
-const V2_IMAGE = "release-20261227031700-vba9876543210";
 
 function bareRemote() {
 	const url = temp();
@@ -174,21 +191,109 @@ function show(url: string, path: string): Buffer {
 	}).stdout;
 }
 
-function publishTo(remote: { url: string }, staged: string) {
+function prepare(
+	remote: { url: string },
+	body: string,
+	now: Date,
+	options: { imageVersion?: string; releaseTags?: string[] } = {},
+) {
 	const out = join(temp(), "release");
-	const entry = prepareControllerRelease({ staged, out, remote });
-	if (!entry) return undefined;
-	writeFileSync(join(out, CONTROLLER_BUNDLE), "{}");
-	return { entry, out, commit: pushControllerRelease({ dir: out, remote }) };
+	const { dir, digest } = built(body);
+	const entry = prepareControllerRelease({
+		staged: dir,
+		digest,
+		imageVersion: options.imageVersion ?? IMAGE,
+		repository: REPOSITORY,
+		releaseTags: options.releaseTags ?? [],
+		now,
+		out,
+		remote,
+	});
+	return entry && { entry, out };
+}
+
+function publishTo(...input: Parameters<typeof prepare>) {
+	const prepared = prepare(...input);
+	if (!prepared) return undefined;
+	const [remote] = input;
+	writeFileSync(join(prepared.out, CONTROLLER_BUNDLE), "{}");
+	return {
+		...prepared,
+		commit: pushControllerRelease({ dir: prepared.out, remote }),
+	};
+}
+
+type RegistryHooks = { beforePut?: () => void; afterPut?: () => void };
+
+function ghcr(existing: readonly string[] = [], pageSize = 1000) {
+	const manifest = '{"schemaVersion":2}';
+	const digest = `sha256:${createHash("sha256").update(manifest).digest("hex")}`;
+	const manifests = new Map([
+		[digest, manifest],
+		...existing.map((tag) => [tag, "{}"] as const),
+	]);
+	const hooks: RegistryHooks = {};
+	const fetch = async (url: string, init?: RequestInit) => {
+		const { pathname, searchParams } = new URL(url);
+		if (pathname === "/token") return Response.json({ token: "push" });
+		if (pathname.endsWith("/tags/list")) {
+			const tags = [...manifests.keys()].filter((key) => key !== digest);
+			const from = Number(searchParams.get("last") ?? 0);
+			const more = from + pageSize < tags.length;
+			return Response.json(
+				{ tags: tags.slice(from, from + pageSize) },
+				more
+					? {
+							headers: {
+								link: `<${pathname}?n=${pageSize}&last=${from + pageSize}>; rel="next"`,
+							},
+						}
+					: {},
+			);
+		}
+		const reference = pathname.split("/").at(-1) ?? "";
+		if (init?.method === "PUT") {
+			manifests.set(
+				reference,
+				new TextDecoder().decode(init.body as Uint8Array),
+			);
+			hooks.afterPut?.();
+			return new Response(null, { status: 201 });
+		}
+		if (reference === digest) hooks.beforePut?.();
+		const body = manifests.get(reference);
+		return body === undefined
+			? new Response("", { status: 404 })
+			: new Response(body, {
+					headers: {
+						"content-type": "application/vnd.oci.image.manifest.v1+json",
+					},
+				});
+	};
+	return {
+		manifests,
+		hooks,
+		image: `ghcr.io/hobo-labs/hobo/hobo-ci-worker@${digest}`,
+		manifest,
+		open: () =>
+			openWorkerRegistry({ repository: REPOSITORY, token: "t", fetch }),
+	};
+}
+
+function release(body: string): string {
+	const prepared = prepare(bareRemote(), body, DAY1);
+	assert.ok(prepared);
+	return prepared.out;
 }
 
 describe("the published controller releases", () => {
 	test("append a changed controller or image and skip an unchanged one", () => {
 		const remote = bareRemote();
-		const first = publishTo(remote, stage("one", V1));
+		const first = publishTo(remote, "one", DAY1);
 		assert.ok(first);
-		assert.equal(publishTo(remote, stage("one", V2)), undefined);
-		const second = publishTo(remote, stage("two", V2));
+		assert.equal(first.entry.version, V1);
+		assert.equal(publishTo(remote, "one", DAY2), undefined);
+		const second = publishTo(remote, "two", DAY2);
 		assert.ok(second);
 		assert.equal(
 			show(remote.url, releaseFile(first.entry.digest)).toString(),
@@ -203,36 +308,40 @@ describe("the published controller releases", () => {
 				(item: { version: string }) => item.version,
 			);
 		assert.deepEqual(versions(), [V1, V2]);
-		assert.throws(() => publishTo(remote, stage("three", V1)), /not newer/u);
+		assert.throws(() => publishTo(remote, "three", DAY1), /not newer/u);
 		assert.throws(
 			() => pushControllerRelease({ dir: first.out, remote }),
 			/not newer|changed since/u,
 		);
 		const other = bareRemote();
-		publishTo(other, stage("one", V1));
-		assert.ok(publishTo(other, stage("one", V2_IMAGE)));
+		publishTo(other, "one", DAY1);
+		assert.ok(publishTo(other, "one", DAY2, { imageVersion: OTHER_IMAGE }));
 	});
 
 	test("must start on their own before they are signed", () => {
 		const checkout = temp();
-		const starts = stage(
+		const starts = built(
 			`process.exit(process.argv[2] === "--self-check" && process.env.HOBO_CI_DEPS_ROOT === ${JSON.stringify(checkout)} && !process.env.GITHUB_TOKEN ? 0 : 1);`,
-			V1,
 		);
-		selfCheckController({ dir: starts, checkout });
+		selfCheckController({ ...starts, checkout });
 		assert.throws(
 			() =>
 				selfCheckController({
-					dir: stage('throw new Error("missing policy");', V1),
+					...built('throw new Error("missing policy");'),
 					checkout,
 				}),
 			/does not start: [\s\S]*missing policy/u,
+		);
+		writeFileSync(join(starts.dir, releaseFile(starts.digest)), "");
+		assert.throws(
+			() => selfCheckController({ ...starts, checkout }),
+			/not the built/u,
 		);
 	});
 
 	test("are read back by their bytes, and an unreadable repository is refused", async () => {
 		const remote = bareRemote();
-		const done = publishTo(remote, stage("one", V1));
+		const done = publishTo(remote, "one", DAY1);
 		assert.ok(done);
 		const served = (broken: boolean) => async (url: string) =>
 			new Response(
@@ -263,33 +372,48 @@ describe("the published controller releases", () => {
 	});
 
 	test("share their version tag with the worker image digest", async () => {
-		const manifest = '{"schemaVersion":2}';
-		const digest = `sha256:${createHash("sha256").update(manifest).digest("hex")}`;
-		const tags = new Map<string, string>([[digest, manifest]]);
-		const fetch = async (url: string, init?: RequestInit) => {
-			if (url.startsWith("https://ghcr.io/token"))
-				return Response.json({ token: "push" });
-			const reference = url.split("/").at(-1) ?? "";
-			if (init?.method === "PUT") {
-				tags.set(reference, new TextDecoder().decode(init.body as Uint8Array));
-				return new Response(null, { status: 201 });
-			}
-			const body = tags.get(reference);
-			return body === undefined
-				? new Response("", { status: 404 })
-				: new Response(body, {
-						headers: {
-							"content-type": "application/vnd.oci.image.manifest.v1+json",
-						},
-					});
-		};
-		const input = { tag: V1, repository: REPOSITORY, token: "t", fetch };
-		const image = "ghcr.io/hobo-labs/hobo/hobo-ci-worker";
-		await tagWorkerImage({ ...input, image: `${image}@${digest}` });
-		assert.equal(tags.get(V1), manifest);
+		const registry = ghcr([V1, "latest"]);
+		await (await registry.open()).tag(registry.image, V2);
+		assert.equal(registry.manifests.get(V2), registry.manifest);
 		await assert.rejects(
-			tagWorkerImage({ ...input, image: `${image}:latest` }),
+			(await registry.open()).tag(
+				"ghcr.io/hobo-labs/hobo/hobo-ci-worker:latest",
+				V2,
+			),
 			/is not a digest/u,
+		);
+	});
+
+	test("take a version newer than every image release tag, however long the train waited", async () => {
+		const between = `release-20261226050000-${OTHER_IMAGE}`;
+		const registry = ghcr([V1, "latest", between], 1);
+		const releaseTags = [...(await (await registry.open()).releaseTags())];
+		assert.deepEqual(releaseTags, [V1, between]);
+		assert.throws(
+			() =>
+				prepare(bareRemote(), "one", new Date("2026-12-26T04:00:00Z"), {
+					releaseTags,
+				}),
+			/already has release-20261226050000/u,
+		);
+		const prepared = prepare(bareRemote(), "one", DAY2, { releaseTags });
+		assert.equal(prepared?.entry.version, V2);
+	});
+
+	test("are refused when an image release overtakes them before or while they are tagged", async () => {
+		const overtaking = `release-20261227031701-${OTHER_IMAGE}`;
+		const before = ghcr([V1]);
+		before.hooks.beforePut = () => before.manifests.set(overtaking, "{}");
+		await assert.rejects(
+			(await before.open()).tag(before.image, V2),
+			/never discover/u,
+		);
+		assert.equal(before.manifests.has(V2), false);
+		const during = ghcr([V1]);
+		during.hooks.afterPut = () => during.manifests.set(overtaking, "{}");
+		await assert.rejects(
+			(await during.open()).tag(during.image, V2),
+			/never discover/u,
 		);
 	});
 });
@@ -341,7 +465,7 @@ describe.skipIf(!sigstoreBuilt)("a controller release signature", () => {
 	}
 
 	test("covers the release and its index, from this workflow on main only", async () => {
-		const dir = stage("one", V1);
+		const dir = release("one");
 		const trust = await signed(dir);
 		assert.equal((await verifyControllerRelease(dir, trust)).version, V1);
 
@@ -356,7 +480,7 @@ describe.skipIf(!sigstoreBuilt)("a controller release signature", () => {
 		writeFileSync(join(dir, releaseFile(item.digest)), "two");
 		await assert.rejects(verifyControllerRelease(dir, trust), /names sha256/u);
 
-		const partial = stage("one", V1);
+		const partial = release("one");
 		await assert.rejects(
 			verifyControllerRelease(
 				partial,
@@ -364,7 +488,7 @@ describe.skipIf(!sigstoreBuilt)("a controller release signature", () => {
 			),
 			/subject-mismatch/u,
 		);
-		const branch = stage("one", V1);
+		const branch = release("one");
 		await assert.rejects(
 			verifyControllerRelease(
 				branch,
@@ -374,14 +498,14 @@ describe.skipIf(!sigstoreBuilt)("a controller release signature", () => {
 			),
 			/signer-untrusted/u,
 		);
-		const stranger = stage("one", V1);
+		const stranger = release("one");
 		await signed(stranger);
 		await assert.rejects(
 			verifyControllerRelease(stranger, trust),
 			/signature-invalid/u,
 		);
 		await assert.rejects(
-			verifyControllerRelease(stage("one", V1), trust),
+			verifyControllerRelease(release("one"), trust),
 			/unsigned/u,
 		);
 	});

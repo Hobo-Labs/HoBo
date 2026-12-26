@@ -7,6 +7,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -78,6 +79,21 @@ export function newestEntry(
 	return [...index.items].sort(byPublication).at(-1);
 }
 
+export function newestReleaseTag(tags: readonly string[]): string | undefined {
+	return tags
+		.filter((tag) => VERSION.test(tag))
+		.sort((left, right) => publishedAt(left) - publishedAt(right))
+		.at(-1);
+}
+
+function assertNewestRelease(version: string, tags: readonly string[]): void {
+	const newest = newestReleaseTag(tags.filter((tag) => tag !== version));
+	if (newest && publishedAt(newest) >= publishedAt(version))
+		throw new Error(
+			`GHCR already has ${newest}, so a runner fleet would never discover ${version}; run the release again`,
+		);
+}
+
 export function controllerBaseUrl(repository: string): string {
 	return `${RAW_HOST}/${repository}/${CONTROLLER_BRANCH}/`;
 }
@@ -119,6 +135,16 @@ export function readRelease(dir: string) {
 			`the controller release is ${digest}, but ${CONTROLLER_INDEX} names ${entry.digest}`,
 		);
 	return { index, entry, bytes };
+}
+
+export function readStaged(dir: string, digest: string): Uint8Array {
+	if (!DIGEST.test(digest)) throw new Error(`${digest} is not a sha256 digest`);
+	const bytes = readFileSync(join(dir, releaseFile(digest)));
+	if (sha256(bytes) !== digest)
+		throw new Error(
+			`the staged controller is ${sha256(bytes)}, not the built ${digest}`,
+		);
+	return bytes;
 }
 
 export type ControllerTrust = Readonly<{
@@ -206,38 +232,46 @@ export async function verifyControllerRelease(
 	return entry;
 }
 
-export function stageControllerRelease(
-	input: Readonly<{ root: string; out: string; repository: string; now: Date }>,
-): ControllerIndexEntry {
-	const version = runnerImageReleaseTag(
-		ciRunnerImageVersion(input.root),
-		input.now,
-	);
-	rmSync(input.out, { recursive: true, force: true });
-	const built = spawnSync(
-		process.execPath,
-		[
-			resolve(input.root, PACKAGE, "scripts/build-controller-release.mts"),
-			`--out=${input.out}`,
-			`--version=${version}`,
-			`--base-url=${controllerBaseUrl(input.repository)}`,
-		],
-		{ cwd: input.root, stdio: "inherit" },
-	);
-	if (built.status !== 0)
-		throw new Error("the controller release build failed");
-	return readRelease(input.out).entry;
+export function stageController(
+	input: Readonly<{ root: string; out: string }>,
+): string {
+	const built = mkdtempSync(join(tmpdir(), "hobo-controller-build-"));
+	try {
+		const run = spawnSync(
+			process.execPath,
+			[
+				resolve(input.root, PACKAGE, "scripts/build-controller-release.mts"),
+				`--out=${built}`,
+			],
+			{ cwd: input.root, stdio: "inherit" },
+		);
+		if (run.status !== 0)
+			throw new Error("the controller release build failed");
+		const [file, ...others] = readdirSync(built).filter((name) =>
+			name.endsWith(".mjs"),
+		);
+		if (!file || others.length > 0)
+			throw new Error("the build did not make exactly one controller");
+		const digest = `sha256:${file.slice(0, -4)}`;
+		const bytes = readStaged(built, digest);
+		rmSync(input.out, { recursive: true, force: true });
+		mkdirSync(input.out, { recursive: true });
+		writeFileSync(join(input.out, file), bytes);
+		return digest;
+	} finally {
+		rmSync(built, { recursive: true, force: true });
+	}
 }
 
 export function selfCheckController(
-	input: Readonly<{ dir: string; checkout: string }>,
+	input: Readonly<{ dir: string; digest: string; checkout: string }>,
 ): void {
-	const { entry } = readRelease(input.dir);
+	readStaged(input.dir, input.digest);
 	const home = mkdtempSync(join(tmpdir(), "hobo-controller-check-"));
 	try {
 		const run = spawnSync(
 			process.execPath,
-			[resolve(input.dir, releaseFile(entry.digest)), "--self-check"],
+			[resolve(input.dir, releaseFile(input.digest)), "--self-check"],
 			{
 				cwd: home,
 				env: {
@@ -317,13 +351,30 @@ function openBranch(remote: ReleaseRemote) {
 }
 
 export function prepareControllerRelease(
-	input: Readonly<{ staged: string; out: string; remote: ReleaseRemote }>,
+	input: Readonly<{
+		staged: string;
+		digest: string;
+		imageVersion: string;
+		repository: string;
+		releaseTags: readonly string[];
+		now: Date;
+		out: string;
+		remote: ReleaseRemote;
+	}>,
 ): ControllerIndexEntry | undefined {
-	const { entry, bytes } = readRelease(input.staged);
+	const bytes = readStaged(input.staged, input.digest);
+	const entry: ControllerIndexEntry = {
+		version: runnerImageReleaseTag(input.imageVersion, input.now),
+		url: `${controllerBaseUrl(input.repository)}${releaseFile(input.digest)}`,
+		digest: input.digest,
+		size: bytes.byteLength,
+		mediaType: "text/javascript",
+	};
 	const branch = openBranch(input.remote);
 	try {
 		const index = mergeControllerIndex(branch.index(), entry);
 		if (!index) return undefined;
+		assertNewestRelease(entry.version, input.releaseTags);
 		rmSync(input.out, { recursive: true, force: true });
 		mkdirSync(input.out, { recursive: true });
 		writeFileSync(join(input.out, releaseFile(entry.digest)), bytes);
@@ -390,19 +441,17 @@ const MANIFESTS = [
 	"application/vnd.docker.distribution.manifest.v2+json",
 ].join(", ");
 
-export async function tagWorkerImage(
-	input: Readonly<{
-		image: string;
-		tag: string;
-		repository: string;
-		token: string;
-		fetch: Fetch;
-	}>,
-): Promise<void> {
+const MAX_TAG_PAGES = 100;
+
+export type WorkerRegistry = Readonly<{
+	releaseTags(): Promise<readonly string[]>;
+	tag(image: string, tag: string): Promise<void>;
+}>;
+
+export async function openWorkerRegistry(
+	input: Readonly<{ repository: string; token: string; fetch: Fetch }>,
+): Promise<WorkerRegistry> {
 	const name = `${input.repository.toLowerCase()}/hobo-ci-worker`;
-	const [reference, digest = ""] = input.image.split("@");
-	if (reference !== `ghcr.io/${name}` || !DIGEST.test(digest))
-		throw new Error(`${input.image} is not a digest of ghcr.io/${name}`);
 	const answered = await input.fetch(
 		`https://ghcr.io/token?service=ghcr.io&scope=${encodeURIComponent(`repository:${name}:pull,push`)}`,
 		{
@@ -417,31 +466,65 @@ export async function tagWorkerImage(
 		.object({ token: z.string().min(1) })
 		.parse(await answered.json());
 	const authorization = `Bearer ${token}`;
-	const manifests = `https://ghcr.io/v2/${name}/manifests/`;
-	const read = await input.fetch(`${manifests}${digest}`, {
-		headers: { authorization, accept: MANIFESTS },
-	});
-	if (!read.ok)
-		throw new Error(`GHCR has no ${input.image} (HTTP ${read.status})`);
-	const body = new Uint8Array(await read.arrayBuffer());
-	const type = read.headers.get("content-type");
-	if (sha256(body) !== digest || !type)
-		throw new Error(`GHCR served other bytes for ${input.image}`);
-	const put = await input.fetch(`${manifests}${input.tag}`, {
-		method: "PUT",
-		headers: { authorization, "content-type": type },
-		body,
-	});
-	if (!put.ok)
-		throw new Error(`GHCR refused the tag ${input.tag} (HTTP ${put.status})`);
-	const tagged = await input.fetch(`${manifests}${input.tag}`, {
-		headers: { authorization, accept: MANIFESTS },
-	});
-	if (
-		!tagged.ok ||
-		sha256(new Uint8Array(await tagged.arrayBuffer())) !== digest
-	)
-		throw new Error(`GHCR does not serve ${digest} as ${input.tag}`);
+	const base = `https://ghcr.io/v2/${name}/`;
+	const manifests = `${base}manifests/`;
+
+	async function releaseTags(): Promise<readonly string[]> {
+		const tags: string[] = [];
+		let next = `${base}tags/list?n=1000`;
+		for (let page = 0; page < MAX_TAG_PAGES; page += 1) {
+			const response = await input.fetch(next, { headers: { authorization } });
+			if (!response.ok)
+				throw new Error(`GHCR did not list tags (HTTP ${response.status})`);
+			const listed = z
+				.object({ tags: z.array(z.string()).nullable() })
+				.parse(await response.json());
+			tags.push(...(listed.tags ?? []).filter((tag) => VERSION.test(tag)));
+			const link = /<(?<url>[^>]+)>;\s*rel="?next"?/u.exec(
+				response.headers.get("link") ?? "",
+			)?.groups?.url;
+			if (!link) return tags;
+			next = new URL(link, next).href;
+			if (!next.startsWith(`${base}tags/list?`))
+				throw new Error("GHCR continued its tag list at another address");
+		}
+		throw new Error(`GHCR lists more than ${MAX_TAG_PAGES} pages of tags`);
+	}
+
+	return {
+		releaseTags,
+		async tag(image, tag) {
+			const [reference, digest = ""] = image.split("@");
+			if (reference !== `ghcr.io/${name}` || !DIGEST.test(digest))
+				throw new Error(`${image} is not a digest of ghcr.io/${name}`);
+			const read = await input.fetch(`${manifests}${digest}`, {
+				headers: { authorization, accept: MANIFESTS },
+			});
+			if (!read.ok)
+				throw new Error(`GHCR has no ${image} (HTTP ${read.status})`);
+			const body = new Uint8Array(await read.arrayBuffer());
+			const type = read.headers.get("content-type");
+			if (sha256(body) !== digest || !type)
+				throw new Error(`GHCR served other bytes for ${image}`);
+			assertNewestRelease(tag, await releaseTags());
+			const put = await input.fetch(`${manifests}${tag}`, {
+				method: "PUT",
+				headers: { authorization, "content-type": type },
+				body,
+			});
+			if (!put.ok)
+				throw new Error(`GHCR refused the tag ${tag} (HTTP ${put.status})`);
+			const tagged = await input.fetch(`${manifests}${tag}`, {
+				headers: { authorization, accept: MANIFESTS },
+			});
+			if (
+				!tagged.ok ||
+				sha256(new Uint8Array(await tagged.arrayBuffer())) !== digest
+			)
+				throw new Error(`GHCR does not serve ${digest} as ${tag}`);
+			assertNewestRelease(tag, await releaseTags());
+		},
+	};
 }
 
 export async function assertPubliclyReadable(
@@ -520,7 +603,6 @@ export async function main(argv: readonly string[], env: Env): Promise<void> {
 			"github-output": { type: "string" },
 		},
 	});
-	const repository = required(env.GITHUB_REPOSITORY, "GITHUB_REPOSITORY");
 	const output = (line: string) => {
 		console.log(line);
 		if (values["github-output"])
@@ -528,16 +610,23 @@ export async function main(argv: readonly string[], env: Env): Promise<void> {
 	};
 	const command = positionals[0];
 	if (command === "stage") {
-		const entry = stageControllerRelease({
+		const digest = stageController({
 			root: ROOT,
 			out: resolve(required(values.staged, "--staged")),
-			repository,
-			now: new Date(),
 		});
-		output(`digest=${entry.digest}`);
-		output(`version=${entry.version}`);
+		output(`digest=${digest}`);
 		return;
 	}
+	if (command === "check") {
+		selfCheckController({
+			dir: resolve(required(values.staged, "--staged")),
+			digest: required(values.digest, "--digest"),
+			checkout: ROOT,
+		});
+		console.log(`started ${values.digest}`);
+		return;
+	}
+	const repository = required(env.GITHUB_REPOSITORY, "GITHUB_REPOSITORY");
 	const release = resolve(required(values.release, "--release"));
 	if (command === "verify") {
 		copyFileSync(
@@ -552,24 +641,27 @@ export async function main(argv: readonly string[], env: Env): Promise<void> {
 		return;
 	}
 	if (command !== "prepare" && command !== "publish")
-		throw new Error("expected stage, prepare, verify or publish");
+		throw new Error("expected stage, check, prepare, verify or publish");
 	assertPublicationOn(ROOT);
 	const token = required(env.GITHUB_TOKEN, "GITHUB_TOKEN");
 	const remote = githubRemote(repository, token);
 	if (command === "prepare") {
-		const staged = resolve(required(values.staged, "--staged"));
-		const { entry } = readRelease(staged);
-		if (entry.digest !== required(values.digest, "--digest"))
-			throw new Error(
-				`the staged controller release is ${entry.digest}, not the built ${values.digest}`,
-			);
 		await assertPubliclyReadable({
 			repository,
 			revision: required(env.GITHUB_SHA, "GITHUB_SHA"),
 			fetch,
 		});
-		const prepared = prepareControllerRelease({ staged, out: release, remote });
-		if (prepared) selfCheckController({ dir: release, checkout: ROOT });
+		const registry = await openWorkerRegistry({ repository, token, fetch });
+		const prepared = prepareControllerRelease({
+			staged: resolve(required(values.staged, "--staged")),
+			digest: required(values.digest, "--digest"),
+			imageVersion: ciRunnerImageVersion(ROOT),
+			repository,
+			releaseTags: await registry.releaseTags(),
+			now: new Date(),
+			out: release,
+			remote,
+		});
 		output(`publish=${prepared !== undefined}`);
 		if (prepared) output(`file=${releaseFile(prepared.digest)}`);
 		return;
@@ -578,13 +670,8 @@ export async function main(argv: readonly string[], env: Env): Promise<void> {
 		release,
 		releaseTrust(repository),
 	);
-	await tagWorkerImage({
-		image: required(values.image, "--image"),
-		tag: entry.version,
-		repository,
-		token,
-		fetch,
-	});
+	const registry = await openWorkerRegistry({ repository, token, fetch });
+	await registry.tag(required(values.image, "--image"), entry.version);
 	const commit = pushControllerRelease({ dir: release, remote });
 	await readBackControllerRelease({ dir: release, repository, commit, fetch });
 	console.log(`published ${entry.version} ${entry.digest}`);
