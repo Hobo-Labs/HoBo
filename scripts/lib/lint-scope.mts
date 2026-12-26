@@ -48,7 +48,7 @@ const BUILD_OUTPUT_DIRECTORIES = [
 
 const GENERATED_DIRECTORIES = ["_generated", "generated"];
 
-const GENERATED_FILES = ["*.snap", "contracts/api.snapshot.d.ts"];
+const GENERATED_FILES = ["*.snap"];
 
 export const NOT_LINTED_PATHS: readonly string[] = [
 	...AGENT_TOOL_COPIES,

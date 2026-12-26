@@ -57,6 +57,7 @@ function link(label,url){
 }
 function clearApplication(){
  clearTimeout(expiry)
+ clearAccess()
  for(const id of ["checks","faults","charges","guides","map","host","logs"])text(id,"")
  for(const id of ["open","upkeep","recovery","advanced"])get(id).hidden=true
  get("support").hidden=!held||concealed

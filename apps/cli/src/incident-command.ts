@@ -5,6 +5,7 @@ import {
 	isSimulate,
 	openDefaultCdHost,
 } from "./cd-delivery-command.js";
+import { deliveryKey } from "./cd-delivery-key.js";
 import { cdOk, cdRefused, cdUsage, parseCdFormat } from "./cd-render.js";
 import { topologyFilesOf } from "./cd-topology.js";
 import { defaultHoboHome } from "./hobo-home.js";
@@ -113,11 +114,12 @@ export function createIncidentCommand(
 				const signal = f.signal || "slo-burn";
 				const reason = f.reason || `incident: ${signal}`;
 				emitProgress(`incident open camp=${campId} signal=${signal}`);
-				const rolled = await host.cd.promotions.rollback(
+				const rolled = await host.cd.deliveryActions.dispatch(
 					{
+						verb: "rollback",
 						campId,
 						reason,
-						idempotencyKey: `incident|${campId}|${signal}|${reason}`,
+						idempotencyKey: `incident-${deliveryKey({ campId, reason })}`,
 					},
 					host.ctx,
 				);
@@ -127,11 +129,13 @@ export function createIncidentCommand(
 						subcommand: "incident open",
 						format: fmt,
 					});
+				const { status, id, promotion, proposal } = rolled.value;
+				const waiting = status === "proposed";
 				return cdOk({
-					code: rolled.value.proposal
-						? "HOBO_INCIDENT_PROPOSED"
-						: "HOBO_INCIDENT_OPEN",
-					summary: `incident: rollback ${rolled.value.promotionId} for ${campId}${rolled.value.proposal ? " (proposal; awaits a granted principal)" : ""}`,
+					code: waiting ? "HOBO_INCIDENT_PROPOSED" : "HOBO_INCIDENT_OPEN",
+					summary: waiting
+						? `incident: proposed a rollback of ${campId} as ${id}; a person with the grant decides it with hobo cd approve ${id}`
+						: `incident: rollback ${id} for ${campId}`,
 					format: fmt,
 					data: {
 						command: "incident",
@@ -139,7 +143,8 @@ export function createIncidentCommand(
 						simulated: host.simulated,
 						signal,
 						campId,
-						promotion: rolled.value,
+						...(promotion && { promotion }),
+						...(proposal && { proposal }),
 					},
 				});
 			} finally {

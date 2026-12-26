@@ -29,6 +29,8 @@ import type {
 // public-contract: the field a secret's value is kept in.
 export const ONE_PASSWORD_VALUE_FIELD = "password";
 
+const HOBO_TAG = "hobo";
+
 function fieldValue(item: OnePasswordItem): string {
 	const field = item.fields.find(
 		(candidate) => candidate.id === ONE_PASSWORD_VALUE_FIELD,
@@ -105,7 +107,7 @@ export function createOnePasswordSecretsPort(options: {
 						value,
 					},
 				],
-				tags: ["hobo"],
+				tags: [HOBO_TAG],
 			}),
 		);
 	}
@@ -141,6 +143,22 @@ export function createOnePasswordSecretsPort(options: {
 		}
 	}
 
+	function requireOwnItems(
+		operation: string,
+		items: readonly OnePasswordItem[],
+	): void {
+		const foreign = items.filter((item) => !item.tags.includes(HOBO_TAG));
+		if (foreign.length === 0) return;
+		const list = foreign
+			.map((item) => `"${item.title}" (${item.id})`)
+			.join(", ");
+		throw new OnePasswordError(
+			operation,
+			"ownership-unproven",
+			`1Password already has these items without the "${HOBO_TAG}" tag, so HoBo left them unchanged: ${list}. Add the tag "${HOBO_TAG}" to each to hand it to HoBo, or rename it.`,
+		);
+	}
+
 	return {
 		id: options.id ?? `secrets:1password:${binding.vaultId}`,
 		kind: "1password",
@@ -150,6 +168,7 @@ export function createOnePasswordSecretsPort(options: {
 				const created = await createItem(name, value);
 				return { versionId: String(created.version) };
 			}
+			requireOwnItems("update secret", [existing]);
 			const updated = await call("update secret", () =>
 				client.items.put({
 					...existing,
@@ -161,6 +180,14 @@ export function createOnePasswordSecretsPort(options: {
 			return { versionId: String(updated.version) };
 		},
 		access,
+		async proveWritable(names) {
+			const existing: OnePasswordItem[] = [];
+			for (const name of names) {
+				const item = await find(name);
+				if (item !== undefined) existing.push(item);
+			}
+			requireOwnItems("check items", existing);
+		},
 		async accessVersion(name, versionId) {
 			const current = await access(name);
 			if (current.status === "ok" && current.versionId !== versionId)

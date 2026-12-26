@@ -11,7 +11,7 @@ with its recorded body.
 
 | Boundary | Consumer | Provider | Protocol | Pact file/test | Provider verification | Mock used | Status |
 |----------|----------|----------|----------|----------------|----------------------|-----------|--------|
-| Bitwarden Secrets Manager SDK `client.secrets()` (list, get, create, update, delete, not found; an empty project, an update, the key in another project, one and two racing claims, a repeated key) | HoboBitwardenAdapter | BitwardenSecretsManagerSdk | in-process SDK calls (pseudo-HTTP) | `pacts/bitwarden-sdk.pact.json` / `consumer/bitwarden-sdk.consumer.contract.test.ts`, `test/secrets-port.test.ts` | none: shapes from the SDK's type declarations | pact mock + `pactBackedTransport` with a state lifecycle | consumer_only |
+| Bitwarden Secrets Manager SDK `client.secrets()` (list, get, create, update, delete, not found; an empty project, an update, the key in another project, one and two racing claims, a repeated key, a secret the owner made) | HoboBitwardenAdapter | BitwardenSecretsManagerSdk | in-process SDK calls (pseudo-HTTP) | `pacts/bitwarden-sdk.pact.json` / `consumer/bitwarden-sdk.consumer.contract.test.ts`, `test/secrets-port.test.ts` | none: shapes from the SDK's type declarations | pact mock + `pactBackedTransport` with a state lifecycle | consumer_only |
 
 ## Notes
 

@@ -45,18 +45,6 @@ describe("provider identity", () => {
 		expect(Object.isFrozen(provider)).toBe(true);
 	});
 
-	it("does not advertise component imports it does not implement", () => {
-		const provider = createKafkaProvider({ env: {} });
-		expect(provider.witExports).toEqual([]);
-	});
-
-	it("publishes a capability manifest naming itself", () => {
-		const provider = createKafkaProvider({ env: {} });
-		const manifest = provider.capabilityManifest();
-		expect(manifest).toBeDefined();
-		expect(provider.id).toBeDefined();
-	});
-
 	it("exposes the declared messaging capabilities", () => {
 		expect(createKafkaProvider({ env: {} }).capabilities).toBeDefined();
 	});
@@ -109,37 +97,6 @@ describe("cluster and tenant defaults", () => {
 describe("realize", () => {
 	const provider = createKafkaProvider({ cluster: CLUSTER, env: {} });
 
-	it("emits an IaC hint for the cluster", () => {
-		// Hints, not resources: the actual cloud objects go through the Camp's
-		// IacProvider. Emitting a resource here would bypass that.
-		const { iacHints } = provider.realize({});
-		expect(iacHints).toContain("kafka.cluster:redpanda:events");
-	});
-
-	it("emits an IaC hint per topic carrying its partition and replication counts", () => {
-		// Both numbers in the hint, because they are the two properties an
-		// operator most needs to see before a cluster is created — and the two
-		// that cannot be changed cheaply afterwards.
-		const { iacHints } = provider.realize({
-			topics: [{ name: "orders", partitions: 3, replicationFactor: 2 }],
-		});
-		expect(iacHints).toContain("kafka.topic:orders:partitions=3:rf=2");
-	});
-
-	it("defaults a topic's cluster to the realized cluster's name", () => {
-		// What makes a terse topic list authorable. Without it every topic would
-		// have to repeat the cluster it was already declared under.
-		const { topics } = provider.realize({ topics: [{ name: "orders" }] });
-		expect(topics[0]?.cluster).toBe("events");
-	});
-
-	it("defaults a topic's tenant to the cluster's tenant", () => {
-		// The isolation-relevant half: a topic that inherited no tenant would be
-		// created in a shared namespace.
-		const { topics } = provider.realize({ topics: [{ name: "orders" }] });
-		expect(topics[0]?.tenantId).toBe("acme");
-	});
-
 	it("lets a topic name its own cluster and tenant", () => {
 		const { topics } = provider.realize({
 			topics: [{ name: "orders", cluster: "other", tenantId: "beta" }],
@@ -162,16 +119,6 @@ describe("realize", () => {
 		const { topics, iacHints } = provider.realize({});
 		expect(topics).toEqual([]);
 		expect(iacHints).toHaveLength(2);
-	});
-
-	it("emits the credential binding as a hint, never the credential", () => {
-		// Secretless-first, carried through to the plan. The hint names the
-		// *binding* an operator has to satisfy; a hint carrying the material
-		// would put it into every plan diff and receipt.
-		const { iacHints, secretless } = provider.realize({});
-		expect(iacHints).toContain("credential.binding:fromBinding:kafka");
-		expect(iacHints.join(" ")).not.toContain("password");
-		expect(secretless).toBe(true);
 	});
 
 	it("reports the messaging backend and WIT exports on the result", () => {

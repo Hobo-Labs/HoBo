@@ -1,23 +1,83 @@
 {
-	"consumer": { "name": "hobo-connectivity-resolver" },
-	"provider": { "name": "hobo-binding-producer" },
+	"consumer": {
+		"name": "HoboConnectivityResolver"
+	},
+	"provider": {
+		"name": "HoboManifestBindings"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	},
 	"interactions": [
 		{
-			"description": "a provisioned Postgres resource emits a portable binding carrying refs only",
+			"description": "a provisioned Postgres resource emits a portable binding carrying refs only, with its endpoints in canonical order",
 			"request": {
-				"method": "GET",
-				"path": "/bindings/resource:neon/db-1"
+				"method": "POST",
+				"path": "/bindings/parse",
+				"body": {
+					"schemaVersion": "hobo.capability-binding/v1",
+					"id": "binding:neon/db-1",
+					"resourceRef": "resource:neon/db-1",
+					"capabilityProfileRef": "data.postgres/v1",
+					"bindingProfileRef": "binding.postgresql/v1",
+					"type": "postgresql",
+					"provider": "neon",
+					"endpoints": [
+						{
+							"protocol": "postgresql",
+							"addressRef": {
+								"host": "ep-1.eu-central-1.aws.neon.tech",
+								"port": 5432,
+								"tls": true
+							},
+							"role": "primary"
+						},
+						{
+							"protocol": "postgresql",
+							"addressRef": {
+								"host": "ep-1-pooler.eu-central-1.aws.neon.tech",
+								"port": 5432,
+								"tls": true
+							},
+							"role": "pooled"
+						}
+					],
+					"credentialRef": "hobo-secret://tenant-1/neon/db-1/connection",
+					"renewable": true,
+					"rotationSupported": true,
+					"revocationSupported": true,
+					"producerEvidenceRef": "evidence:neon/provision/db-1"
+				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
 					"schemaVersion": "hobo.capability-binding/v1",
+					"id": "binding:neon/db-1",
+					"resourceRef": "resource:neon/db-1",
+					"capabilityProfileRef": "data.postgres/v1",
 					"bindingProfileRef": "binding.postgresql/v1",
 					"type": "postgresql",
+					"provider": "neon",
 					"endpoints": [
 						{
 							"protocol": "postgresql",
-							"addressRef": { "host": "ep-1.eu-central-1.aws.neon.tech", "port": 5432 },
+							"addressRef": {
+								"host": "ep-1-pooler.eu-central-1.aws.neon.tech",
+								"port": 5432,
+								"tls": true
+							},
+							"role": "pooled"
+						},
+						{
+							"protocol": "postgresql",
+							"addressRef": {
+								"host": "ep-1.eu-central-1.aws.neon.tech",
+								"port": 5432,
+								"tls": true
+							},
 							"role": "primary"
 						}
 					],
@@ -30,35 +90,228 @@
 			}
 		},
 		{
-			"description": "rotation replaces the credential without changing logical resource identity",
+			"description": "a rotated credential changes only the credential reference, not the resource identity or endpoints",
 			"request": {
 				"method": "POST",
-				"path": "/bindings/resource:neon/db-1/rotate",
-				"body": { "reason": "post-claim" }
+				"path": "/bindings/parse",
+				"body": {
+					"schemaVersion": "hobo.capability-binding/v1",
+					"id": "binding:neon/db-1",
+					"resourceRef": "resource:neon/db-1",
+					"capabilityProfileRef": "data.postgres/v1",
+					"bindingProfileRef": "binding.postgresql/v1",
+					"type": "postgresql",
+					"provider": "neon",
+					"endpoints": [
+						{
+							"protocol": "postgresql",
+							"addressRef": {
+								"host": "ep-1.eu-central-1.aws.neon.tech",
+								"port": 5432,
+								"tls": true
+							},
+							"role": "primary"
+						},
+						{
+							"protocol": "postgresql",
+							"addressRef": {
+								"host": "ep-1-pooler.eu-central-1.aws.neon.tech",
+								"port": 5432,
+								"tls": true
+							},
+							"role": "pooled"
+						}
+					],
+					"credentialRef": "hobo-secret://tenant-1/neon/db-1/connection#2",
+					"renewable": true,
+					"rotationSupported": true,
+					"revocationSupported": true,
+					"producerEvidenceRef": "evidence:neon/provision/db-1"
+				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
+					"schemaVersion": "hobo.capability-binding/v1",
+					"id": "binding:neon/db-1",
 					"resourceRef": "resource:neon/db-1",
+					"capabilityProfileRef": "data.postgres/v1",
+					"bindingProfileRef": "binding.postgresql/v1",
+					"type": "postgresql",
+					"provider": "neon",
+					"endpoints": [
+						{
+							"protocol": "postgresql",
+							"addressRef": {
+								"host": "ep-1-pooler.eu-central-1.aws.neon.tech",
+								"port": 5432,
+								"tls": true
+							},
+							"role": "pooled"
+						},
+						{
+							"protocol": "postgresql",
+							"addressRef": {
+								"host": "ep-1.eu-central-1.aws.neon.tech",
+								"port": 5432,
+								"tls": true
+							},
+							"role": "primary"
+						}
+					],
 					"credentialRef": "hobo-secret://tenant-1/neon/db-1/connection#2",
-					"endpointsChanged": false
+					"renewable": true,
+					"rotationSupported": true,
+					"revocationSupported": true,
+					"producerEvidenceRef": "evidence:neon/provision/db-1"
 				}
 			}
 		},
 		{
-			"description": "a workload with no compatible connectivity implementation is rejected, not downgraded",
+			"description": "a connection string in place of the credential reference is refused",
+			"request": {
+				"method": "POST",
+				"path": "/bindings/parse",
+				"body": {
+					"schemaVersion": "hobo.capability-binding/v1",
+					"id": "binding:neon/db-1",
+					"resourceRef": "resource:neon/db-1",
+					"capabilityProfileRef": "data.postgres/v1",
+					"bindingProfileRef": "binding.postgresql/v1",
+					"type": "postgresql",
+					"provider": "neon",
+					"endpoints": [
+						{
+							"protocol": "postgresql",
+							"addressRef": {
+								"host": "ep-1.eu-central-1.aws.neon.tech",
+								"port": 5432,
+								"tls": true
+							},
+							"role": "primary"
+						},
+						{
+							"protocol": "postgresql",
+							"addressRef": {
+								"host": "ep-1-pooler.eu-central-1.aws.neon.tech",
+								"port": 5432,
+								"tls": true
+							},
+							"role": "pooled"
+						}
+					],
+					"credentialRef": "postgresql://user:pw@host:5432/db",
+					"renewable": true,
+					"rotationSupported": true,
+					"revocationSupported": true,
+					"producerEvidenceRef": "evidence:neon/provision/db-1"
+				}
+			},
+			"response": {
+				"status": 422,
+				"body": {
+					"name": "SecretRefError",
+					"code": "SECRET_REFERENCE_EMBEDS_VALUE"
+				}
+			}
+		},
+		{
+			"description": "a workload resolves the connectivity implementation registered for its runtime and provider",
 			"request": {
 				"method": "POST",
 				"path": "/connectivity/resolve",
 				"body": {
-					"bindingProfileRef": "binding.postgresql/v1",
-					"runtimeModel": "wasm",
-					"providerId": "unsupported-runtime"
+					"implementations": [
+						{
+							"id": "vm.postgres.service-files/v1",
+							"consumesBindingProfiles": [
+								"binding.postgresql/v1"
+							],
+							"runtimeModels": [
+								"vm_iaas"
+							],
+							"projection": "service-binding-files",
+							"sourceRefs": []
+						},
+						{
+							"id": "example.postgres.wasm/v1",
+							"consumesBindingProfiles": [
+								"binding.postgresql/v1"
+							],
+							"runtimeModels": [
+								"wasm"
+							],
+							"providerId": "example-runtime",
+							"projection": "service-binding-files",
+							"sourceRefs": []
+						}
+					],
+					"query": {
+						"bindingProfileRef": "binding.postgresql/v1",
+						"runtimeModel": "wasm",
+						"providerId": "example-runtime"
+					}
 				}
 			},
 			"response": {
-				"status": 409,
-				"body": { "code": "BINDING_UNAVAILABLE" }
+				"status": 200,
+				"body": [
+					{
+						"id": "example.postgres.wasm/v1",
+						"consumesBindingProfiles": [
+							"binding.postgresql/v1"
+						],
+						"runtimeModels": [
+							"wasm"
+						],
+						"providerId": "example-runtime",
+						"projection": "service-binding-files",
+						"sourceRefs": []
+					}
+				]
+			}
+		},
+		{
+			"description": "a workload with no compatible connectivity implementation gets none, never another runtime's or provider's",
+			"request": {
+				"method": "POST",
+				"path": "/connectivity/resolve",
+				"body": {
+					"implementations": [
+						{
+							"id": "vm.postgres.service-files/v1",
+							"consumesBindingProfiles": [
+								"binding.postgresql/v1"
+							],
+							"runtimeModels": [
+								"vm_iaas"
+							],
+							"projection": "service-binding-files",
+							"sourceRefs": []
+						},
+						{
+							"id": "example.postgres.wasm/v1",
+							"consumesBindingProfiles": [
+								"binding.postgresql/v1"
+							],
+							"runtimeModels": [
+								"wasm"
+							],
+							"providerId": "example-runtime",
+							"projection": "service-binding-files",
+							"sourceRefs": []
+						}
+					],
+					"query": {
+						"bindingProfileRef": "binding.postgresql/v1",
+						"runtimeModel": "wasm",
+						"providerId": "unsupported-runtime"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": []
 			}
 		}
 	]

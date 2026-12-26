@@ -82,5 +82,6 @@ export {
 	type RelayConfigSource,
 	type RelayLeaseChange,
 	type RelayWebhookIntake,
+	SANDBOX_LAUNCH_FAILED,
 	staticRelayConfig,
 } from "./store.js";

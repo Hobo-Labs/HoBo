@@ -33,6 +33,12 @@
  */
 
 import {
+	checkImportedNames,
+	checkResourceOwner,
+	type ParsedImportedNames,
+	type ParsedResourceOwner,
+} from "../_generated/cue/core/parse.js";
+import {
 	isJsonArray,
 	isJsonBoolean,
 	isJsonNumber,
@@ -89,6 +95,8 @@ export interface ResolveRequest {
 	readonly observed?: JsonObject;
 	/** LOCATOR only, never a value. See the module note on the credential law. */
 	readonly credentialRef: string;
+	readonly owner?: ParsedResourceOwner;
+	readonly imports?: ParsedImportedNames;
 }
 
 // domain-view: parse-time derived type; wire form is ResolveOutcomeRecord in data-models/resource_resolver.proto.
@@ -98,6 +106,7 @@ export interface ResolveOutcome {
 	readonly physicalId: string;
 	readonly outputs: JsonObject;
 	readonly diagnostics: readonly string[];
+	readonly unproven?: true;
 }
 
 export interface ResourceResolver {
@@ -125,6 +134,7 @@ export const RESOLVER_ERROR_CODES = Object.freeze([
 	"RESOLVER_PRODUCT_UNSUPPORTED",
 	"RESOLVER_PROVIDER_REJECTED",
 	"RESOLVER_OUTPUT_UNPARSEABLE",
+	"RESOLVER_OWNERSHIP_UNPROVEN",
 ] as const);
 export type ResolverErrorCode = (typeof RESOLVER_ERROR_CODES)[number];
 
@@ -173,11 +183,16 @@ export function parseResolveRequest(
 					"RESOLVER_PRODUCT_UNSUPPORTED",
 				);
 
+	const owner = parseOwner(source.owner, ref.productId);
+	const imports = parseImports(source.imports, ref.productId);
+
 	return deepFreeze({
 		ref,
 		desired,
 		...(observed !== undefined ? { observed } : undefined),
 		credentialRef,
+		...(owner !== undefined ? { owner } : undefined),
+		...(imports !== undefined ? { imports } : undefined),
 	});
 }
 
@@ -224,6 +239,13 @@ export function parseResolveOutcome(
 		"RESOLVER_OUTPUT_UNPARSEABLE",
 	);
 	const diagnostics = parseDiagnostics(source.diagnostics);
+	const { unproven } = source;
+	if (unproven !== undefined && unproven !== true) {
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"unproven: expected true or no value",
+		);
+	}
 
 	return deepFreeze({
 		contract: RESOLVER_CONTRACT,
@@ -231,6 +253,7 @@ export function parseResolveOutcome(
 		physicalId,
 		outputs,
 		diagnostics,
+		...(unproven === undefined ? undefined : { unproven }),
 	});
 }
 
@@ -453,6 +476,38 @@ function parseCredentialRef(
 		);
 	}
 	return value;
+}
+
+function parseOwner(
+	value: JsonValue | undefined,
+	productId: string,
+): ParsedResourceOwner | undefined {
+	if (value === undefined) return undefined;
+	const owner = checkResourceOwner(value);
+	if (!owner.ok) {
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			`owner: expected a sha256:<64 lowercase hex> digest, received ${describe(value)}`,
+			productId,
+		);
+	}
+	return owner.value;
+}
+
+function parseImports(
+	value: JsonValue | undefined,
+	productId: string,
+): ParsedImportedNames | undefined {
+	if (value === undefined) return undefined;
+	const imports = checkImportedNames(value);
+	if (!imports.ok) {
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			"imports: expected a list of resource names without whitespace",
+			productId,
+		);
+	}
+	return imports.value;
 }
 
 function credentialValueLayout(value: string): string | undefined {

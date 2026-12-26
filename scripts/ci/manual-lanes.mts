@@ -68,6 +68,24 @@ export function workflowEvents(workflow: string): readonly string[] {
 	return events;
 }
 
+export function scheduledSuites(verification: string): ReadonlySet<string> {
+	const title = /^run-name: (.+)$/mu.exec(verification)?.[1] ?? "";
+	return new Set(
+		workflowEvents(verification).includes("schedule")
+			? suiteOptions(verification).filter((suite) =>
+					title.includes(`'${suite}'`),
+				)
+			: [],
+	);
+}
+
+export function startsUnattended(
+	lane: Pick<Lane, "id" | "events">,
+	verification = readFileSync(VERIFICATION_WORKFLOW, "utf8"),
+): boolean {
+	return !isManualOnly(lane) || scheduledSuites(verification).has(lane.id);
+}
+
 function dispatchInputs(workflow: string): string {
 	return /^ {4}inputs:\n((?:(?: {6}.*)?\n)+)/mu.exec(workflow)?.[1] ?? "";
 }

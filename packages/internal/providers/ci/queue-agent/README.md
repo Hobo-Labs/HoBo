@@ -811,6 +811,12 @@ Current policy is checked again after minting the write token. GitHub does not s
 
 Use `engineeringOperationPorts(intent, { improvement })` with the same durable runtime approval and reconciliation flow. All detectors must share the installation tenant and fingerprint target. Enforce quotas in `reserveWindow` with a durable, atomic reservation keyed by installation, repository, budget window and operation digest. Keep issues disabled until the host provides this guarantee and a separate installation-scoped issues write token.
 
+For updates, supply both `priorNumber` and `priorDigest` from the same
+acknowledged issue. Omit both for a new issue. A partial pair produces no
+proposal. If a matching body appears on another issue, HoBo withholds the
+receipt. Compare the original issue and the matching thread before approving
+a new intent. Keep the original claim during reconciliation.
+
 For a single writer host, open `openIssueLedger(path)` on a durable private
 SQLite file and pass its `claimMutation` to all issue hosts. Close it after
 the last in-flight operation drains. Multi-host writers need an equivalent

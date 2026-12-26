@@ -97,6 +97,7 @@ describe("resolver vocabularies", () => {
 			"RESOLVER_PRODUCT_UNSUPPORTED",
 			"RESOLVER_PROVIDER_REJECTED",
 			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"RESOLVER_OWNERSHIP_UNPROVEN",
 		]);
 		expect(Object.isFrozen(RESOLVER_ERROR_CODES)).toBe(true);
 	});
@@ -340,6 +341,19 @@ describe("parseResolveOutcome", () => {
 			"zeta happened",
 			"alpha happened",
 		]);
+	});
+
+	it("keeps the unproven flag, and refuses any other value for it", () => {
+		expect(parseResolveOutcome(outcomeInput()).unproven).toBeUndefined();
+		expect(parseResolveOutcome(outcomeInput({ unproven: true })).unproven).toBe(
+			true,
+		);
+		expect(
+			codeOf(() => {
+				parseResolveOutcome(outcomeInput({ unproven: "true" }));
+				return null;
+			}),
+		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
 	});
 
 	it("defaults an absent diagnostics list to empty rather than undefined", () => {

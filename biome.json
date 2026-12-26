@@ -45,7 +45,6 @@
 			"!**/_generated",
 			"!**/generated",
 			"!**/*.snap",
-			"!**/contracts/api.snapshot.d.ts",
 			"!**/apps/ci/src/eff-long-wordlist.ts",
 			"!**/*.json"
 		]

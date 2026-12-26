@@ -32,6 +32,7 @@ import type {
 	SetRecord,
 } from "../../src/_generated/cd_pb.js";
 import type {
+	AutoPromotionHold,
 	CampId,
 	CampReconciler,
 	CampTopology,
@@ -40,11 +41,13 @@ import type {
 	DeliveryFeedHandler,
 	FeedRequest,
 	FeedResponse,
+	NodeCandidate,
 	OtelMetricPoint,
 	OtelSpan,
 	ReconcilerId,
 	TelemetrySink,
 	TopologyReader,
+	VerificationEngine,
 } from "../../src/ports.js";
 
 export const principal: PrincipalRef = {
@@ -180,6 +183,10 @@ export function fakeReconciler(
 	return r as unknown as FakeReconciler;
 }
 
+type VerificationListing = Awaited<
+	ReturnType<NonNullable<VerificationEngine["list"]>>
+>[number];
+
 export type FacadeState = {
 	pipelines: PipelineRecord[];
 	available: Record<string, BuildAvailabilityRecord[]>;
@@ -195,6 +202,9 @@ export type FacadeState = {
 	failovers: FailoverRecord[];
 	compliance: ComplianceRecord[];
 	fanoutQualified: Record<string, { campIds: string[]; buildId?: string }>;
+	holds: AutoPromotionHold[];
+	candidates: Record<string, NodeCandidate[]>;
+	verifications: VerificationListing[];
 };
 
 export type FakeFacade = ContinuousDelivery & {
@@ -222,6 +232,9 @@ export function emptyState(): FacadeState {
 		failovers: [],
 		compliance: [],
 		fanoutQualified: {},
+		holds: [],
+		candidates: {},
+		verifications: [],
 	};
 }
 
@@ -294,6 +307,12 @@ export function fakeFacade(state: FacadeState = emptyState()): FakeFacade {
 			async get(name: string) {
 				return state.pipelines.find((p) => p.name === name);
 			},
+			async autoPromotionHolds() {
+				return state.holds;
+			},
+			async candidates(input: { pipeline: string; node: string }) {
+				return state.candidates[`${input.pipeline}/${input.node}`] ?? [];
+			},
 			async available(input: { pipeline: string; node: string }) {
 				return state.available[`${input.pipeline}/${input.node}`] ?? [];
 			},
@@ -314,6 +333,12 @@ export function fakeFacade(state: FacadeState = emptyState()): FakeFacade {
 			},
 		},
 		verification: {
+			async list(input: { campId: CampId; buildId: string }) {
+				return state.verifications.filter(
+					({ result }) =>
+						result.campId === input.campId && result.buildId === input.buildId,
+				);
+			},
 			async tick() {
 				await step("verification")();
 				return [];

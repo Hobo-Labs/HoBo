@@ -377,7 +377,7 @@ export function defineProviderHealthRecord(
 	record: ProviderHealthRecord,
 ): ParsedRelayRecord<ProviderHealthRecord> {
 	need(
-		/^[a-z-]+:.+$/u.test(record.key),
+		/^[a-z0-9-]+:.+$/u.test(record.key),
 		"key is provider:label, as providerHealthKey makes it",
 	);
 	need(

@@ -121,6 +121,13 @@ try {
 	])
 		recovery.witness(invariant);
 
+	recovery.mutate(
+		"ReplayWrite",
+		"NoReplay",
+		'THEN "connected" ELSE "done"',
+		'THEN "connected" ELSE "connected"',
+	);
+	recovery.witness("NoRecoveredWrite");
 	const handoff = model("OwnerHandoff");
 	handoff.mutate(
 		"RecoverAfterExpiry",
@@ -146,6 +153,15 @@ try {
 	handoff.witness("NoRecoveredRotation");
 
 	const access = model("OwnerAppAccess");
+	access.mutate(
+		"TrustMismatchedHomepage",
+		"UnverifiedDiscovery",
+		'(phase\' = "request")',
+		'(phase\' \\in {"request", "homepage"})',
+	);
+	access.witness("NoHomepageRepair");
+	access.witness("NoVisibilityRepair");
+	access.witness("NoRegistrationRepair");
 	assert.equal(
 		Number(access.config.match(/^CONSTANT Limit = (\d+)$/mu)?.[1]),
 		OWNER_INSTALLATION_CHECKS,
@@ -168,11 +184,24 @@ try {
 		'"disabled" THEN "signed"',
 		'"disabled" THEN "decide"',
 	);
+	access.witness("NoSecondPollRetry");
+	access.mutate(
+		"UnboundedThrottle",
+		"SameGrant",
+		"retries < 2",
+		"retries <= 2",
+	);
 	access.mutate(
 		"IgnoreDenial",
 		"DenialRespected",
 		'reason # "denied"',
 		"TRUE",
+	);
+	access.mutate(
+		"RecheckExpired",
+		"RecheckReason",
+		"reason' \\in Rechecks",
+		"reason' \\in (Rechecks \\cup {\"expired\"})",
 	);
 	access.mutate(
 		"ExtraGrantCheck",
@@ -212,10 +241,27 @@ try {
 		"NoExhaustedFallback",
 		"NoExpiredFallback",
 		"NoTransientFallback",
+		"NoTransientRetry",
 		"NoConfigurationFallback",
 		"NoRefreshedLookup",
 	])
 		access.witness(invariant);
+
+	const relay = model("RelayAccess");
+	relay.mutate(
+		"AcceptChangedStore",
+		"VerifiedAccess",
+		'OTHER -> "stopped"',
+		'OTHER -> "review"',
+	);
+	relay.mutate(
+		"SkipReview",
+		"ExplicitConsent",
+		'IF pending THEN "review"',
+		'IF pending THEN "write"',
+	);
+	relay.witness("NoRecovery");
+	relay.witness("NoPromptFreeRecovery");
 
 	const delivery = model("PairedDelivery");
 	delivery.mutate(

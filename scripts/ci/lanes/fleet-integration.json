@@ -29,5 +29,5 @@
   },
   "privileged": null,
   "timeout_minutes": 15,
-  "notes": "Runs the NATS, authority restore and rotation, and p2p suites that the packages' own test scripts exclude. nats-server comes from mise.toml; the iroh relay is a pinned download. The sandbox suites need a runner that can start gVisor and are not here."
+  "notes": "Runs the NATS, authority restore and rotation, and p2p suites that the packages' own test scripts exclude. nats-server comes from mise.toml; the iroh relay is a pinned download. The sandbox suites are in fleet-sandbox. fleet-integration.yml runs both lanes nightly."
 }

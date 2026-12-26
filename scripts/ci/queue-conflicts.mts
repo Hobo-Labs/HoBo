@@ -13,9 +13,20 @@ export type MergeInputs = Readonly<{
 export type EntryMerge = Readonly<{ number: number }> &
 	(
 		| Readonly<{ state: "merges" }>
-		| Readonly<{ state: "conflicts"; files: readonly string[] }>
+		| Readonly<{
+				state: "conflicts";
+				files: readonly string[];
+				ahead: number | null;
+		  }>
 		| Readonly<{ state: "unread"; reason: string }>
 	);
+
+export type QueuedBranch = Readonly<{ number: number; branch: string }>;
+
+export type StuckEntry = Readonly<{
+	number: number;
+	ahead: readonly QueuedBranch[];
+}>;
 
 export type ConflictingFiles = (inputs: MergeInputs) => readonly string[];
 
@@ -23,6 +34,7 @@ const SHA = /^[0-9a-f]{40}$/u;
 const GIT_TIMEOUT_MS = 120_000;
 const COMMENT_MARKER = "<!-- ci-health:queue-conflict -->";
 const NAMED_FILES = 20;
+export const MAX_MERGES_WITH_ENTRIES_AHEAD = 20;
 
 export function fileList(files: readonly string[]): string {
 	const named = files
@@ -33,8 +45,8 @@ export function fileList(files: readonly string[]): string {
 	return more > 0 ? `${named} and ${more} more` : named;
 }
 
-export function conflictAdvice(number: number): string {
-	return `take #${number} out of the merge queue ("Remove from queue" on the pull request), merge main into its branch, push, and once the new CI run passes queue it again with \`pnpm run stack:land -- --apply --pr=${number}\``;
+export function conflictAdvice(number: number, ahead: number | null): string {
+	return `take #${number} out of the merge queue ("Remove from queue" on the pull request), ${ahead === null ? "" : `wait until #${ahead} lands, `}merge main into its branch, push, and once the new CI run passes queue it again with \`pnpm run stack:land -- --apply --pr=${number}\``;
 }
 
 function credentials(token: string, remote: string): NodeJS.ProcessEnv {
@@ -105,46 +117,84 @@ async function mergeInputs(
 	http: Http,
 	repository: string,
 	number: number,
+	head: string,
+	branch: string,
 ): Promise<MergeInputs> {
-	const pull = asObject(
-		await http.github(`/repos/${repository}/pulls/${number}`),
-	);
-	const head = asText(asObject(pull?.head)?.sha) ?? "";
 	const comparison = asObject(
-		await http.github(`/repos/${repository}/compare/main...${head}?per_page=1`),
+		await http.github(
+			`/repos/${repository}/compare/${encodeURIComponent(branch)}...${head}?per_page=1`,
+		),
 	);
 	const main = asText(asObject(comparison?.base_commit)?.sha) ?? "";
 	const base = asText(asObject(comparison?.merge_base_commit)?.sha) ?? "";
 	if (![base, main, head].every((sha) => SHA.test(sha)))
-		throw new Error(`GitHub named no merge base for #${number}`);
+		throw new Error(`GitHub named no merge base for #${number} and ${branch}`);
 	return { base, main, head };
 }
 
 export async function readEntryMerges(
 	http: Http,
 	repository: string,
-	numbers: readonly number[],
+	entries: readonly StuckEntry[],
 	conflictingFiles: ConflictingFiles,
 ): Promise<EntryMerge[]> {
+	let mergesLeft = MAX_MERGES_WITH_ENTRIES_AHEAD;
+	const read = async ({ number, ahead }: StuckEntry): Promise<EntryMerge> => {
+		const pull = asObject(
+			await http.github(`/repos/${repository}/pulls/${number}`),
+		);
+		const head = asText(asObject(pull?.head)?.sha) ?? "";
+		const filesAgainst = async (branch: string) =>
+			conflictingFiles(
+				await mergeInputs(http, repository, number, head, branch),
+			);
+		const files = await filesAgainst("main");
+		if (files.length > 0)
+			return { number, state: "conflicts", files, ahead: null };
+		const unread: string[] = [];
+		for (const entry of ahead) {
+			if (mergesLeft === 0) {
+				unread.push(
+					`#${entry.number} was not tried, at most ${MAX_MERGES_WITH_ENTRIES_AHEAD} merges with entries ahead run per report`,
+				);
+				break;
+			}
+			mergesLeft -= 1;
+			try {
+				const shared = await filesAgainst(entry.branch);
+				if (shared.length > 0)
+					return {
+						number,
+						state: "conflicts",
+						files: shared,
+						ahead: entry.number,
+					};
+			} catch (error) {
+				unread.push(
+					`#${entry.number}: ${error instanceof Error ? error.message : String(error)}`,
+				);
+			}
+		}
+		return unread.length > 0
+			? { number, state: "unread", reason: unread.join("; ") }
+			: { number, state: "merges" };
+	};
 	const merges: EntryMerge[] = [];
-	for (const number of numbers)
+	for (const entry of entries)
 		try {
-			const files = conflictingFiles(
-				await mergeInputs(http, repository, number),
-			);
-			merges.push(
-				files.length > 0
-					? { number, state: "conflicts", files }
-					: { number, state: "merges" },
-			);
+			merges.push(await read(entry));
 		} catch (error) {
 			merges.push({
-				number,
+				number: entry.number,
 				state: "unread",
 				reason: error instanceof Error ? error.message : String(error),
 			});
 		}
 	return merges;
+}
+
+export function conflictPartner(ahead: number | null): string {
+	return ahead === null ? "main" : `#${ahead} ahead of it in the queue`;
 }
 
 export async function commentOnConflict(
@@ -154,6 +204,7 @@ export async function commentOnConflict(
 		number: number;
 		queuedAt: string;
 		files: readonly string[];
+		ahead: number | null;
 	}>,
 ): Promise<boolean> {
 	const path = `/repos/${repository}/issues/${entry.number}/comments`;
@@ -172,8 +223,9 @@ export async function commentOnConflict(
 	}
 	await http.github(path, {
 		method: "POST",
+		writes: "pull request",
 		body: JSON.stringify({
-			body: `${COMMENT_MARKER}\nThis pull request is in the merge queue but conflicts with \`main\`, so the queue builds nothing for it. Conflicting files: ${fileList(entry.files)}.\n\nTo land it, ${conflictAdvice(entry.number)}.`,
+			body: `${COMMENT_MARKER}\nThis pull request is in the merge queue but conflicts with ${entry.ahead === null ? "`main`" : conflictPartner(entry.ahead)}, so the queue builds nothing for it. Conflicting files: ${fileList(entry.files)}.\n\nTo land it, ${conflictAdvice(entry.number, entry.ahead)}.`,
 		}),
 	});
 	return true;

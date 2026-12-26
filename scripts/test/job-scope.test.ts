@@ -312,14 +312,21 @@ describe("job-scope", () => {
 		};
 		const scopeEntries = (lane: string) => {
 			const script = readFileSync(`scripts/ci/lanes/${lane}.scope.sh`, "utf8");
-			const match = script.match(
-				/\| node --experimental-strip-types --no-warnings scripts\/ci\/job-scope\.mts[^\n]* \\\n((?:\s+\S+ \\\n)*\s+[^\s)]+)\)"/u,
-			);
+			const match = script
+				.replace(/\|\s+node /gu, "| node ")
+				.match(
+					/\| node --experimental-strip-types --no-warnings scripts\/ci\/job-scope\.mts[^\n]* \\\n((?:\s+\S+ \\\n)*\s+[^\s)]+)\)"/u,
+				);
 			return (match?.[1] ?? "")
 				.split("\\")
 				.map((line) => line.trim())
 				.filter((line) => line !== "");
 		};
+		const controller = scopeEntries("runner-controller-release");
+		const dependency = jobScope(["scripts/lib/deps-key.mts"], controller, fs);
+		assert.equal(dependency.run, true, dependency.reason);
+		const unrelated = jobScope(["docs/a.md"], controller, fs);
+		assert.equal(unrelated.run, false, unrelated.reason);
 		const jobs = ["artifact-trust", "data-live"].map(scopeEntries);
 		assert.deepEqual(jobs, [
 			[

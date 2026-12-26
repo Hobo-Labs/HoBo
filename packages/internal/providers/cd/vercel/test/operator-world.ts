@@ -1,5 +1,5 @@
 import { createHash, createSecretKey, randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -300,6 +300,7 @@ type OperatorControl = {
 	version: number;
 	active: boolean;
 	enabled: boolean;
+	readOnly: boolean;
 	refusal: "APPROVAL_REQUIRED" | undefined;
 	hostileVersion: string | undefined;
 	onWrite: () => void;
@@ -311,16 +312,33 @@ type OperatorControl = {
 export type OperatorWorldOptions = Readonly<{
 	governedProposals?: boolean;
 	offerSelfApproval?: boolean;
+	campId?: string;
 }>;
 
 export async function openOperatorWorld(options: OperatorWorldOptions = {}) {
 	const home = await mkdtemp(join(tmpdir(), "hobo-operator-review-"));
 	const server = createServer();
+	const topology = join(home, "topology.json");
+	if (options.campId !== undefined)
+		await writeFile(
+			topology,
+			JSON.stringify({
+				camps: [
+					{
+						campId: options.campId,
+						yardId: "yard",
+						provider: "hobo-application",
+						envType: "staging",
+					},
+				],
+			}),
+		);
 	const opened = await openCdRuntime({
 		env: {},
 		home,
 		cwd: home,
 		simulate: true,
+		topologyFiles: options.campId === undefined ? [] : [topology],
 	});
 	if (!opened.ok) throw new Error("Runtime unavailable");
 	const runtime = opened.value;
@@ -335,6 +353,7 @@ export async function openOperatorWorld(options: OperatorWorldOptions = {}) {
 		version: 1,
 		active: true,
 		enabled: false,
+		readOnly: false,
 		refusal: undefined,
 		hostileVersion: undefined,
 		onWrite: () => undefined,
@@ -605,18 +624,26 @@ export async function openOperatorWorld(options: OperatorWorldOptions = {}) {
 		operatorReview: review,
 		operatorReads: "allow",
 	});
+	const readOnly = createCdHttpEntry(async () => host, {
+		operatorReads: "allow",
+	});
 	const closed = createCdHttpEntry(async () => host, {
 		operatorReview: review,
 	});
 	server.on(
 		"request",
-		(req, res) => void (control.enabled ? mount : closed)(req, res),
+		(req, res) =>
+			void (control.readOnly ? readOnly : control.enabled ? mount : closed)(
+				req,
+				res,
+			),
 	);
 	return {
 		origin,
 		ids,
 		control,
 		writes,
+		runtime,
 		audit: journal.audit,
 		attachEvidence: journal.attachEvidence,
 		async close() {

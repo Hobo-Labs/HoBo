@@ -3,14 +3,19 @@ import { globSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { REPO_ROOT } from "../lib/workspace-packages.mts";
-import { asObject, asText, type JsonObject, parseJson } from "./ci-health.mts";
+import {
+	asList,
+	asObject,
+	asText,
+	type JsonObject,
+	parseJson,
+} from "./ci-health.mts";
 
 const OBSERVATIONS_CUE = join(
 	import.meta.dirname,
 	"data-models",
 	"provider_evidence.cue",
 );
-const PROVIDER_SOURCES = "packages/internal/providers/**/src/**/*.ts";
 const OWN_FILES = "https://github.com/Hobo-Labs/HoBo/blob/main/";
 const REGISTRY = "https://registry.npmjs.org";
 const DAY_MS = 86_400_000;
@@ -19,6 +24,13 @@ const RETRY_DELAYS_MS = [2_000, 10_000];
 const CONCURRENT_READS = 6;
 const CHECKED_DATE =
 	/\b(?:\w*CHECKED(?:_AT)?|checkedAt|checkedOn)\s*[:=]\s*"(\d{4}-\d{2}-\d{2})"/gu;
+const PROVIDER_PACKAGE = /^packages\/internal\/providers\/[^/]+\/[^/]+/u;
+const DATES_A_PRODUCT = /\bproviderEvidenceExpiresAtMs\(/u;
+const BOOTSTRAP = /\bbootstrap: "([^"]+)"/gu;
+const OWNER_ACCOUNT = "operator-credential";
+const MICRODOLLARS = 1_000_000;
+const QUOTED_PATH = /(?<![\w.:/])(?:https:\/\/[^\s/"'`]+)?(\/[^\s"'`?]+)/gu;
+const PLACEHOLDER = /^(?:|\{[^{}]+\}|\$[A-Z_]+)$/u;
 const GONE = [404, 410];
 const ENTITIES = new Map([
 	["amp", "&"],
@@ -31,14 +43,27 @@ const ENTITIES = new Map([
 
 export type Observation = Readonly<{
 	checkedAt: string;
+	readBy?: "agent" | "person";
 	read?: string;
 	quotes?: readonly string[];
 	npm?: Readonly<{ name: string; latest: string }>;
+	usdPerMinute?: Readonly<Record<string, number>>;
+}>;
+
+export type RunnerPrice = Readonly<{
+	id: string;
+	source: string;
+	observedAt: string;
+	usdPerMinute: string;
 }>;
 
 export type Observations = Readonly<
 	Record<string, Readonly<Record<string, Observation>>>
 >;
+
+export type RecordedCall = Readonly<{ method: string; path: string }>;
+
+export type RecordedCalls = Readonly<Record<string, readonly RecordedCall[]>>;
 
 export type CitedSource = Readonly<{
 	directory: string;
@@ -66,16 +91,53 @@ type Reading =
 
 const defaultIo: SourceIo = { fetch, wait: (ms) => delay(ms) };
 
+function exported(cueBinary: string, cueFile: string, field: string): string {
+	return execFileSync(
+		cueBinary,
+		["export", resolve(cueFile), `--expression=${field}`, "--out", "json"],
+		{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+	);
+}
+
 export function readObservations(
 	cueBinary: string,
 	cueFile: string = OBSERVATIONS_CUE,
 ): Observations {
-	const text = execFileSync(
-		cueBinary,
-		["export", resolve(cueFile), "-e", "observations", "--out", "json"],
-		{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+	return JSON.parse(
+		exported(cueBinary, cueFile, "observations"),
+	) as Observations;
+}
+
+export function readRecordedCalls(
+	cueBinary: string,
+	root: string = REPO_ROOT,
+): RecordedCalls {
+	const contracts = new Set(
+		globSync("packages/internal/providers/*/*/contracts/*.pact.json", {
+			cwd: root,
+		}),
 	);
-	return JSON.parse(text) as Observations;
+	const recorded = asObject(
+		parseJson(exported(cueBinary, OBSERVATIONS_CUE, "recordedCalls")),
+	);
+	return Object.fromEntries(
+		Object.entries(recorded ?? {}).map(([directory, contract]) => {
+			const file = `${directory}/${asText(contract)}`;
+			if (!contracts.has(file)) throw new Error(`${file} does not exist`);
+			return [directory, requestsOf(readFileSync(join(root, file), "utf8"))];
+		}),
+	);
+}
+
+function requestsOf(contract: string): RecordedCall[] {
+	return asList(asObject(parseJson(contract))?.interactions).map((entry) => {
+		const request = asObject(asObject(entry)?.request);
+		const method = asText(request?.method);
+		const path = asText(request?.path);
+		if (method === undefined || path === undefined)
+			throw new Error("a recorded call has no method or path");
+		return { method, path };
+	});
 }
 
 function withoutElement(html: string, name: string): string {
@@ -248,10 +310,36 @@ export function providerSources(
 	root: string = REPO_ROOT,
 ): Readonly<Record<string, string>> {
 	return Object.fromEntries(
-		globSync(PROVIDER_SOURCES, {
+		globSync("packages/internal/providers/**/src/**/*.ts", {
 			cwd: root,
 			exclude: (path) => /(?:^|\/)(?:node_modules|dist)$/u.test(path),
 		}).map((file) => [file, readFileSync(join(root, file), "utf8")]),
+	);
+}
+
+export function unofferedSources(
+	sources: Readonly<Record<string, string>>,
+	observations: Observations,
+	cited: readonly CitedSource[],
+): CitedSource[] {
+	return Object.entries(observations).flatMap(([directory, records]) =>
+		Object.entries(records).flatMap(([url, { checkedAt }]) =>
+			!cited.some(
+				(source) => source.directory === directory && source.url === url,
+			) &&
+			Object.entries(sources).some(
+				([file, text]) =>
+					file.startsWith(`${directory}/`) && text.includes(`"${url}"`),
+			)
+				? [{ directory, url, checkedAt }]
+				: [],
+		),
+	);
+}
+
+function datedPackages(sources: Readonly<Record<string, string>>): string[] {
+	return Object.entries(sources).flatMap(([file, text]) =>
+		DATES_A_PRODUCT.test(text) ? (PROVIDER_PACKAGE.exec(file) ?? []) : [],
 	);
 }
 
@@ -259,9 +347,15 @@ export function unrecordedDates(
 	sources: Readonly<Record<string, string>>,
 	observations: Observations,
 ): string[] {
-	return Object.entries(observations).flatMap(([directory, recorded]) => {
+	const directories = new Set([
+		...Object.keys(observations),
+		...datedPackages(sources),
+	]);
+	return [...directories].flatMap((directory) => {
 		const latest = Math.max(
-			...Object.values(recorded).map(({ checkedAt }) => Date.parse(checkedAt)),
+			...Object.values(observations[directory] ?? {}).map(({ checkedAt }) =>
+				Date.parse(checkedAt),
+			),
 		);
 		return Object.entries(sources)
 			.filter(([file]) => file.startsWith(`${directory}/`))
@@ -272,5 +366,102 @@ export function unrecordedDates(
 						: [`${file}: nothing records what a source said on ${date}`],
 				),
 			);
+	});
+}
+
+const inMicrodollars = (usd: number) =>
+	Math.ceil(Number((usd * MICRODOLLARS).toFixed(3)));
+
+export function unrecordedPrices(
+	prices: readonly RunnerPrice[],
+	recorded: Readonly<Record<string, Observation>>,
+): string[] {
+	const unrecorded = prices.flatMap(
+		({ id, source, observedAt, usdPerMinute }) => {
+			const record = recorded[source];
+			const usd = record?.usdPerMinute?.[id];
+			if (record === undefined || usd === undefined)
+				return [`${id}: nothing records its price at ${source}`];
+			const date = observedAt.slice(0, 10);
+			return [
+				...(inMicrodollars(usd) === inMicrodollars(Number(usdPerMinute))
+					? []
+					: [
+							`${id}: the catalog says $${usdPerMinute} a minute, but $${usd} was recorded at ${source}`,
+						]),
+				...(Date.parse(date) <= Date.parse(record.checkedAt)
+					? []
+					: [`${id}: nothing records what ${source} said on ${date}`]),
+			];
+		},
+	);
+	const unused = Object.entries(recorded).flatMap(([source, record]) =>
+		Object.keys(record.usdPerMinute ?? {}).flatMap((id) =>
+			prices.some((price) => price.id === id && price.source === source)
+				? []
+				: [`${id}: no runner has this price at ${source}; delete it`],
+		),
+	);
+	return [...unrecorded, ...unused];
+}
+
+function documents(quote: string, { method, path }: RecordedCall): boolean {
+	if (method === "SPAWN") {
+		const command = `npx ${path.replace(/@[\d.]+/u, "")}`;
+		return `${quote.replace(/\s+/gu, " ")} `.includes(`${command} `);
+	}
+	const called = path.split("/").slice(1);
+	return [...quote.matchAll(QUOTED_PATH)].some(([, template = ""]) => {
+		const segments = template.split("/").slice(1);
+		return (
+			segments.length === called.length &&
+			segments.every(
+				(segment, index) =>
+					segment === called[index] || PLACEHOLDER.test(segment),
+			)
+		);
+	});
+}
+
+export function guestsWithoutCalls(
+	sources: Readonly<Record<string, string>>,
+	calls: RecordedCalls,
+): string[] {
+	return [...new Set(datedPackages(sources))]
+		.filter((directory) => {
+			const bootstraps = Object.entries(sources)
+				.filter(([file]) => file.startsWith(`${directory}/`))
+				.flatMap(([, text]) =>
+					[...text.matchAll(BOOTSTRAP)].map(([, bootstrap]) => bootstrap),
+				);
+			const needsAccount =
+				bootstraps.length > 0 &&
+				bootstraps.every((bootstrap) => bootstrap === OWNER_ACCOUNT);
+			return !needsAccount && (calls[directory] ?? []).length === 0;
+		})
+		.map(
+			(directory) =>
+				`${directory}: recordedCalls names no contract with a call`,
+		);
+}
+
+export function undocumentedCalls(
+	calls: RecordedCalls,
+	observations: Observations,
+): string[] {
+	return Object.entries(calls).flatMap(([directory, requests]) => {
+		const quotes = Object.values(observations[directory] ?? {}).flatMap(
+			(observation) => observation.quotes ?? [],
+		);
+		return [
+			...new Set(
+				requests
+					.filter((call) => !quotes.some((quote) => documents(quote, call)))
+					.map(
+						({ method, path }) =>
+							`${directory}: no cited page is recorded as documenting ${method} ${path}`,
+					),
+			),
+		];
 	});
 }

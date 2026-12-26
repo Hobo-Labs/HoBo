@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import type { LocalContainerMaintenance } from "@hobo/cli/local-container-maintenance";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { parseBackupManifest } from "../src/_generated/cue/nod_backup/parse.js";
@@ -26,6 +27,7 @@ import {
 	forbidOlderRevision,
 	requireUpgradedRevision,
 } from "../src/upgraded-revision.mts";
+import { approvedCompose } from "./support/approved-compose.ts";
 
 const source = resolve(import.meta.dirname, "..");
 const [from = "", to = ""] = releases.map(({ revision }) => revision);
@@ -51,9 +53,7 @@ function openWorld() {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "nod-upgrade-")));
 	const home = join(root, "home");
 	mkdirSync(join(home, "local-containers"), { recursive: true, mode: 0o700 });
-	const compose = JSON.parse(
-		readFileSync(join(source, "local.compose.json"), "utf8"),
-	);
+	const compose = approvedCompose(source);
 	const template: Record<string, string> = compose.services.server.environment;
 	const installations = new Map<string, Installation>();
 	const nameOf = (folder: string) => `hobo-${sha(folder).slice(0, 20)}`;
@@ -359,15 +359,15 @@ function openWorld() {
 				openBackups,
 				restore,
 				free: async () => state.free,
-				signIn: async (token) =>
-					state.accepts ||
-					new Set(
-						[...installations.values()]
-							.filter(({ schema }) => schema === from)
-							.map((each) => each.token),
-					).has(token)
+				signIn: async (token, projectDir) => {
+					const found = installations.get(nameOf(projectDir));
+					return state.accepts ||
+						(found?.running &&
+							found.schema === from &&
+							constantTimeEqual(found.token, token))
 						? 200
-						: 401,
+						: 401;
+				},
 				say: (line) => state.said.push(line),
 				...options,
 			}),

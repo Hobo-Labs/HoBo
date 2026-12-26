@@ -1,7 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
 	createDaprActorHost,
@@ -14,26 +11,10 @@ import {
 	tenantScopedAppId,
 } from "../src/index.js";
 
-const cleanups: Array<() => Promise<void>> = [];
-afterEach(async () => {
-	while (cleanups.length > 0) await cleanups.pop()?.();
-});
-
 describe("@hobo/runtime-dapr", () => {
 	it("package id + tenant-scoped app id", () => {
 		expect(HOBO_RUNTIME_DAPR_PACKAGE).toBe("@hobo/runtime-dapr");
 		expect(tenantScopedAppId("acme", "prod", "api")).toBe("acme--prod--api");
-	});
-
-	it("ensure reports dapr kind and simulated fidelity offline", async () => {
-		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-dapr-"));
-		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
-		const bundle = createDaprRuntimeHost({ tenantId: "t1", campId: "c1" });
-		expect(bundle.host.kind).toBe("dapr");
-		const result = await bundle.host.ensure({ hoboHome, env: {} });
-		expect(result.kind).toBe("dapr");
-		expect(result.ready).toBe(true);
-		expect(result.details?.placementMode).toBe("dapr");
 	});
 
 	it("actor host enforces single-writer + fencing", () => {

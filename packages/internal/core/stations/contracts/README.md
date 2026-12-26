@@ -17,3 +17,8 @@ Generated routing snapshots and scoped health observations have CUE fixture pair
 under `fixtures/routing-control/`. Vet `routing_control.cue` with
 `#RoutingControlStateRecord` or `#CutoverHealthObservationRecord`: valid fixtures
 must pass and invalid fixtures must fail. Protobuf JSON field names are preserved.
+
+`station-scope.pact.json` describes Station creation in the local store.
+`test/station-scope.pact.test.ts` replays it: it runs `initStation` in a temporary
+HoBo home and compares what `createStationClient` reads back with the recorded Station
+and active bootstrap Rail.

@@ -8,6 +8,9 @@ import {
 	ArtifactKind,
 	BuildManifestRecordSchema,
 	BuildRecordSchema,
+	PromotionRecordSchema,
+	PromotionState,
+	VerificationResultRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { sha256Digest } from "../../src/artifacts/digest.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
@@ -18,7 +21,11 @@ import {
 } from "../../src/promotion/release-plan.js";
 import { releaseOperationId } from "../../src/reconcile/release-operations.js";
 import { releaseRolloutStream } from "../../src/rollout/release-controller.js";
-import { CD_API_METRICS, createCdControlApi } from "../../src/service/index.js";
+import {
+	CD_API_METRICS,
+	createCdControlApi,
+	type DeliveryProposal,
+} from "../../src/service/index.js";
 import { get, json, setupApi, text } from "./harness.js";
 import { releaseWorld } from "./release-world.js";
 import { BUILD_ID, RAIL_DIGEST } from "./state.js";
@@ -52,6 +59,146 @@ describe("CD read API — routes", () => {
 			buildId: BUILD_ID,
 			via: ["staging"],
 		});
+	});
+
+	it("GET /v1/cd/pipelines/{name}: shows what an operator can decide on at each stage", async () => {
+		const { api, state } = setupApi();
+		const read = async () => {
+			const body = await json(
+				await api.handle(get("/v1/cd/pipelines/shop"), signal()),
+			);
+			return body.value.nodes[1].delivery;
+		};
+		const { promotions, approvals } = state;
+		state.promotions = [];
+		expect(await read()).toEqual({
+			holds: [],
+			candidates: [],
+			exemptions: [],
+			approvals: [],
+			moving: [],
+			finished: [],
+			verifications: [],
+		});
+		const waiting = create(PromotionRecordSchema, {
+			promotionId: "prm-3",
+			buildId: BUILD_ID,
+			targetCampIds: ["eu-1"],
+			pipeline: "shop",
+			node: "prod",
+			state: PromotionState.AWAITING_APPROVAL,
+		});
+		const rolledBack = create(PromotionRecordSchema, {
+			promotionId: "rollback_1",
+			buildId: BUILD_ID,
+			targetCampIds: ["eu-1"],
+			state: PromotionState.ROLLED_BACK,
+			reasons: [{ code: "rolled-back", message: "error rate doubled" }],
+		});
+		state.promotions = [waiting, rolledBack, ...promotions];
+		state.holds = [
+			{
+				pipeline: "shop",
+				node: "prod",
+				buildId: "f0",
+				heldAtMs: 1_700_000_000_000,
+			},
+			{ pipeline: "shop", node: "staging", buildId: "f0", heldAtMs: 0 },
+		];
+		state.candidates["shop/prod"] = [
+			{
+				buildId: BUILD_ID,
+				alias: "brave-otter",
+				lineage: "soaking",
+				availableAtMs: 1_700_000_060_000,
+				remainingSoakMs: 60_000,
+				exemptions: approvals,
+			},
+		];
+		state.verifications = [
+			{
+				result: create(VerificationResultRecordSchema, {
+					verificationId: "ver-2",
+					campId: "eu-1",
+					buildId: BUILD_ID,
+					startedAt: "2026-11-01T04:30:00.000Z",
+				}),
+				rerun: {
+					rerunOf: "ver-1",
+					reason: "probe was down",
+					requestedBy: "user:ops",
+				},
+			},
+		];
+		const delivery = await read();
+		expect(delivery).toMatchObject({
+			holds: [{ buildId: "f0", heldAt: "2023-11-14T22:13:20.000Z" }],
+			candidates: [{ lineage: "soaking", remainingSoakMs: 60_000 }],
+			exemptions: [{ campId: "eu-2", approvedBy: "user:ops" }],
+			approvals: [{ promotionId: "prm-3" }],
+			moving: [{ promotionId: "prm-2", state: "VERIFYING" }],
+			finished: [
+				{
+					promotionId: "rollback_1",
+					reasons: [{ message: "error rate doubled" }],
+				},
+			],
+			verifications: [
+				{
+					verificationId: "ver-2",
+					verdict: "RUNNING",
+					rerunOf: "ver-1",
+					requestReason: "probe was down",
+				},
+			],
+		});
+	});
+
+	it("GET /v1/cd/pipelines/{name}: lists only this application's undecided proposals", async () => {
+		const { cd, store } = setupApi();
+		const proposal = (app: string, state: DeliveryProposal["state"]) =>
+			({
+				state,
+				proposal: {
+					proposalId: `proposal_${app}_${state}`,
+					app,
+					buildId: BUILD_ID,
+					action: {
+						verb: "rollback",
+						campId: "eu-1",
+						reason: "error rate doubled",
+						idempotencyKey: "k",
+					},
+					proposedBy: "agent:sre",
+					proposedAt: "2026-11-01T04:00:00.000Z",
+					expiresAt: "2026-11-02T04:00:00.000Z",
+				},
+			}) satisfies DeliveryProposal;
+		const proposals = async () => [
+			proposal("shop", "awaiting-approval"),
+			proposal("shop", "settled"),
+			proposal("shop", "expired"),
+			proposal("other", "awaiting-approval"),
+		];
+		const api = createCdControlApi({
+			cd: { ...cd, deliveryActions: { proposals } },
+			store,
+			tenant: "t",
+			now: () => 0,
+		});
+		const body = await json(
+			await api.handle(get("/v1/cd/pipelines/shop"), signal()),
+		);
+		expect(body.value.proposals).toEqual([
+			{
+				proposalId: "proposal_shop_awaiting-approval",
+				verb: "rollback",
+				subject: "eu-1",
+				reason: "error rate doubled",
+				proposedBy: "agent:sre",
+				expiresAt: "2026-11-02T04:00:00.000Z",
+			},
+		]);
 	});
 
 	it("unknown pipeline is a typed not-found with remediation", async () => {

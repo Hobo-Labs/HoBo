@@ -152,11 +152,30 @@ function commitmentOf(state: HostingTransitionState): HostingPlanCommitment {
 function readAction(action: Action): boolean {
 	return action === Action.VERIFY || action === Action.SETTLE;
 }
+function removedFirstInstall(
+	state: HostingTransitionState,
+	observation: HostingTransitionObservation | undefined,
+): boolean {
+	const plan = planOf(state);
+	return (
+		state.cancelRequested &&
+		plan.intent !== "decommission" &&
+		!plan.sourceIncarnationId &&
+		!plan.sourceLiabilities.length &&
+		observation?.sourceEmptyByPlan === true &&
+		observation.targetRetired &&
+		(state.operation?.action === Action.RESTORE ||
+			(state.operation?.action === Action.SETTLE &&
+				state.restorationConfirmed &&
+				state.compensationCleanupConfirmed))
+	);
+}
 function awaitsFinalBillOnly(state: HostingTransitionState): boolean {
 	return (
-		planOf(state).intent === "decommission" &&
-		state.sourceRetirementConfirmed &&
-		state.operation?.action === Action.SETTLE
+		state.operation?.action === Action.SETTLE &&
+		((planOf(state).intent === "decommission" &&
+			state.sourceRetirementConfirmed) ||
+			removedFirstInstall(state, state.lastObservation))
 	);
 }
 function phaseFor(action: Action): Phase {
@@ -354,7 +373,7 @@ export function createHostingTransitionCoordinator(
 			return block(loaded, `observation budget exhausted: ${reason}`);
 		state.phase = Phase.RECONCILING;
 		state.blockedReason = exhausted
-			? `source is retired; automatic settlement checks ended, rerun to check again: ${reason}`
+			? `${state.sourceRetirementConfirmed ? "source is retired" : "first install is removed"}; automatic settlement checks ended, rerun to check again: ${reason}`
 			: reason;
 		operation.nextObservationAtMs = hostingInteger(
 			now() + planOf(state).observationBackoffMs,
@@ -891,11 +910,12 @@ export function createHostingTransitionCoordinator(
 		)
 			return undefined;
 		if (
-			!observation.ready ||
-			observation.healthyBackends < constraints.minimumHealthyBackends ||
-			observation.latencyMs > constraints.maximumLatencyMs ||
-			!constraints.allowedJurisdictions.includes(observation.jurisdiction) ||
-			observation.capabilityDigest !== constraints.requiredCapabilityDigest
+			!removedFirstInstall(state, observation) &&
+			(!observation.ready ||
+				observation.healthyBackends < constraints.minimumHealthyBackends ||
+				observation.latencyMs > constraints.maximumLatencyMs ||
+				!constraints.allowedJurisdictions.includes(observation.jurisdiction) ||
+				observation.capabilityDigest !== constraints.requiredCapabilityDigest)
 		)
 			return "observed hosting constraints are not satisfied";
 		if (
@@ -958,7 +978,11 @@ export function createHostingTransitionCoordinator(
 			);
 		if (loaded.state.sourceRetirementConfirmed)
 			return block(loaded, "retired source cannot be blindly restored");
-		if (pendingOperation.action === Action.RESTORE) return loaded.state;
+		const neverSent =
+			!pendingOperation.mutationDispatched &&
+			now() >= pendingOperation.deadlineAtMs;
+		if (pendingOperation.action === Action.RESTORE && !neverSent)
+			return loaded.state;
 		if (loaded.state.destinationOwnsWrites && !loaded.state.reverseTransferSafe)
 			return block(
 				loaded,

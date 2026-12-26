@@ -74,6 +74,16 @@ function segmentsOf(path: string): string[] {
 		.filter((segment) => segment !== "" && segment !== ".");
 }
 
+const patterns = new Map<string, readonly string[]>();
+
+function patternOf(glob: string): readonly string[] {
+	const known = patterns.get(glob);
+	if (known) return known;
+	const pattern = segmentsOf(glob);
+	patterns.set(glob, pattern);
+	return pattern;
+}
+
 function segmentMatches(pattern: string, segment: string): boolean {
 	if (pattern === "*") return !segment.startsWith(".");
 	if (!pattern.includes("*")) return pattern === segment;
@@ -97,7 +107,7 @@ export function matchesWorkspaceGlob(
 ): boolean {
 	const segments = segmentsOf(dir);
 	return globs.some((glob) => {
-		const pattern = segmentsOf(glob);
+		const pattern = patternOf(glob);
 		return (
 			pattern.length === segments.length && prefixMatches(pattern, segments)
 		);
@@ -110,7 +120,7 @@ export function isWorkspaceContainer(
 ): boolean {
 	const segments = segmentsOf(dir);
 	return globs.some((glob) => {
-		const pattern = segmentsOf(glob);
+		const pattern = patternOf(glob);
 		return pattern.length > segments.length && prefixMatches(pattern, segments);
 	});
 }
@@ -127,11 +137,20 @@ export function workspaceSlotFor(
 	globs: readonly string[],
 ): string | undefined {
 	const segments = segmentsOf(path);
-	for (let length = segments.length; length > 0; length--) {
-		const dir = segments.slice(0, length).join("/");
-		if (isWorkspaceSlot(dir, globs)) return dir;
+	let depth = 0;
+	for (const glob of globs) {
+		const pattern = patternOf(glob);
+		if (pattern.length <= depth || pattern.length > segments.length) continue;
+		if (
+			pattern.every((part, index) =>
+				segmentMatches(part, segments[index] ?? ""),
+			)
+		)
+			depth = pattern.length;
 	}
-	return undefined;
+	if (!depth) return undefined;
+	const dir = segments.slice(0, depth).join("/");
+	return isWorkspaceContainer(dir, globs) ? undefined : dir;
 }
 
 export function packageDirFor(
@@ -142,13 +161,8 @@ export function packageDirFor(
 	const globs = lookup.globs ?? readWorkspaceGlobs(root);
 	const exists =
 		lookup.exists ?? ((file: string) => existsSync(join(root, file)));
-	const segments = segmentsOf(path);
-	for (let length = segments.length; length > 0; length--) {
-		const dir = segments.slice(0, length).join("/");
-		if (isWorkspaceSlot(dir, globs) && exists(`${dir}/package.json`))
-			return dir;
-	}
-	return undefined;
+	const dir = workspaceSlotFor(path, globs);
+	return dir && exists(`${dir}/package.json`) ? dir : undefined;
 }
 
 function childDirectories(absolute: string): string[] {

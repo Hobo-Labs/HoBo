@@ -1,10 +1,10 @@
 {
 	"schemaVersion": "hobo.deployment-offer/v1",
-	"offerId": "offer/75e17df9f9c0d93bad4498ebc4c9c59c8bf857d34e30accfdda967e7223fa8ce",
+	"offerId": "offer/416524e0231d72dda9cf9dbac240b3b6bdbbea35aaa40cc6ba267ed8ef5209d8",
 	"recipeId": "recipe.cloudflare-neon-upstash.polyglot-saas/v1",
 	"deploymentRef": "junction/recipe-cloudflare-neon-upstash-polyglot-saas-v1",
 	"topologyDigest": "sha256:f409462fbff86e714727a760782a3a301a6ea7853139592e4bbf2788cf0355a1",
-	"resolutionDigest": "sha256:facf56f946cf710e6cd01fb446cce30803c815f00fba72f0a40a7bc54bcd64d0",
+	"resolutionDigest": "sha256:be134f8de3ced8e3d12fbba771772e81c3ae84fbd589bb0d6cb6c8bc172d1aed",
 	"catalogDigest": "sha256:891553d43ffb3f1d80a58f35c14df4500216e82df0e5f0ce617008df67f3caec",
 	"profileRegistryDigest": "sha256:5c876e208189e2d5d7a0762708c5f59fe1ba2b7c0bb79665a79aa5eebbb029d4",
 	"placements": [
@@ -88,7 +88,7 @@
 				"mode": "resource-claim",
 				"actionCount": 1,
 				"deadlineMs": 1700086400000,
-				"creatorAuthorityAfterClaim": "rotatable"
+				"creatorAuthorityAfterClaim": "absent"
 			}
 		]
 	},
@@ -128,7 +128,7 @@
 	],
 	"trustEvidenceRefs": [
 		"cloudflare.temporary-workers-api/v1#sha256:cdcd88566d33d7d5548f8b3c464c2c11163873900894d20d11ba46afa9bba931",
-		"neon.claimable-postgres/v1#sha256:2b1d404bd632371e23b7e98d52ee236c6b96585a6a473e154e9f9728f2588ac6",
+		"neon.claimable-postgres/v1#sha256:0ad9fbca0ac5825f04e337c0b489fad168b0c7def66ddfcc3eaa03e518841340",
 		"upstash.temporary-redis/v1#sha256:39924923b3c7ed1641a912fc7f4112a70c02cd8b4d36c40dc0571b34472789f8"
 	],
 	"conformanceEvidenceRefs": [
@@ -154,7 +154,7 @@
 	"signature": {
 		"algorithm": "test.detached-digest/v1",
 		"keyId": "test-key-1",
-		"payloadDigest": "sha256:24deed75a77ea73402a12bc0e2a31d8dcbfec751590370a2eb64f7a07e633b7c",
-		"signature": "sig:24deed75a77ea734"
+		"payloadDigest": "sha256:9ff8f2e5e9fa3bf1d3294c8641146d0f88affed4fc3de44dcb28a9fd8fe0df8d",
+		"signature": "sig:9ff8f2e5e9fa3bf1"
 	}
 }

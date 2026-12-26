@@ -42,7 +42,7 @@ promotion keeps waiting.
 | 9 | BEFORE_APPLY hooks | `HookRunner` | step `before-apply` |
 | 10 | Trails `expand` when the build changes data shape | `TrailsMigrations` | step `expanded` (migration id) |
 | 11 | apply: Set (sealed with the gate decision) or, for `RAIL`, `CampPolicy.bind` | `DeltaLedger.apply` / `CampPolicy` | step `applied` (Set id / binding) |
-| 12 | progressive rollout (workloads only) | `RolloutOrchestrator` | steps `rollout`, `converged` |
+| 12 | progressive rollout (workloads only) | `RolloutOrchestrator` | steps `rollout-planned`, `rollout`, `converged` |
 | 13 | AFTER_CONVERGED hooks | `HookRunner` | step `after-converged` |
 | 14 | verify and require PASS (I5) | `VerificationEngine` or `RolloutOrchestrator` | step `verification` for a fresh run |
 | 15 | `build.Qualified` → AFTER_QUALIFIED hooks → `env.Promoted` | `BuildLedger.qualify` | steps `qualified`, `after-qualified`; `env.Promoted` |
@@ -64,6 +64,21 @@ multi-Camp promotion (an environment group) every applied member is rolled
 back and every other member is marked compensated. The failure is journaled
 before compensation starts, and Camps are compensated one at a time. A Camp
 that another operation holds is compensated on a later tick.
+
+`abort` journals an operator's reason as that same failure, so an aborted
+promotion is compensated like a failed one, also when the host stops halfway. It
+needs the `promotion.abort` grant, never runs for a proposal-only caller, and a
+repeat returns the recorded outcome. The reason is appended to the promotion's
+stream without claiming a Camp, so a queued promotion or one that another worker
+is driving can be aborted. A drive reads the journal again before each effect and
+stops when it finds the abort. The returned record stays in flight until every
+Camp is restored; a later tick finishes the rest, for a driver-only promotion
+too. A Camp whose database already contracted keeps its Set and reports
+`rollback-past-contract`.
+
+An abort starts no further hook. A task that is already running is asked until it
+gives a result, then undone like any other finished task. For a Camp whose
+database already contracted, compensations are withheld.
 
 ### One operation per Camp
 
@@ -279,7 +294,7 @@ never re-checks:
 
 ## Event architecture
 
-- **Commands**: `promote`, `rollback`, `approve`, `createPreview`,
+- **Commands**: `promote`, `rollback`, `approve`, `abort`, `createPreview`,
   `expirePreviews`, `tick`. Each appends past-tense **events** to the
   **event store** (`DurableEventStore`) with stream-head CAS and an
   idempotency key, so a repeated command dedupes.
@@ -345,6 +360,8 @@ A failing sink never fails a command.
 | `lineage-unsatisfied` | The build is not available to the node (not qualified upstream or not soaked). | Promote it through the upstream node, wait for `required_soak_ms`, or record an expiring `build.Bypassed` hotfix for the Camp (`BuildLedger.approve`, governed `build.bypass`). |
 | `shadow-required` | A Rail is promoted to ENFORCE without a qualified INFORM node upstream. | Bind it in INFORM first and let posture verification qualify it. |
 | `promotion-superseded` | Newer builds were queued for the Camp before this one applied, or its driver stopped and a newer driver-only promotion replaced it. | Nothing; the newest proceeds. |
+| `promotion-aborted` | An operator stopped the promotion; the reason names who and why. Every Camp it changed is restored, except one whose database already contracted (`rollback-past-contract`). | Fix the cause, then promote a build with a new idempotency key. |
+| `promotion-not-in-flight` | An abort named a promotion that already finished. | Roll the Camp back with `hobo cd rollback --camp <camp> --reason <text>`. |
 | State `AWAITING_WINDOW` (`window-closed`) | A freeze is active; nothing applies (I17). | Wait for the window, or record a governed `window.Overridden`. |
 | State `AWAITING_APPROVAL` | A proposal, a `require-approval` gate effect, or `approval_required`. | Decide it with `hobo cd approve <promotion-id>` or `hobo cd reject <promotion-id> --reason <text>` (`hobo cd status` lists it; a human or granted principal), answer the A2H handoff, or the webhook approver's callback. Unanswered requests expire after 24 h. |
 | `promotion-gate-denied` | The gate denied; the following reasons name the gate (`policy`, `contracts`, `residency`, `trust`, `posture`). | Fix each named cause; for `unknown-running-versions` rebuild the Camp's running-contract snapshot. |
@@ -359,8 +376,8 @@ A failing sink never fails a command.
 | `rollback-no-predecessor` | The Camp has no earlier Set. | Exposure was zeroed; promote a known-good build or tear down with `hobo down`. |
 | `promotion-trails-unavailable` | The build names a migration but no Trails sequencer is composed. | Compose `createTrailsMigrations` (WP18 does this in `hobo serve cd`). |
 | `promotion-delta-refused` / `delta-overlap` | Another Delta is open for the Camp. | Find it with `DesiredStateReader`; a promotion that died mid-flight is resumed by `tick`. The next operation on the Camp rejects a Delta that an interrupted one abandoned. |
-| `promotion-camp-held` | A promotion, rollback or preview teardown holds the Camp. | Retry the rollback with the same idempotency key once it finishes. A promotion waits for a later tick by itself. |
-| `promotion-journal-conflict` saying an operation was interrupted | A worker stopped or lost a result, so what it changed is unknown. | `tick` resumes an interrupted promotion once its claim lapses. It skips a driver-only promotion such as a release canary: rerun its driver, or promote a newer build if it applied nothing, or roll back with `--to <set-id>`. For a reviewed release, the release view names the Set to use. If the interrupted rollback named `--to <set-id>`, no later operation settled on the Camp and its current Set has not changed, run it again with the same idempotency key. After an interrupted rollback, inspect the Camp's current Set, then run `hobo cd rollback` with a new idempotency key and `--to <set-id>` naming the Set you want. `hobo cd fanout rollback <id>` does this for a fan-out. An expired preview is torn down without it. |
+| `promotion-camp-held` | A promotion, rollback or preview teardown holds the Camp. | Retry the rollback with the same idempotency key once it finishes. A promotion waits for a later tick by itself, and an abort is recorded without waiting. |
+| `promotion-journal-conflict` saying an operation was interrupted | A worker stopped or lost a result, so what it changed is unknown. | `tick` resumes an interrupted promotion once its claim lapses. It skips a driver-only promotion such as a release canary: rerun its driver, abort it with a reason, promote a newer build if it applied nothing, or roll back with `--to <set-id>`. For a reviewed release, the release view names the Set to use. If the interrupted rollback named `--to <set-id>`, no later operation settled on the Camp and its current Set has not changed, run it again with the same idempotency key. After an interrupted rollback, inspect the Camp's current Set, then run `hobo cd rollback` with a new idempotency key and `--to <set-id>` naming the Set you want. `hobo cd fanout rollback <id>` does this for a fan-out. An expired preview is torn down without it. |
 | `hobo.cd.promotion.contended` rising | Drivers keep finding a Camp claimed (`held`), interrupted (`in-doubt`) or taken over (`lost`). | For `in-doubt`, find the interrupted rollback on the Camp and reconcile it as above. |
 | `hobo.cd.promotion.step_error` rising | A port is throwing (transient). | Check the named dependency (orchestrator, verification, approval endpoint); promotions resume on recovery. |
 | `approval-signature-invalid` (401 on the callback) | The callback token was not signed with the configured secret. | Check the approver uses the token it received; rotate the secret ref if leaked (old tokens then fail closed). |

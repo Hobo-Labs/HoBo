@@ -402,8 +402,13 @@ const VERBS = [
 		usage: [
 			"hobo serve [control] [global flags] [--port <port>] [--host <host>] [--home <path>] [--once]",
 			"hobo serve cd [--port <port>] [--host <host>] [--home <path>] [--simulate] [--yard <file,...>] [--once]",
+			"hobo serve console --config <file> [--port <port>] [--host <host>] [--home <path>] [--once]",
 		],
-		examples: ["hobo serve control --port 8790", "hobo serve cd --simulate"],
+		examples: [
+			"hobo serve control --port 8790",
+			"hobo serve cd --simulate",
+			"hobo serve console --config console.json",
+		],
 	},
 	{
 		name: "replay",
@@ -573,8 +578,9 @@ Sources and pipelines (also as code: hobo.delivery.ts):
   hobo cd publisher define --file <publisher.json>
 Promotion:
   hobo cd promote <build> --camp <a,b> [--pipeline <p> --node <n>] [--strategy <s>] [--propose]
-  hobo cd approve <promotion-id>
-  hobo cd reject <promotion-id> --reason <text>
+  hobo cd approve <promotion-id|proposal-id>
+  hobo cd reject <promotion-id|proposal-id> --reason <text>
+  hobo cd abort <promotion-id> --reason <text>
   hobo cd logs --camp <camp> [--limit <n>]
   hobo cd rollback --camp <camp> --reason <text> [--to <set-id>]
   hobo cd reconcile --camp <camp>

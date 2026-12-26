@@ -12,6 +12,11 @@ export {
 	type RunnerRefusalCode,
 	type RunnerSpending,
 } from "./balance.js";
+export {
+	machineShortfall,
+	type RunnerMachineClass,
+	type RunnerMachineNeeds,
+} from "./machine-fit.js";
 export type {
 	HostedListPrice,
 	HostedListRate,
@@ -33,6 +38,7 @@ export {
 	runnerProvidersFromAccount,
 } from "./offers.js";
 export {
+	offerAtCommercialTerms,
 	type RunnerCommercialState,
 	type RunnerQuoteRequest,
 	runnerQuoteScenario,

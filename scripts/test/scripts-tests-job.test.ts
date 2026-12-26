@@ -53,6 +53,14 @@ describe("scheduled and manual scripts verification", () => {
 		assert.match(workflow, workflowOption("ci-deps-image"));
 	});
 
+	it("prepares Chromium for the nightly scripts suite", () => {
+		const lane = readFileSync("scripts/ci/lanes/scripts-tests.sh", "utf8");
+		assert.match(
+			lane,
+			/scripts\/ci\/chromium\.sh[\s\S]*export PLAYWRIGHT_CHROMIUM_PATH=[\s\S]*pnpm run test:scripts/u,
+		);
+	});
+
 	it("gives every verification schedule its own suite", () => {
 		const workflow = readFileSync(".github/workflows/verification.yml", "utf8");
 		const crons = [...workflow.matchAll(/^ {4}- cron: "(.+)"$/gmu)].flatMap(
@@ -89,6 +97,52 @@ describe("scheduled and manual scripts verification", () => {
 		])
 			assert.ok(script.indexOf(suite) > build, suite);
 		assert.ok(packagesScriptsTestsImport().includes("@hobo/core"));
+	});
+
+	it("provides Chromium only when the reached scripts tests need it", () => {
+		const lane = lanes.find(({ id }) => id === "reached-scripts-tests");
+		assert.equal(lane?.needs.browser, true);
+		const directory = mkdtempSync(join(tmpdir(), "hobo-reached-browser-"));
+		try {
+			const stub = (name: string, body: string) =>
+				writeFileSync(join(directory, name), `#!/usr/bin/env bash\n${body}\n`, {
+					mode: 0o755,
+				});
+			stub("git", "exit 0");
+			stub("node", 'if [[ "$*" == *--reached* ]]; then echo "$SELECTED"; fi');
+			stub("chromium", 'echo "Chromium 123"');
+			stub("pnpm", 'echo "$PLAYWRIGHT_CHROMIUM_PATH"');
+			for (const selected of [
+				"scripts/test/impeccable-framework-capture.test.ts",
+				"scripts/test/impeccable-session-recovery.test.ts",
+				"scripts/test/scripts-tests-job.test.ts\nscripts/test/impeccable-session-recovery.test.ts",
+				"scripts/test/scripts-tests-job.test.ts",
+			]) {
+				const result = spawnSync(
+					"bash",
+					["scripts/ci/lanes/reached-scripts-tests.sh"],
+					{
+						encoding: "utf8",
+						env: {
+							...process.env,
+							PATH: `${directory}:${process.env.PATH ?? ""}`,
+							CI_BASE: "HEAD",
+							LANE_TMP: directory,
+							PLAYWRIGHT_CHROMIUM_PATH: "",
+							SELECTED: selected,
+						},
+					},
+				);
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(
+					result.stdout.trim(),
+					selected.includes("impeccable") ? join(directory, "chromium") : "",
+					selected,
+				);
+			}
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
 	});
 
 	it("builds a runner image manually without publishing it", () => {

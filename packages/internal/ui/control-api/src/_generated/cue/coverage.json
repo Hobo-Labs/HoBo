@@ -1,6 +1,6 @@
 {
-  "supported": 27,
-  "total": 27,
+  "supported": 30,
+  "total": 30,
   "definitions": [
     {
       "name": "ControlApiError",
@@ -84,6 +84,24 @@
       "name": "ApplicationInstallation",
       "file": "control_api.cue",
       "line": 81,
+      "supported": true
+    },
+    {
+      "name": "ApplicationAccessOrigin",
+      "file": "control_api.cue",
+      "line": 90,
+      "supported": true
+    },
+    {
+      "name": "ApplicationAccessOffer",
+      "file": "control_api.cue",
+      "line": 92,
+      "supported": true
+    },
+    {
+      "name": "ApplicationAccessReveal",
+      "file": "control_api.cue",
+      "line": 99,
       "supported": true
     },
     {

@@ -121,6 +121,7 @@ export function harness(options: HarnessOptions = {}) {
 			campIds: readonly string[],
 			pipelineName: string,
 			nodeName: string,
+			state = PromotionState.PROMOTED,
 		) {
 			const prior = [...promotions.records.values()].findLast(
 				(record) =>
@@ -131,7 +132,9 @@ export function harness(options: HarnessOptions = {}) {
 			const id = prior?.promotionId ?? `p-${store.all.length}`;
 			await store.seed(
 				CD_STREAMS.promotion(id),
-				CD_EVENTS.EnvPromoted,
+				state === PromotionState.PROMOTED
+					? CD_EVENTS.EnvPromoted
+					: CD_EVENTS.EnvPromoteRejected,
 				toJson(
 					PromotionRecordSchema,
 					create(PromotionRecordSchema, {
@@ -140,7 +143,7 @@ export function harness(options: HarnessOptions = {}) {
 						targetCampIds: [...campIds],
 						pipeline: pipelineName,
 						node: nodeName,
-						state: PromotionState.PROMOTED,
+						state,
 					}),
 				),
 			);

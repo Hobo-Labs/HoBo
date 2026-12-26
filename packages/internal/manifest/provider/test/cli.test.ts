@@ -34,6 +34,15 @@ describe("hobo-provider-manifest", () => {
 		expect(lines.join("\n")).toContain("provider.id: must be a lowercase slug");
 	});
 
+	it("reports an alias without an anchor instead of crashing", () => {
+		const dir = mkdtempSync(join(tmpdir(), "provider-manifest-"));
+		const file = join(dir, "alias.yaml");
+		writeFileSync(file, "openapi: *version");
+		const { code, lines } = invoke("generate", file, join(dir, "out"));
+		expect(code).toBe(1);
+		expect(lines.join("\n")).toContain("alias");
+	});
+
 	it("writes the derived documents", () => {
 		const out = mkdtempSync(join(tmpdir(), "provider-manifest-"));
 		expect(invoke("lower", EXAMPLE_PATH, out).code).toBe(0);

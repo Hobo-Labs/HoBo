@@ -130,7 +130,3 @@ export function tryParsePinnedImageRef(
 		return undefined;
 	}
 }
-
-export function manifestPathFor(image: ParsedPinnedImageRef): string {
-	return `/v2/${image.repositoryPath}/manifests/${image.digest}`;
-}

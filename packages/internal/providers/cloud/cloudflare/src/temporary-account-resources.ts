@@ -15,9 +15,8 @@ import { TemporaryAccountError } from "./temporary-account-errors.js";
 export const CLOUDFLARE_TEMPORARY_ACCOUNT_SOURCE_URL =
 	"https://developers.cloudflare.com/workers/platform/claim-deployments/";
 
-/** Date a human re-read {@link CLOUDFLARE_TEMPORARY_ACCOUNT_SOURCE_URL}. */
 // public-contract: dates the provider evidence snapshot.
-export const CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT = "2026-12-25";
+export const CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT = "2026-12-26";
 
 /** "Last updated" stamp the doc itself carried on the checked date. */
 // public-contract: provider-reported documentation revision date.

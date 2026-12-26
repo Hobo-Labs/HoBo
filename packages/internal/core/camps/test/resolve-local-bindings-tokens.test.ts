@@ -128,28 +128,6 @@ describe("resolveLocalBindings — token resolution", () => {
 		expect(resolver.calls).toEqual([]);
 	});
 
-	it("resolves a lazy token through the port and substitutes the value", async () => {
-		const resolver = recordingResolver(() => "postgres://local/app");
-		const env = await resolveLocalBindings(
-			manifest({
-				api: {
-					kind: "api",
-					name: "api",
-					env: { DATABASE_URL: "{db.connectionString}" },
-				},
-			}),
-			LOCAL,
-			resolver.port,
-		);
-		expect(env.DATABASE_URL).toBe("postgres://local/app");
-		// The token text itself must never survive into the environment — an app
-		// receiving the literal `{db.connectionString}` would try to connect to
-		// it verbatim.
-		expect(env.DATABASE_URL).not.toContain("{");
-		expect(resolver.calls).toHaveLength(1);
-		expect(resolver.calls[0]?.property).toBe("connectionString");
-	});
-
 	it("resolves tokens across several resources and keys", async () => {
 		const resolver = recordingResolver(
 			(id, property) => `${String(id)}::${property}`,

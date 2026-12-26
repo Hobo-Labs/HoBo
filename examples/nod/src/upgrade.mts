@@ -11,7 +11,6 @@ import { openLocalContainerMaintenance } from "@hobo/cli/local-container-mainten
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import { isJsonObject, isJsonString, parseJsonValue } from "@hobo/core/json";
 import { withSqliteLease } from "@hobo/data-sqlite";
-
 import { ensureAsset, present, privateDirectory } from "./assets.mts";
 import { nodBackupJournal, openNodBackups } from "./backup.mts";
 import { isIdle } from "./backup-capture.mts";
@@ -33,6 +32,7 @@ import {
 	requireImageBuilder,
 	requireSupportedHost,
 } from "./host.mts";
+import { upgradeLayout } from "./layouts.mts";
 import { prepareImages } from "./prepare-images.mts";
 import { copyProject, pinFolder, pinnedRevisionOf } from "./project-folder.mts";
 import { proxySettings, useProxy, warnWithoutDaemonProxy } from "./proxy.mts";
@@ -51,7 +51,6 @@ import {
 	readUpgradeReport,
 	type UpgradeJournal,
 	type UpgradeReport,
-	upgradeLayout,
 } from "./upgrade-journal.mts";
 import { difference, observe } from "./upgrade-observation.mts";
 import { checkUpgrade, UpgradeRefused } from "./upgrade-preflight.mts";
@@ -87,7 +86,7 @@ export interface UpgradeOptions {
 	readonly openBackups?: typeof openNodBackups;
 	readonly restore?: typeof restoreNod;
 	readonly free?: (path: string) => Promise<number>;
-	readonly signIn?: (token: string) => Promise<number>;
+	readonly signIn?: (token: string, projectDir: string) => Promise<number>;
 	readonly say?: (line: string) => void;
 }
 
@@ -176,12 +175,15 @@ export async function upgradeNod(options: UpgradeOptions) {
 		restore = restoreNod,
 		say = console.log,
 		signal,
-		signIn = requestSession,
 		waitMs,
 	} = options;
 	const home = await realpath(options.home);
 	const folder = await realpath(options.folder);
 	const host = options.host ?? backupHost(home);
+	const signIn =
+		options.signIn ??
+		((token: string, projectDir: string) =>
+			requestSession(token, home, projectDir));
 	const project = await projectOf(folder);
 
 	async function platformOf(image: string) {
@@ -209,7 +211,7 @@ export async function upgradeNod(options: UpgradeOptions) {
 		return platforms.length === found.length ? platforms : undefined;
 	}
 
-	async function sessions(maintenance: Maintenance) {
+	async function sessions(maintenance: Maintenance, projectDir = folder) {
 		const installation = await readInstallation(maintenance);
 		const found = await inspectInstallation(host, installation);
 		const ready = services.every((name) =>
@@ -217,7 +219,9 @@ export async function upgradeNod(options: UpgradeOptions) {
 		);
 		return {
 			...found,
-			accepted: ready && (await signIn(found.secrets.NOD_AUTH_TOKEN)) === 200,
+			accepted:
+				ready &&
+				(await signIn(found.secrets.NOD_AUTH_TOKEN, projectDir)) === 200,
 		};
 	}
 
@@ -529,7 +533,7 @@ export async function upgradeNod(options: UpgradeOptions) {
 				signal,
 				now,
 				free,
-				signIn,
+				signIn: (token) => signIn(token, target),
 				say,
 				openMaintenance,
 			});
@@ -548,7 +552,7 @@ export async function upgradeNod(options: UpgradeOptions) {
 					"Another Nod server runs on this computer. Run hobo down in its folder, then run this command again.",
 				);
 			await deployment.up(target);
-			const found = await sessions(maintenance);
+			const found = await sessions(maintenance, target);
 			if (!found.accepted) throw new VerificationFailure("owner-session");
 			const after = await observed(found, migration.startedAtMs);
 			const changed = difference(migration.before, after, {

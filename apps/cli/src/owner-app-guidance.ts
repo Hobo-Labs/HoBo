@@ -1,4 +1,7 @@
-import type { checkOwnerAppAccess } from "./owner-app-access.js";
+import type {
+	checkOwnerAppAccess,
+	InstallationRecheck,
+} from "./owner-app-access.js";
 import {
 	type AppForm,
 	type AppHint,
@@ -15,9 +18,15 @@ export async function confirmOwnerAccess(
 	access: typeof checkOwnerAppAccess,
 ) {
 	const actions = githubActions(project, repository, hint);
-	const recheck = async (state: "install" | "authorize" | "suspended") => {
+	const recheck = async (state: InstallationRecheck) => {
 		const step = appRecoveryStep(state, actions, repository);
-		await form(step.message, {}, step.recovery);
+		await form(
+			state === "transient"
+				? "GitHub couldn’t confirm repository access. Wait for the service or rate limit to reset, then retry with your current authorization."
+				: step.message,
+			{},
+			step.recovery,
+		);
 	};
 	for (;;) {
 		checkOwnerSignal(signal);

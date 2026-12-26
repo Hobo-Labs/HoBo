@@ -9,7 +9,8 @@ tags: [hobo, reference, providers, honesty]
 
 > **Purpose.** Stop reading “package exists” as “live multi-cloud apply works.”  
 > **Residual:** full multi-cloud live apply remains **H-E5**.  
-> **Default product lane:** in-memory Pulumi stand-in via `@hobo/cli` compose (HONEST SCOPE).
+> **Default product lane:** `hobo up` runs the app in a local worker or your approved containers. It calls no provider. The infrastructure engine behind `hobo drift` and `hobo import` stays an in-memory Pulumi stand-in until you turn on a live path.  
+> **Labels:** `plan`, `up`, `down` and `dev` name where they ran ([labels](https://hobo-labs.github.io/HoBo/guide/status/#how-hobo-labels-a-run)). A row here is not a passing live run, so no target counts as verified from this page.
 
 ## Legend
 
@@ -17,7 +18,7 @@ tags: [hobo, reference, providers, honesty]
 |---|---|
 | **IR / realize** | Emits `hobo.iac-program/v1` (or equivalent) — no cloud API call |
 | **Cred-gated apply** | Live HTTP/API path when tokens present; offline otherwise |
-| **In-memory** | Deterministic offline stand-in (default for plan/up) |
+| **In-memory** | Deterministic offline stand-in for the infrastructure engine |
 | **Stub** | Explicit unimplemented refuse |
 
 A credential-gated live lane reads its credential as an `owner://<NAME>` entry through the owner's store session (`apps/cli/src/owner-store-session.ts`), never from an environment variable or an `env://` locator, so the lanes live in `@hobo/cli` and run with `pnpm --filter @hobo/cli test:live`. Each lane skips, naming the entry, until HoBo MCP's `choose_secret_store` has established that session; a live run needs the owner. The variables a lane still reads name only the resource it observes.
@@ -89,13 +90,15 @@ that rejects when erasures cannot be replayed and replays them on a rerun. Its r
 probe are test ports, so no hosting provider is exercised.
 
 CI provides both servers in one job. `Live data engines` in `.github/workflows/hobo-ci.yml` starts a
-digest-pinned PostgreSQL 16 (`wal_level=logical`) and a one-member MongoDB 8 replica set as sibling
+digest-pinned PostgreSQL 16 (`wal_level=logical`, `fsync=off`) and a one-member MongoDB 8 replica set as sibling
 containers — the images are pinned in `packages/internal/data/core/deploy/live-engine-images.json`, the same
 ones the compose file runs — and runs `pnpm run test:data-live` against them. It runs on a pull
 request whose diff reaches the live suites, and on a manual dispatch; never on a schedule, and not in the merge
 queue, and it blocks a merge only if the branch ruleset lists it as required. A regression in live
 change capture, in the fence under real concurrency, or in the native path is therefore caught on
-the pull request that touches those packages, and not otherwise. An intermittent failure once seen in the live PostgreSQL lane was traced to a
+the pull request that touches those packages, and not otherwise. The PostgreSQL servers CI starts
+run without fsync: they are thrown away with their container, and `DROP DATABASE` would otherwise make a test
+wait for the disk to take every file the suites before it wrote. An intermittent failure once seen in the live PostgreSQL lane was traced to a
 replication slot created at a bad moment and is fixed by proving a slot decodable before use; the
 residual is the table-sync slots PostgreSQL creates itself
 ([honest limits](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/data-engines-continuous-migration.md#10-honest-limits)).
@@ -175,6 +178,7 @@ Camp's one credential locator resolved by the host at call time.
 | GHCR (`ghcr.io/<owner>/hobo/*`) | each built image, `ARTIFACT_KIND_OCI_IMAGE`, the root digest of its exported OCI layout, at its GHCR coordinate | every blob in the HoBo artifact store (`ecosystem: store`); a reused published tag by registry lookup | `@hobo/cloud-oci-registry`, `GITHUB_TOKEN`, byte transport | **realized**: config and layers uploaded (or mounted from the toolchain repository), manifest PUT by digest with its exact bytes, release tag, digest and tag observed (I5); no `docker push`. Stable observes only (pull scope) |
 | GitHub Pages (`gh-pages`) | the `hobo.static-site-tree/v1` index (`ARTIFACT_KIND_STATIC_ASSETS`) plus file blobs | digests in the HoBo artifact store; git tree id computed locally | `@hobo/cloud-github` (branch mode), `GITHUB_TOKEN` | **realized**: Git Data API blobs (looked up before upload, never re-posted), tree, commit `deploy: <sha>`, compare-and-swap ref move; replaces the gh-pages push action. Limits: history grows one commit per deploy; a change of more than about 75 files can hit GitHub's 80-per-minute content-creation limit ([release-channels.md](../../apps/cli/CD.md#hobo-releases-through-hobo-cd)) |
 | npm (`@hobo-labs/*`) | each tarball, `ARTIFACT_KIND_PACKAGE`, and its Sigstore bundle `<package>@<version>.sigstore` | digests in the HoBo artifact store; the bundle bound to the tarball's sha512 | `@hobo/cloud-npm`, npm trusted publishing (`github-actions://npm-oidc`); stable anonymous | **realized offline, not yet run live**: keyless provenance signed in the release job (`@hobo/cd-core/provenance`), version published with the bundle attached, dist-tag set, both observed; no `npm publish`. Publication is switched off in `deploy/release/npm-publication.json`. Every refusal blocks |
+| Runner controller (`runner-controller-releases` branch) | `<sha256>.mjs` and its index, with a Sigstore bundle over both | the bundle verified before publication, then both files read back without a credential | none: [`runner-controller-release.mts`](../../scripts/release/runner-controller-release.mts) pushes with `GITHUB_TOKEN` | **proven offline, not yet run live**. Publication is switched off in `deploy/release/runner-controller-publication.json`. See [Runner controller releases](../release/pipelines.md#runner-controller-releases) |
 
 Offline proof: `scripts/test/release-build-realize.test.ts` runs the built
 composition with the release topology against the providers' recorded

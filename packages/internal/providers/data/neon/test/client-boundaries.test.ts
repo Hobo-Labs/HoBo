@@ -5,7 +5,7 @@ import {
 } from "../src/client.js";
 import {
 	createStubTransport,
-	FIXTURE_DATABASE_ID,
+	FIXTURE_IDENTITY,
 	FIXTURE_NOW_MS,
 	neonApi,
 	recordedBody,
@@ -15,13 +15,14 @@ import {
 afterEach(verifyNeonApisHonouredPact);
 
 describe("Neon native identity and cache boundaries", () => {
-	it("rejects a successful GET belonging to a different native database", async () => {
-		const foreign = "01999999-0000-7000-8000-000000000002";
+	it("rejects a successful GET belonging to a different project", async () => {
+		const foreign = "loud-sun-87654321";
 		const transport = createStubTransport([
+			{ status: 200, body: recordedBody("token") },
 			{
 				status: 200,
-				body: recordedBody("unclaimed").replaceAll(
-					FIXTURE_DATABASE_ID,
+				body: recordedBody("credentials").replaceAll(
+					FIXTURE_IDENTITY.projectId,
 					foreign,
 				),
 			},
@@ -31,14 +32,12 @@ describe("Neon native identity and cache boundaries", () => {
 			store: createInMemoryIdempotencyStore(),
 			clock: () => FIXTURE_NOW_MS,
 		});
-		await expect(client.getDatabase(FIXTURE_DATABASE_ID)).rejects.toMatchObject(
-			{
-				code: "PROVISIONING_CONFLICT",
-				message: "provider observation returned a foreign database identity",
-			},
-		);
+		await expect(client.getDatabase(FIXTURE_IDENTITY)).rejects.toMatchObject({
+			code: "PROVISIONING_CONFLICT",
+			message: "provider observation returned a foreign project identity",
+		});
 		expect(transport.gets).toHaveLength(1);
-		expect(transport.posts).toHaveLength(0);
+		expect(transport.creates).toHaveLength(0);
 	});
 	it("requires explicit private custody for native cache keys before any provider IO", () => {
 		const api = neonApi();

@@ -305,10 +305,9 @@ export function createOpenBaoSecretsPort(options: {
 			versionId ??
 			(metaVersion !== undefined ? `obv${metaVersion}` : "ob-current");
 		const leaseSec =
-			data.lease_duration ??
-			data.data?.lease_duration ??
-			login.leaseDurationSec ??
-			900;
+			data.lease_duration ||
+			data.data?.lease_duration ||
+			login.leaseDurationSec;
 		if (material === undefined) {
 			return {
 				status: "denied",
