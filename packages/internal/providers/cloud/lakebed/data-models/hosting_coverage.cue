@@ -42,6 +42,7 @@ import "list"
 		state:           "live"
 		url:             =~"^https://[a-z0-9-]+(\\.[a-z0-9-]+)*\\.lakebed\\.app$"
 		artifactDigest?: =~"^sha256:[a-f0-9]{64}$"
+		ownerMark?:      =~"^[a-f0-9]{40}$"
 	} | {
 		state: "retired"
 	}
