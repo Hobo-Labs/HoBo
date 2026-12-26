@@ -539,6 +539,14 @@ export function selectRelevantChecks(
 		});
 	}
 
+	if (touched(["tools/cue-ts"])) {
+		checks.push({
+			command: "go",
+			serial: true,
+			args: ["-C", "tools/cue-ts", "test", "./..."],
+			reason: "the CUE generator must agree with CUE on every repo definition",
+		});
+	}
 	if (files.some((file) => file.endsWith(".cue")))
 		checks.push({
 			command: "pnpm",

@@ -95,8 +95,8 @@ const EXISTENCE_TEST =
 	/(?:^|\s)-[efdrsxL]\s+["']?(\$\{?\w+\}?|[\w@./-]+)["']?/gmu;
 const CHECKS_OUT =
 	/uses:\s*actions\/checkout@|\bgit\b[^\n]*\b(?:checkout|sparse-checkout|fetch|clone)\b|repo-checkout\.mts/u;
-const LOCAL_ACTION = /^(?:\.|\$)\//u;
-const ACTION_PATH =
+export const LOCAL_ACTION = /^(?:\.|\$)\//u;
+export const ACTION_PATH =
 	/\$\{?GITHUB_ACTION_PATH\}?|\$\{\{\s*github\.action_path\s*\}\}/gu;
 const ENV_REFERENCE = /\$\{\{\s*env\.(\w+)\s*\}\}/gu;
 const CONDITIONAL_PATTERN =
@@ -280,7 +280,7 @@ function shellPaths(text: string, cwd: string): string[] {
 	return [...found];
 }
 
-function shellReferences(repo: SparseRepo, text: string): string[] {
+export function shellReferences(repo: SparseRepo, text: string): string[] {
 	return shellPaths(text, ".").filter((path) => repo.files.has(path));
 }
 
@@ -382,7 +382,7 @@ function checkoutMount(
 	};
 }
 
-function actionDirectory(uses: string): string {
+export function actionDirectory(uses: string): string {
 	return posix.normalize(uses.replace(LOCAL_ACTION, ""));
 }
 
@@ -396,7 +396,10 @@ function stepsOf(value: JsonValue | undefined): readonly JsonObject[] {
 	return (asList(value) ?? []).map((step) => asObject(step) ?? {});
 }
 
-function actionSteps(repo: SparseRepo, dir: string): readonly JsonObject[] {
+export function actionSteps(
+	repo: SparseRepo,
+	dir: string,
+): readonly JsonObject[] {
 	const text = actionText(repo, dir);
 	if (text === "") return [];
 	return stepsOf(asObject(workflowDocument(text).runs)?.steps);
