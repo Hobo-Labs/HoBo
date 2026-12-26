@@ -28,7 +28,7 @@ function principalText(principal: PrincipalRef): string {
 	return `${principal.kind}:${principal.id}`;
 }
 
-export function createStaticPrincipalDirectory(
+function createStaticPrincipalDirectory(
 	entries: readonly DirectoryEntry[],
 ): PrincipalDirectory {
 	const parsed = entries.map((entry) => ({
@@ -53,7 +53,7 @@ export function createStaticPrincipalDirectory(
 	};
 }
 
-export function createClaimPrincipalDirectory(
+function createClaimPrincipalDirectory(
 	rules: readonly ClaimRule[],
 ): PrincipalDirectory {
 	const parsed = rules.map((rule) => ({
@@ -76,7 +76,7 @@ export function createClaimPrincipalDirectory(
 	};
 }
 
-export function combineDirectories(
+function combineDirectories(
 	directories: readonly PrincipalDirectory[],
 ): PrincipalDirectory {
 	return {
@@ -103,4 +103,17 @@ export function combineDirectories(
 			}));
 		},
 	};
+}
+
+export function createPrincipalDirectory({
+	entries = [],
+	rules = [],
+}: Readonly<{
+	entries?: readonly DirectoryEntry[];
+	rules?: readonly ClaimRule[];
+}>): PrincipalDirectory {
+	return combineDirectories([
+		createStaticPrincipalDirectory(entries),
+		createClaimPrincipalDirectory(rules),
+	]);
 }

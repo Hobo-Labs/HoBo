@@ -343,3 +343,33 @@ it("turns a thrown network error into an explicit choice without replaying the r
 	expect(request).toHaveBeenCalledOnce();
 	expect(j.written).toHaveLength(5);
 });
+
+it("keeps a transient installation retry inside the authorized wizard step", async () => {
+	const j = journey(0);
+	const access = vi.fn<typeof checkOwnerAppAccess>(
+		async (_client, _repo, _signal, display, options) => {
+			await display("ABCD-EFGH");
+			await options?.recheck?.("transient");
+			return "authorized";
+		},
+	);
+	j.checks.access = access;
+	await j.run(undefined, async (method, params) => {
+		if (
+			isJsonObject(params.recovery) &&
+			params.recovery.heading === "GitHub is temporarily unavailable"
+		) {
+			expect(params.recovery).toMatchObject({
+				submit: "Retry check",
+				autocheck: false,
+				links: [],
+			});
+			expect(params.message).toContain("current authorization");
+			expect(j.written).toHaveLength(0);
+		}
+		return j.request(method, params);
+	});
+	expect(j.log).toContain("GitHub is temporarily unavailable");
+	expect(access).toHaveBeenCalledOnce();
+	expect(j.written).toHaveLength(5);
+});
