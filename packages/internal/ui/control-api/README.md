@@ -553,7 +553,7 @@ The pages show what HoBo recorded. They do not measure live health.
 
 ### Capability pages
 
-`capabilityPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization requests, approves and refuses the providers its deployments may use. `open(session)` must return the organizations and the capability reviews of that session's tenant and person:
+`capabilityPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization requests, approves and refuses providers. `open(session)` must return the organizations and the capability reviews of that session's tenant and person:
 
 ```ts
 import { openCapabilityReviews } from "@hobo/control-plane/capability-review";
@@ -572,10 +572,11 @@ const pages = capabilityPages((member) => {
 
 - An owner or operator pastes a provider manifest to request a review. The page shows what approval allows, what changed since the approved version, the manifest digest and the vendor terms. A manifest in which two mappings use the same port is refused, because HoBo would ignore one of them.
 - Only an owner decides, and never on their own request. Every decision needs a reason. If a newer version arrives while the owner reads, the approval is refused and nothing changes.
-- An approved version stays in use while a newer one waits, until an owner withdraws it. Withdrawing stops new plans from using it, not what already runs.
+- An approved version stays approved while a newer one waits, until an owner withdraws it.
+- The pages say that a decision does not change what `hobo plan` and `hobo deploy` use yet.
 - A viewer is refused. A person of another tenant gets the same "not found" answer as for an organization that does not exist.
 
-A planner uses these decisions only when it reads the organization's registry stream, `capabilityRegistryStream(tenant, organization)`.
+A planner uses these decisions only when it reads the organization's registry stream, `capabilityRegistryStream(tenant, organization)`. No HoBo command does so yet. Change the text of the pages when one does.
 
 ### Marketplace pages
 
