@@ -390,7 +390,7 @@ export function ciTestRuns(
 				runs.push({
 					dir: target.dir,
 					patterns: positional.filter(
-						(word) => !/^(?:run|\d*>.*)$/u.test(word),
+						(word) => !/^(?:run|\d+|\d*>.*)$/u.test(word),
 					),
 					exclude: values.get("--exclude") ?? [],
 					sets,
@@ -457,14 +457,19 @@ export function ciTestRuns(
 	return runs;
 }
 
-function runsFile({ dir, patterns, exclude }: TestRun, file: string): boolean {
+export function runsFile(
+	{ dir, patterns, exclude }: TestRun,
+	file: string,
+): boolean {
 	const path = dir === "." ? file : file.slice(dir.length + 1);
 	return (
 		(dir === "." || file.startsWith(`${dir}/`)) &&
 		!exclude.some((glob) => matchesGlob(path, glob)) &&
 		(patterns.length === 0
 			? dir !== "."
-			: patterns.some((pattern) => path.includes(pattern)))
+			: patterns.some(
+					(pattern) => path.includes(pattern) || matchesGlob(path, pattern),
+				))
 	);
 }
 
