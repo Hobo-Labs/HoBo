@@ -20,5 +20,5 @@
   },
   "privileged": null,
   "timeout_minutes": 10,
-  "notes": "Builds the controller the release signs, without signing or publishing it. The estimate allows for a cold build of the package and its workspace dependencies; bundling took 1.3 seconds locally. No hosted run has been measured."
+  "notes": "Builds the controller the release signs and starts it, without signing or publishing it. The estimate allows for a cold build of the package and its workspace dependencies; bundling took 1.3 seconds locally. No hosted run has been measured."
 }
