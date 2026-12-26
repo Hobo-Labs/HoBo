@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it, mock } from "node:test";
-import { asList, asObject, asText } from "../ci/attestation.mts";
+import {
+	asList,
+	asObject,
+	asText,
+	type JsonObject,
+} from "../ci/attestation.mts";
+import { conditionHolds, substituteExpressions } from "../ci/attested-jobs.mts";
 import {
 	coldBuildProjects,
 	pricingPushRequired,
@@ -9,6 +15,7 @@ import {
 import {
 	chooseFabricPlan,
 	distributionCost,
+	HOSTED_RUNNERS,
 	independentPricingGroups,
 	keepsSplit,
 	packByMeasuredTime,
@@ -125,9 +132,175 @@ describe("HoBo CI Fabric concurrency", () => {
 		});
 		assert.ok(jobs["required-checks"]);
 		assert.ok(!jobs["pr-sidecar"]);
-		for (const [id, job] of Object.entries(jobs)) {
-			assert.equal(asObject(job)?.concurrency, undefined, id);
+	});
+});
+
+describe("GitHub-hosted runners a pull request may hold", () => {
+	const model = readFileSync(
+		new URL(
+			"../../.agents/skills/verify-ci-queue-recovery/models/RunnerShare.cfg",
+			import.meta.url,
+		),
+		"utf8",
+	);
+	const modelled = (name: string) =>
+		new RegExp(`^ {4}${name} = (.+)$`, "mu").exec(model)?.[1];
+	const parts = validationGroups([
+		...Array.from({ length: 8 }, (_, i) => `workspace-tests:${i}/8`),
+		"pricing-gate:0/2",
+		"pricing-gate:1/2",
+		...readdirSync(new URL("../ci/lanes/", import.meta.url))
+			.filter((name) => name.endsWith(".json"))
+			.map((name) => name.slice(0, -".json".length))
+			.filter((id) => id !== "workspace-tests" && id !== "pricing-gate"),
+	]).map((_, part) => part);
+	const withoutPullRequestsOnHostedRunners = new Set([
+		"lint-cache-seed",
+		"validate-direct",
+	]);
+
+	type Placement = Readonly<{
+		event?: string;
+		runner?: string;
+		runId?: number;
+	}>;
+	const groupOf = (
+		job: JsonObject,
+		number: number,
+		part: number,
+		{ event = "pull_request", runner = "ubuntu-latest", runId = 1 }: Placement,
+	) =>
+		substituteExpressions(
+			asText(asObject(job.concurrency)?.group) ?? "",
+			(path) => {
+				if (/^needs\.[\w-]+\.outputs\.runner$/u.test(path)) return runner;
+				const value = new Map<string, string | number>([
+					["github.event_name", event],
+					["github.event.pull_request.number", number],
+					["github.run_id", runId],
+					["matrix.part", part],
+				]).get(path);
+				if (value === undefined) throw new Error(`no value for ${path}`);
+				return value;
+			},
+		);
+	const running = (document: JsonObject): [string, JsonObject][] =>
+		Object.entries(asObject(document.jobs) ?? {}).flatMap(([id, entry]) => {
+			const job = asObject(entry);
+			return job?.["runs-on"] === undefined ||
+				withoutPullRequestsOnHostedRunners.has(id)
+				? []
+				: [[id, job] as [string, JsonObject]];
+		});
+	const uncapped = (document: JsonObject) =>
+		running(document).flatMap(([id, job]) =>
+			asObject(job.concurrency)?.queue === "max" &&
+			groupOf(job, 7773, 0, {}).startsWith("hosted-pull-request-")
+				? []
+				: [id],
+		);
+	const groups = (placement: Placement) =>
+		new Set(
+			running(workflow).flatMap(([, job]) =>
+				Array.from({ length: 200 }, (_, number) =>
+					parts.map((part) => groupOf(job, 7700 + number, part, placement)),
+				).flat(),
+			),
+		);
+
+	it("holds every pull request job to the slots the model proves safe", () => {
+		assert.deepEqual(uncapped(workflow), []);
+		assert.equal(String(groups({}).size), modelled("PullRequestSlots"));
+		assert.equal(String(HOSTED_RUNNERS), modelled("Runners"));
+		assert.equal(String(parts.length), modelled("Parts"));
+	});
+
+	it("reports each job once it stops queueing for a slot", () => {
+		for (const [id, job] of running(workflow))
+			for (const concurrency of [
+				undefined,
+				{ ...asObject(job.concurrency), queue: "single" },
+			]) {
+				const jobs = {
+					...asObject(workflow.jobs),
+					[id]: { ...job, concurrency },
+				};
+				assert.deepEqual(
+					uncapped(JSON.parse(JSON.stringify({ ...workflow, jobs }))),
+					[id],
+				);
+			}
+	});
+
+	it("never makes a merge group, a push or a job on another pool wait for a slot", () => {
+		for (const event of ["merge_group", "push"])
+			assert.ok(
+				[...groups({ event })].every(
+					(group) => !group.startsWith("hosted-pull-request-"),
+				),
+			);
+		const otherRun = groups({ event: "merge_group", runId: 2 });
+		assert.ok(
+			[...groups({ event: "merge_group", runId: 1 })].every(
+				(group) => !otherRun.has(group),
+			),
+		);
+		for (const id of ["validate", "validate-parts"]) {
+			const job = asObject(asObject(workflow.jobs)?.[id]);
+			assert.ok(job);
+			assert.doesNotMatch(
+				groupOf(job, 7773, 0, { runner: "blacksmith-2vcpu-ubuntu-2404" }),
+				/^hosted-pull-request-/u,
+			);
 		}
+	});
+
+	it("gives each part of a merge group its own group", () => {
+		const job = asObject(asObject(workflow.jobs)?.["validate-parts"]);
+		assert.ok(job);
+		assert.equal(
+			new Set(
+				parts.map((part) => groupOf(job, 0, part, { event: "merge_group" })),
+			).size,
+			parts.length,
+		);
+	});
+
+	it("starts at most the modelled monitors for a pull request run, one at a time each", () => {
+		const directory = new URL("../../.github/workflows/", import.meta.url);
+		const monitors = readdirSync(directory).flatMap((name) => {
+			if (!name.endsWith(".yml")) return [];
+			const document = workflowDocument(
+				readFileSync(new URL(name, directory), "utf8"),
+			);
+			const on = asObject(document.on);
+			assert.ok(name === "hobo-ci.yml" || on?.pull_request === undefined, name);
+			const trigger = asObject(on?.workflow_run);
+			if (!trigger || asList(trigger.branches)?.includes("main")) return [];
+			return Object.entries(asObject(document.jobs) ?? {}).flatMap(
+				([id, entry]) => {
+					const job = asObject(entry) ?? {};
+					const starts = conditionHolds(asText(job.if), (path) => {
+						const value = new Map([
+							["github.event_name", "workflow_run"],
+							["github.event.action", "completed"],
+							["github.event.workflow_run.event", "pull_request"],
+							["github.event.workflow_run.head_branch", "claude/topic"],
+						]).get(path);
+						if (value === undefined) throw new Error(`no value for ${path}`);
+						return value;
+					});
+					if (!starts) return [];
+					const group = asText(asObject(job.concurrency)?.group);
+					assert.ok(group && !group.includes("${{"), `${name}: ${id}`);
+					return [id];
+				},
+			);
+		});
+		assert.equal(
+			`{${monitors.map((id) => `"${id}"`).join(", ")}}`,
+			modelled("Monitors"),
+		);
 	});
 });
 

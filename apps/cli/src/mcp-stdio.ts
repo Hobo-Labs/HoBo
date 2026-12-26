@@ -926,6 +926,7 @@ export function ownerFormWaitMs(env: NodeJS.ProcessEnv): number {
 export async function serveMcpStdio(options: {
 	readonly server: HoboMcpServer;
 	readonly auth: AuthContext;
+	readonly refreshAuth?: () => Promise<AuthContext>;
 	readonly input: NodeJS.ReadableStream;
 	readonly output: NodeJS.WritableStream;
 	readonly session?: McpStdioSession;
@@ -1076,10 +1077,10 @@ export async function serveMcpStdio(options: {
 				requests.set(incoming, controller);
 			}
 			const handled = asking
-				.run(own, () =>
+				.run(own, async () =>
 					handleMcpMessage(
 						options.server,
-						options.auth,
+						(await options.refreshAuth?.()) ?? options.auth,
 						line,
 						options.session,
 						controller.signal,
