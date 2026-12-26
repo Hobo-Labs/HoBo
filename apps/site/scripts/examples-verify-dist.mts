@@ -24,6 +24,10 @@ import type {
 	InferenceRoute,
 	ModelReport,
 } from "../src/lib/examples/browser/nod/models.ts";
+import {
+	nodRelease,
+	releaseView,
+} from "../src/lib/examples/live/nod-release.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -560,6 +564,47 @@ async function verifyDataPath(browser: Browser, width: number) {
 	await page.context().close();
 }
 
+async function verifyAppDetails(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 900 } });
+	page.setDefaultTimeout(20_000);
+	for (const app of listedApps) {
+		await page.goto(`${origin}/HoBo/examples/#${app.page.anchor}`);
+		await page.reload();
+		await page.locator(".guide-layout[aria-busy=false]").waitFor();
+		const story = page.locator(`[data-story=${app.page.anchor}]`);
+		const details = story.locator("[data-app-details]");
+		await details.locator("summary").focus();
+		await page.keyboard.press("Enter");
+		const text = (await details.textContent()) ?? "";
+		check(
+			`app details: ${app.id} opens by keyboard and matches the catalog at ${width}px`,
+			(await details.locator("ul").isVisible()) &&
+				app.requirements.every((item) => text.includes(item)) &&
+				(await page.evaluate(
+					() => document.documentElement.scrollWidth <= window.innerWidth,
+				)),
+		);
+		const ready = await story
+			.locator("[data-target]:not([data-not-ready])")
+			.evaluateAll((nodes) =>
+				nodes.map((node) => node.getAttribute("data-target")),
+			);
+		const listed = await story
+			.locator("[data-target]")
+			.evaluateAll((nodes) =>
+				nodes.map((node) => node.getAttribute("data-target")),
+			);
+		check(
+			`app details: ${app.id} offers only targets the catalog can deploy at ${width}px`,
+			listed.length > 0 &&
+				app.targets
+					.filter(({ id }) => listed.includes(id))
+					.every(({ id, deploy }) => ready.includes(id) === deploy),
+		);
+	}
+	await page.context().close();
+}
+
 async function verifyNodInstall(browser: Browser, width: number) {
 	const page = await openPage(browser, { viewport: { width, height: 900 } });
 	page.setDefaultTimeout(20_000);
@@ -575,10 +620,10 @@ async function verifyNodInstall(browser: Browser, width: number) {
 	const focused = (locator: Locator) =>
 		locator.evaluate((el) => el === document.activeElement);
 	check(
-		`nod install: the page says managed hosting isn't available before anything opens at ${width}px`,
+		`nod install: the page says whether HoBo hosts Nod before anything opens at ${width}px`,
 		(await summary.isVisible()) &&
 			(await summary.textContent())?.includes(
-				"Managed Nod hosting isn’t available",
+				releaseView(nodRelease(Date.now())).summary,
 			) === true,
 	);
 	await story.locator("[data-nod-data] summary").focus();
@@ -604,6 +649,16 @@ async function verifyNodInstall(browser: Browser, width: number) {
 			(await install.getAttribute("target")) === "_blank" &&
 			(await install.getAttribute("rel")) === "noreferrer" &&
 			(await details.textContent())?.includes("only while it runs") === true,
+	);
+	const refused = nodRelease(Date.now());
+	const reasons = refused.admitted
+		? []
+		: refused.refusals.map(({ message }) => message);
+	const release = details.locator("[data-nod-release]");
+	check(
+		`nod release: a direct link shows every reason the server gives at ${width}px`,
+		JSON.stringify(await release.locator("li").allTextContents()) ===
+			JSON.stringify(reasons) && (await fits()),
 	);
 	check(
 		`nod install: links look like links at ${width}px`,
@@ -1373,6 +1428,58 @@ async function verifyExecutionLabels(browser: Browser, width: number) {
 	await page.context().close();
 }
 
+async function verifyNotReady(browser: Browser) {
+	const page = await openPage(browser, {
+		viewport: { width: 390, height: 900 },
+	});
+	page.setDefaultTimeout(20_000);
+	await page.addInitScript(() => {
+		document.addEventListener("readystatechange", () => {
+			const target = document.querySelector<HTMLElement>(
+				"[data-story=hello] [data-target=netlify]",
+			);
+			if (!target) return;
+			target.dataset.notReady = "true";
+			target.dataset.evidence = JSON.stringify({
+				mode: "live",
+				availability: "unsupported",
+			});
+		});
+	});
+	await page.goto(`${origin}/HoBo/examples/#hello`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const story = page.locator("[data-story=hello]");
+	const netlify = story.locator("[data-target=netlify]");
+	check(
+		"not ready: the route plan leaves the target out",
+		(await netlify.locator("[data-verdict]").textContent()) === "Not ready" &&
+			!(await story.locator("[data-route-plan]").textContent())?.includes(
+				"Netlify",
+			),
+	);
+	await netlify.focus();
+	await page.keyboard.press("Enter");
+	const dialog = page.locator("dialog[open]");
+	check(
+		"not ready: the settings repeat the listing and can’t turn the target on",
+		(await dialog.locator("[data-execution-label]").textContent()) ===
+			"Not supported" &&
+			(await dialog.locator("[data-key-link]").isHidden()) &&
+			(await dialog.locator("[name=include-provider]").isDisabled()) &&
+			!(await dialog.locator("[name=include-provider]").isChecked()),
+	);
+	await page.keyboard.press("Escape");
+	await story.locator("[data-node=route]:visible").click();
+	const costs =
+		(await page.locator("[data-hosting] [data-key=compare]").textContent()) ??
+		"";
+	check(
+		"not ready: the hosting advice never prices the target",
+		costs.includes("Cloudflare") && !costs.includes("Netlify"),
+	);
+	await page.context().close();
+}
+
 async function verifyFullScreen(browser: Browser) {
 	for (const width of [390, 1280]) {
 		const page = await openPage(browser, { viewport: { width, height: 844 } });
@@ -1392,6 +1499,15 @@ async function verifyFullScreen(browser: Browser) {
 		);
 		await page.context().close();
 	}
+	const page = await openPage(browser);
+	await page.goto(`${origin}/HoBo/examples/app/#native`);
+	const details = page.locator("[data-app=native] [data-app-details]");
+	await details.locator("summary").click();
+	check(
+		"full screen: the app still explains how it works",
+		await details.locator("ul").isVisible(),
+	);
+	await page.context().close();
 }
 
 if (!existsSync(DIST)) {
@@ -1404,11 +1520,17 @@ const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
 const catalogRes = await fetch(`${origin}/HoBo/examples/index.json`);
 check("catalog: /HoBo/examples/index.json responds", catalogRes.ok);
-const catalog = (await catalogRes.json()) as readonly {
-	id: string;
-	source: string;
-	deployKind: string;
-}[];
+const { apps: listedApps } = (await catalogRes.json()) as {
+	apps: readonly {
+		id: string;
+		title: string;
+		page: { anchor: string };
+		requirements: readonly string[];
+		targets: readonly { id: string; deploy: boolean }[];
+		example?: { id: string; source: string; deployKind: string };
+	}[];
+};
+const catalog = listedApps.flatMap(({ example }) => example ?? []);
 for (const id of ["hello-world"]) {
 	const entries = catalog.filter((entry) => entry.id === id);
 	check(
@@ -2215,6 +2337,8 @@ if (STRIPPED) {
 			pageErrors.slice(0, 3).join(" · "),
 		);
 		for (const width of [390, 1440]) await verifyIntro(browser, width);
+		for (const width of [390, 1440]) await verifyAppDetails(browser, width);
+		await verifyNotReady(browser);
 		for (const width of [390, 1440]) await verifyNodInstall(browser, width);
 		await Promise.all([
 			verifyHosting(browser),

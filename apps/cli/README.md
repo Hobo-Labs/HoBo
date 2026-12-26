@@ -94,7 +94,7 @@ covers matching the package to an authorized Station, Junction and Yard.
 `@hobo/cli-shell` fills from each verb's subcommand table under the option's
 dashed name, so `--installation-id` arrives as `installation-id`. `--home`
 arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
-anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
+anything else. `hobo serve --once`, `hobo serve cd --once` and `hobo serve console --once` bind, report the
 address and return. Each verb's `--help` lists the options it reads.
 
 ## Accepting an offer
@@ -258,6 +258,58 @@ to `createComposedHoboCli({ operations })`. To mount the console and API in
 `hobo serve control`, use `createComposedHoboCli({controlMounts:{operations: mount}})`
 with a per-request resolver as described by `@hobo/ui-control-api`. The server
 owns its listener and home settings. Mounts cannot override them.
+
+### Hosted console
+
+`hobo serve console --config <file>` serves the console where signed-in people
+manage their organizations and workspaces. It listens on `127.0.0.1:8792` unless
+you pass `--host` and `--port`. Put a TLS proxy that keeps the `Host` header in
+front of it. It serves none of the routes of `hobo serve control`.
+
+```json
+{
+  "v": 1,
+  "origin": "https://console.example.com",
+  "signIn": [
+    {
+      "name": "work",
+      "kind": "oidc",
+      "issuer": "https://login.example.com",
+      "clientId": "hobo-console",
+      "clientSecret": "owner://HOBO_CONSOLE_CLIENT_SECRET"
+    }
+  ],
+  "people": [{ "principal": "login.example.com/ada", "tenant": "acme" }],
+  "claims": [
+    {
+      "issuer": "https://login.example.com",
+      "claim": "groups",
+      "equals": "globex",
+      "tenant": "globex"
+    }
+  ]
+}
+```
+
+- `origin` is the public address. Register `<origin>/console/sign-in/callback`
+  with the provider. Use `http://localhost:<port>` only on your own computer.
+- `kind` is `oidc` or `atproto`. `name` appears on the sign-in button. Each
+  provider needs its own host. Write an issuer without a slash at the end. GitHub
+  is not accepted: a GitHub username can pass to another person, who would then
+  get the first person's organizations.
+- `clientSecret` names an entry in the owner's secret store. Leave it out for a
+  public client. The command refuses a file that contains the secret itself.
+- `people` places a named person in a tenant. `claims` places everyone whose
+  sign-in carries that whole value: `globex` does not match the group
+  `globex contractors`. Someone without either has no access. Restart the
+  command after you change the file.
+- A project can join a workspace only when HoBo recorded its deployment for the
+  same tenant and the person who adds it holds that deployment, after signing in
+  with `hobo login` at the same OIDC issuer.
+
+Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
+`--home` cannot name another home. Sessions are in memory, so a restart
+signs everyone out. Run one instance for each home.
 
 ### Show a local deployment to its owner
 
@@ -824,6 +876,35 @@ It reads `owner://HOBO_BILLING_DATABASE_URL`, and for `charge` also
 the month's metered usage at the cost book's rates with what the providers
 charged. `test/hosted-billing.test.ts` runs the whole path against PostgreSQL with
 fixture prices. No Stripe account or provider bill has been used.
+
+`reconcile` also lists `unexpected` charges: a resource that cost more than its
+metered usage allows, one nobody expected, or one in another currency. It checks
+this before the month ends too. If there is one, it stops new deployments of every
+switched-on public application on this host and names them in `stoppedReleases`.
+
+`hobo broker release --request <file>` operates the release record that
+[`@hobo/control-plane`](../../packages/internal/core/control-plane/README.md)
+checks before a public application is deployed to a Yard, and before an update to a
+different bundle. Its images must be pinned to a digest. `hobo up --broker` hands
+the deployment to another host, which does not check the record yet, so do not
+offer a public application through a remote broker. Running the application
+on this computer, which is what `hobo up` does without a Yard, is not checked. The
+file holds one JSON document with an `action`:
+
+| `action` | Other fields |
+| --- | --- |
+| `publish` | `record`, with a `version` above the current one. Replaces the record and ends an earlier stop. |
+| `stop` | `application`, `cause` (`cross-owner-exposure`, `unexpected-charge` or `operator`), `reportedBy`, `detail`. Refuses new deployments at once. Fails if this host has no record for that application. |
+| `status` | None. Every action also returns each application's record, stop, active installs and current refusals. |
+
+An agent may send `stop` and `status`, but not `publish`: that needs the owner's own
+terminal. A process counts as an agent when it is `hobo-mcp`, or when
+`HOBO_AGENT_ID` or an agent SVID is set. Existing installs are never stopped,
+changed or removed.
+
+The record is in the event store of the host that deploys, which for the `hobo` and
+`hobo-mcp` commands is `runtime` in the HoBo home. `hobo-mcp` uses that same store
+for deployments too, so an agent and the owner see the same ones.
 
 `createProductionYardRuntime` is the async production composition. It requires a
 caller-owned persistent directory and trusted clock. `configureHosting` receives

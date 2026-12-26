@@ -7,7 +7,6 @@ import {
 	type ParsedExecutionEvidence,
 } from "@hobo/core/execution-evidence";
 import { readExecutionEvidence } from "@hobo/core/execution-evidence-schemas";
-import type { ExampleDeployKind } from "./catalog-contract.js";
 
 const liveRuns: Readonly<Record<string, LiveRun>> = {};
 
@@ -32,17 +31,6 @@ export function providerExecution(
 		? readExecutionEvidence({ mode: "local", availability: "available" })
 		: targetExecution(provider, ready ? "available" : "credential-required");
 }
-
-export const deployExecution = {
-	"browser-wit": readExecutionEvidence({
-		mode: "browser",
-		availability: "available",
-	}),
-	"local-bridge": readExecutionEvidence({
-		mode: "local",
-		availability: "available",
-	}),
-} satisfies Record<ExampleDeployKind, ParsedExecutionEvidence>;
 
 const details = {
 	simulation: "Nothing is deployed.",

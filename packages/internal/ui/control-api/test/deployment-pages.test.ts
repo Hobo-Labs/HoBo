@@ -61,6 +61,7 @@ let store: RuntimeLocalEventStore;
 let world: Awaited<ReturnType<typeof openConsoleWorld>>;
 let now: number;
 let unreadable: Error[];
+let holder: string;
 
 const open = (member: ConsoleSession) =>
 	openOrganizations({
@@ -77,6 +78,7 @@ afterAll(() => browser?.close());
 beforeEach(async () => {
 	now = START;
 	unreadable = [];
+	holder = ADA.principal;
 	directory = await mkdtemp(join(tmpdir(), "hobo-deployments-"));
 	store = createRuntimeLocalEventStore({
 		dataDir: join(directory, "store"),
@@ -85,7 +87,10 @@ beforeEach(async () => {
 	world = await openConsoleWorld(
 		deploymentPages({
 			open,
-			history: (project) => store.read(deploymentStreamId(project)),
+			async *history(project, { members }) {
+				if (members.some(({ principal }) => principal === holder))
+					yield* store.read(deploymentStreamId(project));
+			},
 			report: (error) => unreadable.push(error),
 			now: () => now,
 		}),
@@ -240,6 +245,24 @@ it("shows people only deployments of their own account and organizations", async
 	}
 	const signedOut = await world.visit(`${LIST}/shop`);
 	expect(signedOut.headers.get("location")).toBe("/console/sign-in");
+});
+
+it("hides a deployment from an organization that may no longer read it", async () => {
+	await record("shop", deployedShop("shop"));
+	await assign(ADA, "shop");
+	const ada = await world.signIn("ada");
+	expect(await (await ada.get(`${LIST}/shop`)).text()).toContain(
+		"postgres-yard",
+	);
+	holder = "someone.example/else";
+	const page = await (await ada.get(`${LIST}/shop`)).text();
+	expect(page).toContain(
+		"no deployment is recorded for this project in this organization",
+	);
+	expect(page).not.toContain("postgres-yard");
+	expect(words(await (await ada.get(LIST)).text())).toContain(
+		"shop Missing · no deployment recorded for this organization",
+	);
 });
 
 it("shows the values of the source projections", async () => {
