@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { setImmediate as yieldToTimers } from "node:timers/promises";
 import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	type DeviceKeys,
@@ -271,13 +272,29 @@ export function createRelayTransport(
 		return route;
 	};
 
-	const subscribed = async ({ bus: on, self }: Route): Promise<void> => {
-		const limit = deadline(handshakeMs, undefined);
-		await Promise.race([
-			resetTo(on, self, randomBytes(16).toString("hex")),
-			limit.reached,
-		]);
-		limit.clear();
+	let startup: AbortController | undefined;
+
+	const subscribed = async (initial: Route): Promise<void> => {
+		const pending = new AbortController();
+		startup = pending;
+		const limit = deadline(handshakeMs, pending.signal);
+		try {
+			let current = initial;
+			while (!pending.signal.aborted) {
+				const result = await Promise.race([
+					resetTo(current.bus, current.self, randomBytes(16).toString("hex")),
+					limit.reached,
+				]);
+				if (pending.signal.aborted) return;
+				const next = ensureRoute();
+				if (!next || next === current || result === "late") return;
+				current = next;
+				await yieldToTimers();
+			}
+		} finally {
+			limit.clear();
+			if (startup === pending) startup = undefined;
+		}
 	};
 
 	const dialOver = async (
@@ -353,6 +370,7 @@ export function createRelayTransport(
 	return {
 		kind: "bus-relay",
 		async start(deviceKeys) {
+			startup?.abort();
 			keys = deviceKeys;
 			const bound = ensureRoute();
 			if (bound !== undefined) await subscribed(bound);
@@ -408,6 +426,7 @@ export function createRelayTransport(
 			};
 		},
 		async stop() {
+			startup?.abort();
 			acceptor = undefined;
 			if (rebind !== undefined) clearInterval(rebind);
 			rebind = undefined;

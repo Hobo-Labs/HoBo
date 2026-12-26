@@ -175,6 +175,68 @@ describe("the bus-relay transport", () => {
 		await second.stop();
 	});
 
+	it("waits for the replacement bus when the route changes during startup", async () => {
+		const first = Promise.withResolvers<void>();
+		const second = Promise.withResolvers<void>();
+		const sending = Promise.withResolvers<void>();
+		const inner = createMemoryBus(Date.now);
+		const connection = (send: () => Promise<void>): FleetBus => ({
+			...inner,
+			relay: {
+				send,
+				subscribe: (self, handler) => inner.relay.subscribe(self, handler),
+			},
+		});
+		let current = connection(() => first.promise);
+		const transport = createRelayTransport(() => current);
+		const starting = transport.start(await deviceKeys());
+		current = connection(() => {
+			sending.resolve();
+			return second.promise;
+		});
+		first.resolve();
+		try {
+			expect(
+				await Promise.race([
+					sending.promise.then(() => "flush"),
+					starting.then(() => "started"),
+				]),
+			).toBe("flush");
+			await pause(0);
+			expect(await Promise.race([starting, Promise.resolve("waiting")])).toBe(
+				"waiting",
+			);
+		} finally {
+			second.resolve();
+			await starting;
+			await transport.stop();
+		}
+	});
+
+	it("releases a pending start when the transport stops", async () => {
+		const pending = Promise.withResolvers<void>();
+		const inner = createMemoryBus(Date.now);
+		const bus: FleetBus = {
+			...inner,
+			relay: {
+				send: () => pending.promise,
+				subscribe: (self, handler) => inner.relay.subscribe(self, handler),
+			},
+		};
+		const transport = createRelayTransport(() => bus);
+		const starting = transport.start(await deviceKeys());
+		await transport.stop();
+		try {
+			await pause(0);
+			expect(
+				await Promise.race([starting, Promise.resolve("waiting")]),
+			).not.toBe("waiting");
+		} finally {
+			pending.resolve();
+			await starting;
+		}
+	});
+
 	it("starts while its bus cannot send", async () => {
 		const inner = createMemoryBus(Date.now);
 		const bus: FleetBus = {
