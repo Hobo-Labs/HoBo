@@ -145,6 +145,35 @@ because it has no Set left to restore; it undoes its tasks only when the
 `contract`, so it rolls back without asking Trails. A rollback that moves no Set,
 because it undoes a Rail or names the current Set, does not ask either.
 
+### Sets from before a contract
+
+A Set is safe for a `contract` of its Camp when one of these holds. Any other Set
+is from before the `contract`:
+
+- Its own promotion ran the migration. Builds with the same data-migration label
+  carry one migration.
+- It was the current Set when `contracted` was recorded, or it was promoted later
+  on a safe Set. While the result is unknown, only the current Set counts.
+- A rollback or a compensation restored it from a safe Set. The journal names the
+  Set it copied. Without that name, every earlier Set with the same build and plan
+  must be safe.
+
+One rule covers every migration that ran on the Camp, whichever Set is current:
+
+- A rollback, an abort and a group compensation never restore a Set from before a
+  completed `contract`. The refusal names the promotion that ran it, the reason
+  and the nearest Set that is safe.
+- While the result is unknown, a rollback is refused, and an abort or a
+  compensation waits as for its own `contract`. The step `contract-awaited` records
+  what it waits for, and the promotion record shows it. A `contract` that Trails
+  reports as `not-contracted` blocks nothing.
+- An unfinished rollout keeps its traffic when the rest of the traffic goes to a
+  Set from before the `contract`.
+- A `contract` that is due does not start while the Camp is rolled back to a Set
+  from before the promoted one, or while a later promotion on the Camp is
+  unfinished. It becomes due again when the promoted Set is restored or the later
+  promotion ends.
+
 ### Claims and doubt
 
 A claim whose lease lapsed, or whose rollback could not record its result,
@@ -189,8 +218,9 @@ list the remaining gaps.
 Set may be restored, so it stops after zeroing exposure), gates it (rollback is
 allowed in windows unless a freeze forbids it), and applies it with origin
 `SET_ORIGIN_ROLLBACK`; `env.PromoteRolledBack` records it on its own promotion
-stream. It is refused past a completed Trails `contract`, naming the
-compensating `expand`, and while the result of a started `contract` is unknown.
+stream. It is refused when the target is
+[from before a Trails `contract`](#sets-from-before-a-contract) that completed or
+whose result is unknown, even when later builds replaced the Set that ran it.
 For a Camp whose latest promotion was a Rail, rollback
 calls `CampPolicy.restore` (the previous enforced digest). `promotionId` selects
 the Rail promotion to undo instead of the latest promotion. A rollback that names
@@ -398,8 +428,8 @@ A failing sink never fails a command.
 | `task-compensation-failed` / `task-compensation-withheld` | A completed task was not undone. | Check the executor's record and undo the operation by hand if it is still needed. |
 | `promotion-suite-unsupported` | The host cannot run a verification suite or SUITE hook that the node declares for a target Camp. Nothing was written. | Compose a runner that supports the suite, or remove it from the node. |
 | `promotion-verification-failed` | Verification ended FAIL or INCONCLUSIVE; the Camp was rolled back. | Inspect the verification checks named in the promotion's reasons; promote a fixed build. |
-| `rollback-past-contract` | Trails already contracted the old data shape. | Run the compensating Trails `expand` named in the remediation, then roll back. |
-| `rollback-contract-uncertain` | A Trails `contract` started on the Camp and either has not finished or its result cannot be read. The Camp keeps its Set, because the earlier one may expect the old data shape. | Finish or reverse the named migration, or restore access to its Trails journal, then roll back again. The rollback reads the result first. |
+| `rollback-past-contract` | The Set to restore is from before a Trails `contract` that completed on the Camp. The message names the promotion that ran it. | Roll back to the Set named in the remediation. To run the earlier build again, run the compensating Trails `expand` first, then promote it. |
+| `rollback-contract-uncertain` | A Trails `contract` started on the Camp and either has not finished or its result cannot be read. The Camp keeps its Set, because the earlier one may expect the old data shape. | Finish or reverse the named migration, or restore access to its Trails journal, then roll back again. The rollback reads the result first. You can also roll back to the Set named in the remediation. |
 | `rollback-no-predecessor` | The Camp has no earlier Set. | Exposure was zeroed; promote a known-good build or tear down with `hobo down`. |
 | `promotion-trails-unavailable` | The build names a migration but no Trails sequencer is composed. | Compose `createTrailsMigrations` (WP18 does this in `hobo serve cd`). |
 | `promotion-delta-refused` / `delta-overlap` | Another Delta is open for the Camp. | Find it with `DesiredStateReader`; a promotion that died mid-flight is resumed by `tick`. The next operation on the Camp rejects a Delta that an interrupted one abandoned. |
