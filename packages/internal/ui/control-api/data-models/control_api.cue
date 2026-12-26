@@ -86,3 +86,18 @@ package control_api
 	charges: #ApplicationInstallText
 	next:    #ApplicationInstallText
 }
+
+#ApplicationAccessOrigin: =~"^(https://[^/?#@\\s]+|http://127[.]0[.]0[.]1(:[0-9]+)?)$"
+
+#ApplicationAccessOffer: {
+	status:     "offered"
+	handoffId:  =~"^[A-Za-z0-9_-]{43}$"
+	origin:     #ApplicationAccessOrigin
+	validForMs: int & >0 & <=600000
+}
+
+#ApplicationAccessReveal: {
+	status: "revealed"
+	origin: #ApplicationAccessOrigin
+	value:  =~"^[^\\p{Cc}]{1,1000}$"
+}

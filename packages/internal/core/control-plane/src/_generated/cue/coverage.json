@@ -1,6 +1,6 @@
 {
-  "supported": 105,
-  "total": 129,
+  "supported": 112,
+  "total": 136,
   "definitions": [
     {
       "name": "Text",
@@ -403,7 +403,7 @@
     {
       "name": "HostingTransitionState",
       "file": "hosting_transition.cue",
-      "line": 124,
+      "line": 125,
       "supported": false,
       "unsupported": [
         {
@@ -481,7 +481,7 @@
     {
       "name": "HostingTransitionEvent",
       "file": "hosting_transition.cue",
-      "line": 132,
+      "line": 133,
       "supported": false,
       "unsupported": [
         {
@@ -1122,75 +1122,117 @@
       "supported": true
     },
     {
-      "name": "Member",
+      "name": "InvitedRole",
+      "file": "organizations.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "CodeDigest",
       "file": "organizations.cue",
       "line": 9,
       "supported": true
     },
     {
+      "name": "Milliseconds",
+      "file": "organizations.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "Member",
+      "file": "organizations.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
       "name": "Workspace",
       "file": "organizations.cue",
-      "line": 14,
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "Invitation",
+      "file": "organizations.cue",
+      "line": 23,
       "supported": true
     },
     {
       "name": "Organization",
       "file": "organizations.cue",
-      "line": 20,
+      "line": 31,
       "supported": true
     },
     {
       "name": "OrganizationCreated",
       "file": "organizations.cue",
-      "line": 27,
+      "line": 39,
       "supported": true
     },
     {
       "name": "OrganizationRenamed",
       "file": "organizations.cue",
-      "line": 33,
+      "line": 45,
       "supported": true
     },
     {
       "name": "MemberSet",
       "file": "organizations.cue",
-      "line": 38,
+      "line": 50,
       "supported": true
     },
     {
       "name": "MemberRemoved",
       "file": "organizations.cue",
-      "line": 44,
+      "line": 56,
       "supported": true
     },
     {
-      "name": "WorkspaceCreated",
-      "file": "organizations.cue",
-      "line": 49,
-      "supported": true
-    },
-    {
-      "name": "WorkspaceRenamed",
-      "file": "organizations.cue",
-      "line": 55,
-      "supported": true
-    },
-    {
-      "name": "WorkspaceRemoved",
+      "name": "MemberInvited",
       "file": "organizations.cue",
       "line": 61,
       "supported": true
     },
     {
-      "name": "ProjectAssigned",
+      "name": "InvitationAccepted",
       "file": "organizations.cue",
       "line": 66,
       "supported": true
     },
     {
-      "name": "ProjectUnassigned",
+      "name": "InvitationCancelled",
       "file": "organizations.cue",
       "line": 72,
+      "supported": true
+    },
+    {
+      "name": "WorkspaceCreated",
+      "file": "organizations.cue",
+      "line": 77,
+      "supported": true
+    },
+    {
+      "name": "WorkspaceRenamed",
+      "file": "organizations.cue",
+      "line": 83,
+      "supported": true
+    },
+    {
+      "name": "WorkspaceRemoved",
+      "file": "organizations.cue",
+      "line": 89,
+      "supported": true
+    },
+    {
+      "name": "ProjectAssigned",
+      "file": "organizations.cue",
+      "line": 94,
+      "supported": true
+    },
+    {
+      "name": "ProjectUnassigned",
+      "file": "organizations.cue",
+      "line": 100,
       "supported": true
     },
     {
