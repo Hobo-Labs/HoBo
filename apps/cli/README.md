@@ -465,8 +465,8 @@ The exemption applies only when all of these are true:
 - The approval file under `local-containers` in the HoBo home is valid for this
   project. Your account owns the file and its folder, no other account can read
   them, and neither is a symbolic link.
-- `--cwd`, `--home`, `--what-if` and the output options are the only options
-  given. Any other option, such as `--broker`, `--camp`, `--to` or
+- `--cwd`, `--home`, `--what-if`, `--delete` and the output options are the only
+  options given. Any other option, such as `--broker`, `--camp`, `--to` or
   `--rotate-access`, keeps the sign-in.
 - No broker, Camp or cloud target is selected by the HoBo profile or an
   environment variable. The variables are
@@ -900,11 +900,16 @@ for approved local containers, and only for the account that owns the
 deployment. It prints the list and asks you to type a phrase that ends with a
 code for exactly that list. Only the owner can answer, in their own terminal.
 There is no flag that skips the question, and an agent session is refused. If
-something new appears after you answered, nothing is deleted and HoBo asks again.
+the list changes while you answer, nothing is stopped or deleted and you start
+again. If it changes after HoBo began to stop the services, HoBo deletes nothing
+more and says that the deletion is not finished.
 
 A deletion never removes adopted volumes or anything else HoBo did not create.
 For each item it leaves, HoBo names who holds it, when it ends, what it costs
-and what you can do. The items include the images, the owner-store entries and
+and what you can do. An app can add its own items, such as backups: its
+`./application` module exports `localRetained({ hoboHome })`, which returns a
+list of `{ item, custodian, deadline, charge, next }`. Without that export, HoBo
+says that the app does not list them. The items include the images, the owner-store entries and
 the local approval record. Deleting an installation does not erase events a
 provider already recorded, and it does not disconnect accounts you connected
 separately.

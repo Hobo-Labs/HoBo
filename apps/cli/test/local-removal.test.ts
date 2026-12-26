@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +9,7 @@ import {
 	fingerprint,
 } from "../src/local-container-plan.js";
 import { createLocalDeploymentDownCommand } from "../src/local-deployment.js";
-import { lastRemoval } from "../src/local-removal.js";
+import { lastRemoval, ownerTerminal } from "../src/local-removal.js";
 
 type Item = {
 	kind: string;
@@ -27,7 +28,9 @@ const application = `export const localRetained = async ({ hoboHome }) => [{
 	next: "Delete the folder.",
 }];`;
 
-async function installation() {
+async function installation(
+	change: { approval?: object; application?: string } = {},
+) {
 	const root = await realpath(
 		await mkdtemp(join(tmpdir(), "hobo-local-removal-")),
 	);
@@ -51,6 +54,7 @@ async function installation() {
 				files: {},
 				secrets: { VAULT: "hex" },
 				destination: { adoptedVolumes: ["library"], minFreeDiskMib: 1 },
+				...change.approval,
 			}),
 			{ mode: 0o600 },
 		),
@@ -58,7 +62,10 @@ async function installation() {
 			join(projectDir, ".hobo/local-container-home.json"),
 			JSON.stringify(hoboHome),
 		),
-		writeFile(join(projectDir, "application.mjs"), application),
+		writeFile(
+			join(projectDir, "application.mjs"),
+			change.application ?? application,
+		),
 		writeFile(
 			join(projectDir, "package.json"),
 			JSON.stringify({ exports: { "./application": "./application.mjs" } }),
@@ -90,11 +97,13 @@ async function installation() {
 		commands: [] as string[],
 		answer: undefined as string | undefined,
 		beforeAnswer: () => {},
+		beforeRead: () => {},
 		failing: new Set<string>(),
 		mounted: [] as string[],
 	};
 	const run = async (args: readonly string[]) => {
 		if (world.failing.has("engine")) throw new Error("the engine timed out");
+		if (args[0] === "ps") world.beforeRead();
 		if (args[0] === "image") return image;
 		if (args[0] === "inspect")
 			return args.includes(fingerprint("web"))
@@ -208,6 +217,10 @@ it("deletes only what HoBo created, names what stays and deletes nothing on a re
 	await expect(down({}, false)).resolves.toMatchObject({
 		ok: true,
 		data: { deleted: [], remaining: [], kept },
+	});
+	await expect(down({ whatIf: true })).resolves.toMatchObject({
+		status: "ok",
+		data: { whatIf: true, wouldDelete: [] },
 	});
 	expect(world.commands).toEqual([]);
 });
@@ -339,4 +352,75 @@ it("reports a deletion it cannot check as pending, never as done", async () => {
 		ok: false,
 		code: "HOBO_LOCAL_DELETE_UNREADABLE",
 	});
+});
+
+it("stops nothing when the list changes after the owner's answer was checked", async () => {
+	const { down, hoboHome, id, item, world } = await installation();
+	const pending = join(hoboHome, "local-containers", `${id}.removal.json`);
+	let reads = 0;
+	world.beforeAnswer = () => {
+		reads = 0;
+		world.beforeRead = () => {
+			if (++reads === 2) world.objects.push(item("volume", "new"));
+		};
+	};
+	await expect(down()).resolves.toMatchObject({
+		code: "HOBO_LOCAL_DELETE_CHANGED",
+	});
+	expect(world.commands).toEqual([]);
+	expect(existsSync(pending)).toBe(false);
+});
+
+it("names data that neither HoBo nor the app can list", async () => {
+	const { down } = await installation({
+		approval: { socketService: "web" },
+		application: "export {};",
+	});
+	await expect(down()).resolves.toMatchObject({
+		ok: true,
+		data: {
+			kept: expect.arrayContaining([
+				expect.objectContaining({
+					item: expect.stringContaining("service web created itself"),
+				}),
+				expect.objectContaining({
+					item: expect.stringContaining("The app does not list them"),
+				}),
+			]),
+		},
+	});
+});
+
+it.each([
+	["lets a new install start when no data is left", [], false],
+	["still blocks a start on adopted data", ["library"], true],
+])(
+	"after a deletion during an unfinished restore, %s",
+	async (_case, adoptedVolumes, blocked) => {
+		const { down, hoboHome, id } = await installation({
+			approval: { destination: { adoptedVolumes, minFreeDiskMib: 1 } },
+		});
+		const marker = join(hoboHome, "local-containers", `${id}.restoring`);
+		await writeFile(marker, "");
+		await expect(down()).resolves.toMatchObject({ ok: true });
+		expect(existsSync(marker)).toBe(blocked);
+	},
+);
+
+it("takes no answer from an agent session, however it identifies itself", () => {
+	const terminal = [process.stdin, process.stderr].map((stream) => ({
+		stream,
+		was: stream.isTTY,
+	}));
+	onTestFinished(() => {
+		for (const { stream, was } of terminal) stream.isTTY = was;
+	});
+	for (const { stream } of terminal) stream.isTTY = true;
+	expect(ownerTerminal({}).interactive).toBe(true);
+	for (const name of [
+		"HOBO_AGENT_ID",
+		"HOBO_AGENT_SVID",
+		"SPIFFE_ENDPOINT_SOCKET",
+	])
+		expect(ownerTerminal({ [name]: "worker" }).interactive).toBe(false);
 });

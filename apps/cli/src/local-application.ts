@@ -348,6 +348,7 @@ export async function openLocalApplication(
 					observedAtMs: seen.observedAtMs,
 				},
 			};
+		else if (inventory) held = { ...held, inventory };
 		return held.fact;
 	}
 
@@ -423,6 +424,7 @@ export async function openLocalApplication(
 			if (
 				!inventory ||
 				held?.fact.evidenceRef !== before.evidenceRef ||
+				held.fact.observedAtMs !== before.observedAtMs ||
 				Date.now() >= request.expiresAtMs
 			)
 				throw new Error("The deployment changed or the plan expired.");
@@ -437,11 +439,7 @@ export async function openLocalApplication(
 					throw error;
 				});
 		},
-		async verify() {
-			if ((await removal.inventory()).removes.length) return false;
-			await removal.finish();
-			return true;
-		},
+		verify: removal.confirmDeleted,
 		account: async () => {
 			const { inventoryRef, keeps, removes } = await removal.inventory();
 			return {

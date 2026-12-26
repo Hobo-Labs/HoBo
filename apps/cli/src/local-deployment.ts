@@ -920,17 +920,6 @@ export function createLocalDeploymentDownCommand(
 			const receipt = localHidden
 				? undefined
 				: await readLocalDeployment(projectDir);
-			if (input.flags.delete)
-				return deleteLocalDeployment(
-					projectDir,
-					{
-						hidden: localHidden,
-						receipt,
-						recovery: Boolean(input.flags.recovery?.length),
-						whatIf: input.flags.whatIf === true,
-					},
-					deletion,
-				);
 			const deploymentId = deploymentIdFor(projectDir);
 			const { hidden, events } = await visibleDeployment(store, projectDir);
 			if (
@@ -946,6 +935,17 @@ export function createLocalDeploymentDownCommand(
 					remediation: claimStartedHereRemediation,
 					data: { command: "down" },
 				};
+			if (input.flags.delete)
+				return deleteLocalDeployment(
+					projectDir,
+					{
+						hidden: localHidden,
+						receipt,
+						recovery: Boolean(input.flags.recovery?.length),
+						whatIf: input.flags.whatIf === true,
+					},
+					deletion,
+				);
 			const recorded = hasHostingCustody(events);
 			if (recorded) {
 				if (yardDown && !receipt) {

@@ -4,6 +4,7 @@ import { createInterface } from "node:readline/promises";
 import type { CommandResult } from "@hobo/commands";
 import type { JsonObject } from "@hobo/core";
 import { z } from "zod";
+import { resolveAgentPrincipal } from "./credential-presenter.js";
 import {
 	applicationModule,
 	type RetainedItem,
@@ -18,7 +19,10 @@ import {
 	fingerprint,
 	readContainerApproval,
 } from "./local-container-plan.js";
-import { ownerEntryPrefix } from "./local-container-restore.js";
+import {
+	clearUnfinishedRestore,
+	ownerEntryPrefix,
+} from "./local-container-restore.js";
 import { clearSetupRecord } from "./local-container-setup.js";
 import { withContainerLifecycle } from "./local-containers.js";
 import { type DockerObject, objectsOf } from "./local-trial.js";
@@ -84,6 +88,14 @@ const unreadableApplication: RetainedItem = {
 	next: "Check the app's own guide for its backups before you delete anything else.",
 };
 
+const silentApplication: RetainedItem = {
+	item: "Backups and other data this app may keep outside its containers. The app does not list them",
+	custodian: "You, or wherever you put them",
+	deadline: "Unknown",
+	charge: "Unknown",
+	next: "Check the app's own guide for its backups and copies.",
+};
+
 const removeCommand = {
 	container: "docker rm --force",
 	network: "docker network rm",
@@ -93,9 +105,10 @@ const removeCommand = {
 async function applicationItems(projectDir: string, hoboHome: string) {
 	try {
 		const loaded = await applicationModule(projectDir, true);
-		return retained.parse(
-			(await loaded?.module.localRetained?.({ hoboHome })) ?? [],
-		);
+		const listed = loaded?.module.localRetained;
+		return listed
+			? retained.parse(await listed({ hoboHome }))
+			: [silentApplication];
 	} catch {
 		return [unreadableApplication];
 	}
@@ -223,6 +236,17 @@ export function localRemoval(
 						},
 					]
 				: []),
+			...(approval.socketService
+				? [
+						{
+							item: `Any Docker objects that service ${approval.socketService} created itself. It could use Docker directly, and HoBo cannot tell which objects are its own`,
+							custodian: you,
+							deadline: untilDeleted,
+							charge: onThisComputer,
+							next: "List what is left with `docker ps --all`, `docker volume ls` and `docker network ls`, and remove what belongs to this app.",
+						},
+					]
+				: []),
 			...kept,
 			...(imagesHere.size
 				? [
@@ -271,6 +295,9 @@ export function localRemoval(
 	}
 
 	async function finish() {
+		const { approval } = await readContainerApproval(projectDir, hoboHome);
+		if (!approval.destination?.adoptedVolumes.length)
+			await clearUnfinishedRestore(hoboHome, id);
 		await clearSetupRecord(hoboHome, id);
 		await rm(pendingPath, { force: true });
 		await writeFile(removedPath(hoboHome, id), new Date().toISOString(), {
@@ -278,19 +305,29 @@ export function localRemoval(
 		});
 	}
 
+	const confirmDeleted = () =>
+		withContainerLifecycle(hoboHome, id, async () => {
+			if ((await inventory()).removes.length) return false;
+			await finish();
+			return true;
+		});
+
+	async function unchanged(confirmed: RemovalInventory) {
+		const current = await inventory();
+		if (current.approvalDigest !== confirmed.approvalDigest)
+			throw new LocalRemovalChanged("The approval changed after you confirmed");
+		const expected = new Set(confirmed.removes.map((entry) => entry.id));
+		const added = current.removes.find((entry) => !expected.has(entry.id));
+		if (added)
+			throw new LocalRemovalChanged(
+				`${added.item} appeared after you confirmed`,
+			);
+		return current;
+	}
+
 	async function removeConfirmed(confirmed: RemovalInventory) {
 		return withContainerLifecycle(hoboHome, id, async () => {
-			const before = await inventory();
-			if (before.approvalDigest !== confirmed.approvalDigest)
-				throw new LocalRemovalChanged(
-					"The approval changed after you confirmed",
-				);
-			const expected = new Set(confirmed.removes.map((entry) => entry.id));
-			const added = before.removes.find((entry) => !expected.has(entry.id));
-			if (added)
-				throw new LocalRemovalChanged(
-					`${added.item} appeared after you confirmed`,
-				);
+			const before = await unchanged(confirmed);
 			const attempt = async (
 				kind: DockerObject["kind"],
 				...args: readonly string[]
@@ -303,7 +340,7 @@ export function localRemoval(
 						() => undefined,
 					);
 			};
-			await attempt("container", "stop", "--timeout", "10");
+			await attempt("container", "stop", "-t", "10");
 			await attempt("container", "rm", "--force");
 			await attempt("network", "network", "rm");
 			await attempt("volume", "volume", "rm", "--force");
@@ -317,6 +354,7 @@ export function localRemoval(
 		confirmed: RemovalInventory,
 		stopped: WhileStopped = (then) => then(),
 	) {
+		await unchanged(confirmed);
 		await recordPending(
 			confirmed.removes
 				.filter(
@@ -327,7 +365,7 @@ export function localRemoval(
 		return stopped(() => removeConfirmed(confirmed));
 	}
 
-	return { finish, inventory, remove };
+	return { confirmDeleted, inventory, remove };
 }
 
 const describe = ({ removes, keeps }: RemovalInventory, removing: string) =>
@@ -357,7 +395,7 @@ export function ownerTerminal(env: NodeJS.ProcessEnv): DeletionTerminal {
 	return {
 		interactive:
 			Boolean(process.stdin.isTTY && process.stderr.isTTY) &&
-			!env.HOBO_AGENT_ID?.trim(),
+			resolveAgentPrincipal(env) === null,
 		write: (text) => process.stderr.write(`${text}\n`),
 		async question(text) {
 			const terminal = createInterface({
@@ -411,8 +449,8 @@ export async function deleteLocalInstallation({
 	const planned = await removal.inventory().catch(() => undefined);
 	if (!planned) return unread();
 	const { inventoryRef } = planned;
-	if (!planned.removes.length) {
-		if (!whatIf) await removal.remove(planned, stopped);
+	if (!planned.removes.length && !whatIf) {
+		await removal.remove(planned, stopped);
 		return {
 			ok: true,
 			status: "destroyed",
@@ -466,18 +504,24 @@ export async function deleteLocalInstallation({
 		);
 	const confirmed = await removal.inventory().catch(() => undefined);
 	if (!confirmed) return unread();
-	if (confirmed.inventoryRef !== inventoryRef)
-		return refusal(
+	const changed = () =>
+		refusal(
 			"HOBO_LOCAL_DELETE_CHANGED",
 			"the installation changed while you were confirming. Nothing was deleted.",
 			["Run `hobo down --delete` to see the current list."],
 		);
+	if (confirmed.inventoryRef !== inventoryRef) return changed();
 	let problem = "";
+	let stopping = false;
 	let after: RemovalInventory | undefined;
 	try {
-		after = await removal.remove(confirmed, stopped);
+		after = await removal.remove(confirmed, (then) => {
+			stopping = true;
+			return stopped(then);
+		});
 	} catch (error) {
 		if (error instanceof LocalContainerQuarantineError) throw error;
+		if (error instanceof LocalRemovalChanged && !stopping) return changed();
 		problem = error instanceof Error ? ` ${error.message}.` : "";
 		after = await removal.inventory().catch(() => undefined);
 	}

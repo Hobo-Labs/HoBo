@@ -82,6 +82,9 @@ async function writeSynced(path: string, content: string) {
 export const hasUnfinishedRestore = (hoboHome: string, id: string) =>
 	existsSync(projectFiles(hoboHome, id).restoring);
 
+export const clearUnfinishedRestore = (hoboHome: string, id: string) =>
+	rm(projectFiles(hoboHome, id).restoring, { force: true });
+
 export function refuseUnfinishedRestore(hoboHome: string, id: string) {
 	if (hasUnfinishedRestore(hoboHome, id))
 		throw new LocalCredentialRefusal("restore_unfinished", []);
