@@ -11,6 +11,7 @@ import Gateway from "./Gateway.astro";
 import GatewayProvider from "./GatewayProvider.astro";
 import InferenceRoute from "./InferenceRoute.astro";
 import NodDataPath from "./NodDataPath.astro";
+import NodInstall from "./NodInstall.astro";
 import RouteOrigin from "./RouteOrigin.astro";
 import RoutingRules from "./RoutingRules.astro";
 import "../styles/examples-guide.css";
@@ -280,7 +281,7 @@ const companion =
 										{item.id === "nod" && <InferenceRoute from={targets.length} />}
 									</div>
 								)}
-								{item.id === "nod" && <NodDataPath />}
+								{item.id === "nod" && <><NodDataPath /><NodInstall /></>}
 
 								{item.id === "sandbox" && (
 									<div class="model-decision" role="status" data-sandbox-estimate>

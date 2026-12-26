@@ -98,3 +98,6 @@ It compares serialized state, the last rollback target and retained snapshots.
 A missing retry can leave the visible resource fingerprint unchanged while
 altering the apply count. Reproduce failures with fast-check’s seed and
 shrink path on the same generator revision.
+
+`pnpm --filter @hobo/fuzz run typecheck` checks `src/`, then `src/` and `test/`
+together (`tsconfig.test.json`).

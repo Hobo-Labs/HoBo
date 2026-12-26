@@ -166,6 +166,7 @@ export type {
 } from "./suites/eventstore.js";
 export {
 	CAMP_EVENTSTORE_RUNTIME_PORT_CONTRACT_VERSION,
+	provesPagedReadAll,
 	runEventStoreConformance,
 } from "./suites/eventstore.js";
 export type {

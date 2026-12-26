@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import path from "node:path";
 import type { OptimizexpWorld } from "./world.ts";
 
 export const DISCOVERY_PRIMARY = {
@@ -16,35 +15,12 @@ export const IMPLEMENTATION_STATUS = {
   failurePath: "wired",
 } as const;
 
-const HOBO_DIST_BIN = path.join("packages", "cli", "dist", "bin", "hobo.js");
-const HOBO_SRC_BIN = path.join("packages", "cli", "src", "bin", "hobo.ts");
-const HOBO_COMPOSED_DIST_BIN = path.join(
-  "packages",
-  "hobo",
-  "dist",
-  "bin",
-  "hobo.js",
-);
-const HOBO_COMPOSED_SRC_ENTRY = path.join(
-  "packages",
-  "hobo",
-  "src",
-  "bin",
-  "hobo.ts",
-);
+const BUILT_BIN = "apps/cli/dist/bin/hobo.js";
+const SOURCE_BIN =
+  "--import ./scripts/lib/ts-loader.mts apps/cli/src/bin/hobo.ts";
 
 function hoboCommand(args: string): string {
-  if (existsSync(path.join(process.cwd(), HOBO_DIST_BIN))) {
-    return `node ${HOBO_DIST_BIN} ${args}`;
-  }
-  return `node --import ./scripts/lib/ts-loader.mts ${HOBO_SRC_BIN} ${args}`;
-}
-
-function hoboComposedCommand(args: string): string {
-  if (existsSync(path.join(process.cwd(), HOBO_COMPOSED_DIST_BIN))) {
-    return `node ${HOBO_COMPOSED_DIST_BIN} ${args}`;
-  }
-  return `node --import ./scripts/lib/ts-loader.mts ${HOBO_COMPOSED_SRC_ENTRY} ${args}`;
+  return `node ${existsSync(BUILT_BIN) ? BUILT_BIN : SOURCE_BIN} ${args}`;
 }
 
 function runShell(world: OptimizexpWorld, command: string): void {
@@ -74,10 +50,6 @@ function runShell(world: OptimizexpWorld, command: string): void {
 
 export function runHoboCli(world: OptimizexpWorld, args: string): void {
   runShell(world, hoboCommand(args));
-}
-
-export function runHoboComposedCli(world: OptimizexpWorld, args: string): void {
-  runShell(world, hoboComposedCommand(args));
 }
 
 export function assertExitCode(world: OptimizexpWorld, expected: number): void {

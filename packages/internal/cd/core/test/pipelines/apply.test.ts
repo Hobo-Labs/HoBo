@@ -7,6 +7,7 @@ import {
 	HookKind,
 	HookPoint,
 	PolicyMode,
+	TaskInputType,
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS, SHADOW_REQUIRED } from "../../src/events.js";
 import { PIPELINE_METRIC, PIPELINE_REASON } from "../../src/pipelines/index.js";
@@ -311,6 +312,76 @@ describe("apply", () => {
 		expect(
 			codes.filter((c) => c === PIPELINE_REASON.invalid).length,
 		).toBeGreaterThanOrEqual(3);
+	});
+
+	it.each([
+		["an undefined task", { task: "absent" }, {}],
+		["a missing input", { inputs: [] }, {}],
+		[
+			"an input of another type",
+			{
+				inputs: [
+					{
+						name: "table",
+						value: { value: { case: "flag" as const, value: true } },
+					},
+				],
+			},
+			{},
+		],
+		["a task after a failure", { point: HookPoint.ON_FAILURE }, {}],
+		["an undefined compensation", {}, { compensation: "absent" }],
+		["a task that undoes itself", {}, { compensation: "migrate" }],
+		["too many attempts", {}, { maxAttempts: 11 }],
+		["no wait deadline", {}, { waitDeadlineMs: 0n }],
+		["a blank ref", {}, { ref: "  " }],
+		["a runbook with inputs", {}, { kind: HookKind.RUNBOOK }],
+	])("refuses %s", async (_, hook, task) => {
+		const h = harness();
+		await h.source("images");
+		const declared = (
+			hookFields: Partial<typeof hook>,
+			taskFields: Partial<typeof task>,
+		) =>
+			pipeline(
+				"shop",
+				[
+					node("dev", {
+						campIds: ["dev-1"],
+						fromSources: ["images"],
+						hooks: [
+							{
+								point: HookPoint.BEFORE_APPLY,
+								task: "migrate",
+								inputs: [
+									{
+										name: "table",
+										value: { value: { case: "text", value: "orders" } },
+									},
+								],
+								...hookFields,
+							},
+						],
+					}),
+				],
+				{
+					tasks: [
+						{
+							name: "migrate",
+							kind: HookKind.ACTION,
+							ref: "schema.expand",
+							inputs: [{ name: "table", type: TaskInputType.TEXT }],
+							maxAttempts: 3,
+							waitDeadlineMs: 60_000n,
+							...taskFields,
+						},
+					],
+				},
+			);
+		expect(await refusalCodes(h, declared(hook, task))).toContain(
+			PIPELINE_REASON.invalid,
+		);
+		expect((await h.controller.apply(declared({}, {}), h.ctx)).ok).toBe(true);
 	});
 
 	it("keeps one pipeline per Bindle", async () => {
