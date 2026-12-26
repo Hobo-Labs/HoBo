@@ -21,7 +21,7 @@ jobs:
             const url = new URL(process.env.HOBO_ROUTE)
             const token = await core.getIDToken(url.href)
             url.searchParams.set("platform", process.env.PLATFORM)
-            for (const key of ["provider", "label"]) {
+            for (const key of ["provider", "label", "job"]) {
               const value = process.env["HOBO_" + key.toUpperCase()]
               if (value) url.searchParams.set(key, value)
             }

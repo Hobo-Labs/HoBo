@@ -474,11 +474,14 @@ export function createHostedControlPlane(options: {
 					const target = RoutingRepository.safeParse(await result.json());
 					if (!target.success || target.data.id !== connection.repositoryId)
 						throw new ControlError(403, "repository mismatch");
+					const passedOver: import("@hobo/ci-core").RunnerRouteSkip[] = [];
 					const decision = selectProvider(
 						settings,
 						{ id: 1, repository: target.data },
 						connection.repository,
 						url.searchParams,
+						passedOver,
+						{ nowMs: Date.parse(relay.now()) },
 					);
 					return response(
 						200,
@@ -487,6 +490,11 @@ export function createHostedControlPlane(options: {
 							private: target.data.private,
 							ownerType: target.data.owner.type,
 							decision: decision ?? null,
+							passedOver: passedOver.map(({ key, reason, detail }) => ({
+								key,
+								reason,
+								detail,
+							})),
 						}),
 					);
 				}
@@ -540,6 +548,14 @@ export function createHostedControlPlane(options: {
 						!remote ||
 						policy.repositoryIds.some(
 							(id) => !connections.some((c) => c.repositoryId === id),
+						) ||
+						policy.repositoryAccess?.some(
+							(row) =>
+								!connections.some(
+									(c) =>
+										policy.repositoryIds.includes(c.repositoryId) &&
+										c.repository.toLowerCase() === row.repository.toLowerCase(),
+								),
 						)
 					)
 						throw new ControlError(403, "repository not connected");

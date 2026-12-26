@@ -33,10 +33,50 @@ type HostedRelayPorts = HostedInboxStore &
 	RelayMcpStore;
 const conforms = (store: RelayCacheStore): HostedRelayPorts => store;
 
+import {
+	config as bridgeConfig,
+	job as bridgeJob,
+	NOW as bridgeNow,
+} from "./fixtures.js";
 import { workerStoreContract } from "./worker-store-contract.js";
 
 describe("relay cache store: CI store contract", () => {
 	let harness: RelayCacheHarness;
+
+	it("persists a single pinned Jog reservation across competing relay nodes", async () => {
+		const config = bridgeConfig();
+		const account = config.accounts[0];
+		const offer = account?.offers[0];
+		if (!account || !offer) throw new Error("fixture missing");
+		offer.priceMicrosPerMinute = 0;
+		account.offers.push({
+			...offer,
+			id: "jog",
+			provider: "jog",
+			providerAccountId: "jog-account",
+			runsOn: "jog-4vcpu",
+		});
+		const { store, peer } = openRelayCache(config);
+		const demand = { ...bridgeJob(1), labels: ["hobo@jog/jog-4vcpu"] };
+		const second = peer();
+		await store.queue(demand, bridgeNow, 1);
+		await Promise.all([
+			store.reserve(account, demand, bridgeNow, 1),
+			second.reserve(account, demand, bridgeNow, 1),
+		]);
+		const leases = await peer().all();
+		expect(leases).toMatchObject([
+			{
+				requestedLabel: demand.labels[0],
+				provider: "jog",
+				runsOn: "jog-4vcpu",
+			},
+		]);
+		const missing = { ...bridgeJob(2), labels: ["hobo@jog/jog-8vcpu"] };
+		await second.queue(missing, bridgeNow, 1);
+		expect(await store.reserve(account, missing, bridgeNow, 1)).toBeUndefined();
+		expect(await second.all()).toEqual(leases);
+	});
 
 	it("implements the hosted relay's store ports", () => {
 		expect(conforms(openRelayCache().store)).toBeInstanceOf(RelayCacheStore);

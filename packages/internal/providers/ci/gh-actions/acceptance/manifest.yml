@@ -1,0 +1,18 @@
+name: HoBo machine manifest acceptance
+on: workflow_dispatch
+permissions: {}
+jobs:
+  acceptance:
+    runs-on: hobo
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/assert-jog
+      - name: Verify the action ran on this lease
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$ASSIGNED_JOG_RUNNER" = "$HOBO_CI_RUNNER_NAME"
+          printf '%s\n' "$HOBO_CI_LEASE_ID|$HOBO_CI_PROVIDER|$HOBO_CI_EXECUTION_ID|$HOBO_CI_ORIGINAL_JOB_ID|$HOBO_CI_WORKFLOW_SHA256|$HOBO_CI_RUNNER_NAME" > "$HOBO_CI_ACCEPTANCE_MARKER"

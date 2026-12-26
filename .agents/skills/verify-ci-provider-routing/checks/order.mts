@@ -23,7 +23,33 @@ const entries = RUNNER_INTEGRATION_PROVIDERS.map((key) => {
 		parseProviderSettings(),
 		JSON.stringify({
 			integration,
-			routing: { priority: 10, repositoryIds: [10], publicRepositories: false },
+			routing: {
+				...(integration.provider === "jog"
+					? {
+							repositoryAccess: [
+								{
+									provider: "jog",
+									label: integration.runsOn[0],
+									repository: "org/repo",
+									visibility: "private",
+									ownerType: "organization",
+									observedAt: "2026-12-25T00:00:00Z",
+									installed: true,
+									enabled: true,
+									repositorySelected: true,
+									previouslyPublic: false,
+									waitlisted: false,
+									creditsAvailable: true,
+									sizeAvailable: true,
+									runnerGroup: { repositories: "all", workflows: "all" },
+								},
+							],
+						}
+					: {}),
+				priority: 10,
+				repositoryIds: [10],
+				publicRepositories: false,
+			},
 		}),
 	).routing[0];
 	assert(policy);
@@ -55,6 +81,8 @@ for (const left of entries)
 						run,
 						"org/repo",
 						new URLSearchParams({ platform }),
+						[],
+						{ nowMs: Date.parse("2026-12-25T00:00:00Z") },
 					);
 					assert.equal(
 						result?.provider,

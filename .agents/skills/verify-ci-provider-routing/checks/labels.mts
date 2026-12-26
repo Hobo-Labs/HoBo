@@ -39,6 +39,28 @@ for (const profile of providerPageProfiles) {
 					JSON.stringify({
 						integration,
 						routing: {
+							...(integration.provider === "jog"
+								? {
+										repositoryAccess: [
+											{
+												provider: "jog",
+												label: choice.label,
+												repository: "org/repo",
+												visibility: "private",
+												ownerType: "organization",
+												observedAt: "2026-12-25T00:00:00Z",
+												installed: true,
+												enabled: true,
+												repositorySelected: true,
+												previouslyPublic: false,
+												waitlisted: false,
+												creditsAvailable: true,
+												sizeAvailable: true,
+												runnerGroup: { repositories: "all", workflows: "all" },
+											},
+										],
+									}
+								: {}),
 							repositoryIds: [101],
 							priority: 1,
 							publicRepositories: false,
@@ -67,6 +89,8 @@ for (const profile of providerPageProfiles) {
 						},
 						"org/repo",
 						params,
+						[],
+						{ nowMs: Date.parse("2026-12-25T00:00:00Z") },
 					);
 					const expected =
 						platform === choice.platform &&

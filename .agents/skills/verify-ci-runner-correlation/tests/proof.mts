@@ -6,4 +6,12 @@ const proof = (name: string) =>
 
 await checkProofs([
 	{ proof: proof("priority.mts") },
+	{ proof: proof("workflow-machine.mts") },
+	...["ignore-path", "inherit-job"].map((mutation) => ({
+		proof: proof("workflow-machine.mts"),
+		env: { CI_MANIFEST_PROOF_MUTATION: mutation },
+		expect: "counterexample" as const,
+		label: mutation,
+		fails: "FAIL workflow manifest precedence sat",
+	})),
 ]);

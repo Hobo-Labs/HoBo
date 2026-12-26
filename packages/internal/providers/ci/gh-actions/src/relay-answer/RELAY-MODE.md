@@ -41,7 +41,7 @@ For a queued job whose only label is the relay label:
    poll if the job is still queued, a job another member holds is skipped as
    `claimed-elsewhere`, and an unreachable claims port lets the node go on.
 3. It checks GitHub still has the job queued, so a redelivered webhook costs
-   no runner. Only a readable status or a 404 counts as an answer: a job GitHub
+   no runner. Only completion or a 404 closes the lookup. A job GitHub
    says is gone is remembered and never asked about again, while a 5xx, a rate
    limit or an unreadable body skips the job as `read-failed` and the next poll
    asks again.
@@ -55,6 +55,17 @@ For a queued job whose only label is the relay label:
    hands it to the check handler (`checks` in its options), completes it with
    the handler's answer, closes the session and deletes the runner. With no
    handler, the job fails with a sentence saying its checks did not run.
+
+After acquisition the relay gives the check handler nine minutes. A throw,
+timeout, malformed answer or different job or plan ID produces a failed answer
+for the acquired identity. A late handler cannot send another result. The
+relay waits up to two minutes for GitHub to acknowledge its completion request.
+If acknowledgement is lost the caller receives a failure and must check GitHub.
+The status lookup, session close and runner deletion each have 15 seconds.
+These timers bound local waiting while the event loop advances. They cannot
+stop synchronous code or guarantee delivery after a crash or network outage.
+A transient busy or unknown status stays eligible for rescue if GitHub requeues
+the job. A terminal status or a 404 can be remembered.
 
 GitHub hands a runner any waiting job with its label, oldest first, not
 necessarily the one that woke the answerer. A job it was offered instead is

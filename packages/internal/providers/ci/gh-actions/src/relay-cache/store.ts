@@ -37,6 +37,7 @@ import {
 	effectiveCiAccount,
 	eventCursorBounds,
 	finishCiCompute,
+	grantedRunner,
 	isWebhookDeliveryId,
 	type Job,
 	JobSchema,
@@ -1645,9 +1646,13 @@ export class RelayCacheStore {
 			);
 			const others = leases.filter((lease) => lease.id !== input.id);
 			const suits = (offer: Offer) =>
-				input.requiresIsolation
+				grantedRunner(job, offer, input.at) &&
+				(input.requiresIsolation
 					? isIsolatedCiOffer(offer)
-					: offer.backend === "gh-actions";
+					: githubCiProviders
+							.get(offer.provider)
+							?.workflowBridge(offer, job.labels, job.machine !== undefined) ===
+						true);
 			const switchedOff = (offerId: string): CiOfferPassed | undefined => {
 				const offer = effective.offers.find(({ id }) => id === offerId);
 				if (!offer?.enabled) return undefined;
@@ -1702,6 +1707,9 @@ export class RelayCacheStore {
 				repository: job.repository,
 				installationId: job.installationId,
 				jobName: job.name,
+				machine: job.machine,
+				runnerGrant: job.runnerGrant,
+				requestedLabel: job.labels.length === 1 ? (job.labels[0] ?? "") : "",
 				memoryClass: job.memoryClass,
 				memoryMb: job.memoryMb,
 				state: "reserved",

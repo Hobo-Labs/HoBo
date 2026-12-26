@@ -5,11 +5,9 @@ import {
 	DesiredCiPolicySchema,
 	type ParsedCiPolicy,
 	parseCiPolicy,
+	parseCiProjectDocument,
 } from "@hobo/ci-core";
-import {
-	parseBudgetPolicyDocumentJson,
-	parseBudgetPolicyJson,
-} from "@hobo/core";
+import { parseBudgetPolicyJson } from "@hobo/core";
 import { z } from "zod";
 import { createCiRelayClient } from "./client.js";
 import {
@@ -229,15 +227,10 @@ export function parseCiProjectConfig(
 	hoboCiRelay?: string,
 ): CiProjectConfig {
 	try {
-		if (
-			json.length > 256 * 1024 ||
-			new TextEncoder().encode(json).byteLength > 256 * 1024
-		)
-			throw new Error("project configuration too large");
 		if (organization && !validatedConfigs.has(organization))
 			throw new Error("organization configuration is not validated");
 		const authored = CiProjectDocumentSchema.parse(
-			parseBudgetPolicyDocumentJson(json),
+			parseCiProjectDocument(json),
 		);
 		if (
 			findRawSecrets(authored.integrations ?? []).length ||

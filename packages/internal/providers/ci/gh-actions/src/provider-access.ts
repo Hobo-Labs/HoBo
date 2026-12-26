@@ -84,7 +84,11 @@ const choices = {
 	],
 	instabox: ["instabox-small"],
 	homemade: ["homemade-nano"],
-	jog: ["jog-max", ...[2, 4, 8, 16, 32].map((n) => `jog-max-${n}vcpu`)],
+	jog: [
+		"jog-2vcpu",
+		"jog-max",
+		...[2, 4, 8, 16, 32].map((n) => `jog-max-${n}vcpu`),
+	],
 	groundbox: [
 		"groundbox",
 		...[2, 4, 8, 16].map((n) => `groundbox-${n}vcpu-ubuntu-2404`),

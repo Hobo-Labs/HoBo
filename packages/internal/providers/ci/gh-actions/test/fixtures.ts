@@ -139,6 +139,8 @@ export function claims(): GithubClaims {
 }
 export class ContractApi implements GithubAppTransport {
 	original = run();
+	runnerManifest = false;
+	manifest = "{}";
 	host = {
 		...run(),
 		id: 22,
@@ -161,6 +163,7 @@ export class ContractApi implements GithubAppTransport {
 			labels?: string[];
 			runner_name?: string;
 			runner_id?: number;
+			run_attempt?: number;
 		}
 	>();
 	dispatches = 0;
@@ -191,6 +194,15 @@ export class ContractApi implements GithubAppTransport {
 		body?: string,
 	): Promise<Response> {
 		this.equal(String(installation), "10");
+		if (
+			method === "GET" &&
+			path ===
+				`/repos/org/repo/contents/.hobo/ci.json?ref=${this.original.head_sha}`
+		)
+			return Response.json({
+				encoding: "base64",
+				content: Buffer.from(this.manifest).toString("base64"),
+			});
 		if (method === "GET" && path === "/repos/org/repo/actions/runs/11")
 			return Response.json(this.original);
 		if (method === "GET" && path === "/repos/org/repo/actions/runs/22/jobs")
@@ -221,7 +233,7 @@ export class ContractApi implements GithubAppTransport {
 			return Response.json({
 				id,
 				run_id: 11,
-				run_attempt: 1,
+				run_attempt: known?.run_attempt ?? 1,
 				status: known?.status ?? this.jobStatus,
 				labels: known?.labels ?? [this.jobLabel],
 				runner_name: known?.runner_name ?? null,

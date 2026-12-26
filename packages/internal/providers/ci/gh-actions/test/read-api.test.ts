@@ -330,6 +330,24 @@ function clientFetch(fixture: ReadApiFixture): typeof fetch {
 }
 
 describe("read API answers", () => {
+	it("accepts valid workflow scope and rejects paths outside .github/workflows", async () => {
+		const fixture = await readApiFixture();
+		const client = new ReadApiClient(
+			"https://relay.test",
+			"token-a",
+			clientFetch(fixture),
+		);
+		const order = await client.runnerOrder(
+			"octo/app",
+			"main",
+			".github/workflows/ci.yml",
+			"build (arm)",
+		);
+		expect(order.problem).toBe("");
+		await expect(
+			client.runnerOrder("octo/app", "main", "../ci.yml", "build"),
+		).rejects.toThrow("workflow");
+	});
 	it("answers stored records as protobuf JSON the client reads back", async () => {
 		const fixture = await readApiFixture();
 		const client = new ReadApiClient(

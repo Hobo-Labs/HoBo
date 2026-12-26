@@ -83,6 +83,25 @@ it("accepts the provider page's size choices and routes additional platform labe
 						publicRepositories: false,
 						primaryLabels: false,
 						additionalLabels: labels,
+						repositoryAccess:
+							key === "jog"
+								? labels.map((label) => ({
+										provider: key,
+										label,
+										repository: "org/repo",
+										visibility: "private",
+										ownerType: "organization",
+										observedAt: "2026-12-26T00:00:00Z",
+										installed: true,
+										repositorySelected: true,
+										enabled: true,
+										previouslyPublic: false,
+										waitlisted: false,
+										creditsAvailable: true,
+										sizeAvailable: true,
+										runnerGroup: { repositories: "all", workflows: "all" },
+									}))
+								: undefined,
 					},
 				}),
 			);
@@ -99,6 +118,8 @@ it("accepts the provider page's size choices and routes additional platform labe
 					},
 					"org/repo",
 					new URLSearchParams({ platform, label }),
+					[],
+					{ nowMs: Date.parse("2026-12-26T00:00:01Z") },
 				);
 				expect(result).toEqual({ provider: key, runner: label, platform });
 			}

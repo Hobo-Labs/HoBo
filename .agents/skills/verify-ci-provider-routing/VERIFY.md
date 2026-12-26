@@ -39,13 +39,16 @@ requires the following conditions.
 
 - An organization-only provider requires an organization unless the integration
   is Lizard and the personal App has been acknowledged.
-- Public jobs require explicit opt-in and exclude BerryBox, Heaven and Jog.
+- Public jobs require explicit opt-in and exclude BerryBox and Heaven.
+  Jog needs recent evidence, prepaid credit and a matching machine. Public
+  Jog runs require a writer for the same attempt and organization jobs require
+  a runner group that permits public repositories.
   Restricted public Boat jobs require both the author and starter on the list.
 - Private jobs do not require public permission. Public permission never
   overrides the other constraints.
 
 The table has 11 independent bits per provider, one additional bit for Lizard,
-and three additional bits for Boat. The run evaluates 65,536 inputs across 24
+three additional bits for Boat and six for Jog. The run evaluates 194,560 inputs across 24
 providers including combinations the editor normally prevents. Each positive
 result must also return the expected provider, exact label and platform.
 The abstraction uses representative equal and unequal values, one default

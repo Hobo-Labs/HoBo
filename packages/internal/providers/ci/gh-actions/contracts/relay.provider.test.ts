@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { expect, it } from "vitest";
 import { z } from "zod";
+import { confirmBridgeAssignment } from "../src/bootstrap.js";
 import { createHostedRelayRuntime } from "../src/hosted-runtime.js";
 import { createRelayHandler } from "../src/http-handler.js";
 import { createNodeRelayHandler } from "../src/node-http.js";
@@ -89,6 +90,42 @@ it("verifies every relay HTTP pact interaction against simulated dependencies", 
 		});
 		expect(result.status).toBe(200);
 		expect(await result.json()).toEqual({ encodedJitConfig: "c2VjcmV0" });
+		const assignment = (identity = "valid") =>
+			confirmBridgeAssignment(
+				new URL(base),
+				lease.id,
+				identity,
+				AbortSignal.timeout(3000),
+			);
+		const check = () =>
+			fetch(`${base}/ci/leases/${lease.id}/assignment`, {
+				method: "POST",
+				headers: { Authorization: "Bearer valid" },
+			});
+		const pending = await check();
+		expect(pending.status).toBe(425);
+		expect(pending.headers.get("cache-control")).toBe("no-store");
+		const running = {
+			status: "in_progress",
+			runner_name: lease.runnerName,
+			runner_id: 42,
+		};
+		const delayed = assignment();
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		h.api.jobs.set(lease.jobId, running);
+		expect(await delayed).toBe(true);
+		expect(await assignment("invalid")).toBe(false);
+		for (const change of [
+			{ runner_id: 99 },
+			{ runner_name: "other" },
+			{ run_attempt: 2 },
+			{ labels: ["hobo@jog"] },
+			{ status: "completed" },
+		]) {
+			h.api.jobs.set(lease.jobId, { ...running, ...change });
+			expect(await assignment()).toBe(false);
+		}
+		expect(h.api.registrations).toBe(1);
 		expect(
 			(
 				await fetch(claimUrl, {

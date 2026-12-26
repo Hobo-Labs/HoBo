@@ -188,7 +188,7 @@ export const RUNNER_PROVIDER_PROFILES = {
 		ceremonyUrl: "https://usejog.com",
 		docsUrl: "https://usejog.com/docs/runners/",
 		notes:
-			"GitHub App only; no tokens. Private repositories only; prepaid credits.",
+			"Select this repository for the Jog GitHub App and check prepaid credits, runner group access and public event restrictions.",
 	},
 	boat: {
 		provider: "boat",
@@ -516,7 +516,7 @@ export const providerSetupSteps = {
 		"Install FlameWill for the organization, fund the prepaid balance and select an arm64 pool. Only Linux Arm jobs can use it.",
 	homemade:
 		"Connect GitHub to Homemade and choose nano or tiny on Hobby. Check concurrency before selecting larger runners.",
-	jog: "Install Jog for a private repository, add prepaid credits and select the standard or Max runner label.",
+	jog: "Select the repository in Jog, check prepaid credits, public event and group permissions, and choose a standard or Max label.",
 	heaven:
 		"Open GitHub Actions in a funded Heaven project, authorize Heaven CI, select a private repository you administer and approve spending. Copy the size label from Connected repositories.",
 	tuist:

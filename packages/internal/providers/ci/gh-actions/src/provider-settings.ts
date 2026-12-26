@@ -1,4 +1,4 @@
-import type { Connection } from "@hobo/ci-core";
+import { type Connection, RunnerAccessObservationsSchema } from "@hobo/ci-core";
 import { z } from "zod";
 import { ControlError } from "./account-operations.js";
 import type { OnboardingGithubPort } from "./onboarding.js";
@@ -18,6 +18,7 @@ const Routing = z
 		repositoryIds: z.array(z.number().int().positive()).min(1).max(1000),
 		priority: z.number().int().min(1).max(999),
 		publicRepositories: z.boolean(),
+		repositoryAccess: RunnerAccessObservationsSchema.optional(),
 		lizardPersonal: z.boolean().default(false),
 		primaryLabels: z.boolean().default(true),
 		boatUsers: z
@@ -103,6 +104,7 @@ export function updateProviderSettings(
 		if (
 			(policy.publicRepositories &&
 				providerAccess[entry.provider][1] === "private") ||
+			policy.repositoryAccess?.some((row) => row.provider !== entry.provider) ||
 			(policy.boatUsers.length && entry.provider !== "boat") ||
 			(policy.lizardPersonal && entry.provider !== "lizard") ||
 			(policy.tuistProfile && entry.provider !== "tuist") ||

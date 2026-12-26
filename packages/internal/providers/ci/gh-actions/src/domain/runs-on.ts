@@ -1,7 +1,10 @@
 import {
+	githubMachineTypes,
+	JOG_LABEL,
 	RUNNER_PROVIDER_CATALOG,
 	runnerLabelForSize,
 } from "@hobo/ci-runner-catalog/runner-order";
+import { bridgeRequest } from "../provider-contracts.js";
 import {
 	GH_AUTO_SIZES,
 	GH_HOSTED_PROVIDERS,
@@ -14,11 +17,7 @@ import {
 } from "./ids.js";
 
 export const GH_RELAY_CHECK_LABELS = ["hobo-relay", "relayrunner"] as const;
-export const GH_FLEET_SHORTHAND_LABELS = [
-	"hobo",
-	"hobo-trunk",
-	"hobo-box",
-] as const;
+export const GH_FLEET_SHORTHAND_LABELS = ["hobo-trunk", "hobo-box"] as const;
 
 const GITHUB_HOSTED_LABELS: ReadonlySet<string> = new Set([
 	"ubuntu-latest",
@@ -88,7 +87,6 @@ const EXPLICIT_PROVIDER_LABELS = {
 		/^avrea-((ubuntu-24\.04(-arm)?|windows-2025)-[0-9]+-vcpu(-[0-9]+gb)?|macos-26-8-vcpu)$/u,
 	luxor: /^luxor-macos-26-[a-z0-9-]+$/u,
 	homemade: /^homemade-nano$/u,
-	jog: /^jog(-max(-(2|4|8|16|32)vcpu)?)?$/u,
 	tuist: /^tuist-[a-z0-9_.-]+$/u,
 } satisfies Partial<Record<GhHostedProviderKey, RegExp>>;
 
@@ -97,6 +95,9 @@ export function isGhProviderLabel(
 	label: string,
 ): boolean {
 	const lower = label.trim().toLowerCase();
+	if (provider === "jog") return JOG_LABEL.test(lower);
+	if (githubMachineTypes(provider, true, "1").some((f) => f.label === lower))
+		return true;
 	if (provider === "runs-on") return RUNS_ON_PROVIDER_LABEL.test(lower);
 	if (
 		provider in EXPLICIT_PROVIDER_LABELS &&
@@ -130,7 +131,7 @@ export function resolveGhAutoLabel(
 export type ParsedGhRunsOn =
 	| Readonly<{
 			ok: true;
-			kind: "relay-check";
+			kind: "relay-check" | "manifest";
 			label: GhRunnerLabel;
 	  }>
 	| Readonly<{
@@ -294,6 +295,8 @@ export function parseGhRunsOn(raw: string | readonly string[]): ParsedGhRunsOn {
 				label: GhRunnerLabel.make(single),
 			};
 		}
+		if (lower === "hobo")
+			return { ok: true, kind: "manifest", label: GhRunnerLabel.make(lower) };
 		if (GH_FLEET_SHORTHAND_LABELS.some((label) => label === lower)) {
 			const label = GhRunnerLabel.make(single);
 			return {
@@ -303,6 +306,11 @@ export function parseGhRunsOn(raw: string | readonly string[]): ParsedGhRunsOn {
 				candidates: [{ step: "fleet", labels: [label] }],
 			};
 		}
+		const request = bridgeRequest([lower]);
+		if (request && request.provider !== "custom")
+			return parseGhRelayInputs({
+				[request.provider]: request.target ?? "auto",
+			});
 		if (lower.startsWith("hobo/") || lower.startsWith("relay/")) {
 			const rest = single.slice(single.indexOf("/") + 1);
 			return parseStructuredTokens(splitStructuredSegments(rest));

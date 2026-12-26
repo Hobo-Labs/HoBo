@@ -2,6 +2,7 @@ import type { ConfigurationState } from "@hobo/ci-core";
 import { z } from "zod";
 import type { GithubTransport } from "./github.js";
 import type { HostedRelay } from "./hosted-relay.js";
+import { bridgeRequest } from "./provider-contracts.js";
 import { servedRunnerLabel } from "./runner-labels.js";
 
 const Status = z.enum([
@@ -151,7 +152,11 @@ export function createQueuedJobRepair(options: {
 				const job = jobs[i];
 				if (!job || job.run_id !== runId)
 					throw new Error("GitHub job identity mismatch");
-				if (job.status === "queued" && servedRunnerLabel(job.labels)) {
+				if (
+					job.status === "queued" &&
+					(servedRunnerLabel(job.labels) ||
+						(!connection.isolatedOnly && bridgeRequest(job.labels)))
+				) {
 					if (!(await scan.take(2))) {
 						cursor.jobIndex = i;
 						await scan.checkpoint(cursor, 60000);

@@ -1,5 +1,10 @@
 /** The export surface `hobo ci serve` needs: the relay's Node host and its pull-admission poller. */
 
+export {
+	UnconfirmedExecution,
+	verifyBridgeExecution,
+	verifyLivePermissions,
+} from "./bridge-evidence.js";
 export { inventoryCiEnginesFromRepository } from "./ci-engine-inventory.js";
 export { resolveEnvironmentEngines } from "./engine-relay-routing.js";
 export { createGithubAppTransport, type GithubTransport } from "./github.js";
@@ -11,7 +16,9 @@ export {
 export { createPollIngestCoalesce } from "./isolated-worker/poll-ingest-coalesce.js";
 export { type RelaySecrets, startRelayFromEnvironment } from "./main.js";
 export type { CiWorkerStore } from "./project-config.js";
+export { parseCiRunnerIntegrations } from "./project-config.js";
 export { loadCiProjectFromDirectory } from "./project-config-loader.js";
+export { bridgeRequest, customLabel } from "./provider-contracts.js";
 export { parseRelayJobs } from "./relay-answer/ci-file.js";
 export { type CiJobAdmission, inferJobAdmission } from "./relay-routing.js";
 export {

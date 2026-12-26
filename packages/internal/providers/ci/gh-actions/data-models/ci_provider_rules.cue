@@ -5,7 +5,7 @@ import "list"
 #InstalledOffer: {
 	providerAccountId: string & !=""
 	runsOn:            string & =~"^[A-Za-z0-9_.-]{1,100}$"
-	provider:          "github" | #HostedRunnerProvider | "kubernetes" | "hobo-box-worker" | "local" | "dagger" | "cloudflare" | "vercel" | "azure-devops" | "agent37"
+	provider:          "github" | "custom" | #HostedRunnerProvider | "kubernetes" | "hobo-box-worker" | "local" | "dagger" | "cloudflare" | "vercel" | "azure-devops" | "agent37"
 	backend?:          "" | "gh-actions" | "dagger" | "cf" | "sandbox" | "ado" | "isolated-container"
 	if backend != _|_ {
 		if backend == "ado" {provider: "azure-devops"}
@@ -18,6 +18,8 @@ import "list"
 		}
 	}
 	if provider == "azure-devops" {backend: "ado"}
+	if provider == "jog" {runsOn: #JogLabel, backend: "gh-actions"}
+	if provider == "custom" {backend: "gh-actions"}
 	if provider == "agent37" {backend: "gh-actions"}
 	if provider == "local" {
 		backend:              "gh-actions"
@@ -30,7 +32,7 @@ import "list"
 }
 
 #InstalledProvider: {
-	kind:          "github" | #HostedRunnerProvider | "kubernetes" | "hobo-box-worker" | "local" | "vercel" | "azure-devops" | "dagger" | "cloudflare" | "agent37"
+	kind:          "github" | "custom" | #HostedRunnerProvider | "kubernetes" | "hobo-box-worker" | "local" | "vercel" | "azure-devops" | "dagger" | "cloudflare" | "agent37"
 	connectionRef: string & !=""
 	runsOn:        string & =~"^[A-Za-z0-9_.-]{1,100}$"
 	enabled?:      bool
@@ -38,6 +40,7 @@ import "list"
 	engine?:       #CiPolicyDaggerEngine
 	pool?:         #CiPolicyAgent37Pool
 	location?:     "vercel" | "local" | "remote"
+	if kind == "jog" {runsOn: #JogLabel}
 	if kind == "local" {runsOn: "hobo-local-host"}
 	if kind == "github" {runsOn: !="ubuntu-latest"}
 	if scaleSet != _|_ {kind: "kubernetes", engine?: _|_, pool?: _|_}

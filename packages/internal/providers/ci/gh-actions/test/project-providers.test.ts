@@ -18,6 +18,7 @@ const KINDS = [
 	"local",
 	"github",
 	...HOSTED_RUNNER_PROVIDERS,
+	"custom",
 	"kubernetes",
 	"hobo-box-worker",
 	"vercel",
@@ -57,7 +58,14 @@ function provider(kind: string, extra: ProviderInput = {}) {
 		id: `${kind}-provider`,
 		kind,
 		connectionRef: `yard:${kind}`,
-		runsOn: kind === "local" ? "hobo-local-host" : "hobo-arc",
+		runsOn:
+			kind === "jog"
+				? "jog-4vcpu"
+				: kind === "custom"
+					? "acme-linux"
+					: kind === "local"
+						? "hobo-local-host"
+						: "hobo-arc",
 		enabled: true,
 	};
 	const located = kind === "vercel" ? { ...base, location: "vercel" } : base;
@@ -123,11 +131,11 @@ describe("shipped provider schema", () => {
 		expect(JSON.stringify(schema)).not.toContain("KubernetesScaleSet");
 	});
 
-	it("is a oneOf of closed provider shapes", () => {
+	it("is a oneOf of all closed kind-specific shapes", () => {
 		const schema = ciProjectProvidersJsonSchema();
 		const provider = schema.$defs?.Provider;
 		expect(provider?.oneOf).toHaveLength(
-			KINDS.length - HOSTED_RUNNER_PROVIDERS.length + 1,
+			KINDS.length - HOSTED_RUNNER_PROVIDERS.length + 2,
 		);
 		for (const entry of provider?.oneOf ?? []) {
 			const name = String(entry.$ref).replace("#/$defs/", "");
@@ -181,6 +189,19 @@ describe("closed provider shapes", () => {
 		expect(() => parseCiProjectConfig(project([input]))).toThrow(
 			"invalid CI project configuration",
 		);
+	});
+
+	it.each([
+		["jog", "jog-3vcpu"],
+		["jog", "unknown"],
+		["custom", "self-hosted"],
+		["custom", "hobo"],
+		["custom", "jog-4vcpu"],
+		["custom", "ubuntu-latest"],
+	])("rejects %s host label %s", (kind, runsOn) => {
+		expect(
+			CiProjectProviderSchema.safeParse(provider(kind, { runsOn })).success,
+		).toBe(false);
 	});
 
 	it("rejects a kubernetes provider declaring both scaleSet and engine", () => {

@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
 	type Configuration,
+	evaluateRunnerAccess,
+	type MachineRequirement,
+	machineForJob,
+	machineVerdict,
 	RunnerRouteDecisionSchema,
 	RunnerRouteEventSchema,
 	RunnerRouteRequestSchema,
@@ -9,6 +13,10 @@ import {
 	RunnerRouteSkipSchema,
 } from "@hobo/ci-core";
 import type { RunnerSkipReason } from "@hobo/ci-core/runner-order";
+import {
+	githubMachineTypes,
+	runnerAccessPolicies,
+} from "@hobo/ci-runner-catalog/runner-order";
 import { z } from "zod";
 import type { RouteIdentity } from "./oidc.js";
 import type { OnboardingGithubPort } from "./onboarding.js";
@@ -19,7 +27,9 @@ import {
 	type ProviderSettingsStore,
 	parseProviderSettings,
 } from "./provider-settings.js";
+import { GithubCiFile } from "./relay-answer/ci-file.js";
 import { type RouteRecorder, recordRoute } from "./route-recorder.js";
+import { parseCiRunnerOrder, WorkflowPath } from "./runner-order-config.js";
 export const RoutingRepository = z.object({
 	id: z.number().int().positive(),
 	private: z.boolean(),
@@ -31,6 +41,7 @@ const Run = z.object({
 	event: z.string(),
 	status: z.literal("in_progress"),
 	head_sha: z.string(),
+	path: z.string().optional(),
 	repository: RoutingRepository,
 	head_repository: z.object({ id: z.number() }),
 	actor: z.object({ login: z.string() }).optional(),
@@ -59,10 +70,14 @@ export function selectProvider(
 	run: Pick<
 		z.infer<typeof Run>,
 		"id" | "repository" | "actor" | "triggering_actor"
-	>,
+	> &
+		Partial<Pick<z.infer<typeof Run>, "event" | "run_attempt">>,
 	repository: string,
 	params: URLSearchParams,
 	passedOver: RunnerRouteSkip[] = [],
+	context: { nowMs: number; machine?: MachineRequirement | undefined } = {
+		nowMs: Date.now(),
+	},
 ) {
 	const wanted = params.get("provider"),
 		requested = params.get("label"),
@@ -139,10 +154,10 @@ export function selectProvider(
 		);
 		if (key === "tuist" && policy.tuistProfile?.platform === platform)
 			extras.push(policy.tuistProfile.label);
-		const label = [...labels, ...extras].find(
+		const candidates = [...labels, ...extras].filter(
 			(value) => !requested || requested === value,
 		);
-		if (!label) {
+		if (!candidates.length) {
 			pass(
 				"not_provider_label",
 				requested
@@ -151,6 +166,45 @@ export function selectProvider(
 			);
 			continue;
 		}
+		const label = candidates.find((value) => {
+			if (context.machine) {
+				const verdict = machineVerdict(
+					context.machine,
+					{ repository, provider: key, label: value },
+					githubMachineTypes(key, run.repository.private, String(run.id)),
+				);
+				if (verdict !== "fit") {
+					pass(
+						verdict === "unknown" ? "machine_unknown" : "machine_mismatch",
+						value,
+					);
+					return false;
+				}
+			}
+			if (key !== "jog" && !policy.repositoryAccess) return true;
+			const verdict = evaluateRunnerAccess(
+				runnerAccessPolicies[key],
+				{
+					repository,
+					provider: key,
+					label: value,
+					event: run.event ?? "",
+					fork: false,
+					visibility: run.repository.private ? "private" : "public",
+					runId: String(run.id),
+					attempt: run.run_attempt,
+				},
+				{
+					nowMs: context.nowMs,
+					ownerType:
+						run.repository.owner.type === "User" ? "user" : "organization",
+					observations: policy.repositoryAccess ?? [],
+				},
+			);
+			if (!verdict.allowed) pass("provider_access", verdict.detail);
+			return verdict.allowed;
+		});
+		if (!label) continue;
 		if (chosen) {
 			pass("ranked_lower", `${chosen.provider} comes first in the priority`);
 			continue;
@@ -221,12 +275,39 @@ export async function routeProvider(
 	);
 	const { searchParams } = new URL(request.url);
 	const passedOver: RunnerRouteSkip[] = [];
+	const job = searchParams.get("job");
+	let machine: MachineRequirement | undefined;
+	if (job !== null) {
+		if (
+			!job.trim() ||
+			job.length > 200 ||
+			searchParams.getAll("job").length !== 1
+		)
+			return fail(400, "one job name required");
+		const path = WorkflowPath.safeParse(run.path);
+		if (!path.success) return fail(403, "workflow path unavailable");
+		try {
+			const document = await new GithubCiFile(
+				github,
+				connection.installationId,
+			).read(connection.repository, run.head_sha);
+			if (document === undefined) return fail(409, "machine manifest missing");
+			const parsedOrder = parseCiRunnerOrder(document, path.data, job);
+			if (parsedOrder.source !== "committed")
+				return fail(409, "invalid or missing machine manifest");
+			machine = machineForJob(parsedOrder.order, job);
+			if (!machine) return fail(409, "no machine for this job");
+		} catch {
+			return fail(502, "machine manifest unavailable");
+		}
+	}
 	const result = selectProvider(
 		settings,
 		run,
 		connection.repository,
 		searchParams,
 		passedOver,
+		{ nowMs: (recorder?.nowMs ?? Date.now)(), machine },
 	);
 	await recordRoute(recorder, "provider", ({ node, nowMs = Date.now }) =>
 		create(RunnerRouteEventSchema, {
@@ -239,7 +320,7 @@ export async function routeProvider(
 				event: run.event,
 				runId: BigInt(run.id),
 				runAttempt: run.run_attempt,
-				job: askedFor(searchParams),
+				job: job ?? askedFor(searchParams),
 			}),
 			decision: create(RunnerRouteDecisionSchema, {
 				...(result

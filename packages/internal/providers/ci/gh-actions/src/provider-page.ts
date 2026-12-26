@@ -44,7 +44,7 @@ export function providerPage() {
 <section id="notice" role="status">Loading your relay settings…</section>
 <details id="workflow" hidden><summary>Use hosted providers in GitHub Actions</summary>
 <p>Save this as .github/workflows/hobo.yml or add the route job to your workflow. Replace the build step with your commands. For an existing job, add route to its needs and use the runs-on expression below. GitHub schedules the route job on Ubuntu. The chosen provider bills the build directly.</p>
-<p>Set PLATFORM to linux-x64, linux-arm64, windows-x64 or macos-arm64. To pin a configured provider or size, set HOBO_PROVIDER or HOBO_LABEL alongside PLATFORM in the route step. If nothing matches, routing fails before the build.</p>
+<p>Set PLATFORM to linux-x64, linux-arm64, windows-x64 or macos-arm64. To pin a configured provider or size, set HOBO_PROVIDER or HOBO_LABEL alongside PLATFORM in the route step. Set HOBO_JOB to the job name to require its machine from .hobo/ci.json at the run revision. Jog requires fresh repository access evidence. If nothing matches, routing fails before the build.</p>
 <label>Build platform<select id="buildPlatform"></select></label><button id="copy">Copy workflow</button><pre id="yaml"></pre></details>
 <div class="toolbar"><input id="search" type="search" placeholder="Search providers" aria-label="Search providers"><div id="filters"><button aria-pressed="true">All</button><button>Configured</button><button>Available</button></div><small id="count"></small></div>
 <div id="cards"></div></main>
@@ -797,6 +797,7 @@ el("preview").onclick = async () => {
 		if (selected !== p || repo !== el("repo").selectedOptions[0]?.textContent)
 			return;
 		const state = status.private ? "Private" : "Public";
+		const refusal = status.passedOver?.find((item) => item.key === p.provider && item.reason === "provider_access");
 		const reason =
 			status.ownerType !== "Organization" &&
 			p.access[0] === "organization" &&
@@ -808,7 +809,7 @@ el("preview").onclick = async () => {
 						? "Public routing is off."
 						: status.decision
 							? "Saved Linux route uses " + status.decision.runner + "."
-							: "No matching saved Linux route. Check the selected repositories, owner and access settings.";
+							: refusal?.detail || "No matching saved Linux route. Check the selected repositories, owner and access settings.";
 		display.textContent = state + " · " + status.ownerType + " · " + reason;
 	} catch (err) {
 		display.textContent = err.message;
@@ -856,6 +857,10 @@ el("editor").onsubmit = (event) => {
 		return;
 	}
 	const repositoryIds = checked("targets").map(Number);
+	const policy = data?.routing?.find((rule) => rule.id === entry?.id);
+	const repositoryAccess = policy?.repositoryAccess?.filter((row) =>
+		data.repositories.some((repo) => repositoryIds.includes(repo.repositoryId) && repo.repository.toLowerCase() === row.repository.toLowerCase())
+	);
 	const tuistLabel = el("tuistLabel").value.trim();
  if (!el("primaryLabels").checked && !checked("extras").length && !tuistLabel) {
 		el("error").textContent = "Choose at least one runner label.";
@@ -872,6 +877,7 @@ el("editor").onsubmit = (event) => {
 					routing: repositoryIds.length
 						? {
 								repositoryIds,
+								repositoryAccess,
 								priority: Number(el("priority").value),
 								publicRepositories: el("public").checked,
 								lizardPersonal: el("lizardPersonal").checked,

@@ -1,10 +1,11 @@
 import { RELAY_MCP_TOOLS } from "@hobo/ci-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
 	RELAY_MCP_INSIGHT_SCOPE,
 	type RelayMcpInsightServices,
 } from "../src/relay-mcp-insights.js";
+import { parseRunnerOrder } from "../src/runner-order-catalog.js";
 import {
 	callTool,
 	FAILED_LOG,
@@ -166,6 +167,44 @@ describe("relay MCP insight tools", () => {
 		expect(String(broken.data?.problem)).not.toBe("");
 	});
 
+	it("preserves the exact workflow and job for order lookup and route explanation", async () => {
+		const { services } = await insightWorld();
+		const lookup = vi.spyOn(services.order, "order");
+		const scope = {
+			repository: "octo/app",
+			ref: "refs/heads/main",
+			workflow: ".github/workflows/release.yml",
+			job: "build (arm)",
+		};
+		await callTool(services, "get_runner_order", scope);
+		expect(lookup).toHaveBeenCalledWith(
+			scope.repository,
+			scope.ref,
+			scope.workflow,
+			scope.job,
+		);
+		lookup.mockClear();
+		lookup.mockResolvedValueOnce({
+			problem: "",
+			order: parseRunnerOrder(
+				JSON.stringify({
+					steps: [{ key: "github" }],
+					jobMachines: { [scope.job]: { arch: "arm64" } },
+				}),
+			),
+		});
+		const explained = await callTool(services, "explain_route", {
+			...scope,
+			inputs: { github: "ubuntu-24.04" },
+		});
+		expect(lookup).toHaveBeenCalledWith(
+			scope.repository,
+			scope.ref,
+			`${scope.workflow}@${scope.ref}`,
+			scope.job,
+		);
+		expect(explained.data).toMatchObject({ outcome: "none", recorded: false });
+	});
 	it("explain_route walks the order with current facts and records nothing", async () => {
 		const world = await insightWorld();
 		const recorded = world.journal.events.length;

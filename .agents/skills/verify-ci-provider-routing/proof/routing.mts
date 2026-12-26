@@ -60,7 +60,7 @@ function truthTable(
 	return branch(0);
 }
 
-const privateOnly = new Set(["berrybox", "jog", "heaven"]);
+const privateOnly = new Set(["berrybox", "heaven"]);
 const organizationOnly = new Set([
 	"blacksmith",
 	"depot",
@@ -87,6 +87,8 @@ async function checkProvider(key: RunnerIntegrationProvider) {
 		"architecture",
 		"labelMatch",
 	];
+	if (key === "jog")
+		flags.push("fresh", "credit", "writer", "group", "size", "attempt");
 	if (key === "lizard") flags.push("personalApp");
 	if (key === "boat") flags.push("restricted", "author", "starter");
 	const base = buildRunnerIntegration(key);
@@ -118,6 +120,47 @@ async function checkProvider(key: RunnerIntegrationProvider) {
 						primaryLabels: yes("primary"),
 						boatUsers: yes("restricted") ? ["allowed"] : [],
 						additionalLabels: [],
+						...(key === "jog"
+							? {
+									repositoryAccess: [
+										{
+											provider: key,
+											label,
+											repository: "org/repo",
+											visibility: yes("privateRepo")
+												? ("private" as const)
+												: ("public" as const),
+											ownerType: yes("organization")
+												? ("organization" as const)
+												: ("user" as const),
+											observedAt: yes("fresh")
+												? "2026-12-25T00:00:00Z"
+												: "2026-12-24T23:45:00Z",
+											installed: true,
+											enabled: true,
+											repositorySelected: true,
+											previouslyPublic: false,
+											waitlisted: false,
+											creditsAvailable: yes("credit"),
+											sizeAvailable: true,
+											runnerGroup: {
+												repositories: "all" as const,
+												workflows: "all" as const,
+												allowPublic: yes("group"),
+											},
+											run: {
+												runId: "71",
+												event: "push",
+												attempt: yes("attempt") ? 1 : 2,
+												actor: yes("writer")
+													? ("write" as const)
+													: ("read" as const),
+												triggeringActor: "admin" as const,
+											},
+										},
+									],
+								}
+							: {}),
 					},
 				],
 			};
@@ -127,6 +170,8 @@ async function checkProvider(key: RunnerIntegrationProvider) {
 				settings,
 				{
 					id: 71,
+					event: "push",
+					run_attempt: 1,
 					repository: {
 						id: 10,
 						private: yes("privateRepo"),
@@ -141,6 +186,11 @@ async function checkProvider(key: RunnerIntegrationProvider) {
 					platform,
 					label: yes("labelMatch") ? label : "other",
 				}),
+				[],
+				{
+					nowMs: Date.parse("2026-12-25T00:00:00Z"),
+					...(key === "jog" ? { machine: { vcpus: yes("size") ? 2 : 4 } } : {}),
+				},
 			);
 			if (result)
 				assert.deepEqual(result, {
@@ -161,6 +211,22 @@ async function checkProvider(key: RunnerIntegrationProvider) {
 		Bool("primary"),
 		Bool("architecture"),
 		Bool("labelMatch"),
+		Or(
+			key !== "jog",
+			And(
+				Bool("fresh"),
+				Bool("credit"),
+				Bool("size"),
+				Or(
+					Bool("privateRepo"),
+					And(
+						Bool("writer"),
+						Bool("attempt"),
+						Or(Not(Bool("organization")), Bool("group")),
+					),
+				),
+			),
+		),
 		Or(
 			!organizationOnly.has(key),
 			Bool("organization"),

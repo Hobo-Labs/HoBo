@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { machineForJob } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { parseCiProjectConfig } from "../src/project-config.js";
@@ -149,4 +150,148 @@ describe("committed runner order", () => {
 		expect(schema).toContain('"minutesLimitPercent"');
 		expect(schema).toContain('"spendLimitUsd"');
 	});
+});
+
+describe("provider-neutral workflow machines", () => {
+	const linux = {
+		requirements: {
+			labels: { vcpus: "4", memoryGb: "16", arch: "x64", os: "linux" },
+		},
+		unknown: "probe",
+	};
+	const ref = { $ref: "#/definitions/machines/linux" };
+	const manifest = {
+		definitions: { machines: { linux } },
+		machine: ref,
+		jobs: { "build (arm)": { machine: { arch: "arm64", vcpus: 8 } } },
+	};
+	it("lowers named Bindle requirements and exact job overrides without naming any provider", () => {
+		const parsed = parseCiRunnerOrder(JSON.stringify(manifest));
+		expect(parsed.problem).toBe("");
+		expect(parsed.order?.machine).toMatchObject({
+			vcpus: 4,
+			memoryGb: 16,
+			os: "linux",
+			arch: "x64",
+			unknown: "probe",
+		});
+		expect(parsed.order?.jobMachines["build (arm)"]).toMatchObject({
+			arch: "arm64",
+			vcpus: 8,
+		});
+		expect(parsed.order?.jobMachines["build (arm)"]?.memoryGb).toBeUndefined();
+		expect(parsed.order?.steps.some((step) => step.key === "jog")).toBe(true);
+		const policy = { steps: [{ key: "depot" }] };
+		const explicit = parseCiRunnerOrder(
+			JSON.stringify({ ...manifest, runnerOrder: policy }),
+		);
+		expect(explicit.order?.steps.map((s) => s.key)).toEqual(["depot"]);
+		expect(explicit.order?.machine).toEqual(parsed.order?.machine);
+		expect(
+			parseCiProjectConfig(
+				JSON.stringify({
+					...example,
+					...manifest,
+					definitions: {
+						...z.record(z.string(), z.json()).parse(example.definitions ?? {}),
+						...manifest.definitions,
+					},
+				}),
+			),
+		).toEqual(parseCiProjectConfig(project(undefined)));
+	});
+	it.each([
+		{ machine: ref },
+		{ machine: { $ref: "https://example.org/machine" } },
+		{ machine: { requirements: { labels: { provider: "jog", vcpus: "4" } } } },
+		{ machine: { requirements: { labels: { vcpus: "4cores" } } } },
+		{ machine: { requirements: { labels: { memoryGb: "0" } } } },
+		{ machine: { requirements: { labels: { vcpus: "4" }, require: ["gpu"] } } },
+		{
+			machine: { vcpus: 4 },
+			runnerOrder: { steps: [{ key: "github" }], machine: { vcpus: 2 } },
+		},
+		{ jobs: { build: { machine: ref } } },
+		{ jobs: { build: { machine: { unknown: "probe" } } } },
+		{
+			machine: { vcpus: 2 },
+			jobs: { constructor: { machine: { arch: "x64" } } },
+		},
+	])("rejects invalid or ambiguous manifest %j", (input) => {
+		expect(parseCiRunnerOrder(JSON.stringify(input)).source).toBe("invalid");
+		expect(() =>
+			parseCiProjectConfig(JSON.stringify({ ...example, ...input })),
+		).toThrow();
+	});
+});
+it("keeps jobs with the same display name independent across workflow paths", () => {
+	const file = JSON.stringify({
+		machine: { vcpus: 2 },
+		jobs: { build: { machine: { vcpus: 4 } } },
+		workflows: {
+			".github/workflows/docs.yml": { machine: { vcpus: 8 } },
+			".github/workflows/release.yaml": {
+				jobs: { build: { machine: { vcpus: 16 } } },
+			},
+		},
+	});
+	expect(parseCiRunnerOrder(file).source).toBe("invalid");
+	expect(
+		parseCiRunnerOrder(file, ".github/workflows/docs.yml").order?.machine
+			?.vcpus,
+	).toBe(8);
+	expect(
+		parseCiRunnerOrder(file, ".github/workflows/docs.yml").order?.jobMachines
+			.build,
+	).toBeUndefined();
+	expect(
+		parseCiRunnerOrder(file, ".github/workflows/release.yaml").order
+			?.jobMachines.build?.vcpus,
+	).toBe(16);
+	expect(
+		parseCiRunnerOrder(file, ".github/workflows/tests.yml").order?.jobMachines
+			.build?.vcpus,
+	).toBe(4);
+	expect(
+		parseCiRunnerOrder('{"machine":{"vcpus":4},"machine":{"vcpus":2}}').source,
+	).toBe("invalid");
+});
+
+it("does not widen the default order for an unrelated job", () => {
+	const project = JSON.stringify({
+		jobs: { build: { machine: { vcpus: 4 } } },
+	});
+	expect(parseCiRunnerOrder(project, undefined, "").source).toBe("invalid");
+	expect(parseCiRunnerOrder(project, undefined, "lint").order).toBe(
+		DEFAULT_RUNNER_ORDER,
+	);
+	expect(parseCiRunnerOrder(project, undefined, "build").source).toBe(
+		"committed",
+	);
+});
+
+it("matches the manifest precedence oracle across all scope combinations", () => {
+	const path = ".github/workflows/ci.yml";
+	for (let mask = 0; mask < 16; ++mask) {
+		const project = JSON.stringify({
+			machine: mask & 1 ? { vcpus: 1 } : undefined,
+			jobs: mask & 2 ? { build: { machine: { vcpus: 2 } } } : undefined,
+			workflows: {
+				[path]: {
+					machine: mask & 4 ? { vcpus: 4 } : undefined,
+					jobs: {
+						verify: { machine: { vcpus: 32 } },
+						build: mask & 8 ? { machine: { vcpus: 8 } } : undefined,
+					},
+				},
+			},
+		});
+		for (const workflow of [path, ".github/workflows/other.yml"]) {
+			const applicable = workflow === path ? mask : mask & 3;
+			const expected = [8, 4, 2, 1].find((bit) => applicable & bit);
+			const { order, problem } = parseCiRunnerOrder(project, workflow);
+			expect(problem).toBe("");
+			expect(order && machineForJob(order, "build")?.vcpus).toBe(expected);
+		}
+	}
 });

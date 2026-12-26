@@ -13,6 +13,7 @@ export type WorkerStopModeSetting = ("drain" | "handoff")
 export type WorkerDrainTimeoutMs = number
 export type WorkerStoreKind = "sqlite"
 export type WorkerJobPollMs = number
+export type JogLabel = string
 export type MeshRepository = string
 export type MeshNodeId = string
 export type MeshPublicKey = string
@@ -60,6 +61,7 @@ OnboardingApplyResult?: OnboardingApplyResult
 OnboardingOperation?: OnboardingOperation
 GithubAppHookAttributes?: GithubAppHookAttributes
 GithubAppManifest?: GithubAppManifest
+JogLabel?: JogLabel
 RelayMcpLease?: RelayMcpLease
 RelayMcpJob?: RelayMcpJob
 RelayMcpEvent?: RelayMcpEvent

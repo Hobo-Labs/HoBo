@@ -7,6 +7,27 @@ act v0.2.89 with the package's `act:install` script:
 node --import ./scripts/lib/ts-loader.mts packages/internal/providers/ci/gh-actions/scripts/acceptance.ts --act /tmp/hobo-ci-tools/act --evidence /tmp/hobo-ci-acceptance
 ```
 
+Add `--jog --manifest` to run [manifest.yml](manifest.yml). Its plain
+`runs-on: hobo` asks for a named machine by workflow path and job in the
+simulated commit. An undersized offer must lose to the 4 vCPU Jog offer.
+The test checks the compiled requirements on the durable lease.
+
+The harness runs the shipped pre-job hook under Bash before launching act.
+It verifies the host identity for both registration and assignment. Run
+`--jog --manifest --fault wrong-runner` to verify that an in-progress job
+with a different numeric runner ID cannot reach the composite action.
+GitHub's delivery of the hook to a live runner remains a separate check.
+
+Add `--jog` to exercise [jog.yml](jog.yml) with the exact requested label
+`hobo@jog` and a native `jog-4vcpu` offer. The simulator supplies a GitHub App manifest at the run SHA, a 4 vCPU and 16 GB requirement, and a fresh private repository grant. The runner checks out the fixture,
+executes [a local composite action](assert-jog/action.yml) and reads its exported
+runner name in the next step. The service charges two synthetic free minutes,
+refuses a second launch with the allowance exhausted, then reopens the store
+and replays completion. Use `--jog --fault missing-jit`, `--jog --fault wrong-provider`
+or `--jog --fault skip-job` separately. Each must exit unsuccessfully.
+The GitHub API, provider and entitlement are local fixtures. This consumes no
+Jog credits and provides no live GitHub or vendor attestation.
+
 This lane runs the shipped `createRelayHost` (the relay core, its durable
 webhook inbox, the shared HTTP handler and `createRelayService`), its HTTP
 readiness endpoint, automatic outbox/reconciliation worker, signed webhook
@@ -55,15 +76,16 @@ never pass as skipped. Unit evidence gates run in `test/acceptance.test.ts`.
 
 ## Live repository readiness
 
-A read-only permission probe uses the current `gh` authentication and fails on
-an inaccessible repository identity or Actions runners API:
+Check the GitHub App's access to a trusted private canary repository. Supply
+the HTTPS origin of the Node bridge that serves the account.
 
 ```sh
-node --import ./scripts/lib/ts-loader.mts packages/internal/providers/ci/gh-actions/scripts/acceptance.ts --live-verify --repository Hobo-Labs/HoBo
+hobo ci verify-runner --permissions-only --relay "$BRIDGE_ORIGIN" --repo acme/app --json
 ```
 
-Success is only a permission probe, not a live workflow pass. A 403 is a failed
-probe. The local lane does not repair permissions or conceal this result.
+This only checks visibility. After the canary finishes, use
+[the execution verifier](../../../../../../apps/cli/CI.md#verify-a-completed-bridge-run)
+to match the original job to the lease, host and runner removal. The local acceptance script uses only the simulator.
 
 For the first JIT-only check, the reviewed manual acceptance workflow supports
 `jit_only=true`. It avoids checkout, external actions and artifacts so it can
@@ -71,11 +93,7 @@ establish runner registration and a shell step before testing larger transfers.
 After the App installation is bound, provision a current Sandbox offer and
 account policy, enable the isolated host, and connect the repository with the
 universal shared-label acknowledgment described in [onboarding](../ONBOARDING.md).
-Dispatch the reviewed branch with:
-
-```sh
-gh workflow run hobo-ci-acceptance.yml --ref "$REVIEWED_BRANCH" -f jit_only=true
-```
+Dispatch the reviewed branch through the GitHub App with `jit_only=true`.
 
 Correlate the GitHub run and runner name with the relay lease, then verify both
 Sandbox sessions stopped and usage was settled. A passing shell step alone does

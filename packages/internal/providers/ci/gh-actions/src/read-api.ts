@@ -37,6 +37,7 @@ import {
 import type { MinuteRate } from "@hobo/ci-core/insights/usage";
 import { z } from "zod";
 import type { ControlAuthenticator, ControlPrincipal } from "./control-auth.js";
+import { WorkflowPath } from "./runner-order-config.js";
 import { jobTimes, usageReport } from "./runner-usage.js";
 
 export const READ_API_SCOPE = "policy:read";
@@ -224,7 +225,14 @@ export const ReadApiErrorJson = z.object({
 export type ReadApiErrorCode = z.infer<typeof ReadApiErrorJson>["code"];
 
 export type ReadApiParameter = Readonly<{
-	name: "repository" | "ref" | "since" | "limit" | "cursor";
+	name:
+		| "repository"
+		| "ref"
+		| "workflow"
+		| "job"
+		| "since"
+		| "limit"
+		| "cursor";
 	required: boolean;
 	description: string;
 }>;
@@ -282,6 +290,16 @@ export const READ_API_ROUTES: readonly ReadApiRoute[] = [
 				name: "ref",
 				required: false,
 				description: "A git ref or commit; the default branch when absent.",
+			},
+			{
+				name: "workflow",
+				required: false,
+				description: "Workflow path in .github/workflows.",
+			},
+			{
+				name: "job",
+				required: false,
+				description: "Exact displayed job name including any matrix suffix.",
 			},
 		],
 		answer: { kind: "order" },
@@ -428,6 +446,8 @@ function badRequest(message: string): ReadApiRefusal {
 type Query = Readonly<{
 	repository: string | undefined;
 	ref: string | undefined;
+	workflow: string | undefined;
+	job: string | undefined;
 	since: number | undefined;
 	limit: number;
 	offset: number;
@@ -463,6 +483,12 @@ function parseQuery(route: ReadApiRoute, params: URLSearchParams): Query {
 	const ref = params.get("ref") ?? undefined;
 	if (ref !== undefined && (ref.length === 0 || ref.length > 255))
 		throw badRequest("ref must be 1 to 255 characters");
+	const workflow = params.get("workflow") ?? undefined;
+	if (workflow !== undefined && !WorkflowPath.safeParse(workflow).success)
+		throw badRequest("workflow must be a path in .github/workflows");
+	const job = params.get("job") ?? undefined;
+	if (job !== undefined && (!job.trim() || job.length > 200))
+		throw badRequest("job must be 1 to 200 characters");
 	const limit = integerParameter(params, "limit") ?? READ_API_DEFAULT_LIMIT;
 	if (limit < 1 || limit > READ_API_MAX_LIMIT)
 		throw badRequest(`limit must be 1 to ${READ_API_MAX_LIMIT}`);
@@ -474,6 +500,8 @@ function parseQuery(route: ReadApiRoute, params: URLSearchParams): Query {
 	return {
 		repository,
 		ref,
+		workflow,
+		job,
 		since: integerParameter(params, "since"),
 		limit,
 		offset,
@@ -589,7 +617,12 @@ async function answer(
 				query.repository,
 			);
 			const name = repository?.name ?? "";
-			const lookup = await deps.order.order(name, query.ref);
+			const lookup = await deps.order.order(
+				name,
+				query.ref,
+				query.workflow,
+				query.job,
+			);
 			const order: RunnerOrder = lookup.order;
 			return JSON.stringify({
 				repository: name,
@@ -1141,12 +1174,16 @@ export class ReadApiClient {
 	async runnerOrder(
 		repository: string,
 		ref: string | undefined = undefined,
+		workflow?: string,
+		job?: string,
 	): Promise<RunnerOrderReply> {
 		const text = await this.get(
 			"/runner-order",
 			new Map([
 				["repository", repository],
 				["ref", ref],
+				["workflow", workflow],
+				["job", job],
 			]),
 		);
 		const body = OrderJson.parse(JSON.parse(text));

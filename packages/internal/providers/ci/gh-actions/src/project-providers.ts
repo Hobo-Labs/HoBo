@@ -1,5 +1,9 @@
-import { HOSTED_RUNNER_PROVIDERS } from "@hobo/ci-runner-catalog/runner-order";
+import {
+	HOSTED_RUNNER_PROVIDERS,
+	JOG_LABEL,
+} from "@hobo/ci-runner-catalog/runner-order";
 import { z } from "zod";
+import { customLabel } from "./provider-contracts.js";
 
 export const CI_PROJECT_PROVIDERS_SCHEMA_ID =
 	"https://raw.githubusercontent.com/Hobo-Labs/HoBo/main/packages/internal/providers/ci/gh-actions/schema/ci-project-providers.schema.json";
@@ -32,9 +36,9 @@ export const CiDaggerEngineSchema = z
 	.strict()
 	.meta({ id: "DaggerEngine" });
 
-const plain = <K extends string>(kind: K, id: string) =>
+const plain = <K extends string>(kind: K, id: string, runsOn = base.runsOn) =>
 	z
-		.object({ ...base, kind: z.literal(kind) })
+		.object({ ...base, runsOn, kind: z.literal(kind) })
 		.strict()
 		.meta({ id });
 
@@ -208,9 +212,21 @@ export const CiProjectProviderSchema = z
 		plain("local", "LocalProvider"),
 		plain("github", "GithubProvider"),
 		z
-			.object({ ...base, kind: z.enum(HOSTED_RUNNER_PROVIDERS) })
+			.object({
+				...base,
+				kind: z.enum(HOSTED_RUNNER_PROVIDERS).exclude(["jog"]),
+			})
 			.strict()
 			.meta({ id: "HostedRunnerProvider" }),
+		plain("jog", "JogProvider", z.string().regex(JOG_LABEL)),
+		plain(
+			"custom",
+			"CustomProvider",
+			z
+				.string()
+				.regex(/^[a-z0-9][a-z0-9_.-]{0,79}$/u)
+				.refine(customLabel),
+		),
 		CiKubernetesProviderSchema,
 		plain("hobo-box-worker", "HoboBoxWorkerProvider"),
 		CiVercelProviderSchema,

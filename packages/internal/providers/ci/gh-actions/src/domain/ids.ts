@@ -1,3 +1,11 @@
+import {
+	type MachineObservation,
+	MachineObservationSchema,
+	type MachineRequirement,
+	MachineRequirementSchema,
+	type RunnerAccessObservation,
+	RunnerAccessObservationsSchema,
+} from "@hobo/ci-core/runner-order";
 import { HOSTED_RUNNER_PROVIDERS } from "@hobo/ci-runner-catalog/runner-order";
 import * as Schema from "effect/Schema";
 
@@ -142,6 +150,10 @@ export type GhRelayNodeId = typeof GhRelayNodeId.Type;
 
 export const GhSkipReason = Schema.Literals([
 	"not_configured",
+	"provider_access",
+	"machine_mismatch",
+	"machine_unknown",
+	"machine_probe",
 	"public_repository",
 	"fork_pull_request",
 	"needs_isolation",
@@ -191,7 +203,27 @@ export const GhRetryPolicyConfig = Schema.Struct({
 });
 export type GhRetryPolicyConfig = typeof GhRetryPolicyConfig.Type;
 
+const GhMachineRequirement = Schema.Unknown.pipe(
+	Schema.refine(
+		(value): value is MachineRequirement =>
+			MachineRequirementSchema.safeParse(value).success,
+	),
+);
+export const GhMachineInventory = Schema.optionalKey(
+	Schema.Array(
+		Schema.Unknown.pipe(
+			Schema.refine(
+				(value): value is MachineObservation =>
+					MachineObservationSchema.safeParse(value).success,
+			),
+		),
+	),
+);
 export const GhRunnerOrderConfig = Schema.Struct({
+	machine: Schema.optionalKey(GhMachineRequirement),
+	jobMachines: Schema.optionalKey(
+		Schema.Record(Schema.NonEmptyString, GhMachineRequirement),
+	),
 	steps: Schema.Array(GhRouteStepConfig).check(Schema.isMinLength(1)),
 	skipUnhealthy: Schema.Boolean,
 	autoSizeVcpus: GhAutoSize,
@@ -220,6 +252,14 @@ export const GhCheckStepSpec = Schema.Struct({
 });
 export type GhCheckStepSpec = typeof GhCheckStepSpec.Type;
 
+export const GhRepositoryAccess = Schema.optionalKey(
+	Schema.Unknown.pipe(
+		Schema.refine(
+			(value): value is readonly RunnerAccessObservation[] =>
+				RunnerAccessObservationsSchema.safeParse(value).success,
+		),
+	),
+);
 export const GhJobContext = Schema.Struct({
 	accountId: GhAccountId,
 	repository: GhRepoSlug,
@@ -227,6 +267,7 @@ export const GhJobContext = Schema.Struct({
 	runAttempt: PositiveRunId,
 	jobName: Schema.NonEmptyString,
 	matrixLeg: Schema.NullOr(Schema.NonEmptyString),
+	event: Schema.optionalKey(Schema.NonEmptyString),
 	isPrivate: Schema.Boolean,
 	isFork: Schema.Boolean,
 	actorId: GhActorId,

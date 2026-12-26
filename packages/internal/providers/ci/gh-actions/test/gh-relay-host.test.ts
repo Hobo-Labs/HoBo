@@ -22,6 +22,7 @@ import {
 	GhRelayApi,
 	GhRelayJobId,
 	GhRelayNodeId,
+	GhRelayRouteFacts,
 	GhRepoSlug,
 	GhRunnerLabel,
 	GhRunnerProtocol,
@@ -111,7 +112,37 @@ describe("@hobo/ci-gh-actions/host portable hosting (InMemory, HTTP, SQLite, Riv
 				return HttpServer.serve()(api.fetch);
 			}),
 		).pipe(
-			Layer.provide(createGhRelayInMemoryLayer(EXTERNALS)),
+			Layer.provide(
+				createGhRelayInMemoryLayer({
+					...EXTERNALS,
+					routeFacts: GhRelayRouteFacts.toLayer(
+						Effect.succeed({
+							loadFacts: () =>
+								Effect.succeed({
+									fleet: null,
+									ownerCanRead: false,
+									repositoryAccess: [
+										{
+											provider: "depot",
+											repository: REPO,
+											label: "depot-ubuntu-24.04-8",
+											ownerType: "organization" as const,
+											visibility: "private" as const,
+											observedAt: new Date(T0).toISOString(),
+											installed: true,
+											repositorySelected: true,
+											enabled: true,
+											runnerGroup: {
+												repositories: "all" as const,
+												workflows: "all" as const,
+											},
+										},
+									],
+								}),
+						}),
+					),
+				}),
+			),
 			Layer.provideMerge(NodeHttpServer.layerTest),
 		);
 
@@ -137,6 +168,7 @@ describe("@hobo/ci-gh-actions/host portable hosting (InMemory, HTTP, SQLite, Riv
 							},
 						],
 						skipUnhealthy: true,
+						jobMachines: { test: { vcpus: 8, memoryGb: 32 } },
 						autoSizeVcpus: 4,
 						retry: null,
 					},
@@ -153,10 +185,12 @@ describe("@hobo/ci-gh-actions/host portable hosting (InMemory, HTTP, SQLite, Riv
 						isPrivate: true,
 						isFork: false,
 						actorId: ACTOR,
-						runsOn: [GhRunnerLabel.make("hobo/depot=auto/github=ubuntu-24.04")],
-						candidates: [],
+						runsOn: [GhRunnerLabel.make("hobo")],
+						candidates: [
+							{ step: "fleet", labels: [GhRunnerLabel.make("hobo")] },
+						],
 						first: null,
-						size: 8,
+						size: null,
 						checkSteps: [],
 						hasNonCheckSteps: false,
 						pullRequestTitle: null,

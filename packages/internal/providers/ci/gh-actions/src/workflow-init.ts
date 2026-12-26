@@ -14,6 +14,7 @@ import {
 	type YAMLMap,
 	type YAMLSeq,
 } from "yaml";
+import { bridgeRequest } from "./provider-contracts.js";
 import { runnerProviderOfLabel } from "./runner-order-catalog.js";
 
 export const HOBO_RUNNER_LABELS = ["hobo", "hobo-trunk", "hobo-box"] as const;
@@ -28,6 +29,7 @@ export const WORKFLOW_SKIP_REASONS = [
 	"provider_label",
 	"self_hosted",
 	"uses_secrets",
+	"bridge_trigger",
 	"routes_jobs",
 	"no_runs_on",
 ] as const;
@@ -688,6 +690,7 @@ function readRunsOn(workflow: Workflow, job: YAMLMap): RunsOn {
 function labelStanding(label: string, settings: WorkflowInitOptions): Standing {
 	const lower = label.toLowerCase();
 	if (
+		bridgeRequest([label]) ||
 		HOBO_RUNNER_LABELS.some((fleet) => fleet === lower) ||
 		lower === settings.fleetLabel.toLowerCase()
 	) {
@@ -710,6 +713,21 @@ function labelStanding(label: string, settings: WorkflowInitOptions): Standing {
 	return READY;
 }
 
+function bridgeTriggersAllowed(workflow: Workflow): boolean {
+	const triggers = effectiveValueUnder(workflow, workflow.root, "on");
+	const names = isMap(triggers)
+		? triggers.items.map((pair) =>
+				stringOf(isNode(pair.key) ? pair.key : undefined),
+			)
+		: isSeq(triggers)
+			? triggers.items.map((item) => stringOf(isNode(item) ? item : undefined))
+			: [stringOf(triggers)];
+	return (
+		names.length > 0 &&
+		names.every((name) => name === "push" || name === "workflow_dispatch")
+	);
+}
+
 function standingOf(
 	workflow: Workflow,
 	job: YAMLMap,
@@ -730,6 +748,11 @@ function standingOf(
 	}
 	const standing = labelStanding(runsOn.label, workflow.settings);
 	if (standing.verdict !== "ready") return standing;
+	if (
+		bridgeRequest([workflow.settings.fleetLabel]) &&
+		!bridgeTriggersAllowed(workflow)
+	)
+		return skipped("bridge_trigger");
 	if (!workflow.settings.includeSecretJobs && usesSecrets) {
 		return skipped("uses_secrets");
 	}
@@ -1201,7 +1224,8 @@ const RESTORE_WAS_COMMENT = /^was[ \t]+([^\r\n#]+?)(?:[ \t]+#.*)?$/u;
 
 function isRestorableFleetLabel(label: string, fleetLabel: string): boolean {
 	const lowered = label.toLowerCase();
-	if (lowered === fleetLabel.toLowerCase()) return true;
+	if (lowered === fleetLabel.toLowerCase() || bridgeRequest([label]))
+		return true;
 	return HOBO_RUNNER_LABELS.some((known) => known === lowered);
 }
 
@@ -1285,6 +1309,8 @@ export function describeWorkflowSkip(reason: WorkflowSkipReason): string {
 			return "The job already runs on another hosted runner provider's label.";
 		case "self_hosted":
 			return "The job runs on a self-hosted runner or on a label nothing recognises, so what machine it expects is not known.";
+		case "bridge_trigger":
+			return "A provider bridge requires a trusted private repository with only push or workflow_dispatch events.";
 		case "uses_secrets":
 			return "The job looks like a deploy (an environment, write permissions, or a secret other than GITHUB_TOKEN) and stays where its secrets already are unless such jobs are asked for.";
 		case "routes_jobs":

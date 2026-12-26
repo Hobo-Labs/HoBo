@@ -58,6 +58,8 @@ function requeueJob(lease: Lease) {
 		installationId: lease.installationId,
 		repository: lease.repository,
 		name: lease.jobName,
+		machine: lease.machine,
+		runnerGrant: lease.runnerGrant,
 		memoryClass: lease.memoryClass,
 		memoryMb: lease.memoryMb,
 		labels: ["hobo"],

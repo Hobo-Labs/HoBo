@@ -1,5 +1,14 @@
 import * as Domain from "@alchemy.run/domain";
-import { RUNNER_PROVIDER_CATALOG } from "@hobo/ci-runner-catalog/runner-order";
+import {
+	evaluateRunnerAccess,
+	machineVerdict,
+	nativeMachineLabel,
+} from "@hobo/ci-core/runner-order";
+import {
+	githubMachineTypes,
+	RUNNER_PROVIDER_CATALOG,
+	runnerAccessPolicies,
+} from "@hobo/ci-runner-catalog/runner-order";
 import * as Schema from "effect/Schema";
 import {
 	BackoffMs,
@@ -10,9 +19,11 @@ import {
 	GhHostedProviderKey,
 	GhJobContext,
 	GhMachineId,
+	GhMachineInventory,
 	GhMachineSnapshot,
 	GhRelayJobId,
 	GhRepoSlug,
+	GhRepositoryAccess,
 	GhRouteSkip,
 	type GhRouteStepConfig,
 	GhRunnerLabel,
@@ -215,6 +226,8 @@ export class RouteGhJob extends Domain.Command(
 			aggregateId: GhAccountId,
 			jobId: GhRelayJobId,
 			context: GhJobContext,
+			repositoryAccess: GhRepositoryAccess,
+			machineInventory: GhMachineInventory,
 			machines: Schema.Array(GhMachineSnapshot),
 			fleet: Schema.NullOr(GhFleetSnapshot),
 		},
@@ -344,15 +357,39 @@ type EffectiveCandidates = Readonly<{
 	size: GhJobContext["size"];
 }>;
 
-function effectiveCandidates(context: GhJobContext): EffectiveCandidates {
-	if (context.candidates.length > 0) {
+function effectiveCandidates(
+	context: GhJobContext,
+	order: GhRunnerOrderConfig | null,
+): EffectiveCandidates {
+	const parsed = parseGhRunsOn(context.runsOn);
+	if (parsed.ok && parsed.kind === "manifest") {
+		return {
+			candidates: (order?.steps ?? []).map(({ key }) => ({
+				step: key,
+				labels: [
+					GhRunnerLabel.make(
+						key === "fleet"
+							? "hobo"
+							: key === "machine"
+								? "self-hosted"
+								: "auto",
+					),
+				],
+			})),
+			first: context.first,
+			size: context.size,
+		};
+	}
+	if (
+		context.candidates.length > 0 &&
+		!context.runsOn.some((label) => label.toLowerCase().startsWith("hobo@"))
+	) {
 		return {
 			candidates: context.candidates,
 			first: context.first,
 			size: context.size,
 		};
 	}
-	const parsed = parseGhRunsOn(context.runsOn);
 	if (parsed.ok && parsed.kind === "route") {
 		return {
 			candidates: parsed.candidates,
@@ -526,7 +563,10 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 		],
 		RouteGhJob: (state, cmd) => {
 			const order = orderFor(state, cmd.context.repository);
-			const { candidates, first, size } = effectiveCandidates(cmd.context);
+			const { candidates, first, size } = effectiveCandidates(
+				cmd.context,
+				order,
+			);
 			if (order === null) {
 				const skipped = notConfiguredFailure(candidates);
 				return [
@@ -547,6 +587,11 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 			const candidateByStep = new Map<GhStepKey, readonly GhRunnerLabel[]>(
 				candidates.map((candidate) => [candidate.step, candidate.labels]),
 			);
+			const spec =
+				order.jobMachines &&
+				Object.hasOwn(order.jobMachines, cmd.context.jobName)
+					? order.jobMachines[cmd.context.jobName]
+					: order.machine;
 			const orderKeys = new Set(order.steps.map((step) => step.key));
 			const notInOrder = candidates
 				.map((candidate) => candidate.step)
@@ -566,11 +611,48 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 			const effectiveSize = size ?? order.autoSizeVcpus;
 
 			for (const step of steps) {
-				const rawLabels = candidateByStep.get(step.key);
+				let rawLabels = candidateByStep.get(step.key);
 				if (rawLabels === undefined || rawLabels.length === 0) {
 					continue;
 				}
 
+				const flavors = githubMachineTypes(
+					step.key,
+					cmd.context.isPrivate,
+					String(cmd.context.runId),
+				);
+				if (
+					spec &&
+					rawLabels.length === 1 &&
+					rawLabels[0]?.toLowerCase() === "auto"
+				) {
+					const native = nativeMachineLabel(flavors, spec, effectiveSize);
+					if (native) rawLabels = [GhRunnerLabel.make(native)];
+				}
+				const badFit = (label: string) => {
+					if (!spec) return false;
+					const verdict = machineVerdict(
+						spec,
+						{ provider: step.key, repository: cmd.context.repository, label },
+						flavors,
+						{
+							observations: cmd.machineInventory ?? [],
+							nowMs: cmd.context.nowMs,
+						},
+					);
+					if (verdict === "fit") return false;
+					skipped.push({
+						step: step.key,
+						reason:
+							verdict === "mismatch"
+								? "machine_mismatch"
+								: spec.unknown === "probe"
+									? "machine_probe"
+									: "machine_unknown",
+						detail: label,
+					});
+					return true;
+				};
 				if (step.key === "fleet") {
 					if (cmd.fleet === null || !cmd.fleet.enabled) {
 						skipped.push({ step: "fleet", reason: "fleet_off", detail: "" });
@@ -596,6 +678,7 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 						});
 						continue;
 					}
+					if (badFit(label)) continue;
 					if (cmd.fleet.taking) {
 						return [
 							...trialEvents,
@@ -649,6 +732,7 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 					for (const machine of cmd.machines) {
 						if (
 							!machine.online ||
+							badFit(machine.runsOnLabel) ||
 							!requiredLabels.every((label) =>
 								machine.labels.some((held) => held.toLowerCase() === label),
 							)
@@ -751,6 +835,7 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 						});
 						continue;
 					}
+					if (badFit(resolved)) continue;
 					if (
 						step.minutesLimitPercent !== null &&
 						state.minutesUsed !== null &&
@@ -808,6 +893,14 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 						});
 						continue;
 					}
+					if (cmd.context.isFork) {
+						skipped.push({
+							step: provider,
+							reason: "fork_pull_request",
+							detail: provider,
+						});
+						continue;
+					}
 					const raw = rawLabels[0];
 					if (rawLabels.length !== 1 || raw === undefined) {
 						skipped.push({
@@ -837,6 +930,32 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 						});
 						continue;
 					}
+					const access = evaluateRunnerAccess(
+						runnerAccessPolicies[provider],
+						{
+							provider,
+							label: resolved,
+							repository: cmd.context.repository,
+							visibility: cmd.context.isPrivate ? "private" : "public",
+							fork: cmd.context.isFork,
+							event: cmd.context.event ?? "",
+							runId: String(cmd.context.runId),
+							attempt: cmd.context.runAttempt,
+						},
+						{
+							observations: cmd.repositoryAccess ?? [],
+							nowMs: cmd.context.nowMs,
+						},
+					);
+					if (!access.allowed) {
+						skipped.push({
+							step: provider,
+							reason: "provider_access",
+							detail: access.detail,
+						});
+						continue;
+					}
+					if (badFit(resolved)) continue;
 					if (step.spendLimitCents !== null) {
 						const spent =
 							state.providerSpend.find((entry) => entry.provider === provider)
