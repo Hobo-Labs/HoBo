@@ -25,7 +25,8 @@ computed and their numbers are not reused.
 | Merge-flow script, its tests and recorded window | [`scripts/ci/merge-flow-metrics.mts`](../../scripts/ci/merge-flow-metrics.mts), `scripts/test/merge-flow-metrics.test.ts`, `scripts/test/fixtures/merge-flow/` |
 | Dependency script and its tests | [`scripts/ci/dependency-monitor.mts`](../../scripts/ci/dependency-monitor.mts), `scripts/test/dependency-monitor.test.ts` |
 | Manual-only and scheduled check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts`, `scripts/test/coverage-nightly.test.ts` |
-| Provider evidence script and its tests | [`scripts/ci/provider-evidence.mts`](../../scripts/ci/provider-evidence.mts), `scripts/test/provider-evidence.test.ts` |
+| Provider evidence script and its tests | [`scripts/ci/provider-evidence.mts`](../../scripts/ci/provider-evidence.mts), [`scripts/ci/evidence-observations.mts`](../../scripts/ci/evidence-observations.mts), `scripts/test/provider-evidence.test.ts` |
+| What each provider source said (CUE schema and records) | [`scripts/ci/data-models/provider_evidence.cue`](../../scripts/ci/data-models/provider_evidence.cue) |
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
@@ -33,7 +34,7 @@ checkout of the monitor and its import closure (`scripts/ci/signal-issues.mts`, 
 validators behind it), `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure
 ([`scripts/ci/relay-inputs.mts`](../../scripts/ci/relay-inputs.mts), which a step before the monitor writes to
 `relay-inputs.json`); no OIDC token. It needs no `pnpm install`: Node 24 runs the `.mts` files directly. Only the
-`Provider evidence` job installs and builds, because it reads the built provider packages.
+`Provider evidence` job installs and builds, because it reads the built provider packages, and it installs `cue`.
 
 ## What it reads
 
@@ -173,8 +174,9 @@ the values with `cue export`, so CUE enforces the constraints whenever the value
 
 **Conflicts.** For each stuck queue entry the job fetches three commits without history or file contents
 (the pull request's head, `main` and their merge base) and runs `git merge-tree`, which reads only the
-files both sides changed. `contents: read` covers the fetch and `issues: write` the comment, so the job
-needs no further permission. An entry it cannot check keeps the close and reopen advice with the reason,
+files both sides changed. `contents: read` covers the fetch. The comment needs `pull-requests: write`:
+`issues: write` covers comments on issues only, and GitHub answers 403 for one on a pull request. Only the
+`Merge flow` job holds that permission. An entry it cannot check keeps the close and reopen advice with the reason,
 and a comment GitHub refuses is a warning on the run.
 
 **Issues.** The same `ci-health` label and assignee, titled `[ci-health] M<n>: <summary>`. A breach opens
@@ -243,19 +245,55 @@ age of added versions.
 HoBo refuses a provider product once the evidence behind it is out of date, on every machine at the same moment.
 Tests use fixed clocks, so they stay green when that happens. The `Provider evidence` job builds the provider
 packages, reads the expiry each one publishes and compares it with today, on the two-hour schedule and on dispatch.
-It never runs on a pull request, so a date that passes cannot turn an unrelated change red.
+It then reads every page those products cite and compares it with what was recorded. It never runs on a pull
+request, so neither a date that passes nor a page that changes can turn an unrelated change red. The job takes
+the 90-day window from `packages/internal/manifest/profiles/src/evidence-window.ts`, the one the packages use.
 
 | Signal | Computed from | Breach | What to do |
 | --- | --- | --- | --- |
-| **E1** evidence expiry | `evidenceExpiresAtMs` on every signed product definition, and `validUntil` on every runner price, in `packages/internal/providers` | any has expired, or expires within 30 days | Open each page the issue lists. Correct the definition where the page changed, then record the date you read it |
+| **E1** provider evidence | `evidenceExpiresAtMs` on every signed product definition and `validUntil` on every runner price, in `packages/internal/providers`; the pages they cite; and the records in `provider_evidence.cue` | any has expired, or expires within 30 days; a page no longer says what was recorded; or a date has no record | Open each page the issue lists. Correct the definition where the page changed, then record what the page says and the date you read it |
 
 The date records that a person read the page. Never move it to clear the issue without reading, and an agent must
 not move it at all. The issue lists every dated product, soonest first, and closes itself once all have more than
-30 days left. A definition that names no page is listed with every page its package cites.
+30 days left and every page still says what was recorded. A definition that names no page is listed with every
+page its package cites.
+
+**What was observed.** A date alone does not show that anyone read a page. So `provider_evidence.cue` records, for
+each cited page, the date and what the page said that supports the product: `quotes` copied from its visible text,
+or, for a page about an npm package, the latest version on that date. `read` names another address with the same
+content when the cited page refuses programs, as github.com does. The issue marks each page that fails:
+
+| Mark | Meaning | Signal |
+| --- | --- | --- |
+| **changed** | The page is gone or lacks a quote, or npm's release dates give another latest version for the recorded date | breach |
+| **unobserved** | The product carries a later date than the record, or there is no record, or no dated product cites it | breach |
+| **unread** | The page answered with an error, or did not answer, three times | `unknown`: the issue stays as it is |
+
+The npm latest is computed from the release times as of the recorded date, so a later release does not breach.
+Compare it with the pinned version when you next read the page. Quotes are compared without spaces or tags. Never
+cite an address whose request creates something, such as `https://upstash.com/start-redis`.
+
+`scripts/test/provider-evidence.test.ts` runs without the network on every pull request that changes a provider
+package's `src` or the records. It rejects:
+
+- a `CHECKED_AT`, `checkedAt` or `checkedOn` date later than every record for its package, or in a package that dates
+  a product and has no record;
+- a runner price, in the financial models or the hosted price list, that differs from the `usdPerMinute` recorded for
+  the page it cites, or that has no such record;
+- a runner price whose `observedAt` is later than that record;
+- a recorded price no runner has.
+
+A record computes each price from the figures its page prints, such as `0.036 / 60` for an hourly rate. The catalog
+may round up to the next millionth of a dollar. So a runner price, its date and its record change in the same pull
+request. Read the page, correct the figures and the quotes, and delete the record of a page nothing cites any more.
+
+The test does not compare plan fees, free minutes or concurrency with the page. It does not ask for a record of a
+date that no product's expiry is computed from, such as a list-price transcription or an upstream version pin.
 
 Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
 that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a
-date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is.
+date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is. So does a page that could not be
+read, unless something else breaches.
 
 ## Merge queue deadline
 
@@ -293,7 +331,10 @@ event is `workflow_dispatch`, which it judges by the result of the whole run.
 
 **V1** covers every manual-only check, so there is one issue; it closes itself once all of them have passed. Its
 lines carry the `gh workflow run` command for each lane that needs one. A red lane stays red until it is
-dispatched again on `main`, because nothing else runs it. Cancelled and skipped jobs are not verdicts. A pass
+dispatched again on `main`, because nothing else runs it. Three suites also run on a schedule: `scripts-tests` and `ci-guard` every night and
+`deep-tests` every Sunday. The monitor counts those runs too, so a red night opens the issue without anyone
+starting it. Their API reads are the `verification` entry of `READERS` in
+`scripts/ci/github-allowance.mts`. Cancelled and skipped jobs are not verdicts. A pass
 says nothing about commits after it: a break shows only once the lane is dispatched or its pass passes the limit.
 
 The lanes come from the definitions, so a new one is covered without a change here. Each is matched to its runs
@@ -321,12 +362,12 @@ Cancelled runs are not verdicts. A new workflow reads `never run` until its firs
 
 A dispatched run counts like a scheduled one only when the workflow starts on nothing else and its dispatch takes no
 inputs. Otherwise a dry run or a push could hide a failed schedule, so only scheduled runs count. For those
-(`cd-site.yml`, `merge-queue-reaper.yml`, `pr-supersession.yml` and `release-hobo.yml`) the signal stays raised until
+(`cd-site.yml`, `merge-queue-reaper.yml`, `pr-supersession.yml`, `release-hobo.yml` and `verification.yml`) the signal stays raised until
 the next scheduled run passes, even when someone has already released by hand.
 
 `pnpm run actions:lint` refuses a workflow with a schedule that the signal would miss: `on:` or its `cron` entries
 written in a form the monitor does not read, or a schedule tied to a day of the month or a month, for which there is no
-limit. The monitor reads one page of runs per workflow, ten requests in all, inside the 100 that the `manual-lanes` entry of
+limit. The monitor reads one page of runs per workflow, eleven requests in all, inside the 100 that the `manual-lanes` entry of
 `READERS` in `scripts/ci/github-allowance.mts` allows each run. The step used 35 on 2026-12-26.
 
 Before this, V2 covered only `coverage-nightly.yml`. The nightly release failed on 18 to 22 December and again on 25

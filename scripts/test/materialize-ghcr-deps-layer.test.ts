@@ -861,6 +861,61 @@ try {
 		}
 	});
 
+	const droppingRequests = (
+		base: string,
+		drops: number,
+		dropped: "connection" | "body",
+	): typeof fetch => {
+		const real = localFetch(base);
+		const calls = new Map<string, number>();
+		return async (input, init) => {
+			const url = String(input instanceof Request ? input.url : input);
+			const call = (calls.get(url) ?? 0) + 1;
+			calls.set(url, call);
+			if (call > drops) return real(input, init);
+			if (dropped === "connection") throw new TypeError("fetch failed");
+			return new Response(
+				new ReadableStream<Uint8Array>({
+					start(controller) {
+						controller.error(new TypeError("terminated"));
+					},
+				}),
+				{ status: 200 },
+			);
+		};
+	};
+
+	for (const { dropped, drops, ok } of [
+		{ dropped: "connection", drops: BLOB_ATTEMPTS - 1, ok: true },
+		{ dropped: "body", drops: BLOB_ATTEMPTS - 1, ok: true },
+		{ dropped: "connection", drops: BLOB_ATTEMPTS, ok: false },
+	] as const)
+		it(`${ok ? "recovers from" : "gives up after"} ${drops} dropped registry reads (${dropped})`, async () => {
+			const root = mkdtempSync(join(tmpdir(), "hobo-deps-drop-"));
+			const token = randomBytes(18).toString("hex");
+			const bearer = randomBytes(18).toString("hex");
+			const payload = join(root, "payload");
+			let registry: Registry | undefined;
+			try {
+				registry = await stallRegistry(root, key, token, bearer);
+				const result = await materializePublishedDepsLayer({
+					repository,
+					key,
+					payloadDir: payload,
+					actor: "ci-actor",
+					token,
+					registryBase: registry.base,
+					fetchImpl: droppingRequests(registry.base, drops, dropped),
+				});
+				assert.equal(result.ok, ok);
+				if (ok)
+					assert.equal(readFileSync(join(payload, "a.txt"), "utf8"), "a\n");
+			} finally {
+				await registry?.close();
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
 	it("gives up with a stall error after the bounded attempts", async () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-deps-stall-"));
 		const token = randomBytes(18).toString("hex");
@@ -1396,7 +1451,7 @@ describe("docker materialize", () => {
 				assert.equal(result.kind, "unreachable");
 				assert.equal(result.detail.includes(token), false);
 			}
-			assert.equal(fetched, 1);
+			assert.equal(fetched, BLOB_ATTEMPTS);
 			assert.equal(readFileSync(join(payload, "stale"), "utf8"), "stale\n");
 		} finally {
 			rmSync(root, { recursive: true, force: true });

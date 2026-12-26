@@ -85,7 +85,7 @@ import {
 	declaresLocalVolumes,
 	loadContainerPlan,
 } from "./local-container-plan.js";
-import { refuseUnfinishedRestore } from "./local-container-restore.js";
+import { refuseIncompleteData } from "./local-container-restore.js";
 import {
 	approvedLocalContainers,
 	inspectLocalDestination,
@@ -127,8 +127,11 @@ import {
 } from "./owner-claim-token.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
+	claimStartedHere,
+	claimStartedHereRemediation,
 	LocalDeploymentOwnerError,
 	localDeploymentHidden,
+	localStarter,
 	otherTenantRemediation,
 	yardDeployStanding,
 } from "./project-ownership.js";
@@ -357,7 +360,9 @@ export function createBrokerAwareUpCommand(
 				const { ownershipStore } = deps;
 				if (target.kind === "local") {
 					if (await localDeploymentHidden(projectDir))
-						return refuseOtherOwner();
+						return (await localStarter(projectDir)) === "this-account"
+							? refuseSignedOutStart(claimStartedHereRemediation)
+							: refuseOtherOwner();
 					const standing =
 						yardUp && financialManifest && ownershipStore
 							? await yardDeployStanding(
@@ -368,14 +373,10 @@ export function createBrokerAwareUpCommand(
 							: "open";
 					if (standing === "other-owner") return refuseOtherOwner();
 					if (standing === "started-signed-out")
-						return {
-							...refuseOtherOwner(),
-							message: "hobo up: this deployment was started while signed out",
-							remediation: [
-								"Run `hobo claim <account>` with the account you signed in as to take it over.",
-								otherTenantRemediation,
-							],
-						};
+						return refuseSignedOutStart([
+							claimStartedHere,
+							otherTenantRemediation,
+						]);
 				}
 
 				// Local zero-config: prefer event-sourced Yard lane when runtime is wired
@@ -1266,6 +1267,14 @@ function refuseOtherOwner() {
 	};
 }
 
+function refuseSignedOutStart(remediation: readonly string[]) {
+	return {
+		...refuseOtherOwner(),
+		message: "hobo up: this deployment was started while signed out",
+		remediation,
+	};
+}
+
 async function refuseUnapprovedTarget(projectDir: string, hoboHome: string) {
 	const { id } = containerProjectIdentity(await realpath(projectDir));
 	const approval = join(hoboHome, "local-containers", `${id}.json`);
@@ -1465,7 +1474,7 @@ async function runLocalUp(input: {
 		throw new Error("Invalid local container placement");
 	if (digest !== undefined) {
 		const { id } = containerProjectIdentity(await realpath(projectDir));
-		refuseUnfinishedRestore(hoboHome, id);
+		refuseIncompleteData(hoboHome, id);
 		const destination = await inspectLocalDestination(projectDir, hoboHome, {
 			workerRunning: () => hasRunningWorker(projectDir),
 		});
@@ -1559,6 +1568,7 @@ async function runLocalUp(input: {
 		return refuseChangedInputs("source-after-port");
 	if (input.budgetRequired()) return refuseBudgetFallback();
 	let trial: LocalTrial | undefined;
+	let publicOrigin: string | undefined;
 	if (digest !== undefined) {
 		const plan = await loadContainerPlan(
 			projectDir,
@@ -1567,6 +1577,7 @@ async function runLocalUp(input: {
 			definition,
 		);
 		if (plan.digest !== digest) throw new Error("Local approval changed");
+		publicOrigin = plan.approval.publicOrigin;
 		const admission = await beginLocalTrial({
 			runtime: input.trialRuntime,
 			hoboHome,
@@ -1628,7 +1639,7 @@ async function runLocalUp(input: {
 			code: "HOBO_OK",
 			message: input.site
 				? `${reused ? "Reusing" : "Serving"} ${input.site.summary.files} files at ${receipt.primaryUrl} on local Yard ${placement.yardName} (HTTP ${receipt.probeStatus}). From the same folder run hobo up to refresh or hobo down to stop.`
-				: `hobo up: ${reused ? "reusing" : "running"} ${definition.name} at ${receipt.primaryUrl}${trialTerms && `. ${trialTerms}`}`,
+				: `hobo up: ${reused ? "reusing" : "running"} ${definition.name} at ${receipt.primaryUrl}${publicOrigin === undefined ? "" : `. It is set to serve ${publicOrigin}, which HoBo has not checked`}${trialTerms && `. ${trialTerms}`}`,
 			data: {
 				command: "up",
 				projectDir,
@@ -1639,6 +1650,7 @@ async function runLocalUp(input: {
 				providerId: receipt.providerId,
 				componentHost: receipt.componentHost,
 				primaryUrl: receipt.primaryUrl,
+				...(publicOrigin !== undefined && { publicOrigin }),
 				deploymentId: receipt.leaseId,
 				pid: receipt.pid,
 				persistent: true,

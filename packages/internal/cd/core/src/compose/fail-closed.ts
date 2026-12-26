@@ -1,17 +1,18 @@
 import type { RoutingPlanId } from "@hobo/core";
 import type { FanoutAggregateDeps } from "../adapters/gatekeeper.js";
-import type {
-	ActionExecutor,
-	CampId,
-	NotificationPort,
-	OtelMetricPoint,
-	RunbookExecutor,
-	TelemetrySink,
-	TrafficShifter,
-	VerifyPort,
+import {
+	type ActionExecutor,
+	ActionUnansweredError,
+	type CampId,
+	type NotificationPort,
+	type OtelMetricPoint,
+	type RunbookExecutor,
+	type TelemetrySink,
+	type TrafficShifter,
+	type VerifyPort,
 } from "../ports.js";
 import { emitMetrics } from "../telemetry/advisory.js";
-import { composeRefusal } from "./errors.js";
+import { composeReason, composeRefusal } from "./errors.js";
 
 export const FAIL_CLOSED_METRICS = Object.freeze({
 	refused: "hobo.cd.compose.unconfigured_refusals",
@@ -58,10 +59,12 @@ export function unconfiguredActions(
 			count(d.telemetry, FAIL_CLOSED_METRICS.refused, ctx.now(), {
 				"hobo.cd.port": "actions",
 			});
-			return composeRefusal(
-				"compose-action-unconfigured",
-				`action ${request.action} cannot run: no executor is composed`,
-				request.action,
+			throw new ActionUnansweredError(
+				composeReason(
+					"compose-action-unconfigured",
+					`action ${request.action} cannot run: no executor is composed`,
+					request.action,
+				),
 			);
 		},
 	};

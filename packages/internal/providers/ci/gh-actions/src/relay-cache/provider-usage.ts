@@ -6,6 +6,7 @@ import {
 	type Offer,
 } from "@hobo/ci-core";
 import { compareCiUsageInstants } from "@hobo/ci-core/store";
+import { z } from "zod";
 
 export type ProviderOfferSpend = Readonly<{
 	coveredThrough: string;
@@ -30,8 +31,25 @@ function isLater(instant: string, than: string): boolean {
 	return compareCiUsageInstants(instant, than) === 1;
 }
 
-function isPriced(offer: Offer): boolean {
-	return offer.priceMicrosPerMinute > 0 || offer.backend === "sandbox";
+const freeCommercialTermsSchema = z.object({
+	rates: z.array(
+		z.intersection(
+			z.union([
+				z.object({ priceMicrosPerMinute: z.literal(0) }),
+				z.object({ discountBps: z.literal(10_000) }),
+			]),
+			z.object({ platformFeeMicrosPerMinute: z.literal(0).optional() }),
+		),
+	),
+});
+
+export function isPricedOffer(offer: Offer): boolean {
+	return (
+		offer.priceMicrosPerMinute > 0 ||
+		offer.backend === "sandbox" ||
+		(offer.commercialTerms !== undefined &&
+			!freeCommercialTermsSchema.safeParse(offer.commercialTerms).success)
+	);
 }
 
 function earliestOf(
@@ -81,7 +99,7 @@ function measureAccount(
 	};
 	const watermark = earliestOf(
 		account.offers
-			.filter((offer) => routable.has(offer.id) && isPriced(offer))
+			.filter((offer) => routable.has(offer.id) && isPricedOffer(offer))
 			.map((offer) => readingOf(offer)?.coveredThrough),
 	);
 	const next = clone(AccountSchema, account);

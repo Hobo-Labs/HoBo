@@ -41,6 +41,7 @@ export interface HostingerRunnerRegistry {
 		readonly labels: readonly string[];
 		readonly maxConcurrency: number;
 	}) => Promise<{ readonly runnerId: string; readonly shouldPowerOn: boolean }>;
+	readonly markPoweredOn: (machineId: string) => Promise<void>;
 	readonly releaseSlot: (
 		runnerId: string,
 	) => Promise<{ readonly remainingOnMachine: number }>;
@@ -51,21 +52,27 @@ export function createInMemoryHostingerRunnerRegistry(): HostingerRunnerRegistry
 } {
 	const active = new Map<string, string>();
 	const slotsByMachine = new Map<string, Set<string>>();
+	const poweredMachines = new Set<string>();
 	return {
 		async registerSlot(input) {
 			const slots = slotsByMachine.get(input.machineId) ?? new Set<string>();
-			if (slots.size >= input.maxConcurrency) {
+			const runnerId = `hostinger:${input.jobId}:${input.machineId}`;
+			if (!slots.has(runnerId) && slots.size >= input.maxConcurrency) {
 				throw new HostingerRunnerError({
 					code: "HOSTINGER_CONCURRENCY_EXCEEDED",
 					message: `hostinger runner pool ${input.machineId} exceeded maxConcurrency ${input.maxConcurrency}`,
 				});
 			}
-			const shouldPowerOn = slots.size === 0;
-			const runnerId = `hostinger:${input.jobId}:${input.machineId}`;
 			active.set(runnerId, input.machineId);
 			slots.add(runnerId);
 			slotsByMachine.set(input.machineId, slots);
-			return { runnerId, shouldPowerOn };
+			return {
+				runnerId,
+				shouldPowerOn: !poweredMachines.has(input.machineId),
+			};
+		},
+		async markPoweredOn(machineId) {
+			poweredMachines.add(machineId);
 		},
 		async releaseSlot(runnerId) {
 			const machineId = active.get(runnerId);
@@ -78,6 +85,7 @@ export function createInMemoryHostingerRunnerRegistry(): HostingerRunnerRegistry
 			const remainingOnMachine = slots?.size ?? 0;
 			if (remainingOnMachine === 0) {
 				slotsByMachine.delete(machineId);
+				poweredMachines.delete(machineId);
 			}
 			return { remainingOnMachine };
 		},
@@ -280,15 +288,24 @@ export function HostingerRunnerProvider(
 					`${HOSTINGER_VIRTUAL_MACHINES_PATH}/${news.machineId}/${action}`,
 				);
 				const response = yield* Effect.tryPromise({
-					try: () =>
-						guarded({
+					try: async () => {
+						const answer = await guarded({
 							method: "POST",
 							url,
 							headers: {
 								authorization: `Bearer ${credential}`,
 								accept: "application/json",
 							},
-						}),
+						});
+						if (answer.status < 200 || answer.status >= 300) {
+							throw new HostingerRunnerError({
+								code: "HOSTINGER_TRANSPORT_FAILED",
+								message: `hostinger runner returned status ${answer.status}`,
+							});
+						}
+						await options.registry.markPoweredOn(news.machineId);
+						return answer;
+					},
 					catch: (cause): HostingerRunnerError | RunnerCredentialError =>
 						cause instanceof HostingerRunnerError
 							? cause
@@ -299,13 +316,15 @@ export function HostingerRunnerProvider(
 											? cause.message
 											: "hostinger runner reconcile failed",
 								}),
-				});
-				if (response.status < 200 || response.status >= 300) {
-					return yield* new HostingerRunnerError({
-						code: "HOSTINGER_TRANSPORT_FAILED",
-						message: `hostinger runner returned status ${response.status}`,
-					});
-				}
+				}).pipe(
+					Effect.tapError(() =>
+						Effect.ignore(
+							Effect.tryPromise(() =>
+								options.registry.releaseSlot(registeredRunnerId),
+							),
+						),
+					),
+				);
 				return {
 					runnerId: registeredRunnerId,
 					tier: "hostinger" as const,

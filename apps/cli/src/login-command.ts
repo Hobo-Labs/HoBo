@@ -7,6 +7,12 @@ import {
 	type VerbRunInput,
 	type YardSession,
 } from "@hobo/commands";
+import {
+	ANONYMOUS_PRINCIPAL,
+	ERASED_PRINCIPAL_PREFIX,
+	isMachineAccount,
+	samePrincipal,
+} from "@hobo/control-plane";
 import type { PrincipalRef } from "@hobo-labs/core";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { resolveBrokerUriFromFlags } from "./broker-target.js";
@@ -800,7 +806,11 @@ async function runConfiguredGrant(
 		return {
 			ok: true,
 			grant,
-			session: sessionFromVerifiedGrant(grant, deps.now ?? (() => Date.now())),
+			session: sessionFromVerifiedGrant(
+				grant,
+				oidc.issuer,
+				deps.now ?? (() => Date.now()),
+			),
 		};
 	} catch (error) {
 		if (error instanceof DeviceGrantError) {
@@ -835,6 +845,7 @@ async function runConfiguredGrant(
 /** Map verified grant claims onto the Yard session shape the CLI persists. */
 function sessionFromVerifiedGrant(
 	grant: DeviceGrantResult,
+	issuer: string,
 	now: () => number,
 ): YardSession {
 	const claims = grant.claims;
@@ -846,11 +857,22 @@ function sessionFromVerifiedGrant(
 		isJsonString(parent.id)
 			? { kind: parent.kind, id: parent.id }
 			: { kind: "user", id: sub.includes(":") ? sub : `user:${sub}` };
+	if (
+		isMachineAccount(principal) ||
+		principal.id.startsWith(ERASED_PRINCIPAL_PREFIX) ||
+		samePrincipal(principal, ANONYMOUS_PRINCIPAL)
+	)
+		throw new DeviceGrantError(
+			"HOBO_OIDC_SUBJECT_RESERVED",
+			"The issuer returned an account name that HoBo reserves.",
+			["Sign in with an account whose subject HoBo does not reserve."],
+		);
 	const tenant =
 		isJsonString(claims.tenant) && claims.tenant.length > 0
 			? claims.tenant
 			: "hobo-dev";
 	return {
+		issuer,
 		tenant,
 		principal,
 		token: grant.token,

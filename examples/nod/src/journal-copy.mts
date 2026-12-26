@@ -16,11 +16,13 @@ export async function backupPlace(
 	hoboHome: string,
 	projectDir = join(import.meta.dirname, ".."),
 ) {
-	const id = createHash("sha256")
-		.update(await realpath(projectDir))
-		.digest("hex");
+	const folder = existsSync(projectDir)
+		? await realpath(projectDir)
+		: projectDir;
+	const id = createHash("sha256").update(folder).digest("hex");
 	const root = join(await realpath(hoboHome), "backups", "nod", id);
 	return {
+		id,
 		archives: join(root, "archives"),
 		journal: join(root, "journal"),
 		work: join(root, "work"),

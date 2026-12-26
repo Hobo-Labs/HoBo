@@ -14,6 +14,8 @@ import nod from "./bindle.ts";
 import { revision } from "./images.ts";
 import { nodPort, ready } from "./ingress.mts";
 import { backupPlace, readJournalCopy } from "./journal-copy.mts";
+import { servedAddress } from "./public-address.mts";
+import { type AddressCheck, checkAddress, failed } from "./public-check.mts";
 
 type Service = ApplicationObservation["services"][number];
 type Container = Readonly<{
@@ -117,6 +119,26 @@ function installOf(
 	return "complete";
 }
 
+function addressEvidence(seen: AddressCheck) {
+	if (seen.ready)
+		return { reachability: "reachable", tls: "valid", problems: [] } as const;
+	const { cause, reason } = seen;
+	const problem: Service = {
+		name: "public-address",
+		state: "unhealthy",
+		dependsOn: [],
+		recovery: reason,
+	};
+	return {
+		reachability:
+			cause === "owner" || cause === "origin"
+				? "unexpected-response"
+				: "unreachable",
+		tls: cause === "certificate" ? "failed" : "unknown",
+		problems: [problem],
+	} as const;
+}
+
 async function diskAt(path: string) {
 	const { bavail, bfree, blocks, bsize } = await statfs(path);
 	const used = (blocks - bfree) * bsize;
@@ -155,6 +177,8 @@ export function localNodObserver({
 	containers,
 	dataPath,
 	port = nodPort,
+	checkPublic = checkAddress,
+	projectDir,
 	scope,
 }: {
 	readonly scope: ApplicationObservation["scope"];
@@ -163,13 +187,30 @@ export function localNodObserver({
 	readonly hoboHome?: string;
 	readonly confirmedByOwner?: boolean;
 	readonly port?: number;
+	readonly checkPublic?: typeof checkAddress;
+	readonly projectDir?: string;
 }) {
 	return {
 		clock: { now: () => new Date().toISOString() },
 		async observe(signal: AbortSignal): Promise<ApplicationObservation> {
 			const observedAtMs = Date.now();
-			const [challenge, found, disk, backup] = await Promise.all([
-				ready(port).catch(() => undefined),
+			const { address, unread } = await (hoboHome
+				? servedAddress(hoboHome, projectDir)
+				: Promise.resolve(undefined)
+			).then(
+				(address) => ({ address, unread: undefined }),
+				(error) => ({
+					address: undefined,
+					unread: failed(
+						"origin",
+						error instanceof Error ? error.message : String(error),
+					),
+				}),
+			);
+			const origin = address && `https://${address.host}`;
+			const [challenge, open, found, disk, backup] = await Promise.all([
+				ready(port, origin).catch(() => undefined),
+				address ? checkPublic(address, { signal, waitMs: 3500 }) : unread,
 				containers(signal).catch(() => undefined),
 				dataPath ? diskAt(dataPath).catch(() => undefined) : undefined,
 				hoboHome
@@ -195,6 +236,7 @@ export function localNodObserver({
 				const recovery = recoveries.get(name);
 				return recovery ? { ...service, recovery } : service;
 			});
+			const access = open && addressEvidence(open);
 			const observation: ApplicationObservation = {
 				scope,
 				name: "Nod",
@@ -206,13 +248,13 @@ export function localNodObserver({
 					challenge === undefined
 						? "unreachable"
 						: challenge
-							? "reachable"
+							? (access?.reachability ?? "reachable")
 							: "unexpected-response",
 				ownerAccess: confirmedByOwner ? "confirmed" : "unknown",
 				model: confirmedByOwner ? "owner-confirmed" : "unknown",
-				tls: "loopback-only",
-				address: `http://127.0.0.1:${port}`,
-				services,
+				tls: access?.tls ?? "loopback-only",
+				address: origin ?? `http://127.0.0.1:${port}`,
+				services: [...services, ...(removed ? [] : (access?.problems ?? []))],
 				logs: [],
 				guides: [
 					{

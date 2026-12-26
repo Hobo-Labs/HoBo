@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import fc from "fast-check";
 import { z } from "zod";
 import { parseLockfile } from "../lib/pnpm-lockfile.mts";
 import { distributionNames } from "../release/distributions.mts";
@@ -359,7 +358,7 @@ test("registry close waits for packing after a client disconnects", async () => 
 			]),
 		],
 	]);
-	const server = await registry(index, "/unused", "/unused", async () => {
+	const server = await registry(index, "/unused", async () => {
 		started();
 		await finish;
 		order.push("packed");
@@ -408,7 +407,7 @@ test("registry close waits for remaining archives after one pack fails", async (
 			]),
 		],
 	]);
-	const server = await registry(index, "/unused", "/unused", async (root) => {
+	const server = await registry(index, "/unused", async (root) => {
 		if (root === "/bad") {
 			await packing;
 			throw new Error("pack failed");
@@ -445,7 +444,7 @@ test("registry closes an archive response when packing fails", async () => {
 			]),
 		],
 	]);
-	const server = await registry(index, "/unused", "/unused", async () => {
+	const server = await registry(index, "/unused", async () => {
 		throw new Error("pack failed");
 	});
 	try {
@@ -500,7 +499,6 @@ test("prepares only required, unambiguous runtime dependencies once and shares t
 	const server = await registry(
 		index,
 		"/unused",
-		"/unused",
 		async (root) => {
 			calls.push(root);
 			return Buffer.from(root);
@@ -517,11 +515,16 @@ test("prepares only required, unambiguous runtime dependencies once and shares t
 	}
 });
 
-test("offline registry maps simultaneous versions to the same bytes as isolated npm packs", async () => {
+function archivedFile(archive: Buffer, name: string): string {
+	return execFileSync("tar", ["-xOzf", "-", `package/${name}`], {
+		input: archive,
+		encoding: "utf8",
+	});
+}
+
+test("offline registry serves each simultaneous version its own archive", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-batch-"));
-	const cache = join(root, "cache");
 	try {
-		await mkdir(cache);
 		const name = "@test/fixture";
 		const versions = new Map<
 			string,
@@ -536,7 +539,7 @@ test("offline registry maps simultaneous versions to the same bytes as isolated 
 			await writeFile(join(source, "index.js"), version);
 			versions.set(version, { root: source, manifest });
 		}
-		const server = await registry(new Map([[name, versions]]), root, cache);
+		const server = await registry(new Map([[name, versions]]), root);
 		try {
 			const response = await fetch(server.url + encodeURIComponent(name));
 			assert.equal(response.status, 200);
@@ -550,16 +553,13 @@ test("offline registry maps simultaneous versions to the same bytes as isolated 
 					),
 				})
 				.parse(await response.json());
-			for (const [version, item] of versions) {
+			for (const version of versions.keys()) {
 				const dist = metadata.versions[version]?.dist;
 				assert.ok(dist);
 				const bytes = Buffer.from(
 					await (await fetch(dist.tarball)).arrayBuffer(),
 				);
-				assert.deepEqual(
-					bytes,
-					await packOfflineDependency(item.root, root, cache),
-				);
+				assert.equal(archivedFile(bytes, "index.js"), version);
 				assert.equal(
 					dist.integrity,
 					`sha512-${createHash("sha512").update(bytes).digest("base64")}`,
@@ -580,38 +580,43 @@ test("offline registry maps simultaneous versions to the same bytes as isolated 
 	}
 });
 
-test("offline dependency packing never runs package lifecycle scripts", async () => {
+test("an offline archive keeps hard-linked files and drops scripts and local settings", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-pack-"));
 	try {
 		const source = join(root, "source");
-		const packs = join(root, "packs");
-		const cache = join(root, "cache");
-		await mkdir(source);
-		await mkdir(packs);
-		await mkdir(cache);
+		await mkdir(join(source, "node_modules/nested"), { recursive: true });
 		await writeFile(
 			join(source, "package.json"),
 			JSON.stringify({
-				name: "unsafe-lifecycle-fixture",
+				name: "fixture",
 				devEngines: { packageManager: { name: "pnpm", onFail: "error" } },
 				version: "1.0.0",
-				scripts: {
-					prepare: "node -e \"throw new Error('lifecycle executed')\"",
-				},
+				scripts: { prepare: "exit 1" },
 			}),
 		);
 		await writeFile(join(source, "index.js"), "export default 1;\n");
-		const archive = await packOfflineDependency(source, packs, cache);
-		assert.ok(archive.length > 0);
-		const file = join(root, "package.tgz");
-		await writeFile(file, archive);
-		const packed = JSON.parse(
-			execFileSync("tar", ["-xOzf", file, "package/package.json"], {
-				encoding: "utf8",
-			}),
+		await link(join(source, "index.js"), join(source, "twin.js"));
+		for (const name of [".npmrc", ".env", ".env.local"])
+			await writeFile(join(source, name), "local");
+		await writeFile(join(source, "node_modules/nested/index.js"), "");
+		const archive = await packOfflineDependency(source, root, "2.0.0");
+		assert.deepEqual(JSON.parse(archivedFile(archive, "package.json")), {
+			name: "fixture",
+			version: "2.0.0",
+		});
+		const entries = execFileSync("tar", ["-tvzf", "-"], {
+			input: archive,
+			encoding: "utf8",
+		});
+		assert.deepEqual(
+			entries
+				.split("\n")
+				.filter((line) => line.startsWith("-"))
+				.map((line) => line.split(" ").at(-1))
+				.sort(),
+			["package/index.js", "package/package.json", "package/twin.js"],
 		);
-		assert.equal(packed.scripts, undefined);
-		assert.equal(packed.devEngines, undefined);
+		assert.doesNotMatch(entries, /^[^d-]/mu);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
@@ -848,135 +853,6 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 			/Unsafe CLI provenance path/,
 		);
 	} finally {
-		await rm(root, { recursive: true, force: true });
-	}
-});
-
-test("offline repack isolates inherited npm credentials, configs and proxies", async () => {
-	const root = await mkdtemp(join(tmpdir(), "hobo-cli-npm-env-"));
-	const keys = [
-		"PATH",
-		"HOBO_TEST_SENTINEL",
-		"NPM_CONFIG_USERCONFIG",
-		"NPM_CONFIG_GLOBALCONFIG",
-		"npm_config_registry",
-		"HTTPS_PROXY",
-	] as const;
-	const prior = new Map(keys.map((key) => [key, process.env[key]]));
-	try {
-		const bin = join(root, "bin");
-		const source = join(root, "source");
-		const packs = join(root, "packs");
-		const cache = join(root, "cache");
-		await Promise.all([bin, source, packs, cache].map((dir) => mkdir(dir)));
-		await writeFile(
-			join(source, "package.json"),
-			JSON.stringify({ name: "fixture", version: "1.0.0" }),
-		);
-		const fakeNpm = join(bin, "npm");
-		await writeFile(
-			fakeNpm,
-			`#!/usr/bin/env node
-const fs = require("node:fs");
-const path = require("node:path");
-for (const key of ["HOME", "HOBO_TEST_SENTINEL", "NPM_CONFIG_USERCONFIG", "NPM_CONFIG_GLOBALCONFIG", "npm_config_registry", "HTTPS_PROXY"]) {
-  if (Object.hasOwn(process.env, key)) process.exit(31);
-}
-const args = process.argv.slice(2);
-const value = (key) => {
-  const bound = args.find((arg) => arg.startsWith(key + "="));
-  return bound === undefined ? args[args.indexOf(key) + 1] : bound.slice(key.length + 1);
-};
-const user = value("--userconfig");
-const global = value("--globalconfig");
-if (!user || !global || user === global || fs.readFileSync(user, "utf8") !== "" || fs.readFileSync(global, "utf8") !== "" || !args.includes("--offline")) process.exit(32);
-fs.writeFileSync(path.join(value("--pack-destination"), "fixture.tgz"), "archive");
-process.stdout.write(JSON.stringify([{ id:"fixture@1.0.0",filename: "fixture.tgz" }]));
-`,
-		);
-		await chmod(fakeNpm, 0o755);
-		process.env.PATH = `${bin}:${prior.get("PATH") ?? ""}`;
-		process.env.HOBO_TEST_SENTINEL = "must-not-reach-subprocess";
-		process.env.NPM_CONFIG_USERCONFIG = join(root, "host-user.npmrc");
-		process.env.NPM_CONFIG_GLOBALCONFIG = join(root, "host-global.npmrc");
-		process.env.npm_config_registry = "https://registry.invalid";
-		process.env.HTTPS_PROXY = "http://127.0.0.1:1";
-		assert.equal(
-			(await packOfflineDependency(source, packs, cache)).toString(),
-			"archive",
-		);
-	} finally {
-		for (const key of keys) {
-			const value = prior.get(key);
-			if (value === undefined) delete process.env[key];
-			else process.env[key] = value;
-		}
-		await rm(root, { recursive: true, force: true });
-	}
-});
-
-test("offline repack hands npm each config path as one option value", async () => {
-	const root = await mkdtemp(join(tmpdir(), "hobo-cli-npm-argv-"));
-	const prior = process.env.PATH;
-	try {
-		const bin = join(root, "bin");
-		const source = join(root, "source");
-		const packs = join(root, "packs");
-		await Promise.all([bin, source, packs].map((dir) => mkdir(dir)));
-		await writeFile(
-			join(source, "package.json"),
-			JSON.stringify({ name: "fixture", version: "1.0.0" }),
-		);
-		const received = join(root, "received-cache");
-		const fakeNpm = join(bin, "npm");
-		await writeFile(
-			fakeNpm,
-			`#!/usr/bin/env node
-const fs = require("node:fs");
-const path = require("node:path");
-const { parseArgs } = require("node:util");
-const { values } = parseArgs({
-  args: process.argv.slice(2),
-  strict: true,
-  allowPositionals: true,
-  options: {
-    json: { type: "boolean" },
-    "ignore-scripts": { type: "boolean" },
-    offline: { type: "boolean" },
-    userconfig: { type: "string" },
-    globalconfig: { type: "string" },
-    cache: { type: "string" },
-    "pack-destination": { type: "string" },
-  },
-});
-fs.writeFileSync(${JSON.stringify(received)}, values.cache);
-fs.writeFileSync(path.join(values["pack-destination"], "fixture.tgz"), "archive");
-process.stdout.write(JSON.stringify([{ id: "fixture@1.0.0", filename: "fixture.tgz" }]));
-`,
-		);
-		await chmod(fakeNpm, 0o755);
-		process.env.PATH = `${bin}:${prior ?? ""}`;
-		await fc.assert(
-			fc.asyncProperty(
-				fc
-					.tuple(
-						fc.constantFrom("", "-", "--"),
-						fc.string({ minLength: 1 }).filter((text) => !text.includes("\0")),
-					)
-					.map(([prefix, text]) => `${prefix}${text}`),
-				async (cache) => {
-					assert.equal(
-						(await packOfflineDependency(source, packs, cache)).toString(),
-						"archive",
-					);
-					assert.equal(readFileSync(received, "utf8"), cache);
-				},
-			),
-			{ numRuns: 25 },
-		);
-	} finally {
-		if (prior === undefined) delete process.env.PATH;
-		else process.env.PATH = prior;
 		await rm(root, { recursive: true, force: true });
 	}
 });

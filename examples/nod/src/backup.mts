@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -7,7 +8,7 @@ import { parseArgs } from "node:util";
 import { openLocalContainerMaintenance } from "@hobo/cli/local-container-maintenance";
 
 import { ensureAsset } from "./assets.mts";
-import { openBackup } from "./backup-archive.mts";
+import { openBackup, type ReceiveItem } from "./backup-archive.mts";
 import { captureInstallation, clearWork } from "./backup-capture.mts";
 import {
 	type BackupDestination,
@@ -37,12 +38,15 @@ import {
 	backupLayout,
 	openBackupVault,
 } from "./backup-vault.mts";
-import { nodPort } from "./ingress.mts";
+import { askNod } from "./ingress.mts";
+import { pinnedRevisionOf } from "./project-folder.mts";
+import { approvedOrigin } from "./public-address.mts";
 import {
 	type Asset,
 	backupHelperImage,
-	backupScript,
+	backupScriptOf,
 	nodRelease,
+	type Release,
 } from "./release.ts";
 import { restoreNod, stopPrecisionMs } from "./restore.mts";
 
@@ -58,6 +62,7 @@ export interface BackupOptions {
 	readonly waitMs: number;
 	readonly intervalMs?: number | undefined;
 	readonly destination?: BackupDestination | undefined;
+	readonly release?: Release;
 	readonly script?: string | undefined;
 	readonly scriptAsset?: Asset;
 	readonly signal: AbortSignal;
@@ -70,11 +75,12 @@ export interface BackupOptions {
 	readonly say?: (line: string) => void;
 }
 
-const nodAnswers = () =>
-	fetch(`http://127.0.0.1:${nodPort}/`, {
-		signal: AbortSignal.timeout(1000),
+const nodAnswers = async (home: string, projectDir: string) =>
+	askNod("/", {
+		origin: await approvedOrigin(home, projectDir),
+		waitMs: 1000,
 	}).then(
-		(response) => response.ok,
+		({ status }) => status >= 200 && status < 300,
 		() => false,
 	);
 
@@ -87,13 +93,14 @@ export async function openNodBackups(options: BackupOptions) {
 		now = Date.now,
 		openMaintenance = openLocalContainerMaintenance,
 		projectDir,
-		reachable = nodAnswers,
+		release = nodRelease,
 		say = console.log,
 		signal,
 		waitMs,
 	} = options;
 	const home = await realpath(options.home);
 	const host = options.host ?? backupHost(home);
+	const reachable = options.reachable ?? (() => nodAnswers(home, projectDir));
 	const maintenance = await openMaintenance({ projectDir, hoboHome: home });
 	const { exclusive, id, projectName } = maintenance;
 	const layout = backupLayout(home, id);
@@ -154,13 +161,17 @@ export async function openNodBackups(options: BackupOptions) {
 
 	let pausedNod = false;
 	async function capture() {
+		if ((await pinnedRevisionOf(projectDir)) !== release.revision)
+			throw new Error(
+				"This folder now holds another Nod version. Start this command again.",
+			);
 		const captured = await captureInstallation({
 			host,
 			approved: () => readInstallation(maintenance),
 			composePath: join(projectDir, "local.compose.json"),
-			revision: nodRelease.revision,
+			revision: release.revision,
 			script: await ensureAsset(
-				options.scriptAsset ?? backupScript,
+				options.scriptAsset ?? backupScriptOf(release.revision),
 				layout.root,
 				false,
 				options.script,
@@ -327,6 +338,21 @@ export async function openNodBackups(options: BackupOptions) {
 			}),
 		copy: () => vault.exclusive(copyLatest),
 		verify: () => vault.exclusive(verifyAll),
+		newest: () =>
+			vault.exclusive(async () => {
+				const [record] = await vault.records();
+				if (!record) return undefined;
+				return {
+					digest: record.archive,
+					manifest: await vault.verify(record),
+					path: vault.pathOf(record),
+				};
+			}),
+		copyContents: (path: string, each: ReceiveItem) =>
+			openBackup(stoppable(createReadStream(path), signal), {
+				key: vault.key,
+				each,
+			}),
 		report: () => journal.report(),
 		async close() {
 			journal.close();

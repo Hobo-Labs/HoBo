@@ -142,6 +142,7 @@ export interface HostedRelayStore {
 	activeLeases(): Promise<Lease[]>;
 	accountLeases(accountId: string): Promise<Lease[]>;
 	pendingJobs(): Promise<Job[]>;
+	planRefused?(job: Job): boolean;
 	assignedJob?(
 		job: Job,
 	): Promise<{ leaseId: string; version: string } | undefined>;
@@ -1811,7 +1812,12 @@ export class HostedRelay {
 					reservationRevision,
 					githubCreatedAt,
 				);
-				if (!lease && trunk && (await this.reclaimUnlaunchedGeneralLease()))
+				if (
+					!lease &&
+					trunk &&
+					!this.options.store.planRefused?.(job) &&
+					(await this.reclaimUnlaunchedGeneralLease())
+				)
 					lease = await this.options.store.reserve(
 						account,
 						job,
@@ -1823,6 +1829,7 @@ export class HostedRelay {
 				if (!lease) storageAdmission?.release(storageJobId);
 			}
 			if (!lease) {
+				if (this.options.store.planRefused?.(job)) continue;
 				rankZeroWaiting ||= rank === TRUNK_RANK;
 				trunkWaiting ||= trunk;
 				if (trunk)

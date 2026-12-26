@@ -76,6 +76,7 @@ type References = Readonly<{
 	files: readonly string[];
 	dirs: readonly string[];
 	globs: readonly string[];
+	globbed: readonly string[];
 }>;
 
 type Inputs = Readonly<{
@@ -90,6 +91,7 @@ const STRING = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/gu;
 const INTERPOLATION = /\$\{[^}]*\}/u;
 const PATH_CALL = /\b(?:join|resolve|URL)\(([^()]*)\)/gu;
 const SHELL_PATH = /(?:\.{1,2}\/)?[\w@.-]+(?:\/[\w@.*-]+)+/gu;
+const GLOB_CALL = /\bglobSync\(\s*(["'`])([^"'`$]+)\1/gu;
 const GLOB_TEXT = /^[\w@.\-/*{},]+$/u;
 const ONLY_DOTS = /^(?:\.{1,2}\/?)+$/u;
 const LINE_COMMENT = /^[ \t]*\/\/.*$/gmu;
@@ -204,6 +206,10 @@ export function createScriptsTestGraph(repo: Repo) {
 			files: [...into.files],
 			dirs: [...into.dirs],
 			globs: [...into.globs],
+			globbed:
+				CODE.test(file) && owner === undefined
+					? [...source.matchAll(GLOB_CALL)].map(([, , glob = ""]) => glob)
+					: [],
 		};
 		cache.set(file, result);
 		return result;
@@ -405,12 +411,48 @@ export function readScriptsRepo(): Repo {
 	};
 }
 
+export function reachedScriptsTests(
+	changedPaths: readonly string[],
+	repo: Repo,
+): string[] {
+	const changed = [
+		...new Set(changedPaths.map((path) => path.trim()).filter(Boolean)),
+	];
+	const inWorkspace = (path: string) =>
+		repo.workspaces.some(({ dir }) => path.startsWith(`${dir}/`));
+	const packaged = changed.filter(inWorkspace);
+	const shared = changed.filter((path) => !inWorkspace(path));
+	const graph = createScriptsTestGraph({
+		...repo,
+		files: new Set([...repo.files, ...changed]),
+	});
+	const names = (test: string, path: string) =>
+		[...graph.imports(test)].some((file) => {
+			if (inWorkspace(file)) return false;
+			const { files, globbed } = graph.references(file);
+			return (
+				files.includes(path) ||
+				globbed.some((glob) => posix.matchesGlob(path, glob))
+			);
+		});
+	return scriptsTests(repo).filter(
+		(test) =>
+			shared.some((path) => covers(graph.inputs(test), path)) ||
+			packaged.some((path) => names(test, path)),
+	);
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
 	const args = process.argv.slice(2);
 	const listOut = args
 		.find((arg) => arg.startsWith("--list="))
 		?.slice("--list=".length);
 	const repo = readScriptsRepo();
+	if (args.includes("--reached")) {
+		const tests = reachedScriptsTests(readStdin().split("\n"), repo);
+		process.stdout.write(tests.map((test) => `${test}\n`).join(""));
+		process.exit(tests.length > 0 ? 0 : 78);
+	}
 	const promotion = args.includes("--promotion");
 	const selection = selectScriptsTests(
 		readStdin().split("\n"),

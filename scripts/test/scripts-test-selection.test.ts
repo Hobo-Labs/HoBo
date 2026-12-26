@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
 	RELEASE_CONTRACT_TESTS,
+	reachedScriptsTests,
 	readScriptsRepo,
 	SCRIPTS_TEST,
 	SCRIPTS_TEST_SHARDS,
@@ -153,5 +154,51 @@ describe("scripts test selection", () => {
 		assert.equal(shardCount(76, 300), 2);
 		assert.equal(shardCount(226, 300), SCRIPTS_TEST_SHARDS);
 		assert.equal(shardCount(300, 300), SCRIPTS_TEST_SHARDS);
+	});
+});
+
+describe("the scripts tests a pull request reaches", () => {
+	const packageEntry = "packages/a/src/index.ts";
+	const sources = new Map([
+		["scripts/test/shared.test.ts", 'import "../lib/shared.mts";\n'],
+		["scripts/lib/shared.mts", "export const shared = 1;\n"],
+		["scripts/test/globs.test.ts", 'import "../lib/globs.mts";\n'],
+		[
+			"scripts/lib/globs.mts",
+			'const read = globSync("packages/**/read/*.ts");\nconst named = "packages/**/src/*.ts";\n',
+		],
+		[
+			"scripts/test/package.test.ts",
+			`import "../../${packageEntry}";\nconst gone = "scripts/lib/deleted.mts";\n`,
+		],
+		[packageEntry, 'import "./deep.ts";\n'],
+		["packages/a/src/deep.ts", "export const deep = 1;\n"],
+		["packages/a/package.json", '{ "name": "@hobo/a" }\n'],
+	]);
+	const small = {
+		files: new Set(sources.keys()),
+		read: (path: string) => sources.get(path),
+		workspaces: [{ dir: "packages/a", name: "@hobo/a", dependencies: [] }],
+	};
+	const reached = (path: string) => reachedScriptsTests([path], small);
+
+	it("are the ones that import, name or are the changed file", () => {
+		const shared = ["scripts/test/shared.test.ts"];
+		const packaged = ["scripts/test/package.test.ts"];
+		assert.deepEqual(reached("scripts/lib/shared.mts"), shared);
+		assert.deepEqual(reached("scripts/test/shared.test.ts"), shared);
+		assert.deepEqual(reached(packageEntry), packaged);
+		assert.deepEqual(reached("scripts/lib/deleted.mts"), packaged);
+	});
+
+	it("are the ones that glob the changed file, not the ones that only hold its pattern", () => {
+		assert.deepEqual(reached("packages/a/read/globbed.ts"), [
+			"scripts/test/globs.test.ts",
+		]);
+	});
+
+	it("leave out what only a package depends on and what nothing reads", () => {
+		assert.deepEqual(reached("packages/a/src/deep.ts"), []);
+		assert.deepEqual(reached("docs/unread.md"), []);
 	});
 });

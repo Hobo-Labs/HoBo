@@ -321,6 +321,8 @@ describe("reading and reporting run history", () => {
 		["unseen", 5, "skipped"],
 	];
 	const answers = (path: string): JsonValue => {
+		if (path.includes("/verification.yml/runs?event="))
+			return { workflow_runs: [] };
 		const id = /\/runs\/(\d+)\/jobs/u.exec(path)?.[1];
 		if (id === undefined)
 			return {

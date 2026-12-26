@@ -43,9 +43,9 @@ Integration and the release workflow use the CLI release-candidate project for d
 
 The [distribution builder](../../scripts/release/bundle-distribution.mts) follows compiled imports and TypeScript declarations. It records source and output hashes, license texts and scaffold assets for each of the nine tarballs.
 
-Pull requests may build and inspect release artifacts, but any npm packaging is **`npm pack --dry-run` only**. PRs never publish, never write to npm, and never receive publish credentials. For npm staging, a PR `HOBO_RELEASE_VERSION=pr-N` maps to the valid semver `0.0.0-pr.N`; **`pr-manual`** (merge queue / `workflow_dispatch` without a PR number) maps to **`0.0.0-pr.manual`**; optional **`merge-<slug>`** maps to **`0.0.0-merge.<slug>`**. Strict release-tag parsing still rejects those refs for publish.
+Pull requests may build and inspect release artifacts, but any npm packaging is **`npm pack --dry-run` only**. PRs never publish, never write to npm, and never receive publish credentials. A change to the `ts-autocode` pin builds its grounding package in the `ts-autocode-release-contract` lane and checks that the packed files hold every entry point the package declares, under a valid version. `npm pack` alone accepts a package with no code in it. For npm staging, a PR `HOBO_RELEASE_VERSION=pr-N` maps to the valid semver `0.0.0-pr.N`; **`pr-manual`** (merge queue / `workflow_dispatch` without a PR number) maps to **`0.0.0-pr.manual`**; optional **`merge-<slug>`** maps to **`0.0.0-merge.<slug>`**. Strict release-tag parsing still rejects those refs for publish.
 
-PR OCI builds are **affected-only, keyed by build inputs**: [`scripts/release/release-oci-affected.mts`](../../scripts/release/release-oci-affected.mts) hashes an input key for every manifest image from the git trees of the merge base (`HOBO_CHECK_BASE`, default `origin/main`) and of HEAD, and prints the images whose key changed. The detector uses scoped `releaseInputGitTree` pathspecs (not full-repo `ls-tree`), reads each blob batch through one `git archive` pack transfer instead of lazy per-blob promisor fetches, memoizes trees/`parseLockfile`, and indexes package blobs only within each image's lockfile closure (see [`scripts/test/release-oci-affected.test.ts`](../../scripts/test/release-oci-affected.test.ts)). The key covers:
+PR OCI checks are **affected-only, keyed by build inputs**. An image whose own layers changed is built with Docker by the `release-oci-live` lane; an image reached only through a package or the lockfile is staged without Docker by `release-staging`, which also packs, installs and exercises the SDK. Neither lane can publish. [`scripts/release/release-oci-affected.mts`](../../scripts/release/release-oci-affected.mts) hashes an input key for every manifest image and fleet service image from the git trees of the merge base (`HOBO_CHECK_BASE`, default `origin/main`) and of HEAD, and prints the images whose key changed. The detector uses scoped `releaseInputGitTree` pathspecs (not full-repo `ls-tree`), reads each blob batch through one `git archive` pack transfer instead of lazy per-blob promisor fetches, memoizes trees/`parseLockfile`, and indexes package blobs only within each image's lockfile closure (see [`scripts/test/release-oci-affected.test.ts`](../../scripts/test/release-oci-affected.test.ts)). The key covers:
 
 - the image's Dockerfile directory and manifest entry, plus the manifest's top-level fields;
 - the release build scripts (`build-release-oci-image.mts`, `stage-release-oci-app.mts`, `stage-sdk-artifacts.mts`, the contract libraries), `tsconfig.base.json`, `pnpm-workspace.yaml` and `.npmrc`;
@@ -65,12 +65,11 @@ The packages publish `effect` as a tilde range and every other bundled dependenc
 The SDK consumer verifier serves dependencies from a loopback registry.
 Before npm requests metadata, it follows required dependencies from staged
 manifests and explicit install targets. Optional and multi-version packages
-stay on demand. It groups up to eight packages per offline npm pack,
-with at most three npm processes. Each staged package
-excludes local configuration, environment files and lifecycle hooks.
-The registry matches archives by package name and version and computes
-SHA-512 integrity from the exact bytes it serves. Failed batches retry
-as individual packages under the same process limit.
+stay on demand. Each package is packed with `tar` from its installed files,
+one archive per CPU at a time, without local configuration, environment files
+and lifecycle hooks. The registry matches archives by package name and version
+and computes SHA-512 integrity from the exact bytes it serves. The core and the
+adapter consumer install and run their checks side by side.
 
 The consumer also installs the peer versions from `resolveSdkConsumerPeers`.
 React-family peers take their versions from the workspace `overrides`; other

@@ -1,5 +1,5 @@
 import { clone, create } from "@bufbuild/protobuf";
-import type { EventEnvelope, JsonObject, JsonValue } from "@hobo/core";
+import type { EventEnvelope } from "@hobo/core";
 import { createSagaStepEmittedEvent } from "@hobo/data-events";
 import {
 	type HookRecord,
@@ -137,23 +137,6 @@ export function planTask(
 	const undo = tasks.find(({ name }) => name === task.compensation);
 	if (task.compensation !== "" && !undo) return undefined;
 	return { call, compensation: undo && callOf(undo, call.inputs) };
-}
-
-export function taskInputs(call: TaskCallRecord): JsonObject {
-	return Object.fromEntries(
-		call.inputs.flatMap(({ name, value }): [string, JsonValue][] =>
-			value?.value.case === undefined
-				? []
-				: [
-						[
-							name,
-							value.value.case === "integer"
-								? value.value.value.toString()
-								: value.value.value,
-						],
-					],
-		),
-	);
 }
 
 export function compensationKey(key: string): string {
