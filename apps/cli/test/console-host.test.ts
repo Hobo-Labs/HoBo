@@ -1,10 +1,11 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { deploymentIdFor, persistSession } from "@hobo/commands";
 import { CLOUD_EVENTS } from "@hobo/control-plane";
 import type { JsonObject } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
@@ -41,22 +42,22 @@ async function freePort() {
 	return address.port;
 }
 
-async function run(...extra: readonly string[]) {
-	const child: ChildProcess = spawn(
-		process.execPath,
-		[HOBO, "serve", "console", "--config", configPath, ...extra],
-		{
-			cwd: directory,
-			env: {
-				PATH: process.env.PATH ?? "",
-				HOME: directory,
-				HOBO_HOME: join(directory, "home"),
-				NODE_EXTRA_CA_CERTS: issuer.certificatePath,
-				NODE_NO_WARNINGS: "1",
-			},
-			stdio: ["ignore", "pipe", "pipe"],
+const run = (...extra: readonly string[]) =>
+	hobo(directory, "serve", "console", "--config", configPath, ...extra);
+
+async function hobo(cwd: string, ...args: readonly string[]) {
+	const child: ChildProcess = spawn(process.execPath, [HOBO, ...args], {
+		cwd,
+		env: {
+			PATH: process.env.PATH ?? "",
+			HOME: directory,
+			HOBO_HOME: join(directory, "home"),
+			NODE_EXTRA_CA_CERTS: issuer.certificatePath,
+			NODE_NO_WARNINGS: "1",
+			HOBO_BROKER_URI: "https://broker.example.test",
 		},
-	);
+		stdio: ["ignore", "pipe", "pipe"],
+	});
 	let output = "";
 	for (const stream of [child.stdout, child.stderr])
 		stream?.on("data", (chunk) => {
@@ -496,6 +497,79 @@ describe("the hosted console in the built hobo command", () => {
 			await context.close();
 		}
 	}, 60_000);
+
+	it("applies a decision made in the browser to the next hobo plan", async () => {
+		const project = join(directory, "storefront");
+		await mkdir(project);
+		await writeFile(
+			join(project, "hobo.bindle.json"),
+			JSON.stringify({
+				schema: "hobo.manifest/v1",
+				componentHost: { kind: "wasmtime", version: "1.0.0" },
+				resources: { orders: { type: "data.v1", port: "kv" } },
+			}),
+		);
+		const identity = { issuer: issuer.origin, tenant: "acme" };
+		await persistSession(project, {
+			tenant: "acme",
+			principal: { kind: "user", id: "user:ada" },
+			token: "session",
+			issuedAt: new Date().toISOString(),
+			issuer: issuer.origin,
+		});
+		const id = deploymentIdFor(project);
+		await recordDeployment(id, "user:ada", identity);
+		const plan = async () => {
+			const running = await hobo(project, "plan", "--json");
+			await running.ended;
+			return running.output();
+		};
+
+		const ada = await signIn("ada");
+		const created = await ada.post(LIST, { name: "Storefront" });
+		const path = created.headers.get("location") ?? "";
+		await ada.post(`${path}/workspaces`, { name: "Production" });
+		const workspace =
+			/href="([^"]+\/workspaces\/[^"]+)"/u.exec(
+				await (await ada.visit(path)).text(),
+			)?.[1] ?? "";
+		expect(
+			(await ada.post(`${workspace}/projects`, { project: id })).status,
+		).toBe(303);
+		expect(await plan()).toContain("hobo plan ok");
+
+		const browser = await launch();
+		const page = await browser.newPage({ ignoreHTTPSErrors: true });
+		await page.goto(`${origin}/console`);
+		await page.getByText("Continue with work").click();
+		await page.getByRole("link", { name: "ada" }).click();
+		await page.getByRole("link", { name: "Catalogs" }).click();
+		await page.getByRole("link", { name: "Storefront" }).click();
+		for (const provider of ["netlify", "vercel", "hobo-application"])
+			await page.getByRole("link", { name: provider, exact: true }).waitFor();
+		const catalog = new URL(page.url()).pathname;
+		await page
+			.getByRole("link", { name: "@hobo/cloud-cloudflare", exact: true })
+			.click();
+		const decide = async (decision: string, reason: string) => {
+			await page.getByLabel("Decision").selectOption({ label: decision });
+			await page.getByLabel("Reason").fill(reason);
+			await page.getByRole("button", { name: "Save decision" }).click();
+			await page.locator("strong", { hasText: decision }).waitFor();
+		};
+		await decide("Not allowed", "No contract");
+		expect(await plan()).toContain(
+			"Storefront does not allow @hobo/cloud-cloudflare: No contract.",
+		);
+		await decide("Allowed", "");
+		expect(await plan()).toContain("hobo plan ok");
+
+		const cy = await signIn("cy");
+		expect((await cy.visit(catalog)).status).toBe(404);
+		expect(
+			(await cy.post(`${catalog}/undecided`, { state: "blocked" })).status,
+		).toBe(404);
+	}, 90_000);
 
 	it("refuses a person no directory entry places in a tenant", async () => {
 		const { answer, visit } = await signIn("mallory");
