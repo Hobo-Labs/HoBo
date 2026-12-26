@@ -751,6 +751,9 @@ importers:
       '@hobo/fleet-p2p':
         specifier: workspace:*
         version: link:../../packages/internal/fleet/p2p
+      '@hobo/fleet-signin':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/identity/fleet-signin
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../../packages/internal/providers/iac/alchemy
