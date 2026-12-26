@@ -4,6 +4,14 @@ Scripts the GitHub workflows under `.github/workflows/` run. Each script's
 header comment is its reference; this page collects the ones whose contract
 spans several files.
 
+## Provider observations
+
+When a provider cites a dated source, record the page, check date and exact
+supporting text in `data-models/provider_evidence.cue`. Include every product
+that shares that page. The DigitalOcean entries cover Droplets, block storage
+and the persistence limits of App Platform containers. Run
+`node --test scripts/test/provider-evidence.test.ts` to check coverage.
+
 ## Child-process arguments
 
 A ref, path, image, account or duration taken from data never sits where the
