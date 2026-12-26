@@ -2,6 +2,9 @@ import type { EventEnvelope } from "@hobo/core";
 import { isJsonObject, isJsonString } from "@hobo/core/json";
 import {
 	type ParsedOrganization,
+	parseInvitationAccepted,
+	parseInvitationCancelled,
+	parseMemberInvited,
 	parseMemberRemoved,
 	parseMemberSet,
 	parseOrganization,
@@ -14,6 +17,9 @@ import {
 	parseWorkspaceRenamed,
 } from "../_generated/cue/organizations/parse.js";
 import type {
+	InvitationAccepted,
+	InvitationCancelled,
+	MemberInvited,
 	MemberRemoved,
 	MemberSet,
 	Organization,
@@ -42,6 +48,18 @@ export type OrganizationFact =
 	| {
 			readonly type: "organization.MemberRemoved";
 			readonly data: MemberRemoved;
+	  }
+	| {
+			readonly type: "organization.MemberInvited";
+			readonly data: MemberInvited;
+	  }
+	| {
+			readonly type: "organization.InvitationAccepted";
+			readonly data: InvitationAccepted;
+	  }
+	| {
+			readonly type: "organization.InvitationCancelled";
+			readonly data: InvitationCancelled;
 	  }
 	| {
 			readonly type: "organization.WorkspaceCreated";
@@ -75,9 +93,11 @@ export const organizationPersonalData: PersonalDataPolicy = ({
 	data,
 }) => {
 	if (!streamId.startsWith(STREAMS) || !isJsonObject(data)) return [];
-	const { principal } = data;
-	return isJsonString(principal)
-		? [{ subject: principal, path: ["principal"] }]
+	const { principal, invitation } = data;
+	if (isJsonString(principal))
+		return [{ subject: principal, path: ["principal"] }];
+	return isJsonObject(invitation) && isJsonString(invitation.inviter)
+		? [{ subject: invitation.inviter, path: ["invitation", "inviter"] }]
 		: [];
 };
 
@@ -98,6 +118,12 @@ export function parseFact({
 			return { type, data: parseMemberSet(data) };
 		case "organization.MemberRemoved":
 			return { type, data: parseMemberRemoved(data) };
+		case "organization.MemberInvited":
+			return { type, data: parseMemberInvited(data) };
+		case "organization.InvitationAccepted":
+			return { type, data: parseInvitationAccepted(data) };
+		case "organization.InvitationCancelled":
+			return { type, data: parseInvitationCancelled(data) };
 		case "organization.WorkspaceCreated":
 			return { type, data: parseWorkspaceCreated(data) };
 		case "organization.WorkspaceRenamed":
@@ -138,6 +164,7 @@ function created(
 		name,
 		members: [{ principal: owner, role: "owner" }],
 		workspaces: [],
+		invitations: [],
 	};
 }
 
@@ -145,7 +172,9 @@ function changed(
 	organization: Organization,
 	fact: Exclude<OrganizationFact, { type: "organization.Created" }>,
 ) {
-	const { members, workspaces } = organization;
+	const { members, workspaces, invitations } = organization;
+	const withoutInviter = (principal: string) =>
+		invitations.filter(({ inviter }) => inviter !== principal);
 	switch (fact.type) {
 		case "organization.Renamed":
 			return { ...organization, name: fact.data.name };
@@ -159,6 +188,7 @@ function changed(
 							member.principal === principal ? { principal, role } : member,
 						)
 					: [...members, { principal, role }],
+				invitations: role === "owner" ? invitations : withoutInviter(principal),
 			};
 		}
 		case "organization.MemberRemoved":
@@ -166,6 +196,32 @@ function changed(
 				...organization,
 				members: members.filter(
 					({ principal }) => principal !== fact.data.principal,
+				),
+				invitations: withoutInviter(fact.data.principal),
+			};
+		case "organization.MemberInvited":
+			if (invitations.some(({ id }) => id === fact.data.invitation.id))
+				invalid();
+			return {
+				...organization,
+				invitations: [...invitations, fact.data.invitation],
+			};
+		case "organization.InvitationAccepted": {
+			const { principal, invitation } = fact.data;
+			const { role } =
+				invitations.find(({ id }) => id === invitation) ?? invalid();
+			if (members.some((member) => member.principal === principal)) invalid();
+			return {
+				...organization,
+				members: [...members, { principal, role }],
+				invitations: invitations.filter(({ id }) => id !== invitation),
+			};
+		}
+		case "organization.InvitationCancelled":
+			return {
+				...organization,
+				invitations: invitations.filter(
+					({ id }) => id !== fact.data.invitation,
 				),
 			};
 		case "organization.WorkspaceCreated": {

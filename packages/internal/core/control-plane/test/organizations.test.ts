@@ -2,10 +2,13 @@ import { CueConstraintError } from "@hobo/core/cue";
 import { describe, expect, it } from "vitest";
 import { subjectErasureRequested } from "../src/events.js";
 import {
+	hasOtherOwner,
+	INVITATION_LIFETIME_MS,
 	openOrganizations,
 	organizationPermits,
 	organizationPersonalData,
 	organizationStream,
+	pendingInvitations,
 	type Role,
 } from "../src/organizations/index.js";
 import {
@@ -16,29 +19,35 @@ import { memoryJournal, memoryKeys } from "./support/memory-tenancy.js";
 
 const ADA = "idp.example/ada";
 const BO = "idp.example/bo";
+const CY = "idp.example/cy";
+const NOW = 1_800_000_000_000;
 
 function harness(store = memoryJournal().journal) {
 	let issued = 0;
+	const clock = { now: NOW };
 	return {
 		store,
+		clock,
 		as: (principal: string, tenant = "acme") =>
 			openOrganizations({
 				store,
 				member: { tenant, principal },
 				newId: () => `id-${++issued}`,
 				mayAssignProject: async (project) => project !== "not-yours",
+				now: () => clock.now,
 			}),
 	};
 }
 
 async function staffed(role: Role) {
-	const { store, as } = harness();
+	const { store, clock, as } = harness();
 	const owner = as(ADA);
 	const { id } = await owner.create("Acme");
 	await owner.setMember(id, BO, role);
 	const { workspaces } = await owner.createWorkspace(id, "Production");
 	return {
 		store,
+		clock,
 		as,
 		owner,
 		member: as(BO),
@@ -63,6 +72,7 @@ describe("organizations", () => {
 				name: "Acme Ltd",
 				members: [{ principal: ADA, role: "owner" }],
 				workspaces: [{ id: workspace, name: "Production", projects: ["shop"] }],
+				invitations: [],
 			},
 		]);
 		await expect(ada.removeWorkspace(id, workspace)).rejects.toMatchObject({
@@ -82,6 +92,9 @@ describe("organizations", () => {
 				outsider.rename(id, "Mine"),
 				outsider.setMember(id, BO, "owner"),
 				outsider.createWorkspace(id, "Mine"),
+				outsider.invite(id, "viewer"),
+				outsider.changeRole(id, ADA, "viewer"),
+				outsider.cancelInvitation(id, "id-1"),
 			])
 				await expect(attempt).rejects.toMatchObject({ code: "not-found" });
 		}
@@ -110,6 +123,9 @@ describe("organizations", () => {
 				administers,
 				member.setMember(id, "idp.example/cy", "viewer"),
 			);
+			await outcome(administers, member.changeRole(id, ADA, "owner"));
+			await outcome(administers, member.invite(id, "viewer"));
+			await outcome(administers, member.cancelInvitation(id, "id-1"));
 		},
 	);
 
@@ -142,6 +158,99 @@ describe("organizations", () => {
 		await expect(last.setMember(id, self, "viewer")).rejects.toMatchObject({
 			code: "last-owner",
 		});
+	});
+
+	it("does not add a removed person back through a role change", async () => {
+		const { owner, id } = await staffed("viewer");
+		await owner.changeRole(id, BO, "operator");
+		await owner.removeMember(id, BO);
+		await expect(owner.changeRole(id, BO, "operator")).rejects.toMatchObject({
+			code: "not-a-member",
+		});
+		expect((await owner.get(id)).members).toEqual([
+			{ principal: ADA, role: "owner" },
+		]);
+	});
+
+	it("lets one person of the same tenant use an invitation once", async () => {
+		const { store, as, owner, id } = await staffed("viewer");
+		const { code, invitation } = await owner.invite(id, "operator");
+		await expect(as(BO).acceptInvitation(code)).rejects.toMatchObject({
+			code: "already-a-member",
+		});
+		await expect(as(CY, "globex").acceptInvitation(code)).rejects.toMatchObject(
+			{ code: "invitation-unavailable" },
+		);
+		const people = [CY, "idp.example/di"];
+		const outcomes = await Promise.allSettled(
+			people.map((person) => as(person).acceptInvitation(code)),
+		);
+		expect(outcomes).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ status: "fulfilled" }),
+				expect.objectContaining({
+					reason: expect.objectContaining({ code: "invitation-unavailable" }),
+				}),
+			]),
+		);
+		const held = await owner.get(id);
+		expect(held.members).toHaveLength(3);
+		expect(held.members[2]?.role).toBe("operator");
+		expect(held.invitations).toEqual([]);
+
+		const events = [];
+		for await (const { type, actor, data } of store.read(
+			organizationStream("acme"),
+		))
+			events.push({ type, by: actor.id, data });
+		expect(events.slice(-2)).toEqual([
+			{
+				type: "organization.MemberInvited",
+				by: ADA,
+				data: { organization: id, invitation },
+			},
+			{
+				type: "organization.InvitationAccepted",
+				by: held.members[2]?.principal,
+				data: {
+					organization: id,
+					invitation: invitation.id,
+					principal: held.members[2]?.principal,
+				},
+			},
+		]);
+		expect(JSON.stringify(events)).not.toContain(code);
+	});
+
+	it("refuses an invitation that expired, was cancelled or lost its owner", async () => {
+		const { clock, as, owner, member, id } = await staffed("owner");
+		const refused = (code: string) =>
+			expect(as(CY).acceptInvitation(code)).rejects.toMatchObject({
+				code: "invitation-unavailable",
+			});
+		const cancelled = await owner.invite(id, "viewer");
+		await owner.cancelInvitation(id, cancelled.invitation.id);
+		await refused(cancelled.code);
+
+		const demoted = await member.invite(id, "viewer");
+		await owner.changeRole(id, BO, "operator");
+		await refused(demoted.code);
+		await owner.changeRole(id, BO, "owner");
+		await refused(demoted.code);
+
+		const removed = await member.invite(id, "viewer");
+		await owner.removeMember(id, BO);
+		await refused(removed.code);
+		await expect(as(BO).acceptInvitation(removed.code)).rejects.toMatchObject({
+			code: "invitation-unavailable",
+		});
+
+		const late = await owner.invite(id, "viewer");
+		clock.now += INVITATION_LIFETIME_MS;
+		await refused(late.code);
+		expect(pendingInvitations(await owner.get(id), clock.now)).toEqual([]);
+		clock.now -= 1;
+		await as(CY).acceptInvitation(late.code);
 	});
 
 	it("refuses a project that is placed elsewhere or not the person's", async () => {
@@ -213,6 +322,7 @@ describe("organizations", () => {
 		const { store, as } = harness(lifecycle.store);
 		const { id } = await as(ADA).create("Acme");
 		await as(ADA).setMember(id, BO, "owner");
+		const { code } = await as(BO).invite(id, "viewer");
 		const { workspaces } = await as(BO).createWorkspace(id, "Main");
 		const orphan = await as(BO).create("Orphan");
 		const orphaned = await as(BO).createWorkspace(orphan.id, "Main");
@@ -231,6 +341,13 @@ describe("organizations", () => {
 			{ principal: ADA, role: "owner" },
 			{ principal: expect.stringMatching(/^subject:/u), role: "owner" },
 		]);
+		const held = await as(ADA).get(id);
+		expect(held.invitations[0]?.inviter).toMatch(/^subject:/u);
+		expect(pendingInvitations(held, NOW)).toEqual([]);
+		await expect(as(CY).acceptInvitation(code)).rejects.toMatchObject({
+			code: "invitation-unavailable",
+		});
+		expect(hasOtherOwner(held, ADA)).toBe(false);
 		await expect(as(ADA).removeMember(id, ADA)).rejects.toMatchObject({
 			code: "last-owner",
 		});
