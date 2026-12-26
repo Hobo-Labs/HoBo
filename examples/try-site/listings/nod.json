@@ -10,7 +10,7 @@
 		"icon": "computer",
 		"source": "Nod",
 		"heading": "Draft a message with Nod",
-		"intro": "Ask for a text, then change one detail. HoBo AI shares your chats across every model that’s ready.",
+		"intro": "Ask Nod to draft a message, then change one detail. In the browser, a different model may answer your next turn.",
 		"startNote": "First run downloads about 300 MB. Use a desktop browser with 4 GB of free memory."
 	},
 	"sample": {
@@ -24,7 +24,7 @@
 		},
 		{
 			"what": "Messages, and what Nod reads for you",
-			"goes": "Sent to each hosted model that is turned on. Free models may keep chats and train on them."
+			"goes": "When HoBo AI uses a hosted model, it sends that model your conversation and context. If the model fails to answer, another may receive the same request. Free models may keep chats and train on them."
 		}
 	],
 	"requirements": [
@@ -91,7 +91,7 @@
 		"Then say “Make that fifteen minutes.”",
 		"Check that the library and the request to wait are still there."
 	],
-	"how": "Nod and its database run inside a Linux guest on your device. HoBo AI shares your chats across every model that’s ready, including SmolLM2 on this device. Web search and app connections are off.",
+	"how": "In the browser, Nod and its database run in a Linux guest on your device. HoBo AI rotates new chat turns among ready models, including SmolLM2 on this device. Web search and app connections are off. The Docker installation uses the local Qwen3.5-2B model by default.",
 	"links": [
 		{
 			"title": "Nod’s terms",
