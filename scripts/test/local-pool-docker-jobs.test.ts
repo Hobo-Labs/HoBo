@@ -11,7 +11,11 @@ import {
 } from "../ci/attested-jobs.mts";
 import { LANE_DIR, type Lane, loadLanes } from "../ci/ci-lanes.mts";
 import { JOB_MATCHERS, jobEligible } from "../ci/pool-routing.mts";
-import { dockerRuns, scopeLanes } from "../ci/validation-pool.mts";
+import {
+	dockerRuns,
+	excludedDockerRuns,
+	scopeLanes,
+} from "../ci/validation-pool.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -184,6 +188,8 @@ function checkEnv(
 	workflow: string,
 	id: string,
 	docker: readonly string[],
+	event: string,
+	environment: string,
 ): NodeJS.ProcessEnv {
 	const check = (asList(fabricJob(workflow, id)?.steps) ?? [])
 		.map((step) => asObject(step))
@@ -191,6 +197,8 @@ function checkEnv(
 	const env = asObject(check?.env) ?? {};
 	const lookup = (path: string) => {
 		if (path === "github.job") return id;
+		if (path === "github.event_name") return event;
+		if (path === "runner.environment") return environment;
 		if (path === "needs.validate.outputs.docker-lanes")
 			return docker.length ? JSON.stringify(docker) : "";
 		return null;
@@ -216,9 +224,15 @@ function placements(
 	const docker = dockerRuns(planned);
 	const placed = new Map<string, Placement[]>();
 	for (const job of VALIDATION_JOBS) {
-		const env = checkEnv(workflow, job, docker);
-		if (env.HOBO_CI_DOCKER === "only" && !docker.length) continue;
 		const request = jobRequest(workflow, job);
+		const env = checkEnv(
+			workflow,
+			job,
+			docker,
+			"pull_request",
+			boxSafe(request) ? "github-hosted" : "self-hosted",
+		);
+		if (env.HOBO_CI_DOCKER === "only" && !docker.length) continue;
 		for (const run of scopeLanes(planned, env))
 			placed.set(run, [...(placed.get(run) ?? []), { job, request }]);
 	}
@@ -436,6 +450,89 @@ describe("local pool and Docker-dependent jobs", () => {
 		});
 	});
 
+	const dockerLanesOutput = (
+		workflow: string,
+		groups: string,
+		distributed: string,
+		checked: string,
+	) => {
+		const outputs = asObject(fabricJob(workflow, "validate")?.outputs);
+		const source = /^\$\{\{([\s\S]*)\}\}$/u.exec(
+			asText(outputs?.["docker-lanes"]) ?? "",
+		)?.[1];
+		assert.ok(source);
+		return expressionText(
+			evaluateExpression(
+				source,
+				(path) =>
+					new Map([
+						["steps.distribute.outputs.groups", groups],
+						["steps.distribute.outputs.docker-lanes", distributed],
+						["steps.check.outputs.docker-lanes", checked],
+					]).get(path) ?? null,
+			),
+		);
+	};
+	const dockerJobsOnOneRunner = (
+		event: string,
+		environment: string,
+		planner: boolean,
+		workflow = fabricText,
+	) => {
+		const plan = ["pr-gate-validation", "data-live", "pinned-images-docker"];
+		const docker = dockerRuns(plan);
+		const scoped = scopeLanes(
+			plan,
+			checkEnv(workflow, "validate", docker, event, environment),
+		);
+		const excluded = excludedDockerRuns(plan, scoped);
+		const reported = dockerLanesOutput(
+			workflow,
+			"",
+			planner ? JSON.stringify(docker) : "",
+			excluded.length ? JSON.stringify(excluded) : "",
+		);
+		return [
+			...(dockerRuns(scoped).length ? ["validate"] : []),
+			...(reported ? ["validate-docker"] : []),
+		];
+	};
+
+	it("runs the Docker lanes once, on the runner a pull request already holds when that runner has Docker", () => {
+		for (const planner of [true, false]) {
+			assert.deepEqual(
+				dockerJobsOnOneRunner("pull_request", "github-hosted", planner),
+				["validate"],
+			);
+			for (const [event, environment] of [
+				["pull_request", "self-hosted"],
+				["merge_group", "github-hosted"],
+				["merge_group", "self-hosted"],
+			] as const)
+				assert.deepEqual(
+					dockerJobsOnOneRunner(event, environment, planner),
+					["validate-docker"],
+					`${event} on ${environment}`,
+				);
+		}
+		assert.equal(
+			dockerLanesOutput(fabricText, '[["a"]]', '["data-live"]', ""),
+			'["data-live"]',
+		);
+	});
+
+	it("shows that the planner's report alone loses the Docker lanes of a reused merge group", () => {
+		const plannerOnly = fabricText.replace(
+			/^( {6}docker-lanes: ).+$/mu,
+			"$1${{ steps.distribute.outputs.docker-lanes }}",
+		);
+		assert.notEqual(plannerOnly, fabricText);
+		assert.deepEqual(
+			dockerJobsOnOneRunner("merge_group", "github-hosted", false, plannerOnly),
+			[],
+		);
+	});
+
 	it("keeps lanes without Docker on the relays that box pools may answer", () => {
 		const placed = placements(["pr-gate-validation"]).get("pr-gate-validation");
 		assert.deepEqual(
@@ -458,11 +555,11 @@ describe("local pool and Docker-dependent jobs", () => {
 	});
 
 	it("reports Docker lanes that a box-answerable relay would take", () => {
-		const scope = /^ {10}HOBO_CI_DOCKER: .+\n/mu;
+		const scope = /^ {10}HOBO_CI_DOCKER: .+\n(?: {12}.+\n)*/mu;
 		assert.match(fabricText, scope);
 		const unscoped = fabricText.replace(scope, "");
 		const allEverywhere = fabricText.replace(
-			/(^ {10}HOBO_CI_DOCKER: .+)'exclude'/mu,
+			/(^ {10}HOBO_CI_DOCKER: [\s\S]+?)'exclude'/mu,
 			"$1'all'",
 		);
 		const osRelay = fabricText.replace(
