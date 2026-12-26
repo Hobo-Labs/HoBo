@@ -10,6 +10,9 @@ import {
 	DIGITALOCEAN_APP_SERVICE_PRODUCT_ID,
 	DIGITALOCEAN_DROPLET_PRODUCT_ID,
 	digitaloceanResolvers,
+	readDigitalOceanAccount,
+	readDropletSizes,
+	readTaggedDroplets,
 } from "../src/index.js";
 import {
 	assertWorldsHonouredThePact,
@@ -45,6 +48,12 @@ const json = (status: number, value: JsonValue): TransportResponse => ({
 	status,
 	headers: {},
 	body: JSON.stringify(value),
+});
+
+const reading = (transport: HttpTransport) => ({
+	transport,
+	resolveCredential: async () => DIGITALOCEAN_PACT_TOKEN,
+	credentialRef: request.credentialRef,
 });
 
 describe("hosting identity and readiness", () => {
@@ -107,6 +116,14 @@ describe("hosting identity and readiness", () => {
 			artifactDigest,
 			ready: true,
 			operationConfirmed: true,
+			region: "nyc3",
+			size: "s-1vcpu-1gb",
+			vcpus: 1,
+			memoryMb: 1024,
+			diskGb: 25,
+			image: "ubuntu-24-04-x64",
+			vpcUuid: "5a4981aa-9653-4bd1-bef5-d6bff52042e4",
+			tags: [`hobo-artifact:${artifactDigest}`, `hobo-owner:${owner}`],
 		});
 		expect(
 			(await resolver.read?.(request, world.transport))?.outputs,
@@ -139,6 +156,88 @@ describe("hosting identity and readiness", () => {
 			expect(
 				capability.estimateCost({ port: capability.port }).pricingStatus,
 			).toBe("estimate");
+	});
+	it("reads capacity and price from the provider, never below what it charges", async () => {
+		expect(
+			await readDropletSizes(
+				reading(digitaloceanWorld("sizes are listed").transport),
+			),
+		).toEqual([
+			{
+				slug: "example-large",
+				vcpus: 4,
+				memoryMb: 16384,
+				diskGb: 200,
+				hourlyUsdMicros: 125_000,
+				monthlyUsdMicros: 84_000_000,
+				regions: ["ams3", "nyc3"],
+				available: false,
+			},
+			{
+				slug: "s-1vcpu-1gb",
+				vcpus: 1,
+				memoryMb: 1024,
+				diskGb: 25,
+				hourlyUsdMicros: 7_440,
+				monthlyUsdMicros: 5_000_000,
+				regions: ["ams3", "nyc3"],
+				available: true,
+			},
+		]);
+	});
+	it.each([undefined, 0, -1, "0.1", 1e-7])(
+		"quotes nothing from a size priced %s",
+		async (price_hourly) => {
+			const size = {
+				slug: "s-1vcpu-1gb",
+				vcpus: 1,
+				memory: 1024,
+				disk: 25,
+				price_monthly: 5,
+				regions: ["nyc3"],
+				available: true,
+				...(price_hourly === undefined ? undefined : { price_hourly }),
+			};
+			const priced = { ...size, slug: "s-1vcpu-2gb", price_hourly: 0.01 };
+			const quoted = await readDropletSizes(
+				reading(async () => json(200, { sizes: [size, priced] })),
+			);
+			expect(quoted.map(({ slug }) => slug)).toEqual(["s-1vcpu-2gb"]);
+			await expect(
+				readDropletSizes(reading(async () => json(200, { sizes: [size] }))),
+			).rejects.toThrow(/no listed size/u);
+		},
+	);
+	it("lists every server that carries a tag, across pages", async () => {
+		const droplets = Array.from({ length: 201 }, (_, index) => ({
+			id: index + 1,
+			name: "twin",
+		}));
+		const queries: string[] = [];
+		const listed = await readTaggedDroplets({
+			...reading(async ({ url }) => {
+				const { searchParams } = new URL(url);
+				queries.push(String(searchParams.get("tag_name")));
+				const from = (Number(searchParams.get("page")) - 1) * 200;
+				return json(200, { droplets: droplets.slice(from, from + 200) });
+			}),
+			tag: "hobo:one",
+		});
+		expect(listed).toHaveLength(201);
+		expect(listed.at(-1)).toEqual({ id: "201", name: "twin" });
+		expect(queries).toEqual(["hobo:one", "hobo:one"]);
+	});
+	it("identifies the account and team a token belongs to", async () => {
+		expect(
+			await readDigitalOceanAccount(
+				reading(digitaloceanWorld("the account is active").transport),
+			),
+		).toEqual({
+			uuid: "b6fr89dbf6d9156cace5f3c78dc9851d957381ef",
+			teamUuid: "5df3e3004a17e242b7c20ca6c9fc25b701a47ece",
+			status: "active",
+			dropletLimit: 25,
+		});
 	});
 	it("reads and deletes the pinned resource even after its name changes", async () => {
 		const world = digitaloceanWorld("droplet 17 was renamed");

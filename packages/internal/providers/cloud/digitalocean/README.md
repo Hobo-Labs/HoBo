@@ -72,9 +72,11 @@ pnpm --filter @hobo/cloud-digitalocean test
   or the archive stays outside it, the same way the App Platform resolvers
   forward a spec rather than assembling one — which is also what keeps the same
   request producing the same function twice.
-- **No Resource Definitions are registered** for the `digitalocean.*` product
-  ids, so a deploy against this Yard still fails closed at resolution
-  (`YARD_BINDING_PRODUCT_UNKNOWN`).
+- **Only the Droplet declares a Resource Definition**
+  (`DIGITALOCEAN_DROPLET_DEFINITION`). Its conformance is `unknown`, because no
+  live run exists, so selection refuses it. A host that holds proof builds it
+  with `createDigitalOceanDropletDefinition`. Every other `digitalocean.*`
+  product id still fails closed at resolution (`YARD_BINDING_PRODUCT_UNKNOWN`).
 - **Endpoint paths and field names are transcribed** from DigitalOcean's
   published API reference, not replayed against the running service. A field
   DigitalOcean has since renamed would fail at deploy time, not here.
@@ -95,15 +97,16 @@ deployment, set the marker to the value the refusal names.
 
 | Product | Proof |
 | --- | --- |
+| VPC networks | `hobo-owner:<owner>` at the start of the description |
 | Managed databases, Droplets, Block Storage volumes, DOKS clusters | `hobo-owner:<owner>` tag |
 | App Platform services and static sites | `HOBO_OWNERSHIP_REF` in the app's `spec.envs` |
 | App Platform workers and jobs | `HOBO_OWNERSHIP_REF` in the component's own `envs` |
 | Functions | `hobo-owner` annotation |
-| Load Balancers | The id this deployment recorded, or the exact generated name `hobo-<owner mark>` |
+| Load Balancers, Cloud Firewalls | The id this deployment recorded, or the exact generated name `hobo-<owner mark>` |
 | Spaces | The recorded `<region>/<bucket>` id, or the exact generated name `hobo-<owner mark>` |
 
-A Load Balancer's `tag` selects its Droplets and Spaces documents no bucket tags, so
-neither can carry a marker. If the answer to their create is lost before the id is
+A Load Balancer's `tag` and a Cloud Firewall's `tags` select the Droplets they apply
+to, and Spaces documents no bucket tags, so none of the three can carry a marker. If the answer to their create is lost before the id is
 recorded, a retry with an authored name finds the resource and refuses it; check it
 and remove it by hand. Writing tags needs the `tag:create` scope on the token.
 
@@ -211,6 +214,9 @@ load-bearing.
 | `digitalocean.app-platform-service/v1`, `…-static-site/v1` | `GET/POST/PUT/DELETE /v2/apps` |
 | `digitalocean.managed-{postgres,mysql,mongodb,opensearch,valkey}/v1` | `GET/POST/DELETE /v2/databases`, `PUT /v2/databases/{id}/resize` |
 | `digitalocean.droplet/v1` | `GET/POST/DELETE /v2/droplets` |
+| `digitalocean.vpc/v1` | `GET/POST/DELETE /v2/vpcs` |
+| `digitalocean.firewall/v1` | `GET/POST/DELETE /v2/firewalls`, `GET/POST /v2/tags` |
+| `readDropletSizes`, `readDigitalOceanAccount`, `readTaggedDroplets` | `GET /v2/sizes`, `GET /v2/account`, `GET /v2/droplets` |
 | `digitalocean.load-balancer/v1` | `GET/POST/PUT/DELETE /v2/load_balancers` |
 | `digitalocean.block-storage/v1` | `GET/POST/DELETE /v2/volumes`, `POST …/actions` |
 | `digitalocean.kubernetes-cluster/v1` | `GET/POST/DELETE /v2/kubernetes/clusters` |
@@ -222,6 +228,26 @@ load-bearing.
 | `digitalocean.functions/v1` | `GET /v2/functions/namespaces/{id}` for the host and credential, then `GET|PUT|DELETE /api/v1/namespaces/{ns}/actions/{name}` on `faas-*.doserverless.co` |
 
 `DIGITALOCEAN_UNRESOLVED_PRODUCT_IDS` is empty.
+
+## A server's network, firewall and price
+
+`DIGITALOCEAN_NETWORK_PRODUCT_IDS` names two resolvers that no Yard slot offers:
+
+- `digitalocean.vpc/v1` takes `region` and an optional `ipRange`. DigitalOcean
+  makes the first network in a region that region's default and refuses to delete
+  a default network, so the outputs carry `regionDefault`.
+- `digitalocean.firewall/v1` takes a `targetTag`, a list of `outbound` rules and
+  an optional list of `inbound` rules. With no `inbound` rule, nothing may
+  connect in. It attaches by tag, so create it before the server that carries the
+  tag. Rules that differ from the request are reported, never rewritten.
+
+`readDropletSizes` returns each size's capacity, regions and price from
+DigitalOcean's own answer, in millionths of a dollar rounded up. A size
+without a usable price, capacity or region list is left out, so it cannot be
+quoted. `readDigitalOceanAccount` returns the account
+and team ids, the account status and the Droplet limit. `readTaggedDroplets`
+lists every Droplet that carries a tag, so a caller can find two servers that
+share a name.
 
 ## Host forms for self-hosted data stores
 
@@ -254,7 +280,8 @@ selection sees the edge.
 - `contracts/provider-digitalocean-api.pact.json` — hand-authored consumer
   expectations for the DigitalOcean API v2 calls the resolvers make on
   `/v2/databases`, `/v2/droplets`, `/v2/load_balancers`, `/v2/apps`,
-  `/v2/volumes` and `/v2/kubernetes/clusters`, written from the
+  `/v2/volumes`, `/v2/kubernetes/clusters`, `/v2/vpcs`, `/v2/firewalls`,
+  `/v2/tags`, `/v2/sizes` and `/v2/account`, written from the
   [DigitalOcean API reference](https://docs.digitalocean.com/reference/api/digitalocean/)
   and its [OpenAPI specification](https://github.com/digitalocean/openapi).
 - `contracts/provider-digitalocean-functions.pact.json` — hand-authored

@@ -71,6 +71,7 @@ const SELECTING: typeof EMPTY = [
 	["packages/app", "vitest run contracts/consumer"],
 	["packages/app", "vitest run --config vitest.strict.config.ts"],
 	["packages/app", "node --test 'test/*.test.ts'"],
+	["packages/app", "node --test ./test/app.test.ts"],
 	[
 		"packages/app",
 		"node node_modules/x/cucumber.js --config features/cucumber.yaml",

@@ -39,10 +39,12 @@ import {
 	DEFAULT_MAX_LIST_PAGES,
 	DIGITALOCEAN_BLOCK_STORAGE_PRODUCT_ID,
 	DIGITALOCEAN_DROPLET_PRODUCT_ID,
+	DIGITALOCEAN_FIREWALL_PRODUCT_ID,
 	DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 	DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID,
 	DIGITALOCEAN_SPACES_PRODUCT_ID,
+	DIGITALOCEAN_VPC_PRODUCT_ID,
 	type DigitalOceanResolverOptions,
 	digitaloceanResolverRegistry,
 	redactDigitalOceanText,
@@ -148,6 +150,8 @@ const COLLECTION_NOUNS: ReadonlyMap<string, string> = new Map([
 	["load_balancers", "load balancers"],
 	["volumes", "volumes"],
 	["kubernetes_clusters", "kubernetes clusters"],
+	["vpcs", "vpcs"],
+	["firewalls", "firewalls"],
 ]);
 
 function collectionNoun(listKey: string): string {
@@ -785,6 +789,7 @@ describe("outputs from a sparse record", () => {
 			name: "thing",
 			ready: false,
 			operationConfirmed: false,
+			tags: [`hobo-owner:${OWNER}`],
 		});
 	});
 
@@ -956,7 +961,13 @@ describe("drift is reported, not fixed", () => {
 });
 
 describe("delete races", () => {
-	const LOAD_BALANCER_ID = "6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c";
+	const RECORDED_IDS: ReadonlyMap<string, string> = new Map([
+		[
+			DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
+			"6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c",
+		],
+		[DIGITALOCEAN_FIREWALL_PRODUCT_ID, "bb4b2611-3d72-467b-8602-280330ecd65c"],
+	]);
 
 	it.each([
 		["droplet", DIGITALOCEAN_DROPLET_PRODUCT_ID, "droplets"],
@@ -968,19 +979,20 @@ describe("delete races", () => {
 			DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 			"kubernetes_clusters",
 		],
+		["network", DIGITALOCEAN_VPC_PRODUCT_ID, "vpcs"],
+		["firewall", DIGITALOCEAN_FIREWALL_PRODUCT_ID, "firewalls"],
 	])(
 		"treats a 404 on the %s delete as already gone",
 		async (_label, productId, listKey) => {
 			// Two reconciles racing is normal. The second finds the resource in the
 			// list, deletes it, and gets a 404 — which is the goal state, not a
 			// failure to retry or escalate.
+			const physicalId = RECORDED_IDS.get(productId);
 			await expect(
 				resolverFor(productId).delete(
 					request({
 						productId,
-						...(productId === DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID && {
-							physicalId: LOAD_BALANCER_ID,
-						}),
+						...(physicalId !== undefined && { physicalId }),
 					}),
 					pact(
 						`${collectionNoun(listKey)} hold thing as it is deleted elsewhere`,

@@ -4021,6 +4021,14 @@
 						"id": 17,
 						"name": "api",
 						"status": "active",
+						"memory": 1024,
+						"vcpus": 1,
+						"disk": 25,
+						"image": {
+							"id": 7555620,
+							"slug": "ubuntu-24-04-x64"
+						},
+						"vpc_uuid": "5a4981aa-9653-4bd1-bef5-d6bff52042e4",
 						"size_slug": "s-1vcpu-1gb",
 						"region": {
 							"slug": "nyc3",
@@ -8007,6 +8015,788 @@
 					"id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 				}
 			}
+		},
+		{
+			"description": "vpcs absent: list vpcs, none exist",
+			"request": {
+				"method": "GET",
+				"path": "/v2/vpcs?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"vpcs": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "vpcs absent: create the net-1 vpc",
+			"request": {
+				"method": "POST",
+				"path": "/v2/vpcs",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "net-1",
+					"region": "nyc3",
+					"ip_range": "10.10.10.0/24",
+					"description": "hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"vpc": {
+						"id": "5a4981aa-9653-4bd1-bef5-d6bff52042e4",
+						"urn": "do:vpc:5a4981aa-9653-4bd1-bef5-d6bff52042e4",
+						"name": "net-1",
+						"region": "nyc3",
+						"ip_range": "10.10.10.0/24",
+						"description": "hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"default": false,
+						"created_at": "2020-03-13T19:20:47.442049222Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "vpcs absent: list vpcs after the net-1 create",
+			"request": {
+				"method": "GET",
+				"path": "/v2/vpcs?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"vpcs": [
+						{
+							"id": "5a4981aa-9653-4bd1-bef5-d6bff52042e4",
+							"urn": "do:vpc:5a4981aa-9653-4bd1-bef5-d6bff52042e4",
+							"name": "net-1",
+							"region": "nyc3",
+							"ip_range": "10.10.10.0/24",
+							"description": "hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+							"default": false,
+							"created_at": "2020-03-13T19:20:47.442049222Z"
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "vpcs hold net-1 as the default of sfo3: list vpcs",
+			"request": {
+				"method": "GET",
+				"path": "/v2/vpcs?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"vpcs": [
+						{
+							"id": "5a4981aa-9653-4bd1-bef5-d6bff52042e4",
+							"urn": "do:vpc:5a4981aa-9653-4bd1-bef5-d6bff52042e4",
+							"name": "net-1",
+							"region": "sfo3",
+							"ip_range": "10.10.10.0/24",
+							"description": "hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+							"default": true,
+							"created_at": "2020-03-13T19:20:47.442049222Z"
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "vpcs hold thing as it is deleted elsewhere: list vpcs",
+			"request": {
+				"method": "GET",
+				"path": "/v2/vpcs?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"vpcs": [
+						{
+							"id": "5a4981aa-9653-4bd1-bef5-d6bff52042e4",
+							"urn": "do:vpc:5a4981aa-9653-4bd1-bef5-d6bff52042e4",
+							"name": "thing",
+							"region": "nyc3",
+							"ip_range": "10.10.10.0/24",
+							"description": "hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+							"default": false,
+							"created_at": "2020-03-13T19:20:47.442049222Z"
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "vpcs hold thing as it is deleted elsewhere: delete thing, already gone",
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/vpcs/5a4981aa-9653-4bd1-bef5-d6bff52042e4",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "not_found",
+					"message": "The resource you requested could not be found."
+				}
+			}
+		},
+		{
+			"description": "firewalls absent: list firewalls, none exist",
+			"request": {
+				"method": "GET",
+				"path": "/v2/firewalls?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"firewalls": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "firewalls absent: read the server tag",
+			"request": {
+				"method": "GET",
+				"path": "/v2/tags/hobo-server%3Aapi",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "not_found",
+					"message": "The resource you requested could not be found."
+				}
+			}
+		},
+		{
+			"description": "firewalls absent: create the server tag",
+			"request": {
+				"method": "POST",
+				"path": "/v2/tags",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-server:api"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"tag": {
+						"name": "hobo-server:api",
+						"resources": {
+							"count": 0,
+							"droplets": {
+								"count": 0
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "firewalls absent: create the fw-1 firewall",
+			"request": {
+				"method": "POST",
+				"path": "/v2/firewalls",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "fw-1",
+					"inbound_rules": [],
+					"outbound_rules": [
+						{
+							"protocol": "tcp",
+							"ports": "443",
+							"action": "allow",
+							"destinations": {
+								"addresses": [
+									"0.0.0.0/0",
+									"::/0"
+								]
+							}
+						}
+					],
+					"tags": [
+						"hobo-server:api"
+					]
+				}
+			},
+			"response": {
+				"status": 202,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"firewall": {
+						"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
+						"name": "fw-1",
+						"status": "waiting",
+						"created_at": "2017-05-23T21:24:00Z",
+						"pending_changes": [],
+						"inbound_rules": [],
+						"outbound_rules": [
+							{
+								"protocol": "tcp",
+								"ports": "443",
+								"action": "allow",
+								"destinations": {
+									"addresses": [
+										"0.0.0.0/0",
+										"::/0"
+									]
+								}
+							}
+						],
+						"droplet_ids": [],
+						"tags": [
+							"hobo-server:api"
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "firewalls absent, server tag present: list firewalls, none exist",
+			"request": {
+				"method": "GET",
+				"path": "/v2/firewalls?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"firewalls": [],
+					"links": {},
+					"meta": {
+						"total": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "firewalls absent, server tag present: read the server tag",
+			"request": {
+				"method": "GET",
+				"path": "/v2/tags/hobo-server%3Aapi",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"tag": {
+						"name": "hobo-server:api",
+						"resources": {
+							"count": 0,
+							"droplets": {
+								"count": 0
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "firewalls absent, server tag present: create the fw-1 firewall",
+			"request": {
+				"method": "POST",
+				"path": "/v2/firewalls",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "fw-1",
+					"inbound_rules": [],
+					"outbound_rules": [
+						{
+							"protocol": "tcp",
+							"ports": "443",
+							"action": "allow",
+							"destinations": {
+								"addresses": [
+									"0.0.0.0/0",
+									"::/0"
+								]
+							}
+						}
+					],
+					"tags": [
+						"hobo-server:api"
+					]
+				}
+			},
+			"response": {
+				"status": 202,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"firewall": {
+						"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
+						"name": "fw-1",
+						"status": "waiting",
+						"created_at": "2017-05-23T21:24:00Z",
+						"pending_changes": [],
+						"inbound_rules": [],
+						"outbound_rules": [
+							{
+								"protocol": "tcp",
+								"ports": "443",
+								"action": "allow",
+								"destinations": {
+									"addresses": [
+										"0.0.0.0/0",
+										"::/0"
+									]
+								}
+							}
+						],
+						"droplet_ids": [],
+						"tags": [
+							"hobo-server:api"
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "firewalls absent: list firewalls after the fw-1 create",
+			"request": {
+				"method": "GET",
+				"path": "/v2/firewalls?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"firewalls": [
+						{
+							"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
+							"name": "fw-1",
+							"status": "succeeded",
+							"created_at": "2017-05-23T21:24:00Z",
+							"pending_changes": [],
+							"inbound_rules": [],
+							"outbound_rules": [
+								{
+									"protocol": "tcp",
+									"ports": "443",
+									"action": "allow",
+									"destinations": {
+										"addresses": [
+											"::/0",
+											"0.0.0.0/0"
+										]
+									}
+								}
+							],
+							"droplet_ids": [],
+							"tags": [
+								"hobo-server:api"
+							]
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "firewalls absent: read fw-1 after its create",
+			"request": {
+				"method": "GET",
+				"path": "/v2/firewalls/bb4b2611-3d72-467b-8602-280330ecd65c",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"firewall": {
+						"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
+						"name": "fw-1",
+						"status": "succeeded",
+						"created_at": "2017-05-23T21:24:00Z",
+						"pending_changes": [],
+						"inbound_rules": [],
+						"outbound_rules": [
+							{
+								"protocol": "tcp",
+								"ports": "443",
+								"action": "allow",
+								"destinations": {
+									"addresses": [
+										"::/0",
+										"0.0.0.0/0"
+									]
+								}
+							}
+						],
+						"droplet_ids": [],
+						"tags": [
+							"hobo-server:api"
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "firewalls hold fw-1 opened to ssh and off the server tag: read fw-1",
+			"request": {
+				"method": "GET",
+				"path": "/v2/firewalls/bb4b2611-3d72-467b-8602-280330ecd65c",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"firewall": {
+						"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
+						"name": "fw-1",
+						"status": "succeeded",
+						"created_at": "2017-05-23T21:24:00Z",
+						"pending_changes": [],
+						"inbound_rules": [
+							{
+								"protocol": "tcp",
+								"ports": "22",
+								"action": "allow",
+								"sources": {
+									"addresses": [
+										"0.0.0.0/0"
+									]
+								}
+							}
+						],
+						"outbound_rules": [
+							{
+								"protocol": "tcp",
+								"ports": "443",
+								"action": "allow",
+								"destinations": {
+									"addresses": [
+										"0.0.0.0/0",
+										"::/0"
+									]
+								}
+							}
+						],
+						"droplet_ids": [],
+						"tags": []
+					}
+				}
+			}
+		},
+		{
+			"description": "firewalls hold thing as it is deleted elsewhere: read thing",
+			"request": {
+				"method": "GET",
+				"path": "/v2/firewalls/bb4b2611-3d72-467b-8602-280330ecd65c",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"firewall": {
+						"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
+						"name": "thing",
+						"status": "succeeded",
+						"created_at": "2017-05-23T21:24:00Z",
+						"pending_changes": [],
+						"inbound_rules": [],
+						"outbound_rules": [
+							{
+								"protocol": "tcp",
+								"ports": "443",
+								"action": "allow",
+								"destinations": {
+									"addresses": [
+										"0.0.0.0/0",
+										"::/0"
+									]
+								}
+							}
+						],
+						"droplet_ids": [],
+						"tags": [
+							"hobo-server:api"
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "firewalls hold thing as it is deleted elsewhere: delete thing, already gone",
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/firewalls/bb4b2611-3d72-467b-8602-280330ecd65c",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json",
+					"ratelimit-limit": "5000",
+					"ratelimit-remaining": "4816",
+					"ratelimit-reset": "1444931833"
+				},
+				"body": {
+					"id": "not_found",
+					"message": "The resource you requested could not be found."
+				}
+			}
+		},
+		{
+			"description": "sizes are listed: list sizes",
+			"request": {
+				"method": "GET",
+				"path": "/v2/sizes?page=1&per_page=200",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sizes": [
+						{
+							"slug": "s-1vcpu-1gb",
+							"memory": 1024,
+							"vcpus": 1,
+							"disk": 25,
+							"transfer": 1,
+							"price_monthly": 5,
+							"price_hourly": 0.00743999984115362,
+							"regions": [
+								"nyc3",
+								"ams3"
+							],
+							"available": true,
+							"description": "Basic"
+						},
+						{
+							"slug": "example-large",
+							"memory": 16384,
+							"vcpus": 4,
+							"disk": 200,
+							"transfer": 1,
+							"price_monthly": 84,
+							"price_hourly": 0.125,
+							"regions": [
+								"nyc3",
+								"ams3"
+							],
+							"available": false,
+							"description": "Basic"
+						}
+					],
+					"links": {},
+					"meta": {
+						"total": 2
+					}
+				}
+			}
+		},
+		{
+			"description": "the account is active: read the account",
+			"request": {
+				"method": "GET",
+				"path": "/v2/account",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"account": {
+						"droplet_limit": 25,
+						"floating_ip_limit": 5,
+						"email": "sammy@example.com",
+						"name": "Sammy the Shark",
+						"uuid": "b6fr89dbf6d9156cace5f3c78dc9851d957381ef",
+						"email_verified": true,
+						"status": "active",
+						"status_message": " ",
+						"team": {
+							"uuid": "5df3e3004a17e242b7c20ca6c9fc25b701a47ece",
+							"name": "My Team"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "network net-1 is empty: delete the network",
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/vpcs/5a4981aa-9653-4bd1-bef5-d6bff52042e4",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "firewall fw-1 exists: delete the firewall",
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/firewalls/bb4b2611-3d72-467b-8602-280330ecd65c",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 204
+			}
 		}
 	],
 	"metadata": {
@@ -8016,7 +8806,8 @@
 		"provenance": [
 			"DigitalOcean API v2 reference, Droplets, Databases, Load Balancers, Block Storage and Kubernetes list and delete operations: https://docs.digitalocean.com/reference/api/digitalocean/ (checked 2026-12-19)",
 			"DigitalOcean API v2 shared error responses and rate-limit headers: https://github.com/digitalocean/openapi/tree/main/specification/shared/responses (unauthorized.yml, too_many_requests.yml, server_error.yml, not_found.yml, unprocessable_entity.yml; checked 2026-12-19)",
-			"DigitalOcean API v2 pagination with page and per_page: https://docs.digitalocean.com/reference/api/digitalocean/#section/Introduction/Links-and-Pagination (checked 2026-12-19)"
+			"DigitalOcean API v2 pagination with page and per_page: https://docs.digitalocean.com/reference/api/digitalocean/#section/Introduction/Links-and-Pagination (checked 2026-12-19)",
+			"DigitalOcean API v2 reference, VPCs, Firewalls, Tags, Sizes and Account: https://docs.digitalocean.com/reference/api/reference/vpcs/, /firewalls/, /tags/, /sizes/ and /account/ (transcribed; no person has checked these pages yet)"
 		]
 	}
 }

@@ -15,6 +15,7 @@ import {
 	DIGITALOCEAN_APP_WORKER_PRODUCT_ID,
 	DIGITALOCEAN_BLOCK_STORAGE_PRODUCT_ID,
 	DIGITALOCEAN_DROPLET_PRODUCT_ID,
+	DIGITALOCEAN_FIREWALL_PRODUCT_ID,
 	DIGITALOCEAN_FUNCTIONS_PRODUCT_ID,
 	DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 	DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
@@ -24,6 +25,7 @@ import {
 	DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_VALKEY_PRODUCT_ID,
 	DIGITALOCEAN_SPACES_PRODUCT_ID,
+	DIGITALOCEAN_VPC_PRODUCT_ID,
 	digitaloceanResolverRegistry,
 } from "../src/index.js";
 import {
@@ -166,6 +168,25 @@ const PRODUCTS: ReadonlyMap<string, OwnedProduct> = new Map([
 			proof: "mark",
 			desired: { region: "nyc3", version: "1.33", size: "small" },
 			seed: named("kubernetes_clusters"),
+		},
+	],
+	[
+		DIGITALOCEAN_VPC_PRODUCT_ID,
+		{
+			proof: "mark",
+			desired: { region: "nyc3" },
+			seed: named("vpcs"),
+		},
+	],
+	[
+		DIGITALOCEAN_FIREWALL_PRODUCT_ID,
+		{
+			proof: "recorded-id",
+			desired: {
+				targetTag: "hobo-server:api",
+				outbound: [{ protocol: "tcp", ports: "443", addresses: ["::/0"] }],
+			},
+			seed: named("firewalls"),
 		},
 	],
 	[
