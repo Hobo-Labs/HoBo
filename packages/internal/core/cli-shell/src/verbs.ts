@@ -903,6 +903,7 @@ Example:
 Usage:
   hobo down [global flags] [--what-if]
             [--recovery <resource>=<evidence>]...
+  hobo down --delete [--what-if]
 
 Role: ${verb.role}
 ${statusLine}
@@ -917,8 +918,15 @@ it. Repeat --recovery for each one. <evidence> is one of:
 HoBo records the statement; it does not test the backup. Keep credentials and
 signed URLs out of it.
 
-Example:
+For a local container deployment, hobo down stops it and keeps its data.
+Use --delete to remove its containers, networks and the volumes HoBo created.
+HoBo lists what goes and what stays, and asks the owner to confirm in a
+terminal. Run it again to finish a deletion that was interrupted. Add --what-if
+to see the lists without deleting.
+
+Examples:
   hobo down --recovery orders=backup:snapshots/orders-0142
+  hobo down --delete --what-if
 `;
 	}
 

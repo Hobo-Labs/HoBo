@@ -277,6 +277,9 @@ cite an address whose request creates something, such as `https://upstash.com/st
 a date cannot move in code alone. It does not see runner prices, which are dated by `observedAt`, or a package
 with no record; the scheduled job catches both.
 
+When a runner price or its cited page changes, update its record in `provider_evidence.cue` in the next pull
+request: add the new page with the date you read it, and delete the record of a page nothing cites any more.
+
 Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
 that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a
 date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is. So does a page that could not be

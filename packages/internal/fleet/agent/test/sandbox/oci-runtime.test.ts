@@ -39,7 +39,7 @@ const GLOBAL = { "--root": "value" } satisfies OptionTable;
 const COMMANDS = new Map<string, OptionTable>([
 	["delete", { "--force": "switch" }],
 	["run", { "--detach": "switch", "--bundle": "value", "--pid-file": "value" }],
-	["exec", { "--process": "value" }],
+	["exec", { "--process": "value", "--internal-pid-file": "value" }],
 ]);
 
 function parseOptions(
@@ -84,6 +84,21 @@ function parseRuntimeArgv(argv: readonly string[]): Parsed {
 	};
 }
 
+const RUNNING = `#!${process.execPath}
+const { spawn } = require("node:child_process");
+const { readFileSync, writeFileSync } = require("node:fs");
+const [command, ...rest] = process.argv.slice(2).filter((word) => !word.startsWith("--root="));
+const value = (name) => rest.find((word) => word.startsWith(name + "="))?.slice(name.length + 1);
+if (command === "kill") {
+  process.kill(-Number(value("--pgid")), rest.at(-1));
+} else {
+  const [file, ...args] = JSON.parse(readFileSync(value("--process"), "utf8")).args;
+  const child = spawn(file, args, { detached: true, stdio: "inherit" });
+  writeFileSync(value("--internal-pid-file") ?? value("--pid-file"), String(child.pid));
+  child.on("exit", (code, signal) => process.exit(code ?? (signal === "SIGKILL" ? 137 : 143)));
+}
+`;
+
 const operand = fc
 	.oneof(
 		fc.string(),
@@ -115,7 +130,12 @@ describe("createOciCalls", () => {
 				operand,
 				operand,
 				async (stateRoot, id, processFile) => {
-					const calls = createOciCalls({ binary, stateRoot, globalFlags: [] });
+					const calls = createOciCalls({
+						binary,
+						flavor: "runsc",
+						stateRoot,
+						globalFlags: [],
+					});
 					const code = await calls.exec(id, processFile, {
 						signal: new AbortController().signal,
 						onOutput: () => undefined,
@@ -124,7 +144,10 @@ describe("createOciCalls", () => {
 					expect(received()).toEqual({
 						root: stateRoot,
 						command: "exec",
-						options: { "--process": processFile },
+						options: {
+							"--process": processFile,
+							"--internal-pid-file": `${processFile}.pid`,
+						},
 						id,
 					});
 					await calls.remove(id);
@@ -146,6 +169,7 @@ describe("createOciCalls", () => {
 				const bundle = mkdtempSync(join(directory, "bundle-"));
 				const calls = createOciCalls({
 					binary,
+					flavor: "runsc",
 					stateRoot: "state",
 					globalFlags: [],
 				});
@@ -164,4 +188,76 @@ describe("createOciCalls", () => {
 			{ numRuns: 15 },
 		);
 	});
+});
+
+describe.each(["runsc", "oci"] as const)("a running %s exec", (flavor) => {
+	let directory: string;
+	let output: string;
+	const groups = new Set<number>();
+	beforeAll(() => {
+		directory = mkdtempSync(join(tmpdir(), "hobo-oci-exec-test-"));
+		writeFileSync(join(directory, "runtime"), RUNNING);
+		chmodSync(join(directory, "runtime"), 0o755);
+	});
+	afterAll(() => {
+		for (const group of groups) {
+			if (group < 2) continue;
+			try {
+				process.kill(-group, "SIGKILL");
+			} catch {}
+		}
+		rmSync(directory, { recursive: true, force: true });
+	});
+
+	const exec = (script: string, stop?: AbortController): Promise<number> => {
+		output = "";
+		const processFile = join(directory, `exec-${flavor}.json`);
+		writeFileSync(
+			processFile,
+			JSON.stringify({ args: ["sh", "-c", `echo "group $$"; ${script}`] }),
+		);
+		return createOciCalls({
+			binary: join(directory, "runtime"),
+			flavor,
+			stateRoot: "state",
+			globalFlags: [],
+		}).exec("sandbox", processFile, {
+			signal: stop?.signal ?? new AbortController().signal,
+			onOutput(chunk) {
+				output += Buffer.from(chunk).toString("utf8");
+				const group = Number(/group (\d+)/u.exec(output)?.[1]);
+				if (group > 1) groups.add(group);
+				if (output.includes("ready")) stop?.abort();
+			},
+		});
+	};
+	const alive = (pid: number): boolean => {
+		try {
+			return process.kill(pid, 0);
+		} catch {
+			return false;
+		}
+	};
+
+	it("answers when its command ends, though a background process keeps the output open", async () => {
+		expect(await exec("sleep 60 & echo last; exit 3")).toBe(3);
+		expect(output).toContain("last");
+	}, 20_000);
+
+	it("stops its command and answers when aborted", async () => {
+		const code = await exec(
+			"echo ready; sleep 60 & wait",
+			new AbortController(),
+		);
+		expect(code).toBe(143);
+		expect(alive(Number(/group (\d+)/u.exec(output)?.[1]))).toBe(false);
+	}, 20_000);
+
+	it("kills a command that ignores the first signal", async () => {
+		const code = await exec(
+			"trap '' TERM; echo ready; while :; do sleep 1; done",
+			new AbortController(),
+		);
+		expect(code).toBe(137);
+	}, 20_000);
 });
