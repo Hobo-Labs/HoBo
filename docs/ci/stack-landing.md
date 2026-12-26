@@ -235,7 +235,7 @@ covers the merge queue; the property is the gate.
 `scripts/test/merge-group-head.test.ts` merges generated base and pull request
 changes, workspace-wide ones included, with git. Each group with an overlap must
 plan the same lanes as the same pull request freshly merged onto the queue
-base. Two negative controls drop the shared packages and the workspace-wide
+base, apart from lanes declared `"verdict": "outside"`. Two negative controls drop the shared packages and the workspace-wide
 inputs from the check, and both must fail.
 
 Run `node --test scripts/test/stale-base.test.ts scripts/test/merge-group-head.test.ts scripts/test/land-stacks.test.ts scripts/test/repo-scan.test.ts`

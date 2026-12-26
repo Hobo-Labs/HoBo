@@ -31,11 +31,6 @@ export type SecretStoreOffer = Message<"hobo.secret_store_claim.SecretStoreOffer
   preference: number;
 
   /**
-   * How the owner takes it: "auth-md-claim" (the store's own auth.md claim),
-   * "provider-claim-url" (the provider's claim page),
-   * "hobo-sealed-claim" (`hobo claim open` reveals a credential HoBo sealed),
-   * "owner-sign-in" (the owner signs in to an organization they already own).
-   *
    * @generated from field: string claim_mechanism = 3;
    */
   claimMechanism: string;
