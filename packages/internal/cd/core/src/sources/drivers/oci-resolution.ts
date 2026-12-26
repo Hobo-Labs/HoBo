@@ -43,6 +43,8 @@ const imageTypes = new Set([
 	"application/vnd.oci.image.layer.v1.tar+zstd",
 ]);
 const maxChunk = 4 * 1024 * 1024;
+const maxParallelLayers = 4;
+const layerBatchBytes = maxParallelLayers * maxChunk;
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 export type OciDescriptor = Readonly<{
@@ -450,18 +452,38 @@ export async function resolveOciSelection(
 		)
 			return invalid("config does not match authorized content");
 		let content = resolved.value;
-		for (const [position, layer] of layers.entries()) {
-			const output = await resolveDescriptor(
-				driver,
-				registry,
-				input,
-				bound,
-				ctx,
-				layer,
-				`oci.layer.${position}`,
+		for (let start = 0; start < layers.length; ) {
+			const batch: OciDescriptor[] = [];
+			let size = 0;
+			for (const layer of layers.slice(start, start + maxParallelLayers)) {
+				if (
+					batch.length &&
+					(size + layer.size > layerBatchBytes ||
+						batch.some((item) => item.digest === layer.digest))
+				)
+					break;
+				batch.push(layer);
+				size += layer.size;
+			}
+			const results = await Promise.allSettled(
+				batch.map((layer, index) =>
+					resolveDescriptor(
+						driver,
+						registry,
+						input,
+						bound,
+						ctx,
+						layer,
+						`oci.layer.${start + index}`,
+					),
+				),
 			);
-			if (!output.ok) return output;
-			if (selection.kind === "artifact") content = output.value;
+			for (const result of results) {
+				if (result.status === "rejected") throw result.reason;
+				if (!result.value.ok) return result.value;
+				if (selection.kind === "artifact") content = result.value.value;
+			}
+			start += batch.length;
 		}
 		if (
 			input.signal.aborted ||

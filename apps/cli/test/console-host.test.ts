@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLOUD_EVENTS } from "@hobo/control-plane";
+import type { JsonObject } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { chromium } from "playwright";
 import {
@@ -17,6 +18,7 @@ import {
 	onTestFinished,
 	vi,
 } from "vitest";
+import { openMarketplaceRegistry } from "./support/marketplace-registry.js";
 import { CLIENT_ID, openOidcIssuer } from "./support/oidc-issuer.js";
 
 const HOBO = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
@@ -24,6 +26,7 @@ const LIST = "/console/organizations";
 
 let directory: string;
 let origin: string;
+let writeConfig: (path: string, extra?: JsonObject) => Promise<void>;
 let configPath: string;
 let issuer: Awaited<ReturnType<typeof openOidcIssuer>>;
 let host: Awaited<ReturnType<typeof start>>;
@@ -74,6 +77,7 @@ async function start() {
 	await Promise.race([ready, failed]);
 	failed.catch(() => {});
 	return {
+		output: running.output,
 		async stop() {
 			running.child.kill("SIGTERM");
 			expect((await running.ended)[0]).toBe(0);
@@ -119,6 +123,15 @@ async function signIn(person: string) {
 	};
 }
 
+async function launch() {
+	const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+	const browser = await chromium.launch(
+		executablePath ? { executablePath } : {},
+	);
+	onTestFinished(() => browser.close());
+	return browser;
+}
+
 async function recordDeployment(
 	project: string,
 	id: string,
@@ -142,32 +155,33 @@ async function recordDeployment(
 
 beforeAll(async () => {
 	directory = await mkdtemp(join(tmpdir(), "hobo-console-host-"));
-	issuer = await openOidcIssuer(["ada", "bo", "cy", "mallory"]);
+	issuer = await openOidcIssuer(["ada", "bo", "cy", "mallory", "olive"]);
 	origin = `http://localhost:${await freePort()}`;
 	configPath = join(directory, "console.json");
 	const name = (person: string) => `${new URL(issuer.origin).host}/${person}`;
-	await writeFile(
-		configPath,
-		JSON.stringify({
-			v: 1,
-			origin,
-			signIn: [
-				{
-					name: "work",
-					kind: "oidc",
-					issuer: issuer.origin,
-					clientId: CLIENT_ID,
-				},
-			],
-			people: ["ada", "bo"].map((person) => ({
-				principal: name(person),
-				tenant: "acme",
-			})),
-			claims: [
-				{ issuer: issuer.origin, claim: "sub", equals: "cy", tenant: "globex" },
-			],
-		}),
-	);
+	const base = {
+		v: 1,
+		origin,
+		signIn: [
+			{
+				name: "work",
+				kind: "oidc",
+				issuer: issuer.origin,
+				clientId: CLIENT_ID,
+			},
+		],
+		people: ["ada", "bo", "olive"].map((person) => ({
+			principal: name(person),
+			tenant: person === "olive" ? "yard-operators" : "acme",
+		})),
+		operatorTenant: "yard-operators",
+		claims: [
+			{ issuer: issuer.origin, claim: "sub", equals: "cy", tenant: "globex" },
+		],
+	};
+	writeConfig = (path, extra = {}) =>
+		writeFile(path, JSON.stringify({ ...base, ...extra }));
+	await writeConfig(configPath);
 	const identity = { issuer: issuer.origin, tenant: "acme" };
 	await recordDeployment("shop", "user:ada", identity);
 	await recordDeployment("blog", "user:cy", identity);
@@ -291,11 +305,7 @@ describe("the hosted console in the built hobo command", () => {
 	}, 60_000);
 
 	it("serves both tenants by keyboard, wide and narrow", async () => {
-		const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
-		const browser = await chromium.launch(
-			executablePath ? { executablePath } : {},
-		);
-		onTestFinished(() => browser.close());
+		const browser = await launch();
 		const enter = async (person: string, width: number) => {
 			const context = await browser.newContext({
 				ignoreHTTPSErrors: true,
@@ -343,11 +353,7 @@ describe("the hosted console in the built hobo command", () => {
 	}, 60_000);
 
 	it("lets an owner hand over membership and take it back", async () => {
-		const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
-		const browser = await chromium.launch(
-			executablePath ? { executablePath } : {},
-		);
-		onTestFinished(() => browser.close());
+		const browser = await launch();
 		const enter = async (person: string, width: number) => {
 			const context = await browser.newContext({
 				ignoreHTTPSErrors: true,
@@ -442,11 +448,140 @@ describe("the hosted console in the built hobo command", () => {
 		expect((await viewer.visit(LIST)).status).toBe(200);
 	}, 60_000);
 
+	it("shows every tenant to an operator and hides the admin pages from an owner", async () => {
+		const admin = "/console/admin";
+		const acme = `${admin}/tenant?id=acme`;
+		const ada = await signIn("ada");
+		const organization = "Acme Quay";
+		const created = await ada.post(LIST, { name: organization });
+		expect(created.status).toBe(303);
+		for (const path of [admin, acme]) {
+			const refused = await ada.visit(path);
+			expect(refused.status).toBe(404);
+			expect(await refused.text()).not.toContain("globex");
+			const visitor = await fetch(new URL(path, origin), {
+				redirect: "manual",
+			});
+			expect(visitor.headers.get("location")).toMatch(/^\/console\/sign-in/u);
+		}
+		expect(await (await ada.visit(LIST)).text()).not.toContain(admin);
+
+		const browser = await launch();
+		for (const width of [1280, 320]) {
+			const context = await browser.newContext({
+				ignoreHTTPSErrors: true,
+				viewport: { width, height: 800 },
+			});
+			const page = await context.newPage();
+			await page.goto(`${origin}/console`);
+			await page.getByRole("link", { name: "Continue with work" }).click();
+			await page.getByRole("link", { name: "olive", exact: true }).click();
+			await page.locator(`a[href="${admin}"]`).first().focus();
+			await page.keyboard.press("Enter");
+			await page.waitForURL(`${origin}${admin}`);
+			const overview = await page.locator("main").textContent();
+			expect(overview).toContain("acme");
+			expect(overview).not.toContain("hobo-dev");
+			expect(overview).not.toContain(organization);
+			await page.locator(`main a[href="${acme}"]`).first().focus();
+			await page.keyboard.press("Enter");
+			await page.waitForURL(`${origin}${acme}`);
+			const tenant = await page.locator("main").textContent();
+			for (const project of ["shop", "blog", "wiki"])
+				expect(tenant).toContain(project);
+			expect(tenant).not.toContain(organization);
+			expect(
+				await page.evaluate(() => document.documentElement.scrollWidth),
+			).toBeLessThanOrEqual(width);
+			await context.close();
+		}
+	}, 60_000);
+
 	it("refuses a person no directory entry places in a tenant", async () => {
 		const { answer, visit } = await signIn("mallory");
 		expect(answer.status).toBe(403);
 		expect((await visit(LIST)).status).toBe(303);
 	});
+
+	it("shows the configured registry's entries and keeps a private one inside its organization", async () => {
+		const ada = await signIn("ada");
+		const created = await ada.post(LIST, { name: "Acme Tools" });
+		const organization = (created.headers.get("location") ?? "").slice(
+			`${LIST}/`.length,
+		);
+		const market = await openMarketplaceRegistry("acme", organization);
+		onTestFinished(() => {
+			market.close();
+		});
+		const trustPath = join(directory, "trust.json");
+		await writeFile(trustPath, JSON.stringify(market.trust));
+		await writeConfig(configPath, {
+			marketplace: { registry: market.registry, trust: "trust.json" },
+		});
+		await host.stop();
+		host = await start();
+
+		const read = async (person: string, path = "") => {
+			const { visit } = await signIn(person);
+			const answer = await visit(`/console/marketplace${path}`);
+			return { status: answer.status, text: await answer.text() };
+		};
+		const inside = "/inside/house-queue/1.0.0";
+		const own = await read("ada");
+		expect(own.text).toContain("Tool Makers");
+		expect(own.text).toContain("house-queue");
+		expect((await read("ada", inside)).status).toBe(200);
+		const colleague = await read("bo");
+		expect(colleague.text).toContain("kv-cache");
+		expect(colleague.text).not.toContain("house-queue");
+		expect((await read("bo", inside)).status).toBe(404);
+		const other = await read("cy");
+		expect(other.text).toContain("kv-cache");
+		expect(other.text).not.toContain("house-queue");
+		expect((await read("cy", inside)).status).toBe(404);
+		expect((await read("cy", "/tools/kv-cache/1.0.0")).text).toContain(
+			"Preview only",
+		);
+		const tampered = await read("cy", "/tools/tampered/1.0.0");
+		expect(tampered.text).toContain("Refused");
+		expect(tampered.text).not.toContain("Original text");
+
+		market.state.answer = "\u001b[2J\nforged line";
+		expect((await read("cy")).status).toBe(503);
+		expect(host.output()).toContain("forged");
+		expect(host.output()).not.toContain("\u001b[2J");
+		expect(host.output()).not.toContain("\nforged");
+
+		market.state.online = false;
+		expect((await read("cy")).status).toBe(503);
+		expect(host.output()).toContain("the registry answered HTTP 503");
+
+		const [publisher] = market.trust.publishers;
+		for (const [trust, reason] of [
+			[{ publishers: "everyone" }, "does not have the expected fields"],
+			[
+				{ ...market.trust, publishers: [publisher, publisher] },
+				"names two publishers with one id",
+			],
+		] as const) {
+			await writeFile(trustPath, JSON.stringify(trust));
+			const refused = await run("--once");
+			expect((await refused.ended)[0]).not.toBe(0);
+			expect(refused.output()).toContain(reason);
+		}
+
+		const held = configPath;
+		configPath = join(directory, "bad-registry.json");
+		for (const registry of ["http://localhost:99999", "http://localhost:80"]) {
+			await writeConfig(configPath, {
+				marketplace: { registry, trust: "trust.json" },
+			});
+			const unaddressed = await run("--once");
+			expect((await unaddressed.ended)[0]).not.toBe(0);
+			expect(unaddressed.output()).toContain("not a usable registry address");
+		}
+		configPath = held;
+	}, 90_000);
 
 	it("does not start with a client secret written into the file", async () => {
 		const held = configPath;

@@ -21,6 +21,7 @@ export const BUILD_REASON = Object.freeze({
 	proposalOnly: "build-proposal-only",
 	conflict: "build-journal-conflict",
 	journalUnreadable: "build-journal-unreadable",
+	releaseUntrusted: "build-release-untrusted",
 } as const);
 
 export type BuildReasonCode = (typeof BUILD_REASON)[keyof typeof BUILD_REASON];

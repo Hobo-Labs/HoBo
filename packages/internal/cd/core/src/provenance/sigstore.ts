@@ -1,5 +1,13 @@
-import type { KeyObject } from "node:crypto";
-import { createRequire } from "node:module";
+import { bundleFromJSON } from "@sigstore/bundle";
+import { TrustedRoot } from "@sigstore/protobuf-specs";
+import tufSeeds from "@sigstore/tuf/seeds.json" with { type: "json" };
+import {
+	type SignedEntity,
+	type Signer,
+	toSignedEntity,
+	toTrustMaterial,
+	Verifier,
+} from "@sigstore/verify";
 import {
 	errorCodeOf,
 	isJsonObject,
@@ -9,74 +17,8 @@ import {
 	parseJsonText,
 } from "../artifacts/json.js";
 
-type TrustedRootMessage = Readonly<{ readonly __sigstore: "TrustedRoot" }>;
-type TrustMaterial = Readonly<{ readonly __sigstore: "TrustMaterial" }>;
-type ParsedBundle = Readonly<{ readonly __sigstore: "Bundle" }>;
-type SignedEntity = Readonly<{ readonly __sigstore: "SignedEntity" }>;
-
-type CertificateIdentity = Readonly<{
-	subjectAlternativeName?: string;
-	extensions?: Readonly<{ issuer?: string }>;
-}>;
-
-type VerificationPolicy = Readonly<{
-	subjectAlternativeName?: string;
-	extensions?: Readonly<{ issuer?: string }>;
-}>;
-
-type VerifierOptions = Readonly<{
-	ctlogThreshold: number;
-	tlogThreshold: number;
-}>;
-
-type Signer = Readonly<{ key: KeyObject; identity?: CertificateIdentity }>;
-
-interface SigstoreVerifier {
-	verify(entity: SignedEntity, policy?: VerificationPolicy): Signer;
-}
-
-interface VerifyModule {
-	Verifier: new (
-		trust: TrustMaterial,
-		options: VerifierOptions,
-	) => SigstoreVerifier;
-	toTrustMaterial(root: TrustedRootMessage): TrustMaterial;
-	toSignedEntity(bundle: ParsedBundle, artifact?: Buffer): SignedEntity;
-}
-
-interface BundleModule {
-	bundleFromJSON(json: JsonObject): ParsedBundle;
-}
-
-interface SpecsModule {
-	TrustedRoot: Readonly<{ fromJSON(json: JsonObject): TrustedRootMessage }>;
-}
-
-type SigstoreModules = Readonly<{
-	verify: VerifyModule;
-	bundle: BundleModule;
-	specs: SpecsModule;
-	seeds: JsonValue;
-}>;
-
-let loaded: SigstoreModules | undefined;
-
-function sigstoreModules(): SigstoreModules {
-	if (loaded !== undefined) return loaded;
-	const local = createRequire(import.meta.url);
-	const fromSigstore = createRequire(local.resolve("sigstore"));
-	const verify: VerifyModule = fromSigstore("@sigstore/verify");
-	const bundle: BundleModule = fromSigstore("@sigstore/bundle");
-	const specs: SpecsModule = fromSigstore("@sigstore/protobuf-specs");
-	const seeds: JsonValue = createRequire(fromSigstore.resolve("@sigstore/tuf"))(
-		"../seeds.json",
-	);
-	loaded = { verify, bundle, specs, seeds };
-	return loaded;
-}
-
 export function publicGoodSeedRoot(): JsonObject {
-	const { seeds } = sigstoreModules();
+	const seeds: JsonValue = tufSeeds;
 	const seed = isJsonObject(seeds)
 		? seeds["https://tuf-repo-cdn.sigstore.dev"]
 		: undefined;
@@ -94,18 +36,15 @@ export function publicGoodSeedRoot(): JsonObject {
 	return parsed;
 }
 
-export type SigstoreTrust = Readonly<{ verifier: SigstoreVerifier }>;
+export type SigstoreTrust = Readonly<{ verifier: Verifier }>;
 
 export function sigstoreTrust(
 	trustedRoot: JsonObject,
-	thresholds: VerifierOptions,
+	thresholds: Readonly<{ ctlogThreshold: number; tlogThreshold: number }>,
 ): SigstoreTrust {
-	const { verify, specs } = sigstoreModules();
-	const material = verify.toTrustMaterial(
-		specs.TrustedRoot.fromJSON(trustedRoot),
-	);
+	const material = toTrustMaterial(TrustedRoot.fromJSON(trustedRoot));
 	return {
-		verifier: new verify.Verifier(material, {
+		verifier: new Verifier(material, {
 			ctlogThreshold: thresholds.ctlogThreshold,
 			tlogThreshold: thresholds.tlogThreshold,
 		}),
@@ -127,10 +66,9 @@ type Entity =
 	| Readonly<{ ok: false; result: SigstoreResult }>;
 
 function signedEntity(bundle: JsonObject, statement: Uint8Array): Entity {
-	const { verify, bundle: bundles } = sigstoreModules();
-	let parsed: ParsedBundle;
+	let parsed: ReturnType<typeof bundleFromJSON>;
 	try {
-		parsed = bundles.bundleFromJSON(bundle);
+		parsed = bundleFromJSON(bundle);
 	} catch (error) {
 		return {
 			ok: false,
@@ -142,7 +80,7 @@ function signedEntity(bundle: JsonObject, statement: Uint8Array): Entity {
 		if (!isJsonObject(envelope))
 			return {
 				ok: true,
-				entity: verify.toSignedEntity(parsed, Buffer.from(statement)),
+				entity: toSignedEntity(parsed, Buffer.from(statement)),
 			};
 		if (envelope.payloadType !== IN_TOTO_PAYLOAD_TYPE)
 			return {
@@ -165,7 +103,7 @@ function signedEntity(bundle: JsonObject, statement: Uint8Array): Entity {
 					detail: "the DSSE payload is not the statement",
 				},
 			};
-		return { ok: true, entity: verify.toSignedEntity(parsed) };
+		return { ok: true, entity: toSignedEntity(parsed) };
 	} catch (error) {
 		return {
 			ok: false,

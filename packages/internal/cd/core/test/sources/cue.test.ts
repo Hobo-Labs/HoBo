@@ -192,8 +192,7 @@ describe("sources.cue", () => {
 			vets(
 				"#SourceBuildSource",
 				withSub({
-					kind: "SUBSCRIPTION_KIND_HTTP_INDEX",
-					artifactKind: "ARTIFACT_KIND_STATIC_ASSETS",
+					kind: "SUBSCRIPTION_KIND_GIT_REPOSITORY",
 				}),
 			),
 		).toBe(false);

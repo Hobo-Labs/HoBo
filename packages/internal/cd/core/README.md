@@ -21,6 +21,13 @@ the digest from its manifest. The next discovery checks the tags again.
 Newest-build selection reads each candidate's creation annotation before
 ranking it.
 
+After publisher and platform verification, image pulls resolve up to four
+distinct layers together, with at most 16 MiB of declared content per
+parallel group. Larger layers run alone. Each layer retains its own
+authorization, range recovery and digest checks. A failed group stops
+the pull before the next group or a receipt. Verified layers can be reused
+on a retry. The receipt follows manifest order.
+
 ## Organization catalogs
 
 Pass `catalogs` from `openCatalogAuthority({ store })` in `CdHostInputs.planning`, with the store that holds the organizations. The Bindle name of the build is the project ID. A promotion that needs a provider the organization does not allow ends with `planning-plan-rejected` and the owner's reason. A rollback that would add a resource to such a provider, or move one there, is refused with `planning-provider-refused`. A resource that stays where it is does not block a rollback.

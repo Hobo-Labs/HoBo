@@ -56,11 +56,9 @@ The example records the running deployment in a topology inventory. `selfHostTop
   constraint refuses). The full `up`/`down` write lifecycle therefore runs on
   one control-plane instance; widening restart-append needs a clock seam the
   composition root does not expose yet.
-- **Compute-only bindle.** A kv-backed incident log would be the natural next
-  resource, but data resources compiled through the TS-source loader lower to
-  the generic `hobo:data` port, which no provider in the default registry
-  advertises — `hobo plan` would reject it. The api + web components lower to
-  the `compute` port and plan green.
+- **Compute-only bindle.** The Bindle declares an API and a web app, and the API
+  keeps incidents in memory. A `kv` resource would also plan and deploy on this
+  Yard, as a simulation.
 
 ## Run it
 
