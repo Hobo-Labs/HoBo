@@ -369,6 +369,7 @@ export function createInfisicalAdmin(options: {
 
 	async function proveOrganizationIdentity(
 		identityId: string,
+		expectedName?: string,
 	): Promise<OwnedIdentity> {
 		const operation = "find identity";
 		input(operation, ID.test(identityId));
@@ -385,7 +386,12 @@ export function createInfisicalAdmin(options: {
 				ignoreUnknownFields: true,
 			}),
 		).identity;
-		if (membership?.identity?.id !== identityId)
+		if (
+			membership?.identity?.id !== identityId ||
+			(expectedName !== undefined &&
+				(membership.identity.name !== expectedName ||
+					membership.identity.projectId !== ""))
+		)
 			throw new InfisicalError(operation, "invalid-response");
 		return requireMarkedIdentity(membership.identity, membership.metadata);
 	}
@@ -533,11 +539,18 @@ export function createInfisicalAdmin(options: {
 				(membership) => membership.identity?.name === name,
 			);
 			if (named.length === 0) return undefined;
-			const identityId = named.length === 1 ? named[0]?.identityId : undefined;
-			if (identityId === undefined || !ID.test(identityId))
+			const member = named.length === 1 ? named[0] : undefined;
+			if (
+				!member?.identity ||
+				member.identity.id !== member.identityId ||
+				!ID.test(member.identityId)
+			)
 				throw new InfisicalError(operation, "invalid-response");
-			if (!named[0]?.identity?.projectId)
-				return proveOrganizationIdentity(identityId);
+			const { identityId } = member;
+			if (!member.identity.projectId)
+				return proveOrganizationIdentity(identityId, name);
+			if (member.identity.projectId !== projectId)
+				throw new InfisicalError(operation, "invalid-response");
 			const body = okBody(
 				operation,
 				await call(
@@ -551,12 +564,17 @@ export function createInfisicalAdmin(options: {
 					ignoreUnknownFields: true,
 				}),
 			);
-			if (identity?.id !== identityId)
+			if (
+				identity?.id !== identityId ||
+				identity.name !== name ||
+				identity.projectId !== projectId
+			)
 				throw new InfisicalError(operation, "invalid-response");
 			return requireMarkedIdentity(identity, identity.metadata);
 		},
 
-		proveOrganizationIdentity,
+		proveOrganizationIdentity: (identityId) =>
+			proveOrganizationIdentity(identityId),
 
 		async oidcAuthAttached(identityId) {
 			const operation = "read OIDC auth";
