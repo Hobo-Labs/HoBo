@@ -51,8 +51,9 @@ export async function loadOfferProposal(input: {
 	readonly recipeId: string;
 	readonly projectDir: string;
 	readonly home: string;
+	readonly evidenceAtMs: number;
 }): Promise<OfferProposal | Extract<OfferCompilation, { ok: false }>> {
-	const { runtime, recipeId, projectDir, home } = input;
+	const { runtime, recipeId, projectDir, home, evidenceAtMs } = input;
 	let recipe: SolutionRecipe;
 	try {
 		const terms = requireRecipeTerms(
@@ -61,6 +62,7 @@ export async function loadOfferProposal(input: {
 		);
 		const unavailableReasons = recipeUnavailableReasons(
 			terms,
+			evidenceAtMs,
 			await driverCatalogOf(runtime),
 		);
 		if (unavailableReasons.length > 0)

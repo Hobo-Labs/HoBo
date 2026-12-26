@@ -129,7 +129,7 @@ apps/agent-plugin/.agent-plugin-build.lock
 apps/agent-plugin/.agent-plugin-nonpublishing.json
 # Claude Desktop extensions (pnpm run desktop-extension:build).
 apps/desktop-extension/dist/
-# fleet:verify run report (CI uploads it as an artifact)
+# fleet:verify run report
 /fleet-verification.json
 **/deploy/secret-store.binding.json
 

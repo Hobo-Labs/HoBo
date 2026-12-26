@@ -266,6 +266,16 @@ async function controlRequest(
 		: changed;
 }
 
+export async function unappliedSecrets(
+	projectDir: string,
+	localContainerSecrets: Record<string, string>,
+): Promise<string[]> {
+	const receipt = await readLocalDeployment(projectDir);
+	return receipt
+		? controlRequest(receipt, { replacing: true, localContainerSecrets })
+		: [];
+}
+
 export async function recordLocalDeployment(
 	receipt: LocalDeploymentReceipt,
 	event: "deployment.LocalStarted" | "deployment.LocalStopped",

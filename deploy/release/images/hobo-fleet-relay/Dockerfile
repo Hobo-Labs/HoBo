@@ -3,7 +3,7 @@
 # release the pinned @number0/iroh binding is built against. Release staging
 # (scripts/release/push-release-service-image.mts) downloads it from the iroh
 # release and checks it against pinned SHA-256 values (the same pins as
-# .github/workflows/fleet-integration.yml), so the build context holds only the
+# scripts/ci/lanes/fleet-integration.sh), so the build context holds only the
 # verified binary. Configuration is a mounted iroh-relay.toml
 # (deploy/fleet/relay/iroh-relay.toml). It needs no host OCI runtime.
 ARG HOBO_TOOLCHAIN_IMAGE=hobo-runtime:carrier
