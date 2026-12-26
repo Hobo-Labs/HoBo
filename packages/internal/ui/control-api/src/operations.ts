@@ -9,9 +9,10 @@ import {
 	currentInstallation,
 	installationCommand,
 } from "./installation.js";
+import { html } from "./markup.js";
 import { operationPage } from "./operations-page.js";
 import { signInCode, signInPage } from "./owner-session.js";
-import { html, type ProjectReader, projectOverview } from "./projects.js";
+import { type ProjectReader, projectOverview } from "./projects.js";
 
 type Argument =
 	| string
