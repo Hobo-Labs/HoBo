@@ -1,0 +1,56 @@
+{
+	"action": "publish",
+	"record": {
+		"schema": "hobo.deployment-release/v1",
+		"application": "nod",
+		"version": 1,
+		"switch": "off",
+		"images": [
+			"nod-server",
+			"nod-workspace",
+			"nod-browser"
+		],
+		"decision": {
+			"state": "pending",
+			"needs": "The owner's go, hold or restricted-pilot decision."
+		},
+		"legal": {
+			"state": "pending",
+			"needs": "A named reviewer's decision on Nod's license, terms and privacy."
+		},
+		"support": {
+			"state": "unavailable",
+			"needs": "A named person who answers owners, and until when."
+		},
+		"stage": {
+			"name": "closed",
+			"needs": "An accountable person for the internal stage."
+		},
+		"evidence": {
+			"firstUse": {
+				"state": "missing",
+				"needs": "A new owner's first chat on the hosted path."
+			},
+			"offline": {
+				"state": "missing",
+				"needs": "An answer from Nod on the hosted path while the owner's computer is off."
+			},
+			"costs": {
+				"state": "missing",
+				"needs": "A provider bill that matches the approved quote."
+			},
+			"backup": {
+				"state": "missing",
+				"needs": "A backup made on the hosted path."
+			},
+			"recovery": {
+				"state": "missing",
+				"needs": "That backup restored into an empty hosted install."
+			},
+			"cleanup": {
+				"state": "missing",
+				"needs": "A removed hosted install with nothing left running or billed."
+			}
+		}
+	}
+}

@@ -12,13 +12,6 @@ export function hasList(kind: string) {
 export function staticSite(kind: Workload) {
 	return isApp(kind) && kind !== "workerd";
 }
-export const appNames = {
-	hello: "Welcome page",
-	agent: "Packing assistant",
-	workerd: "Seat booking",
-	native: "Camp checklist",
-	nod: "Nod",
-} as const satisfies Record<App, string>;
 export const providers = ["cloudflare", "netlify", "vercel"] as const;
 export type Provider = (typeof providers)[number];
 type ProviderDetails = {
