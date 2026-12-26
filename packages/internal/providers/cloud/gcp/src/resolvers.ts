@@ -2344,7 +2344,6 @@ function validateRunSettings(
 			"location",
 			"cpu",
 			"memory",
-			"ownershipRef",
 			"artifactDigest",
 			"serviceAccount",
 			...(kind === "services" ? ["ingress", ...names] : names),

@@ -60,7 +60,6 @@ function request(name = "app", physicalId?: string) {
 			minInstances: 1,
 			maxInstances: 2,
 			concurrency: 10,
-			ownershipRef: owner,
 			artifactDigest: artifact,
 		},
 		credentialRef: "secret://hosting/google",
