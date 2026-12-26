@@ -35,6 +35,7 @@
 		"@hobo/app-build": "workspace:*",
 		"@hobo/data-cqrs": "workspace:*",
 		"@hobo/economics-broker": "workspace:*",
+		"@hobo/policy": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@tanstack/oracles": "0.0.1",
