@@ -39,10 +39,12 @@ import {
 	DEFAULT_MAX_LIST_PAGES,
 	DIGITALOCEAN_BLOCK_STORAGE_PRODUCT_ID,
 	DIGITALOCEAN_DROPLET_PRODUCT_ID,
+	DIGITALOCEAN_FIREWALL_PRODUCT_ID,
 	DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 	DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID,
 	DIGITALOCEAN_SPACES_PRODUCT_ID,
+	DIGITALOCEAN_VPC_PRODUCT_ID,
 	type DigitalOceanResolverOptions,
 	digitaloceanResolverRegistry,
 	redactDigitalOceanText,
@@ -140,6 +142,8 @@ const COLLECTION_NOUNS: ReadonlyMap<string, string> = new Map([
 	["load_balancers", "load balancers"],
 	["volumes", "volumes"],
 	["kubernetes_clusters", "kubernetes clusters"],
+	["vpcs", "vpcs"],
+	["firewalls", "firewalls"],
 ]);
 
 function collectionNoun(listKey: string): string {
@@ -951,6 +955,8 @@ describe("delete races", () => {
 			DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 			"kubernetes_clusters",
 		],
+		["network", DIGITALOCEAN_VPC_PRODUCT_ID, "vpcs"],
+		["firewall", DIGITALOCEAN_FIREWALL_PRODUCT_ID, "firewalls"],
 	])(
 		"treats a 404 on the %s delete as already gone",
 		async (_label, productId, listKey) => {

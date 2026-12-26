@@ -57,6 +57,8 @@ export const LOCAL_ONLY_COMMANDS = {
 		"names the agent evaluations of the CD, CI and CLI apps; each one also runs in its package's own test script",
 	"eval:hand-off-transcript":
 		"audits the one transcript its caller names, which CI does not have",
+	"fleet:verify":
+		"runs every fleet outcome, a ten-minute soak and the full repository gate among them; CI runs the suites of each outcome in their own lanes, and no lane runs the soak",
 	"generated:guard": LOCAL_GATE,
 	"lint:bench": "times the linters and refuses nothing",
 	"lint:code": "lint:all runs the same engine in CI",
