@@ -272,7 +272,13 @@ export async function ensureCdWorkloadIdentity(
 	const teamSlug = await (deps.teamSlug ?? vercelTeamSlug)(vercelToken, teamId);
 	const settings = await familySettings(store, "cd").read();
 	const kept = await store.port.access(CD_WORKLOAD_IDENTITY_ENTRY);
-	if (kept.status !== "ok" || !kept.material)
+	if (kept.status === "denied" && kept.code !== "secret-not-found")
+		throw new Error(
+			`Could not read ${CD_WORKLOAD_IDENTITY_ENTRY} from the owner store.`,
+		);
+	const savedIdentity =
+		kept.status === "ok" ? recordedIdentity(kept.material ?? "") : undefined;
+	if (savedIdentity === undefined)
 		await store.port.proveWritable?.([CD_WORKLOAD_IDENTITY_ENTRY]);
 	const projectId = await (deps.enableProjectOidc ?? enableVercelProjectOidc)(
 		vercelToken,
@@ -293,8 +299,8 @@ export async function ensureCdWorkloadIdentity(
 	});
 	let identityId: OwnedIdentity;
 	let outcome: PreparedStep["outcome"];
-	if (kept.status === "ok" && kept.material) {
-		identityId = recordedIdentity(kept.material);
+	if (savedIdentity !== undefined) {
+		identityId = savedIdentity;
 		await admin.updateOidcAuth(identityId, trust);
 		outcome = "unchanged";
 	} else {

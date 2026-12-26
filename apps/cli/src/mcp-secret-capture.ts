@@ -101,6 +101,7 @@ export function secretCaptureProjectDir(
 }
 
 type Session = {
+	readonly bindingId: symbol;
 	readonly clientId: string;
 	readonly runtime: InfisicalClient;
 	readonly deploy: InfisicalClient;
@@ -118,8 +119,9 @@ export function createInfisicalCaptureConnector(options: {
 }): SecretStoreConnector {
 	const now = options.now ?? Date.now;
 	let session: Session | undefined;
+	let authorizing = false;
 
-	async function binding(): Promise<
+	async function readBinding(): Promise<
 		{ binding: ParsedSecretStoreBinding } | { reason: string }
 	> {
 		try {
@@ -165,6 +167,31 @@ export function createInfisicalCaptureConnector(options: {
 		}
 	}
 
+	const ownerSession = () => options.bindingStore?.sessionId?.();
+	let selected:
+		| { owner: symbol | undefined; coordinates: string; id: symbol }
+		| undefined;
+	async function binding(): Promise<
+		{ binding: ParsedSecretStoreBinding; id: symbol } | { reason: string }
+	> {
+		const owner = ownerSession();
+		const found = await readBinding();
+		if ("reason" in found || ownerSession() !== owner) {
+			selected = undefined;
+			return "reason" in found
+				? found
+				: { reason: "The owner store session changed." };
+		}
+		const coordinates = JSON.stringify(found.binding);
+		if (selected?.coordinates !== coordinates || selected.owner !== owner)
+			selected = { owner, coordinates, id: Symbol() };
+		return { binding: found.binding, id: selected.id };
+	}
+
+	function current(id: symbol): boolean {
+		return selected?.id === id && selected.owner === ownerSession();
+	}
+
 	async function end(): Promise<"ended" | "none"> {
 		const held = session;
 		if (held === undefined) return "none";
@@ -196,17 +223,37 @@ export function createInfisicalCaptureConnector(options: {
 			return {
 				connected: true,
 				storeRef: OWNER_STORE_FOLDER_REF,
-				writable: session !== undefined && now() < session.expiresAtMs,
+				bindingId: found.id,
+				writable:
+					!authorizing &&
+					session?.bindingId === found.id &&
+					current(found.id) &&
+					now() < session.expiresAtMs,
 				writerSpec: WRITER_SECRET_NAME,
 			};
 		},
-		async authorizeWriter({ clientId, secret }) {
+		async authorizeWriter({ clientId, secret, bindingId }) {
 			const found = await binding();
-			if ("reason" in found)
+			if (
+				"reason" in found ||
+				(bindingId !== undefined && bindingId !== found.id) ||
+				!current(found.id)
+			)
 				throw new SecretStoreConnectorError("not-connected");
-			await end();
-			const store = found.binding;
+			if (authorizing) throw new SecretStoreConnectorError("unavailable");
+			authorizing = true;
 			try {
+				if (session !== undefined) {
+					await end();
+					const checked = await binding();
+					if (
+						"reason" in checked ||
+						checked.id !== found.id ||
+						!current(found.id)
+					)
+						throw new SecretStoreConnectorError("not-connected");
+				}
+				const store = found.binding;
 				const runtime = createInfisicalClient({
 					binding: parseInfisicalBinding({
 						siteUrl: store.endpoint,
@@ -236,20 +283,49 @@ export function createInfisicalCaptureConnector(options: {
 					}),
 				);
 				const until = Math.min(expiresAtMs, now() + WRITER_SESSION_MAX_MS);
-				session = { clientId, runtime, deploy, expiresAtMs: until };
+				session = {
+					clientId,
+					runtime,
+					deploy,
+					expiresAtMs: until,
+					bindingId: found.id,
+				};
+				const checked = await binding();
+				if (
+					"reason" in checked ||
+					checked.id !== found.id ||
+					!current(found.id) ||
+					session?.runtime !== runtime
+				) {
+					if (session?.runtime === runtime) await end();
+					throw new SecretStoreConnectorError("not-connected");
+				}
 				return {
 					ref: `hobo-writer-session://${clientId}`,
 					expiresAt: new Date(until).toISOString(),
 				};
 			} catch (error) {
+				if (error instanceof SecretStoreConnectorError) throw error;
 				throw new SecretStoreConnectorError(
 					error instanceof InfisicalError ? error.code : "unavailable",
 				);
+			} finally {
+				authorizing = false;
 			}
 		},
-		async store(target, secret) {
+		async store(target, secret, bindingId) {
 			const held = await live();
-			if (held === undefined)
+			const found = await binding();
+			if (
+				authorizing ||
+				held === undefined ||
+				held !== session ||
+				now() >= held.expiresAtMs ||
+				"reason" in found ||
+				held.bindingId !== found.id ||
+				(bindingId !== undefined && bindingId !== found.id) ||
+				!current(found.id)
+			)
 				throw new SecretStoreConnectorError("writer-session-ended");
 			const client = target === "deploy" ? held.deploy : held.runtime;
 			try {
