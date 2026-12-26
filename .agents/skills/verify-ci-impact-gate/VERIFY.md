@@ -95,8 +95,12 @@ skipped ancestor skips every such job below it, unless that job uses
 merge group and every pull request it is required for, and to pass exactly when
 every selected lane succeeded; groups that `validate` did not plan are
 deselected, not missing. A merge group reports even when it is cancelled.
-A plan with Docker lanes runs them in `validate-docker` on a GitHub-hosted
-runner, and the gate passes only when that job succeeded too. The gate is a
+`docker` in the model means that `validate` named Docker lanes it left out in
+its `docker-lanes` output. Those run in `validate-docker` on a GitHub-hosted
+runner, and the gate passes only when that job succeeded too. An unsplit pull
+request on a GitHub-hosted runner leaves none out: `validate` runs them itself.
+`scripts/test/local-pool-docker-jobs.test.ts` checks that each case runs them
+exactly once. The gate is a
 job on every ready pull request, including each layer of a stack, and on every
 merge group; nothing posts its result through the API.
 The mutation runner uses up to `FORMAL_MODEL_JOBS` workers per model

@@ -5,6 +5,7 @@ import { NoBindleError } from "@hobo/cli-shell";
 import { CodegenError, defaultCodegenLayout, runCodegen } from "@hobo/codegen";
 import { readInput } from "@hobo/core/input";
 import { checkPortNumber } from "@hobo/core/input-schemas";
+import { componentHostExecution, withExecution } from "../cloud/execution.js";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
 import {
@@ -108,7 +109,7 @@ async function generatedRuntimeError(
 export function createDevCommand(
 	deps: DevCommandDeps = {},
 ): CommandModule<"dev"> {
-	return {
+	const command: CommandModule<"dev"> = {
 		implemented: Boolean(
 			deps.serveProject ?? deps.runtime ?? deps.resolveRuntime,
 		),
@@ -266,4 +267,7 @@ export function createDevCommand(
 			};
 		},
 	};
+	return withExecution("dev", command, ({ data }) =>
+		componentHostExecution(String(data?.componentHost ?? "local")),
+	);
 }

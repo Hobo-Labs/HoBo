@@ -31,6 +31,10 @@ export class Markup {
 		return new Markup(String.raw({ raw: parts }, ...escaped));
 	}
 
+	static trusted(this: void, text: string): Markup {
+		return new Markup(text);
+	}
+
 	toString(): string {
 		return this.#text;
 	}
