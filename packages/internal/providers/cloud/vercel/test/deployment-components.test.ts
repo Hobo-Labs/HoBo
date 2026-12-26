@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type {
-	HttpTransport,
-	ResolveRequest,
-	TransportRequest,
+import {
+	type HttpTransport,
+	parseResolveRequest,
+	type ResolveRequest,
+	type TransportRequest,
 } from "@hobo/core";
+import { isJsonObject, parseJsonObject } from "@hobo/core/json";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
@@ -717,6 +719,39 @@ describe("Vercel deployment-owned component resolver", () => {
 		);
 		await r.reconcile(input, f.transport);
 		expect(f.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+	});
+	it("does not enable the schedule of a deployment another owner marked", async () => {
+		const f = fixture({ preview: true });
+		const marked: HttpTransport = async (call) => {
+			const response = await f.transport(call);
+			if (new URL(call.url).pathname !== "/v13/deployments/dpl_123")
+				return response;
+			const deployment = parseJsonObject(response.body);
+			const { meta } = deployment;
+			const answered = Object.fromEntries([
+				...Object.entries(deployment),
+				[
+					"meta",
+					Object.fromEntries([
+						...Object.entries(isJsonObject(meta) ? meta : {}),
+						["hoboOwner", "b2".repeat(20)],
+					]),
+				],
+			]);
+			return { ...response, body: JSON.stringify(answered) };
+		};
+		await expect(
+			f.resolver(VERCEL_SCHEDULE_PRODUCT_ID).reconcile(
+				parseResolveRequest({
+					...request(VERCEL_SCHEDULE_PRODUCT_ID, schedule, {
+						environment: "preview",
+					}),
+					owner: `sha256:${"a1".repeat(32)}`,
+				}),
+				marked,
+			),
+		).rejects.toMatchObject({ code: "RESOLVER_OWNERSHIP_UNPROVEN" });
+		expect(f.calls.every((call) => call.method === "GET")).toBe(true);
 	});
 	it("does not activate a branch whose current deployment is unverified", async () => {
 		const f = fixture({ preview: true, wrongTrack: true });

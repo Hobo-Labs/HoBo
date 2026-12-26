@@ -30,245 +30,6 @@
 	},
 	"interactions": [
 		{
-			"description": "production: read the project by name",
-			"request": {
-				"method": "GET",
-				"path": "/v9/projects/hobo-cd?teamId=team_owned",
-				"headers": {
-					"authorization": "Bearer tok-git-production",
-					"accept": "application/json"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"id": "prj_owned",
-					"name": "hobo-cd",
-					"accountId": "team_owned",
-					"framework": null,
-					"rootDirectory": "apps/cli",
-					"buildCommand": "pnpm build",
-					"installCommand": null,
-					"nodeVersion": "22.x",
-					"createdAt": 1767225600000,
-					"updatedAt": 1767225600000
-				}
-			}
-		},
-		{
-			"description": "production: list the project deployments before any exists",
-			"request": {
-				"method": "GET",
-				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
-				"headers": {
-					"authorization": "Bearer tok-git-production",
-					"accept": "application/json"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"deployments": [],
-					"pagination": {
-						"count": 0,
-						"next": null,
-						"prev": null
-					}
-				}
-			}
-		},
-		{
-			"description": "production: list the project deployments after the create",
-			"request": {
-				"method": "GET",
-				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
-				"headers": {
-					"authorization": "Bearer tok-git-production",
-					"accept": "application/json"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"deployments": [
-						{
-							"uid": "dpl_owned",
-							"name": "hobo-cd",
-							"url": "cd-immutable.vercel.app",
-							"projectId": "prj_owned",
-							"created": 1767225600000,
-							"state": "READY",
-							"readyState": "READY",
-							"type": "LAMBDAS",
-							"source": "git",
-							"target": "production",
-							"meta": {
-								"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83",
-								"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
-								"githubOrg": "Hobo-Labs",
-								"githubRepo": "HoBo"
-							}
-						}
-					],
-					"pagination": {
-						"count": 1,
-						"next": null,
-						"prev": null
-					}
-				}
-			}
-		},
-		{
-			"description": "production: create the Git deployment",
-			"request": {
-				"method": "POST",
-				"path": "/v13/deployments?teamId=team_owned",
-				"headers": {
-					"authorization": "Bearer tok-git-production",
-					"accept": "application/json",
-					"content-type": "application/json"
-				},
-				"body": {
-					"name": "hobo-cd",
-					"project": "prj_owned",
-					"projectSettings": {
-						"rootDirectory": "apps/cli",
-						"buildCommand": "pnpm build",
-						"framework": null,
-						"sourceFilesOutsideRootDirectory": true
-					},
-					"gitSource": {
-						"type": "github",
-						"org": "Hobo-Labs",
-						"repo": "HoBo",
-						"ref": "0123456789abcdef0123456789abcdef01234567",
-						"sha": "0123456789abcdef0123456789abcdef01234567"
-					},
-					"target": "production",
-					"autoAssignCustomDomains": false,
-					"meta": {
-						"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83"
-					}
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"id": "dpl_owned",
-					"name": "hobo-cd",
-					"url": "cd-immutable.vercel.app",
-					"projectId": "prj_owned",
-					"target": "production",
-					"readyState": "QUEUED",
-					"status": "QUEUED",
-					"createdAt": 1767225600000
-				}
-			}
-		},
-		{
-			"description": "production: read the deployment with Git repository info",
-			"request": {
-				"method": "GET",
-				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
-				"headers": {
-					"authorization": "Bearer tok-git-production",
-					"accept": "application/json"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"id": "dpl_owned",
-					"name": "hobo-cd",
-					"url": "cd-immutable.vercel.app",
-					"projectId": "prj_owned",
-					"team": {
-						"id": "team_owned",
-						"name": "HoBo Owned",
-						"slug": "hobo-owned"
-					},
-					"target": "production",
-					"readyState": "READY",
-					"status": "READY",
-					"createdAt": 1767225600000,
-					"ready": 1767225660000,
-					"source": "git",
-					"gitSource": {
-						"type": "github",
-						"org": "Hobo-Labs",
-						"repo": "HoBo",
-						"ref": "0123456789abcdef0123456789abcdef01234567",
-						"sha": "0123456789abcdef0123456789abcdef01234567"
-					},
-					"meta": {
-						"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83",
-						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
-						"githubOrg": "Hobo-Labs",
-						"githubRepo": "HoBo"
-					}
-				}
-			}
-		},
-		{
-			"description": "production: read the deployment after it is gone",
-			"request": {
-				"method": "GET",
-				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
-				"headers": {
-					"authorization": "Bearer tok-git-production",
-					"accept": "application/json"
-				}
-			},
-			"response": {
-				"status": 404,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"error": {
-						"code": "not_found",
-						"message": "The deployment could not be found."
-					}
-				}
-			}
-		},
-		{
-			"description": "production: delete the deployment",
-			"request": {
-				"method": "DELETE",
-				"path": "/v13/deployments/dpl_owned?teamId=team_owned",
-				"headers": {
-					"authorization": "Bearer tok-git-production",
-					"accept": "application/json"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"uid": "dpl_owned",
-					"state": "DELETED"
-				}
-			}
-		},
-		{
 			"description": "pinned project: read the project by name",
 			"request": {
 				"method": "GET",
@@ -898,7 +659,7 @@
 							"source": "git",
 							"target": null,
 							"meta": {
-								"hoboOperation": "sha256:a35a292d734c29f55e13cd28caf334219b7d1e1b70f8c3c6c6423471846d5a67",
+								"hoboOperation": "sha256:a2493b7b5cc18264ec154d0bcefe1dddd813e1eaec9b480320de664667461e1f",
 								"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
 								"githubOrg": "Hobo-Labs",
 								"githubRepo": "HoBo",
@@ -942,7 +703,7 @@
 					},
 					"autoAssignCustomDomains": false,
 					"meta": {
-						"hoboOperation": "sha256:a35a292d734c29f55e13cd28caf334219b7d1e1b70f8c3c6c6423471846d5a67"
+						"hoboOperation": "sha256:a2493b7b5cc18264ec154d0bcefe1dddd813e1eaec9b480320de664667461e1f"
 					}
 				}
 			},
@@ -1002,7 +763,7 @@
 						"sha": "0123456789abcdef0123456789abcdef01234567"
 					},
 					"meta": {
-						"hoboOperation": "sha256:a35a292d734c29f55e13cd28caf334219b7d1e1b70f8c3c6c6423471846d5a67",
+						"hoboOperation": "sha256:a2493b7b5cc18264ec154d0bcefe1dddd813e1eaec9b480320de664667461e1f",
 						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
 						"githubCommitRef": "hobo-preview",
 						"githubOrg": "Hobo-Labs",
@@ -1093,7 +854,7 @@
 					},
 					"autoAssignCustomDomains": false,
 					"meta": {
-						"hoboOperation": "sha256:a35a292d734c29f55e13cd28caf334219b7d1e1b70f8c3c6c6423471846d5a67"
+						"hoboOperation": "sha256:a2493b7b5cc18264ec154d0bcefe1dddd813e1eaec9b480320de664667461e1f"
 					}
 				}
 			},
@@ -1153,7 +914,7 @@
 						"sha": "0123456789abcdef0123456789abcdef01234567"
 					},
 					"meta": {
-						"hoboOperation": "sha256:a35a292d734c29f55e13cd28caf334219b7d1e1b70f8c3c6c6423471846d5a67",
+						"hoboOperation": "sha256:a2493b7b5cc18264ec154d0bcefe1dddd813e1eaec9b480320de664667461e1f",
 						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
 						"githubOrg": "Hobo-Labs",
 						"githubRepo": "HoBo"
@@ -1244,7 +1005,7 @@
 					"target": "production",
 					"autoAssignCustomDomains": false,
 					"meta": {
-						"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83"
+						"hoboOperation": "sha256:72eb0f77c02b6c3d2ad2d11d5bc8b26d874347c839773a6fd6010b4aeabeb369"
 					}
 				}
 			},
@@ -1304,7 +1065,7 @@
 						"sha": "0123456789abcdef0123456789abcdef01234567"
 					},
 					"meta": {
-						"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83",
+						"hoboOperation": "sha256:72eb0f77c02b6c3d2ad2d11d5bc8b26d874347c839773a6fd6010b4aeabeb369",
 						"githubCommitSha": "ffffffffffffffffffffffffffffffffffffffff",
 						"githubOrg": "Hobo-Labs",
 						"githubRepo": "HoBo"
@@ -1368,7 +1129,7 @@
 			"description": "new project: create the project",
 			"request": {
 				"method": "POST",
-				"path": "/v9/projects?teamId=team_owned",
+				"path": "/v11/projects?teamId=team_owned",
 				"headers": {
 					"authorization": "Bearer tok-git-new-project",
 					"accept": "application/json",
