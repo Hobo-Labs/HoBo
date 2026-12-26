@@ -24,6 +24,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createGunzip, createZstdDecompress } from "node:zlib";
 import { resolveInside } from "#hobo/core/contained-path";
@@ -44,6 +45,7 @@ const DEFAULT_PAYLOAD = "/opt/hobo-deps";
 const DEFAULT_BUDGET_MS = 7 * 60 * 1000;
 export const BLOB_STALL_MS = 45_000;
 export const BLOB_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 250;
 const MATERIALIZE_SHELL_HEADROOM_MS = 90_000;
 const MATERIALIZE_SHELL_MAX_SEC = 1_140;
 
@@ -990,7 +992,7 @@ async function registryToken(input: {
 	return bearer;
 }
 
-async function registryDocument(input: {
+type RegistryDocumentRequest = {
 	url: string;
 	bearer: string;
 	accept: string;
@@ -998,7 +1000,15 @@ async function registryDocument(input: {
 	signal: AbortSignal;
 	digest?: string;
 	size?: number;
-}): Promise<{ status: number; mediaType: string; body: Buffer }> {
+};
+
+function registryDocument(input: RegistryDocumentRequest) {
+	return retryTransfer(input.signal, () => registryDocumentOnce(input));
+}
+
+async function registryDocumentOnce(
+	input: RegistryDocumentRequest,
+): Promise<{ status: number; mediaType: string; body: Buffer }> {
 	const response = await input.fetchImpl(input.url, {
 		headers: {
 			Authorization: `Bearer ${input.bearer}`,
@@ -1032,6 +1042,25 @@ class BlobStall extends Error {
 	}
 }
 
+async function retryTransfer<T>(
+	signal: AbortSignal,
+	transfer: () => Promise<T>,
+): Promise<T> {
+	for (let attempt = 1; ; attempt += 1) {
+		try {
+			return await transfer();
+		} catch (error) {
+			if (
+				!(error instanceof BlobStall || error instanceof RegistryUnreachable) ||
+				attempt >= BLOB_ATTEMPTS ||
+				signal.aborted
+			)
+				throw error;
+			await delay(RETRY_DELAY_MS * attempt, undefined, { signal });
+		}
+	}
+}
+
 async function downloadBlob(input: {
 	url: string;
 	bearer: string;
@@ -1043,20 +1072,14 @@ async function downloadBlob(input: {
 	stallMs?: number | undefined;
 }): Promise<void> {
 	const stallMs = input.stallMs ?? BLOB_STALL_MS;
-	for (let attempt = 1; ; attempt += 1) {
+	await retryTransfer(input.signal, async () => {
 		try {
 			await downloadBlobOnce({ ...input, stallMs });
-			return;
 		} catch (error) {
 			rmSync(input.file, { force: true });
-			if (
-				!(error instanceof BlobStall) ||
-				attempt >= BLOB_ATTEMPTS ||
-				input.signal.aborted
-			)
-				throw error;
+			throw error;
 		}
-	}
+	});
 }
 
 async function downloadBlobOnce(input: {
@@ -1127,7 +1150,7 @@ async function downloadBlobBody(
 	let total = 0;
 	try {
 		for (;;) {
-			const next = await reader.read();
+			const next = await reportingUnreachable(() => reader.read());
 			touch();
 			if (next.done) break;
 			const bytes = next.value;
@@ -1203,14 +1226,16 @@ async function materializeBeforeDeadline(
 		reportingUnreachable(() => input.fetchImpl(url, init));
 	const { repositoryPath, tag } = splitImage(input.ref);
 	input.progress?.setStage("registry-token");
-	const bearer = await registryToken({
-		base: input.registryBase,
-		repositoryPath,
-		actor: input.actor,
-		token: input.token,
-		fetchImpl,
-		signal,
-	});
+	const bearer = await retryTransfer(signal, () =>
+		registryToken({
+			base: input.registryBase,
+			repositoryPath,
+			actor: input.actor,
+			token: input.token,
+			fetchImpl,
+			signal,
+		}),
+	);
 	const manifestUrl = `${input.registryBase.replace(/\/$/u, "")}/v2/${repositoryPath}/manifests/${tag}`;
 	input.progress?.setStage("registry-manifest");
 	const first = await registryDocument({

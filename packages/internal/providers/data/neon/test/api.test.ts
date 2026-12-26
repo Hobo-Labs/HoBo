@@ -17,8 +17,8 @@ describe("parseNeonDatabaseResponse", () => {
 
 	it("takes expiry from the provider timestamp rather than a local 72h timer", () => {
 		const parsed = parseNeonDatabaseResponse(recordedBody("created"));
-		expect(parsed.expiresAtIso).toBe("2026-12-28T12:00:00.000Z");
-		expect(parsed.expiresAtMs).toBe(Date.parse("2026-12-28T12:00:00.000Z"));
+		expect(parsed.expiresAtIso).toBe("2026-08-11T12:00:00.000Z");
+		expect(parsed.expiresAtMs).toBe(Date.parse("2026-08-11T12:00:00.000Z"));
 		expect(parsed.expiresAtMs).not.toBe(Date.now() + 72 * 60 * 60 * 1000);
 	});
 

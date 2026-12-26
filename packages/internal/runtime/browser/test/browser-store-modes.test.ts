@@ -8,6 +8,7 @@ import {
 	type SqliteProvider,
 	sqliteProvider,
 } from "@hobo/core/sqlite";
+import { provesPagedReadAll } from "@hobo/testing-conformance";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createBrowserEventStore } from "../src/browser-store.js";
@@ -246,6 +247,11 @@ describe("the opened store", () => {
 		for await (const event of store.read("run:1")) seen.push(event.type);
 		expect(seen).toStrictEqual(["run.Started"]);
 		store.close();
+	});
+
+	it("reads a journal longer than one page like every other store", async () => {
+		const store = await transientStore();
+		expect(await provesPagedReadAll(() => store)).toBe(true);
 	});
 
 	it("reads across all streams", async () => {

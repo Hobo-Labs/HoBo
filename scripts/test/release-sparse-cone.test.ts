@@ -444,7 +444,9 @@ describe("release-hobo affected image job", () => {
 		);
 		expect(lane).toContain("build_one");
 		expect(lane).not.toContain('build_one "$id" &');
-		expect(lane).toContain("HOBO_TURBO_CONCURRENCY=1");
+		expect(lane).toContain(
+			'HOBO_TURBO_CONCURRENCY="${HOBO_TURBO_CONCURRENCY:-1}"',
+		);
 		expect(lane).toContain('if [[ " $IMAGE_IDS " == *" hobo-cli "* ]]; then');
 		expect(lane).toContain('if [[ " $IMAGE_IDS " == *" hobo-mcp "* ]]; then');
 	});
