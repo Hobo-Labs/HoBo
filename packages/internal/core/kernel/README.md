@@ -408,7 +408,11 @@ pnpm --filter @hobo/core run test:contract:provider
 ```
 
 `test` runs the unit suites and both contract directories. The two contract
-commands above run one directory each.
+commands above run one directory each. The consumer suite checks the inventory
+and exercises the mock built from `contracts/pacts/core-contract-surface.pact.json`.
+The provider suite replays that pact against the reference implementation and
+checks that a mismatched schema version fails. Run `test/envelope.test.ts` for
+the event parser's input cases.
 
 `test` builds the package first only when run outside turbo
 (`scripts/dev/ensure-built.mts`). Under turbo, `test` depends on `build`, so the

@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import type { VerbFlags } from "@hobo/cli-shell";
 import {
 	type CommandModule,
@@ -5,6 +6,7 @@ import {
 	UsageError,
 	type YardRuntime,
 } from "@hobo/commands";
+import type { EventStore } from "@hobo/core";
 import {
 	type ControlApiServerOptions,
 	createControlApiServer,
@@ -23,7 +25,7 @@ import type { TrialSweepReport } from "./trial-sweep.js";
 
 export type ControlMounts = Pick<
 	ControlApiServerOptions,
-	Extract<keyof ControlApiServerOptions, "operations" | "projects">
+	Extract<keyof ControlApiServerOptions, "operations" | "projects" | "console">
 >;
 
 export async function startControlServer(
@@ -31,9 +33,10 @@ export async function startControlServer(
 	mounts: ControlMounts = {},
 ) {
 	const selected = { ...mounts };
-	if (Object.keys(selected).some((k) => k !== "operations" && k !== "projects"))
+	const known = ["operations", "projects", "console"];
+	if (Object.keys(selected).some((mount) => !known.includes(mount)))
 		throw new UsageError("Unknown control API mount", [
-			"Only operations and project readers may be mounted.",
+			"Only operations, project readers and the console may be mounted.",
 		]);
 	return createControlApiServer({ ...selected, ...listener });
 }
@@ -56,6 +59,7 @@ export interface ServeControlCommandDeps {
 	readonly trialRuntime?: YardRuntime | undefined;
 	readonly sweepIntervalMs?: number;
 	readonly hostOwnsTrialStore?: boolean;
+	readonly deployments?: Pick<EventStore, "read">;
 	readonly serveCd?: (input: {
 		readonly env: NodeJS.ProcessEnv;
 		readonly hoboHome: string;
@@ -222,14 +226,16 @@ export function createServeControlCommand(
 			const env = deps.env ?? process.env;
 			const target = args[0] ?? "control";
 			if (target === "cd") return serveCd(deps, flags, env);
+			if (target === "console") return serveConsole(deps, flags, env);
 			if (target !== "control") {
 				return {
 					ok: false,
 					code: "HOBO_SERVE_USAGE",
-					message: `hobo serve: unknown target '${target}' (supported: control, cd)`,
+					message: `hobo serve: unknown target '${target}' (supported: control, cd, console)`,
 					remediation: [
 						"hobo serve control [--port 8790]",
 						"hobo serve cd [--port 8791] [--host 127.0.0.1] [--simulate]",
+						"hobo serve console --config <file> [--port 8792] [--host 127.0.0.1]",
 					],
 					data: {
 						usage: "hobo serve control [--port 8790]",
@@ -413,5 +419,66 @@ async function serveCd(
 		code: "HOBO_SERVE_CD_STOPPED",
 		message: "hobo serve cd: drained and stopped",
 		data: { url: started.url, simulated: simulate },
+	};
+}
+
+async function serveConsole(
+	deps: ServeControlCommandDeps,
+	flags: VerbFlags<"serve">,
+	env: NodeJS.ProcessEnv,
+): Promise<CommandResult> {
+	const configPath = flags.subcommandOptions?.config;
+	if (configPath === undefined || deps.deployments === undefined)
+		throw new UsageError("hobo serve console needs its configuration", [
+			"Pass --config <file>. The file is described under Hosted console in apps/cli/README.md.",
+		]);
+	const hoboHome =
+		deps.hoboHome ?? (flags.home ? flags.home : defaultHoboHome(env));
+	if (!isDefaultHome(hoboHome, env))
+		throw new UsageError("hobo serve console reads one HoBo home", [
+			"Set HOBO_HOME to the home that holds the deployments, and leave out --home.",
+		]);
+	const log = deps.log ?? ((line: string) => console.error(line));
+	const port = deps.port ?? Number(flags.port ?? 8792);
+	const { openConsoleHost } = await import("./console-host.js");
+	const { lazyOwnerCredentials } = await import("./cd-owner-credentials.js");
+	const owner = lazyOwnerCredentials({ cwd: flags.cwd, env });
+	const hosted = await openConsoleHost({
+		configPath: resolve(flags.cwd, configPath),
+		hoboHome,
+		deployments: deps.deployments,
+		credentials: owner.credentials,
+		report: ({ message }) => log(`hobo serve console: ${message}`),
+	});
+	const close = async (bound?: { close(): Promise<void> }) => {
+		await bound?.close();
+		hosted.close();
+		await owner.close(log);
+	};
+	const bound = await startControlServer(
+		{ hoboHome, port, host: deps.host ?? flags.host ?? "127.0.0.1" },
+		{ console: hosted.mount },
+	).catch(async (error: NodeJS.ErrnoException) => {
+		await close();
+		throw error.code === "EADDRINUSE" ? portInUse(port) : error;
+	});
+	const { origin } = hosted.mount;
+	log(`hobo serve console: ${origin}/console on ${bound.url}`);
+	const once = deps.once ?? flags.once === true;
+	if (!once)
+		await new Promise<void>((stopped) => {
+			const stop = () => {
+				process.removeListener("SIGINT", stop);
+				process.removeListener("SIGTERM", stop);
+				stopped();
+			};
+			process.once("SIGINT", stop);
+			process.once("SIGTERM", stop);
+		});
+	await close(bound);
+	return {
+		ok: true,
+		message: `hobo serve console: ${once ? "bound" : "stopped"}`,
+		data: { url: bound.url, port: bound.port, origin },
 	};
 }

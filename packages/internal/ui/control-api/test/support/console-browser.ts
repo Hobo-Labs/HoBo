@@ -35,8 +35,9 @@ export async function tabTo(page: Page, name: string) {
 		const label = await focused.evaluate(
 			(element) =>
 				(element instanceof HTMLInputElement ||
-				element instanceof HTMLTextAreaElement
-					? (element.labels?.[0]?.textContent ?? element.name)
+				element instanceof HTMLTextAreaElement ||
+				element instanceof HTMLSelectElement
+					? (element.labels?.[0]?.firstChild?.textContent ?? element.name)
 					: (element.getAttribute("aria-label") ?? element.textContent)) ?? "",
 		);
 		if (label.trim() === name) return;

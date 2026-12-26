@@ -221,6 +221,11 @@ export async function rerunWorkflowJob(
 	);
 }
 
+export type GithubJobTimes = Readonly<{
+	startedAt?: string | null | undefined;
+	completedAt?: string | null | undefined;
+}>;
+
 export async function getJob(
 	api: GithubTransport,
 	installationId: number,

@@ -9,6 +9,7 @@ const nodCopy = globSync(
 		"examples/README.md",
 		"examples/nod/*.md",
 		"examples/nod/study/*.{md,html}",
+		"examples/try-site/listings/*.json",
 		"apps/site/src/components/*.astro",
 		"apps/site/src/lib/examples/**/*.{ts,md}",
 		"apps/site/src/pages/**/*.{astro,md}",
@@ -121,7 +122,7 @@ it("keeps website monitoring claims out of Nod copy until a trial passes", () =>
 	for (const path of [
 		"examples/nod/README.md",
 		"examples/nod/owner.md",
-		"apps/site/src/components/ExamplesGuide.astro",
+		"examples/try-site/listings/nod.json",
 		"apps/site/src/pages/guide/getting-started.md",
 	])
 		assert.ok(nodCopy.includes(path), path);
