@@ -16,12 +16,15 @@ import { describe, it } from "node:test";
 import { gitEnvironment } from "../ci/local-attest.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import { planTestSelection } from "../dev/test-selection.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { nodeTestArguments } from "../lib/node-test-arguments.ts";
 import { TEST_CATEGORIES } from "../lib/test-request.mts";
 import {
 	isNodeTestFile,
 	isNodeTestSource,
 } from "../lib/unit-test-selection.ts";
+
+readsLiveTree("**/package.json");
 
 const root = join(import.meta.dirname, "..", "..");
 const scriptTests = globSync("scripts/test/*.test.ts", { cwd: root }).sort();

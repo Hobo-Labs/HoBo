@@ -823,14 +823,10 @@ edge back, `plugin-manifest.ts` and `index.ts` do, and the failure names them), 
 runs whole, and that `packages/internal/economics/broker`, `packages/internal/core/contracts` and `packages/internal/data/events`, which import
 `@hobo/core` and name nothing wider, are skipped. Adding a package changes none of that.
 
-The root-config cases in `scripts/test/dependent-tests.test.ts` check which suites run in full
-when the shared Vitest config or its home setup changes. Both `packages/internal/providers/cd/argocd`
-and `packages/internal/providers/cd/gitops` import `builtWorkspaceModule` from that config.
-The list also covers `apps/cli`, `packages/internal/core/commands`, `packages/internal/providers/iac/alchemy-rivet`
-and the two workspaces that took over the Alchemy provider tests,
-`packages/internal/providers/cloud/aws-yard` and `packages/internal/providers/cloud/cloudflare-yard`.
-List each workspace once in the test's `merging` array. A duplicate fails the comparison because
-the planner selects each suite once.
+The root-config cases in `scripts/test/dependent-tests.test.ts` check, on a small fixed tree, which
+suites run in full when the shared Vitest config or a file it names changes. A new workspace package
+needs no edit there. The cases that read the real packages are in `scripts/test/dependent-tests-live.test.ts`,
+which any change to a TypeScript or JSON file of a package runs.
 
 The [reached scripts tests](lanes.md) lane runs this file when a pull request reaches it.
 To check a planner change locally, run

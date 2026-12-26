@@ -20,6 +20,9 @@ import {
 	readManualLanes,
 	scheduledChecks,
 } from "../ci/manual-lanes.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json", "**/contracts/**/*.ts", "**/*.pact.test.ts");
 
 const root = join(import.meta.dirname, "..", "..");
 const script = join(root, "scripts/ci/lanes/test-coverage.sh");

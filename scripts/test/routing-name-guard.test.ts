@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree(
+	"{apps/ci,packages/internal/ci,packages/internal/fleet,packages/internal/providers/ci}/**",
+);
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const CI = ["HOBO", "CI"].join("_");

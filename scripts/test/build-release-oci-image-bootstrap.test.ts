@@ -3,6 +3,9 @@ import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("packages/internal/core/kernel/src/**");
 
 const root = join(import.meta.dirname, "..", "..");
 const KERNEL_SOURCES = "packages/internal/core/kernel/src";

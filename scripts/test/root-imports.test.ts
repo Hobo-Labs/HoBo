@@ -16,8 +16,11 @@ import { requiredClosure } from "../checks/sparse-checkout-closure.mts";
 import { createWalker, exportTarget } from "../ci/dependent-tests.mts";
 import { reach } from "../ci/job-scope.mts";
 import { importGraph } from "../ci/plan-replay.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
+
+readsLiveTree("**/package.json", "{apps,packages,tools}/**/*.ts");
 
 const root = join(import.meta.dirname, "..", "..");
 const imports = readRootImports(

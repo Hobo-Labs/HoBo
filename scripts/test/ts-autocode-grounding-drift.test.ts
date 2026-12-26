@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
-
 import ts from "typescript";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("packages/internal/runtime/core/tsconfig.json");
 
 const root = join(import.meta.dirname, "../..");
 const GROUNDING = join(root, "external/ts-autocode/packages/grounding/src");

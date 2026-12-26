@@ -6,6 +6,9 @@ import {
 	type SparseRepo,
 } from "../checks/sparse-checkout-closure.mts";
 import { writePermissionFindings } from "../checks/workflow-write-permissions.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("packages/internal/**/*.{ts,sh,yml}");
 
 const repo = gitRepo(join(import.meta.dirname, "..", ".."));
 
