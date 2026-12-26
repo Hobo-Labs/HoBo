@@ -63,6 +63,7 @@ export const serverRecipe = (setup: string) =>
 					minimumDiskGb: 100,
 					hours: TERM_HOURS,
 					maximumUsdMicros: 5_000_000,
+					publicWeb: true,
 					setupDigest: `sha256:${createHash("sha256").update(setup).digest("hex")}`,
 				},
 				claim: {

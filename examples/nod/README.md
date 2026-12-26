@@ -275,16 +275,15 @@ Each result names the owner entries to check and never prints their values.
 
 **This option is not available yet.** `hobo offer` refuses it until the
 DigitalOcean driver has passed a check on a live account. No live server has
-been created with it. You also could not open Nod in a browser on such a server
-yet, because it accepts no inbound connection and HoBo sets up no private
-address for it.
+been created with it.
 
 The [recipe](src/recipes.ts) describes one new server in your own DigitalOcean
 account: 8 virtual CPUs and 16 GB of memory in New York, for 24 hours, with a
 limit of USD 5. The limit is not DigitalOcean's price. HoBo reads the current
-price before it creates anything. The recipe appears only in a checkout of the
-public HoBo repository whose commit is on GitHub, because the server downloads
-that commit.
+price before it creates anything. Anyone can reach ports 80 and 443 on the
+server, which Nod's public address needs. Every other inbound port is closed.
+The recipe appears only in a checkout of the public HoBo repository whose commit
+is on GitHub, because the server downloads that commit.
 
 1. Connect your owner store as in [Start the assistant](#start-the-assistant)
    and keep a DigitalOcean API token there as `DIGITALOCEAN_TOKEN`.
@@ -295,14 +294,16 @@ that commit.
    `git pull` the accepted offer no longer matches, so `hobo up` refuses and
    names the server you already have.
 4. On first boot the server installs Docker, Node, this repository and the `hobo`
-   CLI. The firewall allows no inbound connection and HoBo adds no SSH key, so
-   open the server’s Recovery Console in DigitalOcean. When
+   CLI. The firewall blocks SSH and HoBo adds no SSH key, so open the server’s
+   Recovery Console in DigitalOcean. When
    `/var/lib/hobo-nod/ready` exists, setup is done. If
    `/var/lib/hobo-nod/failed` exists, read `setup.log` beside it.
 5. In that console, continue from step 2 of
    [Start the assistant](#start-the-assistant) in `/opt/hobo/examples/nod`, with
-   the terminal commands of step 3. Step 4 needs a private way to reach the
-   server, which this option does not have yet.
+   the terminal commands of step 3.
+6. There is no SSH tunnel to this server, so
+   [give Nod a public address](#give-nod-a-public-address) to open it in a
+   browser. DigitalOcean shows the server’s public IP address for the DNS record.
 
 DigitalOcean bills the server until it is deleted, also after the 24 hours and
 while it is switched off. [Back up Nod](#back-up-nod), copy the backup off the
