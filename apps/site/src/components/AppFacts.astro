@@ -1,0 +1,43 @@
+---
+import { runLabels } from "@hobo/core/execution-evidence";
+import { isJsonString } from "@hobo/core/json";
+import type { Fact } from "../lib/examples/app-listings";
+
+interface Props {
+	facts: readonly Fact[];
+}
+const { facts } = Astro.props;
+---
+
+	<ul>
+		{
+			facts
+				.filter(([, lines]) => lines.length > 0)
+				.map(([title, lines]) => (
+					<li>
+						<strong>{title}</strong>
+						{lines.map((line) =>
+							isJsonString(line) ? (
+								<span>{line}</span>
+							) : (
+								<span data-run-note>
+									{line.text}
+									{line.passedOn && (
+										<em data-passed-on={line.passedOn} hidden>
+											{` · ${runLabels.stale}`}
+										</em>
+									)}
+								</span>
+							),
+						)}
+					</li>
+				))
+		}
+	</ul>
+
+<script>
+	import { isLiveRunCurrent } from "@hobo/core/execution-evidence";
+
+	for (const note of document.querySelectorAll<HTMLElement>("[data-passed-on]"))
+		note.hidden = isLiveRunCurrent({ date: note.dataset.passedOn ?? "" }, Date.now());
+</script>
