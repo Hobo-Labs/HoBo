@@ -36,9 +36,9 @@ the check reads the live database through a read-only connection instead. A
 process can therefore open a journal that a busy host is writing.
 
 Several processes can open the same new file at once: one creates the schema and
-the others wait for it. A rollback journal that is still there after the
-five-second lock wait was left by a crashed writer, so the open is refused and
-the files keep their bytes.
+the others wait for it. If the rollback journal remains after the five-second
+lock wait, opening fails and the files stay unchanged. An active writer can
+hold the lock that long, so this alone does not establish that it crashed.
 
 ## Engine profiles
 

@@ -104,23 +104,33 @@ function whileWriting(path: string, open: () => void): number {
 async function heldByAnotherThread(
 	path: string,
 	begin: string,
-	open: () => void,
+	open: (release: () => void) => void,
 ): Promise<void> {
+	const ready = new Int32Array(new SharedArrayBuffer(4));
 	const worker = new Worker(
 		`const { DatabaseSync } = require("node:sqlite");
 		const { parentPort, workerData } = require("node:worker_threads");
 		const db = new DatabaseSync(workerData.path);
 		db.exec(workerData.begin);
 		parentPort.postMessage("held");
+		Atomics.wait(workerData.ready, 0, 0, 10000);
 		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
 		db.exec("COMMIT");
 		db.close();`,
-		{ eval: true, workerData: { path, begin } },
+		{ eval: true, workerData: { path, begin, ready } },
 	);
 	const exited = once(worker, "exit");
-	await once(worker, "message");
-	open();
-	await exited;
+	function release() {
+		Atomics.store(ready, 0, 1);
+		Atomics.notify(ready, 0);
+	}
+	try {
+		await once(worker, "message");
+		open(release);
+	} finally {
+		release();
+		await exited;
+	}
 }
 const current = `${JOURNAL_SCHEMA_SQL} PRAGMA user_version=2;`;
 describe("current SQLite journal format", () => {
@@ -291,8 +301,9 @@ describe("current SQLite journal format", () => {
 		"opens a journal while another connection %s",
 		async (_label, base, begin, sidecar) => {
 			const path = disk(base);
-			await heldByAnotherThread(path, begin, () => {
+			await heldByAnotherThread(path, begin, (release) => {
 				expect(Object.keys(fingerprint(path))[1]).toBe(sidecar);
+				release();
 				const driver = createNodeSqliteDriver({ path });
 				const journal = new SqliteJournal(driver);
 				try {
