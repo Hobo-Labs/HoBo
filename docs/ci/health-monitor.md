@@ -274,8 +274,10 @@ The npm latest is computed from the release times as of the recorded date, so a 
 Compare it with the pinned version when you next read the page. Quotes are compared without spaces or tags. Never
 cite an address whose request creates something, such as `https://upstash.com/start-redis`.
 
-`scripts/test/provider-evidence.test.ts` runs without the network on every pull request that changes a provider
-package's `src` or the records. It rejects:
+`scripts/test/provider-evidence.test.ts` runs without the network on every pull request that touches root
+`package.json` or provider packages, a provider package's `src`, or the records. When a provider adds or moves a
+`checkedAt` date (for example in `host-forms.ts`), add or update the matching `observations` entry in
+`scripts/ci/data-models/provider_evidence.cue` before merge. It rejects:
 
 - a `CHECKED_AT`, `checkedAt` or `checkedOn` date later than every record for its package, or in a package that dates
   a product and has no record;
