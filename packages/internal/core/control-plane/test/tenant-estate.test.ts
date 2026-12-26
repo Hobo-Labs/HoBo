@@ -1,0 +1,291 @@
+import type { EventInput, PrincipalRef } from "@hobo/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openOrganizations } from "../src/organizations/index.js";
+import { collectStream } from "../src/store/index.js";
+import {
+	openTenantEstate,
+	type TenantEstateOptions,
+	type TenantEstateReading,
+} from "../src/tenant-estate/index.js";
+import {
+	createTenantKeyWrapper,
+	createTenantLifecycle,
+} from "../src/tenant-lifecycle/index.js";
+import { memoryJournal, memoryKeys } from "./support/memory-tenancy.js";
+
+const YARD: PrincipalRef = { kind: "system", id: "yard" };
+const WRITTEN = Date.parse("2026-12-01T00:00:00.000Z");
+
+function harness(options: Partial<TenantEstateOptions> = {}) {
+	const { journal, backup, restore } = memoryJournal();
+	const { keys } = memoryKeys();
+	const clock = { ms: WRITTEN + 60_000 };
+	const lifecycle = createTenantLifecycle({
+		journal,
+		keys,
+		wrapper: createTenantKeyWrapper(new Uint8Array(32).fill(7)),
+		operator: { tenant: "operator", actor: YARD },
+		clock: { now: () => "2026-12-02T00:00:00.000Z" },
+	});
+	const { store } = lifecycle;
+	const reported: string[] = [];
+	const estate = openTenantEstate({
+		journal,
+		store,
+		keys,
+		operatorTenant: "operator",
+		now: () => clock.ms,
+		report: ({ message }) => reported.push(message),
+		...options,
+	});
+	async function record(
+		tenant: string,
+		deploymentId: string,
+		...facts: readonly (readonly [string, EventInput["data"]?])[]
+	) {
+		const streamId = `deployment:${deploymentId}`;
+		await store.append(
+			streamId,
+			facts.map(([type, data]) => ({
+				type,
+				data: { deploymentId, ...(data as object) },
+			})),
+			{
+				expectedSeq: (await collectStream(store, streamId)).length,
+				tenant,
+				actor: YARD,
+			},
+		);
+	}
+	return {
+		journal,
+		backup,
+		restore,
+		keys,
+		clock,
+		lifecycle,
+		store,
+		reported,
+		estate,
+		record,
+	};
+}
+
+const PLANNED = [
+	"deployment.Planned",
+	{
+		planHash: "p",
+		plan: { resources: [{ name: "web" }, { name: "db" }] },
+	},
+] as const;
+const DEPLOYED = ["deployment.Deployed"] as const;
+const provisioned = (resourceId: string) =>
+	["resource.Provisioned", { resourceId }] as const;
+const failed = ["resource.Failed", { resourceId: "db", reason: "x" }] as const;
+
+const tenantsOf = (reading: TenantEstateReading) =>
+	reading.state === "unavailable" ? [] : reading.tenants;
+const conditionsOf = (reading: TenantEstateReading) =>
+	Object.fromEntries(
+		tenantsOf(reading).flatMap(({ deployments }) =>
+			deployments.map((entry) => [entry.deploymentId, entry.condition]),
+		),
+	);
+
+it("reports only what the journal supports as going to plan", async () => {
+	const h = harness();
+	await h.record(
+		"acme",
+		"good",
+		PLANNED,
+		provisioned("web"),
+		provisioned("db"),
+		DEPLOYED,
+	);
+	await h.record("acme", "partial", PLANNED, provisioned("web"), DEPLOYED);
+	await h.record("acme", "broken", PLANNED, failed);
+	await h.record("acme", "busy", PLANNED, [
+		"resource.Provisioning",
+		{ resourceId: "web" },
+	]);
+	await h.record("acme", "imported", [
+		"deployment.Imported",
+		{ bindleHash: "b", resources: ["web"] },
+	]);
+	await h.record("acme", "refused", [
+		"deployment.PlanRejected",
+		{ reason: "none", remediations: [] },
+	]);
+	await h.record("acme", "gone", PLANNED, [
+		"deployment.RolledBack",
+		{ reason: "asked", targetSetId: "0" },
+	]);
+	await h.record("acme", "odd", ["deployment.Noted"]);
+	const expected = {
+		good: "as-planned",
+		partial: "needs-attention",
+		broken: "needs-attention",
+		busy: "changing",
+		imported: "unknown",
+		refused: "needs-attention",
+		gone: "ended",
+		odd: "unknown",
+	};
+	expect(conditionsOf(await h.estate.read())).toEqual(expected);
+	h.clock.ms = WRITTEN + 3_600_000;
+	expect(conditionsOf(await h.estate.read())).toEqual({
+		...expected,
+		busy: "stalled",
+	});
+});
+
+it("counts a tenant's organizations without naming anybody", async () => {
+	const h = harness();
+	let ids = 0;
+	const ada = openOrganizations({
+		store: h.store,
+		member: { tenant: "acme", principal: "idp.example/ada" },
+		newId: () => `id-${++ids}`,
+		mayAssignProject: async () => true,
+	});
+	const first = await ada.create("Secret plans");
+	await ada.create("Second");
+	await ada.setMember(first.id, "idp.example/bo", "viewer");
+	const { workspaces } = await ada.createWorkspace(first.id, "Main");
+	await ada.assignProject(first.id, workspaces[0]?.id ?? "", "shop");
+	const reading = await h.estate.read();
+	expect(tenantsOf(reading)).toMatchObject([
+		{
+			tenant: "acme",
+			lifecycle: { state: "open" },
+			totals: { organizations: 2, workspaces: 1, projects: 1, members: 2 },
+		},
+	]);
+	expect(JSON.stringify(reading)).not.toMatch(/ada|Secret/u);
+});
+
+it("follows new events and drops an erased tenant's records", async () => {
+	const h = harness();
+	await h.record("acme", "shop", PLANNED);
+	await h.record("globex", "blog", PLANNED);
+	await h.estate.read();
+	await h.record("acme", "shop", failed);
+	expect(conditionsOf(await h.estate.read())).toEqual({
+		shop: "needs-attention",
+		blog: "changing",
+	});
+	await h.lifecycle.close("acme");
+	const closed = tenantsOf(await h.estate.read());
+	expect(closed.map(({ tenant }) => tenant)).toEqual(["acme", "globex"]);
+	expect(closed[0]?.lifecycle.state).toBe("closed");
+	await h.lifecycle.erase({
+		tenant: "acme",
+		confirm: "acme",
+		statement: "waiver:asked",
+	});
+	const reading = await h.estate.read();
+	expect(tenantsOf(reading)[0]).toMatchObject({
+		lifecycle: { state: "erased" },
+		deployments: [],
+	});
+	expect(conditionsOf(reading)).toEqual({ blog: "changing" });
+});
+
+it("starts over when the journal was replaced by a backup", async () => {
+	const h = harness();
+	await h.record("acme", "shop", PLANNED);
+	const backup = h.backup();
+	await h.record("acme", "lost", PLANNED);
+	await h.record("acme", "lost", failed);
+	expect(Object.keys(conditionsOf(await h.estate.read()))).toEqual([
+		"lost",
+		"shop",
+	]);
+	h.restore(backup);
+	expect(conditionsOf(await h.estate.read())).toEqual({ shop: "changing" });
+	h.restore([]);
+	expect(tenantsOf(await h.estate.read())).toEqual([]);
+});
+
+it("keeps one unreadable tenant apart and tries it again", async () => {
+	const h = harness();
+	await h.record("acme", "shop", PLANNED);
+	await h.record("globex", "blog", PLANNED);
+	const { find } = h.keys;
+	h.keys.find = async (scope) =>
+		scope.tenant === "acme" ? undefined : find(scope);
+	const broken = await h.estate.read();
+	expect(broken.state).toBe("current");
+	expect(tenantsOf(broken)[0]?.deployments).toMatchObject([
+		{ condition: "unknown", status: "unreadable" },
+	]);
+	expect(conditionsOf(broken).blog).toBe("changing");
+	expect(h.reported).toHaveLength(1);
+	h.keys.find = find;
+	expect(conditionsOf(await h.estate.read()).shop).toBe("changing");
+});
+
+it("does not call a tenant open when closures cannot be read", async () => {
+	const { keys } = memoryKeys();
+	const h = harness({
+		keys: {
+			...keys,
+			closures: () => {
+				throw new Error("the key store is down");
+			},
+		},
+	});
+	await h.record("acme", "shop", PLANNED);
+	expect(tenantsOf(await h.estate.read())[0]?.lifecycle).toEqual({
+		state: "unknown",
+	});
+});
+
+describe("when the journal does not answer", () => {
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
+
+	it("shows nothing at first and the last reading as stale afterwards", async () => {
+		const h = harness();
+		const { readAll } = h.journal;
+		const down: typeof readAll = () => {
+			throw new Error("the journal is down");
+		};
+		h.journal.readAll = down;
+		expect(await h.estate.read()).toEqual({ state: "unavailable" });
+		h.journal.readAll = readAll;
+		await h.record("acme", "shop", PLANNED);
+		await h.estate.read();
+		const observedAtMs = h.clock.ms;
+		h.clock.ms += 5_000;
+		h.journal.readAll = down;
+		expect(await h.estate.read()).toMatchObject({
+			state: "stale",
+			observedAtMs,
+			tenants: [{ tenant: "acme" }],
+		});
+		expect(h.reported).toEqual(["the journal is down", "the journal is down"]);
+	});
+
+	it("answers within its deadline and reads the journal once", async () => {
+		const h = harness();
+		await h.record("acme", "shop", PLANNED);
+		const { readAll } = h.journal;
+		const gate = Promise.withResolvers<void>();
+		let reads = 0;
+		h.journal.readAll = async function* (page) {
+			reads += 1;
+			await gate.promise;
+			yield* readAll(page);
+		};
+		const slow = Promise.all([h.estate.read(), h.estate.read()]);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(await slow).toEqual([
+			{ state: "unavailable" },
+			{ state: "unavailable" },
+		]);
+		gate.resolve();
+		expect(tenantsOf(await h.estate.read())).toHaveLength(1);
+		expect(reads).toBe(1);
+	});
+});
