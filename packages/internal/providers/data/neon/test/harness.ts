@@ -17,6 +17,7 @@ import {
 	pactBackedTransport,
 } from "@hobo/testing-core";
 import { expect } from "vitest";
+import { type NeonProjectIdentity, serializeNeonIdentity } from "../src/api.js";
 import {
 	createInMemoryIdempotencyStore,
 	type IdempotencyStore,
@@ -37,13 +38,6 @@ import type {
 	TransportResponse,
 } from "../src/transport.js";
 
-export function fixture(name: string): string {
-	return readFileSync(
-		fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)),
-		"utf8",
-	);
-}
-
 const PACT_PATH = fileURLToPath(
 	new URL("../contracts/provider-neon-boundary.pact.json", import.meta.url),
 );
@@ -54,15 +48,19 @@ export const NEON_PACT: PactDocument = parsePactDocument(
 );
 
 export const NEON_INTERACTIONS = {
-	created:
-		"create a claimable database with an unauthenticated referrer-tagged request",
-	unclaimed: "observe an unclaimed database",
-	claiming: "observe a database that is mid-claim",
-	claimed:
-		"observe a claimed database, whose connection string the API no longer returns",
-	missingReferrer: "reject a create with a missing referrer",
+	registered: "register an anonymous identity with a new Postgres project",
+	token: "exchange the identity assertion for an access token",
+	credentials: "read the connection string of an unclaimed project",
+	credentialsRefused: "refuse the connection string after a transfer starts",
+	pending: "report a claim whose transfer has not completed",
+	accepted: "report a claim whose project left the unclaimed organization",
+	reconciled: "report a finished claim",
+	claimCode: "create a claim code for the owner",
+	identityRefused:
+		"refuse an identity assertion that no longer names an unclaimed project",
+	missingSource: "reject a registration without a source",
 	ambiguousCreate:
-		"an ambiguous create failure, which the driver must never resolve by creating a second database",
+		"an ambiguous registration failure, which the driver must never resolve by creating a second project",
 } as const;
 
 export type NeonInteraction = keyof typeof NEON_INTERACTIONS;
@@ -77,26 +75,39 @@ export function recordedBody(interaction: NeonInteraction): string {
 	return JSON.stringify(recorded.response.body);
 }
 
-const CREATE = "POST /api/v1/database";
-const OBSERVE = "GET /api/v1/database/01999999-0000-7000-8000-000000000001";
+const REGISTER = "POST /v1/agent/identity";
+const EXCHANGE = "POST /v1/oauth2/token";
+const CREDENTIALS = "GET /v1/projects/quiet-fog-12345678/credentials";
+const CLAIM = "GET /v1/projects/quiet-fog-12345678/claim";
 
 export type NeonApiState =
 	| "unclaimed"
-	| "claiming"
-	| "claimed"
+	| "pending"
+	| "accepted"
+	| "reconciled"
+	| "identity-dead"
 	| "create-fails";
+
+const transferState = (claim: "pending" | "accepted" | "reconciled") => ({
+	[EXCHANGE]: NEON_INTERACTIONS.token,
+	[CREDENTIALS]: NEON_INTERACTIONS.credentialsRefused,
+	[CLAIM]: NEON_INTERACTIONS[claim],
+});
 
 const NEON_LIFECYCLE: Omit<PactLifecycle, "initial"> = {
 	created: "unclaimed",
-	creates: [CREATE],
+	creates: [REGISTER],
 	answers: {
 		unclaimed: {
-			[CREATE]: NEON_INTERACTIONS.created,
-			[OBSERVE]: NEON_INTERACTIONS.unclaimed,
+			[REGISTER]: NEON_INTERACTIONS.registered,
+			[EXCHANGE]: NEON_INTERACTIONS.token,
+			[CREDENTIALS]: NEON_INTERACTIONS.credentials,
 		},
-		claiming: { [OBSERVE]: NEON_INTERACTIONS.claiming },
-		claimed: { [OBSERVE]: NEON_INTERACTIONS.claimed },
-		"create-fails": { [CREATE]: NEON_INTERACTIONS.ambiguousCreate },
+		pending: transferState("pending"),
+		accepted: transferState("accepted"),
+		reconciled: transferState("reconciled"),
+		"identity-dead": { [EXCHANGE]: NEON_INTERACTIONS.identityRefused },
+		"create-fails": { [REGISTER]: NEON_INTERACTIONS.ambiguousCreate },
 	},
 	transitions: {},
 };
@@ -107,7 +118,7 @@ export type NeonApi = {
 	readonly chaos: ChaosTransport;
 	readonly fetchImpl: typeof globalThis.fetch;
 	readonly requests: readonly TransportRequest[];
-	readonly posts: readonly TransportRequest[];
+	readonly creates: readonly TransportRequest[];
 	readonly gets: readonly TransportRequest[];
 };
 
@@ -132,8 +143,8 @@ export function neonApi(
 		get requests() {
 			return issued();
 		},
-		get posts() {
-			return issued().filter((request) => request.method === "POST");
+		get creates() {
+			return issued().filter(isCreate);
 		},
 		get gets() {
 			return issued().filter((request) => request.method === "GET");
@@ -141,6 +152,10 @@ export function neonApi(
 	};
 	openedApis.push({ api, faults: options.faults?.length ?? 0 });
 	return api;
+}
+
+function isCreate(request: TransportRequest): boolean {
+	return new URL(request.url).pathname === "/v1/agent/identity";
 }
 
 function isNeonRequest<T extends { readonly method: string }>(
@@ -165,7 +180,7 @@ export type StubExchange = {
 
 export type StubTransport = NeonTransport & {
 	readonly requests: readonly TransportRequest[];
-	readonly posts: readonly TransportRequest[];
+	readonly creates: readonly TransportRequest[];
 	readonly gets: readonly TransportRequest[];
 };
 
@@ -178,8 +193,8 @@ export function createStubTransport(
 		get requests() {
 			return requests;
 		},
-		get posts() {
-			return requests.filter((request) => request.method === "POST");
+		get creates() {
+			return requests.filter(isCreate);
 		},
 		get gets() {
 			return requests.filter((request) => request.method === "GET");
@@ -264,7 +279,7 @@ export function recordedCreateStore(idempotencyKey: string): IdempotencyStore {
 			state: "created",
 			ref: "hobo-test",
 			attemptedAtMs: FIXTURE_NOW_MS,
-			databaseId: FIXTURE_DATABASE_ID,
+			identity: serializeNeonIdentity(FIXTURE_IDENTITY),
 		},
 	]);
 }
@@ -273,5 +288,9 @@ export function fixedClock(startMs: number): () => number {
 	return () => startMs;
 }
 
-export const FIXTURE_NOW_MS = Date.parse("2026-08-08T13:00:00.000Z");
-export const FIXTURE_DATABASE_ID = "01999999-0000-7000-8000-000000000001";
+export const FIXTURE_NOW_MS = Date.parse("2026-12-26T13:00:00.000Z");
+export const FIXTURE_IDENTITY: NeonProjectIdentity = {
+	projectId: "quiet-fog-12345678",
+	identityAssertion: "fixture-identity-assertion",
+	expiresAtMs: Date.parse("2026-12-29T12:00:00.000Z"),
+};

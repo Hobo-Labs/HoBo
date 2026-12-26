@@ -1,4 +1,5 @@
 import { describe, it } from "vitest";
+import type { Outcome } from "../../ports.js";
 
 export type ConformanceAssertion<Make> = Readonly<{
 	name: string;
@@ -45,13 +46,25 @@ export async function eventually(
 	}
 }
 
-export async function fails(action: () => Promise<void>): Promise<boolean> {
+export function granted<T>(outcome: Outcome<T>, action: string): T {
+	if (outcome.ok) return outcome.value;
+	const { code, message } = outcome.error;
+	throw new ConformanceFailure(`${action} failed: ${code}: ${message}`);
+}
+
+export async function failureOf(
+	action: () => Promise<void>,
+): Promise<Error | undefined> {
 	try {
 		await action();
-		return false;
-	} catch {
-		return true;
+		return undefined;
+	} catch (error) {
+		return error instanceof Error ? error : new Error(String(error));
 	}
+}
+
+export async function fails(action: () => Promise<void>): Promise<boolean> {
+	return (await failureOf(action)) !== undefined;
 }
 
 export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {

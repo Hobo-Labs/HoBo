@@ -4,6 +4,7 @@ import {
 	readAccessibleDeployment,
 	recordedResources,
 } from "@hobo/control-plane";
+import type { ParsedExecutionEvidence } from "@hobo/core/execution-evidence";
 import {
 	createFixtureSession,
 	createYardClient,
@@ -25,6 +26,7 @@ import {
 	costLines,
 	projectCostsAndQuotes,
 } from "../cloud/costs.js";
+import { withExecution } from "../cloud/execution.js";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
 import {
@@ -35,6 +37,7 @@ import {
 import type { CommandModule } from "../shell/registry.js";
 
 export interface PlanCommandDeps {
+	readonly execution?: ParsedExecutionEvidence;
 	readonly runtime?: YardRuntime;
 	readonly preflightRuntime?: YardPreflightRuntime;
 	readonly session?: YardSession;
@@ -44,7 +47,7 @@ export interface PlanCommandDeps {
 export function createPlanCommand(
 	deps: PlanCommandDeps = {},
 ): CommandModule<"plan"> {
-	return {
+	const command: CommandModule<"plan"> = {
 		implemented: Boolean(deps.runtime || deps.preflightRuntime),
 		run: async ({ context, flags, args }) => {
 			const { runtime, preflightRuntime } = deps;
@@ -236,4 +239,5 @@ export function createPlanCommand(
 			};
 		},
 	};
+	return withExecution("plan", command, () => deps.execution);
 }

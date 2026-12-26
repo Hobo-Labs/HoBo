@@ -1,6 +1,7 @@
 import {
 	createRelaySetupStore,
 	type RelaySetupStore,
+	readBitwardenEntry,
 } from "./owner-relay-store.js";
 
 export type { RelaySetupStore } from "./owner-relay-store.js";
@@ -515,6 +516,8 @@ export function createOwnerStoreSessions(options: {
 				};
 			}
 			if (closed || (revisions.get(key) ?? 0) !== revision) {
+				if (outcome.kind === "owner" && outcome.owner.opened)
+					await signOut(outcome.owner.opened);
 				vault.clear();
 				return {
 					status: "sign-in-needed",
@@ -706,7 +709,14 @@ export function createOwnerStoreSessions(options: {
 					name !== SECRET_STORE_BINDING_ENTRY
 				)
 					return readMaterial(current.store.port, name);
-				const result = await current.store.port.access(name);
+				const result = await readBitwardenEntry(
+					current.store.port,
+					name,
+					() => {
+						if (currentFor(project, family) !== current)
+							throw new OwnerCredentialUnavailable(name, "no-session");
+					},
+				);
 				const { parseBitwardenBinding } = await import("@hobo/relay/preflight");
 				const expected = parseBitwardenBinding(hostBinding);
 				if (!expected) throw new OwnerCredentialUnavailable(name, "no-session");
@@ -740,7 +750,11 @@ export function createOwnerStoreSessions(options: {
 				const values: Record<string, string> = {};
 				const readKey = async (key: string) => {
 					assertCurrent();
-					const result = await current.store.port.access(key);
+					const result = await readBitwardenEntry(
+						current.store.port,
+						key,
+						assertCurrent,
+					);
 					if (result.status === "denied" && result.code === "secret-not-found")
 						return;
 					if (result.status !== "ok" || result.material === undefined)

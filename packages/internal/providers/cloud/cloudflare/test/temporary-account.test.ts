@@ -102,7 +102,7 @@ describe("temporary-account resource allowlist", () => {
 		expect(CLOUDFLARE_TEMPORARY_ACCOUNT_SOURCE_URL).toBe(
 			"https://developers.cloudflare.com/workers/platform/claim-deployments/",
 		);
-		expect(CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT).toBe("2026-12-25");
+		expect(CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT).toBe("2026-12-26");
 	});
 
 	it("records the documented numeric ceilings in the doc's own units", () => {
@@ -296,7 +296,7 @@ describe("provisionTemporaryAccountYard", () => {
 		// The documented 60-minute window is recorded as documentation only.
 		expect(receipt.lease.documentedClaimWindowMinutes).toBe(60);
 		expect(receipt.lease.claimExpiresAtMs).not.toBe(NOW + 60 * 60_000);
-		expect(receipt.lease.documentedClaimWindowCheckedAt).toBe("2026-12-25");
+		expect(receipt.lease.documentedClaimWindowCheckedAt).toBe("2026-12-26");
 	});
 
 	it("declares reauthorization-required creator authority and one claim action", async () => {

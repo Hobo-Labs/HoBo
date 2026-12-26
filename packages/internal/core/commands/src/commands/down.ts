@@ -3,6 +3,7 @@ import {
 	readAccessibleDeployment,
 	recordedResources,
 } from "@hobo/control-plane";
+import type { ParsedExecutionEvidence } from "@hobo/core/execution-evidence";
 import {
 	createFixtureSession,
 	createYardClient,
@@ -13,6 +14,7 @@ import {
 	type YardRuntime,
 	type YardSession,
 } from "@hobo/deployment-client";
+import { withExecution } from "../cloud/execution.js";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { parseRecoveryFlags } from "../cloud/recovery-evidence.js";
 import { stubResult } from "../cloud/stub.js";
@@ -20,6 +22,7 @@ import { deliveryResources, downWhatIf } from "../cloud/what-if.js";
 import type { CommandModule } from "../shell/registry.js";
 
 export interface DownCommandDeps {
+	readonly execution?: ParsedExecutionEvidence;
 	readonly runtime?: YardRuntime;
 	readonly session?: YardSession;
 }
@@ -32,7 +35,7 @@ function progressLine(step: ProgressEvent): string {
 export function createDownCommand(
 	deps: DownCommandDeps = {},
 ): CommandModule<"down"> {
-	return {
+	const command: CommandModule<"down"> = {
 		implemented: Boolean(deps.runtime),
 		run: async ({ context, flags, emitProgress }) => {
 			const { runtime } = deps;
@@ -230,4 +233,5 @@ export function createDownCommand(
 			};
 		},
 	};
+	return withExecution("down", command, () => deps.execution);
 }
