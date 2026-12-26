@@ -702,7 +702,10 @@ release train builds and inspects the actual OCI layouts before handoff and
 verifies the installable CLI candidate. Docker runs when the release train
 builds the layouts it will publish. Each candidate must pass inspection before
 handoff. The site validates the assembled distribution before publishing it.
-The `ci-guard` and `release-oci-live` manual suites inspect the workflow
+The `pages-dist` lane builds the site and runs the Pages release's two
+rendered checks in Chromium when a pull request changes `apps/site/` or
+`examples/`; before it, those checks first ran after merge. The `ci-guard` and
+`release-oci-live` manual suites inspect the workflow
 definitions and a local OCI release candidate. The 12 GiB disk guard applies
 on self-hosted workers.
 
