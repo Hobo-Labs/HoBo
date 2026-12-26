@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { isolateTurboEnv } from "./isolated-turbo-env.js";
 import { writeTurboWorkspace } from "./turbo-workspace.js";
 
@@ -50,17 +50,17 @@ async function fixture(tagged: boolean) {
 		JSON.stringify({
 			name: "web",
 			scripts: {
-				test: "node -e \"process.on('SIGINT',()=>require('node:fs').writeFileSync('interrupted.txt',''));require('node:fs').writeFileSync('pid.txt',String(process.pid));setInterval(()=>{},100)\"",
+				test: "node -e \"process.on('SIGINT',()=>{});require('node:fs').writeFileSync('pid.txt',String(process.pid));setInterval(()=>{},100)\"",
 			},
 		}),
 	);
 	return cwd;
 }
 
-function start(cwd: string, args: string[]) {
+function start(cwd: string, args: string[], nodeArgs: string[] = []) {
 	const child = spawn(
 		process.execPath,
-		["--import", TS_SOURCE_LOADER, cli, "--cwd", cwd, ...args],
+		[...nodeArgs, "--import", TS_SOURCE_LOADER, cli, "--cwd", cwd, ...args],
 		{ stdio: ["ignore", "pipe", "pipe"] },
 	);
 	const stdout: Buffer[] = [];
@@ -98,7 +98,17 @@ it("prints explicit empty arrays in a successful empty dry run", async () => {
 
 it("keeps handling repeated interrupts until Turbo has stopped its tasks", async () => {
 	const cwd = await fixture(true);
-	const command = start(cwd, []);
+	const repeat = join(cwd, "repeat-interrupt.mjs");
+	await writeFile(
+		repeat,
+		`import { writeFileSync } from "node:fs";
+process.once("SIGINT", () => process.nextTick(() => {
+	process.kill(process.pid, "SIGINT");
+	writeFileSync(new URL("./repeated.txt", import.meta.url), "sent");
+}));
+`,
+	);
+	const command = start(cwd, [], ["--import", repeat]);
 	const pidFile = join(cwd, "packages/web/pid.txt");
 	let taskPid: number | undefined;
 	try {
@@ -108,15 +118,8 @@ it("keeps handling repeated interrupts until Turbo has stopped its tasks", async
 		const runningPid = Number(await readFile(pidFile, "utf8"));
 		taskPid = runningPid;
 		command.child.kill("SIGINT");
-		await vi.waitFor(
-			() =>
-				expect(existsSync(join(cwd, "packages/web/interrupted.txt"))).toBe(
-					true,
-				),
-			{ timeout: 10_000 },
-		);
-		command.child.kill("SIGINT");
 		expect(await command.closed).toEqual({ code: 1, signal: null });
+		expect(await readFile(join(cwd, "repeated.txt"), "utf8")).toBe("sent");
 		const status = spawnSync("ps", ["-p", String(runningPid), "-o", "stat="], {
 			encoding: "utf8",
 		});

@@ -1435,4 +1435,6 @@ returning a label for the dependent job. This path needs no bridge offers.
 It can consume GitHub and vendor minutes. Review billing and repository
 permissions with the vendor before enabling it.
 
-The repeated-interrupt test sends its second SIGINT only after Turbo's task has recorded the first.
+The repeated-interrupt test starts a real Turbo task. A one-shot listener in the
+CLI process sends the second SIGINT on the next tick after the first handler
+runs. This keeps the second signal independent of how fast pnpm stops the task.
