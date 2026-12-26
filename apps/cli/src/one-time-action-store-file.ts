@@ -36,6 +36,7 @@ import { compareInstants, instant } from "@hobo/core/order";
 import { createOwnerAuthority, type OwnerPrincipal } from "@hobo/identity-core";
 
 import { CLAIM_ACTION_KEY, ownerKeys } from "./owner-key-vault.js";
+import { readTenant } from "./tenant.js";
 
 // A one-time action that only exists in memory is a claim ceremony that cannot
 // survive the process that started it — and the ceremony is, by definition,
@@ -162,7 +163,7 @@ export function claimOwnerScope(
 	nowMs: number,
 ): ClaimOwnerScope {
 	return Object.freeze({
-		tenant: env.HOBO_TENANT ?? "default",
+		tenant: readTenant(env) ?? "default",
 		namespace: `${env.HOBO_PROJECT ?? deploymentRef}/${deploymentRef}`,
 		nowMs,
 	});

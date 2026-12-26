@@ -1213,5 +1213,7 @@ describe("local container control", () => {
 			"restart --no-deps --timeout 10 web db",
 			"start",
 		]);
+		state.active = [];
+		await expect(control.resume()).rejects.toThrow("did not start");
 	});
 });

@@ -27,6 +27,12 @@ import {
 import { hasDestroyProvenance, recordedResources } from "./desired-state.js";
 import { readDeploymentHistory } from "./history-scope.js";
 import {
+	type AccountIdentity,
+	assertDeploymentOwner,
+	foldDeploymentOwnership,
+	mayAccessDeployment,
+} from "./ownership.js";
+import {
 	type PendingResourceOperation,
 	pendingCompensationBarriers,
 } from "./pending-operations.js";
@@ -53,6 +59,7 @@ export interface CompensationDeps {
 export interface CompensationContext {
 	tenant: string;
 	actor: PrincipalRef;
+	identity?: AccountIdentity;
 	correlationId?: string;
 	recoveryEvidence?: readonly ParsedRecoveryEvidence[];
 }
@@ -120,6 +127,29 @@ export async function runCompensation(
 	triggeringFailure: { resourceId: string; reason: string },
 	ctx: CompensationContext,
 ): Promise<CompensationResult> {
+	return compensate(
+		deps,
+		plan,
+		deploymentId,
+		triggeringFailure,
+		ctx,
+		(events) =>
+			assertDeploymentOwner(
+				foldDeploymentOwnership(events),
+				ctx,
+				mayAccessDeployment,
+			),
+	);
+}
+
+export async function compensate(
+	deps: CompensationDeps,
+	plan: DeploymentPlan,
+	deploymentId: string,
+	triggeringFailure: { resourceId: string; reason: string },
+	ctx: Omit<CompensationContext, "identity">,
+	admit?: (events: readonly EventEnvelope[]) => void,
+): Promise<CompensationResult> {
 	plan = structuredClone(plan);
 	triggeringFailure = { ...triggeringFailure };
 	const resourceIds = transitionResourceNames(plan);
@@ -160,6 +190,7 @@ export async function runCompensation(
 			.sort();
 	};
 	let events = await readHistory();
+	admit?.(events);
 	let provenanceMismatches = unsafeTargets(events);
 	if (provenanceMismatches.length > 0)
 		return {

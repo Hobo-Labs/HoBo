@@ -31,7 +31,9 @@ RUN --network=none \
   && node --experimental-strip-types scripts/ci/deps-layer-buckets.mts partition \
     /opt/hobo-deps \
     /opt/hobo-deps-buckets \
-  && cp "$(pnpm cache path)/lockfile-verified.jsonl" /opt/hobo-deps/.hobo-ci-lockfile-verified.jsonl \
+  && if [ -f "$(pnpm cache path)/lockfile-verified.jsonl" ]; then \
+    cp "$(pnpm cache path)/lockfile-verified.jsonl" /opt/hobo-deps/.hobo-ci-lockfile-verified.jsonl; \
+  fi \
   && find /opt/hobo-deps /opt/hobo-deps-buckets \
     -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} + \
   && rm -rf /pnpm-store/* \

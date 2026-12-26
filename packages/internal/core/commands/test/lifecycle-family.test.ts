@@ -217,6 +217,10 @@ describe("hobo <family> lifecycle", () => {
 		expect(dataOf(downWhatIf.envelope).wouldDestroy).toHaveLength(3);
 		expect(iac.calls.length).toBe(applied);
 
+		const unproven = await run(cli, ["cd", "down"]);
+		expect(unproven.envelope.code).toBe("HOBO_TEARDOWN_EVIDENCE_MISSING");
+		expect(iac.calls.length).toBe(applied);
+
 		const down = await run(cli, [
 			"cd",
 			"down",

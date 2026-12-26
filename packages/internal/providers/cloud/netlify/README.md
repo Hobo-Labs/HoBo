@@ -135,10 +135,10 @@ owner can open it; any other principal is refused.
 
 | Fact | Source | Checked |
 | --- | --- | --- |
-| `netlify deploy --allow-anonymous` deploys without an account and creates a claimable project; **one hour** to claim; unclaimed projects are removed after one hour; a claimed project takes the team's default visibility | https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/ | 2026-08-08 |
-| Repeats the anonymous path and the one-hour window; confirms a manual deploy runs no build command | https://docs.netlify.com/deploy/create-deploys/ | 2026-08-08 |
-| `deploy` flags: `--allow-anonymous`, `--json`, `--dir`, `--no-build`, `--site-name`, `--message`; official example `netlify deploy --allow-anonymous --dir ./public --no-build` | https://cli.netlify.com/commands/deploy/ | 2026-08-08 |
-| `netlify-cli` latest is 27.1.1 (published 2026-08-07) | https://registry.npmjs.org/netlify-cli/latest | 2026-08-08 |
+| `netlify deploy --allow-anonymous` deploys without an account and creates a claimable project; **one hour** to claim; unclaimed projects are removed after one hour; a claimed project takes the team's default visibility | https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/ | 2026-12-25 |
+| Repeats the anonymous path and the one-hour window; confirms a manual deploy runs no build command | https://docs.netlify.com/deploy/create-deploys/ | 2026-12-25 |
+| `deploy` flags: `--allow-anonymous`, `--json`, `--dir`, `--no-build`, `--site-name`, `--message`; official example `netlify deploy --allow-anonymous --dir ./public --no-build` | https://cli.netlify.com/commands/deploy/ | 2026-12-25 |
+| `netlify-cli` latest is 27.1.1 (published 2026-08-07) | https://registry.npmjs.org/netlify-cli/latest | 2026-12-25 |
 
 **Unverified / deliberately absent.** The claim URL shape is verified by
 structure, not by documentation — no Netlify page documents a `claim_url` field
@@ -205,6 +205,9 @@ credentials.
   and `test/custody-scanner-transport.test.ts` drive `createNetlifyClient` and
   `createFetchTransport` through `pactBackedTransport`. No provider has verified
   this pact.
+- `test/support/pact-live-run.ts` — hand-authored states of the API and the
+  deployed site during a live run. The `note` in each says which answers Netlify
+  does not document, so only a live run can settle them.
 - `contracts/provider-netlify-drop-password-gate.pact.json` — hand-authored from
   the documented site password protection and the form the 2026-10-30 anonymous
   acceptance observed: the password form, the login that sets the session
@@ -323,6 +326,40 @@ and returns only status and marker evidence. Real anonymous acceptance on
 2026-10-30 returned HTTP 200 and the expected deployed marker through this
 shipped helper. This is evidence for anonymous static hosting; it does not verify
 paid account APIs or provider-confirmed cleanup.
+
+Since `netlify-cli@27.1.1` the claim URL carries only the drop token, and the
+visitor password is its own `password` field in the JSON. The parser deposits it
+as `visitorPasswordRef`, and the health helper takes it as `password`.
+
+### Live evidence for the anonymous site
+
+`createNetlifyLiveAdapter(options)` supplies the ports that
+`@hobo/testing-conformance/live` needs to test the anonymous site against
+Netlify. It uses the production driver, parser and claim state machine. The
+caller supplies the owner's prompts, the owner's Netlify token as a locator, and
+the signer. It has only been run against the stand-in in
+`test/support/netlify-stand-in.ts`, which is not provider evidence.
+
+A run publishes two small pages after the owner agrees:
+
+- The owner claims the first in the browser and gives back the address Netlify
+  shows. That counts only as Netlify's own report. Ownership is then read from
+  the API with the owner's token, and HoBo deletes the site at the end.
+- Nobody claims the second. HoBo watches until both its page and its public
+  deploy record are gone. The run writes no evidence if that happens before the
+  documented hour or more than ten minutes after it.
+
+Before the claim, HoBo uploads the same file again with the deploy token and with
+a made-up token. Only if Netlify treats them differently does a refusal after the
+claim show that the old token stopped working; otherwise the check stays
+`unknown`. The visitor password must also stop opening the claimed site.
+
+A run cannot show whether the old claim address would still let a second Netlify
+account take the site, because that needs another account.
+
+The definition lists eight checks that do not apply: the API's response has no
+expiry, there is no proof of work, no export path, and no credential that
+survives the claim. A run that shows otherwise writes no passing evidence.
 
 The compute capability manifest publishes the explicit
 `netlify.static-deploy/v1` product ID and static/hosted profiles. The matching

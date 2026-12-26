@@ -289,7 +289,7 @@ export function createPrismaClaimableDatabaseDriver(
 ): PrismaClaimableDatabaseDriver {
 	const producerEvidenceRef =
 		options.producerEvidenceRef ??
-		"hobo.evidence/provider-prisma-postgres/create-db@1.2.1#2026-08-08";
+		"hobo.evidence/provider-prisma-postgres/create-db@1.2.1#2026-12-25";
 
 	function associatedResourceFrom(fields: {
 		readonly projectId: string;

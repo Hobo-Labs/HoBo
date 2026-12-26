@@ -43,6 +43,7 @@ export {
 	mayAccessDeployment,
 	readAccessibleDeployment,
 	samePrincipal,
+	UnauthorizedCommandError,
 } from "./ownership.js";
 export {
 	type ReconciliationFinancialEvidence,

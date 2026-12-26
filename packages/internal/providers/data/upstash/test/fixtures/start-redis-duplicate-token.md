@@ -5,7 +5,7 @@
 **Token:** FAKE-upstash-rest-token-DO-NOT-USE-0000
 **Token:** FAKE-upstash-rest-token-DO-NOT-USE-9999
 **Metrics:** https://upstash.com/start-redis/metrics/fa1cefa1-ce00-4000-8000-000000000001 (JSON: uptime, commands, keys, throughput, memory, bandwidth)
-**Expires:** 2026-08-11 (3 days from creation).
+**Expires:** 2026-12-28 (3 days from creation).
 
 To keep this database alive, share the console URL with the user:
 https://upstash.com/start-redis/console/fa1cefa1-ce00-4000-8000-000000000001

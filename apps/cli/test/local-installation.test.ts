@@ -1,7 +1,11 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CommandResult } from "@hobo/commands";
+import {
+	type CommandResult,
+	createFixtureSession,
+	persistSession,
+} from "@hobo/commands";
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
 import { assert, expect, it, type TestContext, vi } from "vitest";
 import { openLocalApplication } from "../src/local-application.js";
@@ -15,6 +19,8 @@ import {
 	type LocalInstallation,
 	openLocalInstallation,
 } from "../src/local-installation.js";
+import type { LocalTrialReader } from "../src/local-trial.js";
+import { holdLocalDeployment } from "../src/project-ownership.js";
 import { startControlServer } from "../src/serve-control-command.js";
 
 const done: CommandResult = {
@@ -48,12 +54,13 @@ async function world({ onTestFinished }: TestContext) {
 		preparing: Promise.resolve(),
 		deploying: Promise.resolve(),
 		reports: [] as string[],
+		trial: undefined as Awaited<ReturnType<LocalTrialReader>>,
 	};
 	const run = async (args: readonly string[]) => {
 		if (args[0] === "info" && !state.docker) throw new Error("no engine");
 		return args[0] === "ps" ? state.containers : "";
 	};
-	const approve = () =>
+	const approve = (trial: { trialSeconds?: number } = {}) =>
 		writeFile(
 			join(approvals, `${id}.json`),
 			JSON.stringify({
@@ -64,6 +71,7 @@ async function world({ onTestFinished }: TestContext) {
 				assets: {},
 				files: {},
 				secrets: {},
+				...trial,
 			}),
 			{ mode: 0o600 },
 		);
@@ -131,6 +139,7 @@ async function world({ onTestFinished }: TestContext) {
 			},
 			deploy,
 			run,
+			trialOf: async () => state.trial,
 			report: (line) => state.reports.push(line),
 		});
 		let open = true;
@@ -358,6 +367,12 @@ it("runs the code of an unapproved project only for its owner and a container Bi
 	await writeFile(join(projectDir, "local.compose.json"), "{}");
 	expect(await open(false)).toBeUndefined();
 	await expect(open(true)).rejects.toThrow("The project ran.");
+	const signInAs = (subject: string) =>
+		persistSession(projectDir, createFixtureSession({ subject }));
+	await signInAs("alice");
+	await holdLocalDeployment(projectDir);
+	await signInAs("bob");
+	expect(await open(true)).toBeUndefined();
 });
 
 it("installs only for a signed-in owner, whose session ends with the host", async (context) => {
@@ -436,4 +451,22 @@ it("installs only for a signed-in owner, whose session ends with the host", asyn
 	).toMatchObject({ state: "failed" });
 	await second.close();
 	expect(state.deployed).toBe(0);
+});
+
+it("says when a trial ends before the owner starts it, and stops once it is kept", async (context) => {
+	const { approve, host, state } = await world(context);
+	const { progress } = host();
+	const terms = async () => (await progress()).terms?.slice(1).join();
+	expect(await terms()).toBe("");
+	await approve({ trialSeconds: 3600 });
+	expect(await terms()).toMatch(
+		/ends 60 minutes after it starts: .*deletes its containers and all their data.*hobo claim finalize trial/u,
+	);
+	const endsAt = Date.now() + 3_600_000;
+	state.trial = { id: "trial", endsAt, state: "running" };
+	expect(await terms()).toContain(
+		`ends at ${new Date(endsAt).toISOString()}: `,
+	);
+	state.trial = { id: "trial", endsAt, state: "kept" };
+	expect(await terms()).toBe("");
 });

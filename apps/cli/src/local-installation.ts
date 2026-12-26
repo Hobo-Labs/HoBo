@@ -5,6 +5,7 @@ import {
 	type CommandModule,
 	type CommandResult,
 	deploymentIdFor,
+	type YardRuntime,
 } from "@hobo/commands";
 import { parseArgv } from "@hobo/commands/argv";
 import type {
@@ -33,6 +34,7 @@ import {
 	acquireLocalStateLock,
 	LocalStateLockBusyError,
 } from "./local-state-lock.js";
+import type { LocalTrialReader } from "./local-trial.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 
 type Store = ReturnType<typeof createRuntimeLocalEventStore>;
@@ -73,12 +75,14 @@ const labels = (name: string) => [
 
 export function deployWithUp(
 	ownerEntries?: (cwd: string) => OwnerStoreEntries,
+	trialRuntime?: YardRuntime,
 ): DeployLocally {
 	return async ({ approval, hoboHome, onPhase, projectDir }) => {
 		const up: CommandModule<"up"> = createBrokerAwareUpCommand({
 			persistentLocal: true,
 			approvedContainers: approval,
 			ownerEntries,
+			...(trialRuntime && { trialRuntime }),
 			startLocalDeployment: (launch, ...rest) =>
 				startLocalDeployment(
 					{
@@ -161,6 +165,7 @@ export function openLocalInstallation(input: {
 	readonly store: Store;
 	readonly deploy: DeployLocally;
 	readonly run: typeof dockerCommand;
+	readonly trialOf?: LocalTrialReader | undefined;
 	readonly report?: ((line: string) => void) | undefined;
 }): ApplicationInstaller & { close(): Promise<void> } {
 	const { hoboHome, id, installation, projectDir, projectName, store } = input;
@@ -240,6 +245,25 @@ export function openLocalInstallation(input: {
 		return exists && (running || !attempted) ? receipt.leaseId : undefined;
 	}
 
+	async function trialTerms() {
+		const [approved, trial] = await Promise.all([
+			readContainerApproval(projectDir, hoboHome).catch(() => undefined),
+			input.trialOf?.(projectDir),
+		]);
+		const seconds = approved?.approval.trialSeconds;
+		if (trial?.state === "kept") return [];
+		const ends =
+			trial?.state === "running" && trial.endsAt !== undefined
+				? `It ends at ${new Date(trial.endsAt).toISOString()}`
+				: seconds &&
+					`It ends ${Math.ceil(seconds / 60)} minutes after it starts`;
+		return ends
+			? [
+					`This is a trial. ${ends}: access stops, and HoBo then deletes its containers and all their data. To keep it, run \`hobo claim finalize trial\` first.`,
+				]
+			: [];
+	}
+
 	function view(
 		state: ApplicationInstallation["state"],
 		next: string,
@@ -264,7 +288,7 @@ export function openLocalInstallation(input: {
 		};
 	}
 
-	async function progress(): Promise<ApplicationInstallation> {
+	async function status(): Promise<ApplicationInstallation> {
 		const busy = await installing();
 		const { last } = await latest();
 		const step = last?.event.step ?? 0;
@@ -291,9 +315,14 @@ export function openLocalInstallation(input: {
 		return view(
 			"ready",
 			last
-				? `${name} is not running. Install it again to start it with the data it kept.`
+				? `${name} is not running. Install it again to start it. HoBo uses the data that is still stored.`
 				: "Check what the install does, then start it. Keep the HoBo command running until it finishes.",
 		);
+	}
+
+	async function progress(): Promise<ApplicationInstallation> {
+		const [current, trial] = await Promise.all([status(), trialTerms()]);
+		return { ...current, terms: [...installation.terms, ...trial] };
 	}
 
 	async function requireDocker(step: number) {

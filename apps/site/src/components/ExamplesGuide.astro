@@ -25,14 +25,14 @@ const destinations = [
 ] as const;
 const applications = [
 	{
-		id: "todo",
-		name: appNames.todo,
-		summary: "Take your tasks from this device to the cloud.",
-		icon: "list",
-		title: "Launch a to-do list",
-		intro: "Check off tasks here while HoBo puts a copy on every cloud you connect.",
-		modes: ["Private list", "Public link", "Public link", "Public link"],
-		source: "To-do list",
+		id: "nod",
+		name: appNames.nod,
+		summary: "Draft messages with a free AI model.",
+		icon: "computer",
+		title: "Draft a message with Nod",
+		intro: "Ask for a text, then change one detail. HoBo AI shares your chats across every model that’s ready.",
+		modes: ["Your own copy", "Share the app", "Share the app", "Share the app"],
+		source: "Nod",
 	},
 	{
 		id: "hello",
@@ -73,16 +73,6 @@ const applications = [
 		intro: "Pack three items to light the tent. Run the same scene on your device or in the cloud.",
 		modes: ["Linux app", "Cloud rendering", "Local rendering", "Local rendering"],
 		source: "Camp app",
-	},
-	{
-		id: "nod",
-		name: appNames.nod,
-		summary: "Draft messages with a free AI model.",
-		icon: "computer",
-		title: "Draft a message with Nod",
-		intro: "Ask for a text, then change one detail. HoBo AI shares your chats across every model that’s ready.",
-		modes: ["Your own copy", "Share the app", "Share the app", "Share the app"],
-		source: "Nod",
 	},
 ] as const;
 const routes = [
@@ -509,7 +499,7 @@ const companion =
 								href={`#${item.id}`}
 								data-pick={item.id}
 								aria-controls="example"
-								aria-current={item.id === "todo" ? "true" : undefined}
+								aria-current={item.id === "nod" ? "true" : undefined}
 							>
 								<Icon name={item.icon} size={24} />
 								<span class="catalog-copy">
@@ -530,7 +520,7 @@ const companion =
 	<ExampleConnections companion={companion}/>
 	<script is:inline>
 		{
-			const requested = location.hash.slice(1).split("?")[0] || (new URLSearchParams(location.search).has("github") ? "ci" : "");
+			const requested = location.hash.slice(1).split("?")[0] || (new URLSearchParams(location.search).has("github") ? "ci" : "nod");
 			const stories = document.querySelectorAll("[data-guide] [data-story]");
 			if (Array.from(stories).some((el) => el.dataset.story === requested)) {
 				for (const el of stories) el.hidden = el.dataset.story !== requested;

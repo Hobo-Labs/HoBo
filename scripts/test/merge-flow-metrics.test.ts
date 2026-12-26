@@ -20,6 +20,7 @@ import {
 	parseOpen,
 	parseRemovals,
 	parseRunRecords,
+	queueDwellParts,
 	queueStall,
 	type Recorded,
 	readRecorded,
@@ -278,6 +279,47 @@ describe("merge flow core", () => {
 			assert.deepEqual(waiting(event, 61), [10]);
 		}
 		assert.deepEqual(waiting("labeled", 5), [10]);
+	});
+
+	it("splits queue dwell into wait before merge_group, CI and post-green gap", () => {
+		const landed = {
+			number: 1,
+			createdAt: minutesBefore(200),
+			readyAt: null,
+			queuedAt: minutesBefore(100),
+			mergedAt: minutesBefore(5),
+		};
+		const sample: Recorded = {
+			...empty,
+			landed: [landed],
+			runs: [
+				{
+					event: "merge_group",
+					conclusion: "success",
+					branch: "gh-readonly-queue/main/pr-1-abc",
+					createdAt: minutesBefore(30),
+					completedAt: minutesBefore(10),
+					baseRefs: ["main"],
+				},
+			],
+		};
+		assert.deepEqual(queueDwellParts(sample, landed), {
+			wait: 70,
+			ci: 20,
+			after: 5,
+		});
+		const metrics = computeMetrics(sample, thresholds);
+		assert.equal(metrics.queueDwell.waitBeforeRun.p90Minutes, 70);
+		const m3 = evaluate(sample, {
+			thresholds,
+			generatedAt: end,
+			requests: 0,
+			dryRun: true,
+		}).signals.M3;
+		assert.match(
+			m3.evidence[1] ?? "",
+			/wait before first merge_group run p90 70 min/,
+		);
 	});
 
 	it("raises M3 on a slow queue p90", () => {

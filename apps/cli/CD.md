@@ -12,7 +12,7 @@ working directory: they act on the Station's journal and its declared topology.
 |---|---|---|
 | Journal | SQLite at `$HOBO_HOME/cd/journal.sqlite` | `HOBO_CD_SQLITE_PATH`; Postgres (>= 16) with `HOBO_CD_POSTGRES_URL` (`HOBO_CD_POSTGRES_POOL`). More than one replica (`HOBO_CD_REPLICAS`) requires Postgres. |
 | Artifact store | filesystem at `$HOBO_HOME/cd/artifacts` | `HOBO_CD_ARTIFACT_ROOT`; s3-compatible with `HOBO_CD_S3_ENDPOINT` (https), `HOBO_CD_S3_BUCKET`, `HOBO_CD_S3_REGION`, `HOBO_CD_S3_CREDENTIAL_REF` |
-| Tenant / Station | `local` / `local` | `HOBO_TENANT`, `HOBO_STATION` |
+| Tenant / Station | `local` / `local` | `HOBO_TENANT`, `HOBO_STATION`. Spaces around `HOBO_TENANT` are dropped, except by the [release host](#starting-an-authenticated-release-host), which refuses them |
 | Principal | the OS user | `HOBO_USER`; `HOBO_AGENT_ID` makes the session an agent principal (proposal-only unless granted, ADR-0094) |
 | Telemetry | none: nothing is exported | `OTEL_EXPORTER_OTLP_ENDPOINT` (OTLP/HTTP JSON) |
 | Topology | none | `--yard <file,...>` on every `cd`/`incident`/`serve cd` command, and `HOBO_CD_TOPOLOGY=<file,...>` (see [Topology from the repository](#topology-from-the-repository)). Camp ids are `<yard>/<camp>`; label `hobo.cd/management: observe-only` declares an OBSERVE_ONLY Camp |
@@ -1289,6 +1289,9 @@ target as `Stable`. After a promotion it has the candidate's digest. A failed
 step prints `HEALTH_BREACH`, the previous healthy version and digest, and the
 command that opens that release. `Restored by plan` appears once a restore
 passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
+A target that ended as `UNKNOWN_OUTCOME` prints the `hobo cd rollback` command
+that names its Camp's current Set. Run it on the CD host, then propose a new
+plan.
 A version or revision that looks like a credential is refused, not printed.
 The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
 `APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
@@ -1988,9 +1991,11 @@ If the execution response disappears, query the known operation first. Without
 its ID, repeat the exact original command as the same actor with the same body
 and idempotency key to retrieve the recorded decision. A changed body can return
 `CONFLICT`. A running or uncertain operation exits 3. For `UNKNOWN_OUTCOME`,
-stop additional writes. An incident operator needs fresh provider evidence
-before resolving the outcome. Retry only after confirmed absence and a safe
-retry decision. A rejected request exits 1.
+stop additional writes and check what the destination serves. Open the release
+with `releases show`. If it prints a `hobo cd rollback` command, run that on the
+CD host and then propose a new plan. If it offers `resolve-uncertain`, an
+incident operator needs fresh provider evidence first. Retry only after confirmed
+absence and a safe retry decision. A rejected request exits 1.
 
 A Yard host that stops during `execute` or `recover` leaves the release at
 `UNKNOWN_OUTCOME` two minutes later, once a host runs again. The stopped plan

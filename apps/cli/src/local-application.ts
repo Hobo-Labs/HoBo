@@ -41,7 +41,6 @@ import {
 	hasContainerApproval,
 	withContainerLifecycle,
 } from "./local-containers.js";
-
 import {
 	isLocalDeploymentFingerprint,
 	localDeploymentSnapshotDirectory,
@@ -52,6 +51,9 @@ import {
 	type LocalInstallation,
 	openLocalInstallation,
 } from "./local-installation.js";
+import { type LocalTrialReader, stopTrialContainers } from "./local-trial.js";
+import { startWithinTrial } from "./local-trial-end.js";
+import { localDeploymentHidden } from "./project-ownership.js";
 
 type Scope = ApplicationObservation["scope"];
 type LocalObserver = (input: {
@@ -182,6 +184,7 @@ export async function openLocalApplication(
 		readonly hoboHome: string;
 		readonly ownerPresent: boolean;
 		readonly report?: (line: string) => void;
+		readonly trialOf?: LocalTrialReader | undefined;
 	},
 	run = dockerCommand,
 	refuseDrift = deployedDrift,
@@ -197,6 +200,7 @@ export async function openLocalApplication(
 		input.ownerPresent &&
 		existsSync(join(projectDir, "local.compose.json"));
 	if (!approved && !installable) return undefined;
+	if (await localDeploymentHidden(projectDir)) return undefined;
 	const application = await applicationOf(projectDir, approved);
 	if (!application) return undefined;
 	const { localInstallation, localObserver: createObserver } = application;
@@ -225,6 +229,7 @@ export async function openLocalApplication(
 			store,
 			deploy,
 			run,
+			trialOf: input.trialOf,
 			report: input.report,
 		});
 	const confirmations = `application-confirmation:${projectName}`;
@@ -337,10 +342,18 @@ export async function openLocalApplication(
 					Date.now() >= request.expiresAtMs
 				)
 					throw new Error("The deployment changed or the plan expired.");
-				if (change !== "pause")
-					await refuseDrift(projectDir, hoboHome, store, run);
-				await (await control())[change]();
-				if (change !== "pause") await clearSetupRecord(hoboHome, id);
+				const containers = await control();
+				if (change === "pause") return containers.pause();
+				const changed = await startWithinTrial({
+					start: async (signal) => {
+						await refuseDrift(projectDir, hoboHome, store, run);
+						await containers[change](signal);
+					},
+					read: async () => input.trialOf?.(projectDir),
+					stop: (trialId) => stopTrialContainers(projectDir, trialId, run),
+				});
+				await clearSetupRecord(hoboHome, id);
+				return changed;
 			}).catch((error: Error) => {
 				input.report?.(
 					`hobo serve control: the ${change} did not finish. ${error.message}`,
@@ -445,7 +458,10 @@ export async function openLocalApplication(
 	const operations: OperationsMount = {
 		redeem: signIn.redeem,
 		resolve: async (req) =>
-			signIn.accepts(operationSession(req)) ? handler : undefined,
+			signIn.accepts(operationSession(req)) &&
+			!(await localDeploymentHidden(projectDir))
+				? handler
+				: undefined,
 	};
 	return {
 		operations,

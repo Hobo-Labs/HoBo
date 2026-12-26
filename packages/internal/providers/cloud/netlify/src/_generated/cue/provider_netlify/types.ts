@@ -30,10 +30,6 @@ export type NetlifyApiHost = "api.netlify.com"
  * package; the claim action is validated against it by shape.
  */
 export type NetlifyClaimHost = "app.netlify.com"
-/**
- * Documented: "You have one hour to claim ownership of the deployed project…
- * After one hour, unclaimed projects are removed." (checked 2026-08-08)
- */
 export type AnonymousClaimWindowMs = 3600000
 /**
  * The CLI build this adapter parses `--json` output from. Bumping the pinned
