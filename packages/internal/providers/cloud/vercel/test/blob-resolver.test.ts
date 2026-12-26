@@ -254,7 +254,7 @@ afterEach(() => {
 });
 
 describe("Vercel Blob lifecycle against its hand-authored pact", () => {
-	it("creates once, connects through OIDC, then adopts what it created", async () => {
+	it("creates once, connects through OIDC, then leaves the recorded store as it is", async () => {
 		const w = world(lifecycle("absent", { [CONNECT]: "connected" }));
 		const resolver = blobResolver();
 		const first = await resolver.reconcile(request(), w.transport);
@@ -267,8 +267,11 @@ describe("Vercel Blob lifecycle against its hand-authored pact", () => {
 				environments: ["production"],
 			},
 		});
-		const second = await resolver.reconcile(request(), w.transport);
-		expect(second.action).toBe("adopt");
+		const second = await resolver.reconcile(
+			pinned(first.physicalId),
+			w.transport,
+		);
+		expect(second.action).toBe("noop");
 		expect(w.countCreates()).toBe(1);
 	});
 
@@ -370,7 +373,6 @@ describe("Vercel Blob provider lifecycle", () => {
 			action: "create",
 			outputs: { projectId, oidc: true, ready: true },
 		});
-		expect((await resolver.reconcile(named, w.transport)).action).toBe("adopt");
 		const pinnedName = {
 			...named,
 			ref: { ...named.ref, physicalId: created.physicalId },
@@ -378,10 +380,14 @@ describe("Vercel Blob provider lifecycle", () => {
 		await expect(resolver.delete(pinnedName, w.transport)).rejects.toThrow(
 			/pinned project observation/u,
 		);
-		await resolver.delete(
-			{ ...pinnedName, observed: { id: created.physicalId, projectId } },
-			w.transport,
+		const recorded = {
+			...pinnedName,
+			observed: { id: created.physicalId, projectId },
+		};
+		expect((await resolver.reconcile(recorded, w.transport)).action).toBe(
+			"noop",
 		);
+		await resolver.delete(recorded, w.transport);
 		expect(deletes(w)).toEqual([CONNECTION]);
 		expect(w.state()).toBe("empty");
 	});
@@ -473,9 +479,9 @@ describe("Vercel Blob provider lifecycle", () => {
 			return response;
 		};
 		await expect(resolver.reconcile(request(), unreliable)).rejects.toThrow();
-		await expect(resolver.reconcile(request(), unreliable)).rejects.toThrow(
-			/import its exact ID/u,
-		);
+		await expect(
+			resolver.reconcile(request(), unreliable),
+		).rejects.toMatchObject({ code: "RESOLVER_OWNERSHIP_UNPROVEN" });
 		expect(w.state()).toBe("created");
 		expect(w.countCreates()).toBe(1);
 		expect(w.calls.filter((call) => call.method === "POST")).toHaveLength(1);
@@ -489,7 +495,7 @@ describe("Vercel Blob provider lifecycle", () => {
 		const unrelated = world(lifecycle("created"));
 		await expect(
 			resolver.reconcile(request(), unrelated.transport),
-		).rejects.toThrow(/import its exact ID/u);
+		).rejects.toMatchObject({ code: "RESOLVER_OWNERSHIP_UNPROVEN" });
 		const integration = world(lifecycle("integration"));
 		await expect(
 			resolver.reconcile(request(), integration.transport),
@@ -521,11 +527,11 @@ describe("Vercel Blob provider lifecycle", () => {
 		const resolver = blobResolver();
 		const relocated = world(lifecycle("relocated"));
 		await expect(
-			resolver.reconcile(request(), relocated.transport),
+			resolver.reconcile(pinned(), relocated.transport),
 		).rejects.toThrow(/differs from the desired/u);
 		const tokened = world(lifecycle("tokened"));
 		await expect(
-			resolver.reconcile(request(), tokened.transport),
+			resolver.reconcile(pinned(), tokened.transport),
 		).rejects.toThrow(/not OIDC-only/u);
 		for (const w of [relocated, tokened])
 			expect(mutated(w, ["POST", "DELETE"])).toBe(false);

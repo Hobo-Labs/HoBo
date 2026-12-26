@@ -316,25 +316,67 @@ empty or malformed region list is refused (`VERCEL_YARD_REGIONS_EMPTY`,
 
 `reconcile` is convergent and idempotent: it looks the resource up first — by
 `ref.physicalId` when the caller has one, otherwise by the deterministic name
-derived from the request — and only then creates. Running it twice yields one
-resource and the same `physicalId`; the second run reports `adopt` (the resource
-exists and the request did not name it) or `noop` (the request named it and
-nothing differs). `delete` treats a 404 as success. `read` powers adoption and
-state recovery. `replace` is never emitted: nothing here deletes and re-creates
-a resource behind the caller's back.
-For `vercel.function/v1`, adoption for reading is not ownership: `delete`
-refuses any deployment that lacks the HoBo operation marker (including an
-adopted `source` deployment Vercel's Git integration built), and `reconcile`
-refuses to rewrite the build settings of a project it only matched by name
-unless the request pins its `projectId` or created it in the same reconcile.
+derived from the request — and only then creates. A resource found by name is
+never taken over: it is changed or deleted only when it is proven to belong to
+the requesting deployment. The second run with the recorded ID reports `noop`
+when nothing differs. `adopt` reports a proven resource whose ID the request had
+not recorded. `delete` reads first and treats an absent resource as success.
+`replace` is never emitted: nothing here deletes and re-creates a resource
+behind the caller's back.
+
+### Which resources HoBo may change
+
+A request names its deployment in `request.owner` and passes the ID it recorded
+at creation in `ref.physicalId`. Without proof, `reconcile` and `delete` answer
+`RESOLVER_OWNERSHIP_UNPROVEN` and send no change. `read` answers the same when
+the request has an owner; without an owner it only observes.
+
+| Product | Proof |
+| --- | --- |
+| `vercel.edge-config/v1`, `vercel.blob/v1` | The recorded ID, or the slug or store name `hobo-<owner's name mark>`. Vercel documents no tag field for either. |
+| `vercel.project/v1` | The host's `verifyProjectControl` or `verifyProjectDeletion` approval of the exact project ID. A project whose `HOBO_OWNER` variable holds the owner's mark is recognised as HoBo's own, so it needs no `adopt` approval. Another owner's mark is refused. |
+| `vercel.static-deploy/v1`, `vercel.function/v1` | `meta.hoboOwner`, written in the create request when it has an owner. A deployment without that entry needs its recorded ID. Deletion always needs the recorded ID. |
+| The project that `vercel.function/v1` or `vercel.static-deploy/v1` deploys to | The `HOBO_OWNER` variable, or the project's id or `<teamId>/<project name>` in `request.imports`. An approved `projectId` selects the project but does not prove it. Without an owner in the request, the approved `projectId` is the proof. |
+| `vercel.schedules/v1` | The `meta.hoboOwner` of its deployment, the recorded ID, or `<deploymentId>/schedules/<name>` in `request.imports`. An approved `deploymentId` selects the deployment but does not prove it. Without an owner in the request, the approved `deploymentId` is the proof for enabling it. |
+| `createVercelTrafficRouting` project routes | A route ID and description that both carry a digest of the tenant and the plan. |
+| `createVercelTrafficRouting` rolling-release configuration | Written by this adapter instance. Vercel documents no field for a mark. |
+| `vercel.queues/v1`, `vercel.cron/v1`, `vercel.sandbox-host/v1` | These never change a Vercel resource. |
+
+Limits:
+
+- `HOBO_OWNER` is a plain, nonsecret environment variable for the
+  `development` target. HoBo sends it in the project create request when the
+  request has an owner, and reads it with `GET /v10/projects/{idOrName}/env`. The
+  token needs permission to read project environment variables. A project that
+  loses the variable is refused until it is set again or imported.
+- If the answer to a create is lost before the ID is recorded, a retry is
+  refused for an Edge Config or Blob store, unless its slug or name is the
+  owner's name mark. Check the resource in Vercel, then record its ID or remove
+  it. Projects and deployments created with an owner are found again.
+- When a Blob store was created but its project connection failed, `reconcile`
+  returns `create` with the store ID, `ready: false`, `operationConfirmed: false`
+  and a diagnostic. Reconcile again with that recorded ID and a new
+  `operationId` to connect it.
+- Connecting a Blob store adds `BLOB_STORE_ID` to the approved project. The
+  caller vouches for that project; HoBo does not check its `HOBO_OWNER`
+  variable.
+- `createVercelTrafficRouting` merges its routes into the project's own and
+  removes only its own on revoke. It refuses to apply when a route ID it needs
+  belongs to someone else, or when a staged route version holds changes HoBo did
+  not make, because promoting it would publish them. It refuses a
+  rolling-release configuration it did not write. An identical one is used and
+  stays after revoke. The adapter keeps applied plans in memory, so after a
+  restart `revoke` answers that the plan was not found and deletes nothing.
+  Vercel offers no conditional write: a change made between HoBo's read and its
+  write is not detected.
 
 **Endpoints covered.**
 
 | Product id | Endpoints |
 | --- | --- |
 | `vercel.blob/v1` | `GET /v1/storage/stores`, `POST /v1/storage/stores/blob`, `GET /v1/storage/stores/{id}`, project connection `POST`/`PATCH`/`DELETE`, `DELETE /v1/storage/stores/blob/{id}` |
-| `vercel.project/v1` | `POST /v11/projects`, `GET /v9/projects/{idOrName}`, `POST /v9/projects/{idOrName}/link`, `PATCH /v9/projects/{idOrName}`, `DELETE /v9/projects/{idOrName}` |
-| `vercel.function/v1` | Staged Git deployment with `POST /v13/deployments` and scoped deployment/project readback |
+| `vercel.project/v1` | `POST /v11/projects`, `GET /v10/projects/{idOrName}/env`, `GET /v9/projects/{idOrName}`, `POST /v9/projects/{idOrName}/link`, `PATCH /v9/projects/{idOrName}`, `DELETE /v9/projects/{idOrName}` |
+| `vercel.function/v1` | `POST /v11/projects`, `GET /v10/projects/{idOrName}/env`, staged Git deployment with `POST /v13/deployments` and scoped deployment/project readback |
 | `vercel.queues/v1`, `vercel.schedules/v1`, `vercel.cron/v1` | Verify components of the exact Git deployment; enable or disable preview schedules via the Vercel Schedules API |
 | `vercel.sandbox-host/v1` | Read the project and Sandbox list; attach only after separate workload authorization, quota and pricing evidence |
 | `vercel.edge-config/v1` | `POST /v1/global-config`, `GET /v1/global-config`, `GET /v1/global-config/{edgeConfigId}`, `PUT /v1/global-config/{edgeConfigId}`, `DELETE /v1/global-config/{edgeConfigId}` |
@@ -363,8 +405,8 @@ operation, action and desired settings. The resolver rechecks it before each
 update or link, and re-reads the project right before linking so a concurrent
 link is refused rather than overwritten; a name or repository match alone is
 not control evidence. A project found without its recorded physical ID requires
-adoption authorization, even after a journaled create: the claim does not bind
-the observed project to that request. Creation itself needs the team and
+adoption authorization unless it carries the owner's mark, even after a
+journaled create: the claim does not bind the observed project to that request. Creation itself needs the team and
 operation ID, so the resolver never creates a project it could not manage.
 Deleting a project requires its recorded physical ID, team and operation ID,
 plus an independently supplied `verifyProjectDeletion` authorization for that
@@ -403,15 +445,16 @@ Blob discovery and project connection use the same storage API as Vercel's
 CLI. The resolver requires an explicit team, project ID, region, access mode,
 environments and operation ID, plus a durable mutation journal and shared
 mutation scope. It connects through OIDC without creating a static read-write
-token. A same-name store is adopted only when it is already connected to the
-approved project; an ambiguous or unconnected store requires its exact ID.
+token. A same-name store is refused without its recorded ID, even when it is
+connected to the approved project.
 Deletion requires that ID, preserves other projects and environments, and only
 deletes a store when `deleteWhenEmpty` is explicitly set and its observed count
 is zero. The caller must enforce its own retention and writer-quiescence policy.
 Once its pinned project is deleted, a missing store reads as absent, and only an
 unconnected, verified-empty store may still be deleted. A partial retire keeps
 the remaining connection OIDC-only.
-An interrupted mutation retains the durable scope as uncertain; a refusal that
+An interrupted mutation retains the durable scope as uncertain, except after a
+create whose store ID is known, which returns the unfinished outcome above. A refusal that
 provably sent nothing (`ResourceMutationNotSentError`) releases it. Recovery needs
 independent verification of the provider state and the recorded physical ID;
 the current scope has no automatic unlock for an uncertain mutation.
@@ -491,14 +534,16 @@ setting is a deployment that does not match what was asked for.
   item.
 - `contracts/provider-vercel-project-resources.pact.json` — hand-authored
   consumer expectations for the `vercel.project/v1` and `vercel.edge-config/v1`
-  calls: read a project by name and by id, create it through `/v9/projects` or
-  Git-linked through `/v11/projects`, update it, link it to GitHub, delete it,
+  calls: read a project by name and by id, create it through `/v11/projects`
+  plain, owner-marked or Git-linked, read its environment variables, update it, link it to GitHub, delete it,
   and list, create, read, rename and delete a Global Config. No provider has
   verified this pact. `test/resolvers.test.ts` drives both resolvers through
   `pactBackedTransport`, with lifecycles for the reads that change after a
   create, link or delete, and requires every request to match a recorded
   interaction. Malformed bodies, transport throws and lost responses stay
-  inline doubles, because no documented response produces them.
+  inline doubles, because no documented response produces them. The pact also
+  records the project-route and rolling-release calls that
+  `test/traffic-routing.test.ts` replays.
 - `contracts/provider-vercel-git-and-preflight.pact.json` — hand-authored
   consumer expectations for the documented project, deployment, team, Sandbox
   list and Global Config reads and writes behind the supervised Git function
@@ -579,7 +624,7 @@ setting is a deployment that does not match what was asked for.
   read, the deployment list before and after the operation, the inline-file
   preview create, the deployment read and delete, and the credential-free read
   of the served bytes. `test/deployment-resolver.test.ts` drives the real
-  resolver through `pactBackedTransport` from create to adopt to delete. No
+  resolver through `pactBackedTransport` from create to delete. No
   provider has verified this pact.
 
 Neither the proto nor the CUE is compiled at runtime: this package declares no

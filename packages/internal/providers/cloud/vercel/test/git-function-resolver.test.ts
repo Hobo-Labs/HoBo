@@ -37,6 +37,10 @@ const request: ResolveRequest = {
 	},
 	credentialRef: "hobo-secret://vercel/owned",
 };
+const approved: ResolveRequest = {
+	...request,
+	desired: { ...request.desired, projectId: "prj_owned" },
+};
 function journal(): ResourceMutationJournal {
 	const entries = new Map<string, string>();
 	return {
@@ -55,7 +59,7 @@ function journal(): ResourceMutationJournal {
 	};
 }
 const PROJECT = "GET /v9/projects/hobo-cd?teamId=team_owned";
-const CREATE_PROJECT = "POST /v9/projects?teamId=team_owned";
+const CREATE_PROJECT = "POST /v11/projects?teamId=team_owned";
 const DEPLOYMENTS =
 	"GET /v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned";
 const CREATE_DEPLOYMENT = "POST /v13/deployments?teamId=team_owned";
@@ -86,7 +90,6 @@ function deploymentLifecycle(label: string): PactLifecycle {
 }
 
 const LIFECYCLES = {
-	"tok-git-production": deploymentLifecycle("production"),
 	"tok-git-pinned": deploymentLifecycle("pinned project"),
 	"tok-git-preview": {
 		initial: "absent",
@@ -272,9 +275,9 @@ describe("supervised Vercel Git functions", () => {
 	it("stages preview without selecting production and verifies the observed environment", async () => {
 		const f = fixture("tok-git-preview");
 		const preview = {
-			...request,
+			...approved,
 			desired: {
-				...request.desired,
+				...approved.desired,
 				environment: "preview",
 				previewBranch: "hobo-preview",
 			},
@@ -303,7 +306,7 @@ describe("supervised Vercel Git functions", () => {
 		).rejects.toThrow(/identity, scope, revision or operation/u);
 	});
 	it("rejects unsupported environments before contacting Vercel", async () => {
-		const f = fixture("tok-git-production");
+		const f = fixture("tok-git-pinned");
 		await expect(
 			f.resolver.reconcile(
 				{ ...request, desired: { ...request.desired, environment: "staging" } },
@@ -382,11 +385,11 @@ describe("supervised Vercel Git functions", () => {
 		expect(f.calls.filter((call) => call.method === "POST")).toHaveLength(2);
 	});
 	it("recovers a lost deployment response without a second create", async () => {
-		const f = fixture("tok-git-production", { lostPost: true });
-		await expect(f.resolver.reconcile(request, f.transport)).rejects.toThrow(
+		const f = fixture("tok-git-pinned", { lostPost: true });
+		await expect(f.resolver.reconcile(approved, f.transport)).rejects.toThrow(
 			"mutation outcome is uncertain",
 		);
-		expect((await f.resolver.reconcile(request, f.transport)).action).toBe(
+		expect((await f.resolver.reconcile(approved, f.transport)).action).toBe(
 			"adopt",
 		);
 		expect(f.calls.filter((call) => call.method === "POST")).toHaveLength(1);
@@ -432,23 +435,23 @@ describe("supervised Vercel Git functions", () => {
 	});
 	it("does not accept a deployment built from another commit", async () => {
 		const f = fixture("tok-git-other-commit");
-		await expect(f.resolver.reconcile(request, f.transport)).rejects.toThrow(
+		await expect(f.resolver.reconcile(approved, f.transport)).rejects.toThrow(
 			/revision/,
 		);
 	});
 	it("requires a producer fence and drain proof before deleting an owning deployment", async () => {
-		const blocked = fixture("tok-git-production");
-		await blocked.resolver.reconcile(request, blocked.transport);
+		const blocked = fixture("tok-git-pinned");
+		await blocked.resolver.reconcile(approved, blocked.transport);
 		const pinned = {
-			...request,
-			ref: { ...request.ref, physicalId: "dpl_owned" },
+			...approved,
+			ref: { ...approved.ref, physicalId: "dpl_owned" },
 		};
 		await expect(
 			blocked.resolver.delete(pinned, blocked.transport),
 		).rejects.toThrow(/drain.*fence/u);
 		expect(blocked.calls.some((call) => call.method === "DELETE")).toBe(false);
-		const allowed = fixture("tok-git-production", { retirementProof: true });
-		await allowed.resolver.reconcile(request, allowed.transport);
+		const allowed = fixture("tok-git-pinned", { retirementProof: true });
+		await allowed.resolver.reconcile(approved, allowed.transport);
 		await allowed.resolver.delete(pinned, allowed.transport);
 		expect(
 			allowed.calls.filter((call) => call.method === "DELETE"),
@@ -547,13 +550,13 @@ describe("supervised Vercel Git functions", () => {
 		expect(noAccess.calls.every((call) => call.method === "GET")).toBe(true);
 	});
 	it("can read an explicitly inventoried source from an earlier operation without accepting a foreign revision", async () => {
-		const f = fixture("tok-git-production");
-		await f.resolver.reconcile(request, f.transport);
+		const f = fixture("tok-git-pinned");
+		await f.resolver.reconcile(approved, f.transport);
 		const source = {
-			...request,
-			ref: { ...request.ref, physicalId: "dpl_owned" },
+			...approved,
+			ref: { ...approved.ref, physicalId: "dpl_owned" },
 			desired: {
-				...request.desired,
+				...approved.desired,
 				operationId: "later-operation",
 				source: true,
 			},
@@ -562,7 +565,7 @@ describe("supervised Vercel Git functions", () => {
 			"dpl_owned",
 		);
 		await expect(
-			f.resolver.read?.({ ...source, ref: request.ref }, f.transport),
+			f.resolver.read?.({ ...source, ref: approved.ref }, f.transport),
 		).rejects.toThrow("exact approved native identity");
 	});
 	it("never deletes an adopted source deployment that lacks the HoBo operation marker", async () => {
@@ -580,22 +583,22 @@ describe("supervised Vercel Git functions", () => {
 		);
 		expect(f.calls.some((call) => call.method === "DELETE")).toBe(false);
 	});
-	it("never rewrites an unpinned existing project HoBo did not create", async () => {
+	it("neither rewrites nor deploys into an unpinned existing project", async () => {
 		const f = fixture("tok-git-foreign-settings");
-		await expect(f.resolver.reconcile(request, f.transport)).rejects.toThrow(
-			/did not create/u,
-		);
+		await expect(
+			f.resolver.reconcile(request, f.transport),
+		).rejects.toMatchObject({ code: "RESOLVER_OWNERSHIP_UNPROVEN" });
 		expect(f.calls.every((call) => call.method === "GET")).toBe(true);
 		expect(f.calls.some((call) => call.method === "PATCH")).toBe(false);
 	});
 	it("reports a deployment create whose operation marker the pact never recorded as a fidelity violation", async () => {
-		const f = fixture("tok-git-production");
+		const f = fixture("tok-git-pinned");
 		discardPactWorld(f.world);
 		await expect(
 			f.resolver.reconcile(
 				{
-					...request,
-					desired: { ...request.desired, operationId: "operation-2" },
+					...approved,
+					desired: { ...approved.desired, operationId: "operation-2" },
 				},
 				f.transport,
 			),

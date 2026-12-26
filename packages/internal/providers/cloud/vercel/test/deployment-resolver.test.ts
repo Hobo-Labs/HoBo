@@ -113,6 +113,7 @@ function fixture(
 				headers: {},
 				body: JSON.stringify({
 					id: "prj_owned",
+					name: "hobo-static",
 					accountId: "team_owned",
 					framework: null,
 					...config.projectConfiguration,

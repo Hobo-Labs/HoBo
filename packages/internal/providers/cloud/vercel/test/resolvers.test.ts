@@ -179,10 +179,7 @@ const PROJECT_9_BY_ID = "GET /v9/projects/prj_9?teamId=team_hobo";
 const PROJECT_LIFECYCLE = {
 	initial: "absent",
 	created: "created",
-	creates: [
-		"POST /v9/projects?teamId=team_hobo",
-		"POST /v11/projects?teamId=team_hobo",
-	],
+	creates: ["POST /v11/projects?teamId=team_hobo"],
 	answers: {
 		absent: {
 			[PROJECT_BY_NAME]: "read the project by name before it exists",
@@ -230,10 +227,18 @@ const PROJECT_LIFECYCLE = {
 		},
 	},
 	transitions: {
-		"POST /v9/projects?teamId=team_hobo": "created",
-		"POST /v11/projects?teamId=team_hobo": "created-git",
+		"POST /v11/projects?teamId=team_hobo": "created",
 		"POST /v9/projects/prj_9/link?teamId=team_hobo": "linked",
 		"DELETE /v9/projects/prj_9?teamId=team_hobo": "deleted",
+	},
+} as const satisfies PactLifecycle;
+
+const GIT_PROJECT_LIFECYCLE = {
+	...PROJECT_LIFECYCLE,
+	created: "created-git",
+	transitions: {
+		...PROJECT_LIFECYCLE.transitions,
+		"POST /v11/projects?teamId=team_hobo": "created-git",
 	},
 } as const satisfies PactLifecycle;
 
@@ -248,7 +253,10 @@ const EDGE_CONFIG_LIFECYCLE = {
 	creates: ["POST /v1/global-config"],
 	answers: {
 		empty: { [EDGE_CONFIG_LIST]: "list global configs while none exist" },
-		created: { [EDGE_CONFIG_LIST]: "list global configs after creating flags" },
+		created: {
+			"GET /v1/global-config/ecfg_1":
+				"read the created flags global config by id",
+		},
 		present: {
 			[EDGE_CONFIG_LIST]: "list global configs holding flags as ecfg_9",
 			[EDGE_CONFIG_9]: "read the flags global config by id",
@@ -280,6 +288,10 @@ function trackedWorld(lifecycle: PactLifecycle): PactWorld {
 
 function projectWorld(initial: ProjectState = "absent"): PactWorld {
 	return trackedWorld({ ...PROJECT_LIFECYCLE, initial });
+}
+
+function gitProjectWorld(): PactWorld {
+	return trackedWorld(GIT_PROJECT_LIFECYCLE);
 }
 
 function edgeConfigWorld(initial: EdgeConfigState = "empty"): PactWorld {
@@ -397,7 +409,7 @@ describe("vercel resolver registry", () => {
 
 describe("vercel.project/v1 resolver", () => {
 	it("creates a Git-linked project and requires adoption for an unpinned retry", async () => {
-		const f = projects();
+		const f = recorded(gitProjectWorld().transport);
 		const resolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
 		});
@@ -571,7 +583,7 @@ describe("vercel.project/v1 resolver", () => {
 		expect(ambiguous.calls.every((call) => call.method === "GET")).toBe(true);
 	});
 	it("recovers a lost Git project creation response by observing the existing linked project", async () => {
-		const world = projectWorld();
+		const world = gitProjectWorld();
 		let lost = false;
 		const f = recorded(async (call) => {
 			const result = await world.transport(call);
@@ -604,7 +616,7 @@ describe("vercel.project/v1 resolver", () => {
 		expect(f.calls.filter((call) => call.method === "POST")).toHaveLength(1);
 	});
 	it("requires adoption when the readback after acknowledged creation failed", async () => {
-		const world = projectWorld();
+		const world = gitProjectWorld();
 		let created = false;
 		let failed = false;
 		const f = recorded(async (call) => {
@@ -688,6 +700,28 @@ describe("vercel.project/v1 resolver", () => {
 		);
 		expect(actions).toEqual(["adopt"]);
 		expect(f.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+	});
+	it("writes the owner mark at creation and reads it back without adoption authority", async () => {
+		const f = projects();
+		const actions: string[] = [];
+		const resolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
+			teamId: "team_hobo",
+			verifyProjectControl: async ({ action }) => {
+				actions.push(action);
+				return action === "observe";
+			},
+		});
+		const input = { ...projectRequest(), owner: `sha256:${"a1".repeat(32)}` };
+		const created = await resolver.reconcile(input, f.transport);
+		expect(await resolver.reconcile(input, f.transport)).toMatchObject({
+			action: "adopt",
+			physicalId: created.physicalId,
+		});
+		expect(actions).toEqual(["observe"]);
+		const create = f.calls.find((call) => call.method === "POST");
+		expect(
+			parseJsonObject(create?.body ?? "{}").environmentVariables,
+		).toMatchObject([{ key: "HOBO_OWNER", value: "a1".repeat(20) }]);
 	});
 	it("does not create a project it could not manage afterwards", async () => {
 		for (const [teamId, desired] of [
@@ -940,16 +974,6 @@ describe("vercel.edge-config/v1 resolver", () => {
 		expect(calls.map((call) => call.method)).toEqual(["GET", "POST"]);
 	});
 
-	it("creates exactly once when reconciled twice", async () => {
-		const { transport, calls } = edgeConfigs();
-		const resolver = resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID);
-		const first = await resolver.reconcile(edgeConfigRequest(), transport);
-		const second = await resolver.reconcile(edgeConfigRequest(), transport);
-		expect(second.physicalId).toBe(first.physicalId);
-		expect(second.action).toBe("adopt");
-		expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
-	});
-
 	it("renames an edge config the request already names", async () => {
 		const { transport, calls } = edgeConfigs("renamable");
 		const outcome = await resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID).reconcile(
@@ -980,17 +1004,22 @@ describe("vercel.edge-config/v1 resolver", () => {
 		).toBeUndefined();
 	});
 
-	it("deletes by discovered id and succeeds when nothing is there", async () => {
+	it("deletes by recorded id and succeeds when nothing is there", async () => {
 		const { transport, calls } = edgeConfigs("present");
 		const resolver = resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID);
+		await resolver.delete(
+			edgeConfigRequest({
+				ref: {
+					slot: "kv",
+					productId: VERCEL_EDGE_CONFIG_PRODUCT_ID,
+					logicalId: "flags",
+					physicalId: "ecfg_9",
+				},
+			}),
+			transport,
+		);
 		await resolver.delete(edgeConfigRequest(), transport);
-		await resolver.delete(edgeConfigRequest(), transport);
-		expect(calls.map((call) => call.method)).toEqual([
-			"GET",
-			"GET",
-			"DELETE",
-			"GET",
-		]);
+		expect(calls.map((call) => call.method)).toEqual(["GET", "DELETE", "GET"]);
 	});
 
 	it("treats a 404 on an explicitly named delete as success", async () => {
@@ -1151,6 +1180,7 @@ describe("vercel resolver failure modes", () => {
 			"/v1/global-config",
 			"/v1/storage/stores",
 			"/v9/projects",
+			"/v10/projects",
 			"/v11/projects",
 		]);
 	});
@@ -1199,7 +1229,7 @@ describe("vercel resolvers against the hand-authored pact", () => {
 		]);
 	});
 
-	it("creates each resource exactly once across a create and an adopting retry", async () => {
+	it("creates each resource exactly once across a create and a retry", async () => {
 		const project = projectWorld();
 		const projectResolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID);
 		await projectResolver.reconcile(projectRequest(), project.transport);
@@ -1208,14 +1238,22 @@ describe("vercel resolvers against the hand-authored pact", () => {
 		expect(project.state()).toBe("created");
 		const edgeConfig = edgeConfigWorld();
 		const edgeConfigResolver = resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID);
-		await edgeConfigResolver.reconcile(
+		const { physicalId } = await edgeConfigResolver.reconcile(
 			edgeConfigRequest(),
 			edgeConfig.transport,
 		);
-		await edgeConfigResolver.reconcile(
-			edgeConfigRequest(),
+		const again = await edgeConfigResolver.reconcile(
+			edgeConfigRequest({
+				ref: {
+					slot: "kv",
+					productId: VERCEL_EDGE_CONFIG_PRODUCT_ID,
+					logicalId: "flags",
+					physicalId,
+				},
+			}),
 			edgeConfig.transport,
 		);
+		expect(again.action).toBe("noop");
 		expect(edgeConfig.countCreates()).toBe(1);
 		expect(edgeConfig.state()).toBe("created");
 	});

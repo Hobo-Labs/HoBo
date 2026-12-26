@@ -1,8 +1,10 @@
 /* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: this resolver validates untrusted desired properties and provider response fields at their JSON boundary. */
 import { createHash } from "node:crypto";
 import {
+	type AuthorizedCall,
 	guardTransport,
 	type HttpTransport,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
@@ -25,6 +27,11 @@ import {
 	type VercelDeploymentComponent,
 	verifyVercelDeploymentComponent,
 } from "./deployment-components.js";
+import {
+	claimDeployment,
+	refuseUnrecorded,
+	withApprovedId,
+} from "./deployment-ownership.js";
 import { vercelPreviewBranch } from "./git-branch.js";
 import type { VercelResolverOptions } from "./resolvers.js";
 
@@ -209,6 +216,34 @@ function desired(request: ResolveRequest, product: ComponentProduct) {
 	};
 }
 
+type ComponentConfig = ReturnType<typeof desired>;
+
+function isSchedule(
+	component: VercelDeploymentComponent,
+): component is Extract<
+	VercelDeploymentComponent,
+	{ readonly kind: "schedule" | "schedule-function" }
+> {
+	return (
+		component.kind === "schedule" || component.kind === "schedule-function"
+	);
+}
+
+function claimSchedule(
+	request: ResolveRequest,
+	config: ComponentConfig,
+	deployment: JsonObject,
+): OwnedResource {
+	return claimDeployment(
+		request,
+		config.deploymentId,
+		deployment.meta,
+		isSchedule(config.component)
+			? `${config.deploymentId}/schedules/${config.component.name}`
+			: config.deploymentId,
+	);
+}
+
 export function createVercelDeploymentComponentResolver(
 	options: VercelResolverOptions,
 	product: ComponentProduct,
@@ -298,13 +333,16 @@ export function createVercelDeploymentComponentResolver(
 					);
 				}
 			},
-			schedule: async (
-				path: string,
-				method: "GET" | "POST",
-				generation?: number,
-			) => {
+			schedule: async ({
+				path,
+				generation,
+				...call
+			}: Extract<AuthorizedCall, { method: "GET" | "POST" | "HEAD" }> & {
+				readonly path: string;
+				readonly generation?: number | undefined;
+			}) => {
 				const url = `https://vercel-schedules.com${path}`;
-				if (method === "POST") {
+				if (call.method === "POST") {
 					const journal = options.mutationJournal;
 					if (journal?.persistence !== "durable-cas")
 						return refuse(
@@ -315,7 +353,9 @@ export function createVercelDeploymentComponentResolver(
 							"Vercel preview schedule mutation requires its observed generation",
 						);
 					const mutationId = `vercel-preview-schedule:${createHash("sha256").update(JSON.stringify({ url, generation })).digest("hex")}`;
-					const requestDigest = `sha256:${createHash("sha256").update(JSON.stringify({ method, url })).digest("hex")}`;
+					const requestDigest = `sha256:${createHash("sha256")
+						.update(JSON.stringify({ method: call.method, url }))
+						.digest("hex")}`;
 					if (
 						(await journal.claim({ mutationId, requestDigest })).status !==
 						"claimed"
@@ -323,7 +363,7 @@ export function createVercelDeploymentComponentResolver(
 						return undefined;
 					try {
 						const response = await schedules({
-							method,
+							...call,
 							url,
 							headers: {
 								authorization: `Bearer ${token}`,
@@ -346,7 +386,7 @@ export function createVercelDeploymentComponentResolver(
 				}
 				try {
 					return await schedules({
-						method,
+						...call,
 						url,
 						headers: {
 							authorization: `Bearer ${token}`,
@@ -617,6 +657,16 @@ export function createVercelDeploymentComponentResolver(
 			{ request, config } = parsed;
 		const found = await locate(parsed, transport);
 		if (!found.deployment || !found.projectId) return undefined;
+		const authority =
+			realize && isSchedule(config.component)
+				? claimSchedule(
+						request.owner === undefined
+							? withApprovedId(request, config.deploymentId)
+							: request,
+						config,
+						found.deployment,
+					)
+				: undefined;
 		const state = field(found.deployment, "readyState");
 		if (state !== "READY") {
 			const terminal = state === "ERROR" || state === "CANCELED";
@@ -802,7 +852,10 @@ export function createVercelDeploymentComponentResolver(
 				return invalid("Vercel schedule declaration is unavailable");
 			const expectedJitter = declared.jitter ?? (plan === "hobby" ? 15 : 1);
 			const readSchedule = async () => {
-				const response = await found.send.schedule(`${prefix}?${query}`, "GET");
+				const response = await found.send.schedule({
+					method: "GET",
+					path: `${prefix}?${query}`,
+				});
 				if (!response)
 					return invalid("Vercel schedule read did not return a response");
 				if (response.status === 404) return undefined;
@@ -837,7 +890,7 @@ export function createVercelDeploymentComponentResolver(
 			if (schedule && !(await verifyTrack())) schedule = undefined;
 			if (
 				schedule &&
-				realize &&
+				authority &&
 				(schedule.state !== "active" ||
 					(schedule.activeUntil !== undefined && schedule.activeUntil !== null))
 			) {
@@ -845,11 +898,12 @@ export function createVercelDeploymentComponentResolver(
 					typeof schedule.updatedAt === "number"
 						? schedule.updatedAt
 						: undefined;
-				const response = await found.send.schedule(
-					`${prefix}/enable?${query}`,
-					"POST",
+				const response = await found.send.schedule({
+					method: "POST",
+					authority,
+					path: `${prefix}/enable?${query}`,
 					generation,
-				);
+				});
 				if (response && response.status !== 200 && response.status !== 409)
 					check(response, "Vercel preview schedule activation");
 				schedule = await readSchedule();
@@ -946,7 +1000,7 @@ export function createVercelDeploymentComponentResolver(
 		async delete(request, transport) {
 			const parsed = parse(request);
 			if (!parsed.request.ref.physicalId)
-				return refuse(
+				return refuseUnrecorded(
 					"Vercel component retirement requires its observed physical identity",
 				);
 			const { config } = parsed;
@@ -982,12 +1036,9 @@ export function createVercelDeploymentComponentResolver(
 					);
 				return;
 			}
-			if (
-				(config.component.kind !== "schedule" &&
-					config.component.kind !== "schedule-function") ||
-				config.environment !== "preview"
-			)
-				return;
+			if (!isSchedule(config.component)) return;
+			const authority = claimSchedule(parsed.request, config, found.deployment);
+			if (config.environment !== "preview") return;
 			if (
 				!found.projectId ||
 				!isJsonObject(found.deployment.meta) ||
@@ -1016,7 +1067,10 @@ export function createVercelDeploymentComponentResolver(
 			});
 			const prefix = `/v1/schedules/${encodeURIComponent(component.name)}`;
 			const readSchedule = async () => {
-				const response = await found.send.schedule(`${prefix}?${query}`, "GET");
+				const response = await found.send.schedule({
+					method: "GET",
+					path: `${prefix}?${query}`,
+				});
 				if (!response)
 					return invalid("Vercel schedule read did not return a response");
 				if (response.status === 404) return undefined;
@@ -1049,11 +1103,12 @@ export function createVercelDeploymentComponentResolver(
 			if (!schedule || schedule.state === "inactive") return;
 			const generation =
 				typeof schedule.updatedAt === "number" ? schedule.updatedAt : undefined;
-			const result = await found.send.schedule(
-				`${prefix}/disable?${query}`,
-				"POST",
+			const result = await found.send.schedule({
+				method: "POST",
+				authority,
+				path: `${prefix}/disable?${query}`,
 				generation,
-			);
+			});
 			if (result && result.status !== 200 && result.status !== 409)
 				check(result, "Vercel preview schedule retirement");
 			const after = await readSchedule();

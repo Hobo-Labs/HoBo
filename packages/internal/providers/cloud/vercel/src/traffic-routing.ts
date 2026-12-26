@@ -1,5 +1,6 @@
 import {
 	type ApplyResult,
+	canonicalJson,
 	createTrafficRoutingMeteringEvent,
 	type MeteringBus,
 	parseApplyResult,
@@ -10,8 +11,22 @@ import {
 	type TrafficRoutingCapability,
 	type TrafficRoutingPort,
 } from "@hobo/core";
-import { cloneAsJson, isJsonString, type JsonValue } from "@hobo/core/json";
+import {
+	cloneAsJson,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
+import {
+	listRoutes,
+	type RollingReleaseConfig,
+	readRoutes,
+	rollingReleaseConfig,
+	routeOwner,
+	sameRollingRelease,
+	type VercelRequest,
+} from "./traffic-routing-ownership.js";
 
 export type VercelTrafficMode = "rolling-release" | "rewrites" | "auto";
 
@@ -38,23 +53,31 @@ export interface VercelTrafficRoutingOptions {
 	readonly mode?: VercelTrafficMode;
 }
 
-interface AppliedPlan {
-	readonly mode: "rolling-release" | "rewrites";
+type Realization =
+	| {
+			readonly mode: "rolling-release";
+			readonly config: RollingReleaseConfig;
+			readonly preexisting: boolean;
+	  }
+	| { readonly mode: "rewrites"; readonly routeIds: readonly string[] };
+
+type AppliedPlan = Realization & {
 	readonly plan: RoutingPlan;
 	readonly fingerprint: string;
 	readonly result: ApplyResult;
-	readonly expected: unknown;
-	readonly routeVersionId?: string;
 	revoked: boolean;
+};
+
+interface WrittenConfig {
+	readonly config: RollingReleaseConfig;
+	readonly echo?: string;
 }
 
-/**
- * Production Vercel TrafficRouting adapter.
- *
- * - Rolling Releases: weighted canary between two mapped deployments.
- * - Project routes: path-prefix (and optional header) external rewrites,
- *   staged then promoted to production.
- */
+interface AdapterState {
+	readonly applied: Map<RoutingPlanId, AppliedPlan>;
+	writtenConfig?: WrittenConfig;
+}
+
 export function createVercelTrafficRouting(
 	options: VercelTrafficRoutingOptions,
 ): VercelTrafficRouting {
@@ -66,8 +89,10 @@ export function createVercelTrafficRouting(
 	);
 	const fetchImpl = options.fetchImpl ?? globalThis.fetch;
 	const applied = new Map<RoutingPlanId, AppliedPlan>();
+	const state: AdapterState = { applied };
+	const projectPath = `/v1/projects/${encodeURIComponent(project)}`;
 
-	async function request(path: string, init?: RequestInit) {
+	const request: VercelRequest = async (path, init) => {
 		if (!token || !fetchImpl) return { ok: false, status: 0, body: null };
 		const url = new URL(`${base}${path}`);
 		if (options.teamId?.trim())
@@ -93,7 +118,7 @@ export function createVercelTrafficRouting(
 		} catch {
 			return { ok: false, status: 0, body: null };
 		}
-	}
+	};
 
 	return {
 		provider: "vercel",
@@ -135,16 +160,10 @@ export function createVercelTrafficRouting(
 
 			const mode = resolveMode(plan, options.mode);
 			if (mode === "rolling-release") {
-				return applyRollingRelease(
-					plan,
-					fingerprint,
-					request,
-					options,
-					applied,
-				);
+				return applyRollingRelease(plan, fingerprint, request, options, state);
 			}
 			if (mode === "rewrites") {
-				return applyRewrites(plan, fingerprint, request, options, applied);
+				return applyRewrites(plan, fingerprint, request, options, state);
 			}
 			const result = deny(
 				plan,
@@ -181,50 +200,47 @@ export function createVercelTrafficRouting(
 						}),
 					);
 				}
-				const state = rollingReleaseState(response.body);
-				const active = state === "ACTIVE" || state === "COMPLETE";
+				const releaseState = rollingReleaseState(response.body);
+				const active = releaseState === "ACTIVE" || releaseState === "COMPLETE";
 				return parseRoutingStatus(
 					cloneAsJson({
 						planId,
 						active,
 						realized: !active
 							? "none"
-							: state === "COMPLETE"
+							: releaseState === "COMPLETE"
 								? current.result.realized
 								: "partial",
 						notes:
-							state === "ACTIVE"
+							releaseState === "ACTIVE"
 								? ["Vercel rolling release is active"]
-								: state === "COMPLETE"
+								: releaseState === "COMPLETE"
 									? current.result.notes
 									: ["Vercel rolling release is not active"],
 					}),
 				);
 			}
 
-			const response = await request(
-				`/v1/projects/${encodeURIComponent(project)}/routes`,
+			const listed = await listRoutes(
+				request,
+				`${projectPath}/routes`,
+				routeOwner(current.plan),
 			);
-			if (!response.ok) {
+			if (listed.kind !== "routes") {
 				return parseRoutingStatus(
 					cloneAsJson({
 						planId,
 						active: false,
 						realized: "partial",
-						notes: [providerFailure("status", response.status)],
+						notes: [providerFailure("status", listed.status)],
 					}),
 				);
 			}
-			const routes = projectRoutes(response.body);
-			// SAFETY: assertion required at this I/O or test boundary.
-			const expected = current.expected as {
-				readonly routes: readonly { readonly id: string }[];
-			};
-			const ids = new Set(expected.routes.map((route) => route.id));
-			const live = routes.filter(
-				(route) => ids.has(route.id) && route.enabled !== false,
+			const ids = new Set(current.routeIds);
+			const live = listed.routes.filter(
+				(route) => ids.has(route.id) && route.owned && route.enabled,
 			);
-			const active = live.length === expected.routes.length;
+			const active = live.length === current.routeIds.length;
 			return parseRoutingStatus(
 				cloneAsJson({
 					planId,
@@ -257,55 +273,12 @@ export function createVercelTrafficRouting(
 			if (current.revoked)
 				return parseRevokeResult(cloneAsJson({ ok: true, notes: [] }));
 
-			if (current.mode === "rolling-release") {
-				const response = await request(
-					`/v1/projects/${encodeURIComponent(project)}/rolling-release/config`,
-					{ method: "DELETE" },
-				);
-				if (!response.ok) {
-					return parseRevokeResult(
-						cloneAsJson({
-							ok: false,
-							notes: [providerFailure("revoke", response.status)],
-						}),
-					);
-				}
-				current.revoked = true;
-				return parseRevokeResult(cloneAsJson({ ok: true, notes: [] }));
-			}
-
-			const response = await request(
-				`/v1/projects/${encodeURIComponent(project)}/routes`,
-				{
-					method: "PUT",
-					body: JSON.stringify({ overwrite: true, routes: [] }),
-				},
-			);
-			if (!response.ok) {
-				return parseRevokeResult(
-					cloneAsJson({
-						ok: false,
-						notes: [providerFailure("revoke", response.status)],
-					}),
-				);
-			}
-			const versionId = routeVersionId(response.body) ?? current.routeVersionId;
-			if (versionId) {
-				const promote = await request(
-					`/v1/projects/${encodeURIComponent(project)}/routes/versions`,
-					{
-						method: "POST",
-						body: JSON.stringify({ id: versionId, action: "promote" }),
-					},
-				);
-				if (!promote.ok) {
-					return parseRevokeResult(
-						cloneAsJson({
-							ok: false,
-							notes: [providerFailure("revoke-promote", promote.status)],
-						}),
-					);
-				}
+			const refusal =
+				current.mode === "rolling-release"
+					? await revokeRollingRelease(projectPath, request, current, state)
+					: await revokeRewrites(projectPath, request, current);
+			if (refusal !== undefined) {
+				return parseRevokeResult(cloneAsJson({ ok: false, notes: [refusal] }));
 			}
 			current.revoked = true;
 			return parseRevokeResult(cloneAsJson({ ok: true, notes: [] }));
@@ -313,15 +286,108 @@ export function createVercelTrafficRouting(
 	};
 }
 
+async function revokeRollingRelease(
+	projectPath: string,
+	request: VercelRequest,
+	current: AppliedPlan & { readonly mode: "rolling-release" },
+	state: AdapterState,
+): Promise<string | undefined> {
+	const path = `${projectPath}/rolling-release/config`;
+	const read = await request(path);
+	const found = read.ok ? rollingReleaseConfig(read.body) : undefined;
+	if (found === undefined) return providerFailure("revoke-read", read.status);
+	if (found === null) return undefined;
+	if (
+		current.preexisting ||
+		state.writtenConfig?.config !== current.config ||
+		!isWritten(found, state.writtenConfig)
+	) {
+		return "the project's rolling-release configuration is not one HoBo wrote for this plan, so HoBo did not delete it";
+	}
+	const deleted = await request(path, { method: "DELETE" });
+	if (!deleted.ok) return providerFailure("revoke", deleted.status);
+	delete state.writtenConfig;
+	return undefined;
+}
+
+async function revokeRewrites(
+	projectPath: string,
+	request: VercelRequest,
+	current: AppliedPlan & { readonly mode: "rewrites" },
+): Promise<string | undefined> {
+	const routesPath = `${projectPath}/routes`;
+	const inventory = await readRoutes(
+		request,
+		routesPath,
+		routeOwner(current.plan),
+	);
+	if (inventory.kind === "unreadable")
+		return providerFailure("revoke-read", inventory.status);
+	if (inventory.kind === "refused") return inventory.note;
+	const altered = inventory.routes.find(
+		(route) => !route.owned && current.routeIds.includes(route.id),
+	);
+	if (altered)
+		return `route ${altered.id} no longer carries HoBo's mark, so HoBo did not delete it`;
+	const routeIds = inventory.routes
+		.filter((route) => route.owned)
+		.map((route) => route.id);
+	if (routeIds.length > 0)
+		return deleteRoutes(request, routesPath, routeIds, "revoke");
+	return inventory.stagedVersionId === undefined
+		? undefined
+		: promoteRoutes(request, routesPath, inventory.stagedVersionId, "revoke");
+}
+
+async function deleteRoutes(
+	request: VercelRequest,
+	routesPath: string,
+	routeIds: readonly string[],
+	operation: string,
+): Promise<string | undefined> {
+	const deleted = await request(routesPath, {
+		method: "DELETE",
+		body: JSON.stringify({ routeIds }),
+	});
+	if (!deleted.ok) return providerFailure(operation, deleted.status);
+	const versionId = routeVersionId(deleted.body);
+	if (!versionId)
+		return "Vercel route deletion did not return a version id to promote";
+	return promoteRoutes(request, routesPath, versionId, operation);
+}
+
+async function promoteRoutes(
+	request: VercelRequest,
+	routesPath: string,
+	versionId: string,
+	operation: string,
+): Promise<string | undefined> {
+	const promoted = await request(`${routesPath}/versions`, {
+		method: "POST",
+		body: JSON.stringify({ id: versionId, action: "promote" }),
+	});
+	return promoted.ok
+		? undefined
+		: providerFailure(`${operation}-promote`, promoted.status);
+}
+
+function isWritten(
+	found: JsonObject,
+	written: WrittenConfig | undefined,
+): boolean {
+	return (
+		written !== undefined &&
+		(sameRollingRelease(found, written.config) ||
+			written.echo === canonicalJson(found))
+	);
+}
+
 async function applyRollingRelease(
 	plan: RoutingPlan,
 	fingerprint: string,
-	request: (
-		path: string,
-		init?: RequestInit,
-	) => Promise<{ ok: boolean; status: number; body: JsonValue }>,
+	request: VercelRequest,
 	options: VercelTrafficRoutingOptions,
-	applied: Map<RoutingPlanId, AppliedPlan>,
+	state: AdapterState,
 ): Promise<ApplyResult> {
 	const project = options.projectIdOrName.trim();
 	const { rule, unmet, canaryBackend, stableBackend } =
@@ -357,25 +423,65 @@ async function applyRollingRelease(
 		canaryBackend.weight,
 		stableBackend.weight,
 	);
-	const configBody = {
+	const configBody: RollingReleaseConfig = {
 		target: "production",
 		stages: [
 			{ targetPercentage: canaryPercent, requireApproval: false },
 			{ targetPercentage: 100, requireApproval: false },
 		],
 	};
-	const config = await request(
-		`/v1/projects/${encodeURIComponent(project)}/rolling-release/config`,
-		{ method: "PATCH", body: JSON.stringify(configBody) },
-	);
-	if (!config.ok) {
+	const configPath = `/v1/projects/${encodeURIComponent(project)}/rolling-release/config`;
+	const read = await request(configPath);
+	const found = read.ok ? rollingReleaseConfig(read.body) : undefined;
+	if (found === undefined) {
 		const result = deny(
 			plan,
 			["provider-api"],
-			[providerFailure("apply-config", config.status)],
+			[providerFailure("apply-read", read.status)],
 		);
 		await meter(options.metering, plan, "deny");
 		return result;
+	}
+	const written = isWritten(found ?? {}, state.writtenConfig);
+	const preexisting = found !== null && !written;
+	if (preexisting && !sameRollingRelease(found, configBody)) {
+		const result = deny(
+			plan,
+			["rolling-release-config"],
+			[
+				"the project already has a rolling-release configuration HoBo did not write; remove it in Vercel first",
+			],
+		);
+		await meter(options.metering, plan, "deny");
+		return result;
+	}
+	if (!preexisting) {
+		const previouslyWritten = state.writtenConfig;
+		state.writtenConfig = { config: configBody };
+		const config = await request(configPath, {
+			method: "PATCH",
+			body: JSON.stringify(configBody),
+		});
+		if (!config.ok) {
+			if (config.status >= 400 && config.status < 500) {
+				if (previouslyWritten) state.writtenConfig = previouslyWritten;
+				else delete state.writtenConfig;
+			}
+			const result = deny(
+				plan,
+				["provider-api"],
+				[providerFailure("apply-config", config.status)],
+			);
+			await meter(options.metering, plan, "deny");
+			return result;
+		}
+		const echoed = rollingReleaseConfig(config.body);
+		if (echoed) {
+			state.writtenConfig = {
+				config: configBody,
+				echo: canonicalJson(echoed),
+			};
+		}
 	}
 	const start = await request(
 		`/v1/projects/${encodeURIComponent(project)}/rolling-release/start`,
@@ -405,12 +511,13 @@ async function applyRollingRelease(
 			: ["Vercel applied the provider-safe rolling-release subset"],
 		["weighted-backends"],
 	);
-	applied.set(plan.planId, {
+	state.applied.set(plan.planId, {
 		mode: "rolling-release",
 		plan,
 		fingerprint,
 		result,
-		expected: { canaryDeployment, stableDeployment, configBody },
+		config: configBody,
+		preexisting,
 		revoked: false,
 	});
 	await meter(
@@ -424,12 +531,9 @@ async function applyRollingRelease(
 async function applyRewrites(
 	plan: RoutingPlan,
 	fingerprint: string,
-	request: (
-		path: string,
-		init?: RequestInit,
-	) => Promise<{ ok: boolean; status: number; body: JsonValue }>,
+	request: VercelRequest,
 	options: VercelTrafficRoutingOptions,
-	applied: Map<RoutingPlanId, AppliedPlan>,
+	state: AdapterState,
 ): Promise<ApplyResult> {
 	const project = options.projectIdOrName.trim();
 	const { routes, unmet, appliedRules, capabilities } = rewriteRoutes(plan);
@@ -441,11 +545,42 @@ async function applyRewrites(
 		return result;
 	}
 
-	const stageBody = { overwrite: true, routes };
-	const stage = await request(
-		`/v1/projects/${encodeURIComponent(project)}/routes`,
-		{ method: "PUT", body: JSON.stringify(stageBody) },
+	const routesPath = `/v1/projects/${encodeURIComponent(project)}/routes`;
+	const inventory = await readRoutes(request, routesPath, routeOwner(plan));
+	if (inventory.kind === "unreadable") {
+		const result = deny(
+			plan,
+			["provider-api"],
+			[providerFailure("apply-read", inventory.status)],
+		);
+		await meter(options.metering, plan, "deny");
+		return result;
+	}
+	if (inventory.kind === "refused") {
+		const result = deny(plan, ["staged-routes"], [inventory.note]);
+		await meter(options.metering, plan, "deny");
+		return result;
+	}
+	const routeIds = routes.map((route) => route.id);
+	const taken = inventory.routes.find(
+		(route) => !route.owned && routeIds.includes(route.id),
 	);
+	if (taken) {
+		const result = deny(
+			plan,
+			["route-ownership"],
+			[
+				`route ${taken.id} exists without HoBo's mark, so HoBo did not change it`,
+			],
+		);
+		await meter(options.metering, plan, "deny");
+		return result;
+	}
+
+	const stage = await request(routesPath, {
+		method: "PUT",
+		body: JSON.stringify({ routes }),
+	});
 	if (!stage.ok) {
 		const result = deny(
 			plan,
@@ -465,22 +600,25 @@ async function applyRewrites(
 		await meter(options.metering, plan, "deny");
 		return result;
 	}
-	const promote = await request(
-		`/v1/projects/${encodeURIComponent(project)}/routes/versions`,
-		{
-			method: "POST",
-			body: JSON.stringify({ id: versionId, action: "promote" }),
-		},
+	const promoteFailure = await promoteRoutes(
+		request,
+		routesPath,
+		versionId,
+		"apply",
 	);
-	if (!promote.ok) {
-		const result = deny(
-			plan,
-			["provider-api"],
-			[providerFailure("apply-promote", promote.status)],
-		);
+	if (promoteFailure !== undefined) {
+		const result = deny(plan, ["provider-api"], [promoteFailure]);
 		await meter(options.metering, plan, "deny");
 		return result;
 	}
+	const superseded = inventory.routes
+		.filter((route) => route.owned && !routeIds.includes(route.id))
+		.map((route) => route.id);
+	const cleanupFailure =
+		superseded.length === 0
+			? undefined
+			: await deleteRoutes(request, routesPath, superseded, "apply-cleanup");
+	if (cleanupFailure !== undefined) unmet.push("superseded-routes");
 
 	const realized = unmet.length === 0 ? "full" : "partial";
 	const result = resultFor(
@@ -490,16 +628,18 @@ async function applyRewrites(
 		unmet,
 		realized === "full"
 			? []
-			: ["Vercel applied the provider-safe project-routes subset"],
+			: [
+					"Vercel applied the provider-safe project-routes subset",
+					...(cleanupFailure === undefined ? [] : [cleanupFailure]),
+				],
 		capabilities,
 	);
-	applied.set(plan.planId, {
+	state.applied.set(plan.planId, {
 		mode: "rewrites",
 		plan,
 		fingerprint,
 		result,
-		expected: stageBody,
-		routeVersionId: versionId,
+		routeIds,
 		revoked: false,
 	});
 	await meter(
@@ -553,9 +693,11 @@ function rollingReleaseSupport(plan: RoutingPlan) {
 
 function rewriteRoutes(plan: RoutingPlan) {
 	const unmet: string[] = [];
+	const owner = routeOwner(plan);
 	const routes: Array<{
 		readonly id: string;
 		readonly name: string;
+		readonly description: string;
 		readonly enabled: boolean;
 		readonly route: {
 			readonly src: string;
@@ -602,8 +744,9 @@ function rewriteRoutes(plan: RoutingPlan) {
 				}))
 			: undefined;
 		routes.push({
-			id: `hobo-${sanitizeId(plan.planId)}-${index}`,
+			id: `${owner.idPrefix}${index}`,
 			name: `hobo:${plan.planId}:${index}`,
+			description: owner.description,
 			enabled: true,
 			route: {
 				src,
@@ -646,38 +789,12 @@ function joinDest(endpoint: string, _pathPrefix: string): string {
 	return `${url.origin}${basePath}/:path*`;
 }
 
-function sanitizeId(value: string): string {
-	return value.replace(/[^A-Za-z0-9_-]+/gu, "-").slice(0, 80);
-}
-
 function rollingReleaseState(body: JsonValue): string | null {
 	if (!body || !isJsonObject(body)) return null;
 	const rolling = body.rollingRelease;
 	return isJsonObject(rolling) && isJsonString(rolling.state)
 		? rolling.state
 		: null;
-}
-
-function projectRoutes(
-	body: JsonValue,
-): readonly { readonly id: string; readonly enabled?: boolean }[] {
-	if (!body || !isJsonObject(body)) return [];
-	// SAFETY: assertion required at this I/O or test boundary.
-	const routes = (body as { routes?: unknown }).routes;
-	if (!Array.isArray(routes)) return [];
-	return routes
-		.filter(
-			(route): route is { id: string; enabled?: boolean } =>
-				Boolean(route) &&
-				isJsonObject(route) &&
-				// SAFETY: assertion required at this I/O or test boundary.
-				isJsonString(route.id),
-		)
-		.map((route) =>
-			route.enabled === undefined
-				? { id: route.id }
-				: { id: route.id, enabled: route.enabled },
-		);
 }
 
 function routeVersionId(body: JsonValue): string | undefined {
