@@ -60,11 +60,11 @@ function request(id = physicalId) {
 		owner,
 	});
 }
-function resolver() {
+function resolver(resolveCredential = async () => "token") {
 	const value = azureResolverRegistry({
 		subscriptionId: subscription,
 		resourceGroup: "hosting",
-		resolveCredential: async () => "token",
+		resolveCredential,
 		pollBudget: 1,
 	}).get(AZURE_CONTAINER_APPS_PRODUCT_ID);
 	if (!value) throw new Error("missing Container Apps resolver");
@@ -74,6 +74,29 @@ function response(body: JsonObject, status = 200) {
 	return { status, headers: {}, body: JSON.stringify(body) };
 }
 describe("Container Apps authoritative hosting lifecycle", () => {
+	it.each([true, false])(
+		"refuses desired.ownershipRef before resolving credentials (budgeted %s)",
+		async (budgeted) => {
+			const input = request();
+			const { artifactDigest: _digest, ...settings } = input.desired;
+			const desired = {
+				...settings,
+				...(budgeted ? { artifactDigest: artifact } : {}),
+				ownershipRef: "tenant/deployment/incarnation/app",
+			};
+			const target = { ...input, desired };
+			const app = resolver(async () => {
+				throw new Error("unexpected credential lookup");
+			});
+			for (const operation of ["read", "reconcile", "delete"] as const)
+				await expect(
+					app[operation]?.(target, async () => response(ready)),
+				).rejects.toMatchObject({
+					code: "RESOLVER_PRODUCT_UNSUPPORTED",
+					message: expect.stringContaining("desired.ownershipRef"),
+				});
+		},
+	);
 	it("binds serving evidence to the actual native ingress only after readiness", async () => {
 		const observed = {
 			...ready,
