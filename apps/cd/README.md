@@ -226,12 +226,23 @@ of missing members. Existing complete fleets can still be opened. Provisioning r
 connection entries and other settings after acquiring the store write lock, so a
 waiting run cannot recreate a member or overwrite settings changed by its predecessor.
 Each connection string goes straight into the
-owner's secret store at `HOBO_CD_POSTGRES_URL_<ID>`, its claim link beside it at
-`HOBO_CD_POSTGRES_CLAIM_<ID>` (claim each to keep it: an unclaimed database
-expires), and the fleet's shape is kept in `HOBO_CD_SETTINGS`, so `hobo serve
-cd` and `hobo cd` open the same journal on any machine signed in to the
-store. All default members are one
+owner's secret store at `HOBO_CD_POSTGRES_URL_<ID>`, and the fleet's shape is kept
+in `HOBO_CD_SETTINGS`, so `hobo serve cd` and `hobo cd` open the same journal on
+any machine signed in to the store. All default members are one
 vendor in one region, which the fleet reports as a shortfall when it opens.
+
+An unclaimed Neon database expires 72 hours after HoBo creates it. `hobo cd up`
+prints the time and the claim command for each database it creates. Claim the
+members to keep them, one at a time:
+
+1. Run `hobo cd journal claim <member>`, for example `journal-1`. HoBo puts a link
+   in your secret store at `HOBO_CD_POSTGRES_CLAIM_<ID>`. It works for 15 minutes;
+   run the command again for a new one. Each new link invalidates the previous
+   one. HoBo holds the owner store write lock while requesting and saving the
+   link so a delayed response cannot overwrite a newer link in the same session.
+2. Open the link and choose the Neon organization that will own the database.
+   Neon then revokes the old connection string, so this member stops working.
+3. Copy the new connection string from Neon into `HOBO_CD_POSTGRES_URL_<ID>`.
 
 An experimental PostgreSQL fleet can be selected with `HOBO_CD_POSTGRES_FLEET`
 (see `packages/internal/cd/core/src/compose/README.md`). Member connection strings come from
