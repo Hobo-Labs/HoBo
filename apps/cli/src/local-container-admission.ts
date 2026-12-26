@@ -32,6 +32,7 @@ const REMOTE_TARGET_VARIABLES = [
 
 const LOCAL_FLAGS: ReadonlySet<string> = new Set([
 	"cwd",
+	"delete",
 	"home",
 	"json",
 	"quiet",

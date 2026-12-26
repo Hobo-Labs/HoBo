@@ -4117,6 +4117,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
 
   packages/internal/providers/cd/vercel:
     dependencies:
@@ -4923,6 +4926,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+      '@hobo/manifest-profiles':
+        specifier: workspace:*
+        version: link:../../../manifest/profiles
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../../core/redaction
