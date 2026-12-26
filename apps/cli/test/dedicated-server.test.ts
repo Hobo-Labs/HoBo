@@ -432,6 +432,35 @@ describe("an answer that stays uncertain", () => {
 });
 
 describe("terms that change around a server", () => {
+	it("sends no create if the term ends during the provider lookup", async () => {
+		await expect(refusedCreate()).rejects.toMatchObject({
+			code: "HOBO_SERVER_CREATE_REFUSED",
+		});
+		clock += TERMS.hours * 3_600_000 - 1;
+		await expect(
+			provisionDedicatedServer({
+				project,
+				provider: await connect(),
+				transport: async (request) => {
+					const response = await api.transport(request);
+					if (
+						request.method === "GET" &&
+						new URL(request.url).pathname === "/v2/droplets"
+					)
+						clock += 1;
+					return response;
+				},
+				timing,
+				offerDigest: OFFER,
+				terms: TERMS,
+				setup: SETUP,
+			}),
+		).rejects.toMatchObject({ code: "HOBO_SERVER_TERM_ENDED" });
+		expect(api.creates()).toHaveLength(1);
+		expect(api.records.droplets.size).toBe(0);
+		expect((await down())?.released).toBe(true);
+	});
+
 	it("asks for no server above the amount it already holds", async () => {
 		api.fail("POST", "/v2/droplets", { status: 422 });
 		await expect(up()).rejects.toBeDefined();
@@ -548,6 +577,28 @@ describe("removing a dedicated server", () => {
 		await down();
 		expect(api.records.droplets.size).toBe(0);
 	});
+
+	it.each([false, true])(
+		"does not delete a server discovered after confirmation (replacement: %s)",
+		async (replaced) => {
+			await up();
+			const [droplet] = api.records.droplets.values();
+			await expect(
+				down(async ({ servers }) => {
+					expect(servers).toBe(1);
+					if (replaced) api.records.droplets.clear();
+					api.records.droplets.set("9999", { ...droplet, id: 9999 });
+				}),
+			).rejects.toMatchObject({ code: "HOBO_SERVER_DELETE_UNCONFIRMED" });
+			expect(api.requests.filter(({ method }) => method === "DELETE")).toEqual(
+				[],
+			);
+			expect(api.records.droplets.has("9999")).toBe(true);
+			expect(api.records.firewalls.size).toBe(1);
+			await down();
+			expect(api.records.droplets.size).toBe(0);
+		},
+	);
 
 	it("does not ask when the provider refused the only create", async () => {
 		await expect(refusedCreate()).rejects.toMatchObject({

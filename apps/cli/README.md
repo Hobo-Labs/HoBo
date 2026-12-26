@@ -1490,9 +1490,18 @@ The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
 `hobo cd up` creates a missing CD journal member only after claiming it in the
-owner store, so two concurrent runs create one Neon database. Infisical,
+owner store, so two concurrent runs create one Neon database. The claim keeps
+what Neon returned to identify that database, so a later run finds it again. Infisical,
 Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
 A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
+
+An unclaimed journal database expires after 72 hours. When `hobo cd up` creates one, its
+result gives the time and the claim commands. `hobo cd journal claim <member>`
+puts a claim link in your secret store and prints the entry's name, not the link. The
+link works for 15 minutes. If HoBo has no saved sign-in for your store, run the command
+in a terminal: it asks you to sign in and signs out when the link is saved. Like every
+`hobo cd` command, the installed `hobo` needs a HoBo session first. [`apps/cd`](../cd/README.md) gives the steps to follow after
+you open it.
 
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production
@@ -3013,6 +3022,7 @@ can still be checked directly against GitHub's authenticated App endpoint.
 | --- | --- | --- |
 | Pair | Accept a current invitation and review revision, targets, retention and optional rotation. | Pairing alone grants no deployment approval. |
 | Store | Reuse the scoped connection or choose a store. Retry incorrect inputs in the private form. | An unusable saved connection stays intact. Reuse-only cannot silently switch accounts. |
+| Device rate limit | Retry up to twice on the same code, respecting the polling interval and GitHub retry and reset times. | Denial, expiry and cancellation end polling. Ambiguous exchanges require an explicit recovery choice. |
 | Discover | Resolve missing identifiers against the approved project and origin. Retry unavailable discovery or correct conflicting identities. | Never overwrite identifiers to force a match. |
 | Access | With no usable signing key, authorize on GitHub, then inspect installations and repository visibility. Follow install, permission or suspension guidance and recheck. | A device grant is temporary. Denial and expiry require a fresh request. If GitHub disables Device Flow, HoBo opens signing-key verification immediately. Request a new code after enabling Device Flow in App settings. If an installation or repository read fails temporarily, wait for GitHub to recover or the rate limit to reset. Select **Retry check** to reuse the authorization. After five unsuccessful checks, expiry or a device endpoint error, choose a new grant or signed verification. Denial requires an explicit new request or cancellation. |
 | Verify | Check signed App identity, configuration and repository installation. Confirm runner privileges separately. | Retry transport failures. A rejected key prompts for a replacement. Repository access alone cannot approve a save. |

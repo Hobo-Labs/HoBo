@@ -41,6 +41,7 @@ export interface OfferAttempt {
 }
 
 export interface OfferedServer {
+	readonly expiresAtMs: number;
 	readonly offerDigest: string;
 	readonly providerId: string;
 	readonly target: string;
@@ -181,6 +182,7 @@ function authorized(
 	const rented = offer.placements.find(({ server }) => server);
 	return {
 		server: rented?.server && {
+			expiresAtMs: offer.expiresAtMs,
 			offerDigest,
 			providerId: rented.providerId,
 			target: `server:${rented.providerId}`,

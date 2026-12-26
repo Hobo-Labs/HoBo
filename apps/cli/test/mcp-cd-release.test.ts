@@ -2,6 +2,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import { create, toJson } from "@bufbuild/protobuf";
+import {
+	BuildRecordSchema,
+	CD_EVENTS,
+	CD_STREAMS,
+	PromotionRecordSchema,
+	PromotionState,
+} from "@hobo/cd-core";
 import {
 	createReleaseActionEndpoint,
 	createReleaseActionService,
@@ -20,6 +28,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { createCdDeliveryCommand } from "../src/cd-delivery-command.js";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { createOwnerPipelineGraphReader } from "../src/cd-pipeline-graph-owner.js";
+import { readPipelineStatus } from "../src/cd-pipeline-status.js";
 import { parseCdReleaseArguments } from "../src/cd-release-command.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
 import type { JsonObject } from "../src/json.js";
@@ -326,7 +335,12 @@ it("gives the local owner the same promotion graph over MCP and the CLI", async 
 		),
 	).toMatchObject({ ok: false });
 	expect(
-		await read({ ...owner, scope: [owner.scope].flat().slice(0, -1) }),
+		await read({
+			...owner,
+			scope: [owner.scope]
+				.flat()
+				.filter(({ resource }) => resource !== "cd:pipelines"),
+		}),
 	).toMatchObject({ ok: false, code: "MCP_SCOPE_DENIED" });
 	expect(await read({ ...owner, principal: auth.principal })).toMatchObject({
 		ok: false,
@@ -360,6 +374,122 @@ it("reads the local CD journal through the composed MCP server", async () => {
 			localOperatorAuth({}),
 		),
 	).toMatchObject({ ok: false, code: "NOT_FOUND" });
+});
+
+it("records a local assistant's abort as one proposal the person at the terminal can see", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "hobo-cd-proposal-"));
+	vi.stubEnv("XDG_STATE_HOME", join(dir, "state"));
+	vi.stubEnv("HOBO_HOME", join(dir, "home"));
+	vi.stubEnv("HOBO_TENANT", "");
+	vi.stubEnv("HOBO_AGENT_ID", "");
+	const open = async () => {
+		const opened = await openCdRuntime({
+			env: process.env,
+			cwd: dir,
+			home: join(dir, "home"),
+			simulate: false,
+		});
+		if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+		return opened.value;
+	};
+	const buildId = `sha256:${"b".repeat(64)}`;
+	const promotionId = "promo_0123456789abcdef01234567";
+	const seeded = await open();
+	const { tenant } = seeded.host.ctx;
+	for (const [stream, type, data] of [
+		[
+			CD_STREAMS.build(buildId),
+			CD_EVENTS.BuildRecorded,
+			toJson(
+				BuildRecordSchema,
+				create(BuildRecordSchema, {
+					buildId,
+					alias: "bad-fox",
+					manifest: { bindle: "acme/web" },
+				}),
+			),
+		],
+		[
+			CD_STREAMS.promotion(promotionId),
+			CD_EVENTS.EnvPromoteRequested,
+			toJson(
+				PromotionRecordSchema,
+				create(PromotionRecordSchema, {
+					promotionId,
+					buildId,
+					targetCampIds: ["yard/web"],
+					state: PromotionState.QUEUED,
+				}),
+			),
+		],
+	] as const)
+		await seeded.store.append(stream, [{ type, data }], {
+			expectedSeq: 0,
+			tenant,
+			actor: { kind: "user", id: "seed" },
+		});
+	await seeded.close();
+
+	const composed = composeHoboMcp({
+		projectDir: dir,
+		output: new PassThrough(),
+		remote: false,
+	});
+	onTestFinished(async () => {
+		await composed.close();
+		vi.unstubAllEnvs();
+		rmSync(dir, { force: true, recursive: true });
+	});
+	const abort = (id: string, caller = localOperatorAuth({})) =>
+		composed.server.callTool(
+			"cd",
+			{ args: ["abort", id, "--reason", "--error rate doubled"] },
+			caller,
+		);
+	const first = await abort(promotionId);
+	expect(first).toMatchObject({ ok: true, code: "PROPOSED" });
+	expect((await abort(promotionId)).output).toEqual(first.output);
+	expect(await abort("promo_ffffffffffffffffffffffff")).toMatchObject({
+		ok: false,
+		code: "delivery-action-not-found",
+	});
+	expect(
+		await abort(promotionId, {
+			...localOperatorAuth({}),
+			tenant: "globex",
+		}),
+	).toMatchObject({ ok: false, code: "NOT_FOUND" });
+
+	const incident = await composed.server.callTool(
+		"incident",
+		{ args: ["open", "--camp", "yard/web", "--signal", "slo-burn"] },
+		localOperatorAuth({}),
+	);
+	expect(incident).toMatchObject({
+		ok: false,
+		code: "delivery-action-not-found",
+	});
+
+	const { host: person, close } = await open();
+	const status = await readPipelineStatus(person.cd, {
+		campIds: [],
+		pipeline: undefined,
+		limit: 5,
+	});
+	expect(status.proposals.map(({ verb }) => verb)).toEqual(["abort"]);
+	const proposals = await person.cd.deliveryActions.proposals();
+	const recorded = await person.cd.promotions.get(promotionId as never);
+	await close();
+	expect(proposals).toHaveLength(1);
+	expect(proposals[0]).toMatchObject({
+		state: "awaiting-approval",
+		proposal: {
+			app: "acme/web",
+			proposedBy: "agent:mcp-assistant",
+			action: { verb: "abort", reason: "--error rate doubled" },
+		},
+	});
+	expect(recorded?.state).toBe(PromotionState.QUEUED);
 });
 
 it("records an action and its audit trail under one tenant when HOBO_TENANT is padded", async () => {

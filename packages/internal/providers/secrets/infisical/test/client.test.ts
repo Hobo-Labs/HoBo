@@ -521,21 +521,26 @@ describe("OIDC login and reads", () => {
 describe("writes", () => {
 	const CONFIG = "/api/v4/secrets/HOBO_CI_CONFIG_JSON";
 
-	it("creates a missing secret and updates an existing one", async () => {
-		const replay = open({
+	function openWithoutConfig(options: Pick<Options, "wrap"> = {}) {
+		return open({
+			...options,
 			auth: owner,
 			binding: ownerSetup,
 			lifecycle: stateLifecycle(
 				"absent",
 				{
 					absent: {
-						[`PATCH ${CONFIG}`]:
-							"update with the access token Universal Auth issued to an owner's machine answers 404 for a secret that does not exist yet",
+						[`POST ${CONFIG}`]:
+							"create a secret with the access token Universal Auth issued to an owner's machine",
 					},
 				},
 				{ [`POST ${CONFIG}`]: "present" },
 			),
 		});
+	}
+
+	it("creates a missing secret with HoBo's mark and updates it without touching its metadata", async () => {
+		const replay = openWithoutConfig();
 		const c = replay.client;
 		expect(
 			await c.putSecret("HOBO_CI_CONFIG_JSON", "relay-config-fixture"),
@@ -552,20 +557,99 @@ describe("writes", () => {
 			call.path.startsWith("/api/v4/"),
 		);
 		expect(writes.map((call) => call.method)).toEqual([
-			"PATCH",
 			"POST",
+			"POST",
+			"GET",
 			"PATCH",
 		]);
-		expect(writes[1]?.headers?.authorization).toBe(
+		expect(writes[0]?.headers?.authorization).toBe(
 			"Bearer fixture-owner-token",
 		);
-		expect(writes[1]?.body).toEqual({
+		const content = {
 			projectId: "proj-1",
 			environment: "prod",
 			secretPath: "/owner-setup",
 			secretValue: "relay-config-fixture",
 			type: "shared",
+		};
+		expect(writes[0]?.body).toEqual({
+			...content,
+			secretMetadata: [{ key: "managed-by", value: "hobo" }],
 		});
+		expect(writes[3]?.body).toEqual(content);
+		expect(writes[2]?.path).toContain("viewSecretValue=false");
+	});
+
+	it("finishes a write whose create was applied but whose answer was lost", async () => {
+		let lost = false;
+		const replay = openWithoutConfig({
+			wrap: (inner) => async (request) => {
+				const answer = await inner(request);
+				if (
+					request.method !== "POST" ||
+					lost ||
+					!pathOf(request).endsWith(CONFIG)
+				)
+					return answer;
+				lost = true;
+				throw new Error("connection reset");
+			},
+		});
+		const put = () =>
+			replay.client.putSecret("HOBO_CI_CONFIG_JSON", "relay-config-fixture");
+		expect((await caught(put())).code).toBe("write-uncertain");
+		expect(await put()).toEqual({ version: 2 });
+	});
+
+	it("leaves a secret the owner made alone and says how to hand it over", async () => {
+		const { client, world } = open();
+		const error = await caught(
+			client.putSecret("OWNER_MADE_SECRET", "fixture-value"),
+		);
+		expect(error.code).toBe("ownership-unproven");
+		expect(error.message).toContain("OWNER_MADE_SECRET");
+		expect(error.message).toContain("managed-by=hobo");
+		expect(world.calls.map((call) => call.method)).not.toContain("PATCH");
+	});
+
+	it("names the missing permission when it may not see whose secret it is", async () => {
+		const { client, world } = open();
+		const error = await caught(
+			client.putSecret("UNDESCRIBED_SECRET", "fixture-value"),
+		);
+		expect(error).toMatchObject({ code: "ownership-unproven", status: 403 });
+		expect(error.message).toContain("Describe Secret");
+		expect(world.calls.map((call) => call.method)).not.toContain("PATCH");
+	});
+
+	it("names every entry it may not write in one refusal, before any write", async () => {
+		const { client, world } = open();
+		const error = await caught(
+			client.proveWritable([
+				"HOBO_CI_GITHUB_APP_ID",
+				"OWNER_MADE_SECRET",
+				"MISSING",
+				"UNDESCRIBED_SECRET",
+			]),
+		);
+		expect(error.code).toBe("ownership-unproven");
+		expect(error.message).toMatch(
+			/unchanged: OWNER_MADE_SECRET\..*unchanged: UNDESCRIBED_SECRET\./u,
+		);
+		expect(error.message).not.toMatch(/HOBO_CI_GITHUB_APP_ID|MISSING/u);
+		await client.proveWritable(["HOBO_CI_GITHUB_APP_ID", "MISSING"]);
+		expect(
+			world.calls
+				.filter((call) => !call.path.endsWith("/login"))
+				.map((call) => call.method),
+		).toEqual(Array.from({ length: 6 }, () => "GET"));
+	});
+
+	it("reports a create Infisical rejects for another reason as rejected", async () => {
+		const { client } = open();
+		expect(
+			await caught(client.putSecret("MISSING", "fixture-value")),
+		).toMatchObject({ code: "rejected", status: 400 });
 	});
 
 	it("is refused for a read-only identity", async () => {
@@ -756,6 +840,7 @@ describe("secret write uncertainty", () => {
 
 	const contractedWrites = [
 		{
+			before: ["POST", "GET"],
 			method: "PATCH",
 			key: "HOBO_CI_GITHUB_APP_ID",
 			value: "123456",
@@ -763,6 +848,7 @@ describe("secret write uncertainty", () => {
 				c.putSecret("HOBO_CI_GITHUB_APP_ID", "123456"),
 		},
 		{
+			before: [],
 			method: "POST",
 			key: "HOBO_CI_WEBHOOK_SECRET",
 			value: "fixture-webhook-value",
@@ -779,7 +865,7 @@ describe("secret write uncertainty", () => {
 				auth: { method: "access-token", accessToken },
 				fetch: fetchFromTransport(world.transport),
 			})
-				.putSecret("HOBO_CI_GITHUB_APP_ID", value)
+				.createSecret("HOBO_CI_GITHUB_APP_ID", value)
 				.catch(() => undefined);
 		await write("fixture-other-token", "123456");
 		await write("fixture-access-token", "654321");
@@ -792,12 +878,12 @@ describe("secret write uncertainty", () => {
 		).toEqual([
 			{
 				kind: "header-mismatch",
-				method: "PATCH",
+				method: "POST",
 				path: "/api/v4/secrets/HOBO_CI_GITHUB_APP_ID",
 			},
 			{
 				kind: "body-mismatch",
-				method: "PATCH",
+				method: "POST",
 				path: "/api/v4/secrets/HOBO_CI_GITHUB_APP_ID",
 			},
 		]);
@@ -820,7 +906,9 @@ describe("secret write uncertainty", () => {
 				`${error.message} ${error.stack} ${JSON.stringify(error)}`,
 			).not.toContain(secret);
 			expect(error.reqId).toBeUndefined();
-			expect(send).toHaveBeenCalledTimes(1);
+			expect(
+				send.mock.calls.filter(([, init]) => init?.method !== "GET"),
+			).toHaveLength(1);
 		},
 	);
 
@@ -839,16 +927,19 @@ describe("secret write uncertainty", () => {
 		),
 	)(
 		"does not replay a $method after a $fault",
-		async ({ method, value, write, fault }) => {
+		async ({ before, method, value, write, fault }) => {
 			const { client: c, chaos } = contractedClient({
-				faults: [{ at: 0, fault }],
+				faults: [{ at: before.length, fault }],
 			});
 			const error = await caught(write(c));
 			expect(error).toMatchObject({
 				code: "write-uncertain",
 				retryable: false,
 			});
-			expect(chaos.calls.map((call) => call.method)).toEqual([method]);
+			expect(chaos.calls.map((call) => call.method)).toEqual([
+				...before,
+				method,
+			]);
 			expect(
 				`${error.message} ${error.stack} ${JSON.stringify(error)}`,
 			).not.toContain(value);
@@ -857,10 +948,11 @@ describe("secret write uncertainty", () => {
 
 	it.each(contractedWrites)(
 		"does not replay an applied $method whose transport error quotes the request",
-		async ({ method, key, value, write }) => {
+		async ({ before, method, key, value, write }) => {
 			const { client: c, world } = contractedClient({
 				wrap: (inner) => async (request) => {
-					await inner(request);
+					const answer = await inner(request);
+					if (request.method !== method || answer.status === 400) return answer;
 					throw new Error(`${request.body}`);
 				},
 			});
@@ -869,9 +961,11 @@ describe("secret write uncertainty", () => {
 				code: "write-uncertain",
 				retryable: false,
 			});
-			expect(world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
-				`${method} /api/v4/secrets/${key}`,
+			expect(world.calls.map((call) => call.method)).toEqual([
+				...before,
+				method,
 			]);
+			expect(world.calls.at(-1)?.path).toBe(`/api/v4/secrets/${key}`);
 			expect(
 				`${error.message} ${error.stack} ${JSON.stringify(error)}`,
 			).not.toContain(value);
@@ -882,8 +976,8 @@ describe("secret write uncertainty", () => {
 		const replay = open({
 			lifecycle: stateLifecycle("expired", {
 				expired: {
-					"PATCH /api/v4/secrets/HOBO_CI_GITHUB_APP_ID":
-						"update with an access token Infisical has expired answers 401",
+					"POST /api/v4/secrets/HOBO_CI_GITHUB_APP_ID":
+						"create with an access token Infisical has expired answers 401",
 				},
 			}),
 		});
@@ -892,28 +986,11 @@ describe("secret write uncertainty", () => {
 		);
 		expect(error.code).toBe("unauthorized");
 		expect(
-			replay.chaos.calls.filter((request) => request.method === "PATCH"),
+			replay.chaos.calls.filter((request) =>
+				pathOf(request).startsWith("/api/v4/"),
+			),
 		).toHaveLength(1);
 		expect(logins(replay)).toBe(1);
-	});
-
-	it("does not replay the create fallback after an uncertain POST", async () => {
-		const {
-			client: c,
-			chaos,
-			world,
-		} = contractedClient({
-			faults: [{ at: 1, fault: "server-error" }],
-		});
-		expect(
-			(
-				await caught(
-					c.putSecret("HOBO_CI_WEBHOOK_SECRET", "fixture-webhook-value"),
-				)
-			).code,
-		).toBe("write-uncertain");
-		expect(chaos.calls.map((call) => call.method)).toEqual(["PATCH", "POST"]);
-		expect(world.calls.map((call) => call.method)).toEqual(["PATCH"]);
 	});
 
 	it("does not replay a write after HTTP 408, which the contract does not record", async () => {

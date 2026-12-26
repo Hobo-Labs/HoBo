@@ -356,6 +356,25 @@ describe("one accepted offer for a dedicated server", () => {
 		});
 	});
 
+	it("does not rent a server if the offer expires during sign-in", async () => {
+		await accept();
+		const read = vi
+			.spyOn(ownerEntries, "read")
+			.mockImplementationOnce(async () => {
+				clock += 24 * 3_600_000;
+				return ACCOUNT_TOKEN;
+			});
+		try {
+			expect(await run(["up", ...where()])).toMatchObject({
+				ok: false,
+				code: "HOBO_UP_OFFER_EXPIRED",
+			});
+			expect(api.requests.filter(({ method }) => method !== "GET")).toEqual([]);
+		} finally {
+			read.mockRestore();
+		}
+	});
+
 	it("rents nothing in place of a required hosting budget", async () => {
 		await accept();
 		expect(await run(["up", "--budget-id", "team", ...where()])).toMatchObject({
