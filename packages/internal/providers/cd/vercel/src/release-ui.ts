@@ -4,20 +4,20 @@ export const releaseCss = `
 main,label,input{min-width:0;overflow-wrap:anywhere}input{width:100%}
 nav{display:flex;gap:.65rem 1.4rem;flex-wrap:wrap;margin-bottom:1.6rem}
 a{color:inherit;text-underline-offset:.25em;text-decoration-thickness:.09em}
-nav a{padding:.5rem 0;font-weight:600;color:var(--quiet)}
-nav a[aria-current]{color:var(--ink);text-decoration-color:var(--accent);text-decoration-thickness:3px}
-a:hover{color:var(--accent)}
+nav a{padding:.5rem 0;font-weight:600;color:var(--mute)}
+nav a[aria-current]{color:var(--ink);text-decoration-color:var(--spark);text-decoration-thickness:3px}
+a:hover{color:var(--spark)}
 .monitor,.row{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem 1.5rem;flex-wrap:wrap}
-.monitor{padding:.8rem 0;color:var(--quiet)}.monitor [data-stale]{color:var(--accent);font-weight:700}
+.monitor{padding:.8rem 0;color:var(--mute)}.monitor [data-stale]{color:var(--spark);font-weight:700}
 .row>*,.facts>*,.history>*{min-width:0}.row h2{margin-top:.8rem}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem;margin:.9rem 0 0}
-dt,.history time{color:var(--quiet);font-size:.9rem}dd{margin:0}.release-state{font-weight:700;color:var(--waiting)}
-[data-state="Failed"],[data-state="Stale"]{color:var(--accent)}
+dt,.history time{color:var(--mute);font-size:.9rem}dd{margin:0}.release-state{font-weight:700;color:var(--waiting)}
+[data-state="Failed"],[data-state="Stale"]{color:var(--spark)}
 [data-state="Healthy"],[data-state="Promoted"],[data-state="Recovered"]{color:var(--positive)}
 .summary{padding:.7rem 0 1.1rem;border-bottom:1px solid var(--line)}
 .summary p,.stage p{margin:.5rem 0 0}
 .history{padding:0;list-style:none;border-left:2px solid var(--ink)}
-.history li{padding:.3rem 1rem 1rem}.history time{display:block}.history li:target{outline:2px solid var(--accent);outline-offset:2px}.history details{margin:.4rem 0}.history p{margin:.4rem 0}
+.history li{padding:.3rem 1rem 1rem}.history time{display:block}.history li:target{outline:2px solid var(--spark);outline-offset:2px}.history details{margin:.4rem 0}.history p{margin:.4rem 0}
 .next{display:inline-block;margin:1.2rem 0;padding:.5rem 0}
 `;
 
