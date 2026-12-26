@@ -157,13 +157,19 @@ export async function packageApplication(
 	});
 }
 
+export function isApplicationPackage(
+	manifest: Pick<BuildManifestRecord, "declarationHash">,
+): boolean {
+	return manifest.declarationHash === declarationHash;
+}
+
 export const BINDLE_DESCRIPTOR = "hobo.application.json";
 
 export async function readApplication(
 	manifest: BuildManifestRecord,
 	store: Pick<ArtifactStore, "get">,
 ): Promise<ApplicationBundle> {
-	if (manifest.declarationHash !== declarationHash)
+	if (!isApplicationPackage(manifest))
 		throw new Error("Application declaration mismatch.");
 	const collected = collectUnique(
 		manifest.artifacts,

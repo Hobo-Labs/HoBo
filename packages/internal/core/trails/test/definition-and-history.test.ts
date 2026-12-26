@@ -26,26 +26,8 @@ function step(id: string, kind: string, extra: JsonObject = {}) {
 	return { id, kind, ...extra } as never;
 }
 
-type CodedError = Error & { readonly code?: string };
-function codeOf(error: CodedError): string | undefined {
-	return error.code;
-}
-
 function expectRejection(run: () => void, code: string): void {
-	try {
-		run();
-	} catch (error) {
-		// The code is how a caller distinguishes an authoring mistake from a
-		// runtime failure; both reach the same catch otherwise.
-		expect(
-			codeOf(
-				/* SAFETY: caught errors are parser failures. */ error as CodedError,
-			),
-			error.message,
-		).toBe(code);
-		return;
-	}
-	expect.unreachable(`expected a ${code} rejection`);
+	expect(run).toThrow(expect.objectContaining({ code }));
 }
 
 describe("defineTrail", () => {
@@ -372,14 +354,18 @@ describe("orderTrailSteps", () => {
 			step("dual", "continuous-dual-data"),
 			step("schema", "schema"),
 		]);
-		const positions = Object.fromEntries(
-			ordered.map((s, index) => [s.id, index]),
-		);
+		const position = (id: string) => ordered.findIndex((s) => s.id === id);
+		expect(ordered.map((s) => s.id).sort()).toEqual([
+			"cut",
+			"dual",
+			"schema",
+			"val",
+		]);
 		// Work before validation before cutover. Any other order moves traffic to
 		// a store that is not ready.
-		expect(positions.schema).toBeLessThan(positions.val);
-		expect(positions.dual).toBeLessThan(positions.val);
-		expect(positions.val).toBeLessThan(positions.cut);
+		expect(position("schema")).toBeLessThan(position("val"));
+		expect(position("dual")).toBeLessThan(position("val"));
+		expect(position("val")).toBeLessThan(position("cut"));
 	});
 
 	it("is deterministic for independent steps", () => {
@@ -461,15 +447,10 @@ describe("TrailHistoryStore", () => {
 	it("refuses a re-record whose checksum changed", () => {
 		const store = new TrailHistoryStore();
 		store.record(entry());
-		try {
-			store.record(entry({ checksum: "sha256:b" }));
-			expect.unreachable("a changed checksum must be refused");
-		} catch (error) {
-			// This is the Sqitch/Flyway rule: an edited migration that was already
-			// applied would otherwise be skipped, so the edit never reaches the
-			// database and nobody finds out.
-			expect(codeOf(error)).toBe("trail-history-checksum");
-		}
+		expectRejection(
+			() => store.record(entry({ checksum: "sha256:b" })),
+			"trail-history-checksum",
+		);
 	});
 
 	it("scopes a row by trail, step, target and tenant together", () => {
@@ -581,6 +562,8 @@ describe("stepChecksum", () => {
 	});
 
 	it("is prefixed and hex-encoded", () => {
-		expect(stepChecksum({ id: "s1" })).toMatch(/^sha256:[a-f0-9]{64}$/u);
+		expect(stepChecksum({ id: "s1", kind: "schema" })).toMatch(
+			/^sha256:[a-f0-9]{64}$/u,
+		);
 	});
 });

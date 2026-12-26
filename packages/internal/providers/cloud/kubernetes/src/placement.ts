@@ -35,6 +35,7 @@ export const NAME_LABEL = "app.kubernetes.io/name";
 export const MANAGED_BY_VALUE = "hobo";
 export const CREATED_FOR_ANNOTATION = "hobo.dev/created-for";
 export const PLACEMENT_ANNOTATION = "hobo.dev/placement";
+export const OWNER_ANNOTATION = "hobo.dev/owner";
 
 export type ResourceQuantity = {
 	readonly cpuMillicores: number;

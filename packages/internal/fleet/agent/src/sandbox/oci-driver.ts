@@ -110,6 +110,15 @@ function closeServer(
 	return new Promise((resolve) => server.close(() => resolve()));
 }
 
+function settled(
+	work: () => Promise<void>,
+): Promise<Readonly<{ cause: unknown }> | undefined> {
+	return work().then(
+		() => undefined,
+		(cause: unknown) => ({ cause }),
+	);
+}
+
 function controlServer(
 	fence: (observed: ObservedAssignment) => Promise<boolean>,
 ): Server {
@@ -247,8 +256,8 @@ export function createOciSandboxDrivers(
 		chmodSync(dir, owner === undefined ? 0o700 : 0o711);
 		const socketDir = join(dir, "sock");
 		mkdirSync(socketDir, { mode: 0o700 });
-		const controlSocket = join(socketDir, "control.sock");
-		const egressSocket = join(socketDir, "egress.sock");
+		const controlSocket = join(socketDir, "control");
+		const egressSocket = join(socketDir, "egress");
 		const forwarderId = `hobofwd-${tag}`;
 		const forwarderDir = join(dir, "forwarder");
 		const rlimits = sandboxRlimits(
@@ -274,23 +283,27 @@ export function createOciSandboxDrivers(
 		} satisfies Readonly<Record<string, string>>;
 		let forwarder: Readonly<{ stop(): Promise<void> }> | undefined;
 		let started = false;
+		let forwarding = false;
 		let execs = 0;
 		let destroyed: Promise<void> | undefined;
 
 		const destroy = (): Promise<void> => {
 			destroyed ??= (async () => {
-				try {
-					if (started) await options.calls.remove(id);
-				} finally {
-					try {
-						await forwarder?.stop();
-					} finally {
-						await Promise.all([closeServer(control), closeServer(relay)]);
-						rmSync(dir, { recursive: true, force: true });
-						portsInUse.delete(proxyPort);
-						portsInUse.delete(controlPort);
-					}
-				}
+				const removals = [
+					await settled(async () => {
+						if (started) await options.calls.remove(id);
+					}),
+					await settled(async () => {
+						if (forwarder !== undefined) await forwarder.stop();
+						else if (forwarding) await options.calls.remove(forwarderId);
+					}),
+				];
+				await Promise.all([closeServer(control), closeServer(relay)]);
+				portsInUse.delete(proxyPort);
+				portsInUse.delete(controlPort);
+				const failed = removals.find((removal) => removal !== undefined);
+				if (failed !== undefined) throw failed.cause;
+				rmSync(dir, { recursive: true, force: true });
 			})();
 			return destroyed;
 		};
@@ -325,6 +338,7 @@ export function createOciSandboxDrivers(
 					),
 					{ mode: 0o600 },
 				);
+				forwarding = true;
 				forwarder = await options.calls.forward(forwarderId, forwarderDir);
 			};
 			if (runsc) await startForwarder(0);

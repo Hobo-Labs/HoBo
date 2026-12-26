@@ -1,6 +1,6 @@
 {
-  "supported": 184,
-  "total": 214,
+  "supported": 194,
+  "total": 224,
   "definitions": [
     {
       "name": "BudgetPolicyIdentifier",
@@ -1053,31 +1053,91 @@
     {
       "name": "ExecutionAvailability",
       "file": "execution_evidence.cue",
-      "line": 3,
+      "line": 5,
       "supported": true
     },
     {
       "name": "LiveRun",
       "file": "execution_evidence.cue",
-      "line": 5,
+      "line": 7,
       "supported": true
     },
     {
       "name": "LiveExecution",
       "file": "execution_evidence.cue",
-      "line": 13,
+      "line": 15,
       "supported": true
     },
     {
       "name": "NonLiveExecution",
       "file": "execution_evidence.cue",
-      "line": 19,
+      "line": 21,
       "supported": true
     },
     {
       "name": "ExecutionEvidence",
       "file": "execution_evidence.cue",
-      "line": 24,
+      "line": 26,
+      "supported": true
+    },
+    {
+      "name": "RunText",
+      "file": "execution_evidence.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "RunVersion",
+      "file": "execution_evidence.cue",
+      "line": 29,
+      "supported": true
+    },
+    {
+      "name": "RunArtifact",
+      "file": "execution_evidence.cue",
+      "line": 30,
+      "supported": true
+    },
+    {
+      "name": "PassedStep",
+      "file": "execution_evidence.cue",
+      "line": 32,
+      "supported": true
+    },
+    {
+      "name": "OpenStep",
+      "file": "execution_evidence.cue",
+      "line": 38,
+      "supported": true
+    },
+    {
+      "name": "RunStep",
+      "file": "execution_evidence.cue",
+      "line": 43,
+      "supported": true
+    },
+    {
+      "name": "RunSteps",
+      "file": "execution_evidence.cue",
+      "line": 45,
+      "supported": true
+    },
+    {
+      "name": "MeasuredRange",
+      "file": "execution_evidence.cue",
+      "line": 53,
+      "supported": true
+    },
+    {
+      "name": "RunResources",
+      "file": "execution_evidence.cue",
+      "line": 58,
+      "supported": true
+    },
+    {
+      "name": "TestRun",
+      "file": "execution_evidence.cue",
+      "line": 65,
       "supported": true
     },
     {

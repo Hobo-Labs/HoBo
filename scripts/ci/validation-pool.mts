@@ -31,6 +31,7 @@ const observedSeconds = new Map([
 	["data-live", 60],
 	["pr-offpath", 8],
 	["release-integration:0/1", 116],
+	["typecheck-dependents", 10],
 ]);
 
 const WORKSPACE_PAIR = "workspace-tests on their own runner";
@@ -52,6 +53,7 @@ const slowestScopedSeconds = new Map([
 	["pinned-images-docker", 54],
 	["pr-offpath", 29],
 	["release-integration:0/1", 133],
+	["typecheck-dependents", 25],
 ]);
 
 const slowestWholeWorkspaceSeconds = new Map([
@@ -61,6 +63,7 @@ const slowestWholeWorkspaceSeconds = new Map([
 	["pr-gate-validation", 180],
 	["pr-affected", 563],
 	["pr-offpath", 48],
+	["typecheck-dependents", 56],
 ]);
 
 const AFFECTED_SECONDS_AFTER_WORKSPACE_TESTS = 156;
@@ -75,6 +78,7 @@ const measuredLaneSeconds = new Map([
 	["secret-scan", 1],
 	["release-contract", 1],
 	["artifact-trust", 1],
+	["typecheck-dependents", 7],
 ]);
 
 export function packByMeasuredTime(lanes: readonly string[]): string[][] {
