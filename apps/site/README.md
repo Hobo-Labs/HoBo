@@ -81,7 +81,6 @@ full-screen tab starts Nod itself.
 
 | App | Browser preview | Cloudflare | Netlify and Vercel |
 | --- | --- | --- | --- |
-| To-do list | WIT component | Worker-hosted site | Static site |
 | Welcome page | Personal greeting | Worker-hosted site | Static site |
 | Packing assistant | On-device model with the same list | Worker-hosted site, on-device inference | Static site, on-device inference |
 | Seat booking | Local workerd and two SQLite-backed objects | Shared Durable Objects | Unavailable |
@@ -192,7 +191,7 @@ data will transfer.
 ## Try an app in your browser
 
 On `/examples/`, every example runs through one shared control. Pick an app,
-then select **Run app**. The welcome page and the to-do list run a
+then select **Run app**. The welcome page runs a
 digest-verified WebAssembly guest in this tab without an account. Nod installs [Nod](../../examples/nod/README.md) on the unkernel Linux machine in the
 tab: a Debian guest with Node.js and PostgreSQL from the npm registry, Nod built
 at a pinned revision by `scripts/nod-assets.mts`, and a small model that runs in
@@ -275,10 +274,17 @@ verification so it excludes download time.
 Each target’s settings show where the app would run and whether HoBo has tested
 that target. `src/lib/examples/execution.ts` builds the label from the record in
 `@hobo/core/execution-evidence`, checked against the reader’s clock when the
-settings open. To mark a target “Live, verified”, add its passing run to
-`liveRuns` with the run URL, 40-character revision, target and date. The label
-drops 30 days later. `examples/index.json` carries the same record as
-`execution`.
+settings open. To mark an app’s target “Live, verified”, add
+its passing run to that target in the app’s
+[listing](../../examples/try-site/README.md#describe-an-app-once), with the run
+URL, 40-character revision, target and date. CI and sandbox targets use
+`liveRuns` instead. The label drops 30 days later.
+
+The app cards, **How it works and what it needs** and `examples/index.json` all
+come from the same listings. The page can run only the apps in
+`src/lib/examples/live/types.ts`, so the build stops if a listing names another
+anchor. HoBo never publishes to a target that its listing marks unknown or
+unsupported. The target shows **Not ready**.
 
 Run `pnpm -C apps/site examples:verify-dist`
 after building to exercise the static artifact. The page and the manifest must reference the same guest source digest.

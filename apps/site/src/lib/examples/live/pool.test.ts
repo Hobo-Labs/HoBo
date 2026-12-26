@@ -9,6 +9,7 @@ import {
 } from "./pool.js";
 
 const state = (change: Partial<PoolState> = {}): PoolState => ({
+	notReady: new Set(),
 	local: true,
 	companion: true,
 	excluded: new Set(),
@@ -45,6 +46,15 @@ describe("routing pool", () => {
 			cloudflare: "Set up",
 			vercel: "Add token",
 		});
+	});
+	it("never deploys to a target whose readiness is unknown", () => {
+		const plan = planPool(
+			places,
+			"all",
+			state({ notReady: new Set(["netlify"]) }),
+		);
+		expect(plan.provision.map(({ place }) => place)).not.toContain("netlify");
+		expect(plan.skipped.get("netlify")).toBe("Not ready");
 	});
 	it("routes around targets that are off or cannot run the app", () => {
 		expect(routed("single", { excluded: new Set(["cloudflare"]) })).toEqual([

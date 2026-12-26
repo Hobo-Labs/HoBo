@@ -230,6 +230,7 @@ export function inferenceControls(
 	function openBrowser() {
 		const { get, secret } = dialog;
 		include.checked = !off.has("browser");
+		include.disabled = false;
 		include.onchange = null;
 		get("[data-include-label]").textContent = "Route to this target";
 		for (const part of [".box-links", "[data-terms-row]", "[data-key-editor]"])

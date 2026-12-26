@@ -107,6 +107,7 @@ export function sandboxControls(
 			!root.hasAttribute("data-offline");
 		const { get: field, secret } = dialog;
 		include.checked = !excluded.has(id);
+		include.disabled = false;
 		secret.placeholder = stored(id)
 			? "Using saved key · optional override"
 			: "";

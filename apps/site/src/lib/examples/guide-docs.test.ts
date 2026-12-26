@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
+import nod from "@hobo/example-try-site/listings/nod.json" with {
+	type: "json",
+};
 import { describe, expect, it } from "vitest";
 
 import { poolRules } from "./live/pool.js";
-import { appNames } from "./live/types.js";
 
 const read = (path: string) =>
 	readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
@@ -41,7 +43,7 @@ describe("getting-started guides", () => {
 		["start", guides.start],
 		["agent briefing", read("public/llms.txt")],
 	])("%s names the browser trial’s current controls", (_name, text) => {
-		expect(text).toContain(appNames.nod);
+		expect(text).toContain(nod.title);
 		expect(text).toContain(deviceOnly);
 	});
 });

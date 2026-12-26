@@ -1,11 +1,28 @@
 ---
+import { loadListings } from "../lib/examples/app-listings";
 import { packingForm } from "../lib/examples/browser/packing";
-import { href } from "../lib/url";
+import AppDetails from "./AppDetails.astro";
 import NodDataPath from "./NodDataPath.astro";
+
+interface Props {
+	details?: boolean;
+}
+const { details = false } = Astro.props;
+const listings = new Map((await loadListings()).map(({ anchor, app }) => [anchor, app]));
+const names = new Map([...listings].map(([anchor, { title }]) => [anchor, title]));
+const browserApps = [...listings]
+	.filter(([, app]) => app.targets.some(({ id, deploy }) => id === "browser" && deploy))
+	.map(([anchor]) => anchor)
+	.join(" ");
+const hello = details && listings.get("hello");
+const nod = details && listings.get("nod");
+const agent = details && listings.get("agent");
+const workerd = details && listings.get("workerd");
+const native = details && listings.get("native");
 ---
 
-<div data-preview hidden>
-	<div data-app="hello" data-bindle hidden aria-busy="true">
+<div data-preview data-browser-apps={browserApps} hidden>
+	<div data-app="hello" data-name={names.get("hello")} data-bindle hidden aria-busy="true">
 		<div class="list-placeholder" aria-hidden="true">
 			<>
 				<i />
@@ -13,8 +30,9 @@ import NodDataPath from "./NodDataPath.astro";
 				<i />
 			</>
 		</div>
+		{hello && <AppDetails app={hello} />}
 	</div>
-	<section data-app="workerd" hidden>
+	<section data-app="workerd" data-name={names.get("workerd")} hidden>
 		<div class="preview-content">
 			<div class="booking" inert>
 				{
@@ -43,16 +61,10 @@ import NodDataPath from "./NodDataPath.astro";
 			<div class="preview-actions">
 				<p role="status">About 70 MB on first use. Allow site storage to keep your seats after reloading.</p>
 			</div>
-			<details>
-				<summary>How it works</summary>
-				<p>
-					Cloudflare’s workerd runs inside a Linux guest on your device. Each show is a Durable Object with
-					its own SQLite storage. No cloud account or remote bookings.
-				</p>
-			</details>
+			{workerd && <AppDetails app={workerd} />}
 		</div>
 	</section>
-	<section data-app="native" hidden>
+	<section data-app="native" data-name={names.get("native")} hidden>
 		<div class="preview-content">
 			<div data-screen inert>
 				<div class="frame">
@@ -75,41 +87,24 @@ import NodDataPath from "./NodDataPath.astro";
 			<div class="preview-actions">
 				<p role="status">About 13 MB on first use. The app starts fresh each time.</p>
 			</div>
-			<details>
-				<summary>Where do the pixels come from?</summary><p>
-					A native ARM64 executable draws to the Linux framebuffer. HoBo displays those pixels here and sends
-					your button presses to the Linux keyboard. <a href={href("/examples/native/pack.c")} download
-						>Download the C source</a
-					>.
-				</p>
-			</details>
+			{native && <AppDetails app={native} />}
 		</div>
 	</section>
-	<section data-app="nod" hidden>
+	<section data-app="nod" data-name={names.get("nod")} hidden>
 		<div class="preview-content">
 			<div data-nod inert></div>
 			<div class="preview-actions">
 				<p role="status">About 300 MB on first use. Allow site storage to keep your chats after closing.</p>
 			</div>
-			<details>
-				<summary>How it works</summary>
-				<p>
-					Nod and its database run inside a Linux guest on your device. HoBo AI shares your
-					chats across every model that’s ready, including SmolLM2 on this device. Web search and app connections are off.
-					See Nod’s <a
-						href="https://n8n.io/legal/nod-terms-of-use/"
-						target="_blank"
-						rel="noreferrer">terms</a
-					> and <a href="https://nod.n8n.io/docs/trust/privacy/" target="_blank" rel="noreferrer">privacy guide</a>.
-				</p>
-			</details>
+			{nod && <AppDetails app={nod} />}
 			<NodDataPath />
 		</div>
 	</section>
-	<section data-app="agent" hidden>
+	<section data-app="agent" data-name={names.get("agent")} hidden>
 		<div class="preview-content">
 			<div class="agent-list"><strong>From your to-do list</strong><ul data-items></ul></div>
 			<div data-assistant inert set:html={packingForm} />
+			{agent && <AppDetails app={agent} />}
 		</div>
 	</section>
 </div>

@@ -6,7 +6,7 @@ import { nodFrame } from "./browser/nod/panel.js";
 import type { Task } from "./browser/tasks.js";
 import { guideElement } from "./guide-element.js";
 import { openApp } from "./live/app-ui.js";
-import { appNames, isApp } from "./live/types.js";
+import { isApp } from "./live/types.js";
 
 async function nodIsOpen() {
 	const locks = await navigator.locks?.query();
@@ -32,12 +32,18 @@ export async function startAppScreen() {
 	const id = location.hash.slice(1);
 	window.addEventListener("hashchange", () => location.reload());
 	if (!isApp(id)) return location.replace(base);
-	const name = appNames[id];
+	const panel = guideElement<HTMLElement>(root, `[data-app=${id}]`);
+	const name = panel.dataset.name ?? "";
 	document.title = `${name} · HoBo`;
 	guideElement(root, "h1").textContent = name;
 	guideElement<HTMLAnchorElement>(root, "[data-back]").href = `${base}#${id}`;
 	status.textContent = "Starting…";
 	try {
+		const preview = guideElement<HTMLElement>(root, "[data-preview]");
+		if (!preview.dataset.browserApps?.split(" ").includes(id))
+			throw new Error(
+				"This app is unavailable in the browser. Go back to check its deployment targets.",
+			);
 		if (id === "nod" && (await nodIsOpen())) return joinNod(root, status, base);
 		const { result, storage } = await availableExamples(base);
 		if (!result.has(id))
@@ -46,11 +52,11 @@ export async function startAppScreen() {
 			);
 		if (id === "nod") modelRoutes.set(savedRoutes(location.search));
 		let tasks: Task[] = [];
-		guideElement<HTMLElement>(root, "[data-preview]").hidden = false;
+		preview.hidden = false;
 		await openApp(
 			base,
 			id,
-			guideElement<HTMLElement>(root, `[data-app=${id}]`),
+			panel,
 			{
 				storage,
 				tasks,

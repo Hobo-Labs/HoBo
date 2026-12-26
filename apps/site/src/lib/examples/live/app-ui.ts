@@ -30,9 +30,11 @@ type PublishRequest = {
 async function loadApp(base: string) {
 	const response = await fetch(`${base}index.json`);
 	if (!response.ok) throw new Error("Catalog unavailable.");
-	const example = parseExamplesCatalog(await response.json()).find(
-		(item) => item.id === "hello-world",
-	);
+	const { apps } = (await response.json()) as {
+		apps: { id: string; example?: JsonObject }[];
+	};
+	const built = apps.find((app) => app.id === "hello-world")?.example;
+	const [example] = built ? parseExamplesCatalog([built]) : [];
 	if (example?.deployKind !== "browser-wit")
 		throw new Error("This Bindle is unavailable.");
 	return example;
