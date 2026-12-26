@@ -136,6 +136,7 @@ import {
 	createStrandedSweep,
 	scheduleStrandedSweeps,
 } from "./stranded-sweep.js";
+import { createRelayTenantPlan } from "./tenant-plan.js";
 import { runRepairs } from "./worker.js";
 import {
 	CacheWorkerHealth,
@@ -218,6 +219,7 @@ export type StatelessRelay = Readonly<{
 	run(message: RelayQueueMessage): Promise<void>;
 	readiness(): Promise<StatelessRelayReadiness>;
 	store: RelayCacheStore;
+	composedFor(config: RelayRuntimeConfig): boolean;
 	close(): Promise<void>;
 }>;
 
@@ -426,6 +428,12 @@ export async function composeStatelessRelay(
 		nowMs,
 		onFailure: (mode) => log({ event: "hobo_ci_route_record_failed", mode }),
 	};
+	const tenantPlan = createRelayTenantPlan({
+		config: initial,
+		fetch: options.fetch ?? fetch,
+		nowMs,
+		send: options.send,
+	});
 	const store = new RelayCacheStore({
 		state: fleet.state,
 		config: { read: async () => (await current()).snapshot },
@@ -446,6 +454,7 @@ export async function composeStatelessRelay(
 				}),
 		},
 		proxyTokenKey,
+		...(tenantPlan.plan ? { plan: tenantPlan.plan } : undefined),
 		onLeaseChange: (change) => scheduler.changed(change),
 		onLeaseReserved: (reserved) =>
 			recordRoute(recorder, "lease", ({ node }) =>
@@ -873,6 +882,8 @@ export async function composeStatelessRelay(
 					await fleetTick();
 					await repair();
 					return;
+				case "plan-usage":
+					return await tenantPlan.deliver(message.usage);
 				case "stranded-sweep":
 					if (env.VERCEL_ENV === "production") await sweepStranded();
 					return;
@@ -918,6 +929,7 @@ export async function composeStatelessRelay(
 		store,
 		run,
 		readiness,
+		composedFor: tenantPlan.composedFor,
 		close: () => fleet.close(),
 		async handle(request: Request): Promise<Response> {
 			const pathname = new URL(request.url).pathname;

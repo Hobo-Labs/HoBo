@@ -731,27 +731,29 @@ async function buildComponent(
 		);
 	}
 	function cached() {
-		if (
-			existsSync(wasmPath) &&
-			existsSync(marker) &&
-			readFileSync(marker, "utf8") ===
-				componentStamp(hash, wasmPath, options.workDir !== undefined)
-		) {
+		try {
 			if (
-				!existsSync(guestSourcePath) ||
-				!readFileSync(guestSourcePath).equals(guestBytes)
+				readFileSync(marker, "utf8") !==
+				componentStamp(hash, wasmPath, options.workDir !== undefined)
 			)
-				writeFileSync(guestSourcePath, guestBytes);
-			emit(
-				`hobo: reusing componentized ${options.resourceName} at ${wasmPath}`,
-			);
-			return {
-				wasmPath,
-				guestSourcePath,
-				workDir,
-				resourceName: options.resourceName,
-			};
+				return undefined;
+		} catch (error) {
+			if (error instanceof Error && "code" in error && error.code === "ENOENT")
+				return undefined;
+			throw error;
 		}
+		if (
+			!existsSync(guestSourcePath) ||
+			!readFileSync(guestSourcePath).equals(guestBytes)
+		)
+			writeFileSync(guestSourcePath, guestBytes);
+		emit(`hobo: reusing componentized ${options.resourceName} at ${wasmPath}`);
+		return {
+			wasmPath,
+			guestSourcePath,
+			workDir,
+			resourceName: options.resourceName,
+		};
 	}
 	async function publish() {
 		rmSync(marker, { force: true });

@@ -7,20 +7,20 @@ function hasCode(error: Error, code: string) {
 	return "code" in error && error.code === code;
 }
 
-function activeClaim(path: string): boolean {
+function claimState(path: string): "active" | "stale" | "released" {
 	try {
 		const age = Date.now() - statSync(path).mtimeMs;
-		if (age > COMPONENTIZE_TIMEOUT_MS) return false;
+		if (age > COMPONENTIZE_TIMEOUT_MS) return "stale";
 		const pid = Number(readFileSync(path, "utf8"));
-		if (!Number.isSafeInteger(pid) || pid <= 0) return age < 100;
+		if (!Number.isSafeInteger(pid) || pid <= 0)
+			return age < 100 ? "active" : "stale";
 		process.kill(pid, 0);
-		return true;
+		return "active";
 	} catch (error) {
-		return (
-			error instanceof Error &&
-			!hasCode(error, "ESRCH") &&
-			!hasCode(error, "ENOENT")
-		);
+		if (error instanceof Error && hasCode(error, "ENOENT")) return "released";
+		return error instanceof Error && !hasCode(error, "ESRCH")
+			? "active"
+			: "stale";
 	}
 }
 
@@ -37,8 +37,10 @@ export async function withComponentClaim<T>(
 		} catch (error) {
 			if (!(error instanceof Error) || !hasCode(error, "EEXIST")) throw error;
 		}
-		if (performance.now() >= deadline || !activeClaim(path))
+		const state = claimState(path);
+		if (performance.now() >= deadline || state === "stale")
 			return cached() ?? build();
+		if (state === "released") continue;
 		await delay(50);
 		const hit = cached();
 		if (hit !== undefined) return hit;

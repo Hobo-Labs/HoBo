@@ -1,13 +1,14 @@
-import {
+import fs, {
 	existsSync,
 	mkdtempSync,
 	rmSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { withComponentClaim } from "../src/component-claim.js";
 
 const roots: string[] = [];
@@ -62,6 +63,28 @@ it("releases a failed claim so a waiting builder can retry", async () => {
 	await expect(failed).rejects.toThrow("compile failed");
 	expect(await next).toBe("retried");
 	expect(existsSync(path)).toBe(false);
+});
+
+it("claims a retry when the previous owner leaves before inspection", async () => {
+	const path = claim();
+	writeFileSync(path, String(process.pid));
+	const probe = vi.spyOn(fs, "statSync").mockImplementationOnce(() => {
+		rmSync(path);
+		throw Object.assign(new Error("released"), { code: "ENOENT" });
+	});
+	syncBuiltinESMExports();
+	try {
+		const owned = await withComponentClaim(
+			path,
+			() => undefined,
+			async () => existsSync(path),
+		);
+		expect(owned).toBe(true);
+		expect(existsSync(path)).toBe(false);
+	} finally {
+		probe.mockRestore();
+		syncBuiltinESMExports();
+	}
 });
 
 it("ignores an expired claim without removing another writer's file", async () => {

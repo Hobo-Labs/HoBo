@@ -166,6 +166,8 @@ function resolverFor(
 	return resolver;
 }
 
+const OWNER = `sha256:${"b".repeat(64)}`;
+
 function request(input: {
 	readonly slot: string;
 	readonly productId: string;
@@ -184,6 +186,7 @@ function request(input: {
 		},
 		desired: input.desired ?? {},
 		credentialRef: CREDENTIAL_REF,
+		owner: OWNER,
 	});
 }
 
@@ -992,10 +995,13 @@ describe("Object Storage is S3, on its own host with its own credential", () => 
 			await resolver.reconcile(request(bucketRequest), fake.transport),
 		);
 		const second = checked(
-			await resolver.reconcile(request(bucketRequest), fake.transport),
+			await resolver.reconcile(
+				request({ ...bucketRequest, physicalId: first.physicalId }),
+				fake.transport,
+			),
 		);
 		expect(first.action).toBe("create");
-		expect(second.action).toBe("adopt");
+		expect(second.action).toBe("noop");
 		expect(second.physicalId).toBe(first.physicalId);
 		expect(fake.countOf("PUT", BUCKET)).toBe(1);
 	});
@@ -1060,12 +1066,13 @@ describe("Object Storage is S3, on its own host with its own credential", () => 
 		const fake = replayed(
 			OBJECT_STORAGE_PACT,
 			steady({
+				[`HEAD ${BUCKET}`]: "bucket hobo-assets exists",
 				[BUCKET_DELETE]: "delete bucket hobo-assets while it holds objects",
 			}),
 		);
 		const message = await messageOf(() =>
 			resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).delete(
-				request(bucketRequest),
+				request({ ...bucketRequest, physicalId: "fsn1/hobo-assets" }),
 				fake.transport,
 			),
 		);
