@@ -25,7 +25,8 @@ computed and their numbers are not reused.
 | Merge-flow script, its tests and recorded window | [`scripts/ci/merge-flow-metrics.mts`](../../scripts/ci/merge-flow-metrics.mts), `scripts/test/merge-flow-metrics.test.ts`, `scripts/test/fixtures/merge-flow/` |
 | Dependency script and its tests | [`scripts/ci/dependency-monitor.mts`](../../scripts/ci/dependency-monitor.mts), `scripts/test/dependency-monitor.test.ts` |
 | Manual-only and nightly check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts`, `scripts/test/coverage-nightly.test.ts` |
-| Provider evidence script and its tests | [`scripts/ci/provider-evidence.mts`](../../scripts/ci/provider-evidence.mts), `scripts/test/provider-evidence.test.ts` |
+| Provider evidence script and its tests | [`scripts/ci/provider-evidence.mts`](../../scripts/ci/provider-evidence.mts), [`scripts/ci/evidence-observations.mts`](../../scripts/ci/evidence-observations.mts), `scripts/test/provider-evidence.test.ts` |
+| What each provider source said (CUE schema and records) | [`scripts/ci/data-models/provider_evidence.cue`](../../scripts/ci/data-models/provider_evidence.cue) |
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
@@ -33,7 +34,7 @@ checkout of the monitor and its import closure (`scripts/ci/signal-issues.mts`, 
 validators behind it), `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure
 ([`scripts/ci/relay-inputs.mts`](../../scripts/ci/relay-inputs.mts), which a step before the monitor writes to
 `relay-inputs.json`); no OIDC token. It needs no `pnpm install`: Node 24 runs the `.mts` files directly. Only the
-`Provider evidence` job installs and builds, because it reads the built provider packages.
+`Provider evidence` job installs and builds, because it reads the built provider packages, and it installs `cue`.
 
 ## What it reads
 
@@ -242,19 +243,42 @@ age of added versions.
 HoBo refuses a provider product once the evidence behind it is out of date, on every machine at the same moment.
 Tests use fixed clocks, so they stay green when that happens. The `Provider evidence` job builds the provider
 packages, reads the expiry each one publishes and compares it with today, on the two-hour schedule and on dispatch.
-It never runs on a pull request, so a date that passes cannot turn an unrelated change red.
+It then reads every page those products cite and compares it with what was recorded. It never runs on a pull
+request, so neither a date that passes nor a page that changes can turn an unrelated change red.
 
 | Signal | Computed from | Breach | What to do |
 | --- | --- | --- | --- |
-| **E1** evidence expiry | `evidenceExpiresAtMs` on every signed product definition, and `validUntil` on every runner price, in `packages/internal/providers` | any has expired, or expires within 30 days | Open each page the issue lists. Correct the definition where the page changed, then record the date you read it |
+| **E1** provider evidence | `evidenceExpiresAtMs` on every signed product definition and `validUntil` on every runner price, in `packages/internal/providers`; the pages they cite; and the records in `provider_evidence.cue` | any has expired, or expires within 30 days; a page no longer says what was recorded; or a date has no record | Open each page the issue lists. Correct the definition where the page changed, then record what the page says and the date you read it |
 
 The date records that a person read the page. Never move it to clear the issue without reading, and an agent must
 not move it at all. The issue lists every dated product, soonest first, and closes itself once all have more than
-30 days left. A definition that names no page is listed with every page its package cites.
+30 days left and every page still says what was recorded. A definition that names no page is listed with every
+page its package cites.
+
+**What was observed.** A date alone does not show that anyone read a page. So `provider_evidence.cue` records, for
+each cited page, the date and what the page said that supports the product: `quotes` copied from its visible text,
+or, for a page about an npm package, the latest version on that date. `read` names another address with the same
+content when the cited page refuses programs, as github.com does. The issue marks each page that fails:
+
+| Mark | Meaning | Signal |
+| --- | --- | --- |
+| **changed** | The page is gone or lacks a quote, or npm's release dates give another latest version for the recorded date | breach |
+| **unobserved** | The product carries a later date than the record, or there is no record, or no dated product cites it | breach |
+| **unread** | The page answered with an error, or did not answer, three times | `unknown`: the issue stays as it is |
+
+The npm latest is computed from the release times as of the recorded date, so a later release does not breach.
+Compare it with the pinned version when you next read the page. Quotes are compared without spaces or tags. Never
+cite an address whose request creates something, such as `https://upstash.com/start-redis`.
+
+`scripts/test/provider-evidence.test.ts` runs on pull requests without the network. It rejects a `CHECKED_AT`,
+`checkedAt` or `checkedOn` date in a recorded package's `src` that is later than every record for that package, so
+a date cannot move in code alone. It does not see runner prices, which are dated by `observedAt`, or a package
+with no record; the scheduled job catches both.
 
 Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
 that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a
-date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is.
+date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is. So does a page that could not be
+read, unless something else breaches.
 
 ## Merge queue deadline
 
