@@ -169,7 +169,7 @@ describe("LedgerSpendReader (R08)", () => {
 			],
 		).spentUsd("acct-1", MONTH);
 		expect(spent.get("depot")).toBeCloseTo(0.5 + 10 * 0.012, 10);
-		expect(spent.get("ubicloud")).toBeCloseTo(2 * 0.00125, 10);
+		expect(spent.get("ubicloud")).toBeCloseTo(2 * 0.002, 10);
 		expect(spent.has("runs-on")).toBe(false);
 	});
 

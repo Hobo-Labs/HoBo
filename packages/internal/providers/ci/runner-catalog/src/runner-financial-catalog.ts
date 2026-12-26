@@ -12,20 +12,17 @@ import {
 	RELAYRUNNER_SOURCE,
 } from "./relayrunner.js";
 
-const OBSERVED_AT = "2026-11-09T00:00:00Z";
-const VALID_UNTIL = "2027-02-09T00:00:00Z";
-
-const SANDBOXES_OBSERVED_AT = "2026-11-10T00:00:00Z";
+const OBSERVED_AT = "2026-12-26T00:00:00Z";
+const VALID_UNTIL = "2027-03-26T00:00:00Z";
 
 function evidence(
 	source: string,
 	note: string,
 	derived = false,
-	observedAt = OBSERVED_AT,
 ): RunnerFinancialModel["evidence"] {
 	return {
 		source,
-		observedAt,
+		observedAt: OBSERVED_AT,
 		validUntil: VALID_UNTIL,
 		derived,
 		note,
@@ -102,7 +99,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 			isolated: false,
 		},
 		evidence: evidence(
-			"https://docs.github.com/en/actions/tutorials/use-actions-runner-controller/deploy-runner-scale-sets",
+			"https://docs.github.com/en/actions/how-tos/manage-runners/use-actions-runner-controller/deploy-runner-scale-sets",
 			"Operator-owned cluster; a job adds no marginal charge. Concurrency is the scale set's maxRunners, authored in policy.",
 		),
 	},
@@ -162,7 +159,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 		runsOn: "hobo",
 		machine: { vcpus: 4, memoryGb: 8 },
 		usdPerMinute: "0.000521",
-		billing: "per-second",
+		billing: "per-minute-ceil",
 		concurrency: 4,
 		eligibility: {
 			publicRepositories: "yes",
@@ -172,7 +169,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 		},
 		evidence: evidence(
 			"https://www.agent37.com/docs/agents-api/vm-instances.md",
-			"Printed as $22.48 a month for 4 vCPU / 8 GB, billed by the minute; 22.48 / 43200 rounded up to the microdollar. A workspace runs 32 GB of memory at once until its first top-up, so 4 of this size. Running the Actions runner there is untested.",
+			"Printed as $22.48 a month for 4 vCPU / 8 GB, billed by the started minute; 22.48 / 43200 rounded up to the microdollar. A workspace runs 32 GB of memory at once until its first top-up, so 4 of this size. Running the Actions runner there is untested.",
 			true,
 		),
 	},
@@ -243,7 +240,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 			isolation: "vm",
 			architectures: ["x64"],
 			maxMachine: { vcpus: 4, memoryGb: 8 },
-			customImage: false,
+			customImage: true,
 			outboundInternet: true,
 			egressControl: true,
 			selfHostable: true,
@@ -251,9 +248,8 @@ export const RUNNER_FINANCIAL_MODELS = [
 		},
 		evidence: evidence(
 			"https://www.daytona.io/pricing",
-			"Printed per hour: $0.0504 a vCPU and $0.0162 a GiB, billed per second. (4 x 0.0504 + 8 x 0.0162) / 60 = 0.00552. 4 vCPU / 8 GB is the largest Linux sandbox. Modelled at Tier 3 ($500 top-up): 250 vCPU at once, and the first tier whose outbound network is open. The VM class takes no Dockerfile. No maximum runtime is published; auto-stop has to be turned off. Running the Actions runner there is untested.",
+			"Printed per hour: $0.0504 a vCPU and $0.0162 a GiB, billed per second. (4 x 0.0504 + 8 x 0.0162) / 60 = 0.00552. 4 vCPU / 8 GB is the largest Linux sandbox. Modelled at Tier 3 ($500 top-up): 250 vCPU at once, and the first tier whose outbound network is open. A VM snapshot starts from an existing image reference, not a Dockerfile. No maximum runtime is published; auto-stop has to be turned off. Running the Actions runner there is untested.",
 			true,
-			SANDBOXES_OBSERVED_AT,
 		),
 	},
 	{
@@ -289,7 +285,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 			"https://www.daytona.io/pricing",
 			"Same rates and tier as the Linux VM class. The default class: a container that shares the host's kernel, started from an image or Dockerfile, with Docker-in-Docker documented. It is not a machine of its own, so it is never chosen for a public repository or a pull request.",
 			true,
-			SANDBOXES_OBSERVED_AT,
 		),
 	},
 	{
@@ -324,7 +319,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 			"https://e2b.dev/pricing",
 			"Printed per second: $0.000014 a vCPU and $0.0000045 a GiB. (4 x 0.000014 + 8 x 0.0000045) x 60 = 0.00552. Hobby: no fee, 10 sandboxes at once, one hour a sandbox. The $100 credit is one-time, so it is not an included allowance here. The pricing page lists 4 vCPU and 8 GiB for Hobby. Running the Actions runner there is untested.",
 			true,
-			SANDBOXES_OBSERVED_AT,
 		),
 	},
 	{
@@ -360,7 +354,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 			"https://e2b.dev/pricing",
 			"Same rates as Hobby. Pro: $150 a month, 100 sandboxes at once, 24 hours a sandbox. More than 8 GiB is by request to the vendor. Running the Actions runner there is untested.",
 			true,
-			SANDBOXES_OBSERVED_AT,
 		),
 	},
 	{
@@ -397,7 +390,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 			"https://lizard.build/docs/platform/limits.md",
 			"Printed as $0.0324 an hour for the medium size (4 vCPU / 8 GB); 0.0324 / 60 = 0.00054. Pro ($19 a month, with $19 of usage included) runs 60 vCPU of sandboxes at once, so 15 of this size. A sandbox has no expiration unless one is set. A command run through exec stops after 600 seconds at most, so a runner has to be started detached. Its REST API takes a list of allowed hosts. Docker inside a sandbox and its CPU architecture are not published. Running the Actions runner there is untested.",
 			true,
-			SANDBOXES_OBSERVED_AT,
 		),
 	},
 	{
@@ -414,7 +406,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 			publicRepositories: "yes",
 			privateRepositories: true,
 			organizationOnly: false,
-			docker: false,
+			docker: true,
 			forkPullRequests: true,
 			isolated: true,
 		},
@@ -424,48 +416,14 @@ export const RUNNER_FINANCIAL_MODELS = [
 			customImage: true,
 			outboundInternet: false,
 			egressControl: false,
-			selfHostable: false,
+			selfHostable: true,
 			source:
 				"https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas.md",
 		},
 		evidence: evidence(
 			"https://northflank.com/pricing",
-			"Printed per hour, billed by the second: $0.01667 a vCPU and $0.00833 a GB. The nf-compute-400 plan is 4 vCPU / 8192 MiB: (4 x 0.01667 + 8 x 0.00833) / 60 = 0.002222. The default quota allows 8 vCPU and 16 GiB an instance. Sandboxes are microVMs for CPU workloads. Docker inside one, outbound network and a limit on sandboxes at once are not stated. Running the Actions runner there is untested.",
+			"Printed per hour, billed by the second: $0.01667 a vCPU and $0.00833 a GB. The nf-compute-400 plan is 4 vCPU / 8192 MiB: (4 x 0.01667 + 8 x 0.00833) / 60 = 0.002222. The default quota allows 8 vCPU and 16 GiB an instance. Sandboxes are microVMs for CPU workloads. The sandboxes page shows a `docker build` inside one, and sandboxes also run on clusters in your own cloud. Whether the network is open by default, an allow list outside your own cloud and a limit on sandboxes at once are not stated. Running the Actions runner there is untested.",
 			true,
-			SANDBOXES_OBSERVED_AT,
-		),
-	},
-	{
-		id: "freestyle-vm-4vcpu",
-		provider: "freestyle",
-		displayName: "Freestyle VM",
-		binding: "inject",
-
-		runsOn: "hobo",
-		machine: { vcpus: 4, memoryGb: 8 },
-		usdPerMinute: "0.004408",
-		billing: "per-second",
-		concurrency: 10,
-		eligibility: {
-			publicRepositories: "yes",
-			...HOSTED_VM,
-			organizationOnly: false,
-			forkPullRequests: true,
-		},
-		capabilities: {
-			isolation: "vm",
-			maxMachine: { vcpus: 4, memoryGb: 8 },
-			customImage: false,
-			outboundInternet: false,
-			egressControl: true,
-			selfHostable: false,
-			source: "https://www.freestyle.sh/docs/vms/network/firewall.md",
-		},
-		evidence: evidence(
-			"https://www.freestyle.sh/pricing",
-			"Printed per hour, metered per second: $0.04032 a vCPU and $0.0129 a GiB. (4 x 0.04032 + 8 x 0.0129) / 60 = 0.004408. The free plan runs 10 VMs at once of at most 4 vCPU / 8 GiB; Hobby ($50 a month) 40 of 8 / 16; Pro ($500) 400 of 32 / 64. MicroVMs with a full kernel, so Docker runs natively. A VM has no outbound network until its firewall allows it, which a runner needs. Running the Actions runner there is untested.",
-			true,
-			SANDBOXES_OBSERVED_AT,
 		),
 	},
 	{
@@ -497,7 +455,6 @@ export const RUNNER_FINANCIAL_MODELS = [
 			"https://blaxel.ai/pricing",
 			'Billed on memory alone: "$0.0000115 / GB RAM · second", and "a sandbox with 8 GB memory is allocated 4 CPU cores". 8 x 0.0000115 x 60 = 0.00552. The free tier\'s sandbox limit is 10 (50 at $20 a month, 200 at $50), and standby sandboxes count toward it. MicroVMs; a docker-in-sandbox image is documented. Outbound domains can be limited to an allow list. Whether the network is open by default and a largest self-serve machine are not stated. Running the Actions runner there is untested.',
 			true,
-			SANDBOXES_OBSERVED_AT,
 		),
 	},
 	{
@@ -578,8 +535,39 @@ export const RUNNER_FINANCIAL_MODELS = [
 		evidence: evidence(
 			"https://lizard.build/ci",
 			'$0.00054 a minute is printed for the medium runner, billed by the second. The $19 Pro plan includes $19 of usage each month: 19 / 0.00054 = 35,185 minutes. Organizations and personal accounts, each through its own GitHub App. Public repositories are read from "keeps a cache disk only for private repositories", which is not an outright statement. "Jobs from forks start on an empty disk" is all that is said about forks, so they are not routed there. The vendor\'s action READMEs write the label as lizard-4vcpu-ubuntu-2404 instead. https://lizard.build/docs/platform/limits.md gives Pro 60 vCPU of jobs at once, so 15 of this size; this page says paid plans have no limit, so the lower figure is used.',
-			false,
-			SANDBOXES_OBSERVED_AT,
+		),
+	},
+	{
+		id: "freestyle-vm-4vcpu",
+		provider: "freestyle",
+		displayName: "Freestyle VM",
+		binding: "inject",
+
+		runsOn: "hobo",
+		machine: { vcpus: 4, memoryGb: 8 },
+		usdPerMinute: "0.004408",
+		billing: "per-second",
+		monthlyFreeMinutes: "3000",
+		concurrency: 10,
+		eligibility: {
+			publicRepositories: "yes",
+			...HOSTED_VM,
+			organizationOnly: false,
+			forkPullRequests: true,
+		},
+		capabilities: {
+			isolation: "vm",
+			maxMachine: { vcpus: 4, memoryGb: 8 },
+			customImage: false,
+			outboundInternet: false,
+			egressControl: true,
+			selfHostable: false,
+			source: "https://www.freestyle.sh/docs/vms/network/firewall.md",
+		},
+		evidence: evidence(
+			"https://www.freestyle.sh/pricing",
+			"Printed per hour, metered per second: $0.04032 a vCPU and $0.0129 a GiB. (4 x 0.04032 + 8 x 0.0129) / 60 = 0.004408. Every plan includes 200 vCPU-hours and 400 GiB-hours a month, 3,000 minutes of this size; the free plan stops there, so the rate after them needs Hobby. The free plan runs 10 VMs at once of at most 4 vCPU / 8 GiB; Hobby ($50 a month, spent as usage) 40 of 8 / 16; Pro ($500) 400 of 32 / 64. MicroVMs with a full kernel, so Docker runs natively. A VM has no outbound network until its firewall allows it, which a runner needs. Running the Actions runner there is untested.",
+			true,
 		),
 	},
 	{
@@ -613,9 +601,8 @@ export const RUNNER_FINANCIAL_MODELS = [
 		},
 		evidence: evidence(
 			"https://developers.cloudflare.com/containers/platform/pricing/",
-			"The standard-4 instance, 4 vCPU / 12 GiB and the largest predefined one; a custom instance goes to 8 vCPU / 24 GiB. Printed per second: $0.000020 a vCPU and $0.0000025 a GiB; CPU is charged for active use only, so (4 x 0.00002 + 12 x 0.0000025) x 60 = 0.0066 is the ceiling. The $5 Workers Paid plan includes 375 vCPU-minutes, 93 minutes of this class. 15,000 vCPU at once an account, so 3,750. Each instance is a Firecracker microVM that is never stopped for running too long, and a Docker-in-Docker guide exists. Internet access is off unless the container is started with it. This is not the `cloudflare` policy kind, which is the Cloudflare CI pipeline backend. Running the Actions runner there is untested.",
+			"The standard-4 instance, 4 vCPU / 12 GiB and the largest predefined one; a custom instance goes to 8 vCPU / 24 GiB. Printed per second: $0.000020 a vCPU and $0.0000025 a GiB; CPU is charged for active use only, so (4 x 0.00002 + 12 x 0.0000025) x 60 = 0.0066 is the ceiling. The $5 Workers Paid plan includes 375 vCPU-minutes, 93 minutes of this class. 15,000 vCPU at once an account, so 3,750. Each instance is a microVM that is never stopped for running too long, and a Docker-in-Docker guide exists. Internet access is off unless the container is started with it. This is not the `cloudflare` policy kind, which is the Cloudflare CI pipeline backend. Running the Actions runner there is untested.",
 			true,
-			SANDBOXES_OBSERVED_AT,
 		),
 	},
 	{
@@ -680,9 +667,6 @@ export const RUNNER_PROVIDER_KINDS: readonly string[] = [
 	...new Set(RUNNER_FINANCIAL_MODELS.map((model) => model.provider)),
 ].sort();
 
-const LIST_PRICES_OBSERVED_AT = "2026-11-17T00:00:00Z";
-const LIST_PRICES_VALID_UNTIL = "2027-02-17T00:00:00Z";
-
 function listRate(
 	vcpus: number,
 	label: string,
@@ -726,8 +710,8 @@ export const HOSTED_LIST_PRICES: ReadonlyMap<string, HostedListPrice> = new Map<
 				),
 			),
 			source: "https://www.blacksmith.sh/pricing",
-			observedAt: LIST_PRICES_OBSERVED_AT,
-			validUntil: LIST_PRICES_VALID_UNTIL,
+			observedAt: OBSERVED_AT,
+			validUntil: VALID_UNTIL,
 			note: "$0.004 a minute is printed for the 2 vCPU Ubuntu x64 runner and no other size is priced on the page; the rate scales with vCPU, as the `blacksmith-4vcpu` model above reads it. Billed per second, as that model records.",
 		},
 	],
@@ -745,9 +729,9 @@ export const HOSTED_LIST_PRICES: ReadonlyMap<string, HostedListPrice> = new Map<
 				listRate(64, "depot-ubuntu-24.04-64", "0.192", "per-second"),
 			],
 			source: "https://depot.dev/docs/github-actions/runner-types",
-			observedAt: LIST_PRICES_OBSERVED_AT,
-			validUntil: LIST_PRICES_VALID_UNTIL,
-			note: "Each label's price per minute is printed in the runner-type table. The page does not say how elapsed time is rounded; per second follows the `depot-4vcpu` model above.",
+			observedAt: OBSERVED_AT,
+			validUntil: VALID_UNTIL,
+			note: "Each label's price per minute is printed in the runner-type table. Usage is tracked by the second, with no one-minute minimum per run.",
 		},
 	],
 	[
@@ -764,8 +748,8 @@ export const HOSTED_LIST_PRICES: ReadonlyMap<string, HostedListPrice> = new Map<
 				),
 			),
 			source: "https://namespace.so/pricing",
-			observedAt: LIST_PRICES_OBSERVED_AT,
-			validUntil: LIST_PRICES_VALID_UNTIL,
+			observedAt: OBSERVED_AT,
+			validUntil: VALID_UNTIL,
 			note: 'The Linux amd64 table prints the pay-as-you-go rate per shape: $0.003 (2x4), $0.006 (4x8), $0.012 (8x16), $0.024 (16x32) and $0.048 (32x64) a minute; minutes inside a prepaid plan cost less. "We account for a minimum of 1 minute" and the next 15 seconds round down, so rounding up to the minute slightly over-counts.',
 		},
 	],
@@ -783,9 +767,9 @@ export const HOSTED_LIST_PRICES: ReadonlyMap<string, HostedListPrice> = new Map<
 				),
 			),
 			source: "https://www.warpbuild.com/pricing",
-			observedAt: LIST_PRICES_OBSERVED_AT,
-			validUntil: LIST_PRICES_VALID_UNTIL,
-			note: 'Linux x86-64 cloud runners are printed at $0.004 (2 vCPU), $0.008 (4), $0.016 (8), $0.032 (16) and $0.064 (32) a minute. "CI runners are billed on a per-minute basis." No free minutes or plan fee for runners is printed.',
+			observedAt: OBSERVED_AT,
+			validUntil: VALID_UNTIL,
+			note: 'Linux x86-64 cloud runners are printed at $0.004 (2 vCPU), $0.008 (4), $0.016 (8), $0.032 (16) and $0.064 (32) a minute. "CI runners are billed on a per-minute basis." A "free usage limit" is mentioned without an amount, and no plan fee for runners is printed.',
 		},
 	],
 	[
@@ -794,16 +778,16 @@ export const HOSTED_LIST_PRICES: ReadonlyMap<string, HostedListPrice> = new Map<
 			kind: "priced",
 			provider: "ubicloud",
 			rates: [
-				listRate(2, "ubicloud-standard-2", "0.00125", "per-minute-ceil"),
-				listRate(4, "ubicloud-standard-4", "0.0025", "per-minute-ceil"),
-				listRate(8, "ubicloud-standard-8", "0.005", "per-minute-ceil"),
-				listRate(16, "ubicloud-standard-16", "0.01", "per-minute-ceil"),
-				listRate(30, "ubicloud-standard-30", "0.01875", "per-minute-ceil"),
+				listRate(2, "ubicloud-standard-2", "0.002", "per-minute-ceil"),
+				listRate(4, "ubicloud-standard-4", "0.004", "per-minute-ceil"),
+				listRate(8, "ubicloud-standard-8", "0.008", "per-minute-ceil"),
+				listRate(16, "ubicloud-standard-16", "0.016", "per-minute-ceil"),
+				listRate(30, "ubicloud-standard-30", "0.03", "per-minute-ceil"),
 			],
 			source: "https://www.ubicloud.com/docs/about/pricing",
-			observedAt: LIST_PRICES_OBSERVED_AT,
-			validUntil: LIST_PRICES_VALID_UNTIL,
-			note: 'Standard x64 runners are printed per minute; "we calculate resource consumption at per minute granularity". Every account gets a $2.5 monthly credit, about 1,250 minutes of the 2 vCPU runner, which the list rate does not subtract.',
+			observedAt: OBSERVED_AT,
+			validUntil: VALID_UNTIL,
+			note: 'The premium x64 rates, because new accounts run these labels on premium machines by default. A job that falls back to a standard machine, or an account that turns premium off, pays $0.00125 (2 vCPU) to $0.01875 (30), so these rates can over-count. "We calculate resource consumption at per minute granularity". Every account gets a $2.5 monthly credit, 1,250 minutes of the 2 vCPU premium runner, which the list rate does not subtract.',
 		},
 	],
 	[
@@ -829,9 +813,9 @@ export const HOSTED_LIST_PRICES: ReadonlyMap<string, HostedListPrice> = new Map<
 			kind: "unpriced",
 			provider: "runs-on",
 			reason:
-				'RunsOn charges a flat yearly licence with "no seats, no minute-metering", and AWS bills the machines to the owner\'s own account at spot prices, so there is no per-minute list price to apply.',
+				'RunsOn charges a yearly licence set by monthly launches, with "no per-seat or per-minute fees", and AWS bills the machines to the owner\'s own account at spot prices, so there is no per-minute list price to apply.',
 			source: "https://runs-on.com/pricing/",
-			observedAt: LIST_PRICES_OBSERVED_AT,
+			observedAt: OBSERVED_AT,
 		},
 	],
 ]);
