@@ -141,6 +141,7 @@ it("runs approved local containers without a hosted sign-in, for up and down alo
 	const approved = { approvedContainers: app.digest };
 	expect(await app.admit("up")).toEqual(approved);
 	expect(await app.admit("down")).toEqual(approved);
+	expect(await app.admit("down", "--delete")).toEqual(approved);
 	expect(
 		await app.admit("up", "--home", app.hoboHome, "--what-if", "--json"),
 	).toEqual(approved);
@@ -627,7 +628,8 @@ it("records the Linux account that starts approved containers signed out", async
 		expect(JSON.stringify(refused)).not.toContain("signed out");
 	}
 	await empty.signIn("alice", "acme", ISSUER);
-	expect(await app.run("down")).toEqual(await empty.run("down"));
+	for (const argv of [["down"], ["down", "--delete"]])
+		expect(await app.run(...argv)).toEqual(await empty.run(...argv));
 	expect(existsSync(running)).toBe(true);
 	expect(await app.events()).toHaveLength(1);
 });
@@ -639,8 +641,8 @@ it("moves a deployment started signed out to one hosted account", async () => {
 	});
 	await app.signIn("alice", "acme", ISSUER);
 	expect(await app.admit("up")).toBe("denied");
-	for (const verb of ["up", "down"])
-		expect(await app.run(verb)).toMatchObject({
+	for (const argv of [["up"], ["down"], ["down", "--delete"]])
+		expect(await app.run(...argv)).toMatchObject({
 			status: "denied",
 			remediation: [
 				expect.stringContaining("hobo claim <account>"),

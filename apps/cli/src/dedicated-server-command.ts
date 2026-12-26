@@ -24,6 +24,7 @@ import {
 } from "./dedicated-server-journal.js";
 import { usd } from "./dedicated-server-setup.js";
 import { type OpenOwnerSession, terminalSignIn } from "./local-containers.js";
+import { type DeletionTerminal, ownerTerminal } from "./local-removal.js";
 import type { AuthorizedOffer, OfferedServer } from "./offer-gate.js";
 import {
 	createOwnerStoreSessions,
@@ -40,6 +41,7 @@ export interface ServerDependencies {
 		| undefined;
 	readonly openSession?: OpenOwnerSession | undefined;
 	readonly progress?: ((message: string) => void) | undefined;
+	readonly terminal?: DeletionTerminal | undefined;
 }
 
 type OpenProvider = typeof openDigitalOcean;
@@ -396,6 +398,44 @@ export function withServerStatus(
 	};
 }
 
+async function unconfirmedDeletion(
+	record: ServerRecord,
+	terminal: DeletionTerminal,
+): Promise<CommandResult | undefined> {
+	const server = serverSummary(record);
+	if (!server.mayBeBilled.includes("server")) return undefined;
+	const refused = (
+		message: string,
+		remediation: readonly string[],
+	): CommandResult => ({
+		ok: false,
+		status: "refused",
+		code: "HOBO_SERVER_DELETE_UNCONFIRMED",
+		message: `hobo down: ${message} Nothing was removed, and the provider may still bill the server.`,
+		remediation,
+		data: { command: "down", server },
+	});
+	if (!terminal.interactive)
+		return refused("deleting needs the owner to confirm in a terminal.", [
+			"Copy the data you need off the server, then run `hobo down --delete` in your own terminal.",
+			"Run `hobo down --delete --what-if` to see what would be deleted.",
+		]);
+	const { hold } = record;
+	const reference = hold.offerDigest.replace(/^sha256:/, "").slice(0, 8);
+	const phrase = `delete server ${reference}`;
+	terminal.write(
+		`This deletes the ${hold.providerId} server (${hold.terms.size} in ${hold.terms.region}) and all data on it, with its network and firewall. It cannot be undone.\nTo keep the server, press Enter. The provider keeps billing it.`,
+	);
+	const answer = await terminal
+		.question(`Type "${phrase}" to delete: `)
+		.catch(() => "");
+	return answer.trim() === phrase
+		? undefined
+		: refused("the confirmation did not match.", [
+				"Run `hobo down --delete` to try again.",
+			]);
+}
+
 export function withServerDown(
 	down: CommandModule<"down">,
 	deps: ServerDependencies = {},
@@ -446,6 +486,11 @@ export function withServerDown(
 						server: serverSummary(record),
 					},
 				};
+			const unconfirmed = await unconfirmedDeletion(
+				record,
+				deps.terminal ?? ownerTerminal(deps.env ?? process.env),
+			);
+			if (unconfirmed) return unconfirmed;
 			try {
 				const { provider, transport } = await openProvider(
 					project,

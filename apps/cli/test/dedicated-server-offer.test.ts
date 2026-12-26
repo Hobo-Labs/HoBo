@@ -129,8 +129,26 @@ async function run(argv: readonly string[], runtime = tested) {
 		ownerEntries: () => ownerEntries,
 		transport: api.transport,
 		timing,
+		terminal: {
+			interactive,
+			write: (text) => shown.push(text),
+			question: async (text) => {
+				shown.push(text);
+				return answer(text);
+			},
+		},
 	}).run(located);
 }
+const typePhrase = (question: string) =>
+	/"(?<phrase>[^"]+)"/.exec(question)?.groups?.phrase ?? "";
+let interactive = true;
+let answer = typePhrase;
+let shown: string[] = [];
+beforeEach(() => {
+	interactive = true;
+	answer = typePhrase;
+	shown = [];
+});
 const where = () => ["--home", home, "--cwd", projectDir];
 
 async function accept() {
@@ -205,6 +223,31 @@ describe("one accepted offer for a dedicated server", () => {
 		expect(await run(["up", ...where()])).toMatchObject({
 			code: "HOBO_SERVER_ENDED",
 		});
+	});
+
+	it("deletes a server only after its owner types the phrase", async () => {
+		await accept();
+		await run(["up", ...where()]);
+		const sent = api.requests.length;
+		interactive = false;
+		expect(await run(["down", "--delete"])).toMatchObject({
+			ok: false,
+			code: "HOBO_SERVER_DELETE_UNCONFIRMED",
+		});
+		expect(shown).toEqual([]);
+		interactive = true;
+		for (const typed of ["", "yes", "delete server"]) {
+			answer = () => typed;
+			expect(await run(["down", "--delete"])).toMatchObject({
+				ok: false,
+				code: "HOBO_SERVER_DELETE_UNCONFIRMED",
+			});
+		}
+		expect(api.requests).toHaveLength(sent);
+		expect(api.records.droplets.size).toBe(1);
+		expect(shown.join("\n")).toContain("all data on it");
+		answer = typePhrase;
+		expect((await run(["down", "--delete"])).status).toBe("destroyed");
 	});
 
 	it("names what may still be billed after an unconfirmed create", async () => {
