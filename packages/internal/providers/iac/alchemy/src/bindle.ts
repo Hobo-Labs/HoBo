@@ -42,6 +42,19 @@ function dataRecord(value: unknown): value is Record<string, unknown> {
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
 
+function withoutRelease(
+	declaration: PrimitiveDeclaration,
+): PrimitiveDeclaration {
+	return Object.freeze({
+		...declaration,
+		annotations: Object.freeze(
+			declaration.annotations.filter(
+				({ provider, option }) => provider !== "hobo" || option !== "release",
+			),
+		),
+	});
+}
+
 type MapperServices<Mapper> = Mapper extends {
 	readonly build: (
 		...args: never[]
@@ -226,7 +239,8 @@ export function mapBindleToAlchemy<
 		string,
 		OrderedPrimitive<Entrypoint, Requirements, Services>
 	>();
-	for (const [name, declaration] of entries) {
+	for (const [name, declared] of entries) {
+		const declaration = withoutRelease(declared);
 		if (
 			!dataRecord(declaration) ||
 			!validName(name) ||

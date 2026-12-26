@@ -72,20 +72,6 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"fleet-integration.yml:fleet-verify",
-		{
-			minutes: 60,
-			why: "HoBo Fleet: one job provisions nats-server, the pinned iroh relay and the gVisor sandbox runtime (D58) on the self-hosted runner, then runs every fleet:verify outcome against them; the outcomes share that provisioning and only run on fleet/** pushes and on demand",
-		},
-	],
-	[
-		"fleet-integration.yml:fleet-integration-tests",
-		{
-			minutes: 45,
-			why: "HoBo Fleet: the same sandbox, NATS and relay provisioning as fleet-verify, then every fleet *.integration.test.ts; splitting it would provision the sandbox runtime once per shard",
-		},
-	],
-	[
 		"fleet-enrollment.yml:strict-store",
 		{
 			minutes: 60,
