@@ -20,6 +20,7 @@ const CHECKED_DATE =
 	/\b(?:\w*CHECKED(?:_AT)?|checkedAt|checkedOn)\s*[:=]\s*"(\d{4}-\d{2}-\d{2})"/gu;
 const PROVIDER_PACKAGE = /^packages\/internal\/providers\/[^/]+\/[^/]+/u;
 const DATES_A_PRODUCT = /\bproviderEvidenceExpiresAtMs\(/u;
+const SIGNATURE_DEFAULT = /\bevidenceSignatureValid\s*\?\?\s*(true|false)\b/gu;
 const MICRODOLLARS = 1_000_000;
 const GONE = [404, 410];
 const ENTITIES = new Map([
@@ -265,9 +266,18 @@ export function providerSources(
 	);
 }
 
+function onlyUnsigned(text: string): boolean {
+	const defaults = [...text.matchAll(SIGNATURE_DEFAULT)];
+	return (
+		defaults.length > 0 && defaults.every(([, signed]) => signed === "false")
+	);
+}
+
 function datedPackages(sources: Readonly<Record<string, string>>): string[] {
 	return Object.entries(sources).flatMap(([file, text]) =>
-		DATES_A_PRODUCT.test(text) ? (PROVIDER_PACKAGE.exec(file) ?? []) : [],
+		DATES_A_PRODUCT.test(text) && !onlyUnsigned(text)
+			? (PROVIDER_PACKAGE.exec(file) ?? [])
+			: [],
 	);
 }
 
