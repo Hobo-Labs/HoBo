@@ -4,7 +4,11 @@ import type {
 	PrincipalRef,
 } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
-import type { PrivateEntry } from "../_generated/cue/catalogs/types.js";
+import { isJsonObject } from "@hobo/core/json";
+import type {
+	CatalogEntry,
+	PrivateEntry,
+} from "../_generated/cue/catalogs/types.js";
 import type { ParsedOrganization } from "../_generated/cue/organizations/parse.js";
 import type { MatchSelection } from "../cd/resolved-set.js";
 import { CLOUD_EVENTS } from "../events.js";
@@ -17,14 +21,16 @@ import {
 	mayAccessDeployment,
 } from "../orchestrator/ownership.js";
 import { readOrganizations } from "../organizations/journal.js";
-import type { MatchDecided } from "../plan-types.js";
+import type { MatchDecided, ResourcePlan } from "../plan-types.js";
 import {
 	governRegistry,
 	installedProviders,
 	type PlannerRegistry,
+	type ResourceDefinition,
 } from "../registry/catalog.js";
 import { collectStream } from "../store/index.js";
 import { readableDefinitions } from "./entry.js";
+import { CatalogError } from "./errors.js";
 import { emptyCatalog, readCatalogs } from "./events.js";
 import { refusalText, sharedStanding } from "./standing.js";
 
@@ -114,13 +120,64 @@ export function suppliedBy(
 	return supplied;
 }
 
+type RunningProvider = SuppliedProvider & { readonly plan?: ResourcePlan };
+
+function decisionBoundary(
+	history: readonly EventEnvelope[],
+	resource: string,
+	end: number,
+): number {
+	const applied = history[end];
+	if (!applied || !isJsonObject(applied.data)) return history.length;
+	const { execId, failureEventId, specHash } = applied.data;
+	const before =
+		applied.type === CLOUD_EVENTS.ResourceReconciled
+			? history.findIndex(({ id }) => id === failureEventId)
+			: end;
+	if (before < 0 || before > end)
+		throw new CatalogError(
+			"entry-changed",
+			"The applied operation cannot be located.",
+		);
+	for (let i = before - 1; i >= 0; i--) {
+		const event = history[i];
+		if (
+			!event ||
+			!isJsonObject(event.data) ||
+			event.data.resourceId !== resource
+		)
+			continue;
+		if (
+			event.type === CLOUD_EVENTS.ResourceProvisioned ||
+			event.type === CLOUD_EVENTS.ResourceDestroyed
+		)
+			break;
+		if (event.type !== CLOUD_EVENTS.ResourceProvisioning) continue;
+		if (
+			(execId !== undefined && event.data.execId !== execId) ||
+			(specHash !== undefined &&
+				event.data.specHash !== undefined &&
+				event.data.specHash !== specHash)
+		)
+			throw new CatalogError(
+				"entry-changed",
+				"The applied operation does not match its start.",
+			);
+		return i;
+	}
+	return before;
+}
+
 function runningOn(
 	history: readonly EventEnvelope[],
-): ReadonlyMap<string, SuppliedProvider> {
-	const running = new Map<string, SuppliedProvider>();
-	for (const [resource, { state, providerId }] of recordedResources(history)) {
+): ReadonlyMap<string, RunningProvider> {
+	const running = new Map<string, RunningProvider>();
+	for (const [resource, recorded] of recordedResources(history)) {
+		const { state, providerId, plan, provisionedEventId } = recorded;
 		if (state === "Destroyed" || providerId === undefined) continue;
+		const end = history.findIndex(({ id }) => id === provisionedEventId);
 		const decision = history
+			.slice(0, decisionBoundary(history, resource, end))
 			.filter(({ type }) => type === CLOUD_EVENTS.MatchDecided)
 			.map(({ data }) => data as MatchDecided)
 			.reverse()
@@ -129,6 +186,11 @@ function runningOn(
 			);
 		running.set(resource, {
 			id: providerId,
+			...(end >= 0 &&
+				plan?.provider === providerId &&
+				decision?.port === plan.port &&
+				decision.region === plan.region &&
+				decision.productId === plan.productId && { plan }),
 			...(decision?.catalogOrganization === undefined
 				? undefined
 				: { organization: decision.catalogOrganization }),
@@ -141,6 +203,50 @@ const sameSupply = (
 	left: SuppliedProvider | undefined,
 	right: SuppliedProvider,
 ): boolean => left?.id === right.id && left.organization === right.organization;
+
+function teardownDefinitions(
+	running: ReadonlyMap<string, RunningProvider>,
+	approved: ReadonlyMap<string, readonly CatalogEntry[]>,
+): ResourceDefinition[] {
+	const selected = new Map<string, ResourceDefinition>();
+	for (const { id, organization, plan } of running.values()) {
+		if (organization === undefined) continue;
+		const unsafe = () =>
+			new CatalogError(
+				"entry-changed",
+				`Cannot identify the approved definition used to provision ${id}.`,
+			);
+		if (
+			plan === undefined ||
+			[...running.values()].some(
+				(other) => other.id === id && other.organization !== organization,
+			)
+		)
+			throw unsafe();
+		const matches = (approved.get(organization) ?? [])
+			.filter((entry) => entry.kind === "provider" && entry.id === id)
+			.flatMap(readableDefinitions)
+			.filter(
+				(definition) =>
+					definition.providerId === id &&
+					definition.port === plan.port &&
+					definition.productId === plan.productId &&
+					(definition.regions.length === 0 ||
+						(plan.region !== undefined &&
+							definition.regions.includes(plan.region))),
+			);
+		const [definition] = matches;
+		if (definition === undefined || matches.length !== 1) throw unsafe();
+		const prior = selected.get(definition.id);
+		if (prior !== undefined && prior.regions[0] !== plan.region) throw unsafe();
+		selected.set(definition.id, {
+			...definition,
+			organization,
+			regions: plan.region === undefined ? [] : [plan.region],
+		});
+	}
+	return [...selected.values()];
+}
 
 export function openCatalogAuthority({
 	store,
@@ -251,24 +357,20 @@ export function openCatalogAuthority({
 			});
 		},
 		async teardown(registry, scope) {
-			const held = await read(scope.tenant);
-			if (held === undefined) return registry;
+			const { organizations } = await readOrganizations(store, scope.tenant);
+			if (organizations.size === 0) return registry;
 			const running = await runningFor(scope);
 			if (running === undefined) return registry;
-			const own = new Map<string, OwnEntry>();
-			for (const { id, organization } of running.values()) {
-				const supplied =
-					organization === undefined
-						? undefined
-						: held
-								.catalogOf(organization)
-								.private.find(({ entry }) => entry.id === id);
-				if (organization !== undefined && supplied !== undefined)
-					own.set(id, { ...supplied, organization });
-			}
+			const approved = new Map<string, CatalogEntry[]>();
+			await readCatalogs(store, scope.tenant, (organization, entry) => {
+				const versions = approved.get(organization) ?? [];
+				if (!versions.some(({ digest }) => digest === entry.digest))
+					versions.push(entry);
+				approved.set(organization, versions);
+			});
 			return governRegistry(
 				registry,
-				definitionsOf([...own.values()]),
+				teardownDefinitions(running, approved),
 				(id, resource) => {
 					const current = running.get(resource);
 					return current === undefined || current.id === id

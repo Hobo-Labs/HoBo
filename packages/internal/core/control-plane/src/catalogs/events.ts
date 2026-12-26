@@ -9,6 +9,7 @@ import {
 } from "../_generated/cue/catalogs/parse.js";
 import type {
 	Catalog,
+	CatalogEntry,
 	EntryKind,
 	PrivateEntryDecided,
 	PrivateEntryProposed,
@@ -72,7 +73,13 @@ export function emptyCatalog(organization: string): ParsedCatalog {
 	});
 }
 
-function changed(catalog: Catalog, fact: CatalogFact): Catalog {
+type Approval = (organization: string, entry: CatalogEntry) => void;
+
+function changed(
+	catalog: Catalog,
+	fact: CatalogFact,
+	approved?: Approval,
+): Catalog {
 	switch (fact.type) {
 		case "catalog.UnlistedSet":
 			return { ...catalog, unlisted: fact.data.unlisted };
@@ -101,6 +108,7 @@ function changed(catalog: Catalog, fact: CatalogFact): Catalog {
 			const same = names(fact.data);
 			const held = catalog.private.find(({ entry }) => same(entry));
 			if (held?.entry.digest !== digest) throw unreadable();
+			if (state === "approved") approved?.(fact.data.organization, held.entry);
 			return {
 				...catalog,
 				private: catalog.private.map((entry) =>
@@ -118,6 +126,7 @@ export function applyFact(catalog: Catalog, fact: CatalogFact): ParsedCatalog {
 export async function readCatalogs(
 	store: Pick<DurableEventStore, "read">,
 	tenant: string,
+	approved?: Approval,
 ) {
 	const folded = new Map<string, Catalog>();
 	const expectedSeq = await foldTenantStream(
@@ -129,7 +138,11 @@ export async function readCatalogs(
 			const { organization } = fact.data;
 			folded.set(
 				organization,
-				changed(folded.get(organization) ?? emptyCatalog(organization), fact),
+				changed(
+					folded.get(organization) ?? emptyCatalog(organization),
+					fact,
+					approved,
+				),
 			);
 		},
 		unreadable,

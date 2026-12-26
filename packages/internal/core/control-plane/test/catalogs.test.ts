@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { PrincipalRef } from "@hobo/core";
 import { CueConstraintError } from "@hobo/core/cue";
+import { isJsonObject } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { describe, expect, it } from "vitest";
 import {
@@ -9,7 +10,7 @@ import {
 	openCatalogs,
 	parseCatalogEntry,
 } from "../src/catalogs/index.js";
-import { resourceProvisioned } from "../src/events.js";
+import { resourceProvisioned, resourceProvisioning } from "../src/events.js";
 import { deploy } from "../src/gateway/gateway.js";
 import { lowerManifest } from "../src/index.js";
 import { desiredSpecHash } from "../src/orchestrator/desired-state.js";
@@ -249,6 +250,86 @@ describe("organization catalogs", () => {
 			"self",
 			"@hobo/other",
 		]);
+	});
+
+	it("keeps teardown in the provisioned region while a replacement is pending", async () => {
+		const { approve, catalogs, provision, teardown, id } = await company(none);
+		await approve(id, manifest("racks"));
+		const first = await provision();
+		expect(first.plan.resources).toMatchObject([
+			{ name: "sessions", provider: "racks", region: "eu" },
+		]);
+		await catalogs(ADA).propose(id, manifest("racks").replace("[eu]", "[us]"));
+		expect((await catalogs(ADA).get(id)).entries).toMatchObject([
+			{ id: "racks", state: "proposed" },
+		]);
+		expect(await teardown()).toEqual(["racks@eu"]);
+	});
+
+	it("removes each deployment in its own region after a private entry is replaced", async () => {
+		const { approve, organizations, provision, teardown, id } =
+			await company(none);
+		await approve(id, manifest("racks"));
+		await provision();
+		await approve(id, manifest("racks").replace("[eu]", "[us]"));
+		const owner = organizations(ADA);
+		const [workspace] = (await owner.get(id)).workspaces;
+		await owner.assignProject(id, workspace?.id ?? "", "store");
+		const second = await provision("store");
+		expect(second.plan.resources).toMatchObject([
+			{ name: "sessions", provider: "racks", region: "us" },
+		]);
+		expect(await teardown()).toEqual(["racks@eu"]);
+		expect(await teardown("store")).toEqual(["racks@us"]);
+	});
+
+	it("keeps the supplier selected before provisioning when a later decision arrives", async () => {
+		const { approve, plan, teardown, id, store } = await company(none);
+		await approve(id, manifest("racks"));
+		const first = await plan();
+		if (first.status !== "planned") throw new Error("expected a plan");
+		const [resource] = first.plan.resources;
+		if (!resource) throw new Error("expected a resource");
+		const decision = (await collectStream(store, first.streamId)).find(
+			(event) => event.type === "match.Decided",
+		);
+		if (!decision || !isJsonObject(decision.data))
+			throw new Error("expected a match");
+		const operation = {
+			deploymentId: "shop",
+			resourceId: resource.name,
+			execId: "first",
+			specHash: desiredSpecHash(resource),
+		};
+		await store.append(
+			first.streamId,
+			[
+				resourceProvisioning({
+					...operation,
+					providerId: resource.provider,
+					programHash: "program",
+				}),
+				{
+					type: decision.type,
+					data: { ...decision.data, catalogOrganization: "other" },
+				},
+				resourceProvisioned({ ...operation, outputs: {} }),
+				{
+					type: decision.type,
+					data: { ...decision.data, catalogOrganization: "newest" },
+				},
+			],
+			{ expectedSeq: first.seq, tenant: "acme", actor: user(ADA) },
+		);
+		expect(await teardown()).toEqual(["racks@eu"]);
+	});
+
+	it("refuses teardown if two approved definitions fit the same applied plan", async () => {
+		const { approve, provision, teardown, id } = await company(none);
+		await approve(id, manifest("racks"));
+		await provision();
+		await approve(id, manifest("racks", "A different installation."));
+		await expect(teardown()).rejects.toMatchObject({ code: "entry-changed" });
 	});
 
 	it("does not mix up two organizations' private entries with one ID", async () => {
