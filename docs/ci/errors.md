@@ -23,7 +23,7 @@ Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, m
 `.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide
 for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../apps/site/public/ci/setup.md).
 
-158 codes.
+159 codes.
 
 | Code | Returned from |
 | --- | --- |
@@ -162,6 +162,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_SECRET_STORE_LAYOUT_MISSING`](#hobo_ci_secret_store_layout_missing) | `apps/cli/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_NOT_CONNECTED`](#hobo_ci_secret_store_not_connected) | `apps/cli/src/ci-app-create.ts`, `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-preflight.ts`, `apps/cli/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_OIDC_SUBJECT_UNRESOLVED`](#hobo_ci_secret_store_oidc_subject_unresolved) | `apps/cli/src/ci-secret-store-connect.ts` |
+| [`HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN`](#hobo_ci_secret_store_ownership_unproven) | `apps/cli/src/ci-app-create.ts`, `apps/cli/src/ci-relay-preflight.ts`, `apps/cli/src/ci-secret-store-resolve.ts`, `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_PLANNED`](#hobo_ci_secret_store_planned) | `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_PROVISIONED`](#hobo_ci_secret_store_provisioned) | `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_RUNTIME_UNBUILT`](#hobo_ci_secret_store_runtime_unbuilt) | `apps/cli/src/ci-secret-store.ts` |
@@ -493,7 +494,7 @@ Returned from `apps/cli/src/ci-app-create.ts`.
 Message:
 
 ```text
-Could not read the relay's folder in Infisical ({code}). Nothing was created on GitHub.
+Could not read the relay's folder in Infisical ({code}). {unchanged}
 ```
 
 What to do: follow the message.
@@ -2075,6 +2076,10 @@ Infisical refused {what} (HTTP {response.status}).
 Infisical answered {what} with something HoBo does not read.
 ```
 
+```text
+Infisical refused reading the {name} identity: {error.message}
+```
+
 What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_BINDING_EXISTS
@@ -2132,7 +2137,7 @@ Returned from `apps/cli/src/ci-secret-store-connect.ts`.
 Message:
 
 ```text
-Wrote the coordinates to your secret store as {written}; they are never committed or shown. {trustLine} Then run hobo ci secret-store verify where each identity can sign in.
+{…}; they are never committed or shown. {trustLine} Then run hobo ci secret-store verify where each identity can sign in.
 ```
 
 What to do: follow the message.
@@ -2167,7 +2172,7 @@ Returned from `apps/cli/src/ci-secret-store-connect.ts`.
 Message:
 
 ```text
-Your Infisical organization has no {…}: HoBo found the rest by name. Create what is missing under exactly that name and run again.
+Your Infisical organization has no {…}: HoBo found the rest by name. Create what is missing under exactly that name, with {HOBO_MARK_TEXT} in a project's description and as an identity's metadata, and run again.
 ```
 
 What to do: follow the message.
@@ -2197,6 +2202,22 @@ What to do: follow the message.
 Returned from `apps/cli/src/ci-secret-store-connect.ts`.
 
 Message: composed when the command runs.
+
+What to do: follow the message.
+
+### HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN
+
+Returned from `apps/cli/src/ci-app-create.ts`, `apps/cli/src/ci-relay-preflight.ts`, `apps/cli/src/ci-secret-store-resolve.ts`, `apps/cli/src/ci-secret-store.ts`.
+
+Messages:
+
+```text
+{unproven} {unchanged}
+```
+
+```text
+{error.remedy} {…}; run the command again after the change.
+```
 
 What to do: follow the message.
 

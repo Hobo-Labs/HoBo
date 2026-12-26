@@ -81,6 +81,7 @@ export interface CloudflareTrafficRoutingOptions {
 
 interface AppliedPlan {
 	readonly externalId: string;
+	readonly mapped: boolean;
 	readonly plan: RoutingPlan;
 	readonly fingerprint: string;
 	readonly expected: ReturnType<typeof cloudflareLoadBalancer>;
@@ -271,6 +272,7 @@ export function createCloudflareTrafficRouting(
 					other.supersededBy = plan.planId;
 			applied.set(plan.planId, {
 				externalId,
+				mapped: Boolean(mappedLb),
 				plan,
 				fingerprint,
 				expected,
@@ -393,6 +395,15 @@ export function createCloudflareTrafficRouting(
 					}),
 				);
 			}
+			if (current.mapped)
+				return parseRevokeResult(
+					cloneAsJson({
+						ok: false,
+						notes: [
+							`load balancer ${current.externalId} is mapped by loadBalancerIdsByPlan, so HoBo did not delete it and it still serves this route; change its configuration or delete it yourself`,
+						],
+					}),
+				);
 			const response = await request(
 				`${loadBalancersPath}/${encodeURIComponent(current.externalId)}`,
 				{ method: "DELETE" },

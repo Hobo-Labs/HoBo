@@ -1,6 +1,7 @@
 ---
 import { harnesses } from "../lib/examples/browser/nod/models";
 import Icon from "./ExampleIcon.astro";
+import ExecutionNote from "./ExecutionNote.astro";
 import "../styles/example-gateway.css";
 ---
 
@@ -10,6 +11,7 @@ import "../styles/example-gateway.css";
 		<button type="button" data-dismiss aria-label="Close without saving"><Icon name="close" /></button>
 	</header>
 	<div class="policy-body">
+		<ExecutionNote />
 		<div class="gateway-editor">
 			<div class="guide-fields" data-route-here hidden>
 				<label class="check-line"

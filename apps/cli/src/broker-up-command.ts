@@ -109,6 +109,12 @@ import {
 	resolveLocalContainerSecrets,
 } from "./local-containers.js";
 import {
+	compiledFileNotice,
+	refuseMissingSource,
+	resourceList,
+	sourceResources,
+} from "./local-definition.js";
+import {
 	hasRunningWorker,
 	LocalDeploymentUnhealthy,
 	localDeploymentLease,
@@ -459,6 +465,9 @@ export function createBrokerAwareUpCommand(
 					const definition = site
 						? { name: staticSiteName(projectDir) }
 						: await loadBindleDefinition(projectDir);
+					const notice = site
+						? undefined
+						: await compiledFileNotice(projectDir);
 					if (
 						flags.rotateAccess &&
 						!(
@@ -478,26 +487,28 @@ export function createBrokerAwareUpCommand(
 					if (!(await localInputsCurrent())) return refuseChangedInputs();
 					if (budgetRequiredNow()) return refuseBudgetFallback();
 					return definition === null
-						? {
-								ok: false,
-								status: "no_bindle",
-								code: "HOBO_UP_NO_BINDLE",
-								message: `hobo up --what-if: no loadable bindle in ${projectDir}`,
-								data: { command: "up", whatIf: true, projectDir },
-							}
+						? refuseMissingSource(projectDir, true)
 						: {
 								ok: true,
 								status: "ok",
 								code: "HOBO_OK",
 								message: site
 									? `Would serve ${site.summary.files} files (${site.summary.bytes} bytes) on the local Yard at a loopback URL. Run hobo up with the same --cwd to start.`
-									: `hobo up --what-if would place bindle ${definition.name} on the local Yard${flags.rotateAccess ? " and replace its access credential" : ""}`,
+									: [
+											`hobo up --what-if would place bindle ${definition.name} on the local Yard${flags.rotateAccess ? " and replace its access credential" : ""}${"resources" in definition ? resourceList(definition) : ""}`,
+											notice,
+										]
+											.filter(Boolean)
+											.join("\n"),
 								data: {
 									command: "up",
 									whatIf: true,
 									mode: "local",
 									projectDir,
 									bindle: definition.name,
+									...("resources" in definition && {
+										resources: sourceResources(definition),
+									}),
 									...("resources" in definition &&
 										bindleRuntimes(definition).includes("oci") && {
 											componentHost: "oci",
@@ -612,20 +623,11 @@ export function createBrokerAwareUpCommand(
 						: await loadBindleDefinition(projectDir);
 					if (!(await localInputsCurrent())) return refuseChangedInputs();
 					if (budgetRequiredNow()) return refuseBudgetFallback();
-					if (definition === null) {
-						return {
-							ok: false,
-							status: "no_bindle",
-							code: "HOBO_UP_NO_BINDLE",
-							message: `hobo up: no loadable bindle in ${projectDir}`,
-							remediation: [
-								"Add src/bindle.ts (or dist/bindle.js) exporting a default bindle.",
-								"Or hobo.bindle.json for the local Yard event-sourced lane.",
-								"See examples/hello-bindle for the minimal shape.",
-							],
-							data: { command: "up", projectDir, mode: "local" },
-						};
-					}
+					if (definition === null)
+						return refuseMissingSource(projectDir, false);
+					const notice = site
+						? undefined
+						: await compiledFileNotice(projectDir);
 					if (!localInputsHash) return refuseChangedInputs();
 					const result = await runLocalUp({
 						projectDir,
@@ -656,9 +658,15 @@ export function createBrokerAwareUpCommand(
 							return refuseOtherOwner();
 						throw error;
 					});
-					return signOutWarning
-						? { ...result, data: { ...result.data, warning: signOutWarning } }
-						: result;
+					return {
+						...result,
+						message: [result.message, result.ok && notice]
+							.filter(Boolean)
+							.join("\n"),
+						...(signOutWarning && {
+							data: { ...result.data, warning: signOutWarning },
+						}),
+					};
 				}
 
 				const definition = await loadBindleDefinition(projectDir);

@@ -155,6 +155,16 @@ async function backToRouting(page: Page) {
 	await shows(page, "routing");
 }
 
+async function clickOnceDrawn(target: Locator, timeout = 30_000) {
+	const deadline = performance.now() + timeout;
+	do {
+		await target.hover({ timeout });
+		if (await target.evaluate((el) => el.matches(":hover")))
+			return target.click({ timeout });
+	} while (performance.now() < deadline);
+	throw new Error(`The pointer never reached ${target} within ${timeout} ms`);
+}
+
 async function verifyIntro(browser: Browser, width: number) {
 	const page = await openPage(browser, { viewport: { width, height: 844 } });
 	await page.goto(`${origin}/HoBo/examples/`);
@@ -1410,6 +1420,70 @@ async function verifyExecutionLabels(browser: Browser, width: number) {
 			(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)),
 		seen.join(" · "),
 	);
+	await page.keyboard.press("Escape");
+
+	const provider = page.locator("[data-policy]");
+	const read = async () =>
+		models.push(await provider.locator("[data-execution-label]").textContent());
+	const models: (string | null)[] = [];
+	const press = async (control: Locator) => {
+		await tabTo(control);
+		await page.keyboard.press("Enter");
+	};
+	const model = (id: string) =>
+		page.locator(`[data-story=nod] [data-inference=${id}]`);
+	await press(model("kilo"));
+	await read();
+	await page.keyboard.press("Escape");
+	await press(model("openai"));
+	await read();
+	await tabTo(provider.locator("#provider-secret"));
+	await page.keyboard.type("example-key");
+	await read();
+	await press(provider.locator("[data-edit-endpoint]"));
+	await tabTo(provider.locator("[data-api-url]"));
+	await page.keyboard.press("ControlOrMeta+A");
+	await page.keyboard.type("http://localhost:1234");
+	await read();
+	await tabTo(
+		provider.getByRole("link", { name: "About these labels", exact: true }),
+	);
+	if (shots)
+		await page.screenshot({ path: join(shots, `provider-label-${width}.png`) });
+	await page.goto(`${origin}/HoBo/examples/#gateway`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	await press(page.locator("[data-story=gateway] [data-provider=anthropic]"));
+	await read();
+	await tabTo(provider.locator("#provider-secret"));
+	await page.keyboard.type("example-key");
+	await read();
+	await page.keyboard.press("Escape");
+	await page.locator(".guide").evaluate((el) => {
+		el.dataset.remembered = "anthropic";
+	});
+	const anthropic = page.locator(
+		"[data-story=gateway] [data-provider=anthropic]",
+	);
+	await press(anthropic);
+	await read();
+	await press(provider.locator("[data-edit-endpoint]"));
+	await provider.locator("[data-api-url]").fill("http://localhost:1234");
+	await provider.locator("[data-custom-model]").fill("mine");
+	await provider.locator("[data-custom-in]").fill("0");
+	await provider.locator("[data-custom-out]").fill("0");
+	await provider.locator("[data-loopback] input").check();
+	await press(provider.locator("[data-done]"));
+	await press(anthropic);
+	await read();
+	await press(provider.locator("[data-edit-endpoint]"));
+	await read();
+	check(
+		`labels: a keyboard reads where each model provider runs at ${width}px`,
+		models.join() ===
+			"Live, not verified,Needs your account,Live, not verified,Runs on this computer,Needs your account,Live, not verified,Live, not verified,Runs on this computer,Live, not verified" &&
+			(await provider.evaluate((el) => el.scrollWidth <= el.clientWidth)),
+		models.join(" · "),
+	);
 	await page.context().close();
 }
 
@@ -1471,7 +1545,7 @@ async function verifyFullScreen(browser: Browser) {
 		await page.goto(`${origin}/HoBo/examples/app/#hello`);
 		const app = page.frameLocator("[data-app=hello] iframe");
 		await app.getByRole("textbox").fill("Ada");
-		await app.getByRole("button", { name: "Greet" }).click();
+		await clickOnceDrawn(app.getByRole("button", { name: "Greet" }));
 		await app.getByText("Hello, Ada!", { exact: true }).first().waitFor();
 		check(
 			`full screen: the app fills the page on its own at ${width}px`,
@@ -1779,7 +1853,7 @@ if (STRIPPED) {
 		await run.click();
 		const greeting = page.frameLocator("[data-app=hello] iframe");
 		await greeting.getByRole("textbox").fill("Ada", { timeout: 10000 });
-		await greeting.getByRole("button", { name: "Greet" }).click();
+		await clickOnceDrawn(greeting.getByRole("button", { name: "Greet" }));
 		await greeting
 			.getByText("Hello, Ada!", { exact: true })
 			.first()

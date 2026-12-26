@@ -109,8 +109,16 @@ function browser(options: { state?: string; code?: string } = {}) {
 function store(
 	failures: { count: number } = { count: 0 },
 	signOutFails = false,
+	foreign: { names: readonly string[] } = { names: [] },
 ) {
 	const memory = createMemorySecretsPort();
+	const requireOwn = (names: readonly string[]) => {
+		const unmarked = names.filter((name) => foreign.names.includes(name));
+		if (unmarked.length > 0)
+			throw new InfisicalError("update secret", "ownership-unproven", {
+				detail: `${unmarked.join(", ")} lack managed-by=hobo`,
+			});
+	};
 	const port: SecretsPort = {
 		...memory,
 		kind: "infisical",
@@ -119,6 +127,7 @@ function store(
 				failures.count--;
 				throw new InfisicalError("write secret", "forbidden", { status: 403 });
 			}
+			requireOwn([name]);
 			return memory.put(name, value);
 		},
 	};
@@ -135,6 +144,7 @@ function store(
 		listSecrets: () => Promise.reject(new Error("unused")),
 		getSecret: () => Promise.reject(new Error("unused")),
 		putSecret: () => Promise.reject(new Error("unused")),
+		proveWritable: async (names) => requireOwn(names),
 		async signOut() {
 			signOuts++;
 			return signOutFails
@@ -309,6 +319,44 @@ describe("hobo ci app create", () => {
 		expect(people.pages).toEqual([]);
 	});
 
+	it("names every entry HoBo cannot tell it made before GitHub creates an App", async () => {
+		const names = ["HOBO_CI_GITHUB_APP_ID", "HOBO_CI_WEBHOOK_SECRET"];
+		const service = store({ count: 0 }, false, { names });
+		for (const name of names) await service.memory.put(name, "owner's");
+		const { result, people, githubFake } = await run({
+			configService: service,
+			replace: true,
+		});
+		expect(result).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN",
+		});
+		for (const name of names) expect(result.message).toContain(name);
+		expect(people.pages).toEqual([]);
+		expect(githubFake.calls).toEqual([]);
+	});
+
+	it("does not retry a deposit into an entry that turned out not to be HoBo's", async () => {
+		const names: string[] = [];
+		const service = store({ count: 0 }, false, { names });
+		const { result, progress } = await run({
+			configService: service,
+			depositAttempts: 5,
+			fetch: async (input, init) => {
+				names.push("HOBO_CI_WEBHOOK_SECRET");
+				return github().fetch(input, init);
+			},
+		});
+		expect(result).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_APP_DEPOSIT_FAILED",
+		});
+		expect(result.message).toContain(
+			"HOBO_CI_WEBHOOK_SECRET lack managed-by=hobo",
+		);
+		expect(progress.join("\n")).not.toContain("Retrying");
+	});
+
 	it("deposits nothing when the converted App is not the reviewed one", async () => {
 		const service = store();
 		const { result } = await run({ configService: service }, github(999));
@@ -386,6 +434,7 @@ describe("hobo ci app create", () => {
 		expect(result).toMatchObject({ data: { appId: 4242, handoff: "store" } });
 		expect(checked.every((left) => left === 0)).toBe(true);
 		expect(progress.join("\n")).toContain("the App being replaced");
+		expect(progress.join("\n")).toContain("managed-by=hobo");
 	});
 
 	it("stores nothing when GitHub refuses the conversion or answers unreadably", async () => {
@@ -521,7 +570,7 @@ describe("secretless first: the App's credentials go from GitHub to the store wi
 		expect(result.message).toContain("app-credentials.yml");
 	});
 
-	it("app deposit converts in the workflow and writes as the CI writer over GitHub OIDC", async () => {
+	async function depositInWorkflow(foreign: readonly string[] = []) {
 		const dir = mkdtempSync(path.join(tmpdir(), "hobo-deposit-"));
 		try {
 			keepInOwnerStore(
@@ -549,7 +598,10 @@ describe("secretless first: the App's credentials go from GitHub to the store wi
 				const url = String(input);
 				if (url.startsWith("https://api.github.com/"))
 					return githubFake.fetch(input, init);
-				requests.push(`${init?.method ?? "GET"} ${new URL(url).pathname}`);
+				const { pathname, search } = new URL(url);
+				requests.push(
+					`${init?.method ?? "GET"} ${pathname}${pathname.startsWith("/api/v4/") ? search : ""}`,
+				);
 				if (url.startsWith("https://token.actions.example.test/"))
 					return Response.json({
 						value: "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJyZXBvIn0.c2lnbmF0dXJl",
@@ -575,7 +627,18 @@ describe("secretless first: the App's credentials go from GitHub to the store wi
 				const name = decodeURIComponent(
 					new URL(url).pathname.replace("/api/v4/secrets/", ""),
 				);
-				if (init?.method === "PATCH")
+				if ((init?.method ?? "GET") === "GET" && foreign.includes(name))
+					return Response.json({
+						secret: {
+							secretKey: name,
+							secretValue: "<hidden-by-infisical>",
+							secretValueHidden: true,
+							version: 1,
+							type: "shared",
+							secretMetadata: [],
+						},
+					});
+				if (init?.method !== "POST")
 					return Response.json({ statusCode: 404 }, { status: 404 });
 				written.set(name, JSON.parse(String(init?.body)).secretValue);
 				return Response.json({
@@ -603,22 +666,36 @@ describe("secretless first: the App's credentials go from GitHub to the store wi
 				fetch: fetchAll,
 				sleep: async () => {},
 			});
-			expect(result.ok).not.toBe(false);
-			expect(written.get("HOBO_CI_GITHUB_APP_PRIVATE_KEY")).toBe(pem);
-			expect(written.get("HOBO_CI_WEBHOOK_SECRET")).toBe(SECRETS.webhook);
-			expect([...written.keys()].sort()).toEqual(
-				[...APP_CREDENTIAL_KEYS].sort(),
-			);
-			// The writer never reads the folder.
-			expect(requests.some((line) => line.startsWith("GET /api/v4/"))).toBe(
-				false,
-			);
-			expect(requests.at(-1)).toBe("POST /api/v1/auth/token/revoke");
 			for (const line of [...progress, JSON.stringify(result)])
 				expectNoSecret(line);
+			return { result, written, requests, github: githubFake.calls };
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	}
+
+	it("app deposit converts in the workflow and writes as the CI writer over GitHub OIDC", async () => {
+		const { result, written, requests } = await depositInWorkflow();
+		expect(result.ok).not.toBe(false);
+		expect(written.get("HOBO_CI_GITHUB_APP_PRIVATE_KEY")).toBe(pem);
+		expect(written.get("HOBO_CI_WEBHOOK_SECRET")).toBe(SECRETS.webhook);
+		expect([...written.keys()].sort()).toEqual([...APP_CREDENTIAL_KEYS].sort());
+		const reads = requests.filter((line) => line.startsWith("GET /api/v4/"));
+		expect(reads.length).toBeGreaterThan(0);
+		for (const read of reads) expect(read).toContain("viewSecretValue=false");
+		expect(requests.at(-1)).toBe("POST /api/v1/auth/token/revoke");
+	});
+
+	it("app deposit keeps GitHub's one-time code when an entry is not HoBo's, naming each", async () => {
+		const names = ["HOBO_CI_GITHUB_APP_ID", "HOBO_CI_WEBHOOK_SECRET"];
+		const { result, written, github } = await depositInWorkflow(names);
+		expect(result).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN",
+		});
+		for (const name of names) expect(result.message).toContain(name);
+		expect(github).toEqual([]);
+		expect(written.size).toBe(0);
 	});
 
 	it("app deposit fails closed without the owner's store session, naming choose_secret_store", async () => {

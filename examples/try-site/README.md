@@ -34,6 +34,12 @@ one app.
   need the date and software versions of that run. `planned` and `unsupported`
   need the next step. Every answer links to the page it came from and the day it
   was read.
+- **List what a target runs from.** `source` names each file behind one target:
+  the app, the code that opens it and the `package.json` that pins its tools. The
+  catalog hashes them into the target’s `version`, so a change there means the
+  last test no longer counts. A target needs `source` before it can have a
+  recorded run. Folders aren’t accepted, because a stray local file would change
+  the version.
 
 The catalog refuses a repeated app id, page anchor or backend, a recipe that
 HoBo doesn’t ship, a pasted credential, a support page or heading that doesn’t
@@ -42,6 +48,27 @@ exist, and any other schema version. Each problem names the file and the field:
 ```text
 examples/try-site/listings/nod.json#/recipes/0 names no shipped recipe: recipe.example.missing/v1
 ```
+
+### Record a test run
+
+One test of one app on one target is kept in `test-runs/<app>.<target>.json`.
+[`recordAppRun`](app-run.ts) starts the app, probes it, tries the first use, then
+tries backup and restore, and always cleans up. The
+[record](../../packages/internal/core/kernel/README.md) says for each step
+whether it passed, failed, never ran or doesn’t apply. It also keeps the commit,
+the artifacts by digest and the memory and CPU range that was measured. Error
+text stays on the machine that ran the test.
+
+- **Runs aren’t shared.** The catalog matches a run to its target, mode and
+  version. It has no clock, so the page decides whether a run is out of date.
+- **A live label needs a full live run.** Its probe, first use and cleanup must
+  all pass. Never write `evidence.run` in a listing.
+- **Only public facts go in.** The catalog refuses an artifact without a digest,
+  markup, extra fields and anything that looks like a credential.
+
+These records describe an example on a target. Whether a hosted Nod release is
+approved is a separate record,
+[`public-release.json`](../nod/src/public-release.json).
 
 ## Environment Station authoring (Pool Code)
 

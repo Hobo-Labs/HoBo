@@ -1,6 +1,6 @@
 {
-  "supported": 46,
-  "total": 46,
+  "supported": 47,
+  "total": 47,
   "definitions": [
     {
       "name": "CalendarDate",
@@ -159,27 +159,33 @@
       "supported": true
     },
     {
-      "name": "Link",
+      "name": "SourcePath",
       "file": "app_catalog.cue",
       "line": 87,
       "supported": true
     },
     {
+      "name": "Link",
+      "file": "app_catalog.cue",
+      "line": 89,
+      "supported": true
+    },
+    {
       "name": "Upstream",
       "file": "app_catalog.cue",
-      "line": 92,
+      "line": 94,
       "supported": true
     },
     {
       "name": "ListingTarget",
       "file": "app_catalog.cue",
-      "line": 97,
+      "line": 99,
       "supported": true
     },
     {
       "name": "AppListing",
       "file": "app_catalog.cue",
-      "line": 104,
+      "line": 107,
       "supported": true
     },
     {

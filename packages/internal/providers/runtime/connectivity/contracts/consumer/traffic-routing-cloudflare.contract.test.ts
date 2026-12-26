@@ -25,7 +25,7 @@ const bodyRules = loadPactBodyRules(
 );
 
 describe("CloudflareLoadBalancingApi consumer contract", () => {
-	it("applies, observes, and revokes routing through the Pact mock", async () => {
+	it("applies and observes routing through the Pact mock", async () => {
 		const pacts = await loadPactDirectory(path.join(contractsDir, "pacts"));
 		const pact = pacts.find(
 			({ provider }) => provider.name === "CloudflareLoadBalancingApi",
@@ -88,10 +88,6 @@ describe("CloudflareLoadBalancingApi consumer contract", () => {
 		await expect(routing.status(plan.planId)).resolves.toMatchObject({
 			active: true,
 			realized: "full",
-		});
-		await expect(routing.revoke(plan.planId)).resolves.toEqual({
-			ok: true,
-			notes: [],
 		});
 		expect(received.map((request) => request.headers?.authorization)).toEqual(
 			received.map(() => "Bearer test-token"),
