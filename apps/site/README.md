@@ -282,7 +282,8 @@ CUE and exercise the WIT contract. The consumer tests in
 `src/lib/examples/runtime/browser-station.test.ts` invoke the greeting
 and task guests and check their status codes and response bodies. The
 rendered test waits for the failed download message before pressing Enter
-because two consecutive failures can both display **Try again**.
+because two consecutive failures can both display **Try again**. It runs every
+test under `src/lib/`, so a new one there needs no entry in the script.
 
 The same command holds the examples page and its edge handler to one Pact
 contract. `contracts/examples-edge.pact.test.ts` runs the page's real request
