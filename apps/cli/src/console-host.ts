@@ -4,6 +4,9 @@ import { join } from "node:path";
 import type { CredentialResolver } from "@hobo/cd-core";
 import { UsageError } from "@hobo/commands";
 import {
+	collectStream,
+	type DeploymentOwnership,
+	deploymentStreamId,
 	foldDeploymentOwnership,
 	readAccessibleDeployment,
 	samePrincipal,
@@ -17,7 +20,10 @@ import { createPrincipalDirectory } from "@hobo/fleet-authority";
 import { fleetSignInFactories } from "@hobo/fleet-signin";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import type { ConsoleMount } from "@hobo/ui-control-api";
-import { organizationPages } from "@hobo/ui-control-api/console-pages";
+import {
+	deploymentPages,
+	organizationPages,
+} from "@hobo/ui-control-api/console-pages";
 import { checkConsoleConfig } from "./_generated/cue/console/parse.js";
 import type {
 	ConsoleConfig,
@@ -75,33 +81,47 @@ function signInProvider(
 	return { ...provider, id: name };
 }
 
-async function ownsProject(
-	deployments: Deployments,
-	signIn: readonly ConsoleProvider[],
-	{ tenant, principal }: OrganizationMember,
-	project: string,
-): Promise<boolean> {
+function accountOf(signIn: readonly ConsoleProvider[], principal: string) {
 	const issuer = signIn.find(
 		(entry) =>
 			entry.kind === "oidc" &&
 			principal.startsWith(`${new URL(entry.issuer).host}/`),
 	)?.issuer;
-	if (issuer === undefined) return false;
-	const subject = principal.slice(new URL(issuer).host.length + 1);
-	const actor = { kind: "user", id: subject } as const;
-	const identity = { issuer, tenant };
-	const { holder, holderIdentity } = foldDeploymentOwnership(
-		await readAccessibleDeployment(deployments, project, {
-			tenant,
-			actor,
-			identity,
-		}),
-	);
+	if (issuer === undefined) return undefined;
+	const id = principal.slice(new URL(issuer).host.length + 1);
+	return { issuer, actor: { kind: "user", id } } as const;
+}
+
+function holdsProject(
+	{ holder, holderIdentity }: DeploymentOwnership,
+	signIn: readonly ConsoleProvider[],
+	{ tenant, principal }: OrganizationMember,
+): boolean {
+	const account = accountOf(signIn, principal);
 	return (
-		samePrincipal(holder, actor) &&
-		holderIdentity?.issuer === issuer &&
+		account !== undefined &&
+		samePrincipal(holder, account.actor) &&
+		holderIdentity?.issuer === account.issuer &&
 		holderIdentity.tenant === tenant
 	);
+}
+
+async function ownsProject(
+	deployments: Deployments,
+	signIn: readonly ConsoleProvider[],
+	member: OrganizationMember,
+	project: string,
+): Promise<boolean> {
+	const account = accountOf(signIn, member.principal);
+	if (account === undefined) return false;
+	const { issuer, actor } = account;
+	const { tenant } = member;
+	const events = await readAccessibleDeployment(deployments, project, {
+		tenant,
+		actor,
+		identity: { issuer, tenant },
+	});
+	return holdsProject(foldDeploymentOwnership(events), signIn, member);
 }
 
 export async function openConsoleHost(
@@ -133,19 +153,50 @@ export async function openConsoleHost(
 		dataDir: join(input.hoboHome, "console"),
 		clock: { now: () => new Date().toISOString() },
 	});
+	const open = (member: OrganizationMember) =>
+		openOrganizations({
+			store,
+			member,
+			newId: randomUUID,
+			mayAssignProject: (project) =>
+				ownsProject(deployments, signIn, member, project),
+		});
 	return {
 		mount: {
 			origin,
 			signIn: { providers, directory },
-			pages: organizationPages((member) =>
-				openOrganizations({
-					store,
-					member,
-					newId: randomUUID,
-					mayAssignProject: (project) =>
-						ownsProject(deployments, signIn, member, project),
+			pages: [
+				...organizationPages(open),
+				...deploymentPages({
+					open,
+					async *history(project, { members }) {
+						const events = await collectStream(
+							deployments,
+							deploymentStreamId(project),
+						);
+						const tenant = events[0]?.tenant;
+						if (tenant === undefined) return;
+						const ownership = foldDeploymentOwnership(events);
+						const holder = members.find(({ principal }) =>
+							holdsProject(ownership, signIn, { tenant, principal }),
+						);
+						const account = holder && accountOf(signIn, holder.principal);
+						if (account === undefined) return;
+						const { issuer, actor } = account;
+						const recorded: Deployments = {
+							async *read() {
+								yield* events;
+							},
+						};
+						yield* await readAccessibleDeployment(recorded, project, {
+							tenant,
+							actor,
+							identity: { issuer, tenant },
+						});
+					},
+					report,
 				}),
-			),
+			],
 			report,
 		},
 		close: () => store.close(),
