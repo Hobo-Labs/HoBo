@@ -1,4 +1,4 @@
-import { type CampId, PromotionState } from "@hobo/cd-core";
+import type { CampId } from "@hobo/cd-core";
 import type { CommandModule, CommandResult } from "@hobo/commands";
 import {
 	type CdHostOpener,
@@ -8,6 +8,7 @@ import {
 import { deliveryKey } from "./cd-delivery-key.js";
 import { cdOk, cdRefused, cdUsage, parseCdFormat } from "./cd-render.js";
 import { topologyFilesOf } from "./cd-topology.js";
+import { INCIDENT_STATES } from "./deployment-records.js";
 import { defaultHoboHome } from "./hobo-home.js";
 
 export interface IncidentCommandDeps {
@@ -20,12 +21,6 @@ const USAGE = [
 	"hobo incident status [--camp <a,b>]",
 	"hobo incident open --camp <camp> --signal slo-burn|apply-failed|verification-failed [--reason <text>]",
 ] as const;
-
-export const INCIDENT_STATES = Object.freeze([
-	PromotionState.FAILED,
-	PromotionState.ROLLED_BACK,
-	PromotionState.REJECTED,
-]);
 
 function camps(value: string | null | undefined): readonly CampId[] {
 	return (value ?? "")

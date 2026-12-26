@@ -262,9 +262,10 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations, members and workspaces. It listens on `127.0.0.1:8792` unless
-you pass `--host` and `--port`. Put a TLS proxy that keeps the `Host` header in
-front of it. It serves none of the routes of `hobo serve control`.
+manage their organizations, members and workspaces, and see the recorded status and
+topology of the projects in them. It listens on `127.0.0.1:8792` unless you pass
+`--host` and `--port`. Put a TLS proxy that keeps the `Host` header in front of
+it. It serves none of the routes of `hobo serve control`.
 
 ```json
 {
@@ -287,7 +288,8 @@ front of it. It serves none of the routes of `hobo serve control`.
       "equals": "globex",
       "tenant": "globex"
     }
-  ]
+  ],
+  "operatorTenant": "yard-operators"
 }
 ```
 
@@ -303,9 +305,41 @@ front of it. It serves none of the routes of `hobo serve control`.
   sign-in carries that whole value: `globex` does not match the group
   `globex contractors`. Someone without either has no access. Restart the
   command after you change the file.
+- `operatorTenant` turns on the admin pages at `/console/admin`. Everyone whom
+  `people` or `claims` places in that tenant can see every tenant with recorded
+  deployments or organizations, so give it to operators and nobody else. For
+  everyone else, owners of an organization included, the pages do not exist.
+  They are read-only and report no limits. Nothing in this command closes or
+  erases a tenant, so each one is shown as open. Leave it out to serve no admin
+  pages.
 - A project can join a workspace only when HoBo recorded its deployment for the
   same tenant and the person who adds it holds that deployment, after signing in
   with `hobo login` at the same OIDC issuer.
+- The Deployments pages show a deployment only while the person who holds it is a
+  member of the organization that lists its project. After a hand-over to someone
+  outside the organization, the pages say "Missing".
+
+Add `marketplace` to let people browse a registry's entries:
+
+```json
+"marketplace": {
+  "registry": "https://registry.example.com",
+  "trust": "marketplace-trust.json"
+}
+```
+
+- `registry` is an address without a path. Plain HTTP works only for `localhost`
+  and `127.0.0.1`, with a port other than 80.
+- `trust` is a JSON file, found from the folder of the configuration. It names the
+  publishers, builders and reviewers you accept, and holds only their public
+  keys. `#MarketplaceTrust` in
+  [`marketplace.cue`](../../packages/internal/core/registry/data-models/marketplace.cue)
+  gives its fields. Nothing the registry sends can change it.
+- A private publisher names one tenant and one organization ID, the last part of
+  that organization's address in the console. Only its members see the entries.
+- The pages only show entries. They install nothing.
+
+Without `marketplace` the console has no marketplace pages.
 
 Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
@@ -2946,6 +2980,8 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 `local`. It lists `cd` (status and logs only) and the first three sources
 below. `--signals <absolute registration file>` adds the others for one
 service. A source the registration does not configure is not listed.
+The monitoring server can list incidents without loading deployment commands.
+MCP loads the CI argument parser and the access command on demand.
 
 | Source | Rows |
 |---|---|

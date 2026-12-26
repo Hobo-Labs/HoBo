@@ -43,6 +43,7 @@ import type {
 	SubscriptionDriver,
 	TelemetrySink,
 } from "../ports.js";
+import type { SignedReleases } from "../provenance/signed-releases.js";
 import { assemble } from "./assembly.js";
 import { backoffDelayMs } from "./backoff.js";
 import {
@@ -105,6 +106,7 @@ export type BuildSourcesDeps = CdBase & {
 	readonly telemetry?: TelemetrySink;
 	readonly resolution?: SourceResolutionBindings;
 	readonly resolutionJitter?: boolean;
+	readonly signedReleases?: SignedReleases;
 };
 
 type SourceState = Readonly<{
@@ -115,6 +117,7 @@ type SourceState = Readonly<{
 	seen: ReadonlySet<string>;
 	pending: ReadonlyMap<string, PendingResolution>;
 	invalidCheckpoint: boolean;
+	reopened: ReadonlyMap<string, number>;
 }>;
 
 type PollMemory = {
@@ -131,6 +134,14 @@ function discoveryKey(
 	version: string,
 ): string {
 	return `${subscription}\u0000${digest}\u0000${version}`;
+}
+
+function keyOf(record: DiscoveredArtifactRecord): string {
+	return discoveryKey(
+		record.subscription,
+		record.artifact?.digest ?? "",
+		record.version,
+	);
 }
 
 function reasonJson(item: ReasonRecord): JsonObject {
@@ -240,6 +251,11 @@ export function createBuildSources(
 		const pending = new Map<string, PendingResolution>();
 		const history: DiscoveredArtifactRecord[] = [];
 		const seen = new Set<string>();
+		const refusedBefore = new Map<
+			string,
+			Readonly<{ record: DiscoveredArtifactRecord; seq: number }>
+		>();
+		const acceptedAt = new Map<string, number>();
 		let definitionId = "";
 		let invalidCheckpoint = false;
 		for await (const event of d.store.read(CD_STREAMS.source(name))) {
@@ -266,11 +282,7 @@ export function createBuildSources(
 					invalidCheckpoint = true;
 				continue;
 			}
-			const key = discoveryKey(
-				record.subscription,
-				record.artifact?.digest ?? "",
-				record.version,
-			);
+			const key = keyOf(record);
 			if (event.type === CD_EVENTS.SourceResolutionPending) {
 				const item = decodePending(
 					event.meta,
@@ -283,17 +295,38 @@ export function createBuildSources(
 					continue;
 				}
 				pending.set(key, item);
+				refusedBefore.delete(key);
 			} else {
 				pending.delete(key);
+				if (d.signedReleases?.reopens(record, discoveryOutcome(event)))
+					refusedBefore.set(key, { record, seq: event.seq });
+				else refusedBefore.delete(key);
 				const outcome = event.meta?.outcome;
-				if (outcome === "recorded" || outcome === "deferred")
+				if (outcome === "recorded" || outcome === "deferred") {
 					history.push(record);
+					acceptedAt.set(record.subscription, event.seq);
+				}
 			}
 			const cursor = event.meta?.cursor;
 			if (isText(cursor)) cursors.set(record.subscription, cursor);
 			seen.add(key);
 		}
-		const result = { seq, cursors, history, seen, pending, invalidCheckpoint };
+		const reopened = new Map<string, number>();
+		for (const [key, { record, seq: refusedAt }] of refusedBefore) {
+			if ((acceptedAt.get(record.subscription) ?? 0) > refusedAt) continue;
+			reopened.set(key, refusedAt);
+			seen.delete(key);
+			cursors.delete(record.subscription);
+		}
+		const result = {
+			seq,
+			cursors,
+			history,
+			seen,
+			pending,
+			invalidCheckpoint,
+			reopened,
+		};
 		return definition ? { ...result, definition } : result;
 	}
 
@@ -437,8 +470,12 @@ export function createBuildSources(
 		record: DiscoveredArtifactRecord,
 		ctx: CdContext,
 	): Promise<Outcome<Gate>> {
-		if (!subscription.requireProvenance) return { ok: true, value: { record } };
 		const artifact = record.artifact;
+		const signed = d.signedReleases?.covers(artifact?.name ?? "")
+			? d.signedReleases
+			: undefined;
+		if (!subscription.requireProvenance && !signed)
+			return { ok: true, value: { record } };
 		if (!artifact || !isAttestingDriver(driver)) {
 			return {
 				ok: true,
@@ -447,7 +484,7 @@ export function createBuildSources(
 					skip: refuse(
 						SOURCE_REASON.provenanceMissing,
 						"no attestation source for this artifact",
-						"publish attestations as OCI referrers",
+						"publish attestations as OCI referrers, or sign the HTTP index",
 						record.version,
 					).reasons,
 				},
@@ -465,7 +502,7 @@ export function createBuildSources(
 					record,
 					skip: refuse(
 						SOURCE_REASON.provenanceMissing,
-						`${artifact.coordinate} has no attestation; requireProvenance skips unsigned artifacts`,
+						`${artifact.coordinate} has no attestation; unsigned artifacts are skipped`,
 						"sign the artifact (Sigstore bundle or in-toto attestation) and push it as an OCI referrer; the next version is discovered once signed",
 						record.version,
 					).reasons,
@@ -476,11 +513,11 @@ export function createBuildSources(
 		for (const material of materials.value) {
 			const base = {
 				statement: material.statement,
-				subjects: [artifact],
+				subjects: material.subjects ?? [artifact],
 				trustedBuilderIds: subscription.trustedBuilderIds,
 				trustedSignerIdentities: subscription.trustedSignerIdentities,
 			};
-			const verified = await d.provenance.verify(
+			const verified = await (signed?.provenance ?? d.provenance).verify(
 				material.bundle ? { ...base, bundle: material.bundle } : base,
 				ctx,
 			);
@@ -767,6 +804,19 @@ export function createBuildSources(
 					? pinnedId(d.tenant, definitionId, record)
 					: undefined;
 				const gated = await gateProvenance(subscription, driver, record, ctx);
+				if (!gated.ok && pin && retry && !ctx.signal?.aborted) {
+					waiting.push(
+						deferResolution(
+							pin,
+							record,
+							gated.reasons,
+							d.now(),
+							d.resolutionJitter !== false,
+							retry,
+						),
+					);
+					continue;
+				}
 				if (!gated.ok) return gated;
 				if (pin && pin !== pinnedId(d.tenant, definitionId, record))
 					return refuse(
@@ -867,12 +917,15 @@ export function createBuildSources(
 			fresh: eligible.map((item) => item.record),
 		});
 		const recorded: BuildRecord[] = [];
-		const origin = source.subscriptions.some(
+		const fromCi = source.subscriptions.some(
 			(item) => item.kind === SubscriptionKind.HOBO_CI,
-		)
-			? BuildOrigin.HOBO_CI
-			: BuildOrigin.SOURCE_DISCOVERY;
+		);
 		for (const build of assembled.build) {
+			const signed = build.manifest.artifacts.some((artifact) =>
+				d.signedReleases?.covers(artifact.name),
+			);
+			const origin =
+				fromCi && !signed ? BuildOrigin.HOBO_CI : BuildOrigin.SOURCE_DISCOVERY;
 			const outcome = await d.ledger.record(
 				{ manifest: build.manifest, origin, sourceName: name },
 				ctx,
@@ -964,12 +1017,15 @@ export function createBuildSources(
 								event.record,
 							) as JsonValue,
 							meta: {
-								idempotencyKey: `discovered:${sha256Hex(canonical([d.tenant, name, discoveryKey(event.record.subscription, event.record.artifact?.digest ?? "", event.record.version)]))}`,
+								idempotencyKey: `discovered:${sha256Hex(canonical([d.tenant, name, keyOf(event.record), ...(state.reopened.has(keyOf(event.record)) ? [String(state.reopened.get(keyOf(event.record)))] : [])]))}`,
 								cursor: cursors.get(event.record.subscription) ?? "",
 								outcome: event.outcome,
 								reasons: event.reasons.map(reasonJson),
 								buildIds: event.buildIds,
 								decisionId: decision.value,
+								...(d.signedReleases
+									? { trustPolicy: d.signedReleases.id }
+									: undefined),
 							},
 						})),
 					],
@@ -1105,6 +1161,7 @@ export type DiscoveryOutcomeView = Readonly<{
 	outcome: string;
 	reasons: readonly ReasonRecord[];
 	buildIds: readonly string[];
+	trustPolicy: string;
 }>;
 
 export function discoveryOutcome(event: EventEnvelope): DiscoveryOutcomeView {
@@ -1114,5 +1171,6 @@ export function discoveryOutcome(event: EventEnvelope): DiscoveryOutcomeView {
 		outcome: text(event.meta, "outcome") ?? "",
 		reasons: isList(reasons) ? reasons.map(reasonFrom) : [],
 		buildIds: isList(ids) ? ids.filter(isText) : [],
+		trustPolicy: text(event.meta, "trustPolicy") ?? "",
 	};
 }

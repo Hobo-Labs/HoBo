@@ -1,6 +1,6 @@
 {
-  "supported": 126,
-  "total": 135,
+  "supported": 127,
+  "total": 136,
   "definitions": [
     {
       "name": "HttpsOrigin",
@@ -51,9 +51,15 @@
       "supported": true
     },
     {
-      "name": "ConsoleConfig",
+      "name": "ConsoleMarketplace",
       "file": "console_config.cue",
       "line": 32,
+      "supported": true
+    },
+    {
+      "name": "ConsoleConfig",
+      "file": "console_config.cue",
+      "line": 37,
       "supported": true
     },
     {

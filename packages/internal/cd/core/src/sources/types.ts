@@ -1,4 +1,5 @@
 import type {
+	ArtifactRef,
 	DiscoveredArtifactRecord,
 	SubscriptionRecord,
 } from "../_generated/cd_pb.js";
@@ -8,6 +9,7 @@ export type AttestationMaterial = Readonly<{
 	statement: Uint8Array;
 	/** Sigstore bundle bytes, when the attestation is a bundle. */
 	bundle?: Uint8Array;
+	subjects?: readonly ArtifactRef[];
 }>;
 
 export interface AttestingDriver extends SubscriptionDriver {

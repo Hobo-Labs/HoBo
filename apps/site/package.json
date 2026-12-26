@@ -24,6 +24,7 @@
 		"test": "pnpm run codegen:check && vitest run contracts src/lib test/browser-wit-runtime.test.ts",
 		"typecheck": "astro sync && tsrs --noEmit --runExternalCode",
 		"design:lint": "pnpm --dir ../.. run design:lint",
+		"examples:record": "node --import ../../scripts/lib/ts-loader.mts scripts/examples-record.mts",
 		"examples:live": "node --import ../../scripts/lib/ts-loader.mts scripts/examples-live.mts"
 	},
 	"dependencies": {
