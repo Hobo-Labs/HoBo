@@ -18,7 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import net from 'node:net';
+import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { parseDesignMd } from './lib/design-parser.mjs';
 import { loadContext } from './context.mjs';
@@ -106,15 +106,20 @@ const VARIANT_PROGRESS_CHECKPOINT_REASONS = new Set(VARIANT_PROGRESS_CHECKPOINT_
 // Port detection
 // ---------------------------------------------------------------------------
 
-async function findOpenPort(start = 8400) {
-  return new Promise((resolve) => {
-    const srv = net.createServer();
-    srv.listen(start, '127.0.0.1', () => {
-      const port = srv.address().port;
-      srv.close(() => resolve(port));
-    });
-    srv.on('error', () => resolve(findOpenPort(start + 1)));
-  });
+async function listenOn(server, port) {
+  server.listen(port, '127.0.0.1');
+  await once(server, 'listening');
+}
+
+async function listenOnOpenPort(server, start = 8400) {
+  for (let port = start; ; port++) {
+    try {
+      await listenOn(server, port);
+      return port;
+    } catch (error) {
+      if (!['EADDRINUSE', 'EACCES'].includes(error?.code)) throw error;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1598,6 +1603,10 @@ if (args.includes('--background')) {
     cwd: process.cwd(),
   });
   child.unref();
+  child.once('exit', (code, signal) => {
+    console.error(`Live server exited (${signal || code}) before it was ready.`);
+    process.exit(1);
+  });
 
   // Poll for the PID file (the child writes it once the HTTP server is listening).
   const deadline = Date.now() + 10_000;
@@ -1643,8 +1652,6 @@ sweepOrphanSvelteComponentSessionsOnStartup();
 sweepStaleAcceptReceiptsOnStartup();
 restorePendingEventsFromStore();
 manualApply.pruneStaleEvidence();
-const portArg = args.find(a => a.startsWith('--port='));
-state.port = portArg ? parseInt(portArg.split('=')[1], 10) : await findOpenPort();
 // Annotation screenshots live in the project root so the agent's Read tool
 // doesn't trip a per-file permission prompt. Sessioned by token so concurrent
 // projects (or quick restarts) don't collide.
@@ -1655,15 +1662,20 @@ state.sessionDir = fs.mkdtempSync(path.join(annotRoot, 'session-'));
 const { detectScript, liveScriptParts } = loadBrowserScripts();
 httpServer = http.createServer(createRequestHandler({ detectScript, liveScriptParts }));
 
-httpServer.listen(state.port, '127.0.0.1', () => {
-  writeLiveServerInfo(process.cwd(), { pid: process.pid, port: state.port, token: state.token });
-  const url = `http://localhost:${state.port}`;
-  console.log(`\nImpeccable live server running on ${url}`);
-  console.log(`Token: ${state.token}\n`);
-  console.log(`Script: ${url}/live.js`);
-  console.log('Inject: managed by live-inject.mjs; Astro source tags use is:inline automatically.');
-  console.log(`Stop:   node ${path.basename(fileURLToPath(import.meta.url))} stop`);
-});
-
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+const portArg = args.find(a => a.startsWith('--port='));
+if (portArg) {
+  state.port = parseInt(portArg.split('=')[1], 10);
+  await listenOn(httpServer, state.port);
+} else {
+  state.port = await listenOnOpenPort(httpServer);
+}
+writeLiveServerInfo(process.cwd(), { pid: process.pid, port: state.port, token: state.token });
+const url = `http://localhost:${state.port}`;
+console.log(`\nImpeccable live server running on ${url}`);
+console.log(`Token: ${state.token}\n`);
+console.log(`Script: ${url}/live.js`);
+console.log('Inject: managed by live-inject.mjs; Astro source tags use is:inline automatically.');
+console.log(`Stop:   node ${path.basename(fileURLToPath(import.meta.url))} stop`);

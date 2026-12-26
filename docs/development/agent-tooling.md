@@ -343,6 +343,12 @@ Live preview sessions recover browser checkpoints after a reload or when local
 browser storage is missing, provided the live server is still running. Browser
 checkpoints and publication progress are tracked independently.
 
+Without `--port`, the live server listens on the first free port from 8400 and
+keeps it, so servers for several projects can start at the same moment.
+`--background` fails at once when its server exits before it is ready. Repository
+tests start one with `startLiveServer` in `scripts/test/support/live-server.mts`,
+which waits for the server to say it is ready and reports its output if it exits.
+
 - **Hooks (ON by default):** the install writes `PostToolUse` manifests to
   `.codex/hooks.json`, `.cursor/hooks.json` and `.github/hooks/`, which run the
   design detector after **every** `Edit`/`Write`/`apply_patch`. Each is guarded
