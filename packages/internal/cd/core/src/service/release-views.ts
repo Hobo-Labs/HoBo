@@ -1,5 +1,9 @@
 import { createHmac, type KeyObject, timingSafeEqual } from "node:crypto";
-import type { DurableEventStore, EventPosition } from "@hobo/core";
+import {
+	type DurableEventStore,
+	type EventPosition,
+	readJournal,
+} from "@hobo/core";
 import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest } from "../artifacts/digest.js";
 import type { UpgradeCheckpoint } from "../compose/release-upgrade.js";
@@ -125,25 +129,6 @@ export async function releaseReader(
 			apps: [...new Set(session.apps)].sort(),
 		},
 	};
-}
-
-async function* journalPages(store: Journal, tenant: string) {
-	let after: EventPosition | undefined;
-	while (true) {
-		let count = 0;
-		const query =
-			after === undefined
-				? { tenant, limit: RELEASE_MAX_LIMIT }
-				: { tenant, after, limit: RELEASE_MAX_LIMIT };
-		for await (const item of store.readAll(query)) {
-			if (after !== undefined && item.position <= after)
-				throw new Error("Non-monotonic journal");
-			count++;
-			after = item.position;
-			yield item;
-		}
-		if (count < RELEASE_MAX_LIMIT) return;
-	}
 }
 
 function cursorMac(
@@ -335,7 +320,7 @@ export async function releaseView(
 	if (route.kind === "releases" && !cursor) return invalidCursor();
 	const index = releaseProjection(reader, route);
 	let watermark = 0n;
-	for await (const e of journalPages(store, tenant)) {
+	for await (const e of readJournal(store, { tenant })) {
 		signal.throwIfAborted();
 		if (cursor?.until && e.position > cursor.until) break;
 		if (e.event.tenant !== tenant) continue;
@@ -597,7 +582,7 @@ export async function releaseStreamAccess(
 	const session = { project: projection.apply, compacted };
 	if (after && !(await compacted(after))) {
 		let valid = false;
-		for await (const e of journalPages(store, tenant)) {
+		for await (const e of readJournal(store, { tenant })) {
 			signal.throwIfAborted();
 			if (e.position > after) break;
 			const item = projection.apply(e);

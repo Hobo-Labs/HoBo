@@ -17,6 +17,7 @@ import type {
 	TransportRequest,
 	TransportResponse,
 } from "@hobo/core";
+import { EVENTSTORE_LIMITS, journalPage } from "@hobo/core";
 import { parseDigest } from "../artifacts/digest.js";
 import { isJsonString, type JsonValue } from "../artifacts/json.js";
 import type {
@@ -101,12 +102,11 @@ export class MemoryEventStore implements DurableEventStore {
 			if (event.seq > fromSeq) yield event;
 	}
 
-	async *readAll(options: ReadAllOptions = {}): AsyncIterable<PositionedEvent> {
-		for (const entry of this.all) {
-			if (options.after !== undefined && entry.position <= options.after)
-				continue;
-			yield entry;
-		}
+	readAll(options?: ReadAllOptions) {
+		return journalPage(this.all, {
+			...options,
+			limit: options?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+		});
 	}
 
 	subscribe(
