@@ -3,6 +3,7 @@ import type { BusStart, Subscription } from "@hobo/fleet-core";
 import type { WireMessage } from "./wire.js";
 
 const REOPEN_MS = 1_000;
+const DELIVERY_ATTEMPTS = 5;
 
 export type OpenedConsumer = Readonly<{
 	after: number;
@@ -17,6 +18,8 @@ type Subscriber = {
 	readonly handler: (message: WireMessage) => Promise<void>;
 	after: number | undefined;
 	delivering: Promise<void>;
+	failures: number;
+	waiting: boolean;
 };
 
 export type SharedConsumer = Readonly<{
@@ -28,6 +31,7 @@ export function sharedConsumer(
 	open: (from: BusStart) => Promise<OpenedConsumer>,
 	reopenable: () => boolean,
 	emptied: () => void,
+	skipped: (message: WireMessage) => void,
 ): SharedConsumer {
 	const subscribers = new Set<Subscriber>();
 	let reader: Reader | undefined;
@@ -35,17 +39,36 @@ export function sharedConsumer(
 	let lost = false;
 	let retry: ReturnType<typeof setTimeout> | undefined;
 
+	function settled(subscriber: Subscriber, message: WireMessage): void {
+		subscriber.after = message.sequence;
+		subscriber.failures = 0;
+	}
+
+	function failed(subscriber: Subscriber, message: WireMessage): void {
+		if (!subscribers.has(subscriber)) return;
+		subscriber.failures += 1;
+		if (subscriber.failures === DELIVERY_ATTEMPTS) {
+			settled(subscriber, message);
+			skipped(message);
+			return;
+		}
+		subscriber.waiting = true;
+		lost = true;
+		retryLater();
+	}
+
 	function deliver(message: WireMessage): Promise<void> {
 		const due = [...subscribers].filter(
-			({ after }) =>
+			({ after, waiting }) =>
+				!waiting &&
 				after !== undefined &&
 				compareSequences(sequence(message.sequence), sequence(after)) > 0,
 		);
 		for (const subscriber of due) {
-			subscriber.after = message.sequence;
-			subscriber.delivering = subscriber
-				.handler(message)
-				.catch(() => leave(subscriber));
+			subscriber.delivering = subscriber.handler(message).then(
+				() => settled(subscriber, message),
+				() => failed(subscriber, message),
+			);
 		}
 		return Promise.all(due.map(({ delivering }) => delivering)).then(
 			() => undefined,
@@ -104,6 +127,7 @@ export function sharedConsumer(
 		reader = undefined;
 		await previous?.stop();
 		if (subscribers.size === 0) return emptied();
+		for (const subscriber of subscribers) subscriber.waiting = false;
 		const opened = await openForAll();
 		if (opened !== undefined) reader = await start(opened);
 	}
@@ -137,6 +161,8 @@ export function sharedConsumer(
 				handler,
 				after: undefined,
 				delivering: Promise.resolve(),
+				failures: 0,
+				waiting: false,
 			};
 			subscribers.add(subscriber);
 			void schedule();
