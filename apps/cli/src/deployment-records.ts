@@ -83,6 +83,7 @@ export interface DeploymentRecords {
 		projectDir: string,
 		deploymentId: string,
 		signal?: AbortSignal,
+		scope?: "local",
 	) => Promise<DeploymentRecordSet>;
 }
 
@@ -131,11 +132,12 @@ export function createDeploymentRecords(
 			projectDir: string,
 			deploymentId: string,
 			signal: AbortSignal = new AbortController().signal,
+			scope?: "local",
 		): Promise<DeploymentRecordSet> {
 			const [yard, local, promotions] = await Promise.allSettled([
-				sources.yard(deploymentId, projectDir),
+				scope === "local" ? undefined : sources.yard(deploymentId, projectDir),
 				sources.local(projectDir),
-				sources.promotions(projectDir, signal),
+				scope === "local" ? [] : sources.promotions(projectDir, signal),
 			]);
 			signal.throwIfAborted();
 			const records: DeploymentRecord[] = [];
