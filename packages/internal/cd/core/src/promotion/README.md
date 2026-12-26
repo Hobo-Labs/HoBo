@@ -139,8 +139,9 @@ worker that stops before it records `contracted` leaves a trace. While only
 
 While an abort or a compensation waits, the promotion stays in flight and its
 record names `rollback-contract-uncertain` with the next step. A newer build can
-still replace the Camp; the abort then settles without asking, because it has no
-Set left to restore. A Camp without `contract-started` never started a
+still replace the Camp. The abort then asks once and settles on any answer,
+because it has no Set left to restore; it undoes its tasks only when the
+`contract` changed nothing. A Camp without `contract-started` never started a
 `contract`, so it rolls back without asking Trails. A rollback that moves no Set,
 because it undoes a Rail or names the current Set, does not ask either.
 

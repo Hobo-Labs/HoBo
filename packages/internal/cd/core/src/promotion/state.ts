@@ -433,7 +433,9 @@ function unsettledContract(
 	const migrationId = steps.get(STEP.contractStarted)?.handle;
 	if (
 		!migrationId ||
-		steps.has(STEP.contracted) ||
+		[STEP.contracted, STEP.restored, STEP.compensated].some((step) =>
+			steps.has(step),
+		) ||
 		![...view.camps.values()].some(({ failure }) => failure)
 	)
 		return [];

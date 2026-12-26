@@ -203,10 +203,17 @@ it("waits for an uncertain contract before it restores the prior route", async (
 				reason(PROMOTION_REASON.contractUncertain, "not finished", "Wait."),
 			),
 		);
+	const tick = vi.spyOn(h.service, "tick");
 	expect(await deliverArtifactRelease(d, review, h.ctx())).toMatchObject({
 		state: "restored",
 	});
 	expect(rollback).toHaveBeenCalledTimes(2);
+	const [refused = 0, retried = 0] = rollback.mock.invocationCallOrder;
+	expect(
+		tick.mock.invocationCallOrder.filter(
+			(order) => order > refused && order < retried,
+		),
+	).toHaveLength(1);
 });
 
 it("rejects unrepresentable deadlines and budgets without time for both phases", async () => {

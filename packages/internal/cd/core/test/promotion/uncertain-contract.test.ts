@@ -18,7 +18,7 @@ import {
 import { CD_DEFAULTS } from "../../src/events.js";
 import type { SetId } from "../../src/ports.js";
 import { PROMOTION_REASON } from "../../src/promotion/index.js";
-import { STEP } from "../../src/promotion/state.js";
+import { foldPromotion, recordOf, STEP } from "../../src/promotion/state.js";
 import { pipelineNode, resolvedFor } from "./doubles.js";
 import { harness } from "./harness.js";
 import { camp, fid, pid } from "./store.js";
@@ -127,7 +127,13 @@ async function diedInContract(atDeath: Reading) {
 		return count;
 	};
 	const running = async () => (await h.desired.current(DEV))?.buildId;
-	return { h, service, trail, undo, recorded, running, promotionId };
+	const events = async () => {
+		const all = [];
+		for await (const event of second.read(`cd-promotion-${promotionId}`))
+			all.push(event);
+		return all;
+	};
+	return { h, service, trail, undo, recorded, running, promotionId, events };
 }
 
 describe.each(["rollback", "abort", "restore"] as const)("%s", (action) => {
@@ -278,7 +284,57 @@ it.each(["offline", "in-progress"] as const)(
 		await service.tick(h.ctx());
 		expect(await running()).toBe("f2");
 		expect(trail.contracts).toBe(contracts);
-		expect((await service.get(promotionId))?.state).toBe(PromotionState.FAILED);
+		const settled = await service.get(promotionId);
+		expect(settled?.state).toBe(PromotionState.FAILED);
+		expect(settled?.reasons.map(({ code }) => code)).toContain(
+			PROMOTION_REASON.contractUncertain,
+		);
+	},
+);
+
+it("still reports a finished contract after a newer build replaced the Camp", async () => {
+	const { h, service, undo, recorded, running, promotionId } =
+		await diedInContract("contracted");
+	await service.tick(h.ctx());
+	expect(await recorded(STEP.contracted)).toBe(1);
+	h.build.add("f2");
+	await service.promote(
+		{ buildId: fid("f2"), targets: [DEV], idempotencyKey: "next" },
+		h.ctx(),
+	);
+	expect(await running()).toBe("f2");
+	await undo.abort();
+	await service.tick(h.ctx());
+	expect(await running()).toBe("f2");
+	expect(
+		(await service.get(promotionId))?.reasons.map(({ code }) => code),
+	).toContain(PROMOTION_REASON.rollbackPastContract);
+});
+
+it.each([STEP.restored, STEP.compensated])(
+	"stops reporting an uncertain contract once the Camp is %s",
+	async (step) => {
+		const { undo, promotionId, events } =
+			await diedInContract("not-contracted");
+		await undo.abort();
+		const all = await events();
+		const at = all.findIndex(
+			({ meta }) => meta?.idempotencyKey === `step:${DEV}:${STEP.compensated}`,
+		);
+		const last = all[at];
+		if (!last) throw new Error("expected the Camp to be compensated");
+		const codes = (journal: typeof all) => {
+			const view = foldPromotion(promotionId, journal);
+			return view ? recordOf(view).reasons.map(({ code }) => code) : [];
+		};
+		const before = all.slice(0, at);
+		expect(codes(before)).toContain(PROMOTION_REASON.contractUncertain);
+		expect(
+			codes([
+				...before,
+				{ ...last, data: { ...last.data, step: `${DEV}|${step}` } },
+			]),
+		).not.toContain(PROMOTION_REASON.contractUncertain);
 	},
 );
 

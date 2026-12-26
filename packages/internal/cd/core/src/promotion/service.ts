@@ -2370,13 +2370,14 @@ export function createPromotionService(
 		const compensated = progress.steps.has(STEP.compensated);
 		const restored = compensated || progress.steps.has(STEP.restored);
 		const applied = progress.steps.get(STEP.applied)?.handle;
-		const replaced =
-			progress.steps.has(STEP.contractStarted) &&
-			(await d.desired.current(campId))?.setId !== applied;
+		const settle =
+			(await d.desired.current(campId))?.setId === applied
+				? settleContract
+				: contractOutcome;
 		const contract =
-			restored || applied === undefined || replaced
+			restored || applied === undefined
 				? "not-contracted"
-				: await settleContract(view, progress, ctx, claim);
+				: await settle(view, progress, ctx, claim);
 		if (contract === "waiting") return false;
 		const node = await nodeOf(view);
 		const failed = campId === failure.campId;
