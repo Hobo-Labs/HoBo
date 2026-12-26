@@ -41,6 +41,8 @@ package core
 
 #ResourceOwner: =~"^sha256:[a-f0-9]{64}$"
 
+#ImportedNames: [...=~"^\\S{1,512}$"]
+
 // Lowercase provider/product id.
 #ResolverId: =~"^[a-z0-9][a-z0-9._/-]{0,127}$"
 
@@ -90,6 +92,7 @@ package core
 	ref:            #ResolvedResourceRefRecord
 	credential_ref: #CredentialLocator
 	owner:          #ResourceOwner | ""
+	imports:        #ImportedNames
 	// JSON-encoded non-sensitive values under code-unit-sorted keys. The
 	// credential-key screen
 	// (secret|password|token|credential|private[_-]?key|api[_-]?key) is a
@@ -108,6 +111,7 @@ package core
 	physical_id: #PhysicalId
 	outputs: [=~"^\\S+$"]: string
 	diagnostics: [...string & !=""]
+	unproven:    bool
 }
 
 #ResolverRefusalRecord: {
