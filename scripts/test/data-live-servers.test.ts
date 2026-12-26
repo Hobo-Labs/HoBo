@@ -732,6 +732,7 @@ describe("the workflow lane and the script agree", () => {
 		for (const [name, dir] of [
 			["@hobo/economics-broker", "packages/internal/economics/broker"],
 			["@hobo/ci-core", "packages/internal/ci/core"],
+			["@hobo/fleet-network", "packages/internal/fleet/network"],
 		] as const) {
 			const selected = new RegExp(`--filter ${name} test ([^&]+)`, "u")
 				.exec(script)?.[1]
