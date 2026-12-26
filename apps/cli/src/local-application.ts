@@ -61,6 +61,7 @@ type LocalObserver = (input: {
 	readonly project: string;
 	readonly confirmedByOwner: boolean;
 	readonly dataPath?: string;
+	readonly hoboHome: string;
 }) => ApplicationObserver;
 type Fact = Readonly<{ fact: DeploymentFact; evidence: string }>;
 
@@ -260,6 +261,7 @@ export async function openLocalApplication(
 				scope,
 				project: projectName,
 				confirmedByOwner,
+				hoboHome,
 				...(dataPath && { dataPath }),
 			});
 		signal.throwIfAborted();

@@ -150,12 +150,13 @@ export function bundleDistributions(
 				dependencies[dep + "-autocode"] = "npm:" + dep + "@" + installed;
 				return dep + "-autocode" + spec.slice(dep.length);
 			}
-			if (dependencies[dep] && dependencies[dep] !== installed) {
+			const range = dep === "effect" ? `~${installed}` : installed;
+			if (dependencies[dep] && dependencies[dep] !== range) {
 				const alias = dep + "-" + installed;
 				dependencies[alias] = "npm:" + dep + "@" + installed;
 				return alias + spec.slice(dep.length);
 			}
-			dependencies[dep] = installed;
+			dependencies[dep] = range;
 			delete peerDependencies[dep];
 			return spec;
 		}

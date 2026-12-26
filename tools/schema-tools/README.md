@@ -138,7 +138,7 @@ unexpected exit codes fail the gate.
 
 ```bash
 pnpm --filter @hobo/schema-tools run build
-pnpm --filter @hobo/schema-tools run typecheck
+pnpm --filter @hobo/schema-tools run typecheck   # src, then src + test/ (tsconfig.test.json)
 pnpm --filter @hobo/schema-tools run lint
 pnpm --filter @hobo/schema-tools run test
 ```

@@ -6,17 +6,86 @@ import {
 	sign,
 	verify,
 } from "node:crypto";
-import { isJsonObject, isJsonString } from "./json.js";
+import {
+	asJsonObject,
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "./json.ts";
 
 const SHA256_DIGEST_RE = /^sha256:[a-f0-9]{64}$/;
 const SIGNATURE_ALG = "Ed25519";
-const PROVENANCE_TIER_ORDER = Object.freeze([
+const PROVENANCE_TIER_ORDER = [
 	"builder-observed",
 	"sandboxed-builder",
 	"slsa-build-l3",
-]);
+] as const;
 
-export function createFixtureSigningKey({ keyId, builderId }) {
+type ProvenanceTier = (typeof PROVENANCE_TIER_ORDER)[number];
+
+type SigningKey = Readonly<{
+	keyId: string;
+	builderId: string;
+	publicKeyPem: string;
+	privateKeyPem: string;
+}>;
+
+type TrustBoundary = Readonly<{
+	trustedKeyIds: readonly string[];
+	trustedBuilderIds: readonly string[];
+	requiredConformanceSuites: readonly string[];
+	allowedCoordinateScopes: readonly string[];
+	minimumProvenanceTier: ProvenanceTier;
+}>;
+
+type ArtifactContent = Readonly<{
+	coordinate: string;
+	version: string;
+	mediaType: string;
+	bytes: string;
+}>;
+
+type Artifact = ArtifactContent & Readonly<{ digest: string; uri: string }>;
+
+type Provenance = Readonly<{
+	schema: string;
+	slsa: Readonly<{
+		builder: Readonly<{ id: string }>;
+		subject: Readonly<{ name: string; digest: string }>;
+		materials: JsonValue[];
+		issuedAt: string;
+		provenanceTier: ProvenanceTier;
+	}>;
+}>;
+
+type Conformance = Readonly<{
+	schema: string;
+	report: JsonObject;
+	digest: string;
+}>;
+
+type SignedParts = Readonly<{
+	artifact: Artifact;
+	provenance: Provenance;
+	conformance: Conformance;
+}>;
+
+type Candidate = SignedParts &
+	Readonly<{
+		signature: Readonly<{
+			alg: string;
+			keyId: string;
+			publicKeyPem: string;
+			payloadDigest: string;
+			value: string;
+		}>;
+	}>;
+
+export function createFixtureSigningKey({
+	keyId,
+	builderId,
+}: Pick<SigningKey, "keyId" | "builderId">): SigningKey {
 	assertNonEmptyString(keyId, "keyId");
 	assertNonEmptyString(builderId, "builderId");
 
@@ -24,8 +93,10 @@ export function createFixtureSigningKey({ keyId, builderId }) {
 	return Object.freeze({
 		keyId,
 		builderId,
-		publicKeyPem: publicKey.export({ type: "spki", format: "pem" }),
-		privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }),
+		publicKeyPem: publicKey.export({ type: "spki", format: "pem" }).toString(),
+		privateKeyPem: privateKey
+			.export({ type: "pkcs8", format: "pem" })
+			.toString(),
 	});
 }
 
@@ -35,7 +106,7 @@ export function createTrustBoundary({
 	requiredConformanceSuites,
 	allowedCoordinateScopes,
 	minimumProvenanceTier,
-}) {
+}: TrustBoundary): TrustBoundary {
 	assertKnownProvenanceTier(minimumProvenanceTier, "minimumProvenanceTier");
 
 	return Object.freeze({
@@ -58,7 +129,7 @@ export function createArtifactPayload({
 	version,
 	mediaType,
 	bytes,
-}) {
+}: ArtifactContent): Artifact {
 	assertNonEmptyString(coordinate, "coordinate");
 	assertNonEmptyString(version, "version");
 	assertNonEmptyString(mediaType, "mediaType");
@@ -73,7 +144,7 @@ export function createArtifactPayload({
 	});
 }
 
-export function artifactDigest(artifact) {
+export function artifactDigest(artifact: ArtifactContent): string {
 	assertObject(artifact, "artifact");
 	return `sha256:${createHash("sha256")
 		.update(
@@ -93,7 +164,13 @@ export function publishSignedArtifact({
 	conformanceReport,
 	issuedAt,
 	provenanceTier,
-}) {
+}: Readonly<{
+	artifact: ArtifactContent;
+	signingKey: SigningKey;
+	conformanceReport: JsonObject;
+	issuedAt: string;
+	provenanceTier: ProvenanceTier;
+}>): Candidate {
 	assertObject(artifact, "artifact");
 	assertObject(signingKey, "signingKey");
 	assertObject(conformanceReport, "conformanceReport");
@@ -118,7 +195,7 @@ export function publishSignedArtifact({
 	};
 	const conformance = {
 		schema: "hobo.conformance.report-ref/v1",
-		report: sortKeys(conformanceReport),
+		report: asJsonObject(sortKeys(conformanceReport)),
 		digest: contentDigest(conformanceReport),
 	};
 	const signaturePayload = createSignaturePayload({
@@ -146,8 +223,11 @@ export function publishSignedArtifact({
 	});
 }
 
-export function verifyInstallCandidate({ candidate, trustBoundary }) {
-	const reasons = [];
+export function verifyInstallCandidate({
+	candidate,
+	trustBoundary,
+}: Readonly<{ candidate: Candidate; trustBoundary: TrustBoundary }>) {
+	const reasons: string[] = [];
 	if (!candidate || !isJsonObject(candidate) || Array.isArray(candidate)) {
 		return rejected(["candidate.required"]);
 	}
@@ -212,7 +292,11 @@ export function verifyInstallCandidate({ candidate, trustBoundary }) {
 	if (!report || !isJsonObject(report) || Array.isArray(report)) {
 		reasons.push("conformance.required");
 	} else {
-		if (!trustBoundary.requiredConformanceSuites.includes(report.suiteId)) {
+		if (
+			!trustBoundary.requiredConformanceSuites.some(
+				(suite) => suite === report.suiteId,
+			)
+		) {
 			reasons.push("conformance.suite_untrusted");
 		}
 		if (report.passed !== true) {
@@ -248,7 +332,7 @@ export function verifyInstallCandidate({ candidate, trustBoundary }) {
 	});
 }
 
-function verifySignature(candidate) {
+function verifySignature(candidate: Candidate): boolean {
 	try {
 		const signaturePayload = createSignaturePayload({
 			artifact: candidate.artifact,
@@ -266,7 +350,7 @@ function verifySignature(candidate) {
 	}
 }
 
-function normalizeArtifact(artifact) {
+function normalizeArtifact(artifact: ArtifactContent): Artifact {
 	const digest = artifactDigest(artifact);
 	return Object.freeze({
 		coordinate: artifact.coordinate,
@@ -278,7 +362,11 @@ function normalizeArtifact(artifact) {
 	});
 }
 
-function createSignaturePayload({ artifact, provenance, conformance }) {
+function createSignaturePayload({
+	artifact,
+	provenance,
+	conformance,
+}: SignedParts): JsonValue {
 	return sortKeys({
 		artifact: {
 			coordinate: artifact.coordinate,
@@ -292,7 +380,7 @@ function createSignaturePayload({ artifact, provenance, conformance }) {
 	});
 }
 
-function rejected(reasons) {
+function rejected(reasons: readonly string[]) {
 	return Object.freeze({
 		ok: false,
 		reasons: Object.freeze([...new Set(reasons)]),
@@ -304,11 +392,14 @@ function rejected(reasons) {
 	});
 }
 
-function contentDigest(value) {
+function contentDigest(value: JsonValue): string {
 	return `sha256:${createHash("sha256").update(stableStringify(value)).digest("hex")}`;
 }
 
-function freezeStringList(values, name) {
+function freezeStringList(
+	values: readonly string[],
+	name: string,
+): readonly string[] {
 	if (!Array.isArray(values) || values.length === 0) {
 		throw new Error(`${name} must be a non-empty array`);
 	}
@@ -318,37 +409,37 @@ function freezeStringList(values, name) {
 	return Object.freeze([...values]);
 }
 
-function assertObject(value, name) {
+function assertObject<T>(value: T, name: string): void {
 	if (!value || !isJsonObject(value) || Array.isArray(value)) {
 		throw new Error(`${name} must be an object`);
 	}
 }
 
-function assertNonEmptyString(value, name) {
+function assertNonEmptyString(value: string, name: string): void {
 	if (!isJsonString(value) || value.trim().length === 0) {
 		throw new Error(`${name} must be a non-empty string`);
 	}
 }
 
-function assertIsoTimestamp(value, name) {
+function assertIsoTimestamp(value: string, name: string): void {
 	assertNonEmptyString(value, name);
 	if (Number.isNaN(Date.parse(value))) {
 		throw new Error(`${name} must be an ISO timestamp`);
 	}
 }
 
-function assertKnownProvenanceTier(value, name) {
+function assertKnownProvenanceTier(value: string, name: string): void {
 	assertNonEmptyString(value, name);
-	if (!PROVENANCE_TIER_ORDER.includes(value)) {
+	if (!PROVENANCE_TIER_ORDER.some((tier) => tier === value)) {
 		throw new Error(`${name} must be a known provenance tier`);
 	}
 }
 
-function tierRank(value) {
+function tierRank(value: ProvenanceTier): number {
 	return PROVENANCE_TIER_ORDER.indexOf(value);
 }
 
-function stableStringify(value) {
+function stableStringify(value: JsonValue): string {
 	if (value === null || !isJsonObject(value)) {
 		return JSON.stringify(value);
 	}
@@ -357,11 +448,13 @@ function stableStringify(value) {
 	}
 	return `{${Object.keys(value)
 		.sort()
-		.map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`)
+		.map(
+			(key) => `${JSON.stringify(key)}:${stableStringify(value[key] ?? null)}`,
+		)
 		.join(",")}}`;
 }
 
-function sortKeys(value) {
+function sortKeys(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) {
 		return value.map(sortKeys);
 	}
@@ -371,6 +464,6 @@ function sortKeys(value) {
 	return Object.fromEntries(
 		Object.keys(value)
 			.sort()
-			.map((key) => [key, sortKeys(value[key])]),
+			.map((key) => [key, sortKeys(value[key] ?? null)]),
 	);
 }
