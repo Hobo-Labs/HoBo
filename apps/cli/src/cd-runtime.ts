@@ -85,6 +85,7 @@ import {
 	deltaIdFor,
 	diffResolvedSets,
 	foldPromotion,
+	PLANNING_REASON,
 	type PromotionServiceDeps,
 	promotionIdFor,
 	STEP,
@@ -122,6 +123,7 @@ import {
 	type RegistrableProvider,
 	type ResolvedDeploymentSet,
 } from "@hobo/control-plane";
+import { suppliedBy } from "@hobo/control-plane/catalogs";
 import { GITHUB_APP_CREDENTIAL_SCHEME } from "@hobo/secrets-locators/github-app";
 import {
 	type JsonObject as CdJsonObject,
@@ -215,6 +217,7 @@ import {
 	TopologyConflictError,
 	yardTopology,
 } from "./cd-topology.js";
+import { type YardCatalogs, yardCatalogs } from "./cd-yard-catalogs.js";
 import { yardMigrationPin, yardTrails } from "./cd-yard-migration.js";
 import { resolveYardBinding } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
@@ -224,6 +227,7 @@ import {
 	yardVerifySuite,
 } from "./cd-yard-traffic.js";
 import { readYardTrail, yardSource } from "./cd-yard-trail.js";
+import { openHomeCatalogs } from "./home-catalogs.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import {
 	OWNER_CREDENTIAL_SCHEME,
@@ -802,6 +806,12 @@ async function openComposedCdRuntime(
 			? createRegistryFromProviders(plannerProviders)
 			: undefined);
 	const sourceBound = new WeakMap<object, `sha256:${string}`>();
+	const planner = registry ?? emptyRegistry();
+	const catalogs = yardCatalogs(
+		openHomeCatalogs(store, options.releaseHome ?? options.home),
+		planner,
+		declared.routes,
+	);
 	const host: CdHostInputs = {
 		store,
 		railCatalog,
@@ -810,7 +820,8 @@ async function openComposedCdRuntime(
 		realizers,
 		...(options.routing ? { routing: options.routing } : undefined),
 		planning: {
-			registry: registry ?? emptyRegistry(),
+			registry: planner,
+			catalogs,
 			// The digest `hobo build` records as `declaration_hash` (D13), or the
 			// source definition's for a Bindle declared with its source.
 			declarationDigest: (declaration) =>
@@ -1112,6 +1123,7 @@ async function openComposedCdRuntime(
 					declared.routes,
 					applicationFile,
 					config.stationId,
+					catalogs,
 				);
 				yardResolver = resolver;
 				return release?.resolver(resolver) ?? resolver;
@@ -1645,9 +1657,11 @@ function withYardResolution(
 	routes: ReadonlyMap<string, YardRoute> | undefined,
 	file: string | undefined,
 	station: string,
+	catalogs: YardCatalogs,
 ): SetResolver {
 	if (!routes?.size) return inner;
 	return {
+		...inner,
 		async resolve(input, ctx) {
 			const outcome = await inner.resolve(input, ctx);
 			const route = routes.get(input.campId);
@@ -1794,6 +1808,25 @@ function withYardResolution(
 						rationale: pin.binding,
 					});
 				}
+				const before = input.base
+					? await scope.desired.resolved(input.base)
+					: undefined;
+				const refused = await catalogs.yardRefusals(
+					{
+						tenant: ctx.tenant,
+						actor: ctx.principal,
+						deploymentId: manifest.bindle,
+					},
+					suppliedBy(before?.matches ?? []),
+					suppliedBy(matches),
+				);
+				if (refused.length > 0)
+					return resolveRefusal(
+						input.campId,
+						PLANNING_REASON.providerRefused,
+						refused.join(" "),
+						"Ask an owner of the organization to change its catalog, or route the Camp to another Yard.",
+					);
 				checkYardCapacity(
 					resources.map((r) => r.realizationParameters.yardBinding),
 				);
@@ -1835,6 +1868,7 @@ export function withRunnerHostRealization(
 	desired: DesiredStateReader,
 ): SetResolver {
 	const resolver: SetResolver = {
+		...inner,
 		async resolve(input, ctx) {
 			const outcome = await inner.resolve(input, ctx);
 			if (!outcome.ok) return outcome;

@@ -19,6 +19,7 @@ import {
 	hoboSelfDeliverySources,
 } from "@hobo/cd-core/compose";
 import { compileProjectManifest } from "@hobo/commands";
+import { createRegistryFromProviders } from "@hobo/control-plane";
 import { capability, type HttpTransport } from "@hobo/core";
 import { repoPath } from "@hobo/repo-root";
 import type { Yard } from "@hobo/yards";
@@ -38,6 +39,7 @@ import {
 	relayYardRegistryProvider,
 } from "../src/ci-relay-delivery.js";
 import { loadRelayJoinedYards, loadRelayYard } from "../src/ci-relay-yard.js";
+import { homeOrganization } from "./support/home-organization.js";
 
 const RELAY_DIR = repoPath(import.meta.url, "apps/relay");
 const PREVIEW = "https://relay-preview.example.test";
@@ -451,6 +453,21 @@ describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 			),
 		).toBe(false);
 	}, 60_000);
+
+	it("deploys nothing for an organization that has not approved the relay's Yard", async () => {
+		const h = await harness();
+		const { id, catalogs } = await homeOrganization(
+			h.home,
+			"local",
+			HOBO_CI_COMPONENTS.relay.bindle,
+			createRegistryFromProviders([]),
+		);
+		await catalogs.setUnlisted(id, "blocked");
+		const refused = await deliver(h, "preview");
+		expect(refused.ok).toBe(false);
+		expect(JSON.stringify(refused)).toContain("Acme has not approved");
+		expect(h.deployed).toEqual([]);
+	});
 
 	it("delivers into the shared store HOBO_CD_SQLITE_PATH names, then production from the same journal", async () => {
 		const h = await harness();

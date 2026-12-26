@@ -76,6 +76,7 @@ import { type CdStoreOpener, openCdStore } from "./cd-store.js";
 import { campIdOf, staticTopologyReader, yardTopology } from "./cd-topology.js";
 import { RelayDeploymentReadRefusal } from "./ci-relay-verify.js";
 import { loadRelayJoinedYards } from "./ci-relay-yard.js";
+import { openHomeCatalogs } from "./home-catalogs.js";
 import { isJsonString, type JsonObject, parseJsonObject } from "./json.js";
 
 export const RELAY_DELIVERY_FILE = "deploy/delivery.ts";
@@ -847,6 +848,7 @@ async function deliverWith(
 				},
 				planning: {
 					registry,
+					catalogs: openHomeCatalogs(store, input.home),
 					declarationDigest: (declaration) =>
 						canonicalManifestHash(declaration),
 					async declaration(build) {

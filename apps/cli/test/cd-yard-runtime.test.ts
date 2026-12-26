@@ -12,6 +12,7 @@ import {
 	ReconcileStatus,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { createRegistryFromProviders } from "@hobo/control-plane";
 import { junction } from "@hobo/junctions";
 import { defineStation, registerProviderYard } from "@hobo/yards";
 import { yard } from "@hobo/yards/catalog";
@@ -23,6 +24,7 @@ import {
 } from "../src/cd-application.js";
 import * as modules from "../src/cd-delivery-module.js";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
+import { portPlannerProviders } from "../src/cd-planner-offerings.js";
 import { type CdRuntime, openCdRuntime } from "../src/cd-runtime.js";
 import { campIdOf } from "../src/cd-topology.js";
 import type {
@@ -32,6 +34,7 @@ import type {
 } from "../src/cd-yard-contract.js";
 import { replaceableUnsent, yardArtifact } from "../src/cd-yard-release.js";
 import { trailLabel } from "../src/cd-yard-trail.js";
+import { homeOrganization } from "./support/home-organization.js";
 
 const stage = campIdOf("north", "staging");
 const live = campIdOf("south", "production");
@@ -650,6 +653,105 @@ it("promotes retained OCI builds between registered Yards, rechecks the provider
 		await runtime.close();
 	}
 });
+
+it("judges a Yard by the provider that receives the application", async () => {
+	const home = await mkdtemp(join(tmpdir(), "cd-yard-catalog-"));
+	onTestFinished(() => rm(home, { recursive: true, force: true }));
+	const { observed } = providers();
+	const file = join(home, "destinations.json");
+	let now = Date.UTC(2026, 10, 12);
+	const opened = await openCdRuntime({
+		env: {
+			HOBO_TENANT: tenant,
+			HOBO_STATION: station,
+			HOBO_CD_APPLICATION_TARGETS: file,
+		},
+		home,
+		cwd: home,
+		topologyFiles: ["station.ts"],
+		simulate: false,
+		now: () => now,
+	});
+	if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+	const runtime = opened.value;
+	onTestFinished(() => runtime.close());
+	const builds = [];
+	for (const version of ["1", "2", "3", "4"])
+		builds.push(await record(runtime, version));
+	await writeFile(
+		file,
+		JSON.stringify([
+			{
+				tenant,
+				bindle,
+				camp: stage,
+				allowed: builds.map(({ buildId }) => buildId),
+				delivery: {
+					type: "yard",
+					station,
+					junction: junctionName,
+					yard: "north",
+				},
+			},
+		]),
+		{ mode: 0o600 },
+	);
+	const { id, catalogs } = await homeOrganization(
+		home,
+		tenant,
+		bindle,
+		createRegistryFromProviders(
+			portPlannerProviders([{ regions: [] }], () => ({
+				id: "jade",
+				port: "container",
+				unit: "publication",
+				realizedBy: "test",
+			})),
+		),
+	);
+	const conductor = runtime.conductor([stage]);
+	const outcome = async (index: number) => {
+		const build = builds[index];
+		if (!build) throw new Error("Missing build");
+		await promote(runtime, build.alias, stage);
+		await conductor.reconcileOnce(stage, runtime.ctx);
+		const sent = observed.get(stage);
+		if (sent) observed.set(stage, { ...sent, ready: true });
+		await conductor.reconcileOnce(stage, runtime.ctx);
+		await runtime.cd.inventory.tick(runtime.ctx);
+		await runtime.cd.rollouts.tick(runtime.ctx);
+		now += CD_DEFAULTS.verificationWindowMs;
+		await runtime.cd.verification.tick(runtime.ctx);
+		await runtime.cd.rollouts.tick(runtime.ctx);
+		await runtime.cd.promotions.tick(runtime.ctx);
+		const held = (await runtime.cd.promotions.list({ campId: stage })).find(
+			({ buildId }) => buildId === build.buildId,
+		);
+		return {
+			state: held && PromotionState[held.state],
+			reasons: held?.reasons.map(({ message }) => message).join(" "),
+		};
+	};
+	const promoted = { state: "PROMOTED", reasons: "" };
+
+	expect(await outcome(0)).toEqual(promoted);
+	expect(await outcome(1)).toEqual(promoted);
+	await catalogs.decideShared(id, "jade", "deprecated", "Moving away");
+	expect(await outcome(2)).toEqual(promoted);
+	await catalogs.decideShared(id, "jade", "blocked", "No contract");
+	expect(await outcome(3)).toEqual({
+		state: "REJECTED",
+		reasons: expect.stringContaining("Acme does not allow jade: No contract."),
+	});
+	const rollBack = () =>
+		runCdDeploySubcommand(runtime.host, ["rollback"], {
+			camp: stage,
+			reason: "restore the prior image",
+			format: "json",
+		});
+	await catalogs.decideShared(id, "jade", "approved", "");
+	expect(await rollBack()).toMatchObject({ ok: true });
+}, 60_000);
 
 it("requires a digest-only OCI reference and binds every byte in a multi-file application", () => {
 	const member = (value: string) => {

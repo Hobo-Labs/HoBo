@@ -1,8 +1,10 @@
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
+	createFixtureSession,
 	createYardClient,
 	deploymentIdFor,
 	loadProjectManifest,
+	loadSession,
 	type YardRuntime,
 } from "@hobo/commands";
 import { selectPulumiEstateAdapter } from "./compose.js";
@@ -14,6 +16,7 @@ export async function undeployableResourceRefusal(
 	options: {
 		readonly env: NodeJS.ProcessEnv;
 		readonly region?: string | null;
+		readonly unclaimed?: boolean;
 	},
 ) {
 	const bindle = await loadProjectManifest(projectDir);
@@ -26,8 +29,11 @@ export async function undeployableResourceRefusal(
 	if (!adapter?.assertDeployable) return undefined;
 	await runtime.registry.refresh?.();
 	const deploymentId = deploymentIdFor(projectDir);
-	const planned = createYardClient(runtime).plan(bindle, {
+	const planned = await createYardClient(runtime).preview(bindle, {
 		deploymentId,
+		session:
+			(options.unclaimed ? null : await loadSession(projectDir)) ??
+			createFixtureSession(),
 		...(options.region ? { config: { region: options.region } } : undefined),
 	});
 	if (!planned.ok) return undefined;
