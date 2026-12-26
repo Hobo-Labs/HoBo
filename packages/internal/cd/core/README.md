@@ -95,6 +95,7 @@ every page. `CdBase.store` requires a `limit` on a direct `readAll`, so an unbou
 ### Shared test journal
 
 Feed and reconciliation suites use `test/journal.ts` for clock control, append fencing and checkpoints. Feed tests also collapse duplicates in a batch and reject late renewal. Reconciliation can interrupt an append to exercise races.
+Single-stream reads snapshot the stream index. Unfiltered reads snapshot the global log. Both paths use the same journal pagination and retain global positions.
 
 ### Repository files and cue in tests
 
