@@ -292,10 +292,7 @@ function providerOver(
 				remove: () => refusingForeign(resolver.delete(request, transport)),
 				...(kind === "server"
 					? {
-							listed: async () =>
-								(await readTaggedDroplets({ ...client, tag: plan.name }))
-									.filter(({ name }) => name === plan.name)
-									.map(({ id }) => id),
+							listed: () => readTaggedDroplets({ ...client, tag: plan.name }),
 						}
 					: undefined),
 			};

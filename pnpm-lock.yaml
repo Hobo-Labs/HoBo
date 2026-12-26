@@ -1470,6 +1470,9 @@ importers:
       '@hobo/cli':
         specifier: workspace:*
         version: link:../../apps/cli
+      '@hobo/cloud-defaults':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/defaults
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
@@ -1482,6 +1485,9 @@ importers:
       '@hobo/management':
         specifier: workspace:*
         version: link:../../packages/internal/core/management
+      '@hobo/manifest-recipes':
+        specifier: workspace:*
+        version: link:../../packages/internal/manifest/recipes
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../packages/internal/core/redaction
@@ -1491,9 +1497,15 @@ importers:
       '@hobo/trails':
         specifier: workspace:*
         version: link:../../packages/internal/core/trails
+      '@hobo/yards':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/yards
       age-encryption:
         specifier: 0.3.1
         version: 0.3.1
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       tar-stream:
         specifier: 3.3.0
         version: 3.3.0
@@ -1950,6 +1962,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
       '@tanstack/oracles':
         specifier: ^0.0.1
         version: 0.0.1(fast-check@4.9.0)(vitest@5.1.2)
@@ -7196,6 +7211,12 @@ importers:
       '@hobo/management':
         specifier: workspace:*
         version: link:../../core/management
+      '@hobo/manifest-provider':
+        specifier: workspace:*
+        version: link:../../manifest/provider
+      '@hobo/registry':
+        specifier: workspace:*
+        version: link:../../core/registry
       '@hobo/ui-widgets':
         specifier: workspace:*
         version: link:../widgets
@@ -7209,6 +7230,9 @@ importers:
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../cd/core
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../identity/core
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local

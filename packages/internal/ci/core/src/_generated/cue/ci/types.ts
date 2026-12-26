@@ -6,6 +6,14 @@ export type FleetHash = string
 export type FleetTime = string
 export type AssignmentRejectionCode = number
 export type AssignmentEventType = number
+export type CiPlanTenantId = string
+export type CiPlanAdmissionKey = string
+export type CiPlanLabel = string
+export type CiPlanResource = string
+export type CiPlanTime = string
+export type CiPlanQuantity = number
+export type CiPlanSpent = {"verdict":"spent"}
+export type CiPlanSettled = {"settled":true}
 export type RelayJobValueName = string
 /**
  * A `runs-on` label: one label, never a comma-separated list.
@@ -64,6 +72,20 @@ WorkerObservation?: WorkerObservation
 OfferAdmission?: OfferAdmission
 AssignmentRejectionCode?: AssignmentRejectionCode
 AssignmentEventType?: AssignmentEventType
+CiPlanTenantId?: CiPlanTenantId
+CiPlanAdmissionKey?: CiPlanAdmissionKey
+CiPlanLabel?: CiPlanLabel
+CiPlanResource?: CiPlanResource
+CiPlanTime?: CiPlanTime
+CiPlanQuantity?: CiPlanQuantity
+CiPlanAdmitRequest?: CiPlanAdmitRequest
+CiPlanAllowed?: CiPlanAllowed
+CiPlanDenied?: CiPlanDenied
+CiPlanSpent?: CiPlanSpent
+CiPlanSettlement?: CiPlanSettlement
+CiPlanRelease?: CiPlanRelease
+CiPlanSettled?: CiPlanSettled
+CiPlanReleased?: CiPlanReleased
 RelayJobValueName?: RelayJobValueName
 RelayJobValue?: RelayJobValue
 RelayJobStepInput?: RelayJobStepInput
@@ -415,6 +437,41 @@ observationHash: FleetHash
 offerId: FleetId
 policyRevision: number
 state: ("active" | "revoked")
+}
+export interface CiPlanAdmitRequest {
+admissionKey: CiPlanAdmissionKey
+at: CiPlanTime
+computeSeconds: CiPlanQuantity
+egressGb: CiPlanQuantity
+run: CiPlanLabel
+tenantId: CiPlanTenantId
+}
+export interface CiPlanAllowed {
+admission: ("created" | "existing")
+planId: CiPlanLabel
+planRevision: number
+verdict: "allow"
+}
+export interface CiPlanDenied {
+code: ("plan.missing" | "plan.not-included" | "plan.limit-exceeded")
+reason: string
+verdict: "deny"
+}
+export interface CiPlanSettlement {
+admissionKey: CiPlanAdmissionKey
+completedAt: CiPlanTime
+computeSeconds: CiPlanQuantity
+egressGb: CiPlanQuantity
+resource: CiPlanResource
+run: CiPlanLabel
+tenantId: CiPlanTenantId
+}
+export interface CiPlanRelease {
+admissionKey: CiPlanAdmissionKey
+tenantId: CiPlanTenantId
+}
+export interface CiPlanReleased {
+released: boolean
 }
 export interface RelayJobValue {
 name: RelayJobValueName
