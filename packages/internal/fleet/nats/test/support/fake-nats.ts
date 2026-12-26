@@ -109,6 +109,7 @@ export type FakeServer = Readonly<{
 		answer: (data: Uint8Array, subject: string) => Uint8Array | undefined,
 	): void;
 	advance(ms: number): void;
+	expireConsumers(): void;
 	connections: readonly FakeConnection[];
 	opened: readonly OpenRecord[];
 }>;
@@ -214,14 +215,21 @@ export function createFakeServer(): FakeServer {
 			info: { pending: pending(consumer).length },
 		};
 	};
-	const pullConsumer = (consumer: ConsumerState): PullConsumer => ({
+	const takeAs = (stream: Stream, name: string) => {
+		const consumer = stream.consumers.get(name);
+		return consumer === undefined ? undefined : take(consumer);
+	};
+	const pullConsumer = (stream: Stream, name: string): PullConsumer => ({
 		async info() {
+			const consumer = stream.consumers.get(name);
+			if (consumer === undefined)
+				throw apiError(404, 10014, "consumer not found");
 			return { num_pending: pending(consumer).length };
 		},
 		async fetch(options) {
 			const batch = new Queue<StreamDelivery>();
 			for (let count = 0; count < options.max_messages; count += 1) {
-				const next = take(consumer);
+				const next = takeAs(stream, name);
 				if (next === undefined) break;
 				batch.push(next);
 			}
@@ -231,7 +239,7 @@ export function createFakeServer(): FakeServer {
 		async consume() {
 			const deliveries = new Queue<StreamDelivery>();
 			const pump: Wake = () => {
-				for (let next = take(consumer); next; next = take(consumer))
+				for (let next = takeAs(stream, name); next; next = takeAs(stream, name))
 					deliveries.push(next);
 			};
 			waiters.add(pump);
@@ -288,10 +296,10 @@ export function createFakeServer(): FakeServer {
 		},
 		consumers: {
 			async get(name, consumer) {
-				const found = streamNamed(name).consumers.get(consumer);
-				if (found === undefined)
+				const stream = streamNamed(name);
+				if (!stream.consumers.has(consumer))
 					throw apiError(404, 10014, "consumer not found");
-				return pullConsumer(found);
+				return pullConsumer(stream, consumer);
 			},
 		},
 	};
@@ -330,7 +338,10 @@ export function createFakeServer(): FakeServer {
 					cursor,
 					stream,
 				});
-				return { name: config.name ?? "" };
+				return {
+					name: config.name ?? "",
+					delivered: { stream_seq: cursor - 1 },
+				};
 			},
 			async delete(name, consumer) {
 				if (!streamNamed(name).consumers.delete(consumer))
@@ -483,6 +494,9 @@ export function createFakeServer(): FakeServer {
 		streamNames: () => [...streams.keys()],
 		reply(subject, answer) {
 			responders.set(subject, answer);
+		},
+		expireConsumers() {
+			for (const stream of streams.values()) stream.consumers.clear();
 		},
 		advance(ms) {
 			offset += ms;

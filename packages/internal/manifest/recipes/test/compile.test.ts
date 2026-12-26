@@ -48,6 +48,9 @@ function codes(compilation: RecipeCompilation): readonly string[] {
 
 const inbox = requireRecipe("recipe.cloudflare.claimable-webhook-inbox/v1");
 const sqlApi = requireRecipe("recipe.cloudflare-neon.portable-sql-api/v1");
+const leaderboard = requireRecipe(
+	"recipe.cloudflare-upstash.live-leaderboard/v1",
+);
 const issueTracker = requireRecipe(
 	"recipe.vercel-prisma.claimable-issue-tracker/v1",
 );
@@ -259,6 +262,27 @@ describe("compileRecipe", () => {
 		);
 		expect(compilation.ok).toBe(false);
 		expect(codes(compilation)).toContain("BINDING_UNAVAILABLE");
+	});
+
+	it("names the binding a leaderboard needs when nothing connects its store", () => {
+		const withoutRest = {
+			list: () => connectivity.list(),
+			resolve: (query: Parameters<typeof connectivity.resolve>[0]) =>
+				connectivity
+					.resolve(query)
+					.filter(({ id }) => id !== "cloudflare.redis.upstash-rest/v1"),
+		};
+		const compilation = compileRecipe(
+			compileInputFor(leaderboard, { connectivity: withoutRest }),
+		);
+		expect(compilation.ok).toBe(false);
+		expect(compilation.rejections).toContainEqual(
+			expect.objectContaining({
+				code: "BINDING_UNAVAILABLE",
+				detail: expect.stringContaining("cloudflare.redis.upstash-rest/v1"),
+			}),
+		);
+		accepted(compileRecipe(compileInputFor(leaderboard)));
 	});
 
 	it("rejects a cross-Yard dependency that no edge wires up", () => {
