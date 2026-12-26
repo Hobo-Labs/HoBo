@@ -1,14 +1,8 @@
 import { spawn } from "node:child_process";
-import {
-	accessSync,
-	constants,
-	existsSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { accessSync, constants, existsSync, readFileSync } from "node:fs";
+
 import { delimiter, dirname, join } from "node:path";
+import { inOwnDirectory } from "./agent-directory.js";
 
 export type HostFacts = Readonly<{
 	readFile(path: string): string | undefined;
@@ -165,7 +159,7 @@ export function probeCgroups(euid: number, host: HostFacts): Cgroups {
 	};
 }
 
-function run(
+function execute(
 	command: string,
 	args: readonly string[],
 	cwd: string,
@@ -211,14 +205,14 @@ function onPath(name: string): string | undefined {
 
 export function userNamespaceTrial(
 	runsc: string | undefined,
+	run: string,
 ): (() => Promise<TrialAnswer>) | undefined {
 	const uid = process.getuid?.() ?? 0;
 	const gid = process.getgid?.() ?? 0;
 	if (runsc !== undefined)
-		return async () => {
-			const state = mkdtempSync(join(tmpdir(), "hobo-userns-"));
-			try {
-				return await run(
+		return () =>
+			inOwnDirectory(run, (state) =>
+				execute(
 					runsc,
 					[
 						"--root",
@@ -234,12 +228,9 @@ export function userNamespaceTrial(
 						"true",
 					],
 					"/",
-				);
-			} finally {
-				rmSync(state, { recursive: true, force: true });
-			}
-		};
+				),
+			);
 	const unshare = onPath("unshare");
 	if (unshare === undefined) return undefined;
-	return () => run(unshare, ["--user", "true"], "/");
+	return () => execute(unshare, ["--user", "true"], "/");
 }
