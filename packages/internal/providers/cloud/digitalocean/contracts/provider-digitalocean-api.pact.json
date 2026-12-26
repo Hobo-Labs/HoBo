@@ -8053,7 +8053,8 @@
 				"body": {
 					"name": "net-1",
 					"region": "nyc3",
-					"ip_range": "10.10.10.0/24"
+					"ip_range": "10.10.10.0/24",
+					"description": "hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 				}
 			},
 			"response": {
@@ -8068,7 +8069,7 @@
 						"name": "net-1",
 						"region": "nyc3",
 						"ip_range": "10.10.10.0/24",
-						"description": "",
+						"description": "hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 						"default": false,
 						"created_at": "2020-03-13T19:20:47.442049222Z"
 					}
@@ -8098,7 +8099,7 @@
 							"name": "net-1",
 							"region": "nyc3",
 							"ip_range": "10.10.10.0/24",
-							"description": "",
+							"description": "hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 							"default": false,
 							"created_at": "2020-03-13T19:20:47.442049222Z"
 						}
@@ -8133,7 +8134,7 @@
 							"name": "net-1",
 							"region": "sfo3",
 							"ip_range": "10.10.10.0/24",
-							"description": "",
+							"description": "hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 							"default": true,
 							"created_at": "2020-03-13T19:20:47.442049222Z"
 						}
@@ -8168,7 +8169,7 @@
 							"name": "thing",
 							"region": "nyc3",
 							"ip_range": "10.10.10.0/24",
-							"description": "",
+							"description": "hobo-owner:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 							"default": false,
 							"created_at": "2020-03-13T19:20:47.442049222Z"
 						}
@@ -8517,10 +8518,10 @@
 			}
 		},
 		{
-			"description": "firewalls hold fw-1 opened to ssh and off the server tag: list firewalls",
+			"description": "firewalls absent: read fw-1 after its create",
 			"request": {
 				"method": "GET",
-				"path": "/v2/firewalls?page=1&per_page=200",
+				"path": "/v2/firewalls/bb4b2611-3d72-467b-8602-280330ecd65c",
 				"headers": {
 					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
 					"accept": "application/json"
@@ -8532,54 +8533,39 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"firewalls": [
-						{
-							"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
-							"name": "fw-1",
-							"status": "succeeded",
-							"created_at": "2017-05-23T21:24:00Z",
-							"pending_changes": [],
-							"inbound_rules": [
-								{
-									"protocol": "tcp",
-									"ports": "22",
-									"action": "allow",
-									"sources": {
-										"addresses": [
-											"0.0.0.0/0"
-										]
-									}
+					"firewall": {
+						"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
+						"name": "fw-1",
+						"status": "succeeded",
+						"created_at": "2017-05-23T21:24:00Z",
+						"pending_changes": [],
+						"inbound_rules": [],
+						"outbound_rules": [
+							{
+								"protocol": "tcp",
+								"ports": "443",
+								"action": "allow",
+								"destinations": {
+									"addresses": [
+										"::/0",
+										"0.0.0.0/0"
+									]
 								}
-							],
-							"outbound_rules": [
-								{
-									"protocol": "tcp",
-									"ports": "443",
-									"action": "allow",
-									"destinations": {
-										"addresses": [
-											"0.0.0.0/0",
-											"::/0"
-										]
-									}
-								}
-							],
-							"droplet_ids": [],
-							"tags": []
-						}
-					],
-					"links": {},
-					"meta": {
-						"total": 1
+							}
+						],
+						"droplet_ids": [],
+						"tags": [
+							"hobo-server:api"
+						]
 					}
 				}
 			}
 		},
 		{
-			"description": "firewalls hold thing as it is deleted elsewhere: list firewalls",
+			"description": "firewalls hold fw-1 opened to ssh and off the server tag: read fw-1",
 			"request": {
 				"method": "GET",
-				"path": "/v2/firewalls?page=1&per_page=200",
+				"path": "/v2/firewalls/bb4b2611-3d72-467b-8602-280330ecd65c",
 				"headers": {
 					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
 					"accept": "application/json"
@@ -8591,36 +8577,83 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"firewalls": [
-						{
-							"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
-							"name": "thing",
-							"status": "succeeded",
-							"created_at": "2017-05-23T21:24:00Z",
-							"pending_changes": [],
-							"inbound_rules": [],
-							"outbound_rules": [
-								{
-									"protocol": "tcp",
-									"ports": "443",
-									"action": "allow",
-									"destinations": {
-										"addresses": [
-											"0.0.0.0/0",
-											"::/0"
-										]
-									}
+					"firewall": {
+						"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
+						"name": "fw-1",
+						"status": "succeeded",
+						"created_at": "2017-05-23T21:24:00Z",
+						"pending_changes": [],
+						"inbound_rules": [
+							{
+								"protocol": "tcp",
+								"ports": "22",
+								"action": "allow",
+								"sources": {
+									"addresses": [
+										"0.0.0.0/0"
+									]
 								}
-							],
-							"droplet_ids": [],
-							"tags": [
-								"hobo-server:api"
-							]
-						}
-					],
-					"links": {},
-					"meta": {
-						"total": 1
+							}
+						],
+						"outbound_rules": [
+							{
+								"protocol": "tcp",
+								"ports": "443",
+								"action": "allow",
+								"destinations": {
+									"addresses": [
+										"0.0.0.0/0",
+										"::/0"
+									]
+								}
+							}
+						],
+						"droplet_ids": [],
+						"tags": []
+					}
+				}
+			}
+		},
+		{
+			"description": "firewalls hold thing as it is deleted elsewhere: read thing",
+			"request": {
+				"method": "GET",
+				"path": "/v2/firewalls/bb4b2611-3d72-467b-8602-280330ecd65c",
+				"headers": {
+					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"firewall": {
+						"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
+						"name": "thing",
+						"status": "succeeded",
+						"created_at": "2017-05-23T21:24:00Z",
+						"pending_changes": [],
+						"inbound_rules": [],
+						"outbound_rules": [
+							{
+								"protocol": "tcp",
+								"ports": "443",
+								"action": "allow",
+								"destinations": {
+									"addresses": [
+										"0.0.0.0/0",
+										"::/0"
+									]
+								}
+							}
+						],
+						"droplet_ids": [],
+						"tags": [
+							"hobo-server:api"
+						]
 					}
 				}
 			}
@@ -8738,36 +8771,7 @@
 			}
 		},
 		{
-			"description": "vpcs absent: read the net-1 vpc after creation",
-			"request": {
-				"method": "GET",
-				"path": "/v2/vpcs/5a4981aa-9653-4bd1-bef5-d6bff52042e4",
-				"headers": {
-					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
-					"accept": "application/json"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"vpc": {
-						"id": "5a4981aa-9653-4bd1-bef5-d6bff52042e4",
-						"urn": "do:vpc:5a4981aa-9653-4bd1-bef5-d6bff52042e4",
-						"name": "net-1",
-						"region": "nyc3",
-						"ip_range": "10.10.10.0/24",
-						"description": "",
-						"default": false,
-						"created_at": "2020-03-13T19:20:47.442049222Z"
-					}
-				}
-			}
-		},
-		{
-			"description": "vpcs hold net-1: delete the net-1 vpc",
+			"description": "network net-1 is empty: delete the network",
 			"request": {
 				"method": "DELETE",
 				"path": "/v2/vpcs/5a4981aa-9653-4bd1-bef5-d6bff52042e4",
@@ -8781,51 +8785,7 @@
 			}
 		},
 		{
-			"description": "firewalls absent: read the fw-1 firewall after creation",
-			"request": {
-				"method": "GET",
-				"path": "/v2/firewalls/bb4b2611-3d72-467b-8602-280330ecd65c",
-				"headers": {
-					"authorization": "Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef",
-					"accept": "application/json"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
-				"body": {
-					"firewall": {
-						"id": "bb4b2611-3d72-467b-8602-280330ecd65c",
-						"name": "fw-1",
-						"status": "succeeded",
-						"created_at": "2017-05-23T21:24:00Z",
-						"pending_changes": [],
-						"inbound_rules": [],
-						"outbound_rules": [
-							{
-								"protocol": "tcp",
-								"ports": "443",
-								"action": "allow",
-								"destinations": {
-									"addresses": [
-										"::/0",
-										"0.0.0.0/0"
-									]
-								}
-							}
-						],
-						"droplet_ids": [],
-						"tags": [
-							"hobo-server:api"
-						]
-					}
-				}
-			}
-		},
-		{
-			"description": "firewalls hold fw-1: delete the fw-1 firewall",
+			"description": "firewall fw-1 exists: delete the firewall",
 			"request": {
 				"method": "DELETE",
 				"path": "/v2/firewalls/bb4b2611-3d72-467b-8602-280330ecd65c",

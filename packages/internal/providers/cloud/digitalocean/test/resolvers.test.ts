@@ -1126,8 +1126,8 @@ describe("droplets", () => {
 			id: 1,
 			name: "edge-1",
 			status: "active",
-			tags: [`hobo-owner:${OWNER}`],
 			image: observed,
+			tags: [`hobo-owner:${OWNER}`],
 		};
 		const outcome = checked(
 			await resolverFor(DIGITALOCEAN_DROPLET_PRODUCT_ID).reconcile(
