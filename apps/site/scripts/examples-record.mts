@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -19,6 +19,7 @@ import {
 } from "@hobo/example-try-site/app-run.ts";
 import { repoPath } from "@hobo/repo-root";
 import { type Browser, chromium, type Page } from "playwright";
+import { saveAppRun } from "./save-app-run.mts";
 import { serve } from "./serve-dist.mts";
 
 const TARGET = "browser";
@@ -332,7 +333,6 @@ async function record(
 				console.error(`${app.id}: ${step} failed. ${message}`),
 		},
 	);
-	const text = formatAppRun(run);
 	const verdicts = Object.entries(run.steps)
 		.map(([step, { verdict }]) => `${step} ${verdict}`)
 		.join(", ");
@@ -341,13 +341,10 @@ async function record(
 		({ verdict }) => verdict === "failed",
 	);
 	const complete = failed || run.artifacts.length > 0;
-	if (values.rehearse) console.log(text);
-	else if (complete) {
-		const file = repoPath(runFile(app.id, TARGET));
-		await mkdir(path.dirname(file), { recursive: true });
-		await writeFile(file, text);
-	} else
-		console.error(`${app.id}: not saved, because it names no tested files.`);
+	if (values.rehearse) console.log(formatAppRun(run));
+	else if (complete)
+		console.log(`Saved ${await saveAppRun(import.meta.dirname, app.id, run)}`);
+	else console.error(`${app.id}: not saved, because it names no tested files.`);
 	return complete && !failed;
 }
 
