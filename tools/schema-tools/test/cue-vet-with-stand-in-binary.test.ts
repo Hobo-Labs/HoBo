@@ -20,6 +20,7 @@ import {
 	vetCueConstraints,
 	withTempDirectory,
 } from "../src/cue.js";
+import type { DataModelPackage } from "../src/types.js";
 
 const dirs: string[] = [];
 const originalPath = process.env.PATH;
@@ -80,14 +81,14 @@ function dataModelPackage(fixtures: {
 		mkdirSync(dir, { recursive: true });
 		for (const name of names) writeFileSync(join(dir, name), "{}\n");
 	}
-	return {
-		root,
-		pkg: {
-			name: "orders",
-			dataModelsDir,
-			cueSchemas: [schema],
-		} as never,
+	const pkg: DataModelPackage = {
+		name: "orders",
+		packageDir: root,
+		dataModelsDir,
+		generatedDir: join(root, "src", "_generated"),
+		cueSchemas: [schema],
 	};
+	return { root, pkg };
 }
 
 describe("finding the CUE binary", () => {
