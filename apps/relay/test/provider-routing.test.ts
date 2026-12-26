@@ -1,3 +1,4 @@
+import type { RunnerAccessObservation } from "@hobo/ci-core";
 import {
 	PROVIDER_SETTINGS_PATH,
 	ROUTE_PATH,
@@ -65,6 +66,18 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 	}) =>
 		openStatelessRelay({
 			providerSettings,
+			machineDocument: JSON.stringify({
+				workflows: {
+					".github/workflows/ci.yml": {
+						jobs: {
+							build: {
+								machine: { vcpus: 2, memoryGb: 7, arch: "x64", os: "linux" },
+							},
+							heavy: { machine: { vcpus: 8 } },
+						},
+					},
+				},
+			}),
 			routeIdentity: identity,
 			providerRun: {
 				actor: { login: "author" },
@@ -105,6 +118,7 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 		additionalLabels?: string[];
 		boatUsers?: string[];
 		lizardPersonal?: boolean;
+		repositoryAccess?: RunnerAccessObservation[] | undefined;
 	};
 	const configure = (
 		key: (typeof RUNNER_INTEGRATION_PROVIDERS)[number],
@@ -114,7 +128,104 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 		save({ integration: { ...buildRunnerIntegration(key), enabled }, routing });
 	expect((await route(h.relay, "", "invalid")).status).toBe(401);
 	expect((await route(h.relay)).status).toBe(409);
-	expect((await configure("jog", policy)).status).toBe(400);
+	expect((await configure("jog", policy)).status).toBe(200);
+	expect((await route(h.relay, "provider=jog")).status).toBe(409);
+	const access = (
+		personal: boolean,
+		isPublic: boolean,
+	): RunnerAccessObservation => ({
+		provider: "jog",
+		label: "jog",
+		repository: REPOSITORY,
+		visibility: isPublic ? "public" : "private",
+		ownerType: personal ? "user" : "organization",
+		installed: true,
+		enabled: true,
+		repositorySelected: true,
+		creditsAvailable: true,
+		observedAt: h.clock.now(),
+		sizeAvailable: true,
+		previouslyPublic: false,
+		waitlisted: false,
+		runnerGroup: personal
+			? undefined
+			: { repositories: "all", workflows: "all", allowPublic: true },
+		run: {
+			runId: String(RUN_ID),
+			attempt: 1,
+			event: "push",
+			actor: "admin",
+			triggeringActor: "write",
+		},
+	});
+	const user = await open({ repository: repository(true, true) });
+	const org = await open({ repository: repository(false, true) });
+	const admit = async (row: RunnerAccessObservation) =>
+		configure("jog", { ...policy, repositoryAccess: [row] });
+	const personalJob = "provider=jog&job=build";
+	expect(
+		(await admit({ ...access(true, true), repository: "other/repo" })).status,
+	).toBe(403);
+	const invalidRows: Partial<RunnerAccessObservation>[] = [
+		{ creditsAvailable: false },
+		{ installed: false },
+		{ enabled: false },
+		{ sizeAvailable: false },
+		{ publicAllowed: false },
+		{
+			run: {
+				runId: String(RUN_ID),
+				event: "push",
+				actor: "admin",
+				triggeringActor: "admin",
+				attempt: 2,
+			},
+		},
+		{
+			run: {
+				runId: String(RUN_ID),
+				event: "push",
+				actor: "read",
+				triggeringActor: "admin",
+				attempt: 1,
+			},
+		},
+		{ observedAt: new Date(h.clock.nowMs() - 901000).toISOString() },
+	];
+	for (const invalid of invalidRows) {
+		expect((await admit({ ...access(true, true), ...invalid })).status).toBe(
+			200,
+		);
+		expect((await route(user.relay, personalJob)).status).toBe(409);
+	}
+	expect((await admit(access(true, true))).status).toBe(200);
+	expect(await (await route(user.relay, personalJob)).json()).toMatchObject({
+		provider: "jog",
+		runner: "jog",
+	});
+	expect((await route(user.relay, "provider=jog&job=heavy")).status).toBe(409);
+	expect((await route(user.relay, "provider=jog&job=typo")).status).toBe(409);
+	expect((await route(user.relay, `${personalJob}&job=heavy`)).status).toBe(
+		400,
+	);
+	expect((await route(org.relay, personalJob)).status).toBe(409);
+	expect(
+		(
+			await admit({
+				...access(false, true),
+				runnerGroup: {
+					repositories: "all",
+					workflows: "all",
+					allowPublic: false,
+				},
+			})
+		).status,
+	).toBe(200);
+	expect((await route(org.relay, personalJob)).status).toBe(409);
+	expect((await admit(access(false, true))).status).toBe(200);
+	expect((await route(org.relay, personalJob)).status).toBe(200);
+	org.clock.advance(901000);
+	expect((await route(org.relay, personalJob)).status).toBe(409);
 	expect(
 		(await configure("namespace", { ...policy, repositoryIds: [102] })).status,
 	).toBe(403);
@@ -126,7 +237,7 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 			})
 		).status,
 	).toBe(400);
-	const privateOnly = ["berrybox", "jog", "heaven"];
+	const privateOnly = ["berrybox", "heaven"];
 	const orgOnly = [
 		"blacksmith",
 		"depot",
@@ -146,6 +257,10 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 					...policy,
 					publicRepositories: !privateOnly.includes(key),
 					priority: key === "jog" ? 1 : key === "depot" ? 2 : 100,
+					repositoryAccess:
+						key === "jog"
+							? [access(false, false), access(true, false), access(false, true)]
+							: undefined,
 				})
 			).status,
 			key,
@@ -184,7 +299,7 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 		provider: "jog",
 	});
 	expect(await (await route(pub.relay)).json()).toMatchObject({
-		provider: "depot",
+		provider: "jog",
 	});
 	expect((await route(h.relay, "provider=flamewill")).status).toBe(409);
 	expect(

@@ -9,7 +9,10 @@ import fc from "fast-check";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import { planTurboCi, runTurboCi } from "../src/turbo-ci.js";
-import { isolateTurboEnv } from "./isolated-turbo-env.js";
+import {
+	fixturePackageManager,
+	isolateTurboEnv,
+} from "./isolated-turbo-env.js";
 
 isolateTurboEnv();
 const turboPath = createRequire(import.meta.url).resolve("turbo/bin/turbo");
@@ -61,11 +64,11 @@ async function fixture() {
 	await json(cwd, "package.json", {
 		name: "fixture",
 		private: true,
-		packageManager: "pnpm@10.33.4",
+		packageManager: fixturePackageManager,
 	});
 	await writeFile(
 		join(cwd, "pnpm-workspace.yaml"),
-		"packages:\n  - packages/*\n",
+		"packages:\n  - packages/*\npmOnFail: ignore\n",
 	);
 	await writeFile(
 		join(cwd, "pnpm-lock.yaml"),

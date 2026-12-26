@@ -201,6 +201,7 @@ export async function openStatelessRelay(
 		failCache?: () => boolean;
 		failCommand?: (command: readonly (string | number)[]) => boolean;
 		routeIdentity?: import("@hobo/ci-gh-actions").RouteIdentity;
+		machineDocument?: string;
 		providerRun?: {
 			repository: object;
 			actor?: object;
@@ -292,6 +293,17 @@ export async function openStatelessRelay(
 		async request(_installationId, path, method = "GET", body) {
 			github.requests.push(`${method} ${path}`);
 			const base = `/repos/${REPOSITORY}/actions`;
+			if (
+				method === "GET" &&
+				path ===
+					`/repos/${REPOSITORY}/contents/.hobo/ci.json?ref=${"a".repeat(40)}`
+			)
+				return options.machineDocument === undefined
+					? new Response(null, { status: 404 })
+					: Response.json({
+							encoding: "base64",
+							content: Buffer.from(options.machineDocument).toString("base64"),
+						});
 			if (options.providerRun && path === `/repos/${REPOSITORY}`)
 				return Response.json(options.providerRun.repository);
 			if (method === "GET" && path === `${base}/runs/${RUN_ID}`)
@@ -527,36 +539,39 @@ export async function openStatelessRelay(
 	const token = randomBytes(32).toString("base64url");
 	const entries = relayEntries(nowMs, token);
 	const lines: StatelessRelayLogLine[] = [];
-	const loader = createRelayRuntimeConfigLoader({
-		source: envRelayConfigSource({ ...entries, ...options.settings }),
-		now: () => nowMs,
-	});
-	const relay: StatelessRelay = await composeStatelessRelay({
-		env:
-			options.environment === "production"
-				? {
-						VERCEL_ENV: "production",
-						VALKEY_URL: "rediss://cache.example.test",
-					}
-				: { VERCEL_ENV: "development" },
-		config: loader,
-		configService: "env",
-		send,
-		cacheBackends: [backend],
-		routeIdentity: options.routeIdentity,
-		providerSettings: options.providerSettings,
-		github: transport,
-		identity: {
-			verify: async () => {
-				throw new Error("no OIDC in these tests");
+	const openReplica = (): Promise<StatelessRelay> => {
+		const loader = createRelayRuntimeConfigLoader({
+			source: envRelayConfigSource({ ...entries, ...options.settings }),
+			now: () => nowMs,
+		});
+		return composeStatelessRelay({
+			env:
+				options.environment === "production"
+					? {
+							VERCEL_ENV: "production",
+							VALKEY_URL: "rediss://cache.example.test",
+						}
+					: { VERCEL_ENV: "development" },
+			config: loader,
+			configService: "env",
+			send,
+			cacheBackends: [backend],
+			routeIdentity: options.routeIdentity,
+			providerSettings: options.providerSettings,
+			github: transport,
+			identity: {
+				verify: async () => {
+					throw new Error("no OIDC in these tests");
+				},
 			},
-		},
-		sandboxDrivers: { driver, proxyDriver },
-		fetch,
-		sleep: async (seconds) => clock.advance(seconds * 1000),
-		now: clock.now,
-		log: (line) => lines.push({ ...line }),
-	});
+			sandboxDrivers: { driver, proxyDriver },
+			fetch,
+			sleep: async (seconds) => clock.advance(seconds * 1000),
+			now: clock.now,
+			log: (line) => lines.push({ ...line }),
+		});
+	};
+	const relay = await openReplica();
 
 	let delivery = 0;
 	/** POST a signed `workflow_job` webhook, as GitHub would. */
@@ -632,6 +647,7 @@ export async function openStatelessRelay(
 
 	return {
 		relay,
+		openReplica,
 		clock,
 		cache,
 		entries,

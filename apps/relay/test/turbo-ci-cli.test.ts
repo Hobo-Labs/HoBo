@@ -13,7 +13,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
-import { isolateTurboEnv } from "./isolated-turbo-env.js";
+import {
+	fixturePackageManager,
+	isolateTurboEnv,
+} from "./isolated-turbo-env.js";
 
 const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
 	"@hobo/testing-contract-harness/ts-source-loader",
@@ -44,12 +47,12 @@ async function fixture(tagged: boolean) {
 		JSON.stringify({
 			name: "fixture",
 			private: true,
-			packageManager: "pnpm@10.33.4",
+			packageManager: fixturePackageManager,
 		}),
 	);
 	await writeFile(
 		join(cwd, "pnpm-workspace.yaml"),
-		"packages:\n  - packages/*\n",
+		"packages:\n  - packages/*\npmOnFail: ignore\n",
 	);
 	await writeFile(
 		join(cwd, "turbo.json"),
