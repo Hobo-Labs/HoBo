@@ -6,8 +6,10 @@ per skill), strict frontmatter parsing, and a conformance check every skill
 must pass. Distribution rides Registry listings the same way Resource Packs
 do — the manifest in
 [`data-models/agent_skills.proto`](./data-models/agent_skills.proto) is what
-a listing serves (boundary fixtured in
-[`contracts/pacts/agent-skills-manifest.pact.json`](./contracts/pacts/agent-skills-manifest.pact.json)).
+a listing serves. The boundary is recorded in
+[`contracts/pacts/agent-skills-manifest.pact.json`](./contracts/pacts/agent-skills-manifest.pact.json),
+and [`test/agent-skills-manifest.pact.test.ts`](./test/agent-skills-manifest.pact.test.ts)
+replays it through `loadSkillsManifest` over real files.
 
 - `parseSkillFrontmatter(markdown)` — parse, don't validate: the SKILL.md
   YAML frontmatter lowers onto parsed derived types (`SkillManifestEntry`)
