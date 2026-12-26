@@ -10,7 +10,7 @@ package WP5.
 
 | Export | What it does |
 |---|---|
-| `createPipelineController` | Implements the frozen `PipelineController` port: `apply`, `get`, `list`, `available`, `autoPromotionHolds`, `promoteByOrigin`, and `tick`. |
+| `createPipelineController` | Implements the frozen `PipelineController` port: `apply`, `get`, `list`, `available`, `candidates` (also the builds still soaking or exempted), `autoPromotionHolds`, `promoteByOrigin`, and `tick`. |
 | `validatePipeline`, `normalizePipeline` | The parse boundary for `PipelineRecord`: every problem, each with a remediation. |
 | `buildAvailability`, `quorumThreshold` | Pure availability and quorum. |
 | `pipelineKey`, `fanoutWithDefaults` | The idempotency key `pipeline:<p>:<node>:<build>`, and the fan-out record with `CD_DEFAULTS` filled in. |

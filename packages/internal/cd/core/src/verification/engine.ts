@@ -178,6 +178,7 @@ export function createVerificationEngine(
 		return toJson(VerificationSpecRecordSchema, input);
 	}
 	const running = new Map<VerificationId, VerificationState>();
+	const started = new Map<string, VerificationId[]>();
 	let cursor: EventPosition | undefined;
 	let discovery: Promise<void> = Promise.resolve();
 
@@ -211,7 +212,11 @@ export function createVerificationEngine(
 
 	async function scan(): Promise<void> {
 		const found: Array<
-			Readonly<{ id: VerificationId; position: EventPosition }>
+			Readonly<{
+				id: VerificationId;
+				subject: string;
+				position: EventPosition;
+			}>
 		> = [];
 		for await (const entry of readJournal(d.store, {
 			tenant: d.tenant,
@@ -222,14 +227,16 @@ export function createVerificationEngine(
 			if (isJsonObject(data) && isJsonString(data.verificationId))
 				found.push({
 					id: data.verificationId as VerificationId,
+					subject: `${data.campId}|${data.buildId}`,
 					position: entry.position,
 				});
 		}
-		for (const { id, position } of found) {
+		for (const { id, subject, position } of found) {
 			if (!running.has(id)) {
 				const state = await load(id);
 				if (state && !state.result) running.set(id, state);
 			}
+			started.set(subject, [id, ...(started.get(subject) ?? [])]);
 			cursor = position;
 		}
 	}
@@ -270,6 +277,19 @@ export function createVerificationEngine(
 			finishedAt: iso(atMs),
 			reasons: [...reasons],
 		});
+	}
+
+	function resultOf(state: VerificationState): VerificationResultRecord {
+		return (
+			state.result ??
+			create(VerificationResultRecordSchema, {
+				verificationId: state.id,
+				buildId: state.buildId,
+				campId: state.campId,
+				verdict: VerificationVerdict.UNSPECIFIED,
+				startedAt: iso(state.startedAtMs),
+			})
+		);
 	}
 
 	function completed(
@@ -667,15 +687,23 @@ export function createVerificationEngine(
 
 		async get(id) {
 			const state = await load(id);
-			if (!state) return undefined;
-			if (state.result) return state.result;
-			return create(VerificationResultRecordSchema, {
-				verificationId: state.id,
-				buildId: state.buildId,
-				campId: state.campId,
-				verdict: VerificationVerdict.UNSPECIFIED,
-				startedAt: iso(state.startedAtMs),
-			});
+			return state && resultOf(state);
+		},
+
+		async list({ campId, buildId, limit }) {
+			await discover();
+			const ids = started.get(`${campId}|${buildId}`) ?? [];
+			const states = await Promise.all(ids.slice(0, limit).map(load));
+			return states.flatMap((state) =>
+				state
+					? [
+							{
+								result: resultOf(state),
+								...(state.rerun && { rerun: state.rerun }),
+							},
+						]
+					: [],
+			);
 		},
 
 		async tick(ctx) {
