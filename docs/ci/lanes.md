@@ -706,7 +706,7 @@ changed file. Shared test infrastructure, `scripts/test/`, and an untraced
 `.github/` path select the whole suite. The static release contract tests
 (`RELEASE_CONTRACT_TESTS`) stay with that selection.
 
-The `scripts-tests` suite also runs the OptimizeXP harness and feature tests and the fleet deployment asset tests.
+The `scripts-tests` suite also type-checks the skill scripts and runs the OptimizeXP harness and feature tests and the fleet deployment asset tests.
 
 The scripts-test selection builds its file graph once for each repository snapshot, so asking it about
 several changes reads and parses each file once.
@@ -1002,7 +1002,8 @@ statements against its floor of 87% on 23 December 2026, and 87.25% with the oth
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
 `scripts/checks/unreached-commands.mts` says why it is local-only. It also refuses a test command, root or
 package, that selects no test (`scripts/checks/empty-test-commands.mts`), and a committed pact that no test
-replays (`scripts/checks/replayed-pacts.mts`).
+replays (`scripts/checks/replayed-pacts.mts`). It refuses tooling that no project type-checks and tooling tests
+that no change or schedule starts (`scripts/checks/unchecked-tooling.mts`).
 
 Other local verification commands include the following.
 

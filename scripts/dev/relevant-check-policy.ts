@@ -927,7 +927,10 @@ export function selectRelevantChecks(
 	if (
 		rootTestsChanged ||
 		touched(["tools/cue-ts", "tools/oxlint", "oxlint.config.ts"]) ||
-		touchedAny([/^vitest[^/]*\.config\.ts$/u])
+		touchedAny([
+			/^(?:tools\/[^/]+\/)?vitest[^/]*\.config\.ts$/u,
+			/^(?:\.github|\.optimizexp|deploy)\/.+\.m?ts$/u,
+		])
 	) {
 		const batchRoot =
 			options.promotion &&
@@ -947,7 +950,7 @@ export function selectRelevantChecks(
 						turboConcurrencyArg(),
 					],
 			reason:
-				"root scripts, tests and lint rules must stay type-clean after building workspace dependencies",
+				"root scripts, tests, lint rules and tooling must stay type-clean after building workspace dependencies",
 		});
 	}
 
