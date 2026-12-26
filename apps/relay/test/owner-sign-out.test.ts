@@ -8,6 +8,7 @@ import {
 } from "@hobo/ci-gh-actions";
 import { RELAY_TTL, relayCacheKeys } from "@hobo/ci-gh-actions/relay-cache";
 import { acquireEphemeralLock } from "@hobo/core";
+import { RevocationUnconfirmedError } from "@hobo/core/revocation";
 import {
 	createMemoryRedisExecutor,
 	createRedisEphemeralState,
@@ -141,6 +142,27 @@ describe("the relay's sign-out-everywhere port", () => {
 		expect(await free.signOut(ACCOUNT, WRITER)).toBe(1_000_001);
 	});
 
+	it("forgets a possibly raised cutoff even when the write or cleanup fails", async () => {
+		const key = "HOBO_CI_CONTROL_TOKENS_JSON";
+		for (const failure of [
+			Object.assign(new RelaySetupWriteError("store-unavailable"), {
+				uncertainEntry: key,
+			}),
+			new RelaySetupWriteError("store-unavailable", { written: [key] }),
+			new RevocationUnconfirmedError("writer token revoke failed"),
+		]) {
+			const h = stand({
+				write: async () => {
+					throw failure;
+				},
+			});
+			expect(await refusal(h.signOut(ACCOUNT, WRITER))).toBe(
+				"store_unavailable",
+			);
+			expect(h.invalidated()).toBe(1);
+		}
+	});
+
 	it("maps a refused writer, an entry HoBo did not make and an unreachable store to their refusals", async () => {
 		const refused = stand({
 			write: async () => {
@@ -159,6 +181,7 @@ describe("the relay's sign-out-everywhere port", () => {
 		expect(await refusal(foreign.signOut(ACCOUNT, WRITER))).toBe(
 			"ownership_unproven",
 		);
+		expect(foreign.invalidated()).toBe(0);
 		const down = stand({
 			write: async () => {
 				throw new RelaySetupWriteError("store-unavailable");
@@ -167,6 +190,7 @@ describe("the relay's sign-out-everywhere port", () => {
 		expect(await refusal(down.signOut(ACCOUNT, WRITER))).toBe(
 			"store_unavailable",
 		);
+		expect(down.invalidated()).toBe(0);
 		const unreadable = stand({
 			read: async () => {
 				throw new Error("config service down");
