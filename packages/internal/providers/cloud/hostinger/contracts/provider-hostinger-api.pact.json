@@ -1288,6 +1288,31 @@
 					}
 				}
 			}
+		},
+		{
+			"description": "deleting the website by domain is accepted",
+			"providerStates": [
+				{
+					"name": "website created"
+				}
+			],
+			"request": {
+				"method": "DELETE",
+				"path": "/api/hosting/v1/websites/example.com",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "Request accepted"
+				}
+			}
 		}
 	],
 	"metadata": {

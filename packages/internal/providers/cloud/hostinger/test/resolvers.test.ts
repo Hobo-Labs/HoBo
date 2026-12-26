@@ -267,6 +267,9 @@ const VPS_REQUEST = {
 	desired: { template: "ubuntu-24-04" },
 } as const;
 
+const RECORDED_VPS = { ...VPS_REQUEST, physicalId: "12345" } as const;
+const RECORDED_VPS_999 = { ...VPS_REQUEST, physicalId: "999" } as const;
+
 const ZONE_RECORDS = [
 	{ name: "@", type: "A", ttl: 300, records: [{ content: "203.0.113.9" }] },
 ];
@@ -278,7 +281,17 @@ const ZONE_REQUEST = {
 	desired: { records: ZONE_RECORDS },
 } as const;
 
-// ---------------------------------------------------------------------------
+const RECORDED_ZONE = { ...ZONE_REQUEST, physicalId: "example.com" } as const;
+
+function recorded(
+	unpinned: ResolveRequest,
+	physicalId: string,
+): ResolveRequest {
+	return parseResolveRequest({
+		...unpinned,
+		ref: { ...unpinned.ref, physicalId },
+	});
+}
 
 // ---------------------------------------------------------------------------
 // Websites and databases
@@ -359,7 +372,10 @@ describe("the website resolvers fill a plan without buying one", () => {
 		});
 		const outcome = parseResolveOutcome(
 			await resolverFor(HOSTINGER_WEB_HOSTING_PRODUCT_ID).reconcile(
-				websiteRequest(HOSTINGER_WEB_HOSTING_PRODUCT_ID),
+				recorded(
+					websiteRequest(HOSTINGER_WEB_HOSTING_PRODUCT_ID),
+					"example.com",
+				),
 				fake.transport,
 			),
 		);
@@ -386,12 +402,15 @@ describe("the website resolvers fill a plan without buying one", () => {
 		);
 		const second = parseResolveOutcome(
 			await resolver.reconcile(
-				websiteRequest(HOSTINGER_WEB_HOSTING_PRODUCT_ID),
+				recorded(
+					websiteRequest(HOSTINGER_WEB_HOSTING_PRODUCT_ID),
+					first.physicalId,
+				),
 				fake.transport,
 			),
 		);
 		expect(first.action).toBe("create");
-		expect(second.action).toBe("adopt");
+		expect(second.action).toBe("noop");
 		expect(fake.calls.filter((call) => call.method === "POST")).toHaveLength(1);
 	});
 
@@ -535,10 +554,13 @@ describe("the MySQL resolver converges a database inside a hosting account", () 
 		const resolver = resolverFor(HOSTINGER_MYSQL_PRODUCT_ID);
 		const first = await resolver.reconcile(databaseRequest(), fake.transport);
 		const second = parseResolveOutcome(
-			await resolver.reconcile(databaseRequest(), fake.transport),
+			await resolver.reconcile(
+				recorded(databaseRequest(), first.physicalId),
+				fake.transport,
+			),
 		);
 		expect(first.action).toBe("create");
-		expect(second.action).toBe("adopt");
+		expect(second.action).toBe("noop");
 		expect(fake.calls.filter((call) => call.method === "POST")).toHaveLength(1);
 	});
 
@@ -621,8 +643,14 @@ describe("the MySQL resolver converges a database inside a hosting account", () 
 	it("deletes a database it created, and reads back absent afterwards", async () => {
 		const fake = databaseWorld();
 		const resolver = resolverFor(HOSTINGER_MYSQL_PRODUCT_ID);
-		await resolver.reconcile(databaseRequest(), fake.transport);
-		await resolver.delete(databaseRequest(), fake.transport);
+		const { physicalId } = await resolver.reconcile(
+			databaseRequest(),
+			fake.transport,
+		);
+		await resolver.delete(
+			recorded(databaseRequest(), physicalId),
+			fake.transport,
+		);
 		expect(
 			await resolver.read(databaseRequest(), fake.transport),
 		).toBeUndefined();
@@ -818,7 +846,7 @@ describe("allocation is a purchase, and this package will not make it", () => {
 		const fake = pactFake(["vps api-1 running"]);
 		const message = await messageOf(() =>
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID).delete(
-				request(VPS_REQUEST),
+				request(RECORDED_VPS),
 				fake.transport,
 			),
 		);
@@ -837,22 +865,35 @@ describe("allocation is a purchase, and this package will not make it", () => {
 	});
 });
 
-describe("VPS adopt-and-converge", () => {
-	it("adopts a machine you already own without mutating it", async () => {
+describe("VPS convergence", () => {
+	it("settles on the recorded machine without mutating it", async () => {
 		const fake = pactFake(["vps api-1 running"]);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
-				request(VPS_REQUEST),
+				request(RECORDED_VPS),
 				fake.transport,
 			),
 		);
-		expect(outcome.action).toBe("adopt");
+		expect(outcome.action).toBe("noop");
 		expect(outcome.physicalId).toBe("12345");
 		expect(outcome.outputs.ipv4).toBe("203.0.113.9");
 		expect(fake.mutating()).toHaveLength(0);
 	});
 
-	it("matches the adopt-twice interaction the pact records", async () => {
+	it("refuses a machine it knows only by hostname", async () => {
+		const fake = pactFake(["vps api-1 running"]);
+		expect(
+			await codeOf(() =>
+				resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
+					request(VPS_REQUEST),
+					fake.transport,
+				),
+			),
+		).toBe("RESOLVER_OWNERSHIP_UNPROVEN");
+		expect(fake.mutating()).toHaveLength(0);
+	});
+
+	it("matches the settle-twice interaction the pact records", async () => {
 		const interactions = pact.interactions;
 		if (!isJsonArray(interactions)) {
 			throw new Error("the pact file is malformed");
@@ -861,16 +902,17 @@ describe("VPS adopt-and-converge", () => {
 			(entry) =>
 				isJsonObject(entry) &&
 				entry.description ===
-					"adopt an already-purchased VPS by hostname, twice, without mutating it",
+					"settle on an already-purchased VPS by its recorded id, twice, without mutating it",
 		);
 		if (!isJsonObject(interaction) || !isJsonObject(interaction.request)) {
-			throw new Error("the pact is missing the adopt-twice interaction");
+			throw new Error("the pact is missing the settle-twice interaction");
 		}
 		const body = isJsonObject(interaction.request.body)
 			? interaction.request.body
 			: {};
 		const productId = isJsonString(body.productId) ? body.productId : "";
 		const logicalId = isJsonString(body.logicalId) ? body.logicalId : "";
+		const physicalId = isJsonString(body.physicalId) ? body.physicalId : "";
 		const desired = isJsonObject(body.desired) ? body.desired : {};
 		const fake = pactFake(["vps api-1 running"]);
 		const resolver = resolverFor(productId);
@@ -880,6 +922,7 @@ describe("VPS adopt-and-converge", () => {
 					slot: "web",
 					productId,
 					logicalId,
+					physicalId,
 					desired,
 				}),
 				fake.transport,
@@ -918,7 +961,7 @@ describe("VPS adopt-and-converge", () => {
 		const outcome = checked(
 			await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				request({
-					...VPS_REQUEST,
+					...RECORDED_VPS_999,
 					desired: {
 						template: "ubuntu-24-04",
 						virtualMachineId: "999",
@@ -965,7 +1008,7 @@ describe("VPS adopt-and-converge", () => {
 		const code = await codeOf(() =>
 			resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				request({
-					...VPS_REQUEST,
+					...RECORDED_VPS_999,
 					desired: { virtualMachineId: "999" },
 				}),
 				fake.transport,
@@ -975,7 +1018,7 @@ describe("VPS adopt-and-converge", () => {
 		expect(fake.mutating()).toHaveLength(0);
 	});
 
-	it("renames a provisioned machine adopted by id, and leaves its OS alone", async () => {
+	it("renames the recorded provisioned machine, and leaves its OS alone", async () => {
 		const fake = pactFake(
 			["vps 999 provisioned as old-name", "vps 999 renamed"],
 			RENAME_LIFECYCLE,
@@ -983,7 +1026,7 @@ describe("VPS adopt-and-converge", () => {
 		const outcome = checked(
 			await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
 				request({
-					...VPS_REQUEST,
+					...RECORDED_VPS_999,
 					desired: { template: "ubuntu-24-04", virtualMachineId: "999" },
 				}),
 				fake.transport,
@@ -995,15 +1038,36 @@ describe("VPS adopt-and-converge", () => {
 		expect(outcome.diagnostics.join(" ")).toContain("wipes the disk");
 	});
 
+	it.each([
+		["never provisioned", "vps 999 unprovisioned"],
+		["running under another name", "vps 999 provisioned as old-name"],
+	])(
+		"does not set up or rename a machine %s that only desired names",
+		async (_case, state) => {
+			const fake = pactFake([state]);
+			const code = await codeOf(() =>
+				resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
+					request({
+						...VPS_REQUEST,
+						desired: { virtualMachineId: "999", publicKeyId: 7 },
+					}),
+					fake.transport,
+				),
+			);
+			expect(code).toBe("RESOLVER_OWNERSHIP_UNPROVEN");
+			expect(fake.mutating()).toHaveLength(0);
+		},
+	);
+
 	it("reports a template drift rather than recreating the machine", async () => {
 		const fake = pactFake(["vps api-1 running"]);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
-				request({ ...VPS_REQUEST, desired: { template: "debian-12" } }),
+				request({ ...RECORDED_VPS, desired: { template: "debian-12" } }),
 				fake.transport,
 			),
 		);
-		expect(outcome.action).toBe("adopt");
+		expect(outcome.action).toBe("noop");
 		expect(outcome.diagnostics.join(" ")).toContain("wipes the disk");
 		expect(fake.mutating()).toHaveLength(0);
 	});
@@ -1052,11 +1116,11 @@ describe("DNS zones converge", () => {
 		const fake = pactFake(["dns current"]);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).reconcile(
-				request(ZONE_REQUEST),
+				request(RECORDED_ZONE),
 				fake.transport,
 			),
 		);
-		expect(outcome.action).toBe("adopt");
+		expect(outcome.action).toBe("noop");
 		expect(outcome.outputs.recordTypes).toEqual(["A"]);
 		expect(fake.mutating()).toHaveLength(0);
 	});
@@ -1069,7 +1133,7 @@ describe("DNS zones converge", () => {
 		const fake = pactFake(["dns stale", "dns replaced"], ZONE_LIFECYCLE);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).reconcile(
-				request(ZONE_REQUEST),
+				request(RECORDED_ZONE),
 				fake.transport,
 			),
 		);
@@ -1110,21 +1174,29 @@ describe("DNS zones converge", () => {
 		expect(fake.mutating()).toHaveLength(0);
 	});
 
-	it("resets the zone on remove and treats an absent domain as success", async () => {
-		const fake = pactFake(["dns held"]);
+	it.each([
+		["is reset", "dns held"],
+		["left the account after the read", "dns not held"],
+	])("removes a recorded zone that %s", async (_case, state) => {
+		const fake = pactFake(["dns current", state]);
+		await expect(
+			resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).delete(
+				request(RECORDED_ZONE),
+				fake.transport,
+			),
+		).resolves.toBeUndefined();
+		expect(fake.mutating()).toHaveLength(1);
+	});
+
+	it("treats an absent domain as already removed", async () => {
+		const fake = fakeTransport(notFound);
 		await expect(
 			resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).delete(
 				request(ZONE_REQUEST),
 				fake.transport,
 			),
 		).resolves.toBeUndefined();
-		const absent = pactFake(["dns not held"]);
-		await expect(
-			resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).delete(
-				request(ZONE_REQUEST),
-				absent.transport,
-			),
-		).resolves.toBeUndefined();
+		expect(fake.mutating()).toHaveLength(0);
 	});
 });
 
@@ -1133,7 +1205,7 @@ describe("credentials are locators and never leak", () => {
 		const fake = pactFake(["vps api-1 running"]);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
-				request(VPS_REQUEST),
+				request(RECORDED_VPS),
 				fake.transport,
 			),
 		);
@@ -1222,7 +1294,7 @@ describe("the transport guard bounds where a token can be sent", () => {
 	it("keeps every real call on an allowlisted namespace", async () => {
 		const fake = pactFake(["vps api-1 running"]);
 		await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
-			request(VPS_REQUEST),
+			request(RECORDED_VPS),
 			fake.transport,
 		);
 		for (const call of fake.calls) {
