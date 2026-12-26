@@ -4,6 +4,11 @@ import type { ConsoleSession } from "../console-session.js";
 import { memberPages } from "./members.js";
 import { ownOrganizationPages } from "./organizations.js";
 
+export {
+	type DeploymentPagesOptions,
+	deploymentPages,
+} from "./deployments.js";
+
 export const organizationPages = (
 	open: (session: ConsoleSession) => Organizations,
 ): readonly ConsolePage[] => [

@@ -480,3 +480,39 @@ const pages = organizationPages((member) =>
 The pages also cover members, at `/console/organizations/:organization/members`. An owner changes roles, removes members and creates invitation codes. HoBo contacts nobody: the code is shown once, and the owner gives it to one person, who enters it at `/console/organizations/join`. That person must already have a place in the tenant through `signIn.directory`, because an invitation gives access to an organization and never to the console itself. Removing a member asks for confirmation, and the only owner has neither control. Every change applies to the member's next request and is recorded in the organization journal, as described in [`@hobo/control-plane`](../../core/control-plane/README.md#organizations-and-workspaces).
 
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
+
+### Deployment pages
+
+`deploymentPages({ open, history })` from `@hobo/ui-control-api/console-pages` returns the pages that show a tenant's deployments. `open(session)` returns the same organizations as above. `history(project)` reads the recorded events of one deployment, oldest first:
+
+```ts
+import { deploymentStreamId } from "@hobo/control-plane";
+import { deploymentPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = deploymentPages({
+	open,
+	history: (project) => store.read(deploymentStreamId(project)),
+});
+```
+
+- `/console/deployments` lists each project in the person's organizations with its status and the time of its last recorded change.
+- `/console/deployments/:project` shows the status, the topology and how the recorded resources compare with the plan. The values come from `deploymentViewProjection`, `topologyViewProjection` and `computeDrift` in `@hobo/control-plane`.
+
+A person sees a deployment only when its project is in one of their organizations and every event in its record belongs to their tenant. Any other project gets the "not found" answer.
+
+The pages mark evidence that a reader should not rely on:
+
+| Mark | Meaning |
+| --- | --- |
+| Missing | No deployment is recorded for the project, or nothing is recorded for a planned resource. |
+| Stale | Work was unfinished when the last change was recorded, over 30 minutes ago. |
+| Failed | A resource failed. The page shows the recorded reason. |
+| (planned) | The newest plan places a resource there, but nothing is recorded as provisioned there. |
+| Outcome unknown | HoBo could not confirm whether a provider change took effect. |
+| Unavailable | The record could not be read. The optional `report` callback receives the error. |
+
+The pages show what HoBo recorded. They do not measure live health.
+
+### Topology list
+
+`stageList` and `stageCss` from `@hobo/ui-control-api/stages` draw a graph as an ordered list. Each stage links to the stages it depends on and has a table of its placements. `stageList` returns `undefined` when two stages have the same name. The styles read `--ink`, `--paper`, `--mute` and `--spark` from the page.
