@@ -7,9 +7,10 @@
  * and `sponsorExposureMinorUnits` is greater than zero, which is what makes a
  * trust policy with `allowSponsor: false` or a zero sponsor budget reject them.
  */
-import type {
-	ProfileImplementation,
-	SelectionCandidate,
+import {
+	type ProfileImplementation,
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
 import {
@@ -48,9 +49,7 @@ export const VERCEL_CLAIM_STRATEGY_REF =
 	VERCEL_SPONSORED_PROJECT_TRANSFER_DEFINITION_ID;
 
 /** Date a human read the official sources listed in the README. */
-export const VERCEL_EVIDENCE_CHECKED_AT = "2026-08-08";
-
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+export const VERCEL_EVIDENCE_CHECKED_AT = "2026-12-25";
 
 /**
  * Sponsor exposure per sponsored deployment, in minor currency units.
@@ -169,7 +168,7 @@ function baseSemantics(
 		providerClass: "established",
 		evidenceExpiresAtMs:
 			overrides.evidenceExpiresAtMs ??
-			Date.parse(VERCEL_EVIDENCE_CHECKED_AT) + NINETY_DAYS_MS,
+			providerEvidenceExpiresAtMs(VERCEL_EVIDENCE_CHECKED_AT),
 		evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
 		// The sponsoring token keeps working after the transfer until it is
 		// revoked, so authority is removable rather than absent by default.
@@ -358,7 +357,7 @@ export function createVercelStaticDeployDefinition(
 			providerClass: "established",
 			evidenceExpiresAtMs:
 				overrides.evidenceExpiresAtMs ??
-				Date.parse(VERCEL_EVIDENCE_CHECKED_AT) + NINETY_DAYS_MS,
+				providerEvidenceExpiresAtMs(VERCEL_EVIDENCE_CHECKED_AT),
 			evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
 			creatorAuthorityAfterClaim: "absent",
 			claimAtomicity: "single-resource",

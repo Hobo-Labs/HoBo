@@ -8,13 +8,14 @@ import {
 import { sha256Digest } from "../../src/artifacts/digest.js";
 import { releaseId } from "../../src/builds/release.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
-import type { CdContext } from "../../src/ports.js";
+import type { CdContext, Digest } from "../../src/ports.js";
 import {
 	createPlanGeneration,
 	inspectReleasePlan,
 	type ReleasePlanInput,
 } from "../../src/promotion/release-plan.js";
 import { createReleaseOperations } from "../../src/reconcile/release-operations.js";
+import { releaseRolloutStream } from "../../src/rollout/release-controller.js";
 import {
 	createCdControlApi,
 	type ReleaseReadAccess,
@@ -26,19 +27,38 @@ import { setupApi } from "./harness.js";
 const hash = (s: string) => sha256Digest(new TextEncoder().encode(s));
 export const app = "shop";
 const tenant = "t1";
-const proof = hash("evidence");
+export const proof = hash("evidence");
 const asset = hash("asset");
 
 type ReaderFixture = {
 	through?: EventPosition | undefined;
 	healthy?: boolean;
+	unhealthy?: boolean;
 	wrongRevision?: boolean;
 	principal: string;
 	tenant: string;
 	apps: string[];
 	allowed: boolean;
+	pendingApprovals?: number;
+	reasons?: string[];
+	closedWindow?: { planId: Digest; stepIds: string[] };
 };
+type Rollout = Readonly<{
+	version?: string;
+	content?: string;
+	generation?: number;
+	operation?: "assign" | "deploy" | "publish" | "shift" | "restore";
+	member?: "static" | "lambda" | "ios";
+	percent?: number;
+	resourceId?: string;
+	requestDigest?: Digest;
+}>;
 
+const PLATFORMS = {
+	static: { os: "portable", arch: "universal", entry: "index.html" },
+	lambda: { os: "linux", arch: "x64", entry: "index.handler" },
+	ios: { os: "ios", arch: "arm64", entry: "Shop.ipa" },
+} as const;
 export function releaseWorld() {
 	const env = setupApi();
 	const clock = createClock();
@@ -83,12 +103,18 @@ export function releaseWorld() {
 					observedAt: clock.now(),
 					exposure: { unit: "assignments", numerator: 1, denominator: 1 },
 				},
-				pendingApprovals: 1,
+				pendingApprovals: accessState.pendingApprovals ?? 1,
 				nextActions: ["approve", "execute", "retry", "resolve-uncertain"],
-				reasons: ["APPROVAL_REQUIRED", "private-operator"],
+				...(accessState.closedWindow && {
+					closedWindow: accessState.closedWindow,
+				}),
+				reasons: accessState.reasons ?? [
+					"APPROVAL_REQUIRED",
+					"private-operator",
+				],
 				health: accessState.healthy
 					? {
-							state: "healthy",
+							state: accessState.unhealthy ? "unhealthy" : "healthy",
 							action: "advance",
 							reason: "HEALTHY",
 							verdict: 1,
@@ -128,7 +154,13 @@ export function releaseWorld() {
 		streamMaxMs: 30,
 		streamPollMs: 2,
 	});
-	async function add(version: string, application = app, providerOnly = false) {
+	async function add(
+		version: string,
+		application = app,
+		providerOnly = false,
+		content = "asset",
+		member: Rollout["member"] = "static",
+	) {
 		const release = create(ReleaseRecordSchema, {
 			v: 1,
 			app: application,
@@ -152,12 +184,10 @@ export function releaseWorld() {
 							},
 						}
 					: {
-							type: "static",
+							...PLATFORMS[member],
+							type: member,
 							key: "web",
-							os: "portable",
-							arch: "universal",
-							entry: "index.html",
-							subject: { case: "content", value: asset },
+							subject: { case: "content", value: hash(content) },
 						},
 			],
 		});
@@ -187,11 +217,24 @@ export function releaseWorld() {
 		);
 		return { release, id };
 	}
+	const releases = new Map<string, Awaited<ReturnType<typeof add>>>();
 	async function prepare(
 		provider = "host",
 		recovery: "restore" | "unavailable" = "restore",
+		{
+			version = "3.1.0",
+			content = "asset",
+			generation = 0,
+			operation = "deploy",
+			percent = 100,
+			resourceId = "main",
+			member = "static",
+		}: Rollout = {},
 	) {
-		const { release, id } = await add("3.1.0");
+		const known = releases.get(version);
+		const { release, id } =
+			known ?? (await add(version, app, false, content, member));
+		releases.set(version, { release, id });
 		const expiresAt = T0 + 60000;
 		const target = {
 			app,
@@ -200,25 +243,25 @@ export function releaseWorld() {
 			project: "front",
 			provider,
 			environment: "production",
-			resourceId: "main",
+			resourceId,
 		};
 		const action = {
-			type: "static",
-			os: "portable",
-			arch: "universal",
+			type: member,
+			os: PLATFORMS[member].os,
+			arch: PLATFORMS[member].arch,
 			subject: "content",
 			mediaType: "application/zip",
 			runtime: "browser",
 			approvalScope: "production",
 			recovery,
-			operation: "deploy",
+			operation,
 			assurance: "identical-bytes",
 			unit: "assignments",
-			percentages: [100],
+			percentages: [percent],
 		} as const;
 		const input: ReleasePlanInput = {
 			release,
-			generation: 0,
+			generation,
 			expiresAt,
 			currency: "USD",
 			ceilingMinor: 500,
@@ -232,7 +275,7 @@ export function releaseWorld() {
 					approvalScope: action.approvalScope,
 					recovery: action.recovery,
 					assurance: action.assurance,
-					exposure: { unit: action.unit, percent: 100 },
+					exposure: { unit: action.unit, percent },
 					stepId: "publish",
 					memberKey: "web",
 					predecessorId: "3.0.0",
@@ -263,8 +306,12 @@ export function releaseWorld() {
 		targetId = assignment.targetId;
 		return { plan, id, expiresAt, targetId, input };
 	}
-	async function deploy(uncertain = false, provider = "host") {
-		const { plan, id, expiresAt } = await prepare(provider);
+	async function deploy(
+		uncertain = false,
+		provider = "host",
+		rollout: Rollout = {},
+	) {
+		const { plan, id, expiresAt } = await prepare(provider, "restore", rollout);
 		const claimed = await createPlanGeneration(store, tenant, app).claim(
 			plan,
 			ctx,
@@ -284,9 +331,9 @@ export function releaseWorld() {
 				plan,
 				targetId,
 				stepId: "publish",
-				action: "deploy",
-				requestDigest: proof,
-				idempotencyKey: "private-idempotency",
+				action: rollout.operation ?? "deploy",
+				requestDigest: rollout.requestDigest ?? proof,
+				idempotencyKey: `private-idempotency-${plan.generation}`,
 			},
 			{
 				reconcilerId: asReconciler("r1"),
@@ -316,6 +363,81 @@ export function releaseWorld() {
 			targetId,
 		};
 	}
+	type Deployed = Awaited<ReturnType<typeof deploy>>;
+	async function observe(
+		{ plan, planId }: Deployed,
+		status: "READY" | "POLICY" | "HEALTH_BREACH",
+		expectedSeq = 0,
+	) {
+		await store.append(
+			releaseRolloutStream(plan),
+			[
+				{
+					type: "release.StepObserved",
+					data: {
+						planDigest: planId,
+						stepId: "publish",
+						startedAt: T0,
+						status,
+					},
+				},
+			],
+			{ tenant, actor: ctx.principal, expectedSeq },
+		);
+	}
+	async function settle(status: "READY" | "HEALTH_BREACH", rollout: Rollout) {
+		const deployed = await deploy(false, "host", rollout);
+		await observe(deployed, status);
+		return deployed;
+	}
+	async function recover(failed: Deployed, rollout: Rollout) {
+		const restored = await deploy(false, "host", {
+			...rollout,
+			operation: "restore",
+			requestDigest: hash("recovery request"),
+		});
+		const { operationId, planId } = restored;
+		const data = {
+			operationId,
+			stepId: "publish",
+			planDigest: planId,
+			sourcePlan: failed.planId,
+			sourceStep: "publish",
+			at: ctx.now(),
+		};
+		let expectedSeq = 0;
+		const record = async (type: string, status?: "READY" | "HEALTH_BREACH") => {
+			await store.append(
+				`cd-recovery-${operationId}`,
+				[{ type, data: { ...data, ...(status && { status }) } }],
+				{ tenant, actor: ctx.principal, expectedSeq: expectedSeq++ },
+			);
+		};
+		await record("release.RecoveryRequested");
+		await record("release.RecoveryObserved", "READY");
+		return {
+			...restored,
+			observeRecovery: (status: "READY" | "HEALTH_BREACH") =>
+				record("release.RecoveryObserved", status),
+		};
+	}
+	async function withdraw(id: string, version: string) {
+		await store.append(
+			CD_STREAMS.release(hash(JSON.stringify([tenant, app, version]))),
+			[
+				{
+					type: CD_EVENTS.ReleaseWithdrawn,
+					data: {
+						releaseId: id,
+						withdrawnAt: new Date(ctx.now()).toISOString(),
+						withdrawnBy: "private-operator",
+						reason: "private-reason",
+					},
+				},
+			],
+			{ tenant, actor: ctx.principal, expectedSeq: 1 },
+		);
+	}
 	return {
 		api,
 		service: env.service,
@@ -327,5 +449,9 @@ export function releaseWorld() {
 		add,
 		prepare,
 		deploy,
+		settle,
+		observe,
+		recover,
+		withdraw,
 	};
 }

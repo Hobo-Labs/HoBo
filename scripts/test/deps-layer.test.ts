@@ -302,7 +302,7 @@ describe("deps layer linking", () => {
 		}
 	});
 
-	it("reads the payload key when HOBO_CI_DEPS_LAYER is unset", () => {
+	it("reads the payload key when HOBO_CI_DEPS_LAYER is unset and no lockfile verdict was written", () => {
 		const temporary = mkdtempSync(
 			join(tmpdir(), "hobo-deps-layer-payload-key-"),
 		);
@@ -373,7 +373,12 @@ describe("deps layer linking", () => {
 				...inherited,
 				HOBO_CI_DEPS_EXPECTED_DIGEST: key,
 				HOBO_CI_DEPS_PAYLOAD: payload,
+				pnpm_config_cache_dir: join(temporary, "cache"),
 			};
+			assert.equal(
+				existsSync(join(payload, ".hobo-ci-lockfile-verified.jsonl")),
+				false,
+			);
 			const linked = run(
 				process.execPath,
 				["--experimental-strip-types", script, "link"],
@@ -381,6 +386,10 @@ describe("deps layer linking", () => {
 				env,
 			);
 			assert.equal(linked.status, 0, linked.stderr);
+			assert.equal(
+				existsSync(join(temporary, "cache", "lockfile-verified.jsonl")),
+				false,
+			);
 			const checked = run(
 				process.execPath,
 				["--experimental-strip-types", script, "check", "--require"],

@@ -8,7 +8,6 @@ import { slow } from "./support/slow.js";
 
 describe("starter to executable application", () => {
 	it.each([
-		"starter.cli.todo",
 		"starter.cli.api",
 		"starter.cli.agent",
 		"starter.cli.fullstack",

@@ -171,7 +171,7 @@ reports `not-created`.
 ### Verified supported resources and limits
 
 Source: [Claim deployments (temporary accounts)](https://developers.cloudflare.com/workers/platform/claim-deployments/)
-— doc "Last updated Jul 14, 2026", re-read **2026-08-08**. `assertTemporaryAccountResourceAllowed()`
+— doc "Last updated Jul 14, 2026", re-read **2026-12-25**. `assertTemporaryAccountResourceAllowed()`
 fails closed on everything outside this table.
 
 | Resource | Documented capability or limit | Verified |
@@ -193,7 +193,7 @@ Corroborated independently: wrangler registers `--temporary` only on the
 commands the preview token can serve — Workers, KV, D1, Hyperdrive, Queues, and
 certificate commands — with "Pages/R2/AI/etc. aren't" stated in the same change
 ([cloudflare/workers-sdk 1664d46](https://github.com/cloudflare/workers-sdk/commit/1664d4687e04e0cfb350fd931498eb59ac324f06),
-read 2026-08-08).
+read 2026-12-25).
 
 **Explicitly refused** — absent from that table on the checked date, so refused
 with `RESOURCE_NOT_SUPPORTED` until both current docs and a conformance run say
@@ -204,13 +204,18 @@ capability honesty: no temporary-account product claims
 
 ### Documentation and native acceptance evidence
 
-| Verified 2026-08-08 | Not verified |
+| Verified 2026-12-25 | Not verified |
 |---|---|
 | The supported-resources table above, verbatim | The REST **paths** (`/client/v4/provisioning/previews`, `…/previews/challenge`) |
 | The 60-minute claim window, and that opening the claim URL is not itself enough | The request/response **JSON field names** (`account.id`, `account.apiToken`, `claim.url`, …) |
 | Proof-of-work required before account creation; rate-limited creation | The proof-of-work challenge **wire shape** |
 | Terms of Service and Privacy Policy must be accepted in the product | |
 | REST provisioning exists ([changelog, 2026-07-14](https://developers.cloudflare.com/changelog/post/2026-07-14-temporary-accounts-api/)) | |
+
+The documentation review counts for 90 days, as for every provider. It expired on
+2026-11-06, so selection rejects the temporary-account products with
+`EVIDENCE_STALE` until a person reads the source again and updates
+`CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT`.
 
 The table records the original documentation review. Anonymous native acceptance
 on **2026-10-30** subsequently exercised the preview challenge and provisioning

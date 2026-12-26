@@ -227,8 +227,9 @@ Unknown balances are zero. Offers require an observation time, expiry/freshness
 limit and evidence URL. Under prepaid-only spending, a prepaid balance counts
 only while its read is at most three hours old and not dated after the
 router's clock. Prices are account-supplied integer USD microdollars per
-minute, including applicable platform fees; this package ships no vendor price
-catalog or assumed marketing allowances. One microdollar is $0.000001. Each provider
+minute. Without [commercial terms](#commercial-terms) that price must already
+include applicable discounts and platform fees. This package ships no vendor
+price catalog or assumed marketing allowances. One microdollar is $0.000001. Each provider
 account entitlement has one account/offer owner; there is no cross-tenant pooling.
 The public router can also receive an account directly, without the configuration
 parser. If multiple offers report the same provider account and any reports free
@@ -277,6 +278,62 @@ including fractional seconds, to check the receipt window and credit expiry. If 
 watermark is omitted, its spend is an external-only baseline and every local
 settlement is added; do not combine that mode with an inclusive account total.
 
+### Commercial terms
+
+`Offer.commercialTerms` records what one provider account actually pays. It is
+optional, and no rate, discount or fee has a default. An offer without it is
+priced from `priceMicrosPerMinute` and `freeMinutes` alone. `#CommercialTerms`
+in [`ci.cue`](data-models/ci.cue) defines the record, and its parser is
+generated:
+
+```json
+{
+  "rates": [
+    {
+      "effectiveFrom": "2026-10-01T00:00:00Z",
+      "priceMicrosPerMinute": 6000,
+      "discountBps": 1250,
+      "platformFeeBps": 300,
+      "platformFeeMicrosPerMinute": 2
+    },
+    { "effectiveFrom": "2026-11-01T00:00:00Z", "priceMicrosPerMinute": 7000 }
+  ],
+  "externalUsage": {
+    "freeMinutes": 4.5,
+    "periodStart": "2026-10-01T00:00:00Z",
+    "periodEnd": "2026-11-01T00:00:00Z"
+  }
+}
+```
+
+The numbers above are examples, not vendor prices.
+
+- **Rates** replace `priceMicrosPerMinute`. Each applies from its UTC
+  `effectiveFrom` until the next one starts, so list them in ascending order.
+- **The effective rate** is the provider rate less `discountBps`, plus
+  `platformFeeBps` of that discounted rate, rounded up once to a whole
+  microdollar, plus `platformFeeMicrosPerMinute`. The discount does not reduce
+  either fee.
+- **A reservation that can reach a rate change** uses the highest effective
+  rate from its start through the end of its reserved time. The lease pins that
+  rate in `priceMicrosPerMinute`, and `reservedPaidMicros`, the financial plan
+  hash and settlement all use it. A later scheduled drop does not lower it. If
+  a delayed start would reach a higher rate, the host may not start on that
+  hold.
+- **External usage** is the free runner minutes consumed outside HoBo in the
+  period that `freeMinutes` does not already exclude. Do not repeat minutes a
+  measured remaining balance has already lost. HoBo subtracts them before it
+  promises free minutes, and credits expire at `periodEnd` if that is earlier
+  than `validUntil`. Report paid external usage in `spentMicros`.
+
+Routing refuses the offer with `offer.commercial-terms-unusable` and a reason
+when no rate is effective yet, when rates overlap or are out of order, or when
+the external usage period does not cover the whole reservation. Sandbox offers
+cannot carry commercial terms because their resource rate card is priced
+separately. Changing the terms needs a newer `observedAt`, like any other price
+fact. `runnerProvidersFromAccount` prices them for its `pricingWindow` and
+leaves out an offer it cannot price.
+
 There is no automatic invoice ingestion or monthly budget rollover. Start a new
 budget-period partition only after reconciling all active leases; retain the old
 journal for audit.
@@ -300,8 +357,8 @@ external launch.
 - **Execution class**: homogeneous Linux x64, with one account policy per
   repository.
 - **Reservations** include startup time and are upper bounds, not an invoice
-  guarantee. Provider rate changes, external usage, discounts and platform fees
-  need entitlement feeds and invoice reconciliation before a billing claim holds.
+  guarantee. The operator supplies the rates, discounts, platform fees and
+  external usage; a billing claim still needs invoice reconciliation.
 
 Protobuf records are authoritative for configuration, job commands, leases, events
 and snapshots, and generated TypeScript is used directly. The GitHub integration
@@ -920,6 +977,15 @@ took a GitHub-hosted job, and GitHub's annotation on a cancelled job names one o
 the `cancelledBy` logins, the accounts sweeps cancel as. A run a person or another
 app cancelled stays cancelled. Reading the annotation needs `checks: read`; cancelling and re-running need `actions: write`.
 
+A read GitHub refuses with a rate limit fails as `GithubThrottled`, and its message
+says which limit it was. `allowance-spent` is the hourly allowance every caller of
+the token shares: the message gives the limit and when it resets, and the client
+sends no further reads. `secondary-limit` is retried like a server error. The check
+reads GitHub's own message, so a 403 for a missing permission stays a plain
+`answered 403`, whatever the allowance headers say. A sweep stopped this way fails,
+so the next one covers its window too. `onAllowance` receives the limit, the
+remaining requests and the reset time of each answered read.
+
 ## Route journal and activity
 
 The route journal keeps every relay job a node was asked and every answer it
@@ -961,6 +1027,27 @@ it keeps a job's first answer when the answer is redelivered.
   through the `RouteJournal` port, narrowed by repository only (a job asked
   before `sinceMs` and answered after it keeps its request time), and
   builds the page from at most `ACTIVITY_JOURNAL_READ_LIMIT` (20,000) of them.
+
+The journal also takes the decisions the relay makes itself, told apart by
+`mode`. A `relay` entry answers a relay job and walks the committed runner
+order. A `lease` entry records which offer a queued job's lease took, by price
+and budget. A `provider` entry records a pick by the account's provider
+priority. The last two do not walk the committed runner order, and their `why`
+says so.
+
+- `route` returns `passedOver`: every offer it did not choose, once each, with
+  a reason (`offer_unusable`, `offer_full`, `budget_limit` or `ranked_lower`)
+  and the figures behind it. It never changes the choice.
+- `SqliteCiStore` calls its `onLeaseReserved` option once per new lease, after
+  the lease is committed. An existing lease calls nothing, and an observer that
+  throws or rejects leaves the lease as it is, so a lost entry never stops a job.
+- `leaseRouteEvent(reserved, node)` turns that into a journal event whose
+  `jobId` is the lease's id. The lease names its GitHub job.
+- `jobReceipt` joins a `lease` entry to its own lease by id, never by label,
+  and to the run only when that lease's runner was seen running the job it was
+  made for. Otherwise the run, estimate and usage are unknown.
+
+A job that has no lease yet has no `lease` entry; that is not a routing choice.
 
 ## Machine registry
 
@@ -1104,7 +1191,7 @@ yet, and no relay writes the provider-health file today. The wiring, in
 
 ## Fleet store decisions
 
-SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled. It starts PostgreSQL from `postgres@sha256:…`, the `postgres:17-alpine` index digest without its tag: Testcontainers splits a `name:tag@sha256:…` reference at `@` and pulls the digest as a tag, which fails with `No such image`.
+SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled. It starts PostgreSQL from `postgres@sha256:…`, the `postgres:17-alpine` index digest without its tag: Testcontainers splits a `name:tag@sha256:…` reference at `@` and pulls the digest as a tag, which fails with `No such image`. If PostgreSQL drops a connection during a transaction, the operation rejects, the pool discards that connection and the next operation opens another.
 
 ### Allocation consistency
 

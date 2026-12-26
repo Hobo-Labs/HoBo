@@ -25,6 +25,7 @@ export type ActivityEntry = Readonly<{
 	event: string;
 	mode: string;
 	node: string;
+	leaseId: string;
 	requestedAtMs: number | undefined;
 	decidedAtMs: number | undefined;
 	atMs: number;
@@ -41,6 +42,8 @@ export type ActivityCursor = Readonly<{ atMs: number; key: string }>;
 
 export type ActivityFilter = Readonly<{
 	repository?: string | undefined;
+	runId?: number | undefined;
+	runAttempt?: number | undefined;
 	outcome?: ActivityOutcome | undefined;
 	step?: string | undefined;
 	machineId?: string | undefined;
@@ -82,6 +85,19 @@ function outcomeOf(decision: RunnerRouteDecision): ActivityOutcome {
 	);
 }
 
+const DECIDED_BY: ReadonlyMap<string, string> = new Map([
+	["lease", "price and budget among the account's offers"],
+	["provider", "the account's provider priority"],
+]);
+
+function whyOf(mode: string, decision: RunnerRouteDecision): string {
+	const decidedBy = DECIDED_BY.get(mode);
+	const why = describeDecision(decision);
+	if (decidedBy === undefined) return why;
+	const sentence = /[.!?]$/u.test(why) ? why : `${why}.`;
+	return `${sentence} The relay decided by ${decidedBy}; it did not walk the committed runner order.`;
+}
+
 type Gathered = {
 	requested: RunnerRouteEvent | undefined;
 	decided: RunnerRouteEvent | undefined;
@@ -102,6 +118,7 @@ function entryOf(key: string, gathered: Gathered): ActivityEntry | undefined {
 		event: request.event,
 		mode: source.mode,
 		node: source.node,
+		leaseId: source.mode === "lease" ? source.jobId : "",
 		requestedAtMs: gathered.requested?.atMs,
 		decidedAtMs: gathered.decided?.atMs,
 		atMs: source.atMs,
@@ -110,7 +127,7 @@ function entryOf(key: string, gathered: Gathered): ActivityEntry | undefined {
 		step: decision?.step ?? "",
 		machineId: decision?.machineId ?? "",
 		unhealthyFallback: decision?.unhealthyFallback ?? false,
-		why: decision ? describeDecision(decision) : PENDING_WHY,
+		why: decision ? whyOf(source.mode, decision) : PENDING_WHY,
 		passedOver: decision ? passedOver(decision) : Object.freeze([]),
 	});
 }
@@ -148,6 +165,9 @@ function matches(entry: ActivityEntry, filter: ActivityFilter): boolean {
 	return (
 		(repository === undefined ||
 			entry.repository.toLowerCase() === repository) &&
+		(filter.runId === undefined || entry.runId === filter.runId) &&
+		(filter.runAttempt === undefined ||
+			entry.runAttempt === filter.runAttempt) &&
 		(filter.outcome === undefined || entry.outcome === filter.outcome) &&
 		(filter.step === undefined || entry.step === filter.step) &&
 		(filter.machineId === undefined || entry.machineId === filter.machineId) &&

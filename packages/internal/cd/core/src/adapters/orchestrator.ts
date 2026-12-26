@@ -15,15 +15,23 @@
 import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
+	CLOUD_EVENTS,
 	destroyResource,
 	type IacProvider,
+	iacExecutionId,
 	iacProgramFor,
 	type OrchestratorDeps,
 	type ResolvedDeploymentSet,
 	type ResourcePlan,
 	runOrchestrator,
 } from "@hobo/control-plane";
-import type { EventStore, JsonObject, PrincipalRef } from "@hobo/core";
+import {
+	type EventEnvelope,
+	type EventStore,
+	EventStoreError,
+	type JsonObject,
+	type PrincipalRef,
+} from "@hobo/core";
 import {
 	type AttestationDocument,
 	type LaunchMeasurement,
@@ -36,16 +44,31 @@ import {
 	ReconcileStatus,
 	type ResourceObservation,
 	ResourceObservationSchema,
+	SetOrigin,
 } from "../_generated/cd_pb.js";
 import type { CdContext, RealizeInput, Realizer } from "../ports.js";
 import { keepOf } from "../reconcile/departure.js";
 import { reason } from "../reconcile/errors.js";
 import { stableJson } from "../reconcile/json.js";
+import { readStreamHead, type StreamHeadSource } from "../stream-head.js";
 
 export const ORCHESTRATOR_LEDGER = Object.freeze({
 	stream: (campId: string) => `cd-realizer-graph-${campId}`,
+	claimed: "cd.realizer.GraphClaimed",
 	realized: "cd.realizer.GraphRealized",
 } as const);
+
+const RESOURCE_STARTS: ReadonlySet<string> = new Set([
+	CLOUD_EVENTS.ResourceProvisioning,
+	CLOUD_EVENTS.ResourceDestroying,
+]);
+const RECONCILED_STATE: ReadonlyMap<string, ResourceJournal["state"]> = new Map(
+	[
+		["applied", "provisioned"],
+		["destroyed", "destroyed"],
+	],
+);
+const CLAIM_ATTEMPTS = 5;
 
 /** The host attestor shape `@hobo/identity` attestors implement. */
 export type HostAttestor = Readonly<{
@@ -64,7 +87,7 @@ export type OrchestratorRealizerDeps = Pick<
 	OrchestratorDeps,
 	"actorHost" | "executor" | "broker"
 > & {
-	readonly store: EventStore;
+	readonly store: EventStore & StreamHeadSource;
 	readonly tenant: string;
 	readonly attestor: HostAttestor;
 	readonly hostId: string;
@@ -80,6 +103,20 @@ type LedgerEntry = Readonly<{
 	deploymentId: string;
 	kind: string;
 	plan: ResourcePlan;
+	appliedDeps?: readonly string[];
+}>;
+
+type Claim = Readonly<{
+	fence: string;
+	setId: string;
+	resources: Readonly<Record<string, LedgerEntry>>;
+	journalSeq: number;
+}>;
+
+type ResourceJournal = Readonly<{
+	state: "provisioned" | "destroyed" | "pending";
+	seq: number;
+	provisionedSeq: number;
 }>;
 
 type Ledger = Readonly<{
@@ -87,6 +124,8 @@ type Ledger = Readonly<{
 	resources: Readonly<Record<string, LedgerEntry>>;
 	order: readonly string[];
 	seq: number;
+	claim?: Claim;
+	recovered?: ReadonlySet<string>;
 }>;
 
 const EMPTY_LEDGER: Ledger = Object.freeze({
@@ -137,6 +176,73 @@ export function diffGraph(
 		.filter((name) => !declared.has(name) && !keep.has(name))
 		.sort();
 	return Object.freeze({ changed, unchanged, removed });
+}
+
+function journaledState({
+	type,
+	data,
+}: EventEnvelope): ResourceJournal["state"] | undefined {
+	switch (type) {
+		case CLOUD_EVENTS.ResourceProvisioning:
+		case CLOUD_EVENTS.ResourceDestroying:
+		case CLOUD_EVENTS.ResourceFailed:
+			return "pending";
+		case CLOUD_EVENTS.ResourceProvisioned:
+			return "provisioned";
+		case CLOUD_EVENTS.ResourceDestroyed:
+			return "destroyed";
+		case CLOUD_EVENTS.ResourceReconciled: {
+			const { outcome, restoredState } = data as {
+				outcome: string;
+				restoredState?: string;
+			};
+			return (
+				RECONCILED_STATE.get(outcome) ??
+				(restoredState === "provisioned" || restoredState === "destroyed"
+					? restoredState
+					: "pending")
+			);
+		}
+		default:
+			return undefined;
+	}
+}
+
+function plannedEntries(
+	input: RealizeInput,
+	changed: readonly ResourcePlan[],
+	deploymentId: string,
+): ReadonlyMap<string, LedgerEntry> {
+	const names = new Set(changed.map(({ name }) => name));
+	const entries = new Map<string, LedgerEntry>();
+	for (const resource of changed)
+		entries.set(resource.name, {
+			hash: resourceNodeHash(input.resolved, resource),
+			deploymentId,
+			kind: resource.port,
+			plan: structuredClone(resource),
+			appliedDeps: resource.deps.filter((dep) => names.has(dep)),
+		});
+	return entries;
+}
+
+function dependentsFirst(
+	names: readonly string[],
+	resources: Ledger["resources"],
+): readonly string[] {
+	const left = [...names];
+	const out: string[] = [];
+	while (left.length > 0) {
+		const free = left.findIndex(
+			(name) =>
+				!left.some(
+					(other) =>
+						other !== name && resources[other]?.plan.deps.includes(name),
+				),
+		);
+		out.push(...left.splice(Math.max(free, 0), 1));
+	}
+	return out;
 }
 
 function blocked(
@@ -195,17 +301,83 @@ export function createOrchestratorRealizer(
 	const ttl = d.attestationTtlMs ?? 300_000;
 	const executor = failFastExecutor(d.executor);
 
+	async function resourceJournals(
+		deploymentId: string,
+	): Promise<ReadonlyMap<string, ResourceJournal>> {
+		const journals = new Map<string, ResourceJournal>();
+		for await (const event of d.store.read(`deployment:${deploymentId}`)) {
+			const state = journaledState(event);
+			if (event.tenant !== d.tenant || !state) continue;
+			const { seq } = event;
+			const { resourceId } = event.data as { resourceId: string };
+			journals.set(resourceId, {
+				state,
+				seq,
+				provisionedSeq:
+					state === "provisioned"
+						? seq
+						: (journals.get(resourceId)?.provisionedSeq ?? 0),
+			});
+		}
+		return journals;
+	}
+
+	async function withClaims(
+		ledger: Ledger,
+		claims: readonly Claim[],
+	): Promise<Ledger> {
+		const deployments = new Map<string, ReturnType<typeof resourceJournals>>();
+		const journalOf = async (entry: LedgerEntry, name: string) => {
+			const journals =
+				deployments.get(entry.deploymentId) ??
+				resourceJournals(entry.deploymentId);
+			deployments.set(entry.deploymentId, journals);
+			return (await journals).get(name);
+		};
+		const resources = { ...ledger.resources };
+		for (const claim of claims)
+			for (const [name, entry] of Object.entries(claim.resources)) {
+				const journal = await journalOf(entry, name);
+				if (!journal || journal.seq <= claim.journalSeq) continue;
+				const previous = resources[name];
+				const latest =
+					journal.provisionedSeq > claim.journalSeq ? entry : previous;
+				if (latest) resources[name] = { ...latest, hash: "" };
+			}
+		for (const [name, entry] of Object.entries(resources)) {
+			const journal = await journalOf(entry, name);
+			if (journal?.state === "destroyed") delete resources[name];
+			else if (journal?.state === "pending")
+				resources[name] = { ...entry, hash: "" };
+		}
+		const claim = claims.at(-1);
+		return {
+			...ledger,
+			resources,
+			recovered: new Set(
+				Object.keys(resources).filter((name) => !(name in ledger.resources)),
+			),
+			...(claim && { claim }),
+		};
+	}
+
 	async function readLedger(campId: string): Promise<Ledger> {
 		let out = EMPTY_LEDGER;
+		let claims: Claim[] = [];
 		for await (const event of d.store.read(
 			ORCHESTRATOR_LEDGER.stream(campId),
 		)) {
+			if (event.type === ORCHESTRATOR_LEDGER.claimed) {
+				claims.push(event.data as Claim);
+				out = { ...out, seq: event.seq };
+			}
 			if (event.type !== ORCHESTRATOR_LEDGER.realized) continue;
 			const data = event.data as {
 				setId: string;
 				resources: Record<string, LedgerEntry>;
 				order: string[];
 			};
+			claims = [];
 			out = {
 				setId: data.setId,
 				resources: data.resources,
@@ -213,7 +385,70 @@ export function createOrchestratorRealizer(
 				seq: event.seq,
 			};
 		}
-		return out;
+		return claims.length > 0 ? withClaims(out, claims) : out;
+	}
+
+	async function claimLedger(
+		input: RealizeInput,
+		deploymentId: string,
+		actor: PrincipalRef,
+	): Promise<
+		| Readonly<{ ledger: Ledger; planned: ReadonlyMap<string, LedgerEntry> }>
+		| Readonly<{ code: "stale-fence" | "store-unavailable" }>
+	> {
+		const fence = input.fence.toString(10);
+		const setId = input.desired.setId;
+		const keep = keepOf(input);
+		for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
+			try {
+				const ledger = await readLedger(input.campId);
+				const diff = diffGraph(ledger, input.resolved, keep);
+				const planned = plannedEntries(input, diff.changed, deploymentId);
+				const { claim: open } = ledger;
+				if (
+					open
+						? open.fence === fence &&
+							open.setId === setId &&
+							Object.keys(open.resources).sort().join() ===
+								[...planned.keys()].sort().join()
+						: diff.changed.length === 0 && diff.removed.length === 0
+				)
+					return { ledger, planned };
+				let journalSeq = 0;
+				for await (const event of d.store.read(`deployment:${deploymentId}`))
+					journalSeq = event.seq;
+				const claim: Claim = {
+					fence,
+					setId,
+					resources: Object.fromEntries(planned),
+					journalSeq,
+				};
+				await d.store.append(
+					ORCHESTRATOR_LEDGER.stream(input.campId),
+					[{ type: ORCHESTRATOR_LEDGER.claimed, data: claim }],
+					{
+						expectedSeq: ledger.seq,
+						actor,
+						tenant: d.tenant,
+						fenceToken: input.fence,
+					},
+				);
+			} catch (error) {
+				const code = error instanceof EventStoreError ? error.code : "";
+				if (code === "STALE_FENCE") return { code: "stale-fence" };
+				if (code !== "OPTIMISTIC_SEQUENCE_CONFLICT") break;
+			}
+		}
+		return { code: "store-unavailable" };
+	}
+
+	async function takenOver(campId: string, ledger: Ledger): Promise<boolean> {
+		for await (const _ of d.store.read(
+			ORCHESTRATOR_LEDGER.stream(campId),
+			ledger.seq + 1,
+		))
+			return true;
+		return false;
 	}
 
 	async function writeLedger(
@@ -337,6 +572,7 @@ export function createOrchestratorRealizer(
 		}
 		const converged =
 			ledger.setId !== "" &&
+			ledger.claim === undefined &&
 			diff.changed.length === 0 &&
 			diff.removed.length === 0;
 		return create(ReconcileObservationRecordSchema, {
@@ -370,7 +606,8 @@ export function createOrchestratorRealizer(
 						input.desired.setId,
 					),
 				]);
-			const head = d.store.getStreamHead?.(
+			const head = await readStreamHead(
+				d.store,
 				ORCHESTRATOR_LEDGER.stream(input.campId),
 			);
 			if (head && head.ownerEpoch > input.fence)
@@ -387,10 +624,78 @@ export function createOrchestratorRealizer(
 				kind: "service",
 				id: `cd-reconciler:${input.reconcilerId}`,
 			};
-			const ledger = await readLedger(input.campId);
-			const keep = keepOf(input);
-			const diff = diffGraph(ledger, input.resolved, keep);
 			const deploymentId = `cd.${input.campId}.${input.desired.setId}`;
+			const claimed = await claimLedger(input, deploymentId, actor);
+			if ("code" in claimed)
+				return blocked(input, [
+					reason(
+						claimed.code,
+						"The change could not be claimed in the ledger.",
+						input.campId,
+					),
+				]);
+			const { ledger, planned } = claimed;
+			const diff = diffGraph(ledger, input.resolved, keepOf(input));
+			let stopped: ReasonRecord | undefined;
+			const stopReason = async (): Promise<ReasonRecord | undefined> => {
+				if (input.signal.aborted)
+					return reason(
+						"reconcile-cancelled",
+						"The pass was cancelled before the change was complete.",
+						input.campId,
+					);
+				try {
+					if (!(await takenOver(input.campId, ledger))) return undefined;
+				} catch {
+					return reason(
+						"store-unavailable",
+						"The ledger could not be read before the next change.",
+						input.campId,
+					);
+				}
+				return reason(
+					"stale-fence",
+					"Another host took over before the change was complete.",
+					input.campId,
+				);
+			};
+			const loadStreamHead = d.store.loadStreamHead?.bind(d.store);
+			const store: OrchestratorRealizerDeps["store"] = {
+				async append(stream, events, options) {
+					if (events.some(({ type }) => RESOURCE_STARTS.has(type))) {
+						stopped = await stopReason();
+						if (stopped) throw new Error(stopped.message);
+					}
+					return d.store.append(stream, events, options);
+				},
+				read: (stream, fromSeq) => d.store.read(stream, fromSeq),
+				subscribe: (filter, handler) => d.store.subscribe(filter, handler),
+				snapshot: (...args) => d.store.snapshot(...args),
+				getStreamHead: (stream) => d.store.getStreamHead?.(stream),
+				...(loadStreamHead && { loadStreamHead }),
+			};
+			const heldExecutor = withExecutorRun(
+				executor,
+				async (program, credential, options) => {
+					stopped = await stopReason();
+					if (!stopped) return executor.run(program, credential, options);
+					const execId = iacExecutionId(program);
+					return {
+						status: "failed",
+						execId,
+						events: [],
+						classification: "retryable",
+						reason: stopped.message,
+						sandbox: {
+							execId,
+							backend: "in-process",
+							credentialId: credential.id,
+							allowedEgress: [],
+							ambientCredentials: false,
+						},
+					};
+				},
+			);
 			const next = new Map<string, LedgerEntry>(
 				Object.entries(ledger.resources),
 			);
@@ -403,10 +708,10 @@ export function createOrchestratorRealizer(
 						deps: r.deps.filter((dep) => changedNames.has(dep)),
 					}));
 					const fullSpecExecutor = withExecutorRun(
-						executor,
+						heldExecutor,
 						(program, credential, options) => {
 							const resource = fullResources.get(program.resourceId);
-							return executor.run(
+							return heldExecutor.run(
 								resource
 									? { ...program, resource: structuredClone(resource) }
 									: program,
@@ -417,7 +722,7 @@ export function createOrchestratorRealizer(
 					);
 					const result = await runOrchestrator(
 						{
-							store: d.store,
+							store,
 							actorHost: d.actorHost,
 							executor: fullSpecExecutor,
 							broker: d.broker,
@@ -432,6 +737,7 @@ export function createOrchestratorRealizer(
 						deploymentId,
 						{ tenant: d.tenant, actor, correlationId: input.desired.setId },
 					);
+					if (stopped) return blocked(input, [stopped], ledger.setId);
 					if (result.status !== "deployed")
 						return blocked(
 							input,
@@ -446,25 +752,32 @@ export function createOrchestratorRealizer(
 							],
 							ledger.setId,
 						);
-					for (const resource of diff.changed)
-						next.set(resource.name, {
-							hash: resourceNodeHash(input.resolved, resource),
-							deploymentId,
-							kind: resource.port,
-							plan: structuredClone(resource),
-						});
+					for (const { name } of diff.changed) {
+						const entry = planned.get(name);
+						if (entry) next.set(name, entry);
+					}
 				}
 				const order = ledger.order.length > 0 ? ledger.order : [];
-				const removeOrder = [...diff.removed].sort(
-					(a, b) => order.indexOf(b) - order.indexOf(a),
+				const removeOrder = dependentsFirst(
+					diff.removed
+						.filter(
+							(name) =>
+								input.desired.origin !== SetOrigin.DEPARTURE ||
+								!ledger.recovered?.has(name),
+						)
+						.sort((a, b) => order.indexOf(b) - order.indexOf(a)),
+					ledger.resources,
 				);
 				for (const name of removeOrder) {
 					const entry = ledger.resources[name];
 					if (!entry) continue;
-					const plan = entry.plan;
+					const plan = {
+						...entry.plan,
+						deps: [...(entry.appliedDeps ?? entry.plan.deps)],
+					};
 					const destroyed = await destroyResource(
 						{
-							store: d.store,
+							store,
 							actorHost: d.actorHost,
 							executor,
 							broker: d.broker,
@@ -472,6 +785,7 @@ export function createOrchestratorRealizer(
 						plan,
 						{ deploymentId: entry.deploymentId, tenant: d.tenant, actor },
 					);
+					if (stopped) return blocked(input, [stopped], ledger.setId);
 					if (destroyed.kind === "failed")
 						return blocked(
 							input,
@@ -487,6 +801,7 @@ export function createOrchestratorRealizer(
 					next.delete(name);
 				}
 			} catch {
+				if (stopped) return blocked(input, [stopped], ledger.setId);
 				return blocked(
 					input,
 					[

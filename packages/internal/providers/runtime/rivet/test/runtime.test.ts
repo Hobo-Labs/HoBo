@@ -32,10 +32,10 @@ describe("@hobo/runtime-rivet", () => {
 		expect(RIVET_RESOLVER_PROFILES.some((id) => id.startsWith("actor."))).toBe(
 			false,
 		);
-		expect(RIVETKIT_PIN.version).toBe("3.1.3");
-		expect(RIVET_ENGINE_PIN.tag).toBe("3.1.3");
+		expect(RIVETKIT_PIN.version).toBe("3.1.4");
+		expect(RIVET_ENGINE_PIN.tag).toBe("3.1.4");
 		expect(rivetEngineImageRef()).toBe(
-			"rivetdev/engine:3.1.3@sha256:b8c5a9baa498978777835076bd22121b9242995ccebc8cdac0cc10d7802a56a0",
+			"rivetdev/engine:3.1.4@sha256:7bb3bc28f1c7e3f3236940bb425ce3c5f8ac71cd6bb97def41db7d3de8230879",
 		);
 	});
 

@@ -44,7 +44,6 @@ function externalLink(text: string, href: string) {
 }
 
 const firstRun = {
-	todo: "No account needed.",
 	hello: "No account needed.",
 	agent: "The model downloads about 160 MB when you ask.",
 	workerd: "First run downloads about 70 MB. Bookings stay on this device.",
@@ -109,8 +108,8 @@ export async function startGuide() {
 	const slot = get("[data-setup-slot]");
 	const localCheck = get("[data-check-code]");
 	localCheck.hidden = !local.has("sandbox");
-	let kind: Workload | "ci" = "todo";
-	let story = get("[data-story=todo]");
+	let kind: Workload | "ci" = "nod";
+	let story = get("[data-story=nod]");
 	let connected = false;
 	const edge = root.hasAttribute("data-edge");
 	const connections = connectionPanel(
@@ -719,7 +718,7 @@ export async function startGuide() {
 			press(button, button.dataset.host === "cloudflare");
 	}
 	reset();
-	await select(requested || (params.has("github") ? "ci" : "todo"));
+	await select(requested || (params.has("github") ? "ci" : "nod"));
 	await connections.ready();
 	reset();
 	checking.hidden = true;
@@ -739,7 +738,7 @@ export async function startGuide() {
 	}
 	function followAddress() {
 		rememberChoices();
-		const id = location.hash.slice(1).split("?")[0] || "todo";
+		const id = location.hash.slice(1).split("?")[0] || "nod";
 		const anchor = !choices.has(id) && document.getElementById(id);
 		if (id === story.dataset.story || anchor) return;
 		if (run.getAttribute("aria-busy") === "true")

@@ -259,7 +259,7 @@ const SCRIPT = `(function () {
       .then(function (result) { return (result && result.structuredContent) || {}; });
   }
 
-  form.addEventListener("submit", function (event) {
+  function sendValue(event) {
     event.preventDefault();
     if (busy || !ticket) return;
     var subtle = globalThis.crypto && globalThis.crypto.subtle;
@@ -269,7 +269,7 @@ const SCRIPT = `(function () {
     }
     var value = field().value;
     clearFields();
-    if (!value) { say("Enter the value first."); return; }
+    if (!value) { say("Enter the value first."); field().focus(); return; }
     busy = true;
     submit.disabled = true;
     say("");
@@ -283,8 +283,15 @@ const SCRIPT = `(function () {
         if (answer && (answer.status === "stored" || answer.status === "authorized")) finish(answer);
         else say((answer && answer.message) || "Not stored.");
       }, function () { say("Not stored: the request did not complete. Try again."); })
-      .then(function () { busy = false; submit.disabled = false; resize(); });
-  });
+      .then(function () {
+        busy = false;
+        submit.disabled = false;
+        if (!form.hidden) field().focus();
+        resize();
+      });
+  }
+  submit.addEventListener("click", sendValue);
+  form.addEventListener("submit", sendValue);
 
   if (config.mode === "loopback") {
     show(config.ticket);

@@ -5,6 +5,11 @@ export type {
 	CdActionMount,
 	CdOperatorSession,
 } from "./cd-actions.js";
+export type {
+	ApplicationInstallation,
+	ApplicationInstaller,
+} from "./installation.js";
+export { operationSession } from "./owner-session.js";
 export type { ProjectReader } from "./projects.js";
 export {
 	type CdHttpMount,

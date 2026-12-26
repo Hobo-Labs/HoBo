@@ -16,6 +16,12 @@
     "plugins": [
       {
         "name": "@effect/language-service",
+        "allowedDuplicatedPackages": [
+          "@distilled.cloud/aws",
+          "@distilled.cloud/s3",
+          "@distilled.cloud/core",
+          "@distilled.cloud/aws4signer"
+        ],
         "diagnosticSeverity": {
           "optionMatchBooleanToPredicate": "warning",
           "unnecessaryEffectGen": "warning",

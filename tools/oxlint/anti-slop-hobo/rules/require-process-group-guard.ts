@@ -1,5 +1,6 @@
-import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
 import { defineRule } from "@oxlint/plugins";
+import { type Identifier, resolveVariable } from "../shared/nodes.ts";
 
 const SMALLEST_SAFE_PID = new Set([1, 2]);
 const ORDERING = new Set(["<", "<=", ">", ">="]);
@@ -17,19 +18,6 @@ function unwrap(node: Expression): Expression {
 	)
 		current = current.expression;
 	return current;
-}
-
-function resolveVariable(
-	sourceCode: SourceCode,
-	identifier: ESTree.IdentifierReference,
-): Variable | null {
-	let scope: Scope | null = sourceCode.getScope(identifier);
-	while (scope !== null) {
-		const variable = scope.set.get(identifier.name);
-		if (variable !== undefined) return variable;
-		scope = scope.upper;
-	}
-	return null;
 }
 
 function isKill(callee: Expression): boolean {
@@ -64,7 +52,11 @@ function assignedValues(variable: Variable): Expression[] | null {
 		)
 			return null;
 		if (definition.node.init) values.push(definition.node.init);
-		else if (definition.parent?.kind !== "let") return null;
+		else if (
+			definition.parent?.type !== "VariableDeclaration" ||
+			definition.parent.kind !== "let"
+		)
+			return null;
 	}
 	for (const reference of variable.references)
 		if (reference.isWrite() && !reference.init) {
@@ -146,7 +138,7 @@ function visit(node: ESTree.Node, found: (node: ESTree.Node) => boolean) {
 function checkedBefore(
 	sourceCode: SourceCode,
 	call: ESTree.CallExpression,
-	identifier: ESTree.IdentifierReference,
+	identifier: Identifier,
 ): boolean {
 	const variable = resolveVariable(sourceCode, identifier);
 	const owner = enclosingFunction(call);
@@ -166,7 +158,7 @@ function checkedBefore(
 
 function typedAsLeaderPid(
 	sourceCode: SourceCode,
-	identifier: ESTree.IdentifierReference,
+	identifier: Identifier,
 ): boolean {
 	const variable = resolveVariable(sourceCode, identifier);
 	if (variable === null || variable.defs.length === 0) return false;

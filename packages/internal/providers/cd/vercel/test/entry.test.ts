@@ -4,6 +4,7 @@ import type { CdHost } from "@hobo/cli/cd-platform";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { runtimeOptionsOf } from "../src/compose.js";
 import { loadCdHost } from "../src/entry.js";
 import {
 	CdStoreBindingError,
@@ -456,7 +457,7 @@ describe("the CD function's HTTP entry", () => {
 		const html = await selected.text();
 		for (const value of [
 			"Identical bytes",
-			"2.3.0",
+			"2.3.0</a> · Redacted",
 			"Unhealthy. Halt exposure",
 			"Apple",
 			"Android",
@@ -493,7 +494,7 @@ describe("the CD function's HTTP entry", () => {
 				),
 			].map((match) => match[1]),
 		).toEqual(["Failed", "Pending", "Partial", "Held", "Stale", "Recovered"]);
-		expect(html).not.toMatch(/session=north|<script src|south tenant/u);
+		expect(html).not.toMatch(/session=north|<script src|south tenant|ghp_/u);
 		expect(fixture.paths).toHaveLength(10);
 	});
 	it("denies direct release links outside the operator scope and never forwards a malformed selection", async () => {
@@ -723,6 +724,30 @@ describe("the owner's store, and the journal fleet in it", () => {
 			}),
 		).rejects.toMatchObject({ code: "cd-journal-not-provisioned" });
 		expect(opened).toBe(1);
+	});
+
+	it("lets the runtime read the paging references from the owner's store", async () => {
+		const port = createMemorySecretsPort();
+		await port.put("PAGERDUTY_TEST", "synthetic");
+		const env = {
+			HOBO_CD_PAGERDUTY_SERVICE_ID: "PSERVICE1",
+			HOBO_CD_PAGERDUTY_CREDENTIAL_REF: "owner://PAGERDUTY_TEST",
+			HOBO_CD_PAGERDUTY_FROM_REF: "owner://PAGERDUTY_FROM_TEST",
+		};
+		const { credentials } = runtimeOptionsOf(
+			{ env, cwd: "project" },
+			{ port },
+			{ env },
+		);
+		expect(
+			await credentials?.resolve("owner://PAGERDUTY_TEST", "test"),
+		).toEqual({ token: "synthetic" });
+		await expect(
+			credentials?.resolve("owner://ANOTHER_ENTRY", "test"),
+		).rejects.toThrow();
+		expect(
+			runtimeOptionsOf({ env: {}, cwd: "project" }, { port }, { env: {} }),
+		).not.toHaveProperty("credentials");
 	});
 
 	it("loadCdHost refuses a non-production deployment before reading the binding", async () => {

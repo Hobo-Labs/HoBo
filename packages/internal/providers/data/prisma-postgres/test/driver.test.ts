@@ -82,7 +82,7 @@ describe("provision", () => {
 	it("labels the expiry as CLI-local rather than provider-attested", async () => {
 		const { record } = await provision();
 		expect(record.expirySource).toBe("cli-local-clock");
-		expect(record.expiresAtIso).toBe("2026-08-09T13:00:00.000Z");
+		expect(record.expiresAtIso).toBe("2026-12-26T13:00:00.000Z");
 		expect(record.documentedTtlHours).toBe(24);
 	});
 
@@ -220,13 +220,31 @@ describe("associatedResource", () => {
 	});
 });
 
+describe("an expired claim", () => {
+	it("does not state a window length, because a ttl can shorten it", async () => {
+		const { record, driver } = await provision();
+		const verification = driver.verifyClaim({
+			...record,
+			claim: { ...record.claim, state: "expired" },
+		});
+
+		expect(verification.complete).toBe(false);
+		expect(verification.reasons).toContain(
+			"the claim window closed before the database was claimed",
+		);
+		expect(verification.reasons.join(" ")).not.toMatch(/\d+[- ]hour/u);
+	});
+});
+
 describe("verifyOwnership", () => {
 	it("fails closed and names the missing control-plane API", async () => {
 		const { record, driver } = await provision();
 		const verification = await driver.verifyOwnership(record);
 
 		expect(verification.verified).toBe(false);
-		expect(verification.reasons.join(" ")).toContain("no provider read API");
+		expect(verification.reasons.join(" ")).toContain(
+			"no provider read that could",
+		);
 	});
 
 	it("passes only on an independent data-plane probe agreeing with the record", async () => {

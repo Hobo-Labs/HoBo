@@ -5,7 +5,7 @@ import { digest, relay } from "./worker.js";
 
 describe("example relay", () => {
 	it("enforces consent before provisioning and blocks unapproved providers", () => {
-		expect(() => authorize("todo", "cloudflare", false)).toThrow();
+		expect(() => authorize("hello", "cloudflare", false)).toThrow();
 		expect(() => authorize("gateway", "netlify", true)).toThrow();
 		expect(() => authorize("sandbox", "cloudflare", true)).not.toThrow();
 	});
@@ -19,9 +19,9 @@ describe("example relay", () => {
 		const run = relay("gateway", "build-tag", await digest(token));
 		const post = (path: string, auth: string) =>
 			run.fetch(
-				new Request("https://example.org/" + path, {
+				new Request(`https://example.org/${path}`, {
 					method: "POST",
-					headers: { authorization: "Bearer " + auth },
+					headers: { authorization: `Bearer ${auth}` },
 					body: "{}",
 				}),
 			);

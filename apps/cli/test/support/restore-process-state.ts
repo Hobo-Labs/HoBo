@@ -2,10 +2,12 @@ import "../../../../test/setup/isolated-git-environment.ts";
 import { vi } from "vitest";
 
 const BASELINE = Symbol.for("hobo.cli-test-process-state");
+const SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 
 interface ProcessState {
 	readonly env: NodeJS.ProcessEnv;
 	readonly globals: readonly (readonly [string, PropertyDescriptor])[];
+	readonly signalListeners: ReadonlySet<NodeJS.SignalsListener>;
 }
 
 const worker = globalThis as { [BASELINE]?: ProcessState };
@@ -14,6 +16,9 @@ function currentState(): ProcessState {
 	return {
 		env: { ...process.env },
 		globals: Object.entries(Object.getOwnPropertyDescriptors(globalThis)),
+		signalListeners: new Set(
+			SIGNALS.flatMap((signal) => process.rawListeners(signal)),
+		),
 	};
 }
 
@@ -32,6 +37,14 @@ function restoreGlobals(baseline: ProcessState["globals"]): void {
 	}
 }
 
+function removeSignalListeners(
+	baseline: ProcessState["signalListeners"],
+): void {
+	for (const signal of SIGNALS)
+		for (const listener of process.rawListeners(signal))
+			if (!baseline.has(listener)) process.removeListener(signal, listener);
+}
+
 export function restoreProcessState(): void {
 	vi.useRealTimers();
 	vi.restoreAllMocks();
@@ -44,6 +57,7 @@ export function restoreProcessState(): void {
 	}
 	restoreEnv(baseline.env);
 	restoreGlobals(baseline.globals);
+	removeSignalListeners(baseline.signalListeners);
 }
 
 restoreProcessState();

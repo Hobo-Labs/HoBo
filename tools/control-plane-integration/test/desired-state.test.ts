@@ -10,11 +10,11 @@ import {
 	desiredSpecHash,
 	type IacProgram,
 	type IacProvider,
-	type OrchestratorDeps,
 	orphansToPrune,
 	parseDeploymentMode,
 	parseRecoveryEvidence,
 	planDeploymentChanges,
+	type ResourceActorDeps,
 	reconcileResource,
 	resourceProvisioned,
 	runCompensation,
@@ -89,7 +89,7 @@ function recordingIac(): RecordingIac {
 function deps(
 	store: RuntimeLocalEventStore,
 	iac: IacProvider,
-): OrchestratorDeps {
+): ResourceActorDeps {
 	return {
 		store,
 		actorHost: createInMemoryActorHost(),

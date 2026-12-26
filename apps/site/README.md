@@ -204,7 +204,11 @@ private file system, so chats and the sign-in survive a close or reload.
 `scripts/nod-assets.mts` splits the Debian image into content-hashed 4 MiB
 parts, because GitHub refuses large files. The guest loads and verifies each
 part when it first reads from it. The downloadable examples leave the parts out;
-their local server fetches the pinned image the first time Nod starts. The site
+their local server fetches the pinned image the first time Nod starts. They
+also leave out the packed Nod app and harnesses, which made up most of the
+download. The local server fetches each one from the published site's Git blob
+and checks its SHA-256 before it keeps the file. A blob id never changes, so an
+older download still works after the site moves to a newer Nod. The site
 build fails when a file is over the size GitHub accepts in one upload.
 The script tries the Nod source and Debian image downloads up to four times,
 waiting 2, 10 and 30 seconds between attempts, before it fails the build.
@@ -548,6 +552,19 @@ dialog names what to change. HoBo has no price for a single region, so choosing
 one leaves no plan. The recommendation is the lowest estimate, not a promised
 saving.
 
+For Nod, the dialog first asks which model the owner's own server can use: a
+ChatGPT plan, an API account, the bundled model or none. The answer is a
+declaration; HoBo can't check it and never asks for a key. The facts come from
+`examples/nod/src/model-paths.ts`, and one that nobody has confirmed reads as
+unknown. Hosting plans show only after a usable answer, and after the owner
+accepts any extra model charge. Another answer, charge, recipient or page model
+asks again. A sign-in marked unsupported shows no plan, and a chosen region
+warns when chats can leave it. The hosting plans can't run the bundled model, so
+that answer points to the local edition guide. Without a model, the owner gets
+help and goes back to Nod with nothing set up. `live/model-step.ts` makes these decisions. The study
+record is off by default, stays in the tab and holds only the choice and its
+time, as the `model-declared` event in `examples/nod/src/first-use.ts`.
+
 Any change to these inputs, the rule, a target or the date recalculates the plan.
 Once applied, it also clears the confirmations given for the earlier plan.
 `live/hosting-costs.ts` holds the plan prices; after 90 days they expire and the
@@ -614,8 +631,8 @@ Notes:
   single-commit history, never a source branch.
 - One-time repo setting if Pages isn't already serving: **Settings → Pages →
   Source → Deploy from a branch → `gh-pages` / `(root)`**.
-- **`examples/runtime/` WIT wasm ships with the deploy** so hello-world /
-  todo-api run fully in-page on Pages (in-page `browser-wasm` station, no
+- **`examples/runtime/` WIT wasm ships with the deploy** so hello-world runs
+  fully in-page on Pages (in-page `browser-wasm` station, no
   same-origin API needed). The deploy refuses to publish if the runtime is
   missing from the build. The old "Pages builds fail / hang on the wasm"
   belief traced to runner starvation on 2026-08-06 (jobs cancelled at 15m

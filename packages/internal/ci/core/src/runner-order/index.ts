@@ -39,6 +39,11 @@ export {
 	resolveAutoInputs,
 } from "./inputs.js";
 export {
+	announceLease,
+	leaseRouteEvent,
+	type ReservedLease,
+} from "./lease-decision.js";
+export {
 	MINUTES_RUNWAY_HOURS,
 	type MinutesUsage,
 	type MinutesVerdict,
@@ -148,7 +153,9 @@ export {
 	type RelayMode,
 	RelayRecordRejection,
 	RUNNER_ROUTE_EVENT_TYPES,
+	RUNNER_ROUTE_MODES,
 	type RunnerRouteEventType,
+	type RunnerRouteMode,
 	relayJobInput,
 	relayRouteRequest,
 	runFactOf,

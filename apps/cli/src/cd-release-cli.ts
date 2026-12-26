@@ -1,14 +1,21 @@
 import { parseRelease, releaseId } from "@hobo/cd-core/builds";
 import {
+	isReleaseBreach,
 	isReleaseHistory,
 	isReleaseTrail,
+	isVerifiedRevision,
+	isWindowHold,
+	keepSetCommand,
 	parseReleaseActionResponse,
 	RELEASE_ACTION_REASONS,
 	RELEASE_ROLLOUT_STATUSES,
 	type ReleaseActionResponse,
 	type ReleaseActionVerb,
+	type ReleaseBreach,
 	type ReleaseTrail,
 	SERVICE_FAILURES,
+	type VerifiedRevision,
+	type WindowHold,
 } from "@hobo/cd-core/service";
 import { type JsonValue, parseBudgetPolicyDocumentJson } from "@hobo/core";
 import {
@@ -54,6 +61,9 @@ const page = z.object({
 		.regex(/^[0-9]+\.sha256:[0-9a-f]{64}\.[A-Za-z0-9_-]+$/u)
 		.optional(),
 });
+const printable = (value: VerifiedRevision) =>
+	label.safeParse(value.version).success &&
+	label.safeParse(value.revision).success;
 const assignment = z
 	.object({
 		targetId: id,
@@ -65,6 +75,7 @@ const assignment = z
 		account: label.optional(),
 		resourceId: label.optional(),
 		predecessorId: label.optional(),
+		currentSetId: label.optional(),
 		stateVersion: label.optional(),
 		unit: label.optional(),
 		environment: label.optional(),
@@ -77,7 +88,27 @@ const assignment = z
 		recovery: label.optional(),
 		assurance: label.optional(),
 		evidenceRefs: z.array(id),
+		hold: z.custom<WindowHold>(isWindowHold).optional(),
+		stable: z
+			.custom<VerifiedRevision>(
+				(value) => isVerifiedRevision(value) && printable(value),
+			)
+			.optional(),
+		breach: z
+			.custom<ReleaseBreach>(
+				(value) =>
+					isReleaseBreach(value) &&
+					(!value.previous || printable(value.previous)),
+			)
+			.optional(),
 	})
+	.refine((step) => !step.breach || step.rolloutStatus === "HEALTH_BREACH")
+	.refine(
+		(step) =>
+			!step.hold ||
+			(step.rolloutStatus !== "READY" &&
+				step.rolloutStatus !== "HEALTH_BREACH"),
+	)
 	.refine(
 		(step) =>
 			!!step.operationId ||
@@ -264,6 +295,30 @@ type OperationWatch = {
 	previous?: z.infer<typeof detail>;
 	pending: boolean;
 };
+function lineageLines(step: z.infer<typeof assignment>) {
+	const { hold, stable, breach } = step;
+	const keepSet = keepSetCommand(step);
+	const lines = [
+		stable
+			? `Stable ${stable.version} ${stable.revision} release ${stable.releaseId}`
+			: "Stable none verified",
+		...(hold ? [`Held ${hold}`] : []),
+		...(keepSet
+			? [`On the CD host: ${keepSet}`, "Then propose a new plan."]
+			: []),
+	];
+	if (!breach) return lines;
+	const { previous } = breach;
+	if (!previous)
+		return [...lines, `${breach.reason} no previous healthy revision`];
+	lines.push(
+		`${breach.reason} previous healthy ${previous.version} ${previous.revision}`,
+		`hobo cd releases show ${previous.releaseId}`,
+	);
+	if (previous.restoredBy)
+		lines.push(`Restored by plan ${previous.restoredBy}`);
+	return lines;
+}
 function readResult(
 	path: string,
 	body: JsonValue,
@@ -403,6 +458,7 @@ function readResult(
 		const link = target.operationId ? ` operation ${target.operationId}` : "";
 		lines.push(
 			`Target ${target.targetId} ${target.memberKey} ${target.revision}${step}${link}`,
+			...lineageLines(target),
 		);
 	}
 	if (value.observed)
@@ -418,6 +474,10 @@ function readResult(
 			`${x.metric} ${x.numerator}/${x.denominator} ${x.unit} ${x.observedAt}`,
 		);
 	if (value.reasons?.length) lines.push(...value.reasons);
+	if (value.reasons?.includes("HEALTH_UNKNOWN") && !value.observed)
+		lines.push(
+			"No health samples arrive until a health source is connected. See Release health in CD.md.",
+		);
 	if (value.nextActions?.length)
 		lines.push(`Next actions ${value.nextActions.join(", ")}`);
 	const blocked =

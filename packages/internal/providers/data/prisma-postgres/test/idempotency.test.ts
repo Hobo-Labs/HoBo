@@ -21,8 +21,8 @@ const SNAPSHOT: PrismaResourceSnapshot = {
 	claimUrl: "https://create-db.prisma.io/claim?projectID=proj_fake000000000000",
 	region: "us-east-1",
 	name: "adopted",
-	deletionDateIso: "2026-08-09T13:00:00.000Z",
-	deletionDateMs: Date.parse("2026-08-09T13:00:00.000Z"),
+	deletionDateIso: "2026-12-26T13:00:00.000Z",
+	deletionDateMs: Date.parse("2026-12-26T13:00:00.000Z"),
 	host: "db.prisma.io",
 	port: 5432,
 	databaseName: "postgres",
@@ -95,8 +95,6 @@ describe("createPrismaClient idempotency", () => {
 	});
 
 	it("refuses to re-run after an ambiguous timeout, because a second run would orphan a project", async () => {
-		// No read-by-id API exists, so a duplicate anonymous project could
-		// never be found again — refusing beats creating one.
 		const runner = createStubRunner([
 			{ throws: new Error("spawn timed out") },
 			stdout(fixture("create.success.json")),

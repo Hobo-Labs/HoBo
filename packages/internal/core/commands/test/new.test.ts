@@ -90,7 +90,7 @@ describe("hobo new scaffold", () => {
 
 	it("prints exact next steps for human output", async () => {
 		await withScratch(async (cwd) => {
-			const result = await runHobo(["new", "snapshop", "--template", "todo"], {
+			const result = await runHobo(["new", "snapshop", "--template", "agent"], {
 				cwd,
 			});
 
@@ -100,8 +100,8 @@ describe("hobo new scaffold", () => {
 			const metadata = JSON.parse(
 				await readFile(path.join(cwd, "snapshop/hobo.bindle.json"), "utf8"),
 			);
-			expect(metadata.template).toBe("starter.cli.todo");
-			expect(metadata.resources[0].name).toBe("todoStore");
+			expect(metadata.template).toBe("starter.cli.agent");
+			expect(metadata.resources[0].name).toBe("agentStore");
 			expect(result.stdout).toMatch(
 				/cd snapshop\nnpm install\nnpm run typecheck\nnpm test\nhobo dev/,
 			);

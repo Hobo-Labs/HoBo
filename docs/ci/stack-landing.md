@@ -151,6 +151,20 @@ group, so nothing outside the tree can evict a good change. Planning fails when
 a lane that runs on pull requests but not in merge groups declares neither
 `tree` nor `outside`.
 
+The lane runner checks a `tree` declaration while the lane runs.
+`scripts/ci/outside-network.mts` records each connection that the lane's own
+Node programs and Vitest runs open to another machine, whichever import or
+package test opened it. On a pull request the lane then fails and names the host
+and the file. Containers on the runner's own Docker bridge networks count as
+local. A merge group only warns, so the check cannot evict a change. A
+host that serves content checked against a pinned digest is listed in the lane's
+`downloads`. The root Vitest config downloads the pinned wasmtime on a runner
+whose cache is empty, so each `tree` lane that uses that config lists
+`github.com` and `release-assets.githubusercontent.com`. The check does not see tests replayed from the build cache, programs
+that are not Node, calls sent through a local proxy, or processes started with
+`NODE_OPTIONS` cleared. `scripts/test/ci-lanes.test.ts` also refuses a `tree` lane whose script names a
+host that `downloads` leaves out.
+
 A pull request that changes a workspace-wide input runs the full
 plan. When only the base changed one, the pull request's own packages and their
 dependents run against it, as they would after a refresh. It looks up no pull request checkpoint, so earlier

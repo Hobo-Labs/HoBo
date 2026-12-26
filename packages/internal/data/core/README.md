@@ -232,6 +232,32 @@ journal. `migration.Planned` records the realization and, for native, the
 profile; a native transfer is closed after the cutover is journaled and before
 write authority moves, and again before the source is retired.
 
+### Comparing a source that is still taking writes
+
+`snapshot-and-tail` compares the two sides before the fence, while writes keep
+landing. It drains the tail and digests both sides in 4096 buckets, up to
+`verifyRechecks` (3) more times:
+
+- A bucket that matches once is settled. When every bucket has settled, `verify`
+  passes.
+- A bucket that changed on neither side between two readings, with the tail
+  drained in between, and still differs is a real difference. The run holds at
+  `converge` and the source is never fenced. One reading of the source is not
+  enough to say so: a record inserted after it and deleted before the next can
+  be on the target in the meantime.
+- A bucket that keeps moving is counted as `unsettledBuckets` in the `verify`
+  checkpoint and left to the exact comparison under the fence, which covers
+  every record.
+
+If the comparison under the fence fails, the fence is released and the source
+remains the authority. The run holds at `shift-reads`, and raises the fence
+again only after every bucket has settled with the source unfenced. A fence that
+a crash left standing is settled first, because the source is already refusing
+writes.
+
+The digests read every record, so the time writes are refused grows with the
+scope.
+
 ### Decide, record, then act
 
 Whatever moves or releases write authority has a journaled fact in front of
@@ -406,6 +432,10 @@ the ports a pattern drives are the places it puts data:
 into). The destination is a role of its own rather than a second `event-log`
 point because a verdict lists the *roles* it judged: two points with one role
 would look exactly like one.
+
+`batch` on `rebuild-and-swap` and `stream-handoff` is at most one journal page
+(1,000 events). A larger value reads pages of 1,000, because the event store
+never returns more and a short read means the log has ended.
 
 A `staging-artifact` is never implied; a plan that writes one names it.
 

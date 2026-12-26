@@ -27,11 +27,11 @@ type PublishRequest = {
 	inference?: string;
 };
 
-async function loadApp(base: string, binding: "todo" | "hello") {
-	const response = await fetch(base + "index.json");
+async function loadApp(base: string) {
+	const response = await fetch(`${base}index.json`);
 	if (!response.ok) throw new Error("Catalog unavailable.");
 	const example = parseExamplesCatalog(await response.json()).find(
-		(item) => item.id === (binding === "todo" ? "todo-api" : "hello-world"),
+		(item) => item.id === "hello-world",
 	);
 	if (example?.deployKind !== "browser-wit")
 		throw new Error("This Bindle is unavailable.");
@@ -56,24 +56,19 @@ export async function openApp(
 ): Promise<OpenedApp> {
 	panel.hidden = false;
 	panel.setAttribute("aria-busy", "true");
-	if (kind !== "todo" && kind !== "hello")
+	if (kind !== "hello")
 		return { detail: "", close: openPreview(panel, base, save) };
 	const session = await launchApp(
 		base,
 		panel,
-		await loadApp(base, kind),
+		await loadApp(base),
 		list.storage,
 		list.tasks,
 		list.changed,
 	);
 	panel.setAttribute("aria-busy", "false");
 	return {
-		detail:
-			kind === "hello"
-				? "Enter a name to try your greeting."
-				: session.durable
-					? "Your tasks stay here after you close the app."
-					: "Temporary list. Deploy it to a cloud to keep it.",
+		detail: "Enter a name to try your greeting.",
 		close: session.close,
 	};
 }
@@ -138,7 +133,7 @@ async function launchApp(
 				if (!list.durable) onChange(list.value);
 				reply(list.durable ? "Saved on this device" : "Temporary list");
 			},
-			(error) => reply("Not saved. " + error.message),
+			(error) => reply(`Not saved. ${error.message}`),
 		);
 	}
 	window.addEventListener("message", receive);
@@ -158,7 +153,7 @@ export function deployments(panel: HTMLElement, base: string) {
 	const own = new Set<string>();
 	let direct: Promise<Direct> | undefined;
 	const loadDirect = () => {
-		direct ??= import(/* @vite-ignore */ base + "deploy.mjs").catch((error) => {
+		direct ??= import(/* @vite-ignore */ `${base}deploy.mjs`).catch((error) => {
 			direct = undefined;
 			throw error;
 		});
@@ -229,7 +224,7 @@ export function deployments(panel: HTMLElement, base: string) {
 			? await post<Copy>("deploy", body)
 			: await local<Copy>("deploy", body, options.token);
 		if (!options.server) own.add(copy.id);
-		if (sealed) sessionStorage.setItem("hobo-key-" + copy.id, sealed.key);
+		if (sealed) sessionStorage.setItem(`hobo-key-${copy.id}`, sealed.key);
 		records.set(copy.id, copy);
 		return copy;
 	}

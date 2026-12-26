@@ -48,6 +48,34 @@ const counterRuntime = {
 	],
 };
 
+const todosRuntime = {
+	schemaVersion: "hobo.try-runtime/v1" as const,
+	resources: {
+		todos: { kind: "kv" as const, initial: [] },
+	},
+	routes: [
+		{ method: "GET" as const, path: "/health", action: "health" as const },
+		{
+			method: "GET" as const,
+			path: "/api/todos",
+			action: "list" as const,
+			resource: "todos",
+		},
+		{
+			method: "POST" as const,
+			path: "/api/todos",
+			action: "create" as const,
+			resource: "todos",
+		},
+		{
+			method: "PATCH" as const,
+			path: "/api/todos/:id",
+			action: "toggle" as const,
+			resource: "todos",
+		},
+	],
+};
+
 function manifest(
 	overrides: { readonly [key: string]: JsonValue | undefined } = {},
 ) {
@@ -131,26 +159,16 @@ describe("browser WIT Environment Station", () => {
 		});
 	}, 60_000);
 
-	it("implements todo-api list/create/toggle via kv-backed built-in guest actions", async () => {
-		const { loadExamplesCatalog } = await import("../catalog.js");
-		const catalog = await loadExamplesCatalog();
-		const todos = catalog.find(({ id }) => id === "todo-api");
-		if (todos === undefined) throw new Error("missing todo-api example");
-		expect(todos.source).toContain("@trainable");
-		expect(todos.handlersSource).toBe("");
+	it("implements list/create/toggle via kv-backed built-in guest actions", async () => {
 		const source = buildBrowserStationGuestSource([
-			{
-				id: todos.id,
-				runtime: todos.runtime,
-				handlersSource: todos.handlersSource,
-			},
+			{ id: "fixture-todos", runtime: todosRuntime },
 		]);
 		const guest = (await import(
 			`data:text/javascript,${encodeURIComponent(source)}`
 		)) as GuestModule;
 		const invoke = (method: string, path: string, body?: JsonValue) => {
 			const response = guest.invoke({
-				exampleId: "todo-api",
+				exampleId: "fixture-todos",
 				stationId: "station:browser:test",
 				method,
 				path,
