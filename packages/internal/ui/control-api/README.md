@@ -481,17 +481,22 @@ An owner sees every action, an operator manages workspaces and projects, and a v
 
 ### Deployment pages
 
-`deploymentPages({ open, history })` from `@hobo/ui-control-api/console-pages` returns the pages that show a tenant's deployments. `open(session)` returns the same organizations as above. `history(project)` reads the recorded events of one deployment, oldest first:
+`deploymentPages({ open, history })` from `@hobo/ui-control-api/console-pages` returns the pages that show a tenant's deployments. `open(session)` returns the same organizations as above. `history(project, organization)` reads the recorded events of one deployment, oldest first. `organization` is the one that lists the project:
 
 ```ts
-import { deploymentStreamId } from "@hobo/control-plane";
+import { collectStream, deploymentStreamId } from "@hobo/control-plane";
 import { deploymentPages } from "@hobo/ui-control-api/console-pages";
 
 const pages = deploymentPages({
 	open,
-	history: (project) => store.read(deploymentStreamId(project)),
+	async *history(project, { members }) {
+		const events = await collectStream(store, deploymentStreamId(project));
+		if (members.some((member) => holds(events, member))) yield* events;
+	},
 });
 ```
+
+A project stays in its workspace after its deployment passes to someone else. `holds` is the host's own rule for who holds a deployment. When it refuses, yield nothing and the page says "Missing". Check the same events that you yield, so that a hand-over between two reads cannot show the new holder's record.
 
 - `/console/deployments` lists each project in the person's organizations with its status and the time of its last recorded change.
 - `/console/deployments/:project` shows the status, the topology and how the recorded resources compare with the plan. The values come from `deploymentViewProjection`, `topologyViewProjection` and `computeDrift` in `@hobo/control-plane`.
@@ -502,7 +507,7 @@ The pages mark evidence that a reader should not rely on:
 
 | Mark | Meaning |
 | --- | --- |
-| Missing | No deployment is recorded for the project, or nothing is recorded for a planned resource. |
+| Missing | No deployment is recorded for the project in this organization, or nothing is recorded for a planned resource. |
 | Stale | Work was unfinished when the last change was recorded, over 30 minutes ago. |
 | Failed | A resource failed. The page shows the recorded reason. |
 | (planned) | The newest plan places a resource there, but nothing is recorded as provisioned there. |
