@@ -53,8 +53,8 @@ the review that expires first decides, counting the signature's expiry too.
 
 A private publisher belongs to one organization in one tenant. Its entries are
 dropped before any check for every other viewer, and `get` answers as if they did
-not exist. Pass `report` to hear about unreadable listings and unknown
-publishers, which are never shown.
+not exist. Pass `report` to hear why a registry could not be read, and about
+unreadable listings and unknown publishers, which are never shown.
 
 A registry can hold back a withdrawal or a failed review, and that cannot be
 detected from the list alone. Run the registry yourself or trust who does.

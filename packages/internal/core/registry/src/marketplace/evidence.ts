@@ -39,11 +39,15 @@ export function evidenceDigest(record: EvidenceRecord): string {
 	return stableDigest({ ...record });
 }
 
+const LAST_INSTANT = 8_640_000_000_000;
+
 function expiryOf(attestation: string): number | undefined {
 	const claims = parseJsonObject(
 		Buffer.from(attestation.split(".")[1] ?? "", "base64url").toString("utf8"),
 	);
-	return isJsonNumber(claims.exp) ? claims.exp : undefined;
+	return isJsonNumber(claims.exp)
+		? Math.min(claims.exp, LAST_INSTANT)
+		: undefined;
 }
 
 async function checkSignature(
