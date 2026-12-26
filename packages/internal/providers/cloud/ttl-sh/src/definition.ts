@@ -25,14 +25,15 @@ import type {
 	GuestLeaseCleanupPolicy,
 	OwnershipTransitionMode,
 } from "@hobo/claims";
-import type {
-	BindleRuntime,
-	CapabilityProfileDescriptor,
-	ClaimAtomicity,
-	CreatorAuthorityAfterClaim,
-	ProfileImplementation,
-	ProviderClass,
-	SelectionCandidate,
+import {
+	type BindleRuntime,
+	type CapabilityProfileDescriptor,
+	type ClaimAtomicity,
+	type CreatorAuthorityAfterClaim,
+	type ProfileImplementation,
+	type ProviderClass,
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
 // public-contract: the provider id the catalog, receipts, and facts key on.
@@ -44,9 +45,7 @@ export const TTL_SH_DEFINITION_ID = "ttl-sh.ephemeral-oci-artifact/v1" as const;
 
 /** Date a human read the sources listed in the README. */
 // public-contract: the evidence date a catalog owner audits before signing.
-export const TTL_SH_EVIDENCE_CHECKED_AT = "2026-08-08";
-
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+export const TTL_SH_EVIDENCE_CHECKED_AT = "2026-12-25";
 
 /**
  * The capability profile this product implements.
@@ -134,7 +133,7 @@ export const TTL_SH_PERMISSION_PROFILE_REF =
 	"permission.ttl-sh.anonymous/v1" as const;
 // public-contract: the trust-evidence ref, dated so a re-check is visible as a new value.
 export const TTL_SH_TRUST_EVIDENCE_REF =
-	"trust.ttl-sh.ephemeral-oci-artifact@2026-08-08" as const;
+	"trust.ttl-sh.ephemeral-oci-artifact@2026-12-25" as const;
 
 /**
  * The bootstrap class.
@@ -200,7 +199,7 @@ export const TTL_SH_LIMITS = {
  */
 // public-contract: the conformance ref a reviewer reads to see what was actually exercised, and how.
 export const TTL_SH_CONFORMANCE_REF =
-	"hobo.conformance/bucket.oci-artifact-transport/v1#ttl-sh.ephemeral-oci-artifact@offline-fixtures@2026-08-08";
+	"hobo.conformance/bucket.oci-artifact-transport/v1#ttl-sh.ephemeral-oci-artifact@offline-fixtures@2026-12-25";
 
 export const TTL_SH_PROFILE_IMPLEMENTATIONS: readonly ProfileImplementation[] =
 	[
@@ -304,7 +303,7 @@ export function createTtlShArtifactTransportCandidate(
 		providerClass: TTL_SH_PROVIDER_CLASS,
 		evidenceExpiresAtMs:
 			overrides.evidenceExpiresAtMs ??
-			Date.parse(TTL_SH_EVIDENCE_CHECKED_AT) + NINETY_DAYS_MS,
+			providerEvidenceExpiresAtMs(TTL_SH_EVIDENCE_CHECKED_AT),
 		evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
 		creatorAuthorityAfterClaim: TTL_SH_CREATOR_AUTHORITY,
 		claimAtomicity: TTL_SH_CLAIM_ATOMICITY,
@@ -439,6 +438,11 @@ export function createTtlShResourceSemantics(
 				code: "LEASE_EXPIRED",
 				message:
 					"A ttl.sh artifact is deleted at its TTL and cannot be recovered or extended. Push the image again — the digest is unchanged, so the new reference addresses the same content — and hand the host the new pull reference.",
+			},
+			{
+				code: "MISSING_BEFORE_EXPIRY",
+				message:
+					"ttl.sh no longer returns this artifact although its TTL has not elapsed. Push the image again and hand the host the new pull reference.",
 			},
 			{
 				code: "CLEANUP_FAILED",

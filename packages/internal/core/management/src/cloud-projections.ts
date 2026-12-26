@@ -8,7 +8,11 @@ import {
 	deploymentViewProjection,
 	isCredentialAuditEvent,
 } from "@hobo/control-plane";
-import type { EventEnvelope, PrincipalKind } from "@hobo/core";
+import {
+	type EventEnvelope,
+	type PrincipalKind,
+	readJournal,
+} from "@hobo/core";
 import type { ConnectionEvent } from "@hobo/identity-core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 
@@ -90,9 +94,7 @@ async function collectYardEvents(dataDir: string): Promise<EventEnvelope[]> {
 	const store = createRuntimeLocalEventStore({ dataDir });
 	try {
 		const events: EventEnvelope[] = [];
-		for await (const positioned of store.readAll()) {
-			events.push(positioned.event);
-		}
+		for await (const { event } of readJournal(store)) events.push(event);
 		return events;
 	} finally {
 		store.close();

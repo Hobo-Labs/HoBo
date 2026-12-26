@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { create, type JsonValue, toJson } from "@bufbuild/protobuf";
-import type { EventInput, HttpTransport } from "@hobo/core";
+import type { EventInput, EventPosition, HttpTransport } from "@hobo/core";
 import { isString } from "effect/Predicate";
 import {
 	type CheckOutcomeRecord,
@@ -10,18 +10,18 @@ import {
 	type HealthQueryRecord,
 	HealthSourceKind,
 	type ReasonRecord,
-	ReconcileStatus,
 	type VerificationResultRecord,
 	VerificationResultRecordSchema,
 	type VerificationSpecRecord,
 	VerificationSpecRecordSchema,
+	VerificationStopCause,
 	VerificationVerdict,
 } from "../_generated/cd_pb.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
+import { readJournal } from "../journal.js";
 import type {
 	CdBase,
 	CdContext,
-	DesiredStateReader,
 	HealthSource,
 	OtelAttributes,
 	TelemetrySink,
@@ -37,11 +37,13 @@ import {
 	foldVerification,
 	resultBody,
 	startedBody,
+	stoppedEvents,
 	type VerificationState,
 } from "./journal.js";
 import { isJsonObject, isJsonString, jsonOf } from "./json.js";
 import { probeDue, runProbe } from "./probes.js";
 import { reason } from "./reasons.js";
+import { type RevisionReader, revisionStanding } from "./revision.js";
 import {
 	comparisonCheckId,
 	type ParsedVerificationSpec,
@@ -54,7 +56,7 @@ import {
 
 export type VerificationEngineDeps = CdBase &
 	Readonly<{
-		desired?: Pick<DesiredStateReader, "current" | "status">;
+		desired?: RevisionReader;
 		sources: readonly HealthSource[];
 		suites: VerifyPort;
 		http: HttpTransport;
@@ -65,17 +67,14 @@ async function readiness(
 	desired: VerificationEngineDeps["desired"],
 	state: VerificationState,
 ) {
-	const current = await desired?.current(state.campId);
-	const observed = await desired?.status(state.campId);
-	const ok = Boolean(
-		state.deployment?.setId &&
-			current?.campId === state.campId &&
-			current.setId === state.deployment.setId &&
-			current.buildId === state.buildId &&
-			observed?.campId === state.campId &&
-			observed.setId === current.setId &&
-			observed.status === ReconcileStatus.CONVERGED,
-	);
+	const setId = state.deployment?.setId ?? state.rerun?.setId;
+	const ok =
+		setId !== undefined &&
+		(await revisionStanding(desired, {
+			campId: state.campId,
+			buildId: state.buildId,
+			setId,
+		})) === "observed";
 	return {
 		ok,
 		reasons: ok
@@ -179,7 +178,8 @@ export function createVerificationEngine(
 		return toJson(VerificationSpecRecordSchema, input);
 	}
 	const running = new Map<VerificationId, VerificationState>();
-	let hydrated: Promise<void> | undefined;
+	let cursor: EventPosition | undefined;
+	let discovery: Promise<void> = Promise.resolve();
 
 	const metric = (
 		name: string,
@@ -209,22 +209,35 @@ export function createVerificationEngine(
 		return foldVerification(events);
 	}
 
-	async function hydrate(): Promise<void> {
-		const ids = new Set<VerificationId>();
-		for await (const entry of d.store.readAll({
+	async function scan(): Promise<void> {
+		const found: Array<
+			Readonly<{ id: VerificationId; position: EventPosition }>
+		> = [];
+		for await (const entry of readJournal(d.store, {
 			tenant: d.tenant,
 			filter: { type: CD_EVENTS.VerificationStarted },
+			...(cursor !== undefined && { after: cursor }),
 		})) {
 			const data = jsonOf(entry.event.data);
-			if (isJsonObject(data) && isJsonString(data.verificationId)) {
-				ids.add(data.verificationId as VerificationId);
+			if (isJsonObject(data) && isJsonString(data.verificationId))
+				found.push({
+					id: data.verificationId as VerificationId,
+					position: entry.position,
+				});
+		}
+		for (const { id, position } of found) {
+			if (!running.has(id)) {
+				const state = await load(id);
+				if (state && !state.result) running.set(id, state);
 			}
+			cursor = position;
 		}
-		for (const id of ids) {
-			if (running.has(id)) continue;
-			const state = await load(id);
-			if (state && !state.result) running.set(id, state);
-		}
+	}
+
+	function discover(): Promise<void> {
+		const next = discovery.then(scan);
+		discovery = next.catch(() => undefined);
+		return next;
 	}
 
 	async function append(
@@ -277,6 +290,38 @@ export function createVerificationEngine(
 		);
 	}
 
+	async function endRerun(
+		state: VerificationState,
+		standing: "superseded" | "unobserved",
+		evidence: readonly EventInput[],
+		ctx: CdContext,
+	): Promise<VerificationResultRecord> {
+		const { result, events } = stoppedEvents(state, {
+			cause:
+				standing === "superseded"
+					? VerificationStopCause.SUPERSEDED
+					: VerificationStopCause.UNOBSERVED,
+			reason:
+				standing === "superseded"
+					? "The Camp moved to another revision during the re-run."
+					: "The Camp was not converged on the revision when the re-run finished.",
+			atMs: ctx.now(),
+		});
+		await append(state, [...evidence, ...events], ctx);
+		completed(state, result);
+		return result;
+	}
+
+	function rerunStanding(state: VerificationState) {
+		return state.rerun
+			? revisionStanding(d.desired, {
+					campId: state.campId,
+					buildId: state.buildId,
+					setId: state.rerun.setId,
+				})
+			: undefined;
+	}
+
 	async function advance(
 		state: VerificationState,
 		ctx: CdContext,
@@ -303,6 +348,8 @@ export function createVerificationEngine(
 			completed(state, result);
 			return result;
 		}
+		if ((await rerunStanding(state)) === "superseded")
+			return endRerun(state, "superseded", [], ctx);
 		const spec = state.spec;
 		const windowEndMs = state.startedAtMs + Number(spec.windowMs);
 		const deadlineMs = state.startedAtMs + Number(spec.progressDeadlineMs);
@@ -352,6 +399,7 @@ export function createVerificationEngine(
 										suite: suite.suite,
 										campId: state.campId,
 										buildId: state.buildId,
+										idempotencyKey: `${state.id}:${check}`,
 									},
 									ctx,
 								);
@@ -478,6 +526,14 @@ export function createVerificationEngine(
 			}
 			return undefined;
 		}
+		const standing = await rerunStanding(state);
+		if (standing && standing !== "observed")
+			return endRerun(
+				state,
+				standing,
+				evidenceEvents([...recordedNow, ...sampled]),
+				ctx,
+			);
 		const extra = reasons.filter(
 			(item) =>
 				!evaluation.reasons.some(
@@ -502,13 +558,13 @@ export function createVerificationEngine(
 
 	return {
 		async start(input, ctx) {
-			hydrated ??= hydrate();
-			await hydrated;
+			await discover();
 			const parsed = parseVerificationSpec(input.spec);
 			const specJson = specJsonFor(parsed.ok ? parsed.value : input.spec);
 			const specKey = JSON.stringify(specJson);
 			for (const state of running.values()) {
 				if (
+					!state.rerun &&
 					state.buildId === input.buildId &&
 					state.campId === input.campId &&
 					state.cohortAware === input.cohortAware &&
@@ -517,7 +573,9 @@ export function createVerificationEngine(
 					state.spec &&
 					JSON.stringify(specJsonFor(state.spec)) === specKey
 				) {
-					return state.id;
+					const fresh = await load(state.id);
+					if (fresh && !fresh.result) return state.id;
+					running.delete(state.id);
 				}
 			}
 			const atMs = ctx.now();
@@ -607,7 +665,7 @@ export function createVerificationEngine(
 		},
 
 		async get(id) {
-			const state = running.get(id) ?? (await load(id));
+			const state = await load(id);
 			if (!state) return undefined;
 			if (state.result) return state.result;
 			return create(VerificationResultRecordSchema, {
@@ -620,20 +678,21 @@ export function createVerificationEngine(
 		},
 
 		async tick(ctx) {
-			hydrated ??= hydrate();
-			await hydrated;
+			await discover();
 			const results: VerificationResultRecord[] = [];
-			for (const state of [...running.values()].sort(
+			for (const { id } of [...running.values()].sort(
 				(a, b) => a.startedAtMs - b.startedAtMs || a.id.localeCompare(b.id),
 			)) {
 				try {
+					const state = await load(id);
+					if (!state || state.result) {
+						running.delete(id);
+						continue;
+					}
+					running.set(id, state);
 					const result = await advance(state, ctx);
 					if (result) results.push(result);
-				} catch {
-					running.delete(state.id);
-					const fresh = await load(state.id).catch(() => undefined);
-					if (fresh && !fresh.result) running.set(state.id, fresh);
-				}
+				} catch {}
 			}
 			return results;
 		},

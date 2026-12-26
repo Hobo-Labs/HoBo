@@ -21,17 +21,17 @@ and the clock is a number you pass in.
 
 | Aspect | Value | Source | Checked |
 |---|---|---|---|
-| Push | `ttl.sh/<name>:<ttl>`, OCI distribution API over HTTPS | [ttl.sh](https://ttl.sh) | 2026-08-08 |
-| Signup required | No — anonymous in both directions | [ttl.sh](https://ttl.sh) | 2026-08-08 |
-| Credential | None issued, none accepted | [ttl.sh](https://ttl.sh) | 2026-08-08 |
-| Read access | Anyone holding the reference can pull | [ttl.sh](https://ttl.sh) | 2026-08-08 |
-| Lifetime | The TTL in the tag, `1m`–`24h` | [replicatedhq/ttl.sh](https://github.com/replicatedhq/ttl.sh) | 2026-08-08 |
-| Delete | No public delete is documented, so HoBo relies on expiry | same | 2026-08-08 |
-| Claim | Does not exist | same | 2026-08-08 |
-| Cost | Free, on the service's own allowance | same | 2026-08-08 |
+| Push | `ttl.sh/<name>:<ttl>`, OCI distribution API over HTTPS | [ttl.sh](https://ttl.sh) | 2026-12-25 |
+| Signup required | No — anonymous in both directions | [ttl.sh](https://ttl.sh) | 2026-12-25 |
+| Credential | None issued, none accepted | [ttl.sh](https://ttl.sh) | 2026-12-25 |
+| Read access | Anyone holding the reference can pull | [ttl.sh](https://ttl.sh) | 2026-12-25 |
+| Lifetime | The TTL in the tag, `1m`–`24h` | [replicatedhq/ttl.sh](https://github.com/replicatedhq/ttl.sh) | 2026-12-25 |
+| Delete | No public delete is documented, so HoBo relies on expiry | same | 2026-12-25 |
+| Claim | Does not exist | same | 2026-12-25 |
+| Cost | Free, on the service's own allowance | same | 2026-12-25 |
 
 The rows citing [ttl.sh](https://ttl.sh) were read off the live landing page on
-2026-08-08, which is where the wording "set your TTL from minutes to 24 hours"
+2026-12-25, which is where the wording "set your TTL from minutes to 24 hours"
 and the `:5m | :1h | :24h` examples come from, and `TTL_SH_SOURCE_REFS` marks that
 source `verified: true`. Nobody recorded a review of the `replicatedhq/ttl.sh`
 repository on that date, so it stays `verified: false`, and a catalog owner can
@@ -270,10 +270,18 @@ claim plane retry an undocumented delete.
 `TRANSPORT_NOT_ALLOWED`, `CREDENTIAL_REFUSED`, `INVALID_IMAGE_REFERENCE`,
 `GUESSABLE_ARTIFACT_NAME`, `TTL_OUT_OF_RANGE`, `ARTIFACT_PUSH_FAILED`,
 `UNSAFE_TOOL_INVOCATION`, `REFERENCE_REUSED`, `LEASE_EXPIRED`,
+`MISSING_BEFORE_EXPIRY`, `ARTIFACT_NOT_FOUND`,
 `ARTIFACT_DURABLE_USE_REFUSED`, `PROMOTION_TARGET_INVALID`. Messages and
 detail values are redacted at construction; digests survive redaction, because
 `sha256:<64 hex>` is the artifact's identity and is exactly the shape a generic
 "long opaque blob" rule would otherwise eat.
+
+A 404 means different things at different times, so `ttlShErrorForStatus` takes
+the artifact's recorded expiry and the current time as `lease`. At or after the
+expiry it is `LEASE_EXPIRED`. Before it, the registry lost an artifact it should
+still hold: `MISSING_BEFORE_EXPIRY`. Without a recorded expiry nothing says
+whether the TTL ran out, so it is `ARTIFACT_NOT_FOUND`. The fix for all three is
+a new push.
 
 `PROVIDER_OPERATION_AMBIGUOUS` is the one worth reading twice. A push that died
 on a 5xx or a reset socket may or may not have landed, and calling that

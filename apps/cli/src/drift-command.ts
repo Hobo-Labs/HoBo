@@ -1,16 +1,8 @@
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
-import {
-	DEFAULT_TENANT,
-	deploymentIdFor,
-	loadProjectManifest,
-} from "@hobo/commands";
-import {
-	collectStream,
-	currentFenceToken,
-	type IacProgram,
-} from "@hobo/control-plane";
+import { deploymentIdFor, loadProjectManifest } from "@hobo/commands";
+import { currentFenceToken, type IacProgram } from "@hobo/control-plane";
 import type { CloudProvider, EventInput, PrincipalRef } from "@hobo-labs/core";
 import { must } from "@hobo-labs/core/total-access";
 import { PULUMI_STATE_PASSPHRASE_MISSING } from "@hobo-labs/platform-sdk/provisioning/pulumi";
@@ -31,6 +23,7 @@ import {
 	unhandledDeploymentMode,
 } from "./deployment-records.js";
 import { openDeploymentRecords } from "./deployment-records-adapter.js";
+import { projectScope, visibleDeployment } from "./project-ownership.js";
 import type { PulumiAutomationAdapter } from "./pulumi-iac-provider.js";
 
 export interface DriftCommandDeps {
@@ -151,6 +144,7 @@ export function createDriftCommand(
 				deps.records ?? openDeploymentRecords({ store: runtime.store });
 			const set = await records.read(projectDir, deploymentId);
 			const live = liveDeploymentKeys(set.records);
+			const { hidden } = await visibleDeployment(runtime.store, projectDir);
 			const row = set.records.find((record) => record.mode === "yard")?.view;
 
 			const adapter = selectPulumiEstateAdapter({
@@ -160,8 +154,9 @@ export function createDriftCommand(
 			});
 			let estate: readonly EstateResourceState[];
 			try {
-				estate =
-					adapter !== undefined
+				estate = hidden
+					? []
+					: adapter !== undefined
 						? readPulumiEstate(adapter, deploymentId)
 						: Object.entries(row?.resources ?? {})
 								.filter(([, lifecycle]) => lifecycle === "provisioned")
@@ -331,7 +326,10 @@ export function createDriftCommand(
 						}),
 					),
 			];
-			const existing = await collectStream(runtime.store, stream);
+			const { events: existing } = await visibleDeployment(
+				runtime.store,
+				projectDir,
+			);
 			const fenceToken = currentFenceToken(runtime.store, stream);
 			await runtime.store.append(stream, events, {
 				expectedSeq:
@@ -342,7 +340,7 @@ export function createDriftCommand(
 							).seq
 						: 0,
 				actor: DRIFT_ACTOR,
-				tenant: DEFAULT_TENANT,
+				tenant: (await projectScope(projectDir)).tenant,
 				...(fenceToken !== undefined ? { fenceToken } : undefined),
 			});
 

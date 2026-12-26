@@ -9,7 +9,7 @@ import { runCdReleaseCommand } from "../../src/cd-release-cli.js";
 import type { CdReleaseClient } from "../../src/cd-release-session.js";
 import { parseJsonObject } from "../../src/json.js";
 
-type Role = "proposer" | "approver" | "executor" | "responder";
+export type YardRole = "proposer" | "approver" | "executor" | "responder";
 export type YardReview = Readonly<{
 	releaseId: string;
 	targetId: string;
@@ -23,10 +23,10 @@ function unavailable(): never {
 
 export function reviewedYardClient(
 	app: string,
-	getClient: (role: Role) => CdReleaseClient,
+	getClient: (role: YardRole) => CdReleaseClient,
 ) {
 	async function send(
-		role: Role,
+		role: YardRole,
 		verb: string,
 		subject: string,
 		params: readonly string[],

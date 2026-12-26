@@ -61,7 +61,7 @@ import { describe, expect, it } from "vitest";
  * its body (Google's shape); a `PUT` addresses it directly (ARM's shape).
  */
 function fakeWorld() {
-	const resources = new Map<string, unknown>();
+	const resources = new Map<string, JsonObject>();
 	const creates: TransportRequest[] = [];
 
 	const transport: HttpTransport = async (request) => {
@@ -191,7 +191,7 @@ const gcpBucket: ChaosSubject = {
  * here.
  */
 function gcpOperationWorld() {
-	const resources = new Map<string, unknown>();
+	const resources = new Map<string, JsonObject>();
 	const creates: TransportRequest[] = [];
 	const operationName = "projects/proj-1/locations/us-central1/operations/op-1";
 
@@ -295,6 +295,8 @@ const gcpMemorystore: ChaosSubject = {
 	},
 };
 
+type SentField = (field: string) => JsonValue;
+
 /**
  * A world whose collections are *listed*, not GET-by-name — the shape
  * DigitalOcean and Hetzner both have, and the one that makes convergence
@@ -316,7 +318,7 @@ function listedWorld(options: {
 	readonly listKey: string;
 	readonly itemKey: string;
 	readonly nameFiltered: boolean;
-	readonly stored: (body: JsonObject, id: number) => JsonValue;
+	readonly stored: (sent: SentField, id: number) => JsonObject;
 }) {
 	const records: JsonObject[] = [];
 	const creates: TransportRequest[] = [];
@@ -336,8 +338,13 @@ function listedWorld(options: {
 			creates.push(request);
 			// SAFETY: assertion required at this I/O or test boundary.
 			const body = (request.body ? JSON.parse(request.body) : {}) as JsonObject;
-			// SAFETY: assertion required at this I/O or test boundary.
-			const record = options.stored(body, nextId++) as JsonObject;
+			const sent: SentField = (field) => {
+				const value = Object.hasOwn(body, field) ? body[field] : undefined;
+				if (value === undefined)
+					throw new Error(`${options.itemKey} create omitted ${field}`);
+				return value;
+			};
+			const record = options.stored(sent, nextId++);
 			records.push(record);
 			return json(201, { [options.itemKey]: record });
 		}
@@ -363,15 +370,15 @@ const digitaloceanDatabase: ChaosSubject = {
 			listKey: "databases",
 			itemKey: "database",
 			nameFiltered: false,
-			stored: (body, id) => ({
+			stored: (sent, id) => ({
 				id: `db-${id}`,
-				name: body.name,
-				engine: body.engine,
-				region: body.region,
-				size: body.size,
-				num_nodes: body.num_nodes,
+				name: sent("name"),
+				engine: sent("engine"),
+				region: sent("region"),
+				size: sent("size"),
+				num_nodes: sent("num_nodes"),
 				status: "creating",
-				connection: { host: `${String(body.name)}.db.example`, port: 25060 },
+				connection: { host: `${String(sent("name"))}.db.example`, port: 25060 },
 			}),
 		});
 		const registry = digitaloceanResolverRegistry({
@@ -407,12 +414,12 @@ const hetznerServer: ChaosSubject = {
 			listKey: "servers",
 			itemKey: "server",
 			nameFiltered: true,
-			stored: (body, id) => ({
+			stored: (sent, id) => ({
 				id: 100 + id,
-				name: body.name,
+				name: sent("name"),
 				status: "initializing",
-				server_type: { name: body.server_type },
-				datacenter: { location: { name: body.location } },
+				server_type: { name: sent("server_type") },
+				datacenter: { location: { name: sent("location") } },
 				public_net: { ipv4: { ip: "203.0.113.42" } },
 			}),
 		});
@@ -452,7 +459,7 @@ const hetznerServer: ChaosSubject = {
  * than its own.
  */
 function apiserverWorld(collectionPath: string) {
-	const objects = new Map<string, unknown>();
+	const objects = new Map<string, JsonObject>();
 	const creates: TransportRequest[] = [];
 
 	const transport: HttpTransport = async (request) => {
@@ -586,6 +593,8 @@ describe("the conformance suite itself discriminates", () => {
 						url: "https://fake.example.com/v1/things",
 						headers: { "content-type": "application/json" },
 						body: JSON.stringify({}),
+						timeoutMs: 1_000,
+						maxResponseBytes: 1_024,
 					});
 					// SAFETY: assertion required at this I/O or test boundary.
 					const parsed = JSON.parse(response.body) as { id: string };

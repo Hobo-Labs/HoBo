@@ -37,6 +37,7 @@ export {
 	type DeploymentRolledBackData,
 	deploymentClaimed,
 	deploymentDeployed,
+	deploymentHeld,
 	deploymentImported,
 	deploymentPlanned,
 	deploymentPlanRejected,
@@ -89,6 +90,14 @@ export {
 	type ScopedCredential,
 } from "./executor/executor.js";
 export {
+	claimDeployment,
+	claimMachineDeployment,
+	type DeploymentClaimResult,
+	type DeploymentClaimStatus,
+	holdDeployment,
+	mayClaimDeployment,
+} from "./gateway/claims.js";
+export {
 	DeploymentHistoryMovedError,
 	type DeploymentQuotaAuthority,
 	type DeploymentQuotaClaim,
@@ -108,7 +117,6 @@ export {
 	deploymentStreamId,
 	type GatewayContext,
 	type GatewayDeps,
-	UnauthorizedCommandError,
 } from "./gateway/gateway.js";
 export type {
 	HostingReservationIdentity,
@@ -144,6 +152,8 @@ export {
 } from "./hosting-transition/model.js";
 export { type LowerOptions, lowerManifest } from "./intent.js";
 export {
+	type AccountIdentity,
+	ANONYMOUS_PRINCIPAL,
 	type CompensationContext,
 	type CompensationDeps,
 	type CompensationResult,
@@ -151,15 +161,23 @@ export {
 	classifyResource,
 	currentEpochStart,
 	DEPLOYMENT_MODES,
+	type DeploymentAccessScope,
 	type DeploymentChangeSet,
 	type DeploymentMode,
+	type DeploymentOwnership,
 	type DesiredSpecHash,
 	desiredSpecHash,
 	destroyResource,
+	ERASED_PRINCIPAL_PREFIX,
+	foldDeploymentOwnership,
 	foldResourceActor,
 	hasUnresolvedReconciliation,
+	holdsDeployment,
 	iacProgramFor,
 	isConverged,
+	isMachineAccount,
+	MACHINE_ACCOUNT_PREFIX,
+	mayAccessDeployment,
 	type OrchestratorContext,
 	type OrchestratorDeps,
 	type OrchestratorResult,
@@ -184,6 +202,7 @@ export {
 	type ResourceReconciliationDeps,
 	ResourceReconciliationError,
 	type ResourceReconciliationVerification,
+	readAccessibleDeployment,
 	reconcileResource,
 	recordedResources,
 	recordRecoveryEvidence,
@@ -193,6 +212,8 @@ export {
 	resourceActorKey,
 	runCompensation,
 	runOrchestrator,
+	samePrincipal,
+	UnauthorizedCommandError,
 } from "./orchestrator/index.js";
 export {
 	type CapabilityVerdict,
@@ -377,6 +398,11 @@ export {
 	type ResourceDefinitionSemantics,
 	toSelectionCandidate,
 } from "./registry/resource-definition.js";
-export { collectStream, currentFenceToken } from "./store/index.js";
+export {
+	collectStream,
+	currentFenceToken,
+	loadFenceToken,
+	type StreamHeadStore,
+} from "./store/index.js";
 
 export const HOBO_CLOUD_PACKAGE = "@hobo/control-plane";

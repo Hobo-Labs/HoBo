@@ -164,6 +164,10 @@ Release a partition when the worker drains so a replacement can claim it
 immediately. The replacement receives a higher fence token. A released
 worker cannot renew or checkpoint with its previous token.
 
+`readAll` returns at most one page of 1,000 events, on the store and through the
+storage worker client. Both take the page options that `DurableEventStore`
+declares in `@hobo/core`, so a change to the port reaches them as a type error.
+
 The storage worker client rebuilds each result object with `Object.fromEntries`
 when it revives `$bigint` values, so a key such as `__proto__` stays data.
 
