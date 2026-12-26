@@ -19,10 +19,7 @@ import {
 	guardReleaseOciDisk,
 } from "./build-release-oci-image.mts";
 import { ensureReleaseRuntimeImage } from "./build-release-runtime-image.mts";
-import {
-	publishReleaseGhcrImages,
-	type ReleaseImage,
-} from "./push-release-ghcr-images.mts";
+import type { ReleaseImage } from "./push-release-ghcr-images.mts";
 import {
 	type DeployStage,
 	deployPackage,
@@ -283,6 +280,9 @@ async function main(): Promise<void> {
 			ensureReleaseRuntimeImage(root, releaseImageBase(id)),
 	});
 	try {
+		const { publishReleaseGhcrImages } = await import(
+			"./push-release-ghcr-images.mts"
+		);
 		await publishReleaseGhcrImages({
 			releaseRef,
 			repository,
