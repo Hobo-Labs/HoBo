@@ -1,8 +1,14 @@
 {
-	"consumer": { "name": "@hobo/core" },
-	"provider": { "name": "ProviderKafkaBoundary" },
+	"consumer": {
+		"name": "@hobo/core"
+	},
+	"provider": {
+		"name": "ProviderKafkaBoundary"
+	},
 	"metadata": {
-		"pactSpecification": { "version": "3.0.0" }
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
 	},
 	"interactions": [
 		{
@@ -11,18 +17,148 @@
 				"method": "POST",
 				"path": "/providers/kafka/realize",
 				"body": {
-					"port": "topic",
-					"contract": "hobo.messaging-port/v2",
-					"features": ["consumer-groups", "exactly-once"]
+					"cluster": {
+						"name": "orders-cluster",
+						"tenantId": "acme",
+						"kind": "msk",
+						"bootstrapServers": [
+							"b-1.kafka.example.test:9092"
+						],
+						"credentialBindingRef": "fromBinding:msk-oidc",
+						"transactional": true,
+						"idempotentProducer": true
+					},
+					"topics": [
+						{
+							"name": "orders",
+							"partitions": 6,
+							"replicationFactor": 3,
+							"deliveryGuarantee": "exactly-once"
+						}
+					]
 				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"providerId": "@hobo/cloud-kafka",
-					"secretless": true,
+					"cluster": {
+						"name": "orders-cluster",
+						"tenantId": "acme",
+						"kind": "msk",
+						"bootstrapServers": [
+							"b-1.kafka.example.test:9092"
+						],
+						"credentialBindingRef": "fromBinding:msk-oidc",
+						"transactional": true,
+						"idempotentProducer": true
+					},
+					"topics": [
+						{
+							"name": "orders",
+							"cluster": "orders-cluster",
+							"tenantId": "acme",
+							"partitions": 6,
+							"replicationFactor": 3,
+							"deliveryGuarantee": "exactly-once"
+						}
+					],
 					"messagingBackend": "native-kafka",
-					"witExports": []
+					"witExports": [],
+					"iacHints": [
+						"kafka.cluster:msk:orders-cluster",
+						"kafka.topic:orders:partitions=6:rf=3",
+						"credential.binding:fromBinding:msk-oidc"
+					],
+					"secretless": true
+				}
+			}
+		},
+		{
+			"description": "a topic with a dead-letter transfer is refused",
+			"request": {
+				"method": "POST",
+				"path": "/providers/kafka/realize",
+				"body": {
+					"cluster": {
+						"name": "orders-cluster",
+						"tenantId": "acme",
+						"kind": "msk",
+						"bootstrapServers": [
+							"b-1.kafka.example.test:9092"
+						],
+						"credentialBindingRef": "fromBinding:msk-oidc",
+						"transactional": true,
+						"idempotentProducer": true
+					},
+					"topics": [
+						{
+							"name": "orders",
+							"partitions": 6,
+							"replicationFactor": 3,
+							"deliveryGuarantee": "exactly-once",
+							"deadLetterTopic": "orders-dead"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 422,
+				"body": {
+					"code": "MESSAGING_CAPABILITY",
+					"message": "Kafka realization cannot bind a dead-letter transfer"
+				}
+			}
+		},
+		{
+			"description": "a cluster that carries a plaintext password is refused without repeating it",
+			"request": {
+				"method": "POST",
+				"path": "/providers/kafka/realize",
+				"body": {
+					"cluster": {
+						"name": "orders-cluster",
+						"tenantId": "acme",
+						"kind": "msk",
+						"bootstrapServers": [
+							"b-1.kafka.example.test:9092"
+						],
+						"credentialBindingRef": "fromBinding:msk-oidc",
+						"transactional": true,
+						"idempotentProducer": true,
+						"password": "synthetic-password"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"code": "HOBO_CORE_MESSAGING_PARSE",
+					"message": "password: expected absent (secretless-first)"
+				}
+			}
+		},
+		{
+			"description": "the capability manifest names the native messaging contract and no component exports",
+			"request": {
+				"method": "GET",
+				"path": "/.well-known/capability-manifest/index.json"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"schema": "hobo.capability-manifest/v1",
+					"providerId": "@hobo/cloud-kafka",
+					"ports": [],
+					"witExports": [],
+					"nativeMessaging": {
+						"contract": "hobo.messaging-port/v2",
+						"componentWit": false
+					},
+					"regions": [
+						"local",
+						"us-east-1",
+						"eu-west-1"
+					]
 				}
 			}
 		}
