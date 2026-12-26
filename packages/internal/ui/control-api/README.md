@@ -426,6 +426,7 @@ export const auditPages = (audit: AuditReader): ConsolePage[] => [
 - `markup` escapes every value that is not itself `markup`. Pages have no scripts and use the shared styles, so a page works by keyboard and on narrow screens when it uses plain links, forms, headings and labels.
 - The shell hides the "Updated" time of a widget. The server draws the page and does not know the reader's time zone.
 - `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
+- `tenant` reserves a page for the people of one tenant. For everybody else the page is not in the navigation and answers "not found".
 - A page changes data only in `post`, which returns the page to show next. Build its form with `form(action, fields)`, which adds the token that `post` requires.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
 
@@ -451,3 +452,28 @@ const pages = organizationPages((member) =>
 `ownsProject` is the host's check that this person owns the project. Always bind it to the session, because the pages accept any project ID that it allows.
 
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
+
+### Admin pages
+
+`adminPages(options)` returns the pages on which the operator of the control plane looks after all tenants. They are read-only.
+
+```ts
+import { openTenantEstate } from "@hobo/control-plane/tenant-estate";
+import { adminPages } from "@hobo/ui-control-api/console-pages";
+
+const operatorTenant = "yard-operators";
+const pages = adminPages({
+	operatorTenant,
+	estate: openTenantEstate({ journal, store, keys, operatorTenant }),
+	usage: (tenant) => quotas.readUsage(tenant),
+});
+```
+
+A person is an operator when `signIn.directory` places them in `operatorTenant` and they have chosen that tenant. **Everybody in that tenant can see every tenant**, so use a tenant that holds operators and nobody else. No role inside an organization grants this access, not even that of an owner. The directory is asked again on every request.
+
+| Page | Shows |
+| --- | --- |
+| `/console/admin` | Counts, a search, and every tenant with the ones that need a look first. |
+| `/console/admin/tenant?id=<tenant>` | Whether the tenant is open, its deployments and releases, its limits, and how many organizations, workspaces, projects and members it has. |
+
+The pages say what the records support. Without a first reading they show no figures. An old reading carries a warning and its time. A deployment that cannot be read is "Unknown". "Recorded as planned" repeats the journal and is not a health check. `usage` is optional and has 10 seconds to answer. The page tells apart limits that this control plane does not report, that nobody set, and that could not be read.
