@@ -1,0 +1,150 @@
+{
+	"schemaVersion": "hobo.app-listing/v1",
+	"id": "leaderboard",
+	"title": "Leaderboard",
+	"outcome": "Post scores over HTTP and see who’s in the lead.",
+	"page": {
+		"anchor": "leaderboard",
+		"group": "web",
+		"order": 90,
+		"icon": "list",
+		"source": "Leaderboard",
+		"heading": "Change the lead",
+		"intro": "Two players take turns in first place as their scores change.",
+		"startNote": "Runs on your computer from a copy of the HoBo repository."
+	},
+	"sample": {
+		"input": "Bo scores 30",
+		"result": "Bo moves ahead of Ana."
+	},
+	"data": [
+		{
+			"what": "Players and scores",
+			"goes": "Stay in Docker on your computer until you run the reset command. The demo command keeps them in memory only."
+		},
+		{
+			"what": "Downloads",
+			"goes": "The first start gets a store container from Docker Hub, which sees your IP address."
+		}
+	],
+	"requirements": [
+		"A copy of the HoBo repository with its dependencies installed.",
+		"Node.js 24 and pnpm.",
+		"Docker, running on the same computer. The demo command doesn’t need it."
+	],
+	"minimumResources": {
+		"status": "not-tested",
+		"note": "No minimum has been measured for this app. HoBo’s Valkey pack asks for a quarter of a CPU and 128 MB of memory."
+	},
+	"setup": [
+		{
+			"question": "Which store should it use?",
+			"options": [
+				"Valkey on your computer",
+				"A hosted store, once HoBo has run the hosted recipe"
+			],
+			"standard": "Valkey on your computer"
+		}
+	],
+	"health": {
+		"status": "probed",
+		"probes": [
+			{
+				"target": "computer",
+				"path": "/health",
+				"status": 200
+			}
+		]
+	},
+	"credentials": [],
+	"firstUse": [
+		"Run the demo command to see the answers without Docker.",
+		"Run the start command, then post two scores and read the leaderboard.",
+		"Stop it, start it again and check that the scores are still there."
+	],
+	"how": "The API runs in Node.js and keeps scores in a sorted set in Valkey, a Redis-compatible store in a container. The hosted recipe puts the API on a Cloudflare Worker and the scores in Upstash.",
+	"links": [
+		{
+			"title": "Upstash’s temporary databases, read 2026-12-26",
+			"url": "https://upstash.com/blog/redis-database-for-agents"
+		}
+	],
+	"support": {
+		"path": "examples/try-site/README.md",
+		"section": "leaderboard"
+	},
+	"recipes": [
+		"recipe.cloudflare-upstash.live-leaderboard/v1"
+	],
+	"targets": [
+		{
+			"id": "computer",
+			"name": "Your computer",
+			"offer": "A real store",
+			"evidence": {
+				"mode": "local",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "hosted",
+			"name": "Hosted services",
+			"offer": "Not verified",
+			"evidence": {
+				"mode": "live",
+				"availability": "unknown"
+			}
+		}
+	],
+	"developer": {
+		"start": [
+			"pnpm exec turbo run build --filter=@hobo/example-try-site^...",
+			"pnpm -C examples/try-site leaderboard demo",
+			"pnpm -C examples/try-site leaderboard start"
+		],
+		"cleanup": [
+			"pnpm -C examples/try-site leaderboard reset"
+		],
+		"endpoints": [
+			{
+				"request": "POST /scores {\"player\":\"ana\",\"score\":20}",
+				"result": "200 [{\"player\":\"ana\",\"score\":20}]"
+			},
+			{
+				"request": "POST /scores {\"player\":\"bo\",\"score\":10}",
+				"result": "200 [{\"player\":\"ana\",\"score\":20},{\"player\":\"bo\",\"score\":10}]"
+			},
+			{
+				"request": "POST /scores {\"player\":\"bo\",\"score\":30}",
+				"result": "200 [{\"player\":\"bo\",\"score\":30},{\"player\":\"ana\",\"score\":20}]"
+			},
+			{
+				"request": "POST /scores {\"player\":\"ana\",\"score\":40}",
+				"result": "200 [{\"player\":\"ana\",\"score\":40},{\"player\":\"bo\",\"score\":30}]"
+			},
+			{
+				"request": "GET /leaderboard",
+				"result": "200 [{\"player\":\"ana\",\"score\":40},{\"player\":\"bo\",\"score\":30}]"
+			}
+		],
+		"failures": [
+			{
+				"when": "You start it with --store=workers-kv, Cloudflare’s key-value store.",
+				"shows": "PROFILE_INCOMPATIBLE: does not implement kv.redis-compatible/v1",
+				"fix": "Use --store=valkey, or another store that supports Redis sorted sets."
+			},
+			{
+				"when": "The store stops while the API is running.",
+				"shows": "503 {\"error\":\"store-unavailable\"}",
+				"fix": "Start the store again. The API reconnects and the scores are still there."
+			}
+		],
+		"cost": "Free on your computer. The hosted recipe spends none of HoBo’s money. Get current prices from both providers before you keep it.",
+		"portability": [
+			"The API needs a Redis-compatible store with sorted sets. A plain key-value store won’t work.",
+			"HoBo has no way to export scores from the hosted store, so read them through the API before you move.",
+			"Readers ask for the leaderboard again to see changes. The API doesn’t push them.",
+			"Upstash deletes an unclaimed database after about 72 hours."
+		]
+	}
+}

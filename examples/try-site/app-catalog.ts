@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { CLOUDFLARE_DOCUMENTED_CLAIM_WINDOW_MINUTES } from "@hobo/cloud-cloudflare";
 import { STANDARD_RECIPE_TERMS } from "@hobo/cloud-defaults/deployment-recipes";
 import { CueConstraintError, type CueViolation } from "@hobo/core/cue";
 import {
@@ -76,8 +77,17 @@ export type CatalogTarget = Omit<
 	readonly version?: string;
 	readonly run?: ParsedTestRun;
 };
-export type CatalogApp = Omit<ParsedAppListing, "targets"> & {
+export type OwnershipTerm = {
+	readonly recipe: string;
+	readonly provider: string;
+	readonly claimWithinMinutes: number;
+	readonly unclaimed: (typeof STANDARD_RECIPE_TERMS)[number]["yards"][number]["lease"]["cleanupPolicy"];
+};
+export type CatalogApp = Omit<ParsedAppListing, "targets" | "developer"> & {
 	readonly targets: readonly CatalogTarget[];
+	readonly developer?: NonNullable<ParsedAppListing["developer"]> & {
+		readonly ownership: readonly OwnershipTerm[];
+	};
 };
 export type AppCatalog = {
 	readonly schemaVersion: "hobo.app-catalog/v1";
@@ -140,6 +150,24 @@ function reportRepeats(
 			report(at(index), `repeats "${value}" from ${at(first)}`);
 	}
 }
+
+const claimWindowMinutes: ReadonlyMap<string, number> = new Map([
+	["cloudflare", CLOUDFLARE_DOCUMENTED_CLAIM_WINDOW_MINUTES],
+]);
+
+const ownershipTerms = (recipes: readonly string[]): OwnershipTerm[] =>
+	STANDARD_RECIPE_TERMS.filter(({ id }) => recipes.includes(id)).flatMap(
+		({ id, yards }) =>
+			yards.map(({ providerId, lease }) => ({
+				recipe: id,
+				provider: providerId,
+				claimWithinMinutes: Math.min(
+					lease.claimByMsFromStart / 60_000,
+					claimWindowMinutes.get(providerId) ?? Number.POSITIVE_INFINITY,
+				),
+				unclaimed: lease.cleanupPolicy,
+			})),
+	);
 
 function parseTargets(
 	listing: ParsedAppListing,
@@ -428,9 +456,19 @@ export async function buildAppCatalog(
 		const listing = parseListing(text, report);
 		if (!listing) continue;
 		await checkReferences(listing, readDocument, report);
+		const { developer, ...described } = listing;
 		listed.push({
 			file,
-			app: { ...listing, targets: parseTargets(listing, report) },
+			app: {
+				...described,
+				targets: parseTargets(listing, report),
+				...(developer && {
+					developer: {
+						...developer,
+						ownership: ownershipTerms(listing.recipes),
+					},
+				}),
+			},
 		});
 	}
 	const reportShared = (at: string, key: (app: CatalogApp) => string): void => {
