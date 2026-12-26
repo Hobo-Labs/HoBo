@@ -25,6 +25,8 @@ node packages/internal/manifest/provider/dist/cli.js generate my-provider.yaml o
 hobo registry add my-provider.yaml
 ```
 
+Invalid text, including a YAML alias without an anchor, is reported as an issue and never throws.
+
 `check` prints every issue with its path (`billing.products[0].plans[1]...`) and
 exits 1; `lower` writes `index.json`, `capabilities.json`, `auth.json`,
 `cost.json`, and `pricing-catalog.json`; `generate` writes API clients and MCP

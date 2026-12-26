@@ -5,6 +5,7 @@ import {
 	type Declaration,
 	gatedTestFindings,
 	gatedTests,
+	leftOutTestFindings,
 } from "../checks/gated-tests.mts";
 import type { LedgerFindings } from "../checks/ledger-findings.mts";
 
@@ -219,4 +220,45 @@ test("holds a provider to the files it lists", () => {
 	assert.deepEqual(findings({ declarations }), [
 		`${SUITE}: STORE_URL is declared as provided by scripts/provide.mts, which does not mention test/live.test.ts`,
 	]);
+});
+
+test("refuses a test file its package leaves out until a lane runs it", () => {
+	const kept = `${PACKAGE}/test/plain.test.ts`;
+	const other = `${PACKAGE}/acceptance/run.test.ts`;
+	const sources = tree({ [SUITE]: GATED, [kept]: "", [other]: "" });
+	const leftOut = (
+		test: string,
+		callers: string[] = [],
+		declarations: Record<string, Declaration> = {},
+	) => {
+		const manifests = [
+			{ dir: PACKAGE, name: "@hobo/store", scripts: { test } },
+		];
+		return leftOutTestFindings(
+			gatedTests(sources),
+			ciTestRuns(callers, manifests, sources),
+			manifests,
+			declarations,
+			sources,
+		);
+	};
+	const finding = (file: string) =>
+		`${file}: the test script of ${PACKAGE} leaves it out`;
+	const partial = "vitest run test/ --exclude 'test/live*'";
+	assert.deepEqual(leftOut("vitest run"), []);
+	assert.deepEqual(leftOut("node build.mts"), []);
+	assert.deepEqual(leftOut(partial), [finding(SUITE), finding(other)]);
+	assert.deepEqual(leftOut(partial, [LANE]), [finding(other)]);
+	assert.deepEqual(
+		leftOut(partial, [], {
+			STORE_URL: { needs: "account", reason: "writes to the owner's store" },
+		}),
+		[finding(other)],
+	);
+	assert.deepEqual(
+		leftOut(partial, [], {
+			STORE_URL: { providedBy: "scripts/provide.mts", reason: "starts one" },
+		}),
+		[finding(SUITE), finding(other)],
+	);
 });
