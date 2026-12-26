@@ -167,4 +167,5 @@ find("[data-sign-out]", HTMLButtonElement).onclick = () =>
 tracker.watchAccount((id) => {
 	if (shown !== null && id !== shown?.id) void follow(show);
 });
+addEventListener("storage", () => void follow(show));
 await attempt(show);

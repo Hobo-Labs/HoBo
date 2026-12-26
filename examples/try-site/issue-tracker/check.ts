@@ -12,7 +12,7 @@ import {
 type Person = { readonly email: string; readonly password: string };
 type Step = (name: string) => void;
 
-const place = { project: "hobo-issue-tracker-check", port: 55421 };
+const place = { project: "hobo-issue-tracker-check", port: 14421 };
 const wait = 15_000;
 const note = "The runner on the left is bent.\n";
 const noteName = "note.txt";
@@ -192,10 +192,13 @@ async function useTracker(
 	const otherTab = await boPage.context().newPage();
 	await otherTab.goto(url);
 	await ready(otherTab, bo);
-	await otherTab.getByRole("button", { name: "Sign out" }).click();
-	await boPage.locator("[data-sign-in]").waitFor();
-	await enter(otherTab, cy, "Sign in");
-	await ready(boPage, cy);
+	for (const next of [cy, bo, cy, bo, cy]) {
+		await otherTab.getByRole("button", { name: "Sign out" }).click();
+		await boPage.locator("[data-sign-in]").waitFor();
+		await enter(otherTab, next, "Sign in");
+		await ready(boPage, next);
+	}
+	assert.equal(await boPage.locator("[data-problem]").textContent(), "");
 	await issues(boPage)
 		.nth(many - 1)
 		.waitFor();

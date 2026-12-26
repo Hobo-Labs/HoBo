@@ -8,7 +8,7 @@ import { PortInUse, servePage } from "./serve.js";
 import { supabaseStack } from "./supabase-stack.js";
 
 const repository = path.join(import.meta.dirname, "..", "..", "..");
-const place = { project: "hobo-issue-tracker", port: 55431 };
+const place = { project: "hobo-issue-tracker", port: 14431 };
 const usage =
 	"Usage: pnpm -C examples/try-site issue-tracker start [--backend=<name>]|reset|check";
 

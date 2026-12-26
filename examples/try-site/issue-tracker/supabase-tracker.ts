@@ -1,4 +1,8 @@
-import { createClient, isAuthApiError } from "@supabase/supabase-js";
+import {
+	createClient,
+	isAuthApiError,
+	isAuthSessionMissingError,
+} from "@supabase/supabase-js";
 import type { Issue, IssueTracker } from "./tracker.js";
 
 type IssueRow = Issue & { readonly attachment_path: string | null };
@@ -90,6 +94,7 @@ export function supabaseTracker(
 		async account() {
 			if (!(await session())) return undefined;
 			const { data, error } = await client.auth.getUser();
+			if (isAuthSessionMissingError(error)) return undefined;
 			if (isAuthApiError(error) && [401, 403, 404].includes(error.status)) {
 				await client.auth.signOut({ scope: "local" });
 				return undefined;
