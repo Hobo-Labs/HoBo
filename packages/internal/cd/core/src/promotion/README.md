@@ -456,6 +456,45 @@ recorded. It must not start new work after `deadlineAtMs`. A thrown error means
 the result is not known. While a step waits, the
 service polls after 1 s, doubling to 30 s, and writes nothing.
 
+#### HTTP executors
+
+`createHttpActionExecutor` sends actions to executors that run as their own
+service. `parseActionExecutors` reads their declarations: a `name`, an
+`endpoint`, the `actions` it runs and a `credentialRef` (`owner://<NAME>`).
+Each action belongs to one executor. The endpoint must use HTTPS and needs a
+credential. Plain HTTP is accepted only for `localhost`, `127.0.0.1` and
+`[::1]`, where the credential is optional.
+
+HoBo sends `PUT <endpoint>/executions/<key>` with an
+`ActionExecutionRequestRecord` and, when one is declared, the credential as a
+bearer token. The first call starts the operation and every later call with the
+same key asks for its result. The executor must record the key before it starts,
+or together with the effect. It answers `200` with an `ActionExecutionRecord`:
+
+| `status` | Meaning |
+|---|---|
+| `ACTION_EXECUTION_STATUS_RUNNING` | Recorded and not finished. HoBo asks again. |
+| `ACTION_EXECUTION_STATUS_SUCCEEDED` | Finished. The executor gives this answer for every later call. |
+| `ACTION_EXECUTION_STATUS_FAILED` | The recorded `attempt` failed and left no effect. A request with a higher `attempt` runs it again. |
+
+Answer `FAILED` only when the operation certainly did not take effect. Any
+other HTTP status, no answer within 5 seconds or an answer HoBo cannot read
+leaves the result open, and HoBo asks again until the deadline. Record a long
+operation and answer `RUNNING` at once. Extra fields in the answer are ignored.
+
+`onUnanswered` receives the cause of every such call. If the deadline passes,
+the promotion's reasons name the last one:
+
+| Reason | Cause |
+|---|---|
+| `action-executor-undeclared` | The executor that runs the action is no longer declared. |
+| `action-credential-unavailable` | The credential could not be read, so nothing was sent. |
+| `action-executor-unreachable` | No answer arrived. |
+| `action-executor-refused` | The HTTP status was not `200`. |
+| `action-executor-answer-invalid` | The answer was not an execution record for the key. |
+
+`test/contracts/action-executor.pact.test.ts` holds both sides of this contract.
+
 After a failure the service runs the ON_FAILURE hooks, restores the earlier
 release and lets a running task reach a result. It then waits up to 30 minutes for that release to converge and undoes
 tasks that succeeded or whose result is unknown, newest first and one at a time.
