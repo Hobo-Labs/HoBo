@@ -6,8 +6,20 @@ import {
 	parseDeploymentRelease,
 	type ReleaseVerdict,
 } from "@hobo/policy/deployment-release";
+import { testWindow } from "../test-window.ts";
 
 const record = parseDeploymentRelease(publication.record);
+export const nodBundle = record.target?.bundle;
+
+export function offlineProof(nowMs: number, published = record) {
+	const { offline } = published.evidence;
+	return offline.state === "verified" &&
+		offline.bundle === published.target?.bundle &&
+		testWindow(offline.checkedOn, nowMs) &&
+		nowMs < Date.parse(offline.expiresOn)
+		? offline
+		: undefined;
+}
 
 export function nodRelease(nowMs: number, published = record): ReleaseVerdict {
 	return evaluateDeploymentRelease({

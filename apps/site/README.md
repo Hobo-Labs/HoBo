@@ -758,6 +758,28 @@ Run `z3 apps/site/model/Journey.smt2` from the root. Expect `sat` for a feasible
 
 Example runtime resources and the connection sign-in form are built from entries, so keys such as `__proto__` stay data.
 
+### Publish a recording of Nod's first use
+
+`/HoBo/guide/nod/` shows "Not recorded yet" until `src/evidence/nod-first-use/`
+holds a recording. The folder contains `recording.json` (see
+`data-models/first_use_recording.cue`), `walkthrough.mp4`, `captions.vtt` and one
+`step-<name>.png` for each of the eight steps. Follow the
+[recording runbook](../../docs/runbooks/applications/nod-first-use-recording.md)
+and check the files while they are still in a private folder:
+
+```sh
+pnpm --filter @hobo/site first-use:check /absolute/private/folder
+```
+
+The site build runs the same check and fails on a recording that doesn't pass.
+The page shows a recording only for the guide version, Nod revision and bundle it
+was made with, and only until its retest date. The bundle must be the `target` in
+`examples/nod/src/public-release.json`.
+
+After you repeat the guide's steps, update `guide` in
+`src/lib/examples/nod-first-use.ts` with the new date and revisions, and correct
+the "Checked" lines on the page. Raise `version` when a step changes.
+
 ### Approve the checkout run
 
 `/HoBo/guide/checkout-evidence/` shows the run recorded in `src/evidence/checkout.json`. The build replays the record offline and shows no run if the replay refuses it. The badge disappears 30 UTC days after the run date.

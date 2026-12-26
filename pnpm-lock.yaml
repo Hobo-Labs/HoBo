@@ -1210,6 +1210,9 @@ importers:
       '@hobo/policy':
         specifier: workspace:*
         version: link:../../packages/internal/core/policy
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/redaction
       '@hobo/runtime-browser':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/browser
