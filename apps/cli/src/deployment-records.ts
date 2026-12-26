@@ -5,6 +5,12 @@ import type {
 } from "@hobo/control-plane";
 import type { LocalDeploymentReceipt } from "./_generated/composition_pb.js";
 
+export const INCIDENT_STATES = Object.freeze([
+	PromotionState.FAILED,
+	PromotionState.ROLLED_BACK,
+	PromotionState.REJECTED,
+]);
+
 export type YardDeploymentView = NonNullable<
 	ReturnType<typeof deploymentViewProjection.get>
 >;

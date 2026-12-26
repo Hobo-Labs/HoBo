@@ -16,7 +16,7 @@ const runs=replay&&evidence?[
 ]:[];
 const command="node --import ./scripts/lib/ts-loader.mts examples/try-site/checkout-replay.ts apps/site/src/evidence/checkout.json";
 ---
-<Base localFont noindex={!evidence?.approved} title="Moving checkout between two hosts · HoBo" description="A recorded local run of HoBo moving checkout requests between two hosts, with its prices, failures and limits.">
+<Base noindex={!evidence?.approved} title="Moving checkout between two hosts · HoBo" description="A recorded local run of HoBo moving checkout requests between two hosts, with its prices, failures and limits.">
 	<article class="container prose evidence">
 		<a href={href("/guide/")}>← Guide</a>
 		<h1>Moving checkout between two hosts</h1>

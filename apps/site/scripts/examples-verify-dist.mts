@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import http from "node:http";
+import { existsSync } from "node:fs";
 import type { AddressInfo } from "node:net";
-import { extname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { constantTimeEqual } from "@hobo/core/constant-time";
-import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
-import { guardLoopbackRequests } from "@hobo/core/loopback";
+import {
+	isLiveRunCurrent,
+	LIVE_RUN_WINDOW_MS,
+} from "@hobo/core/execution-evidence";
 import nod from "@hobo/example-nod/src/bindle.ts";
 import type { ModelDeclared } from "@hobo/example-nod/src/first-use.ts";
 import {
@@ -28,6 +29,7 @@ import {
 	nodRelease,
 	releaseView,
 } from "../src/lib/examples/live/nod-release.ts";
+import { serve } from "./serve-dist.mts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -39,69 +41,6 @@ const DIST = resolve(args.get("--dist") ?? "dist");
 const PORT = Number(args.get("--port") ?? 0);
 const shots = args.get("--screenshots");
 const STRIPPED = process.env.HOBO_PAGES_STRIP_WIT === "1";
-
-interface MimeByExt {
-	readonly [ext: string]: string;
-}
-const TYPES: MimeByExt = {
-	".html": "text/html",
-	".css": "text/css",
-	".js": "text/javascript",
-	".mjs": "text/javascript",
-	".json": "application/json",
-	".wasm": "application/wasm",
-	".png": "image/png",
-	".svg": "image/svg+xml",
-	".woff2": "font/woff2",
-	".txt": "text/plain",
-	".md": "text/markdown",
-};
-
-function distFile(dist: string, relative: string): string | undefined {
-	const inside = relative.replace(/^\/+/u, "");
-	if (inside === "") return resolve(dist);
-	try {
-		return resolveInside(dist, inside);
-	} catch (error) {
-		if (error instanceof PathEscapeError) return undefined;
-		throw error;
-	}
-}
-
-function serve(dist: string, port: number): Promise<http.Server> {
-	const server = http.createServer(
-		guardLoopbackRequests((req, res) => {
-			const url = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
-			let path = url.startsWith("/HoBo") ? url.slice("/HoBo".length) : url;
-			if (path === "" || path.endsWith("/")) path += "index.html";
-			let file = distFile(dist, path);
-			const index = distFile(dist, `${path}/index.html`);
-			if (
-				file !== undefined &&
-				!existsSync(file) &&
-				index !== undefined &&
-				existsSync(index)
-			)
-				file = index;
-			if (file === undefined || !existsSync(file)) {
-				res.writeHead(404, { "content-type": "text/html" });
-				res.end(
-					existsSync(join(dist, "404.html"))
-						? readFileSync(join(dist, "404.html"))
-						: "not found",
-				);
-				return;
-			}
-			res.writeHead(200, {
-				"content-type": TYPES[extname(file)] ?? "application/octet-stream",
-			});
-			res.end(readFileSync(file));
-		}),
-	);
-	return new Promise((ok) =>
-		server.listen(port, "127.0.0.1", () => ok(server)),
-	);
-}
 
 const failures: string[] = [];
 function check(label: string, ok: boolean, detail?: string): void {
@@ -610,6 +549,42 @@ async function verifyAppDetails(browser: Browser, width: number) {
 				app.targets
 					.filter(({ id }) => listed.includes(id))
 					.every(({ id, deploy }) => ready.includes(id) === deploy),
+		);
+		const passed = details.locator("[data-passed-on]");
+		check(
+			`app details: ${app.id} names the last test of every target at ${width}px`,
+			(text.match(/Test: /gu) ?? []).length === app.targets.length &&
+				(text.match(/Test: Never run/gu) ?? []).length ===
+					app.targets.filter(({ run }) => !run).length &&
+				(
+					await passed.evaluateAll((notes) =>
+						notes.map((note) => ({
+							date: note.getAttribute("data-passed-on") ?? "",
+							expired: note.checkVisibility(),
+						})),
+					)
+				).every(
+					({ date, expired }) =>
+						expired !== isLiveRunCurrent({ date }, Date.now()),
+				),
+		);
+	}
+	await page.clock.setFixedTime(Date.now() + 2 * LIVE_RUN_WINDOW_MS);
+	for (const { id, page: story } of listedApps) {
+		await page.goto(`${origin}/HoBo/examples/#${story.anchor}`);
+		await page.reload();
+		await page.locator(".guide-layout[aria-busy=false]").waitFor();
+		const details = page.locator(
+			`[data-story=${story.anchor}] [data-app-details]`,
+		);
+		await details.locator("summary").click();
+		const passed = details.locator("[data-passed-on]");
+		check(
+			`app details: ${id} marks an old test as expired at ${width}px`,
+			await passed.evaluateAll((notes) =>
+				notes.every((note) => note.checkVisibility()),
+			),
+			`${await passed.count()} passing tests`,
 		);
 	}
 	await page.context().close();
@@ -1536,7 +1511,7 @@ const { apps: listedApps } = (await catalogRes.json()) as {
 		title: string;
 		page: { anchor: string };
 		requirements: readonly string[];
-		targets: readonly { id: string; deploy: boolean }[];
+		targets: readonly { id: string; deploy: boolean; run?: object }[];
 		example?: { id: string; source: string; deployKind: string };
 	}[];
 };
