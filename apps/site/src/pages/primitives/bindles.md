@@ -12,7 +12,7 @@ Use `hobo up` to deploy the Bindle. A [Station](/HoBo/primitives/stations/) regi
 
 ## Declaring a Bindle
 
-Export your Bindle as the default export of `src/bindle.ts`. HoBo uses a committed `hobo.bindle.json` manifest when present. The `bindle(name, build)` function supplies a resource builder. The object you return names the resources in the manifest.
+Export your Bindle as the default export of `src/bindle.ts`. A cloud Yard deploys a committed `hobo.bindle.json` manifest when present. On your own computer, `hobo plan` and `hobo up` use the source Bindle, and refuse when only the manifest exists. The `bindle(name, build)` function supplies a resource builder. The object you return names the resources in the manifest.
 
 ```ts
 import { bindle } from "@hobo/bindles";

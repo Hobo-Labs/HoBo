@@ -603,3 +603,23 @@ const pages = marketplacePages(async (member) =>
 `trust` is the operator's record of publishers, builders and reviewers, described in the [`@hobo/registry` README](../../core/registry/README.md#marketplace). `organizationsOf` opens that person's organizations as above.
 
 Each entry shows its publisher, its version, and whether its publisher identity, build provenance, conformance and security review are verified, expired, failed or missing. A refused entry shows the reason and none of its contents. A private entry gives everyone outside its organization the same "not found" answer as an entry that does not exist. When the registry cannot be read, the reader is asked to try again and `report` receives the cause. The pages read the registry on every request and only show entries. They cannot install, buy or pay for anything.
+
+### Catalog pages
+
+`catalogPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization chooses the providers that its projects may use and keeps private providers of its own. `open(session)` must return the organizations and catalogs of that session's tenant and person:
+
+```ts
+import { openCatalogs } from "@hobo/control-plane/catalogs";
+import { catalogPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = catalogPages((member) => ({
+	organizations: organizationsOf(member),
+	catalogs: openCatalogs({ store, member, registry }),
+}));
+```
+
+`organizationsOf` opens the organizations as for the organization pages. `registry` must hold the providers that deployments plan with. The pages only record decisions. Pass `openCatalogAuthority({ store })` to the gateway that plans, or the decisions have no effect.
+
+The private provider proposal form accepts up to 192 KiB so a browser can send a 20,000-character YAML manifest after URL encoding. Other forms keep their own limits.
+
+An owner decides on providers, an operator can only propose a private one, and a viewer only reads. Everyone else gets "not found". A decision on a private provider applies to the content that the page showed. If the content changed since then, the page refuses it and asks for a new review.

@@ -254,6 +254,10 @@ still records active resources after the Camp reports convergence. The owning
 Yard can complete teardown and record each destruction. A repeated `down` on
 an empty estate succeeds.
 
+## Organization catalogs
+
+When the runtime has `catalogs`, `hobo plan` applies the catalogs of the organizations that govern the project, using the signed-in account. It refuses a provider that `hobo up` would refuse, and shows the owner's reason. A resource that already runs stays on its provider unless an owner blocks that provider.
+
 ## Usage
 
 Library consumers import from `@hobo/commands`. A caller that only needs the verb

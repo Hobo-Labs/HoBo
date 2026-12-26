@@ -14,7 +14,8 @@ step has worked in production.
 One record decides whether someone may deploy Nod:
 [`public-release.json`](../../../examples/nod/src/public-release.json). The website
 reads that file. The host that deploys reads the version last published to it, and
-checks it before each new deployment from the CLI, an agent or a delivery lane.
+checks it before each new deployment from the CLI, an agent, a delivery lane or a
+`hobo cd` promotion.
 
 The record does not affect:
 
@@ -24,10 +25,21 @@ The record does not affect:
   another bundle is checked like a new deployment. An install keeps its place until
   its owner removes it.
 
-Two ways to deploy do not check it. Do not offer Nod through either:
+Two commands need extra care:
 
-- Promotions through `hobo cd` pipelines.
-- `hobo up --broker`, which hands the deployment to another host.
+- **`hobo cd`** checks the record when a promotion is requested and again when it is
+  applied, so a stop also refuses a promotion that was waiting for approval. Rolling
+  back to what a Camp ran just before always works.
+  - Each Camp counts as one install, and promoting Nod to another Camp is a new
+    deployment. The place is free again when Nod is removed or replaced there.
+  - A failover moves a running install, so it always works, even after a stop.
+  - The Station reads the record in the `HOBO_HOME` of its own computer. If several
+    computers serve one Station, publish and stop on each of them.
+  - A Station on Vercel can't store a record, so it refuses Nod. It can't recognize
+    Nod by its images alone. Don't offer Nod there.
+- **`hobo up --broker`** always refuses an application that needs a release record.
+  A remote broker receives only the application's name, so it cannot check the
+  bundle. Run `hobo up` on the host that holds the record instead.
 
 ## Stages
 
@@ -94,7 +106,7 @@ checks them at least once a day while a stage is open.
 | A charge nobody approved | `hobo broker billing` with `reconcile`. An unexpected charge stops new deployments by itself. | Check `stoppedReleases`. If it is empty, stop with `unexpected-charge`. |
 | Evidence, support or the decision expires within 7 days | The dates in `status` | Renew it, or let new deployments close |
 | The stage is full | `activeInstalls` in `status` | Hold, or review the next stage |
-| A refusal you did not expect | `release.*` codes in the `hobo up` output | Compare the request with `target` |
+| A refusal you did not expect | `release.*` codes in the output of `hobo up` or `hobo cd status` | Compare the request with `target` |
 
 To read the state:
 
@@ -121,7 +133,7 @@ the host may do this, including an agent.
    }
    ```
 
-2. Run it on every host that deploys Nod:
+2. Run it on every host that deploys Nod, including each one that runs `hobo cd`:
 
    ```sh
    hobo broker release --request stop.json --json

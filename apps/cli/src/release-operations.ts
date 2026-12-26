@@ -3,6 +3,7 @@ import {
 	publishRelease,
 	ReleaseVersionError,
 	releasedApplicationNames,
+	type releaseRejection,
 	releaseStatuses,
 	stopRelease,
 } from "@hobo/control-plane";
@@ -16,6 +17,33 @@ import { z } from "zod";
 import { parsedBy } from "./parsed-by.js";
 
 export type ReleaseStore = Pick<EventStore, "read" | "append">;
+
+const UNCHECKED = {
+	"declaration-missing":
+		"This build does not carry a declaration that names its release record, so it cannot be checked against the release records of this host.",
+	"check-failed":
+		"The release records of this host or the declaration of this build could not be read, so the release check did not run.",
+} as const;
+
+export function releaseUnchecked(
+	deploymentId: string,
+	cause: keyof typeof UNCHECKED,
+): ReturnType<typeof releaseRejection> {
+	const reason = UNCHECKED[cause];
+	return {
+		reason,
+		remediations: [
+			{
+				resource: deploymentId,
+				code: `release.${cause}`,
+				requiredPort: "*",
+				requiredFeatures: [],
+				missing: [],
+				remediation: reason,
+			},
+		],
+	};
+}
 
 const Operation = z.discriminatedUnion("action", [
 	z.strictObject({
