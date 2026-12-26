@@ -532,6 +532,29 @@ it.each([
 	},
 );
 
+it("allows a rollback again once an abandoned contract released the source", async () => {
+	const { control, contractState, gate, rollback, run, source, target } =
+		await setup();
+	await gate(sourceCampId);
+	await gate(campId);
+	expect((await run("expand")).ok).toBe(true);
+	control.active = true;
+	const extra = parseCanonicalRecord(schema, { id: "only-in-target" });
+	await target.records.write({
+		dataset: schema.name,
+		mutations: [upsertMutation(tenant, encodeRecordKey(schema, extra), extra)],
+	});
+
+	expect((await run("contract")).ok).toBe(false);
+	expect(await source.fence.heldToken(scope)).toBeUndefined();
+	expect(await contractState()).toBe("not-contracted");
+	expect((await rollback()).effect).toBe("allow");
+
+	await source.fence.raise({ scope, reason: "release never happened" });
+	expect(await contractState()).toBe("in-progress");
+	expect((await rollback()).effect).toBe("deny");
+});
+
 it("holds authority at source while the Station route is unverified", async () => {
 	const { control, authority, gate, run, source } = await setup(true);
 	expect((await gate(sourceCampId)).effect).toBe("allow");

@@ -85,6 +85,16 @@ const endpoint = z
 		),
 	})
 	.readonly();
+const sourceFence = z.custom<{
+	heldToken(
+		scope: Readonly<{ tenant: string; dataset: string }>,
+	): Promise<string | undefined>;
+}>(
+	(value) =>
+		value instanceof Object &&
+		"heldToken" in value &&
+		value.heldToken instanceof Function,
+);
 function callback<
 	K extends "acquire" | "policy" | "soakDecision" | "revalidate",
 >() {
@@ -612,14 +622,21 @@ async function handoverState(
 	const restored =
 		terminal?.type === MIGRATION_EVENTS.RolledBack &&
 		terminal.data.lossless === true;
-	const begun = facts.some(
-		(f) =>
-			f.type === MIGRATION_EVENTS.FenceRequested ||
-			f.type === MIGRATION_EVENTS.CutOver ||
-			(f.type === MIGRATION_EVENTS.PhaseApplied &&
-				f.data.phase === "shift-reads"),
-	);
-	return held(move.source) && (restored || !begun)
+	if (!held(move.source)) return "in-progress";
+	if (restored) return "not-contracted";
+	if (facts.some((f) => f.type === MIGRATION_EVENTS.CutOver))
+		return "in-progress";
+	const attempt = facts
+		.filter(
+			(f) =>
+				f.type === MIGRATION_EVENTS.FenceRequested ||
+				(f.type === MIGRATION_EVENTS.Held && f.data.compensated === true),
+		)
+		.at(-1);
+	if (!attempt) return "not-contracted";
+	if (attempt.type !== MIGRATION_EVENTS.Held) return "in-progress";
+	const fence = sourceFence.parse(move.source.engine.fence);
+	return (await fence.heldToken(input.scope)) === undefined
 		? "not-contracted"
 		: "in-progress";
 }
