@@ -1,5 +1,5 @@
 ---
-import { type CatalogApp, choiceFact, type Fact, resourceNote, targetFact } from "../lib/examples/app-listings";
+import { type CatalogApp, choiceFact, developerFacts, type Fact, resourceNote, targetFact } from "../lib/examples/app-listings";
 import "../styles/nod-data-path.css";
 import AppFacts from "./AppFacts.astro";
 import BackendDetails from "./BackendDetails.astro";
@@ -24,6 +24,7 @@ const facts: readonly Fact[] = [
 			: [app.health.reason],
 	],
 	["Credentials kept in your owner store", app.credentials.map(({ name, purpose }) => `${name}: ${purpose}`)],
+	...developerFacts(app),
 ];
 ---
 

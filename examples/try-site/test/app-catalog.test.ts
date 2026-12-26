@@ -60,6 +60,9 @@ describe("app catalog", () => {
 			"seat-booking",
 			"camp-checklist",
 			"issue-tracker",
+			"checkout",
+			"sql-api",
+			"leaderboard",
 		]);
 		expect(
 			apps[0]?.targets.filter(({ deploy }) => !deploy).map(({ id }) => id),
@@ -213,6 +216,24 @@ describe("app catalog", () => {
 		expect(found.length).toBeGreaterThan(0);
 		for (const at of found) expect(at).toContain(`0.json/backends/0${path}`);
 	});
+
+	it.each(["cleanup", "endpoints", "failures"])(
+		"refuses a developer example without %s",
+		async (field) => {
+			const developer = {
+				start: ["pnpm start"],
+				cleanup: ["pnpm reset"],
+				endpoints: [{ request: "GET /", result: "200" }],
+				failures: [{ when: "It stops.", shows: "503", fix: "Start it." }],
+				cost: "Free.",
+				portability: ["Any server works."],
+			};
+			await expect(build({ ...hello, developer })).resolves.toBeDefined();
+			expect(
+				await problems({ ...hello, developer: { ...developer, [field]: [] } }),
+			).toEqual([expect.stringContaining(`0.json/developer/${field}`)]);
+		},
+	);
 
 	it("asks a working feature for its run and nothing else", async () => {
 		const sql = { ...proven, run: undefined };

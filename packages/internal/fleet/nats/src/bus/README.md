@@ -88,6 +88,10 @@ skip without it unless `CI` is set, and the lane's checks run them with it.
   start, the connection retries from those positions after a second, until
   its subscribers leave or the connection closes.
   `resumeFrom` is not consulted: every subscription states its own `from`.
+- **A handler that fails.** The message is delivered to that subscriber again
+  after a second, in order, while the other subscribers go on. After five
+  failures it is skipped and logged as `hobo_fleet_bus_status` with `status`
+  `message-skipped`, its subject and its sequence.
 
 ## Rotating account-signing and scoped keys (L41)
 

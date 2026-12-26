@@ -34,6 +34,10 @@ one app.
   need the date and software versions of that run. `planned` and `unsupported`
   need the next step. Every answer links to the page it came from and the day it
   was read.
+- **Show developers how it behaves.** `developer` is optional. It holds the
+  start and cleanup commands, the expected answers, at least one failure with its
+  fix, the cost and what limits a move to another provider. The catalog adds the
+  claim deadline and cleanup of each recipe the app lists.
 - **List what a target runs from.** `source` names each file behind one target:
   the app, the code that opens it and the `package.json` that pins its tools. The
   catalog hashes them into the target’s `version`, so a change there means the
@@ -388,61 +392,167 @@ then deletes it. It has no sign-in service: its owner names are only labels.
 
 ## Compare developer recipes
 
-Run the fixture commands from the repository root after installing the
-workspace dependencies. They use controlled prices and synthetic resources.
-No provider account is needed.
+Three small apps show how routing, a SQL database and a shared leaderboard
+behave. They run on your computer and need no provider account. Install the
+workspace, then build what they use, from the repository root:
+
+```sh
+pnpm exec turbo run build --filter=@hobo/example-try-site^...
+```
+
+| App | Without Docker | With a real store in Docker | Execution mode |
+| --- | --- | --- | --- |
+| Checkout | `routing:demo --local` | Not needed | Local fixture with sample prices |
+| SQL API | `sql-api demo` | `sql-api start` | Local fixture, or a local database |
+| Leaderboard | `leaderboard demo` | `leaderboard start` | Local fixture, or a local store |
+
+Put `pnpm -C examples/try-site` before each command. The listings for the
+[checkout](listings/checkout.json), [SQL API](listings/sql-api.json) and
+[leaderboard](listings/leaderboard.json) hold the expected answers, costs and
+limits. A test compares those answers with what the fixtures return.
 
 ### Checkout behind one URL
 
 ```sh
-pnpm -C examples/try-site test test/budget-route.test.ts
+pnpm -C examples/try-site routing:demo --local
 ```
 
-The gateway fixture sends checkout requests with an $8 AWS estimate, an $8
-credit and a $3 Cloudflare estimate. The first GET returns 200 from AWS
-under the $5 cap. After the credit expires, the next GET returns 200 from
-Cloudflare. At a $2 cap, the gateway returns 503 with
-`budget-exhausted`. The trace has no forwarded GET for that refusal.
-A failing AWS response also exercises fallback before the credit expires.
-These are fixture prices and results. The loopback gateway and disposable
-test state are removed by the test.
+| Request | Answer |
+| --- | --- |
+| $5 cap, with a credit | 200 from the first host |
+| $5 cap, credit used up | 200 from the cheaper host |
+| $2 cap | 503 `budget-exhausted`, sent to no host |
 
-For the Docker emulator path and its shared container, see
-[Route checkout by budget](#route-checkout-by-budget). The stateless
-checkout has no database to transfer.
+**If you see `budget-exhausted`,** the cap is below every price. Raise it to at
+least $3. To see that work, add `--cap=3` and the last request returns 200.
 
-### SQL API with Cloudflare and Neon
+There is nothing to delete: the gateway stops with the command. The checkout
+keeps no data, so changing hosts moves nothing.
+
+<details>
+<summary>Hosts and prices</summary>
+
+The first host is AWS, with an $8 monthly estimate and an $8 credit. The second
+is Cloudflare at $3. These are sample prices. To run the same checkout on local
+emulators of both, see [Route checkout by budget](#route-checkout-by-budget).
+
+</details>
+
+### SQL API
+
+`demo` creates one record and reads it back in memory. `start` does the same
+against a real database in Docker:
 
 ```sh
-pnpm -C packages/internal/manifest/recipes test
+pnpm -C examples/try-site sql-api demo
+pnpm -C examples/try-site sql-api start
 ```
 
-Open the [SQL offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-neon-portable-sql-api-v1.offer.json).
-Its resources are a temporary Worker API and a claimable Neon Postgres
-database. The offer declares a Postgres dump migration profile and two
-ownership actions. The compiler can disclose a Neon-serverless fallback
-when Hyperdrive is unavailable. Review the fallback before deciding
-whether it meets your latency and connection requirements. The suite’s
-`compile.test.ts` case returns `BINDING_UNAVAILABLE` when neither SQL path
-resolves.
-Choose a destination with a supported binding before retrying.
+The API and the database have no password and only accept connections from your
+computer, so use sample data. While it runs, use a second terminal:
 
-### Leaderboard with Cloudflare and Upstash
+```sh
+curl -H 'content-type: application/json' -d '{"title":"Repair the drawer"}' http://127.0.0.1:4328/records
+curl http://127.0.0.1:4328/records/1
+```
 
-The same recipe suite generates the
-[leaderboard offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-upstash-live-leaderboard-v1.offer.json).
-It requires a temporary Worker API and an Upstash Redis-compatible store.
-The offer exposes export support for both placements. It supplies no
-migration profile for moving the leaderboard, so verify sorted-score
-behavior before choosing a replacement store.
+Press Ctrl+C to stop. Your records are kept for the next start. To delete them
+and the container, run `pnpm -C examples/try-site sql-api reset`.
+
+**If you see `store-unavailable`,** the database has stopped. Press Ctrl+C and
+start again. Your records are still there.
+
+<details>
+<summary>Database and hosted recipe</summary>
+
+`start` runs PostgreSQL 18.4 and `demo` runs PGlite, an embedded PostgreSQL.
+`--store=d1` asks for Cloudflare’s SQLite database. It starts nothing and gives
+the reason: `PROFILE_INCOMPATIBLE: does not implement data.postgres/v1 >=1`.
+
+The hosted recipe pairs a Cloudflare Worker with a Neon database. HoBo hasn’t
+run it on either service. The
+[offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-neon-portable-sql-api-v1.offer.json)
+shows what it would create. It prefers Cloudflare Hyperdrive for connections and
+can fall back to Neon’s serverless driver. If neither is available, the compiler
+returns `BINDING_UNAVAILABLE`; choose a destination with a supported binding.
+
+</details>
+
+### Leaderboard
+
+Two players take turns in first place:
+
+```sh
+pnpm -C examples/try-site leaderboard demo
+pnpm -C examples/try-site leaderboard start
+```
+
+The API and the store have no password and only accept connections from your
+computer, so use sample data. While it runs, use a second terminal:
+
+```sh
+curl -H 'content-type: application/json' -d '{"player":"ana","score":20}' http://127.0.0.1:4329/scores
+curl http://127.0.0.1:4329/leaderboard
+```
+
+Press Ctrl+C to stop. Your scores are kept for the next start. To delete them
+and the container, run `pnpm -C examples/try-site leaderboard reset`.
+
+**If you see `store-unavailable`,** the store has stopped. Press Ctrl+C and
+start again. Your scores are still there.
+
+<details>
+<summary>Store and hosted recipe</summary>
+
+`start` runs Valkey 9.1.1, which speaks the Redis protocol. `demo` uses HoBo’s
+in-memory reference store. `--store=workers-kv` asks for Cloudflare’s key-value
+store. It starts nothing and gives the reason:
+`PROFILE_INCOMPATIBLE: does not implement kv.redis-compatible/v1 >=1`.
+
+The hosted recipe pairs a Cloudflare Worker with an Upstash database. HoBo
+hasn’t run it on either service. The
+[offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-upstash-live-leaderboard-v1.offer.json)
+shows what it would create. The API returns only the ten leaders. To move all
+scores, export the sorted set from the store before you switch providers.
+
+</details>
+
+### Check them from start to finish
+
+```sh
+pnpm -C examples/try-site sql-api check
+pnpm -C examples/try-site leaderboard check
+```
+
+Each check takes under a minute and uses its own container, so it never touches
+your data. It covers a clean start, refused requests, a stopped store, a restart
+that keeps the data and a second run after a reset. It compares the answers with
+the offline fixture, deletes everything it made and prints the revision and
+steps as JSON. CI doesn’t run it because it needs Docker. CI runs the
+[offline fixtures](test/developer-examples.test.ts).
 
 ### Ownership, costs and cleanup
 
-The two offer fixtures expire 15 minutes after issue and require ownership
-action within 24 hours of the fixture start. They record a zero fixture
-sponsorship cap. To evaluate real costs, obtain a current quote for the
-actual Worker, database or store and review its retention and ownership
-terms. The offline compiler has no live endpoint and creates no resources
-to delete. With authorized live resources, verify provider-by-provider
-ownership and removal separately. A successful claim for one placement
-does not guarantee the other succeeded.
+On your computer the examples cost nothing, and `reset` deletes what they made.
+
+Each hosted recipe has two parts to claim, and claiming one doesn’t cover the
+other. You have 60 minutes for the API and 24 hours for the database or store.
+If you claim nothing, the API is deleted. The database or store stays until its
+provider deletes it.
+
+<details>
+<summary>Provider limits and dates</summary>
+
+- [Cloudflare](https://developers.cloudflare.com/workers/platform/claim-deployments/)
+  deletes a temporary account that you don’t claim within 60 minutes (read
+  2026-12-26).
+- [Neon](https://neon.com/docs/reference/claimable-neon) deletes an unclaimed
+  database after 72 hours. It holds up to 100 MB and allows 1 GB of transfer.
+  Read on 2026-12-26.
+- [Upstash](https://upstash.com/blog/redis-database-for-agents) deletes an
+  unclaimed database after about 72 hours, and HoBo knows of no way to delete it
+  sooner. Read on 2026-12-26.
+- An offer expires 15 minutes after it is issued. HoBo spends nothing on either
+  recipe. Get a current quote for each service before you keep it.
+
+</details>

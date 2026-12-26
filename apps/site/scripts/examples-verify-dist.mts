@@ -537,6 +537,17 @@ async function verifyAppDetails(browser: Browser, width: number) {
 					() => document.documentElement.scrollWidth <= window.innerWidth,
 				)),
 		);
+		if (app.developer) {
+			const { endpoints, failures, cleanup } = app.developer;
+			check(
+				`app details: ${app.id} shows its answers, fixes and cleanup at ${width}px`,
+				[
+					...endpoints.map(({ result }) => result),
+					...failures.map(({ fix }) => fix),
+					...cleanup,
+				].every((line) => text.includes(line)),
+			);
+		}
 		for (const backend of app.backends ?? []) {
 			const panel = details.locator(`[data-backend=${backend.id}]`);
 			await panel.locator("> summary").focus();
@@ -688,17 +699,27 @@ async function verifyNodInstall(browser: Browser, width: number) {
 	await page.keyboard.press("Tab");
 	const reached = await focused(summary);
 	await page.keyboard.press("Enter");
-	const [guide, install] = [
+	const [guide, commands, install] = [
 		details.locator("a").nth(0),
 		details.locator("a").nth(1),
+		details.locator("a").nth(2),
 	];
 	await install.waitFor();
 	await page.keyboard.press("Tab");
 	const guideReached = await focused(guide);
 	await page.keyboard.press("Tab");
+	const commandsReached =
+		(await focused(commands)) &&
+		(await commands.getAttribute("href")) === "/HoBo/guide/nod/#progress" &&
+		(await commands.getAttribute("target")) === "_blank";
+	await page.keyboard.press("Tab");
 	check(
-		`nod install: the keyboard opens it and reaches both links at ${width}px`,
-		reached && guideReached && (await focused(install)) && (await fits()),
+		`nod install: the keyboard opens it and reaches every link at ${width}px`,
+		reached &&
+			guideReached &&
+			commandsReached &&
+			(await focused(install)) &&
+			(await fits()),
 	);
 	check(
 		`nod install: the link keeps the app and opens the owner page on this computer at ${width}px`,

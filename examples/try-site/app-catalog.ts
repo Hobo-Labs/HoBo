@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { CLOUDFLARE_DOCUMENTED_CLAIM_WINDOW_MINUTES } from "@hobo/cloud-cloudflare";
 import { STANDARD_RECIPE_TERMS } from "@hobo/cloud-defaults/deployment-recipes";
 import { CueConstraintError, type CueViolation } from "@hobo/core/cue";
 import {
@@ -70,8 +71,19 @@ export type CatalogTarget = Omit<
 	readonly version?: string;
 	readonly run?: ParsedTestRun;
 };
-export type CatalogApp = Omit<ParsedAppListing, "targets"> & {
+export type OwnershipTerm = {
+	readonly recipe: string;
+	readonly provider: string;
+	readonly claimWithinMinutes: number;
+	readonly unclaimed:
+		| (typeof STANDARD_RECIPE_TERMS)[number]["yards"][number]["lease"]["cleanupPolicy"]
+		| "provider-deletes";
+};
+export type CatalogApp = Omit<ParsedAppListing, "targets" | "developer"> & {
 	readonly targets: readonly CatalogTarget[];
+	readonly developer?: NonNullable<ParsedAppListing["developer"]> & {
+		readonly ownership: readonly OwnershipTerm[];
+	};
 };
 export type CommunitySource = {
 	readonly directory: string;
@@ -128,6 +140,27 @@ function reportRepeats(
 			report(at(index), `repeats "${value}" from ${at(first)}`);
 	}
 }
+
+const claimWindowMinutes: ReadonlyMap<string, number> = new Map([
+	["cloudflare", CLOUDFLARE_DOCUMENTED_CLAIM_WINDOW_MINUTES],
+]);
+
+const ownershipTerms = (recipes: readonly string[]): OwnershipTerm[] =>
+	STANDARD_RECIPE_TERMS.filter(({ id }) => recipes.includes(id)).flatMap(
+		({ id, yards }) =>
+			yards.map(({ providerId, lease }) => {
+				const leaseMinutes = lease.claimByMsFromStart / 60_000;
+				const providerMinutes =
+					claimWindowMinutes.get(providerId) ?? leaseMinutes;
+				const providerFirst = providerMinutes < leaseMinutes;
+				return {
+					recipe: id,
+					provider: providerId,
+					claimWithinMinutes: providerFirst ? providerMinutes : leaseMinutes,
+					unclaimed: providerFirst ? "provider-deletes" : lease.cleanupPolicy,
+				};
+			}),
+	);
 
 function parseTargets(
 	listing: ParsedAppListing,
@@ -474,9 +507,19 @@ export async function buildAppCatalog(
 		const listing = parseListing(text, report);
 		if (!listing) continue;
 		await checkReferences(listing, readDocument, report);
+		const { developer, ...described } = listing;
 		listed.push({
 			file,
-			app: { ...listing, targets: parseTargets(listing, report) },
+			app: {
+				...described,
+				targets: parseTargets(listing, report),
+				...(developer && {
+					developer: {
+						...developer,
+						ownership: ownershipTerms(listing.recipes),
+					},
+				}),
+			},
 		});
 	}
 	const community = contributed.flatMap((source) => {
