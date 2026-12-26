@@ -1,6 +1,6 @@
 {
-  "supported": 115,
-  "total": 139,
+  "supported": 117,
+  "total": 141,
   "definitions": [
     {
       "name": "Text",
@@ -555,6 +555,18 @@
           "via": "#HostingDestinationLiability"
         }
       ]
+    },
+    {
+      "name": "ReleaseSubject",
+      "file": "deployment_release.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "ReleaseAdmitted",
+      "file": "deployment_release.cue",
+      "line": 9,
+      "supported": true
     },
     {
       "name": "CloudPlanObjective",

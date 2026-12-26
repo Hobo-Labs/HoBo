@@ -751,6 +751,9 @@ importers:
       '@hobo/fleet-p2p':
         specifier: workspace:*
         version: link:../../packages/internal/fleet/p2p
+      '@hobo/fleet-signin':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/identity/fleet-signin
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../../packages/internal/providers/iac/alchemy
@@ -1201,6 +1204,9 @@ importers:
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../../packages/internal/economics/pricing
+      '@hobo/policy':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/policy
       '@hobo/runtime-browser':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/browser
@@ -1510,6 +1516,9 @@ importers:
         specifier: 3.3.0
         version: 3.3.0
     devDependencies:
+      '@hobo/policy':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/policy
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -2296,6 +2305,9 @@ importers:
       '@hobo/manifest-request':
         specifier: workspace:*
         version: link:../../manifest/request
+      '@hobo/policy':
+        specifier: workspace:*
+        version: link:../policy
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../redaction
@@ -2346,6 +2358,9 @@ importers:
       '@hobo/economics-broker':
         specifier: workspace:*
         version: link:../../economics/broker
+      '@hobo/policy':
+        specifier: workspace:*
+        version: link:../policy
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
@@ -7217,22 +7232,22 @@ importers:
       '@hobo/manifest-provider':
         specifier: workspace:*
         version: link:../../manifest/provider
-      '@hobo/ui-widgets':
+      '@hobo/registry':
         specifier: workspace:*
-        version: link:../widgets
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
+        version: link:../../core/registry
     devDependencies:
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../cd/core
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../identity/core
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
+      '@hobo/ui-widgets':
+        specifier: workspace:*
+        version: link:../widgets
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -7248,6 +7263,12 @@ importers:
       playwright:
         specifier: 1.62.1
         version: 1.62.1
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: 7.1.2
         version: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
