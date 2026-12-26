@@ -80,8 +80,8 @@ provider.
 for supported provider paths.
 
 - **You need:** a supported provider account, permission to deploy and a budget.
-- **Expect:** simulated infrastructure from a default `up`. An approved live
-  run sends changes to the provider. Verify the app at its provider URL.
+- **Expect:** a default `up` runs the app on your computer and creates nothing
+  at a provider. An approved live run sends changes to the provider. Verify the app at its provider URL.
 - **If it fails:** stay local when the account, permission or budget is missing.
 - **Next:** the provider can keep running the app and billing your account
   after you disconnect. To stop charges, remove the deployment and check for

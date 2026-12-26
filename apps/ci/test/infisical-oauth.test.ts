@@ -171,6 +171,9 @@ describe("readOnlySecretsPort", () => {
 		await expect(port.put("NAME", "other")).rejects.toBeInstanceOf(
 			InfisicalReadOnlyError,
 		);
+		await expect(port.proveWritable?.(["NAME"])).rejects.toBeInstanceOf(
+			InfisicalReadOnlyError,
+		);
 		expect(port.createOnly).toBeUndefined();
 	});
 });

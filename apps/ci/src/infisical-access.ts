@@ -1,6 +1,12 @@
 import { randomInt } from "node:crypto";
 import { existsSync } from "node:fs";
 
+import {
+	carriesMark,
+	descriptionCarriesMark,
+	HOBO_MARK,
+	HOBO_MARK_TEXT,
+} from "@hobo/secrets-infisical";
 import { z } from "zod";
 
 import type { OwnerChannel } from "./owner-channel.js";
@@ -46,6 +52,7 @@ export interface WorkloadOidc {
 export interface InfisicalAccessOptions {
 	readonly family: "ci" | "cd";
 	readonly projectId?: string;
+	readonly recordedIdentityId?: string;
 	readonly run: RunCommand;
 	readonly which: (bin: string) => Promise<string | undefined>;
 	readonly toolsDir: string;
@@ -89,7 +96,12 @@ export type InfisicalAccess =
 
 /** A JSON request body: strings, numbers and nested objects of them. */
 type ApiBody = {
-	readonly [key: string]: string | number | boolean | ApiBody;
+	readonly [key: string]:
+		| string
+		| number
+		| boolean
+		| ApiBody
+		| readonly ApiBody[];
 };
 
 const infisicalProject = z.object({
@@ -97,6 +109,7 @@ const infisicalProject = z.object({
 	name: z.string(),
 	slug: z.string().optional(),
 	type: z.string().optional(),
+	description: z.string().nullish(),
 	environments: z
 		.array(z.object({ name: z.string(), slug: z.string() }))
 		.default([]),
@@ -143,6 +156,13 @@ function sessionFromCopied(copied: string): string | undefined {
 
 const jwtPayload = z.object({ organizationId: z.string().min(1) });
 const created = z.object({ identity: z.object({ id: z.string() }) });
+const identityMetadata = z.object({
+	identity: z.object({
+		metadata: z
+			.array(z.object({ key: z.string(), value: z.string() }))
+			.default([]),
+	}),
+});
 const tokenCreated = z.object({ accessToken: z.string().min(1) });
 
 /** The organization a user session token belongs to (its JWT payload). */
@@ -405,47 +425,95 @@ export async function provisionInfisicalAccess(
 				`/api/v1/projects?${new URLSearchParams({ type: SECRET_MANAGER })}`,
 			);
 			const candidates = projects.filter(isSecretManager);
-			const named = candidates.filter((candidate) =>
-				[candidate.name, candidate.slug].some(
-					(label) => label?.toLowerCase() === HOBO_PROJECT,
-				),
+			const marked = candidates.filter((candidate) =>
+				descriptionCarriesMark(candidate.description),
 			);
-			project = candidates.length === 1 ? candidates[0] : named[0];
-			if (project === undefined && candidates.length > 1) {
-				const names = candidates.map((candidate) => candidate.name);
+			const offered = marked.length > 0 ? marked : candidates;
+			project =
+				marked.length === 1
+					? marked[0]
+					: marked.find((candidate) =>
+							[candidate.name, candidate.slug].some(
+								(label) => label?.toLowerCase() === HOBO_PROJECT,
+							),
+						);
+			if (project === undefined && offered.length > 0) {
+				const names = offered.map((candidate) => candidate.name);
+				const found =
+					marked.length > 0
+						? "several Secrets Management projects handed to HoBo"
+						: "Secrets Management projects, but none is handed to HoBo";
 				const picked =
 					new Set(names).size === names.length
 						? await options.owner?.choose?.({
 								title: "Infisical project",
-								message: `Your Infisical organization has several Secrets Management projects and none is named ${HOBO_PROJECT}. Choose the one HoBo should keep this ${options.family.toUpperCase()} project's secrets in.`,
+								message: `Your Infisical organization has ${found}. Choose the one HoBo should keep this ${fam} project's secrets in. HoBo adds its folder and its machine identity to it.`,
 								choices: names.map((name) => ({ value: name, label: name })),
 							})
 						: undefined;
-				project = candidates.find((candidate) => candidate.name === picked);
+				project = offered.find((candidate) => candidate.name === picked);
+				if (project === undefined)
+					return refused(
+						names.length > 1 ? "PROJECT_AMBIGUOUS" : "OWNERSHIP_UNPROVEN",
+						`Your Infisical organization has ${found} (${names.join(", ")}), so HoBo changed nothing.`,
+						[
+							marked.length > 0
+								? `In Infisical (${api}), keep ${HOBO_MARK_TEXT} in the description of only the project HoBo should use (Project Settings).`
+								: `In Infisical (${api}), add ${HOBO_MARK_TEXT} to the description of the project HoBo should use (Project Settings).`,
+							"Run again: HoBo uses that project from then on.",
+						],
+					);
 			}
-			if (project === undefined && candidates.length > 1)
-				return refused(
-					"PROJECT_AMBIGUOUS",
-					`Your Infisical organization has several Secrets Management projects (${candidates.map((candidate) => candidate.name).join(", ")}), and none is named ${HOBO_PROJECT}.`,
-					[
-						`In Infisical (${api}), rename the project HoBo should use to ${HOBO_PROJECT} (Project Settings → Project name).`,
-						"Run again: HoBo uses that project from then on.",
-					],
-				);
-			project ??= (
-				await call(
-					`creating the ${HOBO_PROJECT} project`,
-					oneProject,
-					"POST",
-					"/api/v1/projects",
-					{
-						projectName: HOBO_PROJECT,
-						type: SECRET_MANAGER,
-						shouldCreateDefaultEnvs: true,
-					},
-				)
-			).project;
 		}
+		const name = `hobo-${options.family}`;
+		const listed = await call(
+			"listing the organization's identities",
+			orgIdentities,
+			"GET",
+			`/api/v2/organizations/${organizationId}/identity-memberships?search=${encodeURIComponent(name)}`,
+		);
+		const named = listed.identityMemberships
+			.map((membership) => membership.identity)
+			.filter((identity) => identity.name === name);
+		const madeByHobo = async (id: string): Promise<boolean> => {
+			const { identity } = await call(
+				"reading the identity",
+				identityMetadata,
+				"GET",
+				`/api/v1/identities/${encodeURIComponent(id)}`,
+			);
+			return carriesMark(identity.metadata);
+		};
+		let existing = named.find(
+			(identity) => identity.id === options.recordedIdentityId,
+		);
+		for (const identity of named) {
+			if (existing !== undefined) break;
+			if (await madeByHobo(identity.id)) existing = identity;
+		}
+		if (existing === undefined && named.length > 0)
+			return refused(
+				"OWNERSHIP_UNPROVEN",
+				`Your Infisical organization has a machine identity named ${name} that nothing shows HoBo made, so HoBo left it unchanged.`,
+				[
+					`To hand it to HoBo, add the metadata ${HOBO_MARK.key} = ${HOBO_MARK.value} to it in Infisical (${api}, Organization Settings → Access Control → Machine Identities).`,
+					"To keep it as yours, rename it: HoBo then creates its own.",
+				],
+			);
+		project ??= (
+			await call(
+				`creating the ${HOBO_PROJECT} project`,
+				oneProject,
+				"POST",
+				"/api/v1/projects",
+				{
+					projectName: HOBO_PROJECT,
+					type: SECRET_MANAGER,
+					shouldCreateDefaultEnvs: true,
+					projectDescription: HOBO_MARK_TEXT,
+				},
+			)
+		).project;
 		projectName = project.name;
 		const projectId = project.id;
 		knownIds.push(projectId);
@@ -464,16 +532,6 @@ export async function provisionInfisicalAccess(
 				{ name: "Production", slug: DEFAULT_INFISICAL_ENVIRONMENT },
 			);
 		const environment = present ?? DEFAULT_INFISICAL_ENVIRONMENT;
-		const name = `hobo-${options.family}`;
-		const listed = await call(
-			"listing the organization's identities",
-			orgIdentities,
-			"GET",
-			`/api/v2/organizations/${organizationId}/identity-memberships?search=${encodeURIComponent(name)}`,
-		);
-		const existing = listed.identityMemberships.find(
-			(membership) => membership.identity.name === name,
-		)?.identity;
 		const identityId =
 			existing?.id ??
 			(
@@ -486,6 +544,7 @@ export async function provisionInfisicalAccess(
 						name,
 						organizationId,
 						role: "no-access",
+						metadata: [HOBO_MARK],
 					},
 				)
 			).identity.id;
