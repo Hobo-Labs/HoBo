@@ -24,6 +24,11 @@ import {
 } from "./auth.js";
 import { type CdAgentHost, callCdTool } from "./cd-capabilities.js";
 import {
+	type CdDeliveryActor,
+	callDelivery,
+	requestsDelivery,
+} from "./cd-delivery.js";
+import {
 	type CdPipelineGraphReader,
 	callPipelineGraph,
 	requestsPipelineGraph,
@@ -91,6 +96,7 @@ export interface CreateHoboMcpServerOptions {
 	readonly cli: HoboCli;
 	readonly cd?: CdAgentHost;
 	readonly cdPipelineGraph?: CdPipelineGraphReader;
+	readonly cdDelivery?: CdDeliveryActor;
 	readonly isStagedCdSelection?: (args: readonly string[]) => boolean;
 	readonly projections?: ObservationProjections;
 	readonly controls?: AgentControlHost;
@@ -370,7 +376,9 @@ export function createHoboMcpServer(
 							clock,
 							signal,
 						)
-					: await callCdTool(options.cd, input, auth, clock, signal);
+					: requestsDelivery(input)
+						? await callDelivery(options.cdDelivery, input, auth, clock, signal)
+						: await callCdTool(options.cd, input, auth, clock, signal);
 				const scoped = result.ok
 					? decision
 					: denyToolDecision(decision, result.code);
