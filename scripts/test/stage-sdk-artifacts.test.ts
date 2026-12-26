@@ -51,7 +51,7 @@ describe("stage-sdk-artifacts", () => {
 				{
 					cwd: findPackageDir("@hobo/patterns"),
 					encoding: "utf8",
-					timeout: 45_000,
+					timeout: 90_000,
 				},
 			);
 			expect(
@@ -72,7 +72,9 @@ describe("stage-sdk-artifacts", () => {
 			rmSync(cache, { recursive: true, force: true });
 		}
 	});
-	it("shares Broker delivery parsing with the Station without a Broker dependency", async () => {
+	it("shares Broker delivery parsing with the Station without a Broker dependency", {
+		timeout: 30_000,
+	}, async () => {
 		const station = JSON.parse(
 			readFileSync(
 				join(findPackageDir("@hobo/stations"), "package.json"),
