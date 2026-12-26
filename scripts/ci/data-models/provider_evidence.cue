@@ -207,10 +207,7 @@ observations: {
 		"https://docs.digitalocean.com/products/app-platform/details/limits/": {
 			checkedAt: "2026-12-26"
 			readBy:    "agent"
-			quotes: [
-				"App Platform runs containers on host instances it manages",
-				"The host instances running App Platform containers do not provide persistent data storage",
-			]
+			quotes:    ["The host instances running App Platform containers do not provide persistent data storage"]
 		}
 	}
 	"packages/internal/providers/cloud/netlify": {
