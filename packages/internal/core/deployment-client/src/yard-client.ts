@@ -36,6 +36,7 @@ import {
 } from "@hobo/cd-core";
 import {
 	ANONYMOUS_PRINCIPAL,
+	CLOUD_EVENTS,
 	claimDeployment,
 	collectStream,
 	type DeploymentAccessScope,
@@ -613,7 +614,10 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 			runtime.store,
 			`deployment:${deploymentId}`,
 		);
-		if (isHidden(history, sessionScope(session)))
+		if (
+			history.some((event) => event.tenant !== session.tenant) ||
+			isHidden(history, sessionScope(session))
+		)
 			throw new UnauthorizedCommandError(OTHER_PRINCIPAL);
 		return history;
 	}
@@ -879,23 +883,45 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					progress: [{ type: "deployment.TeardownBlocked", detail }],
 				},
 			});
-			if (hasHostingCustody(history) || runtime.hostingBudgetRequired)
-				return blocked(
+			const needsBindle = () =>
+				blocked(
 					"Budgeted hosting needs the project's Bindle to quote its cleanup. Run `hobo down` in the project.",
 				);
+			if (hasHostingCustody(history) || runtime.hostingBudgetRequired)
+				return needsBindle();
 			if (driver)
 				return driver.down(
 					options,
 					activeResourceIds(history, deploymentId, session.tenant),
 				);
+			const confirmed = new Set<string>();
+			const unchanged = (events: readonly EventEnvelope[]) =>
+				events.length === history.length + confirmed.size &&
+				history.every(({ id }, index) => events[index]?.id === id) &&
+				events
+					.slice(history.length)
+					.every(
+						({ id, type }) =>
+							type === CLOUD_EVENTS.ResourceReconciled && confirmed.has(id),
+					);
 			const held = await recoverUncertainOutcomes(
 				runtime,
 				deploymentId,
 				session,
+				{
+					history,
+					confirmed,
+					current: async () => unchanged(await readHeld(options)),
+				},
 			);
-			const recorded = recordedTeardownPlan(
-				await collectStream(runtime.store, `deployment:${deploymentId}`),
-			);
+			const current = await readHeld(options);
+			if (hasHostingCustody(current) || runtime.hostingBudgetRequired)
+				return needsBindle();
+			if (!unchanged(current))
+				return blocked(
+					"The deployment changed during recovery. Review its current resources and retry.",
+				);
+			const recorded = recordedTeardownPlan(current);
 			return recorded === undefined
 				? blocked(
 						"The record cannot say how to destroy everything that remains, because an earlier change is unfinished or a resource was imported. Run `hobo down` in the project, then retry.",

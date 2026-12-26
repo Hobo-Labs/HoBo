@@ -264,21 +264,22 @@ export function openProjectHost({
 			);
 
 		async function placement(organization: string, id: string) {
-			const { workspaces } = await organizations.get(organization);
-			return workspaces.find(({ projects }) => projects.includes(id));
+			const { workspaces } = await organizations.get(
+				organization,
+				"administer",
+			);
+			return workspaces.find(({ projects }) => projects.includes(id))?.id;
 		}
 
 		async function settle(
 			organization: string,
 			id: string,
 			deletion: string,
-			facts: (held: RecordedDeletion) => readonly ProjectFact[],
+			facts: readonly ProjectFact[],
 		): Promise<void> {
 			await commit(async (records) => {
 				const held = records.get(recordKey(organization, id))?.deletion;
-				return held?.id === deletion && held.status !== "deleted"
-					? facts(held)
-					: [];
+				return held?.id === deletion && held.status === "pending" ? facts : [];
 			});
 		}
 
@@ -286,6 +287,7 @@ export function openProjectHost({
 			organization: string,
 			id: string,
 			deletion: string,
+			workspace: string | undefined,
 			evidence: readonly ParsedRecoveryEvidence[],
 		): Promise<ProjectTeardown> {
 			const blocked = (reason: string): ProjectTeardown => ({
@@ -293,25 +295,43 @@ export function openProjectHost({
 				destroyed: [],
 				reason,
 			});
-			const { records } = await read();
-			const tornDown =
-				records.get(recordKey(organization, id))?.deletion?.tornDown === true;
+			const pending = async () => {
+				if ((await placement(organization, id)) !== workspace)
+					throw new ProjectError(
+						"not-found",
+						"the project left its workspace during deletion",
+					);
+				const { records } = await read();
+				const record = records.get(recordKey(organization, id));
+				if (
+					record?.deletion?.id !== deletion ||
+					record.deletion.status !== "pending"
+				)
+					throw new ProjectError(
+						"not-found",
+						"the deletion is no longer pending",
+					);
+				if (record.protected)
+					throw new ProjectError(
+						"deletion-protected",
+						"deletion protection is on for this project",
+					);
+				return record.deletion;
+			};
+			await pending();
 			const { standing, resources } = await target.inspect(id);
 			if (standing === "other-holder")
 				return blocked("another account holds this project's deployment");
+			const { tornDown } = await pending();
 			if (standing === "held" && (!tornDown || resources.length > 0)) {
-				const { workspaces } = await organizations.get(
-					organization,
-					"administer",
-				);
-				if (!workspaces.some(({ projects }) => projects.includes(id)))
+				if (workspace === undefined)
 					return blocked(
 						"the project left its workspace, so its resources were not touched",
 					);
 				const outcome = await target.teardown(id, evidence);
 				if (outcome.status !== "destroyed") return outcome;
 				const { destroyed } = outcome;
-				await settle(organization, id, deletion, () => [
+				await settle(organization, id, deletion, [
 					{
 						type: "project.TornDown",
 						data: {
@@ -327,10 +347,10 @@ export function openProjectHost({
 					return blocked(
 						"the teardown ended while resources were still recorded",
 					);
+				await pending();
 			}
-			const left = await placement(organization, id);
-			if (left !== undefined)
-				await organizations.unassignProject(organization, left.id, id);
+			if (workspace !== undefined)
+				await organizations.unassignProject(organization, workspace, id);
 			return { status: "destroyed", destroyed: [] };
 		}
 
@@ -338,12 +358,14 @@ export function openProjectHost({
 			organization: string,
 			id: string,
 			deletion: string,
+			workspace: string | undefined,
 			evidence: readonly ParsedRecoveryEvidence[],
 		): Promise<void> {
 			const { status, destroyed, reason, missingEvidence } = await tearDown(
 				organization,
 				id,
 				deletion,
+				workspace,
 				evidence,
 			).catch(
 				(error: Error): ProjectTeardown => ({
@@ -354,7 +376,7 @@ export function openProjectHost({
 			);
 			const subject = { organization, project: id, deletion };
 			if (status === "destroyed")
-				return settle(organization, id, deletion, () => [
+				return settle(organization, id, deletion, [
 					{ type: "project.Deleted", data: subject },
 				]);
 			const { resources } = await target
@@ -363,22 +385,18 @@ export function openProjectHost({
 					report(error);
 					return { standing: "none", resources: [] };
 				});
-			await settle(organization, id, deletion, (held) =>
-				held.status === "pending"
-					? [
-							{
-								type: "project.DeletionFailed",
-								data: {
-									...subject,
-									reason: reasonText(reason ?? ""),
-									destroyed: [...destroyed],
-									remaining: resources.map(({ name }) => name),
-									missingEvidence: [...(missingEvidence ?? [])],
-								},
-							},
-						]
-					: [],
-			);
+			await settle(organization, id, deletion, [
+				{
+					type: "project.DeletionFailed",
+					data: {
+						...subject,
+						reason: reasonText(reason ?? ""),
+						destroyed: [...destroyed],
+						remaining: resources.map(({ name }) => name),
+						missingEvidence: [...(missingEvidence ?? [])],
+					},
+				},
+			]);
 		}
 
 		const reached = (id: string) =>
@@ -513,7 +531,7 @@ export function openProjectHost({
 				}),
 			remove: (organization, id, evidence) =>
 				inTurn(tenant, async () => {
-					await organizations.get(organization, "administer");
+					const workspace = await placement(organization, id);
 					refuseRunning(organization, id);
 					const key = runKey(organization, id);
 					let release = () => {};
@@ -563,7 +581,7 @@ export function openProjectHost({
 						release();
 						throw error;
 					}
-					void finish(organization, id, deletion, evidence)
+					void finish(organization, id, deletion, workspace, evidence)
 						.catch(report)
 						.finally(release);
 				}),

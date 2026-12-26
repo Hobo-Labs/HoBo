@@ -540,6 +540,88 @@ describe("deleting a project", () => {
 		expect(await ada.list(organization)).toEqual([left]);
 	});
 	for (const phase of ["inspect", "teardown"] as const) {
+		it.each(["replace", "protect", "move", "fail"])(
+			"stops a stale deletion when another writer can %s the project or request during " +
+				phase,
+			async (change) => {
+				const { store, newId, owners, ada, host, organization, workspace, up } =
+					await placed();
+				const reached = Promise.withResolvers<void>();
+				const resume = Promise.withResolvers<void>();
+				let inspections = 0;
+				let attempts = 0;
+				const pause = async () => {
+					reached.resolve();
+					await resume.promise;
+				};
+				const worker = openProjectHost({
+					store,
+					newId,
+					deployments: () => ({
+						async inspect() {
+							if (++inspections === 2 && phase === "inspect") await pause();
+							return { standing: "held", resources: [] };
+						},
+						async teardown() {
+							attempts++;
+							if (phase === "teardown") await pause();
+							return { status: "destroyed", destroyed: ["sessions"] };
+						},
+					}),
+					report: (error) => {
+						throw error;
+					},
+				});
+				if (change === "fail") await up("shop");
+				await worker
+					.as({ tenant: TENANT, principal: ADA })
+					.remove(organization, "shop", waiver);
+				await reached.promise;
+				let expected = workspace;
+				try {
+					if (change === "protect")
+						await ada.configure(organization, "shop", {
+							name: "Shop",
+							description: "",
+							protected: true,
+						});
+					else if (change === "fail") {
+						await ada.remove(organization, "shop", []);
+						await host.idle();
+					} else {
+						await owners.unassignProject(organization, workspace, "shop");
+						if (change === "replace")
+							await ada.create(organization, workspace, "shop", "Replacement");
+						else {
+							const moved = await owners.createWorkspace(organization, "Next");
+							expected =
+								moved.workspaces.find(({ name }) => name === "Next")?.id ?? "";
+							await owners.assignProject(organization, expected, "shop");
+						}
+					}
+				} finally {
+					resume.resolve();
+					await worker.idle();
+				}
+				expect(attempts).toBe(phase === "inspect" ? 0 : 1);
+				const current = await ada.get(organization, "shop");
+				expect(current.workspace?.id).toBe(expected);
+				if (change === "replace") {
+					expect(current.name).toBe("Replacement");
+					expect(current.deletion).toBeUndefined();
+				} else {
+					expect(current.deletion?.status).toBe("failed");
+					if (change === "fail")
+						expect(current.deletion).toMatchObject({
+							missingEvidence: ["sessions"],
+							destroyed: [],
+						});
+				}
+			},
+		);
+	}
+
+	for (const phase of ["inspect", "teardown"] as const) {
 		it(`handles loss of ownership during ${phase} without repeating teardown`, async () => {
 			const { store, newId, organizations, organization } = await placed();
 			const other = organizations(BO);
