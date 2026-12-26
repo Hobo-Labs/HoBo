@@ -139,8 +139,11 @@ save it in place of the old one.
 | `pending` or `accepted` | `claiming` | `false` |
 | `reconciled` | `complete` | `true` |
 
-After `reconciled`, Neon refuses the saved identity. A later read then fails
-with `CLAIM_NOT_VERIFIED` and says where to get the new connection string.
+After `reconciled`, Neon refuses the saved identity. A later client read then
+fails with `CLAIM_NOT_VERIFIED` and says where to get the new connection string.
+When a transfer starts, the lease expires or Neon refuses the identity, the
+resolver reports `ready: false` without a binding. The last known endpoint
+identifies the project but provides no evidence of continued access.
 
 The plan has one blocking action, `neon.claim.transfer-to-account`, and one that
 does not block, `neon.claim.save-new-connection-string`. Selection metadata
