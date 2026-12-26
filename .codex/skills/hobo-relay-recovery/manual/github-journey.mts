@@ -488,3 +488,35 @@ test("an inconclusive GitHub inventory invalidates review and recovers without a
 	assert.equal(state.conversions, 0);
 	await flow.close();
 });
+
+test("a registration link cannot attest installation or release mismatched saved credentials", async () => {
+	await using work = await mkdtempDisposable(join(tmpdir(), "github-keys-"));
+	for (const kind of ["User", "Organization"] as const) {
+		const registration = {
+			slug: "hobo-ci",
+			id: "45",
+			clientId: "Iv1.private",
+			owner: "maintainer",
+			kind,
+		};
+		const { open, port } = fixture(join(work.path, kind), async () => ({
+			state: "unknown",
+			code: "GITHUB_INCOMPLETE",
+			registration,
+		}));
+		await port.put("HOBO_CI_GITHUB_APP_ID", "45");
+		const flow = open(true);
+		assert.equal(await flow.confirm(), false);
+		assert.equal(
+			flow.get().registrationSettings,
+			kind === "User"
+				? "https://github.com/settings/apps/hobo-ci"
+				: "https://github.com/organizations/maintainer/settings/apps/hobo-ci",
+		);
+		assert(!JSON.stringify(flow.get()).includes("Iv1.private"));
+		await port.put("HOBO_CI_GITHUB_APP_ID", "46");
+		await flow.inspect();
+		assert.equal(flow.get().registrationSettings, undefined);
+		await flow.close();
+	}
+});

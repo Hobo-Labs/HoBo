@@ -49,6 +49,15 @@ The Actions trust test uses a real emulator installation token and repository re
 
 ## GitHub App setup
 
+Use **Open GitHub App settings** to inspect **Private keys** under the
+registration owner. For a personal registration, use the registering
+account on GitHub even when an organization owns the repository.
+**View installed Apps** checks a different setting, repository access.
+The registration link alone cannot verify an installation or authorize
+a deployment. Retain working keys until a replacement is verified. Use
+the private owner dialog for key material, never chat or the inventory
+panel.
+
 An empty store alone cannot establish that a new App is needed. Check the
 complete GitHub installation inventory before reviewing creation and again
 when submitting it. A timeout, rate limit, partial listing or loss of store

@@ -251,6 +251,11 @@ function GithubControls({
 		}
 	}, [editing]);
 	const items = actions(value, internal);
+	if (value.registrationSettings)
+		items.unshift({
+			label: "Open GitHub App settings",
+			href: value.registrationSettings,
+		});
 	if (internal && !value.pending && value.phase !== "uncertain") {
 		for (const candidate of value.candidates ?? [])
 			items.push({ label: "Choose " + candidate, step: "edit", candidate });
@@ -359,6 +364,13 @@ function GithubControls({
 						{title}
 					</h2>
 					<p className="hobo-muted">{message}</p>
+					{value.registrationSettings && (
+						<p>
+							In GitHub, open Private keys to review the App’s signing keys.
+							Keep any working keys active. Only use HoBo’s private owner dialog
+							for a replacement PEM file.
+						</p>
+					)}
 					{value.previous && (
 						<p>
 							Registered by {value.previous.owner} ·{" "}

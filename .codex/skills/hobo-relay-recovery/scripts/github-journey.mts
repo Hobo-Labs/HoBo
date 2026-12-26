@@ -9,6 +9,7 @@ import {
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { accountPattern, slugPattern } from "./github-names.mts";
 import { z } from "zod";
 import {
 	createGithubConnectFlow,
@@ -73,6 +74,7 @@ export type GithubView = GithubTarget & {
 		| "uncertain";
 	action: GithubAction;
 	settings?: string;
+	registrationSettings?: string;
 	checkedAt?: number;
 	pending?: Action;
 	issue?: string;
@@ -252,6 +254,28 @@ function bind(input: Input, target: GithubTarget) {
 			.catch(() => undefined);
 		const id = records?.get("HOBO_CI_GITHUB_APP_ID");
 		const client = records?.get("HOBO_CI_GITHUB_APP_CLIENT_ID");
+		const registration = result?.registration;
+		function offerSettings() {
+			if (
+				!registration ||
+				records?.has("HOBO_CI_GITHUB_APP_PRIVATE_KEY") ||
+				!slugPattern.test(registration.slug) ||
+				!accountPattern.test(registration.owner) ||
+				registration.slug.toLowerCase() !==
+					(target.slug ?? "hobo-ci").toLowerCase() ||
+				(target.appOwner &&
+					registration.owner.toLowerCase() !== target.appOwner.toLowerCase()) ||
+				(id !== undefined && registration.id !== id) ||
+				(client !== undefined && registration.clientId !== client) ||
+				(result?.app && result.app.id !== registration.id)
+			)
+				return;
+			const base =
+				registration.kind === "Organization"
+					? "https://github.com/organizations/" + registration.owner
+					: "https://github.com";
+			view.registrationSettings = base + "/settings/apps/" + registration.slug;
+		}
 		if (
 			(result?.state === "installed" ||
 				result?.state === "suspended" ||
@@ -271,9 +295,14 @@ function bind(input: Input, target: GithubTarget) {
 					result.code,
 				);
 			view.observed = result.app.slug;
+			offerSettings();
 			return;
 		}
-		if (issue === "PARTIAL") return present("partial", idle, issue);
+		if (issue === "PARTIAL") {
+			present("partial", idle, issue);
+			offerSettings();
+			return;
+		}
 		const complete =
 			result?.state === "unconfigured" &&
 			result.code === "GITHUB_APP_UNKNOWN" &&
@@ -283,6 +312,7 @@ function bind(input: Input, target: GithubTarget) {
 			present("unknown", idle, "INCOMPLETE");
 		} else present("locked", idle, issue === "EMPTY" ? "STORE" : issue);
 		view.previous = result?.previous;
+		if (issue === "REPORTED" || view.previous) offerSettings();
 		if (result?.state === "unconfigured" && result.candidates?.length)
 			view.candidates = result.candidates.map((app) => app.slug);
 		return (
