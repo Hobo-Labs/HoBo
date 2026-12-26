@@ -41,7 +41,7 @@ describe("trainable gold/silver stress", () => {
 	it("a pure deterministic labeler survives random gold seeds", () => {
 		const fn = (input: FuzzValue) => {
 			const text =
-				input && Object(input) === input && "text" in input
+				"text" in Object(input)
 					? String((input as { text?: unknown }).text ?? "")
 					: "";
 			return { label: text.includes("invoice") ? "billing" : "other" };

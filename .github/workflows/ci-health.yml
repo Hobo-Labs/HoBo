@@ -87,7 +87,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CI_HEALTH_DRY_RUN: ${{ inputs.dry-run }}
         run: node scripts/ci/ci-health.mts
-      - name: Report manual-only lanes and nightly runs that are red, stale or never run
+      - name: Report manual-only lanes and scheduled workflows that are red, stale or never run
         if: ${{ !cancelled() }}
         env:
           GITHUB_TOKEN: ${{ github.token }}

@@ -1,9 +1,13 @@
-import type {
-	AppendOptions,
-	EventEnvelope,
-	EventInput,
-	EventStore,
-	FoldHandlers,
+import {
+	type AppendOptions,
+	type DurableEventStore,
+	EVENTSTORE_LIMITS,
+	type EventEnvelope,
+	type EventInput,
+	type EventStore,
+	type FoldHandlers,
+	type PositionedEvent,
+	readJournal,
 } from "@hobo/core";
 import { isJsonObject, type JsonValue } from "../json.js";
 
@@ -18,7 +22,8 @@ export type EventStoreConformanceAssertion =
 	| "orderedReplayAfterReopen"
 	| "dedupSurvivesReopen"
 	| "replayEqualsLive"
-	| "crashMidAppendAtomicity";
+	| "crashMidAppendAtomicity"
+	| "pagedReadAll";
 
 export type AssertionStatus = "pass" | "fail";
 
@@ -35,7 +40,9 @@ export interface RuntimeLocalEventStoreFactoryOptions {
 	clock?: { now(): string; advance?(ms: number): string };
 }
 
-export interface RuntimeLocalEventStoreLike extends EventStore {
+export interface RuntimeLocalEventStoreLike
+	extends EventStore,
+		Pick<DurableEventStore, "readAll"> {
 	close(): void;
 	fold<S>(
 		streamId: string,
@@ -101,6 +108,7 @@ export async function runEventStoreConformance(
 				? "pass"
 				: "fail"
 			: "fail",
+		pagedReadAll: (await provesPagedReadAll(createStore)) ? "pass" : "fail",
 	} as const;
 
 	return Object.freeze({
@@ -363,6 +371,90 @@ async function provesCrashMidAppendAtomicity(
 		return await options.crashProbe(createStore, dataDir);
 	} finally {
 		remove(dataDir);
+	}
+}
+
+const PAGED_BATCHES = 5;
+const PAGED_BATCH_EVENTS = 250;
+
+export async function provesPagedReadAll(
+	createStore: () => Pick<
+		RuntimeLocalEventStoreLike,
+		"append" | "readAll" | "close"
+	>,
+): Promise<boolean> {
+	const store = createStore();
+	const streamId = "conformance:paged";
+	const kept = { type: "page.Kept" };
+	const wanted: number[] = [];
+	try {
+		for (let batch = 0; batch < PAGED_BATCHES; batch += 1) {
+			const first = batch * PAGED_BATCH_EVENTS;
+			const events = Array.from({ length: PAGED_BATCH_EVENTS }, (_, index) => {
+				const type = index === 0 ? "page.Skipped" : kept.type;
+				if (type === kept.type) wanted.push(first + index);
+				return { type, data: { n: first + index } };
+			});
+			await store.append(streamId, events, conformanceOptions(first));
+			await store.append(
+				"conformance:paged-neighbour",
+				[{ type: kept.type, data: { n: -1 } }],
+				{ ...conformanceOptions(batch), tenant: "conformance-neighbour" },
+			);
+		}
+		const limit = EVENTSTORE_LIMITS.maxReadPage;
+		const byTenant = { filter: kept, tenant: "conformance-tenant" };
+		const byStream = { filter: { ...kept, streamId } };
+		const all = await gather(readJournal(store, byTenant));
+		const resumeAt = 100;
+		const after = all[resumeAt - 1]?.position;
+		return (
+			sameNumbers(all, wanted) &&
+			sameNumbers(await gather(readJournal(store, byStream)), wanted) &&
+			sameNumbers(
+				await gather(readJournal(store, { ...byTenant, after })),
+				wanted.slice(resumeAt),
+			) &&
+			sameNumbers(
+				await gather(store.readAll({ ...byTenant, limit })),
+				wanted.slice(0, limit),
+			) &&
+			(await refuses(() => gather(store.readAll({ limit: limit + 1 }))))
+		);
+	} finally {
+		store.close();
+	}
+}
+
+async function gather(
+	items: AsyncIterable<PositionedEvent>,
+): Promise<PositionedEvent[]> {
+	const gathered: PositionedEvent[] = [];
+	for await (const item of items) gathered.push(item);
+	return gathered;
+}
+
+function sameNumbers(
+	items: readonly PositionedEvent[],
+	wanted: readonly number[],
+): boolean {
+	return (
+		items.length === wanted.length &&
+		items.every(
+			({ event: { data } }, index) =>
+				isJsonObject(data) && data.n === wanted[index],
+		)
+	);
+}
+
+async function refuses(
+	read: () => Promise<PositionedEvent[]>,
+): Promise<boolean> {
+	try {
+		await read();
+		return false;
+	} catch {
+		return true;
 	}
 }
 
