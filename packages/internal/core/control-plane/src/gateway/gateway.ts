@@ -15,6 +15,7 @@ import {
 	AggregateInvariantError,
 	defineAggregate,
 } from "@hobo/data-cqrs";
+import type { CatalogAuthority } from "../catalogs/index.js";
 import {
 	deploymentPlanned,
 	deploymentPlanRejected,
@@ -22,6 +23,7 @@ import {
 	matchDecided,
 } from "../events.js";
 import type { SharedHostingBudgetAuthority } from "../hosting-transition/budget-authority.js";
+import { recordedResources } from "../orchestrator/desired-state.js";
 import {
 	DeploymentHistoryScopeError,
 	readDeploymentHistory,
@@ -40,6 +42,7 @@ import type {
 	PlanRemediation,
 } from "../plan-types.js";
 import { manifestHostingPolicy } from "../planner/hosting-budget.js";
+import { catalogRefusal } from "../planner/matching.js";
 import type { PlanResult } from "../planner/plan.js";
 import { type PlanConfig, plan } from "../planner/plan.js";
 import type { PlannerRegistry } from "../registry/catalog.js";
@@ -82,6 +85,7 @@ export interface GatewayDeps {
 	store: EventStore;
 	actorHost: ActorLeaseHost;
 	registry: PlannerRegistry;
+	catalogs?: CatalogAuthority;
 	/** Trusted snapshot/quote resolution and durable shared-budget admission. */
 	hostingBudgetAuthority?: SharedHostingBudgetAuthority;
 	tenantQuota?: DeploymentQuotaAuthority;
@@ -180,6 +184,28 @@ export interface DeployResultRejected {
 
 export type DeployResult = DeployResultPlanned | DeployResultRejected;
 
+function withdrawnResources(
+	planned: EventEnvelope,
+	{ refusal }: PlannerRegistry,
+) {
+	if (refusal === undefined) return [];
+	const { plan: held } = planned.data as { plan: DeploymentPlan };
+	return held.resources.flatMap(({ name, port, provider }) => {
+		const reason = refusal(provider, name);
+		return reason === undefined
+			? []
+			: [
+					{
+						name,
+						provider,
+						remediation: catalogRefusal({ name, port, require: [] }, [
+							{ reason },
+						]),
+					},
+				];
+	});
+}
+
 export function deploymentStreamId(deploymentId: string): string {
 	return `deployment:${deploymentId}`;
 }
@@ -237,20 +263,50 @@ async function admitDeployment(
 			);
 	}
 	assertDeploymentOwner(foldDeploymentOwnership(prior), context);
+	const registry =
+		(await deps.catalogs?.planning(deps.registry, {
+			tenant: context.tenant,
+			actor: context.actor,
+			deploymentId: command.deploymentId,
+			history: prior,
+		})) ?? deps.registry;
 	let latestIndex = -1;
 	for (const [index, event] of prior.entries())
 		if (event.type === "deployment.Requested") latestIndex = index;
 	const latest = latestIndex < 0 ? undefined : prior[latestIndex];
-	const latestCompleted =
-		latestIndex >= 0 &&
-		prior
-			.slice(latestIndex + 1)
-			.some(
-				(event) =>
-					event.type === "deployment.Planned" ||
-					event.type === "deployment.PlanRejected",
-			);
+	const completed =
+		latestIndex < 0
+			? undefined
+			: prior
+					.slice(latestIndex + 1)
+					.reverse()
+					.find(
+						(event) =>
+							event.type === "deployment.Planned" ||
+							event.type === "deployment.PlanRejected",
+					);
+	const latestCompleted = completed !== undefined;
+	const budgeted = prior.some(
+		(event) => event.type === "hosting.BudgetReserved",
+	);
+	const withdrawn =
+		completed?.type === "deployment.Planned"
+			? withdrawnResources(completed, registry)
+			: [];
+	const recorded = recordedResources(prior);
+	const settled =
+		budgeted ||
+		withdrawn.some(({ name, provider }) => {
+			const current = recorded.get(name);
+			return current?.state !== "Destroyed" && current?.providerId === provider;
+		});
+	const reconsider =
+		!settled &&
+		(withdrawn.length > 0 ||
+			(completed?.type === "deployment.PlanRejected" &&
+				registry.refusal !== undefined));
 	const sameInput =
+		!reconsider &&
 		latest !== undefined &&
 		isJsonObject(latest.data) &&
 		latest.data.bindleHash === bindleHash &&
@@ -260,11 +316,7 @@ async function admitDeployment(
 		throw new AggregateInvariantError(
 			"deployment is pending with different input; reconcile its recorded effects before retrying admission",
 		);
-	if (
-		latest !== undefined &&
-		!sameInput &&
-		prior.some((event) => event.type === "hosting.BudgetReserved")
-	)
+	if (latest !== undefined && !sameInput && budgeted)
 		throw new AggregateInvariantError(
 			"deployment ID was already bound to different input (a budgeted deployment changes through a hosting transition)",
 		);
@@ -288,14 +340,15 @@ async function admitDeployment(
 			);
 	};
 	if (latest !== undefined && sameInput) {
-		const completed = prior
-			.slice(latestIndex + 1)
-			.reverse()
-			.find(
-				(event) =>
-					event.type === "deployment.Planned" ||
-					event.type === "deployment.PlanRejected",
-			);
+		if (completed && withdrawn.length > 0)
+			return {
+				status: "rejected",
+				streamId,
+				deploymentId: command.deploymentId,
+				seq: completed.seq,
+				reason: `plan rejected: ${withdrawn.length} resource(s) could not be satisfied`,
+				remediations: withdrawn.map(({ remediation }) => remediation),
+			};
 		if (completed && isJsonObject(completed.data)) {
 			if (completed.type === "deployment.Planned") {
 				await claimQuota();
@@ -419,7 +472,7 @@ async function admitDeployment(
 				);
 			else {
 				planConfig.hostingBudget = input;
-				outcome = plan(command.bindle, planConfig, deps.registry);
+				outcome = plan(command.bindle, planConfig, registry);
 				if (outcome.ok && outcome.hostingCommitment) {
 					const reservationId = `hosting:${context.tenant}:${command.deploymentId}`;
 					const reserved = await authority.reserve({
@@ -438,7 +491,7 @@ async function admitDeployment(
 				}
 			}
 		}
-	} else outcome = plan(command.bindle, planConfig, deps.registry);
+	} else outcome = plan(command.bindle, planConfig, registry);
 
 	const facts: EventInput[] = [];
 	if (outcome.ok) {

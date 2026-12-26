@@ -22,6 +22,7 @@ export type MatchSelection = Readonly<{
 	providerId: string;
 	port: string;
 	rationale: string;
+	catalogOrganization?: string;
 }>;
 
 /**

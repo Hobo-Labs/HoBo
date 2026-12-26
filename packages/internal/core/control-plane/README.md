@@ -652,6 +652,39 @@ Changes are events on `organizations:<tenant>`, appended against the sequence th
 
 With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` as `personalData` so that erasing a person also covers the memberships that somebody else recorded. An erased owner no longer counts as an owner, and an erased person cannot be added again (`person-erased`). Hand the organization to another owner before you erase its only one: nobody can administer it afterwards. Its projects can be placed elsewhere once none of its members is left.
 
+## Organization catalogs
+
+`@hobo/control-plane/catalogs` keeps, for each organization, which providers its projects may use and the private provider entries it added. `openCatalogs({ store, member, registry })` acts for one signed-in person, like `openOrganizations`.
+
+| Role | See the catalog | Propose a private entry | Decide an entry, set the rule for undecided providers |
+| --- | --- | --- | --- |
+| owner | yes | yes | yes |
+| operator | yes | yes | no |
+| viewer | yes | no | no |
+
+| State | Effect on planning |
+| --- | --- |
+| `approved` | The provider can be used. |
+| `deprecated` | Only a resource that is already recorded on the provider can stay on it. |
+| `blocked`, `retired`, `proposed` | The provider is refused. `retired` and `proposed` apply only to private entries. |
+
+An organization without decisions allows every shared provider. `setUnlisted(id, "blocked")` refuses the providers that have no decision.
+
+Pass `openCatalogAuthority({ store })` as `catalogs` in `GatewayDeps` to enforce the catalogs. Without it, `deploy` does not read them. A refused provider is left out of matching. When it is the refusal that leaves a resource without a provider, the plan is rejected with `catalog.entry-not-allowed` and the reason that the owner gave.
+
+- The catalog of the organization that holds the project decides. While no organization holds the project, a provider must be allowed by every organization of the person who plans it, or on whose behalf an agent plans it, and private entries are not available.
+- A tenant without organizations is not governed. Neither is a project that no organization holds when the person who plans it belongs to none.
+- A repeated `deploy` checks the catalog again instead of returning the earlier answer.
+- A resource that already runs on a provider is not planned onto another one. If that provider is refused, the deployment is rejected. The running resource and its budget reservation stay as they are.
+
+`planning(registry, scope)` and `teardown(registry, scope)` take the registry that the caller plans with. Pass `history` or `running` when the caller already holds them. Otherwise the authority reads the deployment journal. If the actor may not see that deployment, it returns the registry unchanged, so the answer reveals nothing about it.
+
+`teardown` returns a registry without catalog refusals that keeps each resource on the provider it runs on, so it can still be removed. It uses the current manifest of a private entry. If new content dropped the port or region that a deployment uses, propose the earlier content before you remove the deployment.
+
+A private entry is a provider manifest. Its ID cannot be the ID of an installed provider, approved or not. If a provider with that ID is installed later, it is refused until an owner decides on it. A project that already runs on the private entry keeps using the entry under that ID. `match.Decided` records the organization that supplied a private provider as `catalogOrganization`. An approval names the digest of the content that the owner saw, and `entry-changed` means that the content is different now. New content returns the entry to `proposed`; only an owner can replace an entry that was already decided. An approved entry makes a provider plannable. It does not install an implementation, so a deployment also needs one.
+
+`data-models/catalogs.cue` defines the entry format. `#CatalogEntry` has a `kind` (`provider` or `template`), an ID, a title, a summary, the content and its digest. It is closed, so an entry cannot carry its own claim to be verified. Only `provider` entries take part in planning.
+
 ## Ordering
 
 Deployment epochs and recovery claims compare event sequences as sequences, and placement review sorts text by UTF-16 code units. Catalog prices are a total order: priced amounts by value, with every unpriced or unparseable cost tied after them.

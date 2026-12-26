@@ -24,6 +24,10 @@
 			"types": "./dist/organizations/index.d.ts",
 			"default": "./dist/organizations/index.js"
 		},
+		"./catalogs": {
+			"types": "./dist/catalogs/index.d.ts",
+			"default": "./dist/catalogs/index.js"
+		},
 		"./release": {
 			"types": "./dist/release/index.d.ts",
 			"default": "./dist/release/index.js"
@@ -45,6 +49,7 @@
 		"@hobo/manifest-declaration": "workspace:*",
 		"@hobo/manifest-plan": "workspace:*",
 		"@hobo/manifest-request": "workspace:*",
+		"@hobo/manifest-provider": "workspace:*",
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/data-cqrs": "workspace:*",

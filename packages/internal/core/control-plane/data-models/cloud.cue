@@ -105,6 +105,7 @@ package hobo
 	appliedRows?:           [...string & !=""]
 	realizationParameters?: {[!~#CloudCredentialKeyPattern]: string}
 	nonPortableRows?:       [...string & !=""]
+	catalogOrganization?:   string & !=""
 }
 
 #FinancialRoutingDisclosure: {

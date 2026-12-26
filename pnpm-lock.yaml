@@ -2269,6 +2269,9 @@ importers:
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../../manifest/profiles
+      '@hobo/manifest-provider':
+        specifier: workspace:*
+        version: link:../../manifest/provider
       '@hobo/manifest-request':
         specifier: workspace:*
         version: link:../../manifest/request

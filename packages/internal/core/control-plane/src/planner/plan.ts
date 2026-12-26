@@ -320,20 +320,28 @@ function planConfiguration(
 		let approvedDefinition: { id: string; providerId: string } | undefined;
 		if (config.binding !== undefined && requirement !== undefined) {
 			const authority = config.binding;
-			const profileOutcome = matchCapabilityRequirement({
-				resourceName: intent.name,
-				requirement,
-				profiles: authority.profiles,
-				definitions: authority.definitions,
-				policy: authority.policy,
-				nowMs: authority.nowMs,
-				yard: authority.yard,
-				...(authority.consumableBindingProfiles !== undefined
-					? {
-							consumableBindingProfiles: authority.consumableBindingProfiles,
-						}
-					: undefined),
-			});
+			const matchAmong = (definitions: readonly ResourceDefinition[]) =>
+				matchCapabilityRequirement({
+					resourceName: intent.name,
+					requirement,
+					profiles: authority.profiles,
+					definitions,
+					policy: authority.policy,
+					nowMs: authority.nowMs,
+					yard: authority.yard,
+					...(authority.consumableBindingProfiles !== undefined
+						? {
+								consumableBindingProfiles: authority.consumableBindingProfiles,
+							}
+						: undefined),
+				});
+			const permitted = authority.definitions.filter(
+				({ providerId }) =>
+					registry.refusal?.(providerId, intent.name) === undefined,
+			);
+			let profileOutcome = matchAmong(permitted);
+			if (!profileOutcome.ok && permitted.length < authority.definitions.length)
+				profileOutcome = matchAmong(authority.definitions);
 			if (!profileOutcome.ok) {
 				remediations.push(profileOutcome.remediation);
 				continue;
@@ -372,6 +380,7 @@ function planConfiguration(
 													approvedDefinition.providerId)),
 								),
 						providers: () => registry.providers(),
+						...(registry.refusal ? { refusal: registry.refusal } : undefined),
 						...(registry.held
 							? { held: () => registry.held?.() ?? [] }
 							: undefined),

@@ -66,6 +66,7 @@ export interface ResourceDefinition {
 	readonly providerManifestDigest?: string;
 	readonly mappingId?: string;
 	readonly implementationId?: string;
+	readonly organization?: string;
 	id: string;
 
 	readonly semantics?: ResourceDefinitionSemantics;
@@ -96,6 +97,10 @@ export interface PlannerRegistry {
 	providers(): string[];
 	refresh?(): Promise<void>;
 	held?(): HeldProvider[];
+	readonly refusal?: (
+		providerId: string,
+		resource: string,
+	) => string | undefined;
 }
 
 function normalizeVerdict(raw: {
@@ -599,6 +604,41 @@ export function createEventBackedRegistry(
 				.sort((a, b) => compareCodeUnits(a.providerId, b.providerId));
 		},
 		held: () => heldRows.map((row) => ({ ...row, ports: [...row.ports] })),
+	};
+}
+
+export function installedProviders(
+	registry: PlannerRegistry,
+): ReadonlySet<string> {
+	return new Set([
+		...registry.providers(),
+		...(registry.held?.() ?? []).map(({ providerId }) => providerId),
+	]);
+}
+
+export function governRegistry(
+	base: PlannerRegistry,
+	additions: readonly ResourceDefinition[],
+	refusal?: PlannerRegistry["refusal"],
+): PlannerRegistry {
+	const supplied = new Set(additions.map(({ providerId }) => providerId));
+	const definitions = () => [
+		...base.definitions().filter(({ providerId }) => !supplied.has(providerId)),
+		...additions,
+	];
+	return {
+		get catalogHash() {
+			return additions.length === 0
+				? base.catalogHash
+				: catalogHashOf(definitions());
+		},
+		definitions,
+		providers: () => [...new Set([...base.providers(), ...supplied])],
+		held: () =>
+			(base.held?.() ?? []).filter(
+				({ providerId }) => !supplied.has(providerId),
+			),
+		...(refusal ? { refusal } : undefined),
 	};
 }
 

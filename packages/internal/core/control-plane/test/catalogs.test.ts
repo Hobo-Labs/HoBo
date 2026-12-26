@@ -1,0 +1,674 @@
+import { createHash } from "node:crypto";
+import type { PrincipalRef } from "@hobo/core";
+import { CueConstraintError } from "@hobo/core/cue";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { describe, expect, it } from "vitest";
+import {
+	catalogStream,
+	openCatalogAuthority,
+	openCatalogs,
+	parseCatalogEntry,
+} from "../src/catalogs/index.js";
+import { resourceProvisioned } from "../src/events.js";
+import { deploy } from "../src/gateway/gateway.js";
+import { lowerManifest } from "../src/index.js";
+import { desiredSpecHash } from "../src/orchestrator/desired-state.js";
+import { openOrganizations } from "../src/organizations/index.js";
+import { matchResource } from "../src/planner/matching.js";
+import { plan as planBindle } from "../src/planner/plan.js";
+import type { PlannerRegistry } from "../src/registry/catalog.js";
+import { collectStream } from "../src/store/index.js";
+import { bindle, registry as single } from "./support/memory-gateway.js";
+import { memoryJournal } from "./support/memory-tenancy.js";
+
+const ADA = "idp.example/ada";
+const BO = "idp.example/bo";
+const CY = "idp.example/cy";
+
+const user = (id: string): PrincipalRef => ({ kind: "user", id });
+
+const manifest = (id: string, description = "Runs in our own racks.") =>
+	`schema: hobo.provider-manifest/v1
+provider: { id: ${id}, displayName: Our racks, homepage: "https://racks.example.com", description: ${description} }
+capabilities:
+  regions: [eu]
+  mappings:
+    - { id: kv/racks, port: kv, resourceClass: kv, providerService: racks.kv, features: [eventual] }
+`;
+
+const registry: PlannerRegistry = {
+	...single,
+	providers: () => ["self", "@hobo/other"],
+	definitions: () =>
+		["self", "@hobo/other"].flatMap((providerId, index) =>
+			single.definitions().map((definition) => ({
+				...definition,
+				id: `${providerId}:kv`,
+				providerId,
+				priority: 2 - index,
+			})),
+		),
+};
+
+async function company(
+	shared: PlannerRegistry = registry,
+	{ journal: store } = memoryJournal(),
+) {
+	let issued = 0;
+	const organizations = (principal: string, tenant = "acme") =>
+		openOrganizations({
+			store,
+			member: { tenant, principal },
+			newId: () => `id-${++issued}`,
+			mayAssignProject: async () => true,
+		});
+	const catalogs = (principal: string, tenant = "acme") =>
+		openCatalogs({ store, member: { tenant, principal }, registry: shared });
+	const found = async (name: string, project: string, principal = ADA) => {
+		const own = organizations(principal);
+		const { id } = await own.create(name);
+		const { workspaces } = await own.createWorkspace(id, "Main");
+		await own.assignProject(id, workspaces[0]?.id ?? "", project);
+		return id;
+	};
+	const id = await found("Acme", "shop");
+	await organizations(ADA).setMember(id, BO, "operator");
+	await organizations(ADA).setMember(id, CY, "viewer");
+	const authority = openCatalogAuthority({ store });
+	const plan = (
+		deploymentId = "shop",
+		names = ["sessions"],
+		actor: PrincipalRef = user(ADA),
+	) =>
+		deploy(
+			{
+				store,
+				actorHost: createInMemoryActorHost(),
+				registry: shared,
+				catalogs: authority,
+			},
+			{ deploymentId, bindle: bindle("kv", names) },
+			{
+				tenant: "acme",
+				actor,
+			},
+		);
+	const provision = async (deploymentId = "shop") => {
+		const planned = await plan(deploymentId);
+		if (planned.status !== "planned") throw new Error("expected a plan");
+		await store.append(
+			planned.streamId,
+			planned.plan.resources.map((resource) =>
+				resourceProvisioned({
+					deploymentId,
+					resourceId: resource.name,
+					outputs: {},
+					execId: "first",
+					specHash: desiredSpecHash(resource),
+				}),
+			),
+			{
+				expectedSeq: planned.seq,
+				tenant: "acme",
+				actor: user(ADA),
+			},
+		);
+		return planned;
+	};
+	const teardown = async (deploymentId = "shop") => {
+		const removal = await authority.teardown(shared, {
+			tenant: "acme",
+			actor: user(ADA),
+			deploymentId,
+		});
+		const outcome = planBindle(bindle("kv"), { deploymentId }, removal);
+		return outcome.ok
+			? outcome.plan.resources.map(
+					({ provider, region }) => `${provider}@${region}`,
+				)
+			: outcome.remediations;
+	};
+	const approve = async (organization: string, content: string) => {
+		const entryId = await catalogs(ADA).propose(organization, content);
+		const { entries } = await catalogs(ADA).get(organization);
+		const { digest = "" } = entries.find(({ id }) => id === entryId) ?? {};
+		await catalogs(ADA).decidePrivate(
+			organization,
+			entryId,
+			digest,
+			"approved",
+			"",
+		);
+	};
+	return {
+		provision,
+		teardown,
+		approve,
+		store,
+		organizations,
+		catalogs,
+		found,
+		authority,
+		plan,
+		id,
+	};
+}
+
+const provider = (outcome: Awaited<ReturnType<typeof deploy>>) =>
+	outcome.status === "planned"
+		? outcome.plan.resources.map((resource) => resource.provider)
+		: outcome.remediations.map(({ code, remediation }) => [code, remediation]);
+
+const refused = (...reasons: string[]) =>
+	reasons.map((reason) => [
+		"catalog.entry-not-allowed",
+		expect.stringContaining(reason),
+	]);
+
+const none: PlannerRegistry = {
+	...registry,
+	providers: () => [],
+	definitions: () => [],
+};
+
+const onlySelf: PlannerRegistry = {
+	...registry,
+	providers: () => ["self"],
+	definitions: () =>
+		registry.definitions().filter(({ providerId }) => providerId === "self"),
+};
+
+describe("organization catalogs", () => {
+	it("plans on an allowed provider and refuses, with the reason, when none is left", async () => {
+		const { catalogs, plan, id } = await company();
+		expect(provider(await plan())).toEqual(["self"]);
+		await catalogs(ADA).decideShared(id, "self", "blocked", "No contract");
+		expect(provider(await plan())).toEqual(["@hobo/other"]);
+		await catalogs(ADA).setUnlisted(id, "blocked");
+		expect(provider(await plan())).toEqual(
+			refused(
+				"Acme does not allow self: No contract. Acme has not approved @hobo/other",
+			),
+		);
+		await catalogs(ADA).decideShared(id, "@hobo/other", "approved", "");
+		expect(provider(await plan())).toEqual(["@hobo/other"]);
+	});
+
+	it("keeps a deprecated provider only for what already runs on it", async () => {
+		const { provision, catalogs, plan, id } = await company(onlySelf);
+		await provision();
+		await catalogs(ADA).decideShared(id, "self", "deprecated", "Moving away");
+		expect(provider(await plan())).toEqual(["self"]);
+		expect(provider(await plan("shop", ["sessions", "carts"]))).toEqual(
+			refused("only where it is already in use: Moving away."),
+		);
+	});
+
+	it("keeps a running resource on its provider when the provider is refused", async () => {
+		const { store, provision, teardown, catalogs, plan, id } = await company();
+		const first = await provision();
+		await catalogs(ADA).decideShared(id, "self", "blocked", "No contract");
+		expect(provider(await plan())).toEqual(
+			refused("Acme does not allow self: No contract."),
+		);
+		const events = await collectStream(store, first.streamId);
+		expect(events).toHaveLength(first.seq + 1);
+		expect(provider(await plan("shop", ["sessions", "carts"]))).toEqual(
+			refused("Acme does not allow self: No contract."),
+		);
+		expect(await teardown()).toEqual(["self@eu"]);
+	});
+
+	it("removes a deployment from the provider that the catalog chose", async () => {
+		const { provision, teardown, catalogs, id } = await company();
+		await catalogs(ADA).decideShared(id, "self", "blocked", "");
+		expect(provider(await provision())).toEqual(["@hobo/other"]);
+		await catalogs(ADA).decideShared(id, "self", "approved", "");
+		expect(await teardown()).toEqual(["@hobo/other@eu"]);
+	});
+
+	it("stops planning on a private provider once the project left, but still removes it", async () => {
+		const { organizations, approve, provision, teardown, plan, id } =
+			await company(none);
+		await approve(id, manifest("racks"));
+		expect(provider(await provision())).toEqual(["racks"]);
+		const [workspace] = (await organizations(ADA).get(id)).workspaces;
+		await organizations(ADA).unassignProject(id, workspace?.id ?? "", "shop");
+		expect(provider(await plan())).toEqual(
+			refused("racks is not available to this project."),
+		);
+		expect(await teardown()).toEqual(["racks@eu"]);
+	});
+
+	it("keeps a running resource where it is when a better provider is approved again", async () => {
+		const { provision, catalogs, plan, id } = await company();
+		await catalogs(ADA).decideShared(id, "self", "blocked", "");
+		await provision();
+		await catalogs(ADA).decideShared(id, "self", "approved", "");
+		expect(provider(await plan("shop", ["sessions", "carts"]))).toEqual([
+			"self",
+			"@hobo/other",
+		]);
+	});
+
+	it("does not mix up two organizations' private entries with one ID", async () => {
+		const { organizations, found, approve, provision, teardown, plan, id } =
+			await company(none);
+		const other = await found("Globex", "store");
+		await approve(other, manifest("racks").replace("[eu]", "[us]"));
+		await approve(id, manifest("racks"));
+		await provision();
+		const [from] = (await organizations(ADA).get(id)).workspaces;
+		const [to] = (await organizations(ADA).get(other)).workspaces;
+		await organizations(ADA).unassignProject(id, from?.id ?? "", "shop");
+		await organizations(ADA).assignProject(other, to?.id ?? "", "shop");
+		expect(provider(await plan())).toEqual(
+			refused("racks is not available to this project."),
+		);
+		expect(await teardown()).toEqual(["racks@eu"]);
+	});
+
+	it("refuses an installed provider that took the ID of a private entry until an owner decides", async () => {
+		const journal = memoryJournal();
+		const before = await company(none, journal);
+		await before.catalogs(ADA).propose(before.id, manifest("self"));
+		const authority = openCatalogAuthority({ store: before.store });
+		const ruling = async () =>
+			(
+				await authority.planning(onlySelf, {
+					tenant: "acme",
+					actor: user(ADA),
+					deploymentId: "shop",
+				})
+			).refusal?.("self", "sessions");
+		expect(await ruling()).toBe(
+			"Acme does not allow self: the organization has its own entry with this ID.",
+		);
+		await openCatalogs({
+			store: before.store,
+			member: { tenant: "acme", principal: ADA },
+			registry: onlySelf,
+		}).decideShared(before.id, "self", "approved", "");
+		expect(await ruling()).toBeUndefined();
+	});
+
+	it("keeps a running private provider when a shared one takes its ID", async () => {
+		const { authority, approve, provision, id } = await company(none);
+		await approve(id, manifest("self"));
+		await provision();
+		const scope = { tenant: "acme", actor: user(ADA), deploymentId: "shop" };
+		for (const governed of [
+			await authority.planning(onlySelf, scope),
+			await authority.teardown(onlySelf, scope),
+		]) {
+			expect(governed.definitions()).toMatchObject([
+				{ providerId: "self", organization: id, regions: ["eu"] },
+			]);
+			expect(governed.refusal?.("self", "sessions")).toBeUndefined();
+		}
+	});
+
+	it("leaves a person without an organization ungoverned", async () => {
+		const { authority } = await company();
+		const scope = {
+			tenant: "acme",
+			actor: user("idp.example/zed"),
+			deploymentId: "other",
+		};
+		expect(await authority.planning(registry, scope)).toBe(registry);
+	});
+
+	it("tells another account nothing about a deployment it may not see", async () => {
+		const { authority, provision } = await company();
+		await provision();
+		const scope = {
+			tenant: "acme",
+			actor: user("idp.example/zed"),
+			deploymentId: "shop",
+		};
+		expect(await authority.planning(registry, scope)).toBe(registry);
+	});
+
+	it("reads line endings alike and survives a manifest it can no longer read", async () => {
+		const { approve, catalogs, store, plan, id } = await company();
+		await approve(id, manifest("racks"));
+		await catalogs(ADA).propose(id, manifest("racks").replaceAll("\n", "\r\n"));
+		expect((await catalogs(ADA).get(id)).entries).toContainEqual(
+			expect.objectContaining({ id: "racks", state: "approved" }),
+		);
+		const content = "schema: hobo.provider-manifest/v0";
+		const events = await collectStream(store, catalogStream("acme"));
+		await store.append(
+			catalogStream("acme"),
+			[
+				{
+					type: "catalog.PrivateEntryProposed",
+					data: {
+						organization: id,
+						entry: {
+							kind: "provider",
+							id: "old",
+							title: "Old",
+							summary: "",
+							content,
+							digest: `sha256:${createHash("sha256").update(content).digest("hex")}`,
+						},
+					},
+				},
+			],
+			{ expectedSeq: events.length, tenant: "acme", actor: user(ADA) },
+		);
+		expect((await catalogs(ADA).get(id)).entries).toContainEqual(
+			expect.objectContaining({ id: "old", provides: [] }),
+		);
+		expect((await plan()).status).toBe("planned");
+	});
+
+	it("applies the catalog to an agent and to a prefixed account of a member", async () => {
+		const { catalogs, plan, id } = await company(onlySelf);
+		await catalogs(ADA).decideShared(id, "self", "blocked", "");
+		for (const [project, actor] of [
+			["by-agent", { kind: "agent", id: "ci", delegatedBy: user(ADA) }],
+			["by-account", { kind: "user", id: `user:${ADA}` }],
+		] as const)
+			expect(provider(await plan(project, ["sessions"], actor))).toEqual(
+				refused("Acme does not allow self."),
+			);
+	});
+
+	it("does not let a private entry stand in for a provider that awaits approval", async () => {
+		const { catalogs, id } = await company({
+			...registry,
+			held: () => [{ providerId: "racks", ports: ["kv"] }],
+		});
+		await expect(
+			catalogs(BO).propose(id, manifest("racks")),
+		).rejects.toMatchObject({ code: "id-taken" });
+	});
+
+	it("names the catalog when only placement rules out the allowed providers", async () => {
+		const placed: PlannerRegistry = {
+			...registry,
+			definitions: () =>
+				registry.definitions().map((definition) => ({
+					...definition,
+					regions: definition.providerId === "self" ? ["eu"] : ["us"],
+				})),
+			refusal: (id) =>
+				id === "self" ? "Acme does not allow self." : undefined,
+		};
+		const intent = lowerManifest(bindle("kv"))[0];
+		if (intent === undefined) throw new Error("expected an intent");
+		for (const wanted of [
+			{ ...intent, region: "eu" },
+			{
+				...intent,
+				placement: {
+					selectors: [],
+					affinities: [],
+					pickN: { count: 2 },
+				},
+			},
+		])
+			expect(matchResource(wanted, placed)).toMatchObject({
+				ok: false,
+				remediation: { code: "catalog.entry-not-allowed" },
+			});
+		expect(matchResource({ ...intent, region: "ap" }, placed)).toMatchObject({
+			ok: false,
+			remediation: { code: "placement.region-unavailable" },
+		});
+	});
+
+	it("decides a rejected budgeted request again", async () => {
+		const { store, catalogs, authority, id } = await company(onlySelf);
+		const request = () =>
+			deploy(
+				{
+					store,
+					actorHost: createInMemoryActorHost(),
+					registry: onlySelf,
+					catalogs: authority,
+				},
+				{
+					deploymentId: "shop",
+					bindle: bindle("kv"),
+					config: { budgetId: "main" },
+				},
+				{ tenant: "acme", actor: user(ADA) },
+			);
+		const first = await request();
+		await catalogs(ADA).setUnlisted(id, "blocked");
+		expect((await request()).seq).toBeGreaterThan(first.seq);
+	});
+
+	it("rejects a repeat of a budgeted deployment without touching its reservation", async () => {
+		const { store, catalogs, plan, id } = await company();
+		const first = await plan();
+		await store.append(
+			first.streamId,
+			[{ type: "hosting.BudgetReserved", data: { deploymentId: "shop" } }],
+			{
+				expectedSeq: first.seq,
+				tenant: "acme",
+				actor: user(ADA),
+			},
+		);
+		await catalogs(ADA).decideShared(id, "self", "blocked", "No contract");
+		expect(provider(await plan())).toEqual(
+			refused("Acme does not allow self: No contract."),
+		);
+		const events = await collectStream(store, first.streamId);
+		expect(events).toHaveLength(first.seq + 1);
+	});
+
+	it("plans a private entry only for its own organization, once an owner approved it", async () => {
+		const { catalogs, found, plan, id } = await company(none);
+		const other = await found("Globex", "store");
+		await catalogs(BO).propose(id, manifest("racks"));
+		expect(provider(await plan())).toEqual(
+			refused("Acme has not approved Our racks yet."),
+		);
+		const [entry] = (await catalogs(ADA).get(id)).entries;
+		expect(entry).toMatchObject({
+			source: "private",
+			id: "racks",
+			state: "proposed",
+			provides: ["kv"],
+		});
+		await catalogs(ADA).decidePrivate(
+			id,
+			"racks",
+			entry?.digest ?? "",
+			"approved",
+			"",
+		);
+		expect(provider(await plan())).toEqual(["racks"]);
+		for (const project of ["store", "unassigned"])
+			expect(JSON.stringify(await plan(project))).not.toContain("racks");
+		expect((await catalogs(ADA).get(other)).entries).toEqual([]);
+		await catalogs(ADA).decidePrivate(
+			id,
+			"racks",
+			entry?.digest ?? "",
+			"retired",
+			"Sold",
+		);
+		expect(provider(await plan())).toEqual(
+			refused("Acme has retired Our racks: Sold."),
+		);
+	});
+
+	it("applies every catalog of the person who plans an unassigned project", async () => {
+		const { catalogs, found, plan, id } = await company();
+		const other = await found("Globex", "store");
+		await catalogs(ADA).decideShared(id, "self", "blocked", "");
+		await catalogs(ADA).decideShared(other, "@hobo/other", "blocked", "");
+		expect(provider(await plan("shop"))).toEqual(["@hobo/other"]);
+		expect(provider(await plan("store"))).toEqual(["self"]);
+		expect(provider(await plan("unassigned"))).toEqual(
+			refused("Acme does not allow self. Globex does not allow @hobo/other."),
+		);
+		expect(provider(await plan("elsewhere", ["sessions"], user(CY)))).toEqual([
+			"@hobo/other",
+		]);
+		expect(
+			provider(await plan("stranger", ["sessions"], user("idp.example/di"))),
+		).toEqual(["self"]);
+	});
+
+	it.each([
+		["operator", BO, true],
+		["viewer", CY, false],
+	] as const)(
+		"lets a %s decide nothing",
+		async (_role, principal, proposes) => {
+			const { catalogs, id } = await company();
+			const member = catalogs(principal);
+			const proposal = member.propose(id, manifest("racks"));
+			if (proposes) await expect(proposal).resolves.toBe("racks");
+			else {
+				await expect(proposal).rejects.toMatchObject({ code: "forbidden" });
+				await catalogs(ADA).propose(id, manifest("racks"));
+			}
+			const digest =
+				(await member.get(id)).entries.find(({ id }) => id === "racks")
+					?.digest ?? "";
+			for (const attempt of [
+				member.setUnlisted(id, "blocked"),
+				member.decideShared(id, "self", "blocked", ""),
+				member.decidePrivate(id, "racks", digest, "approved", ""),
+			])
+				await expect(attempt).rejects.toMatchObject({ code: "forbidden" });
+			await catalogs(ADA).decidePrivate(id, "racks", digest, "approved", "");
+			await expect(
+				member.propose(id, manifest("racks", "Changed.")),
+			).rejects.toMatchObject({ code: "forbidden" });
+		},
+	);
+
+	it("hides a catalog from other tenants and from non-members", async () => {
+		const { catalogs, id } = await company();
+		await catalogs(ADA).propose(id, manifest("racks"));
+		for (const outsider of [
+			catalogs("idp.example/di"),
+			catalogs(ADA, "globex"),
+		])
+			for (const attempt of [
+				outsider.get(id),
+				outsider.setUnlisted(id, "blocked"),
+				outsider.decideShared(id, "self", "blocked", ""),
+				outsider.propose(id, manifest("mine")),
+				outsider.decidePrivate(
+					id,
+					"racks",
+					`sha256:${"0".repeat(64)}`,
+					"approved",
+					"",
+				),
+			])
+				await expect(attempt).rejects.toMatchObject({ code: "not-found" });
+	});
+
+	it("approves only the content the owner saw", async () => {
+		const { catalogs, id } = await company();
+		const own = async () =>
+			(await catalogs(ADA).get(id)).entries.find(({ id }) => id === "racks");
+		await catalogs(BO).propose(id, manifest("racks"));
+		const seen = (await own())?.digest ?? "";
+		await catalogs(BO).propose(id, manifest("racks", "Changed."));
+		await expect(
+			catalogs(ADA).decidePrivate(id, "racks", seen, "approved", ""),
+		).rejects.toMatchObject({ code: "entry-changed" });
+		await catalogs(ADA).decidePrivate(
+			id,
+			"racks",
+			(await own())?.digest ?? "",
+			"approved",
+			"",
+		);
+		await catalogs(ADA).propose(id, manifest("racks", "Changed again."));
+		expect(await own()).toMatchObject({ state: "proposed" });
+	});
+
+	it("refuses an entry it cannot use or that claims to be verified", async () => {
+		const { catalogs, id } = await company();
+		const ada = catalogs(ADA);
+		for (const [attempt, code] of [
+			[ada.propose(id, manifest("self")), "id-taken"],
+			[ada.propose(id, "provider: 1"), "content-invalid"],
+			[ada.decideShared(id, "nowhere", "blocked", ""), "entry-not-found"],
+		] as const)
+			await expect(attempt).rejects.toMatchObject({ code });
+		await expect(
+			ada.decideShared(id, "self", "blocked", "two\nlines"),
+		).rejects.toThrow(CueConstraintError);
+		expect(() =>
+			parseCatalogEntry({
+				kind: "template",
+				id: "shop",
+				title: "Shop",
+				summary: "",
+				content: "x",
+				digest: `sha256:${"0".repeat(64)}`,
+				verified: true,
+			}),
+		).toThrow(CueConstraintError);
+	});
+
+	it("shortens a long description and names a manifest that does not fit", async () => {
+		const { catalogs, id } = await company();
+		const ada = catalogs(ADA);
+		await ada.propose(id, manifest("racks", `"One\\nline ${"x".repeat(400)}"`));
+		const { entries } = await ada.get(id);
+		const { summary } = entries.find(({ id }) => id === "racks") ?? {};
+		expect(summary).toMatch(/^One line x+$/u);
+		expect(summary).toHaveLength(240);
+		for (const content of [
+			manifest("r".repeat(65)),
+			`${manifest("large")}#${"x".repeat(20_000)}`,
+		])
+			await expect(ada.propose(id, content)).rejects.toMatchObject({
+				code: "content-invalid",
+			});
+	});
+
+	it("saves changes made at once and stops at content that was altered", async () => {
+		const { store, catalogs, plan, id } = await company();
+		const ada = catalogs(ADA);
+		await Promise.all([
+			ada.decideShared(id, "self", "blocked", ""),
+			ada.decideShared(id, "@hobo/other", "blocked", ""),
+			ada.propose(id, manifest("racks")),
+		]);
+		expect((await ada.get(id)).entries.map(({ state }) => state)).toEqual([
+			"blocked",
+			"blocked",
+			"proposed",
+		]);
+		await store.append(
+			catalogStream("acme"),
+			[
+				{
+					type: "catalog.PrivateEntryProposed",
+					data: {
+						organization: id,
+						entry: {
+							kind: "provider",
+							id: "racks",
+							title: "Our racks",
+							summary: "",
+							content: manifest("racks"),
+							digest: `sha256:${"0".repeat(64)}`,
+						},
+					},
+				},
+			],
+			{ expectedSeq: 3, tenant: "acme", actor: user(ADA) },
+		);
+		await expect(ada.get(id)).rejects.toMatchObject({
+			code: "journal-invalid",
+		});
+		await expect(plan()).rejects.toMatchObject({ code: "journal-invalid" });
+	});
+});
