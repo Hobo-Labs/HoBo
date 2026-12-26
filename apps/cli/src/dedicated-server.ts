@@ -43,11 +43,16 @@ export interface ObservedServerPart {
 	readonly facts?: ServerFacts;
 }
 
+interface ListedServer {
+	readonly id: string;
+	readonly name: string;
+}
+
 export interface ServerPart {
 	read(): Promise<ObservedServerPart | undefined>;
 	create(): Promise<ObservedServerPart>;
 	remove(): Promise<void>;
-	readonly listed?: () => Promise<readonly string[]>;
+	readonly listed?: () => Promise<readonly ListedServer[]>;
 }
 
 export interface ServerPlan {
@@ -137,10 +142,12 @@ type Reply = "not-sent" | "refused" | "unknown" | "accepted";
 
 function watchMutations(inner: HttpTransport) {
 	let authorize: (() => void) | undefined;
+	let beforeSend: (() => Promise<void>) | undefined;
 	let reply: Reply = "not-sent";
 	let status: number | undefined;
 	const transport: HttpTransport = async (request) => {
 		if (request.method === "GET") return inner(request);
+		if (beforeSend) await beforeSend();
 		authorize?.();
 		reply = "unknown";
 		status = undefined;
@@ -152,7 +159,8 @@ function watchMutations(inner: HttpTransport) {
 	};
 	return {
 		transport,
-		begin(check: () => void) {
+		begin(check: () => void, verify?: () => Promise<void>) {
+			beforeSend = verify;
 			authorize = check;
 			reply = "not-sent";
 			status = undefined;
@@ -340,6 +348,14 @@ function session(input: ServerInput, offerDigest: string) {
 	};
 }
 
+async function requireEmptyListing(part: ServerPart): Promise<void> {
+	if ((await listedServers(part)).length > 0)
+		throw new ServerRefusal(
+			"HOBO_SERVER_CREATE_UNCONFIRMED",
+			"The provider lists a server tagged for this offer, but HoBo cannot match it by name. Check the account before retrying. The held amount stays held.",
+		);
+}
+
 const CREATE_ATTEMPTS = 2;
 
 function refuseDrift(kind: ServerStepKind): never {
@@ -418,7 +434,12 @@ async function converge(
 			type: "server.PartSent",
 			data: { kind, atMs: run.timing.now() },
 		});
-		run.watched.begin(authorize);
+		run.watched.begin(
+			authorize,
+			unanswered && kind === "server"
+				? () => requireEmptyListing(part)
+				: undefined,
+		);
 		try {
 			const created = await part.create();
 			if (!created.owned) throw notOurs();
@@ -443,11 +464,16 @@ async function converge(
 					error,
 				);
 			}
+			const unsentRetry = unanswered && reply === "not-sent";
 			await appendServerEvent(project, {
 				type: "server.PartUnconfirmed",
-				data: { kind, atMs: run.timing.now() },
+				data: {
+					kind,
+					atMs: unsentRetry && step ? step.atMs : run.timing.now(),
+				},
 			});
 			markServerFundsUncertain(project, record.hold, run.timing.now());
+			if (unsentRetry && error instanceof ServerRefusal) throw error;
 			if (
 				attempt >= CREATE_ATTEMPTS ||
 				reply === "refused" ||
@@ -667,7 +693,7 @@ async function serversToDelete(
 	if (step === undefined || step.state === "removed" || step.state === "kept")
 		return undefined;
 	const named = run.partOf("server", record, undefined, { id: undefined });
-	const found = new Set(await listedServers(named));
+	const found = new Set(await deletionIds(named, record));
 	if (step.physicalId !== undefined || found.size === 0) {
 		const part =
 			step.physicalId === undefined ? named : run.partOf("server", record);
@@ -686,7 +712,23 @@ async function serversToDelete(
 	return step.state === "refused" && found.size === 0 ? undefined : found;
 }
 
-async function listedServers(named: ServerPart): Promise<readonly string[]> {
+async function deletionIds(
+	named: ServerPart,
+	record: ServerRecord,
+): Promise<readonly string[]> {
+	const listed = await listedServers(named);
+	const pinned = record.steps.get("server")?.physicalId;
+	if (listed.some(({ id, name }) => id !== pinned && name !== record.hold.name))
+		throw new ServerRefusal(
+			"HOBO_SERVER_DELETE_UNCONFIRMED",
+			"A server tagged for this offer has a different name and no matching recorded ID. Check the account before removing it. HoBo keeps the firewall in place.",
+		);
+	return listed.map(({ id }) => id);
+}
+
+async function listedServers(
+	named: ServerPart,
+): Promise<readonly ListedServer[]> {
 	try {
 		return (await named.listed?.()) ?? [];
 	} catch (error) {
@@ -723,12 +765,17 @@ async function removePart(
 	if (unanswered)
 		markServerFundsUncertain(project, record.hold, run.timing.now());
 	const absent = async () => {
+		if (kind === "server" && (await deletionIds(named, record)).length > 0)
+			throw new ServerRefusal(
+				"HOBO_SERVER_REMOVAL_UNCONFIRMED",
+				"The provider still lists a server tagged for this offer. HoBo keeps the firewall in place until the server is gone.",
+			);
 		await appendServerEvent(project, {
 			type: "server.PartRemoved",
 			data: { kind, atMs: run.timing.now() },
 		});
 	};
-	await removeExtras(run, input, kind, named, confirmed);
+	await removeExtras(run, input, kind, named, record, confirmed);
 	let observed: ObservedServerPart | undefined;
 	try {
 		observed = await run.awaitVisible(
@@ -772,7 +819,7 @@ async function removePart(
 		});
 	input.progress?.(`hobo down: removing the ${kind}`);
 	await deleteUntilGone(run, kind, part);
-	await removeExtras(run, input, kind, named, confirmed);
+	await removeExtras(run, input, kind, named, record, confirmed);
 	if (part !== named) {
 		const remaining = await run.readPart(named);
 		if (remaining)
@@ -786,14 +833,14 @@ async function removeExtras(
 	input: ServerInput,
 	kind: ServerStepKind,
 	named: ServerPart,
+	record: ServerRecord,
 	confirmed: (id: string) => ServerPart,
 ): Promise<void> {
-	const listed = await listedServers(named);
+	const listed = await deletionIds(named, record);
 	if (listed.length < 2) return;
 	input.progress?.(
 		`hobo down: removing ${listed.length} copies of the ${kind}`,
 	);
-	const record = await run.current();
 	const kept = record.steps.get(kind)?.physicalId ?? listed[0];
 	const extras = listed.filter((id) => id !== kept).map(confirmed);
 	for (const part of extras) await deleteUntilGone(run, kind, part);

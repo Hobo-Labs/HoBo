@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
 	type Configuration,
+	machineShortfall,
+	type RunnerMachineNeeds,
 	RunnerRouteDecisionSchema,
 	RunnerRouteEventSchema,
 	RunnerRouteRequestSchema,
@@ -10,6 +12,8 @@ import {
 } from "@hobo/ci-core";
 import type { RunnerSkipReason } from "@hobo/ci-core/runner-order";
 import { z } from "zod";
+import { labelMachine } from "./isolated-worker/job-machine.js";
+import { enabledLabelOffer } from "./label-offer.js";
 import type { RouteIdentity } from "./oidc.js";
 import type { OnboardingGithubPort } from "./onboarding.js";
 import { extraPlatforms, providerAccess } from "./provider-access.js";
@@ -54,7 +58,56 @@ function askedFor(params: URLSearchParams): string {
 	return `runner route (${asked.join(", ").slice(0, 200)})`;
 }
 
-export function selectProvider(
+export type ProviderRefusal = Readonly<{
+	reason: Extract<
+		RunnerSkipReason,
+		"provider_unhealthy" | "offer_full" | "budget_limit"
+	>;
+	detail: string;
+}>;
+export type ProviderStanding = (
+	provider: string,
+	label: string,
+) => ProviderRefusal | undefined;
+
+export interface ProviderStandingPort {
+	standing(accountId: string): Promise<ProviderStanding>;
+	chosen(accountId: string, provider: string, label: string): Promise<void>;
+}
+
+const MACHINE_PARAMS = { vcpus: "vcpus", memoryGb: "memory-gb" } as const;
+
+function machineNeeds(params: URLSearchParams): RunnerMachineNeeds | undefined {
+	const read = (name: string) => {
+		const text = params.get(name);
+		return text === null || text === ""
+			? undefined
+			: (z.coerce.number().positive().max(4096).safeParse(text).data ??
+					Number.NaN);
+	};
+	const needs = {
+		vcpus: read(MACHINE_PARAMS.vcpus),
+		memoryGb: read(MACHINE_PARAMS.memoryGb),
+	};
+	return Number.isNaN(needs.vcpus) || Number.isNaN(needs.memoryGb)
+		? undefined
+		: needs;
+}
+
+export const UNKNOWN_SPEND: ProviderRefusal = {
+	reason: "budget_limit",
+	detail: "the spend already held is not known yet",
+};
+
+function unknownSpend(configuration: Configuration, accountId: string) {
+	const offers = configuration.accounts
+		.filter(({ id }) => id === accountId)
+		.flatMap((account) => account.offers);
+	return (provider: string, label: string): ProviderRefusal | undefined =>
+		enabledLabelOffer(offers, provider, label) ? UNKNOWN_SPEND : undefined;
+}
+
+function chooseProvider(
 	settings: ProviderSettings,
 	run: Pick<
 		z.infer<typeof Run>,
@@ -63,15 +116,23 @@ export function selectProvider(
 	repository: string,
 	params: URLSearchParams,
 	passedOver: RunnerRouteSkip[] = [],
+	standing: ProviderStanding = () => undefined,
 ) {
+	const needs = machineNeeds(params);
+	if (!needs) return undefined;
 	const wanted = params.get("provider"),
 		requested = params.get("label"),
 		platform = params.get("platform") ?? DEFAULT_PLATFORM;
 	if (!PLATFORMS.has(platform)) return undefined;
 	const owner = repository.split("/")[0]?.toLowerCase();
-	let chosen:
-		| Readonly<{ provider: string; runner: string; platform: string }>
-		| undefined;
+	type Choice = Readonly<{
+		provider: string;
+		label: string;
+		runner: string;
+		platform: string;
+	}>;
+	let chosen: Choice | undefined;
+	let lastResort: { choice: Choice; skip: RunnerRouteSkip } | undefined;
 	for (const policy of [...settings.routing].sort(
 		(a, b) => a.priority - b.priority || a.id.localeCompare(b.id),
 	)) {
@@ -79,7 +140,9 @@ export function selectProvider(
 		if (!entry) continue;
 		const key = entry.provider;
 		const pass = (reason: RunnerSkipReason, detail: string) => {
-			passedOver.push(create(RunnerRouteSkipSchema, { key, reason, detail }));
+			const skip = create(RunnerRouteSkipSchema, { key, reason, detail });
+			passedOver.push(skip);
+			return skip;
 		};
 		if (!entry.enabled) {
 			pass("not_configured", "it is turned off");
@@ -139,10 +202,20 @@ export function selectProvider(
 		);
 		if (key === "tuist" && policy.tuistProfile?.platform === platform)
 			extras.push(policy.tuistProfile.label);
-		const label = [...labels, ...extras].find(
+		const offered = [...labels, ...extras].filter(
 			(value) => !requested || requested === value,
 		);
-		if (!label) {
+		const shortfall = (value: string) => {
+			const machine = labelMachine(key, value, !run.repository.private);
+			return machine && machineShortfall(needs, machine);
+		};
+		const fitting = offered.filter((value) => !shortfall(value));
+		const [tooSmall] = offered;
+		if (!fitting.length && tooSmall) {
+			pass("no_size", shortfall(tooSmall) ?? "its machines are too small");
+			continue;
+		}
+		if (!fitting.length) {
 			pass(
 				"not_provider_label",
 				requested
@@ -155,13 +228,48 @@ export function selectProvider(
 			pass("ranked_lower", `${chosen.provider} comes first in the priority`);
 			continue;
 		}
-		chosen = {
+		const choiceOf = (label: string): Choice => ({
 			provider: key,
+			label,
 			runner: extras.includes(label) ? label : adapter.hostLabel(label, run.id),
 			platform,
-		};
+		});
+		const refused = fitting.flatMap((label) => {
+			const refusal = standing(key, label);
+			return refusal ? [{ label, ...refusal }] : [];
+		});
+		const open = fitting.find((label) =>
+			refused.every((refusal) => refusal.label !== label),
+		);
+		if (open === undefined) {
+			const unhealthy = refused.find(
+				({ reason }) => reason === "provider_unhealthy",
+			);
+			const refusal = unhealthy ?? refused[0];
+			if (!refusal) continue;
+			const skip = pass(refusal.reason, refusal.detail);
+			if (unhealthy) lastResort ??= { choice: choiceOf(unhealthy.label), skip };
+			continue;
+		}
+		chosen = choiceOf(open);
 	}
-	return chosen;
+	if (chosen || !lastResort) return chosen;
+	passedOver.splice(passedOver.indexOf(lastResort.skip), 1);
+	return lastResort.choice;
+}
+
+function routeOf(chosen: ReturnType<typeof chooseProvider>) {
+	return (
+		chosen && {
+			provider: chosen.provider,
+			runner: chosen.runner,
+			platform: chosen.platform,
+		}
+	);
+}
+
+export function selectProvider(...asked: Parameters<typeof chooseProvider>) {
+	return routeOf(chooseProvider(...asked));
 }
 
 export async function routeProvider(
@@ -171,6 +279,7 @@ export async function routeProvider(
 	store: ProviderSettingsStore | undefined,
 	configuration: () => Promise<Configuration | undefined>,
 	recorder?: RouteRecorder,
+	port?: ProviderStandingPort,
 ) {
 	const fail = (status: number, error: string) =>
 		Response.json({ error }, { status });
@@ -221,13 +330,24 @@ export async function routeProvider(
 	);
 	const { searchParams } = new URL(request.url);
 	const passedOver: RunnerRouteSkip[] = [];
-	const result = selectProvider(
+	if (!machineNeeds(searchParams))
+		return fail(400, "vcpus and memory-gb must be positive numbers");
+	const standing = await port
+		?.standing(connection.accountId)
+		.catch(() => unknownSpend(config, connection.accountId));
+	const chosen = chooseProvider(
 		settings,
 		run,
 		connection.repository,
 		searchParams,
 		passedOver,
+		standing,
 	);
+	const result = routeOf(chosen);
+	if (chosen)
+		await port
+			?.chosen(connection.accountId, chosen.provider, chosen.label)
+			.catch(() => undefined);
 	await recordRoute(recorder, "provider", ({ node, nowMs = Date.now }) =>
 		create(RunnerRouteEventSchema, {
 			type: "runner.route.Decided",
