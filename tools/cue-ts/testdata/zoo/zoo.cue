@@ -77,7 +77,20 @@ import (
 }
 #IfHolder:         {i: #IfEq}
 #Discriminated:    {kind: "a", a: string} | {kind: "b", b: int}
+#Scope:            {port: string & !="", resource: string}
+#ScopeHolder:      {scope: #Scope, note?: string}
+#SuppliedField:    {scope: #Scope & {port: "p", resource: =~"^r"}}
+#SuppliedRoot:     #Scope & {port: "p"}
+#SuppliedNested:   #ScopeHolder & {scope: {port: "p", resource: string}}
+#SuppliedRequired: {scope: #Scope & {port!: "p"}}
+#MarkedScope:      {port!: string, resource: string}
+#DemandedField:    {scope: #MarkedScope & {port!: "p"}}
+#SuppliedOptional: #Scope & {port?: "p"}
+#SuppliedInList:   {scopes: [...#Scope & {port: "p"}]}
+#SuppliedByRef:    {scope: #Scope & #PortScope}
+#PortScope:        {port: "p", resource: string}
 #DiscriminatedRef: {v: #Int | #Bottom}
+#BranchStruct:     {kind!: "t", d?: {text!: string}} | {kind!: "n", d?: {whole!: int}}
 #ScalarDisj:       {a: string | int | null}
 
 #UnsupportedFloat:               {a: float}
@@ -99,4 +112,5 @@ import (
 #UnsupportedOptionalBranch:      {a: bool} | {b: {c: [...string]}}
 #UnsupportedEmbedNested:         {s: {#Int..., b?: string}}
 #UnsupportedBottomInDisjunction: {a: {x?: _|_, y: int} | {kind: "z"}}
+#UnsupportedNestedNarrowing:     #ScopeHolder & {scope: port: "p"}
 #UnsupportedVia:                 {a: #UnsupportedFloat}
