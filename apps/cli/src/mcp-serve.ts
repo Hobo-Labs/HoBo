@@ -34,10 +34,14 @@ import type { AgentVaultProxyDeps } from "./agent-vault-broker.js";
 import type { createBitwardenRelayHost } from "./bitwarden-host.js";
 import {
 	type CdMcpDelegation,
+	createDelegatedDeliveryActor,
 	createDelegatedPipelineGraphReader,
 } from "./cd-mcp-delegation.js";
 import { lazyOwnerCredentials } from "./cd-owner-credentials.js";
-import { createOwnerPipelineGraphReader } from "./cd-pipeline-graph-owner.js";
+import {
+	createOwnerDeliveryActor,
+	createOwnerPipelineGraphReader,
+} from "./cd-pipeline-graph-owner.js";
 import { isStagedCdSelection } from "./cd-staged-selection.js";
 import { ownerSecretStoreBindingStore } from "./ci-secret-store.js";
 import { createComposedHoboCli, ownerForFamily } from "./cli.js";
@@ -1090,6 +1094,7 @@ export function composeHoboMcp(options: {
 	});
 	const cli = createComposedHoboCli({
 		ownerAbsent: true,
+		cdAgentId: "mcp-assistant",
 		...(options.delegatedCd ? { delegatedCd: options.delegatedCd } : undefined),
 		ownerChannel: owner,
 		ownerSession: {
@@ -1101,15 +1106,20 @@ export function composeHoboMcp(options: {
 			? { retrySleep: options.retrySleep }
 			: undefined),
 	});
+	const localCd = {
+		cwd: options.workingDir ?? options.projectDir,
+		tenant: localTenant(process.env),
+	};
 	const cdPipelineGraph = options.delegatedCd
 		? createDelegatedPipelineGraphReader(options.delegatedCd)
-		: createOwnerPipelineGraphReader(cli, {
-				cwd: options.workingDir ?? options.projectDir,
-				tenant: localTenant(process.env),
-			});
+		: createOwnerPipelineGraphReader(cli, localCd);
+	const cdDelivery = options.delegatedCd
+		? createDelegatedDeliveryActor(options.delegatedCd)
+		: createOwnerDeliveryActor(cli, localCd);
 	const server = createHoboMcpServer({
 		isStagedCdSelection,
 		...(cdPipelineGraph ? { cdPipelineGraph } : undefined),
+		...(cdDelivery ? { cdDelivery } : undefined),
 		...(options.monitor
 			? {
 					projections: {

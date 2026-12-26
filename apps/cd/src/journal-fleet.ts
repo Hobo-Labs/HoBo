@@ -5,6 +5,7 @@ import {
 	OwnerStoreOperationUncertainError,
 	supportsAtomicOwnerClaim,
 	withPreparedStoreWriteLock,
+	withStoreWriteLock,
 } from "@hobo/ci";
 
 import { cdJournalContinuity } from "./continuity.js";
@@ -13,15 +14,6 @@ import { CD_JOURNAL_MEMBER_PLANS } from "./fleet-plans.js";
 // `hobo cd up` provisions the CD journal's fleet: the members its continuity
 // policy asks for (a writer and `standbys` standbys) and one witness, which
 // holds the register's majority vote and the scheduled backups.
-//
-// Each member is a database a provisioner creates (Neon Claimable Postgres by
-// default: no account, nothing to sign up for). Its connection string goes
-// straight into the owner's secret store, at the entry the CD runtime reads
-// (`HOBO_CD_POSTGRES_URL_<ID>`), with its claim link beside it
-// (`HOBO_CD_POSTGRES_CLAIM_<ID>`), so it never passes through a page, a file
-// or a result. The fleet's roster, member ids with their plans, is kept as a
-// non-secret setting (`HOBO_CD_SETTINGS`), so a destroyed devbox runs the
-// same fleet after signing in.
 //
 // Idempotent and resumable: an entry the store already holds is kept, so a
 // re-run creates only what an interrupted run did not, and a complete fleet
@@ -40,9 +32,15 @@ export interface JournalMemberProvisioner {
 		readonly store: OpenedSecretStore;
 	}): Promise<{
 		readonly connectionString: string;
-		readonly claimUrl?: string;
+		readonly expiresAtMs?: number;
 	}>;
+	issueClaimLink?(input: {
+		readonly idempotencyKey: string;
+		readonly store: OpenedSecretStore;
+	}): Promise<JournalClaimLink>;
 }
+
+export type JournalClaimLink = Readonly<{ url: string; expiresAtMs: number }>;
 
 export type JournalFleetMember = Readonly<{ id: string; plan: string }>;
 
@@ -50,6 +48,10 @@ export type JournalFleetLayout = Readonly<{
 	members: readonly JournalFleetMember[];
 	witnesses: readonly JournalFleetMember[];
 }>;
+
+function journalMemberKey(id: string): string {
+	return `hobo-cd-journal:${id}`;
+}
 
 export function journalMemberUrlEntry(id: string): string {
 	return `HOBO_CD_POSTGRES_URL_${id.toUpperCase().replaceAll("-", "_")}`;
@@ -188,6 +190,7 @@ export async function prepareJournalFleet(input: {
 	type FleetOutcome = {
 		readonly kind: "unchanged" | "completed";
 		readonly state: FleetState;
+		readonly claimBeforeMs: number;
 	};
 	const outcome = await withPreparedStoreWriteLock<FleetWrite, FleetOutcome>(
 		store,
@@ -196,7 +199,11 @@ export async function prepareJournalFleet(input: {
 			if (state.missing.length === 0 && state.unchangedSettings)
 				return {
 					kind: "completed",
-					result: { kind: "unchanged", state } as const,
+					result: {
+						kind: "unchanged",
+						state,
+						claimBeforeMs: Infinity,
+					} as const,
 				} as const;
 			const operations = state.missing.map((member) => {
 				const provisioner = input.provisioners.find(
@@ -216,25 +223,25 @@ export async function prepareJournalFleet(input: {
 			return { kind: "write", value: { state, operations } } as const;
 		},
 		async ({ state, operations }) => {
+			let claimBeforeMs = Infinity;
 			try {
 				for (const { member, provisioner } of operations) {
 					const created = await provisioner.create({
 						member: member.id,
-						idempotencyKey: `hobo-cd-journal:${member.id}`,
+						idempotencyKey: journalMemberKey(member.id),
 						store,
 					});
 					if (!/^postgres(ql)?:\/\//u.test(created.connectionString))
 						throw new Error(
 							`the ${member.plan} database for ${member.id} came back without a PostgreSQL connection string`,
 						);
-					if (created.claimUrl !== undefined)
-						await store.port.put(
-							journalMemberClaimEntry(member.id),
-							created.claimUrl,
-						);
 					await store.port.put(
 						journalMemberUrlEntry(member.id),
 						created.connectionString,
+					);
+					claimBeforeMs = Math.min(
+						claimBeforeMs,
+						created.expiresAtMs ?? Infinity,
 					);
 				}
 				const latest = await settings.read();
@@ -245,7 +252,7 @@ export async function prepareJournalFleet(input: {
 						.map(entry)
 						.join(","),
 				});
-				return { kind: "completed", state } as const;
+				return { kind: "completed", state, claimBeforeMs } as const;
 			} catch {
 				throw new OwnerStoreOperationUncertainError();
 			}
@@ -258,15 +265,93 @@ export async function prepareJournalFleet(input: {
 			outcome: "unchanged",
 			detail: `fleet ${roster}; connection strings in ${store.id}`,
 		};
+	const deadline = Number.isFinite(outcome.claimBeforeMs)
+		? ` before ${new Date(outcome.claimBeforeMs).toISOString()}`
+		: "";
 	const claims =
 		missing.length > 0
-			? ` Claim each new database to keep it (an unclaimed one expires): the links are in ${store.id} under ${missing.map((member) => journalMemberClaimEntry(member.id)).join(", ")}.`
+			? ` Claim each new database${deadline} to keep it, because an unclaimed one expires: ${missing.map((member) => `hobo cd journal claim ${member.id}`).join(", ")}.`
 			: "";
 	return {
 		id: "cd-journal",
 		outcome: missing.length > 0 ? "created" : "unchanged",
 		detail: `fleet ${roster}; connection strings in ${store.id}.${claims}`,
 	};
+}
+
+export class JournalMemberNotClaimableError extends Error {
+	constructor(reason: string) {
+		super(reason);
+		this.name = "JournalMemberNotClaimableError";
+	}
+}
+
+export type JournalClaimStep = Readonly<{
+	member: string;
+	linkEntry: string;
+	connectionEntry: string;
+	expiresAtMs: number;
+}>;
+
+type JournalClaimRequest = {
+	readonly store: OpenedSecretStore;
+	readonly provisioners: readonly JournalMemberProvisioner[];
+	readonly member: string;
+};
+
+async function issueJournalClaim(input: JournalClaimRequest) {
+	const { store } = input;
+	const layout = savedLayout(await familySettings(store, "cd").read());
+	if (layout === undefined)
+		throw new JournalMemberNotClaimableError(
+			"There is no journal fleet yet. Run hobo cd up to create it.",
+		);
+	const fleet = [...layout.members, ...layout.witnesses];
+	const member = fleet.find(({ id }) => id === input.member);
+	if (member === undefined)
+		throw new JournalMemberNotClaimableError(
+			`The journal fleet has no member with that name. Its members are ${fleet.map(({ id }) => id).join(", ")}.`,
+		);
+	const provisioner = input.provisioners.find(
+		({ plan }) => plan === member.plan,
+	);
+	if (provisioner?.issueClaimLink === undefined)
+		throw new JournalMemberNotClaimableError(
+			`HoBo cannot make a claim link for ${member.plan} databases.`,
+		);
+	const link = await provisioner.issueClaimLink({
+		idempotencyKey: journalMemberKey(member.id),
+		store,
+	});
+	return { member: member.id, link };
+}
+
+export async function prepareJournalClaim(
+	input: JournalClaimRequest,
+): Promise<JournalClaimStep> {
+	const result = await withStoreWriteLock(input.store, async () => {
+		let issued: Awaited<ReturnType<typeof issueJournalClaim>>;
+		try {
+			issued = await issueJournalClaim(input);
+		} catch (error) {
+			return { error };
+		}
+		const { member, link } = issued;
+		const linkEntry = journalMemberClaimEntry(member);
+		try {
+			await input.store.port.put(linkEntry, link.url);
+		} catch {
+			throw new OwnerStoreOperationUncertainError();
+		}
+		return {
+			member,
+			linkEntry,
+			connectionEntry: journalMemberUrlEntry(member),
+			expiresAtMs: link.expiresAtMs,
+		};
+	});
+	if ("error" in result) throw result.error;
+	return result;
 }
 
 /**

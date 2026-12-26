@@ -4,9 +4,10 @@ import {
 	withStoreWriteLock,
 } from "@hobo/ci";
 import { isJsonString } from "./json.js";
+import { readOwnerSession } from "./owner-device-failure.js";
 
 export interface RelaySetupStore {
-	read(name: string): Promise<string | undefined>;
+	read(name: string, signal?: AbortSignal): Promise<string | undefined>;
 	deposit(
 		entries: ReadonlyMap<string, string>,
 		signal: AbortSignal,
@@ -51,16 +52,45 @@ function unavailable(): never {
 	throw Error("The relay store could not be verified.");
 }
 
+export async function readBitwardenEntry(
+	port: OpenedSecretStore["port"],
+	name: string,
+	assertCurrent: () => void,
+	signal: AbortSignal = new AbortController().signal,
+) {
+	const result = await readOwnerSession(async () => {
+		assertCurrent();
+		try {
+			return await port.access(name);
+		} catch (error) {
+			if (
+				error instanceof TypeError &&
+				!("code" in error) &&
+				error.cause instanceof Error &&
+				"code" in error.cause &&
+				(error.cause.code === "ECONNRESET" || error.cause.code === "ETIMEDOUT")
+			)
+				throw error.cause;
+			throw error;
+		}
+	}, signal);
+	assertCurrent();
+	return result;
+}
+
 export function createRelaySetupStore(
 	store: OpenedSecretStore,
 	assertCurrent: () => void,
 ): RelaySetupStore {
 	if (store.id !== "bitwarden") unavailable();
-	async function read(name: string) {
+	async function read(name: string, signal?: AbortSignal) {
 		if (!permitted.has(name)) unavailable();
-		assertCurrent();
-		const result = await store.port.access(name);
-		assertCurrent();
+		const result = await readBitwardenEntry(
+			store.port,
+			name,
+			assertCurrent,
+			signal,
+		);
 		if (result.status === "denied" && result.code === "secret-not-found")
 			return;
 		if (
@@ -72,7 +102,8 @@ export function createRelaySetupStore(
 		return { value: result.material, version: result.versionId };
 	}
 	return {
-		read: async (name) => (await read(name).catch(unavailable))?.value,
+		read: async (name, signal) =>
+			(await read(name, signal).catch(unavailable))?.value,
 		async deposit(entries, signal, expected) {
 			const proposed = new Map(entries);
 			const replacements = new Map(expected);
@@ -90,7 +121,7 @@ export function createRelaySetupStore(
 					const rotations = new Map<string, string>();
 					for (const [name, value] of proposed) {
 						check();
-						const existing = await read(name);
+						const existing = await read(name, signal);
 						if (!value) unavailable();
 						if (existing?.value === value) continue;
 						if (replacements.has(name)) {
@@ -106,11 +137,11 @@ export function createRelaySetupStore(
 					for (const [name, value] of missing) {
 						check();
 						await store.port.createOnly?.(name, value);
-						if ((await read(name))?.value !== value) unavailable();
+						if ((await read(name, signal))?.value !== value) unavailable();
 					}
 					for (const [name, version] of rotations) {
 						check();
-						const current = await read(name);
+						const current = await read(name, signal);
 						const value = proposed.get(name);
 						if (
 							!value ||
@@ -121,7 +152,7 @@ export function createRelaySetupStore(
 						check();
 						const written = await store.port.put(name, value);
 						check();
-						const after = await read(name);
+						const after = await read(name, signal);
 						if (
 							!written.versionId ||
 							after?.value !== value ||
@@ -131,7 +162,7 @@ export function createRelaySetupStore(
 					}
 					for (const [name, value] of proposed) {
 						check();
-						if ((await read(name))?.value !== value) unavailable();
+						if ((await read(name, signal))?.value !== value) unavailable();
 					}
 					check();
 				});

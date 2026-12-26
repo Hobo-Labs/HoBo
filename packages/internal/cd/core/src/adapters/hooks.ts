@@ -71,6 +71,7 @@ export type HookSubject = ActionSubject;
 type HookScope = Readonly<{
 	subject: HookSubject;
 	fence?: () => Promise<void>;
+	mayStart?: () => Promise<void>;
 }>;
 
 export type HookOutcome =
@@ -577,6 +578,7 @@ export function createHookRunner(
 				let failure: readonly ReasonRecord[] = [];
 				if (hook.task === "") {
 					if (receipts.has(`hook:${key}`)) continue;
+					await scope.mayStart?.();
 					failure = await runInline(scope, hook, point, key, ctx);
 				} else {
 					let step = steps.get(key);
@@ -594,6 +596,7 @@ export function createHookRunner(
 									),
 								],
 							};
+						await scope.mayStart?.();
 						step = await start(scope, { key, point, ...plan }, ctx);
 					}
 					const driven = await drive(scope, step, ctx);

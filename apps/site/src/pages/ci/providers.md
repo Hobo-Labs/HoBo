@@ -13,7 +13,7 @@ These are **ranking inputs with dated sources**, not billing: published list pri
 ## What each provider costs
 
 <!-- generated:providers:start -->
-<!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Provider | Machine | Reaches a job by | USD per minute | Included each month | Plan fee | Jobs at once | Usable today |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -21,22 +21,22 @@ These are **ranking inputs with dated sources**, not billing: published list pri
 | Box of the agent that opened the pull request | 4 vCPU, 8 GB | label | 0 | — | — | 1 | yes, on a local relay |
 | Remote actions-runner-controller scale set | 4 vCPU, 16 GB | label | 0 | — | — | the scale set's size | yes, through the bridge |
 | Boat CI runner | 4 vCPU, 8 GB | label | 0.0035 | — | $20.00 | 100 | yes, through the bridge |
-| Boat sandbox (API) | 4 vCPU, 8 GB | inject | 0.0006 (derived) | — | $20.00 | 100 | no: modelled only, no host driver |
-| Agent37 VM instance | 4 vCPU, 8 GB | inject | 0.000521 (derived) | — | — | 4 | no: modelled only, no host driver |
+| Boat sandbox (API) | 4 vCPU, 8 GB | inject | 0.0006 (derived) | — | $20.00 | 100 | no: priced only, HoBo cannot start it yet |
+| Agent37 VM instance | 4 vCPU, 8 GB | inject | 0.000521 (derived) | — | — | 4 | no: priced only, HoBo cannot start it yet |
 | Jog runner | 4 vCPU, 16 GB | label | 0.0024 (derived) | 2500 min | — | no published limit | yes, through the bridge |
-| Modal Sandbox | 4 vCPU, 8 GB | inject | 0.007932 (derived) | — | — | 250 | no: modelled only, no host driver |
-| Daytona sandbox (Linux VM) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 62 | no: modelled only, no host driver |
-| Daytona sandbox (container) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 62 | no: modelled only, no host driver |
-| E2B sandbox (Hobby) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 10 | no: modelled only, no host driver |
-| E2B sandbox (Pro) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | $150.00 | 100 | no: modelled only, no host driver |
-| Lizard sandbox (API) | 4 vCPU, 8 GB | inject | 0.00054 (derived) | 35185 min | $19.00 | 15 | no: modelled only, no host driver |
-| Northflank sandbox | 4 vCPU, 8 GB | inject | 0.002222 (derived) | — | — | no published limit | no: modelled only, no host driver |
-| Freestyle VM | 4 vCPU, 8 GB | inject | 0.004408 (derived) | — | — | 10 | no: modelled only, no host driver |
-| Blaxel sandbox | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 10 | no: modelled only, no host driver |
+| Modal Sandbox | 4 vCPU, 8 GB | inject | 0.007932 (derived) | — | — | 250 | no: priced only, HoBo cannot start it yet |
+| Daytona sandbox (Linux VM) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 62 | no: priced only, HoBo cannot start it yet |
+| Daytona sandbox (container) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 62 | no: priced only, HoBo cannot start it yet |
+| E2B sandbox (Hobby) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 10 | no: priced only, HoBo cannot start it yet |
+| E2B sandbox (Pro) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | $150.00 | 100 | no: priced only, HoBo cannot start it yet |
+| Lizard sandbox (API) | 4 vCPU, 8 GB | inject | 0.00054 (derived) | 35185 min | $19.00 | 15 | no: priced only, HoBo cannot start it yet |
+| Northflank sandbox | 4 vCPU, 8 GB | inject | 0.002222 (derived) | — | — | no published limit | no: priced only, HoBo cannot start it yet |
+| Freestyle VM | 4 vCPU, 8 GB | inject | 0.004408 (derived) | — | — | 10 | no: priced only, HoBo cannot start it yet |
+| Blaxel sandbox | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 10 | no: priced only, HoBo cannot start it yet |
 | Blacksmith runner | 4 vCPU, 16 GB | label | 0.008 (derived) | 1500 min | — | no published limit | yes, through the bridge |
 | Depot runner | 4 vCPU, 16 GB | label | 0.012 | 1000 min | $20.00 | no published limit | yes, through the bridge |
 | Lizard runner | 4 vCPU, 8 GB | label | 0.00054 | 35185 min | $19.00 | 15 | yes, through the bridge |
-| Cloudflare Sandbox | 4 vCPU, 12 GB | inject | 0.0066 (derived) | 93 min | $5.00 | 3750 | no: modelled only, no host driver |
+| Cloudflare Sandbox | 4 vCPU, 12 GB | inject | 0.0066 (derived) | 93 min | $5.00 | 3750 | no: priced only, HoBo cannot start it yet |
 | GitHub-hosted runner (public repository) | 4 vCPU, 16 GB | label | 0 | — | — | 20 | yes, through the bridge |
 | GitHub-hosted runner (private repository) | 2 vCPU, 8 GB | label | 0.006 | — | — | 20 | yes, through the bridge |
 
@@ -96,7 +96,7 @@ HoBo cannot start a CI job on any of these.
 A provider that cannot run a job is never priced for it.
 
 <!-- generated:eligibility:start -->
-<!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Provider | Public repos | Private repos | Orgs only | Docker | Fork PRs | Own machine |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -134,7 +134,7 @@ A provider that cannot run a job is never priced for it.
 A provider's limits are part of its model. A job that asks for more than the machine class has, or that would run longer than the provider lets one machine live, is refused there before it is priced.
 
 <!-- generated:capabilities:start -->
-<!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Provider | Kept apart by | Longest run | Largest machine | CPU | Own image | Internet out | Egress allow list | Self-hostable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -172,7 +172,7 @@ A provider's limits are part of its model. A job that asks for more than the mac
 The fleet does not multiply a rate by a duration. Each model becomes a rate card in the pricing engine, which rates the month **with and without** the job. The difference is the job's cost.
 
 <!-- generated:pricing:start -->
-<!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Provider | 20-minute job | Same job after the included minutes are gone | Same job if it opens the plan |
 | --- | --- | --- | --- |
@@ -256,7 +256,7 @@ Jog, Boat and Lizard are the kinds `jog`, `boat` and `lizard`:
 ## Sources
 
 <!-- generated:sources:start -->
-<!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 - **HoBo box worker** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/ci/core/RUNNER-QUEUE.md>. Operator-owned host; a job adds no marginal charge. Slots come from the committed `runnerRouting.box.slots` in `.hobo/ci.json`, not from this model.
 - **Box of the agent that opened the pull request** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/providers/ci/gh-actions/README.md>. The agent's session already pays for the machine; a job adds no marginal charge. One job at a time.

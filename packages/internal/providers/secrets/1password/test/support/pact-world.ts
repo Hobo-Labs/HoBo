@@ -34,6 +34,7 @@ export const STATES = {
 	raced: `vault ${VAULT_ID} holds HOBO_CD_CLAIM_1 twice, as items itemaaaaaaaaaaaaaaaaaaaaa4 and itemaaaaaaaaaaaaaaaaaaaaa5`,
 	settled: `vault ${VAULT_ID} holds HOBO_CD_CLAIM_1 as item itemaaaaaaaaaaaaaaaaaaaaa4`,
 	dated: `vault ${VAULT_ID} holds HOBO_CI_VALKEY_URL twice, as items itemlater and itemearlier`,
+	ownerMade: `vault ${VAULT_ID} holds HOBO_CI_VALKEY_URL as item itemowner, which the owner made`,
 	undated: `vault ${VAULT_ID} holds HOBO_CI_VALKEY_URL three times, as item itemundated without a creation time too`,
 } as const;
 
