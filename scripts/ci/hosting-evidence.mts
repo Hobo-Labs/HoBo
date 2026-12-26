@@ -418,7 +418,7 @@ export async function runHostingEvidence(
 		process.stderr.write(
 			`hosting-evidence: no ${BINDING_ENV} was supplied. Copy the owner's store entry of the same name after choose_secret_store (HoBo MCP) and pass it as the secret_store_binding workflow input; store coordinates are never committed.\n`,
 		);
-		return { report, exitCode: 0 };
+		return { report, exitCode: 1 };
 	}
 	const report = await inspectHostingEvidence(
 		options.fetch
