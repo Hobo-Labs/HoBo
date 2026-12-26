@@ -1600,6 +1600,9 @@ importers:
       '@hobo/cloud-cloudflare':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/cloudflare
+      '@hobo/cloud-defaults':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/defaults
       '@hobo/cloud-lakebed':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/lakebed
@@ -1621,9 +1624,15 @@ importers:
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../../packages/internal/providers/iac/alchemy
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/redaction
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/core
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/secrets/locators
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../packages/internal/core/stations
