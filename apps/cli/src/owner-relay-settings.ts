@@ -116,7 +116,7 @@ async function readSettings(setup: RelaySetupStore, signal: AbortSignal) {
 		...prompts.keys(),
 	]) {
 		checkOwnerSignal(signal);
-		const value = await setup.read(name);
+		const value = await setup.read(name, signal);
 		if (value !== undefined) saved.set(name, value);
 	}
 	return saved;

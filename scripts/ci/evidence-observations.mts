@@ -33,6 +33,7 @@ const ENTITIES = new Map([
 
 export type Observation = Readonly<{
 	checkedAt: string;
+	readBy?: "agent" | "person";
 	read?: string;
 	quotes?: readonly string[];
 	npm?: Readonly<{ name: string; latest: string }>;
@@ -262,6 +263,26 @@ export function providerSources(
 			cwd: root,
 			exclude: (path) => /(?:^|\/)(?:node_modules|dist)$/u.test(path),
 		}).map((file) => [file, readFileSync(join(root, file), "utf8")]),
+	);
+}
+
+export function unofferedSources(
+	sources: Readonly<Record<string, string>>,
+	observations: Observations,
+	cited: readonly CitedSource[],
+): CitedSource[] {
+	return Object.entries(observations).flatMap(([directory, records]) =>
+		Object.entries(records).flatMap(([url, { checkedAt }]) =>
+			!cited.some(
+				(source) => source.directory === directory && source.url === url,
+			) &&
+			Object.entries(sources).some(
+				([file, text]) =>
+					file.startsWith(`${directory}/`) && text.includes(`"${url}"`),
+			)
+				? [{ directory, url, checkedAt }]
+				: [],
+		),
 	);
 }
 

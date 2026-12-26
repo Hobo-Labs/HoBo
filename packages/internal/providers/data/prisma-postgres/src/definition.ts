@@ -29,10 +29,10 @@ import {
 	PRISMA_PROVIDER_ID,
 } from "./driver.js";
 
-export const PRISMA_EVIDENCE_CHECKED_AT = "2026-12-25";
+export const PRISMA_EVIDENCE_CHECKED_AT = "2026-12-26";
 
 export const PRISMA_CONFORMANCE_REF =
-	"hobo.conformance/data.postgres/v1#prisma.claimable-postgres@2026-12-25";
+	"hobo.conformance/data.postgres/v1#prisma.claimable-postgres@2026-12-26";
 
 export const PRISMA_PROFILE_IMPLEMENTATIONS: readonly ProfileImplementation[] =
 	[

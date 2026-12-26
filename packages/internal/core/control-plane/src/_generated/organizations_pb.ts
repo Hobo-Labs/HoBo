@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file organizations.proto.
  */
 export const file_organizations: GenFile = /*@__PURE__*/
-  fileDesc("ChNvcmdhbml6YXRpb25zLnByb3RvEhhob2JvLmNsb3VkLm9yZ2FuaXphdGlvbnMiKQoGTWVtYmVyEhEKCXByaW5jaXBhbBgBIAEoCRIMCgRyb2xlGAIgASgJIjcKCVdvcmtzcGFjZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCHByb2plY3RzGAMgAygJIpQBCgxPcmdhbml6YXRpb24SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIxCgdtZW1iZXJzGAMgAygLMiAuaG9iby5jbG91ZC5vcmdhbml6YXRpb25zLk1lbWJlchI3Cgp3b3Jrc3BhY2VzGAQgAygLMiMuaG9iby5jbG91ZC5vcmdhbml6YXRpb25zLldvcmtzcGFjZSJIChNPcmdhbml6YXRpb25DcmVhdGVkEhQKDG9yZ2FuaXphdGlvbhgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBW93bmVyGAMgASgJIjkKE09yZ2FuaXphdGlvblJlbmFtZWQSFAoMb3JnYW5pemF0aW9uGAEgASgJEgwKBG5hbWUYAiABKAkiQgoJTWVtYmVyU2V0EhQKDG9yZ2FuaXphdGlvbhgBIAEoCRIRCglwcmluY2lwYWwYAiABKAkSDAoEcm9sZRgDIAEoCSI4Cg1NZW1iZXJSZW1vdmVkEhQKDG9yZ2FuaXphdGlvbhgBIAEoCRIRCglwcmluY2lwYWwYAiABKAkiSQoQV29ya3NwYWNlQ3JlYXRlZBIUCgxvcmdhbml6YXRpb24YASABKAkSEQoJd29ya3NwYWNlGAIgASgJEgwKBG5hbWUYAyABKAkiSQoQV29ya3NwYWNlUmVuYW1lZBIUCgxvcmdhbml6YXRpb24YASABKAkSEQoJd29ya3NwYWNlGAIgASgJEgwKBG5hbWUYAyABKAkiOwoQV29ya3NwYWNlUmVtb3ZlZBIUCgxvcmdhbml6YXRpb24YASABKAkSEQoJd29ya3NwYWNlGAIgASgJIksKD1Byb2plY3RBc3NpZ25lZBIUCgxvcmdhbml6YXRpb24YASABKAkSEQoJd29ya3NwYWNlGAIgASgJEg8KB3Byb2plY3QYAyABKAkiTQoRUHJvamVjdFVuYXNzaWduZWQSFAoMb3JnYW5pemF0aW9uGAEgASgJEhEKCXdvcmtzcGFjZRgCIAEoCRIPCgdwcm9qZWN0GAMgASgJYgZwcm90bzM");
+  fileDesc("ChNvcmdhbml6YXRpb25zLnByb3RvEhhob2JvLmNsb3VkLm9yZ2FuaXphdGlvbnMiKQoGTWVtYmVyEhEKCXByaW5jaXBhbBgBIAEoCRIMCgRyb2xlGAIgASgJIjcKCVdvcmtzcGFjZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCHByb2plY3RzGAMgAygJImMKCkludml0YXRpb24SCgoCaWQYASABKAkSDAoEcm9sZRgCIAEoCRITCgtjb2RlX2RpZ2VzdBgDIAEoCRIPCgdpbnZpdGVyGAQgASgJEhUKDWV4cGlyZXNfYXRfbXMYBSABKAMizwEKDE9yZ2FuaXphdGlvbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEjEKB21lbWJlcnMYAyADKAsyIC5ob2JvLmNsb3VkLm9yZ2FuaXphdGlvbnMuTWVtYmVyEjcKCndvcmtzcGFjZXMYBCADKAsyIy5ob2JvLmNsb3VkLm9yZ2FuaXphdGlvbnMuV29ya3NwYWNlEjkKC2ludml0YXRpb25zGAUgAygLMiQuaG9iby5jbG91ZC5vcmdhbml6YXRpb25zLkludml0YXRpb24iSAoTT3JnYW5pemF0aW9uQ3JlYXRlZBIUCgxvcmdhbml6YXRpb24YASABKAkSDAoEbmFtZRgCIAEoCRINCgVvd25lchgDIAEoCSI5ChNPcmdhbml6YXRpb25SZW5hbWVkEhQKDG9yZ2FuaXphdGlvbhgBIAEoCRIMCgRuYW1lGAIgASgJIkIKCU1lbWJlclNldBIUCgxvcmdhbml6YXRpb24YASABKAkSEQoJcHJpbmNpcGFsGAIgASgJEgwKBHJvbGUYAyABKAkiOAoNTWVtYmVyUmVtb3ZlZBIUCgxvcmdhbml6YXRpb24YASABKAkSEQoJcHJpbmNpcGFsGAIgASgJIl8KDU1lbWJlckludml0ZWQSFAoMb3JnYW5pemF0aW9uGAEgASgJEjgKCmludml0YXRpb24YAiABKAsyJC5ob2JvLmNsb3VkLm9yZ2FuaXphdGlvbnMuSW52aXRhdGlvbiJRChJJbnZpdGF0aW9uQWNjZXB0ZWQSFAoMb3JnYW5pemF0aW9uGAEgASgJEhIKCmludml0YXRpb24YAiABKAkSEQoJcHJpbmNpcGFsGAMgASgJIj8KE0ludml0YXRpb25DYW5jZWxsZWQSFAoMb3JnYW5pemF0aW9uGAEgASgJEhIKCmludml0YXRpb24YAiABKAkiSQoQV29ya3NwYWNlQ3JlYXRlZBIUCgxvcmdhbml6YXRpb24YASABKAkSEQoJd29ya3NwYWNlGAIgASgJEgwKBG5hbWUYAyABKAkiSQoQV29ya3NwYWNlUmVuYW1lZBIUCgxvcmdhbml6YXRpb24YASABKAkSEQoJd29ya3NwYWNlGAIgASgJEgwKBG5hbWUYAyABKAkiOwoQV29ya3NwYWNlUmVtb3ZlZBIUCgxvcmdhbml6YXRpb24YASABKAkSEQoJd29ya3NwYWNlGAIgASgJIksKD1Byb2plY3RBc3NpZ25lZBIUCgxvcmdhbml6YXRpb24YASABKAkSEQoJd29ya3NwYWNlGAIgASgJEg8KB3Byb2plY3QYAyABKAkiTQoRUHJvamVjdFVuYXNzaWduZWQSFAoMb3JnYW5pemF0aW9uGAEgASgJEhEKCXdvcmtzcGFjZRgCIAEoCRIPCgdwcm9qZWN0GAMgASgJYgZwcm90bzM");
 
 /**
  * @generated from message hobo.cloud.organizations.Member
@@ -62,6 +62,43 @@ export const WorkspaceSchema: GenMessage<Workspace> = /*@__PURE__*/
   messageDesc(file_organizations, 1);
 
 /**
+ * @generated from message hobo.cloud.organizations.Invitation
+ */
+export type Invitation = Message<"hobo.cloud.organizations.Invitation"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string role = 2;
+   */
+  role: string;
+
+  /**
+   * @generated from field: string code_digest = 3;
+   */
+  codeDigest: string;
+
+  /**
+   * @generated from field: string inviter = 4;
+   */
+  inviter: string;
+
+  /**
+   * @generated from field: int64 expires_at_ms = 5;
+   */
+  expiresAtMs: bigint;
+};
+
+/**
+ * Describes the message hobo.cloud.organizations.Invitation.
+ * Use `create(InvitationSchema)` to create a new message.
+ */
+export const InvitationSchema: GenMessage<Invitation> = /*@__PURE__*/
+  messageDesc(file_organizations, 2);
+
+/**
  * @generated from message hobo.cloud.organizations.Organization
  */
 export type Organization = Message<"hobo.cloud.organizations.Organization"> & {
@@ -84,6 +121,11 @@ export type Organization = Message<"hobo.cloud.organizations.Organization"> & {
    * @generated from field: repeated hobo.cloud.organizations.Workspace workspaces = 4;
    */
   workspaces: Workspace[];
+
+  /**
+   * @generated from field: repeated hobo.cloud.organizations.Invitation invitations = 5;
+   */
+  invitations: Invitation[];
 };
 
 /**
@@ -91,7 +133,7 @@ export type Organization = Message<"hobo.cloud.organizations.Organization"> & {
  * Use `create(OrganizationSchema)` to create a new message.
  */
 export const OrganizationSchema: GenMessage<Organization> = /*@__PURE__*/
-  messageDesc(file_organizations, 2);
+  messageDesc(file_organizations, 3);
 
 /**
  * @generated from message hobo.cloud.organizations.OrganizationCreated
@@ -118,7 +160,7 @@ export type OrganizationCreated = Message<"hobo.cloud.organizations.Organization
  * Use `create(OrganizationCreatedSchema)` to create a new message.
  */
 export const OrganizationCreatedSchema: GenMessage<OrganizationCreated> = /*@__PURE__*/
-  messageDesc(file_organizations, 3);
+  messageDesc(file_organizations, 4);
 
 /**
  * @generated from message hobo.cloud.organizations.OrganizationRenamed
@@ -140,7 +182,7 @@ export type OrganizationRenamed = Message<"hobo.cloud.organizations.Organization
  * Use `create(OrganizationRenamedSchema)` to create a new message.
  */
 export const OrganizationRenamedSchema: GenMessage<OrganizationRenamed> = /*@__PURE__*/
-  messageDesc(file_organizations, 4);
+  messageDesc(file_organizations, 5);
 
 /**
  * @generated from message hobo.cloud.organizations.MemberSet
@@ -167,7 +209,7 @@ export type MemberSet = Message<"hobo.cloud.organizations.MemberSet"> & {
  * Use `create(MemberSetSchema)` to create a new message.
  */
 export const MemberSetSchema: GenMessage<MemberSet> = /*@__PURE__*/
-  messageDesc(file_organizations, 5);
+  messageDesc(file_organizations, 6);
 
 /**
  * @generated from message hobo.cloud.organizations.MemberRemoved
@@ -189,7 +231,78 @@ export type MemberRemoved = Message<"hobo.cloud.organizations.MemberRemoved"> & 
  * Use `create(MemberRemovedSchema)` to create a new message.
  */
 export const MemberRemovedSchema: GenMessage<MemberRemoved> = /*@__PURE__*/
-  messageDesc(file_organizations, 6);
+  messageDesc(file_organizations, 7);
+
+/**
+ * @generated from message hobo.cloud.organizations.MemberInvited
+ */
+export type MemberInvited = Message<"hobo.cloud.organizations.MemberInvited"> & {
+  /**
+   * @generated from field: string organization = 1;
+   */
+  organization: string;
+
+  /**
+   * @generated from field: hobo.cloud.organizations.Invitation invitation = 2;
+   */
+  invitation?: Invitation | undefined;
+};
+
+/**
+ * Describes the message hobo.cloud.organizations.MemberInvited.
+ * Use `create(MemberInvitedSchema)` to create a new message.
+ */
+export const MemberInvitedSchema: GenMessage<MemberInvited> = /*@__PURE__*/
+  messageDesc(file_organizations, 8);
+
+/**
+ * @generated from message hobo.cloud.organizations.InvitationAccepted
+ */
+export type InvitationAccepted = Message<"hobo.cloud.organizations.InvitationAccepted"> & {
+  /**
+   * @generated from field: string organization = 1;
+   */
+  organization: string;
+
+  /**
+   * @generated from field: string invitation = 2;
+   */
+  invitation: string;
+
+  /**
+   * @generated from field: string principal = 3;
+   */
+  principal: string;
+};
+
+/**
+ * Describes the message hobo.cloud.organizations.InvitationAccepted.
+ * Use `create(InvitationAcceptedSchema)` to create a new message.
+ */
+export const InvitationAcceptedSchema: GenMessage<InvitationAccepted> = /*@__PURE__*/
+  messageDesc(file_organizations, 9);
+
+/**
+ * @generated from message hobo.cloud.organizations.InvitationCancelled
+ */
+export type InvitationCancelled = Message<"hobo.cloud.organizations.InvitationCancelled"> & {
+  /**
+   * @generated from field: string organization = 1;
+   */
+  organization: string;
+
+  /**
+   * @generated from field: string invitation = 2;
+   */
+  invitation: string;
+};
+
+/**
+ * Describes the message hobo.cloud.organizations.InvitationCancelled.
+ * Use `create(InvitationCancelledSchema)` to create a new message.
+ */
+export const InvitationCancelledSchema: GenMessage<InvitationCancelled> = /*@__PURE__*/
+  messageDesc(file_organizations, 10);
 
 /**
  * @generated from message hobo.cloud.organizations.WorkspaceCreated
@@ -216,7 +329,7 @@ export type WorkspaceCreated = Message<"hobo.cloud.organizations.WorkspaceCreate
  * Use `create(WorkspaceCreatedSchema)` to create a new message.
  */
 export const WorkspaceCreatedSchema: GenMessage<WorkspaceCreated> = /*@__PURE__*/
-  messageDesc(file_organizations, 7);
+  messageDesc(file_organizations, 11);
 
 /**
  * @generated from message hobo.cloud.organizations.WorkspaceRenamed
@@ -243,7 +356,7 @@ export type WorkspaceRenamed = Message<"hobo.cloud.organizations.WorkspaceRename
  * Use `create(WorkspaceRenamedSchema)` to create a new message.
  */
 export const WorkspaceRenamedSchema: GenMessage<WorkspaceRenamed> = /*@__PURE__*/
-  messageDesc(file_organizations, 8);
+  messageDesc(file_organizations, 12);
 
 /**
  * @generated from message hobo.cloud.organizations.WorkspaceRemoved
@@ -265,7 +378,7 @@ export type WorkspaceRemoved = Message<"hobo.cloud.organizations.WorkspaceRemove
  * Use `create(WorkspaceRemovedSchema)` to create a new message.
  */
 export const WorkspaceRemovedSchema: GenMessage<WorkspaceRemoved> = /*@__PURE__*/
-  messageDesc(file_organizations, 9);
+  messageDesc(file_organizations, 13);
 
 /**
  * @generated from message hobo.cloud.organizations.ProjectAssigned
@@ -292,7 +405,7 @@ export type ProjectAssigned = Message<"hobo.cloud.organizations.ProjectAssigned"
  * Use `create(ProjectAssignedSchema)` to create a new message.
  */
 export const ProjectAssignedSchema: GenMessage<ProjectAssigned> = /*@__PURE__*/
-  messageDesc(file_organizations, 10);
+  messageDesc(file_organizations, 14);
 
 /**
  * @generated from message hobo.cloud.organizations.ProjectUnassigned
@@ -319,5 +432,5 @@ export type ProjectUnassigned = Message<"hobo.cloud.organizations.ProjectUnassig
  * Use `create(ProjectUnassignedSchema)` to create a new message.
  */
 export const ProjectUnassignedSchema: GenMessage<ProjectUnassigned> = /*@__PURE__*/
-  messageDesc(file_organizations, 11);
+  messageDesc(file_organizations, 15);
 

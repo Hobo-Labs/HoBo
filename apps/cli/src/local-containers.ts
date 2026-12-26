@@ -159,6 +159,27 @@ export async function localAccessCredential(
 	}
 }
 
+export async function readLocalAccess(
+	projectDir: string,
+	hoboHome: string,
+	entries: OwnerStoreEntries,
+	unapplied: (secrets: Record<string, string>) => Promise<string[]>,
+): Promise<string> {
+	const { approval, id } = await readContainerApproval(projectDir, hoboHome);
+	const { accessSecret: name, secrets } = approval;
+	const encoding = name && secrets[name];
+	if (!encoding) throw new Error("The approval names no access credential");
+	refuseIncompleteData(hoboHome, id);
+	await refuseInactiveCopy(hoboHome, id, entries);
+	const entry = `${ownerEntryPrefix(id)}${name}`;
+	const value = await (entries.lookup?.(entry) ?? entries.read(entry));
+	if (!isLocalCredential(value, encoding))
+		throw new LocalCredentialRefusal("access_missing", [entry]);
+	if ((await unapplied({ [name]: value })).length > 0)
+		throw new LocalCredentialRefusal("access_unapplied", [entry]);
+	return value;
+}
+
 export interface LocalAccessRotation {
 	readonly entry: string;
 	readonly save: () => Promise<Record<string, string>>;

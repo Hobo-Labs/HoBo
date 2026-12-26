@@ -35,6 +35,8 @@ import {
 	parseResourceLifecycleObservation,
 	parseRoutingPlan,
 	parseRoutingStatus,
+	type ResolveRequest,
+	type ResourceResolver,
 } from "@hobo/core";
 import { repoPath } from "@hobo/repo-root";
 import {
@@ -50,6 +52,7 @@ import {
 	createResolverHostingTransitionProvider,
 	type HostingResourceLifecycleReader,
 } from "../src/resolver-hosting-provider.js";
+import { deploymentOwner } from "../src/resolver-iac-provider.js";
 
 type ProviderOptions = Parameters<
 	typeof createResolverHostingTransitionProvider
@@ -58,6 +61,54 @@ const dispose: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
 	while (dispose.length) await dispose.pop()?.();
 });
+function recordingRequests(
+	registry: ReturnType<typeof cloudflareResolverRegistry>,
+	requests: ResolveRequest[],
+): ReturnType<typeof cloudflareResolverRegistry> {
+	const recording = (resolver: ResourceResolver): ResourceResolver => ({
+		...resolver,
+		reconcile: (request, transport) => {
+			requests.push(request);
+			return resolver.reconcile(request, transport);
+		},
+		delete: (request, transport) => {
+			requests.push(request);
+			return resolver.delete(request, transport);
+		},
+	});
+	return {
+		get: (productId) => {
+			const resolver = registry.get(productId);
+			return resolver && recording(resolver);
+		},
+		list: () => registry.list().map(recording),
+	};
+}
+
+async function recordedIdentity(
+	registry: ReturnType<typeof cloudflareResolverRegistry>,
+	transport: HttpTransport,
+	logicalId: string,
+	slot: "service" | "data" = "service",
+) {
+	const request = parseResolveRequest({
+		ref: {
+			slot,
+			productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
+			logicalId,
+		},
+		desired: {},
+		credentialRef: "owner://cloudflare",
+	});
+	const found = await registry
+		.get(CLOUDFLARE_WORKERS_PRODUCT_ID)
+		?.read?.(request, transport);
+	if (!found) throw new Error(`the Worker ${logicalId} is missing`);
+	return { ...request.ref, physicalId: found.physicalId };
+}
+
+type WorkerIdentity = Awaited<ReturnType<typeof recordedIdentity>>;
+
 async function fixture(
 	options: {
 		unsupportedSecond?: boolean;
@@ -72,6 +123,7 @@ async function fixture(
 		irrevocable?: boolean;
 	} = {},
 ) {
+	const requests: ResolveRequest[] = [];
 	const calls: { method: string; path: string }[] = [];
 	const resources = new Set(["old-worker"]);
 	if (options.database) resources.add("customer-database");
@@ -82,6 +134,7 @@ async function fixture(
 		reported: undefined as "unknown" | "partial" | undefined,
 	};
 	const failingDeletes = new Set<string>();
+	const applied = new Set<string>();
 	const routingCalls: string[] = [];
 	let healthArtifact = "";
 	let sourceHealthArtifact = "";
@@ -91,7 +144,8 @@ async function fixture(
 			method = request.method ?? "";
 		calls.push({ method, path });
 		if (method === "GET" && path.startsWith("/native/")) {
-			const nativeId = decodeURIComponent(path.slice("/native/".length));
+			const physicalId = decodeURIComponent(path.slice("/native/".length));
+			const nativeId = physicalId.slice(physicalId.lastIndexOf("/") + 1);
 			response.end(
 				JSON.stringify({
 					tenantId: "tenant",
@@ -99,7 +153,7 @@ async function fixture(
 					providerAccountId: "account",
 					productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
 					resourceId: nativeId,
-					physicalId: nativeId,
+					physicalId,
 					operationId: request.headers["x-operation"],
 					status: resources.has(nativeId)
 						? "ready"
@@ -211,6 +265,17 @@ async function fixture(
 		store,
 		nowMs: () => 1000,
 	});
+	const cloudflare = cloudflareResolverRegistry({
+		accountId: "account",
+		resolveCredential: async () => "fixture-token",
+	});
+	const identityOf = (name: string) =>
+		recordedIdentity(cloudflare, transport, name);
+	const sourceIdentity = await identityOf("old-worker");
+	const databaseIdentity = options.database
+		? await recordedIdentity(cloudflare, transport, "customer-database", "data")
+		: undefined;
+	calls.length = 0;
 	const source: DeploymentPlan = {
 		schema: "hobo.deployment-plan/v1",
 		objective: "min-cost",
@@ -389,16 +454,8 @@ async function fixture(
 		plan.sourceLiabilities = [];
 		plan.sourceIncarnationId = "";
 	}
-	const databaseIdentity = parseResolveRequest({
-		ref: {
-			slot: "data",
-			productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
-			logicalId: "customer-database",
-			physicalId: "customer-database",
-		},
-		desired: {},
-		credentialRef: "owner://cloudflare",
-	}).ref;
+	const pinned = new Map<string, WorkerIdentity>();
+	if (databaseIdentity) pinned.set("database", databaseIdentity);
 	const nativeLiabilityState = { finalized: true };
 	const defaults: ProviderOptions = {
 		store,
@@ -425,26 +482,8 @@ async function fixture(
 			],
 		]),
 		resourceIdentities: new Map([
-			[
-				sourceHash,
-				new Map([
-					[
-						"app",
-						parseResolveRequest({
-							ref: {
-								slot: "service",
-								productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
-								logicalId: "old-worker",
-								physicalId: "old-worker",
-							},
-							desired: {},
-							credentialRef: "env://cloudflare",
-						}).ref,
-					],
-					["database", databaseIdentity],
-				]),
-			],
-			[targetHash, new Map([["database", databaseIdentity]])],
+			[sourceHash, new Map([["app", sourceIdentity], ...pinned])],
+			[targetHash, pinned],
 		]),
 		providers: new Map([
 			[
@@ -458,10 +497,7 @@ async function fixture(
 								environmentId: "22222222-2222-2222-2222-222222222222",
 								resolveCredential: async () => "fixture-token",
 							})
-						: cloudflareResolverRegistry({
-								accountId: "account",
-								resolveCredential: async () => "fixture-token",
-							}),
+						: recordingRequests(cloudflare, requests),
 					transport,
 					credentialRef: "env://cloudflare",
 					providerAccountId: "account",
@@ -473,7 +509,7 @@ async function fixture(
 								) => {
 									const response = await input.transport({
 										method: "GET",
-										url: `https://api.cloudflare.com/native/${encodeURIComponent(input.resourceId)}`,
+										url: `https://api.cloudflare.com/native/${encodeURIComponent(input.physicalId ?? input.resourceId)}`,
 										headers: {
 											"x-operation": input.request.operation.operationId,
 										},
@@ -525,6 +561,7 @@ async function fixture(
 										}),
 								apply: async (route: typeof targetRoute) => {
 									routingCalls.push(route.planId);
+									applied.add(route.planId);
 									return parseApplyResult({
 										appliedRules: 1,
 										planId: route.planId,
@@ -535,7 +572,11 @@ async function fixture(
 								},
 								status: async (planId: typeof targetRoute.planId) => {
 									if (route.broken) throw new Error("route status timed out");
-									if (route.reported === "unknown") return null;
+									if (
+										route.reported === "unknown" ||
+										(options.plans === nothingBefore && !applied.has(planId))
+									)
+										return null;
 									return parseRoutingStatus({
 										planId,
 										active: route.active && !route.reported,
@@ -593,6 +634,14 @@ async function fixture(
 		provider,
 		defaults,
 		request,
+		requests,
+		databaseIdentity,
+		createdIdentities: () =>
+			Promise.all(
+				[...resources]
+					.filter((name) => name.startsWith("hobo-"))
+					.map(identityOf),
+			),
 		calls,
 		resources,
 		store,
@@ -605,6 +654,10 @@ async function fixture(
 		removeAtProvider: (name: string) => {
 			resources.delete(name);
 			deleted.add(name);
+		},
+		reappearAtProvider: (name: string) => {
+			resources.add(name);
+			deleted.delete(name);
 		},
 		deletions: () =>
 			calls
@@ -739,6 +792,14 @@ async function supervised(
 		approve,
 		propose: coordinator.propose,
 		install,
+		shift: async () => {
+			await coordinator.observe(move.transitionId);
+			const state = await coordinator.dispatch(move.transitionId);
+			expect(state.operation).toMatchObject({
+				action: HostingTransitionAction.SHIFT,
+				mutationDispatched: true,
+			});
+		},
 		retirementOf,
 		resume: () => controller().resume(move.transitionId),
 		down,
@@ -747,7 +808,7 @@ async function supervised(
 }
 const bill = (
 	request: HostingOperationRequest,
-	physicalId: string,
+	{ logicalId, physicalId }: WorkerIdentity,
 	settledMicros: number,
 	usageFinal = true,
 ) =>
@@ -758,7 +819,7 @@ const bill = (
 			providerId: "cloudflare",
 			providerAccountId: "account",
 			productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
-			resourceId: physicalId,
+			resourceId: logicalId,
 			physicalId,
 			status: "unknown",
 			observedAtMs: 1000,
@@ -773,7 +834,7 @@ const bill = (
 			providerId: "cloudflare",
 			providerAccountId: "account",
 			productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
-			resourceId: physicalId,
+			resourceId: logicalId,
 			nowMs: 1000,
 			maxAgeMs: 1000,
 		},
@@ -1015,6 +1076,19 @@ describe("production resolver hosting execution", () => {
 		});
 	});
 
+	it("owns the replacement by its generated name and the source by its pinned id", async () => {
+		const fx = await fixture({ serving: "match" });
+		await fx.provider.execute(fx.request);
+		await fx.run(HostingTransitionAction.SHIFT);
+		await fx.run(HostingTransitionAction.RETIRE);
+
+		const [created, retired] = [fx.requests.at(0), fx.requests.at(-1)];
+		expect(created?.owner).toBe(deploymentOwner("tenant", "deploy"));
+		expect(created?.imports).toEqual([created?.ref.logicalId]);
+		expect(retired).not.toHaveProperty("owner");
+		expect(retired?.ref.physicalId).toMatch(/^(?:account\/)?old-worker$/u);
+	});
+
 	it("retires the source only after the replacement serves", async () => {
 		const fx = await fixture({ serving: "match" });
 		await fx.provider.execute(fx.request);
@@ -1085,7 +1159,8 @@ describe("production resolver hosting execution", () => {
 	});
 
 	it("deletes what the deployment created, keeps a pinned resource and bills only the first", async () => {
-		const created: string[] = [];
+		const created: WorkerIdentity[] = [];
+		const kept: WorkerIdentity[] = [];
 		const fx = await fixture({
 			serving: "match",
 			database: true,
@@ -1095,18 +1170,18 @@ describe("production resolver hosting execution", () => {
 				]),
 				billing: {
 					observe: async (request) => [
-						...created.map((name) => bill(request, name, 3)),
-						bill(request, "customer-database", 99, false),
+						...created.map((worker) => bill(request, worker, 3)),
+						...kept.map((worker) => bill(request, worker, 99, false)),
 					],
 				},
 			},
 		});
 		const host = await supervised(fx);
 		await host.install();
-		created.push(
-			...[...fx.resources].filter((name) => name.startsWith("hobo-")),
-		);
+		created.push(...(await fx.createdIdentities()));
 		expect(created).toHaveLength(1);
+		if (!fx.databaseIdentity) throw new Error("missing pinned database");
+		kept.push(fx.databaseIdentity);
 		const retirement = host.retirementOf(host.move);
 		expect(await host.down(retirement)).toMatchObject({
 			status: "needs-human",
@@ -1114,7 +1189,7 @@ describe("production resolver hosting execution", () => {
 		});
 		fx.route.active = false;
 		const down = await host.down(retirement);
-		expect(fx.deletions()).toEqual(created);
+		expect(fx.deletions()).toEqual(created.map((worker) => worker.logicalId));
 		expect(fx.resources.has("customer-database")).toBe(true);
 		expect(down).toMatchObject({
 			status: "destroyed",
@@ -1128,7 +1203,7 @@ describe("production resolver hosting execution", () => {
 			settledMicros: 3,
 		});
 		expect(await host.down(retirement)).toEqual(down);
-		expect(fx.deletions()).toEqual(created);
+		expect(fx.deletions()).toEqual(created.map((worker) => worker.logicalId));
 	});
 
 	it("never calls a deployment destroyed when its application was there before", async () => {
@@ -1186,21 +1261,20 @@ describe("production resolver hosting execution", () => {
 	});
 
 	it("deletes a resource that an earlier version of the deployment created", async () => {
-		const billed: string[] = [];
+		const billed: WorkerIdentity[] = [];
 		const fx = await fixture({
 			serving: "match",
 			provider: {
 				billing: {
 					observe: async (request) =>
-						billed.map((name) => bill(request, name, 3)),
+						billed.map((worker) => bill(request, worker, 3)),
 				},
 			},
 		});
 		const first = await supervised(fx);
 		await first.install();
-		const [created = ""] = [...fx.resources].filter((name) =>
-			name.startsWith("hobo-"),
-		);
+		const [created] = await fx.createdIdentities();
+		if (!created) throw new Error("missing created Worker");
 		billed.push(created);
 		const { targetPlanId } = first.move;
 		const installed = fx.defaults.artifacts.get(targetPlanId);
@@ -1217,26 +1291,7 @@ describe("production resolver hosting execution", () => {
 					...fx.defaults.resourceArtifacts,
 					[upgradeId, digests],
 				]),
-				resourceIdentities: new Map([
-					[
-						upgradeId,
-						new Map([
-							[
-								"app",
-								parseResolveRequest({
-									ref: {
-										slot: "service",
-										productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
-										logicalId: created,
-										physicalId: created,
-									},
-									desired: {},
-									credentialRef: "owner://cloudflare",
-								}).ref,
-							],
-						]),
-					],
-				]),
+				resourceIdentities: new Map([[upgradeId, new Map([["app", created]])]]),
 			}),
 		});
 		const move = second.approve({
@@ -1282,11 +1337,11 @@ describe("production resolver hosting execution", () => {
 		const down = await second.down(second.retirementOf(upgraded));
 		expect(down, JSON.stringify(down)).toMatchObject({ status: "destroyed" });
 		expect(down.progress).toHaveLength(1);
-		expect(fx.deletions()).toEqual([created]);
+		expect(fx.deletions()).toEqual([created.logicalId]);
 	});
 
 	it("settles a healthy first install whose database may not be deleted", async () => {
-		const created: string[] = [];
+		const created: WorkerIdentity[] = [];
 		const fx = await fixture({
 			serving: "match",
 			database: true,
@@ -1294,15 +1349,13 @@ describe("production resolver hosting execution", () => {
 			provider: {
 				billing: {
 					observe: async (request) =>
-						created.map((name) => bill(request, name, 3)),
+						created.map((worker) => bill(request, worker, 3)),
 				},
 			},
 		});
 		const host = await supervised(fx);
 		await host.install();
-		created.push(
-			...[...fx.resources].filter((name) => name.startsWith("hobo-")),
-		);
+		created.push(...(await fx.createdIdentities()));
 		const state = await host.resume();
 		expect(state.phase, state.blockedReason).toBe(
 			HostingTransitionPhase.SETTLED,
@@ -1310,41 +1363,137 @@ describe("production resolver hosting execution", () => {
 		expect(fx.deletions()).toEqual([]);
 	});
 
-	it("removes what a failed first install created and says what is still open", async () => {
+	it("removes a failed first install and settles it once its final bill arrives", async () => {
 		let clock = 1000;
+		const billed: WorkerIdentity[] = [];
 		const fx = await fixture({
 			serving: "wrong-health",
 			nowMs: () => clock,
 			plans: nothingBefore,
+			provider: {
+				billing: {
+					observe: async (request) =>
+						billed.map((worker) => bill(request, worker, 3)),
+				},
+			},
 		});
 		const host = await supervised(fx);
-		await host.install();
-		const created = [...fx.resources].filter((name) =>
-			name.startsWith("hobo-"),
+		expect(await fx.provider.unconfirmedRoute(host.move, "target")).toBe(
+			"route:target",
 		);
+		await host.install();
+		const workers = await fx.createdIdentities();
+		const created = workers.map((worker) => worker.logicalId);
 		expect(created).toHaveLength(1);
 		const down = await host.down();
 		expect(fx.deletions(), JSON.stringify(down)).toEqual(created);
-		expect(fx.routingCalls).toEqual(["revoke:route:target"]);
 		expect(down).toMatchObject({
 			status: "needs-human",
 			progress: [
-				{ type: "hosting.TransitionObserved" },
+				{
+					type: "hosting.TransitionObserved",
+					detail: expect.stringContaining("waiting for the final bill"),
+				},
+			],
+		});
+		expect(down).not.toHaveProperty("unverifiedResources");
+		for (let rerun = 0; rerun < 5; rerun++) {
+			clock += 20;
+			const again = await host.down();
+			expect(again.status).toBe("needs-human");
+			expect(JSON.stringify(again)).not.toContain("BLOCKED");
+		}
+		expect(host.budget.row("hosting:tenant:move").status).toBe("uncertain");
+
+		billed.push(...workers);
+		clock += 20;
+		expect(await host.down()).toMatchObject({
+			status: "destroyed",
+			progress: [{ detail: expect.stringContaining("final bill is settled") }],
+		});
+		expect(host.budget.row("hosting:tenant:move")).toMatchObject({
+			status: "settled",
+			settledMicros: 3,
+		});
+		expect(fx.deletions()).toEqual(created);
+		expect(fx.routingCalls).toEqual([]);
+	});
+
+	it("settles a removed install but stays open while its served route is unconfirmed", async () => {
+		let clock = 1000;
+		const billed: WorkerIdentity[] = [];
+		const fx = await fixture({
+			serving: "match",
+			nowMs: () => clock,
+			plans: nothingBefore,
+			provider: {
+				billing: {
+					observe: async (request) =>
+						billed.map((worker) => bill(request, worker, 3)),
+				},
+			},
+		});
+		const host = await supervised(fx);
+		await host.install();
+		const [worker] = await fx.createdIdentities();
+		if (!worker) throw new Error("missing created Worker");
+		await host.shift();
+		const down = await host.down();
+		expect(fx.routingCalls, JSON.stringify(down)).toEqual([
+			"route:target",
+			"revoke:route:target",
+		]);
+		const created = worker.logicalId;
+		fx.reappearAtProvider(created);
+		clock += 20;
+		const present = await host.down();
+		expect(present).toMatchObject({
+			status: "needs-human",
+			unverifiedResources: ["app"],
+		});
+		expect(JSON.stringify(present)).not.toMatch(
+			/resources are deleted|still running/u,
+		);
+
+		fx.removeAtProvider(created);
+		billed.push(worker);
+		clock += 20;
+		fx.route.reported = "unknown";
+		expect(await host.down()).toMatchObject({
+			status: "needs-human",
+			unverifiedResources: ["route:target"],
+		});
+		expect(host.budget.row("hosting:tenant:move").status).toBe("settled");
+		fx.route.reported = undefined;
+		expect((await host.down()).status).toBe("destroyed");
+		expect(fx.deletions()).toEqual([created]);
+	});
+
+	it("names the owner of a hold that a plan with an earlier version keeps open", async () => {
+		const fx = await fixture({
+			serving: "wrong-health",
+			plans: (source) => {
+				nothingBefore(source);
+			},
+		});
+		fx.route.active = false;
+		fx.request.plan.sourceIncarnationId = "earlier-version";
+		const host = await supervised(fx);
+		await host.install();
+		const down = await host.down();
+		expect(fx.deletions()).toHaveLength(1);
+		expect(down).toMatchObject({
+			status: "needs-human",
+			progress: [
+				{},
+				{ detail: expect.stringContaining("no rerun is needed") },
 				{
 					type: "resource.BudgetHeld",
 					detail: expect.stringContaining("hosting:tenant:move"),
 				},
 			],
 		});
-		expect(down).not.toHaveProperty("unverifiedResources");
-		for (let rerun = 0; rerun < 3; rerun++) {
-			clock += 20;
-			const again = await host.down();
-			expect(again.status).toBe("needs-human");
-			expect(again.progress.at(-1)).toEqual(down.progress.at(-1));
-		}
-		expect(fx.deletions()).toEqual(created);
-		expect(host.budget.row("hosting:tenant:move").status).toBe("uncertain");
+		expect(JSON.stringify(down)).not.toContain("waiting for the final bill");
 	});
 
 	it("never lets a failed first install delete itself until its owner runs down", async () => {
@@ -1370,15 +1519,16 @@ describe("production resolver hosting execution", () => {
 		clock += 10 * host.move.operationTimeoutMs;
 		const down = await host.down();
 		expect(fx.deletions(), JSON.stringify(down)).toEqual(created);
-		expect(fx.routingCalls).toEqual(["revoke:route:target"]);
+		expect(fx.routingCalls).toEqual([]);
 	});
 
 	async function failedInstall(
 		nowMs: () => number,
 		provider: Partial<ProviderOptions> = {},
+		serving: "match" | "wrong-health" = "wrong-health",
 	) {
 		const fx = await fixture({
-			serving: "wrong-health",
+			serving,
 			database: true,
 			nowMs,
 			plans: nothingBefore,
@@ -1420,9 +1570,18 @@ describe("production resolver hosting execution", () => {
 		expect(fx.deletions()).toEqual(sent);
 		fx.removeAtProvider(app);
 		fx.removeAtProvider(database);
+		expect(await host.down()).toMatchObject({
+			progress: [{ detail: expect.stringContaining("to confirm it") }],
+		});
+		clock += 20;
 		const confirmed = await host.down();
 		expect(confirmed).not.toHaveProperty("unverifiedResources");
-		expect(confirmed.progress.at(-1)?.type).toBe("resource.BudgetHeld");
+		expect(confirmed.progress).toEqual([
+			{
+				type: "hosting.TransitionObserved",
+				detail: expect.stringContaining("waiting for the final bill"),
+			},
+		]);
 	});
 
 	it("sends nothing until every check of the teardown passes", async () => {
@@ -1451,8 +1610,11 @@ describe("production resolver hosting execution", () => {
 	it.each(["unknown", "partial"] as const)(
 		"lists a route with %s status as unverified",
 		async (reported) => {
-			const { fx, host } = await failedInstall(() => 1000, approved);
+			let clock = 1000;
+			const { fx, host } = await failedInstall(() => clock, approved, "match");
+			await host.shift();
 			fx.route.reported = reported;
+			clock += host.move.operationTimeoutMs;
 			const down = await host.down();
 			expect(fx.deletions()).toHaveLength(2);
 			expect(down).toMatchObject({
@@ -1508,6 +1670,7 @@ describe("production resolver hosting execution", () => {
 		});
 		const host = await supervised(fx);
 		await host.install();
+		await host.shift();
 		const [created = ""] = [...fx.resources].filter((name) =>
 			name.startsWith("hobo-"),
 		);
@@ -1524,6 +1687,7 @@ describe("production resolver hosting execution", () => {
 		});
 		expect(fx.deletions()).toEqual([]);
 		clock += host.move.operationTimeoutMs;
+		fx.resources.add(created);
 		expect(await host.down()).toMatchObject({
 			status: "needs-human",
 			unverifiedResources: ["route:target"],

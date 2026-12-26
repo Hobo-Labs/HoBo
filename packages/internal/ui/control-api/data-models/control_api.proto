@@ -87,3 +87,16 @@ message ApplicationInstallation {
   string charges = 5;
   string next = 6;
 }
+
+message ApplicationAccessOffer {
+  string status = 1;
+  string handoffId = 2;
+  string origin = 3;
+  uint32 validForMs = 4;
+}
+
+message ApplicationAccessReveal {
+  string status = 1;
+  string origin = 2;
+  string value = 3;
+}

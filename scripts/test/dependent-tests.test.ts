@@ -3512,6 +3512,8 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const withTiered = (...others: string[]) => [...tiered, ...others].sort();
 
 	const merging = [
+		"packages/internal/providers/cd/gitops",
+		"packages/internal/providers/cd/argocd",
 		"tools/fuzz",
 		"tools/control-plane-integration",
 		"tools/iac-alchemy-integration",

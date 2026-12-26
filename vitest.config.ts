@@ -11,6 +11,9 @@ const skipWasmtimeWarmup =
   process.env.HOBO_WASMTIME_BIN ||
   process.env.HOBO_TEST_WASMTIME_WARMUP === "0";
 
+export const builtWorkspaceModule =
+  /\/packages\/(?!internal\/core\/(?:commands|app-loader)\/)(?:internal\/(?:providers\/)?[^/]+\/[^/]+|[^/]+)\/dist\/.+\.m?js$/u;
+
 export default defineConfig({
   test: {
     environment: "node",
@@ -86,7 +89,10 @@ export default defineConfig({
     // the typescript.js.map it names is not shipped.
     server: {
       deps: {
-        external: [/\/node_modules\/(?:.*\/)?typescript\/lib\/typescript\.js$/],
+        external: [
+          builtWorkspaceModule,
+          /\/node_modules\/(?:.*\/)?typescript\/lib\/typescript\.js$/,
+        ],
       },
     },
     testTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),

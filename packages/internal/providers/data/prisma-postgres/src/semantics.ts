@@ -189,6 +189,7 @@ export function createPrismaClaimablePostgresSemantics(
 			"https://docs.prisma.io/docs/postgres/npx-create-db",
 			`https://www.npmjs.com/package/create-db/v/${PINNED_CREATE_DB_VERSION}`,
 			"https://github.com/prisma/create-db",
+			"https://github.com/prisma/create-db/tree/main/packages/create-db",
 		],
 		remediation: PRISMA_REMEDIATION,
 		providerClass: candidate.providerClass,

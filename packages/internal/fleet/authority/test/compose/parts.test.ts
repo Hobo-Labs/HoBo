@@ -151,6 +151,23 @@ describe("principals and accounts", () => {
 		).toEqual([]);
 	});
 
+	it.each([
+		["groups", "acme", "ops,acme contractors", 0],
+		["groups", "Platform Team", "ops, Platform Team", 1],
+		["scope", "acme", "openid acme", 1],
+		["groups", "", "", 0],
+	])("matches %s %j in %j %i time(s)", async (claim, equals, value, count) => {
+		const directory = createPrincipalDirectory({
+			rules: [{ tenant: "acme", claim, equals, tags: ["auditor"] }],
+		});
+		expect(
+			await directory.tenantsOf(
+				{ kind: "user", id: "ada" },
+				{ [claim]: value },
+			),
+		).toHaveLength(count);
+	});
+
 	it("verifies only a configured account credential of adequate length", async () => {
 		const verifier = createAccountVerifier(tenant, [
 			{

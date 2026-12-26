@@ -30,9 +30,12 @@ import {
 	type ConflictingFiles,
 	commentOnConflict,
 	conflictAdvice,
+	conflictPartner,
 	type EntryMerge,
 	fileList,
 	gitConflicts,
+	MAX_MERGES_WITH_ENTRIES_AHEAD,
+	type QueuedBranch,
 	readEntryMerges,
 } from "./queue-conflicts.mts";
 import { type IssueOptions, syncSignalIssues } from "./signal-issues.mts";
@@ -63,6 +66,8 @@ const PAGE_SIZE = 100;
 export const MAX_REQUESTS = READERS["merge-flow"].requestsPerRun;
 const RESERVED_FOR_ISSUES = 20;
 const RESERVED_FOR_JOBS = 30;
+const MAX_READS =
+	MAX_REQUESTS - RESERVED_FOR_ISSUES - MAX_MERGES_WITH_ENTRIES_AHEAD;
 const MAX_EVENT_PAGES = 80;
 const MAX_RUN_PAGES_PER_SLICE = 10;
 const EVENT_READ_CONCURRENCY = 4;
@@ -790,13 +795,32 @@ export function stuckEntries(
 	]);
 }
 
+function builtAhead(
+	recorded: Recorded,
+	stuck: ReadonlyMap<number, string>,
+	queuedAt: string,
+): QueuedBranch[] {
+	return [...queuedEntries(recorded)]
+		.filter(
+			([number, at]) =>
+				!stuck.has(number) &&
+				ms(at) < ms(queuedAt) &&
+				queueRunsSince(recorded, number, at).length > 0,
+		)
+		.sort(([, left], [, right]) => ms(left) - ms(right))
+		.flatMap(([number]) => {
+			const branch = recorded.open.find((pull) => pull.number === number)?.head;
+			return branch === undefined ? [] : [{ number, branch }];
+		});
+}
+
 function stuckAdvice(number: number, merges: readonly EntryMerge[]): string {
 	const merge = merges.find((entry) => entry.number === number);
 	if (merge?.state === "conflicts")
-		return `it conflicts with main in ${fileList(merge.files)}, so ${conflictAdvice(number)}`;
+		return `it conflicts with ${conflictPartner(merge.ahead)} in ${fileList(merge.files)}, so ${conflictAdvice(number, merge.ahead)}`;
 	const requeue = `close #${number} to take it out of the merge queue (turning auto-merge off leaves it queued), then reopen it and queue it again with \`pnpm run stack:land -- --apply --pr=${number}\``;
 	return merge?.state === "unread"
-		? `${requeue} (whether it conflicts with main could not be read: ${merge.reason})`
+		? `${requeue} (whether it conflicts could not be read: ${merge.reason})`
 		: requeue;
 }
 
@@ -809,11 +833,11 @@ export function signalM4(
 		queueStall: stall,
 		entryMerges: merges,
 	} = metrics;
-	const conflicts = new Set(
-		merges.flatMap((entry) =>
-			entry.state === "conflicts" ? [entry.number] : [],
-		),
-	);
+	const conflictLabel = (number: number) => {
+		const merge = merges.find((entry) => entry.number === number);
+		if (merge?.state !== "conflicts") return "";
+		return ` (conflicts with ${merge.ahead === null ? "main" : `#${merge.ahead}`})`;
+	};
 	const evidence = entries.map(
 		(entry) =>
 			`#${entry.number} joined the merge queue at ${entry.queuedAt} and has had no merge_group run for ${entry.waitedMinutes} min, while ${entry.overtakenBy === null ? `it has headed the queue since ${entry.headSince} and the queue builds nothing past it` : `#${entry.overtakenBy}, queued after it, has one`}; ${stuckAdvice(entry.number, merges)}`,
@@ -829,7 +853,7 @@ export function signalM4(
 	const parts = [
 		...(entries.length > 0
 			? [
-					`${plural(entries.length, "merge-queue entry")} without a merge_group run for over ${thresholds.maxRunlessEntryMinutes} min: ${entries.map((entry) => `#${entry.number}${conflicts.has(entry.number) ? " (conflicts with main)" : ""}`).join(", ")}`,
+					`${plural(entries.length, "merge-queue entry")} without a merge_group run for over ${thresholds.maxRunlessEntryMinutes} min: ${entries.map((entry) => `#${entry.number}${conflictLabel(entry.number)}`).join(", ")}`,
 				]
 			: []),
 		...(stall
@@ -1552,12 +1576,16 @@ export async function withEntryMerges(
 	thresholds: Thresholds,
 	conflictingFiles: ConflictingFiles,
 ): Promise<Recorded> {
+	const stuck = stuckEntries(recorded, thresholds);
 	return {
 		...recorded,
 		entryMerges: await readEntryMerges(
 			http,
 			recorded.repository,
-			[...stuckEntries(recorded, thresholds).keys()],
+			[...stuck].map(([number, queuedAt]) => ({
+				number,
+				ahead: builtAhead(recorded, stuck, queuedAt),
+			})),
 			conflictingFiles,
 		),
 	};
@@ -1578,7 +1606,7 @@ export async function commentOnConflicts(
 				queuedAt,
 			});
 			lines.push(
-				`#${merge.number}: ${posted ? "commented on" : "already commented on"} its conflict with main`,
+				`#${merge.number}: ${posted ? "commented on" : "already commented on"} its conflict with ${merge.ahead === null ? "main" : `#${merge.ahead}`}`,
 			);
 		} catch (error) {
 			lines.push(
@@ -1761,10 +1789,10 @@ export async function main(
 								repository,
 								windowStart,
 								generatedAt,
-								MAX_REQUESTS - RESERVED_FOR_ISSUES - RESERVED_FOR_JOBS,
+								MAX_READS - RESERVED_FOR_JOBS,
 							),
 							thresholds,
-							MAX_REQUESTS - RESERVED_FOR_ISSUES,
+							MAX_READS,
 						)),
 					},
 					thresholds,

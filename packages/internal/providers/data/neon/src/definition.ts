@@ -1,15 +1,3 @@
-/**
- * The product definition the catalog selects over.
- *
- * This is a *data* product: it implements `data.postgres/v1` natively and
- * therefore `data.relational/v1` by refinement. The reverse never holds, which
- * is the whole point of the profile graph — a relational-only product such as
- * Cloudflare D1 is not a substitute here.
- *
- * Every claim below is either documented by Neon or deliberately absent.
- * Absent beats optimistic: an unset structured capability fails a `required`
- * feature gate, and that is the correct outcome for something unverified.
- */
 import {
 	type ProfileImplementation,
 	providerEvidenceExpiresAtMs,
@@ -21,12 +9,11 @@ import {
 	NEON_PROVIDER_ID,
 	NEON_UNCLAIMED_LIMITS,
 } from "./driver.js";
+import { NEON_EVIDENCE_CHECKED_AT } from "./evidence.js";
 
-/** Date a human read the official sources listed in the README. */
-export const NEON_EVIDENCE_CHECKED_AT = "2026-08-08";
+export { NEON_EVIDENCE_CHECKED_AT } from "./evidence.js";
 
-export const NEON_CONFORMANCE_REF =
-	"hobo.conformance/data.postgres/v1#neon.claimable-postgres@2026-08-08";
+export const NEON_CONFORMANCE_REF = `hobo.conformance/data.postgres/v1#neon.claimable-postgres@${NEON_EVIDENCE_CHECKED_AT}`;
 
 export const NEON_PROFILE_IMPLEMENTATIONS: readonly ProfileImplementation[] = [
 	{
@@ -79,8 +66,6 @@ export function createNeonClaimablePostgresCandidate(
 			bootstrap: "public-anonymous-claimable",
 			claimBoundary: "resource",
 			expirySource: "provider-reported",
-			logicalReplicationOptIn: true,
-			branches: NEON_UNCLAIMED_LIMITS.branches,
 			// `extensions` and `maxConnections` are deliberately unset: neither
 			// is documented for the unclaimed tier, and an unset capability
 			// fails a required-feature gate instead of over-promising.
@@ -89,34 +74,26 @@ export function createNeonClaimablePostgresCandidate(
 			"binding.postgresql/v1",
 			"binding.neon-serverless/v1",
 		],
-		migrationProfiles: [
-			"migration.postgres.pg-dump/v1",
-			"migration.postgres.logical-copy/v1",
-		],
+		migrationProfiles: ["migration.postgres.pg-dump/v1"],
 		providerClass: "verified-emerging",
 		evidenceExpiresAtMs:
 			overrides.evidenceExpiresAtMs ??
 			providerEvidenceExpiresAtMs(NEON_EVIDENCE_CHECKED_AT),
 		evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
-		// The owner can rotate the role password after the claim, which is what
-		// finally removes the creating party's authority. Until then it is
-		// retained, hence the blocking rotation action in the claim plan.
-		creatorAuthorityAfterClaim: "rotatable",
+		creatorAuthorityAfterClaim: "absent",
 		claimAtomicity: "single-resource",
-		// (1) the browser transfer ceremony, (2) the owner credential rotation.
 		claimActionCount: 2,
 		continuity: {
-			// Documented: "Your connection strings will continue to work."
-			endpoint: "preserved",
+			endpoint: "changed",
 			data: "preserved",
-			credentials: "retained",
+			credentials: "rotated",
 		},
 		supportsExport: true,
-		supportsRotation: true,
-		supportsRevocation: true,
+		supportsRotation: false,
+		supportsRevocation: false,
 		// Anonymous, on the provider's free allowance. HoBo sponsors nothing.
 		sponsorExposureMinorUnits: 0,
-		hasRegisteredDriver: overrides.hasRegisteredDriver ?? false,
+		hasRegisteredDriver: overrides.hasRegisteredDriver ?? true,
 		secretCustodyAvailable: overrides.secretCustodyAvailable ?? true,
 	};
 }
@@ -132,18 +109,13 @@ export type ProviderSourceRef = {
 
 export const NEON_SOURCE_REFS: readonly ProviderSourceRef[] = [
 	{
-		url: "https://neon.com/docs/reference/claimable-postgres",
+		url: "https://neon.com/docs/reference/claimable-neon",
 		checkedAt: NEON_EVIDENCE_CHECKED_AT,
-		note: "REST reference: POST /api/v1/database, GET /api/v1/database/:id, response fields, 72h expiry, unclaimed limits, AWS us-east-2, Postgres 17",
+		note: "HTTP reference: registration, token exchange, credentials, claim codes, claim states, error codes, Postgres 18, 72-hour expiry, 100 MB storage and 1 GB transfer",
 	},
 	{
-		url: "https://neon.com/blog/neon-launchpad",
+		url: "https://neon.com/auth.md",
 		checkedAt: NEON_EVIDENCE_CHECKED_AT,
-		note: "Launch post: connection strings keep working across a claim, password rotation is a post-claim owner action",
-	},
-	{
-		url: "https://neon.new/",
-		checkedAt: NEON_EVIDENCE_CHECKED_AT,
-		note: "Product page repeating the unauthenticated create call and response fields",
+		note: "Agent protocol: the same calls without an account, and the connection string that stops working when a claim starts",
 	},
 ];

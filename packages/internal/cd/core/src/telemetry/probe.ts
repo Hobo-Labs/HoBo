@@ -86,7 +86,7 @@ export function createAvailabilityProbe(
 			]);
 			if (ctx.signal?.aborted) return "denied";
 			last = atMs;
-			const alert = await watch.evaluate({ tenant, now: () => now });
+			const alert = await watch.evaluate({ ...ctx, tenant, now: () => now });
 			return { baseline: a, candidate: b, alert };
 		} finally {
 			pending = false;

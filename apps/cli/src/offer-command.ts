@@ -10,6 +10,7 @@ import {
 import { quoteShellString } from "@hobo/core/source-literals";
 import {
 	acceptOffer,
+	type DedicatedServerTerms,
 	type DeploymentOffer,
 	declineOffer,
 	type OfferGuestLease,
@@ -19,6 +20,7 @@ import {
 } from "@hobo/manifest-recipes";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { resolveAgentPrincipal } from "./credential-presenter.js";
+import { usd } from "./dedicated-server-setup.js";
 import { isJsonString } from "./json.js";
 import {
 	type OfferAuthority,
@@ -66,7 +68,7 @@ async function costAfterTrial(
 	offer: DeploymentOffer,
 ): Promise<TrialCost> {
 	const manifest =
-		offer.guestLeases.length > 0
+		offer.guestLeases.length > 0 && !rentsServer(offer)
 			? await loadProjectManifest(projectDir).catch(() => null)
 			: null;
 	if (manifest === null) return { ok: true, monthlyCost: undefined };
@@ -160,7 +162,10 @@ function unsignedPreview(
 			`Terms digest: ${termsDigest}`,
 			...formatOfferTerms(review),
 			`Owner review: run ${review.ownerCommand} in this project's directory with the same HoBo home.`,
-			...formatGuestOfferReview(offer.guestLeases, monthlyCost),
+			...formatGuestOfferReview(
+				rentsServer(offer) ? [] : offer.guestLeases,
+				monthlyCost,
+			),
 		].join("\n"),
 		data: { command: "offer", termsDigest, review, offer: unsignedOffer },
 	};
@@ -212,7 +217,12 @@ function ownerCommands(offer: DeploymentOffer, location: OfferProject) {
 	};
 }
 
+function rentsServer(offer: DeploymentOffer): boolean {
+	return offer.placements.some(({ server }) => server);
+}
+
 function offerTerms(offer: DeploymentOffer) {
+	const claims = rentsServer(offer) ? [] : offer.claimSummary.items;
 	return {
 		source: offer.sourceDisclosure,
 		destination: offer.placements.map((placement) => ({
@@ -220,6 +230,7 @@ function offerTerms(offer: DeploymentOffer) {
 			providerId: placement.providerId,
 			product: placement.productDefinitionId,
 			yard: placement.yardId,
+			...(placement.server ? { server: placement.server } : undefined),
 		})),
 		persistence: offer.persistence,
 		downgrades: offer.degradationNotices.map(({ kind, detail }) => ({
@@ -228,7 +239,7 @@ function offerTerms(offer: DeploymentOffer) {
 		})),
 		access: {
 			credentialCustody: offer.credentialCustody,
-			afterClaim: offer.claimSummary.items.map((item) => ({
+			afterClaim: claims.map((item) => ({
 				providerId: item.providerId,
 				creatorAuthority: item.creatorAuthorityAfterClaim,
 			})),
@@ -237,7 +248,7 @@ function offerTerms(offer: DeploymentOffer) {
 			sponsoredCapMinorUnits: offer.sponsoredCostCapMinorUnits,
 		},
 		requiredConsents: offer.requiredConsents,
-		claimDeadlines: offer.claimSummary.items.map((item) => ({
+		claimDeadlines: claims.map((item) => ({
 			claimId: item.claimId,
 			providerId: item.providerId,
 			deadline:
@@ -245,6 +256,17 @@ function offerTerms(offer: DeploymentOffer) {
 		})),
 		validUntil: instantText(offer.expiresAtMs),
 	};
+}
+
+function formatServerTerms(server: DedicatedServerTerms): readonly string[] {
+	return [
+		`Server: one ${server.size} in ${server.region}, with at least ${server.minimumVcpus} CPUs, ${server.minimumMemoryMb} MB of memory and ${server.minimumDiskGb} GB of disk, running ${server.image}`,
+		`Server price: up to ${usd(server.maximumUsdMicros)} for ${server.hours} hours, paid to the provider from your account. \`hobo up\` reads the current price first and creates nothing if it is higher.`,
+		`Server end: the provider keeps billing after ${server.hours} hours until \`hobo down --delete\` deletes the server and its data.`,
+		server.publicWeb
+			? "Server access: anyone can reach TCP ports 80 and 443. No other inbound connection is allowed."
+			: "Server access: no inbound connection is allowed.",
+	];
 }
 
 function formatOfferTerms(
@@ -255,6 +277,9 @@ function formatOfferTerms(
 		...review.destination.map(
 			(place) =>
 				`Destination: ${place.capability} on ${place.providerId} (${place.product}, Yard ${place.yard})`,
+		),
+		...review.destination.flatMap(({ server }) =>
+			server ? formatServerTerms(server) : [],
 		),
 		`Persistence: ${review.persistence}`,
 		...review.downgrades.map(
@@ -511,11 +536,13 @@ export function createOfferCommand(
 						`hobo offer ${action} needs the recipe id, time and digest from the review.`,
 						"Run `hobo offer <recipe-id>` and copy the command it prints.",
 					);
+				const issuedAtMs = at === undefined ? decision.nowMs : Number(at);
 				const proposal = await loadOfferProposal({
 					runtime,
 					recipeId: recipeId ?? "",
 					projectDir,
 					home,
+					evidenceAtMs: issuedAtMs,
 				});
 				if (!proposal.ok) return proposal.refusal;
 				if (deciding)
@@ -523,7 +550,7 @@ export function createOfferCommand(
 						...decision,
 						action,
 						proposal,
-						issuedAtMs: Number(at),
+						issuedAtMs,
 						digest: digest ?? "",
 						consents: isJsonString(consent)
 							? consent
@@ -533,7 +560,7 @@ export function createOfferCommand(
 							: [],
 					});
 				const compiled = proposal.compile(
-					at === undefined ? decision.nowMs : Number(at),
+					issuedAtMs,
 					ownerAbsent ? PREVIEW_SIGNER : ownerOfferAuthority(home).signer,
 				);
 				if (!compiled.ok) return compiled.refusal;
@@ -558,7 +585,10 @@ export function createOfferCommand(
 						...formatOfferTerms(review),
 						`Accept: ${review.acceptCommand}`,
 						`Decline: ${review.declineCommand}`,
-						...formatGuestOfferReview(offer.guestLeases, monthlyCost),
+						...formatGuestOfferReview(
+							rentsServer(offer) ? [] : offer.guestLeases,
+							monthlyCost,
+						),
 					].join("\n"),
 					data: {
 						command: "offer",

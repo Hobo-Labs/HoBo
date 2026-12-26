@@ -408,19 +408,6 @@ describe("production catalog metadata reaches shipped native mutation contracts"
 				desired: compiled(providerId, productId, parameters),
 				credentialRef: "vault://anonymous/provider",
 			});
-			if (providerId === "neon") {
-				await expect(resolver.read?.(request, dispatch)).resolves.toBe(
-					undefined,
-				);
-				await expect(
-					resolver.read?.(
-						{ ...request, desired: { ...request.desired, unsupported: true } },
-						dispatch,
-					),
-				).rejects.toThrow("unsupported desired fields");
-				expect(allocations).toBe(0);
-				return;
-			}
 			await expect(resolver.reconcile(request, dispatch)).rejects.toThrow(
 				"outcome is unconfirmed",
 			);

@@ -272,6 +272,14 @@ app launches start the sandboxed frame once the entry passes its digest check. T
 only after every Wasm digest matches. The 20-second startup timer begins after
 verification so it excludes download time.
 
+Each target’s settings show where the app would run and whether HoBo has tested
+that target. `src/lib/examples/execution.ts` builds the label from the record in
+`@hobo/core/execution-evidence`, checked against the reader’s clock when the
+settings open. To mark a target “Live, verified”, add its passing run to
+`liveRuns` with the run URL, 40-character revision, target and date. The label
+drops 30 days later. `examples/index.json` carries the same record as
+`execution`.
+
 Run `pnpm -C apps/site examples:verify-dist`
 after building to exercise the static artifact. The page and the manifest must reference the same guest source digest.
 If they differ, rebuild the site and its browser runtime together.
@@ -407,7 +415,10 @@ After `pnpm --filter @hobo/site build`, run `pnpm --filter @hobo/site landing:ve
 The release check serves the built site under `/HoBo/` and exercises the walk,
 keyboard and touch navigation, links, the offline copy, the request simulator,
 motion settings, no-script fallback and resource budget. Set
-`PLAYWRIGHT_CHROMIUM_PATH` to use an existing Chromium executable.
+`PLAYWRIGHT_CHROMIUM_PATH` to use an existing Chromium executable. The check starts
+Chromium with `--disable-smooth-scrolling`: Playwright emulates the reduced-motion
+media query but leaves the browser animating keyboard scrolls, and a busy machine
+can drop that animation, so an `End` press moved nothing.
 
 ## Bo idling
 

@@ -4,13 +4,27 @@ import {
 	type ContinuousDelivery,
 	type PipelineNodeRecord,
 } from "@hobo/cd-core";
+import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
+import {
+	type NodeDelivery,
+	type NodeDeliverySnapshot,
+	openProposals,
+	readDeliverySnapshot,
+	readNodeDelivery,
+} from "@hobo/cd-core/service";
 import type { PipelineGraph } from "@hobo/mcp";
 import { isCampId, stageCamps } from "./cd-pipeline-status.js";
 
 export type PipelineGraphSource = Pick<
 	ContinuousDelivery,
-	"pipelines" | "fanout" | "placement" | "desired"
->;
+	| "pipelines"
+	| "fanout"
+	| "placement"
+	| "desired"
+	| "promotions"
+	| "verification"
+> &
+	Pick<ComposedContinuousDelivery, "deliveryActions">;
 
 type GraphNode = PipelineGraph["nodes"][number];
 
@@ -45,11 +59,34 @@ function availabilityOf(value: Availability) {
 	return availability ? { availability } : undefined;
 }
 
+function withReasons<T extends Readonly<{ reasons: readonly unknown[] }>>(
+	entry: T,
+) {
+	const reasons: T["reasons"][number][] = [...entry.reasons];
+	return { ...entry, reasons };
+}
+
+function promotionOf(promotion: NodeDelivery["moving"][number]) {
+	return { ...withReasons(promotion), campIds: [...promotion.campIds] };
+}
+
+function deliveryOf(node: NodeDelivery): NonNullable<GraphNode["delivery"]> {
+	return {
+		candidates: [...node.candidates],
+		exemptions: [...node.exemptions],
+		approvals: node.approvals.map(promotionOf),
+		moving: node.moving.map(promotionOf),
+		finished: node.finished.map(promotionOf),
+		verifications: node.verifications.map(withReasons),
+	};
+}
+
 async function graphNode(
 	cd: PipelineGraphSource,
 	pipeline: string,
 	node: PipelineNodeRecord,
 	holds: GraphNode["holds"],
+	snapshot: NodeDeliverySnapshot,
 ): Promise<GraphNode> {
 	const [available, { qualified, decision, campIds }] = await Promise.all([
 		cd.pipelines.available({ pipeline, node: node.name }),
@@ -64,6 +101,7 @@ async function graphNode(
 			};
 		}),
 	);
+	const shown = await readNodeDelivery(cd, { pipeline, node, camps }, snapshot);
 	return {
 		name: node.name,
 		fromSources: [...node.fromSources],
@@ -96,6 +134,7 @@ async function graphNode(
 					},
 				}
 			: undefined),
+		delivery: deliveryOf(shown),
 	};
 }
 
@@ -105,7 +144,11 @@ export async function readPipelineGraph(
 ): Promise<PipelineGraph | undefined> {
 	const pipeline = await cd.pipelines.get(name);
 	if (!pipeline) return;
-	const holds = (await cd.pipelines.autoPromotionHolds())
+	const [snapshot, proposals] = await Promise.all([
+		readDeliverySnapshot(cd),
+		cd.deliveryActions.proposals(),
+	]);
+	const holds = snapshot.holds
 		.filter((hold) => hold.pipeline === name)
 		.map(({ slot, pipeline, node, buildId, heldAtMs }) => ({
 			...(slot ? { slot } : undefined),
@@ -116,6 +159,10 @@ export async function readPipelineGraph(
 		}));
 	const nodes: GraphNode[] = [];
 	for (const node of pipeline.nodes)
-		nodes.push(await graphNode(cd, name, node, holds));
-	return { pipeline: name, nodes };
+		nodes.push(await graphNode(cd, name, node, holds, snapshot));
+	return {
+		pipeline: name,
+		nodes,
+		proposals: openProposals(proposals, pipeline.bindle),
+	};
 }

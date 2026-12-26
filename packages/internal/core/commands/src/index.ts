@@ -104,6 +104,11 @@ export {
 	projectCosts,
 } from "./cloud/costs.js";
 export {
+	componentHostExecution,
+	type ExecutionVerb,
+	withExecution,
+} from "./cloud/execution.js";
+export {
 	BINDLE_MANIFEST_FILE,
 	deploymentIdFor,
 	loadProjectManifest,

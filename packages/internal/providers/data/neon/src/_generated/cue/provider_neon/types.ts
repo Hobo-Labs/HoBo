@@ -2,25 +2,13 @@
 
 export type SecretRefLocator = string
 export type BareHostname = string
-/**
- * Neon's own status vocabulary, verbatim as the API returns it. The protobuf
- * enum's zero slot (`NEON_DATABASE_STATUS_UNSPECIFIED`) has no wire spelling
- * here on purpose: a response whose status this package cannot name is a
- * contract change, not a fourth admissible state.
- */
-export type NeonDatabaseStatus = ("UNCLAIMED" | "CLAIMING" | "CLAIMED")
-/**
- * HoBo's claim lifecycle, which is deliberately *not* the provider's. Neon has
- * no state between `CLAIMED` and a rotated owner credential, so
- * `claimed-pending-rotation` exists only here, and `complete` is reachable
- * only through an attested rotation.
- */
-export type NeonClaimState = ("unclaimed" | "claiming" | "claimed-pending-rotation" | "complete" | "expired")
+export type NeonProjectStatus = ("unclaimed" | "pending" | "accepted" | "reconciled")
+export type NeonClaimState = ("unclaimed" | "claiming" | "complete" | "expired")
 
 export interface CueDefinitions {
 SecretRefLocator?: SecretRefLocator
 BareHostname?: BareHostname
-NeonDatabaseStatus?: NeonDatabaseStatus
+NeonProjectStatus?: NeonProjectStatus
 NeonClaimState?: NeonClaimState
 NeonNonSecretEndpoint?: NeonNonSecretEndpoint
 NeonReceiptEndpoints?: NeonReceiptEndpoints
@@ -48,7 +36,6 @@ completed: boolean
 description: string
 id: string
 kind: ("human-ceremony" | "owner-api")
-url?: string
 }
 /**
  * Documented, not observed. The published unclaimed-tier figures, kept apart
@@ -56,17 +43,16 @@ url?: string
  * the call without the two ever being read as the same fact.
  */
 export interface NeonUnclaimedLimits {
-branches?: false
 max_storage_bytes?: 104857600
 max_transfer_bytes?: 1073741824
-postgres_major_version?: 17
+postgres_major_version?: 18
 region?: "aws-us-east-2"
 }
 export interface NeonProviderFact {
 detail?: {
 [k: string]: string | number | boolean | undefined
 }
-kind: ("provider.neon.database.provisioned" | "provider.neon.database.adopted" | "provider.neon.database.observed" | "provider.neon.claim.pending-rotation" | "provider.neon.claim.completed" | "provider.neon.lease.expired")
+kind: ("provider.neon.database.provisioned" | "provider.neon.database.adopted" | "provider.neon.database.observed" | "provider.neon.claim.completed" | "provider.neon.lease.expired")
 native_identity_ref: SecretRefLocator
 occurred_at_ms: number
 opaque_physical_id: string

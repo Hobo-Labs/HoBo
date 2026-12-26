@@ -48,6 +48,7 @@ import {
 	InfisicalCreateProjectResponseSchema,
 	InfisicalFolderListSchema,
 	InfisicalIdentityResponseSchema,
+	InfisicalOrganizationIdentityResponseSchema,
 	type InfisicalProjectIdentityListMembership,
 	InfisicalProjectIdentityListResponseSchema,
 	InfisicalProjectSchema,
@@ -55,6 +56,14 @@ import {
 import { parseInfisicalBinding } from "./binding.js";
 import { type Answer, failure, readBody } from "./client.js";
 import { InfisicalError } from "./errors.js";
+import {
+	HOBO_MARK,
+	HOBO_MARK_TEXT,
+	type OwnedIdentity,
+	recordedIdentity,
+	requireMarkedIdentity,
+	requireMarkedProject,
+} from "./ownership.js";
 
 const ID = /^[A-Za-z0-9-]{1,64}$/u;
 const TOKEN = /^[!-~]{1,16384}$/u;
@@ -103,14 +112,14 @@ export interface InfisicalAdmin {
 	findProjectIdentity(input: {
 		readonly projectId: string;
 		readonly name: string;
-	}): Promise<string | undefined>;
+	}): Promise<OwnedIdentity | undefined>;
 	oidcAuthAttached(identityId: string): Promise<boolean>;
 	/** A machine identity scoped to one project, with its role. */
 	createProjectIdentity(input: {
 		readonly projectId: string;
 		readonly name: string;
 		readonly role: "viewer" | "member";
-	}): Promise<{ readonly identityId: string }>;
+	}): Promise<{ readonly identityId: OwnedIdentity }>;
 	attachOidcAuth(identityId: string, trust: InfisicalOidcTrust): Promise<void>;
 	/**
 	 * Replace the OIDC trust of an identity that already has OIDC Auth: the
@@ -257,6 +266,7 @@ export async function bootstrapInfisicalInstance(options: {
 }
 
 export interface InfisicalLayoutLookup {
+	proveOrganizationIdentity(identityId: string): Promise<OwnedIdentity>;
 	findProject(slug: string): Promise<string | undefined>;
 	folderExists(input: {
 		readonly projectId: string;
@@ -351,6 +361,29 @@ export function createInfisicalAdmin(options: {
 			throw new InfisicalError(operation, "invalid-response");
 	}
 
+	async function proveOrganizationIdentity(
+		identityId: string,
+	): Promise<OwnedIdentity> {
+		const operation = "find identity";
+		input(operation, ID.test(identityId));
+		const body = okBody(
+			operation,
+			await call(
+				operation,
+				"GET",
+				`/api/v1/identities/${encodeURIComponent(identityId)}`,
+			),
+		);
+		const membership = parse(operation, () =>
+			fromJson(InfisicalOrganizationIdentityResponseSchema, body, {
+				ignoreUnknownFields: true,
+			}),
+		).identity;
+		if (membership?.identity?.id !== identityId)
+			throw new InfisicalError(operation, "invalid-response");
+		return requireMarkedIdentity(membership.identity, membership.metadata);
+	}
+
 	return {
 		async createProject({ name, slug }) {
 			const operation = "create project";
@@ -366,6 +399,7 @@ export function createInfisicalAdmin(options: {
 						slug,
 						type: "secret-manager",
 						shouldCreateDefaultEnvs: true,
+						projectDescription: HOBO_MARK_TEXT,
 					}),
 				),
 			);
@@ -400,6 +434,7 @@ export function createInfisicalAdmin(options: {
 				project.type !== "secret-manager"
 			)
 				throw new InfisicalError(operation, "invalid-response");
+			requireMarkedProject(slug, project.id, project.description);
 			return project.id;
 		},
 
@@ -495,8 +530,27 @@ export function createInfisicalAdmin(options: {
 			const identityId = named.length === 1 ? named[0]?.identityId : undefined;
 			if (identityId === undefined || !ID.test(identityId))
 				throw new InfisicalError(operation, "invalid-response");
-			return identityId;
+			if (!named[0]?.identity?.projectId)
+				return proveOrganizationIdentity(identityId);
+			const body = okBody(
+				operation,
+				await call(
+					operation,
+					"GET",
+					`/api/v1/projects/${encodeURIComponent(projectId)}/identities/${encodeURIComponent(identityId)}`,
+				),
+			);
+			const { identity } = parse(operation, () =>
+				fromJson(InfisicalIdentityResponseSchema, body, {
+					ignoreUnknownFields: true,
+				}),
+			);
+			if (identity?.id !== identityId)
+				throw new InfisicalError(operation, "invalid-response");
+			return requireMarkedIdentity(identity, identity.metadata);
 		},
+
+		proveOrganizationIdentity,
 
 		async oidcAuthAttached(identityId) {
 			const operation = "read OIDC auth";
@@ -523,10 +577,15 @@ export function createInfisicalAdmin(options: {
 					create(InfisicalCreateProjectIdentityRequestSchema, {
 						name,
 						roles: [{ role }],
+						metadata: [HOBO_MARK],
 					}),
 				),
 			);
-			return { identityId: identityIdOf(operation, okBody(operation, answer)) };
+			return {
+				identityId: recordedIdentity(
+					identityIdOf(operation, okBody(operation, answer)),
+				),
+			};
 		},
 
 		attachOidcAuth: (identityId, trust) =>
