@@ -668,7 +668,8 @@ almost every scripts test depends on some package. The lane sits in the validati
 job of its own, ends after eight minutes, and is skipped when no test is reached. It does not run in
 merge groups. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
 scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) and the deep tests each
-Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one.
+Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one. The
+repositories those tests create ignore `HOBO_CHECK_BASE`, so a developer who sets it sees the same result.
 
 Dispatch the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
 to run repository script tests, developer-environment tests, and skill mirror
