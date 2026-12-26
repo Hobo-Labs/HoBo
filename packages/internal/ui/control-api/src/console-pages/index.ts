@@ -4,6 +4,7 @@ import type { ConsoleSession } from "../console-session.js";
 import { memberPages } from "./members.js";
 import { ownOrganizationPages } from "./organizations.js";
 
+export { type CapabilityDesk, capabilityPages } from "./capabilities.js";
 export {
 	type DeploymentPagesOptions,
 	deploymentPages,

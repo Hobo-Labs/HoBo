@@ -539,7 +539,7 @@ a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 | --- | --- |
 | Local emulator | HoBo's local worker serves the app. This is the default. |
 | Runs on this computer | The Bindle runs in your approved local containers. |
-| Live, not verified | A cloud target or a remote broker does the work. |
+| Live, not verified | A cloud target, a remote broker or a rented server does the work. |
 | Simulation | A caller injected a test runtime or a mock broker. |
 | Not known | A delivery runtime brings its own executor. |
 
