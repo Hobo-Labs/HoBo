@@ -262,7 +262,7 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations and workspaces. It listens on `127.0.0.1:8792` unless
+manage their organizations, members and workspaces. It listens on `127.0.0.1:8792` unless
 you pass `--host` and `--port`. Put a TLS proxy that keeps the `Host` header in
 front of it. It serves none of the routes of `hobo serve control`.
 
