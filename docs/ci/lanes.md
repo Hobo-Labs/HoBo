@@ -165,6 +165,21 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,
   new computed imports and other entry points keep the conservative fallback.
+- **Runners a pull request may hold.** The account runs at most 20
+  GitHub-hosted jobs at once. In `hobo-ci.yml`, pull request jobs on an
+  `ubuntu-*` runner share 11 job-level concurrency groups: ten for validation
+  (`hosted-pull-request-0` to `-9`, picked by the last digit of the pull
+  request number, or by the part number for `validate-parts`) and one for the
+  gate and the probes. The other nine runners stay free for merge groups,
+  releases and monitors. A job waits for its slot without holding a runner, and
+  nothing is cancelled to make room. The cost is that two pull requests whose
+  numbers end in the same digit validate one after the other even when runners
+  are free. `queue: max` holds 100 waiting jobs per slot; GitHub cancels any
+  beyond that, which fails the gate, so push again or re-run the job. Jobs on
+  another provider's runner are not capped. The
+  [runner share model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.md)
+  states what is proven, and `scripts/test/ci-fabric-concurrency.test.ts` ties
+  it to the workflow.
 - **Jobs** in `hobo-ci.yml`:
   - `validate` ("Validate planned checks", or "Main integration" on `main`)
     plans with `scripts/ci/workflow.mts distribute`. It runs a focused plan
