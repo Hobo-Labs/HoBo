@@ -448,6 +448,14 @@ the check does not show that the live API accepts the mark. A product declared
 A product declared `content` is addressed by its bytes: `reconcile` may confirm
 identical content it did not create, but `delete` still needs proof.
 
+`heldToPact` wraps such a fake account and compares each successful answer with
+the hand-authored pacts in the provider's `contracts/` folder. The call must be
+recorded, with the same status, the same kind of body and every recorded
+top-level field with its recorded type. A segment of the path may differ from
+the recorded one only if no pact uses it in that position. Refusals are not
+compared, and neither are nested fields, request bodies or the provider's live
+API.
+
 Provider packages run `test/resolver-conformance.ts` and `test/yard-event-fold.ts` with their own fixtures. Recorded resolver outcomes, native signal names and stable identifiers come from each test suite.
 
 The calculator and network routing packages share layer 1 with backend
