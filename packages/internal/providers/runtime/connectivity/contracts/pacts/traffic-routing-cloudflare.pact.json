@@ -1,6 +1,10 @@
 {
-	"consumer": { "name": "HoboConnectivity" },
-	"provider": { "name": "CloudflareLoadBalancingApi" },
+	"consumer": {
+		"name": "HoboConnectivity"
+	},
+	"provider": {
+		"name": "CloudflareLoadBalancingApi"
+	},
 	"interactions": [
 		{
 			"description": "apply one weighted traffic routing rule",
@@ -14,12 +18,16 @@
 				},
 				"body": {
 					"name": "checkout.example.test",
-					"default_pools": ["pool-primary"],
+					"default_pools": [
+						"pool-primary"
+					],
 					"fallback_pool": "pool-primary",
 					"steering_policy": "random",
 					"enabled": true,
 					"random_steering": {
-						"pool_weights": { "pool-primary": 1 }
+						"pool_weights": {
+							"pool-primary": 1
+						}
 					}
 				}
 			},
@@ -31,11 +39,15 @@
 						"id": "load-balancer-a",
 						"enabled": true,
 						"name": "checkout.example.test",
-						"default_pools": ["pool-primary"],
+						"default_pools": [
+							"pool-primary"
+						],
 						"fallback_pool": "pool-primary",
 						"steering_policy": "random",
 						"random_steering": {
-							"pool_weights": { "pool-primary": 1 }
+							"pool_weights": {
+								"pool-primary": 1
+							}
 						}
 					}
 				}
@@ -45,7 +57,15 @@
 					"body": {
 						"$.random_steering.pool_weights.*": {
 							"combine": "AND",
-							"matchers": [{ "match": "number" }, { "match": "regex", "regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$" }]
+							"matchers": [
+								{
+									"match": "number"
+								},
+								{
+									"match": "regex",
+									"regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$"
+								}
+							]
 						}
 					}
 				}
@@ -65,11 +85,15 @@
 						"id": "load-balancer-a",
 						"enabled": true,
 						"name": "checkout.example.test",
-						"default_pools": ["pool-primary"],
+						"default_pools": [
+							"pool-primary"
+						],
 						"fallback_pool": "pool-primary",
 						"steering_policy": "random",
 						"random_steering": {
-							"pool_weights": { "pool-primary": 1 }
+							"pool_weights": {
+								"pool-primary": 1
+							}
 						}
 					}
 				}
@@ -83,7 +107,9 @@
 			},
 			"response": {
 				"status": 200,
-				"body": { "success": true }
+				"body": {
+					"success": true
+				}
 			}
 		},
 		{
@@ -97,7 +123,7 @@
 					"Content-Type": "application/json"
 				},
 				"body": {
-					"name": "hobo-backend-primary",
+					"name": "hobo-backend-primary-3d1270d44ab412ac66d369e2",
 					"origins": [
 						{
 							"name": "backend-primary",
@@ -107,14 +133,17 @@
 						}
 					],
 					"enabled": true,
-					"minimum_origins": 1
+					"minimum_origins": 1,
+					"description": "hobo-managed route eb20bf77cff0fe23a8ac716f"
 				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
 					"success": true,
-					"result": { "id": "pool-created-primary" }
+					"result": {
+						"id": "pool-created-primary"
+					}
 				}
 			},
 			"matchingRules": {
@@ -122,7 +151,15 @@
 					"body": {
 						"$.origins[*].weight": {
 							"combine": "AND",
-							"matchers": [{ "match": "number" }, { "match": "regex", "regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$" }]
+							"matchers": [
+								{
+									"match": "number"
+								},
+								{
+									"match": "regex",
+									"regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$"
+								}
+							]
 						}
 					}
 				}
@@ -140,12 +177,16 @@
 				},
 				"body": {
 					"name": "checkout.example.test",
-					"default_pools": ["pool-created-primary"],
+					"default_pools": [
+						"pool-created-primary"
+					],
 					"fallback_pool": "pool-created-primary",
 					"steering_policy": "random",
 					"enabled": true,
 					"random_steering": {
-						"pool_weights": { "pool-created-primary": 1 }
+						"pool_weights": {
+							"pool-created-primary": 1
+						}
 					}
 				}
 			},
@@ -157,11 +198,15 @@
 						"id": "lb-created",
 						"enabled": true,
 						"name": "checkout.example.test",
-						"default_pools": ["pool-created-primary"],
+						"default_pools": [
+							"pool-created-primary"
+						],
 						"fallback_pool": "pool-created-primary",
 						"steering_policy": "random",
 						"random_steering": {
-							"pool_weights": { "pool-created-primary": 1 }
+							"pool_weights": {
+								"pool-created-primary": 1
+							}
 						}
 					}
 				}
@@ -171,7 +216,15 @@
 					"body": {
 						"$.random_steering.pool_weights.*": {
 							"combine": "AND",
-							"matchers": [{ "match": "number" }, { "match": "regex", "regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$" }]
+							"matchers": [
+								{
+									"match": "number"
+								},
+								{
+									"match": "regex",
+									"regex": "^(1(\\.0+)?|0(\\.[0-9]+)?|[1-9](\\.[0-9]+)?e-[0-9]+)$"
+								}
+							]
 						}
 					}
 				}
@@ -187,7 +240,9 @@
 				"status": 200,
 				"body": {
 					"success": true,
-					"result": { "healthy": true }
+					"result": {
+						"healthy": true
+					}
 				}
 			}
 		},
@@ -199,7 +254,9 @@
 			},
 			"response": {
 				"status": 200,
-				"body": { "success": true }
+				"body": {
+					"success": true
+				}
 			}
 		},
 		{
@@ -423,7 +480,7 @@
 					"Content-Type": "application/json"
 				},
 				"body": {
-					"name": "hobo-backend-primary",
+					"name": "hobo-backend-primary-1d7c26a7e5169d24caedbf84",
 					"origins": [
 						{
 							"name": "backend-primary",
@@ -432,7 +489,8 @@
 						}
 					],
 					"enabled": true,
-					"minimum_origins": 1
+					"minimum_origins": 1,
+					"description": "hobo-managed route eb20bf77cff0fe23a8ac716f"
 				}
 			},
 			"response": {
@@ -448,7 +506,7 @@
 						"id": "pool-created-primary",
 						"created_on": "2026-01-01T00:00:00Z",
 						"modified_on": "2026-01-01T00:00:00Z",
-						"name": "hobo-backend-primary",
+						"name": "hobo-backend-primary-1d7c26a7e5169d24caedbf84",
 						"enabled": true,
 						"minimum_origins": 1,
 						"origins": [
@@ -474,7 +532,7 @@
 					"Content-Type": "application/json"
 				},
 				"body": {
-					"name": "hobo-backend-canary",
+					"name": "hobo-backend-canary-1d17c1df6d8e1a1dabbbb7af",
 					"origins": [
 						{
 							"name": "backend-canary",
@@ -483,7 +541,8 @@
 						}
 					],
 					"enabled": true,
-					"minimum_origins": 1
+					"minimum_origins": 1,
+					"description": "hobo-managed route eb20bf77cff0fe23a8ac716f"
 				}
 			},
 			"response": {
@@ -499,7 +558,7 @@
 						"id": "pool-created-canary",
 						"created_on": "2026-01-01T00:00:00Z",
 						"modified_on": "2026-01-01T00:00:00Z",
-						"name": "hobo-backend-canary",
+						"name": "hobo-backend-canary-1d17c1df6d8e1a1dabbbb7af",
 						"enabled": true,
 						"minimum_origins": 1,
 						"origins": [
@@ -953,148 +1012,11 @@
 					}
 				}
 			}
-		},
-		{
-			"description": "create a pool named for its route in a lifecycle apply",
-			"request": {
-				"method": "POST",
-				"path": "/client/v4/accounts/account-a/load_balancers/pools",
-				"headers": {
-					"Accept": "application/json",
-					"Authorization": "Bearer test-token",
-					"Content-Type": "application/json"
-				},
-				"body": {
-					"name": "hobo-backend-primary-3d1270d44ab412ac66d369e2",
-					"origins": [
-						{
-							"name": "backend-primary",
-							"address": "checkout.example.test",
-							"enabled": true,
-							"weight": 1
-						}
-					],
-					"enabled": true,
-					"minimum_origins": 1,
-					"description": "hobo-managed route eb20bf77cff0fe23a8ac716f"
-				}
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"success": true,
-					"result": {
-						"id": "pool-created-primary"
-					}
-				}
-			}
-		},
-		{
-			"description": "create the primary pool of a weighted plan named for its route",
-			"request": {
-				"method": "POST",
-				"path": "/client/v4/accounts/account-a/load_balancers/pools",
-				"headers": {
-					"Accept": "application/json",
-					"Authorization": "Bearer test-token",
-					"Content-Type": "application/json"
-				},
-				"body": {
-					"name": "hobo-backend-primary-1d7c26a7e5169d24caedbf84",
-					"origins": [
-						{
-							"name": "backend-primary",
-							"address": "primary.example.test",
-							"enabled": true
-						}
-					],
-					"enabled": true,
-					"minimum_origins": 1,
-					"description": "hobo-managed route eb20bf77cff0fe23a8ac716f"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"Content-Type": "application/json"
-				},
-				"body": {
-					"success": true,
-					"errors": [],
-					"messages": [],
-					"result": {
-						"id": "pool-created-primary",
-						"created_on": "2026-01-01T00:00:00Z",
-						"modified_on": "2026-01-01T00:00:00Z",
-						"name": "hobo-backend-primary-1d7c26a7e5169d24caedbf84",
-						"enabled": true,
-						"minimum_origins": 1,
-						"origins": [
-							{
-								"name": "backend-primary",
-								"address": "primary.example.test",
-								"enabled": true,
-								"weight": 1
-							}
-						]
-					}
-				}
-			}
-		},
-		{
-			"description": "create the canary pool of a weighted plan named for its route",
-			"request": {
-				"method": "POST",
-				"path": "/client/v4/accounts/account-a/load_balancers/pools",
-				"headers": {
-					"Accept": "application/json",
-					"Authorization": "Bearer test-token",
-					"Content-Type": "application/json"
-				},
-				"body": {
-					"name": "hobo-backend-canary-1d17c1df6d8e1a1dabbbb7af",
-					"origins": [
-						{
-							"name": "backend-canary",
-							"address": "canary.example.test",
-							"enabled": true
-						}
-					],
-					"enabled": true,
-					"minimum_origins": 1,
-					"description": "hobo-managed route eb20bf77cff0fe23a8ac716f"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"Content-Type": "application/json"
-				},
-				"body": {
-					"success": true,
-					"errors": [],
-					"messages": [],
-					"result": {
-						"id": "pool-created-canary",
-						"created_on": "2026-01-01T00:00:00Z",
-						"modified_on": "2026-01-01T00:00:00Z",
-						"name": "hobo-backend-canary-1d17c1df6d8e1a1dabbbb7af",
-						"enabled": true,
-						"minimum_origins": 1,
-						"origins": [
-							{
-								"name": "backend-canary",
-								"address": "canary.example.test",
-								"enabled": true,
-								"weight": 1
-							}
-						]
-					}
-				}
-			}
 		}
 	],
 	"metadata": {
-		"pactSpecification": { "version": "3.0.0" }
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
 	}
 }
