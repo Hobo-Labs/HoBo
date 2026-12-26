@@ -26,6 +26,7 @@ InfisicalProject?: InfisicalProject
 InfisicalCreateProjectResponse?: InfisicalCreateProjectResponse
 InfisicalFolder?: InfisicalFolder
 InfisicalCreateFolderResponse?: InfisicalCreateFolderResponse
+InfisicalFolderList?: InfisicalFolderList
 InfisicalProjectRole?: InfisicalProjectRole
 InfisicalIdentity?: InfisicalIdentity
 InfisicalIdentityResponse?: InfisicalIdentityResponse
@@ -150,6 +151,10 @@ id: Id
 }
 export interface InfisicalCreateFolderResponse {
 folder: InfisicalFolder
+[k: string]: unknown | undefined
+}
+export interface InfisicalFolderList {
+folders?: InfisicalFolder[]
 [k: string]: unknown | undefined
 }
 export interface InfisicalProjectRole {
