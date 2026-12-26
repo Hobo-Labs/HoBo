@@ -243,7 +243,7 @@ it("never shows a secret on the page or in the credential audit", async () => {
 	}
 });
 
-it("shows who was invited and joined without the invitation code", async () => {
+it("shows every change of members without an invitation code", async () => {
 	const { id, organizations } = await owned();
 	const accepted = await organizations.invite(id, "viewer");
 	const cancelled = await organizations.invite(id, "operator");
@@ -251,11 +251,19 @@ it("shows who was invited and joined without the invitation code", async () => {
 	await organizationsOf({ ...ADA, principal: BO }).acceptInvitation(
 		accepted.code,
 	);
-	const page = await (
-		await (await world.signIn("ada")).get(`${AUDIT}?action=invit`)
-	).text();
-	expect(actionsOn(page)).toHaveLength(4);
+	await organizations.setMember(id, BO, "operator");
+	await organizations.removeMember(id, BO);
+	const page = await (await (await world.signIn("ada")).get(AUDIT)).text();
+	expect(actionsOn(page).slice(0, 6)).toEqual([
+		"organization.MemberRemoved",
+		"organization.MemberSet",
+		"organization.InvitationAccepted",
+		"organization.InvitationCancelled",
+		"organization.MemberInvited",
+		"organization.MemberInvited",
+	]);
 	expect(page).toContain(BO);
+	expect(page).not.toContain("codeDigest");
 	for (const { code, invitation } of [accepted, cancelled]) {
 		expect(page).not.toContain(code);
 		expect(page).not.toContain(invitation.codeDigest);

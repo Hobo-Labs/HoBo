@@ -52,7 +52,7 @@ function pactWorld(lifecycle?: PactLifecycle): PactWorld {
 }
 
 function gatewayLifecycle(
-	initial: "absent" | "present",
+	initial: "absent" | "present" | "observed",
 	transitions: PactLifecycle["transitions"] = {},
 	observed = "look up the gateway CNAME once it exists",
 ): PactLifecycle {
@@ -253,6 +253,60 @@ describe("Cloudflare DNS inventory against the hand-authored pact", () => {
 			provider(lostWriteReplies(world)).upsert(tenant, zone, record),
 		).rejects.toThrow(/cloudflare/i);
 		expect(calls(world)).toEqual([LOOKUP, REPLACE, LOOKUP]);
+	});
+
+	it("neither overwrites nor deletes a record HoBo made for another tenant", async () => {
+		const world = pactWorld(gatewayLifecycle("present"));
+		const dns = provider(world.fetchImpl);
+		const other = parseTenantId("other-tenant");
+		for (const change of [
+			() => dns.upsert(other, zone, record),
+			() => dns.remove(other, zone, record.name, record.type),
+		])
+			await expect(change()).rejects.toMatchObject({
+				code: "RESOLVER_OWNERSHIP_UNPROVEN",
+			});
+		expect(calls(world)).toEqual([LOOKUP, LOOKUP]);
+	});
+
+	it("neither overwrites nor deletes a record another tool created", async () => {
+		const world = pactWorld(
+			gatewayLifecycle(
+				"observed",
+				{},
+				"look up the gateway CNAME owned by another tool",
+			),
+		);
+		const dns = provider(world.fetchImpl);
+		for (const change of [
+			() => dns.upsert(tenant, zone, record),
+			() => dns.remove(tenant, zone, record.name, record.type),
+		])
+			await expect(change()).rejects.toMatchObject({
+				code: "RESOLVER_OWNERSHIP_UNPROVEN",
+			});
+		expect(calls(world)).toEqual([LOOKUP, LOOKUP]);
+	});
+
+	it("keeps the tags a customer put on HoBo's record", async () => {
+		const row = recordedRows("look up the gateway CNAME once it exists")[0];
+		if (!isJsonObject(row)) throw new Error("no recorded gateway row");
+		const bodies: string[] = [];
+		const dns = provider(async (_, init) => {
+			if (init?.method !== "PUT")
+				return Response.json({
+					success: true,
+					result: [{ ...row, tags: ["team:web"] }],
+				});
+			bodies.push(String(init.body));
+			return Response.json(
+				recordedBody("overwrite the gateway CNAME with its own target"),
+			);
+		});
+		await dns.upsert(tenant, zone, record);
+		expect(bodies.map((body) => JSON.parse(body))).toEqual([
+			expect.objectContaining({ tags: ["team:web"] }),
+		]);
 	});
 
 	it("requires actual absence after an unreadable delete reply", async () => {

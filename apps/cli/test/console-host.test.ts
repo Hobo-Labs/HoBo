@@ -147,7 +147,7 @@ async function recordDeployment(
 
 beforeAll(async () => {
 	directory = await mkdtemp(join(tmpdir(), "hobo-console-host-"));
-	issuer = await openOidcIssuer(["ada", "cy", "mallory"]);
+	issuer = await openOidcIssuer(["ada", "bo", "cy", "mallory"]);
 	origin = `http://localhost:${await freePort()}`;
 	configPath = join(directory, "console.json");
 	const name = (person: string) => `${new URL(issuer.origin).host}/${person}`;
@@ -164,7 +164,10 @@ beforeAll(async () => {
 					clientId: CLIENT_ID,
 				},
 			],
-			people: [{ principal: name("ada"), tenant: "acme" }],
+			people: ["ada", "bo"].map((person) => ({
+				principal: name(person),
+				tenant: "acme",
+			})),
 			claims: [
 				{ issuer: issuer.origin, claim: "sub", equals: "cy", tenant: "globex" },
 			],
@@ -206,6 +209,53 @@ afterAll(async () => {
 	await issuer?.close();
 	await rm(directory, { recursive: true, force: true });
 });
+
+async function openPages() {
+	const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+	const browser = await chromium.launch(
+		executablePath ? { executablePath } : {},
+	);
+	onTestFinished(() => browser.close());
+	return async (person: string, width: number) => {
+		const context = await browser.newContext({
+			ignoreHTTPSErrors: true,
+			viewport: { width, height: 800 },
+		});
+		const page = await context.newPage();
+		const reach = async (name: string) => {
+			for (let step = 0; step < 40; step++) {
+				await page.keyboard.press("Tab");
+				const label = await page.evaluate(() => {
+					const focused = document.activeElement;
+					const text =
+						focused instanceof HTMLInputElement ||
+						focused instanceof HTMLSelectElement
+							? focused.labels?.[0]?.firstChild?.textContent
+							: (focused?.getAttribute("aria-label") ?? focused?.textContent);
+					return text?.trim();
+				});
+				if (label === name) return;
+			}
+			throw new Error(`Keyboard focus never reached ${name}`);
+		};
+		const follow = async (name: string) => {
+			await reach(name);
+			await page.keyboard.press("Enter");
+		};
+		const heading = async (name: string) => {
+			await page.getByRole("heading", { name, level: 1 }).waitFor();
+			expect(
+				await page.evaluate(() => document.documentElement.scrollWidth),
+			).toBeLessThanOrEqual(width);
+		};
+		await page.goto(`${origin}/console`);
+		await follow("Continue with work");
+		await page.waitForURL(/\/authorize\?/u);
+		await follow(person);
+		await heading("Organizations");
+		return { page, reach, follow, heading };
+	};
+}
 
 describe("the hosted console in the built hobo command", () => {
 	it("keeps two tenants apart and keeps their data over a restart", async () => {
@@ -328,58 +378,39 @@ describe("the hosted console in the built hobo command", () => {
 			expect(await search.text()).toContain("No events match this search.");
 		}
 
-		const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
-		const browser = await chromium.launch(
-			executablePath ? { executablePath } : {},
-		);
-		onTestFinished(() => browser.close());
+		const enter = await openPages();
 		for (const width of [1280, 320]) {
-			const context = await browser.newContext({
-				ignoreHTTPSErrors: true,
-				viewport: { width, height: 800 },
-			});
-			const page = await context.newPage();
-			const reach = async (name: string) => {
-				const named = { name, exact: true };
-				const target = page
-					.getByRole("link", named)
-					.or(page.getByRole("button", named))
-					.or(page.getByRole("combobox", named))
-					.or(page.getByRole("textbox", named));
-				await target.waitFor();
-				for (let step = 0; step < 30; step++) {
-					await page.keyboard.press("Tab");
-					if (await target.evaluate((node) => node === document.activeElement))
-						return;
-				}
-				throw new Error(`Keyboard focus never reached ${name}`);
-			};
-			await page.goto(`${origin}/console`);
-			await reach("Continue with work");
-			await page.keyboard.press("Enter");
-			await page.waitForURL(/\/authorize\?/u);
-			await reach("ada");
-			await page.keyboard.press("Enter");
-			await page.getByRole("heading", { name: "Organizations" }).waitFor();
-			await reach("Audit");
-			await page.keyboard.press("Enter");
-			await page.getByRole("heading", { name: "Audit", level: 1 }).waitFor();
+			const { page, reach, follow, heading } = await enter("ada", width);
+			await follow("Audit");
+			await heading("Audit");
 			await reach("Organization");
 			await page.keyboard.type("Audited");
 			await reach("Resource or project");
 			await page.keyboard.type("orders");
 			await page.keyboard.press("Enter");
-			await page.getByText("orders", { exact: true }).waitFor();
+			await page.waitForURL(/[?&]resource=orders(?:&|$)/u);
+			await heading("Audit");
 			const found = page
 				.getByRole("listitem")
 				.filter({ has: page.locator("h3") });
 			expect(await found.count()).toBe(1);
+			expect(await found.textContent()).toContain("orders");
 			expect(await found.textContent()).toContain("ada");
-			expect(
-				await page.evaluate(() => document.documentElement.scrollWidth),
-			).toBeLessThanOrEqual(width);
-			await context.close();
 		}
+
+		const invited = await ada.post(`${path}/members/invitations`, {
+			role: "viewer",
+		});
+		const code =
+			/<code[^>]*>([^<]+)<\/code>/u.exec(await invited.text())?.[1] ?? "";
+		const bo = await signIn("bo");
+		expect((await bo.post(`${LIST}/join`, { code })).status).toBe(303);
+		const refused = await bo.visit(audit);
+		expect(refused.status).toBe(403);
+		expect(await refused.text()).not.toContain("orders");
+		const joined = await (await ada.visit(audit)).text();
+		expect(joined).toContain("organization.InvitationAccepted");
+		expect(joined).not.toContain(code);
 	}, 60_000);
 
 	it("hides from an owner what happens after a deployment is handed over", async () => {
@@ -439,6 +470,63 @@ describe("the hosted console in the built hobo command", () => {
 		for (const hidden of ["after-handover", "evidence-after", "user:bo"])
 			expect(after).not.toContain(hidden);
 	});
+
+	it("lets an owner hand over membership and take it back", async () => {
+		const enter = await openPages();
+		const owner = await signIn("ada");
+		const created = await owner.post(LIST, { name: "Harbor" });
+		const path = created.headers.get("location") ?? "";
+		const members = `${path}/members`;
+		const [adaName, boName] = ["ada", "bo"].map(
+			(person) => `${new URL(issuer.origin).host}/${person}`,
+		);
+
+		const ada = await enter("ada", 1280);
+		await ada.page.goto(`${origin}${path}`);
+		await ada.follow("Manage members");
+		await ada.heading("Members");
+		await ada.follow("Create invitation code");
+		await ada.heading("Invitation code");
+		const code = (await ada.page.locator("code").textContent()) ?? "";
+		const stranger = await signIn("cy");
+		const join = `${LIST}/join`;
+		expect((await stranger.post(join, { code })).status).toBe(404);
+		expect((await stranger.visit(members)).status).toBe(404);
+
+		const bo = await enter("bo", 320);
+		await bo.follow("Join with an invitation code");
+		await bo.heading("Join an organization");
+		await bo.reach("Invitation code");
+		await bo.page.keyboard.type(code);
+		await bo.page.keyboard.press("Enter");
+		await bo.heading("Harbor");
+
+		const viewer = await signIn("bo");
+		const principal = boName ?? "";
+		const refused = [
+			await viewer.post(`${members}/role`, { principal, role: "owner" }),
+			await viewer.post(`${members}/remove`, { principal: adaName ?? "" }),
+			await owner.post(`${members}/remove`, { principal: adaName ?? "" }),
+		];
+		expect(refused.map(({ status }) => status)).toEqual([403, 403, 409]);
+		const workspaces = `${path}/workspaces`;
+		expect((await viewer.post(workspaces, { name: "Early" })).status).toBe(403);
+		await ada.follow("Back to members");
+		await ada.heading("Members");
+		await ada.reach(`Role of ${principal}`);
+		await ada.page.keyboard.type("Op");
+		await ada.follow(`Save role of ${principal}`);
+		await ada.page.getByText("operator", { exact: true }).waitFor();
+		expect((await viewer.post(workspaces, { name: "Docks" })).status).toBe(303);
+
+		await ada.follow(`Remove ${principal}`);
+		await ada.follow(`Confirm removal of ${principal}`);
+		await ada.page
+			.getByRole("heading", { name: principal })
+			.waitFor({ state: "detached" });
+		expect((await viewer.visit(path)).status).toBe(404);
+		expect((await viewer.visit(LIST)).status).toBe(200);
+	}, 60_000);
 
 	it("refuses a person no directory entry places in a tenant", async () => {
 		const { answer, visit } = await signIn("mallory");

@@ -90,7 +90,7 @@
 			"description": "create a project without a Git repository",
 			"request": {
 				"method": "POST",
-				"path": "/v9/projects?teamId=team_hobo",
+				"path": "/v11/projects?teamId=team_hobo",
 				"headers": {
 					"authorization": "Bearer vercel-api-token-value",
 					"accept": "application/json",
@@ -132,6 +132,75 @@
 					"framework": "nextjs",
 					"createdAt": 1765000000000,
 					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "create a project marked with its owner",
+			"request": {
+				"method": "POST",
+				"path": "/v11/projects?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "storefront",
+					"framework": "nextjs",
+					"environmentVariables": [
+						{
+							"key": "HOBO_OWNER",
+							"value": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+							"type": "plain",
+							"target": [
+								"development"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_1",
+					"name": "storefront",
+					"accountId": "team_hobo",
+					"framework": "nextjs",
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
+			}
+		},
+		{
+			"description": "list the created project's environment variables with the owner mark",
+			"request": {
+				"method": "GET",
+				"path": "/v10/projects/prj_1/env?teamId=team_hobo",
+				"headers": {
+					"authorization": "Bearer vercel-api-token-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"envs": [
+						{
+							"key": "HOBO_OWNER",
+							"value": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+							"type": "plain",
+							"target": [
+								"development"
+							],
+							"id": "env_1"
+						}
+					],
+					"pagination": {
+						"count": 1,
+						"next": null,
+						"prev": null
+					}
 				}
 			}
 		},
@@ -579,10 +648,10 @@
 			}
 		},
 		{
-			"description": "list global configs after creating flags",
+			"description": "read the created flags global config by id",
 			"request": {
 				"method": "GET",
-				"path": "/v1/global-config",
+				"path": "/v1/global-config/ecfg_1",
 				"headers": {
 					"authorization": "Bearer vercel-api-token-value",
 					"accept": "application/json"
@@ -590,18 +659,16 @@
 			},
 			"response": {
 				"status": 200,
-				"body": [
-					{
-						"id": "ecfg_1",
-						"slug": "flags",
-						"ownerId": "team_hobo",
-						"digest": "digest0001",
-						"itemCount": 0,
-						"sizeInBytes": 2,
-						"createdAt": 1765000000000,
-						"updatedAt": 1765000000000
-					}
-				]
+				"body": {
+					"id": "ecfg_1",
+					"slug": "flags",
+					"ownerId": "team_hobo",
+					"digest": "digest0001",
+					"itemCount": 0,
+					"sizeInBytes": 2,
+					"createdAt": 1765000000000,
+					"updatedAt": 1765000000000
+				}
 			}
 		},
 		{
@@ -736,6 +803,326 @@
 					"error": {
 						"code": "not_found",
 						"message": "Global Config not found"
+					}
+				}
+			}
+		},
+		{
+			"description": "list route versions with nothing staged",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/prj_checkout/routes/versions",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"versions": [
+						{
+							"id": "ver_live",
+							"s3Key": "routes/ver_live",
+							"lastModified": 1,
+							"createdBy": "user_operator",
+							"isLive": true,
+							"ruleCount": 2
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "list project routes, one of them the customer's",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/prj_checkout/routes",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"routes": [
+						{
+							"id": "customer-docs",
+							"name": "Docs",
+							"enabled": true,
+							"route": {
+								"src": "/docs",
+								"dest": "https://docs.example.test"
+							}
+						},
+						{
+							"id": "hobo-8595613eb0133d147b603b35-0",
+							"name": "hobo:plan:checkout:rewrites:0",
+							"description": "hobo-managed route 8595613eb0133d147b603b35",
+							"enabled": true,
+							"route": {
+								"src": "/api/:path*",
+								"dest": "https://api.example.test/:path*"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "merge project routes for path rewrites",
+			"request": {
+				"method": "PUT",
+				"path": "/v1/projects/prj_checkout/routes",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"routes": [
+						{
+							"id": "hobo-8595613eb0133d147b603b35-0",
+							"name": "hobo:plan:checkout:rewrites:0",
+							"description": "hobo-managed route 8595613eb0133d147b603b35",
+							"enabled": true,
+							"route": {
+								"src": "/api/:path*",
+								"dest": "https://api.example.test/:path*"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"version": {
+						"id": "ver_routes_1",
+						"s3Key": "routes/ver_routes_1",
+						"lastModified": 2,
+						"createdBy": "user_operator",
+						"isStaging": true,
+						"ruleCount": 2
+					}
+				}
+			}
+		},
+		{
+			"description": "promote staged project routes",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/prj_checkout/routes/versions",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"id": "ver_routes_1",
+					"action": "promote"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"version": {
+						"id": "ver_routes_1",
+						"s3Key": "routes/ver_routes_1",
+						"lastModified": 4,
+						"createdBy": "user_operator",
+						"isLive": true,
+						"ruleCount": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "stage the removal of one route by id",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/prj_checkout/routes",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"routeIds": [
+						"hobo-8595613eb0133d147b603b35-0"
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"deletedCount": 1,
+					"version": {
+						"id": "ver_routes_removed",
+						"s3Key": "routes/ver_routes_removed",
+						"lastModified": 3,
+						"createdBy": "user_operator",
+						"isStaging": true,
+						"ruleCount": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "promote the removal",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/prj_checkout/routes/versions",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"id": "ver_routes_removed",
+					"action": "promote"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"version": {
+						"id": "ver_routes_removed",
+						"s3Key": "routes/ver_routes_removed",
+						"lastModified": 4,
+						"createdBy": "user_operator",
+						"isLive": true,
+						"ruleCount": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "read a rolling-release configuration nobody set",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/prj_checkout/rolling-release/config",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"rollingRelease": null
+				}
+			}
+		},
+		{
+			"description": "write the rolling-release configuration",
+			"request": {
+				"method": "PATCH",
+				"path": "/v1/projects/prj_checkout/rolling-release/config",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"target": "production",
+					"stages": [
+						{
+							"targetPercentage": 25,
+							"requireApproval": true
+						},
+						{
+							"targetPercentage": 100
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"rollingRelease": {
+						"target": "production",
+						"canaryResponseHeader": false,
+						"stages": [
+							{
+								"targetPercentage": 25,
+								"requireApproval": true
+							},
+							{
+								"targetPercentage": 100
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "delete the rolling-release configuration",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/projects/prj_checkout/rolling-release/config",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"rollingRelease": null
+				}
+			}
+		},
+		{
+			"description": "start a rolling release",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/prj_checkout/rolling-release/start",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"canaryDeploymentId": "dpl_canary"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"rollingRelease": {
+						"state": "ACTIVE"
 					}
 				}
 			}

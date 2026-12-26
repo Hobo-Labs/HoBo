@@ -59,6 +59,7 @@ import {
 	SequencedCiEventSchema,
 	sandboxProxyOnlyUsageQuote,
 	sandboxUsageQuote,
+	settleCiPlan,
 	validateIsolatedRetirementTransition,
 	type WebhookInput,
 } from "@hobo/ci-core";
@@ -107,6 +108,7 @@ import {
 	RelayCacheProxyMeterSchema,
 	RelayCacheSandboxEgressSchema,
 } from "../_generated/relay_cache_pb.js";
+import type { GithubJobTimes } from "../github.js";
 import type { PlacementChecks } from "../held-routing.js";
 import {
 	jobMachineNeeds,
@@ -260,6 +262,7 @@ type Retry = typeof RETRY;
 const TERMINAL = new Set(["completed", "cancelled"]);
 const PLAN_ANSWER_MS = 5_000;
 const PLAN_RETRY_MS = 30_000;
+const RECOVERED_RUNNER = "recovered-runner";
 type EndedEntry = Readonly<{ id: string; lease?: Lease | undefined }>;
 
 async function answeredInTime<T>(work: () => Promise<T>): Promise<T> {
@@ -275,6 +278,18 @@ async function answeredInTime<T>(work: () => Promise<T>): Promise<T> {
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+export class LostUsageError extends Error {
+	constructor() {
+		super("lost job usage is not metered yet");
+		this.name = "LostUsageError";
+	}
+}
+
+function ranSeconds({ startedAt, completedAt }: GithubJobTimes): number {
+	const ms = Date.parse(completedAt ?? "") - Date.parse(startedAt ?? "");
+	return ms > 0 ? Math.ceil(ms / 1000) : 0;
 }
 
 const SpentAdmission = z.object({ code: z.literal("admission-released") });
@@ -963,6 +978,56 @@ export class RelayCacheStore {
 		);
 	}
 
+	async finishLostJob(job: Job, times: GithubJobTimes): Promise<void> {
+		const { plan } = this.options;
+		const id = leaseIdFromBoxRunnerName(job.runnerName);
+		if (!plan || !id || !isDeterministicLeaseId(id)) return;
+		const lease = (await this.readLease(id))?.lease;
+		if (lease && (lease.provider || !sameConnection(lease, job))) return;
+		const snapshot = await this.snapshot();
+		const accountId = lease?.accountId ?? this.owner(snapshot, job);
+		if (!accountId) return;
+		const reference = this.planReference(accountId, id);
+		const computeSeconds = ranSeconds(times);
+		const resource = await this.lostLeaseResource(snapshot, accountId, id);
+		const finished = await this.settlePlan(accountId, async () => {
+			if (!times.completedAt || computeSeconds === 0)
+				await plan.admission.release(reference);
+			else
+				await settleCiPlan(plan, {
+					...reference,
+					run: id,
+					resource,
+					completedAt: new Date(times.completedAt).toISOString(),
+					computeSeconds,
+					egressGb: 0,
+				});
+		});
+		if (!finished) throw new LostUsageError();
+	}
+
+	private async lostLeaseResource(
+		snapshot: RelayConfigSnapshot,
+		accountId: string,
+		leaseId: string,
+	): Promise<string> {
+		const { record } = this.parseIndex(
+			accountId,
+			await this.state.get(this.keys.inflight(accountId)),
+		);
+		const held = record.entries.find((entry) => entry.leaseId === leaseId);
+		if (held?.offerId) return held.offerId;
+		const offers =
+			snapshot.state.configuration?.accounts.find(({ id }) => id === accountId)
+				?.offers ?? [];
+		const [first] = offers;
+		if (!first) return RECOVERED_RUNNER;
+		if (offers.length === 1) return first.id;
+		return offers.every(({ provider }) => provider === first.provider)
+			? first.provider
+			: RECOVERED_RUNNER;
+	}
+
 	private async settlePlan(
 		accountId: string,
 		work: () => Promise<void>,
@@ -1161,8 +1226,11 @@ export class RelayCacheStore {
 				]);
 		});
 		if (this.nowMs() - this.planFailedMs >= PLAN_RETRY_MS)
-			for (const [accountId, ended] of stale)
-				await this.retireEnded(accountId, ended);
+			await Promise.all(
+				[...stale].map(([accountId, ended]) =>
+					this.retireEnded(accountId, ended),
+				),
+			);
 		return leases.sort((a, b) => a.id.localeCompare(b.id));
 	}
 
@@ -2312,6 +2380,7 @@ export class RelayCacheStore {
 		job: Job,
 		at: string,
 		expectedRevision?: number,
+		times: GithubJobTimes = {},
 	): Promise<void> {
 		const snapshot = await this.checkRevision(expectedRevision);
 		const identity = {
@@ -2425,8 +2494,7 @@ export class RelayCacheStore {
 				: RETRY;
 		});
 		if (!observed) {
-			if (job.action === "completed" && !(await this.readLease(leaseId)))
-				await this.releasePlanHolds(this.owner(snapshot, job), [leaseId]);
+			if (job.action === "completed") await this.finishLostJob(job, times);
 			return;
 		}
 		const { lease } = observed;
@@ -2462,9 +2530,11 @@ export class RelayCacheStore {
 		}
 		// Other generations' reservations for this job lose to the runner GitHub chose.
 		const generation = known?.generation ?? 0;
-		if (generation === 0 && (!known?.leaseId || known.leaseId === lease.id))
-			return;
-		for (const duplicate of await this.jobLeases(identity, generation))
+		const alone =
+			generation === 0 && (!known?.leaseId || known.leaseId === lease.id);
+		for (const duplicate of alone
+			? []
+			: await this.jobLeases(identity, generation))
 			if (
 				duplicate.lease.id !== lease.id &&
 				duplicate.lease.accountId === lease.accountId &&
@@ -2476,6 +2546,8 @@ export class RelayCacheStore {
 					"ci.LeaseCancelled",
 					at,
 				);
+		if (job.action === "completed" && !lease.provider)
+			await this.finishLostJob(job, times);
 	}
 
 	/** Clear only after fresh GitHub queued proof and a terminal owner, with an exact token fence. */

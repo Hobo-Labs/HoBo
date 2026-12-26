@@ -77,6 +77,9 @@ export const SLOT_SETTLED =
 export const SLOT_PROBE =
 	"SELECT count(*)::text AS decoded FROM pg_logical_slot_peek_binary_changes($1::name, NULL, NULL, 'proto_version', '1', 'publication_names', $2::text)";
 
+export const SLOT_RESTART =
+	"SELECT restart_lsn::text AS restart FROM pg_replication_slots WHERE slot_name = $1::name";
+
 export const OBJECT_IN_USE = "55006";
 export const RELEASE_ATTEMPTS = 40;
 const SLOT_ATTEMPTS = 5;
@@ -294,6 +297,24 @@ export function createCapturePort(
 		return false;
 	};
 
+	const restartOf = async (slot: string): Promise<string | null | undefined> =>
+		(await executor.query(SLOT_RESTART, [slot])).rows[0]?.restart;
+
+	const probeUntilRestartSettles = async (
+		objects: PostgresCaptureObjects,
+	): Promise<void> => {
+		let probedFrom = await restartOf(objects.slot);
+		for (;;) {
+			await executor.query(SLOT_PROBE, [
+				objects.slot,
+				quoteIdentifier(objects.publication),
+			]);
+			const restart = await restartOf(objects.slot);
+			if (restart === probedFrom) return;
+			probedFrom = restart;
+		}
+	};
+
 	const createProvenSlot = async (
 		subscription: string,
 		objects: PostgresCaptureObjects,
@@ -315,10 +336,7 @@ export function createCapturePort(
 				);
 			}
 			try {
-				await executor.query(SLOT_PROBE, [
-					objects.slot,
-					quoteIdentifier(objects.publication),
-				]);
+				await probeUntilRestartSettles(objects);
 				return position;
 			} catch (cause) {
 				if (!isUndecodableSlotError(cause)) throw cause;

@@ -56,21 +56,13 @@ export function withExecution<V extends ExecutionVerb>(
 						? executionOf(result)
 						: undefined;
 			if (!execution) return result;
-			return labelExecution(verb, result, execution);
+			return {
+				...result,
+				message: [result.message, executionLine(verb, result, execution)]
+					.filter(Boolean)
+					.join("\n"),
+				data: { ...result.data, execution: { ...execution } },
+			};
 		},
-	};
-}
-
-export function labelExecution(
-	verb: ExecutionVerb,
-	result: CommandResult,
-	execution: ParsedExecutionEvidence,
-): CommandResult {
-	return {
-		...result,
-		message: [result.message, executionLine(verb, result, execution)]
-			.filter(Boolean)
-			.join("\n"),
-		data: { ...result.data, execution: { ...execution } },
 	};
 }

@@ -94,6 +94,12 @@ evidence and reject target selectors that the hosting authority cannot verify.
 `up --what-if` uses the same session selection as `up`, including an anonymous
 session when `--anonymous` or `--temporary` is selected.
 
+`createPlanCommand` accepts `previewLocalUp` for a host whose `up` runs the
+source Bindle on this computer. The plan then shows that preview, or the same
+refusal, and estimates costs from the source Bindle. When the preview returns
+`undefined`, or a host passes none, the plan places the resources in
+`hobo.bindle.json`, or in the compiled source when that file is absent.
+
 `hobo plan` estimates hosting costs when the project has a `hobo.costs.json` file
 beside its Bindle. `hobo up --what-if` does too when a deployment runtime is
 configured; the preview for the local Yard shows no costs.

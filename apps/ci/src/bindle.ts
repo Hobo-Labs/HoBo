@@ -13,6 +13,7 @@ export const RELAY_RESOURCES = Object.freeze({
 	queue: "hobo-ci",
 	intake: "hobo-ci-intake",
 	steps: "hobo-ci-lease-steps",
+	usage: "hobo-ci-plan-usage",
 	schedule: "hobo-ci-repair",
 	cache: "cache",
 	config: "config",
@@ -94,6 +95,11 @@ export const relayConfig = config({
 		.docs(
 			"Production requires the bundled store binding. Only local and preview runs can read the environment.",
 		),
+	HOBO_CI_PLAN_ORIGIN: env
+		.string()
+		.docs(
+			"The HTTPS origin of the hosted HoBo that answers for account plans; set with HOBO_CI_PLAN_TOKEN, or neither.",
+		),
 
 	CRON_SECRET: secret
 		.string()
@@ -126,6 +132,11 @@ export const relayConfig = config({
 		.docs(
 			"32 random bytes, base64url: Sandbox proxy session tokens are derived from it. Required with HOBO_CI_SANDBOX_ENABLED.",
 		),
+	HOBO_CI_PLAN_TOKEN: secret
+		.string()
+		.docs(
+			"32 random bytes, base64url: the bearer token the plan host accepts. Required with HOBO_CI_PLAN_ORIGIN.",
+		),
 });
 
 export const RELAY_CONTINUITY = Object.freeze({
@@ -133,6 +144,7 @@ export const RELAY_CONTINUITY = Object.freeze({
 	queue: continuity({ tier: "rebuildable" }),
 	intake: continuity({ tier: "rebuildable" }),
 	steps: continuity({ tier: "rebuildable" }),
+	usage: continuity({ tier: "rebuildable" }),
 	config: continuity({ tier: "rebuildable" }),
 });
 
@@ -157,16 +169,23 @@ export default bindle("hobo-ci-relay", (b) => {
 		.queue()
 		.allow("enqueue", "dequeue")
 		.with(RELAY_CONTINUITY.steps);
+	const usage = b
+		.queue()
+		.allow("enqueue", "dequeue")
+		.with(RELAY_CONTINUITY.usage);
 	const schedule = b
 		.schedule()
 		.dependsOn(queue)
 		.with(cadence(RELAY_REPAIR_SCHEDULE.cron));
-	const http = b.api().dependsOn(cache, configService, queue, intake, steps);
+	const http = b
+		.api()
+		.dependsOn(cache, configService, queue, intake, steps, usage);
 	return {
 		[RELAY_RESOURCES.http]: http,
 		[RELAY_RESOURCES.queue]: queue,
 		[RELAY_RESOURCES.intake]: intake,
 		[RELAY_RESOURCES.steps]: steps,
+		[RELAY_RESOURCES.usage]: usage,
 		[RELAY_RESOURCES.schedule]: schedule,
 		[RELAY_RESOURCES.cache]: cache,
 		[RELAY_RESOURCES.config]: configService,

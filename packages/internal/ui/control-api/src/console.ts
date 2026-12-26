@@ -16,6 +16,7 @@ export type ConsolePath = `/console/${string}`;
 
 export type ConsoleRequest = Readonly<{
 	session: ConsoleSession;
+	origin: string;
 	param(name: string): string;
 	query: URLSearchParams;
 	form(action: ConsolePath, fields: Markup, className?: "row"): Markup;
@@ -27,12 +28,13 @@ export type ConsoleRedirect = Readonly<{ redirect: ConsolePath }>;
 export type ConsolePage = Readonly<{
 	path: ConsolePath;
 	navigation?: string;
+	tenant?: string;
 	maxFormBytes?: number;
 	get?(request: ConsoleRequest): Promise<ConsoleView>;
 	post?(
 		request: ConsoleRequest,
 		form: URLSearchParams,
-	): Promise<ConsoleRedirect>;
+	): Promise<ConsoleRedirect | ConsoleView>;
 }>;
 
 export type ConsoleMount = Readonly<{
@@ -177,6 +179,11 @@ export function createConsoleListener(
 	)
 		throw new Error("Each sign-in provider needs its own short name");
 
+	const serves = (
+		{ tenant }: ConsolePage,
+		{ session }: Pick<LiveSession, "session">,
+	) => tenant === undefined || tenant === session.tenant;
+
 	const crossSite = (req: IncomingMessage) => {
 		const site = req.headers["sec-fetch-site"];
 		return (
@@ -206,14 +213,14 @@ export function createConsoleListener(
 					)
 				: markup`<span class="mute">${session.tenant}</span>`;
 		return {
-			navigation: mount.pages.flatMap(({ navigation: label, path: to }) =>
-				label === undefined
+			navigation: mount.pages.flatMap((page) =>
+				page.navigation === undefined || !serves(page, live)
 					? []
 					: [
 							{
-								label,
-								path: to,
-								current: path === to || path.startsWith(`${to}/`),
+								label: page.navigation,
+								path: page.path,
+								current: path === page.path || path.startsWith(`${page.path}/`),
 							},
 						],
 			),
@@ -261,10 +268,11 @@ export function createConsoleListener(
 	function find(url: URL, live: LiveSession) {
 		for (const { page, match } of pages) {
 			const params = match(url.pathname);
-			if (params === undefined) continue;
+			if (params === undefined || !serves(page, live)) continue;
 			const { session, csrf } = live;
 			const request: ConsoleRequest = {
 				session,
+				origin,
 				param(name) {
 					const value = params.get(name);
 					if (value === undefined)
@@ -317,7 +325,10 @@ export function createConsoleListener(
 		const { page, request } = find(url, live);
 		if (page.post === undefined)
 			throw new ConsoleRefusal(405, "This page accepts no changes.");
-		const next = new URL((await page.post(request, fields)).redirect, origin);
+		const answer = await page.post(request, fields);
+		if (!("redirect" in answer))
+			return send(res, 200, { ...frame(live, url.pathname), ...answer });
+		const next = new URL(answer.redirect, origin);
 		redirect(res, `${next.pathname}${next.search}`);
 	}
 

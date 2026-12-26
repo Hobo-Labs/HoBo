@@ -698,12 +698,15 @@ describe.skipIf(!LIVE_URL)("upgrade rollout over PostgreSQL Yards", () => {
 		const fleet = await openFleet();
 		const input = {
 			...livePlan("live-later-wave"),
-			waves: [["yard-a"], ["yard-b", "yard-c"]].map((yardIds) => ({
-				yards: yardIds.map(liveYard),
-				maxParallelism: 1,
-				failureBudget: 0,
-			})),
-		};
+			waves: [
+				{ yards: [liveYard("yard-a")], maxParallelism: 1, failureBudget: 0 },
+				{
+					yards: [liveYard("yard-b"), liveYard("yard-c")],
+					maxParallelism: 1,
+					failureBudget: 0,
+				},
+			],
+		} satisfies UpgradeRolloutPlanInput;
 		await fleet.cutOff("yard-a");
 		await expectUnsettled(fleet, input, ["yard-b"], "yard-b");
 		await fleet.reconnect("yard-a");

@@ -270,8 +270,29 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `apps/cli` lane, whose tests build and import that bundle, instead of the whole workspace.
   `examples/browser-runtime` has no manifest either: its `README.md` selects no package lane, because
   no package reads it, and its `wit` files still run the whole workspace. Workflows and root scripts are covered by the
-  root checks in the same gate. `scripts/test/affected-lanes.test.ts` pins the skip logic. Dependents are
-  not added yet: several packages carry pre-existing biome lint debt that a dependents sweep would surface.
+  root checks in the same gate. `scripts/test/affected-lanes.test.ts` pins the skip logic. This filter
+  covers the changed packages only, so lint and package checks do not run for their dependents.
+- **A merge group type-checks every dependent.** The `typecheck-dependents` lane runs in every merge
+  group on the exact merged tree. It type-checks the changed packages and every package that depends on
+  them, directly or through others, so an export change that breaks a caller those type-checks read cannot
+  merge. It runs `typecheck` and the builds it needs, without lint or tests. It sees only the files each
+  package's own `typecheck` includes. On 2026-12-26 about 3,400 test files in 191 packages were outside
+  it, so a break in one of those still gets through. `scripts/ci/typecheck-dependents.mts`
+  selects the packages from the workspace dependencies and the extra build edges in `turbo.json`:
+  - A change limited to files that `turbo.json` excludes from `build`, such as tests, selects its own
+    package only, unless the package exports one of those files. Markdown selects nothing.
+  - A changed file outside every package selects the packages whose files import it.
+  - A workspace-wide input, linked source under `external/`, a dependency change that cannot be
+    narrowed or an unreadable base selects every package.
+
+  Results are never cached. `turbo --only` leaves the dependencies' builds out of a task's hash, so a
+  cached pass could hide a break. Replaying the last 200 commits of `main` on 2026-12-26 selected
+  5 packages at P50, 62 at P90 and 231 at P99, and none for 26 commits. On four cores, after the CLI
+  build that the same runner already does, the lane took 4.6 s for 5 packages, 6.5 s for 14 and 12.5 s
+  for 62. From a clean checkout it took 28 s for every package. A pull request run does not include
+  this lane, so a broken dependent first shows up when the pull request is queued.
+  `scripts/test/typecheck-dependents.test.ts` holds the selection and a planted export change.
+- **Impact job limits.**
   The impact job and its merge-group S0 step have a 20-minute limit so large affected sets can finish
   on a cold worker; a timeout cancels the gate and does not count as a passing check.
   Root typechecking builds the Redis-compatible package first because the Upstash provider sources

@@ -13,6 +13,7 @@ export type RelayMessage =
 	| Readonly<{
 			type: typeof RELAY_MESSAGE.OPEN;
 			from: string;
+			proof: Uint8Array;
 			grant: Uint8Array;
 	  }>
 	| Readonly<{ type: typeof RELAY_MESSAGE.DATA; payload: Uint8Array }>
@@ -21,6 +22,7 @@ export type RelayMessage =
 	| Readonly<{ type: typeof RELAY_MESSAGE.RESET }>;
 
 const MAX_FROM_BYTES = 255;
+const MAX_PROOF_BYTES = 255;
 
 export function relayIdentity(sealPublicKey: string): string {
 	return `relay:${sealPublicKey}`;
@@ -32,11 +34,18 @@ export function encodeRelayMessage(message: RelayMessage): Uint8Array {
 			const from = encoder.encode(message.from);
 			if (from.length === 0 || from.length > MAX_FROM_BYTES)
 				throw new Error("the dialler's member id does not fit an OPEN message");
-			const out = new Uint8Array(2 + from.length + message.grant.length);
+			const { proof, grant } = message;
+			if (proof.length === 0 || proof.length > MAX_PROOF_BYTES)
+				throw new Error("the dialler's proof does not fit an OPEN message");
+			const proofAt = 2 + from.length;
+			const grantAt = proofAt + 1 + proof.length;
+			const out = new Uint8Array(grantAt + grant.length);
 			out[0] = RELAY_MESSAGE.OPEN;
 			out[1] = from.length;
 			out.set(from, 2);
-			out.set(message.grant, 2 + from.length);
+			out[proofAt] = proof.length;
+			out.set(proof, proofAt + 1);
+			out.set(grant, grantAt);
 			return out;
 		}
 		case RELAY_MESSAGE.DATA: {
@@ -72,7 +81,20 @@ export function decodeRelayMessage(
 			} catch {
 				return undefined;
 			}
-			return { type, from, grant: bytes.slice(2 + length) };
+			const proofLength = bytes[2 + length];
+			const proofAt = 3 + length;
+			if (
+				proofLength === undefined ||
+				proofLength === 0 ||
+				bytes.length < proofAt + proofLength
+			)
+				return undefined;
+			return {
+				type,
+				from,
+				proof: bytes.slice(proofAt, proofAt + proofLength),
+				grant: bytes.slice(proofAt + proofLength),
+			};
 		}
 		case RELAY_MESSAGE.DATA:
 			return { type, payload: bytes.subarray(1) };
