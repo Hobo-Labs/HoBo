@@ -14,6 +14,7 @@ import { trackedUnpinnedNodeFindings } from "./pinned-node-entrypoints.mts";
 import { releaseAgeSettingFindings } from "./release-age-settings.mts";
 import { PACT_LEDGER, trackedPactReplayFindings } from "./replayed-pacts.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
+import { trackedUncheckedToolingFindings } from "./unchecked-tooling.mts";
 import { ciCallers, unreachedCommandFindings } from "./unreached-commands.mts";
 import { trackedUnreadCliOptions } from "./unread-cli-options.mts";
 
@@ -447,6 +448,19 @@ if (gatedFindings.refused.length > 0) {
 }
 
 const repoWideTasks = ".mise/tasks/fabric.toml";
+const uncheckedFindings = rootScripts
+	? trackedUncheckedToolingFindings(rootScripts)
+	: { refused: [], leftover: [] };
+reportLeftovers("UNCHECKED_TOOLING", uncheckedFindings.leftover);
+if (uncheckedFindings.refused.length > 0) {
+	fail(
+		[
+			"Repository tooling that nothing type-checks or tests breaks unnoticed. Include the file in the root tsconfig.json or its tool's own project, run its test in a lane that a change or a schedule starts (scripts/ci/lanes), or give the reason in UNCHECKED_TOOLING (scripts/checks/unchecked-tooling.mts):",
+			...uncheckedFindings.refused.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
 const wholeRepoFindings =
 	rootScripts && existsSync(repoWideTasks)
 		? wholeRepoCheckFindings(

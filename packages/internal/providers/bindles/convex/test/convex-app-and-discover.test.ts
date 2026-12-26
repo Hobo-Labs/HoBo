@@ -37,6 +37,7 @@ import {
 } from "../src/convex-app.js";
 import {
 	discoverConvexEnv,
+	ENV_TO_BINDLE_KIND,
 	resolveConvexRoot,
 	SWAGHAUS_GENERAL_ENV,
 } from "../src/discover.js";
@@ -415,6 +416,7 @@ describe("bucketing the discovered dependencies", () => {
 		const deps = await depsFor(repo());
 		const data = deps.find((d) => d.kind === "data");
 		expect(data?.keys).toEqual(["VITE_CONVEX_URL"]);
+		expect(ENV_TO_BINDLE_KIND.VITE_CONVEX_URL).toBe("data");
 		expect(data?.via).toContain("data-convex");
 	});
 
