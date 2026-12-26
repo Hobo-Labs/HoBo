@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { it } from "node:test";
-import { cliShards, taskScript } from "../dev/verify-task.mts";
+import { cliShards, runPhases, taskScript } from "../dev/verify-task.mts";
 
 const manifest = { name: "sample", version: "1.0.0" };
 const test = "vitest run --config ../../vitest.config.ts test/";
@@ -88,14 +88,30 @@ if (process.platform !== "win32" && process.execve) {
 	});
 }
 
-it("partitions only the full CLI run and keeps smaller hosts serial", () => {
+it("isolates workspace builds before parallel CLI readers and keeps smaller hosts serial", async () => {
 	const cli = {
 		...manifest,
 		name: "@hobo/cli",
 		scripts: { test: "vitest run" },
 	};
 	const memory = 16 * 1024 ** 3;
-	assert.deepEqual(cliShards(cli, "test", 4, memory), [1, 2, 3, 4]);
+	const phases = cliShards(cli, "test", 4, memory);
+	for (const buildStatus of [0, 7]) {
+		const events: string[] = [];
+		const code = await runPhases(phases, async (shards) => {
+			events.push(shards.join(" "));
+			await Promise.resolve();
+			events.push("done");
+			return shards.includes("1/5") ? buildStatus : 0;
+		});
+		assert.equal(code, buildStatus);
+		assert.deepEqual(
+			events,
+			buildStatus === 0
+				? ["1/5", "done", "2/5 3/5 4/5 5/5", "done"]
+				: ["1/5", "done"],
+		);
+	}
 	assert.deepEqual(cliShards(cli, "test", 3, memory), []);
 	assert.deepEqual(cliShards(cli, "test", 4, memory - 1), []);
 	assert.deepEqual(cliShards(cli, "test:unit", 4, memory), []);

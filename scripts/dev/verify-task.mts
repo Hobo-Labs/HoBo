@@ -61,7 +61,7 @@ export function cliShards(
 	task: string,
 	cpus = availableParallelism(),
 	memory = process.constrainedMemory() || totalmem(),
-): number[] {
+): string[][] {
 	if (
 		manifest.name !== "@hobo/cli" ||
 		task !== "test" ||
@@ -70,10 +70,21 @@ export function cliShards(
 		memory < 16 * 1024 ** 3
 	)
 		return [];
-	return Array.from({ length: 4 }, (_, index) => index + 1);
+	return [["1/5"], ["2/5", "3/5", "4/5", "5/5"]];
 }
 
-async function runShards(executable: string, shards: number[]) {
+export async function runPhases(
+	phases: string[][],
+	run: (shards: string[]) => Promise<number>,
+) {
+	for (const shards of phases) {
+		const code = await run(shards);
+		if (code !== 0) return code;
+	}
+	return 0;
+}
+
+async function runShards(executable: string, shards: string[]) {
 	const children = shards.map((shard) =>
 		spawn(
 			executable,
@@ -81,7 +92,7 @@ async function runShards(executable: string, shards: number[]) {
 				"run",
 				"--config",
 				"../../scripts/ci/cli-vitest-shard.config.ts",
-				`--shard=${shard}/4`,
+				`--shard=${shard}`,
 			],
 			{ stdio: "inherit" },
 		),
@@ -105,7 +116,7 @@ async function runShards(executable: string, shards: number[]) {
 					}),
 			),
 		);
-		process.exitCode = codes.find((code) => code !== 0) ?? 0;
+		return codes.find((code) => code !== 0) ?? 0;
 	} finally {
 		process.off("SIGTERM", interrupt);
 		process.off("SIGINT", interrupt);
@@ -157,8 +168,13 @@ async function invoke(argv: string[]) {
 				if (result.error) throw result.error;
 				if (result.status !== 0) process.exit(result.status ?? 1);
 			}
-			const shards = cliShards(manifest, direct.task);
-			if (shards.length) return runShards(executable, shards);
+			const phases = cliShards(manifest, direct.task);
+			if (phases.length) {
+				process.exitCode = await runPhases(phases, (shards) =>
+					runShards(executable, shards),
+				);
+				return;
+			}
 			process.execve(
 				executable,
 				[executable, ...direct.script.split(" ").slice(1)],
