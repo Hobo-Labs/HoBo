@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { cueParser, type GeneratedValidator } from "#hobo/core/cue";
 import {
+	type CueDefinition,
 	packageSchema,
 	typeName,
 	validatorSource,
@@ -12,7 +13,7 @@ import {
 
 type Batch = Readonly<{
 	name: string;
-	schema: JsonObject;
+	schema: NonNullable<CueDefinition["schema"]>;
 	docs: readonly string[];
 }>;
 

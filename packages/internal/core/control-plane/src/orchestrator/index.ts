@@ -38,9 +38,12 @@ export {
 	ERASED_PRINCIPAL_PREFIX,
 	foldDeploymentOwnership,
 	holdsDeployment,
+	isMachineAccount,
+	MACHINE_ACCOUNT_PREFIX,
 	mayAccessDeployment,
 	readAccessibleDeployment,
 	samePrincipal,
+	UnauthorizedCommandError,
 } from "./ownership.js";
 export {
 	type ReconciliationFinancialEvidence,

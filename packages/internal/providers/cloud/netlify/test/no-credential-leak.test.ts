@@ -35,7 +35,7 @@ import {
 } from "../src/index.js";
 
 const FIXTURES = join(import.meta.dirname, "fixtures");
-const NOW = Date.UTC(2026, 7, 8, 12, 0, 0);
+const NOW = Date.UTC(2026, 11, 25, 12, 0, 0);
 
 /** The fake claim token in the fixture. Its absence downstream is the point. */
 const FIXTURE_CLAIM_TOKEN = "FAKECLAIMTOKENnotarealtoken";
@@ -94,7 +94,7 @@ async function record() {
 			tenant: "tenant-fake",
 			namespace: "project-fake",
 			scope: [],
-			expiresAt: "2026-08-09T12:00:00.000Z",
+			expiresAt: "2026-12-26T12:00:00.000Z",
 		}),
 		actionAudience: "human-owner",
 		env: {},

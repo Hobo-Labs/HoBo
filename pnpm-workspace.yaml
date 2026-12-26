@@ -55,6 +55,9 @@ allowBuilds:
 
 pmOnFail: ignore
 verifyDepsBeforeRun: false
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: false
+trustLockfile: true
 
 packageExtensions:
   "@bytecodealliance/componentize-js@0.19.3":
@@ -65,6 +68,14 @@ packageExtensions:
       "@bytecodealliance/preview2-shim": "^0.31.1"
 
 overrides:
+  rivetkit: "3.1.4"
+  "@rivetkit/rivetkit-wasm": "3.1.4"
+  pg: "8.23.1"
+  ws: "8.23.3"
+  react: "19.3.1"
+  react-dom: "19.3.1"
+  "@types/react": "19.3.4"
+  "@types/react-dom": "19.3.0"
   tsrs: "7.1.0"
   typescript: "7.1.2"
   "@bytecodealliance/jco>typescript-compiler-api": "npm:typescript@7.1.2"
@@ -85,7 +96,7 @@ overrides:
   ts-autocode-training: "workspace:*"
   workerd: "1.20261208.1"
   yaml: "2.9.1"
-  "@ai-sdk/harness-opencode>ws": "8.23.2"
+  "@ai-sdk/harness-opencode>ws": "8.23.3"
   "@dagger.io/dagger>adm-zip": "0.6.1"
   "@dagger.io/dagger>tar": "8.1.9"
   "@opentelemetry/otlp-transformer@0.212.0>protobufjs": "8.8.0"
@@ -113,6 +124,7 @@ supportedArchitectures:
     - current
 
 patchedDependencies:
+  "konsistent@1.0.0-beta.15": "patches/konsistent@1.0.0-beta.15.patch"
   "@pulumi/pulumi@3.280.0": "patches/@pulumi__pulumi@3.280.0.patch"
   "typescript@7.1.2": "patches/typescript@7.1.2.patch"
   "vitest@5.1.2": "patches/vitest@5.1.2.patch"

@@ -26,8 +26,10 @@ import {
 	ConfigurationStateSchema,
 	parseConfiguration,
 } from "@hobo/ci-core";
+import { leaseRouteEvent } from "@hobo/ci-core/runner-order";
 import {
 	type ControlAuthenticator,
+	createConnectedReadApi,
 	createControlAuthenticator,
 	createGithubAppTransport,
 	createGithubOidcVerifier,
@@ -50,6 +52,8 @@ import {
 	type RelaySetupWriter,
 	ROUTE_PATH,
 	type RouteIdentity,
+	type RouteRecorder,
+	recordRoute,
 	relayMcpOauthResourceMetadataUrl,
 	reportRelayFailure,
 	routeProvider,
@@ -58,6 +62,7 @@ import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import {
 	CacheQueuedJobRepairClaims,
 	CacheRelaySessionFamilies,
+	CacheRouteJournal,
 	CacheWebhookRepairClaims,
 	githubRelayDiscovery,
 	parseProxyTokenKey,
@@ -408,6 +413,19 @@ export async function composeStatelessRelay(
 		now: () => Date.parse(now()),
 		log,
 	});
+	const nowMs = () => Date.parse(now());
+	const journal = new CacheRouteJournal({
+		state: fleet.state,
+		environment,
+		nowMs,
+		onUnreadable: () => log({ event: "hobo_ci_route_entry_unreadable" }),
+	});
+	const recorder: RouteRecorder = {
+		journal,
+		node: `relay:${env.VERCEL_DEPLOYMENT_ID ?? environment}`,
+		nowMs,
+		onFailure: (mode) => log({ event: "hobo_ci_route_record_failed", mode }),
+	};
 	const store = new RelayCacheStore({
 		state: fleet.state,
 		config: { read: async () => (await current()).snapshot },
@@ -428,13 +446,16 @@ export async function composeStatelessRelay(
 		},
 		proxyTokenKey,
 		onLeaseChange: (change) => scheduler.changed(change),
+		onLeaseReserved: (reserved) =>
+			recordRoute(recorder, "lease", ({ node }) =>
+				leaseRouteEvent(reserved, node),
+			),
 		onDiagnostic: (event, detail) => log({ event, ...detail }),
 	});
 
 	const github = options.github ?? app;
 	const routeIdentity = options.routeIdentity ?? createRouteIdentity(origin);
 	const identity = options.identity ?? createGithubOidcVerifier(origin);
-	const nowMs = () => Date.parse(now());
 
 	// GitHub onboarding on the cache: sealed sessions, single-use state, the
 	// owner's invitation. Nothing it records is configuration.
@@ -582,6 +603,21 @@ export async function composeStatelessRelay(
 			...execution.relay,
 		});
 	};
+	const readApi = createConnectedReadApi({
+		authenticate,
+		connections: async () =>
+			((await store.configuration())?.configuration?.connections ?? []).map(
+				(connection) => ({
+					accountId: connection.accountId,
+					installationId: connection.installationId,
+					repository: connection.repository,
+					public: connection.publicRepositoryAcknowledged,
+				}),
+			),
+		github,
+		journal,
+		nowMs,
+	});
 	const control = async (request: Request) => {
 		if (new URL(request.url).pathname === ROUTE_PATH)
 			return routeProvider(
@@ -590,11 +626,15 @@ export async function composeStatelessRelay(
 				github,
 				providerSettings,
 				async () => (await store.configuration())?.configuration,
+				recorder,
 			);
 		const signed = await signInProviders(request);
 		if (signed instanceof Response) return signed;
 		const onboarded = await onboarding.handle(signed);
 		if (onboarded) return onboarded;
+		const delegated = await delegateOwnerControl(signed);
+		const read = await readApi(delegated);
+		if (read) return read;
 		return createHostedControlPlane({
 			relay: await relay(),
 			store,
@@ -606,7 +646,7 @@ export async function composeStatelessRelay(
 				runtimeDiagnostic({ deploymentId: env.VERCEL_DEPLOYMENT_ID, sandbox }),
 			providerSettings,
 			readOnlyConfig: { configService: options.configService },
-		})(await delegateOwnerControl(signed));
+		})(delegated);
 	};
 	const runtime = createHostedRelayRuntime({
 		store,

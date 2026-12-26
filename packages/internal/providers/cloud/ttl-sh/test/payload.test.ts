@@ -28,7 +28,7 @@ const ACKNOWLEDGEMENT = {
 	acceptedBy: "release pipeline, run 4471",
 	reason: "hand the fixture dataset to the integration job in the next stage",
 	durableCopyLocation:
-		"s3://acme-fixtures/2026-08-08/orders.tar (versioned bucket)",
+		"s3://acme-fixtures/2026-12-25/orders.tar (versioned bucket)",
 	promotionTarget: "registry.acme.example.com",
 	promoteWithinMinutes: 30,
 };

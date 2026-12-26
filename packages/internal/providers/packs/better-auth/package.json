@@ -33,7 +33,7 @@
 		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.29",
 		"@types/pg": "8.23.1",
-		"pg": "8.22.0",
+		"pg": "8.23.1",
 		"vitest": "^5.1.2"
 	},
 	"scripts": {

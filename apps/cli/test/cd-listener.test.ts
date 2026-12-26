@@ -915,6 +915,8 @@ describe("composed CD server", () => {
 		])
 			await port.put(entry, await read(entry));
 		await port.put(CD_SVID_SIGNING_KEY, issuerKey);
+		for (const entry of ["PAGERDUTY_TEST", "PAGERDUTY_FROM_TEST", "UNRELATED"])
+			await port.put(entry, `synthetic-${entry}`);
 		const sessions = createOwnerStoreSessions({
 			async signIn() {
 				return {
@@ -941,9 +943,19 @@ describe("composed CD server", () => {
 		const sessionFactory = vi
 			.spyOn(releaseSession, "createCdOwnerSessions")
 			.mockReturnValue(sessions);
+		const runtimeFactory = vi.spyOn(
+			await import("../src/cd-runtime.js"),
+			"openCdRuntime",
+		);
 		try {
 			const restarted = await serveProductionCd({
-				env: { HOBO_CD_SQLITE_PATH: join(home, "cd", "journal.sqlite") },
+				env: {
+					HOBO_CD_SQLITE_PATH: join(home, "cd", "journal.sqlite"),
+					HOBO_CD_PAGERDUTY_SERVICE_ID: "PSERVICE1",
+					HOBO_CD_PAGERDUTY_CREDENTIAL_REF: "owner://PAGERDUTY_TEST",
+					HOBO_CD_PAGERDUTY_FROM_REF: "owner://PAGERDUTY_FROM_TEST",
+					HOBO_CD_ON_CALL_ROTATION_ID: "PPOLICY01",
+				},
 				hoboHome: home,
 				cwd: home,
 				simulate: false,
@@ -952,6 +964,14 @@ describe("composed CD server", () => {
 				log: () => {},
 			});
 			try {
+				const paging = runtimeFactory.mock.lastCall?.[0].credentials;
+				for (const entry of ["PAGERDUTY_TEST", "PAGERDUTY_FROM_TEST"])
+					expect(await paging?.resolve(`owner://${entry}`, "test")).toEqual({
+						token: `synthetic-${entry}`,
+					});
+				await expect(
+					paging?.resolve("owner://UNRELATED", "test"),
+				).rejects.toThrow("Release host unavailable");
 				await port.put("HOBO_CD_OPERATOR_HOST", "{}");
 				await expect(restarted.reload()).rejects.toThrow(
 					"Release host unavailable",
@@ -979,6 +999,7 @@ describe("composed CD server", () => {
 			}
 			expect(sessions.status(home, "cd").established).toBe(false);
 		} finally {
+			runtimeFactory.mockRestore();
 			sessionFactory.mockRestore();
 			await sessions.close();
 		}

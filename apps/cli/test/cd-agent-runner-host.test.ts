@@ -527,7 +527,7 @@ describe("the runner fleet's verify suite (Station side)", () => {
 			return suite.run({ suite: name, campId, buildId: BUILD as BuildId }, ctx);
 		}
 		const supports = (name: string, campId: CampId = BOX) =>
-			suite.supports?.({ suite: name, campId });
+			suite.supports({ suite: name, campId });
 		return { run, supports, others };
 	}
 

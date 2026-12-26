@@ -50,6 +50,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 		token: access.token ?? "",
 		apiUrl: access.apiUrl,
 		fetch,
+		reader: "merge-deadline",
 	});
 	const verdicts = {
 		Q1: await attempt(async () =>

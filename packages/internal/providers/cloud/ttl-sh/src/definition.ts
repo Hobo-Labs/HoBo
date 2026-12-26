@@ -45,7 +45,7 @@ export const TTL_SH_DEFINITION_ID = "ttl-sh.ephemeral-oci-artifact/v1" as const;
 
 /** Date a human read the sources listed in the README. */
 // public-contract: the evidence date a catalog owner audits before signing.
-export const TTL_SH_EVIDENCE_CHECKED_AT = "2026-08-08";
+export const TTL_SH_EVIDENCE_CHECKED_AT = "2026-12-25";
 
 /**
  * The capability profile this product implements.
@@ -133,7 +133,7 @@ export const TTL_SH_PERMISSION_PROFILE_REF =
 	"permission.ttl-sh.anonymous/v1" as const;
 // public-contract: the trust-evidence ref, dated so a re-check is visible as a new value.
 export const TTL_SH_TRUST_EVIDENCE_REF =
-	"trust.ttl-sh.ephemeral-oci-artifact@2026-08-08" as const;
+	"trust.ttl-sh.ephemeral-oci-artifact@2026-12-25" as const;
 
 /**
  * The bootstrap class.
@@ -199,7 +199,7 @@ export const TTL_SH_LIMITS = {
  */
 // public-contract: the conformance ref a reviewer reads to see what was actually exercised, and how.
 export const TTL_SH_CONFORMANCE_REF =
-	"hobo.conformance/bucket.oci-artifact-transport/v1#ttl-sh.ephemeral-oci-artifact@offline-fixtures@2026-08-08";
+	"hobo.conformance/bucket.oci-artifact-transport/v1#ttl-sh.ephemeral-oci-artifact@offline-fixtures@2026-12-25";
 
 export const TTL_SH_PROFILE_IMPLEMENTATIONS: readonly ProfileImplementation[] =
 	[
