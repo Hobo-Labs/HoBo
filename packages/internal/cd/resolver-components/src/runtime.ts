@@ -20,9 +20,12 @@ import { create } from "@bufbuild/protobuf";
 import type { CredentialResolver, TelemetrySink } from "@hobo/cd-core";
 import {
 	type ComponentHostPort,
+	guardMutations,
 	guardTransport,
 	type HttpTransport,
+	type MutationAuthority,
 	type ParsedComponentDescriptor,
+	ResolverError,
 	TRANSPORT_METHODS,
 	TransportGuardError,
 	type TransportMethod,
@@ -92,6 +95,14 @@ const HOST_OWNED_HEADERS = new Set([
 	"x-forwarded-host",
 ]);
 
+const METHOD_OVERRIDE_HEADERS = new Set([
+	"x-http-method",
+	"x-http-method-override",
+	"x-method-override",
+]);
+
+const ABSENT_STATUSES = new Set([404, 410]);
+
 /** Log lines kept per call (bounded so a chatty guest cannot grow memory). */
 const MAX_LOG_LINES = 64;
 
@@ -127,6 +138,7 @@ export interface CallScope {
 	readonly productId: string;
 	readonly transport?: HttpTransport;
 	readonly credentialRef?: string;
+	readonly authority?: MutationAuthority;
 }
 
 interface CallState {
@@ -134,9 +146,11 @@ interface CallState {
 	readonly meter: CallMeter;
 	readonly denials: EgressDenial[];
 	readonly logs: ComponentLogLine[];
+	readonly absentTargets: Set<string>;
 	material: string[];
 	scanner: SecretScanner;
 	egressCalls: number;
+	unproven?: ResolverError;
 }
 
 /** A loaded component: verified, instantiated once, describe() checked. */
@@ -269,6 +283,7 @@ class ComponentRuntime implements LoadedResolverComponent {
 			meter: new CallMeter(this.verified.manifest.limits, this.#now),
 			denials: [],
 			logs: [],
+			absentTargets: new Set(),
 			material: [],
 			scanner: createSecretScanner([]),
 			egressCalls: 0,
@@ -284,6 +299,7 @@ class ComponentRuntime implements LoadedResolverComponent {
 			const result = await this.#withBackstop(call, () =>
 				exports[operation](payload),
 			);
+			if (call.unproven !== undefined) throw call.unproven;
 			call.meter.checkDeadline();
 			const text = JSON.stringify(result) ?? "null";
 			call.meter.charge(byteLength(text) * FUEL_COSTS.perByte);
@@ -323,12 +339,14 @@ class ComponentRuntime implements LoadedResolverComponent {
 			return result;
 		} catch (caught) {
 			const error =
-				caught instanceof Error ? caught : new Error(String(caught));
+				call.unproven ??
+				(caught instanceof Error ? caught : new Error(String(caught)));
 			if (outcome === InvocationOutcome.OK) outcome = outcomeOf(error);
 			this.#teardown();
 			throw this.#asRefusal(error, operation, scope.productId);
 		} finally {
 			this.#call = undefined;
+			if (operation === "reconcile" || operation === "delete") this.#teardown();
 			this.#report(operation, scope.productId, call, outcome);
 		}
 	}
@@ -491,6 +509,24 @@ class ComponentRuntime implements LoadedResolverComponent {
 				hostOf(request.url),
 				`method ${request.method} is not allowed`,
 			);
+		const reads = method === "GET" || method === "HEAD";
+		if (call.scope.authority === "observe" && !reads)
+			return this.#denied(
+				call,
+				EgressDenialCode.SCHEME_FORBIDDEN,
+				hostOf(request.url),
+				`${method} is not allowed during read or instances; only GET and HEAD are`,
+			);
+		const override = request.headers.find(([name]) =>
+			METHOD_OVERRIDE_HEADERS.has(name.toLowerCase().replaceAll("_", "-")),
+		);
+		if (override !== undefined)
+			return this.#denied(
+				call,
+				EgressDenialCode.SCHEME_FORBIDDEN,
+				hostOf(request.url),
+				`header ${override[0]} would replace the ${method} method the host checked`,
+			);
 		const verdict = await checkEgress(request.url, {
 			manifest,
 			mode: this.#options.mode,
@@ -554,7 +590,21 @@ class ComponentRuntime implements LoadedResolverComponent {
 			call.scanner = createSecretScanner(call.material);
 		}
 		call.meter.checkDeadline();
-		const guarded = guardTransport(transport, {
+		const target = `${credentialRef === undefined ? "anonymous" : "credentialed"} ${verdict.url}`;
+		if (
+			call.scope.authority === "create" &&
+			(method === "PUT" || method === "PATCH") &&
+			!call.absentTargets.has(target)
+		) {
+			call.unproven = new ResolverError(
+				"RESOLVER_OWNERSHIP_UNPROVEN",
+				`${method} ${verdict.url.pathname} was stopped before it was sent: ${call.scope.productId} is creating a resource and has not seen this URL answer 404 or 410 to a GET or HEAD in the same call`,
+				call.scope.productId,
+			);
+			return lower({ err: { tag: "denied", val: call.unproven.message } });
+		}
+		const owned = guardMutations(transport, call.scope.productId);
+		const guarded = guardTransport(owned, {
 			allowedHosts: [verdict.entry.host],
 			allowedPathPrefixes: verdict.entry.pathPrefixes,
 			allowedPorts: verdict.entry.ports,
@@ -577,6 +627,10 @@ class ComponentRuntime implements LoadedResolverComponent {
 		} catch (caught) {
 			const error =
 				caught instanceof Error ? caught : new Error(String(caught));
+			if (isUnproven(error)) {
+				call.unproven = error;
+				return lower({ err: { tag: "denied", val: error.message } });
+			}
 			if (error instanceof TransportGuardError) {
 				const code =
 					error.code === "TRANSPORT_REDIRECT_REFUSED"
@@ -590,6 +644,8 @@ class ComponentRuntime implements LoadedResolverComponent {
 			}
 			throw error;
 		}
+		if (reads && ABSENT_STATUSES.has(response.status))
+			call.absentTargets.add(target);
 		return lower({
 			ok: this.#admitResponse(call, verdict.entry.host, response),
 		});
@@ -666,8 +722,9 @@ class ComponentRuntime implements LoadedResolverComponent {
 		error: Error | ResolverComponentError,
 		operation: string,
 		productId: string,
-	): ResolverComponentError {
-		if (error instanceof ResolverComponentError) return error;
+	): ResolverError {
+		if (error instanceof ResolverComponentError || isUnproven(error))
+			return error;
 		if (error instanceof LimitTrap)
 			return this.#refuse(
 				LIMIT_CODES[error.kind],
@@ -728,7 +785,15 @@ const LIMIT_CODES = Object.freeze({
 	timeout: "component.timeout",
 } as const);
 
+function isUnproven(error: Error): error is ResolverError {
+	return (
+		error instanceof ResolverError &&
+		error.code === "RESOLVER_OWNERSHIP_UNPROVEN"
+	);
+}
+
 function outcomeOf(error: Error | ResolverComponentError): InvocationOutcome {
+	if (isUnproven(error)) return InvocationOutcome.EGRESS_DENIED;
 	if (error instanceof LimitTrap) {
 		if (error.kind === "fuel") return InvocationOutcome.FUEL_EXHAUSTED;
 		if (error.kind === "memory") return InvocationOutcome.MEMORY_EXCEEDED;
@@ -766,6 +831,9 @@ function transportRequest(
 		headers,
 		timeoutMs: Math.max(1, call.meter.deadline - now),
 		maxResponseBytes,
+		...(call.scope.authority === undefined
+			? undefined
+			: { authority: call.scope.authority }),
 	};
 	return body === null ? base : { ...base, body };
 }

@@ -23,6 +23,7 @@ interface types {
     /// Canonical JSON object: last known provider outputs, when present.
     observed-json: option<string>,
     credential-ref: string,
+    owner: option<string>,
   }
 
   enum resolver-action { create, update, replace, delete, adopt, noop }
@@ -40,6 +41,7 @@ interface types {
   record read-result {
     outcome: resolve-outcome,
     attributes: list<tuple<string, string>>,
+    owner: option<string>,
   }
 
   record resource-class {
