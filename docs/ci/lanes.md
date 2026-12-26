@@ -701,6 +701,8 @@ changed file. Shared test infrastructure, `scripts/test/`, and an untraced
 `.github/` path select the whole suite. The static release contract tests
 (`RELEASE_CONTRACT_TESTS`) stay with that selection.
 
+The `scripts-tests` suite also runs the OptimizeXP harness and feature tests and the fleet deployment asset tests.
+
 The scripts-test selection builds its file graph once for each repository snapshot, so asking it about
 several changes reads and parses each file once.
 
@@ -986,7 +988,7 @@ stand-in provider conformance suites must use another basename, for example
 took 573 seconds on a hosted runner (25 December 2026), over the 480-second lane limit; the merge took 88 to 101. It asks
 for GitHub-hosted machines, because the floors count tests that start PostgreSQL in Docker.
 Signal V2 is raised when a run fails or three days pass without a pass
-([nightly checks](health-monitor.md#nightly-checks)). No pull request checks coverage: some floors count
+([scheduled checks](health-monitor.md#scheduled-checks)). No pull request checks coverage: some floors count
 tests in other packages, so measuring only the changed package would fail wrongly. `apps/cli` alone reached 86.64% of
 statements against its floor of 87% on 23 December 2026, and 87.25% with the other packages' tests.
 

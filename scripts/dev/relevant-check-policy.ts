@@ -930,7 +930,8 @@ export function selectRelevantChecks(
 		});
 	if (
 		rootTestsChanged ||
-		touched(["tools/cue-ts", "tools/oxlint", "oxlint.config.ts"])
+		touched(["tools/cue-ts", "tools/oxlint", "oxlint.config.ts"]) ||
+		touchedAny([/^vitest[^/]*\.config\.ts$/u])
 	) {
 		const batchRoot =
 			options.promotion &&

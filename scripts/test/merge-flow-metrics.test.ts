@@ -27,6 +27,7 @@ import {
 	removalReason,
 	renderReport,
 	runlessEntries,
+	signalM5,
 	syncIssues,
 	THRESHOLDS_CUE,
 	type Thresholds,
@@ -50,6 +51,7 @@ const thresholds: Thresholds = {
 	maxQueueDwellP90Minutes: 60,
 	maxRunlessEntryMinutes: 10,
 	maxQueueStallMinutes: 30,
+	maxHealthReportAgeHours: 48,
 };
 
 const recorded = decodeRecorded(
@@ -614,6 +616,19 @@ describe("merge flow issues", () => {
 			["M1: updated #40"],
 		);
 		assert.equal(calls[1]?.method, "PATCH");
+	});
+});
+
+describe("merge flow M5: the CI health monitor itself", () => {
+	const measured = { ...recorded, windowEnd: "2026-12-26T12:00:00Z" };
+	const reported = (healthReportAt: string | null) =>
+		signalM5({ ...measured, healthReportAt }, thresholds);
+
+	it("is raised only once its newest report passes the limit or is gone", () => {
+		assert.equal(reported("2026-12-24T12:00:00Z").state, "clear");
+		assert.equal(reported("2026-12-24T11:59:00Z").state, "breach");
+		assert.equal(reported(null).state, "breach");
+		assert.equal(signalM5(measured, thresholds).state, "unknown");
 	});
 });
 

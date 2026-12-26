@@ -15,7 +15,7 @@ export type PublicSiteVisit = {
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const siteRoot = path.join(repoRoot, "apps", "site");
-const astro = path.join(siteRoot, "node_modules/astro/astro.js");
+const astro = path.join(siteRoot, "node_modules/astro/bin/astro.mjs");
 
 async function availablePort(): Promise<number> {
   const listener = createServer();
@@ -32,9 +32,9 @@ async function availablePort(): Promise<number> {
 export async function visitPublicSite(): Promise<PublicSiteVisit> {
   const port = await availablePort();
   const origin = `http://127.0.0.1:${port}`;
-  const server = spawn(process.execPath, [astro, "dev", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
+  const server = spawn(process.execPath, [astro, "dev", "--host", "127.0.0.1", "--port", String(port), "--strictPort", "--ignore-lock"], {
     cwd: siteRoot,
-    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", NODE_ENV: "development", VITEST: undefined },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -58,7 +58,8 @@ export async function visitPublicSite(): Promise<PublicSiteVisit> {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!ready) throw new Error(`site server did not become ready: ${output}`);
-    const browser = await chromium.launch({ headless: true });
+    const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+    const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await page.route("**/*", async (route) => {
@@ -68,10 +69,12 @@ export async function visitPublicSite(): Promise<PublicSiteVisit> {
       await page.goto(`${origin}/HoBo/`, { waitUntil: "domcontentloaded" });
       const title = await page.title();
       const heading = await page.locator("#trailhead-title").innerText();
-      const description = await page.locator("#trailhead .hero-sub").first().innerText();
-      const link = page.locator("#trailhead .hero-ctas a").first();
+      const description = await page.locator("#words .story.initial p").innerText();
+      const link = page.locator("#words [data-open=local]").first();
       const nextAction = await link.innerText();
-      await Promise.all([page.waitForURL("**/guide/getting-started/**"), link.click()]);
+      await link.click();
+      const guide = page.getByRole("link", { name: "Read the getting started guide" });
+      await Promise.all([page.waitForURL("**/guide/getting-started/**"), guide.click()]);
       return {
         title,
         heading,

@@ -1,21 +1,26 @@
-import { clone } from "@bufbuild/protobuf";
+import { clone, toJson } from "@bufbuild/protobuf";
 import {
 	AutoPromotion,
 	Availability,
 	BuildSubject,
 	CampManagement,
 	DepartureAction,
-	HookKind,
-	HookPoint,
+	HookRecordSchema,
 	type PipelineNodeRecord,
 	type PipelineRecord,
 	PipelineRecordSchema,
 	type PlacementRecord,
 	PolicyMode,
 	type ReasonRecord,
+	TaskDefinitionRecordSchema,
 } from "../_generated/cd_pb.js";
+import {
+	checkHookRecord,
+	checkTaskDefinitionRecord,
+} from "../_generated/cue/unnamed/parse.js";
 import { PIPELINE_SCHEMA, SHADOW_REQUIRED } from "../events.js";
 import type { CampTopology } from "../ports.js";
+import { hookProblems, taskProblems } from "../promotion/tasks.js";
 import { parseVerificationSpec } from "../verification/spec.js";
 import { reason } from "../windows/reasons.js";
 import { validateOriginSlots } from "./origin-slots.js";
@@ -124,6 +129,22 @@ export function validatePipeline(
 	) => out.push(reason(code, message, remediation, subject));
 	const subject = subjectOf(record.subject);
 	const rail = subject === BuildSubject.RAIL;
+
+	for (const task of record.tasks)
+		if (!checkTaskDefinitionRecord(toJson(TaskDefinitionRecordSchema, task)).ok)
+			add(
+				PIPELINE_REASON.invalid,
+				`task "${task.name}" is not a valid definition`,
+				"Give it a slug name, a kind (RUNBOOK|SUITE|ACTION), a ref, at most 10 attempts and a wait deadline; only an ACTION takes inputs.",
+				`tasks.${task.name}`,
+			);
+	for (const problem of taskProblems(record.tasks))
+		add(
+			PIPELINE_REASON.invalid,
+			problem,
+			"Name each task and input once, and compensate with a task whose inputs this task declares.",
+			"tasks",
+		);
 
 	if (!SLUG.test(record.name))
 		add(
@@ -370,18 +391,25 @@ export function validatePipeline(
 				"Use e.g. 5,25,50,100 (CD_RAMP_DEFAULTS).",
 				`${at}.stagePercents`,
 			);
-		for (const hook of node.hooks)
-			if (
-				hook.kind === HookKind.UNSPECIFIED ||
-				hook.point === HookPoint.UNSPECIFIED ||
-				hook.ref.trim() === ""
-			)
+		for (const hook of node.hooks) {
+			if (!checkHookRecord(toJson(HookRecordSchema, hook)).ok) {
 				add(
 					PIPELINE_REASON.invalid,
-					`a hook of node "${node.name}" lacks kind, point or ref`,
-					"Set kind (RUNBOOK|NOTIFY|SUITE), point and ref.",
+					`a hook of node "${node.name}" is neither an inline hook nor a task reference`,
+					"Set kind (RUNBOOK|NOTIFY|SUITE), point and ref, or point, task and inputs before ON_FAILURE.",
 					`${at}.hooks`,
 				);
+				continue;
+			}
+			if (hook.task !== "")
+				for (const problem of hookProblems(hook, record.tasks))
+					add(
+						PIPELINE_REASON.invalid,
+						`a hook of node "${node.name}": ${problem}`,
+						"Name a task of this pipeline and give each declared input a value of its type.",
+						`${at}.hooks`,
+					);
+		}
 		for (const window of node.windows)
 			if (!SLUG.test(window))
 				add(
