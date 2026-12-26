@@ -6,8 +6,6 @@ the provider verification `hobo claim finalize` runs. The provider-facing
 boundaries are pinned where their clients live:
 
 - Infisical's admin API: `packages/internal/providers/secrets/infisical/contracts/pacts/infisical-admin.pact.json`.
-- auth.md discovery, registration and claim: `packages/internal/identity/auth-md/contracts/pacts/`.
-- Cloudflare temporary accounts: `packages/internal/providers/cloud/cloudflare` (its temporary-account tests and fixtures).
 
 The one provider boundary this package owns is GitHub's REST API, read to
 learn which OIDC subject the repository's tokens carry before any deploy
