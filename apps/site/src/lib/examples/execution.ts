@@ -24,6 +24,15 @@ export function targetExecution(
 	);
 }
 
+export function providerExecution(
+	provider: string,
+	{ local, ready }: { readonly local: boolean; readonly ready: boolean },
+): ParsedExecutionEvidence {
+	return local
+		? readExecutionEvidence({ mode: "local", availability: "available" })
+		: targetExecution(provider, ready ? "available" : "credential-required");
+}
+
 export const deployExecution = {
 	"browser-wit": readExecutionEvidence({
 		mode: "browser",
@@ -39,7 +48,7 @@ const details = {
 	simulation: "Nothing is deployed.",
 	browser: "The app runs in this tab.",
 	emulator: "Your computer stands in for the cloud service.",
-	local: "The app runs on your computer.",
+	local: "Requests go to a server on this computer.",
 	"live-verified": "",
 	"live-stale": "The last passing test is more than 30 days old.",
 	"live-unverified":
