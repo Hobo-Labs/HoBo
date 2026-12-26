@@ -389,6 +389,11 @@ async function setup(routed = false) {
 	};
 	const authority = async () =>
 		(await readCampDataAuthority({ ...move, scope }))?.current;
+	const contractState = async (context = ctx) => {
+		const handle = await lookup();
+		if (!handle) throw new Error("Missing migration handle.");
+		return resume().trails.contractState({ ...handle, campId }, context);
+	};
 	const status = async (contracted: boolean) => {
 		const set = await current(campId);
 		const receipt = await lookup();
@@ -436,6 +441,7 @@ async function setup(routed = false) {
 		gate,
 		lookup,
 		run,
+		contractState,
 		status,
 		rollback,
 	};
@@ -484,6 +490,48 @@ it("requires exact registered binding rows, Camp identities and sealed owner gra
 	expect(acquire).not.toHaveBeenCalled();
 });
 
+it.each([
+	{ fact: MIGRATION_EVENTS.FenceRequested, decision: "finalize" },
+	{ fact: MIGRATION_EVENTS.FenceRaised, decision: "rollback" },
+	{ fact: MIGRATION_EVENTS.CutOver, decision: "finalize" },
+] as const)(
+	"reads a contract that stopped after $fact as in progress until it is driven to $decision",
+	async ({ fact, decision }) => {
+		const { control, contractState, gate, move, rollback, run } = await setup();
+		await gate(sourceCampId);
+		await gate(campId);
+		expect((await run("expand")).ok).toBe(true);
+		control.active = true;
+		control.decision = decision;
+		const { journal } = move;
+		let stopped = false;
+		const dying: YardMigration = {
+			...move,
+			journal: {
+				async load(migrationId) {
+					if (stopped) throw new Error("stopped");
+					return journal.load(migrationId);
+				},
+				async append(migrationId, entry, count) {
+					if (stopped) throw new Error("stopped");
+					await journal.append(migrationId, entry, count);
+					stopped = entry.type === fact;
+				},
+			},
+		};
+		expect((await run("contract", dying)).ok).toBe(false);
+		expect(stopped).toBe(true);
+		expect(await contractState()).toBe("in-progress");
+		expect((await rollback()).effect).toBe("deny");
+		expect((await run("contract")).ok).toBe(decision === "finalize");
+		const reversed = decision === "rollback";
+		expect(await contractState()).toBe(
+			reversed ? "not-contracted" : "contracted",
+		);
+		expect((await rollback()).effect).toBe(reversed ? "allow" : "deny");
+	},
+);
+
 it("holds authority at source while the Station route is unverified", async () => {
 	const { control, authority, gate, run, source } = await setup(true);
 	expect((await gate(sourceCampId)).effect).toBe("allow");
@@ -515,6 +563,14 @@ it("keeps the source copy when Station readback is lost during soak", async () =
 	});
 });
 
+it("cannot read a contract before the target copy was approved", async () => {
+	const { contractState, gate } = await setup();
+	await expect(contractState()).rejects.toThrow(/active migration/u);
+	expect((await gate(sourceCampId)).effect).toBe("allow");
+	expect((await gate(campId)).effect).toBe("allow");
+	expect(await contractState()).toBe("in-progress");
+});
+
 it.each(["finalize", "rollback"] as const)(
 	"expands once and requires live authority, convergence and an explicit soak decision to %s",
 	async (decision) => {
@@ -526,6 +582,7 @@ it.each(["finalize", "rollback"] as const)(
 			acquire,
 			gate,
 			run,
+			contractState,
 			status,
 			rollback,
 			authorize,
@@ -549,22 +606,31 @@ it.each(["finalize", "rollback"] as const)(
 		});
 		expect((await run("contract")).ok).toBe(false);
 		control.active = true;
+		expect(await contractState()).toBe("not-contracted");
 		expect(await status(false)).toBe("pending");
 		expect(await status(true)).toBe("breach");
 		expect((await rollback()).effect).toBe("allow");
 		await authorize();
 		expect((await rollback()).effect).toBe("deny");
+		await expect(contractState()).rejects.toThrow();
 		await authorize(buildId);
+		await expect(contractState({ ...ctx, tenant: "other" })).rejects.toThrow(
+			/active migration/u,
+		);
 		expect(await run("contract")).toMatchObject({
 			ok: false,
 			reasons: [{ code: TRAILS_REASON.held }],
 		});
 		expect(await authority()).toEqual(south.address);
+		expect(await contractState()).toBe("in-progress");
 		expect(await status(false)).toBe("pending");
 		expect((await rollback()).effect).toBe("deny");
 		expect((await rollback(sourceCampId)).effect).toBe("deny");
 		control.decision = decision;
 		expect((await run("contract")).ok).toBe(decision === "finalize");
+		expect(await contractState()).toBe(
+			decision === "finalize" ? "contracted" : "not-contracted",
+		);
 		expect(await status(decision === "finalize")).toBe(
 			decision === "finalize" ? "verified" : "breach",
 		);
