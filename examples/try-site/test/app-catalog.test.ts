@@ -58,6 +58,7 @@ describe("app catalog", () => {
 			"packing-assistant",
 			"seat-booking",
 			"camp-checklist",
+			"issue-tracker",
 		]);
 		expect(
 			apps[0]?.targets.filter(({ deploy }) => !deploy).map(({ id }) => id),
