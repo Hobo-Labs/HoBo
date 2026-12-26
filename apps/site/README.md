@@ -9,6 +9,9 @@ it is built for the current `gh-pages` head, so a stale live site cannot qualify
 a new release.
 Astro prerenders the documentation. The homepage adds the Ridgeline walk and a local routing simulation.
 Its tests import other workspace packages by name, never through `../` into their files.
+The site test workers enable WebAssembly JavaScript Promise Integration on
+Node 24 so the browser kernel tests can boot Linux. The flag applies only to
+Vitest workers on that Node release.
 
 Run `pnpm --dir apps/site typecheck` to refresh Astro declarations and check
 components with TypeScript 7.1 through the workspace tsrs CLI. The command

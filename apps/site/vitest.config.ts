@@ -4,6 +4,9 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	test: {
 		isolate: false,
+		execArgv: process.versions.node.startsWith("24.")
+			? ["--experimental-wasm-jspi"]
+			: [],
 		setupFiles: [
 			repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 		],
