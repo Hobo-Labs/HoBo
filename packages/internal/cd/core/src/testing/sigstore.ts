@@ -93,6 +93,7 @@ export const RELEASE_WORKFLOW =
 
 export function actionsAttestStatement(
 	subjects: readonly Readonly<{ name: string; sha256: string }>[],
+	builderId = GITHUB_BUILDER,
 ): Buffer {
 	return Buffer.from(
 		JSON.stringify({
@@ -128,7 +129,7 @@ export function actionsAttestStatement(
 					],
 				},
 				runDetails: {
-					builder: { id: GITHUB_BUILDER },
+					builder: { id: builderId },
 					metadata: {
 						invocationId:
 							"https://github.com/acme/api/actions/runs/14000000001/attempts/1",
