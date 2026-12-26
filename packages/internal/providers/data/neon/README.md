@@ -1,32 +1,24 @@
 # @hobo/data-neon
 
 Neon PostgreSQL as HoBo products: an account-owned project and an anonymous
-claimable database. Both expose the `data.postgres/v1` capability. New claimable
-databases are refused because Neon is retiring the service behind them.
+claimable database. Both expose the `data.postgres/v1` capability.
 
-## Neon is retiring neon.new
+## Claimable databases
 
-<https://neon.new/> says "We are sunsetting neon.new in favor of Claimable
-Neon." The page gives no end date. `neon.claimable-postgres/v1` therefore creates
-no new databases:
+`neon.claimable-postgres/v1` uses
+[Claimable Neon](https://neon.com/docs/reference/claimable-neon) at
+`https://claimable.neon.tech/v1`. It needs no Neon account:
 
-- `createNeonClaimableDatabaseDriver().provision()` and the
-  `createNeonClaimableResolver()` reconcile throw `PRODUCT_RETIRING` before any
-  request, journal claim or custody write. The message says "Neon is retiring
-  neon.new" and names `neon.managed-postgres/v1` as the alternative.
-- `NEON_CLAIMABLE_POSTGRES_CANDIDATE` has no registered driver, so selection
-  rejects it with `NO_REGISTERED_DRIVER`.
-- Databases created earlier keep working. `provision()` adopts a database the
-  idempotency store recorded, and `observe()`, `verifyOwnership()`,
-  `verifyClaim()`, `attestRotation()`, the resolver's `read`, and the `pg_dump`
-  export are unchanged.
-- The refusal also covers a create whose outcome was never recorded. Its journal
-  entry stays as it was, so check it before you treat the database as absent.
+1. `POST /agent/identity` registers an anonymous identity and creates a project.
+   The `ref` you pass becomes the project's `source`.
+2. `POST /oauth2/token` exchanges the identity assertion for an access token.
+3. `GET /projects/{id}/credentials` returns the connection string and the expiry.
 
-Claimable Neon is a different API with a separate host, identity tokens and
-claim flow ([reference](https://neon.com/docs/reference/claimable-neon)). This
-package does not support it. The low-level `createNeonClient().createDatabase()`
-call is not blocked: `hobo cd up` still uses it for its journal databases.
+Neon deletes an unclaimed project at the expiry it reports, 72 hours after
+creation today. To keep the project, claim it before then.
+
+This package has run only against offline fakes. No test or development run has
+created a Claimable Neon project.
 
 ## Account-owned projects
 
@@ -91,13 +83,14 @@ alone does not provide high availability.
 | Product / definition id | `neon.claimable-postgres/v1` |
 | Capability profile | `data.postgres/v1` (**native**) — therefore `data.relational/v1` by refinement |
 | Runtime models | `wasm`, `oci`, `vm_iaas`, `paas`, `serverless_faas` |
-| Bootstrap | public anonymous, claimable. New databases are refused with `PRODUCT_RETIRING` |
-| Claim boundary | **resource** (one database / Neon project), never the account |
+| Bootstrap | public anonymous, claimable |
+| Claim boundary | **resource** (one Neon project), never the account |
 | Claim atomicity | `single-resource` |
 | Binding profiles produced | `binding.postgresql/v1`, `binding.neon-serverless/v1` |
-| Migration profiles | `migration.postgres.pg-dump/v1`, `migration.postgres.logical-copy/v1` |
+| Migration profiles | `migration.postgres.pg-dump/v1` |
 | Expiry | **provider-reported** `expires_at`; this package never computes a local 72-hour timer |
-| Sponsor exposure | 0 — the resource lives on Neon's own free allowance |
+| Limits | 100 MB storage and 1 GB transfer, Postgres 18, `aws-us-east-2` |
+| Sponsor exposure | 0. There is no account to bill |
 
 A relational-only product (Cloudflare D1) satisfies `data.relational/v1` and
 **never** `data.postgres/v1`; `test/selection.test.ts` pins that asymmetry with
@@ -105,98 +98,79 @@ the real `selectCapabilityImplementation`.
 
 ## Verified against official documentation
 
-Everything below was read on the date shown. Nothing in this package was
-inferred from a blog aggregator or a model's memory. The reference has since been
-replaced; see [What Neon documents now](#what-neon-documents-now).
-
-| Source | Checked | What it confirmed |
+| Source | Checked | What it says |
 |---|---|---|
-| <https://neon.com/docs/reference/claimable-postgres> | 2026-08-08 | `POST https://neon.new/api/v1/database` with `{ref, enable_logical_replication?}` and **no authentication**; `GET /api/v1/database/:id`; response fields `id` (UUID v7), `status` ∈ `UNCLAIMED\|CLAIMING\|CLAIMED`, `neon_project_id`, `connection_string` (**null after claim**), `claim_url`, `expires_at`, `created_at`, `updated_at`; documented errors 400 `Missing referrer`, 400 `Database not found`, 500 `Failed to create the database.`; unclaimed limits 100 MB storage / 1 GB transfer / no branches / 72 h; databases run **Postgres 17 on AWS us-east-2**; the direct endpoint is the pooled hostname with `-pooler` removed |
-| <https://neon.com/blog/neon-launchpad> | 2026-08-08 | Claiming is instant and zero-downtime, **"your connection strings will continue to work"**, and password rotation is an explicitly post-claim owner action |
-| <https://neon.new/> | 2026-08-08 | The same unauthenticated create call and response fields on the product page |
+| <https://neon.com/docs/reference/claimable-neon> | 2026-12-26 | The registration, token, credentials and claim calls; the claim states `pending`, `accepted` and `reconciled`; the error codes; Postgres 18, 72 hours, 100 MB storage and 1 GB transfer |
+| <https://neon.com/auth.md> | 2026-12-26 | The same calls for an agent without an account; the default region `aws-us-east-2`; the old connection string stops working when a claim starts |
 
-The documented path this package uses — `POST https://neon.new/api/v1/database`
-— was **verified, not assumed**, on that date.
+`scripts/ci/data-models/provider_evidence.cue` records quotes from both pages,
+including every endpoint this driver calls. The scheduled provider-evidence
+check fails when a page drops one of them.
 
-### What Neon documents now
-
-An agent compared the three pages with this package on 2026-12-26. That
-comparison moves no date. It found that Neon is replacing the service this
-package drives:
-
-| Page | On 2026-08-08 | On 2026-12-26 |
-|---|---|---|
-| `claimable-postgres` reference | The table above | Redirects to [Claimable Neon](https://neon.com/docs/reference/claimable-neon), which documents another API at `https://claimable.neon.tech/v1` with an identity assertion, a token exchange and a 15-minute claim code |
-| Postgres version and region | 17 on AWS us-east-2 | Postgres 18; `aws-us-east-2` unless the caller picks another region |
-| Credentials after a claim | "your connection strings will continue to work" | Claiming revokes the project key and the database password; fetch a new connection string |
-| <https://neon.new/> | The product page | Still shows `POST /api/v1/database`, under the notice "We are sunsetting neon.new in favor of Claimable Neon" |
-
-No current page states the version, the region or the storage and transfer limits
-that the driver records for `neon.new`, so the evidence keeps the date it was last
-supported. It expired on 2026-11-06, and selection refuses
-`neon.claimable-postgres/v1` with `EVIDENCE_STALE`. Moving the date cannot fix
-that: the driver has to be ported to the Claimable Neon API first.
-
-### Not verified, and treated as unknown
+### Not documented, and treated as unknown
 
 Unknown is modelled as *absent*, because an absent structured capability fails
 a `required` feature gate while an optimistic one passes it.
 
-- **`extensions`** and **`maxConnections`** are not documented for the unclaimed
-  tier, so neither appears in `structuredCapabilities`. `pgvector` in particular
-  is **not** claimed.
-- **`preparedStatements: true`** is asserted for the *direct* endpoint (plain
-  PostgreSQL 17). Behaviour through the `-pooler` endpoint under transaction
-  pooling is not documented and is not separately claimed.
-- **Conformance is fixture-based.** `NEON_CONFORMANCE_REF` points at an offline
-  suite driven by the sanitized fixtures in `test/fixtures/`. No live
-  provisioning has been executed from this repository.
-- **The default candidate ships `evidenceSignatureValid: true`.** The catalog
-  owner is expected to re-sign; pass `createNeonClaimablePostgresCandidate({
-  evidenceSignatureValid: false })` until then.
+- **`extensions`**, **`maxConnections`** and logical replication are not
+  documented for an unclaimed project, so this package claims none of them.
+- **`preparedStatements: true`** covers the *direct* endpoint. Neon does not
+  document prepared statements through the `-pooler` endpoint here.
+- **The endpoint host after a claim** is not documented, so
+  `continuity.endpoint` is `changed`.
+- **Price.** The pages state limits but no price. An unclaimed project has no
+  account to bill, so HoBo records a marginal price of 0.
 
-## Why a claim is not "done" when Neon says `CLAIMED`
+## Claims
 
-Neon documents that connection strings keep working across a claim. So at the
-moment `status` flips to `CLAIMED`, the party that *created* the database still
-holds a live credential. Reporting that as a completed claim would be a lie of
-exactly the sort that ends up in a compliance answer.
+A claim moves the whole project to a Neon organization the owner chooses.
+`driver.issueClaimLink(record)` returns a link that works for 15 minutes. Each
+call cancels the previous unused link. HoBo returns the link and stores it
+nowhere.
 
-The claim plan therefore carries two **blocking** actions:
+When the owner continues to Neon, Neon revokes the project key, the access
+tokens and the database password. **The connection string HoBo holds stops
+working.** Get the new one from the Neon organization that owns the project, and
+save it in place of the old one.
 
-1. `neon.claim.transfer-to-account` — the browser ceremony at `claim_url`.
-2. `neon.claim.rotate-owner-credentials` — the owner rotates the role password.
+| Neon reports | Claim state | `verifyClaim().complete` |
+|---|---|---|
+| no transfer started | `unclaimed`, or `expired` after the expiry | `false` |
+| `pending` or `accepted` | `claiming` | `false` |
+| `reconciled` | `complete` | `true` |
 
-`verifyClaim()` returns `complete: false` while either is outstanding, and the
-state `claimed-pending-rotation` exists specifically to name that gap.
-`attestRotation()` is the only way to reach `complete`, and it refuses to run
-before the provider reports `CLAIMED`.
+After `reconciled`, Neon refuses the saved identity. A later read then fails
+with `CLAIM_NOT_VERIFIED` and says where to get the new connection string.
 
-Selection metadata matches: `creatorAuthorityAfterClaim: "rotatable"`,
-`continuity.credentials: "retained"`, `claimActionCount: 2`.
+The plan has one blocking action, `neon.claim.transfer-to-account`, and one that
+does not block, `neon.claim.save-new-connection-string`. Selection metadata
+matches: `creatorAuthorityAfterClaim: "absent"`,
+`continuity.credentials: "rotated"`, `claimActionCount: 2`.
 
 ## Safety properties
 
 - **No global `fetch`.** Every HTTP call goes through the injected
   `NeonTransport`. `createFetchTransport({ fetchImpl })` takes fetch as a
-  required argument; `createGuardedTransport` enforces HTTPS, the `neon.new`
-  host allowlist, the `/api/v1/` path prefix, no userinfo, no non-443 port, a
+  required argument; `createGuardedTransport` enforces HTTPS, the
+  `claimable.neon.tech` host allowlist, the `/v1/` path prefix, no userinfo, no non-443 port, a
   bounded body (64 KiB default), a bounded timeout (15 s default), and **refuses
   to follow redirects** rather than chasing a `Location` to another origin.
-- **Public serialization requires private custody.** A returned
-  `connection_string` is deposited through `SecretCustodyPort`. Native SDK
-  records remain privileged: the anonymous database ID, claim URL, and endpoint
-  metadata can grant access or identify a capability. The async
+- **Public serialization requires private custody.** The
+  connection string and the identity assertion are deposited through
+  `SecretCustodyPort`. The identity assertion controls the project until someone
+  claims it. Native SDK records remain privileged: the project ID and endpoint
+  metadata can identify a capability. The async
   `toProvisionReceipt` and `toProviderFacts` require custody, a private host HMAC
-  key deriver, and a tenant/account/deployment scope. Their v2 projections carry
+  key deriver, and a tenant/account/deployment scope. Their v3 projections carry
   opaque identities and custody locators; they refuse missing custody, invalid
   locators, native capability material, and credential-shaped output. Keep the
   native client idempotency journal inside the private custody boundary.
 - **Idempotency and adoption.** A create is attempted at most once per
-  idempotency key. A repeat call with a recorded database id **observes**; a
+  idempotency key. The identity is saved before the first read, so a failed read
+  never loses the project. A repeat call with a saved identity **observes**; a
   repeat call after an unresolved attempt raises `PROVIDER_OPERATION_AMBIGUOUS`
-  and issues no `POST`. There is no account to find an orphaned anonymous
-  database in, so duplicating one is worse than failing.
+  and creates nothing. There is no account to find an orphaned anonymous
+  project in, so duplicating one is worse than failing.
 - **Ownership is not self-asserted.** `verifyOwnership()` returns
   `verified: false` when the only evidence is the provider's own control plane.
   Supply an `OwnershipProbePort` for an independent data-plane check.
@@ -205,11 +179,8 @@ Selection metadata matches: `creatorAuthorityAfterClaim: "rotatable"`,
   environment variables and SQL travels on stdin. A database named
   `neondb"; rm -rf / #$(id)` lands as exactly one `--dbname=…` element, which
   `test/migration.test.ts` asserts.
-- **`migration.postgres.logical-copy/v1` fails closed** unless the database was
-  created with `enable_logical_replication: true` — Neon cannot enable it after
-  the fact. The DSN-bearing `CREATE SUBSCRIPTION` statement is deliberately not
-  assembled by `buildLogicalCopyPlan`; the caller composes it inside the
-  resolved-secret scope.
+- **HoBo does not delete.** Neon documents `DELETE /projects/{id}`, but this
+  package does not call it. An unclaimed project expires by itself.
 
 ## Parse, don't validate
 
@@ -217,11 +188,12 @@ Nothing in this package re-checks a value it already accepted. Untrusted input
 crosses one parser and comes out as a **derived domain type** that cannot hold
 the bad case:
 
-- `parseNeonDatabaseResponse` turns the raw JSON body into `NeonDatabaseResponse`
-  — a UUID-shaped id, one of the three documented statuses, and a
-  provider-reported `expires_at` instant. A body that is merely *close* is a
-  `PROVIDER_CONTRACT_CHANGED`, not a partially-trusted object. It reads each
-  response field, like the managed quota fields, as an own property only.
+- `parseNeonRegistration`, `parseNeonAccessToken`, `parseNeonCredentials`,
+  `parseNeonClaimProgress` and `parseNeonClaimCode` each read one response. A
+  body that is merely *close* is a `PROVIDER_CONTRACT_CHANGED`, not a
+  partially-trusted object. They read each field as an own property only.
+- `parseNeonIdentity` restores the identity that custody holds. It refuses a
+  damaged one before any request.
 - `parsePostgresConnectionUri` is the only thing that ever looks at a connection
   string. It yields a host, port, database name, and a plaintext secret that is
   handed to custody inside the same function scope; downstream code receives a
@@ -230,10 +202,8 @@ the bad case:
 - `endpointsFor` / `toDirectHost` produce `NeonEndpoints`, whose hosts are bare
   hostnames by construction, so no later code path has to remember to strip a
   scheme or userinfo.
-- Claim state is a union (`unclaimed | claiming | claimed-pending-rotation |
-  complete | expired`), not a boolean plus a comment, so
-  "provider said CLAIMED but nobody rotated" is representable and
-  `complete` is not.
+- Claim state is a union (`unclaimed | claiming | complete | expired`), not a
+  boolean plus a comment.
 
 `data-models/provider_neon.proto` is the wire view of these shapes, and it is
 compiled: `pnpm run codegen` generates `src/_generated/provider_neon_pb.ts`, and
@@ -244,7 +214,7 @@ vocabulary, the literal claim boundary, optional locators that stay absent
 instead of becoming `""`, epoch milliseconds as a JSON-safe `number` — and
 inherits the rest, so renaming a proto field is a compile error here rather than
 silent drift. `data-models/provider_neon.cue` carries the invariants the parsers
-enforce (UUID form, `neon.new` claim host, expiry after creation, at least two
+enforce (project id form, a connection string only while unclaimed, at least two
 claim actions, locator-shaped secret refs).
 The public schema test vets real records with the pinned cue v0.18.0 that
 `cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then the `.tools`
@@ -266,11 +236,11 @@ The flow for one claimable database:
 1. A **command** from the claim family — `ReserveGuestLease`,
    `RecordProvisionedSubject`, `ObserveClaimItem`, `VerifyOwnership`,
    `RotateCapabilityBinding`, `ExpireGuestLease` — is what a caller issues.
-   `driver.provision()`, `observe()`, `verifyOwnership()`, and
-   `attestRotation()` are the effectful halves those commands invoke here.
+   `driver.provision()`, `observe()`, and `verifyOwnership()`
+   are the effectful halves those commands invoke here.
 2. `await toProviderFacts(record, publicSerialization)` returns this package's observations
    (`provider.neon.database.provisioned` / `.adopted` / `.observed`,
-   `provider.neon.claim.pending-rotation` / `.completed`,
+   `provider.neon.claim.completed`,
    `provider.neon.lease.expired`). They are locator-only facts, not durable
    events: the claim coordinator **actor** (`reduce` in `@hobo/claims`) is what
    turns them into the **events** `GuestLeaseReserved`,
@@ -288,17 +258,13 @@ The flow for one claimable database:
    and it is the **read store** `hobo claim status` renders. Nothing in it is a
    Neon credential; it holds refs, hostnames, states, and instants.
 
-The two blocking claim actions this package emits are what keep step 5 honest:
-a bundle that reports complete while `neon.claim.rotate-owner-credentials` is
-outstanding would be a false read model, so the projection cannot get there.
-
 ## Error codes
 
 `NeonProviderError.code` is one of `PROVIDER_RATE_LIMITED`,
 `PROVIDER_AUTH_FAILED`, `PROVIDER_CONTRACT_CHANGED`,
-`PROVIDER_OPERATION_AMBIGUOUS`, `PROVISIONING_CONFLICT`, `PRODUCT_RETIRING`,
+`PROVIDER_OPERATION_AMBIGUOUS`, `PROVISIONING_CONFLICT`,
 `LEASE_EXPIRED`,
-`CLAIM_EXPIRED`, `CLAIM_NOT_VERIFIED`, `BINDING_ROTATION_REQUIRED`,
+`CLAIM_EXPIRED`, `CLAIM_NOT_VERIFIED`,
 `MIGRATION_FAILED`, `SECRET_CUSTODY_UNAVAILABLE`. Messages are redacted at
 construction.
 
@@ -321,15 +287,17 @@ const client = createNeonClient({
 
 const driver = createNeonClaimableDatabaseDriver({ client, custody, clock: () => Date.now() });
 
-const record = await driver.observe({
-  databaseId,
+const record = await driver.provision({
+  ref: "my-app",
+  idempotencyKey: "my-app:database:0001",
   resourceRef: "hobo://yard/demo/data/main",
 });
 
 console.log(await toProvisionReceipt(record, publicSerialization));
 ```
 
-`databaseId` is the private id of a database created earlier.
+`provision()` creates a real project. Use a durable idempotency store outside
+tests.
 
 The host supplies `publicSerialization = { custody, deriveOperationKey, scope }`.
 Create `deriveOperationKey` with `createClaimableOperationKeyDeriver` from
@@ -338,7 +306,7 @@ bytes. Retain that key version and the same scope across restart; use a new
 `scope.scopeId` for each deployment incarnation. Do not derive the key from a
 public name or anonymous credential placeholder. Public `resourceRef` values
 are scope-bound hashes, and `opaquePhysicalId` also depends on the private key.
-The native database/project IDs, claim URL, endpoints, and optional binding are
+The native identity, project ID, endpoints, and optional binding are
 available only by resolving their custody references in an authorized host.
 The serializer has no public deterministic fallback.
 
@@ -347,16 +315,16 @@ The serializer has no public deterministic fallback.
 Fully offline; every fixture uses obviously fake values
 (`ep-fake-000000…aws.neon.tech`, password `REDACTED`).
 
-The claimable-database tests answer every `neon.new` request from
+The claimable-database tests answer every `claimable.neon.tech` request from
 `contracts/provider-neon-boundary.pact.json` through `@hobo/testing-core`
-`pactBackedTransport` (`neonApi` in `test/harness.ts`). A `PactLifecycle`
-picks which recorded interaction answers a read (unclaimed, claiming,
-claimed) or a client create (created, ambiguous 500). Timeouts, dropped connections,
-429s and 5xx reads come from `chaosTransport` faults over the same pact, and
-each test fails if a request matched no interaction or broke its recorded
-path, headers or body. Only hostile bodies (a foreign database id, a moved
-project, an unknown status) and transport-guard cases (redirects, oversized
-bodies) use the hand-written stub.
+`pactBackedTransport` (`neonApi` in `test/harness.ts`). The pact is written by
+hand from Neon's documentation, not captured from or verified by Neon. A
+`PactLifecycle` picks which recorded interaction answers each call: unclaimed,
+pending, accepted, reconciled, a refused identity, or an ambiguous create.
+Timeouts, dropped connections, 429s and 5xx reads come from `chaosTransport`
+faults over the same pact, and each test fails if a request matched no
+interaction or broke its recorded path, headers or body. Only hostile bodies and
+transport-guard cases (redirects, oversized bodies) use the hand-written stub.
 
 The managed Postgres tests (`test/managed-postgres.test.ts`) answer every
 `console.neon.tech/api/v2` request from
@@ -392,9 +360,9 @@ protobuf + CUE boundary shapes in `data-models/`, and the credential scan in
 
 ## Hosting budget execution
 
-The anonymous create API provides no server-side idempotency key. A production
+Claimable Neon documents no server-side idempotency key. A production
 `IdempotencyStore` must implement atomic `claim(record)` and persist the claim before
-network I/O. Concurrent losers observe or refuse; they do not issue a second POST.
+network I/O. Concurrent losers observe or refuse; they do not create a second project.
 The included in-memory store provides local CAS for tests and single-process use.
 A seed with two records for one key throws `DuplicateKeyConflict` (`@hobo/core`)
 instead of keeping the last.
@@ -410,10 +378,10 @@ shared resolver protocol. Supply a durable CAS resource repository and mutation
 journal, tenant/account/deployment-incarnation scope, clock, and secret custody.
 The provider idempotency key derives from that entire scope and the logical
 resource; a reused author key cannot adopt another deployment's database.
-A reconcile without a repository record throws `PRODUCT_RETIRING`. Reads use the actual provider GET
-and pin the original physical id and endpoint. Claim URLs and serialized
-capability bindings enter custody; persisted outcomes contain locators only.
-The anonymous surface has no verified delete operation. Its native expiry is
+Reads use the actual provider GET
+and pin the original physical id and endpoint. The project identity and
+serialized capability bindings enter custody; persisted outcomes contain
+locators only. The resolver offers no verified delete. Its native expiry is
 recorded, while retirement and final usage remain separate observed conditions.
 
 ## Alchemy stacks

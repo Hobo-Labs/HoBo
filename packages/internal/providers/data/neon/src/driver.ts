@@ -1,24 +1,21 @@
-/**
- * The effectful driver for `neon.claimable-postgres/v1`.
- *
- * Three things this file is careful about:
- *
- * 1. The credential never leaves. `provision` returns a record whose only
- *    credential-shaped fields are SecretRefs; the plaintext exists inside one
- *    function scope and is handed straight to custody.
- * 2. Expiry is whatever the provider said. There is no 72-hour timer here.
- * 3. A claim is not complete when the provider says `CLAIMED`. The creating
- *    party's connection string keeps working across a Neon claim, so the claim
- *    stays open on a blocking owner rotation ceremony until someone attests
- *    that it happened.
- */
-import type { CapabilityBinding, SecretRef } from "@hobo/manifest-bindings";
+import {
+	type CapabilityBinding,
+	type SecretRef,
+	SecretValue,
+} from "@hobo/manifest-bindings";
 
 import type {
 	NeonClaimAction as NeonClaimActionWire,
 	NeonClaimPlan as NeonClaimPlanWire,
 } from "./_generated/provider_neon_pb.js";
-import type { NeonDatabaseResponse, NeonDatabaseStatus } from "./api.js";
+import {
+	type NeonClaimCode,
+	type NeonDatabaseObservation,
+	type NeonProjectIdentity,
+	type NeonProjectStatus,
+	parseNeonIdentity,
+	serializeNeonIdentity,
+} from "./api.js";
 import {
 	buildNeonCapabilityBinding,
 	endpointsFor,
@@ -31,38 +28,29 @@ import {
 	toDirectHost,
 } from "./connection-string.js";
 import { depositSecret, type SecretCustodyPort } from "./custody.js";
-import { NeonProviderError, neonProductRetiring } from "./errors.js";
+import { NeonProviderError } from "./errors.js";
+import { NEON_EVIDENCE_CHECKED_AT } from "./evidence.js";
 import type { DomainView } from "./wire.js";
 
 export const NEON_DEFINITION_ID = "neon.claimable-postgres/v1";
 export const NEON_PROVIDER_ID = "neon";
 
-/** Documented unclaimed-tier limits. https://neon.com/docs/reference/claimable-postgres */
 export const NEON_UNCLAIMED_LIMITS = {
 	maxStorageBytes: 100 * 1024 * 1024,
 	maxTransferBytes: 1024 * 1024 * 1024,
-	branches: false,
 	region: "aws-us-east-2",
-	postgresMajorVersion: 17,
+	postgresMajorVersion: 18,
 } as const;
 
-export type NeonClaimState =
-	| "unclaimed"
-	| "claiming"
-	| "claimed-pending-rotation"
-	| "complete"
-	| "expired";
+export type NeonClaimState = "unclaimed" | "claiming" | "complete" | "expired";
 
 export type NeonClaimActionKind = "human-ceremony" | "owner-api";
 
-// domain-view: `kind` is the two-member ceremony union the wire form can only
-// carry as a string, and an absent `url` stays absent rather than becoming the
-// empty string proto3 would otherwise allow.
+// domain-view:
 export type NeonClaimAction = DomainView<
 	NeonClaimActionWire,
 	{
 		kind: NeonClaimActionKind;
-		url?: string;
 	}
 >;
 
@@ -74,11 +62,6 @@ export type NeonClaimPlan = DomainView<
 	NeonClaimPlanWire,
 	{
 		strategy: "resource-claim";
-		/**
-		 * The claim transfers one database/project into an existing or new
-		 * Neon account. It never transfers the account itself, so this is a
-		 * resource boundary, not an account boundary.
-		 */
 		boundary: "resource";
 		resourceKind: "neon-project-database";
 		atomicity: "single-resource";
@@ -88,13 +71,13 @@ export type NeonClaimPlan = DomainView<
 >;
 
 export type NeonClaimableDatabase = {
-	readonly schemaVersion: "hobo.provider-neon.claimable-database/v1";
+	readonly schemaVersion: "hobo.provider-neon.claimable-database/v2";
 	readonly definitionId: typeof NEON_DEFINITION_ID;
 	readonly providerId: typeof NEON_PROVIDER_ID;
 	readonly resourceRef: string;
-	readonly databaseId: string;
-	readonly neonProjectId: string;
-	readonly providerStatus: NeonDatabaseStatus;
+	readonly projectId: string;
+	readonly identity: SecretValue;
+	readonly providerStatus: NeonProjectStatus;
 	readonly databaseName: string;
 	readonly endpoints: NeonEndpoints;
 	readonly credentialRef?: SecretRef;
@@ -104,12 +87,9 @@ export type NeonClaimableDatabase = {
 	readonly expiresAtIso: string;
 	/** Always `provider-reported`; recorded so a receipt can prove it. */
 	readonly expirySource: "provider-reported";
-	readonly createdAtMs: number;
-	readonly updatedAtMs: number;
 	readonly observedAtMs: number;
 	readonly claim: NeonClaimPlan;
 	readonly limits: typeof NEON_UNCLAIMED_LIMITS;
-	readonly logicalReplicationEnabled: boolean;
 	/** True when this record came from adopting an earlier ambiguous attempt. */
 	readonly adopted: boolean;
 };
@@ -147,14 +127,6 @@ export type OwnershipVerification = {
 	readonly reasons: readonly string[];
 };
 
-export type RotationAttestation = {
-	readonly rotatedAtMs: number;
-	/** Who performed the rotation in the owner's Neon account. */
-	readonly attestedBy: string;
-	/** Locator for the rotation evidence. Never the new credential. */
-	readonly evidenceRef: string;
-};
-
 export type ClaimVerification = {
 	readonly state: NeonClaimState;
 	readonly complete: boolean;
@@ -177,53 +149,51 @@ export type ProvisionInput = CreateDatabaseInput & {
 };
 
 export type ObserveInput = {
-	readonly databaseId: string;
+	readonly identity: NeonProjectIdentity;
 	readonly resourceRef: string;
 	/** Previous record, if any. Used for independent continuity checks. */
 	readonly previous?: NeonClaimableDatabase;
-	readonly rotation?: RotationAttestation;
 };
 
 const CLAIM_CEREMONY_ID = "neon.claim.transfer-to-account";
-const CLAIM_ROTATION_ID = "neon.claim.rotate-owner-credentials";
+const NEW_CONNECTION_STRING_ID = "neon.claim.save-new-connection-string";
 
-function claimActions(
-	claimUrl: string,
-	status: NeonDatabaseStatus,
-	rotation: RotationAttestation | undefined,
-): readonly NeonClaimAction[] {
+function claimActions(status: NeonProjectStatus): readonly NeonClaimAction[] {
 	return [
 		{
 			id: CLAIM_CEREMONY_ID,
 			kind: "human-ceremony",
 			description:
-				"Open the claim URL, sign in to Neon, choose an organization, and complete the transfer.",
+				"Ask for a claim link, open it within 15 minutes, sign in to Neon, choose an organization and accept the transfer.",
 			blocking: true,
-			completed: status === "CLAIMED",
-			url: claimUrl,
+			completed: status === "reconciled",
 		},
 		{
-			id: CLAIM_ROTATION_ID,
+			id: NEW_CONNECTION_STRING_ID,
 			kind: "owner-api",
 			description:
-				"Rotate the database role password in the owning Neon account. The pre-claim connection string keeps working until this happens, so the creating party still holds a live credential.",
-			blocking: true,
-			completed: rotation !== undefined,
+				"Get the project's new connection string from the Neon organization that owns it. Neon revokes the old one when the transfer starts.",
+			blocking: false,
+			completed: false,
 		},
 	];
 }
 
 function claimStateFor(
-	status: NeonDatabaseStatus,
+	status: NeonProjectStatus,
 	expiresAtMs: number,
 	nowMs: number,
-	rotation: RotationAttestation | undefined,
 ): NeonClaimState {
-	if (status === "CLAIMED") {
-		return rotation === undefined ? "claimed-pending-rotation" : "complete";
+	switch (status) {
+		case "reconciled":
+			return "complete";
+		case "accepted":
+			return "claiming";
+		case "pending":
+			return expiresAtMs <= nowMs ? "expired" : "claiming";
+		case "unclaimed":
+			return expiresAtMs <= nowMs ? "expired" : "unclaimed";
 	}
-	if (expiresAtMs <= nowMs) return "expired";
-	return status === "CLAIMING" ? "claiming" : "unclaimed";
 }
 
 export type NeonClaimableDatabaseDriver = {
@@ -235,10 +205,7 @@ export type NeonClaimableDatabaseDriver = {
 		record: NeonClaimableDatabase,
 	): Promise<OwnershipVerification>;
 	verifyClaim(record: NeonClaimableDatabase): ClaimVerification;
-	attestRotation(
-		record: NeonClaimableDatabase,
-		attestation: RotationAttestation,
-	): NeonClaimableDatabase;
+	issueClaimLink(record: NeonClaimableDatabase): Promise<NeonClaimCode>;
 	assertLeaseLive(record: NeonClaimableDatabase): void;
 };
 
@@ -247,14 +214,14 @@ export function createNeonClaimableDatabaseDriver(
 ): NeonClaimableDatabaseDriver {
 	const producerEvidenceRef =
 		options.producerEvidenceRef ??
-		"hobo.evidence/provider-neon/claimable-postgres@2026-08-08";
+		`hobo.evidence/provider-neon/claimable-neon@${NEON_EVIDENCE_CHECKED_AT}`;
 
 	/**
 	 * The only place a plaintext connection string exists. It is deposited
 	 * before the function returns and is never assigned to the record.
 	 */
 	async function captureCredentials(
-		response: NeonDatabaseResponse,
+		response: NeonDatabaseObservation,
 		resourceRef: string,
 	): Promise<{
 		readonly endpoints: NeonEndpoints;
@@ -264,8 +231,6 @@ export function createNeonClaimableDatabaseDriver(
 		readonly binding?: CapabilityBinding;
 	}> {
 		if (response.connectionString === null) {
-			// Documented: `connection_string` is null once claimed. There is
-			// nothing to deposit and nothing to bind.
 			return {
 				endpoints: {
 					pooled: { host: "unknown.invalid", tls: true },
@@ -329,16 +294,25 @@ export function createNeonClaimableDatabaseDriver(
 	}
 
 	async function toRecord(
-		response: NeonDatabaseResponse,
+		response: NeonDatabaseObservation,
 		input: {
+			readonly identity: NeonProjectIdentity;
 			readonly resourceRef: string;
 			readonly adopted: boolean;
-			readonly logicalReplicationEnabled: boolean;
-			readonly rotation?: RotationAttestation;
 			readonly previous?: NeonClaimableDatabase;
 		},
 	): Promise<NeonClaimableDatabase> {
 		const nowMs = options.clock();
+		const serializedIdentity = serializeNeonIdentity(input.identity);
+		const identityRef = await depositSecret(
+			options.custody,
+			serializedIdentity,
+			{
+				providerId: NEON_PROVIDER_ID,
+				resourceRef: input.resourceRef,
+				purpose: "identity-assertion",
+			},
+		);
 		const captured =
 			input.previous !== undefined && response.connectionString === null
 				? {
@@ -357,12 +331,12 @@ export function createNeonClaimableDatabaseDriver(
 				: await captureCredentials(response, input.resourceRef);
 
 		return {
-			schemaVersion: "hobo.provider-neon.claimable-database/v1",
+			schemaVersion: "hobo.provider-neon.claimable-database/v2",
 			definitionId: NEON_DEFINITION_ID,
 			providerId: NEON_PROVIDER_ID,
 			resourceRef: input.resourceRef,
-			databaseId: response.databaseId,
-			neonProjectId: response.neonProjectId,
+			projectId: response.projectId,
+			identity: new SecretValue(identityRef, serializedIdentity),
 			providerStatus: response.status,
 			databaseName: captured.databaseName,
 			endpoints: captured.endpoints,
@@ -378,29 +352,16 @@ export function createNeonClaimableDatabaseDriver(
 			expiresAtMs: response.expiresAtMs,
 			expiresAtIso: response.expiresAtIso,
 			expirySource: "provider-reported",
-			createdAtMs: response.createdAtMs,
-			updatedAtMs: response.updatedAtMs,
 			observedAtMs: nowMs,
 			claim: {
 				strategy: "resource-claim",
 				boundary: "resource",
 				resourceKind: "neon-project-database",
 				atomicity: "single-resource",
-				claimUrl: response.claimUrl,
-				state: claimStateFor(
-					response.status,
-					response.expiresAtMs,
-					nowMs,
-					input.rotation,
-				),
-				actions: claimActions(
-					response.claimUrl,
-					response.status,
-					input.rotation,
-				),
+				state: claimStateFor(response.status, response.expiresAtMs, nowMs),
+				actions: claimActions(response.status),
 			},
 			limits: NEON_UNCLAIMED_LIMITS,
-			logicalReplicationEnabled: input.logicalReplicationEnabled,
 			adopted: input.adopted,
 		};
 	}
@@ -410,51 +371,40 @@ export function createNeonClaimableDatabaseDriver(
 		providerId: NEON_PROVIDER_ID,
 
 		async provision(input) {
-			const outcome = await options.client.adoptDatabase({
+			const outcome = await options.client.createDatabase({
 				ref: input.ref,
 				idempotencyKey: input.idempotencyKey,
-				...(input.enableLogicalReplication !== undefined
-					? { enableLogicalReplication: input.enableLogicalReplication }
-					: undefined),
 			});
-			if (outcome === undefined) throw neonProductRetiring();
 			return toRecord(outcome.response, {
+				identity: outcome.identity,
 				resourceRef: input.resourceRef,
 				adopted: outcome.adopted,
-				logicalReplicationEnabled: input.enableLogicalReplication === true,
 			});
 		},
 
 		async observe(input) {
-			const response = await options.client.getDatabase(input.databaseId);
 			if (
 				input.previous !== undefined &&
-				input.previous.neonProjectId !== response.neonProjectId
-			) {
+				input.previous.projectId !== input.identity.projectId
+			)
 				throw new NeonProviderError(
 					"PROVISIONING_CONFLICT",
-					"the observed database now reports a different Neon project; this is not the resource that was provisioned",
-					{
-						detail: {
-							databaseId: input.databaseId,
-							expected: input.previous.neonProjectId,
-							observed: response.neonProjectId,
-						},
-					},
+					"the observed identity names a different Neon project; this is not the resource that was provisioned",
 				);
-			}
-			return toRecord(response, {
+			return toRecord(await options.client.getDatabase(input.identity), {
+				identity: input.identity,
 				resourceRef: input.resourceRef,
 				adopted: true,
-				logicalReplicationEnabled:
-					input.previous?.logicalReplicationEnabled ?? false,
-				...(input.rotation !== undefined
-					? { rotation: input.rotation }
-					: undefined),
 				...(input.previous !== undefined
 					? { previous: input.previous }
 					: undefined),
 			});
+		},
+
+		async issueClaimLink(record) {
+			return options.client.createClaimCode(
+				parseNeonIdentity(record.identity.expose()),
+			);
 		},
 
 		async verifyOwnership(record) {
@@ -462,9 +412,11 @@ export function createNeonClaimableDatabaseDriver(
 			const reasons: string[] = [];
 
 			// Signal 1: a fresh read, independent of the create response.
-			let reread: NeonDatabaseResponse | undefined;
+			let reread: NeonDatabaseObservation | undefined;
 			try {
-				reread = await options.client.getDatabase(record.databaseId);
+				reread = await options.client.getDatabase(
+					parseNeonIdentity(record.identity.expose()),
+				);
 			} catch (cause) {
 				signals.push({
 					id: "control-plane-reread",
@@ -480,14 +432,14 @@ export function createNeonClaimableDatabaseDriver(
 				);
 			}
 			if (reread !== undefined) {
-				const matches = reread.neonProjectId === record.neonProjectId;
+				const matches = reread.projectId === record.projectId;
 				signals.push({
 					id: "control-plane-reread",
 					independent: true,
 					passed: matches,
 					detail: matches
-						? "the provider re-reports the same project for this database id"
-						: "the provider reports a different project for this database id",
+						? "the provider re-reports the same project for this identity"
+						: "the provider reports a different project for this identity",
 				});
 				if (!matches)
 					reasons.push("project identity changed between observations");
@@ -566,8 +518,6 @@ export function createNeonClaimableDatabaseDriver(
 			}
 			return {
 				state: record.claim.state,
-				// `CLAIMED` at the provider is not `complete` here: rotation is
-				// what actually removes the creator's authority.
 				complete:
 					record.claim.state === "complete" && blockingActions.length === 0,
 				blockingActions,
@@ -575,46 +525,19 @@ export function createNeonClaimableDatabaseDriver(
 			};
 		},
 
-		attestRotation(record, attestation) {
-			if (record.providerStatus !== "CLAIMED") {
-				throw new NeonProviderError(
-					"CLAIM_NOT_VERIFIED",
-					"credential rotation can only be attested after the provider reports the database as CLAIMED",
-					{ detail: { providerStatus: record.providerStatus } },
-				);
-			}
-			if (
-				!Number.isFinite(attestation.rotatedAtMs) ||
-				attestation.rotatedAtMs <= 0
-			) {
-				throw new NeonProviderError(
-					"BINDING_ROTATION_REQUIRED",
-					"a rotation attestation needs a real rotation instant",
-				);
-			}
-			const actions = record.claim.actions.map((action) =>
-				action.id === CLAIM_ROTATION_ID
-					? { ...action, completed: true }
-					: action,
-			);
-			return {
-				...record,
-				claim: { ...record.claim, state: "complete", actions },
-			};
-		},
-
 		assertLeaseLive(record) {
 			const nowMs = options.clock();
-			if (record.providerStatus === "CLAIMED") return;
+			if (
+				record.providerStatus === "accepted" ||
+				record.providerStatus === "reconciled"
+			)
+				return;
 			if (record.expiresAtMs <= nowMs) {
 				throw new NeonProviderError(
 					record.claim.state === "claiming" ? "CLAIM_EXPIRED" : "LEASE_EXPIRED",
 					`the claimable database expired at ${record.expiresAtIso}`,
 					{
-						detail: {
-							databaseId: record.databaseId,
-							expiresAtMs: record.expiresAtMs,
-						},
+						detail: { expiresAtMs: record.expiresAtMs },
 					},
 				);
 			}

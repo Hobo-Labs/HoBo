@@ -1,5 +1,5 @@
-import { parseJsonObject } from "@hobo/core/json";
 import { afterEach, describe, expect, it } from "vitest";
+import { serializeNeonIdentity } from "../src/api.js";
 import {
 	createInMemoryIdempotencyStore,
 	createNeonClient,
@@ -14,12 +14,11 @@ import type { NeonTransport } from "../src/transport.js";
 import {
 	createStubCustody,
 	createStubTransport,
-	FIXTURE_DATABASE_ID,
+	FIXTURE_IDENTITY,
 	FIXTURE_NOW_MS,
 	fixedClock,
 	type NeonApiState,
 	neonApi,
-	recordedBody,
 	recordedCreateStore,
 	type StubCustody,
 	verifyNeonApisHonouredPact,
@@ -71,32 +70,29 @@ async function provisionFixture(
 }
 
 describe("provision", () => {
-	it("refuses a new database before it contacts Neon or records an intent", async () => {
+	it("creates a project once and keeps its identity in custody", async () => {
 		const api = neonApi();
-		const store = createInMemoryIdempotencyStore();
 		const custody = createStubCustody();
 		const clock = fixedClock(FIXTURE_NOW_MS);
 		const driver = createNeonClaimableDatabaseDriver({
-			client: createNeonClient({ transport: api.transport, store, clock }),
+			client: createNeonClient({
+				transport: api.transport,
+				store: createInMemoryIdempotencyStore(),
+				clock,
+			}),
 			custody,
 			clock,
 		});
-		await expect(
-			driver.provision({
-				ref: "hobo-test",
-				idempotencyKey: "hobo:resource:demo-db:0001",
-				resourceRef: "hobo://yard/demo/data/main",
-			}),
-		).rejects.toMatchObject({
-			code: "PRODUCT_RETIRING",
-			retryable: false,
-			message: expect.stringMatching(
-				/^Neon is retiring neon\.new\. Choose neon\.managed-postgres\/v1/u,
-			),
+		const record = await driver.provision({
+			ref: "hobo-test",
+			idempotencyKey: "hobo:resource:demo-db:0001",
+			resourceRef: "hobo://yard/demo/data/main",
 		});
-		expect(api.requests).toEqual([]);
-		expect(custody.deposits).toEqual([]);
-		expect(await store.get("hobo:resource:demo-db:0001")).toBeUndefined();
+		expect(record.adopted).toBe(false);
+		expect(api.creates).toHaveLength(1);
+		expect((await custody.resolve(record.identity.ref)).expose()).toBe(
+			serializeNeonIdentity(FIXTURE_IDENTITY),
+		);
 	});
 
 	it("adopts a database that an earlier create recorded", async () => {
@@ -108,9 +104,8 @@ describe("provision", () => {
 			resourceRef: "hobo://yard/demo/data/main",
 		});
 		expect(record.adopted).toBe(true);
-		expect(record.databaseId).toBe(FIXTURE_DATABASE_ID);
-		expect(record.claim.claimUrl).toContain("neon.new/claim/");
-		expect(api.posts).toEqual([]);
+		expect(record.projectId).toBe(FIXTURE_IDENTITY.projectId);
+		expect(api.creates).toEqual([]);
 		expect(api.gets).toHaveLength(1);
 	});
 
@@ -118,6 +113,7 @@ describe("provision", () => {
 		const { record, custody } = await provisionFixture();
 
 		expect(custody.deposits.map((deposit) => deposit.scope.purpose)).toEqual([
+			"identity-assertion",
 			"connection-string-pooled",
 			"connection-string-direct",
 		]);
@@ -127,6 +123,7 @@ describe("provision", () => {
 		const serialized = JSON.stringify(record);
 		expect(serialized).not.toContain("postgresql://");
 		expect(serialized).not.toContain("REDACTED");
+		expect(serialized).not.toContain(FIXTURE_IDENTITY.identityAssertion);
 		expect(serialized).not.toContain("neondb_owner");
 	});
 
@@ -144,7 +141,7 @@ describe("provision", () => {
 
 	it("uses the provider-reported expiry and records its source", async () => {
 		const { record } = await provisionFixture();
-		expect(record.expiresAtIso).toBe("2026-08-11T12:00:00.000Z");
+		expect(record.expiresAtIso).toBe("2026-12-29T12:00:00.000Z");
 		expect(record.expirySource).toBe("provider-reported");
 	});
 
@@ -170,61 +167,51 @@ describe("claim strategy", () => {
 		expect(record.claim.state).toBe("unclaimed");
 	});
 
-	it("keeps the claim open on the rotation ceremony after the provider says CLAIMED", async () => {
-		const { driver } = buildDriver({ state: "claimed" });
-		const record = await driver.observe({
-			databaseId: FIXTURE_DATABASE_ID,
-			resourceRef: "hobo://yard/demo/data/main",
-		});
-
-		expect(record.providerStatus).toBe("CLAIMED");
-		expect(record.claim.state).toBe("claimed-pending-rotation");
-
-		const verification = driver.verifyClaim(record);
-		expect(verification.complete).toBe(false);
-		expect(verification.blockingActions.map((action) => action.id)).toEqual([
-			"neon.claim.rotate-owner-credentials",
-		]);
-	});
-
-	it("only reports a complete claim once rotation is attested", async () => {
-		const { driver } = buildDriver({ state: "claimed" });
-		const claimed = await driver.observe({
-			databaseId: FIXTURE_DATABASE_ID,
-			resourceRef: "hobo://yard/demo/data/main",
-		});
-		const rotated = driver.attestRotation(claimed, {
-			rotatedAtMs: FIXTURE_NOW_MS + 60_000,
-			attestedBy: "owner@example.test",
-			evidenceRef: "hobo-secret://test-vault/neon/rotation-1#value",
-		});
-		expect(rotated.claim.state).toBe("complete");
-		expect(driver.verifyClaim(rotated).complete).toBe(true);
-	});
-
-	it("refuses a rotation attestation before the provider reports CLAIMED", async () => {
-		const { record } = await provisionFixture();
-		const { driver } = buildDriver();
-		try {
-			driver.attestRotation(record, {
-				rotatedAtMs: FIXTURE_NOW_MS,
-				attestedBy: "owner@example.test",
-				evidenceRef: "hobo-secret://test-vault/neon/rotation-1#value",
+	it.each([
+		["pending", "claiming", false],
+		["accepted", "claiming", false],
+		["reconciled", "complete", true],
+	] as const)(
+		"reports a %s transfer as %s",
+		async (state, claimState, complete) => {
+			const { driver } = buildDriver({ state });
+			const record = await driver.observe({
+				identity: FIXTURE_IDENTITY,
+				resourceRef: "hobo://yard/demo/data/main",
 			});
-			expect.unreachable("rotation before a claim must be refused");
-		} catch (error) {
-			// SAFETY: value was established by the surrounding parse or typed constructor.
-			expect((error as NeonProviderError).code).toBe("CLAIM_NOT_VERIFIED");
-		}
+			expect(record.providerStatus).toBe(state);
+			expect(record.claim.state).toBe(claimState);
+			const verification = driver.verifyClaim(record);
+			expect(verification.complete).toBe(complete);
+			expect(verification.blockingActions.map((action) => action.id)).toEqual(
+				complete ? [] : ["neon.claim.transfer-to-account"],
+			);
+		},
+	);
+
+	it("issues a claim link on demand and stores it nowhere", async () => {
+		const { driver, custody } = buildDriver();
+		const record = await driver.provision({
+			ref: "hobo-test",
+			idempotencyKey: "hobo:resource:demo-db:0001",
+			resourceRef: "hobo://yard/demo/data/main",
+		});
+		const deposits = custody.deposits.length;
+		expect(await driver.issueClaimLink(record)).toMatchObject({
+			claimUrl: "https://claimable.neon.tech/claim?user_code=ABCD-2345",
+			expiresAtMs: FIXTURE_NOW_MS + 15 * 60_000,
+		});
+		expect(custody.deposits).toHaveLength(deposits);
+		expect(JSON.stringify(record)).not.toContain("user_code");
 	});
 });
 
 describe("observation and ownership", () => {
 	it("preserves the earlier binding when the claimed record drops the connection string", async () => {
 		const { record } = await provisionFixture();
-		const { driver } = buildDriver({ state: "claimed" });
+		const { driver } = buildDriver({ state: "reconciled" });
 		const observed = await driver.observe({
-			databaseId: FIXTURE_DATABASE_ID,
+			identity: FIXTURE_IDENTITY,
 			resourceRef: record.resourceRef,
 			previous: record,
 		});
@@ -234,23 +221,16 @@ describe("observation and ownership", () => {
 
 	it("rejects an observation whose project identity moved", async () => {
 		const { record } = await provisionFixture();
-		const body = Object.assign(
-			Object.create(null),
-			parseJsonObject(recordedBody("claiming")),
-			{ neon_project_id: "fake-project-99999999" },
-		);
-		const { driver } = buildDriver({
-			transport: createStubTransport([
-				{ status: 200, body: JSON.stringify(body) },
-			]),
-		});
+		const transport = createStubTransport([]);
+		const { driver } = buildDriver({ transport });
 		await expect(
 			driver.observe({
-				databaseId: FIXTURE_DATABASE_ID,
+				identity: { ...FIXTURE_IDENTITY, projectId: "loud-sun-87654321" },
 				resourceRef: record.resourceRef,
 				previous: record,
 			}),
 		).rejects.toMatchObject({ code: "PROVISIONING_CONFLICT" });
+		expect(transport.requests).toHaveLength(0);
 	});
 
 	it("does not consider control-plane self-assertion sufficient for ownership", async () => {
@@ -318,7 +298,7 @@ describe("observation and ownership", () => {
 
 describe("lease", () => {
 	it("raises LEASE_EXPIRED once the provider expiry has passed", async () => {
-		const nowMs = Date.parse("2026-08-12T00:00:00.000Z");
+		const nowMs = Date.parse("2026-12-30T00:00:00.000Z");
 		const { record } = await provisionFixture({ nowMs });
 		const { driver } = buildDriver({ nowMs });
 		try {
@@ -331,10 +311,10 @@ describe("lease", () => {
 	});
 
 	it("does not expire a claimed database", async () => {
-		const nowMs = Date.parse("2026-08-12T00:00:00.000Z");
-		const { driver } = buildDriver({ state: "claimed", nowMs });
+		const nowMs = Date.parse("2026-12-30T00:00:00.000Z");
+		const { driver } = buildDriver({ state: "reconciled", nowMs });
 		const record = await driver.observe({
-			databaseId: FIXTURE_DATABASE_ID,
+			identity: FIXTURE_IDENTITY,
 			resourceRef: "hobo://yard/demo/data/main",
 		});
 		expect(() => {
