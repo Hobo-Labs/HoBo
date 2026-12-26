@@ -65,7 +65,8 @@ describe("HoBo CI docs pages", () => {
 		].join("\n");
 		const fresh = applyRunnerRoutingDocs(page, { x: "new" });
 		const script = /code by (\S+\.ts)\./u.exec(fresh)?.[1] ?? "";
-		expect(existsSync(repoPath(script)), script).toBe(true);
+		expect(script).not.toBe("");
+		expect(existsSync(repoPath(import.meta.url, script)), script).toBe(true);
 		expect(fresh).not.toContain("old.ts");
 		expect(fresh).toContain("new");
 		expect(() => applyRunnerRoutingDocs("no markers", { x: "new" })).toThrow(
