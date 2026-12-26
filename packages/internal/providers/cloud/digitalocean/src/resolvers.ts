@@ -490,7 +490,7 @@ function desiredOf(request: ResolveRequest): JsonObject {
 }
 
 /** DigitalOcean ids are numbers on Droplets and UUID strings elsewhere. */
-function identityOf(record: JsonObject, label: string): string {
+export function identityOf(record: JsonObject, label: string): string {
 	const value = record.id;
 	if (isJsonString(value) && value.trim().length > 0) return value;
 	if (isJsonNumber(value) && Number.isSafeInteger(value)) {

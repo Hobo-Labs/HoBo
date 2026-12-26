@@ -12,6 +12,7 @@ import {
 	digitaloceanResolvers,
 	readDigitalOceanAccount,
 	readDropletSizes,
+	readTaggedDroplets,
 } from "../src/index.js";
 import {
 	assertWorldsHonouredThePact,
@@ -207,6 +208,25 @@ describe("hosting identity and readiness", () => {
 			).rejects.toThrow(/no listed size/u);
 		},
 	);
+	it("lists every server that carries a tag, across pages", async () => {
+		const droplets = Array.from({ length: 201 }, (_, index) => ({
+			id: index + 1,
+			name: "twin",
+		}));
+		const queries: string[] = [];
+		const listed = await readTaggedDroplets({
+			...reading(async ({ url }) => {
+				const { searchParams } = new URL(url);
+				queries.push(String(searchParams.get("tag_name")));
+				const from = (Number(searchParams.get("page")) - 1) * 200;
+				return json(200, { droplets: droplets.slice(from, from + 200) });
+			}),
+			tag: "hobo:one",
+		});
+		expect(listed).toHaveLength(201);
+		expect(listed.at(-1)).toEqual({ id: "201", name: "twin" });
+		expect(queries).toEqual(["hobo:one", "hobo:one"]);
+	});
 	it("identifies the account and team a token belongs to", async () => {
 		expect(
 			await readDigitalOceanAccount(

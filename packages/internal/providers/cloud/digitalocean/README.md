@@ -159,7 +159,7 @@ load-bearing.
 | `digitalocean.droplet/v1` | `GET/POST/DELETE /v2/droplets` |
 | `digitalocean.vpc/v1` | `GET/POST/DELETE /v2/vpcs` |
 | `digitalocean.firewall/v1` | `GET/POST/DELETE /v2/firewalls`, `GET/POST /v2/tags` |
-| `readDropletSizes`, `readDigitalOceanAccount` | `GET /v2/sizes`, `GET /v2/account` |
+| `readDropletSizes`, `readDigitalOceanAccount`, `readTaggedDroplets` | `GET /v2/sizes`, `GET /v2/account`, `GET /v2/droplets` |
 | `digitalocean.load-balancer/v1` | `GET/POST/PUT/DELETE /v2/load_balancers` |
 | `digitalocean.block-storage/v1` | `GET/POST/DELETE /v2/volumes`, `POST …/actions` |
 | `digitalocean.kubernetes-cluster/v1` | `GET/POST/DELETE /v2/kubernetes/clusters` |
@@ -188,7 +188,9 @@ load-bearing.
 DigitalOcean's own answer, in millionths of a dollar rounded up. A size
 without a usable price, capacity or region list is left out, so it cannot be
 quoted. `readDigitalOceanAccount` returns the account
-and team ids, the account status and the Droplet limit.
+and team ids, the account status and the Droplet limit. `readTaggedDroplets`
+lists every Droplet that carries a tag, so a caller can find two servers that
+share a name.
 
 ## Host forms for self-hosted data stores
 

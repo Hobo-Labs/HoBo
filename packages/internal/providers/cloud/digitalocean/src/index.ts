@@ -14,8 +14,10 @@ export {
 	type DigitalOceanAccount,
 	type DigitalOceanDropletSize,
 	type DigitalOceanReadOptions,
+	type DigitalOceanTaggedDroplet,
 	readDigitalOceanAccount,
 	readDropletSizes,
+	readTaggedDroplets,
 } from "./account-readers.js";
 export {
 	DIGITALOCEAN_DEFAULT_BINDINGS,

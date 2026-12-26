@@ -10,6 +10,7 @@ import {
 	assertListPages,
 	type DigitalOceanResolverOptions,
 	expectOk,
+	identityOf,
 	nestedRecord,
 	optionalBoolean,
 	optionalInteger,
@@ -37,6 +38,11 @@ export interface DigitalOceanDropletSize {
 	readonly monthlyUsdMicros: number;
 	readonly regions: readonly string[];
 	readonly available: boolean;
+}
+
+export interface DigitalOceanTaggedDroplet {
+	readonly id: string;
+	readonly name: string;
 }
 
 export interface DigitalOceanAccount {
@@ -137,6 +143,41 @@ export async function readDropletSizes(
 	throw new ResolverError(
 		"RESOLVER_PROVIDER_REJECTED",
 		`digitalocean list sizes: read ${maxListPages} pages without reaching the end; raise maxListPages`,
+	);
+}
+
+export async function readTaggedDroplets(
+	options: DigitalOceanReadOptions & { readonly tag: string },
+): Promise<readonly DigitalOceanTaggedDroplet[]> {
+	const maxListPages = assertListPages(options.maxListPages);
+	const token = await resolveToken(options, options.resolveCredential);
+	const tag = encodeURIComponent(options.tag);
+	const label = `digitalocean list droplets tagged ${options.tag}`;
+	const found: DigitalOceanTaggedDroplet[] = [];
+	for (let page = 1; page <= maxListPages; page += 1) {
+		const { droplets } = expectOk(
+			await send(
+				{ transport: options.transport, token },
+				{
+					method: "GET",
+					path: `/v2/droplets?tag_name=${tag}&page=${page}&per_page=${PAGE_SIZE}`,
+				},
+			),
+			label,
+		);
+		if (!Array.isArray(droplets) || !droplets.every(isJsonObject))
+			throw unreadable(`${label}: the answer holds no readable list`);
+		for (const droplet of droplets) {
+			const name = optionalString(droplet, "name");
+			if (name === undefined)
+				throw unreadable(`${label}: a droplet has no name`);
+			found.push(Object.freeze({ id: identityOf(droplet, label), name }));
+		}
+		if (droplets.length < PAGE_SIZE) return Object.freeze(found);
+	}
+	throw new ResolverError(
+		"RESOLVER_PROVIDER_REJECTED",
+		`${label}: read ${maxListPages} pages without reaching the end; raise maxListPages`,
 	);
 }
 
