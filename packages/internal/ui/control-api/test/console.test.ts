@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { request } from "node:http";
+import { connect } from "node:net";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
 	type ConsolePage,
@@ -265,4 +266,13 @@ it("refuses an unsafe origin, a shared public address and clashing pages", async
 		await expect(
 			createControlApiServer({ hoboHome, ...options }),
 		).rejects.toThrow();
+});
+
+it("stops while a browser holds a connection it never used", async () => {
+	const server = await createControlApiServer({ port: 0 });
+	const idle = connect(server.port, "127.0.0.1");
+	await once(idle, "connect");
+	const ended = once(idle, "close");
+	await server.close();
+	await ended;
 });
