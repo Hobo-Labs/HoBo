@@ -616,6 +616,22 @@ Export, closure, erasure and the custody scan read the whole tenant history, how
 
 `data-models/tenant_lifecycle.cue` constrains the stored records and `test/tenant-lifecycle.test.ts` exercises the behavior.
 
+## Organizations and workspaces
+
+`@hobo/control-plane/organizations` holds the organizations of one tenant, their members, their workspaces and the projects in each workspace. `openOrganizations({ store, member, newId, mayAssignProject })` acts for one signed-in person. `member` is the tenant and principal of the verified session. Never take either from a request.
+
+| Role | Read | Rename, add and remove workspaces and projects | Change members, rename the organization |
+| ---- | ---- | ---- | ---- |
+| `owner` | yes | yes | yes |
+| `operator` | yes | yes | no |
+| `viewer` | yes | no | no |
+
+`organizationPermits` decides each action with `evaluatePolicyPack` from `@hobo/contracts`. Every call reads the journal again, so a removed member or changed role applies to the next request. An organization that the person cannot read is `not-found`, the same as one that does not exist. The last owner cannot be removed or given a lower role.
+
+Changes are events on `organizations:<tenant>`, appended against the sequence they were decided on. `data-models/organizations.cue` constrains the events and the records. A project belongs to at most one workspace of a tenant. `mayAssignProject` states whether the person may place that project; membership of an organization is not evidence of access to it. A workspace that still holds projects cannot be removed. Writers retry when another change lands first; `busy` means that nothing was saved.
+
+With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` as `personalData` so that erasing a person also covers the memberships that somebody else recorded. An erased owner no longer counts as an owner, and an erased person cannot be added again (`person-erased`). Hand the organization to another owner before you erase its only one: nobody can administer it afterwards. Its projects can be placed elsewhere once none of its members is left.
+
 ## Ordering
 
 Deployment epochs and recovery claims compare event sequences as sequences, and placement review sorts text by UTF-16 code units. Catalog prices are a total order: priced amounts by value, with every unpriced or unparseable cost tied after them.
