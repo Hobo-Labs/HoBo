@@ -281,7 +281,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   A verified group with the same tree as its base has no changes to compare.
   For changed groups, ambiguous history
   or unexpected parents fail the step, and an overlap selects the lanes a
-  refreshed pull request would run. The drift check reads local Git objects
+  refreshed pull request would run, except those that declare
+  `"verdict": "outside"`. The drift check reads local Git objects
   and grants no credit toward other checks.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
