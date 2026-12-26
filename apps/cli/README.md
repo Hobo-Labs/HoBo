@@ -1677,6 +1677,18 @@ Review the named plan and resolve its blockers before any cutover. The
 assessment reads a local inventory. The source account, data transfer and
 route changes remain owner-managed.
 
+## Organization catalogs
+
+`hobo plan` and `hobo up` for a cloud target, `hobo ci up` and CD promotions read the organization catalogs that `hobo serve console` keeps in the same HoBo home. A provider that the organization does not allow is refused before anything changes, with the owner's reason. A home without organizations is not governed.
+
+- A CD Camp routed to a Yard is judged by the Yard's provider, and by `hobo-application`, which delivers the application.
+- CD reads the organizations of its own tenant. Set `HOBO_TENANT` to the tenant that the console configuration gives your people. With another tenant, CD applies no catalog.
+- For a project that no organization holds, the catalog applies only if the signed-in account has the same ID as the organization member. An anonymous or temporary deployment plans as the fixture account.
+- Without a cloud target or remote broker, `hobo plan` and `hobo up` use only your own computer, so no catalog applies. With a remote broker, `hobo plan` reads the catalog but `hobo up` does not.
+- A refused promotion stays refused after an owner changes the catalog. Promote again with a new key: `hobo cd promote <build> --camp <camp> --idempotency-key <key>`.
+- A refused `hobo ci up` stays refused for its commit. Deliver a new commit.
+- Approving a private provider lets plans select it. Deploying to it also needs an installed implementation. A manifest alone cannot provision anything.
+
 ## Deployment and build execution
 
 Without a selected live cloud backend, product `up` hosts the source Bindle in
