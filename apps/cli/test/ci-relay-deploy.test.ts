@@ -562,7 +562,7 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 			"Dry run: nothing was sent to Vercel, and no deploy token was read.",
 		);
 		expect(ran.stdout).toContain(
-			"Deploy hobo-ci-relay (kv cache, secret config, queue hobo-ci, queue hobo-ci-intake, queue hobo-ci-lease-steps, schedule hobo-ci-repair, api relay)",
+			"Deploy hobo-ci-relay (kv cache, secret config, queue hobo-ci, queue hobo-ci-intake, queue hobo-ci-lease-steps, queue hobo-ci-plan-usage, schedule hobo-ci-repair, api relay)",
 		);
 		expect(ran.stdout).toContain(
 			`to Vercel project hobo-ci, scope ${TEAM}, target preview`,
