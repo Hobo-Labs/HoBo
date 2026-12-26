@@ -21,7 +21,17 @@ const rpc = z.object({
 	jsonrpc: z.literal("2.0"),
 	id: z.number(),
 	result: z.object({
-		tools: z.array(z.object({ name: z.string() })).optional(),
+		serverInfo: z.object({ name: z.string() }).optional(),
+		tools: z
+			.array(
+				z.object({
+					name: z.string(),
+					annotations: z
+						.object({ readOnlyHint: z.boolean().optional() })
+						.optional(),
+				}),
+			)
+			.optional(),
 		structuredContent: setup.optional(),
 		isError: z.boolean().optional(),
 	}),
@@ -75,7 +85,14 @@ async function setupStatus(send: typeof fetch, signal: AbortSignal) {
 			},
 			body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
 		});
-		if (!res.ok) throw new Fault("RELAY_SETUP_UNAVAILABLE");
+		if (!res.ok) {
+			await res.body?.cancel().catch(() => {});
+			throw new Fault(
+				session && res.status === 404
+					? "RELAY_SETUP_SESSION_LOST"
+					: "RELAY_SETUP_UNAVAILABLE",
+			);
+		}
 		if (method === "initialize")
 			session = res.headers.get("mcp-session-id") ?? undefined;
 		if (id === undefined) {
@@ -89,15 +106,23 @@ async function setupStatus(send: typeof fetch, signal: AbortSignal) {
 			throw new Fault("RELAY_SETUP_INVALID");
 		return frame.result;
 	}
-	await call(1, "initialize", {
-		protocolVersion: "2025-06-18",
-		clientInfo: { name: "codex-recovery", version: "1" },
-		capabilities: {},
-	});
 	try {
+		const hello = await call(1, "initialize", {
+			protocolVersion: "2025-06-18",
+			clientInfo: { name: "codex-recovery", version: "1" },
+			capabilities: {},
+		});
+		if (hello?.serverInfo?.name !== "hobo-ci-relay-setup")
+			throw new Fault("RELAY_SETUP_INVALID");
 		await call(undefined, "notifications/initialized", {});
 		const tools = await call(2, "tools/list", {});
-		if (!tools?.tools?.some((t) => t.name === "relay_setup_status"))
+		if (
+			!tools?.tools?.some(
+				(t) =>
+					t.name === "relay_setup_status" &&
+					t.annotations?.readOnlyHint === true,
+			)
+		)
 			throw new Fault("RELAY_SETUP_UNAVAILABLE");
 		return setup.parse(
 			(
@@ -119,6 +144,16 @@ async function setupStatus(send: typeof fetch, signal: AbortSignal) {
 			})
 				.then((r) => r.body?.cancel())
 				.catch(() => {});
+	}
+}
+async function readSetup(send: typeof fetch, signal: AbortSignal) {
+	try {
+		return await setupStatus(send, signal);
+	} catch (error) {
+		if (!(error instanceof Fault) || error.code !== "RELAY_SETUP_SESSION_LOST")
+			throw error;
+		signal.throwIfAborted();
+		return setupStatus(send, signal);
 	}
 }
 function same(a: string[], b: string[]) {
@@ -144,7 +179,8 @@ export async function observe(
 			if (state.state !== "not-configured")
 				throw new Fault("RELAY_UNAVAILABLE");
 			const entries = gaps.parse(state);
-			const other = await setupStatus(send, signal).catch(() => undefined);
+			const other = await readSetup(send, signal).catch(() => undefined);
+			signal.throwIfAborted();
 			if (other) {
 				if (
 					!same(other.missing, entries.missing) ||
