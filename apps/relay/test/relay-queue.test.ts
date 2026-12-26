@@ -14,6 +14,8 @@ import {
 	RELAY_QUEUE_TOPICS,
 	type RelayQueueMessage,
 	RelayQueueMessageError,
+	type RelayQueueSend,
+	sendPlanUsage,
 } from "../src/relay-queue.js";
 
 const LEASE = "8a0b8b8e-3f0c-5d7e-9a51-1c2d3e4f5a6b";
@@ -59,6 +61,45 @@ describe("the stateless relay's queue messages", () => {
 		// Implicit fields are on the wire: rung 0 is not left out.
 		expect(stepWire).toMatchObject({ kind: "lease-step", n: 0 });
 		expect(parseRelayQueueMessage(stepWire)).toEqual(step);
+	});
+
+	it("keeps plan usage for the longest the queue allows, keyed by its admission and resend", async () => {
+		const usage = {
+			settlement: {
+				tenantId: "hobo-labs",
+				admissionKey: `ci:${LEASE}`,
+				run: LEASE,
+				resource: "vercel",
+				completedAt: "2026-11-11T12:00:00.000Z",
+				computeSeconds: 60,
+				egressGb: 0,
+			},
+			resend: 0,
+		};
+		const sent: Parameters<RelayQueueSend>[] = [];
+		const send: RelayQueueSend = async (...message) => {
+			sent.push(message);
+		};
+		await sendPlanUsage(send, usage);
+		const [message] = sent;
+		if (!message) throw new Error("nothing sent");
+		expect(message[0]).toBe("hobo-ci-plan-usage");
+		expect(message[2]).toEqual({
+			idempotencyKey: `ci:${LEASE}:0`,
+			delaySeconds: 0,
+			retentionSeconds: 604_800,
+		});
+		expect(parseRelayQueueMessage(message[1])).toEqual({
+			kind: "plan-usage",
+			usage,
+		});
+		await expect(
+			sendPlanUsage(send, {
+				...usage,
+				settlement: { ...usage.settlement, computeSeconds: -1 },
+			}),
+		).rejects.toThrow(RelayQueueMessageError);
+		expect(sent).toHaveLength(1);
 	});
 
 	it("accepts repair ticks and refuses delivery IDs without an envelope", () => {

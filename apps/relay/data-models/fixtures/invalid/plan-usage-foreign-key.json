@@ -1,0 +1,11 @@
+{
+  "kind": "plan-usage",
+  "tenantId": "hobo-labs",
+  "admissionKey": "lease-1",
+  "run": "8a0b8b8e-3f0c-5d7e-9a51-1c2d3e4f5a6b",
+  "resource": "vercel",
+  "completedAt": "2026-11-02T12:05:00.000Z",
+  "computeSeconds": 120,
+  "egressGb": 0.25,
+  "resend": 0
+}

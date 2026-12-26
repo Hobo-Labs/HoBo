@@ -31,6 +31,7 @@ import {
 import {
 	encodeRelayQueueMessage,
 	parseRelayQueueMessage,
+	type RelayQueueMessage,
 	type RelayQueueSend,
 } from "./relay-queue.js";
 import {
@@ -47,7 +48,11 @@ import {
 	RELAY_SETUP_ENTRIES,
 } from "./relay-setup.js";
 import { streamsBody } from "./relay-streams.js";
-import { composeStatelessRelay } from "./stateless-composition.js";
+import {
+	composeStatelessRelay,
+	type StatelessRelay,
+} from "./stateless-composition.js";
+import { keepPlanUsage } from "./tenant-plan.js";
 
 // Keep Vercel's default deployment pinning: the callback hands each message
 // to the current production relay before acknowledging its original delivery.
@@ -190,8 +195,21 @@ export function buildCommit(
 	return /^[0-9a-f]{40}$/u.test(value) ? value : null;
 }
 
-let startup: ReturnType<typeof composeStatelessRelay> | undefined;
-function application() {
+let startup: Promise<StatelessRelay> | undefined;
+async function application(): Promise<StatelessRelay> {
+	if (startup) {
+		const running = startup;
+		const relay = await running;
+		const { kind, config } = configLoader();
+		if (kind === "bitwarden-oidc") return relay;
+		const loaded = await config.load().catch(() => undefined);
+		if (!loaded || relay.composedFor(loaded)) return relay;
+		if (startup === running) startup = undefined;
+	}
+	return start();
+}
+
+function start(): Promise<StatelessRelay> {
 	startup ??= Promise.resolve()
 		.then(async () => {
 			const { kind, binding, read, config } = configLoader();
@@ -432,12 +450,7 @@ export const retryQueueWakeup: RetryHandler = (error, metadata) => {
 	return directive;
 };
 
-async function queueCallback(
-	message: JsonValue,
-	metadata: MessageMetadata,
-): Promise<void> {
-	reportQueueBinding(metadata);
-	const parsed = parseRelayQueueMessage(message);
+async function handOver(parsed: RelayQueueMessage): Promise<void> {
 	if (process.env.VERCEL_ENV !== "production") {
 		await (await application()).run(parsed);
 		return;
@@ -453,16 +466,35 @@ async function queueCallback(
 	});
 }
 
+async function queueCallback(
+	message: JsonValue,
+	metadata: MessageMetadata,
+	resend: RelayQueueSend,
+): Promise<void> {
+	reportQueueBinding(metadata);
+	const parsed = parseRelayQueueMessage(message);
+	if (parsed.kind !== "plan-usage") return handOver(parsed);
+	await keepPlanUsage({
+		usage: parsed.usage,
+		createdAt: metadata.createdAt,
+		nowMs: Date.now(),
+		send: resend,
+		deliver: () => handOver(parsed),
+	});
+}
+
 /**
  * Register the queue callback on `client` together with its redelivery
  * policy. A function of the client so a test can see what is registered.
  */
 export function registerQueueConsumer(
 	client: Pick<QueueClient, "handleNodeCallback">,
+	resend: RelayQueueSend = send,
 ) {
-	return client.handleNodeCallback<JsonValue>(queueCallback, {
-		retry: retryQueueWakeup,
-	});
+	return client.handleNodeCallback<JsonValue>(
+		(message, metadata) => queueCallback(message, metadata, resend),
+		{ retry: retryQueueWakeup },
+	);
 }
 
 /** Private Vercel queue trigger, one function per topic (`vercel.json`). */

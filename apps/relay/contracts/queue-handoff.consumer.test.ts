@@ -39,7 +39,7 @@ const origin = "https://ci.example.test";
 const secret = "s".repeat(40);
 
 it("forwards each recorded body exactly, and the relay answers each as recorded", async () => {
-	expect(pact.interactions).toHaveLength(7);
+	expect(pact.interactions).toHaveLength(9);
 	for (const interaction of pact.interactions) {
 		const failing = interaction.providerState === "processing fails";
 		const provider = createQueueHandoffHandler<RelayQueueMessage>({

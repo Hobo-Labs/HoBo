@@ -1,6 +1,6 @@
 {
-  "supported": 5,
-  "total": 6,
+  "supported": 6,
+  "total": 7,
   "definitions": [
     {
       "name": "HostedQueueRepair",
@@ -33,14 +33,20 @@
       "supported": true
     },
     {
-      "name": "Queue",
+      "name": "HostedPlanUsage",
       "file": "queue.cue",
       "line": 46,
+      "supported": true
+    },
+    {
+      "name": "Queue",
+      "file": "queue.cue",
+      "line": 58,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "queue.cue:46:1"
+          "at": "queue.cue:58:1"
         }
       ]
     }

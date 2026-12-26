@@ -1,6 +1,7 @@
 # Vercel queue contracts
 
-`queue.proto` records verified deliveries, lease steps and repair requests.
+`queue.proto` records verified deliveries, lease steps, plan usage and repair
+requests.
 `queue.cue` validates these messages, including metadata supplied by the scheduler.
 The `null` input used for an explicitly authenticated manual tick is a local
 command, not a Vercel queue message.

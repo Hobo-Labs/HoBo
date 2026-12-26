@@ -181,9 +181,14 @@ type QueuedMessage = {
 	topic: RelayQueueTopic;
 	payload: JsonValue;
 	key: string | undefined;
+	createdMs: number;
 	dueMs: number;
+	expiresMs: number;
+	deliveries: number;
 	seq: number;
 };
+
+const DAY_MS = 24 * 3_600_000;
 
 /** One GitHub job as the stand-in holds it. */
 type GithubJob = {
@@ -211,6 +216,7 @@ export async function openStatelessRelay(
 		environment?: "production" | "development";
 		githubFor?: (request: Request) => Promise<Response | undefined>;
 		settings?: Readonly<Record<string, string>>;
+		failSend?: (topic: RelayQueueTopic) => boolean;
 	} = {},
 ) {
 	let nowMs = Math.floor(Date.now() / 1000) * 1000;
@@ -241,7 +247,7 @@ export async function openStatelessRelay(
 
 	// The queue: idempotency keys are kept for the dedupe window, delays held.
 	const queued: QueuedMessage[] = [];
-	const seen = new Set<string>();
+	const seen = new Map<string, number>();
 	const sent: { topic: RelayQueueTopic; options: RelayQueueSendOptions }[] = [];
 	let seq = 0;
 	const send = async (
@@ -249,17 +255,22 @@ export async function openStatelessRelay(
 		payload: JsonValue,
 		sendOptions: RelayQueueSendOptions,
 	) => {
+		if (options.failSend?.(topic)) throw new Error("queue unreachable");
 		sent.push({ topic, options: sendOptions });
 		const key = sendOptions.idempotencyKey;
+		const retentionMs = (sendOptions.retentionSeconds ?? 86_400) * 1000;
 		if (key !== undefined) {
-			if (seen.has(`${topic}:${key}`)) return;
-			seen.add(`${topic}:${key}`);
+			if ((seen.get(`${topic}:${key}`) ?? 0) > nowMs) return;
+			seen.set(`${topic}:${key}`, nowMs + Math.min(retentionMs, DAY_MS));
 		}
 		queued.push({
 			topic,
 			payload: structuredClone(payload),
 			key,
+			createdMs: nowMs,
 			dueMs: nowMs + (sendOptions.delaySeconds ?? 0) * 1000,
+			expiresMs: nowMs + retentionMs,
+			deliveries: 0,
 			seq: seq++,
 		});
 	};
@@ -639,6 +650,7 @@ export async function openStatelessRelay(
 		lines,
 		failures,
 		queued,
+		send,
 		sent,
 		github,
 		jobs,

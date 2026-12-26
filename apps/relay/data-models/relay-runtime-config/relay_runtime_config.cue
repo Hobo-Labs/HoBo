@@ -31,4 +31,13 @@ package vercel
 	BLOB_STORE_ID?:                    string & =~"^(store_)?[A-Za-z0-9]{1,64}$"
 	HOBO_CI_CACHE_OFFERS_JSON?:        string & =~"(?s)^.{2,}$"
 	VERCEL_USAGE_TOKEN?:               string & =~"^[!-~]{1,1024}$"
+	HOBO_CI_PLAN_ORIGIN?:              string & =~"^https://[^/?#@]+$"
+	HOBO_CI_PLAN_TOKEN?:               #canonicalKey
+
+	if HOBO_CI_PLAN_ORIGIN != _|_ {
+		HOBO_CI_PLAN_TOKEN: #canonicalKey
+	}
+	if HOBO_CI_PLAN_TOKEN != _|_ {
+		HOBO_CI_PLAN_ORIGIN: string
+	}
 }

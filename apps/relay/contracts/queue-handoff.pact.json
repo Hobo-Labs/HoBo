@@ -146,6 +146,55 @@
       "response": {
         "status": 204
       }
+    },
+    {
+      "description": "hand over one finished job's usage from the plan-usage topic",
+      "request": {
+        "method": "POST",
+        "path": "/ci/internal/queue-wakeup",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "kind": "plan-usage",
+          "tenantId": "hobo-labs",
+          "admissionKey": "ci:8a0b8b8e-3f0c-5d7e-9a51-1c2d3e4f5a6b",
+          "run": "8a0b8b8e-3f0c-5d7e-9a51-1c2d3e4f5a6b",
+          "resource": "vercel",
+          "completedAt": "2026-11-02T12:05:00.000Z",
+          "computeSeconds": 120,
+          "egressGb": 0.25,
+          "resend": 0
+        }
+      },
+      "response": {
+        "status": 204
+      }
+    },
+    {
+      "description": "hold usage the plan host did not confirm",
+      "providerState": "processing fails",
+      "request": {
+        "method": "POST",
+        "path": "/ci/internal/queue-wakeup",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "kind": "plan-usage",
+          "tenantId": "hobo-labs",
+          "admissionKey": "ci:8a0b8b8e-3f0c-5d7e-9a51-1c2d3e4f5a6b",
+          "run": "8a0b8b8e-3f0c-5d7e-9a51-1c2d3e4f5a6b",
+          "resource": "vercel",
+          "completedAt": "2026-11-02T12:05:00.000Z",
+          "computeSeconds": 120,
+          "egressGb": 0.25,
+          "resend": 0
+        }
+      },
+      "response": {
+        "status": 503
+      }
     }
   ],
   "metadata": {

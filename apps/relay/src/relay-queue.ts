@@ -1,10 +1,13 @@
 import { create, fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
 import { type Job, JobSchema, type Lease } from "@hobo/ci-core";
+import type { CiPlanSettlement } from "@hobo/ci-core/plan-endpoint";
 import type { HostedLeaseStepKind } from "@hobo/ci-gh-actions";
 import { z } from "zod";
+import { checkHostedPlanUsage } from "./_generated/cue/vercel/parse.js";
 import {
 	HostedLeaseStepJobSchema,
 	HostedLeaseStepSchema,
+	HostedPlanUsageSchema,
 	HostedQueueDeliverySchema,
 	HostedStrandedSweepSchema,
 } from "./_generated/queue_pb.js";
@@ -13,6 +16,7 @@ export const RELAY_QUEUE_TOPICS = Object.freeze({
 	repair: "hobo-ci",
 	intake: "hobo-ci-intake",
 	steps: "hobo-ci-lease-steps",
+	usage: "hobo-ci-plan-usage",
 } as const);
 export type RelayQueueTopic =
 	(typeof RELAY_QUEUE_TOPICS)[keyof typeof RELAY_QUEUE_TOPICS];
@@ -44,6 +48,11 @@ export type RelayQueuedStep = Readonly<{
 	job: Job;
 }>;
 
+export type RelayQueuedPlanUsage = Readonly<{
+	settlement: CiPlanSettlement;
+	resend: number;
+}>;
+
 // domain-view: the parsed form of the queue records in data-models/queue.proto.
 export type RelayQueueMessage =
 	| Readonly<{ kind: "delivery"; delivery: RelayQueuedDelivery }>
@@ -54,6 +63,7 @@ export type RelayQueueMessage =
 			platformSchedule: boolean;
 	  }>
 	| Readonly<{ kind: "stranded-sweep" }>
+	| Readonly<{ kind: "plan-usage"; usage: RelayQueuedPlanUsage }>
 	| Readonly<{ kind: "manual" }>;
 
 export const isRepairTick = (message: RelayQueueMessage): boolean =>
@@ -79,7 +89,7 @@ export class RelayQueueMessageError extends Error {
 }
 
 const Tagged = z.object({
-	kind: z.enum(["delivery", "lease-step", "stranded-sweep"]),
+	kind: z.enum(["delivery", "lease-step", "stranded-sweep", "plan-usage"]),
 });
 const Repair = z.object({
 	source: z.enum(["static", "hobo-ci"]),
@@ -104,6 +114,15 @@ export function parseRelayQueueMessage(value: JsonValue): RelayQueueMessage {
 				throw new RelayQueueMessageError("stranded-sweep");
 			}
 			return { kind: "stranded-sweep" };
+		}
+		if (tagged.data.kind === "plan-usage") {
+			const checked = checkHostedPlanUsage(json);
+			if (!checked.ok) throw new RelayQueueMessageError("plan-usage");
+			const { kind: _kind, resend, ...settlement } = checked.value;
+			return {
+				kind: "plan-usage",
+				usage: Object.freeze({ settlement, resend }),
+			};
 		}
 		if (tagged.data.kind === "delivery") {
 			let record: ReturnType<typeof create<typeof HostedQueueDeliverySchema>>;
@@ -225,12 +244,22 @@ export function encodeRelayQueueMessage(message: RelayQueueMessage): JsonValue {
 				HostedStrandedSweepSchema,
 				create(HostedStrandedSweepSchema, { kind: "stranded-sweep" }),
 			);
+		case "plan-usage":
+			return toJson(
+				HostedPlanUsageSchema,
+				create(HostedPlanUsageSchema, {
+					kind: "plan-usage",
+					...message.usage.settlement,
+					resend: message.usage.resend,
+				}),
+				{ alwaysEmitImplicit: true },
+			);
 		case "manual":
 			return null;
 	}
 }
 
-const DELIVERY_RETENTION_SECONDS = 7 * 24 * 60 * 60;
+const MAX_RETENTION_SECONDS = 7 * 24 * 60 * 60;
 
 export function sendDelivery(
 	send: RelayQueueSend,
@@ -241,9 +270,23 @@ export function sendDelivery(
 		encodeRelayQueueMessage({ kind: "delivery", delivery }),
 		{
 			idempotencyKey: delivery.deliveryId,
-			retentionSeconds: DELIVERY_RETENTION_SECONDS,
+			retentionSeconds: MAX_RETENTION_SECONDS,
 		},
 	);
+}
+
+export async function sendPlanUsage(
+	send: RelayQueueSend,
+	usage: RelayQueuedPlanUsage,
+	delaySeconds = 0,
+): Promise<void> {
+	const payload = encodeRelayQueueMessage({ kind: "plan-usage", usage });
+	parseRelayQueueMessage(payload);
+	await send(RELAY_QUEUE_TOPICS.usage, payload, {
+		idempotencyKey: `${usage.settlement.admissionKey}:${usage.resend}`,
+		delaySeconds,
+		retentionSeconds: MAX_RETENTION_SECONDS,
+	});
 }
 
 export const LEASE_STEP_LADDER_MINUTES: readonly number[] = Object.freeze([

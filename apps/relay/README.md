@@ -144,6 +144,7 @@ project. Since ADR-0179 phase 4b it declares no database:
 | `hobo-ci` | `queue` | repair ticks and stranded-run sweeps, consumed by `api/queue.ts` |
 | `hobo-ci-intake` | `queue` | verified webhook deliveries, consumed by `api/intake.ts` |
 | `hobo-ci-lease-steps` | `queue` | delayed per-lease steps, consumed by `api/lease-steps.ts` |
+| `hobo-ci-plan-usage` | `queue` | finished jobs' usage on its way to the plan host, consumed by `api/plan-usage.ts` |
 | `hobo-ci-repair` | `schedule` | the repair tick, every 15 minutes, onto `hobo-ci` |
 | `cache` | `kv` | short-lived job state the relay may lose and rebuild (`get`, `set`, `delete`) |
 | `config` | `secret` | the config service: the config document and the relay's secrets, read only (`access`) |
@@ -482,7 +483,9 @@ repair queue is refilled by the 15-minute schedule; a lost webhook delivery is
 redelivered by the webhook repair and a lost lease step is found by the
 queued-job repair, both scanning GitHub from a checkpointed cursor, so an
 interrupted scan resumes where it stopped; the config service's store keeps its
-own replicas and `hobo ci up` rebuilds what the relay reads.
+own replicas and `hobo ci up` rebuilds what the relay reads. Usage queued for
+the plan host is the exception: GitHub cannot give it back, so only the queue's
+own durability protects it ([Account plans](#account-plans)).
 
 ## Config service
 
@@ -569,7 +572,7 @@ means promoting an earlier deployment.
    ([Helpers on the cache](#helpers-on-the-cache)).
 
 **Queue topics** ([`src/relay-queue.ts`](src/relay-queue.ts); records
-`HostedQueueDelivery`, `HostedLeaseStep` and `HostedStrandedSweep` in
+`HostedQueueDelivery`, `HostedLeaseStep`, `HostedPlanUsage` and `HostedStrandedSweep` in
 [`data-models/queue.proto`](data-models/queue.proto), constrained by
 [`queue.cue`](data-models/queue.cue)):
 
@@ -577,6 +580,7 @@ means promoting an earlier deployment.
 |---|---|---|---|
 | `hobo-ci-intake` | `api/intake.ts` | a verified delivery (body base64, retained up to 7 days) | the GitHub delivery id |
 | `hobo-ci-lease-steps` | `api/lease-steps.ts` | one lease step, delayed until due | `${leaseId}:${step}:${n}` |
+| `hobo-ci-plan-usage` | `api/plan-usage.ts` | one finished job's usage, retained 7 days and sent again on day 6 ([Account plans](#account-plans)) | `${admissionKey}:${resend}` |
 | `hobo-ci` | `api/queue.ts` | the repair tick (schedule `hobo-ci-repair`, every 15 minutes) | none |
 | `hobo-ci` | `api/queue.ts` | a stranded-run sweep, delayed to the start of its four-minute window | `stranded-sweep:${window}` |
 
@@ -638,9 +642,67 @@ means promoting an earlier deployment.
 - **The handoff.** In production each consumer hands its message to the current
   production deployment's `POST /ci/internal/queue-wakeup` (authenticated with
   `CRON_SECRET`, from the config service), as since PR #1881: a repair tick that
-  fails there is acknowledged and dropped, a delivery or lease step is answered
-  503 and held for redelivery. Off production the message
+  fails there is acknowledged and dropped, a delivery, lease step or plan usage
+  is answered 503 and held for redelivery. Off production the message
   runs in the consumer itself.
+
+### Account plans
+
+With `HOBO_CI_PLAN_ORIGIN` and `HOBO_CI_PLAN_TOKEN` the relay asks the hosted
+HoBo at that origin about each account's plan
+([`src/tenant-plan.ts`](src/tenant-plan.ts), over the client in
+`@hobo/ci-core/plan-endpoint`). It opens no database: the host holds the plans,
+the reservations and the usage. With neither entry the relay asks nobody and
+admits jobs as before. With only one it does not start, and `/readyz` names the
+other under `missing`. A running instance reads the entries again within a
+minute and composes the relay anew when either changed.
+
+- **Before a job** the relay asks the host to reserve the job's largest
+  possible usage. It waits at most 5 seconds. If the host refuses, or does not
+  answer, the job stays queued (`hobo_ci_relay_plan_denied`,
+  `hobo_ci_relay_plan_unavailable`). After no answer an instance leaves that
+  account alone for 30 seconds, also when it composes the relay for each
+  request. Other accounts' jobs still start.
+- **When a job ends** its lease settles at once and its measured usage goes on
+  `hobo-ci-plan-usage`, outside the cache. If the queue refuses the message, the
+  lease keeps its place in the account's index and a later pass sends it again
+  (`hobo_ci_relay_metering_failed`).
+- **Delivery.** `api/plan-usage.ts` hands the message to the relay, which sends
+  the usage to the host under the job's admission key. The host counts one
+  admission key once, so a repeated message or a lost reply bills once. If the
+  host does not confirm, the relay reports `hobo_ci_plan_usage_undelivered` and
+  the queue redelivers after 30 seconds, rising to 5 minutes.
+- **Rejected usage.** When the host rejects the request itself (HTTP 400 or
+  413), waiting does not repair it: one side needs a fix. The relay reports
+  `hobo_ci_plan_usage_rejected`, keeps the usage and sends it again hourly, the
+  longest the queue holds a message between deliveries.
+- **Long outages.** The queue keeps a message for at most 7 days. When a
+  delivery fails on a message at least 6 days old, the consumer sends a new copy
+  and only then acknowledges the old one (`hobo_ci_plan_usage_resent`), so usage
+  waits as long as the outage lasts. The copy counts one more `resend` in its
+  record and its idempotency key, so the queue's 24-hour dedupe window does not
+  drop it. The consumer does this itself, so it also covers a production relay
+  that cannot start.
+- **Removing the entries** while usage is queued keeps it queued. It is
+  delivered once both entries are back. Jobs that end while the entries are
+  gone are not billed.
+
+Two cases can still lose usage. An instance that has not yet read newly added
+entries (up to a minute, longer while the config service does not answer) retires
+a job that ends there without billing it. And a lease's admission key comes from
+its id: if a runner ended without serving its job, the plan host is down, and the
+cache is lost before that lease's queued usage is billed, the rebuilt lease can
+get the same id. Both runs then share one admission key, the host counts it once,
+and the second run is not billed.
+
+Vercel delivers a message to the deployment that sent it. Deleting a deployment
+that still has usage queued can lose that usage, so delete old deployments only
+when `hobo_ci_plan_usage_undelivered` is quiet.
+
+[`test/tenant-plan.test.ts`](test/tenant-plan.test.ts) runs the composed relay
+against the real endpoint code from `@hobo/ci-core/plan-endpoint` with an
+in-memory plan. An in-memory queue stands in for Vercel's: it applies the
+retention, delay and dedupe window above.
 
 **Probes.** `/healthz` answers 200 always, before the relay is composed, with
 `{ok: true, commit}`: the commit Vercel built the deployment from
@@ -671,6 +733,7 @@ but refused by their parser). Entries the relay does not use are never named.
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` + `KV_REST_API_TOKEN`; `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`; `BLOB_STORE_ID` | injected by each cache's Marketplace integration or store connection | cache-fleet members (or `VALKEY_URL` / `REDIS_URL` for Aiven or a self-hosted Valkey) |
 | `VALKEY_URL`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `BLOB_STORE_ID` | the config service, optional | members the environment does not bind (an Aiven Valkey URL is stored here) |
 | `VERCEL_USAGE_TOKEN` | the config service, optional | lets budgets use what Vercel billed for Sandboxes ([Provider spend](#provider-spend)) |
+| `HOBO_CI_PLAN_ORIGIN` + `HOBO_CI_PLAN_TOKEN` | the config service, optional | the hosted HoBo that answers for account plans; both or neither ([Account plans](#account-plans)) |
 | `HOBO_CI_CACHE_OFFERS_JSON` | the config service or project env, optional | the declared offers, budget caps and switch marks ([below](#the-cache-fleet)) |
 | `HOBO_CI_CACHE_MONTHLY_COMMANDS` | project env, optional | Upstash's allowance in the default offers |
 | `HOBO_CI_EVENTS_URL`, `HOBO_CI_EVENTS_TENANT` | project env, optional | relay failures as CloudEvents; an unset or empty tenant is `hobo-ci`, a blank or padded one stops the relay at start |
