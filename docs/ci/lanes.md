@@ -165,6 +165,21 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,
   new computed imports and other entry points keep the conservative fallback.
+- **Runners a pull request may hold.** The account runs at most 20
+  GitHub-hosted jobs at once. In `hobo-ci.yml`, pull request jobs on an
+  `ubuntu-*` runner share 11 job-level concurrency groups: ten for validation
+  (`hosted-pull-request-0` to `-9`, picked by the last digit of the pull
+  request number, or by the part number for `validate-parts`) and one for the
+  gate and the probes. The other nine runners stay free for merge groups,
+  releases and monitors. A job waits for its slot without holding a runner, and
+  nothing is cancelled to make room. The cost is that two pull requests whose
+  numbers end in the same digit validate one after the other even when runners
+  are free. `queue: max` holds 100 waiting jobs per slot; GitHub cancels any
+  beyond that, which fails the gate, so push again or re-run the job. Jobs on
+  another provider's runner are not capped. The
+  [runner share model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.md)
+  states what is proven, and `scripts/test/ci-fabric-concurrency.test.ts` ties
+  it to the workflow.
 - **Jobs** in `hobo-ci.yml`:
   - `validate` ("Validate planned checks", or "Main integration" on `main`)
     plans with `scripts/ci/workflow.mts distribute`. It runs a focused plan
@@ -706,13 +721,15 @@ touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope c
 
 A pull request runs the `scripts/test` files its diff reaches. The `reached-scripts-tests` lane
 selects a test when a changed file is the test, is imported by it, or is a file it names. A changed
-file inside a workspace package counts only when the test's own scripts import or name it, because
-almost every scripts test depends on some package. The lane sits in the validation job, asks for no
+file inside a workspace package counts only when the test's own scripts import it, name it or pass
+`globSync` a literal pattern that matches it, because almost every scripts test depends on some package. The lane sits in the validation job, asks for no
 job of its own, ends after eight minutes, and is skipped when no test is reached. It does not run in
 merge groups. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
 scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) and the deep tests each
 Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one. The
 repositories those tests create ignore `HOBO_CHECK_BASE`, so a developer who sets it sees the same result.
+
+The lane prepares Chromium when a selected test uses the Playwright browser helper.
 
 Dispatch the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
 to run repository script tests, developer-environment tests, and skill mirror
@@ -724,7 +741,7 @@ changed file. Shared test infrastructure, `scripts/test/`, and an untraced
 `.github/` path select the whole suite. The static release contract tests
 (`RELEASE_CONTRACT_TESTS`) stay with that selection.
 
-The `scripts-tests` suite also runs the OptimizeXP harness and feature tests and the fleet deployment asset tests.
+The `scripts-tests` suite also type-checks the skill scripts and runs the OptimizeXP harness and feature tests and the fleet deployment asset tests.
 
 The scripts-test selection builds its file graph once for each repository snapshot, so asking it about
 several changes reads and parses each file once.
@@ -752,7 +769,10 @@ programs. Its build includes the site, so its
 A change to `release-staging` itself stages every image, about four minutes
 on four cores. `release-oci-live` splits the images over two shards,
 and a shard keeps its number when only one is planned. Neither lane runs in an
-ordinary merge group. The manual `ci-guard` suite
+ordinary merge group. `runner-controller-release` builds the controller that
+`release-runner-controller-build` hands to the signing job, without signing or
+publishing it, when a change reaches the build script, the package, a workspace
+dependency or the daemon's bundled `scripts/lib/deps-key.mts` helper. The manual `ci-guard` suite
 inspects the workflow definitions. The 12 GiB disk guard applies
 on self-hosted workers.
 
@@ -1020,7 +1040,8 @@ statements against its floor of 87% on 23 December 2026, and 87.25% with the oth
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
 `scripts/checks/unreached-commands.mts` says why it is local-only. It also refuses a test command, root or
 package, that selects no test (`scripts/checks/empty-test-commands.mts`), and a committed pact that no test
-replays (`scripts/checks/replayed-pacts.mts`).
+replays (`scripts/checks/replayed-pacts.mts`). It refuses tooling that no project type-checks and tooling tests
+that no change or schedule starts (`scripts/checks/unchecked-tooling.mts`).
 
 Other local verification commands include the following.
 
@@ -1151,9 +1172,28 @@ fetched with `fetchPinned`, which refuses other bytes than the pinned digest nam
 `downloads`. A merge group runs the lane only when it is validated as a refreshed pull
 request.
 
-The sandbox suites (`fleet/agent/test/sandbox/isolation` and `fleet/authority/acceptance/enroll-and-run`) need
-a runner that can start a gVisor sandbox. Only the `Fleet integration` workflow prepares one, and it runs on a
-`fleet/**` push or by hand.
+## Fleet sandboxes on gVisor
+
+The `fleet-sandbox` lane runs on pull requests that change the fleet's agent, authority, core or NATS package, or
+the code that starts a GitHub job in a sandbox. It starts real sandboxes on the gVisor release that the agent pins
+and checks by SHA-512 (`packages/internal/fleet/agent/src/sandbox/runtime-provision.ts`):
+
+- As the job's own user, without root: the isolation suite, the test that enrolls a device and runs its owner's job,
+  and the start fence that stops a fork's job.
+- As root: the isolation suite again, because the agent limits a rootful sandbox with cgroups and a rootless one
+  through gVisor.
+
+The lane fails when no sandbox starts and when a test is skipped. It asks for a GitHub-hosted machine through
+`needs.docker`. It starts no container, but needs that machine's kernel and passwordless `sudo`, first to allow
+unprivileged user namespaces and then to run as root. Its verdict is `outside`, because one check reaches
+`example.com` through the sandbox's egress proxy and the test image comes from Docker Hub. So it runs in no merge
+group. It does not cover Kata, macOS or an operator's own `runc` or `crun`.
+
+[`fleet-integration.yml`](../../.github/workflows/fleet-integration.yml) runs this lane and `fleet-integration` every
+day at 02:53 UTC and on dispatch, so a change outside their paths cannot break them for long. Signal V2 is raised when
+a run fails or three days pass without a pass ([scheduled checks](health-monitor.md#scheduled-checks)). No lane runs
+`pnpm run fleet:soak`, which needs Docker and ten minutes, or `pnpm run fleet:verify`, which runs every fleet
+outcome.
 
 ## CLI and tenant stores on PostgreSQL
 

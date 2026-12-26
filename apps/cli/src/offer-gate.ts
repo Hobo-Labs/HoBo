@@ -332,6 +332,7 @@ export async function authorizeAcceptedOffer(
 		recipeId: offer.recipeId,
 		projectDir,
 		home,
+		evidenceAtMs: offer.issuedAtMs,
 	});
 	const replay = {
 		algorithm: offer.signature.algorithm,

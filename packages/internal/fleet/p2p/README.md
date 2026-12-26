@@ -66,7 +66,8 @@ where the binding has no prebuild for the platform.
   URLs are parsed once by `parseRelayUrls`, a session is opened only from a
   parsed, authorised `SessionGrant`, and the peer's identity is a derived type:
   the endpoint id the QUIC handshake proved, never one read from a frame.
-- **PACT:** `contracts/` (a placeholder).
+- **PACT:** `test/contracts/session.pact.test.ts`, the bytes two
+  devices exchange to open a session.
 - **Unit:** `pnpm exec vitest run packages/internal/fleet/p2p/test --exclude '**/*.integration.test.ts'`:
   `runTransportConformance` over an in-memory endpoint (`test/support/fake-network.ts`)
   and over the real binding on loopback with direct addresses; the

@@ -136,31 +136,17 @@ Deleting removes conversations and files for good.
 
 **In the local edition,**
 
-1. While Nod is running, find its Docker project name.
+1. In the original project directory, run `hobo down --delete --what-if`. Read
+   what would be deleted and what would stay.
+2. Run `hobo down --delete` in your own terminal and type the phrase it shows.
 
-   ```sh
-   docker ps --filter publish=4312 --format '{{.Label "com.docker.compose.project"}}'
-   ```
-
-2. Run `hobo down` in the original project directory.
-3. List the volumes for that project. Replace `PROJECT` with the name from
-   step 1.
-
-   ```sh
-   docker volume ls --filter label=com.docker.compose.project=PROJECT
-   ```
-
-4. Compare the list with the five volumes from
-   `node examples/nod/src/teardown-preview.mts delete` in the HoBo checkout.
-   Remove each match with `docker volume rm`.
-
-- **Expect:** the browser copy starts with an empty history. For the local
-  edition, step 3 lists no volumes.
-- **If it fails:** when step 1 prints nothing, start Nod with `hobo up` and
-  repeat it. When Docker says a volume is in use, run `hobo down` again.
-  Don’t force the removal.
-- **Next:** check for host charges, retained backups and separate model
-  billing. Deleting Nod doesn’t cancel them.
+- **Expect:** the browser copy starts with an empty history. In the local
+  edition, HoBo says that nothing is left to delete.
+- **If it fails:** when HoBo says that the deletion is not finished, run the
+  same command again. It deletes only what is left.
+- **Next:** read the list of what stays, such as backups and secret store
+  entries. Check for host charges and separate model billing too. Deleting Nod
+  doesn’t cancel them.
 
 ## Hand over a production app
 
