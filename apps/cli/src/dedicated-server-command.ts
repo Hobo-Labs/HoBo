@@ -174,7 +174,7 @@ export async function standingServer(
 }
 
 const REMOVE =
-	"Run `hobo down` to remove the server and everything created with it.";
+	"Run `hobo down --delete` to remove the server and everything created with it.";
 const RETRYABLE: ReadonlySet<string> = new Set([
 	"HOBO_SERVER_BUSY",
 	"HOBO_SERVER_CREATE_REFUSED",
@@ -188,7 +188,9 @@ function remedies(
 	code: string,
 	record: ServerRecord | undefined,
 ): readonly string[] {
-	const retry = [`Run \`hobo ${command}\` again to continue.`];
+	const retry = [
+		`Run \`hobo ${command === "down" ? "down --delete" : command}\` again to continue.`,
+	];
 	if (!RETRYABLE.has(code)) return record ? [REMOVE] : [];
 	return command === "up" && record && !record.removing
 		? [...retry, `If you no longer want it: ${REMOVE}`]
@@ -302,7 +304,7 @@ export async function deployServer(input: {
 					? "The server runs its setup on first boot. HoBo cannot see that part, because the server accepts no inbound connection. Check it in the provider's console."
 					: "The server runs its setup on first boot. Check it in the provider's console.",
 				`Held for this server: ${usd(hold.heldUsdMicros)}, until ${instant(hold.endsAtMs)}.`,
-				"The provider bills the server until `hobo down` deletes it, also after that time.",
+				"The provider bills the server until `hobo down --delete` deletes it, also after that time.",
 			].join("\n"),
 			data: { command: "up", server: serverSummary(record) },
 		};
@@ -344,7 +346,7 @@ async function withLostServers(
 }
 
 const lostServer = ({ hold }: ServerRecord) =>
-	`A ${hold.providerId} server from ${hold.projectDir} may still be billed, but that folder is gone. Put the project back there, then run \`hobo down\` in it.`;
+	`A ${hold.providerId} server from ${hold.projectDir} may still be billed, but that folder is gone. Put the project back there, then run \`hobo down --delete\` in it.`;
 
 async function refuseLostServer(
 	project: ServerProject,
@@ -385,7 +387,7 @@ export function withServerStatus(
 				...result,
 				...(alone ? { status: "server_rented" } : undefined),
 				message: [
-					`One ${hold.providerId} server: ${hold.terms.size} in ${hold.terms.region}. ${server.mayBeBilled.length > 0 ? `The provider may bill: ${server.mayBeBilled.join(", ")}. ` : ""}Its paid term ends at ${server.endsAt}. Run \`hobo down\` to delete it.`,
+					`One ${hold.providerId} server: ${hold.terms.size} in ${hold.terms.region}. ${server.mayBeBilled.length > 0 ? `The provider may bill: ${server.mayBeBilled.join(", ")}. ` : ""}Its paid term ends at ${server.endsAt}. Run \`hobo down --delete\` to delete it.`,
 					...(alone ? [] : [result.message]),
 				].join("\n"),
 				data: { ...(result.data as object | undefined), server },
@@ -417,7 +419,18 @@ export function withServerDown(
 					message:
 						"hobo down: a dedicated server does not take --recovery. Nothing was removed and the statement was not recorded.",
 					remediation: [
-						"Copy the data you need off the server, then run `hobo down` without --recovery. It deletes the server and all data on it.",
+						"Copy the data you need off the server, then run `hobo down --delete` without --recovery. It deletes the server and all data on it.",
+					],
+					data: { command: "down", server: serverSummary(record) },
+				};
+			if (!input.flags.delete && !input.flags.whatIf)
+				return {
+					ok: false,
+					status: "refused",
+					code: "HOBO_SERVER_DELETE_REQUIRED",
+					message: `hobo down: this project has a ${record.hold.providerId} server. Removing it deletes all data on it. Nothing was removed, and the provider keeps billing it.`,
+					remediation: [
+						"Copy the data you need off the server, then run `hobo down --delete`.",
 					],
 					data: { command: "down", server: serverSummary(record) },
 				};
@@ -426,7 +439,7 @@ export function withServerDown(
 					ok: true,
 					status: "ok",
 					code: "HOBO_OK",
-					message: `hobo down --what-if would delete the ${record.hold.providerId} server and all data on it`,
+					message: `hobo down --delete would delete the ${record.hold.providerId} server and all data on it`,
 					data: {
 						command: "down",
 						whatIf: true,

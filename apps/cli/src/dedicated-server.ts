@@ -289,7 +289,7 @@ function session(input: ServerInput, offerDigest: string) {
 			if (listed && listed.length > 1)
 				throw new ServerRefusal(
 					"HOBO_SERVER_DUPLICATE",
-					`The account has ${listed.length} servers for this offer, and the provider bills each one. Run \`hobo down\` to remove them.`,
+					`The account has ${listed.length} servers for this offer, and the provider bills each one. Run \`hobo down --delete\` to remove them.`,
 					error,
 				);
 			throw new ServerRefusal(
@@ -334,7 +334,7 @@ const CREATE_ATTEMPTS = 2;
 function refuseDrift(kind: ServerStepKind): never {
 	throw new ServerRefusal(
 		"HOBO_SERVER_TERMS_NOT_MET",
-		`The ${kind} in the account does not have the settings HoBo asked for, so HoBo stopped. A server behind it may accept inbound connections. Run \`hobo down\` to remove everything created for this offer.`,
+		`The ${kind} in the account does not have the settings HoBo asked for, so HoBo stopped. A server behind it may accept inbound connections. Run \`hobo down --delete\` to remove everything created for this offer.`,
 	);
 }
 
@@ -363,7 +363,7 @@ async function converge(
 			if (observed?.physicalId === step.physicalId && observed) return observed;
 			throw new ServerRefusal(
 				"HOBO_SERVER_MISSING",
-				`The ${kind} HoBo created for this offer is no longer in the account. HoBo does not create a second one. Run \`hobo down\` to close this server, then accept a new offer.`,
+				`The ${kind} HoBo created for this offer is no longer in the account. HoBo does not create a second one. Run \`hobo down --delete\` to close this server, then accept a new offer.`,
 			);
 		}
 		if (step?.state === "sent" || step?.state === "unconfirmed") {
@@ -419,7 +419,7 @@ async function converge(
 					);
 				throw new ServerRefusal(
 					"HOBO_SERVER_CREATE_REFUSED",
-					`The provider refused to create the ${kind} (HTTP ${status}). The account may have reached its limit. The held amount stays held. Fix the account, then run \`hobo up\` again, or run \`hobo down\` to close this server.`,
+					`The provider refused to create the ${kind} (HTTP ${status}). The account may have reached its limit. The held amount stays held. Fix the account, then run \`hobo up\` again, or run \`hobo down --delete\` to close this server.`,
 					error,
 				);
 			}
@@ -455,7 +455,7 @@ function refuseMismatch(record: ServerRecord, server: ObservedServerPart) {
 	)
 		throw new ServerRefusal(
 			"HOBO_SERVER_TERMS_NOT_MET",
-			"The server the provider created does not match the accepted region or capacity. It exists and is billed. Run `hobo down` to remove it.",
+			"The server the provider created does not match the accepted region or capacity. It exists and is billed. Run `hobo down --delete` to remove it.",
 		);
 }
 
@@ -492,12 +492,12 @@ export async function provisionDedicatedServer(
 		)
 			throw new ServerRefusal(
 				"HOBO_SERVER_OTHER_OFFER",
-				"This project already has a server from an earlier offer. Run `hobo down` to remove it first.",
+				"This project already has a server from an earlier offer. Run `hobo down --delete` to remove it first.",
 			);
 		if (existing?.closed === false && existing.removing)
 			throw new ServerRefusal(
 				"HOBO_SERVER_ENDED",
-				"This server is being removed. Run `hobo down` to finish.",
+				"This server is being removed. Run `hobo down --delete` to finish.",
 			);
 		const priced = async () => {
 			let quote: ServerQuote;
@@ -532,7 +532,7 @@ export async function provisionDedicatedServer(
 		if (run.timing.now() >= hold.endsAtMs)
 			throw new ServerRefusal(
 				"HOBO_SERVER_TERM_ENDED",
-				`This server's term ended at ${new Date(hold.endsAtMs).toISOString()}. The provider keeps billing it until it is removed. Run \`hobo down\` to remove it.`,
+				`This server's term ended at ${new Date(hold.endsAtMs).toISOString()}. The provider keeps billing it until it is removed. Run \`hobo down --delete\` to remove it.`,
 			);
 		holdServerFunds(project, hold, run.timing.now());
 		for (const kind of CREATE_ORDER.slice(0, -1)) {
@@ -551,7 +551,7 @@ export async function provisionDedicatedServer(
 				if (heldUsdMicros > record.hold.heldUsdMicros)
 					throw new ServerRefusal(
 						"HOBO_SERVER_PRICE_CHANGED",
-						`The provider now charges ${usd(heldUsdMicros)} for this server, more than the ${usd(record.hold.heldUsdMicros)} held for it. HoBo sent no new request. Run \`hobo down\`, then accept a new offer.`,
+						`The provider now charges ${usd(heldUsdMicros)} for this server, more than the ${usd(record.hold.heldUsdMicros)} held for it. HoBo sent no new request. Run \`hobo down --delete\`, then accept a new offer.`,
 					);
 			},
 		);
@@ -568,7 +568,7 @@ export async function provisionDedicatedServer(
 				if (server && server.physicalId !== created.physicalId)
 					throw new ServerRefusal(
 						"HOBO_SERVER_NOT_OURS",
-						"The provider now lists a different server under this server's name. Run `hobo down` to remove what HoBo created.",
+						"The provider now lists a different server under this server's name. Run `hobo down --delete` to remove what HoBo created.",
 					);
 				const guard = await run.readPart(firewall);
 				if (guard?.drifted) refuseDrift("firewall");
@@ -587,7 +587,7 @@ export async function provisionDedicatedServer(
 		if (server === undefined)
 			throw new ServerRefusal(
 				"HOBO_SERVER_MISSING",
-				"The provider accepted the server but does not list it. It may still be billed. Run `hobo down` to close it, and check the account.",
+				"The provider accepted the server but does not list it. It may still be billed. Run `hobo down --delete` to close it, and check the account.",
 			);
 		refuseMismatch(record, server);
 		if (server.drifted) refuseDrift("server");
@@ -676,7 +676,7 @@ async function removePart(
 		if (undecided !== undefined)
 			throw new ServerRefusal(
 				"HOBO_SERVER_REMOVAL_UNCONFIRMED",
-				`The provider lists no ${kind}, but it never answered the request to create one, so it may still appear and be billed. HoBo keeps the firewall in place. Run \`hobo down\` again after ${undecided}.`,
+				`The provider lists no ${kind}, but it never answered the request to create one, so it may still appear and be billed. HoBo keeps the firewall in place. Run \`hobo down --delete\` again after ${undecided}.`,
 			);
 		return absent();
 	}
@@ -750,7 +750,7 @@ async function deleteUntilGone(
 		if (run.timing.now() >= untilMs)
 			throw new ServerRefusal(
 				"HOBO_SERVER_REMOVAL_UNCONFIRMED",
-				`The provider did not confirm that the ${kind} is gone. It may still be billed. Run \`hobo down\` again.`,
+				`The provider did not confirm that the ${kind} is gone. It may still be billed. Run \`hobo down --delete\` again.`,
 				failure,
 			);
 		await run.timing.wait(run.timing.pollMs);

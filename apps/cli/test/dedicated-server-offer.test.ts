@@ -166,7 +166,9 @@ describe("one accepted offer for a dedicated server", () => {
 		expect(review.message).toContain(
 			"Server price: up to USD 5.00 for 24 hours",
 		);
-		expect(review.message).toContain("until `hobo down` deletes the server");
+		expect(review.message).toContain(
+			"until `hobo down --delete` deletes the server",
+		);
 
 		const preview = await run(["up", "--what-if", ...where()]);
 		expect(preview.message).toContain("would create one digitalocean server");
@@ -182,11 +184,16 @@ describe("one accepted offer for a dedicated server", () => {
 		expect((await run(["up", ...where()])).ok).toBe(true);
 		expect(api.creates()).toHaveLength(1);
 
+		expect(await run(["down"])).toMatchObject({
+			ok: false,
+			code: "HOBO_SERVER_DELETE_REQUIRED",
+		});
+		expect(api.records.droplets.size).toBe(1);
 		expect((await run(["down", "--what-if"])).message).toContain(
 			"would delete",
 		);
 		expect(api.records.droplets.size).toBe(1);
-		const down = await run(["down"]);
+		const down = await run(["down", "--delete"]);
 		expect(down).toMatchObject({
 			ok: true,
 			status: "destroyed",
@@ -194,7 +201,7 @@ describe("one accepted offer for a dedicated server", () => {
 		});
 		expect(down.message).toContain("still bills the time");
 		expect(api.records.droplets.size).toBe(0);
-		expect((await run(["down"])).message).toBe("local");
+		expect((await run(["down", "--delete"])).message).toBe("local");
 		expect(await run(["up", ...where()])).toMatchObject({
 			code: "HOBO_SERVER_ENDED",
 		});
@@ -208,13 +215,15 @@ describe("one accepted offer for a dedicated server", () => {
 			code: "HOBO_SERVER_CREATE_UNCONFIRMED",
 			data: { server: { mayBeBilled: ["network", "firewall", "server"] } },
 		});
-		expect(await run(["down"])).toMatchObject({
+		expect(await run(["down", "--delete"])).toMatchObject({
 			ok: false,
 			code: "HOBO_SERVER_REMOVAL_UNCONFIRMED",
 			data: { server: { mayBeBilled: ["network", "firewall", "server"] } },
 		});
 		clock += 600_000;
-		expect((await run(["down"])).message).toContain("keeps USD 4.80 held");
+		expect((await run(["down", "--delete"])).message).toContain(
+			"keeps USD 4.80 held",
+		);
 	});
 
 	it("is unavailable without a credential, a broker or passing checks", async () => {
@@ -301,7 +310,7 @@ describe("one accepted offer for a dedicated server", () => {
 			);
 		await rename(projectDir, moved);
 		projectDir = moved;
-		expect((await run(["down"])).status).toBe("destroyed");
+		expect((await run(["down", "--delete"])).status).toBe("destroyed");
 		expect((await run(["status"])).message).toBe("local");
 	});
 });

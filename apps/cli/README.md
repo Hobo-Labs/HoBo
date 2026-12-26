@@ -202,41 +202,41 @@ cost more by the end time. The owner store supplies `DIGITALOCEAN_TOKEN` through
 the project's owner session.
 
 `hobo up` records the current price for the whole term as a held amount, then
-creates a
-private network, a firewall with no inbound rules and one server. It adds no SSH
-key. HoBo cannot see the first-boot script run, so check it in the provider's
-console. The record of the server and the provider's resource IDs stays in
-`HOBO_HOME/servers`. Command output never shows those IDs. `--home` does not
-move this record.
+creates a private network, a firewall with no inbound rules and one server. It
+adds no SSH key. HoBo cannot see the first-boot script run, so check it in the
+provider's console. The record of the server and the provider's resource IDs
+stays in `HOBO_HOME/servers`. Command output never shows those IDs. `--home`
+does not move this record.
 
 | Result | What it means |
 |---|---|
 | `HOBO_OFFER_RECIPE_UNAVAILABLE` | No qualified driver is installed for the server. This is the case today |
 | `HOBO_SERVER_CREATE_REFUSED` | The provider refused, for example because of a quota. Run `hobo up` again after you fix the cause |
 | `HOBO_SERVER_CREATE_UNCONFIRMED` | The provider never confirmed the request. The server may exist and be billed. The held amount stays held |
-| `HOBO_SERVER_DUPLICATE` | The account has more than one server for this offer. `hobo down` removes all of them |
+| `HOBO_SERVER_DUPLICATE` | The account has more than one server for this offer. `hobo down --delete` removes all of them |
 | `HOBO_SERVER_TERMS_NOT_MET` | What the provider made differs from the offer |
 | `HOBO_SERVER_OTHER_ACCOUNT` | The token belongs to a different account from the one that holds the server |
+| `HOBO_SERVER_DELETE_REQUIRED` | `hobo down` alone changes nothing here, because removing the server deletes its data. Add `--delete` |
 | `HOBO_SERVER_STANDING` | The project still has a server from an offer that no longer applies |
 
 After an interruption, run `hobo up` again. It looks for the server by name and
 owner mark. If the provider never answered the create request, HoBo sends no
 second one for ten minutes, because the first server may still appear. In that
-time `hobo down` also keeps the record open. A server that appears later than
-that is not found, so check the account if a request went unanswered.
+time `hobo down --delete` also keeps the record open. A server that appears
+later than that is not found, so check the account if a request went unanswered.
 
 The held amount is separate from a hosting budget. A project that requires a
 hosting budget cannot rent a server yet, and `hobo up` refuses with
 `HOBO_SERVER_BUDGET_UNSUPPORTED`.
 
 **The provider does not delete the server at the end time.** Billing continues
-until `hobo down` deletes it. `hobo status` shows the server, its end time and
-what the provider may still bill. `hobo down` deletes the server with its disk,
-the firewall and the network, and takes no `--recovery` statement, so copy your
-data first. It reports success only after the provider no longer lists them.
-The amount stays held afterwards, because HoBo does not read the final charges.
-If you move the project folder, `hobo status` and `hobo down` name the old path.
-Put the project back there to remove the server.
+until `hobo down --delete` deletes it. `hobo status` shows the server, its end
+time and what the provider may still bill. `hobo down --delete` deletes the
+server with its disk, the firewall and the network, and takes no `--recovery`
+statement, so copy your data first. It reports success only after the provider
+no longer lists them. The amount stays held afterwards, because HoBo does not
+read the final charges. If you move the project folder, `hobo status` and `hobo
+down` name the old path. Put the project back there to remove the server.
 
 ## Deployment operations
 
