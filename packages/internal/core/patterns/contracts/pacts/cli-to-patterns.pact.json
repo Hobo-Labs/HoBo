@@ -1,6 +1,10 @@
 {
-	"consumer": { "name": "@hobo/commands" },
-	"provider": { "name": "@hobo/patterns" },
+	"consumer": {
+		"name": "@hobo/commands"
+	},
+	"provider": {
+		"name": "@hobo/patterns"
+	},
 	"interactions": [
 		{
 			"description": "hobo new resolves a canonical starter ID through the catalog",
@@ -10,10 +14,26 @@
 			},
 			"response": {
 				"status": 200,
-				"headers": { "content-type": "application/json" },
-				"body": { "id": "starter.cli.api", "kind": "starter" }
+				"body": {
+					"id": "starter.cli.api",
+					"kind": "starter"
+				}
+			}
+		},
+		{
+			"description": "hobo new is refused a catalog pattern that is not a starter",
+			"request": {
+				"method": "GET",
+				"path": "/patterns/bindle.resource.api"
+			},
+			"response": {
+				"status": 404
 			}
 		}
 	],
-	"metadata": { "pactSpecification": { "version": "3.0.0" } }
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
 }
