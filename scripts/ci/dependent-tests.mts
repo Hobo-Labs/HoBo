@@ -1934,6 +1934,7 @@ const CHROMIUM_TEST_FILES = new Map([
 	[
 		"packages/internal/ui/control-api",
 		[
+			"test/admin-pages.test.ts",
 			"test/application-browser.test.ts",
 			"test/console-browser.test.ts",
 			"test/installation-browser.test.ts",

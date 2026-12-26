@@ -429,6 +429,7 @@ export const auditPages = (audit: AuditReader): ConsolePage[] => [
 - `tenant` reserves a page for the people of one tenant. For everybody else the page is not in the navigation and answers "not found".
 - A page changes data only in `post`, which returns the page to show next. Build its form with `form(action, fields)`, which adds the token that `post` requires.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
+- List a test that opens a browser under this package in `CHROMIUM_TEST_FILES` in `scripts/ci/dependent-tests.mts`. CI gives a browser only to the tests named there.
 
 ### Organization pages
 
