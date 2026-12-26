@@ -286,9 +286,19 @@ interface HostingerRequest {
 	readonly json?: unknown;
 }
 
-function forwardedAuthority(call: AuthorizedCall): {
-	readonly authority?: MutationAuthority;
-} {
+function missingPinnedResource(): ResolverError {
+	return new ResolverError(
+		"RESOLVER_PROVIDER_REJECTED",
+		"the pinned physical resource is absent; a replacement requires a new authorized resource identity",
+	);
+}
+
+function forwardedAuthority(
+	context: HostingerResolverContext,
+	call: AuthorizedCall,
+): { readonly authority?: MutationAuthority } {
+	if (call.authority === "create" && context.knownPhysicalId !== undefined)
+		throw missingPinnedResource();
 	return call.authority === undefined ? {} : { authority: call.authority };
 }
 
@@ -306,7 +316,7 @@ async function send(
 	const guarded = guardedHostingerTransport(context.transport);
 	return guarded({
 		method: call.method,
-		...forwardedAuthority(call),
+		...forwardedAuthority(context, call),
 		url: hostingerApiUrl(call.path),
 		headers: {
 			accept: "application/json",
@@ -719,6 +729,7 @@ async function namedVps(
 	context: HostingerResolverContext,
 	id: string | undefined,
 ): Promise<JsonObject> {
+	if (context.knownPhysicalId !== undefined) throw missingPinnedResource();
 	if (id === undefined) throw purchaseRequired(context.name);
 	const machine = await readVpsById(context, id);
 	if (machine === undefined) {
@@ -1473,11 +1484,7 @@ function createResolver(
 			if (context.knownPhysicalId !== undefined) {
 				const observed = await spec.read(context);
 				assertPinnedIdentity(context, observed);
-				if (!observed)
-					throw new ResolverError(
-						"RESOLVER_PROVIDER_REJECTED",
-						"the pinned physical resource is absent; a replacement requires a new authorized resource identity",
-					);
+				if (!observed) throw missingPinnedResource();
 			}
 			const result = await spec.reconcile(context);
 			assertPinnedIdentity(context, result);

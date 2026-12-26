@@ -146,6 +146,38 @@ describeResourceOwnership("Hetzner", {
 	},
 });
 
+it.each([HETZNER_CLOUD_SERVER_PRODUCT_ID, HETZNER_OBJECT_STORAGE_PRODUCT_ID])(
+	"never recreates %s if the pinned resource disappears after the first read",
+	async (productId) => {
+		const account = fakeHetzner();
+		const resolver = resolverFor(productId);
+		const { physicalId } = await resolver.reconcile(
+			requestFor(productId, { owner: OWNER }),
+			account.transport,
+		);
+		const methods: string[] = [];
+		const disappearing: HttpTransport = async (request) => {
+			methods.push(request.method);
+			const response = await account.transport(request);
+			if (methods.length === 1) {
+				if (productId === HETZNER_OBJECT_STORAGE_PRODUCT_ID)
+					account.buckets.delete(physicalId);
+				else account.records.get("servers")?.delete(physicalId);
+			}
+			return response;
+		};
+		await expect(
+			resolver.reconcile(
+				requestFor(productId, { owner: OWNER, physicalId }),
+				disappearing,
+			),
+		).rejects.toMatchObject({ code: "RESOLVER_PROVIDER_REJECTED" });
+		const probe =
+			productId === HETZNER_OBJECT_STORAGE_PRODUCT_ID ? "HEAD" : "GET";
+		expect(methods).toEqual([probe, probe]);
+	},
+);
+
 describe("reading a resource HoBo did not create", () => {
 	it.each([...PRODUCTS.keys()])(
 		"%s is refused to a deployment and shown to an observer",
