@@ -634,6 +634,40 @@ Changes are events on `organizations:<tenant>`, appended against the sequence th
 
 With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` as `personalData` so that erasing a person also covers the memberships that somebody else recorded. An erased owner no longer counts as an owner, and an erased person cannot be added again (`person-erased`). Hand the organization to another owner before you erase its only one: nobody can administer it afterwards. Its projects can be placed elsewhere once none of its members is left.
 
+## Every tenant, for the operator
+
+`@hobo/control-plane/tenant-estate` summarizes all hosted tenants for the person who runs the control plane. It checks no permission itself. Give its readings only to the operator, for example through a console page that is reserved for the operator's own tenant.
+
+```ts
+const estate = openTenantEstate({
+	journal,
+	store: lifecycle.store,
+	keys,
+	operatorTenant: "operator",
+	report: (error) => log.error(error),
+});
+const reading = await estate.read();
+```
+
+`journal` is the raw journal, whose tenants, streams and times are readable without a key. `store` is the sealed store from `./tenant-lifecycle` that opens the events, and `keys` is its key store. Without sealing, pass the journal as both. The operator's own tenant is left out.
+
+A reading has one of three states. `current` was taken for this call. `stale` is the last successful reading, with its time in `observedAtMs`, because the journal failed or took longer than `deadlineMs` (10 seconds). `unavailable` means that there has been no successful reading yet.
+
+| Condition of a deployment | Recorded facts |
+| ---- | ---- |
+| `as-planned` | Deployed, and every planned resource is provisioned. This is what the journal says, not a health check. |
+| `changing` | A change is under way. |
+| `stalled` | A change is under way, but nothing was recorded for an hour. |
+| `needs-attention` | Rejected, failed, waiting for a person, or different from its plan. |
+| `ended` | Rolled back. |
+| `unknown` | The records cannot be read, or they hold no plan to compare with. |
+
+A deployment or an organization journal that cannot be read is `unreadable`. It does not affect the other tenants and is read again on the next call. When closures and erasures cannot be read, every tenant has the state `unknown`. `report` receives the errors.
+
+Readings hold deployment IDs and counts, and never names of people, organizations or resources. The first call reads the whole journal. Later calls read only what is new, and start over when the journal was restored from a backup. Records of an erased tenant are dropped.
+
+`test/tenant-estate.test.ts` exercises these states.
+
 ## Ordering
 
 Deployment epochs and recovery claims compare event sequences as sequences, and placement review sorts text by UTF-16 code units. Catalog prices are a total order: priced amounts by value, with every unpriced or unparseable cost tied after them.
