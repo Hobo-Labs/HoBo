@@ -788,15 +788,22 @@ without one, `down` refuses and names both.
   explains it, `down` refuses with `HOBO_HOSTING_EVIDENCE_INVALID`.
 - **Failed first install.** `hobo up` leaves a failed first install in place. With no
   earlier version to restore, `down` revokes the route when the routing adapter
-  supports it and deletes what the install created. It then stays `needs-human`: the
-  budget reservation is held until its owner settles it against the provider's final
-  bill. Every data resource needs an entry in `destructiveResourceApprovals` before
-  the install starts; otherwise the install has to be removed at the provider.
+  supports it and deletes what the install created. The budget reservation stays held
+  until the provider's final bill; rerun `down` to check it, and it reports
+  `destroyed` once the bill is settled and nothing is unverified. The hold cannot
+  settle by itself when the route stays unconfirmed, when the install stopped before
+  the provider returned the identity of a resource, or when the plan names an earlier
+  version although its source is empty; its owner then settles it by hand. If the
+  provider reports a deleted resource again before the bill is settled, `down` lists
+  it as unverified. Every data resource needs an entry
+  in `destructiveResourceApprovals` before the install starts; otherwise the install
+  has to be removed at the provider.
 - **Routes.** `down` does not revoke the route of a retired version. A route counts
-  as removed only when its adapter reports it inactive. Otherwise it is listed as
-  unverified and `down` stays `needs-human`, even after the final bill. An adapter that remembers only the
-  routes of its own process cannot confirm a route from an earlier one, so check that
-  route at the provider.
+  as removed only when its adapter reports it inactive, or when the adapter does not
+  know it and the recorded history shows that a first install failed before its route
+  was sent. Otherwise it is listed as unverified and `down` stays `needs-human`, even
+  after the final bill. An adapter that remembers only the routes of its own process
+  cannot confirm a route from an earlier one, so check that route at the provider.
 - **Blocked teardowns.** `resource.TeardownBlocked` gives the reason and the next
   step. A blocked retirement needs a decommission template with a new transition ID,
   and its old reservation stays held. Once the resources are confirmed deleted, no new
