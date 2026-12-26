@@ -24,6 +24,7 @@ import {
 	services,
 } from "./backup-installation.mts";
 import { readBackupReport } from "./backup-journal.mts";
+import { backupKeyName } from "./backup-vault.mts";
 import { removeWhenInterrupted } from "./cleanup.mts";
 import {
 	availableBytes,
@@ -244,12 +245,14 @@ export async function upgradeNod(options: UpgradeOptions) {
 			"ps",
 			"--format",
 			'{{.Label "com.docker.compose.project"}}',
-			...releases.flatMap(({ images }) => [
-				"--filter",
-				`ancestor=${images.server}`,
-			]),
+			"--filter",
+			"label=com.docker.compose.service=server",
+			"--filter",
+			"label=org.opencontainers.image.revision",
 		);
-		return found.split("\n").filter(Boolean);
+		return found
+			.split("\n")
+			.filter((name) => /^hobo-[0-9a-f]{20}$/u.test(name));
 	}
 
 	async function requireOneScheduler(projectName: string) {
@@ -270,10 +273,18 @@ export async function upgradeNod(options: UpgradeOptions) {
 			"--filter",
 			`name=^${name}_`,
 		);
-		return !volumes && !(await readServices(host, name)).length;
+		const { lastRestore, loaded } = await readBackupReport(
+			await nodBackupJournal(home, recoveryFolder),
+		);
+		return (
+			!volumes &&
+			!lastRestore &&
+			!loaded &&
+			!(await readServices(host, name)).length
+		);
 	}
 
-	async function readyRecovery(from: Release) {
+	async function readyRecovery(source: Maintenance, from: Release) {
 		say(`Preparing ${recoveryFolder}, in case the upgrade fails.`);
 		try {
 			if (!(await present(recoveryFolder)))
@@ -284,10 +295,18 @@ export async function upgradeNod(options: UpgradeOptions) {
 				projectDir: recoveryFolder,
 				hoboHome: home,
 			});
-			await maintenance.close();
+			try {
+				const key = source.keyReference(backupKeyName);
+				if (!(await maintenance.savedKey(key, backupKeyName)))
+					throw new Error(
+						`The owner store of that folder has no ${key.slice("owner://".length)}.`,
+					);
+			} finally {
+				await maintenance.close();
+			}
 		} catch (error) {
 			throw new Error(
-				`Nod was not stopped, because ${recoveryFolder} is not ready for a recovery. Connect the owner store for that folder as you did for this one, then run this command again.`,
+				`Nod was not stopped, because ${recoveryFolder} is not ready for a recovery. Connect the owner store that this Nod uses for that folder too, then run this command again.`,
 				{ cause: error },
 			);
 		}
@@ -522,9 +541,6 @@ export async function upgradeNod(options: UpgradeOptions) {
 			hoboHome: home,
 		});
 		try {
-			const usedSince =
-				lastRestore !== undefined ||
-				(await readServices(host, targetName)).some(({ running }) => running);
 			if (!lastRestore && (!loaded || maintenance.unfinishedRestore()))
 				await restoreArchive();
 			if ((await runningNods()).some((name) => name !== targetName))
@@ -532,17 +548,20 @@ export async function upgradeNod(options: UpgradeOptions) {
 					"Another Nod server runs on this computer. Run hobo down in its folder, then run this command again.",
 				);
 			await deployment.up(target);
+			const found = await sessions(maintenance);
+			if (!found.accepted) throw new VerificationFailure("owner-session");
+			const after = await observed(found, migration.startedAtMs);
+			const changed = difference(migration.before, after, {
+				usedSince: lastRestore !== undefined,
+			});
+			if (changed || after.schemaSha256 !== migration.before.schemaSha256)
+				throw new Error(
+					`The restored Nod in ${target} differs from the one before the upgrade: ${changed ?? "schema"}. Compare it with the backup ${migration.archivePath} before you use it.`,
+				);
 			if (!lastRestore && (await restoreArchive()) !== "verified")
 				throw new Error(
 					"The restored Nod is not verified yet. Run this command again.",
 				);
-			const found = await sessions(maintenance);
-			if (!found.accepted) throw new VerificationFailure("owner-session");
-			const after = await observed(found, migration.startedAtMs);
-			const changed = difference(migration.before, after, { usedSince });
-			if (changed) throw new VerificationFailure(changed);
-			if (after.schemaSha256 !== migration.before.schemaSha256)
-				throw new Error("The restored database has another schema.");
 			await requireOneScheduler(targetName);
 			await journal.record({
 				type: "nod.UpgradeRecovered",
@@ -605,7 +624,7 @@ export async function upgradeNod(options: UpgradeOptions) {
 		from: Release,
 	) {
 		const { canary, prepared } = await measure(journal, maintenance, from);
-		await readyRecovery(from);
+		await readyRecovery(maintenance, from);
 		const target = releaseOf(prepared.revision);
 		const recordStart = () =>
 			journal.record({

@@ -10,7 +10,7 @@ import { parseBackupManifest } from "../src/_generated/cue/nod_backup/parse.js";
 import { type NodBackups, nodBackupJournal } from "../src/backup.mts";
 import type { BackupHost } from "../src/backup-host.mts";
 import { services } from "../src/backup-installation.mts";
-import { openBackupJournal } from "../src/backup-journal.mts";
+import { type BackupEvent, openBackupJournal } from "../src/backup-journal.mts";
 import { copyProject, pinnedRevisionOf } from "../src/project-folder.mts";
 import { releaseOf, releases } from "../src/release.ts";
 import {
@@ -77,6 +77,7 @@ function openWorld() {
 		strayServer: false,
 		strayAfterUpgrade: false,
 		recoveryUnready: false,
+		keyMissing: false,
 		unfinishedRestore: false,
 		earlierFiles: "a b",
 		changed: {} as Record<string, string>,
@@ -109,12 +110,13 @@ function openWorld() {
 				if (!state.imagesPresent) throw new Error("No such image");
 				return `${state.platform} ${digest(last.replace("nod-", "").replace(":", " "))}`;
 			}
-			if (command === "ps" && last.startsWith("ancestor="))
+			if (command === "ps" && last.endsWith("image.revision"))
 				return [
 					...[...installations].flatMap(([project, { running }]) =>
 						running.has("server") ? [project] : [],
 					),
-					...(state.strayServer ? ["stray"] : []),
+					"unrelated",
+					...(state.strayServer ? [`hobo-${"0".repeat(20)}`] : []),
 				].join("\n");
 			if (command === "ps") {
 				const project = args.find((arg) => arg.includes("compose.project="));
@@ -226,7 +228,8 @@ function openWorld() {
 			}),
 			keyReference: (name) => `owner://${name}`,
 			key: async () => createSecretKey(randomBytes(32)),
-			savedKey: async () => undefined,
+			savedKey: async () =>
+				state.keyMissing ? undefined : createSecretKey(randomBytes(32)),
 			unfinishedRestore: () => state.unfinishedRestore,
 			restore: () => Promise.reject(new Error("unexpected restore")),
 			exclusive: (operation) => operation(),
@@ -604,15 +607,37 @@ it("leaves a busy Nod alone and records nothing", async () => {
 	expect((await readUpgradeReport(home)).attempts).toEqual([]);
 });
 
-it("stops nothing while the recovery folder is not ready", async () => {
-	const { prepare, state, upgrade } = world;
-	await prepare();
-	state.recoveryUnready = true;
-	await expect(upgrade("canary")).rejects.toThrow("Nod was not stopped");
-	expect(state.log).toEqual([]);
-	state.recoveryUnready = false;
-	expect(await upgrade("canary")).toBe("upgraded");
-});
+it.each(["recoveryUnready", "keyMissing"] as const)(
+	"stops nothing while the recovery folder is not ready: %s",
+	async (problem) => {
+		const { prepare, state, upgrade } = world;
+		await prepare();
+		state[problem] = true;
+		await expect(upgrade("canary")).rejects.toThrow("Nod was not stopped");
+		expect(state.log).toEqual([]);
+		state[problem] = false;
+		expect(await upgrade("canary")).toBe("upgraded");
+	},
+);
+
+const loadedData = {
+	archive: shared,
+	capturedAtMs: 1,
+	lastChangeAtMs: null,
+	loadedAtMs: 1,
+	messages: 6,
+	sealedValues: 1,
+	sourceStoppedAtMs: null,
+	startedAtMs: 1,
+};
+
+async function recordRestore(home: string, folder: string, event: BackupEvent) {
+	const directory = await nodBackupJournal(home, folder);
+	mkdirSync(directory, { recursive: true, mode: 0o700 });
+	const journal = openBackupJournal(directory, () => 1);
+	await journal.record(event);
+	journal.close();
+}
 
 it("starts the earlier Nod again after a cut between the new pins and their approval", async () => {
 	const { prepare, root, state, upgrade } = world;
@@ -629,14 +654,28 @@ it("starts the earlier Nod again after a cut between the new pins and their appr
 	expect(state.log.at(-1)).toBe("up canary old on old");
 });
 
-it("finishes a recovery whose restored Nod was used before the last check", async () => {
-	const { home, prepare, restore, state, upgrade } = world;
+it("accepts later changes only after the restored Nod passed one full comparison", async () => {
+	const { home, prepare, restore, root, state, upgrade } = world;
 	await prepare();
+	const damaged = () =>
+		upgrade("canary", {
+			injectFailure: true,
+			async restore(options) {
+				state.earlierFiles = "a lost";
+				return restore(options);
+			},
+		});
+	await expect(damaged()).rejects.toThrow("before the upgrade: files");
+	await expect(damaged()).rejects.toThrow("before the upgrade: files");
+
+	state.earlierFiles = "a b";
 	const cut = upgrade("canary", {
-		injectFailure: true,
-		async restore(options) {
-			if ((await restore(options)) === "verified") throw new Error("cut");
-			return "loaded";
+		async restore() {
+			await recordRestore(home, join(root, "canary-recovered"), {
+				type: "nod.BackupRestoreVerified",
+				data: { ...loadedData, leftovers: 0, verifiedAtMs: state.at },
+			});
+			throw new Error("cut");
 		},
 	});
 	await expect(cut).rejects.toThrow("cut");
@@ -645,6 +684,10 @@ it("finishes a recovery whose restored Nod was used before the last check", asyn
 	expect(describeUpgrades(await readUpgradeReport(home))).toContain(
 		"contents changed after the restore",
 	);
+	await world.install("second", true);
+	await expect(
+		upgrade("second", { recoveryFolder: join(root, "canary-recovered") }),
+	).rejects.toThrow("recovery-folder-in-use");
 });
 
 it("repeats a restore that was cut off after it loaded the data", async () => {
@@ -653,26 +696,10 @@ it("repeats a restore that was cut off after it loaded the data", async () => {
 	const cut = upgrade("canary", {
 		injectFailure: true,
 		async restore({ archive }) {
-			const directory = await nodBackupJournal(
-				home,
-				join(root, "canary-recovered"),
-			);
-			mkdirSync(directory, { recursive: true, mode: 0o700 });
-			const journal = openBackupJournal(directory, () => state.at);
-			await journal.record({
+			await recordRestore(home, join(root, "canary-recovered"), {
 				type: "nod.BackupRestoreLoaded",
-				data: {
-					archive: shared,
-					capturedAtMs: state.at,
-					lastChangeAtMs: null,
-					loadedAtMs: state.at,
-					messages: 6,
-					sealedValues: 1,
-					sourceStoppedAtMs: null,
-					startedAtMs: state.at,
-				},
+				data: loadedData,
 			});
-			journal.close();
 			throw new Error(`cut ${archive}`);
 		},
 	});

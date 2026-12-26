@@ -1258,7 +1258,7 @@ connected channel is not tested yet.
 
 | Observed | Upgrade | Failure on purpose after the database change, then recovery |
 | --- | --- | --- |
-| Nod unavailable, at most | 58.2 s | 138.3 s |
+| Nod unavailable, at most | 64.6 s | 144.8 s |
 | Nod servers running afterwards | 1 | 1 |
 | Access token | Unchanged | Renewed |
 
