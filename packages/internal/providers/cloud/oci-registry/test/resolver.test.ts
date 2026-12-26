@@ -190,6 +190,33 @@ describe("release builds credential refusals", () => {
 });
 
 describe("converge: copy from a source registry", () => {
+	it.each([
+		[1024, 2],
+		[512, 1],
+	])(
+		"bounds concurrent blob reads at a %i byte budget",
+		async (maxBlobBytes, expected) => {
+			const fixture = image({ platform: "amd64", binary: false, size: 640 });
+			const w = world();
+			seedImage(w, SOURCE, "ci/app", fixture);
+			let active = 0;
+			let peak = 0;
+			const transport: HttpTransport = async (req) => {
+				if (req.method !== "GET" || !req.url.includes("/blobs/"))
+					return w.transport(req);
+				active++;
+				peak = Math.max(peak, active);
+				try {
+					return await w.transport(req);
+				} finally {
+					active--;
+				}
+			};
+			await resolverOf({ maxBlobBytes }).reconcile(request(fixture), transport);
+			expect(peak).toBe(expected);
+		},
+	);
+
 	it("uploads every blob, PUTs the manifest by digest, then the declared tag; digest unchanged", async () => {
 		const fixture = image({ platform: "amd64", binary: true });
 		const w = world();

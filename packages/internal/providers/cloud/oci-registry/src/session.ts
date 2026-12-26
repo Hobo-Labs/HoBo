@@ -159,6 +159,20 @@ function captureRedirects(inner: HttpTransport): HttpTransport {
 	};
 }
 
+function serializeWrites(inner: HttpTransport): HttpTransport {
+	let ready = Promise.resolve();
+	return (request) => {
+		if (request.method === "GET" || request.method === "HEAD")
+			return inner(request);
+		const response = ready.then(() => inner(request));
+		ready = response.then(
+			() => undefined,
+			() => undefined,
+		);
+		return response;
+	};
+}
+
 export interface RegistrySession {
 	readonly host: string;
 	send(request: SessionRequest): Promise<TransportResponse>;
@@ -177,12 +191,15 @@ export function openSession(options: {
 	const { endpoint, limits } = options;
 	const credential = checkCredential(options.credential);
 	const host = endpoint.host;
-	const registry = guardTransport(captureRedirects(options.transport), {
-		allowedHosts: [host],
-		allowedPathPrefixes: ["/v2/"],
-		maxTimeoutMs: limits.timeoutMs,
-		maxResponseBytes: limits.maxResponseBytes,
-	});
+	const registry = guardTransport(
+		captureRedirects(serializeWrites(options.transport)),
+		{
+			allowedHosts: [host],
+			allowedPathPrefixes: ["/v2/"],
+			maxTimeoutMs: limits.timeoutMs,
+			maxResponseBytes: limits.maxResponseBytes,
+		},
+	);
 	const realms = new Map<string, HttpTransport>();
 	for (const realm of endpoint.authRealms ?? []) {
 		const url = new URL(realm);
@@ -396,13 +413,12 @@ export function decodeBody(
 	encoding: TransportBodyEncoding,
 ): Uint8Array {
 	if (encoding === "utf-8") return Buffer.from(body, "utf8");
-	for (let index = 0; index < body.length; index++)
-		if (body.charCodeAt(index) > 0xff)
-			throw new ResolverError(
-				"RESOLVER_OUTPUT_UNPARSEABLE",
-				"latin1 transport delivered a code unit above 0xFF; the host transport is not a byte transport",
-				OCI_REGISTRY_IMAGE_PRODUCT_ID,
-			);
+	if (/[\u0100-\u{10ffff}]/u.test(body))
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"latin1 transport delivered a code unit above 0xFF; the host transport is not a byte transport",
+			OCI_REGISTRY_IMAGE_PRODUCT_ID,
+		);
 	return Buffer.from(body, "latin1");
 }
 
@@ -411,7 +427,12 @@ export function encodeBody(
 	bytes: Uint8Array,
 	encoding: TransportBodyEncoding,
 ): string | undefined {
-	if (encoding === "latin1") return Buffer.from(bytes).toString("latin1");
+	if (encoding === "latin1")
+		return Buffer.from(
+			bytes.buffer,
+			bytes.byteOffset,
+			bytes.byteLength,
+		).toString("latin1");
 	try {
 		return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
 			bytes,
