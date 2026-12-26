@@ -79,6 +79,7 @@ export {
 	type BootstrapFunding,
 	type ClaimKind,
 	type CredentialCustody,
+	type DedicatedServerTerms,
 	type PersistenceGrade,
 	parseSolutionRecipe,
 	type RealtimeGrade,

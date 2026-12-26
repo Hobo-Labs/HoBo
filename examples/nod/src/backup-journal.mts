@@ -1,15 +1,6 @@
-import { existsSync } from "node:fs";
-import "@hobo/data-node-sqlite/install";
-import {
-	createRuntimeLocalEventStore,
-	defaultDbPath,
-} from "@hobo/runtime-local";
-
 import { parseBackupEvent } from "./_generated/cue/nod_backup/parse.js";
 import type { BackupEvent } from "./_generated/cue/nod_backup/types.js";
-
-const stream = "nod-backups";
-const tenant = "nod";
+import { type Journal, openJournal, readJournal } from "./event-journal.mts";
 
 export type { BackupEvent };
 
@@ -60,45 +51,19 @@ function applied(report: BackupReport, event: BackupEvent): BackupReport {
 	}
 }
 
-export type BackupJournal = ReturnType<typeof openBackupJournal>;
+const kind = {
+	stream: "nod-backups",
+	parse: parseBackupEvent,
+	initial: nothingRecorded,
+	applied,
+};
 
-export function openBackupJournal(directory: string, now: () => number) {
-	const store = createRuntimeLocalEventStore({
-		dataDir: directory,
-		clock: { now: () => new Date(now()).toISOString() },
-	});
-	async function read() {
-		let report = nothingRecorded;
-		let seq = 0;
-		for await (const { type, data, seq: position } of store.read(stream)) {
-			report = applied(report, parseBackupEvent({ type, data }));
-			seq = position;
-		}
-		return { report, seq };
-	}
-	return {
-		report: async () => (await read()).report,
-		async record(event: BackupEvent) {
-			const { type, data } = parseBackupEvent(event);
-			const { seq } = await read();
-			await store.append(stream, [{ type, v: 1, data: { ...data } }], {
-				expectedSeq: seq,
-				actor: { kind: "user", id: "nod-owner" },
-				tenant,
-			});
-		},
-		close: () => store.close(),
-	};
-}
+export type BackupJournal = Journal<BackupEvent, BackupReport>;
 
-export async function readBackupReport(
+export const openBackupJournal = (
 	directory: string,
-): Promise<BackupReport> {
-	if (!existsSync(defaultDbPath(directory))) return nothingRecorded;
-	const journal = openBackupJournal(directory, Date.now);
-	try {
-		return await journal.report();
-	} finally {
-		journal.close();
-	}
-}
+	now: () => number,
+): BackupJournal => openJournal(kind, directory, now);
+
+export const readBackupReport = (directory: string) =>
+	readJournal<BackupEvent, BackupReport>(kind, directory);
