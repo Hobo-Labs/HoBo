@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import fc from "fast-check";
 import { cueBinary } from "../ci/dependency-advisories.mts";
@@ -346,6 +348,35 @@ describe("the observations behind the dates", () => {
 			unrecordedDates(sources, observedNetlify("2026-12-25", "27.33.0")),
 			[],
 		);
+	});
+
+	it("rejects a record from 26 December on that does not say who read the page", (t) => {
+		const directory = mkdtempSync(join(tmpdir(), "provider-evidence-"));
+		t.after(() => rmSync(directory, { recursive: true }));
+		const records = readFileSync(
+			new URL("../ci/data-models/provider_evidence.cue", import.meta.url),
+			"utf8",
+		);
+		const reading = (name: string, fields: string) => {
+			const file = join(directory, `${name}.cue`);
+			writeFileSync(
+				file,
+				`${records}\nobservations: "${DIRECTORY}": "${url}": {${fields}, quotes: ["claim it within 60 minutes"]}\n`,
+			);
+			return () => readObservations(cueBinary(process.env), file);
+		};
+		assert.throws(
+			reading("unsigned", 'checkedAt: "2026-12-26"'),
+			/readBy: field is required but not present/u,
+		);
+		assert.throws(
+			reading("other", 'checkedAt: "2026-12-26", readBy: "nobody"'),
+			/readBy/u,
+		);
+		assert.doesNotThrow(
+			reading("agent", 'checkedAt: "2026-12-26", readBy: "agent"'),
+		);
+		assert.doesNotThrow(reading("older", 'checkedAt: "2026-12-25"'));
 	});
 
 	it("records what a source said on every date the provider packages carry", () => {
