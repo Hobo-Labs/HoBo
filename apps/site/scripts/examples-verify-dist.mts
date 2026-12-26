@@ -573,17 +573,66 @@ async function verifyAppDetails(browser: Browser, width: number) {
 		await page.locator(".guide-layout[aria-busy=false]").waitFor();
 		const story = page.locator(`[data-story=${app.page.anchor}]`);
 		const details = story.locator("[data-app-details]");
-		await details.locator("summary").focus();
+		await details.locator("> summary").focus();
 		await page.keyboard.press("Enter");
 		const text = (await details.textContent()) ?? "";
 		check(
 			`app details: ${app.id} opens by keyboard and matches the catalog at ${width}px`,
-			(await details.locator("ul").isVisible()) &&
+			(await details.locator("> ul").isVisible()) &&
 				app.requirements.every((item) => text.includes(item)) &&
 				(await page.evaluate(
 					() => document.documentElement.scrollWidth <= window.innerWidth,
 				)),
 		);
+		for (const backend of app.backends ?? []) {
+			const panel = details.locator(`[data-backend=${backend.id}]`);
+			await panel.locator("> summary").focus();
+			await page.keyboard.press("Enter");
+			const shown = (await panel.textContent()) ?? "";
+			check(
+				`app details: ${backend.name} answers for all four features at ${width}px`,
+				(await panel.locator("li").count()) === 4 &&
+					(await panel.locator("li").last().isVisible()) &&
+					[
+						backend.sql,
+						backend.authentication,
+						backend.files,
+						backend.realtime,
+					].every((feature) =>
+						shown.includes("next" in feature ? feature.next : feature.run.date),
+					) &&
+					(await page.evaluate(
+						() => document.documentElement.scrollWidth <= window.innerWidth,
+					)),
+			);
+		}
+		if (await story.evaluate((node) => node.hasAttribute("data-described"))) {
+			const above = await story
+				.locator("[data-node=source] strong span")
+				.boundingBox();
+			const below = await details.locator("> summary").boundingBox();
+			check(
+				`app details: ${app.id} keeps the app switch clear of its details at ${width}px`,
+				above !== null && below !== null && above.y + above.height <= below.y,
+			);
+			await story.locator("[data-node=source]").click();
+			const menu = page.locator("dialog[open] [data-pick=nod]");
+			const canLeave = await menu.isVisible();
+			check(
+				`app details: ${app.id} offers no way to run it at ${width}px`,
+				canLeave &&
+					(await page.locator("[data-run]").isHidden()) &&
+					(await story.locator("[data-target]").count()) === 0 &&
+					app.targets.every(({ id, deploy }) => id === "computer" || !deploy),
+			);
+			await menu.click();
+			check(
+				`app details: Nod can run again after ${app.id} at ${width}px`,
+				(await page.locator("[data-run]").isVisible()) &&
+					(await story.isHidden()),
+			);
+			continue;
+		}
 		const ready = await story
 			.locator("[data-target]:not([data-not-ready])")
 			.evaluateAll((nodes) =>
@@ -1466,6 +1515,17 @@ const { apps: listedApps } = (await catalogRes.json()) as {
 		example?: { id: string; source: string; deployKind: string };
 	}[];
 };
+const anchorsIn = (group: string) =>
+	listedApps
+		.filter(({ page }) => page.group === group)
+		.map(({ page }) => page.anchor);
+const picks = [
+	...anchorsIn("web"),
+	"ci",
+	"gateway",
+	"sandbox",
+	...anchorsIn("interactive"),
+];
 const catalog = listedApps.flatMap(({ example }) => example ?? []);
 for (const id of ["hello-world"]) {
 	const entries = catalog.filter((entry) => entry.id === id);
@@ -1639,9 +1699,9 @@ if (STRIPPED) {
 		);
 		await node("source").click();
 		check(
-			"guide: eight visible descriptions in one app picker",
-			(await page.locator(".catalog-copy span:visible").count()) === 8 &&
-				(await node("source").isVisible()),
+			"guide: one app picker describes every example",
+			(await page.locator(".catalog-copy span:visible").count()) ===
+				picks.length && (await node("source").isVisible()),
 		);
 		await page.keyboard.press("Escape");
 		const editor = page.locator("[data-routing]");
@@ -2234,7 +2294,7 @@ if (STRIPPED) {
 			);
 		check(
 			"guide: every app stays available when previews are unsupported",
-			desktop.join(",") === "nod,hello,ci,gateway,sandbox,agent,workerd,native",
+			desktop.join(",") === picks.join(","),
 			desktop.join(","),
 		);
 		check(

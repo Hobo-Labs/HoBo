@@ -1,6 +1,7 @@
 ---
 import { type CatalogApp, evidenceNote, resourceNote } from "../lib/examples/app-listings";
 import "../styles/nod-data-path.css";
+import BackendDetails from "./BackendDetails.astro";
 
 interface Props {
 	app: CatalogApp;
@@ -45,6 +46,7 @@ const facts: readonly (readonly [string, readonly string[]])[] = [
 				))
 		}
 	</ul>
+	{app.backends?.map((backend) => <BackendDetails backend={backend} />)}
 	<p>
 		{
 			app.links.map(({ title, url }) => (
