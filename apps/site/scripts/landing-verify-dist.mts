@@ -534,6 +534,18 @@ function checkInlineStyles(): void {
 			.join(", "),
 	);
 }
+async function search(page: Page, origin: string) {
+	const term = "no-match-xyz";
+	await page.goto(`${origin}/HoBo/search/?q=${term}`);
+	const input = page.locator("#docs-search");
+	const visible = page.locator("#docs-search-results li:visible");
+	check(
+		"search hides nonmatching pages",
+		(await input.inputValue()) === term && (await visible.count()) === 0,
+	);
+	await input.fill("");
+	check("clearing search restores pages", (await visible.count()) > 0);
+}
 async function fallback(browser: Browser, origin: string) {
 	const page = await browser.newPage({ javaScriptEnabled: false });
 	try {
@@ -591,6 +603,7 @@ try {
 		() => touch(open, origin, 390, 844),
 		() => touch(open, origin, 360, 740),
 		onPage((page) => links(page, origin)),
+		onPage((page) => search(page, origin)),
 		onPage((page) => animation(page, origin)),
 		onPage((page) => offline(page, origin)),
 		() => fallback(open, origin),
