@@ -83,6 +83,22 @@ import "strings"
 	})
 }
 
+#SignedReleasePolicy: {
+	builderIds:       [#Text & !="", ...(#Text & !="")]
+	signerIdentities: [#Text & !="", ...(#Text & !="")]
+	sigstore: close({
+		trustedRoot:     "public-good-seed" | {...}
+		issuers:         [#Text & !="", ...(#Text & !="")]
+		ctlogThreshold?: int & >=1 & <=16
+		tlogThreshold?:  int & >=1 & <=16
+	})
+}
+
+#SignedReleaseRule: {
+	artifacts: [#Text & !="", ...(#Text & !="")]
+	policy:    #SignedReleasePolicy
+}
+
 // Every refusal the artifact store, verifier and provenance verifier return.
 #ArtifactReasonCode: "artifact-digest-invalid" | "artifact-corrupt" | "artifact-missing" | "artifact-too-large" | "artifact-backend-unavailable" | "artifact-backend-rejected" | "artifact-credential-unavailable" | "artifact-store-config-invalid" | "artifact-journal-conflict" | "artifact-coordinate-invalid" | "artifact-coordinate-mutable" | "artifact-ecosystem-unsupported" | "artifact-registry-unavailable" | "artifact-registry-not-found" | "artifact-registry-malformed" | "artifact-digest-mismatch" | "artifact-registry-digest-incomparable" | "artifact-size-mismatch" | "artifact-unverifiable"
 

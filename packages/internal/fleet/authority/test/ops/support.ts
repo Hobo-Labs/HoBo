@@ -1,7 +1,8 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMemorySecretsPort } from "@hobo/identity-core";
+import { onTestFinished } from "vitest";
 import type { OpsContext } from "../../src/ops/index.js";
 
 export const TENANT_TEXT = "acme";
@@ -22,6 +23,7 @@ export async function opsFixture(
 	start = START_MS,
 ) {
 	const dir = await mkdtemp(join(tmpdir(), "hobo-fleet-ops-"));
+	onTestFinished(() => rm(dir, { recursive: true, force: true }));
 	const configPath = join(dir, "authority.json");
 	await writeFile(
 		configPath,

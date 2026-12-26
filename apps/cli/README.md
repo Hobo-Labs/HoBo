@@ -289,7 +289,8 @@ of `hobo serve control`.
       "equals": "globex",
       "tenant": "globex"
     }
-  ]
+  ],
+  "operatorTenant": "yard-operators"
 }
 ```
 
@@ -305,6 +306,13 @@ of `hobo serve control`.
   sign-in carries that whole value: `globex` does not match the group
   `globex contractors`. Someone without either has no access. Restart the
   command after you change the file.
+- `operatorTenant` turns on the admin pages at `/console/admin`. Everyone whom
+  `people` or `claims` places in that tenant can see every tenant with recorded
+  deployments or organizations, so give it to operators and nobody else. For
+  everyone else, owners of an organization included, the pages do not exist.
+  They are read-only and report no limits. Nothing in this command closes or
+  erases a tenant, so each one is shown as open. Leave it out to serve no admin
+  pages.
 - A project can join a workspace only when HoBo recorded its deployment for the
   same tenant and the person who adds it holds that deployment, after signing in
   with `hobo login` at the same OIDC issuer.
