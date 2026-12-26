@@ -126,6 +126,8 @@ describe("scheduled and manual scripts verification", () => {
 	});
 
 	it("gives the reached tests a browser only when one of them opens it", () => {
+		const lane = lanes.find(({ id }) => id === "reached-scripts-tests");
+		assert.equal(lane?.needs.browser, true);
 		const directory = mkdtempSync(join(tmpdir(), "hobo-reached-browser-"));
 		const stub = (name: string, body: string) =>
 			writeFileSync(join(directory, name), `#!/usr/bin/env bash\n${body}\n`, {

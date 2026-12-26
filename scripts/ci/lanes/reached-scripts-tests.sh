@@ -7,7 +7,8 @@ base="$(lane_pr_base)"
 git diff --name-only --no-renames "$base" HEAD |
 	node --experimental-strip-types --no-warnings scripts/ci/scripts-test-selection.mts --reached > "$reached"
 
-if xargs grep -qF support/playwright-browser.mts < "$reached"; then
+mapfile -t tests < "$reached"
+if (( ${#tests[@]} > 0 )) && grep -Fq -- 'support/playwright-browser.mts' "${tests[@]}"; then
 	PLAYWRIGHT_CHROMIUM_PATH="$(bash scripts/ci/chromium.sh)"
 	export PLAYWRIGHT_CHROMIUM_PATH
 fi
