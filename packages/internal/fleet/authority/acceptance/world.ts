@@ -68,7 +68,7 @@ import {
 } from "@hobo/fleet-core/testing";
 import { assembleAuthority } from "../src/compose/assemble.js";
 import { createPolicyDecisionRecorder } from "../src/identity/decisions.js";
-import { createStaticPrincipalDirectory } from "../src/identity/directory.js";
+import { createPrincipalDirectory } from "../src/identity/directory.js";
 import { createAuthorityHandler } from "../src/service/http.js";
 import { type AuditLogDouble, createAuditLogDouble } from "./audit-log.js";
 import {
@@ -299,13 +299,13 @@ export async function createFleetWorld(
 		policy: allowByTag(),
 		decisions: createPolicyDecisionRecorder(),
 		issuer,
-		directory: createStaticPrincipalDirectory(
-			NAMES.map((name) => ({
+		directory: createPrincipalDirectory({
+			entries: NAMES.map((name) => ({
 				principal: `${PEOPLE[name].kind}:${PEOPLE[name].id}`,
 				tenant: TENANT,
 				tags: [...TAGS[name]],
 			})),
-		),
+		}),
 		accounts: {
 			verify: async () => ({
 				ok: false,

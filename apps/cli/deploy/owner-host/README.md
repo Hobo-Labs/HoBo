@@ -75,7 +75,11 @@ does not dispatch a deployment. Inspect the existing
 CI owner session with `doctor`. Check the selected Bitwarden store and run
 `can-deploy` in the canonical relay directory. A missing session or unreadable
 store requires reconciliation with the original profile and credential backend.
-Do not start another login or switch providers automatically.
+Each store locator read during startup and session restoration allows up to
+three attempts for temporary failures. Permission errors stop the read
+immediately. If the locator changes to a different provider, recovery stops
+before opening the saved selection. Check the configured provider before
+reconnecting. Do not start another login or switch providers automatically.
 
 Use HoBo's prebuilt preview and promote the verified receipt through the same
 owner session. Confirm the deployment record, expected serving revision,

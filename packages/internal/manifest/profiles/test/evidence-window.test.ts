@@ -7,7 +7,7 @@ import {
 } from "../src/index.js";
 
 describe("the provider evidence window", () => {
-	it("expires 90 days after the day a person read the source", () => {
+	it("expires 90 days after the day the source was read", () => {
 		expect(new Date(providerEvidenceExpiresAtMs("2026-08-08"))).toEqual(
 			new Date("2026-11-06T00:00:00.000Z"),
 		);
