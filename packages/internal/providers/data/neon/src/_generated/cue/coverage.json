@@ -1,7 +1,127 @@
 {
-  "supported": 9,
-  "total": 13,
+  "supported": 29,
+  "total": 33,
   "definitions": [
+    {
+      "name": "ClaimableNeonProjectId",
+      "file": "claimable_neon.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonBranchId",
+      "file": "claimable_neon.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonRegionId",
+      "file": "claimable_neon.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonBearer",
+      "file": "claimable_neon.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonInstant",
+      "file": "claimable_neon.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonLifetime",
+      "file": "claimable_neon.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonIntentKey",
+      "file": "claimable_neon.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonSource",
+      "file": "claimable_neon.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonProject",
+      "file": "claimable_neon.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonCapability",
+      "file": "claimable_neon.cue",
+      "line": 25,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonRegistration",
+      "file": "claimable_neon.cue",
+      "line": 31,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonAccessToken",
+      "file": "claimable_neon.cue",
+      "line": 39,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonCredentials",
+      "file": "claimable_neon.cue",
+      "line": 47,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonClaimCode",
+      "file": "claimable_neon.cue",
+      "line": 55,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonClaimStatus",
+      "file": "claimable_neon.cue",
+      "line": 62,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonFailure",
+      "file": "claimable_neon.cue",
+      "line": 68,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonErrorBody",
+      "file": "claimable_neon.cue",
+      "line": 75,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonIdentity",
+      "file": "claimable_neon.cue",
+      "line": 80,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonAllocation",
+      "file": "claimable_neon.cue",
+      "line": 85,
+      "supported": true
+    },
+    {
+      "name": "ClaimableNeonIntent",
+      "file": "claimable_neon.cue",
+      "line": 91,
+      "supported": true
+    },
     {
       "name": "SecretRefLocator",
       "file": "provider_neon.cue",

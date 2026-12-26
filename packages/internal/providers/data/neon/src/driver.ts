@@ -315,6 +315,8 @@ export function createNeonClaimableDatabaseDriver(
 			expiresAtMs: response.expiresAtMs,
 			producerEvidenceRef,
 			databaseName: parts.database,
+			rotationSupported: true,
+			revocationSupported: true,
 		});
 
 		return {

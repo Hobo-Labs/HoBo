@@ -43,6 +43,7 @@
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/testing-core": "workspace:*",
+		"@pact-foundation/pact": "17.1.5",
 		"@types/node": "^22.15.29",
 		"@types/pg": "8.23.1",
 		"selfsigned": "^5.5.0",

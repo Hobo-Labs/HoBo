@@ -17,9 +17,12 @@ export const PROVIDER_ERROR_CODES = [
 	"PROVIDER_AUTH_FAILED",
 	"PROVIDER_CONTRACT_CHANGED",
 	"PROVIDER_OPERATION_AMBIGUOUS",
+	"PROVIDER_UNAVAILABLE",
 	"PROVISIONING_CONFLICT",
 	"PRODUCT_RETIRING",
 	"LEASE_EXPIRED",
+	"CLAIM_IN_PROGRESS",
+	"PROJECT_CLAIMED",
 	"CLAIM_EXPIRED",
 	"CLAIM_NOT_VERIFIED",
 	"BINDING_ROTATION_REQUIRED",
@@ -47,6 +50,7 @@ export { containsControlChar } from "@hobo/redaction";
 export const NEON_REDACTION_PROFILE: ProviderRedactionProfile = {
 	patterns: [
 		/https?:\/\/neon\.new\/claim\/\S+/gi,
+		/https?:\/\/claimable\.neon\.tech\/claim\?\S+/gi,
 		/\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b/gi,
 		/\bnpg_[\u017F\u212AA-Za-z0-9_-]{4,}/gi,
 	],
