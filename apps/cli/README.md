@@ -1346,7 +1346,8 @@ what Neon returned to identify that database, so a later run finds it again. Inf
 Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
 A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
 
-An unclaimed journal database expires after 72 hours. `hobo cd journal claim <member>`
+An unclaimed journal database expires after 72 hours. When `hobo cd up` creates one, its
+result gives the time and the claim commands. `hobo cd journal claim <member>`
 puts a claim link in your secret store and prints the entry's name, not the link. The
 link works for 15 minutes. If HoBo has no saved sign-in for your store, run the command
 in a terminal: it asks you to sign in and signs out when the link is saved. Like every

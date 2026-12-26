@@ -255,7 +255,8 @@ export function createCdLifecycleCommand(
 			const selection = splitCdStagedOptions(input.args);
 			if (!selection) return missingRevision();
 			const { args, revision } = selection;
-			return createLifecycleFamilyCommand({
+			let newJournal = "";
+			const result = await createLifecycleFamilyCommand({
 				...spec,
 				prepare: async (input) => {
 					if (!input.whatIf) {
@@ -264,10 +265,22 @@ export function createCdLifecycleCommand(
 						if (!revision && !input.handOff)
 							return { kind: "refused", result: missingRevision() };
 					}
-					return spec.prepare(input);
+					const outcome = await spec.prepare(input);
+					if (outcome.kind === "ready")
+						newJournal = outcome.steps
+							.filter(
+								(step) =>
+									step.id === "cd-journal" && step.outcome === "created",
+							)
+							.map((step) => `\nCD journal: ${step.detail}`)
+							.join("");
+					return outcome;
 				},
 				upWith: (credentials) => spec.upWith(credentials, revision),
 			}).run({ ...input, args });
+			return newJournal === ""
+				? result
+				: { ...result, message: `${result.message ?? ""}${newJournal}` };
 		},
 	};
 }
