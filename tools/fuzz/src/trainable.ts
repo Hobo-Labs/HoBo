@@ -5,7 +5,9 @@ import { type InvariantVerdict, verdict } from "./model.js";
 // public-contract: silver-fuzz report schema id
 export const TRAINABLE_FUZZ_SCHEMA = "hobo.fuzz.trainable-verdict/v1" as const;
 
-export type TrainableFn = (input: FuzzValue) => FuzzValue;
+export type TrainableFn = (
+	input: FuzzValue,
+) => FuzzValue | PromiseLike<FuzzValue>;
 
 export interface TrainableFuzzSeed {
 	readonly input: FuzzValue;
@@ -179,7 +181,9 @@ function invoke(fn: TrainableFn, input: FuzzValue): FuzzValue | undefined {
 	}
 }
 
-function isThenable(value: FuzzValue | undefined): boolean {
+function isThenable(
+	value: FuzzValue | PromiseLike<FuzzValue>,
+): value is PromiseLike<FuzzValue> {
 	if (!value || Object(value) !== value) return false;
 	const objectValue = value as object;
 	return Object.getPrototypeOf(objectValue) !== null && "then" in objectValue;
