@@ -184,6 +184,17 @@ package hobo
 #ProviderApprovedRecord: {
 	providerId:  string & !=""
 	approvedBy?: string & !=""
+	version?:    #CapabilityVersionId
+	reason?:     #CapabilityDecisionReason
+}
+
+#CapabilityVersionId:      =~"^sha256:[a-f0-9]{64}$"
+#CapabilityDecisionReason: =~"^[^\\p{C}\\p{Z}](?:[^\\p{C}\\p{Zl}\\p{Zp}]{0,498}[^\\p{C}\\p{Z}])?$"
+
+#CapabilityDecision: {
+	providerId: string & !=""
+	version:    #CapabilityVersionId
+	reason:     #CapabilityDecisionReason
 }
 
 // ---- S2-03a/b: Orchestrator + ResourceActor FSM + Executor constraints ----

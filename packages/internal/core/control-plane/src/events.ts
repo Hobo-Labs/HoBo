@@ -14,7 +14,10 @@ import {
 	type FinancialRoutingDisclosure as WireFinancialRoutingDisclosure,
 	type MatchDecided as WireMatchDecided,
 } from "./_generated/cloud_pb.js";
-import type { RecoveryEvidenceRecord } from "./_generated/cue/hobo/types.js";
+import type {
+	CapabilityDecision,
+	RecoveryEvidenceRecord,
+} from "./_generated/cue/hobo/types.js";
 import type { AccountIdentity } from "./orchestrator/ownership.js";
 import {
 	type DeploymentPlan,
@@ -33,6 +36,7 @@ export const CLOUD_EVENTS = Object.freeze({
 	DeploymentPlanRejected: "deployment.PlanRejected",
 	ProviderRegistered: "provider.Registered",
 	ProviderApproved: "provider.Approved",
+	ProviderRejected: "provider.Rejected",
 	ResourceDefinitionRegistered: "resource.DefinitionRegistered",
 	ResourceDefinitionUpdated: "resource.DefinitionUpdated",
 	ResourcePlanning: "resource.Planning",
@@ -305,8 +309,14 @@ export function providerRegistered(data: {
 export function providerApproved(data: {
 	providerId: string;
 	approvedBy?: string;
+	version?: string;
+	reason?: string;
 }): EventInput {
 	return { type: CLOUD_EVENTS.ProviderApproved, data };
+}
+
+export function providerRejected(data: CapabilityDecision): EventInput {
+	return { type: CLOUD_EVENTS.ProviderRejected, data: { ...data } };
 }
 
 export interface ResourceProvisioningData {

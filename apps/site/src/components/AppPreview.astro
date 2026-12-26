@@ -10,13 +10,18 @@ interface Props {
 const { details = false } = Astro.props;
 const listings = new Map((await loadListings()).map(({ anchor, app }) => [anchor, app]));
 const names = new Map([...listings].map(([anchor, { title }]) => [anchor, title]));
+const browserApps = [...listings]
+	.filter(([, app]) => app.targets.some(({ id, deploy }) => id === "browser" && deploy))
+	.map(([anchor]) => anchor)
+	.join(" ");
+const hello = details && listings.get("hello");
 const nod = details && listings.get("nod");
 const agent = details && listings.get("agent");
 const workerd = details && listings.get("workerd");
 const native = details && listings.get("native");
 ---
 
-<div data-preview hidden>
+<div data-preview data-browser-apps={browserApps} hidden>
 	<div data-app="hello" data-name={names.get("hello")} data-bindle hidden aria-busy="true">
 		<div class="list-placeholder" aria-hidden="true">
 			<>
@@ -25,6 +30,7 @@ const native = details && listings.get("native");
 				<i />
 			</>
 		</div>
+		{hello && <AppDetails app={hello} />}
 	</div>
 	<section data-app="workerd" data-name={names.get("workerd")} hidden>
 		<div class="preview-content">

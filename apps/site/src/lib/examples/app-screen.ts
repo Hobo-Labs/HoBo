@@ -39,6 +39,11 @@ export async function startAppScreen() {
 	guideElement<HTMLAnchorElement>(root, "[data-back]").href = `${base}#${id}`;
 	status.textContent = "Starting…";
 	try {
+		const preview = guideElement<HTMLElement>(root, "[data-preview]");
+		if (!preview.dataset.browserApps?.split(" ").includes(id))
+			throw new Error(
+				"This app is unavailable in the browser. Go back to check its deployment targets.",
+			);
 		if (id === "nod" && (await nodIsOpen())) return joinNod(root, status, base);
 		const { result, storage } = await availableExamples(base);
 		if (!result.has(id))
@@ -47,7 +52,7 @@ export async function startAppScreen() {
 			);
 		if (id === "nod") modelRoutes.set(savedRoutes(location.search));
 		let tasks: Task[] = [];
-		guideElement<HTMLElement>(root, "[data-preview]").hidden = false;
+		preview.hidden = false;
 		await openApp(
 			base,
 			id,
