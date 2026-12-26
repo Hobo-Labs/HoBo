@@ -25,6 +25,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchPinned, PinnedFetchError } from "@hobo/core/fetch-pinned";
 import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
+import {
+	COMPONENTIZE_TIMEOUT_MS,
+	withComponentClaim,
+} from "./component-claim.js";
 import { isJsonString } from "./json.js";
 import {
 	compileResponse,
@@ -716,6 +720,17 @@ async function buildComponent(
 		if (builds.get(key)?.result === result) builds.delete(key);
 	}
 	async function compile() {
+		const hit = cached();
+		if (hit) return hit;
+		if (options.workDir !== undefined || nativeModule !== undefined)
+			return publish();
+		return withComponentClaim(
+			join(workDir, ".componentize-pending"),
+			cached,
+			publish,
+		);
+	}
+	function cached() {
 		if (
 			existsSync(wasmPath) &&
 			existsSync(marker) &&
@@ -737,6 +752,8 @@ async function buildComponent(
 				resourceName: options.resourceName,
 			};
 		}
+	}
+	async function publish() {
 		rmSync(marker, { force: true });
 		const id = randomUUID();
 		const input = join(workDir, `guest-${id}.mjs`);
@@ -763,7 +780,7 @@ async function buildComponent(
 					execFile(
 						process.execPath,
 						args,
-						{ encoding: "utf8", timeout: 180_000 },
+						{ encoding: "utf8", timeout: COMPONENTIZE_TIMEOUT_MS },
 						(error, stdout, stderr) => {
 							if (error)
 								reject(
