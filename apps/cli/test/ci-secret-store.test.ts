@@ -17,6 +17,7 @@ import {
 	type StubInfisical,
 	startStubInfisical,
 } from "@hobo/secrets-claim-adapters/testing/stub-infisical";
+import { InfisicalError } from "@hobo/secrets-infisical";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	loadSecretStoreBinding,
@@ -382,6 +383,38 @@ describe("hobo ci secret-store provision", () => {
 		).toMatchObject({
 			ok: false,
 			message: expect.stringContaining("--owner-email"),
+		});
+		expect(stub.bodies).toHaveLength(0);
+	});
+
+	it("provisions nothing when the coordinates entry is not HoBo's", async () => {
+		const runtime = createDefaultYardRuntime();
+		stores.push(runtime.store as RuntimeLocalEventStore);
+		const refused = await provision(
+			{
+				...LAYOUT,
+				"fleet-host": stub.url,
+				"owner-email": "owner@hobo.invalid",
+			},
+			{
+				runtime,
+				allowLoopback: true,
+				fetch: withGithub,
+				bindingStore: ownerSecretStoreBindingStore({
+					read: async () => undefined,
+					write: async () => undefined,
+					async proveWritable(names) {
+						throw new InfisicalError("update secret", "ownership-unproven", {
+							detail: `${names.join(", ")} is not HoBo's`,
+						});
+					},
+				}),
+			},
+		);
+		expect(refused).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN",
+			message: expect.stringContaining("HOBO_CI_SECRET_STORE_BINDING"),
 		});
 		expect(stub.bodies).toHaveLength(0);
 	});

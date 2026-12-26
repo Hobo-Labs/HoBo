@@ -24,10 +24,6 @@
 			"types": "./dist/organizations/index.d.ts",
 			"default": "./dist/organizations/index.js"
 		},
-		"./catalogs": {
-			"types": "./dist/catalogs/index.d.ts",
-			"default": "./dist/catalogs/index.js"
-		},
 		"./capability-review": {
 			"types": "./dist/capability-review/index.d.ts",
 			"default": "./dist/capability-review/index.js"
@@ -39,6 +35,14 @@
 		"./tenant-estate": {
 			"types": "./dist/tenant-estate/index.d.ts",
 			"default": "./dist/tenant-estate/index.js"
+		},
+		"./audit": {
+			"types": "./dist/audit/index.d.ts",
+			"default": "./dist/audit/index.js"
+		},
+		"./catalogs": {
+			"types": "./dist/catalogs/index.d.ts",
+			"default": "./dist/catalogs/index.js"
 		},
 		"./release": {
 			"types": "./dist/release/index.d.ts",
@@ -66,7 +70,8 @@
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/policy": "workspace:*",
 		"@hobo/data-cqrs": "workspace:*",
-		"@hobo/economics-pricing": "workspace:*"
+		"@hobo/economics-pricing": "workspace:*",
+		"@hobo/redaction": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/model-check": "workspace:*",

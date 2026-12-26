@@ -63,16 +63,19 @@
  */
 
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
 	type HttpTransport,
+	type OwnedResource,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
 	type ResolverAction,
 	ResolverError,
 	type ResourceResolver,
+	resourceOwnerMark,
 	type SlotBinding,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import {
@@ -84,9 +87,14 @@ import {
 	type StringBag,
 } from "@hobo/core/json";
 import { compareCodeUnits } from "@hobo/core/order";
-import { parseDeploymentRecord } from "./api.js";
+import { hoboMark, parseDeploymentRecord } from "./api.js";
 import { redactClusterText } from "./errors.js";
 import { PROVIDER_TARGET } from "./options.js";
+import {
+	MANAGED_BY_LABEL,
+	MANAGED_BY_VALUE,
+	OWNER_ANNOTATION,
+} from "./placement.js";
 import {
 	guardedKubernetesTransport,
 	kubernetesResolverUrl,
@@ -361,13 +369,14 @@ const OBJECT_KINDS: Readonly<Record<string, ObjectKind>> = Object.freeze({
 // The wire
 // ---------------------------------------------------------------------------
 
-interface ApiCall {
-	readonly method: TransportMethod;
+interface ApiRequest {
 	readonly path: string;
 	readonly json?: unknown;
 	/** Merge patches need their own content type; the apiserver is strict. */
 	readonly contentType?: string;
 }
+
+type ApiCall = ApiRequest & AuthorizedCall;
 
 async function send(
 	context: KubernetesResolverContext,
@@ -391,6 +400,9 @@ async function send(
 		...(body !== undefined ? { body } : undefined),
 		timeoutMs: RESOLVER_MAX_TIMEOUT_MS,
 		maxResponseBytes: RESOLVER_MAX_RESPONSE_BYTES,
+		...(call.authority === undefined
+			? undefined
+			: { authority: call.authority }),
 	});
 }
 
@@ -498,12 +510,6 @@ function outcome(
 	});
 }
 
-/**
- * Existing object, no delta: `noop` when the caller already named it, `adopt`
- * when the resolver found something the request did not know about. The
- * distinction is the audit record — adopting an object somebody else created is
- * a fact an operator should see, not something folded into "nothing happened".
- */
 function settledAction(context: KubernetesResolverContext): ResolverAction {
 	return context.knownPhysicalId === undefined ? "adopt" : "noop";
 }
@@ -622,8 +628,126 @@ function desiredSpec(
 }
 
 function desiredLabels(context: KubernetesResolverContext): JsonObject {
-	const labels = context.desired.labels;
-	return isPlainObject(labels) ? labels : {};
+	const labels = isPlainObject(context.desired.labels)
+		? context.desired.labels
+		: {};
+	const manager = labels[MANAGED_BY_LABEL];
+	if (manager !== undefined && manager !== MANAGED_BY_VALUE) {
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			`${context.request.ref.productId}: desired.labels sets ${MANAGED_BY_LABEL}, which HoBo writes itself to recognise its own objects. Remove it from the Bindle`,
+		);
+	}
+	return labels;
+}
+
+function objectMetadata(context: KubernetesResolverContext): JsonObject {
+	const { owner } = context.request;
+	const labels = {
+		...desiredLabels(context),
+		...(owner === undefined
+			? undefined
+			: { [MANAGED_BY_LABEL]: MANAGED_BY_VALUE }),
+	};
+	return {
+		name: context.name,
+		namespace: context.namespace,
+		...(Object.keys(labels).length > 0 ? { labels } : undefined),
+		...(owner === undefined
+			? undefined
+			: { annotations: { [OWNER_ANNOTATION]: resourceOwnerMark(owner) } }),
+	};
+}
+
+function claim(
+	context: KubernetesResolverContext,
+	kind: ObjectKind,
+	observed: JsonObject,
+): OwnedResource {
+	return claimOwnership(context.request, {
+		label: `Kubernetes ${kind.kind}`,
+		name: context.name,
+		physicalId: `${context.namespace}/${context.name}`,
+		evidence: {
+			kind: "mark",
+			field: `${MANAGED_BY_LABEL}=${MANAGED_BY_VALUE} label with a ${OWNER_ANNOTATION} annotation`,
+			value: hoboMark(observed, OWNER_ANNOTATION),
+		},
+	});
+}
+
+function observedUid(
+	context: KubernetesResolverContext,
+	kind: ObjectKind,
+	observed: JsonObject,
+): string {
+	const uid = optionalString(nestedRecord(observed, "metadata"), "uid");
+	if (uid === undefined) {
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			`the apiserver returned ${kind.kind} ${context.namespace}/${context.name} without a metadata.uid, so a change could reach a different object than the one HoBo checked`,
+		);
+	}
+	return uid;
+}
+
+async function readObject(
+	context: KubernetesResolverContext,
+	kind: ObjectKind,
+): Promise<JsonObject | undefined> {
+	const response = await send(context, {
+		method: "GET",
+		path: objectPath(kind, context),
+	});
+	if (isNotFound(response)) return undefined;
+	return expectOk(
+		response,
+		`kubernetes read ${kind.kind} ${context.namespace}/${context.name}`,
+	);
+}
+
+async function patchObject(
+	context: KubernetesResolverContext,
+	kind: ObjectKind,
+	observed: JsonObject,
+	change: JsonObject,
+): Promise<JsonObject> {
+	return expectOk(
+		await send(context, {
+			method: "PATCH",
+			authority: claim(context, kind, observed),
+			path: objectPath(kind, context),
+			contentType: "application/merge-patch+json",
+			json: {
+				metadata: { uid: observedUid(context, kind, observed) },
+				...change,
+			},
+		}),
+		`kubernetes patch ${kind.kind} ${context.namespace}/${context.name}`,
+	);
+}
+
+async function deleteObject(
+	context: KubernetesResolverContext,
+	kind: ObjectKind,
+): Promise<void> {
+	const observed = await readObject(context, kind);
+	if (observed === undefined) return;
+	const response = await send(context, {
+		method: "DELETE",
+		authority: claim(context, kind, observed),
+		path: objectPath(kind, context),
+		json: {
+			apiVersion: "v1",
+			kind: "DeleteOptions",
+			preconditions: { uid: observedUid(context, kind, observed) },
+		},
+	});
+	if (isNotFound(response)) return;
+	expectOk(
+		response,
+		`kubernetes delete ${kind.kind} ${context.namespace}/${context.name}`,
+	);
 }
 
 // ---------------------------------------------------------------------------
@@ -649,15 +773,10 @@ function objectBody(
 	context: KubernetesResolverContext,
 	spec: JsonObject,
 ): JsonObject {
-	const labels = desiredLabels(context);
 	return {
 		apiVersion: kind.apiVersion,
 		kind: kind.kind,
-		metadata: {
-			name: context.name,
-			namespace: context.namespace,
-			...(Object.keys(labels).length > 0 ? { labels } : undefined),
-		},
+		metadata: objectMetadata(context),
 		spec,
 	};
 }
@@ -749,39 +868,27 @@ function builtInSpec(
 	}
 	const kind = selected;
 
-	// SAFETY: assertion to ` async function read( context: Kube` is required at this boundary.
-	async function read(
-		context: KubernetesResolverContext,
-	): Promise<JsonObject | undefined> {
-		const label = `kubernetes read ${kind.kind} ${context.namespace}/${context.name}`;
-		const response = await send(context, {
-			method: "GET",
-			path: objectPath(kind, context),
-		});
-		if (isNotFound(response)) return undefined;
-		return expectOk(response, label);
-	}
-
 	return {
 		async read(context) {
-			const observed = await read(context);
-			return observed === undefined
-				? undefined
-				: outcome(
-						settledAction(context),
-						`${context.namespace}/${context.name}`,
-						objectOutputs(kind, context, observed),
-						[],
-					);
+			const observed = await readObject(context, kind);
+			if (observed === undefined) return undefined;
+			if (context.request.owner !== undefined) claim(context, kind, observed);
+			return outcome(
+				settledAction(context),
+				`${context.namespace}/${context.name}`,
+				objectOutputs(kind, context, observed),
+				[],
+			);
 		},
 		async reconcile(context) {
 			const spec = desiredSpec(context, productId);
-			const observed = await read(context);
+			const observed = await readObject(context, kind);
 			if (observed === undefined) {
 				const label = `kubernetes create ${kind.kind} ${context.namespace}/${context.name}`;
 				const created = expectOk(
 					await send(context, {
 						method: "POST",
+						authority: "create",
 						path: collectionPath(kind, context),
 						json: objectBody(kind, context, spec),
 					}),
@@ -796,6 +903,7 @@ function builtInSpec(
 					],
 				);
 			}
+			claim(context, kind, observed);
 			if (stableJson(nestedRecord(observed, "spec")) === stableJson(spec)) {
 				return outcome(
 					settledAction(context),
@@ -812,20 +920,7 @@ function builtInSpec(
 					driftDiagnostics(kind, observed, spec),
 				);
 			}
-			// A strategic-merge patch would merge list items by key and silently
-			// keep containers the new spec dropped. A plain merge patch replaces
-			// the spec wholesale, which is what "the spec you authored is the
-			// spec that runs" actually requires.
-			const label = `kubernetes patch ${kind.kind} ${context.namespace}/${context.name}`;
-			const patched = expectOk(
-				await send(context, {
-					method: "PATCH",
-					path: objectPath(kind, context),
-					contentType: "application/merge-patch+json",
-					json: { spec },
-				}),
-				label,
-			);
+			const patched = await patchObject(context, kind, observed, { spec });
 			return outcome(
 				"update",
 				`${context.namespace}/${context.name}`,
@@ -836,13 +931,7 @@ function builtInSpec(
 			);
 		},
 		async remove(context) {
-			const label = `kubernetes delete ${kind.kind} ${context.namespace}/${context.name}`;
-			const response = await send(context, {
-				method: "DELETE",
-				path: objectPath(kind, context),
-			});
-			if (isNotFound(response)) return;
-			expectOk(response, label);
+			await deleteObject(context, kind);
 		},
 	};
 }
@@ -949,6 +1038,16 @@ function encodedData(material: StringBag): StringBag {
 	return out;
 }
 
+function replacingData(live: JsonObject, wanted: StringBag): JsonObject {
+	const dropped = Object.keys(live).filter(
+		(key) => !Object.hasOwn(wanted, key),
+	);
+	return {
+		...Object.fromEntries(dropped.map((key) => [key, null])),
+		...wanted,
+	};
+}
+
 /**
  // SAFETY: assertion to `tputs: what a binding n` is required at this boundary.
  * Outputs: what a binding needs to *use* the Secret, and nothing more.
@@ -977,13 +1076,11 @@ function secretOutputs(
 
 const SECRET_SPEC: Omit<KubernetesResolverSpec, "productId"> = {
 	async read(context) {
-		const label = `kubernetes read Secret ${context.namespace}/${context.name}`;
-		const response = await send(context, {
-			method: "GET",
-			path: objectPath(SECRET_KIND, context),
-		});
-		if (isNotFound(response)) return undefined;
-		const observed = expectOk(response, label);
+		const observed = await readObject(context, SECRET_KIND);
+		if (observed === undefined) return undefined;
+		if (context.request.owner !== undefined) {
+			claim(context, SECRET_KIND, observed);
+		}
 		return outcome(
 			settledAction(context),
 			`${context.namespace}/${context.name}`,
@@ -992,26 +1089,15 @@ const SECRET_SPEC: Omit<KubernetesResolverSpec, "productId"> = {
 		);
 	},
 	async reconcile(context) {
-		const label = `kubernetes read Secret ${context.namespace}/${context.name}`;
-		const existing = await send(context, {
-			method: "GET",
-			path: objectPath(SECRET_KIND, context),
-		});
-		const observed = isNotFound(existing)
-			? undefined
-			: expectOk(existing, label);
+		const observed = await readObject(context, SECRET_KIND);
+		if (observed !== undefined) claim(context, SECRET_KIND, observed);
 		// Material is fetched only now — after the read that might have made it
 		// unnecessary is done, and only on a path that will actually send it.
 		const wanted = encodedData(await secretData(context));
-		const labels = desiredLabels(context);
 		const body = {
 			apiVersion: SECRET_KIND.apiVersion,
 			kind: SECRET_KIND.kind,
-			metadata: {
-				name: context.name,
-				namespace: context.namespace,
-				...(Object.keys(labels).length > 0 ? { labels } : undefined),
-			},
+			metadata: objectMetadata(context),
 			type: secretType(context),
 			data: wanted,
 		};
@@ -1019,6 +1105,7 @@ const SECRET_SPEC: Omit<KubernetesResolverSpec, "productId"> = {
 			const created = expectOk(
 				await send(context, {
 					method: "POST",
+					authority: "create",
 					path: collectionPath(SECRET_KIND, context),
 					json: body,
 				}),
@@ -1064,18 +1151,9 @@ const SECRET_SPEC: Omit<KubernetesResolverSpec, "productId"> = {
 				],
 			);
 		}
-		const patched = expectOk(
-			await send(context, {
-				method: "PATCH",
-				path: objectPath(SECRET_KIND, context),
-				contentType: "application/merge-patch+json",
-				// A merge patch on `data` replaces the map wholesale, which is what
-				// a rotation means. A strategic-merge patch would keep keys the new
-				// material dropped, leaving a retired credential mounted.
-				json: { data: wanted },
-			}),
-			`kubernetes patch Secret ${context.namespace}/${context.name}`,
-		);
+		const patched = await patchObject(context, SECRET_KIND, observed, {
+			data: replacingData(live, wanted),
+		});
 		return outcome(
 			"update",
 			`${context.namespace}/${context.name}`,
@@ -1087,15 +1165,7 @@ const SECRET_SPEC: Omit<KubernetesResolverSpec, "productId"> = {
 		);
 	},
 	async remove(context) {
-		const response = await send(context, {
-			method: "DELETE",
-			path: objectPath(SECRET_KIND, context),
-		});
-		if (isNotFound(response)) return;
-		expectOk(
-			response,
-			`kubernetes delete Secret ${context.namespace}/${context.name}`,
-		);
+		await deleteObject(context, SECRET_KIND);
 	},
 };
 
@@ -1206,9 +1276,6 @@ export function kubernetesResolvers(
 /** The same resolvers, behind core's product-id lookup. */
 export function kubernetesResolverRegistry(
 	options: KubernetesResolverOptions,
-): {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
-} {
+): ReturnType<typeof createResolverRegistry> {
 	return createResolverRegistry(kubernetesResolvers(options));
 }

@@ -2,6 +2,87 @@
 	"consumer": {"name": "HoboCloudflareWorkerVersionAdapter"},
 	"provider": {"name": "CloudflareWorkersVersionsAndDeploymentsApi"},
 	"interactions": [
+{
+	"description": "settings: read the owner's tag",
+	"request": {
+		"method": "GET",
+		"path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/settings"
+	},
+	"response": {
+		"status": 200,
+		"headers": {
+			"content-type": "application/json"
+		},
+		"body": {
+			"success": true,
+			"errors": [],
+			"messages": [],
+			"result": {
+				"bindings": [],
+				"compatibility_date": "2026-01-01",
+				"compatibility_flags": [],
+				"tags": [
+					"hobo-owner=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+				],
+				"usage_model": "standard"
+			}
+		}
+	}
+},
+{
+	"description": "settings: read a Worker without an owner's tag",
+	"request": {
+		"method": "GET",
+		"path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/settings"
+	},
+	"response": {
+		"status": 200,
+		"headers": {
+			"content-type": "application/json"
+		},
+		"body": {
+			"success": true,
+			"errors": [],
+			"messages": [],
+			"result": {
+				"bindings": [],
+				"compatibility_date": "2026-01-01",
+				"compatibility_flags": [],
+				"tags": [
+					"team-web"
+				],
+				"usage_model": "standard"
+			}
+		}
+	}
+},
+{
+	"description": "settings: read another owner's tag",
+	"request": {
+		"method": "GET",
+		"path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/settings"
+	},
+	"response": {
+		"status": 200,
+		"headers": {
+			"content-type": "application/json"
+		},
+		"body": {
+			"success": true,
+			"errors": [],
+			"messages": [],
+			"result": {
+				"bindings": [],
+				"compatibility_date": "2026-01-01",
+				"compatibility_flags": [],
+				"tags": [
+					"hobo-owner=b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+				],
+				"usage_model": "standard"
+			}
+		}
+	}
+},
 		{
 			"description": "versions: get the predecessor",
 			"request": {"method": "GET", "path": "/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/scripts/shop/versions/00000000-1111-2222-3333-000000000001"},

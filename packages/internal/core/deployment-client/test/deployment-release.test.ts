@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { canonicalManifestHash, parseManifest } from "@hobo/bindles";
 import { PromotionState } from "@hobo/cd-core";
 import {
 	createInProcessCredentialBroker,
@@ -15,7 +14,6 @@ import {
 } from "@hobo/control-plane";
 import type { PrincipalRef } from "@hobo/core";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
-import { parseDeploymentRelease } from "@hobo/policy/deployment-release";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { expect, it, onTestFinished } from "vitest";
 import { createYardClient, type YardSession } from "../src/index.js";
@@ -23,14 +21,10 @@ import {
 	createFakeDelivery,
 	fakeBuildManifestCodec,
 } from "../src/testing/cd-delivery-fakes.js";
+import { manifest, release, sample } from "./support/release-fixture.js";
 
 const OPERATOR: PrincipalRef = { kind: "user", id: "user:operator" };
 const TENANT = "acme";
-const proof = "https://example.test/fixture";
-const dayMs = 86_400_000;
-const day = (offset: number) =>
-	new Date(Date.now() + offset * dayMs).toISOString().slice(0, 10);
-
 const registry: PlannerRegistry = {
 	catalogHash: "sha256:test",
 	providers: () => ["self"],
@@ -52,66 +46,6 @@ const registry: PlannerRegistry = {
 			satisfies: () => ({ kind: "full" }),
 		},
 	],
-};
-
-const manifest = (annotations: Record<string, Record<string, string>>) =>
-	parseManifest({
-		schema: "hobo.manifest/v1",
-		componentHost: { kind: "wasmtime", version: "1.0.0" },
-		resources: { server: { type: "data.v1", port: "kv", annotations } },
-	});
-const sample = manifest({
-	release: { application: "sample", modelSignIn: "local" },
-});
-const bundle = canonicalManifestHash(sample);
-
-const release = (version: number) => {
-	const verified = {
-		state: "verified",
-		bundle,
-		verifiedBy: "fixture reviewer",
-		checkedOn: day(-1),
-		expiresOn: day(5),
-		proof,
-	};
-	return parseDeploymentRelease({
-		schema: "hobo.deployment-release/v1",
-		application: "sample",
-		version,
-		switch: "on",
-		images: ["registry.test/sample"],
-		target: { bundle, provider: "self", modelSignIn: "local" },
-		decision: {
-			state: "go",
-			decidedBy: "fixture owner",
-			decidedOn: day(-1),
-			retestOn: day(5),
-			measured: ["fixture outcome"],
-			knownGaps: [],
-			proof,
-		},
-		legal: {
-			state: "approved",
-			reviewedBy: "fixture counsel",
-			reviewedOn: day(-1),
-			proof,
-		},
-		support: {
-			state: "staffed",
-			accountable: "fixture lead",
-			contact: "fixture channel",
-			until: day(5),
-		},
-		stage: { name: "internal", accountable: "fixture lead", maxInstalls: 1 },
-		evidence: {
-			firstUse: verified,
-			offline: verified,
-			costs: verified,
-			backup: verified,
-			recovery: verified,
-			cleanup: verified,
-		},
-	});
 };
 
 function yard(

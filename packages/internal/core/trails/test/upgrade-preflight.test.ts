@@ -22,7 +22,7 @@ test("compatibility-input matrix covers every upgrade path class with all 11 fie
 		"self-host-yard",
 	]);
 	for (const row of COMPATIBILITY_INPUT_MATRIX) {
-		assert.deepEqual(parseCompatibilityInputs(row), row);
+		assert.deepEqual(parseCompatibilityInputs({ ...row }), row);
 	}
 });
 

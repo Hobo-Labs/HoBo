@@ -191,14 +191,17 @@ export function createRelayRuntimeConfigLoader(
 	const now = options.now ?? Date.now;
 	let cached: { config: RelayRuntimeConfig; readAt: number } | undefined;
 	let pending: Promise<RelayRuntimeConfig> | undefined;
+	let generation = 0;
 
-	async function refresh(): Promise<RelayRuntimeConfig> {
+	async function refresh(start: number): Promise<RelayRuntimeConfig> {
 		const readAt = now();
 		try {
 			const config = parseRelayRuntimeConfig(await options.source.read());
+			if (start !== generation) return load();
 			if (!scoped) cached = { config, readAt };
 			return config;
 		} catch (error) {
+			if (start !== generation) return load();
 			if (!cached) throw error;
 			options.onRefreshFailed?.(
 				error instanceof Error
@@ -211,15 +214,20 @@ export function createRelayRuntimeConfigLoader(
 		}
 	}
 
+	async function load(): Promise<RelayRuntimeConfig> {
+		if (cached && now() - cached.readAt < ttlMs) return cached.config;
+		const start = generation;
+		pending ??= refresh(start).finally(() => {
+			if (start === generation) pending = undefined;
+		});
+		return pending;
+	}
+
 	return Object.freeze({
-		async load() {
-			if (cached && now() - cached.readAt < ttlMs) return cached.config;
-			pending ??= refresh().finally(() => {
-				pending = undefined;
-			});
-			return pending;
-		},
+		load,
 		invalidate() {
+			generation += 1;
+			pending = undefined;
 			cached = undefined;
 		},
 	});

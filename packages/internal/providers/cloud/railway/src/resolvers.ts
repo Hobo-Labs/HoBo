@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import {
 	canonicalJson,
+	claimOwnership,
 	createResolverRegistry,
 	type DurableEventStore,
 	type EventEnvelope,
 	type EventInput,
 	guardTransport,
 	type HttpTransport,
+	type MutationAuthority,
 	type PrincipalRef,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
@@ -164,6 +166,7 @@ export function createRailwayDeploymentClient(options: RailwayResolverOptions) {
 			maxResponseBytes: 1024 * 1024,
 		});
 		async function query(
+			authority: MutationAuthority,
 			document: string,
 			variables: JsonObject = {},
 		): Promise<JsonObject> {
@@ -171,6 +174,7 @@ export function createRailwayDeploymentClient(options: RailwayResolverOptions) {
 			try {
 				response = await transport({
 					method: "POST",
+					authority,
 					url: RAILWAY_GRAPHQL_ENDPOINT,
 					headers: {
 						"content-type": "application/json",
@@ -200,13 +204,13 @@ export function createRailwayDeploymentClient(options: RailwayResolverOptions) {
 			return record(body.data, "GraphQL data");
 		}
 		const scope = record(
-			(await query(PROJECT_TOKEN)).projectToken,
+			(await query("observe", PROJECT_TOKEN)).projectToken,
 			"project token scope",
 		);
 		if (scope.projectId !== projectId || scope.environmentId !== environmentId)
 			reject("Railway credential is scoped to another project/environment");
 		const service = record(
-			(await query(SERVICE, { id: target.serviceId })).service,
+			(await query("observe", SERVICE, { id: target.serviceId })).service,
 			"service",
 		);
 		if (service.id !== target.serviceId || service.projectId !== projectId)
@@ -233,7 +237,9 @@ export function createRailwayDeploymentClient(options: RailwayResolverOptions) {
 		active: Awaited<ReturnType<typeof session>>,
 		deploymentId: string,
 	): Promise<ResolveOutcome> {
-		const data = await active.query(DEPLOYMENT, { id: deploymentId });
+		const data = await active.query("observe", DEPLOYMENT, {
+			id: deploymentId,
+		});
 		if (data.deployment === null) {
 			// Pruned history cannot prove that an uncertain operation cannot apply later.
 			return outcome(active.serviceId, deploymentId, "UNKNOWN", "", false);
@@ -363,7 +369,7 @@ export function createRailwayDeploymentClient(options: RailwayResolverOptions) {
 			const active = await session(target, transport);
 			const instance = record(
 				(
-					await active.query(SERVICE_INSTANCE, {
+					await active.query("observe", SERVICE_INSTANCE, {
 						serviceId: active.serviceId,
 						environmentId,
 					})
@@ -379,7 +385,7 @@ export function createRailwayDeploymentClient(options: RailwayResolverOptions) {
 				reject(
 					"Railway new deployment requires a fresh approved parent service instance with no deployment history; in-place replacement is not a staged hosting transition",
 				);
-			const data = await active.query(DEPLOY, {
+			const data = await active.query("create", DEPLOY, {
 				serviceId: active.serviceId,
 				environmentId,
 				commitSha,
@@ -423,7 +429,15 @@ export function createRailwayDeploymentClient(options: RailwayResolverOptions) {
 			if (current.outputs.retirementConfirmed === true) return current;
 			if (current.outputs.status === "UNKNOWN")
 				reject("Railway cannot stop an unobserved deployment");
-			const stopped = await active.query(STOP, { id: deploymentId });
+			const owned = claimOwnership(target.parsed, {
+				label: "Railway deployment",
+				name: deploymentId,
+				physicalId: deploymentId,
+				evidence: { kind: "recorded-id" },
+			});
+			const stopped = await active.query(owned, STOP, {
+				id: owned.physicalId,
+			});
 			if (stopped.deploymentStop !== true)
 				reject("Railway did not acknowledge deployment stop");
 			return inspect(active, deploymentId);
@@ -588,9 +602,9 @@ export function createRailwayResolvers(
 		deploymentId: string,
 	): ResolveRequest {
 		return parseResolveRequest({
+			...target.parsed,
 			ref: { ...target.parsed.ref, physicalId: deploymentId },
 			desired: { ...target.parsed.desired, deploymentId },
-			credentialRef: target.parsed.credentialRef,
 		});
 	}
 	async function read(
