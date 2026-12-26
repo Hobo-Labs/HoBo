@@ -134,6 +134,16 @@ none).
   runtime), nothing runs after `destroy`, `destroy` is idempotent and removes
   the workload, the forwarder, the sockets and the bundle. An exec whose
   signal is already aborted answers 130.
+- **When an exec ends.** An exec answers when its command ends. A process the
+  command left in the background may still hold its output, so once the
+  runtime's `exec` has exited the driver waits only for 500 ms without output,
+  5 s at most. An abort signals the command's process group inside the sandbox
+  with `SIGTERM`, then `SIGKILL` after 5 s, and kills the runtime's `exec`
+  itself 5 s later if it is still there. runsc writes the group's id with
+  `--internal-pid-file` and signals it with `kill --pgid`; a host runtime
+  writes it with `--pid-file`. Stopping only the runtime's `exec` does not
+  stop the command under gVisor. A process that started its own session
+  outlives the exec and ends with `destroy`.
 - **Runtime command line** (`oci-runtime.ts`). Paths go to the runtime bound
   to their option (`--root=…`, `--bundle=…`, `--pid-file=…`, `--process=…`)
   and the container id after `--`, so a value starting with `-` is never read
@@ -152,11 +162,7 @@ and `sleep` (the init process).
 - **A10** — tested here on both modes against the provisioned runsc: rootful
   (agent as root, delegated cgroup v1, then sentry mode) and rootless (an
   unprivileged user, no cgroup delegation, sentry mode). The rootful
-  fallback stays possible and is kept in `fleet-fallbacks.json`. One O10
-  check still fails on runsc for a reason outside this package: gVisor
-  always mounts its own `/dev` file system, of type `dev`, which the
-  isolation probe's list of pseudo file systems (`@hobo/fleet-core` testing) does
-  not name yet.
+  fallback stays possible and is kept in `fleet-fallbacks.json`.
 - **A11** — Kata is not provisioned; its driver fails closed, because the
   forwarder reaches a container through its network's loopback, which a
   virtual machine does not share.
@@ -170,6 +176,9 @@ and `sleep` (the init process).
   (`test/sandbox/recording-oci.ts`), the pod and forwarder wiring under runsc
   and a host runtime, the stdin relay, relay and fence routing, secrets,
   cleanup, self-test, the microVM drivers and tier selection.
+- `test/sandbox/oci-runtime.test.ts`: the runtime command lines, and `exec`
+  over real processes for both flavors: a background process that keeps the
+  output open, an abort, and a command that ignores `SIGTERM`.
 - `test/sandbox/runtime-provision.test.ts` (every provisioning branch, a real
   SHA-512 check of an embedded fixture tarball), `bunzip2.test.ts`,
   `privilege.test.ts`, `platform.test.ts` (candidates and settings),
