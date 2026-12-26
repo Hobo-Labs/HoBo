@@ -1,0 +1,31 @@
+{
+  "id": "fleet-sandbox",
+  "name": "Fleet sandboxes on gVisor",
+  "from": "scripts/ci/lanes/fleet-sandbox.sh",
+  "events": [
+    "pull_request"
+  ],
+  "verdict": "outside",
+  "paths": [
+    "packages/internal/fleet/agent/**",
+    "packages/internal/fleet/authority/**",
+    "packages/internal/fleet/core/**",
+    "packages/internal/fleet/nats/**",
+    "packages/internal/providers/ci/gh-actions/src/fleet-work/**",
+    "packages/internal/providers/ci/gh-actions/test/fleet-fence.integration.test.ts",
+    "scripts/ci/lanes/fleet-sandbox.sh",
+    "scripts/ci/lanes/fleet-sandbox.json"
+  ],
+  "turbo": true,
+  "seconds": 180,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": true,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 15,
+  "notes": "Runs the sandbox isolation, enroll-and-run and start fence suites on the gVisor release the agent pins, rootless as the job's user and then isolation again as root. needs.docker asks for a GitHub-hosted machine: the lane starts no container, but needs its kernel and passwordless sudo. Outside, because the allowed-egress check dials example.com and the probe image comes from Docker Hub. Fails when no sandbox starts and when a test is skipped. seconds is an estimate from local runs (2026-12-26); no hosted run has been measured."
+}

@@ -8,6 +8,7 @@ import {
 	PromotionState,
 	RailDeliveryRecordSchema,
 	SetOrigin,
+	VerificationVerdict,
 } from "../../src/_generated/cd_pb.js";
 import { createFanoutAggregateGate } from "../../src/adapters/gatekeeper.js";
 import {
@@ -35,7 +36,7 @@ import {
 } from "../../src/promotion/index.js";
 import { pipelineNode, RecordingTelemetry, resolvedFor } from "./doubles.js";
 import { harness } from "./harness.js";
-import { AGENT, camp, DAY, fid, HOUR, MINUTE } from "./store.js";
+import { AGENT, camp, DAY, fid, HOUR, MINUTE, pid } from "./store.js";
 
 function trailsDouble() {
 	const runs: { migrationId: string; campId: string; phase: string }[] = [];
@@ -185,6 +186,35 @@ describe("Trails sequencing (D11)", () => {
 			/compensating Trails expand for migration orders-v2/,
 		);
 		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f1");
+	});
+
+	it("an abort keeps a Camp whose database already contracted and says why", async () => {
+		const { trails } = trailsDouble();
+		const h = harness({ trails });
+		h.build.add("f0");
+		h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
+		for (const id of ["dev-1", "dev-2"])
+			h.desired.seed(id, "f0", resolvedFor(id, "alpha", "f0"));
+		h.verification.verdictByCamp.set("dev-2", VerificationVerdict.UNSPECIFIED);
+		const started = await h.service.promote(
+			{
+				buildId: fid("f1"),
+				targets: [camp("dev-1"), camp("dev-2")],
+				idempotencyKey: "m",
+			},
+			h.ctx(),
+		);
+		if (!started.ok) throw new Error("expected the promotion to start");
+		const aborted = await h.service.abort?.(
+			{ promotionId: pid(started.value.promotionId), reason: "bad release" },
+			h.ctx(),
+		);
+		expect(aborted?.ok && aborted.value.state).toBe(PromotionState.FAILED);
+		expect(aborted?.ok && aborted.value.reasons.map((r) => r.code)).toContain(
+			PROMOTION_REASON.rollbackPastContract,
+		);
+		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f1");
+		expect((await h.desired.current(camp("dev-2")))?.buildId).toBe("f0");
 	});
 
 	it("refuses migration builds when no Trails sequencer is composed (fail closed)", async () => {
