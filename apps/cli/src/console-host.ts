@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import type { CredentialResolver } from "@hobo/cd-core";
-import { UsageError } from "@hobo/commands";
+import { UsageError, type YardRuntime } from "@hobo/commands";
 import {
 	collectStream,
 	type DeploymentOwnership,
@@ -17,6 +17,7 @@ import {
 	type OrganizationMember,
 	openOrganizations,
 } from "@hobo/control-plane/organizations";
+import { openProjectHost } from "@hobo/control-plane/projects";
 import { type EventStore, parseBudgetPolicyDocumentJson } from "@hobo/core";
 import { createPrincipalDirectory } from "@hobo/fleet-authority";
 import { fleetSignInFactories } from "@hobo/fleet-signin";
@@ -34,6 +35,7 @@ import {
 	deploymentPages,
 	marketplacePages,
 	organizationPages,
+	projectPages,
 } from "@hobo/ui-control-api/console-pages";
 import { checkConsoleConfig } from "./_generated/cue/console/parse.js";
 import type {
@@ -43,12 +45,16 @@ import type {
 } from "./_generated/cue/console/types.js";
 import { consoleAdminPages } from "./console-admin.js";
 import { openConsoleAudit } from "./console-audit.js";
+import { consoleDeployments } from "./console-deployments.js";
 import { openConsoleProviders } from "./console-providers.js";
 import { consoleDataDir } from "./home-catalogs.js";
 
 type Deployments = Pick<EventStore, "read">;
 
-export type ConsoleHost = Readonly<{ mount: ConsoleMount; close(): void }>;
+export type ConsoleHost = Readonly<{
+	mount: ConsoleMount;
+	close(): Promise<void>;
+}>;
 
 async function readDocument(subject: string, path: string) {
 	const refuse = (reason: string) =>
@@ -136,7 +142,10 @@ async function readMarketplace(
 	return { listings, trust: accepted };
 }
 
-function accountOf(signIn: readonly ConsoleProvider[], principal: string) {
+export function accountOf(
+	signIn: readonly ConsoleProvider[],
+	principal: string,
+) {
 	const issuer = signIn.find(
 		(entry) =>
 			entry.kind === "oidc" &&
@@ -161,7 +170,7 @@ function holdsProject(
 	);
 }
 
-async function ownsProject(
+export async function ownsProject(
 	deployments: Deployments,
 	signIn: readonly ConsoleProvider[],
 	member: OrganizationMember,
@@ -185,11 +194,12 @@ export async function openConsoleHost(
 		hoboHome: string;
 		deployments: Deployments;
 		builtInProviders: readonly string[];
+		runtime?: YardRuntime | undefined;
 		credentials: CredentialResolver;
 		report: (error: Error) => void;
 	}>,
 ): Promise<ConsoleHost> {
-	const { deployments, builtInProviders, credentials, report } = input;
+	const { deployments, builtInProviders, runtime, credentials, report } = input;
 	const {
 		origin,
 		signIn,
@@ -222,8 +232,25 @@ export async function openConsoleHost(
 			mayAssignProject: (project) =>
 				ownsProject(deployments, signIn, member, project),
 		});
+	const projects = openProjectHost({
+		store,
+		newId: randomUUID,
+		deployments: (member) =>
+			consoleDeployments({
+				deployments,
+				runtime,
+				member,
+				account: accountOf(signIn, member.principal),
+				holds: (project) => ownsProject(deployments, signIn, member, project),
+			}),
+		report,
+	});
 	const pages: ConsolePage[] = [
 		...organizationPages(organizationsOf),
+		...projectPages({
+			organizations: organizationsOf,
+			projects: (session) => projects.as(session),
+		}),
 		...deploymentPages({
 			open: organizationsOf,
 			async *history(project, { members }) {
@@ -311,6 +338,9 @@ export async function openConsoleHost(
 			pages,
 			report,
 		},
-		close: () => store.close(),
+		async close() {
+			await projects.idle();
+			store.close();
+		},
 	};
 }
