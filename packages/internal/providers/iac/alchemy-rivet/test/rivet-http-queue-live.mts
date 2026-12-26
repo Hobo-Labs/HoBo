@@ -7,7 +7,10 @@ import {
 	createRivetHttpQueueMappers,
 } from "../src/rivet-http-queue.ts";
 import { createRivetQueueActor } from "../src/rivet-queue-runtime.ts";
-import { startFixtureEngine } from "./support/rivet-test-engine.js";
+import {
+	finishLiveFixture,
+	startFixtureEngine,
+} from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
 
 const token = "local-test-token";
@@ -325,9 +328,6 @@ try {
 		dispatchCount() !== 3
 	)
 		throw new Error(`revoked result disclosed: ${JSON.stringify(revokedBody)}`);
-	process.stdout.write(
-		"rivet-http-queue-live-ok source-auth=stub pool-host=stub ingress=unverified receipt-auth=unverified",
-	);
 } catch (error) {
 	process.stderr.write(`Rivet engine log:\n${engine.log}\n`);
 	throw error;
@@ -341,3 +341,6 @@ try {
 		await engine.stop();
 	}
 }
+await finishLiveFixture(
+	"rivet-http-queue-live-ok source-auth=stub pool-host=stub ingress=unverified receipt-auth=unverified",
+);

@@ -440,6 +440,164 @@ describe("when the journal does not answer", () => {
 		});
 	});
 
+	it("does not restore erased records when the journal recovers before the keys", async () => {
+		const h = harness();
+		const ada = openOrganizations({
+			store: h.store,
+			member: { tenant: "acme", principal: "idp.example/ada" },
+			newId: () => "one",
+			mayAssignProject: async () => true,
+		});
+		await ada.create("Acme");
+		await h.record("acme", "shop", PLANNED);
+		await h.record("globex", "blog", PLANNED);
+		const first = await h.estate.read();
+		expect(tenantsOf(first)[0]?.totals).toMatchObject({ members: 1 });
+		expect(conditionsOf(first).shop).toBe("changing");
+		await h.record("acme", "pending", PLANNED);
+		await h.lifecycle.close("acme");
+		await h.lifecycle.erase({
+			tenant: "acme",
+			confirm: "acme",
+			statement: "waiver:asked",
+		});
+		const { readAll } = h.journal;
+		h.journal.readAll = () => {
+			throw new Error("the journal is down");
+		};
+		const empty = { deployments: [], totals: { organizations: 0, members: 0 } };
+		const stale = await h.estate.read();
+		expect(stale.state).toBe("stale");
+		expect(tenantsOf(stale)[0]).toMatchObject(empty);
+		h.journal.readAll = readAll;
+		h.keys.closures = () => {
+			throw new Error("the key store is down");
+		};
+		const reads = vi.spyOn(h.journal, "read");
+		const current = await h.estate.read();
+		expect(current.state).toBe("current");
+		expect(tenantsOf(current)[0]).toMatchObject({
+			tenant: "acme",
+			lifecycle: { state: "unknown" },
+			...empty,
+		});
+		expect(conditionsOf(current)).toEqual({});
+		expect(reads).not.toHaveBeenCalled();
+	});
+
+	it("redacts the stale reading as soon as a tenant tombstone arrives", async () => {
+		const h = harness();
+		await h.record("acme", "shop", PLANNED);
+		await h.estate.read();
+		await h.lifecycle.close("acme");
+		await h.lifecycle.erase({
+			tenant: "acme",
+			confirm: "acme",
+			statement: "waiver:asked",
+		});
+		const gate = Promise.withResolvers<void>();
+		const { tombstones } = h.keys;
+		h.keys.tombstones = async function* () {
+			yield* tombstones();
+			await gate.promise;
+		};
+		const waiting = h.estate.read();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(await waiting).toMatchObject({
+			state: "stale",
+			tenants: [{ tenant: "acme", deployments: [] }],
+		});
+		gate.resolve();
+		expect(tenantsOf(await h.estate.read())[0]).toMatchObject({
+			lifecycle: { state: "erased" },
+			deployments: [],
+		});
+	});
+
+	it("waits for a complete tombstone scan before opening even sealed streams", async () => {
+		const h = harness();
+		await h.record("acme", "shop", PLANNED);
+		await h.record("acme", "other", PLANNED);
+		await h.record("globex", "blog", PLANNED);
+		await h.lifecycle.close("acme");
+		await h.lifecycle.erase({
+			tenant: "acme",
+			confirm: "acme",
+			statement: "waiver:asked",
+		});
+		const { tombstones } = h.keys;
+		h.keys.tombstones = () => {
+			throw new Error("cannot list tombstones");
+		};
+		const reads = vi.spyOn(h.journal, "read");
+		const reading = await h.estate.read();
+		expect(reading.state).toBe("current");
+		expect(tenantsOf(reading)[0]).toMatchObject({
+			tenant: "acme",
+			lifecycle: { state: "unknown" },
+			deployments: [],
+		});
+		expect(conditionsOf(reading)).toEqual({});
+		expect(reads).not.toHaveBeenCalled();
+		h.keys.tombstones = tombstones;
+		expect(conditionsOf(await h.estate.read())).toEqual({ blog: "changing" });
+		expect(h.reported).toEqual(["cannot list tombstones"]);
+	});
+
+	it("defers unsealed deployments until a lifecycle scan can clear them", async () => {
+		const h = harness();
+		for (const tenant of ["acme", "globex"]) {
+			await h.journal.append(
+				`deployment:${tenant}`,
+				[{ type: PLANNED[0], data: { deploymentId: tenant, ...PLANNED[1] } }],
+				{ expectedSeq: 0, tenant, actor: YARD },
+			);
+		}
+		await h.lifecycle.close("acme");
+		await h.lifecycle.erase({
+			tenant: "acme",
+			confirm: "acme",
+			statement: "waiver:asked",
+		});
+		const { tombstones } = h.keys;
+		h.keys.tombstones = () => {
+			throw new Error("cannot list tombstones");
+		};
+		const reads = vi.spyOn(h.journal, "read");
+		const first = await h.estate.read();
+		expect(tenantsOf(first)).toMatchObject([
+			{ lifecycle: { state: "unknown" }, deployments: [] },
+			{ lifecycle: { state: "unknown" }, deployments: [] },
+		]);
+		expect(reads).not.toHaveBeenCalled();
+		h.keys.tombstones = tombstones;
+		const next = await h.estate.read();
+		expect(conditionsOf(next)).toEqual({ globex: "changing" });
+		expect(tenantsOf(next)[0]?.lifecycle.state).toBe("erased");
+		expect(reads).toHaveBeenCalledTimes(1);
+	});
+
+	it("withholds cached details when neither store can be read", async () => {
+		const h = harness();
+		await h.record("acme", "shop", PLANNED);
+		expect(conditionsOf(await h.estate.read()).shop).toBe("changing");
+		const { closures } = h.keys;
+		const { readAll } = h.journal;
+		h.keys.closures = () => {
+			throw new Error("the key store is down");
+		};
+		h.journal.readAll = () => {
+			throw new Error("the journal is down");
+		};
+		expect(await h.estate.read()).toMatchObject({
+			state: "stale",
+			tenants: [{ lifecycle: { state: "unknown" }, deployments: [] }],
+		});
+		h.keys.closures = closures;
+		h.journal.readAll = readAll;
+		expect(conditionsOf(await h.estate.read()).shop).toBe("changing");
+	});
+
 	it("survives a report that fails", async () => {
 		const h = harness({
 			report: () => {

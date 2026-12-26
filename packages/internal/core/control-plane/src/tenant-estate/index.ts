@@ -23,8 +23,10 @@ import {
 	deploymentViewProjection,
 	type ResourceLifecycle,
 } from "../projections/deployment-view.js";
-import { collectStream } from "../store/index.js";
-import type { TenantKeyStore } from "../tenant-lifecycle/index.js";
+import {
+	TENANT_LIFECYCLE_EVENTS,
+	type TenantKeyStore,
+} from "../tenant-lifecycle/index.js";
 import { answering } from "./answering.js";
 import {
 	conditionAt,
@@ -98,7 +100,7 @@ interface HeldTenant {
 }
 
 interface Lifecycles {
-	readonly tenants: ReadonlyMap<string, TenantState>;
+	readonly tenants: Map<string, TenantState>;
 	readonly erasedPeople: ReadonlyMap<string, number>;
 }
 
@@ -207,16 +209,6 @@ function foldTotals(
 	return totalsOf([...organizations.values()]);
 }
 
-function emptied(entry: HeldTenant): HeldTenant {
-	return {
-		...entry,
-		totals: NO_TOTALS,
-		totalsPending: false,
-		pending: new Map(),
-		deployments: new Map(),
-	};
-}
-
 function summarize({
 	observedAtMs,
 	tenants,
@@ -225,7 +217,7 @@ function summarize({
 	return [...new Set([...tenants.keys(), ...(states?.keys() ?? [])])]
 		.sort(compareCodeUnits)
 		.map((tenant) => {
-			const entry = tenants.get(tenant);
+			const entry = states && tenants.get(tenant);
 			return {
 				tenant,
 				lifecycle:
@@ -259,6 +251,7 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 			answering(journal.readAll(page), silenceMs),
 	} satisfies Pick<DurableEventStore, "read" | "readAll">;
 	const held = new Map<string, HeldTenant>();
+	const erased = new Set<string>();
 	let last: { position: bigint; id: string } | undefined;
 	let latest: Observation | undefined;
 	let running: Promise<boolean> | undefined;
@@ -289,6 +282,19 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 		await readLifecycles();
 	}
 
+	function dropErasedRecords(tenant: string, state?: TenantState): void {
+		erased.add(tenant);
+		latest?.states?.set(tenant, state ?? { state: "unknown" });
+		for (const entry of [held.get(tenant), latest?.tenants.get(tenant)]) {
+			if (!entry) continue;
+			entry.totals = NO_TOTALS;
+			entry.totalsPending = false;
+			entry.erasedPeople = 0;
+			entry.pending.clear();
+			entry.deployments.clear();
+		}
+	}
+
 	function note(event: EventEnvelope): void {
 		const { tenant, streamId, ts } = event;
 		if (tenant === operatorTenant) return;
@@ -302,6 +308,7 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 		};
 		held.set(tenant, entry);
 		entry.lastEventAt = ts;
+		if (erased.has(tenant)) return;
 		if (streamId === organizationStream(tenant)) entry.totalsPending = true;
 		else if (streamId.startsWith(DEPLOYMENTS) || streamId.startsWith(RELEASES))
 			entry.pending.set(streamId, ts);
@@ -329,28 +336,44 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 	}
 
 	async function readStream<T>(
+		tenant: string,
 		streamId: string,
 		fold: (events: readonly EventEnvelope[]) => T,
 	): Promise<{ readonly value: T } | undefined> {
-		const read = await attempt(async () =>
-			fold(await collectStream(steady, streamId)),
-		);
+		const read = await attempt(async () => {
+			const events: EventEnvelope[] = [];
+			for await (const event of steady.read(streamId)) {
+				if (
+					event.tenant === tenant &&
+					event.type === TENANT_LIFECYCLE_EVENTS.EventErased
+				) {
+					dropErasedRecords(tenant);
+					return undefined;
+				}
+				events.push(event);
+			}
+			return { value: fold(events) };
+		});
 		if (read === undefined) await requireStores();
-		return read;
+		return read?.value;
 	}
 
 	async function open(tenant: string, entry: HeldTenant): Promise<void> {
 		if (entry.totalsPending) {
-			const totals = await readStream(organizationStream(tenant), (events) =>
-				foldTotals(tenant, events),
+			const totals = await readStream(
+				tenant,
+				organizationStream(tenant),
+				(events) => foldTotals(tenant, events),
 			);
+			if (erased.has(tenant)) return;
 			entry.totals = totals?.value ?? "unreadable";
 			entry.totalsPending = totals === undefined;
 		}
 		for (const [streamId, lastEventAt] of entry.pending) {
-			const read = await readStream(streamId, (events) =>
+			const read = await readStream(tenant, streamId, (events) =>
 				foldDeployment(tenant, streamId, events),
 			);
+			if (erased.has(tenant)) return;
 			if (read === undefined) {
 				entry.deployments.set(streamId, {
 					...identify(streamId),
@@ -379,9 +402,11 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 			keys.tombstones(),
 			silenceMs,
 		))
-			if (subject === undefined)
-				tenants.set(tenant, { state: "erased", at: shreddedAt });
-			else erasedPeople.set(tenant, (erasedPeople.get(tenant) ?? 0) + 1);
+			if (subject === undefined) {
+				const state: TenantState = { state: "erased", at: shreddedAt };
+				tenants.set(tenant, state);
+				dropErasedRecords(tenant, state);
+			} else erasedPeople.set(tenant, (erasedPeople.get(tenant) ?? 0) + 1);
 		return { tenants, erasedPeople };
 	}
 
@@ -389,27 +414,12 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 		const done = await attempt(async () => {
 			const observedAtMs = now();
 			const lifecycles = (await attempt(readLifecycles))?.value;
-			const erased = (tenant: string) =>
-				lifecycles?.tenants.get(tenant)?.state === "erased";
-			if (latest && lifecycles)
-				latest = {
-					...latest,
-					states: lifecycles.tenants,
-					tenants: new Map(
-						[...latest.tenants].map(([tenant, entry]) => [
-							tenant,
-							erased(tenant) ? emptied(entry) : entry,
-						]),
-					),
-				};
+			if (latest) latest = { ...latest, states: lifecycles?.tenants };
 			await follow();
 			for (const [tenant, entry] of held) {
-				if (erased(tenant)) {
-					held.set(tenant, emptied(entry));
-					continue;
-				}
-				const people = lifecycles?.erasedPeople.get(tenant) ?? 0;
-				if (lifecycles && people !== entry.erasedPeople) {
+				if (!lifecycles || erased.has(tenant)) continue;
+				const people = lifecycles.erasedPeople.get(tenant) ?? 0;
+				if (people !== entry.erasedPeople) {
 					entry.erasedPeople = people;
 					entry.totalsPending = true;
 				}

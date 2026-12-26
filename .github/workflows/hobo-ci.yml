@@ -448,7 +448,14 @@ jobs:
     if: ${{ !cancelled() && needs.validate.outputs.checks-failed != 'true' && needs.validate-parts.outputs.checks-failed != 'true' && needs.validate-docker.outputs.checks-failed != 'true' && (needs.validate.result == 'failure' || needs.validate-parts.result == 'failure' || needs.validate-docker.result == 'failure' || needs.relay-validate.result == 'failure' || needs.relay-validate-parts.result == 'failure' || needs.relay-validate-docker.result == 'failure') }}
     runs-on: ubuntu-latest
     concurrency: &hosted-pull-request-gate
-      group: ${{ github.event_name == 'pull_request' && 'hosted-pull-request-gate' || format('fabric-gate-{0}', github.run_id) }}
+      group: >-
+        ${{ github.event_name == 'pull_request' &&
+            format('hosted-pull-request-gate-{0}',
+              (endsWith(github.event.pull_request.number, '1') || endsWith(github.event.pull_request.number, '6')) && '1' ||
+              (endsWith(github.event.pull_request.number, '2') || endsWith(github.event.pull_request.number, '7')) && '2' ||
+              (endsWith(github.event.pull_request.number, '3') || endsWith(github.event.pull_request.number, '8')) && '3' ||
+              (endsWith(github.event.pull_request.number, '4') || endsWith(github.event.pull_request.number, '9')) && '4' || '0') ||
+            format('fabric-gate-{0}', github.run_id) }}
       queue: max
     timeout-minutes: 5
     permissions:

@@ -146,8 +146,13 @@ regions, `region` must be one of them. `hours` is the time the spending limit
 covers, up to 8,760. The provider deletes nothing when it ends, so the caller
 must tell the owner that billing continues. `maximumUsdMicros` is the most the
 owner agrees to spend over that time, in millionths of a US dollar. It is a
-limit, not a price. `setupDigest` is the `sha256:` digest of the script the server runs on
-first boot.
+limit, not a price. `setupDigest` is the `sha256:` digest of the script the
+server runs on first boot.
+
+A server accepts no inbound connection unless the terms say so. Add
+`publicWeb: true` for an application that serves a public address itself. It
+means TCP ports 80 and 443 from any address, and nothing else. Leave it out
+otherwise. The parser refuses `false`, so one set of terms has one digest.
 
 The parser refuses `server` unless the recipe has one Yard and one `vm_iaas`
 placement in a Camp. The terms are part of the topology digest and the signed
