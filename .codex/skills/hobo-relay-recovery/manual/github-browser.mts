@@ -11,7 +11,9 @@ import { fixture, origin, revision, repo } from "./github-fixture.mts";
 await using work = await mkdtempDisposable(join(tmpdir(), "github-browser-"));
 const record = join(work.path, "receipt");
 const host = new URL(origin).host;
+let inventoryAvailable = false;
 const { state, flow, meta } = fixture(record, async (target) => {
+	if (!inventoryAvailable) throw new Error("offline");
 	const app = { id: "42", slug: "overlook" };
 	return target.repo === "octo/agent" &&
 		target.slug === app.slug &&
@@ -21,9 +23,11 @@ const { state, flow, meta } = fixture(record, async (target) => {
 				code: "GITHUB_INSTALLED",
 				app,
 				installationId: "4321",
+				registration: { ...app, owner: "overlook-team", kind: "Organization" },
 			}
 		: {
 				state: "unconfigured",
+				complete: true,
 				code: "GITHUB_APP_UNKNOWN",
 				candidates: [{ ...app, installationId: "4321" }],
 			};
@@ -197,6 +201,13 @@ try {
 	const follow = async (name: string) =>
 		page.getByRole("link", { name, exact: true }).click();
 	await page.goto(origin + "/open");
+	await page.getByText("Installation unconfirmed").waitFor();
+	assert.equal(
+		await page.getByRole("button", { name: "I need a new App" }).count(),
+		0,
+	);
+	inventoryAvailable = true;
+	await choose("Check installation");
 	await page.getByText("Is there already an App?").waitFor();
 	assert.equal(await page.locator("input").count(), 0);
 	assert.equal(
@@ -330,6 +341,16 @@ try {
 			.evaluate((heading) => document.activeElement === heading),
 	);
 	await page.getByText(/GitHub shows overlook/).waitFor();
+	for (const surface of [page, local]) {
+		const settings = surface.getByRole("link", {
+			name: "Open GitHub App settings",
+		});
+		assert.equal(
+			await settings.getAttribute("href"),
+			"https://github.com/organizations/overlook-team/settings/apps/overlook",
+		);
+		assert.equal(await settings.getAttribute("rel"), "noopener noreferrer");
+	}
 	assert.equal(flow.get().repo, "octo/agent");
 	assert.equal(
 		(await post("/github", { step: "authorize", selection })).status,

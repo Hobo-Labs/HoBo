@@ -133,8 +133,10 @@ types, supported operations and annotations, and whether they bind application
 entrypoints. The adapter processes dependencies first, supplies their Alchemy
 resources and the original entrypoint to the mapper, and rejects missing
 mappings, unbound dependencies, unsupported permissions or annotations, and
-cycles. The dependency kinds recorded on each declaration must agree with the
-graph, including dependencies omitted from the returned bindle.
+cycles. A `hobo:release` annotation is left out before mapping: it names the
+record checked before a deployment, not something to provision. The dependency
+kinds recorded on each declaration must agree with the graph, including
+dependencies omitted from the returned bindle.
 A provider may map a primitive to an Alchemy binding descriptor rather than a
 standalone resource. Such a mapper declares its `bindingTypes`, returns the
 descriptor and an attachment function, and names its bound dependencies. The
