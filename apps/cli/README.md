@@ -2400,6 +2400,35 @@ review date in the capabilities manifest. `hobo add` shows the reference at
 installation and returns it as `data.terms` in JSON. The operator's own vendor
 agreement governs usage. Older capabilities documents may omit the reference.
 
+## Record live evidence for Netlify's anonymous site
+
+`hobo attest netlify` tests Netlify's anonymous deploy with the owner at the
+terminal, signs the result with the owner's key and writes it to
+`<HoBo home>/evidence/netlify-anonymous-static-site.json`, where `hobo offer`
+reads it. It is for people who maintain provider evidence. It has been tested
+only with stand-ins, never against Netlify.
+
+Before it creates anything, it refuses when:
+
+- there is no interactive terminal, or it runs in CI;
+- the recorded reading of Netlify's pages has passed, or is about to pass, its
+  90 days;
+- the owner's secret store lacks `HOBO_EVIDENCE_SIGNING_KEY` (an Ed25519 private
+  key in PEM form) or `HOBO_NETLIFY_OWNER_TOKEN` (a Netlify personal access
+  token);
+- no trust root under `<HoBo home>/trust-roots/` accepts that key for Netlify.
+  The refusal prints the file to save, because trusting a key is the owner's
+  decision.
+
+After the owner types `publish`, it deploys two small password-protected pages.
+The owner claims the first in the browser and pastes back the address Netlify
+shows; HoBo deletes that site at the end. Nobody claims the second, and HoBo
+watches until Netlify removes it, which Netlify documents as one hour. The
+evidence is published only when it passes the same trust gate that `hobo offer`
+uses. If a site could not be confirmed gone, the result names it.
+
+Source: `src/provider-evidence.ts`; tests: `test/provider-evidence.test.ts`.
+
 ## Check a folder or pinned image without running it
 
 Run `hobo inspect source --cwd ./checkout` before importing an existing
