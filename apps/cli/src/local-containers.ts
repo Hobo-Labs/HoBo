@@ -48,7 +48,7 @@ import {
 	isLocalCredential,
 	ownerEntryPrefix,
 	refuseInactiveCopy,
-	refuseUnfinishedRestore,
+	refuseIncompleteData,
 } from "./local-container-restore.js";
 import { trackFirstSetup } from "./local-container-setup.js";
 import {
@@ -220,7 +220,7 @@ export async function resolveLocalContainerSecrets(
 		return signedOut;
 	};
 	try {
-		refuseUnfinishedRestore(input.hoboHome, id);
+		refuseIncompleteData(input.hoboHome, id);
 		const declared = Object.entries(approval.secrets).flatMap(
 			([key, encoding]) => (encoding ? [{ key, encoding }] : []),
 		);

@@ -170,30 +170,20 @@ Trust record, member record, audit and stream sequences are compared as numbers 
   `parseMemberName`, `parseWorkDigest` and `parseKeyId`, and every signed record
   is a parsed type reached only through envelope verification.
 - **PACT:** `contracts/fleet-authority.pact.json` (the authority client,
-  written by `test/client/client.pact.test.ts`); the cache-key replica pact
-  is still to land.
-- **Contract snapshot:** `contracts/api.snapshot.d.ts`, checked by
-  `node scripts/dev/emit-fleet-contracts.mts --check`.
+  written by `test/client/client.pact.test.ts`) and
+  `contracts/ephemeral-assignment-replica.pact.json` (the cache replica, replayed by
+  `test/assignment/replica-pact.test.ts`).
 - **Tests:** `test/<area>/` per subpath; `pnpm exec turbo run test --filter @hobo/fleet-core`.
   A run that selects no file fails. Integration tests live in the packages that
   implement these ports, so this one has no `test:integration` script.
-- **Integration lane:** `.github/workflows/fleet-integration.yml` runs
-  `fleet:verify` and every fleet integration test. Each job runs on the runner
-  its RelayRunner relay chooses; no `vars.HOBO_CI_*` variable picks it
-  (ADR-0181). The lane provisions every binary
-  the integration tests need, and those tests fail when a binary is absent and
-  `CI` is set, so a missing tool is a red job, never a skip: `nats-server`
-  2.15.3 through `mise.toml`; iroh-relay 1.4.1, the release the pinned
-  `@number0/iroh` binding is built against, as a pinned checksum-verified
-  download; and gVisor `runsc` through the agent's own `sandbox-provision.ts`,
-  exactly as a device provisions it. The S1 sandbox driver writes its own OCI
-  bundles and pulls the probe image by digest, so nothing sandbox-related has
-  to be on the runner image. The job needs only a kernel that lets it run as
-  root or create unprivileged user namespaces; the provision step probes that,
-  lifts the user-namespace restriction once when passwordless sudo allows,
-  and otherwise fails naming the missing capability. Kata and macOS are not
-  provisioned (A11 and A12 in `fleet-fallbacks.json`). It runs on `fleet/**`
-  branches and on demand.
+- **Integration lanes:** CI runs `scripts/ci/lanes/fleet-integration.sh` (NATS, the
+  authority and an iroh relay) and `scripts/ci/lanes/fleet-sandbox.sh` (the sandbox
+  suites on gVisor) for the pull requests that can break them, and
+  `.github/workflows/fleet-integration.yml` runs both every night. Each lane
+  prepares the pinned, checksum-verified binaries its tests need, and those tests
+  fail when a binary is absent and `CI` is set, so a missing tool is a red job,
+  never a skip. Kata and macOS are not covered (A11 and A12 in
+  `fleet-fallbacks.json`).
 
 ## Architecture placement
 
