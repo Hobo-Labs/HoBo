@@ -199,6 +199,7 @@ With `pullRequests`:
 
 Vitest lets Node load compiled workspace dependencies directly through the shared
 `builtWorkspaceModule` rule. Vite still transforms test files and source.
+Changes to the shared config or its home setup files select the full GitOps suite.
 
 `pnpm --filter @hobo/cd-gitops test` runs the suite. The Vitest config finds
 the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
