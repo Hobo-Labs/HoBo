@@ -83,8 +83,8 @@ provider.
 for supported provider paths.
 
 - **You need:** a supported provider account, permission to deploy and a budget.
-- **Expect:** simulated infrastructure from a default `up`. An approved live
-  run sends changes to the provider. Verify the app at its provider URL.
+- **Expect:** a default `up` runs the app on your computer and creates nothing
+  at a provider. An approved live run sends changes to the provider. Verify the app at its provider URL.
 - **If it fails:** stay local when the account, permission or budget is missing.
 - **Next:** the provider can keep running the app and billing your account
   after you disconnect. To stop charges, remove the deployment and check for
@@ -561,16 +561,14 @@ Where is HoBo on the road? Here's the honest itinerary.
 |---|---|
 | **Product** | **Pre-release.** Not accepting tenants; `@hobo/*` packages are **not published to npm** yet. |
 | **Developer surface** | SDK primitives, the **canonical `hobo` verb set** (source: `packages/internal/core/cli-shell/src/verbs.ts`), and the MCP surface documented here are **contract-pinned**: specified, validated, and stable to learn against. Product binary: `@hobo/cli`; shell/factories: `@hobo/commands`. |
-| **Implementation** | Progressing through staged build gates (below). Default deploy is an **in-memory Pulumi stand-in**, not live multi-cloud apply. See "What runs today" and ship targets. |
+| **Implementation** | Progressing through staged build gates (below). By default `hobo up` runs your app **on your own computer** and creates nothing at a cloud provider. See "What runs today" and ship targets. |
 | **This site** | The canonical public developer documentation — for humans and agents. |
 
-Ship targets stay **pre-release**: OSS public docs (this site), local-first developer tooling after a workspace build, hosted beta later. Default apply is an in-memory Pulumi stand-in. See [Getting started](/HoBo/guide/getting-started/) and [Architecture](/HoBo/architecture/) for what a visitor can run without a private repo checkout.
+Ship targets stay **pre-release**: OSS public docs (this site), local-first developer tooling after a workspace build, hosted beta later. `hobo up` stays on your computer until you choose a cloud target. See [Getting started](/HoBo/guide/getting-started/) and [Architecture](/HoBo/architecture/) for what a visitor can run without a private repo checkout.
 
 ## What runs today
 
-Execution mode describes where a check ran. Availability describes what you can use today. A live verification claim needs a current successful run, the tested revision, the target, and the date. Browser trials, simulations, and emulators have their own execution evidence.
-
-- **The TypeScript bindle flow.** After a workspace build of `@hobo/cli` and `@hobo/bindles-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). Default IaC is an **in-memory Pulumi stand-in** (`HONEST SCOPE` in `@hobo/cli` compose); a successful `up` does **not** imply real infrastructure was provisioned. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process; a committed `hobo.bindle.json` manifest artifact wins when present.
+- **The TypeScript bindle flow.** After a workspace build of `@hobo/cli` and `@hobo/bindles-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). `hobo up` starts a worker that keeps serving the app at a local address until `hobo down`. Each command’s output ends with a [label](#how-hobo-labels-a-run) that says where it ran. Creating cloud resources needs your own account and an explicit cloud target. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process; a committed `hobo.bindle.json` manifest artifact wins when present.
 - **Durable local EventStore.** The Camp EventStore defaults to a **single-owner SQLite partition** (`@hobo/data-eventstore-sqlite` + `@hobo/runtime-local`): stream-head CAS, actor fencing, positioned catch-up, durable subscription checkpoints, and atomic domain events with staged queue/timer/outbox effects. Browser hosts use `@hobo/runtime-browser` with OPFS when available (fail-closed when durable is required but OPFS is not).
 - **Contract effects + visible resiliency.** `@hobo/contracts` BoundaryContracts may declare **EffectSpec** and **ResilienceProfile**; can-deploy treats effect widening as breaking when declared; Gatekeeper surfaces effect summaries; `@hobo/testing-contract-harness` isolates pure contracts and runs never-retry fault injection. No Effect-TS/Polly/XState public dependency.
 - **Station + pure Conductor.** `@hobo/stations` + `@hobo/economics-broker` — control-plane isolation, Rails, receipts pin `stationId` + `railHash`.
@@ -588,9 +586,32 @@ Execution mode describes where a check ran. Availability describes what you can 
 - **The MCP control surface.** The `hobo-mcp` binary (`@hobo/cli`) serves the **canonical verb set** as MCP tools over stdio, dispatching through the same command registry as the CLI, with verb/tool parity contract-tested, deny-by-default auth, and audited decisions. See [the MCP surface](/HoBo/agents/mcp/).
 - **Login.** `hobo login` runs a real RFC 8628 device-code grant when an issuer is configured (`HOBO_OIDC_ISSUER` → OIDC discovery → device authorization → token polling → JWKS verification), fail-closed with typed remediation; the offline fixture session remains the no-issuer default. `hobo verify` runs the ADR-0146 residency dimension from environment-supplied tenant constraints (`HOBO_RESIDENCY_ALLOW` et al) through the policy layer.
 - **Credential-gated live lanes.** Cloudflare and Vercel deploys unlock via env tokens; the real pinned Pulumi engine unlocks via `HOBO_PULUMI_LIVE=1`. These are opt-in; they are not the default offline path.
-- **HoBo CI fleet balancing.** `@hobo/ci-core` holds dated financial models for twenty-two runner machine classes (the box, a remote ARC scale set, GitHub-hosted, Jog, Boat, Lizard, Depot, Blacksmith, and the sandbox providers Agent37, Modal, Daytona, E2B, Northflank, Freestyle, Blaxel and Cloudflare Sandbox), with documented machine limits for the providers read on 2026-11-10, prices a job through `@hobo/economics-pricing` and the Dispatcher, and admits each candidate through the shared budget policy; the box worker reports host health. Publishing the route table is **off by default, and no workflow reads it yet**; label-routed jobs are not counted against the budget; the sandbox providers in that list are modelled, but **no relay can start a runner on them**. See [HoBo CI](/HoBo/ci/).
+- **HoBo CI fleet balancing.** `@hobo/ci-core` holds dated financial models for twenty-two runner machine classes (the box, a remote ARC scale set, GitHub-hosted, Jog, Boat, Lizard, Depot, Blacksmith, and the sandbox providers Agent37, Modal, Daytona, E2B, Northflank, Freestyle, Blaxel and Cloudflare Sandbox), with documented machine limits for the providers read on 2026-11-10, prices a job through `@hobo/economics-pricing` and the Dispatcher, and admits each candidate through the shared budget policy; the box worker reports host health. Publishing the route table is **off by default, and no workflow reads it yet**; a hosted relay counts label-routed jobs against slots and budget and passes over rented providers that stop starting jobs, but neither has been observed on a deployed relay, and a local relay does neither; the sandbox providers in that list are modelled, but **no relay can start a runner on them**. See [HoBo CI](/HoBo/ci/).
 - **Examples in the repo:** `hello-bindle` (`hobo up` after adapter build), `multi-cloud-shop` (local Yard kv+queue), `durable-agent` (**tests only**, no Bindle), `self-host-yard` (in-process Yard). Pages [Examples](/HoBo/examples/) run in the browser and can publish copies to connected targets; see [What setup takes](/HoBo/guide/setup-evidence/) for local browser measurements, requirements and limits.
 - **Not yet shipped / design-stage:** npm registry publish, full certified multi-cloud provider adapters (fly/aws/azure/gcp production apply paths), Junction package maturity toward S4, production OIDC/SPIRE defaults, and alternate EventStore engines (`runtime-postgres` / Temporal / Restate / Cloudflare DO).
+
+## How HoBo labels a run
+
+The settings for each target and model provider on the [Examples](/HoBo/examples/) page use these labels. So does the output of `hobo plan`, `hobo up`, `hobo down` and `hobo dev`, in a terminal or through the MCP server.
+
+| Label | What it means |
+|---|---|
+| **Simulation** | A stand-in answered. Nothing was deployed. |
+| **Runs in this browser** | The app runs in your tab and stops when you close it. |
+| **Local emulator** | HoBo stands in for the cloud service on your computer. |
+| **Runs on this computer** | Your own containers or model server run on your computer. |
+| **Live, verified** | A test passed on the real service in the last 30 days. The label names the run, revision, target and date. |
+| **Live, last check expired** | The last passing test is more than 30 days old. |
+| **Live, not verified** | The real service is used, but HoBo has no recorded test of it. |
+| **Needs your account** | Connect an account or key first. |
+| **Not supported** | The target can’t run this app. |
+| **Not known** | HoBo can’t tell. Don’t read it as working. |
+
+No target has a recorded live test today, so none is labelled “Live, verified”. The [provider matrix](https://github.com/Hobo-Labs/HoBo/blob/main/docs/reference/live-provider-matrix.md) lists what each provider adapter can do.
+
+### A plan is not a deployment
+
+`hobo plan` and `--what-if` show what would change. They change nothing and end with “Preview only, nothing changed.” A deployment is active only after `hobo up` reports success. `hobo down` removes it.
 
 ## How the build is staged
 
@@ -1429,8 +1450,9 @@ Pre-release, like the rest of HoBo; the [Trail map](/HoBo/guide/status/) lists w
 |---|---|
 | Box admission on `hobo` and `hobo-trunk` | A workflow that reads the route table |
 | Vercel Sandbox runners on a relay hosted on Vercel, when enabled | A usable [launch adapter](/HoBo/ci/providers/#what-hobo-can-start-for-a-job) for the ten priced sandbox providers, from Agent37 to Cloudflare Sandbox |
-| Provider models, pricing and fleet balancing | Counting label-routed jobs against the budget |
-| Box host health | Health for rented providers |
+| Provider models, pricing and fleet balancing | Counting label-routed jobs on a local relay (`hobo ci serve`) |
+| Box host health | Health for rented providers on a local relay |
+| Label-routed jobs held against slots and budget, and rented providers that stop starting jobs passed over, on a hosted relay | An observation of either on a deployed relay |
 
 ## Related
 
@@ -1449,7 +1471,7 @@ These are **ranking inputs with dated sources**, not billing: published list pri
 ## What each provider costs
 
 <!-- generated:providers:start -->
-<!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Provider | Machine | Reaches a job by | USD per minute | Included each month | Plan fee | Jobs at once | Usable today |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1457,22 +1479,22 @@ These are **ranking inputs with dated sources**, not billing: published list pri
 | Box of the agent that opened the pull request | 4 vCPU, 8 GB | label | 0 | — | — | 1 | yes, on a local relay |
 | Remote actions-runner-controller scale set | 4 vCPU, 16 GB | label | 0 | — | — | the scale set's size | yes, through the bridge |
 | Boat CI runner | 4 vCPU, 8 GB | label | 0.0035 | — | $20.00 | 100 | yes, through the bridge |
-| Boat sandbox (API) | 4 vCPU, 8 GB | inject | 0.0006 (derived) | — | $20.00 | 100 | no: modelled only, no host driver |
-| Agent37 VM instance | 4 vCPU, 8 GB | inject | 0.000521 (derived) | — | — | 4 | no: modelled only, no host driver |
+| Boat sandbox (API) | 4 vCPU, 8 GB | inject | 0.0006 (derived) | — | $20.00 | 100 | no: priced only, HoBo cannot start it yet |
+| Agent37 VM instance | 4 vCPU, 8 GB | inject | 0.000521 (derived) | — | — | 4 | no: priced only, HoBo cannot start it yet |
 | Jog runner | 4 vCPU, 16 GB | label | 0.0024 (derived) | 2500 min | — | no published limit | yes, through the bridge |
-| Modal Sandbox | 4 vCPU, 8 GB | inject | 0.007932 (derived) | — | — | 250 | no: modelled only, no host driver |
-| Daytona sandbox (Linux VM) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 62 | no: modelled only, no host driver |
-| Daytona sandbox (container) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 62 | no: modelled only, no host driver |
-| E2B sandbox (Hobby) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 10 | no: modelled only, no host driver |
-| E2B sandbox (Pro) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | $150.00 | 100 | no: modelled only, no host driver |
-| Lizard sandbox (API) | 4 vCPU, 8 GB | inject | 0.00054 (derived) | 35185 min | $19.00 | 15 | no: modelled only, no host driver |
-| Northflank sandbox | 4 vCPU, 8 GB | inject | 0.002222 (derived) | — | — | no published limit | no: modelled only, no host driver |
-| Freestyle VM | 4 vCPU, 8 GB | inject | 0.004408 (derived) | — | — | 10 | no: modelled only, no host driver |
-| Blaxel sandbox | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 10 | no: modelled only, no host driver |
+| Modal Sandbox | 4 vCPU, 8 GB | inject | 0.007932 (derived) | — | — | 250 | no: priced only, HoBo cannot start it yet |
+| Daytona sandbox (Linux VM) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 62 | no: priced only, HoBo cannot start it yet |
+| Daytona sandbox (container) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 62 | no: priced only, HoBo cannot start it yet |
+| E2B sandbox (Hobby) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 10 | no: priced only, HoBo cannot start it yet |
+| E2B sandbox (Pro) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | $150.00 | 100 | no: priced only, HoBo cannot start it yet |
+| Lizard sandbox (API) | 4 vCPU, 8 GB | inject | 0.00054 (derived) | 35185 min | $19.00 | 15 | no: priced only, HoBo cannot start it yet |
+| Northflank sandbox | 4 vCPU, 8 GB | inject | 0.002222 (derived) | — | — | no published limit | no: priced only, HoBo cannot start it yet |
+| Blaxel sandbox | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 10 | no: priced only, HoBo cannot start it yet |
 | Blacksmith runner | 4 vCPU, 16 GB | label | 0.008 (derived) | 1500 min | — | no published limit | yes, through the bridge |
 | Depot runner | 4 vCPU, 16 GB | label | 0.012 | 1000 min | $20.00 | no published limit | yes, through the bridge |
 | Lizard runner | 4 vCPU, 8 GB | label | 0.00054 | 35185 min | $19.00 | 15 | yes, through the bridge |
-| Cloudflare Sandbox | 4 vCPU, 12 GB | inject | 0.0066 (derived) | 93 min | $5.00 | 3750 | no: modelled only, no host driver |
+| Freestyle VM | 4 vCPU, 8 GB | inject | 0.004408 (derived) | 3000 min | — | 10 | no: priced only, HoBo cannot start it yet |
+| Cloudflare Sandbox | 4 vCPU, 12 GB | inject | 0.0066 (derived) | 93 min | $5.00 | 3750 | no: priced only, HoBo cannot start it yet |
 | GitHub-hosted runner (public repository) | 4 vCPU, 16 GB | label | 0 | — | — | 20 | yes, through the bridge |
 | GitHub-hosted runner (private repository) | 2 vCPU, 8 GB | label | 0.006 | — | — | 20 | yes, through the bridge |
 
@@ -1532,7 +1554,7 @@ HoBo cannot start a CI job on any of these.
 A provider that cannot run a job is never priced for it.
 
 <!-- generated:eligibility:start -->
-<!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Provider | Public repos | Private repos | Orgs only | Docker | Fork PRs | Own machine |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1549,12 +1571,12 @@ A provider that cannot run a job is never priced for it.
 | E2B sandbox (Hobby) | yes | yes | no | yes | yes | yes |
 | E2B sandbox (Pro) | yes | yes | no | yes | yes | yes |
 | Lizard sandbox (API) | yes | yes | no | no | yes | yes |
-| Northflank sandbox | yes | yes | no | no | yes | yes |
-| Freestyle VM | yes | yes | no | yes | yes | yes |
+| Northflank sandbox | yes | yes | no | yes | yes | yes |
 | Blaxel sandbox | yes | yes | no | yes | yes | yes |
 | Blacksmith runner | yes | yes | yes | yes | no | yes |
 | Depot runner | opt-in | yes | yes | yes | no | yes |
 | Lizard runner | yes | yes | no | yes | no | yes |
+| Freestyle VM | yes | yes | no | yes | yes | yes |
 | Cloudflare Sandbox | yes | yes | no | yes | yes | yes |
 | GitHub-hosted runner (public repository) | yes | no | no | yes | yes | yes |
 | GitHub-hosted runner (private repository) | no | yes | no | yes | yes | yes |
@@ -1570,19 +1592,19 @@ A provider that cannot run a job is never priced for it.
 A provider's limits are part of its model. A job that asks for more than the machine class has, or that would run longer than the provider lets one machine live, is refused there before it is priced.
 
 <!-- generated:capabilities:start -->
-<!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Provider | Kept apart by | Longest run | Largest machine | CPU | Own image | Internet out | Egress allow list | Self-hostable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Daytona sandbox (Linux VM)](https://www.daytona.io/docs/en/sandboxes.md) | own kernel (VM) | no published limit | 4 vCPU, 8 GB | x64 | no | yes | yes | yes |
+| [Daytona sandbox (Linux VM)](https://www.daytona.io/docs/en/sandboxes.md) | own kernel (VM) | no published limit | 4 vCPU, 8 GB | x64 | yes | yes | yes | yes |
 | [Daytona sandbox (container)](https://www.daytona.io/docs/en/linux-sandboxes.md) | container on a shared kernel | no published limit | 4 vCPU, 8 GB | x64 | yes | yes | yes | yes |
 | [E2B sandbox (Hobby)](https://docs.e2b.dev/billing.md) | own kernel (VM) | 60 min | 8 vCPU, 8 GB | x64 | yes | yes | yes | yes |
 | [E2B sandbox (Pro)](https://docs.e2b.dev/billing.md) | own kernel (VM) | 24 h | 8 vCPU, 8 GB | x64 | yes | yes | yes | yes |
 | [Lizard sandbox (API)](https://lizard.build/docs/platform/limits.md) | own kernel (VM) | no published limit | 16 vCPU, 32 GB | not published | no | yes | yes | no |
-| [Northflank sandbox](https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas.md) | own kernel (VM) | no published limit | 8 vCPU, 16 GB | not published | yes | no | no | no |
-| [Freestyle VM](https://www.freestyle.sh/docs/vms/network/firewall.md) | own kernel (VM) | no published limit | 4 vCPU, 8 GB | not published | no | no | yes | no |
+| [Northflank sandbox](https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas.md) | own kernel (VM) | no published limit | 8 vCPU, 16 GB | not published | yes | no | no | yes |
 | [Blaxel sandbox](https://docs.blaxel.ai/Sandboxes/Overview.md) | own kernel (VM) | no published limit | not published | not published | yes | no | yes | no |
 | [Lizard runner](https://lizard.build/ci) | own kernel (VM) | no published limit | 16 vCPU, 32 GB | x64 | no | yes | no | no |
+| [Freestyle VM](https://www.freestyle.sh/docs/vms/network/firewall.md) | own kernel (VM) | no published limit | 4 vCPU, 8 GB | not published | no | no | yes | no |
 | [Cloudflare Sandbox](https://developers.cloudflare.com/containers/platform/limits/index.md) | own kernel (VM) | no published limit | 8 vCPU, 24 GB | not published | yes | no | yes | no |
 
 <!-- generated:capabilities:end -->
@@ -1608,7 +1630,7 @@ A provider's limits are part of its model. A job that asks for more than the mac
 The fleet does not multiply a rate by a duration. Each model becomes a rate card in the pricing engine, which rates the month **with and without** the job. The difference is the job's cost.
 
 <!-- generated:pricing:start -->
-<!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Provider | 20-minute job | Same job after the included minutes are gone | Same job if it opens the plan |
 | --- | --- | --- | --- |
@@ -1626,11 +1648,11 @@ The fleet does not multiply a rate by a duration. Each model becomes a rate card
 | E2B sandbox (Pro) | $0.1104 | — | $150.1104 |
 | Lizard sandbox (API) | $0 | $0.0108 | $19 |
 | Northflank sandbox | $0.04444 | — | — |
-| Freestyle VM | $0.08816 | — | — |
 | Blaxel sandbox | $0.1104 | — | — |
 | Blacksmith runner | $0 | $0.16 | — |
 | Depot runner | $0 | $0.24 | $20 |
 | Lizard runner | $0 | $0.0108 | $19 |
+| Freestyle VM | $0 | $0.08816 | — |
 | Cloudflare Sandbox | $0 | $0.132 | $5 |
 | GitHub-hosted runner (public repository) | $0 | — | — |
 | GitHub-hosted runner (private repository) | $0.12 | — | — |
@@ -1692,30 +1714,30 @@ Jog, Boat and Lizard are the kinds `jog`, `boat` and `lizard`:
 ## Sources
 
 <!-- generated:sources:start -->
-<!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
-- **HoBo box worker** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/ci/core/RUNNER-QUEUE.md>. Operator-owned host; a job adds no marginal charge. Slots come from the committed `runnerRouting.box.slots` in `.hobo/ci.json`, not from this model.
-- **Box of the agent that opened the pull request** — read 2026-11-09 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/providers/ci/gh-actions/README.md>. The agent's session already pays for the machine; a job adds no marginal charge. One job at a time.
-- **Remote actions-runner-controller scale set** — read 2026-11-09 from <https://docs.github.com/en/actions/tutorials/use-actions-runner-controller/deploy-runner-scale-sets>. Operator-owned cluster; a job adds no marginal charge. Concurrency is the scale set's maxRunners, authored in policy.
-- **Boat CI runner** — read 2026-11-09 from <https://docs.boat.dev/ci.md>. $0.0035 a minute is printed for the default 4 vCPU / 8 GB CI size, billed by the second; a sandbox of the same size has its own, lower rate. The $20 plan runs 100 sandboxes at once, and its price comes back as VM time that CI and sandboxes share, so that time is prepaid credit here and not included minutes. Jobs from public repositories are refused until the owner turns them on.
-- **Boat sandbox (API)** — read 2026-11-09 from <https://docs.boat.dev/pricing.md>. Printed as $0.036 per hour for the default 4 vCPU / 8 GB size; 0.036 / 60 = 0.0006. The same machine as the CI runner at a lower rate, started through POST /api/v1/sandboxes. 12 starts a minute, 200 a day on the $20 plan.
-- **Agent37 VM instance** — read 2026-11-09 from <https://www.agent37.com/docs/agents-api/vm-instances.md>. Printed as $22.48 a month for 4 vCPU / 8 GB, billed by the minute; 22.48 / 43200 rounded up to the microdollar. A workspace runs 32 GB of memory at once until its first top-up, so 4 of this size. Running the Actions runner there is untested.
-- **Jog runner** — read 2026-11-09 from <https://usejog.com/docs/runners/>. $0.0024 a minute is printed. The 5,000 free minutes are counted at 2 vCPU and a 4 vCPU minute counts twice, so 2,500 here. An organization's public repositories run there once an owner allows them on the runner group; pull requests from forks are refused in one.
-- **Modal Sandbox** — read 2026-11-09 from <https://modal.com/pricing>. Printed per second: $0.00003942 a physical core (2 vCPU) and $0.00000667 a GiB. (2 x 0.00003942 + 8 x 0.00000667) x 60 = 0.007932. Starter plan runs 250 containers; Docker needs the VM runtime.
-- **Daytona sandbox (Linux VM)** — read 2026-11-10 from <https://www.daytona.io/pricing>. Printed per hour: $0.0504 a vCPU and $0.0162 a GiB, billed per second. (4 x 0.0504 + 8 x 0.0162) / 60 = 0.00552. 4 vCPU / 8 GB is the largest Linux sandbox. Modelled at Tier 3 ($500 top-up): 250 vCPU at once, and the first tier whose outbound network is open. The VM class takes no Dockerfile. No maximum runtime is published; auto-stop has to be turned off. Running the Actions runner there is untested.
-- **Daytona sandbox (container)** — read 2026-11-10 from <https://www.daytona.io/pricing>. Same rates and tier as the Linux VM class. The default class: a container that shares the host's kernel, started from an image or Dockerfile, with Docker-in-Docker documented. It is not a machine of its own, so it is never chosen for a public repository or a pull request.
-- **E2B sandbox (Hobby)** — read 2026-11-10 from <https://e2b.dev/pricing>. Printed per second: $0.000014 a vCPU and $0.0000045 a GiB. (4 x 0.000014 + 8 x 0.0000045) x 60 = 0.00552. Hobby: no fee, 10 sandboxes at once, one hour a sandbox. The $100 credit is one-time, so it is not an included allowance here. The pricing page lists 4 vCPU and 8 GiB for Hobby. Running the Actions runner there is untested.
-- **E2B sandbox (Pro)** — read 2026-11-10 from <https://e2b.dev/pricing>. Same rates as Hobby. Pro: $150 a month, 100 sandboxes at once, 24 hours a sandbox. More than 8 GiB is by request to the vendor. Running the Actions runner there is untested.
-- **Lizard sandbox (API)** — read 2026-11-10 from <https://lizard.build/docs/platform/limits.md>. Printed as $0.0324 an hour for the medium size (4 vCPU / 8 GB); 0.0324 / 60 = 0.00054. Pro ($19 a month, with $19 of usage included) runs 60 vCPU of sandboxes at once, so 15 of this size. A sandbox has no expiration unless one is set. A command run through exec stops after 600 seconds at most, so a runner has to be started detached. Its REST API takes a list of allowed hosts. Docker inside a sandbox and its CPU architecture are not published. Running the Actions runner there is untested.
-- **Northflank sandbox** — read 2026-11-10 from <https://northflank.com/pricing>. Printed per hour, billed by the second: $0.01667 a vCPU and $0.00833 a GB. The nf-compute-400 plan is 4 vCPU / 8192 MiB: (4 x 0.01667 + 8 x 0.00833) / 60 = 0.002222. The default quota allows 8 vCPU and 16 GiB an instance. Sandboxes are microVMs for CPU workloads. Docker inside one, outbound network and a limit on sandboxes at once are not stated. Running the Actions runner there is untested.
-- **Freestyle VM** — read 2026-11-10 from <https://www.freestyle.sh/pricing>. Printed per hour, metered per second: $0.04032 a vCPU and $0.0129 a GiB. (4 x 0.04032 + 8 x 0.0129) / 60 = 0.004408. The free plan runs 10 VMs at once of at most 4 vCPU / 8 GiB; Hobby ($50 a month) 40 of 8 / 16; Pro ($500) 400 of 32 / 64. MicroVMs with a full kernel, so Docker runs natively. A VM has no outbound network until its firewall allows it, which a runner needs. Running the Actions runner there is untested.
-- **Blaxel sandbox** — read 2026-11-10 from <https://blaxel.ai/pricing>. Billed on memory alone: "$0.0000115 / GB RAM · second", and "a sandbox with 8 GB memory is allocated 4 CPU cores". 8 x 0.0000115 x 60 = 0.00552. The free tier's sandbox limit is 10 (50 at $20 a month, 200 at $50), and standby sandboxes count toward it. MicroVMs; a docker-in-sandbox image is documented. Outbound domains can be limited to an allow list. Whether the network is open by default and a largest self-serve machine are not stated. Running the Actions runner there is untested.
-- **Blacksmith runner** — read 2026-11-09 from <https://www.blacksmith.sh/pricing>. $0.004 a minute is printed for 2 vCPU and the rate scales with vCPU, so 0.008 here. The 3,000 free minutes are counted at 2 vCPU, so 1,500 here.
-- **Depot runner** — read 2026-11-09 from <https://depot.dev/docs/github-actions/runner-types>. $0.012 a minute is printed for depot-ubuntu-24.04-4. The $20 plan includes 2,000 minutes counted at 2 vCPU with a 2x multiplier for this size, so 1,000 here.
-- **Lizard runner** — read 2026-11-10 from <https://lizard.build/ci>. $0.00054 a minute is printed for the medium runner, billed by the second. The $19 Pro plan includes $19 of usage each month: 19 / 0.00054 = 35,185 minutes. Organizations and personal accounts, each through its own GitHub App. Public repositories are read from "keeps a cache disk only for private repositories", which is not an outright statement. "Jobs from forks start on an empty disk" is all that is said about forks, so they are not routed there. The vendor's action READMEs write the label as lizard-4vcpu-ubuntu-2404 instead. https://lizard.build/docs/platform/limits.md gives Pro 60 vCPU of jobs at once, so 15 of this size; this page says paid plans have no limit, so the lower figure is used.
-- **Cloudflare Sandbox** — read 2026-11-10 from <https://developers.cloudflare.com/containers/platform/pricing/>. The standard-4 instance, 4 vCPU / 12 GiB and the largest predefined one; a custom instance goes to 8 vCPU / 24 GiB. Printed per second: $0.000020 a vCPU and $0.0000025 a GiB; CPU is charged for active use only, so (4 x 0.00002 + 12 x 0.0000025) x 60 = 0.0066 is the ceiling. The $5 Workers Paid plan includes 375 vCPU-minutes, 93 minutes of this class. 15,000 vCPU at once an account, so 3,750. Each instance is a Firecracker microVM that is never stopped for running too long, and a Docker-in-Docker guide exists. Internet access is off unless the container is started with it. This is not the `cloudflare` policy kind, which is the Cloudflare CI pipeline backend. Running the Actions runner there is untested.
-- **GitHub-hosted runner (public repository)** — read 2026-11-09 from <https://docs.github.com/en/actions/reference/runners/github-hosted-runners>. "Use of the standard GitHub-hosted runners is free and unlimited on public repositories." 20 jobs at once on the Free plan, 40 on Pro, 60 on Team.
-- **GitHub-hosted runner (private repository)** — read 2026-11-09 from <https://docs.github.com/en/billing/reference/actions-runner-pricing>. $0.006 a minute for the 2-core Linux runner, each job rounded up to the minute. Included plan minutes are an account fact and are supplied as allowance state, not here.
+- **HoBo box worker** — read 2026-12-26 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/ci/core/RUNNER-QUEUE.md>. Operator-owned host; a job adds no marginal charge. Slots come from the committed `runnerRouting.box.slots` in `.hobo/ci.json`, not from this model.
+- **Box of the agent that opened the pull request** — read 2026-12-26 from <https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/providers/ci/gh-actions/README.md>. The agent's session already pays for the machine; a job adds no marginal charge. One job at a time.
+- **Remote actions-runner-controller scale set** — read 2026-12-26 from <https://docs.github.com/en/actions/how-tos/manage-runners/use-actions-runner-controller/deploy-runner-scale-sets>. Operator-owned cluster; a job adds no marginal charge. Concurrency is the scale set's maxRunners, authored in policy.
+- **Boat CI runner** — read 2026-12-26 from <https://docs.boat.dev/ci.md>. $0.0035 a minute is printed for the default 4 vCPU / 8 GB CI size, billed by the second; a sandbox of the same size has its own, lower rate. The $20 plan runs 100 sandboxes at once, and its price comes back as VM time that CI and sandboxes share, so that time is prepaid credit here and not included minutes. Jobs from public repositories are refused until the owner turns them on.
+- **Boat sandbox (API)** — read 2026-12-26 from <https://docs.boat.dev/pricing.md>. Printed as $0.036 per hour for the default 4 vCPU / 8 GB size; 0.036 / 60 = 0.0006. The same machine as the CI runner at a lower rate, started through POST /api/v1/sandboxes. 12 starts a minute, 200 a day on the $20 plan.
+- **Agent37 VM instance** — read 2026-12-26 from <https://www.agent37.com/docs/agents-api/vm-instances.md>. Printed as $22.48 a month for 4 vCPU / 8 GB, billed by the started minute; 22.48 / 43200 rounded up to the microdollar. A workspace runs 32 GB of memory at once until its first top-up, so 4 of this size. Running the Actions runner there is untested.
+- **Jog runner** — read 2026-12-26 from <https://usejog.com/docs/runners/>. $0.0024 a minute is printed. The 5,000 free minutes are counted at 2 vCPU and a 4 vCPU minute counts twice, so 2,500 here. An organization's public repositories run there once an owner allows them on the runner group; pull requests from forks are refused in one.
+- **Modal Sandbox** — read 2026-12-26 from <https://modal.com/pricing>. Printed per second: $0.00003942 a physical core (2 vCPU) and $0.00000667 a GiB. (2 x 0.00003942 + 8 x 0.00000667) x 60 = 0.007932. Starter plan runs 250 containers; Docker needs the VM runtime.
+- **Daytona sandbox (Linux VM)** — read 2026-12-26 from <https://www.daytona.io/pricing>. Printed per hour: $0.0504 a vCPU and $0.0162 a GiB, billed per second. (4 x 0.0504 + 8 x 0.0162) / 60 = 0.00552. 4 vCPU / 8 GB is the largest Linux sandbox. Modelled at Tier 3 ($500 top-up): 250 vCPU at once, and the first tier whose outbound network is open. A VM snapshot starts from an existing image reference, not a Dockerfile. No maximum runtime is published; auto-stop has to be turned off. Running the Actions runner there is untested.
+- **Daytona sandbox (container)** — read 2026-12-26 from <https://www.daytona.io/pricing>. Same rates and tier as the Linux VM class. The default class: a container that shares the host's kernel, started from an image or Dockerfile, with Docker-in-Docker documented. It is not a machine of its own, so it is never chosen for a public repository or a pull request.
+- **E2B sandbox (Hobby)** — read 2026-12-26 from <https://e2b.dev/pricing>. Printed per second: $0.000014 a vCPU and $0.0000045 a GiB. (4 x 0.000014 + 8 x 0.0000045) x 60 = 0.00552. Hobby: no fee, 10 sandboxes at once, one hour a sandbox. The $100 credit is one-time, so it is not an included allowance here. The pricing page lists 4 vCPU and 8 GiB for Hobby. Running the Actions runner there is untested.
+- **E2B sandbox (Pro)** — read 2026-12-26 from <https://e2b.dev/pricing>. Same rates as Hobby. Pro: $150 a month, 100 sandboxes at once, 24 hours a sandbox. More than 8 GiB is by request to the vendor. Running the Actions runner there is untested.
+- **Lizard sandbox (API)** — read 2026-12-26 from <https://lizard.build/docs/platform/limits.md>. Printed as $0.0324 an hour for the medium size (4 vCPU / 8 GB); 0.0324 / 60 = 0.00054. Pro ($19 a month, with $19 of usage included) runs 60 vCPU of sandboxes at once, so 15 of this size. A sandbox has no expiration unless one is set. A command run through exec stops after 600 seconds at most, so a runner has to be started detached. Its REST API takes a list of allowed hosts. Docker inside a sandbox and its CPU architecture are not published. Running the Actions runner there is untested.
+- **Northflank sandbox** — read 2026-12-26 from <https://northflank.com/pricing>. Printed per hour, billed by the second: $0.01667 a vCPU and $0.00833 a GB. The nf-compute-400 plan is 4 vCPU / 8192 MiB: (4 x 0.01667 + 8 x 0.00833) / 60 = 0.002222. The default quota allows 8 vCPU and 16 GiB an instance. Sandboxes are microVMs for CPU workloads. The sandboxes page shows a `docker build` inside one, and sandboxes also run on clusters in your own cloud. Whether the network is open by default, an allow list outside your own cloud and a limit on sandboxes at once are not stated. Running the Actions runner there is untested.
+- **Blaxel sandbox** — read 2026-12-26 from <https://blaxel.ai/pricing>. Billed on memory alone: "$0.0000115 / GB RAM · second", and "a sandbox with 8 GB memory is allocated 4 CPU cores". 8 x 0.0000115 x 60 = 0.00552. The free tier's sandbox limit is 10 (50 at $20 a month, 200 at $50), and standby sandboxes count toward it. MicroVMs; a docker-in-sandbox image is documented. Outbound domains can be limited to an allow list. Whether the network is open by default and a largest self-serve machine are not stated. Running the Actions runner there is untested.
+- **Blacksmith runner** — read 2026-12-26 from <https://www.blacksmith.sh/pricing>. $0.004 a minute is printed for 2 vCPU and the rate scales with vCPU, so 0.008 here. The 3,000 free minutes are counted at 2 vCPU, so 1,500 here.
+- **Depot runner** — read 2026-12-26 from <https://depot.dev/docs/github-actions/runner-types>. $0.012 a minute is printed for depot-ubuntu-24.04-4. The $20 plan includes 2,000 minutes counted at 2 vCPU with a 2x multiplier for this size, so 1,000 here.
+- **Lizard runner** — read 2026-12-26 from <https://lizard.build/ci>. $0.00054 a minute is printed for the medium runner, billed by the second. The $19 Pro plan includes $19 of usage each month: 19 / 0.00054 = 35,185 minutes. Organizations and personal accounts, each through its own GitHub App. Public repositories are read from "keeps a cache disk only for private repositories", which is not an outright statement. "Jobs from forks start on an empty disk" is all that is said about forks, so they are not routed there. The vendor's action READMEs write the label as lizard-4vcpu-ubuntu-2404 instead. https://lizard.build/docs/platform/limits.md gives Pro 60 vCPU of jobs at once, so 15 of this size; this page says paid plans have no limit, so the lower figure is used.
+- **Freestyle VM** — read 2026-12-26 from <https://www.freestyle.sh/pricing>. Printed per hour, metered per second: $0.04032 a vCPU and $0.0129 a GiB. (4 x 0.04032 + 8 x 0.0129) / 60 = 0.004408. Every plan includes 200 vCPU-hours and 400 GiB-hours a month, 3,000 minutes of this size; the free plan stops there, so the rate after them needs Hobby. The free plan runs 10 VMs at once of at most 4 vCPU / 8 GiB; Hobby ($50 a month, spent as usage) 40 of 8 / 16; Pro ($500) 400 of 32 / 64. MicroVMs with a full kernel, so Docker runs natively. A VM has no outbound network until its firewall allows it, which a runner needs. Running the Actions runner there is untested.
+- **Cloudflare Sandbox** — read 2026-12-26 from <https://developers.cloudflare.com/containers/platform/pricing/>. The standard-4 instance, 4 vCPU / 12 GiB and the largest predefined one; a custom instance goes to 8 vCPU / 24 GiB. Printed per second: $0.000020 a vCPU and $0.0000025 a GiB; CPU is charged for active use only, so (4 x 0.00002 + 12 x 0.0000025) x 60 = 0.0066 is the ceiling. The $5 Workers Paid plan includes 375 vCPU-minutes, 93 minutes of this class. 15,000 vCPU at once an account, so 3,750. Each instance is a microVM that is never stopped for running too long, and a Docker-in-Docker guide exists. Internet access is off unless the container is started with it. This is not the `cloudflare` policy kind, which is the Cloudflare CI pipeline backend. Running the Actions runner there is untested.
+- **GitHub-hosted runner (public repository)** — read 2026-12-26 from <https://docs.github.com/en/actions/reference/runners/github-hosted-runners>. "Use of the standard GitHub-hosted runners is free and unlimited on public repositories." 20 jobs at once on the Free plan, 40 on Pro, 60 on Team.
+- **GitHub-hosted runner (private repository)** — read 2026-12-26 from <https://docs.github.com/en/billing/reference/actions-runner-pricing>. $0.006 a minute for the 2-core Linux runner, each job rounded up to the minute. Included plan minutes are an account fact and are supplied as allowance state, not here.
 
 <!-- generated:sources:end -->
 
@@ -1764,23 +1786,24 @@ Each table is the balancer's **real output** for a 20-minute job: the whole cata
 For this public, organization-owned repository, the job fits inside Blacksmith’s included minutes. Several other providers also quote zero. Usable credits break the tie.
 
 <!-- generated:box-free:start -->
-<!-- Generated from the runner routing code by packages/internal/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Job asks for | Adds to the bill |
 | --- | --- | --- | --- |
 | 1 | Blacksmith runner | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
 | 2 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
-| 3 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
-| 4 | HoBo box worker | `hobo` | $0 |
-| 5 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
-| 6 | Agent37 VM instance | `hobo` | $0.01042 |
-| 7 | Boat sandbox (API) | `hobo` | $0.012 |
-| 8 | Freestyle VM | `hobo` | $0.08816 |
-| 9 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
-| 10 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
-| 11 | E2B sandbox (Pro) | `hobo` | $0.1104 |
-| 12 | Blaxel sandbox | `hobo` | $0.1104 |
-| 13 | Modal Sandbox | `hobo` | $0.15864 |
+| 3 | Freestyle VM | `hobo` | $0 (included minutes) |
+| 4 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 5 | HoBo box worker | `hobo` | $0 |
+| 6 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
+| 7 | Agent37 VM instance | `hobo` | $0.01042 |
+| 8 | Boat sandbox (API) | `hobo` | $0.012 |
+| 9 | Northflank sandbox | `hobo` | $0.04444 |
+| 10 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
+| 11 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
+| 12 | E2B sandbox (Pro) | `hobo` | $0.1104 |
+| 13 | Blaxel sandbox | `hobo` | $0.1104 |
+| 14 | Modal Sandbox | `hobo` | $0.15864 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -1790,7 +1813,6 @@ For this public, organization-owned repository, the job fits inside Blacksmith�
 | Jog runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
-| Northflank sandbox | `fleet.docker` | member has no Docker daemon |
 | Depot runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | GitHub-hosted runner (private repository) | `fleet.visibility` | provider does not serve public repositories |
 
@@ -1801,22 +1823,23 @@ For this public, organization-owned repository, the job fits inside Blacksmith�
 The box drops out with `fleet.capacity`. The cheapest rented provider that may serve a public repository takes the job: Blacksmith, because the job fits inside its included minutes.
 
 <!-- generated:box-full:start -->
-<!-- Generated from the runner routing code by packages/internal/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Job asks for | Adds to the bill |
 | --- | --- | --- | --- |
 | 1 | Blacksmith runner | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
 | 2 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
-| 3 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
-| 4 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
-| 5 | Agent37 VM instance | `hobo` | $0.01042 |
-| 6 | Boat sandbox (API) | `hobo` | $0.012 |
-| 7 | Freestyle VM | `hobo` | $0.08816 |
-| 8 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
-| 9 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
-| 10 | E2B sandbox (Pro) | `hobo` | $0.1104 |
-| 11 | Blaxel sandbox | `hobo` | $0.1104 |
-| 12 | Modal Sandbox | `hobo` | $0.15864 |
+| 3 | Freestyle VM | `hobo` | $0 (included minutes) |
+| 4 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 5 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
+| 6 | Agent37 VM instance | `hobo` | $0.01042 |
+| 7 | Boat sandbox (API) | `hobo` | $0.012 |
+| 8 | Northflank sandbox | `hobo` | $0.04444 |
+| 9 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
+| 10 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
+| 11 | E2B sandbox (Pro) | `hobo` | $0.1104 |
+| 12 | Blaxel sandbox | `hobo` | $0.1104 |
+| 13 | Modal Sandbox | `hobo` | $0.15864 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -1827,7 +1850,6 @@ The box drops out with `fleet.capacity`. The cheapest rented provider that may s
 | Jog runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
-| Northflank sandbox | `fleet.docker` | member has no Docker daemon |
 | Depot runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | GitHub-hosted runner (private repository) | `fleet.visibility` | provider does not serve public repositories |
 
@@ -1838,7 +1860,7 @@ The box drops out with `fleet.capacity`. The cheapest rented provider that may s
 This private trunk job can use a shared ARC cluster. Jog also qualifies and wins the zero-cost tie with its included minutes.
 
 <!-- generated:private-trunk:start -->
-<!-- Generated from the runner routing code by packages/internal/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Job asks for | Adds to the bill |
 | --- | --- | --- | --- |
@@ -1846,26 +1868,26 @@ This private trunk job can use a shared ARC cluster. Jog also qualifies and wins
 | 2 | Blacksmith runner | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
 | 3 | Depot runner | `depot-ubuntu-24.04-4` | $0 (included minutes) |
 | 4 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
-| 5 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
-| 6 | Remote actions-runner-controller scale set | `hobo-arc` | $0 |
-| 7 | Agent37 VM instance | `hobo` | $0.01042 |
-| 8 | Boat sandbox (API) | `hobo` | $0.012 |
-| 9 | Boat CI runner | `boat` | $0.07 |
-| 10 | Freestyle VM | `hobo` | $0.08816 |
-| 11 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
-| 12 | Daytona sandbox (container) | `hobo` | $0.1104 |
-| 13 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
-| 14 | E2B sandbox (Pro) | `hobo` | $0.1104 |
-| 15 | Blaxel sandbox | `hobo` | $0.1104 |
-| 16 | GitHub-hosted runner (private repository) | `ubuntu-24.04` | $0.12 |
-| 17 | Modal Sandbox | `hobo` | $0.15864 |
+| 5 | Freestyle VM | `hobo` | $0 (included minutes) |
+| 6 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 7 | Remote actions-runner-controller scale set | `hobo-arc` | $0 |
+| 8 | Agent37 VM instance | `hobo` | $0.01042 |
+| 9 | Boat sandbox (API) | `hobo` | $0.012 |
+| 10 | Northflank sandbox | `hobo` | $0.04444 |
+| 11 | Boat CI runner | `boat` | $0.07 |
+| 12 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
+| 13 | Daytona sandbox (container) | `hobo` | $0.1104 |
+| 14 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
+| 15 | E2B sandbox (Pro) | `hobo` | $0.1104 |
+| 16 | Blaxel sandbox | `hobo` | $0.1104 |
+| 17 | GitHub-hosted runner (private repository) | `ubuntu-24.04` | $0.12 |
+| 18 | Modal Sandbox | `hobo` | $0.15864 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
 | HoBo box worker | `fleet.capacity` | all 3 slots are in use |
 | Box of the agent that opened the pull request | `fleet.docker` | member has no Docker daemon |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
-| Northflank sandbox | `fleet.docker` | member has no Docker daemon |
 | GitHub-hosted runner (public repository) | `fleet.visibility` | this machine class serves public repositories only |
 
 <!-- generated:private-trunk:end -->
@@ -1875,19 +1897,20 @@ This private trunk job can use a shared ARC cluster. Jog also qualifies and wins
 The job is queued on the label `hobo`. A queued job cannot change its label, so every label provider is out with `fleet.label-bound`; only injected capacity can still reach it.
 
 <!-- generated:queued:start -->
-<!-- Generated from the runner routing code by packages/internal/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Job asks for | Adds to the bill |
 | --- | --- | --- | --- |
-| 1 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
-| 2 | Agent37 VM instance | `hobo` | $0.01042 |
-| 3 | Boat sandbox (API) | `hobo` | $0.012 |
-| 4 | Freestyle VM | `hobo` | $0.08816 |
-| 5 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
-| 6 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
-| 7 | E2B sandbox (Pro) | `hobo` | $0.1104 |
-| 8 | Blaxel sandbox | `hobo` | $0.1104 |
-| 9 | Modal Sandbox | `hobo` | $0.15864 |
+| 1 | Freestyle VM | `hobo` | $0 (included minutes) |
+| 2 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 3 | Agent37 VM instance | `hobo` | $0.01042 |
+| 4 | Boat sandbox (API) | `hobo` | $0.012 |
+| 5 | Northflank sandbox | `hobo` | $0.04444 |
+| 6 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
+| 7 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
+| 8 | E2B sandbox (Pro) | `hobo` | $0.1104 |
+| 9 | Blaxel sandbox | `hobo` | $0.1104 |
+| 10 | Modal Sandbox | `hobo` | $0.15864 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -1898,7 +1921,6 @@ The job is queued on the label `hobo`. A queued job cannot change its label, so 
 | Jog runner | `fleet.label-bound` | job is already queued on hobo; this member serves jog-4vcpu |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
-| Northflank sandbox | `fleet.docker` | member has no Docker daemon |
 | Blacksmith runner | `fleet.label-bound` | job is already queued on hobo; this member serves blacksmith-4vcpu-ubuntu-2404 |
 | Depot runner | `fleet.label-bound` | job is already queued on hobo; this member serves depot-ubuntu-24.04-4 |
 | Lizard runner | `fleet.label-bound` | job is already queued on hobo; this member serves lizard-medium-ubuntu-2404 |
@@ -1912,14 +1934,15 @@ The job is queued on the label `hobo`. A queued job cannot change its label, so 
 A $5 budget with $5 committed. Every provider that would add to the bill is refused by the budget policy, and the job falls through to capacity that costs nothing.
 
 <!-- generated:budget-spent:start -->
-<!-- Generated from the runner routing code by packages/internal/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Job asks for | Adds to the bill |
 | --- | --- | --- | --- |
 | 1 | Blacksmith runner | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
 | 2 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
-| 3 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
-| 4 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
+| 3 | Freestyle VM | `hobo` | $0 (included minutes) |
+| 4 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 5 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -1930,7 +1953,6 @@ A $5 budget with $5 committed. Every provider that would add to the bill is refu
 | Jog runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
-| Northflank sandbox | `fleet.docker` | member has no Docker daemon |
 | Depot runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | GitHub-hosted runner (private repository) | `fleet.visibility` | provider does not serve public repositories |
 | Boat sandbox (API) | `budget.policy.exhausted` | projected commitments exceed the budget |
@@ -1939,7 +1961,7 @@ A $5 budget with $5 committed. Every provider that would add to the bill is refu
 | Daytona sandbox (Linux VM) | `budget.policy.exhausted` | projected commitments exceed the budget |
 | E2B sandbox (Hobby) | `budget.policy.exhausted` | projected commitments exceed the budget |
 | E2B sandbox (Pro) | `budget.policy.exhausted` | projected commitments exceed the budget |
-| Freestyle VM | `budget.policy.exhausted` | projected commitments exceed the budget |
+| Northflank sandbox | `budget.policy.exhausted` | projected commitments exceed the budget |
 | Blaxel sandbox | `budget.policy.exhausted` | projected commitments exceed the budget |
 
 <!-- generated:budget-spent:end -->
@@ -1949,22 +1971,23 @@ A $5 budget with $5 committed. Every provider that would add to the bill is refu
 The box has free slots, but its [host health](/HoBo/ci/host-health/) is critical. It is skipped with `fleet.unhealthy`.
 
 <!-- generated:box-unhealthy:start -->
-<!-- Generated from the runner routing code by packages/internal/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Rank | Member | Job asks for | Adds to the bill |
 | --- | --- | --- | --- |
 | 1 | Blacksmith runner | `blacksmith-4vcpu-ubuntu-2404` | $0 (included minutes) |
 | 2 | Lizard runner | `lizard-medium-ubuntu-2404` | $0 (included minutes) |
-| 3 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
-| 4 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
-| 5 | Agent37 VM instance | `hobo` | $0.01042 |
-| 6 | Boat sandbox (API) | `hobo` | $0.012 |
-| 7 | Freestyle VM | `hobo` | $0.08816 |
-| 8 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
-| 9 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
-| 10 | E2B sandbox (Pro) | `hobo` | $0.1104 |
-| 11 | Blaxel sandbox | `hobo` | $0.1104 |
-| 12 | Modal Sandbox | `hobo` | $0.15864 |
+| 3 | Freestyle VM | `hobo` | $0 (included minutes) |
+| 4 | Cloudflare Sandbox | `hobo` | $0 (included minutes) |
+| 5 | GitHub-hosted runner (public repository) | `ubuntu-24.04` | $0 |
+| 6 | Agent37 VM instance | `hobo` | $0.01042 |
+| 7 | Boat sandbox (API) | `hobo` | $0.012 |
+| 8 | Northflank sandbox | `hobo` | $0.04444 |
+| 9 | Daytona sandbox (Linux VM) | `hobo` | $0.1104 |
+| 10 | E2B sandbox (Hobby) | `hobo` | $0.1104 |
+| 11 | E2B sandbox (Pro) | `hobo` | $0.1104 |
+| 12 | Blaxel sandbox | `hobo` | $0.1104 |
+| 13 | Modal Sandbox | `hobo` | $0.15864 |
 
 | Not chosen | Code | Why |
 | --- | --- | --- |
@@ -1975,7 +1998,6 @@ The box has free slots, but its [host health](/HoBo/ci/host-health/) is critical
 | Jog runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
-| Northflank sandbox | `fleet.docker` | member has no Docker daemon |
 | Depot runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
 | GitHub-hosted runner (private repository) | `fleet.visibility` | provider does not serve public repositories |
 
@@ -2036,6 +2058,9 @@ decision.refusals; // [{ memberId, code, reason }]
 - Before a job is queued, the planner can compare labels. After GitHub binds the label, only runners serving it can claim the job. Admission checks the account’s objective, active leases and budget.
 - Agent37, Modal and Boat sandbox prices can inform a plan. HoBo cannot start a runner on them today: see [What HoBo can start for a job](/HoBo/ci/providers/#what-hobo-can-start-for-a-job).
 - The box reports its own health.
+- On a hosted relay, a job that asked for a rented provider's label holds one of that provider's slots and the cost of its longest allowed run. When it finishes, the minutes it used stay on the month's spend.
+- On a hosted relay, a rented provider that fails to start three jobs within 30 minutes is passed over. After a backoff it gets one trial job, and it is used again once that job starts.
+- A local relay (`hobo ci serve`) does neither yet.
 - A new paid plan requires explicit policy authorization.
 
 ## Related
@@ -2061,7 +2086,7 @@ GitHub fixes the runner label when a job joins the queue. The fleet planner eval
 With room on the box, the available included minutes put Blacksmith first for eligible pull requests and trunk jobs. Fork jobs keep the fleet label.
 
 <!-- generated:routes-box-free:start -->
-<!-- Generated from the runner routing code by packages/internal/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 ```json
 {"fork":"hobo","pr":"blacksmith-4vcpu-ubuntu-2404","trunk":"blacksmith-4vcpu-ubuntu-2404"}
@@ -2072,7 +2097,7 @@ With room on the box, the available included minutes put Blacksmith first for el
 Filling the box leaves this example’s labels unchanged because the highest-ranked eligible choices still have capacity.
 
 <!-- generated:routes-box-full:start -->
-<!-- Generated from the runner routing code by packages/internal/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 ```json
 {"fork":"hobo","pr":"blacksmith-4vcpu-ubuntu-2404","trunk":"blacksmith-4vcpu-ubuntu-2404"}
@@ -5845,7 +5870,7 @@ Prefer ref-safe messages (“resolution rank failed at provider-federation”) o
 Why a runner provider was not chosen for a job. [Fleet balancing](/HoBo/ci/fleet-balancing/) returns one of these for every provider it skips; a pricing or budget refusal carries that engine's own code behind a `pricing.` or `budget.` prefix.
 
 <!-- generated:ci-fleet-codes:start -->
-<!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->
 
 | Code | Meaning | Typical retry |
 | --- | --- | --- |
