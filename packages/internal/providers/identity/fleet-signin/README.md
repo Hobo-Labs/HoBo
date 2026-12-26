@@ -2,7 +2,7 @@
 
 Supply `fleetSignInFactories` and `createIdentityAssertionVerifier` to the Fleet Authority composition. The bundle includes OpenID Connect, GitHub OAuth and AT Protocol sign-in. Each adapter handles its authorization flow and identity claims. Register additional factories using the `SignInProviderFactory` port from `@hobo/fleet-core`.
 
-A verified assertion's `claims` are built from the token's entries, so a claim named `__proto__` is kept as text.
+A verified assertion's `claims` are built from the token's entries, so a claim named `__proto__` is kept as text. A list becomes its values joined with commas. A comma inside one listed value is written `%2C` (and a literal `%2C` as `%252C`), so the listed group `sales,admins` does not read as the group `admins`. Write a claim rule or a required claim for the listed group `CN=ops,DC=acme` as `CN=ops%2CDC=acme`. A claim sent as one string is kept as it is, so a claim rule reads its commas as separators.
 
 `createIdentityAssertionVerifier` pins each issuer once, ignoring a trailing slash. Listing one issuer twice with the same key set counts once; listing it with two different `jwksUri` values throws when the verifier is created, so a key set is never chosen by list order.
 

@@ -99,7 +99,12 @@ export function fakeVercel(staged?: { sha: string; bindingDigest: string }) {
 	const tokens = new Set<string>();
 	const deployments: string[] = [];
 	const projects = new Map<string, VercelProjectEnv[]>();
-	if (staged) projects.set("hobo-cd", []);
+	const issuingToTeam = new Set<string>();
+	const latest = new Map<string, { meta: Readonly<Record<string, string>> }>();
+	if (staged) {
+		projects.set("hobo-cd", []);
+		latest.set("hobo-cd", { meta: { hoboBuild: `hobo-cd-${staged.sha}` } });
+	}
 	const handle: ProviderHandler = async (request, response) => {
 		const url = new URL(request.url ?? "/", "https://api.vercel.com");
 		const method = request.method ?? "GET";
@@ -181,6 +186,12 @@ export function fakeVercel(staged?: { sha: string; bindingDigest: string }) {
 				? json(response, 200, {
 						id: `prj_${name}`,
 						name,
+						oidcTokenConfig: issuingToTeam.has(name)
+							? { enabled: true, issuerMode: "team" }
+							: { enabled: false },
+						latestDeployments: [latest.get(name)].filter(
+							(deployment) => deployment !== undefined,
+						),
 						...(production !== undefined
 							? { targets: { production: { id: production } } }
 							: undefined),
@@ -221,15 +232,20 @@ export function fakeVercel(staged?: { sha: string; bindingDigest: string }) {
 			return json(response, 201, {});
 		}
 		const patched = /^\/v9\/projects\/([^/]+)$/u.exec(url.pathname);
-		if (method === "PATCH" && patched !== null)
-			return projects.has(decodeURIComponent(patched[1] ?? ""))
-				? json(response, 200, {
-						oidcTokenConfig: { enabled: true, issuerMode: "team" },
-					})
-				: json(response, 404, { error: { code: "not_found" } });
+		if (method === "PATCH" && patched !== null) {
+			const name = decodeURIComponent(patched[1] ?? "").replace(/^prj_/u, "");
+			if (!projects.has(name))
+				return json(response, 404, { error: { code: "not_found" } });
+			issuingToTeam.add(name);
+			return json(response, 200, {
+				oidcTokenConfig: { enabled: true, issuerMode: "team" },
+			});
+		}
 		if (method === "POST" && /^\/v1[03]\/deployments$/u.test(url.pathname)) {
 			const id = `dpl_${randomUUID().replace(/-/gu, "")}`;
 			deployments.push(id);
+			const { name, meta = {} } = JSON.parse(body);
+			latest.set(String(name), { meta });
 			return json(response, 200, {
 				id,
 				url: `hobo-cd-${id.slice(4, 12)}.vercel.app`,
@@ -257,40 +273,4 @@ export function fakeVercel(staged?: { sha: string; bindingDigest: string }) {
 				if (grant.code === code) grant.approved = true;
 		},
 	};
-}
-
-export function fakeNeon() {
-	const calls: string[] = [];
-	const databases = new Map<string, Readonly<Record<string, string | null>>>();
-	const handle: ProviderHandler = async (request, response) => {
-		const url = new URL(request.url ?? "/", "https://neon.new");
-		const method = request.method ?? "GET";
-		calls.push(`${method} ${url.pathname}`);
-		await bodyOf(request);
-		if (method === "POST" && url.pathname === "/api/v1/database") {
-			const id = randomUUID();
-			const now = Date.now();
-			const record = {
-				id,
-				status: "UNCLAIMED",
-				neon_project_id: `proj-${id.slice(0, 8)}`,
-				connection_string: `postgresql://owner:secret@ep-${id.slice(0, 8)}.neon.tech/neondb`,
-				claim_url: `https://neon.new/database/${id}`,
-				expires_at: new Date(now + 72 * 3600_000).toISOString(),
-				created_at: new Date(now).toISOString(),
-				updated_at: new Date(now).toISOString(),
-			};
-			databases.set(id, record);
-			return json(response, 201, record);
-		}
-		const found = /^\/api\/v1\/database\/([0-9a-f-]+)$/u.exec(url.pathname);
-		if (method === "GET" && found !== null) {
-			const record = databases.get(found[1] ?? "");
-			return record === undefined
-				? json(response, 404, { message: "not found" })
-				: json(response, 200, record);
-		}
-		return json(response, 404, { message: url.pathname });
-	};
-	return { handle, calls, databases };
 }

@@ -366,7 +366,7 @@ async function acceptNeon(
 		idempotencyKey: `hobo:${run.runId}`,
 	});
 	await run.writePrivate("native-create.json", created);
-	const observed = await client.getDatabase(created.response.databaseId);
+	const observed = await client.getDatabase(created.identity);
 	await run.writePrivate("native-observation.json", observed);
 	let sqlValidated = false;
 	if (created.response.connectionString) {
@@ -395,7 +395,7 @@ async function acceptNeon(
 	}
 	return {
 		provider: "neon",
-		resourceHash: digest(observed.databaseId),
+		resourceHash: digest(observed.projectId),
 		providerStatus: observed.status,
 		sqlValidated,
 		dataPlaneValidated: sqlValidated,

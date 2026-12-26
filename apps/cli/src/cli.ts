@@ -98,6 +98,7 @@ export interface ComposedHoboCliOptions {
 	readonly operations?: OperationsSession;
 	readonly controlMounts?: ControlMounts;
 	readonly delegatedCd?: CdMcpDelegation;
+	readonly cdAgentId?: string;
 	readonly cdOperator?: Pick<CdReleaseClient, "credentials" | "fetch">;
 	readonly regionJurisdictions?: RegionJurisdictionCatalog;
 	/**
@@ -298,13 +299,21 @@ export function createComposedHoboCli(
 				add,
 				candidates: installableProvidersFor,
 			});
-	const down = createLocalDeploymentDownCommand(
+	const localDown = createLocalDeploymentDownCommand(
 		runtime.store,
 		deployRuntime ? createDownCommand({ runtime: deployRuntime }) : undefined,
 		undefined,
 		undefined,
 		deployRuntime?.deployment.kind === "cloud" ? deployRuntime : undefined,
 	);
+	const down = lazyCommand<"down">(async () => {
+		const { withServerDown } = await import("./dedicated-server-command.js");
+		return withServerDown(localDown, {
+			ownerEntries: containerOwner
+				? (cwd) => containerOwner.entries(cwd, "cd")
+				: undefined,
+		});
+	});
 	// Delivery and hosting supervisors own their own executors, so wrapping the
 	// local executor cannot prove that they retain the prepared journal and store.
 	const cdUnavailableResult = (action: "up" | "down") => ({
@@ -403,6 +412,16 @@ export function createComposedHoboCli(
 			});
 		}),
 	};
+	const agentHost = () =>
+		options.cdAgentId === undefined
+			? {}
+			: {
+					env: {
+						...process.env,
+						HOBO_AGENT_ID:
+							process.env.HOBO_AGENT_ID?.trim() || options.cdAgentId,
+					},
+				};
 	const delivery = lazyCommand(async () => {
 		const { createCdDeliveryCommand } = await import(
 			"./cd-delivery-command.js"
@@ -411,6 +430,7 @@ export function createComposedHoboCli(
 			remoteOwner:
 				options.ownerChannel !== undefined || options.delegatedCd !== undefined,
 			hosting: options.hosting?.supervisor,
+			...agentHost(),
 			...(options.ownerSession !== undefined
 				? { credentialsFor: options.ownerSession.credentials }
 				: undefined),
@@ -717,7 +737,7 @@ export function createComposedHoboCli(
 			// CD failure disposition (A2H default / sandboxed self-heal).
 			incident: lazyCommand(async () => {
 				const { createIncidentCommand } = await import("./incident-command.js");
-				return createIncidentCommand();
+				return createIncidentCommand(agentHost());
 			}),
 			down,
 			doctor: lazyCommand(async () => {
@@ -810,10 +830,16 @@ export function createComposedHoboCli(
 				});
 			}),
 			status: lazyCommand(async () => {
-				const { createStatusCommand } = await import("./status-command.js");
-				return createStatusCommand({
-					sources: deploymentRecordSources({ store: runtime.store }),
-				});
+				const [{ createStatusCommand }, { withServerStatus }] =
+					await Promise.all([
+						import("./status-command.js"),
+						import("./dedicated-server-command.js"),
+					]);
+				return withServerStatus(
+					createStatusCommand({
+						sources: deploymentRecordSources({ store: runtime.store }),
+					}),
+				);
 			}),
 			inspect: lazyCommand(async () => {
 				const { createInspectCommand } = await import("./inspect-command.js");

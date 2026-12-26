@@ -231,13 +231,17 @@ Restore the matching owner entries first, because HoBo creates no new
 credentials for existing data. The deployment receipt records adopted
 volumes separately, and `hobo down` keeps every volume.
 
-To preview local storage before pausing or deleting an installation, run
-`node examples/nod/src/teardown-preview.mts pause` or
-`node examples/nod/src/teardown-preview.mts delete` from the repository root.
-The command lists named volumes from the shipped layout so you can review
-what to keep or back up. Verify the actual installation before removing
-anything. Hosting charges, retained backups and separate model billing
-require their own checks.
+To delete this Nod and its data, run `hobo down --delete --what-if` in the same
+directory. It lists what would go and what would stay, and changes nothing. Then
+run `hobo down --delete` in your own terminal and type the phrase it shows. HoBo
+deletes the containers, networks and volumes it created. It keeps adopted
+volumes, and it names each item that stays with who holds it, when it ends and
+what it costs. For Nod these can be backups, exports, copies of both, retained
+bundles, downloaded files and a folder that an upgrade used. With a
+[public address](#give-nod-a-public-address), its container, certificate and DNS
+records stay too. [Back up Nod](#back-up-nod) first if you may want the data
+again. If the deletion is interrupted, run the same command again. This edition
+has no model account to cancel.
 
 ### Replace the sign-in token
 
@@ -275,7 +279,9 @@ Each result names the owner entries to check and never prints their values.
 
 **This option is not available yet.** `hobo offer` refuses it until the
 DigitalOcean driver has passed a check on a live account. No live server has
-been created with it.
+been created with it. Step 5 below also has a gap: Nod's install needs your
+owner store, and the CLI signs in to it by opening a browser on the same
+machine. The new server has no browser, so Nod cannot be installed there yet.
 
 The [recipe](src/recipes.ts) describes one new server in your own DigitalOcean
 account: 8 virtual CPUs and 16 GB of memory in New York, for 24 hours, with a
@@ -298,7 +304,8 @@ is on GitHub, because the server downloads that commit.
    Recovery Console in DigitalOcean. When
    `/var/lib/hobo-nod/ready` exists, setup is done. If
    `/var/lib/hobo-nod/failed` exists, read `setup.log` beside it.
-5. In that console, continue from step 2 of
+5. Once the CLI can sign in without a browser on the server, continue in that
+   console from step 2 of
    [Start the assistant](#start-the-assistant) in `/opt/hobo/examples/nod`, with
    the terminal commands of step 3.
 6. There is no SSH tunnel to this server, so

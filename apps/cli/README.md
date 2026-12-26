@@ -106,7 +106,8 @@ same terms under `data.review`. Offers are signed with an Ed25519 key derived
 from the owner's claim key. The owner's secret store supplies that key when one
 is configured. Otherwise the first offer creates it under `HOBO_HOME/claims`.
 
-A recipe is unavailable when HoBo has no driver for one of its products.
+A recipe is unavailable when HoBo has no driver for one of its products, or when
+the evidence for that product is missing, unsigned or expired.
 `hobo recipes list` and `hobo recipes show` name the products and the reason,
 and `hobo offer` refuses with `HOBO_OFFER_RECIPE_UNAVAILABLE` and the same
 reason. All three count drivers installed with `hobo add`.
@@ -187,6 +188,61 @@ after the trial, from the project's `hobo.costs.json`. Without that file, or whe
 estimate is refused, it says the cost is unknown. An invalid file is refused with
 `HOBO_OFFER_COSTS_INVALID`.
 
+### Renting one dedicated server
+
+A project can offer one new server in the owner's own provider account.
+DigitalOcean is the only provider. The project exports its recipes from
+`.hobo/recipes.mjs`, or from the `./hobo-recipes` export in `package.json`. The
+same module exports `serverSetups`, the first-boot scripts whose digests the
+recipes name.
+
+The offer shows the size, region, image, access, end time and the most the
+server may cost. That maximum is a limit, not the provider's price. `hobo up`
+reads the current price and stops before it creates anything if the server would
+cost more by the end time. The owner store supplies `DIGITALOCEAN_TOKEN` through
+the project's owner session.
+
+`hobo up` records the current price for the whole term as a held amount, then
+creates a private network, a firewall with no inbound rules and one server. If
+the offer has the `publicWeb` term, the firewall also accepts TCP ports 80 and
+443 from any address, and the offer says so. It adds no SSH key. HoBo cannot see
+the first-boot script run, so check it in the provider's console. The record of
+the server and the provider's resource IDs stays in `HOBO_HOME/servers`. Command
+output never shows those IDs. `--home` does not move this record.
+
+| Result | What it means |
+|---|---|
+| `HOBO_OFFER_RECIPE_UNAVAILABLE` | No qualified driver is installed for the server. This is the case today |
+| `HOBO_SERVER_CREATE_REFUSED` | The provider refused, for example because of a quota. Run `hobo up` again after you fix the cause |
+| `HOBO_SERVER_CREATE_UNCONFIRMED` | The provider never confirmed the request. The server may exist and be billed. The held amount stays held |
+| `HOBO_SERVER_DUPLICATE` | The account has more than one server for this offer. `hobo down --delete` removes all of them |
+| `HOBO_SERVER_TERMS_NOT_MET` | What the provider made differs from the offer |
+| `HOBO_SERVER_OTHER_ACCOUNT` | The token belongs to a different account from the one that holds the server |
+| `HOBO_SERVER_DELETE_REQUIRED` | `hobo down` alone keeps the server, because removing it deletes its data. Add `--delete` |
+| `HOBO_SERVER_DELETE_UNCONFIRMED` | The owner did not confirm the deletion in their own terminal. Nothing was removed |
+| `HOBO_SERVER_STANDING` | The project still has a server from an offer that no longer applies |
+
+After an interruption, run `hobo up` again. It looks for the server by name and
+owner mark. If the provider never answered the create request, HoBo sends no
+second one for ten minutes, because the first server may still appear. In that
+time `hobo down --delete` also keeps the record open. A server that appears
+later than that is not found, so check the account if a request went unanswered.
+
+The held amount is separate from a hosting budget. A project that requires a
+hosting budget cannot rent a server yet, and `hobo up` refuses with
+`HOBO_SERVER_BUDGET_UNSUPPORTED`.
+
+**The provider does not delete the server at the end time.** Billing continues
+until `hobo down --delete` deletes it. `hobo status` shows the server, its end
+time and what the provider may still bill. `hobo down --delete` deletes the
+server with its disk, the firewall and the network, and takes no `--recovery`
+statement, so copy your data first. Before it deletes a server, it says how many
+it found and asks you to type a phrase in your own terminal. Without `--delete`,
+`hobo down` stops local services and keeps the server. It reports success only
+after the provider no longer lists them. The amount stays held afterwards,
+because HoBo does not read the final charges. If you move the project folder,
+`hobo status` and `hobo down` name the old path. Put the project back there to
+remove the server.
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
@@ -261,6 +317,31 @@ selects. It never starts an install.
 
 If the approval makes this a trial, the terms on the page say when it ends, what
 HoBo then deletes and how to keep it.
+
+#### Sign in to the application
+
+If the approval names an `accessSecret` and the application is open, the page
+offers its sign-in value to the owner:
+
+1. Select **Get sign-in value**. HoBo signs in to your
+   owner store, which can ask you to confirm. The page names
+   the address that the value is for.
+2. Select **Show it once** within two minutes. The page shows the value for one
+   minute.
+3. Copy it, select **Open my** application and paste it into the application's
+   own sign-in form.
+
+HoBo reads the value from the owner store when you show it, so a value replaced
+by `hobo up --rotate-access` is the one you get. HoBo keeps no copy in a file, a
+link or a log. A handoff ends when it is used, when it expires, when you ask for
+another one, when the application's address changes and when the command stops.
+Another account gets nothing. If the store cannot be read, the page says so and
+the terminal says why.
+
+Every handoff shows the same value until `hobo up --rotate-access` replaces it,
+so a copy that you leave somewhere keeps working. To sign in on another device,
+ask for the value again. A rotation replaces it and restarts the application, which ends the sessions that
+used the old one if the application ties them to it.
 
 #### Change a running deployment
 
@@ -474,6 +555,7 @@ The exemption applies only when all of these are true:
   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `VERCEL_TOKEN`.
 - The HoBo home has no Yard deployment recorded under the project's name.
 - No OIDC issuer is configured. A configured issuer still needs `hobo login`.
+- The project has no accepted offer for a dedicated server and no such server.
 - No account is signed in to the project. A saved project session keeps the
   sign-in.
 
@@ -788,15 +870,22 @@ without one, `down` refuses and names both.
   explains it, `down` refuses with `HOBO_HOSTING_EVIDENCE_INVALID`.
 - **Failed first install.** `hobo up` leaves a failed first install in place. With no
   earlier version to restore, `down` revokes the route when the routing adapter
-  supports it and deletes what the install created. It then stays `needs-human`: the
-  budget reservation is held until its owner settles it against the provider's final
-  bill. Every data resource needs an entry in `destructiveResourceApprovals` before
-  the install starts; otherwise the install has to be removed at the provider.
+  supports it and deletes what the install created. The budget reservation stays held
+  until the provider's final bill; rerun `down` to check it, and it reports
+  `destroyed` once the bill is settled and nothing is unverified. The hold cannot
+  settle by itself when the route stays unconfirmed, when the install stopped before
+  the provider returned the identity of a resource, or when the plan names an earlier
+  version although its source is empty; its owner then settles it by hand. If the
+  provider reports a deleted resource again before the bill is settled, `down` lists
+  it as unverified. Every data resource needs an entry
+  in `destructiveResourceApprovals` before the install starts; otherwise the install
+  has to be removed at the provider.
 - **Routes.** `down` does not revoke the route of a retired version. A route counts
-  as removed only when its adapter reports it inactive. Otherwise it is listed as
-  unverified and `down` stays `needs-human`, even after the final bill. An adapter that remembers only the
-  routes of its own process cannot confirm a route from an earlier one, so check that
-  route at the provider.
+  as removed only when its adapter reports it inactive, or when the adapter does not
+  know it and the recorded history shows that a first install failed before its route
+  was sent. Otherwise it is listed as unverified and `down` stays `needs-human`, even
+  after the final bill. An adapter that remembers only the routes of its own process
+  cannot confirm a route from an earlier one, so check that route at the provider.
 - **Blocked teardowns.** `resource.TeardownBlocked` gives the reason and the next
   step. A blocked retirement needs a decommission template with a new transition ID,
   and its old reservation stays held. Once the resources are confirmed deleted, no new
@@ -1426,9 +1515,18 @@ The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
 `hobo cd up` creates a missing CD journal member only after claiming it in the
-owner store, so two concurrent runs create one Neon database. Infisical,
+owner store, so two concurrent runs create one Neon database. The claim keeps
+what Neon returned to identify that database, so a later run finds it again. Infisical,
 Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
 A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
+
+An unclaimed journal database expires after 72 hours. When `hobo cd up` creates one, its
+result gives the time and the claim commands. `hobo cd journal claim <member>`
+puts a claim link in your secret store and prints the entry's name, not the link. The
+link works for 15 minutes. If HoBo has no saved sign-in for your store, run the command
+in a terminal: it asks you to sign in and signs out when the link is saved. Like every
+`hobo cd` command, the installed `hobo` needs a HoBo session first. [`apps/cd`](../cd/README.md) gives the steps to follow after
+you open it.
 
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production
@@ -2660,13 +2758,25 @@ cursor polling. There is no server-sent event stream. Discovery and
 
 `hobo-mcp --monitor <absolute project dir> [--camp <camp>]` serves one
 project read-only under the `sre` monitoring profile. The Camp defaults to
-`local`. It lists `cd` (status and logs only) and three sources:
+`local`. It lists `cd` (status and logs only) and the first three sources
+below. `--signals <absolute registration file>` adds the others for one
+service. A source the registration does not configure is not listed.
 
 | Source | Rows |
 |---|---|
 | `monitoring-health` | One row for the `hobo up` lease in `.hobo/local-deployment.json`: `healthy` while its process runs, `unhealthy` once it stops. No deployment, no row. |
 | `monitoring-releases` | Every deployment record: the Yard deployment from the event log, the current `hobo up` lease (dated by its start time, `healthy` or `unhealthy` like the health row) and up to 200 CD promotions from the HoBo home journal, oldest first. A live deployment is `healthy`. |
 | `monitoring-incidents` | The failed, rolled-back and rejected promotions, and a rejected, rolled-back or blocked Yard deployment. |
+| `monitoring-application` | One row per application metric (`errors`, `latency`, `saturation`, `dependency`, `business`) of the candidate release, with its state against the registered limit. |
+| `monitoring-provider` | The same for infrastructure metrics (`health`, `network`, `capacity`, `routing`). |
+| `monitoring-metrics` | The candidate's latest value of each metric. |
+| `monitoring-compare` | Five one-minute pairs of baseline and candidate values per metric. |
+| `monitoring-slo` | For each metric with an `objective`, the share of the last five minutes within its limit. |
+| `monitoring-alerts` | The state of each metric's release watch, minute by minute. |
+| `monitoring-traces` | The sampled spans of the service and its registered dependency. |
+| `monitoring-trace-detail` | One trace of the window: the latest with an error, otherwise the slowest. |
+| `monitoring-dependencies` | The spans that have a parent, which join a call to its caller. |
+| `monitoring-logs` | Time, severity and trace reference of the service's log records. |
 
 Monitoring, `hobo inspect`, `hobo inspect graph` and `hobo drift` read one
 set of deployment records (`src/deployment-records.ts`): the Yard event log,
@@ -2682,6 +2792,87 @@ A journal that cannot be opened makes the read fail. It never answers as
 an empty page. Other tools are not served, so register this server beside
 the full `hobo-mcp` rather than in place of it. The HoBo Claude app reads
 from it as `hobo-monitor`.
+
+### Service signal onboarding
+
+A signal registration names one service, the dependency to tell it apart
+from, the baseline and candidate release, and the backends to read.
+`data-models/cd_signal_registration.cue` defines it, and
+`data-models/fixtures/cd_signal_registration/valid/all-sources.json` is a
+complete example. The releases and placement are what the operator declares.
+HoBo does not check them against the deployment ledger.
+
+| Section | Backend | Checked against |
+|---|---|---|
+| `metrics` | Prometheus HTTP API | Prometheus 3.17 |
+| `traces` | Jaeger 2 with API v3 | Jaeger 2.23 |
+| `logs` | Loki 3 with structured trace context | Loki 3.7 |
+
+1. Label each metric series with its release cohort. Give every metric a
+   `baseline` and a `candidate` query that returns one series over a `[1m]`
+   range, and `traffic` queries that return requests in the same minute.
+   Fractions run from 0 to 1 and durations are in seconds.
+2. Set each `limit`. It is an upper bound, except for `dependency`,
+   `business`, `health` and `routing`, where it is the lowest good value.
+   A fraction's limit is at most 1, so write 5% as `0.05`.
+3. Export spans and logs through one collector with `service.name`, a trace
+   identifier and a span identifier. Sample at the collector: a five-minute
+   window holds 256 spans and 256 log records, and a fuller one is refused.
+4. Name a backend credential as `"credential": "owner://<NAME>"`. HoBo reads
+   it from the owner's store and sends it as a bearer. An endpoint is
+   `https`, or `http` on loopback, which never goes through a proxy.
+5. Register the server and call `tools/list`. Metrics, traces and logs answer
+   after the first complete minute, states and comparison after five.
+
+`hobo-mcp` reads the backends itself, metrics once a minute and traces and
+logs every ten seconds, and answers clients from the last complete minute
+without a backend query. Each published window has its own grant version, and
+a cursor from an earlier one is refused, so start that source again without
+it. A request in the two seconds between two windows waits for the next.
+A window can be published again in its first seconds, under a new version,
+when a slow backend answers or an exporter delivers a span or record late.
+
+Evidence that is not complete is refused, never shortened. That covers a
+backend that did not answer for more than 30 seconds, a span or record that
+arrived more than 30 seconds late, a full window and a metric without
+traffic. One that arrives more than a minute late goes unnoticed. A metric without
+evidence is `unknown` in `monitoring-application` and `monitoring-provider`.
+The host also writes one line to standard error when a backend stops or
+resumes answering. A trace that runs longer than a minute is not collected,
+and spans of services other than the two registered ones are left out.
+
+**Read the cause.** Provider pressure degrades both releases, so
+`monitoring-compare` shows equal baseline and candidate values,
+`monitoring-provider` is `unhealthy` and dependency spans fail. An
+application regression degrades only the candidate, with a healthy provider
+and dependency. Anything else leaves the cause unknown.
+
+**Serve over HTTP.** Add `--listen <port>` (0 picks a free one) to serve
+JSON-RPC POST on `http://127.0.0.1:<port>/mcp` instead of standard streams.
+The host writes one JSON line to its standard output with `url`, `bearer` and
+`expiresAt`, and a new line about four minutes before each bearer expires.
+The earlier bearer stops working then. Read the lines from the program that
+starts the host, do not store them, and close the host's standard input to
+stop it and revoke the bearer. It refuses to start on a terminal, and when
+`HOBO_MCP_TOOLS` leaves out `cd`.
+
+**Latency and cost.** Measured on 2026-12-26 with five metrics, 8 requests a
+second and local Prometheus 3.17, Jaeger 2.23 and Loki 3.7, on one 4-core
+Linux container:
+
+| Measure | Value |
+|---|---|
+| Backend requests | 12 to Prometheus and about 7 each to Jaeger and Loki a minute, whatever the number of clients |
+| One tool call over standard streams | 3 ms median, 7 ms at the 95th percentile |
+| One tool call over HTTP | 5 ms median, 8 ms at the 95th percentile |
+| One backend request | 3 to 28 ms to Prometheus, 2 to 8 ms to Jaeger, 5 to 7 ms to Loki |
+| Start to first `tools/list` | 5 seconds, three hosts starting together |
+
+Prometheus gets two requests a minute plus two for each metric.
+
+**Roll back.** Remove `--signals` and restart the server. Health, releases
+and incidents stay, and HoBo CD's own checks, alerts and rollbacks never
+depend on this host.
 
 Keep monitoring separate from `createAgentOperator`. A trusted host must
 resolve the latest run, actor grant and independent human decision inside
@@ -2843,16 +3034,26 @@ A working workload reader and Vercel connection are still required to deploy.
 
 ### Owner recovery transitions
 
+When GitHub cannot show an App registration, check the slug and registration
+visibility with its owner. A 404 can mean the registration is private. A
+permission refusal calls for an access check. If the homepage differs,
+verify the intended App before editing its Homepage URL. The wizard shows
+the approved relay address and rechecks GitHub after each correction.
+These steps preserve the connected store. They never create another App,
+request a device grant or replace a signing key. A saved ID and signing key
+can still be checked directly against GitHub's authenticated App endpoint.
+
 | State | Event and next action | Safety boundary |
 | --- | --- | --- |
 | Pair | Accept a current invitation and review revision, targets, retention and optional rotation. | Pairing alone grants no deployment approval. |
 | Store | Reuse the scoped connection or choose a store. Retry incorrect inputs in the private form. | An unusable saved connection stays intact. Reuse-only cannot silently switch accounts. |
+| Device rate limit | Retry up to twice on the same code, respecting the polling interval and GitHub retry and reset times. | Denial, expiry and cancellation end polling. Ambiguous exchanges require an explicit recovery choice. |
 | Discover | Resolve missing identifiers against the approved project and origin. Retry unavailable discovery or correct conflicting identities. | Never overwrite identifiers to force a match. |
-| Access | With no usable signing key, authorize on GitHub, then inspect installations and repository visibility. Follow install, permission or suspension guidance and recheck. | A device grant is temporary. Denial and expiry require a fresh request. If GitHub disables Device Flow, HoBo opens signing-key verification immediately. Request a new code after enabling Device Flow in App settings. After five installation checks, expiry or a temporary error, choose a new grant or signed verification. Denial requires an explicit new request or cancellation. |
+| Access | With no usable signing key, authorize on GitHub, then inspect installations and repository visibility. Follow install, permission or suspension guidance and recheck. | A device grant is temporary. Denial and expiry require a fresh request. If GitHub disables Device Flow, HoBo opens signing-key verification immediately. Request a new code after enabling Device Flow in App settings. If an installation or repository read fails temporarily, wait for GitHub to recover or the rate limit to reset. Select **Retry check** to reuse the authorization. After five unsuccessful checks, expiry or a device endpoint error, choose a new grant or signed verification. Denial requires an explicit new request or cancellation. |
 | Verify | Check signed App identity, configuration and repository installation. Confirm runner privileges separately. | Retry transport failures. A rejected key prompts for a replacement. Repository access alone cannot approve a save. |
 | Repair | Supply only missing, rejected or explicitly selected credentials. Keep previous keys until delivery is verified. | Unsaved values stay in the active operation. Changing a webhook secret affects live traffic immediately. |
 | Persist | Approve the named changes. Read back even after a lost write response. Recheck partial writes and choose whether to reload conflicting changes. | Exact readback permits progress. A retry reuses saved entries. Cancellation cannot undo completed writes. |
-| Configure | Validate relay origin, policy, token digest, installation, workload reader and placement before dispatch. | Correct missing bindings at the owner host. A new vault sign-in cannot establish workload identity. |
+| Configure | Validate relay origin, policy, token digest, installation, workload reader and placement before dispatch. | If both account entries are saved but fail verification, correct the relay token or access policy in the connected Bitwarden project and select **Recheck access**. HoBo keeps pending inputs and requests approval for missing settings only. Changes to other saved entries require a fresh preflight. Correct missing bindings at the owner host. A new vault sign-in cannot establish workload identity. |
 | Deliver | Check the approved checkout and session for each target. Retry only a known pre-dispatch failure on that target. | Preview must be promoted first. Production must report the same build. |
 | Reconcile | Inspect the journal after an ambiguous result, rollback or failed grant. | Unknown results and unexpected delivery evidence never authorize replay. |
 | Exit | Cancel, expire or lose access at any step. Reopen the saved store on a new approved request. | Stop further actions. Reconcile any in-flight delivery before retrying. |

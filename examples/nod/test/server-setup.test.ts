@@ -9,22 +9,28 @@ import { publishedRevision, serverSetup } from "../src/server-setup.ts";
 const REVISION = "a".repeat(40);
 const USER_DATA_LIMIT_BYTES = 64 * 1024;
 const PUBLIC_REMOTE = "https://github.com/Hobo-Labs/HoBo.git";
+const committed = () =>
+	readFileSync(new URL("../host-setup.sh", import.meta.url), "utf8").trim();
 
 describe("first boot of a new Nod server", () => {
-	const setup = serverSetup(REVISION);
+	const setup = serverSetup(REVISION, committed);
 
 	it("is a valid script that fits in provider user data", () => {
 		execFileSync("bash", ["-n"], { input: setup });
 		expect(Buffer.byteLength(setup)).toBeLessThan(USER_DATA_LIMIT_BYTES);
 	});
 
-	it("carries the reviewed host setup and one pinned revision", () => {
-		const hostSetup = readFileSync(
-			new URL("../host-setup.sh", import.meta.url),
-			"utf8",
-		);
-		expect(setup).toContain(hostSetup.trimEnd());
-		expect(setup).toContain(`git checkout -q --detach ${REVISION}`);
+	it("runs the host setup of the one commit it pins", () => {
+		const reads: string[][] = [];
+		const pinned = serverSetup(REVISION, (...args) => {
+			reads.push([...args]);
+			return "echo committed";
+		});
+		expect(reads).toEqual([["show", `${REVISION}:./host-setup.sh`]]);
+		expect(pinned).toContain("\necho committed\nNOD_HOST_SETUP\n");
+		expect(pinned).toContain(`git checkout -q --detach ${REVISION}`);
+		expect(setup).toContain("docker-ce");
+		expect(setup).not.toContain("\r");
 	});
 
 	it.each(["main", "abc1234", `${REVISION}; reboot`])(
@@ -37,7 +43,7 @@ describe("first boot of a new Nod server", () => {
 
 describe("the new server offer", () => {
 	it("offers one server with a time and a spending limit", () => {
-		const setup = serverSetup(REVISION);
+		const setup = serverSetup(REVISION, committed);
 		const { placements } = parseSolutionRecipe(serverRecipe(setup));
 		expect(placements).toHaveLength(1);
 		expect(placements[0]?.server).toMatchObject({
@@ -59,6 +65,24 @@ describe("the new server offer", () => {
 	it.each([
 		["a pushed commit", PUBLIC_REMOTE, "refs/remotes/origin/main", REVISION],
 		["a commit that was not pushed", PUBLIC_REMOTE, "", undefined],
+		[
+			"a pushed commit over SSH",
+			"git@github.com:hobo-labs/hobo.git",
+			"refs/remotes/origin/main",
+			REVISION,
+		],
+		[
+			"a mirror",
+			"https://mirror.example/github.com/Hobo-Labs/HoBo.git",
+			"refs/remotes/origin/main",
+			undefined,
+		],
+		[
+			"a lookalike host",
+			"https://notgithub.com/hobo-labs/hobo",
+			"refs/remotes/origin/main",
+			undefined,
+		],
 		[
 			"another repository",
 			"https://example.com/hobo.git",
