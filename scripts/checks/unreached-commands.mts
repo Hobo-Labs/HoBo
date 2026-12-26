@@ -2,6 +2,11 @@ import { execFileSync } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
 import { z } from "zod";
 import { LANE_DIR, loadLanes } from "../ci/ci-lanes.mts";
+import {
+	isManualOnly,
+	startsUnattended,
+	workflowEvents,
+} from "../ci/manual-lanes.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { rootUnitTaskNames } from "../lib/unit-test-selection.ts";
@@ -52,6 +57,8 @@ export const LOCAL_ONLY_COMMANDS = {
 		"names the agent evaluations of the CD, CI and CLI apps; each one also runs in its package's own test script",
 	"eval:hand-off-transcript":
 		"audits the one transcript its caller names, which CI does not have",
+	"fleet:verify":
+		"runs every fleet outcome, a ten-minute soak and the full repository gate among them; CI runs the suites of each outcome in their own lanes, and no lane runs the soak",
 	"generated:guard": LOCAL_GATE,
 	"lint:bench": "times the linters and refuses nothing",
 	"lint:code": "lint:all runs the same engine in CI",
@@ -62,7 +69,6 @@ export const LOCAL_ONLY_COMMANDS = {
 		"starts the lint lanes together; CI starts the ones a change selects",
 	"lint:slop": "lint:all runs the same engine in CI",
 	"lint:slop:changed": "lint:all runs the same rules in CI",
-	"optimizexp:check": LOCAL_GATE,
 	"ruleset:check":
 		"compares the live repository ruleset with the committed one before someone edits either",
 	"test:attestation":
@@ -87,7 +93,6 @@ export const LOCAL_ONLY_COMMANDS = {
 	"test:visual":
 		"names the rendered store form suite; it also runs in the CLI's own test script",
 	"test:watch": CHOSEN_TESTS,
-	"typecheck:skills": LOCAL_GATE,
 	"validate:final": ENTRY_POINT,
 	"validate:local": ENTRY_POINT,
 	"verify:build": ENTRY_POINT,
@@ -189,15 +194,20 @@ export function unreachedCommandFindings(
 	};
 }
 
-export function ciCallers(): string[] {
+export function ciCallers({ unattended = false } = {}): string[] {
 	const files = [
-		...globSync(".github/{workflows,actions}/**/*.{yml,yaml}"),
+		...globSync(".github/actions/**/*.{yml,yaml}"),
+		...globSync(".github/workflows/*.{yml,yaml}").filter(
+			(file) =>
+				!unattended ||
+				!isManualOnly({ events: workflowEvents(readFileSync(file, "utf8")) }),
+		),
 		...globSync(".mise/tasks/*.toml"),
 		"mise.toml",
 		...globSync(`{scripts/ci,${LANE_DIR}/lib}/*.sh`),
-		...loadLanes().flatMap(({ id }) =>
-			globSync(`${LANE_DIR}/${id}{,.scope}.sh`),
-		),
+		...loadLanes()
+			.filter((lane) => !unattended || startsUnattended(lane))
+			.flatMap(({ id }) => globSync(`${LANE_DIR}/${id}{,.scope}.sh`)),
 	];
 	const tracked = execFileSync("git", ["ls-files"], {
 		encoding: "utf8",

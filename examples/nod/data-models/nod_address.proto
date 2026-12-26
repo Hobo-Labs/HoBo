@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package hobo.examples.nod;
+
+message CertificateAuthority {
+  string directory = 1;
+  optional string root = 2;
+}
+
+message PublicAddress {
+  string schema_version = 1;
+  string base_domain = 2;
+  string proof = 3;
+  bool active = 4;
+  optional CertificateAuthority certificate_authority = 5;
+}
