@@ -12,7 +12,7 @@
     "examples/**"
   ],
   "turbo": true,
-  "seconds": 90,
+  "seconds": 120,
   "needs": {
     "install": true,
     "browser": true,
@@ -22,5 +22,5 @@
   },
   "privileged": null,
   "timeout_minutes": 15,
-  "notes": "Builds the site and opens it in Chromium with the two checks the Pages release runs, when a pull request changes the site or an example it embeds. The estimate is one local four-core run, 19 seconds of it the build."
+  "notes": "Builds the site and opens it in Chromium with the two checks the Pages release runs, when a pull request changes the site or an example it embeds. The estimate is one local four-core run from a cold build."
 }
