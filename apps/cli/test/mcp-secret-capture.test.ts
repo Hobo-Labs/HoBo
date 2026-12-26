@@ -592,6 +592,108 @@ describe("the connector's deploy-credential path", () => {
 		return { infisical, stored };
 	}
 
+	it("refuses a writer form opened before the relay binding changed", async () => {
+		const dir = attachProjectDir();
+		const h = harness(dir);
+		try {
+			await h.rpc("initialize", { capabilities: APPS_CLIENT });
+			const args = { name: WRITER_SECRET_NAME, writerClientId: WRITER_CLIENT };
+			const first = h.form(await h.call("capture_secret", args));
+			const store = ownerStoreStandIn(dir);
+			const original = await store.read();
+			if (!original) throw new Error("missing fixture binding");
+			await store.write(original.replace("proj-deploy", "proj-replacement"));
+			const refused = await h.call("submit_secret_value", {
+				ticketId: first.ticketId,
+				formToken: first.formToken,
+				sealed: await h.seal(first, WRITER_SECRET),
+			});
+			expect(refused.isError).toBe(true);
+			expect(h.infisical.calls(LOGIN_PATH)).toHaveLength(0);
+			expect(h.form(await h.call("capture_secret", args)).ticketId).not.toBe(
+				first.ticketId,
+			);
+			expect(h.transcript.join("")).not.toContain("proj-replacement");
+		} finally {
+			await h.capture.close();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("revokes a login completed after a change of owner session", async () => {
+		const infisical = pactInfisical();
+		let session = Symbol();
+		const connector = createInfisicalCaptureConnector({
+			bindingStore: {
+				...ownerStoreStandIn(projectDir),
+				sessionId: () => session,
+			},
+			fetch: async (input, init) => {
+				const response = await infisical.fetcher(input, init);
+				if (new URL(String(input)).pathname === LOGIN_PATH) session = Symbol();
+				return response;
+			},
+		});
+		const spec = RELAY_SECRET_CAPTURE_SPECS.find(
+			(candidate) => candidate.name === WRITER_SECRET_NAME,
+		);
+		if (!spec) throw new Error("missing writer spec");
+		await expect(
+			connector.authorizeWriter({
+				clientId: WRITER_CLIENT,
+				secret: CapturedSecret.parse(spec, WRITER_SECRET),
+			}),
+		).rejects.toMatchObject({ code: "not-connected" });
+		expect(await connector.status()).toMatchObject({ writable: false });
+		expect(infisical.calls(REVOKE_PATH)).toHaveLength(1);
+		expect(await connector.endWriterSession()).toBe("none");
+	});
+
+	it.each(["binding", "session"] as const)(
+		"invalidates an authorized writer when the owner %s changes",
+		async (change) => {
+			const dir = attachProjectDir();
+			const infisical = pactInfisical();
+			const store = ownerStoreStandIn(dir);
+			let session = Symbol();
+			const connector = createInfisicalCaptureConnector({
+				bindingStore: { ...store, sessionId: () => session },
+				fetch: infisical.fetcher,
+			});
+			try {
+				const spec = RELAY_SECRET_CAPTURE_SPECS.find(
+					(candidate) => candidate.name === WRITER_SECRET_NAME,
+				);
+				if (!spec) throw new Error("missing writer spec");
+				await connector.authorizeWriter({
+					clientId: WRITER_CLIENT,
+					secret: CapturedSecret.parse(spec, WRITER_SECRET),
+				});
+				expect(await connector.status()).toMatchObject({ writable: true });
+				if (change === "session") session = Symbol();
+				else {
+					const original = await store.read();
+					if (!original) throw new Error("missing fixture binding");
+					await store.write(
+						original.replace("proj-deploy", "proj-replacement"),
+					);
+				}
+				await expect(
+					connector.store(
+						"deploy",
+						CapturedSecret.parse(deploySpec, "synthetic-value"),
+					),
+				).rejects.toMatchObject({ code: "writer-session-ended" });
+				expect(await connector.status()).toMatchObject({ writable: false });
+				expect(infisical.stored.size).toBe(0);
+				expect(await connector.endWriterSession()).toBe("ended");
+			} finally {
+				await connector.endWriterSession();
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
+
 	it("refuses to capture for a binding with no deploy project, naming the repair instead of writing into the relay's project", async () => {
 		const dir = attachProjectDir();
 		try {
