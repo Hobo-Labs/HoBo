@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { RUNNER_REFUSAL_CODES } from "@hobo/ci-core";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	applyRunnerRoutingDocs,
@@ -47,10 +49,12 @@ describe("HoBo CI docs pages", () => {
 			"GitHub-hosted runner (public repository)",
 		])
 			expect(row(name)).toContain("yes, through the bridge");
-		expect(row("Modal Sandbox")).toContain("no: modelled only");
+		expect(row("Modal Sandbox")).toContain(
+			"no: priced only, HoBo cannot start it yet",
+		);
 	});
 
-	it("rewrites the notice unless the page keeps its own", () => {
+	it("replaces an outdated notice with the script that exists", () => {
 		const page = [
 			"<!-- generated:x:start -->",
 			"<!-- Generated from older code by old.ts. Do not edit by hand. -->",
@@ -60,15 +64,11 @@ describe("HoBo CI docs pages", () => {
 			"<!-- generated:x:end -->",
 		].join("\n");
 		const fresh = applyRunnerRoutingDocs(page, { x: "new" });
-		expect(fresh).toContain("runner-routing-docs.ts");
+		const script = /code by (\S+\.ts)\./u.exec(fresh)?.[1] ?? "";
+		expect(script).not.toBe("");
+		expect(existsSync(repoPath(import.meta.url, script)), script).toBe(true);
+		expect(fresh).not.toContain("old.ts");
 		expect(fresh).toContain("new");
-		const kept = applyRunnerRoutingDocs(
-			page,
-			{ x: "new" },
-			{ keepNotice: true },
-		);
-		expect(kept).toContain("by old.ts");
-		expect(kept).not.toContain("old\n");
 		expect(() => applyRunnerRoutingDocs("no markers", { x: "new" })).toThrow(
 			"page has no generated:x markers",
 		);

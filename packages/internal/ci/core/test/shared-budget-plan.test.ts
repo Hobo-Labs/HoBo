@@ -20,6 +20,10 @@ import {
 	SandboxPricingSchema,
 } from "../src/_generated/ci_pb.js";
 import {
+	createCiPlanClient,
+	createCiPlanEndpoint,
+} from "../src/plan-endpoint.js";
+import {
 	ciReservationId,
 	createCiAsyncSharedBudgetHooks,
 } from "../src/shared-budget.js";
@@ -264,6 +268,117 @@ it("returns the plan reservation when the budget loses a race", async () => {
 	await expect(hooks.reserve(lease())).rejects.toThrow("sequence conflict");
 	expect(released).toHaveLength(1);
 });
+
+it("checks provider capacity before it takes a remote plan hold", async () => {
+	const { authority } = planned({}, 10);
+	const http = vi.fn(async () => ({ status: 503, headers: {}, body: "" }));
+	const hooks = createCiAsyncSharedBudgetHooks({
+		authority,
+		quoteLease,
+		now: () => NOW,
+		plan: createCiPlanClient({
+			token: "synthetic-plan-token-0123456789abcdef",
+			origin: "https://plans.example",
+			nowMs: () => 0,
+			http,
+		}),
+	});
+	await expect(hooks.reserve(lease())).rejects.toMatchObject({
+		code: "provider.exhausted",
+	});
+	expect(http).not.toHaveBeenCalled();
+});
+
+it.each(["lost admission reply", "budget sequence conflict"])(
+	"keeps another client's in-flight plan hold after a %s",
+	async (failure) => {
+		const { authority } = planned();
+		const held = new Set<string>();
+		const token = "synthetic-plan-token-0123456789abcdef";
+		const endpoint = createCiPlanEndpoint({
+			token,
+			onFailure: () => {},
+			plan: {
+				metering: { sinkId: "memory", emit() {} },
+				admission: {
+					async admit({ admissionKey }) {
+						const prior = held.has(admissionKey);
+						held.add(admissionKey);
+						return {
+							verdict: "allow",
+							planId: "fixture",
+							planRevision: 1,
+							admission: prior ? "existing" : "created",
+						};
+					},
+					async release({ admissionKey }) {
+						return held.delete(admissionKey);
+					},
+				},
+			},
+		});
+		const client = (loseReply: boolean) =>
+			createCiPlanClient({
+				token,
+				origin: "https://plans.example",
+				nowMs: () => 0,
+				http: async ({ url, headers, body, method }) => {
+					const path = new URL(url).pathname;
+					const response = await endpoint({
+						path,
+						method,
+						authorization: headers.authorization,
+						body: body ?? "",
+					});
+					if (loseReply && path.endsWith("/admit"))
+						throw new Error("reply lost");
+					return {
+						status: response.status,
+						headers: {},
+						body: response.body ?? "",
+					};
+				},
+			});
+		const waiting = Promise.withResolvers<void>();
+		const proceed = Promise.withResolvers<void>();
+		const common = { now: () => NOW, quoteLease };
+		const first = createCiAsyncSharedBudgetHooks({
+			...common,
+			authority: {
+				...authority,
+				async reserve(input) {
+					waiting.resolve();
+					await proceed.promise;
+					return authority.reserve(input);
+				},
+			},
+			plan: client(false),
+		});
+		const lost = failure === "lost admission reply";
+		const second = createCiAsyncSharedBudgetHooks({
+			...common,
+			authority: {
+				...authority,
+				async reserve() {
+					throw new Error("budget sequence conflict");
+				},
+			},
+			plan: client(lost),
+		});
+		const started = first.reserve(lease());
+		await Promise.race([waiting.promise, started]);
+		try {
+			await expect(second.reserve(lease())).rejects.toThrow(
+				lost ? "did not answer" : "sequence conflict",
+			);
+		} finally {
+			proceed.resolve();
+		}
+		const reserved = await started;
+		expect(held.has(reserved.reservationId)).toBe(true);
+		await first.claim(lease());
+	},
+);
 
 it("keeps the plan reservation when the budget hold may have committed", async () => {
 	const { hooks, authority, sqlite, released } = planned();

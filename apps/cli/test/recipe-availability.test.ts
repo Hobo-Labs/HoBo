@@ -33,6 +33,7 @@ function register(productDefinitionId: string): SelectionCandidate {
 	return {
 		...must(FIRST_PARTY_CANDIDATES[0], "candidate"),
 		definitionId: productDefinitionId,
+		providerId: "cloudflare",
 		hasRegisteredDriver: true,
 		evidenceExpiresAtMs: NOW + 1,
 		evidenceSignatureValid: true,
@@ -62,11 +63,14 @@ async function runCli(
 }
 const recipesCommand = (...args: string[]) => runCli(["recipes", ...args]);
 
-const NEON_RECIPE = "recipe.neon.claimable-sql-sandbox/v1";
+const GAP_RECIPE = "recipe.cloudflare-neon.portable-sql-api/v1";
+const GAP_PRODUCT = "cloudflare.temporary-workers-api/v1";
+const GAP_DETAIL = "the Cloudflare temporary-account products do not declare";
 const definition = must(FIRST_PARTY_DEFINITIONS[0], "definition");
-const neonDriver: ResourceDefinition = {
+const missingDriver: ResourceDefinition = {
 	...definition,
-	id: "neon.claimable-postgres/v1",
+	id: GAP_PRODUCT,
+	providerId: "cloudflare",
 	semantics: {
 		...must(definition.semantics, "semantics"),
 		evidenceExpiresAtMs: NOW + 1,
@@ -130,11 +134,11 @@ describe("recipe availability", () => {
 	});
 
 	it("becomes available only with a driver and current evidence", () => {
-		const sandbox = recipe("recipe.neon.claimable-sql-sandbox/v1");
+		const sandbox = recipe(GAP_RECIPE);
 		expect(recipeUnavailableReasons(sandbox, NOW)).toMatchObject([
-			{ productDefinitionId: "neon.claimable-postgres/v1", providerId: "neon" },
+			{ productDefinitionId: GAP_PRODUCT, providerId: "cloudflare" },
 		]);
-		const driver = register("neon.claimable-postgres/v1");
+		const driver = register(GAP_PRODUCT);
 		const catalog = [...FIRST_PARTY_CANDIDATES, driver];
 		expect(recipeUnavailableReasons(sandbox, NOW, catalog)).toEqual([]);
 		expect(
@@ -149,21 +153,17 @@ describe("recipe availability", () => {
 			[{ ...driver, evidenceSignatureValid: false }, "signature"],
 			[unchecked, "no check of the provider's current pages is recorded"],
 		] as const) {
-			const reasons = recipeUnavailableReasons(sandbox, NOW, [candidate]);
+			const reasons = recipeUnavailableReasons(sandbox, NOW, [
+				...FIRST_PARTY_CANDIDATES,
+				candidate,
+			]);
 			expect(reasons).toMatchObject([
 				{ code: "EVIDENCE_STALE", detail: expect.stringContaining(detail) },
 			]);
 			expect(describeUnavailable(reasons)).toMatch(
-				/^no current evidence for neon\.claimable-postgres\/v1 \(/u,
+				/^no current evidence for cloudflare\.temporary-workers-api\/v1 \(/u,
 			);
 		}
-		expect(
-			recipeUnavailableReasons(
-				recipe("recipe.cloudflare-neon.portable-sql-api/v1"),
-				NOW,
-				catalog,
-			).map((reason) => reason.providerId),
-		).toEqual(["cloudflare"]);
 	});
 
 	it("names a product whose provider has no recorded gap", () => {
@@ -214,38 +214,37 @@ describe("hobo recipes", () => {
 				),
 			),
 		);
-		expect(message).toContain("Neon is retiring neon.new");
+		expect(message).toContain(GAP_DETAIL);
 	});
 
 	it("shows why a recipe is unavailable, and nothing when it has its drivers", async () => {
-		const neon = await recipesCommand(
-			"show",
-			"recipe.neon.claimable-sql-sandbox/v1",
+		const missing = await recipesCommand("show", GAP_RECIPE);
+		expect(missing.ok).toBe(true);
+		expect(missing.message).toContain(
+			`\nUnavailable: no driver for ${GAP_PRODUCT} (${GAP_DETAIL}`,
 		);
-		expect(neon.ok).toBe(true);
-		expect(neon.message).toContain(
-			"\nUnavailable: no driver for neon.claimable-postgres/v1 (Neon is retiring neon.new",
-		);
-		expect(neon.data.unavailableReasons).toHaveLength(1);
-		const netlify = await recipesCommand(
-			"show",
+		expect(missing.data.unavailableReasons).toHaveLength(1);
+		for (const available of [
 			"recipe.netlify.claimable-generated-report/v1",
-		);
-		expect(netlify.message).not.toContain("Unavailable");
-		expect(netlify.data.unavailableReasons).toEqual([]);
+			"recipe.neon.claimable-sql-sandbox/v1",
+		]) {
+			const shown = await recipesCommand("show", available);
+			expect(shown.message, available).not.toContain("Unavailable");
+			expect(shown.data.unavailableReasons, available).toEqual([]);
+		}
 	});
 
 	it("counts an installed driver", async () => {
-		const shown = await runCli(["recipes", "show", NEON_RECIPE], {
-			installed: [neonDriver],
+		const shown = await runCli(["recipes", "show", GAP_RECIPE], {
+			installed: [missingDriver],
 		});
 		expect(shown.data.unavailableReasons).toEqual([]);
 	});
 
 	it("refuses an installed driver whose evidence expired", async () => {
 		vi.setSystemTime(NOW + 1);
-		const shown = await runCli(["recipes", "show", NEON_RECIPE], {
-			installed: [neonDriver],
+		const shown = await runCli(["recipes", "show", GAP_RECIPE], {
+			installed: [missingDriver],
 		});
 		expect(shown.data.unavailableReasons).toMatchObject([
 			{ code: "EVIDENCE_STALE" },
@@ -253,32 +252,37 @@ describe("hobo recipes", () => {
 	});
 
 	it("states the product's claim authority over the recipe's copy", async () => {
-		const shown = await runCli(["recipes", "show", NEON_RECIPE], {
-			installed: [neonDriver],
+		const shown = await runCli(["recipes", "show", GAP_RECIPE], {
+			installed: [missingDriver],
 		});
 		expect(shown.data.placements).toMatchObject([
-			{ creatorAuthorityAfterClaim: "reauthorization-required" },
+			{
+				productDefinitionId: GAP_PRODUCT,
+				creatorAuthorityAfterClaim: "reauthorization-required",
+			},
+			{
+				productDefinitionId: "neon.claimable-postgres/v1",
+				creatorAuthorityAfterClaim: "absent",
+			},
 		]);
 	});
 });
 
 describe("hobo offer", () => {
 	it("says why a recipe is unavailable instead of asking for Yards", async () => {
-		const refused = await offer(NEON_RECIPE);
+		const refused = await offer(GAP_RECIPE);
 		expect(refused).toMatchObject({
 			ok: false,
 			code: "HOBO_OFFER_RECIPE_UNAVAILABLE",
 			data: {
-				unavailableReasons: [
-					{ productDefinitionId: "neon.claimable-postgres/v1" },
-				],
+				unavailableReasons: [{ productDefinitionId: GAP_PRODUCT }],
 			},
 		});
-		expect(refused.message).toContain("Neon is retiring neon.new");
+		expect(refused.message).toContain(GAP_DETAIL);
 	});
 
 	it("asks for Yards once every product has a driver and current evidence", async () => {
-		const installed = await offer(NEON_RECIPE, [neonDriver]);
+		const installed = await offer(GAP_RECIPE, [missingDriver]);
 		expect(installed.code).toBe("HOBO_OFFER_YARDS_REQUIRED");
 	});
 });

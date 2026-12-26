@@ -10,6 +10,7 @@ import {
 } from "@hobo/core";
 import {
 	type AsyncBudgetAdmissionAuthority,
+	assertBudgetQuoteCapacity,
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,
 	type BudgetIdentity,
@@ -673,10 +674,13 @@ export function createCiAsyncSharedBudgetHooks(
 				true,
 			);
 			const returnHold = async () => {
-				if (plan && !existing && !(await mayHoldBudget(lease)))
+				if (plan && !plan.settle && !existing && !(await mayHoldBudget(lease)))
 					await plan.admission.release(planReference(lease));
 			};
-			if (plan && !existing) await admitToPlan(plan, lease, at, returnHold);
+			if (plan && !existing) {
+				if (plan.settle) assertBudgetQuoteCapacity(current, quote, at);
+				await admitToPlan(plan, lease, at, returnHold);
+			}
 			const reserved = await authority
 				.reserve({
 					reservationId: ciReservationId(lease),
