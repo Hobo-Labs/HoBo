@@ -6,7 +6,14 @@ import {
 	quoteIdentifier,
 } from "@hobo/data-postgres";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+} from "vitest";
 import {
 	defineUpgradeRollout,
 	runUpgradeRollout,
@@ -351,20 +358,16 @@ class LiveFleet {
 
 describe.skipIf(!LIVE_URL)("upgrade rollout over PostgreSQL Yards", () => {
 	let admin: pg.Pool;
-	const fleets: LiveFleet[] = [];
 
 	beforeAll(() => {
 		admin = new pg.Pool({ connectionString: LIVE_URL, max: 2 });
 	});
 
-	afterAll(async () => {
-		for (const fleet of fleets) await fleet.close();
-		await admin.end();
-	});
+	afterAll(() => admin.end());
 
 	async function openFleet(): Promise<LiveFleet> {
 		const fleet = new LiveFleet(admin);
-		fleets.push(fleet);
+		onTestFinished(() => fleet.close());
 		await fleet.open();
 		return fleet;
 	}
