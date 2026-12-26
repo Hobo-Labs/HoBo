@@ -36,6 +36,14 @@ import {
 
 const REGION = "us-east-1";
 const NAME = "hobo-typed";
+const OWNER = `sha256:${"b".repeat(64)}`;
+const OWNER_TAGS = [{ Key: "hobo:owner", Value: OWNER }];
+const TAG_ANSWERS = new Map<string, JsonObject>(
+	Object.entries({
+		ListTagsOfResource: { Tags: OWNER_TAGS },
+		ListTagsForResource: { TagList: OWNER_TAGS },
+	}),
+);
 
 function resolverFor(productId: string) {
 	const resolver = awsResolverRegistry({
@@ -55,6 +63,7 @@ function requestFor(productId: string, desired: JsonObject) {
 		ref: { slot: "data", productId, logicalId: NAME },
 		desired,
 		credentialRef: "secret://camp/aws-deploy",
+		owner: OWNER,
 	});
 }
 
@@ -148,7 +157,7 @@ function answering(bodies: Readonly<Record<string, JsonObject>>) {
 		const operation =
 			(request.headers["x-amz-target"] ?? "").split(".")[1] ?? "";
 		operations.push(operation);
-		const body = bodies[operation];
+		const body = bodies[operation] ?? TAG_ANSWERS.get(operation);
 		if (body === undefined) throw new Error(`unexpected call ${operation}`);
 		return { status: 200, headers: {}, body: JSON.stringify(body) };
 	}
@@ -269,7 +278,14 @@ const ANSWERS: readonly (readonly [
 		"the description",
 		"read",
 		{},
-		{ DescribeSecret: { ARN: SECRET_ARN, Name: NAME, Description: 5 } },
+		{
+			DescribeSecret: {
+				ARN: SECRET_ARN,
+				Name: NAME,
+				Tags: OWNER_TAGS,
+				Description: 5,
+			},
+		},
 		"Description",
 		"a number, not a string",
 	],
@@ -278,7 +294,14 @@ const ANSWERS: readonly (readonly [
 		"the KMS key",
 		"read",
 		{},
-		{ DescribeSecret: { ARN: SECRET_ARN, Name: NAME, KmsKeyId: ["k"] } },
+		{
+			DescribeSecret: {
+				ARN: SECRET_ARN,
+				Name: NAME,
+				Tags: OWNER_TAGS,
+				KmsKeyId: ["k"],
+			},
+		},
 		"KmsKeyId",
 		"an array, not a string",
 	],
@@ -287,7 +310,14 @@ const ANSWERS: readonly (readonly [
 		"the description reconcile compares",
 		"reconcile",
 		{ description: "payment provider key" },
-		{ DescribeSecret: { ARN: SECRET_ARN, Name: NAME, Description: true } },
+		{
+			DescribeSecret: {
+				ARN: SECRET_ARN,
+				Name: NAME,
+				Tags: OWNER_TAGS,
+				Description: true,
+			},
+		},
 		"Description",
 		"a boolean, not a string",
 	],
@@ -370,6 +400,7 @@ describe("a member of a provider's answer of the wrong type", () => {
 			DescribeSecret: {
 				ARN: SECRET_ARN,
 				Name: NAME,
+				Tags: OWNER_TAGS,
 				Description: null,
 			},
 		});
@@ -408,7 +439,12 @@ describe("a member of a provider's answer of the wrong type", () => {
 		"reads a blank string member (%o, %s) as absent, as optionalString did",
 		async (blank) => {
 			const provider = answering({
-				DescribeSecret: { ARN: SECRET_ARN, Name: NAME, Description: blank },
+				DescribeSecret: {
+					ARN: SECRET_ARN,
+					Name: NAME,
+					Tags: OWNER_TAGS,
+					Description: blank,
+				},
 			});
 			const resolver = resolverFor(AWS_SECRETS_MANAGER_PRODUCT_ID);
 

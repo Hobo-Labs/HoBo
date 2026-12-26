@@ -451,7 +451,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   prebuild fetches a digest-pinned BusyBox layer through the registry API.
   It adds `@hobo/schema-tools` when an affected package’s build, check or test
   script runs it, as a `test:schema` script does;
-  a whole-workspace affected plan keeps the full install. Two workspaces that
+  a whole-workspace affected plan keeps the full install. The typecheck-dependents
+  group installs the packages it type-checks and the packages they build first. Two workspaces that
   share a directory or a package name stop the planner with a
   `DuplicateKeyConflict` instead of the later one replacing the earlier one.
   Unrecognized install
@@ -1224,8 +1225,8 @@ outcome.
 ## CLI and tenant stores on PostgreSQL
 
 The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority,
-hosted tenant billing, the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
-and runs the CLI's three suites that need a server, and the tenant erasure and deployment quota suites of
+hosted tenant billing, the metered hosted host, the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
+and runs the CLI's four suites that need a server, and the tenant erasure and deployment quota suites of
 `tools/control-plane-integration`. Workspace shards skip them. The lane fails when a test is skipped. A merge group
 runs it only when it is validated as a refreshed pull request.
 

@@ -357,8 +357,10 @@ connection — any session that can run a query can tail the log.
   can be poisoned: every read from it then fails with the server's "could not
   map filenumber", for ever. So `start` (and a native `publish`, which makes
   its slot the same way) waits for the transactions that were open at the
-  slot's consistent point to end, then runs one decoding probe over it. A slot
-  that fails the probe has had nothing read from it, so it is dropped and
+  slot's consistent point to end, then runs a decoding probe over it. A probe
+  can move the point the server restarts decoding from, and a slot that decodes
+  from the old point can fail from the new one, so the probe is repeated until
+  that point stays where it is. A slot that fails a probe has had nothing read from it, so it is dropped and
   another is created — the one statement the binding ever repeats, and only
   for that one failure. The server reports a failed probe before it releases the
   slot, so the drop is repeated, a bounded number of times, while the slot is

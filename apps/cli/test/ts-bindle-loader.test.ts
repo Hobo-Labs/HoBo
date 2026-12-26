@@ -120,7 +120,7 @@ export default {
 		expect(envelope.data.served.body).toContain("hi from loader /");
 	});
 
-	it("a committed hobo.bindle.json still wins over the source path", async () => {
+	it("hobo collect --check accepts a manifest file that matches the source", async () => {
 		const projectDir = await scaffoldProject();
 		const cli = createComposedHoboCli();
 		const collected = await cli.run(["collect", "--json"], {

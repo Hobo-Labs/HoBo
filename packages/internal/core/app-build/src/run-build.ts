@@ -81,6 +81,8 @@ export type RunBuildOptions = BuildRequest & {
 	readonly realComponentizeFactory?: typeof createRealComponentize;
 };
 
+const MAX_CONTAINER_BUILDS = 4;
+
 type BuiltArtifact = {
 	readonly artifact: BuildArtifact;
 	readonly bytes: Buffer;
@@ -134,21 +136,37 @@ export async function runBuild(request: RunBuildOptions): Promise<BuildResult> {
 			service: built.artifact.service,
 			artifact: built.artifact,
 		});
-	for (const service of services) {
-		const built = await buildService({
+	const build = async (service: ServiceDeclaration) => ({
+		service,
+		built: await buildService({
 			projectRoot,
 			service,
 			targetRuntime,
 			sourceDateEpoch,
 			componentize,
 			containerBuild,
-		});
-		builtArtifacts.push(built);
-		events = appendEvent(events, {
-			type: "build.ArtifactProduced",
-			service: service.name,
-			artifact: built.artifact,
-		});
+		}),
+	});
+	for (let index = 0; index < services.length; ) {
+		const batch: ServiceDeclaration[] = [];
+		for (const service of services.slice(index, index + MAX_CONTAINER_BUILDS)) {
+			if (!containerBuild || !fallbackReasonFor(service, targetRuntime)) {
+				if (!batch.length) batch.push(service);
+				break;
+			}
+			batch.push(service);
+		}
+		index += batch.length;
+		for (const result of await Promise.allSettled(batch.map(build))) {
+			if (result.status === "rejected") throw result.reason;
+			const { service, built } = result.value;
+			builtArtifacts.push(built);
+			events = appendEvent(events, {
+				type: "build.ArtifactProduced",
+				service: service.name,
+				artifact: built.artifact,
+			});
+		}
 	}
 
 	const manifest = projectBuildManifest(events, targetRuntime, sourceDateEpoch);

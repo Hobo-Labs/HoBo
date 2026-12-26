@@ -1935,6 +1935,7 @@ const CHROMIUM_TEST_FILES = new Map([
 	[
 		"packages/internal/ui/control-api",
 		[
+			"test/admin-pages.test.ts",
 			"test/application-browser.test.ts",
 			"test/audit-pages.test.ts",
 			"test/capability-pages.test.ts",
@@ -1942,6 +1943,7 @@ const CHROMIUM_TEST_FILES = new Map([
 			"test/deployment-pages.test.ts",
 			"test/installation-browser.test.ts",
 			"test/marketplace-pages.test.ts",
+			"test/member-pages.test.ts",
 			"test/organization-pages.test.ts",
 		],
 	],
