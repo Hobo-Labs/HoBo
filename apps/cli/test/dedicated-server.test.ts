@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DIGITALOCEAN_DROPLET_PRODUCT_ID } from "@hobo/cloud-digitalocean";
 import type { DedicatedServerTerms } from "@hobo/manifest-recipes";
 import { claimOwnership, parseResolveRequest } from "@hobo-labs/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -19,6 +20,7 @@ import {
 	type ServerProject,
 } from "../src/dedicated-server-journal.js";
 import { setupDigestOf } from "../src/dedicated-server-setup.js";
+import { prepareHostingProviderDesired } from "../src/provider-hosting-catalog.js";
 import {
 	ACCOUNT_TOKEN,
 	createDigitalOceanApi,
@@ -283,6 +285,26 @@ describe("a dedicated server from an accepted offer", () => {
 		api.settings.status = "active";
 		await up();
 		api.settings.status = "warning";
+		await down();
+		expect(api.records.droplets.size).toBe(0);
+	});
+
+	it("can still find and remove a server with the catalog's original owner mark", async () => {
+		const { ownershipRef } = prepareHostingProviderDesired("digitalocean", {
+			source: false,
+			productId: DIGITALOCEAN_DROPLET_PRODUCT_ID,
+			logicalId: NAME,
+			ownershipRef: OFFER,
+			operationId: OFFER,
+			artifactId: TERMS.setupDigest,
+			parameters: {},
+		});
+		await up();
+		expect(api.creates()[0]?.body?.tags).toContain(
+			`hobo-owner:${ownershipRef}`,
+		);
+		expect((await up()).ready).toBe(true);
+		expect(api.creates()).toHaveLength(1);
 		await down();
 		expect(api.records.droplets.size).toBe(0);
 	});

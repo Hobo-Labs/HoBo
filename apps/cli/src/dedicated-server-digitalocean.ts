@@ -248,6 +248,8 @@ function providerOver(
 			});
 			if (!desired)
 				throw new Error("The hosting catalog cannot prepare a server.");
+			const owner = kind === "server" ? desired.ownershipRef : plan.offerDigest;
+			if (!isJsonString(owner)) throw notOurs();
 			const physicalId = plan.physicalIds.get(kind);
 			const request = parseResolveRequest({
 				ref: {
@@ -258,19 +260,14 @@ function providerOver(
 				},
 				desired,
 				credentialRef: binding.credentialRef,
-				owner: plan.offerDigest,
+				owner,
 			});
-			const ownerTags = [plan.offerDigest, desired.ownershipRef].map(
-				(owner) => `hobo-owner:${owner}`,
-			);
 			const observed = (outcome: ResolveOutcome): ObservedServerPart => ({
 				physicalId: outcome.physicalId,
 				owned:
 					kind !== "server" ||
 					(Array.isArray(outcome.outputs.tags) &&
-						outcome.outputs.tags.some(
-							(tag) => isJsonString(tag) && ownerTags.includes(tag),
-						)),
+						outcome.outputs.tags.includes(`hobo-owner:${owner}`)),
 				ready: outcome.outputs.ready === true,
 				permanent: outcome.outputs.regionDefault === true,
 				drifted:

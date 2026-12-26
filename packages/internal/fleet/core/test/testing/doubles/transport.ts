@@ -20,6 +20,7 @@ type Faults = Readonly<{
 	swappedCounts?: boolean;
 	ignoreAbort?: boolean;
 	stopKeepsAccepting?: boolean;
+	unplugged?: boolean;
 }>;
 
 function pipe() {
@@ -125,6 +126,7 @@ function transportOn(
 			if (signal.aborted && faults.ignoreAbort !== true)
 				return failure("aborted");
 			if (identity === undefined) return failure("not started");
+			if (faults.unplugged === true) return failure("the cable is unplugged");
 			let decoded: SessionGrant;
 			try {
 				decoded = fromBinary(SessionGrantSchema, grant.payload);
@@ -186,6 +188,7 @@ const pairWith =
 		return [transportOn(network, faults), transportOn(network, faults)];
 	};
 
+export const unpluggedTransports = pairWith({ unplugged: true });
 export const memoryTransports: TransportMake = pairWith({});
 
 export const BROKEN_TRANSPORTS: ReadonlyMap<string, TransportMake> = new Map([
