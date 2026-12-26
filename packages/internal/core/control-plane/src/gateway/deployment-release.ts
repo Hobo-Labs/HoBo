@@ -314,7 +314,7 @@ export interface ReleaseAdmissionRequest extends DeploymentRef {
 
 export interface ReleaseAdmission {
 	readonly refusals: readonly ReleaseRefusal[];
-	withdraw(): Promise<void>;
+	withdraw(canVacate?: () => Promise<boolean>): Promise<void>;
 }
 
 interface ReleaseJudgement {
@@ -403,29 +403,26 @@ export async function releaseRefusals(
 	return (await judgeRelease(store, entries, request)).refusals;
 }
 
-async function withdrawAdmissions(
+async function vacateAdmissions(
 	store: ReleaseStore,
-	request: DeploymentRef,
-	written: readonly EventEnvelope[],
-	withdrawable: ReadonlySet<string>,
+	{ deploymentId, tenant }: DeploymentRef,
+	captured: ReadonlyMap<string, number>,
+	canVacate?: () => Promise<boolean>,
 ): Promise<void> {
-	const key = subjectKey(request);
-	await appendRelease(store, RELEASE_ACTOR, async (entries) =>
-		written.flatMap(({ data, seq }): EventInput[] => {
-			const { application, deploymentId, tenant } = parseReleaseAdmitted(data);
-			if (
-				!withdrawable.has(application) ||
-				entries.get(application)?.admissions.get(key)?.seq !== seq
-			)
-				return [];
-			return [
-				{
-					type: CLOUD_EVENTS.ReleaseDeploymentVacated,
-					data: { application, deploymentId, tenant },
-				},
-			];
-		}),
-	);
+	if (captured.size === 0) return;
+	const key = subjectKey({ deploymentId, tenant });
+	await appendRelease(store, RELEASE_ACTOR, async (entries) => {
+		const facts: EventInput[] = [];
+		for (const [application, seq] of captured) {
+			if (entries.get(application)?.admissions.get(key)?.seq !== seq) continue;
+			facts.push({
+				type: CLOUD_EVENTS.ReleaseDeploymentVacated,
+				data: { application, deploymentId, tenant },
+			});
+		}
+		if (facts.length && canVacate && !(await canVacate())) return [];
+		return facts;
+	});
 }
 
 export async function admitRelease(
@@ -443,32 +440,39 @@ export async function admitRelease(
 		judged = await judgeRelease(store, entries, request);
 		return judged.facts;
 	});
+	const captured = new Map<string, number>();
+	for (const { data, seq } of written) {
+		const { application } = parseReleaseAdmitted(data);
+		if (judged.withdrawable.has(application)) captured.set(application, seq);
+	}
 	return {
 		refusals: judged.refusals,
-		withdraw: async () => {
-			if (written.length > 0 && judged.withdrawable.size > 0)
-				await withdrawAdmissions(store, request, written, judged.withdrawable);
-		},
+		withdraw: (canVacate) =>
+			vacateAdmissions(store, request, captured, canVacate),
 	};
+}
+
+export async function captureReleaseVacancy(
+	store: ReleaseStore,
+	{ deploymentId, tenant }: DeploymentRef,
+): Promise<(canVacate?: () => Promise<boolean>) => Promise<void>> {
+	const key = subjectKey({ deploymentId, tenant });
+	const captured = new Map<string, number>();
+	const entries = foldReleases(await collectStream(store, RELEASE_STREAM));
+	for (const [application, { admissions }] of entries) {
+		const admission = admissions.get(key);
+		if (admission) captured.set(application, admission.seq);
+	}
+	return (canVacate) =>
+		vacateAdmissions(store, { deploymentId, tenant }, captured, canVacate);
 }
 
 export async function vacateRelease(
 	store: ReleaseStore,
-	{ deploymentId, tenant }: DeploymentRef,
+	request: DeploymentRef,
 ): Promise<void> {
-	const key = subjectKey({ deploymentId, tenant });
-	await appendRelease(store, RELEASE_ACTOR, async (entries) =>
-		[...entries].flatMap(([application, { admissions }]) =>
-			admissions.has(key)
-				? [
-						{
-							type: CLOUD_EVENTS.ReleaseDeploymentVacated,
-							data: { application, deploymentId, tenant },
-						},
-					]
-				: [],
-		),
-	);
+	const vacate = await captureReleaseVacancy(store, request);
+	await vacate();
 }
 
 export function releaseRejection(

@@ -9,6 +9,7 @@ import {
 import { expect, it } from "vitest";
 import {
 	admitRelease,
+	captureReleaseVacancy,
 	deploy,
 	publishRelease,
 	releaseRefusals,
@@ -284,6 +285,61 @@ it("lets an install return to every bundle it was admitted for", async () => {
 	expect(await releaseStatuses(h.store, now)).toMatchObject([
 		{ activeInstalls: 1 },
 	]);
+});
+
+it.each(["during teardown", "on append conflict"])(
+	"retains a same-key admission replaced %s",
+	async (when) => {
+		const h = host();
+		await h.publish();
+		const request = {
+			tenant: "a",
+			deploymentId: "a-app",
+			history: [],
+			serving: false,
+			nowMs: now,
+			providers: async () => ["self"],
+			bindle: sample,
+		};
+		await admitRelease(h.store, request);
+		let replaced = false;
+		const replace = async () => {
+			replaced = true;
+			expect((await admitRelease(h.store, request)).refusals).toEqual([]);
+		};
+		const vacate = await captureReleaseVacancy(
+			{
+				read: h.store.read,
+				async append(stream, events, options) {
+					if (!replaced) await replace();
+					return h.store.append(stream, events, options);
+				},
+			},
+			request,
+		);
+		if (when === "during teardown") await replace();
+		await vacate();
+		expect(replaced).toBe(true);
+		expect(await h.up("b")).toEqual(["release.limit-reached"]);
+	},
+);
+
+it("rechecks a waiting promotion when another release fact wins the append", async () => {
+	const h = host();
+	await h.publish();
+	expect(await h.up("a")).toBe("planned");
+	const vacate = await captureReleaseVacancy(h.store, {
+		tenant: "a",
+		deploymentId: "a-app",
+	});
+	let waiting = false;
+	await vacate(async () => {
+		if (waiting) return false;
+		await h.publish({ version: 2 });
+		waiting = true;
+		return true;
+	});
+	expect(await h.up("b")).toEqual(["release.limit-reached"]);
 });
 
 it("frees the place of a first install that is held, retried and refused", async () => {

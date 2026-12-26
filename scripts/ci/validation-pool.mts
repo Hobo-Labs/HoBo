@@ -428,6 +428,14 @@ export function withoutDocker(planned: readonly string[]): string[] {
 	return planned.filter((run) => !docker.has(run));
 }
 
+export function excludedDockerRuns(
+	planned: readonly string[],
+	scoped: readonly string[],
+): string[] {
+	const kept = new Set(scoped);
+	return dockerRuns(planned).filter((run) => !kept.has(run));
+}
+
 function sameRuns(a: readonly string[], b: readonly string[]): boolean {
 	return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 }

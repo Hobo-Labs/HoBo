@@ -1281,15 +1281,17 @@ describe("PR batch routing", () => {
 		try {
 			const plan = "pr-gate-validation,workspace-tests:0/1";
 			mkdirSync(join(directory, "scripts/ci"), { recursive: true });
-			writeFileSync(
-				join(directory, "scripts/ci/ci-lanes.mts"),
-				`if (process.argv[2] === "plan") {
-	console.log(JSON.stringify({ planned: ${JSON.stringify(plan.split(","))}, skipped: [], buckets: [{ lanes: ${JSON.stringify(plan)} }], privileged: [] }));
+			const writePlan = (lanes: string) =>
+				writeFileSync(
+					join(directory, "scripts/ci/ci-lanes.mts"),
+					`if (process.argv[2] === "plan") {
+	console.log(JSON.stringify({ planned: ${JSON.stringify(lanes.split(","))}, skipped: [], buckets: [{ lanes: ${JSON.stringify(lanes)} }], privileged: [] }));
 } else {
 	console.log(process.argv[3]);
 }
 `,
-			);
+				);
+			writePlan(plan);
 			writeFileSync(
 				join(directory, "timeout"),
 				`#!/usr/bin/env bash
@@ -1324,6 +1326,32 @@ exit "$VERIFY_STATUS"
 					result.stdout,
 				);
 			}
+			const reportedDockerLanes = (scope: string) => {
+				const output = join(directory, `docker-${scope}`);
+				const result = spawnSync(
+					process.execPath,
+					["--no-warnings", join(root, "scripts/ci/workflow.mts"), "verify"],
+					{
+						cwd: directory,
+						encoding: "utf8",
+						env: {
+							PATH: `${directory}:${process.env.PATH ?? ""}`,
+							EVENT_NAME: "merge_group",
+							MERGE_GROUP_BASE_SHA: "a".repeat(40),
+							HOBO_CI_QUEUE_REFRESH: "false",
+							PROVEN_LANE_CHECKPOINT: "fixture",
+							VERIFY_STATUS: "0",
+							HOBO_CI_DOCKER: scope,
+							GITHUB_OUTPUT: output,
+						},
+					},
+				);
+				assert.equal(result.status, 0, result.stderr);
+				return /^docker-lanes=(.*)$/mu.exec(readFileSync(output, "utf8"))?.[1];
+			};
+			writePlan(`${plan},pinned-images-docker`);
+			assert.equal(reportedDockerLanes("exclude"), '["pinned-images-docker"]');
+			assert.equal(reportedDockerLanes("all"), undefined);
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}

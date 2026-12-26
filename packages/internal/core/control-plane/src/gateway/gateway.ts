@@ -88,6 +88,7 @@ export interface GatewayDeps {
 	hostingBudgetAuthority?: SharedHostingBudgetAuthority;
 	tenantQuota?: DeploymentQuotaAuthority;
 	nowMs?: () => number;
+	onReleaseAdmission?: (withdraw: () => Promise<void>) => void;
 }
 
 export interface AuthzResult {
@@ -339,6 +340,7 @@ async function admitDeployment(
 			seq: prior.at(-1)?.seq ?? 0,
 			...releaseRejection(command.deploymentId, refusals),
 		};
+	deps.onReleaseAdmission?.(withdraw);
 	const claimQuota = async () => {
 		if (deps.tenantQuota)
 			return await claimOpenDeploymentQuota(
