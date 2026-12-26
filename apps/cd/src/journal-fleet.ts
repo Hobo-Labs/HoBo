@@ -32,6 +32,11 @@ import { CD_JOURNAL_MEMBER_PLANS } from "./fleet-plans.js";
 export const JOURNAL_FLEET_SETTING = "HOBO_CD_POSTGRES_FLEET";
 export const JOURNAL_WITNESS_SETTING = "HOBO_CD_POSTGRES_WITNESSES";
 
+export type JournalMemberClaim =
+	| { readonly state: "unclaimed"; readonly claimUrl: string }
+	| { readonly state: "claimed" }
+	| { readonly state: "unavailable"; readonly detail: string };
+
 export interface JournalMemberProvisioner {
 	readonly plan: string;
 	readonly requiredOwnerStoreCapability?: "atomic-create";
@@ -47,10 +52,7 @@ export interface JournalMemberProvisioner {
 	renewClaimLink?(input: {
 		readonly idempotencyKey: string;
 		readonly store: OpenedSecretStore;
-	}): Promise<
-		| { readonly state: "claimed" }
-		| { readonly state: "unclaimed"; readonly claimUrl: string }
-	>;
+	}): Promise<JournalMemberClaim | undefined>;
 }
 
 export type JournalFleetMember = Readonly<{ id: string; plan: string }>;
@@ -151,9 +153,11 @@ async function holds(store: OpenedSecretStore, name: string): Promise<boolean> {
 const operationKey = (member: JournalFleetMember) =>
 	`hobo-cd-journal:${member.id}`;
 
-type RenewedClaims = Readonly<
-	Record<"unclaimed" | "claimed" | "failed", readonly JournalFleetMember[]>
->;
+type RenewedClaims = Readonly<{
+	unclaimed: readonly JournalFleetMember[];
+	claimed: readonly JournalFleetMember[];
+	unavailable: readonly (JournalFleetMember & { readonly detail: string })[];
+}>;
 
 async function renewClaimLinks(
 	store: OpenedSecretStore,
@@ -163,7 +167,7 @@ async function renewClaimLinks(
 	const renewed = {
 		unclaimed: [] as JournalFleetMember[],
 		claimed: [] as JournalFleetMember[],
-		failed: [] as JournalFleetMember[],
+		unavailable: [] as (JournalFleetMember & { detail: string })[],
 	};
 	const renewable = members.flatMap((member) => {
 		const provisioner = provisioners.find(({ plan }) => plan === member.plan);
@@ -176,9 +180,17 @@ async function renewClaimLinks(
 		for (const { member, provisioner } of renewable) {
 			const claim = await provisioner
 				.renewClaimLink?.({ idempotencyKey: operationKey(member), store })
-				.catch(() => undefined);
-			renewed[claim?.state ?? "failed"].push(member);
-			if (claim?.state !== "unclaimed") continue;
+				.catch(() => ({
+					state: "unavailable" as const,
+					detail: "the provider did not confirm one, so run hobo cd up again",
+				}));
+			if (claim === undefined) continue;
+			if (claim.state === "unavailable") {
+				renewed.unavailable.push({ ...member, detail: claim.detail });
+				continue;
+			}
+			renewed[claim.state].push(member);
+			if (claim.state !== "unclaimed") continue;
 			try {
 				await store.port.put(
 					journalMemberClaimEntry(member.id),
@@ -195,7 +207,7 @@ async function renewClaimLinks(
 function claimSentences(
 	store: OpenedSecretStore,
 	provisioners: readonly JournalMemberProvisioner[],
-	{ unclaimed, claimed, failed }: RenewedClaims,
+	{ unclaimed, claimed, unavailable }: RenewedClaims,
 ): readonly string[] {
 	const entries = (
 		members: readonly JournalFleetMember[],
@@ -203,7 +215,7 @@ function claimSentences(
 	) => members.map(({ id }) => name(id)).join(", ");
 	const advice = provisioners.flatMap(({ plan, claimAdvice }) =>
 		claimAdvice !== undefined &&
-		[...unclaimed, ...claimed, ...failed].some((member) => member.plan === plan)
+		[...unclaimed, ...claimed].some((member) => member.plan === plan)
 			? [claimAdvice]
 			: [],
 	);
@@ -218,11 +230,9 @@ function claimSentences(
 			: [
 					`Already claimed: ${claimed.map(({ id }) => id).join(", ")}. Each needs its current connection string under ${entries(claimed, journalMemberUrlEntry)}.`,
 				]),
-		...(failed.length === 0
-			? []
-			: [
-					`No new claim link for ${failed.map(({ id }) => id).join(", ")}. Run hobo cd up again.`,
-				]),
+		...unavailable.map(
+			({ id, detail }) => `No new claim link for ${id}: ${detail}.`,
+		),
 		...advice,
 	];
 }
