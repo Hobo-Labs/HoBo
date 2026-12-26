@@ -2865,6 +2865,8 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 `local`. It lists `cd` (status and logs only) and the first three sources
 below. `--signals <absolute registration file>` adds the others for one
 service. A source the registration does not configure is not listed.
+The monitoring server can list incidents without loading deployment commands.
+MCP loads the CI argument parser and the access command on demand.
 
 | Source | Rows |
 |---|---|

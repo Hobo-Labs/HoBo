@@ -19,7 +19,6 @@ import {
 import { initializeResult } from "@hobo/mcp/handshake";
 import { z } from "zod";
 import { isStagedCdSelection } from "./cd-staged-selection.js";
-import { parseCiArgs } from "./ci-command.js";
 import {
 	isJsonObject,
 	isJsonString,
@@ -769,6 +768,7 @@ export async function handleMcpMessage(
 				action !== "plan" &&
 				action !== "status"
 			) {
+				const { parseCiArgs } = await import("./ci-command.js");
 				try {
 					fallbackAction = parseCiArgs(familyArgs).positionals[0];
 				} catch {
