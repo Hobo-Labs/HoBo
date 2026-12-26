@@ -248,6 +248,42 @@ Nothing is on npm yet. The npm organization owner does steps 1 to 4. Do not star
 
 To stop publishing, set `publish` back to `false` on `main` and cancel any release run in progress. A run reads the setting once, at its start, so do not re-run the failed jobs of a run that started while it was `true`. Published versions stay on npm.
 
+## Runner controller releases
+
+A runner host that runs its controller as a process takes it from a release: one `<sha256>.mjs` file and an entry in `index.hobo-ci-worker-release.json`. [`runner-controller-release.mts`](../../scripts/release/runner-controller-release.mts) makes and publishes them in the main train.
+
+| Job | When | What it does |
+|---|---|---|
+| `release-runner-controller-build` | every main train that releases | Builds the box worker controller, gives it a `release-<UTC time>-<runner image version>` version, writes its index entry and keeps both as a one-day workflow artifact. It reads the repository and nothing else. |
+| `release-runner-controller` | only with the switch on, after `release-qualify` | Checks the built digest, adds the entry to the published index, starts the file with `--self-check`, signs the file and the index (Sigstore keyless, `actions/attest-build-provenance`), verifies that signature, then publishes. |
+
+**The switch is off.** It is `publish` in [`runner-controller-publication.json`](../../deploy/release/runner-controller-publication.json), read the same way as the npm switch: only the literal `true` starts the job, and a malformed file stops the release. Signing is behind it too, because a keyless signature is written to a public log. The script reads the file again before it publishes.
+
+The job refuses to publish a release that is unsigned, does not start, does not match its index, or is signed by anything but `release-hobo.yml` on `main`. An unchanged controller and runner image publish nothing. A failed publication does not block the release tag.
+
+Publishing puts the release version on the train's runner image in GHCR, then adds the files to the `runner-controller-releases` branch. Files on that branch are only added; the index is replaced. Each version keeps its signature as `<version>.<hash>.sigstore.json`. The base URL for `HOBO_CI_RUNNER_RELEASE_INDEX` and a host's `controller.releases` is `https://raw.githubusercontent.com/Hobo-Labs/HoBo/runner-controller-releases/`.
+
+HoBo CD and the runner host check the SHA-256 digest from the index, not the signature. An `HTTP_INDEX` source cannot require provenance, so the signature protects what this workflow publishes, not a later change to the branch.
+
+### Turning on runner controller releases
+
+Fix these first. Until then a published release does not reach a host:
+
+- The Station must hold the release bytes. HoBo CD records a build from an `HTTP_INDEX` source only if its artifact store already has them, and nothing puts them there for the runner fleet. The poll reports no new build, and the source's journal says `artifact-unverifiable`.
+- The fleet's delivery module must subscribe only to releases that are built. Its default also waits for `index.hobo-ci-local-runner-release.json`, which nothing publishes.
+
+Then the repository owner:
+
+1. Makes the repository readable without a credential, or picks another host. The job checks this first and refuses if it cannot read the released commit anonymously.
+2. Restricts who can push to `runner-controller-releases`, and lets this workflow create it and push to it.
+3. Checks that the `release` environment accepts deployments from `main`, and that this repository may write the `hobo-ci-worker` package.
+4. Merges a pull request that sets `publish` to `true` and changes the expected value in `scripts/test/runner-controller-release.test.ts`.
+5. Runs the release with `release_main` and checks that `release-runner-controller` succeeds.
+6. On the Station, supplies `owner://HOBO_CI_GHCR_READ_TOKEN`, exports a `fanoutCost` (without one no fan-out starts), and applies the [runner fleet module](../../packages/internal/providers/ci/gh-actions/deploy/runner-fleet/README.md) with `HOBO_CI_RUNNER_RELEASE_INDEX` set to the base URL.
+7. On each host, sets `controller.releases` to the base URL and `HOBO_CI_DEPS_ROOT` to a checkout, and adopts the first release by hand.
+
+To stop, set `publish` back to `false` on `main` and cancel any release run in progress. Published releases stay on the branch.
+
 ## GHCR hostable images
 
 The main train checks release scope before preparing the Nerdbank GitVersioning toolchain.

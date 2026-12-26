@@ -150,6 +150,7 @@ jobs:
       images_first: ${{ steps.train.outputs.images_first }}
       images_after: ${{ steps.train.outputs.images_after }}
       npm_publish: ${{ steps.npm.outputs.npm_publish }}
+      runner_controller_publish: ${{ steps.runner-controller.outputs.runner_controller_publish }}
     steps:
       - name: Accept a manual main release only from main and without a version
         if: github.event_name == 'workflow_dispatch' && inputs.release_main
@@ -218,7 +219,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
           sparse-checkout-cone-mode: false
-          sparse-checkout: deploy/release/npm-publication.json
+          sparse-checkout: |
+            deploy/release/npm-publication.json
+            deploy/release/runner-controller-publication.json
       - name: Read the committed npm publication setting
         id: npm
         run: |
@@ -232,6 +235,20 @@ jobs:
             exit 1
           fi
           echo "npm_publish=${publish}" | tee -a "$GITHUB_OUTPUT"
+      - name: Read the committed runner controller publication setting
+        id: runner-controller
+        if: env.MAIN_TRAIN == 'true'
+        run: |
+          setting="$(tr -d '[:space:]' < deploy/release/runner-controller-publication.json)"
+          if [ "$setting" = '{"publish":true}' ]; then
+            publish=true
+          elif [ "$setting" = '{"publish":false}' ]; then
+            publish=false
+          else
+            echo '::error::deploy/release/runner-controller-publication.json must be {"publish": true} or {"publish": false}'
+            exit 1
+          fi
+          echo "runner_controller_publish=${publish}" | tee -a "$GITHUB_OUTPUT"
 
       - name: Images of this release train
         id: train
@@ -1125,6 +1142,145 @@ jobs:
           image-id: ${{ matrix.image_id }}
           ghcr-username: ${{ github.actor }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
+
+  relay-release-runner-controller-build:
+    needs: [route, release-main-train-gate]
+    if: >-
+      !cancelled() &&
+      needs.route.result == 'success' &&
+      github.repository == 'Hobo-Labs/HoBo' &&
+      needs.release-main-train-gate.result == 'success' &&
+      needs.release-main-train-gate.outputs.run == 'true'
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
+    with:
+      os: linux
+
+  release-runner-controller-build:
+    name: Build the runner controller release
+    needs: [relay-release-runner-controller-build, route, release-main-train-gate]
+    if: ${{ !cancelled() && needs.relay-release-runner-controller-build.result == 'success' }}
+    runs-on: ${{ needs.relay-release-runner-controller-build.outputs.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.stage.outputs.digest }}
+    steps:
+      - name: Bootstrap repo-local composite actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: true
+      - uses: $/.github/actions/hobo-checkout
+        with:
+          fetch-depth: 1
+          ref: ${{ needs.release-main-train-gate.outputs.release_sha }}
+          sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
+          submodules: "false"
+      - uses: $/.github/actions/ci-runner-preflight
+      - run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/deps-layer
+        with:
+          mode: release
+      - name: Build the controller's workspace packages
+        run: pnpm exec turbo run build --filter=@hobo/ci-gh-actions --output-logs=errors-only
+      - name: Build and index the controller release
+        id: stage
+        run: node --no-warnings scripts/release/runner-controller-release.mts stage --staged "${RUNNER_TEMP}/runner-controller" --github-output "$GITHUB_OUTPUT"
+      - name: Upload the unsigned controller release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hobo-runner-controller-unsigned
+          path: ${{ runner.temp }}/runner-controller
+          if-no-files-found: error
+          retention-days: 1
+
+  relay-release-runner-controller:
+    needs: [route, release-main-train-gate, release-qualify, release-toolchain-image, release-runner-controller-build]
+    if: >-
+      !cancelled() &&
+      needs.route.result == 'success' &&
+      needs.release-main-train-gate.result == 'success' &&
+      needs.release-main-train-gate.outputs.runner_controller_publish == 'true' &&
+      needs.release-main-train-gate.outputs.run == 'true' &&
+      needs.release-qualify.result == 'success' &&
+      needs.release-toolchain-image.result == 'success' &&
+      needs.release-runner-controller-build.result == 'success'
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
+    with:
+      github: ubuntu-latest
+
+  release-runner-controller:
+    name: Sign and publish the runner controller release
+    needs: [relay-release-runner-controller, route, release-main-train-gate, release-qualify, release-toolchain-image, release-runner-controller-build]
+    if: ${{ !cancelled() && needs.relay-release-runner-controller.result == 'success' }}
+    runs-on: ${{ needs.relay-release-runner-controller.outputs.runner }}
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Bootstrap repo-local composite actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: true
+      - uses: $/.github/actions/hobo-checkout
+        with:
+          fetch-depth: 1
+          ref: ${{ needs.release-main-train-gate.outputs.release_sha }}
+          sparse-paths: |
+            .hobo
+            ${{ env.RELEASE_SPARSE_PATHS }}
+          submodules: "false"
+      - uses: $/.github/actions/ci-runner-preflight
+      - run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/deps-layer
+        with:
+          mode: release
+      - name: Build the provenance verifier
+        run: pnpm exec turbo run build --filter=@hobo/cd-core --output-logs=errors-only
+      - name: Download the unsigned controller release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hobo-runner-controller-unsigned
+          path: ${{ runner.temp }}/runner-controller-unsigned
+      - name: Add the release to the published index and check that it starts
+        id: prepare
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BUILT_DIGEST: ${{ needs.release-runner-controller-build.outputs.digest }}
+        run: node --no-warnings scripts/release/runner-controller-release.mts prepare --staged "${RUNNER_TEMP}/runner-controller-unsigned" --digest "$BUILT_DIGEST" --release "${RUNNER_TEMP}/runner-controller" --github-output "$GITHUB_OUTPUT"
+      - name: Sign the release and its index (Sigstore keyless)
+        id: attest
+        if: steps.prepare.outputs.publish == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: |
+            ${{ runner.temp }}/runner-controller/${{ steps.prepare.outputs.file }}
+            ${{ runner.temp }}/runner-controller/index.hobo-ci-worker-release.json
+      - name: Verify the signature
+        if: steps.prepare.outputs.publish == 'true'
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: node --no-warnings scripts/release/runner-controller-release.mts verify --release "${RUNNER_TEMP}/runner-controller" --bundle "$BUNDLE"
+      - name: Tag the worker image and publish the release and its index
+        if: steps.prepare.outputs.publish == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          IMAGE_REF: ${{ needs.release-toolchain-image.outputs.image_ref }}
+        run: node --no-warnings scripts/release/runner-controller-release.mts publish --release "${RUNNER_TEMP}/runner-controller" --image "$IMAGE_REF"
 
   relay-release-npm:
     needs: [route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-hobo-cli, release-qualify]
