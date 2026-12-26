@@ -672,8 +672,8 @@ on a repository linked to a Vercel project; HoBo uses existing Actions workflows
 and `runs-on: hobo`. HoBo does not require Turbo or Vercel project linking.
 Bare HoBo `ci` displays help successfully (Vercel returns usage exit 2).
 GitHub's log records do not expose Vercel's structured log levels, invocation
-pagination cursor, or single-task follow protocol; `--level`, `--next`, and
-`--follow` are explicitly unsupported. Backend differences are kept visible.
+pagination cursor, or single-task follow protocol, so `hobo ci` has no option
+for any of them. Backend differences are kept visible.
 
 ## Contracts and checks
 
@@ -887,13 +887,11 @@ hobo claim finalize secret-store
 
 | Option | Means |
 |---|---|
-| `--auth-md <origin>` | A store that may publish auth.md; probed for anonymous agent registration (repeatable) |
 | `--fleet-host <origin>` | A fresh Infisical the Yard placed on a compute fleet host; HoBo bootstraps it |
-| `--owner-email <address>` | Who claims the store: the admin user a self-hosted store's claim hands over, or the human an auth.md store binds its agent to |
+| `--owner-email <address>` | The admin user a self-hosted store's claim hands over |
 | `--team`, `--vercel-team-slug`, `--vercel-project-id` | The Vercel team and project the relay's identity trusts (OIDC issuer, subject and pinned `owner_id`/`project_id`) |
-| `--allow-designed` | Route to a store whose relay binding is designed only (the Cloudflare Worker, an auth.md store; for the hosted relay the Worker is an experiment, not its store) |
 
-`plan` contacts nothing but the `--auth-md` candidates. `provision` writes the
+`plan` contacts nothing. `provision` writes the
 binding (coordinates only) to the owner's own secret store as
 `HOBO_CI_SECRET_STORE_BINDING` through the owner store session when the relay
 can read the store, never to the repository, and never shows it, attaches the claim bundle to the deployment's claim journal, and
@@ -901,12 +899,6 @@ prints the owner's next steps; it never prints a claim link, a password or a
 token. The attach offer for an Infisical Cloud organization the owner already
 has is planned in the dashboard: the owner creates the projects and identities
 there and `connect` records their ids. No token is read from the environment.
-
-For an auth.md store, `hobo claim open secret-store` starts a fresh claim
-attempt each time it runs and prints the `verification_uri`, the `user_code`
-and the code's own expiry (`data.action` in `--json`). An expired code is
-never shown: run `hobo claim open` again for a new one, any time before the
-claim token expires (the item's deadline).
 
 `hobo claim finalize secret-store` for a self-hosted store deletes HoBo's
 bootstrap identity and passes only when Infisical refuses its token.

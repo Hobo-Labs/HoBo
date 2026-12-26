@@ -30,7 +30,7 @@ const observedSeconds = new Map([
 	["pr-affected", 15],
 	["data-live", 60],
 	["pr-offpath", 8],
-	["release-integration:0/1", 12],
+	["release-integration:0/1", 116],
 ]);
 
 const WORKSPACE_PAIR = "workspace-tests on their own runner";
@@ -44,21 +44,21 @@ const slowestScopedSeconds = new Map([
 	["better-auth-postgres", 54],
 	["cloudflare-container", 12],
 	["cloudflare-workerd", 24],
-	["pr-gate-validation", 132],
+	["pr-gate-validation", 180],
 	["pr-affected", 35],
 	["data-live", 195],
 	["fleet-enrollment-strict-store", 36],
 	["kv-live", 33],
 	["pinned-images-docker", 54],
 	["pr-offpath", 29],
-	["release-integration:0/1", 34],
+	["release-integration:0/1", 133],
 ]);
 
 const slowestWholeWorkspaceSeconds = new Map([
 	...slowestScopedSeconds,
 	["workspace-tests", 390],
 	[WORKSPACE_PAIR, 436],
-	["pr-gate-validation", 153],
+	["pr-gate-validation", 180],
 	["pr-affected", 563],
 	["pr-offpath", 48],
 ]);
@@ -69,7 +69,7 @@ const measuredLaneSeconds = new Map([
 	["data-live", 145],
 	["pr-affected", 28],
 	["pr-gate-validation", 21],
-	["release-integration:0/1", 21],
+	["release-integration:0/1", 116],
 	["pr-offpath", 9],
 	["actions-lock", 3],
 	["secret-scan", 1],
