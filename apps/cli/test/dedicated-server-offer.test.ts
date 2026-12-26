@@ -234,7 +234,7 @@ describe("one accepted offer for a dedicated server", () => {
 			data: { server: { mayBeBilled: [] } },
 		});
 		expect(down.message).toContain("still bills the time");
-		expect(down.message).toContain("Delete them in Infisical");
+		expect(down.message).toContain("Keep its project");
 		expect(down.message).toContain(LIVE);
 		expect(api.records.droplets.size).toBe(0);
 		expect((await run(["down", "--delete"])).message).toBe("local");

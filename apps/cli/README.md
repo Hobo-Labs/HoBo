@@ -248,8 +248,9 @@ computer shows them.
 
 The server can read its own Infisical project and not your others. Your store
 credentials never reach it. Its saved HoBo sign-in can open that project until it
-expires. `hobo down --delete` does not remove the project or the identity,
-both named `hobo-server-…`, so delete them in Infisical afterwards.
+expires. `hobo down --delete` does not remove the project or the identity, both
+named `hobo-server-…`. Delete the identity in Infisical afterwards. Keep the project
+while you keep a backup from that server, because the backup's key is only there.
 
 The held amount is separate from a hosting budget. A project that requires a
 hosting budget cannot rent a server yet, and `hobo up` refuses with

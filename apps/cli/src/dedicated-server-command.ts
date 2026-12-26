@@ -597,7 +597,7 @@ async function removeServer(
 					: removed.released
 						? "No server was created, so HoBo released the held amount."
 						: `HoBo found no server in the account. The provider never confirmed the create request, so HoBo keeps ${usd(record.hold.heldUsdMicros)} held. Check the provider's bill.`
-			}${removed.record.settings ? ` Its Infisical project ${removed.record.settings.INFISICAL_PROJECT_ID} and machine identity ${removed.record.settings.INFISICAL_IDENTITY_ID} remain. Delete them in Infisical.` : ""}`,
+			}${removed.record.settings ? ` In Infisical, delete the server's machine identity ${removed.record.settings.INFISICAL_IDENTITY_ID}. Keep its project ${removed.record.settings.INFISICAL_PROJECT_ID} while you keep a backup from the server, because the backup's key is there.` : ""}`,
 			data: { command: "down", server: serverSummary(removed.record) },
 		};
 	} catch (error) {
