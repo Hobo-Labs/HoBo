@@ -12,12 +12,14 @@ import (
 
 func main() {
 	if len(os.Args) < 3 {
-		fmt.Fprintln(os.Stderr, "usage: cue-ts schemas <data-models-dir>... | cue-ts coverage <repo-root>")
+		fmt.Fprintln(os.Stderr, "usage: cue-ts vet <data-models-dir> | cue-ts schemas <data-models-dir>... | cue-ts coverage <repo-root>")
 		os.Exit(2)
 	}
 	var out any
 	var err error
 	switch os.Args[1] {
+	case "vet":
+		out, err = vetFixtures(os.Args[2], os.Stdin)
 	case "schemas":
 		out, err = schemas(os.Args[2:])
 	case "coverage":

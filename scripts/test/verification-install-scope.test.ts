@@ -432,6 +432,22 @@ test("installs the fleet packages and not the site for the fleet-integration lan
 	assert.ok(!dirs.includes("./apps/site"));
 });
 
+test("installs the packages with sandbox suites and not the site for the fleet-sandbox lane", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["fleet-sandbox"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	for (const name of [
+		"fleet/agent",
+		"fleet/authority",
+		"providers/ci/gh-actions",
+	])
+		assert.ok(dirs.includes(`./packages/internal/${name}`));
+	assert.ok(!dirs.includes("./apps/site"));
+});
+
 test("installs both Better Auth packages and not the CLI for the better-auth-postgres lane", () => {
 	const dirs = verificationInstallDirs(
 		{ planned: ["better-auth-postgres"] },
