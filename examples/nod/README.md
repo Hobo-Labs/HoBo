@@ -103,6 +103,10 @@ versions reject the approval that preparation writes. Allow 50 GB of free disk f
 builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
 4312 free.
 
+These steps use a machine you already have. HoBo installs Nod there and does
+not rent, bill or delete the machine. To have HoBo create the server, see
+[Rent a new server for Nod](#rent-a-new-server-for-nod).
+
 On a new Ubuntu 24.04 server, [`host-setup.sh`](host-setup.sh) installs
 Docker Engine, Compose, Git, tar, Node and pnpm. Paste it into the provider’s
 user data field when you create the server and it runs on first boot. You can
@@ -270,6 +274,48 @@ If you prepared this installation before the option existed, stop it with
 | `access_unapplied` | The new token is saved but the services did not start. Fix the cause it reports, then run `hobo up`. |
 
 Each result names the owner entries to check and never prints their values.
+
+## Rent a new server for Nod
+
+**This option is not available yet.** `hobo offer` refuses it until the
+DigitalOcean driver has passed a check on a live account. No live server has
+been created with it. Step 5 below also has a gap: Nod's install needs your
+owner store, and the CLI signs in to it by opening a browser on the same
+machine. The new server has no browser, so Nod cannot be installed there yet.
+
+The [recipe](src/recipes.ts) describes one new server in your own DigitalOcean
+account: 8 virtual CPUs and 16 GB of memory in New York, for 24 hours, with a
+limit of USD 5. The limit is not DigitalOcean's price. HoBo reads the current
+price before it creates anything. Anyone can reach ports 80 and 443 on the
+server, which Nod's public address needs. Every other inbound port is closed.
+The recipe appears only in a checkout of the public HoBo repository whose commit
+is on GitHub, because the server downloads that commit.
+
+1. Connect your owner store as in [Start the assistant](#start-the-assistant)
+   and keep a DigitalOcean API token there as `DIGITALOCEAN_TOKEN`.
+2. From `examples/nod`, run `hobo offer recipe.nod.dedicated-server/v1`, read
+   the terms and run the accept command it prints.
+3. Run `hobo up`. If it is interrupted, run it again. It continues with the same
+   server. Stay on the same commit until it finishes. After a commit or
+   `git pull` the accepted offer no longer matches, so `hobo up` refuses and
+   names the server you already have.
+4. On first boot the server installs Docker, Node, this repository and the `hobo`
+   CLI. The firewall blocks SSH and HoBo adds no SSH key, so open the server’s
+   Recovery Console in DigitalOcean. When
+   `/var/lib/hobo-nod/ready` exists, setup is done. If
+   `/var/lib/hobo-nod/failed` exists, read `setup.log` beside it.
+5. Once the CLI can sign in without a browser on the server, continue in that
+   console from step 2 of
+   [Start the assistant](#start-the-assistant) in `/opt/hobo/examples/nod`, with
+   the terminal commands of step 3.
+6. There is no SSH tunnel to this server, so
+   [give Nod a public address](#give-nod-a-public-address) to open it in a
+   browser. DigitalOcean shows the server’s public IP address for the DNS record.
+
+DigitalOcean bills the server until it is deleted, also after the 24 hours and
+while it is switched off. [Back up Nod](#back-up-nod), copy the backup off the
+server, then run `hobo down --delete` on the computer where you ran `hobo up`.
+It asks you to type a phrase, then deletes the server and everything on it.
 
 ## Open Nod from another computer
 
