@@ -697,8 +697,10 @@ touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope c
 A pull request runs the `scripts/test` files its diff reaches. The `reached-scripts-tests` lane
 selects a test when a changed file is the test, is imported by it, or is a file it names. A changed
 file inside a workspace package counts only when the test's own scripts import or name it, because
-almost every scripts test depends on some package. The lane sits in the validation job, asks for no
-job of its own, ends after eight minutes, and is skipped when no test is reached. It does not run in
+almost every scripts test depends on some package. When the reached set includes browser-driven
+scripts tests, the lane exports Playwright Chromium through `scripts/ci/chromium.sh`, matching
+`scripts-tests`. The lane sits in the validation job, asks for no job of its own, ends after eight
+minutes, and is skipped when no test is reached. It does not run in
 merge groups. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
 scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) and the deep tests each
 Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one. The

@@ -2,6 +2,9 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 
+chromium="$(bash scripts/ci/chromium.sh)"
+export PLAYWRIGHT_CHROMIUM_PATH="$chromium"
+
 reached="$LANE_TMP/reached"
 base="$(lane_pr_base)"
 git diff --name-only --no-renames "$base" HEAD |
