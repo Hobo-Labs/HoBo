@@ -234,6 +234,7 @@ it("matches a split TXT and canonical target while refusing ambiguous or unobser
 it.each([
 	["owned", async () => [["other"], ["claim", "-1"]]],
 	["foreign", async () => [["other"]]],
+	["vacant", async () => []],
 	[
 		"vacant",
 		async () => {

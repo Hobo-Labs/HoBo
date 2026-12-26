@@ -6,6 +6,9 @@ import { canonicalDomain, type DomainIntent } from "./routes.js";
 
 const publicResolver = () => new Resolver({ timeout: 3000, tries: 2 });
 
+const holds = (records: readonly string[][], proof: string) =>
+	records.some((parts) => parts.join("") === proof);
+
 export async function domainClaim(
 	name: string,
 	proof: string,
@@ -14,9 +17,8 @@ export async function domainClaim(
 	const host = canonicalDomain(name);
 	try {
 		const records = await resolver.resolveTxt(`_hobo.${host}`);
-		return records.some((parts) => parts.join("") === proof)
-			? "owned"
-			: "foreign";
+		if (!records.length) return "vacant";
+		return holds(records, proof) ? "owned" : "foreign";
 	} catch (error) {
 		return error instanceof Error &&
 			"code" in error &&
@@ -31,10 +33,12 @@ export async function propagation(
 	resolver: Pick<Resolver, "resolveTxt" | "resolveCname"> = publicResolver(),
 ) {
 	const host = canonicalDomain(intent.host);
-	const [claim, [targets]] = await Promise.all([
-		domainClaim(host, intent.proof, resolver),
-		Promise.allSettled([resolver.resolveCname(host)]),
+	const [proof, targets] = await Promise.allSettled([
+		resolver.resolveTxt(`_hobo.${host}`),
+		resolver.resolveCname(host),
 	]);
+	const challengeMatched =
+		proof.status === "fulfilled" && holds(proof.value, intent.proof);
 	const target =
 		targets.status === "fulfilled" && targets.value.length === 1
 			? targets.value[0]
@@ -48,11 +52,9 @@ export async function propagation(
 			propagated = false;
 		}
 	return {
-		challengeMatched: claim === "owned",
+		challengeMatched,
 		propagated,
-		observed:
-			(claim === "owned" || claim === "foreign") &&
-			targets.status === "fulfilled",
+		observed: proof.status === "fulfilled" && targets.status === "fulfilled",
 	};
 }
 
