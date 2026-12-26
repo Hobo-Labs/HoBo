@@ -41,3 +41,5 @@ comparison. The CLI's `codegen --check` retains the complete drift report.
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+The package `typecheck` covers every file under `test/`.
