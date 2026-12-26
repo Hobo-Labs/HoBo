@@ -335,7 +335,7 @@ const CREATE_ATTEMPTS = 2;
 function refuseDrift(kind: ServerStepKind): never {
 	throw new ServerRefusal(
 		"HOBO_SERVER_TERMS_NOT_MET",
-		`The ${kind} in the account does not have the settings HoBo asked for, so HoBo stopped. A server behind it may accept inbound connections. Run \`hobo down --delete\` to remove everything created for this offer.`,
+		`The ${kind} in the account does not have the settings HoBo asked for, so HoBo stopped. A server behind it may accept inbound connections the offer does not allow. Run \`hobo down --delete\` to remove everything created for this offer.`,
 	);
 }
 

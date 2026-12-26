@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { DedicatedServerTerms } from "@hobo/manifest-recipes";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	provisionDedicatedServer,
@@ -66,14 +67,18 @@ const connect = () =>
 		transport: api.transport,
 		now: () => clock,
 	});
-async function up(offerDigest = OFFER, setup = SETUP) {
+async function up(
+	offerDigest = OFFER,
+	setup = SETUP,
+	terms: DedicatedServerTerms = TERMS,
+) {
 	return provisionDedicatedServer({
 		project,
 		provider: await connect(),
 		transport: api.transport,
 		timing,
 		offerDigest,
-		terms: TERMS,
+		terms,
 		setup,
 	});
 }
@@ -313,6 +318,36 @@ describe("an answer that stays uncertain", () => {
 			expect((await funds())?.status).toBe("uncertain");
 		},
 	);
+
+	it("opens only the web ports when the offer says so", async () => {
+		const web = { ...TERMS, publicWeb: true } as const;
+		await up(OFFER, SETUP, web);
+		expect(api.creates("/v2/firewalls")[0]?.body?.inbound_rules).toEqual(
+			["80", "443"].map((ports) => ({
+				protocol: "tcp",
+				ports,
+				action: "allow",
+				sources: { addresses: ["0.0.0.0/0", "::/0"] },
+			})),
+		);
+		expect((await up(OFFER, SETUP, web)).ready).toBe(true);
+		const [id, firewall] = [...api.records.firewalls][0] ?? [];
+		if (!id) throw new Error("no firewall");
+		api.records.firewalls.set(id, {
+			...firewall,
+			inbound_rules: [
+				{
+					protocol: "tcp",
+					ports: "22",
+					action: "allow",
+					sources: { addresses: ["0.0.0.0/0"] },
+				},
+			],
+		});
+		await expect(up(OFFER, SETUP, web)).rejects.toMatchObject({
+			code: "HOBO_SERVER_TERMS_NOT_MET",
+		});
+	});
 
 	it("creates no server behind a firewall that someone opened", async () => {
 		api.fail("POST", "/v2/droplets", { status: 422 });

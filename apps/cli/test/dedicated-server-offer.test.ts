@@ -154,10 +154,10 @@ beforeEach(() => {
 });
 const where = () => ["--home", home, "--cwd", projectDir];
 
-async function accept() {
+async function accept(recipe = RECIPE) {
 	const review = await run([
 		"offer",
-		RECIPE,
+		recipe,
 		"--at",
 		String(clock),
 		...where(),
@@ -167,7 +167,7 @@ async function accept() {
 	const accepted = await run([
 		"offer",
 		"accept",
-		RECIPE,
+		recipe,
 		"--at",
 		String(clock),
 		"--digest",
@@ -253,6 +253,20 @@ describe("one accepted offer for a dedicated server", () => {
 		expect(shown.join("\n")).toContain("all data on it");
 		answer = typePhrase;
 		expect((await run(["down", "--delete"])).status).toBe("destroyed");
+	});
+
+	it("shows and opens the web ports only when the recipe asks", async () => {
+		expect((await accept()).message).toContain(
+			"Server access: no inbound connection is allowed.",
+		);
+		const web = await accept("recipe.fixture.own-web-server/v1");
+		expect(web.message).toContain("anyone can reach TCP ports 80 and 443");
+		expect((await run(["up", ...where()])).ok).toBe(true);
+		const [firewall] = [...api.records.firewalls.values()];
+		expect(firewall?.inbound_rules).toMatchObject([
+			{ ports: "80" },
+			{ ports: "443" },
+		]);
 	});
 
 	it("states how many servers it deletes", async () => {

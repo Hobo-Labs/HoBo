@@ -45,11 +45,17 @@ const PRODUCTS = {
 	server: DIGITALOCEAN_DROPLET_PRODUCT_ID,
 } as const satisfies Record<ServerStepKind, string>;
 
-const OUTBOUND = [
-	{ protocol: "tcp", ports: "0", addresses: ["0.0.0.0/0", "::/0"] },
-	{ protocol: "udp", ports: "0", addresses: ["0.0.0.0/0", "::/0"] },
-	{ protocol: "icmp", ports: "0", addresses: ["0.0.0.0/0", "::/0"] },
-];
+const ANYWHERE = ["0.0.0.0/0", "::/0"];
+const OUTBOUND = ["tcp", "udp", "icmp"].map((protocol) => ({
+	protocol,
+	ports: "0",
+	addresses: ANYWHERE,
+}));
+const PUBLIC_WEB = ["80", "443"].map((ports) => ({
+	protocol: "tcp",
+	ports,
+	addresses: ANYWHERE,
+}));
 
 function desiredOf(kind: ServerStepKind, plan: ServerPlan): JsonObject {
 	const { terms, name } = plan;
@@ -57,7 +63,11 @@ function desiredOf(kind: ServerStepKind, plan: ServerPlan): JsonObject {
 		case "network":
 			return { region: terms.region };
 		case "firewall":
-			return { targetTag: name, inbound: [], outbound: OUTBOUND };
+			return {
+				targetTag: name,
+				inbound: terms.publicWeb ? PUBLIC_WEB : [],
+				outbound: OUTBOUND,
+			};
 		case "server": {
 			const vpcUuid = plan.physicalIds.get("network");
 			return {

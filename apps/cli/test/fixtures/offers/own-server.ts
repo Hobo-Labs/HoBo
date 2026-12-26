@@ -24,65 +24,69 @@ const yard = registerProviderYard(
 const setup = "#!/bin/bash\ntrue\n";
 
 export const serverSetups = [setup];
-export default [
-	{
-		schemaVersion: "hobo.solution-recipe/v1",
-		id: "recipe.fixture.own-server/v1",
-		displayName: "Own server",
-		description: "One server in the owner's provider account.",
-		yards: [
-			{
-				yard,
-				resourceOnly: false,
-				sponsored: false,
-				lease: {
-					bootstrapClass: "self-hosted-hobo",
-					cleanupPolicy: "retain-until-provider-expiry",
-					renewable: false,
-					claimByMsFromStart: 24 * HOUR,
-				},
+const ownServer = (id: string, terms: { readonly publicWeb?: true } = {}) => ({
+	schemaVersion: "hobo.solution-recipe/v1",
+	id,
+	displayName: "Own server",
+	description: "One server in the owner's provider account.",
+	yards: [
+		{
+			yard,
+			resourceOnly: false,
+			sponsored: false,
+			lease: {
+				bootstrapClass: "self-hosted-hobo",
+				cleanupPolicy: "retain-until-provider-expiry",
+				renewable: false,
+				claimByMsFromStart: 24 * HOUR,
 			},
-		],
-		placements: [
-			{
-				placementId: "server",
-				yard,
-				campId: "server",
-				primitive: "service",
-				capabilityRef: "application",
-				satisfiesProfileId: "service.worker/v1",
-				runtimeModel: "vm_iaas",
-				server: {
-					region: "test1",
-					size: "test-4cpu-16gb",
-					image: "ubuntu-24-04-x64",
-					minimumVcpus: 4,
-					minimumMemoryMb: 16_384,
-					minimumDiskGb: 100,
-					hours: 24,
-					maximumUsdMicros: 5_000_000,
-					setupDigest: setupDigestOf(setup),
-				},
-				claim: {
-					mode: "resource-claim",
-					atomicity: "single-resource",
-					actionCount: 0,
-					creatorAuthorityAfterClaim: "absent",
-				},
+		},
+	],
+	placements: [
+		{
+			placementId: "server",
+			yard,
+			campId: "server",
+			primitive: "service",
+			capabilityRef: "application",
+			satisfiesProfileId: "service.worker/v1",
+			runtimeModel: "vm_iaas",
+			server: {
+				region: "test1",
+				size: "test-4cpu-16gb",
+				image: "ubuntu-24-04-x64",
+				minimumVcpus: 4,
+				minimumMemoryMb: 16_384,
+				minimumDiskGb: 100,
+				hours: 24,
+				maximumUsdMicros: 5_000_000,
+				setupDigest: setupDigestOf(setup),
+				...terms,
 			},
-		],
-		delivers: {
-			claimCount: 1,
-			claimKind: "provider-native",
-			persistence: "persistent",
-			realtime: "none",
-			credentialCustody: "secret-ref",
-			bootstrap: "public-anonymous",
+			claim: {
+				mode: "resource-claim",
+				atomicity: "single-resource",
+				actionCount: 0,
+				creatorAuthorityAfterClaim: "absent",
+			},
 		},
-		bootstrap: {
-			sponsoredCostCapMinorUnits: 0,
-			sourceDisclosure: "public-source",
-			offerTtlMs: 24 * HOUR,
-		},
+	],
+	delivers: {
+		claimCount: 1,
+		claimKind: "provider-native",
+		persistence: "persistent",
+		realtime: "none",
+		credentialCustody: "secret-ref",
+		bootstrap: "public-anonymous",
 	},
+	bootstrap: {
+		sponsoredCostCapMinorUnits: 0,
+		sourceDisclosure: "public-source",
+		offerTtlMs: 24 * HOUR,
+	},
+});
+
+export default [
+	ownServer("recipe.fixture.own-server/v1"),
+	ownServer("recipe.fixture.own-web-server/v1", { publicWeb: true }),
 ];
