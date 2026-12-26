@@ -206,14 +206,8 @@ describe("the release workflow's fleet service images", () => {
 	});
 
 	it("stages the relay binary from the same pinned iroh release as fleet integration", () => {
-		const integration = read(".github/workflows/fleet-integration.yml");
-		assert.match(
-			integration,
-			new RegExp(
-				`IROH_RELAY_VERSION: "?${IROH_RELAY_VERSION.replaceAll(".", "\\.")}"?`,
-				"u",
-			),
-		);
+		const integration = read("scripts/ci/lanes/fleet-integration.sh");
+		assert.ok(integration.includes(`\nrelay_version=${IROH_RELAY_VERSION}\n`));
 		for (const [arch, target] of [
 			["x64", "x86_64-unknown-linux-musl"],
 			["arm64", "aarch64-unknown-linux-musl"],
@@ -221,7 +215,9 @@ describe("the release workflow's fleet service images", () => {
 			const asset = irohRelayAsset(arch);
 			assert.ok(asset.url.endsWith(`-${target}.tar.gz`), arch);
 			assert.ok(
-				integration.includes(`target=${target}; sum=${asset.sha256}`),
+				integration.includes(
+					`    target=${target}\n    digest=${asset.sha256}\n`,
+				),
 				arch,
 			);
 		}

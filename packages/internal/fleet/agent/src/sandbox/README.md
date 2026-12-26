@@ -54,12 +54,11 @@ none).
 - **CLI**: `node --import ./scripts/lib/ts-loader.mts packages/internal/fleet/agent/src/cli/sandbox-provision.ts
   [--cache <dir>] [--probe]` provisions and probes with this same code and
   prints `{runtime, version, arch, digest, mode, cgroups, reason?}`; exit 0
-  when a mode is available, 3 when not. CI runs exactly this
-  (`.github/workflows/fleet-integration.yml`, "Provision the sandbox
-  runtime"): it caches into `$RUNNER_TEMP/hobo-sandbox`, exports
-  `HOBO_FLEET_SANDBOX_CACHE` and `HOBO_FLEET_SANDBOX_DOWNLOAD=0` for O10, lifts
-  the user-namespace sysctls once with passwordless sudo when the probe is
-  refused, and otherwise fails naming the kernel capability.
+  when a mode is available, 3 when not.
+- **CI**: the `fleet-sandbox` lane (`scripts/ci/lanes/fleet-sandbox.sh`) runs
+  the isolation suite below on real gVisor, rootless and as root, for every
+  pull request that changes this package, and every night
+  ([lanes](../../../../../../docs/ci/lanes.md#fleet-sandboxes-on-gvisor)).
 
 ## How a sandbox is built
 
