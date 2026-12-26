@@ -1346,6 +1346,11 @@ what Neon returned to identify that database, so a later run finds it again. Inf
 Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
 A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
 
+An unclaimed journal database expires after 72 hours. `hobo cd journal claim <member>`
+puts a claim link in your secret store and prints the entry's name, not the link. The
+link works for 15 minutes. [`apps/cd`](../cd/README.md) gives the steps to follow after
+you open it.
+
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production
 revision and all approved aliases before clearing its project lock. A conflicting

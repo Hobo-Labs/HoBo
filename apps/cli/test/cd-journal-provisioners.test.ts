@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { prepareJournalFleet } from "@hobo/cd";
 import type { OpenedSecretStore } from "@hobo/ci";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
@@ -20,9 +22,14 @@ import {
 } from "@hobo/secrets-infisical";
 import { describe, expect, it, vi } from "vitest";
 
+import { runJournalClaim } from "../src/cd-journal-claim-command.js";
 import { neonJournalProvisioner } from "../src/cd-journal-provisioners.js";
 import { secretStoreClaims } from "../src/secret-store-claims.js";
-import { fakeNeonApi, NEON_FIXTURE_CONNECTION } from "./support/fake-neon.js";
+import {
+	fakeNeonApi,
+	NEON_FIXTURE_CLAIM,
+	NEON_FIXTURE_CONNECTION,
+} from "./support/fake-neon.js";
 import { infisicalClaimStore } from "./support/infisical-claim-store.js";
 
 // Neon Claimable Postgres has no server-side idempotency: a second create is a
@@ -315,6 +322,45 @@ describe("the CD journal provisioner", () => {
 		expect(creates()).toBe(1);
 	});
 
+	it("puts a claim link in the store for a member it created, and only for that one", async () => {
+		const store = memoryStore();
+		const { fetch, creates } = fakeNeonApi();
+		const provisioners = [neonJournalProvisioner(fetch, fixtureClaims)];
+		const claim = (member: string) =>
+			runJournalClaim(
+				["claim", member],
+				{ env: {}, cwd: tmpdir() },
+				{ openStore: async () => store, provisioners },
+			);
+		expect(await claim("journal-1")).toMatchObject({
+			ok: false,
+			code: "HOBO_CD_JOURNAL_NOT_CLAIMABLE",
+		});
+		await prepareJournalFleet({ store, provisioners });
+		const before = creates();
+		const claimed = await claim("journal-1");
+		expect(claimed).toMatchObject({
+			ok: true,
+			code: "HOBO_CD_JOURNAL_CLAIM",
+			data: {
+				linkEntry: "HOBO_CD_POSTGRES_CLAIM_JOURNAL_1",
+				connectionEntry: "HOBO_CD_POSTGRES_URL_JOURNAL_1",
+			},
+		});
+		expect(JSON.stringify(claimed)).not.toContain(NEON_FIXTURE_CLAIM);
+		expect(
+			await store.port.access("HOBO_CD_POSTGRES_CLAIM_JOURNAL_1"),
+		).toMatchObject({ status: "ok", material: NEON_FIXTURE_CLAIM });
+		expect(creates()).toBe(before);
+		const [provisioner] = provisioners;
+		await expect(
+			provisioner?.issueClaimLink?.({
+				idempotencyKey: "hobo-cd-journal:unknown",
+				store,
+			}),
+		).rejects.toThrow("no record of HoBo creating this database");
+	});
+
 	it("tries again after a definite failure, under a new attempt", async () => {
 		const store = memoryStore();
 		let first = true;
@@ -381,7 +427,7 @@ describe("the CD journal provisioner", () => {
 		await first.put({ ...claim, state: "failed" });
 		expect(await second.claim({ ...claim, attemptedAtMs: 2 })).toBe(true);
 		await expect(
-			first.put({ ...claim, state: "created", databaseId: "old-db" }),
+			first.put({ ...claim, state: "created", identity: "old-db" }),
 		).rejects.toThrow(/No matching claim/);
 		await expect(first.claim(claim)).rejects.toThrow(/cannot reuse/);
 		expect(await second.get(claim.key)).toMatchObject({
@@ -397,7 +443,7 @@ describe("the CD journal provisioner", () => {
 			state: "created",
 			ref: "hobo-cd",
 			attemptedAtMs: 1,
-			databaseId: "terminal-db",
+			identity: "terminal-db",
 		};
 		await store.port.put(
 			"HOBO_CD_JOURNAL_CLAIM_JOURNAL_TERMINAL_1",
