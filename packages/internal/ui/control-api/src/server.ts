@@ -227,6 +227,7 @@ export async function createControlApiServer(
 					req.url?.startsWith("/operations?") ||
 					req.url === "/operations/sign-in" ||
 					req.url === "/v1/operations" ||
+					req.url === "/v1/operations/access" ||
 					req.url === "/v1/operations/confirm" ||
 					req.url === "/v1/operations/install" ||
 					req.url === "/v1/operations/report" ||
@@ -788,6 +789,50 @@ function controlApiDocument(
 									"400": { description: "Invalid command" },
 									"403": { description: "Resource access denied" },
 									"409": { description: "Installation not supported" },
+									"503": { description: "Unavailable" },
+								},
+							},
+						},
+						"/v1/operations/access": {
+							post: {
+								summary:
+									"Offer the application's sign-in value to its owner, then show it once",
+								requestBody: {
+									required: true,
+									content: {
+										"application/json": {
+											schema: {
+												oneOf: [
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent"],
+														properties: {
+															intent: { type: "string", enum: ["offer"] },
+														},
+													},
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent", "handoffId"],
+														properties: {
+															intent: { type: "string", enum: ["redeem"] },
+															handoffId: { type: "string" },
+														},
+													},
+												],
+											},
+										},
+									},
+								},
+								responses: {
+									"200": { description: "The offer, or the value once" },
+									"400": { description: "Invalid command" },
+									"403": { description: "Resource access denied" },
+									"409": {
+										description:
+											"Not supported, application closed, or handoff used or expired",
+									},
 									"503": { description: "Unavailable" },
 								},
 							},

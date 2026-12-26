@@ -2,6 +2,13 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { isDeepStrictEqual } from "node:util";
 import { isJsonObject, isJsonString } from "@hobo/core/json";
 import type { ApplicationStackHost } from "@hobo-labs/platform-sdk/operators";
+import {
+	type ApplicationAccess,
+	type ApplicationAccessOffer,
+	type ApplicationAccessReveal,
+	accessCommand,
+	offersAccess,
+} from "./access.js";
 import { type ApplicationObserver, readApplication } from "./application.js";
 import {
 	type ApplicationInstallation,
@@ -27,6 +34,7 @@ type Handler = ((
 	readonly application?: ApplicationObserver;
 	readonly actions?: readonly string[];
 	readonly installer?: ApplicationInstaller;
+	readonly access?: ApplicationAccess;
 };
 export interface OperationsMount {
 	readonly origin?: string;
@@ -39,6 +47,8 @@ function json(
 	status: number,
 	body:
 		| (Awaited<ReturnType<Handler>> & { readonly session?: string })
+		| ApplicationAccessOffer
+		| ApplicationAccessReveal
 		| ApplicationInstallation,
 ) {
 	const encoded = JSON.stringify(body);
@@ -56,6 +66,27 @@ async function installApplication(run: Handler, body: Argument) {
 	return installation
 		? { code: 200, body: installation }
 		: { code: 400, body: { status: "refused", reason: "invalid" } };
+}
+
+async function accessReply(
+	req: IncomingMessage,
+	mount: OperationsMount,
+	run: Handler,
+	body: Argument,
+) {
+	if (!run.access)
+		return { code: 409, body: { status: "refused", reason: "unsupported" } };
+	const command = accessCommand(body);
+	if (!command)
+		return { code: 400, body: { status: "refused", reason: "invalid" } };
+	if (!(await ownsDeployment(run))) return { code: 403, body: denied };
+	const answer = await command(run.access);
+	const current = await mount.resolve(req);
+	if (!current || !(await ownsDeployment(current)))
+		return { code: 403, body: denied };
+	return isJsonString(answer)
+		? { code: 409, body: { status: "refused", reason: answer } }
+		: { code: 200, body: answer };
 }
 
 function opensFromAnotherSite(req: IncomingMessage) {
@@ -217,6 +248,10 @@ export async function operationRoute(
 			const response = await installApplication(run, parsed.body);
 			return json(res, response.code, response.body);
 		}
+		if (req.url === "/v1/operations/access") {
+			const response = await accessReply(req, mount, run, parsed.body);
+			return json(res, response.code, response.body);
+		}
 		if (req.url === "/v1/operations/confirm") {
 			const response = await confirmReply(run, parsed.body);
 			return json(res, response.code, response.body);
@@ -276,11 +311,20 @@ export async function operationRoute(
 				});
 			if (project === 409)
 				return json(res, 409, { status: "refused", reason: "stale" });
-			const owns = run.application?.support
-				? await ownsDeployment(run).catch(() => undefined)
-				: false;
+			const supported = run.application?.support !== undefined;
+			const owns =
+				supported || run.access
+					? await ownsDeployment(run).catch(() => undefined)
+					: false;
 			if (owns !== undefined)
-				res.setHeader("x-hobo-support-report", owns ? "available" : "denied");
+				res.setHeader(
+					"x-hobo-support-report",
+					owns && supported ? "available" : "denied",
+				);
+			const access =
+				owns === true &&
+				run.access !== undefined &&
+				(await offersAccess(run.access));
 			if (run.stack) res.setHeader("x-hobo-application-stack", "available");
 			res.writeHead(200, {
 				"content-type": "text/html; charset=utf-8",
@@ -293,7 +337,7 @@ export async function operationRoute(
 					? ""
 					: "<h2>Project activity unavailable</h2><p>Check project access and refresh the Yard inventory for this revision.</p>");
 			return res.end(
-				`<section data-observation="${html(JSON.stringify({ ...result, application, installation, actions: run.actions, confirmable: run.application?.confirm !== undefined, alerting: run.application?.history !== undefined }))}">${activity}</section>`,
+				`<section data-observation="${html(JSON.stringify({ ...result, application, installation, access, actions: run.actions, confirmable: run.application?.confirm !== undefined, alerting: run.application?.history !== undefined }))}">${activity}</section>`,
 			);
 		}
 		return json(res, status, result);
