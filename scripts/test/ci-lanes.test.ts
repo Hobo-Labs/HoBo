@@ -738,7 +738,11 @@ describe("ci-lanes environment", () => {
 			makePlan("f".repeat(40)).planned.map((id) => id.split(":")[0]),
 		);
 		assert.equal(fallback.has("scripts-tests"), false);
-		for (const id of ["workspace-tests", "release-integration"])
+		for (const id of [
+			"workspace-tests",
+			"release-integration",
+			"typecheck-dependents",
+		])
 			assert.ok(fallback.has(id), id);
 	});
 

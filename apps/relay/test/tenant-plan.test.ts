@@ -1,0 +1,438 @@
+import { randomBytes } from "node:crypto";
+import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
+import {
+	AccountSchema,
+	ConfigurationSchema,
+	ConnectionSchema,
+	type Job,
+	JobSchema,
+	OfferSchema,
+} from "@hobo/ci-core";
+import {
+	CI_PLAN_PAUSE_MS,
+	createCiPlanEndpoint,
+} from "@hobo/ci-core/plan-endpoint";
+import type { UsageEvent } from "@hobo/core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	forwardQueueHandoff,
+	redeliverRefusedWakeup,
+} from "../src/queue-forwarding.js";
+import {
+	parseRelayQueueMessage,
+	RELAY_QUEUE_TOPICS,
+} from "../src/relay-queue.js";
+import { keepPlanUsage } from "../src/tenant-plan.js";
+import {
+	ORIGIN,
+	openStatelessRelay,
+	relayEntries,
+	type StatelessHarness,
+} from "./stateless-harness.js";
+
+const JOB = 4001;
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const PLAN_ORIGIN = "https://plan.example.test";
+
+beforeEach(() => {
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
+	return () => vi.restoreAllMocks();
+});
+
+function planHost() {
+	const token = randomBytes(32).toString("base64url");
+	const held = new Set<string>();
+	const usage = new Map<string, UsageEvent>();
+	const calls: string[] = [];
+	const down = { all: false, tenant: "", replies: false, rejects: false };
+	const endpoint = createCiPlanEndpoint({
+		token,
+		onFailure: () => undefined,
+		plan: {
+			admission: {
+				async admit({ tenantId, admissionKey }) {
+					if (down.tenant === tenantId) throw new Error("billing unavailable");
+					if (usage.has(admissionKey))
+						throw Object.assign(new Error("already metered"), {
+							code: "admission-released",
+						});
+					const admission = held.has(admissionKey) ? "existing" : "created";
+					held.add(admissionKey);
+					return {
+						verdict: "allow",
+						planId: "fixture",
+						planRevision: 1,
+						admission,
+					};
+				},
+				release: async ({ admissionKey }) => held.delete(admissionKey),
+			},
+			metering: {
+				sinkId: "memory",
+				emit(event) {
+					if (usage.has(event.usageKey))
+						throw Object.assign(new Error("already metered"), {
+							code: "usage-conflict",
+						});
+					usage.set(event.usageKey, event);
+				},
+			},
+		},
+	});
+	return {
+		held,
+		usage,
+		calls,
+		down,
+		settings: { HOBO_CI_PLAN_ORIGIN: PLAN_ORIGIN, HOBO_CI_PLAN_TOKEN: token },
+		async answer(request: Request): Promise<Response | undefined> {
+			const url = new URL(request.url);
+			if (url.origin !== PLAN_ORIGIN) return undefined;
+			calls.push(url.pathname);
+			if (down.all) throw new Error("connection refused");
+			if (down.rejects) return new Response(null, { status: 400 });
+			const { status, body } = await endpoint({
+				method: request.method,
+				path: url.pathname,
+				authorization: request.headers.get("authorization") ?? undefined,
+				body: await request.text(),
+			});
+			if (down.replies) throw new Error("connection reset");
+			return new Response(body ?? null, { status });
+		},
+	};
+}
+
+type Host = ReturnType<typeof planHost>;
+
+const open = (
+	host: Host,
+	options: Parameters<typeof openStatelessRelay>[0] = {},
+) =>
+	openStatelessRelay({
+		...options,
+		githubFor: host.answer,
+		settings: { ...host.settings, ...options.settings },
+	});
+
+const usageMessages = (h: StatelessHarness) =>
+	h.queued.filter((entry) => entry.topic === RELAY_QUEUE_TOPICS.usage);
+
+async function deliverUsage(h: StatelessHarness) {
+	for (const entry of usageMessages(h)) {
+		const now = h.clock.nowMs();
+		if (entry.expiresMs <= now) {
+			h.queued.splice(h.queued.indexOf(entry), 1);
+			continue;
+		}
+		if (entry.dueMs > now) continue;
+		entry.deliveries += 1;
+		const message = parseRelayQueueMessage(entry.payload);
+		if (message.kind !== "plan-usage") throw new Error("not plan usage");
+		try {
+			await keepPlanUsage({
+				usage: message.usage,
+				createdAt: new Date(entry.createdMs),
+				nowMs: now,
+				send: h.send,
+				deliver: () =>
+					forwardQueueHandoff({
+						origin: ORIGIN,
+						secret: h.entries.CRON_SECRET,
+						body: entry.payload,
+						fetch: (input, init) => h.relay.handle(new Request(input, init)),
+					}),
+			});
+			h.queued.splice(h.queued.indexOf(entry), 1);
+		} catch (error) {
+			const directive = await redeliverRefusedWakeup(error, {
+				messageId: String(entry.seq),
+				deliveryCount: entry.deliveries,
+				createdAt: new Date(entry.createdMs),
+				expiresAt: new Date(entry.expiresMs),
+				topicName: entry.topic,
+				consumerGroup: "plan-usage",
+				region: "iad1",
+			});
+			if (!directive || !("afterSeconds" in directive)) throw error;
+			entry.dueMs = now + directive.afterSeconds * 1000;
+		}
+	}
+}
+
+async function startJob(h: StatelessHarness) {
+	await h.relay.run({
+		kind: "repair",
+		source: "static",
+		platformSchedule: false,
+	});
+	h.jobs.set(JOB, {
+		id: JOB,
+		status: "queued",
+		runnerName: null,
+		runnerId: null,
+	});
+	await h.webhook("queued", JOB);
+	await h.drain(RELAY_QUEUE_TOPICS.intake);
+	const [lease] = await h.relay.store.accountLeases("hobo-labs");
+	if (!lease) throw new Error("no lease");
+	return lease;
+}
+
+async function endJob(h: StatelessHarness, lease: { id: string }) {
+	const github = h.github.job(JOB);
+	github.status = "in_progress";
+	github.runnerName = `hobo-${lease.id}`;
+	github.runnerId = 31;
+	await h.webhook("in_progress", JOB);
+	await h.drain(RELAY_QUEUE_TOPICS.intake);
+	github.status = "completed";
+	const vm = h.vms.get(`hobo-${lease.id}`);
+	if (!vm) throw new Error("no guest vm");
+	vm.exitCode = 0;
+	await h.webhook("completed", JOB);
+	h.clock.advance(3 * MINUTE);
+	await h.drain(RELAY_QUEUE_TOPICS.intake);
+	await h.drain(RELAY_QUEUE_TOPICS.steps);
+	expect((await h.relay.store.get(lease.id))?.state).toBe("completed");
+}
+
+const billed = (host: Host, leaseId: string) => {
+	expect([...host.usage.keys()]).toEqual([
+		`ci:${leaseId}`,
+		`ci:${leaseId}:egress`,
+	]);
+	expect(host.usage.get(`ci:${leaseId}`)).toMatchObject({
+		tenantId: "hobo-labs",
+		eventType: "run.compute",
+		quantity: 60,
+	});
+	expect(host.held.size).toBe(0);
+};
+
+function twoAccounts(): string {
+	const config = fromJsonString(
+		ConfigurationSchema,
+		relayEntries(Date.now(), "x").HOBO_CI_CONFIG_JSON,
+	);
+	const [account] = config.accounts;
+	const [connection] = config.connections;
+	if (!account || !connection) throw new Error("fixture account");
+	config.accounts.push(
+		create(AccountSchema, {
+			...account,
+			id: "other-co",
+			offers: account.offers.map((offer) =>
+				create(OfferSchema, { ...offer, providerAccountId: "team_other" }),
+			),
+		}),
+	);
+	config.connections.push(
+		create(ConnectionSchema, {
+			...connection,
+			accountId: "other-co",
+			repository: "Other/Repo",
+			repositoryId: 202,
+			installationId: 20,
+		}),
+	);
+	return toJsonString(ConfigurationSchema, config);
+}
+
+const demand = (id: number, other = false): Job =>
+	create(JobSchema, {
+		id,
+		runId: 900,
+		runAttempt: 1,
+		repositoryId: other ? 202 : 101,
+		installationId: other ? 20 : 10,
+		repository: other ? "Other/Repo" : "Org/Repo",
+		labels: ["hobo"],
+		action: "queued",
+		isolatedRequired: true,
+	});
+
+describe("the relay's plan host", () => {
+	it("keeps one account's job queued while its plan cannot answer, and starts another account's", async () => {
+		const host = planHost();
+		const h = await open(host, {
+			settings: { HOBO_CI_CONFIG_JSON: twoAccounts() },
+		});
+		const { store } = h.relay;
+		for (const id of ["hobo-labs", "other-co"])
+			await store.markHoldsKnown(id, h.clock.now());
+		const accounts = (await store.configuration())?.configuration?.accounts;
+		const [first, second] = accounts ?? [];
+		if (!first || !second) throw new Error("fixture accounts");
+		host.down.tenant = "hobo-labs";
+		await store.queue(demand(1), h.clock.now());
+		await store.queue(demand(2, true), h.clock.now());
+		const reserve = () => store.reserve(first, demand(1), h.clock.now());
+		expect(await reserve()).toBeUndefined();
+		expect(
+			await store.reserve(second, demand(2, true), h.clock.now()),
+		).toMatchObject({ state: "reserved" });
+		expect((await store.pendingJobs()).map(({ id }) => id)).toEqual([1]);
+		expect(h.lines).toContainEqual({
+			event: "hobo_ci_relay_plan_unavailable",
+			accountId: "hobo-labs",
+		});
+
+		const asked = host.calls.length;
+		host.down.tenant = "";
+		expect(await reserve()).toBeUndefined();
+		expect(host.calls).toHaveLength(asked);
+		h.clock.advance(CI_PLAN_PAUSE_MS);
+		expect(await reserve()).toMatchObject({ state: "reserved" });
+	});
+
+	it("settles a job that ends in an outage, and bills it once when the host is back", async () => {
+		const host = planHost();
+		const h = await open(host);
+		const lease = await startJob(h);
+		host.down.all = true;
+		await endJob(h, lease);
+		expect(await h.relay.store.activeLeases()).toEqual([]);
+		expect(usageMessages(h)).toHaveLength(1);
+
+		await deliverUsage(h);
+		const [waiting] = usageMessages(h);
+		expect(waiting?.dueMs).toBeGreaterThanOrEqual(
+			h.clock.nowMs() + CI_PLAN_PAUSE_MS,
+		);
+		expect(console.error).toHaveBeenCalledWith(
+			expect.stringContaining("hobo_ci_plan_usage_undelivered"),
+		);
+		h.wipeCache();
+		host.down.all = false;
+		h.clock.advance(2 * DAY);
+		await deliverUsage(h);
+		billed(host, lease.id);
+		expect(usageMessages(h)).toEqual([]);
+	});
+
+	it("loses no usage in an outage longer than the queue keeps a message", async () => {
+		const host = planHost();
+		const h = await open(host);
+		const lease = await startJob(h);
+		host.down.all = true;
+		await endJob(h, lease);
+		for (let elapsed = 0; elapsed < 15 * DAY; elapsed += 30 * MINUTE) {
+			await deliverUsage(h);
+			expect(usageMessages(h)).toHaveLength(1);
+			h.clock.advance(30 * MINUTE);
+		}
+		expect(usageMessages(h).map(({ key }) => key)).toEqual([
+			`ci:${lease.id}:2`,
+		]);
+		host.down.all = false;
+		await deliverUsage(h);
+		billed(host, lease.id);
+		expect(usageMessages(h)).toEqual([]);
+	});
+
+	it("bills once when the host's reply is lost", async () => {
+		const host = planHost();
+		const h = await open(host);
+		const lease = await startJob(h);
+		await endJob(h, lease);
+		host.down.replies = true;
+		await deliverUsage(h);
+		billed(host, lease.id);
+		expect(usageMessages(h)).toHaveLength(1);
+		host.down.replies = false;
+		h.clock.advance(CI_PLAN_PAUSE_MS);
+		await deliverUsage(h);
+		billed(host, lease.id);
+		expect(usageMessages(h)).toEqual([]);
+	});
+
+	it("keeps an account's pause when the relay is composed again", async () => {
+		const host = planHost();
+		const settings = { HOBO_CI_CONFIG_JSON: twoAccounts() };
+		const reserve = async () => {
+			const h = await open(host, { settings });
+			const { store } = h.relay;
+			await store.markHoldsKnown("hobo-labs", h.clock.now());
+			const state = await store.configuration();
+			const [account] = state?.configuration?.accounts ?? [];
+			if (!account) throw new Error("fixture account");
+			await store.queue(demand(1), h.clock.now());
+			return store.reserve(account, demand(1), h.clock.now());
+		};
+		host.down.tenant = "hobo-labs";
+		expect(await reserve()).toBeUndefined();
+		const asked = host.calls.length;
+		expect(asked).toBeGreaterThan(0);
+		host.down.tenant = "";
+		expect(await reserve()).toBeUndefined();
+		expect(host.calls).toHaveLength(asked);
+	});
+
+	it("keeps usage the host rejects, names it, and asks again hourly", async () => {
+		const host = planHost();
+		const h = await open(host);
+		const lease = await startJob(h);
+		await endJob(h, lease);
+		host.down.rejects = true;
+		for (let hour = 0; hour < 8 * 24; hour += 1) {
+			await deliverUsage(h);
+			const [waiting] = usageMessages(h);
+			if (!waiting) throw new Error("usage dropped");
+			if (waiting.deliveries > 0)
+				expect(waiting.dueMs).toBe(h.clock.nowMs() + 60 * MINUTE);
+			h.clock.advance(60 * MINUTE);
+		}
+		expect(console.error).toHaveBeenCalledWith(
+			expect.stringContaining("hobo_ci_plan_usage_rejected"),
+		);
+		expect(console.error).not.toHaveBeenCalledWith(
+			expect.stringContaining("hobo_ci_plan_usage_undelivered"),
+		);
+		host.down.rejects = false;
+		await deliverUsage(h);
+		billed(host, lease.id);
+		expect(usageMessages(h)).toEqual([]);
+	});
+
+	it("queues the usage once when the queue refused it at first", async () => {
+		const host = planHost();
+		const refusing = { active: true };
+		const h = await open(host, {
+			failSend: (topic) =>
+				refusing.active && topic === RELAY_QUEUE_TOPICS.usage,
+		});
+		const lease = await startJob(h);
+		await endJob(h, lease);
+		expect(usageMessages(h)).toEqual([]);
+		expect(h.lines).toContainEqual({
+			event: "hobo_ci_relay_metering_failed",
+			accountId: "hobo-labs",
+		});
+		refusing.active = false;
+		h.clock.advance(CI_PLAN_PAUSE_MS);
+		await h.relay.store.activeLeases();
+		await h.relay.store.activeLeases();
+		expect(usageMessages(h)).toHaveLength(1);
+		await deliverUsage(h);
+		billed(host, lease.id);
+	});
+
+	it("asks nobody without a plan host, and keeps usage already queued", async () => {
+		const host = planHost();
+		const planned = await open(host);
+		await endJob(planned, await startJob(planned));
+		const [message] = usageMessages(planned);
+		if (!message) throw new Error("no usage");
+
+		const h = await openStatelessRelay({ githubFor: host.answer });
+		const asked = host.calls.length;
+		await endJob(h, await startJob(h));
+		expect(usageMessages(h)).toEqual([]);
+		h.queued.push(message);
+		await deliverUsage(h);
+		expect(usageMessages(h)).toHaveLength(1);
+		expect(host.calls).toHaveLength(asked);
+	});
+});

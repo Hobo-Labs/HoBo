@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport } from "@hobo/core";
+import { relayConfigurationGaps } from "@hobo/relay/preflight";
 import { repoPath, repoRoot } from "@hobo/repo-root";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { pactBackedTransport } from "@hobo/testing-core";
@@ -38,7 +39,10 @@ import {
 	type JsonValue,
 	parseJsonObject,
 } from "../src/json.js";
-import type { OwnerStoreEntries } from "../src/owner-store-session.js";
+import {
+	OwnerCredentialUnavailable,
+	type OwnerStoreEntries,
+} from "../src/owner-store-session.js";
 import type { VercelBuildRunner } from "../src/vercel-prebuilt.js";
 import { relayEntries } from "./support/bitwarden-runtime.js";
 import {
@@ -165,6 +169,7 @@ async function deploy(
 		readonly env: NodeJS.ProcessEnv;
 		readonly hoboHome: string;
 		readonly head?: string;
+		readonly resolveToken?: () => Promise<string>;
 		readonly probe?: HttpTransport;
 		readonly sleep?: (ms: number) => Promise<void>;
 		readonly now?: () => number;
@@ -183,7 +188,11 @@ async function deploy(
 					async resolve(ref) {
 						if (ref !== RELAY_DEPLOY_TOKEN_REF)
 							throw new Error(`unexpected credential ${ref}`);
-						return { token: TOKEN };
+						return {
+							token: options.resolveToken
+								? await options.resolveToken()
+								: TOKEN,
+						};
 					},
 				}),
 				ownerEntries: () => ({
@@ -393,6 +402,56 @@ describe("hobo ci deploy: stage on the preview node", () => {
 		expect(vercel.state.sent).toEqual([]);
 		expect(build.runs).toEqual([]);
 	});
+	it.each([
+		["revoked", "HOBO_CI_SECRET_STORE_SESSION_REQUIRED"],
+		["rotated", "HOBO_CI_DEPLOY_AUTH_REQUIRED"],
+		["missing", "HOBO_CI_RELAY_CONFIG_INCOMPLETE"],
+		["invalid", "HOBO_CI_RELAY_CONFIG_INCOMPLETE"],
+		["unavailable", "HOBO_CI_RELAY_CONFIG_UNVERIFIED"],
+	])(
+		"refuses upload when the owner's store changes during build (%s)",
+		async (mode, code) => {
+			const vercel = prebuiltVercel();
+			const build = fakeVercelBuild(vercel, BUNDLE);
+			let built = false;
+			const rotated = "replacement-test-credential";
+			const ran = await deploy([...PINNED, "--wait"], {
+				fetch: vercel.fetch,
+				build: async (args, options) => {
+					const result = await build.run(args, options);
+					if (args[0] === "build") built = true;
+					return result;
+				},
+				env: ENV,
+				hoboHome: freshHome(),
+				...steppingClock(),
+				resolveToken: async () => {
+					if (built && mode === "revoked")
+						throw new OwnerCredentialUnavailable(
+							RELAY_DEPLOY_TOKEN_REF,
+							"no-session",
+						);
+					return built && mode === "rotated" ? rotated : TOKEN;
+				},
+				inspectRelay: async () => {
+					if (built && mode === "unavailable") throw Error(rotated);
+					return {
+						missing:
+							built && mode === "missing"
+								? ["HOBO_CI_GITHUB_APP_CLIENT_ID"]
+								: [],
+						invalid: built && mode === "invalid" ? ["HOBO_CI_CONFIG_JSON"] : [],
+					};
+				},
+			});
+			expect(ran.envelope).toMatchObject({ ok: false, code });
+			expect(JSON.stringify(ran.envelope)).not.toContain(rotated);
+			expect(JSON.stringify(ran.envelope)).not.toContain(TOKEN);
+			expect(build.runs.map((r) => r.args[0])).toEqual(["pull", "build"]);
+			expect(vercel.state.deployments).toEqual([]);
+			expect(existsSync(BUNDLE)).toBe(false);
+		},
+	);
 	it("builds the checkout once, stages a production build that serves no domain, and qualifies it by its record", async () => {
 		const vercel = prebuiltVercel();
 		const { ran, build } = await stage(freshHome(), vercel);
@@ -490,6 +549,49 @@ describe("hobo ci deploy: stage on the preview node", () => {
 });
 
 describe("hobo ci deploy: promote the staged build to production", () => {
+	it("rejects a production request without verification before contacting Vercel", async () => {
+		const vercel = prebuiltVercel();
+		const ran = await deploy([...PINNED, "--target", "production"], {
+			fetch: vercel.fetch,
+			build: fakeVercelBuild(vercel, BUNDLE).run,
+			env: PRODUCTION_ENV,
+			hoboHome: freshHome(),
+		});
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CLI_USAGE",
+			message: expect.stringContaining("--wait"),
+		});
+		expect(vercel.state.sent).toEqual([]);
+	});
+	it("keeps the live deployment when the store loses a required value after finding the staged build", async () => {
+		const home = freshHome();
+		const clock = steppingClock();
+		const vercel = prebuiltVercel();
+		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
+		const sent = vercel.state.sent.length;
+		const ran = await deploy([...PINNED, "--target", "production", "--wait"], {
+			fetch: vercel.fetch,
+			build: fakeVercelBuild(vercel, BUNDLE).run,
+			env: PRODUCTION_ENV,
+			hoboHome: home,
+			...clock,
+			inspectRelay: async () => ({
+				missing:
+					vercel.state.sent.length > sent ? ["HOBO_CI_WEBHOOK_SECRET"] : [],
+				invalid: [],
+			}),
+		});
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_RELAY_CONFIG_INCOMPLETE",
+		});
+		expect(vercel.state.sent.length).toBeGreaterThan(sent);
+		expect(vercel.state.sent.some((path) => path.includes("/promote/"))).toBe(
+			false,
+		);
+		expect(vercel.state.production).toBe("dpl_live");
+	});
 	it("points production at the exact build staging verified, building nothing again", async () => {
 		const home = freshHome();
 		const clock = steppingClock();
@@ -861,6 +963,42 @@ describe("hobo ci deploy: staged production recovery", () => {
 		expect(new Set(relay.probed)).toEqual(new Set([`${STAGED_URL}/healthz`]));
 	});
 
+	it("refuses a recovery promotion when the owner session ends during the staged probe", async () => {
+		const home = freshHome();
+		const clock = steppingClock();
+		const vercel = prebuiltVercel();
+		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
+		let revoked = false;
+		const ran = await deploy([...PINNED, "--target", "production", "--wait"], {
+			fetch: vercel.fetch,
+			build: fakeVercelBuild(vercel, BUNDLE).run,
+			env: STAGED_ENV,
+			hoboHome: home,
+			credentialFetch,
+			...clock,
+			probe: async (request) => {
+				revoked = true;
+				return relayAt(SHA).http(request);
+			},
+			resolveToken: async () => {
+				if (revoked)
+					throw new OwnerCredentialUnavailable(
+						RELAY_DEPLOY_TOKEN_REF,
+						"no-session",
+					);
+				return TOKEN;
+			},
+		});
+		expect(revoked).toBe(true);
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_SECRET_STORE_SESSION_REQUIRED",
+		});
+		expect(vercel.state.sent.some((path) => path.includes("/promote/"))).toBe(
+			false,
+		);
+		expect(vercel.state.production).toBe("dpl_live");
+	});
 	it("does not point production at the staged build until the finalizer promotes", async () => {
 		const home = freshHome();
 		const clock = steppingClock();
@@ -1113,6 +1251,32 @@ describe("Bitwarden workload delivery", () => {
 		};
 		return { options, vercel, build, grants };
 	}
+	it("blocks every combination of absent, empty or blank required relay entries", () => {
+		const config = relayEntries();
+		const origin = config.HOBO_CI_PUBLIC_URL;
+		expect(relayConfigurationGaps(config, origin)).toEqual({
+			missing: [],
+			invalid: [],
+		});
+		const required = relayConfigurationGaps({}, origin).missing;
+		expect(required).toHaveLength(10);
+		const invalidInputs = [undefined, "", "   "];
+		for (let mask = 1; mask < 2 ** required.length; mask++) {
+			for (const replacement of invalidInputs) {
+				const candidate = new Map(Object.entries(config));
+				for (const [index, name] of required.entries()) {
+					if ((mask & (1 << index)) === 0) continue;
+					if (replacement === undefined) candidate.delete(name);
+					else candidate.set(name, replacement);
+				}
+				const gaps = relayConfigurationGaps(
+					Object.fromEntries(candidate),
+					origin,
+				);
+				expect(gaps.missing.length + gaps.invalid.length).toBeGreaterThan(0);
+			}
+		}
+	}, 30000);
 	it("requires a projection host and complete configuration before declaring can-deploy", async () => {
 		const { options, grants } = fixture();
 		const entries = { ...options.entries };
@@ -1128,7 +1292,11 @@ describe("Bitwarden workload delivery", () => {
 		).toMatchObject({ code: "HOBO_CI_RELAY_CONFIG_INCOMPLETE" });
 
 		expect(
-			await checkRelayDeployment(relayFixtureDir, () => options.entries),
+			await checkRelayDeployment(
+				relayFixtureDir,
+				() => options.entries,
+				() => ({ resolve: async () => ({ token: TOKEN }) }),
+			),
 		).toBeUndefined();
 		expect(grants).toEqual([]);
 	});
@@ -1144,6 +1312,27 @@ describe("Bitwarden workload delivery", () => {
 		});
 		expect(ran.exitCode).not.toBe(0);
 		expect(grants).toEqual([]);
+	});
+	it("revokes a Bitwarden grant when configuration changes during workload authorization", async () => {
+		const { options, vercel, grants } = fixture();
+		expect((await deploy([...PINNED, "--wait"], options)).exitCode).toBe(0);
+		const ran = await deploy([...PINNED, "--target", "production", "--wait"], {
+			...options,
+			entries: {
+				...options.entries,
+				readBitwardenRelay: async () =>
+					grants.includes("authorize") ? {} : relayEntries(),
+			},
+		});
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_RELAY_CONFIG_INCOMPLETE",
+		});
+		expect(grants).toEqual(["stage", "authorize", "revoke"]);
+		expect(vercel.state.sent.some((path) => path.includes("/promote/"))).toBe(
+			false,
+		);
+		expect(vercel.state.production).toBe("dpl_live");
 	});
 	it.each(["valid", "replaced", "unhealthy", "stale", "not-ready"])(
 		"stages coordinates and authorizes the exact production workload (%s)",

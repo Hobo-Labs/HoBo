@@ -8,6 +8,7 @@ export type WebLink = string
 export type RecipeId = string
 export type MinimumResources = (UntestedResources | TestedResources)
 export type Health = (Probed | Unprobed)
+export type SourcePath = string
 
 export interface CueDefinitions {
 AppId?: AppId
@@ -29,6 +30,7 @@ Unprobed?: Unprobed
 Health?: Health
 CredentialReference?: CredentialReference
 SupportDocument?: SupportDocument
+SourcePath?: SourcePath
 Link?: Link
 Upstream?: Upstream
 ListingTarget?: ListingTarget
@@ -115,6 +117,10 @@ evidence: {
 id: AppId
 name: Title
 offer: Line
+/**
+ * @minItems 1
+ */
+source?: [SourcePath, ...(SourcePath)[]]
 }
 export interface AppListing {
 credentials: CredentialReference[]

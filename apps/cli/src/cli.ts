@@ -18,6 +18,7 @@ import { createHostingerProvider } from "@hobo/cloud-hostinger";
 import { createLakebedProvider } from "@hobo/cloud-lakebed";
 import {
 	type CommandModule,
+	compileProjectManifest,
 	createBuildCommand,
 	createCollectCommand,
 	createDevCommand,
@@ -31,6 +32,7 @@ import {
 	type YardRuntime,
 } from "@hobo/commands";
 import type { SharedHostingBudgetAuthority } from "@hobo/control-plane";
+import { UNKNOWN_EXECUTION } from "@hobo/core/execution-evidence-schemas";
 import { createBlacksmithCatalogEntry } from "@hobo/runners-blacksmith";
 import { createDepotCatalogEntry } from "@hobo/runners-depot";
 import { createGithubRunnerCatalogEntry } from "@hobo/runners-github";
@@ -71,14 +73,11 @@ import {
 	deploymentRecordSources,
 	openDeploymentRecords,
 } from "./deployment-records-adapter.js";
-import {
-	composedExecution,
-	createLabelledPlanCommand,
-	LIVE_EXECUTION,
-} from "./execution.js";
+import { composedExecution, LIVE_EXECUTION } from "./execution.js";
 import { familyProjectResolver } from "./family-projects.js";
 import type { createProductionHostingExecution } from "./hosting-execution.js";
 import { lazyCommand } from "./lazy-command.js";
+import { previewLocalUp, upRunsHere } from "./local-definition.js";
 import { createLocalDeploymentDownCommand } from "./local-deployment.js";
 import { createLocalProvider } from "./local-provider.js";
 import type { OperationsSession } from "./operations.js";
@@ -369,7 +368,15 @@ export function createComposedHoboCli(
 	// `plan` (and every `--what-if`) never opens a page, but a rejection for a
 	// missing provider says which `hobo add` would satisfy each resource.
 	const plan = createProviderCeremonyUp(
-		createLabelledPlanCommand(runtime, execution),
+		createPlanCommand({
+			runtime,
+			...(deployRuntime
+				? { execution }
+				: {
+						execution: UNKNOWN_EXECUTION,
+						previewLocalUp: (input) => previewLocalUp(deploy, input),
+					}),
+		}),
 		{
 			add,
 			candidates: installableProvidersFor,
@@ -789,8 +796,10 @@ export function createComposedHoboCli(
 						const { checkRelayDeployment } = await import(
 							"./ci-relay-preflight.js"
 						);
-						return checkRelayDeployment(cwd, () =>
-							ownerSession?.entries(cwd, "ci"),
+						return checkRelayDeployment(
+							cwd,
+							() => ownerSession?.entries(cwd, "ci"),
+							() => ownerSession?.credentials(cwd, "ci"),
 						);
 					},
 				});
@@ -912,6 +921,8 @@ export function createComposedHoboCli(
 				const { createOfferCommand } = await import("./offer-command.js");
 				return createOfferCommand({
 					runtime,
+					...(!deployRuntime &&
+						upRunsHere() && { loadManifest: compileProjectManifest }),
 					ownerAbsent: options.ownerAbsent === true,
 				});
 			}),
