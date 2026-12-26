@@ -83,13 +83,17 @@ function resolverFor(
 	return resolver;
 }
 
-function request(input: {
+const OWNER = `sha256:${"b".repeat(64)}`;
+
+interface RequestInput {
 	readonly productId: string;
 	readonly logicalId?: string;
 	readonly physicalId?: string;
 	readonly desired?: Rec;
 	readonly credentialRef?: string;
-}): ResolveRequest {
+}
+
+function observation(input: RequestInput): ResolveRequest {
 	return parseResolveRequest({
 		ref: {
 			slot: "bucket",
@@ -102,6 +106,10 @@ function request(input: {
 		desired: input.desired ?? {},
 		credentialRef: input.credentialRef ?? CREDENTIAL_REF,
 	});
+}
+
+function request(input: RequestInput): ResolveRequest {
+	return parseResolveRequest({ ...observation(input), owner: OWNER });
 }
 
 const replay = trackHetznerWorlds();
@@ -774,7 +782,7 @@ describe("reading the body", () => {
 		// Hetzner sends numbers today; a provider that switched to strings should
 		// not break every resolver in this package.
 		const outcome = await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
-			request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
+			observation({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
 			withBody(servers("server thing is running in fsn1"), SERVER_LIST, {
 				servers: [{ id: "srv-1", name: "thing" }],
 			}),
@@ -1010,7 +1018,7 @@ describe("outputs from a sparse record", () => {
 		// looks like. Publishing `ipv4: undefined` would make a binding think it
 		// has an address.
 		const outcome = await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
-			request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
+			observation({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
 			withBody(servers("server thing is running in fsn1"), SERVER_LIST, {
 				servers: [{ id: 12, name: "thing" }],
 			}),
@@ -1038,7 +1046,7 @@ describe("outputs from a sparse record", () => {
 
 	it("omits load balancer fields Hetzner did not send", async () => {
 		const outcome = await resolverFor(HETZNER_LOAD_BALANCER_PRODUCT_ID).read(
-			request({ productId: HETZNER_LOAD_BALANCER_PRODUCT_ID }),
+			observation({ productId: HETZNER_LOAD_BALANCER_PRODUCT_ID }),
 			withBody(
 				api({ [LB_LIST]: "load balancer thing uses round robin" }),
 				LB_LIST,
@@ -1054,7 +1062,7 @@ describe("outputs from a sparse record", () => {
 
 	it("omits volume fields Hetzner did not send", async () => {
 		const outcome = await resolverFor(HETZNER_VOLUME_PRODUCT_ID).read(
-			request({ productId: HETZNER_VOLUME_PRODUCT_ID }),
+			observation({ productId: HETZNER_VOLUME_PRODUCT_ID }),
 			withBody(
 				api({ [VOLUME_LIST]: "volume thing holds 10 GB in fsn1" }),
 				VOLUME_LIST,
@@ -1087,7 +1095,7 @@ describe("outputs from a sparse record", () => {
 		// `status`; a binding reads them unconditionally, so an absent key would
 		// be a schema change rather than a missing value.
 		const outcome = await resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID).read(
-			request({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
+			observation({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
 			withBody(
 				api({ [BOX_LIST]: "storage box thing is active as bx11" }),
 				BOX_LIST,
@@ -1119,7 +1127,7 @@ describe("outputs from a sparse record", () => {
 		// string for these references; a resolver that handled only one would
 		// report the type as absent for half the responses.
 		const outcome = await resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID).read(
-			request({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
+			observation({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
 			withBody(
 				api({ [BOX_LIST]: "storage box thing is active as bx11" }),
 				BOX_LIST,
@@ -1133,7 +1141,7 @@ describe("outputs from a sparse record", () => {
 
 	it("ignores a type reference that is neither a string nor an object", async () => {
 		const outcome = await resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID).read(
-			request({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
+			observation({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
 			withBody(
 				api({ [BOX_LIST]: "storage box thing is active as bx11" }),
 				BOX_LIST,
@@ -1631,9 +1639,9 @@ describe("object storage", () => {
 		).toBe("RESOLVER_PROVIDER_REJECTED");
 	});
 
-	it("adopts an existing bucket", async () => {
+	it("shows an existing bucket to an observer", async () => {
 		const outcome = await resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).read(
-			request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
+			observation({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
 			bucket({ [BUCKET_HEAD]: "bucket thing exists" }),
 		);
 		expect(outcome?.action).toBe("adopt");
@@ -1641,7 +1649,7 @@ describe("object storage", () => {
 
 	it("derives the bucket endpoints from the name and location", async () => {
 		const outcome = await resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).read(
-			request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
+			observation({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
 			bucket({ [BUCKET_HEAD]: "bucket thing exists" }),
 		);
 		expect(outcome?.outputs).toMatchObject({
@@ -1680,22 +1688,18 @@ describe("object storage", () => {
 		).toContain("somebody else's bucket");
 	});
 
-	it("adopts a bucket a concurrent reconcile created after the existence check", async () => {
-		const outcome = await resolverFor(
-			HETZNER_OBJECT_STORAGE_PRODUCT_ID,
-		).reconcile(
-			request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-			bucket({
-				[BUCKET_HEAD]: "bucket thing is absent",
-				[BUCKET_PUT]: "bucket thing already belongs to this account",
-			}),
-		);
-		expect(outcome.action).toBe("adopt");
-		expect(outcome.outputs).toMatchObject({
-			bucketName: "thing",
-			endpoint: "https://thing.fsn1.your-objectstorage.com",
-		});
-		expect(outcome.diagnostics.join(" ")).toContain("BucketAlreadyOwnedByYou");
+	it("refuses a bucket this account made between the existence check and the create", async () => {
+		expect(
+			await codeOf(() =>
+				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).reconcile(
+					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
+					bucket({
+						[BUCKET_HEAD]: "bucket thing is absent",
+						[BUCKET_PUT]: "bucket thing already belongs to this account",
+					}),
+				),
+			),
+		).toBe("RESOLVER_OWNERSHIP_UNPROVEN");
 	});
 
 	it("refuses a create conflict whose S3 code claims no owner", async () => {
@@ -1774,8 +1778,15 @@ describe("object storage", () => {
 	it("treats a 404 on delete as already gone", async () => {
 		await expect(
 			resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).delete(
-				request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-				bucket({ [BUCKET_DELETE]: "bucket thing is already deleted" }),
+				request({
+					productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID,
+					desired,
+					physicalId: "fsn1/thing",
+				}),
+				bucket({
+					[BUCKET_HEAD]: "bucket thing exists",
+					[BUCKET_DELETE]: "bucket thing is already deleted",
+				}),
 			),
 		).resolves.toBeUndefined();
 	});
@@ -1786,8 +1797,14 @@ describe("object storage", () => {
 		expect(
 			await messageOf(() =>
 				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).delete(
-					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
+					request({
+						productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID,
+						desired,
+						physicalId: "fsn1/thing",
+					}),
 					bucket({
+						[BUCKET_HEAD]: "bucket thing exists",
+
 						[BUCKET_DELETE]: "delete bucket thing while it holds objects",
 					}),
 				),
@@ -1799,8 +1816,15 @@ describe("object storage", () => {
 		expect(
 			await codeOf(() =>
 				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).delete(
-					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-					bucket({ [BUCKET_DELETE]: "the key may not delete bucket thing" }),
+					request({
+						productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID,
+						desired,
+						physicalId: "fsn1/thing",
+					}),
+					bucket({
+						[BUCKET_HEAD]: "bucket thing exists",
+						[BUCKET_DELETE]: "the key may not delete bucket thing",
+					}),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
@@ -1809,8 +1833,15 @@ describe("object storage", () => {
 	it("succeeds on a clean delete", async () => {
 		await expect(
 			resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).delete(
-				request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-				bucket({ [BUCKET_DELETE]: "delete bucket thing" }),
+				request({
+					productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID,
+					desired,
+					physicalId: "fsn1/thing",
+				}),
+				bucket({
+					[BUCKET_HEAD]: "bucket thing exists",
+					[BUCKET_DELETE]: "delete bucket thing",
+				}),
 			),
 		).resolves.toBeUndefined();
 	});
