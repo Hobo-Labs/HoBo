@@ -303,30 +303,72 @@ transport. The [fake-transport tests](test/checkout-live.test.ts) produce
 `emulated` evidence. They cover a failure after the first host, a crash
 before the ledger write and repeated cleanup.
 
-### Save and reopen an issue
+### Track issues on a real backend
+
+This small app creates, renames, completes and reopens issues, keeps one file
+with each and shows changes in every open tab. It runs on
+[Supabase’s local stack](https://supabase.com/docs/guides/local-development):
+the real Postgres, Auth, Storage and Realtime services, in Docker on your
+computer. That is not the hosted Supabase service, and HoBo has no provider that
+sets up a hosted project.
+
+You need Docker, Node.js 24, pnpm and an installed workspace. Build the
+packages it uses, then start it:
+
+```sh
+pnpm exec turbo run build --filter=@hobo/example-try-site^...
+pnpm -C examples/try-site issue-tracker start
+```
+
+Open the address it prints. Use a made-up email address and a password of at
+least 12 characters. To see that accounts are separate, create a second one in a
+private window. The first start downloads the Supabase command-line tool and its
+containers. The page and the services listen on 127.0.0.1 only.
+
+Press Ctrl+C to stop. Your accounts, issues and files are kept for the next
+start. To delete them all, run:
+
+```sh
+pnpm -C examples/try-site issue-tracker reset
+```
+
+The [listing](listings/issue-tracker.json) says what each backend does for SQL,
+sign-in, files and realtime, with dated sources.
+
+| Backend | Can it run this app? |
+| --- | --- |
+| Supabase | Yes, on your computer |
+| [Neon](../../packages/internal/providers/data/neon/README.md) | Not yet. The SQL is planned, and HoBo doesn’t set up Neon’s sign-in, files or realtime. |
+| [Convex](../../packages/internal/providers/data/convex/README.md) | Not yet. Convex has no SQL, so the data code has to be rewritten. |
+
+To pick one, add `--backend=neon` to `start`. The app has no reduced mode, so if any of the
+four features is missing, the command starts nothing and prints each missing
+feature with its next step.
+
+#### Check it from start to finish
+
+```sh
+pnpm -C examples/try-site issue-tracker check
+```
+
+This takes about two minutes and uses its own containers, so it never touches your
+issues. In a real browser with separate accounts, it covers a clean start, refused
+actions, a stopped backend, a restart that keeps the data and a second run after
+a reset. It then deletes everything it made and prints the revision, date,
+software versions and steps as JSON. If Playwright has no browser, run
+`pnpm exec playwright install chromium`, or set `PLAYWRIGHT_CHROMIUM_PATH` to
+one you have.
+
+CI doesn’t run this command because it needs Docker. CI runs the
+[access rules](test/issue-tracker-access.test.ts) in an embedded Postgres, with
+stand-ins for Supabase’s accounts and file tables.
+
+#### Try the steps without Docker
 
 After `pnpm exec turbo run build --filter=@hobo/data-node-sqlite`, run
-`node examples/try-site/issue-tracker.ts` from the repository root with
-Node.js 24. It creates, completes and reopens a synthetic issue
-in a temporary SQLite database. A second fixture owner cannot read or
-modify the first record. The last record is read after closing and
-reopening the database. Each run removes the database. The fixture owner
-labels exercise query scoping. Neither a sign-in service nor a cloud
-account is involved.
-
-The [existing issue tracker recipe](../../packages/internal/manifest/recipes/README.md#recipes-shipped)
-uses a Vercel app and Prisma data placement. The local fixture exercises
-the same task while these candidate bindings remain separate.
-
-| Candidate | SQL and data | Sign-in | Files | Realtime |
-| --- | --- | --- | --- | --- |
-| Supabase | Postgres binding for this example is unverified | Unverified for this example | Unverified for this example | Unverified for this example |
-| [Neon](../../packages/internal/providers/data/neon/README.md) | HoBo declares a Postgres product. Verify the runtime role and database binding for the issue tracker. | Unverified for this example | Unverified for this example | Database notifications and app subscriptions need separate checks. |
-| [Convex](../../packages/internal/providers/data/convex/README.md) | HoBo declares document data. Adapt the issue queries to Convex before comparing. | Unverified for this example | File storage is declared and needs an issue-tracker fixture. | Reactive data is declared and needs an issue-tracker subscription test. |
-
-The provider descriptions refer to repository declarations. The executable
-result above is SQLite only. A missing binding requires a supported
-alternative or refusal before deployment.
+`node examples/try-site/issue-tracker.ts` from the repository root with Node.js
+24. It creates, completes and reopens an issue in a temporary SQLite database,
+then deletes it. It has no sign-in service: its owner names are only labels.
 
 ## Compare developer recipes
 
