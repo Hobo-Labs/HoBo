@@ -775,10 +775,15 @@ export function createComposedHoboCli(
 					"./serve-control-command.js"
 				);
 				return createServeControlCommand({
-					...(options.controlMounts
-						? { controlMounts: options.controlMounts }
-						: undefined),
+					...(options.controlMounts && {
+						controlMounts: options.controlMounts,
+					}),
+					ownerEntries: containerOwner
+						? (cwd) => containerOwner.entries(cwd, "cd")
+						: undefined,
 					hostOwnsTrialStore: options.hostOwnsTrialStore === true,
+					trialRuntime:
+						options.hostOwnsTrialStore === true ? undefined : runtime,
 					trialOf: async (projectDir) => {
 						const { readLocalTrial } = await import("./local-trial.js");
 						return readLocalTrial(

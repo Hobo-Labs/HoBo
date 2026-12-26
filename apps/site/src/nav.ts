@@ -1,3 +1,5 @@
+import { checkoutEvidence } from "./lib/examples/checkout-evidence";
+
 export type NavItem = { label: string; slug: string };
 export type NavGroup = { label: string; slug: string; items: NavItem[] };
 
@@ -87,6 +89,9 @@ export const nav: NavGroup[] = [
 			{ label: "Core concepts", slug: "/guide/concepts/" },
 			{ label: "The hobo CLI", slug: "/guide/cli/" },
 			{ label: "What setup takes", slug: "/guide/setup-evidence/" },
+			...(checkoutEvidence?.approved
+				? [{ label: "Moving checkout", slug: "/guide/checkout-evidence/" }]
+				: []),
 			{ label: "The trail map", slug: "/guide/status/" },
 			{ label: "Search", slug: "/search/" },
 		],

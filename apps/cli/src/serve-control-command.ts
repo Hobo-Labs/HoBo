@@ -3,6 +3,7 @@ import {
 	type CommandModule,
 	type CommandResult,
 	UsageError,
+	type YardRuntime,
 } from "@hobo/commands";
 import {
 	type ControlApiServerOptions,
@@ -14,7 +15,9 @@ import { topologyFilesOf } from "./cd-topology.js";
 import { resolveAgentPrincipal } from "./credential-presenter.js";
 import { isDefaultHome } from "./hobo-home.js";
 import { openLocalApplication } from "./local-application.js";
+import { deployWithUp } from "./local-installation.js";
 import type { LocalTrialReader } from "./local-trial.js";
+import type { OwnerStoreEntries } from "./owner-store-session.js";
 import type { TrialSweepReport } from "./trial-sweep.js";
 
 export type ControlMounts = Pick<
@@ -36,6 +39,7 @@ export async function startControlServer(
 
 export interface ServeControlCommandDeps {
 	readonly controlMounts?: ControlMounts;
+	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
 	readonly env?: NodeJS.ProcessEnv;
 	readonly ownerPresent?: boolean;
 	readonly hoboHome?: string;
@@ -48,6 +52,7 @@ export interface ServeControlCommandDeps {
 		report: (report: TrialSweepReport) => void,
 	) => Promise<void>;
 	readonly trialOf?: LocalTrialReader;
+	readonly trialRuntime?: YardRuntime | undefined;
 	readonly sweepIntervalMs?: number;
 	readonly hostOwnsTrialStore?: boolean;
 	readonly serveCd?: (input: {
@@ -244,16 +249,21 @@ export function createServeControlCommand(
 			const local =
 				deps.controlMounts || host !== "127.0.0.1"
 					? undefined
-					: await openLocalApplication({
-							projectDir: flags.cwd,
-							hoboHome,
-							report: log,
-							trialOf: deps.trialOf,
-							ownerPresent:
-								deps.ownerPresent ??
-								(process.stderr.isTTY === true &&
-									resolveAgentPrincipal(env) === null),
-						}).catch((error: Error) => {
+					: await openLocalApplication(
+							{
+								projectDir: flags.cwd,
+								hoboHome,
+								report: log,
+								trialOf: deps.trialOf,
+								ownerPresent:
+									deps.ownerPresent ??
+									(process.stderr.isTTY === true &&
+										resolveAgentPrincipal(env) === null),
+							},
+							undefined,
+							undefined,
+							deployWithUp(deps.ownerEntries, deps.trialRuntime),
+						).catch((error: Error) => {
 							log(
 								`hobo serve control: the operations page of this project is unavailable. ${error.message}`,
 							);
@@ -271,13 +281,15 @@ export function createServeControlCommand(
 						(local ? { operations: local.operations } : undefined),
 				);
 			} catch (error) {
-				local?.close();
+				await local?.close();
 				throw error;
 			}
 			const server = {
 				url: bound.url,
 				port: bound.port,
-				close: () => bound.close().finally(() => local?.close()),
+				close: async () => {
+					await Promise.all([bound.close(), local?.close()]);
+				},
 			};
 			log(
 				`hobo serve control: ${server.url} (HOBO_HOME=${hoboHome}) yard=/v1/yard/snapshot stream=/v1/yard/stream`,
