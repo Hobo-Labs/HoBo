@@ -90,11 +90,13 @@ deployed or failure-independent quorum.
 | Claim | Open the console URL and attach it to your Upstash account | same | 2026-12-26 |
 | Access while unclaimed | "anyone with it's ID can claim, view or edit its data", so the database ID is a secret | [announcement](https://upstash.com/blog/redis-database-for-agents) | 2026-12-26 |
 | Data plane | Upstash Redis REST: `https://<host>.upstash.io` and a bearer token | [getstarted](https://upstash.com/docs/redis/sdks/ts/getstarted) | 2026-12-26 |
-| REST wire format | JSON command array in; `{result}` or `{error}` out; 400 for a failed command | [REST API](https://upstash.com/docs/redis/features/restapi) | 2026-12-26 |
+| REST wire format | JSON command array in; `{result}` or `{error}` out; 400 for a failed command | [REST API](https://upstash.com/docs/redis/features/restapi) | No verified reading recorded |
 
 `start-redis` is the endpoint that creates a database, so checking the
-documentation does not request it. The rows above rest on the announcement and
-the getting-started page, except the one that keeps its earlier date.
+documentation does not request it. The December 26 checks cover the announcement and
+the getting-started page. The idempotency rule retains its earlier date. The
+adapter expects the REST wire format shown above, but the provider evidence
+record does not include a verified reading of the REST API page.
 
 ### Facts that could not be verified
 

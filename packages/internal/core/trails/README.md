@@ -373,7 +373,9 @@ the engine's own snapshot registry on each Yard as well.
 `test/upgrade-rollout.test.ts` covers the state machine, including a crash at
 every journal write and a takeover inside a phase.
 `test/upgrade-rollout-live.test.ts` runs the controller over disposable
-PostgreSQL databases when `HOBO_TEST_POSTGRES_URL` is set. In both, the release
+PostgreSQL databases when `HOBO_TEST_POSTGRES_URL` is set. Each test drops its own
+databases as it finishes: the first `DROP DATABASE` makes the server flush every
+file written so far, so one drop at the end would pay for all of them. In both, the release
 swap and health probe are test ports. No hosting provider is driven.
 `test/upgrade-rollout-ports.test-d.ts`, checked by `typecheck`, requires the
 lease, the erasure replay and the journal count.
@@ -447,3 +449,5 @@ and path isolation.
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+The shared `builtWorkspaceModule` rule lets Node load compiled workspace
+dependencies directly while Vite transforms source and tests.

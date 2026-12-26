@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-
+import { serializeNeonIdentity } from "../src/api.js";
 import {
 	createInMemoryIdempotencyStore,
 	createNeonClient,
@@ -7,10 +7,12 @@ import {
 } from "../src/client.js";
 import type { NeonProviderError } from "../src/errors.js";
 import {
-	FIXTURE_DATABASE_ID,
+	createStubTransport,
+	FIXTURE_IDENTITY,
 	FIXTURE_NOW_MS,
 	fixedClock,
 	neonApi,
+	recordedBody,
 	verifyNeonApisHonouredPact,
 } from "./harness.js";
 
@@ -37,9 +39,9 @@ describe("create idempotency and adoption", () => {
 		expect(
 			results.filter((result) => result.status === "fulfilled"),
 		).toHaveLength(1);
-		expect(api.posts).toHaveLength(1);
+		expect(api.creates).toHaveLength(1);
 	});
-	it("creates once and records the resulting database id", async () => {
+	it("creates once and records the identity that can adopt it", async () => {
 		const api = neonApi();
 		const store = createInMemoryIdempotencyStore();
 		const client = createNeonClient({
@@ -54,9 +56,12 @@ describe("create idempotency and adoption", () => {
 		});
 
 		expect(outcome.adopted).toBe(false);
-		expect(outcome.response.databaseId).toBe(FIXTURE_DATABASE_ID);
-		expect((await store.get(KEY))?.state).toBe("created");
-		expect(api.posts).toHaveLength(1);
+		expect(outcome.identity).toEqual(FIXTURE_IDENTITY);
+		expect(await store.get(KEY)).toMatchObject({
+			state: "created",
+			identity: serializeNeonIdentity(FIXTURE_IDENTITY),
+		});
+		expect(api.creates).toHaveLength(1);
 	});
 
 	it("adopts an existing database instead of creating a second one", async () => {
@@ -65,9 +70,9 @@ describe("create idempotency and adoption", () => {
 			state: "created",
 			ref: "hobo-test",
 			attemptedAtMs: FIXTURE_NOW_MS - 1000,
-			databaseId: FIXTURE_DATABASE_ID,
+			identity: serializeNeonIdentity(FIXTURE_IDENTITY),
 		};
-		const api = neonApi({ state: "claiming" });
+		const api = neonApi({ state: "pending" });
 		const client = createNeonClient({
 			transport: api.transport,
 			store: createInMemoryIdempotencyStore([seeded]),
@@ -80,9 +85,9 @@ describe("create idempotency and adoption", () => {
 		});
 
 		expect(outcome.adopted).toBe(true);
-		expect(outcome.response.status).toBe("CLAIMING");
-		expect(api.posts).toHaveLength(0);
-		expect(api.gets).toHaveLength(1);
+		expect(outcome.response.status).toBe("pending");
+		expect(api.creates).toHaveLength(0);
+		expect(api.gets).toHaveLength(2);
 	});
 
 	it("after an ambiguous timeout, a retry observes rather than creating a duplicate", async () => {
@@ -118,7 +123,7 @@ describe("create idempotency and adoption", () => {
 			state: "created",
 			ref: "hobo-test",
 			attemptedAtMs: FIXTURE_NOW_MS,
-			databaseId: FIXTURE_DATABASE_ID,
+			identity: serializeNeonIdentity(FIXTURE_IDENTITY),
 		});
 		const adoptApi = neonApi();
 		const adopt = createNeonClient({
@@ -131,9 +136,60 @@ describe("create idempotency and adoption", () => {
 			idempotencyKey: KEY,
 		});
 		expect(outcome.adopted).toBe(true);
-		expect(outcome.response.status).toBe("UNCLAIMED");
-		expect(adoptApi.posts).toHaveLength(0);
+		expect(outcome.response.status).toBe("unclaimed");
+		expect(adoptApi.creates).toHaveLength(0);
 		expect(adoptApi.gets).toHaveLength(1);
+	});
+
+	it("keeps a created project when its first read fails, and adopts it next time", async () => {
+		const store = createInMemoryIdempotencyStore();
+		const api = neonApi({ faults: [{ at: 1, fault: "server-error" }] });
+		const client = createNeonClient({
+			transport: api.transport,
+			store,
+			clock: fixedClock(FIXTURE_NOW_MS),
+			maxReadAttempts: 1,
+		});
+		const input = { ref: "hobo-test", idempotencyKey: KEY };
+		await expect(client.createDatabase(input)).rejects.toThrow();
+		expect((await store.get(KEY))?.state).toBe("created");
+		expect((await client.createDatabase(input)).adopted).toBe(true);
+		expect(api.creates).toHaveLength(1);
+	});
+
+	it("refuses a project without Postgres but remembers it", async () => {
+		const store = createInMemoryIdempotencyStore();
+		const client = createNeonClient({
+			transport: createStubTransport([
+				{
+					status: 201,
+					body: recordedBody("registered").replace(
+						'"granted":true',
+						'"granted":false',
+					),
+				},
+			]),
+			store,
+			clock: fixedClock(FIXTURE_NOW_MS),
+		});
+		await expect(
+			client.createDatabase({ ref: "hobo-test", idempotencyKey: KEY }),
+		).rejects.toMatchObject({ code: "PROVIDER_CONTRACT_CHANGED" });
+		expect((await store.get(KEY))?.state).toBe("created");
+	});
+
+	it("does not retry a refusal that Neon marks as not retryable", async () => {
+		const api = neonApi({ state: "identity-dead" });
+		const client = createNeonClient({
+			transport: api.transport,
+			store: createInMemoryIdempotencyStore(),
+			clock: fixedClock(FIXTURE_NOW_MS),
+		});
+		await expect(client.getDatabase(FIXTURE_IDENTITY)).rejects.toMatchObject({
+			code: "CLAIM_NOT_VERIFIED",
+			message: expect.stringContaining("the Neon organization that owns it"),
+		});
+		expect(api.requests).toHaveLength(1);
 	});
 
 	it("treats a 5xx on create as ambiguous and leaves the key unresolved", async () => {
@@ -177,22 +233,22 @@ describe("create idempotency and adoption", () => {
 				slept.push(ms);
 			},
 		});
-		const response = await client.getDatabase(FIXTURE_DATABASE_ID);
-		expect(response.databaseId).toBe(FIXTURE_DATABASE_ID);
+		const response = await client.getDatabase(FIXTURE_IDENTITY);
+		expect(response.projectId).toBe(FIXTURE_IDENTITY.projectId);
 		expect(slept).toEqual([250]);
-		expect(api.gets).toHaveLength(2);
+		expect(api.requests).toHaveLength(3);
 	});
 
-	it("refuses a database id that is not a UUID before building a request path", async () => {
+	it("refuses a project id that is not a plain identifier before building a request path", async () => {
 		const api = neonApi();
 		const client = createNeonClient({
 			transport: api.transport,
 			store: createInMemoryIdempotencyStore(),
 			clock: fixedClock(FIXTURE_NOW_MS),
 		});
-		await expect(client.getDatabase("../../admin")).rejects.toThrowError(
-			/UUID/u,
-		);
+		await expect(
+			client.getDatabase({ ...FIXTURE_IDENTITY, projectId: "../../admin" }),
+		).rejects.toThrowError(/plain identifier/u);
 		expect(api.requests).toHaveLength(0);
 	});
 });
@@ -204,7 +260,7 @@ describe("seeding the in-memory store", () => {
 			state: "created",
 			ref: "hobo",
 			attemptedAtMs: FIXTURE_NOW_MS,
-			databaseId: FIXTURE_DATABASE_ID,
+			identity: serializeNeonIdentity(FIXTURE_IDENTITY),
 		};
 		expect(() =>
 			createInMemoryIdempotencyStore([

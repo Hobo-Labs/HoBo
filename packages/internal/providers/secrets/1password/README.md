@@ -32,6 +32,15 @@ by the pact (`test/support/pact-world.ts`): each call is sent to a
 orders the recorded answers for create, update and racing claims, and each
 test checks that every call matched a recorded interaction.
 
+## Only HoBo's own items are changed
+
+Every item HoBo creates carries the tag `hobo`. `put` finds an item by its
+title, and replaces its value only if the item has that tag. Any other item is
+left as it is and `put` throws `ownership-unproven`, naming the item. To hand
+such an item to HoBo, add the tag `hobo` in 1Password; to keep it, rename it.
+`proveWritable(names)` makes the same check for several items without changing
+any, and names every item that lacks the tag.
+
 ## Create-only claims
 
 1Password has no conditional create: two items can share a title. `createOnly`

@@ -11,12 +11,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { asList, asObject, asText } from "../ci/attestation.mts";
+import { conditionHolds } from "../ci/attested-jobs.mts";
 import {
 	type JsonValue,
 	main,
 	type RouteDecision,
 } from "../ci/route-runner.mts";
 import { readRunnerRouting } from "../ci/runner-routing.mts";
+import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import { withFields } from "./support/json-overlay.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -1193,6 +1196,33 @@ describe("PR batch routing", () => {
 		}
 	});
 
+	it("tells a re-run that validated nothing to run every job, and says so in no other case", () => {
+		const gate = asObject(
+			asObject(
+				workflowDocument(
+					readFileSync(join(root, ".github/workflows/hobo-ci.yml"), "utf8"),
+				).jobs,
+			)?.["required-checks"],
+		);
+		const advice = (asList(gate?.steps) ?? [])
+			.map((step) => asObject(step))
+			.find((step) => asText(step?.run)?.includes("Re-run all jobs"));
+		const advises = (outcome: string, attempt: string, retry: string) =>
+			conditionHolds(asText(advice?.if), (path) => {
+				const value = new Map([
+					["steps.result.outcome", outcome],
+					["github.run_attempt", attempt],
+					["needs.validate-retry.result", retry],
+				]).get(path);
+				if (value === undefined) throw new Error(`no value for ${path}`);
+				return value;
+			});
+		assert.equal(advises("failure", "2", "skipped"), true);
+		assert.equal(advises("failure", "1", "skipped"), false);
+		assert.equal(advises("failure", "2", "failure"), false);
+		assert.equal(advises("success", "2", "skipped"), false);
+	});
+
 	it("starts consolidated validation only after its relay succeeds and reports validation failure", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/hobo-ci.yml"),
@@ -1251,15 +1281,17 @@ describe("PR batch routing", () => {
 		try {
 			const plan = "pr-gate-validation,workspace-tests:0/1";
 			mkdirSync(join(directory, "scripts/ci"), { recursive: true });
-			writeFileSync(
-				join(directory, "scripts/ci/ci-lanes.mts"),
-				`if (process.argv[2] === "plan") {
-	console.log(JSON.stringify({ planned: ${JSON.stringify(plan.split(","))}, skipped: [], buckets: [{ lanes: ${JSON.stringify(plan)} }], privileged: [] }));
+			const writePlan = (lanes: string) =>
+				writeFileSync(
+					join(directory, "scripts/ci/ci-lanes.mts"),
+					`if (process.argv[2] === "plan") {
+	console.log(JSON.stringify({ planned: ${JSON.stringify(lanes.split(","))}, skipped: [], buckets: [{ lanes: ${JSON.stringify(lanes)} }], privileged: [] }));
 } else {
 	console.log(process.argv[3]);
 }
 `,
-			);
+				);
+			writePlan(plan);
 			writeFileSync(
 				join(directory, "timeout"),
 				`#!/usr/bin/env bash
@@ -1294,6 +1326,32 @@ exit "$VERIFY_STATUS"
 					result.stdout,
 				);
 			}
+			const reportedDockerLanes = (scope: string) => {
+				const output = join(directory, `docker-${scope}`);
+				const result = spawnSync(
+					process.execPath,
+					["--no-warnings", join(root, "scripts/ci/workflow.mts"), "verify"],
+					{
+						cwd: directory,
+						encoding: "utf8",
+						env: {
+							PATH: `${directory}:${process.env.PATH ?? ""}`,
+							EVENT_NAME: "merge_group",
+							MERGE_GROUP_BASE_SHA: "a".repeat(40),
+							HOBO_CI_QUEUE_REFRESH: "false",
+							PROVEN_LANE_CHECKPOINT: "fixture",
+							VERIFY_STATUS: "0",
+							HOBO_CI_DOCKER: scope,
+							GITHUB_OUTPUT: output,
+						},
+					},
+				);
+				assert.equal(result.status, 0, result.stderr);
+				return /^docker-lanes=(.*)$/mu.exec(readFileSync(output, "utf8"))?.[1];
+			};
+			writePlan(`${plan},pinned-images-docker`);
+			assert.equal(reportedDockerLanes("exclude"), '["pinned-images-docker"]');
+			assert.equal(reportedDockerLanes("all"), undefined);
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}

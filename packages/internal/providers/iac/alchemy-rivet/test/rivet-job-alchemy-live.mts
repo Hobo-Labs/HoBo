@@ -9,7 +9,10 @@ import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
 import { createRivetJobMapper } from "../src/rivet-job-mapper.js";
-import { startFixtureEngine } from "./support/rivet-test-engine.js";
+import {
+	finishLiveFixture,
+	startFixtureEngine,
+} from "./support/rivet-test-engine.js";
 
 const MAX_ATTEMPTS = 3;
 const token = "local-test-token";
@@ -174,13 +177,11 @@ for (let attempt = 1; ; attempt++) {
 			await engine.stop();
 		}
 	}
-	if (failure === undefined) {
-		process.stdout.write("rivet-alchemy-job-live-ok");
-		break;
-	}
+	if (failure === undefined) break;
 	const retryable = String(failure).includes("EADDRINUSE");
 	if (!retryable || attempt === MAX_ATTEMPTS) {
 		process.stderr.write(`Rivet engine log:\n${engine.log}\n`);
 		throw failure;
 	}
 }
+await finishLiveFixture("rivet-alchemy-job-live-ok");
