@@ -36,10 +36,14 @@ function evidenceProblem(
 	return undefined;
 }
 
-function serverProblem({
-	implementsProfiles,
-}: SelectionCandidate): Problem | undefined {
-	return implementsProfiles.some(({ conformance }) => conformance === "pass")
+function serverProblem(
+	{ implementsProfiles }: SelectionCandidate,
+	serverProfileId: string,
+): Problem | undefined {
+	return implementsProfiles.some(
+		({ profileId, conformance }) =>
+			profileId === serverProfileId && conformance === "pass",
+	)
 		? undefined
 		: {
 				code: "CONFORMANCE_FAILED",
@@ -52,11 +56,13 @@ function productProblem(
 	productDefinitionId: string,
 	providerId: string,
 	nowMs: number,
-	rentsServer: boolean,
+	serverProfileId: string | undefined,
 ): Problem | undefined {
 	const problems = runnable.map(
 		(candidate) =>
-			(rentsServer ? serverProblem(candidate) : undefined) ??
+			(serverProfileId === undefined
+				? undefined
+				: serverProblem(candidate, serverProfileId)) ??
 			evidenceProblem(candidate, nowMs),
 	);
 	if (problems.includes(undefined)) return undefined;
@@ -76,7 +82,12 @@ export function recipeUnavailableReasons(
 	catalog: readonly SelectionCandidate[] = FIRST_PARTY_CANDIDATES,
 ): readonly RecipeUnavailableReason[] {
 	const reasons = new Map<string, RecipeUnavailableReason>();
-	for (const { productDefinitionId, yardId, server } of recipe.placements) {
+	for (const {
+		productDefinitionId,
+		yardId,
+		server,
+		satisfiesProfileId,
+	} of recipe.placements) {
 		const providerId =
 			recipe.yards.find((yard) => yard.yardId === yardId)?.providerId ??
 			"unknown";
@@ -89,7 +100,7 @@ export function recipeUnavailableReasons(
 			productDefinitionId,
 			providerId,
 			nowMs,
-			server !== undefined,
+			server ? satisfiesProfileId : undefined,
 		);
 		if (problem !== undefined)
 			reasons.set(productDefinitionId, {

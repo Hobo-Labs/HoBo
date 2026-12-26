@@ -166,6 +166,44 @@ describe("recipe availability", () => {
 		).toEqual(["cloudflare"]);
 	});
 
+	it("rents a server only from a driver proven for the profile it needs", () => {
+		const sandbox = recipe("recipe.neon.claimable-sql-sandbox/v1");
+		const unproven = register("neon.claimable-postgres/v1");
+		const profile = must(unproven.implementsProfiles[0], "profile");
+		const driver: SelectionCandidate = {
+			...unproven,
+			implementsProfiles: [{ ...profile, conformance: "pass" }],
+		};
+		const server = {
+			region: "test1",
+			size: "test-4cpu-16gb",
+			image: "ubuntu-24-04-x64",
+			minimumVcpus: 4,
+			minimumMemoryMb: 16_384,
+			minimumDiskGb: 100,
+			hours: 24,
+			maximumUsdMicros: 5_000_000,
+			setupDigest: `sha256:${"a".repeat(64)}`,
+		};
+		const reasonsFor = (satisfiesProfileId: string) =>
+			recipeUnavailableReasons(
+				{
+					...sandbox,
+					placements: sandbox.placements.map((placement) => ({
+						...placement,
+						satisfiesProfileId,
+						server,
+					})),
+				},
+				NOW,
+				[driver],
+			);
+		expect(reasonsFor(profile.profileId)).toEqual([]);
+		const reasons = reasonsFor("other.profile/v1");
+		expect(reasons).toMatchObject([{ code: "CONFORMANCE_FAILED" }]);
+		expect(describeUnavailable(reasons)).toContain("no qualified driver for");
+	});
+
 	it("names a product whose provider has no recorded gap", () => {
 		const [reason] = recipeUnavailableReasons(
 			recipe("recipe.netlify.claimable-generated-report/v1"),
