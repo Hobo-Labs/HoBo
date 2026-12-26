@@ -108,12 +108,12 @@ describe("probeCgroups", () => {
 		...extra,
 	});
 
-	it("is delegated for root on a writable cgroup v2 hierarchy, under /hobo-fleet", () => {
+	it("uses the existing cgroup v2 root when writable by root", () => {
 		expect(
 			probeCgroups(0, host(v2("/init.scope"), ["/sys/fs/cgroup"])),
 		).toEqual({
 			mode: "delegated",
-			parent: "/hobo-fleet",
+			parent: "/",
 			detail: expect.any(String),
 		});
 	});
@@ -123,7 +123,10 @@ describe("probeCgroups", () => {
 			"/sys/fs/cgroup/memory",
 			"/sys/fs/cgroup/pids",
 		]);
-		expect(probeCgroups(0, facts).mode).toBe("delegated");
+		expect(probeCgroups(0, facts)).toMatchObject({
+			mode: "delegated",
+			parent: "/",
+		});
 		expect(
 			probeCgroups(
 				0,

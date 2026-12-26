@@ -320,11 +320,29 @@ cancellation continues observation and settlement and cannot recreate the source
 The same holds after retirement is confirmed: cancelling while only the final
 bill is outstanding never records the source as intact.
 
+Cancelling a first install removes it, and no earlier version can serve again. Its
+`RESTORE` and `SETTLE` finish without a healthy source only when the owner requested
+the cancellation, the plan names no source lifetime or liability, and the fresh
+observation reports both `sourceEmptyByPlan` and `targetRetired`. `SETTLE` also needs
+the confirmed cleanup and the final usage. An adapter sets `sourceEmptyByPlan` only
+from the approved source artifact, never because a source cannot be found. Every
+other restoration still blocks while its source is unhealthy or gone. The budget
+authority receives the outcome `restored`: the approved source state is back, and for
+a first install that state is empty.
+
+A `RESTORE` whose deadline passes before it is dispatched becomes `BLOCKED`. The next
+`cancel` or `restore` call replaces it with a new operation and a fresh deadline,
+because it never reached the provider. A dispatch of the old operation that races with
+this loses the sequence check and sends nothing. A dispatched `RESTORE` is never
+replaced. As for any restoration, an expired quote or horizon does not stop the new
+one, but the held reservation and the authorization are checked again.
+
 A final bill can arrive after `maximumObservationAttempts` settlement checks. A
-decommission whose source is confirmed retired then stays `RECONCILING` with its
-hold and stops scheduling checks. Each later `dispatch` or `observe` call reads
-the provider at most once per `observationBackoffMs`, never deletes again, and
-settles when the final usage arrives. Every other operation that exhausts its
+decommission whose source is confirmed retired, or a removed first install, then
+stays `RECONCILING` with its hold and stops scheduling checks. Each later
+`dispatch` or `observe` call reads the provider at most once per
+`observationBackoffMs`, never deletes again, and settles when the final usage
+arrives. Every other operation that exhausts its
 observation budget becomes `BLOCKED`.
 
 Incomplete idempotent provider operations can use the explicit
@@ -617,6 +635,22 @@ Sealing makes a payload about a third larger, so the journal's 1 MiB event limit
 Export, closure, erasure and the custody scan read the whole tenant history, however long, through `readJournal` from `@hobo/core`.
 
 `data-models/tenant_lifecycle.cue` constrains the stored records and `test/tenant-lifecycle.test.ts` exercises the behavior.
+
+## Organizations and workspaces
+
+`@hobo/control-plane/organizations` holds the organizations of one tenant, their members, their workspaces and the projects in each workspace. `openOrganizations({ store, member, newId, mayAssignProject })` acts for one signed-in person. `member` is the tenant and principal of the verified session. Never take either from a request.
+
+| Role | Read | Rename, add and remove workspaces and projects | Change members, rename the organization |
+| ---- | ---- | ---- | ---- |
+| `owner` | yes | yes | yes |
+| `operator` | yes | yes | no |
+| `viewer` | yes | no | no |
+
+`organizationPermits` decides each action with `evaluatePolicyPack` from `@hobo/contracts`. Every call reads the journal again, so a removed member or changed role applies to the next request. An organization that the person cannot read is `not-found`, the same as one that does not exist. The last owner cannot be removed or given a lower role.
+
+Changes are events on `organizations:<tenant>`, appended against the sequence they were decided on. `data-models/organizations.cue` constrains the events and the records. A project belongs to at most one workspace of a tenant. `mayAssignProject` states whether the person may place that project; membership of an organization is not evidence of access to it. A workspace that still holds projects cannot be removed. Writers retry when another change lands first; `busy` means that nothing was saved.
+
+With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` as `personalData` so that erasing a person also covers the memberships that somebody else recorded. An erased owner no longer counts as an owner, and an erased person cannot be added again (`person-erased`). Hand the organization to another owner before you erase its only one: nobody can administer it afterwards. Its projects can be placed elsewhere once none of its members is left.
 
 ## Ordering
 

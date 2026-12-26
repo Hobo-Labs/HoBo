@@ -18,6 +18,11 @@ export type OwnerAppAccess =
 	| "unsupported"
 	| "transient";
 
+export type InstallationRecheck = Exclude<
+	OwnerAppAccess,
+	"authorized" | "denied" | "expired" | "configuration" | "unsupported"
+>;
+
 function deviceFailure(error: string): OwnerAppAccess {
 	switch (error) {
 		case "device_flow_disabled":
@@ -158,7 +163,7 @@ export async function checkOwnerAppAccess(
 		sleep = (ms: number) => delay(ms, undefined, { signal }),
 	}: {
 		request?: Transport;
-		recheck?: (state: "install" | "authorize" | "suspended") => Promise<void>;
+		recheck?: (state: InstallationRecheck) => Promise<void>;
 		now?: () => number;
 		sleep?: (ms: number) => Promise<void>;
 	} = {},
@@ -242,14 +247,18 @@ export async function checkOwnerAppAccess(
 						}),
 					clientId,
 					repository,
-				);
+				).catch((error) => {
+					if (error instanceof OwnerDeviceFailure) throw error;
+					return "transient" as const;
+				});
 				checkOwnerSignal(signal);
 				if (
 					!recheck ||
 					attempt >= OWNER_INSTALLATION_CHECKS ||
 					(result !== "install" &&
 						result !== "authorize" &&
-						result !== "suspended")
+						result !== "suspended" &&
+						result !== "transient")
 				)
 					return result;
 				await recheck(result);
