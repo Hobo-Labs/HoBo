@@ -318,9 +318,19 @@ cancellation continues observation and settlement and cannot recreate the source
 The same holds after retirement is confirmed: cancelling while only the final
 bill is outstanding never records the source as intact.
 
+Cancelling a first install removes it, and no earlier version can serve again. Its
+`RESTORE` and `SETTLE` finish without a healthy source only when the owner requested
+the cancellation, the plan names no source lifetime or liability, and the fresh
+observation reports both `sourceEmptyByPlan` and `targetRetired`. `SETTLE` also needs
+the confirmed cleanup and the final usage. An adapter sets `sourceEmptyByPlan` only
+from the approved source artifact, never because a source cannot be found. Every
+other restoration still blocks while its source is unhealthy or gone. The budget
+authority receives the outcome `restored`: the approved source state is back, and for
+a first install that state is empty.
+
 A final bill can arrive after `maximumObservationAttempts` settlement checks. A
-decommission whose source is confirmed retired then stays `RECONCILING` with its
-hold and stops scheduling checks. Each later `dispatch` or `observe` call reads
+decommission whose source is confirmed retired, or a removed first install, then
+stays `RECONCILING` with its hold and stops scheduling checks. Each later `dispatch` or `observe` call reads
 the provider at most once per `observationBackoffMs`, never deletes again, and
 settles when the final usage arrives. Every other operation that exhausts its
 observation budget becomes `BLOCKED`.
