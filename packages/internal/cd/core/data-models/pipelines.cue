@@ -127,6 +127,50 @@ import (
 	if state == "TASK_STEP_STATE_RETRYING" {retryAt!: #Timestamp}
 }
 
+#OwnerCredentialRef: =~"^owner://[A-Za-z_][A-Za-z0-9_.-]{0,127}$"
+
+#RemoteActionExecutor: {
+	name!:          #Slug
+	endpoint!:      =~"^https://[^/?#@\\s]+(/[^?#\\s]*[^/?#\\s])?$"
+	credentialRef!: #OwnerCredentialRef
+	actions!:       [#HookRef, ...#HookRef]
+}
+
+#LoopbackActionExecutor: {
+	name!:          #Slug
+	endpoint!:      =~"^http://(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]{1,5})?(/[^?#\\s]*[^/?#\\s])?$"
+	credentialRef?: #OwnerCredentialRef
+	actions!:       [#HookRef, ...#HookRef]
+}
+
+#ActionEndpointRecord: #RemoteActionExecutor | #LoopbackActionExecutor
+
+#ActionSubjectRecord: {
+	promotionId!: string & !=""
+	campId!:      string & !=""
+	buildId!:     string & !=""
+	pipeline!:    #Slug
+	node!:        #Slug
+}
+
+#ActionExecutionRequestRecord: {
+	action!:      #HookRef
+	attempt!:     #TaskAttempts
+	inputs?:      [...#TaskArgumentRecord]
+	subject!:     #ActionSubjectRecord
+	deadlineAt!:  #Timestamp
+	compensates?: #TaskStepKey
+}
+
+#ActionExecutionStatus: "ACTION_EXECUTION_STATUS_RUNNING" | "ACTION_EXECUTION_STATUS_SUCCEEDED" | "ACTION_EXECUTION_STATUS_FAILED"
+
+#ActionExecutionRecord: {
+	idempotencyKey!: #TaskStepKey
+	attempt!:        #TaskAttempts
+	status!:         #ActionExecutionStatus
+	...
+}
+
 #BuildOriginSlotRecord: {
 	name:           #Slug
 	fromSources:    [string & !="", ...string & !=""]
