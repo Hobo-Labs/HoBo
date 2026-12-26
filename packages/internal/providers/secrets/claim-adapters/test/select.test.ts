@@ -30,14 +30,12 @@ describe("secretless first (ADR-0179 amendment)", () => {
 		).toEqual([
 			["infisical", "workload-identity"],
 			["infisical", "workload-identity"],
-			["auth-md", "workload-identity"],
-			["cloudflare", "workload-identity"],
 			["1password", "stored-token"],
 			["bitwarden", "stored-token"],
 		]);
 	});
 
-	it("never routes the relay to a stored-token store, even with --allow-designed", () => {
+	it("never routes the relay to a stored-token store", () => {
 		const onlyTokens = DEFAULT_SECRET_STORE_OFFERS.filter(
 			(offer) => offer.runtimeAuth === "stored-token",
 		);
@@ -46,7 +44,6 @@ describe("secretless first (ADR-0179 amendment)", () => {
 			selectSecretStore({
 				offers: onlyTokens,
 				evidence: onlyTokens.map((offer) => evidence(offer.kind, true)),
-				allowDesigned: true,
 				now: new Date("2026-11-12T00:00:00Z"),
 			});
 		} catch (error) {
@@ -58,36 +55,26 @@ describe("secretless first (ADR-0179 amendment)", () => {
 });
 
 describe("the default offers", () => {
-	it("prefer agent auth with a claim, then HoBo-hosted, then attach-only", () => {
+	it("prefer the stores the relay reads with its own identity", () => {
 		expect(DEFAULT_SECRET_STORE_OFFERS.map((offer) => offer.kind)).toEqual([
 			"infisical-cloud-attach",
 			"infisical-self-hosted",
-			"auth-md",
-			"cloudflare-temporary",
 			"1password-attach",
 			"bitwarden-attach",
 		]);
-		expect(SECRET_STORE_KINDS).toHaveLength(6);
+		expect(SECRET_STORE_KINDS).toHaveLength(4);
 		for (const offer of DEFAULT_SECRET_STORE_OFFERS) {
 			expect(offer.sourceUrl).toMatch(/^https:\/\//u);
 			expect(offer.checkedAt).toBe("2026-11-12");
 		}
 	});
 
-	it("record Cloudflare's 60-minute claim window", () => {
-		const cloudflare = DEFAULT_SECRET_STORE_OFFERS.find(
-			(offer) => offer.kind === "cloudflare-temporary",
-		);
-		expect(cloudflare?.claimWindowMinutes).toBe(60);
-		expect(cloudflare?.claimMechanism).toBe("provider-claim-url");
-	});
-
 	it("refuse a provider claim URL without a deadline", () => {
 		expect(() =>
 			parseSecretStoreOffer(
 				create(SecretStoreOfferSchema, {
-					kind: "cloudflare-temporary",
-					provider: "cloudflare",
+					kind: "team-vault",
+					provider: "team",
 					runtimeAuth: "workload-identity",
 					preference: 2,
 					claimMechanism: "provider-claim-url",
@@ -108,7 +95,6 @@ describe("routing secrets.config-service/v1 at deploy time", () => {
 		const route = selectSecretStore({
 			offers: DEFAULT_SECRET_STORE_OFFERS,
 			evidence: [
-				evidence("cloudflare-temporary", true),
 				evidence("infisical-self-hosted", true),
 				evidence("infisical-cloud-attach", true),
 			],
@@ -121,10 +107,25 @@ describe("routing secrets.config-service/v1 at deploy time", () => {
 	});
 
 	it("passes over stores the relay cannot read yet, saying why", () => {
+		const designed = parseSecretStoreOffer(
+			create(SecretStoreOfferSchema, {
+				kind: "team-vault",
+				provider: "team",
+				runtimeAuth: "workload-identity",
+				preference: 9,
+				claimMechanism: "owner-sign-in",
+				claimWindowMinutes: 0,
+				runtimeBinding: "designed",
+				cost: "x",
+				availability: "y",
+				sourceUrl: "https://example.com/",
+				checkedAt: "2026-11-12",
+			}),
+		);
 		let message = "";
 		try {
 			selectSecretStore({
-				offers: DEFAULT_SECRET_STORE_OFFERS,
+				offers: [...DEFAULT_SECRET_STORE_OFFERS, designed],
 				evidence: [
 					evidence(
 						"infisical-cloud-attach",
@@ -136,12 +137,7 @@ describe("routing secrets.config-service/v1 at deploy time", () => {
 						false,
 						"no fresh compute fleet host",
 					),
-					evidence(
-						"auth-md",
-						false,
-						"auth.md metadata advertises no anonymous registration",
-					),
-					evidence("cloudflare-temporary", true),
+					evidence("team-vault", true),
 				],
 				now: NOW,
 			});
@@ -152,19 +148,6 @@ describe("routing secrets.config-service/v1 at deploy time", () => {
 			"the relay cannot read this store yet (runtime binding designed, not built)",
 		);
 		expect(message).toContain("no Infisical organization");
-	});
-
-	it("takes the preferred claimable store when designs are allowed", () => {
-		const route = selectSecretStore({
-			offers: DEFAULT_SECRET_STORE_OFFERS,
-			evidence: [
-				evidence("auth-md", false, "no usable auth.md metadata"),
-				evidence("cloudflare-temporary", true),
-			],
-			allowDesigned: true,
-			now: NOW,
-		});
-		expect(route.selection.selectedKind).toBe("cloudflare-temporary");
 	});
 
 	it("falls to self-hosted Infisical only when the owner has no Infisical Cloud organization", () => {
@@ -193,7 +176,7 @@ describe("routing secrets.config-service/v1 at deploy time", () => {
 	});
 
 	it("refuses evidence that hides why an offer is unavailable", () => {
-		expect(() => evidence("auth-md", false)).toThrow(/why/u);
+		expect(() => evidence("team-vault", false)).toThrow(/why/u);
 		expect(() => evidence("invalid kind", true)).toThrow(/kind/u);
 	});
 });
