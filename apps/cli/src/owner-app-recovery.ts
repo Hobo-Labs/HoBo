@@ -56,7 +56,7 @@ async function readApp(store: RelaySetupStore, signal: AbortSignal) {
 	const saved = new Map<string, string>();
 	for (const name of GITHUB_APP_CREDENTIAL_KEYS) {
 		checkOwnerSignal(signal);
-		const value = await store.read(name);
+		const value = await store.read(name, signal);
 		if (value !== undefined) saved.set(name, value);
 	}
 	return saved;
