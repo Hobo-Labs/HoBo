@@ -171,3 +171,7 @@ job. RunsOn uses an offer label such as `runs-on-2cpu-linux-x64`. The host
 workflow expands it to `runs-on=<workflow run ID>/runner=2cpu-linux-x64`,
 which the relay checks against the actual host run. FlameWill requires the
 arm64-capable bootstrap. The existing RelayRunner workflows remain independent.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

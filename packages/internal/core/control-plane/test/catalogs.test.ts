@@ -636,6 +636,70 @@ describe("organization catalogs", () => {
 		);
 	});
 
+	it("answers for one provider what planning then does", async () => {
+		const { catalogs, found, plan, id } = await company(onlySelf);
+		const other = await found("Globex", "store");
+		const agrees = async (organization: string, project: string) => {
+			const answer = await catalogs(CY).rule(organization, "self");
+			expect(provider(await plan(project))).toEqual(
+				answer.ruling === "refused" ? refused(answer.reason) : ["self"],
+			);
+			return answer;
+		};
+		await catalogs(ADA).decideShared(other, "self", "blocked", "No contract");
+		await expect(catalogs(ADA).rule(other, "self")).resolves.toEqual({
+			ruling: "refused",
+			reason: "Globex does not allow self: No contract.",
+		});
+		expect(provider(await plan("store"))).toEqual(
+			refused("Globex does not allow self: No contract."),
+		);
+		await expect(agrees(id, "shop")).resolves.toEqual({
+			ruling: "allowed",
+			decided: false,
+		});
+		await catalogs(ADA).setUnlisted(id, "blocked");
+		await expect(agrees(id, "shop")).resolves.toMatchObject({
+			ruling: "refused",
+		});
+		await catalogs(ADA).decideShared(id, "self", "deprecated", "Leaving");
+		await expect(agrees(id, "shop")).resolves.toEqual({
+			ruling: "refused",
+			reason: "Acme allows self only where it is already in use: Leaving.",
+		});
+		await catalogs(ADA).decideShared(id, "self", "approved", "");
+		await expect(agrees(id, "shop")).resolves.toEqual({
+			ruling: "allowed",
+			decided: true,
+		});
+	});
+
+	it("answers for a private entry only in its own organization", async () => {
+		const { approve, catalogs, found, plan, id } = await company(none);
+		const other = await found("Globex", "store");
+		await catalogs(BO).propose(id, manifest("racks"));
+		const { ruling, reason } = {
+			reason: "",
+			...(await catalogs(CY).rule(id, "racks")),
+		};
+		expect(ruling).toBe("refused");
+		expect(provider(await plan())).toEqual(refused(reason));
+		await approve(id, manifest("racks"));
+		await expect(catalogs(CY).rule(id, "racks")).resolves.toEqual({
+			ruling: "allowed",
+			decided: true,
+		});
+		expect(provider(await plan())).toEqual(["racks"]);
+		for (const [organization, asked] of [
+			[other, "racks"],
+			[id, "Racks"],
+			[id, "nowhere"],
+		] as const)
+			await expect(catalogs(ADA).rule(organization, asked)).resolves.toEqual({
+				ruling: "unknown",
+			});
+	});
+
 	it("applies every catalog of the person who plans an unassigned project", async () => {
 		const { catalogs, found, plan, id } = await company();
 		const other = await found("Globex", "store");
@@ -693,6 +757,7 @@ describe("organization catalogs", () => {
 		])
 			for (const attempt of [
 				outsider.get(id),
+				outsider.rule(id, "racks"),
 				outsider.setUnlisted(id, "blocked"),
 				outsider.decideShared(id, "self", "blocked", ""),
 				outsider.propose(id, manifest("mine")),

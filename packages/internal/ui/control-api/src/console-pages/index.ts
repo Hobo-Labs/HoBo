@@ -13,6 +13,7 @@ export {
 	deploymentPages,
 } from "./deployments.js";
 export { marketplacePages } from "./marketplace.js";
+export { type ProjectPageSources, projectPages } from "./projects.js";
 
 export const organizationPages = (
 	open: (session: ConsoleSession) => Organizations,

@@ -125,6 +125,7 @@ import {
 	requireOpenSesameSurrogate,
 	usesOpenSesameCredentials,
 } from "./credentials-opensesame.js";
+import { openHomeCatalogs } from "./home-catalogs.js";
 import { planBoundHostingAuthority } from "./hosted-billing.js";
 import {
 	createProductionHostingExecution,
@@ -221,6 +222,7 @@ export interface DefaultYardRuntimeOptions {
 	// inspect the event log across runs. Callers that create the runtime directly
 	// own closing `runtime.store` when done.
 	readonly dataDir?: string;
+	readonly hoboHome?: string;
 	// The @hobo/iac-pulumi adapter the deploy path drives. Defaults to a fresh
 	// real `createPulumiAutomationAdapter()` (in-memory backend). Injectable so a
 	// test can observe/spy the real adapter the composed `up`/`down` runs.
@@ -710,6 +712,7 @@ function createYardRuntimeOverStore(
 			}),
 		}),
 		broker: createInProcessCredentialBroker(),
+		catalogs: openHomeCatalogs(store, options.hoboHome),
 		// Base (in-code) providers PLUS whatever `hobo add` has installed and
 		// approved in the durable registry stream — the read model the Planner
 		// matches against, rebuildable from zero (HOBO-710). The cloud verbs

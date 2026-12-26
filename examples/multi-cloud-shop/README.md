@@ -89,10 +89,15 @@ pnpm --filter @hobo/example-multi-cloud-shop test
 (`pnpm hobo` builds `@hobo/cli` on first use; `pnpm --filter @hobo/cli exec
 hobo …` does not work because pnpm never self-links a package's own bin.)
 
-If `hobo plan` still exits `HOBO_PLAN_REJECTED`, the printed remediations name
-the unsatisfied port. The local Yard must advertise `kv` and `queue` (see
-`createBareMetalProvider` in `@hobo/cli`). Do not invent a cloud provider pin
-on the Bindle — attach a provider-specific Yard instead.
+`hobo plan` lists what `hobo up` starts on your computer and changes nothing.
+`hobo up` prints the shop's address. The shop keeps running until you stop it:
+
+```bash
+pnpm hobo down --cwd examples/multi-cloud-shop
+```
+
+Do not pin a cloud provider on the Bindle. Attach a provider-specific Yard
+instead.
 
 ## How this maps to HoBo's architecture
 

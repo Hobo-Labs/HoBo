@@ -713,6 +713,8 @@ With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` a
 
 An organization without decisions allows every shared provider. `setUnlisted(id, "blocked")` refuses the providers that have no decision.
 
+`rule(id, provider)` tells a member what the organization's catalog says about using one provider for a new resource, with the rule that planning applies. `refused` carries the reason that planning gives. `allowed` says in `decided` whether an owner decided on that provider or it only falls under the rule for undecided ones. `unknown` means that the ID names neither an offered provider nor a usable private entry of that organization; never show it as allowed. The answer is for a project that does not use the provider yet: a project that already runs on a provider or private entry can keep it as described below.
+
 Pass `openCatalogAuthority({ store })` as `catalogs` in `GatewayDeps` to enforce the catalogs. Without it, `deploy` does not read them. A refused provider is left out of matching. When it is the refusal that leaves a resource without a provider, the plan is rejected with `catalog.entry-not-allowed` and the reason that the owner gave.
 
 - The catalog of the organization that holds the project decides. While no organization holds the project, a provider must be allowed by every organization of the person who plans it, or on whose behalf an agent plans it, and private entries are not available.
