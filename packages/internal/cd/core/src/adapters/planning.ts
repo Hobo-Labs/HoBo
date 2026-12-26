@@ -311,13 +311,16 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 			{ ...camp.config, deploymentId: `${campId}:${build.buildId}` },
 			registry,
 		);
-		if (!result.ok)
+		if (!result.ok) {
+			const disallowed = result.remediations
+				.filter(({ code }) => code === "catalog.entry-not-allowed")
+				.map(({ remediation }) => remediation);
 			return {
 				ok: false,
 				reasons: [
 					reason(
 						PLANNING_REASON.planRejected,
-						`Matching for Camp ${campId} rejected the declaration: ${result.reason}`,
+						`Matching for Camp ${campId} rejected the declaration: ${[result.reason, disallowed.join(" ")].filter(Boolean).join(". ")}`,
 						result.remediations.length > 0
 							? result.remediations.map((r) => JSON.stringify(r)).join("; ")
 							: "Register a provider for the unmatched resources in the Camp's Yard.",
@@ -325,6 +328,7 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 					),
 				],
 			};
+		}
 		const matches: MatchSelection[] = result.decisions.map((decision) => ({
 			resource: decision.resource,
 			providerId: decision.providerId,

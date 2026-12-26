@@ -98,6 +98,7 @@ it("plans a promotion within the catalog of the project's organization", async (
 		reasons: [
 			{
 				code: PLANNING_REASON.planRejected,
+				message: expect.stringContaining(reason),
 				remediation: expect.stringContaining(reason),
 			},
 		],
