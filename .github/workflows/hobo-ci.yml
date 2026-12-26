@@ -34,15 +34,15 @@ jobs:
       group: >-
         ${{ github.event_name == 'pull_request' && startsWith(needs.relay-validate.outputs.runner, 'ubuntu-') &&
             format('hosted-pull-request-{0}',
-              endsWith(github.event.pull_request.number, '1') && '1' ||
-              endsWith(github.event.pull_request.number, '2') && '2' ||
-              endsWith(github.event.pull_request.number, '3') && '3' ||
-              endsWith(github.event.pull_request.number, '4') && '4' ||
-              endsWith(github.event.pull_request.number, '5') && '5' ||
-              endsWith(github.event.pull_request.number, '6') && '6' ||
-              endsWith(github.event.pull_request.number, '7') && '7' ||
-              endsWith(github.event.pull_request.number, '8') && '8' ||
-              endsWith(github.event.pull_request.number, '9') && '9' || '0') ||
+              endsWith(github.run_number, '1') && '1' ||
+              endsWith(github.run_number, '2') && '2' ||
+              endsWith(github.run_number, '3') && '3' ||
+              endsWith(github.run_number, '4') && '4' ||
+              endsWith(github.run_number, '5') && '5' ||
+              endsWith(github.run_number, '6') && '6' ||
+              endsWith(github.run_number, '7') && '7' ||
+              endsWith(github.run_number, '8') && '8' ||
+              endsWith(github.run_number, '9') && '9' || '0') ||
             format('fabric-validate-{0}', github.run_id) }}
       queue: max
     timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
@@ -383,15 +383,15 @@ jobs:
       group: >-
         ${{ github.event_name == 'pull_request' &&
             format('hosted-pull-request-{0}',
-              endsWith(github.event.pull_request.number, '1') && '1' ||
-              endsWith(github.event.pull_request.number, '2') && '2' ||
-              endsWith(github.event.pull_request.number, '3') && '3' ||
-              endsWith(github.event.pull_request.number, '4') && '4' ||
-              endsWith(github.event.pull_request.number, '5') && '5' ||
-              endsWith(github.event.pull_request.number, '6') && '6' ||
-              endsWith(github.event.pull_request.number, '7') && '7' ||
-              endsWith(github.event.pull_request.number, '8') && '8' ||
-              endsWith(github.event.pull_request.number, '9') && '9' || '0') ||
+              endsWith(github.run_number, '1') && '1' ||
+              endsWith(github.run_number, '2') && '2' ||
+              endsWith(github.run_number, '3') && '3' ||
+              endsWith(github.run_number, '4') && '4' ||
+              endsWith(github.run_number, '5') && '5' ||
+              endsWith(github.run_number, '6') && '6' ||
+              endsWith(github.run_number, '7') && '7' ||
+              endsWith(github.run_number, '8') && '8' ||
+              endsWith(github.run_number, '9') && '9' || '0') ||
             format('fabric-hosted-{0}', github.run_id) }}
       queue: max
     timeout-minutes: *validation-timeout

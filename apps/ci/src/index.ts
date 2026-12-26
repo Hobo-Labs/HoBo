@@ -313,6 +313,7 @@ export {
 export {
 	type StoreRefusal,
 	storeFailureReason,
+	storeOwnershipRefusal,
 	storeWriteUncertain,
 	uncertainStoreOperationRefusal,
 } from "./store-failure.js";
