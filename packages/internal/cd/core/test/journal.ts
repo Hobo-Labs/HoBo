@@ -6,11 +6,14 @@ import {
 	type DurableCommitRequest,
 	type DurableCommitResult,
 	type DurableEventStore,
+	EVENTSTORE_LIMITS,
 	type EventEnvelope,
 	type EventInput,
 	type EventPosition,
+	type EventStore,
 	type FenceToken,
 	type JsonObject,
+	journalPage,
 	OptimisticSequenceConflictError,
 	type PartitionId,
 	type PositionedEvent,
@@ -177,22 +180,11 @@ export function createJournal(
 		async snapshot(streamId, state, seq): Promise<SnapshotRecord> {
 			return { streamId, state, seq, savedAt: iso(clock.now()) };
 		},
-		async *readAll(
-			options: ReadAllOptions = {},
-		): AsyncIterable<PositionedEvent> {
-			const source =
-				options.filter?.streamId !== undefined
-					? (byStream.get(options.filter.streamId) ?? [])
-					: log;
-			let count = 0;
-			for (const entry of source.slice()) {
-				if (options.after !== undefined && entry.position <= options.after)
-					continue;
-				if (options.filter && !matches(options.filter, entry.event)) continue;
-				if (options.limit !== undefined && count >= options.limit) return;
-				count += 1;
-				yield entry;
-			}
+		readAll(options?: ReadAllOptions) {
+			return journalPage(log.slice(), {
+				...options,
+				limit: options?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+			});
 		},
 		async commit(request: DurableCommitRequest): Promise<DurableCommitResult> {
 			const result = await store.append(
@@ -302,4 +294,14 @@ function matches(filter: StreamFilter, event: EventEnvelope): boolean {
 		return false;
 	if (filter.type !== undefined && filter.type !== event.type) return false;
 	return true;
+}
+
+export function withRemoteHeads<S extends Pick<EventStore, "getStreamHead">>(
+	store: S,
+) {
+	return {
+		...store,
+		getStreamHead: () => undefined,
+		loadStreamHead: async (streamId: string) => store.getStreamHead?.(streamId),
+	};
 }

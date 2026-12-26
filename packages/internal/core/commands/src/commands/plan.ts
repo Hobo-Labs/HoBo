@@ -1,7 +1,7 @@
 import {
-	collectStream,
 	manifestHostingPolicy,
 	parseDeploymentMode,
+	readAccessibleDeployment,
 	recordedResources,
 } from "@hobo/control-plane";
 import {
@@ -9,12 +9,22 @@ import {
 	createYardClient,
 	loadSession,
 	planHostingAuthoritatively,
+	sessionScope,
 	type YardPreflightRuntime,
 	type YardRuntime,
 	type YardSession,
 } from "@hobo/deployment-client";
+import {
+	BILLING_FILE,
+	billingLines,
+	projectBilling,
+} from "../cloud/billing.js";
 import { externalBoundaryRefusal } from "../cloud/boundaries.js";
-import { COST_BOOK_FILE, costLines, projectCosts } from "../cloud/costs.js";
+import {
+	COST_BOOK_FILE,
+	costLines,
+	projectCostsAndQuotes,
+} from "../cloud/costs.js";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
 import {
@@ -63,10 +73,11 @@ export function createPlanCommand(
 			if (boundary !== undefined) return boundary;
 
 			const deploymentId = deploymentIdFor(projectDir);
-			let costs: Awaited<ReturnType<typeof projectCosts>>;
+			const now = (deps.now ?? Date.now)();
+			let costs: Awaited<ReturnType<typeof projectCostsAndQuotes>>;
 			try {
-				costs = await projectCosts(projectDir, bindle, {
-					now: (deps.now ?? Date.now)(),
+				costs = await projectCostsAndQuotes(projectDir, bindle, {
+					now,
 					...(flags.region ? { region: flags.region } : undefined),
 				});
 			} catch (error) {
@@ -76,6 +87,19 @@ export function createPlanCommand(
 					code: "HOBO_PLAN_COSTS_INVALID",
 					message: `hobo plan: ${COST_BOOK_FILE} is not valid: ${error instanceof Error ? error.message : String(error)}`,
 					remediation: [`Correct ${COST_BOOK_FILE} and retry.`],
+					data: { command: "plan", deploymentId },
+				};
+			}
+			let billing: Awaited<ReturnType<typeof projectBilling>>;
+			try {
+				billing = await projectBilling(projectDir, now);
+			} catch (error) {
+				return {
+					ok: false,
+					status: "rejected",
+					code: "HOBO_PLAN_BILLING_INVALID",
+					message: `hobo plan: ${BILLING_FILE} is not valid: ${error instanceof Error ? error.message : String(error)}`,
+					remediation: [`Correct ${BILLING_FILE} and retry.`],
 					data: { command: "plan", deploymentId },
 				};
 			}
@@ -161,16 +185,20 @@ export function createPlanCommand(
 			let changes: ReturnType<typeof upWhatIf> | undefined;
 			if (journaledRuntime) {
 				try {
+					const scope = sessionScope(session ?? createFixtureSession());
 					const recorded =
 						!hosted && journaledRuntime.deployment.kind === "cd"
 							? await deliveryResources(
 									journaledRuntime.deployment,
+									journaledRuntime.store,
 									deploymentId,
+									scope,
 								)
 							: recordedResources(
-									await collectStream(
+									await readAccessibleDeployment(
 										journaledRuntime.store,
-										`deployment:${deploymentId}`,
+										deploymentId,
+										scope,
 									),
 								);
 					changes = upWhatIf(recorded, rendered.plan, mode);
@@ -191,7 +219,7 @@ export function createPlanCommand(
 				ok: true,
 				status: "ok",
 				code: "HOBO_OK",
-				message: `hobo plan ok (${rendered.resources.length} resources, ${changes ? `${changeSummaryLine(changes)}, ` : "placement only, "}planHash ${rendered.planHash})${costs ? `\n${costLines(costs)}` : ""}`,
+				message: `hobo plan ok (${rendered.resources.length} resources, ${changes ? `${changeSummaryLine(changes)}, ` : "placement only, "}planHash ${rendered.planHash})${costs ? `\n${costLines(costs.statement)}` : ""}${billing ? `\n${billingLines(billing)}` : ""}`,
 				data: {
 					command: "plan",
 					deploymentId,
@@ -200,7 +228,10 @@ export function createPlanCommand(
 					resources: rendered.resources,
 					plan: rendered.plan,
 					changes,
-					...(costs ? { costs } : undefined),
+					...(costs
+						? { costs: costs.statement, quotes: costs.quotes }
+						: undefined),
+					...(billing ? { billing } : undefined),
 				},
 			};
 		},

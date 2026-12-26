@@ -53,6 +53,7 @@ export type AnonymousDeployObservation = {
 	 * the call site.
 	 */
 	readonly claimUrlPlaintext: string;
+	readonly visitorPasswordPlaintext?: string;
 	readonly claimDeadlineMs: number;
 	readonly expirySource: ExpirySource;
 	readonly observedAtMs: number;
@@ -230,6 +231,7 @@ export function parseAnonymousDeployOutput(
 		requireStringField(body, ["url", "site_url", "deploy_url"], "the site URL"),
 		"the site URL",
 	);
+	const visitorPassword = stringField(body, ["password"]);
 	const deployUrlRaw = stringField(body, ["deploy_url", "deployUrl"]);
 	const siteName =
 		stringField(body, ["site_name", "siteName", "name"]) ??
@@ -246,6 +248,9 @@ export function parseAnonymousDeployOutput(
 			? { deployUrl: normalizeHttpsUrl(deployUrlRaw, "the deploy URL") }
 			: undefined),
 		claimUrlPlaintext: findClaimUrl(body, combined, siteId),
+		...(visitorPassword === undefined
+			? undefined
+			: { visitorPasswordPlaintext: visitorPassword }),
 		claimDeadlineMs: input.observedAtMs + NETLIFY_ANONYMOUS_CLAIM_WINDOW_MS,
 		expirySource: "documented-window",
 		observedAtMs: input.observedAtMs,

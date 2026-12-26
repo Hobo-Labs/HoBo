@@ -56,6 +56,7 @@ export const LOCAL_ONLY_COMMANDS = {
 	"lint:bench": "times the linters and refuses nothing",
 	"lint:code": "lint:all runs the same engine in CI",
 	"lint:code:fix": "rewrites files; lint:all checks them in CI",
+	"lint:docs:changed": "lint:docs checks every document in CI",
 	"lint:docs:staged": LOCAL_GATE,
 	"lint:lanes":
 		"starts the lint lanes together; CI starts the ones a change selects",
@@ -75,8 +76,6 @@ export const LOCAL_ONLY_COMMANDS = {
 		"names the provider contracts; each one also runs in its package's own test script",
 	"test:component":
 		"names the real-browser suite; it also runs in its package's own test script",
-	"test:coverage":
-		"reruns every package suite with instrumentation for over an hour; CI runs those suites without it",
 	"test:fast": CHOSEN_TESTS,
 	"test:file": CHOSEN_TESTS,
 	"test:fuzz:nightly": "prints the Docker fuzzing plan and runs no check",

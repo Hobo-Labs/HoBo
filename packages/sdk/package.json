@@ -10,22 +10,6 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
-		"./adapters/hono": {
-			"types": "./dist/adapters/hono/index.d.ts",
-			"default": "./dist/adapters/hono/index.js"
-		},
-		"./adapters/react": {
-			"types": "./dist/adapters/react/index.d.ts",
-			"default": "./dist/adapters/react/index.js"
-		},
-		"./adapters/wasp": {
-			"types": "./dist/adapters/wasp/index.d.ts",
-			"default": "./dist/adapters/wasp/index.js"
-		},
-		"./adapters/convex": {
-			"types": "./dist/adapters/convex/index.d.ts",
-			"default": "./dist/adapters/convex/index.js"
-		},
 		"./ai": {
 			"types": "./dist/ai/index.d.ts",
 			"default": "./dist/ai/index.js"
@@ -101,10 +85,6 @@
 	"dependencies": {
 		"@hobo/agents-acp": "workspace:*",
 		"@hobo/bindles": "workspace:*",
-		"@hobo/bindles-convex": "workspace:*",
-		"@hobo/bindles-hono": "workspace:*",
-		"@hobo/bindles-react": "workspace:*",
-		"@hobo/bindles-wasp": "workspace:*",
 		"@hobo/camps": "workspace:*",
 		"@hobo/codegen": "workspace:*",
 		"@hobo/junctions": "workspace:*",
@@ -118,7 +98,23 @@
 		"@hobo/training-pipeline": "workspace:*",
 		"@hobo/yards": "workspace:*"
 	},
+	"peerDependencies": {
+		"@hobo/bindles-convex": "workspace:*",
+		"@hobo/bindles-hono": "workspace:*",
+		"@hobo/bindles-react": "workspace:*",
+		"@hobo/bindles-wasp": "workspace:*"
+	},
+	"peerDependenciesMeta": {
+		"@hobo/bindles-convex": { "optional": true },
+		"@hobo/bindles-hono": { "optional": true },
+		"@hobo/bindles-react": { "optional": true },
+		"@hobo/bindles-wasp": { "optional": true }
+	},
 	"devDependencies": {
+		"@hobo/bindles-convex": "workspace:*",
+		"@hobo/bindles-hono": "workspace:*",
+		"@hobo/bindles-react": "workspace:*",
+		"@hobo/bindles-wasp": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2"
 	}

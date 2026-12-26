@@ -55,7 +55,10 @@ export type StrandedSweepLogLine =
 			repositories: number;
 	  }>;
 
-const REQUIRED_ACCESS: readonly (readonly [string, readonly string[]])[] = [
+export const REQUIRED_ACCESS: readonly (readonly [
+	string,
+	readonly string[],
+])[] = [
 	["actions", ["write"]],
 	["checks", ["read", "write"]],
 	["contents", ["read", "write"]],

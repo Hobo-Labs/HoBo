@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import {
 	allowDecision,
 	parseTenantId,
@@ -20,9 +21,11 @@ import {
 	checkoutRevisionHeader,
 } from "#hobo/example-try-site/checkout/application";
 import {
+	CUTOVER_EVENTS,
 	createRoutingControlLoop,
 	type RoutingControlLoopOptions,
 	type RoutingControlOutcome,
+	RoutingControlStateRecordSchema,
 	type RoutingTopology,
 	synthesizeRoutingPlan,
 } from "#hobo/stations";
@@ -32,6 +35,7 @@ const rampSteps = [10, 50, 100] as const;
 const baselineProbes = 5;
 const refusalAttempts = 5;
 const restoredProbes = 3;
+const pendingProbes = 3;
 const settlingAttempts = 60;
 const settledAnswers = 10;
 const restoreAttempts = 5;
@@ -44,8 +48,11 @@ const poolHealthWaitMs = 120_000;
 const poolRecheckMs = 15_000;
 const poolHealthPauseMs = 5_000;
 const canaryProbeFactor = 3;
+const faultStep = 50;
 const longestPoolReadMs = 30_000;
 const longestOverheadMs = 300_000;
+
+export const minSavingsToSwitchMicros = microsPerDollar;
 
 const service = "checkout";
 const stationId = "station:staging";
@@ -100,6 +107,7 @@ export interface CutoverBinding {
 	}> | null;
 	readonly probeHeaders?: (sample: number) => Readonly<Record<string, string>>;
 	readonly workloadGets?: () => number;
+	readonly stopCanary?: () => Promise<void>;
 	readonly poolHealthy?: (
 		planId: RoutingPlanId,
 		backendId: string,
@@ -113,8 +121,11 @@ export interface CutoverBinding {
 export interface CutoverOptions {
 	readonly probeIntervalMs: number;
 	readonly probesPerStep: number;
-	readonly failCanary: boolean;
-	readonly persistState: NonNullable<RoutingControlLoopOptions["persistState"]>;
+	readonly canaryFault: "readiness" | "stop" | null;
+	readonly denyRecovery: boolean;
+	readonly checkpointFile: string;
+	readonly saveCheckpoint: (contents: string) => void;
+	readonly loadCheckpoint: () => string;
 }
 
 export interface CutoverRuntime {
@@ -133,6 +144,25 @@ interface ProbeSample {
 	readonly version: "A" | "B" | null;
 }
 
+interface CheckpointReference {
+	readonly at: string;
+	readonly stateVersion: number;
+	readonly revision: number;
+	readonly incumbentBackendId: string;
+	readonly pending: Readonly<{
+		planId: string;
+		backendId: string;
+		phase: string;
+		percent: number;
+	}> | null;
+	readonly sha256: string;
+}
+
+interface RouteWrite {
+	readonly at: string;
+	readonly planId: string;
+}
+
 interface Refusal {
 	readonly at: string;
 	readonly capMicros: number;
@@ -142,13 +172,30 @@ interface Refusal {
 interface HealthRecord {
 	readonly observedAt: string;
 	readonly stage: Stage;
-	readonly backendId: string;
+	readonly backendId: BackendId;
 	readonly ready: boolean;
 	readonly stableUrlServed: boolean | null;
 	readonly canaryAnswered: boolean;
 	readonly poolHealthy: boolean | null;
 	readonly poolNotes: readonly string[];
 	readonly healthy: boolean;
+}
+
+interface DecisionRecord {
+	readonly at: string;
+	readonly capMicros: number;
+	readonly offers: readonly Readonly<{
+		host: string;
+		estimateMicros: number;
+		creditMicros: number;
+		netMicros: number;
+	}>[];
+	readonly selected: string | null;
+	readonly reason: ReturnType<
+		ReturnType<typeof createBudget>["select"]
+	>["reason"];
+	readonly outcome: RoutingControlOutcome["action"];
+	readonly outcomeReasons?: readonly string[];
 }
 
 export function meetsLiveSampling(
@@ -197,7 +244,7 @@ function createBudget(endpoints: CutoverBinding["endpoints"]) {
 			const { selected, reason } = selectBudgetTarget({
 				offers: offers(),
 				budgetCeilingMicros: capUsd * microsPerDollar,
-				minSavingsToSwitchMicros: microsPerDollar,
+				minSavingsToSwitchMicros,
 				...(incumbent && { incumbent }),
 			});
 			return { selected: selected.target.id, reason };
@@ -384,11 +431,21 @@ export async function runCutover(
 	const budget = createBudget(binding.endpoints);
 	const facts: { readonly type: string; readonly data: unknown }[] = [];
 	const health: HealthRecord[] = [];
-	const decisions: unknown[] = [];
+	const decisions: DecisionRecord[] = [];
 	let sentGets = 0;
 	let stage: Stage = "baseline";
 	let failedAt: number | undefined;
 	let recoveryMs: number | null = null;
+	const checkpoints: CheckpointReference[] = [];
+	const routeWrites: RouteWrite[] = [];
+	let denial:
+		| Readonly<{
+				at: string;
+				stage: Stage;
+				planId: string;
+				routeWrites: number;
+		  }>
+		| undefined;
 
 	const request = (
 		url: string,
@@ -581,8 +638,35 @@ export async function runCutover(
 		},
 		admitBudgetSignal: scopedBudgetSignalUpdate,
 		ledgerView: () => ({ view: "CreditLedgerView", seq: 0, accounts: [] }),
-		persistState: options.persistState,
+		persistState: async (state) => {
+			const contents = toJsonString(RoutingControlStateRecordSchema, state);
+			options.saveCheckpoint(contents);
+			checkpoints.push({
+				at: clock(),
+				stateVersion: state.stateVersion,
+				revision: state.revision,
+				incumbentBackendId: state.incumbentBackendId,
+				pending: state.pendingPlanId
+					? {
+							planId: state.pendingPlanId,
+							backendId: state.pendingBackendId,
+							phase: state.pendingPhase,
+							percent: state.pendingPercent,
+						}
+					: null,
+				sha256: createHash("sha256").update(contents).digest("hex"),
+			});
+		},
 		beforeApply: async (plan, phase) => {
+			if (phase === "restore" && options.denyRecovery) {
+				denial = {
+					at: clock(),
+					stage,
+					planId: plan.planId,
+					routeWrites: routeWrites.length,
+				};
+				throw new Error("The recovery allowance was denied");
+			}
 			if (phase === "ramp") signal.throwIfAborted();
 			if (
 				!planIds.has(plan.planId) ||
@@ -610,7 +694,14 @@ export async function runCutover(
 			backendId: id,
 			listUnitCost: syntheticOffers[id].monthlyUsd,
 		})),
-		port: binding.port,
+		port: {
+			provider: binding.port.provider,
+			status: (planId) => binding.port.status(planId),
+			apply: (plan) => {
+				routeWrites.push({ at: clock(), planId: plan.planId });
+				return binding.port.apply(plan);
+			},
+		},
 		stability: { cooldownSeconds: 300 },
 		incumbentBackendId: incumbentId,
 		units: 1,
@@ -628,7 +719,8 @@ export async function runCutover(
 				const observation = await observeHealth(incumbentId, plan.planId);
 				if (observation.healthy) {
 					stage = "restored";
-					if (failedAt !== undefined) recoveryMs = now() - failedAt;
+					if (failedAt !== undefined)
+						recoveryMs = Date.parse(observation.observedAt) - failedAt;
 				}
 				return observation;
 			},
@@ -658,12 +750,16 @@ export async function runCutover(
 							(length >= options.probesPerStep && canaryAnswered())
 						);
 					});
-				const injectedFailure = options.failCanary && step === 50;
-				if (injectedFailure) failedAt ??= now();
+				const faulted = options.canaryFault !== null && step === faultStep;
+				if (faulted) failedAt ??= now();
+				if (faulted && options.canaryFault === "stop") {
+					await binding.stopCanary?.();
+					await probe.until(() => !allServed());
+				}
 				return observeHealth(
 					destinationId,
 					plan.planId,
-					injectedFailure,
+					faulted && options.canaryFault === "readiness",
 					allServed,
 					canaryAnswered(),
 				);
@@ -741,6 +837,7 @@ export async function runCutover(
 	let shift: RoutingControlOutcome | undefined;
 	let credited: RoutingControlOutcome | undefined;
 	let refused: RoutingControlOutcome | undefined;
+	let resumed: RoutingControlOutcome | undefined;
 	let failure: string | null = null;
 
 	try {
@@ -765,7 +862,23 @@ export async function runCutover(
 		budget.set({ capUsd: syntheticCapUsd, creditsActive: false });
 		shift = await decide();
 		signal.throwIfAborted();
-		if (options.failCanary) {
+		if (options.denyRecovery) {
+			if (shift.action !== "reconciliation-required" || !denial)
+				throw new Error(`The denied recovery was ${shift.action}`);
+			if (denial.stage !== faultStep)
+				throw new Error(
+					`The canary failed at stage ${denial.stage}, before the injected fault`,
+				);
+			resumed = await createRoutingControlLoop({
+				...loopOptions,
+				initialState: fromJsonString(
+					RoutingControlStateRecordSchema,
+					options.loadCheckpoint(),
+				),
+			}).reconcilePending();
+			const held = samplesIn(faultStep).length + pendingProbes;
+			await probe.until(() => samplesIn(faultStep).length >= held);
+		} else if (options.canaryFault) {
 			if (shift.action === "rolled-back")
 				await probe.until(() => samplesIn("restored").length >= restoredProbes);
 		} else {
@@ -811,35 +924,69 @@ export async function runCutover(
 		meetsLiveSampling(options) &&
 		ramp.length >= minimumRampProbes &&
 		rampGapMs < 2 * requiredIntervalMs;
-	const checks = options.failCanary
+	const lastCheckpoint = checkpoints.at(-1);
+	const failedOutsideFault = probe.samples.filter(
+		(sample) =>
+			!isServed(sample) &&
+			(failedAt === undefined ||
+				recoveryMs === null ||
+				Date.parse(sample.at) + sample.ms < failedAt ||
+				Date.parse(sample.at) > failedAt + recoveryMs),
+	).length;
+	const checks = options.denyRecovery
 		? {
-				rolledBack: shift?.action === "rolled-back",
-				incumbentKept: loop.incumbent() === incumbentId,
-				recoveredInTime: recoveryMs !== null && recoveryMs <= longestRecoveryMs,
+				recoveryDenied:
+					denial !== undefined && shift?.action === "reconciliation-required",
+				recoveryLeftPending:
+					lastCheckpoint?.pending?.phase === "restore" &&
+					lastCheckpoint.pending.planId === denial?.planId,
+				restartStayedPending: resumed?.action === "reconciliation-required",
+				noRouteWriteAfterDenial: routeWrites.length === denial?.routeWrites,
+				neverReportedRolledBack: facts.every(
+					({ type }) => type !== CUTOVER_EVENTS.RolledBack,
+				),
 				neverReachedFullShift: samplesIn(100).length === 0,
-				trafficReturned:
-					samplesIn("restored").length >= restoredProbes &&
-					samplesIn("restored").every(({ version }) => version === "A"),
 				noFailedProbes: total.failed === 0,
 				seedRestored: cleanup.realized && cleanup.served,
 			}
-		: {
-				creditSelectedIncumbent: credited?.action === "noop",
-				expirySelectedDestination: shift?.action === "reapplied",
-				bothVersionsObserved:
-					rampSummary.versionA > 0 && rampSummary.versionB > 0,
-				destinationServedLast: samplesIn(100).at(-1)?.version === "B",
-				noFailedProbes: total.failed === 0,
-				budgetRefused:
-					refused?.action === "denied" &&
-					probe.refusals.length >= refusalAttempts &&
-					probe.refusals.every(({ reason }) => reason === "budget-exhausted"),
-				noWorkloadGetsWhileRefused:
-					refusalGets !== null &&
-					refusalGets.sentByRunner === 0 &&
-					(refusalGets.servedByBackends ?? 0) === 0,
-				seedRestored: cleanup.realized && cleanup.served,
-			};
+		: options.canaryFault
+			? {
+					rolledBack: shift?.action === "rolled-back",
+					incumbentKept: loop.incumbent() === incumbentId,
+					recoveredInTime:
+						recoveryMs !== null && recoveryMs <= longestRecoveryMs,
+					neverReachedFullShift: samplesIn(100).length === 0,
+					trafficReturned:
+						samplesIn("restored").length >= restoredProbes &&
+						samplesIn("restored").every(({ version }) => version === "A"),
+					...(options.canaryFault === "stop"
+						? {
+								canaryServedBeforeFault: samplesIn(10, faultStep).some(
+									({ version }) => version === "B",
+								),
+								onlyTheStoppedCanaryFailed:
+									total.failed > 0 && failedOutsideFault === 0,
+							}
+						: { noFailedProbes: total.failed === 0 }),
+					seedRestored: cleanup.realized && cleanup.served,
+				}
+			: {
+					creditSelectedIncumbent: credited?.action === "noop",
+					expirySelectedDestination: shift?.action === "reapplied",
+					bothVersionsObserved:
+						rampSummary.versionA > 0 && rampSummary.versionB > 0,
+					destinationServedLast: samplesIn(100).at(-1)?.version === "B",
+					noFailedProbes: total.failed === 0,
+					budgetRefused:
+						refused?.action === "denied" &&
+						probe.refusals.length >= refusalAttempts &&
+						probe.refusals.every(({ reason }) => reason === "budget-exhausted"),
+					noWorkloadGetsWhileRefused:
+						refusalGets !== null &&
+						refusalGets.sentByRunner === 0 &&
+						(refusalGets.servedByBackends ?? 0) === 0,
+					seedRestored: cleanup.realized && cleanup.served,
+				};
 	const passed =
 		failure === null &&
 		Object.values(checks).every(Boolean) &&
@@ -863,9 +1010,33 @@ export async function runCutover(
 			minimumProbes: minimumRampProbes,
 			longestGapMs: rampGapMs,
 		},
-		fault: options.failCanary
-			? { kind: "synthetic-readiness-failure", percent: 50, recoveryMs }
+		fault:
+			failedAt === undefined
+				? null
+				: {
+						kind:
+							options.canaryFault === "stop"
+								? "canary-process-stopped"
+								: "synthetic-readiness-failure",
+						at: new Date(failedAt).toISOString(),
+						percent: faultStep,
+						recoveryMs,
+					},
+		recoveryDenial: denial
+			? {
+					kind: "synthetic-recovery-denial",
+					at: denial.at,
+					planId: denial.planId,
+					routeWritesBefore: denial.routeWrites,
+					routeWritesAfter: routeWrites.length - denial.routeWrites,
+					outcomeAfterRestart: resumed?.action ?? null,
+				}
 			: null,
+		journal: {
+			checkpointFile: options.checkpointFile,
+			checkpoints,
+			routeWrites,
+		},
 		approval: {
 			policyDecision,
 			spend: binding.spend,

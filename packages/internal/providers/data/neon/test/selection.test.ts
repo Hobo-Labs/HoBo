@@ -2,6 +2,7 @@ import {
 	createCapabilityProfileRegistry,
 	DEFAULT_TRUST_POLICY,
 	parseCapabilityRequirement,
+	providerEvidenceExpiresAtMs,
 	type SelectionCandidate,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
@@ -11,10 +12,12 @@ import { describe, expect, it } from "vitest";
 import {
 	createNeonClaimablePostgresCandidate,
 	NEON_CLAIMABLE_POSTGRES_CANDIDATE,
+	NEON_EVIDENCE_CHECKED_AT,
+	type NeonCandidateOverrides,
 } from "../src/definition.js";
 
 const registry = createCapabilityProfileRegistry(STANDARD_CAPABILITY_PROFILES);
-const NOW_MS = Date.parse("2026-08-08T13:00:00.000Z");
+const NOW_MS = Date.parse("2026-12-25T13:00:00.000Z");
 
 /**
  * A relational-only product. D1 speaks SQL but not the PostgreSQL wire
@@ -56,7 +59,32 @@ const D1_LIKE: SelectionCandidate = {
 	secretCustodyAvailable: true,
 };
 
+const driven = (overrides: NeonCandidateOverrides = {}): SelectionCandidate =>
+	createNeonClaimablePostgresCandidate({
+		hasRegisteredDriver: true,
+		...overrides,
+	});
+
 describe("data.postgres/v1 selection", () => {
+	it("refuses the shipped product because nothing provisions neon.new any more", () => {
+		const result = selectCapabilityImplementation({
+			requirement: parseCapabilityRequirement({
+				requiredProfiles: [{ profileId: "data.postgres/v1" }],
+			}),
+			registry,
+			candidates: [NEON_CLAIMABLE_POSTGRES_CANDIDATE],
+			policy: DEFAULT_TRUST_POLICY,
+			nowMs: NOW_MS,
+		});
+		expect(result.winner).toBeUndefined();
+		expect(result.rejections).toMatchObject([
+			{
+				definitionId: "neon.claimable-postgres/v1",
+				code: "NO_REGISTERED_DRIVER",
+			},
+		]);
+	});
+
 	it("selects the Neon product and rejects the relational-only product", () => {
 		const requirement = parseCapabilityRequirement({
 			requiredProfiles: [
@@ -66,7 +94,7 @@ describe("data.postgres/v1 selection", () => {
 		const result = selectCapabilityImplementation({
 			requirement,
 			registry,
-			candidates: [D1_LIKE, NEON_CLAIMABLE_POSTGRES_CANDIDATE],
+			candidates: [D1_LIKE, driven()],
 			policy: DEFAULT_TRUST_POLICY,
 			nowMs: NOW_MS,
 		});
@@ -88,7 +116,7 @@ describe("data.postgres/v1 selection", () => {
 		const result = selectCapabilityImplementation({
 			requirement,
 			registry,
-			candidates: [NEON_CLAIMABLE_POSTGRES_CANDIDATE],
+			candidates: [driven()],
 			policy: DEFAULT_TRUST_POLICY,
 			nowMs: NOW_MS,
 		});
@@ -106,7 +134,7 @@ describe("data.postgres/v1 selection", () => {
 		const result = selectCapabilityImplementation({
 			requirement,
 			registry,
-			candidates: [NEON_CLAIMABLE_POSTGRES_CANDIDATE],
+			candidates: [driven()],
 			policy: DEFAULT_TRUST_POLICY,
 			nowMs: NOW_MS,
 		});
@@ -120,14 +148,18 @@ describe("data.postgres/v1 selection", () => {
 		const result = selectCapabilityImplementation({
 			requirement,
 			registry,
-			candidates: [
-				createNeonClaimablePostgresCandidate({ secretCustodyAvailable: false }),
-			],
+			candidates: [driven({ secretCustodyAvailable: false })],
 			policy: DEFAULT_TRUST_POLICY,
 			nowMs: NOW_MS,
 		});
 		expect(result.winner).toBeUndefined();
 		expect(result.rejections[0]?.code).toBe("SECRET_CUSTODY_UNAVAILABLE");
+	});
+
+	it("expires its evidence with the shared provider window", () => {
+		expect(NEON_CLAIMABLE_POSTGRES_CANDIDATE.evidenceExpiresAtMs).toBe(
+			providerEvidenceExpiresAtMs(NEON_EVIDENCE_CHECKED_AT),
+		);
 	});
 
 	it("is gated out when the trust evidence has expired", () => {
@@ -137,11 +169,7 @@ describe("data.postgres/v1 selection", () => {
 		const result = selectCapabilityImplementation({
 			requirement,
 			registry,
-			candidates: [
-				createNeonClaimablePostgresCandidate({
-					evidenceExpiresAtMs: NOW_MS - 1,
-				}),
-			],
+			candidates: [driven({ evidenceExpiresAtMs: NOW_MS - 1 })],
 			policy: DEFAULT_TRUST_POLICY,
 			nowMs: NOW_MS,
 		});

@@ -1,7 +1,8 @@
 # Try-site examples
 
-The Welcome page and To-do list on the [Examples page](https://hobo-labs.github.io/HoBo/examples/)
-run the `hello-world` and `todo-api` apps in this folder. Each
+The Welcome page on the [Examples page](https://hobo-labs.github.io/HoBo/examples/)
+runs the `hello-world` app in this folder, and Nod is the default interactive
+example on that page. Each
 `apps/<id>/` folder owns display metadata, a Bindle definition with its
 executable runtime routes, and sparse deployment policy. `yards.json` lists the hosting targets in the generated catalog. The [Station module](station.deploy.ts) imports the executable Yards.
 
@@ -131,6 +132,28 @@ the receipt. The checkout fixture switches stateless HTTP handlers and
 uses demo prices. Replay reports billed cost as unknown and makes no
 provider calls. The Nod server moves persistent conversations and files
 through a separate migration procedure.
+
+### Replay checkout evidence offline
+
+A checkout evidence file records two local runs: a budget shift, and a canary
+whose process was killed halfway. To replay one:
+
+```sh
+pnpm exec turbo run build --filter=@hobo/economics-backend-routing
+node --import ./scripts/lib/ts-loader.mts examples/try-site/checkout-replay.ts checkout.json
+```
+
+The replay recomputes every routing decision from the recorded prices, credit
+and cap. It derives the expected route changes from the health checks, and the
+totals, latency and recovery time from the individual requests. It also checks
+that each request happened while its recorded stage was active, and that every
+route change follows a decision. It refuses a file in which any of these
+differ. It loads no network module, so it cannot call a provider.
+
+The [evidence contract](data-models/checkout_evidence.cue) allows only local
+runs, synthetic prices and an unknown bill, and has no field for an endpoint or
+an account. After changing it, run `pnpm run codegen` from the root. To capture a new file, see
+[Capture public evidence](../../scripts/ops/README.md#capture-public-evidence).
 
 ### Recover failed emulator cleanup
 

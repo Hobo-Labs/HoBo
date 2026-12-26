@@ -1,20 +1,34 @@
 {
   "id": "cli-postgres",
-  "name": "CLI stores on PostgreSQL",
+  "name": "CLI and tenant stores on PostgreSQL",
   "from": "scripts/ci/lanes/cli-postgres.sh",
-  "events": ["pull_request"],
+  "events": [
+    "pull_request"
+  ],
   "verdict": "tree",
+  "downloads": [
+    "github.com",
+    "release-assets.githubusercontent.com"
+  ],
   "paths": [
+    "apps/cli/src/billing-operations.ts",
     "apps/cli/src/cd-store.ts",
+    "apps/cli/src/hosted-billing.ts",
     "apps/cli/src/hosting-budget-authority.ts",
     "apps/cli/test/cd-store-fleet.test.ts",
+    "apps/cli/test/hosted-billing.test.ts",
     "apps/cli/test/hosting-postgres-budget-authority.test.ts",
     "packages/internal/ci/core/src/shared-budget*.ts",
+    "packages/internal/core/control-plane/src/tenant-lifecycle/**",
+    "packages/internal/data/eventstore-postgres/src/**",
     "packages/internal/data/eventstore-sqlite/src/**",
     "packages/internal/data/core/deploy/live-engine-images.json",
+    "packages/internal/economics/billing/src/**",
     "packages/internal/economics/broker/src/**",
     "scripts/ci/lanes/cli-postgres.sh",
-    "scripts/ci/lanes/cli-postgres.json"
+    "scripts/ci/lanes/cli-postgres.json",
+    "tools/control-plane-integration/test/support/postgres.ts",
+    "tools/control-plane-integration/test/tenant-*-live.test.ts"
   ],
   "turbo": true,
   "seconds": 90,
@@ -27,5 +41,5 @@
   },
   "privileged": null,
   "timeout_minutes": 15,
-  "notes": "Runs the CLI's two PostgreSQL suites, the CD journal on a PostgreSQL fleet and the hosting budget authority, against the PostgreSQL 16 image data-live pins. Workspace shards skip them because their runner has no server. Fails when any of the tests is skipped. Separate from data-live because the CLI's imports would select that lane on most pull requests."
+  "notes": "Runs the CLI's three PostgreSQL suites, the CD journal on a PostgreSQL fleet, the hosting budget authority and hosted tenant billing, and the two tenant suites of tools/control-plane-integration, erasure and deployment quota, against the PostgreSQL 16 image data-live pins. Workspace shards skip them because their runner has no server. Fails when any of the tests is skipped. Separate from data-live because the CLI's imports would select that lane on most pull requests."
 }

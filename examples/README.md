@@ -9,8 +9,8 @@ one part of the system. For smaller snippets, see [reusable patterns](../package
 - [**Hello, Bo**](hello-bindle/README.md) — follow a greeting from a public
   web page to a private API. Run `pnpm hobo dev --serve --cwd examples/hello-bindle`
   and open `/?name=Bo` on the printed URL.
-- [**Browser examples**](try-site/README.md) — run the Welcome page and
-  To-do list on the [Examples page](https://hobo-labs.github.io/HoBo/examples/).
+- [**Browser examples**](try-site/README.md) — try **Nod** and the Welcome page
+  on the [Examples page](https://hobo-labs.github.io/HoBo/examples/#nod).
 - [**Route checkout by budget**](try-site/README.md#route-checkout-by-budget)
   — with Docker running, try the [three-request demo](../README.md#quickstart)
   and see why the final request stops at the gateway.
@@ -29,6 +29,10 @@ and stop steps, source and limitations.
 
 Start the SaaS starter with `pnpm hobo dev --serve --cwd examples/saas-starter`.
 Run the agent tests with `pnpm --filter @hobo/example-durable-agent test`.
+
+Keep the storefront and starter on the default `local` component host. They hold
+orders, sessions and records in memory, and the `wasm` host starts each private
+API request with empty memory.
 
 ## Compare deployment recipes
 
@@ -49,8 +53,9 @@ Each example’s README explains its requirements and what the tests cover.
 
 ## Examples page catalog
 
-`examples/try-site/apps/<id>/` holds the source for the Welcome page and To-do
-list on the public Examples page. Each app owns its display metadata, sparse budget policy, provider-specific
+`examples/try-site/apps/<id>/` holds the source for the Welcome page on the
+public Examples page. The flagship **Nod** example lives under `examples/nod/`
+and loads from the site's examples workload. Each app owns its display metadata, sparse budget policy, provider-specific
 Yard/Junction topology, executable runtime descriptor, and real
 `@hobo/bindles` source. The site build parses those files and emits a static
 catalog; the browser never relies on repository directory listing.

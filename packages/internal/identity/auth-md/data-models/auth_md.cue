@@ -22,11 +22,11 @@ package authmd
 #InfrastructurePhaseRecord: "temporary" | "owner-controlled" | "expired"
 
 #ProtectedResourceMetadataRecord: {
-	resource:                         #HttpsUrl
-	authorization_servers:            [...#HttpsUrl]
-	scopes_supported:                 [...#Scope]
-	bearer_methods_supported:         [...string]
-	resource_name?:                   string & !=""
+	resource:                 #HttpsUrl
+	authorization_servers:    [...#HttpsUrl]
+	scopes_supported:         [...#Scope]
+	bearer_methods_supported: [...string]
+	resource_name?:           string & !=""
 }
 
 #AgentAuthMetadataRecord: {
@@ -205,8 +205,8 @@ package authmd
 	claim_token?:              string & !=""
 	claim_token_expires_at?:   #Iso8601
 	revoked?:                  #RevokedAgentPrincipalRecord
-	deployments?:         [...string & !=""]
-	owned_deployments?:   [...string & !=""]
-	initiation?:          #StoredCliAuthMdClaimInitiationRecord & {registration_ref: ref}
-	principal?:           #ClaimedAgentPrincipalRecord & {registration_ref: ref, binding: session, pre_claim_scopes: scopes}
+	deployments?:              [...string & !=""]
+	owned_deployments?:        [...string & !=""]
+	initiation?:               #StoredCliAuthMdClaimInitiationRecord & {registration_ref: ref}
+	principal?:                #ClaimedAgentPrincipalRecord & {registration_ref: ref, binding: session, pre_claim_scopes: scopes}
 }

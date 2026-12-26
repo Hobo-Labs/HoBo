@@ -1,13 +1,21 @@
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import process from "node:process";
+import { createInterface } from "node:readline";
 import { setImmediate as nextTurn } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	checkoutApplication,
 	checkoutRevision,
 } from "#hobo/example-try-site/checkout/application";
+import { replayCheckoutEvidence } from "#hobo/example-try-site/checkout-evidence";
 import { createCheckoutLedger } from "#hobo/example-try-site/checkout-ledger";
+import { captureCheckout, publicEvidence } from "../ops/checkout-evidence.mts";
 import {
 	type CutoverCommandDeps,
 	runCutoverCommand,
@@ -418,5 +426,168 @@ describe("hosted checkout cutover", () => {
 		const run = await runHosted(world, await deployedCheckout(ledger), extra);
 		expect(run.exitCode).toBe(exitCode);
 		expect(world.served.requests).toBe(0);
+	});
+});
+
+async function rehearse(
+	flag: string,
+	fetchImpl: typeof fetch = globalThis.fetch,
+) {
+	vi.useRealTimers();
+	const directory = await mkdtemp(path.join(tmpdir(), "hobo-cutover-"));
+	directories.push(directory);
+	const exitCode = await runCutoverCommand(
+		[flag, "--probe-interval-ms=5", `--evidence-dir=${directory}`],
+		{ ...hostedWorld().deps, env: {}, fetchImpl },
+	);
+	const files = await readdir(directory);
+	const read = (suffix: string) =>
+		readFile(
+			path.join(directory, files.find((name) => name.endsWith(suffix)) ?? ""),
+			"utf8",
+		);
+	const report: CutoverReport = JSON.parse(await read("-simple.json"));
+	const checkpoint = await readFile(
+		path.join(directory, report.journal.checkpointFile),
+		"utf8",
+	);
+	return {
+		exitCode,
+		report,
+		newestCheckpoint: createHash("sha256").update(checkpoint).digest("hex"),
+	};
+}
+
+describe("loopback canary recovery", () => {
+	const planId = (percent: number) =>
+		`plan:checkout:station:staging:r1:p${percent}`;
+
+	it("traces a failed canary back to the first host", async () => {
+		const { exitCode, report, newestCheckpoint } =
+			await rehearse("--fail-canary");
+		expect(report).toMatchObject({ passed: true, recoveryDenial: null });
+		expect(exitCode).toBe(0);
+		expect(report.journal.routeWrites.map((write) => write.planId)).toEqual(
+			[10, 50, 0].map(planId),
+		);
+		expect(report.journal.checkpoints.at(-1)).toMatchObject({
+			pending: null,
+			sha256: newestCheckpoint,
+		});
+	});
+
+	it("publishes a replayable trace of the shift and of a canary whose process was killed", async () => {
+		vi.useRealTimers();
+		const deps = { ...hostedWorld().deps, env: {}, fetchImpl: fetch };
+		const sampling = ["--probe-interval-ms=5", "--probes-per-step=11"];
+		const [budget, recovery] = await Promise.all([
+			captureCheckout(deps, sampling),
+			captureCheckout(deps, [...sampling, "--stop-canary"]),
+		]);
+		const text = JSON.stringify(
+			publicEvidence(budget, recovery, {
+				revision: "0".repeat(40),
+				nodeVersion: process.versions.node,
+			}),
+		);
+		const replay = replayCheckoutEvidence(text);
+		expect(replay.budget.totals).toMatchObject({
+			failed: 0,
+			refused: budget.refusals.attempts,
+		});
+		expect(replay.recovery.totals.failed).toBeGreaterThan(0);
+		expect(replay.recovery.fault).toMatchObject({
+			kind: "canary-process-stopped",
+			recoveryMs: recovery.fault?.recoveryMs,
+		});
+		expect(text).not.toMatch(/127\.0\.0\.1|https?:|tenant|operator|\/tmp/u);
+	});
+
+	it("puts traffic back on the first host when the terminal is interrupted repeatedly", async () => {
+		const directory = await mkdtemp(path.join(tmpdir(), "hobo-interrupt-"));
+		directories.push(directory);
+		const run = spawn(
+			process.execPath,
+			[
+				"--import",
+				fileURLToPath(new URL("../lib/ts-loader.mts", import.meta.url)),
+				fileURLToPath(
+					new URL("../ops/staging-cutover-demo.mts", import.meta.url),
+				),
+				"--probe-interval-ms=100",
+				"--probes-per-step=41",
+				`--evidence-dir=${directory}`,
+			],
+			{ detached: true, stdio: ["ignore", "pipe", "ignore"] },
+		);
+		const exited = once(run, "exit");
+		const interrupt = () => {
+			if (run.pid) process.kill(-run.pid, "SIGINT");
+		};
+		let interrupts: NodeJS.Timeout | undefined;
+		run.once("exit", () => clearInterval(interrupts));
+		for await (const line of createInterface({ input: run.stdout })) {
+			if (line.startsWith("  fact:")) interrupts ??= setInterval(interrupt, 10);
+			if (line.startsWith("evidence:")) clearInterval(interrupts);
+		}
+		expect(await exited).toEqual([3, null]);
+		const name = (await readdir(directory)).find((file) =>
+			file.endsWith("-simple.json"),
+		);
+		if (!name) throw new Error("The interrupted run wrote no report");
+		expect(
+			JSON.parse(await readFile(path.join(directory, name), "utf8")),
+		).toMatchObject({
+			failure: "The run was interrupted by SIGINT",
+			availability: { failed: 0 },
+			cleanup: { realized: true, served: true },
+		});
+	}, 30_000);
+
+	it("ends a denied-recovery run whose canary fails before the injected fault", async () => {
+		let readinessChecks = 0;
+		const { exitCode, report } = await rehearse(
+			"--deny-recovery",
+			async (input, init) =>
+				init?.method === "HEAD" && ++readinessChecks === 3
+					? new Response(null, { status: 503 })
+					: fetch(input, init),
+		);
+		expect(exitCode).toBe(3);
+		expect(report).toMatchObject({
+			passed: false,
+			failure: expect.stringContaining("stage 10"),
+			recoveryDenial: { routeWritesBefore: 1, routeWritesAfter: 0 },
+			cleanup: { realized: true, served: true },
+		});
+	});
+
+	it("leaves a denied recovery pending, also after a restart, without another write", async () => {
+		const { exitCode, report, newestCheckpoint } =
+			await rehearse("--deny-recovery");
+		expect(report).toMatchObject({
+			passed: true,
+			outcome: "reconciliation-required",
+			fault: { percent: 50, recoveryMs: null },
+			recoveryDenial: {
+				planId: planId(0),
+				routeWritesBefore: 2,
+				routeWritesAfter: 0,
+				outcomeAfterRestart: "reconciliation-required",
+			},
+			cleanup: { realized: true, served: true },
+		});
+		expect(exitCode).toBe(0);
+		expect(report.journal.routeWrites.map((write) => write.planId)).toEqual(
+			[10, 50].map(planId),
+		);
+		const versions = report.journal.checkpoints.map(
+			({ stateVersion }) => stateVersion,
+		);
+		expect(versions).toEqual(versions.map((_, index) => index + 1));
+		expect(report.journal.checkpoints.at(-1)).toMatchObject({
+			pending: { planId: planId(0), phase: "restore", percent: 0 },
+			sha256: newestCheckpoint,
+		});
 	});
 });

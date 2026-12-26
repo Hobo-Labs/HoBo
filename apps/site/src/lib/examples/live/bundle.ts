@@ -15,7 +15,7 @@ export async function artifact(
 	id: string,
 	token: string,
 	snapshot?: string,
-	packing = false,
+	_packing = false,
 	seed: number[] = [],
 	inference = "",
 ) {
@@ -32,16 +32,13 @@ export async function artifact(
 		return materialize(
 			appBindle(kind, () => nodSite(id, provider === "cloudflare", inference)),
 		);
-	if (kind === "hello" || kind === "todo" || kind === "agent") {
-		const helper =
-			kind === "agent" || (kind === "todo" && packing)
-				? await compilePacking()
-				: "";
+	if (kind === "hello" || kind === "agent") {
+		const helper = kind === "agent" ? await compilePacking() : "";
 		const html = materialize(
 			appBindle(kind, () =>
 				kind === "hello"
 					? welcomePage(id)
-					: todoPage(id, snapshot, helper, kind === "agent"),
+					: todoPage(id, snapshot, helper, true),
 			),
 		);
 		if (provider !== "cloudflare") return html;
@@ -58,10 +55,7 @@ export async function artifact(
 		.join(",");
 	const relay = await compileRelay();
 	return materialize(
-		appBindle(
-			kind,
-			() => relay + "\nexport default HoBo.relay(" + config + ");",
-		),
+		appBindle(kind, () => `${relay}\nexport default HoBo.relay(${config});`),
 	);
 }
 

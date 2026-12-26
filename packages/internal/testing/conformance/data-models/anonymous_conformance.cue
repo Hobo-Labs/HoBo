@@ -98,6 +98,31 @@ package conformance
 	suite_ids:                 [...string & !=""] & [_, ...]
 }
 
+#DeclaredRealizationsRecord: {
+	kinds: [...("native" | "pack" | "bridge")]
+}
+
+#InapplicableChecksRecord: {
+	"binding.rotation-preserves-identity"?:               "no-credential-survives-claim"
+	"bootstrap.proof-of-work-bounded"?:                   "no-proof-of-work"
+	"bootstrap.provider-reported-expiry"?:                "expiry-documented-by-provider"
+	"migration.cutover-after-verification"?:              "no-export-path"
+	"migration.export-integrity-digest"?:                 "no-export-path"
+	"migration.import-verified-at-distinct-destination"?: "no-export-path"
+	"migration.source-survives-failed-import"?:           "no-export-path"
+	"portability.export-profile"?:                        "no-export-path"
+}
+
+#DocumentedLifetimeRecord: {
+	source:          "provider-documentation"
+	url:             =~"^https://"
+	checked_at:      #IsoDate
+	window_ms:       int & >0
+	created_at_ms:   int
+	last_seen_at_ms: int & >=created_at_ms
+	gone_at_ms:      int & >last_seen_at_ms
+}
+
 #TrustEvidenceSummaryRecord: {
 	schema_version:                "hobo.trust-evidence/v1"
 	provider_id:                   =~"^[a-z0-9]+(-[a-z0-9]+)*$"
@@ -109,8 +134,15 @@ package conformance
 	checks:                        [...#AnonymousCheckOutcomeRecord] & [_, ...]
 	creator_authority_after_claim: "absent" | "reauthorization-required" | "rotatable" | "retained" | "unknown"
 	claim_action_count:            uint & <=32
-	evidence_digest:               #Sha256Digest
-	signature:                     string & !=""
+	realizations?:                 #DeclaredRealizationsRecord
+	sponsor_backed?:               bool
+	inapplicable_checks?:          #InapplicableChecksRecord
+	documented_lifetime?:          #DocumentedLifetimeRecord
+	if documented_lifetime != _|_ {
+		inapplicable_checks!: "bootstrap.provider-reported-expiry"!: _
+	}
+	evidence_digest: #Sha256Digest
+	signature:       string & !=""
 	// Evidence that never expires is not evidence; freshness is what lets
 	// selection fail closed without re-testing the provider.
 	_expiryAfterTest: true & (expires_at > tested_at)

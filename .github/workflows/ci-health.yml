@@ -46,17 +46,22 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             .github/workflows/
+            .github/rulesets/main.json
             scripts/ci/lanes/*.json
+            scripts/ci/merge-deadline-health.mts
             scripts/ci/ci-health.mts
+            scripts/ci/github-allowance.mts
             scripts/ci/runner-routing.mts
             scripts/ci/manual-lanes.mts
             scripts/ci/signal-issues.mts
             scripts/ci/ci-lanes.mts
+            scripts/ci/outside-network.mts
             scripts/ci/affected-lanes.mts
             scripts/ci/locked-dependencies.mts
             scripts/ci/job-scope.mts
             scripts/lib/manual-verification-tests.mts
             scripts/lib/read-stdin.mts
+            scripts/lib/vitest-slow-test-reporter.ts
             scripts/lib/root-imports.mts
             scripts/lib/workspace-packages.mts
             .hobo/ci.json
@@ -65,6 +70,7 @@ jobs:
             scripts/lib/pnpm-lockfile.mts
             scripts/lib/input-schemas.mts
             /package.json
+            packages/internal/ci/core/src/stranded-sweep.ts
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
             packages/internal/core/kernel/src/collect-unique.ts
             packages/internal/core/kernel/src/cue.ts
@@ -80,12 +86,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CI_HEALTH_DRY_RUN: ${{ inputs.dry-run }}
         run: node scripts/ci/ci-health.mts
-      - name: Report manual-only lanes that are red, stale or never run
+      - name: Report manual-only lanes and nightly runs that are red, stale or never run
         if: ${{ !cancelled() }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MANUAL_LANES_DRY_RUN: ${{ inputs.dry-run }}
         run: node scripts/ci/manual-lanes.mts
+      - name: Compare the merge queue's check timeout with the recorded one
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MERGE_DEADLINE_DRY_RUN: ${{ inputs.dry-run }}
+        run: node scripts/ci/merge-deadline-health.mts
       # Breach or not, so the next run starts where this window ended. A dry
       # run uploads under its own name and leaves the scheduled window alone.
       - name: Upload the report
@@ -115,12 +127,15 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             scripts/ci/merge-flow-metrics.mts
+            scripts/ci/queue-conflicts.mts
             scripts/ci/ci-health.mts
+            scripts/ci/github-allowance.mts
             scripts/ci/runner-routing.mts
             scripts/ci/signal-issues.mts
             scripts/ci/data-models/merge_flow.cue
             scripts/lib/input-schemas.mts
             /package.json
+            packages/internal/ci/core/src/stranded-sweep.ts
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
             packages/internal/core/kernel/src/collect-unique.ts
             packages/internal/core/kernel/src/cue.ts
@@ -168,9 +183,12 @@ jobs:
           sparse-checkout: |
             scripts/ci/main-red.mts
             scripts/ci/ci-health.mts
+            scripts/ci/signal-issues.mts
+            scripts/ci/github-allowance.mts
             scripts/ci/runner-routing.mts
             scripts/lib/input-schemas.mts
             /package.json
+            packages/internal/ci/core/src/stranded-sweep.ts
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
             packages/internal/core/kernel/src/collect-unique.ts
             packages/internal/core/kernel/src/cue.ts
@@ -202,13 +220,17 @@ jobs:
             .github/dependabot.yml
             scripts/ci/dependency-monitor.mts
             scripts/ci/dependency-advisories.mts
+            scripts/ci/release-age.mts
             scripts/ci/signal-issues.mts
             scripts/ci/ci-health.mts
+            scripts/ci/github-allowance.mts
             scripts/ci/runner-routing.mts
             scripts/ci/data-models/dependency_advisories.cue
+            scripts/ci/data-models/release_age.cue
             scripts/lib/input-schemas.mts
             scripts/lib/pnpm-lockfile.mts
             /package.json
+            packages/internal/ci/core/src/stranded-sweep.ts
             pnpm-lock.yaml
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
             packages/internal/core/kernel/src/collect-unique.ts

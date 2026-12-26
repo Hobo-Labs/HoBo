@@ -403,13 +403,36 @@ export async function inspectHostingEvidence(input: {
 	}
 }
 
-function main() {
-	process.stdout.write(`${JSON.stringify(unavailable())}\n`);
-	process.stderr.write(
-		"hosting-evidence: the store coordinates live only in the owner's secret store and are never committed, so this job has none to observe with; observe through an owner store session (HoBo MCP's choose_secret_store).\n",
+const BINDING_ENV = "HOBO_CI_SECRET_STORE_BINDING";
+
+export async function runHostingEvidence(
+	env: Readonly<Record<string, string | undefined>>,
+	options: Readonly<{ fetch?: typeof fetch }> = {},
+): Promise<{
+	readonly report: HostingEvidenceReport;
+	readonly exitCode: number;
+}> {
+	const bindingText = env[BINDING_ENV]?.trim() ?? "";
+	if (!bindingText) {
+		const report = unavailable();
+		process.stderr.write(
+			`hosting-evidence: no ${BINDING_ENV} was supplied. Copy the owner's store entry of the same name after choose_secret_store (HoBo MCP) and pass it as the secret_store_binding workflow input; store coordinates are never committed.\n`,
+		);
+		return { report, exitCode: 1 };
+	}
+	const report = await inspectHostingEvidence(
+		options.fetch
+			? { env, bindingText, fetch: options.fetch }
+			: { env, bindingText },
 	);
-	process.exitCode = 1;
+	return { report, exitCode: report.status === "observed" ? 0 : 1 };
+}
+
+async function main() {
+	const { report, exitCode } = await runHostingEvidence(process.env);
+	process.stdout.write(`${JSON.stringify(report)}\n`);
+	process.exitCode = exitCode;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-	main();
+	await main();

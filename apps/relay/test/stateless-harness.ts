@@ -199,6 +199,7 @@ export type StatelessHarness = Awaited<ReturnType<typeof openStatelessRelay>>;
 export async function openStatelessRelay(
 	options: {
 		failCache?: () => boolean;
+		failCommand?: (command: readonly (string | number)[]) => boolean;
 		routeIdentity?: import("@hobo/ci-gh-actions").RouteIdentity;
 		providerRun?: {
 			repository: object;
@@ -209,6 +210,7 @@ export async function openStatelessRelay(
 		providerSettings?: import("@hobo/ci-gh-actions").ProviderSettingsStore;
 		environment?: "production" | "development";
 		githubFor?: (request: Request) => Promise<Response | undefined>;
+		settings?: Readonly<Record<string, string>>;
 	} = {},
 ) {
 	let nowMs = Math.floor(Date.now() / 1000) * 1000;
@@ -223,7 +225,8 @@ export async function openStatelessRelay(
 	let engine = createMemoryRedisExecutor({ now: () => nowMs });
 	const meter = meterExecutor({
 		execute: (command) => {
-			if (options.failCache?.()) throw new Error("cache unreachable");
+			if (options.failCache?.() || options.failCommand?.(command))
+				throw new Error("cache unreachable");
 			return engine.execute(command);
 		},
 	});
@@ -525,7 +528,7 @@ export async function openStatelessRelay(
 	const entries = relayEntries(nowMs, token);
 	const lines: StatelessRelayLogLine[] = [];
 	const loader = createRelayRuntimeConfigLoader({
-		source: envRelayConfigSource(entries),
+		source: envRelayConfigSource({ ...entries, ...options.settings }),
 		now: () => nowMs,
 	});
 	const relay: StatelessRelay = await composeStatelessRelay({

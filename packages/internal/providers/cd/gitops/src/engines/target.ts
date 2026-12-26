@@ -25,7 +25,8 @@ export function targetRef(
 ): EngineDocumentRef {
 	if (target === undefined) return rendered;
 	return {
-		...rendered,
+		apiVersion: rendered.apiVersion,
+		kind: rendered.kind,
 		name: "selector" in target ? target.selector : target.name,
 		namespace: target.namespace ?? rendered.namespace,
 	};

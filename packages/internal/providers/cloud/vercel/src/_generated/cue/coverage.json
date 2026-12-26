@@ -105,109 +105,109 @@
     {
       "name": "TransferCodeTtlMs",
       "file": "provider_vercel.cue",
-      "line": 31,
+      "line": 30,
       "supported": true
     },
     {
       "name": "SponsoredClaimSubjectKind",
       "file": "provider_vercel.cue",
-      "line": 33,
+      "line": 32,
       "supported": true
     },
     {
       "name": "SponsoredClaimObservedStatus",
       "file": "provider_vercel.cue",
-      "line": 36,
+      "line": 35,
       "supported": true
     },
     {
       "name": "VerifiedSourceRef",
       "file": "provider_vercel.cue",
-      "line": 40,
+      "line": 39,
       "supported": true
     },
     {
       "name": "SponsorIsolationRecord",
       "file": "provider_vercel.cue",
-      "line": 46,
+      "line": 45,
       "supported": true
     },
     {
       "name": "SponsoredTransferBootstrapRecord",
       "file": "provider_vercel.cue",
-      "line": 54,
+      "line": 53,
       "supported": true
     },
     {
       "name": "ProjectTransferCodeRecord",
       "file": "provider_vercel.cue",
-      "line": 73,
+      "line": 72,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_vercel.cue:83:2"
+          "at": "provider_vercel.cue:82:2"
         }
       ]
     },
     {
       "name": "VercelProjectView",
       "file": "provider_vercel.cue",
-      "line": 86,
+      "line": 85,
       "supported": true
     },
     {
       "name": "SponsoredClaimItemRecord",
       "file": "provider_vercel.cue",
-      "line": 94,
+      "line": 93,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "provider_vercel.cue:107:2"
+          "at": "provider_vercel.cue:106:2"
         }
       ]
     },
     {
       "name": "SubjectClaimOutcomeRecord",
       "file": "provider_vercel.cue",
-      "line": 114,
+      "line": 113,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_vercel.cue:122:2"
+          "at": "provider_vercel.cue:121:2"
         }
       ]
     },
     {
       "name": "SponsoredClaimReport",
       "file": "provider_vercel.cue",
-      "line": 126,
+      "line": 125,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_vercel.cue:135:2"
+          "at": "provider_vercel.cue:134:2"
         }
       ]
     },
     {
       "name": "SponsorAuthorityRevocationRecord",
       "file": "provider_vercel.cue",
-      "line": 138,
+      "line": 137,
       "supported": true
     },
     {
       "name": "RotatedAssociatedResourceBindingRecord",
       "file": "provider_vercel.cue",
-      "line": 146,
+      "line": 145,
       "supported": true
     },
     {
       "name": "VercelDropClassificationRecord",
       "file": "provider_vercel.cue",
-      "line": 158,
+      "line": 157,
       "supported": true
     },
     {

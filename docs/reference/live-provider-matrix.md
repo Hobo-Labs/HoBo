@@ -195,7 +195,9 @@ Prices and the budget are synthetic, and billed costs stay unknown.
 Run `pnpm staging:cutover --probes-per-step=41` for a loopback rehearsal of
 more than 120 requests. Add `--fail-canary` to inject a failed readiness
 observation at 50% and verify that traffic returns to the first host within
-60 seconds. That flag requires the loopback provider.
+60 seconds. Use `--deny-recovery` instead to refuse that recovery and verify
+that it stays pending with no further route write, also after a restart. Both
+flags require the loopback provider.
 
 | Lane | Binding | Gate | Status |
 |---|---|---|---|
@@ -275,7 +277,7 @@ its environment is absent. Status is recorded here only when a lane has run.
 | `@hobo/cd-kube-fleet` OCM and Karmada realizers against hubs in `kind` (`test/kind-lane.test.ts`) | `HOBO_KIND_OCM_*`, `HOBO_KIND_KARMADA_*` | Lane exists; skips naming the missing variable. No archived run yet |
 | Vercel delivery through a reconciler | Vercel credentials | Required by R16; not yet recorded |
 | Cloudflare delivery through a reconciler | Cloudflare credentials | Required by R16; not yet recorded |
-| GitOps publisher to Argo CD (`@hobo/cd-gitops`, composed by `hobo serve cd`) | A Git repository with HoBo's GitHub App, and an Argo CD instance | **Built, not run live**: `apps/cli/test/cd-gitops-camps.test.ts` drives a promotion to CONVERGED at the published commit over hand-written GitHub and Argo CD pacts. No production observation yet; the steps are in [CD.md](../../apps/cli/CD.md#observe-one-production-delivery) |
+| GitOps publisher to Argo CD (`@hobo/cd-gitops`, composed by `hobo serve cd`) | A Git repository with HoBo's GitHub App, and an Argo CD instance | **Run on a local cluster, not in production**: on 2026-12-23 the built `hobo` published through GitLab CE 19.7.0 to Argo CD v3.0.6 on k3s v1.31.5. Commit `c271f5ed`, the revision Argo CD reported Synced and Healthy, and the CONVERGED Camp's `outputsHash` were the same. The run also covered a refused Git token, a refused Argo CD token, Argo CD stopped, a change made in the cluster, a commit reverted in Git, an invalid manifest, a manual rollback, an automatic rollback and removing a Camp. GitHub with HoBo's App, Flux and 1Password were not part of it. `apps/cli/test/cd-gitops-camps.test.ts` covers the GitHub path over hand-written pacts. No production observation yet; the steps are in [CD.md](../../apps/cli/CD.md#observe-one-production-delivery) |
 | Prometheus-backed verification | A Prometheus HTTP API endpoint | Required by R16; not yet recorded |
 
 ### Native service supervisors
@@ -345,7 +347,7 @@ archived run yet.
 | Owner store session (`owner://VERCEL_TOKEN`, read through HoBo MCP's `choose_secret_store` session) | Vercel | Default; HoBo reads the token from the owner's store and never from the process environment. A plain `VERCEL_TOKEN` or `CLOUDFLARE_API_TOKEN` in the environment is dropped before composition (`deployEnvironment`); only an OpenSesame `osr_` surrogate is kept |
 | `@hobo/secrets-opensesame` — run under `opensesame dev --agent run`, hold an `osr_` surrogate | **Vercel** | **Real-lane verified, locally**: `test:real` against the real `opensesame`, the plugin's test build and a recording TLS upstream (needs `HOBO_OPENSESAME_KIT`, fails rather than skips; no public test-build asset). The composed `hobo` uses it with `HOBO_MCP_HANDSHAKE=opensesame` (relaunches itself under OpenSesame; refuses a placeholder with `OPENSESAME_PLACEHOLDERS_ONLY`), shown against the stand-in binary, and against the real `opensesame` without the plugin (placeholder refused, SIGTERM 143); surrogate delivery from the composed `hobo` not yet run |
 | Owner store session: `owner://<NAME>` through a `@hobo/cd-core` `CredentialResolver` | Azure DevOps live pipeline verification (`@hobo/ci-ado`, target `credentialRef`) | **Built, not run live**: offline against the Pact broker with an injected resolver; no environment fallback, and the `hobo-ci-ado live` binary refuses without an injected resolver. A live run needs the owner session |
-| `@hobo/secrets-opensesame` — `createOpenSesameAwsCredentialResolver`, passed as `awsResolverRegistry`'s `resolveCredential` | AWS | **Built, not run live**: each resolution runs OpenSesame's `opensesame-credential-process` helper for a short-lived STS session, and `@hobo/cloud-aws` signs with it and sends its session token, shown offline with a fake helper against the DynamoDB pact. The `hobo` CLI does not select it. A live run needs an OpenSesame daemon with an AWS connection bound to an STS role. A surrogate binding for AWS is still refused (`provider_not_brokered`), because SigV4 signs in process |
+| `@hobo/secrets-opensesame` — `createOpenSesameAwsCredentialResolver`, passed as `awsResolverRegistry`'s `resolveCredential` | AWS | **Built, not run live**: OpenSesame's `opensesame-credential-process` helper supplies a short-lived STS session, reused until five minutes before it expires, and `@hobo/cloud-aws` signs with it and sends its session token, shown with a fake helper against the DynamoDB pact and, in the `aws-emulator` CI lane, with an `AssumeRole` session from the [official AWS Emulator](../../tools/service-emulators/README.md). The `hobo` CLI does not select it. A live run needs an OpenSesame daemon with an AWS connection bound to an STS role. A surrogate binding for AWS is still refused (`provider_not_brokered`), because SigV4 signs in process |
 
 A proxied run whose plugin is missing or off exits 0 with a placeholder; the adapter reports that as `placeholders_only`, never as a pass.
 Verified means the adapter against the real OpenSesame binary on Linux — not against `api.vercel.com`.

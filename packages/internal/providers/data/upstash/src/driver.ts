@@ -38,7 +38,11 @@ import {
 	UPSTASH_PROVIDER_ID,
 	UPSTASH_UNCLAIMED_LIMITS,
 } from "./definition.js";
-import { UpstashProviderError } from "./errors.js";
+import { redactProviderText, UpstashProviderError } from "./errors.js";
+import {
+	assertPublicResourceRef,
+	carriesNativeCapability,
+} from "./native-identity.js";
 import type { StartRedisDatabase, StartRedisMetrics } from "./start-redis.js";
 import type { DomainView } from "./wire.js";
 
@@ -169,7 +173,7 @@ export type RotationAttestation = {
 export type ClaimVerification = {
 	readonly state: UpstashClaimState;
 	readonly complete: boolean;
-	readonly blockingActions: readonly UpstashClaimAction[];
+	readonly blockingActions: readonly Omit<UpstashClaimAction, "url">[];
 	readonly reasons: readonly string[];
 };
 
@@ -220,7 +224,7 @@ function claimActions(
 			id: CLAIM_CEREMONY_ID,
 			kind: "human-ceremony",
 			description:
-				"Open the console URL, sign in to Upstash, and claim the database. Until this happens the database is deleted at the reported expiry, and anyone holding its id and token can read and write it.",
+				"Open the console URL, sign in to Upstash, and claim the database. Until this happens the database is deleted at the reported expiry, and anyone who has its id can claim, read or edit it.",
 			blocking: true,
 			completed: claimed,
 			url: claimUrl,
@@ -305,7 +309,7 @@ export function createUpstashTemporaryRedisDriver(
 ): UpstashTemporaryRedisDriver {
 	const producerEvidenceRef =
 		options.producerEvidenceRef ??
-		"hobo.evidence/provider-upstash/temporary-redis@2026-08-08";
+		"hobo.evidence/provider-upstash/temporary-redis@2026-12-25";
 
 	/**
 	 * The only place a plaintext token exists. It is deposited before this
@@ -335,10 +339,20 @@ export function createUpstashTemporaryRedisDriver(
 			},
 		);
 
+		const nativeIdentityRef = await depositSecret(
+			options.custody,
+			database.databaseId,
+			{
+				providerId: UPSTASH_PROVIDER_ID,
+				resourceRef,
+				purpose: "native-resource-id",
+			},
+		);
+
 		const binding = buildUpstashCapabilityBinding({
 			bindingId: `${resourceRef}#redis-rest`,
 			resourceRef,
-			databaseId: database.databaseId,
+			nativeIdentityRef,
 			restEndpointHost: database.restEndpointHost,
 			tokenRef,
 			urlRef,
@@ -363,6 +377,33 @@ export function createUpstashTemporaryRedisDriver(
 				? undefined
 				: { redisProtocolUrlRef: native.ref }),
 		};
+	}
+
+	async function observeRetirement(
+		retirement: NonNullable<UpstashDriverOptions["retirement"]>,
+		record: UpstashTemporaryRedis,
+		context: ResourceLifecycleContext,
+		nowMs: number,
+	): Promise<ResourceLifecycleObservation> {
+		const physicalId = record.databaseId;
+		try {
+			const { $typeName: _wireType, ...evidence } = await retirement(
+				structuredClone(record),
+				{ ...context, nowMs, physicalId },
+			);
+			return parseResourceLifecycleObservation(evidence, {
+				...context,
+				nowMs: options.clock(),
+				physicalId,
+			});
+		} catch (cause) {
+			if (cause instanceof UpstashProviderError) throw cause;
+			throw new UpstashProviderError(
+				"CLEANUP_FAILED",
+				"the retirement observation was refused",
+				{ cause: cause instanceof Error ? cause : new Error(String(cause)) },
+			);
+		}
 	}
 
 	async function toRecord(
@@ -425,11 +466,11 @@ export function createUpstashTemporaryRedisDriver(
 				);
 			return options.client.getMetrics(
 				`https://upstash.com/start-redis/metrics/${databaseId}`,
-				databaseId,
 			);
 		},
 
 		async provision(input) {
+			assertPublicResourceRef(input.resourceRef, input.idempotencyKey);
 			const outcome = await options.client.createDatabase({
 				idempotencyKey: input.idempotencyKey,
 			});
@@ -528,7 +569,7 @@ export function createUpstashTemporaryRedisDriver(
 					id: "data-plane-probe",
 					independent: true,
 					passed: evidence.reachable,
-					detail: evidence.detail,
+					detail: redactProviderText(evidence.detail),
 				});
 				if (!evidence.reachable) {
 					reasons.push(
@@ -545,9 +586,9 @@ export function createUpstashTemporaryRedisDriver(
 		},
 
 		verifyClaim(record) {
-			const blockingActions = record.claim.actions.filter(
-				(action) => action.blocking && !action.completed,
-			);
+			const blockingActions = record.claim.actions
+				.filter((action) => action.blocking && !action.completed)
+				.map(({ url: _claimUrl, ...action }) => action);
 			const reasons: string[] = [];
 			if (record.claim.state === "expired") {
 				reasons.push("the claim window closed before the database was claimed");
@@ -668,17 +709,22 @@ export function createUpstashTemporaryRedisDriver(
 						"CLEANUP_FAILED",
 						"provider retirement requires the exact resource and financial scope",
 					);
-				const wire = await options.retirement(structuredClone(record), {
-					...context,
+				const observed = await observeRetirement(
+					options.retirement,
+					record,
+					context,
 					nowMs,
-					physicalId: record.databaseId,
-				});
-				const { $typeName: _wireType, ...evidence } = wire;
-				const observed = parseResourceLifecycleObservation(evidence, {
-					...context,
-					nowMs: options.clock(),
-					physicalId: record.databaseId,
-				});
+				);
+				if (
+					carriesNativeCapability(
+						JSON.stringify([observed.evidenceRef, observed.usageEvidenceRef]),
+						[record.databaseId],
+					)
+				)
+					throw new UpstashProviderError(
+						"CLEANUP_FAILED",
+						"the retirement evidence reference contains the database id, which gives full access; name the evidence with an opaque reference",
+					);
 				if (
 					observed.status === "absent" &&
 					observed.operationTerminal &&
@@ -787,7 +833,7 @@ export function manualTeardownGuidance(
 			"this surface has no delete endpoint; an unclaimed database is removed only when its expiry passes",
 		manualAction:
 			record.claim.state === "unclaimed" || record.claim.state === "expired"
-				? `Leave it to expire at ${record.expiresAtIso}, or claim it at ${record.claim.claimUrl} and then delete it from the Upstash console.`
-				: `This database has been claimed, so delete it from the Upstash console of the owning account (${record.claim.claimUrl}).`,
+				? `Leave it to expire at ${record.expiresAtIso}, or claim it with the claim URL in private custody and then delete it from the Upstash console.`
+				: "This database has been claimed, so delete it from the Upstash console of the owning account.",
 	};
 }

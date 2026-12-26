@@ -16,13 +16,14 @@
  */
 
 import { assertNoQueueTopicImplication } from "@hobo/data-kv";
-import type {
-	BindleRuntime,
-	ClaimAtomicity,
-	CreatorAuthorityAfterClaim,
-	ProfileImplementation,
-	ProviderClass,
-	SelectionCandidate,
+import {
+	type BindleRuntime,
+	type ClaimAtomicity,
+	type CreatorAuthorityAfterClaim,
+	type ProfileImplementation,
+	type ProviderClass,
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
 // public-contract: provider id every catalog and receipt keys on.
@@ -34,9 +35,7 @@ export const UPSTASH_DEFINITION_ID = "upstash.temporary-redis/v1" as const;
 
 /** Date a human read the official sources listed in the README. */
 // public-contract: evidence date a trust policy ages against.
-export const UPSTASH_EVIDENCE_CHECKED_AT = "2026-08-08";
-
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+export const UPSTASH_EVIDENCE_CHECKED_AT = "2026-12-25";
 
 /**
  * What the conformance claim actually covers.
@@ -51,7 +50,7 @@ const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
  */
 // public-contract: conformance evidence locator carried on every implementation.
 export const UPSTASH_CONFORMANCE_REF =
-	"hobo.conformance/kv.redis-compatible/v1#upstash.temporary-redis@offline-reference-store@2026-08-08";
+	"hobo.conformance/kv.redis-compatible/v1#upstash.temporary-redis@offline-reference-store@2026-12-25";
 
 // public-contract: bootstrap strategy ref the planner dispatches on.
 export const UPSTASH_BOOTSTRAP_STRATEGY_REF =
@@ -69,7 +68,7 @@ export const UPSTASH_PERMISSION_PROFILE_REF =
 	"permission.upstash.anonymous/v1" as const;
 // public-contract: trust evidence locator a policy resolves and dates.
 export const UPSTASH_TRUST_EVIDENCE_REF =
-	"trust.upstash.temporary-redis@2026-08-08" as const;
+	"trust.upstash.temporary-redis@2026-12-25" as const;
 
 /**
  * Facts about the unclaimed tier.
@@ -213,7 +212,7 @@ export function createUpstashTemporaryRedisCandidate(
 		providerClass: UPSTASH_PROVIDER_CLASS,
 		evidenceExpiresAtMs:
 			overrides.evidenceExpiresAtMs ??
-			Date.parse(UPSTASH_EVIDENCE_CHECKED_AT) + NINETY_DAYS_MS,
+			providerEvidenceExpiresAtMs(UPSTASH_EVIDENCE_CHECKED_AT),
 		evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
 		creatorAuthorityAfterClaim: UPSTASH_CREATOR_AUTHORITY,
 		claimAtomicity: UPSTASH_CLAIM_ATOMICITY,
@@ -287,9 +286,8 @@ export type UpstashResourceSemantics = {
 
 export type ProviderSourceRef = {
 	readonly url: string;
-	readonly checkedAt: string;
+	readonly checkedAt?: string;
 	readonly note: string;
-	/** False when the URL could not be fetched and the fact rests on docs. */
 	readonly verified: boolean;
 };
 
@@ -297,8 +295,13 @@ export const UPSTASH_SOURCE_REFS: readonly ProviderSourceRef[] = [
 	{
 		url: "https://upstash.com/docs/redis/sdks/ts/getstarted",
 		checkedAt: UPSTASH_EVIDENCE_CHECKED_AT,
-		note: "REST client usage: https endpoint plus bearer token, command-array request body, JSON {result} response",
+		note: "REST client usage: the SDK takes the https endpoint and the bearer token",
 		verified: true,
+	},
+	{
+		url: "https://upstash.com/docs/redis/features/restapi",
+		note: "REST wire format: bearer token, command-array request body, JSON {result} or {error} response, 400 for a failed command",
+		verified: false,
 	},
 	{
 		url: "https://upstash.com/docs/redis/help/support",
@@ -346,7 +349,7 @@ export function createUpstashResourceSemantics(
 			{
 				code: "LEASE_EXPIRED",
 				message:
-					"An unclaimed Upstash temporary Redis is reaped at the provider-reported expiry and cannot be recovered. Claim it through the console URL in the provision receipt, or provision a new one with a new idempotency key.",
+					"An unclaimed Upstash temporary Redis is reaped at the provider-reported expiry and cannot be recovered. Claim it with the claim URL that the provision receipt's claimRef points to in custody, or provision a new one with a new idempotency key.",
 			},
 			{
 				code: "CLAIM_EXPIRED",

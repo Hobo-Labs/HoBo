@@ -11,6 +11,7 @@ import {
 	objectAt,
 	stringAt,
 } from "../builds/json.js";
+import { readJournal } from "../journal.js";
 import type { CdBase, CdContext, OtelMetricPoint, OtelSpan } from "../ports.js";
 import { CD_METRICS } from "./semconv.js";
 
@@ -24,7 +25,6 @@ const decisions = new Map([
 	["release.OperationAccepted", "accepted"],
 	["release.OperationUncertain", "uncertain"],
 	["release.OperationCancelled", "cancelled"],
-	["release.RecoveryRequested", "recovery"],
 	["release.PlanAccepted", "plan"],
 	["release.DriftDetected", "drift"],
 	["release.DuplicateSuppressed", "duplicate"],
@@ -53,7 +53,7 @@ export function createReleaseSignals(
 	options: ReleaseSignalOptions = {},
 ) {
 	let cursor: EventPosition | undefined;
-	const checkpoint = "cd-signal-cursor-" + opaque(d.tenant, 64);
+	const checkpoint = `cd-signal-cursor-${opaque(d.tenant, 64)}`;
 	let sequence = 0;
 	let refreshing = Promise.resolve();
 	const pending = new Map<string, number>();
@@ -304,7 +304,7 @@ export function createReleaseSignals(
 				: { tenant: d.tenant, after: cursor };
 		let changed = false;
 		const through = cursor === undefined ? await restore() : undefined;
-		for await (const { event, position } of d.store.readAll(scope)) {
+		for await (const { event, position } of readJournal(d.store, scope)) {
 			if (cursor !== undefined && position <= cursor) continue;
 			const replay = through !== undefined && position <= through;
 			const handled = observe(event, authorized && !replay);

@@ -129,7 +129,25 @@ describe("createCedarGatePlane", () => {
 		);
 	});
 
-	it("sends the brokered bearer token when a tokenProvider is configured", async () => {
+	it.each([[["policy `freeze` failed"]], ["unreadable"]])(
+		"denies an Allow whose policies did not all evaluate: %j",
+		async (errors) => {
+			const plane = createCedarGatePlane({
+				endpoint: "http://cedar:8180",
+				fetchFn: fetchReturning(200, {
+					decision: "Allow",
+					diagnostics: { reason: ["policy1"], errors },
+				}),
+			});
+			expect(await plane.evaluate({ request, costQuota })).toMatchObject({
+				effect: "deny",
+				reasons: [{ code: "policy-evaluation-failed" }],
+				events: [{ effect: "deny", policyIds: ["policy1"] }],
+			});
+		},
+	);
+
+	it("sends the brokered key unprefixed, as cedar-agent compares it, when a tokenProvider is configured", async () => {
 		let seenAuth: string | undefined;
 		const plane = createCedarGatePlane({
 			endpoint: "http://cedar:8180",
@@ -140,6 +158,6 @@ describe("createCedarGatePlane", () => {
 			},
 		});
 		await plane.evaluate({ request, costQuota });
-		expect(seenAuth).toBe("Bearer tok-456");
+		expect(seenAuth).toBe("tok-456");
 	});
 });

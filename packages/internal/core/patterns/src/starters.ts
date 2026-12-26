@@ -11,7 +11,6 @@ import { PatternParseError } from "./parse.js";
 import { fillTemplate } from "./render.js";
 
 export const CLI_STARTER_IDS = [
-	"starter.cli.todo",
 	"starter.cli.api",
 	"starter.cli.agent",
 	"starter.cli.fullstack",
@@ -33,14 +32,6 @@ export function resolveCliStarterId(
 
 function details(template: CliStarterId) {
 	switch (template) {
-		case "starter.cli.todo":
-			return {
-				runtimeName: "Todo",
-				resourceName: "todoStore",
-				route: "/todos",
-				seedKey: "first-task",
-				message: "Track a first HoBo task",
-			};
 		case "starter.cli.api":
 			return {
 				runtimeName: "Api",

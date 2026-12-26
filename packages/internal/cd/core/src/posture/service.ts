@@ -26,7 +26,7 @@
 // (rule, resource, Set, ownership, fix) and Delta ids are derived from them.
 import { create } from "@bufbuild/protobuf";
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
-import type { EventPosition, JsonObject, ReadAllOptions } from "@hobo/core";
+import type { EventPosition, JournalQuery, JsonObject } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	type PosturePack,
@@ -57,6 +57,7 @@ import {
 	SignalSource,
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS, DELTA_SCHEMA } from "../events.js";
+import { readJournal } from "../journal.js";
 import type {
 	CampId,
 	CampInventory,
@@ -124,7 +125,7 @@ type Timed<T> = Readonly<{ record: T; atMs: number }>;
 function readOptions(
 	cursor: EventPosition | undefined,
 	base: Readonly<{ tenant: string; filter?: { streamId: string } }>,
-): ReadAllOptions {
+): JournalQuery {
 	return cursor === undefined ? base : { ...base, after: cursor };
 }
 
@@ -281,7 +282,8 @@ export function createPostureService(
 	}
 
 	async function catchUp(): Promise<void> {
-		for await (const { position, event } of d.store.readAll(
+		for await (const { position, event } of readJournal(
+			d.store,
 			readOptions(cursor, { tenant: d.tenant }),
 		)) {
 			cursor = position;
@@ -315,7 +317,8 @@ export function createPostureService(
 	): Promise<Observed | undefined> {
 		const entry = status.get(campId) ?? {};
 		const streamId = CD_STREAMS.campStatus(campId);
-		for await (const { position, event } of d.store.readAll(
+		for await (const { position, event } of readJournal(
+			d.store,
 			readOptions(entry.cursor, { filter: { streamId }, tenant: d.tenant }),
 		)) {
 			entry.cursor = position;

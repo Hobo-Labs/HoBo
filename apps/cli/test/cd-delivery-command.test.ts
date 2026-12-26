@@ -7,12 +7,15 @@ import { isDeepStrictEqual } from "node:util";
 import { create } from "@bufbuild/protobuf";
 import {
 	CD_DEFAULTS,
+	type ContinuousDelivery,
+	FanoutState,
 	PipelineRecordSchema,
 	PromotionState,
 	ReconcileObservationRecordSchema,
 	ReconcilerMode,
 	RolloutStrategy,
 	TaintEffect,
+	VerificationVerdict,
 } from "@hobo/cd-core";
 import { assertToolSurfaceParity } from "@hobo/mcp";
 import { describe, expect, it } from "vitest";
@@ -23,6 +26,7 @@ import {
 	matchCdSubcommand,
 	runCdDeploySubcommand,
 } from "../src/cd-deploy.js";
+import { stageCamps } from "../src/cd-pipeline-status.js";
 import { isCdReleaseCommand } from "../src/cd-release-command.js";
 import { createIncidentCommand } from "../src/incident-command.js";
 import {
@@ -64,6 +68,8 @@ const REQUIRED = [
 	"preview create",
 	"preview list",
 	"verify show",
+	"verify rerun",
+	"verify stop",
 	"agent token",
 	"agent enroll",
 	"agent run",
@@ -94,6 +100,13 @@ const REQUIRED = [
 	"agent accept",
 ] as const;
 
+async function nodeOf(cd: ContinuousDelivery, name: string) {
+	const pipeline = await cd.pipelines.get("web");
+	const node = pipeline?.nodes.find((candidate) => candidate.name === name);
+	if (!node) throw new Error(`No node ${name}`);
+	return node;
+}
+
 describe("hobo cd CD subcommands (WP18)", () => {
 	it("pipeline graph lists the fleet Camps one Placement selects, each with its build", async () => {
 		const calls: Call[] = [];
@@ -115,6 +128,53 @@ describe("hobo cd CD subcommands (WP18)", () => {
 			args: [{ pipeline: "web", node: "preview" }],
 		});
 	});
+
+	it.each([
+		{ state: FanoutState.RUNNING, completed: false },
+		{ state: FanoutState.HALTED, completed: false },
+		{ state: FanoutState.SUPERSEDED, completed: true },
+	])(
+		"pipeline graph and status keep the fleet's Camps when the newest fan-out has not completed: %o",
+		async ({ state, completed }) => {
+			const cd = fleetGraphCd(
+				[],
+				{
+					list: () => [{ state, decisionId: "decision-2" }],
+					...(!completed && {
+						qualified: () => ({ qualifiedCampIds: [] }),
+					}),
+				},
+				{
+					decision: (id) =>
+						id === "decision-2"
+							? { decisionId: id, groups: [{ campIds: ["ap/web-1"] }] }
+							: undefined,
+				},
+			);
+			const camps = completed
+				? ["ap/web-1", "eu/web-1", "us/web-1"]
+				: ["ap/web-1"];
+			const graph = await runCdDeploySubcommand(
+				host(cd),
+				["pipeline", "graph", "web"],
+				{ format: "json" },
+			);
+			expect(graph.data).toMatchObject({
+				nodes: [
+					{ name: "preview" },
+					{
+						decisionId: "decision-2",
+						camps: camps.map((campId) => ({ campId })),
+						qualified: { campIds: completed ? ["eu/web-1"] : [] },
+					},
+				],
+			});
+			for (const node of ["preview", "fleet"])
+				expect(
+					(await stageCamps(cd, "web", await nodeOf(cd, node))).campIds,
+				).toEqual(node === "fleet" ? camps : ["preview-a"]);
+		},
+	);
 
 	it.each([
 		{ reason: "drift-proposed", proposed: true },
@@ -438,6 +498,108 @@ describe("hobo cd CD subcommands (WP18)", () => {
 			)?.proposal,
 		).toBe(true);
 	});
+
+	it("verify rerun starts one new verification per request", async () => {
+		const calls: Call[] = [];
+		const cd = fakeCd(
+			{
+				verificationCommands: {
+					rerun: () => ({ ok: true, value: "ver-2" }),
+				},
+			},
+			calls,
+		);
+		const rerun = (flags: Readonly<Record<string, string>>) =>
+			runCdDeploySubcommand(host(cd), ["verify", "rerun", "ver-1"], flags);
+		const reason = `source restored\n${"x".repeat(900)}`;
+		expect(await rerun({ reason })).toMatchObject({
+			ok: true,
+			code: "HOBO_CD_VERIFICATION_RERUN",
+			data: { verificationId: "ver-2", rerunOf: "ver-1" },
+		});
+		await rerun({ reason });
+		await rerun({ reason: "another reason" });
+		await rerun({ reason, "idempotency-key": "again" });
+		const inputs = calls
+			.filter((call) => call.method === "rerun")
+			.map(
+				(call) =>
+					call.args[0] as {
+						verificationId: string;
+						reason: string;
+						idempotencyKey: string;
+					},
+			);
+		expect(inputs[0]).toMatchObject({ verificationId: "ver-1", reason });
+		expect(inputs[0]?.idempotencyKey).toMatch(/^[0-9a-f]{64}$/);
+		expect(inputs[1]).toEqual(inputs[0]);
+		expect(inputs[2]?.idempotencyKey).not.toBe(inputs[0]?.idempotencyKey);
+		expect(inputs[3]?.idempotencyKey).toBe("again");
+		expect(calls[0]?.args[1]).toBe(ctx);
+	});
+
+	it.each([
+		[VerificationVerdict.UNSPECIFIED, "HOBO_CD_VERIFICATION_RERUN"],
+		[VerificationVerdict.INCONCLUSIVE, "HOBO_CD_VERIFICATION_ALREADY_RERUN"],
+	])("verify rerun with verdict %s reports %s", async (verdict, code) => {
+		const cd = fakeCd({
+			verificationCommands: { rerun: () => ({ ok: true, value: "ver-2" }) },
+			verification: { get: () => ({ verificationId: "ver-2", verdict }) },
+		});
+		expect(
+			await runCdDeploySubcommand(host(cd), ["verify", "rerun", "ver-1"], {
+				reason: "source restored",
+			}),
+		).toMatchObject({ ok: true, code, data: { verificationId: "ver-2" } });
+	});
+
+	it("verify stop reports the stopped result or the refusal", async () => {
+		const calls: Call[] = [];
+		const stopped = { verificationId: "ver-1", verdict: "INCONCLUSIVE" };
+		const cd = fakeCd(
+			{ verificationCommands: { stop: () => ({ ok: true, value: stopped }) } },
+			calls,
+		);
+		expect(
+			await runCdDeploySubcommand(host(cd), ["verify", "stop", "ver-1"], {
+				reason: "wrong thresholds",
+			}),
+		).toMatchObject({
+			ok: true,
+			code: "HOBO_CD_VERIFICATION_STOPPED",
+			data: { verification: stopped },
+		});
+		expect(calls[0]).toMatchObject({
+			module: "verificationCommands",
+			method: "stop",
+			args: [{ verificationId: "ver-1", reason: "wrong thresholds" }, ctx],
+		});
+		const finished = fakeCd({
+			verificationCommands: {
+				stop: () => refusal("verification-already-finished", "Read it."),
+			},
+		});
+		expect(
+			await runCdDeploySubcommand(host(finished), ["verify", "stop", "ver-1"], {
+				reason: "late",
+			}),
+		).toMatchObject({ ok: false, code: "verification-already-finished" });
+	});
+
+	it.each(["rerun", "stop"])(
+		"verify %s asks for a reason before it calls CD",
+		async (command) => {
+			const calls: Call[] = [];
+			const out = await runCdDeploySubcommand(
+				host(fakeCd({}, calls)),
+				["verify", command, "ver-1"],
+				{},
+			);
+			expect(out).toMatchObject({ status: "usage", code: "HOBO_CD_USAGE" });
+			expect(out.message).toMatch(/missing --reason/);
+			expect(calls).toEqual([]);
+		},
+	);
 
 	it("every refusal carries the module's code and a next step", async () => {
 		const cd = fakeCd({
@@ -1025,6 +1187,47 @@ describe("createCdDeliveryCommand", () => {
 			runInput(["hosting-status", "dep-1"]),
 		);
 		expect(out.code).toBe("HOBO_HOSTING_NOT_CONFIGURED");
+	});
+
+	it("routes each hosting-* subcommand to its own operation, and refuses the rest", async () => {
+		const asked: string[] = [];
+		const operation = (name: string) => async (deploymentId: string) => {
+			asked.push(`${name} ${deploymentId}`);
+			return deploymentId === "dep-1" ? { phase: 1, version: 3 } : undefined;
+		};
+		const command = createCdDeliveryCommand({
+			env: {},
+			hosting: {
+				status: operation("status"),
+				resumeDeployment: operation("resumeDeployment"),
+				cancel: operation("cancel"),
+				resumeMutation: operation("resumeMutation"),
+			} as never,
+		});
+		for (const [subcommand, name] of [
+			["hosting-status", "status"],
+			["hosting-resume", "resumeDeployment"],
+			["hosting-cancel", "cancel"],
+			["hosting-resume-mutation", "resumeMutation"],
+		] as const) {
+			asked.length = 0;
+			const out = await command.run(runInput([subcommand, "dep-1"]));
+			expect(out).toMatchObject({
+				ok: true,
+				code: "HOBO_HOSTING_STATUS",
+				data: { deploymentId: "dep-1", version: 3 },
+			});
+			expect(asked).toEqual([`${name} dep-1`]);
+		}
+		asked.length = 0;
+		for (const args of [
+			["hosting-destroy", "dep-1"],
+			["hosting-status", "dep-2"],
+		])
+			expect((await command.run(runInput(args))).code).toBe(
+				"HOBO_HOSTING_UNKNOWN",
+			);
+		expect(asked).toEqual(["status dep-2"]);
 	});
 });
 

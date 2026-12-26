@@ -1,15 +1,20 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	chmodSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { promisify } from "node:util";
 
 const root = join(import.meta.dirname, "../..");
 
@@ -26,6 +31,65 @@ describe("sjq release pins", () => {
 		const actionPins = join(root, ".github/action-pins.env");
 		const compositePins = join(root, ".github/actions/install-sjq/pins.env");
 		assert.equal(sjqPinLines(compositePins), sjqPinLines(actionPins));
+	});
+});
+
+describe("sjq download", () => {
+	it("tries again after the connection is reset", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-sjq-download-"));
+		let requests = 0;
+		const server = createServer((request, response) => {
+			requests += 1;
+			if (requests === 1) request.socket.resetAndDestroy();
+			else response.end(archive);
+		});
+		const name = `sjq-linux-${process.arch === "arm64" ? "aarch64" : "x86_64"}`;
+		mkdirSync(join(dir, name));
+		writeFileSync(join(dir, name, "sjq"), "#!/bin/sh\necho installed\n");
+		spawnSync("tar", ["-czf", "archive.tar.gz", name], { cwd: dir });
+		const archive = readFileSync(join(dir, "archive.tar.gz"));
+		const digest = createHash("sha256").update(archive).digest("hex");
+		const pins = join(dir, "pins.env");
+		writeFileSync(
+			pins,
+			`sjq-version=0.0.0\nsjq-linux-x64-sha256=${digest}\nsjq-linux-arm64-sha256=${digest}\n`,
+		);
+		try {
+			await new Promise<void>((resolve) =>
+				server.listen(0, "127.0.0.1", resolve),
+			);
+			const { port } = server.address() as AddressInfo;
+			const curl = spawnSync("sh", ["-c", "command -v curl"], {
+				encoding: "utf8",
+			}).stdout.trim();
+			const bin = join(dir, "bin");
+			mkdirSync(bin);
+			writeFileSync(
+				join(bin, "curl"),
+				`#!/bin/bash\nexec "${curl}" --noproxy '*' "\${@/#https:\\/\\/github.com/http://127.0.0.1:${port}}"\n`,
+				{ mode: 0o755 },
+			);
+			await promisify(execFile)(
+				"bash",
+				[join(root, ".github/actions/install-sjq/install-pinned-sjq.sh")],
+				{
+					env: {
+						...process.env,
+						PATH: `${bin}:${process.env.PATH}`,
+						PINS_FILE: pins,
+						INSTALL_DEST: join(dir, "installed"),
+					},
+				},
+			);
+			assert.equal(requests, 2);
+			assert.equal(
+				spawnSync(join(dir, "installed/sjq"), { encoding: "utf8" }).stdout,
+				"installed\n",
+			);
+		} finally {
+			server.close();
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
 

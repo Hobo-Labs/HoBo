@@ -7,6 +7,10 @@
     "workflow_dispatch"
   ],
   "verdict": "tree",
+  "downloads": [
+    "github.com",
+    "release-assets.githubusercontent.com"
+  ],
   "turbo": true,
   "seconds": 140,
   "needs": {

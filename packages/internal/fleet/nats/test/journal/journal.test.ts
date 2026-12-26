@@ -89,7 +89,8 @@ describe("[A15] runEventStoreConformance through the adapter harness", () => {
 				crashProbe: journalCrashProbe(),
 			},
 		);
-		expect(report.assertions).toEqual({
+		expect(Object.values(report.assertions)).not.toContain("fail");
+		expect(report.assertions).toMatchObject({
 			seqConditionalAppend: "pass",
 			idempotencyKeyDedup: "pass",
 			poisonEventQuarantine: "pass",
@@ -435,10 +436,10 @@ describe("snapshot and subscribe", () => {
 		expect(stream.messages).toHaveLength(1);
 	});
 
-	it("reads nothing with readAll limit 0, and no head for a stream it never saw", async () => {
+	it("refuses a page it cannot fill, and has no head for a stream it never saw", async () => {
 		const store = openOn(createFakeJournalStream());
 		await store.append("z", [{ type: "fleet.Test", data: {} }], at(0));
-		expect(await collect(store.readAll({ limit: 0 }))).toEqual([]);
+		await expect(collect(store.readAll({ limit: 0 }))).rejects.toThrow("limit");
 		expect(store.getStreamHead("never")).toBeUndefined();
 	});
 

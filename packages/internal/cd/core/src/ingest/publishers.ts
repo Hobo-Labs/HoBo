@@ -3,8 +3,8 @@ import { create, equals } from "@bufbuild/protobuf";
 import type {
 	EventPosition,
 	HttpTransport,
+	JournalQuery,
 	PrincipalRef,
-	ReadAllOptions,
 } from "@hobo/core";
 import { verifyJwtWithJwks } from "@hobo/identity-core";
 import {
@@ -22,6 +22,7 @@ import {
 } from "../builds/json.js";
 import { reason } from "../builds/reasons.js";
 import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "../events.js";
+import { readJournal } from "../journal.js";
 import type {
 	CdAuthorizer,
 	CdBase,
@@ -207,11 +208,12 @@ export function createTrustedPublisherVerifier(
 	}
 
 	async function catchUp(): Promise<void> {
-		const options: ReadAllOptions = {
+		const options: JournalQuery = {
 			tenant: deps.tenant,
 			filter: { type: CD_EVENTS.PublisherTrusted },
 		};
-		for await (const entry of deps.store.readAll(
+		for await (const entry of readJournal(
+			deps.store,
 			indexedTo === undefined ? options : { ...options, after: indexedTo },
 		)) {
 			indexedTo = entry.position;
@@ -539,7 +541,7 @@ export async function readTrustedPublishers(
 	deps: CdBase,
 ): Promise<ReadonlyMap<string, TrustedPublisherRecord>> {
 	const out = new Map<string, TrustedPublisherRecord>();
-	for await (const entry of deps.store.readAll({
+	for await (const entry of readJournal(deps.store, {
 		tenant: deps.tenant,
 		filter: { type: CD_EVENTS.PublisherTrusted },
 	})) {

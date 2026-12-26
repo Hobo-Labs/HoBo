@@ -1,0 +1,22 @@
+{
+  "id": "test-coverage",
+  "name": "Coverage floors",
+  "from": [
+    ".github/workflows/coverage-nightly.yml#coverage-shards",
+    ".github/workflows/coverage-nightly.yml#coverage-floors"
+  ],
+  "events": [],
+  "turbo": false,
+  "shards": 13,
+  "seconds": 415,
+  "needs": {
+    "install": true,
+    "browser": true,
+    "java": false,
+    "docker": true,
+    "tools_all": true
+  },
+  "privileged": null,
+  "timeout_minutes": 20,
+  "notes": "Not a PR or merge-group lane (events []): coverage-nightly.yml runs it nightly and on workflow_dispatch. Shards 0 to 11 each measure one twelfth of the test files; shard 12 merges their reports and checks every floor. Docker supplies the PostgreSQL server the floors count on. seconds is the p75 of the measuring step when there were eight shards (287 to 573 s, the merge 88 to 101 s; runs 51658778884, 51735532012, 51751822152 and 51759409430, 2026-12-24 and 25), so it is an upper estimate for twelve."
+}

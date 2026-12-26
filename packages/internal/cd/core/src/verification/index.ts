@@ -5,6 +5,10 @@ export {
 	InstallationWindowRecordSchema,
 } from "../_generated/installed_pb.js";
 export {
+	createVerificationCommands,
+	type VerificationCommandDeps,
+} from "./commands.js";
+export {
 	createVerificationEngine,
 	type VerificationEngineDeps,
 } from "./engine.js";

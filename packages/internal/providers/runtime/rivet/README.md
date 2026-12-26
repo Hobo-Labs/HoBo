@@ -14,7 +14,7 @@ uses a real RivetKit actor and an asynchronous lease host.
 | Durable mailbox | action-first `hobo_inbox` (not raw Rivet queue) |
 | Effects | `hobo_outbox` staged with facts; dispatch after commit |
 
-RivetKit, its WASM package, and the Rivet Engine image are pinned to 3.1.3.
+RivetKit, its WASM package, and the Rivet Engine image are pinned to 3.1.4.
 RivetKit requires Node.js `^22.20.0 || >=24.5.0`.
 `loadRivetkit()` uses dynamic import for ESM and CommonJS hosts. The live tests
 exercise the pinned upstream engine separately from the HoBo local host, verify
@@ -39,6 +39,11 @@ a grant or append returns `OUTCOME_UNKNOWN`, reconcile with the same request
 or event ID. The asynchronous lease port fences appends in this journal only:
 it cannot fence a separate event store or external effects. The asynchronous
 journal does not yet implement the local host's durable inbox and outbox.
+A lease lasts 30 seconds. `createRivetDistributedJournalActor(verifier, { leaseMs })`
+changes that, up to one hour. When the process that runs an actor dies, Rivet moves
+the actor only after it declares the process lost. With the engine's default
+settings that took about 46 seconds in our runs, and about 10 seconds with
+`pegboard.node_lost_threshold: 3000` and `node_update_ping_interval: 1000`.
 The actor rejects a clock earlier than any time it has persisted; lease expiry
 also relies on the host's clock not moving backward between observations.
 
@@ -52,7 +57,7 @@ Its tests and live fixtures import `@hobo/runtime-core` by name, never through `
   implementation of the synchronous `ActorHost` contract exists. Use the
   separate asynchronous Rivet journal for distributed leases and facts; a
   local journal cannot be labeled `rivetkit`.
-- The 3.1.3 pin does not migrate data from an existing Rivet 2 engine. An
+- The 3.1.4 pin does not migrate data from an existing Rivet 2 engine. An
   operator must establish and verify an upstream migration before upgrading
   an existing deployment.
 - Rivet 3 drops Rivet 2's `@secure-exec` isolate family. The local journal
@@ -85,13 +90,13 @@ Its tests and live fixtures import `@hobo/runtime-core` by name, never through `
   `test/support/live-fixture.ts`. They refuse to start outside the `live`
   project, so an engine test in a file named outside that pattern fails
   instead of running unbounded.
-- A live fixture exits as soon as it reports success. RivetKit 3.1.3 releases
+- A live fixture exits as soon as it reports success. RivetKit 3.1.4 releases
   its native callbacks only when V8 collects the registry, so a finished
   fixture otherwise stays alive until the next idle garbage collection, which
   takes 8 seconds alone and over 50 seconds on a loaded host.
-- The Rivet 3.1.3 engine CLI ships platform packages for darwin (arm64, x64)
+- The Rivet 3.1.4 engine CLI ships platform packages for darwin (arm64, x64)
   and linux (arm64, x64 — static musl binaries that also run on glibc hosts);
-  Rivet 2's win32 package has no 3.1.3 successor. `loadRivetkit()` and the
+  Rivet 2's win32 package has no 3.1.4 successor. `loadRivetkit()` and the
   local-engine live test reject win32 before native-module loading; Windows
   local-engine paths remain unsupported until upstream ships a binary.
 - Raw Rivet queue **receive-loss** is not HoBo at-least-once. Inbox rows are authority.
@@ -134,6 +139,20 @@ The local SQLite actor host stores `ActorHost.state` events in a dedicated journ
 
 `test/actor-host.conformance.test.ts` runs the shared `ActorHost` suites from
 `@hobo/testing-conformance/runtime-authoring`, including the reopen suite.
+
+`leaseScope` on the host says how far its lease reaches. It is `machine` when the
+journal is a file opened by a SQLite provider with `filesystem` storage: every
+process that opens the file shares its leases, and waits up to five seconds for
+another's write. It is `process` for an in-memory journal, a `file:` URI and any other
+provider. Do not put the file on a network file system.
+
+## Tests with separate processes
+
+Two tests run the shared cross-process suite from `@hobo/testing-conformance`:
+processes compete for one lease, and hosts are killed during a write.
+`test/actor-host-processes.test.ts` uses one journal file.
+`test/actor-process-live.test.ts` uses the distributed journal on a self-hosted
+engine, and also kills and restarts the engine during a write.
 
 ## Journal and `DurableEventStore`
 

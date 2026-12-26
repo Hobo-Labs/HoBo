@@ -6,6 +6,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -13,12 +14,17 @@ import { join } from "node:path";
 import process from "node:process";
 import { isProviderTestInput } from "../lib/manual-verification-tests.mts";
 import {
+	type SlowTestRun,
+	slowTestSummary,
+} from "../lib/vitest-slow-test-reporter.ts";
+import {
 	diffRootFileReader,
 	onlyRootTypecheckDependencies,
 	onlyRootVerificationScripts,
 	type ReadRootFile,
 } from "./affected-lanes.mts";
 import { diskTree, reach, type Tree } from "./job-scope.mts";
+import { networkProbeOption, undeclaredCalls } from "./outside-network.mts";
 
 export type LaneNeeds = Readonly<{
 	install: boolean;
@@ -43,6 +49,7 @@ export type Lane = Readonly<{
 	from: string | readonly string[];
 	events: readonly string[];
 	verdict: LaneVerdict | undefined;
+	downloads: readonly string[];
 	paths: readonly string[] | undefined;
 	turbo: boolean;
 	shards: number | undefined;
@@ -87,6 +94,7 @@ export type Plan = Readonly<{
 	skipped: readonly { id: string; reason: string }[];
 	buckets: readonly Bucket[];
 	privileged: readonly Bucket[];
+	wholeWorkspace: boolean;
 }>;
 
 export const NOT_NEEDED = 78;
@@ -157,6 +165,7 @@ type RawLane = Readonly<{
 	from?: Json;
 	events?: Json;
 	verdict?: Json;
+	downloads?: Json;
 	paths?: Json;
 	turbo?: Json;
 	shards?: Json;
@@ -249,6 +258,7 @@ export function parseLane(text: string, file: string): Lane {
 		from: strings(raw.from) ?? String(raw.from ?? ""),
 		events,
 		verdict,
+		downloads: strings(raw.downloads) ?? [],
 		paths: strings(raw.paths),
 		turbo: raw.turbo === true,
 		shards,
@@ -270,6 +280,7 @@ export function loadLanes(dir = LANE_DIR): Lane[] {
 export type ScopeAnswer = Readonly<{
 	needed: boolean;
 	shards?: number[] | undefined;
+	wholeWorkspace?: boolean;
 	reason: string;
 }>;
 export type ScopeRunner = (lane: Lane) => ScopeAnswer;
@@ -321,7 +332,13 @@ export function shellScope(dir: string, env: NodeJS.ProcessEnv): ScopeRunner {
 				.at(-1) ?? "";
 		if (result.status === NOT_NEEDED)
 			return { needed: false, reason: said || "scope: not needed" };
-		if (result.status === 0) return { needed: true, shards, reason: said };
+		if (result.status === 0)
+			return {
+				needed: true,
+				shards,
+				wholeWorkspace: /^whole-workspace=true$/mu.test(result.stdout ?? ""),
+				reason: said,
+			};
 		return {
 			needed: true,
 			reason: `scope failed (${result.status ?? result.signal}); planned anyway`,
@@ -596,6 +613,7 @@ export function plan(input: PlanInput): Plan {
 		input.event === "pull_request" || input.event === REFRESHED_MERGE_GROUP;
 	const skipped: { id: string; reason: string }[] = [];
 	const selected: LaneRun[] = [];
+	let wholeWorkspace = false;
 	const providerChanges =
 		coversPullRequest && input.changed
 			? providerInputs(input.changed, input.readRootFile)
@@ -637,6 +655,8 @@ export function plan(input: PlanInput): Plan {
 			skipped.push({ id: lane.id, reason: answer.reason });
 			continue;
 		}
+		if (lane.id === "workspace-tests")
+			wholeWorkspace = !answer.shards || answer.wholeWorkspace === true;
 		if (lane.shards === undefined) {
 			selected.push({ lane });
 			continue;
@@ -709,6 +729,7 @@ export function plan(input: PlanInput): Plan {
 	);
 	return {
 		planned: runs.map(runId),
+		wholeWorkspace,
 		skipped,
 		buckets,
 		privileged:
@@ -741,7 +762,26 @@ export function laneEnv(env: NodeJS.ProcessEnv, lane: Lane): NodeJS.ProcessEnv {
 			);
 }
 
-export const MERGE_QUEUE_TIMEOUT_MINUTES = 45;
+const RULESET_FILE = new URL(
+	"../../.github/rulesets/main.json",
+	import.meta.url,
+);
+
+export function mergeQueueTimeoutMinutes(): number {
+	const ruleset: {
+		rules: {
+			type: string;
+			parameters?: { check_response_timeout_minutes?: number };
+		}[];
+	} = JSON.parse(readFileSync(RULESET_FILE, "utf8"));
+	const minutes = ruleset.rules.find((rule) => rule.type === "merge_queue")
+		?.parameters?.check_response_timeout_minutes;
+	if (!minutes || !Number.isInteger(minutes) || minutes < 1)
+		throw new Error(
+			".github/rulesets/main.json records no merge queue check timeout",
+		);
+	return minutes;
+}
 
 export const RUN_LIMIT_SECONDS = 300;
 export const BUCKET_SETUP_SECONDS = 120;
@@ -759,7 +799,7 @@ function withinQueue(bucket: Bucket, event: string): Bucket {
 	return event.startsWith("merge_group")
 		? {
 				...bucket,
-				timeout: Math.min(bucket.timeout, MERGE_QUEUE_TIMEOUT_MINUTES),
+				timeout: Math.min(bucket.timeout, mergeQueueTimeoutMinutes()),
 			}
 		: bucket;
 }
@@ -1017,9 +1057,17 @@ function runOne(
 		join(dir, `${laneId}.json`),
 	);
 	const log = join(root, `${slug}.log`);
+	const networkLog = join(tmp, "outside-network.log");
+	rmSync(networkLog, { force: true });
 	const env: NodeJS.ProcessEnv = {
 		...laneEnv(process.env, lane),
+		...(lane.verdict === "tree" && {
+			NODE_OPTIONS: [process.env.NODE_OPTIONS, networkProbeOption(networkLog)]
+				.filter(Boolean)
+				.join(" "),
+		}),
 		LANE_ID: laneId,
+		HOBO_SLOW_TESTS_FILE: slowTestsFile(root),
 		LANE_TMP: tmp,
 		JAVA_TOOL_OPTIONS: [
 			process.env.JAVA_TOOL_OPTIONS,
@@ -1060,7 +1108,11 @@ function runOne(
 		child.stderr?.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
 		child.on("close", (code, signal) => {
 			clearTimeout(timer);
-			const exit = code ?? (signal ? 124 : 1);
+			const outside = undeclaredCalls(networkLog, lane.downloads);
+			const misdeclared =
+				outside.length > 0 && process.env.EVENT_NAME === "pull_request";
+			const finished = code ?? (signal ? 124 : 1);
+			const exit = finished === 0 && misdeclared ? 1 : finished;
 			const status =
 				exit === 0 ? "passed" : exit === NOT_NEEDED ? "not-needed" : "failed";
 			if (status === "passed") onPassed?.(report);
@@ -1068,6 +1120,10 @@ function runOne(
 			process.stdout.write(
 				`::group::${status === "failed" ? "❌" : status === "passed" ? "✅" : "➖"} ${lane.name} (${run}) ${Math.round((Date.now() - started) / 1000)}s\n${text}\n::endgroup::\n`,
 			);
+			if (outside.length > 0)
+				process.stdout.write(
+					`::${misdeclared ? "error" : "warning"} title=lane ${run} reached outside hosts::${outside.map(({ host, source }) => `${host} from ${source}`).join("; ")}. ${lane.id}.json declares its verdict "tree". Fake the call, declare the verdict "outside", or list the host in "downloads" when the content is checked against a pinned digest.\n`,
+				);
 			if (status === "failed")
 				process.stdout.write(
 					`::error title=lane ${run} failed::${lane.name} exited ${exit}\n`,
@@ -1080,6 +1136,18 @@ function runOne(
 			});
 		});
 	});
+}
+
+const slowTestsFile = (root: string): string => join(root, "slow-tests.jsonl");
+
+function summarizeSlowTests(root: string): void {
+	const file = slowTestsFile(root);
+	if (!existsSync(file)) return;
+	const runs = readFileSync(file, "utf8")
+		.split("\n")
+		.filter(Boolean)
+		.map((line) => JSON.parse(line) as SlowTestRun);
+	summary(slowTestSummary(runs, process.cwd()));
 }
 
 export async function runLanes(
@@ -1182,6 +1250,7 @@ async function runCommand(args: readonly string[]): Promise<number> {
 		join(process.env.RUNNER_TEMP ?? "/tmp", "hobo-lanes"),
 	);
 	mkdirSync(root, { recursive: true });
+	rmSync(slowTestsFile(root), { force: true });
 	const lanes = new Map(loadLanes(dir).map((lane) => [lane.id, lane]));
 	const laneFor = (run: string) => lanes.get(run.split(":")[0] ?? "");
 	for (const run of list)
@@ -1239,6 +1308,7 @@ async function runCommand(args: readonly string[]): Promise<number> {
 			...results.map((r) => `| ${r.id} | ${r.status} | ${r.seconds} |`),
 		].join("\n"),
 	);
+	summarizeSlowTests(root);
 	return results.some((r) => r.status === "failed") ? 1 : 0;
 }
 

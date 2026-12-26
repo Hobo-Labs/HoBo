@@ -20,10 +20,12 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createDownCommand,
+	createFixtureSession,
 	createHoboCli,
 	createLoginCommand,
 	createPlanCommand,
 	createUpCommand,
+	persistSession,
 	type YardRuntime,
 } from "../src/index.js";
 
@@ -291,7 +293,17 @@ describe("hobo down drives the compensation/destroy path to Destroyed", () => {
 			const up = await cli.run(["up", "--json"], { cwd });
 			expect(JSON.parse(up.stdout).status).toBe("deployed");
 
-			const down = await cli.run(["down", "--json"], { cwd });
+			const down = await cli.run(
+				[
+					"down",
+					"--json",
+					"--recovery",
+					"sessions=waiver:fixture",
+					"--recovery",
+					"assets=waiver:fixture",
+				],
+				{ cwd },
+			);
 			expect(down.exitCode).toBe(0);
 			const envelope = JSON.parse(down.stdout) as {
 				ok: boolean;
@@ -333,4 +345,46 @@ describe("cloud verbs emit valid JSON envelopes end to end", () => {
 			}
 		});
 	});
+});
+
+describe("previews of a deployment another account owns", () => {
+	const alice = createFixtureSession({ subject: "alice" });
+	const here = { ...alice, issuer: "https://id.example.com" };
+	const there = { ...alice, issuer: "https://other.example.com" };
+	const commands = [["plan"], ["up", "--what-if"], ["down", "--what-if"]];
+	const others = [
+		["another account", alice, createFixtureSession({ subject: "bob" })],
+		["the same name from another issuer", here, there],
+		["the same name without an issuer", here, alice],
+	] as const;
+	it.each(
+		commands.flatMap((command) =>
+			others.map(([who, owner, other]) => ({ command, who, owner, other })),
+		),
+	)(
+		"answers `$command` for $who as if nothing is deployed",
+		async ({ command, owner, other }) => {
+			await withProject(HELLO_BINDLE, async (cwd) => {
+				const shared = (runtime: ReturnType<typeof makeRuntime>) =>
+					createHoboCli({
+						commands: {
+							plan: createPlanCommand({ runtime }),
+							up: createUpCommand({ runtime }),
+							down: createDownCommand({ runtime }),
+						},
+					});
+				const args = [...command, "--json"];
+				const owned = shared(makeRuntime());
+				await persistSession(cwd, owner);
+				await owned.run(["up"], { cwd });
+				const before = await owned.run(args, { cwd });
+
+				await persistSession(cwd, other);
+				const hidden = await owned.run(args, { cwd });
+				const absent = await shared(makeRuntime()).run(args, { cwd });
+				expect(hidden.stdout).toBe(absent.stdout);
+				expect(hidden.stdout).not.toBe(before.stdout);
+			});
+		},
+	);
 });

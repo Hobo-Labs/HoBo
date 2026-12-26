@@ -1,5 +1,7 @@
+import { type ChildProcess, fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import {
 	createServer,
 	type IncomingMessage,
@@ -9,6 +11,7 @@ import {
 import path from "node:path";
 import process from "node:process";
 import { setTimeout as pauseFor } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
 	parseRoutingPlan,
@@ -19,14 +22,12 @@ import {
 } from "@hobo/core";
 import type { OwnerChannel } from "#hobo/ci";
 import { guardLoopbackRequests } from "#hobo/core/loopback";
-import {
-	checkoutApplication,
-	checkoutRevision,
-} from "#hobo/example-try-site/checkout/application";
+import { checkoutRevision } from "#hobo/example-try-site/checkout/application";
 import {
 	createCloudflareTrafficRouting,
 	createSimpleTrafficRouting,
 } from "#hobo/fleet-connectivity";
+import { argvOperand } from "../lib/argv-operand.mts";
 import {
 	type CutoverBinding,
 	type CutoverReport,
@@ -74,6 +75,8 @@ function parseCommand(argv: readonly string[], env: CutoverCommandDeps["env"]) {
 			"probe-interval-ms": { type: "string", default: "1000" },
 			"probes-per-step": { type: "string" },
 			"fail-canary": { type: "boolean", default: false },
+			"deny-recovery": { type: "boolean", default: false },
+			"stop-canary": { type: "boolean", default: false },
 			"evidence-dir": {
 				type: "string",
 				default: path.join(".hobo", "staging-cutover"),
@@ -106,9 +109,17 @@ function parseCommand(argv: readonly string[], env: CutoverCommandDeps["env"]) {
 			"probe interval or sample count is outside the supported range",
 			1,
 		);
-	if (provider !== "simple" && values["fail-canary"])
+	const denyRecovery = values["deny-recovery"];
+	const stopCanary = values["stop-canary"];
+	const failCanary = values["fail-canary"] || denyRecovery;
+	if (provider !== "simple" && (failCanary || stopCanary))
 		throw new CutoverRefusal(
-			"--fail-canary requires the loopback rehearsal",
+			"--fail-canary, --deny-recovery and --stop-canary require the loopback rehearsal",
+			1,
+		);
+	if (failCanary && stopCanary)
+		throw new CutoverRefusal(
+			"--stop-canary cannot be combined with --fail-canary or --deny-recovery",
 			1,
 		);
 	if (
@@ -128,9 +139,10 @@ function parseCommand(argv: readonly string[], env: CutoverCommandDeps["env"]) {
 		),
 		probeIntervalMs,
 		probesPerStep,
-		failCanary: values["fail-canary"],
+		canaryFault: stopCanary ? "stop" : failCanary ? "readiness" : null,
+		denyRecovery,
 		evidenceDir: values["evidence-dir"],
-	};
+	} as const;
 }
 
 type CutoverCommand = ReturnType<typeof parseCommand>;
@@ -201,25 +213,49 @@ const closeServer = (server: Server) =>
 
 const sampleHeader = "x-hobo-fixture-sample";
 
-async function bindLoopback(): Promise<PrivateBinding> {
-	const checkout = checkoutApplication.entrypoint("web")?.();
-	if (!checkout) throw new Error("Checkout requires its web entry point");
-	let served = 0;
-	const backend = (version: string) =>
-		listen(async (req, res) => {
-			const method = req.method ?? "GET";
-			if (method === "GET") served++;
-			const response = checkout(
-				new Request(new URL(req.url ?? "/", "http://checkout.invalid"), {
-					method,
-				}),
-				version,
-			);
-			res.writeHead(response.status, Object.fromEntries(response.headers));
-			res.end(await response.text());
+async function startTarget(version: string, onGet: () => void) {
+	const target = fork(
+		fileURLToPath(new URL("./checkout-target.mts", import.meta.url)),
+		[argvOperand(version)],
+		{
+			detached: true,
+			execArgv: [],
+			stdio: ["ignore", "ignore", "inherit", "ipc"],
+		},
+	);
+	const url = await new Promise<string>((resolve, reject) => {
+		target.once("error", reject);
+		target.once("exit", () =>
+			reject(new Error(`Checkout target ${version} did not start`)),
+		);
+		target.on("message", (message: { port?: number; served?: number }) => {
+			if (message.port) resolve(`http://127.0.0.1:${message.port}`);
+			else onGet();
 		});
-	const backendA = await backend("A");
-	const backendB = await backend("B");
+	});
+	return { target, url };
+}
+
+async function stopTarget(target: ChildProcess) {
+	if (target.exitCode !== null || target.signalCode !== null) return;
+	const exited = once(target, "exit");
+	target.kill("SIGKILL");
+	await exited;
+}
+
+async function bindLoopback(): Promise<PrivateBinding> {
+	let served = 0;
+	const started = await Promise.allSettled(
+		["A", "B"].map((version) => startTarget(version, () => served++)),
+	);
+	const targets = started.flatMap((result) =>
+		result.status === "fulfilled" ? [result.value] : [],
+	);
+	const [backendA, backendB] = targets;
+	if (!backendA || !backendB) {
+		await Promise.all(targets.map(({ target }) => stopTarget(target)));
+		throw new Error("Both checkout targets must start");
+	}
 
 	const port = createSimpleTrafficRouting();
 	let activePlanId: RoutingPlanId | undefined;
@@ -260,11 +296,13 @@ async function bindLoopback(): Promise<PrivateBinding> {
 		spend: null,
 		probeHeaders: (sample) => ({ [sampleHeader]: String(sample) }),
 		workloadGets: () => served,
+		stopCanary: () => stopTarget(backendB.target),
 		privateValues: [],
 		async close() {
-			await Promise.all(
-				[proxy, backendA, backendB].map(({ server }) => closeServer(server)),
-			);
+			await Promise.all([
+				closeServer(proxy.server),
+				...targets.map(({ target }) => stopTarget(target)),
+			]);
 		},
 	};
 }
@@ -549,10 +587,7 @@ export async function runCutoverCommand(
 		deps.holdInterrupts();
 		try {
 			mkdirSync(command.evidenceDir, { recursive: true });
-			const checkpoint = path.join(
-				command.evidenceDir,
-				`checkpoint-${randomUUID()}.json`,
-			);
+			const checkpointFile = `checkpoint-${randomUUID()}.json`;
 			deps.print(
 				`staging-cutover: provider=${binding.provider} execution=${binding.execution} interval=${command.probeIntervalMs}ms`,
 			);
@@ -561,9 +596,19 @@ export async function runCutoverCommand(
 				{
 					probeIntervalMs: command.probeIntervalMs,
 					probesPerStep: command.probesPerStep,
-					failCanary: command.failCanary,
-					persistState: async (state) =>
-						writeAtomically(checkpoint, JSON.stringify(state)),
+					canaryFault: command.canaryFault,
+					denyRecovery: command.denyRecovery,
+					checkpointFile,
+					saveCheckpoint: (contents) =>
+						writeAtomically(
+							path.join(command.evidenceDir, checkpointFile),
+							contents,
+						),
+					loadCheckpoint: () =>
+						readFileSync(
+							path.join(command.evidenceDir, checkpointFile),
+							"utf8",
+						),
 				},
 				deps,
 			);
@@ -605,11 +650,11 @@ export async function runCutoverCommand(
 	}
 }
 
-if (import.meta.main) {
+export function processDeps(): CutoverCommandDeps {
 	const interrupted = new AbortController();
 	for (const stream of [process.stdout, process.stderr])
 		stream.on("error", () => undefined);
-	process.exitCode = await runCutoverCommand(process.argv.slice(2), {
+	return {
 		env: process.env,
 		readOwnerEntry,
 		fetchImpl: globalThis.fetch,
@@ -624,5 +669,11 @@ if (import.meta.main) {
 					interrupted.abort(new Error(`The run was interrupted by ${name}`)),
 				);
 		},
-	});
+	};
 }
+
+if (import.meta.main)
+	process.exitCode = await runCutoverCommand(
+		process.argv.slice(2),
+		processDeps(),
+	);

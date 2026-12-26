@@ -20,6 +20,20 @@ const Hook = z.object({
 	insecure_ssl: z.literal("0"),
 });
 
+const REQUESTED_LATER: ReadonlySet<string> = new Set(["checks"]);
+
+const OPTIONAL_READS: ReadonlySet<string> = new Set([
+	"organization_administration",
+	"organization_plan",
+]);
+
+export function isOptionalGithubAppGrant([permission, level]: readonly [
+	string,
+	string,
+]): boolean {
+	return level === "read" && OPTIONAL_READS.has(permission);
+}
+
 type GithubAppVerificationOptions = {
 	appId: number;
 	pem: string;
@@ -40,12 +54,17 @@ export async function verifyConvertedGithubApp(
 
 /** Recheck a stored App's key, owner, permissions and webhook against GitHub. */
 export async function verifyStoredGithubApp(
-	options: GithubAppVerificationOptions & { organizationRunners?: true },
+	options: GithubAppVerificationOptions & {
+		organizationRunners?: true;
+		newlyCreated?: true;
+	},
 ): Promise<void> {
 	await verifyGithubApp(
 		options,
 		undefined,
 		options.organizationRunners === true,
+		options.newlyCreated === true,
+		isOptionalGithubAppGrant,
 	);
 }
 
@@ -53,6 +72,8 @@ async function verifyGithubApp(
 	options: GithubAppVerificationOptions,
 	converted?: z.infer<typeof App>,
 	organizationRunners = false,
+	newlyCreated = converted !== undefined,
+	isOptional: (grant: readonly [string, string]) => boolean = () => false,
 ): Promise<void> {
 	const appId = Id.parse(options.appId);
 	const ownerId = Id.parse(options.expectedOwnerId);
@@ -78,6 +99,12 @@ async function verifyGithubApp(
 	expectedPermissions.sort(compareEntryKeys);
 	const expectedEvents = [...expected.defaultEvents].sort();
 	function check(app: z.infer<typeof App>) {
+		const required = expectedPermissions.filter(
+			([name]) =>
+				newlyCreated ||
+				!REQUESTED_LATER.has(name) ||
+				app.permissions[name] !== undefined,
+		);
 		const external = new URL(app.external_url);
 		if (
 			app.id !== appId ||
@@ -89,8 +116,11 @@ async function verifyGithubApp(
 			external.hash ||
 			external.username ||
 			external.password ||
-			JSON.stringify(Object.entries(app.permissions).sort(compareEntryKeys)) !==
-				JSON.stringify(expectedPermissions) ||
+			JSON.stringify(
+				Object.entries(app.permissions)
+					.filter((grant) => !isOptional(grant))
+					.sort(compareEntryKeys),
+			) !== JSON.stringify(required) ||
 			JSON.stringify([...app.events].sort()) !== JSON.stringify(expectedEvents)
 		)
 			throw new Error(

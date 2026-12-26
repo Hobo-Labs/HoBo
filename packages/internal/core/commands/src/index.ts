@@ -64,6 +64,7 @@ export {
 	persistSession,
 	planHostingAuthoritatively,
 	SESSION_FILE,
+	sessionScope,
 	type UpResult,
 	type YardClient,
 	type YardDelivery,

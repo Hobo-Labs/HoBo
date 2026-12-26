@@ -15,7 +15,6 @@ import { PrismaProviderError } from "./errors.js";
 /**
  * Reviewed and pinned. Bumping this is a deliberate change: re-read the CLI's
  * `--json` output shape (`DatabaseResult`/`DatabaseError`) before you do.
- * Latest published version at review time (2026-08-08) was also 1.2.1.
  */
 export const PINNED_CREATE_DB_VERSION = "1.2.1";
 export const CREATE_DB_PACKAGE = "create-db";
@@ -68,12 +67,6 @@ export type CreateDbInvocationInput = {
 	/** Launcher. `npx` by default; a host may point at a vendored binary. */
 	readonly launcher?: readonly string[];
 	readonly userAgent?: string;
-	/**
-	 * Requested lifetime. The pinned CLI accepts `30m` or `1h`–`24h`; omitting
-	 * it takes the documented 24-hour default. A shorter TTL is the cheapest
-	 * available blast-radius control on an anonymous database, so it is worth
-	 * being able to ask for one.
-	 */
 	readonly ttl?: string;
 	readonly timeoutMs?: number;
 	readonly maxOutputBytes?: number;

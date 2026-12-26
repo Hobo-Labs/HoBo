@@ -1,14 +1,17 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { wholeRepoCheckFindings } from "../dev/whole-repo-checks.mts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { duplicateManifestKeys } from "./duplicate-manifest-keys.mts";
 import { trackedEmptyTestCommandFindings } from "./empty-test-commands.mts";
+import { trackedGatedTestFindings } from "./gated-tests.mts";
 import { reportLeftovers } from "./ledger-findings.mts";
 import {
 	PINNED_FETCH_HELPER,
 	trackedPinnedDownloadFindings,
 } from "./pinned-downloads.mts";
 import { trackedUnpinnedNodeFindings } from "./pinned-node-entrypoints.mts";
+import { releaseAgeSettingFindings } from "./release-age-settings.mts";
 import { PACT_LEDGER, trackedPactReplayFindings } from "./replayed-pacts.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
 import { ciCallers, unreachedCommandFindings } from "./unreached-commands.mts";
@@ -45,6 +48,7 @@ Enforces HoBo's compile-time-first technical standards on changed files:
   or declares why it is local-only.
 - Every declared test command, root or package, selects at least one test, and
   none passes an empty selection.
+- pnpm-workspace.yaml keeps the seven-day wait on new dependency versions.
 - A test replays every committed *.pact.json, or ${PACT_LEDGER} lists it.`);
 		process.exit(0);
 	}
@@ -401,8 +405,9 @@ for (const line of automationChanges.split("\n")) {
 const rootScripts: Record<string, string> | undefined = JSON.parse(
 	readFileSync("package.json", "utf8"),
 ).scripts;
+const callers = rootScripts ? ciCallers() : [];
 const unreachedFindings = rootScripts
-	? unreachedCommandFindings(rootScripts, ciCallers())
+	? unreachedCommandFindings(rootScripts, callers)
 	: { refused: [], leftover: [] };
 reportLeftovers("LOCAL_ONLY_COMMANDS", unreachedFindings.leftover);
 if (unreachedFindings.refused.length > 0) {
@@ -426,6 +431,38 @@ if (emptyFindings.length > 0) {
 	);
 }
 
+const gatedFindings = rootScripts
+	? trackedGatedTestFindings(rootScripts, callers)
+	: { refused: [], leftover: [] };
+reportLeftovers("GATE_DECLARATIONS", gatedFindings.leftover);
+if (gatedFindings.refused.length > 0) {
+	fail(
+		[
+			"A test that runs only when a variable is set passes without running when nothing sets it. Run the file in a CI lane that sets the variable (scripts/ci/lanes), or declare in GATE_DECLARATIONS (scripts/checks/gated-tests.mts) what it needs that CI must not have:",
+			...gatedFindings.refused.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+const repoWideTasks = ".mise/tasks/fabric.toml";
+const wholeRepoFindings =
+	rootScripts && existsSync(repoWideTasks)
+		? wholeRepoCheckFindings(
+				rootScripts,
+				readFileSync(repoWideTasks, "utf8")
+					.split('["ci:check-wide"]')[1]
+					?.split("\n[")[0] ?? "",
+			)
+		: [];
+if (wholeRepoFindings.length > 0) {
+	fail(
+		[
+			"A check that only repo-wide runs start lets a pull request break it unseen and then stops every later merge group. Declare the files it reads in WHOLE_REPO_CHECKS (scripts/dev/whole-repo-checks.mts) and list it in the ci:check-wide task (.mise/tasks/fabric.toml):",
+			...wholeRepoFindings.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
 const pactFindings = trackedPactReplayFindings(effectiveBase() || "HEAD");
 reportLeftovers(PACT_LEDGER, pactFindings.leftover);
 if (pactFindings.refused.length > 0) {
@@ -445,6 +482,18 @@ if (tsxFindings.length > 0) {
 			...tsxFindings.map(
 				(finding) => `- ${finding.file}:${finding.line}: ${finding.text}`,
 			),
+		].join("\n"),
+	);
+}
+
+const releaseAgeFindings = releaseAgeSettingFindings(
+	manifestText("pnpm-workspace.yaml"),
+);
+if (releaseAgeFindings.length > 0) {
+	fail(
+		[
+			"pnpm-workspace.yaml must keep the seven-day wait on new dependency versions. A security fix that cannot wait goes in scripts/ci/data-models/release_age.cue:",
+			...releaseAgeFindings.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }

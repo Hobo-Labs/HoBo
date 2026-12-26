@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-defaults/broker-connectors";
 import { ensureHoboHome } from "@hobo/core/hobo-home";
+import type { OfferConsent } from "@hobo/economics-broker";
 import type { HoboRuntimeHost } from "@hobo-labs/core";
 import { must } from "@hobo-labs/core/total-access";
 import {
@@ -62,6 +63,7 @@ import {
 	isRuntimeInstalled,
 } from "./installed-runtimes.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "./json.js";
+import type { LocalContainerHost } from "./local-container-engine.js";
 import { approvedLocalContainers } from "./local-containers.js";
 import { RUNTIME_PROVIDER_IDS } from "./runtime-catalog.js";
 
@@ -88,6 +90,7 @@ export interface EmbeddedBrokerState {
 }
 
 export interface PlacementResult {
+	readonly containerApprovalRefused?: true;
 	readonly outcome: "resolved" | "rejected";
 	readonly brokerId: string;
 	readonly campId: string;
@@ -303,6 +306,7 @@ export function saveEmbeddedBrokerState(
 
 export async function ensureEmbeddedBroker(
 	options: {
+		readonly localContainersOnly?: boolean;
 		readonly hoboHome?: string;
 		readonly preferWasmSandbox?: boolean;
 		readonly emitProgress?: (message: string) => void;
@@ -323,7 +327,8 @@ export async function ensureEmbeddedBroker(
 	const emit = options.emitProgress ?? (() => {});
 	const installed = installedHostKinds(hoboHome);
 	const wasmInstalled = installed.includes("wasm");
-	const ociInstalled = installed.includes("oci");
+	const ociInstalled =
+		!options.localContainersOnly && installed.includes("oci");
 
 	let wasmAvailable = false;
 	if (wasmInstalled) {
@@ -460,11 +465,11 @@ async function localContainerApproval(
 		hoboHome,
 		definition,
 		workloadDigest,
+		host: options.localContainerHost,
 	});
 	const graph = contentHashOf(definition);
 	const approval = await approvedLocalContainers(request);
-	if (!approval || !/^sha256:[a-f0-9]{64}$/u.test(approval.digest))
-		return undefined;
+	if (!approval || !/^sha256:[a-f0-9]{64}$/u.test(approval.digest)) return null;
 	const { digest } = approval;
 	return {
 		digest,
@@ -477,7 +482,9 @@ async function localContainerApproval(
 }
 
 export async function resolveEmbeddedBindlePlacement(
-	input: Omit<Parameters<typeof resolveBindlePlacement>[0], "yard">,
+	input: Omit<Parameters<typeof resolveBindlePlacement>[0], "yard"> & {
+		readonly localContainersOnly?: boolean;
+	},
 ): Promise<PlacementResult> {
 	const options = { ...input };
 	const hoboHome = options.hoboHome ?? defaultHoboHome();
@@ -499,7 +506,19 @@ export async function resolveEmbeddedBindlePlacement(
 		options.projectDir,
 		hoboHome,
 	);
-	return resolvePlacement({ ...options, hoboHome, yard }, approval);
+	const placement = await resolvePlacement(
+		{
+			...options,
+			hoboHome,
+			yard,
+			localContainersOnly:
+				Boolean(approval) || options.localContainersOnly === true,
+		},
+		approval ?? undefined,
+	);
+	return approval === null && placement.outcome === "rejected"
+		? { ...placement, containerApprovalRefused: true }
+		: placement;
 }
 
 export async function resolveBindlePlacement(options: {
@@ -509,16 +528,20 @@ export async function resolveBindlePlacement(options: {
 	readonly projectDir?: string;
 	readonly campId?: string;
 	readonly workloadDigest?: `sha256:${string}`;
+	readonly consent?: OfferConsent;
 	readonly selectionMode?: "exact" | "compatible" | "compatible-or-generate";
 	readonly emitProgress?: (message: string) => void;
 	readonly runtimeHost?: (kind: ComponentHostKind) => HoboRuntimeHost;
+	readonly localContainerHost?: LocalContainerHost | undefined;
 }): Promise<PlacementResult> {
 	return resolvePlacement(options);
 }
 
 async function resolvePlacement(
-	options: Parameters<typeof resolveBindlePlacement>[0],
-	approval?: Awaited<ReturnType<typeof localContainerApproval>>,
+	options: Parameters<typeof resolveBindlePlacement>[0] & {
+		readonly localContainersOnly?: boolean;
+	},
+	approval?: NonNullable<Awaited<ReturnType<typeof localContainerApproval>>>,
 ): Promise<PlacementResult> {
 	const requestedCampId = options.campId;
 	const hoboHome = options.hoboHome ?? defaultHoboHome();
@@ -657,6 +680,7 @@ async function resolvePlacement(
 
 	const { state, broker, catalog, pins } = await ensureEmbeddedBroker({
 		hoboHome,
+		localContainersOnly: options.localContainersOnly === true,
 		emitProgress: emit,
 		runtimeHost: options.runtimeHost ?? getRuntimeHost,
 	});
@@ -701,6 +725,7 @@ async function resolvePlacement(
 		resources,
 		ownerTenantId: "local",
 		objective: "min-cost",
+		...(options.consent ? { consent: options.consent } : undefined),
 	});
 	const deploymentRequest =
 		requestedCampId === undefined
@@ -891,6 +916,7 @@ async function resolvePlacement(
 			stationId: pins.stationId,
 			railHash: pins.railHash,
 			placements: [...yardFirst.placements],
+			...(receipt.consent ? { consent: receipt.consent } : undefined),
 		},
 		events: [],
 	};

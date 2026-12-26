@@ -552,7 +552,7 @@ describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 		expect(outcome.ok).toBe(false);
 		if (outcome.ok) return;
 		expect(outcome.report?.reasons.map((reason) => reason.code)).toContain(
-			"compose-suite-unconfigured",
+			"promotion-suite-unsupported",
 		);
 		expect(h.deployed).toEqual([]);
 		expect(finalized).toEqual([]);

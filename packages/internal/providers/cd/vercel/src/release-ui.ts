@@ -13,7 +13,7 @@ a:hover{color:var(--accent)}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem;margin:.9rem 0 0}
 dt,.history time{color:var(--quiet);font-size:.9rem}dd{margin:0}.release-state{font-weight:700;color:var(--waiting)}
 [data-state="Failed"],[data-state="Stale"]{color:var(--accent)}
-[data-state="Healthy"],[data-state="Recovered"]{color:var(--positive)}
+[data-state="Healthy"],[data-state="Promoted"],[data-state="Recovered"]{color:var(--positive)}
 .summary{padding:.7rem 0 1.1rem;border-bottom:1px solid var(--line)}
 .summary p,.stage p{margin:.5rem 0 0}
 .history{padding:0;list-style:none;border-left:2px solid var(--ink)}
@@ -36,12 +36,26 @@ window.addEventListener('pageshow',event=>{if(event.persisted)stale()});
 if(statusLine.dataset.after && 'EventSource' in window){
  const stream=new EventSource('/v1/cd/stream?scope=releases&after='+statusLine.dataset.after);
  const stop=()=>{stream.close();stale()};
+ let comparing=false,again=false;
+ const compare=async()=>{
+  if(comparing){again=true;return}
+  comparing=true;
+  try{
+   do{
+    again=false;
+    const response=await fetch(location.href);
+    const page=new DOMParser().parseFromString(await response.text(),'text/html');
+    if(page.getElementById('monitor')?.dataset.decisions!==statusLine.dataset.decisions)return stop();
+   }while(again && stream.readyState!==EventSource.CLOSED);
+  }catch{stop()}finally{comparing=false}
+ };
  stream.onopen=()=>{statusLine.textContent='Connected · Watching for changes.'};
  for(const event of ['error','end','gap'])stream.addEventListener(event,stop);
  for(const event of ['release.Recorded','release.EvidenceAttached','release.Withdrawn','release.PlanAccepted','release.OperationIntent','release.OperationAccepted','release.OperationUncertain','release.OperationCancelled','release.PlanProposed','release.PlanApproved','release.PlanRejected','release.StepObserved','release.ControlChanged','trail.Planned','trail.Validated','saga.StepEmitted','deployment.Converged','deployment.ReconcileBlocked','rollout.ShiftRequested','rollout.TrafficObserved','cd.YardAuthorityObserved','cd.YardTrafficRestored','env.PromoteRequested','env.PromoteRejected','env.PromoteSuperseded','env.Promoted','env.PromoteRolledBack']){
   stream.addEventListener(event,message=>{
    try{
     if(JSON.parse(message.data).data.releaseId===statusLine.dataset.release)stop();
+    else if(event==='release.StepObserved')compare();
    }catch{stop()}
   });
  }

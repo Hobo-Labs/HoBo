@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import type {
-	Clock,
-	DurableEventStore,
-	EventEnvelope,
-	EventInput,
+import {
+	type Clock,
+	type DurableEventStore,
+	type EventEnvelope,
+	type EventInput,
+	readJournal,
 } from "@hobo/core";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import { CueConstraintError } from "@hobo/core/cue";
@@ -28,7 +29,6 @@ import { CLOUD_EVENTS } from "../events.js";
 import { createKeyCustody } from "./custody.js";
 import { TenantLifecycleError } from "./errors.js";
 import {
-	everyEvent,
 	recordFact,
 	subjectErased,
 	TENANT_LIFECYCLE_EVENTS,
@@ -145,7 +145,7 @@ export function createTenantLifecycle(
 		const found: T[] = [];
 		const ring = new KeyRing(custody);
 		await ring.writing({ tenant: operator.tenant });
-		for await (const { event } of everyEvent(journal, {
+		for await (const { event } of readJournal(journal, {
 			tenant: operator.tenant,
 			filter: { type },
 		})) {
@@ -173,7 +173,7 @@ export function createTenantLifecycle(
 
 	async function unsealedEvents(tenant: string): Promise<number> {
 		let count = 0;
-		for await (const { event } of everyEvent(journal, { tenant }))
+		for await (const { event } of readJournal(journal, { tenant }))
 			if (sealOf(event) === undefined) count += 1;
 		return count;
 	}
@@ -181,7 +181,7 @@ export function createTenantLifecycle(
 	async function residualEvents(tenant: string, id: string): Promise<number> {
 		const needle = JSON.stringify(id).slice(1, -1);
 		let count = 0;
-		for await (const { event } of everyEvent(store, { tenant })) {
+		for await (const { event } of readJournal(store, { tenant })) {
 			const { data } = event;
 			const visible =
 				event.type === CLOUD_EVENTS.SubjectErasureRequested &&
@@ -198,7 +198,7 @@ export function createTenantLifecycle(
 		failures: TenantErasureFailure[],
 	): Promise<SubjectErasureReport> {
 		const subjects: SubjectErased[] = [];
-		for await (const { event } of everyEvent(journal, {
+		for await (const { event } of readJournal(journal, {
 			filter: { type: CLOUD_EVENTS.SubjectErasureRequested },
 		})) {
 			const { tenant } = event;
@@ -271,8 +271,18 @@ export function createTenantLifecycle(
 	}
 
 	async function holdsEvents(tenant: string): Promise<boolean> {
-		for await (const _ of everyEvent(journal, { tenant })) return true;
+		for await (const _ of readJournal(journal, { tenant })) return true;
 		return false;
+	}
+
+	async function requireHeld(tenant: string) {
+		const held = await keys.find({ tenant });
+		if (held === undefined && !(await holdsEvents(tenant)))
+			throw new TenantLifecycleError(
+				"tenant-unknown",
+				`${tenant} has no key and no events here`,
+			);
+		return held;
 	}
 
 	async function admitErasure(
@@ -292,7 +302,7 @@ export function createTenantLifecycle(
 			)
 				through = BigInt(exported.throughPosition);
 		let last = 0n;
-		for await (const { position, event } of everyEvent(journal, { tenant }))
+		for await (const { position, event } of readJournal(journal, { tenant }))
 			if (event.type !== CLOUD_EVENTS.SubjectErasureRequested) last = position;
 		if (through === undefined || last > through)
 			throw new TenantLifecycleError(
@@ -314,6 +324,7 @@ export function createTenantLifecycle(
 						"closure-blocked",
 						`tenant ${tenant} still holds ${blockers.join(", ")}`,
 					);
+				await requireHeld(tenant);
 			}
 			const closed = parseTenantClosed(
 				prior ?? (await keys.close({ tenant, closedAt: clock.now() })),
@@ -332,7 +343,7 @@ export function createTenantLifecycle(
 			const digest = createHash("sha256");
 			let events = 0;
 			let through = 0n;
-			for await (const { position, event } of everyEvent(store, { tenant })) {
+			for await (const { position, event } of readJournal(store, { tenant })) {
 				const line = `${JSON.stringify({ position: position.toString(), event })}\n`;
 				digest.update(line);
 				await write(line);
@@ -363,12 +374,7 @@ export function createTenantLifecycle(
 					"tenant-open",
 					`close ${tenant} before erasing it`,
 				);
-			const held = await keys.find({ tenant });
-			if (held === undefined && !(await holdsEvents(tenant)))
-				throw new TenantLifecycleError(
-					"tenant-unknown",
-					`${tenant} has no key and no events, so there is nothing to erase`,
-				);
+			const held = await requireHeld(tenant);
 			if (held?.state !== "shredded") await admitErasure(tenant, statement);
 			const tombstone = await keys.shred({
 				tenant,

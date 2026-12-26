@@ -4,7 +4,10 @@ import { parseLocalContainerApproval } from "../src/_generated/cue/localcontaine
 import { parseJsonValue } from "../src/json.js";
 import {
 	hasProjectContainers,
+	localContainerControl,
 	localContainerEngine,
+	mountedVolumes,
+	refuseProjectDrift,
 	removeLocalContainers,
 } from "../src/local-container-engine.js";
 import type { LocalContainerPlan } from "../src/local-container-plan.js";
@@ -312,7 +315,7 @@ function fixture(destination?: LocalContainerPlan["approval"]["destination"]) {
 		{ DB_PASSWORD: password },
 		{ run, fetch: http },
 	);
-	return { state, commands, compose, http, engine };
+	return { state, commands, compose, http, engine, run };
 }
 
 type Fixture = ReturnType<typeof fixture>;
@@ -704,6 +707,10 @@ describe("interrupted local container starts", () => {
 			const failed = engine().start((phase) => phases.push(phase));
 			await expect(failed).rejects.toThrow(reason);
 			await expect(failed).rejects.toThrow("Run `hobo up` again to retry");
+			await expect(failed).rejects.toMatchObject({
+				pending: new Set(["db", "web"]),
+				failed: reason !== "Service db timed out",
+			});
 			await expect(failed).rejects.not.toThrow("Service web");
 			expect(phases).toEqual(["Starting"]);
 			expect(docker.containers.size).toBe(0);
@@ -1150,5 +1157,63 @@ describe("local container drift", () => {
 		);
 		expect(docker.containers.size).toBe(0);
 		expect(docker.volumes.size).toBe(1);
+	});
+});
+
+describe("mounted volumes", () => {
+	it("lists each volume once and asks Docker nothing more without containers", async () => {
+		const run = vi
+			.fn(async (_args: string[]) => "")
+			.mockResolvedValueOnce("1\n2")
+			.mockResolvedValueOnce("shared\nanonymous\n\nshared");
+		expect(await mountedVolumes(projectName, run)).toEqual([
+			"anonymous",
+			"shared",
+		]);
+		expect(run.mock.calls[1]?.[0].slice(-2)).toEqual(["1", "2"]);
+		run.mockClear();
+		expect(await mountedVolumes(projectName, run)).toEqual([]);
+		expect(run).toHaveBeenCalledOnce();
+	});
+});
+
+describe("local container control", () => {
+	it("refuses drift from the approval before a change starts anything", async () => {
+		const { run, state } = fixture();
+		state.running = true;
+		await expect(
+			refuseProjectDrift(plan, snapshot, run),
+		).resolves.toBeUndefined();
+		state.networkDrift = ([network]) => {
+			if (network) network.peers["9".repeat(64)] = { Name: "outsider" };
+		};
+		await expect(refuseProjectDrift(plan, snapshot, run)).rejects.toThrow();
+	});
+
+	it("waits for health after a start and names the service that failed", async () => {
+		const { run, state } = fixture();
+		state.running = true;
+		const set = (health: string) => {
+			state.active = state.active.map((member) => ({ ...member, health }));
+		};
+		set("starting");
+		const calls: string[] = [];
+		const control = localContainerControl(plan, async (args, ...rest) => {
+			if (args[0] !== "compose") return run(args, ...rest);
+			calls.push(args.slice(3).join(" "));
+			return "";
+		});
+		const resumed = control.resume();
+		setTimeout(() => set("healthy"), 200);
+		await resumed;
+		expect(calls).toEqual(["start"]);
+		set("unhealthy");
+		await expect(control.retry()).rejects.toThrow("Service web is unhealthy");
+		expect(calls.slice(1)).toEqual([
+			"restart --no-deps --timeout 10 web db",
+			"start",
+		]);
+		state.active = [];
+		await expect(control.resume()).rejects.toThrow("did not start");
 	});
 });

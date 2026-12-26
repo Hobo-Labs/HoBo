@@ -70,6 +70,7 @@ export type {
 } from "./provider-contract.js";
 export {
 	ACTIVE_STATES,
+	type CiOfferPassed,
 	type CiRoutingCandidateCost,
 	type CiRoutingOptions,
 	type CiRoutingRefusal,
@@ -123,6 +124,19 @@ export {
 	verifyMachineAdvert,
 } from "./runner-order/machine-registry.js";
 export {
+	type JobReceipt,
+	type JobReceiptSources,
+	jobReceipt,
+	type ReceiptEstimate,
+	type ReceiptReconciliation,
+	type ReceiptReservation,
+	type ReceiptRun,
+	type ReceiptUnknown,
+	type ReceiptUsage,
+	type RunnerListPrice,
+	runnerListPrice,
+} from "./runner-order/receipt.js";
+export {
 	billedMinutes,
 	type FinishedJobSource,
 	LedgerSpendReader,
@@ -150,7 +164,6 @@ export {
 	type CiPolicyMeasurements,
 	type CiSharedBudgetHooks,
 	type CiSharedBudgetOptions,
-	type CiTenantPlan,
 	ciExecutionDigest,
 	ciFinancialPlanHash,
 	ciRequestDigest,
@@ -158,6 +171,12 @@ export {
 	createCiAsyncSharedBudgetHooks,
 	createCiSharedBudgetHooks,
 } from "./shared-budget.js";
+export {
+	admitCiCompute,
+	type CiTenantPlan,
+	ciComputeSeconds,
+	finishCiCompute,
+} from "./tenant-plan.js";
 export {
 	isWebhookDeliveryId,
 	MAX_WEBHOOKS_PER_INSTALLATION_WINDOW,
