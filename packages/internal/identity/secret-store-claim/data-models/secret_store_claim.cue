@@ -12,7 +12,7 @@ package secret_store_claim
 #SecretStoreOffer: {
 	kind:                #Kind
 	preference:          int & >=1 & <=16
-	claimMechanism:      "auth-md-claim" | "provider-claim-url" | "hobo-sealed-claim" | "owner-sign-in"
+	claimMechanism:      "provider-claim-url" | "hobo-sealed-claim" | "owner-sign-in"
 	claimWindowMinutes?: int & >=0 & <=10080
 	runtimeBinding:      "built" | "designed"
 	cost:                string & =~"^.{1,400}$"
@@ -46,13 +46,3 @@ package secret_store_claim
 }
 
 #SecretStoreClaim: #SecretStoreOffer
-
-#VerificationUri: string & =~"^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[^\\s#]*)?$"
-
-#UserCode: string & =~"^[A-Za-z0-9-]{4,64}$"
-
-#ClaimAction: {
-	verificationUri: #VerificationUri
-	userCode:        #UserCode
-	expiresAtMs:     int & >0 & <=8640000000000000
-}
