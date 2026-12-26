@@ -3,6 +3,7 @@ import {
 	CampManagement,
 	type CampTopology,
 	type RealizeInput,
+	type SetId,
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
@@ -24,7 +25,7 @@ import type { YardObservation, YardRelease } from "./cd-yard-contract.js";
 import type { YardRoute } from "./cd-yard-routes.js";
 import { selectYardDelivery } from "./cd-yard-selection.js";
 import { yardTrafficPin } from "./cd-yard-traffic.js";
-import { cloneAsJson } from "./json.js";
+import { cloneAsJson, isJsonObject } from "./json.js";
 
 const name = z.string().min(1).max(512);
 export const yardTarget = z.strictObject({
@@ -77,6 +78,7 @@ type Host = Pick<YardRelease, "tenant" | "station" | "credentials" | "http"> &
 		ask: ReturnType<typeof hostContact>["ask"];
 		authorize?: () => Promise<void>;
 		hasValidation: (id: string) => Promise<boolean>;
+		predecessor: (setId: string) => Promise<string | undefined>;
 		startTrail: (
 			pin: Awaited<ReturnType<typeof resolveYardBinding>>["pin"],
 		) => Promise<(physicalId: string) => Promise<void>>;
@@ -270,6 +272,19 @@ export async function prepareYardRelease(
 	};
 }
 
+export function replaceableUnsent(
+	resources: RealizeInput["resolved"]["plan"]["resources"],
+) {
+	return resources.every(({ realizationParameters }) => {
+		const pin = realizationParameters?.yardBinding;
+		return (
+			!realizationParameters?.yardMigration && isJsonObject(pin) && !pin.traffic
+		);
+	});
+}
+export function validSet(id: string): id is SetId {
+	return /^set_[a-f0-9]{32}$/u.test(id);
+}
 const physicalId = z
 	.string()
 	.min(1)
@@ -294,10 +309,11 @@ export async function publishToYard(
 		host.now() >= pin.selection.expiresAtMs
 	)
 		throw new Error("Expired Yard quote.");
-	const mutation = {
-		mutationId: `yard-apply:${desired.setId}${suffix}`,
+	const send = (setId: string) => ({
+		mutationId: `yard-apply:${setId}${suffix}`,
 		requestDigest: digest([owner, release.build, artifactDigest]),
-	};
+	});
+	const mutation = send(desired.setId);
 	const receipt = (
 		setId: string,
 		observed: Pick<YardObservation, "physicalId" | "artifactDigest">,
@@ -338,10 +354,18 @@ export async function publishToYard(
 			throw new Error(
 				"This rollout must preserve the incumbent in a separate revision.",
 			);
+		let previous: string | undefined = desired.predecessorSetId;
+		while (
+			previous &&
+			(await journal.inspect(receipt(previous, observed))).status ===
+				"missing" &&
+			(await journal.inspect(send(previous))).status === "missing"
+		)
+			previous = await host.predecessor(previous);
 		if (
-			!desired.predecessorSetId ||
-			(await journal.inspect(receipt(desired.predecessorSetId, observed)))
-				.status !== "acknowledged"
+			!previous ||
+			(await journal.inspect(receipt(previous, observed))).status !==
+				"acknowledged"
 		)
 			throw new Error("Unrecognized previous application.");
 		observed = undefined;

@@ -59,6 +59,7 @@ import {
 	DELTA_SCHEMA,
 	PROMOTION_SCHEMA,
 } from "../events.js";
+import { readJournal } from "../journal.js";
 import { VIA_APPROVAL } from "../pipelines/availability.js";
 import type {
 	ApprovalStatus,
@@ -426,7 +427,7 @@ export function createPromotionService(
 	async function refreshIndex(): Promise<void> {
 		const options: Mutable<ReadAllOptions> = { tenant: d.tenant };
 		if (indexedThrough !== undefined) options.after = indexedThrough;
-		for await (const positioned of d.store.readAll(options)) {
+		for await (const positioned of readJournal(d.store, options)) {
 			indexedThrough = positioned.position;
 			const event = positioned.event;
 			if (
@@ -1285,6 +1286,7 @@ export function createPromotionService(
 				const theirs = other.camps.get(campId);
 				if (!theirs || theirs.terminal !== undefined) continue;
 				if (order.indexOf(other.promotionId) > mine) {
+					if (isDriverOnly(other.request) && theirs.steps.size === 0) continue;
 					await supersede(view, campId, other, ctx, claim);
 					return;
 				}

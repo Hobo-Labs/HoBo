@@ -1883,10 +1883,14 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect(appResponse.status).toBe(200);
 			expect(await appResponse.json()).toEqual({ data: Array.from(plaintext) });
 			const encrypted = await Effect.runPromise(
-				KMS.encrypt({ KeyId: first.keyArn, Plaintext: plaintext }).pipe(
-					AwsRetry.none,
-					Effect.provide(layer),
-				) as Effect.Effect<KMS.EncryptResponse, unknown, never>,
+				KMS.encrypt({
+					KeyId: first.keyArn,
+					Plaintext: Redacted.make(plaintext),
+				}).pipe(AwsRetry.none, Effect.provide(layer)) as Effect.Effect<
+					KMS.EncryptResponse,
+					unknown,
+					never
+				>,
 			);
 			if (!encrypted.CiphertextBlob) throw Error("ciphertext missing");
 			const decrypted = await Effect.runPromise(

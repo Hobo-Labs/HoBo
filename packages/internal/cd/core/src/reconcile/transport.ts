@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import {
-	type DurableEventStore,
 	type EventPosition,
 	EventStoreError,
 	type EventStoreErrorCode,
@@ -14,6 +13,7 @@ import {
 	CD_STREAMS,
 	CD_SUBSCRIPTIONS,
 } from "../events.js";
+import { type CdEventStore, readJournal } from "../journal.js";
 import type {
 	CampId,
 	CdBase,
@@ -93,7 +93,7 @@ function asFence(value: bigint): FenceToken {
 export function createInProcessTransport(
 	d: InProcessTransportDeps,
 ): ReconcilerTransport {
-	const store: DurableEventStore = d.store;
+	const store: CdEventStore = d.store;
 	const ttls = new Map<string, number>();
 	const delivered = new Set<string>();
 	const feedTimeoutMs = d.feedTimeoutMs ?? CD_DEFAULTS.feedLongPollMs;
@@ -107,7 +107,7 @@ export function createInProcessTransport(
 	async function specHead(campId: string): Promise<EventPosition | undefined> {
 		let head: EventPosition | undefined;
 		let seenSet = false;
-		for await (const { position, event } of store.readAll({
+		for await (const { position, event } of readJournal(store, {
 			filter: { streamId: CD_STREAMS.campSpec(campId) },
 		})) {
 			if (event.type === CD_EVENTS.SetCreated) seenSet = true;
@@ -179,7 +179,7 @@ export function createInProcessTransport(
 
 	async function lastStatusPosition(campId: string): Promise<EventPosition> {
 		let last = 0n;
-		for await (const { position } of store.readAll({
+		for await (const { position } of readJournal(store, {
 			filter: { streamId: CD_STREAMS.campStatus(campId) },
 		}))
 			last = position;

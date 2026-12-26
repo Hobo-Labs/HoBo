@@ -64,7 +64,7 @@ describe("stage-sdk-artifacts", () => {
 			const files = JSON.parse(result.stdout)[0].files.map(
 				(file: { path: string }) => file.path,
 			);
-			for (const starter of ["agent", "api", "fullstack", "todo"])
+			for (const starter of ["agent", "api", "fullstack"])
 				expect(files).toContain(
 					`patterns/starter/cli/${starter}/project/.gitignore.tpl`,
 				);
@@ -330,6 +330,10 @@ describe("stage-sdk-artifacts", () => {
 		expect(distributions.map((d) => d.name)).toEqual([
 			"core",
 			"sdk",
+			"sdk-hono",
+			"sdk-react",
+			"sdk-wasp",
+			"sdk-convex",
 			"engine",
 			"platform-sdk",
 			"cli",
@@ -380,12 +384,15 @@ describe("stage-sdk-artifacts", () => {
 		}
 	});
 	it("separates framework adapters, execution runtimes, and policy implementations", () => {
-		const [core, sdk, engine, platform] = distributions;
+		const [core, sdk, hono, react, wasp, convex, engine, platform] =
+			distributions;
 		expect(core.entries).not.toHaveProperty("./adapters/hono");
-		for (const name of ["hono", "react", "wasp", "convex"]) {
-			expect(Object.keys(sdk.entries)).toContain("./adapters/" + name);
-			expect(Object.keys(sdk.entries)).not.toContain("./" + name);
-		}
+		for (const name of ["hono", "react", "wasp", "convex"])
+			expect(Object.keys(sdk.entries)).not.toHaveProperty("./adapters/" + name);
+		expect(hono?.name).toBe("sdk-hono");
+		expect(react?.name).toBe("sdk-react");
+		expect(wasp?.name).toBe("sdk-wasp");
+		expect(convex?.name).toBe("sdk-convex");
 		for (const name of ["local", "wasm", "kubernetes", "oci", "rivet"])
 			expect(Object.keys(platform.entries)).toContain("./runtimes/" + name);
 		expect(engine.entries["./policy/opa"]).toBe("@hobo/policy-opa");

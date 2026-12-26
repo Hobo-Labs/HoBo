@@ -1,14 +1,21 @@
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import process from "node:process";
+import { createInterface } from "node:readline";
 import { setImmediate as nextTurn } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	checkoutApplication,
 	checkoutRevision,
 } from "#hobo/example-try-site/checkout/application";
+import { replayCheckoutEvidence } from "#hobo/example-try-site/checkout-evidence";
 import { createCheckoutLedger } from "#hobo/example-try-site/checkout-ledger";
+import { captureCheckout, publicEvidence } from "../ops/checkout-evidence.mts";
 import {
 	type CutoverCommandDeps,
 	runCutoverCommand,
@@ -468,6 +475,74 @@ describe("loopback canary recovery", () => {
 			sha256: newestCheckpoint,
 		});
 	});
+
+	it("publishes a replayable trace of the shift and of a canary whose process was killed", async () => {
+		vi.useRealTimers();
+		const deps = { ...hostedWorld().deps, env: {}, fetchImpl: fetch };
+		const sampling = ["--probe-interval-ms=5", "--probes-per-step=11"];
+		const [budget, recovery] = await Promise.all([
+			captureCheckout(deps, sampling),
+			captureCheckout(deps, [...sampling, "--stop-canary"]),
+		]);
+		const text = JSON.stringify(
+			publicEvidence(budget, recovery, {
+				revision: "0".repeat(40),
+				nodeVersion: process.versions.node,
+			}),
+		);
+		const replay = replayCheckoutEvidence(text);
+		expect(replay.budget.totals).toMatchObject({
+			failed: 0,
+			refused: budget.refusals.attempts,
+		});
+		expect(replay.recovery.totals.failed).toBeGreaterThan(0);
+		expect(replay.recovery.fault).toMatchObject({
+			kind: "canary-process-stopped",
+			recoveryMs: recovery.fault?.recoveryMs,
+		});
+		expect(text).not.toMatch(/127\.0\.0\.1|https?:|tenant|operator|\/tmp/u);
+	});
+
+	it("puts traffic back on the first host when the terminal is interrupted repeatedly", async () => {
+		const directory = await mkdtemp(path.join(tmpdir(), "hobo-interrupt-"));
+		directories.push(directory);
+		const run = spawn(
+			process.execPath,
+			[
+				"--import",
+				fileURLToPath(new URL("../lib/ts-loader.mts", import.meta.url)),
+				fileURLToPath(
+					new URL("../ops/staging-cutover-demo.mts", import.meta.url),
+				),
+				"--probe-interval-ms=100",
+				"--probes-per-step=41",
+				`--evidence-dir=${directory}`,
+			],
+			{ detached: true, stdio: ["ignore", "pipe", "ignore"] },
+		);
+		const exited = once(run, "exit");
+		const interrupt = () => {
+			if (run.pid) process.kill(-run.pid, "SIGINT");
+		};
+		let interrupts: NodeJS.Timeout | undefined;
+		run.once("exit", () => clearInterval(interrupts));
+		for await (const line of createInterface({ input: run.stdout })) {
+			if (line.startsWith("  fact:")) interrupts ??= setInterval(interrupt, 10);
+			if (line.startsWith("evidence:")) clearInterval(interrupts);
+		}
+		expect(await exited).toEqual([3, null]);
+		const name = (await readdir(directory)).find((file) =>
+			file.endsWith("-simple.json"),
+		);
+		if (!name) throw new Error("The interrupted run wrote no report");
+		expect(
+			JSON.parse(await readFile(path.join(directory, name), "utf8")),
+		).toMatchObject({
+			failure: "The run was interrupted by SIGINT",
+			availability: { failed: 0 },
+			cleanup: { realized: true, served: true },
+		});
+	}, 30_000);
 
 	it("ends a denied-recovery run whose canary fails before the injected fault", async () => {
 		let readinessChecks = 0;

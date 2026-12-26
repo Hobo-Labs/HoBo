@@ -171,8 +171,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     and its merge-group rule see only the other lanes. While a merge group is
     active, a pull request splits only when queued and running jobs plus its
     groups fit in 15 of the 20 hosted runners. A run that GitHub counts but does
-    not list counts as one job; an unreadable count or a full page of runs keeps
-    the pull request on one runner. `relay-validate-docker` runs when
+    not list counts as one job; an unreadable count, or six or more runs in
+    either state, keeps the pull request on one runner. Counting reads one jobs
+    page per run, so that limit also caps it at eight reads of the shared GitHub
+    allowance. `relay-validate-docker` runs when
     `docker-lanes` is not empty and asks for `github: ubuntu-latest` alone,
     which only GitHub-hosted runners answer. The job reuses the validation
     steps with `HOBO_CI_DOCKER=only` (`scopeLanes` in
@@ -288,6 +290,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   shards, compare the local and distributed estimates. The estimate runs two
   workspace shards at a time at 115 seconds each. On 2026-12-17 one runner
   took 102 seconds for two shards and 356–529 seconds for five to seven.
+  That price holds only for a scoped plan. A change that selects every
+  package also runs as eight shards, and each then takes about 390 seconds,
+  so `workspace-tests.scope.sh` prints `whole-workspace=true` and the forecast
+  prices such a plan from its own recorded times.
   Budget 75 seconds for local setup and reporting and 156 seconds for
   distributed execution. For independent workers the forecast deducts 34
   seconds for the avoided join based on runs 49323167688 and 49329518428.
@@ -304,7 +310,18 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   (`actions/runs?event=merge_group`). While any exist, or the count cannot be
   read, it runs the plan itself and leaves `validate-parts` empty, so a pull
   request holds one runner and merge groups do not queue behind its groups.
-  Merge-group plans split as before. Over the 24 hours to 2026-12-17 19:45Z
+  A merge group chooses its plan against the merge queue's 45-minute check
+  timeout first and by speed second. The planner adds the time since the
+  run's first job was created to each plan's slowest recorded lane times. One
+  runner also carries the Docker lanes that start after it and another wait as
+  long as the planner's own. A split carries the longest recorded group wait,
+  1,025 seconds. Five of the 45 minutes stay in reserve for the gate job. If
+  one plan fits, it runs; if both fit, the speed forecast above decides; if
+  neither fits, the faster one runs and the planner prints a
+  `merge group may miss the queue deadline` warning. The `Merge queue
+  deadline` log line shows both finish times. Run 51496480652 is the recorded
+  miss: a whole-workspace plan forecast at 855 seconds on one runner took
+  2,137, left four minutes for its Docker lanes and was removed at 45 minutes. Over the 24 hours to 2026-12-17 19:45Z
   every Fabric validation job ran on `ubuntu-latest`, capped at 20
   concurrent jobs; pull requests held 107 of 152 runner-hours, 90 of them in
   `validate-parts`. Merge-group jobs waited a median 2 seconds while fewer
@@ -368,11 +385,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   preparation hook can finish without a second install. A group of
   workspace test shards installs the packages for its own shards. If any of
   those shards needs the complete lockfile, the group installs everything. The
-  data-live group installs its data, broker, CI core, journal and tenant packages and their
-  dependencies: 96 of 232 projects on 2026-12-23. A full install there took
+  data-live group installs its data, billing, broker, CI core, journal and tenant packages and their
+  dependencies: 97 of 233 projects on 2026-12-24. A full install there took
   40–48 seconds; the 64-project pricing install took 20–26 seconds. The
   pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
   packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
+  Its `downloads` hosts include Docker Hub’s S3 blob CDN when `apps/site`
+  prebuild fetches a digest-pinned BusyBox layer through the registry API.
   It adds `@hobo/schema-tools` when an affected package’s build, check or test
   script runs it, as a `test:schema` script does;
   a whole-workspace affected plan keeps the full install. Two workspaces that
@@ -908,6 +927,18 @@ machine, because the fleet's job containers have no systemd, and starts the runn
 there is no manager. macOS and Windows have no lane.
 See [native service supervisors](../reference/live-provider-matrix.md#native-service-supervisors).
 
+[`coverage-nightly.yml`](../../.github/workflows/coverage-nightly.yml) runs `pnpm run test:coverage` every day at
+01:37 UTC and on dispatch. Eight shards each measure one eighth of the test files, two at a time, because the hosted
+runners are shared with the merge queue. A last job merges their reports and checks every coverage floor. The merge runs
+with `--silent` so replayed blob output does not overflow the hosted log before thresholds are checked. It fails when
+a report is missing. `vitest.coverage.config.ts` excludes `**/test/live-*.test.ts` (credential-gated live lanes), so
+stand-in provider conformance suites must use another basename, for example
+`anonymous-site-live-conformance.test.ts` in `@hobo/cloud-netlify`. In a local run on four CPUs (24 December 2026) a shard took 281 to 340 seconds and the merge 104. It asks for GitHub-hosted machines, because the floors count tests that start PostgreSQL in Docker.
+Signal V2 is raised when a run fails or three days pass without a pass
+([nightly checks](health-monitor.md#nightly-checks)). No pull request checks coverage: some floors count
+tests in other packages, so measuring only the changed package would fail wrongly. `apps/cli` alone reached 86.64% of
+statements against its floor of 87% on 23 December 2026, and 87.25% with the other packages' tests.
+
 `agent:check` selects `lint:oracles` for a change to an oracle law or to a source the laws cover.
 
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
@@ -922,6 +953,8 @@ Other local verification commands include the following.
 - `pnpm run test:ci-parity` for the CI parity scenarios.
 - `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises. The ceremony exercises take over `fetch` through `undici`, so keep its version in `apps/cli` equal to the one in `apps/ci`.
 - `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
+
+The candidate suites are listed in `apps/cli/test/support/release-integration-test-files.ts`. They include `cd-yard-process-kill-sequence.test.ts`, which kills a production Yard host at each step of a promotion and a recovery. The path lists of the release lanes and the `suites` list in `scripts/test/release-integration-job.test.ts` name the same files, so change them together.
 
 `scripts/test/release-integration-job.test.ts` runs the release-integration lane's scope script in a temporary repository. It copies `scripts/ci/job-scope.mts`, `scripts/ci/affected-lanes.mts` and every file they reach through relative and `#hobo/...` imports, with the root `package.json`, so a helper they start importing is copied too.
 
@@ -1046,11 +1079,12 @@ The sandbox suites (`fleet/agent/test/sandbox/isolation` and `fleet/authority/ac
 a runner that can start a gVisor sandbox. Only the `Fleet integration` workflow prepares one, and it runs on a
 `fleet/**` push or by hand.
 
-## CLI stores on PostgreSQL
+## CLI and tenant stores on PostgreSQL
 
-The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority or
-the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins and runs the CLI's two
-suites that need a server. Workspace shards skip them. The lane fails when a test is skipped. A merge group
+The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority,
+the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
+and runs the CLI's two suites that need a server, and the tenant erasure and deployment quota suites of
+`tools/control-plane-integration`. Workspace shards skip them. The lane fails when a test is skipped. A merge group
 runs it only when it is validated as a refreshed pull request.
 
 It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
@@ -1076,4 +1110,5 @@ their runners have no server.
 The lane took 26 seconds in its first run, before the Dapr suites joined; those take about 15 seconds. It fails
 when an image or a binary is missing, and when any of those tests is skipped. To run the same tests locally, put
 `valkey-server` or `redis-server` on `PATH`, or name one in `HOBO_VALKEY_SERVER_BIN`. The Dapr suites need
-`HOBO_VALKEY_SERVER_BIN` and `HOBO_DAPRD_BIN`.
+`HOBO_VALKEY_SERVER_BIN` and `HOBO_DAPRD_BIN`. The lane sets
+both variables, so `standards:check` needs no `GATE_DECLARATIONS` entry for them.

@@ -5,6 +5,7 @@ import {
 } from "@hobo/contracts";
 import { type EventPosition, isEventStoreOptimisticConflict } from "@hobo/core";
 import type { EscalationPolicy } from "../_generated/cue/escalation/types.js";
+import { readJournal } from "../journal.js";
 import type { CdBase, CdContext, TelemetrySink } from "../ports.js";
 import {
 	emitMetric,
@@ -461,7 +462,7 @@ export function createEscalations(d: EscalationDeps): Escalations {
 	async function discover(ctx: CdContext): Promise<void> {
 		const known = openIn(ctx.tenant);
 		const after = cursors.get(ctx.tenant);
-		for await (const { position, event } of d.store.readAll({
+		for await (const { position, event } of readJournal(d.store, {
 			filter: { type: ESCALATION_EVENTS.opened },
 			...(after === undefined ? undefined : { after }),
 		})) {

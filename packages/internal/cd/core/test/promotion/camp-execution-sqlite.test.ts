@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import type { DurableEventStore } from "@hobo/core";
+import { type DurableEventStore, EVENTSTORE_LIMITS } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -26,7 +26,7 @@ import { PROMOTION_REASON } from "../../src/promotion/index.js";
 import { keepSetCommand } from "../../src/service/index.js";
 import { pipelineNode, resolvedFor } from "./doubles.js";
 import { type HarnessOptions, harness } from "./harness.js";
-import { camp, fid, pid, TENANT } from "./store.js";
+import { camp, fid, OPERATOR, pid, TENANT } from "./store.js";
 
 const DEV = camp("dev-1");
 const PROD = camp("dev-2");
@@ -371,6 +371,26 @@ it("stops an interrupted promotion when a reviewed rollback replaces it", async 
 	expect((await f.h.desired.current(DEV))?.buildId).toBe("f0");
 });
 
+it("stops a promotion that began after the first page of the journal", async () => {
+	const batch = EVENTSTORE_LIMITS.maxBatchEvents;
+	for (let seq = 0; seq < EVENTSTORE_LIMITS.maxReadPage; seq += batch)
+		await first.append(
+			"host-status",
+			Array.from({ length: batch }, () => ({
+				type: "deployment.StatusObserved",
+				data: {},
+			})),
+			{ expectedSeq: seq, actor: OPERATOR, tenant: TENANT },
+		);
+	const f = fixture();
+	const promotionId = await interruptedRollout(f);
+	const current = await f.h.desired.current(DEV);
+	accepted(await f.rollback(second, "undo", current?.setId as SetId));
+	expect(await typesOf(second, promotionId)).toContain(
+		CD_EVENTS.EnvPromoteRejected,
+	);
+});
+
 it("holds a Camp in doubt after a rollback loses its result until a reviewed Set is named", async () => {
 	const f = fixture();
 	expect((await f.promote(first)).ok).toBe(true);
@@ -636,6 +656,38 @@ it("ticks the remaining promotions when one cannot be compensated", async () => 
 
 	const record = await service.get(pid(other.promotionId));
 	expect(record?.state).toBe(PromotionState.PROMOTED);
+});
+
+it("keeps a driven promotion going when a newer driver-only request arrives that no driver runs", async () => {
+	const f = fixture();
+	f.h.build.add("f2");
+	const service = f.h.withStore(first);
+	const request = async (build: string, idempotencyKey: string) =>
+		accepted(
+			await service.promote(
+				{
+					buildId: fid(build),
+					targets: [DEV],
+					idempotencyKey,
+					driverOnly: true,
+				},
+				f.h.ctx(),
+			),
+		);
+	const driven = await request("f1", "new-plan");
+	const late = await request("f2", "stopped-plan");
+	const drive = (promotionId: string) =>
+		service.tick(f.h.ctx(), { promotionId, allowDriverOnly: true });
+
+	await drive(driven.promotionId);
+
+	expect((await f.h.desired.current(DEV))?.buildId).toBe("f1");
+	expect((await service.get(driven.promotionId))?.state).not.toBe(
+		PromotionState.SUPERSEDED,
+	);
+	expect((await service.get(late.promotionId))?.state).not.toBe(
+		PromotionState.SUPERSEDED,
+	);
 });
 
 it("admits a newer promotion after a driver-only promotion stopped right after it was promoted", async () => {

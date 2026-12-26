@@ -398,7 +398,10 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
 - **Ownership** (`src/orchestrator/ownership.ts`) — one fold decides who holds a
   deployment. The Gateway, `claimDeployment`, `readAccessibleDeployment` and
   `deploymentViewProjection` all use it. The account that first deploys holds it, and
-  `deploy` refuses everyone else. A host that starts a deployment without `deploy`
+  `deploy` and `runOrchestrator` refuse everyone else with `UnauthorizedCommandError`.
+  `runCompensation` refuses every account that cannot read the deployment, before it
+  records or destroys anything. A run that was admitted finishes, its own
+  rollback included, even if a claim is accepted meanwhile. A host that starts a deployment without `deploy`
   records its holder with `holdDeployment` first. Record claims with `claimDeployment`, which checks
   the caller. A claim for another account only names it as `owner`: nothing changes
   for the holder until that account, signed in, claims the deployment itself. That
@@ -409,10 +412,17 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   that nobody has claimed, an imported one that nobody has deployed, and one whose
   holder's identity has been erased. An account that has offered an anonymous
   deployment to another keeps its access until the offer is accepted. Pass `identity`
-  (the account's token issuer and tenant) in the scope or `GatewayContext` when you know it. It is
+  (the account's token issuer and tenant) in the scope or context when you know it. It is
   recorded with the holder, also when the holder was recorded without one, and from then on an account with the same name from
   another issuer or tenant, or one without an identity, is refused. Only an account from
   the same issuer and tenant can accept an offer that recorded an identity.
+  Use `MACHINE_ACCOUNT_PREFIX` for the id of an operating system account that runs
+  HoBo without a sign-in. Such an account never carries an identity and cannot be
+  named in a claim or offer its deployment. A signed-in account takes over with
+  `claimMachineDeployment`, which records the new holder and its identity in one
+  event, in the tenant that already stores the deployment. Before you call it, check
+  that the operating system account running the command is the one you pass as
+  `machine`. A sign-in must refuse a subject for which `isMachineAccount` is true.
 - **Gateway** (`src/gateway/`) — command ingress. Authenticates + authorizes the
   principal, turns a `Deploy` command into facts, and serves read models.
   Commands are never stored; only past-tense events are appended. With a
@@ -592,6 +602,8 @@ Sealed events list, by pseudonym, the people whose keys they use. If the key sto
 Sealing makes a payload about a third larger, so the journal's 1 MiB event limit admits roughly 750 KB of data, or 580 KB when one personal field holds it, because personal fields are sealed twice. Let requests in flight finish before switching an existing journal to the sealed store, because a retry across the switch does not match its earlier plaintext idempotency key.
 
 `createTenantRecoveryService({ journal, lifecycle })` runs with a journal that backs itself up, such as the PostgreSQL fleet store. Each `tick()` advances the backup schedule and processes erasure requests. It reconciles when it starts, after a restore, and whenever the writer in the journal's report changes. When erasure cannot run, for example while the fleet has no writer, the tick still returns the journal's report and sets `erasures.unavailable`. A receipt or key store record that could not be read stays in `failures` on every tick until a later reconcile clears it, so alert on both.
+
+Export, closure, erasure and the custody scan read the whole tenant history, however long, through `readJournal` from `@hobo/core`.
 
 `data-models/tenant_lifecycle.cue` constrains the stored records and `test/tenant-lifecycle.test.ts` exercises the behavior.
 
