@@ -120,7 +120,13 @@ export function suppliedBy(
 	return supplied;
 }
 
-type RunningProvider = SuppliedProvider & { readonly plan?: ResourcePlan };
+type Placement = Pick<ResourcePlan, "port" | "productId" | "region">;
+type RunningProvider = SuppliedProvider & { readonly placement?: Placement };
+
+const samePlacement = (left: Placement, right: Placement): boolean =>
+	left.port === right.port &&
+	left.region === right.region &&
+	left.productId === right.productId;
 
 function decisionBoundary(
 	history: readonly EventEnvelope[],
@@ -176,21 +182,49 @@ function runningOn(
 		const { state, providerId, plan, provisionedEventId } = recorded;
 		if (state === "Destroyed" || providerId === undefined) continue;
 		const end = history.findIndex(({ id }) => id === provisionedEventId);
-		const decision = history
-			.slice(0, decisionBoundary(history, resource, end))
-			.filter(({ type }) => type === CLOUD_EVENTS.MatchDecided)
-			.map(({ data }) => data as MatchDecided)
-			.reverse()
-			.find(
-				(held) => held.resource === resource && held.providerId === providerId,
+		const touches = ({ data }: EventEnvelope) =>
+			isJsonObject(data) && data.resourceId === resource;
+		const removed = history.reduce(
+			(last, event, index) =>
+				event.type === CLOUD_EVENTS.ResourceDestroyed && touches(event)
+					? index
+					: last,
+			-1,
+		);
+		const decidedBefore = (boundary: number) =>
+			history
+				.slice(0, boundary)
+				.filter(({ type }) => type === CLOUD_EVENTS.MatchDecided)
+				.map(({ data }) => data as MatchDecided)
+				.reverse()
+				.find(
+					(held) =>
+						held.resource === resource && held.providerId === providerId,
+				);
+		const attempts = history.flatMap((event, index) =>
+			index > Math.max(end, removed) &&
+			event.type === CLOUD_EVENTS.ResourceProvisioning &&
+			touches(event)
+				? [decidedBefore(index)]
+				: [],
+		);
+		const decision =
+			end >= 0
+				? decidedBefore(decisionBoundary(history, resource, end))
+				: (attempts.at(-1) ?? decidedBefore(history.length));
+		const certain =
+			decision !== undefined &&
+			(end >= 0 || attempts.length > 0) &&
+			(plan === undefined || samePlacement(plan, decision)) &&
+			attempts.every(
+				(attempt) =>
+					attempt !== undefined &&
+					samePlacement(attempt, decision) &&
+					attempt.catalogOrganization === decision.catalogOrganization,
 			);
 		running.set(resource, {
 			id: providerId,
-			...(end >= 0 &&
-				plan?.provider === providerId &&
-				decision?.port === plan.port &&
-				decision.region === plan.region &&
-				decision.productId === plan.productId && { plan }),
+			...(certain && { placement: decision }),
 			...(decision?.catalogOrganization === undefined
 				? undefined
 				: { organization: decision.catalogOrganization }),
@@ -209,7 +243,7 @@ function teardownDefinitions(
 	approved: ReadonlyMap<string, readonly CatalogEntry[]>,
 ): ResourceDefinition[] {
 	const selected = new Map<string, ResourceDefinition>();
-	for (const { id, organization, plan } of running.values()) {
+	for (const { id, organization, placement } of running.values()) {
 		if (organization === undefined) continue;
 		const unsafe = () =>
 			new CatalogError(
@@ -217,32 +251,33 @@ function teardownDefinitions(
 				`Cannot identify the approved definition used to provision ${id}.`,
 			);
 		if (
-			plan === undefined ||
+			placement === undefined ||
 			[...running.values()].some(
 				(other) => other.id === id && other.organization !== organization,
 			)
 		)
 			throw unsafe();
-		const matches = (approved.get(organization) ?? [])
+		const definition = (approved.get(organization) ?? [])
 			.filter((entry) => entry.kind === "provider" && entry.id === id)
 			.flatMap(readableDefinitions)
-			.filter(
+			.reverse()
+			.find(
 				(definition) =>
 					definition.providerId === id &&
-					definition.port === plan.port &&
-					definition.productId === plan.productId &&
+					definition.port === placement.port &&
+					definition.productId === placement.productId &&
 					(definition.regions.length === 0 ||
-						(plan.region !== undefined &&
-							definition.regions.includes(plan.region))),
+						(placement.region !== undefined &&
+							definition.regions.includes(placement.region))),
 			);
-		const [definition] = matches;
-		if (definition === undefined || matches.length !== 1) throw unsafe();
+		if (definition === undefined) throw unsafe();
 		const prior = selected.get(definition.id);
-		if (prior !== undefined && prior.regions[0] !== plan.region) throw unsafe();
+		if (prior !== undefined && prior.regions[0] !== placement.region)
+			throw unsafe();
 		selected.set(definition.id, {
 			...definition,
 			organization,
-			regions: plan.region === undefined ? [] : [plan.region],
+			regions: placement.region === undefined ? [] : [placement.region],
 		});
 	}
 	return [...selected.values()];

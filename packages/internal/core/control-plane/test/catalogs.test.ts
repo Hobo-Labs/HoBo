@@ -10,11 +10,16 @@ import {
 	openCatalogs,
 	parseCatalogEntry,
 } from "../src/catalogs/index.js";
-import { resourceProvisioned, resourceProvisioning } from "../src/events.js";
+import {
+	resourceFailed,
+	resourceProvisioned,
+	resourceProvisioning,
+} from "../src/events.js";
 import { deploy } from "../src/gateway/gateway.js";
 import { lowerManifest } from "../src/index.js";
 import { desiredSpecHash } from "../src/orchestrator/desired-state.js";
 import { openOrganizations } from "../src/organizations/index.js";
+import type { DeploymentPlan } from "../src/plan-types.js";
 import { matchResource } from "../src/planner/matching.js";
 import { plan as planBindle } from "../src/planner/plan.js";
 import type { PlannerRegistry } from "../src/registry/catalog.js";
@@ -154,6 +159,9 @@ async function company(
 		id,
 	};
 }
+
+const specHashFor = ({ resources: [resource] }: DeploymentPlan) =>
+	resource ? desiredSpecHash(resource) : "";
 
 const provider = (outcome: Awaited<ReturnType<typeof deploy>>) =>
 	outcome.status === "planned"
@@ -324,13 +332,61 @@ describe("organization catalogs", () => {
 		expect(await teardown()).toEqual(["racks@eu"]);
 	});
 
-	it("refuses teardown if two approved definitions fit the same applied plan", async () => {
+	it("removes a deployment after its private entry was approved again with other details", async () => {
 		const { approve, provision, teardown, id } = await company(none);
 		await approve(id, manifest("racks"));
 		await provision();
 		await approve(id, manifest("racks", "A different installation."));
-		await expect(teardown()).rejects.toMatchObject({ code: "entry-changed" });
+		expect(await teardown()).toEqual(["racks@eu"]);
 	});
+
+	it.each([
+		{ provisioned: false, changed: false, removal: ["racks@eu"] },
+		{ provisioned: true, changed: false, removal: ["racks@eu"] },
+		{ provisioned: true, changed: true, removal: undefined },
+	])(
+		"removes a failed resource only from a certain region: %o",
+		async ({ provisioned, changed, removal }) => {
+			const { approve, provision, plan, teardown, id, store } =
+				await company(none);
+			await approve(id, manifest("racks"));
+			if (provisioned) await provision();
+			if (changed) await approve(id, manifest("racks").replace("[eu]", "[us]"));
+			const next = await plan(
+				"shop",
+				changed ? ["sessions", "carts"] : undefined,
+			);
+			if (next.status !== "planned") throw new Error("expected a plan");
+
+			const operation = {
+				deploymentId: "shop",
+				resourceId: "sessions",
+				execId: "second",
+			};
+			await store.append(
+				next.streamId,
+				[
+					resourceProvisioning({
+						...operation,
+						providerId: "racks",
+						programHash: "program",
+						specHash: provisioned ? "changed" : specHashFor(next.plan),
+					}),
+					resourceFailed({ ...operation, reason: "refused", retryable: false }),
+				],
+				{
+					expectedSeq: (await collectStream(store, next.streamId)).length,
+					tenant: "acme",
+					actor: user(ADA),
+				},
+			);
+			if (removal) expect(await teardown()).toEqual(removal);
+			else
+				await expect(teardown()).rejects.toMatchObject({
+					code: "entry-changed",
+				});
+		},
+	);
 
 	it("does not mix up two organizations' private entries with one ID", async () => {
 		const { organizations, found, approve, provision, teardown, plan, id } =
