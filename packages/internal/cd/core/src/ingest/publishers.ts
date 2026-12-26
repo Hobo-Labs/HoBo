@@ -3,8 +3,8 @@ import { create, equals } from "@bufbuild/protobuf";
 import type {
 	EventPosition,
 	HttpTransport,
+	JournalQuery,
 	PrincipalRef,
-	ReadAllOptions,
 } from "@hobo/core";
 import { verifyJwtWithJwks } from "@hobo/identity-core";
 import {
@@ -208,7 +208,7 @@ export function createTrustedPublisherVerifier(
 	}
 
 	async function catchUp(): Promise<void> {
-		const options: ReadAllOptions = {
+		const options: JournalQuery = {
 			tenant: deps.tenant,
 			filter: { type: CD_EVENTS.PublisherTrusted },
 		};
