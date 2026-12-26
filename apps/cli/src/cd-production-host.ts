@@ -1,5 +1,4 @@
-import { createSecretKey, randomUUID, X509Certificate } from "node:crypto";
-import { isIP } from "node:net";
+import { createSecretKey, randomUUID } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import type { CdContext } from "@hobo/cd-core";
 import { type CredentialResolver, ReasonRecordSchema } from "@hobo/cd-core";
@@ -33,6 +32,7 @@ import { type CdRuntime, openCdRuntime } from "./cd-runtime.js";
 import { startCdServer } from "./cd-serve.js";
 import { CD_SVID_SIGNING_KEY } from "./cd-svid-issuer.js";
 import type { ServeControlCommandDeps } from "./serve-control-command.js";
+import { certificateServes } from "./tls-identity.js";
 
 type ServeInput = Parameters<
 	NonNullable<ServeControlCommandDeps["serveCd"]>
@@ -208,16 +208,7 @@ export async function productionAccess(read: Reader, tenant: string) {
 	);
 	if (!key || !cert || !mac || !/^[a-f0-9]{64}$/u.test(mac))
 		return unavailable();
-	const certificate = new X509Certificate(cert);
-	const hostname = new URL(origin).hostname.replace(/^\[|\]$/gu, "");
-	if (
-		!(isIP(hostname)
-			? certificate.checkIP(hostname)
-			: certificate.checkHost(hostname)) ||
-		Date.now() < Date.parse(certificate.validFrom) ||
-		Date.now() >= Date.parse(certificate.validTo)
-	)
-		return unavailable();
+	if (!certificateServes(cert, origin, Date.now())) return unavailable();
 	const cursorKey = createSecretKey(Buffer.from(mac, "hex"));
 	const grants = new WeakMap<AbortSignal, CdOperatorGrant>();
 	const authenticate: CdReleaseOperators["authenticate"] = async (
