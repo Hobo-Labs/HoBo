@@ -263,6 +263,31 @@ selects. It never starts an install.
 If the approval makes this a trial, the terms on the page say when it ends, what
 HoBo then deletes and how to keep it.
 
+#### Sign in to the application
+
+If the approval names an `accessSecret` and the application is open, the page
+offers its sign-in value to the owner:
+
+1. Select **Get sign-in value**. HoBo signs in to your
+   owner store, which can ask you to confirm. The page names
+   the address that the value is for.
+2. Select **Show it once** within two minutes. The page shows the value for one
+   minute.
+3. Copy it, select **Open my** application and paste it into the application's
+   own sign-in form.
+
+HoBo reads the value from the owner store when you show it, so a value replaced
+by `hobo up --rotate-access` is the one you get. HoBo keeps no copy in a file, a
+link or a log. A handoff ends when it is used, when it expires, when you ask for
+another one, when the application's address changes and when the command stops.
+Another account gets nothing. If the store cannot be read, the page says so and
+the terminal says why.
+
+Every handoff shows the same value until `hobo up --rotate-access` replaces it,
+so a copy that you leave somewhere keeps working. To sign in on another device,
+ask for the value again. A rotation replaces it and restarts the application, which ends the sessions that
+used the old one if the application ties them to it.
+
 #### Change a running deployment
 
 The page offers these changes after you review and approve each one:
@@ -1434,9 +1459,18 @@ The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
 `hobo cd up` creates a missing CD journal member only after claiming it in the
-owner store, so two concurrent runs create one Neon database. Infisical,
+owner store, so two concurrent runs create one Neon database. The claim keeps
+what Neon returned to identify that database, so a later run finds it again. Infisical,
 Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
 A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
+
+An unclaimed journal database expires after 72 hours. When `hobo cd up` creates one, its
+result gives the time and the claim commands. `hobo cd journal claim <member>`
+puts a claim link in your secret store and prints the entry's name, not the link. The
+link works for 15 minutes. If HoBo has no saved sign-in for your store, run the command
+in a terminal: it asks you to sign in and signs out when the link is saved. Like every
+`hobo cd` command, the installed `hobo` needs a HoBo session first. [`apps/cd`](../cd/README.md) gives the steps to follow after
+you open it.
 
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production

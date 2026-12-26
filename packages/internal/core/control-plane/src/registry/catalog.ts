@@ -607,11 +607,15 @@ export function foldRegistryStream(
 			const body = isJsonObject(event.data) ? event.data : {};
 			const { providerId, version } = body;
 			if (!isJsonString(providerId) || providerId.length === 0) continue;
-			if (version === undefined) approved.add(providerId);
-			else {
+			if (version === undefined) {
+				pinned.delete(providerId);
+				approved.add(providerId);
+			} else {
 				if (!checkCapabilityDecision(event.data).ok) continue;
 				const reviewed = current(providerId);
-				if (reviewed?.version === version) pinned.set(providerId, reviewed);
+				if (!reviewed || reviewed.version !== version) continue;
+				approved.delete(providerId);
+				pinned.set(providerId, reviewed);
 			}
 		} else if (event.type === CLOUD_EVENTS.ProviderRejected) {
 			const decision = checkCapabilityDecision(event.data);
@@ -652,6 +656,7 @@ export function createEventBackedRegistry(
 } {
 	let installedDefs: ResourceDefinition[] = [];
 	let heldRows: HeldProvider[] = [];
+	let published = { seq: 0 };
 
 	function combined(): ResourceDefinition[] {
 		const baseDefs = deps.base?.definitions() ?? [];
@@ -669,7 +674,10 @@ export function createEventBackedRegistry(
 		definitions: () => combined().map((d) => ({ ...d })),
 		providers: () => [...new Set(combined().map((d) => d.providerId))],
 		async refresh(): Promise<void> {
+			const previous = published;
 			const events = await collectStream(deps.store, deps.streamId);
+			const lastSeq = events.at(-1)?.seq ?? 0;
+			if (published !== previous && lastSeq < published.seq) return;
 			const fold = foldRegistryStream(events, deps.implementations);
 			const unavailable = (definitions: readonly ResourceDefinition[]) =>
 				definitions.some(
@@ -695,6 +703,7 @@ export function createEventBackedRegistry(
 				})
 				.filter(({ ports }) => ports.length > 0)
 				.sort((a, b) => compareCodeUnits(a.providerId, b.providerId));
+			published = { seq: lastSeq };
 		},
 		held: () => heldRows.map((row) => ({ ...row, ports: [...row.ports] })),
 	};

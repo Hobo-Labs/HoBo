@@ -6,6 +6,7 @@ import {
 	openCapabilityReviews,
 } from "../src/capability-review/index.js";
 import {
+	approveProviderFact,
 	createEventBackedRegistry,
 	matchResource,
 	type RegistrableProvider,
@@ -223,6 +224,93 @@ describe("capability review", () => {
 			"rejected",
 		]);
 		expect(await matched()).toBe("capability.provider-not-approved");
+	});
+
+	it.each(["approve", "reject"] as const)(
+		"does not retry %s against a reopened request for the same version",
+		async (action) => {
+			const { as, id, store, organizationsOf, matched } = await world();
+			const { version } = (await as(CY).request(id, database())).latest;
+			let first = true;
+			const reviewer = openCapabilityReviews({
+				member: { tenant: "acme", principal: BO },
+				organizations: organizationsOf(BO),
+				builtIn: [],
+				store: {
+					read: store.read,
+					async append(...args) {
+						if (first) {
+							first = false;
+							await as(ADA).reject(id, decision(version));
+							await as(CY).request(id, database());
+						}
+						return store.append(...args);
+					},
+				},
+			});
+			await expect(
+				reviewer[action](id, decision(version)),
+			).rejects.toMatchObject({
+				code: "version-changed",
+			});
+			const { latest } = await as(BO).get(id, "acme");
+			expect(latest.state).toBe("requested");
+			expect(latest.history.map((step) => step.action)).toEqual([
+				"requested",
+				"rejected",
+				"requested",
+			]);
+			expect(await matched()).toBe("capability.provider-not-approved");
+		},
+	);
+
+	it("does not restore a previous pin after a legacy approval is withdrawn", async () => {
+		const { as, id, store, stream, matched } = await world();
+		const first = (await as(CY).request(id, database())).latest;
+		await as(BO).approve(id, decision(first.version));
+		const next = (await as(CY).request(id, database("9.99"))).latest;
+		await store.append(stream, [approveProviderFact("acme")], {
+			expectedSeq: 3,
+			tenant: "acme",
+			actor: { kind: "user", id: BO },
+		});
+		expect((await as(ADA).get(id, "acme")).latest.state).toBe("approved");
+		const { earlier } = await as(ADA).reject(id, decision(next.version));
+		expect(earlier[0]?.state).toBe("replaced");
+		expect(await matched()).toBe("capability.provider-not-approved");
+	});
+
+	it("does not republish a withdrawn approval when an older read finishes", async () => {
+		const { store, as, id, stream } = await world();
+		const { version } = (await as(CY).request(id, database())).latest;
+		await as(BO).approve(id, decision(version));
+		const reached = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		let first = true;
+		const registry = createEventBackedRegistry({
+			streamId: stream,
+			store: {
+				async *read(...args) {
+					yield* store.read(...args);
+					if (first) {
+						first = false;
+						reached.resolve();
+						await resume.promise;
+					}
+				},
+			},
+		});
+		const slow = registry.refresh();
+		await reached.promise;
+		await as(ADA).reject(id, decision(version));
+		await registry.refresh();
+		expect(registry.providers()).toEqual([]);
+		resume.resolve();
+		await slow;
+		expect(registry.providers()).toEqual([]);
+		expect(registry.held()).toEqual([
+			{ providerId: "acme", ports: ["database"] },
+		]);
 	});
 
 	it("records who requested and decided what, and why", async () => {

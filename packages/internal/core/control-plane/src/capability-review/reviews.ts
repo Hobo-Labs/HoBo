@@ -166,9 +166,21 @@ export function openCapabilityReviews({
 		fact: (review: CapabilityReview, version: ReviewedVersion) => EventInput,
 	) {
 		const { providerId, version } = decision;
+		let seen: ReviewedVersion | undefined;
 		return commit(organization, providerId, "administer", (reviews) => {
 			const review = reviewOf(reviews, providerId);
-			return fact(review, versionOf(review, version));
+			const held = versionOf(review, version);
+			if (
+				seen !== undefined &&
+				(seen.history.length !== held.history.length ||
+					seen.state !== held.state)
+			)
+				throw new CapabilityReviewError(
+					"version-changed",
+					"the review changed during this decision, so review it again",
+				);
+			seen = held;
+			return fact(review, held);
 		});
 	}
 
