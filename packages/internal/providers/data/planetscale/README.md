@@ -24,3 +24,7 @@ HoBo does not call the PlanetScale API itself; Alchemy's PlanetScale provider do
 `planPlanetscalePostgresBranch`, which decides the branch, parent branch and cluster settings `declarePlanetscalePostgresStack` passes to Alchemy. Each interaction's request body
 is the function's input and its response is the result or the typed rejection.
 `test/branch-plan-pact.test.ts` replays every interaction against the function.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
