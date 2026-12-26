@@ -31,8 +31,7 @@ export interface FakeBitwardenOptions {
 	/** What the owner's device does with the request. */
 	readonly approve?: "approve" | "deny" | "never" | "expire";
 	readonly organizations?: number;
-	/** A project and machine account named `hobo` already exist. */
-	readonly existing?: boolean;
+	readonly existingName?: string;
 	/** An approving app that hands over the 32-byte master key (older clients). */
 	readonly legacyMasterKey?: boolean;
 	/**
@@ -65,6 +64,7 @@ export interface FakeBitwarden {
 		collectionIds: string[];
 		name: string;
 		notes: string;
+		fields: { type: number; name: string; value: string }[] | null;
 		revisionDate: string;
 		creationDate: string;
 		deletedDate: null;
@@ -111,7 +111,7 @@ export function fakeBitwarden(
 		orgKey,
 		knownDevices: new Set(),
 		requests: [],
-		projects: options.existing
+		projects: options.existingName
 			? [
 					{
 						id: "11111111-1111-4111-8111-111111111111",
@@ -119,20 +119,20 @@ export function fakeBitwarden(
 					},
 					{
 						id: "22222222-2222-4222-8222-222222222222",
-						name: encryptEncString("hobo", orgKey),
+						name: encryptEncString(options.existingName, orgKey),
 					},
 				]
 			: [],
-		accounts: options.existing
+		accounts: options.existingName
 			? [
 					{
 						id: "33333333-3333-4333-8333-333333333333",
-						name: encryptEncString("hobo", orgKey),
+						name: encryptEncString(options.existingName, orgKey),
 					},
 				]
 			: [],
 		grants: new Map(
-			options.existing
+			options.existingName
 				? [
 						[
 							"33333333-3333-4333-8333-333333333333",
@@ -151,7 +151,15 @@ export function fakeBitwarden(
 		),
 		tokens: [],
 		calls: [],
-		collections: [],
+		collections: options.existingName
+			? [
+					{
+						id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+						organizationId: ORG_ID,
+						name: encryptEncString(options.existingName, orgKey),
+					},
+				]
+			: [],
 		ciphers: [],
 		strayHosts: [],
 		signInBodies: [],
@@ -303,6 +311,7 @@ export function fakeBitwarden(
 				collectionIds: body.collectionIds,
 				name: body.cipher.name,
 				notes: body.cipher.notes,
+				fields: body.cipher.fields ?? null,
 				revisionDate: made,
 				creationDate: made,
 				deletedDate: null,
@@ -325,6 +334,7 @@ export function fakeBitwarden(
 				return Response.json({ message: "stale" }, { status: 400 });
 			cipher.name = body.name;
 			cipher.notes = body.notes;
+			cipher.fields = body.fields ?? null;
 			cipher.revisionDate = new Date(
 				Date.parse(cipher.revisionDate) + 60_000,
 			).toISOString();

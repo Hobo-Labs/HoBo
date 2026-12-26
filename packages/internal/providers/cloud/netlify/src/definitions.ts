@@ -43,9 +43,8 @@ export const NETLIFY_ANONYMOUS_STATIC_SITE_DEFINITION_ID =
 export const NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID =
 	"netlify.authenticated-site/v1" as const;
 
-/** Date a human read the official sources listed in the README. */
 // public-contract: dates the provider evidence snapshot.
-export const NETLIFY_EVIDENCE_CHECKED_AT = "2026-12-25";
+export const NETLIFY_EVIDENCE_CHECKED_AT = "2026-12-26";
 
 export const NETLIFY_ANONYMOUS_LIFETIME_SOURCE: ProviderSourceRef = {
 	url: "https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/",
