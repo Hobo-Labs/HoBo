@@ -248,10 +248,26 @@ it("marks changed terms and charges it cannot show as one price", async () => {
 	await cy.post(queue, { _csrf: await cy.csrf(queue), manifest: next });
 	const page = await (await cy.get(path)).text();
 	expect(page).toContain(
-		"In use now: https://acme.example/terms, last reviewed 2026-11-10",
+		"Approved now: https://acme.example/terms, last reviewed 2026-11-10",
 	);
-	expect(page).toContain("In use now: not stated in the manifest");
+	expect(page).toContain("Approved now: not stated in the manifest");
 	expect(page).toContain("no single unit price");
+});
+
+it("says that a decision does not change deployments yet", async () => {
+	const { path } = await requestedBy("cy");
+	const notice = "A decision here does not change what gets deployed yet.";
+	const bo = await world.signIn("bo");
+	const waiting = await (await bo.get(path)).text();
+	expect(waiting).toContain(notice);
+	await bo.post(`${path}/approve`, {
+		_csrf: await bo.csrf(path),
+		version: versionIn(waiting),
+		reason: REASON,
+	});
+	const approved = await (await bo.get(path)).text();
+	expect(approved).toContain(notice);
+	expect(approved).toContain("It does not stop plans, deployments");
 });
 
 it("opens a provider named like an action and takes a large manifest", async () => {
@@ -369,7 +385,7 @@ it.each([
 
 		await request(cy, "gpu, tpu");
 		await bo.goto(`${world.origin}${LIST}/${organization}/acme-cloud`);
-		await bo.getByText("In use now: gpu").waitFor();
+		await bo.getByText("Approved now: gpu").waitFor();
 		await decide(bo, "Reason to refuse", "Refused");
 		expect(await matched("tpu")).toBe("capability.required-not-satisfied");
 		expect(await matched("gpu")).toBe("acme-cloud");

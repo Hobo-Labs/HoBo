@@ -9,14 +9,17 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { create } from "@bufbuild/protobuf";
 import {
 	CD_DEFAULTS,
 	CD_STREAMS,
 	PromotionState,
+	ReasonRecordSchema,
 	type SetId,
 	SetOrigin,
 } from "@hobo/cd-core";
 import { normalizeApplicationRelease } from "@hobo/cd-core/ingest";
+import { PROMOTION_REASON } from "@hobo/cd-core/promotion";
 import { createCdControlApi, isReleaseTrail } from "@hobo/cd-core/service";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { readApplication } from "../src/cd-application.js";
@@ -503,6 +506,21 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	expect((await recovery.read())?.setId).toBe(latest.setId);
 	expect(recovery.writes).toHaveLength(8);
 	time.now += CD_DEFAULTS.leaseTtlMs;
+	const uncertain = vi
+		.spyOn(operator.runtime.cd.promotions, "rollback")
+		.mockResolvedValueOnce({
+			ok: false,
+			reasons: [
+				create(ReasonRecordSchema, {
+					code: PROMOTION_REASON.contractUncertain,
+				}),
+			],
+		});
+	expect((await recovery.reviewed.advance()).reason).toBe("ACCEPTED");
+	expect(uncertain).toHaveBeenCalledOnce();
+	expect((await recovery.read())?.setId).toBe(latest.setId);
+	expect(recovery.writes).toHaveLength(8);
+	uncertain.mockRestore();
 	expect((await recovery.reviewed.advance()).reason).toBe("ACCEPTED");
 	await recovery.reviewed.replay();
 	const restored = await recovery.read();

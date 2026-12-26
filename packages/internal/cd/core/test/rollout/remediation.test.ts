@@ -16,6 +16,11 @@ import type { ReconcilerId } from "../../src/ports.js";
 import { createCampExecution } from "../../src/promotion/camp-execution.js";
 import { isJsonObject } from "../../src/promotion/journal.js";
 import {
+	PROMOTION_REASON,
+	reason,
+	refuse,
+} from "../../src/promotion/reasons.js";
+import {
 	createDeliveryAdvisor,
 	createSupervisedRemediation,
 } from "../../src/rollout/index.js";
@@ -419,6 +424,22 @@ it.each([
 		expect(pages()).toHaveLength(paged);
 	},
 );
+
+it("waits for an uncertain contract inside the approval window", async () => {
+	const { h, attempt, ports, evidence, rollback } = await fixture();
+	ports.wait = async (ms) => {
+		h.clock.advance(ms);
+	};
+	rollback.mockResolvedValueOnce(
+		refuse(reason(PROMOTION_REASON.contractUncertain, "not finished", "Wait.")),
+	);
+	expect(await attempt()).toBe("accepted");
+	expect(rollback.mock.calls.map(([req]) => req.idempotencyKey)).toEqual([
+		evidence,
+		evidence,
+	]);
+	expect(h.desired.applied).toHaveLength(1);
+});
 
 it("leaves ordinary deterministic rollback available when agents are disabled", async () => {
 	const { h, ports, attempt, current, predecessor, rollback } = await fixture();

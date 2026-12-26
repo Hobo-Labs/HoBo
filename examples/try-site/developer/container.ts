@@ -20,7 +20,7 @@ export type ContainerPlace = {
 
 export class DockerFailed extends Error {}
 
-async function docker(...args: readonly string[]) {
+async function runDocker(...args: readonly string[]) {
 	const { stdout } = await run("docker", args).catch(
 		(error: NodeJS.ErrnoException & { stderr?: string }) => {
 			throw new DockerFailed(
@@ -39,17 +39,60 @@ function localArchitecture(): PackArchitecture {
 	throw new Error(`No container image is pinned for ${process.arch}.`);
 }
 
-export function localContainer(spec: ContainerSpec, place: ContainerPlace) {
+export function localContainer(
+	spec: ContainerSpec,
+	place: ContainerPlace,
+	docker = runDocker,
+) {
 	const { name, port } = place;
 	const label = `hobo.example=${name}`;
 	const owned = ["--filter", `label=${label}`];
-	const containers = () => docker("ps", "--all", "--quiet", ...owned);
-	const volumes = () => docker("volume", "ls", "--quiet", ...owned);
+	const containers = async () => {
+		const rows = await docker(
+			"ps",
+			"--all",
+			"--no-trunc",
+			"--filter",
+			`name=${name}`,
+			"--format",
+			'{{.Names}}\t{{.ID}}\t{{.Label "hobo.example"}}',
+		);
+		for (const row of rows) {
+			const [found, id, owner] = row.split("\t");
+			if (found !== name) continue;
+			if (!id || owner !== name)
+				throw new DockerFailed(
+					`Container ${name} belongs to another application.`,
+				);
+			return [id];
+		}
+		return [];
+	};
+	const volumes = async () => {
+		const rows = await docker(
+			"volume",
+			"ls",
+			"--filter",
+			`name=${name}`,
+			"--format",
+			'{{.Name}}\t{{.Label "hobo.example"}}',
+		);
+		for (const row of rows) {
+			const [found, owner] = row.split("\t");
+			if (found !== name) continue;
+			if (owner !== name)
+				throw new DockerFailed(
+					`Volume ${name} belongs to another application.`,
+				);
+			return [name];
+		}
+		return [];
+	};
 
 	const create = async () => {
 		const image = spec.image(localArchitecture());
 		if (!image) throw new Error("No container image is pinned for this CPU.");
-		await docker(
+		const [id] = await docker(
 			"create",
 			"--name",
 			name,
@@ -63,13 +106,16 @@ export function localContainer(spec: ContainerSpec, place: ContainerPlace) {
 			image,
 			...spec.command,
 		);
+		if (!id) throw new DockerFailed(`Docker returned no ID for ${name}.`);
+		return id;
 	};
 	const removeContainer = async () => {
-		if ((await containers()).length > 0) await docker("rm", "--force", name);
+		const [id] = await containers();
+		if (id) await docker("rm", "--force", id);
 	};
 	const remove = async () => {
-		await removeContainer();
 		const found = await volumes();
+		await removeContainer();
 		if (found.length > 0) await docker("volume", "rm", ...found);
 	};
 
@@ -77,12 +123,16 @@ export function localContainer(spec: ContainerSpec, place: ContainerPlace) {
 		remove,
 		removeContainer,
 		async start(signal?: AbortSignal) {
+			const [existing] = await containers();
 			const hasData = (await volumes()).length > 0;
 			const undo = hasData ? removeContainer : remove;
+			if (!hasData) {
+				await docker("volume", "create", "--label", label, name);
+				if ((await volumes()).length === 0)
+					throw new DockerFailed(`Volume ${name} is missing.`);
+			}
 			try {
-				if (!hasData) await docker("volume", "create", "--label", label, name);
-				if ((await containers()).length === 0) await create();
-				await docker("start", name);
+				await docker("start", existing ?? (await create()));
 			} catch (error) {
 				await undo();
 				signal?.throwIfAborted();
@@ -91,18 +141,21 @@ export function localContainer(spec: ContainerSpec, place: ContainerPlace) {
 			return { undo, url: spec.url(`127.0.0.1:${port}`) };
 		},
 		async stop() {
-			if ((await containers()).length > 0) await docker("stop", name);
+			const [id] = await containers();
+			if (id) await docker("stop", id);
 		},
 		async isRunning() {
 			return (await docker("ps", "--quiet", ...owned)).length > 0;
 		},
 		async lastLogLines() {
+			const [id] = await containers();
+			if (!id) return "";
 			const { stdout, stderr } = await run("docker", [
 				"logs",
 				"--tail",
 				"5",
 				"--",
-				name,
+				id,
 			]);
 			return `${stdout}${stderr}`.trim();
 		},

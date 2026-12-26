@@ -13,7 +13,7 @@ async function command(store: KvRedisExecutor, ...sent: RedisCommand) {
 	return answer.value;
 }
 
-async function standings(store: KvRedisExecutor) {
+async function leaders(store: KvRedisExecutor) {
 	const value: RedisValue = await command(
 		store,
 		"ZRANGE",
@@ -22,14 +22,30 @@ async function standings(store: KvRedisExecutor) {
 		"-1",
 	);
 	if (!isJsonArray(value)) throw new Error("The store returned no list.");
-	const players = value.filter(isJsonString).reverse();
-	const scores = await Promise.all(
-		players.map(async (player) => ({
-			player,
-			score: Number(await command(store, "ZSCORE", board, player)),
-		})),
-	);
-	return scores.sort((a, b) => b.score - a.score);
+	return value.filter(isJsonString).reverse();
+}
+
+async function standings(store: KvRedisExecutor) {
+	let players = await leaders(store);
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const scores = await Promise.all(
+			players.map(async (player) => {
+				const score = await command(store, "ZSCORE", board, player);
+				return { player, score: score === null ? Number.NaN : Number(score) };
+			}),
+		);
+		const current = await leaders(store);
+		if (
+			current.length === players.length &&
+			scores.every(
+				({ player, score }, i) =>
+					player === current[i] && Number.isInteger(score),
+			)
+		)
+			return scores.sort((a, b) => b.score - a.score);
+		players = current;
+	}
+	throw new Error("The leaderboard kept changing during the read.");
 }
 
 async function setScore(store: KvRedisExecutor, request: Request) {

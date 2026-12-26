@@ -142,7 +142,7 @@
 		"cost": "Free on your computer. The hosted recipe spends none of HoBo’s money. Get current prices from both providers before you keep it.",
 		"portability": [
 			"The API needs a Redis-compatible store with sorted sets. A plain key-value store won’t work.",
-			"HoBo has no way to export scores from the hosted store, so read them through the API before you move.",
+			"The API returns only the ten leaders. To move all scores, export the sorted set from the store before you switch providers.",
 			"Readers ask for the leaderboard again to see changes. The API doesn’t push them.",
 			"Upstash deletes an unclaimed database after about 72 hours."
 		]
