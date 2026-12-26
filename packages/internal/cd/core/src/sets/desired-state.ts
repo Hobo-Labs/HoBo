@@ -4,8 +4,8 @@ import {
 	type EventEnvelope,
 	type EventInput,
 	type EventPosition,
+	type JournalQuery,
 	OptimisticSequenceConflictError,
-	type ReadAllOptions,
 } from "@hobo/core";
 import {
 	ArtifactKind,
@@ -96,7 +96,7 @@ const CHANGE_TYPES: ReadonlySet<string> = new Set([
 function readOptions(
 	after: EventPosition | undefined,
 	streamId: string | undefined,
-): ReadAllOptions {
+): JournalQuery {
 	if (after !== undefined && streamId !== undefined)
 		return { after, filter: { streamId } };
 	if (after !== undefined) return { after };

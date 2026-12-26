@@ -2,7 +2,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EVENTSTORE_LIMITS } from "@hobo/core";
+import { EVENTSTORE_LIMITS, readJournal } from "@hobo/core";
 import { KeyAlgorithm, parseKeyId } from "@hobo/fleet-core";
 import { createAuditChain } from "@hobo/fleet-core/audit";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -40,7 +40,7 @@ async function fill(count: number) {
 it("reads a journal longer than one page to the end", async () => {
 	await fill(PAGE + 1);
 	const seqs: number[] = [];
-	for await (const { event } of store.readAll()) seqs.push(event.seq);
+	for await (const { event } of readJournal(store)) seqs.push(event.seq);
 	expect(seqs).toHaveLength(PAGE + 1);
 	const limited: number[] = [];
 	for await (const { event } of store.readAll({ limit: 2 }))

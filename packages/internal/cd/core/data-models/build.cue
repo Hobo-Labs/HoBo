@@ -1,4 +1,3 @@
-
 import (
 	"list"
 	"strings"
@@ -73,7 +72,7 @@ import (
 
 #BuildRecord: {
 	schemaVersion: "hobo.cd.build/v1"
-	buildId:     #Digest
+	buildId:       #Digest
 	alias:         =~"^[a-z]+-[a-z]+$"
 	manifest:      #BuildManifestRecord
 	origin:        #BuildOrigin
@@ -83,14 +82,14 @@ import (
 }
 
 #BuildYankedRecord: {
-	buildId: #Digest
-	reason:    string & !="" & #Text
-	yankedBy:  string & !=""
-	yankedAt:  #Timestamp
+	buildId:  #Digest
+	reason:   string & !="" & #Text
+	yankedBy: string & !=""
+	yankedAt: #Timestamp
 }
 
 #BuildQualifiedRecord: {
-	buildId:      #Digest
+	buildId:        #Digest
 	campId:         string & !=""
 	pipeline:       string & !=""
 	node:           string & !=""
@@ -99,7 +98,7 @@ import (
 }
 
 #BuildBypassedRecord: {
-	buildId:  #Digest
+	buildId:    #Digest
 	campId:     string & !=""
 	approvedBy: string & !=""
 	reason:     string & !="" & #Text
@@ -109,7 +108,7 @@ import (
 }
 
 #BuildRetiredRecord: {
-	buildId: #Digest
+	buildId:   #Digest
 	reason:    string & !=""
 	retiredAt: #Timestamp
 }

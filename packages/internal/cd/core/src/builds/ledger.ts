@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import type { EventPosition, ReadAllOptions } from "@hobo/core";
+import type { EventPosition, JournalQuery } from "@hobo/core";
 import {
 	type BuildBypassedRecord,
 	BuildBypassedRecordSchema,
@@ -270,7 +270,7 @@ export function createBuildLedger(deps: BuildLedgerDeps): BuildLedger {
 	}
 
 	async function catchUp(): Promise<void> {
-		const options: ReadAllOptions = {
+		const options: JournalQuery = {
 			tenant: deps.tenant,
 			filter: { type: CD_EVENTS.BuildRecorded },
 		};
