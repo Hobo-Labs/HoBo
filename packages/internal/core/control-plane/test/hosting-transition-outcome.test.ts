@@ -18,6 +18,7 @@ import { memoryStore } from "./support/memory-store.js";
 
 type Reserve = Parameters<SharedHostingBudgetAuthority["reserve"]>[0];
 type Observed = Awaited<ReturnType<HostingTransitionProvider["observe"]>>;
+type DispatchRace = { beforeDispatch?: (() => Promise<void>) | undefined };
 type Settle = Parameters<SharedHostingBudgetAuthority["settle"]>[0];
 
 function ledger() {
@@ -178,6 +179,7 @@ async function supervised(
 	const mutations: string[] = [];
 	const reads: string[] = [];
 	const recheckTimers: number[] = [];
+	const race: DispatchRace = {};
 	const { store, log } = memoryStore();
 	const funds = ledger();
 	const provider: HostingTransitionProvider = {
@@ -209,6 +211,8 @@ async function supervised(
 			store: {
 				...store,
 				async commit(request) {
+					if (request.events[0]?.type === "hosting.TransitionDispatched")
+						await race.beforeDispatch?.();
 					if (request.events[0]?.type === "hosting.TransitionUncertain")
 						recheckTimers.push(request.effects?.length ?? 0);
 					return store.commit(request);
@@ -235,6 +239,7 @@ async function supervised(
 		log,
 		mutations,
 		plan,
+		race,
 		reads,
 		recheckTimers,
 		restart,
@@ -438,5 +443,98 @@ describe("removed first install", () => {
 			HostingTransitionPhase.BLOCKED,
 		);
 		expect(f.charges).toEqual([]);
+	});
+
+	it("never settles a cancelled install as removed without a confirmed cleanup", async () => {
+		const f = await supervised("valid-plan", {
+			evidence: ({ operation }) => (operation.action === SETTLE ? gone : {}),
+		});
+		const id = f.plan.transitionId;
+		let state = await f.coordinator.dispatch(id);
+		while (state.operation && state.operation.action !== SETTLE) {
+			await f.coordinator.dispatch(id);
+			state = await f.coordinator.observe(id);
+		}
+		f.invoice.final = true;
+		await f.coordinator.cancel(id);
+		expect((await f.coordinator.observe(id)).phase).toBe(
+			HostingTransitionPhase.BLOCKED,
+		);
+		expect(f.charges).toEqual([]);
+	});
+});
+
+describe("restoration that missed its deadline", () => {
+	const { RESTORE } = HostingTransitionAction;
+
+	async function scheduled(restore: Partial<Observed> = {}) {
+		const f = await supervised("valid-plan", {
+			evidence: ({ operation }) =>
+				operation.action === RESTORE ? restore : {},
+		});
+		const id = f.plan.transitionId;
+		await f.coordinator.dispatch(id);
+		await f.coordinator.cancel(id);
+		const state = await f.coordinator.observe(id);
+		expect(state.operation).toMatchObject({
+			action: RESTORE,
+			mutationDispatched: false,
+		});
+		const expire = () => {
+			f.clock.nowMs = state.operation?.deadlineAtMs ?? 0;
+		};
+		const sent = () => f.mutations.filter((name) => name.endsWith(":RESTORE"));
+		return { ...f, id, state, expire, sent };
+	}
+
+	it.each([{ blocked: true }, { blocked: false }])(
+		"is replaced on a rerun and sent exactly once (already blocked: $blocked)",
+		async ({ blocked }) => {
+			const f = await scheduled();
+			f.expire();
+			if (blocked)
+				expect(await f.coordinator.dispatch(f.id)).toMatchObject({
+					phase: HostingTransitionPhase.BLOCKED,
+					blockedReason: expect.stringContaining("expired"),
+				});
+			const rerun = f.restart();
+			const replaced = await rerun.cancel(f.id);
+			expect(replaced.operation?.operationId).not.toBe(
+				f.state.operation?.operationId,
+			);
+			expect((await rerun.cancel(f.id)).operation?.operationId).toBe(
+				replaced.operation?.operationId,
+			);
+			await rerun.dispatch(f.id);
+			await rerun.dispatch(f.id);
+			expect(f.sent()).toEqual([replaced.operation?.operationId]);
+		},
+	);
+
+	it("makes a dispatch that races with its replacement lose", async () => {
+		const f = await scheduled();
+		f.race.beforeDispatch = async () => {
+			f.race.beforeDispatch = undefined;
+			f.expire();
+			await f.restart().cancel(f.id);
+		};
+		await expect(f.coordinator.dispatch(f.id)).rejects.toThrow();
+		expect(f.sent()).toEqual([]);
+		await f.restart().dispatch(f.id);
+		expect(f.sent()).toHaveLength(1);
+		expect(f.sent()).not.toContain(f.state.operation?.operationId);
+	});
+
+	it("is never replaced once it was dispatched", async () => {
+		const f = await scheduled({ outcome: "failed" });
+		await f.coordinator.dispatch(f.id);
+		await f.coordinator.observe(f.id);
+		f.expire();
+		for (const rerun of [f.restart().restore, f.restart().cancel])
+			expect((await rerun(f.id)).operation?.operationId).toBe(
+				f.state.operation?.operationId,
+			);
+		await f.restart().dispatch(f.id);
+		expect(f.sent()).toEqual([f.state.operation?.operationId]);
 	});
 });

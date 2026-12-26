@@ -978,7 +978,11 @@ export function createHostingTransitionCoordinator(
 			);
 		if (loaded.state.sourceRetirementConfirmed)
 			return block(loaded, "retired source cannot be blindly restored");
-		if (pendingOperation.action === Action.RESTORE) return loaded.state;
+		const neverSent =
+			!pendingOperation.mutationDispatched &&
+			now() >= pendingOperation.deadlineAtMs;
+		if (pendingOperation.action === Action.RESTORE && !neverSent)
+			return loaded.state;
 		if (loaded.state.destinationOwnsWrites && !loaded.state.reverseTransferSafe)
 			return block(
 				loaded,
