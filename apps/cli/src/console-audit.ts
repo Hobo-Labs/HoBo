@@ -29,15 +29,16 @@ const OWNERSHIP_EVENTS: ReadonlySet<string> = new Set([
 ]);
 
 function continues(
-	{ holder, holderIdentity, owner }: DeploymentOwnership,
+	{ holder, holderIdentity }: DeploymentOwnership,
+	importer: DeploymentOwnership["owner"],
 	next: DeploymentOwnership,
 	claimed: boolean,
 ): boolean {
 	if (holder === undefined)
 		return (
-			owner === undefined ||
+			importer === undefined ||
 			next.holder === undefined ||
-			samePrincipal(owner, next.holder)
+			(!claimed && samePrincipal(importer, next.holder))
 		);
 	if (next.holder === undefined || !samePrincipal(holder, next.holder))
 		return false;
@@ -48,6 +49,7 @@ function continues(
 
 function tenuresOf(events: readonly EventEnvelope[]): Tenure[] {
 	const changes: EventEnvelope[] = [];
+	let importer: DeploymentOwnership["owner"];
 	let current: Tenure = { ownership: {}, events: [] };
 	const tenures = [current];
 	for (const event of events) {
@@ -56,12 +58,13 @@ function tenuresOf(events: readonly EventEnvelope[]): Tenure[] {
 			if (!isDeepStrictEqual(ownership, current.ownership)) {
 				changes.push(event);
 				const claimed = event.type === CLOUD_EVENTS.DeploymentClaimed;
-				if (continues(current.ownership, ownership, claimed))
+				if (continues(current.ownership, importer, ownership, claimed))
 					current.ownership = ownership;
 				else {
 					current = { ownership, events: [] };
 					tenures.push(current);
 				}
+				importer ??= ownership.owner;
 			}
 		}
 		current.events.push(event);

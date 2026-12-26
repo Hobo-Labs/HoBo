@@ -198,15 +198,54 @@ it("does not open what a person did before they joined", async () => {
 	expect(names).toEqual(["ada-first", "as-member"]);
 });
 
-it("does not credit an import to the person who holds it next", async () => {
+const offers = (on: number, by: string, to: string): Fact => ({
+	on,
+	by,
+	type: CLOUD_EVENTS.DeploymentClaimed,
+	data: { newOwner: { kind: "user", id: `user:${to}` } },
+});
+const imports = (on: number, by: string): Fact => ({
+	on,
+	by,
+	type: CLOUD_EVENTS.DeploymentImported,
+});
+
+it.each([
+	["deploys", [holds(3, "ada")]],
+	["accepts an offer", [offers(3, "bo", "ada"), accepts(4, "ada")]],
+])("does not credit an import to a person who %s", async (_how, taking) => {
 	const { resources } = await world();
-	const { names } = await resources([
-		{ on: 1, by: "importer", type: CLOUD_EVENTS.DeploymentImported },
-		does(2, "importer", "imported"),
-		holds(3, "ada"),
-		does(4, "ada", "deployed"),
+	const { names, text } = await resources([
+		imports(1, "bo"),
+		does(2, "bo", "imported"),
+		...taking,
+		does(5, "ada", "deployed"),
 	]);
 	expect(names).toEqual(["deployed"]);
+	expect(text).not.toContain("user:bo");
+});
+
+it("does not credit an import to a claimant of the same name", async () => {
+	const { resources } = await world();
+	const { names } = await resources([
+		imports(1, "ada"),
+		does(2, "ada", "someone"),
+		accepts(3, "ada"),
+		does(4, "ada", "mine"),
+	]);
+	expect(names).toEqual(["mine"]);
+});
+
+it("keeps an importer's record through an offer that nobody accepted", async () => {
+	const { resources } = await world();
+	const { names } = await resources([
+		imports(1, "ada"),
+		does(2, "ada", "imported"),
+		offers(3, "ada", "bo"),
+		holds(4, "ada"),
+		does(5, "ada", "deployed"),
+	]);
+	expect(names).toEqual(["imported", "deployed"]);
 });
 
 it("hides evidence of a new holder who takes over during a search", async () => {
