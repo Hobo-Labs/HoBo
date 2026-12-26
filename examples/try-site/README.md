@@ -6,6 +6,33 @@ example on that page. Each
 `apps/<id>/` folder owns display metadata, a Bindle definition with its
 executable runtime routes, and sparse deployment policy. `yards.json` lists the hosting targets in the generated catalog. The [Station module](station.deploy.ts) imports the executable Yards.
 
+## Describe an app once
+
+Each file in `listings/` describes one app on the Examples page: what it does,
+where its data goes, what it needs, how to set it up and where it can run.
+`loadAppCatalog` in [`app-catalog.ts`](app-catalog.ts) reads them all and returns
+one catalog with `schemaVersion` `hobo.app-catalog/v1`. The same files always
+give the same bytes.
+
+To add an app, copy a listing and change every field. The
+[schema](data-models/app_catalog.cue) defines the format. An app that works with
+several recipes lists them all in `recipes` and still counts as one app.
+
+- **Say only what was measured.** Use `"status": "not-tested"` for
+  `minimumResources` until a run on that size is recorded.
+- **Record evidence for each target.** `evidence` says how the target runs the
+  app and whether people can use it. The catalog sets `deploy` to `false` when
+  availability is `unknown` or `unsupported`. A listing can’t set `deploy`.
+- **Refer to credentials, never paste them.** Use `owner://NAME`.
+
+The catalog refuses a repeated app id or page anchor, a recipe that HoBo doesn’t
+ship, a pasted credential, a support page or heading that doesn’t exist, and any
+other schema version. Each problem names the file and the field:
+
+```text
+examples/try-site/listings/nod.json#/recipes/0 names no shipped recipe: recipe.example.missing/v1
+```
+
 ## Environment Station authoring (Pool Code)
 
 Pool Code imports each selected target that supplies a configured deployment module. Targets that run through the preview runtime display their preview status.

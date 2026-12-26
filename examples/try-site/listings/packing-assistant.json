@@ -1,0 +1,103 @@
+{
+	"schemaVersion": "hobo.app-listing/v1",
+	"id": "packing-assistant",
+	"title": "Packing assistant",
+	"outcome": "Get a packing tip from AI on your device.",
+	"page": {
+		"anchor": "agent",
+		"group": "interactive",
+		"order": 30,
+		"icon": "chat",
+		"source": "Packing AI",
+		"heading": "What did I forget?",
+		"intro": "Get an AI packing tip. Each visitor’s trip details stay on their device.",
+		"startNote": "The model downloads about 160 MB when you ask."
+	},
+	"sample": {
+		"input": "A weekend at the beach",
+		"result": "One item to add to your list."
+	},
+	"data": [
+		{
+			"what": "Your trip and your list",
+			"goes": "Stay on your device. The AI model runs there too."
+		},
+		{
+			"what": "Model download",
+			"goes": "Your browser fetches the model from Hugging Face and its code from jsDelivr. Both see your IP address."
+		}
+	],
+	"requirements": [
+		"A browser with JavaScript and WebAssembly, and about 160 MB to download.",
+		"To publish on Cloudflare, the HoBo examples companion running on your computer.",
+		"To publish on Vercel, your own Vercel access token."
+	],
+	"minimumResources": {
+		"status": "not-tested",
+		"note": "No minimum has been measured for this app."
+	},
+	"setup": [
+		{
+			"question": "Where should it run?",
+			"options": [
+				"Only in this browser",
+				"Also as a public copy on the cloud targets you turn on"
+			],
+			"standard": "Only in this browser"
+		}
+	],
+	"health": {
+		"status": "none",
+		"reason": "The app runs as a page and has no server to check."
+	},
+	"credentials": [],
+	"firstUse": [
+		"Describe your trip and ask for a tip.",
+		"Add the suggested item to your list."
+	],
+	"how": "A small AI model runs in this tab and picks one item from a packing kit that your list doesn’t cover yet.",
+	"links": [],
+	"support": {
+		"path": "apps/site/README.md",
+		"section": "try-an-app-in-your-browser"
+	},
+	"recipes": [],
+	"targets": [
+		{
+			"id": "browser",
+			"name": "This browser",
+			"offer": "Private AI",
+			"evidence": {
+				"mode": "browser",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "cloudflare",
+			"name": "Cloudflare",
+			"offer": "Share the app",
+			"evidence": {
+				"mode": "live",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "netlify",
+			"name": "Netlify",
+			"offer": "Share the app",
+			"evidence": {
+				"mode": "live",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "vercel",
+			"name": "Vercel",
+			"offer": "Share the app",
+			"evidence": {
+				"mode": "live",
+				"availability": "credential-required"
+			}
+		}
+	]
+}

@@ -1,0 +1,167 @@
+{
+	"schemaVersion": "hobo.app-listing/v1",
+	"id": "nod",
+	"title": "Nod",
+	"outcome": "Draft messages with a free AI model.",
+	"page": {
+		"anchor": "nod",
+		"group": "web",
+		"order": 10,
+		"icon": "computer",
+		"source": "Nod",
+		"heading": "Draft a message with Nod",
+		"intro": "Ask for a text, then change one detail. HoBo AI shares your chats across every model that’s ready.",
+		"startNote": "First run downloads about 300 MB. Use a desktop browser with 4 GB of free memory."
+	},
+	"sample": {
+		"input": "Draft a text saying I’m ten minutes late to the library.",
+		"result": "A short message you can copy, which Nod changes when you ask."
+	},
+	"data": [
+		{
+			"what": "Chats, files and settings",
+			"goes": "Saved in this browser, or on your own computer after a local install. HoBo keeps no backup."
+		},
+		{
+			"what": "Messages, and what Nod reads for you",
+			"goes": "Sent to each hosted model that is turned on. Free models may keep chats and train on them."
+		}
+	],
+	"requirements": [
+		"In a browser: a desktop browser with 4 GB of free memory and about 300 MB to download.",
+		"On your own computer: 64-bit Intel or AMD Linux with Docker Engine 28 or newer, Docker Compose, Buildx, Git, Node.js 24 and pnpm.",
+		"On your own computer: 50 GB of free disk. HoBo recommends 16 GB of memory and four CPU cores.",
+		"To publish on Cloudflare, the HoBo examples companion running on your computer.",
+		"To publish on Vercel, your own Vercel access token."
+	],
+	"minimumResources": {
+		"status": "not-tested",
+		"note": "No minimum has been measured. The memory and CPU figures are recommendations."
+	},
+	"setup": [
+		{
+			"question": "Where should it run?",
+			"options": [
+				"Only in this browser",
+				"Also as a public copy on the cloud targets you turn on"
+			],
+			"standard": "Only in this browser"
+		},
+		{
+			"question": "Which AI models may answer?",
+			"options": [
+				"Every model that is ready, including free hosted ones",
+				"Only the model on this device"
+			],
+			"standard": "Every model that is ready, including free hosted ones"
+		}
+	],
+	"health": {
+		"status": "probed",
+		"probes": [
+			{
+				"target": "computer",
+				"path": "/api/session",
+				"status": 401
+			}
+		]
+	},
+	"credentials": [
+		{
+			"name": "Nod sign-in token",
+			"reference": "owner://NOD_AUTH_TOKEN",
+			"purpose": "Signs you in to Nod on your own computer."
+		},
+		{
+			"name": "Nod encryption key",
+			"reference": "owner://NOD_VAULT_KEY",
+			"purpose": "Encrypts the connections Nod saves on your own computer."
+		},
+		{
+			"name": "Nod database password",
+			"reference": "owner://NOD_POSTGRES_PASSWORD",
+			"purpose": "Connects Nod to its database on your own computer."
+		}
+	],
+	"firstUse": [
+		"Ask “Draft a text saying I’m ten minutes late to the library. Ask my friend to wait inside.”",
+		"Then say “Make that fifteen minutes.”",
+		"Check that the library and the request to wait are still there."
+	],
+	"how": "Nod and its database run inside a Linux guest on your device. HoBo AI shares your chats across every model that’s ready, including SmolLM2 on this device. Web search and app connections are off.",
+	"links": [
+		{
+			"title": "Nod’s terms",
+			"url": "https://n8n.io/legal/nod-terms-of-use/"
+		},
+		{
+			"title": "Nod’s privacy guide",
+			"url": "https://nod.n8n.io/docs/trust/privacy/"
+		}
+	],
+	"support": {
+		"path": "examples/nod/README.md",
+		"section": "start-the-assistant"
+	},
+	"recipes": [],
+	"targets": [
+		{
+			"id": "browser",
+			"name": "This browser",
+			"offer": "Your own copy",
+			"evidence": {
+				"mode": "browser",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "cloudflare",
+			"name": "Cloudflare",
+			"offer": "Share the app",
+			"evidence": {
+				"mode": "live",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "netlify",
+			"name": "Netlify",
+			"offer": "Share the app",
+			"evidence": {
+				"mode": "live",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "vercel",
+			"name": "Vercel",
+			"offer": "Share the app",
+			"evidence": {
+				"mode": "live",
+				"availability": "credential-required"
+			}
+		},
+		{
+			"id": "computer",
+			"name": "Your computer",
+			"offer": "Install Nod yourself",
+			"evidence": {
+				"mode": "local",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "managed",
+			"name": "Managed Nod hosting",
+			"offer": "Not for sale. HoBo has no Nod server to sell or rent.",
+			"evidence": {
+				"mode": "live",
+				"availability": "unsupported"
+			}
+		}
+	],
+	"upstream": {
+		"repository": "https://github.com/n8n-io/nod",
+		"revision": "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5"
+	}
+}

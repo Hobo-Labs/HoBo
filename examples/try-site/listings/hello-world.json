@@ -1,0 +1,108 @@
+{
+	"schemaVersion": "hobo.app-listing/v1",
+	"id": "hello-world",
+	"title": "Welcome page",
+	"outcome": "Publish a page that greets visitors by name.",
+	"page": {
+		"anchor": "hello",
+		"group": "web",
+		"order": 20,
+		"icon": "wave",
+		"source": "Greeting",
+		"heading": "Greet a visitor",
+		"intro": "Type a name to see a personal greeting. HoBo publishes the page to each connected cloud.",
+		"startNote": "No account needed."
+	},
+	"sample": {
+		"input": "Bo",
+		"result": "A greeting that includes the name you typed."
+	},
+	"data": [
+		{
+			"what": "The name you type",
+			"goes": "Stays in the browser tab. It is gone after a reload."
+		}
+	],
+	"requirements": [
+		"A browser with JavaScript and WebAssembly.",
+		"To publish on Cloudflare, the HoBo examples companion running on your computer.",
+		"To publish on Vercel, your own Vercel access token."
+	],
+	"minimumResources": {
+		"status": "not-tested",
+		"note": "No minimum has been measured for this app."
+	},
+	"setup": [
+		{
+			"question": "Where should it run?",
+			"options": [
+				"Only in this browser",
+				"Also as a public copy on the cloud targets you turn on"
+			],
+			"standard": "Only in this browser"
+		}
+	],
+	"health": {
+		"status": "probed",
+		"probes": [
+			{
+				"target": "browser",
+				"path": "/health",
+				"status": 200
+			}
+		]
+	},
+	"credentials": [],
+	"firstUse": [
+		"Type “Bo”.",
+		"Check that the greeting includes the name."
+	],
+	"how": "A small WebAssembly program in this tab answers each request. HoBo checks its digest before it starts.",
+	"links": [],
+	"support": {
+		"path": "apps/site/README.md",
+		"section": "try-an-app-in-your-browser"
+	},
+	"recipes": [
+		"recipe.cloudflare.claimable-generated-report/v1",
+		"recipe.netlify.claimable-generated-report/v1"
+	],
+	"targets": [
+		{
+			"id": "browser",
+			"name": "This browser",
+			"offer": "Try a name",
+			"evidence": {
+				"mode": "browser",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "cloudflare",
+			"name": "Cloudflare",
+			"offer": "Public page",
+			"evidence": {
+				"mode": "live",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "netlify",
+			"name": "Netlify",
+			"offer": "Public page",
+			"evidence": {
+				"mode": "live",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "vercel",
+			"name": "Vercel",
+			"offer": "Public page",
+			"evidence": {
+				"mode": "live",
+				"availability": "credential-required"
+			}
+		}
+	]
+}

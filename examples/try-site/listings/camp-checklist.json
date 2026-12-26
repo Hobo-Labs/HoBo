@@ -1,0 +1,104 @@
+{
+	"schemaVersion": "hobo.app-listing/v1",
+	"id": "camp-checklist",
+	"title": "Camp checklist",
+	"outcome": "Run a native app and light the tent.",
+	"page": {
+		"anchor": "native",
+		"group": "interactive",
+		"order": 50,
+		"icon": "tent",
+		"source": "Camp app",
+		"heading": "Pack for camp",
+		"intro": "Pack three items to light the tent. Run the same scene on your device or in the cloud.",
+		"startNote": "Linux downloads about 13 MB."
+	},
+	"sample": {
+		"input": "Tent, water and map",
+		"result": "The tent lights up."
+	},
+	"data": [
+		{
+			"what": "The items you pack",
+			"goes": "Stay in the browser tab. The app starts fresh each time."
+		}
+	],
+	"requirements": [
+		"A desktop browser with WebAssembly, and about 13 MB to download.",
+		"To publish on Cloudflare, the HoBo examples companion running on your computer.",
+		"To publish on Vercel, your own Vercel access token."
+	],
+	"minimumResources": {
+		"status": "not-tested",
+		"note": "No minimum has been measured for this app."
+	},
+	"setup": [
+		{
+			"question": "Where should it run?",
+			"options": [
+				"Only in this browser",
+				"Also as a public copy on the cloud targets you turn on"
+			],
+			"standard": "Only in this browser"
+		}
+	],
+	"health": {
+		"status": "none",
+		"reason": "No health check is recorded for this app."
+	},
+	"credentials": [],
+	"firstUse": [
+		"Pack the tent, water and map.",
+		"Check that the tent lights up."
+	],
+	"how": "A native ARM64 executable draws to the Linux framebuffer. HoBo displays those pixels here and sends your button presses to the Linux keyboard.",
+	"links": [
+		{
+			"title": "C source",
+			"url": "https://github.com/Hobo-Labs/HoBo/blob/main/apps/site/public/examples/native/pack.c"
+		}
+	],
+	"support": {
+		"path": "apps/site/README.md",
+		"section": "try-an-app-in-your-browser"
+	},
+	"recipes": [],
+	"targets": [
+		{
+			"id": "browser",
+			"name": "This browser",
+			"offer": "Linux app",
+			"evidence": {
+				"mode": "browser",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "cloudflare",
+			"name": "Cloudflare",
+			"offer": "Cloud rendering",
+			"evidence": {
+				"mode": "live",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "netlify",
+			"name": "Netlify",
+			"offer": "Local rendering",
+			"evidence": {
+				"mode": "live",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "vercel",
+			"name": "Vercel",
+			"offer": "Local rendering",
+			"evidence": {
+				"mode": "live",
+				"availability": "credential-required"
+			}
+		}
+	]
+}
