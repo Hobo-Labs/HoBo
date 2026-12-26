@@ -5081,6 +5081,12 @@ importers:
         specifier: workspace:*
         version: link:../../../core/yards
     devDependencies:
+      '@hobo/data-prisma-postgres':
+        specifier: workspace:*
+        version: link:../../data/prisma-postgres
+      '@hobo/data-upstash':
+        specifier: workspace:*
+        version: link:../../data/upstash
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5

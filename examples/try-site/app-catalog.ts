@@ -162,14 +162,15 @@ const ownershipTerms = (recipes: readonly string[]): OwnershipTerm[] =>
 		({ id, yards }) =>
 			yards.map(({ providerId, lease }) => {
 				const leaseMinutes = lease.claimByMsFromStart / 60_000;
-				const providerMinutes =
-					claimWindowMinutes.get(providerId) ?? leaseMinutes;
-				const providerFirst = providerMinutes < leaseMinutes;
+				const providerMinutes = claimWindowMinutes.get(providerId) ?? Infinity;
 				return {
 					recipe: id,
 					provider: providerId,
-					claimWithinMinutes: providerFirst ? providerMinutes : leaseMinutes,
-					unclaimed: providerFirst ? "provider-deletes" : lease.cleanupPolicy,
+					claimWithinMinutes: Math.min(providerMinutes, leaseMinutes),
+					unclaimed:
+						providerMinutes <= leaseMinutes
+							? "provider-deletes"
+							: lease.cleanupPolicy,
 				};
 			}),
 	);
