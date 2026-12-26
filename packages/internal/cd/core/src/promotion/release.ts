@@ -442,7 +442,9 @@ export async function deliverArtifactRelease(
 				continue;
 			}
 			const held = restored.reasons.some(
-				(r) => r.code === PROMOTION_REASON.campHeld,
+				(r) =>
+					r.code === PROMOTION_REASON.campHeld ||
+					r.code === PROMOTION_REASON.contractUncertain,
 			);
 			if (!held || ctx.now() >= deadline || ctx.signal?.aborted)
 				return receipt("rollback-refused");

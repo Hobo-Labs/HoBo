@@ -55,6 +55,7 @@ import {
 import {
 	type DataMigrationRun,
 	TRAILS_REASON,
+	type TrailsContractState,
 	type TrailsMigrations,
 	type TrailsPhase,
 } from "../adapters/trails.js";
@@ -316,6 +317,30 @@ function pastContract(campId: string, migrationId: string): Refusal {
 		),
 	);
 }
+
+function uncertainContract(
+	campId: string,
+	migrationId: string,
+	state: "in-progress" | "unreadable",
+): Refusal {
+	return refuse(
+		state === "in-progress"
+			? reason(
+					PROMOTION_REASON.contractUncertain,
+					`Camp ${campId} started Trails contract of migration ${migrationId} and it has not finished; the predecessor Set may expect the old data shape`,
+					`Finish or reverse migration ${migrationId} in Trails, then roll back again.`,
+					campId,
+				)
+			: reason(
+					PROMOTION_REASON.contractUncertain,
+					`Camp ${campId} started Trails contract of migration ${migrationId} and its result cannot be read; the predecessor Set may expect the old data shape`,
+					`Restore access to the Trails journal of migration ${migrationId}, then roll back again; the result is read first.`,
+					campId,
+				),
+	);
+}
+
+type MigrationWait = TrailsPhase | "settle";
 
 class CampClaimNeeded extends Error {}
 
@@ -2018,23 +2043,150 @@ export function createPromotionService(
 		const soakMs = Number(node?.requiredSoakMs ?? 0n);
 		const promotedAt = progress.promotedAtMs ?? ctx.now();
 		if (ctx.now() < promotedAt + soakMs) return;
-		const contracted = await migrate(
+		const campId = asCamp(progress.campId);
+		if (migrationWaiting(view, campId, "contract", ctx)) return;
+		let state: TrailsContractState | "unreadable" = "not-contracted";
+		if (!progress.steps.has(STEP.contractStarted))
+			await claim.run(() =>
+				appendStep(view, campId, STEP.contractStarted, migrationId, ctx, claim),
+			);
+		else state = await readContract(campId, migrationId, ctx, claim);
+		if (state === "unreadable") {
+			postponeMigration(
+				view,
+				campId,
+				"contract",
+				ctx,
+				PROMOTION_REASON.contractUncertain,
+			);
+			return;
+		}
+		if (state !== "contracted") {
+			const ran = await migrate(
+				view,
+				campId,
+				migrationId,
+				"contract",
+				ctx,
+				claim,
+			);
+			if (ran === "waiting" || !ran.ok) return;
+		}
+		await appendStep(view, campId, STEP.contracted, migrationId, ctx, claim);
+	}
+
+	async function readContract(
+		campId: CampId,
+		migrationId: string,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<TrailsContractState | "unreadable"> {
+		return claim.run(async () => {
+			try {
+				return d.trails
+					? await d.trails.contractState({ migrationId, campId }, ctx)
+					: "unreadable";
+			} catch {
+				return "unreadable";
+			}
+		});
+	}
+
+	async function contractOutcome(
+		view: PromotionView,
+		progress: CampProgress,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<TrailsContractState | "unreadable"> {
+		if (progress.steps.has(STEP.contracted)) return "contracted";
+		const migrationId = progress.steps.get(STEP.contractStarted)?.handle;
+		if (!migrationId) return "not-contracted";
+		const campId = asCamp(progress.campId);
+		const state = await readContract(campId, migrationId, ctx, claim);
+		if (state === "contracted")
+			await appendStep(view, campId, STEP.contracted, migrationId, ctx, claim);
+		return state;
+	}
+
+	async function settleContract(
+		view: PromotionView,
+		progress: CampProgress,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<TrailsContractState | "unreadable" | "waiting"> {
+		const state = await contractOutcome(view, progress, ctx, claim);
+		const migrationId = progress.steps.get(STEP.contractStarted)?.handle;
+		if (!migrationId || state === "contracted" || state === "not-contracted")
+			return state;
+		const campId = asCamp(progress.campId);
+		if (state === "unreadable") {
+			postponeMigration(
+				view,
+				campId,
+				"settle",
+				ctx,
+				PROMOTION_REASON.contractUncertain,
+			);
+			return "waiting";
+		}
+		const ran = await migrate(
 			view,
-			asCamp(progress.campId),
+			campId,
 			migrationId,
 			"contract",
 			ctx,
 			claim,
+			"settle",
 		);
-		if (contracted !== "waiting" && contracted.ok)
-			await appendStep(
-				view,
-				progress.campId,
-				STEP.contracted,
-				migrationId,
-				ctx,
-				claim,
-			);
+		if (ran === "waiting" || !ran.ok) return "waiting";
+		await appendStep(view, campId, STEP.contracted, migrationId, ctx, claim);
+		return "contracted";
+	}
+
+	function contractRefusal(
+		progress: CampProgress,
+		state: TrailsContractState | "unreadable",
+	): Refusal | undefined {
+		if (state === "not-contracted") return undefined;
+		const migrationId =
+			(
+				progress.steps.get(STEP.contracted) ??
+				progress.steps.get(STEP.contractStarted)
+			)?.handle ?? "";
+		return state === "contracted"
+			? pastContract(progress.campId, migrationId)
+			: uncertainContract(progress.campId, migrationId, state);
+	}
+
+	function migrationWaiting(
+		view: PromotionView,
+		campId: CampId,
+		wait: MigrationWait,
+		ctx: CdContext,
+	): boolean {
+		const last = migrationWaits.get(`${view.promotionId}|${campId}|${wait}`);
+		return last !== undefined && ctx.now() < last.untilMs;
+	}
+
+	function postponeMigration(
+		view: PromotionView,
+		campId: CampId,
+		wait: MigrationWait,
+		ctx: CdContext,
+		code: string | undefined,
+	): void {
+		if (code)
+			metric(PROMOTION_METRIC.stepError, ctx.now(), {
+				camp: campId,
+				reason: code,
+			});
+		const key = `${view.promotionId}|${campId}|${wait}`;
+		const attempts = (migrationWaits.get(key)?.attempts ?? 0) + 1;
+		migrationWaits.set(key, {
+			attempts,
+			untilMs:
+				ctx.now() + CD_DEFAULTS.leaseRenewMs * 2 ** Math.min(attempts - 1, 6),
+		});
 	}
 
 	async function migrate(
@@ -2044,36 +2196,29 @@ export function createPromotionService(
 		phase: TrailsPhase,
 		ctx: CdContext,
 		claim: CampClaim,
+		wait: MigrationWait = phase,
 	): Promise<Outcome<DataMigrationRun> | "waiting"> {
 		const { trails } = d;
 		if (!trails) return { ok: false, reasons: [] };
-		const key = `${view.promotionId}|${campId}|${phase}`;
-		const last = migrationWaits.get(key);
-		if (last && ctx.now() < last.untilMs) return "waiting";
+		if (migrationWaiting(view, campId, wait, ctx)) return "waiting";
 		const ran = await claim.run(() =>
 			trails.run(
 				{ migrationId, promotionId: view.promotionId, campId, phase },
 				ctx,
 			),
 		);
-		if (ran.ok) migrationWaits.delete(key);
-		else {
-			const stopped = ran.reasons.find(
-				({ code }) =>
-					code === TRAILS_REASON.error || code === TRAILS_REASON.refused,
+		if (ran.ok) migrationWaits.delete(`${view.promotionId}|${campId}|${wait}`);
+		else
+			postponeMigration(
+				view,
+				campId,
+				wait,
+				ctx,
+				ran.reasons.find(
+					({ code }) =>
+						code === TRAILS_REASON.error || code === TRAILS_REASON.refused,
+				)?.code,
 			);
-			if (stopped)
-				metric(PROMOTION_METRIC.stepError, ctx.now(), {
-					camp: campId,
-					reason: stopped.code,
-				});
-			const attempts = (last?.attempts ?? 0) + 1;
-			migrationWaits.set(key, {
-				attempts,
-				untilMs:
-					ctx.now() + CD_DEFAULTS.leaseRenewMs * 2 ** Math.min(attempts - 1, 6),
-			});
-		}
 		return ran;
 	}
 
@@ -2089,6 +2234,7 @@ export function createPromotionService(
 			const known = view.camps.get(campId);
 			if (!known || !needsCompensation(known)) continue;
 			if (
+				migrationWaiting(view, campId, "settle", ctx) ||
 				ctx.now() < (taskWaits.get(`${promotionId}|${campId}|undo`) ?? 0) ||
 				(openTasks(known.tasks).length === 0 &&
 					(await undoReadiness(known, view, ctx)) === "waiting")
@@ -2221,9 +2367,18 @@ export function createPromotionService(
 	): Promise<boolean> {
 		const progress = view.camps.get(campId);
 		if (!progress || !needsCompensation(progress)) return true;
-		const node = await nodeOf(view);
 		const compensated = progress.steps.has(STEP.compensated);
 		const restored = compensated || progress.steps.has(STEP.restored);
+		const applied = progress.steps.get(STEP.applied)?.handle;
+		const replaced =
+			progress.steps.has(STEP.contractStarted) &&
+			(await d.desired.current(campId))?.setId !== applied;
+		const contract =
+			restored || applied === undefined || replaced
+				? "not-contracted"
+				: await settleContract(view, progress, ctx, claim);
+		if (contract === "waiting") return false;
+		const node = await nodeOf(view);
 		const failed = campId === failure.campId;
 		const subject = {
 			promotionId: view.promotionId,
@@ -2259,16 +2414,15 @@ export function createPromotionService(
 			await claim.run(() => d.desired.reject(asDelta(openDelta), reasons, ctx));
 		let handle = progress.steps.get(STEP.restored)?.handle ?? "unapplied";
 		if (!restored && progress.steps.has(STEP.applied)) {
-			const contracted = progress.steps.get(STEP.contracted)?.handle;
-			const outcome = contracted
-				? pastContract(campId, contracted)
-				: await restoreCamp(
-						view,
-						progress,
-						failure.reasons[0]?.message ?? "compensation",
-						ctx,
-						claim,
-					);
+			const outcome =
+				contractRefusal(progress, contract) ??
+				(await restoreCamp(
+					view,
+					progress,
+					failure.reasons[0]?.message ?? "compensation",
+					ctx,
+					claim,
+				));
 			if (!outcome.ok) reasons.push(...outcome.reasons);
 			handle = outcome.ok ? outcome.value : RESTORE_REFUSED;
 		}
@@ -3486,20 +3640,26 @@ export function createPromotionService(
 						],
 					};
 				const progress = latest?.camps.get(request.campId);
-				for (const v of all) {
-					const p = v.camps.get(request.campId);
-					const contracted = p?.steps.get(STEP.contracted)?.handle;
-					if (
-						contracted &&
-						p?.steps.get(STEP.applied)?.handle === current?.setId
-					)
-						return pastContract(request.campId, contracted);
-				}
 				let restoredBuild = current?.buildId ?? "";
 				let gateDecisionId = "";
 				const build = latest
 					? await d.build.get(asBuild(latest.request.buildId))
 					: undefined;
+				const rail = build !== undefined && isRail(build);
+				const keepsSet =
+					request.toSetId === undefined
+						? rail
+						: request.toSetId === current?.setId;
+				for (const v of keepsSet ? [] : all) {
+					const p = v.camps.get(request.campId);
+					if (!p || p.steps.get(STEP.applied)?.handle !== current?.setId)
+						continue;
+					const kept = contractRefusal(
+						p,
+						await contractOutcome(v, p, ctx, claim),
+					);
+					if (kept) return kept;
+				}
 				const executionToken = randomUUID();
 				const executions = (await readStream(d.store, claimStream)).filter(
 					(event) =>
@@ -3612,7 +3772,6 @@ export function createPromotionService(
 						claim,
 					);
 				};
-				const rail = build !== undefined && isRail(build);
 				if (latest && progress) {
 					if (rail && (request.toSetId === undefined || !progress.terminal)) {
 						const restored = await restoreCamp(

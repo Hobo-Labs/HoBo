@@ -13,9 +13,11 @@ import type { SetId } from "../../src/ports.js";
 import { createCampExecution } from "../../src/promotion/camp-execution.js";
 import {
 	deliverArtifactRelease,
+	PROMOTION_REASON,
 	type ReleaseDependencies,
 	reviewArtifactRelease,
 } from "../../src/promotion/index.js";
+import { reason, refuse } from "../../src/promotion/reasons.js";
 import { FakeTraffic } from "../rollout/fakes.js";
 import { defineReleaseCanaries, digest, resolvedFor } from "./doubles.js";
 import { harness } from "./harness.js";
@@ -188,6 +190,24 @@ it.each([
 		expect(keys.length).toBeGreaterThan(1);
 	},
 );
+
+it("waits for an uncertain contract before it restores the prior route", async () => {
+	const { d, h, approve, hold } = release();
+	await deliverArtifactRelease(d, await approve("staging"), h.ctx());
+	const review = await approve("production");
+	hold.fail = true;
+	const rollback = vi
+		.spyOn(h.service, "rollback")
+		.mockResolvedValueOnce(
+			refuse(
+				reason(PROMOTION_REASON.contractUncertain, "not finished", "Wait."),
+			),
+		);
+	expect(await deliverArtifactRelease(d, review, h.ctx())).toMatchObject({
+		state: "restored",
+	});
+	expect(rollback).toHaveBeenCalledTimes(2);
+});
 
 it("rejects unrepresentable deadlines and budgets without time for both phases", async () => {
 	const { d, h, policy } = release();
