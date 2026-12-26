@@ -1,6 +1,7 @@
 ---
 import { nodInstallGuide, nodInstallPage } from "../lib/examples/live/local-install";
 import { nodRelease, releaseView } from "../lib/examples/live/nod-release";
+import { href } from "../lib/url";
 import "../styles/nod-data-path.css";
 
 const { open = false } = Astro.props;
@@ -14,7 +15,7 @@ const { summary, intro, heading, note, reasons } = releaseView(nodRelease(Date.n
 		<li>
 			<a href={nodInstallGuide} target="_blank" rel="noreferrer">Follow steps 1 and 2 of the Nod guide</a>. They check your computer, get the files and connect a password store for Nod’s sign-in.
 		</li>
-		<li>In the <code>examples/nod</code> folder, run <code>hobo serve control</code>. Open the sign-in link it prints.</li>
+		<li>In the <code>examples/nod</code> folder, run <code>hobo serve control</code>. Open the sign-in link it prints. If HoBo’s sign-in doesn’t answer, <a href={`${href("/guide/nod/")}#progress`} target="_blank" rel="noreferrer">install with commands</a> instead.</li>
 		<li>
 			Select <b>Install</b> on that page. To go back to it, <a href={nodInstallPage} target="_blank" rel="noreferrer">open the Nod install page</a>.
 		</li>

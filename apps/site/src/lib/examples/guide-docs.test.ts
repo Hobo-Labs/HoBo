@@ -4,6 +4,7 @@ import nod from "@hobo/example-try-site/listings/nod.json" with {
 };
 import { describe, expect, it } from "vitest";
 
+import { firstUseSteps } from "./first-use-recording.js";
 import { poolRules } from "./live/pool.js";
 
 const read = (path: string) =>
@@ -45,5 +46,12 @@ describe("getting-started guides", () => {
 	])("%s names the browser trial’s current controls", (_name, text) => {
 		expect(text).toContain(nod.title);
 		expect(text).toContain(deviceOnly);
+	});
+
+	it("walks through Nod in the order a recording must follow", () => {
+		const page = read("src/pages/guide/nod.astro");
+		expect(
+			[...page.matchAll(/<FirstUseStep id="([a-z-]+)"/gu)].map(([, id]) => id),
+		).toEqual(firstUseSteps);
 	});
 });
