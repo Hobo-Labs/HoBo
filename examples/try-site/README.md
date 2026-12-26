@@ -1,7 +1,8 @@
 # Try-site examples
 
-The Welcome page and To-do list on the [Examples page](https://hobo-labs.github.io/HoBo/examples/)
-run the `hello-world` and `todo-api` apps in this folder. Each
+The Welcome page on the [Examples page](https://hobo-labs.github.io/HoBo/examples/)
+runs the `hello-world` app in this folder, and Nod is the default interactive
+example on that page. Each
 `apps/<id>/` folder owns display metadata, a Bindle definition with its
 executable runtime routes, and sparse deployment policy. `yards.json` lists the hosting targets in the generated catalog. The [Station module](station.deploy.ts) imports the executable Yards.
 

@@ -22,7 +22,7 @@ it("the guide derives placements from its web, API and job Bindles", () => {
 
 const origin = "http://127.0.0.1:4321";
 const post = (path: string, body: JsonObject = {}) =>
-	new Request(origin + "/api/live/" + path, {
+	new Request(`${origin}/api/live/${path}`, {
 		method: "POST",
 		body: JSON.stringify(body),
 	});
@@ -60,14 +60,14 @@ it("separates both ownership links, deployment checks and the visitor session", 
 	expect(
 		(
 			await visitor(
-				post("deploy", { kind: "todo", provider: "netlify", consent: false }),
+				post("deploy", { kind: "hello", provider: "netlify", consent: false }),
 			)
 		).ok,
 	).toBe(false);
 	expect(upload).not.toHaveBeenCalled();
 	for (const provider of ["cloudflare", "netlify"]) {
 		const response = await visitor(
-			post("deploy", { kind: "todo", provider, consent: true }),
+			post("deploy", { kind: "hello", provider, consent: true }),
 		);
 		const { id, verified } = await response.json();
 		expect(verified).toBe(false);
@@ -93,7 +93,7 @@ it("retains ownership after an unconfirmed upload and never reports a successful
 		error: "Upload unconfirmed",
 	}));
 	const request = post("deploy", {
-		kind: "todo",
+		kind: "hello",
 		provider: "cloudflare",
 		consent: true,
 	});
@@ -119,10 +119,10 @@ it("packages executable private Workers with separate permissions and no plainte
 		);
 		const run = (path: string, body: JsonObject) =>
 			module.default.fetch(
-				new Request("https://example.workers.dev/" + path, {
+				new Request(`https://example.workers.dev/${path}`, {
 					method: "POST",
 					body: JSON.stringify(body),
-					headers: { authorization: "Bearer " + key },
+					headers: { authorization: `Bearer ${key}` },
 				}),
 			);
 		expect(await (await run("health", {})).json()).toEqual({ id, kind });
@@ -158,7 +158,7 @@ it("keeps approvals and claim links separate for every app on each compatible ho
 		consent: boolean,
 		seed: number[] = [],
 	) => visitor(post("deploy", { kind, provider, consent, seed }));
-	for (const kind of ["todo", "hello", "native", "workerd", "agent", "nod"]) {
+	for (const kind of ["hello", "native", "workerd", "agent", "nod"]) {
 		for (const provider of ["cloudflare", "netlify"] as const) {
 			expect((await deploy(kind, provider, false)).ok).toBe(false);
 		}

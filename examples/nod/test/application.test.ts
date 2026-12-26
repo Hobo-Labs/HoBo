@@ -1,14 +1,21 @@
+import { execFile } from "node:child_process";
 import { once } from "node:events";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { applicationStatus } from "@hobo/management/operations";
+import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { assert, expect, it, type TestContext } from "vitest";
 import {
 	localNodObserver,
 	localObserver,
 	parseContainers,
 } from "../src/application.mts";
+import { nodBackupJournal } from "../src/backup.mts";
+import { openBackupJournal } from "../src/backup-journal.mts";
 import nod from "../src/bindle.js";
 import { revision } from "../src/images.js";
 
@@ -193,6 +200,103 @@ it("reads both container list formats and keeps only what it needs", () => {
 	expect(parseContainers(JSON.stringify([row]))).toEqual(expected);
 	expect(parseContainers("")).toEqual([]);
 	expect(() => parseContainers('{"Service":"browser"}')).toThrow("unreadable");
+});
+
+async function backupHome(ctx: TestContext) {
+	const hoboHome = await mkdtemp(join(tmpdir(), "hobo-nod-observer-"));
+	ctx.onTestFinished(() => rm(hoboHome, { recursive: true, force: true }));
+	const projectDir = fileURLToPath(new URL("..", import.meta.url));
+	const directory = await nodBackupJournal(hoboHome, projectDir);
+	const backup = async () => {
+		const seen = await localObserver({
+			scope,
+			project: "hobo-absent",
+			hoboHome,
+			port: 1,
+		}).observe(AbortSignal.timeout(5000));
+		return [seen.backup, seen.backupCompletedAtMs, seen.backupVerifiedAtMs];
+	};
+	return { backup, directory };
+}
+
+const completedBackup = (completedAtMs: number) => ({
+	type: "nod.BackupCompleted" as const,
+	data: {
+		archive: `sha256:${"a".repeat(64)}` as const,
+		bytes: 1,
+		capturedAtMs: 1,
+		completedAtMs,
+		downtimeMs: null,
+		retain: 1,
+		kept: 1,
+		nextDueAtMs: null,
+	},
+});
+
+it("reads the last backup result from the journal of this installation", async (ctx) => {
+	const { backup, directory } = await backupHome(ctx);
+	expect(await backup()).toEqual([undefined, undefined, undefined]);
+	await mkdir(directory, { recursive: true });
+	const journal = openBackupJournal(directory, Date.now);
+	ctx.onTestFinished(() => journal.close());
+	const failed = (failedAtMs: number) =>
+		journal.record({
+			type: "nod.BackupFailed",
+			data: { failedAtMs, reason: "disk-full" },
+		});
+	const completed = (at: number) => journal.record(completedBackup(at));
+	await failed(10);
+	expect(await backup()).toEqual(["failed", undefined, undefined]);
+	await completed(20);
+	expect(await backup()).toEqual(["completed", 20, undefined]);
+	await journal.record({
+		type: "nod.BackupCopyFailed",
+		data: {
+			archive: completedBackup(20).data.archive,
+			failedAtMs: 25,
+			reason: "destination",
+		},
+	});
+	expect(await backup()).toEqual(["completed", 20, undefined]);
+	await failed(40);
+	expect(await backup()).toEqual(["failed", 20, undefined]);
+	const store = createRuntimeLocalEventStore({ dataDir: directory });
+	ctx.onTestFinished(() => store.close());
+	let seq = 0;
+	for await (const event of store.read("nod-backups")) seq = event.seq;
+	await store.append(
+		"nod-backups",
+		[{ type: "nod.BackupRestoreVerified", data: { verifiedAtMs: 50 } }],
+		{
+			expectedSeq: seq,
+			actor: { kind: "user", id: "nod-owner" },
+			tenant: "nod",
+		},
+	);
+	expect(await backup()).toEqual(["failed", 20, 50]);
+});
+
+it("reports no backup result when it cannot read the newest entries", async (ctx) => {
+	const { backup, directory } = await backupHome(ctx);
+	await mkdir(directory, { recursive: true });
+	const journal = openBackupJournal(directory, Date.now);
+	await journal.record(completedBackup(20));
+	journal.close();
+	expect(await backup()).toEqual(["completed", 20, undefined]);
+	await mkdir(join(directory, "eventstore.sqlite-wal"));
+	expect(await backup()).toEqual([undefined, undefined, undefined]);
+});
+
+it("loads without a build step, as hobo serve control imports it", async () => {
+	const module = JSON.stringify(
+		new URL("../src/application.mts", import.meta.url).href,
+	);
+	const { stdout } = await promisify(execFile)(process.execPath, [
+		"--input-type=module",
+		"--eval",
+		`console.log(typeof (await import(${module})).localObserver)`,
+	]);
+	expect(stdout.trim()).toBe("function");
 });
 
 it("exports the observer that the owner's page loads", async () => {

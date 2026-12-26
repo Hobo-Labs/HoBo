@@ -72,7 +72,8 @@ witnessed checkpoints, then every audit entry, then the journal (so the
 journal covers every entry), and the pinned trust record, with a manifest of
 SHA-256 digests; `manifestDigest` is the SHA-256 of the manifest's canonical
 JSON. The standalone journal is a consistent SQLite snapshot (`VACUUM
-INTO`); the high-availability journal is every envelope in `readAll` order.
+INTO`); the high-availability journal is every envelope in `readAll` order,
+read to its end with `readJournal` from `@hobo/core`.
 Witnessed checkpoints are collected until the bus has been quiet for the
 settle period past the last checkpoint, or until a deadline fixed when
 collection starts; both are instants compared with `Date.now()`.
