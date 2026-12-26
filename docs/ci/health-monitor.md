@@ -262,11 +262,10 @@ page still says what was recorded. A definition that names no page is listed wit
 
 **What was observed.** A date alone does not show that anyone read a page. So `provider_evidence.cue` records, for
 each cited page, the date and what the page said that supports the product: `quotes` copied from its visible text,
-or, for a page about an npm package, the latest version on that date. Host-form citations in dated provider packages
-(for example `@hobo/cloud-digitalocean` droplet and App Platform sources) need the same records. `read` names another
-address with the same content when the cited page refuses programs, as github.com does. `readBy` says whether an
-`agent` or a `person` read the page, and every record dated 2026-12-26 or later must have it. An older record
-without it does not say who read the page. The issue marks each page that fails:
+or, for a page about an npm package, the latest version on that date. `read` names another address with the same
+content when the cited page refuses programs, as github.com does. `readBy` says whether an `agent` or a `person` read
+the page, and every record dated 2026-12-26 or later must have it. An older record without it does not say who read
+the page. The issue marks each page that fails:
 
 | Mark | Meaning | Signal |
 | --- | --- | --- |
