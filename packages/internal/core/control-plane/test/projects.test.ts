@@ -6,6 +6,7 @@ import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
 	deploy,
+	deploymentImported,
 	desiredSpecHash,
 	type ParsedRecoveryEvidence,
 	parseRecoveryEvidence,
@@ -120,6 +121,8 @@ function world() {
 			mayAssignProject: async () => true,
 		});
 	return {
+		store,
+		newId,
 		live,
 		host,
 		failDestroyWith(message: string) {
@@ -390,6 +393,56 @@ describe("deleting a project", () => {
 				})),
 			])?.resources,
 		).toEqual([resource]);
+	});
+
+	it("has no plan for a deployment that holds an imported resource", async () => {
+		const { events, up } = await placed();
+		await up("shop");
+		const [first, ...rest] = await events("shop");
+		if (first === undefined) throw new Error("nothing was deployed");
+		const imported = deploymentImported({
+			deploymentId: "shop",
+			bindleHash: "sha256:imported",
+			resources: ["legacy"],
+		});
+		expect(recordedTeardownPlan([first, ...rest])).toBeDefined();
+		expect(
+			recordedTeardownPlan([{ ...first, ...imported }, ...rest]),
+		).toBeUndefined();
+	});
+
+	it("records a failed deletion while the deployment cannot be read", async () => {
+		const { store, newId, organization } = await placed();
+		const reported: string[] = [];
+		let online = true;
+		const offline = async () => {
+			throw new Error("the provider is offline");
+		};
+		const host = openProjectHost({
+			store,
+			newId,
+			deployments: () => ({
+				inspect: async () =>
+					online ? { standing: "none", resources: [] } : offline(),
+				teardown: offline,
+			}),
+			report: ({ message }) => reported.push(message),
+		});
+		const ada = host.as({ tenant: TENANT, principal: ADA });
+		const requested = ada.remove(organization, "shop", []);
+		await requested;
+		online = false;
+		await host.idle();
+		await expect(ada.inspect(organization, "shop")).rejects.toMatchObject({
+			code: "deployment-unreachable",
+		});
+		expect(await ada.get(organization, "shop")).toMatchObject({
+			deletion: { status: "failed", reason: "the provider is offline" },
+		});
+		expect(reported).toEqual([
+			"the provider is offline",
+			"the provider is offline",
+		]);
 	});
 
 	it("finishes when the only deployment was rejected", async () => {

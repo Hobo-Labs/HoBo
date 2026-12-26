@@ -5,6 +5,7 @@ export type ProjectErrorCode =
 	| "deletion-protected"
 	| "deletion-running"
 	| "other-holder"
+	| "deployment-unreachable"
 	| "busy"
 	| "journal-invalid";
 

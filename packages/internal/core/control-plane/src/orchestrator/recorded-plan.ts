@@ -40,12 +40,16 @@ function admittedPlans(events: readonly EventEnvelope[]) {
 	);
 }
 
-function planOfRecorded(events: readonly EventEnvelope[]): DeploymentPlan {
+function planOfRecorded(
+	events: readonly EventEnvelope[],
+): DeploymentPlan | undefined {
 	const admitted = admittedPlans(events)
 		.flatMap((plan) => plan.resources)
 		.reverse();
-	const resources = [...recordedResources(events).values()]
-		.filter(({ state }) => state !== "Destroyed")
+	const remaining = [...recordedResources(events).values()].filter(
+		({ state }) => state !== "Destroyed",
+	);
+	const resources = remaining
 		.flatMap(({ resourceId, plan, specHash }) => {
 			const candidates = admitted.filter(({ name }) => name === resourceId);
 			return (
@@ -56,6 +60,7 @@ function planOfRecorded(events: readonly EventEnvelope[]): DeploymentPlan {
 			);
 		})
 		.sort((a, b) => compareCodeUnits(a.name, b.name));
+	if (resources.length < remaining.length) return undefined;
 	return {
 		schema: DEPLOYMENT_PLAN_SCHEMA,
 		resources,
@@ -77,5 +82,5 @@ export function recordedTeardownPlan(
 	return [
 		planOfRecorded(events.slice(0, started)),
 		...admittedPlans(events),
-	].find((plan) => deploymentPlanHash(plan) === planHash);
+	].find((plan) => plan && deploymentPlanHash(plan) === planHash);
 }

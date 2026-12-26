@@ -357,7 +357,12 @@ export function openProjectHost({
 				return settle(organization, id, deletion, () => [
 					{ type: "project.Deleted", data: subject },
 				]);
-			const { resources } = await target.inspect(id);
+			const { resources } = await target
+				.inspect(id)
+				.catch((error: Error): ProjectInventory => {
+					report(error);
+					return { standing: "none", resources: [] };
+				});
 			await settle(organization, id, deletion, (held) =>
 				held.status === "pending"
 					? [
@@ -375,6 +380,15 @@ export function openProjectHost({
 					: [],
 			);
 		}
+
+		const reached = (id: string) =>
+			target.inspect(id).catch((error: Error) => {
+				report(error);
+				throw new ProjectError(
+					"deployment-unreachable",
+					"the deployment's resources cannot be read now",
+				);
+			});
 
 		return {
 			async list(organization) {
@@ -416,7 +430,7 @@ export function openProjectHost({
 			async inspect(organization, id) {
 				const { records } = await read();
 				await locate(records, organization, id, "read");
-				return target.inspect(id);
+				return reached(id);
 			},
 			create: (organization, workspace, id, name) =>
 				inTurn(tenant, async () => {
@@ -433,7 +447,7 @@ export function openProjectHost({
 								"this organization already has a project with that ID",
 							);
 						refuseRunning(organization, id);
-						if ((await target.inspect(id)).standing === "other-holder")
+						if ((await reached(id)).standing === "other-holder")
 							throw new ProjectError(
 								"other-holder",
 								"another account holds a deployment with that ID",
@@ -514,7 +528,7 @@ export function openProjectHost({
 					);
 					let deletion = newId();
 					try {
-						const { standing } = await target.inspect(id);
+						const { standing } = await reached(id);
 						await commit(async (records) => {
 							const { record } = await locate(
 								records,
