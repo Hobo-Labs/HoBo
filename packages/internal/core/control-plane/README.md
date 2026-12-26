@@ -473,6 +473,21 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   failed or a concurrent `deploy` moved the journal, it stays until that
   deployment has run and been torn down. Imports hold no unit until their first `deploy`, and CD and
   release streams do not pass through `deploy`.
+  `deploy` also decides whether a public application may be deployed, with
+  `evaluateDeploymentRelease` from `@hobo/policy`. It applies to a manifest that
+  declares a `release` annotation, or that uses an image repository a published
+  release record names. `publishRelease`, `stopRelease` and every admission are
+  facts on one stream, so a stop and the last free place are decided in order. A
+  refused deployment records nothing. A deployment that was admitted and is still
+  planned passes again with every bundle it was admitted for after a stop, an expiry or a change of
+  record. A different bundle is checked again, and so is a deployment that was torn
+  down. Every image must name its `sha256` digest. Before a teardown on another stream, use
+  `const vacate = await captureReleaseVacancy(store, subject)`. Call `await vacate(canVacate)`
+  only after teardown succeeds. Each retry checks the original admission sequence
+  and asks `canVacate` whether the teardown still holds. `vacateRelease` is the
+  immediate form for a caller with no intervening work. A caller that does not go through `deploy` calls `admitRelease`,
+  and its `withdraw` when a new install is then refused, which frees its place. An
+  install keeps its place until it is torn down.
 - **Store** (`src/store/`) — the core **EventStore** port (an append-only event
   store) backed by runtime-local's sqlite engine in tests (Decision D6). The
   aggregate write path runs as a single-writer **actor** via the ActorHost lease.
@@ -522,7 +537,9 @@ parameter named `__proto__` stays data.
 ### Event catalog
 
 `deployment.Requested` · `match.Decided` · `deployment.Planned` ·
-`deployment.PlanRejected` · `provider.Registered` (per-resource subjects like
+`deployment.PlanRejected` · `release.Published` · `release.Stopped` ·
+`release.DeploymentAdmitted` · `release.DeploymentVacated` ·
+`provider.Registered` · `provider.Approved` · `provider.Rejected` (per-resource subjects like
 `match.Decided:<resource>` are carried in the fact body, since the core envelope
 type pattern forbids a colon in the type string). The package entry exports
 `MatchDecidedSchema`, the generated protobuf descriptor of the `match.Decided`
@@ -655,6 +672,104 @@ An owner calls `invite(organization, role)` to add a person whose principal they
 Each change is an event on `organizations:<tenant>` with the person who made it and the time, which is the audit record of members, roles and invitations. It is appended against the sequence it was decided on. `data-models/organizations.cue` constrains the events and the records. A project belongs to at most one workspace of a tenant. `mayAssignProject` states whether the person may place that project; membership of an organization is not evidence of access to it. A workspace that still holds projects cannot be removed. Writers retry when another change lands first; `busy` means that nothing was saved.
 
 With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` as `personalData` so that erasing a person also covers the memberships that somebody else recorded. An erased owner no longer counts as an owner, and an erased person cannot be added again (`person-erased`). An erased person who enters an invitation code is refused too, but the code is used up and they are listed under their erased name until an owner removes it. Hand the organization to another owner before you erase its only one: nobody can administer it afterwards. Its projects can be placed elsewhere once none of its members is left.
+
+## Organization catalogs
+
+`@hobo/control-plane/catalogs` keeps, for each organization, which providers its projects may use and the private provider entries it added. `openCatalogs({ store, member, registry })` acts for one signed-in person, like `openOrganizations`.
+
+| Role | See the catalog | Propose a private entry | Decide an entry, set the rule for undecided providers |
+| --- | --- | --- | --- |
+| owner | yes | yes | yes |
+| operator | yes | yes | no |
+| viewer | yes | no | no |
+
+| State | Effect on planning |
+| --- | --- |
+| `approved` | The provider can be used. |
+| `deprecated` | Only a resource that is already recorded on the provider can stay on it. |
+| `blocked`, `retired`, `proposed` | The provider is refused. `retired` and `proposed` apply only to private entries. |
+
+An organization without decisions allows every shared provider. `setUnlisted(id, "blocked")` refuses the providers that have no decision.
+
+Pass `openCatalogAuthority({ store })` as `catalogs` in `GatewayDeps` to enforce the catalogs. Without it, `deploy` does not read them. A refused provider is left out of matching. When it is the refusal that leaves a resource without a provider, the plan is rejected with `catalog.entry-not-allowed` and the reason that the owner gave.
+
+- The catalog of the organization that holds the project decides. While no organization holds the project, a provider must be allowed by every organization of the person who plans it, or on whose behalf an agent plans it, and private entries are not available.
+- A tenant without organizations is not governed. Neither is a project that no organization holds when the person who plans it belongs to none.
+- A repeated `deploy` checks the catalog again instead of returning the earlier answer.
+- A resource that already runs on a provider is not planned onto another one. If that provider is refused, the deployment is rejected. The running resource and its budget reservation stay as they are.
+
+`planning(registry, scope)` and `teardown(registry, scope)` take the registry that the caller plans with. Pass `history` or `running` when the caller already holds them. Otherwise the authority reads the deployment journal. If the actor may not see that deployment, it returns the registry unchanged, so the answer reveals nothing about it.
+
+`teardown` returns a registry without catalog refusals that keeps each resource on the provider it runs on, so it can still be removed. For a private provider, pass the deployment history or let the authority read it. Teardown checks the applied plan against previously approved manifests from the supplying organization and uses the recorded region. If several fit, it uses the one approved last, because a removal takes only the provider, port, product and region. After a failed change, teardown needs the failed attempt and the last applied one to agree on these. If the evidence is missing or disagrees, teardown returns `entry-changed` before removal.
+
+A private entry is a provider manifest. Its ID cannot be the ID of an installed provider, approved or not. If a provider with that ID is installed later, it is refused until an owner decides on it. A project that already runs on the private entry keeps using the entry under that ID. `match.Decided` records the organization that supplied a private provider as `catalogOrganization`. An approval names the digest of the content that the owner saw, and `entry-changed` means that the content is different now. New content returns the entry to `proposed`; only an owner can replace an entry that was already decided. An approved entry makes a provider plannable. It does not install an implementation, so a deployment also needs one.
+
+`data-models/catalogs.cue` defines the entry format. `#CatalogEntry` has a `kind` (`provider` or `template`), an ID, a title, a summary, the content and its digest. It is closed, so an entry cannot carry its own claim to be verified. Only `provider` entries take part in planning.
+
+## Capability review
+
+`@hobo/control-plane/capability-review` lets an organization decide which provider capabilities its deployments may use. `openCapabilityReviews({ store, member, organizations, builtIn })` acts for one signed-in person. `member` is the tenant and principal of the verified session, `organizations` is that person's `openOrganizations`, and `builtIn` names the providers that a manifest cannot replace.
+
+```ts
+const reviews = openCapabilityReviews({ store, member, organizations, builtIn });
+const { latest } = await reviews.request(organization, provider);
+await reviews.approve(organization, {
+	providerId: provider.id,
+	version: latest.version,
+	reason: "Reviewed the terms and the price",
+});
+```
+
+| Role | See requests | Request | Approve, reject, withdraw |
+| ---- | ---- | ---- | ---- |
+| `owner` | yes | yes | yes, but never approve a version that this owner requested |
+| `operator` | yes | yes | no |
+| `viewer` | no | no | no |
+
+It uses the same `provider.Registered` and `provider.Approved` events as `hobo add`, in one stream for each organization. Give `createEventBackedRegistry` the stream from `capabilityRegistryStream(tenant, organization)`, and the Planner matches approved capabilities only.
+
+- A version is the SHA-256 digest of the manifest index, the vendor terms, the currency and every capability, with its features, regions and price. An approval names one version. A changed manifest is a new version and needs its own review. Until then the approved version stays in use.
+- Approval applies to the latest request only. A reviewer who looked at an older version gets `version-changed`.
+- `reject` refuses a request or withdraws an approval. Request the same version again to reopen it. Anyone who ever requested a version cannot approve it.
+- Each decision needs a reason of 1 to 500 characters. The event holds the reason, the version, the person and the time.
+
+An approval without a version, as `hobo add` records, still covers whatever version is registered. `data-models/cloud.cue` constrains the decisions.
+
+## Every tenant, for the operator
+
+`@hobo/control-plane/tenant-estate` summarizes all hosted tenants for the person who runs the control plane. It checks no permission itself. Give its readings only to the operator, for example through a console page that is reserved for the operator's own tenant.
+
+```ts
+const estate = openTenantEstate({
+	journal,
+	store: lifecycle.store,
+	keys,
+	operatorTenant: "operator",
+	report: (error) => log.error(error),
+});
+const reading = await estate.read();
+```
+
+`journal` is the raw journal, whose tenants, streams and times are readable without a key. `store` is the sealed store from `./tenant-lifecycle` that opens the events, and `keys` is its key store. Without sealing, pass the journal as both. The operator's own tenant is left out.
+
+A reading has one of three states. `current` was started at most `deadlineMs` (10 seconds) before this call. `stale` is the last successful reading, with its time in `observedAtMs`, because a store failed or took too long. `unavailable` means that there has been no successful reading yet. A store that stays silent for three deadlines counts as failed, and the next call tries again.
+
+| Condition of a deployment | Recorded facts |
+| ---- | ---- |
+| `as-planned` | Deployed, and every planned resource is provisioned. This is what the journal says, not a health check. |
+| `changing` | A change is under way. |
+| `stalled` | A change is under way, but nothing was recorded for an hour. |
+| `needs-attention` | Rejected, failed, waiting for a person, or different from its plan. |
+| `ended` | Rolled back, or without a plan and with every resource destroyed. |
+| `unknown` | The records cannot be read, or they hold no plan to compare with. That includes each Set that HoBo CD realizes, because only the HoBo CD ledger knows which Set is in force. |
+
+Each application release is listed as a deployment of its own, with its generation in `release`. A deployment that is only held or claimed is not listed, because its resources are recorded under the Sets that realize it.
+
+A deployment or an organization journal whose content cannot be opened or understood is `unreadable`. It does not affect the other tenants and is read again on the next call. If the journal or the key store does not answer either, the whole reading fails instead. If a failed scan would hide a tenant known only from closures or erasures, the previous reading is stale. An empty journal with no prior reading is unavailable until the scan succeeds. When closures and erasures cannot be read, every tenant has the state `unknown`. Its `deployments` and `totals` are then `unreadable`, not empty, until a complete scan succeeds. A tenant erasure immediately clears those details from cached readings, even if the scan later stalls. `report` receives the errors.
+
+Readings hold deployment IDs and counts, and never names of people, organizations or resources. The first call reads the whole journal. Later calls read only what is new, and start over when the journal was restored from a backup. Records of an erased tenant are dropped.
+
+`test/tenant-estate.test.ts` exercises these states.
 
 ## Ordering
 

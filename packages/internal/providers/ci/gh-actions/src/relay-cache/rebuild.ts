@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { create } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import {
 	ACTIVE_STATES,
 	type Account,
@@ -18,12 +18,14 @@ import { pinCiQueueDeadline } from "@hobo/ci-core/store";
 import { z } from "zod";
 import { RelayCacheJobSchema } from "../_generated/relay_cache_pb.js";
 import {
+	type GithubJobTimes,
 	type GithubTransport,
 	getHostJob,
 	getJob,
 	listRunWorkflowJobs,
 } from "../github.js";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
+import { labelJobOf } from "../label-job.js";
 import { githubCiProviders } from "../provider-contracts.js";
 import { servedRunnerLabel } from "../runner-labels.js";
 import {
@@ -32,14 +34,15 @@ import {
 	relayLeaseCandidates,
 	relayLeaseNames,
 } from "./lease-id.js";
-import type { RelayCacheStore } from "./store.js";
+import { LostUsageError, type RelayCacheStore } from "./store.js";
 
-export type RelayGithubJobView = Readonly<{
-	status: string;
-	runnerName?: string | null | undefined;
-	runnerId?: number | null | undefined;
-	createdAt?: string | undefined;
-}>;
+export type RelayGithubJobView = GithubJobTimes &
+	Readonly<{
+		status: string;
+		runnerName?: string | null | undefined;
+		runnerId?: number | null | undefined;
+		createdAt?: string | undefined;
+	}>;
 
 export interface RelayDiscoveryPort {
 	job(job: Job): Promise<RelayGithubJobView | undefined>;
@@ -216,7 +219,12 @@ export async function rebuildLease(
 			),
 		);
 	if (github.status === "completed") {
-		await releaseHolds();
+		const ended = clone(JobSchema, job);
+		ended.runnerName = github.runnerName ?? "";
+		const ran = leaseIdFromBoxRunnerName(ended.runnerName);
+		await releaseHolds(
+			candidates.find((entry) => entry.leaseId === ran)?.generation,
+		);
 		await access.restoreJob(key, (current) =>
 			current?.state === "terminal"
 				? undefined
@@ -229,6 +237,7 @@ export async function rebuildLease(
 						terminalReason: "completed",
 					}),
 		);
+		await store.finishLostJob(ended, github);
 		return { kind: "terminal" };
 	}
 	const evidence = await gatherEvidence(discovery, job, github, candidates);
@@ -376,7 +385,16 @@ export async function resolveUncertainLease(
 
 const StatusRunList = z.object({
 	workflow_runs: z
-		.array(z.object({ id: z.number().int().positive() }))
+		.array(
+			z.object({
+				id: z.number().int().positive(),
+				display_title: z.string().optional(),
+				event: z.string().optional(),
+				path: z.string().optional(),
+				actor: z.object({ id: z.number() }).nullish(),
+				repository: z.object({ private: z.boolean() }).optional(),
+			}),
+		)
 		.max(100),
 });
 
@@ -385,6 +403,17 @@ export type RelayRebuildPassResult = Readonly<{
 	marked: readonly string[];
 	outcomes: Readonly<Record<string, number>>;
 }>;
+
+async function rebuiltKind(
+	...input: Parameters<typeof rebuildLease>
+): Promise<RelayRebuildOutcome["kind"] | "unmetered"> {
+	try {
+		return (await rebuildLease(...input)).kind;
+	} catch (error) {
+		if (error instanceof LostUsageError) return "unmetered";
+		throw error;
+	}
+}
 
 export async function rebuildInflight(
 	store: RelayCacheStore,
@@ -403,7 +432,7 @@ export async function rebuildInflight(
 		for (const connection of config?.connections ?? []) {
 			if (connection.accountId !== accountId) continue;
 			for (const status of ["queued", "in_progress"] as const) {
-				let runs: { id: number }[];
+				let runs: z.infer<typeof StatusRunList>["workflow_runs"];
 				try {
 					const response = await github.request(
 						connection.installationId,
@@ -429,6 +458,11 @@ export async function rebuildInflight(
 						)) {
 							if (found.status !== "queued" && found.status !== "in_progress")
 								continue;
+							const labelJob = labelJobOf(connection, run, found);
+							if (labelJob) {
+								await store.observeLabelJob(labelJob, at);
+								continue;
+							}
 							const runner = found.runner_name ?? "";
 							if (runner && !leaseIdFromBoxRunnerName(runner)) continue;
 							if (!runner && !servedRunnerLabel(found.labels ?? [])) continue;
@@ -444,14 +478,14 @@ export async function rebuildInflight(
 								runnerName: runner,
 								isolatedRequired: connection.isolatedOnly,
 							});
-							const outcome = await rebuildLease(
+							const kind = await rebuiltKind(
 								store,
 								discovery,
 								job,
 								at,
 								options,
 							);
-							outcomes[outcome.kind] = (outcomes[outcome.kind] ?? 0) + 1;
+							outcomes[kind] = (outcomes[kind] ?? 0) + 1;
 						}
 					} catch {
 						complete = false;
@@ -504,6 +538,8 @@ export function githubRelayDiscovery(
 				runnerName: view.runner_name,
 				runnerId: view.runner_id,
 				createdAt: view.created_at,
+				startedAt: view.started_at,
+				completedAt: view.completed_at,
 			};
 		},
 		async runner(job, name) {

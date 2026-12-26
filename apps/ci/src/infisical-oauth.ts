@@ -34,6 +34,7 @@ export const INFISICAL_OAUTH_DOCS =
 	"https://infisical.com/docs/documentation/platform/oauth-applications/authorization-code";
 // public-contract: the INFISICAL_SIGN_IN value for the OAuth application sign-in.
 export const OAUTH_SIGN_IN = "oauth";
+export const HOBO_SIGN_IN = "hobo";
 
 const TokenReply = z.object({
 	access_token: z.string().min(1).max(16_384),
@@ -232,6 +233,7 @@ export function readOnlySecretsPort(port: SecretsPort): SecretsPort {
 		accessVersion: (name, versionId) => port.accessVersion(name, versionId),
 		listVersions: (name) => port.listVersions(name),
 		put: refuse,
+		proveWritable: refuse,
 		// No createOnly: a read-only store offers no atomic create to claim with.
 	};
 }

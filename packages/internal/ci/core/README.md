@@ -590,10 +590,9 @@ write; an uncertain commit or transport failure must use a different error.
 plan denial is a `policy.denied` admission error. `settle` meters the billed
 seconds as `run.compute`, using the reservation ID so a retry counts once, and
 then releases the plan reservation. Retrying a committed budget hold does not ask
-the plan again. A cancelled job releases it without usage. A direct
-`{admission, metering}` host must serialize attempts for each reservation ID
-through admission and compensation. It can then return a hold when the budget
-refuses the job. The synchronous hooks run inside a SQLite transaction and do not
+the plan again. A cancelled job releases it without usage. Direct and remote
+plans share the same admission and retry rules described below.
+The synchronous hooks run inside a SQLite transaction and do not
 support plans. A sandbox job is metered by how long its guest ran, in whole
 seconds. A caller with its own reservation store uses `admitCiCompute` and
 `finishCiCompute` directly.
@@ -651,7 +650,7 @@ caller can go on to other tenants. HTTP 400 or 413 refuses that one request and
 pauses nothing. `origin` must be HTTPS, or HTTP on this machine. The client keeps no usage: a caller must hold
 a settlement until `settle` returns.
 
-With a remote plan, the shared budget hooks check available capacity before
+For both kinds of plan, the shared budget hooks check available capacity before
 requesting a new plan hold. If a reply is lost or a budget write fails, retry
 the same reservation ID. Another client may still commit that job, so the
 hooks leave its plan hold in place. For an abandoned job, stop all writers for

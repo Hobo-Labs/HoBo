@@ -129,6 +129,7 @@ import {
 	type DurableEventStore,
 	type HttpTransport,
 	type PrincipalRef,
+	parseResolveRequest,
 	ResolverError,
 	type StreamHead,
 } from "@hobo-labs/core";
@@ -232,6 +233,7 @@ import {
 	catalogCampBinding,
 	catalogRealizedProvider,
 } from "./provider-hosting-catalog.js";
+import { deploymentOwner } from "./resolver-iac-provider.js";
 
 export { CD_SVID_SIGNING_KEY } from "./cd-svid-issuer.js";
 
@@ -342,6 +344,9 @@ export type CdRuntime = Readonly<{
 	issuerReady?: () => boolean;
 	ctx: CdContext;
 	host: CdDeployHost;
+	campConfig: NonNullable<
+		Extract<YardDeployment, { kind: "cd" }>["campConfig"]
+	>;
 	store: DurableEventStore;
 	conductor(campIds: readonly CampId[], holderId?: string): CampReconciler;
 	publisher(campIds: readonly CampId[], holderId?: string): CampReconciler;
@@ -1178,6 +1183,10 @@ async function openComposedCdRuntime(
 		ok: true,
 		value: Object.freeze({
 			cd,
+			async campConfig(campId: CampId) {
+				const region = (await topology.camp(campId))?.regions[0];
+				return region ? { region } : undefined;
+			},
 			...(escalations ? { escalations } : undefined),
 			...(enrollment &&
 				yardResolver && {
@@ -2150,7 +2159,14 @@ export function createCatalogResolverRealizer(
 			for (const original of requests) {
 				await holdCamp();
 				const prepared = await binding.materialize?.(original);
-				const request = prepared?.request ?? original;
+				const wanted = prepared?.request ?? original;
+				const request = parseResolveRequest({
+					...wanted,
+					ref: { ...wanted.ref },
+					...(binding.mode === "converge" && {
+						owner: deploymentOwner(ctx.tenant, input.campId),
+					}),
+				});
 				const outcome =
 					mode === "converge"
 						? await resolver.reconcile(request, http)
@@ -2171,7 +2187,7 @@ export function createCatalogResolverRealizer(
 				if (!ready) pending = true;
 				resources.push({
 					resource: request.ref.logicalId,
-					physicalId: outcome?.physicalId ?? "",
+					physicalId: outcome && !outcome.unproven ? outcome.physicalId : "",
 					healthy: ready,
 				});
 			}
@@ -2328,6 +2344,7 @@ export async function cdYardDeployment(
 			write: writeBuildManifest,
 			parse: (bytes: Uint8Array) => parseBuildManifest(bytes),
 		},
+		campConfig: runtime.campConfig,
 		telemetry: runtime.cd.sink,
 		now: runtime.ctx.now,
 	});

@@ -68,6 +68,14 @@
 			"types": "./dist/freshness.d.ts",
 			"default": "./dist/freshness.js"
 		},
+		"./execution-evidence": {
+			"types": "./dist/execution-evidence.d.ts",
+			"default": "./dist/execution-evidence.js"
+		},
+		"./execution-evidence-schemas": {
+			"types": "./dist/execution-evidence-schemas.d.ts",
+			"default": "./dist/execution-evidence-schemas.js"
+		},
 		"./eventstore": {
 			"types": "./dist/ports/eventstore.d.ts",
 			"default": "./dist/ports/eventstore.js"

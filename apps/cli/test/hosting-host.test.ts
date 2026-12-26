@@ -15,7 +15,7 @@ import {
 	createPostgresTenantBilling,
 	type PlanMeter,
 } from "@hobo/economics-billing";
-import { Pool } from "pg";
+import { Client, Pool } from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import type { HostingHost } from "../src/_generated/cue/hobo/types.js";
 import { postgresDatabaseBytes } from "../src/hosted-storage.js";
@@ -319,8 +319,9 @@ it.skipIf(!connectionString)(
 		await pool.query(`CREATE DATABASE ${name}`);
 		const url = new URL(connectionString ?? "");
 		url.pathname = `/${name}`;
-		const owner = new Pool({ connectionString: url.href, max: 1 });
+		const owner = new Client({ connectionString: url.href });
 		try {
+			await owner.connect();
 			await owner.query(
 				`CREATE FUNCTION public.pg_database_size(name) RETURNS bigint LANGUAGE sql AS 'SELECT 0::bigint'`,
 			);
@@ -330,7 +331,7 @@ it.skipIf(!connectionString)(
 			expect(await postgresDatabaseBytes(url.href)).toBeGreaterThan(1_000_000);
 		} finally {
 			await owner.end();
-			await pool.query(`DROP DATABASE ${name} WITH (FORCE)`);
+			await pool.query(`DROP DATABASE ${name}`);
 		}
 	},
 );

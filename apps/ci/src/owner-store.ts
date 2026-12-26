@@ -25,7 +25,7 @@ import {
 	DEFAULT_INFISICAL_ENVIRONMENT,
 	type provisionInfisicalAccess,
 } from "./infisical-access.js";
-import { OAUTH_SIGN_IN } from "./infisical-oauth.js";
+import { HOBO_SIGN_IN, OAUTH_SIGN_IN } from "./infisical-oauth.js";
 import {
 	ONE_PASSWORD_SERVICE_ACCOUNT_EXPIRES_AT,
 	type provisionOnePasswordAccess,
@@ -500,6 +500,15 @@ export async function ownerStore(
 					check();
 					return result;
 				},
+				...(port.proveWritable
+					? {
+							proveWritable: async (names: readonly string[]) => {
+								check();
+								await port.proveWritable?.(names);
+								check();
+							},
+						}
+					: undefined),
 				...(port.createOnly
 					? {
 							createOnly: async (name: string, value: string) => {
@@ -556,8 +565,9 @@ export async function ownerStore(
 	// A workload with a preconfigured OIDC identity needs no typed token.
 	const workloadSignIn =
 		id === "infisical" &&
-		Boolean(resolved.values.INFISICAL_IDENTITY_ID) &&
-		Boolean(deps.workloadOidc?.ACTIONS_ID_TOKEN_REQUEST_URL);
+		(resolved.values.INFISICAL_SIGN_IN === HOBO_SIGN_IN ||
+			(Boolean(resolved.values.INFISICAL_IDENTITY_ID) &&
+				Boolean(deps.workloadOidc?.ACTIONS_ID_TOKEN_REQUEST_URL)));
 	// The OAuth application sign-in approves in the browser: no token, but
 	// the application's client id and secret.
 	const oauthSignIn =

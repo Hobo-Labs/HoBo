@@ -39,6 +39,20 @@ describe("serve control flags", () => {
 		expect(request.flags.home).toBe("/tmp/hobo-home");
 	});
 
+	it("takes the console's configuration for serve console only", () => {
+		const { args, flags } = parseArgv([
+			"serve",
+			"console",
+			"--config",
+			"console.json",
+		]);
+		expect(args).toEqual(["console"]);
+		expect(flags.subcommandOptions).toEqual({ config: "console.json" });
+		expect(() =>
+			parseArgv(["serve", "control", "--config", "console.json"]),
+		).toThrow(/Unknown option/);
+	});
+
 	it("refuses a dry run of the hosted host, which has none", () => {
 		expect(parseArgv(["serve", "hosting", "--once"]).args).toEqual(["hosting"]);
 		expect(() => parseArgv(["serve", "hosting", "--simulate"])).toThrow(

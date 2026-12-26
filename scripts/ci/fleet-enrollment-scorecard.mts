@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -282,7 +282,7 @@ const notVerifiedCount = rows.filter(
 	(row) => row.status === "not-verified",
 ).length;
 
-const lines = [
+export const scorecard = [
 	"---",
 	"type: Verification scorecard",
 	'title: "Fleet enrollment scorecard"',
@@ -303,15 +303,20 @@ const lines = [
 	"",
 	`Total rows: ${rows.length}. Pass: ${passCount}. Not verified: ${notVerifiedCount}. Blocked on credentials (G9 live staging): ${blockedCount}. Not implemented: ${notImplementedCount}.`,
 	"",
-];
+].join("\n");
 
 if (
 	process.argv[1] &&
 	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
 	const out = join(process.cwd(), "docs/ci/fleet-enrollment-scorecard.md");
-	writeFileSync(out, lines.join("\n"));
+	if (process.argv.includes("--check")) {
+		if (readFileSync(out, "utf8") !== scorecard)
+			throw new Error(
+				`${out} is stale: run node scripts/ci/fleet-enrollment-scorecard.mts`,
+			);
+	} else writeFileSync(out, scorecard);
 	console.log(
-		`wrote ${out} (${rows.length} rows, ${passCount} pass, ${notVerifiedCount} not-verified, ${blockedCount} blocked-on-credentials, ${notImplementedCount} not-implemented)`,
+		`${out} (${rows.length} rows, ${passCount} pass, ${notVerifiedCount} not-verified, ${blockedCount} blocked-on-credentials, ${notImplementedCount} not-implemented)`,
 	);
 }

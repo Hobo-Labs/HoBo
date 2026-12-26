@@ -3,6 +3,8 @@ import {
 	type OpenedSecretStore,
 	type SecretStoreId,
 	type SecretStoreOpening,
+	storeFailureReason,
+	storeOwnershipRefusal,
 	withStoreWriteLock,
 } from "@hobo/ci";
 import {
@@ -77,6 +79,42 @@ function failed(
 			remediation,
 		},
 	};
+}
+
+export const OWNERSHIP_REMEDIATION: readonly string[] = Object.freeze([
+	"Do what the message says, then run hobo cd up again. HoBo changed nothing it did not make.",
+]);
+
+export async function vercelStoreRefusal(
+	store: OpenedSecretStore,
+	names: readonly string[],
+): Promise<
+	| Readonly<{
+			code: string;
+			message: string;
+			remediation: readonly string[];
+	  }>
+	| undefined
+> {
+	try {
+		await store.port.proveWritable?.(names);
+		return undefined;
+	} catch (error) {
+		const unproven =
+			error instanceof Error ? storeOwnershipRefusal(error) : undefined;
+		if (unproven !== undefined)
+			return {
+				code: "HOBO_CD_OWNERSHIP_UNPROVEN",
+				message: unproven,
+				remediation: OWNERSHIP_REMEDIATION,
+			};
+		const why = error instanceof Error ? storeFailureReason(error) : undefined;
+		return {
+			code: "HOBO_CD_SECRET_STORE_UNAVAILABLE",
+			message: `Could not check that HoBo may write to ${store.id}${why === undefined ? "" : ` (${why})`}.`,
+			remediation: [`Fix access to ${store.id} and run hobo cd up again.`],
+		};
+	}
 }
 
 export type StoredVercelConnection = Readonly<{
@@ -220,6 +258,9 @@ export function createVercelConnectFlow(
 					outcome = "unchanged";
 					return { step: connected(store) };
 				}
+				const refusal = await vercelStoreRefusal(store, VERCEL_CONNECTION_KEYS);
+				if (refusal !== undefined)
+					return failed(refusal.message, refusal.remediation);
 				return {
 					step: vercelConsent(undefined, store.id),
 				};
@@ -317,7 +358,11 @@ export function createVercelConnectFlow(
 					for (const key of VERCEL_CONNECTION_KEYS)
 						await selectedStore.port.put(key, values[key]);
 				});
-			} catch {
+			} catch (error) {
+				const unproven =
+					error instanceof Error ? storeOwnershipRefusal(error) : undefined;
+				if (unproven !== undefined)
+					return failed(unproven, OWNERSHIP_REMEDIATION);
 				return failed(`The ${store.id} write failed; the rest was discarded.`, [
 					`Fix access to ${store.id} and run hobo cd up again.`,
 				]);

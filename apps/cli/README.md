@@ -94,7 +94,7 @@ covers matching the package to an authorized Station, Junction and Yard.
 `@hobo/cli-shell` fills from each verb's subcommand table under the option's
 dashed name, so `--installation-id` arrives as `installation-id`. `--home`
 arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
-anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
+anything else. `hobo serve --once`, `hobo serve cd --once` and `hobo serve console --once` bind, report the
 address and return. Each verb's `--help` lists the options it reads.
 
 ## Accepting an offer
@@ -188,6 +188,61 @@ after the trial, from the project's `hobo.costs.json`. Without that file, or whe
 estimate is refused, it says the cost is unknown. An invalid file is refused with
 `HOBO_OFFER_COSTS_INVALID`.
 
+### Renting one dedicated server
+
+A project can offer one new server in the owner's own provider account.
+DigitalOcean is the only provider. The project exports its recipes from
+`.hobo/recipes.mjs`, or from the `./hobo-recipes` export in `package.json`. The
+same module exports `serverSetups`, the first-boot scripts whose digests the
+recipes name.
+
+The offer shows the size, region, image, access, end time and the most the
+server may cost. That maximum is a limit, not the provider's price. `hobo up`
+reads the current price and stops before it creates anything if the server would
+cost more by the end time. The owner store supplies `DIGITALOCEAN_TOKEN` through
+the project's owner session.
+
+`hobo up` records the current price for the whole term as a held amount, then
+creates a private network, a firewall with no inbound rules and one server. If
+the offer has the `publicWeb` term, the firewall also accepts TCP ports 80 and
+443 from any address, and the offer says so. It adds no SSH key. HoBo cannot see
+the first-boot script run, so check it in the provider's console. The record of
+the server and the provider's resource IDs stays in `HOBO_HOME/servers`. Command
+output never shows those IDs. `--home` does not move this record.
+
+| Result | What it means |
+|---|---|
+| `HOBO_OFFER_RECIPE_UNAVAILABLE` | No qualified driver is installed for the server. This is the case today |
+| `HOBO_SERVER_CREATE_REFUSED` | The provider refused, for example because of a quota. Run `hobo up` again after you fix the cause |
+| `HOBO_SERVER_CREATE_UNCONFIRMED` | The provider never confirmed the request. The server may exist and be billed. The held amount stays held |
+| `HOBO_SERVER_DUPLICATE` | The account has more than one server for this offer. `hobo down --delete` removes all of them |
+| `HOBO_SERVER_TERMS_NOT_MET` | What the provider made differs from the offer |
+| `HOBO_SERVER_OTHER_ACCOUNT` | The token belongs to a different account from the one that holds the server |
+| `HOBO_SERVER_DELETE_REQUIRED` | `hobo down` alone keeps the server, because removing it deletes its data. Add `--delete` |
+| `HOBO_SERVER_DELETE_UNCONFIRMED` | The owner did not confirm the deletion in their own terminal. Nothing was removed |
+| `HOBO_SERVER_STANDING` | The project still has a server from an offer that no longer applies |
+
+After an interruption, run `hobo up` again. It looks for the server by name and
+owner mark. If the provider never answered the create request, HoBo sends no
+second one for ten minutes, because the first server may still appear. In that
+time `hobo down --delete` also keeps the record open. A server that appears
+later than that is not found, so check the account if a request went unanswered.
+
+The held amount is separate from a hosting budget. A project that requires a
+hosting budget cannot rent a server yet, and `hobo up` refuses with
+`HOBO_SERVER_BUDGET_UNSUPPORTED`.
+
+**The provider does not delete the server at the end time.** Billing continues
+until `hobo down --delete` deletes it. `hobo status` shows the server, its end
+time and what the provider may still bill. `hobo down --delete` deletes the
+server with its disk, the firewall and the network, and takes no `--recovery`
+statement, so copy your data first. Before it deletes a server, it says how many
+it found and asks you to type a phrase in your own terminal. Without `--delete`,
+`hobo down` stops local services and keeps the server. It reports success only
+after the provider no longer lists them. The amount stays held afterwards,
+because HoBo does not read the final charges. If you move the project folder,
+`hobo status` and `hobo down` name the old path. Put the project back there to
+remove the server.
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
@@ -203,6 +258,58 @@ to `createComposedHoboCli({ operations })`. To mount the console and API in
 `hobo serve control`, use `createComposedHoboCli({controlMounts:{operations: mount}})`
 with a per-request resolver as described by `@hobo/ui-control-api`. The server
 owns its listener and home settings. Mounts cannot override them.
+
+### Hosted console
+
+`hobo serve console --config <file>` serves the console where signed-in people
+manage their organizations and workspaces. It listens on `127.0.0.1:8792` unless
+you pass `--host` and `--port`. Put a TLS proxy that keeps the `Host` header in
+front of it. It serves none of the routes of `hobo serve control`.
+
+```json
+{
+  "v": 1,
+  "origin": "https://console.example.com",
+  "signIn": [
+    {
+      "name": "work",
+      "kind": "oidc",
+      "issuer": "https://login.example.com",
+      "clientId": "hobo-console",
+      "clientSecret": "owner://HOBO_CONSOLE_CLIENT_SECRET"
+    }
+  ],
+  "people": [{ "principal": "login.example.com/ada", "tenant": "acme" }],
+  "claims": [
+    {
+      "issuer": "https://login.example.com",
+      "claim": "groups",
+      "equals": "globex",
+      "tenant": "globex"
+    }
+  ]
+}
+```
+
+- `origin` is the public address. Register `<origin>/console/sign-in/callback`
+  with the provider. Use `http://localhost:<port>` only on your own computer.
+- `kind` is `oidc` or `atproto`. `name` appears on the sign-in button. Each
+  provider needs its own host. Write an issuer without a slash at the end. GitHub
+  is not accepted: a GitHub username can pass to another person, who would then
+  get the first person's organizations.
+- `clientSecret` names an entry in the owner's secret store. Leave it out for a
+  public client. The command refuses a file that contains the secret itself.
+- `people` places a named person in a tenant. `claims` places everyone whose
+  sign-in carries that whole value: `globex` does not match the group
+  `globex contractors`. Someone without either has no access. Restart the
+  command after you change the file.
+- A project can join a workspace only when HoBo recorded its deployment for the
+  same tenant and the person who adds it holds that deployment, after signing in
+  with `hobo login` at the same OIDC issuer.
+
+Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
+`--home` cannot name another home. Sessions are in memory, so a restart
+signs everyone out. Run one instance for each home.
 
 ### Show a local deployment to its owner
 
@@ -475,6 +582,23 @@ and observability roles, and every tool of a monitoring server except operator
 controls, declare `readOnlyHint: true`, so hosts can run and cache them without
 a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 
+## Execution labels
+
+`plan`, `up`, `down` and `dev` say where they ran and return the same record in
+`data.execution`. `src/execution.ts` picks it from the runtime the CLI selected:
+
+| Label | When |
+| --- | --- |
+| Local emulator | HoBo's local worker serves the app. This is the default. |
+| Runs on this computer | The Bindle runs in your approved local containers. |
+| Live, not verified | A cloud target, a remote broker or a rented server does the work. |
+| Simulation | A caller injected a test runtime or a mock broker. |
+| Not known | A delivery runtime brings its own executor. |
+
+`plan` and `--what-if` also say that nothing changed. `up` and `down` read the
+component host from the deployment, so both show the same label. The MCP
+server runs the same commands, so its tools label a project the same way.
+
 ## Command session enforcement
 
 The installed `hobo` launcher defaults to `HOBO_SESSION_MODE=required`.
@@ -500,6 +624,7 @@ The exemption applies only when all of these are true:
   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `VERCEL_TOKEN`.
 - The HoBo home has no Yard deployment recorded under the project's name.
 - No OIDC issuer is configured. A configured issuer still needs `hobo login`.
+- The project has no accepted offer for a dedicated server and no such server.
 - No account is signed in to the project. A saved project session keeps the
   sign-in.
 
@@ -802,6 +927,35 @@ It reads `owner://HOBO_BILLING_DATABASE_URL`, and for `charge` also
 the month's metered usage at the cost book's rates with what the providers
 charged. `test/hosted-billing.test.ts` runs the whole path against PostgreSQL with
 fixture prices. No Stripe account or provider bill has been used.
+
+`reconcile` also lists `unexpected` charges: a resource that cost more than its
+metered usage allows, one nobody expected, or one in another currency. It checks
+this before the month ends too. If there is one, it stops new deployments of every
+switched-on public application on this host and names them in `stoppedReleases`.
+
+`hobo broker release --request <file>` operates the release record that
+[`@hobo/control-plane`](../../packages/internal/core/control-plane/README.md)
+checks before a public application is deployed to a Yard, and before an update to a
+different bundle. Its images must be pinned to a digest. `hobo up --broker` hands
+the deployment to another host, which does not check the record yet, so do not
+offer a public application through a remote broker. Running the application
+on this computer, which is what `hobo up` does without a Yard, is not checked. The
+file holds one JSON document with an `action`:
+
+| `action` | Other fields |
+| --- | --- |
+| `publish` | `record`, with a `version` above the current one. Replaces the record and ends an earlier stop. |
+| `stop` | `application`, `cause` (`cross-owner-exposure`, `unexpected-charge` or `operator`), `reportedBy`, `detail`. Refuses new deployments at once. Fails if this host has no record for that application. |
+| `status` | None. Every action also returns each application's record, stop, active installs and current refusals. |
+
+An agent may send `stop` and `status`, but not `publish`: that needs the owner's own
+terminal. A process counts as an agent when it is `hobo-mcp`, or when
+`HOBO_AGENT_ID` or an agent SVID is set. Existing installs are never stopped,
+changed or removed.
+
+The record is in the event store of the host that deploys, which for the `hobo` and
+`hobo-mcp` commands is `runtime` in the HoBo home. `hobo-mcp` uses that same store
+for deployments too, so an agent and the owner see the same ones.
 
 `createProductionYardRuntime` is the async production composition. It requires a
 caller-owned persistent directory and trusted clock. `configureHosting` receives
@@ -1801,7 +1955,7 @@ hobo ci deploy --cwd apps/relay --ref main \
 | `--target preview\|production` | default `preview`; production is never implied |
 | `--team <team_id>` | the Vercel team, else `VERCEL_TEAM_ID`; a canonical `team_…` id, or the token's own scope when neither is set |
 | `--set NAME=value` | a non-secret setting to apply for the target's environment first (repeatable): a `config()` `env.*` field, or an input a chosen binding asks for |
-| `--provision` | attach the Marketplace bindings the Camp chooses first, idempotently, with the Vercel CLI (`src/ci-relay-provision.ts`); a failure is reported, not fatal |
+| `--provision` | attach the Marketplace bindings the Camp chooses first, idempotently, with the Vercel CLI (`src/ci-relay-provision.ts`); a resource of the same name that is not connected to the project is left alone; a failure is reported, not fatal |
 | `--wait` | drive the deployment to READY and verify it, with a 20-minute budget: preview by its Vercel deployment record, production at `HOBO_CI_RELAY_URL`; ERROR, CANCELED or timeout is `HOBO_CI_DEPLOY_NOT_READY` |
 | `--dry-run` | print the plan and send nothing |
 
@@ -2367,7 +2521,7 @@ forbids.
 JSON values are JSON-encoded rather than dropped; encoding is deterministic
 because `parseResolveOutcome` sorts keys by code unit). The outcome's own
 metadata lands under a reserved `hobo.resolver.` namespace:
-`…contract`, `…action`, `…physicalId`, and `…diagnostics` (a JSON array, present
+`…productId`, `…contract`, `…action`, `…physicalId`, and `…diagnostics` (a JSON array, present
 only when the resolver emitted any). A resolver output inside that namespace is
 refused rather than shadowed.
 
@@ -2400,10 +2554,16 @@ refused rather than shadowed.
   compared: …") instead of turning the report into drift. For a machine reader
   the same keys are in `hobo.resolver.drift.notCompared`, a sorted JSON list
   present only when a key was left out.
-- **No state of its own.** This driver threads no `physicalId`, so convergence
-  rests entirely on each resolver's deterministic-name lookup. The visible
-  consequence is that a re-apply reports `adopt` rather than `noop` — honest,
-  since the run neither created the resource nor knew its id.
+- **Ownership comes from the deployment's own record.** Every request carries an
+  `owner` digest of the tenant and deployment, which resolvers
+  write on what they create and require back before a change or delete. It also
+  carries the `physicalId` of the last recorded apply of the same product, until
+  a recorded destroy clears it. An id the resolver reported as `unproven` is kept
+  under `hobo.resolver.unproven` and never pinned. A deployment id is the project folder's name, so
+  two projects with the same folder name under one tenant share an owner.
+  To hand an existing resource to the deployment, list the name the refusal
+  quotes in `HOBO_IMPORT_RESOURCES`, separated by commas. A resource that
+  carries another deployment's mark is refused all the same.
 - **`destroy` refuses what it cannot route.** "Already gone" at the provider is
   success (the resolvers treat a 404 that way), but a teardown whose plan cannot
   be recovered throws rather than reporting a green no-op over a real, billed

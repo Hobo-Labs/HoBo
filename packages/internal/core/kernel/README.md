@@ -56,6 +56,24 @@ answers 400 to any request target that is not an absolute `http` or `https`
 URL, which is every request a rebinding page can send. The anti-slop rule `require-loopback-guard` rejects a
 loopback `listen` whose `createServer` handler is not wrapped in either guard.
 
+The `@hobo/core/execution-evidence` entrypoint is the one label for where
+something ran. `data-models/execution_evidence.cue` keeps two fields apart.
+`mode` is `simulation`, `browser`, `emulator` (HoBo stands in for a cloud
+service on this computer), `local` (the app's own process or containers on this
+computer), `live` or `unknown`. `availability` is `available`,
+`credential-required`, `unsupported` or `unknown`; only `live` accepts
+`credential-required`. Any availability other than `available` decides the
+label. Only `live` accepts a `run`, and a run needs its URL, 40-character revision, target, date and a `passed`
+outcome. `executionStatus(evidence, nowMs)` returns the status whose text is in
+`executionLabels`. It returns `live-verified` only while the run is less than
+30 days old, `live-stale` after that and `live-unverified` without a run or
+with a date more than a day ahead of the clock. It
+takes only a parsed record. `parseExecutionEvidence` and
+`readExecutionEvidence`, which reads anything malformed as `unknown`, are in
+`@hobo/core/execution-evidence-schemas`, so a page can label a record without
+loading the validators. Dated vendor facts keep the separate 90-day window in
+`@hobo/manifest-profiles`.
+
 The `@hobo/core/reserved-headers` entrypoint is the one strip for headers
 that carry HoBo's own authority or configuration. `#ReservedHeaderName` in
 `data-models/reserved_header.cue` lists them: every `x-hobo-*` and
@@ -390,7 +408,11 @@ pnpm --filter @hobo/core run test:contract:provider
 ```
 
 `test` runs the unit suites and both contract directories. The two contract
-commands above run one directory each.
+commands above run one directory each. The consumer suite checks the inventory
+and exercises the mock built from `contracts/pacts/core-contract-surface.pact.json`.
+The provider suite replays that pact against the reference implementation and
+checks that a mismatched schema version fails. Run `test/envelope.test.ts` for
+the event parser's input cases.
 
 `test` builds the package first only when run outside turbo
 (`scripts/dev/ensure-built.mts`). Under turbo, `test` depends on `build`, so the
@@ -572,6 +594,7 @@ on what it creates. When it finds an existing resource it calls
 | No mark possible, id recorded by this deployment | Owned |
 | The exact generated name `hobo-<mark>` using `resourceOwnerNameMark(owner)` and no other mark | Owned |
 | The request has no owner but pins the exact id | Owned |
+| No mark, and the operator imported its name with `ResolveRequest.imports` | Owned |
 
 `OwnedResource` has no public constructor. A resolver types its calls as
 `AuthorizedCall`, where `DELETE` accepts only an `OwnedResource`, and
@@ -579,9 +602,19 @@ on what it creates. When it finds an existing resource it calls
 method needs. A `POST` that only reads declares `"observe"`; the guard cannot
 tell from the method whether that declaration is true.
 
-A product that can carry no mark is proven only by its recorded id. If the
-response to its creation is lost before the id is recorded, a retry finds the
+`imports` hands over a resource that existed before HoBo managed it, and serves a
+host that keeps no record between runs. The names come from the operator's
+configuration, never from desired state. An import does not override another
+owner's mark.
+
+A product that can carry no mark is otherwise proven only by its recorded id. If
+the response to its creation is lost before the id is recorded, a retry finds the
 resource and refuses it.
+
+A host records the `physicalId` of an outcome and pins it on the next request. A
+resolver that only confirmed content it cannot prove is HoBo's, such as an image
+digest someone else pushed, sets `unproven: true`. The host must not record that
+id, or the next delete would remove another owner's content.
 
 ## Position in the event architecture
 

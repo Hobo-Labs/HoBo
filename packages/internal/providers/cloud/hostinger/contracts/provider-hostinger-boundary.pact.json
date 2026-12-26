@@ -76,13 +76,14 @@
       }
     },
     {
-      "description": "adopt an already-purchased VPS by hostname, twice, without mutating it",
+      "description": "settle on an already-purchased VPS by its recorded id, twice, without mutating it",
       "request": {
         "method": "POST",
         "path": "/providers/hostinger/resolve",
         "body": {
           "productId": "hostinger.vps/v1",
           "logicalId": "api-1",
+          "physicalId": "12345",
           "desired": {
             "template": "ubuntu-24-04"
           }
@@ -92,7 +93,7 @@
         "status": 200,
         "body": {
           "contract": "hobo.resource-resolver/v1",
-          "action": "adopt",
+          "action": "noop",
           "mutatingCalls": 0,
           "reconcileTwiceAction": "noop"
         }

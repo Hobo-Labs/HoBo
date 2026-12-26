@@ -220,6 +220,7 @@ describe("CLI and MCP clients", () => {
 		expect(data).toEqual({
 			command: "down",
 			deploymentId: "assistant",
+			execution: { mode: "simulation", availability: "available" },
 			whatIf: true,
 			wouldDestroy: ["files", "server"],
 		});

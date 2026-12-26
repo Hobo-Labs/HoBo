@@ -18,6 +18,7 @@ import {
 	type PostgresRow,
 	SLOT_HORIZON,
 	SLOT_PROBE,
+	SLOT_RESTART,
 	SLOT_SETTLED,
 	sqlStateOf,
 } from "../src/index.js";
@@ -43,6 +44,7 @@ function stillHeld(): Error {
 interface Script {
 	settled: boolean[];
 	probes: (Error | "ok")[];
+	restarts?: string[];
 	dropsAfterCreate?: Error[];
 	subscription?: PostgresRow;
 	peek?: Error;
@@ -93,6 +95,9 @@ function scripted(script: Script): Scripted {
 		if (sql === SLOT_HORIZON) return rows({ horizon: "741" });
 		if (sql === SLOT_SETTLED) {
 			return rows({ settled: String(script.settled.shift() ?? true) });
+		}
+		if (sql === SLOT_RESTART) {
+			return rows({ restart: script.restarts?.shift() ?? "0/900" });
 		}
 		if (sql === SLOT_PROBE) {
 			const outcome = script.probes.shift() ?? "ok";
@@ -232,6 +237,50 @@ describe("a replication slot is proven before its position is handed out", () =>
 			"create",
 			"horizon",
 			"settled?",
+			"probe",
+			"drop-slot",
+			"create",
+			"horizon",
+			"settled?",
+			"probe",
+			"record",
+		]);
+	});
+
+	test("a probe that moves the slot's restart point proves nothing about reads from the new one: the slot is probed again until it stays", async () => {
+		const server = scripted({
+			settled: [],
+			probes: [],
+			restarts: ["0/100", "0/200", "0/300", "0/300"],
+		});
+		await captureOf(server.engine).start({
+			scope: SCOPE,
+			subscription: "tail",
+		});
+		assert.deepEqual(server.steps().slice(3), [
+			"create",
+			"horizon",
+			"settled?",
+			"probe",
+			"probe",
+			"probe",
+			"record",
+		]);
+	});
+
+	test("a slot that decodes from its first restart point and not from the next is replaced", async () => {
+		const server = scripted({
+			settled: [],
+			probes: ["ok", unmapped()],
+			restarts: ["0/100", "0/200"],
+		});
+		const position = await captureOf(server.engine).start({
+			scope: SCOPE,
+			subscription: "tail",
+		});
+		assert.equal(position, "0/2000", "the second slot's position");
+		assert.deepEqual(server.steps().slice(6), [
+			"probe",
 			"probe",
 			"drop-slot",
 			"create",

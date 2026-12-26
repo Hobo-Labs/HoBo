@@ -1,7 +1,10 @@
 # Product CLI contracts
 
-`hobo-composition-boundary.pact.json` pins the existing product composition
-boundary. `ci-cli.pact.json` adds the account CI consumer: policy read, bound App
+The composition of the CLI is an in-process call and has no contract file:
+`test/composed-cli.test.ts` runs collect, plan, up, down and dev on the default
+local runtime.
+
+`ci-cli.pact.json` pins the account CI consumer: policy read, bound App
 installation discovery, and isolated repository connection with bearer headers,
 generated protobuf JSON and the current policy revision in `If-Match`.
 `test/ci-command.test.ts` executes every interaction through the real CLI and
@@ -33,7 +36,7 @@ flow and a live owner confirmation remain release checks.
 `hobo login --relay <https-origin> --revoke` has no file here.
 `test/contracts/relay-owner-sign-out.pact.test.ts` generates its pact with Pact
 in a temporary directory from the real client, for the new epoch and the
-`writer_refused`, `store_unavailable` and `not_configured` refusals, then
+`writer_refused`, `ownership_unproven`, `store_unavailable` and `not_configured` refusals, then
 verifies it over HTTP against the owner sign-in of `@hobo/ci-gh-actions` that
 the relay serves. The config service's own answers are a stand-in there;
 `../../../apps/relay` tests its writes.

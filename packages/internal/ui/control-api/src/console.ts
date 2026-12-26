@@ -16,6 +16,7 @@ export type ConsolePath = `/console/${string}`;
 
 export type ConsoleRequest = Readonly<{
 	session: ConsoleSession;
+	origin: string;
 	param(name: string): string;
 	query: URLSearchParams;
 	form(action: ConsolePath, fields: Markup, className?: "row"): Markup;
@@ -27,11 +28,12 @@ export type ConsoleRedirect = Readonly<{ redirect: ConsolePath }>;
 export type ConsolePage = Readonly<{
 	path: ConsolePath;
 	navigation?: string;
+	maxFormBytes?: number;
 	get?(request: ConsoleRequest): Promise<ConsoleView>;
 	post?(
 		request: ConsoleRequest,
 		form: URLSearchParams,
-	): Promise<ConsoleRedirect>;
+	): Promise<ConsoleRedirect | ConsoleView>;
 }>;
 
 export type ConsoleMount = Readonly<{
@@ -58,6 +60,11 @@ export class ConsoleRefusal extends Error {
 }
 
 const MAX_FORM_BYTES = 32 * 1024;
+export const MAX_PARAMETER_LENGTH = 200;
+const PARAMETER = new RegExp(
+	`^[^\\p{Cc}\\p{Cs}/]{1,${MAX_PARAMETER_LENGTH}}$`,
+	"u",
+);
 const CSRF_FIELD = "_csrf";
 const HOME = "/console";
 const SIGN_IN = "/console/sign-in";
@@ -102,7 +109,7 @@ function matcher(page: ConsolePage) {
 				continue;
 			}
 			const text = decoded(value);
-			if (!/^[^\p{Cc}\p{Cs}/]{1,200}$/u.test(text)) return undefined;
+			if (!PARAMETER.test(text)) return undefined;
 			params.set(part.slice(1), text);
 		}
 		return params;
@@ -259,6 +266,7 @@ export function createConsoleListener(
 			const { session, csrf } = live;
 			const request: ConsoleRequest = {
 				session,
+				origin,
 				param(name) {
 					const value = params.get(name);
 					if (value === undefined)
@@ -281,11 +289,17 @@ export function createConsoleListener(
 			"application/x-www-form-urlencoded"
 		)
 			throw new ConsoleRefusal(400, "Send this change as a form.");
-		const body = await read(req, MAX_FORM_BYTES);
+		const limit =
+			pages.find(({ match }) => match(url.pathname))?.page.maxFormBytes ??
+			MAX_FORM_BYTES;
+		const body = await read(req, limit);
 		const live = await sessions.resolve(req);
 		if (live === undefined) return signedOut(res);
 		if (body === undefined)
-			throw new ConsoleRefusal(400, "That form is too large.");
+			throw new ConsoleRefusal(
+				400,
+				`That form is too large. The limit is ${limit / 1024} KiB.`,
+			);
 		const fields = new URLSearchParams(Buffer.from(body).toString("utf8"));
 		if (!constantTimeEqual(fields.get(CSRF_FIELD) ?? "", live.csrf))
 			throw new ConsoleRefusal(
@@ -305,7 +319,10 @@ export function createConsoleListener(
 		const { page, request } = find(url, live);
 		if (page.post === undefined)
 			throw new ConsoleRefusal(405, "This page accepts no changes.");
-		const next = new URL((await page.post(request, fields)).redirect, origin);
+		const answer = await page.post(request, fields);
+		if (!("redirect" in answer))
+			return send(res, 200, { ...frame(live, url.pathname), ...answer });
+		const next = new URL(answer.redirect, origin);
 		redirect(res, `${next.pathname}${next.search}`);
 	}
 

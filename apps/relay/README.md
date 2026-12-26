@@ -697,7 +697,9 @@ scanners, moves one usage-counter flush out of the measured phases. Measured
 spend pins **106**: budget checks read each payer's [reading](#provider-spend)
 at most once a minute, also when nothing has measured it (2 commands). Recording the routing decision behind
 the lease pins **108** (2 commands, and a third once the account's journal is
-full). The store's own
+full). Provider health and label-routed work pin **114**: recording that a
+launch was asked for (2 commands), and a launch check that reads both the work
+the relay did not place and the Sandbox jobs that just finished (4 commands). The store's own
 per-step cost on a workflow-bridge path is in
 [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-actions/README.md#command-cost) (62 before
 phase 4b, 43 after).
@@ -1021,12 +1023,13 @@ account's epoch to the later of its current value and now plus one
 millisecond, writes it back with the writer credential (never kept), drops the
 cached configuration and returns the epoch. The lock keeps two sign-outs from
 lowering it; a held lock, an unreadable store or a failed write is
-`store_unavailable`, a refused writer `writer_refused`. Only an Infisical
+`store_unavailable`, a refused writer `writer_refused`, and an entry without
+HoBo's `managed-by=hobo` metadata `ownership_unproven` (left unchanged). Only an Infisical
 config service offers it; elsewhere it is `not_configured`. Refusals follow RFC 8628
 (`authorization_pending`, `slow_down`, `access_denied`, `expired_token`) plus
 `not_owner`, `not_configured`, `device_flow_unavailable`, `session_required`,
 `not_bound`, `not_resolvable`, `invalid_request`, `github_refused`,
-`writer_refused` and `store_unavailable`. The
+`writer_refused`, `ownership_unproven` and `store_unavailable`. The
 messages are `relay_owner_login.proto` with `relay_owner_login.cue` in
 `@hobo/ci-gh-actions`; `contracts/relay-owner-login.provider.test.ts` verifies
 HoBo's consumer pact (`apps/cli/contracts/relay-owner-login.pact.json`)
@@ -1104,7 +1107,11 @@ Once the relay starts, `/mcp` is the account-authenticated server again.
   secret limited to one use and a few minutes in the store and types its
   client ID and secret into the same form. The relay logs in once (no retry),
   writes each accepted entry to the folder its loader reads, and revokes the
-  token. A revoke the store does not answer with `200` fails the write
+  token. An entry already there is overwritten only if its metadata has
+  `managed-by` = `hobo`. The relay checks every entry before the first write:
+  if one lacks the mark, nothing is written, the outcome is
+  `ownership-unproven` and `remedy` lists every such entry. Add the metadata in
+  Infisical to hand an entry over, or rename it. A revoke the store does not answer with `200` fails the write
   (`RevocationUnconfirmedError`, reported as `store-unavailable`), even after
   every entry was written, so no write is reported while the writer token may
   still be live. Possession of that one-use secret is the owner's
@@ -1237,6 +1244,8 @@ team issuer), and `HOBO_CI_SANDBOX_DOMAINS_JSON`
 (an explicit hostname allowlist). `HOBO_CI_SANDBOX_PROVIDER=agent37` selects
 the Agent37 guest driver instead of Vercel Sandbox (the default). Agent37
 receives an injected client and fails closed when driver options are absent.
+The deployed relay passes no Agent37 options, so it refuses that setting; admission
+and launch there accept Vercel Sandbox offers only.
 Discovery adopts only a running instance whose lease identity, pinned template,
 type, region, resources, and network still match the requested pool.
 Pool CPU, memory, disk and idle timeout are `PositiveQuantity` values and the
@@ -1432,6 +1441,9 @@ Copy the dashboard workflow into the repository once. It authenticates the
 route job to `POST /ci/providers/route` with a GitHub Actions OIDC token.
 The relay verifies the installation, active run and repository before
 returning a label for the dependent job. This path needs no bridge offers.
+A provider that stopped picking up jobs is skipped until a trial job starts. When
+the account has an enabled offer for a label, jobs that name the label count
+against its slots and budget, and a full provider is skipped too.
 It can consume GitHub and vendor minutes. Review billing and repository
 permissions with the vendor before enabling it.
 

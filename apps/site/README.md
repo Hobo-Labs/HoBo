@@ -81,7 +81,6 @@ full-screen tab starts Nod itself.
 
 | App | Browser preview | Cloudflare | Netlify and Vercel |
 | --- | --- | --- | --- |
-| To-do list | WIT component | Worker-hosted site | Static site |
 | Welcome page | Personal greeting | Worker-hosted site | Static site |
 | Packing assistant | On-device model with the same list | Worker-hosted site, on-device inference | Static site, on-device inference |
 | Seat booking | Local workerd and two SQLite-backed objects | Shared Durable Objects | Unavailable |
@@ -192,7 +191,7 @@ data will transfer.
 ## Try an app in your browser
 
 On `/examples/`, every example runs through one shared control. Pick an app,
-then select **Run app**. The welcome page and the to-do list run a
+then select **Run app**. The welcome page runs a
 digest-verified WebAssembly guest in this tab without an account. Nod installs [Nod](../../examples/nod/README.md) on the unkernel Linux machine in the
 tab: a Debian guest with Node.js and PostgreSQL from the npm registry, Nod built
 at a pinned revision by `scripts/nod-assets.mts`, and a small model that runs in
@@ -271,6 +270,24 @@ The browser downloads the JavaScript entry and Wasm files in parallel. In-page
 app launches start the sandboxed frame once the entry passes its digest check. The frame receives Wasm blobs through a dedicated message port
 only after every Wasm digest matches. The 20-second startup timer begins after
 verification so it excludes download time.
+
+Each target’s settings show where the app would run and whether HoBo has tested
+that target. `src/lib/examples/execution.ts` builds the label from the record in
+`@hobo/core/execution-evidence`, checked against the reader’s clock when the
+settings open. To mark an app’s target “Live, verified”, add
+its passing run to that target in the app’s
+[listing](../../examples/try-site/README.md#describe-an-app-once), with the run
+URL, 40-character revision, target and date. CI and sandbox targets use
+`liveRuns` instead. The label drops 30 days later.
+
+The app cards, **How it works and what it needs** and `examples/index.json` all
+come from the same listings. The page can run only the apps in
+`src/lib/examples/live/types.ts`, so the build stops if a listing names another
+anchor. HoBo never publishes to a target that its listing marks unknown or
+unsupported. The target shows **Not ready**.
+
+`scripts/test/nod-claims.test.ts` reads the listings as well as the site’s own
+Nod copy. It fails if either says that Nod monitors websites.
 
 Run `pnpm -C apps/site examples:verify-dist`
 after building to exercise the static artifact. The page and the manifest must reference the same guest source digest.
@@ -577,6 +594,12 @@ under its map and links to the owner page that `hobo serve control` serves from
 `examples/nod` on the same computer. `live/local-install.ts` takes the app name
 in that link from the example's Bindle.
 
+The same panel says whether someone may deploy Nod on HoBo, and why not.
+`live/nod-release.ts` runs the check that the server runs, on the record in
+`examples/nod/src/public-release.json`. The browser runs it again on each visit, so
+expired proof closes the page without a new build. The page can't see a stop
+or the number of installs on a host. The host checks those itself.
+
 Any change to these inputs, the rule, a target or the date recalculates the plan.
 Once applied, it also clears the confirmations given for the earlier plan.
 `live/hosting-costs.ts` holds the plan prices; after 90 days they expire and the
@@ -675,7 +698,10 @@ Notes:
   (request paths resolve inside `dist/` through `resolveInside` from
   `@hobo/core/contained-path`; an escaping path is a 404).
   It answers Netlify requests itself, so it never publishes a site, and rejects
-  any other provider request or HTTP 404. `site:deploy` runs it before
+  any other provider request or HTTP 404. A click inside the sandboxed app frame
+  goes through `clickOnceDrawn`, which waits until the pointer reaches the frame:
+  Chromium gives a click made before the frame is first drawn to the page behind
+  it, and Playwright reports that click as done. `site:deploy` runs it before
   every publish, then `landing:verify-dist`, which checks every landing-trail
   stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
 - `site:deploy` first builds the site's workspace dependencies

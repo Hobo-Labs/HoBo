@@ -100,6 +100,9 @@ const RunWorkflowJob = z.object({
 	// Queued jobs are unassigned: GitHub may send 0 or null.
 	runner_id: z.number().int().nonnegative().nullable().optional(),
 	runner_group_id: z.number().int().nonnegative().nullable().optional(),
+	created_at: z.string().optional(),
+	started_at: z.string().nullable().optional(),
+	completed_at: z.string().nullable().optional(),
 });
 
 export type GithubRunWorkflowJob = z.infer<typeof RunWorkflowJob>;
@@ -218,6 +221,11 @@ export async function rerunWorkflowJob(
 	);
 }
 
+export type GithubJobTimes = Readonly<{
+	startedAt?: string | null | undefined;
+	completedAt?: string | null | undefined;
+}>;
+
 export async function getJob(
 	api: GithubTransport,
 	installationId: number,
@@ -242,6 +250,8 @@ export async function getJob(
 			runner_group_id: z.number().int().nonnegative().nullable().optional(),
 			run_attempt: z.number().int().positive().optional(),
 			created_at: z.string().optional(),
+			started_at: z.string().nullable().optional(),
+			completed_at: z.string().nullable().optional(),
 		})
 		.parse(await response.json());
 }

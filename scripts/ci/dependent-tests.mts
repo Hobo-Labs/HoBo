@@ -1925,13 +1925,26 @@ const CHROMIUM_TEST_FILES = new Map([
 	[
 		"apps/cli",
 		[
+			"test/console-host.test.ts",
 			"test/evals/browser-pages.bombadil.eval.test.ts",
 			"test/mcp-store-choice-visual.test.ts",
 			"test/operations.test.ts",
 		],
 	],
 	["apps/mcp", ["test/secret-capture-framed.browser.test.ts"]],
-	["packages/internal/ui/control-api", ["test/application-browser.test.ts"]],
+	[
+		"packages/internal/ui/control-api",
+		[
+			"test/application-browser.test.ts",
+			"test/capability-pages.test.ts",
+			"test/console-browser.test.ts",
+			"test/deployment-pages.test.ts",
+			"test/installation-browser.test.ts",
+			"test/marketplace-pages.test.ts",
+			"test/member-pages.test.ts",
+			"test/organization-pages.test.ts",
+		],
+	],
 	[
 		"packages/internal/providers/data/wasm-sqlite",
 		["test/opfs.browser.test.ts"],

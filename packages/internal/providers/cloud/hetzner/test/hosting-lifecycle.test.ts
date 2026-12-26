@@ -39,7 +39,19 @@ function serverResolver(token: string) {
 }
 const resolver = serverResolver("fixture-access");
 
+const OWNER = `sha256:${"b".repeat(64)}`;
+
 function request(
+	physicalId?: string,
+	desired: Record<string, JsonValue> = {},
+): ResolveRequest {
+	return parseResolveRequest({
+		...observation(physicalId, desired),
+		owner: OWNER,
+	});
+}
+
+function observation(
 	physicalId?: string,
 	desired: Record<string, JsonValue> = {},
 ): ResolveRequest {
@@ -111,12 +123,11 @@ describe("hosting identity and readiness", () => {
 		).rejects.toThrow(/incomplete collection/i);
 		expect(sent(api)).toEqual(["GET /v1/servers?name=api"]);
 	});
-	it("round-trips full artifact and owner hashes through bounded native labels", async () => {
-		const artifactDigest = `sha256:${"a".repeat(64)}`,
-			ownershipRef = `sha256:${"b".repeat(64)}`;
+	it("round-trips the artifact hash through bounded native labels", async () => {
+		const artifactDigest = `sha256:${"a".repeat(64)}`;
 		const desired = {
 			artifactDigest,
-			ownershipRef,
+			ownershipRef: `sha256:${"d".repeat(64)}`,
 			serverType: "cx22",
 			image: "ubuntu-24.04",
 		};
@@ -133,7 +144,6 @@ describe("hosting identity and readiness", () => {
 		);
 		expect(observed?.outputs).toMatchObject({
 			artifactDigest,
-			ownershipRef,
 			operationConfirmed: true,
 		});
 		await api.transport({
@@ -147,7 +157,8 @@ describe("hosting identity and readiness", () => {
 			body: JSON.stringify({ labels: {} }),
 		});
 		expect(
-			(await resolver.read?.(request("41", desired), api.transport))?.outputs,
+			(await resolver.read?.(observation("41", desired), api.transport))
+				?.outputs,
 		).not.toHaveProperty("artifactDigest");
 		expect(api.countCreates()).toBe(1);
 	});

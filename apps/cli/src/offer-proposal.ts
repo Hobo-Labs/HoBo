@@ -29,6 +29,7 @@ import {
 	requireRecipe,
 	requireRecipeTerms,
 	type SolutionRecipe,
+	wholeServerRequest,
 } from "./recipe-plane.js";
 
 export type OfferCompilation =
@@ -126,8 +127,9 @@ export async function loadOfferProposal(input: {
 				data: { command: "offer", recipeId: recipe.id, consents: unlistable },
 			},
 		};
+	const placement = recipe.placements.find(({ server }) => server);
 	const uncovered = Object.values(bindle.resources).filter(
-		(resource) => !isBindlePrimitive(resource.kind),
+		(resource) => !placement && !isBindlePrimitive(resource.kind),
 	);
 	if (uncovered.length > 0)
 		return {
@@ -147,11 +149,9 @@ export async function loadOfferProposal(input: {
 				},
 			},
 		};
-	const request = deploymentRequestFromBindle(
-		bindle,
-		bindle.name,
-		recipe.delivers,
-	);
+	const request = placement
+		? wholeServerRequest(bindle.name, placement, recipe.delivers)
+		: deploymentRequestFromBindle(bindle, bindle.name, recipe.delivers);
 	const context = await buildRecipeContext({
 		definitions: definitionsOf(runtime),
 		evidenceDirectory: join(home, EVIDENCE_DIRECTORY),

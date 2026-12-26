@@ -191,6 +191,10 @@ type GithubJob = {
 	status: "queued" | "in_progress" | "completed";
 	runnerName: string | null;
 	runnerId: number | null;
+	labels?: readonly string[];
+	createdAt?: string;
+	startedAt?: string;
+	completedAt?: string;
 };
 
 export type StatelessHarness = Awaited<ReturnType<typeof openStatelessRelay>>;
@@ -282,11 +286,13 @@ export async function openStatelessRelay(
 		run_id: RUN_ID,
 		run_attempt: 1,
 		status: job.status,
-		labels: ["hobo"],
+		labels: job.labels ?? ["hobo"],
 		name: `job-${job.id}`,
 		runner_name: job.runnerName,
 		runner_id: job.runnerId,
-		created_at: new Date(nowMs - 60_000).toISOString(),
+		created_at: job.createdAt ?? new Date(nowMs - 60_000).toISOString(),
+		started_at: job.startedAt ?? null,
+		completed_at: job.completedAt ?? null,
 	});
 	const transport: GithubAppTransport = {
 		async request(_installationId, path, method = "GET", body) {
@@ -574,9 +580,9 @@ export async function openStatelessRelay(
 				id: jobId,
 				run_id: RUN_ID,
 				run_attempt: 1,
-				labels: ["hobo"],
+				labels: job?.labels ?? ["hobo"],
 				name: `job-${jobId}`,
-				created_at: new Date(nowMs - 60_000).toISOString(),
+				created_at: job?.createdAt ?? new Date(nowMs - 60_000).toISOString(),
 				runner_name: job?.runnerName ?? null,
 			},
 		});

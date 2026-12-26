@@ -27,7 +27,8 @@ copied into results or provider error messages.
   service, environment and project IDs. `SUCCESS` plus a credential-free HTTPS
   endpoint establishes control-plane readiness. Application health and artifact
   integrity require the independent hosting probe; they are not inferred here.
-- `stop(request, transport)` stops the pinned deployment and reads it again. Only
+- `stop(request, transport)` stops the deployment the request pins by its recorded id
+  and reads it again. Without that id it refuses and changes nothing. Only
   Railway's `deploymentStopped` flag, documented as all instances having stopped,
   confirms retirement. A `REMOVED` history status alone does not. `serviceDelete`
   is never used because it would delete deployments in other environments too.

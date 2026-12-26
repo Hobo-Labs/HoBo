@@ -43,14 +43,6 @@ function externalLink(text: string, href: string) {
 	return link;
 }
 
-const firstRun = {
-	hello: "No account needed.",
-	agent: "The model downloads about 160 MB when you ask.",
-	workerd: "First run downloads about 70 MB. Bookings stay on this device.",
-	native: "Linux downloads about 13 MB.",
-	nod: "First run downloads about 300 MB. Use a desktop browser with 4 GB of free memory.",
-} as const satisfies Record<App, string>;
-
 export async function startGuide() {
 	const root = guideElement<HTMLElement>(document, "[data-guide]");
 	const get = (selector: string) => guideElement<HTMLElement>(root, selector);
@@ -330,7 +322,7 @@ export async function startGuide() {
 			verb,
 			clouds.length
 				? `Publishes a public copy on ${placeList(clouds)}.`
-				: firstRun[app],
+				: (story.dataset.startNote ?? ""),
 		];
 	}
 	const hostingModel = () =>
@@ -838,6 +830,7 @@ export async function startGuide() {
 					"setup",
 					"Set up sandbox providers",
 					"Add API keys on your computer. The link carries only your provider choices, rules and budget.",
+					undefined,
 					() => true,
 				);
 			if (!relayMissing() && !boxes.hasKeys()) return boxes.open(candidate);

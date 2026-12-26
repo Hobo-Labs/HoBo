@@ -1,6 +1,12 @@
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { existsSync } from "node:fs";
 
+import {
+	carriesMark,
+	descriptionCarriesMark,
+	HOBO_MARK,
+	HOBO_MARK_TEXT,
+} from "@hobo/secrets-infisical";
 import { z } from "zod";
 
 import type { OwnerChannel } from "./owner-channel.js";
@@ -46,6 +52,7 @@ export interface WorkloadOidc {
 export interface InfisicalAccessOptions {
 	readonly family: "ci" | "cd";
 	readonly projectId?: string;
+	readonly recordedIdentityId?: string;
 	readonly run: RunCommand;
 	readonly which: (bin: string) => Promise<string | undefined>;
 	readonly toolsDir: string;
@@ -57,6 +64,7 @@ export interface InfisicalAccessOptions {
 	readonly apiOrigin?: string;
 	/** The workload's OIDC issuer: OIDC Auth instead of a bearer token. */
 	readonly workloadOidc?: WorkloadOidc;
+	readonly server?: string;
 	readonly exists?: (file: string) => boolean;
 	/** How to reach an owner who is not at this machine (a remote dev box). */
 	readonly owner?: OwnerChannel;
@@ -89,7 +97,12 @@ export type InfisicalAccess =
 
 /** A JSON request body: strings, numbers and nested objects of them. */
 type ApiBody = {
-	readonly [key: string]: string | number | boolean | ApiBody;
+	readonly [key: string]:
+		| string
+		| number
+		| boolean
+		| ApiBody
+		| readonly ApiBody[];
 };
 
 const infisicalProject = z.object({
@@ -97,6 +110,7 @@ const infisicalProject = z.object({
 	name: z.string(),
 	slug: z.string().optional(),
 	type: z.string().optional(),
+	description: z.string().nullish(),
 	environments: z
 		.array(z.object({ name: z.string(), slug: z.string() }))
 		.default([]),
@@ -108,6 +122,21 @@ const projectList = z.object({ projects: z.array(infisicalProject) });
 const SECRET_MANAGER = "secret-manager";
 const HOBO_PROJECT = "hobo";
 const PRODUCTION_SLUGS = ["production", "prod", "staging", "dev"] as const;
+
+const SERVER_MARK = /(?:^|\s)managed-by=hobo-server-[0-9a-f]{16}(?:\s|$)/u;
+const matchesOnlyItself = (claim: string) =>
+	claim.length <= 255 &&
+	(/^\w[\w@.:/=-]*$/u.test(claim) ||
+		/^\w[\w@.:=-]*(?:\|[\w@.:=-]+)*$/u.test(claim));
+
+const serverNameFor = (
+	server: string,
+	{ issuer, audience, subject }: WorkloadOidc,
+) =>
+	`hobo-server-${createHash("sha256")
+		.update(JSON.stringify([server, issuer, audience, subject]))
+		.digest("hex")
+		.slice(0, 16)}`;
 
 const isSecretManager = (project: InfisicalProject) =>
 	(project.type ?? SECRET_MANAGER) === SECRET_MANAGER;
@@ -143,6 +172,21 @@ function sessionFromCopied(copied: string): string | undefined {
 
 const jwtPayload = z.object({ organizationId: z.string().min(1) });
 const created = z.object({ identity: z.object({ id: z.string() }) });
+const identityMetadata = z.object({
+	identity: z.object({
+		metadata: z
+			.array(z.object({ key: z.string(), value: z.string() }))
+			.default([]),
+	}),
+});
+const identityOidc = z.object({
+	identityOidcAuth: z.object({
+		oidcDiscoveryUrl: z.string(),
+		boundIssuer: z.string(),
+		boundAudiences: z.string(),
+		boundSubject: z.string().nullish(),
+	}),
+});
 const tokenCreated = z.object({ accessToken: z.string().min(1) });
 
 /** The organization a user session token belongs to (its JWT payload). */
@@ -307,6 +351,27 @@ export async function provisionInfisicalAccess(
 		remediation,
 	});
 
+	const { server, workloadOidc: oidc } = options;
+	if (
+		server !== undefined &&
+		(oidc === undefined ||
+			!matchesOnlyItself(oidc.subject) ||
+			!matchesOnlyItself(oidc.audience))
+	)
+		return refused(
+			"SERVER_IDENTITY",
+			"Infisical cannot trust exactly one person from this HoBo sign-in: its account or audience name is missing or has unsupported characters.",
+			[
+				"Sign in with hobo login through an issuer whose subject and audience use only letters, digits and _ @ . : = - with either single | or /, starting with a letter or digit.",
+			],
+		);
+	const name =
+		server !== undefined && oidc !== undefined
+			? serverNameFor(server, oidc)
+			: `hobo-${options.family}`;
+	const newProject = server ? name : HOBO_PROJECT;
+	const newProjectMark = server ? `managed-by=${name}` : HOBO_MARK_TEXT;
+
 	const obtained = await infisicalOwnerSession(options);
 	if (obtained.kind !== "session") return obtained;
 	let session = obtained.jwt;
@@ -396,7 +461,15 @@ export async function provisionInfisicalAccess(
 				throw error;
 			}
 		};
-		let project = await configured(options.projectId);
+		let project = server ? undefined : await configured(options.projectId);
+		if (SERVER_MARK.test(project?.description ?? ""))
+			return refused(
+				"SERVER_PROJECT",
+				`The configured Infisical project belongs to a server you rent, and that server can read it, so HoBo keeps no ${fam} secrets there.`,
+				[
+					"Set INFISICAL_PROJECT_ID to your own project, or clear it, then run again.",
+				],
+			);
 		if (project === undefined) {
 			const { projects } = await call(
 				"listing the Secrets Management projects",
@@ -404,48 +477,137 @@ export async function provisionInfisicalAccess(
 				"GET",
 				`/api/v1/projects?${new URLSearchParams({ type: SECRET_MANAGER })}`,
 			);
-			const candidates = projects.filter(isSecretManager);
-			const named = candidates.filter((candidate) =>
-				[candidate.name, candidate.slug].some(
-					(label) => label?.toLowerCase() === HOBO_PROJECT,
-				),
+			const candidates = projects.filter(
+				(candidate) =>
+					isSecretManager(candidate) &&
+					(server
+						? (candidate.description ?? "")
+								.split(/\s+/u)
+								.includes(newProjectMark)
+						: !SERVER_MARK.test(candidate.description ?? "")),
 			);
-			project = candidates.length === 1 ? candidates[0] : named[0];
-			if (project === undefined && candidates.length > 1) {
-				const names = candidates.map((candidate) => candidate.name);
+			const marked = server
+				? candidates
+				: candidates.filter((candidate) =>
+						descriptionCarriesMark(candidate.description),
+					);
+			const offered = marked.length > 0 ? marked : candidates;
+			project =
+				marked.length === 1
+					? marked[0]
+					: marked.find((candidate) =>
+							[candidate.name, candidate.slug].some(
+								(label) => !server && label?.toLowerCase() === HOBO_PROJECT,
+							),
+						);
+			if (project === undefined && offered.length > 0) {
+				const names = offered.map((candidate) => candidate.name);
+				const found =
+					marked.length > 0
+						? "several Secrets Management projects handed to HoBo"
+						: "Secrets Management projects, but none is handed to HoBo";
 				const picked =
 					new Set(names).size === names.length
 						? await options.owner?.choose?.({
 								title: "Infisical project",
-								message: `Your Infisical organization has several Secrets Management projects and none is named ${HOBO_PROJECT}. Choose the one HoBo should keep this ${options.family.toUpperCase()} project's secrets in.`,
+								message: `Your Infisical organization has ${found}. Choose the one HoBo should keep this ${fam} project's secrets in. HoBo adds its folder and its machine identity to it.`,
 								choices: names.map((name) => ({ value: name, label: name })),
 							})
 						: undefined;
-				project = candidates.find((candidate) => candidate.name === picked);
+				project = offered.find((candidate) => candidate.name === picked);
+				if (project === undefined)
+					return refused(
+						names.length > 1 ? "PROJECT_AMBIGUOUS" : "OWNERSHIP_UNPROVEN",
+						`Your Infisical organization has ${found} (${names.join(", ")}), so HoBo changed nothing.`,
+						[
+							marked.length > 0
+								? `In Infisical (${api}), keep ${newProjectMark} in the description of only the project HoBo should use (Project Settings).`
+								: `In Infisical (${api}), add ${HOBO_MARK_TEXT} to the description of the project HoBo should use (Project Settings).`,
+							"Run again: HoBo uses that project from then on.",
+						],
+					);
 			}
-			if (project === undefined && candidates.length > 1)
+		}
+		const listed = await call(
+			"listing the organization's identities",
+			orgIdentities,
+			"GET",
+			`/api/v2/organizations/${organizationId}/identity-memberships?search=${encodeURIComponent(name)}`,
+		);
+		const named = listed.identityMemberships
+			.map((membership) => membership.identity)
+			.filter((identity) => identity.name === name);
+		const madeByHobo = async (id: string): Promise<boolean> => {
+			const { identity } = await call(
+				"reading the identity",
+				identityMetadata,
+				"GET",
+				`/api/v1/identities/${encodeURIComponent(id)}`,
+			);
+			return carriesMark(identity.metadata);
+		};
+		let existing = named.find(
+			(identity) => identity.id === options.recordedIdentityId,
+		);
+		for (const identity of named) {
+			if (existing !== undefined) break;
+			if (await madeByHobo(identity.id)) existing = identity;
+		}
+		if (existing === undefined && named.length > 0)
+			return refused(
+				"OWNERSHIP_UNPROVEN",
+				`Your Infisical organization has a machine identity named ${name} that nothing shows HoBo made, so HoBo left it unchanged.`,
+				[
+					`To hand it to HoBo, add the metadata ${HOBO_MARK.key} = ${HOBO_MARK.value} to it in Infisical (${api}, Organization Settings → Access Control → Machine Identities).`,
+					"To keep it as yours, rename it: HoBo then creates its own.",
+				],
+			);
+		const methods = existing?.authMethods ?? [];
+		if (
+			server !== undefined &&
+			oidc !== undefined &&
+			existing &&
+			methods.length > 0
+		) {
+			const trusted = methods.includes("oidc-auth")
+				? (
+						await call(
+							"reading whom the identity trusts",
+							identityOidc,
+							"GET",
+							`/api/v1/auth/oidc-auth/identities/${existing.id}`,
+						)
+					).identityOidcAuth
+				: undefined;
+			if (
+				methods.length > 1 ||
+				trusted?.oidcDiscoveryUrl !== oidc.discoveryUrl ||
+				trusted.boundIssuer !== oidc.issuer ||
+				trusted.boundAudiences !== oidc.audience ||
+				trusted.boundSubject !== oidc.subject
+			)
 				return refused(
-					"PROJECT_AMBIGUOUS",
-					`Your Infisical organization has several Secrets Management projects (${candidates.map((candidate) => candidate.name).join(", ")}), and none is named ${HOBO_PROJECT}.`,
+					"SERVER_IDENTITY",
+					`The Infisical machine identity ${name} no longer trusts only your HoBo sign-in, so HoBo left it unchanged.`,
 					[
-						`In Infisical (${api}), rename the project HoBo should use to ${HOBO_PROJECT} (Project Settings → Project name).`,
-						"Run again: HoBo uses that project from then on.",
+						`Delete that identity in Infisical (${api}, Organization Settings → Access Control → Machine Identities), then run again: HoBo creates a new one.`,
 					],
 				);
-			project ??= (
-				await call(
-					`creating the ${HOBO_PROJECT} project`,
-					oneProject,
-					"POST",
-					"/api/v1/projects",
-					{
-						projectName: HOBO_PROJECT,
-						type: SECRET_MANAGER,
-						shouldCreateDefaultEnvs: true,
-					},
-				)
-			).project;
 		}
+		project ??= (
+			await call(
+				`creating the ${newProject} project`,
+				oneProject,
+				"POST",
+				"/api/v1/projects",
+				{
+					projectName: newProject,
+					type: SECRET_MANAGER,
+					shouldCreateDefaultEnvs: true,
+					projectDescription: newProjectMark,
+				},
+			)
+		).project;
 		projectName = project.name;
 		const projectId = project.id;
 		knownIds.push(projectId);
@@ -464,16 +626,6 @@ export async function provisionInfisicalAccess(
 				{ name: "Production", slug: DEFAULT_INFISICAL_ENVIRONMENT },
 			);
 		const environment = present ?? DEFAULT_INFISICAL_ENVIRONMENT;
-		const name = `hobo-${options.family}`;
-		const listed = await call(
-			"listing the organization's identities",
-			orgIdentities,
-			"GET",
-			`/api/v2/organizations/${organizationId}/identity-memberships?search=${encodeURIComponent(name)}`,
-		);
-		const existing = listed.identityMemberships.find(
-			(membership) => membership.identity.name === name,
-		)?.identity;
 		const identityId =
 			existing?.id ??
 			(
@@ -486,12 +638,11 @@ export async function provisionInfisicalAccess(
 						name,
 						organizationId,
 						role: "no-access",
+						metadata: [HOBO_MARK],
 					},
 				)
 			).identity.id;
 		knownIds.push(identityId);
-		const methods = existing?.authMethods ?? [];
-		const oidc = options.workloadOidc;
 		if (oidc !== undefined && !methods.includes("oidc-auth"))
 			await call(
 				"attaching OIDC Auth",
@@ -504,6 +655,9 @@ export async function provisionInfisicalAccess(
 					boundAudiences: oidc.audience,
 					boundSubject: oidc.subject,
 					boundClaims: {},
+					...(server
+						? { accessTokenTTL: 3600, accessTokenMaxTTL: 3600 }
+						: undefined),
 				},
 			);
 		else if (oidc === undefined && !methods.includes("token-auth"))

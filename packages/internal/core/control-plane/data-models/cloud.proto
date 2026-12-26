@@ -133,6 +133,7 @@ message MatchDecided {
   map<string, string> realization_parameters = 18;
   repeated string non_portable_rows = 19;
   FinancialRoutingDisclosure financial_routing = 20;
+  optional string catalog_organization = 21;
 }
 
 // A resolved node of the DeploymentPlan DAG (control-plane.md step 6).
@@ -203,6 +204,14 @@ message RegistryCatalogEntry {
 message ProviderApprovedRecord {
   string provider_id = 1;
   string approved_by = 2;
+  string version = 3;
+  string reason = 4;
+}
+
+message CapabilityDecision {
+  string provider_id = 1;
+  string version = 2;
+  string reason = 3;
 }
 
 // ---- S2-03a/b: Orchestrator + ResourceActor FSM + Executor wire records ----
