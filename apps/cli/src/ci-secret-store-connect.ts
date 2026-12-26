@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import type { CommandResult } from "@hobo/commands";
 import {
+	formatSecretStoreBinding,
 	githubDeployReaderTrust,
 	githubDeployTrust,
 	githubReaderSubject,
@@ -8,6 +9,7 @@ import {
 	type ParsedSecretStoreBinding,
 	parseSecretStoreBinding,
 	RELAY_SECRET_PATH,
+	SECRET_STORE_BINDING_ENTRY,
 	SecretStoreBindingSchema,
 	SecretStoreError,
 	updateDeployIdentityTrust,
@@ -15,10 +17,13 @@ import {
 import {
 	createInfisicalClient,
 	githubActionsJwtSource,
+	HOBO_MARK_TEXT,
 	InfisicalError,
 	jwtOidcClaimHints,
+	type OwnedIdentity,
 	oidcAuth,
 	parseInfisicalBinding,
+	recordedIdentity,
 } from "@hobo/secrets-infisical";
 import {
 	RELAY_DEPLOY_READER_OIDC_AUDIENCE,
@@ -30,6 +35,7 @@ import {
 	type CiSecretStoreInput,
 	loadSecretStoreBinding,
 	parseOwnerStoreBinding,
+	proveSecretStoreBindingWritable,
 	readSecretStoreBindingText,
 	SecretStoreBindingRefusal,
 	writeSecretStoreBinding,
@@ -40,8 +46,11 @@ import {
 } from "./ci-secret-store-github.js";
 import {
 	ensureDeployReader,
+	type FoundIdentity,
+	type FoundProject,
 	findRelayLayout,
 	findRelayVercelTeam,
+	proveFoundLayout,
 	RELAY_LAYOUT_NAMES,
 	RelayLayoutRefusal,
 } from "./ci-secret-store-resolve.js";
@@ -97,7 +106,9 @@ function refusedConnect(code: string, message: string): CommandResult {
 
 interface LookedUp {
 	readonly ids: Readonly<Partial<Record<ConnectIdOption, string>>>;
+	readonly projectMarked?: boolean;
 	readonly deployProjectId?: string;
+	readonly deployProjectMarked?: boolean;
 	readonly deployCredentialIdentityId?: string;
 	readonly session?: string;
 }
@@ -149,6 +160,7 @@ async function lookUpLayout(
 		return {
 			kind: "found",
 			session: signedIn.session,
+			projectMarked: found.projectMarked === true,
 			ids: {
 				...(found.projectId !== undefined
 					? { "project-id": found.projectId }
@@ -162,7 +174,10 @@ async function lookUpLayout(
 				...(team !== undefined ? { team } : undefined),
 			},
 			...(found.deployProjectId !== undefined
-				? { deployProjectId: found.deployProjectId }
+				? {
+						deployProjectId: found.deployProjectId,
+						deployProjectMarked: found.deployProjectMarked === true,
+					}
 				: undefined),
 			...(found.deployCredentialIdentityId !== undefined
 				? { deployCredentialIdentityId: found.deployCredentialIdentityId }
@@ -214,16 +229,14 @@ export async function runCiSecretStoreConnect(
 	if (lookup.kind === "refused")
 		return refusedConnect(lookup.code, lookup.message);
 	const given = (key: ConnectIdOption) => known(key) ?? lookup.ids[key];
-	let deployProjectId = knownDeployProject ?? lookup.deployProjectId ?? "";
+	let deployProjectId = knownDeployProject || lookup.deployProjectId || "";
 	const relayIdentityId = given("relay-identity-id") ?? "";
 	const deployIdentityId = given("deploy-identity-id") ?? "";
 	let deployCredentialIdentityId =
-		knownReader ?? lookup.deployCredentialIdentityId ?? "";
+		knownReader || lookup.deployCredentialIdentityId || "";
 	const makeReader =
 		lookup.session !== undefined &&
 		(deployProjectId === "" || deployCredentialIdentityId === "");
-	const hasDeployCredential =
-		makeReader || deployProjectId !== "" || deployCredentialIdentityId !== "";
 	const missing = [
 		...(!makeReader &&
 		(deployProjectId === "") !== (deployCredentialIdentityId === "")
@@ -263,7 +276,7 @@ export async function runCiSecretStoreConnect(
 				)
 				.join(
 					", ",
-				)}: HoBo found the rest by name. Create what is missing under exactly that name and run again.`,
+				)}: HoBo found the rest by name. Create what is missing under exactly that name, with ${HOBO_MARK_TEXT} in a project's description and as an identity's metadata, and run again.`,
 		);
 	if (missing.length > 0)
 		return {
@@ -284,6 +297,8 @@ export async function runCiSecretStoreConnect(
 			data: data("connect", { missing: ["repo"] }),
 		};
 	let binding: ParsedSecretStoreBinding;
+	let writer: OwnedIdentity;
+	let reader: OwnedIdentity | undefined;
 	let trust: ReturnType<typeof githubDeployTrust>;
 	let readerTrust: ReturnType<typeof githubDeployReaderTrust>;
 	try {
@@ -296,24 +311,73 @@ export async function runCiSecretStoreConnect(
 		});
 		trust = githubDeployTrust(subject);
 		readerTrust = githubDeployReaderTrust(subject);
-		if (
-			lookup.session !== undefined &&
-			(makeReader || knownReader === undefined)
-		) {
+		const identityFound = (
+			known: string | undefined,
+			identity: FoundIdentity,
+		): readonly FoundIdentity[] =>
+			known === undefined && identity.id !== "" ? [identity] : [];
+		const projectFound = (
+			known: string | undefined,
+			project: FoundProject,
+		): readonly FoundProject[] =>
+			known === undefined && project.id !== "" ? [project] : [];
+		const proven =
+			lookup.session === undefined
+				? new Map<string, OwnedIdentity>()
+				: await proveFoundLayout({
+						siteUrl: text(input, "site-url") ?? "https://app.infisical.com",
+						session: lookup.session,
+						projects: [
+							...projectFound(known("project-id"), {
+								id: given("project-id") ?? "",
+								name: RELAY_LAYOUT_NAMES.project,
+								option: "--project-id",
+								marked: lookup.projectMarked === true,
+							}),
+							...projectFound(knownDeployProject || undefined, {
+								id: deployProjectId,
+								name: RELAY_LAYOUT_NAMES.deployProject,
+								option: "--deploy-project-id",
+								marked: lookup.deployProjectMarked === true,
+							}),
+						],
+						identities: [
+							...identityFound(known("relay-identity-id"), {
+								id: relayIdentityId,
+								name: RELAY_LAYOUT_NAMES.relayIdentity,
+								option: "--relay-identity-id",
+							}),
+							...identityFound(known("deploy-identity-id"), {
+								id: deployIdentityId,
+								name: RELAY_LAYOUT_NAMES.writerIdentity,
+								option: "--deploy-identity-id",
+							}),
+							...identityFound(knownReader || undefined, {
+								id: deployCredentialIdentityId,
+								name: RELAY_LAYOUT_NAMES.readerIdentity,
+								option: "--deploy-credential-identity-id",
+							}),
+						],
+						...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
+					});
+		writer = proven.get(deployIdentityId) ?? recordedIdentity(deployIdentityId);
+		if (deployCredentialIdentityId !== "")
+			reader =
+				proven.get(deployCredentialIdentityId) ??
+				recordedIdentity(deployCredentialIdentityId);
+		if (lookup.session !== undefined && (makeReader || !knownReader)) {
+			await proveSecretStoreBindingWritable(input.bindingStore);
 			const made = await ensureDeployReader({
 				siteUrl: text(input, "site-url") ?? "https://app.infisical.com",
 				session: lookup.session,
-				found: {
-					...(deployProjectId !== "" ? { deployProjectId } : undefined),
-					...(deployCredentialIdentityId !== ""
-						? { deployCredentialIdentityId }
-						: undefined),
-				},
+				deployProjectId: deployProjectId || undefined,
+				reader,
 				readerTrust,
 				...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
 			});
 			deployProjectId = made.deployProjectId;
-			deployCredentialIdentityId = made.deployCredentialIdentityId;
+			reader = made.reader;
+			deployCredentialIdentityId = made.reader;
 		}
 		binding = parseSecretStoreBinding(
 			create(SecretStoreBindingSchema, {
@@ -379,19 +443,34 @@ export async function runCiSecretStoreConnect(
 			"Your secret store already holds a binding for other ids. Pass --yes to replace it, or re-run without ids to repair its deploy trust.",
 		);
 
+	const unchanged =
+		existing !== undefined &&
+		formatSecretStoreBinding(existing) === formatSecretStoreBinding(binding);
+	if (!unchanged)
+		try {
+			await proveSecretStoreBindingWritable(input.bindingStore);
+		} catch (error) {
+			if (error instanceof SecretStoreBindingRefusal)
+				return refusedConnect(
+					error.code,
+					`${error.message} No identity's trust was changed.`,
+				);
+			throw error;
+		}
+
 	const trustUpdates = [
-		...(hasDeployCredential
+		...(reader !== undefined
 			? [
 					{
 						identity: "hobo-ci-deploy-reader",
-						identityId: binding.deployCredentialIdentityId,
+						identityId: reader,
 						trust: readerTrust,
 					},
 				]
 			: []),
 		{
 			identity: "hobo-ci-writer",
-			identityId: binding.deployIdentityId,
+			identityId: writer,
 			trust,
 		},
 	] as const;
@@ -435,7 +514,7 @@ export async function runCiSecretStoreConnect(
 		applied,
 	};
 	const deployCredentialTrust: DeployTrustReport | undefined =
-		hasDeployCredential
+		reader !== undefined
 			? {
 					identity: "hobo-ci-deploy-reader",
 					issuer: readerTrust.issuer,
@@ -443,9 +522,8 @@ export async function runCiSecretStoreConnect(
 					applied,
 				}
 			: undefined;
-	let written: string;
 	try {
-		written = await writeSecretStoreBinding(input.bindingStore, binding);
+		if (!unchanged) await writeSecretStoreBinding(input.bindingStore, binding);
 	} catch (error) {
 		if (error instanceof SecretStoreBindingRefusal)
 			return refusedConnect(error.code, error.message);
@@ -463,9 +541,9 @@ export async function runCiSecretStoreConnect(
 		ok: true,
 		status: "connected",
 		code: "HOBO_CI_SECRET_STORE_CONNECTED",
-		message: `Wrote the coordinates to your secret store as ${written}; they are never committed or shown. ${trustLine} Then run hobo ci secret-store verify where each identity can sign in.`,
+		message: `${unchanged ? `Your secret store already holds these coordinates as ${SECRET_STORE_BINDING_ENTRY}, so HoBo did not write them again` : `Wrote the coordinates to your secret store as ${SECRET_STORE_BINDING_ENTRY}`}; they are never committed or shown. ${trustLine} Then run hobo ci secret-store verify where each identity can sign in.`,
 		data: data("connect", {
-			binding: written,
+			binding: SECRET_STORE_BINDING_ENTRY,
 			kind: binding.kind,
 			deployTrust,
 			deployCredentialTrust,

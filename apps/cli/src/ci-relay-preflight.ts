@@ -3,6 +3,7 @@ import type { OwnerChannel } from "@hobo/ci";
 import {
 	RELAY_SETUP_WRITER_CLIENT_ID,
 	RELAY_SETUP_WRITER_CLIENT_SECRET,
+	RelaySetupWriteError,
 	relaySetupForm,
 } from "@hobo/ci-gh-actions";
 import { type CommandResult, loadBindleDefinition } from "@hobo/commands";
@@ -53,6 +54,13 @@ function reject(
 			? { data: { missing: [...gaps.missing], invalid: [...gaps.invalid] } }
 			: undefined),
 	};
+}
+
+function handOverRequired(error: RelaySetupWriteError): CommandResult {
+	return reject(
+		"HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN",
+		`${error.remedy} ${error.written.length === 0 ? "HoBo wrote nothing" : `HoBo wrote ${error.written.join(", ")} before this`}; run the command again after the change.`,
+	);
 }
 
 function incomplete(gaps: RelayConfigGaps) {
@@ -220,13 +228,22 @@ async function complete(
 				await writer({ clientId, clientSecret }, accepted);
 				settings.recordStoreChange?.();
 			} catch (error) {
-				settings.markUncertainWrite?.();
+				const refused =
+					error instanceof RelaySetupWriteError &&
+					error.code === "ownership-unproven";
+				if (!refused) settings.markUncertainWrite?.();
+				else if (error.written.length > 0) settings.recordStoreChange?.();
 				throw error;
 			}
 			return undefined;
 		});
 		if (rejected) return incomplete(rejected);
-	} catch {
+	} catch (error) {
+		if (
+			error instanceof RelaySetupWriteError &&
+			error.code === "ownership-unproven"
+		)
+			return handOverRequired(error);
 		return reject(
 			"HOBO_CI_RELAY_CONFIG_WRITE_UNVERIFIED",
 			"HoBo could not confirm the private configuration update. Recheck the selected store with hobo can-deploy before retrying.",

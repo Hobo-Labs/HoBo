@@ -504,6 +504,42 @@ describe("MCP owner setup privacy", () => {
 		},
 	);
 
+	it.each([
+		["cd", "HOBO_CD_OWNERSHIP_UNPROVEN"],
+		["ci", "HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN"],
+	] as const)(
+		"names the entries hobo %s up cannot tell HoBo made, and no private detail",
+		async (family, code) => {
+			const f = fixture();
+			try {
+				f.run.mockResolvedValueOnce({
+					exitCode: 1,
+					stdout: JSON.stringify({
+						ok: false,
+						status: "refused",
+						code,
+						message:
+							'HOBO_CD_SETTINGS (private-id), HOBO_CI_WEBHOOK_SECRET in "private-vault"',
+					}),
+					stderr: "",
+				});
+				const result = await f.call(family, ["up", "--hand-off"]);
+				expect(result.body).toMatchObject({
+					ok: false,
+					code,
+					action: "hand-over-existing-entry",
+					message: expect.stringContaining(
+						"HOBO_CD_SETTINGS, HOBO_CI_WEBHOOK_SECRET",
+					),
+				});
+				expect(result.body.message).toContain("managed-by=hobo");
+				expect(JSON.stringify(result.response)).not.toContain("private-");
+			} finally {
+				await f.owner.close();
+			}
+		},
+	);
+
 	it("reports runtime gaps for CI setup using only known entry names", async () => {
 		const f = fixture();
 		try {

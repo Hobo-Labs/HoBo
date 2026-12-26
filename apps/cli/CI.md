@@ -122,6 +122,7 @@ SSH, forward the printed port first.
 | Refusal | Meaning |
 | --- | --- |
 | `HOBO_RELAY_SIGN_OUT_WRITER_REFUSED` | the config service refused the writer; nothing was signed out |
+| `HOBO_RELAY_SIGN_OUT_OWNERSHIP_UNPROVEN` | the store's `HOBO_CI_CONTROL_TOKENS_JSON` lacks the metadata `managed-by=hobo`, or the writer lacks Describe Secret; the entry was left unchanged and nothing was signed out |
 | `HOBO_RELAY_SIGN_OUT_WRITER_INVALID` | the client ID or client secret has the wrong form; nothing was signed out |
 | `HOBO_RELAY_SIGN_OUT_NOT_CONFIGURED` | the relay's config service is not Infisical; nothing was signed out |
 | `HOBO_RELAY_SIGN_OUT_STORE_UNAVAILABLE` | the write was not confirmed, or another sign-out is running; earlier sessions may still work |
@@ -819,7 +820,7 @@ hobo ci deploy --cwd apps/relay --ref main --sha <commit> \
 |---|---|
 | `--repo`, `--project` | Override the Yard's `repository` and `project` (a fork, a scratch project) |
 | `--set NAME=value` | A non-secret setting the Bindle's `config()` declares, or an input a chosen binding asks for. Never a setting the Yard already sets, never a secret, and never a storage integration's variable (`DATABASE_*`, `REDIS_*`, `KV_*`, `UPSTASH_*`, `TURSO_*`, `LIBSQL_*`, `BLOB_*`, `VALKEY_*`) or a store coordinate (any `INFISICAL_*` name, `*_PROJECT_ID`, `*_TEAM_ID`, `*_ORG_ID`, `*_IDENTITY_ID`, OIDC, subject or binding name) |
-| `--provision` | Before deploying, attach the Marketplace bindings the Camp chooses (the Upstash cache), idempotently. Uses `HOBO_VERCEL_CLI`, the pinned workspace Vercel CLI, or `vercel` on `PATH`. A failed attachment is reported in `provisioned` and the deploy goes ahead |
+| `--provision` | Before deploying, attach the Marketplace bindings the Camp chooses (the Upstash cache), idempotently. A resource that has the binding's name but is not connected to the project is left alone and reported. Uses `HOBO_VERCEL_CLI`, the pinned workspace Vercel CLI, or `vercel` on `PATH`. A failed attachment is reported in `provisioned` and the deploy goes ahead |
 | `--wait` | Drive the deployment to READY and verification with a 20-minute budget checked between passes; ERROR or CANCELED is `HOBO_CI_DEPLOY_NOT_READY` |
 | `--sha` | Required. The commit the build pins and the build is made from; the checkout must be at it (`HOBO_CI_DEPLOY_CHECKOUT_MISMATCH`) |
 
@@ -927,8 +928,20 @@ with HoBo's Vercel connection (`hobo cd up`). It never creates the relay or
 writer identity: a missing one refuses with
 `HOBO_CI_SECRET_STORE_LAYOUT_MISSING`, naming it. If a run stops while it makes
 the deploy project or the reader, run it again: it finds what the earlier run
-made and adds the reader's trust if that is what was missing. Ids given as
-options win, as before:
+made and adds the reader's trust if that is what was missing. Before it
+records or changes a project or identity it found by name, it requires proof
+HoBo or you put it there for this: the identity metadata `managed-by` = `hobo`,
+or `managed-by=hobo` in the project's description. HoBo writes both when it
+creates them; add them to the ones you made. Without it, `connect` changes
+nothing and refuses with `HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN`, naming
+every project and identity that lacks the mark. Ids given as options, or
+already in the binding, need no mark.
+
+The coordinates are the entry `HOBO_CI_SECRET_STORE_BINDING` in your store.
+`connect` and `provision` check that they may write it before they change any
+project, identity or trust, and refuse with the same code if an entry of that
+name lacks [your store's mark](../ci/README.md#handing-an-existing-entry-to-hobo).
+`connect` leaves the entry alone when the coordinates did not change:
 
 ```sh
 hobo ci secret-store connect --cwd apps/relay --repo <owner/name>
@@ -1034,7 +1047,13 @@ secret-capture MCP App: `capture_secret` opens a form the owner types into
 (an MCP App in hosts that support MCP Apps, a `127.0.0.1` page otherwise, by
 URL-mode elicitation where the client supports it); the value is sealed in
 the form, opened in the `hobo-mcp` process and written with a one-use
-`hobo-secret-writer` session (`src/mcp-secret-capture.ts`). Tools:
+`hobo-secret-writer` session (`src/mcp-secret-capture.ts`). An entry that
+exists already is overwritten only if its metadata has `managed-by` = `hobo`;
+otherwise the capture reports `ownership-unproven` and leaves it. The writer's
+custom role may create and edit secrets in the relay's folder and the deploy
+project's root, and may describe them there (Describe Secret, which shows
+metadata and no value); it needs nothing else. Its Universal Auth client secret
+should log in once (`numUsesLimit: 1`) and live minutes. Tools:
 `capture_secret`, `secret_capture_status`, `end_secret_capture`, and the
 form's own `submit_secret_value` (listed only to MCP Apps hosts, with
 `visibility: ["app"]`, and sent with the form token the capture result gives
@@ -1062,7 +1081,12 @@ hobo ci app create --relay https://<relay-host> --owner-id "$(gh api user --jq .
    `HOBO_CI_CONFIG_SERVICE_UNCONFIGURED` naming it. It reads the folder's
    coordinates (`INFISICAL_PROJECT_ID`, `INFISICAL_ENVIRONMENT`,
    `INFISICAL_SECRET_PATH`) from the environment. It then lists the
-   folder's names. If App credentials are already there it stops unless `--yes`.
+   folder's names. If App credentials are already there it stops unless `--yes`,
+   and it stops with `HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN`, naming each of
+   them, if one lacks the metadata `managed-by` = `hobo`
+   ([handing an entry over](../ci/README.md#handing-an-existing-entry-to-hobo)).
+   `hobo ci app deposit` makes the same check before it uses GitHub's one-time
+   code, so the code still works after you add the mark.
 2. It serves a page on `127.0.0.1` and opens it (the URL is also printed). The
    page posts the manifest (`createGithubAppManifest`, the reviewed permissions
    and events, webhook `<relay>/ci/github/webhooks`) to GitHub; GitHub sends the
@@ -1079,7 +1103,8 @@ hobo ci app create --relay https://<relay-host> --owner-id "$(gh api user --jq .
 GitHub returns the credentials once: the conversion cannot be repeated. If a
 write fails, the credentials stay in this process's memory only and the write
 is retried: at a terminal, after you fix Infisical access and press Enter (or
-type `discard`); without one, up to five times with backoff. If it cannot
+type `discard`); without one, up to five times with backoff. An entry that lacks HoBo's mark is not
+retried without a terminal. If it cannot
 succeed, the command says which entries were stored, discards the rest, and
 tells you to delete the App (`https://github.com/settings/apps/<slug>/advanced`)
 and run it again. The same applies when the converted App fails verification.

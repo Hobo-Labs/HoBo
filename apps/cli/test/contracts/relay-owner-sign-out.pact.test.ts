@@ -36,6 +36,12 @@ const SCENARIOS = [
 		code: "HOBO_RELAY_SIGN_OUT_WRITER_REFUSED",
 	},
 	{
+		state: "the config service holds an entry HoBo did not make",
+		status: 409,
+		error: "ownership_unproven",
+		code: "HOBO_RELAY_SIGN_OUT_OWNERSHIP_UNPROVEN",
+	},
+	{
 		state: "the config service is unavailable",
 		status: 502,
 		error: "store_unavailable",
@@ -73,6 +79,9 @@ function openProvider(state: State) {
 		"the config service accepts the writer": async () => EPOCH,
 		"the config service refuses the writer": async () => {
 			throw new RelayOwnerSignOutError("writer_refused");
+		},
+		"the config service holds an entry HoBo did not make": async () => {
+			throw new RelayOwnerSignOutError("ownership_unproven");
 		},
 		"the config service is unavailable": async () => {
 			throw new RelayOwnerSignOutError("store_unavailable");

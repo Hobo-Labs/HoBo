@@ -7,6 +7,7 @@
 
 import { create } from "@bufbuild/protobuf";
 import type { CredentialResolver } from "@hobo/cd-core";
+import { storeOwnershipRefusal } from "@hobo/ci";
 import type { ClaimBundle, ClaimItem } from "@hobo/claims";
 import { ClaimError } from "@hobo/claims";
 import type { CommandResult, YardRuntime } from "@hobo/commands";
@@ -110,10 +111,12 @@ const SESSION_REQUIRED_MESSAGE =
 	"The relay's store coordinates live only in the owner's secret store, never in the repository or the environment. Connect it with HoBo MCP's choose_secret_store (cwd: this project), then run again.";
 
 export interface SecretStoreBindingStore {
+	readonly sessionId?: OwnerStoreEntries["sessionId"];
 	readonly readBitwardenRelay?: OwnerStoreEntries["readBitwardenRelay"];
 	readonly pinBitwardenDeployment?: OwnerStoreEntries["pinBitwardenDeployment"];
 	readonly inspectRelay?: OwnerStoreEntries["inspectRelay"];
 	read(): Promise<string | undefined>;
+	readonly proveWritable?: () => Promise<void>;
 	write(text: string): Promise<void>;
 }
 
@@ -133,6 +136,13 @@ async function withinSession<T>(run: () => Promise<T>): Promise<T> {
 			error.reason === "no-session"
 		)
 			throw sessionRequired();
+		const unproven =
+			error instanceof Error ? storeOwnershipRefusal(error) : undefined;
+		if (unproven !== undefined)
+			throw new SecretStoreBindingRefusal(
+				"HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN",
+				unproven,
+			);
 		throw error;
 	}
 }
@@ -141,10 +151,15 @@ export function ownerSecretStoreBindingStore(
 	entries: OwnerStoreEntries,
 ): SecretStoreBindingStore {
 	return Object.freeze({
+		sessionId: entries.sessionId,
 		readBitwardenRelay: entries.readBitwardenRelay,
 		pinBitwardenDeployment: entries.pinBitwardenDeployment,
 		inspectRelay: entries.inspectRelay,
 		read: () => withinSession(() => entries.read(SECRET_STORE_BINDING_ENTRY)),
+		proveWritable: () =>
+			withinSession(async () =>
+				entries.proveWritable?.([SECRET_STORE_BINDING_ENTRY]),
+			),
 		write: (text: string) =>
 			withinSession(() => entries.write(SECRET_STORE_BINDING_ENTRY, text)),
 	});
@@ -307,6 +322,12 @@ async function attachBundle(
 	});
 }
 
+export async function proveSecretStoreBindingWritable(
+	store: SecretStoreBindingStore | undefined,
+): Promise<void> {
+	await requireSecretStoreBindingStore(store).proveWritable?.();
+}
+
 export async function writeSecretStoreBinding(
 	store: SecretStoreBindingStore | undefined,
 	binding: ParsedSecretStoreBinding,
@@ -443,6 +464,7 @@ export async function runCiSecretStore(
 			return usage(
 				"A self-hosted store needs --owner-email: the address of the admin user the claim hands you.",
 			);
+		await proveSecretStoreBindingWritable(input.bindingStore);
 		const yardProject = yard?.properties.project;
 		const { bundle, binding } = await provisionSelfHostedInfisical({
 			siteUrl: fleetHost,

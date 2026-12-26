@@ -99,6 +99,7 @@ afterEach(() => {
 
 function secretWriteStub(world: PactWorld) {
 	const stored = new Map<string, string>();
+	const metadata = new Map<string, JsonObject[]>();
 	const json = (status: number, body: JsonObject) =>
 		new Response(JSON.stringify(body), {
 			status,
@@ -116,10 +117,25 @@ function secretWriteStub(world: PactWorld) {
 		const name = decodeURIComponent(
 			url.pathname.slice("/api/v4/secrets/".length),
 		);
-		const key = `${body.projectId}|${body.secretPath}|${name}`;
-		if (method === "PATCH" && !stored.has(key))
+		const { projectId, secretPath } =
+			method === "GET" ? Object.fromEntries(url.searchParams) : body;
+		const key = `${projectId}|${secretPath}|${name}`;
+		if (method !== "POST" && !stored.has(key))
 			return json(404, { statusCode: 404 });
+		if (method === "POST" && stored.has(key))
+			return json(400, { statusCode: 400, message: "Secret already exist" });
+		if (method === "GET")
+			return json(200, {
+				secret: {
+					secretKey: name,
+					version: 1,
+					type: "shared",
+					secretValueHidden: true,
+					secretMetadata: metadata.get(key) ?? [],
+				},
+			});
 		stored.set(key, body.secretValue);
+		if (method === "POST") metadata.set(key, body.secretMetadata ?? []);
 		return json(200, {
 			secret: { secretKey: name, version: 1, type: "shared" },
 		});
@@ -133,8 +149,7 @@ function pactInfisical() {
 	const secrets = secretWriteStub(world);
 	const fetcher: typeof fetch = async (input, init) => {
 		const url = new URL(String(input));
-		return url.pathname.startsWith("/api/v4/secrets/") &&
-			(init?.method ?? "GET") !== "GET"
+		return url.pathname.startsWith("/api/v4/secrets/")
 			? secrets.write(url, init)
 			: world.fetchImpl(input, init);
 	};
@@ -356,6 +371,40 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 		await h.capture.close();
 	});
 
+	it("overwrites the entry a session of HoBo wrote and leaves the owner's own unchanged", async () => {
+		const infisical = pactInfisical();
+		const connector = createInfisicalCaptureConnector({
+			bindingStore: ownerStoreStandIn(projectDir),
+			fetch: infisical.fetcher,
+		});
+		const captured = (name: string, value: string) => {
+			const spec = RELAY_SECRET_CAPTURE_SPECS.find(
+				(candidate) => candidate.name === name,
+			);
+			if (spec === undefined) throw new Error(`no capture spec for ${name}`);
+			return CapturedSecret.parse(spec, value);
+		};
+		const key = (name: string) => `proj-1|/hobo-ci-relay|${name}`;
+		infisical.stored.set(key("VALKEY_URL"), "the owner's own value");
+		await connector.authorizeWriter({
+			clientId: WRITER_CLIENT,
+			secret: captured(WRITER_SECRET_NAME, WRITER_SECRET),
+		});
+		for (const value of ["first", "second"])
+			await connector.store("runtime", captured("TURSO_AUTH_TOKEN", value));
+		await expect(
+			connector.store(
+				"runtime",
+				captured("VALKEY_URL", "redis://valkey.example"),
+			),
+		).rejects.toMatchObject({ code: "ownership-unproven" });
+		await connector.endWriterSession();
+		expect(Object.fromEntries(infisical.stored)).toEqual({
+			[key("VALKEY_URL")]: "the owner's own value",
+			[key("TURSO_AUTH_TOKEN")]: "second",
+		});
+	});
+
 	it("refuses a wrong writer credential by code, without the value", async () => {
 		const h = harness(projectDir);
 		await h.rpc("initialize", { capabilities: APPS_CLIENT });
@@ -542,6 +591,108 @@ describe("the connector's deploy-credential path", () => {
 		await connector.endWriterSession();
 		return { infisical, stored };
 	}
+
+	it("refuses a writer form opened before the relay binding changed", async () => {
+		const dir = attachProjectDir();
+		const h = harness(dir);
+		try {
+			await h.rpc("initialize", { capabilities: APPS_CLIENT });
+			const args = { name: WRITER_SECRET_NAME, writerClientId: WRITER_CLIENT };
+			const first = h.form(await h.call("capture_secret", args));
+			const store = ownerStoreStandIn(dir);
+			const original = await store.read();
+			if (!original) throw new Error("missing fixture binding");
+			await store.write(original.replace("proj-deploy", "proj-replacement"));
+			const refused = await h.call("submit_secret_value", {
+				ticketId: first.ticketId,
+				formToken: first.formToken,
+				sealed: await h.seal(first, WRITER_SECRET),
+			});
+			expect(refused.isError).toBe(true);
+			expect(h.infisical.calls(LOGIN_PATH)).toHaveLength(0);
+			expect(h.form(await h.call("capture_secret", args)).ticketId).not.toBe(
+				first.ticketId,
+			);
+			expect(h.transcript.join("")).not.toContain("proj-replacement");
+		} finally {
+			await h.capture.close();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("revokes a login completed after a change of owner session", async () => {
+		const infisical = pactInfisical();
+		let session = Symbol();
+		const connector = createInfisicalCaptureConnector({
+			bindingStore: {
+				...ownerStoreStandIn(projectDir),
+				sessionId: () => session,
+			},
+			fetch: async (input, init) => {
+				const response = await infisical.fetcher(input, init);
+				if (new URL(String(input)).pathname === LOGIN_PATH) session = Symbol();
+				return response;
+			},
+		});
+		const spec = RELAY_SECRET_CAPTURE_SPECS.find(
+			(candidate) => candidate.name === WRITER_SECRET_NAME,
+		);
+		if (!spec) throw new Error("missing writer spec");
+		await expect(
+			connector.authorizeWriter({
+				clientId: WRITER_CLIENT,
+				secret: CapturedSecret.parse(spec, WRITER_SECRET),
+			}),
+		).rejects.toMatchObject({ code: "not-connected" });
+		expect(await connector.status()).toMatchObject({ writable: false });
+		expect(infisical.calls(REVOKE_PATH)).toHaveLength(1);
+		expect(await connector.endWriterSession()).toBe("none");
+	});
+
+	it.each(["binding", "session"] as const)(
+		"invalidates an authorized writer when the owner %s changes",
+		async (change) => {
+			const dir = attachProjectDir();
+			const infisical = pactInfisical();
+			const store = ownerStoreStandIn(dir);
+			let session = Symbol();
+			const connector = createInfisicalCaptureConnector({
+				bindingStore: { ...store, sessionId: () => session },
+				fetch: infisical.fetcher,
+			});
+			try {
+				const spec = RELAY_SECRET_CAPTURE_SPECS.find(
+					(candidate) => candidate.name === WRITER_SECRET_NAME,
+				);
+				if (!spec) throw new Error("missing writer spec");
+				await connector.authorizeWriter({
+					clientId: WRITER_CLIENT,
+					secret: CapturedSecret.parse(spec, WRITER_SECRET),
+				});
+				expect(await connector.status()).toMatchObject({ writable: true });
+				if (change === "session") session = Symbol();
+				else {
+					const original = await store.read();
+					if (!original) throw new Error("missing fixture binding");
+					await store.write(
+						original.replace("proj-deploy", "proj-replacement"),
+					);
+				}
+				await expect(
+					connector.store(
+						"deploy",
+						CapturedSecret.parse(deploySpec, "synthetic-value"),
+					),
+				).rejects.toMatchObject({ code: "writer-session-ended" });
+				expect(await connector.status()).toMatchObject({ writable: false });
+				expect(infisical.stored.size).toBe(0);
+				expect(await connector.endWriterSession()).toBe("ended");
+			} finally {
+				await connector.endWriterSession();
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("refuses to capture for a binding with no deploy project, naming the repair instead of writing into the relay's project", async () => {
 		const dir = attachProjectDir();
