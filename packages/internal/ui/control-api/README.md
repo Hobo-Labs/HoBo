@@ -427,6 +427,7 @@ export const auditPages = (audit: AuditReader): ConsolePage[] => [
 - The shell hides the "Updated" time of a widget. The server draws the page and does not know the reader's time zone.
 - `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
 - A page changes data only in `post`, which returns the page to show next. Build its form with `form(action, fields)`, which adds the token that `post` requires.
+- A form may hold 32 KiB. Set `maxFormBytes` on a page that needs more.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
 
 ### Organization pages
@@ -451,3 +452,29 @@ const pages = organizationPages((member) =>
 `ownsProject` is the host's check that this person owns the project. Always bind it to the session, because the pages accept any project ID that it allows.
 
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
+
+### Capability pages
+
+`capabilityPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization requests, approves and refuses the providers its deployments may use. `open(session)` must return the organizations and the capability reviews of that session's tenant and person:
+
+```ts
+import { openCapabilityReviews } from "@hobo/control-plane/capability-review";
+import { capabilityPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = capabilityPages((member) => {
+	const organizations = organizationsOf(member);
+	return {
+		organizations,
+		reviews: openCapabilityReviews({ store, member, organizations, builtIn }),
+	};
+});
+```
+
+`organizationsOf` is the host's `openOrganizations` call from the section above. `builtIn` lists the provider IDs that come with HoBo, which a manifest cannot replace.
+
+- An owner or operator pastes a provider manifest to request a review. The page shows what approval allows, what changed since the approved version, the manifest digest and the vendor terms. A manifest in which two mappings use the same port is refused, because HoBo would ignore one of them.
+- Only an owner decides, and never on their own request. Every decision needs a reason. If a newer version arrives while the owner reads, the approval is refused and nothing changes.
+- An approved version stays in use while a newer one waits, until an owner withdraws it. Withdrawing stops new plans from using it, not what already runs.
+- A viewer is refused. A person of another tenant gets the same "not found" answer as for an organization that does not exist.
+
+A planner uses these decisions only when it reads the organization's registry stream, `capabilityRegistryStream(tenant, organization)`.

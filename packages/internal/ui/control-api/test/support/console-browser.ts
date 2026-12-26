@@ -34,7 +34,8 @@ export async function tabTo(page: Page, name: string) {
 		expect(outline).toBe("solid");
 		const label = await focused.evaluate(
 			(element) =>
-				(element instanceof HTMLInputElement
+				(element instanceof HTMLInputElement ||
+				element instanceof HTMLTextAreaElement
 					? (element.labels?.[0]?.textContent ?? element.name)
 					: (element.getAttribute("aria-label") ?? element.textContent)) ?? "",
 		);

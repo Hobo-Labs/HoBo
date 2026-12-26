@@ -28,6 +28,7 @@
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/management": "workspace:*",
+		"@hobo/manifest-provider": "workspace:*",
 		"@hobo/ui-widgets": "workspace:*",
 		"react": "19.3.1",
 		"react-dom": "19.3.1"

@@ -29,7 +29,7 @@ header>div>.mute{align-content:center;min-height:2.75rem}
 .alert{border-left:3px solid var(--spark);padding:.2rem .75rem;font-weight:600}
 a{color:inherit;font-weight:600;text-underline-offset:.22em}
 a:hover{text-decoration-thickness:2px}
-button,input,select{background:var(--paper);border:1.5px solid var(--ink);border-radius:.25rem;color:var(--ink);font:inherit;max-width:100%;min-height:2.75rem;padding:.48rem .7rem}
+button,input,select,textarea{background:var(--paper);border:1.5px solid var(--ink);border-radius:.25rem;color:var(--ink);font:inherit;max-width:100%;min-height:2.75rem;padding:.48rem .7rem}
 button{cursor:pointer;font-weight:600}
 button:hover{text-decoration:underline}
 button.primary,a.primary{background:var(--ink);color:var(--paper)}
@@ -38,7 +38,7 @@ button.danger{border-color:var(--spark);color:var(--spark)}
 label{font-weight:600}
 form.row{align-items:end}
 form.row label{flex:1 1 12rem;min-width:0}
-label>input,label>select{display:block;margin-top:.25rem;width:100%}
+label>input,label>select,label>textarea{display:block;margin-top:.25rem;width:100%}
 summary{cursor:pointer;font-weight:600;padding-block:.5rem}
 :focus-visible{outline:3px solid var(--spark);outline-offset:3px}
 .skip{background:var(--paper);left:1rem;padding:.6rem .9rem;position:absolute;top:-10rem}

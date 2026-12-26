@@ -7175,6 +7175,9 @@ importers:
       '@hobo/management':
         specifier: workspace:*
         version: link:../../core/management
+      '@hobo/manifest-provider':
+        specifier: workspace:*
+        version: link:../../manifest/provider
       '@hobo/ui-widgets':
         specifier: workspace:*
         version: link:../widgets
