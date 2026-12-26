@@ -2,7 +2,7 @@
 
 | File | Covers |
 |---|---|
-| `unit.test.ts` | Runs without a server. Covers config parsing and `CD_DEFAULTS` parity, failure mapping and remediation, SQLSTATE translation, an unreachable server, ids, migration checksums, the old-server refusal, and live-lane selection. |
+| `unit.test.ts` | Runs without a server. Covers config parsing and `CD_DEFAULTS` parity, failure mapping and remediation, SQLSTATE translation, an unreachable server, ids, migration checksums, the old-server refusal, live-lane selection, and image download retries. |
 | `conformance.test.ts` | `@hobo/testing-conformance` `runEventStoreConformance`, unmodified, with all eight assertions, including crash-mid-append atomicity (`support/append-crasher.ts` is SIGKILLed mid-stream). |
 | `fence-two-process.test.ts` | Two OS processes: exactly one claims a Camp lease; a paused holder's appends, checkpoints and renewals are refused after takeover; concurrent appends get one winner per seq. |
 | `lease-failover.test.ts` | §10 "Postgres lease holder dies": a SIGKILLed consumer is resumed by another process with no lost or duplicate checkpoint (from `checkpoint_log`), and a zombie's late checkpoint is refused. |

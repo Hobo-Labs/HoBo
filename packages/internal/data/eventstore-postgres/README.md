@@ -241,7 +241,7 @@ Every point also carries `db.system=postgresql`, `hobo.storage.schema` and
 `pnpm --filter @hobo/data-eventstore-postgres test`. The live lane picks the first
 available of `HOBO_TEST_POSTGRES_URL`, a Docker engine (digest-pinned
 `postgres:17-alpine`), or local PostgreSQL ≥ 16 binaries (an ephemeral
-cluster). With none available, each live suite is skipped and the reason is
+cluster). A failed image download is tried up to three times. With none available, each live suite is skipped and the reason is
 in its name. `HOBO_STORAGE_POSTGRES_LANE=off` skips the lane on purpose. When `CI`
 is set, a run with no server fails before any test starts, whatever the reason.
 The server it starts accepts local connections without a password and runs
