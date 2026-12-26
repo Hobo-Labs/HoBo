@@ -142,10 +142,15 @@ ${result.stdout}`,
 			JSON.stringify({
 				name: "proof",
 				private: true,
-				packageManager: "pnpm@10.33.4",
+				packageManager: JSON.parse(
+					readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+				).packageManager,
 			}),
 		);
-		write("pnpm-workspace.yaml", "packages:\n  - packages/*\n");
+		write(
+			"pnpm-workspace.yaml",
+			"packages:\n  - packages/*\npmOnFail: ignore\nverifyDepsBeforeRun: false\n",
+		);
 		write(
 			"turbo.json",
 			JSON.stringify({

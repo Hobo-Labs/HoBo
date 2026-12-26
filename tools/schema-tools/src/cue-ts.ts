@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { compile as compileTypes } from "json-schema-to-typescript";
 import { buildPrivateExecutable } from "./cue-executable.js";
 import { isJsonObject, type JsonObject } from "./json.js";
+import type { FixtureGroup } from "./types.js";
 
 const require = createRequire(import.meta.url);
 type AjvOptions = Readonly<{
@@ -62,9 +63,10 @@ function run(
 	command: string,
 	args: readonly string[],
 	cwd: string,
+	input?: string,
 ): Promise<string> {
 	return new Promise((resolvePromise, reject) => {
-		execFile(
+		const child = execFile(
 			command,
 			[...args],
 			{ cwd, encoding: "utf8", maxBuffer: 512 * 1024 * 1024 },
@@ -82,7 +84,24 @@ function run(
 				resolvePromise(stdout);
 			},
 		);
+		if (input !== undefined) {
+			child.stdin?.on("error", reject);
+			child.stdin?.end(input);
+		}
 	});
+}
+
+export async function batchVetFixtures(
+	dir: string,
+	groups: readonly FixtureGroup[],
+): Promise<boolean> {
+	const result = await run(
+		await buildCueTs(),
+		["vet", dir],
+		dir,
+		JSON.stringify(groups),
+	);
+	return result.trim() === "true";
 }
 
 const CUE_TS_DIR = fileURLToPath(new URL("../../cue-ts/", import.meta.url));

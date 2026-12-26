@@ -1044,7 +1044,11 @@ describe("ci-health run", () => {
 		await assert.rejects(http.github("/runs"), /GitHub answered 502/);
 		assert.equal(http.requests(), 2);
 		await assert.rejects(
-			http.github("/issues", { method: "POST", body: "{}" }),
+			http.github("/issues", {
+				method: "POST",
+				writes: "issue",
+				body: "{}",
+			}),
 			/GitHub answered 502/,
 		);
 		assert.equal(http.requests(), 3);

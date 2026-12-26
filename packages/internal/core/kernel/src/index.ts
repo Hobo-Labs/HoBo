@@ -789,6 +789,19 @@ export {
 	ResourceMutationNotSentError,
 } from "./ports/resource-lifecycle.js";
 export type {
+	AuthorizedCall,
+	FoundResource,
+	MutationAuthority,
+	OwnedResource,
+	OwnershipEvidence,
+} from "./ports/resource-ownership.js";
+export {
+	claimOwnership,
+	guardMutations,
+	resourceOwnerMark,
+	resourceOwnerNameMark,
+} from "./ports/resource-ownership.js";
+export type {
 	ResolvedResourceRef,
 	ResolveOutcome,
 	ResolveRequest,

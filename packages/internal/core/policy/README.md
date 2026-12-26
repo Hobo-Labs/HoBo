@@ -23,6 +23,27 @@ only one of the two.
 
 - `@hobo/policy` — policy IR parsers plus agent guardrail evaluation.
 - `@hobo/policy/guardrails` — agent guardrail surface only.
+- `@hobo/policy/deployment-release` — the release record of a public application
+  and the one evaluator every surface asks. It has no Node dependency, so a
+  browser can run it.
+
+## Deployment releases
+
+`data-models/deployment_release.cue` holds the release record. It names the
+verified bundle, provider and model sign-in path, the owner's decision, the legal
+review, support cover, the rollout stage and the evidence for first use, offline
+use, costs, backup, recovery and cleanup. Every part that nobody has supplied yet
+says what it `needs`. An approval without a reviewer, a stage without an
+accountable person, or a pilot without invited accounts does not parse.
+
+`evaluateDeploymentRelease` admits a new deployment only when every part holds.
+Otherwise it returns every refusal, each with its own code. The caller says whether
+every image is pinned to a digest. Evidence ends on its
+own expiry date or 30 days after its check, whichever comes first. A stop applies
+until a record with a later version replaces the stopped one. A failed offline
+proof is recorded as `withdrawn`, which removes the claim from the release. The
+`internal` stage with a `restricted-pilot` decision admits its one invited install
+while evidence is `missing`, because that install is what produces it.
 
 ## Control evidence packs
 

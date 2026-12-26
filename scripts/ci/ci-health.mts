@@ -780,10 +780,20 @@ export function parsePreviousReport(
 
 export class BudgetSpent extends Error {}
 
-export type GithubRequest = Readonly<{
-	method: "GET" | "POST" | "PATCH";
-	body: string;
+export type GithubWriteTarget =
+	| "issue"
+	| "pull request"
+	| "workflow run"
+	| "git object"
+	| "release"
+	| "nothing";
+
+export type GithubWrite = Readonly<{
+	method: "POST" | "PATCH";
+	writes: GithubWriteTarget;
 }>;
+
+export type GithubRequest = GithubWrite & Readonly<{ body: string }>;
 
 export type Http = Readonly<{
 	github(path: string, request?: GithubRequest): Promise<JsonValue | undefined>;

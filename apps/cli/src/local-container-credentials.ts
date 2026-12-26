@@ -37,6 +37,14 @@ const refusals = {
 			"Run the same restore again. It removes what the interrupted restore left behind and starts from the backup.",
 		],
 	},
+	removal_unfinished: {
+		code: "HOBO_LOCAL_REMOVAL_UNFINISHED",
+		explain: (_entries: string) =>
+			"A confirmed deletion of this Bindle did not finish, and some of its data can already be gone. No service was started",
+		remediation: [
+			"Run `hobo down --delete` to delete what is left, then run `hobo up` for a new installation.",
+		],
+	},
 	restored_elsewhere: {
 		code: "HOBO_LOCAL_RESTORED_ELSEWHERE",
 		explain: (entries: string) =>

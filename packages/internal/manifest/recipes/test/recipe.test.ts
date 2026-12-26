@@ -171,6 +171,7 @@ describe("dedicated server terms", () => {
 		readonly [Field in keyof DedicatedServerTerms]?:
 			| string
 			| number
+			| boolean
 			| undefined;
 	} & { readonly ignored?: boolean };
 	type PlacementChange = {
@@ -193,6 +194,10 @@ describe("dedicated server terms", () => {
 		expect(parse({ ignored: true }).placements[0]?.server).toEqual(
 			SERVER_TERMS,
 		);
+		expect(parse({ publicWeb: true }).placements[0]?.server).toEqual({
+			...SERVER_TERMS,
+			publicWeb: true,
+		});
 	});
 
 	it.each([
@@ -216,6 +221,7 @@ describe("dedicated server terms", () => {
 		{ minimumDiskGb: 2 ** 32 },
 		{ setupDigest: "sha256:abc" },
 		{ setupDigest: undefined },
+		...[false, 1, "true"].map((publicWeb) => ({ publicWeb })),
 	])("refuses %j", (change) => {
 		expect(() => parse(change)).toThrow(SolutionRecipeError);
 	});

@@ -38,14 +38,6 @@ const base: CapabilityBindingInput = {
 };
 
 describe("capability binding", () => {
-	it("parses a postgres binding with a referenced credential", () => {
-		const binding = parseCapabilityBinding(base, parseSecretRef);
-		expect(binding.credentialRef).toBe(
-			"hobo-secret://tenant/neon/db#connection",
-		);
-		expect(binding.endpoints[0]?.addressRef.tls).toBe(true);
-	});
-
 	it("refuses a binding of another schema version", () => {
 		const other = "hobo.capability-binding/v2";
 		expect(() =>
@@ -106,31 +98,6 @@ describe("capability binding", () => {
 				parseSecretRef,
 			),
 		).toThrow(/bare hostname/u);
-	});
-
-	it("rejects a plaintext credential in credentialRef", () => {
-		// `parseCapabilityBinding` refuses for a dozen unrelated reasons (bad
-		// schemaVersion, missing profile ref, out-of-range port). A bare
-		// `.toThrow()` here would have gone green on any of them, so it did not
-		// establish that the *secret-locator* rule is what rejects a
-		// connection string — the one property this test is named for.
-		let thrown: unknown;
-		try {
-			parseCapabilityBinding(
-				{ ...base, credentialRef: "postgresql://user:pw@host:5432/db" },
-				parseSecretRef,
-			);
-		} catch (cause) {
-			thrown = cause;
-		}
-		expect(thrown, "plaintext credential was admitted").toBeInstanceOf(Error);
-		// SAFETY: the preceding assertion proves the caught value is an Error.
-		const error = thrown as Error & { code?: unknown };
-		expect(error.name).toBe("SecretRefError");
-		expect(error.code).toBe("SECRET_REFERENCE_EMBEDS_VALUE");
-		expect(error.message).toBe(
-			"value looks like a plaintext credential, not a secret locator; deposit it into secret custody and reference it instead",
-		);
 	});
 
 	it("rejects a binding with no endpoints", () => {

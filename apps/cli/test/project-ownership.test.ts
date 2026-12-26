@@ -10,7 +10,7 @@ import {
 } from "@hobo/commands";
 import { collectStream, holdDeployment } from "@hobo/control-plane";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createComposedHoboCli,
 	createDefaultYardRuntime,
@@ -233,6 +233,43 @@ describe("a deployment another account owns", () => {
 		};
 		expect(await down(owned)).toContain("needs-human");
 		expect(await down(owned)).toBe(await down(absent));
+	});
+
+	it("refuses `hobo down --delete` to another account without naming what exists", async () => {
+		const owned = await project();
+		await owned.signIn("alice");
+		await owned.run("up");
+		await owned.signIn("bob");
+		const absent = await project();
+		await absent.signIn("bob");
+		const run = vi.fn(async () => "");
+		const deletion = async (p: typeof owned) => {
+			const result = await createLocalDeploymentDownCommand(
+				p.runtime.store,
+				undefined,
+				undefined,
+				undefined,
+				undefined,
+				{
+					run,
+					terminal: {
+						interactive: true,
+						write: () => undefined,
+						question: async () => "",
+					},
+				},
+			).run({
+				context: { cwd: p.cwd, projectDir: p.cwd } as CliContext,
+				flags: { delete: true } as never,
+				args: [],
+				verb: "down",
+				emitProgress: () => {},
+			});
+			return JSON.stringify(result);
+		};
+		expect(await deletion(owned)).toContain("HOBO_LOCAL_DELETE_UNAVAILABLE");
+		expect(await deletion(owned)).toBe(await deletion(absent));
+		expect(run).not.toHaveBeenCalled();
 	});
 
 	it("moves every command to the new owner when they accept a claim", async () => {

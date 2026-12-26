@@ -222,6 +222,26 @@ it("runs a failed verification again on the same revision and keeps the first re
 	});
 });
 
+it("lists a Camp's verifications newest first and names who asked for a re-run", async () => {
+	const h = harness();
+	const prior = await h.failed();
+	const engine = h.engine();
+	const list = async (campId = CAMP, limit = 5) =>
+		(await engine.list?.({ campId, buildId: BUILD, limit }))?.map((item) => [
+			item.result.verificationId,
+			item.result.verdict,
+			item.rerun?.reason,
+		]);
+	expect(await list()).toEqual([[prior, VerificationVerdict.FAIL, undefined]]);
+	const id = value(await h.rerun(prior));
+	expect(await list()).toEqual([
+		[id, VerificationVerdict.UNSPECIFIED, "dependency restored"],
+		[prior, VerificationVerdict.FAIL, undefined],
+	]);
+	expect(await list(CAMP, 1)).toHaveLength(1);
+	expect(await list(camp("camp-b"))).toEqual([]);
+});
+
 it("picks up a re-run in an engine that was already ticking", async () => {
 	const h = harness();
 	const prior = await h.failed();
@@ -479,7 +499,7 @@ it("ends a re-run without a pass when its revision is superseded or no longer ob
 		],
 		[
 			(h: Harness) => {
-				h.live.status = ReconcileStatus.PROGRESSING;
+				h.live.status = ReconcileStatus.CONVERGING;
 			},
 			VerificationStopCause.UNOBSERVED,
 		],

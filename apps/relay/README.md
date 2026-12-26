@@ -33,6 +33,9 @@ labels alone do not opt tasks into CI.
 The `turbo-ci` tests unset every inherited `TURBO_*` and local-repository
 variable through `environmentOverlay()` from `@hobo/core/scoped-overlay`, so a
 developer's Turbo settings cannot change their results.
+The temporary workspaces use the repository pnpm version and run the fixture
+scripts without downloading a package manager or installing dependencies.
+This keeps the inputs stable between a build and its cache check.
 
 From this repository's root:
 
@@ -694,7 +697,9 @@ scanners, moves one usage-counter flush out of the measured phases. Measured
 spend pins **106**: budget checks read each payer's [reading](#provider-spend)
 at most once a minute, also when nothing has measured it (2 commands). Recording the routing decision behind
 the lease pins **108** (2 commands, and a third once the account's journal is
-full). The store's own
+full). Provider health and label-routed work pin **114**: recording that a
+launch was asked for (2 commands), and a launch check that reads both the work
+the relay did not place and the Sandbox jobs that just finished (4 commands). The store's own
 per-step cost on a workflow-bridge path is in
 [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-actions/README.md#command-cost) (62 before
 phase 4b, 43 after).
@@ -1234,6 +1239,8 @@ team issuer), and `HOBO_CI_SANDBOX_DOMAINS_JSON`
 (an explicit hostname allowlist). `HOBO_CI_SANDBOX_PROVIDER=agent37` selects
 the Agent37 guest driver instead of Vercel Sandbox (the default). Agent37
 receives an injected client and fails closed when driver options are absent.
+The deployed relay passes no Agent37 options, so it refuses that setting; admission
+and launch there accept Vercel Sandbox offers only.
 Discovery adopts only a running instance whose lease identity, pinned template,
 type, region, resources, and network still match the requested pool.
 Pool CPU, memory, disk and idle timeout are `PositiveQuantity` values and the
@@ -1429,7 +1436,12 @@ Copy the dashboard workflow into the repository once. It authenticates the
 route job to `POST /ci/providers/route` with a GitHub Actions OIDC token.
 The relay verifies the installation, active run and repository before
 returning a label for the dependent job. This path needs no bridge offers.
+A provider that stopped picking up jobs is skipped until a trial job starts. When
+the account has an enabled offer for a label, jobs that name the label count
+against its slots and budget, and a full provider is skipped too.
 It can consume GitHub and vendor minutes. Review billing and repository
 permissions with the vendor before enabling it.
 
-The repeated-interrupt test sends its second SIGINT only after Turbo's task has recorded the first.
+The repeated-interrupt test starts a real Turbo task. A one-shot listener in the
+CLI process sends the second SIGINT on the next tick after the first handler
+runs. This keeps the second signal independent of how fast pnpm stops the task.

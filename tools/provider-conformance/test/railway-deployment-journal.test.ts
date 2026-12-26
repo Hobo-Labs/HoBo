@@ -15,6 +15,7 @@ import {
 	type ResourceMutationJournal,
 	type ResourceMutationJournalEntry,
 	ResourceMutationJournalEntrySchema,
+	readJournal,
 } from "@hobo/core";
 import {
 	isJsonObject,
@@ -277,7 +278,7 @@ describe("Railway durable single-dispatch deployments", () => {
 		expect(observed.outputs.artifactDigest).toBeUndefined();
 		expect(world.deployCount()).toBe(1);
 		const events = [];
-		for await (const positioned of reopened.store.readAll())
+		for await (const positioned of readJournal(reopened.store))
 			events.push(positioned.event);
 		const located = events.filter(
 			(row) => row.type === "railway.DeploymentLocated",

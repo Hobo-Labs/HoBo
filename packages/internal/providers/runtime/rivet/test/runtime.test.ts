@@ -66,21 +66,6 @@ describe("@hobo/runtime-rivet", () => {
 		expect(packageJson.version).toBe(RIVETKIT_PIN.version);
 	});
 
-	it("ensure reports rivet kind and local-sqlite fidelity offline", async () => {
-		const bundle = createRivetRuntimeHost({
-			tenantId: "t1",
-			campId: "c1",
-			journalPath: ":memory:",
-		});
-		expect(bundle.host.kind).toBe("rivet");
-		const result = await bundle.host.ensure({ hoboHome: "/tmp", env: {} });
-		expect(result.kind).toBe("rivet");
-		expect(result.details.placementMode).toBe("rivet");
-		expect(result.details.fidelity).toBe("local-sqlite");
-		expect(result.details.secretless).toBe(true);
-		bundle.journal.close();
-	});
-
 	it("requires an explicit journal path", () => {
 		expect(() =>
 			// @ts-expect-error

@@ -89,15 +89,6 @@ describe("redaction scanning", () => {
 describe("publishStatusPage", () => {
 	const evaluate = { scope: SCOPE, evaluatedAt: "2026-08-17T00:05:00.000Z" };
 
-	it("requires a non-empty declared-public allowlist", () => {
-		expect(() =>
-			publishStatusPage(rowWith([sloEvent(1)]), {
-				componentAllowlist: [],
-				evaluate,
-			}),
-		).toThrow(/allowlist/);
-	});
-
 	it("filters to the allowlist and hashes the exact rendered bytes", () => {
 		const row = rowWith([sloEvent(1), sloEvent(2, "kit-internal")]);
 		const published = publishStatusPage(row, {

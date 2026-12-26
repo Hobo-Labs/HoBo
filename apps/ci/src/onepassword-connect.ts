@@ -24,6 +24,7 @@ const ConnectItem = z.object({
 	category: z.string(),
 	vault: z.object({ id: z.string() }),
 	version: z.number().int().nonnegative().optional(),
+	tags: z.array(z.string()).optional(),
 	fields: z.array(ConnectField).optional(),
 });
 const ConnectOverviews = z.array(
@@ -44,13 +45,14 @@ function fromConnectCase(value: string): string {
 		.join("");
 }
 
-function toItem(raw: z.infer<typeof ConnectItem>): OnePasswordItem {
-	return {
+function toItem(raw: z.infer<typeof ConnectItem>) {
+	const item = {
 		id: raw.id,
 		title: raw.title,
 		category: fromConnectCase(raw.category),
 		vaultId: raw.vault.id,
 		version: raw.version ?? 0,
+		tags: raw.tags ?? [],
 		fields: (raw.fields ?? []).map((field) => ({
 			id: field.id,
 			title: field.label ?? field.id,
@@ -61,6 +63,7 @@ function toItem(raw: z.infer<typeof ConnectItem>): OnePasswordItem {
 				: undefined),
 		})),
 	};
+	return item;
 }
 
 function toConnectBody(

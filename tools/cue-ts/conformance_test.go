@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"hash/fnv"
 	"io"
 	"math"
 	"math/big"
@@ -261,6 +262,12 @@ func TestRepoFixtures(t *testing.T) {
 	t.Logf("compared %d fixture verdicts", total)
 }
 
+func sampleSeed(d Definition) uint64 {
+	h := fnv.New64a()
+	h.Write([]byte(d.Package + "#" + d.Name))
+	return h.Sum64()
+}
+
 func TestRepoDifferential(t *testing.T) {
 	perDef := 24
 	if testing.Short() {
@@ -283,7 +290,7 @@ func TestRepoDifferential(t *testing.T) {
 				lp = loadPackage(t, dir, d.Package)
 				loaded[d.Package] = lp
 			}
-			rnd := rand.New(rand.NewPCG(7, uint64(len(dir)*31+len(d.Name))))
+			rnd := rand.New(rand.NewPCG(7, sampleSeed(d)))
 			docs := sampleDocs(d.Schema, rnd, perDef)
 			for _, f := range fixtures {
 				var v any

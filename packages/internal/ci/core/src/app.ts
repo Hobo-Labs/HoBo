@@ -7,6 +7,7 @@ export const CI_RELAY_RESOURCES = Object.freeze({
 	queue: "hobo-ci",
 	intake: "hobo-ci-intake",
 	steps: "hobo-ci-lease-steps",
+	usage: "hobo-ci-plan-usage",
 	schedule: "hobo-ci-repair",
 	cache: "cache",
 	config: "config",
@@ -30,6 +31,7 @@ export const ciRelayBindle = bindle("hobo-ci-relay", (b) => {
 	const queue = b.queue().allow("enqueue", "dequeue").dependsOn(http);
 	const intake = b.queue().allow("enqueue", "dequeue").dependsOn(http);
 	const steps = b.queue().allow("enqueue", "dequeue").dependsOn(http);
+	const usage = b.queue().allow("enqueue", "dequeue").dependsOn(http);
 	const schedule = b.schedule().dependsOn(http, queue, intake, steps);
 	return {
 		[CI_RELAY_RESOURCES.project]: project,
@@ -37,6 +39,7 @@ export const ciRelayBindle = bindle("hobo-ci-relay", (b) => {
 		[CI_RELAY_RESOURCES.queue]: queue,
 		[CI_RELAY_RESOURCES.intake]: intake,
 		[CI_RELAY_RESOURCES.steps]: steps,
+		[CI_RELAY_RESOURCES.usage]: usage,
 		[CI_RELAY_RESOURCES.schedule]: schedule,
 		[CI_RELAY_RESOURCES.cache]: cache,
 	};

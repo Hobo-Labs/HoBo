@@ -314,3 +314,13 @@ export async function startFixtureEngine(
 		},
 	};
 }
+
+export async function finishLiveFixture(marker: string): Promise<never> {
+	await new Promise<void>((resolve, reject) => {
+		process.stdout.write(marker, (error) => {
+			if (error) reject(error);
+			else resolve();
+		});
+	});
+	process.exit();
+}

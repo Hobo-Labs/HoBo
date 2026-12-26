@@ -39,6 +39,7 @@ import {
 	VerificationSpecRecordSchema,
 	VerificationVerdict,
 } from "../_generated/cd_pb.js";
+import { checkPromotionAbortRequest } from "../_generated/cue/unnamed/parse.js";
 import { approvalSubject, createApprovalLedger } from "../adapters/approval.js";
 import type { FanoutAggregateGate } from "../adapters/gatekeeper.js";
 import {
@@ -85,6 +86,7 @@ import type {
 	PromotionId,
 	PromotionService,
 	PromotionTickOptions,
+	Refusal,
 	RolloutId,
 	SetId,
 	SetResolver,
@@ -133,7 +135,12 @@ import {
 	toJsonValue,
 } from "./journal.js";
 import type { PlacedCamps } from "./placed.js";
-import { PROMOTION_METRIC, PROMOTION_REASON, reason } from "./reasons.js";
+import {
+	PROMOTION_METRIC,
+	PROMOTION_REASON,
+	reason,
+	refuse,
+} from "./reasons.js";
 import { releaseNodeHash, releasePlanHash } from "./release.js";
 import {
 	createReleasePreviews,
@@ -147,6 +154,7 @@ import {
 	failureMeta,
 	foldPromotion,
 	handleEffect,
+	overallState,
 	PROMOTION_SAGA,
 	type PromotionView,
 	parseStep,
@@ -253,6 +261,15 @@ function heldUntilMs(view: PromotionView, campId: CampId): number {
 			);
 }
 
+function strategyOf(
+	view: PromotionView,
+	node: PipelineNodeRecord | undefined,
+): RolloutStrategy {
+	return view.request.strategy !== RolloutStrategy.UNSPECIFIED
+		? view.request.strategy
+		: (node?.strategy ?? RolloutStrategy.ALL_AT_ONCE);
+}
+
 function operationOf(view: PromotionView): CampOperation {
 	return `promotion:${view.promotionId}`;
 }
@@ -264,6 +281,8 @@ const LINEAGE_FREE: ReadonlySet<DeltaIntent> = new Set(["down", "depart"]);
 function resumable(code: string): boolean {
 	return code === TRAILS_REASON.held || code === TRAILS_REASON.error;
 }
+
+const ABORT_ATTEMPTS = 8;
 
 class CampFailure extends Error {
 	constructor(
@@ -281,6 +300,21 @@ function journaledFailure(view: PromotionView): CampFailure | undefined {
 		if (failure)
 			return new CampFailure(campId, failure.reasons, failure.terminal);
 	return undefined;
+}
+
+function isAborted(view: PromotionView): boolean {
+	return journaledFailure(view)?.reasons[0]?.code === PROMOTION_REASON.aborted;
+}
+
+function pastContract(campId: string, migrationId: string): Refusal {
+	return refuse(
+		reason(
+			PROMOTION_REASON.rollbackPastContract,
+			`Camp ${campId} completed Trails contract of migration ${migrationId}; the predecessor Set expects the old data shape`,
+			`Run the compensating Trails expand for migration ${migrationId} (re-add the contracted shape), then roll back.`,
+			campId,
+		),
+	);
 }
 
 class CampClaimNeeded extends Error {}
@@ -483,7 +517,10 @@ export function createPromotionService(
 
 	async function load(
 		promotionId: string,
-	): Promise<{ view: PromotionView; trigger: EventEnvelope } | undefined> {
+	): Promise<
+		| { view: PromotionView; trigger: EventEnvelope; revision: number }
+		| undefined
+	> {
 		const events = await readStream(d.store, CD_STREAMS.promotion(promotionId));
 		const view = foldPromotion(promotionId, events);
 		const trigger = events.find(
@@ -491,7 +528,9 @@ export function createPromotionService(
 				e.type === CD_EVENTS.EnvPromoteRequested ||
 				e.type === CD_EVENTS.EnvPromoteRolledBack,
 		);
-		return view && trigger ? { view, trigger } : undefined;
+		return view && trigger
+			? { view, trigger, revision: events.at(-1)?.seq ?? 0 }
+			: undefined;
 	}
 
 	async function views(): Promise<PromotionView[]> {
@@ -1278,6 +1317,29 @@ export function createPromotionService(
 		return !(intent === "rollback" && verdict.window.rollbackAllowed);
 	}
 
+	function planRollout(
+		view: PromotionView,
+		campId: CampId,
+		node: PipelineNodeRecord | undefined,
+		ctx: CdContext,
+	) {
+		const strategy = strategyOf(view, node);
+		return d.rollouts.plan(
+			{
+				promotion: create(PromotionRecordSchema, {
+					...recordOf(view),
+					targetCampIds: [campId],
+					strategy,
+				}),
+				obligations: [],
+				verification: node?.verification ?? defaultSpec(),
+				stagePercents: stagesFor(strategy, node),
+				windows: node ? [...node.windows] : [],
+			},
+			ctx,
+		);
+	}
+
 	async function advanceCamp(
 		view: PromotionView,
 		progress: CampProgress,
@@ -1544,6 +1606,7 @@ export function createPromotionService(
 						point,
 						subject,
 						fence: claim.fence,
+						mayStart: () => claim.run(async () => {}),
 					},
 					ctx,
 				),
@@ -1718,27 +1781,11 @@ export function createPromotionService(
 				);
 			}
 		}
-		const strategy =
-			view.request.strategy !== RolloutStrategy.UNSPECIFIED
-				? view.request.strategy
-				: (node?.strategy ?? RolloutStrategy.ALL_AT_ONCE);
+		const strategy = strategyOf(view, node);
 		const spec = node?.verification ?? defaultSpec();
 		if (!rail && !has(STEP.rollout)) {
 			const planned = await claim.run(() =>
-				d.rollouts.plan(
-					{
-						promotion: create(PromotionRecordSchema, {
-							...recordOf(view),
-							targetCampIds: [campId],
-							strategy,
-						}),
-						obligations: [],
-						verification: spec,
-						stagePercents: stagesFor(strategy, node),
-						windows: node ? [...node.windows] : [],
-					},
-					ctx,
-				),
+				planRollout(view, campId, node, ctx),
 			);
 			if (!planned.ok)
 				return fail([
@@ -1750,6 +1797,14 @@ export function createPromotionService(
 					),
 					...planned.reasons,
 				]);
+			await appendStep(
+				view,
+				campId,
+				STEP.rolloutPlanned,
+				planned.value.rolloutId,
+				ctx,
+				claim,
+			);
 			await claim.run(() => d.rollouts.run(planned.value, ctx));
 			await appendStep(
 				view,
@@ -1839,6 +1894,7 @@ export function createPromotionService(
 								cohortAware:
 									strategy === RolloutStrategy.CANARY ||
 									strategy === RolloutStrategy.EXPERIMENT,
+								startedSinceMs: progress.steps.get(STEP.applied)?.atMs,
 							},
 							ctx,
 						),
@@ -2203,13 +2259,16 @@ export function createPromotionService(
 			await claim.run(() => d.desired.reject(asDelta(openDelta), reasons, ctx));
 		let handle = progress.steps.get(STEP.restored)?.handle ?? "unapplied";
 		if (!restored && progress.steps.has(STEP.applied)) {
-			const outcome = await restoreCamp(
-				view,
-				progress,
-				failure.reasons[0]?.message ?? "compensation",
-				ctx,
-				claim,
-			);
+			const contracted = progress.steps.get(STEP.contracted)?.handle;
+			const outcome = contracted
+				? pastContract(campId, contracted)
+				: await restoreCamp(
+						view,
+						progress,
+						failure.reasons[0]?.message ?? "compensation",
+						ctx,
+						claim,
+					);
 			if (!outcome.ok) reasons.push(...outcome.reasons);
 			handle = outcome.ok ? outcome.value : RESTORE_REFUSED;
 		}
@@ -2250,8 +2309,10 @@ export function createPromotionService(
 		claim: CampClaim,
 	): Promise<Outcome<string>> {
 		const campId = asCamp(progress.campId);
-		const rolloutId = progress.steps.get(STEP.rollout)?.handle;
-		if (rolloutId)
+		const rolloutIds = [STEP.rolloutPlanned, STEP.rollout].flatMap(
+			(step) => progress.steps.get(step)?.handle ?? [],
+		);
+		for (const rolloutId of new Set(rolloutIds))
 			await claim.run(() =>
 				d.rollouts.rollback(
 					{ rolloutId: asRollout(rolloutId), reason: why },
@@ -2471,16 +2532,29 @@ export function createPromotionService(
 			async (fresh, claim) => {
 				const current = fresh.camps.get(campId);
 				if (!current || isClosed(fresh) || journaledFailure(fresh)) return;
+				const stopOnFailure = async () => {
+					const latest = await load(fresh.promotionId);
+					const failure = latest && journaledFailure(latest.view);
+					if (failure) throw failure;
+				};
+				const guarded: CampClaim = {
+					...claim,
+					run: async (effect) => {
+						await stopOnFailure();
+						return claim.run(effect);
+					},
+				};
 				try {
 					await advanceCamp(
 						fresh,
 						current,
 						ctx,
 						await rivals(campId, all),
-						claim,
+						guarded,
 					);
 				} catch (error) {
-					if (error instanceof CampFailure)
+					if (error instanceof CampFailure) {
+						await stopOnFailure();
 						await appendStep(
 							fresh,
 							campId,
@@ -2490,6 +2564,8 @@ export function createPromotionService(
 							claim,
 							failureMeta(error.reasons),
 						);
+						await stopOnFailure();
+					}
 					throw error;
 				}
 			},
@@ -2572,7 +2648,8 @@ export function createPromotionService(
 						!c.steps.has(STEP.expanded) ||
 						c.steps.has(STEP.contracted)),
 			);
-		if (done)
+		const latest = done ? await load(promotionId) : undefined;
+		if (latest && (failure || !journaledFailure(latest.view)))
 			await appendOnce({
 				store: d.store,
 				streamId: CD_STREAMS.promotion(promotionId),
@@ -2584,6 +2661,7 @@ export function createPromotionService(
 					).data,
 				),
 				idempotencyKey: "saga:completed",
+				expectedSeq: latest.revision,
 				tenant: d.tenant,
 				actor: ctx.principal,
 			});
@@ -3059,6 +3137,101 @@ export function createPromotionService(
 		};
 	}
 
+	async function abort(
+		input: Readonly<{ promotionId: PromotionId; reason: string }>,
+		ctx: CdContext,
+	): Promise<Outcome<PromotionRecord>> {
+		const parsed = checkPromotionAbortRequest(input);
+		if (!parsed.ok)
+			return refuse(
+				reason(
+					PROMOTION_REASON.invalidRequest,
+					"an abort needs a promotion id and a reason",
+					"Name the promotion and say why it must stop, in at most 1024 characters.",
+					input.promotionId,
+				),
+			);
+		const { promotionId } = input;
+		let loaded = ctx.tenant === d.tenant ? await load(promotionId) : undefined;
+		const unknown = refuse(
+			reason(
+				PROMOTION_REASON.notFound,
+				`promotion ${promotionId} is not recorded`,
+				"List promotions with PromotionService.list.",
+				promotionId,
+			),
+		);
+		if (!loaded) return unknown;
+		const authz = await d.authorizer.authorize(
+			"promotion.abort",
+			{ promotionId, buildId: loaded.view.request.buildId },
+			ctx,
+		);
+		if (authz.ok === false) return authz;
+		if (authz.ok !== true || authz.value.proposalOnly !== false)
+			return refuse(
+				reason(
+					PROMOTION_REASON.unauthorized,
+					`${principalName(ctx.principal)} may only propose an abort`,
+					"Ask an operator with the promotion.abort grant to run it (ADR-0094).",
+					promotionId,
+				),
+			);
+		for (let attempt = 0; loaded && !isAborted(loaded.view); attempt += 1) {
+			const { view, revision } = loaded;
+			const campId = [...view.camps.values()].find(
+				(camp) => camp.terminal === undefined,
+			)?.campId;
+			if (journaledFailure(view) || isClosed(view) || campId === undefined)
+				return refuse(
+					reason(
+						PROMOTION_REASON.notInFlight,
+						`promotion ${promotionId} is ${PromotionState[overallState(view)]} and has nothing left to abort`,
+						"Roll the Camp back to undo a finished promotion.",
+						promotionId,
+					),
+				);
+			if (attempt === ABORT_ATTEMPTS)
+				return refuse(
+					reason(
+						PROMOTION_REASON.journalConflict,
+						`promotion ${promotionId} kept changing, so the abort was not recorded`,
+						"Send the abort again.",
+						promotionId,
+					),
+				);
+			await appendOnce({
+				store: d.store,
+				streamId: CD_STREAMS.promotion(promotionId),
+				type: SAGA_FACT.stepEmitted,
+				data: toJsonValue(
+					stepFact(promotionId, campId, STEP.failed, "failed").data,
+				),
+				idempotencyKey: `step:${campId}:${STEP.failed}`,
+				meta: failureMeta([
+					reason(
+						PROMOTION_REASON.aborted,
+						`aborted by ${principalName(ctx.principal)}: ${parsed.value.reason}`,
+						"Fix the cause, then promote a build with a new idempotency key.",
+						campId,
+					),
+				]),
+				expectedSeq: revision,
+				tenant: d.tenant,
+				actor: ctx.principal,
+			});
+			loaded = await load(promotionId);
+		}
+		await advance(promotionId, ctx).catch((error) =>
+			metric(PROMOTION_METRIC.stepError, ctx.now(), {
+				camp: "",
+				error: error instanceof Error ? error.name : "unknown",
+			}),
+		);
+		const value = await record(promotionId);
+		return value ? { ok: true, value } : unknown;
+	}
+
 	const releasePreviews = d.previewHost
 		? createReleasePreviews(d, d.previewHost)
 		: undefined;
@@ -3092,6 +3265,9 @@ export function createPromotionService(
 				campId: request.campId,
 				reason: request.reason,
 				toSetId: request.toSetId ?? "",
+				...(request.expectedCurrentBuildId !== undefined && {
+					expectedCurrentBuildId: request.expectedCurrentBuildId,
+				}),
 			};
 			if (request.expectedCurrentSetId !== undefined)
 				Object.assign(rollbackScope, {
@@ -3175,6 +3351,20 @@ export function createPromotionService(
 				if (completed) return completed;
 				const claimStream = `cd-rollback-claim-${rollbackId}`;
 				const initial = await d.desired.current(request.campId);
+				if (
+					request.expectedCurrentBuildId !== undefined &&
+					(initial?.buildId !== request.expectedCurrentBuildId ||
+						initial.tenant !== d.tenant ||
+						initial.campId !== request.campId)
+				)
+					return refuse(
+						reason(
+							PROMOTION_REASON.superseded,
+							"The Camp no longer runs the build approved for rollback.",
+							"Review the current build before requesting another rollback.",
+							request.campId,
+						),
+					);
 				if (
 					request.expectedCurrentSetId !== undefined &&
 					(request.expectedCurrentSetId !== (initial?.setId ?? "") ||
@@ -3303,17 +3493,7 @@ export function createPromotionService(
 						contracted &&
 						p?.steps.get(STEP.applied)?.handle === current?.setId
 					)
-						return {
-							ok: false,
-							reasons: [
-								reason(
-									PROMOTION_REASON.rollbackPastContract,
-									`Camp ${request.campId} completed Trails contract of migration ${contracted}; the predecessor Set expects the old data shape`,
-									`Run the compensating Trails expand for migration ${contracted} (re-add the contracted shape), then roll back.`,
-									request.campId,
-								),
-							],
-						};
+						return pastContract(request.campId, contracted);
 				}
 				let restoredBuild = current?.buildId ?? "";
 				let gateDecisionId = "";
@@ -3569,6 +3749,7 @@ export function createPromotionService(
 		reject(promotionId, reason, ctx) {
 			return decide(promotionId, ctx, reason);
 		},
+		abort,
 		get(promotionId) {
 			return record(promotionId);
 		},

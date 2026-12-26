@@ -25,13 +25,17 @@ export {
 export {
 	JOURNAL_FLEET_SETTING,
 	JOURNAL_WITNESS_SETTING,
+	type JournalClaimLink,
+	type JournalClaimStep,
 	type JournalFleetLayout,
 	type JournalFleetMember,
+	JournalMemberNotClaimableError,
 	type JournalMemberProvisioner,
 	journalFleetLayout,
 	journalFleetRuntime,
 	journalMemberClaimEntry,
 	journalMemberUrlEntry,
+	prepareJournalClaim,
 	prepareJournalFleet,
 } from "./journal-fleet.js";
 export {

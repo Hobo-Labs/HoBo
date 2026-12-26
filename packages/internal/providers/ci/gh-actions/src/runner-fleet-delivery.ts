@@ -363,14 +363,30 @@ export function runnerReleaseIndexUrl(base: string, artifact: string): string {
 	return url.href;
 }
 
+export function runnerFleetReleases(
+	hosts: readonly RunnerHost[],
+): readonly RunnerReleaseParameter[] {
+	const parameters = new Set(
+		hosts.map((host) => releaseParameterOf(host.kind)),
+	);
+	return Object.freeze([...parameters].sort());
+}
+
 export function runnerFleetDelivery(
 	hosts: readonly RunnerHost[],
-	options: Readonly<{ repository: string; releaseIndexBase?: string }>,
+	options: Readonly<{
+		repository: string;
+		releaseIndexBase?: string;
+		releases?: readonly RunnerReleaseParameter[];
+	}>,
 ): RunnerFleetDelivery {
 	const hasPilot = hosts.some((h) => h.ring === "pilot");
 	const base = options.releaseIndexBase;
+	const artifacts = options.releases
+		? options.releases.map((parameter) => RUNNER_RELEASE_ARTIFACTS[parameter])
+		: Object.values(RUNNER_RELEASE_ARTIFACTS);
 	const releases = base
-		? Object.values(RUNNER_RELEASE_ARTIFACTS).map((artifact) => ({
+		? artifacts.map((artifact) => ({
 				name: artifact,
 				kind: "SUBSCRIPTION_KIND_HTTP_INDEX" as const,
 				locator: runnerReleaseIndexUrl(base, artifact),
@@ -554,7 +570,10 @@ export function runnerHostReferenceParameter(
 	kind: RunnerHostKind,
 	mode: "container" | "process",
 ): "image" | RunnerReleaseParameter {
-	if (mode === "container") return "image";
+	return mode === "container" ? "image" : releaseParameterOf(kind);
+}
+
+function releaseParameterOf(kind: RunnerHostKind): RunnerReleaseParameter {
 	return kind === "developer-device" ? "localRunnerRelease" : "workerRelease";
 }
 

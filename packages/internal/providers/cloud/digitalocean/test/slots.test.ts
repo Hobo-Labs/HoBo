@@ -1,9 +1,19 @@
 import { SlotBindingError } from "@hobo/core";
+import {
+	createCapabilityProfileRegistry,
+	DEFAULT_TRUST_POLICY,
+	parseCapabilityRequirement,
+	STANDARD_CAPABILITY_PROFILES,
+	selectCapabilityImplementation,
+} from "@hobo/manifest-profiles";
 import { describe, expect, it } from "vitest";
 
 import {
 	appPlatform,
 	blockStorage,
+	createDigitalOceanDropletDefinition,
+	DIGITALOCEAN_DROPLET_DEFINITION,
+	type DigitalOceanDropletDefinition,
 	droplet,
 	dropletWorker,
 	loadBalancer,
@@ -195,5 +205,55 @@ describe("factories are deterministic and hand back frozen records", () => {
 		const binding = call();
 		expect(Object.isFrozen(binding)).toBe(true);
 		expect(Object.isFrozen(binding.properties)).toBe(true);
+	});
+});
+
+describe("the Droplet definition", () => {
+	const selectionOf = (
+		{ id, providerId, semantics }: DigitalOceanDropletDefinition,
+		profileId: string,
+	) =>
+		selectCapabilityImplementation({
+			requirement: parseCapabilityRequirement({
+				requiredProfiles: [{ profileId, versionRange: ">=1" }],
+			}),
+			registry: createCapabilityProfileRegistry(STANDARD_CAPABILITY_PROFILES),
+			candidates: [
+				{
+					...semantics,
+					definitionId: id,
+					providerId,
+					hasRegisteredDriver: semantics.executorRef !== "",
+				},
+			],
+			policy: DEFAULT_TRUST_POLICY,
+			nowMs: Date.parse("2026-12-26T00:00:00Z"),
+		});
+	const attested = {
+		evidenceSignatureValid: true,
+		secretCustodyAvailable: true,
+	};
+
+	it.each([
+		["dropletWorker", dropletWorker()],
+		["droplet", droplet()],
+	])("serves what %s offers only once a run has proven it", (_name, slot) => {
+		expect(DIGITALOCEAN_DROPLET_DEFINITION.id).toBe(slot.productId);
+		expect(
+			selectionOf(DIGITALOCEAN_DROPLET_DEFINITION, slot.profile).winner,
+		).toBeUndefined();
+		expect(
+			selectionOf(createDigitalOceanDropletDefinition(attested), slot.profile)
+				.rejections,
+		).toEqual([expect.objectContaining({ code: "CONFORMANCE_FAILED" })]);
+		expect(
+			selectionOf(
+				createDigitalOceanDropletDefinition({
+					...attested,
+					conformance: "pass",
+				}),
+				slot.profile,
+			).winner?.definitionId,
+		).toBe(slot.productId);
 	});
 });

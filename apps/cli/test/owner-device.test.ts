@@ -463,6 +463,10 @@ it.skipIf(!supportsOwnerGuard())(
 				),
 			);
 			const check = vi.fn(async () => {});
+			const setup = mcp.sessions.relaySetup?.(cwd);
+			if (!setup) throw new Error("Missing relay setup");
+			const reads = vi.spyOn(setup, "read");
+			const relay = vi.spyOn(mcp.sessions, "relaySetup").mockReturnValue(setup);
 			await runPairedOperations(
 				mcp,
 				scope,
@@ -474,6 +478,10 @@ it.skipIf(!supportsOwnerGuard())(
 				undefined,
 				ownerChecks,
 			);
+			relay.mockRestore();
+			expect(reads).toHaveBeenCalled();
+			for (const [, readSignal] of reads.mock.calls)
+				expect(readSignal).toBe(signal);
 			expect(approve).toHaveBeenCalledOnce();
 			expect(check).toHaveBeenCalledTimes(3);
 			expect(calls.mock.calls.map((call) => call[1])).toEqual(

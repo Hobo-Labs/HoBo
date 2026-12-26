@@ -28,9 +28,11 @@ import {
 	renderReport,
 	runlessEntries,
 	signalM5,
+	signalM6,
 	syncIssues,
 	THRESHOLDS_CUE,
 	type Thresholds,
+	withHostedJobs,
 	withLandableSince,
 } from "../ci/merge-flow-metrics.mts";
 
@@ -52,6 +54,7 @@ const thresholds: Thresholds = {
 	maxRunlessEntryMinutes: 10,
 	maxQueueStallMinutes: 30,
 	maxHealthReportAgeHours: 48,
+	maxRunnerWaitMinutes: 8,
 };
 
 const recorded = decodeRecorded(
@@ -518,6 +521,7 @@ describe("merge flow adapter parsing", () => {
 			parseRunRecords({
 				workflow_runs: [
 					{
+						id: 7,
 						event: "pull_request",
 						conclusion: null,
 						status: "queued",
@@ -527,6 +531,7 @@ describe("merge flow adapter parsing", () => {
 						pull_requests: [{ base: { ref: "a" } }],
 					},
 					{
+						id: 8,
 						event: "merge_group",
 						conclusion: "success",
 						status: "completed",
@@ -544,6 +549,7 @@ describe("merge flow adapter parsing", () => {
 					branch: "b",
 					createdAt: minutesBefore(1),
 					completedAt: undefined,
+					activeId: 7,
 				},
 				{
 					event: "merge_group",
@@ -552,6 +558,7 @@ describe("merge flow adapter parsing", () => {
 					branch: "q",
 					createdAt: minutesBefore(9),
 					completedAt: minutesBefore(2),
+					activeId: undefined,
 				},
 			],
 		);
@@ -629,6 +636,85 @@ describe("merge flow M5: the CI health monitor itself", () => {
 		assert.equal(reported("2026-12-24T11:59:00Z").state, "breach");
 		assert.equal(reported(null).state, "breach");
 		assert.equal(signalM5(measured, thresholds).state, "unknown");
+	});
+});
+
+describe("merge flow M6: merge groups waiting for a runner", () => {
+	type Moment = Readonly<{
+		at: string;
+		runs: readonly Readonly<{ id: number; event: string; jobs: JsonValue[] }>[];
+	}>;
+	const moments: Readonly<Record<"clear" | "starved", Moment>> = JSON.parse(
+		readFileSync(
+			join(
+				import.meta.dirname,
+				"fixtures/merge-flow/2026-12-26-runner-wait.json",
+			),
+			"utf8",
+		),
+	);
+	const measure = async (
+		{ at, runs }: Moment,
+		maxRequests = 100,
+		limits = thresholds,
+	) => {
+		const read: string[] = [];
+		const http: Http = {
+			token: "",
+			requests: () => read.length,
+			allowance: () => undefined,
+			raw: () => Promise.reject(new Error("no raw reads")),
+			async github(path): Promise<JsonValue> {
+				const run = runs.find(({ id }) => path.includes(`/runs/${id}/jobs?`));
+				assert.ok(run, path);
+				read.push(run.event);
+				return { jobs: run.jobs };
+			},
+		};
+		const listed = parseRunRecords({
+			workflow_runs: runs.map(({ id, event }) => ({
+				id,
+				event,
+				status: "in_progress",
+				created_at: at,
+			})),
+		});
+		const measured = await withHostedJobs(
+			http,
+			{ ...empty, windowEnd: at, runs: listed },
+			limits,
+			maxRequests,
+		);
+		return { read, result: signalM6(measured, limits) };
+	};
+
+	it("replays 2026-12-26 05:00Z: names the pull request jobs that hold the runners merge groups wait for", async () => {
+		const { result } = await measure(moments.starved);
+		assert.equal(result.state, "breach");
+		assert.match(
+			result.summary,
+			/^\d+ merge-group jobs waiting over 8 min for a GitHub-hosted runner, the oldest 19 min, while pull request jobs hold 16 and merge-group jobs \d+$/u,
+		);
+		assert.match(
+			result.evidence.join("\n"),
+			/"PR impact gate" of run 51897998143/u,
+		);
+	});
+
+	it("is clear 55 minutes earlier, when merge groups got runners, without reading a pull request run", async () => {
+		const { read, result } = await measure(moments.clear);
+		assert.equal(result.state, "clear");
+		assert.deepEqual([...new Set(read)], ["merge_group"]);
+	});
+
+	it("does not call an unread merge group clear, and says when the count is partial", async () => {
+		assert.equal((await measure(moments.clear, 0)).result.state, "unknown");
+		assert.equal(signalM6(empty, thresholds).state, "unknown");
+		const groups = moments.starved.runs.filter(
+			({ event }) => event === "merge_group",
+		).length;
+		const { result } = await measure(moments.starved, groups + 1);
+		assert.match(result.summary, /pull request jobs hold at least \d+/u);
 	});
 });
 

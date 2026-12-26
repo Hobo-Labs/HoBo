@@ -11,75 +11,41 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file provider_neon.proto.
  */
 export const file_provider_neon: GenFile = /*@__PURE__*/
-  fileDesc("ChNwcm92aWRlcl9uZW9uLnByb3RvEhJob2JvLnByb3ZpZGVyLm5lb24i9QEKEk5lb25EYXRhYmFzZVJlY29yZBITCgtkYXRhYmFzZV9pZBgBIAEoCRI2CgZzdGF0dXMYAiABKA4yJi5ob2JvLnByb3ZpZGVyLm5lb24uTmVvbkRhdGFiYXNlU3RhdHVzEhcKD25lb25fcHJvamVjdF9pZBgDIAEoCRIRCgljbGFpbV91cmwYBCABKAkSFQoNZXhwaXJlc19hdF9tcxgFIAEoAxIVCg1jcmVhdGVkX2F0X21zGAYgASgDEhUKDXVwZGF0ZWRfYXRfbXMYByABKAMSIQoZY29ubmVjdGlvbl9zdHJpbmdfcHJlc2VudBgIIAEoCCJqChVOZW9uTm9uU2VjcmV0RW5kcG9pbnQSDAoEaG9zdBgBIAEoCRIRCgRwb3J0GAIgASgNSACIAQESEQoEcGF0aBgDIAEoCUgBiAEBEgsKA3RscxgEIAEoCEIHCgVfcG9ydEIHCgVfcGF0aCKMAQoUTmVvblJlY2VpcHRFbmRwb2ludHMSOQoGcG9vbGVkGAEgASgLMikuaG9iby5wcm92aWRlci5uZW9uLk5lb25Ob25TZWNyZXRFbmRwb2ludBI5CgZkaXJlY3QYAiABKAsyKS5ob2JvLnByb3ZpZGVyLm5lb24uTmVvbk5vblNlY3JldEVuZHBvaW50In8KD05lb25DbGFpbUFjdGlvbhIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhAKCGJsb2NraW5nGAQgASgIEhEKCWNvbXBsZXRlZBgFIAEoCBIQCgN1cmwYBiABKAlIAIgBAUIGCgRfdXJsItkBCg1OZW9uQ2xhaW1QbGFuEhAKCHN0cmF0ZWd5GAEgASgJEhAKCGJvdW5kYXJ5GAIgASgJEhUKDXJlc291cmNlX2tpbmQYAyABKAkSEQoJYXRvbWljaXR5GAQgASgJEhEKCWNsYWltX3VybBgFIAEoCRIxCgVzdGF0ZRgGIAEoDjIiLmhvYm8ucHJvdmlkZXIubmVvbi5OZW9uQ2xhaW1TdGF0ZRI0CgdhY3Rpb25zGAcgAygLMiMuaG9iby5wcm92aWRlci5uZW9uLk5lb25DbGFpbUFjdGlvbiKrAQoQTmVvbkNsYWltU3VtbWFyeRIxCgVzdGF0ZRgBIAEoDjIiLmhvYm8ucHJvdmlkZXIubmVvbi5OZW9uQ2xhaW1TdGF0ZRIQCghib3VuZGFyeRgCIAEoCRIRCglhdG9taWNpdHkYAyABKAkSEQoJY2xhaW1fcmVmGAYgASgJEhsKE2Jsb2NraW5nX2FjdGlvbl9pZHMYBSADKAlKBAgEEAVSCWNsYWltX3VybCKOAQoTTmVvblVuY2xhaW1lZExpbWl0cxIZChFtYXhfc3RvcmFnZV9ieXRlcxgBIAEoAxIaChJtYXhfdHJhbnNmZXJfYnl0ZXMYAiABKAMSEAoIYnJhbmNoZXMYAyABKAgSDgoGcmVnaW9uGAQgASgJEh4KFnBvc3RncmVzX21ham9yX3ZlcnNpb24YBSABKA0i8QUKFE5lb25Qcm92aXNpb25SZWNlaXB0EhYKDnNjaGVtYV92ZXJzaW9uGAEgASgJEhUKDWRlZmluaXRpb25faWQYAiABKAkSEwoLcHJvdmlkZXJfaWQYAyABKAkSFAoMcmVzb3VyY2VfcmVmGAQgASgJEhcKD3Byb3ZpZGVyX3N0YXR1cxgHIAEoCRIVCg1kYXRhYmFzZV9uYW1lGAggASgJEhsKDmNyZWRlbnRpYWxfcmVmGAogASgJSACIAQESIgoVZGlyZWN0X2NyZWRlbnRpYWxfcmVmGAsgASgJSAGIAQESFgoOZXhwaXJlc19hdF9pc28YDCABKAkSFQoNZXhwaXJlc19hdF9tcxgNIAEoAxIVCg1leHBpcnlfc291cmNlGA4gASgJEhYKDm9ic2VydmVkX2F0X21zGA8gASgDEg8KB2Fkb3B0ZWQYECABKAgSMwoFY2xhaW0YESABKAsyJC5ob2JvLnByb3ZpZGVyLm5lb24uTmVvbkNsYWltU3VtbWFyeRI3CgZsaW1pdHMYEiABKAsyJy5ob2JvLnByb3ZpZGVyLm5lb24uTmVvblVuY2xhaW1lZExpbWl0cxIYChBiaW5kaW5nX3Byb2ZpbGVzGBMgAygJEhoKEm1pZ3JhdGlvbl9wcm9maWxlcxgUIAMoCRIaChJvcGFxdWVfcGh5c2ljYWxfaWQYFSABKAkSGwoTbmF0aXZlX2lkZW50aXR5X3JlZhgWIAEoCRIaChJuYXRpdmVfcHJvamVjdF9yZWYYFyABKAkSFAoMZW5kcG9pbnRfcmVmGBggASgJEhgKC2JpbmRpbmdfcmVmGBkgASgJSAKIAQFCEQoPX2NyZWRlbnRpYWxfcmVmQhgKFl9kaXJlY3RfY3JlZGVudGlhbF9yZWZCDgoMX2JpbmRpbmdfcmVmSgQIBRAGSgQIBhAHSgQICRAKUgtkYXRhYmFzZV9pZFIPbmVvbl9wcm9qZWN0X2lkUgllbmRwb2ludHMisAEKEE5lb25Qcm92aWRlckZhY3QSDAoEa2luZBgBIAEoCRIWCg5vY2N1cnJlZF9hdF9tcxgCIAEoAxIUCgxyZXNvdXJjZV9yZWYYAyABKAkSGgoSb3BhcXVlX3BoeXNpY2FsX2lkGAQgASgJEhsKE25hdGl2ZV9pZGVudGl0eV9yZWYYBSABKAkSJwoGZGV0YWlsGAYgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCqjAQoSTmVvbkRhdGFiYXNlU3RhdHVzEiQKIE5FT05fREFUQUJBU0VfU1RBVFVTX1VOU1BFQ0lGSUVEEAASIgoeTkVPTl9EQVRBQkFTRV9TVEFUVVNfVU5DTEFJTUVEEAESIQodTkVPTl9EQVRBQkFTRV9TVEFUVVNfQ0xBSU1JTkcQAhIgChxORU9OX0RBVEFCQVNFX1NUQVRVU19DTEFJTUVEEAMq3QEKDk5lb25DbGFpbVN0YXRlEiAKHE5FT05fQ0xBSU1fU1RBVEVfVU5TUEVDSUZJRUQQABIeChpORU9OX0NMQUlNX1NUQVRFX1VOQ0xBSU1FRBABEh0KGU5FT05fQ0xBSU1fU1RBVEVfQ0xBSU1JTkcQAhItCilORU9OX0NMQUlNX1NUQVRFX0NMQUlNRURfUEVORElOR19ST1RBVElPThADEh0KGU5FT05fQ0xBSU1fU1RBVEVfQ09NUExFVEUQBBIcChhORU9OX0NMQUlNX1NUQVRFX0VYUElSRUQQBWIGcHJvdG8z", [file_google_protobuf_struct]);
+  fileDesc("ChNwcm92aWRlcl9uZW9uLnByb3RvEhJob2JvLnByb3ZpZGVyLm5lb24imAEKEU5lb25Qcm9qZWN0UmVjb3JkEhIKCnByb2plY3RfaWQYASABKAkSNQoGc3RhdHVzGAIgASgOMiUuaG9iby5wcm92aWRlci5uZW9uLk5lb25Qcm9qZWN0U3RhdHVzEhUKDWV4cGlyZXNfYXRfbXMYAyABKAMSIQoZY29ubmVjdGlvbl9zdHJpbmdfcHJlc2VudBgEIAEoCCJqChVOZW9uTm9uU2VjcmV0RW5kcG9pbnQSDAoEaG9zdBgBIAEoCRIRCgRwb3J0GAIgASgNSACIAQESEQoEcGF0aBgDIAEoCUgBiAEBEgsKA3RscxgEIAEoCEIHCgVfcG9ydEIHCgVfcGF0aCKMAQoUTmVvblJlY2VpcHRFbmRwb2ludHMSOQoGcG9vbGVkGAEgASgLMikuaG9iby5wcm92aWRlci5uZW9uLk5lb25Ob25TZWNyZXRFbmRwb2ludBI5CgZkaXJlY3QYAiABKAsyKS5ob2JvLnByb3ZpZGVyLm5lb24uTmVvbk5vblNlY3JldEVuZHBvaW50ImUKD05lb25DbGFpbUFjdGlvbhIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhAKCGJsb2NraW5nGAQgASgIEhEKCWNvbXBsZXRlZBgFIAEoCCLGAQoNTmVvbkNsYWltUGxhbhIQCghzdHJhdGVneRgBIAEoCRIQCghib3VuZGFyeRgCIAEoCRIVCg1yZXNvdXJjZV9raW5kGAMgASgJEhEKCWF0b21pY2l0eRgEIAEoCRIxCgVzdGF0ZRgFIAEoDjIiLmhvYm8ucHJvdmlkZXIubmVvbi5OZW9uQ2xhaW1TdGF0ZRI0CgdhY3Rpb25zGAYgAygLMiMuaG9iby5wcm92aWRlci5uZW9uLk5lb25DbGFpbUFjdGlvbiKHAQoQTmVvbkNsYWltU3VtbWFyeRIxCgVzdGF0ZRgBIAEoDjIiLmhvYm8ucHJvdmlkZXIubmVvbi5OZW9uQ2xhaW1TdGF0ZRIQCghib3VuZGFyeRgCIAEoCRIRCglhdG9taWNpdHkYAyABKAkSGwoTYmxvY2tpbmdfYWN0aW9uX2lkcxgEIAMoCSJ8ChNOZW9uVW5jbGFpbWVkTGltaXRzEhkKEW1heF9zdG9yYWdlX2J5dGVzGAEgASgDEhoKEm1heF90cmFuc2Zlcl9ieXRlcxgCIAEoAxIOCgZyZWdpb24YAyABKAkSHgoWcG9zdGdyZXNfbWFqb3JfdmVyc2lvbhgEIAEoDSK2BQoUTmVvblByb3Zpc2lvblJlY2VpcHQSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSFQoNZGVmaW5pdGlvbl9pZBgCIAEoCRITCgtwcm92aWRlcl9pZBgDIAEoCRIUCgxyZXNvdXJjZV9yZWYYBCABKAkSFwoPcHJvdmlkZXJfc3RhdHVzGAcgASgJEhUKDWRhdGFiYXNlX25hbWUYCCABKAkSGwoOY3JlZGVudGlhbF9yZWYYCiABKAlIAIgBARIiChVkaXJlY3RfY3JlZGVudGlhbF9yZWYYCyABKAlIAYgBARIWCg5leHBpcmVzX2F0X2lzbxgMIAEoCRIVCg1leHBpcmVzX2F0X21zGA0gASgDEhUKDWV4cGlyeV9zb3VyY2UYDiABKAkSFgoOb2JzZXJ2ZWRfYXRfbXMYDyABKAMSDwoHYWRvcHRlZBgQIAEoCBIzCgVjbGFpbRgRIAEoCzIkLmhvYm8ucHJvdmlkZXIubmVvbi5OZW9uQ2xhaW1TdW1tYXJ5EjcKBmxpbWl0cxgSIAEoCzInLmhvYm8ucHJvdmlkZXIubmVvbi5OZW9uVW5jbGFpbWVkTGltaXRzEhgKEGJpbmRpbmdfcHJvZmlsZXMYEyADKAkSGgoSbWlncmF0aW9uX3Byb2ZpbGVzGBQgAygJEhoKEm9wYXF1ZV9waHlzaWNhbF9pZBgVIAEoCRIbChNuYXRpdmVfaWRlbnRpdHlfcmVmGBYgASgJEhoKEm5hdGl2ZV9wcm9qZWN0X3JlZhgXIAEoCRIUCgxlbmRwb2ludF9yZWYYGCABKAkSGAoLYmluZGluZ19yZWYYGSABKAlIAogBAUIRCg9fY3JlZGVudGlhbF9yZWZCGAoWX2RpcmVjdF9jcmVkZW50aWFsX3JlZkIOCgxfYmluZGluZ19yZWYisAEKEE5lb25Qcm92aWRlckZhY3QSDAoEa2luZBgBIAEoCRIWCg5vY2N1cnJlZF9hdF9tcxgCIAEoAxIUCgxyZXNvdXJjZV9yZWYYAyABKAkSGgoSb3BhcXVlX3BoeXNpY2FsX2lkGAQgASgJEhsKE25hdGl2ZV9pZGVudGl0eV9yZWYYBSABKAkSJwoGZGV0YWlsGAYgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCrCAQoRTmVvblByb2plY3RTdGF0dXMSIwofTkVPTl9QUk9KRUNUX1NUQVRVU19VTlNQRUNJRklFRBAAEiEKHU5FT05fUFJPSkVDVF9TVEFUVVNfVU5DTEFJTUVEEAESHwobTkVPTl9QUk9KRUNUX1NUQVRVU19QRU5ESU5HEAISIAocTkVPTl9QUk9KRUNUX1NUQVRVU19BQ0NFUFRFRBADEiIKHk5FT05fUFJPSkVDVF9TVEFUVVNfUkVDT05DSUxFRBAEKq4BCg5OZW9uQ2xhaW1TdGF0ZRIgChxORU9OX0NMQUlNX1NUQVRFX1VOU1BFQ0lGSUVEEAASHgoaTkVPTl9DTEFJTV9TVEFURV9VTkNMQUlNRUQQARIdChlORU9OX0NMQUlNX1NUQVRFX0NMQUlNSU5HEAISHQoZTkVPTl9DTEFJTV9TVEFURV9DT01QTEVURRADEhwKGE5FT05fQ0xBSU1fU1RBVEVfRVhQSVJFRBAEYgZwcm90bzM", [file_google_protobuf_struct]);
 
 /**
- * One response from POST /api/v1/database or GET /api/v1/database/:id.
- * connection_string is intentionally absent: it is deposited into secret
- * custody at the parse boundary and never enters a persisted record.
- *
- * @generated from message hobo.provider.neon.NeonDatabaseRecord
+ * @generated from message hobo.provider.neon.NeonProjectRecord
  */
-export type NeonDatabaseRecord = Message<"hobo.provider.neon.NeonDatabaseRecord"> & {
+export type NeonProjectRecord = Message<"hobo.provider.neon.NeonProjectRecord"> & {
   /**
-   * UUID v7
-   *
-   * @generated from field: string database_id = 1;
+   * @generated from field: string project_id = 1;
    */
-  databaseId: string;
+  projectId: string;
 
   /**
-   * @generated from field: hobo.provider.neon.NeonDatabaseStatus status = 2;
+   * @generated from field: hobo.provider.neon.NeonProjectStatus status = 2;
    */
-  status: NeonDatabaseStatus;
+  status: NeonProjectStatus;
 
   /**
-   * @generated from field: string neon_project_id = 3;
-   */
-  neonProjectId: string;
-
-  /**
-   * @generated from field: string claim_url = 4;
-   */
-  claimUrl: string;
-
-  /**
-   * provider-reported, never locally computed
-   *
-   * @generated from field: int64 expires_at_ms = 5;
+   * @generated from field: int64 expires_at_ms = 3;
    */
   expiresAtMs: bigint;
 
   /**
-   * @generated from field: int64 created_at_ms = 6;
-   */
-  createdAtMs: bigint;
-
-  /**
-   * @generated from field: int64 updated_at_ms = 7;
-   */
-  updatedAtMs: bigint;
-
-  /**
-   * null once claimed
-   *
-   * @generated from field: bool connection_string_present = 8;
+   * @generated from field: bool connection_string_present = 4;
    */
   connectionStringPresent: boolean;
 };
 
 /**
- * Describes the message hobo.provider.neon.NeonDatabaseRecord.
- * Use `create(NeonDatabaseRecordSchema)` to create a new message.
+ * Describes the message hobo.provider.neon.NeonProjectRecord.
+ * Use `create(NeonProjectRecordSchema)` to create a new message.
  */
-export const NeonDatabaseRecordSchema: GenMessage<NeonDatabaseRecord> = /*@__PURE__*/
+export const NeonProjectRecordSchema: GenMessage<NeonProjectRecord> = /*@__PURE__*/
   messageDesc(file_provider_neon, 0);
 
 /**
- * A non-secret address. A hostname is not a credential, and there is no field
- * here that could hold one: the connection string lives in custody and is
- * named downstream only by a locator.
- *
  * @generated from message hobo.provider.neon.NeonNonSecretEndpoint
  */
 export type NeonNonSecretEndpoint = Message<"hobo.provider.neon.NeonNonSecretEndpoint"> & {
@@ -169,14 +135,6 @@ export type NeonClaimAction = Message<"hobo.provider.neon.NeonClaimAction"> & {
    * @generated from field: bool completed = 5;
    */
   completed: boolean;
-
-  /**
-   * Explicit presence: an action with no URL is not an action with an empty
-   * one, and a receipt must not be able to spell "absent" as "".
-   *
-   * @generated from field: optional string url = 6;
-   */
-  url?: string | undefined;
 };
 
 /**
@@ -217,17 +175,12 @@ export type NeonClaimPlan = Message<"hobo.provider.neon.NeonClaimPlan"> & {
   atomicity: string;
 
   /**
-   * @generated from field: string claim_url = 5;
-   */
-  claimUrl: string;
-
-  /**
-   * @generated from field: hobo.provider.neon.NeonClaimState state = 6;
+   * @generated from field: hobo.provider.neon.NeonClaimState state = 5;
    */
   state: NeonClaimState;
 
   /**
-   * @generated from field: repeated hobo.provider.neon.NeonClaimAction actions = 7;
+   * @generated from field: repeated hobo.provider.neon.NeonClaimAction actions = 6;
    */
   actions: NeonClaimAction[];
 };
@@ -269,12 +222,7 @@ export type NeonClaimSummary = Message<"hobo.provider.neon.NeonClaimSummary"> & 
   atomicity: string;
 
   /**
-   * @generated from field: string claim_ref = 6;
-   */
-  claimRef: string;
-
-  /**
-   * @generated from field: repeated string blocking_action_ids = 5;
+   * @generated from field: repeated string blocking_action_ids = 4;
    */
   blockingActionIds: string[];
 };
@@ -287,10 +235,6 @@ export const NeonClaimSummarySchema: GenMessage<NeonClaimSummary> = /*@__PURE__*
   messageDesc(file_provider_neon, 5);
 
 /**
- * What the unclaimed tier documents about itself, carried separately from the
- * provider-reported expiry so the two can never be read as the same fact.
- * https://neon.com/docs/reference/claimable-postgres
- *
  * @generated from message hobo.provider.neon.NeonUnclaimedLimits
  */
 export type NeonUnclaimedLimits = Message<"hobo.provider.neon.NeonUnclaimedLimits"> & {
@@ -305,17 +249,12 @@ export type NeonUnclaimedLimits = Message<"hobo.provider.neon.NeonUnclaimedLimit
   maxTransferBytes: bigint;
 
   /**
-   * @generated from field: bool branches = 3;
-   */
-  branches: boolean;
-
-  /**
-   * @generated from field: string region = 4;
+   * @generated from field: string region = 3;
    */
   region: string;
 
   /**
-   * @generated from field: uint32 postgres_major_version = 5;
+   * @generated from field: uint32 postgres_major_version = 4;
    */
   postgresMajorVersion: number;
 };
@@ -506,34 +445,39 @@ export const NeonProviderFactSchema: GenMessage<NeonProviderFact> = /*@__PURE__*
   messageDesc(file_provider_neon, 8);
 
 /**
- * @generated from enum hobo.provider.neon.NeonDatabaseStatus
+ * @generated from enum hobo.provider.neon.NeonProjectStatus
  */
-export enum NeonDatabaseStatus {
+export enum NeonProjectStatus {
   /**
-   * @generated from enum value: NEON_DATABASE_STATUS_UNSPECIFIED = 0;
+   * @generated from enum value: NEON_PROJECT_STATUS_UNSPECIFIED = 0;
    */
   UNSPECIFIED = 0,
 
   /**
-   * @generated from enum value: NEON_DATABASE_STATUS_UNCLAIMED = 1;
+   * @generated from enum value: NEON_PROJECT_STATUS_UNCLAIMED = 1;
    */
   UNCLAIMED = 1,
 
   /**
-   * @generated from enum value: NEON_DATABASE_STATUS_CLAIMING = 2;
+   * @generated from enum value: NEON_PROJECT_STATUS_PENDING = 2;
    */
-  CLAIMING = 2,
+  PENDING = 2,
 
   /**
-   * @generated from enum value: NEON_DATABASE_STATUS_CLAIMED = 3;
+   * @generated from enum value: NEON_PROJECT_STATUS_ACCEPTED = 3;
    */
-  CLAIMED = 3,
+  ACCEPTED = 3,
+
+  /**
+   * @generated from enum value: NEON_PROJECT_STATUS_RECONCILED = 4;
+   */
+  RECONCILED = 4,
 }
 
 /**
- * Describes the enum hobo.provider.neon.NeonDatabaseStatus.
+ * Describes the enum hobo.provider.neon.NeonProjectStatus.
  */
-export const NeonDatabaseStatusSchema: GenEnum<NeonDatabaseStatus> = /*@__PURE__*/
+export const NeonProjectStatusSchema: GenEnum<NeonProjectStatus> = /*@__PURE__*/
   enumDesc(file_provider_neon, 0);
 
 /**
@@ -556,19 +500,14 @@ export enum NeonClaimState {
   CLAIMING = 2,
 
   /**
-   * @generated from enum value: NEON_CLAIM_STATE_CLAIMED_PENDING_ROTATION = 3;
+   * @generated from enum value: NEON_CLAIM_STATE_COMPLETE = 3;
    */
-  CLAIMED_PENDING_ROTATION = 3,
+  COMPLETE = 3,
 
   /**
-   * @generated from enum value: NEON_CLAIM_STATE_COMPLETE = 4;
+   * @generated from enum value: NEON_CLAIM_STATE_EXPIRED = 4;
    */
-  COMPLETE = 4,
-
-  /**
-   * @generated from enum value: NEON_CLAIM_STATE_EXPIRED = 5;
-   */
-  EXPIRED = 5,
+  EXPIRED = 4,
 }
 
 /**

@@ -8,11 +8,12 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureCueBinary, vetPackageFixtures } from "./cue.js";
 import {
+	batchVetFixtures,
 	type CueDefinition,
 	cueDefinitions,
 	emitCuePackage,
@@ -187,7 +188,8 @@ async function checkPackages<T>(
 			results[index] = await check(pkg);
 		}
 	}
-	const workers = await Promise.allSettled([worker(), worker()]);
+	const length = Math.min(4, availableParallelism(), packages.length);
+	const workers = await Promise.allSettled(Array.from({ length }, worker));
 	for (const result of workers) {
 		if (result.status === "rejected") throw result.reason;
 	}
@@ -202,7 +204,8 @@ async function generateAll(
 	const cueBinary = await ensureCueBinary(invocation.repoRoot);
 	const cueViolations = await checkPackages(
 		packages,
-		async (pkg) => (await vetPackageFixtures(pkg, cueBinary)).violations,
+		async (pkg) =>
+			(await vetPackageFixtures(pkg, cueBinary, batchVetFixtures)).violations,
 	);
 	if (cueViolations.length > 0) return { drift: [], cueViolations };
 	const definitions = await cueDefinitions(

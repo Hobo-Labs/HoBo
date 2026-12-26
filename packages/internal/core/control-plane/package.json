@@ -20,6 +20,14 @@
 			"types": "./dist/tenant-lifecycle/index.d.ts",
 			"default": "./dist/tenant-lifecycle/index.js"
 		},
+		"./organizations": {
+			"types": "./dist/organizations/index.d.ts",
+			"default": "./dist/organizations/index.js"
+		},
+		"./capability-review": {
+			"types": "./dist/capability-review/index.d.ts",
+			"default": "./dist/capability-review/index.js"
+		},
 		"./release": {
 			"types": "./dist/release/index.d.ts",
 			"default": "./dist/release/index.js"

@@ -7,6 +7,7 @@ import {
 } from "@hobo/core";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import type { JsonValue } from "@hobo/core/json";
+import { isLoopbackHost } from "@hobo/core/loopback";
 import { z } from "zod";
 import {
 	checkCiPlanAdmitRequest,
@@ -71,6 +72,13 @@ export class CiPlanUnavailableError extends Error {
 	constructor(message: string) {
 		super(message);
 		this.name = "CiPlanUnavailableError";
+	}
+}
+
+export class CiPlanRejectedError extends CiPlanUnavailableError {
+	constructor(operation: string, status: 400 | 413) {
+		super(`the plan host rejected this ${operation} with HTTP ${status}`);
+		this.name = "CiPlanRejectedError";
 	}
 }
 
@@ -207,13 +215,24 @@ function admitRequest(request: PlanAdmissionRequest): CiPlanAdmitRequest {
 	};
 }
 
+function planOrigin(value: string): string {
+	const url = URL.parse(value);
+	const secure =
+		url?.protocol === "https:" ||
+		(url?.protocol === "http:" && isLoopbackHost(url.host, Number(url.port)));
+	if (!url || !secure || value.replace(/\/$/u, "") !== url.origin)
+		throw new Error("the CI plan origin must be an https origin");
+	return url.origin;
+}
+
 export function createCiPlanClient(options: {
 	readonly origin: string;
 	readonly token: string;
 	readonly http: HttpTransport;
 	readonly nowMs: () => number;
 }): SettledCiPlan {
-	const { origin, token, http, nowMs } = options;
+	const { token, http, nowMs } = options;
+	const origin = planOrigin(options.origin);
 	const pausedUntil = new Map<string, number>();
 
 	async function ask(
@@ -234,6 +253,8 @@ export function createCiPlanClient(options: {
 		}).catch(() => {
 			throw new CiPlanUnavailableError("the plan host did not answer");
 		});
+		if (response.status === 400 || response.status === 413)
+			throw new CiPlanRejectedError(operation, response.status);
 		if (response.status !== 200)
 			throw new CiPlanUnavailableError(
 				`the plan host answered HTTP ${response.status} to ${operation}`,
@@ -247,9 +268,9 @@ export function createCiPlanClient(options: {
 		);
 
 	async function decide(
-		request: PlanAdmissionRequest,
+		asked: CiPlanAdmitRequest,
 	): Promise<PlanAdmissionDecision | undefined> {
-		const answer = await ask("admit", admitRequest(request));
+		const answer = await ask("admit", asked);
 		for (const check of [checkCiPlanAllowed, checkCiPlanDenied]) {
 			const decision = check(answer);
 			if (decision.ok) return decision.value;
@@ -262,6 +283,7 @@ export function createCiPlanClient(options: {
 		admission: {
 			async admit(request) {
 				const { tenantId } = request;
+				const asked = admitRequest(request);
 				if (nowMs() < (pausedUntil.get(tenantId) ?? 0))
 					throw new CiPlanUnavailableError(
 						"the plan host did not answer for this account a moment ago",
@@ -269,9 +291,10 @@ export function createCiPlanClient(options: {
 				pausedUntil.delete(tenantId);
 				let decision: PlanAdmissionDecision | undefined;
 				try {
-					decision = await decide(request);
+					decision = await decide(asked);
 				} catch (error) {
-					pausedUntil.set(tenantId, nowMs() + CI_PLAN_PAUSE_MS);
+					if (!(error instanceof CiPlanRejectedError))
+						pausedUntil.set(tenantId, nowMs() + CI_PLAN_PAUSE_MS);
 					throw error;
 				}
 				if (!decision) throw new CiPlanSpentError();

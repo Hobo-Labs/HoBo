@@ -1,8 +1,14 @@
 {
-	"consumer": { "name": "@hobo/runtime-core" },
-	"provider": { "name": "RuntimeDaprBoundary" },
+	"consumer": {
+		"name": "HoboRuntimeCore"
+	},
+	"provider": {
+		"name": "RuntimeDaprBoundary"
+	},
 	"metadata": {
-		"pactSpecification": { "version": "3.0.0" }
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
 	},
 	"interactions": [
 		{
@@ -10,16 +16,25 @@
 			"request": {
 				"method": "POST",
 				"path": "/runtime-host/ensure",
-				"body": { "kind": "dapr", "mode": "self-hosted" }
+				"body": {
+					"tenantId": "acme",
+					"campId": "prod",
+					"mode": "self-hosted"
+				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
 					"kind": "dapr",
 					"ready": true,
-					"placementMode": "dapr",
-					"secretless": true,
-					"defaultOverridden": false
+					"details": {
+						"appId": "acme--prod--app",
+						"mode": "self-hosted",
+						"fidelity": "simulated",
+						"httpEndpoint": "http://127.0.0.1:3500",
+						"placementMode": "dapr",
+						"clientPresent": false
+					}
 				}
 			}
 		},
@@ -28,11 +43,36 @@
 			"request": {
 				"method": "POST",
 				"path": "/actors/acquire",
-				"body": { "key": "Cart/1", "holderId": "w1" }
+				"body": {
+					"key": "Cart/1",
+					"holderId": "w1"
+				}
 			},
 			"response": {
 				"status": 200,
-				"body": { "placement": "dapr", "singleWriter": true, "fencing": true }
+				"body": {
+					"key": "Cart/1",
+					"holderId": "w1",
+					"placement": "dapr",
+					"fenceToken": "1"
+				}
+			}
+		},
+		{
+			"description": "a second writer is refused while the first holds the actor",
+			"request": {
+				"method": "POST",
+				"path": "/actors/acquire",
+				"body": {
+					"key": "Cart/1",
+					"holderId": "w2"
+				}
+			},
+			"response": {
+				"status": 409,
+				"body": {
+					"name": "DaprLeaseConflictError"
+				}
 			}
 		}
 	]

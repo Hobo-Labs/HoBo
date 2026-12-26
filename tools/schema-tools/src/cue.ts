@@ -15,7 +15,12 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchPinned } from "@hobo/core/fetch-pinned";
 import { isJsonNumber } from "./json.js";
-import type { CueVetResult, CueViolation, DataModelPackage } from "./types.js";
+import type {
+	CueVetResult,
+	CueViolation,
+	DataModelPackage,
+	FixtureGroup,
+} from "./types.js";
 
 const stagedPin = new URL("../mise.toml", import.meta.url);
 const pin = /^cue = "(\d+\.\d+\.\d+)"$/mu.exec(
@@ -253,11 +258,9 @@ export async function vetCueConstraints(
 ): Promise<CueVetResult> {
 	return vetPackageFixtures(pkg, await ensureCueBinary(repoRoot));
 }
-export async function vetPackageFixtures(
-	pkg: DataModelPackage,
-	cueBinary: string,
-): Promise<CueVetResult> {
-	const violations: CueViolation[] = [];
+
+async function fixtureGroups(pkg: DataModelPackage): Promise<FixtureGroup[]> {
+	const groups: FixtureGroup[] = [];
 	const unified = await unifiedSchemas(pkg.cueSchemas);
 
 	for (const absolute of pkg.cueSchemas) {
@@ -277,40 +280,63 @@ export async function vetPackageFixtures(
 					.filter((name) => name.endsWith(".json"))
 					.sort();
 				const paths = fixtures.map((name) => join(directory, name));
-				if (expectValid && paths.length > 1 && paths.join(" ").length < 16000) {
-					const batch = await runCommand(
-						cueBinary,
-						[
-							"vet",
-							"-d",
-							cueDefinitionName(schemaPath),
-							...schemaArgs,
-							...paths,
-						],
-						pkg.dataModelsDir,
-					);
-					if (batch.code === 0) continue;
-					if (batch.code !== 1)
-						throw new Error(
-							`cue vet exited ${batch.code}: ${batch.stderr || batch.stdout}`,
-						);
-				}
-				for (const fixture of fixtures) {
-					violations.push(
-						...(await vetFixture(
-							cueBinary,
-							schemaPath,
-							join(fixtureRoot, kind, fixture),
-							pkg,
-							expectValid,
-							schemaArgs,
-						)),
-					);
-				}
+				if (paths.length)
+					groups.push({
+						schemaPath,
+						definition: cueDefinitionName(schemaPath),
+						schemas: schemaArgs,
+						paths,
+						expectValid,
+					});
 			}
 		}
 	}
+	return groups;
+}
 
+export async function vetPackageFixtures(
+	pkg: DataModelPackage,
+	cueBinary: string,
+	batchVet?: (dir: string, groups: readonly FixtureGroup[]) => Promise<boolean>,
+): Promise<CueVetResult> {
+	const groups = await fixtureGroups(pkg);
+	const multiple =
+		groups.length > 1 || groups.some((group) => group.paths.length > 1);
+	if (batchVet && multiple && (await batchVet(pkg.dataModelsDir, groups)))
+		return { ok: true, violations: [] };
+	const violations: CueViolation[] = [];
+	for (const {
+		schemaPath,
+		definition,
+		schemas,
+		paths,
+		expectValid,
+	} of groups) {
+		if (expectValid && paths.length > 1 && paths.join(" ").length < 16000) {
+			const batch = await runCommand(
+				cueBinary,
+				["vet", "-d", definition, ...schemas, ...paths],
+				pkg.dataModelsDir,
+			);
+			if (batch.code === 0) continue;
+			if (batch.code !== 1)
+				throw new Error(
+					`cue vet exited ${batch.code}: ${batch.stderr || batch.stdout}`,
+				);
+		}
+		for (const path of paths) {
+			violations.push(
+				...(await vetFixture(
+					cueBinary,
+					schemaPath,
+					path.slice(pkg.dataModelsDir.length + 1),
+					pkg,
+					expectValid,
+					schemas,
+				)),
+			);
+		}
+	}
 	return Object.freeze({
 		ok: violations.length === 0,
 		violations: Object.freeze(violations),

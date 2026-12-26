@@ -14,6 +14,11 @@ It **is** a Camp runtime adapter: overlay-required, operator port private, CAS b
 `parseCelldRuntimeConfig` reads required fields as own properties only, so a
 field such as `constructor` is never satisfied by an inherited member.
 
+`contracts/runtime-celld-boundary.pact.json` records what `@hobo/runtime-core`
+expects of the doctor: the report for a private fleet and the refusal code for
+each unsafe configuration. `test/runtime-celld-boundary.pact.test.ts` replays
+every interaction through `createCelldRuntimeHost`.
+
 ## Live lane
 
 Live baremetal / deploy / Worker-module tests require the pinned `celld`

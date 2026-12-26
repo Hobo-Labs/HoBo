@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { defaultLintCacheDir } from "../lib/lint-cache.mts";
 import { LINT_SEED_REF } from "../lib/lint-seed.mts";
+import type { GithubWrite } from "./ci-health.mts";
 import { writeRefMessage } from "./ref-message.mts";
 import {
 	asObject,
@@ -36,6 +37,8 @@ export function seedFiles(cacheDir: string): Map<string, Buffer> {
 	return files;
 }
 
+const GIT_WRITE: GithubWrite = { method: "POST", writes: "git object" };
+
 async function post(
 	input: SeedPublish,
 	route: string,
@@ -46,7 +49,7 @@ async function post(
 	const response = await input.fetch(
 		`${input.apiUrl.replace(/\/$/u, "")}/repos/${input.repository}/git/${route}`,
 		{
-			method: "POST",
+			method: GIT_WRITE.method,
 			headers,
 			body: JSON.stringify(body),
 			signal: AbortSignal.timeout(60_000),

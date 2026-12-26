@@ -3,6 +3,7 @@
 export type CdReasonCode = ("route-unknown" | "method-not-allowed" | "not-found" | "query-invalid" | "last-event-id-invalid" | "store-unavailable" | "view-failed" | "not-ready" | "step-failed" | "reconciler-crashed" | "drain-deadline-exceeded" | "already-started")
 export type CdPosition = string
 export type ApplicationInstallText = string
+export type ApplicationAccessOrigin = string
 export type ProjectName = string
 export type ProjectTime = number
 export type ProjectSeq = number
@@ -23,6 +24,9 @@ CdTimelineEntry?: CdTimelineEntry
 ApplicationInstallText?: ApplicationInstallText
 ApplicationInstallStep?: ApplicationInstallStep
 ApplicationInstallation?: ApplicationInstallation
+ApplicationAccessOrigin?: ApplicationAccessOrigin
+ApplicationAccessOffer?: ApplicationAccessOffer
+ApplicationAccessReveal?: ApplicationAccessReveal
 ProjectName?: ProjectName
 ProjectTime?: ProjectTime
 ProjectSeq?: ProjectSeq
@@ -104,6 +108,17 @@ next: ApplicationInstallText
 state: ("ready" | "running" | "interrupted" | "failed" | "installed")
 steps?: ApplicationInstallStep[]
 terms?: ApplicationInstallText[]
+}
+export interface ApplicationAccessOffer {
+handoffId: string
+origin: ApplicationAccessOrigin
+status?: "offered"
+validForMs: number
+}
+export interface ApplicationAccessReveal {
+origin: ApplicationAccessOrigin
+status?: "revealed"
+value: string
 }
 export interface ProjectRevision {
 at: ProjectTime

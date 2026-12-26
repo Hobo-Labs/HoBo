@@ -23,6 +23,8 @@ export type Call = Readonly<{
 }>;
 
 const LIST_METHODS = new Set([
+	"proposals",
+	"candidates",
 	"list",
 	"sets",
 	"qualifications",
@@ -137,6 +139,15 @@ export function runInput(args: string[], flags: NamedFlags = {}, verb = "cd") {
 	} as never;
 }
 
+const NO_DELIVERY = {
+	candidates: [],
+	exemptions: [],
+	approvals: [],
+	moving: [],
+	finished: [],
+	verifications: [],
+};
+
 export const FLEET_GRAPH: PipelineGraph = {
 	pipeline: "web",
 	nodes: [
@@ -170,6 +181,7 @@ export const FLEET_GRAPH: PipelineGraph = {
 				},
 			],
 			camps: [{ campId: "preview-a" }],
+			delivery: NO_DELIVERY,
 		},
 		{
 			name: "fleet",
@@ -186,15 +198,17 @@ export const FLEET_GRAPH: PipelineGraph = {
 			placement: "web-fleet",
 			decisionId: "decision-1",
 			qualified: { campIds: ["eu/web-1"], buildId: BUILD.buildId },
+			delivery: NO_DELIVERY,
 		},
 	],
+	proposals: [],
 };
 
 export function fleetGraphCd(
 	calls: Call[] = [],
 	fanout: Stubs[string] = {},
 	placement: Stubs[string] = {},
-): ContinuousDelivery {
+): CdDeployHost["cd"] {
 	const pipeline = create(PipelineRecordSchema, {
 		name: "web",
 		nodes: [

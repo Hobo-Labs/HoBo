@@ -1,5 +1,6 @@
 // public-contract: the closed HTTP method vocabulary a resolver may issue.
 import { isJsonNumber, isJsonString, type JsonValue } from "../json.js";
+import type { MutationAuthority } from "./resource-ownership.js";
 
 export const TRANSPORT_METHODS = Object.freeze([
 	"GET",
@@ -21,6 +22,7 @@ export interface TransportRequest {
 	readonly body?: string;
 	readonly timeoutMs: number;
 	readonly maxResponseBytes: number;
+	readonly authority?: MutationAuthority;
 }
 
 export interface TransportResponse {

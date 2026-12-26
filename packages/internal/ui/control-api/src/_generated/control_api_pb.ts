@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file control_api.proto.
  */
 export const file_control_api: GenFile = /*@__PURE__*/
-  fileDesc("ChFjb250cm9sX2FwaS5wcm90bxIQaG9iby5jb250cm9sX2FwaSJFCg9Db250cm9sQXBpRXJyb3ISDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEhMKC3JlbWVkaWF0aW9uGAMgAygJIlIKEkNvbnRyb2xBcGlSZXNwb25zZRIKCgJvaxgBIAEoCBIMCgRjb2RlGAIgASgJEg8KB21lc3NhZ2UYAyABKAkSEQoJanNvbl9kYXRhGAQgASgJIkQKD1lhcmRTdHJlYW1FdmVudBINCgVldmVudBgBIAEoCRILCgNzZXEYAiABKAQSFQoNanNvbl9zbmFwc2hvdBgDIAEoCSJPCghDZFJlYXNvbhIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSEwoLcmVtZWRpYXRpb24YAyABKAkSDwoHc3ViamVjdBgEIAEoCSJdCg5DZFJlYWRFbnZlbG9wZRIKCgJvaxgBIAEoCBISCgpqc29uX3ZhbHVlGAIgASgJEisKB3JlYXNvbnMYAyADKAsyGi5ob2JvLmNvbnRyb2xfYXBpLkNkUmVhc29uImEKDUNkU3RyZWFtRnJhbWUSEAoIcG9zaXRpb24YASABKAkSEQoJc3RyZWFtX2lkGAIgASgJEgwKBHR5cGUYAyABKAkSCgoCdHMYBCABKAkSEQoJanNvbl9kYXRhGAUgASgJIkIKDUNkQ2FtcEN1cnJlbnQSDwoHY2FtcF9pZBgBIAEoCRIQCghidWlsZF9pZBgCIAEoCRIOCgZzZXRfaWQYAyABKAki9AEKEkNkUGlwZWxpbmVOb2RlVmlldxIMCgRuYW1lGAEgASgJEhQKDGZyb21fc291cmNlcxgCIAMoCRISCgpmcm9tX25vZGVzGAMgAygJEhEKCXBsYWNlbWVudBgEIAEoCRITCgtkZWNpc2lvbl9pZBgFIAEoCRIaChJxdWFsaWZpZWRfY2FtcF9pZHMYBiADKAkSGgoScXVhbGlmaWVkX2J1aWxkX2lkGAcgASgJEi4KBWNhbXBzGAggAygLMh8uaG9iby5jb250cm9sX2FwaS5DZENhbXBDdXJyZW50EhYKDmpzb25fYXZhaWxhYmxlGAkgASgJIlEKD0NkVGltZWxpbmVFbnRyeRIKCgJhdBgBIAEoCRIMCgRraW5kGAIgASgJEg8KB2NhbXBfaWQYAyABKAkSEwoLanNvbl9kZXRhaWwYBCABKAkiNgoWQXBwbGljYXRpb25JbnN0YWxsU3RlcBINCgVsYWJlbBgBIAEoCRINCgVzdGF0ZRgCIAEoCSKdAQoXQXBwbGljYXRpb25JbnN0YWxsYXRpb24SDAoEbmFtZRgBIAEoCRINCgVzdGF0ZRgCIAEoCRI3CgVzdGVwcxgDIAMoCzIoLmhvYm8uY29udHJvbF9hcGkuQXBwbGljYXRpb25JbnN0YWxsU3RlcBINCgV0ZXJtcxgEIAMoCRIPCgdjaGFyZ2VzGAUgASgJEgwKBG5leHQYBiABKAliBnByb3RvMw");
+  fileDesc("ChFjb250cm9sX2FwaS5wcm90bxIQaG9iby5jb250cm9sX2FwaSJFCg9Db250cm9sQXBpRXJyb3ISDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEhMKC3JlbWVkaWF0aW9uGAMgAygJIlIKEkNvbnRyb2xBcGlSZXNwb25zZRIKCgJvaxgBIAEoCBIMCgRjb2RlGAIgASgJEg8KB21lc3NhZ2UYAyABKAkSEQoJanNvbl9kYXRhGAQgASgJIkQKD1lhcmRTdHJlYW1FdmVudBINCgVldmVudBgBIAEoCRILCgNzZXEYAiABKAQSFQoNanNvbl9zbmFwc2hvdBgDIAEoCSJPCghDZFJlYXNvbhIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSEwoLcmVtZWRpYXRpb24YAyABKAkSDwoHc3ViamVjdBgEIAEoCSJdCg5DZFJlYWRFbnZlbG9wZRIKCgJvaxgBIAEoCBISCgpqc29uX3ZhbHVlGAIgASgJEisKB3JlYXNvbnMYAyADKAsyGi5ob2JvLmNvbnRyb2xfYXBpLkNkUmVhc29uImEKDUNkU3RyZWFtRnJhbWUSEAoIcG9zaXRpb24YASABKAkSEQoJc3RyZWFtX2lkGAIgASgJEgwKBHR5cGUYAyABKAkSCgoCdHMYBCABKAkSEQoJanNvbl9kYXRhGAUgASgJIkIKDUNkQ2FtcEN1cnJlbnQSDwoHY2FtcF9pZBgBIAEoCRIQCghidWlsZF9pZBgCIAEoCRIOCgZzZXRfaWQYAyABKAki9AEKEkNkUGlwZWxpbmVOb2RlVmlldxIMCgRuYW1lGAEgASgJEhQKDGZyb21fc291cmNlcxgCIAMoCRISCgpmcm9tX25vZGVzGAMgAygJEhEKCXBsYWNlbWVudBgEIAEoCRITCgtkZWNpc2lvbl9pZBgFIAEoCRIaChJxdWFsaWZpZWRfY2FtcF9pZHMYBiADKAkSGgoScXVhbGlmaWVkX2J1aWxkX2lkGAcgASgJEi4KBWNhbXBzGAggAygLMh8uaG9iby5jb250cm9sX2FwaS5DZENhbXBDdXJyZW50EhYKDmpzb25fYXZhaWxhYmxlGAkgASgJIlEKD0NkVGltZWxpbmVFbnRyeRIKCgJhdBgBIAEoCRIMCgRraW5kGAIgASgJEg8KB2NhbXBfaWQYAyABKAkSEwoLanNvbl9kZXRhaWwYBCABKAkiNgoWQXBwbGljYXRpb25JbnN0YWxsU3RlcBINCgVsYWJlbBgBIAEoCRINCgVzdGF0ZRgCIAEoCSKdAQoXQXBwbGljYXRpb25JbnN0YWxsYXRpb24SDAoEbmFtZRgBIAEoCRINCgVzdGF0ZRgCIAEoCRI3CgVzdGVwcxgDIAMoCzIoLmhvYm8uY29udHJvbF9hcGkuQXBwbGljYXRpb25JbnN0YWxsU3RlcBINCgV0ZXJtcxgEIAMoCRIPCgdjaGFyZ2VzGAUgASgJEgwKBG5leHQYBiABKAkiXwoWQXBwbGljYXRpb25BY2Nlc3NPZmZlchIOCgZzdGF0dXMYASABKAkSEQoJaGFuZG9mZklkGAIgASgJEg4KBm9yaWdpbhgDIAEoCRISCgp2YWxpZEZvck1zGAQgASgNIkgKF0FwcGxpY2F0aW9uQWNjZXNzUmV2ZWFsEg4KBnN0YXR1cxgBIAEoCRIOCgZvcmlnaW4YAiABKAkSDQoFdmFsdWUYAyABKAliBnByb3RvMw");
 
 /**
  * @generated from message hobo.control_api.ControlApiError
@@ -388,4 +388,63 @@ export type ApplicationInstallation = Message<"hobo.control_api.ApplicationInsta
  */
 export const ApplicationInstallationSchema: GenMessage<ApplicationInstallation> = /*@__PURE__*/
   messageDesc(file_control_api, 10);
+
+/**
+ * @generated from message hobo.control_api.ApplicationAccessOffer
+ */
+export type ApplicationAccessOffer = Message<"hobo.control_api.ApplicationAccessOffer"> & {
+  /**
+   * @generated from field: string status = 1;
+   */
+  status: string;
+
+  /**
+   * @generated from field: string handoffId = 2;
+   */
+  handoffId: string;
+
+  /**
+   * @generated from field: string origin = 3;
+   */
+  origin: string;
+
+  /**
+   * @generated from field: uint32 validForMs = 4;
+   */
+  validForMs: number;
+};
+
+/**
+ * Describes the message hobo.control_api.ApplicationAccessOffer.
+ * Use `create(ApplicationAccessOfferSchema)` to create a new message.
+ */
+export const ApplicationAccessOfferSchema: GenMessage<ApplicationAccessOffer> = /*@__PURE__*/
+  messageDesc(file_control_api, 11);
+
+/**
+ * @generated from message hobo.control_api.ApplicationAccessReveal
+ */
+export type ApplicationAccessReveal = Message<"hobo.control_api.ApplicationAccessReveal"> & {
+  /**
+   * @generated from field: string status = 1;
+   */
+  status: string;
+
+  /**
+   * @generated from field: string origin = 2;
+   */
+  origin: string;
+
+  /**
+   * @generated from field: string value = 3;
+   */
+  value: string;
+};
+
+/**
+ * Describes the message hobo.control_api.ApplicationAccessReveal.
+ * Use `create(ApplicationAccessRevealSchema)` to create a new message.
+ */
+export const ApplicationAccessRevealSchema: GenMessage<ApplicationAccessReveal> = /*@__PURE__*/
+  messageDesc(file_control_api, 12);
 

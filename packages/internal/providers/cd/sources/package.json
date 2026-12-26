@@ -30,6 +30,7 @@
 	},
 	"devDependencies": {
 		"@hobo/cd-package-registries": "workspace:*",
-		"@hobo/repo-root": "workspace:*"
+		"@hobo/repo-root": "workspace:*",
+		"@pact-foundation/pact": "17.1.5"
 	}
 }

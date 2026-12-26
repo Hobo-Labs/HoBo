@@ -18,6 +18,14 @@ export type CodegenReport = Readonly<{
 	durationMs: number;
 }>;
 
+export type FixtureGroup = Readonly<{
+	schemaPath: string;
+	definition: string;
+	schemas: readonly string[];
+	paths: readonly string[];
+	expectValid: boolean;
+}>;
+
 export type DataModelPackage = Readonly<{
 	name: string;
 	packageDir: string;

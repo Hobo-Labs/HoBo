@@ -1,9 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, realpath } from "node:fs/promises";
+import { mkdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { deploymentIdFor, loadBindleDefinition } from "@hobo/commands";
 import {
 	type ApplicationObservation,
@@ -24,7 +23,9 @@ import {
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
 import { createDeploymentRecords } from "./deployment-records.js";
 import { deploymentRecordSources } from "./deployment-records-adapter.js";
-import { isJsonObject, isJsonString, parseJsonObject } from "./json.js";
+import { isJsonObject, isJsonString } from "./json.js";
+import { openLocalAccess } from "./local-access.js";
+import { applicationModule } from "./local-application-module.js";
 import {
 	dockerCommand,
 	localContainerControl,
@@ -42,28 +43,35 @@ import {
 	withContainerLifecycle,
 } from "./local-containers.js";
 import {
+	deployedContainerHome,
+	whileLocalDeploymentStopped,
+} from "./local-deployment.js";
+import {
 	isLocalDeploymentFingerprint,
 	localDeploymentSnapshotDirectory,
 } from "./local-deployment-fingerprint.js";
 import {
 	type DeployLocally,
 	deployWithUp,
-	type LocalInstallation,
 	openLocalInstallation,
 } from "./local-installation.js";
+import {
+	lastRemoval,
+	localRemoval,
+	type RemovalInventory,
+} from "./local-removal.js";
 import { type LocalTrialReader, stopTrialContainers } from "./local-trial.js";
 import { startWithinTrial } from "./local-trial-end.js";
+import type { OwnerStoreEntries } from "./owner-store-session.js";
 import { localDeploymentHidden } from "./project-ownership.js";
 
 type Scope = ApplicationObservation["scope"];
-type LocalObserver = (input: {
-	readonly scope: Scope;
-	readonly project: string;
-	readonly confirmedByOwner: boolean;
-	readonly dataPath?: string;
-	readonly hoboHome: string;
-}) => ApplicationObserver;
-type Fact = Readonly<{ fact: DeploymentFact; evidence: string }>;
+type Fact = Readonly<{
+	fact: DeploymentFact;
+	evidence: string;
+	inventory: RemovalInventory | undefined;
+	removable: string | undefined;
+}>;
 
 const owner = { kind: "user", id: "owner" } as const;
 const invitationMs = 600_000;
@@ -145,24 +153,9 @@ async function deployedDrift(
 }
 
 async function applicationOf(projectDir: string, approved: boolean) {
-	const manifest = join(projectDir, "package.json");
-	if (!existsSync(manifest)) return undefined;
-	const { exports } = parseJsonObject(await readFile(manifest, "utf8"));
-	const target = isJsonObject(exports) ? exports["./application"] : undefined;
-	if (target === undefined) return undefined;
-	const entry = isJsonObject(target)
-		? (target.import ?? target.default)
-		: target;
-	if (!isJsonString(entry)) {
-		if (!approved) return undefined;
-		throw new Error(
-			"Export ./application as a path, or with an import or default path.",
-		);
-	}
-	const module: {
-		localObserver?: LocalObserver;
-		localInstallation?: LocalInstallation;
-	} = await import(pathToFileURL(join(projectDir, entry)).href);
+	const loaded = await applicationModule(projectDir, approved);
+	if (!loaded) return undefined;
+	const { entry, module } = loaded;
 	const { localInstallation, localObserver } = module;
 	if (!approved && !localInstallation) return undefined;
 	if (
@@ -179,6 +172,14 @@ async function applicationOf(projectDir: string, approved: boolean) {
 	return { localInstallation, localObserver };
 }
 
+const localCharges = [
+	{
+		item: "Host and storage on this computer",
+		monthlyMicros: 0,
+		currency: "USD",
+	},
+];
+
 export async function openLocalApplication(
 	input: {
 		readonly projectDir: string;
@@ -186,6 +187,7 @@ export async function openLocalApplication(
 		readonly ownerPresent: boolean;
 		readonly report?: (line: string) => void;
 		readonly trialOf?: LocalTrialReader | undefined;
+		readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
 	},
 	run = dockerCommand,
 	refuseDrift = deployedDrift,
@@ -234,6 +236,7 @@ export async function openLocalApplication(
 			report: input.report,
 		});
 	const confirmations = `application-confirmation:${projectName}`;
+	const removal = localRemoval({ projectDir, hoboHome }, run);
 	const control = async () =>
 		localContainerControl(
 			await readContainerApproval(projectDir, hoboHome),
@@ -241,10 +244,12 @@ export async function openLocalApplication(
 		);
 
 	async function confirmedRevision() {
+		const deletedAt = await lastRemoval(hoboHome, id);
 		let revision: string | undefined;
-		for await (const { data, type } of store.read(confirmations))
+		for await (const { data, ts, type } of store.read(confirmations))
 			if (
 				type === confirmed &&
+				(deletedAt === undefined || Date.parse(ts) > deletedAt) &&
 				isJsonObject(data) &&
 				isJsonString(data.revision)
 			)
@@ -271,23 +276,50 @@ export async function openLocalApplication(
 				once(signal, "abort").then(() => Promise.reject(signal.reason)),
 			]);
 		const seen = await within(look(revision !== undefined));
-		return revision === undefined || seen.revision === revision
-			? seen
-			: within(look(false));
+		const current =
+			revision === undefined || seen.revision === revision
+				? seen
+				: await within(look(false));
+		return { stoppedCharges: localCharges, ...current };
 	}
+
+	const access = openLocalAccess({
+		id,
+		projectDir,
+		hoboHome,
+		tenant: scope.tenant,
+		ownerEntries: input.ownerEntries,
+		report: input.report,
+		async origin() {
+			const seen = await observe(AbortSignal.timeout(10_000)).catch(
+				() => undefined,
+			);
+			const open = seen && applicationStatus(seen, Date.now()).open;
+			return open ? new URL(open).origin : undefined;
+		},
+	});
 
 	const offered: string[] = [];
 	let held: Fact | undefined;
 	let lastReadMs = 0;
 	let planned = { approved: false, untilMs: 0 };
+	async function currentInventory() {
+		if (!hasContainerApproval(hoboHome, id)) return undefined;
+		const deployedHome = await deployedContainerHome(projectDir);
+		return deployedHome === undefined ||
+			(await realpath(deployedHome)) === (await realpath(hoboHome))
+			? removal.inventory()
+			: undefined;
+	}
 	async function currentFact(
 		intent: "read" | "propose" | "change",
 	): Promise<DeploymentFact> {
-		const [seen, members] = await Promise.all([
+		const [seen, members, inventory] = await Promise.all([
 			observe(AbortSignal.timeout(10_000)),
 			control()
 				.then((containers) => containers.members())
 				.catch(() => undefined),
+			currentInventory().catch(() => undefined),
 		]);
 		const now = Date.now();
 		const condition = conditionOf(applicationStatus(seen, now));
@@ -299,8 +331,20 @@ export async function openLocalApplication(
 			...(members?.length ? Object.keys(effects) : []).filter(
 				(change) => change !== "restart" || restartable,
 			),
+			...(inventory?.removes.length ? ["cleanup"] : []),
 		);
-		const evidence = JSON.stringify([condition, seen.revision, members]);
+		const removable = inventory
+			? JSON.stringify([
+					inventory.approvalDigest,
+					inventory.removes.map((entry) => entry.id),
+				])
+			: held?.removable;
+		const evidence = JSON.stringify([
+			condition,
+			seen.revision,
+			members,
+			removable,
+		]);
 		const expired =
 			held !== undefined &&
 			now - held.fact.observedAtMs > anchorMs &&
@@ -313,6 +357,8 @@ export async function openLocalApplication(
 		if (held?.evidence !== evidence || expired)
 			held = {
 				evidence,
+				inventory,
+				removable,
 				fact: {
 					condition,
 					revision: seen.revision,
@@ -321,6 +367,7 @@ export async function openLocalApplication(
 					observedAtMs: seen.observedAtMs,
 				},
 			};
+		else if (inventory) held = { ...held, inventory };
 		return held.fact;
 	}
 
@@ -388,6 +435,39 @@ export async function openLocalApplication(
 		resume: effect("resume", healthy),
 		retry: effect("retry", healthy),
 	};
+	const cleanup = {
+		maximumCostMicros: async () => 0,
+		async execute({ before, request }: DeploymentOperation) {
+			await currentFact("change");
+			const inventory = held?.inventory;
+			if (
+				!inventory ||
+				held?.fact.evidenceRef !== before.evidenceRef ||
+				held.fact.observedAtMs !== before.observedAtMs ||
+				Date.now() >= request.expiresAtMs
+			)
+				throw new Error("The deployment changed or the plan expired.");
+			await removal
+				.remove(inventory, (then) =>
+					whileLocalDeploymentStopped(projectDir, then),
+				)
+				.catch((error: Error) => {
+					input.report?.(
+						`hobo serve control: the deletion did not finish. ${error.message}`,
+					);
+					throw error;
+				});
+		},
+		verify: removal.confirmDeleted,
+		account: async () => {
+			const { inventoryRef, keeps, removes } = await removal.inventory();
+			return {
+				inventoryRef,
+				removes: removes.map(({ charge, item }) => ({ charge, item })),
+				keeps,
+			};
+		},
+	};
 	const {
 		close,
 		history,
@@ -413,7 +493,7 @@ export async function openLocalApplication(
 			now: () => new Date().toISOString(),
 			policyPack: policyPack("local-owner", {}, []),
 			observe: () => currentFact(intent),
-			effects,
+			effects: { ...effects, cleanup },
 		});
 	const reads = commands("read");
 	const proposals = commands("propose");
@@ -433,6 +513,7 @@ export async function openLocalApplication(
 			return result;
 		},
 		{
+			access,
 			actions: offered,
 			...(installer && { installer }),
 			application: {
@@ -469,6 +550,8 @@ export async function openLocalApplication(
 		operations,
 		invitation: signIn.invitation,
 		close: () =>
-			Promise.all([installer?.close(), close()]).finally(() => store.close()),
+			Promise.all([installer?.close(), access.close(), close()]).finally(() =>
+				store.close(),
+			),
 	};
 }

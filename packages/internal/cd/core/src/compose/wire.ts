@@ -94,6 +94,10 @@ import {
 } from "../promotion/release.js";
 import type { PromotionServiceDeps } from "../promotion/service.js";
 import { createInProcessTransport } from "../reconcile/transport.js";
+import {
+	createDeliveryActions,
+	type DeliveryActions,
+} from "../service/delivery-actions.js";
 import { emitMetrics } from "../telemetry/advisory.js";
 import type { ReleaseSignalOptions } from "../telemetry/release-signals.js";
 import { createVerificationCommands } from "../verification/commands.js";
@@ -254,6 +258,7 @@ export type ComposedContinuousDelivery = ContinuousDelivery &
 	Readonly<{
 		sink: TelemetrySink;
 		verificationCommands: VerificationCommands;
+		deliveryActions: DeliveryActions;
 		topology: TopologyReader;
 		rails: RailDeliveryReader;
 		shadow: ShadowRecorder;
@@ -785,6 +790,18 @@ export function wireContinuousDelivery(
 		rollouts,
 		verification,
 		verificationCommands,
+		deliveryActions: createDeliveryActions({
+			...base,
+			cd: {
+				build,
+				promotions,
+				pipelines,
+				desired,
+				verification,
+				authorizer,
+				verificationCommands,
+			},
+		}),
 		enrollment,
 		feed,
 		telemetry,

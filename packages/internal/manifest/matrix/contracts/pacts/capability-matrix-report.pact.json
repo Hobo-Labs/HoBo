@@ -1,6 +1,10 @@
 {
-	"consumer": { "name": "hobo-coverage-publisher" },
-	"provider": { "name": "hobo-capability-matrix" },
+	"consumer": {
+		"name": "hobo-coverage-publisher"
+	},
+	"provider": {
+		"name": "hobo-capability-matrix"
+	},
 	"interactions": [
 		{
 			"description": "an empty catalog yields a complete grid of uncovered cells, never an empty list",
@@ -17,17 +21,69 @@
 				"body": {
 					"schemaVersion": "hobo.capability-matrix/v1",
 					"evaluatedAtMs": 1785283200000,
-					"cellCount": 50,
-					"summary": [
-						{ "verdict": "covered", "cells": 0 },
-						{ "verdict": "uncovered", "cells": 50 }
+					"cells": [
+						{ "key": "web/wasm", "verdict": "uncovered" },
+						{ "key": "web/oci", "verdict": "uncovered" },
+						{ "key": "web/vm_iaas", "verdict": "uncovered" },
+						{ "key": "web/paas", "verdict": "uncovered" },
+						{ "key": "web/serverless_faas", "verdict": "uncovered" },
+						{ "key": "api/wasm", "verdict": "uncovered" },
+						{ "key": "api/oci", "verdict": "uncovered" },
+						{ "key": "api/vm_iaas", "verdict": "uncovered" },
+						{ "key": "api/paas", "verdict": "uncovered" },
+						{ "key": "api/serverless_faas", "verdict": "uncovered" },
+						{ "key": "service/wasm", "verdict": "uncovered" },
+						{ "key": "service/oci", "verdict": "uncovered" },
+						{ "key": "service/vm_iaas", "verdict": "uncovered" },
+						{ "key": "service/paas", "verdict": "uncovered" },
+						{ "key": "service/serverless_faas", "verdict": "uncovered" },
+						{ "key": "data/wasm", "verdict": "uncovered" },
+						{ "key": "data/oci", "verdict": "uncovered" },
+						{ "key": "data/vm_iaas", "verdict": "uncovered" },
+						{ "key": "data/paas", "verdict": "uncovered" },
+						{ "key": "data/serverless_faas", "verdict": "uncovered" },
+						{ "key": "kv/wasm", "verdict": "uncovered" },
+						{ "key": "kv/oci", "verdict": "uncovered" },
+						{ "key": "kv/vm_iaas", "verdict": "uncovered" },
+						{ "key": "kv/paas", "verdict": "uncovered" },
+						{ "key": "kv/serverless_faas", "verdict": "uncovered" },
+						{ "key": "bucket/wasm", "verdict": "uncovered" },
+						{ "key": "bucket/oci", "verdict": "uncovered" },
+						{ "key": "bucket/vm_iaas", "verdict": "uncovered" },
+						{ "key": "bucket/paas", "verdict": "uncovered" },
+						{ "key": "bucket/serverless_faas", "verdict": "uncovered" },
+						{ "key": "queue/wasm", "verdict": "uncovered" },
+						{ "key": "queue/oci", "verdict": "uncovered" },
+						{ "key": "queue/vm_iaas", "verdict": "uncovered" },
+						{ "key": "queue/paas", "verdict": "uncovered" },
+						{ "key": "queue/serverless_faas", "verdict": "uncovered" },
+						{ "key": "topic/wasm", "verdict": "uncovered" },
+						{ "key": "topic/oci", "verdict": "uncovered" },
+						{ "key": "topic/vm_iaas", "verdict": "uncovered" },
+						{ "key": "topic/paas", "verdict": "uncovered" },
+						{ "key": "topic/serverless_faas", "verdict": "uncovered" },
+						{ "key": "secretRef/wasm", "verdict": "uncovered" },
+						{ "key": "secretRef/oci", "verdict": "uncovered" },
+						{ "key": "secretRef/vm_iaas", "verdict": "uncovered" },
+						{ "key": "secretRef/paas", "verdict": "uncovered" },
+						{ "key": "secretRef/serverless_faas", "verdict": "uncovered" },
+						{ "key": "webhook/wasm", "verdict": "uncovered" },
+						{ "key": "webhook/oci", "verdict": "uncovered" },
+						{ "key": "webhook/vm_iaas", "verdict": "uncovered" },
+						{ "key": "webhook/paas", "verdict": "uncovered" },
+						{ "key": "webhook/serverless_faas", "verdict": "uncovered" }
 					],
-					"digest": "sha256:*"
+					"excluded": []
 				}
 			}
 		},
 		{
 			"description": "provider-native, pack, bridge, substrate and sponsor coverage are reported in separate buckets",
+			"providerStates": [
+				{
+					"name": "the catalog holds one Postgres definition per bucket on paas, a queue bridge on wasm, a Redis whose evidence expires in two days and an object store that names no conformance suite"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/capability-matrix/cells/data/paas"
@@ -38,17 +94,47 @@
 					"key": "data/paas",
 					"verdict": "covered",
 					"buckets": {
-						"native": { "available": ["neon.claimable-postgres/v1"], "unavailable": [] },
-						"pack": { "available": ["hobo.pack-postgres/v1"], "unavailable": [] },
-						"bridge": { "available": ["hyperdrive.postgres-bridge/v1"], "unavailable": [] },
-						"substrate": { "available": ["hobo.operated-postgres/v1"], "unavailable": [] },
-						"sponsor": { "available": ["sponsored.postgres/v1"], "unavailable": [] }
+						"native": {
+							"available": [
+								"neon.claimable-postgres/v1"
+							],
+							"unavailable": []
+						},
+						"pack": {
+							"available": [
+								"hobo.pack-postgres/v1"
+							],
+							"unavailable": []
+						},
+						"bridge": {
+							"available": [
+								"hyperdrive.postgres-bridge/v1"
+							],
+							"unavailable": []
+						},
+						"substrate": {
+							"available": [
+								"hobo.operated-postgres/v1"
+							],
+							"unavailable": []
+						},
+						"sponsor": {
+							"available": [
+								"sponsored.postgres/v1"
+							],
+							"unavailable": []
+						}
 					}
 				}
 			}
 		},
 		{
 			"description": "a cell whose only coverage is a bridge is reported bridge-only, never covered",
+			"providerStates": [
+				{
+					"name": "the catalog holds one Postgres definition per bucket on paas, a queue bridge on wasm, a Redis whose evidence expires in two days and an object store that names no conformance suite"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/capability-matrix/cells/queue/wasm"
@@ -59,14 +145,27 @@
 					"key": "queue/wasm",
 					"verdict": "bridge-only",
 					"buckets": {
-						"native": { "available": [], "unavailable": [] },
-						"bridge": { "available": ["bridge.queue-over-topic/v1"], "unavailable": [] }
+						"native": {
+							"available": [],
+							"unavailable": []
+						},
+						"bridge": {
+							"available": [
+								"bridge.queue-over-topic/v1"
+							],
+							"unavailable": []
+						}
 					}
 				}
 			}
 		},
 		{
 			"description": "expired trust evidence demotes a cell to evidence-lapsed and moves the definition to unavailable",
+			"providerStates": [
+				{
+					"name": "the catalog holds one Postgres definition per bucket on paas, a queue bridge on wasm, a Redis whose evidence expires in two days and an object store that names no conformance suite"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/capability-matrix/cells/kv/serverless_faas?evaluatedAtMs=1790000000000"
@@ -77,14 +176,21 @@
 					"key": "kv/serverless_faas",
 					"verdict": "evidence-lapsed",
 					"buckets": {
-						"native": { "available": [], "unavailable": ["upstash.temporary-redis/v1"] }
+						"native": {
+							"available": [],
+							"unavailable": [
+								"upstash.temporary-redis/v1"
+							]
+						}
 					},
 					"candidates": [
 						{
 							"definitionId": "upstash.temporary-redis/v1",
 							"available": false,
 							"evidenceState": "expired",
-							"unavailability": [{ "code": "evidence-expired" }]
+							"unavailability": [
+								{ "code": "evidence-expired" }
+							]
 						}
 					]
 				}
@@ -92,6 +198,11 @@
 		},
 		{
 			"description": "validation returns findings as data, so an uncovered grid is reportable rather than an error",
+			"providerStates": [
+				{
+					"name": "the catalog holds one Postgres definition per bucket on paas, a queue bridge on wasm, a Redis whose evidence expires in two days and an object store that names no conformance suite"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/capability-matrix/validation"
@@ -99,42 +210,83 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"matrixDigest": "sha256:*",
 					"expiryHorizonMs": 604800000,
 					"findings": [
-						{
-							"code": "uncovered-cell",
-							"severity": "warning",
-							"primitive": "topic",
-							"runtime": "vm_iaas"
-						},
-						{
-							"code": "missing-conformance-ref",
-							"severity": "error",
-							"primitive": "bucket",
-							"runtime": "oci",
-							"definitionIds": ["unproven.object-store/v1"]
-						}
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "web", "runtime": "wasm", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "web", "runtime": "oci", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "web", "runtime": "vm_iaas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "web", "runtime": "paas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "web", "runtime": "serverless_faas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "api", "runtime": "wasm", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "api", "runtime": "oci", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "api", "runtime": "vm_iaas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "api", "runtime": "paas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "api", "runtime": "serverless_faas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "service", "runtime": "wasm", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "service", "runtime": "oci", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "service", "runtime": "vm_iaas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "service", "runtime": "paas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "service", "runtime": "serverless_faas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "data", "runtime": "wasm", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "data", "runtime": "oci", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "data", "runtime": "vm_iaas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "kv", "runtime": "wasm", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "kv", "runtime": "oci", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "kv", "runtime": "vm_iaas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "kv", "runtime": "paas", "definitionIds": [] },
+						{ "code": "expiring-evidence-cell", "severity": "warning", "primitive": "kv", "runtime": "serverless_faas", "definitionIds": ["upstash.temporary-redis/v1"] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "bucket", "runtime": "wasm", "definitionIds": [] },
+						{ "code": "evidence-lapsed-cell", "severity": "error", "primitive": "bucket", "runtime": "oci", "definitionIds": ["unproven.object-store/v1"] },
+						{ "code": "missing-conformance-ref", "severity": "error", "primitive": "bucket", "runtime": "oci", "definitionIds": ["unproven.object-store/v1"] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "bucket", "runtime": "vm_iaas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "bucket", "runtime": "paas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "bucket", "runtime": "serverless_faas", "definitionIds": [] },
+						{ "code": "bridge-only-cell", "severity": "warning", "primitive": "queue", "runtime": "wasm", "definitionIds": ["bridge.queue-over-topic/v1"] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "queue", "runtime": "oci", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "queue", "runtime": "vm_iaas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "queue", "runtime": "paas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "queue", "runtime": "serverless_faas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "topic", "runtime": "wasm", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "topic", "runtime": "oci", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "topic", "runtime": "vm_iaas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "topic", "runtime": "paas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "topic", "runtime": "serverless_faas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "secretRef", "runtime": "wasm", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "secretRef", "runtime": "oci", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "secretRef", "runtime": "vm_iaas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "secretRef", "runtime": "paas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "secretRef", "runtime": "serverless_faas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "webhook", "runtime": "wasm", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "webhook", "runtime": "oci", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "webhook", "runtime": "vm_iaas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "webhook", "runtime": "paas", "definitionIds": [] },
+						{ "code": "uncovered-cell", "severity": "warning", "primitive": "webhook", "runtime": "serverless_faas", "definitionIds": [] }
+					],
+					"summary": [
+						{ "verdict": "covered", "cells": 3 },
+						{ "verdict": "pack-only", "cells": 0 },
+						{ "verdict": "substrate-only", "cells": 0 },
+						{ "verdict": "bridge-only", "cells": 1 },
+						{ "verdict": "sponsor-only", "cells": 0 },
+						{ "verdict": "evidence-lapsed", "cells": 1 },
+						{ "verdict": "uncovered", "cells": 45 }
 					]
 				}
 			}
 		},
 		{
-			"description": "a matrix document missing a cell is refused at the read boundary",
+			"description": "a matrix document without the complete grid is refused at the read boundary",
 			"request": {
 				"method": "POST",
 				"path": "/capability-matrix/parse",
 				"body": {
 					"schemaVersion": "hobo.capability-matrix/v1",
-					"cellCount": 49
+					"cells": []
 				}
 			},
 			"response": {
 				"status": 422,
-				"body": {
-					"code": "INCOMPLETE_GRID",
-					"path": "matrix.cells"
-				}
+				"body": { "code": "INCOMPLETE_GRID", "path": "matrix.cells" }
 			}
 		}
 	]

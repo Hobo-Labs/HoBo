@@ -115,9 +115,13 @@ most widely replicated surface in the system.
 - `data-models/binding_resolution.proto` / `.cue` — the resolution record and
   the three event records, with the considered-count and remediation invariants
   as constraints rather than prose.
-- `contracts/pacts/connectivity-binding.pact.json` — the producer/consumer
-  boundary, including rejection with `BINDING_UNAVAILABLE` when no compatible
-  connectivity path exists rather than silently downgrading the workload.
+- `contracts/pacts/connectivity-binding.pact.json` — what a connectivity
+  resolver relies on: a parsed binding carries references only, a rotated
+  credential leaves the resource identity and endpoints alone, a connection
+  string is refused, and a workload with no compatible implementation gets an
+  empty list. Recipe compilation turns that empty list into
+  `BINDING_UNAVAILABLE`. `test/connectivity-binding.pact.test.ts` replays every
+  interaction through `parseCapabilityBinding` and `createConnectivityRegistry`.
 
 ## HONEST SCOPE
 

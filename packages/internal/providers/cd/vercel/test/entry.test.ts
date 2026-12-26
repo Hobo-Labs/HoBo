@@ -5,6 +5,7 @@ import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { runtimeOptionsOf } from "../src/compose.js";
+import type { nodeDelivery } from "../src/delivery-view.js";
 import { loadCdHost } from "../src/entry.js";
 import {
 	CdStoreBindingError,
@@ -18,6 +19,7 @@ import {
 	readCdStoreCoordinates,
 	topologyFilesOf,
 } from "../src/index.js";
+import { cdTopologyPage } from "../src/topology-page.js";
 
 import { releaseFixture, releaseId } from "./release-dashboard-fixture.js";
 
@@ -295,6 +297,170 @@ describe("the CD function's HTTP entry", () => {
 		expect(handled).toBe(0);
 	});
 
+	const quiet = {
+		holds: [],
+		candidates: [],
+		exemptions: [],
+		approvals: [],
+		moving: [],
+		finished: [],
+		verifications: [],
+	};
+	const moved = {
+		promotionId: `promo_${"3".repeat(24)}`,
+		state: "VERIFYING",
+		buildId: "build-19",
+		campIds: ["shop/preview"],
+		requestedBy: "user:ops",
+		reasons: [],
+	};
+	const busy = {
+		holds: [{ buildId: "build-18", heldAt: "2026-11-01T04:30:00.000Z" }],
+		candidates: [
+			{
+				buildId: "build-20",
+				alias: "calm-newt",
+				lineage: "soaking",
+				remainingSoakMs: 3_660_000,
+			},
+			{
+				buildId: "build-18",
+				alias: "brave-otter",
+				lineage: "ready",
+				remainingSoakMs: 0,
+			},
+			{
+				buildId: "build-19",
+				alias: "live-heron",
+				lineage: "ready",
+				remainingSoakMs: 0,
+			},
+		],
+		exemptions: [
+			{
+				buildId: "build-17",
+				campId: "shop/preview",
+				approvedBy: "user:lead",
+				expiresAt: "2026-11-02T04:30:00.000Z",
+				reason: "hotfix <now>",
+			},
+		],
+		approvals: [
+			{
+				...moved,
+				promotionId: `promo_${"4".repeat(24)}`,
+				state: "AWAITING_APPROVAL",
+			},
+		],
+		moving: [moved],
+		finished: [
+			{
+				...moved,
+				promotionId: `promo_${"5".repeat(24)}`,
+				state: "ROLLED_BACK",
+				reasons: [
+					{ code: "promotion-aborted", message: "Aborted: rate doubled" },
+				],
+			},
+		],
+		verifications: [
+			{
+				verificationId: `ver-${"6".repeat(32)}`,
+				campId: "shop/preview",
+				buildId: "build-19",
+				verdict: "FAIL",
+				rerunOf: `ver-${"7".repeat(32)}`,
+				requestedBy: "user:ops",
+				requestReason: "probe was down",
+				reasons: [{ code: "slow", message: "p99 over budget" }],
+			},
+		],
+	};
+
+	it("offers each stage the sources that can reach it, only to its operators", async () => {
+		const run = busy.verifications[0];
+		const node = (
+			name: string,
+			edges: Readonly<{ fromSources?: string[]; fromNodes?: string[] }>,
+			delivery: Readonly<z.input<typeof nodeDelivery>>,
+		) => ({
+			name,
+			edges: { fromSources: [], fromNodes: [], ...edges },
+			camps: [{ campId: `shop/${name}`, buildId: "build-19", setId: "set-1" }],
+			delivery,
+		});
+		const value = {
+			pipeline: {
+				name: "shop",
+				bindle: "acme/shop",
+				nodes: [
+					{
+						name: "canary",
+						originSlots: [
+							{ name: "stable", fromSources: ["releases"] },
+							{ name: "edge", fromSources: ["nightly"] },
+						],
+					},
+				],
+			},
+			nodes: [
+				node("preview", { fromSources: ["checkout"] }, quiet),
+				node(
+					"production",
+					{ fromNodes: ["preview"] },
+					{
+						...busy,
+						candidates: [
+							...busy.candidates.filter(({ alias }) => alias !== "brave-otter"),
+							{ ...busy.candidates[1], buildId: "build-9", alias: "old-crow" },
+						],
+						verifications: [run, { ...run, verificationId: run?.rerunOf }],
+					},
+				),
+				node(
+					"canary",
+					{},
+					{ ...quiet, holds: [{ ...busy.holds[0], slot: "stable" }] },
+				),
+			],
+			proposals: [],
+		};
+		const host = {
+			handle: async () => ({
+				status: 200,
+				headers: {},
+				body: new TextEncoder().encode(JSON.stringify({ ok: true, value })),
+			}),
+		} as never;
+		const render = async (app: string) => {
+			const { body } = await cdTopologyPage(
+				host,
+				{
+					method: "GET",
+					path: "/v1/cd/dashboard?pipeline=shop",
+					headers: {},
+					body: new Uint8Array(),
+				},
+				new AbortController().signal,
+				true,
+				async (candidate) => candidate === app,
+			);
+			return body instanceof Uint8Array ? new TextDecoder().decode(body) : "";
+		};
+		expect(await render("acme/other")).not.toMatch(/data-action=|<script/u);
+		const html = await render("acme/shop");
+		const [, , production = "", canary = ""] = html.split('class="stage"');
+		expect(production).toContain("Promote from checkout to production");
+		expect(production).toContain("calm-newt");
+		expect(production).not.toContain("Ready to promote: old-crow");
+		expect(production.match(/>Retry verification</gu)).toHaveLength(1);
+		const [pin = "", rest = ""] = canary.split("Pinned in stable").reverse();
+		expect(pin).toContain("Promote from releases to canary");
+		expect(pin).not.toContain("Promote from nightly");
+		expect(rest).toContain("Promote from nightly to canary");
+		expect(rest).not.toContain("Promote from releases");
+	});
+
 	it("renders pipeline topology from the existing operator projection", async () => {
 		const paths: string[] = [];
 		const host: CdHost = {
@@ -307,7 +473,7 @@ describe("the CD function's HTTP entry", () => {
 						JSON.stringify({
 							ok: true,
 							value: {
-								pipeline: { name: "shop" },
+								pipeline: { name: "shop", bindle: "acme/shop" },
 								nodes: [
 									{
 										name: "preview <eu>",
@@ -319,11 +485,23 @@ describe("the CD function's HTTP entry", () => {
 												setId: "set-42",
 											},
 										],
+										delivery: busy,
 									},
 									{
 										name: "production",
 										edges: { fromSources: [], fromNodes: ["preview <eu>"] },
 										camps: [],
+										delivery: quiet,
+									},
+								],
+								proposals: [
+									{
+										proposalId: `proposal_${"8".repeat(24)}`,
+										verb: "rollback",
+										subject: "shop/preview",
+										reason: "error rate doubled",
+										proposedBy: "agent:sre",
+										expiresAt: "2026-11-02T04:30:00.000Z",
 									},
 								],
 							},
@@ -355,8 +533,23 @@ describe("the CD function's HTTP entry", () => {
 			"build-19",
 			"set-42",
 			"No Camps assigned.",
+			"Pinned: automatic promotion is held at brave-otter",
+			"Soaking: calm-newt <code>build-20</code>, 1h 1m left",
+			"Ready to promote: brave-otter",
+			"Lineage exemption: <code>build-17</code> may skip earlier stages in shop/preview",
+			"Reason: hotfix &lt;now&gt;",
+			`Promotion <code>promo_${"4".repeat(24)}</code>: awaiting approval`,
+			"Aborted: rate doubled",
+			`Repeats <code>ver-${"7".repeat(32)}</code> for user:ops: probe was down`,
+			"p99 over budget",
+			"agent:sre proposed rollback of <code>shop/preview</code>",
+			"Nothing is waiting, moving or finished here yet.",
 		])
 			expect(html).toContain(value);
+		expect(html).not.toContain("Ready to promote: live-heron");
+		expect(html).not.toContain("<now>");
+		expect(html).not.toContain("<script");
+		expect(html).not.toContain("data-action");
 		expect(html).not.toContain("<eu>");
 		expect(paths).toEqual(["/v1/cd/pipelines/shop"]);
 	});

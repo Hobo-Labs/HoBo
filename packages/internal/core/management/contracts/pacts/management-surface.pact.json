@@ -1,13 +1,21 @@
 {
-	"consumer": { "name": "@hobo/ui-control-api" },
-	"provider": { "name": "@hobo/management" },
+	"consumer": {
+		"name": "@hobo/ui-control-api"
+	},
+	"provider": {
+		"name": "@hobo/management"
+	},
 	"interactions": [
 		{
 			"description": "station init creates open occupancy with bootstrap rail",
+			"providerStates": [],
 			"request": {
 				"method": "POST",
 				"path": "/management/station/init",
-				"body": { "name": "local", "tenant": "local" }
+				"body": {
+					"name": "local",
+					"tenant": "local"
+				}
 			},
 			"response": {
 				"status": 200,
@@ -23,27 +31,51 @@
 		},
 		{
 			"description": "yard projection snapshot includes occupancy rails connections metering",
+			"providerStates": [
+				{
+					"name": "the station station:local exists"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/management/yard/snapshot",
-				"query": { "stationId": "station:local" }
+				"query": {
+					"stationId": "station:local"
+				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
 					"ok": true,
 					"data": {
-						"occupancy": { "stationId": "station:local", "status": "open" },
-						"rails": [],
+						"occupancy": {
+							"stationId": "station:local",
+							"status": "open"
+						},
+						"rails": [
+							{
+								"id": "rail-bootstrap",
+								"activationStatus": "active",
+								"isBootstrap": true
+							}
+						],
 						"connections": [],
-						"metering": { "quotaUsed": 0, "quotaLimit": 0 },
-						"seq": 0
+						"metering": {
+							"quotaUsed": 0,
+							"quotaLimit": 10000
+						},
+						"seq": 1
 					}
 				}
 			}
 		},
 		{
 			"description": "connection create requires station context and returns pending",
+			"providerStates": [
+				{
+					"name": "the station station:local exists"
+				}
+			],
 			"request": {
 				"method": "POST",
 				"path": "/management/connection/create",
@@ -69,6 +101,7 @@
 		},
 		{
 			"description": "deployment view with no local cloud event source is an honest empty view",
+			"providerStates": [],
 			"request": {
 				"method": "GET",
 				"path": "/management/deployments/view"
@@ -91,6 +124,14 @@
 		},
 		{
 			"description": "credential audit folds the local connection store when present",
+			"providerStates": [
+				{
+					"name": "the station station:local exists"
+				},
+				{
+					"name": "the connection conn-1 exists"
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/management/audit/credentials"
@@ -102,11 +143,15 @@
 					"code": "HOBO_OK",
 					"data": {
 						"available": true,
-						"sources": ["connections-store"],
+						"sources": [
+							"connections-store"
+						],
 						"rows": [
 							{
 								"correlationId": "corr-connection-conn-1",
-								"connectionIds": ["conn-1"],
+								"connectionIds": [
+									"conn-1"
+								],
 								"grantCount": 0
 							}
 						],
@@ -117,6 +162,8 @@
 		}
 	],
 	"metadata": {
-		"pactSpecification": { "version": "3.0.0" }
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
 	}
 }

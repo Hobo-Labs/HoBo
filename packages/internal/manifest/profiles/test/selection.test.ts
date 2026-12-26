@@ -183,7 +183,7 @@ describe("an expired candidate", () => {
 		expect(rejection?.detail).toContain(
 			"Choose a product with current evidence",
 		);
-		expect(rejection?.detail).toContain("records the date they read them");
+		expect(rejection?.detail).toContain("record the date");
 	});
 });
 

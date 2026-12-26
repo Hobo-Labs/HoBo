@@ -1,7 +1,7 @@
 # @hobo/schema-tools
 
 The production protobuf/CUE codegen orchestrator (ADR-0037). The `hobo-codegen`
-CLI runs protoc 37.0 with in-process protoc-gen-es and `cue vet` over every package that
+CLI runs protoc 37.0 with in-process protoc-gen-es and CUE validation over every package that
 opts in by giving its `data-models/` a `buf.yaml` module marker; generated
 TypeScript lands in each package's checked-in `src/_generated/`, and
 `hobo-codegen --check` is the drift gate CI runs. That directory belongs only
@@ -35,6 +35,37 @@ Generation uses up to four concurrent cue-ts processes, each handling up to
 16 schema directories. The Go helper reuses files parsed by the CUE loader.
 The orchestrator checks each directory against the requested order before
 writing generated files.
+
+Single fixtures use `cue vet` directly. Packages with multiple fixtures send
+one request to `cue-ts vet`.
+The helper builds each distinct schema file set once, then unifies each JSON
+record with its selected definition and checks concreteness. If a record
+disagrees with its expected outcome, the selector is missing, or the helper
+cannot evaluate the input, the orchestrator repeats that package with
+`cue vet` to preserve the diagnostic for each fixture. Helper process and
+file read errors fail the run. Up to four packages run concurrently during
+validation and drift checks. Write mode still emits one package at a time.
+
+### Full pipeline measurements
+
+On Linux x64 with four CPUs, Go 1.26.12, GOMAXPROCS=4, CUE 0.18.1 and
+Node 24.19.0, the 101-package run at `a8ad05f30` made 596 fixture
+validation calls. Batching reduced this to 34 helper calls.
+
+| CLI mode | Baseline median | Batched median |
+| --- | ---: | ---: |
+| `pnpm run codegen` | 22.684 s | 13.155 s |
+| `pnpm run codegen:check` | 25.533 s | 13.498 s |
+
+Run the source CLI from the repository root with the same dependencies
+and inputs for both revisions. Warm each mode once per revision, then
+alternate which revision runs first over five pairs. Compare the CLI's
+`durationMs` values, which include discovery, validation, schema extraction,
+protobuf compilation and TypeScript emission. Check mode also compares
+the staged output. Check the generated trees with Git after every write.
+All runs reported CLEAN and writes left the tracked outputs unchanged.
+
+### Schema extraction measurements
 
 On Linux x64 with Go 1.26.11 and GOMAXPROCS=4, extracting 216 tracked
 schema directories took a median 2.71 s at a02c2cfa4 and 1.88 s with batching

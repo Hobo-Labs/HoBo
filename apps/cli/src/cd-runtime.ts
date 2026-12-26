@@ -18,6 +18,8 @@ import { checkYardCapacity } from "./cd-yard-selection.js";
 import { create } from "@bufbuild/protobuf";
 import type { CdIssuerSigningKey } from "@hobo/cd";
 import {
+	type ActionEndpointRecord,
+	type ActionExecutor,
 	ArtifactKind,
 	type BuildId,
 	BuildOrigin,
@@ -78,6 +80,7 @@ import { createPipelineController } from "@hobo/cd-core/pipelines";
 import { createPlacementEngine } from "@hobo/cd-core/placement";
 import {
 	createHookRunner,
+	createHttpActionExecutor,
 	createPromotionService,
 	deltaIdFor,
 	diffResolvedSets,
@@ -126,6 +129,7 @@ import {
 	type DurableEventStore,
 	type HttpTransport,
 	type PrincipalRef,
+	parseResolveRequest,
 	ResolverError,
 	type StreamHead,
 } from "@hobo-labs/core";
@@ -229,6 +233,7 @@ import {
 	catalogCampBinding,
 	catalogRealizedProvider,
 } from "./provider-hosting-catalog.js";
+import { deploymentOwner } from "./resolver-iac-provider.js";
 
 export { CD_SVID_SIGNING_KEY } from "./cd-svid-issuer.js";
 
@@ -295,7 +300,10 @@ export type CdRuntimeOptions = Readonly<{
 	 * Camp starts (`fanout-aggregate-quote-missing`); cost is never assumed zero.
 	 */
 	fanoutCost?: FanoutCostAuthority;
-	deliveryHooks?: Pick<CdComposeAdapters, "suites" | "runbooks" | "notify">;
+	deliveryHooks?: Pick<
+		CdComposeAdapters,
+		"suites" | "runbooks" | "notify" | "actions"
+	>;
 	trustPolicy?: CdJsonObject;
 	applicationSources?: ApplicationSources;
 	previewAuthority?: PreviewAuthority;
@@ -543,6 +551,12 @@ async function openComposedCdRuntime(
 		}[declared.code];
 		return refusal(declared.code, message, declared.remediation);
 	}
+	if (enrollment && declared.actionExecutors?.length)
+		return refusal(
+			"cd-topology-invalid",
+			"The release host cannot run action executors.",
+			"Declare actionExecutors for a host that hobo serve cd runs.",
+		);
 	if (
 		enrollment &&
 		(!declared.routes?.size ||
@@ -1017,6 +1031,17 @@ async function openComposedCdRuntime(
 			registrySources,
 			...adapters,
 			...applicationSources?.adapters,
+			...(declared.actionExecutors?.length && {
+				actions: () =>
+					config.simulate
+						? simulatedActions(declared.actionExecutors ?? [])
+						: createHttpActionExecutor({
+								executors: declared.actionExecutors ?? [],
+								http,
+								credentials,
+								onUnanswered: reportUnansweredAction,
+							}),
+			}),
 			...options.deliveryHooks,
 			...(composeOnCall && {
 				notify: (scope) => {
@@ -1312,6 +1337,32 @@ async function closeCdStore(
 		throw new Error("CD journal cleanup failed");
 	}
 }
+
+function simulatedActions(
+	executors: readonly ActionEndpointRecord[],
+): ActionExecutor {
+	return {
+		supports: async ({ action }) =>
+			executors.some(({ actions }) => actions.includes(action)),
+		execute: async () => ({ ok: true, value: { status: "succeeded" } }),
+	};
+}
+
+const reportUnansweredAction: Parameters<
+	typeof createHttpActionExecutor
+>[0]["onUnanswered"] = ({ action, idempotencyKey, reason }) => {
+	process.stderr.write(
+		`${JSON.stringify({
+			level: "warn",
+			event: "hobo_cd_action_unanswered",
+			action,
+			idempotencyKey,
+			code: reason.code,
+			message: reason.message,
+			remediation: reason.remediation,
+		})}\n`,
+	);
+};
 
 /** A failed health ingest leaves readiness stale: say so on stderr. */
 function reportRunnerHostIngestError(error: Error): void {
@@ -2101,7 +2152,14 @@ export function createCatalogResolverRealizer(
 			for (const original of requests) {
 				await holdCamp();
 				const prepared = await binding.materialize?.(original);
-				const request = prepared?.request ?? original;
+				const wanted = prepared?.request ?? original;
+				const request = parseResolveRequest({
+					...wanted,
+					ref: { ...wanted.ref },
+					...(binding.mode === "converge" && {
+						owner: deploymentOwner(ctx.tenant, input.campId),
+					}),
+				});
 				const outcome =
 					mode === "converge"
 						? await resolver.reconcile(request, http)
@@ -2122,7 +2180,7 @@ export function createCatalogResolverRealizer(
 				if (!ready) pending = true;
 				resources.push({
 					resource: request.ref.logicalId,
-					physicalId: outcome?.physicalId ?? "",
+					physicalId: outcome && !outcome.unproven ? outcome.physicalId : "",
 					healthy: ready,
 				});
 			}

@@ -31,7 +31,8 @@ credential. An endpoint that throws or returns an unreadable answer is reported
 as `UNAVAILABLE` without its details, and the server refuses to start with
 limits or an origin it cannot hold to.
 
-PACT: `contracts/pacts/control-api.pact.json`
+PACT: `contracts/pacts/control-api.pact.json`, replayed against the running server by
+`test/control-api.pact.test.ts`.
 
 Its tests import other workspace packages by name, never through `../` into their files.
 
@@ -301,6 +302,33 @@ deployed application often shares it.
 `/operations` then serves its empty page to anyone who can reach the server.
 Every observation and change still needs the session.
 
+### Hand over the sign-in value once
+
+Attach an `ApplicationAccess` as `access` on the handler returned by
+`operations.resolve` when the application has its own sign-in form and the host
+can read the value that form asks for. The page then shows **Get sign-in
+value** beside the link that opens the application. It never signs in for the
+owner and never puts the value in a link.
+
+- `available()` says whether this deployment has such a value.
+- `offer()` returns a new handoff ID, the application's exact origin and how
+  long the handoff is valid, without the value. The origin has no path and must
+  be HTTPS or `http://127.0.0.1`. A new offer ends the previous one.
+- `redeem(handoffId)` returns the value once, for the origin that was offered.
+- Either one returns `application_closed`, `handoff_spent` or
+  `store_unavailable` when it refuses. Do not say why a handoff is spent.
+
+| Body | Reply |
+| --- | --- |
+| `{"intent":"offer"}` | `{"status":"offered","handoffId":"…","origin":"…","validForMs":…}` |
+| `{"intent":"redeem","handoffId":"…"}` | `{"status":"revealed","origin":"…","value":"…"}`, then 409 |
+
+Only the resource owner can use `POST /v1/operations/access`. A request without
+the session, from another origin or by another user gets 403 before `access`
+is called. Access is checked again before the value is sent. The page keeps the value in the open document only. It clears the
+value after one minute, on a refresh and when the owner leaves the page. A copy
+in the clipboard is the owner's to clear.
+
 ### Restart, alert and report
 
 **Plan restart** needs a `restart` effect on the SDK host. A restart runs once
@@ -385,3 +413,131 @@ and `confirm` set to `true`. Check the returned `active` state and
 The backup command runs the approved schedule when due. A drill validates
 the latest sealed point in isolation. A missing stack returns 404.
 Refresh the review after a 409 or an uncertain outcome before retrying.
+
+## Hosted console
+
+`createControlApiServer({ hoboHome, console })` serves the tenant console under `/console` at `console.origin`. The origin must use HTTPS. `http://localhost:<port>` is accepted for local work. Such a server answers for the console and nothing else. It has no Station, connection, Yard, project, operations or CD routes on any address, because those trust every local caller.
+
+| Field | Purpose |
+| --- | --- |
+| `signIn.providers` | Browser sign-in providers, each with its own `id` of lowercase letters, digits and hyphens. The fleet sign-in providers already have this shape. Register `<origin>/console/sign-in/callback` with each one. |
+| `signIn.directory` | Names the tenants of a signed-in person, for example the fleet principal directory. It is asked again on every request, so a person removed from it loses access at once. A directory that decides from the provider's claims, such as a GitHub organization, sees the claims from the sign-in until the session ends. |
+| `pages` | The pages of the console. |
+| `report` | Receives unexpected errors. The reader sees a general message only. |
+
+A session lasts at most 12 hours and ends after 30 idle minutes. Sessions stay in the server's memory, so a restart signs everyone out and several replicas need sticky routing. The browser holds a random `__Host-` cookie that scripts cannot read. A person with several tenants chooses one in the header.
+
+### Add a page
+
+Write a module that returns `ConsolePage` records and pass them in `pages`:
+
+```ts
+import { type ConsolePage, ConsoleRefusal, markup } from "@hobo/ui-control-api";
+
+export const auditPages = (audit: AuditReader): ConsolePage[] => [
+	{
+		path: "/console/audit",
+		navigation: "Audit",
+		async get({ session, query, form }) {
+			const events = await audit.list(session, query.get("actor") ?? "");
+			return {
+				title: "Audit",
+				body: markup`<ul class="list">${events.map(({ type }) => markup`<li>${type}</li>`)}</ul>`,
+			};
+		},
+	},
+];
+```
+
+- `session` holds the verified tenant and principal. Never take either from the address or a form.
+- `markup` escapes every value that is not itself `markup`. Pages have no scripts and use the shared styles, so a page works by keyboard and on narrow screens when it uses plain links, forms, headings and labels.
+- The shell hides the "Updated" time of a widget. The server draws the page and does not know the reader's time zone.
+- `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
+- A page changes data only in `post`, which returns the page to show next. Build its form with `form(action, fields)`, which adds the token that `post` requires.
+- A form may hold 32 KiB. Set `maxFormBytes` on a page that needs more.
+- Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
+
+### Organization pages
+
+`organizationPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages that show and manage organizations, their workspaces and the projects in each workspace. `open(session)` must return the organizations of that session's tenant and person:
+
+```ts
+import { randomUUID } from "node:crypto";
+import { openOrganizations } from "@hobo/control-plane/organizations";
+import { organizationPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = organizationPages((member) =>
+	openOrganizations({
+		store,
+		member,
+		newId: randomUUID,
+		mayAssignProject: (project) => ownsProject(member, project),
+	}),
+);
+```
+
+`ownsProject` is the host's check that this person owns the project. Always bind it to the session, because the pages accept any project ID that it allows.
+
+An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
+
+### Deployment pages
+
+`deploymentPages({ open, history })` from `@hobo/ui-control-api/console-pages` returns the pages that show a tenant's deployments. `open(session)` returns the same organizations as above. `history(project)` reads the recorded events of one deployment, oldest first:
+
+```ts
+import { deploymentStreamId } from "@hobo/control-plane";
+import { deploymentPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = deploymentPages({
+	open,
+	history: (project) => store.read(deploymentStreamId(project)),
+});
+```
+
+- `/console/deployments` lists each project in the person's organizations with its status and the time of its last recorded change.
+- `/console/deployments/:project` shows the status, the topology and how the recorded resources compare with the plan. The values come from `deploymentViewProjection`, `topologyViewProjection` and `computeDrift` in `@hobo/control-plane`.
+
+A person sees a deployment only when its project is in one of their organizations and every event in its record belongs to their tenant. Any other project gets the "not found" answer.
+
+The pages mark evidence that a reader should not rely on:
+
+| Mark | Meaning |
+| --- | --- |
+| Missing | No deployment is recorded for the project, or nothing is recorded for a planned resource. |
+| Stale | Work was unfinished when the last change was recorded, over 30 minutes ago. |
+| Failed | A resource failed. The page shows the recorded reason. |
+| (planned) | The newest plan places a resource there, but nothing is recorded as provisioned there. |
+| Outcome unknown | HoBo could not confirm whether a provider change took effect. |
+| Unavailable | The record could not be read. The optional `report` callback receives the error. |
+
+The pages show what HoBo recorded. They do not measure live health.
+
+### Topology list
+
+`stageList` and `stageCss` from `@hobo/ui-control-api/stages` draw a graph as an ordered list. Each stage links to the stages it depends on and has a table of its placements. `stageList` returns `undefined` when two stages have the same name. The styles read `--ink`, `--paper`, `--mute` and `--spark` from the page.
+
+### Capability pages
+
+`capabilityPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization requests, approves and refuses the providers its deployments may use. `open(session)` must return the organizations and the capability reviews of that session's tenant and person:
+
+```ts
+import { openCapabilityReviews } from "@hobo/control-plane/capability-review";
+import { capabilityPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = capabilityPages((member) => {
+	const organizations = organizationsOf(member);
+	return {
+		organizations,
+		reviews: openCapabilityReviews({ store, member, organizations, builtIn }),
+	};
+});
+```
+
+`organizationsOf` is the host's `openOrganizations` call from "Organization pages". `builtIn` lists the provider IDs that come with HoBo, which a manifest cannot replace.
+
+- An owner or operator pastes a provider manifest to request a review. The page shows what approval allows, what changed since the approved version, the manifest digest and the vendor terms. A manifest in which two mappings use the same port is refused, because HoBo would ignore one of them.
+- Only an owner decides, and never on their own request. Every decision needs a reason. If a newer version arrives while the owner reads, the approval is refused and nothing changes.
+- An approved version stays in use while a newer one waits, until an owner withdraws it. Withdrawing stops new plans from using it, not what already runs.
+- A viewer is refused. A person of another tenant gets the same "not found" answer as for an organization that does not exist.
+
+A planner uses these decisions only when it reads the organization's registry stream, `capabilityRegistryStream(tenant, organization)`.

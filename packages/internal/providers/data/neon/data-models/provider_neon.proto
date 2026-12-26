@@ -4,45 +4,29 @@ import "google/protobuf/struct.proto";
 
 package hobo.provider.neon;
 
-// Design-time contract artifacts for @hobo/provider-neon: the data shapes the
-// package reasons about at its boundaries — the claimable-database REST
-// response, the emitted claim plan, and the provision receipt. Not compiled at
-// runtime; the TypeScript parsers in src/api.ts and src/receipt.ts are the
-// executable view and must stay reconciled with these shapes.
-
-enum NeonDatabaseStatus {
-  NEON_DATABASE_STATUS_UNSPECIFIED = 0;
-  NEON_DATABASE_STATUS_UNCLAIMED = 1;
-  NEON_DATABASE_STATUS_CLAIMING = 2;
-  NEON_DATABASE_STATUS_CLAIMED = 3;
+enum NeonProjectStatus {
+  NEON_PROJECT_STATUS_UNSPECIFIED = 0;
+  NEON_PROJECT_STATUS_UNCLAIMED = 1;
+  NEON_PROJECT_STATUS_PENDING = 2;
+  NEON_PROJECT_STATUS_ACCEPTED = 3;
+  NEON_PROJECT_STATUS_RECONCILED = 4;
 }
 
 enum NeonClaimState {
   NEON_CLAIM_STATE_UNSPECIFIED = 0;
   NEON_CLAIM_STATE_UNCLAIMED = 1;
   NEON_CLAIM_STATE_CLAIMING = 2;
-  NEON_CLAIM_STATE_CLAIMED_PENDING_ROTATION = 3;
-  NEON_CLAIM_STATE_COMPLETE = 4;
-  NEON_CLAIM_STATE_EXPIRED = 5;
+  NEON_CLAIM_STATE_COMPLETE = 3;
+  NEON_CLAIM_STATE_EXPIRED = 4;
 }
 
-// One response from POST /api/v1/database or GET /api/v1/database/:id.
-// connection_string is intentionally absent: it is deposited into secret
-// custody at the parse boundary and never enters a persisted record.
-message NeonDatabaseRecord {
-  string database_id = 1;             // UUID v7
-  NeonDatabaseStatus status = 2;
-  string neon_project_id = 3;
-  string claim_url = 4;
-  int64 expires_at_ms = 5;            // provider-reported, never locally computed
-  int64 created_at_ms = 6;
-  int64 updated_at_ms = 7;
-  bool connection_string_present = 8; // null once claimed
+message NeonProjectRecord {
+  string project_id = 1;
+  NeonProjectStatus status = 2;
+  int64 expires_at_ms = 3;
+  bool connection_string_present = 4;
 }
 
-// A non-secret address. A hostname is not a credential, and there is no field
-// here that could hold one: the connection string lives in custody and is
-// named downstream only by a locator.
 message NeonNonSecretEndpoint {
   string host = 1;
   optional uint32 port = 2;
@@ -64,9 +48,6 @@ message NeonClaimAction {
   string description = 3;
   bool blocking = 4;
   bool completed = 5;
-  // Explicit presence: an action with no URL is not an action with an empty
-  // one, and a receipt must not be able to spell "absent" as "".
-  optional string url = 6;
 }
 
 message NeonClaimPlan {
@@ -74,9 +55,8 @@ message NeonClaimPlan {
   string boundary = 2;     // resource
   string resource_kind = 3;
   string atomicity = 4;    // single-resource
-  string claim_url = 5;
-  NeonClaimState state = 6;
-  repeated NeonClaimAction actions = 7;
+  NeonClaimState state = 5;
+  repeated NeonClaimAction actions = 6;
 }
 
 // What the receipt says about the claim: the state plus the blocking actions
@@ -88,21 +68,14 @@ message NeonClaimSummary {
   NeonClaimState state = 1;
   string boundary = 2;         // resource
   string atomicity = 3;        // single-resource
-  reserved 4;
-  reserved "claim_url";
-  string claim_ref = 6;
-  repeated string blocking_action_ids = 5;
+  repeated string blocking_action_ids = 4;
 }
 
-// What the unclaimed tier documents about itself, carried separately from the
-// provider-reported expiry so the two can never be read as the same fact.
-// https://neon.com/docs/reference/claimable-postgres
 message NeonUnclaimedLimits {
   int64 max_storage_bytes = 1;
   int64 max_transfer_bytes = 2;
-  bool branches = 3;
-  string region = 4;
-  uint32 postgres_major_version = 5;
+  string region = 3;
+  uint32 postgres_major_version = 4;
 }
 
 // The serialized output that leaves this package. Built by projection from the
@@ -113,8 +86,6 @@ message NeonProvisionReceipt {
   string definition_id = 2;
   string provider_id = 3;
   string resource_ref = 4;
-  reserved 5, 6, 9;
-  reserved "database_id", "neon_project_id", "endpoints";
   string provider_status = 7;             // the provider's own vocabulary
   string database_name = 8;
   optional string credential_ref = 10;        // locator, never material

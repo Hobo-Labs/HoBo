@@ -5,17 +5,94 @@
   "interactions": [
     {
       "description": "Resolve current tenant-scoped planning evidence",
-      "request": { "operation": "resolve", "budgetId": "hosting", "tenantId": "tenant", "objective": "maximize-credits" },
-      "response": { "budget": { "budgetId": "hosting", "tenantId": "tenant", "policyRevision": "r1", "ledgerSeq": 1, "currency": "USD", "capMicros": 1000 }, "quotes": "fresh-account-scoped-quotes", "usages": "bounded-usage-for-every-resource" }
+      "request": {
+        "operation": "resolve",
+        "budgetId": "hosting",
+        "tenantId": "tenant",
+        "objective": "maximize-credits",
+        "bindle": {
+          "value": {
+            "schema": "hobo.manifest/v1",
+            "componentHost": { "kind": "wasmtime", "version": "1.0.0" },
+            "resources": { "app": { "type": "data.v1", "port": "kv" } }
+          }
+        }
+      },
+      "response": {
+        "nowMs": 1000,
+        "horizonEndMs": 3601000,
+        "maxObservationAgeMs": 1000,
+        "budget": {
+          "budgetId": "hosting",
+          "tenantId": "tenant",
+          "scopeId": "camp:prod",
+          "periodId": "period:one",
+          "policyRevision": "r1",
+          "ledgerSeq": 1,
+          "currency": "USD",
+          "periodStartMs": 0,
+          "periodEndMs": 36000000,
+          "capMicros": 1000,
+          "settledMicros": 0,
+          "committedMicros": 0,
+          "unresolvedMicros": 0,
+          "recoveryReserveMicros": 0,
+          "observedAtMs": 1000,
+          "validUntilMs": 36000000,
+          "providerAccountId": ""
+        },
+        "quotes": [
+          {
+            "id": "quote:app",
+            "resourceName": "app",
+            "definitionId": "kv",
+            "providerId": "self",
+            "providerAccountId": "account:self",
+            "currency": "USD",
+            "rateMicros": 600,
+            "billingUnit": "hour",
+            "billingPeriodMs": 0,
+            "source": "contract:quoted-terms",
+            "observedAtMs": 1000,
+            "validUntilMs": 36000000,
+            "liabilityEndsAtMs": 3601000,
+            "entitlementId": "",
+            "minimumQuantity": 0,
+            "roundUpQuantity": false
+          }
+        ],
+        "usages": [
+          {
+            "resourceName": "app",
+            "unit": "time-ms",
+            "expectedQuantity": 3600000,
+            "boundedQuantity": 3600000
+          }
+        ],
+        "entitlements": [],
+        "providerBudgets": []
+      }
     },
     {
       "description": "Reserve the plan and financial commitment as one identity before activation",
-      "request": { "operation": "reserve", "reservationId": "hosting:tenant:one", "planHash": "content-addressed-deployment-plan", "commitment": { "budgetId": "hosting", "tenantId": "tenant", "commitmentHash": "content-addressed-pinned-financial-evidence", "reservedMicros": 600 } },
+      "request": {
+        "operation": "reserve",
+        "reservationId": "hosting:tenant:one",
+        "planHash": "sha256:d55ff2e3f216e0b519524456892b8d8b066ce05e931aeb47b9c4c1a36f4ed9e1",
+        "intent": "deploy",
+        "commitment": { "budgetId": "hosting", "tenantId": "tenant", "commitmentHash": "sha256:d81ca7fd3cfec44e4d680e811bb03726942717d88a2ecc0927bf536f2170010e", "reservedMicros": 600 }
+      },
       "response": { "ok": true, "reservationId": "hosting:tenant:one" }
     },
     {
       "description": "A concurrent reservation loser must not activate its plan",
-      "request": { "operation": "reserve", "reservationId": "hosting:tenant:two", "commitment": { "reservedMicros": 600 } },
+      "request": {
+        "operation": "reserve",
+        "reservationId": "hosting:tenant:two",
+        "planHash": "sha256:d55ff2e3f216e0b519524456892b8d8b066ce05e931aeb47b9c4c1a36f4ed9e1",
+        "intent": "deploy",
+        "commitment": { "budgetId": "hosting", "tenantId": "tenant", "commitmentHash": "sha256:d81ca7fd3cfec44e4d680e811bb03726942717d88a2ecc0927bf536f2170010e", "reservedMicros": 600 }
+      },
       "response": { "ok": false, "reason": "another deployment reserved the remaining allowance" }
     }
   ]
