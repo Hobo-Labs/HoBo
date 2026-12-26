@@ -24,7 +24,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CollectionContext } from "@hobo/bindles";
+import {
+	bindle,
+	type CollectionContext,
+	collectBindleManifest,
+	publicRelease,
+} from "@hobo/bindles";
 import { BindleImportError } from "@hobo/cli-shell/errors";
 import { afterEach, describe, expect, it } from "vitest";
 import boundary from "../contracts/boundary.pact.json" with { type: "json" };
@@ -457,6 +462,31 @@ describe("compileProjectManifest", () => {
 		);
 		const manifest = await compileProjectManifest(dir);
 		expect(manifest).not.toBeNull();
+	});
+
+	it("keeps a container's image, release and settings digest, but no setting", () => {
+		const compiled = (env: Record<string, string>) =>
+			collectBindleManifest(
+				targetFromBindleDefinition(
+					bindle("shop", (b) => ({
+						app: b
+							.container({ image: "registry.example/shop:1", env })
+							.with(
+								publicRelease({ application: "shop", modelSignIn: "local" }),
+							),
+					})),
+				),
+			);
+		const { manifest, manifestHash } = compiled({ SIGN_IN: "required" });
+		expect(manifest.value.resources.app?.annotations).toEqual({
+			dependency: {
+				image: "registry.example/shop:1",
+				config: expect.stringMatching(/^sha256:[a-f0-9]{64}$/u),
+			},
+			release: { application: "shop", modelSignIn: "local" },
+		});
+		expect(compiled({ SIGN_IN: "required" }).manifestHash).toBe(manifestHash);
+		expect(compiled({ SIGN_IN: "off" }).manifestHash).not.toBe(manifestHash);
 	});
 
 	it("returns null rather than throwing when collection fails", async () => {

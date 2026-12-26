@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,11 +9,14 @@ import {
 	type CollectionTarget,
 	collectBindleManifest,
 	type HoboManifest,
+	type ProviderAnnotation,
 	readCadence,
+	readDependencyConfig,
+	readPublicRelease,
 } from "@hobo/bindles";
 import { BindleImportError } from "@hobo/cli-shell/errors";
-import type { JsonValue } from "@hobo/core";
-import { isJsonObject, isJsonString } from "@hobo/core/json";
+import { canonicalJson, type JsonValue } from "@hobo/core";
+import { isJsonObject, isJsonString, type JsonObject } from "@hobo/core/json";
 import {
 	type AppHttpModule,
 	httpDefinitionFromModule,
@@ -158,6 +162,24 @@ const DATA_PARADIGM: DataParadigmMap = {
 	secret: "secret",
 };
 
+function digestOf(config: JsonObject | null): string {
+	return `sha256:${createHash("sha256").update(canonicalJson(config)).digest("hex")}`;
+}
+
+function annotationsFor(declared: readonly ProviderAnnotation[]): JsonObject {
+	const cadence = readCadence(declared);
+	const dependency = readDependencyConfig(declared);
+	const image = dependency?.image;
+	const release = readPublicRelease(declared);
+	return {
+		...(cadence === undefined ? undefined : { cadence }),
+		...(isJsonString(image)
+			? { dependency: { image, config: digestOf(dependency) } }
+			: undefined),
+		...(release === undefined ? undefined : { release }),
+	};
+}
+
 export function targetFromBindleDefinition(
 	definition: BindleDefinition,
 	componentHost: {
@@ -179,14 +201,14 @@ export function targetFromBindleDefinition(
 					continue;
 				}
 				const paradigm = paradigmFor(record.kind);
-				const cron = readCadence(record.annotations);
+				const annotations = annotationsFor(record.annotations);
 				const options = {
 					paradigm,
 					...(record.kind === "secret" && record.declaredAllow?.length
 						? { allow: [...record.declaredAllow] }
 						: undefined),
-					...(cron !== undefined
-						? { annotations: { cadence: cron } }
+					...(Object.keys(annotations).length > 0
+						? { annotations }
 						: undefined),
 				};
 				backing.set(name, collect.data(name, options));
