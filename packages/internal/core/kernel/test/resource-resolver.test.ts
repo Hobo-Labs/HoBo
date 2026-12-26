@@ -343,6 +343,19 @@ describe("parseResolveOutcome", () => {
 		]);
 	});
 
+	it("keeps the unproven flag, and refuses any other value for it", () => {
+		expect(parseResolveOutcome(outcomeInput()).unproven).toBeUndefined();
+		expect(parseResolveOutcome(outcomeInput({ unproven: true })).unproven).toBe(
+			true,
+		);
+		expect(
+			codeOf(() => {
+				parseResolveOutcome(outcomeInput({ unproven: "true" }));
+				return null;
+			}),
+		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
+	});
+
 	it("defaults an absent diagnostics list to empty rather than undefined", () => {
 		expect(
 			parseResolveOutcome(outcomeInput({ diagnostics: undefined })).diagnostics,

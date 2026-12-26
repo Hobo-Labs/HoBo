@@ -33,7 +33,9 @@
  */
 
 import {
+	checkImportedNames,
 	checkResourceOwner,
+	type ParsedImportedNames,
 	type ParsedResourceOwner,
 } from "../_generated/cue/core/parse.js";
 import {
@@ -94,6 +96,7 @@ export interface ResolveRequest {
 	/** LOCATOR only, never a value. See the module note on the credential law. */
 	readonly credentialRef: string;
 	readonly owner?: ParsedResourceOwner;
+	readonly imports?: ParsedImportedNames;
 }
 
 // domain-view: parse-time derived type; wire form is ResolveOutcomeRecord in data-models/resource_resolver.proto.
@@ -103,6 +106,7 @@ export interface ResolveOutcome {
 	readonly physicalId: string;
 	readonly outputs: JsonObject;
 	readonly diagnostics: readonly string[];
+	readonly unproven?: true;
 }
 
 export interface ResourceResolver {
@@ -180,6 +184,7 @@ export function parseResolveRequest(
 				);
 
 	const owner = parseOwner(source.owner, ref.productId);
+	const imports = parseImports(source.imports, ref.productId);
 
 	return deepFreeze({
 		ref,
@@ -187,6 +192,7 @@ export function parseResolveRequest(
 		...(observed !== undefined ? { observed } : undefined),
 		credentialRef,
 		...(owner !== undefined ? { owner } : undefined),
+		...(imports !== undefined ? { imports } : undefined),
 	});
 }
 
@@ -233,6 +239,13 @@ export function parseResolveOutcome(
 		"RESOLVER_OUTPUT_UNPARSEABLE",
 	);
 	const diagnostics = parseDiagnostics(source.diagnostics);
+	const { unproven } = source;
+	if (unproven !== undefined && unproven !== true) {
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"unproven: expected true or no value",
+		);
+	}
 
 	return deepFreeze({
 		contract: RESOLVER_CONTRACT,
@@ -240,6 +253,7 @@ export function parseResolveOutcome(
 		physicalId,
 		outputs,
 		diagnostics,
+		...(unproven === undefined ? undefined : { unproven }),
 	});
 }
 
@@ -478,6 +492,22 @@ function parseOwner(
 		);
 	}
 	return owner.value;
+}
+
+function parseImports(
+	value: JsonValue | undefined,
+	productId: string,
+): ParsedImportedNames | undefined {
+	if (value === undefined) return undefined;
+	const imports = checkImportedNames(value);
+	if (!imports.ok) {
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			"imports: expected a list of resource names without whitespace",
+			productId,
+		);
+	}
+	return imports.value;
 }
 
 function credentialValueLayout(value: string): string | undefined {
