@@ -355,11 +355,21 @@ export async function createControlApiServer(
 		context,
 		close: () => {
 			return new Promise((resolve, reject) => {
-				server.close((err) => (err ? reject(err) : resolve()));
+				const drain = setTimeout(
+					() => server.closeAllConnections(),
+					CLOSE_GRACE_MS,
+				);
+				server.close((err) => {
+					clearTimeout(drain);
+					if (err) reject(err);
+					else resolve();
+				});
 			});
 		},
 	};
 }
+
+const CLOSE_GRACE_MS = 2_000;
 
 async function dispatch(
 	method: string,
