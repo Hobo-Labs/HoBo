@@ -262,7 +262,7 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations and workspaces. It listens on `127.0.0.1:8792` unless
+manage their organizations, members and workspaces. It listens on `127.0.0.1:8792` unless
 you pass `--host` and `--port`. Put a TLS proxy that keeps the `Host` header in
 front of it. It serves none of the routes of `hobo serve control`.
 
@@ -1977,7 +1977,7 @@ hobo ci deploy --cwd apps/relay --ref main \
 | `--target preview\|production` | default `preview`; production is never implied |
 | `--team <team_id>` | the Vercel team, else `VERCEL_TEAM_ID`; a canonical `team_…` id, or the token's own scope when neither is set |
 | `--set NAME=value` | a non-secret setting to apply for the target's environment first (repeatable): a `config()` `env.*` field, or an input a chosen binding asks for |
-| `--provision` | attach the Marketplace bindings the Camp chooses first, idempotently, with the Vercel CLI (`src/ci-relay-provision.ts`); a failure is reported, not fatal |
+| `--provision` | attach the Marketplace bindings the Camp chooses first, idempotently, with the Vercel CLI (`src/ci-relay-provision.ts`); a resource of the same name that is not connected to the project is left alone; a failure is reported, not fatal |
 | `--wait` | drive the deployment to READY and verify it, with a 20-minute budget: preview by its Vercel deployment record, production at `HOBO_CI_RELAY_URL`; ERROR, CANCELED or timeout is `HOBO_CI_DEPLOY_NOT_READY` |
 | `--dry-run` | print the plan and send nothing |
 
@@ -2057,7 +2057,7 @@ change.**
 
 ```text
 Dry run: nothing was sent to Vercel, and no deploy token was read.
-Deploy hobo-ci-relay (kv cache, secret config, queue hobo-ci, queue hobo-ci-intake, queue hobo-ci-lease-steps, schedule hobo-ci-repair, api relay)
+Deploy hobo-ci-relay (kv cache, secret config, queue hobo-ci, queue hobo-ci-intake, queue hobo-ci-lease-steps, queue hobo-ci-plan-usage, schedule hobo-ci-repair, api relay)
   placed by Yard hobo-ci-relay (provider vercel, iad1), Camp hobo-ci-relay/production
   to Vercel project hobo-ci, scope team_hobo, target preview
   from github example/hobo@main (0123456789abcdef0123456789abcdef01234567)

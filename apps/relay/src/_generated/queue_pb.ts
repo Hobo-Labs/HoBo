@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file queue.proto.
  */
 export const file_queue: GenFile = /*@__PURE__*/
-  fileDesc("CgtxdWV1ZS5wcm90bxIOaG9iby5jaS52ZXJjZWwiMQoRSG9zdGVkUXVldWVSZXBhaXISDgoGc291cmNlGAEgASgJEgwKBG5hbWUYAiABKAkingEKE0hvc3RlZFF1ZXVlRGVsaXZlcnkSDAoEa2luZBgBIAEoCRITCgtkZWxpdmVyeV9pZBgCIAEoCRINCgVldmVudBgDIAEoCRIXCg9pbnN0YWxsYXRpb25faWQYBCABKAESFQoNcmVwb3NpdG9yeV9pZBgFIAEoARIQCghyYXdfYm9keRgGIAEoDBITCgtyZWNlaXZlZF9hdBgHIAEoCSJ7Cg9Ib3N0ZWRMZWFzZVN0ZXASDAoEa2luZBgBIAEoCRIQCghsZWFzZV9pZBgCIAEoCRIMCgRzdGVwGAMgASgJEgkKAW4YBCABKA0SLwoDam9iGAUgASgLMiIuaG9iby5jaS52ZXJjZWwuSG9zdGVkTGVhc2VTdGVwSm9iIiMKE0hvc3RlZFN0cmFuZGVkU3dlZXASDAoEa2luZBgBIAEoCSKkAQoSSG9zdGVkTGVhc2VTdGVwSm9iEgoKAmlkGAEgASgBEg4KBnJ1bl9pZBgCIAEoARITCgtydW5fYXR0ZW1wdBgDIAEoDRIVCg1yZXBvc2l0b3J5X2lkGAQgASgBEhcKD2luc3RhbGxhdGlvbl9pZBgFIAEoARISCgpyZXBvc2l0b3J5GAYgASgJEhkKEWlzb2xhdGVkX3JlcXVpcmVkGAcgASgIYgZwcm90bzM");
+  fileDesc("CgtxdWV1ZS5wcm90bxIOaG9iby5jaS52ZXJjZWwiMQoRSG9zdGVkUXVldWVSZXBhaXISDgoGc291cmNlGAEgASgJEgwKBG5hbWUYAiABKAkingEKE0hvc3RlZFF1ZXVlRGVsaXZlcnkSDAoEa2luZBgBIAEoCRITCgtkZWxpdmVyeV9pZBgCIAEoCRINCgVldmVudBgDIAEoCRIXCg9pbnN0YWxsYXRpb25faWQYBCABKAESFQoNcmVwb3NpdG9yeV9pZBgFIAEoARIQCghyYXdfYm9keRgGIAEoDBITCgtyZWNlaXZlZF9hdBgHIAEoCSJ7Cg9Ib3N0ZWRMZWFzZVN0ZXASDAoEa2luZBgBIAEoCRIQCghsZWFzZV9pZBgCIAEoCRIMCgRzdGVwGAMgASgJEgkKAW4YBCABKA0SLwoDam9iGAUgASgLMiIuaG9iby5jaS52ZXJjZWwuSG9zdGVkTGVhc2VTdGVwSm9iIroBCg9Ib3N0ZWRQbGFuVXNhZ2USDAoEa2luZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSFQoNYWRtaXNzaW9uX2tleRgDIAEoCRILCgNydW4YBCABKAkSEAoIcmVzb3VyY2UYBSABKAkSFAoMY29tcGxldGVkX2F0GAYgASgJEhcKD2NvbXB1dGVfc2Vjb25kcxgHIAEoARIRCgllZ3Jlc3NfZ2IYCCABKAESDgoGcmVzZW5kGAkgASgNIiMKE0hvc3RlZFN0cmFuZGVkU3dlZXASDAoEa2luZBgBIAEoCSKkAQoSSG9zdGVkTGVhc2VTdGVwSm9iEgoKAmlkGAEgASgBEg4KBnJ1bl9pZBgCIAEoARITCgtydW5fYXR0ZW1wdBgDIAEoDRIVCg1yZXBvc2l0b3J5X2lkGAQgASgBEhcKD2luc3RhbGxhdGlvbl9pZBgFIAEoARISCgpyZXBvc2l0b3J5GAYgASgJEhkKEWlzb2xhdGVkX3JlcXVpcmVkGAcgASgIYgZwcm90bzM");
 
 /**
  * The private queue invokes independent scheduled or continuation repair.
@@ -127,6 +127,63 @@ export const HostedLeaseStepSchema: GenMessage<HostedLeaseStep> = /*@__PURE__*/
   messageDesc(file_queue, 2);
 
 /**
+ * @generated from message hobo.ci.vercel.HostedPlanUsage
+ */
+export type HostedPlanUsage = Message<"hobo.ci.vercel.HostedPlanUsage"> & {
+  /**
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string tenant_id = 2;
+   */
+  tenantId: string;
+
+  /**
+   * @generated from field: string admission_key = 3;
+   */
+  admissionKey: string;
+
+  /**
+   * @generated from field: string run = 4;
+   */
+  run: string;
+
+  /**
+   * @generated from field: string resource = 5;
+   */
+  resource: string;
+
+  /**
+   * @generated from field: string completed_at = 6;
+   */
+  completedAt: string;
+
+  /**
+   * @generated from field: double compute_seconds = 7;
+   */
+  computeSeconds: number;
+
+  /**
+   * @generated from field: double egress_gb = 8;
+   */
+  egressGb: number;
+
+  /**
+   * @generated from field: uint32 resend = 9;
+   */
+  resend: number;
+};
+
+/**
+ * Describes the message hobo.ci.vercel.HostedPlanUsage.
+ * Use `create(HostedPlanUsageSchema)` to create a new message.
+ */
+export const HostedPlanUsageSchema: GenMessage<HostedPlanUsage> = /*@__PURE__*/
+  messageDesc(file_queue, 3);
+
+/**
  * @generated from message hobo.ci.vercel.HostedStrandedSweep
  */
 export type HostedStrandedSweep = Message<"hobo.ci.vercel.HostedStrandedSweep"> & {
@@ -141,7 +198,7 @@ export type HostedStrandedSweep = Message<"hobo.ci.vercel.HostedStrandedSweep"> 
  * Use `create(HostedStrandedSweepSchema)` to create a new message.
  */
 export const HostedStrandedSweepSchema: GenMessage<HostedStrandedSweep> = /*@__PURE__*/
-  messageDesc(file_queue, 3);
+  messageDesc(file_queue, 4);
 
 /**
  * The job a lease serves: enough for a step to rebuild a lease the cache lost.
@@ -190,5 +247,5 @@ export type HostedLeaseStepJob = Message<"hobo.ci.vercel.HostedLeaseStepJob"> & 
  * Use `create(HostedLeaseStepJobSchema)` to create a new message.
  */
 export const HostedLeaseStepJobSchema: GenMessage<HostedLeaseStepJob> = /*@__PURE__*/
-  messageDesc(file_queue, 4);
+  messageDesc(file_queue, 5);
 
