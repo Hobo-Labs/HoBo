@@ -1,5 +1,6 @@
 import {
 	CLOUD_EVENTS,
+	changedSinceLastDeployed,
 	computeDrift,
 	type DeploymentChangeSet,
 	type DeploymentViewRow,
@@ -113,8 +114,6 @@ async function readRecorded(
 		project,
 	);
 	if (view === undefined) return undefined;
-	const isPlan = ({ type }: EventEnvelope) =>
-		type === CLOUD_EVENTS.DeploymentPlanned;
 	const resources = recordedResources(events);
 	return {
 		view,
@@ -123,9 +122,17 @@ async function readRecorded(
 			project,
 		),
 		events,
-		sincePlan: events.slice(events.map(isPlan).lastIndexOf(true) + 1),
+		sincePlan: events.slice(
+			events
+				.map(
+					({ type }) =>
+						type === CLOUD_EVENTS.DeploymentPlanned ||
+						type === CLOUD_EVENTS.DeploymentReopened,
+				)
+				.lastIndexOf(true) + 1,
+		),
 		plans: events
-			.filter(isPlan)
+			.filter(({ type }) => type === CLOUD_EVENTS.DeploymentPlanned)
 			.flatMap(
 				(event) =>
 					deploymentViewProjection.get(
@@ -155,21 +162,6 @@ function headline(view: DeploymentViewRow): string {
 		: STATUS[view.status];
 }
 
-function unfinished({ view, changes, sincePlan }: Recorded): boolean {
-	return (
-		UNFINISHED.has(view.status) ||
-		Object.values(view.resources).some(inFlight) ||
-		(view.status === "planned" &&
-			changes.some(
-				({ action }) => action === "create" || action === "update",
-			) &&
-			!sincePlan.some(({ type }) => type === CLOUD_EVENTS.ResourceFailed))
-	);
-}
-
-const stale = (recorded: Recorded, now: number) =>
-	unfinished(recorded) && quiet(recorded.recordedAt, now);
-
 function factsAbout(events: readonly EventEnvelope[], resource: string) {
 	return events.flatMap(({ type, ts, data }) =>
 		isJsonObject(data) &&
@@ -180,10 +172,43 @@ function factsAbout(events: readonly EventEnvelope[], resource: string) {
 	);
 }
 
-function placements(
-	name: string,
-	{ view, sincePlan, plans, resources }: Recorded,
-): Stage["rows"] {
+function openChanges({ changes, view }: Recorded) {
+	return changes.filter(
+		({ action, resourceId }) =>
+			action === "create" ||
+			action === "update" ||
+			(action === "retain" &&
+				view.plan?.resources.some(({ name }) => name === resourceId)),
+	);
+}
+
+function unfinished(recorded: Recorded): boolean {
+	const { view, events, sincePlan } = recorded;
+	return (
+		UNFINISHED.has(view.status) ||
+		Object.values(view.resources).some(inFlight) ||
+		(view.status === "planned" &&
+			(openChanges(recorded).length > 0 || changedSinceLastDeployed(events)) &&
+			!named(view, "failed").some((resource) =>
+				factsAbout(sincePlan, resource).some(
+					({ type }) => type === CLOUD_EVENTS.ResourceFailed,
+				),
+			))
+	);
+}
+
+const stale = (recorded: Recorded, now: number) =>
+	unfinished(recorded) && quiet(recorded.recordedAt, now);
+
+const specOf = (name: string, { plans, resources }: Recorded) =>
+	plans.find(
+		(plan) =>
+			plan.name === name &&
+			desiredSpecHash(plan) === resources.get(name)?.specHash,
+	);
+
+function placements(name: string, evidence: Recorded): Stage["rows"] {
+	const { view, sincePlan, resources } = evidence;
 	const row = (provider: string, spec: ResourcePlan | undefined) =>
 		[
 			provider,
@@ -195,26 +220,20 @@ function placements(
 		recorded?.state === "Provisioned" ||
 		recorded?.state === "Destroying" ||
 		recorded?.hasProvisionedBaseline === true;
-	const placed = held
-		? plans.find(
-				(plan) =>
-					plan.name === name && desiredSpecHash(plan) === recorded.specHash,
-			)
-		: undefined;
+	const placed = held ? specOf(name, evidence) : undefined;
+	const provider = placed?.provider ?? recorded?.providerId;
 	const planned =
 		recorded?.state === "Destroyed" && factsAbout(sincePlan, name).length > 0
 			? undefined
 			: view.plan?.resources.find((plan) => plan.name === name);
 	const rows: Stage["rows"][number][] = [];
-	if (held)
-		rows.push(
-			row(placed?.provider ?? recorded.providerId ?? "Not recorded", placed),
-		);
+	if (held) rows.push(row(provider ?? "Not recorded", placed));
 	if (
 		planned !== undefined &&
-		(placed === undefined ||
-			planned.provider !== placed.provider ||
-			planned.region !== placed.region)
+		(!held ||
+			planned.provider !== provider ||
+			(placed !== undefined &&
+				(planned.region !== placed.region || planned.port !== placed.port)))
 	)
 		rows.push(row(`${planned.provider} (planned)`, planned));
 	return rows;
@@ -223,13 +242,17 @@ function placements(
 function dependencies(
 	{ id, label }: TopologyNode,
 	{ edges }: TopologyViewRow,
-	{ plan }: DeploymentViewRow,
+	recorded: Recorded,
 ): readonly string[] {
-	return plan === undefined
-		? edges
-				.filter(({ from, kind }) => kind === "binding" && from === id)
-				.map(({ to }) => to.slice("resource:".length))
-		: (plan.resources.find(({ name }) => name === label)?.deps ?? []);
+	const spec =
+		recorded.view.plan?.resources.find(({ name }) => name === label) ??
+		specOf(label, recorded);
+	return (
+		spec?.deps ??
+		edges
+			.filter(({ from, kind }) => kind === "binding" && from === id)
+			.map(({ to }) => to.slice("resource:".length))
+	);
 }
 
 function resourceState(
@@ -254,7 +277,7 @@ function resourceStage(
 ): Stage {
 	return {
 		name: node.label,
-		upstream: dependencies(node, topology, recorded.view).map((name) => ({
+		upstream: dependencies(node, topology, recorded).map((name) => ({
 			kind: "Uses",
 			name,
 			stage: true,
@@ -320,11 +343,19 @@ function attention({ view, events }: Recorded): readonly Markup[] {
 	return notes;
 }
 
-const pendingUpdates = ({ changes, resources }: Recorded) =>
-	changes.filter(
-		({ action, resourceId }) =>
-			action === "update" && resources.get(resourceId)?.state === "Provisioned",
+const pending = (recorded: Recorded) =>
+	openChanges(recorded).filter(
+		({ resourceId }) =>
+			recorded.resources.get(resourceId)?.state === "Provisioned",
 	);
+
+function planHeadline({ status }: DriftReport, recorded: Recorded): string {
+	const open = pending(recorded);
+	if (status !== "in-sync" || open.length === 0) return DRIFT[status];
+	return open.some(({ action }) => action === "update")
+		? "Changes pending"
+		: DRIFT.unknown;
+}
 
 function planCheck({ status, findings }: DriftReport, recorded: Recorded) {
 	const text = {
@@ -336,16 +367,17 @@ function planCheck({ status, findings }: DriftReport, recorded: Recorded) {
 	}[status];
 	const rows = [
 		...findings.map(({ detail }) => detail),
-		...pendingUpdates(recorded).map(
-			({ resourceId }) =>
-				`${resourceId} is provisioned, but the newest plan changes it and that change is not recorded as applied`,
+		...pending(recorded).map(({ action, resourceId }) =>
+			action === "update"
+				? `${resourceId} is provisioned, but the newest plan changes it and that change is not recorded as applied`
+				: `${resourceId} is provisioned, but its specification is not recorded, so it cannot be compared with the plan`,
 		),
 	].map((detail) => markup`<li>${detail}</li>`);
 	return markup`<section aria-labelledby="plan"><h2 id="plan">Plan check</h2><p>${text}</p>${rows.length > 0 ? markup`<ul class="list">${rows}</ul>` : undefined}</section>`;
 }
 
 function deploymentBody(recorded: Recorded, now: number): Markup {
-	const { view, recordedAt, changes } = recorded;
+	const { view, recordedAt } = recorded;
 	const drift = computeDrift(view);
 	const observedAtMs = Date.parse(recordedAt);
 	const provisioned = Object.values(view.resources).filter(
@@ -369,10 +401,7 @@ function deploymentBody(recorded: Recorded, now: number): Markup {
 			{ id: "drift", title: "Plan check", kind: "status", source: "drift" },
 			{
 				observedAtMs,
-				headline:
-					drift.status === "in-sync" && pendingUpdates(recorded).length > 0
-						? "Changes pending"
-						: DRIFT[drift.status],
+				headline: planHeadline(drift, recorded),
 			},
 		),
 	];
@@ -384,7 +413,7 @@ function deploymentBody(recorded: Recorded, now: number): Markup {
 	}<p>Last change recorded ${stamp(recordedAt)}. This page shows what HoBo recorded during deployment. It does not measure whether the application is healthy now.</p>${
 		view.status === "planned" &&
 		drift.status === "in-sync" &&
-		changes.every(({ action }) => action === "no-op")
+		!unfinished(recorded)
 			? markup`<p>Every resource in the newest plan is already provisioned. HoBo records no completion when a plan changes nothing.</p>`
 			: undefined
 	}<section aria-labelledby="overview"><h2 id="overview">Overview</h2><div class="widgets">${widgets}</div></section>${

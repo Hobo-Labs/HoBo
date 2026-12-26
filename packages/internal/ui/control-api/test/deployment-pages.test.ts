@@ -7,6 +7,7 @@ import {
 	computeDrift,
 	type DeploymentPlan,
 	deploymentDeployed,
+	deploymentImported,
 	deploymentPlanned,
 	deploymentPlanRejected,
 	deploymentRequested,
@@ -17,6 +18,7 @@ import {
 	resourceFailed,
 	resourceProvisioned,
 	resourceProvisioning,
+	resourceReconciled,
 	topologyViewProjection,
 } from "@hobo/control-plane";
 import { openOrganizations } from "@hobo/control-plane/organizations";
@@ -185,10 +187,15 @@ async function assign(member: ConsoleSession, ...projects: string[]) {
 	return id;
 }
 
-async function projected(project: string) {
+async function recorded(project: string) {
 	const events = [];
 	for await (const event of store.read(deploymentStreamId(project)))
 		events.push(event);
+	return events;
+}
+
+async function projected(project: string) {
+	const events = await recorded(project);
 	const view = deploymentViewProjection.get(
 		deploymentViewProjection.fold(events),
 		project,
@@ -422,6 +429,116 @@ it("follows the newest plan after a failure, a removal or a dropped resource", a
 	expect(dropped).toContain("postgres-yard eu-west-1 data.sql Provisioned");
 	expect(dropped).not.toContain("web");
 	expect(dropped).not.toContain("Missing");
+});
+
+it("does not call unverified or interrupted work finished", async () => {
+	await record("adopted", [
+		deploymentImported({
+			deploymentId: "adopted",
+			bindleHash: "sha256:b1",
+			resources: ["db"],
+		}),
+		planned("adopted", only("db")),
+	]);
+	await record("crashed", deployedShop("crashed").slice(0, -1));
+	await record("resolved", [
+		requested("resolved"),
+		planned("resolved"),
+		provisioning("resolved", "db"),
+		resourceFailed({
+			deploymentId: "resolved",
+			resourceId: "db",
+			reason: "timed out",
+			classification: "fatal",
+			crossedNoGoThreshold: false,
+			requiresReconciliation: true,
+			reconciliationOperation: "apply",
+		}),
+	]);
+	const uncertain = (await recorded("resolved")).at(-1);
+	await record(
+		"resolved",
+		[
+			resourceReconciled({
+				deploymentId: "resolved",
+				resourceId: "db",
+				failureEventId: uncertain?.id ?? "",
+				operation: "apply",
+				outcome: "applied",
+				evidenceRef: "evidence:1",
+				financialEvidenceRef: "evidence:2",
+				financialDisposition: "none",
+				claimDigest: "sha256:claim",
+				specHash: hashOf("db", PLAN),
+			}),
+		],
+		{ expectedSeq: 4 },
+	);
+	await assign(ADA, "adopted", "crashed", "resolved");
+	now += 31 * MINUTE;
+	const ada = await world.signIn("ada");
+	const read = async (path: string) =>
+		words(await (await ada.get(path)).text());
+	expect((await read(LIST)).match(/· Stale/gu)).toHaveLength(3);
+	const adopted = await read(`${LIST}/adopted`);
+	expect(adopted).toContain("Plan check Not known");
+	expect(adopted).toContain("db is provisioned, but its specification is not");
+	expect(await read(`${LIST}/crashed`)).not.toContain("changes nothing");
+});
+
+it("keeps ports, kept resources and reopened plans accurate", async () => {
+	const ported: DeploymentPlan = {
+		...PLAN,
+		resources: PLAN.resources.map((resource) => ({
+			...resource,
+			port: resource.name === "db" ? "data.kv" : resource.port,
+		})),
+	};
+	await record("ported", [
+		...deployedShop("ported"),
+		planned("ported", ported),
+	]);
+	await record("kept", [...deployedShop("kept"), planned("kept", only("db"))]);
+	await record("reopened", [
+		...deployedShop("reopened"),
+		destroyed("reopened", "web"),
+		destroyed("reopened", "db"),
+		{
+			type: CLOUD_EVENTS.DeploymentReopened,
+			data: { deploymentId: "reopened" },
+		},
+	]);
+	await record("legacy", [
+		requested("legacy"),
+		planned("legacy"),
+		resourceProvisioning({
+			deploymentId: "legacy",
+			resourceId: "db",
+			execId: "db",
+			programHash: "sha256:program",
+			providerId: "postgres-yard",
+		}),
+		resourceProvisioned({
+			deploymentId: "legacy",
+			resourceId: "db",
+			outputs: {},
+			execId: "db",
+		}),
+	]);
+	await assign(ADA, "ported", "kept", "reopened", "legacy");
+	const ada = await world.signIn("ada");
+	const read = async (project: string) =>
+		words(await (await ada.get(`${LIST}/${project}`)).text());
+	expect(await read("ported")).toContain(
+		"postgres-yard eu-west-1 data.sql postgres-yard (planned) eu-west-1 data.kv",
+	);
+	expect(await read("kept")).toContain("web Uses: db");
+	expect(await read("reopened")).toContain(
+		"postgres-yard (planned) eu-west-1 data.sql Destroyed",
+	);
+	expect(await read("legacy")).toContain(
+		"postgres-yard Not recorded Not recorded Provisioned",
+	);
 });
 
 it("explains an uncertain result and a rejected plan", async () => {
