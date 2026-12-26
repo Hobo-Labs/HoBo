@@ -13,12 +13,12 @@ import {
 	VERCEL_STATIC_DEPLOY_PRODUCT_ID,
 	vercelResolverRegistry,
 } from "@hobo/cloud-vercel";
-import type {
-	HttpTransport,
-	JsonObject,
-	ResolveRequest,
-	ResourceMutationJournal,
-	ResourceResolver,
+import {
+	type HttpTransport,
+	type JsonObject,
+	parseResolveRequest,
+	type ResourceMutationJournal,
+	type ResourceResolver,
 } from "@hobo-labs/core";
 import { z } from "zod";
 import type { MachineRelease } from "./cd-machine.js";
@@ -91,6 +91,7 @@ export async function publishHosted(
 		throw new Error("Hosted application delivery requires a candidate Camp.");
 	signal.throwIfAborted();
 	const credentialRef = `hobo-secret://${target.type}/application`;
+	const owner = sha256Digest(Buffer.from(release.owner));
 	const credentials = async (ref: string) => {
 		if (ref !== credentialRef) throw new Error("Unbound credential.");
 		return host.credentials.resolve(
@@ -118,11 +119,13 @@ export async function publishHosted(
 	) {
 		if (!resolver?.read)
 			throw new Error("Provider cannot verify this application.");
-		const request: ResolveRequest = {
+		const request = parseResolveRequest({
 			credentialRef,
 			ref: { productId: resolver.productId, slot, logicalId: name },
 			desired,
-		};
+			owner,
+			...(target.type === "vercel" && { imports: [target.projectId] }),
+		});
 		if (write && target.type === "cloudflare") {
 			const prior = await resolver.read(request, transport);
 			if (prior && prior.outputs.artifactDigest !== expected)
@@ -191,7 +194,7 @@ export async function publishHosted(
 				timeoutSeconds: target.timeoutSeconds,
 				reservedConcurrency: target.reservedConcurrency,
 				architecture: target.architecture,
-				ownershipRef: sha256Digest(Buffer.from(release.owner)),
+				ownershipRef: owner,
 				artifactDigest: pinned[3],
 			},
 			pinned[3],

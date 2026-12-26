@@ -128,6 +128,10 @@ to look up a registered product with `get(productId)`. Both callbacks receive
 a credential reference. Use the owner store session for the token or fields.
 Discovery builds no resources and reads no credentials.
 
+A native resolver receives the release owner as `request.owner` on every read
+and reconcile. Mark what the resolver creates with it, and refuse an existing
+resource that does not carry it.
+
 For an additional native product, share a catalog across the Station's Yards.
 Pass `createPrebuiltCatalog([{ providerId, products, registry }])` as the
 trusted module's `native.catalog`. Each product ID must be unique. The factory

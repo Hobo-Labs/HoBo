@@ -35,7 +35,13 @@ import {
 	nativeYardDeliveries,
 } from "../src/cd-yard.js";
 import type { YardDelivery, YardRelease } from "../src/cd-yard-contract.js";
-import { isJsonObject, isJsonString, parseJsonObject } from "../src/json.js";
+import {
+	isJsonObject,
+	isJsonString,
+	type JsonValue,
+	parseJsonObject,
+} from "../src/json.js";
+import { uploadedWorkerTags } from "./support/worker-upload.js";
 
 const artifactDigest = `sha256:${"a".repeat(64)}`;
 const build = `sha256:${"b".repeat(64)}`;
@@ -621,6 +627,7 @@ describe("native resolver capability discovery", () => {
 								await resolveCredential(request.credentialRef);
 								await transport({
 									method: "PUT",
+									authority: "create",
 									url: "https://example.test/",
 									headers: {},
 									timeoutMs: 1,
@@ -682,6 +689,7 @@ describe("native destination approval", () => {
 								await transport({
 									...request,
 									method: "PUT",
+									authority: "create",
 									url: "https://edge.example/projects/two",
 								});
 								throw new Error("Unexpected write.");
@@ -837,6 +845,7 @@ it("pins Worker readback to the selected account and serves the retained module 
 	const bytes = Buffer.from(source);
 	const digest = sha256Digest(bytes);
 	let stored: string | undefined;
+	let tags: JsonValue = [];
 	let writes = 0;
 	const input = release(delivery, async (call) => {
 		const path = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${name}`;
@@ -848,6 +857,7 @@ it("pins Worker readback to the selected account and serves the retained module 
 						result: {
 							compatibility_date: prebuilt.compatibilityDate,
 							bindings: [],
+							tags,
 						},
 					});
 		if (call.url === `${path}/subdomain`)
@@ -856,6 +866,7 @@ it("pins Worker readback to the selected account and serves the retained module 
 		if (call.method === "PUT") {
 			expect(call.body).toContain(source);
 			writes++;
+			tags = uploadedWorkerTags(call.body ?? "");
 			stored = source;
 			return response({ success: true, result: { id: name } });
 		}
@@ -885,9 +896,10 @@ it("pins Worker readback to the selected account and serves the retained module 
 	const projectionDigest = await delivery.projectionDigest?.(candidate);
 	expect(projectionDigest).toMatch(/^sha256:/u);
 	const operation = delivery.prepare({ ...candidate, projectionDigest });
-	expect(await operation.apply()).toBe(name);
+	const physicalId = await operation.apply();
+	expect(physicalId.split("/").at(-1)).toBe(name);
 	expect(await operation.observe()).toEqual({
-		physicalId: name,
+		physicalId,
 		artifactDigest: digest,
 		ready: true,
 	});

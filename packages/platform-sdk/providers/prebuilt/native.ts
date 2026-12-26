@@ -334,12 +334,14 @@ export function nativeYardDeliveries(
 					credentialRef: options.credentialRef,
 					ref: { logicalId: candidate.name, productId, slot },
 					desired: candidate,
+					owner,
 				});
 			}
 			return parseResolveRequest({
 				credentialRef: options.credentialRef,
 				ref: { logicalId, productId, slot },
 				desired,
+				owner,
 			});
 		};
 		deliveries.push({

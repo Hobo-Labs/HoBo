@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
 	GCP_CLOUD_SQL_POSTGRES_PRODUCT_ID,
 	gcpResolverRegistry,
@@ -305,6 +305,7 @@ export function cloudSqlPostgres(
 				engineVersion: "POSTGRES_15",
 			},
 			credentialRef: "owner://GOOGLE_OAUTH_ACCESS_TOKEN",
+			owner: `sha256:${createHash("sha256").update(name).digest("hex")}`,
 		});
 	const instancePath = (name: string) =>
 		`/instances/${encodeURIComponent(name)}`;
