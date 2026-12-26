@@ -453,4 +453,14 @@ describe("the committed gauntlet", () => {
 					`${entry.id} passes today but is pending`,
 				);
 	});
+
+	it("shows on the committed page what the scenarios give when they pass", () => {
+		const passed = new Map<string, CaseResult>(
+			scenarios.filter((s) => !s.pending).map((s) => [s.id, "passed"]),
+		);
+		assert.equal(
+			readFileSync(join(ROOT, SCORECARD_FILE), "utf8"),
+			renderScorecard(cases, caseRows(cases, scenarios, passed)),
+		);
+	});
 });
