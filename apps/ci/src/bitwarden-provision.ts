@@ -17,40 +17,6 @@ import {
 } from "./bitwarden-crypto.js";
 import { type HttpsOrigin, SettingParseError } from "./parsed-values.js";
 
-/**
- * Provision Bitwarden Secrets Manager for a run that has no access token.
- *
- * Bitwarden encrypts everything with keys only the owner's devices hold, so
- * no API can mint a Secrets Manager token without the owner. This flow keeps
- * them to as little as Bitwarden allows:
- *
- * 1. The run signs in with the owner's **personal API key**
- *    (`BW_CLIENTID`/`BW_CLIENTSECRET`, the names `bw login --apikey` reads),
- *    adopted into the run's vault. That sign-in alone decrypts nothing, but it
- *    makes this run's device one Bitwarden knows, which a "log in with
- *    device" request requires.
- * 2. It picks the organization (the only one with Secrets Manager, or
- *    `BWS_ORGANIZATION_ID`) before asking the owner anything.
- * 3. It sends a sign-in request and prints one `HOBO_OWNER_BITWARDEN_APPROVE`
- *    line with the fingerprint phrase. The owner approves it in any Bitwarden
- *    app they are signed in to; that app hands over the account key,
- *    encrypted to this run's one-time RSA key.
- * 4. With it, where the organization has Secrets Manager, the run finds or
- *    creates the project `hobo` and the machine
- *    account `hobo`, grants the machine account read and write on the
- *    project, and creates an access token that expires in a day. Names and
- *    keys are encrypted here, exactly as Bitwarden's own clients do it.
- *
- *    Without Secrets Manager (Vaultwarden has none; `BITWARDEN_SERVER_URL`
- *    points the run at it), it finds or creates the collection `hobo` and
- *    hands back the organization key, with which the vault store keeps
- *    secrets as encrypted secure notes there.
- *
- * The token (or organization key) goes to the caller (the run's vault); the account and
- * organization keys are zeroed before this returns. Nothing is written to
- * disk except non-secret ids, which the caller keeps in the locator.
- */
-
 // public-contract: the prefix of the line asking the owner to approve a Bitwarden sign-in request.
 export const OWNER_BITWARDEN_APPROVE_LINE_PREFIX =
 	"HOBO_OWNER_BITWARDEN_APPROVE";
@@ -60,7 +26,8 @@ export const BITWARDEN_API_KEY_ENV = [
 	"BW_CLIENTSECRET",
 ] as const;
 // public-contract: the name of the project and machine account HoBo provisions in Bitwarden.
-export const BITWARDEN_PROVISIONED_NAME = "hobo";
+export const BITWARDEN_PROVISIONED_NAME = "hobo (managed-by=hobo)";
+const UNPROVEN_NAME = "hobo";
 
 export type BitwardenServer = "us" | "eu";
 
@@ -211,6 +178,7 @@ export interface BitwardenProvisionOptions {
 	readonly deviceId: BitwardenDeviceId;
 	readonly organizationId?: BitwardenId;
 	readonly projectId?: BitwardenId;
+	readonly collectionId?: BitwardenId;
 	readonly fetch: typeof fetch;
 	readonly emit: (line: string) => void;
 	readonly privateOwner?: boolean;
@@ -242,11 +210,6 @@ export type BitwardenProvisionResult =
 			readonly projectId: BitwardenId;
 	  }
 	| {
-			/**
-			 * No Secrets Manager (Vaultwarden, or an organization without it):
-			 * secrets are secure notes in the organization's collection `hobo`,
-			 * read and written with the organization key the run holds.
-			 */
 			readonly kind: "vault";
 			/** The organization key, base64: for the run's vault only. */
 			readonly organizationKey: string;
@@ -694,7 +657,30 @@ export async function provisionBitwardenAccessToken(
 			}
 		};
 
-		// 5a. No Secrets Manager: the collection `hobo`, found or created.
+		const provisioned = (
+			kind: "collection" | "project" | "machine account",
+			found: z.infer<typeof named>["data"],
+			byId?: string,
+		) => {
+			const marked = found.find(
+				(entry) => nameOf(entry.name) === BITWARDEN_PROVISIONED_NAME,
+			);
+			if (
+				marked === undefined &&
+				found.some((entry) => nameOf(entry.name) === UNPROVEN_NAME)
+			)
+				throw new ProvisionRefusal(
+					`HOBO_${fam}_BITWARDEN_OWNERSHIP_UNPROVEN`,
+					`Your Bitwarden organization has a ${kind} named "${UNPROVEN_NAME}" that nothing shows HoBo made, so HoBo left it unchanged.`,
+					[
+						`To hand it to HoBo, rename it to "${BITWARDEN_PROVISIONED_NAME}".`,
+						`To keep it as yours, give it any other name: HoBo then creates its own.`,
+						...(byId === undefined ? [] : [byId]),
+					],
+				);
+			return marked;
+		};
+
 		if (storage === "vault") {
 			const sync = await call(
 				"listing collections",
@@ -702,13 +688,15 @@ export async function provisionBitwardenAccessToken(
 				`${server.api}/sync?excludeDomains=true`,
 				{ headers: authed },
 			);
-			const found = sync.collections.find(
+			const collections = sync.collections.filter(
 				(collection) =>
-					collection.organizationId.toLowerCase() === organizationId &&
-					nameOf(collection.name) === BITWARDEN_PROVISIONED_NAME,
+					collection.organizationId.toLowerCase() === organizationId,
 			);
 			const collection =
-				found ??
+				collections.find(
+					(candidate) => candidate.id.toLowerCase() === options.collectionId,
+				) ??
+				provisioned("collection", collections) ??
 				(await call(
 					"creating the collection",
 					created,
@@ -744,7 +732,13 @@ export async function provisionBitwardenAccessToken(
 			};
 		}
 
-		// 5. The project: the given one, else `hobo`, found or created.
+		const accounts = await call(
+			"listing machine accounts",
+			named,
+			`${server.api}/organizations/${organizationId}/service-accounts`,
+			{ headers: authed },
+		);
+		const account = provisioned("machine account", accounts.data);
 		let projectId = options.projectId;
 		if (projectId === undefined) {
 			const projects = await call(
@@ -753,11 +747,12 @@ export async function provisionBitwardenAccessToken(
 				`${server.api}/organizations/${organizationId}/projects`,
 				{ headers: authed },
 			);
-			const found = projects.data.find(
-				(project) => nameOf(project.name) === BITWARDEN_PROVISIONED_NAME,
-			);
 			const project =
-				found ??
+				provisioned(
+					"project",
+					projects.data,
+					"To let HoBo use it as it is, pass its id as BWS_PROJECT_ID (a non-secret setting).",
+				) ??
 				(await call(
 					"creating the project",
 					created,
@@ -773,17 +768,8 @@ export async function provisionBitwardenAccessToken(
 			projectId = parseBitwardenId("BWS_PROJECT_ID", project.id);
 		}
 
-		// 6. The machine account `hobo`, found or created.
-		const accounts = await call(
-			"listing machine accounts",
-			named,
-			`${server.api}/organizations/${organizationId}/service-accounts`,
-			{ headers: authed },
-		);
 		const machine =
-			accounts.data.find(
-				(account) => nameOf(account.name) === BITWARDEN_PROVISIONED_NAME,
-			) ??
+			account ??
 			(await call(
 				"creating the machine account",
 				created,
