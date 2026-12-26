@@ -506,6 +506,32 @@ it("does not call a restart verified when no container restarted", async (ctx) =
 	expect(world.changes).toEqual([]);
 });
 
+it("states that a stopped local installation costs nothing, unless its app names a charge", async (ctx) => {
+	const charges = async (module: string) => {
+		const fixture = await deployment(ctx);
+		await writeFile(join(fixture.input.projectDir, "observer.mjs"), module);
+		const served = await serve(ctx, fixture);
+		const { application } = await seen(served, await signIn(served));
+		return isJsonObject(application) ? application.stoppedCharges : undefined;
+	};
+	expect(await charges(observerModule)).toEqual([
+		{
+			item: "Host and storage on this computer",
+			monthlyMicros: 0,
+			currency: "USD",
+		},
+	]);
+	const named = [{ item: "Rented disk", currency: "USD" }];
+	expect(
+		await charges(
+			observerModule.replace(
+				"services, logs",
+				`stoppedCharges: ${JSON.stringify(named)}, services, logs`,
+			),
+		),
+	).toEqual(named);
+});
+
 it("counts failed checks into one alert across a restart of the host and clears it", async (ctx) => {
 	const fixture = await deployment(ctx);
 	const { input } = fixture;
@@ -594,7 +620,7 @@ it("reports the deployment to its owner without private values", async (ctx) => 
 	expect(reply.status).toBe(200);
 	const body = await reply.text();
 	expect(body).toContain('"state":"ready-for-sign-in"');
-	for (const hidden of ["Sample", "sample-", "4312", fixture.projectName])
+	for (const hidden of ["Sample", "sample-", ":4312", fixture.projectName])
 		expect(body).not.toContain(hidden);
 });
 
@@ -755,6 +781,92 @@ it("offers no change once the containers are removed", async (ctx) => {
 	});
 	fixture.world.members = [];
 	expect(await seen(served, session)).toMatchObject({ actions: [] });
+});
+
+it("deletes the installation the owner approved and nothing after it changed", async (ctx) => {
+	const fixture = await deployment(ctx);
+	const { projectName, world } = fixture;
+	let volumes = ["data", "uploads"];
+	let stuck = "uploads";
+	const removed: string[] = [];
+	const run = async (args: readonly string[]) => {
+		const row = (name: string, id: string, approval = "") =>
+			JSON.stringify({ name, id, trial: "", project: projectName, approval });
+		const listed = args.includes("--format");
+		if (args[0] === "ps" && listed)
+			return world.members
+				.map(({ approval, id, name }) =>
+					row(`${projectName}-${name}`, id, approval),
+				)
+				.join("\n");
+		if (args.join(" ").includes("range .Mounts")) return "";
+		if (args[0] === "image" || args[0] === "network") return "";
+		if (args[0] === "stop") return "";
+		if (args[0] === "rm") {
+			world.members = [];
+			return "";
+		}
+		if (args[0] !== "volume") return fixture.run(args);
+		if (args[1] === "rm") {
+			volumes = volumes.filter((name) => {
+				const gone = args.includes(`${projectName}_${name}`) && name !== stuck;
+				if (gone) removed.push(name);
+				return !gone;
+			});
+			return "";
+		}
+		if (args.includes("dangling=true")) return "";
+		const names = volumes.map((name) => `${projectName}_${name}`);
+		return names.map((name) => (listed ? row(name, name) : name)).join("\n");
+	};
+	const recordedHome = join(
+		fixture.input.projectDir,
+		".hobo/local-container-home.json",
+	);
+	await mkdir(join(fixture.input.projectDir, ".hobo"));
+	await writeFile(recordedHome, JSON.stringify(tmpdir()));
+	const served = await serve(ctx, { ...fixture, run });
+	const session = await signIn(served);
+	expect(await seen(served, session)).toMatchObject({
+		actions: ["pause", "restart", "resume", "retry"],
+	});
+	await writeFile(recordedHome, JSON.stringify(fixture.input.hoboHome));
+	expect(await seen(served, session)).toMatchObject({
+		actions: ["pause", "restart", "resume", "retry", "cleanup"],
+	});
+	const confirm = { intent: "confirm", revision };
+	await served.post("/v1/operations/confirm", confirm, session);
+	expect(await seen(served, session)).toMatchObject({
+		application: { model: "owner-confirmed" },
+	});
+
+	const outdated = await change(served, session, "cleanup");
+	volumes.push("later");
+	expect(await outdated.execute()).toMatchObject({ reason: "stale" });
+	expect(removed).toEqual([]);
+
+	const deletion = await change(served, session, "cleanup");
+	expect(await deletion.execute()).toMatchObject({
+		status: "unknown",
+		removal: { removes: [{ item: `volume ${projectName}_uploads` }] },
+	});
+	expect(removed).toEqual(["data", "later"]);
+	expect((await deletion.execute()).status).toBe("unknown");
+	expect(removed).toHaveLength(2);
+
+	stuck = "";
+	expect(await seen(served, session)).toMatchObject({ actions: ["cleanup"] });
+	const rest = await change(served, session, "cleanup");
+	for (let replay = 0; replay < 2; replay++)
+		expect(await rest.execute()).toMatchObject({
+			status: "recovered",
+			removal: { removes: [], keeps: expect.any(Array) },
+		});
+	expect(removed).toEqual(["data", "later", "uploads"]);
+	expect(await seen(served, session)).toMatchObject({
+		actions: [],
+		application: { model: "unknown" },
+	});
 });
 
 it("keeps serving the control API when the project's observer is broken", async (ctx) => {

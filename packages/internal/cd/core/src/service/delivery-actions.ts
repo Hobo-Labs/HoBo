@@ -437,6 +437,7 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 	async function run(
 		action: DeliveryAction,
 		ctx: CdContext,
+		expectedCurrentBuildId?: BuildId,
 	): Promise<Outcome<DeliveryActionResult>> {
 		const { verb } = action;
 		const applied = (
@@ -510,6 +511,9 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 							campId: action.campId as CampId,
 							reason: action.reason,
 							idempotencyKey: action.idempotencyKey,
+							...(expectedCurrentBuildId !== undefined && {
+								expectedCurrentBuildId,
+							}),
 							...(action.toSetId && { toSetId: action.toSetId as SetId }),
 						},
 						ctx,
@@ -601,8 +605,8 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 		view: DeliveryProposal,
 		ctx: CdContext,
 	): Promise<Outcome<DeliveryActionResult>> {
-		const { proposalId, action } = view.proposal;
-		const result = await run(action, ctx);
+		const { proposalId, action, buildId } = view.proposal;
+		const result = await run(action, ctx, buildId as BuildId);
 		const failure = result.ok ? undefined : result.reasons[0];
 		if (failure && RETRY_LATER.has(failure.code)) return result;
 		const settled = await record(

@@ -1,5 +1,5 @@
 import type { PrincipalRef } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	PromotionState,
 	VerificationVerdict,
@@ -9,6 +9,7 @@ import { PROMOTION_REASON } from "../../src/promotion/index.js";
 import { reason, refuse } from "../../src/promotion/reasons.js";
 import {
 	createDeliveryActions,
+	DELIVERY_ACTION_EVENTS,
 	DELIVERY_ACTION_REASON,
 	type DeliveryAction,
 	type DeliveryActionResult,
@@ -406,6 +407,44 @@ describe("delivery actions", () => {
 		).toBe(DELIVERY_ACTION_REASON.outdated);
 		expect((await h.desired.current(camp("staging-1")))?.buildId).toBe("f2");
 		expect(h.store.all).toHaveLength(recorded);
+	});
+
+	it("leaves a newer build in place when it arrives while approval is recorded", async () => {
+		const { h, actions } = world();
+		h.desired.seed("staging-1", "f1", resolvedFor("staging-1", "beta", "f1"));
+		const { id } = value(
+			await actions().dispatch(
+				{
+					verb: "rollback",
+					campId: "staging-1",
+					reason: "error rate doubled",
+					idempotencyKey: "undo",
+				},
+				h.ctx(AGENT),
+			),
+		);
+		h.build.add("f2");
+		const append = h.store.append.bind(h.store);
+		vi.spyOn(h.store, "append").mockImplementation(async (...input) => {
+			const result = await append(...input);
+			if (
+				result.appended.some(
+					({ type }) => type === DELIVERY_ACTION_EVENTS.decided,
+				)
+			)
+				h.desired.seed(
+					"staging-1",
+					"f2",
+					resolvedFor("staging-1", "gamma", "f2"),
+				);
+			return result;
+		});
+		const approve = () =>
+			actions().dispatch({ verb: "approve", id }, h.ctx(APPROVER));
+		expect(code(await approve())).toBe(PROMOTION_REASON.superseded);
+		expect(code(await approve())).toBe(PROMOTION_REASON.superseded);
+		expect((await h.desired.current(camp("staging-1")))?.buildId).toBe("f2");
+		expect(openProposals(await actions().proposals(), "acme/shop")).toEqual([]);
 	});
 
 	it("reports an abort that has nothing left to stop", async () => {

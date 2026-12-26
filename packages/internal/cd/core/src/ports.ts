@@ -568,6 +568,7 @@ export interface PromotionService {
 			reason: string;
 			idempotencyKey: string;
 			toSetId?: SetId;
+			expectedCurrentBuildId?: BuildId;
 			expectedCurrentSetId?: SetId;
 			promotionId?: PromotionId;
 		}>,

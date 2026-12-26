@@ -23,7 +23,7 @@ working directory: they act on the Station's journal and its declared topology.
 | Service tick | 1 s | `HOBO_CD_TICK_MS` |
 | Credential locators | `owner://NAME` from the owner store session (HoBo MCP `choose_secret_store`), and `github-app://<owner>/<repo>`: an installation token the session mints for that repository from HoBo's GitHub App (`HOBO_CI_GITHUB_APP_ID` and `HOBO_CI_GITHUB_APP_PRIVATE_KEY` in the store's relay folder, written when the owner creates the App with its `ci app create` command); each resolved for one use, never stored; anything else, `env://` locators included, is refused. The hosted relay jobs (relay adopt and relay delivery) resolve only the per-job GitHub token their topology names; every other locator there gets the same typed refusal (`OwnerCredentialUnavailable`) | any `CredentialResolver` |
 
-Ports the host did not configure fail closed: RUNBOOK and SUITE hooks refuse,
+Ports the host did not configure fail closed: RUNBOOK, SUITE and ACTION hooks refuse,
 a Camp without Station cutover routing offers no traffic capability (a required
 canary is refused as `progressive-unsupported`), and an unrouted NOTIFY is
 dropped and counted. A reconciler mode with no realizer is refused with
@@ -99,6 +99,8 @@ comma-separated list, the environment's first):
 - a module or JSON file that exports `gitopsPublishers`: the Git repositories
   and engines that [GitOps publisher Camps](#gitops-publisher-camps) deliver
   through.
+- a module or JSON file that exports `actionExecutors`: the services that run a
+  pipeline's [ACTION tasks](#promotion-tasks).
 
 ### Publication Camps (catalog resolver realizers)
 
@@ -337,7 +339,7 @@ app in the working directory; `hobo status` does.
 different UTC offsets sort correctly. Expiry, observation and sequence checks
 across the CD commands compare instants and sequence numbers, never their text.
 
-An embedded CD host can supply named verification suites, runbooks and
+An embedded CD host can supply named verification suites, runbooks, actions and
 notification channels through the `deliveryHooks` option of `openCdRuntime`.
 The host controls the executors. A delivery module can reference them by name.
 The runner-host readiness suite still uses the agent's reports. An unknown
@@ -348,6 +350,80 @@ with the same `idempotencyKey`. The runner must use that key to return the first
 result, or the suite's work can repeat.
 The host that requests a promotion needs the same `deliveryHooks` as the host
 that runs it.
+
+### Promotion tasks
+
+A pipeline can declare `tasks` with typed inputs, attempts, a deadline and a
+compensation, and its hooks can run them by name. Use one for a database
+migration that must run before a release and be undone when the release fails.
+[Reusable tasks](../../packages/internal/cd/core/src/promotion/README.md#reusable-tasks)
+describes the states and limits. An ACTION task runs on an executor: a service
+you write that keeps one result for each operation key. Declare it in the
+topology file:
+
+```json
+{
+  "actionExecutors": [
+    {
+      "name": "migrations",
+      "endpoint": "https://migrations.example.com/hobo",
+      "credentialRef": "owner://MIGRATIONS_TOKEN",
+      "actions": ["schema.expand", "schema.revert"]
+    }
+  ]
+}
+```
+
+Name the task in the pipeline and point a hook at it:
+
+```json
+{
+  "tasks": [
+    {
+      "name": "migrate",
+      "kind": "HOOK_KIND_ACTION",
+      "ref": "schema.expand",
+      "inputs": [{ "name": "column", "type": "TASK_INPUT_TYPE_TEXT" }],
+      "maxAttempts": 3,
+      "retryDelayMs": "5000",
+      "waitDeadlineMs": "600000",
+      "compensation": "revert"
+    },
+    {
+      "name": "revert",
+      "kind": "HOOK_KIND_ACTION",
+      "ref": "schema.revert",
+      "inputs": [{ "name": "column", "type": "TASK_INPUT_TYPE_TEXT" }],
+      "waitDeadlineMs": "600000"
+    }
+  ],
+  "nodes": [
+    {
+      "name": "production",
+      "hooks": [
+        {
+          "point": "HOOK_POINT_BEFORE_APPLY",
+          "task": "migrate",
+          "inputs": [{ "name": "column", "value": { "text": "note" } }]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Pass the same topology file to `hobo serve cd`, `promote` and `approve`. Each
+of them can run a task: `approve` starts the promotion in its own process, and
+`hobo serve cd` continues it if that process stops. A promotion whose action no
+executor declares is refused with `promotion-action-unsupported` before
+anything runs. An executor must record an operation together with its effect, for
+example in the same database transaction, or HoBo cannot tell that it finished.
+[HTTP executors](../../packages/internal/cd/core/src/promotion/README.md#http-executors)
+gives the request and the answers. `hobo serve cd` writes a
+`hobo_cd_action_unanswered` line to standard error each time an executor gives no
+usable answer. `--simulate` runs no action: each one is reported as succeeded.
+The authenticated release host does not run actions and refuses a Yard module
+that exports `actionExecutors`.
 
 ### Running a verification again
 

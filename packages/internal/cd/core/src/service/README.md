@@ -201,8 +201,10 @@ returns the same proposal. A person who holds the grant for the proposed
 action approves it, which runs it as that person, or rejects it with a reason.
 Once a proposal is decided, the same request returns the recorded outcome: what
 it applied, why it was refused, or the reason it was rejected. A rollback
-proposal can no longer be approved once its Camp runs another build, and a
-rollback key that already ended returns `delivery-action-ended` when the Camp
+proposal can no longer be approved once its Camp runs another build. The
+rollback checks the proposed build again while holding the Camp claim, so
+a deployment during approval leaves the new build in place. A rollback key
+that already ended returns `delivery-action-ended` when the Camp
 has changed since. An approved proposal that could not run yet, for example
 because its Camp is held, stays open: approve it again to finish it. An
 undecided proposal expires after

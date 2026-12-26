@@ -3265,6 +3265,9 @@ export function createPromotionService(
 				campId: request.campId,
 				reason: request.reason,
 				toSetId: request.toSetId ?? "",
+				...(request.expectedCurrentBuildId !== undefined && {
+					expectedCurrentBuildId: request.expectedCurrentBuildId,
+				}),
 			};
 			if (request.expectedCurrentSetId !== undefined)
 				Object.assign(rollbackScope, {
@@ -3348,6 +3351,20 @@ export function createPromotionService(
 				if (completed) return completed;
 				const claimStream = `cd-rollback-claim-${rollbackId}`;
 				const initial = await d.desired.current(request.campId);
+				if (
+					request.expectedCurrentBuildId !== undefined &&
+					(initial?.buildId !== request.expectedCurrentBuildId ||
+						initial.tenant !== d.tenant ||
+						initial.campId !== request.campId)
+				)
+					return refuse(
+						reason(
+							PROMOTION_REASON.superseded,
+							"The Camp no longer runs the build approved for rollback.",
+							"Review the current build before requesting another rollback.",
+							request.campId,
+						),
+					);
 				if (
 					request.expectedCurrentSetId !== undefined &&
 					(request.expectedCurrentSetId !== (initial?.setId ?? "") ||
