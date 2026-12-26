@@ -23,6 +23,10 @@
       "name": "hobo-ci-lease-steps"
     },
     {
+      "kind": "queue",
+      "name": "hobo-ci-plan-usage"
+    },
+    {
       "kind": "schedule",
       "name": "hobo-ci-repair"
     },
@@ -55,6 +59,7 @@
     "HOBO_CI_GITHUB_APP_CLIENT_SECRET",
     "HOBO_CI_GITHUB_APP_PRIVATE_KEY",
     "HOBO_CI_ONBOARDING_CONTROL_TOKEN",
+    "HOBO_CI_PLAN_TOKEN",
     "HOBO_CI_SANDBOX_PROXY_TOKEN_KEY",
     "HOBO_CI_SESSION_KEY",
     "HOBO_CI_WEBHOOK_SECRET"

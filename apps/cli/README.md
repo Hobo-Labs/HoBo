@@ -1789,7 +1789,7 @@ change.**
 
 ```text
 Dry run: nothing was sent to Vercel, and no deploy token was read.
-Deploy hobo-ci-relay (kv cache, secret config, queue hobo-ci, queue hobo-ci-intake, queue hobo-ci-lease-steps, schedule hobo-ci-repair, api relay)
+Deploy hobo-ci-relay (kv cache, secret config, queue hobo-ci, queue hobo-ci-intake, queue hobo-ci-lease-steps, queue hobo-ci-plan-usage, schedule hobo-ci-repair, api relay)
   placed by Yard hobo-ci-relay (provider vercel, iad1), Camp hobo-ci-relay/production
   to Vercel project hobo-ci, scope team_hobo, target preview
   from github example/hobo@main (0123456789abcdef0123456789abcdef01234567)
