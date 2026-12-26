@@ -33,3 +33,6 @@ run exercises the fallback developers use.
 TypeScript (`tsrs`), the package's Vitest suite, and CUE/protobuf for the
 `ResolvedTool` record in `data-models/`. The pact in `contracts/` records that
 the package owns no service boundary.
+
+`pnpm --filter @hobo/repo-root run typecheck` checks `src/`, then `src/` and `test/`
+together (`tsconfig.test.json`).
