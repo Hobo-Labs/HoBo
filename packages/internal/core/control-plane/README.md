@@ -637,6 +637,28 @@ Export, closure, erasure and the custody scan read the whole tenant history, how
 
 `data-models/tenant_lifecycle.cue` constrains the stored records and `test/tenant-lifecycle.test.ts` exercises the behavior.
 
+## Audit trail
+
+`@hobo/control-plane/audit` shows the owner of an organization who did what, when and to which resource. `openAuditTrail({ tenant, organizations, journal, deployments })` takes the `openOrganizations` of the signed-in person, the event store that holds the organizations and the one that holds the deployments. Pass it a search made with `parseAuditQuery`:
+
+```ts
+const trail = openAuditTrail({ tenant, organizations, journal, deployments });
+const { events, older } = await trail.search(
+	organization,
+	parseAuditQuery({ actor: "ada", resource: "shop", from: "2026-12-01T00:00" }),
+);
+```
+
+- `actor`, `resource` and `action` match any part of the text shown, in either case. `from` and `until` are UTC minutes and include both ends. `credentials: true` keeps the events of `credentialAuditProjection`.
+- A page has at most 50 events, newest first. Pass `older` as `before` for the next page. New events do not move the pages.
+- Only an owner can search. An operator or viewer gets `forbidden`, and anyone else `not-found`.
+- The trail holds the changes to the organization and the deployment and recovery-evidence events of its projects. A project now in a workspace also shows its events from before any organization held it. One that was removed keeps the events from while it was assigned, so removing a project hides nothing it did. Events from while another organization held a project are shown to that organization alone.
+- Hosting transitions and release attempts have journals of their own and are not shown. Neither are events of the tenant that name no project, such as those of a Station connection, because they belong to no organization.
+- An event carries its action, people, resource, project and role. Nothing else of its data leaves the trail. Text that looks like a credential is redacted first, so a search cannot confirm a secret either.
+- A user named by a `subject.ErasureRequested` event of the organization or one of its projects is shown as `[erased]` and cannot be searched for.
+
+Each search reads the streams from the start, twice, so its cost grows with the history of the projects. `data-models/audit.cue` constrains the search and the records.
+
 ## Organizations and workspaces
 
 `@hobo/control-plane/organizations` holds the organizations of one tenant, their members, their workspaces and the projects in each workspace. `openOrganizations({ store, member, newId, mayAssignProject })` acts for one signed-in person. `member` is the tenant and principal of the verified session. Never take either from a request.
@@ -686,27 +708,41 @@ It uses the same `provider.Registered` and `provider.Approved` events as `hobo a
 
 An approval without a version, as `hobo add` records, still covers whatever version is registered. `data-models/cloud.cue` constrains the decisions.
 
-## Audit trail
+## Every tenant, for the operator
 
-`@hobo/control-plane/audit` shows the owner of an organization who did what, when and to which resource. `openAuditTrail({ tenant, organizations, journal, deployments })` takes the `openOrganizations` of the signed-in person, the event store that holds the organizations and the one that holds the deployments. Pass it a search made with `parseAuditQuery`:
+`@hobo/control-plane/tenant-estate` summarizes all hosted tenants for the person who runs the control plane. It checks no permission itself. Give its readings only to the operator, for example through a console page that is reserved for the operator's own tenant.
 
 ```ts
-const trail = openAuditTrail({ tenant, organizations, journal, deployments });
-const { events, older } = await trail.search(
-	organization,
-	parseAuditQuery({ actor: "ada", resource: "shop", from: "2026-12-01T00:00" }),
-);
+const estate = openTenantEstate({
+	journal,
+	store: lifecycle.store,
+	keys,
+	operatorTenant: "operator",
+	report: (error) => log.error(error),
+});
+const reading = await estate.read();
 ```
 
-- `actor`, `resource` and `action` match any part of the text shown, in either case. `from` and `until` are UTC minutes and include both ends. `credentials: true` keeps the events of `credentialAuditProjection`.
-- A page has at most 50 events, newest first. Pass `older` as `before` for the next page. New events do not move the pages.
-- Only an owner can search. An operator or viewer gets `forbidden`, and anyone else `not-found`.
-- The trail holds the changes to the organization and the deployment and recovery-evidence events of its projects. A project now in a workspace also shows its events from before any organization held it. One that was removed keeps the events from while it was assigned, so removing a project hides nothing it did. Events from while another organization held a project are shown to that organization alone.
-- Hosting transitions and release attempts have journals of their own and are not shown. Neither are events of the tenant that name no project, such as those of a Station connection, because they belong to no organization.
-- An event carries its action, people, resource, project and role. Nothing else of its data leaves the trail. Text that looks like a credential is redacted first, so a search cannot confirm a secret either.
-- A user named by a `subject.ErasureRequested` event of the organization or one of its projects is shown as `[erased]` and cannot be searched for.
+`journal` is the raw journal, whose tenants, streams and times are readable without a key. `store` is the sealed store from `./tenant-lifecycle` that opens the events, and `keys` is its key store. Without sealing, pass the journal as both. The operator's own tenant is left out.
 
-Each search reads the streams from the start, twice, so its cost grows with the history of the projects. `data-models/audit.cue` constrains the search and the records.
+A reading has one of three states. `current` was started at most `deadlineMs` (10 seconds) before this call. `stale` is the last successful reading, with its time in `observedAtMs`, because a store failed or took too long. `unavailable` means that there has been no successful reading yet. A store that stays silent for three deadlines counts as failed, and the next call tries again.
+
+| Condition of a deployment | Recorded facts |
+| ---- | ---- |
+| `as-planned` | Deployed, and every planned resource is provisioned. This is what the journal says, not a health check. |
+| `changing` | A change is under way. |
+| `stalled` | A change is under way, but nothing was recorded for an hour. |
+| `needs-attention` | Rejected, failed, waiting for a person, or different from its plan. |
+| `ended` | Rolled back, or without a plan and with every resource destroyed. |
+| `unknown` | The records cannot be read, or they hold no plan to compare with. That includes each Set that HoBo CD realizes, because only the HoBo CD ledger knows which Set is in force. |
+
+Each application release is listed as a deployment of its own, with its generation in `release`. A deployment that is only held or claimed is not listed, because its resources are recorded under the Sets that realize it.
+
+A deployment or an organization journal whose content cannot be opened or understood is `unreadable`. It does not affect the other tenants and is read again on the next call. If the journal or the key store does not answer either, the whole reading fails instead. If a failed scan would hide a tenant known only from closures or erasures, the previous reading is stale. An empty journal with no prior reading is unavailable until the scan succeeds. When closures and erasures cannot be read, every tenant has the state `unknown`. Its `deployments` and `totals` are then `unreadable`, not empty, until a complete scan succeeds. A tenant erasure immediately clears those details from cached readings, even if the scan later stalls. `report` receives the errors.
+
+Readings hold deployment IDs and counts, and never names of people, organizations or resources. The first call reads the whole journal. Later calls read only what is new, and start over when the journal was restored from a backup. Records of an erased tenant are dropped.
+
+`test/tenant-estate.test.ts` exercises these states.
 
 ## Ordering
 

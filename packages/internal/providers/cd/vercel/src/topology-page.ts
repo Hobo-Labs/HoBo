@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import type { FeedRequest, FeedResponse } from "@hobo/cd-core";
 import type { CdHost } from "@hobo/cli/cd-platform";
-import { collectUnique } from "@hobo/core/collect-unique";
+import {
+	Markup,
+	markup,
+	stageCss,
+	stageList,
+} from "@hobo/ui-control-api/stages";
 import { z } from "zod";
 
 import { CD_TOPOLOGY_PATH, escapeHtml } from "./dashboard-html.js";
@@ -65,8 +70,8 @@ const pipeline = z.object({
 type Pipeline = z.infer<typeof pipeline>["value"];
 
 export const dashboardCss = `
-:root{color-scheme:light;--ink:#101010;--paper:#ffffff;--field:#f2f1ec;--quiet:#4a4a46;--line:#c9c8c2;--accent:#c5301c}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#f2f1ec;--paper:#111111;--field:#0a0a0a;--quiet:#c9c8c2;--line:#4a4a46;--accent:#ff7a63}}
+:root{color-scheme:light;--ink:#101010;--paper:#ffffff;--field:#f2f1ec;--mute:#4a4a46;--line:#c9c8c2;--spark:#c5301c}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#f2f1ec;--paper:#111111;--field:#0a0a0a;--mute:#c9c8c2;--line:#4a4a46;--spark:#ff7a63}}
 *{box-sizing:border-box}body{margin:0;padding:clamp(1rem,4vw,3rem);background:var(--field);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
 main{max-width:68rem;margin:auto}.masthead{border-bottom:3px solid var(--ink);padding-bottom:1.45rem}
 h1,h2,h3{line-height:1.18;overflow-wrap:anywhere}h1{font:700 clamp(2rem,5vw,3.65rem)/1.1 Chewy,Georgia,serif;margin:.1rem 0 1rem}
@@ -74,12 +79,9 @@ h2{font-size:1.5rem;margin:1.8rem 0 .7rem}h3{font-size:1.15rem;margin:0 0 .35rem
 form{display:flex;align-items:end;flex-wrap:wrap;gap:.65rem}label{display:grid;gap:.3rem;flex:1 1 16rem;max-width:27rem;font-weight:700}
 input,button{font:inherit;min-height:2.75rem;padding:.45rem .7rem;border:2px solid var(--ink);border-radius:5px;background:var(--paper);color:var(--ink)}
 button{background:var(--ink);color:var(--paper);font-weight:700;cursor:pointer}button:hover{background:var(--paper);color:var(--ink)}
-:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-.stages{list-style:none;padding:0;margin:0;border:2px solid var(--ink);border-radius:12px;background:var(--paper);box-shadow:4px 4px 0 var(--ink)}
-.stage{padding:clamp(.8rem,2vw,1.3rem)}.stage+.stage{border-top:2px solid var(--line)}
-.edges,.empty{color:var(--quiet);margin:.25rem 0 .65rem}.edges a{color:inherit}.stage:target{outline:2px solid var(--accent);outline-offset:-3px}.table-scroll{overflow:auto;margin-top:.85rem}
-table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left}thead th:first-child{width:40%}th,td{padding:.45rem .8rem .45rem 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
-th{font-size:.9rem}code{font:inherit;font-family:ui-monospace,monospace;font-size:.93em;overflow-wrap:anywhere}.error{color:var(--accent);font-weight:700}
+:focus-visible{outline:3px solid var(--spark);outline-offset:3px}
+${stageCss}
+code{font:inherit;font-family:ui-monospace,monospace;font-size:.93em;overflow-wrap:anywhere}.error{color:var(--spark);font-weight:700}
 ${releaseCss}
 ${deliveryCss}
 `;
@@ -105,60 +107,54 @@ function originsOf({ nodes, pipeline }: Pipeline, name: string): Origins {
 }
 
 function pipelineHtml(data: Pipeline, operator: boolean): string | undefined {
-	const nodes = collectUnique(
-		data.nodes.map((node, index) => ({ name: node.name, index })),
-		(node) => node.name,
-		() => false,
-	);
-	if (nodes.kind !== "ok") return undefined;
-	const stageIds = new Map(
-		[...nodes.entries].map(([name, node]) => [name, `stage-${node.index}`]),
-	);
-	const stages = data.nodes
-		.map((node, index) => {
+	const stages = stageList(
+		data.nodes.map((node) => {
 			const origins = originsOf(data, node.name);
-			const edges = [
-				...node.edges.fromSources.map(
-					(source) => `Source: ${escapeHtml(source)}`,
+			return {
+				name: node.name,
+				upstream: [
+					...node.edges.fromSources.map((name) => ({ kind: "Source", name })),
+					...origins.slots.map(({ name, fromSources }) => ({
+						kind: name,
+						name: fromSources.join(", "),
+					})),
+					...node.edges.fromNodes.map((name) => ({
+						kind: "Stage",
+						name,
+						stage: true,
+					})),
+				],
+				rows: node.camps.map((camp) => [
+					camp.campId,
+					markup`<code>${camp.buildId ?? "None"}</code>`,
+					markup`<code>${camp.setId ?? "None"}</code>${operator ? Markup.trusted(rollbackButton(camp, node.delivery)) : undefined}`,
+				]),
+				details: Markup.trusted(
+					deliveryHtml(
+						{
+							pipeline: data.pipeline.name,
+							node: node.name,
+							origins,
+							camps: node.camps,
+						},
+						node.delivery,
+						operator,
+					),
 				),
-				...origins.slots.map(
-					({ name, fromSources }) =>
-						`${escapeHtml(name)}: ${escapeHtml(fromSources.join(", "))}`,
-				),
-				...node.edges.fromNodes.map((name) => {
-					const stage = stageIds.get(name);
-					const label = escapeHtml(name);
-					return stage === undefined
-						? `Stage: ${label}`
-						: `Stage: <a href="#${stage}">${label}</a>`;
-				}),
-			];
-			const camps = node.camps
-				.map(
-					(camp) =>
-						`<tr><th scope="row">${escapeHtml(camp.campId)}</th><td><code>${escapeHtml(camp.buildId ?? "None")}</code></td><td><code>${escapeHtml(camp.setId ?? "None")}</code>${operator ? rollbackButton(camp, node.delivery) : ""}</td></tr>`,
-				)
-				.join("");
-			return `<li class="stage" id="stage-${index}" tabindex="-1"><h3>${escapeHtml(node.name)}</h3><p class="edges">${edges.length === 0 ? "No upstream stages or sources" : edges.join(" · ")}</p>${
-				camps.length === 0
-					? '<p class="empty">No Camps assigned.</p>'
-					: `<div class="table-scroll"><table aria-label="${escapeHtml(node.name)} deployments"><thead><tr><th scope="col">Camp</th><th scope="col">Current builds</th><th scope="col">Current Set</th></tr></thead><tbody>${camps}</tbody></table></div>`
-			}${deliveryHtml(
-				{
-					pipeline: data.pipeline.name,
-					node: node.name,
-					origins,
-					camps: node.camps,
-				},
-				node.delivery,
-				operator,
-			)}</li>`;
-		})
-		.join("");
+			};
+		}),
+		{
+			table: "deployments",
+			columns: ["Camp", "Current builds", "Current Set"],
+			noUpstream: "No upstream stages or sources",
+			noRows: "No Camps assigned.",
+		},
+	);
+	if (stages === undefined) return undefined;
 	return `<h2>${escapeHtml(data.pipeline.name)}</h2>${operator ? deliveryForm : ""}${proposalsHtml(data.proposals, operator)}${
-		stages.length === 0
+		data.nodes.length === 0
 			? '<p class="empty">This pipeline has no stages.</p>'
-			: `<ol class="stages">${stages}</ol>`
+			: stages
 	}`;
 }
 

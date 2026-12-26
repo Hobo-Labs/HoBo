@@ -1,4 +1,5 @@
 export { auditPages, type ConsoleAudit } from "./audit.js";
+export { type CapabilityDesk, capabilityPages } from "./capabilities.js";
 export {
 	type DeploymentPagesOptions,
 	deploymentPages,
