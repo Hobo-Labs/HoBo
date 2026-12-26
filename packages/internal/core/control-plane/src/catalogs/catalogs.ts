@@ -37,7 +37,14 @@ import {
 	parseFact,
 	readCatalogs,
 } from "./events.js";
-import { governorOf, ownEntries, ownEntryRefusal, rulingOf } from "./ruling.js";
+import {
+	type DecisionId,
+	governorOf,
+	ownDecision,
+	ownEntries,
+	ownEntryRefusal,
+	rulingOf,
+} from "./ruling.js";
 import { type EntryStanding, sharedStanding } from "./standing.js";
 
 export type ListedEntry = EntryStanding &
@@ -90,10 +97,12 @@ export function openCatalogs({
 	store,
 	member,
 	registry,
+	decisionId = ownDecision,
 }: {
 	readonly store: Pick<DurableEventStore, "append" | "read">;
 	readonly member: OrganizationMember;
 	readonly registry: PlannerRegistry;
+	readonly decisionId?: DecisionId;
 }): Catalogs {
 	const { tenant } = member;
 	const principal = parsePrincipal(member.principal);
@@ -147,17 +156,15 @@ export function openCatalogs({
 	async function sharedProviders(): Promise<ReadonlyMap<string, string[]>> {
 		await registry.refresh?.();
 		const definitions = registry.definitions();
-		const provides = new Map<string, string[]>();
-		for (const id of registry.providers())
-			provides.set(id, [
-				...new Set(
-					definitions
-						.filter(({ providerId }) => providerId === id)
-						.map(({ port }) => port)
-						.sort(),
-				),
-			]);
-		return provides;
+		const provides = new Map<string, Set<string>>();
+		for (const provider of registry.providers()) {
+			const id = decisionId(provider);
+			const ports = provides.get(id) ?? new Set<string>();
+			for (const { providerId, port } of definitions)
+				if (providerId === provider) ports.add(port);
+			provides.set(id, ports);
+		}
+		return new Map([...provides].map(([id, ports]) => [id, [...ports].sort()]));
 	}
 
 	return {
@@ -167,7 +174,19 @@ export function openCatalogs({
 			const catalog = catalogs.get(id) ?? emptyCatalog(id);
 			const governor = await governorOf(store, tenant, organization, catalog);
 			const provided = await sharedProviders();
-			const versions = offeredProviders(registry);
+			const unreviewed = new Set(
+				[...offeredProviders(registry)]
+					.filter(
+						([offered, version]) =>
+							reviewRefusal(
+								organization.name,
+								offered,
+								version,
+								governor.reviews.get(offered),
+							) !== undefined,
+					)
+					.map(([offered]) => decisionId(offered)),
+			);
 			const shared = [...provided].map(
 				([provider, provides]): ListedEntry => ({
 					...sharedStanding(catalog, { kind: "provider", id: provider }),
@@ -177,13 +196,7 @@ export function openCatalogs({
 					title: provider,
 					summary: "",
 					provides,
-					refusedInReview:
-						reviewRefusal(
-							organization.name,
-							provider,
-							versions.get(provider),
-							governor.reviews.get(provider),
-						) !== undefined,
+					refusedInReview: unreviewed.has(provider),
 				}),
 			);
 			const own = catalog.private.map(
@@ -222,10 +235,14 @@ export function openCatalogs({
 				governors,
 				shared,
 				own,
+				decisionId,
 			)({ id: provider, ...(!offered && { organization: id }) }, false);
 			if (reason !== undefined) return { ruling: "refused", reason };
 			const { decided } = offered
-				? sharedStanding(catalog, { kind: "provider", id: provider })
+				? sharedStanding(catalog, {
+						kind: "provider",
+						id: decisionId(provider),
+					})
 				: { decided: true };
 			return { ruling: "allowed", decided };
 		},
@@ -237,7 +254,8 @@ export function openCatalogs({
 					: { type: "catalog.UnlistedSet", data: { organization, unlisted } },
 			);
 		},
-		async decideShared(organization, id, state, reason) {
+		async decideShared(organization, provider, state, reason) {
+			const id = decisionId(provider);
 			const decision = {
 				kind: "provider",
 				id,
@@ -261,7 +279,11 @@ export function openCatalogs({
 			await permitted(organization, "configure");
 			const entry = providerEntry(manifest);
 			await registry.refresh?.();
-			if (installedProviders(registry).has(entry.id))
+			const installed = installedProviders(registry);
+			if (
+				installed.has(entry.id) ||
+				[...installed].some((provider) => decisionId(provider) === entry.id)
+			)
 				throw new CatalogError(
 					"id-taken",
 					"an installed provider already has that ID",

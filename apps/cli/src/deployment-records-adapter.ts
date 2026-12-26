@@ -24,6 +24,11 @@ export interface DeploymentRecordStores {
 	readonly alive?: (pid: number) => boolean;
 }
 
+export async function loadDeploymentRecordReaders(): Promise<void> {
+	const { loadDefaultCdHost } = await import("./cd-delivery-command.js");
+	await loadDefaultCdHost();
+}
+
 export function processAlive(pid: number): boolean {
 	try {
 		process.kill(pid, 0);

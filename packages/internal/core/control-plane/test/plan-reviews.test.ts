@@ -268,6 +268,37 @@ describe("capability reviews in planning", () => {
 		);
 	});
 
+	it("reviews the exact provider when the catalog knows it by another ID", async () => {
+		const { store, id, registry, reviews, install, scope, match, decide } =
+			await world();
+		await install(manifest("fifo"));
+		const decisionId = () => "metal";
+		const options = {
+			store,
+			member: { tenant: "acme", principal: ADA },
+			registry,
+			decisionId,
+		};
+		const catalogs = openCatalogs(options);
+		const authority = openCatalogAuthority(options);
+		const planned = async () =>
+			match(await authority.planning(registry, scope()), "queue");
+		const flagged = async () =>
+			(await catalogs.get(id)).entries.map((entry) => [
+				entry.id,
+				entry.refusedInReview,
+			]);
+		expect(await planned()).toContain("has not reviewed racks");
+		expect(await flagged()).toEqual([["metal", true]]);
+		const { latest } = await reviews(ADA).request(
+			id,
+			provider(manifest("fifo")),
+		);
+		await decide("approve", latest.version, "Good terms");
+		expect(await planned()).toBe("racks");
+		expect(await flagged()).toEqual([["metal", false]]);
+	});
+
 	it("refuses planning when a decision cannot be read", async () => {
 		const { store, id, install, planned } = await world();
 		await install(manifest("fifo"));

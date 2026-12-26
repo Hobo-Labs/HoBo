@@ -16,6 +16,10 @@ import { refusalText, sharedStanding } from "./standing.js";
 
 export type SuppliedProvider = Readonly<{ id: string; organization?: string }>;
 
+export type DecisionId = (provider: string) => string;
+
+export const ownDecision: DecisionId = (provider) => provider;
+
 export type Governor = Readonly<{
 	id: string;
 	name: string;
@@ -70,6 +74,7 @@ export function rulingOf(
 	governors: readonly Governor[],
 	shared: OfferedProviders,
 	own: readonly OwnEntry[],
+	decisionId: DecisionId,
 ) {
 	return (supplied: SuppliedProvider, inUse: boolean): string | undefined => {
 		if (supplied.organization === undefined && shared.has(supplied.id)) {
@@ -79,7 +84,10 @@ export function rulingOf(
 					refusalText(
 						name,
 						supplied.id,
-						sharedStanding(catalog, { kind: "provider", id: supplied.id }),
+						sharedStanding(catalog, {
+							kind: "provider",
+							id: decisionId(supplied.id),
+						}),
 						inUse,
 					) ??
 					reviewRefusal(name, supplied.id, version, reviews.get(supplied.id));

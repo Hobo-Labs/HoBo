@@ -431,7 +431,8 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   `runCompensation` refuses every account that cannot read the deployment, before it
   records or destroys anything. A run that was admitted finishes, its own
   rollback included, even if a claim is accepted meanwhile. A host that starts a deployment without `deploy`
-  records its holder with `holdDeployment` first. Record claims with `claimDeployment`, which checks
+  records its holder with `holdDeployment` first. After a teardown the next call records the
+  holder again, so the journal shows that the deployment is in use. Record claims with `claimDeployment`, which checks
   the caller. A claim for another account only names it as `owner`: nothing changes
   for the holder until that account, signed in, claims the deployment itself. That
   claim is recorded with `accepted: true` and makes the account the holder. Until
@@ -712,6 +713,8 @@ With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` a
 | `blocked`, `retired`, `proposed` | The provider is refused. `retired` and `proposed` apply only to private entries. |
 
 An organization without decisions allows every shared provider. `setUnlisted(id, "blocked")` refuses the providers that have no decision.
+
+When one provider is offered under several IDs, such as a package name and a short name, pass the same `decisionId` function to `openCatalogs` and `openCatalogAuthority`. It returns the ID that the decision is kept under. The provider is then listed once under that ID, and the decision applies to all of its IDs. A capability review stays with the exact provider ID and version. An entry is marked with `refusedInReview` when the review refuses any provider behind it.
 
 `rule(id, provider)` tells a member what the organization's catalog says about using one provider for a new resource, with the rule that planning applies. `refused` carries the reason that planning gives. `allowed` says in `decided` whether an owner decided on that provider or it only falls under the rule for undecided ones. `unknown` means that the ID names neither an offered provider nor a usable private entry of that organization; never show it as allowed. The answer is for a project that does not use the provider yet: a project that already runs on a provider or private entry can keep it as described below.
 
