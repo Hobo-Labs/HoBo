@@ -17,6 +17,12 @@ import {
 import { BitwardenError } from "./errors.js";
 import type { BitwardenSdkClient, BitwardenSecret } from "./sdk-port.js";
 
+const HOBO_MARK = "managed-by=hobo";
+
+function madeByHobo(secret: BitwardenSecret): boolean {
+	return secret.note.split("\n").some((line) => line.trim() === HOBO_MARK);
+}
+
 export function bitwardenSecretRef(
 	binding: ParsedBitwardenBinding,
 	secretId: string,
@@ -75,6 +81,16 @@ export function createBitwardenSecretsPort(options: {
 		return (await named(name))[0];
 	}
 
+	function createSecret(key: string, value: string): Promise<BitwardenSecret> {
+		return call("create secret", () =>
+			client
+				.secrets()
+				.create(binding.organizationId, key, value, HOBO_MARK, [
+					binding.projectId,
+				]),
+		);
+	}
+
 	async function access(name: string): Promise<SecretsAccessResult> {
 		try {
 			const secret = await find(name);
@@ -101,35 +117,54 @@ export function createBitwardenSecretsPort(options: {
 		}
 	}
 
+	function requireOwnSecrets(
+		operation: string,
+		secrets: readonly BitwardenSecret[],
+	): void {
+		const foreign = secrets.filter((secret) => !madeByHobo(secret));
+		if (foreign.length === 0) return;
+		const list = foreign
+			.map((secret) => `"${secret.key}" (${secret.id})`)
+			.join(", ");
+		throw new BitwardenError(
+			operation,
+			"ownership-unproven",
+			`Bitwarden already has these secrets without the line "${HOBO_MARK}" in their notes, so HoBo left them unchanged: ${list}. Add that line to each to hand it to HoBo, or rename it.`,
+		);
+	}
+
 	return {
 		id: options.id ?? `secrets:bitwarden:${binding.projectId}`,
 		kind: "bitwarden",
 		async put(name, value) {
 			const key = parseBitwardenSecretName(name);
 			const existing = await find(key);
-			const written = await call(
-				existing ? "update secret" : "create secret",
-				() =>
-					existing
-						? client
-								.secrets()
-								.update(
-									binding.organizationId,
-									existing.id,
-									key,
-									value,
-									existing.note,
-									[binding.projectId],
-								)
-						: client
-								.secrets()
-								.create(binding.organizationId, key, value, "", [
-									binding.projectId,
-								]),
+			if (existing === undefined)
+				return { versionId: versionOf(await createSecret(key, value)) };
+			requireOwnSecrets("update secret", [existing]);
+			const updated = await call("update secret", () =>
+				client
+					.secrets()
+					.update(
+						binding.organizationId,
+						existing.id,
+						key,
+						value,
+						existing.note,
+						[binding.projectId],
+					),
 			);
-			return { versionId: versionOf(written) };
+			return { versionId: versionOf(updated) };
 		},
 		access,
+		async proveWritable(names) {
+			const existing: BitwardenSecret[] = [];
+			for (const name of names) {
+				const secret = await find(name);
+				if (secret !== undefined) existing.push(secret);
+			}
+			requireOwnSecrets("check secrets", existing);
+		},
 		async accessVersion(name, versionId) {
 			const current = await access(name);
 			if (current.status === "ok" && current.versionId !== versionId)
@@ -147,11 +182,7 @@ export function createBitwardenSecretsPort(options: {
 		async createOnly(name, value) {
 			const key = parseBitwardenSecretName(name);
 			if ((await find(key)) !== undefined) return { created: false };
-			const created = await call("create secret", () =>
-				client
-					.secrets()
-					.create(binding.organizationId, key, value, "", [binding.projectId]),
-			);
+			const created = await createSecret(key, value);
 			const winner = await find(key);
 			if (winner === undefined)
 				throw new BitwardenError("create secret", "invalid-response");
