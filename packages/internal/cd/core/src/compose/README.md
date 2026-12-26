@@ -159,6 +159,9 @@ qualifies and soaks, defers a tainted host and catches it up once it recovers.
   that reports a suite as unsupported refuses the promotion at admission with
   `promotion-suite-unsupported`. Otherwise the hook fails closed and the
   promotion stops at that hook point.
+- **`compose-action-unconfigured`** — a pipeline uses an ACTION task but the host
+  composed no `ActionExecutor`. The promotion is refused at admission with
+  `promotion-action-unsupported`. Compose one with the `actions` adapter.
 - **`compose-unbound`** — a module was called during composition. This is a bug
   in an adapter builder: read modules lazily inside adapter methods.
 - **`fanout-aggregate-quote-missing` / `fanout-aggregate-budget-missing`** on a
