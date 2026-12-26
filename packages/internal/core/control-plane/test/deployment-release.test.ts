@@ -306,6 +306,24 @@ it("frees the place of a first install that is held, retried and refused", async
 	]);
 });
 
+it("frees the place a running deployment took when its switch to the application is refused", async () => {
+	const h = host();
+	await h.publish();
+	const request = {
+		tenant: "a",
+		deploymentId: "a-app",
+		history: [],
+		serving: true,
+		nowMs: now,
+		providers: async () => ["self"],
+		bindle: sample,
+	};
+	const switched = await admitRelease(h.store, request);
+	expect(await h.up("b")).toEqual(["release.limit-reached"]);
+	await switched.withdraw();
+	expect(await h.up("b")).toBe("planned");
+});
+
 it("does not count an admission whose deployment ID another tenant holds", async () => {
 	const h = host();
 	await h.publish({
