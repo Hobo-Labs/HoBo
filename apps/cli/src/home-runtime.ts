@@ -18,12 +18,16 @@ export async function openHomeRuntime(
 		options.dataDir ?? (home === undefined ? undefined : join(home, "runtime"));
 	if (dataDir !== undefined)
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
+	const composed = {
+		...(home !== undefined && { hoboHome: home }),
+		...options,
+	};
 	const runtime =
 		dataDir === undefined
-			? createDefaultYardRuntime(options)
+			? createDefaultYardRuntime(composed)
 			: await withLocalStateLockQueued(
 					join(dataDir, "open-lock.sqlite"),
-					async () => createDefaultYardRuntime({ ...options, dataDir }),
+					async () => createDefaultYardRuntime({ ...composed, dataDir }),
 				);
 	await bootstrapDefaultProviders(runtime, [
 		toRegistrableProvider(createCloudflareProvider()),

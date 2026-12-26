@@ -1,0 +1,242 @@
+{
+	"schemaVersion": "hobo.app-listing/v1",
+	"id": "issue-tracker",
+	"title": "Issue tracker",
+	"outcome": "Keep each person’s issues private, with files and live updates.",
+	"page": {
+		"anchor": "issues",
+		"group": "interactive",
+		"order": 60,
+		"icon": "list",
+		"source": "Issue tracker",
+		"heading": "Track an issue",
+		"intro": "One small app shows what Supabase, Neon and Convex would each need to provide.",
+		"startNote": "Runs on your computer from a copy of the HoBo repository."
+	},
+	"sample": {
+		"input": "Repair the drawer",
+		"result": "An open issue that only your account can see."
+	},
+	"data": [
+		{
+			"what": "Accounts, issues and files",
+			"goes": "Stay in Docker on your computer until you run the reset command. Nothing is sent to Supabase’s hosted service."
+		},
+		{
+			"what": "Downloads",
+			"goes": "The first start gets the Supabase command-line tool from npm and its containers from a public registry. Both see your IP address."
+		}
+	],
+	"requirements": [
+		"A copy of the HoBo repository with its dependencies installed.",
+		"Docker, running on the same computer.",
+		"Node.js 24 and pnpm."
+	],
+	"minimumResources": {
+		"status": "not-tested",
+		"note": "No minimum has been measured for this app."
+	},
+	"setup": [
+		{
+			"question": "Which backend should it use?",
+			"options": [
+				"Supabase on your computer",
+				"Neon, once HoBo supports it for this app",
+				"Convex, once HoBo supports it for this app"
+			],
+			"standard": "Supabase on your computer"
+		}
+	],
+	"health": {
+		"status": "none",
+		"reason": "HoBo doesn’t watch this app. The start command waits until Supabase reports that its services are healthy."
+	},
+	"credentials": [],
+	"firstUse": [
+		"Create an account with a made-up email address.",
+		"Add an issue, mark it done, then reopen it.",
+		"Create a second account in a private window and check that its list is empty."
+	],
+	"how": "The page talks to Supabase’s own services, which run in Docker on your computer. Database rules keep each account to its own issues and files.",
+	"links": [
+		{
+			"title": "Supabase local development",
+			"url": "https://supabase.com/docs/guides/local-development"
+		}
+	],
+	"support": {
+		"path": "examples/try-site/README.md",
+		"section": "track-issues-on-a-real-backend"
+	},
+	"recipes": [],
+	"targets": [
+		{
+			"id": "computer",
+			"name": "Your computer",
+			"offer": "Private issues",
+			"evidence": {
+				"mode": "local",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "browser",
+			"name": "This browser",
+			"offer": "Not available",
+			"evidence": {
+				"mode": "browser",
+				"availability": "unsupported"
+			}
+		}
+	],
+	"backends": [
+		{
+			"id": "supabase",
+			"name": "Supabase",
+			"summary": "Runs on your computer with Supabase’s own local stack. It isn’t the hosted service, and HoBo can’t set up a hosted Supabase project.",
+			"sql": {
+				"status": "local",
+				"how": "Issues are rows in Postgres, and row rules limit each account to its own.",
+				"source": {
+					"url": "https://supabase.com/docs/guides/database/overview",
+					"read": "2026-12-26"
+				},
+				"run": {
+					"date": "2026-12-26",
+					"software": [
+						"Supabase CLI 3.7.0",
+						"Postgres 17.12.0.009",
+						"PostgREST 16.8"
+					]
+				}
+			},
+			"authentication": {
+				"status": "local",
+				"how": "People sign in with an email address and a password. The local stack doesn’t check that the address is theirs.",
+				"source": {
+					"url": "https://supabase.com/docs/guides/auth/passwords",
+					"read": "2026-12-26"
+				},
+				"run": {
+					"date": "2026-12-26",
+					"software": [
+						"Supabase CLI 3.7.0",
+						"Auth 2.199.0"
+					]
+				}
+			},
+			"files": {
+				"status": "local",
+				"how": "Each issue can hold one file of up to 1 MB in a private bucket.",
+				"source": {
+					"url": "https://supabase.com/docs/guides/storage",
+					"read": "2026-12-26"
+				},
+				"run": {
+					"date": "2026-12-26",
+					"software": [
+						"Supabase CLI 3.7.0",
+						"Storage 1.112.4"
+					]
+				}
+			},
+			"realtime": {
+				"status": "local",
+				"how": "A change appears in the account’s other tabs without a reload.",
+				"source": {
+					"url": "https://supabase.com/docs/guides/realtime/postgres-changes",
+					"read": "2026-12-26"
+				},
+				"run": {
+					"date": "2026-12-26",
+					"software": [
+						"Supabase CLI 3.7.0",
+						"Realtime 2.191.0"
+					]
+				}
+			}
+		},
+		{
+			"id": "neon",
+			"name": "Neon",
+			"summary": "Can’t run this app yet. Neon offers all four features, but HoBo only has a Neon database provider, and this app has never used it.",
+			"sql": {
+				"status": "planned",
+				"how": "Neon can create a temporary Postgres database without an account. HoBo’s provider for it has been tested only against stand-ins.",
+				"source": {
+					"url": "https://neon.com/docs/reference/claimable-neon",
+					"read": "2026-12-26"
+				},
+				"next": "Create the issue table and its access rules in a Neon database, then run this app’s check against it."
+			},
+			"authentication": {
+				"status": "unsupported",
+				"how": "Neon offers managed sign-in built on Better Auth. HoBo doesn’t set it up.",
+				"source": {
+					"url": "https://neon.com/docs/auth/overview",
+					"read": "2026-12-26"
+				},
+				"next": "Add Neon’s sign-in to HoBo’s provider and connect its accounts to the row rules."
+			},
+			"files": {
+				"status": "unsupported",
+				"how": "Neon offers S3-style object storage. HoBo doesn’t set it up.",
+				"source": {
+					"url": "https://neon.com/docs/storage/overview",
+					"read": "2026-12-26"
+				},
+				"next": "Add Neon’s storage to HoBo’s provider and check file access for each account."
+			},
+			"realtime": {
+				"status": "unsupported",
+				"how": "Neon offers live SQL queries as a beta. HoBo doesn’t set them up.",
+				"source": {
+					"url": "https://neon.com/docs/realtime/overview",
+					"read": "2026-12-26"
+				},
+				"next": "Add Neon’s live queries to HoBo’s provider and check that each account gets only its own changes."
+			}
+		},
+		{
+			"id": "convex",
+			"name": "Convex",
+			"summary": "Can’t run this app yet. Convex keeps documents and has no SQL, so the app’s data code would have to be rewritten.",
+			"sql": {
+				"status": "unsupported",
+				"how": "Convex reads and writes documents through JavaScript functions instead of SQL.",
+				"source": {
+					"url": "https://docs.convex.dev/database",
+					"read": "2026-12-26"
+				},
+				"next": "Write the issue list and its account checks as Convex functions."
+			},
+			"authentication": {
+				"status": "unsupported",
+				"how": "Convex offers its own sign-in and accepts other providers. HoBo doesn’t set either up for this app.",
+				"source": {
+					"url": "https://docs.convex.dev/auth",
+					"read": "2026-12-26"
+				},
+				"next": "Choose a sign-in for Convex and check the account in every function."
+			},
+			"files": {
+				"status": "planned",
+				"how": "HoBo’s Convex provider describes file storage, but this app has never used it. Anyone with a Convex file link can open the file.",
+				"source": {
+					"url": "https://docs.convex.dev/file-storage",
+					"read": "2026-12-26"
+				},
+				"next": "Serve files through a function that checks the account first."
+			},
+			"realtime": {
+				"status": "planned",
+				"how": "Convex updates query results as data changes. HoBo’s provider describes this, but this app has never used it.",
+				"source": {
+					"url": "https://docs.convex.dev/realtime",
+					"read": "2026-12-26"
+				},
+				"next": "Subscribe the page to the issue list function and check it with two accounts."
+			}
+		}
+	]
+}

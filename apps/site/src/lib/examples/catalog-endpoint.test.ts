@@ -3,6 +3,7 @@ import type { CatalogApp } from "@hobo/example-try-site/app-catalog.ts";
 import { describe, expect, it } from "vitest";
 
 import { GET } from "../../pages/examples/index.json.js";
+import { splitListings } from "./app-listings.js";
 import { nodRevision } from "./browser/nod/data-path.js";
 import { apps as runnable } from "./live/types.js";
 
@@ -26,7 +27,9 @@ describe("Examples catalog endpoint", () => {
 
 	it("lists every app the page can run, with the source it builds", async () => {
 		const { apps } = parse(await read());
-		expect(apps.map(({ page }) => page.anchor)).toEqual([...runnable]);
+		expect(splitListings(apps).runnable.map(({ anchor }) => anchor)).toEqual([
+			...runnable,
+		]);
 		expect(
 			apps.flatMap(({ example }) => (example ? [example.sourcePath] : [])),
 		).toEqual(["examples/try-site/apps/hello-world/app.ts"]);

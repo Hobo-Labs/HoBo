@@ -875,3 +875,5 @@ export class FakeCampPolicy implements CampPolicy {
 		return { ok: true as const, value: next };
 	}
 }
+
+export const unfinished = async () => "in-progress" as const;

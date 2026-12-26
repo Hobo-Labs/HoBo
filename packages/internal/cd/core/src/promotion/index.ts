@@ -56,6 +56,7 @@ export {
 	type DataMigrationRun,
 	MIGRATION_LABEL,
 	TRAILS_REASON,
+	type TrailsContractState,
 	type TrailsDeps,
 	type TrailsMigration,
 	type TrailsMigrations,

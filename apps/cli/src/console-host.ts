@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import type { CredentialResolver } from "@hobo/cd-core";
 import { UsageError } from "@hobo/commands";
 import {
@@ -37,6 +37,7 @@ import type {
 	ConsoleProvider,
 } from "./_generated/cue/console/types.js";
 import { consoleAdminPages } from "./console-admin.js";
+import { consoleDataDir } from "./home-catalogs.js";
 
 type Deployments = Pick<EventStore, "read">;
 
@@ -201,7 +202,7 @@ export async function openConsoleHost(
 		rules: claims.map((rule) => ({ ...rule, tags: [] })),
 	});
 	const store = createRuntimeLocalEventStore({
-		dataDir: join(input.hoboHome, "console"),
+		dataDir: consoleDataDir(input.hoboHome),
 		clock: { now: () => new Date().toISOString() },
 	});
 	const organizationsOf = (member: OrganizationMember) =>

@@ -170,11 +170,13 @@ describe("device connections on nats-server", () => {
 		const acceptor = createBusRelayTransport(() => acceptorBus);
 		await initiator.start(initiatorKeys);
 		await acceptor.start(acceptorKeys);
+		const handlerStarted = Promise.withResolvers<void>();
 		let handled = 0;
 		const subscription = acceptor.accept(
 			async () => true,
 			async () => {
 				handled += 1;
+				handlerStarted.resolve();
 			},
 		);
 		await acceptorBus.close();
@@ -186,11 +188,12 @@ describe("device connections on nats-server", () => {
 		acceptorBus = await integration.connect(acceptorKeys);
 		const outcome = await dialled;
 		expect(outcome.ok ? "delivered" : outcome.error).toBe("delivered");
-		expect(handled).toBe(1);
+		await handlerStarted.promise;
 		if (outcome.ok) await outcome.value.close();
 		await subscription.stop();
 		await initiator.stop();
 		await acceptor.stop();
+		expect(handled).toBe(1);
 	}, 60_000);
 
 	it("gives an observer no session: its template cannot publish relay subjects", async () => {
