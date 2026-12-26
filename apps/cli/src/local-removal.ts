@@ -20,7 +20,9 @@ import {
 	readContainerApproval,
 } from "./local-container-plan.js";
 import {
+	clearDataRemoval,
 	clearUnfinishedRestore,
+	markDataRemoval,
 	ownerEntryPrefix,
 } from "./local-container-restore.js";
 import { clearSetupRecord } from "./local-container-setup.js";
@@ -299,6 +301,7 @@ export function localRemoval(
 		if (!approval.destination?.adoptedVolumes.length)
 			await clearUnfinishedRestore(hoboHome, id);
 		await clearSetupRecord(hoboHome, id);
+		await clearDataRemoval(hoboHome, id);
 		await rm(pendingPath, { force: true });
 		await writeFile(removedPath(hoboHome, id), new Date().toISOString(), {
 			mode: 0o600,
@@ -343,6 +346,8 @@ export function localRemoval(
 			await attempt("container", "stop", "-t", "10");
 			await attempt("container", "rm", "--force");
 			await attempt("network", "network", "rm");
+			if (before.removes.some((entry) => entry.kind === "volume"))
+				await markDataRemoval(hoboHome, id);
 			await attempt("volume", "volume", "rm", "--force");
 			const after = await inventory();
 			if (!after.removes.length) await finish();

@@ -8,6 +8,7 @@ import {
 	containerProjectIdentity,
 	fingerprint,
 } from "../src/local-container-plan.js";
+import { refuseIncompleteData } from "../src/local-container-restore.js";
 import { createLocalDeploymentDownCommand } from "../src/local-deployment.js";
 import { lastRemoval, ownerTerminal } from "../src/local-removal.js";
 
@@ -257,7 +258,8 @@ it.each([
 ])(
 	"keeps the deletion pending for %s and finishes it on the next run",
 	async (_case, kind, left) => {
-		const { down, projectName, world } = await installation();
+		const { down, hoboHome, id, projectName, world } = await installation();
+		const starts = () => refuseIncompleteData(hoboHome, id);
 		world.failing.add(kind);
 		await expect(down()).resolves.toMatchObject({
 			ok: false,
@@ -269,6 +271,7 @@ it.each([
 				remaining: left.map((name) => `${kind} ${projectName}_${name}`),
 			},
 		});
+		expect(starts).toThrow("some of its data can already be gone");
 		world.failing.clear();
 		await expect(down()).resolves.toMatchObject({
 			ok: true,
@@ -277,6 +280,7 @@ it.each([
 				remaining: [],
 			},
 		});
+		expect(starts).not.toThrow();
 	},
 );
 

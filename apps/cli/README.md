@@ -916,7 +916,9 @@ separately.
 
 If Docker does not confirm that everything is gone, the result is
 `HOBO_LOCAL_DELETE_PENDING` with the items that are left. Run the command again
-to finish. It asks again and deletes only what remains. Once nothing is left, a
+to finish. It asks again and deletes only what remains. From the first volume
+it deletes until it is finished, `hobo up` refuses to start on the data that is
+left. Once nothing is left, a
 repeated deletion does nothing.
 
 The worker launches without pulling or building images. HoBo generates
@@ -954,6 +956,7 @@ reuses them. Before you can replace their credential, stop them with
 | `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
 | `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
 | `restore_unfinished` | An application's restore of this Bindle was interrupted | Run the same restore again. It removes what the interrupted one left behind. |
+| `removal_unfinished` | A confirmed `hobo down --delete` stopped while it deleted the data volumes | Run `hobo down --delete` to finish, then `hobo up` for a new installation. |
 | `restored_elsewhere` | A newer copy was restored from this Bindle or from a backup of it | Use the newest copy. To return to the original, stop every restored copy, remove the `HOBO_<ID>_ACTIVE_COPY` entry that the refusal names, then run `hobo up` in the original project. |
 | `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
 | `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |
