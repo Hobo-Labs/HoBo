@@ -545,7 +545,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   vitest config and `packages/internal/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
   `capVitestWorkers` (the root config through `vitestWorkerLimit`, which leaves `maxWorkers` out
   when no cap applies, as `exactOptionalPropertyTypes` requires). `packages/internal/ci/core` has its own config with no
-  cap, and the lane runs two of its files. Its global setup starts a local PostgreSQL when the runner has one
+  cap, and the lane runs three of its files. Its global setup starts a local PostgreSQL when the runner has one
   installed, so its workspace run skips these tests on some runners and not on others. `packages/internal/data/eventstore-postgres`
   has its own config with no cap too, and the lane runs two of its files. The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
   override every config (single-worker pins included) and which `scripts/test/memory-env.test.ts`
