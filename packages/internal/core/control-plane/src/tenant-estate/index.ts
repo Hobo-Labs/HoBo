@@ -4,8 +4,13 @@ import {
 	parseEventPosition,
 	readJournal,
 } from "@hobo/core";
+import { isJsonObject } from "@hobo/core/json";
 import { compareCodeUnits } from "@hobo/core/order";
-import { readDeploymentHistory } from "../orchestrator/history-scope.js";
+import { CLOUD_EVENTS } from "../events.js";
+import {
+	assertDeploymentHistoryScope,
+	DeploymentHistoryScopeError,
+} from "../orchestrator/history-scope.js";
 import { ERASED_PRINCIPAL_PREFIX } from "../orchestrator/ownership.js";
 import {
 	applyFact,
@@ -18,7 +23,12 @@ import {
 	deploymentViewProjection,
 	type ResourceLifecycle,
 } from "../projections/deployment-view.js";
-import type { TenantKeyStore } from "../tenant-lifecycle/index.js";
+import { collectStream } from "../store/index.js";
+import {
+	type TenantKeyStore,
+	TenantLifecycleError,
+} from "../tenant-lifecycle/index.js";
+import { answering } from "./answering.js";
 import {
 	conditionAt,
 	type DeploymentCondition,
@@ -33,6 +43,7 @@ export type TenantState =
 
 export interface TenantDeployment {
 	readonly deploymentId: string;
+	readonly release?: string;
 	readonly condition: DeploymentCondition;
 	readonly status: DeploymentViewRow["status"] | "unreadable";
 	readonly resources: Readonly<Partial<Record<ResourceLifecycle, number>>>;
@@ -76,27 +87,35 @@ export interface TenantEstate {
 	read(): Promise<TenantEstateReading>;
 }
 
-type RecordedDeployment = Pick<
-	TenantDeployment,
-	"status" | "resources" | "lastEventAt"
-> & { readonly condition: Exclude<DeploymentCondition, "stalled"> };
+type RecordedDeployment = Omit<TenantDeployment, "condition"> & {
+	readonly condition: Exclude<DeploymentCondition, "stalled">;
+};
 
 interface HeldTenant {
 	lastEventAt: string;
 	totals: TenantSummary["totals"];
 	totalsPending: boolean;
+	erasedPeople: number;
 	readonly pending: Map<string, string>;
 	readonly deployments: Map<string, RecordedDeployment>;
+}
+
+interface Lifecycles {
+	readonly tenants: ReadonlyMap<string, TenantState>;
+	readonly erasedPeople: ReadonlyMap<string, number>;
 }
 
 interface Observation {
 	readonly observedAtMs: number;
 	readonly tenants: ReadonlyMap<string, HeldTenant>;
-	readonly states: ReadonlyMap<string, TenantState> | undefined;
+	readonly states: Lifecycles["tenants"] | undefined;
 }
 
 const DEPLOYMENTS = "deployment:";
+const RELEASES = "release:";
+const KNOWN: ReadonlySet<string> = new Set(Object.values(CLOUD_EVENTS));
 const DEADLINE_MS = 10_000;
+const SILENT_DEADLINES = 3;
 const NO_TOTALS: OrganizationTotals = {
 	organizations: 0,
 	workspaces: 0,
@@ -127,13 +146,135 @@ function counted(resources: DeploymentViewRow["resources"]) {
 	return counts;
 }
 
+function identify(
+	streamId: string,
+): Pick<TenantDeployment, "deploymentId" | "release"> {
+	if (streamId.startsWith(DEPLOYMENTS))
+		return { deploymentId: streamId.slice(DEPLOYMENTS.length) };
+	const split = streamId.lastIndexOf(":");
+	return {
+		deploymentId: streamId.slice(RELEASES.length, split),
+		release: streamId.slice(split + 1),
+	};
+}
+
+function foldDeployment(
+	tenant: string,
+	streamId: string,
+	events: readonly EventEnvelope[],
+): RecordedDeployment | undefined {
+	const identity = identify(streamId);
+	const { deploymentId } = identity;
+	if (identity.release === undefined)
+		assertDeploymentHistoryScope(events, deploymentId, tenant);
+	else if (
+		events.some(
+			({ tenant: owner, data }) =>
+				owner !== tenant ||
+				!isJsonObject(data) ||
+				data.deploymentId !== deploymentId,
+		)
+	)
+		throw new DeploymentHistoryScopeError();
+	const row = deploymentViewProjection.get(
+		deploymentViewProjection.fold([...events]),
+		deploymentId,
+	);
+	if (row === undefined && !events.every(({ type }) => KNOWN.has(type)))
+		throw new Error("a deployment stream holds only unknown events");
+	const last = events.at(-1);
+	return (
+		row &&
+		last && {
+			...identity,
+			status: row.status,
+			condition: recordedCondition(row, events),
+			resources: counted(row.resources),
+			lastEventAt: last.ts,
+		}
+	);
+}
+
+function foldTotals(
+	tenant: string,
+	events: readonly EventEnvelope[],
+): OrganizationTotals {
+	const organizations = new Map<string, ParsedOrganization>();
+	for (const event of events) {
+		if (event.tenant !== tenant)
+			throw new Error("an organization journal names another tenant");
+		applyFact(organizations, parseFact(event));
+	}
+	return totalsOf([...organizations.values()]);
+}
+
+function emptied(entry: HeldTenant): HeldTenant {
+	return {
+		...entry,
+		totals: NO_TOTALS,
+		totalsPending: false,
+		pending: new Map(),
+		deployments: new Map(),
+	};
+}
+
+function summarize({
+	observedAtMs,
+	tenants,
+	states,
+}: Observation): TenantSummary[] {
+	return [...new Set([...tenants.keys(), ...(states?.keys() ?? [])])]
+		.sort(compareCodeUnits)
+		.map((tenant) => {
+			const entry = tenants.get(tenant);
+			return {
+				tenant,
+				lifecycle:
+					states === undefined
+						? { state: "unknown" }
+						: (states.get(tenant) ?? { state: "open" }),
+				lastEventAt: entry?.lastEventAt,
+				totals: entry?.totals ?? NO_TOTALS,
+				deployments: [...(entry?.deployments ?? [])]
+					.sort(([a], [b]) => compareCodeUnits(a, b))
+					.map(([, recorded]) => ({
+						...recorded,
+						condition: conditionAt(
+							recorded.condition,
+							recorded.lastEventAt,
+							observedAtMs,
+						),
+					})),
+			};
+		});
+}
+
 export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
-	const { journal, store, keys, operatorTenant, report } = options;
+	const { journal, store, keys, operatorTenant } = options;
 	const { now = Date.now, deadlineMs = DEADLINE_MS } = options;
+	const silenceMs = deadlineMs * SILENT_DEADLINES;
+	const steady: Pick<DurableEventStore, "read" | "readAll"> = {
+		read: (stream, from) => answering(store.read(stream, from), silenceMs),
+		readAll: (page) => answering(journal.readAll(page), silenceMs),
+	};
 	const held = new Map<string, HeldTenant>();
 	let last: { position: bigint; id: string } | undefined;
 	let latest: Observation | undefined;
 	let running: Promise<boolean> | undefined;
+
+	async function attempt<T>(
+		work: () => T | Promise<T>,
+		recoverable: (error: Error) => boolean = () => true,
+	): Promise<{ readonly value: T } | undefined> {
+		try {
+			return { value: await work() };
+		} catch (cause) {
+			const error = cause instanceof Error ? cause : new Error(String(cause));
+			if (!recoverable(error)) throw error;
+			options.report?.(error);
+			return undefined;
+		}
+	}
 
 	function note(event: EventEnvelope): void {
 		const { tenant, streamId, ts } = event;
@@ -142,21 +283,22 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 			lastEventAt: ts,
 			totals: NO_TOTALS,
 			totalsPending: false,
+			erasedPeople: 0,
 			pending: new Map(),
 			deployments: new Map(),
 		};
 		held.set(tenant, entry);
 		entry.lastEventAt = ts;
 		if (streamId === organizationStream(tenant)) entry.totalsPending = true;
-		else if (streamId.startsWith(DEPLOYMENTS))
-			entry.pending.set(streamId.slice(DEPLOYMENTS.length), ts);
+		else if (streamId.startsWith(DEPLOYMENTS) || streamId.startsWith(RELEASES))
+			entry.pending.set(streamId, ts);
 	}
 
 	async function follow(): Promise<void> {
 		const resumed = last;
 		let verified = resumed === undefined;
 		for await (const { position, event } of readJournal(
-			journal,
+			steady,
 			resumed && { after: parseEventPosition(resumed.position - 1n) },
 		)) {
 			if (!verified) {
@@ -173,94 +315,96 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 		await follow();
 	}
 
-	async function readTotals(tenant: string): Promise<OrganizationTotals> {
-		const organizations = new Map<string, ParsedOrganization>();
-		for await (const event of store.read(organizationStream(tenant))) {
-			if (event.tenant !== tenant)
-				throw new Error("an organization journal names another tenant");
-			applyFact(organizations, parseFact(event));
-		}
-		return totalsOf([...organizations.values()]);
-	}
-
-	async function readDeployment(
-		tenant: string,
-		deploymentId: string,
-		lastEventAt: string,
-	): Promise<RecordedDeployment> {
-		const row = deploymentViewProjection.get(
-			deploymentViewProjection.fold(
-				await readDeploymentHistory(store, deploymentId, tenant),
-			),
-			deploymentId,
+	async function readStream<T>(
+		streamId: string,
+		fold: (events: readonly EventEnvelope[]) => T,
+	): Promise<{ readonly value: T } | undefined> {
+		const events = await attempt(
+			() => collectStream(steady, streamId),
+			(error) => error instanceof TenantLifecycleError,
 		);
-		if (row === undefined)
-			throw new Error("a deployment stream holds no deployment");
-		return {
-			status: row.status,
-			condition: recordedCondition(row),
-			resources: counted(row.resources),
-			lastEventAt,
-		};
+		return events && attempt(() => fold(events.value));
 	}
 
 	async function open(tenant: string, entry: HeldTenant): Promise<void> {
-		if (entry.totalsPending)
-			try {
-				entry.totals = await readTotals(tenant);
-				entry.totalsPending = false;
-			} catch (error) {
-				entry.totals = "unreadable";
-				report?.(error instanceof Error ? error : new Error(String(error)));
-			}
-		for (const [deploymentId, lastEventAt] of entry.pending)
-			try {
-				entry.deployments.set(
-					deploymentId,
-					await readDeployment(tenant, deploymentId, lastEventAt),
-				);
-				entry.pending.delete(deploymentId);
-			} catch (error) {
-				entry.deployments.set(deploymentId, {
+		if (entry.totalsPending) {
+			const totals = await readStream(organizationStream(tenant), (events) =>
+				foldTotals(tenant, events),
+			);
+			entry.totals = totals?.value ?? "unreadable";
+			entry.totalsPending = totals === undefined;
+		}
+		for (const [streamId, lastEventAt] of entry.pending) {
+			const read = await readStream(streamId, (events) =>
+				foldDeployment(tenant, streamId, events),
+			);
+			if (read === undefined) {
+				entry.deployments.set(streamId, {
+					...identify(streamId),
 					status: "unreadable",
 					condition: "unknown",
 					resources: {},
 					lastEventAt,
 				});
-				report?.(error instanceof Error ? error : new Error(String(error)));
+				continue;
 			}
-	}
-
-	async function readStates() {
-		const states = new Map<string, TenantState>();
-		try {
-			for await (const { tenant, closedAt } of keys.closures())
-				states.set(tenant, { state: "closed", at: closedAt });
-			for await (const { tenant, subject, shreddedAt } of keys.tombstones())
-				if (subject === undefined)
-					states.set(tenant, { state: "erased", at: shreddedAt });
-			return states;
-		} catch (error) {
-			report?.(error instanceof Error ? error : new Error(String(error)));
-			return undefined;
+			entry.pending.delete(streamId);
+			if (read.value === undefined) entry.deployments.delete(streamId);
+			else entry.deployments.set(streamId, read.value);
 		}
 	}
 
+	async function readLifecycles(): Promise<Lifecycles> {
+		const tenants = new Map<string, TenantState>();
+		const erasedPeople = new Map<string, number>();
+		for await (const { tenant, closedAt } of answering(
+			keys.closures(),
+			silenceMs,
+		))
+			tenants.set(tenant, { state: "closed", at: closedAt });
+		for await (const { tenant, subject, shreddedAt } of answering(
+			keys.tombstones(),
+			silenceMs,
+		))
+			if (subject === undefined)
+				tenants.set(tenant, { state: "erased", at: shreddedAt });
+			else erasedPeople.set(tenant, (erasedPeople.get(tenant) ?? 0) + 1);
+		return { tenants, erasedPeople };
+	}
+
 	async function refresh(): Promise<boolean> {
-		try {
+		const done = await attempt(async () => {
 			const observedAtMs = now();
+			const lifecycles = (await attempt(readLifecycles))?.value;
+			const erased = (tenant: string) =>
+				lifecycles?.tenants.get(tenant)?.state === "erased";
+			if (latest && lifecycles)
+				latest = {
+					...latest,
+					states: lifecycles.tenants,
+					tenants: new Map(
+						[...latest.tenants].map(([tenant, entry]) => [
+							tenant,
+							erased(tenant) ? emptied(entry) : entry,
+						]),
+					),
+				};
 			await follow();
-			const states = await readStates();
-			for (const [tenant, entry] of held)
-				if (states?.get(tenant)?.state === "erased") {
-					entry.deployments.clear();
-					entry.pending.clear();
-					entry.totals = NO_TOTALS;
-					entry.totalsPending = false;
-				} else await open(tenant, entry);
+			for (const [tenant, entry] of held) {
+				if (erased(tenant)) {
+					held.set(tenant, emptied(entry));
+					continue;
+				}
+				const people = lifecycles?.erasedPeople.get(tenant) ?? 0;
+				if (lifecycles && people !== entry.erasedPeople) {
+					entry.erasedPeople = people;
+					entry.totalsPending = true;
+				}
+				await open(tenant, entry);
+			}
 			latest = {
 				observedAtMs,
-				states,
+				states: lifecycles?.tenants,
 				tenants: new Map(
 					[...held].map(([tenant, entry]) => [
 						tenant,
@@ -268,60 +412,29 @@ export function openTenantEstate(options: TenantEstateOptions): TenantEstate {
 					]),
 				),
 			};
-			return true;
-		} catch (error) {
-			report?.(error instanceof Error ? error : new Error(String(error)));
-			return false;
-		} finally {
-			running = undefined;
-		}
-	}
-
-	function summarize({ tenants, states }: Observation): TenantSummary[] {
-		const nowMs = now();
-		return [...new Set([...tenants.keys(), ...(states?.keys() ?? [])])]
-			.sort(compareCodeUnits)
-			.map((tenant) => {
-				const entry = tenants.get(tenant);
-				return {
-					tenant,
-					lifecycle:
-						states === undefined
-							? { state: "unknown" }
-							: (states.get(tenant) ?? { state: "open" }),
-					lastEventAt: entry?.lastEventAt,
-					totals: entry?.totals ?? NO_TOTALS,
-					deployments: [...(entry?.deployments ?? [])]
-						.sort(([a], [b]) => compareCodeUnits(a, b))
-						.map(([deploymentId, recorded]) => ({
-							...recorded,
-							deploymentId,
-							condition: conditionAt(
-								recorded.condition,
-								recorded.lastEventAt,
-								nowMs,
-							),
-						})),
-				};
-			});
+		});
+		running = undefined;
+		return done !== undefined;
 	}
 
 	return {
 		async read() {
+			const asked = now();
 			running ??= refresh();
 			let timer: NodeJS.Timeout | undefined;
 			const late = new Promise<false>((resolve) => {
 				timer = setTimeout(() => resolve(false), deadlineMs);
 			});
-			const current = await Promise.race([running, late]);
+			const refreshed = await Promise.race([running, late]);
 			clearTimeout(timer);
-			return latest === undefined
-				? { state: "unavailable" }
-				: {
-						state: current ? "current" : "stale",
-						observedAtMs: latest.observedAtMs,
-						tenants: summarize(latest),
-					};
+			if (latest === undefined) return { state: "unavailable" };
+			const { observedAtMs } = latest;
+			return {
+				state:
+					refreshed && observedAtMs >= asked - deadlineMs ? "current" : "stale",
+				observedAtMs,
+				tenants: summarize(latest),
+			};
 		},
 	};
 }
