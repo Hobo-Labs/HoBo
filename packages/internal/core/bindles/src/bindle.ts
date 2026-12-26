@@ -10,6 +10,7 @@ import {
 	requiredRuntimesForResources,
 	wasmComponentDependencyAnnotation,
 } from "./dependencies.js";
+import { PUBLIC_RELEASE_OPTION } from "./public-release.js";
 import {
 	assertNoBindleProviderSelection,
 	parseBindleRequirements,
@@ -150,6 +151,10 @@ function createBindleResource<K extends ResourceKind>(
 		},
 		with(...annotations: ProviderAnnotation[]): BindleResource<K> {
 			for (const annotation of annotations) {
+				if (annotation.option === PUBLIC_RELEASE_OPTION && kind !== "container")
+					throw new TypeError(
+						`publicRelease belongs on a container, not on a ${kind}`,
+					);
 				// Singleton platform traits: a later .with() replaces, not stacks.
 				if (
 					annotation.option === "session-replay" ||

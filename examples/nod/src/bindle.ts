@@ -1,4 +1,4 @@
-import { bindle } from "@hobo/bindles";
+import { bindle, publicRelease } from "@hobo/bindles";
 
 import { images } from "./images.ts";
 import { nodPort } from "./ingress.mts";
@@ -12,6 +12,7 @@ export default bindle("nod", (b) => {
 	const modelApi = b.container({ image: images.node }).dependsOn(inference);
 	const server = b
 		.container({ image: images.server })
+		.with(publicRelease({ application: "nod", modelSignIn: "local" }))
 		.dependsOn(postgres, browser, workspace, runtime, modelApi);
 	const ingress = b
 		.container({

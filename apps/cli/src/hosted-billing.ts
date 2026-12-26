@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { CiTenantPlan } from "@hobo/ci-core";
 import {
 	type CostReconciliationReport,
+	type EstimatedCost,
 	reconcileCost,
 	type SharedHostingBudgetAuthority,
 } from "@hobo/control-plane";
@@ -123,6 +124,36 @@ export interface ProviderCostReconciliation extends CostReconciliationReport {
 		readonly eventType: string;
 		readonly unit: string;
 	}[];
+	readonly unexpected: readonly string[];
+}
+
+function unexpectedCharges(
+	estimated: readonly EstimatedCost[],
+	charges: readonly ProviderCharge[],
+	currency: string,
+	toleranceBasisPoints: number,
+): string[] {
+	const sum = (lines: readonly EstimatedCost[], resource: string) =>
+		lines
+			.filter((line) => line.resource === resource)
+			.reduce((total, { minorUnits }) => total + minorUnits, 0);
+	const foreign = charges
+		.filter((charge) => charge.currency !== currency && charge.minorUnits > 0)
+		.map(
+			({ resource, minorUnits, currency: charged }) =>
+				`${resource} charged ${minorUnits} ${charged}, but costs are approved in ${currency}`,
+		);
+	const local = charges.filter((charge) => charge.currency === currency);
+	const excess = [...new Set(local.map(({ resource }) => resource))].flatMap(
+		(resource) => {
+			const approved = sum(estimated, resource);
+			const charged = sum(local, resource);
+			return charged > approved + (approved * toleranceBasisPoints) / 10_000
+				? [`${resource} charged ${charged} ${currency}, expected ${approved}`]
+				: [];
+		},
+	);
+	return [...foreign, ...excess];
 }
 
 export async function reconcileProviderCharges(
@@ -160,5 +191,14 @@ export async function reconcileProviderCharges(
 			? undefined
 			: { toleranceBasisPoints: input.toleranceBasisPoints }),
 	});
-	return { ...report, uncosted: expected.uncosted };
+	return {
+		...report,
+		uncosted: expected.uncosted,
+		unexpected: unexpectedCharges(
+			expected.estimated,
+			input.charges,
+			expected.currency,
+			input.toleranceBasisPoints ?? 0,
+		),
+	};
 }

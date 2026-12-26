@@ -164,6 +164,12 @@ export {
 	rollout,
 } from "./features.js";
 export {
+	PUBLIC_RELEASE_OPTION,
+	type PublicRelease,
+	publicRelease,
+	readPublicRelease,
+} from "./public-release.js";
+export {
 	assertNoBindleProviderSelection,
 	BINDLE_PROVIDER_SELECTION_FORBIDDEN,
 	BINDLE_PROVIDER_SELECTION_REMEDIATION,

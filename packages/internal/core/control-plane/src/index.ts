@@ -107,6 +107,20 @@ export {
 	releaseDeploymentQuota,
 } from "./gateway/deployment-quota.js";
 export {
+	admitRelease,
+	captureReleaseVacancy,
+	publishRelease,
+	type ReleaseAdmissionRequest,
+	type ReleaseStatus,
+	ReleaseVersionError,
+	releasedApplicationNames,
+	releaseRefusals,
+	releaseRejection,
+	releaseStatuses,
+	stopRelease,
+	vacateRelease,
+} from "./gateway/deployment-release.js";
+export {
 	type AuthzResult,
 	authorize,
 	type DeployCommand,

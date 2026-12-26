@@ -7,6 +7,7 @@ import { initStation } from "@hobo/stations";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createBrokerCommand } from "../src/broker-command.js";
 import type { JsonObject } from "../src/json.js";
+import { releaseStore } from "./helpers/release-store.js";
 
 const catalog: BrokerCatalog = {
 	catalogHash: "sha256:catalog-cli",
@@ -85,12 +86,14 @@ describe("hobo broker — the Conductor on the CLI", () => {
 				spendEstimateUsd: 5,
 			}),
 		);
-		const unconfigured = await createBrokerCommand({ catalog }).run(
-			runContext({ policies: policiesPath, request: requestPath }),
-		);
+		const unconfigured = await createBrokerCommand({
+			catalog,
+			releases: releaseStore(),
+		}).run(runContext({ policies: policiesPath, request: requestPath }));
 		expect(unconfigured.ok).toBe(false);
 		expect(unconfigured.message).toContain("quote-authority-required");
 		const command = createBrokerCommand({
+			releases: releaseStore(),
 			catalog,
 			trustCallerEstimates: true,
 		});
@@ -133,6 +136,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 			home,
 		]);
 		const result = await createBrokerCommand({
+			releases: releaseStore(),
 			catalog,
 			trustCallerEstimates: true,
 		}).run({
@@ -160,6 +164,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 			}),
 		);
 		const command = createBrokerCommand({
+			releases: releaseStore(),
 			catalog,
 			trustCallerEstimates: true,
 		});
@@ -175,6 +180,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 	it("broker up with no cloud config registers this machine as a local provider host", async () => {
 		const bare = await mkdtemp(join(tmpdir(), "hobo-broker-bare-"));
 		const command = createBrokerCommand({
+			releases: releaseStore(),
 			catalog,
 			trustCallerEstimates: true,
 		});
@@ -215,6 +221,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 	it("broker up without a Station says how to create one", async () => {
 		const bare = await mkdtemp(join(tmpdir(), "hobo-broker-nostation-"));
 		const command = createBrokerCommand({
+			releases: releaseStore(),
 			catalog,
 			trustCallerEstimates: true,
 		});
@@ -250,6 +257,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 			}),
 		);
 		const command = createBrokerCommand({
+			releases: releaseStore(),
 			catalog,
 			trustCallerEstimates: true,
 		});
@@ -281,6 +289,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 			JSON.stringify({ ...policies, catalog: "registry" }),
 		);
 		const command = createBrokerCommand({
+			releases: releaseStore(),
 			catalog,
 			trustCallerEstimates: true,
 		});
@@ -318,6 +327,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 	it("broker config --init scaffolds, then config validates and summarizes", async () => {
 		const project = await mkdtemp(join(tmpdir(), "hobo-broker-cfg-"));
 		const command = createBrokerCommand({
+			releases: releaseStore(),
 			catalog,
 			trustCallerEstimates: true,
 		});
@@ -383,6 +393,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 			}),
 		);
 		const command = createBrokerCommand({
+			releases: releaseStore(),
 			catalog,
 			trustCallerEstimates: true,
 			fetchFn: async () => ({
@@ -439,6 +450,7 @@ describe("hobo broker — the Conductor on the CLI", () => {
 
 	it("prints the rejection matrix and rejects unknown subcommands", async () => {
 		const command = createBrokerCommand({
+			releases: releaseStore(),
 			catalog,
 			trustCallerEstimates: true,
 		});

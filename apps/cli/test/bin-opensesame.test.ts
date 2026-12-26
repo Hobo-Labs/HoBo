@@ -474,7 +474,7 @@ describe.concurrent("the composed binaries' own event store, on a signal", () =>
 	);
 
 	it(
-		"hobo-mcp removes it on SIGTERM while it serves, and still ends by it",
+		"hobo-mcp serves from the home store, leaves no throwaway one and still ends by SIGTERM",
 		async (context) => {
 			const { expect } = context;
 			const dirs = dirsFor(context);
@@ -482,7 +482,7 @@ describe.concurrent("the composed binaries' own event store, on a signal", () =>
 				dirs,
 				HOBO_MCP_BIN,
 				[],
-				() => leftYards(dirs).length > 0,
+				() => existsSync(join(dirs.root, ".hobo", "runtime")),
 				"SIGTERM",
 			);
 			expect(ended.signal, ended.stderr).toBe("SIGTERM");

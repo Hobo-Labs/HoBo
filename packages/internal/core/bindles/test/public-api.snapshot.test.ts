@@ -140,6 +140,9 @@ export function createBindlesPublicApiSnapshot(
 		"CadenceError",
 		"cadenceViolations",
 		"readCadence",
+		"publicRelease",
+		"PUBLIC_RELEASE_OPTION",
+		"readPublicRelease",
 		// App Kit taxonomy (prefer over "membrane types" at Bindle layer)
 		"APP_KIT_KINDS",
 		"HTTP_APP_KIT_KINDS",
@@ -631,6 +634,22 @@ export function createBindlesPublicApiSnapshot(
 				kind: "cadence-helper",
 				signature:
 					"cadenceViolations(definition: BindleDefinition): readonly CadenceViolation[]",
+			},
+			{
+				name: "publicRelease",
+				kind: "release-annotation",
+				signature: "publicRelease(release: PublicRelease): ProviderAnnotation",
+			},
+			{
+				name: "PUBLIC_RELEASE_OPTION",
+				kind: "release-constant",
+				signature: 'const PUBLIC_RELEASE_OPTION: "release"',
+			},
+			{
+				name: "readPublicRelease",
+				kind: "release-helper",
+				signature:
+					"readPublicRelease(annotations: readonly ProviderAnnotation[]): JsonObject | undefined",
 			},
 			{
 				name: "APP_KIT_KINDS",

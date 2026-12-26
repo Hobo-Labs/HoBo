@@ -4,6 +4,7 @@ import type { VerbFlags } from "@hobo/cli-shell";
 import { BROKER_CONNECTOR_DEFINITIONS } from "@hobo/cloud-defaults/broker-connectors";
 import type { CommandModule } from "@hobo/commands";
 import { loadProjectManifest } from "@hobo/commands";
+import { ANONYMOUS_PRINCIPAL } from "@hobo/control-plane";
 import { must } from "@hobo-labs/core/total-access";
 import {
 	type BrokerCatalog,
@@ -27,6 +28,7 @@ import { resolveStationContext } from "@hobo-labs/platform-sdk";
 import { z } from "zod";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import type { OpenBillingHost } from "./billing-operations.js";
+import { resolveAgentPrincipal } from "./credential-presenter.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import {
 	cloneAsJson,
@@ -35,6 +37,8 @@ import {
 	type JsonValue,
 	parseJsonValue,
 } from "./json.js";
+import { operatingSystemAccount } from "./project-ownership.js";
+import type { ReleaseStore } from "./release-operations.js";
 
 const StationMissing = z.object({
 	code: z.literal("station-missing"),
@@ -70,6 +74,8 @@ function requireStationPins(
 
 export interface BrokerCommandDeps {
 	readonly catalog: BrokerCatalog;
+	readonly releases: ReleaseStore;
+	readonly ownerAbsent?: boolean;
 	readonly pricingAuthority?: BrokerPricingAuthority;
 	readonly trustCallerEstimates?: boolean;
 	readonly fetchFn?: FetchLike;
@@ -291,7 +297,25 @@ export function createBrokerCommand(
 						request: await readJson(flags.request, "billing request"),
 						cwd: projectDir,
 						env: process.env,
+						releases: deps.releases,
 						...(deps.openBilling ? { open: deps.openBilling } : undefined),
+					});
+				}
+
+				if (subcommand === "release") {
+					if (!isJsonString(flags.request))
+						throw new BrokerParseError(
+							"release-request-required",
+							"release-request-required: broker release needs --request <file>",
+						);
+					const { releaseCommand } = await import("./release-operations.js");
+					const agent = resolveAgentPrincipal(process.env);
+					return await releaseCommand({
+						request: await readJson(flags.request, "release request"),
+						store: deps.releases,
+						actor: agent ?? operatingSystemAccount() ?? ANONYMOUS_PRINCIPAL,
+						ownerAbsent: deps.ownerAbsent === true || agent !== null,
+						nowMs: Date.now,
 					});
 				}
 
@@ -524,7 +548,7 @@ export function createBrokerCommand(
 					code: "HOBO_BROKER_USAGE",
 					message: `hobo broker: unknown subcommand '${subcommand}'`,
 					remediation: [
-						"Use `hobo broker up`, `hobo broker config [--init]`, `hobo broker resolve --policies <file> --request <file>`, or `hobo broker matrix`.",
+						"Use `hobo broker up`, `hobo broker config [--init]`, `hobo broker resolve --policies <file> --request <file>`, `hobo broker matrix`, `hobo broker billing --request <file>`, or `hobo broker release --request <file>`.",
 					],
 					data: { command: "broker" },
 				};

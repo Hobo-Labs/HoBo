@@ -40,6 +40,7 @@ const PLATFORM_OPTIONS = new Set([
 	"endpoint",
 	"env",
 	"dependency",
+	"release",
 	"session-replay",
 	"status-page",
 	"webapp",
