@@ -86,13 +86,16 @@ export async function completeOwnerHandoff(
 		urlElicitation: false,
 		apps: false,
 	};
+	let reselect = false;
 	const choice = await recoverStore(request, signal, async (prompt) => {
 		check();
+		const args = { family, cwd, reselect };
+		reselect = true;
 		session.request = prompt;
 		try {
 			return await session.storeChoice?.callTool(
 				CHOOSE_SECRET_STORE_TOOL,
-				{ family, cwd },
+				args,
 				{ formElicitation: true, apps: false },
 				prompt,
 			);

@@ -131,6 +131,11 @@ it.skipIf(!supportsOwnerGuard()).each(["ci", "cd"] as const)(
 				completeOwnerHandoff(mcp, family, cwd, async () => approve, signal),
 			).rejects.toMatchObject({ code: "HOBO_OWNER_SIGN_IN" });
 			expect(calls).not.toHaveBeenCalled();
+			vi.spyOn(mcp.sessions, "establish").mockResolvedValueOnce({
+				status: "sign-in-needed",
+				store: "Bitwarden",
+				code: "HOBO_CI_BITWARDEN_API_KEY_REJECTED",
+			});
 			const form = vi
 				.fn()
 				.mockResolvedValueOnce(approve)
@@ -141,9 +146,18 @@ it.skipIf(!supportsOwnerGuard()).each(["ci", "cd"] as const)(
 				.mockResolvedValueOnce({
 					action: "accept",
 					content: { BWS_SERVER: "us" },
+				})
+				.mockResolvedValueOnce({ action: "accept", content: {} })
+				.mockResolvedValueOnce({
+					action: "accept",
+					content: { BWS_SERVER: "eu" },
 				});
 			const result = await completeOwnerHandoff(mcp, family, cwd, form, signal);
 			expect(result).toMatchObject({ ok: true, code: "HOBO_OK" });
+			expect(form.mock.calls[3]?.[1]).toMatchObject({ retry: true });
+			expect(form.mock.calls[4]?.[1]).toMatchObject({ canGoBack: true });
+			const settings = await mcp.owner.storeSettingsFor?.(family, cwd).read();
+			expect(settings).toMatchObject({ BWS_SERVER: "eu" });
 			expect(JSON.stringify(result)).not.toContain("private detail");
 			expect(calls).toHaveBeenCalledOnce();
 			expect(calls.mock.calls[0]?.slice(0, 2)).toEqual([
