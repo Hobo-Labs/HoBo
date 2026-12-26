@@ -12,6 +12,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./deployment-release": {
+			"types": "./dist/deployment-release.d.ts",
+			"default": "./dist/deployment-release.js"
+		},
 		"./guardrails": {
 			"types": "./dist/agent-guardrails.d.ts",
 			"default": "./dist/agent-guardrails.js"

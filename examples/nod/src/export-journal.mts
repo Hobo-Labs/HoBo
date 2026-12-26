@@ -1,5 +1,3 @@
-import { join } from "node:path";
-
 import { parseExportEvent } from "./_generated/cue/nod_export/parse.js";
 import type { ExportEvent } from "./_generated/cue/nod_export/types.js";
 import { type Journal, openJournal, readJournal } from "./event-journal.mts";
@@ -50,17 +48,6 @@ const kind = {
 	initial: [],
 	applied,
 };
-
-export function exportLayout(home: string, id: string) {
-	const root = join(home, "exports", "nod", id);
-	return {
-		root,
-		journal: join(root, "journal"),
-		assets: join(root, "assets"),
-		sealed: join(root, "sealed"),
-		work: join(root, "work"),
-	};
-}
 
 export type ExportJournal = Journal<ExportEvent, ExportReport>;
 

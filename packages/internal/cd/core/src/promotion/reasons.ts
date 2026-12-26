@@ -30,6 +30,8 @@ export const PROMOTION_REASON = Object.freeze({
 	approvalDenied: "promotion-approval-denied",
 	approvalExpired: "promotion-approval-expired",
 	notAwaitingApproval: "promotion-not-awaiting-approval",
+	notInFlight: "promotion-not-in-flight",
+	aborted: "promotion-aborted",
 	hookFailed: "promotion-hook-failed",
 	trailsUnavailable: "promotion-trails-unavailable",
 	trailsFailed: "promotion-trails-failed",

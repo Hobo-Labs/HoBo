@@ -59,6 +59,7 @@ export function createInfisicalSecretsPort(options: {
 			return { versionId: String(version) };
 		},
 		access: (name) => read(name),
+		proveWritable: (names) => client.proveWritable(names),
 		async accessVersion(name, versionId) {
 			if (!/^[1-9]\d{0,9}$/u.test(versionId))
 				return {

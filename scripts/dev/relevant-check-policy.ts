@@ -539,6 +539,14 @@ export function selectRelevantChecks(
 		});
 	}
 
+	if (touched(["tools/cue-ts"])) {
+		checks.push({
+			command: "go",
+			serial: true,
+			args: ["-C", "tools/cue-ts", "test", "./..."],
+			reason: "the CUE generator must agree with CUE on every repo definition",
+		});
+	}
 	if (files.some((file) => file.endsWith(".cue")))
 		checks.push({
 			command: "pnpm",
@@ -934,7 +942,10 @@ export function selectRelevantChecks(
 	if (
 		rootTestsChanged ||
 		touched(["tools/cue-ts", "tools/oxlint", "oxlint.config.ts"]) ||
-		touchedAny([/^vitest[^/]*\.config\.ts$/u])
+		touchedAny([
+			/^(?:tools\/[^/]+\/)?vitest[^/]*\.config\.ts$/u,
+			/^(?:\.github|\.optimizexp|deploy)\/.+\.m?ts$/u,
+		])
 	) {
 		const batchRoot =
 			options.promotion &&
@@ -954,7 +965,7 @@ export function selectRelevantChecks(
 						turboConcurrencyArg(),
 					],
 			reason:
-				"root scripts, tests and lint rules must stay type-clean after building workspace dependencies",
+				"root scripts, tests, lint rules and tooling must stay type-clean after building workspace dependencies",
 		});
 	}
 

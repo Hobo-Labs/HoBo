@@ -136,6 +136,15 @@ export function parseSecretNames(
 	return Object.freeze(list.secrets.map((secret) => nameOf(operation, secret)));
 }
 
+export function parseSecretMetadata(
+	operation: string,
+	json: JsonValue,
+): InfisicalSecret["secretMetadata"] {
+	const { secret } = envelopeOf(operation, json);
+	nameOf(operation, secret);
+	return secret?.secretMetadata ?? [];
+}
+
 /** The version a write produced; the echoed value is not read. */
 export function parseWrittenVersion(
 	operation: string,

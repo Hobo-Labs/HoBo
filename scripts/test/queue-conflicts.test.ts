@@ -15,7 +15,7 @@ import {
 	type Thresholds,
 	withEntryMerges,
 } from "../ci/merge-flow-metrics.mts";
-import { gitConflicts } from "../ci/queue-conflicts.mts";
+import { type ConflictingFiles, gitConflicts } from "../ci/queue-conflicts.mts";
 
 const thresholds: Thresholds = {
 	windowHours: 24,
@@ -28,6 +28,7 @@ const thresholds: Thresholds = {
 	maxRunlessEntryMinutes: 10,
 	maxQueueStallMinutes: 30,
 	maxHealthReportAgeHours: 48,
+	maxRunnerWaitMinutes: 8,
 };
 
 const at = (clock: string) => `2026-12-23T${clock}:00Z`;
@@ -78,7 +79,9 @@ function fakeGithub(refuse = false) {
 			if (path.includes("/comments?")) return comments;
 			if (path.includes("/compare/"))
 				return {
-					base_commit: { sha: "b".repeat(40) },
+					base_commit: {
+						sha: (path.includes("/compare/main...") ? "b" : "a").repeat(40),
+					},
 					merge_base_commit: { sha: "c".repeat(40) },
 				};
 			return { head: { sha: "d".repeat(40) } };
@@ -87,10 +90,14 @@ function fakeGithub(refuse = false) {
 	return { http, comments, paths };
 }
 
-async function measure(files: () => readonly string[], refuse = false) {
+async function measure(
+	files: ConflictingFiles,
+	refuse = false,
+	queue: Recorded = recorded,
+) {
 	const github = fakeGithub(refuse);
 	const report = evaluate(
-		await withEntryMerges(github.http, recorded, thresholds, files),
+		await withEntryMerges(github.http, queue, thresholds, files),
 		{
 			thresholds,
 			generatedAt: recorded.windowEnd,
@@ -99,7 +106,7 @@ async function measure(files: () => readonly string[], refuse = false) {
 		},
 	);
 	const comment = () =>
-		commentOnConflicts(github.http, report, stuckEntries(recorded, thresholds));
+		commentOnConflicts(github.http, report, stuckEntries(queue, thresholds));
 	const { state, summary, evidence } = report.signals.M4;
 	return { ...github, comment, state, summary, evidence: evidence.join("\n") };
 }
@@ -159,6 +166,76 @@ describe("M4 for a stuck queue entry", () => {
 			(await m4.comment()).join("\n"),
 			/^::warning title=queue conflict comment failed::#7195: 403/u,
 		);
+	});
+});
+
+describe("M4 for an entry that conflicts with one ahead of it", () => {
+	const queueBehind = (ahead: number): Recorded => {
+		const numbers = Array.from({ length: ahead }, (_, index) => 7100 + index);
+		return {
+			...recorded,
+			open: [
+				...recorded.open,
+				...numbers.map((number) => ({
+					number,
+					base: "main",
+					head: `feature/${number}`,
+					draft: false,
+					createdAt: at("17:00"),
+				})),
+			],
+			enqueues: [
+				...recorded.enqueues,
+				...numbers.map((number) => ({ number, at: at("18:00") })),
+			],
+			runs: [
+				...recorded.runs,
+				...numbers.map((number) => ({
+					event: "merge_group" as const,
+					conclusion: "in_progress",
+					baseRefs: ["main"],
+					branch: `gh-readonly-queue/main/pr-${number}-${"a".repeat(40)}`,
+					createdAt: at("18:01"),
+				})),
+			],
+		};
+	};
+	const conflictsAhead: ConflictingFiles = ({ main }) =>
+		main === "a".repeat(40) ? ["recipes.test.ts"] : [];
+
+	it("names that entry and says to wait for it, in the issue and in the comment", async () => {
+		const m4 = await measure(conflictsAhead, false, queueBehind(1));
+		assert.match(m4.summary, /#7195 \(conflicts with #7100\)$/u);
+		assert.match(
+			m4.evidence,
+			/conflicts with #7100 ahead of it in the queue in `recipes\.test\.ts`.*take #7195 out.*wait until #7100 lands, merge main into its branch/u,
+		);
+		assert.doesNotMatch(m4.evidence, /close #7195|conflicts with main/u);
+		assert.ok(
+			m4.paths.some((path) => path.includes("/compare/feature%2F7100...")),
+		);
+		assert.deepEqual(await m4.comment(), [
+			"#7195: commented on its conflict with #7100",
+		]);
+		assert.match(
+			m4.comments[0]?.body ?? "",
+			/conflicts with #7100.*wait until #7100 lands/su,
+		);
+	});
+
+	it("tries no entry queued behind it", async () => {
+		const m4 = await measure(conflictsAhead);
+		assert.doesNotMatch(m4.evidence, /conflict/u);
+		assert.ok(!m4.paths.some((path) => path.includes("/compare/b7204")));
+	});
+
+	it("stops after 20 merges and says that it did not try the rest", async () => {
+		const m4 = await measure(() => [], false, queueBehind(21));
+		assert.equal(
+			m4.paths.filter((path) => path.includes("/compare/feature")).length,
+			20,
+		);
+		assert.match(m4.evidence, /could not be read: #7120 was not tried/u);
 	});
 });
 

@@ -16,7 +16,7 @@ import {
 	parseDecimal,
 } from "@hobo/economics-pricing";
 import { parseProfileId } from "@hobo/manifest-capability";
-import { parseDocument, visit } from "yaml";
+import { type Document, visit } from "yaml";
 import {
 	type ApiSection,
 	type AuthFlow,
@@ -31,6 +31,7 @@ import {
 	ProviderManifestSchema,
 	type TierList,
 } from "./_generated/provider_manifest_pb.js";
+import { readYaml } from "./yaml.js";
 
 // public-contract: the schema id every provider manifest document carries.
 export const PROVIDER_MANIFEST_SCHEMA = "hobo.provider-manifest/v1";
@@ -711,20 +712,7 @@ export function parseProviderManifestJson(value: JsonValue): ParseResult {
 	return { ok: true, manifest: manifest as ParsedProviderManifest };
 }
 
-function readYaml(
-	text: string,
-): { value: JsonValue } | { issues: readonly ManifestIssue[] } {
-	const document = parseDocument(text);
-	if (document.errors.length > 0) {
-		return {
-			issues: document.errors.map((error) => ({
-				path: "",
-				message: error.message,
-			})),
-		};
-	}
-	// A YAML author writes `amount: 0.10`. Decoding that as a float would turn
-	// money into 0.1 and then into binary; keep the digits exactly as written.
+function keepWrittenNumbers(document: Document) {
 	visit(document, {
 		Scalar(_key, node) {
 			if (Number.isFinite(node.value) && node.source !== undefined) {
@@ -732,8 +720,6 @@ function readYaml(
 			}
 		},
 	});
-	// SAFETY: yaml's toJS yields plain JSON-shaped data; fromJson refines it next.
-	return { value: document.toJS() as JsonValue };
 }
 
 /** Parse manifest text. YAML is the default authoring format. */
@@ -757,7 +743,7 @@ export function parseProviderManifest(
 			};
 		}
 	}
-	const read = readYaml(text);
+	const read = readYaml(text, keepWrittenNumbers);
 	if ("issues" in read) return { ok: false, issues: read.issues };
 	return parseProviderManifestJson(read.value);
 }

@@ -6,6 +6,14 @@ export type CdOperatorRole = ("reader" | "proposal-agent" | "approver" | "execut
 export type CdInputPath = string
 export type CdRegistryBase = string
 export type CdTopologyName = string
+export type SignalName = string
+export type SignalReference = string
+export type SignalEndpoint = string
+export type SignalCredential = string
+export type SignalQuery = string
+export type SignalLogQuery = string
+export type SignalFraction = number
+export type SignalObjective = number
 /**
  * The package's fixture gate accepts each declared topology record
  * (cd_topology.proto; src/cd-topology.ts parses them).
@@ -52,6 +60,20 @@ CdGitInput?: CdGitInput
 CdGithubInput?: CdGithubInput
 CdBucketInput?: CdBucketInput
 CdJournalInput?: CdJournalInput
+SignalName?: SignalName
+SignalReference?: SignalReference
+SignalEndpoint?: SignalEndpoint
+SignalCredential?: SignalCredential
+SignalQuery?: SignalQuery
+SignalLogQuery?: SignalLogQuery
+SignalFraction?: SignalFraction
+SignalObjective?: SignalObjective
+SignalCohorts?: SignalCohorts
+SignalMetric?: SignalMetric
+SignalDurationMetric?: SignalDurationMetric
+SignalRelease?: SignalRelease
+SignalBackend?: SignalBackend
+CdSignalRegistration?: CdSignalRegistration
 CdTopology?: CdTopology
 CdTopologyName?: CdTopologyName
 CampEnvironmentType?: CampEnvironmentType
@@ -229,6 +251,71 @@ tenant: CdTopologyName
 trustedRootJson: string
 v: 1
 workflow: string
+}
+export interface SignalCohorts {
+baseline: SignalQuery
+candidate: SignalQuery
+}
+export interface SignalMetric {
+baseline: SignalQuery
+candidate: SignalQuery
+limit: SignalFraction
+objective?: SignalObjective
+}
+export interface SignalDurationMetric {
+baseline: SignalQuery
+candidate: SignalQuery
+limit: number
+objective?: SignalObjective
+}
+export interface SignalRelease {
+ciRun: SignalReference
+commit: string
+digest: string
+promotionId: SignalReference
+revision: SignalReference
+version: SignalReference
+}
+export interface SignalBackend {
+credential?: SignalCredential
+endpoint: SignalEndpoint
+}
+export interface CdSignalRegistration {
+dependency: SignalName
+deployment: {
+baseline: SignalRelease
+candidate: SignalRelease
+provider: SignalReference
+region: SignalReference
+stationId: SignalReference
+yardId: SignalReference
+}
+environment: SignalReference
+logs?: {
+credential?: SignalCredential
+endpoint: SignalEndpoint
+query: SignalLogQuery
+}
+metrics?: {
+credential?: SignalCredential
+endpoint: SignalEndpoint
+signals: {
+business?: SignalMetric
+capacity?: SignalMetric
+dependency?: SignalMetric
+errors?: SignalMetric
+health?: SignalMetric
+latency?: SignalDurationMetric
+network?: SignalDurationMetric
+routing?: SignalMetric
+saturation?: SignalMetric
+}
+traffic: SignalCohorts
+}
+project: SignalReference
+service: SignalName
+traces?: SignalBackend
+v: 1
 }
 export interface CdTopologyCamp {
 /**

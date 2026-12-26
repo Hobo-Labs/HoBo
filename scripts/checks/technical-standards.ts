@@ -14,6 +14,8 @@ import { trackedUnpinnedNodeFindings } from "./pinned-node-entrypoints.mts";
 import { releaseAgeSettingFindings } from "./release-age-settings.mts";
 import { PACT_LEDGER, trackedPactReplayFindings } from "./replayed-pacts.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
+import { trackedUncheckedToolingFindings } from "./unchecked-tooling.mts";
+import { trackedUncomparedGeneratorFindings } from "./uncompared-generators.mts";
 import { ciCallers, unreachedCommandFindings } from "./unreached-commands.mts";
 import { trackedUnreadCliOptions } from "./unread-cli-options.mts";
 
@@ -434,8 +436,8 @@ if (emptyFindings.length > 0) {
 }
 
 const gatedFindings = rootScripts
-	? trackedGatedTestFindings(rootScripts, callers)
-	: { refused: [], leftover: [] };
+	? trackedGatedTestFindings(rootScripts, ciCallers({ unattended: true }))
+	: { refused: [], leftover: [], leftOut: [] };
 reportLeftovers("GATE_DECLARATIONS", gatedFindings.leftover);
 if (gatedFindings.refused.length > 0) {
 	fail(
@@ -446,7 +448,42 @@ if (gatedFindings.refused.length > 0) {
 	);
 }
 
+if (gatedFindings.leftOut.length > 0) {
+	fail(
+		[
+			"A test file that its package's test script leaves out runs only where a CI lane names it. Add it to that script, or run it in a lane that a pull request, a merge group, a push to main or a schedule starts (scripts/ci/lanes). A lane or workflow that only a person starts does not count:",
+			...gatedFindings.leftOut.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
 const repoWideTasks = ".mise/tasks/fabric.toml";
+const uncheckedFindings = rootScripts
+	? trackedUncheckedToolingFindings(rootScripts)
+	: { refused: [], leftover: [] };
+reportLeftovers("UNCHECKED_TOOLING", uncheckedFindings.leftover);
+if (uncheckedFindings.refused.length > 0) {
+	fail(
+		[
+			"Repository tooling that nothing type-checks or tests breaks unnoticed. Include the file in the root tsconfig.json or its tool's own project, run its test in a lane that a change or a schedule starts (scripts/ci/lanes), or give the reason in UNCHECKED_TOOLING (scripts/checks/unchecked-tooling.mts):",
+			...uncheckedFindings.refused.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+const uncomparedFindings = rootScripts
+	? trackedUncomparedGeneratorFindings(rootScripts)
+	: { refused: [], leftover: [] };
+reportLeftovers("COMPARED_GENERATORS", uncomparedFindings.leftover);
+if (uncomparedFindings.refused.length > 0) {
+	fail(
+		[
+			"A generated file that nothing compares with its generator goes out of date unnoticed. Run the generator's --check mode in a lane or a package test script, or compare its output in a test and name that test in COMPARED_GENERATORS (scripts/checks/uncompared-generators.mts). If nothing uses the output, delete it with its generator:",
+			...uncomparedFindings.refused.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
 const wholeRepoFindings =
 	rootScripts && existsSync(repoWideTasks)
 		? wholeRepoCheckFindings(

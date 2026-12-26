@@ -7,13 +7,16 @@ export type BitwardenErrorCode =
 	| "invalid-input"
 	| "not-found"
 	| "unavailable"
-	| "invalid-response";
+	| "invalid-response"
+	| "ownership-unproven";
 
 export class BitwardenError extends Error {
 	readonly code: BitwardenErrorCode;
 
-	constructor(operation: string, code: BitwardenErrorCode) {
-		super(`bitwarden ${operation} failed: ${code}`);
+	constructor(operation: string, code: BitwardenErrorCode, detail?: string) {
+		super(
+			`bitwarden ${operation} failed: ${code}${detail === undefined ? "" : `. ${detail}`}`,
+		);
 		this.name = "BitwardenError";
 		this.code = code;
 	}

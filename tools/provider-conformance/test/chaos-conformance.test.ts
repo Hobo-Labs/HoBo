@@ -116,6 +116,8 @@ function json(status: number, body: JsonValue) {
 	};
 }
 
+const OWNER = `sha256:${"a1".repeat(32)}`;
+
 const AZURE_SUBSCRIPTION = "00000000-0000-4000-8000-000000000001";
 
 const azureKeyVault: ChaosSubject = {
@@ -138,6 +140,7 @@ const azureKeyVault: ChaosSubject = {
 			},
 			desired: { location: "westeurope", tenantId: "t-1", sku: "standard" },
 			credentialRef: "owner://AZURE_TOKEN",
+			owner: OWNER,
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),
@@ -169,6 +172,7 @@ const gcpBucket: ChaosSubject = {
 			},
 			desired: { location: "US" },
 			credentialRef: "owner://GCP_TOKEN",
+			owner: OWNER,
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),
@@ -256,6 +260,7 @@ const azureRedisCache: ChaosSubject = {
 			},
 			desired: { capacity: 1, location: "westeurope", skuName: "Standard" },
 			credentialRef: "owner://AZURE_TOKEN",
+			owner: OWNER,
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),
@@ -286,6 +291,7 @@ const gcpMemorystore: ChaosSubject = {
 			},
 			desired: { location: "us-central1", memoryGb: 1, tier: "basic" },
 			credentialRef: "owner://GCP_TOKEN",
+			owner: OWNER,
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),
@@ -344,7 +350,7 @@ function listedWorld(options: {
 					throw new Error(`${options.itemKey} create omitted ${field}`);
 				return value;
 			};
-			const record = options.stored(sent, nextId++);
+			const record = { ...body, ...options.stored(sent, nextId++) };
 			records.push(record);
 			return json(201, { [options.itemKey]: record });
 		}
@@ -397,6 +403,7 @@ const digitaloceanDatabase: ChaosSubject = {
 			},
 			desired: { region: "nyc3", size: "db-s-1vcpu-1gb" },
 			credentialRef: "owner://DIGITALOCEAN_TOKEN",
+			owner: OWNER,
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),
@@ -441,6 +448,7 @@ const hetznerServer: ChaosSubject = {
 				image: "ubuntu-24.04",
 			},
 			credentialRef: "owner://HCLOUD_TOKEN",
+			owner: OWNER,
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),
@@ -520,6 +528,7 @@ const kubernetesDeployment: ChaosSubject = {
 			},
 			desired: { namespace: "shop", spec: { replicas: 2 } },
 			credentialRef: "secret://camp/cluster-token",
+			owner: OWNER,
 		});
 		return {
 			reconcile: () => resolver.reconcile(request, transport),

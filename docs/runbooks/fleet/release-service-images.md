@@ -26,7 +26,7 @@ workflow to this description.
    wrappers. The relay's build context holds only `iroh-relay`: staging
    downloads the pinned release for the
    host's architecture and checks it against the same SHA-256 values as
-   `fleet-integration.yml` before the Dockerfile copies it. Every Dockerfile
+   `scripts/ci/lanes/fleet-integration.sh` before the Dockerfile copies it. Every Dockerfile
    takes `HOBO_TOOLCHAIN_IMAGE`, `HOBO_RELEASE_VERSION` and
    `HOBO_RELEASE_REVISION`, and all three stay inside the release OCI
    assembler's subset ([`docs/release/pipelines.md`](../../release/pipelines.md)),

@@ -876,6 +876,7 @@ export function openPostgresTenantBilling({
 	const pool = new Pool({
 		connectionString,
 		max: maxConnections,
+		connectionTimeoutMillis: timeouts.connectionTimeoutMs ?? 5000,
 	});
 	pool.on("error", () => undefined);
 	return {

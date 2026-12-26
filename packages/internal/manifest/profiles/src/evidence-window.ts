@@ -5,7 +5,7 @@ export class ProviderEvidenceDateError extends Error {
 
 	constructor(checkedAt: string) {
 		super(
-			`provider evidence must be dated YYYY-MM-DD, the day a person read the source; got ${JSON.stringify(checkedAt)}`,
+			`provider evidence must be dated YYYY-MM-DD, the day the source was read; got ${JSON.stringify(checkedAt)}`,
 		);
 		this.name = "ProviderEvidenceDateError";
 	}

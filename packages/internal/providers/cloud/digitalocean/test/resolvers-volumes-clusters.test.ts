@@ -1,4 +1,5 @@
 import type {
+	HttpTransport,
 	ResolveOutcome,
 	ResolveRequest,
 	ResourceResolver,
@@ -9,7 +10,9 @@ import type { PactWorld } from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	DIGITALOCEAN_BLOCK_STORAGE_PRODUCT_ID,
+	DIGITALOCEAN_FIREWALL_PRODUCT_ID,
 	DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
+	DIGITALOCEAN_VPC_PRODUCT_ID,
 	type DigitalOceanResolverOptions,
 	digitaloceanResolverRegistry,
 } from "../src/index.js";
@@ -84,12 +87,16 @@ function request(input: {
 	readonly productId: string;
 	readonly logicalId: string;
 	readonly desired?: Rec;
+	readonly physicalId?: string;
 }): ResolveRequest {
 	return parseResolveRequest({
 		ref: {
 			slot: "data",
 			productId: input.productId,
 			logicalId: input.logicalId,
+			...(input.physicalId === undefined
+				? undefined
+				: { physicalId: input.physicalId }),
 		},
 		desired: input.desired ?? {},
 		credentialRef: CREDENTIAL_REF,
@@ -675,5 +682,176 @@ describe("DOKS clusters", () => {
 			),
 		).resolves.toBeUndefined();
 		expect(world.calls.some((c) => c.method === "DELETE")).toBe(false);
+	});
+});
+
+const networkRequest = {
+	productId: DIGITALOCEAN_VPC_PRODUCT_ID,
+	logicalId: "net-1",
+	desired: { region: "nyc3", ipRange: "10.10.10.0/24" },
+} as const;
+
+const firewallRequest = {
+	productId: DIGITALOCEAN_FIREWALL_PRODUCT_ID,
+	logicalId: "fw-1",
+	desired: {
+		targetTag: "hobo-server:api",
+		outbound: [
+			{ protocol: "tcp", ports: "443", addresses: ["0.0.0.0/0", "::/0"] },
+		],
+	},
+} as const;
+
+const sent = (world: PactWorld) =>
+	world.calls.map((call) => `${call.method} ${call.path.split("?")[0]}`);
+
+describe("the private network and firewall around a server", () => {
+	it.each([
+		["vpcs", "net-1", networkRequest],
+		["firewalls", "fw-1", firewallRequest],
+	])(
+		"creates one of the %s and adopts it afterwards",
+		async (noun, name, input) => {
+			const world = digitaloceanWorld(`${noun} absent`, {
+				lifecycle: createdOnce({
+					create: `POST /v2/${noun}`,
+					list: `GET /v2/${noun}?page=1&per_page=200`,
+					afterCreate: `${noun} absent: list ${noun} after the ${name} create`,
+				}),
+			});
+			const resolver = resolverFor(input.productId);
+			const first = await resolver.reconcile(request(input), world.transport);
+			const second = await resolver.reconcile(request(input), world.transport);
+			expect(first.outputs.operationConfirmed).toBe(false);
+			expect(second).toMatchObject({
+				action: "adopt",
+				physicalId: first.physicalId,
+				diagnostics: [],
+				outputs: { name, ready: true, operationConfirmed: true },
+			});
+			expect(countOf(world, "POST", `/v2/${noun}`)).toBe(1);
+		},
+	);
+
+	it("has the tag in place before a firewall that allows nothing in", async () => {
+		const world = digitaloceanWorld("firewalls absent");
+		await resolverFor(DIGITALOCEAN_FIREWALL_PRODUCT_ID).reconcile(
+			request(firewallRequest),
+			world.transport,
+		);
+		expect(sent(world)).toEqual([
+			"GET /v2/firewalls",
+			"GET /v2/tags/hobo-server%3Aapi",
+			"POST /v2/tags",
+			"POST /v2/firewalls",
+		]);
+		expect(bodyOf(world, 3)).toMatchObject({
+			inbound_rules: [],
+			tags: ["hobo-server:api"],
+		});
+	});
+
+	it("does not create a tag that already exists", async () => {
+		const world = digitaloceanWorld("firewalls absent, server tag present");
+		await resolverFor(DIGITALOCEAN_FIREWALL_PRODUCT_ID).reconcile(
+			request(firewallRequest),
+			world.transport,
+		);
+		expect(sent(world)).not.toContain("POST /v2/tags");
+	});
+
+	it("does not call a firewall ready when it was opened or lost its tag", async () => {
+		const world = digitaloceanWorld(
+			"firewalls hold fw-1 opened to ssh and off the server tag",
+		);
+		const outcome = await resolverFor(
+			DIGITALOCEAN_FIREWALL_PRODUCT_ID,
+		).reconcile(request(firewallRequest), world.transport);
+		expect(outcome.outputs.ready).toBe(false);
+		expect(outcome.diagnostics).toEqual([
+			expect.stringContaining("inbound rules differ"),
+			expect.stringContaining("does not cover the tag hobo-server:api"),
+		]);
+		expect(sent(world)).toEqual(["GET /v2/firewalls"]);
+	});
+
+	it.each([
+		["no outbound rule", { targetTag: "hobo-server:api" }],
+		[
+			"an unreadable inbound rule",
+			{ ...firewallRequest.desired, inbound: [{ protocol: "tcp" }] },
+		],
+		[
+			"a rule that denies traffic",
+			{
+				...firewallRequest.desired,
+				inbound: [
+					{
+						protocol: "tcp",
+						ports: "22",
+						addresses: ["0.0.0.0/0"],
+						action: "deny",
+					},
+				],
+			},
+		],
+		[
+			"a port on icmp",
+			{
+				...firewallRequest.desired,
+				outbound: [{ protocol: "icmp", ports: "8", addresses: ["0.0.0.0/0"] }],
+			},
+		],
+		["no usable tag", { ...firewallRequest.desired, targetTag: "a b" }],
+	])("sends nothing for a firewall with %s", async (_label, desired) => {
+		const calls: string[] = [];
+		const failure = await failureOf(async () => {
+			await resolverFor(DIGITALOCEAN_FIREWALL_PRODUCT_ID).reconcile(
+				request({ ...firewallRequest, desired }),
+				async (call) => {
+					calls.push(call.url);
+					return { status: 500, headers: {}, body: "" };
+				},
+			);
+		});
+		expect(failure.code).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
+		expect(calls).toEqual([]);
+	});
+
+	it("reports unreadable firewall rules and still deletes the firewall", async () => {
+		const deleted: string[] = [];
+		const transport: HttpTransport = async ({ method, url }) => {
+			if (method === "DELETE") {
+				deleted.push(new URL(url).pathname);
+				return { status: 204, headers: {}, body: "" };
+			}
+			const firewall = { id: "fw", name: "fw-1", status: "succeeded" };
+			return {
+				status: 200,
+				headers: {},
+				body: JSON.stringify({ firewall, firewalls: [firewall] }),
+			};
+		};
+		const resolver = resolverFor(DIGITALOCEAN_FIREWALL_PRODUCT_ID);
+		const known = request({ ...firewallRequest, physicalId: "fw" });
+		const observed = await resolver.read(known, transport);
+		expect(observed?.outputs.ready).toBe(false);
+		expect(observed?.diagnostics.join(" ")).toContain("cannot be read");
+		await resolver.delete(known, transport);
+		expect(deleted).toEqual(["/v2/firewalls/fw"]);
+	});
+
+	it("reports a network in another region, and that it is the region default", async () => {
+		const world = digitaloceanWorld("vpcs hold net-1 as the default of sfo3");
+		const outcome = await resolverFor(DIGITALOCEAN_VPC_PRODUCT_ID).reconcile(
+			request(networkRequest),
+			world.transport,
+		);
+		expect(outcome.outputs).toMatchObject({
+			ready: false,
+			regionDefault: true,
+		});
+		expect(outcome.diagnostics.join(" ")).toContain("region sfo3");
+		expect(sent(world)).toEqual(["GET /v2/vpcs"]);
 	});
 });

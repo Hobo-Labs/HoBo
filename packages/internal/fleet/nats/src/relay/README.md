@@ -34,6 +34,13 @@ A dial answers `session-denied` on a `RESET` or an unauthenticated answer, and
 `unavailable` when no answer comes within 15 s, the signal aborts, or there is
 no bus.
 
+`start` sends a `RESET` for an unused session to the device itself. The server
+processes the subscription first on that connection. If the bus changes during
+the flush, startup checks the replacement within the same handshake timeout.
+Stopping or restarting cancels the previous wait. With no bus, a failed send
+or a timeout, startup continues without confirming that a peer can dial yet.
+While accepting, the transport checks for a new bus every second.
+
 ## Wire
 
 One type byte and a body: `OPEN` 1 (member-id length, member id, grant),

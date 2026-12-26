@@ -102,7 +102,7 @@ async function child() {
 				"Bearer synthetic-write-token-0123456789"
 		) {
 			const name = url.pathname.split("/").at(-1);
-			assert(name && request.method === "PATCH");
+			assert(name && request.method === "POST");
 			const value = await request.json();
 			assert.equal(value.secretPath, "/hobo-ci-relay");
 			deposited[name] = value.secretValue;

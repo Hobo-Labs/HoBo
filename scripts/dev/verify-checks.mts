@@ -21,15 +21,22 @@ export async function runChecks(
 ): Promise<number> {
 	if (!names.length || !Number.isSafeInteger(width) || width < 1)
 		throw new Error("Expected verification checks and a positive worker count");
+	const queue = [...names];
+	const dependent = queue.indexOf("lint:test-deps");
+	const deferred =
+		dependent >= 0 && queue.includes("lint:boundaries")
+			? queue.splice(dependent, 1)
+			: [];
 	let next = 0;
 	let failure = 0;
 	async function worker() {
-		while (!failure && next < names.length) {
-			const name = names[next++];
+		while (!failure && next < queue.length) {
+			const name = queue[next++];
 			if (!name) throw new Error("Missing verification check name");
 			try {
 				const code = await run(name);
 				failure ||= code;
+				if (name === "lint:boundaries") queue.push(...deferred.splice(0));
 			} catch (error) {
 				console.error(name, error);
 				failure ||= 1;

@@ -1,6 +1,5 @@
 import { create } from "@bufbuild/protobuf";
 import { evaluateBudgetPolicy } from "@hobo/core";
-import { minorUnits } from "@hobo/core/measure";
 import { validFinancialTime } from "@hobo/economics-broker";
 import {
 	createDispatcherRegistry,
@@ -17,7 +16,7 @@ import {
 	type RunnerRouteSkip,
 	RunnerRouteSkipSchema,
 } from "./_generated/runner_route_pb.js";
-import { allocationQuote } from "./decimal-allocation.js";
+import { offerMinuteQuote } from "./label-work.js";
 import {
 	ciBudgetIdentity,
 	ciBudgetLeaseScope,
@@ -32,22 +31,15 @@ import {
 import type { CiProviderRegistry } from "./provider-contract.js";
 import { ciRouteFromDecision } from "./route-decision.js";
 import type { RunnerSkipReason } from "./runner-order/decide.js";
+import {
+	machineShortfall,
+	type RunnerMachineClass,
+	type RunnerMachineNeeds,
+} from "./runner-routing/machine-fit.js";
 import { offerAtCommercialTerms } from "./runner-routing/pricing.js";
 import { sandboxReservationQuote } from "./sandbox-pricing.js";
-import {
-	ciUsageAtOrBefore,
-	ciUsageCeilingMs,
-	compareCiUsageInstants,
-} from "./usage-time.js";
-
-export const ACTIVE_STATES = new Set([
-	"reserved",
-	"dispatching",
-	"dispatched",
-	"claiming",
-	"running",
-	"uncertain",
-]);
+import { ciUsageAtOrBefore, ciUsageCeilingMs } from "./usage-time.js";
+import { ACTIVE_STATES, shouldCountLocalUsage } from "./usage-watermark.js";
 
 export interface CiRoutingCandidateCost {
 	paidMicros: number;
@@ -70,6 +62,9 @@ export interface CiRoutingOptions {
 	queueDurationMs?: number;
 	onRefusal?: (refusal: CiRoutingRefusal) => void;
 	switchedOff?: (offerId: string) => CiOfferPassed | undefined;
+	machine?: RunnerMachineNeeds | undefined;
+	machineOf?: (offer: Offer) => RunnerMachineClass | undefined;
+	unhealthyOfferIds?: ReadonlySet<string>;
 }
 
 function usd(micros: number): string {
@@ -105,17 +100,6 @@ export function compareCiRoutingCandidates(
 	if (left.paidMicros !== right.paidMicros)
 		return left.paidMicros - right.paidMicros;
 	return freeDifference;
-}
-
-export function shouldCountLocalUsage(
-	lease: Lease,
-	observedAt: string,
-): boolean {
-	const order = compareCiUsageInstants(
-		lease.usageCompletedAt || lease.settledAt,
-		observedAt,
-	);
-	return order === undefined || order >= 0;
 }
 
 export function route(
@@ -219,6 +203,7 @@ export function route(
 		]),
 	);
 	const passedOver: RunnerRouteSkip[] = [];
+	const busy = new Set<string>();
 	const pass = (offer: Offer, reason: RunnerSkipReason, detail: string) => {
 		passedOver.push(
 			create(RunnerRouteSkipSchema, {
@@ -273,12 +258,20 @@ export function route(
 					"offer_unusable",
 					"its price is not confirmed for the whole job",
 				);
-			if (reserved.length >= offer.concurrency)
+			const machine = options.machineOf?.(offer);
+			const shortfall = machine && machineShortfall(options.machine, machine);
+			if (shortfall) {
+				refuse("offer.machine-too-small", shortfall, offer.id);
+				return pass(offer, "no_size", shortfall);
+			}
+			if (reserved.length >= offer.concurrency) {
+				busy.add(offer.id);
 				return pass(
 					offer,
 					"offer_full",
 					`${reserved.length} of ${offer.concurrency} in use`,
 				);
+			}
 			let free = 0;
 			let reservedFree = 0;
 			let paid: number;
@@ -345,18 +338,11 @@ export function route(
 					return pass(offer, "offer_unusable", "its cost cannot be computed");
 				}
 			} else {
-				const usedFree = used
-					.filter((lease) => shouldCountLocalUsage(lease, offer.observedAt))
-					.map((lease) => lease.billedFreeMinutes);
 				try {
-					({ free, reservedFree, paid } = allocationQuote(
-						offer.freeMinutes,
-						[
-							...usedFree,
-							...reserved.map((lease) => lease.reservedFreeMinutes),
-						],
+					({ free, reservedFree, paid } = offerMinuteQuote(
+						offer,
+						leases,
 						minutes,
-						minorUnits(offer.priceMicrosPerMinute),
 					));
 				} catch {
 					return pass(offer, "offer_unusable", "its cost cannot be computed");
@@ -447,8 +433,29 @@ export function route(
 		freeMinutes: candidate.reservedFree,
 		sandboxReservedAllowance: candidate.sandboxReservedAllowance,
 	});
-	const prioritized = candidates.sort((left, right) =>
-		compareCiRoutingCandidates(cost(left), cost(right), strategy),
+	const isUnhealthy = (offer: Offer) =>
+		options.unhealthyOfferIds?.has(offer.id) === true;
+	const healthy = candidates.filter(({ offer }) => !isUnhealthy(offer));
+	if (
+		!healthy.length &&
+		candidates.length &&
+		providerAccounting.some(
+			({ offer }) => busy.has(offer.id) && !isUnhealthy(offer),
+		)
+	) {
+		refuse(
+			"offer.unhealthy",
+			"only offers that have stopped starting jobs are free; a working one is busy",
+		);
+		return undefined;
+	}
+	if (healthy.length)
+		for (const { offer } of candidates)
+			if (isUnhealthy(offer))
+				pass(offer, "provider_unhealthy", "it has stopped starting jobs");
+	const prioritized = (healthy.length ? healthy : candidates).sort(
+		(left, right) =>
+			compareCiRoutingCandidates(cost(left), cost(right), strategy),
 	);
 	const best = prioritized[0];
 	if (!best) return undefined;

@@ -1,3 +1,4 @@
+import { request } from "node:http";
 import { connect, createServer } from "node:net";
 
 export const nodPort = 4312;
@@ -20,20 +21,59 @@ export function createIngress(host = "server", port = nodPort) {
 	return relay;
 }
 
-export async function ready(port = nodPort) {
-	const response = await fetch(`http://127.0.0.1:${port}/api/session`, {
-		headers: { accept: "application/json" },
-		redirect: "manual",
-		signal: AbortSignal.timeout(4000),
-	});
-	await response.body?.cancel();
-	return (
-		response.status === 401 &&
-		response.headers.get("content-type")?.split(";")[0] === "application/json"
+export function askNod(
+	path: string,
+	{
+		port = nodPort,
+		origin = `http://127.0.0.1:${port}`,
+		headers = {},
+		waitMs = 4000,
+	}: {
+		readonly port?: number | undefined;
+		readonly origin?: string | undefined;
+		readonly headers?: Readonly<Record<string, string>>;
+		readonly waitMs?: number;
+	} = {},
+) {
+	return new Promise<{ status: number; type: string | undefined }>(
+		(resolve, reject) => {
+			const sent = request(
+				{
+					host: "127.0.0.1",
+					port,
+					path,
+					agent: false,
+					headers: { ...headers, host: new URL(origin).host },
+					signal: AbortSignal.timeout(waitMs),
+				},
+				(response) => {
+					response.on("error", () => undefined);
+					response.destroy();
+					resolve({
+						status: response.statusCode ?? 0,
+						type: response.headers["content-type"]?.split(";")[0],
+					});
+				},
+			);
+			sent.on("error", reject);
+			sent.end();
+		},
 	);
 }
 
+export async function ready(port = nodPort, origin?: string) {
+	const { status, type } = await askNod("/api/session", {
+		port,
+		origin,
+		headers: { accept: "application/json" },
+	});
+	return status === 401 && type === "application/json";
+}
+
 if (import.meta.main) {
-	if (process.argv[2] === "--check") process.exitCode = (await ready()) ? 0 : 1;
+	if (process.argv[2] === "--check")
+		process.exitCode = (await ready(nodPort, process.env.NOD_PUBLIC_URL))
+			? 0
+			: 1;
 	else createIngress().listen(nodPort, "0.0.0.0");
 }

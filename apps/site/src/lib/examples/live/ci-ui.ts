@@ -1,5 +1,6 @@
 import type { JsonObject } from "../../json-inspect.js";
 import type { DestinationDialog } from "../destination.js";
+import { targetExecution } from "../execution.js";
 import { guideElement } from "../guide-element.js";
 import type { RoutingRules } from "../routing-rules.js";
 import { githubURL, link, post } from "./client.js";
@@ -79,6 +80,12 @@ export function githubGuide(
 				(cheapest
 					? " Your lowest-price policy overrides this preference."
 					: ""),
+			targetExecution(
+				id,
+				account?.connected && (!blacksmith || installed)
+					? "available"
+					: "credential-required",
+			),
 			() => {
 				const runner = blacksmith ? "blacksmith" : "github";
 				const alternate = blacksmith ? "github" : "blacksmith";

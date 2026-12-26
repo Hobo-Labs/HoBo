@@ -71,6 +71,11 @@ import {
 	deploymentRecordSources,
 	openDeploymentRecords,
 } from "./deployment-records-adapter.js";
+import {
+	composedExecution,
+	createLabelledPlanCommand,
+	LIVE_EXECUTION,
+} from "./execution.js";
 import { familyProjectResolver } from "./family-projects.js";
 import type { createProductionHostingExecution } from "./hosting-execution.js";
 import { lazyCommand } from "./lazy-command.js";
@@ -98,6 +103,7 @@ export interface ComposedHoboCliOptions {
 	readonly operations?: OperationsSession;
 	readonly controlMounts?: ControlMounts;
 	readonly delegatedCd?: CdMcpDelegation;
+	readonly cdAgentId?: string;
 	readonly cdOperator?: Pick<CdReleaseClient, "credentials" | "fetch">;
 	readonly regionJurisdictions?: RegionJurisdictionCatalog;
 	/**
@@ -261,6 +267,12 @@ export function createComposedHoboCli(
 		(explicitFixture || cloudConfigured || runtime.deployment.kind === "cd")
 			? runtime
 			: undefined;
+	const execution = composedExecution({
+		approvedContainers: approvedContainers !== undefined,
+		live: cloudConfigured,
+		delivery: runtime.deployment.kind === "cd",
+		fixture: explicitFixture,
+	});
 	// `sandbox` and its `test` alias share one command; each run() boots its OWN
 	// fresh runtime-local Camp (isolation), so no shared runtime is threaded here.
 	const sandbox = lazyCommand(async () => {
@@ -278,7 +290,7 @@ export function createComposedHoboCli(
 		);
 		return createBrokerAwareUpCommand({
 			...(approvedContainers ? { approvedContainers } : undefined),
-			...(deployRuntime ? { runtime: deployRuntime } : undefined),
+			...(deployRuntime ? { runtime: deployRuntime, execution } : undefined),
 			...(options.hostOwnsTrialStore === true
 				? undefined
 				: { trialRuntime: runtime }),
@@ -298,13 +310,23 @@ export function createComposedHoboCli(
 				add,
 				candidates: installableProvidersFor,
 			});
-	const down = createLocalDeploymentDownCommand(
+	const localDown = createLocalDeploymentDownCommand(
 		runtime.store,
-		deployRuntime ? createDownCommand({ runtime: deployRuntime }) : undefined,
+		deployRuntime
+			? createDownCommand({ runtime: deployRuntime, execution })
+			: undefined,
 		undefined,
 		undefined,
 		deployRuntime?.deployment.kind === "cloud" ? deployRuntime : undefined,
 	);
+	const down = lazyCommand<"down">(async () => {
+		const { withServerDown } = await import("./dedicated-server-command.js");
+		return withServerDown(localDown, {
+			ownerEntries: containerOwner
+				? (cwd) => containerOwner.entries(cwd, "cd")
+				: undefined,
+		});
+	});
 	// Delivery and hosting supervisors own their own executors, so wrapping the
 	// local executor cannot prove that they retain the prepared journal and store.
 	const cdUnavailableResult = (action: "up" | "down") => ({
@@ -336,6 +358,7 @@ export function createComposedHoboCli(
 		return createLocalDeploymentDownCommand(
 			runtime.store,
 			createDownCommand({
+				execution,
 				runtime: {
 					...cdPlacementRuntime(deployRuntime),
 					executor: retainPreparedOnDown(deployRuntime.executor),
@@ -345,11 +368,14 @@ export function createComposedHoboCli(
 	});
 	// `plan` (and every `--what-if`) never opens a page, but a rejection for a
 	// missing provider says which `hobo add` would satisfy each resource.
-	const plan = createProviderCeremonyUp(createPlanCommand({ runtime }), {
-		add,
-		candidates: installableProvidersFor,
-		interactive: false,
-	});
+	const plan = createProviderCeremonyUp(
+		createLabelledPlanCommand(runtime, execution),
+		{
+			add,
+			candidates: installableProvidersFor,
+			interactive: false,
+		},
+	);
 	const familyOwner = (
 		family: "ci" | "cd",
 		cwd: string,
@@ -403,6 +429,16 @@ export function createComposedHoboCli(
 			});
 		}),
 	};
+	const agentHost = () =>
+		options.cdAgentId === undefined
+			? {}
+			: {
+					env: {
+						...process.env,
+						HOBO_AGENT_ID:
+							process.env.HOBO_AGENT_ID?.trim() || options.cdAgentId,
+					},
+				};
 	const delivery = lazyCommand(async () => {
 		const { createCdDeliveryCommand } = await import(
 			"./cd-delivery-command.js"
@@ -411,6 +447,7 @@ export function createComposedHoboCli(
 			remoteOwner:
 				options.ownerChannel !== undefined || options.delegatedCd !== undefined,
 			hosting: options.hosting?.supervisor,
+			...agentHost(),
 			...(options.ownerSession !== undefined
 				? { credentialsFor: options.ownerSession.credentials }
 				: undefined),
@@ -501,11 +538,14 @@ export function createComposedHoboCli(
 					// The journal and config are placed on the Yards cd up makes for
 					// them (the journal's fleet, the owner's config service).
 					plan: createCdPlanCommand(runtime, (placed) =>
-						createProviderCeremonyUp(createPlanCommand({ runtime: placed }), {
-							add,
-							candidates: installableProvidersFor,
-							interactive: false,
-						}),
+						createProviderCeremonyUp(
+							createPlanCommand({ runtime: placed, execution: LIVE_EXECUTION }),
+							{
+								add,
+								candidates: installableProvidersFor,
+								interactive: false,
+							},
+						),
 					),
 					// Vercel first, then converge through the Vercel provider junction:
 					// the same journal, registry and actor host (one writer), with an
@@ -564,6 +604,7 @@ export function createComposedHoboCli(
 									upWith: (placed) =>
 										createBrokerAwareUpCommand({
 											runtime: placed,
+											execution: LIVE_EXECUTION,
 											persistentLocal: !explicitFixture,
 											ownershipStore: runtime.store,
 											ownerAbsent: options.ownerAbsent === true,
@@ -717,7 +758,7 @@ export function createComposedHoboCli(
 			// CD failure disposition (A2H default / sandboxed self-heal).
 			incident: lazyCommand(async () => {
 				const { createIncidentCommand } = await import("./incident-command.js");
-				return createIncidentCommand();
+				return createIncidentCommand(agentHost());
 			}),
 			down,
 			doctor: lazyCommand(async () => {
@@ -810,10 +851,16 @@ export function createComposedHoboCli(
 				});
 			}),
 			status: lazyCommand(async () => {
-				const { createStatusCommand } = await import("./status-command.js");
-				return createStatusCommand({
-					sources: deploymentRecordSources({ store: runtime.store }),
-				});
+				const [{ createStatusCommand }, { withServerStatus }] =
+					await Promise.all([
+						import("./status-command.js"),
+						import("./dedicated-server-command.js"),
+					]);
+				return withServerStatus(
+					createStatusCommand({
+						sources: deploymentRecordSources({ store: runtime.store }),
+					}),
+				);
 			}),
 			inspect: lazyCommand(async () => {
 				const { createInspectCommand } = await import("./inspect-command.js");

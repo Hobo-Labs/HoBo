@@ -20,8 +20,8 @@ import {
 	type CiRoutingCandidateCost,
 	compareCiRoutingCandidates,
 	route,
-	shouldCountLocalUsage,
 } from "../src/routing.js";
+import { shouldCountLocalUsage } from "../src/usage-watermark.js";
 import { hostedRunnerProviders } from "./fixtures/hosted-runner-providers.js";
 
 function present<T>(value: T | undefined): T {

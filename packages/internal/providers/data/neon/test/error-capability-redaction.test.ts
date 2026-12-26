@@ -4,14 +4,14 @@ import { NeonProviderError } from "../src/errors.js";
 describe("Neon public error serialization", () => {
 	it("redacts bearer UUIDs and encoded claim URLs from messages and arbitrary detail strings", () => {
 		const nativeId = "01999999-0000-7000-8000-000000000001";
-		const claim = `https://neon.new/claim/${nativeId}`;
+		const claim = `https://claimable.neon.tech/claim?user_code=${nativeId}`;
 		const privateKey = "private-native-idempotency-key";
 		const error = new NeonProviderError(
 			"PROVISIONING_CONFLICT",
 			`provider echoed ${encodeURIComponent(encodeURIComponent(claim))}`,
 			{
 				detail: {
-					databaseId: nativeId,
+					projectId: nativeId,
 					idempotencyKey: privateKey,
 					body: nativeId.toUpperCase().replaceAll("-", ""),
 					claimUrl: claim,

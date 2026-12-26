@@ -29,7 +29,7 @@ export type TransportHost = string
 export type TransportPathPrefix = string
 export type TransportGuardErrorCode = ("TRANSPORT_SCHEME_FORBIDDEN" | "TRANSPORT_HOST_FORBIDDEN" | "TRANSPORT_PATH_FORBIDDEN" | "TRANSPORT_TIMEOUT_EXCEEDED" | "TRANSPORT_BODY_TOO_LARGE" | "TRANSPORT_REDIRECT_REFUSED")
 export type ResolverAction = ("create" | "update" | "replace" | "delete" | "adopt" | "noop")
-export type ResolverErrorCode = ("RESOLVER_CREDENTIAL_MISSING" | "RESOLVER_CREDENTIAL_NOT_A_REF" | "RESOLVER_PRODUCT_UNSUPPORTED" | "RESOLVER_PROVIDER_REJECTED" | "RESOLVER_OUTPUT_UNPARSEABLE")
+export type ResolverErrorCode = ("RESOLVER_CREDENTIAL_MISSING" | "RESOLVER_CREDENTIAL_NOT_A_REF" | "RESOLVER_PRODUCT_UNSUPPORTED" | "RESOLVER_PROVIDER_REJECTED" | "RESOLVER_OUTPUT_UNPARSEABLE" | "RESOLVER_OWNERSHIP_UNPROVEN")
 /**
  * A locator names where material lives. The host segment forbids "@", which
  * is how a connection string carries a password, and the whole value forbids
@@ -37,6 +37,8 @@ export type ResolverErrorCode = ("RESOLVER_CREDENTIAL_MISSING" | "RESOLVER_CREDE
  * arrive.
  */
 export type CredentialLocator = string
+export type ResourceOwner = string
+export type ImportedNames = string[]
 /**
  * Lowercase provider/product id.
  */
@@ -106,6 +108,8 @@ TransportGuardErrorCode?: TransportGuardErrorCode
 ResolverAction?: ResolverAction
 ResolverErrorCode?: ResolverErrorCode
 CredentialLocator?: CredentialLocator
+ResourceOwner?: ResourceOwner
+ImportedNames?: ImportedNames
 ResolverId?: ResolverId
 Directive?: Directive
 LogicalId?: LogicalId
@@ -313,6 +317,7 @@ desired?: {
  */
 [k: string]: string | undefined
 }
+imports?: ImportedNames
 observed?: {
 /**
  * This interface was referenced by `undefined`'s JSON-Schema definition
@@ -320,6 +325,7 @@ observed?: {
  */
 [k: string]: string | undefined
 }
+owner: (ResourceOwner | "")
 ref: ResolvedResourceRefRecord
 }
 export interface ResolveOutcomeRecord {
@@ -334,6 +340,7 @@ outputs?: {
 [k: string]: string | undefined
 }
 physical_id: PhysicalId1
+unproven: boolean
 }
 export interface SchemaColumnRecord {
 default_expression?: string

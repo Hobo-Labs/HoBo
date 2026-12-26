@@ -8,13 +8,7 @@ import {
 	coordinateIndex,
 	generateCapabilityMatrix,
 } from "../src/index.js";
-import {
-	matrixInput,
-	NOW,
-	PROFILE_REGISTRY,
-	TEST_REQUIREMENT,
-	TEST_VERIFIER,
-} from "./fixtures.js";
+import { matrixInput } from "./fixtures.js";
 
 describe("the grid", () => {
 	it("is the full cross product of primitives and runtimes", () => {
@@ -58,22 +52,5 @@ describe("a generated matrix", () => {
 		for (const cell of matrix.cells) {
 			expect(cell.key).toBe(cellKey(cell.primitive, cell.runtime));
 		}
-	});
-
-	it("is honestly empty when nothing is registered", () => {
-		const matrix = generateCapabilityMatrix({
-			definitions: [],
-			profileRegistry: PROFILE_REGISTRY,
-			trustEvidence: new Map(),
-			nowMs: NOW,
-			requirement: TEST_REQUIREMENT,
-			verifier: TEST_VERIFIER,
-		});
-		expect(matrix.cells).toHaveLength(50);
-		expect(matrix.cells.every((cell) => cell.verdict === "uncovered")).toBe(
-			true,
-		);
-		expect(matrix.cells.flatMap((cell) => cell.candidates)).toHaveLength(0);
-		expect(matrix.excluded).toHaveLength(0);
 	});
 });

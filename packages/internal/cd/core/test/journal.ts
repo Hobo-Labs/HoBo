@@ -181,7 +181,9 @@ export function createJournal(
 			return { streamId, state, seq, savedAt: iso(clock.now()) };
 		},
 		readAll(options?: ReadAllOptions) {
-			return journalPage(log.slice(), {
+			const stream = options?.filter?.streamId;
+			const entries = stream ? (byStream.get(stream) ?? []) : log;
+			return journalPage(entries.slice(), {
 				...options,
 				limit: options?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
 			});

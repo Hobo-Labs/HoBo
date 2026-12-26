@@ -57,10 +57,11 @@ it("waits for all eight healthy containers before exposing one local assistant",
 		endpoints: { http: { port, external: true } },
 	});
 	expect(publicPorts).toEqual([`127.0.0.1:${port}:${port}`]);
-	expect(services.server.environment).toMatchObject({
-		PORT: String(port),
-		NOD_PUBLIC_URL: `http://127.0.0.1:${port}`,
-	});
+	expect(services.server.environment.PORT).toBe(String(port));
+	for (const name of ["server", "ingress"])
+		expect(services[name].environment.NOD_PUBLIC_URL).toBe(
+			"${HOBO_PUBLIC_ORIGIN}",
+		);
 });
 
 it("states Nod's sharing defaults only for the installed revision", async () => {

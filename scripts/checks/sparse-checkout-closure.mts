@@ -9,6 +9,7 @@ import {
 	asText,
 	type JsonObject,
 	type JsonValue,
+	parseJson,
 } from "../ci/attestation.mts";
 import {
 	type RootImports,
@@ -69,7 +70,10 @@ export type WorkflowScan = Readonly<{
 	findings: readonly SparseFinding[];
 }>;
 
+type LaneScan = Pick<WorkflowScan, "checked" | "findings">;
+
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
+const LANE = /^scripts\/ci\/lanes\/[^/]+\.json$/u;
 const SHELL = /\.(?:sh|bash)$/u;
 const RUN_TOKEN =
 	/(?:\$\{\{\s*github\.workspace\s*\}\}\/|\$\{?GITHUB_WORKSPACE\}?\/)?(?:\.{1,2}\/)?[\w@.-]+(?:\/[\w@.-]+)*/gu;
@@ -91,8 +95,8 @@ const EXISTENCE_TEST =
 	/(?:^|\s)-[efdrsxL]\s+["']?(\$\{?\w+\}?|[\w@./-]+)["']?/gmu;
 const CHECKS_OUT =
 	/uses:\s*actions\/checkout@|\bgit\b[^\n]*\b(?:checkout|sparse-checkout|fetch|clone)\b|repo-checkout\.mts/u;
-const LOCAL_ACTION = /^(?:\.|\$)\//u;
-const ACTION_PATH =
+export const LOCAL_ACTION = /^(?:\.|\$)\//u;
+export const ACTION_PATH =
 	/\$\{?GITHUB_ACTION_PATH\}?|\$\{\{\s*github\.action_path\s*\}\}/gu;
 const ENV_REFERENCE = /\$\{\{\s*env\.(\w+)\s*\}\}/gu;
 const CONDITIONAL_PATTERN =
@@ -276,7 +280,7 @@ function shellPaths(text: string, cwd: string): string[] {
 	return [...found];
 }
 
-function shellReferences(repo: SparseRepo, text: string): string[] {
+export function shellReferences(repo: SparseRepo, text: string): string[] {
 	return shellPaths(text, ".").filter((path) => repo.files.has(path));
 }
 
@@ -378,7 +382,7 @@ function checkoutMount(
 	};
 }
 
-function actionDirectory(uses: string): string {
+export function actionDirectory(uses: string): string {
 	return posix.normalize(uses.replace(LOCAL_ACTION, ""));
 }
 
@@ -392,7 +396,10 @@ function stepsOf(value: JsonValue | undefined): readonly JsonObject[] {
 	return (asList(value) ?? []).map((step) => asObject(step) ?? {});
 }
 
-function actionSteps(repo: SparseRepo, dir: string): readonly JsonObject[] {
+export function actionSteps(
+	repo: SparseRepo,
+	dir: string,
+): readonly JsonObject[] {
 	const text = actionText(repo, dir);
 	if (text === "") return [];
 	return stepsOf(asObject(workflowDocument(text).runs)?.steps);
@@ -621,7 +628,17 @@ function createJobScanner(repo: SparseRepo) {
 		return { checked, skipped, findings: [...findings.values()] };
 	}
 
-	return scanDocument;
+	function scanLane(path: string, installs: boolean): readonly SparseFinding[] {
+		const steps: JsonObject[] = [
+			{ uses: "actions/checkout@lane" },
+			...(installs ? [{ run: "pnpm install" }] : []),
+			{ run: `bash ${path}` },
+		];
+		const verdict = scanJob(path, posix.basename(path, ".sh"), { steps }, {});
+		return verdict.kind === "checked" ? verdict.findings : [];
+	}
+
+	return { scanDocument, scanLane };
 }
 
 export function scanWorkflow(
@@ -629,7 +646,25 @@ export function scanWorkflow(
 	workflow: string,
 	text: string,
 ): WorkflowScan {
-	return createJobScanner(repo)(workflow, text);
+	return createJobScanner(repo).scanDocument(workflow, text);
+}
+
+export function scanLanes(repo: SparseRepo): LaneScan {
+	const { scanLane } = createJobScanner(repo);
+	const lanes = [...repo.files]
+		.filter((path) => LANE.test(path))
+		.sort()
+		.map((declaration) => {
+			const lane = asObject(parseJson(repo.read(declaration) ?? "{}"));
+			const installs = asBoolean(asObject(lane?.needs)?.install) ?? false;
+			return { script: declaration.replace(/json$/u, "sh"), installs };
+		});
+	return {
+		checked: lanes.map(({ script }) => script),
+		findings: lanes.flatMap(({ script, installs }) =>
+			scanLane(script, installs),
+		),
+	};
 }
 
 export function gitRepo(root: string): SparseRepo {
@@ -654,15 +689,18 @@ export function gitRepo(root: string): SparseRepo {
 export function scanRepository(root: string): WorkflowScan {
 	const repo = gitRepo(root);
 	const dir = ".github/workflows";
-	const scan = createJobScanner(repo);
+	const { scanDocument } = createJobScanner(repo);
 	const scans = readdirSync(join(root, dir))
 		.filter((name) => /\.ya?ml$/u.test(name))
 		.sort()
-		.map((name) => scan(`${dir}/${name}`, repo.read(`${dir}/${name}`) ?? ""));
+		.map((name) =>
+			scanDocument(`${dir}/${name}`, repo.read(`${dir}/${name}`) ?? ""),
+		);
+	const lanes = scanLanes(repo);
 	return {
-		checked: scans.flatMap((scan) => scan.checked),
+		checked: [...scans.flatMap((scan) => scan.checked), ...lanes.checked],
 		skipped: scans.flatMap((scan) => scan.skipped),
-		findings: scans.flatMap((scan) => scan.findings),
+		findings: [...scans, lanes].flatMap((scan) => scan.findings),
 	};
 }
 

@@ -1,15 +1,29 @@
 {
-	"consumer": { "name": "HarnessInventoryGate" },
-	"provider": { "name": "ContractHarnessPackage" },
+	"consumer": {
+		"name": "HarnessInventoryGate"
+	},
+	"provider": {
+		"name": "ContractHarnessPackage"
+	},
 	"interactions": [
 		{
-			"description": "harness package declares zero service boundaries",
-			"request": { "method": "GET", "path": "/harness/inventory" },
+			"description": "the harness package's own pact files and inventory agree",
+			"request": {
+				"method": "GET",
+				"path": "/harness/inventory"
+			},
 			"response": {
 				"status": 200,
-				"body": { "ownsServiceBoundary": false }
+				"body": {
+					"ok": true,
+					"problems": []
+				}
 			}
 		}
 	],
-	"metadata": { "pactSpecification": { "version": "3.0.0" } }
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
 }

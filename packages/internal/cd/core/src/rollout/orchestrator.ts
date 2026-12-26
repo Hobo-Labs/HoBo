@@ -1014,7 +1014,13 @@ export function createRolloutOrchestrator(
 		) {
 			if (!stage.idleVerificationId) {
 				const id = await d.verification.start(
-					{ spec, buildId: state.buildId, campId, cohortAware: false },
+					{
+						spec,
+						buildId: state.buildId,
+						campId,
+						cohortAware: false,
+						startedSinceMs: state.startedAtMs,
+					},
 					ctx,
 				);
 				return [
@@ -1190,6 +1196,7 @@ export function createRolloutOrchestrator(
 					buildId: state.buildId,
 					campId,
 					cohortAware: cohortAware(strategy, percent),
+					startedSinceMs: state.startedAtMs,
 					...(deployment && { deployment }),
 				},
 				ctx,

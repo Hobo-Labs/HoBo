@@ -75,6 +75,7 @@ import {
 	readAvailableMemoryMb,
 	readBoxMemberSettings,
 	readBoxRoutingPolicy,
+	readCheckoutPolicy,
 	readCommittedBoxProviders,
 	readHandedWorkerSecrets,
 	readHostHealthSample,
@@ -268,8 +269,18 @@ function runProcess(
 // `runnerRouting` block of `.hobo/ci.json` in this daemon's own checkout. No
 // environment variable chooses a label, a tier, a pool, a slot split, a limit
 // or a reporter here (R2).
-const checkoutRoot = defaultDepsRoot(import.meta.url);
-const routingPolicy = readBoxRoutingPolicy(checkoutRoot);
+const asRelease = runningAsControllerRelease();
+const checkoutRoot = asRelease
+	? releaseEntryPath({
+			env: process.env,
+			name: "HOBO_CI_DEPS_ROOT",
+			release: asRelease,
+			fallback: () => defaultDepsRoot(import.meta.url),
+		})
+	: defaultDepsRoot(import.meta.url);
+const committed = <T,>(read: () => T): T =>
+	readCheckoutPolicy({ release: asRelease, checkoutRoot, read });
+const routingPolicy = committed(() => readBoxRoutingPolicy(checkoutRoot));
 const routing = routingPolicy.policy;
 const daemonCommit = await exec("git", ["rev-parse", "HEAD"], {
 	cwd: checkoutRoot,
@@ -284,9 +295,11 @@ if (process.argv.includes(SELF_CHECK_ARGUMENT)) {
 		import("@hobo/fleet-nats"),
 		import("@hobo/core"),
 	]);
-	readCommittedBoxProviders(
-		checkoutRoot,
-		process.env.HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID ?? "",
+	committed(() =>
+		readCommittedBoxProviders(
+			checkoutRoot,
+			process.env.HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID ?? "",
+		),
 	);
 	console.error(
 		JSON.stringify({
@@ -343,10 +356,12 @@ const webhookSecret =
 const { slots, trunkSlots, mergeGroupLeases, prCapWithTrunk } =
 	resolveWorkerSlotConfig(routing.box);
 const fleetLabels = boxFleetLabels(routing, trunkSlots);
-const boxOffers = applyCommittedBoxProviders(
-	configuration,
-	workerAccountId,
-	readCommittedBoxProviders(checkoutRoot, workerAccountId),
+const boxOffers = committed(() =>
+	applyCommittedBoxProviders(
+		configuration,
+		workerAccountId,
+		readCommittedBoxProviders(checkoutRoot, workerAccountId),
+	),
 );
 for (const change of boxOffers.changed)
 	log("hobo_ci_isolated_worker_offer_committed", change);
@@ -595,7 +610,7 @@ try {
 	const depsRoot = releaseEntryPath({
 		env: process.env,
 		name: "HOBO_CI_DEPS_ROOT",
-		release: runningAsControllerRelease(),
+		release: asRelease,
 		fallback: () => defaultDepsRoot(import.meta.url),
 	});
 	if (pnpmStore && statSync(pnpmStore).dev !== statSync(workRoot).dev)
@@ -1017,9 +1032,11 @@ try {
 		inboxDrainBudgetMs,
 		onInboxDeliveryEvent: (event, fields) => log(event, fields),
 	});
-	const memberSettings = readBoxMemberSettings(checkoutRoot, process.env, {
-		journalDirectory: dirname(plan.store.path),
-	});
+	const memberSettings = committed(() =>
+		readBoxMemberSettings(checkoutRoot, process.env, {
+			journalDirectory: dirname(plan.store.path),
+		}),
+	);
 	const memberKeys = memberSettings
 		? (await import("@hobo/fleet-agent")).createFileKeyStore(
 				memberSettings.home,
@@ -1477,7 +1494,10 @@ try {
 
 	const entryPath = relative(checkoutRoot, process.argv[1] ?? "");
 	const selfUpdater = createSelfUpdater({
-		settings: routing.selfUpdate,
+		settings: {
+			...routing.selfUpdate,
+			enabled: routing.selfUpdate.enabled && !asRelease,
+		},
 		checkoutRoot,
 		currentCommit: daemonCommit,
 		worktreesRoot: join(

@@ -6,7 +6,8 @@ import {
 	LeaseSchema,
 	OfferSchema,
 } from "../src/_generated/ci_pb.js";
-import { route, shouldCountLocalUsage } from "../src/routing.js";
+import { route } from "../src/routing.js";
+import { shouldCountLocalUsage } from "../src/usage-watermark.js";
 import { departmentRunner } from "./fixtures/department-runner.js";
 
 const providers = new Map([

@@ -1,4 +1,4 @@
-import type { EventEnvelope, JsonObject } from "@hobo/core";
+import { type EventEnvelope, type JsonObject, readJournal } from "@hobo/core";
 import type { FleetEventStore } from "@hobo/fleet-core";
 import { createMemoryEventStore } from "@hobo/fleet-core/testing";
 import {
@@ -19,7 +19,7 @@ function clock(start = START) {
 
 async function measured(store: FleetEventStore): Promise<EventEnvelope[]> {
 	const out: EventEnvelope[] = [];
-	for await (const positioned of store.readAll())
+	for await (const positioned of readJournal(store))
 		if (positioned.event.type === STATUS_SIGNAL_EVENTS.SloMeasured)
 			out.push(positioned.event);
 	return out;

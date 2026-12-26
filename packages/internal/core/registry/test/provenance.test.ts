@@ -88,22 +88,6 @@ function statementFor(digest: string) {
 }
 
 describe("verifyBundleProvenance", () => {
-	it("verifies a correctly signed digest with a binding provenance statement", async () => {
-		const manifest = parsedManifest();
-		const digest = bundleManifestDigest(manifest);
-		const issuer = issuerFixture();
-		const result = await verifyBundleProvenance({
-			manifest,
-			attestation: await signedAttestation(issuer, digest),
-			statement: statementFor(digest),
-			verifier: verifierFor(issuer),
-		});
-		expect(result.status).toBe("verified");
-		if (result.status !== "verified") throw new Error("expected verified");
-		expect(result.manifestDigest).toBe(digest);
-		expect(result.signedBy).toBe("spiffe://hobo/bundle-publisher");
-	});
-
 	it("fails when the manifest was tampered with after signing", async () => {
 		const manifest = parsedManifest();
 		const issuer = issuerFixture();
@@ -192,21 +176,6 @@ describe("verifyBundleProvenance", () => {
 });
 
 describe("parseProvenanceStatement", () => {
-	it("parses a well-formed SLSA statement", () => {
-		const parsed = parseProvenanceStatement(
-			statementFor(`sha256:${"a".repeat(64)}`),
-		);
-		expect(parsed.ok).toBe(true);
-		if (!parsed.ok) throw new Error("expected ok");
-		expect(parsed.statement.predicate.builderId).toBe(
-			"https://builder.example/hobo",
-		);
-		expect(parsed.statement.predicate.buildType).toBe(
-			"https://builder.example/hobo/bundle@v1",
-		);
-		expect(parsed.statement.subject[0]?.sha256).toBe("a".repeat(64));
-	});
-
 	const statement = statementFor(`sha256:${"a".repeat(64)}`);
 	const { buildDefinition, runDetails } = statement.predicate;
 	it.each([

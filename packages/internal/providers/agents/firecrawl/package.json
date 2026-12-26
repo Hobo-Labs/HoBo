@@ -23,5 +23,8 @@
 	"dependencies": {
 		"@hobo/bindles": "workspace:*"
 	},
+	"devDependencies": {
+		"@pact-foundation/pact": "17.1.5"
+	},
 	"description": "HoBo connector metadata for Firecrawl. Exports an opaque connector symbol for b.connector(); applications continue to use Firecrawl's official SDK."
 }

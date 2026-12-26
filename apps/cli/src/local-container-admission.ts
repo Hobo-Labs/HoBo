@@ -7,6 +7,7 @@ import { collectStream } from "@hobo/control-plane";
 import { prepareHoboHome } from "@hobo/core/hobo-home";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { resolveBrokerTarget } from "./broker-target.js";
+import { standingServer } from "./dedicated-server-command.js";
 import { createDeploymentRecords } from "./deployment-records.js";
 import { deploymentRecordSources } from "./deployment-records-adapter.js";
 import { defaultHoboHome, isDefaultHome } from "./hobo-home.js";
@@ -14,6 +15,7 @@ import { loadHoboProfile, profilePath } from "./hobo-profile.js";
 import { readContainerApproval } from "./local-container-plan.js";
 import { readContainerHome } from "./local-deployment.js";
 import { LOCAL_TRIAL_ITEM, readLocalTrial } from "./local-trial.js";
+import { readOfferJournal } from "./offer-journal.js";
 import { projectSignedOut } from "./project-ownership.js";
 
 export interface ApprovedContainerRun {
@@ -114,6 +116,23 @@ async function savedDeployments(projectDir: string, env: NodeJS.ProcessEnv) {
 	}
 }
 
+async function usesServer(
+	projectDir: string,
+	home: string | null | undefined,
+	env: NodeJS.ProcessEnv,
+): Promise<boolean> {
+	if (await standingServer(env, projectDir)) return true;
+	const homes = new Set([home || defaultHoboHome(env), defaultHoboHome(env)]);
+	const journals = await Promise.all(
+		[...homes].map((entry) => readOfferJournal({ home: entry, projectDir })),
+	);
+	return journals.some(
+		({ decision }) =>
+			decision?.kind === "accepted" &&
+			decision.offer.placements.some(({ server }) => server),
+	);
+}
+
 export async function approvedContainerRun(
 	request: Request,
 	env: NodeJS.ProcessEnv,
@@ -134,6 +153,8 @@ export async function approvedContainerRun(
 		if (!keeping && !(await projectSignedOut(projectDir))) return undefined;
 		const { records, unclear } = await savedDeployments(projectDir, env);
 		if (unclear) return undefined;
+		if (!keeping && (await usesServer(projectDir, flags.home, env)))
+			return undefined;
 		let deployedHome: string | undefined;
 		for (const record of records) {
 			if (record.mode !== "local" || record.receipt.componentHost !== "oci")
