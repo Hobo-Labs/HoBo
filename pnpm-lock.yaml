@@ -1657,15 +1657,12 @@ importers:
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../../packages/internal/providers/iac/alchemy
-      '@hobo/redaction':
+      '@hobo/manifest-contribution':
         specifier: workspace:*
-        version: link:../../packages/internal/core/redaction
+        version: link:../../packages/internal/manifest/contribution
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/core
-      '@hobo/secrets-locators':
-        specifier: workspace:*
-        version: link:../../packages/internal/providers/secrets/locators
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../packages/internal/core/stations

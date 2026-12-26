@@ -70,6 +70,22 @@ These records describe an example on a target. Whether a hosted Nod release is
 approved is a separate record,
 [`public-release.json`](../nod/src/public-release.json).
 
+## Apps from contributors
+
+Each `community/<id>/` folder holds one app from someone outside HoBo: a
+`listing.json` in the [contributed app format](../../packages/internal/manifest/contribution/README.md)
+and the app's own files. [`community-starter/`](community-starter) is a complete
+example to copy.
+
+The catalog keeps these apps in a separate `community` list, so a contributor
+can't add an app as HoBo's own. It reads the files that Git would share and
+never runs them. It refuses a link, a missing folder, an ID that differs from
+the folder's name, and an ID or page address that another app has.
+
+A community app is never verified. The catalog refuses a `test-runs/` file for
+one, because whoever sends an app could write that file too. To verify an app,
+HoBo has to take it over as one of its own listings and record the run itself.
+
 ## Environment Station authoring (Pool Code)
 
 Pool Code imports each selected target that supplies a configured deployment module. Targets that run through the preview runtime display their preview status.
