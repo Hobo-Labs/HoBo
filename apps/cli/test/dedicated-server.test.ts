@@ -1,0 +1,489 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	provisionDedicatedServer,
+	removeDedicatedServer,
+	type ServerTiming,
+	serverNameOf,
+} from "../src/dedicated-server.js";
+import { openDigitalOcean } from "../src/dedicated-server-digitalocean.js";
+import { serverFundsState } from "../src/dedicated-server-funds.js";
+import {
+	appendServerEvent,
+	readServerRecord,
+	type ServerProject,
+} from "../src/dedicated-server-journal.js";
+import { setupDigestOf } from "../src/dedicated-server-setup.js";
+import {
+	ACCOUNT_TOKEN,
+	createDigitalOceanApi,
+	TEST_SIZE,
+} from "./support/digitalocean-api.js";
+
+const SETUP = "#!/bin/bash\ntrue\n";
+const OFFER = `sha256:${"a".repeat(64)}`;
+const NAME = serverNameOf(OFFER);
+const TERMS = {
+	region: "test1",
+	size: TEST_SIZE.slug,
+	image: "ubuntu-24-04-x64",
+	minimumVcpus: 4,
+	minimumMemoryMb: 16_384,
+	minimumDiskGb: 100,
+	hours: 24,
+	maximumUsdMicros: 5_000_000,
+	setupDigest: setupDigestOf(SETUP),
+};
+const HELD = 4_800_000;
+
+let home: string;
+let project: ServerProject;
+const UNANSWERED_MS = 600_000;
+let clock: number;
+let api: ReturnType<typeof createDigitalOceanApi>;
+const timing: Partial<ServerTiming> = {
+	now: () => clock,
+	wait: async (ms) => {
+		clock += ms;
+	},
+};
+
+beforeEach(async () => {
+	home = await mkdtemp(path.join(tmpdir(), "hobo-server-"));
+	project = { home, projectDir: home };
+	clock = 1_800_000_000_000;
+	api = createDigitalOceanApi();
+});
+afterEach(() => rm(home, { recursive: true, force: true }));
+
+const connect = () =>
+	openDigitalOcean({
+		home,
+		token: ACCOUNT_TOKEN,
+		transport: api.transport,
+		now: () => clock,
+	});
+async function up(offerDigest = OFFER, setup = SETUP) {
+	return provisionDedicatedServer({
+		project,
+		provider: await connect(),
+		transport: api.transport,
+		timing,
+		offerDigest,
+		terms: TERMS,
+		setup,
+	});
+}
+async function down() {
+	return removeDedicatedServer({
+		project,
+		provider: await connect(),
+		transport: api.transport,
+		timing,
+	});
+}
+async function funds() {
+	const record = await readServerRecord(project);
+	if (!record) throw new Error("no server record");
+	return serverFundsState(project, record.hold);
+}
+
+async function interruptedCreate(received: boolean) {
+	api.fail("POST", "/v2/droplets", { status: 422 });
+	await expect(up()).rejects.toMatchObject({
+		code: "HOBO_SERVER_CREATE_REFUSED",
+	});
+	await appendServerEvent(project, {
+		type: "server.PartSent",
+		data: { kind: "server", atMs: clock },
+	});
+	if (!received) return;
+	const [refused] = api.creates();
+	api.handle({
+		method: "POST",
+		path: "/v2/droplets",
+		token: `Bearer ${ACCOUNT_TOKEN}`,
+		body: JSON.stringify(refused?.body),
+	});
+}
+
+describe("a dedicated server from an accepted offer", () => {
+	it("creates one server behind a closed firewall and keeps the cost held", async () => {
+		const first = await up();
+		expect(first.ready).toBe(true);
+		expect(api.creates()).toHaveLength(1);
+		const [network] = [...api.records.vpcs.keys()];
+		expect(api.creates()[0]?.body).toMatchObject({
+			name: NAME,
+			region: TERMS.region,
+			size: TERMS.size,
+			image: TERMS.image,
+			vpc_uuid: network,
+			user_data: SETUP,
+			tags: expect.arrayContaining([NAME]),
+		});
+		expect(api.creates()[0]?.body).not.toHaveProperty("ssh_keys");
+		expect(api.creates("/v2/firewalls")[0]?.body).toMatchObject({
+			inbound_rules: [],
+			tags: [NAME],
+		});
+		const paths = api.requests
+			.filter(({ method }) => method === "POST")
+			.map(({ path: at }) => at);
+		expect(paths.indexOf("/v2/firewalls")).toBeLessThan(
+			paths.indexOf("/v2/droplets"),
+		);
+		expect(await funds()).toMatchObject({
+			status: "held",
+			reservedMicros: HELD,
+		});
+
+		await up();
+		expect(api.creates()).toHaveLength(1);
+		expect(api.records.vpcs.size).toBe(1);
+		expect(api.records.firewalls.size).toBe(1);
+	});
+
+	it.each(["/v2/vpcs", "/v2/firewalls", "/v2/droplets"])(
+		"adopts what a lost %s answer created",
+		async (at) => {
+			api.fail("POST", at, "lost-response");
+			expect((await up()).ready).toBe(true);
+			expect(api.creates(at)).toHaveLength(1);
+			expect(api.records.droplets.size).toBe(1);
+			expect((await funds())?.status).toBe("uncertain");
+		},
+	);
+
+	it("sends no second request while the first may still appear", async () => {
+		api.fail("POST", "/v2/droplets", "lost-request");
+		const started = clock;
+		for (let run = 0; run < 2; run += 1)
+			await expect(up()).rejects.toMatchObject({
+				code: "HOBO_SERVER_CREATE_UNCONFIRMED",
+			});
+		expect(clock - started).toBeGreaterThanOrEqual(120_000);
+		expect(api.creates()).toHaveLength(1);
+		clock = started + UNANSWERED_MS;
+		expect((await up()).ready).toBe(true);
+		expect(api.creates()).toHaveLength(2);
+		expect(api.records.droplets.size).toBe(1);
+	});
+
+	it.each([true, false])(
+		"continues after the process ended during the create, request received: %s",
+		async (received) => {
+			await interruptedCreate(received);
+			const sent = api.creates().length;
+			if (!received) {
+				await expect(up()).rejects.toMatchObject({
+					code: "HOBO_SERVER_CREATE_UNCONFIRMED",
+				});
+				expect(api.creates()).toHaveLength(sent);
+				clock += UNANSWERED_MS;
+			}
+			expect((await up()).ready).toBe(true);
+			expect(api.creates()).toHaveLength(received ? sent : sent + 1);
+			expect(api.records.droplets.size).toBe(1);
+			expect((await funds())?.status).toBe("uncertain");
+		},
+	);
+
+	it("keeps the held amount when the provider never confirms the create", async () => {
+		api.fail("POST", "/v2/droplets", "lost-request");
+		await expect(up()).rejects.toMatchObject({
+			code: "HOBO_SERVER_CREATE_UNCONFIRMED",
+		});
+		expect(await funds()).toMatchObject({
+			status: "uncertain",
+			reservedMicros: HELD,
+		});
+		clock += UNANSWERED_MS;
+		expect((await up()).ready).toBe(true);
+		expect(api.records.droplets.size).toBe(1);
+	});
+
+	it("keeps the hold on a quota refusal and settles nothing until removal", async () => {
+		api.fail("POST", "/v2/droplets", { status: 422 });
+		await expect(up()).rejects.toMatchObject({
+			code: "HOBO_SERVER_CREATE_REFUSED",
+		});
+		expect(await funds()).toMatchObject({
+			status: "held",
+			reservedMicros: HELD,
+		});
+		expect((await down())?.created).toBe(false);
+		expect(await funds()).toMatchObject({ status: "settled", actualMicros: 0 });
+		expect(api.records.vpcs.size + api.records.firewalls.size).toBe(0);
+		await expect(up()).rejects.toMatchObject({ code: "HOBO_SERVER_ENDED" });
+	});
+
+	it.each([
+		["HOBO_SERVER_PRICE_CHANGED", { price_hourly: 0.21 }],
+		["HOBO_SERVER_CAPACITY_CHANGED", { memory: 8_192 }],
+		["HOBO_SERVER_CAPACITY_CHANGED", { regions: ["test2"] }],
+		["HOBO_SERVER_CAPACITY_CHANGED", { available: false }],
+	])("creates nothing on %s for %o", async (code, change) => {
+		api.settings.size = { ...TEST_SIZE, ...change };
+		await expect(up()).rejects.toMatchObject({ code });
+		expect(api.requests.filter(({ method }) => method !== "GET")).toEqual([]);
+		expect(await readServerRecord(project)).toBeUndefined();
+	});
+
+	it("refuses changed setup, another offer and an ended term", async () => {
+		await expect(up(OFFER, "changed")).rejects.toMatchObject({
+			code: "HOBO_SERVER_SETUP_CHANGED",
+		});
+		await up();
+		await expect(up(`sha256:${"b".repeat(64)}`)).rejects.toMatchObject({
+			code: "HOBO_SERVER_OTHER_OFFER",
+		});
+		clock += TERMS.hours * 3_600_000;
+		await expect(up()).rejects.toMatchObject({
+			code: "HOBO_SERVER_TERM_ENDED",
+		});
+		expect(api.records.droplets.size).toBe(1);
+	});
+
+	it("changes nothing with a token for another account", async () => {
+		await up();
+		api.settings.team = "team-2";
+		for (const command of [up, down])
+			await expect(command()).rejects.toMatchObject({
+				code: "HOBO_SERVER_OTHER_ACCOUNT",
+			});
+		expect(api.creates()).toHaveLength(1);
+		expect(api.records.droplets.size).toBe(1);
+		api.settings.team = "team-1";
+		expect((await down())?.created).toBe(true);
+	});
+
+	it("creates nothing in a restricted account but still removes from it", async () => {
+		api.settings.status = "warning";
+		await expect(up()).rejects.toMatchObject({
+			code: "HOBO_SERVER_ACCOUNT_REFUSED",
+		});
+		api.settings.status = "active";
+		await up();
+		api.settings.status = "warning";
+		await down();
+		expect(api.records.droplets.size).toBe(0);
+	});
+
+	it("leaves a server alone that carries its name but not its owner mark", async () => {
+		api.records.droplets.set("7", {
+			id: 7,
+			name: NAME,
+			status: "active",
+			region: { slug: "test1" },
+			tags: [],
+		});
+		await expect(up()).rejects.toMatchObject({ code: "HOBO_SERVER_NOT_OURS" });
+		expect(api.creates()).toEqual([]);
+		await down();
+		expect(api.records.droplets.size).toBe(1);
+	});
+});
+
+describe("an answer that stays uncertain", () => {
+	it.each([422, 503])(
+		"stays unconfirmed when a later attempt gets HTTP %s",
+		async (status) => {
+			api.fail("POST", "/v2/droplets", "lost-request");
+			api.fail("POST", "/v2/droplets", { status });
+			for (let run = 0; run < 2; run += 1) {
+				await expect(up()).rejects.toMatchObject({
+					code: "HOBO_SERVER_CREATE_UNCONFIRMED",
+				});
+				clock += UNANSWERED_MS;
+			}
+			const record = await readServerRecord(project);
+			expect(record?.steps.get("server")?.state).toBe("unconfirmed");
+			expect((await funds())?.status).toBe("uncertain");
+		},
+	);
+
+	it("creates no server behind a firewall that someone opened", async () => {
+		api.fail("POST", "/v2/droplets", { status: 422 });
+		await expect(up()).rejects.toBeDefined();
+		const [id, firewall] = [...api.records.firewalls][0] ?? [];
+		if (!id) throw new Error("no firewall");
+		api.records.firewalls.set(id, {
+			...firewall,
+			inbound_rules: [
+				{ protocol: "tcp", ports: "22", sources: { addresses: ["0.0.0.0/0"] } },
+			],
+		});
+		await expect(up()).rejects.toMatchObject({
+			code: "HOBO_SERVER_TERMS_NOT_MET",
+		});
+		expect(api.records.droplets.size).toBe(0);
+	});
+
+	it("keeps waiting for a server through failed reads", async () => {
+		const provider = await connect();
+		let reads = 0;
+		const result = await provisionDedicatedServer({
+			project,
+			provider,
+			transport: async (request) => {
+				if (request.method === "GET" && api.records.droplets.size > 0) {
+					reads += 1;
+					if (reads < 3) return { status: 502, headers: {}, body: "" };
+				}
+				return api.transport(request);
+			},
+			timing,
+			offerDigest: OFFER,
+			terms: TERMS,
+			setup: SETUP,
+		});
+		expect(result.ready).toBe(true);
+	});
+
+	it("does not report success for a server the provider dropped", async () => {
+		const provider = await connect();
+		await expect(
+			provisionDedicatedServer({
+				project,
+				provider,
+				transport: async (request) => {
+					const response = await api.transport(request);
+					if (request.method === "POST" && request.url.endsWith("/droplets"))
+						api.records.droplets.clear();
+					return response;
+				},
+				timing,
+				offerDigest: OFFER,
+				terms: TERMS,
+				setup: SETUP,
+			}),
+		).rejects.toMatchObject({ code: "HOBO_SERVER_MISSING" });
+	});
+});
+
+describe("terms that change around a server", () => {
+	it("asks for no server above the amount it already holds", async () => {
+		api.fail("POST", "/v2/droplets", { status: 422 });
+		await expect(up()).rejects.toBeDefined();
+		const sent = api.creates().length;
+		api.settings.size = { ...TEST_SIZE, price_hourly: 0.205 };
+		await expect(up()).rejects.toMatchObject({
+			code: "HOBO_SERVER_PRICE_CHANGED",
+		});
+		expect(api.creates()).toHaveLength(sent);
+	});
+
+	it.each([
+		["the firewall tag", { tags: ["other"] }],
+		["the network", { vpc_uuid: "vpc-other" }],
+		["the image", { image: { id: 2, slug: "other" } }],
+	])("refuses a server that lost %s", async (_name, change) => {
+		await up();
+		const [id, droplet] = [...api.records.droplets][0] ?? [];
+		if (!id || !Array.isArray(droplet?.tags)) throw new Error("no server");
+		const owner = droplet.tags.filter((tag) => tag !== NAME);
+		api.records.droplets.set(id, {
+			...droplet,
+			...change,
+			...("tags" in change ? { tags: owner } : undefined),
+		});
+		await expect(up()).rejects.toMatchObject({
+			code: "HOBO_SERVER_TERMS_NOT_MET",
+		});
+	});
+});
+
+describe("removing a dedicated server", () => {
+	it("stays open until an unanswered create can no longer appear", async () => {
+		await interruptedCreate(false);
+		await expect(down()).rejects.toMatchObject({
+			code: "HOBO_SERVER_REMOVAL_UNCONFIRMED",
+		});
+		expect(await readServerRecord(project)).toMatchObject({ closed: false });
+		expect(api.records.firewalls.size).toBe(1);
+		const [refused] = api.creates();
+		api.handle({
+			method: "POST",
+			path: "/v2/droplets",
+			token: `Bearer ${ACCOUNT_TOKEN}`,
+			body: JSON.stringify(refused?.body),
+		});
+		expect((await down())?.created).toBe(true);
+		expect(api.records.droplets.size).toBe(0);
+	});
+
+	it("closes an unanswered create without releasing its hold", async () => {
+		await interruptedCreate(false);
+		clock += UNANSWERED_MS;
+		expect(await down()).toMatchObject({ created: false, released: false });
+		expect(await funds()).toMatchObject({
+			status: "uncertain",
+			reservedMicros: HELD,
+		});
+	});
+
+	it("deletes both servers when neither create was ever answered", async () => {
+		await interruptedCreate(true);
+		const [droplet] = [...api.records.droplets.values()];
+		api.records.droplets.set("9999", { ...droplet, id: 9999 });
+		await down();
+		expect(api.records.droplets.size).toBe(0);
+		expect((await funds())?.status).toBe("uncertain");
+	});
+
+	it("deletes the server, firewall and network and keeps the charge open", async () => {
+		await up();
+		expect((await down())?.created).toBe(true);
+		expect(api.records.droplets.size).toBe(0);
+		expect(api.records.firewalls.size).toBe(0);
+		expect(api.records.vpcs.size).toBe(0);
+		expect((await funds())?.status).toBe("held");
+		expect(await down()).toBeUndefined();
+	});
+
+	it("also deletes a second server with the same name and owner mark", async () => {
+		await up();
+		const [droplet] = [...api.records.droplets.values()];
+		api.records.droplets.set("9999", { ...droplet, id: 9999 });
+		await expect(up()).rejects.toMatchObject({
+			code: "HOBO_SERVER_DUPLICATE",
+		});
+		await down();
+		expect(api.records.droplets.size).toBe(0);
+	});
+
+	it("finds a server whose create was never answered", async () => {
+		await interruptedCreate(true);
+		expect((await down())?.created).toBe(true);
+		expect(api.records.droplets.size).toBe(0);
+		expect((await funds())?.status).toBe("uncertain");
+	});
+
+	it("keeps a region's default network, which the provider never deletes", async () => {
+		api.settings.defaultNetwork = true;
+		await up();
+		await down();
+		expect(api.records.droplets.size).toBe(0);
+		expect(api.records.vpcs.size).toBe(1);
+		const record = await readServerRecord(project);
+		expect(record).toMatchObject({ closed: true });
+		expect(record?.steps.get("network")?.state).toBe("kept");
+	});
+
+	it("stays open while the provider refuses the deletion", async () => {
+		await up();
+		for (let attempt = 0; attempt < 100; attempt += 1)
+			api.fail("DELETE", "/v2/droplets", { status: 500 });
+		await expect(down()).rejects.toMatchObject({
+			code: "HOBO_SERVER_REMOVAL_UNCONFIRMED",
+		});
+		expect(await readServerRecord(project)).toMatchObject({
+			removing: true,
+			closed: false,
+		});
+		await expect(up()).rejects.toMatchObject({ code: "HOBO_SERVER_ENDED" });
+	});
+});

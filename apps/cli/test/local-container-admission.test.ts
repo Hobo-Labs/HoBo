@@ -32,6 +32,10 @@ import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { applyClaimCommand, loadClaimState } from "../src/claim-plane.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
+import {
+	appendServerEvent,
+	type ServerHold,
+} from "../src/dedicated-server-journal.js";
 import { saveHoboProfile } from "../src/hobo-profile.js";
 import { installRuntime } from "../src/installed-runtimes.js";
 import * as containers from "../src/local-containers.js";
@@ -370,6 +374,16 @@ it.each<[string, (app: Fixture) => Promise<void> | void]>([
 	const app = await fixture();
 	await change(app);
 	for (const verb of ["up", "down"])
+		expect(await app.admit(verb)).toBe("denied");
+});
+
+it("keeps the sign-in while the project still has a rented server", async () => {
+	const app = await fixture();
+	await appendServerEvent(
+		{ home: app.hoboHome, projectDir: app.projectDir },
+		{ type: "server.Held", data: {} as ServerHold },
+	);
+	for (const verb of ["up", "down"] as const)
 		expect(await app.admit(verb)).toBe("denied");
 });
 
