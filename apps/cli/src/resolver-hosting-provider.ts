@@ -7,6 +7,7 @@ import {
 	DIGITALOCEAN_APP_WORKER_PRODUCT_ID,
 } from "@hobo/cloud-digitalocean";
 import { RAILWAY_SERVICE_PRODUCT_ID } from "@hobo/cloud-railway";
+import { CliError } from "@hobo/commands";
 import {
 	HostingTransitionAction as Action,
 	canonicalHostingEvidence,
@@ -14,6 +15,7 @@ import {
 	foldHostingTransition,
 	type HostingDestinationLiability,
 	type HostingOperationRequest,
+	HostingTransitionEventSchema,
 	type HostingTransitionProvider,
 	hashDeploymentPlan,
 	hostingTransitionContracts,
@@ -152,6 +154,29 @@ export interface ResolverHostingProviderOptions {
 	readonly nowMs: () => number;
 }
 
+type HostingPlan = Pick<HostingOperationRequest, "plan">;
+
+export interface HostingTeardownScope {
+	readonly kept: readonly string[];
+	readonly irremovable: boolean;
+	readonly firstInstall: boolean;
+}
+
+export interface ResolverHostingTransitionProvider
+	extends HostingTransitionProvider {
+	describeTeardown(
+		plan: HostingOperationRequest["plan"],
+	): Promise<HostingTeardownScope>;
+	checkTeardown(plan: HostingOperationRequest["plan"]): Promise<void>;
+	unconfirmedTeardown(
+		request: HostingOperationRequest,
+	): Promise<readonly string[]>;
+	unconfirmedRoute(
+		plan: HostingOperationRequest["plan"],
+		side: "source" | "target",
+	): Promise<string | undefined>;
+}
+
 const slots = new Map<string, CapabilitySlot>([
 	...CAPABILITY_SLOTS.map((slot): readonly [string, CapabilitySlot] => [
 		slot,
@@ -163,7 +188,7 @@ const slots = new Map<string, CapabilitySlot>([
 
 export function createResolverHostingTransitionProvider(
 	options: ResolverHostingProviderOptions,
-): HostingTransitionProvider {
+): ResolverHostingTransitionProvider {
 	if (options.mutationJournal.persistence !== "durable-cas")
 		throw new Error("production hosting requires a durable mutation journal");
 	const mutationScope = createDurableHostingMutationScope({
@@ -226,7 +251,7 @@ export function createResolverHostingTransitionProvider(
 		return plan;
 	}
 	function shared(
-		request: Pick<HostingOperationRequest, "plan">,
+		request: HostingPlan,
 		node: DeploymentPlan["resources"][number],
 	) {
 		if (request.plan.intent === "decommission") return false;
@@ -338,7 +363,7 @@ export function createResolverHostingTransitionProvider(
 			});
 		};
 	}
-	function incarnation(request: HostingOperationRequest, artifactId: string) {
+	function incarnation(request: HostingPlan, artifactId: string) {
 		const value =
 			artifactId === request.plan.sourcePlanId
 				? request.plan.sourceIncarnationId
@@ -350,7 +375,7 @@ export function createResolverHostingTransitionProvider(
 		return value;
 	}
 	function metadataStream(
-		request: HostingOperationRequest,
+		request: HostingPlan,
 		artifactId: string,
 		resourceId: string,
 	) {
@@ -364,7 +389,7 @@ export function createResolverHostingTransitionProvider(
 		return `hosting-resource:${createHash("sha256").update(identity).digest("hex")}`;
 	}
 	async function located(
-		request: HostingOperationRequest,
+		request: HostingPlan,
 		artifactId: string,
 		resourceId: string,
 	) {
@@ -397,6 +422,126 @@ export function createResolverHostingTransitionProvider(
 			seq = event.seq;
 		}
 		return { observation, seq };
+	}
+	async function transitionHistory(tenantId: string, transitionId: string) {
+		const history = [];
+		for await (const event of options.store.read(
+			hostingTransitionStream(tenantId, transitionId),
+		))
+			history.push(event);
+		return history;
+	}
+	async function transition(tenantId: string, transitionId: string) {
+		return foldHostingTransition(
+			await transitionHistory(tenantId, transitionId),
+		);
+	}
+	async function neverShifted({
+		tenantId,
+		transitionId,
+	}: HostingOperationRequest["plan"]) {
+		const history = await transitionHistory(tenantId, transitionId);
+		return (
+			foldHostingTransition(history) !== undefined &&
+			!history.some(({ type, data }) => {
+				if (!type.startsWith("hosting.Transition")) return false;
+				const operation = fromJson(
+					HostingTransitionEventSchema,
+					cloneAsJson(data),
+				).state?.operation;
+				return (
+					operation?.action === Action.SHIFT && operation.mutationDispatched
+				);
+			})
+		);
+	}
+	function unprovenOrigin(name: string, reason: string) {
+		return new CliError(
+			`cannot tell whether this deployment created ${name}: ${reason}`,
+			1,
+			"HOBO_HOSTING_EVIDENCE_INVALID",
+			[
+				`Restore the deployment's earlier artifacts, transitions and resource identities in the hosting configuration, then rerun \`hobo down\`. Nothing is deleted while the origin of ${name} is unknown.`,
+			],
+		);
+	}
+	async function createdByDeployment(
+		plan: HostingOperationRequest["plan"],
+		node: DeploymentPlan["resources"][number],
+	) {
+		const pinned = resourceIdentities
+			.get(plan.sourcePlanId)
+			?.get(node.name)?.physicalId;
+		const visited = new Set<string>();
+		let origin = plan;
+		while (
+			origin.sourceIncarnationId &&
+			!visited.has(origin.sourceIncarnationId)
+		) {
+			visited.add(origin.sourceIncarnationId);
+			const { observation } = await located(
+				{ plan: origin },
+				origin.sourcePlanId,
+				node.name,
+			);
+			if (
+				observation?.operationId.replace(/:\d+:[A-Z]+$/u, "") ===
+				origin.sourceIncarnationId
+			) {
+				if (pinned && observation.physicalId !== pinned)
+					throw unprovenOrigin(
+						node.name,
+						`its receipt names ${observation.physicalId}, but the configuration pins ${pinned}`,
+					);
+				return true;
+			}
+			const previous = (
+				await transition(plan.tenantId, origin.sourceIncarnationId)
+			)?.plan;
+			if (!previous) {
+				if (
+					pinned ||
+					resourceIdentities.get(origin.sourcePlanId)?.has(node.name)
+				)
+					return false;
+				throw unprovenOrigin(
+					node.name,
+					`transition ${origin.sourceIncarnationId} is not recorded and no resource identity pins it as pre-existing`,
+				);
+			}
+			if (previous.deploymentId !== plan.deploymentId) return false;
+			if (previous.targetPlanId !== origin.sourcePlanId)
+				throw unprovenOrigin(
+					node.name,
+					`transition ${previous.transitionId} installed another artifact`,
+				);
+			for (const id of [previous.sourcePlanId, previous.targetPlanId])
+				if (!artifacts.has(id))
+					throw unprovenOrigin(
+						node.name,
+						`artifact ${id} of transition ${previous.transitionId} is missing`,
+					);
+			if (!shared({ plan: previous }, node))
+				throw unprovenOrigin(
+					node.name,
+					`transition ${previous.transitionId} has no creation receipt for it`,
+				);
+			origin = previous;
+		}
+		return false;
+	}
+	async function keptResources({ plan }: HostingPlan) {
+		const kept = new Set<string>();
+		if (plan.intent === "decommission")
+			for (const node of artifact(plan.sourcePlanId).resources)
+				if (!(await createdByDeployment(plan, node))) kept.add(node.name);
+		return kept;
+	}
+	function firstInstall({ plan }: HostingPlan) {
+		return (
+			plan.intent !== "decommission" &&
+			artifact(plan.sourcePlanId).resources.length === 0
+		);
 	}
 	async function recordLocation(
 		request: HostingOperationRequest,
@@ -697,10 +842,14 @@ export function createResolverHostingTransitionProvider(
 		request: HostingOperationRequest,
 		artifactId: string,
 		retiringOnly = false,
+		only?: string,
 	) {
 		const rows: ResourceLifecycleObservation[] = [];
+		const kept = await keptResources(request);
 		for (const node of artifact(artifactId).resources) {
-			if (retiringOnly && shared(request, node)) continue;
+			if (only && node.name !== only) continue;
+			if (retiringOnly && (shared(request, node) || kept.has(node.name)))
+				continue;
 			const bound = await resource(
 				request,
 				shared(request, node) ? request.plan.sourcePlanId : artifactId,
@@ -759,6 +908,7 @@ export function createResolverHostingTransitionProvider(
 						"final billing requires every deployed native physical identity to be independently located",
 					);
 				rows.push({
+					resourceName: node.name,
 					providerId: bound.resolver.providerId,
 					providerAccountId: bound.binding.providerAccountId,
 					productId: bound.resolve.ref.productId,
@@ -768,7 +918,115 @@ export function createResolverHostingTransitionProvider(
 			}
 		return rows;
 	}
-	function routing(request: HostingOperationRequest) {
+	async function preparedDeletes(
+		request: HostingOperationRequest,
+		artifactId: string,
+	) {
+		const plan = artifact(artifactId);
+		const kept = await keptResources(request);
+		const deletes = [];
+		for (const name of [...plan.dependencyOrder].reverse()) {
+			const node = plan.resources.find((row) => row.name === name);
+			if (!node)
+				throw new Error(
+					"hosting artifact deletion order names an unknown resource",
+				);
+			if (shared(request, node) || kept.has(name)) continue;
+			destructionAllowed(request, node);
+			const bound = await resource(request, artifactId, node);
+			await verifyMutation(request, bound.binding, bound.resolver.providerId);
+			deletes.push({ node, bound });
+		}
+		return deletes;
+	}
+	async function deleteResources(
+		request: HostingOperationRequest,
+		deletes: Awaited<ReturnType<typeof preparedDeletes>>,
+	) {
+		for (const { node, bound } of deletes)
+			await mutateResource(request, node, bound, () =>
+				bound.resolver.delete(bound.resolve, bound.transport),
+			);
+	}
+	async function verifyRouting(
+		request: HostingOperationRequest,
+		plans: ReturnType<typeof routing>,
+	) {
+		fundedPayer(request, plans.providerAccountId);
+		await plans.verifyCredentialScope({
+			tenantId: request.plan.tenantId,
+			providerId: plans.port.provider,
+			providerAccountId: plans.providerAccountId,
+			credentialRef: plans.credentialRef,
+			operationId: request.operation.operationId,
+			nowMs: options.nowMs(),
+		});
+		if (
+			request.signal.aborted ||
+			options.nowMs() >= request.operation.deadlineAtMs
+		)
+			throw new Error("hosting operation expired before routing I/O");
+	}
+	function configuredRouting(request: HostingPlan) {
+		return routes.has(request.plan.deploymentId) ? routing(request) : undefined;
+	}
+	async function unconfirmedRoute(
+		{ plan }: HostingPlan,
+		side: "source" | "target",
+	) {
+		const planId = routes.get(plan.deploymentId)?.[side].planId;
+		if (!planId) return undefined;
+		try {
+			const status = await routing({ plan }).port.status(planId);
+			if (
+				!status &&
+				side === "target" &&
+				firstInstall({ plan }) &&
+				(await neverShifted(plan))
+			)
+				return undefined;
+			const inactive =
+				status?.planId === planId &&
+				!status.active &&
+				status.realized === "none";
+			return inactive ? undefined : planId;
+		} catch {
+			return planId;
+		}
+	}
+	async function prepareInstallRemoval(request: HostingOperationRequest) {
+		const plans = configuredRouting(request);
+		const status = await plans?.port.status(plans.target.planId);
+		const revocable =
+			plans?.port.revoke &&
+			status &&
+			(status.active || status.realized !== "none")
+				? plans
+				: undefined;
+		if (revocable) await verifyRouting(request, revocable);
+		return {
+			revocable,
+			deletes: await preparedDeletes(request, request.plan.targetPlanId),
+		};
+	}
+	async function removeFirstInstall(request: HostingOperationRequest) {
+		const { plan } = request;
+		if (
+			(await transition(plan.tenantId, plan.transitionId))?.cancelRequested !==
+			true
+		)
+			throw new Error(
+				"a failed first install is removed only when its owner asks for it",
+			);
+		const { revocable, deletes } = await prepareInstallRemoval(request);
+		if (revocable) {
+			const revoked = await revocable.port.revoke?.(revocable.target.planId);
+			if (!revoked?.ok)
+				throw new Error("routing adapter did not revoke the failed install");
+		}
+		await deleteResources(request, deletes);
+	}
+	function routing(request: HostingPlan) {
 		const plans = routes.get(request.plan.deploymentId);
 		if (
 			!plans ||
@@ -963,6 +1221,8 @@ export function createResolverHostingTransitionProvider(
 						bound.binding.providerAccountId,
 					);
 				}
+			} else if (action === Action.RESTORE && firstInstall(request)) {
+				await removeFirstInstall(request);
 			} else if (action === Action.SHIFT || action === Action.RESTORE) {
 				const plans = routing(request),
 					plan = action === Action.SHIFT ? plans.target : plans.source;
@@ -975,20 +1235,7 @@ export function createResolverHostingTransitionProvider(
 					servingArtifact,
 					await observations(request, servingArtifact),
 				);
-				fundedPayer(request, plans.providerAccountId);
-				await plans.verifyCredentialScope({
-					tenantId: request.plan.tenantId,
-					providerId: plans.port.provider,
-					providerAccountId: plans.providerAccountId,
-					credentialRef: plans.credentialRef,
-					operationId: request.operation.operationId,
-					nowMs: options.nowMs(),
-				});
-				if (
-					request.signal.aborted ||
-					options.nowMs() >= request.operation.deadlineAtMs
-				)
-					throw new Error("hosting operation expired before routing I/O");
+				await verifyRouting(request, plans);
 				const result = await plans.port.apply(plan);
 				if (
 					result.planId !== plan.planId ||
@@ -1011,48 +1258,16 @@ export function createResolverHostingTransitionProvider(
 						request.plan.sourcePlanId,
 						await observations(request, request.plan.sourcePlanId),
 					);
-					const target = artifact(request.plan.targetPlanId);
-					for (const name of [...target.dependencyOrder].reverse()) {
-						const node = target.resources.find((row) => row.name === name);
-						if (!node) throw new Error("unknown target cleanup resource");
-						if (shared(request, node)) continue;
-						destructionAllowed(request, node);
-						const bound = await resource(
-							request,
-							request.plan.targetPlanId,
-							node,
-						);
-						await verifyMutation(
-							request,
-							bound.binding,
-							bound.resolver.providerId,
-						);
-						await mutateResource(request, node, bound, () =>
-							bound.resolver.delete(bound.resolve, bound.transport),
-						);
-					}
+					await deleteResources(
+						request,
+						await preparedDeletes(request, request.plan.targetPlanId),
+					);
 				}
 			} else if (action === Action.RETIRE) {
-				const source = artifact(request.plan.sourcePlanId);
-				for (const name of [...source.dependencyOrder].reverse()) {
-					const node = source.resources.find((row) => row.name === name);
-					if (!node) throw new Error("unknown source retirement resource");
-					if (shared(request, node)) continue;
-					destructionAllowed(request, node);
-					const bound = await resource(
-						request,
-						request.plan.sourcePlanId,
-						node,
-					);
-					await verifyMutation(
-						request,
-						bound.binding,
-						bound.resolver.providerId,
-					);
-					await mutateResource(request, node, bound, () =>
-						bound.resolver.delete(bound.resolve, bound.transport),
-					);
-				}
+				await deleteResources(
+					request,
+					await preparedDeletes(request, request.plan.sourcePlanId),
+				);
 			} else
 				throw new Error(
 					"hosting observation actions cannot mutate provider state",
@@ -1064,22 +1279,22 @@ export function createResolverHostingTransitionProvider(
 			const constraints = request.plan.constraints;
 			if (!constraints)
 				throw new Error("approved hosting constraints are required");
-			const history = [];
-			for await (const event of options.store.read(
-				hostingTransitionStream(
-					request.plan.tenantId,
-					request.plan.transitionId,
-				),
-			))
-				history.push(event);
-			const current = foldHostingTransition(history);
+			const current = await transition(
+				request.plan.tenantId,
+				request.plan.transitionId,
+			);
 			const action = request.operation.action,
 				restoring =
 					action === Action.RESTORE ||
 					(action === Action.SETTLE && current?.restorationConfirmed === true);
 			const decommission = request.plan.intent === "decommission";
+			const removingInstall = restoring && firstInstall(request);
+			const moving =
+				!decommission &&
+				[Action.PREPARE, Action.SHIFT, Action.VERIFY].includes(action);
+			const cancelled = moving && current?.cancelRequested === true;
 			const liability =
-				decommission || restoring
+				decommission || restoring || cancelled
 					? { liabilities: [], finalized: true }
 					: await operatingLiabilities(request, true);
 			const servingArtifact = restoring
@@ -1107,7 +1322,12 @@ export function createResolverHostingTransitionProvider(
 				usageFinal = false,
 				settledMicros = 0;
 			const billingEvidence: string[] = [];
-			if (action !== Action.PREPARE && !decommission && !targetRetired) {
+			if (
+				action !== Action.PREPARE &&
+				!decommission &&
+				!targetRetired &&
+				!removingInstall
+			) {
 				const plans = routing(request),
 					plan = restoring ? plans.source : plans.target;
 				const status = await plans.port.status(plan.planId);
@@ -1121,33 +1341,57 @@ export function createResolverHostingTransitionProvider(
 					await observations(request, request.plan.sourcePlanId, true)
 				).every((row) => row.status === "absent" && row.operationTerminal);
 			if (restoring)
-				targetRetired = (
-					await observations(request, request.plan.targetPlanId, true)
-				).every((row) => row.status === "absent" && row.operationTerminal);
-			if (action === Action.SETTLE || restoring) {
-				const records = await options.billing.observe(request);
-				const payers = new Set(
-					request.plan.commitment?.allocations.flatMap((allocation) =>
-						allocation.providerCharges.map(
-							(charge) => charge.providerAccountId,
+				targetRetired =
+					(await observations(request, request.plan.targetPlanId, true)).every(
+						(row) => row.status === "absent" && row.operationTerminal,
+					) &&
+					!(
+						removingInstall &&
+						!current?.compensationCleanupConfirmed &&
+						(await unconfirmedRoute(request, "target"))
+					);
+			if (action === Action.SETTLE || (restoring && !removingInstall)) {
+				const kept = await keptResources(request);
+				const resources = await billingResources(request);
+				const records = (await options.billing.observe(request)).filter(
+					(record) =>
+						!resources.some(
+							(row) =>
+								kept.has(row.resourceName) &&
+								row.providerId === record.providerId &&
+								row.providerAccountId === record.providerAccountId &&
+								row.productId === record.productId &&
+								row.resourceId === record.resourceId &&
+								row.physicalId === record.physicalId,
 						),
-					) ?? [],
+				);
+				const required = resources.filter((row) => !kept.has(row.resourceName));
+				const payers = new Set(
+					request.plan.commitment?.allocations
+						.filter((allocation) => !kept.has(allocation.resourceName))
+						.flatMap((allocation) =>
+							allocation.providerCharges.map(
+								(charge) => charge.providerAccountId,
+							),
+						) ?? [],
 				);
 				const billing = aggregateHostingBillingObservations({
 					tenantId: request.plan.tenantId,
 					operationId: request.operation.operationId,
 					providerAccountIds: payers,
 					records,
-					requiredResources: await billingResources(request),
+					requiredResources: required,
 					nowMs: options.nowMs(),
 					maxAgeMs: request.plan.constraints?.observationMaxAgeMs ?? 0,
 				});
-				usageFinal = billing.usageFinal;
+				usageFinal =
+					billing.usageFinal ||
+					(kept.size > 0 && !required.length && !records.length);
 				settledMicros = billing.settledMicros;
 				billingEvidence.push(...billing.evidenceRefs);
 			}
 			const observed =
-				decommission || targetRetired
+				decommission || targetRetired || removingInstall || cancelled
 					? {
 							healthyBackends: 0,
 							jurisdiction: "",
@@ -1162,7 +1406,15 @@ export function createResolverHostingTransitionProvider(
 								evidenceRef: "native-resource-pending",
 							}
 						: await health(request, servingArtifact, rows);
+			const stopped =
+				ready || options.nowMs() >= request.operation.deadlineAtMs;
 			if (decommission) ready = sourceRetired;
+			const unfitInstall =
+				moving &&
+				firstInstall(request) &&
+				(observed.healthyBackends < constraints.minimumHealthyBackends ||
+					observed.latencyMs > constraints.maximumLatencyMs);
+			if (removingInstall || cancelled || unfitInstall) ready = false;
 			const evidenceRef = `sha256:${createHash("sha256")
 				.update(
 					JSON.stringify({
@@ -1181,7 +1433,12 @@ export function createResolverHostingTransitionProvider(
 				sourcePlanId: request.plan.sourcePlanId,
 				targetPlanId: request.plan.targetPlanId,
 				observedAtMs: options.nowMs(),
-				outcome: ready ? "applied" : "pending",
+				outcome:
+					ready || (removingInstall && targetRetired)
+						? "applied"
+						: cancelled && stopped
+							? "failed"
+							: "pending",
 				ready,
 				evidenceRef,
 				healthyBackends: observed.healthyBackends,
@@ -1192,11 +1449,81 @@ export function createResolverHostingTransitionProvider(
 					: constraints.requiredCapabilityDigest,
 				sourceRetired,
 				targetRetired,
+				sourceEmptyByPlan: removingInstall,
 				usageFinal,
 				settledMicros,
 				destinationLiabilities: liability.liabilities,
 				destinationLiabilityFinalized: liability.finalized,
 			};
 		},
+		async describeTeardown(plan) {
+			const kept = await keptResources({ plan });
+			const retiring =
+				plan.intent === "decommission"
+					? artifact(plan.sourcePlanId).resources
+					: undefined;
+			return {
+				kept: [...kept],
+				irremovable:
+					retiring !== undefined &&
+					(retiring.length === kept.size ||
+						retiring.some(
+							(node) =>
+								kept.has(node.name) &&
+								["compute", "service"].includes(node.port),
+						)),
+				firstInstall: firstInstall({ plan }),
+			};
+		},
+		async checkTeardown(plan) {
+			const decommission = plan.intent === "decommission";
+			if (!decommission && !firstInstall({ plan })) return;
+			const at = options.nowMs();
+			const request: HostingOperationRequest = {
+				plan,
+				operation: {
+					$typeName: "hobo.cloud.hosting.HostingTransitionOperation",
+					operationId: `${plan.transitionId}:teardown-check`,
+					operationDigest: "",
+					action: decommission ? Action.RETIRE : Action.RESTORE,
+					startedAtMs: at,
+					deadlineAtMs: at + plan.operationTimeoutMs,
+					observationAttempts: 0,
+					nextObservationAtMs: at,
+					mutationDispatched: false,
+					mutationResumes: 0,
+				},
+				reservationId: "",
+				fenceToken: options.context.fenceToken,
+				signal: AbortSignal.timeout(plan.operationTimeoutMs),
+			};
+			await operatingLiabilities(request, false, true);
+			if (decommission) await preparedDeletes(request, plan.sourcePlanId);
+			else await prepareInstallRemoval(request);
+		},
+		async unconfirmedTeardown(request) {
+			const { plan } = request;
+			const artifactId =
+				plan.intent === "decommission" ? plan.sourcePlanId : plan.targetPlanId;
+			const unconfirmed: string[] = [];
+			for (const { name } of artifact(artifactId).resources)
+				try {
+					const rows = await observations(request, artifactId, true, name);
+					if (
+						rows.some(
+							(row) => row.status !== "absent" || !row.operationTerminal,
+						)
+					)
+						unconfirmed.push(name);
+				} catch {
+					unconfirmed.push(name);
+				}
+			const route = firstInstall(request)
+				? await unconfirmedRoute(request, "target")
+				: undefined;
+			if (route) unconfirmed.push(route);
+			return unconfirmed;
+		},
+		unconfirmedRoute: (plan, side) => unconfirmedRoute({ plan }, side),
 	};
 }

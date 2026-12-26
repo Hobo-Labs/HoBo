@@ -17,6 +17,11 @@ Operating it: [the fleet runbooks](../../../../docs/runbooks/fleet/index.md).
 | `createStatusFeed` | Emits the availability events of the enrollment API and the NATS callout |
 | `OpsContext`, `RotatableKey` | The operations' inputs |
 
+`createPrincipalDirectory({ entries, rules })` lets another host place people in
+tenants by the authority's own rules: `entries` names a person, and `rules`
+matches a claim from the sign-in provider. A person who matches several of them
+gets the tags of all.
+
 ## Parts
 
 Each part has its own README next to its code.
@@ -85,6 +90,9 @@ The shipped authority binary imports sign-in factories from `@hobo/fleet-signin`
   values, not matching rules). The harness uses the memory credential
   issuer (ES256 JWKS, as the pact's example); the deployed `JwtSvidIssuer`
   serves RS256 keys, whose JWKS would not type-match the example's `x`/`y`.
+  `test/contracts/status-feed.pact.test.ts` holds the contract with the status
+  page: it generates a Pact from what the page's projection reads in each
+  `slo.Measured` event, and verifies the real status feed against it.
 - **Tests:** `test/`, with `*.integration.test.ts` against `nats-server`.
   `test:integration` fails when it selects no file.
 
