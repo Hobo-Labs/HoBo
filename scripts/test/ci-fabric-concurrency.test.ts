@@ -163,12 +163,18 @@ describe("GitHub-hosted runners a pull request may hold", () => {
 		event?: string;
 		runner?: string;
 		runId?: number;
+		runNumber?: number;
 	}>;
 	const groupOf = (
 		job: JsonObject,
 		number: number,
 		part: number,
-		{ event = "pull_request", runner = "ubuntu-latest", runId = 1 }: Placement,
+		{
+			event = "pull_request",
+			runner = "ubuntu-latest",
+			runId = 1,
+			runNumber = 32_000,
+		}: Placement,
 	) =>
 		substituteExpressions(
 			asText(asObject(job.concurrency)?.group) ?? "",
@@ -178,6 +184,7 @@ describe("GitHub-hosted runners a pull request may hold", () => {
 					["github.event_name", event],
 					["github.event.pull_request.number", number],
 					["github.run_id", runId],
+					["github.run_number", runNumber],
 					["matrix.part", part],
 				]).get(path);
 				if (value === undefined) throw new Error(`no value for ${path}`);
@@ -203,7 +210,12 @@ describe("GitHub-hosted runners a pull request may hold", () => {
 		new Set(
 			running(workflow).flatMap(([, job]) =>
 				Array.from({ length: 200 }, (_, number) =>
-					parts.map((part) => groupOf(job, 7700 + number, part, placement)),
+					parts.map((part) =>
+						groupOf(job, 7700 + number, part, {
+							runNumber: 32_000 + number,
+							...placement,
+						}),
+					),
 				).flat(),
 			),
 		);
@@ -230,6 +242,31 @@ describe("GitHub-hosted runners a pull request may hold", () => {
 					[id],
 				);
 			}
+	});
+
+	it("gives ten runs in a row ten slots, whatever pull requests they are for", () => {
+		const slots = (job: JsonObject) =>
+			new Set(
+				Array.from({ length: 10 }, (_, run) =>
+					groupOf(job, 7773, 0, { runNumber: 32_005 + run }),
+				),
+			).size;
+		for (const id of ["validate", "validate-docker", "validate-retry"]) {
+			const job = asObject(asObject(workflow.jobs)?.[id]);
+			assert.ok(job);
+			assert.equal(slots(job), 10, id);
+			assert.equal(
+				groupOf(job, 7773, 0, { runNumber: 32_005, runId: 1 }),
+				groupOf(job, 7773, 0, { runNumber: 32_005, runId: 2 }),
+			);
+			const byPullRequest = JSON.parse(
+				JSON.stringify(job).replaceAll(
+					"github.run_number",
+					"github.event.pull_request.number",
+				),
+			);
+			assert.equal(slots(byPullRequest), 1, id);
+		}
 	});
 
 	it("never makes a merge group, a push or a job on another pool wait for a slot", () => {

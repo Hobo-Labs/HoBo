@@ -18,7 +18,7 @@ import {
 	runnerOfferCatalog,
 } from "../src/runner-financial-catalog.js";
 
-const NOW = "2026-11-10T00:00:00Z";
+const NOW = "2026-12-27T00:00:00Z";
 
 function offer(
 	id: string,
@@ -34,8 +34,8 @@ function offer(
 		runsOn,
 		budgetMicros: 10_000_000,
 		concurrency: 3,
-		observedAt: "2026-11-09T00:00:00Z",
-		validUntil: "2026-12-09T00:00:00Z",
+		observedAt: "2026-12-26T00:00:00Z",
+		validUntil: "2027-01-26T00:00:00Z",
 		sourceUrl: "https://example.test/rates",
 		backend: "gh-actions",
 		bridgeAcknowledged: true,
@@ -332,7 +332,7 @@ describe("runner provider offers", () => {
 			lease("blacksmith", "completed", {
 				billedFreeMinutes: 90,
 				paidMicros: 40_000,
-				settledAt: "2026-11-09T12:00:00Z",
+				settledAt: "2026-12-26T12:00:00Z",
 			}),
 		];
 		const blacksmith = runnerProvidersFromAccount(account(), leases, {
@@ -345,7 +345,7 @@ describe("runner provider offers", () => {
 		});
 		const observed = create(AccountSchema, {
 			...account(),
-			usageObservedAt: "2026-11-09T00:00:00Z",
+			usageObservedAt: "2026-12-26T00:00:00Z",
 		});
 		expect(runnerAccountExposure(observed, leases).exposureMicros).toBe(40_000);
 	});

@@ -135,4 +135,5 @@ message RelayMcpSetupResult {
   repeated string written = 2;
   repeated string refused = 3;
   repeated string remaining = 4;
+  string remedy = 5;
 }
