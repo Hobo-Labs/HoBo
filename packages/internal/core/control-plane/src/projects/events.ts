@@ -62,6 +62,7 @@ export type RecordedDeletion = DeletionStep &
 export type ProjectRecord = Readonly<{
 	organization: string;
 	project: string;
+	incarnation: number;
 	name: string;
 	description: string;
 	protected: boolean;
@@ -83,10 +84,12 @@ export function newRecord(
 	organization: string,
 	project: string,
 	name = project,
+	incarnation = 0,
 ): ProjectRecord {
 	return {
 		organization,
 		project,
+		incarnation,
 		name,
 		description: "",
 		protected: false,
@@ -133,11 +136,16 @@ function unfinished(
 function changed(
 	record: ProjectRecord,
 	fact: ProjectFact,
-	at: string,
+	{ ts: at, seq }: Pick<EventEnvelope, "ts" | "seq">,
 ): ProjectRecord {
 	switch (fact.type) {
 		case "project.Created":
-			return newRecord(record.organization, record.project, fact.data.name);
+			return newRecord(
+				record.organization,
+				record.project,
+				fact.data.name,
+				seq,
+			);
 		case "project.Renamed":
 			return { ...record, name: fact.data.name };
 		case "project.Configured":
@@ -199,6 +207,7 @@ function changed(
 			);
 			return {
 				...record,
+				incarnation: seq,
 				deletion: { status: "deleted", id, at, destroyed, tornDown },
 			};
 		}
@@ -212,17 +221,21 @@ export function currentRecord(
 ): ProjectRecord {
 	const held = records.get(recordKey(organization, project));
 	return held === undefined || held.deletion?.status === "deleted"
-		? newRecord(organization, project)
+		? newRecord(organization, project, project, held?.incarnation)
 		: held;
 }
 
 export function applyFact(
 	records: ProjectRecords,
 	fact: ProjectFact,
-	at: string,
+	event: Pick<EventEnvelope, "ts" | "seq">,
 ): ProjectRecord {
 	const { organization, project } = fact.data;
-	const next = changed(currentRecord(records, organization, project), fact, at);
+	const next = changed(
+		currentRecord(records, organization, project),
+		fact,
+		event,
+	);
 	records.set(recordKey(organization, project), next);
 	return next;
 }

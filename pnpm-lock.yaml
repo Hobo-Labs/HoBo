@@ -2532,6 +2532,9 @@ importers:
 
   packages/internal/core/registry:
     dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/control-plane':
         specifier: workspace:*
         version: link:../control-plane
@@ -4166,6 +4169,9 @@ importers:
       '@hobo/secrets-infisical':
         specifier: workspace:*
         version: link:../../secrets/infisical
+      '@hobo/ui-control-api':
+        specifier: workspace:*
+        version: link:../../../ui/control-api
       '@hobo/yard-vercel':
         specifier: workspace:*
         version: link:../../cloud/vercel-yard
