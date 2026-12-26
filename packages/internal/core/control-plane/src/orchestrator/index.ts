@@ -45,6 +45,7 @@ export {
 	samePrincipal,
 	UnauthorizedCommandError,
 } from "./ownership.js";
+export { recordedTeardownPlan } from "./recorded-plan.js";
 export {
 	type ReconciliationFinancialEvidence,
 	type ReconciliationOutcome,

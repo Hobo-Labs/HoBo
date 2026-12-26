@@ -97,6 +97,7 @@ export interface Organizations {
 		organization: string,
 		workspace: string,
 		project: string,
+		beforeUnassign?: () => Promise<void>,
 	): Promise<ParsedOrganization>;
 }
 
@@ -211,9 +212,11 @@ export function openOrganizations(
 		decide: (
 			organizations: ReadonlyMap<string, ParsedOrganization>,
 		) => OrganizationFact | ParsedOrganization,
+		beforeDecide?: () => Promise<void>,
 	): Promise<ParsedOrganization> {
 		for (let attempt = 1; ; attempt += 1) {
 			const { organizations, expectedSeq } = await read();
+			if (beforeDecide) await beforeDecide();
 			const decided = decide(organizations);
 			if (!("type" in decided)) return decided;
 			const { type, data } = parseFact(decided);
@@ -407,14 +410,15 @@ export function openOrganizations(
 				};
 			});
 		},
-		unassignProject: (organization, workspace, project) =>
-			change(organization, "configure", (held) =>
-				workspaceOf(held, workspace).projects.includes(project)
-					? {
-							type: "organization.ProjectUnassigned",
-							data: { organization, workspace, project },
-						}
-					: undefined,
-			),
+		unassignProject: (organization, workspace, project, beforeUnassign) =>
+			commit((organizations) => {
+				const held = authorized(organizations, organization, "configure");
+				if (!workspaceOf(held, workspace).projects.includes(project))
+					return held;
+				return {
+					type: "organization.ProjectUnassigned",
+					data: { organization, workspace, project },
+				};
+			}, beforeUnassign),
 	};
 }

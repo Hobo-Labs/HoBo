@@ -616,13 +616,20 @@ async function running(owner: string, identity?: AccountIdentity) {
 			...context(name, account),
 			noGoThresholdResources: new Set(["sessions"]),
 		});
-	const down = (name: string, account?: AccountIdentity) =>
+	const down = (
+		name: string,
+		account?: AccountIdentity,
+		expectedSeq?: number,
+	) =>
 		runCompensation(
 			deps,
 			plan,
 			deploymentId,
 			{ resourceId: "sessions", reason: "teardown" },
-			context(name, account),
+			{
+				...context(name, account),
+				...(expectedSeq !== undefined && { expectedSeq }),
+			},
 		);
 	return {
 		log,
@@ -637,6 +644,23 @@ async function running(owner: string, identity?: AccountIdentity) {
 }
 
 describe("running and stopping a deployment", () => {
+	it("refuses a recorded teardown after the same owner redeploys the identical plan", async () => {
+		const h = await running("alice");
+		await h.up("alice");
+		const plannedAt = h.log.length;
+		expect((await h.down("alice", undefined, plannedAt)).status).toBe(
+			"rolled-back",
+		);
+		await h.up("alice");
+		const current = h.log.length;
+		expect(await h.down("alice", undefined, plannedAt)).toMatchObject({
+			status: "needs-human",
+			destroyedOrder: [],
+		});
+		expect(h.log).toHaveLength(current);
+		expect([...h.live]).toEqual(["first", "sessions"]);
+	});
+
 	it("is refused to other accounts before anything is recorded or destroyed", async () => {
 		const h = await running("alice");
 		await expect(h.up("bob")).rejects.toThrow(refused);
