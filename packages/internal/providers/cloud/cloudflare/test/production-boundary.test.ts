@@ -66,7 +66,7 @@ describe("Cloudflare production resolver boundary", () => {
 	it("reads a documented bucket through its own guard", async () => {
 		const world = bucketWorld();
 		const found = await resolver().read?.(request, world.transport);
-		expect(found?.physicalId).toBe("app-primary");
+		expect(found?.physicalId).toBe("acct-1234/app-primary");
 		expect(world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
 			"GET /client/v4/accounts/acct-1234/r2/buckets/app-primary",
 		]);

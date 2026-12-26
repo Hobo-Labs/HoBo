@@ -209,7 +209,8 @@ async function steer(
 	const result = await routing.apply(plan);
 	expect(world.countUnmatched()).toBe(0);
 	expect(world.fidelityViolations()).toEqual([]);
-	return { routing, plan, result, sent };
+	const methods = () => world.calls.map(({ method }) => method);
+	return { routing, plan, result, sent, methods };
 }
 
 describe("Cloudflare proxied load balancers", () => {
@@ -235,6 +236,25 @@ describe("Cloudflare proxied load balancers", () => {
 			});
 		},
 	);
+
+	it("leaves a mapped load balancer in place on revoke and says it still serves", async () => {
+		const { routing, plan, methods } = await steer(
+			{ weightStrategy: "static" },
+			{
+				proxied: true,
+				loadBalancerIdsByPlan: { "plan:checkout:units": "lb-proxied" },
+			},
+			[90, 10],
+		);
+		await expect(routing.revoke(plan.planId)).resolves.toEqual({
+			ok: false,
+			notes: [expect.stringContaining("still serves this route")],
+		});
+		await expect(routing.status(plan.planId)).resolves.toMatchObject({
+			active: true,
+		});
+		expect(methods()).not.toContain("DELETE");
+	});
 
 	it("leaves the proxy setting out of the request when the caller sets none", async () => {
 		const { sent } = await steer(LATENCY, STEERED);
