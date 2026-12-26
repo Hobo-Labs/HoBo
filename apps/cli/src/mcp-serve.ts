@@ -53,6 +53,7 @@ import {
 	wantsOpenSesameRelaunch,
 } from "./credentials-opensesame.js";
 import type { DeploymentRecords } from "./deployment-records.js";
+import { loadDeploymentRecordReaders } from "./deployment-records-adapter.js";
 import { openHomeRuntime } from "./home-runtime.js";
 import {
 	createLocalObservationProjections,
@@ -1457,6 +1458,7 @@ export async function serveHoboMcp(
 		console.error(`hobo: signal evidence has stopped: ${error.message}`);
 	});
 	try {
+		if (monitor) await loadDeploymentRecordReaders();
 		if (monitor?.listen !== undefined) {
 			finished(io.input.resume(), () => stopping.abort());
 			await serveMonitoringHttp({

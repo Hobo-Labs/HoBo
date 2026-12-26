@@ -1219,6 +1219,9 @@ importers:
       '@hobo/policy':
         specifier: workspace:*
         version: link:../../packages/internal/core/policy
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/redaction
       '@hobo/runtime-browser':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/browser
@@ -1648,6 +1651,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
+      '@hobo/data-kv':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/kv
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
@@ -1660,6 +1666,18 @@ importers:
       '@hobo/manifest-contribution':
         specifier: workspace:*
         version: link:../../packages/internal/manifest/contribution
+      '@hobo/manifest-profiles':
+        specifier: workspace:*
+        version: link:../../packages/internal/manifest/profiles
+      '@hobo/packs-framework':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/packs/framework
+      '@hobo/packs-postgres-oci':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/packs/postgres-oci
+      '@hobo/packs-valkey-oci':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/packs/valkey-oci
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/core
@@ -1694,9 +1712,15 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
       playwright:
         specifier: 1.62.1
         version: 1.62.1

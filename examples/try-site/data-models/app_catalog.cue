@@ -104,6 +104,26 @@ import "strings"
 	source?:   [#SourcePath, ...#SourcePath]
 }
 
+#ObservedEndpoint: {
+	request: #Line
+	result:  #Line
+}
+
+#Failure: {
+	when:  #Line
+	shows: #Line
+	fix:   #Line
+}
+
+#DeveloperExample: {
+	start!:       [#Line, ...#Line]
+	cleanup!:     [#Line, ...#Line]
+	endpoints!:   [#ObservedEndpoint, ...#ObservedEndpoint]
+	failures!:    [#Failure, ...#Failure]
+	cost:         #Line
+	portability!: [#Line, ...#Line]
+}
+
 #AppListing: {
 	schemaVersion!:   "hobo.app-listing/v1"
 	id:               #AppId
@@ -125,4 +145,5 @@ import "strings"
 	targets!:         [#ListingTarget, ...#ListingTarget]
 	upstream?:        #Upstream
 	backends?:        [#Backend, ...#Backend]
+	developer?:       #DeveloperExample
 }

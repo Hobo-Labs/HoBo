@@ -6,6 +6,7 @@ import type { JsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import {
 	backendFeatures,
+	developerFacts,
 	evidenceNote,
 	loadListings,
 	runNotes,
@@ -170,4 +171,29 @@ it("gives a working feature its run and a missing one its next step", () => {
 		["Files", "planned", "Next step: Connect it."],
 		["Realtime", "not supported", "Next step: Connect it."],
 	]);
+});
+
+describe("developerFacts", () => {
+	it("adds nothing to an app without a developer section", async () => {
+		const { runnable } = await loadListings();
+		expect(runnable.flatMap(({ app }) => developerFacts(app))).toEqual([]);
+	});
+
+	it("shows answers, fixes and each provider’s claim deadline", async () => {
+		const { described } = await loadListings();
+		const sql = described.find(({ app }) => app.id === "sql-api")?.app;
+		if (!sql?.developer) throw new Error("The SQL API has no listing.");
+		const facts = new Map(developerFacts(sql));
+		const [endpoint] = sql.developer.endpoints;
+		const [failure] = sql.developer.failures;
+		expect(facts.get("Answers to expect")?.[0]).toBe(
+			`${endpoint.request} → ${endpoint.result}`,
+		);
+		expect(facts.get("If it fails")?.[0]).toContain(failure.fix);
+		expect(facts.get("If you use the hosted recipe")).toEqual([
+			"Cloudflare: claim it within 60 minutes. If you don’t, Cloudflare deletes it.",
+			"Neon: claim it within 24 hours. If you don’t, it stays until Neon deletes it.",
+		]);
+		expect(facts.get("Clean up")).toEqual(sql.developer.cleanup);
+	});
 });
