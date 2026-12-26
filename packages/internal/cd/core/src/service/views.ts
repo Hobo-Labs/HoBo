@@ -38,6 +38,7 @@ import type {
 	Outcome,
 } from "../ports.js";
 import { observedDrift } from "../reconcile/drift.js";
+import { type DeliveryActions, openProposals } from "./delivery-actions.js";
 import { serviceRefusal } from "./errors.js";
 import {
 	type NodeDeliverySnapshot,
@@ -64,7 +65,10 @@ export type ViewDeps = Readonly<{
 		| "posture"
 		| "verification"
 	> &
-		Partial<Pick<ContinuousDelivery, "artifacts">>;
+		Partial<
+			Pick<ContinuousDelivery, "artifacts"> &
+				Readonly<{ deliveryActions: Pick<DeliveryActions, "proposals"> }>
+		>;
 	store: DurableStoreReader;
 	topology:
 		| Readonly<{ camp(campId: CampId): Promise<CampTopology | undefined> }>
@@ -149,7 +153,10 @@ export async function pipelineView(
 	const pipeline = await d.cd.pipelines.get(r.name);
 	if (!pipeline)
 		return serviceRefusal("not-found", `no pipeline named ${r.name}`, r.name);
-	const snapshot = await readDeliverySnapshot(d.cd);
+	const [snapshot, proposals] = await Promise.all([
+		readDeliverySnapshot(d.cd),
+		d.cd.deliveryActions?.proposals() ?? [],
+	]);
 	const nodes: WireValue[] = [];
 	for (const node of pipeline.nodes)
 		nodes.push(await nodeView(d, pipeline.name, node, snapshot));
@@ -158,6 +165,7 @@ export async function pipelineView(
 		value: {
 			pipeline: recordJson(PipelineRecordSchema, pipeline),
 			nodes,
+			proposals: openProposals(proposals, pipeline.bindle),
 		},
 	};
 }

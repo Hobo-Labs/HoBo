@@ -5,6 +5,15 @@ import { collectUnique } from "@hobo/core/collect-unique";
 import { z } from "zod";
 
 import { CD_TOPOLOGY_PATH, escapeHtml } from "./dashboard-html.js";
+import { deliveryCss, deliveryForm, deliveryScript } from "./delivery-ui.js";
+import {
+	deliveryHtml,
+	nodeDelivery,
+	type Origins,
+	openProposal,
+	proposalsHtml,
+	rollbackButton,
+} from "./delivery-view.js";
 import { releaseDashboard } from "./release-dashboard.js";
 import { releaseCss, releaseScript } from "./release-ui.js";
 
@@ -13,7 +22,25 @@ export { CD_TOPOLOGY_PATH } from "./dashboard-html.js";
 const pipeline = z.object({
 	ok: z.literal(true),
 	value: z.object({
-		pipeline: z.object({ name: z.string() }),
+		pipeline: z.object({
+			name: z.string(),
+			bindle: z.string(),
+			nodes: z
+				.array(
+					z.object({
+						name: z.string(),
+						originSlots: z
+							.array(
+								z.object({
+									name: z.string(),
+									fromSources: z.array(z.string()).default([]),
+								}),
+							)
+							.default([]),
+					}),
+				)
+				.default([]),
+		}),
 		nodes: z.array(
 			z.object({
 				name: z.string(),
@@ -28,8 +55,10 @@ const pipeline = z.object({
 						setId: z.string().optional(),
 					}),
 				),
+				delivery: nodeDelivery,
 			}),
 		),
+		proposals: z.array(openProposal),
 	}),
 });
 
@@ -52,11 +81,30 @@ button{background:var(--ink);color:var(--paper);font-weight:700;cursor:pointer}b
 table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left}thead th:first-child{width:40%}th,td{padding:.45rem .8rem .45rem 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
 th{font-size:.9rem}code{font:inherit;font-family:ui-monospace,monospace;font-size:.93em;overflow-wrap:anywhere}.error{color:var(--accent);font-weight:700}
 ${releaseCss}
+${deliveryCss}
 `;
-const scriptHash = createHash("sha256").update(releaseScript).digest("base64");
-const styleHash = createHash("sha256").update(dashboardCss).digest("base64");
+const hash = (value: string) =>
+	createHash("sha256").update(value).digest("base64");
+const styleHash = hash(dashboardCss);
 
-function pipelineHtml(data: Pipeline): string | undefined {
+function originsOf({ nodes, pipeline }: Pipeline, name: string): Origins {
+	const slotsOf = (stage: string) =>
+		pipeline.nodes.find((node) => node.name === stage)?.originSlots ?? [];
+	const sources = new Set<string>();
+	const reached = new Set([name]);
+	for (const stage of reached) {
+		const edges = nodes.find((node) => node.name === stage)?.edges;
+		for (const source of [
+			...(edges?.fromSources ?? []),
+			...slotsOf(stage).flatMap(({ fromSources }) => fromSources),
+		])
+			sources.add(source);
+		for (const upstream of edges?.fromNodes ?? []) reached.add(upstream);
+	}
+	return { sources: [...sources], slots: slotsOf(name) };
+}
+
+function pipelineHtml(data: Pipeline, operator: boolean): string | undefined {
 	const nodes = collectUnique(
 		data.nodes.map((node, index) => ({ name: node.name, index })),
 		(node) => node.name,
@@ -68,9 +116,14 @@ function pipelineHtml(data: Pipeline): string | undefined {
 	);
 	const stages = data.nodes
 		.map((node, index) => {
+			const origins = originsOf(data, node.name);
 			const edges = [
 				...node.edges.fromSources.map(
 					(source) => `Source: ${escapeHtml(source)}`,
+				),
+				...origins.slots.map(
+					({ name, fromSources }) =>
+						`${escapeHtml(name)}: ${escapeHtml(fromSources.join(", "))}`,
 				),
 				...node.edges.fromNodes.map((name) => {
 					const stage = stageIds.get(name);
@@ -83,17 +136,26 @@ function pipelineHtml(data: Pipeline): string | undefined {
 			const camps = node.camps
 				.map(
 					(camp) =>
-						`<tr><th scope="row">${escapeHtml(camp.campId)}</th><td><code>${escapeHtml(camp.buildId ?? "None")}</code></td><td><code>${escapeHtml(camp.setId ?? "None")}</code></td></tr>`,
+						`<tr><th scope="row">${escapeHtml(camp.campId)}</th><td><code>${escapeHtml(camp.buildId ?? "None")}</code></td><td><code>${escapeHtml(camp.setId ?? "None")}</code>${operator ? rollbackButton(camp, node.delivery) : ""}</td></tr>`,
 				)
 				.join("");
 			return `<li class="stage" id="stage-${index}" tabindex="-1"><h3>${escapeHtml(node.name)}</h3><p class="edges">${edges.length === 0 ? "No upstream stages or sources" : edges.join(" · ")}</p>${
 				camps.length === 0
 					? '<p class="empty">No Camps assigned.</p>'
 					: `<div class="table-scroll"><table aria-label="${escapeHtml(node.name)} deployments"><thead><tr><th scope="col">Camp</th><th scope="col">Current builds</th><th scope="col">Current Set</th></tr></thead><tbody>${camps}</tbody></table></div>`
-			}</li>`;
+			}${deliveryHtml(
+				{
+					pipeline: data.pipeline.name,
+					node: node.name,
+					origins,
+					camps: node.camps,
+				},
+				node.delivery,
+				operator,
+			)}</li>`;
 		})
 		.join("");
-	return `<h2>${escapeHtml(data.pipeline.name)}</h2>${
+	return `<h2>${escapeHtml(data.pipeline.name)}</h2>${operator ? deliveryForm : ""}${proposalsHtml(data.proposals, operator)}${
 		stages.length === 0
 			? '<p class="empty">This pipeline has no stages.</p>'
 			: `<ol class="stages">${stages}</ol>`
@@ -108,14 +170,20 @@ function page(
 	review = false,
 ): FeedResponse {
 	const live = releases && status === 200;
+	const script = live
+		? releaseScript
+		: review && status === 200
+			? deliveryScript
+			: undefined;
 	const title = releases ? "Application releases" : "Deployment topology";
 	const masthead = releases
 		? ""
 		: `<form action="${CD_TOPOLOGY_PATH}" method="get"><label>Pipeline name<input name="pipeline" value="${escapeHtml(query)}" maxlength="256" required></label><button type="submit">View pipeline</button></form>`;
-	const navigation = `<nav aria-label="HoBo CD"><a href="${CD_TOPOLOGY_PATH}"${releases ? "" : ' aria-current="page"'}>Topology</a><a href="${CD_TOPOLOGY_PATH}?view=releases"${releases ? ' aria-current="page"' : ""}>Releases</a>${live && review ? '<a href="/v1/cd/dashboard/review">Review actions</a>' : ""}</nav>`;
-	const policy = live
-		? `; script-src 'sha256-${scriptHash}'; connect-src 'self'`
-		: "";
+	const navigation = `<nav aria-label="HoBo CD"><a href="${CD_TOPOLOGY_PATH}"${releases ? "" : ' aria-current="page"'}>Topology</a><a href="${CD_TOPOLOGY_PATH}?view=releases"${releases ? ' aria-current="page"' : ""}>Releases</a>${script !== undefined && review ? '<a href="/v1/cd/dashboard/review">Review actions</a>' : ""}</nav>`;
+	const policy =
+		script === undefined
+			? ""
+			: `; script-src 'sha256-${hash(script)}'; connect-src 'self'`;
 
 	const headers = {
 		"content-type": "text/html; charset=utf-8",
@@ -129,7 +197,7 @@ function page(
 		status,
 		headers,
 		body: new TextEncoder().encode(
-			`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · HoBo CD</title><style>${dashboardCss}</style></head><body><main><header class="masthead">${navigation}<h1>${title}</h1>${masthead}</header>${content}</main>${live ? `<script>${releaseScript}</script>` : ""}</body></html>`,
+			`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · HoBo CD</title><style>${dashboardCss}</style></head><body><main><header class="masthead">${navigation}<h1>${title}</h1>${masthead}</header>${content}</main>${script === undefined ? "" : `<script>${script}</script>`}</body></html>`,
 		),
 	};
 }
@@ -139,6 +207,7 @@ export async function cdTopologyPage(
 	request: FeedRequest,
 	signal: AbortSignal,
 	review = false,
+	operates: (app: string) => Promise<boolean> = async () => false,
 ): Promise<FeedResponse> {
 	if (request.method !== "GET" && request.method !== "HEAD")
 		return page(
@@ -193,10 +262,16 @@ export async function cdTopologyPage(
 		const data = pipeline.safeParse(
 			JSON.parse(new TextDecoder().decode(result.body)),
 		);
-		const html = data.success ? pipelineHtml(data.data.value) : undefined;
+		const operator =
+			review &&
+			data.success &&
+			(await operates(data.data.value.pipeline.bindle));
+		const html = data.success
+			? pipelineHtml(data.data.value, operator)
+			: undefined;
 		return html === undefined
 			? page(query, 503, unavailable)
-			: page(query, 200, html);
+			: page(query, 200, html, false, operator);
 	} catch {
 		return page(query, 503, unavailable);
 	}

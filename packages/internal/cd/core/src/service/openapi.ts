@@ -348,9 +348,29 @@ export const CD_API_SCHEMAS: Readonly<Record<CdApiSchemaName, CdApiSchema>> =
 			available: arrayOf(record("BuildAvailabilityRecord", ["buildId"])),
 			delivery: ref("NodeDelivery"),
 		}),
-		PipelineView: obj(["pipeline", "nodes"], {
+		PipelineView: obj(["pipeline", "nodes", "proposals"], {
 			pipeline: record("PipelineRecord", ["name"]),
 			nodes: arrayOf(ref("PipelineNodeView")),
+			proposals: arrayOf(
+				obj(
+					[
+						"proposalId",
+						"verb",
+						"subject",
+						"reason",
+						"proposedBy",
+						"expiresAt",
+					],
+					{
+						proposalId: str,
+						verb: str,
+						subject: str,
+						reason: str,
+						proposedBy: str,
+						expiresAt: str,
+					},
+				),
+			),
 		}),
 		TimelineEntry: obj(["at", "kind", "detail"], {
 			at: str,
