@@ -15,7 +15,7 @@ import {
 	encode,
 	fromSeed,
 } from "@nats-io/jwt";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mintConnectToken } from "../src/bus/connect-token.js";
 import {
 	authorityBusOver,
@@ -464,15 +464,18 @@ describe("startCalloutResponder", () => {
 		expect(
 			serverXkey.open(reply.data, keys.xkey.getPublicKey()),
 		).not.toBeNull();
-		await expect(
+		const unanswered = expect(
 			client.ask("$SYS.REQ.USER.AUTH", new Uint8Array([1, 2, 3]), {}),
-		).rejects.toThrow(/no responders/u);
-		expect(logged).toEqual([
-			`hobo_fleet_bus_status authorised ${device.memberId}`,
-			"hobo_fleet_callout_refused request-signature",
-		]);
+		).rejects.toThrow(/closed before a reply/u);
+		await vi.waitFor(() =>
+			expect(logged).toEqual([
+				`hobo_fleet_bus_status authorised ${device.memberId}`,
+				"hobo_fleet_callout_refused request-signature",
+			]),
+		);
 		await responder.stop();
 		await client.close();
+		await unanswered;
 	});
 });
 

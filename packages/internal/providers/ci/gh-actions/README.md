@@ -1681,7 +1681,7 @@ once the supervisor finishes. Container settings (`config.command`, `env`,
 `volumes`, `memoryMb`, `runAsUser`) do not apply to a process and are
 refused `runner-host-config-unsupported`.
 
-**Releases.** `pnpm --filter @hobo/ci-gh-actions release:build -- --out
+**Releases.** `pnpm --filter @hobo/ci-gh-actions release:build --out
 <dir> --version <image release tag> --base-url https://<host>/<path>/`
 (`scripts/build-controller-release.mts`) bundles the box worker daemon
 (`scripts/isolated-worker-daemon-main.mts`, artifact
@@ -1692,8 +1692,24 @@ other modules it inlines are dead), and adds it to
 build subscription reads. A release has no checkout around it, so what an
 entry would derive from its own place must be given
 (`releaseEntryPath`): `HOBO_CI_DEPS_ROOT` for the box worker, else it
-refuses to start. `test/controller-release.test.ts` builds the real entry and
-checks that a release file never guesses a path from its own place.
+refuses to start. As a release the box worker never updates itself from Git:
+HoBo CD decides which release runs.
+
+**A release's checkout is yours to update.** The box worker reads the routing
+policy (`runnerRouting`), the box's provider offers (`environments`) and its
+fleet membership (`fleet`) from `.hobo/ci.json` in the `HOBO_CI_DEPS_ROOT`
+checkout, once, when it starts. It reads the inputs of the deps image from the
+same checkout each time it checks that image. Neither the release nor HoBo CD
+updates the checkout. After a committed policy change, update the checkout on
+every process host and restart its supervisor, which drains the controller
+first; until then the host keeps the old policy. A checkout the release cannot read stops it at start, and the message
+names the checkout and says to update it. When that happens in a swap, the
+host goes back to its previous release (`runner-host-verify-failed`).
+
+`test/controller-release.test.ts` builds the real entry,
+starts it with `--self-check` from a directory with no checkout around it and
+checks that it refuses to start without `HOBO_CI_DEPS_ROOT` or with a checkout
+it cannot read.
 
 **Release identity.** A release's digest is the sha256 of its bytes; the
 worker image's is its OCI manifest digest, and the two never match. So a

@@ -57,7 +57,8 @@ const snap = projectYardSnapshot(ctx, { stationId: init.data!.stationId });
 ## Gates
 
 - `pnpm --filter @hobo/management test`
-- Architecture: protobuf/CUE under `data-models/`, PACT under `contracts/pacts/`
+- Architecture: protobuf/CUE under `data-models/`, PACT under `contracts/pacts/`.
+  `test/management-surface.pact.test.ts` replays the management surface contract.
 
 ## Previewing a domain change
 

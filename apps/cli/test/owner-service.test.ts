@@ -173,6 +173,78 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 				await rm(project, { recursive: true, force: true });
 			}
 		});
+		it.each([1, 2])(
+			"recovers a busy locator on read %i before opening the saved selection once",
+			async (attempt) => {
+				const restore = vi.spyOn(deviceStore, "restoreDeviceStore");
+				const readSettings = vi.fn(async () => ({}));
+				if (attempt === 2) readSettings.mockResolvedValueOnce({});
+				readSettings.mockRejectedValueOnce(
+					Object.assign(Error(), { code: "EBUSY" }),
+				);
+				vi.spyOn(deviceStore, "readOwnerLocator").mockImplementation(
+					readSettings,
+				);
+				const stop = await startOwnerService(root, config, runtime, state);
+				try {
+					expect(readSettings).toHaveBeenCalledTimes(3);
+					expect(restore).toHaveBeenCalledOnce();
+					expect(await read()).toBe(401);
+				} finally {
+					await stop();
+				}
+			},
+		);
+		it.each([
+			["EACCES", 1],
+			["EAGAIN", 3],
+		] as const)(
+			"limits %s locator reads without opening a vault",
+			async (code, count) => {
+				const restore = vi.spyOn(deviceStore, "restoreDeviceStore");
+				const readSettings = vi.fn(async () => {
+					throw Object.assign(Error(), { code });
+				});
+				vi.spyOn(deviceStore, "readOwnerLocator").mockImplementation(
+					readSettings,
+				);
+				const stop = await startOwnerService(root, config, runtime, state);
+				try {
+					expect(readSettings).toHaveBeenCalledTimes(count);
+					expect(restore).not.toHaveBeenCalled();
+					expect(await read()).toBe(401);
+				} finally {
+					await stop();
+				}
+			},
+		);
+		it.each([1, 2])(
+			"respects another provider after interrupted locator read %i",
+			async (attempt) => {
+				const restore = vi.spyOn(deviceStore, "restoreDeviceStore");
+				const readSettings = vi.fn<typeof deviceStore.readOwnerLocator>(
+					async () => ({ HOBO_SECRET_STORE: "other" }),
+				);
+				if (attempt === 2)
+					readSettings.mockResolvedValueOnce({
+						HOBO_SECRET_STORE: "bitwarden",
+					});
+				readSettings.mockRejectedValueOnce(
+					Object.assign(Error(), { code: "EINTR" }),
+				);
+				vi.spyOn(deviceStore, "readOwnerLocator").mockImplementation(
+					readSettings,
+				);
+				const stop = await startOwnerService(root, config, runtime, state);
+				try {
+					expect(readSettings).toHaveBeenCalledTimes(attempt + 1);
+					expect(restore).not.toHaveBeenCalled();
+					expect(await read()).toBe(401);
+				} finally {
+					await stop();
+				}
+			},
+		);
 		it("retries a busy saved selection on startup without a control connection", async () => {
 			const restore = vi
 				.spyOn(deviceStore, "restoreDeviceStore")

@@ -512,7 +512,7 @@ export function selectCapabilityImplementation(
 			reject(
 				candidate,
 				"EVIDENCE_STALE",
-				`trust evidence expired at ${new Date(candidate.evidenceExpiresAtMs).toISOString()}. Choose a product with current evidence, or update to a release that checked this one again. To renew it, a person re-reads the definition's sources, corrects what changed and records the date they read them`,
+				`trust evidence expired at ${new Date(candidate.evidenceExpiresAtMs).toISOString()}. Choose a product with current evidence, or update to a release that checked this one again. To renew it, open and read the definition's sources, correct what changed and record the date`,
 			);
 			continue;
 		}
