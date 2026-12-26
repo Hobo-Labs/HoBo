@@ -1,4 +1,13 @@
+import { create } from "@bufbuild/protobuf";
 import { expect, it, vi } from "vitest";
+import {
+	HookKind,
+	HookPoint,
+	HookRecordSchema,
+	ReconcileObservationRecordSchema,
+	ReconcileStatus,
+	TaskDefinitionRecordSchema,
+} from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS } from "../../src/events.js";
 import type { SetId } from "../../src/ports.js";
 import { createCampExecution } from "../../src/promotion/camp-execution.js";
@@ -343,6 +352,59 @@ it("refuses to apply when the canary policy changes during the deploy gate", asy
 	expect(h.desired.applied).toHaveLength(0);
 	expect(h.rollouts.plans).toHaveLength(0);
 	expect(h.store.events(CD_EVENTS.EnvPromoted)).toHaveLength(0);
+});
+
+it("undoes a failed canary's task before it reports the restored route", async () => {
+	const { d, h, policy, approve } = release();
+	const pipeline = await h.pipelines.get(policy.pipeline);
+	const node = pipeline?.nodes.find(({ campIds }) =>
+		campIds.includes(policy.production),
+	);
+	if (!pipeline || !node) throw new Error("Missing test canary");
+	const task = { kind: HookKind.ACTION, waitDeadlineMs: BigInt(HOUR) };
+	pipeline.tasks = [
+		{ ...task, name: "migrate", ref: "migrate", compensation: "revert" },
+		{ ...task, name: "revert", ref: "revert" },
+		{ ...task, name: "check", ref: "check" },
+	].map((fields) => create(TaskDefinitionRecordSchema, fields));
+	node.hooks = [
+		{ point: HookPoint.BEFORE_APPLY, task: "migrate" },
+		{ point: HookPoint.AFTER_CONVERGED, task: "check" },
+	].map((fields) => create(HookRecordSchema, fields));
+	for (const { ref } of pipeline.tasks) h.actions.supported.add(ref);
+	h.actions.respond = ({ action }) =>
+		action === "check"
+			? { ok: false, reasons: [] }
+			: { ok: true, value: { status: "succeeded" } };
+	await deliverArtifactRelease(d, await approve("staging"), h.ctx());
+	const result = await deliverArtifactRelease(
+		{
+			...d,
+			async wait(ms) {
+				await d.wait(ms);
+				const current = await h.desired.current(policy.production);
+				h.desired.observed.set(
+					policy.production,
+					create(ReconcileObservationRecordSchema, {
+						campId: policy.production,
+						setId: current?.setId ?? "",
+						status: ReconcileStatus.CONVERGED,
+					}),
+				);
+			},
+		},
+		await approve("production"),
+		h.ctx(),
+	);
+	expect(result).toMatchObject({
+		state: "restored",
+		routeDigest: digest("a"),
+	});
+	expect(h.actions.requests.map(({ action }) => action)).toEqual([
+		"migrate",
+		"check",
+		"revert",
+	]);
 });
 
 it("withholds the review when route evidence is as old as the policy's maximum age", async () => {

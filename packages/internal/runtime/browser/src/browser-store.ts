@@ -7,7 +7,6 @@ import type {
 	EventEnvelope,
 	EventInput,
 	PositionedEvent,
-	ReadAllOptions,
 	SnapshotRecord,
 	StreamFilter,
 	Subscription,
@@ -91,8 +90,10 @@ function wrapJournal(
 		read(streamId: string, fromSeq?: number): AsyncIterable<EventEnvelope> {
 			return journal.read(streamId, fromSeq);
 		},
-		readAll(options?: ReadAllOptions): AsyncIterable<PositionedEvent> {
-			return journal.readAll(options);
+		readAll(
+			page: Parameters<DurableEventStore["readAll"]>[0],
+		): AsyncIterable<PositionedEvent> {
+			return journal.readAll(page);
 		},
 		subscribe(
 			filter: StreamFilter,

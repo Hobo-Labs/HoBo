@@ -24,7 +24,7 @@ Then("the public site next action is {string}", function (this: PublicSiteWorld,
   assert.equal(visit(this).nextAction, text);
 });
 
-Then("the next action opens the getting-started guide", function (this: PublicSiteWorld) {
+Then("the next action leads to the getting-started guide", function (this: PublicSiteWorld) {
   assert.equal(visit(this).guidePath, "/HoBo/guide/getting-started/");
   assert.match(visit(this).guideHeading, /Getting started/u);
 });

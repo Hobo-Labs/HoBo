@@ -107,6 +107,9 @@ describe("the declared product", () => {
 			if (source.verified)
 				expect(source.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
 			else expect(source.checkedAt).toBeUndefined();
+			expect(
+				UPSTASH_RESOURCE_SEMANTICS.sourceEvidenceRefs.includes(source.url),
+			).toBe(source.verified);
 			expect(source.note.length).toBeGreaterThan(20);
 		}
 	});

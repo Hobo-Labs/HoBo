@@ -12,10 +12,12 @@ import {
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import type { startCdServer } from "./cd-serve.js";
 import { topologyFilesOf } from "./cd-topology.js";
+import { resolveAgentPrincipal } from "./credential-presenter.js";
 import { isDefaultHome } from "./hobo-home.js";
 import { openLocalApplication } from "./local-application.js";
 import { deployWithUp } from "./local-installation.js";
 import type { LocalTrialReader } from "./local-trial.js";
+import { portInUse } from "./loopback-server.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import type { TrialSweepReport } from "./trial-sweep.js";
 
@@ -256,7 +258,8 @@ export function createServeControlCommand(
 								trialOf: deps.trialOf,
 								ownerPresent:
 									deps.ownerPresent ??
-									(process.stderr.isTTY === true && !env.HOBO_AGENT_ID),
+									(process.stderr.isTTY === true &&
+										resolveAgentPrincipal(env) === null),
 							},
 							undefined,
 							undefined,
@@ -280,7 +283,11 @@ export function createServeControlCommand(
 				);
 			} catch (error) {
 				await local?.close();
-				throw error;
+				throw error instanceof Error &&
+					"code" in error &&
+					error.code === "EADDRINUSE"
+					? portInUse(port)
+					: error;
 			}
 			const server = {
 				url: bound.url,

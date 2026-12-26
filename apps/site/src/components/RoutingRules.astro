@@ -3,6 +3,7 @@ import { modelPaths } from "@hobo/example-nod/src/model-paths.ts";
 import { regions } from "../lib/examples/live/hosting-needs";
 import { PROVIDERS, providers } from "../lib/examples/live/types";
 import Icon from "./ExampleIcon.astro";
+import NodInstall from "./NodInstall.astro";
 import "../styles/routing-rules.css";
 ---
 
@@ -90,6 +91,7 @@ import "../styles/routing-rules.css";
 					<p data-model-help hidden>
 						<a href="https://nod.n8n.io/docs/connect/models/" target="_blank" rel="noreferrer">How to connect a model in Nod</a>
 					</p>
+					<div data-model-local hidden><NodInstall open /></div>
 					<details>
 						<summary>Taking part in a study?</summary>
 						<label class="check"

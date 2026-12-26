@@ -314,6 +314,17 @@ is accepted; two different interactions sharing a description are refused with
 `PactLifecycleError`, because a lifecycle answer would otherwise serve
 whichever was recorded last.
 
+`runStepFailures` checks an operation that creates more than one remote
+resource. It stops the operation at every request in turn, both before the
+provider acts and after it acts but the answer is lost, and also stops the
+whole process there. It then retries from the same process and from a new one.
+`stepFailureViolations` lists every resource the retry left missing, doubled or
+changed. The subject supplies a stateful fake that returns its inventory, and
+the inventory a clean run must leave. Seed the fake with a resource HoBo did
+not create so that an operation that takes it over is reported too. An
+operation that creates fewer than two resources is refused, because the
+check would prove nothing about it.
+
 The optional schedule driver builds on the local scheduler's `registerJob` and
 `advance` methods:
 

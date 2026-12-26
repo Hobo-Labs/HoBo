@@ -130,6 +130,16 @@ export {
 	type VitestRunnerModule,
 } from "./runner.js";
 export {
+	runStepFailures,
+	type StepFailure,
+	type StepFailureResult,
+	type StepFailureSubject,
+	StepFailureSubjectError,
+	type StepFailureWorld,
+	type StepRetry,
+	stepFailureViolations,
+} from "./step-failure.js";
+export {
 	DEFAULT_LANE,
 	DEFAULT_STAGE,
 	type DeployedGraph,

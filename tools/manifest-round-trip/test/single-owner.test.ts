@@ -80,7 +80,7 @@ describe("@hobo/manifest-profiles re-exports rather than re-declares", () => {
 			profiles.ProfileIdError,
 		);
 		expect(() =>
-			capability.parseCapabilityProfile({ schemaVersion: "nope" }),
+			capability.parseCapabilityProfile(JSON.parse('{"schemaVersion":"nope"}')),
 		).toThrow(profiles.CapabilityProfileError);
 		expect(() =>
 			capability.parseCapabilityRequirement({ requiredProfiles: [] }),
