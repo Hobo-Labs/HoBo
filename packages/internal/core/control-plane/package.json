@@ -28,6 +28,10 @@
 			"types": "./dist/capability-review/index.d.ts",
 			"default": "./dist/capability-review/index.js"
 		},
+		"./tenant-estate": {
+			"types": "./dist/tenant-estate/index.d.ts",
+			"default": "./dist/tenant-estate/index.js"
+		},
 		"./release": {
 			"types": "./dist/release/index.d.ts",
 			"default": "./dist/release/index.js"
