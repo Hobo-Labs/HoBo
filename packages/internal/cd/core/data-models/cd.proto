@@ -765,6 +765,43 @@ message TaskStepRecord {
   string compensates = 9;
 }
 
+message ActionEndpointRecord {
+  string name = 1;
+  string endpoint = 2;
+  string credential_ref = 3;
+  repeated string actions = 4;
+}
+
+message ActionSubjectRecord {
+  string promotion_id = 1;
+  string camp_id = 2;
+  string build_id = 3;
+  string pipeline = 4;
+  string node = 5;
+}
+
+message ActionExecutionRequestRecord {
+  string action = 1;
+  uint32 attempt = 2;
+  repeated TaskArgumentRecord inputs = 3;
+  ActionSubjectRecord subject = 4;
+  string deadline_at = 5;
+  string compensates = 6;
+}
+
+enum ActionExecutionStatus {
+  ACTION_EXECUTION_STATUS_UNSPECIFIED = 0;
+  ACTION_EXECUTION_STATUS_RUNNING = 1;
+  ACTION_EXECUTION_STATUS_SUCCEEDED = 2;
+  ACTION_EXECUTION_STATUS_FAILED = 3;
+}
+
+message ActionExecutionRecord {
+  string idempotency_key = 1;
+  uint32 attempt = 2;
+  ActionExecutionStatus status = 3;
+}
+
 message BuildOriginSlotRecord {
   string name = 1;
   repeated string from_sources = 2;

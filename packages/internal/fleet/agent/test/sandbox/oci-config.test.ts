@@ -205,23 +205,29 @@ describe("forwarderConfig (D58: the forwarder is a second container, no host nam
 		limits: base.limits,
 		socketDir: "/run/hobo/sandbox/hobo-test/sock",
 		routes,
-		node: "/usr/bin/node",
+		node: "/root/.local/node/bin/node",
 		script: "console.log('ready')",
 		workloadPid: 4242,
 		rootless: { uid: 1001, gid: 1002 },
 	};
 
-	it("runs the host's node from the host root, read-only, with only the socket directory bound", () => {
+	it("runs the agent's node from a path every user can reach, with only it and the socket directory bound, read-only", () => {
 		const config = forwarderConfig({ ...input, flavor: "runsc" });
 		expect(config.root).toEqual({ path: "/", readonly: true });
 		expect(config.process.args).toEqual([
-			"/usr/bin/node",
+			"/tmp/hobo-node",
 			"-e",
 			"console.log('ready')",
 			JSON.stringify(routes),
 		]);
 		const binds = config.mounts.filter((mount) => mount.type === "bind");
 		expect(binds).toEqual([
+			{
+				destination: "/tmp/hobo-node",
+				type: "bind",
+				source: "/root/.local/node/bin/node",
+				options: ["rbind", "ro", "nosuid", "nodev"],
+			},
 			{
 				destination: "/run/hobo/sandbox/hobo-test/sock",
 				type: "bind",

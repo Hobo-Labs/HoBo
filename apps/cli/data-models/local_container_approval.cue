@@ -1,5 +1,7 @@
 package localcontainers
 
+import "strings"
+
 #LocalContainerAsset: {
 	path!:   string
 	sha256!: =~"^[a-f0-9]{64}$"
@@ -9,6 +11,8 @@ package localcontainers
 	minFreeDiskMib!: int & >=0 & <=1073741824
 	adoptedVolumes!: [...=~"^[a-z][a-z0-9-]{0,62}$"]
 }
+
+#PublicOrigin: strings.MaxRunes(261) & =~"^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
 
 #LocalContainerApproval: {
 	schemaVersion!: "hobo.local-containers/v1"
@@ -22,4 +26,5 @@ package localcontainers
 	secrets!:       {[=~"^[A-Z][A-Z0-9_]{0,63}$"]: "hex" | "base64"}
 	accessSecret?:  =~"^[A-Z][A-Z0-9_]{0,63}$"
 	destination?:   #LocalContainerDestination
+	publicOrigin?:  #PublicOrigin
 }
