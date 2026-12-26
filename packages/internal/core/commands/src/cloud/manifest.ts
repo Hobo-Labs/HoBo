@@ -9,18 +9,11 @@ export const BINDLE_MANIFEST_FILE = "hobo.bindle.json";
 export async function loadProjectManifest(
 	projectDir: string,
 ): Promise<HoboManifest | null> {
-	return (await resolveProjectManifest(projectDir)).manifest;
-}
-
-export async function resolveProjectManifest(projectDir: string) {
 	const fromArtifact = await loadManifestArtifact(projectDir);
 	if (fromArtifact !== null) {
-		return { manifest: fromArtifact, fromArtifact: true };
+		return fromArtifact;
 	}
-	return {
-		manifest: await compileProjectManifest(projectDir),
-		fromArtifact: false,
-	};
+	return compileProjectManifest(projectDir);
 }
 
 async function loadManifestArtifact(

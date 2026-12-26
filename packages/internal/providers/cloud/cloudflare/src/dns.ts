@@ -1,5 +1,11 @@
-import type { DnsProvider, DnsRecord, DnsRecordType } from "@hobo/core";
+import {
+	type DnsProvider,
+	type DnsRecord,
+	type DnsRecordType,
+	ResolverError,
+} from "@hobo/core";
 import { cloneAsJson, isJsonObject, type JsonValue } from "@hobo/core/json";
+import { isJsonArray } from "@hobo/core/json-value";
 import {
 	checkDnsInventoryPage,
 	checkDnsMutationAck,
@@ -11,6 +17,7 @@ import type {
 } from "./_generated/cue/data_models/types.js";
 import { checkPagination, pageSize } from "./pagination.js";
 import { redactCloudflareText } from "./resolvers.js";
+import { dnsRecordMarker } from "./traffic-routing-inventory.js";
 import {
 	CLOUDFLARE_API_BASE_PATH,
 	CLOUDFLARE_API_ORIGIN,
@@ -23,6 +30,19 @@ export interface CloudflareDnsProviderOptions {
 	readonly zoneId?: string;
 	readonly apiBase?: string;
 	readonly fetchImpl?: typeof fetch;
+}
+
+function assertManaged(record: DnsInventoryRecord, marker: string): void {
+	if (record.comment === marker) return;
+	throw new ResolverError(
+		"RESOLVER_OWNERSHIP_UNPROVEN",
+		`cloudflare: DNS record ${record.type} ${JSON.stringify(record.name)} (${record.id}) already exists without the comment ${JSON.stringify(marker)}, so HoBo did not create it for this tenant. HoBo did not change or delete it. Use another name, remove the record yourself, or set its comment to ${JSON.stringify(marker)} to hand it to this tenant.`,
+	);
+}
+
+function recordTags(record: DnsInventoryRecord | null): readonly JsonValue[] {
+	const tags = cloneAsJson(record?.tags ?? []);
+	return isJsonArray(tags) ? tags : [];
 }
 
 function canonicalName(name: string): string {
@@ -194,16 +214,19 @@ export function createCloudflareDnsProvider(
 		kind: "cloudflare",
 		resolveZoneId,
 		async upsert(tenantId, zone, record) {
-			void tenantId;
 			const zoneId = await resolveZoneId(zone);
+			const marker = dnsRecordMarker(tenantId, zoneId);
 			const existing = await findRecord(zoneId, record.name, record.type);
+			if (existing) assertManaged(existing, marker);
+			const tags = recordTags(existing);
 			const payload = {
 				type: record.type,
 				name: record.name,
 				content: record.content,
 				ttl: record.ttl ?? 300,
 				proxied: false,
-				comment: "hobo-managed",
+				comment: marker,
+				...(tags.length > 0 ? { tags: [...tags] } : undefined),
 			};
 			const path = `/zones/${zoneId}/dns_records`;
 			return mutate(
@@ -226,10 +249,10 @@ export function createCloudflareDnsProvider(
 			);
 		},
 		async remove(tenantId, zone, name, type) {
-			void tenantId;
 			const zoneId = await resolveZoneId(zone);
 			const existing = await findRecord(zoneId, name, type);
 			if (!existing) return;
+			assertManaged(existing, dnsRecordMarker(tenantId, zoneId));
 			return mutate(
 				`/zones/${zoneId}/dns_records/${existing.id}`,
 				"DELETE",

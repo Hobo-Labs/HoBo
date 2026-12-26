@@ -51,6 +51,7 @@ import {
 	redactAzureText,
 } from "../src/index.js";
 import {
+	AZURE_PACT_OWNER,
 	AZURE_PACT_TOKEN,
 	assertWorldsHonouredThePact,
 	azureWorld,
@@ -116,6 +117,9 @@ function request(input: {
 		},
 		desired: input.desired ?? {},
 		credentialRef: input.credentialRef ?? CREDENTIAL_REF,
+		...(AZURE_PACT_OWNER === undefined
+			? undefined
+			: { owner: AZURE_PACT_OWNER }),
 	});
 }
 
@@ -133,6 +137,21 @@ function settlesInto(state: string, answer: string): PactLifecycle {
 		answers: {
 			present: {
 				[`GET ${CACHE_SELECTOR}`]: `redis cache hobo-cache ${state}: ${answer}`,
+			},
+		},
+	};
+}
+
+function deletesFrom(state: string, afterDelete: string): PactLifecycle {
+	return {
+		initial: "present",
+		created: "present",
+		creates: [],
+		identity: "client-supplied",
+		transitions: { [`DELETE ${CACHE_SELECTOR}`]: "absent" },
+		answers: {
+			absent: {
+				[`GET ${CACHE_SELECTOR}`]: `redis cache hobo-cache ${state}: ${afterDelete}`,
 			},
 		},
 	};
@@ -1084,9 +1103,7 @@ describe("routing", () => {
 });
 
 describe("adopt versus noop", () => {
-	it("adopts a cache the request did not know about", async () => {
-		// Adopting something unmanaged is a fact an operator should see in the
-		// audit record, not something folded into "nothing happened".
+	it("reports adopt when the request did not record the id of its own cache", async () => {
 		const outcome = await resolverFor(AZURE_REDIS_CACHE_PRODUCT_ID).read(
 			request({ productId: AZURE_REDIS_CACHE_PRODUCT_ID }),
 			cacheWorld("present"),
@@ -1122,11 +1139,21 @@ describe("deletes", () => {
 		}).delete(request({ productId: AZURE_REDIS_CACHE_PRODUCT_ID }), transport);
 	}
 
+	function deletedWorld(): HttpTransport {
+		return cacheWorld(
+			"delete accepted",
+			deletesFrom(
+				"delete accepted",
+				"read the redis cache after it was deleted",
+			),
+		);
+	}
+
 	it("treats a 404 as already gone", async () => {
 		// Two reconciles racing is normal, and absence is the goal state.
 		await expect(
 			deleteCache(
-				rewriting(cacheWorld("absent"), "DELETE", CACHE_PATH, (answer) => ({
+				rewriting(deletedWorld(), "DELETE", CACHE_PATH, (answer) => ({
 					...answer,
 					status: 404,
 				})),
@@ -1135,13 +1162,19 @@ describe("deletes", () => {
 	});
 
 	it("confirms a 204 delete with an absent resource read", async () => {
-		await expect(deleteCache(cacheWorld("absent"))).resolves.toBeUndefined();
+		await expect(
+			deleteCache(
+				rewriting(deletedWorld(), "DELETE", CACHE_PATH, () => ({
+					status: 204,
+					headers: {},
+					body: "",
+				})),
+			),
+		).resolves.toBeUndefined();
 	});
 
 	it("follows a long-running delete to completion", async () => {
-		await expect(
-			deleteCache(cacheWorld("delete accepted")),
-		).resolves.toBeUndefined();
+		await expect(deleteCache(deletedWorld())).resolves.toBeUndefined();
 	});
 
 	it("raises rather than returning when a delete is unconfirmed", async () => {
@@ -1149,13 +1182,13 @@ describe("deletes", () => {
 		// the only way to stop a caller reading an unfinished delete as a
 		// finished one.
 		expect(
-			await codeOf(() => deleteCache(cacheWorld("operation in progress"))),
+			await codeOf(() => deleteCache(cacheWorld("delete in progress"))),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
 	});
 
 	it("says the resource may still exist and that re-running converges", async () => {
 		const message = await messageOf(() =>
-			deleteCache(cacheWorld("operation in progress")),
+			deleteCache(cacheWorld("delete in progress")),
 		);
 		expect(message).toContain("the resource may still exist");
 		expect(message).toContain("re-run delete to converge");
