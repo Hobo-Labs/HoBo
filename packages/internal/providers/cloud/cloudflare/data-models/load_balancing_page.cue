@@ -9,14 +9,14 @@ package data_models
 	id!:          #DnsId
 	name!:        string & !=""
 	description?: string
-	origins?: [...#LoadBalancingOrigin]
+	origins?:     [...#LoadBalancingOrigin]
 	...
 }
 
 #LoadBalancingPage: {
-	success!: true
-	errors?: []
-	result!: [...#LoadBalancingResource]
+	success!:     true
+	errors?:      []
+	result!:      [...#LoadBalancingResource]
 	result_info?: #DnsPagination
 	...
 }
