@@ -109,7 +109,6 @@ import {
 } from "@hobo-labs/platform-sdk/provisioning/pulumi";
 import {
 	createLocalStreamer,
-	createManualClock,
 	createRuntimeLocalComponentHost,
 	createRuntimeLocalEventStore,
 } from "@hobo-labs/platform-sdk/runtimes/local";
@@ -651,21 +650,13 @@ function selectDeployLane(deps: SelectIacProviderDeps): IacProvider {
 	);
 }
 
-// Assemble the default `YardRuntime` the cloud verbs (plan/up/down) drive. This
-// mirrors the composition the @hobo/cloud orchestrator + @hobo/cli cloud-verb
-// tests use: a runtime-local event store (manual clock), an in-memory actor
-// host, the in-process executor over the real @hobo/iac-pulumi adapter with its
-// DEFAULT in-memory stand-in backend (not live cloud apply), the in-process
-// credential broker, and a provider registry built from the real
-// @hobo/provider-cloudflare provider. LOCAL lane — no real cloud calls unless
-// HOBO_PULUMI_LIVE / cloud tokens unlock the credential-gated path.
 export function createDefaultYardRuntime(
 	options: DefaultYardRuntimeOptions = {},
 ): YardRuntime {
 	const dataDir = options.dataDir ?? ownedTempDir("hobo-yard-");
 	const store = createRuntimeLocalEventStore({
 		dataDir,
-		clock: createManualClock(),
+		clock: { now: () => new Date().toISOString() },
 	});
 	return createYardRuntimeOverStore(options, store);
 }
