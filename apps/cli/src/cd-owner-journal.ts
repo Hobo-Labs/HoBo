@@ -15,18 +15,11 @@ export type OwnerJournal = Readonly<{
 	readSecret?: CdSecretReader;
 }>;
 
-export async function withOwnerJournalFleet(
+export async function openOwnerJournalStore(
 	env: Readonly<Record<string, string | undefined>>,
 	cwd: string,
 	open?: () => Promise<OpenedSecretStore | undefined>,
-): Promise<OwnerJournal> {
-	if (
-		env.HOBO_CD_POSTGRES_FLEET !== undefined ||
-		env.HOBO_CD_POSTGRES_URL !== undefined ||
-		(env.HOBO_CD_SQLITE_PATH?.trim() ?? "") !== "" ||
-		(open === undefined && !hasSecretStoreLocator(cwd, env))
-	)
-		return { env };
+): Promise<OpenedSecretStore> {
 	const signIn = createTrustedVault();
 	let store: OpenedSecretStore | undefined;
 	try {
@@ -48,6 +41,22 @@ export async function withOwnerJournalFleet(
 	}
 	if (store === undefined)
 		throw new Error("Cannot open the owner's secret store for the CD journal.");
+	return store;
+}
+
+export async function withOwnerJournalFleet(
+	env: Readonly<Record<string, string | undefined>>,
+	cwd: string,
+	open?: () => Promise<OpenedSecretStore | undefined>,
+): Promise<OwnerJournal> {
+	if (
+		env.HOBO_CD_POSTGRES_FLEET !== undefined ||
+		env.HOBO_CD_POSTGRES_URL !== undefined ||
+		(env.HOBO_CD_SQLITE_PATH?.trim() ?? "") !== "" ||
+		(open === undefined && !hasSecretStoreLocator(cwd, env))
+	)
+		return { env };
+	const store = await openOwnerJournalStore(env, cwd, open);
 	const fleet = await journalFleetRuntime(store);
 	if (Object.keys(fleet.env).length === 0) return { env };
 	return { env: { ...env, ...fleet.env }, readSecret: fleet.readSecret };

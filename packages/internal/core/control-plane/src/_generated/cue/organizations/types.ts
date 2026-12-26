@@ -5,6 +5,9 @@ export type DisplayName = string
 export type Principal = string
 export type ProjectId = string
 export type Role = ("owner" | "operator" | "viewer")
+export type InvitedRole = ("operator" | "viewer")
+export type CodeDigest = string
+export type Milliseconds = number
 
 export interface CueDefinitions {
 RecordId?: RecordId
@@ -12,13 +15,20 @@ DisplayName?: DisplayName
 Principal?: Principal
 ProjectId?: ProjectId
 Role?: Role
+InvitedRole?: InvitedRole
+CodeDigest?: CodeDigest
+Milliseconds?: Milliseconds
 Member?: Member
 Workspace?: Workspace
+Invitation?: Invitation
 Organization?: Organization
 OrganizationCreated?: OrganizationCreated
 OrganizationRenamed?: OrganizationRenamed
 MemberSet?: MemberSet
 MemberRemoved?: MemberRemoved
+MemberInvited?: MemberInvited
+InvitationAccepted?: InvitationAccepted
+InvitationCancelled?: InvitationCancelled
 WorkspaceCreated?: WorkspaceCreated
 WorkspaceRenamed?: WorkspaceRenamed
 WorkspaceRemoved?: WorkspaceRemoved
@@ -34,8 +44,16 @@ id: RecordId
 name: DisplayName
 projects: ProjectId[]
 }
+export interface Invitation {
+codeDigest: CodeDigest
+expiresAtMs: Milliseconds
+id: RecordId
+inviter: Principal
+role: InvitedRole
+}
 export interface Organization {
 id: RecordId
+invitations: Invitation[]
 /**
  * @minItems 1
  */
@@ -60,6 +78,19 @@ role: Role
 export interface MemberRemoved {
 organization: RecordId
 principal: Principal
+}
+export interface MemberInvited {
+invitation: Invitation
+organization: RecordId
+}
+export interface InvitationAccepted {
+invitation: RecordId
+organization: RecordId
+principal: Principal
+}
+export interface InvitationCancelled {
+invitation: RecordId
+organization: RecordId
 }
 export interface WorkspaceCreated {
 name: DisplayName
