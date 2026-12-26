@@ -25,7 +25,14 @@ Use only a trusted checkout. The runner executes generated page code, TypeScript
 
 The recovery and exchange models require eventual decisions under weak fairness. Each read, transport attempt and owner review must resolve. A user can leave review pending indefinitely. No progress guarantee applies during a permanent outage or an indefinitely paused delivery.
 
-The model checks include 36 weakened guards with expected invariant violations. Sixteen additional reachability witnesses exercise both success and refusal paths, including a successful last attempt after restart, late revocation, ticket recovery after an answer, double denial and ambiguous production dispatch.
+The table and test totals describe the original grant checks. Run the checker for current counts. Registration
+discovery distinguishes hidden Apps, access refusals, mismatched homepages,
+conflicting identities, temporary outages and unclassified responses. Each
+returns to discovery after correction. The UnverifiedDiscovery invariant
+excludes an accepted hint, signed authority and save consent throughout
+these steps. Three reachability checks exercise registration, visibility
+and homepage repair. A mutation that trusts a mismatched homepage must fail.
+A stored App ID and key can instead enter signed verification directly.
 
 The Z3 checks cover the retry budget for arbitrary positive limits, monotone revision fences, atomic replacement after complete writes, fixed expiry on resume, nonce separation by sequence and direction, and the 32-bit nonce suffix bound. Six satisfiable controls exercise a possible retry and unsafe alternatives.
 
