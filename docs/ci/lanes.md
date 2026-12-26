@@ -722,7 +722,9 @@ ordinary merge group.
 The `pages-dist` lane builds the site and runs the Pages release's two
 rendered checks in Chromium when a pull request changes `apps/site/` or
 `examples/`, or the lane itself; before it, those checks first ran after merge. It takes about two
-minutes from a cold build.
+minutes from a cold build. Its `downloads`
+are the hosts the site build fetches digest-pinned assets from, as in
+`pr-affected`.
 The manual `ci-guard` suite
 inspects the workflow definitions. The 12 GiB disk guard applies
 on self-hosted workers.
