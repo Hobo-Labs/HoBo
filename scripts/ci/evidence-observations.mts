@@ -33,6 +33,7 @@ const ENTITIES = new Map([
 
 export type Observation = Readonly<{
 	checkedAt: string;
+	readBy?: "agent" | "person";
 	read?: string;
 	quotes?: readonly string[];
 	npm?: Readonly<{ name: string; latest: string }>;
