@@ -21,6 +21,13 @@ the digest from its manifest. The next discovery checks the tags again.
 Newest-build selection reads each candidate's creation annotation before
 ranking it.
 
+After publisher and platform verification, image pulls resolve up to four
+distinct layers together, with at most 16 MiB of declared content per
+parallel group. Larger layers run alone. Each layer retains its own
+authorization, range recovery and digest checks. A failed group stops
+the pull before the next group or a receipt. Verified layers can be reused
+on a retry. The receipt follows manifest order.
+
 ## Verify a completed application archive
 
 Pass the published ZIP, tar or gzip-compressed tar bytes to `readArchive`
