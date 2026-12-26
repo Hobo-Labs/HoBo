@@ -125,6 +125,16 @@ function listed(nodes: readonly string[]): string {
 	return nodes.length > 5 ? `${shown} and ${nodes.length - 5} more` : shown;
 }
 
+export function reachDependents(
+	seeds: Iterable<string>,
+	dependents: (node: string) => readonly string[],
+): ReadonlySet<string> {
+	const reach = new Set(seeds);
+	for (const node of reach)
+		for (const dependent of dependents(node)) reach.add(dependent);
+	return reach;
+}
+
 function reached(
 	paths: readonly string[],
 	graph: WorkspaceGraph,
@@ -137,17 +147,9 @@ function reached(
 		else if (!INERT_OUTSIDE_PACKAGES.some((pattern) => pattern.test(path)))
 			seeds.add(ROOT_NODE);
 	}
-	const reach = new Set(seeds);
-	const pending = [...seeds];
-	for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-		if (next === ROOT_NODE) continue;
-		for (const dependent of graph.dependents(next)) {
-			if (reach.has(dependent)) continue;
-			reach.add(dependent);
-			pending.push(dependent);
-		}
-	}
-	return reach;
+	return reachDependents(seeds, (node) =>
+		node === ROOT_NODE ? [] : graph.dependents(node),
+	);
 }
 
 function laneDirs(lanes: ReturnType<typeof affectedLanes>): readonly string[] {

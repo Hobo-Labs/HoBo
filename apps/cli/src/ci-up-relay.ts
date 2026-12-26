@@ -298,7 +298,6 @@ export function createCiRelayUpCommand(
 					cwd: relayDir,
 					values,
 					env: deps.env ?? process.env,
-					credentials,
 					...(deps.owner !== undefined
 						? {
 								owner: deps.owner.channel?.(sessionKey),

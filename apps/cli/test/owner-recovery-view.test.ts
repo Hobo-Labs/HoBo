@@ -17,6 +17,7 @@ function page() {
 		`
  key={};waiting=true;
  document.addEventListener("fixture",event=>render(event.detail,"",Date.now()+60000));
+ document.addEventListener("complete",()=>end("Completed"));
  document.addEventListener("inspectAnswer",()=>document.dispatchEvent(new CustomEvent("result",{detail:outgoing?.answer})));
  </script>`,
 	);
@@ -62,6 +63,17 @@ function page() {
 	};
 	return { doc, win, copy, show, submit, leaveAndReturn, open };
 }
+it("confirms a completed owner operation without claiming specific deployment targets", () => {
+	const { doc, win } = page();
+	try {
+		doc.dispatchEvent(new win.Event("complete"));
+		const message = doc.querySelector("#message")?.textContent;
+		expect(message).toContain("You can close this tab.");
+		expect(message).not.toMatch(/preview|production/i);
+	} finally {
+		win.close();
+	}
+});
 it("keeps one copyable user code separate from trusted destinations", async () => {
 	const { doc, win, copy, show, submit } = page();
 	try {

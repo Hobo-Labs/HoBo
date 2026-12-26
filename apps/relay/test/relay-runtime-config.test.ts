@@ -161,6 +161,36 @@ describe("parseRelayRuntimeConfig", () => {
 		expect(error.message).not.toContain("two words");
 	});
 
+	it("takes the plan host's origin and token together, and names the missing half", () => {
+		const plan = {
+			HOBO_CI_PLAN_ORIGIN: "https://hobo.example",
+			HOBO_CI_PLAN_TOKEN: randomBytes(32).toString("base64url"),
+		};
+		expect(parseRelayRuntimeConfig({ ...entries, ...plan })).toMatchObject(
+			plan,
+		);
+		for (const [held, missing] of [
+			["HOBO_CI_PLAN_ORIGIN", "HOBO_CI_PLAN_TOKEN"],
+			["HOBO_CI_PLAN_TOKEN", "HOBO_CI_PLAN_ORIGIN"],
+		] as const) {
+			const error = errorOf(() =>
+				parseRelayRuntimeConfig({ ...entries, [held]: plan[held] }),
+			);
+			expect(error.gaps).toEqual({ missing: [missing], invalid: [] });
+			expect(error.message).toContain(missing);
+			expect(error.message).not.toContain(plan[held]);
+		}
+		for (const bad of [
+			{ HOBO_CI_PLAN_ORIGIN: "http://hobo.example" },
+			{ HOBO_CI_PLAN_ORIGIN: "https://hobo.example/path" },
+			{ HOBO_CI_PLAN_TOKEN: "short" },
+		])
+			expect(
+				errorOf(() => parseRelayRuntimeConfig({ ...entries, ...plan, ...bad }))
+					.keys,
+			).toEqual(Object.keys(bad));
+	});
+
 	it("ignores the three retired fleet verdict settings at startup", () => {
 		expect(
 			parseRelayRuntimeConfig({

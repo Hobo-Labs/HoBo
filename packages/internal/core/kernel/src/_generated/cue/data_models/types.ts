@@ -14,6 +14,11 @@ export type PrincipalKind = ("user" | "agent" | "service" | "system")
 export type ExecutionAvailability = ("available" | "credential-required" | "unsupported" | "unknown")
 export type InputText = string
 export type ExecutionEvidence = (LiveExecution | NonLiveExecution)
+export type RunText = string
+export type RunVersion = string
+export type RunArtifact = string
+export type RunStep = (PassedStep | OpenStep)
+export type TestRun = TestRun1
 export type DuplicatePolicy = ("throw" | "replace")
 export type ExtensionPointId = string
 export type PortNumber = number
@@ -88,6 +93,16 @@ LiveRun?: LiveRun
 LiveExecution?: LiveExecution
 NonLiveExecution?: NonLiveExecution
 ExecutionEvidence?: ExecutionEvidence
+RunText?: RunText
+RunVersion?: RunVersion
+RunArtifact?: RunArtifact
+PassedStep?: PassedStep
+OpenStep?: OpenStep
+RunStep?: RunStep
+RunSteps?: RunSteps
+MeasuredRange?: MeasuredRange
+RunResources?: RunResources
+TestRun?: TestRun
 DuplicatePolicy?: DuplicatePolicy
 ExtensionPointId?: ExtensionPointId
 PluginExtensionDeclaration?: PluginExtensionDeclaration
@@ -387,6 +402,44 @@ run?: LiveRun
 export interface NonLiveExecution {
 availability: ("available" | "unsupported" | "unknown")
 mode: ("simulation" | "browser" | "emulator" | "local" | "unknown")
+}
+export interface PassedStep {
+durationMs: number
+result: RunText
+verdict: "passed"
+}
+export interface OpenStep {
+reason: RunText
+verdict: ("failed" | "never-run" | "not-applicable")
+}
+export interface RunSteps {
+backup: RunStep
+firstUse: RunStep
+probe: RunStep
+restore: RunStep
+teardown: RunStep
+}
+export interface MeasuredRange {
+min: number
+spread: number
+}
+export interface RunResources {
+cpuPercent: MeasuredRange
+memoryMb: MeasuredRange
+samples: number
+scope: RunText
+}
+export interface TestRun1 {
+artifacts: RunArtifact[]
+date: CalendarDate
+durationMs: number
+mode: ("browser" | "emulator" | "local" | "live")
+resources?: RunResources
+revision: string
+steps: RunSteps
+target: InputText
+url?: TermsUrl
+version: RunVersion
 }
 export interface PluginExtensionDeclaration {
 export_name: string

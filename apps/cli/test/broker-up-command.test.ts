@@ -30,7 +30,11 @@
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { publicRelease } from "@hobo/bindles";
+import { publishRelease } from "@hobo/control-plane";
+import { parseManifest, serializeManifest } from "@hobo-labs/sdk";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import {
 	BrokerDiscoveryError,
@@ -47,6 +51,8 @@ import {
 	createBrokerAwareUpCommandWithMock,
 } from "../src/broker-up-command.js";
 import type { PresentedCredential } from "../src/credential-presenter.js";
+import { admittingRelease } from "./helpers/release-record.js";
+import { releaseStore } from "./helpers/release-store.js";
 import type { FlagFixture } from "./support/json-fixture.js";
 
 const BROKER = "https://public.example.com";
@@ -411,6 +417,116 @@ describe("anonymous lane", () => {
 		};
 		expect(data.principalKind).toBeTruthy();
 		expect(data.credentialScheme).toBeTruthy();
+	});
+});
+
+describe("an application with a release record", () => {
+	const now = Date.UTC(2026, 10, 12);
+	const sample = parseManifest({
+		schema: "hobo.manifest/v1",
+		componentHost: { kind: "wasmtime", version: "1.0.0" },
+		resources: {
+			server: {
+				type: "data.v1",
+				port: "kv",
+				annotations: {
+					release: { application: "sample", modelSignIn: "local" },
+				},
+			},
+		},
+	});
+
+	async function attempt(
+		store: ReturnType<typeof releaseStore>,
+		declared?: string,
+		resources?: string,
+	) {
+		const projectDir = await projectWithBindle("sample");
+		if (declared)
+			await writeFile(path.join(projectDir, "hobo.bindle.json"), declared);
+		if (resources)
+			await writeFile(
+				path.join(projectDir, "src", "bindle.mjs"),
+				`export default { name: "sample", resources: ${resources}, edges: [], requirements: { require: [], prefer: [], runtimes: [], labels: {} }, entrypoint: () => undefined };`,
+			);
+		const requests: string[] = [];
+		const command = createBrokerAwareUpCommand({
+			ownershipStore: store,
+			now: () => now,
+			createRemoteClient: (uri) => {
+				requests.push(uri);
+				return createRemoteBrokerClient({ brokerUri: uri, mock: mockBroker });
+			},
+		});
+		const result = await up(command, {
+			projectDir,
+			flags: { anonymous: true },
+		});
+		const { remediations } = z
+			.object({
+				remediations: z.array(z.object({ code: z.string() })).default([]),
+			})
+			.parse(result.data);
+		return { result, requests, codes: remediations.map(({ code }) => code) };
+	}
+
+	it("is refused before the broker is contacted, even for the verified bundle", async () => {
+		const store = releaseStore();
+		const declared = serializeManifest(sample);
+		const unrecorded = await attempt(store, declared);
+		expect(unrecorded.result).toMatchObject({
+			ok: false,
+			code: "HOBO_PLAN_REJECTED",
+		});
+		expect(unrecorded.codes).toEqual(["release.record-missing"]);
+		await publishRelease(store, admittingRelease(sample, "self", now), {
+			kind: "user",
+			id: "user:operator",
+		});
+		const admitted = await attempt(store, declared);
+		expect(admitted.codes).toEqual(["release.provider-mismatch"]);
+		expect([...unrecorded.requests, ...admitted.requests]).toEqual([]);
+	});
+
+	it("checks the source it sends when hobo.bindle.json is out of date", async () => {
+		const outdated = serializeManifest(
+			parseManifest({
+				schema: "hobo.manifest/v1",
+				componentHost: { kind: "wasmtime", version: "1.0.0" },
+				resources: { server: { type: "data.v1", port: "kv" } },
+			}),
+		);
+		const database = {
+			kind: "kv",
+			name: "server",
+			stableId: "kv:server",
+			declaredAllow: [],
+			annotations: [
+				publicRelease({ application: "sample", modelSignIn: "local" }),
+			],
+			dependsOn: [],
+		};
+		const refused = await attempt(
+			releaseStore(),
+			outdated,
+			JSON.stringify({ server: database }),
+		);
+		expect(refused.codes).toEqual(["release.record-missing"]);
+		expect(refused.requests).toEqual([]);
+	});
+
+	it("refuses a Bindle it cannot read only where a release is recorded", async () => {
+		const store = releaseStore();
+		const unreadable = "{ site: { kind: 7 } }";
+		const unrecorded = await attempt(store, undefined, unreadable);
+		expect(unrecorded.result).toMatchObject({ ok: true });
+		await publishRelease(store, admittingRelease(sample, "self", now), {
+			kind: "user",
+			id: "user:operator",
+		});
+		const refused = await attempt(store, undefined, unreadable);
+		expect(refused.codes).toEqual(["release.declaration-missing"]);
+		expect(refused.requests).toEqual([]);
 	});
 });
 

@@ -66,24 +66,37 @@ it("requires production configuration on the actual relay Bindle before reportin
 		code: "HOBO_CI_SECRET_STORE_SESSION_REQUIRED",
 	});
 	let ready = false;
+	let connected = false;
 	const command = createCanDeployCommand({
 		checkConfiguration: (cwd) =>
-			checkRelayDeployment(cwd, () => ({
-				read: async () => syntheticRelayBinding(),
-				write: async () => {
-					throw new Error("unexpected write");
-				},
-				inspectRelay: async () => ({
-					missing: ready ? [] : ["HOBO_CI_CONFIG_JSON"],
-					invalid: [],
+			checkRelayDeployment(
+				cwd,
+				() => ({
+					read: async () => syntheticRelayBinding(),
+					write: async () => {
+						throw new Error("unexpected write");
+					},
+					inspectRelay: async () => ({
+						missing: ready ? [] : ["HOBO_CI_CONFIG_JSON"],
+						invalid: [],
+					}),
 				}),
-			})),
+				() =>
+					connected
+						? { resolve: async () => ({ token: "synthetic-token" }) }
+						: undefined,
+			),
 	});
 	expect(await command.run(input)).toMatchObject({
 		ok: false,
 		code: "HOBO_CI_RELAY_CONFIG_INCOMPLETE",
 	});
 	ready = true;
+	expect(await command.run(input)).toMatchObject({
+		ok: false,
+		code: "HOBO_CI_SECRET_STORE_SESSION_REQUIRED",
+	});
+	connected = true;
 	expect(await command.run(input)).toMatchObject({
 		ok: true,
 		code: "HOBO_CAN_DEPLOY",

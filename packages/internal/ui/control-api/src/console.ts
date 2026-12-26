@@ -28,6 +28,7 @@ export type ConsoleRedirect = Readonly<{ redirect: ConsolePath }>;
 export type ConsolePage = Readonly<{
 	path: ConsolePath;
 	navigation?: string;
+	tenant?: string;
 	maxFormBytes?: number;
 	get?(request: ConsoleRequest): Promise<ConsoleView>;
 	post?(
@@ -178,6 +179,11 @@ export function createConsoleListener(
 	)
 		throw new Error("Each sign-in provider needs its own short name");
 
+	const serves = (
+		{ tenant }: ConsolePage,
+		{ session }: Pick<LiveSession, "session">,
+	) => tenant === undefined || tenant === session.tenant;
+
 	const crossSite = (req: IncomingMessage) => {
 		const site = req.headers["sec-fetch-site"];
 		return (
@@ -207,14 +213,14 @@ export function createConsoleListener(
 					)
 				: markup`<span class="mute">${session.tenant}</span>`;
 		return {
-			navigation: mount.pages.flatMap(({ navigation: label, path: to }) =>
-				label === undefined
+			navigation: mount.pages.flatMap((page) =>
+				page.navigation === undefined || !serves(page, live)
 					? []
 					: [
 							{
-								label,
-								path: to,
-								current: path === to || path.startsWith(`${to}/`),
+								label: page.navigation,
+								path: page.path,
+								current: path === page.path || path.startsWith(`${page.path}/`),
 							},
 						],
 			),
@@ -262,7 +268,7 @@ export function createConsoleListener(
 	function find(url: URL, live: LiveSession) {
 		for (const { page, match } of pages) {
 			const params = match(url.pathname);
-			if (params === undefined) continue;
+			if (params === undefined || !serves(page, live)) continue;
 			const { session, csrf } = live;
 			const request: ConsoleRequest = {
 				session,

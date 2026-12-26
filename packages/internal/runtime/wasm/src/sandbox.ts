@@ -25,6 +25,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchPinned, PinnedFetchError } from "@hobo/core/fetch-pinned";
 import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
+import {
+	COMPONENTIZE_TIMEOUT_MS,
+	withComponentClaim,
+} from "./component-claim.js";
 import { isJsonString } from "./json.js";
 import {
 	compileResponse,
@@ -716,27 +720,42 @@ async function buildComponent(
 		if (builds.get(key)?.result === result) builds.delete(key);
 	}
 	async function compile() {
-		if (
-			existsSync(wasmPath) &&
-			existsSync(marker) &&
-			readFileSync(marker, "utf8") ===
-				componentStamp(hash, wasmPath, options.workDir !== undefined)
-		) {
+		const hit = cached();
+		if (hit) return hit;
+		if (options.workDir !== undefined || nativeModule !== undefined)
+			return publish();
+		return withComponentClaim(
+			join(workDir, ".componentize-pending"),
+			cached,
+			publish,
+		);
+	}
+	function cached() {
+		try {
 			if (
-				!existsSync(guestSourcePath) ||
-				!readFileSync(guestSourcePath).equals(guestBytes)
+				readFileSync(marker, "utf8") !==
+				componentStamp(hash, wasmPath, options.workDir !== undefined)
 			)
-				writeFileSync(guestSourcePath, guestBytes);
-			emit(
-				`hobo: reusing componentized ${options.resourceName} at ${wasmPath}`,
-			);
-			return {
-				wasmPath,
-				guestSourcePath,
-				workDir,
-				resourceName: options.resourceName,
-			};
+				return undefined;
+		} catch (error) {
+			if (error instanceof Error && "code" in error && error.code === "ENOENT")
+				return undefined;
+			throw error;
 		}
+		if (
+			!existsSync(guestSourcePath) ||
+			!readFileSync(guestSourcePath).equals(guestBytes)
+		)
+			writeFileSync(guestSourcePath, guestBytes);
+		emit(`hobo: reusing componentized ${options.resourceName} at ${wasmPath}`);
+		return {
+			wasmPath,
+			guestSourcePath,
+			workDir,
+			resourceName: options.resourceName,
+		};
+	}
+	async function publish() {
 		rmSync(marker, { force: true });
 		const id = randomUUID();
 		const input = join(workDir, `guest-${id}.mjs`);
@@ -763,7 +782,7 @@ async function buildComponent(
 					execFile(
 						process.execPath,
 						args,
-						{ encoding: "utf8", timeout: 180_000 },
+						{ encoding: "utf8", timeout: COMPONENTIZE_TIMEOUT_MS },
 						(error, stdout, stderr) => {
 							if (error)
 								reject(

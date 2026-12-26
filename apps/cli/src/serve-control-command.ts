@@ -65,6 +65,7 @@ export interface ServeControlCommandDeps {
 	readonly serveCd?: (input: {
 		readonly env: NodeJS.ProcessEnv;
 		readonly hoboHome: string;
+		readonly releaseHome?: string;
 		readonly cwd: string;
 		readonly simulate: boolean;
 		readonly host: string;
@@ -127,6 +128,7 @@ async function defaultServeCd(
 				? { readSecret: journal.readSecret }
 				: undefined),
 			home: input.hoboHome,
+			releaseHome: input.releaseHome ?? input.hoboHome,
 			cwd: input.cwd,
 			simulate: input.simulate,
 			...(input.topologyFiles
@@ -368,6 +370,7 @@ async function serveCd(
 	const started = await (deps.serveCd ?? defaultServeCd)({
 		env,
 		hoboHome,
+		releaseHome: deps.hoboHome ?? defaultHoboHome(env),
 		cwd: flags.cwd,
 		simulate,
 		host,

@@ -55,7 +55,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_CONNECTION_UNCONFIRMED`](#hobo_ci_connection_unconfirmed) | `apps/cli/src/ci-command.ts` |
 | [`HOBO_CI_CONNECT_CEREMONY`](#hobo_ci_connect_ceremony) | `apps/cli/src/ci-connect.ts` |
 | [`HOBO_CI_DEPLOYED`](#hobo_ci_deployed) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/owner-device-delivery.ts` |
-| [`HOBO_CI_DEPLOY_AUTH_REQUIRED`](#hobo_ci_deploy_auth_required) | `apps/cli/src/ci-relay-deploy-credential.ts` |
+| [`HOBO_CI_DEPLOY_AUTH_REQUIRED`](#hobo_ci_deploy_auth_required) | `apps/cli/src/ci-relay-deploy-credential.ts`, `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_BINDING_CONFLICT`](#hobo_ci_deploy_binding_conflict) | `apps/cli/src/ci-relay-yard.ts` |
 | [`HOBO_CI_DEPLOY_BINDING_MALFORMED`](#hobo_ci_deploy_binding_malformed) | `apps/cli/src/ci-relay-yard.ts` |
 | [`HOBO_CI_DEPLOY_BINDING_UNAVAILABLE`](#hobo_ci_deploy_binding_unavailable) | `apps/cli/src/ci-relay-yard.ts` |
@@ -579,7 +579,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_AUTH_REQUIRED
 
-Returned from `apps/cli/src/ci-relay-deploy-credential.ts`.
+Returned from `apps/cli/src/ci-relay-deploy-credential.ts`, `apps/cli/src/ci-relay-deploy.ts`.
 
 Messages:
 
@@ -589,6 +589,10 @@ The owner's store session holds no Vercel deploy token at {RELAY_DEPLOY_TOKEN_RE
 
 ```text
 {RELAY_DEPLOY_TOKEN_REF} in the owner's store is not a single-line Vercel token. Run hobo cd up again to reconnect HoBo's Vercel account.
+```
+
+```text
+The owner's deploy credential changed during delivery. Start a new deployment with the current store session.
 ```
 
 What to do: follow the message.
@@ -1196,7 +1200,7 @@ Returned from `apps/cli/src/ci-relay-deploy.ts`.
 Message:
 
 ```text
---wait verifies {target} with probes of {…} at {origin}, which is not set to an https origin. Set it (apps/relay/CONFIG-SERVICE.md), or deploy without --wait (nothing is verified or qualified then).
+--wait verifies {target} with probes of {…} at {origin}, which is not set to an https origin. Set it (apps/relay/CONFIG-SERVICE.md), then retry the verified deployment.
 ```
 
 What to do: follow the message.

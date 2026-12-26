@@ -142,7 +142,7 @@ async function recordDeployment(
 
 beforeAll(async () => {
 	directory = await mkdtemp(join(tmpdir(), "hobo-console-host-"));
-	issuer = await openOidcIssuer(["ada", "cy", "mallory"]);
+	issuer = await openOidcIssuer(["ada", "bo", "cy", "mallory"]);
 	origin = `http://localhost:${await freePort()}`;
 	configPath = join(directory, "console.json");
 	const name = (person: string) => `${new URL(issuer.origin).host}/${person}`;
@@ -159,7 +159,10 @@ beforeAll(async () => {
 					clientId: CLIENT_ID,
 				},
 			],
-			people: [{ principal: name("ada"), tenant: "acme" }],
+			people: ["ada", "bo"].map((person) => ({
+				principal: name(person),
+				tenant: "acme",
+			})),
 			claims: [
 				{ issuer: issuer.origin, claim: "sub", equals: "cy", tenant: "globex" },
 			],
@@ -210,6 +213,21 @@ describe("the hosted console in the built hobo command", () => {
 		];
 		expect(refused.map(({ status }) => status)).toEqual([404, 404, 404, 404]);
 
+		const deployed = await (await ada.visit("/console/deployments")).text();
+		expect(deployed).toContain('<a href="/console/deployments/shop">shop</a>');
+		expect(deployed).toContain("Requested · ");
+		expect(deployed).not.toContain("blog");
+		const shop = await ada.visit("/console/deployments/shop");
+		expect(shop.status).toBe(200);
+		expect(await shop.text()).toContain("No resources are recorded");
+		for (const [visitor, project] of [
+			[ada, "blog"],
+			[cy, "shop"],
+		] as const)
+			expect(
+				(await visitor.visit(`/console/deployments/${project}`)).status,
+			).toBe(404);
+
 		await host.stop();
 		host = await start();
 		expect((await ada.visit(path)).headers.get("location")).toBe(
@@ -218,6 +236,58 @@ describe("the hosted console in the built hobo command", () => {
 		const back = await signIn("ada");
 		expect(await (await back.visit(path)).text()).toContain("Acme Shipping");
 		expect(await (await back.visit(workspace)).text()).toContain("shop");
+
+		expect((await back.visit("/console/deployments/shop")).status).toBe(200);
+		const store = createRuntimeLocalEventStore({
+			dataDir: join(directory, "home", "runtime"),
+		});
+		await store.append(
+			"deployment:shop",
+			[
+				{
+					type: CLOUD_EVENTS.DeploymentClaimed,
+					data: {
+						deploymentId: "shop",
+						newOwner: { kind: "user", id: "user:bo" },
+						accepted: true,
+						identity: { issuer: issuer.origin, tenant: "acme" },
+					},
+				},
+			],
+			{
+				expectedSeq: 1,
+				tenant: "acme",
+				actor: { kind: "user", id: "user:bo" },
+			},
+		);
+		for (const path of ["/console/deployments", "/console/deployments/shop"]) {
+			const page = await (await back.visit(path)).text();
+			expect(page).toContain("Missing");
+			expect(page).not.toContain("Requested");
+		}
+
+		await store.append(
+			"deployment:shop",
+			[
+				{
+					type: CLOUD_EVENTS.DeploymentClaimed,
+					data: {
+						deploymentId: "blog",
+						newOwner: { kind: "user", id: "user:ada" },
+						accepted: true,
+						identity: { issuer: issuer.origin, tenant: "acme" },
+					},
+				},
+			],
+			{
+				expectedSeq: 2,
+				tenant: "acme",
+				actor: { kind: "user", id: "user:ada" },
+			},
+		);
+		store.close();
+		const listed = await back.visit("/console/deployments");
+		expect(await listed.text()).toContain("Unavailable");
 	}, 60_000);
 
 	it("serves both tenants by keyboard, wide and narrow", async () => {
@@ -270,6 +340,106 @@ describe("the hosted console in the built hobo command", () => {
 		expect(await cy.page.locator("main li a").allTextContents()).toEqual([
 			"cy 320",
 		]);
+	}, 60_000);
+
+	it("lets an owner hand over membership and take it back", async () => {
+		const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+		const browser = await chromium.launch(
+			executablePath ? { executablePath } : {},
+		);
+		onTestFinished(() => browser.close());
+		const enter = async (person: string, width: number) => {
+			const context = await browser.newContext({
+				ignoreHTTPSErrors: true,
+				viewport: { width, height: 800 },
+			});
+			const page = await context.newPage();
+			const reach = async (name: string) => {
+				for (let step = 0; step < 40; step++) {
+					await page.keyboard.press("Tab");
+					const label = await page.evaluate(() => {
+						const focused = document.activeElement;
+						const text =
+							focused instanceof HTMLInputElement ||
+							focused instanceof HTMLSelectElement
+								? focused.labels?.[0]?.firstChild?.textContent
+								: (focused?.getAttribute("aria-label") ?? focused?.textContent);
+						return text?.trim();
+					});
+					if (label === name) return;
+				}
+				throw new Error(`Keyboard focus never reached ${name}`);
+			};
+			const follow = async (name: string) => {
+				await reach(name);
+				await page.keyboard.press("Enter");
+			};
+			const heading = async (name: string) => {
+				await page.getByRole("heading", { name, level: 1 }).waitFor();
+				expect(
+					await page.evaluate(() => document.documentElement.scrollWidth),
+				).toBeLessThanOrEqual(width);
+			};
+			await page.goto(`${origin}/console`);
+			await follow("Continue with work");
+			await page.waitForURL(/\/authorize\?/u);
+			await follow(person);
+			await heading("Organizations");
+			return { page, reach, follow, heading };
+		};
+		const owner = await signIn("ada");
+		const created = await owner.post(LIST, { name: "Harbor" });
+		const path = created.headers.get("location") ?? "";
+		const members = `${path}/members`;
+		const [adaName, boName] = ["ada", "bo"].map(
+			(person) => `${new URL(issuer.origin).host}/${person}`,
+		);
+
+		const ada = await enter("ada", 1280);
+		await ada.page.goto(`${origin}${path}`);
+		await ada.follow("Manage members");
+		await ada.heading("Members");
+		await ada.follow("Create invitation code");
+		await ada.heading("Invitation code");
+		const code = (await ada.page.locator("code").textContent()) ?? "";
+		const stranger = await signIn("cy");
+		const join = `${LIST}/join`;
+		expect((await stranger.post(join, { code })).status).toBe(404);
+		expect((await stranger.visit(members)).status).toBe(404);
+
+		const bo = await enter("bo", 320);
+		await bo.follow("Join with an invitation code");
+		await bo.heading("Join an organization");
+		await bo.reach("Invitation code");
+		await bo.page.keyboard.type(code);
+		await bo.page.keyboard.press("Enter");
+		await bo.heading("Harbor");
+
+		const viewer = await signIn("bo");
+		const principal = boName ?? "";
+		const refused = [
+			await viewer.post(`${members}/role`, { principal, role: "owner" }),
+			await viewer.post(`${members}/remove`, { principal: adaName ?? "" }),
+			await owner.post(`${members}/remove`, { principal: adaName ?? "" }),
+		];
+		expect(refused.map(({ status }) => status)).toEqual([403, 403, 409]);
+		const workspaces = `${path}/workspaces`;
+		expect((await viewer.post(workspaces, { name: "Early" })).status).toBe(403);
+		await ada.follow("Back to members");
+		await ada.heading("Members");
+		await ada.reach(`Role of ${principal}`);
+		await ada.page.keyboard.type("Op");
+		await ada.follow(`Save role of ${principal}`);
+		await ada.page.getByText("operator", { exact: true }).waitFor();
+		expect((await viewer.post(workspaces, { name: "Docks" })).status).toBe(303);
+
+		await ada.follow(`Remove ${principal}`);
+		await ada.follow(`Confirm removal of ${principal}`);
+		await ada.page
+			.getByRole("heading", { name: principal })
+			.waitFor({ state: "detached" });
+		expect((await viewer.visit(path)).status).toBe(404);
+		expect((await viewer.visit(LIST)).status).toBe(200);
 	}, 60_000);
 
 	it("refuses a person no directory entry places in a tenant", async () => {

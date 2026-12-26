@@ -453,9 +453,11 @@ export const auditPages = (audit: AuditReader): ConsolePage[] => [
 - `markup` escapes every value that is not itself `markup`. Pages have no scripts and use the shared styles, so a page works by keyboard and on narrow screens when it uses plain links, forms, headings and labels.
 - The shell hides the "Updated" time of a widget. The server draws the page and does not know the reader's time zone.
 - `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
+- `tenant` reserves a page for the people of one tenant. For everybody else the page is not in the navigation and answers "not found".
 - A page changes data only in `post`, which returns the address to show next, or a view for something that is shown once and must not be in an address. Build its form with `form(action, fields)`, which adds the token that `post` requires.
 - A form may hold 32 KiB. Set `maxFormBytes` on a page that needs more.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
+- List a test that opens a browser under this package in `CHROMIUM_TEST_FILES` in `scripts/ci/dependent-tests.mts`. CI gives a browser only to the tests named there.
 
 ### Organization pages
 
@@ -481,6 +483,32 @@ const pages = organizationPages((member) =>
 The pages also cover members, at `/console/organizations/:organization/members`. An owner changes roles, removes members and creates invitation codes. HoBo contacts nobody: the code is shown once, and the owner gives it to one person, who enters it at `/console/organizations/join`. That person must already have a place in the tenant through `signIn.directory`, because an invitation gives access to an organization and never to the console itself. Removing a member asks for confirmation, and the only owner has neither control. Every change applies to the member's next request and is recorded in the organization journal, as described in [`@hobo/control-plane`](../../core/control-plane/README.md#organizations-and-workspaces).
 
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
+
+### Admin pages
+
+`adminPages(options)` returns the pages on which the operator of the control plane looks after all tenants. They are read-only.
+
+```ts
+import { openTenantEstate } from "@hobo/control-plane/tenant-estate";
+import { adminPages } from "@hobo/ui-control-api/console-pages";
+
+const operatorTenant = "yard-operators";
+const pages = adminPages({
+	operatorTenant,
+	estate: openTenantEstate({ journal, store, keys, operatorTenant, report }),
+	usage: (tenant) => quotas.readUsage(tenant),
+	report,
+});
+```
+
+A person is an operator when `signIn.directory` places them in `operatorTenant` and they have chosen that tenant. **Everybody in that tenant can see every tenant**, so use a tenant that holds operators and nobody else. No role inside an organization grants this access, not even that of an owner. The directory is asked again on every request.
+
+| Page | Shows |
+| --- | --- |
+| `/console/admin` | Counts of tenants and of deployments that have not ended, a search, and every tenant with the ones that need a look first. |
+| `/console/admin/tenant?id=<tenant>` | Whether the tenant is open, its deployments and releases, its limits, and how many organizations, workspaces, projects and members it has. |
+
+The pages say what the records support. Without a first reading they show no figures. An old reading carries a warning and its time. A deployment that cannot be read is "Unknown". While closures and erasures cannot be read, the deployments and organizations of every tenant are unknown, and the page shows no counts for them. "Recorded as planned" repeats the journal and is not a health check. `usage` is optional and has 10 seconds to answer. `report` receives its failures. The page tells apart limits that this control plane does not report, that nobody set, and that could not be read.
 
 ### Deployment pages
 
@@ -575,3 +603,23 @@ const pages = marketplacePages(async (member) =>
 `trust` is the operator's record of publishers, builders and reviewers, described in the [`@hobo/registry` README](../../core/registry/README.md#marketplace). `organizationsOf` opens that person's organizations as above.
 
 Each entry shows its publisher, its version, and whether its publisher identity, build provenance, conformance and security review are verified, expired, failed or missing. A refused entry shows the reason and none of its contents. A private entry gives everyone outside its organization the same "not found" answer as an entry that does not exist. When the registry cannot be read, the reader is asked to try again and `report` receives the cause. The pages read the registry on every request and only show entries. They cannot install, buy or pay for anything.
+
+### Catalog pages
+
+`catalogPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization chooses the providers that its projects may use and keeps private providers of its own. `open(session)` must return the organizations and catalogs of that session's tenant and person:
+
+```ts
+import { openCatalogs } from "@hobo/control-plane/catalogs";
+import { catalogPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = catalogPages((member) => ({
+	organizations: organizationsOf(member),
+	catalogs: openCatalogs({ store, member, registry }),
+}));
+```
+
+`organizationsOf` opens the organizations as for the organization pages. `registry` must hold the providers that deployments plan with. The pages only record decisions. Pass `openCatalogAuthority({ store })` to the gateway that plans, or the decisions have no effect.
+
+The private provider proposal form accepts up to 192 KiB so a browser can send a 20,000-character YAML manifest after URL encoding. Other forms keep their own limits.
+
+An owner decides on providers, an operator can only propose a private one, and a viewer only reads. Everyone else gets "not found". A decision on a private provider applies to the content that the page showed. If the content changed since then, the page refuses it and asks for a new review.
