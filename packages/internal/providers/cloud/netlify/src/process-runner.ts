@@ -19,13 +19,6 @@ import { spawn } from "node:child_process";
 
 import { NetlifyProviderError } from "./provider-errors.js";
 
-/**
- * The pinned CLI build this driver is written against.
- *
- * Source: https://registry.npmjs.org/netlify-cli/latest (checked 2026-08-08;
- * 27.1.1 published 2026-08-07). Bumping this is a contract change: re-read the
- * `--json` output shape before changing it.
- */
 export const NETLIFY_CLI_PACKAGE = "netlify-cli" as const;
 export const NETLIFY_CLI_VERSION = "27.1.1" as const;
 export const NETLIFY_CLI_PACKAGE_SPEC =
@@ -170,17 +163,6 @@ export type AnonymousDeployArgvInput = {
 	readonly deployMessage?: string;
 };
 
-/**
- * Build the argv for one anonymous deploy.
- *
- * `--no-build` is deliberate: the pre-claim profile is prebuilt static assets
- * (`web.static/v1`), so there is nothing to build, and running a build would
- * execute repository-authored commands on this path.
- *
- * Flags per the official CLI reference (checked 2026-08-08):
- * https://cli.netlify.com/commands/deploy/ — `--allow-anonymous`, `--json`,
- * `--dir`, `--no-build`, `--site-name`, `--message`.
- */
 export function buildAnonymousDeployArgv(
 	input: AnonymousDeployArgvInput,
 ): readonly string[] {

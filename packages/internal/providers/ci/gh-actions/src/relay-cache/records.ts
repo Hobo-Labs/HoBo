@@ -15,6 +15,8 @@ export const RELAY_TTL_MARGIN_MS = HOUR;
 export const RELAY_TERMINAL_TTL_MS = 24 * HOUR;
 export const RELAY_DELIVERY_TTL_MS = 24 * HOUR;
 export const RELAY_FEED_CAPACITY = 500;
+export const RELAY_ROUTE_TTL_MS = RELAY_TERMINAL_TTL_MS;
+export const RELAY_ROUTE_CAPACITY = 1000;
 export const RELAY_FEED_TTL_MS = HOUR;
 export const RELAY_PENDING_TTL_MS =
 	RELAY_JOB_QUEUE_LIMIT_MS + RELAY_TTL_MARGIN_MS;
@@ -77,6 +79,7 @@ export const RELAY_TTL = Object.freeze({
 	delivery: ttl(RELAY_DELIVERY_TTL_MS),
 	pending: ttl(RELAY_PENDING_TTL_MS),
 	feed: ttl(RELAY_FEED_TTL_MS),
+	routes: ttl(RELAY_ROUTE_TTL_MS),
 	jobPending: ttl(RELAY_JOB_QUEUE_LIMIT_MS + RELAY_TTL_MARGIN_MS),
 	proxyRate: ttl(RELAY_PROXY_RATE_WINDOW_MS),
 	webhookRate: ttl(RELAY_WEBHOOK_RATE_WINDOW_MS),
@@ -188,6 +191,8 @@ export function relayCacheKeys(environment: string) {
 			),
 		feedRing: (accountId: string) =>
 			`${prefix}feed:${segment(accountId, "account id")}`,
+		routeRing: (accountId: string) =>
+			`${prefix}routes:${segment(accountId, "account id")}`,
 	} as const;
 }
 export type RelayCacheKeys = ReturnType<typeof relayCacheKeys>;

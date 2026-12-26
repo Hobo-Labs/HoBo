@@ -1,0 +1,210 @@
+{
+  "supported": 34,
+  "total": 34,
+  "definitions": [
+    {
+      "name": "BillingKey",
+      "file": "billing.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "BillingLabel",
+      "file": "billing.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "BillingResource",
+      "file": "billing.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "BillingTenantId",
+      "file": "billing.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "BillingTime",
+      "file": "billing.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "BillingPeriodId",
+      "file": "billing.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "BillingCurrency",
+      "file": "billing.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "BillingDecimal",
+      "file": "billing.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "BillingMinorUnits",
+      "file": "billing.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "BillingRevision",
+      "file": "billing.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "BillingBasisPoints",
+      "file": "billing.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "BillingEventType",
+      "file": "billing.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "BillingDimension",
+      "file": "billing.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "BillingAttribution",
+      "file": "billing.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "BillableUsage",
+      "file": "billing.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "UsageRecord",
+      "file": "billing.cue",
+      "line": 42,
+      "supported": true
+    },
+    {
+      "name": "PlanMeter",
+      "file": "billing.cue",
+      "line": 54,
+      "supported": true
+    },
+    {
+      "name": "Plan",
+      "file": "billing.cue",
+      "line": 63,
+      "supported": true
+    },
+    {
+      "name": "Subscription",
+      "file": "billing.cue",
+      "line": 73,
+      "supported": true
+    },
+    {
+      "name": "SubscriptionEnd",
+      "file": "billing.cue",
+      "line": 80,
+      "supported": true
+    },
+    {
+      "name": "TenantPeriod",
+      "file": "billing.cue",
+      "line": 85,
+      "supported": true
+    },
+    {
+      "name": "PlannedUsage",
+      "file": "billing.cue",
+      "line": 90,
+      "supported": true
+    },
+    {
+      "name": "AdmissionRequest",
+      "file": "billing.cue",
+      "line": 96,
+      "supported": true
+    },
+    {
+      "name": "HeldAdmission",
+      "file": "billing.cue",
+      "line": 104,
+      "supported": true
+    },
+    {
+      "name": "AdmissionReference",
+      "file": "billing.cue",
+      "line": 111,
+      "supported": true
+    },
+    {
+      "name": "InvoiceAmount",
+      "file": "billing.cue",
+      "line": 116,
+      "supported": true
+    },
+    {
+      "name": "InvoiceDiscount",
+      "file": "billing.cue",
+      "line": 125,
+      "supported": true
+    },
+    {
+      "name": "InvoiceLine",
+      "file": "billing.cue",
+      "line": 134,
+      "supported": true
+    },
+    {
+      "name": "Invoice",
+      "file": "billing.cue",
+      "line": 136,
+      "supported": true
+    },
+    {
+      "name": "UnsettledCharge",
+      "file": "billing.cue",
+      "line": 146,
+      "supported": true
+    },
+    {
+      "name": "AcceptedCharge",
+      "file": "billing.cue",
+      "line": 155,
+      "supported": true
+    },
+    {
+      "name": "InvoiceCharge",
+      "file": "billing.cue",
+      "line": 163,
+      "supported": true
+    },
+    {
+      "name": "ProviderCostRate",
+      "file": "billing.cue",
+      "line": 165,
+      "supported": true
+    },
+    {
+      "name": "ProviderCostBook",
+      "file": "billing.cue",
+      "line": 172,
+      "supported": true
+    }
+  ]
+}

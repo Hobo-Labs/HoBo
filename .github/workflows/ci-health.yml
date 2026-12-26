@@ -48,6 +48,7 @@ jobs:
             .github/workflows/
             scripts/ci/lanes/*.json
             scripts/ci/ci-health.mts
+            scripts/ci/github-allowance.mts
             scripts/ci/runner-routing.mts
             scripts/ci/manual-lanes.mts
             scripts/ci/signal-issues.mts
@@ -67,6 +68,7 @@ jobs:
             scripts/lib/pnpm-lockfile.mts
             scripts/lib/input-schemas.mts
             /package.json
+            packages/internal/ci/core/src/stranded-sweep.ts
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
             packages/internal/core/kernel/src/collect-unique.ts
             packages/internal/core/kernel/src/cue.ts
@@ -82,7 +84,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CI_HEALTH_DRY_RUN: ${{ inputs.dry-run }}
         run: node scripts/ci/ci-health.mts
-      - name: Report manual-only lanes that are red, stale or never run
+      - name: Report manual-only lanes and nightly runs that are red, stale or never run
         if: ${{ !cancelled() }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -119,11 +121,13 @@ jobs:
             scripts/ci/merge-flow-metrics.mts
             scripts/ci/queue-conflicts.mts
             scripts/ci/ci-health.mts
+            scripts/ci/github-allowance.mts
             scripts/ci/runner-routing.mts
             scripts/ci/signal-issues.mts
             scripts/ci/data-models/merge_flow.cue
             scripts/lib/input-schemas.mts
             /package.json
+            packages/internal/ci/core/src/stranded-sweep.ts
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
             packages/internal/core/kernel/src/collect-unique.ts
             packages/internal/core/kernel/src/cue.ts
@@ -171,9 +175,12 @@ jobs:
           sparse-checkout: |
             scripts/ci/main-red.mts
             scripts/ci/ci-health.mts
+            scripts/ci/signal-issues.mts
+            scripts/ci/github-allowance.mts
             scripts/ci/runner-routing.mts
             scripts/lib/input-schemas.mts
             /package.json
+            packages/internal/ci/core/src/stranded-sweep.ts
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
             packages/internal/core/kernel/src/collect-unique.ts
             packages/internal/core/kernel/src/cue.ts
@@ -208,12 +215,14 @@ jobs:
             scripts/ci/release-age.mts
             scripts/ci/signal-issues.mts
             scripts/ci/ci-health.mts
+            scripts/ci/github-allowance.mts
             scripts/ci/runner-routing.mts
             scripts/ci/data-models/dependency_advisories.cue
             scripts/ci/data-models/release_age.cue
             scripts/lib/input-schemas.mts
             scripts/lib/pnpm-lockfile.mts
             /package.json
+            packages/internal/ci/core/src/stranded-sweep.ts
             pnpm-lock.yaml
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
             packages/internal/core/kernel/src/collect-unique.ts

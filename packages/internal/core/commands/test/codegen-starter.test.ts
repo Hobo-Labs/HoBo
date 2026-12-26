@@ -11,7 +11,7 @@ import { createHoboCli } from "../src/index.js";
 import { slow } from "./support/slow.js";
 
 describe("generated app declarations compile", () => {
-	it.each(["todo", "api", "agent", "fullstack"])(
+	it.each(["api", "agent", "fullstack"])(
 		"regenerates starter %s without deleting its runnable seed",
 		async (template) => {
 			const root = await mkdtemp(join(tmpdir(), "hobo-starter-codegen-"));

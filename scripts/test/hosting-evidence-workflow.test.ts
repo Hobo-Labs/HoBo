@@ -10,7 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { lintActionsRepository } from "../checks/lint-actions.ts";
-import { inspectHostingEvidence } from "../ci/hosting-evidence.mts";
+import {
+	inspectHostingEvidence,
+	runHostingEvidence,
+} from "../ci/hosting-evidence.mts";
 import { relayInputDirs, touchesRelay } from "../ci/relay-inputs.mts";
 
 const credentialFreeBinding = {
@@ -352,6 +355,25 @@ describe("trusted-main hosting evidence", () => {
 		assert.equal(JSON.stringify(result).includes("hidden-access-token"), false);
 	});
 
+	it("succeeds without a binding secret and fails when observation does not complete", async () => {
+		const missing = await runHostingEvidence(baseEnv);
+		assert.equal(missing.report.status, "unavailable");
+		assert.equal(missing.exitCode, 0);
+		const failed = await runHostingEvidence({
+			...baseEnv,
+			HOBO_CI_SECRET_STORE_BINDING: bindingText,
+		});
+		assert.equal(failed.report.status, "unavailable");
+		assert.equal(failed.exitCode, 1);
+		const fake = fakeTransport();
+		const ok = await runHostingEvidence(
+			{ ...baseEnv, HOBO_CI_SECRET_STORE_BINDING: bindingText },
+			{ fetch: fake.send },
+		);
+		assert.equal(ok.report.status, "observed");
+		assert.equal(ok.exitCode, 0);
+	});
+
 	it("limits the workflow to manual main runs and does not trigger the relay deploy gate", () => {
 		assert.match(workflow, /on:\n {2}workflow_dispatch:/u);
 		assert.doesNotMatch(workflow, /\n {2}(push|pull_request|schedule):/u);
@@ -359,6 +381,11 @@ describe("trusted-main hosting evidence", () => {
 		assert.match(workflow, /github\.repository == 'Hobo-Labs\/HoBo'/u);
 		assert.match(workflow, /contents: read\n {2}id-token: write/u);
 		assert.match(workflow, /persist-credentials: false/u);
+		assert.match(workflow, /secret_store_binding:/u);
+		assert.match(
+			workflow,
+			/HOBO_CI_SECRET_STORE_BINDING: \$\{\{ inputs\.secret_store_binding \}\}/u,
+		);
 		assert.match(
 			workflow,
 			/node --experimental-strip-types --no-warnings scripts\/ci\/hosting-evidence\.mts/u,

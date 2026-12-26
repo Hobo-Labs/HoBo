@@ -13,7 +13,11 @@ import { createControlApiServer } from "../src/index.js";
 
 const scope = { project: "gallery", environment: "prod", tenant: "owner" };
 const nodes = ["albums", "web", "worker"];
-function release(seq: number, revision: string): OperationalFact {
+function release(
+	seq: number,
+	revision: string,
+	imageDigest?: string,
+): OperationalFact {
 	const deploymentId = `release-${revision}`;
 	return {
 		...scope,
@@ -43,6 +47,7 @@ function release(seq: number, revision: string): OperationalFact {
 			},
 			services: nodes.map((node) => ({
 				node,
+				...(imageDigest && { imageDigest }),
 				owner: "Studio",
 				routes: node === "web" ? ["gallery"] : [],
 				storage: node === "albums" ? ["photos"] : [],
@@ -393,6 +398,36 @@ it("serves the project pact, replays health and denies withdrawn, mixed or ambig
 			{ ...scope, kind: "yard", seq: 6, at: 6, readable: false },
 		];
 		expect(await (await read(base)).text()).toContain("Incomplete history");
+		const vulnerable = `sha256:${"a".repeat(64)}`;
+		const patched = `sha256:${"b".repeat(64)}`;
+		custom = [
+			release(1, "v1", vulnerable),
+			{
+				...scope,
+				kind: "notice",
+				seq: 2,
+				at: 2,
+				notice: {
+					advisory: "image-leak",
+					verified: true,
+					affected: [vulnerable],
+					fixed: [patched],
+				},
+			},
+			release(3, "v2", patched),
+			...facts.slice(2).map((fact) => ({
+				...fact,
+				seq: fact.seq + 1,
+				at: fact.at + 1,
+			})),
+		];
+		const advised = await (await read(base)).text();
+		expect(advised).toContain("image-leak · fixed");
+		expect(advised).toContain("Keep the verified receipt.");
+		const exposure = advised.slice(advised.indexOf("Past exposure"));
+		for (const node of nodes)
+			expect(exposure).toContain(`<li>${node} · image-leak · v1 · `);
+		expect(exposure).not.toContain("image-leak · v2");
 		custom = Array.from({ length: 100_001 }, () => release(1, "v1"));
 		await deny(await read(base));
 		custom = undefined;

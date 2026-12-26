@@ -275,7 +275,7 @@ describeLive(
 			expect(retry.deduped[0]?.id).toBe(first.appended[0]?.id);
 		});
 
-		it("filters readAll by stream, type, tenant and lane, and caps a page at maxReadPage", async () => {
+		it("filters readAll by stream, type, tenant and lane, and refuses a page over maxReadPage", async () => {
 			const store = liveStore();
 			await store.append("x", [{ type: "x.One", data: {} }], {
 				...OPTS,
@@ -301,7 +301,7 @@ describeLive(
 			expect(await types({ tenant: "t2" })).toEqual(["y.Two"]);
 			expect(await types({ lane: "blue" })).toEqual(["x.One"]);
 			expect(await types({ after: 1n, limit: 1 })).toEqual(["y.Two"]);
-			expect(await types({ limit: 5_000 })).toHaveLength(3);
+			await expect(types({ limit: 5_000 })).rejects.toThrow("limit");
 		});
 
 		it("reads a stream longer than one page in order", async () => {

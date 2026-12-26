@@ -1,28 +1,38 @@
 import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { z } from "zod";
 import { parseLockfile } from "../lib/pnpm-lockfile.mts";
 import { distributionNames } from "../release/distributions.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
-
 import {
+	allowlistedHoistedEffectNpmLsProblem,
 	assertCompleteSdkManifest,
 	checkDependencyProtocols,
+	isolatedProcessEnv,
+	listSdkConsumerDependencyTree,
 	packOfflineDependency,
 	registry,
-	SDK_CONSUMER_PEERS,
+	resolveSdkAdapterConsumerPeers,
+	resolveSdkConsumerEffectVersion,
+	resolveSdkConsumerPeers,
+	sdkConsumerNpmInstallArgv,
+	sdkConsumerOverrides,
+	sdkConsumerPackageJson,
 	sdkInstallTimeout,
 	verifyCliProvenance,
 	verifyCliSdkArtifacts,
 } from "../release/verify-cli-sdk-artifacts.mts";
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 async function stoppedListening(url: string): Promise<void> {
 	for (;;) {
@@ -40,14 +50,258 @@ test("SDK installs honor a longer test deadline without disabling the default bo
 	assert.equal(sdkInstallTimeout({ HOBO_TEST_TIMEOUT: "1800000" }), 1_800_000);
 });
 
+test("core SDK consumer peers exclude the React graph", () => {
+	const peers = resolveSdkConsumerPeers(REPO_ROOT);
+	assert.equal(
+		peers.some((peer) => peer.startsWith("react@")),
+		false,
+	);
+	assert.equal(resolveSdkAdapterConsumerPeers(REPO_ROOT).length, 3);
+});
+
 test("the lockfile holds every peer version the offline SDK consumer installs", () => {
 	const { packages } = parseLockfile(
 		readFileSync(new URL("../../pnpm-lock.yaml", import.meta.url), "utf8"),
 	);
 	assert.deepEqual(
-		SDK_CONSUMER_PEERS.filter((peer) => !packages.has(peer)),
+		resolveSdkConsumerPeers(REPO_ROOT).filter((peer) => !packages.has(peer)),
 		[],
 	);
+});
+
+test("SDK consumer direct installs match npm overrides for workspace-pinned peers", () => {
+	const overrides = sdkConsumerOverrides(REPO_ROOT);
+	for (const spec of resolveSdkConsumerPeers(REPO_ROOT)) {
+		const at = spec.lastIndexOf("@");
+		assert.ok(at > 0, spec);
+		const name = spec.slice(0, at);
+		const version = spec.slice(at + 1);
+		if (Object.hasOwn(overrides, name))
+			assert.equal(
+				version,
+				overrides[name],
+				`npm install ${spec} would EOVERRIDE against consumer overrides[${name}]`,
+			);
+	}
+});
+
+test("SDK consumer overrides pin hoisted effect for distilled.cloud peer ranges", () => {
+	const effect = resolveSdkConsumerEffectVersion(REPO_ROOT);
+	const overrides = sdkConsumerOverrides(REPO_ROOT);
+	assert.equal(overrides.effect, effect);
+	assert.equal(overrides["effect@~4.1.7"], effect);
+	assert.equal(overrides["effect@~4.2.0"], effect);
+});
+
+test("SDK consumer npm ls allowlists the hoisted effect ELSPROBLEMS line", () => {
+	const consumer = join(tmpdir(), "consumer");
+	const effect = "4.2.1";
+	assert.equal(
+		allowlistedHoistedEffectNpmLsProblem(consumer, effect),
+		`invalid: effect@${effect} ${resolve(consumer, "node_modules/effect")}`,
+	);
+});
+
+test("SDK consumer npm ls accepts hoisted effect with top-level override", async () => {
+	const effect = resolveSdkConsumerEffectVersion(REPO_ROOT);
+	const root = await mkdtemp(join(tmpdir(), "hobo-sdk-effect-peer-"));
+	try {
+		const cache = join(root, "npm-cache");
+		const packDir = join(root, "pack");
+		const userConfig = join(root, "user.npmrc");
+		const globalConfig = join(root, "global.npmrc");
+		await mkdir(cache);
+		await mkdir(packDir);
+		await writeFile(userConfig, "");
+		await writeFile(globalConfig, "");
+		const sdkDir = join(packDir, "fake-sdk");
+		await mkdir(sdkDir);
+		await writeFile(
+			join(sdkDir, "package.json"),
+			JSON.stringify({
+				name: "@hobo-labs/fake-sdk-effect",
+				version: "1.0.0",
+				dependencies: { effect },
+			}),
+		);
+		const packed = JSON.parse(
+			execFileSync(
+				"npm",
+				[
+					"pack",
+					"--json",
+					"--ignore-scripts",
+					"--offline",
+					"--pack-destination",
+					packDir,
+				],
+				{ cwd: sdkDir, encoding: "utf8" },
+			),
+		) as Array<{ filename: string }>;
+		const archive = join(packDir, packed[0]?.filename ?? "");
+		const consumer = join(root, "consumer");
+		await mkdir(consumer);
+		await writeFile(
+			join(consumer, "package.json"),
+			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
+		);
+		const npmConfig = [
+			"--registry=https://registry.npmjs.org",
+			`--cache=${cache}`,
+			`--userconfig=${userConfig}`,
+			`--globalconfig=${globalConfig}`,
+		];
+		const env = isolatedProcessEnv();
+		await new Promise<void>((resolve, reject) => {
+			execFile(
+				"npm",
+				sdkConsumerNpmInstallArgv(npmConfig, [
+					archive,
+					"@distilled.cloud/core@1.0.0-rc.23",
+					`effect@${effect}`,
+				]),
+				{
+					cwd: consumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: sdkInstallTimeout(process.env),
+				},
+				(error) => (error ? reject(error) : resolve()),
+			);
+		});
+		const tree = JSON.parse(
+			execFileSync("npm", ["ls", "--all", "--json", ...npmConfig], {
+				cwd: consumer,
+				encoding: "utf8",
+			}),
+		) as {
+			dependencies?: {
+				effect?: { version?: string; invalid?: string; overridden?: boolean };
+			};
+		};
+		assert.equal(tree.dependencies?.effect?.version, effect);
+		assert.equal(tree.dependencies?.effect?.invalid, undefined);
+		assert.equal(tree.dependencies?.effect?.overridden, true);
+		await listSdkConsumerDependencyTree(consumer, npmConfig, env);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+test("SDK consumer npm ls rejects caret peers saved without --save-exact", async () => {
+	const root = await mkdtemp(join(tmpdir(), "hobo-sdk-eoverride-"));
+	try {
+		const consumer = join(root, "consumer");
+		const cache = join(root, "npm-cache");
+		const userConfig = join(root, "user.npmrc");
+		const globalConfig = join(root, "global.npmrc");
+		await mkdir(consumer);
+		await mkdir(cache);
+		await writeFile(userConfig, "");
+		await writeFile(globalConfig, "");
+		await writeFile(
+			join(consumer, "package.json"),
+			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
+		);
+		const npmConfig = [
+			"--registry=https://registry.npmjs.org",
+			`--cache=${cache}`,
+			`--userconfig=${userConfig}`,
+			`--globalconfig=${globalConfig}`,
+		];
+		const env = isolatedProcessEnv();
+		const corePeers = resolveSdkConsumerPeers(REPO_ROOT);
+		const adapterPeers = resolveSdkAdapterConsumerPeers(REPO_ROOT);
+		await new Promise<void>((resolve, reject) => {
+			execFile(
+				"npm",
+				[
+					"install",
+					"--ignore-scripts",
+					"--no-audit",
+					"--no-fund",
+					...npmConfig,
+					...corePeers,
+				],
+				{
+					cwd: consumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: sdkInstallTimeout(process.env),
+				},
+				(error) => (error ? reject(error) : resolve()),
+			);
+		});
+		const coreSaved = JSON.parse(
+			readFileSync(join(consumer, "package.json"), "utf8"),
+		) as { dependencies: Record<string, string> };
+		assert.equal(coreSaved.dependencies.react, undefined);
+		assert.equal(coreSaved.dependencies["@types/react"], undefined);
+
+		const adapterConsumer = join(root, "adapter-consumer");
+		await mkdir(adapterConsumer);
+		await writeFile(
+			join(adapterConsumer, "package.json"),
+			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
+		);
+		await new Promise<void>((resolve, reject) => {
+			execFile(
+				"npm",
+				[
+					"install",
+					"--ignore-scripts",
+					"--no-audit",
+					"--no-fund",
+					...npmConfig,
+					...adapterPeers,
+				],
+				{
+					cwd: adapterConsumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: sdkInstallTimeout(process.env),
+				},
+				(error) => (error ? reject(error) : resolve()),
+			);
+		});
+		const saved = JSON.parse(
+			readFileSync(join(adapterConsumer, "package.json"), "utf8"),
+		) as { dependencies: Record<string, string> };
+		assert.equal(saved.dependencies["@types/react"], "^19.3.4");
+		assert.equal(saved.dependencies.react, "^19.3.1");
+		await assert.rejects(
+			listSdkConsumerDependencyTree(adapterConsumer, npmConfig, env),
+			/EOVERRIDE|conflicts with direct dependency/i,
+		);
+
+		const exactConsumer = join(root, "consumer-exact");
+		await mkdir(exactConsumer);
+		await writeFile(
+			join(exactConsumer, "package.json"),
+			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
+		);
+		await new Promise<void>((resolve, reject) => {
+			execFile(
+				"npm",
+				sdkConsumerNpmInstallArgv(npmConfig, adapterPeers),
+				{
+					cwd: exactConsumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: sdkInstallTimeout(process.env),
+				},
+				(error) => (error ? reject(error) : resolve()),
+			);
+		});
+		const exactSaved = JSON.parse(
+			readFileSync(join(exactConsumer, "package.json"), "utf8"),
+		) as { dependencies: Record<string, string> };
+		assert.equal(exactSaved.dependencies["@types/react"], "19.3.4");
+		assert.equal(exactSaved.dependencies.react, "19.3.1");
+		await listSdkConsumerDependencyTree(exactConsumer, npmConfig, env);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
 });
 
 test("rejects missing CLI and unsafe artifact names before installation", async () => {

@@ -1,6 +1,6 @@
 {
-  "supported": 27,
-  "total": 27,
+  "supported": 40,
+  "total": 40,
   "definitions": [
     {
       "name": "Digest",
@@ -48,6 +48,84 @@
       "name": "BackupManifest",
       "file": "nod_backup.cue",
       "line": 23,
+      "supported": true
+    },
+    {
+      "name": "BackupRecord",
+      "file": "nod_backup.cue",
+      "line": 56,
+      "supported": true
+    },
+    {
+      "name": "BackupFailureReason",
+      "file": "nod_backup.cue",
+      "line": 63,
+      "supported": true
+    },
+    {
+      "name": "CopyFailureReason",
+      "file": "nod_backup.cue",
+      "line": 64,
+      "supported": true
+    },
+    {
+      "name": "BackupStarted",
+      "file": "nod_backup.cue",
+      "line": 66,
+      "supported": true
+    },
+    {
+      "name": "BackupServicesRestored",
+      "file": "nod_backup.cue",
+      "line": 74,
+      "supported": true
+    },
+    {
+      "name": "BackupCompleted",
+      "file": "nod_backup.cue",
+      "line": 79,
+      "supported": true
+    },
+    {
+      "name": "BackupFailed",
+      "file": "nod_backup.cue",
+      "line": 93,
+      "supported": true
+    },
+    {
+      "name": "BackupCopied",
+      "file": "nod_backup.cue",
+      "line": 101,
+      "supported": true
+    },
+    {
+      "name": "BackupCopyFailed",
+      "file": "nod_backup.cue",
+      "line": 110,
+      "supported": true
+    },
+    {
+      "name": "Count",
+      "file": "nod_backup.cue",
+      "line": 119,
+      "supported": true
+    },
+    {
+      "name": "BackupRestoreLoaded",
+      "file": "nod_backup.cue",
+      "line": 121,
+      "supported": true
+    },
+    {
+      "name": "BackupRestoreVerified",
+      "file": "nod_backup.cue",
+      "line": 135,
+      "supported": true
+    },
+    {
+      "name": "BackupEvent",
+      "file": "nod_backup.cue",
+      "line": 151,
       "supported": true
     },
     {

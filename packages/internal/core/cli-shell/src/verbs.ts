@@ -580,6 +580,8 @@ Promotion:
   hobo cd reconcile --camp <camp>
   hobo cd preview create <build> --source-camp <camp> | preview list
   hobo cd verify show <verification-id>
+  hobo cd verify rerun <verification-id> --reason <text> [--idempotency-key <k>]
+  hobo cd verify stop <verification-id> --reason <text>
   hobo cd metrics [--window-ms <ms>]
 Agents (double opt-in; a reconciler is a fleet device with role RECONCILER):
   hobo cd agent token|enroll|approve-key|accept|run|revoke
@@ -687,7 +689,7 @@ Usage:
 Role: ${verb.role}
 ${statusLine}
 Scaffold an offline SDK program with checked-in generated bindings.
-Starters: starter.cli.api (default), starter.cli.todo, starter.cli.agent, starter.cli.fullstack.
+Starters: starter.cli.api (default), starter.cli.agent, starter.cli.fullstack.
 A unique short name from the catalog can also select a starter.
 
 Example:

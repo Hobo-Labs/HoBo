@@ -421,3 +421,17 @@ describe("defaultMockDiscovery", () => {
 		expect(parseBrokerDiscoveryDocument(overridden)).toEqual(overridden);
 	});
 });
+
+it("reads which providers' trials a broker deletes, and assumes none", () => {
+	expect(parseBrokerDiscoveryDocument(doc()).trialCleanupProviders).toBe(
+		undefined,
+	);
+	expect(
+		parseBrokerDiscoveryDocument(doc({ trialCleanupProviders: ["netlify", 1] }))
+			.trialCleanupProviders,
+	).toEqual(["netlify"]);
+	expect(
+		parseBrokerDiscoveryDocument(doc({ trialCleanupProviders: "netlify" }))
+			.trialCleanupProviders,
+	).toBe(undefined);
+});
