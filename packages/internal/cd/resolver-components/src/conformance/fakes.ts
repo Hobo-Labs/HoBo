@@ -16,6 +16,7 @@ interface StoredObject {
 	readonly digest: string;
 	readonly contentType: string;
 	readonly mode: string;
+	readonly owner: string | undefined;
 }
 
 export interface FakeEndpoint {
@@ -31,15 +32,14 @@ function response(
 	return { status, headers, body };
 }
 
+function ownerHeader({ owner }: StoredObject): Record<string, string> {
+	return owner === undefined ? {} : { "x-hobo-resource-owner": owner };
+}
+
 function authorized(request: TransportRequest, token: string): boolean {
 	return request.headers.authorization === `Bearer ${token}`;
 }
 
-/**
- * A static host that accepts `PUT <path>` with `x-hobo-artifact-digest`,
- * answers `GET` with the digest and a `last-modified`, and `DELETE`.
- * The health path answers 200 without auth.
- */
 export function createFakeUploadEndpoint(options: {
 	readonly host: string;
 	readonly token: string;
@@ -63,15 +63,19 @@ export function createFakeUploadEndpoint(options: {
 				"content-type": stored.contentType,
 				"cache-control": "public, max-age=60",
 				"last-modified": STAMP,
+				...ownerHeader(stored),
 			});
 		}
 		if (request.method === "PUT") {
+			if (stored !== undefined && request.headers["if-none-match"] === "*")
+				return response(412);
 			objects.set(key, {
 				body: request.body ?? "",
 				digest: request.headers["x-hobo-artifact-digest"] ?? "",
 				contentType:
 					request.headers["content-type"] ?? "application/octet-stream",
 				mode: "",
+				owner: request.headers["x-hobo-resource-owner"],
 			});
 			return response(stored === undefined ? 201 : 200);
 		}
@@ -118,6 +122,7 @@ export function createFakeSftpBridge(options: {
 				"x-hobo-sha256": stored.digest,
 				"x-hobo-file-mode": stored.mode,
 				"last-modified": STAMP,
+				...ownerHeader(stored),
 			});
 		}
 		if (request.method === "PUT") {
@@ -126,6 +131,7 @@ export function createFakeSftpBridge(options: {
 				digest: request.headers["x-hobo-sha256"] ?? "",
 				contentType: "application/octet-stream",
 				mode: request.headers["x-hobo-file-mode"] ?? "0644",
+				owner: request.headers["x-hobo-resource-owner"],
 			});
 			return response(stored === undefined ? 201 : 200);
 		}

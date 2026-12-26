@@ -289,7 +289,7 @@ export function chooseFabricPlan(
 	};
 }
 
-const HOSTED_RUNNERS = 20;
+export const HOSTED_RUNNERS = 20;
 const MERGE_GROUP_RUNNERS = 5;
 
 export function yieldsToMergeGroups(

@@ -1,7 +1,10 @@
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
 	guardTransport,
 	type HttpTransport,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
@@ -9,7 +12,6 @@ import {
 	type ResolverAction,
 	ResolverError,
 	type ResourceResolver,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import type { JsonObject, JsonValue } from "@hobo/core/json";
@@ -115,7 +117,18 @@ interface Target {
 	readonly access?: "public" | "restricted";
 	readonly deprecationMessage: string;
 	readonly physicalId: string;
+	readonly recorded: string | undefined;
 }
+
+type NpmCall = AuthorizedCall & {
+	readonly path: string;
+	readonly body?: string;
+};
+
+type Sent =
+	| { readonly kind: "unknown"; readonly detail: string }
+	| { readonly kind: "accepted"; readonly detail: string }
+	| { readonly kind: "refused"; readonly detail: string };
 
 interface Artifact {
 	readonly tarball: NpmTarball;
@@ -123,11 +136,7 @@ interface Artifact {
 }
 
 interface Session {
-	send(
-		method: TransportMethod,
-		path: string,
-		body?: string,
-	): Promise<TransportResponse | undefined>;
+	send(call: NpmCall): Promise<TransportResponse | undefined>;
 	read(
 		path: string,
 	): Promise<{ readonly status: number; readonly body?: JsonObject }>;
@@ -228,11 +237,16 @@ export function createNpmResolvers(
 		)
 			reject("npm desired.deprecationMessage must be 1-1024 characters");
 		const physicalId = `${name}@${version}`;
+		const recorded = request.ref.physicalId;
 		if (
-			request.ref.physicalId !== undefined &&
-			request.ref.physicalId !== physicalId
+			recorded !== undefined &&
+			(!recorded.startsWith(`${name}@`) ||
+				!VERSION.test(recorded.slice(name.length + 1)))
 		)
-			reject(`npm ${physicalId} conflicts with its pinned physical identity`);
+			reject(
+				`npm ${physicalId} conflicts with its recorded physical identity`,
+				"declare another package as a new resource",
+			);
 		return {
 			request,
 			name,
@@ -243,7 +257,48 @@ export function createNpmResolvers(
 			...(access === undefined ? undefined : { access }),
 			deprecationMessage: message,
 			physicalId,
+			recorded,
 		};
+	}
+
+	function claimNamed(
+		t: Target,
+		label: string,
+		name: string,
+		physicalId: string,
+	): OwnedResource {
+		return claimOwnership(t.request, {
+			label,
+			name,
+			physicalId,
+			evidence: { kind: "recorded-id" },
+		});
+	}
+
+	function claimVersion(t: Target): OwnedResource {
+		return claimNamed(t, "npm package version", t.physicalId, t.physicalId);
+	}
+
+	function versionProven(t: Target): boolean {
+		return (
+			t.recorded !== undefined ||
+			t.request.imports?.includes(t.physicalId) === true
+		);
+	}
+
+	function claimTag(
+		t: Target,
+		doc: JsonObject | undefined,
+	): OwnedResource | undefined {
+		const at = distTagVersion(doc, t.distTag);
+		return at === undefined || at === t.version
+			? undefined
+			: claimNamed(
+					t,
+					"npm dist-tag",
+					`${t.name}@${t.distTag}`,
+					`${t.name}@${at}`,
+				);
 	}
 
 	async function blob(digest: string, what: string): Promise<Uint8Array> {
@@ -301,13 +356,12 @@ export function createNpmResolvers(
 			);
 
 		async function raw(
-			method: TransportMethod,
-			path: string,
+			{ method, authority, path, body }: NpmCall,
 			bearer: string,
-			body?: string,
 		): Promise<TransportResponse> {
 			return transport({
 				method,
+				...(authority === undefined ? undefined : { authority }),
 				url: `${registry.base}${path}`,
 				headers: {
 					accept: "application/json",
@@ -333,7 +387,10 @@ export function createNpmResolvers(
 				);
 			let exchanged: TransportResponse;
 			try {
-				exchanged = await raw("POST", exchangePath, credential);
+				exchanged = await raw(
+					{ method: "POST", authority: "observe", path: exchangePath },
+					credential,
+				);
 			} catch (error) {
 				if (error instanceof ResolverError) throw error;
 				return reject(
@@ -353,9 +410,9 @@ export function createNpmResolvers(
 		}
 
 		return {
-			async send(method, path, body) {
+			async send(call) {
 				try {
-					return await raw(method, path, bearer, body);
+					return await raw(call, bearer);
 				} catch (error) {
 					if (error instanceof ResolverError) throw error;
 					// The request may have reached the registry: ambiguous, so the
@@ -366,7 +423,7 @@ export function createNpmResolvers(
 			async read(path) {
 				let response: TransportResponse;
 				try {
-					response = await raw("GET", path, bearer);
+					response = await raw({ method: "GET", path }, bearer);
 				} catch (error) {
 					if (error instanceof ResolverError) throw error;
 					return reject(
@@ -397,8 +454,8 @@ export function createNpmResolvers(
 			);
 	}
 
-	async function packument(s: Session, t: Target, write = false) {
-		const read = await s.read(`/${t.name}${write ? "?write=true" : ""}`);
+	async function packument(s: Session, t: Target, uncached: boolean) {
+		const read = await s.read(`/${t.name}${uncached ? "?write=true" : ""}`);
 		return read.body;
 	}
 
@@ -450,8 +507,8 @@ export function createNpmResolvers(
 				`npm registry dist.integrity for ${t.physicalId} names no sha256/384/512 hash`,
 				"use a registry that records sha512 integrity",
 			);
-		const tags = isJsonObject(doc["dist-tags"]) ? doc["dist-tags"] : {};
-		const tagged = tags[t.distTag] === t.version;
+		const tagVersion = distTagVersion(doc, t.distTag);
+		const tagged = tagVersion === t.version;
 		const deprecated =
 			isJsonString(entry.deprecated) && entry.deprecated !== "";
 		const provenanceObserved = isJsonObject(dist.attestations);
@@ -462,7 +519,6 @@ export function createNpmResolvers(
 			diagnostics.push(
 				"the registry has not (yet) indexed provenance attestations for this version",
 			);
-		const tagValue = tags[t.distTag];
 		return {
 			state: "present",
 			tagged,
@@ -472,7 +528,7 @@ export function createNpmResolvers(
 				packageName: t.name,
 				version: t.version,
 				distTag: t.distTag,
-				distTagVersion: isJsonString(tagValue) ? tagValue : null,
+				distTagVersion: tagVersion ?? null,
 				integrity: dist.integrity,
 				shasum: isJsonString(dist.shasum) ? dist.shasum : art.tarball.shasum,
 				...(isJsonString(dist.tarball)
@@ -494,19 +550,25 @@ export function createNpmResolvers(
 		action: ResolverAction,
 		t: Target,
 		judged: Judgement,
+		unproven = false,
 	): ResolveOutcome {
 		if (judged.state !== "present")
 			return unparseable("npm outcome built without an observation");
 		return {
 			contract: RESOLVER_CONTRACT,
 			action,
+			...(unproven ? { unproven } : undefined),
 			physicalId: t.physicalId,
 			outputs: judged.outputs,
 			diagnostics: [...judged.diagnostics],
 		};
 	}
 
-	function publishDocument(t: Target, art: Artifact): string {
+	function publishDocument(
+		t: Target,
+		art: Artifact,
+		packageExists: boolean,
+	): string {
 		const unscoped = t.name.replace(/^@[^/]+\//u, "");
 		const manifest: JsonObject = {
 			...art.tarball.manifest,
@@ -543,28 +605,34 @@ export function createNpmResolvers(
 			...(isJsonString(description) ? { description } : undefined),
 			"dist-tags": { [t.distTag]: t.version },
 			versions: { [t.version]: manifest },
-			access: t.access ?? null,
+			access: packageExists ? null : (t.access ?? null),
 			_attachments: attachments,
 		});
 	}
 
-	/** Issue a mutation; return why it may not have landed, for the observation that follows. */
-	async function mutate(
-		s: Session,
-		method: TransportMethod,
-		path: string,
-		body: string,
-	): Promise<string> {
-		const response = await s.send(method, path, body);
-		if (response === undefined) return "the reply was lost";
-		if (response.status === 401) authRefusal(method, response);
-		return `the registry answered HTTP ${response.status}`;
+	async function mutate(s: Session, call: NpmCall): Promise<Sent> {
+		const response = await s.send(call);
+		if (response === undefined)
+			return { kind: "unknown", detail: "the reply was lost" };
+		if (response.status === 401) authRefusal(call.method, response);
+		const detail = `the registry answered HTTP ${response.status}`;
+		if (response.status >= 400 && response.status < 500)
+			return { kind: "refused", detail };
+		return {
+			kind: response.status < 300 ? "accepted" : "unknown",
+			detail,
+		};
 	}
 
-	async function observe(t: Target, transport: HttpTransport) {
+	async function observe(
+		t: Target,
+		transport: HttpTransport,
+		uncached: boolean,
+	) {
 		const art = await artifact(t);
 		const s = await session(t, transport);
-		return { art, s, judged: judge(t, art, await packument(s, t)) };
+		const doc = await packument(s, t, uncached);
+		return { art, s, doc, judged: judge(t, art, doc) };
 	}
 
 	const resolver: ResourceResolver = {
@@ -573,52 +641,60 @@ export function createNpmResolvers(
 		directives: NPM_DIRECTIVES,
 		async read(raw, transport) {
 			const t = target(raw);
-			const { judged } = await observe(t, transport);
+			const { judged } = await observe(t, transport, false);
 			if (judged.state === "absent") return undefined;
 			return outcome(
-				t.request.ref.physicalId === t.physicalId ? "noop" : "adopt",
+				t.recorded === t.physicalId ? "noop" : "adopt",
 				t,
 				judged,
+				!versionProven(t),
 			);
 		},
 		async reconcile(raw, transport) {
 			const t = target(raw);
 			observeOnly("publish");
-			const { art, s, judged: first } = await observe(t, transport);
-			let judged = first;
-			let action: ResolverAction | undefined;
+			const first = await observe(t, transport, true);
+			const { art, s } = first;
+			let { doc, judged } = first;
+			let published = false;
+			let moved = false;
+			let unproven = judged.state === "present" && !versionProven(t);
 			if (judged.state === "absent") {
-				const sent = await mutate(
-					s,
-					"PUT",
-					`/${t.name}`,
-					publishDocument(t, art),
-				);
-				judged = judge(t, art, await packument(s, t, true));
+				const sent = await mutate(s, {
+					method: "PUT",
+					authority: claimTag(t, doc) ?? "create",
+					path: `/${t.name}`,
+					body: publishDocument(t, art, doc !== undefined),
+				});
+				doc = await packument(s, t, true);
+				judged = judge(t, art, doc);
 				if (judged.state === "absent")
 					reject(
-						`npm publish of ${t.physicalId} is not observable on the registry (${sent})`,
-						"check the credential's publish rights; otherwise reconcile again, the next pass adopts or republishes",
+						`npm publish of ${t.physicalId} is not observable on the registry (${sent.detail})`,
+						"check the credential's publish rights; otherwise reconcile again, the next pass republishes",
 					);
-				action = "create";
+				published = sent.kind !== "refused";
+				unproven = !published;
 			}
 			if (judged.state === "present" && !judged.tagged) {
-				const sent = await mutate(
-					s,
-					"PUT",
-					`/-/package/${t.name}/dist-tags/${t.distTag}`,
-					JSON.stringify(t.version),
-				);
+				const sent = await mutate(s, {
+					method: "PUT",
+					authority: claimTag(t, doc) ?? "create",
+					path: `/-/package/${t.name}/dist-tags/${t.distTag}`,
+					body: JSON.stringify(t.version),
+				});
 				judged = judge(t, art, await packument(s, t, true));
 				if (judged.state !== "present" || !judged.tagged)
 					reject(
-						`npm dist-tag ${t.distTag} → ${t.version} is not observable on the registry (${sent})`,
+						`npm dist-tag ${t.distTag} → ${t.version} is not observable on the registry (${sent.detail})`,
 						"check the credential's dist-tag rights; otherwise reconcile again",
 					);
-				action ??= "update";
+				moved = true;
 			}
-			action ??= t.request.ref.physicalId === t.physicalId ? "noop" : "adopt";
-			return outcome(action, t, judged);
+			if (published) return outcome("create", t, judged);
+			if (unproven) return outcome("adopt", t, judged, unproven);
+			if (moved) return outcome("update", t, judged);
+			return outcome(t.recorded === t.physicalId ? "noop" : "adopt", t, judged);
 		},
 		async delete(raw, transport) {
 			const t = target(raw);
@@ -629,6 +705,7 @@ export function createNpmResolvers(
 			const judged = judge(t, art, doc);
 			// Absent is terminal for a deprecate: there is no version to retire.
 			if (doc === undefined || judged.state === "absent") return;
+			const owned = claimVersion(t);
 			const versions = isJsonObject(doc.versions) ? doc.versions : {};
 			const entry = versions[t.version];
 			if (!isJsonObject(entry))
@@ -644,7 +721,12 @@ export function createNpmResolvers(
 					},
 				},
 			});
-			const sent = await mutate(s, "PUT", `/${t.name}`, body);
+			const sent = await mutate(s, {
+				method: "PUT",
+				authority: owned,
+				path: `/${t.name}`,
+				body,
+			});
 			const after = await packument(s, t, true);
 			const afterVersions =
 				after && isJsonObject(after.versions) ? after.versions : {};
@@ -654,7 +736,7 @@ export function createNpmResolvers(
 				afterEntry.deprecated !== t.deprecationMessage
 			)
 				reject(
-					`npm deprecation of ${t.physicalId} is not observable on the registry (${sent})`,
+					`npm deprecation of ${t.physicalId} is not observable on the registry (${sent.detail})`,
 					"check the credential's publish rights; otherwise delete again",
 				);
 		},
@@ -685,6 +767,15 @@ function authRefusal(what: string, response: TransportResponse): never {
 		`npm registry refused ${what} with HTTP ${response.status}`,
 		"re-issue the registry credential behind credentialRef",
 	);
+}
+
+function distTagVersion(
+	doc: JsonObject | undefined,
+	tag: string,
+): string | undefined {
+	const tags = doc?.["dist-tags"];
+	const version = isJsonObject(tags) ? tags[tag] : undefined;
+	return isJsonString(version) ? version : undefined;
 }
 
 function json(body: string): JsonObject {

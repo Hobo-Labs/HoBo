@@ -19,12 +19,16 @@ symptom index is [index.md](./index.md).
 | `component.bundle-signature-failed` / `bundle-digest-mismatch` | Tampered bytes or manifest, foreign signer, or a widened allowlist that was not re-signed. | Quarantine the bundle; rebuild and re-sign from source. |
 | `component.engine-unavailable` | No engine can run this wasm digest. | Register the guest program for the digest, or install the Wasmtime engine. |
 | `component.describe-mismatch` | `describe()` disagrees with the signed manifest. | Fix the guest or the manifest; re-sign. |
-| `component.egress-denied` | A call reached a host, port, path or address outside the allowlist, or a redirect. Denials are in the invocation record. | If legitimate, add the exact host to the manifest and re-sign; private/metadata addresses stay denied (agent mode + `local_addresses` for bridges). |
+| `component.egress-denied` | A call reached a host, port, path or address outside the allowlist, or a redirect; or `read` or `instances` sent something other than GET or HEAD; or a header tried to override the method. Denials are in the invocation record. | If the message names a method or header, fix the guest. If the host is legitimate, add the exact host to the manifest and re-sign; private/metadata addresses stay denied (agent mode + `local_addresses` for bridges). |
 | `component.secret-exfiltration` | Injected material appeared in a request, log, result, or an upstream echo. | Treat as a security incident: quarantine the bundle, rotate the credential, audit the upstream. |
 | `component.fuel-exhausted` / `memory-exceeded` / `timeout` | A limit tripped; the instance was torn down. | Reduce work per call (paginate, stream smaller bodies) or raise the manifest limit up to the CD_DEFAULTS cap and re-sign. |
 | `component.credential-unavailable` | The locator did not resolve where the reconciler runs. | In agent mode the credential must be agent-local; check the agent's credential store. |
+| `RESOLVER_OWNERSHIP_UNPROVEN` (core code, no `componentCode`) | The resource exists without proof that this deployment owns it, the component tried a change that a create does not allow, or `reconcile` returned another id than the proven one. | Use another name or path, or remove the resource yourself. If the message names a stopped request or two ids, fix the guest; in the second case also check the provider, because requests may have been sent. |
 | `component.guest-rejected` | The provider refused the desired state. | Fix the desired state named in the message. |
 | `component.output-unparseable` / `component.trap` | The component broke the WIT contract or threw. | Run the conformance kit locally; fix the guest. |
+
+A call times out once the clock passes its deadline instant. Manifest lists
+and reconcile output sort by UTF-16 code units through `compareCodeUnits`.
 
 Folder READMEs: `src/` (`src/README.md` beside the source README), `src/guest/` (`src/guest/README.md` beside the source README),
 `src/build/` (`src/build/README.md` beside the source README), `src/conformance/` (`src/conformance/README.md` beside the source README),

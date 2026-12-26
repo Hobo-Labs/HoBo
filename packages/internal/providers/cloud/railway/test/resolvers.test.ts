@@ -500,6 +500,17 @@ describe("Railway authenticated lifecycle", () => {
 		await resolver.delete(request(), removed.transport);
 		expect(mutations(removed.calls)).toHaveLength(0);
 	});
+	it("does not stop a deployment it found but never recorded", async () => {
+		const api = railway();
+		const { physicalId: _unrecorded, ...ref } = request().ref;
+		await expect(
+			createRailwayDeploymentClient(options).stop(
+				request("deployment-one", { ref }),
+				api.transport,
+			),
+		).rejects.toMatchObject({ code: "RESOLVER_OWNERSHIP_UNPROVEN" });
+		expect(mutations(api.calls)).toHaveLength(0);
+	});
 	it("does not stop an unobserved deployment", async () => {
 		const api = railway();
 		await expect(

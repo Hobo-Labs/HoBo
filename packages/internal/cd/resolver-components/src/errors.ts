@@ -40,7 +40,7 @@ const REMEDIATION: Readonly<Record<ResolverComponentErrorCode, string>> =
 		"component.describe-mismatch":
 			"Make describe() return exactly the resource classes declared in the signed manifest, then re-sign.",
 		"component.egress-denied":
-			"Add the host to the manifest egress allowlist (exact host, port, path prefix) and re-sign; private and metadata addresses stay denied outside agent-mode local allowlists.",
+			"Add the host to the manifest egress allowlist (exact host, port, path prefix) and re-sign; private and metadata addresses stay denied outside agent-mode local allowlists. If the message names a method or header instead, fix the guest.",
 		"component.secret-exfiltration":
 			"The component returned or forwarded injected credential material; quarantine the bundle and audit its source.",
 		"component.fuel-exhausted":
