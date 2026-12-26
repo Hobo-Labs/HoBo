@@ -5,7 +5,11 @@ import type { JsonObject } from "@hobo/core/json";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
-import { GCP_CLOUD_RUN_PRODUCT_ID, gcpResolverRegistry } from "../src/index.js";
+import {
+	GCP_CLOUD_RUN_JOB_PRODUCT_ID,
+	GCP_CLOUD_RUN_PRODUCT_ID,
+	gcpResolverRegistry,
+} from "../src/index.js";
 
 const scope = "projects/hosting-test/locations/us-central1";
 const operation = `${scope}/operations/op`;
@@ -60,7 +64,6 @@ function request(name = "app", physicalId?: string) {
 			minInstances: 1,
 			maxInstances: 2,
 			concurrency: 10,
-			ownershipRef: owner,
 			artifactDigest: artifact,
 		},
 		credentialRef: "secret://hosting/google",
@@ -102,6 +105,57 @@ function answeringRead(world: PactWorld, observed: JsonObject): HttpTransport {
 }
 
 describe("Cloud Run authoritative hosting lifecycle", () => {
+	it.each([
+		{ productId: GCP_CLOUD_RUN_PRODUCT_ID, budgeted: false },
+		{ productId: GCP_CLOUD_RUN_PRODUCT_ID, budgeted: true },
+		{ productId: GCP_CLOUD_RUN_JOB_PRODUCT_ID, budgeted: false },
+		{ productId: GCP_CLOUD_RUN_JOB_PRODUCT_ID, budgeted: true },
+	])(
+		"$productId rejects desired.ownershipRef before resolving credentials (budgeted: $budgeted)",
+		async ({ productId, budgeted }) => {
+			const settings = {
+				serviceAccount: "hosting@hosting-test.iam.gserviceaccount.com",
+				cpu: "1",
+				memory: "512Mi",
+				artifactDigest: artifact,
+				...(productId === GCP_CLOUD_RUN_PRODUCT_ID
+					? { minInstances: 1, maxInstances: 2, concurrency: 10 }
+					: {
+							tasks: 1,
+							parallelism: 1,
+							maxRetries: 0,
+							taskTimeoutSeconds: 60,
+						}),
+			};
+			const input = parseResolveRequest({
+				ref: { slot: "service", productId, logicalId: "app" },
+				desired: {
+					location: "us-central1",
+					image,
+					...(budgeted && settings),
+					ownershipRef: owner,
+				},
+				credentialRef: "secret://hosting/google",
+				owner,
+			});
+			const run = gcpResolverRegistry({
+				projectId: "hosting-test",
+				resolveCredential: async () => {
+					throw new Error("unexpected credential lookup");
+				},
+			}).get(productId);
+			if (!run) throw new Error("missing Cloud Run resolver");
+			const world = cloudRun();
+			for (const operation of ["read", "reconcile", "delete"] as const)
+				await expect(
+					run[operation]?.(input, world.transport),
+				).rejects.toMatchObject({
+					code: "RESOLVER_PRODUCT_UNSUPPORTED",
+					message: expect.stringContaining("desired.ownershipRef"),
+				});
+			expect(world.calls).toHaveLength(0);
+		},
+	);
 	it("reports the independently read native serving URI without inventing a URL", async () => {
 		expect(
 			(await resolver().read?.(request("app-native"), cloudRun().transport))

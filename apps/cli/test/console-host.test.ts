@@ -157,7 +157,10 @@ async function recordDeployment(
 			: CLOUD_EVENTS.DeploymentRequested;
 	await store.append(
 		`deployment:${project}`,
-		[{ type, data: { deploymentId: project, tenant, identity } }, ...later],
+		[
+			{ type, data: { deploymentId: project, tenant, identity, config: {} } },
+			...later,
+		],
 		{ expectedSeq: 0, tenant, actor: { kind: "user", id } },
 	);
 	store.close();
@@ -194,6 +197,7 @@ beforeAll(async () => {
 	await writeConfig(configPath);
 	const identity = { issuer: issuer.origin, tenant: "acme" };
 	await recordDeployment("shop", "user:ada", identity);
+	await recordDeployment("journal", "user:ada", identity);
 	await recordDeployment("blog", "user:cy", identity);
 	await recordDeployment("wiki", "user:ada", {
 		...identity,
@@ -838,9 +842,10 @@ capabilities:
 		for (const provider of ["netlify", "vercel", "hobo-application"])
 			await page.getByRole("link", { name: provider, exact: true }).waitFor();
 		const catalog = new URL(page.url()).pathname;
-		await page
-			.getByRole("link", { name: "@hobo/cloud-cloudflare", exact: true })
-			.click();
+		expect(
+			await page.getByRole("link", { name: "@hobo/cloud-cloudflare" }).count(),
+		).toBe(0);
+		await page.getByRole("link", { name: "cloudflare", exact: true }).click();
 		const decide = async (decision: string, reason: string) => {
 			await page.getByLabel("Decision").selectOption({ label: decision });
 			await page.getByLabel("Reason").fill(reason);
@@ -860,6 +865,52 @@ capabilities:
 			(await cy.post(`${catalog}/undecided`, { state: "blocked" })).status,
 		).toBe(404);
 	}, 90_000);
+
+	it("keeps a project whose resources it cannot destroy", async () => {
+		const PROJECTS = "/console/projects";
+		const ada = await signIn("ada");
+		const created = await ada.post(LIST, { name: "Projects" });
+		const path = created.headers.get("location") ?? "";
+		await ada.post(`${path}/workspaces`, { name: "Production" });
+		const workspace =
+			/href="[^"]+\/workspaces\/([^"]+)"/u.exec(
+				await (await ada.visit(path)).text(),
+			)?.[1] ?? "";
+		const organization = path.split("/").at(-1) ?? "";
+		const status = async (project: string) => {
+			const at = `${PROJECTS}/${organization}/${project}`;
+			await ada.post(PROJECTS, {
+				workspace: `${organization}/${workspace}`,
+				project,
+				name: project,
+			});
+			const review = await (await ada.visit(`${at}/delete`)).text();
+			const deleted = await ada.post(`${at}/delete`, {
+				confirm: project,
+				shown: /name="shown" value="([^"]+)"/u.exec(review)?.[1] ?? "",
+			});
+			let page = "";
+			await vi.waitFor(async () => {
+				page = await (await ada.visit(at)).text();
+				expect(page).not.toContain(">Deleting<");
+			});
+			return [
+				deleted.status,
+				/<h2 id="status">([^<]+)/u.exec(page)?.[1],
+				page.includes("does not list what the deployment runs"),
+			];
+		};
+		expect(await status("draft")).toEqual([303, "Deleted", false]);
+		expect(await status("journal")).toEqual([303, "Deletion failed", true]);
+		const cy = await signIn("cy");
+		const answers = [
+			await cy.visit(`${PROJECTS}/${organization}/journal`),
+			await cy.post(`${PROJECTS}/${organization}/journal/delete`, {
+				confirm: "journal",
+			}),
+		];
+		expect(answers.map(({ status: code }) => code)).toEqual([404, 404]);
+	}, 60_000);
 
 	it("refuses a person no directory entry places in a tenant", async () => {
 		const { answer, visit } = await signIn("mallory");

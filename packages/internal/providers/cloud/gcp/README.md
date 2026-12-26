@@ -246,8 +246,7 @@ here, and only for them.
 ### Budgeted Cloud Run execution
 
 Budgeted execution supplies a sha256 `desired.artifactDigest` and the request's
-`owner`. `desired.ownershipRef` is accepted and ignored; ownership comes only
-from `owner`.
+`owner`, which alone decides ownership.
 The resolver writes native `hobo.dev/owner` / `hobo.dev/artifact` annotations and
 publishes the observed native artifact annotation as `outputs.artifactMarker`.
 `outputs.artifactDigest` is the independently read container image's immutable OCI
