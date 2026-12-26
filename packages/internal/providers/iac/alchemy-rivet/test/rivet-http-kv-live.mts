@@ -9,7 +9,10 @@ import {
 } from "../src/rivet-http-kv.ts";
 import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.ts";
 import { readyStore, readyWeb } from "./support/ready-actor.js";
-import { startFixtureEngine } from "./support/rivet-test-engine.js";
+import {
+	finishLiveFixture,
+	startFixtureEngine,
+} from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
 
 const token = "local-test-token";
@@ -224,9 +227,6 @@ try {
 	)
 		throw new Error("host journal did not retain the operation correlation");
 	/* oxlint-enable anti-slop/no-runtime-typeof */
-	process.stdout.write(
-		"rivet-http-kv-live-ok source-auth=stub pool-host=stub ingress=unverified receipt-auth=unverified host-journal=unverified",
-	);
 } catch (error) {
 	process.stderr.write(`Rivet engine log:\n${engine.log}\n`);
 	throw error;
@@ -240,3 +240,6 @@ try {
 		await engine.stop();
 	}
 }
+await finishLiveFixture(
+	"rivet-http-kv-live-ok source-auth=stub pool-host=stub ingress=unverified receipt-auth=unverified host-journal=unverified",
+);

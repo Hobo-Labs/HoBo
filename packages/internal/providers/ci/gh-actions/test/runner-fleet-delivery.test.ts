@@ -28,6 +28,7 @@ import {
 	runnerFleetDeclaration,
 	runnerFleetDelivery,
 	runnerFleetRail,
+	runnerFleetReleases,
 	runnerFleetTopology,
 	runnerHostRealizationParameters,
 	runnerHostReferenceParameter,
@@ -352,6 +353,18 @@ describe("the delivery module for the runner fleet", () => {
 				artifactKind: "ARTIFACT_KIND_FUNCTION_BUNDLE",
 			})),
 		);
+		const box = parseRunnerHosts(
+			readFileSync(join(deployDir, "hosts.json"), "utf8"),
+		);
+		if (!box.ok) throw new Error(box.problems.join("; "));
+		expect(runnerFleetReleases(box.value)).toEqual(["workerRelease"]);
+		expect(
+			runnerFleetDelivery(box.value, {
+				repository: "Hobo-Labs/HoBo",
+				releaseIndexBase: "https://releases.hobo.test/hobo-ci/",
+				releases: runnerFleetReleases(box.value),
+			}).sources[0]?.subscriptions.map((entry) => entry.artifactName),
+		).toEqual(["hobo-ci-worker", RUNNER_RELEASE_ARTIFACTS.workerRelease]);
 		// The same records without releases stay as they were.
 		expect(delivery.sources[0]?.assembly).toBe("ASSEMBLY_RULE_INDEPENDENT");
 		expect(() =>

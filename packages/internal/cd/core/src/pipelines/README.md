@@ -10,7 +10,7 @@ package WP5.
 
 | Export | What it does |
 |---|---|
-| `createPipelineController` | Implements the frozen `PipelineController` port: `apply`, `get`, `list`, `available`, `autoPromotionHolds`, `promoteByOrigin`, and `tick`. |
+| `createPipelineController` | Implements the frozen `PipelineController` port: `apply`, `get`, `list`, `available`, `candidates` (also the builds still soaking or exempted), `autoPromotionHolds`, `promoteByOrigin`, and `tick`. |
 | `validatePipeline`, `normalizePipeline` | The parse boundary for `PipelineRecord`: every problem, each with a remediation. |
 | `buildAvailability`, `quorumThreshold` | Pure availability and quorum. |
 | `pipelineKey`, `fanoutWithDefaults` | The idempotency key `pipeline:<p>:<node>:<build>`, and the fan-out record with `CD_DEFAULTS` filled in. |
@@ -104,7 +104,8 @@ Availability is computed per builds, newest first.
 - **Quorum threshold.** It is
   `max(1, min_qualified, ceil(min_qualified_percent × decision))`. The
   default is 95%.
-- **Qualifications.** Only `build.Qualified` for this pipeline and that
+- **Qualifications.** A failed or aborted promotion withdraws the ones its
+  Camps earned before it ended. Only `build.Qualified` for this pipeline and that
   upstream node counts.
 - **Soak.** A positive soak requires one continuous interval after a successful
   promotion in a qualified Camp. A replacement or teardown ends the interval.

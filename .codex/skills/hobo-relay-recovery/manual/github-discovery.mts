@@ -627,3 +627,24 @@ test("restricted visibility retains verified history and alternatives without se
 	);
 	assert.equal(calls.filter((path) => path.startsWith("GET /apps/")).length, 1);
 });
+
+test("verified registration retains its own settings owner when installation visibility is incomplete", async () => {
+	for (const type of ["Organization", "User"] as const) {
+		const { result } = await observe({
+			...active,
+			"/apps/hobo-ci": {
+				...registration,
+				owner: { ...registration.owner, type },
+			},
+			[org]: undefined,
+		});
+		assert.equal(result.state, "unknown");
+		assert.equal(result.registration?.owner, "Maintainer");
+		assert.equal(result.registration?.kind, type);
+	}
+	const { result } = await observe({
+		...active,
+		"/apps/hobo-ci": { ...registration, external_url: "https://other.invalid" },
+	});
+	assert.equal(result.registration, undefined);
+});

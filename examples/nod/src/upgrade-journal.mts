@@ -1,8 +1,7 @@
-import { join } from "node:path";
-
 import { parseUpgradeEvent } from "./_generated/cue/nod_upgrade/parse.js";
 import type { UpgradeEvent } from "./_generated/cue/nod_upgrade/types.js";
 import { type Journal, openJournal, readJournal } from "./event-journal.mts";
+import { upgradeLayout } from "./layouts.mts";
 
 type Of<Type extends UpgradeEvent["type"]> = Extract<
 	UpgradeEvent,
@@ -74,15 +73,6 @@ function applied(report: UpgradeReport, event: UpgradeEvent): UpgradeReport {
 			return amended(report, data.project, { recovered: data });
 	}
 }
-
-export const upgradeLayout = (home: string) => {
-	const root = join(home, "upgrades", "nod");
-	return {
-		root,
-		journal: join(root, "journal"),
-		assets: join(root, "assets"),
-	};
-};
 
 const kind = {
 	stream: "nod-upgrades",
