@@ -78,7 +78,7 @@ const ci: AcceptsOption = (words, option) =>
 	relayAccepts(option) ||
 	(isLifecycleAction(words[0] ?? "") && lifecycleAccepts(option)) ||
 	Object.hasOwn(ciSpec(words), longName(option)) ||
-	(!findCiCommand(words[0] ?? "") && ["-y", "-f"].includes(option));
+	(!findCiCommand(words[0] ?? "") && option === "-y");
 
 const cd: AcceptsOption = (words, option) => {
 	const [first] = words;

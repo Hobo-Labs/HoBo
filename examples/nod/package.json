@@ -16,7 +16,8 @@
 		"backup": "node --import ../../scripts/lib/ts-loader.mts src/backup.mts",
 		"move:assess": "node --import ../../scripts/lib/ts-loader.mts src/move-assessment.mts",
 		"move:report": "node --import ../../scripts/lib/ts-loader.mts src/move-evidence.mts",
-		"move:rehearse": "node --import ../../scripts/lib/ts-loader.mts src/move-rehearsal.mts"
+		"move:rehearse": "node --import ../../scripts/lib/ts-loader.mts src/move-rehearsal.mts",
+		"upgrade": "node --import ../../scripts/lib/ts-loader.mts src/upgrade.mts"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0",

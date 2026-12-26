@@ -474,6 +474,8 @@ The exemption applies only when all of these are true:
   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `VERCEL_TOKEN`.
 - The HoBo home has no Yard deployment recorded under the project's name.
 - No OIDC issuer is configured. A configured issuer still needs `hobo login`.
+- No account is signed in to the project. A saved project session keeps the
+  sign-in.
 
 If any of these is unclear, such as an unreadable profile, the sign-in stays.
 Every other command keeps it, including `hobo ci`, `hobo cd` and `hobo claim`.
@@ -985,8 +987,9 @@ remove a changed network or volume when one is the cause. HoBo removes a
 volume itself only when it ends a trial that created it. If the difference is only an extra network connection,
 disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
-`hobo down` from another account returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`
-and changes nothing.
+For any other account, `hobo down` changes nothing and answers as if nothing
+were deployed. If file permissions stop that account from reading the
+deployment, it returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`.
 
 #### Trying a container Bindle for a limited time
 
@@ -1102,7 +1105,6 @@ that answers from the `@hobo/identity-auth-md` pact, including scope refusals,
 rotation and revocation.
 It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
-For an auth.md secret store, `hobo claim open secret-store` starts a fresh claim attempt through `@hobo/identity-secret-store-claim`'s `openOwnedClaimAction` and returns the verification URI, the user code and the code's own expiry as `data.action`; `test/claim-ceremony-verbs.test.ts` checks that the code comes from the provider at open time and that a code that has already expired is refused, never shown.
 
 Pending one-time actions are sealed under `<HoBo home>/claims/actions`, one file
 each. An id made only of letters, digits, `.`, `_` and `-` (at most 128
@@ -2010,6 +2012,26 @@ and `claim status` answer as if there is no deployment. This also applies to
 you while you are signed out. A deployment started while signed out can be
 inspected and stopped by every account in the project. Run `hobo claim` for your
 own account to take it over.
+
+Approved local containers are different. When you start them signed out, the
+project records your Linux account, by its user ID, as the holder. Only that
+Linux account can run `hobo up` and `hobo down` while signed out. The Linux
+account is never used for a broker, a cloud target, `hobo ci` or `hobo cd`.
+
+To move such a deployment to a hosted account:
+
+1. Set `HOBO_OIDC_ISSUER` and run `hobo login` in the project. `hobo up` and
+   `hobo down` are now refused until you finish the next step.
+2. As the same Linux account, run `hobo claim <account>` with the name of the
+   account you signed in as. While the deployment runs, your approval file must
+   still be valid.
+
+`hobo login` saves the issuer and tenant with the account, and HoBo compares
+all three. The same account name from another issuer or tenant is a different
+account, so it cannot start, inspect, stop or claim the deployment. A saved
+session that is damaged or does not name its issuer is refused with
+`HOBO_PROJECT_SESSION_INVALID`. Delete `.hobo/session.json` in the project,
+then run `hobo login` again with `HOBO_OIDC_ISSUER` set.
 
 To hand a deployment over, run `hobo claim <account>`. Nothing changes until
 that account signs in to the project and runs `hobo claim` for itself.

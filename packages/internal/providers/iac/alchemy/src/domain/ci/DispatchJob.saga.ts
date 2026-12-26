@@ -28,6 +28,7 @@ import {
 	RunnerBackend,
 	RunnerCapacityExhausted,
 	RunnerProvisionFailed,
+	RunnerReleaseFailed,
 } from "./RunnerBackend.external.js";
 import {
 	BudgetCeilingExceeded,
@@ -52,6 +53,8 @@ const ReserveSuccess = Schema.Struct({
 const ProvisionSuccess = Schema.Struct({
 	externalRunnerId: ExternalRunnerId,
 });
+
+const RunnerReleased = Schema.Struct({ released: Schema.Boolean });
 
 const ReserveRejection = Schema.Union([
 	NoEligibleRunnerPool,
@@ -172,7 +175,17 @@ export const DispatchJobLive = DispatchJob.toLayer(
 						runnerLabel,
 						slotId,
 					}),
-				}).pipe(Effect.result);
+				}).pipe(
+					DispatchJob.withCompensation(() =>
+						Activity.make({
+							name: `release-runner-compensation-${attempt}`,
+							success: RunnerReleased,
+							error: RunnerReleaseFailed,
+							execute: backend.releaseRunner({ stationId, slotId }),
+						}).pipe(Effect.orDie, Effect.asVoid),
+					),
+					Effect.result,
+				);
 
 				if (provisioned._tag === "Failure") {
 					yield* Activity.make({

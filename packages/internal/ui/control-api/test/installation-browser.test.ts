@@ -112,6 +112,35 @@ describe.each([390, 1440])("at %i px", (width) => {
 	}, 60_000);
 });
 
+it("deletes what a failed install left behind", async () => {
+	const world = await openInstallationWorld({ actions: ["cleanup"] });
+	try {
+		const page = await open(390);
+		await page.goto(world.url);
+		await button(page, "Install Assistant").click();
+		await health(page, "Installing");
+		expect(await page.locator("#cleanup").isVisible()).toBe(false);
+		world.install.state = "failed";
+		await health(page, "Install failed");
+		await button(page, "Plan deletion").click();
+		await page.keyboard.press("Enter");
+		await page.getByText("Result · proposed", { exact: true }).waitFor();
+		expect(await page.locator("#removal").textContent()).toContain(
+			"volume app_data",
+		);
+		await accessible(page, 390);
+		await button(page, "Approve").click();
+		await page.getByText("Result · approved", { exact: true }).waitFor();
+		await page.locator("#execute").click();
+		await page.getByText("Result · recovered", { exact: true }).waitFor();
+		expect(world.executed).toEqual(["cleanup"]);
+		await button(page, "Refresh status").click();
+		await button(page, "Try again to install Assistant").waitFor();
+	} finally {
+		await world.close();
+	}
+}, 30_000);
+
 it("sends one install for a double-click", async () => {
 	const world = await openInstallationWorld();
 	try {

@@ -83,9 +83,11 @@ import {
 } from "./local-start-phase.js";
 import type { LocalTrial } from "./local-trial.js";
 import {
+	claimStartedHereRemediation,
 	holdLocalDeployment,
 	LocalDeploymentOwnerError,
 	localDeploymentHidden,
+	localStarter,
 	openLocalDeploymentEvents,
 	visibleDeployment,
 } from "./project-ownership.js";
@@ -438,7 +440,11 @@ export async function startLocalDeployment(
 	await mkdir(dir, { recursive: true });
 	const releaseLock = acquireLocalDeploymentLock(dir);
 	try {
-		await holdLocalDeployment(projectDir, Boolean(launch.ttlSeconds));
+		await holdLocalDeployment(
+			projectDir,
+			Boolean(launch.ttlSeconds),
+			localContainerDigest !== undefined,
+		);
 		const contentFingerprint = await fingerprintLocalDeployment(
 			projectDir,
 			hoboHome,
@@ -927,6 +933,19 @@ export function createLocalDeploymentDownCommand(
 				);
 			const deploymentId = deploymentIdFor(projectDir);
 			const { hidden, events } = await visibleDeployment(store, projectDir);
+			if (
+				localHidden &&
+				events.length === 0 &&
+				(await localStarter(projectDir)) === "this-account"
+			)
+				return {
+					ok: false,
+					status: "denied",
+					code: "HOBO_DOWN_DENIED",
+					message: "hobo down: this deployment was started while signed out",
+					remediation: claimStartedHereRemediation,
+					data: { command: "down" },
+				};
 			const recorded = hasHostingCustody(events);
 			if (recorded) {
 				if (yardDown && !receipt) {

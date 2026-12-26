@@ -59,6 +59,7 @@ function runChecks(cwd: string, ...flags: string[]) {
 	return spawnSync(process.execPath, [runner, ...flags], {
 		cwd,
 		encoding: "utf8",
+		env: { ...process.env, HOBO_CHECK_BASE: undefined },
 	});
 }
 

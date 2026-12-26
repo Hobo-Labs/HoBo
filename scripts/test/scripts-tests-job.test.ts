@@ -15,10 +15,10 @@ import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
 
-describe("manual scripts verification", () => {
+describe("scheduled and manual scripts verification", () => {
 	const lanes = loadLanes("scripts/ci/lanes");
 
-	it("plans harness suites only in the manually dispatched workflow", () => {
+	it("plans the whole harness suites only in the verification workflow", () => {
 		for (const event of ["workflow_dispatch", "pull_request", "merge_group"]) {
 			const { planned } = plan({
 				event,
@@ -32,6 +32,10 @@ describe("manual scripts verification", () => {
 			});
 			for (const suite of ["scripts-tests", "ci-guard", "ci-runner-image"])
 				assert.equal(planned.includes(suite), event === "workflow_dispatch");
+			assert.equal(
+				planned.includes("reached-scripts-tests"),
+				event === "pull_request",
+			);
 			assert.equal(planned.includes("ci-deps-image"), event !== "merge_group");
 		}
 		const workflow = readFileSync(".github/workflows/verification.yml", "utf8");
@@ -40,13 +44,36 @@ describe("manual scripts verification", () => {
 		assert.match(workflow, atIndent(2, "workflow_dispatch:"));
 		assert.doesNotMatch(
 			workflow,
-			atIndent(2, "(?:pull_request|merge_group|push|schedule):"),
+			atIndent(2, "(?:pull_request|merge_group|push):"),
 		);
 		const workflowOption = (suite: string) => atIndent(10, `- ${suite}$`);
 		assert.match(workflow, workflowOption("scripts-tests"));
 		assert.match(workflow, workflowOption("ci-guard"));
 		assert.match(workflow, workflowOption("ci-runner-image"));
 		assert.match(workflow, workflowOption("ci-deps-image"));
+	});
+
+	it("gives every verification schedule its own suite", () => {
+		const workflow = readFileSync(".github/workflows/verification.yml", "utf8");
+		const crons = [...workflow.matchAll(/^ {4}- cron: "(.+)"$/gmu)].flatMap(
+			([, cron]) => cron ?? [],
+		);
+		const [, expression = ""] =
+			/^run-name: Verify \$\{\{ (.+) \}\}$/mu.exec(workflow) ?? [];
+		const suiteOf = (cron: string) =>
+			expression.split(" || ").flatMap((term) => {
+				const [test = "", value] = term.split(" && ");
+				if (value === undefined) return /^'(.+)'$/u.exec(test)?.[1] ?? [];
+				return test === `github.event.schedule == '${cron}'`
+					? value.replaceAll("'", "")
+					: [];
+			})[0];
+		assert.deepEqual(crons.map(suiteOf).sort(), [
+			"ci-guard",
+			"deep-tests",
+			"scripts-tests",
+		]);
+		assert.equal(workflow.split(expression).length - 1, 4);
 	});
 
 	it("builds imported packages before it runs the script and root harness tests", () => {

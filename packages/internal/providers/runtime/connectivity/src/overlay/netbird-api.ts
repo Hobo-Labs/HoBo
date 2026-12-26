@@ -246,15 +246,23 @@ function normalizePeer(raw: JsonValue): NetbirdPeer | null {
 	};
 }
 
+function unreadableDnsList(): Error {
+	return new Error("netbird list dns returned an unreadable group list");
+}
+
 function normalizeDnsList(raw: JsonValue): NetbirdDnsNameserverGroup[] {
-	const list = Array.isArray(raw)
-		? raw
-		: isJsonObject(raw) && Array.isArray(raw.groups)
-			? raw.groups
-			: [];
-	return list
-		.map((g) => normalizeDnsGroup(g))
-		.filter((g): g is NetbirdDnsNameserverGroup => g !== null);
+	const list = isJsonObject(raw) ? raw.groups : raw;
+	if (!Array.isArray(list)) throw unreadableDnsList();
+	return list.map((entry) => {
+		const group = normalizeDnsGroup(entry);
+		if (
+			!isJsonObject(entry) ||
+			!isJsonString(entry.name ?? entry.Name) ||
+			!group?.id
+		)
+			throw unreadableDnsList();
+		return group;
+	});
 }
 
 function normalizeDnsGroup(raw: JsonValue): NetbirdDnsNameserverGroup | null {
@@ -268,6 +276,9 @@ function normalizeDnsGroup(raw: JsonValue): NetbirdDnsNameserverGroup | null {
 	return {
 		...(isJsonString(o.id) ? { id: o.id } : undefined),
 		name: String(o.name ?? o.Name ?? "hobo"),
+		...(isJsonString(o.description)
+			? { description: o.description }
+			: undefined),
 		nameservers: nameserversRaw.map((ns) => {
 			// SAFETY: assertion required at this I/O or test boundary.
 			const n = ns as JsonObject;

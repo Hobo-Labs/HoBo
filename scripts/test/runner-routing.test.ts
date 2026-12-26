@@ -208,7 +208,7 @@ describe("committed runnerRouting across the box, relay and runner workflow", ()
 		assert.equal(committed.verdict.stallMs, 10 * 60_000);
 	});
 
-	it("box: the slot split, admission and the daemon's own defaults", () => {
+	it("box: two merge-group leases, and otherwise the daemon's own slot split and admission", () => {
 		assert.ok(committed);
 		const slots = resolveWorkerSlotConfig({});
 		assert.deepEqual(

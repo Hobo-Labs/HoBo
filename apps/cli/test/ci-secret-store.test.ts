@@ -91,10 +91,6 @@ const withGithub: typeof fetch = async (request, init) => {
 	return Response.json({ message: "Not Found" }, { status: 404 });
 };
 
-function never(): Promise<string> {
-	throw new Error("this test does not prompt");
-}
-
 describe("hobo ci secret-store plan", () => {
 	it("routes to Infisical Cloud with OIDC Auth by default, with no token, and names the dashboard steps", async () => {
 		const cwd = await tempDir("hobo-secret-store-");
@@ -103,8 +99,6 @@ describe("hobo ci secret-store plan", () => {
 			cwd,
 			values: {},
 			env: {},
-			interactive: false,
-			prompt: never,
 			now: () => NOW,
 		});
 		expect(result.ok).toBe(true);
@@ -133,8 +127,6 @@ describe("hobo ci secret-store plan", () => {
 			cwd,
 			values: { "fleet-host": stub.url },
 			env: {},
-			interactive: true,
-			prompt: never,
 			now: () => NOW,
 		});
 		expect(result.ok).toBe(true);
@@ -178,8 +170,6 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 			},
 			env: {},
 			runtime,
-			interactive: false,
-			prompt: never,
 			now: () => NOW,
 			allowLoopback: true,
 			fetch: withGithub,
@@ -313,8 +303,6 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 				},
 				env: {},
 				runtime,
-				interactive: false,
-				prompt: never,
 				now: () => NOW,
 				allowLoopback: true,
 				fetch: withGithub,
@@ -379,8 +367,6 @@ describe("hobo ci secret-store provision", () => {
 			cwd: await tempDir("hobo-secret-store-"),
 			values: { home: await tempDir("hobo-secret-store-home-"), ...values },
 			env: {},
-			interactive: true,
-			prompt: never,
 			now: () => NOW,
 			...options,
 		});
