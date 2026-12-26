@@ -37,6 +37,7 @@ import {
 	redactGcpText,
 } from "../src/index.js";
 import {
+	GCP_PACT_OWNER,
 	GCP_RESOLVERS_PACT,
 	lifecycle,
 	trackGcpWorlds,
@@ -168,6 +169,7 @@ function request(input: {
 		},
 		desired: input.desired ?? {},
 		credentialRef: CREDENTIAL_REF,
+		owner: GCP_PACT_OWNER,
 	});
 }
 
@@ -209,7 +211,6 @@ function bucket(
 		{
 			absent: {
 				[BUCKET_GET]: "bucket hobo-assets is absent",
-				[`DELETE ${BUCKET_PATH}`]: "delete absent bucket hobo-assets",
 			},
 			versioned: {
 				[BUCKET_GET]: "bucket hobo-assets is versioned with uniform access",
@@ -233,7 +234,6 @@ const TOPIC = lifecycle(
 	{
 		absent: {
 			[`GET ${TOPIC_PATH}`]: "topic orders is absent",
-			[`DELETE ${TOPIC_PATH}`]: "delete absent topic orders",
 		},
 		present: { [`GET ${TOPIC_PATH}`]: "topic orders has a retention" },
 	},
@@ -272,7 +272,6 @@ const SECRET = lifecycle(
 	{
 		absent: {
 			[`GET ${SECRET_PATH}`]: "secret session-signing is absent",
-			[`DELETE ${SECRET_PATH}`]: "delete absent secret session-signing",
 		},
 		present: { [`GET ${SECRET_PATH}`]: "secret session-signing exists" },
 	},
@@ -285,12 +284,11 @@ const SECRET = lifecycle(
 const QUEUE_COLLECTION = "/v2/projects/hobo-demo/locations/us-central1/queues";
 const QUEUE_PATH = `${QUEUE_COLLECTION}/mailers`;
 
-const QUEUE = lifecycle(
+const QUEUE_LIFECYCLE = lifecycle(
 	"absent",
 	{
 		absent: {
 			[`GET ${QUEUE_PATH}`]: "queue mailers is absent",
-			[`DELETE ${QUEUE_PATH}`]: "delete absent queue mailers",
 		},
 		present: { [`GET ${QUEUE_PATH}`]: "queue mailers is running" },
 	},
@@ -368,15 +366,21 @@ const SQL = {
 	present: lifecycle(
 		"ready",
 		{
-			ready: { [SQL_DELETE]: "delete instance orders-db, done at once" },
-			absent: { [SQL_DELETE]: "delete absent instance orders-db" },
+			ready: {
+				[SQL_GET]: SQL_RUNNABLE,
+				[SQL_DELETE]: "delete instance orders-db, done at once",
+			},
+			absent: { [SQL_GET]: SQL_ABSENT },
 		},
 		{ [SQL_DELETE]: "absent" },
 	),
 	deleteStillRunning: lifecycle(
 		"ready",
 		{
-			ready: { [SQL_DELETE]: "delete instance orders-db, still running" },
+			ready: {
+				[SQL_GET]: SQL_RUNNABLE,
+				[SQL_DELETE]: "delete instance orders-db, still running",
+			},
 			pending: { [SQL_POLL]: "operation op-sql-1 is running" },
 		},
 		{ [SQL_DELETE]: "pending" },
@@ -430,8 +434,11 @@ const REDIS = {
 	present: lifecycle(
 		"ready",
 		{
-			ready: { [REDIS_DELETE]: "delete instance session-cache, done at once" },
-			absent: { [REDIS_DELETE]: "delete absent instance session-cache" },
+			ready: {
+				[REDIS_GET]: REDIS_READY,
+				[REDIS_DELETE]: "delete instance session-cache, done at once",
+			},
+			absent: { [REDIS_GET]: REDIS_ABSENT },
 		},
 		{ [REDIS_DELETE]: "absent" },
 	),
@@ -439,6 +446,7 @@ const REDIS = {
 		"ready",
 		{
 			ready: {
+				[REDIS_GET]: REDIS_READY,
 				[REDIS_DELETE]: "delete instance session-cache, still running",
 			},
 			pending: { [REDIS_POLL]: "operation op-redis-1 is running" },
@@ -538,7 +546,7 @@ const SECRET_REQUEST = request({
 	desired: { replication: "automatic" },
 });
 
-const QUEUE_REQUEST = request({
+const QUEUE = {
 	slot: "queue",
 	productId: GCP_CLOUD_TASKS_PRODUCT_ID,
 	logicalId: "mailers",
@@ -547,6 +555,11 @@ const QUEUE_REQUEST = request({
 		maxConcurrentDispatches: 10,
 		maxAttempts: 5,
 	},
+};
+const QUEUE_REQUEST = request(QUEUE);
+const RECORDED_QUEUE_REQUEST = request({
+	...QUEUE,
+	physicalId: "projects/hobo-demo/locations/us-central1/queues/mailers",
 });
 
 const SQL_REQUEST = request({
@@ -742,7 +755,7 @@ describe("cloud storage bucket resolver", () => {
 		await expect(
 			resolver.delete(BUCKET_REQUEST, fake.transport),
 		).resolves.toBeUndefined();
-		expect(fake.countOf("DELETE", BUCKET_PATH)).toBe(2);
+		expect(fake.countOf("DELETE", BUCKET_PATH)).toBe(1);
 	});
 
 	it("reads an absent bucket as undefined", async () => {
@@ -779,19 +792,21 @@ describe("pubsub topic resolver", () => {
 		expect(fake.countOf("PUT", TOPIC_PATH)).toBe(1);
 	});
 
-	it("adopts on 409 ALREADY_EXISTS only after a re-read", async () => {
+	it("refuses a topic another writer created between the read and the create", async () => {
 		const fake = topicCreatedByAnotherWriter();
-		const outcome = checked(
-			await resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).reconcile(
-				TOPIC_REQUEST,
-				fake.transport,
+		expect(
+			await codeOf(() =>
+				resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).reconcile(
+					TOPIC_REQUEST,
+					fake.transport,
+				),
 			),
-		);
-		expect(outcome.action).toBe("adopt");
-		expect(outcome.diagnostics.join(" ")).toMatch(/ALREADY_EXISTS/u);
-		// GET (miss) → PUT (409) → GET (found): the 409 is never swallowed alone.
-		expect(fake.countOf("GET", TOPIC_PATH)).toBe(2);
-		expect(fake.countOf("PUT", TOPIC_PATH)).toBe(1);
+		).toBe("RESOLVER_OWNERSHIP_UNPROVEN");
+		expect(fake.calls.map((call) => call.method)).toEqual([
+			"GET",
+			"PUT",
+			"GET",
+		]);
 	});
 
 	it("reports declared-but-unapplied options rather than pretending", async () => {
@@ -887,7 +902,7 @@ describe("secret manager resolver", () => {
 
 describe("cloud tasks queue resolver", () => {
 	it("creates, then converges with one create call", async () => {
-		const fake = replayed(QUEUE);
+		const fake = replayed(QUEUE_LIFECYCLE);
 		const resolver = resolverFor(GCP_CLOUD_TASKS_PRODUCT_ID);
 
 		const first = checked(
@@ -899,15 +914,15 @@ describe("cloud tasks queue resolver", () => {
 		);
 
 		const second = checked(
-			await resolver.reconcile(QUEUE_REQUEST, fake.transport),
+			await resolver.reconcile(RECORDED_QUEUE_REQUEST, fake.transport),
 		);
-		expect(second.action).toBe("adopt");
+		expect(second.action).toBe("noop");
 		expect(second.physicalId).toBe(first.physicalId);
 		expect(fake.countOf("POST", QUEUE_COLLECTION)).toBe(1);
 	});
 
 	it("refuses to pick a location", async () => {
-		const fake = replayed(QUEUE);
+		const fake = replayed(QUEUE_LIFECYCLE);
 		const message = await messageOf(() =>
 			resolverFor(GCP_CLOUD_TASKS_PRODUCT_ID).reconcile(
 				request({
@@ -923,14 +938,14 @@ describe("cloud tasks queue resolver", () => {
 	});
 
 	it("deletes, and treats an absent queue as already deleted", async () => {
-		const fake = replayed(QUEUE);
+		const fake = replayed(QUEUE_LIFECYCLE);
 		const resolver = resolverFor(GCP_CLOUD_TASKS_PRODUCT_ID);
 		await resolver.reconcile(QUEUE_REQUEST, fake.transport);
 		await expect(
-			resolver.delete(QUEUE_REQUEST, fake.transport),
+			resolver.delete(RECORDED_QUEUE_REQUEST, fake.transport),
 		).resolves.toBeUndefined();
 		await expect(
-			resolver.delete(QUEUE_REQUEST, fake.transport),
+			resolver.delete(RECORDED_QUEUE_REQUEST, fake.transport),
 		).resolves.toBeUndefined();
 	});
 });
@@ -1266,6 +1281,7 @@ describe("memorystore redis resolver", () => {
 			throw new Error("expected a create call");
 		}
 		expect(bodyOf(create)).toEqual({
+			labels: { "hobo-owner": "a1".repeat(20) },
 			memorySizeGb: 1,
 			tier: "BASIC",
 			redisVersion: "REDIS_7_0",
