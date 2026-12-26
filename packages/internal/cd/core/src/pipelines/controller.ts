@@ -62,8 +62,10 @@ import { CatchUpProjection } from "../windows/projection.js";
 import { refuse } from "../windows/reasons.js";
 import { autoPromotionBuildId } from "./auto-promotion.js";
 import {
+	type AvailabilityInput,
 	type BuildFacts,
 	buildAvailability,
+	candidateStanding,
 	type NodeAvailability,
 	type PlacedView,
 } from "./availability.js";
@@ -600,13 +602,13 @@ export function createPipelineController(
 		return out;
 	}
 
-	function candidates(
+	function availabilityInputs(
 		pipeline: PipelineRecord,
 		node: PipelineNodeRecord,
 		facts: readonly BuildFacts[],
 		placed: ReadonlyMap<string, PlacedView>,
 		nowMs: number,
-	): Candidate[] {
+	): AvailabilityInput[] {
 		const collected = collectUnique(
 			pipeline.nodes,
 			(n) => n.name,
@@ -614,19 +616,23 @@ export function createPipelineController(
 		);
 		if (collected.kind === "conflict") throw collected.error;
 		const nodes = collected.entries;
-		const out: Candidate[] = [];
-		for (const fact of facts) {
-			const availability = buildAvailability({
-				pipeline,
-				nodes,
-				node,
-				nowMs,
-				facts: fact,
-				placed,
-			});
-			if (availability) out.push({ build: fact.build, availability });
-		}
-		return out;
+		return facts.map((fact) => ({
+			pipeline,
+			nodes,
+			node,
+			nowMs,
+			facts: fact,
+			placed,
+		}));
+	}
+
+	function candidates(
+		...input: Parameters<typeof availabilityInputs>
+	): Candidate[] {
+		return availabilityInputs(...input).flatMap((entry) => {
+			const availability = buildAvailability(entry);
+			return availability ? [{ build: entry.facts.build, availability }] : [];
+		});
 	}
 
 	function availabilityRecord(
@@ -1360,6 +1366,24 @@ export function createPipelineController(
 			return candidates(pipeline, node, facts, placed, deps.now()).map(
 				(candidate) => availabilityRecord(pipeline.name, node.name, candidate),
 			);
+		},
+
+		async candidates(input) {
+			await projection.catchUp();
+			const pipeline = pipelines.get(input.pipeline);
+			const node = pipeline?.nodes.find((n) => n.name === input.node);
+			if (!pipeline || !node) return [];
+			return availabilityInputs(
+				pipeline,
+				node,
+				await buildFacts(pipeline),
+				await placedViews(pipeline),
+				deps.now(),
+			).flatMap((entry) => {
+				const standing = candidateStanding(entry);
+				const { buildId, alias } = entry.facts.build;
+				return standing ? [{ buildId, alias, ...standing }] : [];
+			});
 		},
 
 		manualSelection,

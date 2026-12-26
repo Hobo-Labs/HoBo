@@ -3,11 +3,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
+import type { DeliveryAction } from "@hobo/cd-core/service";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	type AuthContext,
 	capabilityForTool,
 	cdAgentCapability,
+	cdDeliveryCapability,
 	cdPipelineGraphCapability,
 } from "@hobo/mcp";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +24,7 @@ import { FLEET_GRAPH, fleetGraphCd } from "./support/cd-fakes.js";
 import { previewKey, proposalPlan } from "./support/cd-parity.js";
 
 const failedRevision = `sha256:${"d".repeat(64)}` as const;
+const proposalId = "proposal_0123456789abcdef01234567";
 const inspect = [
 	"inspect-source",
 	"--app",
@@ -104,6 +107,8 @@ async function fixture(
 			cdAgentCapability("checkout", "prod", "inspect-source"),
 			cdAgentCapability("checkout", "prod", "propose"),
 			cdPipelineGraphCapability("web"),
+			cdDeliveryCapability("checkout", "abort"),
+			cdDeliveryCapability("checkout", "rollback"),
 		].map(({ port, resource, verb }) => ({ port, resource, verbs: [verb] })),
 	};
 	const time = Date.now();
@@ -234,7 +239,15 @@ async function fixture(
 		"--reviewed",
 		"--json",
 	];
-	const { pipelines, fanout, placement, desired } = fleetGraphCd();
+	const {
+		pipelines,
+		fanout,
+		placement,
+		desired,
+		promotions,
+		verification,
+		deliveryActions,
+	} = fleetGraphCd();
 	const graphSource = {
 		pipelines: {
 			...pipelines,
@@ -249,7 +262,14 @@ async function fixture(
 		fanout,
 		placement,
 		desired,
+		promotions,
+		verification,
+		deliveryActions,
 	};
+	const dispatched: DeliveryAction[] = [];
+	const deliveryAudit: Array<
+		Parameters<NonNullable<CdMcpDelegation["delivery"]>["audit"]>[0]
+	> = [];
 	const delegatedCd: CdMcpDelegation = {
 		actions: origin.actions,
 		async resolve(ctx) {
@@ -294,6 +314,36 @@ async function fixture(
 		},
 		audit(decision) {
 			audit.push(decision);
+		},
+		delivery: {
+			actions: {
+				async dispatch(action, ctx, scope) {
+					expect(ctx).toMatchObject({ tenant, principal });
+					if (!(await scope?.admits("checkout", action.verb)))
+						return { ok: false, reasons: [] };
+					dispatched.push(action);
+					return {
+						ok: true,
+						value: { status: "proposed", verb: action.verb, id: proposalId },
+					};
+				},
+			},
+			audit(event) {
+				deliveryAudit.push(event);
+			},
+			async resolve(context, grantedApp) {
+				return controls.valid
+					? {
+							tenant,
+							principal,
+							subject,
+							app: controls.app === "checkout" ? grantedApp : controls.app,
+							verb: context.request.verb,
+							sessionId: controls.sessionId,
+							expiresAt: controls.expiresAt,
+						}
+					: undefined;
+			},
 		},
 		pipelineGraph: {
 			cd: graphSource,
@@ -403,6 +453,8 @@ async function fixture(
 		propose,
 		audit,
 		graphAudit,
+		dispatched,
+		deliveryAudit,
 		counts,
 		auth,
 		controls,
@@ -586,6 +638,57 @@ describe("CD delegation over stdio", () => {
 			{ ...reader, reason: "INSPECTED" },
 			{ ...reader, reason: "DENIED" },
 		]);
+	});
+	it("proposes a granted delivery action and refuses missing, crossed and expired grants", async () => {
+		const f = await fixture("alpha", `sha256:${"e".repeat(64)}`);
+		const abort = ["abort", "promo_1", "--reason", "bad release"];
+		const act = async (args = abort, caller = f.auth) =>
+			(await f.batch([graphCall(1, args)], caller))[0]?.result;
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const proposed = await act();
+			expect(proposed?.isError).toBe(false);
+			expect(proposed?.content[0]?.text).toContain(proposalId);
+		}
+		const rollback = ["rollback", "--camp", "prod", "--reason", "slow"];
+		await act(rollback);
+		await act(rollback);
+		const action = { verb: "abort", id: "promo_1", reason: "bad release" };
+		expect(f.dispatched.slice(0, 2)).toEqual([action, action]);
+		expect(f.dispatched[2]).toMatchObject({ verb: "rollback", campId: "prod" });
+		expect(f.dispatched[2]).toEqual(f.dispatched[3]);
+
+		const refused = async (...input: Parameters<typeof act>) =>
+			expect((await act(...input))?.isError).toBe(true);
+		await refused(["approve", proposalId]);
+		await refused(abort, { ...f.auth, tenant: "other" });
+		await refused(abort, { ...f.auth, subject: "other" });
+		await refused(abort, {
+			...f.auth,
+			principal: { kind: "agent", id: f.principal.id },
+		});
+		await refused(abort, {
+			...f.auth,
+			scope: f.auth.scope.filter((entry) => !entry.verbs.includes("abort")),
+		});
+		f.controls.app = "other";
+		await refused();
+		f.controls.app = "checkout";
+		f.controls.expiresAt = 1;
+		await refused();
+		f.controls.valid = false;
+		await refused();
+		expect(f.dispatched).toHaveLength(4);
+		expect(f.deliveryAudit).toHaveLength(4);
+		expect(f.deliveryAudit[0]).toEqual({
+			tenant: "alpha",
+			subject: f.subject,
+			principal: f.principal,
+			app: "checkout",
+			verb: "abort",
+			sessionId: f.controls.sessionId,
+			reason: "PROPOSED",
+		});
+		expect(f.counts).toMatchObject({ lookup: 0, owner: 0 });
 	});
 	it("isolates 100 interleaved calls with 50 cancellations and two reconnections", async () => {
 		const a = await fixture("north", `sha256:${"e".repeat(64)}`);

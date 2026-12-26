@@ -399,6 +399,15 @@ export type AutoPromotionHold = Readonly<{
 	heldAtMs: number;
 }>;
 
+export type NodeCandidate = Readonly<{
+	buildId: string;
+	alias: string;
+	lineage: "ready" | "soaking" | "none";
+	availableAtMs: number;
+	remainingSoakMs: number;
+	exemptions: readonly BuildBypassedRecord[];
+}>;
+
 export type PromoteByOriginRequest = Readonly<{
 	pipeline: string;
 	node: string;
@@ -416,6 +425,9 @@ export interface PipelineController {
 	available(
 		input: Readonly<{ pipeline: string; node: string }>,
 	): Promise<readonly BuildAvailabilityRecord[]>;
+	candidates?(
+		input: Readonly<{ pipeline: string; node: string }>,
+	): Promise<readonly NodeCandidate[]>;
 	manualSelection?(
 		input: Readonly<{ pipeline: string; node: string; buildId: string }>,
 	): Promise<ManualSelection>;
@@ -556,6 +568,7 @@ export interface PromotionService {
 			reason: string;
 			idempotencyKey: string;
 			toSetId?: SetId;
+			expectedCurrentBuildId?: BuildId;
 			expectedCurrentSetId?: SetId;
 			promotionId?: PromotionId;
 		}>,
@@ -836,6 +849,18 @@ export interface VerificationEngine {
 		id: VerificationId,
 		deployment: VerificationDeployment,
 	): Promise<VerificationResultRecord | undefined>;
+	list?(
+		input: Readonly<{ campId: CampId; buildId: BuildId; limit: number }>,
+	): Promise<
+		readonly Readonly<{
+			result: VerificationResultRecord;
+			rerun?: Readonly<{
+				rerunOf: string;
+				reason: string;
+				requestedBy: string;
+			}>;
+		}>[]
+	>;
 	tick(ctx: CdContext): Promise<readonly VerificationResultRecord[]>;
 }
 
