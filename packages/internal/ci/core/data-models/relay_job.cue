@@ -87,7 +87,7 @@ import "list"
 #ProviderOutcomeRecord: {atMs: int & >0, started?: bool}
 
 #ProviderHealthRecord: {
-	key:               string & =~"^[a-z-]+:.+$"
+	key:               string & =~"^[a-z0-9-]+:.+$"
 	outcomes?:         [...#ProviderOutcomeRecord] & list.MaxItems(16)
 	trippedAtMs?:      int & >0
 	backoffMs?:        int & >=0
