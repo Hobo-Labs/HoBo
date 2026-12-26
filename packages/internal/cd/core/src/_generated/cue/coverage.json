@@ -1,6 +1,6 @@
 {
-  "supported": 277,
-  "total": 340,
+  "supported": 278,
+  "total": 341,
   "definitions": [
     {
       "name": "Digest",
@@ -1294,69 +1294,75 @@
       "supported": true
     },
     {
+      "name": "PromotionAbortRequest",
+      "file": "promotion.cue",
+      "line": 107,
+      "supported": true
+    },
+    {
       "name": "PromotionSagaStarted",
       "file": "promotion.cue",
-      "line": 108,
+      "line": 113,
       "supported": true
     },
     {
       "name": "StepName",
       "file": "promotion.cue",
-      "line": 114,
+      "line": 119,
       "supported": true
     },
     {
       "name": "PromotionSagaStep",
       "file": "promotion.cue",
-      "line": 120,
+      "line": 125,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "promotion.cue:120:1"
+          "at": "promotion.cue:125:1"
         }
       ]
     },
     {
       "name": "CampExecutionSagaId",
       "file": "promotion.cue",
-      "line": 122,
+      "line": 127,
       "supported": true
     },
     {
       "name": "CampOperation",
       "file": "promotion.cue",
-      "line": 124,
+      "line": 129,
       "supported": true
     },
     {
       "name": "CampExecutionClaimed",
       "file": "promotion.cue",
-      "line": 126,
+      "line": 131,
       "supported": true
     },
     {
       "name": "CampExecutionRenewed",
       "file": "promotion.cue",
-      "line": 132,
+      "line": 137,
       "supported": true
     },
     {
       "name": "CampExecutionReleased",
       "file": "promotion.cue",
-      "line": 138,
+      "line": 143,
       "supported": true
     },
     {
       "name": "PromotionProgressStep",
       "file": "promotion.cue",
-      "line": 143,
+      "line": 148,
       "supported": true
     },
     {
       "name": "RollbackExecutionClaimStep",
       "file": "promotion.cue",
-      "line": 149,
+      "line": 154,
       "supported": true
     },
     {

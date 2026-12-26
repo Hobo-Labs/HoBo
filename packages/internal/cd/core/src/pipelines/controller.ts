@@ -45,6 +45,7 @@ import type {
 	TelemetrySink,
 	TopologyReader,
 } from "../ports.js";
+import { canonicalJson } from "../sets/json.js";
 import {
 	appendOnce,
 	body,
@@ -177,6 +178,13 @@ type Candidate = Readonly<{
 
 const FANOUT_RETRY_MS = 60_000;
 
+function qualificationKey(
+	record: Readonly<{ buildId: string; pipeline: string; node: string }>,
+	campId: string,
+): string {
+	return canonicalJson([record.buildId, record.pipeline, record.node, campId]);
+}
+
 export function createPipelineController(
 	deps: PipelineControllerDeps,
 ): PipelineController {
@@ -207,6 +215,7 @@ export function createPipelineController(
 			history.set(campId, { since, duration });
 		completedSoaks.set(id, history);
 	}
+	const withdrawnAt = new Map<string, number>();
 	const currentByNode = new Map<string, string>();
 	const promotedBuildByNode = new Map<string, Map<string, true>>();
 	const pins = manualHolds();
@@ -517,6 +526,9 @@ export function createPipelineController(
 		[CD_EVENTS.EnvPromoteRejected]: (event) => {
 			const record = decode(PromotionRecordSchema, event.data);
 			if (!record) return;
+			if (record.state === PromotionState.FAILED)
+				for (const campId of record.targetCampIds)
+					withdrawnAt.set(qualificationKey(record, campId), msOf(event.ts));
 			forgetManualPromotion(record);
 		},
 		[CD_EVENTS.EnvPromoteSuperseded]: (event) => {
@@ -574,7 +586,12 @@ export function createPipelineController(
 			out.push({
 				build,
 				usable: await deps.build.isUsable(id),
-				qualifications: await deps.build.qualifications(id),
+				qualifications: (await deps.build.qualifications(id)).filter(
+					(record) =>
+						Date.parse(record.qualifiedAt) >
+						(withdrawnAt.get(qualificationKey(record, record.campId)) ??
+							Number.NEGATIVE_INFINITY),
+				),
 				approvals: await deps.build.bypasses(id),
 				promotedAt: promoted,
 				completedSoaks: completedSoaks.get(build.buildId) ?? new Map(),

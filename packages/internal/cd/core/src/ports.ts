@@ -569,6 +569,10 @@ export interface PromotionService {
 		reason: string,
 		ctx: CdContext,
 	): Promise<Outcome<PromotionRecord>>;
+	abort?(
+		input: Readonly<{ promotionId: PromotionId; reason: string }>,
+		ctx: CdContext,
+	): Promise<Outcome<PromotionRecord>>;
 	get(promotionId: PromotionId): Promise<PromotionRecord | undefined>;
 	list(
 		query?: Readonly<{ campId?: CampId; limit?: number }>,
@@ -815,6 +819,7 @@ export interface VerificationEngine {
 			campId: CampId;
 			cohortAware: boolean;
 			deployment?: VerificationDeployment;
+			startedSinceMs?: number | undefined;
 		}>,
 		ctx: CdContext,
 	): Promise<VerificationId>;
@@ -1021,6 +1026,7 @@ export type CdAction =
 	| "installation.observe"
 	| "installation.read"
 	| "installation.delete"
+	| "promotion.abort"
 	| "verification.rerun"
 	| "verification.stop";
 

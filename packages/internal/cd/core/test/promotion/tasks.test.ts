@@ -141,6 +141,8 @@ function world(hooks: readonly Hook[] = [migrate, check], camps = ["dev-1"]) {
 			await converge();
 			await service.tick(h.ctx());
 		},
+		abort: (id = promotionId) =>
+			service.abort?.({ promotionId: pid(id), reason: "bad release" }, h.ctx()),
 		state: async (id = promotionId) => (await service.get(pid(id)))?.state,
 		reasons: async () =>
 			(await service.get(pid(promotionId)))?.reasons.map(({ code }) => code) ??
@@ -428,6 +430,36 @@ describe("promotion tasks", () => {
 			inputs: { table: "orders" },
 			compensates: w.actions.requests[ran]?.idempotencyKey,
 		});
+		expect(await w.state()).toBe(PromotionState.FAILED);
+	});
+
+	it("lets a running migration settle after an abort, then undoes it once", async () => {
+		const w = world();
+		const e = executor();
+		let answer: typeof running | undefined = running;
+		w.actions.respond = (request) => answer ?? e.execute(request);
+		await w.release("f1");
+		await w.abort();
+		expect(await w.state()).not.toBe(PromotionState.FAILED);
+		answer = undefined;
+		w.restart();
+		for (let i = 0; i < 4; i += 1) await w.tick(MINUTE);
+		expect(await w.state()).toBe(PromotionState.FAILED);
+		expect(e.effects).toEqual(["schema.expand", "schema.revert"]);
+		expect(await w.reasons()).toContain(PROMOTION_REASON.aborted);
+	});
+
+	it("starts no further hook once the promotion is aborted", async () => {
+		const w = world([{ ...check, point: HookPoint.BEFORE_APPLY }, migrate]);
+		const e = executor();
+		w.actions.respond = async (request) => {
+			if (request.action === "health.check")
+				await w.abort(request.subject.promotionId);
+			return e.execute(request);
+		};
+		await w.release("f0");
+		for (let i = 0; i < 3; i += 1) await w.tick(MINUTE);
+		expect(e.effects).toEqual(["health.check"]);
 		expect(await w.state()).toBe(PromotionState.FAILED);
 	});
 
