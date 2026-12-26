@@ -606,6 +606,7 @@ describe("createCatalogResolverRealizer", () => {
 				[L.credentialRef]: "owner://GITHUB_TEST",
 				[L.githubRepository]: "acme/web",
 				[L.githubPagesBranch]: "pages",
+				[L.owned]: "acme/web#pages",
 			});
 			const ctx = {
 				tenant: "tenant",

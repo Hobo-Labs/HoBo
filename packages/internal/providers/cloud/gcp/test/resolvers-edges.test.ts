@@ -46,7 +46,11 @@ import {
 	gcpResolverRegistry,
 	redactGcpText,
 } from "../src/index.js";
-import { lifecycle, trackGcpWorlds } from "./support/pact-gcp.js";
+import {
+	GCP_PACT_OWNER,
+	lifecycle,
+	trackGcpWorlds,
+} from "./support/pact-gcp.js";
 
 type Rec = JsonObject;
 type ResolverProbe =
@@ -57,6 +61,7 @@ const CREDENTIAL_REF = "owner://GOOGLE_OAUTH_ACCESS_TOKEN";
 /** A token-shaped OAuth2 access token. Never expected anywhere but a header. */
 const TOKEN = "ya29fakeaccesstokenvalue0123456789ABCDEF";
 const PROJECT_ID = "hobo-demo";
+const OWNER_LABELS = { "hobo-owner": "a1".repeat(20) };
 
 function options(
 	overrides: Partial<GcpResolverOptions> = {},
@@ -85,6 +90,7 @@ function request(input: {
 	readonly physicalId?: string;
 	readonly desired?: Rec;
 	readonly credentialRef?: string;
+	readonly unowned?: boolean;
 }): ResolveRequest {
 	return parseResolveRequest({
 		ref: {
@@ -97,6 +103,7 @@ function request(input: {
 		},
 		desired: input.desired ?? {},
 		credentialRef: input.credentialRef ?? CREDENTIAL_REF,
+		...(input.unowned === true ? undefined : { owner: GCP_PACT_OWNER }),
 	});
 }
 
@@ -439,6 +446,8 @@ describe("reading the body", () => {
 		// would turn a success into a failure.
 		const outcome = await readTopic(
 			withRaw(topicIs("topic thing exists"), 200, ""),
+			{},
+			{ unowned: true },
 		);
 		expect(outcome).toBeDefined();
 	});
@@ -547,9 +556,7 @@ describe("provider refusals", () => {
 });
 
 describe("adopt versus noop", () => {
-	it("adopts a topic the request did not know about", async () => {
-		// Adopting something unmanaged is a fact an operator should see in the
-		// audit record, not something folded into "nothing happened".
+	it("reports adopt when the request does not carry the recorded id", async () => {
 		const outcome = await readTopic(topicIs("topic thing exists"));
 		expect(outcome?.action).toBe("adopt");
 	});
@@ -585,6 +592,7 @@ describe("Cloud Run", () => {
 			},
 			desired: { location, ...desired },
 			credentialRef: CREDENTIAL_REF,
+			owner: GCP_PACT_OWNER,
 		});
 	}
 
@@ -709,6 +717,7 @@ describe("Cloud Run", () => {
 					withBody(pact({ [READ_SERVICE]: "service thing runs v2" }), {
 						name: `projects/${PROJECT_ID}/locations/${location}/services/thing`,
 						ingress: "INGRESS_TRAFFIC_ALL",
+						annotations: { "hobo.dev/owner": GCP_PACT_OWNER },
 					}),
 				),
 			),
@@ -739,6 +748,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 			},
 			desired: { location, ...desired },
 			credentialRef: CREDENTIAL_REF,
+			owner: GCP_PACT_OWNER,
 		});
 	}
 
@@ -799,6 +809,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 						},
 						desired: {},
 						credentialRef: CREDENTIAL_REF,
+						owner: GCP_PACT_OWNER,
 					}),
 					pact(ABSENT),
 				),
@@ -1032,6 +1043,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 			{},
 			withBody(pact({ [READ_INSTANCE]: "instance thing is ready" }), {
 				name: `projects/${PROJECT_ID}/locations/${location}/instances/thing`,
+				labels: OWNER_LABELS,
 			}),
 		);
 		expect(outcome?.outputs).toEqual({
@@ -1051,6 +1063,7 @@ describe("Cloud Storage bucket settings", () => {
 			},
 			desired,
 			credentialRef: CREDENTIAL_REF,
+			owner: GCP_PACT_OWNER,
 		});
 	}
 
@@ -1202,7 +1215,7 @@ describe("Cloud Storage bucket settings", () => {
 		// where the data lives.
 		const outcome = await readBucket(
 			{},
-			withBody(pact(BARE), { name: "thing" }),
+			withBody(pact(BARE), { name: "thing", labels: OWNER_LABELS }),
 		);
 		expect(outcome?.outputs).toEqual({ bucketName: "thing" });
 	});
@@ -1211,7 +1224,10 @@ describe("Cloud Storage bucket settings", () => {
 		await expect(
 			resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID).delete(
 				bucketRequest({}),
-				pact({ "DELETE /storage/v1/b/thing": "delete absent bucket thing" }),
+				pact({
+					...BARE,
+					"DELETE /storage/v1/b/thing": "delete absent bucket thing",
+				}),
 			),
 		).resolves.toBeUndefined();
 	});
@@ -1224,7 +1240,10 @@ describe("Cloud Storage bucket settings", () => {
 			await codeOf(() =>
 				resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID).delete(
 					bucketRequest({}),
-					pact({ "DELETE /storage/v1/b/thing": "bucket thing is not empty" }),
+					pact({
+						...BARE,
+						"DELETE /storage/v1/b/thing": "bucket thing is not empty",
+					}),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
@@ -1250,10 +1269,7 @@ describe("Pub/Sub topic behaviour", () => {
 		expect(outcome.action).toBe("create");
 	});
 
-	it("adopts a topic another writer created between the read and the create", async () => {
-		// The 409 alone would not say whose topic won. The answer comes from a
-		// re-read, not a shrug — and the adoption is stated in a diagnostic
-		// rather than presented as an ordinary create.
+	it("adopts its own topic that a concurrent reconcile created first", async () => {
 		const outcome = await reconcileTopic(
 			{},
 			servedAfterThePut(
@@ -1355,7 +1371,10 @@ describe("Pub/Sub topic behaviour", () => {
 		await expect(
 			resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).delete(
 				request({ productId: GCP_PUBSUB_TOPIC_PRODUCT_ID }),
-				pact({ [`DELETE ${TOPIC_PATH}`]: "delete topic thing" }),
+				pact({
+					[READ_TOPIC]: "topic thing exists",
+					[`DELETE ${TOPIC_PATH}`]: "delete topic thing",
+				}),
 			),
 		).resolves.toBeUndefined();
 	});
@@ -1365,7 +1384,10 @@ describe("Pub/Sub topic behaviour", () => {
 		await expect(
 			resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).delete(
 				request({ productId: GCP_PUBSUB_TOPIC_PRODUCT_ID }),
-				pact({ [`DELETE ${TOPIC_PATH}`]: "delete absent topic thing" }),
+				pact({
+					[READ_TOPIC]: "topic thing exists",
+					[`DELETE ${TOPIC_PATH}`]: "delete absent topic thing",
+				}),
 			),
 		).resolves.toBeUndefined();
 	});
@@ -1378,6 +1400,7 @@ describe("Pub/Sub topic behaviour", () => {
 				resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).delete(
 					request({ productId: GCP_PUBSUB_TOPIC_PRODUCT_ID }),
 					pact({
+						[READ_TOPIC]: "topic thing exists",
 						[`DELETE ${TOPIC_PATH}`]: "the caller may not delete topic thing",
 					}),
 				),

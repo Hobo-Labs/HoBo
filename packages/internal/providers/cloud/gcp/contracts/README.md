@@ -20,6 +20,13 @@ asserts that no request went unmatched and that every request carried the
 recorded path, headers and body. `test/support/pact-gcp.ts` holds the
 loader and that check.
 
+The recorded creates carry the owner mark (label `hobo-owner`, Cloud SQL
+`settings.userLabels`, Cloud Run annotation `hobo.dev/owner`) and the recorded
+reads return it. Cloud Tasks queues have no field for one.
+"topic orders was created by another writer" has no mark on purpose.
+`test/resource-ownership.test.ts` uses the stateful fake in
+`test/support/fake-gcp.ts` instead of this pact.
+
 Three tests keep an inline answer because no documented API produces it: an
 HTML maintenance page and a JSON array in place of a resource, and operation
 names that cannot be polled (`op-redis-1` without its resource path, and

@@ -52,6 +52,7 @@ import {
 	type JsonObject,
 	parseJsonValue,
 } from "./json.js";
+import { deploymentOwner } from "./resolver-iac-provider.js";
 
 export interface HostingOperatingLiabilityInput {
 	readonly request: HostingOperationRequest;
@@ -701,7 +702,13 @@ export function createResolverHostingTransitionProvider(
 			credentialRef: binding.credentialRef,
 			...(identityArtifact === request.plan.sourcePlanId
 				? undefined
-				: { owner: `sha256:${identityDigest}` }),
+				: {
+						owner: deploymentOwner(
+							request.plan.tenantId,
+							request.plan.deploymentId,
+						),
+						...(logicalId === generatedId && { imports: [generatedId] }),
+					}),
 		});
 		return {
 			binding,
