@@ -1,0 +1,49 @@
+{
+	"mode": "browser",
+	"revision": "4cbbb5b2366a48bbad8aeff2b848c1c60c6520e0",
+	"version": "sha256:ae7cff7e825e152a3ed74b58801c72329c1305f4cdc1c1dba1851dca98bc1c93",
+	"target": "browser",
+	"date": "2026-12-26",
+	"durationMs": 1213,
+	"artifacts": [
+		"station.core.wasm@sha256:98ac4f65d802d84c36ff44e25d5feb3070ee7d3552f5f85ba02761aa2d2397af",
+		"station.js@sha256:5badfbc0fccbd77b4ecf6b078970047b1e15621288107372f15a9566d7c2d680"
+	],
+	"resources": {
+		"scope": "All processes of the test browser",
+		"samples": 1,
+		"memoryMb": {
+			"min": 326,
+			"spread": 0
+		},
+		"cpuPercent": {
+			"min": 177,
+			"spread": 0
+		}
+	},
+	"steps": {
+		"probe": {
+			"verdict": "passed",
+			"result": "The app opened and showed its form.",
+			"durationMs": 190
+		},
+		"firstUse": {
+			"verdict": "passed",
+			"result": "Typing Bo returned “Hello, Bo!”.",
+			"durationMs": 128
+		},
+		"backup": {
+			"verdict": "not-applicable",
+			"reason": "The app keeps nothing after the tab closes."
+		},
+		"restore": {
+			"verdict": "not-applicable",
+			"reason": "The app keeps nothing after the tab closes."
+		},
+		"teardown": {
+			"verdict": "passed",
+			"result": "A reload cleared the name, and the browser closed.",
+			"durationMs": 310
+		}
+	}
+}

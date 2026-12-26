@@ -1,0 +1,49 @@
+{
+	"mode": "browser",
+	"revision": "4cbbb5b2366a48bbad8aeff2b848c1c60c6520e0",
+	"version": "sha256:c6c36bef73627a2c8854a6eacf63622a4afea86c9e6b82a8de9cf725377439d6",
+	"target": "browser",
+	"date": "2026-12-26",
+	"durationMs": 16123,
+	"artifacts": [
+		"workerd-linux-arm64-1.20261208.1.tgz@sha256:da76288259030e063a736af8a114389da1dbcf8b4f48c95e656dcea94c0b4d01",
+		"workerd.js@sha256:9703ded3a79b2e9c675fe3244d8903224dd1189fbad9a15801496acf381b841a"
+	],
+	"resources": {
+		"scope": "All processes of the test browser",
+		"samples": 30,
+		"memoryMb": {
+			"min": 347,
+			"spread": 846
+		},
+		"cpuPercent": {
+			"min": 10,
+			"spread": 201
+		}
+	},
+	"steps": {
+		"probe": {
+			"verdict": "passed",
+			"result": "The booking service started and showed an empty matinee.",
+			"durationMs": 9407
+		},
+		"firstUse": {
+			"verdict": "passed",
+			"result": "The matinee kept its booked seat after a reload.",
+			"durationMs": 6078
+		},
+		"backup": {
+			"verdict": "never-run",
+			"reason": "HoBo has no backup for bookings kept in this browser."
+		},
+		"restore": {
+			"verdict": "never-run",
+			"reason": "HoBo has no backup for bookings kept in this browser."
+		},
+		"teardown": {
+			"verdict": "passed",
+			"result": "Reset freed the seat, and the browser closed.",
+			"durationMs": 196
+		}
+	}
+}
