@@ -7,6 +7,8 @@ export type CloudPlanObjective = ("min-cost" | "maximize-credits")
  * there would put material into a content-addressed plan.
  */
 export type CloudCredentialKeyPattern = "(?i)(secret|password|token|credential|private[_-]?key|api[_-]?key)"
+export type CapabilityDecisionReason = string
+export type CapabilityVersionId = string
 export type ResourceActorState = ("Pending" | "Planning" | "Provisioning" | "Provisioned" | "Updating" | "Failed" | "ReconciliationRequired" | "Compensating" | "Destroying" | "Destroyed")
 
 export interface CueDefinitions {
@@ -25,6 +27,9 @@ CloudCredentialKeyPattern?: CloudCredentialKeyPattern
 PlanRemediation?: PlanRemediation
 RegistryCatalogEntry?: RegistryCatalogEntry
 ProviderApprovedRecord?: ProviderApprovedRecord
+CapabilityVersionId?: CapabilityVersionId
+CapabilityDecisionReason?: CapabilityDecisionReason
+CapabilityDecision?: CapabilityDecision
 ResourceActorState?: ResourceActorState
 ScopedCredential?: ScopedCredential
 ExecOutputRecord?: ExecOutputRecord
@@ -138,6 +143,13 @@ providerId: string
 export interface ProviderApprovedRecord {
 approvedBy?: string
 providerId: string
+reason?: CapabilityDecisionReason
+version?: CapabilityVersionId
+}
+export interface CapabilityDecision {
+providerId: string
+reason: CapabilityDecisionReason
+version: CapabilityVersionId
 }
 export interface ScopedCredential {
 ambient?: false

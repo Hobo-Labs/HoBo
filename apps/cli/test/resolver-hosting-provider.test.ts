@@ -1084,7 +1084,9 @@ describe("production resolver hosting execution", () => {
 
 		const [created, retired] = [fx.requests.at(0), fx.requests.at(-1)];
 		expect(created?.owner).toBe(deploymentOwner("tenant", "deploy"));
+		expect(created?.ref.logicalId).toMatch(/^hobo-[a-f0-9]{26}$/u);
 		expect(created?.imports).toEqual([created?.ref.logicalId]);
+		expect(retired).not.toHaveProperty("imports");
 		expect(retired).not.toHaveProperty("owner");
 		expect(retired?.ref.physicalId).toMatch(/^(?:account\/)?old-worker$/u);
 	});

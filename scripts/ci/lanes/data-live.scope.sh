@@ -35,6 +35,7 @@ result="$(git diff --name-only "$CI_BASE" HEAD \
     packages/internal/ci/core/test/shared-budget.test.ts \
     packages/internal/ci/core/test/shared-budget-liability.test.ts \
     packages/internal/ci/core/test/shared-budget-billing.test.ts \
+    packages/internal/ci/core/test/plan-endpoint-billing.test.ts \
     packages/internal/data/eventstore-postgres/test/fleet.test.ts \
     packages/internal/data/eventstore-postgres/test/tenant-keys.test.ts \
     tools/control-plane-integration/test/tenant-lifecycle-live.test.ts \
