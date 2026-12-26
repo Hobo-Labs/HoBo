@@ -31,9 +31,9 @@ it.each([
 	for (const target of ["preview", "production"] as const) {
 		const prompt = recoveryPrompt(target, pause);
 		expect(prompt.recovery.submit).toBe(`Retry ${target}`);
-		expect(prompt.recovery.links.map((link) => link.href)).toEqual(
-			repair === "vercel" ? ["https://vercel.com/account/tokens"] : [],
-		);
+		expect(prompt.recovery.links).toEqual([]);
+		if (repair === "vercel")
+			expect(prompt.message).toContain("device approval");
 	}
 	for (const data of [
 		{ delivery: null },

@@ -88,7 +88,7 @@ it("keeps one copyable user code separate from trusted destinations", async () =
 			"https://github.com/settings/connections/applications/AbC01",
 			"https://github.com/settings/apps/authorizations",
 			"https://github.com/settings/applications",
-			"https://vercel.com/account/tokens",
+			"https://vercel.com/oauth/device",
 		];
 		const bad = [
 			`${device}?code=ABCD-1234`,
@@ -98,7 +98,8 @@ it("keeps one copyable user code separate from trusted destinations", async () =
 			"https://github.com@attacker.test/login/device",
 			"http://github.com/login/device",
 			"https://github.com/settings/connections/applications/..",
-			"https://vercel.com/account/tokens/",
+			"https://vercel.com/account/tokens",
+			"https://vercel.com/oauth/device?user_code=ABCD-1234",
 			"javascript:void(0)",
 		];
 		show({
@@ -114,7 +115,13 @@ it("keeps one copyable user code separate from trusted destinations", async () =
 		expect(doc.querySelector("h1")?.textContent).toBe(recovery.heading);
 		expect(submit.textContent).toBe(recovery.submit);
 		const links = Array.from(doc.querySelectorAll("a"));
-		expect(links.map((a) => a.href)).toEqual(hrefs);
+		expect(links.map((a) => a.href)).toEqual(
+			hrefs.map((href) =>
+				href === "https://vercel.com/oauth/device"
+					? "https://vercel.com/oauth/device?user_code=ABCD-1234"
+					: href,
+			),
+		);
 		expect(
 			links.every(
 				(a) => a.target === "_blank" && a.rel === "noopener noreferrer",

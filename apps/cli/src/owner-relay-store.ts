@@ -2,6 +2,7 @@ import {
 	GITHUB_APP_CREDENTIAL_KEYS,
 	type OpenedSecretStore,
 	storeOwnershipRefusal,
+	VERCEL_DEPLOY_ENTRIES,
 	withStoreWriteLock,
 } from "@hobo/ci";
 import { isJsonString } from "./json.js";
@@ -83,9 +84,40 @@ export function createRelaySetupStore(
 	store: OpenedSecretStore,
 	assertCurrent: () => void,
 ): RelaySetupStore {
+	return createSetupStore(store, assertCurrent, permitted, checkReplacements);
+}
+
+export function createVercelSetupStore(
+	store: OpenedSecretStore,
+	assertCurrent: () => void,
+): RelaySetupStore {
+	const token = VERCEL_DEPLOY_ENTRIES.token;
+	return createSetupStore(
+		store,
+		assertCurrent,
+		new Set([token]),
+		async (proposed, replacements) => {
+			const value = proposed.get(token);
+			if (
+				proposed.size !== 1 ||
+				!value ||
+				!/^[!-~]{8,4096}$/u.test(value) ||
+				[...replacements.keys()].some((key) => key !== token)
+			)
+				unavailable();
+		},
+	);
+}
+
+function createSetupStore(
+	store: OpenedSecretStore,
+	assertCurrent: () => void,
+	allowed: ReadonlySet<string>,
+	validate: typeof checkReplacements,
+): RelaySetupStore {
 	if (store.id !== "bitwarden") unavailable();
 	async function read(name: string, signal?: AbortSignal) {
-		if (!permitted.has(name)) unavailable();
+		if (!allowed.has(name)) unavailable();
 		const result = await readBitwardenEntry(
 			store.port,
 			name,
@@ -97,7 +129,9 @@ export function createRelaySetupStore(
 		if (
 			result.status !== "ok" ||
 			!isJsonString(result.material) ||
-			(!result.material && !rotatable.has(name))
+			(!result.material &&
+				!rotatable.has(name) &&
+				name !== VERCEL_DEPLOY_ENTRIES.token)
 		)
 			unavailable();
 		return { value: result.material, version: result.versionId };
@@ -115,7 +149,7 @@ export function createRelaySetupStore(
 			};
 			try {
 				check();
-				await checkReplacements(proposed, replacements);
+				await validate(proposed, replacements);
 				check();
 				await withStoreWriteLock(store, async () => {
 					const missing = new Map<string, string>();
