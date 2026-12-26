@@ -3,7 +3,7 @@
 		"name": "HoboDataNeon"
 	},
 	"provider": {
-		"name": "NeonClaimablePostgresApi"
+		"name": "ClaimableNeonApi"
 	},
 	"metadata": {
 		"pactSpecification": {
@@ -11,137 +11,302 @@
 		},
 		"sourceRefs": [
 			{
-				"url": "https://neon.com/docs/reference/claimable-postgres",
-				"checkedAt": "2026-08-08"
+				"url": "https://neon.com/docs/reference/claimable-neon",
+				"checkedAt": "2026-12-26"
+			},
+			{
+				"url": "https://neon.com/auth.md",
+				"checkedAt": "2026-12-26"
 			}
 		]
 	},
 	"interactions": [
 		{
-			"description": "create a claimable database with an unauthenticated referrer-tagged request",
+			"description": "register an anonymous identity with a new Postgres project",
 			"request": {
 				"method": "POST",
-				"path": "/api/v1/database",
+				"path": "/v1/agent/identity",
 				"headers": {
 					"Content-Type": "application/json"
 				},
 				"body": {
-					"ref": "hobo-test"
+					"type": "anonymous",
+					"capabilities": [
+						"postgres"
+					],
+					"source": "hobo-test"
 				}
 			},
 			"response": {
-				"status": 200,
+				"status": 201,
 				"headers": {
 					"Content-Type": "application/json"
 				},
 				"body": {
-					"id": "01999999-0000-7000-8000-000000000001",
-					"status": "UNCLAIMED",
-					"neon_project_id": "fake-project-00000000",
-					"connection_string": "postgresql://neondb_owner:REDACTED@ep-fake-000000-pooler.c-2.us-east-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require",
-					"claim_url": "https://neon.new/claim/01999999-0000-7000-8000-000000000001",
-					"expires_at": "2026-08-11T12:00:00.000Z",
-					"created_at": "2026-08-08T12:00:00.000Z",
-					"updated_at": "2026-08-08T12:00:00.000Z"
+					"registration_id": "reg_fixture",
+					"identity_assertion": "fixture-identity-assertion",
+					"project": {
+						"id": "quiet-fog-12345678",
+						"branch_id": "br-fixture",
+						"region_id": "aws-us-east-2",
+						"expires_at": "2026-12-29T12:00:00.000Z"
+					},
+					"capabilities": [
+						{
+							"capability": "postgres",
+							"granted": true,
+							"scopes": [
+								"project:read"
+							]
+						}
+					]
 				}
 			}
 		},
 		{
-			"description": "observe an unclaimed database",
-			"request": {
-				"method": "GET",
-				"path": "/api/v1/database/01999999-0000-7000-8000-000000000001"
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"id": "01999999-0000-7000-8000-000000000001",
-					"status": "UNCLAIMED",
-					"neon_project_id": "fake-project-00000000",
-					"connection_string": "postgresql://neondb_owner:REDACTED@ep-fake-000000-pooler.c-2.us-east-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require",
-					"claim_url": "https://neon.new/claim/01999999-0000-7000-8000-000000000001",
-					"expires_at": "2026-08-11T12:00:00.000Z",
-					"created_at": "2026-08-08T12:00:00.000Z",
-					"updated_at": "2026-08-08T12:00:00.000Z"
-				}
-			}
-		},
-		{
-			"description": "observe a database that is mid-claim",
-			"request": {
-				"method": "GET",
-				"path": "/api/v1/database/01999999-0000-7000-8000-000000000001"
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"id": "01999999-0000-7000-8000-000000000001",
-					"status": "CLAIMING",
-					"neon_project_id": "fake-project-00000000",
-					"connection_string": "postgresql://neondb_owner:REDACTED@ep-fake-000000-pooler.c-2.us-east-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require",
-					"claim_url": "https://neon.new/claim/01999999-0000-7000-8000-000000000001",
-					"expires_at": "2026-08-11T12:00:00.000Z",
-					"created_at": "2026-08-08T12:00:00.000Z",
-					"updated_at": "2026-08-08T13:00:00.000Z"
-				}
-			}
-		},
-		{
-			"description": "observe a claimed database, whose connection string the API no longer returns",
-			"request": {
-				"method": "GET",
-				"path": "/api/v1/database/01999999-0000-7000-8000-000000000001"
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"id": "01999999-0000-7000-8000-000000000001",
-					"status": "CLAIMED",
-					"neon_project_id": "fake-project-00000000",
-					"connection_string": null,
-					"claim_url": "https://neon.new/claim/01999999-0000-7000-8000-000000000001",
-					"expires_at": "2026-08-11T12:00:00.000Z",
-					"created_at": "2026-08-08T12:00:00.000Z",
-					"updated_at": "2026-08-08T14:00:00.000Z"
-				}
-			}
-		},
-		{
-			"description": "reject a create with a missing referrer",
+			"description": "exchange the identity assertion for an access token",
 			"request": {
 				"method": "POST",
-				"path": "/api/v1/database",
+				"path": "/v1/oauth2/token",
+				"headers": {
+					"Content-Type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=fixture-identity-assertion&resource=https%3A%2F%2Fclaimable.neon.tech%2F"
+			},
+			"response": {
+				"status": 200,
 				"headers": {
 					"Content-Type": "application/json"
 				},
 				"body": {
-					"ref": ""
+					"access_token": "fixture-access-token",
+					"token_type": "Bearer",
+					"expires_in": 900,
+					"scope": "project:read"
+				}
+			}
+		},
+		{
+			"description": "read the connection string of an unclaimed project",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/quiet-fog-12345678/credentials",
+				"headers": {
+					"Authorization": "Bearer fixture-access-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"project_id": "quiet-fog-12345678",
+					"branch_id": "br-fixture",
+					"database_url": "postgresql://neondb_owner:REDACTED@ep-fake-000000-pooler.c-2.us-east-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require",
+					"expires_at": "2026-12-29T12:00:00.000Z",
+					"services": {}
+				}
+			}
+		},
+		{
+			"description": "refuse the connection string after a transfer starts",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/quiet-fog-12345678/credentials",
+				"headers": {
+					"Authorization": "Bearer fixture-access-token"
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "scope_insufficient",
+						"origin": "proxy",
+						"message": "The access token does not permit the operation.",
+						"retryable": false,
+						"request_id": "req_fixture"
+					}
+				}
+			}
+		},
+		{
+			"description": "report a claim whose transfer has not completed",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/quiet-fog-12345678/claim",
+				"headers": {
+					"Authorization": "Bearer fixture-access-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"state": "pending",
+					"expires_at": "2026-12-26T13:15:00.000Z",
+					"reconciled": false
+				}
+			}
+		},
+		{
+			"description": "report a claim whose project left the unclaimed organization",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/quiet-fog-12345678/claim",
+				"headers": {
+					"Authorization": "Bearer fixture-access-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"state": "accepted",
+					"expires_at": "2026-12-26T13:15:00.000Z",
+					"reconciled": false
+				}
+			}
+		},
+		{
+			"description": "report a finished claim",
+			"request": {
+				"method": "GET",
+				"path": "/v1/projects/quiet-fog-12345678/claim",
+				"headers": {
+					"Authorization": "Bearer fixture-access-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"state": "reconciled",
+					"expires_at": "2026-12-26T13:15:00.000Z",
+					"reconciled": true
+				}
+			}
+		},
+		{
+			"description": "create a claim code for the owner",
+			"request": {
+				"method": "POST",
+				"path": "/v1/projects/quiet-fog-12345678/claim",
+				"headers": {
+					"Authorization": "Bearer fixture-access-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"user_code": "ABCD-2345",
+					"verification_uri": "https://claimable.neon.tech/claim",
+					"verification_uri_complete": "https://claimable.neon.tech/claim?user_code=ABCD-2345",
+					"expires_in": 900,
+					"interval": 5
+				}
+			}
+		},
+		{
+			"description": "refuse an identity assertion that no longer names an unclaimed project",
+			"request": {
+				"method": "POST",
+				"path": "/v1/oauth2/token",
+				"headers": {
+					"Content-Type": "application/x-www-form-urlencoded"
+				},
+				"body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=fixture-identity-assertion&resource=https%3A%2F%2Fclaimable.neon.tech%2F"
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "invalid_grant",
+						"origin": "proxy",
+						"message": "The identity assertion cannot be exchanged.",
+						"retryable": false,
+						"request_id": "req_fixture"
+					}
+				}
+			}
+		},
+		{
+			"description": "reject a registration without a source",
+			"request": {
+				"method": "POST",
+				"path": "/v1/agent/identity",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"type": "anonymous",
+					"capabilities": [
+						"postgres"
+					],
+					"source": ""
 				}
 			},
 			"response": {
 				"status": 400,
-				"body": {
-					"message": "Missing referrer",
-					"hint": "Provide a `ref` identifying your application."
-				}
-			}
-		},
-		{
-			"description": "an ambiguous create failure, which the driver must never resolve by creating a second database",
-			"request": {
-				"method": "POST",
-				"path": "/api/v1/database",
 				"headers": {
 					"Content-Type": "application/json"
 				},
 				"body": {
-					"ref": "hobo-test"
+					"error": {
+						"code": "invalid_request",
+						"origin": "proxy",
+						"message": "source is required.",
+						"retryable": false,
+						"request_id": "req_fixture"
+					}
+				}
+			}
+		},
+		{
+			"description": "an ambiguous registration failure, which the driver must never resolve by creating a second project",
+			"request": {
+				"method": "POST",
+				"path": "/v1/agent/identity",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"type": "anonymous",
+					"capabilities": [
+						"postgres"
+					],
+					"source": "hobo-test"
 				}
 			},
 			"response": {
-				"status": 500,
+				"status": 502,
+				"headers": {
+					"Content-Type": "application/json"
+				},
 				"body": {
-					"message": "Failed to create the database."
+					"error": {
+						"code": "upstream_error",
+						"origin": "proxy",
+						"message": "A Neon API dependency failed.",
+						"retryable": true,
+						"request_id": "req_fixture"
+					}
 				}
 			}
 		}
