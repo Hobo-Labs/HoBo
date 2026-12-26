@@ -5,6 +5,7 @@ import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
 import fc from "fast-check";
 import {
+	brokenLockfileAdvice,
 	committedLockfileIssue,
 	type InstallSpawner,
 	installWithPluginTools,
@@ -525,6 +526,65 @@ describe("committed lockfile form", () => {
 				"/repo",
 				lockfiles(appendedImporter, sortedImporter),
 			),
+			undefined,
+		);
+	});
+});
+
+describe("a lockfile Git merged as text into a broken one", () => {
+	const pact = (colors: string) =>
+		`17.1.5(debug@4.4.3(supports-color@${colors}))(supports-color@${colors})`;
+	const lockfile = (added?: string) =>
+		[
+			"lockfileVersion: '9.0'",
+			"importers:",
+			...["apps/cli", ...(added ? ["apps/added"] : [])].flatMap((dir) => [
+				`  ${dir}:`,
+				"    devDependencies:",
+				"      '@pact-foundation/pact':",
+				"        specifier: 17.1.5",
+				`        version: ${dir === "apps/added" ? added : pact("11.0.0")}`,
+				"      sibling:",
+				"        specifier: workspace:*",
+				"        version: link:../sibling",
+			]),
+			"packages:",
+			"  '@pact-foundation/pact@17.1.5':",
+			"    resolution: {integrity: sha512-x}",
+			"snapshots:",
+			`  '@pact-foundation/pact@${pact("11.0.0")}': {}`,
+			"",
+		].join("\n");
+	const sound = lockfile(pact("11.0.0"));
+	const broken = lockfile(pact("10.2.2"));
+
+	it("names the entry that broke it, as #7396 did, and how to repair it", () => {
+		const advice =
+			brokenLockfileAdvice(broken, { pull: 7396, baseLockfile: sound }) ?? "";
+		assert.ok(advice.includes(`@pact-foundation/pact@${pact("10.2.2")}`));
+		assert.match(advice, /when PR #7396 joined.*--fix-lockfile/u);
+	});
+
+	it("clears an entry whose base was already broken", () => {
+		const advice = brokenLockfileAdvice(broken, {
+			pull: 7222,
+			baseLockfile: broken,
+		});
+		assert.match(advice ?? "", /ahead of PR #7222, which did not cause this/u);
+	});
+
+	it("blames nobody when the base cannot be read", () => {
+		const advice = brokenLockfileAdvice(broken, {
+			pull: 7222,
+			baseLockfile: undefined,
+		});
+		assert.match(advice ?? "", /PR #7222 or an entry ahead of it may/u);
+	});
+
+	it("says nothing about a sound lockfile, so another install failure keeps its own error", () => {
+		assert.equal(brokenLockfileAdvice(sound), undefined);
+		assert.equal(
+			brokenLockfileAdvice(readFileSync("pnpm-lock.yaml", "utf8")),
 			undefined,
 		);
 	});

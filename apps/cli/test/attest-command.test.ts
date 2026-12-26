@@ -78,6 +78,16 @@ function envelope(stdout: string): any {
 }
 
 describe("createAttestCommand", () => {
+	it("refuses a subject it cannot attest, and Netlify without the owner", async () => {
+		await withProject(async (cwd) => {
+			const cli = createComposedHoboCli();
+			const unknown = await cli.run(["attest", "vercel", "--json"], { cwd });
+			expect(envelope(unknown.stdout).code).toBe("HOBO_CLI_USAGE");
+			const netlify = await cli.run(["attest", "netlify", "--json"], { cwd });
+			expect(envelope(netlify.stdout).code).toBe("HOBO_ATTEST_OWNER_ABSENT");
+		});
+	});
+
 	it("exports OCSF Authorization evidence from the deploy credential-audit trail", async () => {
 		await withProject(async (cwd) => {
 			const runtime = createDefaultYardRuntime();

@@ -2355,7 +2355,7 @@ works after a restart. A confirmed `--revoke` replaces the cookie with
 `signed-out`. Nothing secret reaches the profile, a file, the environment or a
 tool result.
 
-- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), migrates the Better Auth store, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), migrates the Better Auth store, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`. When the owner store still holds the cookie of an earlier session, setup deletes that session from the auth store once the new cookie is stored. `previousSession` reports `revoked`, or `unknown` when the old session may still be live, and the message then says why. If the owner store refuses the new cookie, setup fails and the session you had keeps working.
 - **Store migration:** `src/better-auth-store.ts` binds the store as the
   relational `hobo:data` resource `auth_db`, plans its schema with
   `@hobo/packs-better-auth` and applies it through the gated executor in
@@ -2399,6 +2399,35 @@ GitHub Actions, Blacksmith, and Depot publish their recorded terms URL and
 review date in the capabilities manifest. `hobo add` shows the reference at
 installation and returns it as `data.terms` in JSON. The operator's own vendor
 agreement governs usage. Older capabilities documents may omit the reference.
+
+## Record live evidence for Netlify's anonymous site
+
+`hobo attest netlify` tests Netlify's anonymous deploy with the owner at the
+terminal, signs the result with the owner's key and writes it to
+`<HoBo home>/evidence/netlify-anonymous-static-site.json`, where `hobo offer`
+reads it. It is for people who maintain provider evidence. It has been tested
+only with stand-ins, never against Netlify.
+
+Before it creates anything, it refuses when:
+
+- there is no interactive terminal, or it runs in CI;
+- the recorded reading of Netlify's pages has passed, or is about to pass, its
+  90 days;
+- the owner's secret store lacks `HOBO_EVIDENCE_SIGNING_KEY` (an Ed25519 private
+  key in PEM form) or `HOBO_NETLIFY_OWNER_TOKEN` (a Netlify personal access
+  token);
+- no trust root under `<HoBo home>/trust-roots/` accepts that key for Netlify.
+  The refusal prints the file to save, because trusting a key is the owner's
+  decision.
+
+After the owner types `publish`, it deploys two small password-protected pages.
+The owner claims the first in the browser and pastes back the address Netlify
+shows; HoBo deletes that site at the end. Nobody claims the second, and HoBo
+watches until Netlify removes it, which Netlify documents as one hour. The
+evidence is published only when it passes the same trust gate that `hobo offer`
+uses. If a site could not be confirmed gone, the result names it.
+
+Source: `src/provider-evidence.ts`; tests: `test/provider-evidence.test.ts`.
 
 ## Check a folder or pinned image without running it
 
