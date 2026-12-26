@@ -729,8 +729,49 @@ describe("refusals before anything is opened", () => {
 		).toMatchObject({ code: "MCP_APPS_NOT_NEGOTIATED" });
 	});
 
+	it("keeps an unconfirmed write visible after later refusals and closure", async () => {
+		const { app, store, watch } = setup();
+		const name = "HOBO_CI_WEBHOOK_SECRET";
+		const value = synthetic("SYNTHETIC-webhook", 24);
+		const ticket = ticketOf(
+			await app.callTool(CAPTURE_SECRET_TOOL, { name }, APPS),
+		);
+		const write = store.connector.store.bind(store.connector);
+		vi.spyOn(store.connector, "store")
+			.mockImplementationOnce(async (...args) => {
+				await write(...args);
+				throw new SecretStoreConnectorError("unavailable");
+			})
+			.mockRejectedValue(new SecretStoreConnectorError("forbidden"));
+		for (let i = 0; i < 5; i++) {
+			const answer = result(
+				watch.outcome(
+					await app.callTool(
+						SUBMIT_SECRET_VALUE_TOOL,
+						{
+							ticketId: ticket.ticketId,
+							formToken: ticket.formToken,
+							sealed: await sealAsTheFormDoes(ticket, value),
+						},
+						APPS,
+					),
+				),
+			);
+			expect(answer.content[0]?.text).toContain("could not confirm");
+			expect(answer.structuredContent).toMatchObject({
+				code:
+					i === 4
+						? "SECRET_CAPTURE_ATTEMPTS_EXHAUSTED"
+						: "SECRET_STORE_WRITE_FAILED",
+			});
+		}
+		expect(store.runtime.names()).toContain(name);
+		watch.assertNever(value);
+	});
+
 	it.each([
 		{ failStore: "forbidden", remedy: "the writer identity's role" },
+		{ failStore: "unavailable", remedy: "Check the entry in the owner store" },
 		{ failStore: "ownership-unproven", remedy: "metadata managed-by=hobo" },
 	])(
 		"reports the store failure $failStore by its code only, with its remedy",
@@ -762,6 +803,8 @@ describe("refusals before anything is opened", () => {
 			});
 			expect(answer.content[0]?.text).toContain(`(${failStore})`);
 			expect(JSON.stringify(answer)).toContain(remedy);
+			if (failStore === "unavailable")
+				expect(answer.content[0]?.text).toContain("could not confirm");
 			watch.assertNever(value);
 		},
 	);
@@ -939,6 +982,88 @@ describe("form elicitation", () => {
 	});
 });
 
+describe("capture destination", () => {
+	it.each(["writer", "runtime"] as const)(
+		"closes a pending %s form when the binding behind the same reference changes",
+		async (target) => {
+			const { app, store } = setup();
+			const status = await store.connector.status();
+			if (!status.connected) throw new Error("missing fixture store");
+			let bindingId = Symbol();
+			vi.spyOn(store.connector, "status").mockImplementation(async () => ({
+				...status,
+				bindingId,
+			}));
+			const authorize = vi.spyOn(store.connector, "authorizeWriter");
+			const write = vi.spyOn(store.connector, "store");
+			const open = async () =>
+				ticketOf(
+					await app.callTool(
+						CAPTURE_SECRET_TOOL,
+						target === "writer"
+							? {
+									name: "STORE_WRITER_CLIENT_SECRET",
+									writerClientId: "fixture",
+								}
+							: { name: "HOBO_CI_WEBHOOK_SECRET" },
+						APPS,
+					),
+				);
+			const first = await open();
+			expect((await open()).ticketId).toBe(first.ticketId);
+			bindingId = Symbol();
+			const second = await open();
+			expect(second.ticketId).not.toBe(first.ticketId);
+			bindingId = Symbol();
+			const value = target === "writer" ? WRITER_SECRET : "x".repeat(40);
+			const answer = await app.callTool(
+				SUBMIT_SECRET_VALUE_TOOL,
+				{
+					ticketId: second.ticketId,
+					formToken: second.formToken,
+					sealed: await sealAsTheFormDoes(second, value),
+				},
+				APPS,
+			);
+			expect(result(answer).isError).toBe(true);
+			expect(authorize).not.toHaveBeenCalled();
+			expect(write).not.toHaveBeenCalled();
+			expect(app.events().at(-1)).toMatchObject({
+				type: "secret.CaptureClosed",
+				ticketId: second.ticketId,
+			});
+		},
+	);
+
+	it("reopens for a different writer client and after authorization ends", async () => {
+		const { app } = setup({ writable: false });
+		const open = async (writerClientId: string) =>
+			ticketOf(
+				await app.callTool(
+					CAPTURE_SECRET_TOOL,
+					{ name: "STORE_WRITER_CLIENT_SECRET", writerClientId },
+					APPS,
+				),
+			);
+		const first = await open("first");
+		const next = await open("second");
+		expect(next.ticketId).not.toBe(first.ticketId);
+		const answer = await app.callTool(
+			SUBMIT_SECRET_VALUE_TOOL,
+			{
+				ticketId: next.ticketId,
+				formToken: next.formToken,
+				sealed: await sealAsTheFormDoes(next, WRITER_SECRET),
+			},
+			APPS,
+		);
+		expect(result(answer).isError).toBe(false);
+		expect((await open("second")).ticketId).toBe(next.ticketId);
+		await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS);
+		expect((await open("second")).ticketId).not.toBe(next.ticketId);
+	});
+});
+
 describe("the writer session", () => {
 	it("authorizes writes with a one-use credential that is never stored, and ends it", async () => {
 		const { app, store, watch } = setup({ writable: false });
@@ -1068,6 +1193,10 @@ describe("the writer session", () => {
 
 	it("refuses the submission when a writer session authorized after the capture ended is not confirmed ended", async () => {
 		const { app, store } = setup({ writable: false });
+		let signal: (() => void) | undefined;
+		const started = new Promise<void>((resolve) => {
+			signal = resolve;
+		});
 		let release: (() => void) | undefined;
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
@@ -1077,6 +1206,7 @@ describe("the writer session", () => {
 		);
 		vi.spyOn(store.connector, "authorizeWriter").mockImplementation(
 			async (input) => {
+				signal?.();
 				await gate;
 				return authorizeWriter(input);
 			},
@@ -1097,6 +1227,7 @@ describe("the writer session", () => {
 			},
 			APPS,
 		);
+		await started;
 		await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS);
 		vi.spyOn(store.connector, "endWriterSession").mockRejectedValueOnce(
 			new SecretStoreConnectorError("forbidden"),
@@ -1119,6 +1250,10 @@ describe("the writer session", () => {
 
 	it("ends a writer session authorized after the capture was ended", async () => {
 		const { app, store } = setup({ writable: false });
+		let signal: (() => void) | undefined;
+		const started = new Promise<void>((resolve) => {
+			signal = resolve;
+		});
 		let release: (() => void) | undefined;
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
@@ -1128,6 +1263,7 @@ describe("the writer session", () => {
 		);
 		vi.spyOn(store.connector, "authorizeWriter").mockImplementation(
 			async (input) => {
+				signal?.();
 				await gate;
 				return authorizeWriter(input);
 			},
@@ -1148,6 +1284,7 @@ describe("the writer session", () => {
 			},
 			APPS,
 		);
+		await started;
 		await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS);
 		release?.();
 		expect(result(await submitted).isError).toBe(true);

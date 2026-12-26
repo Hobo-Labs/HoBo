@@ -147,12 +147,15 @@ export function createInfisicalRelaySetupWriter(
 			...(options.fetch === undefined ? undefined : { fetch: options.fetch }),
 		});
 		let refused: RelaySetupWriteError | undefined;
+		let pending: string | undefined;
 		const written: string[] = [];
 		try {
 			await client.signIn();
 			await client.proveWritable([...entries.keys()]);
 			for (const [name, value] of entries) {
+				pending = name;
 				await client.putSecret(name, value);
+				pending = undefined;
 				written.push(name);
 			}
 		} catch (error) {
@@ -166,6 +169,12 @@ export function createInfisicalRelaySetupWriter(
 					? { remedy: error.message }
 					: undefined),
 			});
+			if (
+				pending !== undefined &&
+				error instanceof InfisicalError &&
+				error.code === "write-uncertain"
+			)
+				Object.assign(refused, { uncertainEntry: pending });
 		}
 		requireAccessEnded(await endWriterSession(client, credential.clientId));
 		if (refused !== undefined) throw refused;

@@ -59,6 +59,12 @@ export function createRelayOwnerSignOut(
 			try {
 				await options.write(writer, new Map([[CONTROL_TOKENS, written]]));
 			} catch (error) {
+				if (
+					!(error instanceof RelaySetupWriteError) ||
+					error.written.includes(CONTROL_TOKENS) ||
+					("uncertainEntry" in error && error.uncertainEntry === CONTROL_TOKENS)
+				)
+					options.invalidate();
 				const code =
 					error instanceof RelaySetupWriteError ? error.code : undefined;
 				throw new RelayOwnerSignOutError(

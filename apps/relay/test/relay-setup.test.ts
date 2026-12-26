@@ -337,6 +337,27 @@ describe("the setup writer", () => {
 		});
 	});
 
+	it("keeps an unconfirmed write separate from the entries it wrote", async () => {
+		const { world, sent } = store();
+		const fetchImpl: typeof fetch = async (input, init) => {
+			const response = await world.fetchImpl(input, init);
+			if (init?.method === "PATCH") throw new Error("reply lost");
+			return response;
+		};
+		await expect(
+			createInfisicalRelaySetupWriter(binding, { fetch: fetchImpl })(
+				{ clientId: "owner-client", clientSecret: "fixture-client-secret" },
+				new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
+			),
+		).rejects.toMatchObject({
+			code: "store-unavailable",
+			written: [],
+			uncertainEntry: "HOBO_CI_CONFIG_JSON",
+		});
+		expect(sent().at(-1)).toBe("POST /api/v1/auth/token/revoke");
+		expectContract(world);
+	});
+
 	it("fails closed when the store does not confirm the writer token revoke", async () => {
 		const { world, sent } = store();
 		const fetchImpl: typeof fetch = async (input, init) => {
