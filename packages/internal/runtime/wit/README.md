@@ -178,3 +178,7 @@ in-flight calls across revocation, and retain capacity until an uncertain call
 settles. The bounded `NotificationWitHost` model assumes the provider reports
 its outcomes truthfully; it includes a scenario in which retrying an unknown
 attempt produces a second effect.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

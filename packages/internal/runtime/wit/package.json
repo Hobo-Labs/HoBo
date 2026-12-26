@@ -76,7 +76,7 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs -p tsconfig.test.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"codegen": "node --import ../../../../scripts/lib/ts-loader.mts scripts/generate-bindings.ts",
 		"wit:gen": "node --import ../../../../scripts/lib/ts-loader.mts scripts/generate-bindings.ts",
