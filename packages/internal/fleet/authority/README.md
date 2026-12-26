@@ -25,8 +25,8 @@ gets the tags of all.
 A rule compares `equals` with each whole value of the claim. Values are separated
 by commas, and in `scope` and `scp` also by spaces, so `acme` does not match the
 group `acme contractors`. A provider that sends another claim as one
-space-separated string needs a rule for the whole string. A group name that
-contains a comma reads as several groups, so do not let people choose such names.
+space-separated string needs a rule for the whole string. The
+OpenID Connect sign-in writes a comma inside a listed group name as `%2C`.
 
 ## Parts
 
