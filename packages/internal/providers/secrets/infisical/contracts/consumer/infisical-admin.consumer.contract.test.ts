@@ -13,6 +13,7 @@ import {
 	bootstrapInfisicalInstance,
 	createInfisicalAdmin,
 	InfisicalError,
+	recordedIdentity,
 } from "../../src/index.js";
 
 const contractsDir = path.resolve(
@@ -223,9 +224,17 @@ describe("Infisical's admin API (consumer contract)", () => {
 			siteUrl: url,
 			accessToken: ADMIN_TOKEN,
 		});
-		await admin.updateOidcAuth("deploy-identity", DEPLOY_TRUST);
+		await admin.updateOidcAuth(
+			recordedIdentity("deploy-identity"),
+			DEPLOY_TRUST,
+		);
 		expect(
-			await codeOf(admin.updateOidcAuth("no-oidc-identity", DEPLOY_TRUST)),
+			await codeOf(
+				admin.updateOidcAuth(
+					recordedIdentity("no-oidc-identity"),
+					DEPLOY_TRUST,
+				),
+			),
 		).toBe("not-found");
 		// Repair only: no identity or project is created on the way.
 		expect(seen.map(({ request }) => request.method)).toEqual([
@@ -265,7 +274,7 @@ describe("Infisical's admin API (consumer contract)", () => {
 			accessToken: ADMIN_TOKEN,
 		});
 		expect(await admin.probeToken("relay-identity")).toBe("valid");
-		await admin.deleteIdentity("bootstrap-identity");
+		await admin.deleteIdentity(recordedIdentity("bootstrap-identity"));
 		expect(await admin.probeToken("bootstrap-identity")).toBe("revoked");
 		expectRecorded();
 	});

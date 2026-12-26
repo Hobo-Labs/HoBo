@@ -49,6 +49,7 @@ export function bitwardenSource(
 				}).catch(() => {
 					throw new ProjectionError(true);
 				});
+				if (signal.aborted) throw new ProjectionError(false);
 				if (!jwt) throw new ProjectionError(true);
 				return (options.fetch ?? fetch)(audience, {
 					method: "GET",
@@ -62,7 +63,7 @@ export function bitwardenSource(
 					signal,
 				});
 			};
-			try {
+			const project = async () => {
 				let response = await request();
 				if (
 					response.status === 503 &&
@@ -84,10 +85,23 @@ export function bitwardenSource(
 					);
 				}
 				return document.parse(await readBoundedJsonResponse(response)).entries;
+			};
+			const listener = new AbortController();
+			const timeout = new Promise<never>((_, reject) => {
+				signal.addEventListener(
+					"abort",
+					() => reject(new ProjectionError(false)),
+					{ once: true, signal: listener.signal },
+				);
+			});
+			try {
+				return await Promise.race([project(), timeout]);
 			} catch (error) {
 				throw error instanceof ProjectionError
 					? error
 					: new ProjectionError(false);
+			} finally {
+				listener.abort();
 			}
 		},
 	});

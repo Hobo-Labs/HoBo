@@ -94,8 +94,12 @@ function canonicalPath(path: string): string {
 	}
 }
 
+export function projectStreamKey(projectDir: string): string {
+	return createHash("sha256").update(canonicalPath(projectDir)).digest("hex");
+}
+
 export function offerStreamFor(projectDir: string): string {
-	return `offer:${createHash("sha256").update(canonicalPath(projectDir)).digest("hex")}`;
+	return `offer:${projectStreamKey(projectDir)}`;
 }
 
 async function withOfferStore<T>(

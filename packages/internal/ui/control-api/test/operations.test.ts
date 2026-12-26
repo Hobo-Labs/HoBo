@@ -3,8 +3,10 @@ import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { expect, it } from "vitest";
 import pact from "../contracts/pacts/control-operations.pact.json";
+import { parseApplicationAccessOffer } from "../src/_generated/cue/control_api/parse.js";
 import {
 	type ControlApiServerOptions,
 	createControlApiServer,
@@ -37,7 +39,7 @@ it("keeps each request tied to its verified session and preserves result envelop
 			operations: {
 				resolve: async (req) => {
 					if (req.headers.authorization !== "present") return;
-					return async (input) => {
+					const answer = (input: Parameters<typeof JSON.stringify>[0]) => {
 						seen.push({ input });
 						const row = pact.interactions.find(
 							(i) => JSON.stringify(i.request.body) === JSON.stringify(input),
@@ -45,6 +47,23 @@ it("keeps each request tied to its verified session and preserves result envelop
 						if (!row) throw Error("private details");
 						return row.response.body;
 					};
+					return Object.assign(
+						async (input: Parameters<typeof answer>[0]) =>
+							isDeepStrictEqual(input, { intent: "audit" })
+								? { status: "audited" }
+								: answer(input),
+						{
+							access: {
+								available: async () => true,
+								offer: async () =>
+									parseApplicationAccessOffer(answer({ intent: "offer" })),
+								async redeem(handoffId: string) {
+									answer({ intent: "redeem", handoffId });
+									return "handoff_spent" as const;
+								},
+							},
+						},
+					);
 				},
 			},
 		},

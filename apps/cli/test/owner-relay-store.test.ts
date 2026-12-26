@@ -205,3 +205,38 @@ it("rejects a conflicting revision on readback even if its value matches", async
 		session.deposit(proposed, abort.signal, previous),
 	).rejects.toThrow();
 });
+
+it("recovers a dropped Bitwarden readback without repeating the approved creation", async () => {
+	const { port, session, abort } = fixture();
+	const access = port.access.bind(port);
+	const writes = vi.spyOn(port, "createOnly");
+	const reads = vi
+		.spyOn(port, "access")
+		.mockImplementationOnce(access)
+		.mockRejectedValueOnce(
+			new TypeError("fetch failed", {
+				cause: Object.assign(new Error(), { code: "ECONNRESET" }),
+			}),
+		);
+	await session.deposit(new Map([[key, "123"]]), abort.signal);
+	expect(writes).toHaveBeenCalledTimes(1);
+	expect(reads).toHaveBeenCalledTimes(4);
+	expect(await session.read(key)).toBe("123");
+});
+
+it("fences transient reads on cancellation and selection changes", async () => {
+	for (const mode of ["cancel", "replace", "exhaust", "other"]) {
+		const { port, session, abort, revoke } = fixture();
+		const reads = vi.spyOn(port, "access").mockImplementation(async () => {
+			if (mode === "cancel") abort.abort();
+			if (mode === "replace") revoke();
+			throw Object.assign(new Error("private"), {
+				code: mode === "other" ? "EACCES" : "ETIMEDOUT",
+			});
+		});
+		await expect(session.read(key, abort.signal)).rejects.toThrow(
+			/^The relay store could not be verified\.$/,
+		);
+		expect(reads).toHaveBeenCalledTimes(mode === "exhaust" ? 3 : 1);
+	}
+});
