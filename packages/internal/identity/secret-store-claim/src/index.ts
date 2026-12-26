@@ -1,4 +1,3 @@
-export type { ClaimAction } from "./_generated/cue/secret_store_claim/types.js";
 export type {
 	SecretStoreEvidence,
 	SecretStoreOffer,
@@ -16,11 +15,6 @@ export {
 	secretStoreClaimBundle,
 	secretStoreClaimItem,
 } from "./claim.js";
-export {
-	type ClaimActionOpener,
-	openOwnedClaimAction,
-	PresentedClaimAction,
-} from "./claim-action.js";
 export {
 	SECRET_STORE_ERROR_CODES,
 	SecretStoreError,
