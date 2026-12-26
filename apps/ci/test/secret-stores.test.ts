@@ -7,6 +7,7 @@ import { parseInfisicalBinding } from "@hobo/secrets-infisical";
 import { describe, expect, it } from "vitest";
 
 import { storeSettings } from "../src/ceremony-settings.js";
+import { HOBO_SIGN_IN } from "../src/infisical-oauth.js";
 import { STORE_CHOICE } from "../src/owner-store.js";
 import { openSecretStore } from "../src/secret-stores.js";
 
@@ -328,4 +329,87 @@ describe("Bitwarden Secrets Manager", () => {
 		if (!signedOut.ok)
 			expect(signedOut.remediation.join(" ")).toMatch(/access token/);
 	});
+});
+
+describe("opening Infisical with the owner's HoBo sign-in", () => {
+	const open = (
+		hoboSession: (() => Promise<string>) | undefined,
+		login: Response,
+	) => {
+		const bodies: unknown[] = [];
+		const vault = createTrustedVault();
+		vault.put("INFISICAL_TOKEN", "synthetic-owner-session");
+		const opening = openSecretStore(
+			"infisical",
+			{
+				INFISICAL_PROJECT_ID: "proj",
+				INFISICAL_ENVIRONMENT: "prod",
+				INFISICAL_SECRET_PATH: "/hobo-cd",
+				INFISICAL_IDENTITY_ID: "identity-1",
+				INFISICAL_SIGN_IN: HOBO_SIGN_IN,
+			},
+			vault,
+			{
+				...(hoboSession ? { hoboSession } : undefined),
+				fetch: async (input, init) => {
+					expect(new URL(String(input)).pathname).toBe(
+						"/api/v1/auth/oidc-auth/login",
+					);
+					bodies.push(JSON.parse(String(init?.body)));
+					return login;
+				},
+			},
+		);
+		return { opening, bodies };
+	};
+	const granted = () =>
+		Response.json({
+			accessToken: "synthetic-store-access",
+			expiresIn: 600,
+			accessTokenMaxTTL: 600,
+			tokenType: "Bearer",
+		});
+
+	it("trades the session for store access and ignores a store token in hand", async () => {
+		const { opening, bodies } = open(
+			async () => "header.payload.signature",
+			granted(),
+		);
+		expect(await opening).toMatchObject({ ok: true });
+		expect(bodies).toEqual([
+			{ identityId: "identity-1", jwt: "header.payload.signature" },
+		]);
+	});
+
+	it.each([
+		["a caller without a session", undefined, granted(), /cannot open/u, 0],
+		[
+			"an expired session",
+			async () => {
+				throw new Error("expired");
+			},
+			granted(),
+			/missing or has expired/u,
+			0,
+		],
+		[
+			"another person's session",
+			async () => "header.payload.signature",
+			Response.json({ message: "denied" }, { status: 403 }),
+			/Infisical refused your HoBo sign-in/u,
+			1,
+		],
+	])(
+		"refuses %s with a next step",
+		async (_name, session, login, message, sent) => {
+			const { opening, bodies } = open(session, login);
+			const refused = await opening;
+			expect(refused).toMatchObject({
+				ok: false,
+				message: expect.stringMatching(message),
+				remediation: [expect.stringMatching(/hobo login|own computer/u)],
+			});
+			expect(bodies).toHaveLength(sent);
+		},
+	);
 });

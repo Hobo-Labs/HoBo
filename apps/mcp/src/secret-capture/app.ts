@@ -128,6 +128,7 @@ export type SecretStoreStatus =
 	| Readonly<{
 			connected: true;
 			storeRef: string;
+			bindingId?: symbol;
 			writable: boolean;
 			/** The spec that authorizes writes, when they are not authorized yet. */
 			writerSpec: string;
@@ -137,12 +138,14 @@ export interface SecretStoreConnector {
 	status(): Promise<SecretStoreStatus>;
 	authorizeWriter(input: {
 		readonly clientId: string;
+		readonly bindingId?: symbol;
 		readonly secret: CapturedSecret;
 	}): Promise<Readonly<{ ref: string; expiresAt: string }>>;
 	/** Write one value; resolve to the entry's reference. */
 	store(
 		target: Exclude<SecretCaptureTarget, "writer">,
 		secret: CapturedSecret,
+		bindingId?: symbol,
 	): Promise<Readonly<{ ref: string }>>;
 	/** End the writer session (revoke what it obtained). Idempotent. */
 	endWriterSession(): Promise<"ended" | "none">;
@@ -263,6 +266,7 @@ type Ticket = {
 	readonly openedAtMs: number;
 	readonly expiresAtMs: number;
 	readonly writerClientId: string | undefined;
+	readonly bindingId: string | symbol | undefined;
 	readonly handoff: ReturnType<
 		NonNullable<CreateSecretCaptureAppOptions["handoffFor"]>
 	>;
@@ -273,6 +277,7 @@ type Ticket = {
 	page: OwnerPage | undefined;
 	pageServed: boolean;
 	attempts: number;
+	writeUnconfirmed?: boolean;
 	delivering: boolean;
 };
 
@@ -694,9 +699,13 @@ export function createSecretCaptureApp(
 		);
 	}
 
-	async function refuseIfNotWritable(
+	async function checkStore(
 		spec: ParsedSecretCaptureSpec,
-	): Promise<SecretCaptureError | undefined> {
+	): Promise<
+		| Extract<SecretStoreStatus, { connected: true }>
+		| SecretCaptureError
+		| undefined
+	> {
 		if (spec.target === "handoff")
 			return options.handoff === undefined && options.handoffFor === undefined
 				? new SecretCaptureError(
@@ -719,7 +728,7 @@ export function createSecretCaptureApp(
 				"A secret store is configured, but this session may not write to it yet.",
 				`Call ${CAPTURE_SECRET_TOOL} with name ${status.writerSpec} and writerClientId (the writer identity's Client ID) first; the owner enters its one-use client secret in the same kind of form.`,
 			);
-		return undefined;
+		return status;
 	}
 
 	async function capture(
@@ -747,25 +756,29 @@ export function createSecretCaptureApp(
 				"SECRET_CAPTURE_WRITER_CLIENT_ID_REQUIRED",
 				"This connection needs authorization through the secure HoBo owner hand-off.",
 			);
-		const refusal = await refuseIfNotWritable(spec);
-		if (refusal !== undefined) {
-			emit("secret.CaptureRefused", { name: spec.name, code: refusal.code });
-			throw refusal;
-		}
 		const replace = objectAt(args, "replace") === true;
 		const endingsBefore = endings;
+		let status = await checkStore(spec);
 		for (
 			let round = rounds.get(spec.name);
 			!replace && round !== undefined;
 			round = rounds.get(spec.name)
-		)
+		) {
 			await round;
+			status = await checkStore(spec);
+		}
+		sweep();
 		if (endings !== endingsBefore)
 			throw new SecretCaptureError(
 				"SECRET_CAPTURE_CLOSED",
 				`${spec.name}'s capture was ended before its form opened.`,
 				`Call ${CAPTURE_SECRET_TOOL} again when the owner is ready.`,
 			);
+		if (status instanceof SecretCaptureError) {
+			emit("secret.CaptureRefused", { name: spec.name, code: status.code });
+			throw status;
+		}
+		const bindingId = status?.bindingId ?? status?.storeRef;
 		const handoff =
 			spec.target === "handoff" ? options.handoffFor?.(spec.name) : undefined;
 		if (spec.target === "handoff" && options.handoffFor && !handoff)
@@ -787,6 +800,10 @@ export function createSecretCaptureApp(
 		if (
 			previous !== undefined &&
 			!replace &&
+			previous.bindingId === bindingId &&
+			(spec.target !== "writer" ||
+				previous.writerClientId === writerClientId) &&
+			(previous.state !== "authorized" || status?.writable) &&
 			((previous.state === "awaiting-owner" &&
 				(previous.channel !== "url-elicitation" || support.urlElicitation)) ||
 				((previous.state === "stored" || previous.state === "authorized") &&
@@ -826,6 +843,7 @@ export function createSecretCaptureApp(
 					spec,
 					handoff,
 					writerClientId,
+					bindingId,
 					settle,
 				);
 				if (outcome !== undefined) return outcome;
@@ -843,6 +861,7 @@ export function createSecretCaptureApp(
 		spec: ParsedSecretCaptureSpec,
 		handoff: Ticket["handoff"],
 		writerClientId: string | undefined,
+		bindingId: Ticket["bindingId"],
 		settle: () => void,
 	): Promise<SecretCaptureOutcome | undefined> {
 		const keys = createCaptureKeyPair();
@@ -855,6 +874,7 @@ export function createSecretCaptureApp(
 			expiresAtMs: opened + ttlMs,
 			writerClientId: spec.target === "writer" ? writerClientId : undefined,
 			handoff,
+			bindingId,
 			state: "awaiting-owner",
 			keys,
 			publicKey: keys.publicKey,
@@ -998,8 +1018,12 @@ export function createSecretCaptureApp(
 			return refusalResult(
 				new SecretCaptureError(
 					"SECRET_CAPTURE_ATTEMPTS_EXHAUSTED",
-					`${ticket.spec.name} was refused ${ticket.attempts} times; this capture is closed.`,
-					`Open a new one with ${CAPTURE_SECRET_TOOL}.`,
+					ticket.writeUnconfirmed
+						? `This capture is closed. HoBo could not confirm whether ${ticket.spec.name} was stored.`
+						: `${ticket.spec.name} was refused ${ticket.attempts} times; this capture is closed.`,
+					ticket.writeUnconfirmed
+						? "Check the entry in the owner store before trying again."
+						: `Open a new one with ${CAPTURE_SECRET_TOOL}.`,
 				),
 				ticket.spec.name,
 			);
@@ -1098,9 +1122,22 @@ export function createSecretCaptureApp(
 	): Promise<SecretCaptureToolResult> {
 		let state: "stored" | "authorized";
 		try {
+			const status = await checkStore(ticket.spec);
+			sweep();
+			if (ticket.state !== "awaiting-owner") return closed();
+			if (status instanceof SecretCaptureError)
+				return failed(ticket, status, "secret.CaptureRefused", status.code);
+			if (ticket.bindingId !== (status?.bindingId ?? status?.storeRef)) {
+				shut(ticket, "closed");
+				emit("secret.CaptureClosed", ticketFields(ticket));
+				return closed();
+			}
 			if (ticket.spec.target === "writer") {
 				await options.connector.authorizeWriter({
 					clientId: ticket.writerClientId ?? "",
+					...(status?.bindingId !== undefined && {
+						bindingId: status.bindingId,
+					}),
 					secret,
 				});
 				sweep();
@@ -1127,15 +1164,16 @@ export function createSecretCaptureApp(
 				}
 				state = "authorized";
 			} else {
-				const refusal = await refuseIfNotWritable(ticket.spec);
-				if (refusal !== undefined)
-					return failed(ticket, refusal, "secret.CaptureRefused", refusal.code);
-				sweep();
-				if (ticket.state !== "awaiting-owner") return closed();
 				if (ticket.spec.target === "handoff") {
 					// To the waiting ceremony, in memory; no store, no file.
 					if (ticket.handoff) await ticket.handoff.receive(secret);
 					else await options.handoff?.(secret);
+				} else if (status?.bindingId !== undefined) {
+					await options.connector.store(
+						ticket.spec.target,
+						secret,
+						status.bindingId,
+					);
 				} else {
 					await options.connector.store(ticket.spec.target, secret);
 				}
@@ -1145,6 +1183,12 @@ export function createSecretCaptureApp(
 		} catch (error) {
 			const code =
 				error instanceof SecretStoreConnectorError ? error.code : "unavailable";
+			if (
+				code === "unavailable" &&
+				ticket.spec.target !== "writer" &&
+				ticket.spec.target !== "handoff"
+			)
+				ticket.writeUnconfirmed = true;
 			const refusal =
 				ticket.spec.target === "writer"
 					? new SecretCaptureError(
@@ -1154,8 +1198,14 @@ export function createSecretCaptureApp(
 						)
 					: new SecretCaptureError(
 							"SECRET_STORE_WRITE_FAILED",
-							`The secret store did not store ${ticket.spec.name} (${code}).`,
-							"Check the writer identity's role on this folder, then submit again.",
+							ticket.writeUnconfirmed
+								? `HoBo could not confirm whether ${ticket.spec.name} was stored (${code}).`
+								: `The secret store did not store ${ticket.spec.name} (${code}).`,
+							ticket.writeUnconfirmed
+								? "Check the entry in the owner store and the writer identity's role before trying again."
+								: code === "ownership-unproven"
+									? "The store already has an entry of that name HoBo cannot tell it made, and it was left unchanged. Add the metadata managed-by=hobo to it to hand it over to HoBo, or rename it; the writer identity also needs the Describe Secret permission to see the metadata. Then submit again."
+									: "Check the writer identity's role on this folder, then submit again.",
 						);
 			return failed(ticket, refusal, "secret.CaptureRefused", code);
 		}

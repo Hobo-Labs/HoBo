@@ -5,6 +5,7 @@ import {
 	DEFAULT_INFISICAL_ENVIRONMENT,
 	provisionInfisicalAccess,
 } from "./infisical-access.js";
+import { HOBO_SIGN_IN } from "./infisical-oauth.js";
 import {
 	ONE_PASSWORD_SERVICE_ACCOUNT_EXPIRES_AT,
 	provisionOnePasswordAccess,
@@ -66,6 +67,22 @@ export async function signInOwnerStore(
 		return true;
 	});
 	let owner = await input.open();
+	const locator = ownerLocator(deps);
+	const signInKind =
+		plainEnv.INFISICAL_SIGN_IN || (await locator.read()).INFISICAL_SIGN_IN;
+	if (
+		owner.id === "infisical" &&
+		signInKind === HOBO_SIGN_IN &&
+		owner.opened === undefined &&
+		!input.whatIf
+	)
+		return refusedWith({
+			code: `HOBO_${family.toUpperCase()}_INFISICAL_SIGN_IN`,
+			message: "This command cannot open Infisical with your HoBo sign-in.",
+			remediation: [
+				"Run it on your own computer, without INFISICAL_SIGN_IN=hobo.",
+			],
+		});
 	if (owner.opened === undefined && restored.length > 0) {
 		for (const name of restored) {
 			vault.drop(name);
@@ -75,14 +92,12 @@ export async function signInOwnerStore(
 	}
 	if (!owner.chosen || input.whatIf || owner.opened !== undefined)
 		return { kind: "owner", owner };
-	const locator = ownerLocator(deps);
 	if (
 		owner.id === "infisical" &&
 		deps.runCommand !== undefined &&
 		!vault.has("INFISICAL_TOKEN") &&
 		input.workloadOidc === undefined &&
-		!plainEnv.INFISICAL_SIGN_IN &&
-		!(await locator.read()).INFISICAL_SIGN_IN
+		!signInKind
 	) {
 		const saved = await locator.read();
 		const projectId =

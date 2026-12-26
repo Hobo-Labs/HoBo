@@ -365,31 +365,6 @@
 			}
 		},
 		{
-			"description": "revoke a weighted rule across two mapped pools",
-			"request": {
-				"method": "DELETE",
-				"path": "/client/v4/zones/zone-a/load_balancers/lb-weighted",
-				"headers": {
-					"Accept": "application/json",
-					"Authorization": "Bearer test-token"
-				}
-			},
-			"response": {
-				"status": 200,
-				"headers": {
-					"Content-Type": "application/json"
-				},
-				"body": {
-					"success": true,
-					"errors": [],
-					"messages": [],
-					"result": {
-						"id": "lb-weighted"
-					}
-				}
-			}
-		},
-		{
 			"description": "observe a healthy pool",
 			"request": {
 				"method": "GET",

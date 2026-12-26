@@ -67,6 +67,11 @@
 			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"uuid": "uuid-app-primary", "name": "app-primary", "created_at": "2026-01-01T00:00:00.000Z", "version": "production", "num_tables": 0, "file_size": 0, "read_replication": {"mode": "disabled"}}}}
 		},
 		{
+			"description": "d1: create a database with automatic read replication",
+			"request": {"method": "POST", "path": "/client/v4/accounts/acct-1234/d1/database", "body": {"name": "app-primary", "read_replication": {"mode": "auto"}}},
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"uuid": "uuid-app-primary", "name": "app-primary", "created_at": "2026-01-01T00:00:00.000Z", "version": "production", "num_tables": 0, "file_size": 0, "read_replication": {"mode": "auto"}}}}
+		},
+		{
 			"description": "d1: turn on read replication",
 			"request": {"method": "PATCH", "path": "/client/v4/accounts/acct-1234/d1/database/uuid-app-primary", "body": {"read_replication": {"mode": "auto"}}},
 			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"uuid": "uuid-app-primary", "name": "app-primary", "created_at": "2026-01-01T00:00:00.000Z", "version": "production", "num_tables": 0, "file_size": 0, "read_replication": {"mode": "auto"}}}}
@@ -312,7 +317,7 @@
 		{
 			"description": "workers: get settings",
 			"request": {"method": "GET", "path": "/client/v4/accounts/acct-1234/workers/scripts/app-primary/settings"},
-			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"bindings": [], "compatibility_date": "2026-01-01", "compatibility_flags": [], "logpush": false, "placement": {}, "tags": [], "tail_consumers": [], "usage_model": "standard"}}}
+			"response": {"status": 200, "headers": {"content-type": "application/json"}, "body": {"success": true, "errors": [], "messages": [], "result": {"bindings": [], "compatibility_date": "2026-01-01", "compatibility_flags": [], "logpush": false, "placement": {}, "tags": ["hobo-owner=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"], "tail_consumers": [], "usage_model": "standard"}}}
 		},
 		{
 			"description": "workers: upload a module script",
