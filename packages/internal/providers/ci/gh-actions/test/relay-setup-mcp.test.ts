@@ -312,6 +312,7 @@ describe("relay setup mode MCP", () => {
 			written: ["HOBO_CI_CONFIG_JSON", "HOBO_CI_GITHUB_APP_ID"],
 			refused: ["HOBO_CI_PUBLIC_URL"],
 			remaining: ["HOBO_CI_PUBLIC_URL"],
+			remedy: "",
 		});
 		expect(asked).toHaveLength(1);
 		expect(asked[0]?.params.mode).toBe("form");
@@ -367,6 +368,34 @@ describe("relay setup mode MCP", () => {
 			logs.some((line) => line.includes("hobo_ci_relay_setup_write_failed")),
 		).toBe(true);
 		expectNoValues([JSON.stringify(result), ...logs]);
+	});
+
+	it("passes on which entries were written and what the owner can do about the rest", async () => {
+		const { connect } = harness({
+			write: async () => {
+				throw new RelaySetupWriteError("ownership-unproven", {
+					written: ["HOBO_CI_GITHUB_APP_ID"],
+					remedy: "Add HoBo's mark to HOBO_CI_CONFIG_JSON.",
+				});
+			},
+		});
+		const { call } = await connect(() => ({
+			action: "accept",
+			content: {
+				[RELAY_SETUP_WRITER_CLIENT_ID]: WRITER_ID,
+				[RELAY_SETUP_WRITER_CLIENT_SECRET]: WRITER_SECRET,
+				HOBO_CI_GITHUB_APP_ID: APP_ID_VALUE,
+				HOBO_CI_CONFIG_JSON: CONFIG_VALUE,
+			},
+		}));
+		const { structuredContent } = await call(RELAY_SETUP_PROVIDE_TOOL);
+		expect(structuredContent).toMatchObject({
+			outcome: "ownership-unproven",
+			written: ["HOBO_CI_GITHUB_APP_ID"],
+			remedy: "Add HoBo's mark to HOBO_CI_CONFIG_JSON.",
+		});
+		expect(structuredContent?.remaining).toContain("HOBO_CI_CONFIG_JSON");
+		expect(structuredContent?.remaining).not.toContain("HOBO_CI_GITHUB_APP_ID");
 	});
 
 	it("shows no form without a writable store or a form-capable client", async () => {

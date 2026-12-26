@@ -194,7 +194,7 @@ that keeps what the data is for:
 | `cd-config`  | `rebuildable` | References into the secret store, which keeps its own replicas; `hobo cd up` rebuilds them idempotently. |
 
 `hobo cd up` plans that fleet (`src/journal-fleet.ts`): a writer, the policy's
-standbys and a witness, each a Neon Claimable Postgres database by default.
+standbys and a witness, each a Claimable Neon database by default.
 Creating a missing Neon member requires a durable, owner-scoped store with an
 atomic create-if-absent operation; Neon cannot deduplicate a create across
 processes or after a crash. Every owner store offers one: Infisical through its

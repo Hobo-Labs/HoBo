@@ -402,8 +402,13 @@ const VERBS = [
 		usage: [
 			"hobo serve [control] [global flags] [--port <port>] [--host <host>] [--home <path>] [--once]",
 			"hobo serve cd [--port <port>] [--host <host>] [--home <path>] [--simulate] [--yard <file,...>] [--once]",
+			"hobo serve console --config <file> [--port <port>] [--host <host>] [--home <path>] [--once]",
 		],
-		examples: ["hobo serve control --port 8790", "hobo serve cd --simulate"],
+		examples: [
+			"hobo serve control --port 8790",
+			"hobo serve cd --simulate",
+			"hobo serve console --config console.json",
+		],
 	},
 	{
 		name: "replay",
