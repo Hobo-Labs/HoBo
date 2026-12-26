@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
 import { CueConstraintError } from "@hobo/core/cue";
+import { compareSemver, type Semver, semver } from "@hobo/core/order";
+import {
+	type ContributedApp,
+	readContributedApp,
+} from "@hobo/manifest-contribution";
 import {
 	parseProviderManifest,
 	providerFromManifest,
@@ -8,7 +13,10 @@ import {
 	type ParsedCatalogEntry,
 	parseCatalogEntry,
 } from "../_generated/cue/catalogs/parse.js";
-import type { CatalogEntry } from "../_generated/cue/catalogs/types.js";
+import type {
+	CatalogEntry,
+	EntryKind,
+} from "../_generated/cue/catalogs/types.js";
 import {
 	definitionsFor,
 	type ResourceDefinition,
@@ -21,14 +29,7 @@ export function contentDigest(content: string): string {
 
 function manifestOf(content: string) {
 	const parsed = parseProviderManifest(content, "yaml");
-	if (!parsed.ok)
-		throw new CatalogError(
-			"content-invalid",
-			parsed.issues
-				.slice(0, 5)
-				.map(({ path, message }) => (path ? `${path}: ${message}` : message))
-				.join("; "),
-		);
+	if (!parsed.ok) throw invalidContent(parsed.issues);
 	return parsed.manifest;
 }
 
@@ -37,11 +38,37 @@ function line(text: string, limit: number): string {
 	return [...words].slice(0, limit).join("").trim();
 }
 
-function invalidField({ message }: CueConstraintError): CatalogError {
-	return new CatalogError(
+const invalidContent = (
+	problems: readonly { readonly path: string; readonly message: string }[],
+) =>
+	new CatalogError(
 		"content-invalid",
-		`the manifest does not fit a catalog entry: ${message}`,
+		problems
+			.slice(0, 5)
+			.map(({ path, message }) => (path ? `${path}: ${message}` : message))
+			.join("; "),
 	);
+
+function checkedEntry(
+	kind: EntryKind,
+	content: string,
+	about: { id: string | undefined; title: string; summary: string },
+): ParsedCatalogEntry {
+	try {
+		return parseCatalogEntry({
+			...about,
+			kind,
+			content,
+			digest: contentDigest(content),
+		});
+	} catch (error) {
+		throw error instanceof CueConstraintError
+			? new CatalogError(
+					"content-invalid",
+					`it does not fit a catalog entry: ${error.message}`,
+				)
+			: error;
+	}
 }
 
 export function providerEntry(manifest: string): ParsedCatalogEntry {
@@ -52,18 +79,60 @@ export function providerEntry(manifest: string): ParsedCatalogEntry {
 			"content-invalid",
 			"capabilities.mappings: declare at least one capability",
 		);
+	return checkedEntry("provider", content, {
+		id: provider?.id,
+		title: line(provider?.displayName ?? "", 80),
+		summary: line(provider?.description ?? "", 240),
+	});
+}
+
+function listedApp(content: string): ContributedApp {
+	const check = readContributedApp(content);
+	if (!check.ok) throw invalidContent(check.problems);
+	return check.app;
+}
+
+function releaseOf({ version }: ContributedApp): Semver {
 	try {
-		return parseCatalogEntry({
-			kind: "provider",
-			id: provider?.id,
-			title: line(provider?.displayName ?? "", 80),
-			summary: line(provider?.description ?? "", 240),
-			content,
-			digest: contentDigest(content),
-		});
-	} catch (error) {
-		throw error instanceof CueConstraintError ? invalidField(error) : error;
+		return semver(version);
+	} catch {
+		throw new CatalogError(
+			"content-invalid",
+			"/version: write a semantic version, such as 1.0.0",
+		);
 	}
+}
+
+export function appEntry(listing: string): ParsedCatalogEntry {
+	const app = listedApp(listing);
+	if (app.source === undefined)
+		throw new CatalogError(
+			"content-invalid",
+			"/source: name the repository and the full commit that hold the app",
+		);
+	releaseOf(app);
+	return checkedEntry("template", JSON.stringify(app), {
+		id: app.id,
+		title: line(app.title, 80),
+		summary: line(app.outcome, 240),
+	});
+}
+
+export function requireNewerVersion(
+	held: CatalogEntry,
+	next: CatalogEntry,
+): void {
+	if (held.kind !== "template" || next.kind !== "template") return;
+	const before = readContributedApp(held.content);
+	if (
+		before.ok &&
+		compareSemver(releaseOf(listedApp(next.content)), releaseOf(before.app)) <=
+			0
+	)
+		throw new CatalogError(
+			"content-invalid",
+			`/version: write a version higher than ${before.app.version}, the one listed now`,
+		);
 }
 
 export function providerDefinitions(content: string): ResourceDefinition[] {

@@ -24,7 +24,12 @@ import {
 	installedProviders,
 	type PlannerRegistry,
 } from "../registry/catalog.js";
-import { providerEntry, readableDefinitions } from "./entry.js";
+import {
+	appEntry,
+	providerEntry,
+	readableDefinitions,
+	requireNewerVersion,
+} from "./entry.js";
 import { CatalogError } from "./errors.js";
 import {
 	applyFact,
@@ -76,13 +81,18 @@ export interface Catalogs {
 		state: string,
 		reason: string,
 	): Promise<void>;
-	propose(organization: string, manifest: string): Promise<string>;
+	propose(
+		organization: string,
+		content: string,
+		kind?: EntryKind,
+	): Promise<string>;
 	decidePrivate(
 		organization: string,
-		provider: string,
+		id: string,
 		digest: string,
 		state: string,
 		reason: string,
+		kind?: EntryKind,
 	): Promise<void>;
 }
 
@@ -160,6 +170,19 @@ export function openCatalogs({
 			provides.set(id, ports);
 		}
 		return new Map([...provides].map(([id, ports]) => [id, [...ports].sort()]));
+	}
+
+	async function refuseInstalled(id: string): Promise<void> {
+		await registry.refresh?.();
+		const installed = installedProviders(registry);
+		if (
+			installed.has(id) ||
+			[...installed].some((provider) => decisionId(provider) === id)
+		)
+			throw new CatalogError(
+				"id-taken",
+				"an installed provider already has that ID",
+			);
 	}
 
 	return {
@@ -251,19 +274,11 @@ export function openCatalogs({
 						};
 			});
 		},
-		async propose(organization, manifest) {
+		async propose(organization, content, kind = "provider") {
 			await permitted(organization, "configure");
-			const entry = providerEntry(manifest);
-			await registry.refresh?.();
-			const installed = installedProviders(registry);
-			if (
-				installed.has(entry.id) ||
-				[...installed].some((provider) => decisionId(provider) === entry.id)
-			)
-				throw new CatalogError(
-					"id-taken",
-					"an installed provider already has that ID",
-				);
+			const entry =
+				kind === "template" ? appEntry(content) : providerEntry(content);
+			if (kind === "provider") await refuseInstalled(entry.id);
 			await change(organization, "configure", (catalog, held) => {
 				const own = catalog.private.find((other) => names(entry)(other.entry));
 				if (own?.entry.digest === entry.digest) return undefined;
@@ -276,6 +291,7 @@ export function openCatalogs({
 						"forbidden",
 						"only an owner can replace an entry that was already decided",
 					);
+				if (own !== undefined) requireNewerVersion(own.entry, entry);
 				return {
 					type: "catalog.PrivateEntryProposed",
 					data: { organization, entry },
@@ -283,9 +299,16 @@ export function openCatalogs({
 			});
 			return entry.id;
 		},
-		async decidePrivate(organization, id, digest, state, reason) {
+		async decidePrivate(
+			organization,
+			id,
+			digest,
+			state,
+			reason,
+			kind = "provider",
+		) {
 			const decided = {
-				kind: "provider",
+				kind,
 				id,
 				digest,
 				state: parsePrivateState(state),

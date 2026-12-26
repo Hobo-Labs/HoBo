@@ -698,7 +698,7 @@ With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` a
 
 ## Organization catalogs
 
-`@hobo/control-plane/catalogs` keeps, for each organization, which providers its projects may use and the private provider entries it added. `openCatalogs({ store, member, registry })` acts for one signed-in person, like `openOrganizations`.
+`@hobo/control-plane/catalogs` keeps, for each organization, which providers its projects may use and the private providers and apps it added. `openCatalogs({ store, member, registry })` acts for one signed-in person, like `openOrganizations`.
 
 | Role | See the catalog | Propose a private entry | Decide an entry, set the rule for undecided providers |
 | --- | --- | --- | --- |
@@ -730,6 +730,8 @@ Pass `openCatalogAuthority({ store })` as `catalogs` in `GatewayDeps` to enforce
 `teardown` returns a registry without catalog refusals that keeps each resource on the provider it runs on, so it can still be removed. For a private provider, pass the deployment history or let the authority read it. Teardown checks the applied plan against previously approved manifests from the supplying organization and uses the recorded region. If several fit, it uses the one approved last, because a removal takes only the provider, port, product and region. After a failed change, teardown needs the failed attempt and the last applied one to agree on these. If the evidence is missing or disagrees, teardown returns `entry-changed` before removal.
 
 A private entry is a provider manifest. Its ID cannot be the ID of an installed provider, approved or not. If a provider with that ID is installed later, it is refused until an owner decides on it. A project that already runs on the private entry keeps using the entry under that ID. `match.Decided` records the organization that supplied a private provider as `catalogOrganization`. An approval names the digest of the content that the owner saw, and `entry-changed` means that the content is different now. New content returns the entry to `proposed`; only an owner can replace an entry that was already decided. An approved entry makes a provider plannable. It does not install an implementation, so a deployment also needs one.
+
+An organization can also list its own apps. Pass `"template"` as the last argument of `propose` with an app listing in the [contributed app format](../../manifest/contribution/README.md), and of `decidePrivate` to decide on it. The listing must name the repository and commit that hold the app. New content needs a higher `version`. The catalog keeps the checked listing, not the original text, so a repeated JSON key can't hide anything. Listing an app reads its text only: nothing is fetched, installed or run. An app and a provider can share an ID. Approval says that the organization allows the app. It never says that HoBo or anyone else verified it.
 
 `data-models/catalogs.cue` defines the entry format. `#CatalogEntry` has a `kind` (`provider` or `template`), an ID, a title, a summary, the content and its digest. It is closed, so an entry cannot carry its own claim to be verified. Only `provider` entries take part in planning.
 
