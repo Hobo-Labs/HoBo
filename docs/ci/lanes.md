@@ -773,8 +773,8 @@ A change to `release-staging` itself stages every image, about four minutes
 on four cores. `release-oci-live` splits the images over two shards,
 and a shard keeps its number when only one is planned. Neither lane runs in an
 ordinary merge group. `runner-controller-release` builds the controller that
-`release-runner-controller-build` hands to the signing job, without signing or
-publishing it, when a change reaches the build script, the package, a workspace
+`release-runner-controller-build` hands to the signing job and starts it with
+`--self-check`, without signing or publishing it, when a change reaches the build script, the package, a workspace
 dependency or the daemon's bundled `scripts/lib/deps-key.mts` helper. The manual `ci-guard` suite
 inspects the workflow definitions. The 12 GiB disk guard applies
 on self-hosted workers.
