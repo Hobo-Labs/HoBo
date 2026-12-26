@@ -34,7 +34,8 @@ export function createNodeSqliteDriver(
 		!fileState(options.path) &&
 		["-wal", "-shm", "-journal"].some((suffix) =>
 			fileState(options.path + suffix),
-		)
+		) &&
+		!fileState(options.path)
 	)
 		throw new JournalFormatError("SQLite sidecars exist without a main file");
 	const openOptions: DatabaseSyncOpenOptions = {
@@ -122,14 +123,25 @@ function previewNativeJournal(path: string): void {
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const before = fileState(path);
 		const walBefore = fileState(wal);
-		if (fileState(`${path}-journal`))
-			throw new JournalFormatError(
-				"a rollback journal requires an offline integrity check",
-			);
-		if (!walBefore && fileState(`${path}-shm`))
+		if (fileState(`${path}-journal`)) {
+			try {
+				inspectLive(path);
+				return;
+			} catch (error) {
+				if (error instanceof JournalFormatError) throw error;
+				if (before !== fileState(path) || !fileState(`${path}-journal`))
+					continue;
+				throw new JournalFormatError(
+					"a rollback journal requires an offline integrity check",
+				);
+			}
+		}
+		if (!walBefore && fileState(`${path}-shm`)) {
+			if (fileState(wal)) continue;
 			throw new JournalFormatError(
 				"a shared-memory sidecar exists without its WAL",
 			);
+		}
 		try {
 			reportingFormat(() =>
 				walBefore ? inspectCopy(path) : inspectReadonly(path, true),

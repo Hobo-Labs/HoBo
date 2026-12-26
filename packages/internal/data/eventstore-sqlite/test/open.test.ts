@@ -279,3 +279,81 @@ describe("current SQLite journal format", () => {
 		}
 	});
 });
+
+describe("opening a journal that another connection is creating", () => {
+	function opened(
+		path: string,
+		during: Readonly<{ exec?: (sql: string) => void; read?: () => void }>,
+	) {
+		const driver = createNodeSqliteDriver({ path });
+		return () =>
+			new SqliteJournal({
+				...driver,
+				exec(sql) {
+					during.exec?.(sql);
+					driver.exec(sql);
+				},
+				prepare(sql) {
+					const statement = driver.prepare(sql);
+					return {
+						...statement,
+						get(...params) {
+							const row = statement.get(...params);
+							if (sql === "PRAGMA user_version") during.read?.();
+							return row;
+						},
+					};
+				},
+			}).close();
+	}
+	it("reads one snapshot while the schema is committed", () => {
+		const path = disk("PRAGMA journal_mode = WAL");
+		const other = new DatabaseSync(path);
+		let created = false;
+		const open = opened(path, {
+			read() {
+				if (!created) other.exec(`BEGIN;${current}COMMIT;`);
+				created = true;
+			},
+		});
+		expect(open).not.toThrow();
+		expect(created).toBe(true);
+		other.close();
+	});
+	it("tries the journal mode again after another connection held the lock", () => {
+		let locked = 0;
+		const open = opened(join(directory(), "journal.sqlite"), {
+			exec(sql) {
+				if (sql.startsWith("PRAGMA journal_mode") && locked++ === 0)
+					throw new Error("database is locked");
+			},
+		});
+		expect(open).not.toThrow();
+		expect(locked).toBe(2);
+	});
+	it("refuses a crashed writer's rollback journal and keeps its bytes", () => {
+		const path = disk("PRAGMA page_size = 512; CREATE TABLE app_rows(data)");
+		const writer = new DatabaseSync(path);
+		writer.exec(
+			"PRAGMA cache_size = 1; BEGIN IMMEDIATE; WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200) INSERT INTO app_rows SELECT randomblob(400) FROM n;",
+		);
+		const crashed = join(directory(), "journal.sqlite");
+		for (const s of ["", "-journal"]) copyFileSync(path + s, crashed + s);
+		writer.close();
+		const before = fingerprint(crashed);
+		const driver = createNodeSqliteDriver({ path: crashed });
+		expect(() => driver.previewJournal?.()).toThrow(/rollback journal/);
+		driver.close();
+		expect(fingerprint(crashed)).toEqual(before);
+	});
+	it("does not take a live writer's rollback journal for a crash", () => {
+		const path = disk("CREATE TABLE app_rows(data)");
+		const writer = new DatabaseSync(path);
+		writer.exec("BEGIN IMMEDIATE; INSERT INTO app_rows VALUES (1)");
+		expect(existsSync(`${path}-journal`)).toBe(true);
+		const driver = createNodeSqliteDriver({ path });
+		expect(() => driver.previewJournal?.()).not.toThrow();
+		driver.close();
+		writer.close();
+	});
+});

@@ -35,6 +35,10 @@ another process keeps writing and no stable copy can be made in three attempts,
 the check reads the live database through a read-only connection instead. A
 process can therefore open a journal that a busy host is writing.
 
+Several processes can open a new path at the same time: one creates the journal
+and the others wait for it. A rollback journal left by a crashed writer is still
+refused, while one that belongs to a live writer is not.
+
 ## Engine profiles
 
 | Profile | Driver | Journal | Notes |
