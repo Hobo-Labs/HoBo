@@ -3,7 +3,8 @@
   "name": "HoBo release integration",
   "from": [
     ".github/workflows/release-hobo-pr.yml#release-integration",
-    ".github/workflows/release-hobo-pr.yml#release-integration-gate"
+    ".github/workflows/release-hobo-pr.yml#release-integration-gate",
+    ".github/workflows/release-hobo.yml#release-hobo-cli"
   ],
   "events": [
     "pull_request",

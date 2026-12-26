@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import fc from "fast-check";
 import { asList, asObject, type JsonObject } from "../ci/attestation.mts";
-import { loadLanes, plan } from "../ci/ci-lanes.mts";
+import { type Lane, loadLanes, plan } from "../ci/ci-lanes.mts";
 import {
 	checkCheckout,
 	type GateState,
@@ -250,9 +250,14 @@ describe("merge-group head check", () => {
 	];
 	const WIDE = "tsconfig.base.json";
 	const lanes = loadLanes();
-	const planned = (event: string, changed: readonly string[]) =>
+	const treeLanes = lanes.filter(({ verdict }) => verdict !== "outside");
+	const planned = (
+		event: string,
+		changed: readonly string[],
+		from: readonly Lane[] = lanes,
+	) =>
 		plan({
-			lanes,
+			lanes: from,
 			event,
 			changed,
 			attestedJobs: [],
@@ -261,13 +266,6 @@ describe("merge-group head check", () => {
 			maxBuckets: 16,
 			cpus: 4,
 		}).planned;
-	const outside = new Set(
-		lanes.filter(({ verdict }) => verdict === "outside").map(({ id }) => id),
-	);
-	const refreshedPlan = (changed: readonly string[]) =>
-		planned("pull_request", changed).filter(
-			(run) => !outside.has(run.replace(/:.*$/u, "")),
-		);
 	const edits = fc.uniqueArray(
 		fc.constantFrom(
 			...PACKAGE_DIRS.flatMap((path) => [`${path}/a.ts`, `${path}/b.ts`]),
@@ -340,11 +338,11 @@ describe("merge-group head check", () => {
 			const event = planEvent("merge_group", String(overlap.length > 0));
 			assert.deepEqual(
 				planned(event, changed(group)),
-				refreshedPlan(changed(refreshed)),
+				planned("pull_request", changed(refreshed), treeLanes),
 			);
 		});
 
-	it("gives an overlapping group the plan of the same pull request freshly merged onto the queue base, without the lanes outside services decide", async () => {
+	it("gives an overlapping group the plan of the same pull request freshly merged onto the queue base", async () => {
 		const seen = { conflicts: 0, overlaps: 0, separate: 0 };
 		await fc.assert(groupPlanMatchesRefresh(seen), {
 			numRuns: 60,
