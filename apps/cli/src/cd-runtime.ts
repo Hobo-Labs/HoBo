@@ -29,6 +29,7 @@ import {
 	type CampMembers,
 	type CampReconciler,
 	type CampTopology,
+	CD_EVENTS,
 	CD_STREAMS,
 	type CdContext,
 	type CredentialResolver,
@@ -90,6 +91,7 @@ import {
 	STEP,
 } from "@hobo/cd-core/promotion";
 import { createDriftPolicy } from "@hobo/cd-core/reconcile";
+import { foldCampStatus } from "@hobo/cd-core/sets";
 import { definitionDigest } from "@hobo/cd-core/sources";
 import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
 import { registrySources } from "@hobo/cd-package-registries/sources";
@@ -1955,6 +1957,36 @@ async function campLost(
 	}
 }
 
+const CATALOG_RESOURCE_KIND = "catalog-resolver";
+
+async function recordedPhysicalIds(
+	store: Pick<DurableEventStore, "read"> | undefined,
+	campId: CampId,
+	tenant: string,
+): Promise<readonly string[]> {
+	if (!store) return [];
+	const ids: string[] = [];
+	let fence = 0n;
+	for await (const event of store.read(CD_STREAMS.campStatus(campId))) {
+		if (event.tenant !== tenant) continue;
+		const observation = foldCampStatus([event]);
+		if (observation?.campId !== campId) continue;
+		const token = BigInt(observation.fenceToken);
+		if (token < fence) continue;
+		fence = token;
+		if (event.type !== CD_EVENTS.StatusObserved) continue;
+		for (const row of observation.resources)
+			if (
+				row.kind === CATALOG_RESOURCE_KIND &&
+				row.resource !== "" &&
+				row.healthy &&
+				row.physicalId !== ""
+			)
+				ids.push(row.physicalId);
+	}
+	return ids;
+}
+
 export function createCatalogResolverRealizer(
 	deps: Readonly<{
 		store?: DurableEventStore;
@@ -2077,7 +2109,7 @@ export function createCatalogResolverRealizer(
 			resources: resources.map((r) =>
 				create(ResourceObservationSchema, {
 					...r,
-					kind: "catalog-resolver",
+					kind: CATALOG_RESOURCE_KIND,
 				}),
 			),
 		});
@@ -2148,14 +2180,25 @@ export function createCatalogResolverRealizer(
 					"RESOLVER_PRODUCT_UNSUPPORTED",
 					`${binding.providerId} registry has no ${binding.productId} resolver`,
 				);
+			const recorded = binding.recordedIdPrefix
+				? await recordedPhysicalIds(deps.store, input.campId, ctx.tenant)
+				: [];
 			let pending = false;
 			for (const original of requests) {
 				await holdCamp();
 				const prepared = await binding.materialize?.(original);
 				const wanted = prepared?.request ?? original;
+				const prefix = binding.recordedIdPrefix?.(wanted);
+				const physicalId =
+					prefix === undefined
+						? undefined
+						: recorded.filter((id) => id.startsWith(prefix)).at(-1);
 				const request = parseResolveRequest({
 					...wanted,
-					ref: { ...wanted.ref },
+					ref: {
+						...wanted.ref,
+						...(physicalId === undefined ? undefined : { physicalId }),
+					},
 					...(binding.mode === "converge" && {
 						owner: deploymentOwner(ctx.tenant, input.campId),
 					}),
@@ -2180,7 +2223,13 @@ export function createCatalogResolverRealizer(
 				if (!ready) pending = true;
 				resources.push({
 					resource: request.ref.logicalId,
-					physicalId: outcome && !outcome.unproven ? outcome.physicalId : "",
+					physicalId:
+						outcome !== undefined &&
+						!outcome.unproven &&
+						(mode === "converge" ||
+							outcome.physicalId === request.ref.physicalId)
+							? outcome.physicalId
+							: "",
 					healthy: ready,
 				});
 			}

@@ -120,6 +120,14 @@ Camp's labels bind where (`CATALOG_REALIZER_LABELS` in
 | github | `hobo.cd/github.repository` (`owner/repo`), `hobo.cd/github.pages.branch`, `hobo.cd/github.pages.path` | a `STATIC_ASSETS` `hobo.static-site-tree/v1` index (its file blobs in the store), label `hobo.cd/github.commit-message` |
 | netlify | `hobo.cd/netlify.account-id`, `hobo.cd/netlify.account-slug`, `hobo.cd/netlify.site-id` | one STATIC_ASSETS tree, candidate Camps only |
 
+A Camp moves an existing dist-tag or image tag only when it points at content
+the Camp's own status history records, and a Pages branch only when its latest
+commit carries the Camp's owner trailer. Anything else ends in
+`RESOLVER_OWNERSHIP_UNPROVEN` and nothing is changed. A CD home that does not
+outlive the run, as on a hosted runner, has no history, so its topology names
+the tags and the branch it owns with `hobo.cd/owned`. A branch that carries
+another deployment's trailer is refused even when it is named.
+
 Netlify creates a draft preview for an existing site. It accepts the same
 digest-pinned static tree as GitHub Pages with up to 256 UTF-8 files and
 one MiB total. The conductor checks the index and file hashes before sending

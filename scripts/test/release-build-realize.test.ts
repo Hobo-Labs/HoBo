@@ -55,7 +55,7 @@ import { slow } from "./support/slow.ts";
 const ROOT = join(import.meta.dirname, "..", "..");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const PAGES_COMMIT = new RegExp(
-	`^deploy: ${COMMIT}(?:\\n\\nHoBo-Owner: [0-9a-f]{40})?$`,
+	`^deploy: ${COMMIT}\\n\\nHoBo-Owner: [0-9a-f]{40}$`,
 	"u",
 );
 const GHCR_TOKEN = "ghs_releaseFixtureToken0123456789";

@@ -359,6 +359,8 @@ The [site Mise tasks](../../.mise/tasks/site.toml) build the workspace dependenc
 
 The publish job uses the existing `github-pages` environment. It downloads the candidate by artifact ID, verifies the attestation and both digests, then runs HoBo builds. `gh attestation verify` receives the repository, signer workflow and source digest as `--flag=<value>` and the manifest path after `--`, so no value is read as another flag. Candidate and stable use the same artifact and build journal. Before stable promotion, the job checks that `gh-pages` still names the candidate revision. Each promotion has its own bounded convergence check. A rerun can retry promotion for the same revision while the freshness gate prevents an older revision from replacing a newer one.
 
+Every commit HoBo pushes to `gh-pages` ends with a `HoBo-Owner` trailer. The next release replaces the branch only when its latest commit carries this Camp's trailer or the topology names the branch in `hobo.cd/owned`. A branch with another deployment's trailer is refused.
+
 The Pages convergence probe (`githubApiProbeTransport` in [`create-github-release.mts`](../../scripts/release/create-github-release.mts)) reads `GET /pages/builds/latest` and `GET /git/ref/heads/gh-pages` with the [documented](https://docs.github.com/en/rest/pages/pages#get-latest-pages-build) `accept: application/vnd.github+json` and `x-github-api-version: 2022-11-28`, whatever the caller sent. [`release-build-realize.test.ts`](../../scripts/test/release-build-realize.test.ts) ends every test that opens the GitHub world with `assertPactHonoured()`, so a request the GitHub pact does not declare fails the test.
 
 ### Signing, SBOM, and provenance
