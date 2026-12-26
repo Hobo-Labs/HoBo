@@ -104,6 +104,20 @@ export function releaseEntryPath(
 	return input.fallback();
 }
 
+export function readCheckoutPolicy<T>(
+	input: Readonly<{ release: boolean; checkoutRoot: string; read: () => T }>,
+): T {
+	try {
+		return input.read();
+	} catch (error) {
+		if (!input.release) throw error;
+		throw new Error(
+			`${error instanceof Error ? error.message : String(error)}. This controller runs as a release and reads its committed policy from the checkout HOBO_CI_DEPS_ROOT names (${input.checkoutRoot}), which neither it nor HoBo CD updates: update that checkout to a commit this release supports, then restart the controller`,
+			{ cause: error },
+		);
+	}
+}
+
 // ── Control records ────────────────────────────────────────────────────────
 
 const Digest = z.string().regex(DIGEST);

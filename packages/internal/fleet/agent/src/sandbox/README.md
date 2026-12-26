@@ -41,7 +41,12 @@ none).
 - **Limits** (`privilege.ts`, `oci-config.ts`). Delegated cgroups when the
   agent may create them (root on a writable hierarchy, or a user whose
   cgroup's parent is writable with `memory` and `pids` enabled); runsc is
-  then tried with cgroups first and in sentry mode second. Sentry mode:
+  then tried with cgroups first and in sentry mode second. On a writable
+  hierarchy, rootful runsc puts each workload and forwarder in a separate
+  `/hobo-fleet-<container-id>` leaf. runsc removes the cgroups it created
+  when a container stops. With a shared intermediate directory, removing
+  the first pod can fail while another pod is still running. Rootless runsc
+  uses the existing delegated parent. Sentry mode:
   `runsc --ignore-cgroups`; the pids limit is `RLIMIT_NPROC` (counted by the
   sentry, per sandbox) and the memory limit each process's `RLIMIT_AS`; disk
   stays bounded by the sized tmpfs work directories. runsc 20261026.0 has no
@@ -54,12 +59,11 @@ none).
 - **CLI**: `node --import ./scripts/lib/ts-loader.mts packages/internal/fleet/agent/src/cli/sandbox-provision.ts
   [--cache <dir>] [--probe]` provisions and probes with this same code and
   prints `{runtime, version, arch, digest, mode, cgroups, reason?}`; exit 0
-  when a mode is available, 3 when not. CI runs exactly this
-  (`.github/workflows/fleet-integration.yml`, "Provision the sandbox
-  runtime"): it caches into `$RUNNER_TEMP/hobo-sandbox`, exports
-  `HOBO_FLEET_SANDBOX_CACHE` and `HOBO_FLEET_SANDBOX_DOWNLOAD=0` for O10, lifts
-  the user-namespace sysctls once with passwordless sudo when the probe is
-  refused, and otherwise fails naming the kernel capability.
+  when a mode is available, 3 when not.
+- **CI**: the `fleet-sandbox` lane (`scripts/ci/lanes/fleet-sandbox.sh`) runs
+  the isolation suite below on real gVisor, rootless and as root, for every
+  pull request that changes this package, and every night
+  ([lanes](../../../../../../docs/ci/lanes.md#fleet-sandboxes-on-gvisor)).
 
 ## How a sandbox is built
 
