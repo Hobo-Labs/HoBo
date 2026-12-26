@@ -112,6 +112,7 @@ import {
 	relayLeaseId,
 } from "./lease-id.js";
 import {
+	isPricedOffer,
 	NO_PROVIDER_USAGE,
 	type ProviderUsagePort,
 	withProviderUsage,
@@ -258,11 +259,6 @@ function isIsolatedCiOffer(offer: Offer | undefined): boolean {
 				offer.freeMinutes === 0 &&
 				offer.priceMicrosPerMinute === 0))
 	);
-}
-
-/** Priced offers pause while the in-flight holds are unknown; free capacity keeps admitting. */
-function isPricedOffer(offer: Offer): boolean {
-	return offer.priceMicrosPerMinute > 0 || offer.backend === "sandbox";
 }
 
 /** Validate provider-confirmed terminal usage before using it in accounting. */
