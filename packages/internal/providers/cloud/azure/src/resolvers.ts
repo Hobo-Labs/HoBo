@@ -3032,7 +3032,6 @@ function validateContainerAppSettings(context: AzureResolverContext): void {
 			"maxReplicas",
 			"ingress",
 			"targetPort",
-			"ownershipRef",
 			"artifactDigest",
 		]);
 		for (const key of Object.keys(context.desired))

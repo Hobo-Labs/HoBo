@@ -54,7 +54,6 @@ function request(id = physicalId) {
 			memory: "1Gi",
 			minReplicas: 1,
 			maxReplicas: 2,
-			ownershipRef: "tenant/deployment/incarnation/app",
 			artifactDigest: artifact,
 		},
 		credentialRef: "secret://hosting/azure",
