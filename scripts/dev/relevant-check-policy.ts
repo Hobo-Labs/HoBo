@@ -45,10 +45,6 @@ export type RelevantCheckPolicyOptions = {
 	all?: boolean;
 	includeBuild?: boolean;
 	includeBroadSweeps?: boolean;
-	/**
-	 * The caller requires separate jobs to run all selected workspace tests
-	 * and the scripts lane (`workspace_tests` and `scripts-tests` in CI).
-	 */
 	workspaceTestsCoveredExternally?: boolean;
 	promotion?: boolean;
 	pluginCheckCoveredExternally?: boolean;
@@ -551,6 +547,13 @@ export function selectRelevantChecks(
 			reason: "the CUE generator must agree with CUE on every repo definition",
 		});
 	}
+
+	if (files.some((file) => file.endsWith(".cue")))
+		checks.push({
+			command: "pnpm",
+			args: ["run", "tools:doctor"],
+			reason: "CUE files changed; CI refuses any that cue fmt would change",
+		});
 
 	if (rootSchemaChanged) {
 		checks.push({

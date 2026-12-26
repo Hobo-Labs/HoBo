@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package hobo.examples.nod;
+
+message UpgradeObservation {
+  int64 messages = 1;
+  string history_sha256 = 2;
+  int64 files = 3;
+  string files_sha256 = 4;
+  int64 sealed_values = 5;
+  int64 credentials = 6;
+  int64 channels = 7;
+  int64 channels_on = 8;
+  string schema_sha256 = 9;
+}
+
+message UpgradeImages {
+  string server = 1;
+  string workspace = 2;
+  string browser = 3;
+}
+
+message UpgradeCanaryCreated {
+  string project = 1;
+  int64 created_at_ms = 2;
+}
+
+message UpgradePrepared {
+  string revision = 1;
+  UpgradeImages images = 2;
+  int64 prepared_at_ms = 3;
+  int64 valid_until_ms = 4;
+}
+
+message UpgradeStarted {
+  string project = 1;
+  string folder = 2;
+  string recovery_folder = 3;
+  string from = 4;
+  string to = 5;
+  UpgradeImages images = 6;
+  bool canary = 7;
+  int64 stopping_at_ms = 8;
+}
+
+message UpgradeMigrationStarted {
+  string project = 1;
+  string archive = 2;
+  string archive_path = 3;
+  UpgradeObservation before = 4;
+  int64 started_at_ms = 5;
+}
+
+message UpgradeUndone {
+  string project = 1;
+  int64 undone_at_ms = 2;
+}
+
+message UpgradeVerified {
+  string project = 1;
+  UpgradeObservation after = 2;
+  bool migrated = 3;
+  int64 downtime_ms = 4;
+  int64 verified_at_ms = 5;
+}
+
+message UpgradeFailed {
+  string project = 1;
+  string reason = 2;
+  int64 stopped_at_ms = 3;
+}
+
+message UpgradeRecovered {
+  string project = 1;
+  string recovered_project = 2;
+  UpgradeObservation after = 3;
+  int64 downtime_ms = 4;
+  int64 recovered_at_ms = 5;
+}

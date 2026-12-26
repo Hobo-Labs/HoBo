@@ -1,0 +1,21 @@
+{
+  "id": "reached-scripts-tests",
+  "name": "Scripts tests the change reaches",
+  "from": ".github/workflows/hobo-ci.yml#validate",
+  "events": [
+    "pull_request"
+  ],
+  "verdict": "tree",
+  "turbo": true,
+  "seconds": 120,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 8,
+  "notes": "Runs the scripts/test files that import or read a file the pull request changes. The nightly scripts-tests suite runs all of them."
+}

@@ -57,6 +57,7 @@
 		"#hobo/fleet-connectivity": "./packages/internal/providers/runtime/connectivity/dist/index.js",
 		"#hobo/fleet-core/verdict-wire": "./packages/internal/fleet/core/src/verdict-wire.ts",
 		"#hobo/manifest-bindings": "./packages/internal/manifest/bindings/dist/index.js",
+		"#hobo/manifest-profiles/evidence-window": "./packages/internal/manifest/profiles/src/evidence-window.ts",
 		"#hobo/redaction": "./packages/internal/core/redaction/dist/provider-redaction.js",
 		"#hobo/redaction-test-harness/redaction-differential": "./tools/redaction-test-harness/dist/redaction-differential.js",
 		"#hobo/runtime-celld/upstream-pin": "./packages/internal/providers/runtime/celld/src/upstream-pin.ts",

@@ -1,6 +1,6 @@
 {
-  "supported": 39,
-  "total": 43,
+  "supported": 56,
+  "total": 60,
   "definitions": [
     {
       "name": "McpToolDecisionEffect",
@@ -85,6 +85,66 @@
       "supported": true
     },
     {
+      "name": "DeliveryVerb",
+      "file": "delivery_request.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "DeliverySubject",
+      "file": "delivery_request.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "DeliveryReason",
+      "file": "delivery_request.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "DeliveryKey",
+      "file": "delivery_request.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "PromoteOriginRequest",
+      "file": "delivery_request.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "StopPromotionRequest",
+      "file": "delivery_request.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "RetryVerificationRequest",
+      "file": "delivery_request.cue",
+      "line": 22,
+      "supported": true
+    },
+    {
+      "name": "RollbackRequest",
+      "file": "delivery_request.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "DeliveryRequest",
+      "file": "delivery_request.cue",
+      "line": 35,
+      "supported": true
+    },
+    {
+      "name": "DeliveryReceipt",
+      "file": "delivery_request.cue",
+      "line": 37,
+      "supported": true
+    },
+    {
       "name": "PipelineName",
       "file": "pipeline_graph.cue",
       "line": 5,
@@ -139,9 +199,51 @@
       "supported": true
     },
     {
+      "name": "GraphReason",
+      "file": "pipeline_graph.cue",
+      "line": 52,
+      "supported": true
+    },
+    {
+      "name": "GraphPromotion",
+      "file": "pipeline_graph.cue",
+      "line": 58,
+      "supported": true
+    },
+    {
+      "name": "GraphCandidate",
+      "file": "pipeline_graph.cue",
+      "line": 67,
+      "supported": true
+    },
+    {
+      "name": "GraphExemption",
+      "file": "pipeline_graph.cue",
+      "line": 74,
+      "supported": true
+    },
+    {
+      "name": "GraphVerification",
+      "file": "pipeline_graph.cue",
+      "line": 82,
+      "supported": true
+    },
+    {
+      "name": "GraphDelivery",
+      "file": "pipeline_graph.cue",
+      "line": 94,
+      "supported": true
+    },
+    {
+      "name": "GraphProposal",
+      "file": "pipeline_graph.cue",
+      "line": 102,
+      "supported": true
+    },
+    {
       "name": "PipelineGraph",
       "file": "pipeline_graph.cue",
-      "line": 51,
+      "line": 110,
       "supported": true
     },
     {

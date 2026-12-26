@@ -52,7 +52,7 @@ function renderInstallation(i,project){
  clearServices()
  clearApplication()
  fact=undefined
- for(const id of ["controls","share","change","context","confirm","resume","retry","restart","pause","restore","support"])get(id).hidden=true
+ for(const id of ["controls","share","change","context","confirm","resume","retry","restart","pause","restore","cleanup","support"])get(id).hidden=true
  for(const id of ["facts","scope"])text(id,"")
  get("installation").hidden=false
  text("application",i.name)
@@ -78,6 +78,16 @@ function renderInstallation(i,project){
  }else message(installStates[i.state],i.state!=="ready")
  return true
 }
+function offerRemoval(r){
+ if(r.installation.state==="running"||!r.actions?.includes("cleanup"))return
+ fact=r.fact
+ offered=["cleanup"]
+ deployment=path(r.scope)
+ for(const option of get("action").options)option.hidden=option.disabled=!can(option.value)
+ get("action").value="cleanup"
+ suggest()
+ for(const id of ["controls","planning","cleanup"])get(id).hidden=false
+}
 async function installation(intent,project){
  if(installing)return
  installing=true
@@ -93,6 +103,10 @@ async function installation(intent,project){
   if(!reply.ok)throw Error()
   const seen=await reply.json()
   if(renderInstallation(seen,project)){
+   if(seen.state==="failed"){
+    await observe("diagnose")
+    if(get("installation").hidden&&!fact)renderInstallation(seen,project)
+   }
    if(focused===get("install")&&get("install").hidden){
     get("health").tabIndex=-1
     get("health").focus({preventScroll:true})

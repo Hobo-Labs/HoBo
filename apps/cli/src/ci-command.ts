@@ -300,14 +300,11 @@ export const CI_OPTIONS = {
 	commit: { type: "string" },
 	status: { type: "string" },
 	limit: { type: "string" },
-	next: { type: "string" },
 	attempt: { type: "string" },
 	wait: { type: "boolean" },
 	failed: { type: "boolean" },
 	task: { type: "string", multiple: true },
-	level: { type: "string", multiple: true },
 	grep: { type: "string" },
-	follow: { type: "boolean", short: "f" },
 	runs: { type: "string" },
 	host: { type: "string" },
 	port: { type: "string" },
@@ -342,12 +339,10 @@ export const CI_OPTIONS = {
 	deadline: { type: "string" },
 	"owner-id": { type: "string" },
 	name: { type: "string" },
-	"auth-md": { type: "string", multiple: true },
 	"fleet-host": { type: "string" },
 	"owner-email": { type: "string" },
 	"vercel-team-slug": { type: "string" },
 	"vercel-project-id": { type: "string" },
-	"allow-designed": { type: "boolean" },
 	"deploy-project-id": { type: "string" },
 	"relay-identity-id": { type: "string" },
 	"deploy-identity-id": { type: "string" },
@@ -837,11 +832,6 @@ export function createCiCommand(
 					...(deps.runtime !== undefined
 						? { runtime: deps.runtime }
 						: undefined),
-					interactive:
-						(deps.interactive ??
-							Boolean(process.stdin.isTTY && process.stderr.isTTY)) &&
-						!flags.json,
-					prompt: deps.prompt ?? promptOnTerminal,
 					...(deps.now !== undefined ? { now: deps.now } : undefined),
 				});
 			}

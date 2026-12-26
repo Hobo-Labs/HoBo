@@ -47,8 +47,68 @@ import "list"
 	placement?:     string & !=""
 	decisionId?:    string
 	qualified?:     #GraphQualified
+	delivery?:      #GraphDelivery
+}
+#GraphReason: {
+	code!:        string & !=""
+	message!:     string
+	remediation?: string
+	subject?:     string
+}
+#GraphPromotion: {
+	promotionId!: string & !=""
+	state!:       string & !=""
+	buildId!:     string & !=""
+	campIds!:     [...string]
+	requestedBy!: string
+	requestedAt!: string
+	reasons!:     [...#GraphReason]
+}
+#GraphCandidate: {
+	buildId!:         string & !=""
+	alias!:           string
+	lineage!:         "ready" | "soaking" | "none"
+	availableAt!:     string
+	remainingSoakMs!: int & >=0 & <=9007199254740991
+}
+#GraphExemption: {
+	buildId!:    string & !=""
+	campId!:     string & !=""
+	approvedBy!: string
+	approvedAt!: string
+	expiresAt!:  string
+	reason!:     string
+}
+#GraphVerification: {
+	verificationId!: string & !=""
+	campId!:         string & !=""
+	buildId!:        string & !=""
+	verdict!:        string & !=""
+	startedAt!:      string
+	finishedAt?:     string
+	rerunOf?:        string
+	requestedBy?:    string
+	requestReason?:  string
+	reasons!:        [...#GraphReason]
+}
+#GraphDelivery: {
+	candidates!:    [...#GraphCandidate]
+	exemptions!:    [...#GraphExemption]
+	approvals!:     [...#GraphPromotion]
+	moving!:        [...#GraphPromotion]
+	finished!:      [...#GraphPromotion]
+	verifications!: [...#GraphVerification]
+}
+#GraphProposal: {
+	proposalId!: string & !=""
+	verb!:       #DeliveryVerb
+	subject!:    string & !=""
+	reason!:     string & !=""
+	proposedBy!: string & !=""
+	expiresAt!:  string & !=""
 }
 #PipelineGraph: {
-	pipeline: #PipelineName
-	nodes!:   [...#PipelineGraphNode] & list.MaxItems(256)
+	pipeline:   #PipelineName
+	nodes!:     [...#PipelineGraphNode] & list.MaxItems(256)
+	proposals?: [...#GraphProposal]
 }

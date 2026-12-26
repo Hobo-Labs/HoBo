@@ -477,6 +477,23 @@ test("root schema changes do not select broad contract sweeps by default", () =>
 	assert.equal(checks.some(isGlobalContractProvider), false);
 });
 
+test("a CUE change runs the check that holds its formatting, once", () => {
+	const doctors = (file: string, staged: boolean) =>
+		plan([file], { staged }).checks.filter(
+			({ args }) => args.join(" ") === "run tools:doctor",
+		).length;
+	for (const file of [
+		"contracts/runtime/runtime.cue",
+		"packages/internal/core/kernel/data-models/core.cue",
+	])
+		for (const staged of [true, false])
+			assert.equal(doctors(file, staged), 1, `${file} staged=${staged}`);
+	assert.equal(
+		doctors("packages/internal/core/kernel/data-models/core.proto", true),
+		0,
+	);
+});
+
 test("root schema final validation can opt into broad contract sweeps", () => {
 	const { checks } = plan(["contracts/runtime/runtime.proto"], {
 		includeBroadSweeps: true,
