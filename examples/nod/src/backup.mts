@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -7,7 +8,7 @@ import { parseArgs } from "node:util";
 import { openLocalContainerMaintenance } from "@hobo/cli/local-container-maintenance";
 
 import { ensureAsset } from "./assets.mts";
-import { openBackup } from "./backup-archive.mts";
+import { openBackup, type ReceiveItem } from "./backup-archive.mts";
 import { captureInstallation, clearWork } from "./backup-capture.mts";
 import {
 	type BackupDestination,
@@ -346,6 +347,11 @@ export async function openNodBackups(options: BackupOptions) {
 					manifest: await vault.verify(record),
 					path: vault.pathOf(record),
 				};
+			}),
+		copyContents: (path: string, each: ReceiveItem) =>
+			openBackup(stoppable(createReadStream(path), signal), {
+				key: vault.key,
+				each,
 			}),
 		report: () => journal.report(),
 		async close() {

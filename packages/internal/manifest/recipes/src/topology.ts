@@ -7,6 +7,7 @@ import type { BindlePrimitive, RealizationKind } from "@hobo/manifest-profiles";
 import type { CanonicalValue } from "@hobo/manifest-trust";
 
 import type { RecipeId } from "./ids.js";
+import type { DedicatedServerTerms } from "./recipe.js";
 
 export const RESOLVED_TOPOLOGY_SCHEMA_VERSION = "hobo.resolved-topology/v1";
 
@@ -20,6 +21,7 @@ export type ResolvedResource = {
 	readonly productDefinitionId: string;
 	readonly realization: RealizationKind;
 	readonly runtimeModel?: string;
+	readonly server?: DedicatedServerTerms;
 	readonly producesBindingProfiles: readonly string[];
 };
 
@@ -109,6 +111,7 @@ function resourceBody(resource: ResolvedResource): CanonicalValue {
 		productDefinitionId: resource.productDefinitionId,
 		realization: resource.realization,
 		runtimeModel: resource.runtimeModel,
+		server: resource.server,
 		producesBindingProfiles: [...resource.producesBindingProfiles],
 	};
 }
