@@ -98,9 +98,9 @@ export function modelStep(
 		status: blocked
 			? "This won’t work on a rented server. Choose another model above. Nothing is set up or held for you."
 			: path.staysOnServer
-				? "HoBo’s hosting plans can’t run this model. Follow the local edition guide to run Nod on your own machine. Nothing is set up or held for you."
+				? "HoBo’s hosting plans can’t run this model. Install Nod on your own computer instead. Nothing is set up or held for you."
 				: offer
-					? ""
+					? "These are estimates for hosting it yourself. HoBo doesn’t run Nod servers, and you can’t buy one here."
 					: "Accept the extra charge to see hosting plans.",
 		lines: summary.map(line(path)),
 		unconfirmed: checks

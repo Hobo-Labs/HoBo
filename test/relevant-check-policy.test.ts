@@ -187,6 +187,7 @@ test("lint rules and CUE tools are type-checked without the root tests", () => {
 		"tools/oxlint/anti-slop-hobo/rules/require-loopback-guard.ts",
 		"tools/cue-ts/verdicts.mts",
 		"oxlint.config.ts",
+		"vitest.coverage.config.ts",
 	]) {
 		const staged = plan([input], { staged: true }).checks;
 		assert.equal(staged.filter(named("typecheck:root")).length, 1, input);

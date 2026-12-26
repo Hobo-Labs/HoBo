@@ -7,7 +7,6 @@ import {
   assertStdoutContains,
   assertStdoutMatches,
   runHoboCli,
-  runHoboComposedCli,
 } from "./implementations.ts";
 import { createWorld, type OptimizexpWorld } from "./world.ts";
 
@@ -25,13 +24,6 @@ When(
   "I run the hobo CLI with arguments {string}",
   function (this: OptimizexpWorld, args: string) {
     runHoboCli(w(this), args);
-  },
-);
-
-When(
-  "I run the composed hobo CLI with arguments {string}",
-  function (this: OptimizexpWorld, args: string) {
-    runHoboComposedCli(w(this), args);
   },
 );
 
