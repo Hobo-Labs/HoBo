@@ -108,6 +108,11 @@ redirects. `httpsHealthy` requires a complete HTTP 200 with the reviewed
 body hash. A resolver failure cannot count as propagation. Preserve the
 provider's ownership, TTL, route and revision checks independently.
 
+Call `domainClaim(host, proof)` before offering a hostname to an owner. It reads
+the `_hobo.` TXT record and answers `owned`, `foreign` or `vacant`, or
+`unreadable` when DNS gave no usable answer. Offer the hostname only on `owned`
+or `vacant`. A vacant claim says nothing about other records at that name.
+
 For a provider with no conditional writes, use `manualDomain` with the
 existing `DnsProvider.list` port, a fixed tenant, environment, delegated
 subdomain, zone, trusted ingress endpoint and `gatewayHostname` from the

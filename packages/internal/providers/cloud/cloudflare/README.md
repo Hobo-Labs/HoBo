@@ -22,6 +22,21 @@ Capability Manifest.
   Both are `UnitFraction` values (0 to 1, `data-models/load_balancing.cue`):
   Cloudflare documents that range for origin weights and for
   `random_steering.default_weight`, and reads pool weights as relative.
+- An apply reads the zone's load balancers and the account's pools before it
+  creates anything, so a retry after a failure, a lost response or a restart
+  continues with what the earlier attempt created. A pool's name carries a
+  digest of the tenant, zone, hostname, backend and origin address, and its
+  description, like the load balancer's, carries a marker for the route. HoBo
+  reuses a resource only when its name, marker and, for a pool, origin match.
+  Anything else on that name is left alone and the apply is refused with
+  `load-balancer-conflict` or `pool-conflict:<backend>`. Map an existing
+  resource with `loadBalancerIdsByPlan` or `poolIdsByBackend` to let HoBo use
+  it. A listing that fails or is incomplete also refuses the apply. Plans for
+  one hostname share its load balancer, so revoking a plan that a later plan
+  replaced leaves the load balancer in place. `revoke()` reports `ok: false`
+  until the load balancer and, with `deleteCreatedPoolsOnRevoke`, every pool
+  with the route's marker are gone; call it again to finish. Pools created by
+  HoBo versions without the marker are not recognised and stay.
 - Set `proxied: true` when Cloudflare should proxy requests to the load
   balancer's hostname. An update replaces the whole load balancer, and
   Cloudflare defaults `proxied` to `false`. Without the option, an update turns
