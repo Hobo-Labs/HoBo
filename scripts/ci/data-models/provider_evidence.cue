@@ -182,7 +182,7 @@ observations: {
 		"https://lizard.build/ci": {
 			checkedAt: "2026-12-26"
 			readBy:    "agent"
-			quotes:    ["$0.00054/min 4 vCPU 8 GB"]
+			quotes:    ["Medium 4 vCPU, 8 GB $0.00054/min"]
 			usdPerMinute: "lizard-runner-4vcpu": 0.00054
 		}
 		"https://developers.cloudflare.com/containers/platform/pricing/": {
