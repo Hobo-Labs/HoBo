@@ -35,6 +35,9 @@ const result = await routing.apply(parseRoutingPlan({
 The `station-*` tests run Station routing cutover sagas and offering negotiation
 from `@hobo/stations` against this simple adapter and the built-in profiles.
 
+The secretless connector is re-exported from `@hobo/fleet-network`, which owns
+its behaviour and its tests.
+
 | Adapter | Offerings (declared) | V1 realization |
 |---------|----------------------|----------------|
 | Simple | `inprocess.weighted` | Offline baseline; deterministic static weighted selection |
