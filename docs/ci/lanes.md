@@ -662,14 +662,16 @@ A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or in
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
 
 Use the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
-to run repository script tests, developer-environment tests, skill mirror
-checks, the OptimizeXP harness and feature tests, and the fleet deployment asset tests. The suite builds the workspace dependencies those tests import and
+to run repository script tests, developer-environment tests, and skill mirror
+checks. The suite builds the workspace dependencies those tests import and
 shares Node's compiled bytecode across subprocesses. `scripts/ci/scripts-test-selection.mts`
 still selects the script tests a local change reaches: a changed test, every test
 that imports a changed file directly or transitively, and every test that names a
 changed file. Shared test infrastructure, `scripts/test/`, and an untraced
 `.github/` path select the whole suite. The static release contract tests
 (`RELEASE_CONTRACT_TESTS`) stay with that selection.
+
+The `scripts-tests` suite also runs the OptimizeXP harness and feature tests and the fleet deployment asset tests.
 
 The scripts-test selection builds its file graph once for each repository snapshot, so asking it about
 several changes reads and parses each file once.
