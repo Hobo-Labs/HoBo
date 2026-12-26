@@ -534,6 +534,17 @@ async function verifyAppDetails(browser: Browser, width: number) {
 					() => document.documentElement.scrollWidth <= window.innerWidth,
 				)),
 		);
+		if (app.developer) {
+			const { endpoints, failures, cleanup } = app.developer;
+			check(
+				`app details: ${app.id} shows its answers, fixes and cleanup at ${width}px`,
+				[
+					...endpoints.map(({ result }) => result),
+					...failures.map(({ fix }) => fix),
+					...cleanup,
+				].every((line) => text.includes(line)),
+			);
+		}
 		for (const backend of app.backends ?? []) {
 			const panel = details.locator(`[data-backend=${backend.id}]`);
 			await panel.locator("> summary").focus();
