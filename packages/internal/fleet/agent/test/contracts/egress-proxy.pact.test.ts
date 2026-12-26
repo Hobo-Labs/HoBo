@@ -58,6 +58,12 @@ const jobs = [
 		gets: refused,
 	},
 	{
+		asks: "a tunnel to a link-local address, which its order lists",
+		lists: "169.254.170.2",
+		request: "CONNECT 169.254.170.2:80",
+		gets: refused,
+	},
+	{
 		asks: "a page of a link-local address, which its order lists",
 		lists: "169.254.170.2",
 		request: "GET http://169.254.170.2/v2/credentials",
@@ -116,7 +122,9 @@ async function statusFrom(port: number, request: string): Promise<number> {
 	socket.write(`${request} HTTP/1.1\r\nHost: job.test\r\n\r\n`);
 	const [answer] = await once(socket, "data");
 	socket.destroy();
-	return Number(String(answer).split(" ")[1]);
+	const status = /^HTTP\/1\.1 (\d{3}) /u.exec(String(answer));
+	if (!status) throw new Error("Expected an HTTP/1.1 status line");
+	return Number(status[1]);
 }
 
 async function proxied({ lists, request }: (typeof jobs)[number]) {
@@ -141,9 +149,23 @@ async function proxied({ lists, request }: (typeof jobs)[number]) {
 	}
 }
 
+const received = new Map<string, unknown>();
 let dir = "";
 beforeAll(async () => {
 	dir = await mkdtemp(join(tmpdir(), "egress-proxy-pact-"));
+	for (const { asks, gets } of jobs) {
+		await new Pact({
+			consumer: "SandboxedJob",
+			provider,
+			dir,
+			logLevel: "error",
+		})
+			.addAsynchronousInteraction()
+			.expectsToReceive(asks, (builder) => builder.withJSONContent(gets))
+			.executeTest(async ({ contents }) => {
+				received.set(asks, contents.content);
+			});
+	}
 	upstream.listen(0, "127.0.0.1");
 	await once(upstream, "listening");
 });
@@ -152,24 +174,27 @@ afterAll(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-it.each(jobs)("a sandboxed job asks for $asks", async ({ asks, gets }) => {
-	await new Pact({ consumer: "SandboxedJob", provider, dir, logLevel: "error" })
-		.addAsynchronousInteraction()
-		.expectsToReceive(asks, (builder) => builder.withJSONContent(gets))
-		.executeTest(async ({ contents }) => {
-			expect(contents.content).toEqual(gets);
-		});
+it.each(jobs)("a sandboxed job asks for $asks", ({ asks, gets }) => {
+	expect(received.get(asks)).toEqual(gets);
 });
 
 it("the egress proxy gives each of those answers", async () => {
 	const files = await readdir(dir);
 	expect(files).toHaveLength(1);
+	const verified: string[] = [];
 	await new MessageProviderPact({
 		provider,
 		logLevel: "error",
 		pactUrls: files.map((file) => join(dir, file)),
 		messageProviders: Object.fromEntries(
-			jobs.map((job) => [job.asks, () => proxied(job)]),
+			jobs.map((job) => [
+				job.asks,
+				() => {
+					verified.push(job.asks);
+					return proxied(job);
+				},
+			]),
 		),
 	}).verify();
+	expect(verified.sort()).toEqual(jobs.map((job) => job.asks).sort());
 });
