@@ -1,0 +1,10 @@
+#!/bin/sh
+echo "$*" >> "$FAKE_INFISICAL/calls"
+case "$1 $2" in
+  "login status") [ -f "$FAKE_INFISICAL/in" ] && exit 0; exit 1;;
+  "login ") [ -t 0 ] || exit 1; touch "$FAKE_INFISICAL/in"; echo "signed in"; exit 0;;
+  "user get") [ -f "$FAKE_INFISICAL/in" ] && { cat "$FAKE_INFISICAL/jwt"; exit 0; }; exit 1;;
+  "logout "*) rm -f "$FAKE_INFISICAL/in"; exit 0;;
+  "--version "*) echo "infisical version 0.43.0"; exit 0;;
+esac
+exit 1

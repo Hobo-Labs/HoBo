@@ -14,3 +14,6 @@ signed the server certificate (SAN DNS:localhost).
 4. Remove the copies.
 
 Neon, Infisical and Vercel are local HTTPS stand-ins. Nothing reaches Neon.
+
+main-1cdcc08a.mts.txt is the version that passed on main after #7824. It also
+needs infisical-stand-in.sh.txt as an executable at $PROOF_DIR/bin/infisical.
