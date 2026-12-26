@@ -1,28 +1,16 @@
 import { vi } from "vitest";
 
 const HOUR_MS = 3_600_000;
-const CREATES = new Set([
-	"https://neon.new/api/v1/database",
-	"https://claimable.neon.tech/v1/agent/identity",
-]);
+const CREATE = "https://claimable.neon.tech/v1/agent/identity";
 
-export const NEON_FIXTURE_ID = "01999999-0000-7000-8000-000000000001";
+export const NEON_FIXTURE_CLAIM =
+	"https://claimable.neon.tech/claim?user_code=ABCD-2345";
 export const NEON_FIXTURE_CONNECTION =
 	"postgresql://neondb_owner:fixture@ep-fake-000001-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require";
 
 export function fakeNeonApi(intercept?: (url: string) => Response | undefined) {
 	const now = Date.now();
 	const expiresAt = new Date(now + 72 * HOUR_MS).toISOString();
-	const database = {
-		id: NEON_FIXTURE_ID,
-		status: "UNCLAIMED",
-		neon_project_id: "fake-project-00000001",
-		connection_string: NEON_FIXTURE_CONNECTION,
-		claim_url: `https://neon.new/claim/${NEON_FIXTURE_ID}`,
-		expires_at: expiresAt,
-		created_at: new Date(now).toISOString(),
-		updated_at: new Date(now).toISOString(),
-	};
 	const project = {
 		id: "fake-project-00000001",
 		branch_id: "br-fixture",
@@ -30,11 +18,6 @@ export function fakeNeonApi(intercept?: (url: string) => Response | undefined) {
 		expires_at: expiresAt,
 	};
 	const routes = new Map([
-		["POST https://neon.new/api/v1/database", { status: 201, body: database }],
-		[
-			`GET https://neon.new/api/v1/database/${NEON_FIXTURE_ID}`,
-			{ status: 200, body: database },
-		],
 		[
 			"POST https://claimable.neon.tech/v1/agent/identity",
 			{
@@ -74,6 +57,19 @@ export function fakeNeonApi(intercept?: (url: string) => Response | undefined) {
 				},
 			},
 		],
+		[
+			`POST https://claimable.neon.tech/v1/projects/${project.id}/claim`,
+			{
+				status: 200,
+				body: {
+					user_code: "ABCD-2345",
+					verification_uri: "https://claimable.neon.tech/claim",
+					verification_uri_complete: NEON_FIXTURE_CLAIM,
+					expires_in: 900,
+					interval: 5,
+				},
+			},
+		],
 	]);
 	const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
 		const url = String(input);
@@ -86,6 +82,6 @@ export function fakeNeonApi(intercept?: (url: string) => Response | undefined) {
 	return {
 		fetch,
 		creates: () =>
-			fetch.mock.calls.filter(([input]) => CREATES.has(String(input))).length,
+			fetch.mock.calls.filter(([input]) => String(input) === CREATE).length,
 	};
 }
