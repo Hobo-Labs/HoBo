@@ -306,6 +306,8 @@ export function providerRegistered(data: {
 	providerId: string;
 	definitions: JsonValue[];
 	manifestIndexDigest: string;
+	terms?: JsonObject;
+	currency?: string;
 }): EventInput {
 	return { type: CLOUD_EVENTS.ProviderRegistered, data };
 }

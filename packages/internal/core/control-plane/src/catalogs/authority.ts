@@ -22,6 +22,7 @@ import type { MatchDecided, ResourcePlan } from "../plan-types.js";
 import {
 	governRegistry,
 	installedProviders,
+	offeredProviders,
 	type PlannerRegistry,
 	type ResourceDefinition,
 } from "../registry/catalog.js";
@@ -30,6 +31,7 @@ import { readableDefinitions } from "./entry.js";
 import { CatalogError } from "./errors.js";
 import { emptyCatalog, readCatalogs } from "./events.js";
 import {
+	governorOf,
 	type OwnEntry,
 	ownEntries,
 	rulingOf,
@@ -323,14 +325,19 @@ export function openCatalogAuthority({
 					.map(({ id, organization }) => `${organization}/${id}`),
 			);
 			if (organizations.length === 0 && suppliers.size === 0) return registry;
-			const governors = organizations.map(({ id, name }) => ({
-				id,
-				name,
-				catalog: held.catalogOf(id),
-			}));
+			const governors = await Promise.all(
+				organizations.map((organization) =>
+					governorOf(
+						store,
+						scope.tenant,
+						organization,
+						held.catalogOf(organization.id),
+					),
+				),
+			);
 			const installed = installedProviders(registry);
 			const own = holds ? ownEntries(governors, installed, suppliers) : [];
-			const ruling = rulingOf(governors, new Set(registry.providers()), own);
+			const ruling = rulingOf(governors, offeredProviders(registry), own);
 			return governRegistry(registry, definitionsOf(own), (id, resource) => {
 				const organization = own.find(
 					({ entry }) => entry.id === id,

@@ -12,6 +12,8 @@ import type { CatalogEntry } from "../_generated/cue/catalogs/types.js";
 import {
 	definitionsFor,
 	type ResourceDefinition,
+	registeredCapabilityVersion,
+	registerProviderFact,
 } from "../registry/catalog.js";
 import { CatalogError } from "./errors.js";
 
@@ -81,6 +83,15 @@ export function readableDefinitions({
 		if (error instanceof CatalogError) return [];
 		throw error;
 	}
+}
+
+export function entryVersion(entry: CatalogEntry): string | undefined {
+	return readableDefinitions(entry).length === 0
+		? undefined
+		: registeredCapabilityVersion(
+				registerProviderFact(providerFromManifest(manifestOf(entry.content)))
+					.data,
+			)?.version;
 }
 
 export function verified(entry: CatalogEntry): boolean {
