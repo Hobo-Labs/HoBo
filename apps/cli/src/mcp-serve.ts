@@ -21,7 +21,8 @@ import {
 	secretStoreLocatorPath,
 	whichOnPath,
 } from "@hobo/ci";
-import { deploymentIdFor } from "@hobo/commands";
+import { deploymentIdFor, type YardRuntime } from "@hobo/commands";
+import { prepareHoboHome } from "@hobo/core/hobo-home";
 import { createHoboMcpServer, type ObservationProjections } from "@hobo/mcp";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo-labs/core";
@@ -42,6 +43,7 @@ import {
 	wantsOpenSesameRelaunch,
 } from "./credentials-opensesame.js";
 import type { DeploymentRecords } from "./deployment-records.js";
+import { openHomeRuntime } from "./home-runtime.js";
 import {
 	createLocalObservationProjections,
 	localMonitoringAuth,
@@ -193,6 +195,7 @@ export function composeHoboMcp(options: {
 	readonly agentVault?: AgentVaultProxyDeps;
 	readonly relayLogin?: Partial<RelayLoginDeps> & { readonly waitMs?: number };
 	readonly monitor?: MonitorTarget;
+	readonly yardRuntime?: YardRuntime;
 }) {
 	if (options.bitwardenRelay && (options.ephemeralOwner || options.delegatedCd))
 		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
@@ -1074,6 +1077,9 @@ export function composeHoboMcp(options: {
 	});
 	const cli = createComposedHoboCli({
 		ownerAbsent: true,
+		...(options.yardRuntime
+			? { yardRuntime: options.yardRuntime, requireRealExecution: true }
+			: undefined),
 		...(options.delegatedCd ? { delegatedCd: options.delegatedCd } : undefined),
 		ownerChannel: owner,
 		ownerSession: {
@@ -1340,8 +1346,6 @@ export async function serveHoboMcp(
 		readonly output: NodeJS.WritableStream;
 	} = { input: process.stdin, output: process.stdout },
 ): Promise<number> {
-	// The default runtime's throwaway event store is removed on exit; as the
-	// entry point, this process has it removed on a signal too.
 	removeOwnedDirsOnSignals();
 	await import("./typescript-loader.js");
 	// The box's egress (proxy, bypass list, CA), for every fetch in this
@@ -1352,6 +1356,7 @@ export async function serveHoboMcp(
 	const composed = composeHoboMcp({
 		output: io.output,
 		workingDir,
+		yardRuntime: await openHomeRuntime(prepareHoboHome(process.env), {}),
 		ownerAccess: process.argv.includes("--separate-owner-stores")
 			? "separate"
 			: "reuse",

@@ -21,6 +21,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CANONICAL_VERBS, parseArgv } from "@hobo/commands/argv";
 import { isAmbientCredentialKey } from "@hobo/control-plane/ambient-credential";
+import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import {
 	HOBO_MCP_HANDSHAKE,
 	OPENSESAME_CREDENTIALS,
@@ -169,6 +170,10 @@ export async function reportingCredentialRefusals(
 	try {
 		return await run();
 	} catch (error) {
+		if (error instanceof HoboHomeUnavailable) {
+			stderr.write(`hobo: ${error.message}\n`);
+			return 1;
+		}
 		if (!(error instanceof OpenSesameCredentialsError)) throw error;
 		stderr.write(`hobo: ${error.code}: ${error.message}\n`);
 		return 1;

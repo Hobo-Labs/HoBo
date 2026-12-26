@@ -37,6 +37,7 @@ import {
 	hostedCiPlan,
 	planBoundHostingAuthority,
 } from "../src/hosted-billing.js";
+import { releaseStore } from "./helpers/release-store.js";
 
 const connectionString = process.env.HOBO_TEST_POSTGRES_URL;
 const pools: Pool[] = [];
@@ -158,6 +159,7 @@ async function hosted() {
 		close: async () => undefined,
 	};
 	const nowMs = () => Date.parse(clock.now);
+	const releases = releaseStore();
 	const budget = createPostgresBudgetAdmissionAuthority({
 		pool,
 		now: () => clock.now,
@@ -191,6 +193,7 @@ async function hosted() {
 				request,
 				cwd: "/",
 				env: {},
+				releases,
 				open: async () => host,
 				nowMs,
 			}),
@@ -489,6 +492,7 @@ it.each([
 			request,
 			cwd: "/",
 			env: {},
+			releases: releaseStore(),
 			async open() {
 				opened = true;
 				return undefined;
@@ -505,6 +509,7 @@ it("asks for an owner store session when there is none", async () => {
 			request: { action: "invoices", tenantId: "acme" },
 			cwd: "/",
 			env: {},
+			releases: releaseStore(),
 			open: async () => undefined,
 		}),
 	).toMatchObject({ ok: false, code: "HOBO_BILLING_SIGN_IN" });
