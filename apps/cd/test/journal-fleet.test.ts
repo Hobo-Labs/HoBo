@@ -229,6 +229,28 @@ describe("prepareJournalFleet", () => {
 		).rejects.toThrow(/uncertain outcome/u);
 	});
 
+	it("asks again for the link of a new member that came back without one", async () => {
+		const store = memoryStore();
+		const step = await prepareJournalFleet({
+			store,
+			provisioners: [
+				{
+					plan: "neon-claimable",
+					create: async ({ member }) => ({
+						connectionString: `postgresql://${member}.example/db`,
+					}),
+					renewClaimLink: async ({ idempotencyKey }) =>
+						idempotencyKey.endsWith("journal-1")
+							? { state: "unclaimed", claimUrl: "https://claim.example/late" }
+							: { state: "unavailable", detail: "no answer" },
+				},
+			],
+		});
+		expect(step.outcome).toBe("created");
+		expect(step.detail).toContain("HOBO_CD_POSTGRES_CLAIM_JOURNAL_1.");
+		expect(step.detail).toContain("No new claim link for journal-2: no answer");
+	});
+
 	it("keeps concurrent settings keys on an unlocked terminal store", async () => {
 		const store = memoryStore();
 		await familySettings(store, "cd").write({ HOBO_CD_KEEP: "yes" });
