@@ -18,6 +18,7 @@ export type InfisicalRoute =
 	| "list-projects"
 	| "list-identities"
 	| "create-identity"
+	| "read-identity"
 	| "token-auth"
 	| "oidc-auth"
 	| "list-memberships"
@@ -28,6 +29,7 @@ interface Identity {
 	readonly id: string;
 	readonly name: string;
 	readonly authMethods: string[];
+	readonly metadata: Answer;
 }
 
 const jwtFor = (organizationId: string, nonce: string) =>
@@ -54,6 +56,8 @@ function routeOf(method: string, path: string): InfisicalRoute | undefined {
 		return "list-identities";
 	if (method === "POST" && path === "/api/v1/identities")
 		return "create-identity";
+	if (method === "GET" && /^\/api\/v1\/identities\/[^/]+$/u.test(path))
+		return "read-identity";
 	if (
 		method === "POST" &&
 		/^\/api\/v1\/auth\/token-auth\/identities\/[^/]+\/tokens$/u.test(path)
@@ -140,17 +144,30 @@ export async function startFakeInfisical(organizationId = "org-1") {
 				return send(200, {
 					identityMemberships: [...identities.values()]
 						.filter((identity) => identity.name.includes(search))
-						.map((identity) => ({ identity })),
+						.map(({ metadata: _unlisted, ...identity }) => ({ identity })),
 					totalCount: identities.size,
 				});
 			}
 			case "create-identity": {
-				const name = String(JSON.parse(body).name);
+				const { name: asked, metadata = [] } = JSON.parse(body);
+				const name = String(asked);
 				if ([...identities.values()].some((i) => i.name === name))
 					return send(400, { message: `Identity ${name} already exists` });
-				const identity = { id: `ident-${randomUUID()}`, name, authMethods: [] };
+				const identity = {
+					id: `ident-${randomUUID()}`,
+					name,
+					authMethods: [],
+					metadata,
+				};
 				identities.set(identity.id, identity);
 				return send(200, { identity });
+			}
+			case "read-identity": {
+				const identity = identities.get(segments.at(-1) ?? "");
+				if (identity === undefined)
+					return send(404, { message: "no identity" });
+				const { metadata, ...rest } = identity;
+				return send(200, { identity: { identity: rest, metadata } });
 			}
 			case "token-auth":
 			case "oidc-auth": {

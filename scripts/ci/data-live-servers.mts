@@ -125,6 +125,8 @@ export function postgresRunArgv(name: string, image: string): string[] {
 		"max_replication_slots=20",
 		"-c",
 		"max_wal_senders=20",
+		"-c",
+		"fsync=off",
 	];
 }
 
