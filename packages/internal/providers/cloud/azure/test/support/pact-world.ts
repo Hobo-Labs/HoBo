@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { HttpTransport, TransportRequest } from "@hobo/core";
+import {
+	type HttpTransport,
+	parseResolveRequest,
+	type TransportRequest,
+} from "@hobo/core";
 import {
 	type PactDocument,
 	parsePactDocument,
@@ -14,6 +18,13 @@ import { expect } from "vitest";
 import { guardedAzureTransport } from "../../src/index.js";
 
 export const AZURE_PACT_TOKEN = "hobo.arm.bearer.token.0123456789abcdefghij";
+
+export const { owner: AZURE_PACT_OWNER } = parseResolveRequest({
+	ref: { slot: "kv", productId: "azure.pact/v1", logicalId: "owner" },
+	desired: {},
+	credentialRef: "owner://AZURE_ARM_ACCESS_TOKEN",
+	owner: `sha256:${"a1".repeat(32)}`,
+});
 
 function loadPact(name: string): PactDocument {
 	const path = fileURLToPath(

@@ -147,7 +147,7 @@ absent, then apply only the mutable deltas. ARM's `PUT` is declarative and
 idempotent, which genuinely helps — but *only* because the name is
 deterministic, so the second `PUT` addresses the same id as the first. Running
 reconcile twice yields the same `physicalId`, one resource, and exactly one
-create call. `delete()` treats 404 as success.
+create call. `delete()` reads the resource first and treats 404 as success.
 Fields of a parsed ARM response are read as own properties only, and a Service
 Bus update carries the observed properties forward on a null-prototype record,
 so a property named `__proto__` stays data instead of replacing the prototype.
@@ -166,6 +166,44 @@ so in `diagnostics`. And `azure.cosmos-table/v1` writes a throughput only when
 it could read the current one: a `PUT` with nothing to compare against would
 repeat on every reconcile, so a declared RU with no readable
 `throughputSettings/default` is reported instead of written.
+
+### Which resources HoBo may change
+
+ARM's `PUT` also overwrites, so a name match proves nothing. Every resolver marks
+what it creates, in the create call, with the `owner` of the request. Before it
+updates or deletes a resource it found by name, it reads that mark. A resource
+with no mark, or with another owner's, is refused with
+`RESOLVER_OWNERSHIP_UNPROVEN`; HoBo neither changes nor deletes it. `read()`
+refuses it too when the request names an owner, and only observes when it does
+not. To hand a resource to a deployment, set its mark to the value the refusal
+names. A request without an `owner` may change only the resource whose id it
+already records in `ref.physicalId`, and what it creates carries no mark.
+
+| Product | Proof |
+| --- | --- |
+| Key Vault, Cosmos DB account, Azure Cache for Redis, Container Apps | `hobo.owner` tag |
+| Blob container, Storage queue | `hobo_owner` metadata |
+| Service Bus queue and topic | `userMetadata` (API version `2026-01-01`) |
+| Cosmos DB table | the id recorded in `ref.physicalId` |
+
+Updates keep the mark and the customer's own tags and metadata: a `PATCH` sends
+no tags, and a full `PUT` carries the observed properties forward. Service Bus has
+one `userMetadata` string and no tags, so an entity whose `userMetadata` the
+customer already uses counts as theirs.
+
+Limits:
+
+- A Cosmos DB table cannot carry a mark. Its schema has `tags`, but
+  [Microsoft's recorded service traffic](https://github.com/Azure/azure-sdk-for-net/blob/Microsoft.Azure.Management.CosmosDB_3.9.0-preview/sdk/cosmosdb/Microsoft.Azure.Management.CosmosDB/tests/SessionRecords/TableResourcesOperationsTests/TableCRUDTests.json)
+  sends tags on a table and reads none back. If the response to a table create is
+  lost before its id is recorded, the retry refuses the table and a person has to
+  remove it or record its id. A table that someone deleted and created again under
+  the recorded id is not told apart.
+- None of these `PUT` operations documents a create-only precondition. A resource
+  that appears between the lookup and the create is overwritten.
+- A mark can change between the check and the update or delete that follows it.
+- Resources created before this rule carry no mark and are refused until someone
+  sets it.
 
 ### Long-running operations
 
@@ -272,20 +310,24 @@ an empty, HTML or non-object body, an unwrapped error object, a
 `provisioningState` in another casing or a terminal `Canceled`,
 `Cancelled` or `Failed` with an error on the resource, an operation document
 with no `status`, an operation header in upper case or pointing off ARM, and
-a `404` answer to a delete. The request is still checked against the pact.
+a `404` or `204` answer to a delete. The request is still checked against the pact.
+
+`resource-ownership.test.ts` runs `describeResourceOwnership` over the whole
+registry against the stateful fake in `test/support/fake-arm.ts`. The fake drops
+tags sent on a Cosmos DB table, as the service does.
 
 ### Budgeted Container Apps execution
 
-Budgeted execution supplies `ownershipRef` and `artifactDigest`, both complete sha256
-references. The resolver persists them as `hobo.owner` / `hobo.artifact` ARM tags and
-publishes its observed tag as `outputs.artifactMarker`. `outputs.artifactDigest` is
-the independently read container image's immutable OCI digest. Tags do not verify
-content. Owned resources
-with different or missing ownership are never implicitly adopted. A different artifact
+Budgeted execution supplies `artifactDigest`, a complete sha256 reference, and names
+its owner in the request's `owner`. The resolver persists them as the `hobo.artifact`
+and `hobo.owner` ARM tags and publishes the observed artifact tag as
+`outputs.artifactMarker`. `outputs.artifactDigest` is the independently read container
+image's immutable OCI digest. Tags do not verify content. An `ownershipRef` among the
+desired properties is accepted and proves nothing. A different artifact
 requires a fresh immutable target name. Names must be unique per resource lifetime:
 ARM deletion cannot fence a later recreation under a reused name.
 
-`outputs.ready` requires exactly one approved container, no unapproved init containers,
+`outputs.ready` requires a request with an `owner`, exactly one approved container, no unapproved init containers,
 the declared image, CPU, memory, replica bounds and ingress shape,
 `provisioningState: Succeeded`, `runningStatus: Running`, and matching
 nonempty latest/ready revision names. Explicit CPU, memory, minimum and maximum replica

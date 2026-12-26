@@ -31,6 +31,7 @@ import {
 } from "../src/index.js";
 import {
 	type Arm,
+	AZURE_PACT_OWNER,
 	AZURE_PACT_TOKEN,
 	assertWorldsHonouredThePact,
 	azureWorld,
@@ -311,6 +312,9 @@ function requestFor(
 		},
 		desired: overrides?.desired ?? product.desired,
 		credentialRef: overrides?.credentialRef ?? CREDENTIAL_REF,
+		...(AZURE_PACT_OWNER === undefined
+			? undefined
+			: { owner: AZURE_PACT_OWNER }),
 	};
 }
 
@@ -432,17 +436,6 @@ describe.each(CASES)("$label", (product) => {
 		expect(arm.countOf("PATCH", product.resourcePath)).toBe(0);
 	});
 
-	it("adopts a pre-existing resource the request did not know about", async () => {
-		const arm = productArm(product);
-		const resolver = resolverFor(product.productId);
-		await resolver.reconcile(requestFor(product), arm.transport);
-		const adopted = await resolver.reconcile(
-			requestFor(product),
-			arm.transport,
-		);
-		expect(adopted.action).toBe("adopt");
-	});
-
 	it("reads back the resource it created", async () => {
 		const arm = productArm(product);
 		const resolver = resolverFor(product.productId);
@@ -450,7 +443,10 @@ describe.each(CASES)("$label", (product) => {
 			undefined,
 		);
 		await resolver.reconcile(requestFor(product), arm.transport);
-		const view = await resolver.read?.(requestFor(product), arm.transport);
+		const view = await resolver.read?.(
+			requestFor(product, { physicalId: product.resourcePath }),
+			arm.transport,
+		);
 		expect(view?.physicalId).toBe(product.resourcePath);
 	});
 
@@ -458,7 +454,10 @@ describe.each(CASES)("$label", (product) => {
 		const arm = productArm(product);
 		const resolver = resolverFor(product.productId);
 		await resolver.reconcile(requestFor(product), arm.transport);
-		await resolver.delete(requestFor(product), arm.transport);
+		await resolver.delete(
+			requestFor(product, { physicalId: product.resourcePath }),
+			arm.transport,
+		);
 		expect(arm.state()).toBe("absent");
 	});
 
@@ -473,8 +472,14 @@ describe.each(CASES)("$label", (product) => {
 		const arm = productArm(product);
 		const resolver = resolverFor(product.productId);
 		await resolver.reconcile(requestFor(product), arm.transport);
-		await resolver.reconcile(requestFor(product), arm.transport);
-		await resolver.delete(requestFor(product), arm.transport);
+		await resolver.reconcile(
+			requestFor(product, { physicalId: product.resourcePath }),
+			arm.transport,
+		);
+		await resolver.delete(
+			requestFor(product, { physicalId: product.resourcePath }),
+			arm.transport,
+		);
 
 		expect(arm.calls.length).toBeGreaterThan(0);
 		for (const call of arm.calls) {
@@ -557,7 +562,10 @@ describe.each(CASES)("$label", (product) => {
 		const arm = productArm(product);
 		const resolver = resolverFor(product.productId);
 		const first = await resolver.reconcile(requestFor(product), arm.transport);
-		const second = await resolver.reconcile(requestFor(product), arm.transport);
+		const second = await resolver.reconcile(
+			requestFor(product, { physicalId: product.resourcePath }),
+			arm.transport,
+		);
 		expect(first.action).not.toBe("replace");
 		expect(second.action).not.toBe("replace");
 	});
@@ -1199,6 +1207,7 @@ describe("azure cosmos table", () => {
 		const outcome = await resolverFor(TABLE.productId).reconcile(
 			requestFor(TABLE, {
 				desired: { databaseAccount: TABLE_ACCOUNT, throughputRu: 1000 },
+				physicalId: TABLE.resourcePath,
 			}),
 			arm.transport,
 		);
@@ -1216,10 +1225,10 @@ describe("azure cosmos table", () => {
 		// which is exactly the non-convergence this module refuses.
 		const arm = worldArm("cosmos table sessions has no throughput settings");
 		const outcome = await resolverFor(TABLE.productId).reconcile(
-			requestFor(TABLE),
+			requestFor(TABLE, { physicalId: TABLE.resourcePath }),
 			arm.transport,
 		);
-		expect(outcome.action).toBe("adopt");
+		expect(outcome.action).toBe("noop");
 		expect(arm.calls.every((call) => call.method === "GET")).toBe(true);
 		expect(outcome.diagnostics.join(" ")).toMatch(
 			/no throughputSettings\/default for this table/u,

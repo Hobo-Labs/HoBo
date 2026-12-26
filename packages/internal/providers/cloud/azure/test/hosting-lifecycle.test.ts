@@ -54,10 +54,11 @@ function request(id = physicalId) {
 			memory: "1Gi",
 			minReplicas: 1,
 			maxReplicas: 2,
-			ownershipRef: owner,
+			ownershipRef: "tenant/deployment/incarnation/app",
 			artifactDigest: artifact,
 		},
 		credentialRef: "secret://hosting/azure",
+		owner,
 	});
 }
 function resolver() {
@@ -253,7 +254,7 @@ describe("Container Apps authoritative hosting lifecycle", () => {
 						tags: { "hobo.owner": "another-owner" },
 					});
 				}),
-			).rejects.toThrow(/ownership/);
+			).rejects.toMatchObject({ code: "RESOLVER_OWNERSHIP_UNPROVEN" });
 			expect(writes).toBe(0);
 		}
 	});

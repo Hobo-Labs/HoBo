@@ -67,8 +67,12 @@
  */
 
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
 	type HttpTransport,
+	type OwnedResource,
+	type OwnershipEvidence,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
@@ -77,7 +81,6 @@ import {
 	ResolverError,
 	type ResourceResolver,
 	type SlotBinding,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import {
@@ -135,8 +138,7 @@ import {
 // public-contract: pinned ARM api-version for Microsoft.Storage; the 2023-05-01 stable release serializes storageAccounts, blobServices/containers and queueServices/queues with the fields this resolver reads and writes, and pinning it is what stops a declared field from quietly ceasing to apply when ARM's default model moves on.
 export const AZURE_STORAGE_API_VERSION = "2023-05-01";
 
-// public-contract: pinned ARM api-version for Microsoft.ServiceBus; the 2021-11-01 stable release is the one that documents queue and topic sub-resources with requiresSession, lockDuration, requiresDuplicateDetection and enablePartitioning, which are exactly the properties this resolver converges and reports drift on.
-export const AZURE_SERVICE_BUS_API_VERSION = "2021-11-01";
+export const AZURE_SERVICE_BUS_API_VERSION = "2026-01-01";
 
 // public-contract: pinned ARM api-version for Microsoft.KeyVault; the 2023-07-01 stable release serializes vaults with enableRbacAuthorization and enablePurgeProtection, the two mutable properties this resolver applies, and with the provisioningState this resolver polls for.
 export const AZURE_KEY_VAULT_API_VERSION = "2023-07-01";
@@ -487,11 +489,10 @@ function resourceId(context: AzureResolverContext, suffix: string): string {
 	return `${AZURE_ARM_BASE_PATH}${groupPath(context, suffix)}`;
 }
 
-interface AzureCall {
-	readonly method: TransportMethod;
+type AzureCall = AuthorizedCall & {
 	readonly url: string;
 	readonly json?: unknown;
-}
+};
 
 async function callArm(
 	context: AzureResolverContext,
@@ -518,6 +519,9 @@ async function callArm(
 				: undefined),
 		},
 		...(body !== undefined ? { body } : undefined),
+		...(call.authority !== undefined
+			? { authority: call.authority }
+			: undefined),
 		timeoutMs: AZURE_MAX_TIMEOUT_MS,
 		maxResponseBytes: AZURE_MAX_RESPONSE_BYTES,
 	});
@@ -859,6 +863,145 @@ async function armGet(
 	return body;
 }
 
+const AZURE_OWNER_TAG = "hobo.owner";
+const AZURE_OWNER_METADATA = "hobo_owner";
+const AZURE_ARTIFACT_TAG = "hobo.artifact";
+
+interface AzureResourceKind {
+	readonly label: string;
+	readonly apiVersion: string;
+	evidence(body: JsonObject): OwnershipEvidence;
+}
+
+function ownerTagEvidence(body: JsonObject): OwnershipEvidence {
+	return {
+		kind: "mark",
+		field: `${AZURE_OWNER_TAG} tag`,
+		value: optionalString(nestedRecord(body, "tags"), AZURE_OWNER_TAG),
+	};
+}
+
+function ownerMetadataEvidence(body: JsonObject): OwnershipEvidence {
+	return {
+		kind: "mark",
+		field: `${AZURE_OWNER_METADATA} metadata`,
+		value: optionalString(
+			nestedRecord(nestedRecord(body, "properties"), "metadata"),
+			AZURE_OWNER_METADATA,
+		),
+	};
+}
+
+function userMetadataEvidence(body: JsonObject): OwnershipEvidence {
+	return {
+		kind: "mark",
+		field: "userMetadata",
+		value: optionalString(nestedRecord(body, "properties"), "userMetadata"),
+	};
+}
+
+const BLOB_CONTAINER: AzureResourceKind = {
+	label: "blob container",
+	apiVersion: AZURE_STORAGE_API_VERSION,
+	evidence: ownerMetadataEvidence,
+};
+const STORAGE_QUEUE: AzureResourceKind = {
+	label: "storage queue",
+	apiVersion: AZURE_STORAGE_API_VERSION,
+	evidence: ownerMetadataEvidence,
+};
+const SERVICE_BUS_QUEUE: AzureResourceKind = {
+	label: "service bus queue",
+	apiVersion: AZURE_SERVICE_BUS_API_VERSION,
+	evidence: userMetadataEvidence,
+};
+const SERVICE_BUS_TOPIC: AzureResourceKind = {
+	label: "service bus topic",
+	apiVersion: AZURE_SERVICE_BUS_API_VERSION,
+	evidence: userMetadataEvidence,
+};
+const KEY_VAULT: AzureResourceKind = {
+	label: "key vault",
+	apiVersion: AZURE_KEY_VAULT_API_VERSION,
+	evidence: ownerTagEvidence,
+};
+const COSMOS_ACCOUNT: AzureResourceKind = {
+	label: "cosmos account",
+	apiVersion: AZURE_COSMOS_API_VERSION,
+	evidence: ownerTagEvidence,
+};
+const COSMOS_TABLE: AzureResourceKind = {
+	label: "cosmos table",
+	apiVersion: AZURE_COSMOS_API_VERSION,
+	evidence: () => ({ kind: "recorded-id" }),
+};
+const CONTAINER_APP: AzureResourceKind = {
+	label: "container app",
+	apiVersion: AZURE_CONTAINER_APPS_API_VERSION,
+	evidence: ownerTagEvidence,
+};
+const REDIS_CACHE: AzureResourceKind = {
+	label: "redis cache",
+	apiVersion: AZURE_CACHE_API_VERSION,
+	evidence: ownerTagEvidence,
+};
+
+function ownerTags(context: AzureResolverContext) {
+	const { owner } = context.request;
+	return owner === undefined
+		? undefined
+		: { tags: { [AZURE_OWNER_TAG]: owner } };
+}
+
+function ownerMetadata(context: AzureResolverContext) {
+	const { owner } = context.request;
+	return owner === undefined
+		? undefined
+		: { metadata: { [AZURE_OWNER_METADATA]: owner } };
+}
+
+function ownerUserMetadata(context: AzureResolverContext) {
+	const { owner } = context.request;
+	return owner === undefined ? undefined : { userMetadata: owner };
+}
+
+function claim(
+	context: AzureResolverContext,
+	kind: AzureResourceKind,
+	suffix: string,
+	observed: JsonObject,
+): OwnedResource {
+	return claimOwnership(context.request, {
+		label: kind.label,
+		name: context.name,
+		physicalId: resourceId(context, suffix),
+		evidence: kind.evidence(observed),
+	});
+}
+
+function refuseForeign(
+	context: AzureResolverContext,
+	kind: AzureResourceKind,
+	suffix: string,
+	observed: JsonObject,
+): void {
+	if (context.request.owner !== undefined)
+		claim(context, kind, suffix, observed);
+}
+
+async function removeOwned(
+	context: AzureResolverContext,
+	kind: AzureResourceKind,
+	suffix: string,
+): Promise<void> {
+	const path = groupPath(context, suffix);
+	const label = `${kind.label} ${context.name}`;
+	const observed = await armGet(context, path, kind.apiVersion, label);
+	if (observed === undefined) return;
+	const owned = claim(context, kind, suffix, observed);
+	await armDelete(context, path, kind.apiVersion, label, owned);
+}
+
 /**
  * `DELETE` a resource id, treating "already gone" as success.
  *
@@ -873,9 +1016,11 @@ async function armDelete(
 	resourcePath: string,
 	apiVersion: string,
 	label: string,
+	owned: OwnedResource,
 ): Promise<void> {
 	const response = await callArm(context, {
 		method: "DELETE",
+		authority: owned,
 		url: azureArmUrl(resourcePath, apiVersion),
 	});
 	if (response.status === 404) return;
@@ -936,13 +1081,6 @@ function outcome(
 	});
 }
 
-/**
- * Existing resource, no delta: `noop` when the caller already named it, `adopt`
- * when the resolver found something the request did not know about. The
- * distinction is the audit record — adoption of an unmanaged resource is a fact
- * an operator should be able to see, not something folded into "nothing
- * happened".
- */
 function settledAction(context: AzureResolverContext): ResolverAction {
 	return context.knownPhysicalId === undefined ? "adopt" : "noop";
 }
@@ -1261,7 +1399,8 @@ const BLOB_STORAGE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			context,
 			AZURE_BLOB_STORAGE_PRODUCT_ID,
 		);
-		const path = groupPath(context, blobContainerSuffix(account, context.name));
+		const suffix = blobContainerSuffix(account, context.name);
+		const path = groupPath(context, suffix);
 		const observed = await armGet(
 			context,
 			path,
@@ -1269,9 +1408,10 @@ const BLOB_STORAGE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			`blob container ${context.name}`,
 		);
 		if (observed === undefined) return undefined;
+		refuseForeign(context, BLOB_CONTAINER, suffix, observed);
 		return outcome(
 			settledAction(context),
-			resourceId(context, blobContainerSuffix(account, context.name)),
+			resourceId(context, suffix),
 			blobContainerOutputs(account, context.name, observed),
 			storageAccountLevelDiagnostics(context),
 		);
@@ -1299,10 +1439,12 @@ const BLOB_STORAGE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 				context,
 				await callArm(context, {
 					method: "PUT",
+					authority: "create",
 					url: azureArmUrl(path, AZURE_STORAGE_API_VERSION),
 					json: {
 						properties: {
 							...(publicAccess !== undefined ? { publicAccess } : undefined),
+							...ownerMetadata(context),
 						},
 					},
 				}),
@@ -1318,6 +1460,7 @@ const BLOB_STORAGE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			);
 		}
 
+		const owned = claim(context, BLOB_CONTAINER, suffix, observed);
 		const observedProperties = nestedRecord(observed, "properties");
 		const currentAccess = optionalString(observedProperties, "publicAccess");
 		if (publicAccess !== undefined && currentAccess !== publicAccess) {
@@ -1328,6 +1471,7 @@ const BLOB_STORAGE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 				context,
 				await callArm(context, {
 					method: "PUT",
+					authority: owned,
 					url: azureArmUrl(path, AZURE_STORAGE_API_VERSION),
 					json: { properties: { ...observedProperties, publicAccess } },
 				}),
@@ -1360,11 +1504,10 @@ const BLOB_STORAGE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			AZURE_BLOB_STORAGE_PRODUCT_ID,
 			"the container is addressed inside a named storage account",
 		);
-		await armDelete(
+		await removeOwned(
 			context,
-			groupPath(context, blobContainerSuffix(account, context.name)),
-			AZURE_STORAGE_API_VERSION,
-			`blob container ${context.name}`,
+			BLOB_CONTAINER,
+			blobContainerSuffix(account, context.name),
 		);
 	},
 };
@@ -1416,6 +1559,7 @@ const STORAGE_QUEUE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			`storage queue ${context.name}`,
 		);
 		if (observed === undefined) return undefined;
+		refuseForeign(context, STORAGE_QUEUE, suffix, observed);
 		return outcome(
 			settledAction(context),
 			resourceId(context, suffix),
@@ -1441,6 +1585,7 @@ const STORAGE_QUEUE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			label,
 		);
 		if (observed !== undefined) {
+			claim(context, STORAGE_QUEUE, suffix, observed);
 			return outcome(
 				settledAction(context),
 				id,
@@ -1452,8 +1597,9 @@ const STORAGE_QUEUE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			context,
 			await callArm(context, {
 				method: "PUT",
+				authority: "create",
 				url: azureArmUrl(path, AZURE_STORAGE_API_VERSION),
-				json: { properties: {} },
+				json: { properties: { ...ownerMetadata(context) } },
 			}),
 			path,
 			AZURE_STORAGE_API_VERSION,
@@ -1471,11 +1617,10 @@ const STORAGE_QUEUE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			AZURE_STORAGE_QUEUE_PRODUCT_ID,
 			"the queue is addressed inside a named storage account",
 		);
-		await armDelete(
+		await removeOwned(
 			context,
-			groupPath(context, storageQueueSuffix(account, context.name)),
-			AZURE_STORAGE_API_VERSION,
-			`storage queue ${context.name}`,
+			STORAGE_QUEUE,
+			storageQueueSuffix(account, context.name),
 		);
 	},
 };
@@ -1655,6 +1800,7 @@ const SERVICE_BUS_QUEUE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			`service bus queue ${context.name}`,
 		);
 		if (observed === undefined) return undefined;
+		refuseForeign(context, SERVICE_BUS_QUEUE, suffix, observed);
 		return outcome(
 			settledAction(context),
 			resourceId(context, suffix),
@@ -1685,6 +1831,7 @@ const SERVICE_BUS_QUEUE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 				context,
 				await callArm(context, {
 					method: "PUT",
+					authority: "create",
 					url: azureArmUrl(path, AZURE_SERVICE_BUS_API_VERSION),
 					json: {
 						properties: {
@@ -1692,6 +1839,7 @@ const SERVICE_BUS_QUEUE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 							...(sessions !== undefined
 								? { requiresSession: sessions }
 								: undefined),
+							...ownerUserMetadata(context),
 						},
 					},
 				}),
@@ -1707,6 +1855,7 @@ const SERVICE_BUS_QUEUE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			);
 		}
 
+		const owned = claim(context, SERVICE_BUS_QUEUE, suffix, observed);
 		const properties = nestedRecord(observed, "properties");
 		const diagnostics = serviceBusQueueDiagnostics(context, properties);
 		if (serviceBusQueueSettled(context, properties)) {
@@ -1721,6 +1870,7 @@ const SERVICE_BUS_QUEUE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			context,
 			await callArm(context, {
 				method: "PUT",
+				authority: owned,
 				url: azureArmUrl(path, AZURE_SERVICE_BUS_API_VERSION),
 				json: {
 					properties: {
@@ -1747,11 +1897,10 @@ const SERVICE_BUS_QUEUE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			AZURE_SERVICE_BUS_QUEUE_PRODUCT_ID,
 			"the queue is addressed inside a named Service Bus namespace",
 		);
-		await armDelete(
+		await removeOwned(
 			context,
-			groupPath(context, serviceBusQueueSuffix(namespace, context.name)),
-			AZURE_SERVICE_BUS_API_VERSION,
-			`service bus queue ${context.name}`,
+			SERVICE_BUS_QUEUE,
+			serviceBusQueueSuffix(namespace, context.name),
 		);
 	},
 };
@@ -1843,6 +1992,7 @@ const SERVICE_BUS_TOPIC_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			`service bus topic ${context.name}`,
 		);
 		if (observed === undefined) return undefined;
+		refuseForeign(context, SERVICE_BUS_TOPIC, suffix, observed);
 		return outcome(
 			settledAction(context),
 			resourceId(context, suffix),
@@ -1874,6 +2024,7 @@ const SERVICE_BUS_TOPIC_SPEC: Omit<AzureResolverSpec, "productId"> = {
 				context,
 				await callArm(context, {
 					method: "PUT",
+					authority: "create",
 					url: azureArmUrl(path, AZURE_SERVICE_BUS_API_VERSION),
 					json: {
 						properties: {
@@ -1884,6 +2035,7 @@ const SERVICE_BUS_TOPIC_SPEC: Omit<AzureResolverSpec, "productId"> = {
 							...(partitioned !== undefined
 								? { enablePartitioning: partitioned }
 								: undefined),
+							...ownerUserMetadata(context),
 						},
 					},
 				}),
@@ -1899,6 +2051,7 @@ const SERVICE_BUS_TOPIC_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			);
 		}
 
+		const owned = claim(context, SERVICE_BUS_TOPIC, suffix, observed);
 		const properties = nestedRecord(observed, "properties");
 		const diagnostics = serviceBusTopicDiagnostics(context, properties);
 		if (serviceBusTopicSettled(context, properties)) {
@@ -1913,6 +2066,7 @@ const SERVICE_BUS_TOPIC_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			context,
 			await callArm(context, {
 				method: "PUT",
+				authority: owned,
 				url: azureArmUrl(path, AZURE_SERVICE_BUS_API_VERSION),
 				json: {
 					properties: {
@@ -1939,11 +2093,10 @@ const SERVICE_BUS_TOPIC_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			AZURE_SERVICE_BUS_TOPIC_PRODUCT_ID,
 			"the topic is addressed inside a named Service Bus namespace",
 		);
-		await armDelete(
+		await removeOwned(
 			context,
-			groupPath(context, serviceBusTopicSuffix(namespace, context.name)),
-			AZURE_SERVICE_BUS_API_VERSION,
-			`service bus topic ${context.name}`,
+			SERVICE_BUS_TOPIC,
+			serviceBusTopicSuffix(namespace, context.name),
 		);
 	},
 };
@@ -2046,6 +2199,7 @@ const KEY_VAULT_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			`key vault ${context.name}`,
 		);
 		if (observed === undefined) return undefined;
+		refuseForeign(context, KEY_VAULT, suffix, observed);
 		return outcome(
 			settledAction(context),
 			resourceId(context, suffix),
@@ -2085,9 +2239,11 @@ const KEY_VAULT_SPEC: Omit<AzureResolverSpec, "productId"> = {
 				context,
 				await callArm(context, {
 					method: "PUT",
+					authority: "create",
 					url: azureArmUrl(path, AZURE_KEY_VAULT_API_VERSION),
 					json: {
 						location,
+						...ownerTags(context),
 						properties: {
 							sku: {
 								family: "A",
@@ -2121,6 +2277,7 @@ const KEY_VAULT_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			);
 		}
 
+		const owned = claim(context, KEY_VAULT, suffix, observed);
 		const properties = nestedRecord(observed, "properties");
 		const { patch, diagnostics } = keyVaultDeltas(context, properties);
 		const immutable = keyVaultImmutableDiagnostics(context, observed);
@@ -2136,6 +2293,7 @@ const KEY_VAULT_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			context,
 			await callArm(context, {
 				method: "PATCH",
+				authority: owned,
 				url: azureArmUrl(path, AZURE_KEY_VAULT_API_VERSION),
 				json: { properties: patch },
 			}),
@@ -2151,12 +2309,7 @@ const KEY_VAULT_SPEC: Omit<AzureResolverSpec, "productId"> = {
 		]);
 	},
 	async remove(context) {
-		await armDelete(
-			context,
-			groupPath(context, keyVaultSuffix(context.name)),
-			AZURE_KEY_VAULT_API_VERSION,
-			`key vault ${context.name}`,
-		);
+		await removeOwned(context, KEY_VAULT, keyVaultSuffix(context.name));
 	},
 };
 
@@ -2281,6 +2434,7 @@ const COSMOS_DB_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			`cosmos account ${context.name}`,
 		);
 		if (observed === undefined) return undefined;
+		refuseForeign(context, COSMOS_ACCOUNT, suffix, observed);
 		return outcome(
 			settledAction(context),
 			resourceId(context, suffix),
@@ -2318,10 +2472,12 @@ const COSMOS_DB_SPEC: Omit<AzureResolverSpec, "productId"> = {
 				context,
 				await callArm(context, {
 					method: "PUT",
+					authority: "create",
 					url: azureArmUrl(path, AZURE_COSMOS_API_VERSION),
 					json: {
 						kind: "GlobalDocumentDB",
 						location,
+						...ownerTags(context),
 						properties: {
 							databaseAccountOfferType: "Standard",
 							locations: [{ failoverPriority: 0, locationName: location }],
@@ -2349,6 +2505,7 @@ const COSMOS_DB_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			);
 		}
 
+		const owned = claim(context, COSMOS_ACCOUNT, suffix, observed);
 		const properties = nestedRecord(observed, "properties");
 		const immutable = cosmosImmutableDiagnostics(context, observed);
 		const patch = {};
@@ -2390,6 +2547,7 @@ const COSMOS_DB_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			context,
 			await callArm(context, {
 				method: "PATCH",
+				authority: owned,
 				url: azureArmUrl(path, AZURE_COSMOS_API_VERSION),
 				json: { properties: patch },
 			}),
@@ -2404,12 +2562,7 @@ const COSMOS_DB_SPEC: Omit<AzureResolverSpec, "productId"> = {
 		]);
 	},
 	async remove(context) {
-		await armDelete(
-			context,
-			groupPath(context, cosmosSuffix(context.name)),
-			AZURE_COSMOS_API_VERSION,
-			`cosmos account ${context.name}`,
-		);
+		await removeOwned(context, COSMOS_ACCOUNT, cosmosSuffix(context.name));
 	},
 };
 
@@ -2506,7 +2659,6 @@ function containerAppOutputs(
 			"RESOLVER_OUTPUT_UNPARSEABLE",
 			"Container App response identity differs from requested scope",
 		);
-	assertContainerAppOwnership(context, body);
 	const properties =
 		body === undefined ? undefined : nestedRecord(body, "properties");
 	const state = optionalString(properties, "provisioningState");
@@ -2518,10 +2670,10 @@ function containerAppOutputs(
 	const readyRevision = optionalString(properties, "latestReadyRevisionName");
 	const image = optionalString(context.desired, "image");
 	const artifact = containerAppArtifact(context);
-	const nativeArtifact = nestedRecord(body, "tags")["hobo.artifact"];
+	const nativeArtifact = nestedRecord(body, "tags")[AZURE_ARTIFACT_TAG];
 	const confirmed = state?.toLowerCase() === "succeeded";
 	const ready =
-		containerAppOwnership(context) !== undefined &&
+		context.request.owner !== undefined &&
 		artifact !== undefined &&
 		nativeArtifact === artifact &&
 		confirmed &&
@@ -2620,7 +2772,7 @@ function containerAppSettled(
 	const template = nestedRecord(properties, "template");
 	const containers = template.containers;
 	if (
-		containerAppOwnership(context) !== undefined &&
+		containerAppArtifact(context) !== undefined &&
 		(!isJsonArray(containers) ||
 			containers.length !== 1 ||
 			(template.initContainers !== undefined &&
@@ -2690,6 +2842,7 @@ const CONTAINER_APPS_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			`container app ${context.name}`,
 		);
 		if (observed === undefined) return undefined;
+		refuseForeign(context, CONTAINER_APP, suffix, observed);
 		return outcome(
 			settledAction(context),
 			resourceId(context, suffix),
@@ -2711,6 +2864,7 @@ const CONTAINER_APPS_SPEC: Omit<AzureResolverSpec, "productId"> = {
 		);
 		const ingress = containerAppIngress(context);
 		const template = containerAppTemplate(context, image);
+		const artifact = containerAppArtifact(context);
 
 		const observed = await armGet(
 			context,
@@ -2718,17 +2872,6 @@ const CONTAINER_APPS_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			AZURE_CONTAINER_APPS_API_VERSION,
 			label,
 		);
-		assertContainerAppOwnership(context, observed);
-		if (
-			observed !== undefined &&
-			containerAppArtifact(context) !== undefined &&
-			nestedRecord(observed, "tags")["hobo.artifact"] !==
-				containerAppArtifact(context)
-		)
-			throw new ResolverError(
-				"RESOLVER_PRODUCT_UNSUPPORTED",
-				"Container App artifact differs; use a new immutable target name rather than overwriting an older deployment",
-			);
 		if (observed === undefined) {
 			const location = requiredDesired(
 				context,
@@ -2742,8 +2885,15 @@ const CONTAINER_APPS_SPEC: Omit<AzureResolverSpec, "productId"> = {
 				AZURE_CONTAINER_APPS_PRODUCT_ID,
 				"a Container App runs inside a managed environment, and this resolver never creates one on the caller's behalf",
 			);
+			const tags = {
+				...ownerTags(context)?.tags,
+				...(artifact !== undefined
+					? { [AZURE_ARTIFACT_TAG]: artifact }
+					: undefined),
+			};
 			const body = {
 				location,
+				...(Object.keys(tags).length > 0 ? { tags } : undefined),
 				properties: {
 					managedEnvironmentId,
 					template,
@@ -2752,18 +2902,11 @@ const CONTAINER_APPS_SPEC: Omit<AzureResolverSpec, "productId"> = {
 						: { configuration: { ingress } }),
 				},
 			};
-			const owner = containerAppOwnership(context);
-			if (owner !== undefined)
-				Object.assign(body, {
-					tags: {
-						"hobo.owner": owner,
-						"hobo.artifact": containerAppArtifact(context),
-					},
-				});
 			const created = await settleWrite(
 				context,
 				await callArm(context, {
 					method: "PUT",
+					authority: "create",
 					url: azureArmUrl(path, AZURE_CONTAINER_APPS_API_VERSION),
 					json: body,
 				}),
@@ -2779,6 +2922,15 @@ const CONTAINER_APPS_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			);
 		}
 
+		const owned = claim(context, CONTAINER_APP, suffix, observed);
+		if (
+			artifact !== undefined &&
+			nestedRecord(observed, "tags")[AZURE_ARTIFACT_TAG] !== artifact
+		)
+			throw new ResolverError(
+				"RESOLVER_PRODUCT_UNSUPPORTED",
+				"Container App artifact differs; use a new immutable target name rather than overwriting an older deployment",
+			);
 		const properties = nestedRecord(observed, "properties");
 		const immutable = containerAppImmutableDiagnostics(context, observed);
 		if (containerAppSettled(context, properties, image, ingress)) {
@@ -2793,6 +2945,7 @@ const CONTAINER_APPS_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			context,
 			await callArm(context, {
 				method: "PATCH",
+				authority: owned,
 				url: azureArmUrl(path, AZURE_CONTAINER_APPS_API_VERSION),
 				json: {
 					properties: {
@@ -2815,17 +2968,21 @@ const CONTAINER_APPS_SPEC: Omit<AzureResolverSpec, "productId"> = {
 	},
 	async remove(context) {
 		assertContainerAppScope(context);
+		const suffix = containerAppSuffix(context.name);
+		const path = groupPath(context, suffix);
+		const label = `container app ${context.name}`;
 		const existing = await armGet(
 			context,
-			groupPath(context, containerAppSuffix(context.name)),
+			path,
 			AZURE_CONTAINER_APPS_API_VERSION,
-			`container app ${context.name}`,
+			label,
 		);
 		if (existing === undefined) return;
+		const owned = claim(context, CONTAINER_APP, suffix, existing);
 		containerAppOutputs(context, existing);
 		if (
 			containerAppArtifact(context) !== undefined &&
-			nestedRecord(existing, "tags")["hobo.artifact"] !==
+			nestedRecord(existing, "tags")[AZURE_ARTIFACT_TAG] !==
 				containerAppArtifact(context)
 		)
 			throw new ResolverError(
@@ -2834,16 +2991,15 @@ const CONTAINER_APPS_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			);
 		await armDelete(
 			context,
-			groupPath(context, containerAppSuffix(context.name)),
+			path,
 			AZURE_CONTAINER_APPS_API_VERSION,
-			`container app ${context.name}`,
+			label,
+			owned,
 		);
 	},
 };
 
 function assertContainerAppScope(context: AzureResolverContext): void {
-	containerAppOwnership(context);
-	containerAppArtifact(context);
 	validateContainerAppSettings(context);
 	const expected = resourceId(context, containerAppSuffix(context.name));
 	if (
@@ -2857,7 +3013,8 @@ function assertContainerAppScope(context: AzureResolverContext): void {
 }
 
 function validateContainerAppSettings(context: AzureResolverContext): void {
-	if (containerAppOwnership(context) !== undefined) {
+	const budgeted = containerAppArtifact(context) !== undefined;
+	if (budgeted) {
 		for (const key of ["location", "managedEnvironmentId"])
 			if (!optionalString(context.desired, key))
 				throw new ResolverError(
@@ -2932,7 +3089,7 @@ function validateContainerAppSettings(context: AzureResolverContext): void {
 			"Container App minimum replicas exceeds its bounded maximum",
 		);
 	if (
-		containerAppOwnership(context) !== undefined &&
+		budgeted &&
 		[
 			"cpu",
 			"memory",
@@ -2953,8 +3110,7 @@ function containerAppArtifact(
 ): string | undefined {
 	const artifact = optionalString(context.desired, "artifactDigest");
 	if (
-		(context.desired.artifactDigest !== undefined ||
-			context.desired.ownershipRef !== undefined) &&
+		context.desired.artifactDigest !== undefined &&
 		(!artifact || !/^sha256:[a-f0-9]{64}$/u.test(artifact))
 	)
 		throw new ResolverError(
@@ -2962,37 +3118,6 @@ function containerAppArtifact(
 			"Container App artifactDigest must pin the complete approved sha256 artifact",
 		);
 	return artifact;
-}
-
-function containerAppOwnership(
-	context: AzureResolverContext,
-): string | undefined {
-	const owner = optionalString(context.desired, "ownershipRef");
-	if (
-		context.desired.ownershipRef !== undefined &&
-		(!owner || !/^sha256:[a-f0-9]{64}$/u.test(owner))
-	)
-		throw new ResolverError(
-			"RESOLVER_PRODUCT_UNSUPPORTED",
-			"Container App ownershipRef must be a complete sha256 ownership identity",
-		);
-	return owner;
-}
-
-function assertContainerAppOwnership(
-	context: AzureResolverContext,
-	body: JsonObject | undefined,
-): void {
-	const owner = containerAppOwnership(context);
-	if (
-		owner !== undefined &&
-		body !== undefined &&
-		nestedRecord(body, "tags")["hobo.owner"] !== owner
-	)
-		throw new ResolverError(
-			"RESOLVER_PROVIDER_REJECTED",
-			"Container App has different or missing ownership metadata; implicit adoption is forbidden",
-		);
 }
 
 // ---------------------------------------------------------------------------
@@ -3130,6 +3255,7 @@ const REDIS_CACHE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			`redis cache ${context.name}`,
 		);
 		if (observed === undefined) return undefined;
+		refuseForeign(context, REDIS_CACHE, suffix, observed);
 		return outcome(
 			settledAction(context),
 			resourceId(context, suffix),
@@ -3175,9 +3301,11 @@ const REDIS_CACHE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 				context,
 				await callArm(context, {
 					method: "PUT",
+					authority: "create",
 					url: azureArmUrl(path, AZURE_CACHE_API_VERSION),
 					json: {
 						location,
+						...ownerTags(context),
 						properties: {
 							sku: {
 								capacity: capacity ?? 0,
@@ -3204,6 +3332,7 @@ const REDIS_CACHE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			]);
 		}
 
+		const owned = claim(context, REDIS_CACHE, suffix, observed);
 		const properties = nestedRecord(observed, "properties");
 		const sku = nestedRecord(properties, "sku");
 		const immutable = redisImmutableDiagnostics(context, observed);
@@ -3247,6 +3376,7 @@ const REDIS_CACHE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			context,
 			await callArm(context, {
 				method: "PATCH",
+				authority: owned,
 				url: azureArmUrl(path, AZURE_CACHE_API_VERSION),
 				json: { properties: patch },
 			}),
@@ -3261,12 +3391,7 @@ const REDIS_CACHE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 		]);
 	},
 	async remove(context) {
-		await armDelete(
-			context,
-			groupPath(context, redisSuffix(context.name)),
-			AZURE_CACHE_API_VERSION,
-			`redis cache ${context.name}`,
-		);
+		await removeOwned(context, REDIS_CACHE, redisSuffix(context.name));
 	},
 };
 
@@ -3424,6 +3549,7 @@ const COSMOS_TABLE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			`cosmos table ${context.name}`,
 		);
 		if (observed === undefined) return undefined;
+		refuseForeign(context, COSMOS_TABLE, suffix, observed);
 		const throughput = serverless
 			? undefined
 			: await readTableThroughput(context, account);
@@ -3453,6 +3579,7 @@ const COSMOS_TABLE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 				context,
 				await callArm(context, {
 					method: "PUT",
+					authority: "create",
 					url: azureArmUrl(path, AZURE_COSMOS_API_VERSION),
 					json: {
 						properties: {
@@ -3478,6 +3605,7 @@ const COSMOS_TABLE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			);
 		}
 
+		const owned = claim(context, COSMOS_TABLE, suffix, observed);
 		const currentRu = serverless
 			? undefined
 			: await readTableThroughput(context, account);
@@ -3513,6 +3641,7 @@ const COSMOS_TABLE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			context,
 			await callArm(context, {
 				method: "PUT",
+				authority: owned,
 				url: azureArmUrl(throughputPath, AZURE_COSMOS_API_VERSION),
 				json: { properties: { resource: { throughput: wantedRu } } },
 			}),
@@ -3537,11 +3666,10 @@ const COSMOS_TABLE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 			AZURE_COSMOS_TABLE_PRODUCT_ID,
 			"the table is addressed inside a named Cosmos DB account",
 		);
-		await armDelete(
+		await removeOwned(
 			context,
-			groupPath(context, cosmosTableSuffix(account, context.name)),
-			AZURE_COSMOS_API_VERSION,
-			`cosmos table ${context.name}`,
+			COSMOS_TABLE,
+			cosmosTableSuffix(account, context.name),
 		);
 	},
 };
@@ -3583,9 +3711,8 @@ export function azureResolvers(
 }
 
 /** The same resolvers, behind core's product-id lookup. */
-export function azureResolverRegistry(options: AzureResolverOptions): {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
-} {
+export function azureResolverRegistry(
+	options: AzureResolverOptions,
+): ReturnType<typeof createResolverRegistry> {
 	return createResolverRegistry(azureResolvers(options));
 }
