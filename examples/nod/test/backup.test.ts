@@ -1,5 +1,6 @@
 import { createSecretKey, randomBytes } from "node:crypto";
 import {
+	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -9,7 +10,6 @@ import {
 import { rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { Readable } from "node:stream";
-import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { keepBackingUp } from "../src/backup.mts";
 import {
@@ -96,9 +96,10 @@ it.each(["server", "browser"])(
 it("stops the current command of the backup script and lets it clean up", async () => {
 	const script = join(world.root, "slow.sh");
 	const cleaned = join(world.root, "cleaned");
+	const started = join(world.root, "started");
 	writeFileSync(
 		script,
-		`trap 'echo yes > ${cleaned}; exit 143' TERM\nsleep 60\necho no > ${cleaned}\n`,
+		`trap 'echo yes > ${cleaned}; exit 143' TERM\ntouch ${started}\nsleep 60\necho no > ${cleaned}\n`,
 	);
 	const stop = new AbortController();
 	const { finished } = await backupHost(world.home).script(
@@ -106,7 +107,7 @@ it("stops the current command of the backup script and lets it clean up", async 
 		join(world.root, "slow-errors"),
 		stop.signal,
 	);
-	await sleep(300);
+	await vi.waitFor(() => expect(existsSync(started)).toBe(true), 10_000);
 	stop.abort();
 	expect(await finished).toBe(143);
 	expect(readFileSync(cleaned, "utf8")).toBe("yes\n");
@@ -115,9 +116,10 @@ it("stops the current command of the backup script and lets it clean up", async 
 it("lets a service that is stopping finish when the owner interrupts", async () => {
 	const script = join(world.root, "stopping.sh");
 	const stopped = join(world.root, "stopped");
+	const started = join(world.root, "started");
 	writeFileSync(
 		script,
-		`trap 'exit 143' TERM\nsh -c 'sleep 1; echo yes > ${stopped}' stop\nsleep 60\n`,
+		`trap 'exit 143' TERM\nsh -c 'touch ${started}; sleep 1; echo yes > ${stopped}' stop\nsleep 60\n`,
 	);
 	const stop = new AbortController();
 	const { finished } = await backupHost(world.home).script(
@@ -125,7 +127,7 @@ it("lets a service that is stopping finish when the owner interrupts", async () 
 		join(world.root, "stopping-errors"),
 		stop.signal,
 	);
-	await sleep(300);
+	await vi.waitFor(() => expect(existsSync(started)).toBe(true), 10_000);
 	stop.abort();
 	expect(await finished).toBe(143);
 	expect(readFileSync(stopped, "utf8")).toBe("yes\n");
