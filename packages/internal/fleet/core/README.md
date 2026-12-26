@@ -172,8 +172,6 @@ Trust record, member record, audit and stream sequences are compared as numbers 
 - **PACT:** `contracts/fleet-authority.pact.json` (the authority client,
   written by `test/client/client.pact.test.ts`); the cache-key replica pact
   is still to land.
-- **Contract snapshot:** `contracts/api.snapshot.d.ts`, checked by
-  `node scripts/dev/emit-fleet-contracts.mts --check`.
 - **Tests:** `test/<area>/` per subpath; `pnpm exec turbo run test --filter @hobo/fleet-core`.
   A run that selects no file fails. Integration tests live in the packages that
   implement these ports, so this one has no `test:integration` script.
