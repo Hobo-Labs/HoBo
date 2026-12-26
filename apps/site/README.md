@@ -286,6 +286,9 @@ come from the same listings. The page can run only the apps in
 anchor. HoBo never publishes to a target that its listing marks unknown or
 unsupported. The target shows **Not ready**.
 
+`scripts/test/nod-claims.test.ts` reads the listings as well as the site’s own
+Nod copy. It fails if either says that Nod monitors websites.
+
 Run `pnpm -C apps/site examples:verify-dist`
 after building to exercise the static artifact. The page and the manifest must reference the same guest source digest.
 If they differ, rebuild the site and its browser runtime together.
