@@ -5,29 +5,26 @@ import NodDataPath from "./NodDataPath.astro";
 ---
 
 <div data-preview hidden>
-	{
-		["todo", "hello"].map((id) => (
-			<div data-app={id} data-bindle hidden aria-busy="true">
-				<div class="list-placeholder" aria-hidden="true">
-					<>
-						<i />
-						<i />
-						<i />
-					</>
-				</div>
-			</div>
-		))
-	}
+	<div data-app="hello" data-bindle hidden aria-busy="true">
+		<div class="list-placeholder" aria-hidden="true">
+			<>
+				<i />
+				<i />
+				<i />
+			</>
+		</div>
+	</div>
 	<section data-app="workerd" hidden>
 		<div class="preview-content">
 			<div class="booking" inert>
 				{
+					
 					["Matinee", "Evening"].map((title, i) => (
 						<div data-show={i === 0 ? "early" : "late"}>
-							<>
+							
 								<strong>{title}</strong>
 								<p data-count />
-							</>
+							
 							<div class="seats" aria-hidden="true">
 								{Array.from({ length: 8 }, () => (
 									<i />

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-parts=8
+parts=12
 shard="${LANE_SHARD:?LANE_SHARD is required}"
 reports=.tmp/coverage-reports
 

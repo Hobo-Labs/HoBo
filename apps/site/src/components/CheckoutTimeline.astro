@@ -1,0 +1,39 @@
+---
+import type {readCheckoutEvidence} from "../lib/examples/checkout-evidence";
+
+type Evidence=NonNullable<ReturnType<typeof readCheckoutEvidence>>;
+interface Props {label:string;timeline:Evidence["timelines"]["budget"]}
+
+const {label,timeline}=Astro.props;
+const counts=timeline.lanes.map(({name,marks})=>`${name} ${marks.length}`).join(", ");
+---
+<figure class="timeline">
+	<div role="img" aria-label={`${label}. Requests by result: ${counts}.`}>
+		<div class="row">
+			<span>Cloudflare share</span>
+			<div class="shares">{timeline.shares.map(({percent,width})=><span style={`width:${width}%`} title={`${percent}%`}>{width>5&&`${percent}%`}</span>)}</div>
+		</div>
+		{timeline.lanes.map(({name,marks})=>
+			<div class="row">
+				<span>{name} {marks.length}</span>
+				<div class:list={["lane",{alert:name==="Failed"||name==="Refused"}]}>{marks.map(({at,label})=><i style={`left:${at}%`} title={label}></i>)}</div>
+			</div>
+		)}
+		<div class="row axis"><span></span><div><span>0 s</span><span>{timeline.end}</span></div></div>
+	</div>
+	<figcaption>{label}. Each mark is one request.</figcaption>
+</figure>
+<style>
+	.timeline{margin:1.5rem 0}
+	.row{display:grid;grid-template-columns:7.5rem 1fr;align-items:center;gap:.6rem;font-size:.85rem;margin-block:.3rem}
+	.shares{display:flex;gap:2px}
+	.shares span{background:var(--bg-inset);text-align:center;overflow:hidden;min-height:1.7rem;line-height:1.7rem;font-variant-numeric:tabular-nums}
+	.lane{position:relative;height:1.5rem;border-bottom:1px solid var(--border-strong)}
+	.lane i{position:absolute;bottom:0;width:8px;height:100%;translate:-4px 0}
+	.lane i::after{content:"";position:absolute;left:3px;bottom:0;width:2px;height:80%;background:var(--text)}
+	.alert i::after{background:var(--spark);width:3px}
+	.lane i:hover::after{height:100%}
+	.axis div{display:flex;justify-content:space-between;color:var(--text-mute);font-variant-numeric:tabular-nums}
+	figcaption{color:var(--text-mute);font-size:.9rem;margin-top:.5rem}
+	@media(max-width:560px){.row{grid-template-columns:5rem 1fr;font-size:.78rem;line-height:1.25}.lane:not(.alert) i::after{width:1px}}
+</style>
