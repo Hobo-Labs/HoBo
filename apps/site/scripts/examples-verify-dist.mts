@@ -155,6 +155,16 @@ async function backToRouting(page: Page) {
 	await shows(page, "routing");
 }
 
+async function clickOnceDrawn(target: Locator, timeout = 30_000) {
+	const deadline = performance.now() + timeout;
+	do {
+		await target.hover({ timeout });
+		if (await target.evaluate((el) => el.matches(":hover")))
+			return target.click({ timeout });
+	} while (performance.now() < deadline);
+	throw new Error(`The pointer never reached ${target} within ${timeout} ms`);
+}
+
 async function verifyIntro(browser: Browser, width: number) {
 	const page = await openPage(browser, { viewport: { width, height: 844 } });
 	await page.goto(`${origin}/HoBo/examples/`);
@@ -1422,7 +1432,7 @@ async function verifyFullScreen(browser: Browser) {
 		await page.goto(`${origin}/HoBo/examples/app/#hello`);
 		const app = page.frameLocator("[data-app=hello] iframe");
 		await app.getByRole("textbox").fill("Ada");
-		await app.getByRole("button", { name: "Greet" }).click();
+		await clickOnceDrawn(app.getByRole("button", { name: "Greet" }));
 		await app.getByText("Hello, Ada!", { exact: true }).first().waitFor();
 		check(
 			`full screen: the app fills the page on its own at ${width}px`,
@@ -1719,7 +1729,7 @@ if (STRIPPED) {
 		await run.click();
 		const greeting = page.frameLocator("[data-app=hello] iframe");
 		await greeting.getByRole("textbox").fill("Ada", { timeout: 10000 });
-		await greeting.getByRole("button", { name: "Greet" }).click();
+		await clickOnceDrawn(greeting.getByRole("button", { name: "Greet" }));
 		await greeting
 			.getByText("Hello, Ada!", { exact: true })
 			.first()
