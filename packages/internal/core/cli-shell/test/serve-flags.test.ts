@@ -39,6 +39,20 @@ describe("serve control flags", () => {
 		expect(request.flags.home).toBe("/tmp/hobo-home");
 	});
 
+	it("takes the console's configuration for serve console only", () => {
+		const { args, flags } = parseArgv([
+			"serve",
+			"console",
+			"--config",
+			"console.json",
+		]);
+		expect(args).toEqual(["console"]);
+		expect(flags.subcommandOptions).toEqual({ config: "console.json" });
+		expect(() =>
+			parseArgv(["serve", "control", "--config", "console.json"]),
+		).toThrow(/Unknown option/);
+	});
+
 	it("rejects the retired simulator flags", () => {
 		expect(() => parseArgv(["serve", "control", "--demo"])).toThrow(
 			/Unknown option/,

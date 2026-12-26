@@ -204,10 +204,11 @@ export const INCIDENT_SUBCOMMANDS = table({
 
 export const SERVE_SUBCOMMANDS = table({
 	strict: false,
-	options: { simulate: "switch", yard: "value" },
+	options: { simulate: "switch", yard: "value", config: "value" },
 	common: [],
 	subcommands: {
 		control: [],
+		console: ["config"],
 		cd: ["simulate", "yard"],
 	},
 	defaultSubcommand: "control",
