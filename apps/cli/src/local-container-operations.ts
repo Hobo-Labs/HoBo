@@ -22,7 +22,7 @@ const evidence = z.object({
 		"unknown",
 	]),
 	disk: z.object({ usedMiB: z.number(), totalMiB: z.number() }).optional(),
-	backup: z.enum(["verified", "failed"]).optional(),
+	backup: z.enum(["verified", "completed", "failed"]).optional(),
 });
 
 type LocalOperations = Required<

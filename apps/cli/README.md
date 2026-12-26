@@ -207,7 +207,7 @@ receive it. Anyone who can read that terminal can use it first.
 
 The page works on `127.0.0.1` only. The project supplies the checks. Its
 `package.json` exports `./application` as a path, or with an `import` or
-`default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
+`default` path. Its `localObserver({ scope, project, confirmedByOwner, hoboHome, dataPath })` returns an
 `ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
 your permissions, as it does the Bindle. Without a container approval or that
 export, or when the project is signed in as an account that does not own the
@@ -235,13 +235,18 @@ change, the page calls the result uncertain. Run the command again, check the
 state and plan a new change.
 
 While the command runs, it checks the deployment once a minute. Failed checks
-add up to one alert each for a full disk and an unreachable address. The alert
-shows on the page, survives a restart of the command and clears on the first
-good check. HoBo sends alerts to nobody and checks nothing while the command is
+add up to one alert each for a full disk, an unreachable address and a failed
+backup. The alert shows on the page, survives a restart of the command and
+clears on the first good check. HoBo sends alerts to nobody and checks nothing while the command is
 stopped. Each alert counts up to about 1,000 failed checks.
 
-The backup shows as unknown, because HoBo does not back up local container
-volumes yet and has no result to check. No alert is raised for a missing backup.
+HoBo does not back up local container volumes itself. The page shows a backup
+result only when the application reports one. A failed backup raises an alert,
+and the next completed one clears it. **Completed** means that the backup
+finished, not that a restore of it was checked. Without a result the backup shows
+as unknown and raises no alert. To report one, the exported `localObserver`
+receives `hoboHome` and returns `backup` with `backupCompletedAtMs`. Its `guides`
+can link to the steps for a backup.
 
 **Preview report** builds a redacted support report. Review it, then download or
 erase it. It stays in the memory of this command for up to 24 hours, so it is
