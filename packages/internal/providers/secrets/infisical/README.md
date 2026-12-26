@@ -164,8 +164,9 @@ Anything else fails with the code `ownership-unproven` and stays as it was.
 The message names what was found; `proveWritable(names)` checks several secrets
 without changing any and names every one that lacks the mark. To hand it over to HoBo, add the mark in
 Infisical; otherwise rename it, or pass the identity's or project's id where a
-command takes one. Only creating an identity, finding it
-with its mark, or `recordedIdentity(id)` gives an `OwnedIdentity`. Use `recordedIdentity` for an id HoBo
+command takes one. `attachOidcAuth`, `updateOidcAuth` and `deleteIdentity`
+take an `OwnedIdentity`, which only creating an identity, finding it with its
+mark, or `recordedIdentity(id)` gives. Use `recordedIdentity` for an id HoBo
 recorded or the owner passed, never for one found by name.
 
 Creating a secret needs the `create` action on `secrets`. Overwriting one
