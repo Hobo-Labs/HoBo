@@ -9,7 +9,8 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
   (NFR-004 parity). Each tool name, CLI verb and capability must agree.
   A mismatch fails `assertToolSurfaceParity`, removes the tool from the
   public and authorized lists, and produces an audited denial before CLI dispatch.
-  The generated CUE parser checks the declaration. The server looks up
+  The generated CUE parser checks the declaration, which must state its
+  capability port and verb. The server looks up
   its complete binding in the command registry and dispatches the parsed snapshot.
   Duplicate names and unreadable schemas are excluded from listing and dispatch.
   Use `authorizeTool()` to apply the same rate limit and authorization without dispatch.
