@@ -2309,11 +2309,15 @@ refused rather than shadowed.
   the same keys are in `hobo.resolver.drift.notCompared`, a sorted JSON list
   present only when a key was left out.
 - **Ownership comes from the deployment's own record.** Every request carries an
-  `owner` digest of the tenant, deployment and resource name, which resolvers
+  `owner` digest of the tenant and deployment, which resolvers
   write on what they create and require back before a change or delete. It also
   carries the `physicalId` of the last recorded apply of the same product, until
-  a recorded destroy clears it. A deployment id is the project folder's name, so
+  a recorded destroy clears it. An id the resolver reported as `unproven` is kept
+  under `hobo.resolver.unproven` and never pinned. A deployment id is the project folder's name, so
   two projects with the same folder name under one tenant share an owner.
+  To hand an existing resource to the deployment, list the name the refusal
+  quotes in `HOBO_IMPORT_RESOURCES`, separated by commas. A resource that
+  carries another deployment's mark is refused all the same.
 - **`destroy` refuses what it cannot route.** "Already gone" at the provider is
   success (the resolvers treat a 404 that way), but a teardown whose plan cannot
   be recovered throws rather than reporting a green no-op over a real, billed

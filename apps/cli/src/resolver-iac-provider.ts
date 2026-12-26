@@ -149,6 +149,7 @@ export interface ResolverBackedIacProviderOptions {
 	 * the event log, and `parseResolveRequest` refuses anything value-shaped.
 	 */
 	readonly credentialRef: string;
+	readonly imports?: readonly string[];
 }
 
 /**
@@ -213,6 +214,8 @@ function stringifyOutput(value: JsonValue | undefined): string {
 	return encoded === undefined ? "null" : encoded;
 }
 
+const UNPROVEN_OUTPUT = `${RESERVED_OUTPUT_PREFIX}unproven`;
+
 function toIacOutputs(
 	outcome: ResolveOutcome,
 	resourceId: string,
@@ -234,6 +237,7 @@ function toIacOutputs(
 	outputs[`${RESERVED_OUTPUT_PREFIX}contract`] = outcome.contract;
 	outputs[`${RESERVED_OUTPUT_PREFIX}action`] = outcome.action;
 	outputs[`${RESERVED_OUTPUT_PREFIX}physicalId`] = outcome.physicalId;
+	if (outcome.unproven) outputs[UNPROVEN_OUTPUT] = "true";
 	// Diagnostics are surfaced, never swallowed: a diagnostic the resolver
 	// bothered to emit ("ttlSeconds is declared but not applied", "bucket
 	// location is immutable") is the one place an operator learns that what was
@@ -335,16 +339,11 @@ interface BoundResource {
 	readonly request: ResolveRequest;
 }
 
-export function iacResourceOwner(
-	tenant: string,
-	deploymentId: string,
-	resourceName: string,
-): string {
+export function deploymentOwner(tenant: string, deploymentId: string): string {
 	const identity = JSON.stringify([
 		"hobo.resource-owner/v1",
 		tenant,
 		deploymentId,
-		resourceName,
 	]);
 	return `sha256:${createHash("sha256").update(identity).digest("hex")}`;
 }
@@ -357,6 +356,7 @@ function recordedPhysicalId(
 	const { outputs } = foldResourceActor(events, resource);
 	const physicalId = outputs[`${RESERVED_OUTPUT_PREFIX}physicalId`];
 	return physicalId !== undefined &&
+		outputs[UNPROVEN_OUTPUT] === undefined &&
 		outputs[`${RESERVED_OUTPUT_PREFIX}productId`] === productId
 		? { physicalId }
 		: {};
@@ -448,14 +448,11 @@ export function createResolverBackedIacProvider(
 				},
 				desired: resource.realizationParameters ?? {},
 				credentialRef,
+				...(options.imports && { imports: [...options.imports] }),
 				...(tenant === undefined
 					? undefined
 					: {
-							owner: iacResourceOwner(
-								tenant,
-								program.deploymentId,
-								resource.name,
-							),
+							owner: deploymentOwner(tenant, program.deploymentId),
 						}),
 			}),
 		);
