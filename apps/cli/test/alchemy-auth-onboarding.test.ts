@@ -355,7 +355,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		const shared = makeTempDir(`hobo-alchemy-${name}-shared-`);
 		const authDb = join(shared, "auth.sqlite");
 		let heldCookieHeader: string | null = null;
-		let refuseCookie = false;
+		let refuse: "read" | "write" | undefined;
 		const firstKey = "cached-session-signing-secret-at-least-32-chars";
 		const secrets = new Map([
 			["HOBO_AUTH_SECRET", firstKey],
@@ -366,9 +366,14 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 			alchemyAuth: () => ({
 				resolveOwnerSecret: (secret: string) => secrets.get(secret),
 				sessionCustody: {
-					getSessionCookie: () => heldCookieHeader,
+					getSessionCookie: () => {
+						if (refuse === "read")
+							throw new Error("owner store refused the read");
+						return heldCookieHeader;
+					},
 					putSessionCookie: (cookie: string) => {
-						if (refuseCookie) throw new Error("owner store refused the write");
+						if (refuse === "write")
+							throw new Error("owner store refused the write");
 						heldCookieHeader = cookie;
 					},
 				},
@@ -395,8 +400,8 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		return {
 			home,
 			setup,
-			refuseCookies: () => {
-				refuseCookie = true;
+			refuseCookies: (what?: "read" | "write") => {
+				refuse = what;
 			},
 			signWith: (key = firstKey) => {
 				secrets.set("HOBO_AUTH_SECRET", key);
@@ -462,13 +467,17 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect(lost.message).toContain("renamed.sqlite is missing");
 	});
 
-	it("keeps the held session when the owner store refuses the new cookie", async () => {
-		const box = await signIn("refused");
-		box.refuseCookies();
-		await expect(box.setup()).rejects.toThrow("refused the write");
-		expect(box.sessions()).toBe(1);
-		expect(await box.resume()).toMatchObject({ ok: true });
-	});
+	it.each(["read", "write"] as const)(
+		"keeps the held session when the owner store refuses the cookie %s",
+		async (what) => {
+			const box = await signIn(`refused-${what}`);
+			box.refuseCookies(what);
+			await expect(box.setup()).rejects.toThrow(`refused the ${what}`);
+			expect(box.sessions()).toBe(1);
+			box.refuseCookies();
+			expect(await box.resume()).toMatchObject({ ok: true });
+		},
+	);
 
 	it("reports a previous session from another HoBo home that it cannot find", async () => {
 		const box = await signIn("other-home");

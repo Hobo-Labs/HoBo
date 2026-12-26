@@ -1015,9 +1015,10 @@ async function setUpWorkspace(
 
 	activeCookieHeader = betterAuthSession.cookieHeader;
 	const handleDigest = hashSessionCookie(activeCookieHeader);
-	const previousCookieHeader =
-		(await options.sessionCustody?.getSessionCookie()) ?? null;
+	let previousCookieHeader: string | null = null;
 	try {
+		previousCookieHeader =
+			(await options.sessionCustody?.getSessionCookie()) ?? null;
 		await options.sessionCustody?.putSessionCookie?.(activeCookieHeader);
 	} catch (error) {
 		const token = sessionTokenOf(activeCookieHeader);
