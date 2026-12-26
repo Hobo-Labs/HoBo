@@ -3524,7 +3524,6 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		"packages/internal/providers/cd/gitops",
 		"packages/internal/providers/cd/vercel",
 		"packages/internal/providers/cd/argocd",
-		"packages/internal/providers/cd/vercel",
 		"tools/fuzz",
 		"tools/control-plane-integration",
 		"tools/iac-alchemy-integration",

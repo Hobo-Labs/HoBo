@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { crc32 } from "node:zlib";
 import { CueConstraintError } from "@hobo/core/cue";
 import { LIVE_RUN_WINDOW_MS } from "@hobo/core/execution-evidence";
 import { CREDENTIAL_PATTERNS, redactMatches } from "@hobo/redaction";
@@ -123,18 +124,22 @@ function readCues(captions: string): Cue[] {
 	return captions
 		.replace(/\r\n?/gu, "\n")
 		.split(/\n{2,}/u)
+		.slice(1)
 		.flatMap((block) => {
 			const lines = block.trim().split("\n");
-			const at = lines.findIndex((line) => line.includes("-->"));
+			const first = lines[0] ?? "";
+			if (/^(?:NOTE(?:[ \t]|$)|STYLE$|REGION$)/u.test(first)) return [];
+			const at = first.includes("-->") ? 0 : 1;
+			const timing = lines[at] ?? "";
 			if (
-				at === -1 ||
+				!timing.includes("-->") ||
 				!lines
 					.slice(at + 1)
 					.join("")
 					.trim()
 			)
 				return [];
-			const [start = "", end = ""] = (lines[at] ?? "").split("-->");
+			const [start = "", end = ""] = timing.split("-->");
 			return [
 				{
 					startMs: cueTime(start.trim()),
@@ -166,26 +171,63 @@ function captionProblems(
 }
 
 function imageProblems(name: string, bytes: Uint8Array) {
-	const view = Buffer.from(bytes);
+	const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	if (view.toString("hex", 0, 8) !== pngSignature)
 		return [`${name} is not a PNG image.`];
-	for (let at = 8; at + 8 <= view.length; ) {
+	const invalid = [`${name} is not a complete PNG image.`];
+	let hasPixels = false;
+	for (let at = 8; at + 12 <= view.length; ) {
+		const size = view.readUInt32BE(at);
+		const end = at + 12 + size;
+		if (end > view.length) return invalid;
 		const kind = view.toString("latin1", at + 4, at + 8);
 		if (!imageChunks.has(kind))
 			return [`${name} holds extra data (${kind}). Save it without metadata.`];
-		at += view.readUInt32BE(at) + 12;
+		if (crc32(view.subarray(at + 4, end - 4)) !== view.readUInt32BE(end - 4))
+			return invalid;
+		if ((at === 8) !== (kind === "IHDR")) return invalid;
+		if (
+			kind === "IHDR" &&
+			(size !== 13 || !view.readUInt32BE(at + 8) || !view.readUInt32BE(at + 12))
+		)
+			return invalid;
+		if (kind === "IDAT" && size > 0) hasPixels = true;
+		if (kind === "IEND")
+			return hasPixels && size === 0 && end === view.length ? [] : invalid;
+		at = end;
 	}
-	return [];
+	return invalid;
+}
+
+function* childBoxes(view: Buffer, kind: string) {
+	for (let at = 0; at + 8 <= view.length; ) {
+		const size = view.readUInt32BE(at);
+		if (size < 8 || at + size > view.length) return;
+		if (view.toString("latin1", at + 4, at + 8) === kind)
+			yield view.subarray(at + 8, at + size);
+		at += size;
+	}
+}
+
+function hasVideoTrack(movie: Buffer): boolean {
+	for (const track of childBoxes(movie, "trak"))
+		for (const media of childBoxes(track, "mdia"))
+			for (const handler of childBoxes(media, "hdlr"))
+				if (handler.toString("latin1", 8, 12) === "vide") return true;
+	return false;
 }
 
 function videoProblems(bytes: Uint8Array) {
-	const view = Buffer.from(bytes);
-	const kinds: string[] = [];
+	const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	const invalid = [`${videoFile} is not a complete MP4 video.`];
+	let hasVideo = false;
+	let hasData = false;
 	for (let at = 0; at < view.length; ) {
 		const size = at + 8 <= view.length ? view.readUInt32BE(at) : 0;
-		if (size < 8 || at + size > view.length)
-			return [`${videoFile} is not a complete MP4 video.`];
+		if (size < 8 || at + size > view.length) return invalid;
 		const kind = view.toString("latin1", at + 4, at + 8);
+		if ((at === 0) !== (kind === "ftyp") || (kind === "ftyp" && size < 16))
+			return invalid;
 		if (
 			!videoBoxes.has(kind) ||
 			(kind === "free" && size > 8) ||
@@ -199,12 +241,15 @@ function videoProblems(bytes: Uint8Array) {
 			return [
 				`${videoFile} holds extra data, such as author, device or location details. Save it without metadata.`,
 			];
-		kinds.push(kind);
+		if (kind === "moov") {
+			if (hasVideo || !hasVideoTrack(view.subarray(at + 8, at + size)))
+				return invalid;
+			hasVideo = true;
+		}
+		if (kind === "mdat" && size > 8) hasData = true;
 		at += size;
 	}
-	return kinds[0] === "ftyp" && kinds.includes("moov")
-		? []
-		: [`${videoFile} is not a complete MP4 video.`];
+	return hasVideo && hasData ? [] : invalid;
 }
 
 function timeProblems(recording: ParsedFirstUseRecording, now: number) {

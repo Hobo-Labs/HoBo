@@ -71,11 +71,6 @@ than passed, and `scripts/test/check-test-workspace-deps.test.ts` holds the
 repository to none.
 The dependent-test planner adds `--passWithNoTests` to subset and shard runs
 only when the package's Vitest script does not already declare it.
-The planner follows imports from each Vitest configuration. For example,
-`@hobo/cd-vercel` imports `capVitestWorkers` from the root `vitest.config.ts`.
-Changes to that file or its shared home setup select the full Vercel CD suite.
-When a package adds or removes such an import, check the expected suites in
-`scripts/test/dependent-tests.test.ts`.
 A relative import that leaves its package is a selection edge in both states:
 while the target resolves, the planner walks into it like any other file; once
 the change deletes or moves it, the planner selects every test that still

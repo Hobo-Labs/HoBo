@@ -21,20 +21,30 @@ const box = (kind: string, body = "") => {
 	bytes.writeUInt32BE(bytes.length);
 	return bytes;
 };
-const chunk = (kind: string, body = "") => {
-	const bytes = Buffer.from(`0000${kind}${body}0000`, "latin1");
-	bytes.writeUInt32BE(body.length);
-	return bytes;
-};
-const png = (...extra: Buffer[]) =>
-	Buffer.concat([
-		Buffer.from("89504e470d0a1a0a", "hex"),
-		chunk("IHDR"),
-		...extra,
-		chunk("IEND"),
-	]);
-const video = (moov = "") =>
-	Buffer.concat([box("ftyp"), box("moov", moov), box("mdat")]);
+const png = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAACXBIWXMAAAABAAAAAQBPJcTWAAAAEElEQVR4nGNgGAWjYBTAAAADEAABPywr7AAAAABJRU5ErkJggg==",
+	"base64",
+);
+const video = Buffer.from(
+	`AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAABxtZGF0AAAA
+EGWIhAAV//73ye/Apuvb34EAAALwbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAA
+H0AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAj90cmFrAAAAXHRraGQAAAAD
+AAAAAAAAAAAAAAABAAAAAAAAH0AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAA
+AAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAA
+AAEAAB9AAAAAAAABAAAAAAG3bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAACAABV
+xAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAAB
+Ym1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAA
+AAx1cmwgAAAAAQAAASJzdGJsAAAAvnN0c2QAAAAAAAAAAQAAAK5hdmMxAAAAAAAAAAEA
+AAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABDExhdmMgbGlieDI2NAAAAAAA
+AAAAAAAAAAAAAAAAAAAAGP//AAAANGF2Y0MBZAAK/+EAF2dkAAqs2V7ARAAAAwAgAAAD
+AAg8SJZYAQAGaOvjyyLA/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAAAU
+AAAAAAAAABhzdHRzAAAAAAAAAAEAAAABAAIAAAAAABxzdHNjAAAAAAAAAAEAAAABAAAA
+AQAAAAEAAAAUc3RzegAAAAAAAAAUAAAAAQAAABRzdGNvAAAAAAAAAAEAAAAwAAAAPXVk
+dGEAAAA1bWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAI
+aWxzdA==`,
+	"base64",
+);
 const cue = (index: number, text: string) =>
 	`00:0${index}.000 --> 00:0${index}.900\n${text}`;
 const captions = (text = "Made-up errands.") =>
@@ -49,9 +59,9 @@ function published(
 	replace: Readonly<Record<string, Uint8Array | undefined>> = {},
 ): Files {
 	const files: Files = new Map([
-		[videoFile, video()],
+		[videoFile, video],
 		[captionsFile, captions()],
-		...firstUseSteps.map((id) => [stepImage(id), png()] as const),
+		...firstUseSteps.map((id) => [stepImage(id), png] as const),
 	]);
 	for (const [name, bytes] of Object.entries(replace))
 		if (bytes) files.set(name, bytes);
@@ -108,6 +118,30 @@ const saying = (transcript: string) => (draft: Draft) => {
 
 it("accepts a complete reviewed recording with its cut marked", () => {
 	expect(problems(published())).toBe("");
+});
+
+it.each(["NOTE", "NOTE waiting", "STYLE", "REGION", "one\ntwo"])(
+	"ignores timestamps in a WebVTT block headed %s",
+	(header) => {
+		const comments = captions()
+			.toString()
+			.replaceAll("\n\n", `\n\n${header}\n`);
+		expect(
+			problems(published(undefined, { [captionsFile]: Buffer.from(comments) })),
+		).toContain("example has no caption");
+	},
+);
+
+it("accepts a caption with an identifier and positioning after a note", () => {
+	const named = captions()
+		.toString()
+		.replace(
+			cue(0, "Made-up errands."),
+			"NOTE intro\n\nfirst\n00:00.000 --> 00:00.900 align:start\nExample.",
+		);
+	expect(
+		problems(published(undefined, { [captionsFile]: Buffer.from(named) })),
+	).toBe("");
 });
 
 it.each<[string, Files, string]>([
@@ -230,11 +264,28 @@ it("accepts dates, times, prices and public addresses in the text", () => {
 	).toBe("");
 });
 
+const corrupt = Buffer.from(png);
+corrupt.writeUInt32BE(0, 29);
+it.each([
+	["only its signature", png.subarray(0, 8)],
+	["a truncated chunk", png.subarray(0, -2)],
+	["a corrupt header", corrupt],
+	["no image data", Buffer.concat([png.subarray(0, 33), png.subarray(-12)])],
+	["trailing bytes", Buffer.concat([png, Buffer.from("x")])],
+])("refuses a PNG with %s", (_detail, bytes) => {
+	expect(problems(published(undefined, { "step-price.png": bytes }))).toContain(
+		"not a complete PNG",
+	);
+});
+
 it("refuses an image that carries author details", () => {
+	const tagged = Buffer.concat([
+		png.subarray(0, -12),
+		Buffer.from("0000000a74455874417574686f720053616df6f6c484", "hex"),
+		png.subarray(-12),
+	]);
 	expect(
-		problems(
-			published(undefined, { "step-price.png": png(chunk("tEXt", "Author")) }),
-		),
+		problems(published(undefined, { "step-price.png": tagged })),
 	).toContain("extra data (tEXt)");
 });
 
@@ -251,10 +302,28 @@ it("covers only the guide, Nod revision and bundle it was made with", () => {
 	expect(coversGuide(recording, { ...target, bundle: undefined })).toBe(false);
 });
 
+const fileType = video.subarray(0, video.readUInt32BE(0));
+const movie = video.subarray(video.indexOf("moov") - 4);
+const audioTrack = Buffer.from(video);
+audioTrack.write("soun", audioTrack.indexOf("vide"));
+const located = Buffer.from(video);
+located.write("\u00A9xyz+52.1+4.3/", located.indexOf("mdir"), "latin1");
+
 it.each([
-	["location in the movie box", video("udta\u00A9xyz+52.1+4.3/")],
-	["a separate XMP box", Buffer.concat([video(), box("uuid", "GPSLatitude")])],
-	["text in unused space", Buffer.concat([video(), box("free", "Sam")])],
+	["only empty boxes", Buffer.concat([box("ftyp"), box("moov")])],
+	["no media data", Buffer.concat([fileType, movie])],
+	["an empty media box", Buffer.concat([fileType, box("mdat"), movie])],
+	["no video track", audioTrack],
+])("refuses an MP4 with %s", (_detail, bytes) => {
+	expect(problems(published(undefined, { [videoFile]: bytes }))).toContain(
+		"not a complete MP4",
+	);
+});
+
+it.each([
+	["location in the movie box", located],
+	["a separate XMP box", Buffer.concat([video, box("uuid", "GPSLatitude")])],
+	["text in unused space", Buffer.concat([video, box("free", "Sam")])],
 ])("refuses a video with %s", (_detail, bytes) => {
 	expect(problems(published(undefined, { [videoFile]: bytes }))).toContain(
 		"Save it without metadata",
@@ -265,10 +334,9 @@ it("accepts the empty metadata box that ffmpeg leaves behind", () => {
 	const empty = Buffer.from(
 		"0000003d75647461000000356d657461000000000000002168646c7200000000000000006d6469726170706c00000000000000000000000008696c7374",
 		"hex",
-	).toString("latin1");
-	expect(problems(published(undefined, { [videoFile]: video(empty) }))).toBe(
-		"",
 	);
+	expect(video.includes(empty)).toBe(true);
+	expect(problems(published())).toBe("");
 });
 
 it("refuses text that changed after the review", () => {
