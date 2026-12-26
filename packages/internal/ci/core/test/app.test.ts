@@ -47,6 +47,7 @@ describe("the CI SDK application", () => {
 			"hobo-ci": "queue",
 			"hobo-ci-intake": "queue",
 			"hobo-ci-lease-steps": "queue",
+			"hobo-ci-plan-usage": "queue",
 			"hobo-ci-repair": "schedule",
 			cache: "bucket",
 		});
@@ -63,6 +64,7 @@ describe("the CI SDK application", () => {
 				{ from: "hobo-ci", to: "relay" },
 				{ from: "hobo-ci-intake", to: "relay" },
 				{ from: "hobo-ci-lease-steps", to: "relay" },
+				{ from: "hobo-ci-plan-usage", to: "relay" },
 				{ from: "hobo-ci-repair", to: "relay" },
 				{ from: "hobo-ci-repair", to: "hobo-ci" },
 			]),

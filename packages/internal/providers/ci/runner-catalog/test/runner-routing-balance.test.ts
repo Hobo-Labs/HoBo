@@ -17,7 +17,7 @@ import {
 	runnerFinancialModel,
 } from "../src/runner-financial-catalog.js";
 
-const NOW = "2026-11-10T00:00:00Z";
+const NOW = "2026-12-27T00:00:00Z";
 
 function policy(
 	overrides: JsonObject = {},
@@ -197,6 +197,16 @@ describe("runner financial models", () => {
 		expect(billed("modal-sandbox-4vcpu", 10)).toBe("0.07932");
 	});
 
+	it("list the premium rate Ubicloud bills its default runners at", () => {
+		expect(
+			[2, 4, 8, 16, 30].map(
+				(vcpus) =>
+					hostedListRate("ubicloud", `ubicloud-standard-${vcpus}`)
+						?.usdPerMinute,
+			),
+		).toEqual(["0.002", "0.004", "0.008", "0.016", "0.03"]);
+	});
+
 	it("list Boat's CI rate for each size, not its sandbox rate", () => {
 		expect(
 			["boat-small", "boat", "boat-large", "boat-xlarge"].map(
@@ -241,7 +251,7 @@ describe("runner financial models", () => {
 			"boat",
 			10,
 			{ subscribed: true },
-			"2027-03-01T00:00:00Z",
+			"2027-04-01T00:00:00Z",
 		);
 		expect(isQuoteVector(result)).toBe(false);
 	});
@@ -755,7 +765,7 @@ describe("prepaid-only runner spending", () => {
 		expect(
 			refusal(
 				prepaidOnly([
-					boat({ creditMicros: 1_000_000, observedAt: "2026-11-09T00:00:00Z" }),
+					boat({ creditMicros: 1_000_000, observedAt: "2026-12-26T00:00:00Z" }),
 				]),
 				"boat",
 			),
