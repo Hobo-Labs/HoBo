@@ -1,12 +1,16 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { repoRoot } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	buildControllerReleases,
 	CONTROLLER_RELEASE_ENTRIES,
 	controllerReleaseIndex,
 } from "../scripts/controller-release.mts";
+import { SELF_CHECK_ARGUMENT } from "../src/isolated-worker/self-update.js";
 import { releaseEntryPath } from "../src/runner-controller-process.js";
 
 const PACKAGE = join(import.meta.dirname, "..");
@@ -44,6 +48,24 @@ describe("controller releases", { timeout: 120_000 }, () => {
 		}
 		const worker = releases[0];
 		if (!worker) throw new Error("no worker release");
+		const dir = await mkdtemp(join(tmpdir(), "hobo-ci-controller-release-"));
+		dirs.push(dir);
+		const staged = join(dir, "controller-releases", worker.fileName);
+		await mkdir(join(dir, "controller-releases"));
+		await writeFile(staged, worker.bytes);
+		const selfCheck = (env: Record<string, string>) =>
+			spawnSync(process.execPath, [staged, SELF_CHECK_ARGUMENT], {
+				cwd: dir,
+				env: { PATH: process.env.PATH, HOME: dir, ...env },
+				encoding: "utf8",
+				timeout: 60_000,
+			});
+		const started = selfCheck({ HOBO_CI_DEPS_ROOT: repoRoot(import.meta.url) });
+		expect(started.status, started.stderr).toBe(0);
+		expect(started.stderr).toContain('"event":"hobo_ci_self_check_passed"');
+		const unplaced = selfCheck({});
+		expect(unplaced.status).not.toBe(0);
+		expect(unplaced.stderr).toContain("HOBO_CI_DEPS_ROOT must be set");
 		expect(
 			controllerReleaseIndex(worker, {
 				version: "release-20261113100000-v0123456789ab",

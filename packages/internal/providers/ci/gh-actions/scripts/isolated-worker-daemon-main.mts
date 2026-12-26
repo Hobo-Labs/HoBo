@@ -268,7 +268,15 @@ function runProcess(
 // `runnerRouting` block of `.hobo/ci.json` in this daemon's own checkout. No
 // environment variable chooses a label, a tier, a pool, a slot split, a limit
 // or a reporter here (R2).
-const checkoutRoot = defaultDepsRoot(import.meta.url);
+const asRelease = runningAsControllerRelease();
+const checkoutRoot = asRelease
+	? releaseEntryPath({
+			env: process.env,
+			name: "HOBO_CI_DEPS_ROOT",
+			release: asRelease,
+			fallback: () => defaultDepsRoot(import.meta.url),
+		})
+	: defaultDepsRoot(import.meta.url);
 const routingPolicy = readBoxRoutingPolicy(checkoutRoot);
 const routing = routingPolicy.policy;
 const daemonCommit = await exec("git", ["rev-parse", "HEAD"], {
@@ -595,7 +603,7 @@ try {
 	const depsRoot = releaseEntryPath({
 		env: process.env,
 		name: "HOBO_CI_DEPS_ROOT",
-		release: runningAsControllerRelease(),
+		release: asRelease,
 		fallback: () => defaultDepsRoot(import.meta.url),
 	});
 	if (pnpmStore && statSync(pnpmStore).dev !== statSync(workRoot).dev)
@@ -1477,7 +1485,10 @@ try {
 
 	const entryPath = relative(checkoutRoot, process.argv[1] ?? "");
 	const selfUpdater = createSelfUpdater({
-		settings: routing.selfUpdate,
+		settings: {
+			...routing.selfUpdate,
+			enabled: routing.selfUpdate.enabled && !asRelease,
+		},
 		checkoutRoot,
 		currentCommit: daemonCommit,
 		worktreesRoot: join(

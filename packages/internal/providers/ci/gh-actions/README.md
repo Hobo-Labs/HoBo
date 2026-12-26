@@ -1679,7 +1679,7 @@ once the supervisor finishes. Container settings (`config.command`, `env`,
 `volumes`, `memoryMb`, `runAsUser`) do not apply to a process and are
 refused `runner-host-config-unsupported`.
 
-**Releases.** `pnpm --filter @hobo/ci-gh-actions release:build -- --out
+**Releases.** `pnpm --filter @hobo/ci-gh-actions release:build --out
 <dir> --version <image release tag> --base-url https://<host>/<path>/`
 (`scripts/build-controller-release.mts`) bundles the box worker daemon
 (`scripts/isolated-worker-daemon-main.mts`, artifact
@@ -1690,8 +1690,11 @@ other modules it inlines are dead), and adds it to
 build subscription reads. A release has no checkout around it, so what an
 entry would derive from its own place must be given
 (`releaseEntryPath`): `HOBO_CI_DEPS_ROOT` for the box worker, else it
-refuses to start. `test/controller-release.test.ts` builds the real entry and
-checks that a release file never guesses a path from its own place.
+refuses to start. The box worker reads its committed routing policy from that
+checkout, and as a release it never updates itself from Git: HoBo CD decides
+which release runs. `test/controller-release.test.ts` builds the real entry,
+starts it with `--self-check` from a directory with no checkout around it and
+checks that it refuses to start without `HOBO_CI_DEPS_ROOT`.
 
 **Release identity.** A release's digest is the sha256 of its bytes; the
 worker image's is its OCI manifest digest, and the two never match. So a

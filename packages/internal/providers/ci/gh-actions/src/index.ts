@@ -724,6 +724,7 @@ export {
 	runnerFleetDeclaration,
 	runnerFleetDelivery,
 	runnerFleetRail,
+	runnerFleetReleases,
 	runnerFleetTopology,
 	runnerHostRealizationParameters,
 	runnerHostReferenceParameter,

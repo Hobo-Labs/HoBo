@@ -36,7 +36,10 @@ new one a host at a time.
   source also reads the controller releases' indexes
   (`index.hobo-ci-worker-release.json`, `index.hobo-ci-local-runner-release.json`,
   HTTP_INDEX, `FUNCTION_BUNDLE`) and assembles them `SAME_VERSION` with the
-  image, so one build carries a version's image and its releases.
+  image, so one build carries a version's image and its releases. It reads only
+  the releases the declared hosts can run (`runnerFleetReleases`): `SAME_VERSION`
+  waits for every subscription, so an index nobody publishes would hold every
+  build back.
 - **Station Rail** `hobo-ci-runner-fleet` (`runnerFleetRail`, exported as the
   module's `rails`): it binds the `hobo-ci-runner-fleet` Camp set and approves
   exactly the provider the fleet's Camps declare, `self-hosted`. Placement
@@ -191,8 +194,9 @@ the previous digest and reports `BLOCKED` with `runner-host-verify-failed`
 These are refused, not faked:
 
 - **No release index is published yet.** `release:build` bundles the box
-  worker and the local runner into single-file releases and writes the
-  indexes; nothing publishes them where `controller.releases` and the
+  worker into a single-file release and writes its index (this repository
+  builds no local runner release); nothing publishes it where
+  `controller.releases` and the
   delivery module's `releaseIndexBase` (`HOBO_CI_RUNNER_RELEASE_INDEX` when
   this module is applied) point, so until it does a process host is adopted
   by hand once (`HOBO_CI_CONTROLLER_RELEASE`) and upgraded as
