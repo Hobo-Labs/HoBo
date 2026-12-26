@@ -15,6 +15,7 @@ import { releaseAgeSettingFindings } from "./release-age-settings.mts";
 import { PACT_LEDGER, trackedPactReplayFindings } from "./replayed-pacts.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
 import { trackedUncheckedToolingFindings } from "./unchecked-tooling.mts";
+import { trackedUncomparedGeneratorFindings } from "./uncompared-generators.mts";
 import { ciCallers, unreachedCommandFindings } from "./unreached-commands.mts";
 import { trackedUnreadCliOptions } from "./unread-cli-options.mts";
 
@@ -457,6 +458,19 @@ if (uncheckedFindings.refused.length > 0) {
 		[
 			"Repository tooling that nothing type-checks or tests breaks unnoticed. Include the file in the root tsconfig.json or its tool's own project, run its test in a lane that a change or a schedule starts (scripts/ci/lanes), or give the reason in UNCHECKED_TOOLING (scripts/checks/unchecked-tooling.mts):",
 			...uncheckedFindings.refused.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+const uncomparedFindings = rootScripts
+	? trackedUncomparedGeneratorFindings(rootScripts)
+	: { refused: [], leftover: [] };
+reportLeftovers("COMPARED_GENERATORS", uncomparedFindings.leftover);
+if (uncomparedFindings.refused.length > 0) {
+	fail(
+		[
+			"A generated file that nothing compares with its generator goes out of date unnoticed. Run the generator's --check mode in a lane or a package test script, or compare its output in a test and name that test in COMPARED_GENERATORS (scripts/checks/uncompared-generators.mts). If nothing uses the output, delete it with its generator:",
+			...uncomparedFindings.refused.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }

@@ -1011,7 +1011,8 @@ statements against its floor of 87% on 23 December 2026, and 87.25% with the oth
 `scripts/checks/unreached-commands.mts` says why it is local-only. It also refuses a test command, root or
 package, that selects no test (`scripts/checks/empty-test-commands.mts`), and a committed pact that no test
 replays (`scripts/checks/replayed-pacts.mts`). It refuses tooling that no project type-checks and tooling tests
-that no change or schedule starts (`scripts/checks/unchecked-tooling.mts`).
+that no change or schedule starts (`scripts/checks/unchecked-tooling.mts`), and a generator whose committed
+output nothing compares with it (`scripts/checks/uncompared-generators.mts`).
 
 Other local verification commands include the following.
 
