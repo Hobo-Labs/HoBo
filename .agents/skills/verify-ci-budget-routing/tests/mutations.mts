@@ -56,7 +56,7 @@ killCodeMutants({
 		},
 		{
 			label: "unknown observation time",
-			source,
+			source: "src/usage-watermark.ts",
 			test,
 			before: "return order === undefined || order >= 0;",
 			after: "return order !== undefined && order >= 0;",

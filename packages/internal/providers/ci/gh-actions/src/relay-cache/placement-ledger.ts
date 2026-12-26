@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import {
 	ACTIVE_STATES,
 	type Account,
+	ciPayerId,
 	countsForProviderHealth,
 	hasCiPayer,
 	type Lease,
@@ -29,7 +30,10 @@ import {
 	startProviderTrial,
 	usageBeyondReport,
 } from "@hobo/ci-core";
+import { ciUsageAtOrBefore } from "@hobo/ci-core/store";
 import { githubRunnerCatalog } from "@hobo/ci-runner-catalog/runner-order";
+import { minorUnits } from "@hobo/core/measure";
+import { allocationQuote } from "@hobo/economics-pricing/allocation";
 import {
 	type RelayCacheInflight,
 	type RelayCacheInflightEntry,
@@ -56,7 +60,6 @@ const MAX_HEALTH_RECORDS = 200;
 const MAX_LABEL_HOLDS = 1000;
 const MAX_SETTLED_LABEL_JOBS = 500;
 const BILLING_LAG_MS = DAY_MS;
-const REPEATED_DELIVERY_MS = HOUR_MS;
 
 export type LabelJobObservation = Readonly<{
 	accountId: string;
@@ -159,7 +162,7 @@ function holdLease(accountId: string, hold: RelayCacheLabelHold): Lease {
 
 function usageLease(accountId: string, usage: RelayCacheOfferUsage): Lease {
 	return create(LeaseSchema, {
-		id: `usage:${usage.offerId}:${usage.completedAt}`,
+		id: `usage:${JSON.stringify([accountId, usage.offerId, ciPayerId(usage), usage.completedAt])}`,
 		accountId,
 		offerId: usage.offerId,
 		provider: usage.provider,
@@ -188,8 +191,9 @@ export function observedUse(
 	for (const entry of record.usage) {
 		const completedAtMs = Date.parse(entry.completedAt);
 		if (completedAtMs > limit || completedAtMs < monthStartMs(nowMs)) continue;
-		usage.set(entry.offerId, [
-			...(usage.get(entry.offerId) ?? []),
+		const payer = ciPayerId(entry);
+		usage.set(payer, [
+			...(usage.get(payer) ?? []),
 			usageLease(record.accountId, entry),
 		]);
 	}
@@ -202,13 +206,13 @@ export function observedUse(
 					!isLapsed(hold, nowMs),
 			)
 			.map((hold) => holdLease(record.accountId, hold)),
-		...[...usage].flatMap(([offerId, leases]) => {
+		...[...usage].flatMap(([payer, leases]) => {
 			const isUnbilled = (lease: Lease) =>
 				nowMs - Date.parse(lease.usageCompletedAt) < BILLING_LAG_MS;
 			return [
 				...usageBeyondReport(
 					leases.filter((lease) => !isUnbilled(lease)),
-					reportedMicros?.get(offerId) ?? 0,
+					reportedMicros?.get(payer) ?? 0,
 				),
 				...leases.filter(isUnbilled),
 			];
@@ -248,13 +252,20 @@ function quoted(
 		offer.provider === "github" &&
 		isGithubStandardLabel(offer.runsOn)
 	)
-		return { free: 0, paid: 0 };
-	const { reservedFree, paid } = offerMinuteQuote(
-		termsInForce(offer, at, minutes),
-		leases,
-		minutes,
-	);
-	return { free: reservedFree, paid };
+		return {
+			free: 0,
+			paid: 0,
+			priceMicrosPerMinute: 0,
+			freeValidUntil: offer.validUntil,
+		};
+	const terms = termsInForce(offer, at, minutes);
+	const { reservedFree, paid } = offerMinuteQuote(terms, leases, minutes);
+	return {
+		free: reservedFree,
+		paid,
+		priceMicrosPerMinute: terms.priceMicrosPerMinute,
+		freeValidUntil: terms.validUntil,
+	};
 }
 
 function addUsage(
@@ -263,19 +274,26 @@ function addUsage(
 	account: Account | undefined,
 	nowMs: number,
 ): void {
-	const bucket = ({ completedAt, offerId }: RelayCacheOfferUsage) => {
-		const atMs = Date.parse(completedAt);
+	const bucket = (usage: RelayCacheOfferUsage) => {
+		const atMs = Date.parse(usage.completedAt);
 		const width = nowMs - atMs < HOURLY_USAGE_MS ? HOUR_MS : DAY_MS;
-		const offer = account?.offers.find(({ id }) => id === offerId);
+		const payer = ciPayerId(usage);
+		const offer = account?.offers.find((entry) => ciPayerId(entry) === payer);
 		const readingsPassed = [offer?.observedAt, account?.usageObservedAt].map(
 			(readAt) => !readAt || atMs >= Date.parse(readAt),
 		);
-		return [width, Math.floor(atMs / width), ...readingsPassed].join(":");
+		return JSON.stringify([
+			usage.offerId,
+			payer,
+			width,
+			Math.floor(atMs / width),
+			...readingsPassed,
+		]);
 	};
 	const merged = new Map<string, RelayCacheOfferUsage>();
 	for (const usage of [...record.usage, next]) {
 		if (Date.parse(usage.completedAt) < monthStartMs(nowMs)) continue;
-		const key = `${usage.offerId}:${bucket(usage)}`;
+		const key = bucket(usage);
 		const kept = merged.get(key);
 		if (!kept) {
 			merged.set(key, usage);
@@ -508,21 +526,33 @@ function closeLabelJob(record: RelayCacheInflight, jobKey: string): void {
 	].slice(-MAX_SETTLED_LABEL_JOBS);
 }
 
-function settleLabelJob(
+function settlementQuote(
 	record: RelayCacheInflight,
-	account: Account,
-	offer: Offer,
-	job: LabelJobObservation,
+	offer: Offer | undefined,
+	held: RelayCacheLabelHold | undefined,
+	minutes: number,
+	startedAt: string,
+	completedAt: string,
+	publicRepository: boolean,
 	at: string,
-): void {
-	if (!hasCiPayer(offer) || !job.startedAt || !job.completedAt) return;
-	const minutes = Math.ceil(
-		(Date.parse(job.completedAt) - Date.parse(job.startedAt)) / MINUTE_MS,
-	);
-	if (!(minutes > 0)) return;
-	record.settledLabelJobs = [...record.settledLabelJobs, job.jobKey].slice(
-		-MAX_SETTLED_LABEL_JOBS,
-	);
+) {
+	if (held?.priceMicrosPerMinute !== undefined && hasCiPayer(held)) {
+		const quote = allocationQuote(
+			held.freeValidUntil && ciUsageAtOrBefore(completedAt, held.freeValidUntil)
+				? held.reservedFreeMinutes
+				: 0,
+			[],
+			minutes,
+			minorUnits(held.priceMicrosPerMinute),
+		);
+		return {
+			payer: held,
+			offerId: held.offerId,
+			free: quote.reservedFree,
+			paid: quote.paid,
+		};
+	}
+	if (!offer) return;
 	const { free, paid } = quoted(
 		offer,
 		[
@@ -530,15 +560,49 @@ function settleLabelJob(
 			...observedUse(record, { nowMs: Date.parse(at) }),
 		],
 		minutes,
-		job.startedAt,
-		job.publicRepository,
+		startedAt,
+		publicRepository,
 	);
+
+	return { payer: offer, offerId: offer.id, free, paid };
+}
+
+function settleLabelJob(
+	record: RelayCacheInflight,
+	account: Account,
+	offer: Offer | undefined,
+	held: RelayCacheLabelHold | undefined,
+	job: LabelJobObservation,
+	at: string,
+): void {
+	if (!job.startedAt || !job.completedAt || (offer && !hasCiPayer(offer)))
+		return;
+	const minutes = Math.ceil(
+		(Date.parse(job.completedAt) - Date.parse(job.startedAt)) / MINUTE_MS,
+	);
+	if (!(minutes > 0)) return;
+	record.settledLabelJobs = [...record.settledLabelJobs, job.jobKey].slice(
+		-MAX_SETTLED_LABEL_JOBS,
+	);
+	const charge = settlementQuote(
+		record,
+		offer,
+		held,
+		minutes,
+		job.startedAt,
+		job.completedAt,
+		job.publicRepository,
+		at,
+	);
+	if (!charge) return;
+	const { payer, offerId, free, paid } = charge;
+	if (!Number.isSafeInteger(paid)) throw new Error("unsafe settlement cost");
 	addUsage(
 		record,
 		create(RelayCacheOfferUsageSchema, {
-			offerId: offer.id,
-			provider: offer.provider,
-			providerAccountId: offer.providerAccountId,
+			offerId,
+			provider: payer.provider,
+			providerAccountId: payer.providerAccountId,
 			completedAt: job.completedAt,
 			billedMinutes: minutes,
 			billedFreeMinutes: free,
@@ -579,40 +643,35 @@ function withdrawMiss(
 	);
 }
 
-function isRepeatedCompletion(
-	record: RelayCacheInflight,
-	job: LabelJobObservation,
-	nowMs: number,
-): boolean {
-	if (record.settledLabelJobs.includes(job.jobKey)) return true;
-	return (
-		record.settledLabelJobs.length >= MAX_SETTLED_LABEL_JOBS &&
-		job.completedAt !== undefined &&
-		nowMs - Date.parse(job.completedAt) >= REPEATED_DELIVERY_MS &&
-		!record.labelHolds.some(({ jobKey }) => jobKey === job.jobKey)
-	);
-}
-
 export function observeLabelJob(
 	record: RelayCacheInflight,
 	account: Account,
 	job: LabelJobObservation,
 	at: string,
+	archived?: RelayCacheLabelHold,
 ): boolean {
-	const offer =
-		labelRoutedOffer(account, job.labels, job.runId) ??
-		unlistedOffer(job.labels);
 	const nowMs = Date.parse(at);
-	if (!offer || isRepeatedCompletion(record, job, nowMs)) return false;
+	if (record.settledLabelJobs.includes(job.jobKey)) return false;
 	if (job.status !== "completed" && record.closedLabelJobs.includes(job.jobKey))
 		return false;
-	record.labelHolds = record.labelHolds.filter(
-		(hold) => !isLapsed(hold, nowMs),
-	);
-	const held = record.labelHolds.find(({ jobKey }) => jobKey === job.jobKey);
+	const current = record.labelHolds.find((hold) => hold.jobKey === job.jobKey);
+	const held = current ?? archived;
+	if (archived && !current && job.status !== "completed") return false;
+	const offer =
+		held && hasCiPayer(held)
+			? account.offers.find(
+					(entry) =>
+						entry.backend === "gh-actions" &&
+						entry.runsOn === held.runsOn &&
+						ciPayerId(entry) === ciPayerId(held),
+				)
+			: (labelRoutedOffer(account, job.labels, job.runId) ??
+				unlistedOffer(job.labels));
+	const source = held ?? offer;
+	if (!source) return false;
 	if (job.startedAt && !held?.startedAt) {
 		if (held) withdrawMiss(record, held, job.startedAt, nowMs);
-		noteOutcome(record, offer, Date.parse(held?.queuedAt ?? job.startedAt), {
+		noteOutcome(record, source, Date.parse(held?.queuedAt ?? job.startedAt), {
 			atMs: Date.parse(job.startedAt),
 			started: true,
 		});
@@ -624,11 +683,21 @@ export function observeLabelJob(
 				{ queuedAtMs },
 				Date.parse(job.completedAt ?? at),
 			);
-			if (outcome) noteOutcome(record, offer, queuedAtMs, outcome);
+			if (outcome) noteOutcome(record, source, queuedAtMs, outcome);
 		}
-		record.labelHolds = record.labelHolds.filter((hold) => hold !== held);
+		if (
+			held &&
+			held.priceMicrosPerMinute === undefined &&
+			!offer &&
+			hasCiPayer(held) &&
+			job.startedAt &&
+			job.completedAt &&
+			Date.parse(job.completedAt) > Date.parse(job.startedAt)
+		)
+			held.startedAt = job.startedAt;
+		else record.labelHolds = record.labelHolds.filter((hold) => hold !== held);
 		closeLabelJob(record, job.jobKey);
-		settleLabelJob(record, account, offer, job, at);
+		settleLabelJob(record, account, offer, held, job, at);
 		return true;
 	}
 	if (held) {
@@ -636,8 +705,9 @@ export function observeLabelJob(
 		held.startedAt = job.startedAt;
 		return true;
 	}
+	if (!offer) return false;
 	const minutes = account.maxRuntimeMinutes + account.startupMinutes;
-	const { free, paid } = hasCiPayer(offer)
+	const { free, paid, priceMicrosPerMinute, freeValidUntil } = hasCiPayer(offer)
 		? quoted(
 				offer,
 				[
@@ -648,7 +718,7 @@ export function observeLabelJob(
 				at,
 				job.publicRepository,
 			)
-		: { free: 0, paid: 0 };
+		: { free: 0, paid: 0, priceMicrosPerMinute: undefined, freeValidUntil: "" };
 	record.labelHolds = [
 		...record.labelHolds,
 		create(RelayCacheLabelHoldSchema, {
@@ -663,6 +733,10 @@ export function observeLabelJob(
 			reservedMinutes: minutes,
 			reservedFreeMinutes: free,
 			reservedPaidMicros: paid,
+			...(priceMicrosPerMinute !== undefined && {
+				priceMicrosPerMinute,
+				freeValidUntil,
+			}),
 		}),
 	].slice(-MAX_LABEL_HOLDS);
 	return true;

@@ -2,6 +2,7 @@ import { clone } from "@bufbuild/protobuf";
 import {
 	type Account,
 	AccountSchema,
+	ciPayerId,
 	monthStartMs,
 	type Offer,
 } from "@hobo/ci-core";
@@ -91,7 +92,7 @@ export function reportedThisMonth(
 			monthOf(offer.observedAt) <= month &&
 			!isBehindConfigured(offer, reading)
 		)
-			reported.set(offer.id, reading.monthSpentMicros);
+			reported.set(ciPayerId(offer), reading.monthSpentMicros);
 	}
 	const total = [...reported.values()].reduce((sum, value) => sum + value, 0);
 	const isAccountAhead =

@@ -92,6 +92,8 @@ message RelayCacheLabelHold {
   double reserved_free_minutes = 10;
   double reserved_paid_micros = 11;
   bool pickup_missed = 12;
+  optional double price_micros_per_minute = 13;
+  string free_valid_until = 14;
 }
 
 message RelayCacheOfferUsage {

@@ -118,6 +118,14 @@ export function relayCacheKeys(environment: string) {
 		prefix,
 		lease: (leaseId: string) => key(`lease:${segment(leaseId, "lease id")}`),
 		job: (jobKey: string) => key(`job:${segment(jobKey, "job key")}`),
+		labelReceipt: (
+			accountId: string,
+			jobKey: string,
+			kind: "settled" | "closed" | "quote",
+		) =>
+			key(
+				`label-${kind}:${segment(accountId, "account id")}:${segment(jobKey, "job key")}`,
+			),
 		inflight: (accountId: string) =>
 			key(`inflight:${segment(accountId, "account id")}`),
 		pending: () => key("pending"),

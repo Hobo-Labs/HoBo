@@ -453,14 +453,16 @@ the one tool that writes is authorized by the config service itself.
 | Tool | What it does |
 | --- | --- |
 | `relay_setup_status` | `RelayMcpSetupStatus`: the start state, the `missing` and `invalid` entry names, which of them the owner may `provide`, and whether this host can write to its config service |
-| `relay_setup_provide` | Available only when the host has a writer. Sends one form-mode elicitation (MCP 2025-11-25) with a field per outstanding entry (or only `names`) plus the store writer's client ID and one-use client secret, then hands the accepted values to the host's writer. Returns `RelayMcpSetupResult`: an `outcome` and the `written`, `refused` and `remaining` names |
+| `relay_setup_provide` | Available only when the host has a writer. Sends one form-mode elicitation (MCP 2025-11-25) with a field per outstanding entry (or only `names`) plus the store writer's client ID and one-use client secret, then hands the accepted values to the host's writer. Returns `RelayMcpSetupResult`: an `outcome`, the `written`, `refused` and `remaining` names, and a `remedy` naming the entries HoBo did not make and what the owner can do |
 
 The host decides which entries are offered and parses each value (`accept`);
 a value it refuses is named in `refused` and never written. Outcomes besides
 `written`: `declined`, `cancelled`, `nothing-to-provide`, `nothing-valid`,
 `form-unavailable` (the client declared no form elicitation, or the answer
-did not arrive), `store-not-writable`, `writer-refused` and
-`store-unavailable`. A failed write logs `hobo_ci_relay_setup_write_failed`
+did not arrive), `store-not-writable`, `writer-refused`,
+`ownership-unproven` (the store holds entries of those names HoBo did not make,
+left unchanged; `remedy` lists them) and `store-unavailable`. After a failed
+write `written` lists the entries that were already written. A failed write logs `hobo_ci_relay_setup_write_failed`
 with its code and the number of entries, never a name's value. Read-only hosts handle
 each POST independently so discovery works across serverless instances.
 Writable hosts keep sessions in the process (a form's answer must reach the instance that asked;
@@ -1905,16 +1907,37 @@ identifies the Vercel billing team. Recovery reserves the full Sandbox charge
 when the matching rate card covers the job, including its proxy VM.
 Broker budget-policy accounts require the shared financial authority.
 
+The placement ledger extends the shared in-flight cache records. Older
+readers reject records with label holds or usage. Before enabling writes,
+make sure all active readers and the rollback build accept the extended
+schema. Drain older writers first. Keep the ledger when rolling back so
+that active holds and completed charges survive.
+
 **Work that skipped the relay.** A job can choose a provider by its own label.
 The relay never placed it, but it uses the same slots and money. When a
 connected repository's `workflow_job` delivery names the label of one of the
 account's `gh-actions` offers, `observeLabelJob` holds a slot and the longest
 allowed runtime until the job completes, then keeps what it used for the month.
 Nothing is refused: the job is already running, so a hold can go over the cap,
-and the next placement sees it. A delivery GitHub repeats counts once. A hold
-whose completion never arrives ends after a day. The rebuild pass restores holds
-for running jobs. Jobs on GitHub's standard runners in a public repository take
-a slot and cost nothing; its larger runners are charged there too. Usage from the last day always counts on top of the
+and the next placement sees it. The account index keeps the latest 500 closed
+job keys and 500 settlement keys. Before either list drops a key, the relay
+copies its receipt to a separate cache entry for 30 days. Each index update
+checks the receipts again after a lost race. A repeated completion counts once
+while its receipt survives. A late first delivery still counts. Losing the
+cache also loses these receipts.
+
+Usage follows the provider and its billing account, even when an offer is
+renamed or its ID is reused. Each new hold records the price, free minutes and
+their expiry. The relay uses that quote when the job finishes, even if the
+offer changes or disappears. An older hold without a quote uses a matching
+offer from the same payer. If none remains, the relay keeps the reservation
+until it expires. A hold stops using a slot after a day. The index keeps
+up to 1,000 holds, including expired quotes. When a hold leaves before
+settlement, its quote moves to a separate cache entry for 30 days. If the
+cache loses both copies, a late completion can only use the current offer.
+The rebuild pass restores holds for running jobs. Jobs on GitHub's standard runners in a public repository
+take a slot and cost nothing. Its larger runners are charged there too.
+Usage from the last day always counts on top of the
 provider's own bill, which can lag that far; older usage counts only as far as
 it exceeds the bill. That can count a prompt bill twice for a day, never too
 little. A lease already placed is only weighed against work
@@ -1993,6 +2016,8 @@ the port's 30-day cap.
 | `lease:<leaseId>` | `RelayCacheLease` (lease as `hobo.ci.Lease` JSON, job key, generation, latest intent per kind, rebuild evidence) | Active: max(24 h, reserved minutes + proxy VM time) + 1 h, refreshed per transition. Ended: 24 h | `reserve` (putIfAbsent), every transition (CAS), rebuild |
 | `job:<repositoryId>:<jobId>:<runAttempt>` | `RelayCacheJob`: state (`pending`, `taken`, `idle`, `terminal`), generation, current lease id, pending job JSON, first-seen time, queue deadline, assignment fence | Terminal: 24 h. Taken: its lease's TTL. Otherwise 25 h | `queue`, `reserve`, `observe`, `expireQueued`, `withdrawQueuedJob`, `clearAssignedJob`, rebuild |
 | `inflight:<accountId>` | `RelayCacheInflight`: in-flight entries (offer, provider account, holds, allowance), the last 50 ended lease ids, `holdsKnown`, label work, this month's finished usage per offer, provider health | The longest entry's lease TTL; 30 days while it holds label work, usage or health | Admission, retirement, pruning, `markHoldsKnown`, `workflow_job` deliveries for other labels |
+| `label-quote:<accountId>:<jobKey>` | Original hold leaving the index before settlement | 30 days | `observeLabelJob` |
+| `label-settled:<accountId>:<jobKey>` and `label-closed:<accountId>:<jobKey>` | 1 for a settled or closed label job leaving the index | 30 days | `observeLabelJob` |
 | `pending` | `RelayCachePending`: job keys waiting for capacity, oldest first, at most 2000 | 25 h, refreshed | `queue` adds; `pendingJobs` prunes keys whose record left `pending`, by compare-and-set on the set it read |
 | `delivery:<deliveryId>` | `RelayCacheDelivery`: fingerprint, received time, ignored | 24 h | `acceptWebhook`, `acceptIgnoredWebhook` |
 | `delivery-body:<installationId>:<sha256>` | delivery id | 24 h | Same: a signed body under a new id is a replay |

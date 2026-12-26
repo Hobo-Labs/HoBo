@@ -10,12 +10,16 @@ import {
 	SandboxPricingSchema,
 } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
+import { RelayCacheInflightSchema } from "../src/_generated/relay_cache_pb.js";
 import type { GithubTransport } from "../src/github.js";
 import {
+	RELAY_TTL,
 	rebuildInflight,
+	relayCacheKeys,
 	relayJobKey,
 	SANDBOX_LAUNCH_FAILED,
 } from "../src/relay-cache/index.js";
+import { decodeRecord, encodeRecord } from "../src/relay-cache/records.js";
 import { job, NOW, openRelayCache } from "./relay-cache-fixtures.js";
 
 const MINUTE = 60_000;
@@ -106,7 +110,12 @@ async function relay(
 		...harness,
 		at,
 		reserve: (id: number, fields?: Partial<Omit<Job, "$typeName">>) =>
-			harness.store.reserve(account, demand(id, fields), at(), 1),
+			harness.store.reserve(
+				account,
+				demand(id, fields),
+				at(),
+				harness.config.revision(),
+			),
 		advance: (minutes: number) => harness.clock.advance(minutes * MINUTE),
 		label: (
 			id: number,
@@ -130,7 +139,7 @@ async function relay(
 					publicRepository: times.publicRepository ?? false,
 				},
 				at(),
-				1,
+				harness.config.revision(),
 			),
 	};
 }
@@ -186,6 +195,17 @@ describe("work that chose a provider by its label", () => {
 			label: "ubuntu-latest",
 			publicRepository: true,
 		});
+		const startedAt = test.at();
+		test.advance(5);
+		await test.label(50, "completed", {
+			label: "ubuntu-latest",
+			startedAt,
+			completedAt: test.at(),
+			publicRepository: true,
+		});
+		expect(await test.store.placementLeases("hobo-labs")).toMatchObject([
+			{ paidMicros: 0, billedFreeMinutes: 0 },
+		]);
 		expect(await test.reserve(1)).toMatchObject({ offerId: "github" });
 	});
 
@@ -252,6 +272,196 @@ describe("finished leases", () => {
 		test.advance(30);
 		await test.store.settle(lease.id, 0, 30, test.at());
 		expect(await test.reserve(2)).toBeUndefined();
+	});
+});
+
+describe("an offer ID reused across configurations", () => {
+	it.each([
+		{ provider: "depot", providerAccountId: "org-b", runsOn: DEPOT },
+		{ provider: "blacksmith", providerAccountId: "org", runsOn: BLACKSMITH },
+	])(
+		"keeps the same hour's usage separate for $provider on $providerAccountId",
+		async ({ provider, providerAccountId, runsOn }) => {
+			const test = await relay(configured([offer("host")]));
+			const first = test.at();
+			test.advance(10);
+			await test.label(50, "completed", {
+				startedAt: first,
+				completedAt: test.at(),
+			});
+			test.config.set(
+				configured([
+					offer("host", {
+						provider,
+						providerAccountId,
+						runsOn,
+						budgetMicros: 40_000,
+					}),
+				]),
+			);
+			const second = test.at();
+			test.advance(10);
+			await test.label(51, "completed", {
+				label: runsOn,
+				startedAt: second,
+				completedAt: test.at(),
+			});
+			expect(await test.store.placementLeases("hobo-labs")).toMatchObject([
+				{ provider: "depot", providerAccountId: "org", paidMicros: 10_000 },
+				{ provider, providerAccountId, paidMicros: 10_000 },
+			]);
+			expect(await test.reserve(1)).toBeUndefined();
+		},
+	);
+
+	it("credits a provider report only against that payer, even after a rename", async () => {
+		const test = await relay(configured([offer("host")]), {
+			usage: {
+				observed: async ({ offers }) =>
+					new Map(
+						offers.map(({ id }) => [
+							id,
+							{
+								coveredThrough: "2026-11-01T00:00:00.000Z",
+								monthSpentMicros: 10_000,
+							},
+						]),
+					),
+			},
+		});
+		const startedAt = test.at();
+		test.advance(10);
+		await test.label(50, "completed", { startedAt, completedAt: test.at() });
+		test.advance(25 * 60);
+		test.config.set(
+			configured([offer("host", { providerAccountId: "org-b" })]),
+		);
+		expect(await test.store.placementLeases("hobo-labs")).toMatchObject([
+			{ providerAccountId: "org", paidMicros: 10_000 },
+		]);
+		test.config.set(configured([offer("renamed")]));
+		expect(await test.store.placementLeases("hobo-labs")).toMatchObject([
+			{ providerAccountId: "org", paidMicros: 0 },
+		]);
+	});
+
+	it.each([
+		{
+			change: "renamed payer",
+			offers: [offer("host", { providerAccountId: "org-b" })],
+		},
+		{ change: "removed offer", offers: [] },
+		{
+			change: "new rate",
+			offers: [offer("host", { priceMicrosPerMinute: 5000 })],
+		},
+	])(
+		"uses the original price and free minutes after a $change",
+		async ({ offers }) => {
+			const test = await relay(configured([offer("host", { freeMinutes: 3 })]));
+			const startedAt = test.at();
+			await test.label(50, "in_progress", { startedAt });
+			test.config.set(configured(offers));
+			test.advance(10);
+			const done = { startedAt, completedAt: test.at() };
+			await test.label(50, "completed", done);
+			await test.label(50, "completed", done);
+			expect(await test.store.placementLeases("hobo-labs")).toMatchObject([
+				{
+					providerAccountId: "org",
+					reservedPaidMicros: 0,
+					billedFreeMinutes: 3,
+					paidMicros: 7000,
+				},
+			]);
+		},
+	);
+
+	it("does not charge a late completion to the payer who replaced an expired hold", async () => {
+		const test = await relay(configured([offer("host")]));
+		const startedAt = test.at();
+		await test.label(50, "in_progress", { startedAt });
+		test.advance(10);
+		const completedAt = test.at();
+		test.config.set(
+			configured([offer("host", { providerAccountId: "org-b" })]),
+		);
+		test.advance(24 * 60);
+		await test.label(51, "queued");
+		await test.label(50, "completed", { startedAt, completedAt });
+		expect(
+			(await test.store.placementLeases("hobo-labs")).filter(
+				(lease) => lease.state === "completed",
+			),
+		).toMatchObject([{ providerAccountId: "org", paidMicros: 10_000 }]);
+	});
+
+	it("archives the original payer when a full index evicts a hold", async () => {
+		const test = await relay(configured([offer("host")]));
+		const startedAt = test.at();
+		await test.label(50, "in_progress", { startedAt });
+		const key = relayCacheKeys("test").inflight("hobo-labs");
+		const slot = await test.state.get(key);
+		if (!slot) throw new Error("missing fixture index");
+		const record = decodeRecord(RelayCacheInflightSchema, slot.value);
+		const [hold] = record.labelHolds;
+		if (!hold) throw new Error("missing fixture hold");
+		for (let id = 51; id < 1050; id++)
+			record.labelHolds.push({
+				...hold,
+				jobKey: relayJobKey({ repositoryId: 101, jobId: id, runAttempt: 1 }),
+			});
+		await test.state.compareAndSet(
+			key,
+			slot.version,
+			encodeRecord(RelayCacheInflightSchema, record),
+			RELAY_TTL.usage,
+		);
+		test.config.set(
+			configured([offer("host", { providerAccountId: "org-b" })]),
+		);
+		test.advance(10);
+		await test.label(1050, "queued");
+		const evicted = await test.state.get(key);
+		if (!evicted) throw new Error("missing updated index");
+		expect(
+			decodeRecord(RelayCacheInflightSchema, evicted.value).labelHolds.some(
+				(row) => row.jobKey === hold.jobKey,
+			),
+		).toBe(false);
+		await test.label(50, "completed", { startedAt, completedAt: test.at() });
+		expect(
+			(await test.store.placementLeases("hobo-labs")).filter(
+				(lease) => lease.state === "completed",
+			),
+		).toMatchObject([{ providerAccountId: "org", paidMicros: 10_000 }]);
+	});
+
+	it("does not spend reserved free minutes that expired before completion", async () => {
+		const test = await relay(
+			configured([
+				offer("host", { freeMinutes: 3, validUntil: "2026-11-02T13:00:00Z" }),
+			]),
+		);
+		const startedAt = test.at();
+		await test.label(50, "in_progress", { startedAt });
+		test.advance(61);
+		await test.label(50, "completed", { startedAt, completedAt: test.at() });
+		expect(await test.store.placementLeases("hobo-labs")).toMatchObject([
+			{ providerAccountId: "org", billedFreeMinutes: 0, paidMicros: 61_000 },
+		]);
+	});
+
+	it("settles a job under its original payer when only the offer ID changes", async () => {
+		const test = await relay(configured([offer("host")]));
+		const startedAt = test.at();
+		await test.label(50, "queued");
+		test.config.set(configured([offer("renamed")]));
+		test.advance(10);
+		await test.label(50, "completed", { startedAt, completedAt: test.at() });
+		expect(await test.store.placementLeases("hobo-labs")).toMatchObject([
+			{ providerAccountId: "org", reservedPaidMicros: 0, paidMicros: 10_000 },
+		]);
 	});
 });
 
@@ -833,4 +1043,44 @@ describe("rebuild after the cache is lost", () => {
 		expect(await test.store.accountsAwaitingRebuild()).toEqual([]);
 		expect(await test.reserve(1)).toBeUndefined();
 	});
+});
+
+it.each([
+	{ kind: "an immediate repeat", id: 1, delay: 0, more: 0 },
+	{ kind: "a delayed first delivery", id: 502, delay: 65, more: 10_000 },
+])("accounts for $kind after 501 label jobs", async ({ id, delay, more }) => {
+	const test = await relay(configured([offer("depot")]));
+	const startedAt = test.at();
+	test.advance(10);
+	const times = { startedAt, completedAt: test.at() };
+	for (let n = 1; n <= 501; n += 1) await test.label(n, "completed", times);
+	test.advance(delay);
+	await Promise.all([
+		test.label(id, "completed", times),
+		test.label(id, "completed", times),
+	]);
+	const leases = await test.store.placementLeases("hobo-labs");
+	expect(leases.reduce((sum, lease) => sum + lease.paidMicros, 0)).toBe(
+		5_010_000 + more,
+	);
+});
+
+it("does not bring an evicted cancellation back into the queue", async () => {
+	const test = await relay(configured([offer("depot")]));
+	for (let n = 1; n <= 501; n += 1)
+		await test.label(n, "completed", { completedAt: test.at() });
+	await test.label(1, "queued");
+	expect(await test.store.placementLeases("hobo-labs")).toEqual([]);
+});
+
+it("keeps distinct lease IDs for two payers that finish at the same time", async () => {
+	const test = await relay(configured([offer("host")]));
+	const startedAt = test.at();
+	test.advance(10);
+	const times = { startedAt, completedAt: test.at() };
+	await test.label(1, "completed", times);
+	test.config.set(configured([offer("host", { providerAccountId: "org-b" })]));
+	await test.label(2, "completed", times);
+	const leases = await test.store.placementLeases("hobo-labs");
+	expect(new Set(leases.map(({ id }) => id)).size).toBe(2);
 });

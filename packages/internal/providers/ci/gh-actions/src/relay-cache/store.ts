@@ -99,6 +99,7 @@ import {
 	RelayCacheIntentSchema,
 	type RelayCacheJob,
 	RelayCacheJobSchema,
+	RelayCacheLabelHoldSchema,
 	type RelayCacheLease,
 	RelayCacheLeaseSchema,
 	RelayCachePendingSchema,
@@ -844,7 +845,7 @@ export class RelayCacheStore {
 	/** Read-modify-CAS the account's index; `change` returns false for no write. */
 	private async mutateIndex(
 		accountId: string,
-		change: (record: RelayCacheInflight) => boolean,
+		change: (record: RelayCacheInflight) => boolean | Promise<boolean>,
 	): Promise<RelayCacheInflight> {
 		return this.retry("in-flight index", async () => {
 			const { slot, record } = this.parseIndex(
@@ -852,7 +853,7 @@ export class RelayCacheStore {
 				await this.state.get(this.keys.inflight(accountId)),
 			);
 			const next = clone(RelayCacheInflightSchema, record);
-			if (!change(next)) return next;
+			if (!(await change(next))) return next;
 			const written = await this.write(
 				this.keys.inflight(accountId),
 				slot?.version,
@@ -1213,9 +1214,55 @@ export class RelayCacheStore {
 			snapshot,
 			await this.measured(snapshot, account),
 		);
-		await this.mutateIndex(job.accountId, (record) =>
-			observeLabelJob(record, effective, job, at),
-		);
+		await this.mutateIndex(job.accountId, async (record) => {
+			const receipt = (key: string, kind: "settled" | "closed" | "quote") =>
+				this.keys.labelReceipt(job.accountId, key, kind);
+			const keys = [
+				receipt(job.jobKey, "settled"),
+				receipt(job.jobKey, "quote"),
+			];
+			if (job.status !== "completed") keys.push(receipt(job.jobKey, "closed"));
+			const [paid, saved, cancelled] = await this.state.getMany(keys);
+			if (paid || cancelled) return false;
+			const archived =
+				saved && decodeRecord(RelayCacheLabelHoldSchema, saved.value);
+			if (archived && archived.jobKey !== job.jobKey)
+				throw new Error("mismatched label quote");
+			const settled = record.settledLabelJobs[0];
+			const closed = record.closedLabelJobs[0];
+			const prior =
+				job.status === "completed"
+					? record.labelHolds.find((hold) => hold.jobKey === job.jobKey)
+					: record.labelHolds[0];
+			if (!observeLabelJob(record, effective, job, at, archived)) return false;
+			if (
+				prior &&
+				!record.labelHolds.includes(prior) &&
+				!record.settledLabelJobs.includes(prior.jobKey)
+			)
+				await this.state.putIfAbsent(
+					receipt(prior.jobKey, "quote"),
+					encodeRecord(RelayCacheLabelHoldSchema, prior),
+					RELAY_TTL.usage,
+				);
+			if (settled && !record.settledLabelJobs.includes(settled))
+				await this.state.putIfAbsent(
+					receipt(settled, "settled"),
+					"1",
+					RELAY_TTL.usage,
+				);
+			if (
+				closed &&
+				closed !== settled &&
+				!record.closedLabelJobs.includes(closed)
+			)
+				await this.state.putIfAbsent(
+					receipt(closed, "closed"),
+					"1",
+					RELAY_TTL.usage,
+				);
+			return true;
+		});
 	}
 
 	readonly providerStanding: ProviderStandingPort = {

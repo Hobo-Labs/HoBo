@@ -188,6 +188,61 @@ after the trial, from the project's `hobo.costs.json`. Without that file, or whe
 estimate is refused, it says the cost is unknown. An invalid file is refused with
 `HOBO_OFFER_COSTS_INVALID`.
 
+### Renting one dedicated server
+
+A project can offer one new server in the owner's own provider account.
+DigitalOcean is the only provider. The project exports its recipes from
+`.hobo/recipes.mjs`, or from the `./hobo-recipes` export in `package.json`. The
+same module exports `serverSetups`, the first-boot scripts whose digests the
+recipes name.
+
+The offer shows the size, region, image, access, end time and the most the
+server may cost. That maximum is a limit, not the provider's price. `hobo up`
+reads the current price and stops before it creates anything if the server would
+cost more by the end time. The owner store supplies `DIGITALOCEAN_TOKEN` through
+the project's owner session.
+
+`hobo up` records the current price for the whole term as a held amount, then
+creates a private network, a firewall with no inbound rules and one server. If
+the offer has the `publicWeb` term, the firewall also accepts TCP ports 80 and
+443 from any address, and the offer says so. It adds no SSH key. HoBo cannot see
+the first-boot script run, so check it in the provider's console. The record of
+the server and the provider's resource IDs stays in `HOBO_HOME/servers`. Command
+output never shows those IDs. `--home` does not move this record.
+
+| Result | What it means |
+|---|---|
+| `HOBO_OFFER_RECIPE_UNAVAILABLE` | No qualified driver is installed for the server. This is the case today |
+| `HOBO_SERVER_CREATE_REFUSED` | The provider refused, for example because of a quota. Run `hobo up` again after you fix the cause |
+| `HOBO_SERVER_CREATE_UNCONFIRMED` | The provider never confirmed the request. The server may exist and be billed. The held amount stays held |
+| `HOBO_SERVER_DUPLICATE` | The account has more than one server for this offer. `hobo down --delete` removes all of them |
+| `HOBO_SERVER_TERMS_NOT_MET` | What the provider made differs from the offer |
+| `HOBO_SERVER_OTHER_ACCOUNT` | The token belongs to a different account from the one that holds the server |
+| `HOBO_SERVER_DELETE_REQUIRED` | `hobo down` alone keeps the server, because removing it deletes its data. Add `--delete` |
+| `HOBO_SERVER_DELETE_UNCONFIRMED` | The owner did not confirm the deletion in their own terminal. Nothing was removed |
+| `HOBO_SERVER_STANDING` | The project still has a server from an offer that no longer applies |
+
+After an interruption, run `hobo up` again. It looks for the server by name and
+owner mark. If the provider never answered the create request, HoBo sends no
+second one for ten minutes, because the first server may still appear. In that
+time `hobo down --delete` also keeps the record open. A server that appears
+later than that is not found, so check the account if a request went unanswered.
+
+The held amount is separate from a hosting budget. A project that requires a
+hosting budget cannot rent a server yet, and `hobo up` refuses with
+`HOBO_SERVER_BUDGET_UNSUPPORTED`.
+
+**The provider does not delete the server at the end time.** Billing continues
+until `hobo down --delete` deletes it. `hobo status` shows the server, its end
+time and what the provider may still bill. `hobo down --delete` deletes the
+server with its disk, the firewall and the network, and takes no `--recovery`
+statement, so copy your data first. Before it deletes a server, it says how many
+it found and asks you to type a phrase in your own terminal. Without `--delete`,
+`hobo down` stops local services and keeps the server. It reports success only
+after the provider no longer lists them. The amount stays held afterwards,
+because HoBo does not read the final charges. If you move the project folder,
+`hobo status` and `hobo down` name the old path. Put the project back there to
+remove the server.
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
@@ -262,6 +317,31 @@ selects. It never starts an install.
 
 If the approval makes this a trial, the terms on the page say when it ends, what
 HoBo then deletes and how to keep it.
+
+#### Sign in to the application
+
+If the approval names an `accessSecret` and the application is open, the page
+offers its sign-in value to the owner:
+
+1. Select **Get sign-in value**. HoBo signs in to your
+   owner store, which can ask you to confirm. The page names
+   the address that the value is for.
+2. Select **Show it once** within two minutes. The page shows the value for one
+   minute.
+3. Copy it, select **Open my** application and paste it into the application's
+   own sign-in form.
+
+HoBo reads the value from the owner store when you show it, so a value replaced
+by `hobo up --rotate-access` is the one you get. HoBo keeps no copy in a file, a
+link or a log. A handoff ends when it is used, when it expires, when you ask for
+another one, when the application's address changes and when the command stops.
+Another account gets nothing. If the store cannot be read, the page says so and
+the terminal says why.
+
+Every handoff shows the same value until `hobo up --rotate-access` replaces it,
+so a copy that you leave somewhere keeps working. To sign in on another device,
+ask for the value again. A rotation replaces it and restarts the application, which ends the sessions that
+used the old one if the application ties them to it.
 
 #### Change a running deployment
 
@@ -450,6 +530,22 @@ and observability roles, and every tool of a monitoring server except operator
 controls, declare `readOnlyHint: true`, so hosts can run and cache them without
 a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 
+## Execution labels
+
+`plan`, `up`, `down` and `dev` say where they ran and return the same record in
+`data.execution`. `src/execution.ts` picks it from the runtime the CLI selected:
+
+| Label | When |
+| --- | --- |
+| Local emulator | HoBo's local worker serves the app. This is the default. |
+| Runs on this computer | The Bindle runs in your approved local containers. |
+| Live, not verified | A cloud target or a remote broker does the work. |
+| Simulation | A caller injected a test runtime or a mock broker. |
+| Not known | A delivery runtime brings its own executor. |
+
+`plan` and `--what-if` also say that nothing changed. `up` and `down` read the
+component host from the deployment, so both show the same label.
+
 ## Command session enforcement
 
 The installed `hobo` launcher defaults to `HOBO_SESSION_MODE=required`.
@@ -475,6 +571,7 @@ The exemption applies only when all of these are true:
   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `VERCEL_TOKEN`.
 - The HoBo home has no Yard deployment recorded under the project's name.
 - No OIDC issuer is configured. A configured issuer still needs `hobo login`.
+- The project has no accepted offer for a dedicated server and no such server.
 - No account is signed in to the project. A saved project session keeps the
   sign-in.
 
@@ -1434,9 +1531,18 @@ The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
 `hobo cd up` creates a missing CD journal member only after claiming it in the
-owner store, so two concurrent runs create one Neon database. Infisical,
+owner store, so two concurrent runs create one Neon database. The claim keeps
+what Neon returned to identify that database, so a later run finds it again. Infisical,
 Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
 A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
+
+An unclaimed journal database expires after 72 hours. When `hobo cd up` creates one, its
+result gives the time and the claim commands. `hobo cd journal claim <member>`
+puts a claim link in your secret store and prints the entry's name, not the link. The
+link works for 15 minutes. If HoBo has no saved sign-in for your store, run the command
+in a terminal: it asks you to sign in and signs out when the link is saved. Like every
+`hobo cd` command, the installed `hobo` needs a HoBo session first. [`apps/cd`](../cd/README.md) gives the steps to follow after
+you open it.
 
 For a hosted Vercel release interrupted after submission, resume observation
 of the original operation. HoBo checks the saved job identity, current production
