@@ -1,6 +1,6 @@
 {
-  "supported": 98,
-  "total": 107,
+  "supported": 112,
+  "total": 121,
   "definitions": [
     {
       "name": "Id",
@@ -270,6 +270,90 @@
       "name": "CdJournalInput",
       "file": "cd_production_inputs.cue",
       "line": 125,
+      "supported": true
+    },
+    {
+      "name": "SignalName",
+      "file": "cd_signal_registration.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "SignalReference",
+      "file": "cd_signal_registration.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "SignalEndpoint",
+      "file": "cd_signal_registration.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "SignalCredential",
+      "file": "cd_signal_registration.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "SignalQuery",
+      "file": "cd_signal_registration.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "SignalLogQuery",
+      "file": "cd_signal_registration.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "SignalFraction",
+      "file": "cd_signal_registration.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "SignalObjective",
+      "file": "cd_signal_registration.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "SignalCohorts",
+      "file": "cd_signal_registration.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "SignalMetric",
+      "file": "cd_signal_registration.cue",
+      "line": 18,
+      "supported": true
+    },
+    {
+      "name": "SignalDurationMetric",
+      "file": "cd_signal_registration.cue",
+      "line": 25,
+      "supported": true
+    },
+    {
+      "name": "SignalRelease",
+      "file": "cd_signal_registration.cue",
+      "line": 32,
+      "supported": true
+    },
+    {
+      "name": "SignalBackend",
+      "file": "cd_signal_registration.cue",
+      "line": 41,
+      "supported": true
+    },
+    {
+      "name": "CdSignalRegistration",
+      "file": "cd_signal_registration.cue",
+      "line": 46,
       "supported": true
     },
     {
