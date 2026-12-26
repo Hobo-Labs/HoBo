@@ -125,8 +125,16 @@ Neither the preview nor a refusal from `hobo offer` or `hobo up` shows them the
 project or home path. For the same terms and `--at`, the preview has the same
 `data.termsDigest` as the owner's review, so the two can be compared.
 `data.offerDigest` also covers the signature, so only the owner's review has it.
-HoBo cannot tell an agent from the owner when the
-agent runs in the owner's own shell without `HOBO_AGENT_ID`.
+
+A declined offer stops an agent's `hobo up` if the decline is in the home given
+by `--home`, the session's `HOBO_HOME` or the operating system account's default
+`~/.hobo`. These checks guard against mistakes, not against a hostile program
+running as the owner's own operating system user. Such a program can unset
+`HOBO_AGENT_ID` and act as the owner, read or change files in the HoBo home, or
+copy the project to a new path, where no decision applies. A decline in a custom
+home is also missed if the agent points `HOBO_HOME` elsewhere. To stop those, run
+the agent as another operating system user, or in a container without the HoBo
+home.
 
 `hobo up` checks the recorded decision before any provider or broker call.
 Without the owner, it checks the session's own HoBo home first, so `--home`
@@ -1908,9 +1916,15 @@ MCP server and `hobo runbook` steps never receive the claim token or URL.
 session's own HoBo home, whatever `--home` says, before it places anything. It
 then returns the command the owner runs with the same HoBo home to claim the
 deployment. `--token-file saved:<id>` in that command reads the saved token, and
-a successful claim deletes it. A program that can read files as the same
-operating system user can read it too. If the token cannot be saved, it refuses with
-`HOBO_UP_CLAIM_TOKEN_UNSAVABLE` before asking the broker for anything. An agent
+a successful claim deletes it. The file also names the broker that issued the
+token, and `hobo claim` refuses to send it to another one with
+`HOBO_CLAIM_BROKER_MISMATCH`. The next `hobo up` or remote `hobo claim`
+with that home deletes tokens that expired more than a day ago, and files
+without a readable expiry after 30 days. A program that can read files as the same
+operating system user can read it too. If the token directory is unusable, it
+refuses with `HOBO_UP_CLAIM_TOKEN_UNSAVABLE` before asking the broker for
+anything. If saving fails after the broker answers, it stops before placement
+with `HOBO_UP_CLAIM_TOKEN_LOST`. An agent
 identity is `HOBO_AGENT_ID`, `HOBO_AGENT_SVID` or `SPIFFE_ENDPOINT_SOCKET`. These
 sessions can read `hobo claim status`, but every other `hobo claim` is refused
 with `HOBO_CLAIM_UNAUTHORIZED`. Their `hobo up` results also leave out the
