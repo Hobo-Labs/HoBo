@@ -286,7 +286,7 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations, members and workspaces, review provider
+manage their organizations, members, workspaces and provider catalogs, review provider
 capabilities, and see the recorded status and topology of their projects. It
 listens on `127.0.0.1:8792` unless you pass `--host` and `--port`. Put a TLS
 proxy that keeps the `Host` header in front of it. It serves none of the routes
@@ -370,7 +370,13 @@ Add `marketplace` to let people browse a registry's entries:
 
 Without `marketplace` the console has no marketplace pages.
 
-Organizations and capability reviews are kept in `$HOBO_HOME/console`, beside
+An owner decides under Catalogs which providers the organization's projects may
+use: those installed in this HoBo home and those that HoBo can deliver to.
+[Organization catalogs](#organization-catalogs) says where a decision applies.
+CI runner hosts and providers of your own Yards are not listed, so the rule for
+providers without a decision applies to them.
+
+Organizations, catalog decisions and capability reviews are kept in `$HOBO_HOME/console`, beside
 the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
 signs everyone out. Run one instance for each home.
