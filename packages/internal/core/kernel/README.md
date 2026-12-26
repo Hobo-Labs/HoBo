@@ -230,7 +230,8 @@ than its `limit` is the last one.
 - To fold a whole journal, or everything after a cursor, use
   `readJournal(store, query)`. It reads every page and refuses a store whose
   positions do not increase.
-- To read one bounded page, call `readAll` with a `limit`.
+- To read one bounded page, call `readAll` with a `limit`. The type requires one, so
+  a read that forgets the page bound does not compile.
 - To implement `readAll` over events you already hold in order, use
   `journalPage(events, options)`. It applies the position, stream, type, tenant
   and lane filters, then the limit.
