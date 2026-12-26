@@ -60,7 +60,7 @@ reference store standing in for the server.
 
 That is an **adapter** conformance claim, not a measurement of Upstash. The
 conformance ref says so in its own text
-(`…@offline-reference-store@2026-12-25`), and the README says it in words.
+(`…@offline-reference-store@2026-12-26`), and the README says it in words.
 
 The adapter deliberately exposes no `advanceTime`: a real endpoint has a real
 clock, and offering one would let the suite "prove" TTL behaviour it never

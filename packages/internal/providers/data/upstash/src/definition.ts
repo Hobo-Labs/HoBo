@@ -33,9 +33,8 @@ export const UPSTASH_PROVIDER_ID = "upstash" as const;
 // public-contract: product id selection and receipts resolve.
 export const UPSTASH_DEFINITION_ID = "upstash.temporary-redis/v1" as const;
 
-/** Date a human read the official sources listed in the README. */
 // public-contract: evidence date a trust policy ages against.
-export const UPSTASH_EVIDENCE_CHECKED_AT = "2026-12-25";
+export const UPSTASH_EVIDENCE_CHECKED_AT = "2026-12-26";
 
 /**
  * What the conformance claim actually covers.
@@ -50,7 +49,7 @@ export const UPSTASH_EVIDENCE_CHECKED_AT = "2026-12-25";
  */
 // public-contract: conformance evidence locator carried on every implementation.
 export const UPSTASH_CONFORMANCE_REF =
-	"hobo.conformance/kv.redis-compatible/v1#upstash.temporary-redis@offline-reference-store@2026-12-25";
+	"hobo.conformance/kv.redis-compatible/v1#upstash.temporary-redis@offline-reference-store@2026-12-26";
 
 // public-contract: bootstrap strategy ref the planner dispatches on.
 export const UPSTASH_BOOTSTRAP_STRATEGY_REF =
@@ -68,7 +67,7 @@ export const UPSTASH_PERMISSION_PROFILE_REF =
 	"permission.upstash.anonymous/v1" as const;
 // public-contract: trust evidence locator a policy resolves and dates.
 export const UPSTASH_TRUST_EVIDENCE_REF =
-	"trust.upstash.temporary-redis@2026-12-25" as const;
+	"trust.upstash.temporary-redis@2026-12-26" as const;
 
 /**
  * Facts about the unclaimed tier.
