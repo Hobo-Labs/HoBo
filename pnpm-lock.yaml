@@ -2322,6 +2322,9 @@ importers:
       '@hobo/economics-broker':
         specifier: workspace:*
         version: link:../../economics/broker
+      '@hobo/policy':
+        specifier: workspace:*
+        version: link:../policy
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root

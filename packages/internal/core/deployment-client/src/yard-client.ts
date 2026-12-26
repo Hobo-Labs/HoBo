@@ -36,6 +36,7 @@ import {
 } from "@hobo/cd-core";
 import {
 	ANONYMOUS_PRINCIPAL,
+	admitRelease,
 	claimDeployment,
 	collectStream,
 	type DeploymentAccessScope,
@@ -66,12 +67,15 @@ import {
 	plan as planDeployment,
 	recordRecoveryEvidence,
 	releaseDeploymentQuota,
+	releaseRefusals,
+	releaseRejection,
 	requiresRecoveryEvidence,
 	runCompensation,
 	runOrchestrator,
 	type SharedHostingBudgetAuthority,
 	samePrincipal,
 	UnauthorizedCommandError,
+	vacateRelease,
 } from "@hobo/control-plane";
 import {
 	type EventEnvelope,
@@ -254,6 +258,7 @@ export interface YardDelivery {
 	readonly cd: DeliveryPorts;
 	readonly buildManifest: BuildManifestCodec;
 	readonly campFor?: (deploymentId: string) => string;
+	readonly campConfig?: (campId: CampId) => Promise<DeployConfig | undefined>;
 	readonly telemetry?: TelemetrySink;
 	readonly now?: () => number;
 	readonly maxPasses?: number;
@@ -514,6 +519,17 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 	const { tenantQuota } = runtime;
 	if (tenantQuota) orchestratorDeps.tenantQuota = tenantQuota;
 
+	function plannedProviders(
+		bindle: HoboManifest,
+		deploymentId: string,
+		config?: DeployConfig,
+	): readonly string[] {
+		const planned = pureplan(bindle, deploymentId, config);
+		return planned.ok
+			? planned.decisions.map(({ providerId }) => providerId)
+			: [];
+	}
+
 	function pureplan(
 		bindle: HoboManifest,
 		deploymentId: string,
@@ -591,7 +607,23 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 						remediations: [],
 					},
 				};
-			if (requiresHosting && (!runtime.hostingExecution || !budgetId))
+			if (requiresHosting && (!runtime.hostingExecution || !budgetId)) {
+				const refusals = await releaseRefusals(runtime.store, {
+					bindle,
+					deploymentId,
+					tenant: scope.tenant,
+					history,
+					nowMs: Date.now(),
+					providers: async () => plannedProviders(bindle, deploymentId, config),
+				});
+				if (refusals.length > 0)
+					return {
+						result: {
+							status: "rejected",
+							deploymentId,
+							...releaseRejection(deploymentId, refusals),
+						},
+					};
 				return {
 					result: {
 						status: "rejected",
@@ -607,12 +639,24 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 						],
 					},
 				};
+			}
 			if (!requiresHosting && driver) {
 				if (standing === "denied")
 					throw new UnauthorizedCommandError(OTHER_PRINCIPAL);
-				return driver.up(bindle, options, () =>
-					takeDelivery(runtime.store, deploymentId, scope),
-				);
+				return driver.up(bindle, options, {
+					take: () => takeDelivery(runtime.store, deploymentId, scope),
+					release: (declared, serving, planning) =>
+						admitRelease(runtime.store, {
+							bindle: declared,
+							deploymentId,
+							tenant: scope.tenant,
+							history,
+							serving,
+							nowMs: Date.now(),
+							providers: async () =>
+								plannedProviders(declared, deploymentId, planning),
+						}),
+				});
 			}
 			if (options.to !== undefined || options.rollback) {
 				const refused = refusal(
@@ -683,7 +727,14 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					...(config?.mode !== undefined ? { mode: config.mode } : undefined),
 				},
 			).catch((error: Error) => quotaRefusal(deploymentId, error));
-			if (orchestrated.status === "rejected") return { result: orchestrated };
+			if (orchestrated.status === "rejected") {
+				if (activeResourceIds(history, deploymentId, scope.tenant).length === 0)
+					await vacateRelease(runtime.store, {
+						deploymentId,
+						tenant: scope.tenant,
+					});
+				return { result: orchestrated };
+			}
 			const blocked = (orchestrated.blockedProviderMoves ?? []).map((move) => ({
 				type: "provider.move-blocked",
 				resourceId: move.resource,
@@ -721,6 +772,16 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 			);
 			const scope = sessionScope(session);
 			const hidden = isHidden(history, scope);
+			const vacated = async <T extends Readonly<{ result: DownResult }>>(
+				torn: T,
+			): Promise<T> => {
+				if (torn.result.status === "destroyed")
+					await vacateRelease(runtime.store, {
+						deploymentId,
+						tenant: scope.tenant,
+					});
+				return torn;
+			};
 			if (
 				(!hidden && hasHostingCustody(history)) ||
 				runtime.hostingBudgetRequired ||
@@ -735,13 +796,13 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 							progress: [],
 						},
 					};
-				return {
+				return vacated({
 					result: await runtime.hostingExecution.down({
 						deploymentId,
 						session,
 						bindle,
 					}),
-				};
+				});
 			}
 			if (hidden)
 				return {
@@ -762,9 +823,11 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					}),
 				};
 			if (driver)
-				return driver.down(
-					options,
-					activeResourceIds(history, deploymentId, session.tenant),
+				return vacated(
+					await driver.down(
+						options,
+						activeResourceIds(history, deploymentId, session.tenant),
+					),
 				);
 			const planResult = pureplan(bindle, deploymentId);
 			if (!planResult.ok) {
@@ -820,7 +883,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 								),
 							]),
 						].sort();
-			return {
+			return vacated({
 				result: {
 					status:
 						compensation.status === "rolled-back" ? "destroyed" : "needs-human",
@@ -832,7 +895,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					}),
 					progress: [...progressFrom(events), ...held],
 				},
-			};
+			});
 		},
 	};
 	return client;
@@ -841,11 +904,20 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 type DriverUp = Readonly<{ result: UpResult; receipt: DeliveryReceipt }>;
 type DriverDown = Readonly<{ result: DownResult; receipt: DeliveryReceipt }>;
 
+interface DeliveryAdmission {
+	take(): Promise<void>;
+	release(
+		declared: HoboManifest,
+		serving: boolean,
+		planning: DeployConfig | undefined,
+	): ReturnType<typeof admitRelease>;
+}
+
 interface DesiredStateDriver {
 	up(
 		bindle: HoboManifest,
 		options: DeliverOptions,
-		take: () => Promise<void>,
+		admission: DeliveryAdmission,
 	): Promise<DriverUp>;
 	down(
 		options: Readonly<{
@@ -1335,19 +1407,32 @@ function createDesiredStateDriver(
 		];
 	}
 
-	async function needsCompletePrune(
-		set: SetRecord,
+	async function declarationOf(
 		build: BuildRecord,
-	): Promise<boolean> {
+	): Promise<HoboManifest | undefined> {
 		const digest = build.manifest?.declarationHash;
-		if (!digest || !isDigest(digest)) return true;
+		if (!digest || !isDigest(digest)) return undefined;
 		const bytes = await cd.artifacts.get(digest);
-		if (!bytes) return true;
+		if (!bytes) return undefined;
 		try {
 			const declaration = parseManifest(
 				JSON.parse(new TextDecoder().decode(bytes)),
 			);
-			if (canonicalManifestHash(declaration) !== digest) return true;
+			return canonicalManifestHash(declaration) === digest
+				? declaration
+				: undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
+	async function needsCompletePrune(
+		set: SetRecord,
+		build: BuildRecord,
+	): Promise<boolean> {
+		const declaration = await declarationOf(build);
+		if (!declaration) return true;
+		try {
 			const declared = new Set(
 				lowerManifest(declaration).map((resource) => resource.name),
 			);
@@ -1385,7 +1470,7 @@ function createDesiredStateDriver(
 	}
 
 	return {
-		async up(bindle, options, take) {
+		async up(bindle, options, { take, release }) {
 			const startedMs = now();
 			const { deploymentId, session } = options;
 			const campId = campIdOf(campFor(deploymentId));
@@ -1422,6 +1507,7 @@ function createDesiredStateDriver(
 			const baseline = resourceNames(await cd.desired.status(campId));
 			let build: BuildRecord | undefined;
 			let promotionId: PromotionId | undefined;
+			let withdraw = async () => {};
 			if (mode === "rollback") {
 				if (
 					!before ||
@@ -1466,7 +1552,37 @@ function createDesiredStateDriver(
 						? await selectBuild(options.to, bindleName)
 						: await recordLocal(bindle, bindleName, options, ctx);
 				if ("refused" in selected) return refuse(selected);
-				await take();
+				const declared =
+					options.to === undefined ? bindle : await declarationOf(selected);
+				if (!declared)
+					return refuse(
+						refusal(
+							DELIVERY_REFUSAL.declarationMismatch,
+							`the declaration of build ${selected.buildId} is missing or does not match its digest`,
+							"Restore the declaration the build names, or deploy the current Bindle with `hobo up`.",
+						),
+					);
+				const serving =
+					before !== undefined && before.origin !== SetOrigin.TEARDOWN;
+				const admission = await release(
+					declared,
+					serving,
+					await delivery.campConfig?.(campId),
+				);
+				if (admission.refusals.length > 0)
+					return finish(
+						{
+							status: "rejected",
+							deploymentId,
+							...releaseRejection(deploymentId, admission.refusals),
+						},
+						{ passes: 0, buildId: selected.buildId, alias: selected.alias },
+					);
+				withdraw = admission.withdraw;
+				await take().catch(async (error: Error) => {
+					await withdraw();
+					throw error;
+				});
 				build = selected;
 				emit({
 					type: "build.Recorded",
@@ -1489,7 +1605,8 @@ function createDesiredStateDriver(
 						},
 						ctx,
 					);
-					if (!promoted.ok)
+					if (!promoted.ok) {
+						await withdraw();
 						return refuse(
 							refusal(
 								DELIVERY_REFUSAL.promotionRefused,
@@ -1499,6 +1616,7 @@ function createDesiredStateDriver(
 								promoted.reasons,
 							),
 						);
+					}
 					promotionId = promotionIdOf(promoted.value.promotionId);
 					emit({
 						type: "env.PromoteRequested",
@@ -1515,7 +1633,9 @@ function createDesiredStateDriver(
 				ctx,
 				emit,
 			});
-			if (outcome.failed)
+			if (outcome.failed) {
+				if ((await cd.desired.current(campId))?.setId === before?.setId)
+					await withdraw();
 				return refuse(
 					refusal(
 						DELIVERY_REFUSAL.promotionRefused,
@@ -1526,6 +1646,7 @@ function createDesiredStateDriver(
 					),
 					outcome.passes,
 				);
+			}
 			if (outcome.held || !outcome.set || !outcome.observation) {
 				const state =
 					outcome.held?.state ??
