@@ -1,13 +1,15 @@
 ---
 import { nodInstallGuide, nodInstallPage } from "../lib/examples/live/local-install";
+import { nodRelease, releaseView } from "../lib/examples/live/nod-release";
 import "../styles/nod-data-path.css";
 
 const { open = false } = Astro.props;
+const { summary, intro, heading, note, reasons } = releaseView(nodRelease(Date.now()));
 ---
 
 <details data-nod-install class="data-path" open={open}>
-	<summary>Managed Nod hosting isn’t available. Install Nod on your computer</summary>
-	<p>HoBo has no Nod server to sell or rent, so you can’t buy one here. HoBo doesn’t charge for a local install.</p>
+	<summary>{summary}</summary>
+	<p data-nod-intro>{intro}</p>
 	<ol>
 		<li>
 			<a href={nodInstallGuide} target="_blank" rel="noreferrer">Follow steps 1 and 2 of the Nod guide</a>. They check your computer, get the files and connect a password store for Nod’s sign-in.
@@ -18,4 +20,29 @@ const { open = false } = Astro.props;
 		</li>
 	</ol>
 	<p>The install page only opens on the computer running that command, and only while it runs.</p>
+	<div data-nod-release>
+		<p><strong>{heading}</strong><span>{note}</span></p>
+		<ul>{reasons.map((reason) => <li>{reason}</li>)}</ul>
+		<p>A local install and anyone who already has Nod aren’t affected.</p>
+	</div>
 </details>
+
+<script>
+	import { nodRelease, releaseView } from "../lib/examples/live/nod-release";
+
+	const view = releaseView(nodRelease(Date.now()));
+	for (const panel of document.querySelectorAll("[data-nod-install]")) {
+		const release = panel.querySelector("[data-nod-release]");
+		panel.querySelector("summary")?.replaceChildren(view.summary);
+		panel.querySelector("[data-nod-intro]")?.replaceChildren(view.intro);
+		release?.querySelector("strong")?.replaceChildren(view.heading);
+		release?.querySelector("span")?.replaceChildren(view.note);
+		release?.querySelector("ul")?.replaceChildren(
+			...view.reasons.map((reason) => {
+				const item = document.createElement("li");
+				item.textContent = reason;
+				return item;
+			}),
+		);
+	}
+</script>

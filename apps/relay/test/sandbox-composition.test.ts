@@ -51,9 +51,15 @@ describe("Sandbox billing team binding", () => {
 		{ offerTeam: "team_other", leaseTeam: "team_other", accepted: false },
 		{ offerTeam: "team_real", leaseTeam: "team_other", accepted: false },
 		{ offerTeam: "team_real", leaseTeam: "team_real", accepted: true },
+		{
+			offerTeam: "team_real",
+			leaseTeam: "team_real",
+			accepted: false,
+			spentRecently: true,
+		},
 	])(
-		"checks the billed offer $offerTeam and reserved payer $leaseTeam before creating a VM",
-		async ({ offerTeam, leaseTeam, accepted }) => {
+		"checks the billed offer $offerTeam, reserved payer $leaseTeam and recent spend ($spentRecently) before creating a VM",
+		async ({ offerTeam, leaseTeam, accepted, spentRecently }) => {
 			const now = Date.now();
 			const pricing = create(SandboxPricingSchema, {
 				vcpus: 1,
@@ -134,6 +140,7 @@ describe("Sandbox billing team binding", () => {
 			});
 			const transition = vi.fn(async () => undefined);
 			const cancelAndRequeue = vi.fn(async () => undefined);
+			let hasReadPlacement = false;
 			const store = stubStore({
 				get: async () => lease,
 				policySnapshot: async () => ({
@@ -146,7 +153,22 @@ describe("Sandbox billing team binding", () => {
 					}),
 					policies: [],
 				}),
-				accountLeases: async () => [],
+				accountLeases: async () =>
+					spentRecently && hasReadPlacement
+						? [
+								create(LeaseSchema, {
+									...lease,
+									id: "d1e6cf50-30ef-4b9b-8e03-6411aaf578cf",
+									state: "completed",
+									paidMicros: 1000000,
+									usageCompletedAt: new Date(now).toISOString(),
+								}),
+							]
+						: [],
+				placementLeases: async () => {
+					hasReadPlacement = true;
+					return [];
+				},
 				transition,
 				cancelAndRequeue,
 			});

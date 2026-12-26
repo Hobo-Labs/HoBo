@@ -473,6 +473,21 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   failed or a concurrent `deploy` moved the journal, it stays until that
   deployment has run and been torn down. Imports hold no unit until their first `deploy`, and CD and
   release streams do not pass through `deploy`.
+  `deploy` also decides whether a public application may be deployed, with
+  `evaluateDeploymentRelease` from `@hobo/policy`. It applies to a manifest that
+  declares a `release` annotation, or that uses an image repository a published
+  release record names. `publishRelease`, `stopRelease` and every admission are
+  facts on one stream, so a stop and the last free place are decided in order. A
+  refused deployment records nothing. A deployment that was admitted and is still
+  planned passes again with every bundle it was admitted for after a stop, an expiry or a change of
+  record. A different bundle is checked again, and so is a deployment that was torn
+  down. Every image must name its `sha256` digest. Before a teardown on another stream, use
+  `const vacate = await captureReleaseVacancy(store, subject)`. Call `await vacate(canVacate)`
+  only after teardown succeeds. Each retry checks the original admission sequence
+  and asks `canVacate` whether the teardown still holds. `vacateRelease` is the
+  immediate form for a caller with no intervening work. A caller that does not go through `deploy` calls `admitRelease`,
+  and its `withdraw` when a new install is then refused, which frees its place. An
+  install keeps its place until it is torn down.
 - **Store** (`src/store/`) — the core **EventStore** port (an append-only event
   store) backed by runtime-local's sqlite engine in tests (Decision D6). The
   aggregate write path runs as a single-writer **actor** via the ActorHost lease.
@@ -522,8 +537,9 @@ parameter named `__proto__` stays data.
 ### Event catalog
 
 `deployment.Requested` · `match.Decided` · `deployment.Planned` ·
-`deployment.PlanRejected` · `provider.Registered` · `provider.Approved` ·
-`provider.Rejected` (per-resource subjects like
+`deployment.PlanRejected` · `release.Published` · `release.Stopped` ·
+`release.DeploymentAdmitted` · `release.DeploymentVacated` ·
+`provider.Registered` · `provider.Approved` · `provider.Rejected` (per-resource subjects like
 `match.Decided:<resource>` are carried in the fact body, since the core envelope
 type pattern forbids a colon in the type string). The package entry exports
 `MatchDecidedSchema`, the generated protobuf descriptor of the `match.Decided`
@@ -685,6 +701,42 @@ It uses the same `provider.Registered` and `provider.Approved` events as `hobo a
 - Each decision needs a reason of 1 to 500 characters. The event holds the reason, the version, the person and the time.
 
 An approval without a version, as `hobo add` records, still covers whatever version is registered. `data-models/cloud.cue` constrains the decisions.
+
+## Every tenant, for the operator
+
+`@hobo/control-plane/tenant-estate` summarizes all hosted tenants for the person who runs the control plane. It checks no permission itself. Give its readings only to the operator, for example through a console page that is reserved for the operator's own tenant.
+
+```ts
+const estate = openTenantEstate({
+	journal,
+	store: lifecycle.store,
+	keys,
+	operatorTenant: "operator",
+	report: (error) => log.error(error),
+});
+const reading = await estate.read();
+```
+
+`journal` is the raw journal, whose tenants, streams and times are readable without a key. `store` is the sealed store from `./tenant-lifecycle` that opens the events, and `keys` is its key store. Without sealing, pass the journal as both. The operator's own tenant is left out.
+
+A reading has one of three states. `current` was started at most `deadlineMs` (10 seconds) before this call. `stale` is the last successful reading, with its time in `observedAtMs`, because a store failed or took too long. `unavailable` means that there has been no successful reading yet. A store that stays silent for three deadlines counts as failed, and the next call tries again.
+
+| Condition of a deployment | Recorded facts |
+| ---- | ---- |
+| `as-planned` | Deployed, and every planned resource is provisioned. This is what the journal says, not a health check. |
+| `changing` | A change is under way. |
+| `stalled` | A change is under way, but nothing was recorded for an hour. |
+| `needs-attention` | Rejected, failed, waiting for a person, or different from its plan. |
+| `ended` | Rolled back, or without a plan and with every resource destroyed. |
+| `unknown` | The records cannot be read, or they hold no plan to compare with. That includes each Set that HoBo CD realizes, because only the HoBo CD ledger knows which Set is in force. |
+
+Each application release is listed as a deployment of its own, with its generation in `release`. A deployment that is only held or claimed is not listed, because its resources are recorded under the Sets that realize it.
+
+A deployment or an organization journal whose content cannot be opened or understood is `unreadable`. It does not affect the other tenants and is read again on the next call. If the journal or the key store does not answer either, the whole reading fails instead. If a failed scan would hide a tenant known only from closures or erasures, the previous reading is stale. An empty journal with no prior reading is unavailable until the scan succeeds. When closures and erasures cannot be read, every tenant has the state `unknown`. Its `deployments` and `totals` are then `unreadable`, not empty, until a complete scan succeeds. A tenant erasure immediately clears those details from cached readings, even if the scan later stalls. `report` receives the errors.
+
+Readings hold deployment IDs and counts, and never names of people, organizations or resources. The first call reads the whole journal. Later calls read only what is new, and start over when the journal was restored from a backup. Records of an erased tenant are dropped.
+
+`test/tenant-estate.test.ts` exercises these states.
 
 ## Ordering
 
