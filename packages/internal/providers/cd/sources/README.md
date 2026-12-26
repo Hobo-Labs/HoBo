@@ -14,13 +14,16 @@ A monitoring host reads one release's signals with three functions. Each sends o
 
 | Function | Backend | Request | Returns |
 |---|---|---|---|
-| `readPrometheusMinute` | Prometheus HTTP API | `GET /api/v1/query` at the end of one UTC minute | The value at that minute, or `undefined` when no series matches |
+| `readPrometheusMinute` | Prometheus HTTP API | `GET /api/v1/query` at the end of one UTC minute | The value at that minute, or `undefined` when no series matches or the value is not finite (`0/0` is `NaN`) |
 | `readJaegerSpans` | Jaeger 2, API v3 | `GET /api/v3/traces` for one service and start-time window | Span identifiers, service, times and status |
 | `readLokiRecords` | Loki 3 | `GET /loki/api/v1/query_range` | Trace and span identifiers, time and severity |
 
 The endpoint is `https`, or `http` on loopback, and carries no userinfo or query. The host supplies resolved credential headers. Give the transport the redirect refusal of `createBoundedFetchTransport`.
 
 - A Prometheus query selects one series. More than one, a partial answer (`warnings`) or a sample from another time is refused. Prometheus answers an instant query with a sample up to five minutes old, so write the query over a `[1m]` range.
+- A Loki answer with `warnings` is partial and refused too. A record is an
+  `error` or `warn` when its severity number, severity text or detected level
+  says so, and `info` otherwise.
 - `full` is true when a trace or log answer reached the limit, so the backend may hold more. Do not treat such an answer as complete.
 - Log text, span names and attributes never leave the reader. A record without a trace and span identifier is only counted in `untraced`.
 - Jaeger 1 has no v3 trace search on the query port and is refused. Jaeger answers a search without matches with 404 and `No traces found`, which reads as no spans.

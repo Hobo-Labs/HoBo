@@ -230,6 +230,7 @@ describe("answers that cannot count as evidence", () => {
 		["more than one series", 200, vector([point, point])],
 		["partial data", 200, vector([point], { warnings: ["planted"] })],
 		["another minute", 200, vector([{ value: [atMs / 1000 - 60, "1"] }])],
+		["a value that is no number", 200, vector([{ value: [atMs / 1000, "x"] }])],
 		["a body without a result", 200, { status: "success", data: {} }],
 		["an unknown path", 404, {}],
 		["a refused credential", 401, { error: "planted" }],
@@ -264,6 +265,72 @@ describe("answers that cannot count as evidence", () => {
 				const result = await readJaegerSpans(
 					{ http, endpoint: url },
 					{ service: "checkout", fromMs, toMs: atMs, limit: 3 },
+				);
+				expect(result.ok).toBe(false);
+			});
+	});
+
+	it.each([
+		[{ severity_text: "", detected_level: "error" }, "error"],
+		[{ severity_text: "EMERGENCY" }, "error"],
+		[{ severity_text: "notice", severity_number: "17" }, "error"],
+		[{ severity_text: "WARN2" }, "warn"],
+		[{ detected_level: "unknown" }, "info"],
+	])("reads the severity labels %j as %s", async (labels, severity) => {
+		const request = { query: "{}", fromMs, toMs: atMs, limit: 9 };
+		await interaction("loki", `a record labelled ${JSON.stringify(labels)}`)
+			.withRequest("GET", "/loki/api/v1/query_range", (builder) =>
+				builder.query({
+					query: "{}",
+					start: `${fromMs}000000`,
+					end: `${atMs}000000`,
+					limit: "9",
+					direction: "forward",
+				}),
+			)
+			.willRespondWith(200, (builder) =>
+				builder.jsonBody({
+					status: "success",
+					data: {
+						resultType: "streams",
+						result: [
+							{
+								stream: { ...labels, trace_id: traceId, span_id: spanId },
+								values: [[`${atMs}000000`, "text"]],
+							},
+						],
+					},
+				}),
+			)
+			.executeTest(async ({ url }) => {
+				expect(
+					await readLokiRecords({ http, endpoint: url }, request),
+				).toMatchObject({ ok: true, value: { records: [{ severity }] } });
+			});
+	});
+
+	it("refuses a partial Loki answer", async () => {
+		await interaction("loki", "a store that is down")
+			.withRequest("GET", "/loki/api/v1/query_range", (builder) =>
+				builder.query({
+					query: "{}",
+					start: `${fromMs}000000`,
+					end: `${atMs}000000`,
+					limit: "8",
+					direction: "forward",
+				}),
+			)
+			.willRespondWith(200, (builder) =>
+				builder.jsonBody({
+					status: "success",
+					warnings: ["planted"],
+					data: { resultType: "streams", result: [] },
+				}),
+			)
+			.executeTest(async ({ url }) => {
+				const result = await readLokiRecords(
+					{ http, endpoint: url },
+					{ query: "{}", fromMs, toMs: atMs, limit: 8 },
 				);
 				expect(result.ok).toBe(false);
 			});

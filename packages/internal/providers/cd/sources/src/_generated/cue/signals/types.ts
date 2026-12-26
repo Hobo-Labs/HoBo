@@ -3,11 +3,13 @@
 export type UnixNano = string
 export type TraceId = string
 export type SpanId = string
+export type PrometheusValue = string
 
 export interface CueDefinitions {
 UnixNano?: UnixNano
 TraceId?: TraceId
 SpanId?: SpanId
+PrometheusValue?: PrometheusValue
 PrometheusVector?: PrometheusVector
 OtlpAttribute?: OtlpAttribute
 OtlpSpan?: OtlpSpan
@@ -90,5 +92,6 @@ resultType: "streams"
 [k: string]: unknown | undefined
 }
 status: "success"
+warnings?: string[]
 [k: string]: unknown | undefined
 }

@@ -4,13 +4,15 @@ package signals
 #TraceId:  =~"^[0-9a-f]{32}$" & !~"^0+$"
 #SpanId:   =~"^[0-9a-f]{16}$" & !~"^0+$"
 
+#PrometheusValue: =~"^([+-]?Inf|NaN|[+-]?[0-9]+([.][0-9]+)?(e[+-]?[0-9]+)?)$"
+
 #PrometheusVector: {
-	status!: "success"
+	status!:   "success"
 	warnings?: [...string]
 	data!: {
 		resultType!: "vector"
 		result!: [...{
-			value!: [number, string]
+			value!: [number, #PrometheusValue]
 			...
 		}]
 		...
@@ -28,11 +30,11 @@ package signals
 }
 
 #OtlpSpan: {
-	traceId!:            #TraceId
-	spanId!:             #SpanId
+	traceId!:           #TraceId
+	spanId!:            #SpanId
 	parentSpanId?:      "" | #SpanId
-	startTimeUnixNano!:  #UnixNano
-	endTimeUnixNano!:    #UnixNano
+	startTimeUnixNano!: #UnixNano
+	endTimeUnixNano!:   #UnixNano
 	status?: {
 		code?: int & >=0 & <=2
 		...
@@ -68,7 +70,8 @@ package signals
 }
 
 #LokiStreams: {
-	status!: "success"
+	status!:   "success"
+	warnings?: [...string]
 	data!: {
 		resultType!: "streams"
 		result!: [...{

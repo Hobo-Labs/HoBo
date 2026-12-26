@@ -172,12 +172,22 @@ export async function readJaegerSpans(
 	return { ok: true, value: { spans, full: traces.size >= request.limit } };
 }
 
-function severityOf(labels: Readonly<Record<string, string | undefined>>) {
-	const level = (labels.severity_text ?? labels.detected_level ?? "")
-		.toLowerCase()
-		.replace(/[0-9]+$/, "");
-	if (["error", "fatal", "critical"].includes(level)) return "error";
-	return level === "warn" || level === "warning" ? "warn" : "info";
+const FAILED =
+	/^(?:err|error|fatal|crit|critical|alert|emerg|emergency|panic)$/;
+const WARNED = /^warn(?:ing)?$/;
+
+function severityOf(
+	labels: Readonly<Record<string, string | undefined>>,
+): LogRecord["severity"] {
+	const number = Number(labels.severity_number ?? 0);
+	const levels = [labels.severity_text, labels.detected_level].map((level) =>
+		(level ?? "").toLowerCase().replace(/[0-9]+$/, ""),
+	);
+	if (number >= 17 || levels.some((level) => FAILED.test(level)))
+		return "error";
+	return number >= 13 || levels.some((level) => WARNED.test(level))
+		? "warn"
+		: "info";
 }
 
 export async function readLokiRecords(
@@ -203,6 +213,8 @@ export async function readLokiRecords(
 	const parsed = checkLokiStreams(answer.value.body);
 	if (answer.value.status !== 200 || !parsed.ok)
 		return invalid("loki", "Loki did not answer with log streams");
+	if (parsed.value.warnings?.length)
+		return invalid("loki", "Loki answered with partial data");
 	const records: LogRecord[] = [];
 	let untraced = 0;
 	for (const { stream, values } of parsed.value.data.result) {
