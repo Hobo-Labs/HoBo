@@ -2,7 +2,7 @@
 
 Whoever runs this server is its hosting operator. If that is not you, ask them who can sign in to the host and how long they keep backups. Your conversations, tasks, files and browser sessions stay on this host when you stop the Bindle. Anyone with your sign-in token, a signed-in browser session or administrative control of this host can access your assistant. Use only a trusted browser and a private connection. Keep the token private.
 
-HoBo backs up this installation only when you or the operator start a backup or a schedule. A backup contains your conversations and saved credentials. It is encrypted, and HoBo deletes it only after enough newer ones exist. Copies made in another way remain until someone deletes them.
+HoBo backs up this installation only when you or the operator start a backup or a schedule. A backup contains your conversations and saved credentials. It is encrypted, and HoBo deletes it only after enough newer ones exist. You can also export a backup to a computer without HoBo. The export is encrypted with its own key, which stays in your owner store. Copies that you retrieve, and copies made in another way, remain until someone deletes them.
 
 The selected model, Qwen3.5-2B, runs locally. Your assistant, workspace and browser have no internet connection. Connected apps, hosted models and external websites are unavailable. You can work with local files, write, plan and chat without giving Nod access to your email, calendar or contacts. Review the model's answers before relying on them.
 

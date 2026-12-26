@@ -13,12 +13,18 @@ import {
 	railwayResolverRegistry,
 } from "@hobo/cloud-railway";
 import {
+	createHostingTransitionCoordinator,
+	createHostingTransitionPlan,
 	type DeploymentPlan,
 	HostingDestinationLiabilitySchema,
 	type HostingOperationRequest,
 	HostingTransitionAction,
+	HostingTransitionPhase,
+	type HostingTransitionPlanInput,
 	HostingTransitionPlanSchema,
 	hashDeploymentPlan,
+	hostingAdapterContractDigest,
+	type SharedHostingBudgetAuthority,
 } from "@hobo/control-plane";
 import {
 	createBoundedFetchTransport,
@@ -39,6 +45,7 @@ import {
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
+import { createProductionHostingExecution } from "../src/hosting-execution.js";
 import { createDurableHostingMutationJournal } from "../src/hosting-mutation-journal.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "../src/json.js";
 import { prepareHostingProviderDesired } from "../src/provider-hosting-catalog.js";
@@ -47,6 +54,9 @@ import {
 	type HostingResourceLifecycleReader,
 } from "../src/resolver-hosting-provider.js";
 
+type ProviderOptions = Parameters<
+	typeof createResolverHostingTransitionProvider
+>[0];
 const dispose: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
 	while (dispose.length) await dispose.pop()?.();
@@ -84,16 +94,22 @@ async function fixture(
 		verifyRoutingCredentialScope?: () => Promise<void>;
 		signal?: AbortSignal;
 		plans?: (source: DeploymentPlan, target: DeploymentPlan) => void;
-		provider?: Partial<
-			Parameters<typeof createResolverHostingTransitionProvider>[0]
-		>;
+		provider?: Partial<ProviderOptions>;
+		database?: boolean;
+		irrevocable?: boolean;
 	} = {},
 ) {
 	const requests: ResolveRequest[] = [];
 	const calls: { method: string; path: string }[] = [];
 	const resources = new Set(["old-worker"]);
+	if (options.database) resources.add("customer-database");
 	const deleted = new Set<string>();
-	const route = { active: true };
+	const route = {
+		active: true,
+		broken: false,
+		reported: undefined as "unknown" | "partial" | undefined,
+	};
+	const failingDeletes = new Set<string>();
 	const routingCalls: string[] = [];
 	let healthArtifact = "";
 	let sourceHealthArtifact = "";
@@ -119,10 +135,14 @@ async function fixture(
 							? "absent"
 							: "unknown",
 					operationTerminal: resources.has(nativeId) || deleted.has(nativeId),
-					observedAtMs: 1000,
+					observedAtMs: options.nowMs?.() ?? 1000,
 					evidenceRef: `native:${nativeId}`,
 					artifactDigest: `sha256:${createHash("sha256")
-						.update(nativeId === "old-worker" ? "old" : "new")
+						.update(
+							{ "old-worker": "old", "customer-database": "database" }[
+								nativeId
+							] ?? "new",
+						)
 						.digest("hex")}`,
 					servingEndpoint:
 						nativeId === "old-worker"
@@ -168,6 +188,10 @@ async function fixture(
 		if (method === "PUT") {
 			resources.add(name);
 			response.end(JSON.stringify({ success: true, result: { id: name } }));
+			return;
+		}
+		if (method === "DELETE" && failingDeletes.has(name)) {
+			response.destroy();
 			return;
 		}
 		if (method === "DELETE") {
@@ -266,6 +290,16 @@ async function fixture(
 						},
 		};
 	}
+	if (options.database)
+		for (const plan of [source, target]) {
+			plan.resources.push({
+				...plan.resources[0],
+				name: "database",
+				port: "data",
+				realizationParameters: { script: "export default {}" },
+			});
+			plan.dependencyOrder.unshift("database");
+		}
 	options.plans?.(source, target);
 	const sourceHash = hashDeploymentPlan(source),
 		targetHash = hashDeploymentPlan(target);
@@ -307,6 +341,21 @@ async function fixture(
 			providerAccountId: "account",
 		},
 	];
+	if (options.database) {
+		plan.commitment.allocations.push({
+			...plan.commitment.allocations[0],
+			resourceName: "database",
+			quoteId: "funded-database",
+			expectedMicros: 0,
+			reservedMicros: 0,
+			providerCharges: [],
+		});
+		plan.commitment.evidence.quotes.push({
+			...plan.commitment.evidence.quotes[0],
+			id: "funded-database",
+			resourceName: "database",
+		});
+	}
 	healthArtifact = targetHash;
 	sourceHealthArtifact = sourceHash;
 	healthCapability = plan.constraints?.requiredCapabilityDigest ?? "";
@@ -350,8 +399,36 @@ async function fixture(
 			...nativeLiability,
 			resourceName: "unsupported",
 		});
+	const databaseDigest = `sha256:${createHash("sha256")
+		.update(source.resources.length ? "database" : "new")
+		.digest("hex")}`;
+	const databaseLiability = (artifactId: string) =>
+		create(HostingDestinationLiabilitySchema, {
+			...nativeLiability,
+			resourceName: "database",
+			artifactDigest: databaseDigest,
+			evidenceRef: `provider-funded-entitlement:database:${artifactId}`,
+		});
+	if (options.database) {
+		plan.sourceLiabilities.push(databaseLiability(sourceHash));
+		plan.destinationLiabilities.push(databaseLiability(targetHash));
+	}
+	if (!source.resources.length) {
+		plan.sourceLiabilities = [];
+		plan.sourceIncarnationId = "";
+	}
+	const databaseIdentity = parseResolveRequest({
+		ref: {
+			slot: "data",
+			productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
+			logicalId: "customer-database",
+			physicalId: "customer-database",
+		},
+		desired: {},
+		credentialRef: "owner://cloudflare",
+	}).ref;
 	const nativeLiabilityState = { finalized: true };
-	const provider = createResolverHostingTransitionProvider({
+	const defaults: ProviderOptions = {
 		store,
 		context,
 		mutationJournal: journal,
@@ -364,12 +441,14 @@ async function fixture(
 				sourceHash,
 				new Map([
 					["app", `sha256:${createHash("sha256").update("old").digest("hex")}`],
+					["database", databaseDigest],
 				]),
 			],
 			[
 				targetHash,
 				new Map([
 					["app", `sha256:${createHash("sha256").update("new").digest("hex")}`],
+					["database", databaseDigest],
 				]),
 			],
 		]),
@@ -390,12 +469,14 @@ async function fixture(
 							credentialRef: "env://cloudflare",
 						}).ref,
 					],
+					["database", databaseIdentity],
 				]),
 			],
+			[targetHash, new Map([["database", databaseIdentity]])],
 		]),
 		providers: new Map([
 			[
-				source.resources[0].provider,
+				target.resources[0].provider,
 				{
 					prepareDesired: (input) =>
 						prepareHostingProviderDesired("cloudflare", input),
@@ -438,11 +519,14 @@ async function fixture(
 							}
 						: undefined),
 					observeOperatingLiability: async (input) => ({
-						liability: structuredClone(
-							input.artifactId === sourceHash
-								? nativeSourceLiability
-								: nativeLiability,
-						),
+						liability:
+							input.node.name === "database"
+								? databaseLiability(input.artifactId)
+								: structuredClone(
+										input.artifactId === sourceHash
+											? nativeSourceLiability
+											: nativeLiability,
+									),
 						finalized: nativeLiabilityState.finalized,
 					}),
 				},
@@ -461,6 +545,15 @@ async function fixture(
 							target: targetRoute,
 							port: {
 								provider: "cloudflare" as const,
+								...(options.irrevocable
+									? undefined
+									: {
+											revoke: async (planId: typeof targetRoute.planId) => {
+												routingCalls.push(`revoke:${planId}`);
+												route.active = false;
+												return { ok: true, notes: [] };
+											},
+										}),
 								apply: async (route: typeof targetRoute) => {
 									routingCalls.push(route.planId);
 									return parseApplyResult({
@@ -471,13 +564,17 @@ async function fixture(
 										notes: [],
 									});
 								},
-								status: async (planId: typeof targetRoute.planId) =>
-									parseRoutingStatus({
+								status: async (planId: typeof targetRoute.planId) => {
+									if (route.broken) throw new Error("route status timed out");
+									if (route.reported === "unknown") return null;
+									return parseRoutingStatus({
 										planId,
-										active: route.active,
-										realized: route.active ? "full" : "none",
+										active: route.active && !route.reported,
+										realized:
+											route.reported ?? (route.active ? "full" : "none"),
 										notes: [],
-									}),
+									});
+								},
 							},
 						},
 					],
@@ -504,7 +601,8 @@ async function fixture(
 		billing: { observe: async () => [] },
 		nowMs: options.nowMs ?? (() => 1000),
 		...options.provider,
-	});
+	};
+	const provider = createResolverHostingTransitionProvider(defaults);
 	const request: HostingOperationRequest = {
 		plan,
 		operation: {
@@ -524,6 +622,7 @@ async function fixture(
 	};
 	return {
 		provider,
+		defaults,
 		request,
 		requests,
 		calls,
@@ -534,6 +633,11 @@ async function fixture(
 		nativeLiabilityState,
 		routingCalls,
 		route,
+		failingDeletes,
+		removeAtProvider: (name: string) => {
+			resources.delete(name);
+			deleted.add(name);
+		},
 		deletions: () =>
 			calls
 				.filter((call) => call.method === "DELETE")
@@ -544,6 +648,168 @@ async function fixture(
 		},
 	};
 }
+function budgetAuthority() {
+	const rows = new Map<
+		string,
+		Awaited<ReturnType<SharedHostingBudgetAuthority["lookup"]>>
+	>();
+	const row = (id: string) =>
+		rows.get(id) ?? { status: "missing" as const, reservedMicros: 0 };
+	const authority: SharedHostingBudgetAuthority = {
+		persistence: "durable-cas",
+		reserve: async ({ reservationId, planHash, commitment }) => {
+			rows.set(reservationId, {
+				status: "held",
+				reservedMicros: commitment.reservedMicros,
+				commitmentHash: commitment.commitmentHash,
+				financialPlanHash: planHash,
+			});
+			return { ok: true, reservationId };
+		},
+		lookup: async ({ reservationId }) => row(reservationId),
+		claimExecution: async ({ reservationId, executionDigest }) => {
+			rows.set(reservationId, { ...row(reservationId), executionDigest });
+			return { ok: true };
+		},
+		uncertain: async ({ reservationId }) => {
+			rows.set(reservationId, { ...row(reservationId), status: "uncertain" });
+		},
+		settle: async ({ reservationId, settledMicros }) => {
+			rows.set(reservationId, {
+				...row(reservationId),
+				status: "settled",
+				settledMicros,
+			});
+			return { ok: true };
+		},
+	};
+	return { authority, row };
+}
+const nothingBefore = (source: DeploymentPlan) => {
+	source.resources = [];
+	source.dependencyOrder = [];
+};
+async function supervised(
+	fx: Awaited<ReturnType<typeof fixture>>,
+	minimumHealthyBackends = 2,
+) {
+	const budget = budgetAuthority();
+	const execution = {
+		store: fx.store,
+		budget: budget.authority,
+		provider: fx.provider,
+		context: fx.defaults.context,
+		nowMs: fx.defaults.nowMs,
+		authorize: async () => ({ allowed: true }),
+	};
+	const coordinator = createHostingTransitionCoordinator(execution);
+	const approve = (input: HostingTransitionPlanInput) =>
+		createHostingTransitionPlan({
+			...input,
+			planDigest: "",
+			adapterContractDigest: hostingAdapterContractDigest(fx.provider),
+		});
+	const commitment = structuredClone(fx.request.plan.commitment);
+	for (const allocation of commitment?.allocations ?? []) {
+		allocation.providerAccountId = "account";
+		allocation.providerCharges = allocation.providerCharges.filter(
+			(charge) => charge.providerAccountId === "account",
+		);
+	}
+	const move = approve({
+		...fx.request.plan,
+		commitment,
+		constraints: fx.request.plan.constraints && {
+			...fx.request.plan.constraints,
+			minimumHealthyBackends,
+		},
+		operationTimeoutMs: 10_000,
+	});
+	const install = async (plan = move) => {
+		await coordinator.propose(plan);
+		await coordinator.reserve(plan.transitionId);
+		return coordinator.dispatch(plan.transitionId);
+	};
+	const retirementOf = (plan: typeof move) =>
+		approve({
+			...plan,
+			transitionId: "retirement",
+			intent: "decommission",
+			sourcePlanId: plan.targetPlanId,
+			sourceIncarnationId: plan.transitionId,
+			targetPlanId: "retired",
+			sourceLiabilities: plan.destinationLiabilities,
+			destinationLiabilities: [],
+			constraints: plan.constraints && {
+				...plan.constraints,
+				minimumHealthyBackends: 0,
+			},
+		});
+	const controller = (retirement?: typeof move) =>
+		createProductionHostingExecution({
+			...execution,
+			templates: new Map([["deploy", move]]),
+			decommissionTemplates: new Map(
+				retirement ? [["deploy", retirement]] : [],
+			),
+		});
+	const down = async (retirement?: typeof move) => {
+		if (retirement) await coordinator.propose(retirement);
+		return controller(retirement).execution.down({
+			deploymentId: "deploy",
+			session: {
+				tenant: "tenant",
+				principal: fx.defaults.context.actor,
+				token: "",
+				issuedAt: "",
+			},
+			bindle: { schema: "hobo.manifest/v1", resources: {} },
+		});
+	};
+	return {
+		move,
+		approve,
+		propose: coordinator.propose,
+		install,
+		retirementOf,
+		resume: () => controller().resume(move.transitionId),
+		down,
+		budget,
+	};
+}
+const bill = (
+	request: HostingOperationRequest,
+	physicalId: string,
+	settledMicros: number,
+	usageFinal = true,
+) =>
+	parseResourceLifecycleObservation(
+		{
+			tenantId: "tenant",
+			operationId: request.operation.operationId,
+			providerId: "cloudflare",
+			providerAccountId: "account",
+			productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
+			resourceId: physicalId,
+			physicalId,
+			status: "unknown",
+			observedAtMs: 1000,
+			evidenceRef: `bill:${physicalId}`,
+			usageFinal,
+			settledMicros,
+			usageEvidenceRef: `invoice:${physicalId}`,
+		},
+		{
+			tenantId: "tenant",
+			operationId: request.operation.operationId,
+			providerId: "cloudflare",
+			providerAccountId: "account",
+			productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
+			resourceId: physicalId,
+			nowMs: 1000,
+			maxAgeMs: 1000,
+		},
+	);
 describe("production resolver hosting execution", () => {
 	it("refuses Railway in-place rollout before financial admission or native effects", async () => {
 		const fx = await fixture({ railway: "same-parent" });
@@ -864,6 +1130,461 @@ describe("production resolver hosting execution", () => {
 		expect(
 			fx.calls.filter((call) => ["PUT", "DELETE"].includes(call.method)),
 		).toEqual([]);
+	});
+
+	it("deletes what the deployment created, keeps a pinned resource and bills only the first", async () => {
+		const created: string[] = [];
+		const fx = await fixture({
+			serving: "match",
+			database: true,
+			provider: {
+				destructiveResourceApprovals: new Map([
+					["deploy", new Set(["database"])],
+				]),
+				billing: {
+					observe: async (request) => [
+						...created.map((name) => bill(request, name, 3)),
+						bill(request, "customer-database", 99, false),
+					],
+				},
+			},
+		});
+		const host = await supervised(fx);
+		await host.install();
+		created.push(
+			...[...fx.resources].filter((name) => name.startsWith("hobo-")),
+		);
+		expect(created).toHaveLength(1);
+		const retirement = host.retirementOf(host.move);
+		expect(await host.down(retirement)).toMatchObject({
+			status: "needs-human",
+			unverifiedResources: ["route:target"],
+		});
+		fx.route.active = false;
+		const down = await host.down(retirement);
+		expect(fx.deletions()).toEqual(created);
+		expect(fx.resources.has("customer-database")).toBe(true);
+		expect(down).toMatchObject({
+			status: "destroyed",
+			progress: [
+				{ type: "hosting.DecommissionObserved" },
+				{ type: "resource.Kept", resourceId: "database" },
+			],
+		});
+		expect(host.budget.row("hosting:tenant:retirement")).toMatchObject({
+			status: "settled",
+			settledMicros: 3,
+		});
+		expect(await host.down(retirement)).toEqual(down);
+		expect(fx.deletions()).toEqual(created);
+	});
+
+	it("never calls a deployment destroyed when its application was there before", async () => {
+		const fx = await fixture({
+			serving: "match",
+			plans: (source, target) => {
+				target.resources = source.resources;
+				target.objective = "min-latency";
+			},
+		});
+		const { sourcePlanId, targetPlanId } = fx.request.plan;
+		const pinned = fx.defaults.resourceIdentities?.get(sourcePlanId);
+		if (!pinned) throw new Error("fixture inventory missing");
+		const host = await supervised({
+			...fx,
+			provider: createResolverHostingTransitionProvider({
+				...fx.defaults,
+				resourceIdentities: new Map([
+					[sourcePlanId, pinned],
+					[targetPlanId, pinned],
+				]),
+			}),
+		});
+		await host.install();
+		expect(await host.down(host.retirementOf(host.move))).toMatchObject({
+			status: "needs-human",
+			progress: [
+				{},
+				{
+					type: "resource.Kept",
+					resourceId: "app",
+					detail: expect.stringContaining("delete it at its provider"),
+				},
+			],
+		});
+		expect(host.budget.row("hosting:tenant:retirement").status).toBe("missing");
+		expect(fx.deletions()).toEqual([]);
+		expect(fx.resources.has("old-worker")).toBe(true);
+	});
+
+	it("refuses a missing transition record unless the resource is pinned", async () => {
+		const fx = await fixture({ serving: "match" });
+		const retirement = { ...fx.request.plan, intent: "decommission" };
+		expect(await fx.provider.describeTeardown(retirement)).toMatchObject({
+			kept: ["app"],
+		});
+		const unpinned = createResolverHostingTransitionProvider({
+			...fx.defaults,
+			resourceIdentities: new Map(),
+		});
+		await expect(unpinned.describeTeardown(retirement)).rejects.toMatchObject({
+			code: "HOBO_HOSTING_EVIDENCE_INVALID",
+			message: expect.stringContaining("prior-creation is not recorded"),
+		});
+	});
+
+	it("deletes a resource that an earlier version of the deployment created", async () => {
+		const billed: string[] = [];
+		const fx = await fixture({
+			serving: "match",
+			provider: {
+				billing: {
+					observe: async (request) =>
+						billed.map((name) => bill(request, name, 3)),
+				},
+			},
+		});
+		const first = await supervised(fx);
+		await first.install();
+		const [created = ""] = [...fx.resources].filter((name) =>
+			name.startsWith("hobo-"),
+		);
+		billed.push(created);
+		const { targetPlanId } = first.move;
+		const installed = fx.defaults.artifacts.get(targetPlanId);
+		const digests = fx.defaults.resourceArtifacts.get(targetPlanId);
+		if (!installed || !digests) throw new Error("fixture artifact missing");
+		const upgrade: DeploymentPlan = { ...installed, objective: "min-latency" };
+		const upgradeId = hashDeploymentPlan(upgrade);
+		const second = await supervised({
+			...fx,
+			provider: createResolverHostingTransitionProvider({
+				...fx.defaults,
+				artifacts: new Map([...fx.defaults.artifacts, [upgradeId, upgrade]]),
+				resourceArtifacts: new Map([
+					...fx.defaults.resourceArtifacts,
+					[upgradeId, digests],
+				]),
+				resourceIdentities: new Map([
+					[
+						upgradeId,
+						new Map([
+							[
+								"app",
+								parseResolveRequest({
+									ref: {
+										slot: "service",
+										productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
+										logicalId: created,
+										physicalId: created,
+									},
+									desired: {},
+									credentialRef: "owner://cloudflare",
+								}).ref,
+							],
+						]),
+					],
+				]),
+			}),
+		});
+		const move = second.approve({
+			...first.move,
+			transitionId: "upgrade",
+			sourcePlanId: targetPlanId,
+			sourceIncarnationId: first.move.transitionId,
+			targetPlanId: upgradeId,
+			sourceLiabilities: first.move.destinationLiabilities,
+			destinationLiabilities: first.move.destinationLiabilities.map((row) => ({
+				...row,
+				evidenceRef: "provider-funded-entitlement:upgrade",
+			})),
+		});
+		await second.propose(move);
+		const upgraded = {
+			...move,
+			destinationLiabilities: first.move.destinationLiabilities,
+		};
+		const forgetful = await supervised({
+			...fx,
+			provider: createResolverHostingTransitionProvider({
+				...fx.defaults,
+				artifacts: new Map([[upgradeId, upgrade]]),
+				resourceArtifacts: new Map([[upgradeId, digests]]),
+				resourceIdentities: new Map(),
+			}),
+		});
+		await expect(
+			forgetful.down(
+				forgetful.approve({
+					...forgetful.retirementOf(upgraded),
+					transitionId: "forgetful-retirement",
+				}),
+			),
+		).rejects.toMatchObject({
+			code: "HOBO_HOSTING_EVIDENCE_INVALID",
+			message: expect.stringContaining(`artifact ${targetPlanId}`),
+			remediation: [expect.stringContaining("earlier artifacts")],
+		});
+		expect(fx.deletions()).toEqual([]);
+		fx.route.active = false;
+		const down = await second.down(second.retirementOf(upgraded));
+		expect(down, JSON.stringify(down)).toMatchObject({ status: "destroyed" });
+		expect(down.progress).toHaveLength(1);
+		expect(fx.deletions()).toEqual([created]);
+	});
+
+	it("settles a healthy first install whose database may not be deleted", async () => {
+		const created: string[] = [];
+		const fx = await fixture({
+			serving: "match",
+			database: true,
+			plans: nothingBefore,
+			provider: {
+				billing: {
+					observe: async (request) =>
+						created.map((name) => bill(request, name, 3)),
+				},
+			},
+		});
+		const host = await supervised(fx);
+		await host.install();
+		created.push(
+			...[...fx.resources].filter((name) => name.startsWith("hobo-")),
+		);
+		const state = await host.resume();
+		expect(state.phase, state.blockedReason).toBe(
+			HostingTransitionPhase.SETTLED,
+		);
+		expect(fx.deletions()).toEqual([]);
+	});
+
+	it("removes what a failed first install created and says what is still open", async () => {
+		let clock = 1000;
+		const fx = await fixture({
+			serving: "wrong-health",
+			nowMs: () => clock,
+			plans: nothingBefore,
+		});
+		const host = await supervised(fx);
+		await host.install();
+		const created = [...fx.resources].filter((name) =>
+			name.startsWith("hobo-"),
+		);
+		expect(created).toHaveLength(1);
+		const down = await host.down();
+		expect(fx.deletions(), JSON.stringify(down)).toEqual(created);
+		expect(fx.routingCalls).toEqual(["revoke:route:target"]);
+		expect(down).toMatchObject({
+			status: "needs-human",
+			progress: [
+				{ type: "hosting.TransitionObserved" },
+				{
+					type: "resource.BudgetHeld",
+					detail: expect.stringContaining("hosting:tenant:move"),
+				},
+			],
+		});
+		expect(down).not.toHaveProperty("unverifiedResources");
+		for (let rerun = 0; rerun < 3; rerun++) {
+			clock += 20;
+			const again = await host.down();
+			expect(again.status).toBe("needs-human");
+			expect(again.progress.at(-1)).toEqual(down.progress.at(-1));
+		}
+		expect(fx.deletions()).toEqual(created);
+		expect(host.budget.row("hosting:tenant:move").status).toBe("uncertain");
+	});
+
+	it("never lets a failed first install delete itself until its owner runs down", async () => {
+		let clock = 1000;
+		const fx = await fixture({
+			serving: "match",
+			nowMs: () => clock,
+			plans: nothingBefore,
+		});
+		const host = await supervised(fx, 3);
+		await host.install();
+		const created = [...fx.resources].filter((name) =>
+			name.startsWith("hobo-"),
+		);
+		for (let run = 0; run < 2; run++) {
+			const state = await host.resume();
+			expect(state.operation?.action).toBe(HostingTransitionAction.PREPARE);
+			expect(state.cancelRequested).toBe(false);
+			clock += 20;
+		}
+		expect(fx.deletions()).toEqual([]);
+		expect(fx.routingCalls).toEqual([]);
+		clock += 10 * host.move.operationTimeoutMs;
+		const down = await host.down();
+		expect(fx.deletions(), JSON.stringify(down)).toEqual(created);
+		expect(fx.routingCalls).toEqual(["revoke:route:target"]);
+	});
+
+	async function failedInstall(
+		nowMs: () => number,
+		provider: Partial<ProviderOptions> = {},
+	) {
+		const fx = await fixture({
+			serving: "wrong-health",
+			database: true,
+			nowMs,
+			plans: nothingBefore,
+			provider,
+		});
+		const host = await supervised(fx);
+		await host.install();
+		const [database = "", app = ""] = [...fx.resources].filter((name) =>
+			name.startsWith("hobo-"),
+		);
+		return { fx, host, database, app };
+	}
+	const approved = {
+		destructiveResourceApprovals: new Map([["deploy", new Set(["database"])]]),
+	};
+
+	it("never deletes the database after an uncertain application delete", async () => {
+		let clock = 1000;
+		const { fx, host, database, app } = await failedInstall(
+			() => clock,
+			approved,
+		);
+		fx.failingDeletes.add(app);
+		let down = await host.down();
+		const sent = fx.deletions();
+		expect(new Set(sent)).toEqual(new Set([app]));
+		for (let rerun = 0; rerun < 4; rerun++) {
+			clock += 20;
+			down = await host.down();
+			expect(down).toMatchObject({
+				status: "needs-human",
+				unverifiedResources: ["app", "database"],
+			});
+		}
+		expect(down.progress).toContainEqual({
+			type: "resource.TeardownBlocked",
+			detail: expect.stringMatching(/^BLOCKED: .*; fix the cause and rerun/u),
+		});
+		expect(fx.deletions()).toEqual(sent);
+		fx.removeAtProvider(app);
+		fx.removeAtProvider(database);
+		const confirmed = await host.down();
+		expect(confirmed).not.toHaveProperty("unverifiedResources");
+		expect(confirmed.progress.at(-1)?.type).toBe("resource.BudgetHeld");
+	});
+
+	it("sends nothing until every check of the teardown passes", async () => {
+		let clock = 1000;
+		const refused = await failedInstall(() => clock);
+		await expect(refused.host.down()).rejects.toMatchObject({
+			code: "HOBO_HOSTING_EVIDENCE_INVALID",
+			message: expect.stringContaining("retention policy approval"),
+		});
+		expect(refused.fx.routingCalls).toEqual([]);
+		expect(refused.fx.deletions()).toEqual([]);
+
+		const { fx, host, database, app } = await failedInstall(
+			() => clock,
+			approved,
+		);
+		fx.route.broken = true;
+		await expect(host.down()).rejects.toThrow("route status timed out");
+		expect(fx.deletions()).toEqual([]);
+		fx.route.broken = false;
+		clock += 10 * host.move.operationTimeoutMs;
+		await host.down();
+		expect(fx.deletions()).toEqual([app, database]);
+	});
+
+	it.each(["unknown", "partial"] as const)(
+		"lists a route with %s status as unverified",
+		async (reported) => {
+			const { fx, host } = await failedInstall(() => 1000, approved);
+			fx.route.reported = reported;
+			const down = await host.down();
+			expect(fx.deletions()).toHaveLength(2);
+			expect(down).toMatchObject({
+				status: "needs-human",
+				unverifiedResources: ["route:target"],
+			});
+			expect(JSON.stringify(down)).not.toContain("is deleted");
+		},
+	);
+
+	it("never revokes a route that belongs to another tenant", async () => {
+		const fx = await fixture({
+			serving: "wrong-health",
+			plans: nothingBefore,
+		});
+		const configured = fx.defaults.routing.get("deploy");
+		if (!configured) throw new Error("fixture route missing");
+		const { target } = configured;
+		const host = await supervised({
+			...fx,
+			provider: createResolverHostingTransitionProvider({
+				...fx.defaults,
+				routing: new Map([
+					[
+						"deploy",
+						{
+							...configured,
+							target: {
+								...target,
+								intent: { ...target.intent, tenantId: "neighbour" },
+							},
+						},
+					],
+				]),
+			}),
+		});
+		await host.install();
+		await expect(host.down()).rejects.toMatchObject({
+			code: "HOBO_HOSTING_EVIDENCE_INVALID",
+			message: expect.stringContaining("missing or foreign"),
+		});
+		expect(fx.routingCalls).toEqual([]);
+		expect(fx.deletions()).toEqual([]);
+	});
+
+	it("waits for a failed first install to stop before deleting, then names what it cannot confirm", async () => {
+		let clock = 1000;
+		const fx = await fixture({
+			serving: "match",
+			irrevocable: true,
+			nowMs: () => clock,
+			plans: nothingBefore,
+		});
+		const host = await supervised(fx);
+		await host.install();
+		const [created = ""] = [...fx.resources].filter((name) =>
+			name.startsWith("hobo-"),
+		);
+		fx.resources.delete(created);
+		expect(await host.down()).toMatchObject({
+			status: "needs-human",
+			progress: [
+				{
+					detail: expect.stringContaining(
+						`rerun \`hobo down\` after ${new Date(1000 + host.move.operationTimeoutMs).toISOString()}`,
+					),
+				},
+			],
+		});
+		expect(fx.deletions()).toEqual([]);
+		clock += host.move.operationTimeoutMs;
+		expect(await host.down()).toMatchObject({
+			status: "needs-human",
+			unverifiedResources: ["route:target"],
+			progress: [
+				{},
+				{
+					type: "resource.OutcomeUnverified",
+					resourceId: "route:target",
+					detail: expect.stringContaining("rerun `hobo down` to confirm"),
+				},
+			],
+		});
+		expect(fx.deletions()).toEqual([created]);
 	});
 
 	it("refuses a plan it cannot bind to exact, funded resources before any call", async () => {
