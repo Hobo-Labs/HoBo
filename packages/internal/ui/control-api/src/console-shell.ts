@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { type Markup, markup } from "./markup.js";
 import { palette } from "./palette.js";
+import { stageCss } from "./stages.js";
 
 const style = `
 ${palette}
@@ -48,6 +49,7 @@ summary{cursor:pointer;font-weight:600;padding-block:.5rem}
 [data-slot=widget] p{margin:.3rem 0 0}
 [data-slot=widget-value],[data-slot=widget-headline]{font-size:1.75rem;font-weight:600}
 [data-slot=widget-freshness]{display:none}
+${stageCss}
 @media(max-width:44rem){header>div{margin-left:0}.widgets{grid-template-columns:minmax(0,1fr)}[data-slot=widget]{grid-column:auto!important}}
 `;
 
