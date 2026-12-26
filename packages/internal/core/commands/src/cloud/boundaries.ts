@@ -2,10 +2,7 @@ import {
 	type BindleLoaderOptions,
 	loadBindleDefinition,
 } from "@hobo/app-loader";
-import {
-	type BindleDefinition,
-	externalBoundaryViolations,
-} from "@hobo/bindles";
+import { externalBoundaryViolations } from "@hobo/bindles";
 import type { CommandResult } from "@hobo/cli-shell";
 
 export async function externalBoundaryRefusal(
@@ -17,13 +14,6 @@ export async function externalBoundaryRefusal(
 		projectDir,
 		loaderOptions ?? {},
 	);
-	return definitionBoundaryRefusal(definition, command);
-}
-
-export function definitionBoundaryRefusal(
-	definition: BindleDefinition | null,
-	command: string,
-): CommandResult | undefined {
 	if (definition === null) return undefined;
 	const violations = externalBoundaryViolations(definition);
 	if (violations.length === 0) return undefined;

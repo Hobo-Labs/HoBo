@@ -21,7 +21,10 @@ import { createCiCommand } from "../src/ci-command.js";
 import { RELAY_DELIVERY_FILE } from "../src/ci-relay-delivery.js";
 import { relayVercelExecutable } from "../src/ci-relay-deploy.js";
 import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
-import type { VercelCliRunner } from "../src/ci-relay-provision.js";
+import {
+	provisionRelayAttachments,
+	type VercelCliRunner,
+} from "../src/ci-relay-provision.js";
 import { recordVerifiedPreviewRecords } from "../src/ci-relay-verify.js";
 import { loadRelayYard } from "../src/ci-relay-yard.js";
 import { isJsonObject, type JsonObject, parseJsonObject } from "../src/json.js";
@@ -541,7 +544,7 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 			"1. vercel integration list hobo-ci --integration upstash --json",
 		);
 		expect(ran.stdout).toContain(
-			"4. vercel integration add upstash/upstash-kv --name hobo-ci-cache --environment production --no-env-pull --non-interactive --json",
+			"3. vercel integration add upstash/upstash-kv --name hobo-ci-cache --environment production --no-env-pull --non-interactive --json",
 		);
 		expect(ran.stdout).not.toContain(TOKEN);
 		expect(ran.stdout).not.toContain("--token");
@@ -562,7 +565,7 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 			"Dry run: nothing was sent to Vercel, and no deploy token was read.",
 		);
 		expect(ran.stdout).toContain(
-			"Deploy hobo-ci-relay (kv cache, secret config, queue hobo-ci, queue hobo-ci-intake, queue hobo-ci-lease-steps, schedule hobo-ci-repair, api relay)",
+			"Deploy hobo-ci-relay (kv cache, secret config, queue hobo-ci, queue hobo-ci-intake, queue hobo-ci-lease-steps, queue hobo-ci-plan-usage, schedule hobo-ci-repair, api relay)",
 		);
 		expect(ran.stdout).toContain(
 			`to Vercel project hobo-ci, scope ${TEAM}, target preview`,
@@ -920,19 +923,35 @@ describe("hobo ci deploy --provision and --wait (fakes, no network)", () => {
 		expect(`${ran.stdout}${ran.stderr}`).not.toContain(TOKEN);
 	});
 
-	it("connects a resource the team already has, and leaves a connected one alone", async () => {
+	it("leaves a same-named resource of the team unconnected, and uses one the project has", async () => {
 		const resource = JSON.stringify([{ name: "hobo-ci-cache" }]);
-		const connect = fakeVercelCli({ project: "[]", team: resource });
+		const foreign = fakeVercelCli({ project: "[]", team: resource });
 		const first = await deploy([...RELAY, "--provision"], {
 			vercel: prebuiltVercel(),
 			env,
-			vercelCli: connect.run,
+			vercelCli: foreign.run,
 		});
 		expect(first.data.outputs).toMatchObject({
-			provisioned: "upstash/upstash-kv:hobo-ci-cache=connected",
+			provisioned: "upstash/upstash-kv:hobo-ci-cache=failed",
 		});
-		expect(connect.commands.at(-1)).toBe(
-			"integration resource connect hobo-ci-cache hobo-ci --environment production --yes --json",
+		expect(foreign.commands).toEqual([
+			"integration list hobo-ci --integration upstash --json",
+			"integration list --all --integration upstash --json",
+		]);
+		const [refused] = await provisionRelayAttachments({
+			attachments: [
+				{
+					profile: "kv.redis-compatible/v1",
+					integration: "upstash/upstash-kv",
+					resource: "hobo-ci-cache",
+				},
+			],
+			project: "hobo-ci",
+			target: "production",
+			run: foreign.run,
+		});
+		expect(refused?.reason).toContain(
+			"vercel integration resource connect hobo-ci-cache hobo-ci",
 		);
 
 		const present = fakeVercelCli({ project: resource, team: resource });

@@ -20,19 +20,25 @@ undefined). Only the endpoints can read a session: the bus sees ciphertext.
 
 ## Handshake
 
-1. The dialler publishes `OPEN` (its member id and the grant envelope) and a
-   proof message through the framing.
+1. The dialler publishes `OPEN`: its member id, a proof sealed by the framing,
+   and the grant envelope. The server drops a message that nobody is subscribed
+   to, so the dialler publishes the same `OPEN` again, first after 100 ms and
+   then at growing intervals of at most 1 s, until the dial settles.
 2. The acceptor checks the grant names it (member id and SEAL key) and that
    the dialler's member id is the grant's initiator, then checks the proof.
    Only the holder of the initiator's SEAL key can produce one that
-   authenticates, so the proven peer is `relay:<initiator seal key>`.
+   authenticates, so the proven peer is `relay:<initiator seal key>`. A repeat
+   of an `OPEN` it has already answered is ignored; it remembers the last 4,096
+   relay session ids.
 3. It asks `authorise(peer, grant)`; nothing reaches the handler unless it
    answers true. Then it answers an accept message through the framing (which
    proves its own SEAL key to the dialler), or `RESET`.
 
 A dial answers `session-denied` on a `RESET` or an unauthenticated answer, and
 `unavailable` when no answer comes within 15 s, the signal aborts, or there is
-no bus.
+no bus. If the device starts, gets its bus or reconnects within
+the 15 s, the next `OPEN` reaches it.
+A device that is reachable but not yet accepting refuses with `RESET`.
 
 `start` sends a `RESET` for an unused session to the device itself. The server
 processes the subscription first on that connection. If the bus changes during
@@ -43,8 +49,8 @@ While accepting, the transport checks for a new bus every second.
 
 ## Wire
 
-One type byte and a body: `OPEN` 1 (member-id length, member id, grant),
-`DATA` 2, `CREDIT` 3 (u32 big-endian), `END` 4, `RESET` 5. Flow control is by
+One type byte and a body: `OPEN` 1 (member-id length, member id, proof length,
+proof, grant), `DATA` 2, `CREDIT` 3 (u32 big-endian), `END` 4, `RESET` 5. Flow control is by
 credit: each side may have at most 1 MiB unread at the other and the reader
 returns credit as its consumer takes bytes; a sender past its credit is reset,
 and a writer waiting 30 s for credit abandons the session. `DATA` payloads are

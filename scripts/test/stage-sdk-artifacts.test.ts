@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { bundleVendorImport } from "../release/bundle-distribution.mts";
 import { distributionNames, distributions } from "../release/distributions.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 import {
@@ -26,6 +27,41 @@ import {
 } from "../release/stage-sdk-artifacts.mts";
 
 describe("stage-sdk-artifacts", () => {
+	it("keeps the AWS Yard SDK separate from Alchemy's optional AWS peer in either order", () => {
+		const aws = "@distilled.cloud/aws";
+		const alias = aws + "-1.0.0-rc.24";
+		for (const yardFirst of [true, false]) {
+			const dependencies: Record<string, string> = {};
+			const peers: Record<string, string> = {};
+			const yard = (path: string) =>
+				bundleVendorImport(
+					aws + path,
+					"@hobo/yard-aws",
+					"1.0.0-rc.24",
+					dependencies,
+					peers,
+				);
+			const other = () =>
+				bundleVendorImport(
+					aws,
+					"@hobo/other",
+					"1.0.0-rc.23",
+					dependencies,
+					peers,
+				);
+			if (!yardFirst) expect(other()).toBe(aws);
+			expect(yard("/s3")).toBe(alias + "/s3");
+			expect(yard("/Credentials")).toBe(alias + "/Credentials");
+			if (yardFirst) {
+				expect(dependencies[aws]).toBeUndefined();
+				expect(other()).toBe(aws);
+			}
+			expect(dependencies).toEqual({
+				[alias]: "npm:" + aws + "@1.0.0-rc.24",
+				[aws]: "1.0.0-rc.23",
+			});
+		}
+	});
 	it("uses an installable npm version for local stages and preserves release versions", () => {
 		expect(sdkReleaseVersion({})).toBe("0.0.0-dev");
 		expect(sdkReleaseVersion({ HOBO_RELEASE_VERSION: "pr-123" })).toBe(

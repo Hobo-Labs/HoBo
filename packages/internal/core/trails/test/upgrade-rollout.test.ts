@@ -462,9 +462,14 @@ describe("upgrade rollout", () => {
 		const fleet = new RolloutFleet();
 		const outage = new Error("connection pool is closed");
 		const ports = fleet.ports();
-		const yards = ["a", "b", "c", "d", "e", "f"].map((id) =>
-			yard(`yard-${id}`),
-		);
+		const yards: UpgradeRolloutPlanInput["waves"][number]["yards"] = [
+			yard("yard-a"),
+			yard("yard-b"),
+			yard("yard-c"),
+			yard("yard-d"),
+			yard("yard-e"),
+			yard("yard-f"),
+		];
 		await expect(
 			run(
 				fleet,

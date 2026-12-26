@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fingerprint } from "../../src/recovery/files.js";
 import type { MoveRequest } from "../../src/recovery/rehearsal.js";
-import { encodeSnapshot } from "../../src/recovery/snapshot.js";
+import {
+	encodeSnapshot,
+	type SnapshotObject,
+} from "../../src/recovery/snapshot.js";
 
 export function receiptStore(parent?: string) {
 	const home = mkdtempSync(join(parent ?? tmpdir(), "receipt-"));
@@ -18,7 +21,7 @@ export function receiptStore(parent?: string) {
 			.prepare("INSERT INTO receipt VALUES (?,?)")
 			.run(id, fingerprint(readFileSync(image)));
 	insert(1);
-	const capture = () => [
+	const capture = (): [SnapshotObject, SnapshotObject] => [
 		{ path: "receipt.db", bytes: readFileSync(file) },
 		{ path: "image", bytes: readFileSync(image) },
 	];

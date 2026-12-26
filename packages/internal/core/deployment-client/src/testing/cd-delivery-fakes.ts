@@ -430,7 +430,12 @@ export function createFakeDelivery(input: {
 					) ?? []),
 				],
 			},
-			matches: [],
+			matches: [
+				...planned.decisions,
+				...(before?.matches.filter(({ resource }) =>
+					retainedNames.has(resource),
+				) ?? []),
+			],
 			gatekeeper,
 		});
 	}

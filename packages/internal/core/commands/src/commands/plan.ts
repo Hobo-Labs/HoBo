@@ -1,6 +1,3 @@
-import { loadBindleDefinition } from "@hobo/app-loader";
-import type { BindleDefinition } from "@hobo/bindles";
-import type { CommandResult } from "@hobo/cli-shell";
 import {
 	manifestHostingPolicy,
 	parseDeploymentMode,
@@ -23,14 +20,14 @@ import {
 	billingLines,
 	projectBilling,
 } from "../cloud/billing.js";
-import { definitionBoundaryRefusal } from "../cloud/boundaries.js";
+import { externalBoundaryRefusal } from "../cloud/boundaries.js";
 import {
 	COST_BOOK_FILE,
 	costLines,
 	projectCostsAndQuotes,
 } from "../cloud/costs.js";
-import { labelExecution, withExecution } from "../cloud/execution.js";
-import { deploymentIdFor, resolveProjectManifest } from "../cloud/manifest.js";
+import { withExecution } from "../cloud/execution.js";
+import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
 import {
 	changeSummaryLine,
@@ -41,10 +38,6 @@ import type { CommandModule } from "../shell/registry.js";
 
 export interface PlanCommandDeps {
 	readonly execution?: ParsedExecutionEvidence;
-	readonly executionForPlan?: (
-		componentHost: string,
-		source: BindleDefinition | null,
-	) => ParsedExecutionEvidence;
 	readonly runtime?: YardRuntime;
 	readonly preflightRuntime?: YardPreflightRuntime;
 	readonly session?: YardSession;
@@ -74,14 +67,12 @@ export function createPlanCommand(
 				};
 			}
 			const projectDir = context.projectDir ?? context.cwd;
-			const { manifest: bindle, fromArtifact } =
-				await resolveProjectManifest(projectDir);
+			const bindle = await loadProjectManifest(projectDir);
 			if (!bindle) {
 				return stubResult("plan");
 			}
 
-			const definition = await loadBindleDefinition(projectDir);
-			const boundary = definitionBoundaryRefusal(definition, "plan");
+			const boundary = await externalBoundaryRefusal(projectDir, "plan");
 			if (boundary !== undefined) return boundary;
 
 			const deploymentId = deploymentIdFor(projectDir);
@@ -227,7 +218,7 @@ export function createPlanCommand(
 					};
 				}
 			}
-			const result: CommandResult = {
+			return {
 				ok: true,
 				status: "ok",
 				code: "HOBO_OK",
@@ -246,11 +237,6 @@ export function createPlanCommand(
 					...(billing ? { billing } : undefined),
 				},
 			};
-			const execution = deps.executionForPlan?.(
-				bindle.value.componentHost.kind,
-				fromArtifact ? null : definition,
-			);
-			return execution ? labelExecution("plan", result, execution) : result;
 		},
 	};
 	return withExecution("plan", command, () => deps.execution);

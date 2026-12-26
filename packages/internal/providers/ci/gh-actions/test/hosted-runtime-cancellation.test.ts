@@ -99,6 +99,8 @@ function fixture(options: {
 					run_id: 11,
 					run_attempt: 1,
 					status: options.status ?? "completed",
+					started_at: "2026-11-02T12:00:05Z",
+					completed_at: "2026-11-02T12:01:36Z",
 					labels: ["hobo"],
 					runner_name:
 						options.responseRunner === undefined
@@ -154,6 +156,15 @@ describe("isolated runner cancellation", () => {
 		await h.runtime.tick();
 		expect(h.lease.actualJobId).toBe(1);
 		expect(h.reconcile).toHaveBeenCalledWith(h.lease.id, true);
+	});
+	it("tells the store when GitHub ran the completed job", async () => {
+		const h = fixture({ webhook: true });
+		const observe = vi.spyOn(h.store, "observe");
+		await h.runtime.tick();
+		expect(observe.mock.calls[0]?.[3]).toEqual({
+			startedAt: "2026-11-02T12:00:05Z",
+			completedAt: "2026-11-02T12:01:36Z",
+		});
 	});
 	it.each([
 		{ actualJobId: 1, status: "in_progress" },

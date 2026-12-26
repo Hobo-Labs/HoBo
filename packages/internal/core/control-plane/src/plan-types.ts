@@ -85,6 +85,7 @@ export interface MatchDecided {
 	appliedRows?: readonly string[];
 	realizationParameters?: Readonly<JsonObject>;
 	nonPortableRows?: readonly string[];
+	catalogOrganization?: string;
 }
 
 // domain-view:

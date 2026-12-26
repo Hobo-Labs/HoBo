@@ -109,6 +109,7 @@ export {
 	type WorkloadOidc,
 } from "./infisical-access.js";
 export {
+	HOBO_SIGN_IN,
 	INFISICAL_OAUTH_DOCS,
 	INFISICAL_OAUTH_REDIRECT_URI,
 	INFISICAL_OAUTH_SCOPE,
