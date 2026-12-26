@@ -1,12 +1,24 @@
 import { createHash } from "node:crypto";
-import type { HttpTransport } from "@hobo/core";
+import {
+	claimOwnership,
+	type HttpTransport,
+	type OwnedResource,
+	parseResolveRequest,
+	ResolverError,
+} from "@hobo/core";
 import {
 	type JsonObject,
 	type JsonValue,
 	parseJsonObject,
 } from "@hobo/core/json";
 import { isJsonObject, isJsonString } from "@hobo/core/json-value";
-import { type AwsResolverOptions, clockOf, send } from "./resolvers.js";
+import {
+	AWS_LAMBDA_PRODUCT_ID,
+	AWS_OWNER_TAG,
+	type AwsResolverOptions,
+	clockOf,
+	send,
+} from "./resolvers.js";
 import { guardedAwsTransport, parseAwsRegion } from "./transport.js";
 
 export type LambdaReleaseTarget = Readonly<{
@@ -206,11 +218,49 @@ function checkArtifact(t: LambdaReleaseTarget, a: LambdaReleaseArtifact) {
 	);
 }
 
-type Request = (
-	method: "GET" | "PUT" | "POST",
-	suffix: string,
-	body?: JsonObject,
-) => Promise<JsonObject>;
+interface Change {
+	readonly method: "PUT" | "POST";
+	readonly body: JsonObject;
+	readonly authority: OwnedResource;
+}
+
+type Request = (suffix: string, change?: Change) => Promise<JsonObject>;
+
+function ownedFunction(
+	t: LambdaReleaseTarget,
+	arn: string,
+	body: JsonObject,
+): OwnedResource {
+	const tag = isJsonObject(body.Tags) ? body.Tags[AWS_OWNER_TAG] : undefined;
+	try {
+		return claimOwnership(
+			parseResolveRequest({
+				ref: {
+					slot: "service",
+					productId: AWS_LAMBDA_PRODUCT_ID,
+					logicalId: t.name,
+				},
+				desired: {},
+				credentialRef: t.credentialRef,
+				owner: t.ownershipRef,
+			}),
+			{
+				label: "Lambda function",
+				name: t.name,
+				physicalId: arn,
+				evidence: {
+					kind: "mark",
+					field: `${AWS_OWNER_TAG} tag`,
+					value: isJsonString(tag) ? tag : undefined,
+				},
+			},
+		);
+	} catch (error) {
+		if (error instanceof ResolverError)
+			throw new Stop({ state: "blocked", reason: "WRONG_TARGET" });
+		throw error;
+	}
+}
 function verifiedConfiguration(
 	t: LambdaReleaseTarget,
 	arn: string,
@@ -226,10 +276,7 @@ function verifiedConfiguration(
 		"WRONG_TARGET",
 	);
 	if (!version) {
-		requireValue(
-			isJsonObject(body.Tags) && body.Tags["hobo:owner"] === t.ownershipRef,
-			"WRONG_TARGET",
-		);
+		ownedFunction(t, arn, body);
 		requireValue(
 			isJsonObject(body.Concurrency) &&
 				body.Concurrency.ReservedConcurrentExecutions === t.reservedConcurrency,
@@ -318,7 +365,7 @@ function aliasSnapshot(
 async function findPublished(request: Request, operationId: string) {
 	let suffix = "/versions?MaxItems=50";
 	for (let page = 0; page < 4; page++) {
-		const result = await request("GET", suffix);
+		const result = await request(suffix);
 		requireValue(Array.isArray(result.Versions));
 		for (const item of result.Versions) {
 			requireValue(isJsonObject(item));
@@ -345,14 +392,16 @@ async function client(t: LambdaReleaseTarget, o: Options): Promise<Request> {
 		transport: guardedAwsTransport(o.transport, t.region),
 		credentials: await o.resolveCredential(t.credentialRef),
 	};
-	return async (method, suffix, body) => {
+	return async (suffix, change) => {
 		const response = await send(context, {
-			method,
+			...(change === undefined
+				? { method: "GET" }
+				: { method: change.method, authority: change.authority }),
 			service: "lambda",
 			path: `/2015-03-31/functions/${t.name}${suffix}`,
-			...(body
+			...(change
 				? {
-						body: JSON.stringify(body),
+						body: JSON.stringify(change.body),
 						headers: { "content-type": "application/json" },
 					}
 				: undefined),
@@ -394,6 +443,7 @@ async function resolveVersion(
 	step: Publish,
 	c: JsonObject,
 	body: JsonObject,
+	authority: OwnedResource,
 ) {
 	requireValue(
 		digest.test(step.operationId) && isRevision(step.revision),
@@ -408,10 +458,14 @@ async function resolveVersion(
 		isJsonString(c.CodeSha256) && /^[A-Za-z0-9+/]{43}=$/u.test(c.CodeSha256),
 	);
 	try {
-		const result = await request("POST", "/versions", {
-			RevisionId: step.revision,
-			CodeSha256: c.CodeSha256,
-			Description: `hobo:${step.operationId}`,
+		const result = await request("/versions", {
+			method: "POST",
+			authority,
+			body: {
+				RevisionId: step.revision,
+				CodeSha256: c.CodeSha256,
+				Description: `hobo:${step.operationId}`,
+			},
 		});
 		if (isVersion(result.Version)) return result.Version;
 	} catch (error) {
@@ -460,8 +514,9 @@ export async function executeLambdaRelease(
 				? uploadCode(step)
 				: undefined;
 		const request = await client(t, options);
-		const latest = await request("GET", "");
+		const latest = await request("");
 		const current = verifiedConfiguration(t, arn, latest);
+		const authority = ownedFunction(t, arn, latest);
 		if (step.action === "upload" || step.action === "stage") {
 			if (matches(latest, current, step.artifact)) {
 				requireValue(isRevision(current.RevisionId));
@@ -471,12 +526,12 @@ export async function executeLambdaRelease(
 				isRevision(step.revision) && step.revision === current.RevisionId,
 				"CONFLICT",
 			);
-			await request("PUT", "/code", {
-				...code,
-				RevisionId: step.revision,
-				Publish: false,
+			await request("/code", {
+				method: "PUT",
+				authority,
+				body: { ...code, RevisionId: step.revision, Publish: false },
 			});
-			const result = await request("GET", "");
+			const result = await request("");
 			const c = verifiedConfiguration(t, arn, result);
 			requireValue(matches(result, c, step.artifact), "INTEGRITY_MISMATCH");
 			requireValue(isRevision(c.RevisionId));
@@ -484,13 +539,13 @@ export async function executeLambdaRelease(
 		}
 		const aliasPath = `/aliases/${t.alias}`;
 		const readAlias = async () =>
-			aliasSnapshot(await request("GET", aliasPath), arn, t.alias);
+			aliasSnapshot(await request(aliasPath), arn, t.alias);
 		const readVersion = async (
 			version: string,
 			artifact?: LambdaReleaseArtifact,
 		) => {
 			requireValue(isVersion(version), "WRONG_TARGET");
-			const body = await request("GET", `?Qualifier=${version}`);
+			const body = await request(`?Qualifier=${version}`);
 			const c = verifiedConfiguration(t, arn, body, version);
 			if (artifact)
 				requireValue(matches(body, c, artifact), "INTEGRITY_MISMATCH");
@@ -500,7 +555,7 @@ export async function executeLambdaRelease(
 			step.action === "publish" ||
 			step.action === "deploy" ||
 			step.action === "reconcile"
-				? await resolveVersion(request, step, current, latest)
+				? await resolveVersion(request, step, current, latest, authority)
 				: "version" in step
 					? step.version
 					: "";
@@ -566,13 +621,17 @@ export async function executeLambdaRelease(
 			a.split?.version === route.split?.version &&
 			a.split?.percent === route.split?.percent;
 		if (same(alias)) return { state: "succeeded", version, alias };
-		await request("PUT", aliasPath, {
-			RevisionId: step.aliasRevision,
-			FunctionVersion: route.version,
-			RoutingConfig: {
-				AdditionalVersionWeights: route.split
-					? { [route.split.version]: route.split.percent / 100 }
-					: {},
+		await request(aliasPath, {
+			method: "PUT",
+			authority,
+			body: {
+				RevisionId: step.aliasRevision,
+				FunctionVersion: route.version,
+				RoutingConfig: {
+					AdditionalVersionWeights: route.split
+						? { [route.split.version]: route.split.percent / 100 }
+						: {},
+				},
 			},
 		});
 		const observed = await readAlias();

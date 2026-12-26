@@ -4,8 +4,12 @@ import {
 	signAwsRequest,
 } from "@hobo/aws-sigv4";
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
 	type HttpTransport,
+	type MutationAuthority,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
@@ -14,7 +18,6 @@ import {
 	ResolverError,
 	type ResourceResolver,
 	type SlotBinding,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import {
@@ -477,14 +480,17 @@ function xmlTexts(xml: string, tag: string): readonly string[] {
 // The call boundary
 // ---------------------------------------------------------------------------
 
-interface AwsCall {
+const MAX_LIST_PAGES = 25;
+
+interface AwsRequest {
 	readonly service: AwsResolverService;
-	readonly method: TransportMethod;
 	/** Already-encoded path, optionally with a query string. */
 	readonly path: string;
 	readonly headers?: Readonly<Record<string, string>>;
 	readonly body?: string;
 }
+
+type AwsCall = AwsRequest & AuthorizedCall;
 
 /** Everything a resolver body needs, with the credential already resolved. */
 interface AwsResolverContext {
@@ -543,7 +549,69 @@ export async function send(
 		...(call.body === undefined ? undefined : { body: call.body }),
 		timeoutMs: AWS_MAX_TIMEOUT_MS,
 		maxResponseBytes: AWS_MAX_RESPONSE_BYTES,
+		...(call.authority === undefined
+			? undefined
+			: { authority: call.authority }),
 	});
+}
+
+export const AWS_OWNER_TAG = "hobo:owner";
+
+interface FoundAwsResource {
+	readonly label: string;
+	readonly name: string;
+	readonly physicalId: string;
+	readonly ownerTag: string | undefined;
+}
+
+function ownerTagList(context: AwsResolverContext): JsonObject {
+	const value = context.request.owner;
+	return value === undefined
+		? {}
+		: { Tags: [{ Key: AWS_OWNER_TAG, Value: value }] };
+}
+
+function claim(
+	context: AwsResolverContext,
+	{ ownerTag: value, ...found }: FoundAwsResource,
+): OwnedResource {
+	return claimOwnership(context.request, {
+		...found,
+		evidence: { kind: "mark", field: `${AWS_OWNER_TAG} tag`, value },
+	});
+}
+
+async function refuseForeign(
+	context: AwsResolverContext,
+	find: () => Promise<FoundAwsResource>,
+): Promise<void> {
+	if (context.request.owner !== undefined) claim(context, await find());
+}
+
+function jsonOwnerTag(
+	record: JsonObject,
+	key: string,
+	label: string,
+): string | undefined {
+	const tags = Object.hasOwn(record, key) ? record[key] : undefined;
+	if (tags === undefined || tags === null) return undefined;
+	if (!isJsonArray(tags)) {
+		throw unparseable(
+			label,
+			`AWS answered "${key}" with ${jsonTypeName(tags)}, not an array, so who owns the resource cannot be read`,
+		);
+	}
+	const owner = tags.find(
+		(tag) => isJsonObject(tag) && tag.Key === AWS_OWNER_TAG,
+	);
+	return isJsonObject(owner) ? answerString(owner, "Value", label) : undefined;
+}
+
+function xmlOwnerTag(body: string, element: string): string | undefined {
+	const owner = xmlBlocks(body, element).find(
+		(tag) => xmlText(tag, "Key") === AWS_OWNER_TAG,
+	);
+	return owner === undefined ? undefined : xmlText(owner, "Value");
 }
 
 function isSuccess(response: TransportResponse): boolean {
@@ -729,6 +797,41 @@ function s3Path(context: AwsResolverContext, subresource = ""): string {
 	return `/${encodeComponent(s3Bucket(context))}${subresource}`;
 }
 
+async function findS3(context: AwsResolverContext): Promise<FoundAwsResource> {
+	const label = `s3 get bucket tagging ${context.name}`;
+	const response = await send(context, {
+		service: "s3",
+		method: "GET",
+		path: s3Path(context, "?tagging"),
+	});
+	const untagged =
+		response.status === 404 && xmlErrorCode(response.body) === "NoSuchTagSet";
+	return {
+		label: "S3 bucket",
+		name: context.name,
+		physicalId: s3Bucket(context),
+		ownerTag: untagged
+			? undefined
+			: xmlOwnerTag(xmlResult(context, response, label), "Tag"),
+	};
+}
+
+function s3CreateBody(context: AwsResolverContext): string | undefined {
+	const owner = context.request.owner;
+	const location =
+		context.region === "us-east-1"
+			? ""
+			: `<LocationConstraint>${context.region}</LocationConstraint>`;
+	const tags =
+		owner === undefined
+			? ""
+			: `<Tags><Tag><Key>${AWS_OWNER_TAG}</Key><Value>${owner}</Value></Tag></Tags>`;
+	const configuration = `${location}${tags}`;
+	return configuration === ""
+		? undefined
+		: `<CreateBucketConfiguration xmlns="${S3_XMLNS}">${configuration}</CreateBucketConfiguration>`;
+}
+
 interface S3Observed {
 	readonly location: string;
 	readonly versioning: string | undefined;
@@ -832,6 +935,7 @@ const S3_SPEC: Omit<AwsResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await readS3(context);
 		if (observed === undefined) return undefined;
+		await refuseForeign(context, () => findS3(context));
 		return outcome(
 			settledAction(context),
 			s3Bucket(context),
@@ -843,29 +947,30 @@ const S3_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		const bucket = s3Bucket(context);
 		let observed = await readS3(context);
 		let action: ResolverAction = settledAction(context);
+		let authority: "create" | OwnedResource = "create";
 
 		if (observed === undefined) {
-			// us-east-1 is the only region CreateBucket refuses a
-			// LocationConstraint for; everywhere else it is required.
-			const body =
-				context.region === "us-east-1"
-					? undefined
-					: `<CreateBucketConfiguration xmlns="${S3_XMLNS}"><LocationConstraint>${context.region}</LocationConstraint></CreateBucketConfiguration>`;
+			const body = s3CreateBody(context);
 			const created = await send(context, {
 				service: "s3",
 				method: "PUT",
 				path: s3Path(context),
+				authority: "create",
 				...(body === undefined
 					? undefined
 					: { headers: { "content-type": "text/xml" }, body }),
 			});
 			xmlResult(context, created, `s3 create bucket ${context.name}`);
+			if (context.request.owner !== undefined)
+				authority = claim(context, await findS3(context));
 			action = "create";
 			observed = {
 				location: context.region,
 				versioning: undefined,
 				publicAccessBlocked: false,
 			};
+		} else {
+			authority = claim(context, await findS3(context));
 		}
 
 		const wantVersioning = optionalBoolean(context.desired, "versioning");
@@ -877,6 +982,7 @@ const S3_SPEC: Omit<AwsResolverSpec, "productId"> = {
 					service: "s3",
 					method: "PUT",
 					path: s3Path(context, "?versioning"),
+					authority,
 					headers: { "content-type": "text/xml" },
 					body: `<VersioningConfiguration xmlns="${S3_XMLNS}"><Status>${wanted}</Status></VersioningConfiguration>`,
 				});
@@ -896,6 +1002,7 @@ const S3_SPEC: Omit<AwsResolverSpec, "productId"> = {
 				service: "s3",
 				method: "PUT",
 				path: s3Path(context, "?publicAccessBlock"),
+				authority,
 				headers: { "content-type": "text/xml" },
 				body: `<PublicAccessBlockConfiguration xmlns="${S3_XMLNS}"><BlockPublicAcls>true</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>true</RestrictPublicBuckets></PublicAccessBlockConfiguration>`,
 			});
@@ -916,10 +1023,13 @@ const S3_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		);
 	},
 	async remove(context) {
+		if ((await readS3(context)) === undefined) return;
+		const authority = claim(context, await findS3(context));
 		const response = await send(context, {
 			service: "s3",
 			method: "DELETE",
 			path: s3Path(context),
+			authority,
 		});
 		if (response.status === 404) return;
 		xmlResult(context, response, `s3 delete bucket ${context.name}`);
@@ -936,6 +1046,7 @@ const DYNAMODB_KEY_TYPES = Object.freeze(["S", "N", "B"] as const);
 
 async function dynamoCall(
 	context: AwsResolverContext,
+	authority: MutationAuthority,
 	operation: string,
 	payload: JsonObject,
 ): Promise<TransportResponse> {
@@ -943,6 +1054,7 @@ async function dynamoCall(
 		service: "dynamodb",
 		method: "POST",
 		path: "/",
+		authority,
 		headers: {
 			"content-type": DYNAMODB_CONTENT_TYPE,
 			"x-amz-target": `${DYNAMODB_TARGET_PREFIX}.${operation}`,
@@ -1024,7 +1136,7 @@ async function readDynamoTable(
 	context: AwsResolverContext,
 ): Promise<JsonObject | undefined> {
 	const label = `dynamodb describe table ${context.name}`;
-	const response = await dynamoCall(context, "DescribeTable", {
+	const response = await dynamoCall(context, "observe", "DescribeTable", {
 		TableName: context.name,
 	});
 	if (
@@ -1042,6 +1154,34 @@ async function readDynamoTable(
 		);
 	}
 	return table;
+}
+
+async function findDynamoTable(
+	context: AwsResolverContext,
+	table: JsonObject,
+): Promise<FoundAwsResource> {
+	const label = `dynamodb list tags of ${context.name}`;
+	const physicalId = dynamoTableArn(table, label);
+	const found = { label: "DynamoDB table", name: context.name, physicalId };
+	let nextToken: string | undefined;
+	for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+		const body = jsonResult(
+			context,
+			await dynamoCall(context, "observe", "ListTagsOfResource", {
+				ResourceArn: physicalId,
+				...(nextToken === undefined ? undefined : { NextToken: nextToken }),
+			}),
+			label,
+		);
+		const owner = jsonOwnerTag(body, "Tags", label);
+		nextToken = answerString(body, "NextToken", label);
+		if (owner !== undefined || nextToken === undefined)
+			return { ...found, ownerTag: owner };
+	}
+	throw new ResolverError(
+		"RESOLVER_PROVIDER_REJECTED",
+		`${label}: the tag listing did not end within ${MAX_LIST_PAGES} pages, so who owns the table cannot be read`,
+	);
 }
 
 function dynamoTableArn(table: JsonObject, label: string): string {
@@ -1118,6 +1258,7 @@ const DYNAMODB_SPEC: Omit<AwsResolverSpec, "productId"> = {
 	async read(context) {
 		const table = await readDynamoTable(context);
 		if (table === undefined) return undefined;
+		await refuseForeign(context, () => findDynamoTable(context, table));
 		return outcome(
 			settledAction(context),
 			dynamoTableArn(table, `dynamodb describe table ${context.name}`),
@@ -1149,8 +1290,9 @@ const DYNAMODB_SPEC: Omit<AwsResolverSpec, "productId"> = {
 			const writeCapacity = billing.writeCapacity;
 			const created = jsonResult(
 				context,
-				await dynamoCall(context, "CreateTable", {
+				await dynamoCall(context, "create", "CreateTable", {
 					TableName: context.name,
+					...ownerTagList(context),
 					AttributeDefinitions: [
 						{
 							AttributeName: partitionKey,
@@ -1200,6 +1342,7 @@ const DYNAMODB_SPEC: Omit<AwsResolverSpec, "productId"> = {
 			);
 		}
 
+		const owned = claim(context, await findDynamoTable(context, existing));
 		diagnostics.push(...dynamoKeyDiagnostics(context, existing));
 		const observedMode = dynamoObservedMode(
 			existing,
@@ -1211,7 +1354,7 @@ const DYNAMODB_SPEC: Omit<AwsResolverSpec, "productId"> = {
 			const writeCapacity = billing.writeCapacity;
 			const updated = jsonResult(
 				context,
-				await dynamoCall(context, "UpdateTable", {
+				await dynamoCall(context, owned, "UpdateTable", {
 					TableName: context.name,
 					BillingMode: billing.mode,
 					...(billing.mode === "PROVISIONED" &&
@@ -1245,7 +1388,10 @@ const DYNAMODB_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		);
 	},
 	async remove(context) {
-		const response = await dynamoCall(context, "DeleteTable", {
+		const existing = await readDynamoTable(context);
+		if (existing === undefined) return;
+		const owned = claim(context, await findDynamoTable(context, existing));
+		const response = await dynamoCall(context, owned, "DeleteTable", {
 			TableName: context.name,
 		});
 		if (
@@ -1288,12 +1434,14 @@ function sqsAttributeParameters(
 
 async function sqsCall(
 	context: AwsResolverContext,
+	authority: MutationAuthority,
 	parameters: readonly (readonly [string, string])[],
 ): Promise<TransportResponse> {
 	return send(context, {
 		service: "sqs",
 		method: "POST",
 		path: "/",
+		authority,
 		headers: { "content-type": QUERY_CONTENT_TYPE },
 		body: formBody([...parameters, ["Version", SQS_API_VERSION]]),
 	});
@@ -1317,7 +1465,7 @@ async function readSqsQueueUrl(
 	name: string,
 ): Promise<string | undefined> {
 	const label = `sqs get queue url ${name}`;
-	const response = await sqsCall(context, [
+	const response = await sqsCall(context, "observe", [
 		["Action", "GetQueueUrl"],
 		["QueueName", name],
 	]);
@@ -1338,6 +1486,27 @@ async function readSqsQueueUrl(
 	return url;
 }
 
+async function findSqsQueue(
+	context: AwsResolverContext,
+	name: string,
+	queueUrl: string,
+): Promise<FoundAwsResource> {
+	const body = xmlResult(
+		context,
+		await sqsCall(context, "observe", [
+			["Action", "ListQueueTags"],
+			["QueueUrl", queueUrl],
+		]),
+		`sqs list queue tags ${name}`,
+	);
+	return {
+		label: "SQS queue",
+		name,
+		physicalId: queueUrl,
+		ownerTag: xmlOwnerTag(body, "Tag"),
+	};
+}
+
 async function readSqsAttributes(
 	context: AwsResolverContext,
 	queueUrl: string,
@@ -1345,7 +1514,7 @@ async function readSqsAttributes(
 	const label = `sqs get queue attributes ${context.name}`;
 	const body = xmlResult(
 		context,
-		await sqsCall(context, [
+		await sqsCall(context, "observe", [
 			["Action", "GetQueueAttributes"],
 			["QueueUrl", queueUrl],
 			["AttributeName.1", "All"],
@@ -1400,6 +1569,7 @@ function sqsSpec(productId: string): Omit<AwsResolverSpec, "productId"> {
 			const name = sqsQueueName(context, fifo);
 			const queueUrl = await readSqsQueueUrl(context, name);
 			if (queueUrl === undefined) return undefined;
+			await refuseForeign(context, () => findSqsQueue(context, name, queueUrl));
 			const attributes = await readSqsAttributes(context, queueUrl);
 			return outcome(
 				settledAction(context),
@@ -1420,6 +1590,7 @@ function sqsSpec(productId: string): Omit<AwsResolverSpec, "productId"> {
 
 			if (queueUrl === undefined) {
 				const label = `sqs create queue ${name}`;
+				const owner = context.request.owner;
 				const attributeParameters = sqsAttributeParameters([
 					...(fifo ? ([["FifoQueue", "true"]] as const) : []),
 					...(visibility === undefined
@@ -1428,10 +1599,16 @@ function sqsSpec(productId: string): Omit<AwsResolverSpec, "productId"> {
 				]);
 				const body = xmlResult(
 					context,
-					await sqsCall(context, [
+					await sqsCall(context, "create", [
 						["Action", "CreateQueue"],
 						["QueueName", name],
 						...attributeParameters,
+						...(owner === undefined
+							? []
+							: ([
+									["Tag.1.Key", AWS_OWNER_TAG],
+									["Tag.1.Value", owner],
+								] as const)),
 					]),
 					label,
 				);
@@ -1444,12 +1621,19 @@ function sqsSpec(productId: string): Omit<AwsResolverSpec, "productId"> {
 				}
 				queueUrl = created;
 				action = "create";
-			} else if (visibility !== undefined) {
+			} else {
+				const owned = claim(
+					context,
+					await findSqsQueue(context, name, queueUrl),
+				);
 				const attributes = await readSqsAttributes(context, queueUrl);
-				if (attributes.VisibilityTimeout !== String(visibility)) {
+				if (
+					visibility !== undefined &&
+					attributes.VisibilityTimeout !== String(visibility)
+				) {
 					xmlResult(
 						context,
-						await sqsCall(context, [
+						await sqsCall(context, owned, [
 							["Action", "SetQueueAttributes"],
 							["QueueUrl", queueUrl],
 							["Attribute.1.Name", "VisibilityTimeout"],
@@ -1474,7 +1658,8 @@ function sqsSpec(productId: string): Omit<AwsResolverSpec, "productId"> {
 			const name = sqsQueueName(context, fifo);
 			const queueUrl = await readSqsQueueUrl(context, name);
 			if (queueUrl === undefined) return;
-			const response = await sqsCall(context, [
+			const owned = claim(context, await findSqsQueue(context, name, queueUrl));
+			const response = await sqsCall(context, owned, [
 				["Action", "DeleteQueue"],
 				["QueueUrl", queueUrl],
 			]);
@@ -1495,9 +1680,6 @@ function sqsSpec(productId: string): Omit<AwsResolverSpec, "productId"> {
 
 export const SNS_API_VERSION = "2010-03-31";
 
-/** A listing that will not terminate is refused rather than half-read. */
-const MAX_LIST_PAGES = 25;
-
 /** SNS spells its attribute map `Attributes.entry.N.key` / `.value`. */
 function snsAttributeParameters(
 	pairs: readonly (readonly [string, string])[],
@@ -1514,12 +1696,14 @@ function snsAttributeParameters(
 
 async function snsCall(
 	context: AwsResolverContext,
+	authority: MutationAuthority,
 	parameters: readonly (readonly [string, string])[],
 ): Promise<TransportResponse> {
 	return send(context, {
 		service: "sns",
 		method: "POST",
 		path: "/",
+		authority,
 		headers: { "content-type": QUERY_CONTENT_TYPE },
 		body: formBody([...parameters, ["Version", SNS_API_VERSION]]),
 	});
@@ -1548,7 +1732,11 @@ async function findSnsTopicArn(
 			["Action", "ListTopics"],
 		];
 		if (nextToken !== undefined) parameters.push(["NextToken", nextToken]);
-		const body = xmlResult(context, await snsCall(context, parameters), label);
+		const body = xmlResult(
+			context,
+			await snsCall(context, "observe", parameters),
+			label,
+		);
 		for (const arn of xmlTexts(body, "TopicArn")) {
 			if (arn.slice(arn.lastIndexOf(":") + 1) === name) return arn;
 		}
@@ -1561,13 +1749,34 @@ async function findSnsTopicArn(
 	);
 }
 
+async function findSnsTopic(
+	context: AwsResolverContext,
+	name: string,
+	topicArn: string,
+): Promise<FoundAwsResource> {
+	const body = xmlResult(
+		context,
+		await snsCall(context, "observe", [
+			["Action", "ListTagsForResource"],
+			["ResourceArn", topicArn],
+		]),
+		`sns list tags for ${name}`,
+	);
+	return {
+		label: "SNS topic",
+		name,
+		physicalId: topicArn,
+		ownerTag: xmlOwnerTag(body, "member"),
+	};
+}
+
 async function readSnsAttributes(
 	context: AwsResolverContext,
 	topicArn: string,
 ): Promise<Readonly<Record<string, string>>> {
 	const body = xmlResult(
 		context,
-		await snsCall(context, [
+		await snsCall(context, "observe", [
 			["Action", "GetTopicAttributes"],
 			["TopicArn", topicArn],
 		]),
@@ -1606,6 +1815,7 @@ const SNS_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		const name = snsTopicName(context, fifo);
 		const topicArn = await findSnsTopicArn(context, name);
 		if (topicArn === undefined) return undefined;
+		await refuseForeign(context, () => findSnsTopic(context, name, topicArn));
 		const attributes = await readSnsAttributes(context, topicArn);
 		return outcome(
 			settledAction(context),
@@ -1626,6 +1836,7 @@ const SNS_SPEC: Omit<AwsResolverSpec, "productId"> = {
 
 		if (topicArn === undefined) {
 			const label = `sns create topic ${name}`;
+			const owner = context.request.owner;
 			const attributeParameters = snsAttributeParameters([
 				...(fifo ? ([["FifoTopic", "true"]] as const) : []),
 				...(dedupe === undefined
@@ -1634,10 +1845,16 @@ const SNS_SPEC: Omit<AwsResolverSpec, "productId"> = {
 			]);
 			const body = xmlResult(
 				context,
-				await snsCall(context, [
+				await snsCall(context, "create", [
 					["Action", "CreateTopic"],
 					["Name", name],
 					...attributeParameters,
+					...(owner === undefined
+						? []
+						: ([
+								["Tags.member.1.Key", AWS_OWNER_TAG],
+								["Tags.member.1.Value", owner],
+							] as const)),
 				]),
 				label,
 			);
@@ -1650,12 +1867,16 @@ const SNS_SPEC: Omit<AwsResolverSpec, "productId"> = {
 			}
 			topicArn = created;
 			action = "create";
-		} else if (dedupe !== undefined) {
+		} else {
+			const owned = claim(context, await findSnsTopic(context, name, topicArn));
 			const attributes = await readSnsAttributes(context, topicArn);
-			if (attributes.ContentBasedDeduplication !== String(dedupe)) {
+			if (
+				dedupe !== undefined &&
+				attributes.ContentBasedDeduplication !== String(dedupe)
+			) {
 				xmlResult(
 					context,
-					await snsCall(context, [
+					await snsCall(context, owned, [
 						["Action", "SetTopicAttributes"],
 						["TopicArn", topicArn],
 						["AttributeName", "ContentBasedDeduplication"],
@@ -1680,7 +1901,8 @@ const SNS_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		const name = snsTopicName(context, fifo);
 		const topicArn = await findSnsTopicArn(context, name);
 		if (topicArn === undefined) return;
-		const response = await snsCall(context, [
+		const owned = claim(context, await findSnsTopic(context, name, topicArn));
+		const response = await snsCall(context, owned, [
 			["Action", "DeleteTopic"],
 			["TopicArn", topicArn],
 		]);
@@ -1700,6 +1922,7 @@ const SECRETS_TARGET_PREFIX = "secretsmanager";
 
 async function secretsCall(
 	context: AwsResolverContext,
+	authority: MutationAuthority,
 	operation: string,
 	payload: JsonObject,
 ): Promise<TransportResponse> {
@@ -1707,6 +1930,7 @@ async function secretsCall(
 		service: "secretsmanager",
 		method: "POST",
 		path: "/",
+		authority,
 		headers: {
 			"content-type": JSON_1_1_CONTENT_TYPE,
 			"x-amz-target": `${SECRETS_TARGET_PREFIX}.${operation}`,
@@ -1735,7 +1959,7 @@ interface DescribedSecret {
 async function describeSecret(
 	context: AwsResolverContext,
 ): Promise<SecretDescription | undefined> {
-	const response = await secretsCall(context, "DescribeSecret", {
+	const response = await secretsCall(context, "observe", "DescribeSecret", {
 		SecretId: context.name,
 	});
 	if (
@@ -2044,6 +2268,19 @@ function secretArn(record: JsonObject, label: string): string {
 	return arn;
 }
 
+function claimSecret(
+	context: AwsResolverContext,
+	record: JsonObject,
+): OwnedResource {
+	const label = `secretsmanager describe ${context.name}`;
+	return claim(context, {
+		label: "Secrets Manager secret",
+		name: context.name,
+		physicalId: secretArn(record, label),
+		ownerTag: jsonOwnerTag(record, "Tags", label),
+	});
+}
+
 function secretOutputs(name: string, record: JsonObject): JsonObject {
 	const label = `secretsmanager ${name}`;
 	const description = answerString(record, "Description", label);
@@ -2086,6 +2323,7 @@ const SECRETS_MANAGER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		const secret = await readSecret(context);
 		if (secret === undefined) return undefined;
 		const existing = secret.record;
+		if (context.request.owner !== undefined) claimSecret(context, existing);
 		// A secret scheduled for deletion still exists and still holds its name,
 		// so it is reported, not hidden: as `delete` (the provider is deleting
 		// it), with the date and what apply will do. Reporting it absent would
@@ -2114,6 +2352,7 @@ const SECRETS_MANAGER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		let existing = secret?.record;
 		let restored = false;
 		const deletedDate = secret?.deletedDate;
+		if (existing !== undefined) claimSecret(context, existing);
 
 		if (existing !== undefined && deletedDate !== undefined) {
 			// CreateSecret cannot take the name back while the deletion is pending.
@@ -2130,9 +2369,14 @@ const SECRETS_MANAGER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 			// the DeletedDate time stamp", and keeps the versions written out of band.
 			jsonResult(
 				context,
-				await secretsCall(context, "RestoreSecret", {
-					SecretId: context.name,
-				}),
+				await secretsCall(
+					context,
+					claimSecret(context, existing),
+					"RestoreSecret",
+					{
+						SecretId: context.name,
+					},
+				),
 				`secretsmanager restore ${context.name}`,
 			);
 			// A success is believed only once DescribeSecret agrees. If the secret
@@ -2165,8 +2409,9 @@ const SECRETS_MANAGER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 			// separate, host-side act with the material in hand.
 			const created = jsonResult(
 				context,
-				await secretsCall(context, "CreateSecret", {
+				await secretsCall(context, "create", "CreateSecret", {
 					Name: context.name,
+					...ownerTagList(context),
 					// AWS SDKs inject this idempotency token; raw HTTP callers must
 					// supply one even when no initial secret version is written.
 					// https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_CreateSecret.html
@@ -2215,11 +2460,16 @@ const SECRETS_MANAGER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 			const label = `secretsmanager update ${context.name}`;
 			jsonResult(
 				context,
-				await secretsCall(context, "UpdateSecret", {
-					SecretId: context.name,
-					...(descriptionDrift ? { Description: description } : undefined),
-					...(keyDrift ? { KmsKeyId: kmsKeyRef } : undefined),
-				}),
+				await secretsCall(
+					context,
+					claimSecret(context, existing),
+					"UpdateSecret",
+					{
+						SecretId: context.name,
+						...(descriptionDrift ? { Description: description } : undefined),
+						...(keyDrift ? { KmsKeyId: kmsKeyRef } : undefined),
+					},
+				),
 				label,
 			);
 			const refreshed = (await readSecret(context))?.record ?? existing;
@@ -2240,20 +2490,25 @@ const SECRETS_MANAGER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 	},
 	async remove(context) {
 		const force = context.directivesOn.has("forceDelete");
+		let owned: OwnedResource;
 		if (force) {
 			// A forced delete ends the recovery window whatever DeletedDate says,
 			// so it asks DescribeSecret only whether the secret exists, and an
 			// unreadable DeletedDate does not stop it. Nothing the describe answers
 			// chooses what is deleted: both calls name the secret by SecretId.
-			if ((await describeSecret(context)) === undefined) return;
+			const described = await describeSecret(context);
+			if (described === undefined) return;
+			owned = claimSecret(context, described.record);
 		} else {
 			// Already being deleted: a second unforced DeleteSecret is
 			// InvalidRequestException, and there is nothing more to ask for. An
 			// unreadable DeletedDate is refused here, since this needs to know.
 			const existing = await readSecret(context);
-			if (existing === undefined || existing.deletedDate !== undefined) return;
+			if (existing === undefined) return;
+			owned = claimSecret(context, existing.record);
+			if (existing.deletedDate !== undefined) return;
 		}
-		const response = await secretsCall(context, "DeleteSecret", {
+		const response = await secretsCall(context, owned, "DeleteSecret", {
 			SecretId: context.name,
 			...(force ? { ForceDeleteWithoutRecovery: true } : undefined),
 		});
@@ -2282,6 +2537,7 @@ const SSM_PARAMETER_TYPES = Object.freeze(["String", "StringList"] as const);
 
 async function ssmCall(
 	context: AwsResolverContext,
+	authority: MutationAuthority,
 	operation: string,
 	payload: JsonObject,
 ): Promise<TransportResponse> {
@@ -2289,6 +2545,7 @@ async function ssmCall(
 		service: "ssm",
 		method: "POST",
 		path: "/",
+		authority,
 		headers: {
 			"content-type": JSON_1_1_CONTENT_TYPE,
 			"x-amz-target": `${SSM_TARGET_PREFIX}.${operation}`,
@@ -2341,7 +2598,7 @@ async function readSsmParameter(
 	context: AwsResolverContext,
 ): Promise<JsonObject | undefined> {
 	const label = `ssm get parameter ${context.name}`;
-	const response = await ssmCall(context, "GetParameter", {
+	const response = await ssmCall(context, "observe", "GetParameter", {
 		Name: context.name,
 		WithDecryption: false,
 	});
@@ -2360,6 +2617,26 @@ async function readSsmParameter(
 		);
 	}
 	return parameter;
+}
+
+async function findSsmParameter(
+	context: AwsResolverContext,
+): Promise<FoundAwsResource> {
+	const label = `ssm list tags for ${context.name}`;
+	const body = jsonResult(
+		context,
+		await ssmCall(context, "observe", "ListTagsForResource", {
+			ResourceType: "Parameter",
+			ResourceId: context.name,
+		}),
+		label,
+	);
+	return {
+		label: "SSM parameter",
+		name: context.name,
+		physicalId: context.name,
+		ownerTag: jsonOwnerTag(body, "TagList", label),
+	};
 }
 
 function ssmOutputs(
@@ -2400,6 +2677,7 @@ const SSM_PARAMETER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 	async read(context) {
 		const parameter = await readSsmParameter(context);
 		if (parameter === undefined) return undefined;
+		await refuseForeign(context, () => findSsmParameter(context));
 		return outcome(
 			settledAction(context),
 			context.name,
@@ -2420,6 +2698,7 @@ const SSM_PARAMETER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		const existing = await readSsmParameter(context);
 
 		if (existing !== undefined) {
+			const owned = claim(context, await findSsmParameter(context));
 			const diagnostics = [...ssmDiagnostics(context)];
 			const answered = `ssm get parameter ${context.name}`;
 			const observedType = answerString(existing, "Type", answered);
@@ -2438,7 +2717,7 @@ const SSM_PARAMETER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 			}
 			jsonResult(
 				context,
-				await ssmCall(context, "PutParameter", {
+				await ssmCall(context, owned, "PutParameter", {
 					Name: context.name,
 					Value: value,
 					Type: type,
@@ -2458,11 +2737,12 @@ const SSM_PARAMETER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 
 		jsonResult(
 			context,
-			await ssmCall(context, "PutParameter", {
+			await ssmCall(context, "create", "PutParameter", {
 				Name: context.name,
 				Value: value,
 				Type: type,
 				Overwrite: false,
+				...ownerTagList(context),
 				...(awsTier === undefined ? undefined : { Tier: awsTier }),
 			}),
 			`ssm put parameter ${context.name}`,
@@ -2479,7 +2759,9 @@ const SSM_PARAMETER_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		);
 	},
 	async remove(context) {
-		const response = await ssmCall(context, "DeleteParameter", {
+		if ((await readSsmParameter(context)) === undefined) return;
+		const owned = claim(context, await findSsmParameter(context));
+		const response = await ssmCall(context, owned, "DeleteParameter", {
 			Name: context.name,
 		});
 		if (
@@ -2506,7 +2788,7 @@ function lambdaPath(context: AwsResolverContext, suffix = ""): string {
 }
 
 function lambdaDesired(context: AwsResolverContext) {
-	const owner = optionalString(context.desired, "ownershipRef");
+	const owner = context.request.owner;
 	if (owner !== undefined) {
 		const allowed = new Set([
 			"name",
@@ -2527,14 +2809,6 @@ function lambdaDesired(context: AwsResolverContext) {
 				);
 	}
 	const artifact = optionalString(context.desired, "artifactDigest");
-	if (
-		context.desired.ownershipRef !== undefined &&
-		(!owner || !/^sha256:[a-f0-9]{64}$/u.test(owner))
-	)
-		throw new ResolverError(
-			"RESOLVER_PRODUCT_UNSUPPORTED",
-			"Lambda ownershipRef must be a complete sha256 ownership identity",
-		);
 	if (
 		(context.desired.artifactDigest !== undefined || owner !== undefined) &&
 		(!artifact || !/^sha256:[a-f0-9]{64}$/u.test(artifact))
@@ -2607,6 +2881,21 @@ function lambdaDesired(context: AwsResolverContext) {
 	};
 }
 
+function claimLambda(
+	context: AwsResolverContext,
+	record: JsonObject,
+): OwnedResource {
+	const label = `lambda get ${context.name}`;
+	const tags = answerRecord(record, "Tags", label);
+	return claim(context, {
+		label: "Lambda function",
+		name: context.name,
+		physicalId: lambdaDesired(context).arn,
+		ownerTag:
+			tags === undefined ? undefined : answerString(tags, AWS_OWNER_TAG, label),
+	});
+}
+
 async function readLambda(
 	context: AwsResolverContext,
 ): Promise<JsonObject | undefined> {
@@ -2633,16 +2922,7 @@ async function readLambda(
 			"RESOLVER_OUTPUT_UNPARSEABLE",
 			"Lambda response identity or package type differs from the approved resource scope",
 		);
-	if (
-		desired.owner !== undefined &&
-		answerRecord(record, "Tags", `lambda get ${context.name}`)?.[
-			"hobo:owner"
-		] !== desired.owner
-	)
-		throw new ResolverError(
-			"RESOLVER_PROVIDER_REJECTED",
-			"Lambda has different or missing ownership metadata; implicit adoption is forbidden",
-		);
+	if (desired.owner !== undefined) claimLambda(context, record);
 	return record;
 }
 
@@ -2756,6 +3036,7 @@ const LAMBDA_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		const wanted = lambdaDesired(context);
 		const observed = await readLambda(context);
 		if (observed !== undefined) {
+			const owned = claimLambda(context, observed);
 			if (
 				wanted.artifact !== undefined &&
 				answerRecord(observed, "Tags", `lambda get ${context.name}`)?.[
@@ -2809,7 +3090,7 @@ const LAMBDA_SPEC: Omit<AwsResolverSpec, "productId"> = {
 					"provider initialization is not ready; unchanged configuration is not rewritten",
 				]);
 			if (concurrencyChanged) {
-				await setLambdaConcurrency(context, wanted.concurrency);
+				await setLambdaConcurrency(context, owned, wanted.concurrency);
 				return outcome(
 					"update",
 					wanted.arn,
@@ -2821,6 +3102,7 @@ const LAMBDA_SPEC: Omit<AwsResolverSpec, "productId"> = {
 				service: "lambda",
 				method: "PUT",
 				path: lambdaPath(context, imageChanged ? "/code" : "/configuration"),
+				authority: owned,
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify(
 					imageChanged
@@ -2863,20 +3145,26 @@ const LAMBDA_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		};
 		if (wanted.owner !== undefined)
 			Object.assign(body, {
-				Tags: { "hobo:owner": wanted.owner, "hobo:artifact": wanted.artifact },
+				Tags: {
+					[AWS_OWNER_TAG]: wanted.owner,
+					"hobo:artifact": wanted.artifact,
+				},
 			});
 		const response = await send(context, {
 			service: "lambda",
 			method: "POST",
 			path: "/2015-03-31/functions",
+			authority: "create",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify(body),
 		});
 		if (response.status !== 409)
 			jsonResult(context, response, `lambda create ${context.name}`);
 		if (response.status !== 409 && wanted.concurrency !== undefined)
-			await setLambdaConcurrency(context, wanted.concurrency);
+			await setLambdaConcurrency(context, "create", wanted.concurrency);
 		const created = await readLambda(context);
+		if (response.status === 409 && created !== undefined)
+			claimLambda(context, created);
 		if (response.status === 409 && created === undefined)
 			throw new ResolverError(
 				"RESOLVER_PROVIDER_REJECTED",
@@ -2911,6 +3199,7 @@ const LAMBDA_SPEC: Omit<AwsResolverSpec, "productId"> = {
 			service: "lambda",
 			method: "DELETE",
 			path: lambdaPath(context),
+			authority: claimLambda(context, existing),
 		});
 		if (response.status === 404) return;
 		if (!isSuccess(response))
@@ -2925,6 +3214,7 @@ const LAMBDA_SPEC: Omit<AwsResolverSpec, "productId"> = {
 
 async function setLambdaConcurrency(
 	context: AwsResolverContext,
+	authority: "create" | OwnedResource,
 	quantity: number | undefined,
 ): Promise<void> {
 	if (quantity === undefined)
@@ -2936,6 +3226,7 @@ async function setLambdaConcurrency(
 		service: "lambda",
 		method: "PUT",
 		path: `/2017-10-31/functions/${encodeComponent(context.name)}/concurrency`,
+		authority,
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ ReservedConcurrentExecutions: quantity }),
 	});
@@ -3147,9 +3438,8 @@ export function awsResolvers(
 }
 
 /** The same resolvers, behind core's product-id lookup. */
-export function awsResolverRegistry(options: AwsResolverOptions): {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
-} {
+export function awsResolverRegistry(
+	options: AwsResolverOptions,
+): ReturnType<typeof createResolverRegistry> {
 	return createResolverRegistry(awsResolvers(options));
 }

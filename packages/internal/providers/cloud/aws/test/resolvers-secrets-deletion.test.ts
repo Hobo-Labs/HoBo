@@ -57,6 +57,7 @@ const CREDENTIAL_REF = "secret://camp/aws-deploy";
 const NOW_MS = Date.parse("2026-03-04T05:06:07.000Z");
 const DAY_SECONDS = 24 * 60 * 60;
 const NAME = "hobo-stripe";
+const OWNER = `sha256:${"b".repeat(64)}`;
 const ACCESS_KEY_ID = "AKIAHOBOFAKEKEYID001";
 const SECRET_ACCESS_KEY = "n0tARealSecretAccessKey0000000000000000x";
 const SESSION_TOKEN = `FwoGZXIvYXdzEJr${"HoboFakeSessionToken0".repeat(8)}`;
@@ -118,6 +119,7 @@ function fakeSecretsManager(
 	const describe = (name: string, secret: FakeSecret) => ({
 		ARN: arn(name),
 		Name: name,
+		Tags: [{ Key: "hobo:owner", Value: OWNER }],
 		...(secret.description === undefined
 			? undefined
 			: { Description: secret.description }),
@@ -246,6 +248,7 @@ function harness(
 			},
 			desired,
 			credentialRef: CREDENTIAL_REF,
+			owner: OWNER,
 		});
 	return {
 		aws,

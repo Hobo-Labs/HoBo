@@ -6,10 +6,10 @@ import { request as httpsRequest } from "node:https";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import type { AwsCredentials } from "@hobo/aws-sigv4";
-import type {
-	HttpTransport,
-	ResolveRequest,
-	TransportRequest,
+import {
+	type HttpTransport,
+	parseResolveRequest,
+	type TransportRequest,
 } from "@hobo/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -23,6 +23,8 @@ import {
 	awsResolverRegistry,
 } from "../src/index.js";
 import { seedEmulatorImage } from "./fixtures/emulator-ecr.js";
+
+const OWNER = `sha256:${"b".repeat(64)}`;
 
 interface Startup {
 	readonly endpoint_url: string;
@@ -240,7 +242,7 @@ emulatorSuite("AWS resolvers with AWS Emulator", () => {
 		it(`creates, adopts, reads and deletes ${product.id}`, async () => {
 			const firstCall = emulator.calls.length;
 			const resolver = resolverFor(product.id);
-			const request: ResolveRequest = {
+			const request = parseResolveRequest({
 				ref: {
 					slot: product.slot,
 					productId: product.id,
@@ -248,7 +250,8 @@ emulatorSuite("AWS resolvers with AWS Emulator", () => {
 				},
 				desired: product.desired,
 				credentialRef: "emulator://credentials",
-			};
+				owner: OWNER,
+			});
 			const created = await resolver.reconcile(request, emulator.transport);
 			expect(created.action).toBe("create");
 			const adopted = await resolver.reconcile(request, emulator.transport);
@@ -288,7 +291,7 @@ emulatorSuite("AWS resolvers with AWS Emulator", () => {
 
 	it("creates, updates and removes a non-secret SSM parameter", async () => {
 		const resolver = resolverFor(AWS_SSM_PARAMETER_PRODUCT_ID);
-		const request: ResolveRequest = {
+		const request = parseResolveRequest({
 			ref: {
 				slot: "secretRef",
 				productId: AWS_SSM_PARAMETER_PRODUCT_ID,
@@ -296,7 +299,8 @@ emulatorSuite("AWS resolvers with AWS Emulator", () => {
 			},
 			desired: { value: "https://first.example.test", tier: "standard" },
 			credentialRef: "emulator://credentials",
-		};
+			owner: OWNER,
+		});
 		expect((await resolver.reconcile(request, emulator.transport)).action).toBe(
 			"create",
 		);
@@ -322,7 +326,7 @@ emulatorSuite("AWS resolvers with AWS Emulator", () => {
 
 	it("honors the Secrets Manager recovery window and explicit restore", async () => {
 		const resolver = resolverFor(AWS_SECRETS_MANAGER_PRODUCT_ID);
-		const request: ResolveRequest = {
+		const request = parseResolveRequest({
 			ref: {
 				slot: "secretRef",
 				productId: AWS_SECRETS_MANAGER_PRODUCT_ID,
@@ -330,7 +334,8 @@ emulatorSuite("AWS resolvers with AWS Emulator", () => {
 			},
 			desired: { description: "local emulator fixture" },
 			credentialRef: "emulator://credentials",
-		};
+			owner: OWNER,
+		});
 		expect((await resolver.reconcile(request, emulator.transport)).action).toBe(
 			"create",
 		);
@@ -367,10 +372,54 @@ emulatorSuite("AWS resolvers with AWS Emulator", () => {
 			.toBeUndefined();
 	}, 30_000);
 
+	it.each([
+		[AWS_DYNAMODB_PRODUCT_ID, { billingMode: "on-demand" }],
+		[AWS_S3_PRODUCT_ID, { versioning: true }],
+		[AWS_SECRETS_MANAGER_PRODUCT_ID, { forceDelete: true }],
+		[AWS_SNS_PRODUCT_ID, {}],
+		[AWS_SSM_PARAMETER_PRODUCT_ID, { value: "first" }],
+	])(
+		"leaves another deployment's %s alone",
+		async (productId, desired) => {
+			const resolver = resolverFor(productId);
+			const requestBy = (owner: string) =>
+				parseResolveRequest({
+					ref: {
+						slot: "bucket",
+						productId,
+						logicalId: "hobo-emulator-foreign",
+					},
+					desired,
+					credentialRef: "emulator://credentials",
+					owner,
+				});
+			const theirs = requestBy(`sha256:${"f".repeat(64)}`);
+			const ours = requestBy(OWNER);
+			await resolver.reconcile(theirs, emulator.transport);
+			const firstCall = emulator.calls.length;
+			for (const attempt of [
+				() => resolver.reconcile(ours, emulator.transport),
+				() => resolver.delete(ours, emulator.transport),
+			]) {
+				await expect(attempt()).rejects.toMatchObject({
+					code: "RESOLVER_OWNERSHIP_UNPROVEN",
+				});
+			}
+			expect(
+				emulator.calls
+					.slice(firstCall)
+					.filter(({ method }) => method === "PUT" || method === "DELETE"),
+			).toEqual([]);
+			expect(await resolver.read?.(theirs, emulator.transport)).toBeDefined();
+			await resolver.delete(theirs, emulator.transport);
+		},
+		30_000,
+	);
+
 	it("creates and removes an SNS topic", async () => {
 		const firstCall = emulator.calls.length;
 		const resolver = resolverFor(AWS_SNS_PRODUCT_ID);
-		const request: ResolveRequest = {
+		const request = parseResolveRequest({
 			ref: {
 				slot: "topic",
 				productId: AWS_SNS_PRODUCT_ID,
@@ -378,7 +427,8 @@ emulatorSuite("AWS resolvers with AWS Emulator", () => {
 			},
 			desired: {},
 			credentialRef: "emulator://credentials",
-		};
+			owner: OWNER,
+		});
 		const created = await resolver.reconcile(request, emulator.transport);
 		expect(created.action).toBe("create");
 		const adopted = await resolver.reconcile(request, emulator.transport);
@@ -404,7 +454,7 @@ emulatorSuite("AWS resolvers with AWS Emulator", () => {
 			emulator.credentials,
 		);
 		const imageDigest = image.slice(image.indexOf("@") + 1);
-		const request: ResolveRequest = {
+		const request = parseResolveRequest({
 			ref: {
 				slot: "service",
 				productId: AWS_LAMBDA_PRODUCT_ID,
@@ -417,11 +467,11 @@ emulatorSuite("AWS resolvers with AWS Emulator", () => {
 				timeoutSeconds: 30,
 				reservedConcurrency: 2,
 				architecture: "arm64",
-				ownershipRef: `sha256:${"b".repeat(64)}`,
 				artifactDigest: `sha256:${"c".repeat(64)}`,
 			},
 			credentialRef: "emulator://credentials",
-		};
+			owner: OWNER,
+		});
 		const created = await resolver.reconcile(request, emulator.transport);
 		expect(created.action).toBe("create");
 		expect(created.outputs.artifactDigest).toBe(imageDigest);

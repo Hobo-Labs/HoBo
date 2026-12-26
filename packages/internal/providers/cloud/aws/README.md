@@ -63,8 +63,8 @@ settings; DynamoDB table creation and eventual deletion; SNS topic convergence;
 SSM parameter updates; the Secrets Manager recovery window and explicit
 restore; and Lambda image-function reconciliation. The Lambda fixture seeds a
 synthetic, non-runnable image through the emulator's ECR API; it exercises the
-control plane and does not execute the image. Repeated reconciles check adoption
-without a second create. The
+control plane and does not execute the image. Repeated reconciles converge
+without a second create, and another deployment's resource is left alone. The
 emulator's temporary credentials and certificate are written under
 `~/.aws/emulator/<port>` and removed by the emulator on clean shutdown. The
 normal unit lane skips this test. The `aws-emulator` CI lane runs it with the
@@ -126,12 +126,36 @@ The catalog declares what AWS *can* allocate. The resolvers below cover a
 subset of those products; catalog presence alone does not establish that a
 product is resolvable or that a live deployment works.
 
+## Which resources HoBo may change
+
+Every resolver tags what it creates, in the create call, with `hobo:owner` set
+to the owner that asked. Before it updates or deletes a resource it found by
+name, it reads that tag. A resource with no tag, or with another owner's, is
+refused with `RESOLVER_OWNERSHIP_UNPROVEN`; HoBo neither changes nor deletes it.
+To hand a resource to a deployment, set the tag to the value the refusal names.
+`executeLambdaRelease` applies the same rule before it uploads code, publishes a
+version or moves an alias.
+
+| Product | Tag written by | Tag read by | Extra IAM actions |
+| --- | --- | --- | --- |
+| S3 | `CreateBucket` | `GetBucketTagging` | `s3:TagResource`, `s3:GetBucketTagging` |
+| DynamoDB | `CreateTable` | `ListTagsOfResource` | `dynamodb:TagResource`, `dynamodb:ListTagsOfResource` |
+| SQS | `CreateQueue` | `ListQueueTags` | `sqs:TagQueue`, `sqs:ListQueueTags` |
+| SNS | `CreateTopic` | `ListTagsForResource` | `sns:TagResource`, `sns:ListTagsForResource` |
+| Secrets Manager | `CreateSecret` | `DescribeSecret` | `secretsmanager:TagResource` |
+| SSM | `PutParameter` | `ListTagsForResource` | `ssm:AddTagsToResource`, `ssm:ListTagsForResource` |
+| Lambda | `CreateFunction` | `GetFunction` | `lambda:TagResource` |
+
+`CreateQueue` and `CreateTopic` answer with an existing resource of the same name.
+If one appears between the lookup and the create, that reconcile reports it as
+created without changing it, and every later update or delete refuses it.
+
 ## Deployment resolvers
 
 `aws.lambda/v1` provides the service/worker compute path. Its desired record names
 an ECR image by sha256 digest, an existing `executionRoleArn`, `memoryMb`,
 `timeoutSeconds` and `architecture`; budget execution additionally requires
-`reservedConcurrency`, `ownershipRef` and `artifactDigest`. No IAM role, artifact,
+`reservedConcurrency` and `artifactDigest`. No IAM role, artifact,
 capacity or account is guessed. This is an IAM-invocable function; a public Function
 URL and its access policy are separate resources and are not invented.
 

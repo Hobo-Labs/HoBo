@@ -36,7 +36,6 @@ const desired = {
 	timeoutSeconds: 30,
 	reservedConcurrency: 2,
 	architecture: "arm64",
-	ownershipRef: owner,
 	artifactDigest: artifact,
 };
 function request(changes: JsonObject = {}, physicalId?: string) {
@@ -49,6 +48,7 @@ function request(changes: JsonObject = {}, physicalId?: string) {
 		ref: physicalId === undefined ? ref : { ...ref, physicalId },
 		desired: { ...desired, ...changes },
 		credentialRef: "secret://hosting/aws",
+		owner,
 	});
 }
 function resolver() {
@@ -254,7 +254,7 @@ describe("Lambda container-image hosting resolver", () => {
 			steady({ [READ]: "function app is owned by another deployment" }),
 		);
 		await expect(resolver().delete(request(), fake.transport)).rejects.toThrow(
-			/ownership/,
+			/did not change or delete it/,
 		);
 		expect(fake.calls.filter((call) => call.method !== "GET")).toHaveLength(0);
 		await expect(

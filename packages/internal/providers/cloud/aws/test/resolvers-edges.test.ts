@@ -82,6 +82,7 @@ function request(input: {
 	readonly physicalId?: string;
 	readonly desired?: JsonObject;
 	readonly credentialRef?: string;
+	readonly owner?: string;
 }): ResolveRequest {
 	const ref = {
 		slot: "bucket",
@@ -94,9 +95,11 @@ function request(input: {
 		ref,
 		desired: input.desired ?? {},
 		credentialRef: input.credentialRef ?? CREDENTIAL_REF,
+		...(input.owner === undefined ? undefined : { owner: input.owner }),
 	});
 }
 
+const OWNER = `sha256:${"b".repeat(64)}`;
 const replay = trackS3DynamoDbWorlds();
 
 function pact(): HttpTransport {
@@ -155,7 +158,12 @@ function readBucket(
 
 function reconcileBucket(bucket: string, desired: JsonObject = {}) {
 	return resolverFor(AWS_S3_PRODUCT_ID).reconcile(
-		request({ productId: AWS_S3_PRODUCT_ID, logicalId: bucket, desired }),
+		request({
+			productId: AWS_S3_PRODUCT_ID,
+			logicalId: bucket,
+			desired,
+			owner: OWNER,
+		}),
 		pact(),
 	);
 }
@@ -740,11 +748,13 @@ describe("S3 reconcile", () => {
 				productId: AWS_S3_PRODUCT_ID,
 				logicalId: "versioned-bucket",
 				desired: { versioning: true },
+				owner: OWNER,
 			}),
 			world.transport,
 		);
 		expect(outcome.action).toBe("adopt");
 		expect(world.calls.map((call) => call.method)).toEqual([
+			"GET",
 			"GET",
 			"GET",
 			"GET",
