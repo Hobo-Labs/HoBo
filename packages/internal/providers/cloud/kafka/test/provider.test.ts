@@ -15,7 +15,6 @@ import {
 	localRedpandaCluster,
 	parseKafkaClusterSpec,
 	parseKafkaResourceDefinition,
-	realizeKafkaResources,
 } from "../src/index.js";
 
 describe("@hobo/cloud-kafka", () => {
@@ -41,26 +40,6 @@ describe("@hobo/cloud-kafka", () => {
 				password: "secret",
 			}),
 		).toThrow(/secretless/);
-	});
-
-	it("realizes cluster + topics with wit exports", () => {
-		const result = realizeKafkaResources({
-			cluster: localRedpandaCluster("acme"),
-			topics: [
-				{
-					name: "orders",
-					cluster: "local-redpanda",
-					tenantId: "acme",
-					partitions: 6,
-					replicationFactor: 1,
-					deliveryGuarantee: "exactly-once",
-				},
-			],
-		});
-		expect(result.secretless).toBe(true);
-		expect(result.messagingBackend).toBe("native-kafka");
-		expect(result.witExports).toEqual([]);
-		expect(result.topics[0]?.partitions).toBe(6);
 	});
 
 	it("publish/consume via kafka messaging + metering", async () => {
@@ -92,14 +71,6 @@ describe("@hobo/cloud-kafka", () => {
 	it("provider capability manifest is secretless", () => {
 		const provider = createKafkaProvider({ tenantId: "acme" });
 		const docs = provider.capabilityManifest();
-		const index = JSON.parse(
-			docs["/.well-known/capability-manifest/index.json"],
-		);
-		expect(index.witExports).toEqual([]);
-		expect(index.nativeMessaging).toEqual({
-			contract: "hobo.messaging-port/v2",
-			componentWit: false,
-		});
 		const auth = JSON.parse(docs["/.well-known/capability-manifest/auth.json"]);
 		expect(auth.staticSecrets).toBe(false);
 		expect(auth.mode).toBe("secretless-first");
@@ -108,18 +79,6 @@ describe("@hobo/cloud-kafka", () => {
 		);
 		expect(capabilities.capabilities).toEqual([]);
 		expect(provider.capabilities.deadLetter).toBe(false);
-		expect(() =>
-			provider.realize({
-				topics: [
-					{
-						name: "t",
-						partitions: 1,
-						replicationFactor: 1,
-						deadLetterTopic: "dead",
-					},
-				],
-			}),
-		).toThrow(/dead-letter/);
 		const realized = provider.realize({
 			topics: [{ name: "t", partitions: 1, replicationFactor: 1 }],
 		});

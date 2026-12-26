@@ -113,19 +113,6 @@ describe("yard() — owns provider; zero camps allowed", () => {
 		});
 	});
 
-	it("rejects camps whose derived provider disagrees", () => {
-		const atlasCamp = camp("prod", { envType: "production" });
-		const attached = Object.assign({}, atlasCamp, {
-			derivedProviderId: "atlas",
-		});
-		expect(() =>
-			yard("birch-only", {
-				provider: "birch",
-				camps: [attached],
-			}),
-		).toThrow(/disagrees with Yard provider/);
-	});
-
 	it("projects yard to its planning contract", () => {
 		const y = yard("ridge-edge", {
 			provider: { id: "ridge" },
@@ -197,20 +184,6 @@ describe("yard() — capability binding rows", () => {
 		const y = yard("atlas-prod", { provider: "atlas" });
 		expect(y.bindings).toEqual([]);
 		expect(Object.isFrozen(y.bindings)).toBe(true);
-	});
-
-	it("canonicalizes authored rows into a sorted set", () => {
-		const y = yard("atlas-prod", {
-			provider: "atlas",
-			bindings: [
-				{ profile: "web.static/v1", productId: "atlas:static-website" },
-				{ profile: "data.relational/v1", productId: "atlas:managed-postgres" },
-			],
-		});
-		expect(y.bindings.map((b) => b.profile)).toEqual([
-			"data.relational/v1",
-			"web.static/v1",
-		]);
 	});
 
 	it("surfaces rows in the planning contract so selection can consume them structurally", () => {

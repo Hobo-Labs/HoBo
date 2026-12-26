@@ -29,12 +29,6 @@
  * raises rather than returning quietly, because on that path silence *is* the
  * success report and there is no diagnostics channel to qualify it.
  *
- * Pub/Sub, Secret Manager and Cloud Tasks answer a second create with
- * `409 ALREADY_EXISTS`. That is a usable convergence signal, but only *after* a
- * GET: create-and-swallow-409 would hide a real conflict (someone else's
- * resource under our name) behind a shrug, so the 409 path re-reads and adopts
- * what it finds instead of assuming it is ours.
- *
  * Credentials are locators, never material. A resolver is constructed with an
  * injected `resolveCredential(ref)`; `ResolveRequest.credentialRef` must be a
  * `scheme://…` locator — the grammar core's `parseResolveRequest` enforces — and
@@ -65,7 +59,10 @@
  */
 
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
+	type FoundResource,
 	type HttpTransport,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
@@ -74,8 +71,8 @@ import {
 	type ResolverAction,
 	ResolverError,
 	type ResourceResolver,
+	resourceOwnerMark,
 	type SlotBinding,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import {
@@ -368,12 +365,13 @@ function nestedRecord(record: JsonObject, key: string): JsonObject {
 // The wire
 // ---------------------------------------------------------------------------
 
-interface GcpCall {
-	readonly method: TransportMethod;
+interface GcpRequest {
 	/** Host-relative, with every dynamic segment already encoded. */
 	readonly path: string;
 	readonly json?: unknown;
 }
+
+type GcpCall = GcpRequest & AuthorizedCall;
 
 /**
  * Send one call to one service, through that service's guard. The guard is
@@ -402,6 +400,9 @@ async function send(
 		...(body !== undefined ? { body } : undefined),
 		timeoutMs: GCP_MAX_TIMEOUT_MS,
 		maxResponseBytes: GCP_MAX_RESPONSE_BYTES,
+		...(call.authority !== undefined
+			? { authority: call.authority }
+			: undefined),
 	});
 }
 
@@ -618,7 +619,6 @@ interface GcpResolverContext {
 	/** The deterministic resource name: `desired.name`, else the logical id. */
 	readonly name: string;
 	readonly desired: JsonObject;
-	/** True when the caller already knows the physical id (adopt vs noop). */
 	readonly knownPhysicalId: string | undefined;
 	readonly poll: GcpOperationPollBudget;
 }
@@ -638,12 +638,33 @@ function outcome(
 	});
 }
 
-/**
- * Existing resource, no delta: `noop` when the caller already named it, `adopt`
- * when the resolver found something the request did not know about. The
- * distinction is the audit record — adopting an unmanaged resource is a fact an
- * operator should see, not something folded into "nothing happened".
- */
+export const GCP_OWNER_LABEL = "hobo-owner";
+export const GCP_OWNER_ANNOTATION = "hobo.dev/owner";
+const RUN_ARTIFACT_ANNOTATION = "hobo.dev/artifact";
+
+function ownerLabel(context: GcpResolverContext): JsonObject | undefined {
+	const { owner } = context.request;
+	return owner === undefined
+		? undefined
+		: { [GCP_OWNER_LABEL]: resourceOwnerMark(owner) };
+}
+
+function labelEvidence(labels: JsonObject): FoundResource["evidence"] {
+	return {
+		kind: "mark",
+		field: `${GCP_OWNER_LABEL} label`,
+		value: optionalString(labels, GCP_OWNER_LABEL),
+	};
+}
+
+function refuseForeign(
+	context: GcpResolverContext,
+	found: FoundResource,
+): void {
+	if (context.request.owner !== undefined)
+		claimOwnership(context.request, found);
+}
+
 function settledAction(context: GcpResolverContext): ResolverAction {
 	return context.knownPhysicalId === undefined ? "adopt" : "noop";
 }
@@ -957,22 +978,35 @@ async function readBucket(
 	return expectOk(response, label);
 }
 
+function foundBucket(
+	context: GcpResolverContext,
+	record: JsonObject,
+): FoundResource {
+	return {
+		label: "Cloud Storage bucket",
+		name: context.name,
+		physicalId: context.name,
+		evidence: labelEvidence(nestedRecord(record, "labels")),
+	};
+}
+
 const CLOUD_STORAGE_SPEC: Omit<GcpResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await readBucket(context);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					context.name,
-					bucketOutputs(context, observed),
-					bucketDiagnostics(context, observed),
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, foundBucket(context, observed));
+		return outcome(
+			settledAction(context),
+			context.name,
+			bucketOutputs(context, observed),
+			bucketDiagnostics(context, observed),
+		);
 	},
 	async reconcile(context) {
 		const observed = await readBucket(context);
 		if (observed === undefined) {
 			const label = `cloud storage create bucket ${context.name}`;
+			const labels = ownerLabel(context);
 			const location =
 				optionalString(context.desired, "location") ??
 				optionalString(context.desired, "region");
@@ -995,8 +1029,10 @@ const CLOUD_STORAGE_SPEC: Omit<GcpResolverSpec, "productId"> = {
 				await send("cloudStorage", context, {
 					method: "POST",
 					path: bucketCreatePath(context),
+					authority: "create",
 					json: {
 						name: context.name,
+						...(labels !== undefined ? { labels } : undefined),
 						...(location !== undefined ? { location } : undefined),
 						...(storageClass !== undefined ? { storageClass } : undefined),
 						...(versioning !== undefined
@@ -1016,6 +1052,10 @@ const CLOUD_STORAGE_SPEC: Omit<GcpResolverSpec, "productId"> = {
 				bucketDiagnostics(context, created),
 			);
 		}
+		const authority = claimOwnership(
+			context.request,
+			foundBucket(context, observed),
+		);
 		const patch = bucketPatch(context, observed);
 		if (patch === undefined) {
 			return outcome(
@@ -1030,6 +1070,7 @@ const CLOUD_STORAGE_SPEC: Omit<GcpResolverSpec, "productId"> = {
 			await send("cloudStorage", context, {
 				method: "PATCH",
 				path: bucketPath(context),
+				authority,
 				json: patch,
 			}),
 			label,
@@ -1040,9 +1081,15 @@ const CLOUD_STORAGE_SPEC: Omit<GcpResolverSpec, "productId"> = {
 		]);
 	},
 	async remove(context) {
+		const observed = await readBucket(context);
+		if (observed === undefined) return;
 		const response = await send("cloudStorage", context, {
 			method: "DELETE",
 			path: bucketPath(context),
+			authority: claimOwnership(
+				context.request,
+				foundBucket(context, observed),
+			),
 		});
 		if (isNotFound(response)) return;
 		expectOk(response, `cloud storage delete bucket ${context.name}`);
@@ -1106,35 +1153,48 @@ async function readTopic(
 	return expectOk(response, `pubsub read topic ${context.name}`);
 }
 
+function foundTopic(
+	context: GcpResolverContext,
+	record: JsonObject,
+): FoundResource {
+	return {
+		label: "Pub/Sub topic",
+		name: context.name,
+		physicalId: topicResourceName(context),
+		evidence: labelEvidence(nestedRecord(record, "labels")),
+	};
+}
+
 const PUBSUB_TOPIC_SPEC: Omit<GcpResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await readTopic(context);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					topicResourceName(context),
-					topicOutputs(context, observed),
-					topicDiagnostics(context),
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, foundTopic(context, observed));
+		return outcome(
+			settledAction(context),
+			topicResourceName(context),
+			topicOutputs(context, observed),
+			topicDiagnostics(context),
+		);
 	},
 	async reconcile(context) {
 		const retention = retentionDuration(context);
 		const observed = await readTopic(context);
 		if (observed === undefined) {
 			const label = `pubsub create topic ${context.name}`;
+			const labels = ownerLabel(context);
 			const response = await send("pubsub", context, {
 				method: "PUT",
 				path: topicPath(context),
+				authority: "create",
 				json: {
+					...(labels !== undefined ? { labels } : undefined),
 					...(retention !== undefined
 						? { messageRetentionDuration: retention }
 						: undefined),
 				},
 			});
 			if (isAlreadyExists(response)) {
-				// A create raced another writer. The 409 alone would not say whose
-				// topic won, so the answer comes from a re-read, not a shrug.
 				const raced = await readTopic(context);
 				if (raced === undefined) {
 					throw new ResolverError(
@@ -1142,12 +1202,13 @@ const PUBSUB_TOPIC_SPEC: Omit<GcpResolverSpec, "productId"> = {
 						`${label}: Pub/Sub reported the topic already exists but a re-read found nothing, so the resource cannot be identified and creating another would risk a duplicate`,
 					);
 				}
+				claimOwnership(context.request, foundTopic(context, raced));
 				return outcome(
 					"adopt",
 					topicResourceName(context),
 					topicOutputs(context, raced),
 					[
-						"adopted a topic created concurrently: the create returned 409 ALREADY_EXISTS and the re-read found it",
+						"adopted a topic created concurrently: the create returned 409 ALREADY_EXISTS and the re-read proved this deployment owns it",
 						...topicDiagnostics(context),
 					],
 				);
@@ -1160,6 +1221,10 @@ const PUBSUB_TOPIC_SPEC: Omit<GcpResolverSpec, "productId"> = {
 				topicDiagnostics(context),
 			);
 		}
+		const authority = claimOwnership(
+			context.request,
+			foundTopic(context, observed),
+		);
 		if (
 			retention !== undefined &&
 			retention !== optionalString(observed, "messageRetentionDuration")
@@ -1169,6 +1234,7 @@ const PUBSUB_TOPIC_SPEC: Omit<GcpResolverSpec, "productId"> = {
 				await send("pubsub", context, {
 					method: "PATCH",
 					path: topicPath(context),
+					authority,
 					json: {
 						topic: {
 							name: topicResourceName(context),
@@ -1194,9 +1260,12 @@ const PUBSUB_TOPIC_SPEC: Omit<GcpResolverSpec, "productId"> = {
 		);
 	},
 	async remove(context) {
+		const observed = await readTopic(context);
+		if (observed === undefined) return;
 		const response = await send("pubsub", context, {
 			method: "DELETE",
 			path: topicPath(context),
+			authority: claimOwnership(context.request, foundTopic(context, observed)),
 		});
 		if (isNotFound(response)) return;
 		expectOk(response, `pubsub delete topic ${context.name}`);
@@ -1314,21 +1383,34 @@ async function readVault(
 	return expectOk(response, `secret manager read ${context.name}`);
 }
 
+function foundVault(
+	context: GcpResolverContext,
+	record: JsonObject,
+): FoundResource {
+	return {
+		label: "Secret Manager secret",
+		name: context.name,
+		physicalId: vaultResourceName(context),
+		evidence: labelEvidence(nestedRecord(record, "labels")),
+	};
+}
+
 const SECRET_MANAGER_SPEC: Omit<GcpResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await readVault(context);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					vaultResourceName(context),
-					vaultOutputs(context, observed),
-					vaultDiagnostics(context, observed),
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, foundVault(context, observed));
+		return outcome(
+			settledAction(context),
+			vaultResourceName(context),
+			vaultOutputs(context, observed),
+			vaultDiagnostics(context, observed),
+		);
 	},
 	async reconcile(context) {
 		const observed = await readVault(context);
 		if (observed !== undefined) {
+			claimOwnership(context.request, foundVault(context, observed));
 			return outcome(
 				settledAction(context),
 				vaultResourceName(context),
@@ -1338,10 +1420,15 @@ const SECRET_MANAGER_SPEC: Omit<GcpResolverSpec, "productId"> = {
 		}
 		const label = `secret manager create ${context.name}`;
 		const policy = replicationPolicy(context);
+		const labels = ownerLabel(context);
 		const response = await send("secretManager", context, {
 			method: "POST",
 			path: vaultCreatePath(context),
-			json: { replication: policy.body },
+			authority: "create",
+			json: {
+				replication: policy.body,
+				...(labels !== undefined ? { labels } : undefined),
+			},
 		});
 		if (isAlreadyExists(response)) {
 			const raced = await readVault(context);
@@ -1351,12 +1438,13 @@ const SECRET_MANAGER_SPEC: Omit<GcpResolverSpec, "productId"> = {
 					`${label}: Secret Manager reported the secret already exists but a re-read found nothing, so the resource cannot be identified and creating another would risk a duplicate`,
 				);
 			}
+			claimOwnership(context.request, foundVault(context, raced));
 			return outcome(
 				"adopt",
 				vaultResourceName(context),
 				vaultOutputs(context, raced),
 				[
-					"adopted a secret created concurrently: the create returned 409 ALREADY_EXISTS and the re-read found it",
+					"adopted a secret created concurrently: the create returned 409 ALREADY_EXISTS and the re-read proved this deployment owns it",
 					...vaultDiagnostics(context, raced),
 				],
 			);
@@ -1370,9 +1458,12 @@ const SECRET_MANAGER_SPEC: Omit<GcpResolverSpec, "productId"> = {
 		);
 	},
 	async remove(context) {
+		const observed = await readVault(context);
+		if (observed === undefined) return;
 		const response = await send("secretManager", context, {
 			method: "DELETE",
 			path: vaultPath(context),
+			authority: claimOwnership(context.request, foundVault(context, observed)),
 		});
 		if (isNotFound(response)) return;
 		expectOk(response, `secret manager delete ${context.name}`);
@@ -1483,18 +1574,30 @@ async function readQueue(
 	return expectOk(response, `cloud tasks read queue ${context.name}`);
 }
 
+function foundQueue(
+	context: GcpResolverContext,
+	location: string,
+): FoundResource {
+	return {
+		label: "Cloud Tasks queue",
+		name: context.name,
+		physicalId: queueResourceName(context, location),
+		evidence: { kind: "recorded-id" },
+	};
+}
+
 const CLOUD_TASKS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 	async read(context) {
 		const location = requiredLocation(context, GCP_CLOUD_TASKS_PRODUCT_ID);
 		const observed = await readQueue(context, location);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					queueResourceName(context, location),
-					queueOutputs(context, location, observed),
-					[],
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, foundQueue(context, location));
+		return outcome(
+			settledAction(context),
+			queueResourceName(context, location),
+			queueOutputs(context, location, observed),
+			[],
+		);
 	},
 	async reconcile(context) {
 		const location = requiredLocation(context, GCP_CLOUD_TASKS_PRODUCT_ID);
@@ -1506,6 +1609,7 @@ const CLOUD_TASKS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 			const response = await send("cloudTasks", context, {
 				method: "POST",
 				path: queueCollectionPath(context, location),
+				authority: "create",
 				json: {
 					name: queueResourceName(context, location),
 					...(rateLimits !== undefined ? { rateLimits } : undefined),
@@ -1520,12 +1624,13 @@ const CLOUD_TASKS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 						`${label}: Cloud Tasks reported the queue already exists but a re-read found nothing, so the resource cannot be identified and creating another would risk a duplicate`,
 					);
 				}
+				claimOwnership(context.request, foundQueue(context, location));
 				return outcome(
 					"adopt",
 					queueResourceName(context, location),
 					queueOutputs(context, location, raced),
 					[
-						"adopted a queue created concurrently: the create returned 409 ALREADY_EXISTS and the re-read found it",
+						"adopted a queue created concurrently: the create returned 409 ALREADY_EXISTS and the re-read proved this deployment owns it",
 					],
 				);
 			}
@@ -1537,6 +1642,10 @@ const CLOUD_TASKS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 				[],
 			);
 		}
+		const authority = claimOwnership(
+			context.request,
+			foundQueue(context, location),
+		);
 		const delta = queueDelta(context, observed);
 		if (delta === undefined) {
 			return outcome(
@@ -1551,6 +1660,7 @@ const CLOUD_TASKS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 			await send("cloudTasks", context, {
 				method: "PATCH",
 				path: `${queuePath(context, location)}?updateMask=${encodeURIComponent(delta.mask.join(","))}`,
+				authority,
 				json: delta.body,
 			}),
 			label,
@@ -1564,9 +1674,11 @@ const CLOUD_TASKS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 	},
 	async remove(context) {
 		const location = requiredLocation(context, GCP_CLOUD_TASKS_PRODUCT_ID);
+		if ((await readQueue(context, location)) === undefined) return;
 		const response = await send("cloudTasks", context, {
 			method: "DELETE",
 			path: queuePath(context, location),
+			authority: claimOwnership(context.request, foundQueue(context, location)),
 		});
 		if (isNotFound(response)) return;
 		expectOk(response, `cloud tasks delete queue ${context.name}`);
@@ -1705,6 +1817,20 @@ async function readSqlInstance(
 	return expectOk(response, `cloud sql read instance ${context.name}`);
 }
 
+function foundSqlInstance(
+	context: GcpResolverContext,
+	record: JsonObject,
+): FoundResource {
+	return {
+		label: "Cloud SQL instance",
+		name: context.name,
+		physicalId: sqlResourceName(context),
+		evidence: labelEvidence(
+			nestedRecord(nestedRecord(record, "settings"), "userLabels"),
+		),
+	};
+}
+
 /** Run one Cloud SQL mutation and chase its operation within the budget. */
 async function runSqlOperation(
 	context: GcpResolverContext,
@@ -1733,19 +1859,14 @@ function cloudSqlSpec(
 	return {
 		async read(context) {
 			const observed = await readSqlInstance(context);
-			return observed === undefined
-				? undefined
-				: outcome(
-						settledAction(context),
-						sqlResourceName(context),
-						sqlOutputs(context, observed),
-						sqlImmutableDiagnostics(
-							context,
-							observed,
-							productId,
-							versionExample,
-						),
-					);
+			if (observed === undefined) return undefined;
+			refuseForeign(context, foundSqlInstance(context, observed));
+			return outcome(
+				settledAction(context),
+				sqlResourceName(context),
+				sqlOutputs(context, observed),
+				sqlImmutableDiagnostics(context, observed, productId, versionExample),
+			);
 		},
 		async reconcile(context) {
 			const observed = await readSqlInstance(context);
@@ -1753,6 +1874,7 @@ function cloudSqlSpec(
 				const label = `cloud sql create instance ${context.name}`;
 				const region = requiredLocation(context, productId);
 				const settings = sqlSettings(context);
+				const userLabels = ownerLabel(context);
 				if (optionalString(settings, "tier") === undefined) {
 					throw new ResolverError(
 						"RESOLVER_PRODUCT_UNSUPPORTED",
@@ -1765,13 +1887,17 @@ function cloudSqlSpec(
 					{
 						method: "POST",
 						path: sqlCollectionPath(context),
+						authority: "create",
 						json: {
 							name: context.name,
 							region,
 							...(version !== undefined
 								? { databaseVersion: version }
 								: undefined),
-							settings,
+							settings: {
+								...settings,
+								...(userLabels !== undefined ? { userLabels } : undefined),
+							},
 						},
 					},
 					label,
@@ -1813,6 +1939,10 @@ function cloudSqlSpec(
 							),
 				);
 			}
+			const authority = claimOwnership(
+				context.request,
+				foundSqlInstance(context, observed),
+			);
 			const drift = sqlSettingsDelta(context, observed);
 			const immutable = sqlImmutableDiagnostics(
 				context,
@@ -1834,6 +1964,7 @@ function cloudSqlSpec(
 				{
 					method: "PATCH",
 					path: sqlInstancePath(context),
+					authority,
 					json: { name: context.name, settings: drift },
 				},
 				label,
@@ -1857,9 +1988,15 @@ function cloudSqlSpec(
 		},
 		async remove(context) {
 			const label = `cloud sql delete instance ${context.name}`;
+			const observed = await readSqlInstance(context);
+			if (observed === undefined) return;
 			const response = await send("cloudSql", context, {
 				method: "DELETE",
 				path: sqlInstancePath(context),
+				authority: claimOwnership(
+					context.request,
+					foundSqlInstance(context, observed),
+				),
 			});
 			if (isNotFound(response)) return;
 			const accepted = parseOperation(
@@ -2102,13 +2239,11 @@ function runLifecycle(
 		current &&
 		(condition === "CONDITION_SUCCEEDED" || condition === "CONDITION_FAILED");
 	const wanted = optionalString(context.desired, "image");
-	const owner = runOwnership(context);
 	const artifact = runArtifact(context);
 	const ready =
-		owner !== undefined &&
+		context.request.owner !== undefined &&
 		artifact !== undefined &&
-		nestedRecord(record, "annotations")["hobo.dev/artifact"] === artifact &&
-		nestedRecord(record, "annotations")["hobo.dev/owner"] === owner &&
+		nestedRecord(record, "annotations")[RUN_ARTIFACT_ANNOTATION] === artifact &&
 		terminal &&
 		condition === "CONDITION_SUCCEEDED" &&
 		wanted !== undefined &&
@@ -2120,7 +2255,7 @@ function runLifecycle(
 		lifecycleStatus: ready ? "ready" : terminal ? "failed" : "pending",
 	};
 	const nativeArtifact = nestedRecord(record, "annotations")[
-		"hobo.dev/artifact"
+		RUN_ARTIFACT_ANNOTATION
 	];
 	const contentDigest = observedImage(record, templatePath)?.match(
 		/@(sha256:[a-f0-9]{64})$/u,
@@ -2201,7 +2336,7 @@ function validateRunSettings(
 		kind === "services"
 			? ["minInstances", "maxInstances", "concurrency"]
 			: ["tasks", "parallelism", "maxRetries", "taskTimeoutSeconds"];
-	if (runOwnership(context) !== undefined) {
+	if (runArtifact(context) !== undefined) {
 		const allowed = new Set([
 			"name",
 			"image",
@@ -2269,7 +2404,7 @@ function validateRunSettings(
 				"Cloud Run minimum instances exceeds its bounded maximum",
 			);
 		if (
-			runOwnership(context) !== undefined &&
+			runArtifact(context) !== undefined &&
 			["cpu", "memory", ...names].some(
 				(key) => context.desired[key] === undefined,
 			)
@@ -2290,7 +2425,7 @@ function runSettingsMatch(
 	for (const key of templatePath) template = nestedRecord(template, key);
 	const containers = template.containers;
 	if (
-		runOwnership(context) !== undefined &&
+		runArtifact(context) !== undefined &&
 		(!isJsonArray(containers) || containers.length !== 1)
 	)
 		return false;
@@ -2357,24 +2492,10 @@ function runSettingsMatch(
 	return true;
 }
 
-function runOwnership(context: GcpResolverContext): string | undefined {
-	const owner = optionalString(context.desired, "ownershipRef");
-	if (
-		context.desired.ownershipRef !== undefined &&
-		(!owner || !/^sha256:[a-f0-9]{64}$/u.test(owner))
-	)
-		throw new ResolverError(
-			"RESOLVER_PRODUCT_UNSUPPORTED",
-			"Cloud Run ownershipRef must be a complete sha256 ownership identity",
-		);
-	return owner;
-}
-
 function runArtifact(context: GcpResolverContext): string | undefined {
 	const artifact = optionalString(context.desired, "artifactDigest");
 	if (
-		(context.desired.artifactDigest !== undefined ||
-			context.desired.ownershipRef !== undefined) &&
+		context.desired.artifactDigest !== undefined &&
 		(!artifact || !/^sha256:[a-f0-9]{64}$/u.test(artifact))
 	)
 		throw new ResolverError(
@@ -2391,8 +2512,6 @@ function assertRunScope(
 ): string {
 	const expected = runResourceName(context, location, kind);
 	validateRunSettings(context, kind);
-	runOwnership(context);
-	runArtifact(context);
 	if (
 		context.knownPhysicalId !== undefined &&
 		context.knownPhysicalId !== expected
@@ -2402,6 +2521,38 @@ function assertRunScope(
 			"Cloud Run physical identity belongs to a different resource or scope",
 		);
 	return expected;
+}
+
+function foundRunResource(
+	context: GcpResolverContext,
+	location: string,
+	kind: "services" | "jobs",
+	record: JsonObject,
+): FoundResource {
+	return {
+		label: kind === "services" ? "Cloud Run service" : "Cloud Run job",
+		name: context.name,
+		physicalId: runResourceName(context, location, kind),
+		evidence: {
+			kind: "mark",
+			field: `${GCP_OWNER_ANNOTATION} annotation`,
+			value: optionalString(
+				nestedRecord(record, "annotations"),
+				GCP_OWNER_ANNOTATION,
+			),
+		},
+	};
+}
+
+function hoboRunAnnotations(context: GcpResolverContext): JsonObject {
+	const { owner } = context.request;
+	const artifact = runArtifact(context);
+	return {
+		...(owner !== undefined ? { [GCP_OWNER_ANNOTATION]: owner } : undefined),
+		...(artifact !== undefined
+			? { [RUN_ARTIFACT_ANNOTATION]: artifact }
+			: undefined),
+	};
 }
 
 async function readRunResource(
@@ -2421,15 +2572,7 @@ async function readRunResource(
 			"RESOLVER_OUTPUT_UNPARSEABLE",
 			"Cloud Run response identity differs from the requested scope",
 		);
-	const owner = runOwnership(context);
-	if (
-		owner !== undefined &&
-		nestedRecord(observed, "annotations")["hobo.dev/owner"] !== owner
-	)
-		throw new ResolverError(
-			"RESOLVER_PROVIDER_REJECTED",
-			"Cloud Run resource has different or missing ownership metadata; implicit adoption is forbidden",
-		);
+	refuseForeign(context, foundRunResource(context, location, kind, observed));
 	return observed;
 }
 
@@ -2500,7 +2643,7 @@ function cloudRunSpec(
 			changes.push("capacity or ingress bounds");
 		if (
 			artifact !== undefined &&
-			nestedRecord(record, "annotations")["hobo.dev/artifact"] !== artifact
+			nestedRecord(record, "annotations")[RUN_ARTIFACT_ANNOTATION] !== artifact
 		)
 			changes.push("artifactDigest");
 		if (image !== undefined && image !== observedImage(record, templatePath)) {
@@ -2538,7 +2681,7 @@ function cloudRunSpec(
 			if (
 				observed !== undefined &&
 				runArtifact(context) !== undefined &&
-				nestedRecord(observed, "annotations")["hobo.dev/artifact"] !==
+				nestedRecord(observed, "annotations")[RUN_ARTIFACT_ANNOTATION] !==
 					runArtifact(context)
 			)
 				throw new ResolverError(
@@ -2549,20 +2692,17 @@ function cloudRunSpec(
 				const label = `cloud run create ${kind} ${context.name}`;
 				const image = requiredImage(context, productId);
 				const body = buildBody(context, image);
-				const owner = runOwnership(context);
-				if (owner !== undefined)
-					Object.assign(body, {
-						annotations: {
-							"hobo.dev/owner": owner,
-							"hobo.dev/artifact": runArtifact(context),
-						},
-					});
+				const annotations = hoboRunAnnotations(context);
 				const operation = await runRunOperation(
 					context,
 					{
 						method: "POST",
 						path: `${runCollectionPath(context, location, kind)}?${idQuery}=${encodeURIComponent(context.name)}`,
-						json: body,
+						authority: "create",
+						json:
+							Object.keys(annotations).length > 0
+								? { ...body, annotations }
+								: body,
 					},
 					label,
 				);
@@ -2602,6 +2742,10 @@ function cloudRunSpec(
 						: [],
 				);
 			}
+			const authority = claimOwnership(
+				context.request,
+				foundRunResource(context, location, kind, observed),
+			);
 			const changes = drifted(context, observed);
 			if (changes.length === 0) {
 				return outcome(
@@ -2629,6 +2773,7 @@ function cloudRunSpec(
 				{
 					method: "PATCH",
 					path: `${runResourcePath(context, location, kind)}?updateMask=${kind === "services" ? "template,ingress,annotations" : "template,annotations"}`,
+					authority,
 					json: runUpdateBody(context, observed, buildBody(context, image)),
 				},
 				label,
@@ -2674,9 +2819,13 @@ function cloudRunSpec(
 			assertRunScope(context, location, kind);
 			const existing = await readRunResource(context, location, kind);
 			if (existing === undefined) return;
+			const authority = claimOwnership(
+				context.request,
+				foundRunResource(context, location, kind, existing),
+			);
 			if (
 				runArtifact(context) !== undefined &&
-				nestedRecord(existing, "annotations")["hobo.dev/artifact"] !==
+				nestedRecord(existing, "annotations")[RUN_ARTIFACT_ANNOTATION] !==
 					runArtifact(context)
 			)
 				throw new ResolverError(
@@ -2687,6 +2836,7 @@ function cloudRunSpec(
 			const response = await send("cloudRun", context, {
 				method: "DELETE",
 				path: runResourcePath(context, location, kind),
+				authority,
 			});
 			if (isNotFound(response)) return;
 			const accepted = parseOperation(
@@ -2723,24 +2873,19 @@ function runUpdateBody(
 	observed: JsonObject,
 	body: JsonObject,
 ): JsonObject {
-	const owner = runOwnership(context);
-	if (owner !== undefined) {
-		const etag = optionalString(observed, "etag");
-		if (!etag)
-			throw new ResolverError(
-				"RESOLVER_OUTPUT_UNPARSEABLE",
-				"Cloud Run update needs an observed etag fence",
-			);
-		Object.assign(body, {
-			etag,
-			annotations: {
-				...nestedRecord(observed, "annotations"),
-				"hobo.dev/owner": owner,
-				"hobo.dev/artifact": runArtifact(context),
-			},
-		});
-	}
-	return body;
+	const etag = optionalString(observed, "etag");
+	if (!etag)
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"Cloud Run update needs an observed etag fence",
+		);
+	const { [RUN_ARTIFACT_ANNOTATION]: _supersededArtifact, ...kept } =
+		nestedRecord(observed, "annotations");
+	return {
+		...body,
+		etag,
+		annotations: { ...kept, ...hoboRunAnnotations(context) },
+	};
 }
 
 // ---------------------------------------------------------------------------
@@ -2908,6 +3053,19 @@ async function readRedisInstance(
 	return expectOk(response, `memorystore read instance ${context.name}`);
 }
 
+function foundRedisInstance(
+	context: GcpResolverContext,
+	location: string,
+	record: JsonObject,
+): FoundResource {
+	return {
+		label: "Memorystore instance",
+		name: context.name,
+		physicalId: redisResourceName(context, location),
+		evidence: labelEvidence(nestedRecord(record, "labels")),
+	};
+}
+
 /** Run one Memorystore mutation and chase its operation within the budget. */
 async function runRedisOperation(
 	context: GcpResolverContext,
@@ -2936,14 +3094,14 @@ const MEMORYSTORE_REDIS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 			GCP_MEMORYSTORE_REDIS_PRODUCT_ID,
 		);
 		const observed = await readRedisInstance(context, location);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					redisResourceName(context, location),
-					redisOutputs(context, location, observed),
-					redisImmutableDiagnostics(context, location, observed),
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, foundRedisInstance(context, location, observed));
+		return outcome(
+			settledAction(context),
+			redisResourceName(context, location),
+			redisOutputs(context, location, observed),
+			redisImmutableDiagnostics(context, location, observed),
+		);
 	},
 	async reconcile(context) {
 		const location = requiredLocation(
@@ -2957,6 +3115,7 @@ const MEMORYSTORE_REDIS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 			const label = `memorystore create instance ${context.name}`;
 			const tier = redisTier(context);
 			const version = redisVersion(context);
+			const labels = ownerLabel(context);
 			// `instanceId` is a query parameter, not a body field: Memorystore's
 			// create is `POST …/instances?instanceId={id}`, and the id is what makes
 			// the following GET address the same instance.
@@ -2965,7 +3124,9 @@ const MEMORYSTORE_REDIS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 				{
 					method: "POST",
 					path: `${redisCollectionPath(context, location)}?instanceId=${encodeURIComponent(context.name)}`,
+					authority: "create",
 					json: {
+						...(labels !== undefined ? { labels } : undefined),
 						memorySizeGb: redisMemoryGb(context),
 						...(tier !== undefined ? { tier } : undefined),
 						...(version !== undefined ? { redisVersion: version } : undefined),
@@ -3015,6 +3176,10 @@ const MEMORYSTORE_REDIS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 			);
 		}
 
+		const authority = claimOwnership(
+			context.request,
+			foundRedisInstance(context, location, observed),
+		);
 		const immutable = redisImmutableDiagnostics(context, location, observed);
 		// `memorySizeGb` is the one field the binding names that Memorystore's
 		// updateMask accepts. Everything else the binding carries is either fixed
@@ -3037,6 +3202,7 @@ const MEMORYSTORE_REDIS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 			{
 				method: "PATCH",
 				path: `${redisInstancePath(context, location)}?updateMask=memorySizeGb`,
+				authority,
 				json: { memorySizeGb: wantedMemory },
 			},
 			label,
@@ -3067,9 +3233,15 @@ const MEMORYSTORE_REDIS_SPEC: Omit<GcpResolverSpec, "productId"> = {
 			GCP_MEMORYSTORE_REDIS_PRODUCT_ID,
 		);
 		const label = `memorystore delete instance ${context.name}`;
+		const observed = await readRedisInstance(context, location);
+		if (observed === undefined) return;
 		const response = await send("memorystore", context, {
 			method: "DELETE",
 			path: redisInstancePath(context, location),
+			authority: claimOwnership(
+				context.request,
+				foundRedisInstance(context, location, observed),
+			),
 		});
 		if (isNotFound(response)) return;
 		const accepted = parseOperation(
@@ -3155,9 +3327,8 @@ export function gcpResolvers(
 }
 
 /** The same resolvers, behind core's product-id lookup. */
-export function gcpResolverRegistry(options: GcpResolverOptions): {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
-} {
+export function gcpResolverRegistry(
+	options: GcpResolverOptions,
+): ReturnType<typeof createResolverRegistry> {
 	return createResolverRegistry(gcpResolvers(options));
 }
