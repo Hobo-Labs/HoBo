@@ -3,11 +3,14 @@ import { existsSync } from "node:fs";
 import { readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+	HOBO_SIGN_IN,
 	machineRunner,
 	type OwnerStoreDeps,
 	openInBrowser,
+	ownerLocator,
 	ownerStore,
 	signInOwnerStore,
+	storeIdOf,
 	whichOnPath,
 } from "@hobo/ci";
 import { loadBindleDefinition } from "@hobo/commands";
@@ -21,6 +24,7 @@ import {
 	composeBareMetalTopology,
 	loadBareMetalYardConfig,
 } from "./bare-metal-yard.js";
+import { hoboSession, hoboSessionSource } from "./browserless-sign-in.js";
 import { LocalCredentialRefusal } from "./local-container-credentials.js";
 import {
 	type DeployedResource,
@@ -110,37 +114,66 @@ export async function inspectLocalDestination(
 	return inspectDestination({ ...project, plan }, host);
 }
 
-export const terminalSignIn: OwnerSignIn = async ({ cwd, vault }) => {
-	const plainEnv = ownerStoreEnvironment(process.env);
-	const interactive = Boolean(process.stdin.isTTY && process.stderr.isTTY);
-	const deps: OwnerStoreDeps = {
-		cwd,
-		env: plainEnv,
-		noBrowser: !interactive,
-		...(interactive
-			? {
-					runCommand: machineRunner(),
-					which: (bin: string) => whichOnPath(bin),
-					oauthBrowser: { open: openInBrowser, emit: () => undefined },
-				}
-			: undefined),
+export const terminalSignInFrom =
+	(home?: string): OwnerSignIn =>
+	async ({ cwd, vault }) => {
+		const plainEnv = ownerStoreEnvironment(process.env);
+		const interactive = Boolean(process.stdin.isTTY && process.stderr.isTTY);
+		const deps: OwnerStoreDeps = {
+			cwd,
+			env: plainEnv,
+			noBrowser: !interactive,
+			hoboSession: hoboSessionSource(process.env, {
+				...(home !== undefined && { home }),
+			}),
+			...(interactive
+				? {
+						runCommand: machineRunner(),
+						which: (bin: string) => whichOnPath(bin),
+						oauthBrowser: { open: openInBrowser, emit: () => undefined },
+					}
+				: undefined),
+		};
+		const open = (resolved = {}) =>
+			ownerStore("cd", vault, { ...deps, env: { ...plainEnv, ...resolved } });
+		const saved = await ownerLocator(deps).read();
+		if (
+			(plainEnv.INFISICAL_SIGN_IN || saved.INFISICAL_SIGN_IN) ===
+				HOBO_SIGN_IN &&
+			storeIdOf(plainEnv.HOBO_SECRET_STORE || saved.HOBO_SECRET_STORE) ===
+				"infisical"
+		) {
+			const refused = (message: string, remediation: readonly string[]) => ({
+				kind: "refused" as const,
+				code: "HOBO_OWNER_SIGN_IN",
+				message: [message, ...remediation].join(" "),
+				remediation,
+			});
+			const session = await hoboSession(process.env, {
+				...(home !== undefined && { home }),
+			});
+			if (!session.ok) return refused(session.message, [session.remediation]);
+			const owner = await open();
+			return owner.unopened
+				? refused(owner.unopened.message, owner.unopened.remediation)
+				: { kind: "owner", owner };
+		}
+		if (!interactive) return { kind: "owner", owner: await open() };
+		return signInOwnerStore({
+			family: "cd",
+			vault,
+			open,
+			deps,
+			plainEnv,
+			workloadOidc: undefined,
+			whatIf: false,
+			handOff: false,
+			silent: true,
+			emit: () => undefined,
+		});
 	};
-	const open = (resolved = {}) =>
-		ownerStore("cd", vault, { ...deps, env: { ...plainEnv, ...resolved } });
-	if (!interactive) return { kind: "owner", owner: await open() };
-	return signInOwnerStore({
-		family: "cd",
-		vault,
-		open,
-		deps,
-		plainEnv,
-		workloadOidc: undefined,
-		whatIf: false,
-		handOff: false,
-		silent: true,
-		emit: () => undefined,
-	});
-};
+
+export const terminalSignIn = terminalSignInFrom();
 
 export type OpenOwnerSession = () => Pick<
 	OwnerStoreSessions,
@@ -225,7 +258,9 @@ export async function resolveLocalContainerSecrets(
 	const session = input.ownerEntries
 		? undefined
 		: (input.openSession?.() ??
-			createOwnerStoreSessions({ signIn: terminalSignIn }));
+			createOwnerStoreSessions({
+				signIn: terminalSignInFrom(input.hoboHome),
+			}));
 	const closeSession = async () => {
 		try {
 			await session?.close();

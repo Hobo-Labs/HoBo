@@ -198,7 +198,7 @@ recipes name.
 
 The offer shows the size, region, image, access, end time and the most the
 server may cost. That maximum is a limit, not the provider's price. `hobo up`
-reads the current price and stops before it creates anything if the server would
+reads the current price and stops before it creates a server if that would
 cost more by the end time. The owner store supplies `DIGITALOCEAN_TOKEN` through
 the project's owner session.
 
@@ -227,6 +227,29 @@ owner mark. If the provider never answered the create request, HoBo sends no
 second one for ten minutes, because the first server may still appear. In that
 time `hobo down --delete` also keeps the record open. A server that appears
 later than that is not found, so check the account if a request went unanswered.
+
+#### Sign in on a server without a browser
+
+`hobo up` prepares the server's sign-in from your own computer before it rents
+anything. If it cannot, it says why and creates no server. You need:
+
+- Infisical as the CD owner store. 1Password and Bitwarden are refused, because
+  each needs one of your store credentials on the server.
+- `HOBO_OIDC_ISSUER` set to an issuer with device sign-in that Infisical can reach
+  over HTTPS.
+- A current `hobo login` on your own computer.
+
+`hobo up` then creates an Infisical project and a machine identity for this server,
+and prints `export` lines without secrets. In the provider's console, paste them
+into the server's shell and run `hobo login`. Approve its code from any device.
+`hobo up` on the server uses that sign-in until it expires and does not ask again
+before then. In a new shell, paste the lines again. `hobo status` on your own
+computer shows them.
+
+The server can read its own Infisical project and not your others. Your store
+credentials never reach it. Its saved HoBo sign-in can open that project until it
+expires. `hobo down --delete` does not remove the project or the identity,
+both named `hobo-server-…`, so delete them in Infisical afterwards.
 
 The held amount is separate from a hosting budget. A project that requires a
 hosting budget cannot rent a server yet, and `hobo up` refuses with

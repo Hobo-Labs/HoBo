@@ -1,3 +1,4 @@
+import type { OwnerChannel } from "@hobo/ci";
 import {
 	type CommandModule,
 	type CommandResult,
@@ -8,6 +9,11 @@ import {
 	type HttpTransport,
 } from "@hobo-labs/core";
 import { defaultHoboHome } from "./bare-metal-yard.js";
+import {
+	type PrepareServerAccess,
+	serverAccessPreparer,
+	shellSettings,
+} from "./browserless-sign-in.js";
 import {
 	type DedicatedServerProvider,
 	openServerRecord,
@@ -27,6 +33,7 @@ import {
 	readServerRecord,
 	type ServerProject,
 	type ServerRecord,
+	type ServerSettings,
 } from "./dedicated-server-journal.js";
 import { usd } from "./dedicated-server-setup.js";
 import { LIVE_EXECUTION } from "./execution.js";
@@ -49,6 +56,11 @@ export interface ServerDependencies {
 	readonly openSession?: OpenOwnerSession | undefined;
 	readonly progress?: ((message: string) => void) | undefined;
 	readonly terminal?: DeletionTerminal | undefined;
+	readonly prepareAccess?: PrepareServerAccess | undefined;
+	readonly signInHome?: string | undefined;
+	readonly ownerFor?:
+		| ((projectDir: string) => OwnerChannel | undefined)
+		| undefined;
 }
 
 type OpenProvider = typeof openDigitalOcean;
@@ -140,6 +152,12 @@ async function openProvider(
 		);
 	}
 }
+
+const signInSteps = (settings: ServerSettings) =>
+	[
+		`When the server's setup is done, open its console in your provider's website and paste the lines below. They hold no secret. Then run \`hobo login${settings.HOBO_OIDC_PROVIDER_CLIENTS ? " <provider>` there with the provider you used on this computer," : "` there"} and approve its code from any device.`,
+		shellSettings(settings),
+	].join("\n");
 
 function serverSummary({ hold, steps, closed }: ServerRecord) {
 	return {
@@ -295,8 +313,28 @@ export async function deployServer(input: {
 					"The accepted offer expired. Review and accept a new offer before renting a server.",
 				);
 		};
+		let unprepared: string | undefined;
+		const prepareAccess = async () => {
+			const access = await (deps.prepareAccess ?? serverAccessPreparer())({
+				server: deploymentId,
+				projectDir: project.projectDir,
+				env: deps.env ?? process.env,
+				home: deps.signInHome,
+				owner: deps.ownerFor?.(project.projectDir),
+			}).catch(() => ({
+				ok: false as const,
+				message: "HoBo could not finish preparing the server's sign-in.",
+				remediation: "Check access to Infisical, then run `hobo up` again.",
+			}));
+			if (access.ok) return access.settings;
+			unprepared = `${access.message} ${access.remediation}`;
+			throw new ServerUnavailable(
+				`${access.message} HoBo sent no request for a server.`,
+				access.remediation,
+			);
+		};
 		requireOffer();
-		await offer.requested(server.target, deploymentId);
+		const attempt = await offer.requested(server.target, deploymentId);
 		const { record, ready } = await provisionDedicatedServer({
 			project,
 			provider,
@@ -305,11 +343,16 @@ export async function deployServer(input: {
 			offerDigest: server.offerDigest,
 			terms: server.terms,
 			setup,
+			prepareAccess,
 			timing: deps.timing ?? {},
 			...(deps.progress ? { progress: deps.progress } : undefined),
+		}).catch(async (error) => {
+			if (unprepared !== undefined && !(await openServerRecord(project)))
+				await attempt.refused();
+			throw error;
 		});
 		if (ready) await offer.settled(server.target, deploymentId, "confirmed");
-		const { hold } = record;
+		const { hold, settings } = record;
 		return {
 			ok: true,
 			status: ready ? "server_ready" : "server_starting",
@@ -323,8 +366,15 @@ export async function deployServer(input: {
 					: "The server runs its setup on first boot. Check it in the provider's console.",
 				`Held for this server: ${usd(hold.heldUsdMicros)}, until ${instant(hold.endsAtMs)}.`,
 				"The provider bills the server until `hobo down --delete` deletes it, also after that time.",
+				...(settings
+					? [signInSteps(settings)]
+					: [`HoBo could not prepare the server's sign-in: ${unprepared}`]),
 			].join("\n"),
-			data: { command: "up", server: serverSummary(record) },
+			data: {
+				command: "up",
+				server: serverSummary(record),
+				...(settings ? { serverSettings: settings } : undefined),
+			},
 		};
 	} catch (error) {
 		if (error instanceof ServerRefusal || error instanceof ServerUnavailable)
@@ -406,9 +456,16 @@ export function withServerStatus(
 				...(alone ? { status: "server_rented" } : undefined),
 				message: [
 					`One ${hold.providerId} server: ${hold.terms.size} in ${hold.terms.region}. ${server.mayBeBilled.length > 0 ? `The provider may bill: ${server.mayBeBilled.join(", ")}. ` : ""}Its paid term ends at ${server.endsAt}. Run \`hobo down --delete\` to delete it.`,
+					...(record.settings ? [signInSteps(record.settings)] : []),
 					...(alone ? [] : [result.message]),
 				].join("\n"),
-				data: { ...(result.data as object | undefined), server },
+				data: {
+					...(result.data as object | undefined),
+					server,
+					...(record.settings
+						? { serverSettings: record.settings }
+						: undefined),
+				},
 			};
 		},
 	};
@@ -534,11 +591,13 @@ async function removeServer(
 			ok: true,
 			status: "destroyed",
 			code: "HOBO_OK",
-			message: removed.created
-				? `Deleted the ${record.hold.providerId} server, its disk, network and firewall. The provider still bills the time the server existed. HoBo keeps ${usd(record.hold.heldUsdMicros)} held until that charge is known.`
-				: removed.released
-					? "No server was created, so HoBo released the held amount."
-					: `HoBo found no server in the account. The provider never confirmed the create request, so HoBo keeps ${usd(record.hold.heldUsdMicros)} held. Check the provider's bill.`,
+			message: `${
+				removed.created
+					? `Deleted the ${record.hold.providerId} server, its disk, network and firewall. The provider still bills the time the server existed. HoBo keeps ${usd(record.hold.heldUsdMicros)} held until that charge is known.`
+					: removed.released
+						? "No server was created, so HoBo released the held amount."
+						: `HoBo found no server in the account. The provider never confirmed the create request, so HoBo keeps ${usd(record.hold.heldUsdMicros)} held. Check the provider's bill.`
+			}${removed.record.settings ? ` Its Infisical project ${removed.record.settings.INFISICAL_PROJECT_ID} and machine identity ${removed.record.settings.INFISICAL_IDENTITY_ID} remain. Delete them in Infisical.` : ""}`,
 			data: { command: "down", server: serverSummary(removed.record) },
 		};
 	} catch (error) {

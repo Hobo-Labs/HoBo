@@ -214,7 +214,10 @@ export interface BrokerAwareUpCommandDeps {
 	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
 	readonly openOwnerSession?: OpenOwnerSession | undefined;
 	readonly allocateLocalPort?: () => Promise<number>;
-	readonly server?: Pick<ServerDependencies, "transport" | "timing">;
+	readonly server?: Pick<
+		ServerDependencies,
+		"transport" | "timing" | "prepareAccess" | "ownerFor"
+	>;
 }
 
 export function createBrokerAwareUpCommand(
@@ -540,6 +543,8 @@ export function createBrokerAwareUpCommand(
 						server,
 						project: serverProject(deps.env, projectDir),
 						dependencies: {
+							env,
+							signInHome: hoboHome,
 							...deps.server,
 							ownerEntries: deps.ownerEntries,
 							openSession: deps.openOwnerSession,
