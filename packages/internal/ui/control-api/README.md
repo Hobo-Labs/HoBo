@@ -478,3 +478,22 @@ const pages = organizationPages((member) =>
 `ownsProject` is the host's check that this person owns the project. Always bind it to the session, because the pages accept any project ID that it allows.
 
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
+
+### Project pages
+
+`projectPages({ organizations, projects })` from `@hobo/ui-control-api/console-pages` returns the pages that create, rename, configure, archive, restore and delete projects. Both functions take the session, and must return what that session's tenant and person may use:
+
+```ts
+import { openProjectHost } from "@hobo/control-plane/projects";
+import { projectPages } from "@hobo/ui-control-api/console-pages";
+
+const host = openProjectHost({ store, newId: randomUUID, deployments, report });
+const pages = projectPages({
+	organizations: openMemberOrganizations,
+	projects: (session) => host.as(session),
+});
+```
+
+Owners and operators change settings and archive projects. Only an owner can delete one, and only the account that holds the deployment. Archiving hides a project and does not stop its deployment.
+
+The deletion page lists the recorded resources, asks for a recovery statement for each one that holds data, and asks for the project ID. If the resources change before the owner confirms, nothing is deleted and the owner reviews them again. The settings form refuses in the same way when somebody else changed the settings first. The project's page then shows one of four states: deleting, stopped midway, failed with its reason and what remains, or deleted with what was destroyed. Reload the page to see a change. Await `host.idle()` before you close the store.

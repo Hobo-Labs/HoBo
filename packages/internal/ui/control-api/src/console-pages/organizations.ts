@@ -49,7 +49,10 @@ const REFUSALS = {
 	readonly [ConsoleRefusal["status"], string]
 >;
 
-async function answered<T>(work: Promise<T>, back: ConsolePath): Promise<T> {
+export async function answered<T>(
+	work: Promise<T>,
+	back: ConsolePath,
+): Promise<T> {
 	try {
 		return await work;
 	} catch (error) {
