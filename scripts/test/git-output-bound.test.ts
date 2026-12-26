@@ -65,10 +65,6 @@ function writeStandardsFixture(dir: string) {
 		'{ "devDependencies": { "typescript": "7.1.2" } }\n',
 	);
 	writeFileSync(join(dir, "pnpm-lock.yaml"), "typescript@7.1.2\n");
-	writeFileSync(
-		join(dir, "pnpm-workspace.yaml"),
-		"minimumReleaseAge: 10080\nminimumReleaseAgeStrict: false\ntrustLockfile: true\n",
-	);
 	writeFileSync(join(dir, "AGENTS.md"), guidance);
 }
 

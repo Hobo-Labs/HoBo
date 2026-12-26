@@ -141,11 +141,11 @@ export const PRISMA_SOURCE_REFS: readonly ProviderSourceRef[] = [
 	{
 		url: "https://docs.prisma.io/docs/postgres/npx-create-db",
 		checkedAt: PRISMA_EVIDENCE_CHECKED_AT,
-		note: "create-db CLI: no signup, 24-hour default lifetime, claim URL https://create-db.prisma.io?projectID=proj_…, --json machine-readable output, --region/-r with six documented regions, connection string postgresql://<user>:<password>@db.prisma.io:5432/postgres. The page has since changed the default to 72 hours; the pinned CLI still computes 24",
+		note: "create-db CLI: no signup, 72-hour default lifetime, claim URL https://create-db.prisma.io/claim?projectID=proj_…, --json machine-readable output. The page describes create-db@latest; the pinned CLI computes a 24-hour deletionDate",
 	},
 	{
 		url: "https://www.npmjs.com/package/create-db/v/1.2.1",
 		checkedAt: PRISMA_EVIDENCE_CHECKED_AT,
-		note: "Pinned CLI version 1.2.1 (also the published `latest` at review time); its type declarations define the DatabaseResult/DatabaseError JSON contract this package parses, and show deletionDate being computed from the local clock",
+		note: "Pinned CLI version 1.2.1, published 2026-03-02 (`latest` is 1.10.0, published 2026-12-23); its type declarations define the DatabaseResult/DatabaseError JSON contract this package parses, and show deletionDate being computed from the local clock",
 	},
 ];

@@ -58,7 +58,9 @@ PR OCI builds are **affected-only, keyed by build inputs**: [`scripts/release/re
 
 [`stageSdkArtifactsDir`](../../scripts/release/stage-sdk-artifacts.mts) builds the full SDK allowlist with Turbo before `npm pack`. This ensures packages such as `@hobo/bindles` ship compiled `dist/` files. `releaseSdkTurboBuildArgv` honors `HOBO_TURBO_CONCURRENCY` (default `100%`). The staging process sends the package list to the packing coordinator over standard input. A large list can exceed the operating system’s size limit for one command-line argument and cause `E2BIG` before packing starts.
 
-After staging, [`verify-cli-sdk-artifacts.mts`](../../scripts/release/verify-cli-sdk-artifacts.mts) installs the packed SDK with `npm install` from a local registry that serves only the versions pnpm installed. npm does not read pnpm `overrides`, so the verifier copies `overrides` from `pnpm-workspace.yaml` into the consumer project (`a>b` becomes a nested npm override). Without that, a dependency that pins a version the workspace overrides, such as `workerd` under `@alchemy.run/cloudflare-runtime`, fails with `ETARGET`. The verifier also pins `effect` to the version `apps/cli` depends on, with top-level and `effect@<peer-range>` npm overrides plus nested `@distilled.cloud/*` overrides, and installs that `effect` version as a direct peer. Top-level overrides are required: a nested-only `effect@~4.1.7` override leaves hoisted `effect@4.2.1` invalid in `npm ls` even when install succeeds. On the adapter consumer graph npm can still list one hoisted `invalid: effect@…` problem while every `@distilled.cloud/*` peer is satisfied; the verifier allowlists only that lone hoisted effect line when it matches the pinned version and rejects any other `npm ls` problems.
+After staging, [`verify-cli-sdk-artifacts.mts`](../../scripts/release/verify-cli-sdk-artifacts.mts) installs the packed SDK with `npm install` from a local registry that serves only the versions pnpm installed. The consumer project has no npm `overrides`, because a customer has none. When a third-party dependency pins a version the workspace overrides, such as `workerd` under `@alchemy.run/cloudflare-runtime`, the registry serves the installed copy under the pinned version; when an `@hobo-labs` package itself asks for a version the workspace does not have, the verifier refuses it.
+
+The packages publish `effect` as a tilde range and every other bundled dependency as an exact version. Effect's types only match within one copy, and Alchemy accepts any 4.2 release, so an exact pin gave a customer one `effect` for Alchemy and another inside each HoBo package as soon as Effect released a patch. The registry offers a second, newer patch of `effect` to replay that, and the verifier requires a single installed copy. After the install `npm ls` may report two things only. One is `effect` as invalid where every rejecting package is a `@distilled.cloud/*` package: Alchemy pins those exactly, and their `~4.1.7` peer cannot be met together with Alchemy's own `~4.2.0`. The verifier fails when that line disappears, so the exception goes with its cause. The other is an `extraneous` package that some installed package names as an optional peer, which npm leaves behind and nothing uses.
 
 The SDK consumer verifier serves dependencies from a loopback registry.
 Before npm requests metadata, it follows required dependencies from staged
@@ -71,19 +73,12 @@ SHA-512 integrity from the exact bytes it serves. Failed batches retry
 as individual packages under the same process limit.
 
 The consumer also installs the peer versions from `resolveSdkConsumerPeers`.
-React-family peers take their versions from the workspace `overrides` so they
-stay aligned with the npm `overrides` copied into the consumer project; other
-peers use pinned versions unless the workspace overrides them. The consumer
-`npm install` passes `--save-exact` so saved direct peers use the same version
-specifiers as those overrides (`npm ls` fails with `EOVERRIDE` when npm saves
-caret peers). The registry only serves what the workspace installed, so each
-resolved peer must be in `pnpm-lock.yaml`. Declare a peer in the root
-`package.json` when no workspace package pins it;
-`scripts/test/verify-cli-sdk-artifacts.test.ts` fails when a lockfile update
-drops one, when a direct install would conflict with npm `overrides`, when
-`npm ls` would reject caret peers against exact overrides, or when `effect`
-would be marked invalid without a top-level npm override. Those
-install tests reach the npm registry through the proxy settings of the environment, when it has any.
+React-family peers take their versions from the workspace `overrides`; other
+peers use pinned versions unless the workspace overrides them. The registry
+only serves what the workspace installed, so each resolved peer must be in
+`pnpm-lock.yaml`. Declare a peer in the root `package.json` when no workspace
+package pins it; `scripts/test/verify-cli-sdk-artifacts.test.ts` fails when a
+lockfile update drops one.
 
 The registry-close tests in `scripts/test/verify-cli-sdk-artifacts.test.ts` compare the order in which packing and closing finish, and do not sleep.
 
