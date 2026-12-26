@@ -1,3 +1,5 @@
+import type { Catalogs, ProviderRuling } from "@hobo/control-plane/catalogs";
+import type { Organizations } from "@hobo/control-plane/organizations";
 import {
 	type EvidenceStatus,
 	type ListingEvidence,
@@ -27,7 +29,7 @@ const STATES = {
 
 const ADVICE = {
 	installable:
-		"Every check below passed. Your organization still decides whether it may be installed.",
+		"Every check under Evidence passed. That does not mean that your organization allows it.",
 	"preview-only": "Do not install this, for these reasons:",
 	deprecated: "Do not choose this for new work. The registry gave this reason:",
 	yanked: "Do not install this. The registry withdrew it for this reason:",
@@ -48,6 +50,19 @@ const EVIDENCE = [
 	["conformance", "Conformance"],
 	["securityReview", "Security review"],
 ] as const satisfies readonly (readonly [keyof ListingEvidence, string])[];
+
+type OrganizationRuling = Readonly<{
+	name: string;
+	ruling: ProviderRuling | Readonly<{ ruling: "unread" }>;
+}>;
+
+export type MarketplaceRulings = Readonly<{
+	open: (session: ConsoleSession) => Readonly<{
+		organizations: Pick<Organizations, "list">;
+		catalogs: Pick<Catalogs, "rule">;
+	}>;
+	report: (error: Error) => void;
+}>;
 
 const DAY = new Intl.DateTimeFormat("en", {
 	dateStyle: "long",
@@ -126,18 +141,80 @@ function contents(entry: MarketplaceEntry): Markup | undefined {
 	return markup`<section aria-labelledby="evidence"><h2 id="evidence">Evidence</h2><ul class="list">${checks}</ul></section><section aria-labelledby="contents"><h2 id="contents">What it provides</h2>${manifest.description === "" ? undefined : markup`<p>${manifest.description}</p>`}<p>Runs on ${manifest.provider}</p>${provides}<p><small>Signed digest ${digest}</small></p></section>`;
 }
 
-function entryBody(entry: MarketplaceEntry): Markup {
+async function rulingsOn(
+	provider: string,
+	session: ConsoleSession,
+	{ open, report }: MarketplaceRulings,
+): Promise<readonly OrganizationRuling[] | undefined> {
+	const unread = (cause: unknown) =>
+		report(
+			new Error(
+				"an organization's catalog cannot be read for the marketplace",
+				{ cause },
+			),
+		);
+	try {
+		const { organizations, catalogs } = open(session);
+		return await Promise.all(
+			(await organizations.list()).map(async ({ id, name }) => {
+				try {
+					return { name, ruling: await catalogs.rule(id, provider) };
+				} catch (cause) {
+					unread(cause);
+					return { name, ruling: { ruling: "unread" } } as const;
+				}
+			}),
+		);
+	} catch (cause) {
+		unread(cause);
+		return undefined;
+	}
+}
+
+function rulingText(
+	{ name, ruling }: OrganizationRuling,
+	provider: string,
+): Markup {
+	switch (ruling.ruling) {
+		case "refused":
+			return markup`<strong>Provider not allowed.</strong> ${ruling.reason}`;
+		case "allowed":
+			return ruling.decided
+				? markup`<strong>Provider allowed.</strong> ${name} allows ${provider}.`
+				: markup`<strong>Provider not decided.</strong> ${name} has not decided on ${provider}, and it allows undecided providers.`;
+		case "unknown":
+			return markup`<strong>No answer.</strong> This console cannot tell whether ${name} allows ${provider}. Do not treat this as allowed.`;
+		case "unread":
+			return markup`<strong>Could not be read.</strong> Do not treat this as allowed. Try again in a few minutes.`;
+	}
+}
+
+function decisions(
+	provider: string,
+	rulings: readonly OrganizationRuling[] | undefined,
+): Markup {
+	const answers =
+		rulings === undefined
+			? markup`<p><strong>Your organizations' decisions could not be read.</strong> Do not treat this as allowed. Try again in a few minutes.</p>`
+			: rulings.length === 0
+				? markup`<p>You belong to no organization, so none has decided for you.</p>`
+				: markup`<ul class="list">${rulings.map((held) => markup`<li><h3>${held.name}</h3>${rulingText(held, provider)}</li>`)}</ul>`;
+	return markup`<section aria-labelledby="decisions"><h2 id="decisions">Your organizations</h2><p>Your organizations have not decided on this entry itself. They decide on providers, and this entry says that it runs on ${provider}.</p>${answers}</section>`;
+}
+
+function entryBody(entry: MarketplaceEntry, decided?: Markup): Markup {
 	const { version, state, reasons } = entry;
 	const standing = markup`<strong>${STATES[state]}.</strong> ${ADVICE[state]}`;
 	const notice =
 		state === "installable"
 			? markup`<p>${standing}</p>`
 			: markup`<div class="alert">${standing}${listed(reasons)}</div>`;
-	return markup`<p><a href="${LIST}">All entries</a></p><p>Version ${version}, ${publishedBy(entry)}</p>${notice}${contents(entry)}`;
+	return markup`<p><a href="${LIST}">All entries</a></p><p>Version ${version}, ${publishedBy(entry)}</p>${notice}${decided}${contents(entry)}`;
 }
 
 export function marketplacePages(
 	open: (session: ConsoleSession) => Promise<Marketplace>,
+	rulings?: MarketplaceRulings,
 ): readonly ConsolePage[] {
 	return [
 		{
@@ -184,7 +261,16 @@ export function marketplacePages(
 						"There is no such entry in the marketplace.",
 						LIST,
 					);
-				return { title: entry.name, body: entryBody(entry) };
+				if (rulings === undefined || entry.state === "refused")
+					return { title: entry.name, body: entryBody(entry) };
+				const { provider } = entry.manifest;
+				return {
+					title: entry.name,
+					body: entryBody(
+						entry,
+						decisions(provider, await rulingsOn(provider, session, rulings)),
+					),
+				};
 			},
 		},
 	];
