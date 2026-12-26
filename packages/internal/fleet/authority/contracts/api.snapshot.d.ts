@@ -1,3 +1,14 @@
+export type AuthorityRuntime = Readonly<{
+    authority: EnrollmentAuthority;
+    signIn: SignInPart;
+    status: StatusFeed;
+    ready(): boolean;
+    start(): void;
+    tickOnce(): Promise<void>;
+    stop(): Promise<void>;
+}>;
+export type SignInPart = ReturnType<typeof createSignIn>;
+export type StatusFeed = ReturnType<typeof createStatusFeed>;
 export declare function backup(context: OpsContext, archivePath: string): Promise<Outcome<Readonly<{
     manifestDigest: string;
 }>>>;
@@ -21,6 +32,19 @@ export declare function runCeremony(context: OpsContext): Promise<Outcome<Readon
         string
     ];
 }>>>;
+export type AuthorityHttpOptions = Readonly<{
+    runtime: AuthorityRuntime;
+    issuer: string;
+    sessionKey: Uint8Array;
+    credentials: CredentialIssuer;
+    store: FleetEventStore;
+    registry: () => RegistryView;
+    replay: ReplayStore;
+    now: Clock;
+    log: FleetLog;
+    limits?: Partial<Readonly<Record<keyof typeof DEFAULT_LIMITS, number>>>;
+}>;
+export declare function createAuthorityHandler(options: AuthorityHttpOptions): (request: Request) => Promise<Response>;
 export declare function createStatusFeed(options: Readonly<{
     store: FleetEventStore;
     now: Clock;
