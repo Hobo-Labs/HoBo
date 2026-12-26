@@ -45,10 +45,6 @@ export type RelevantCheckPolicyOptions = {
 	all?: boolean;
 	includeBuild?: boolean;
 	includeBroadSweeps?: boolean;
-	/**
-	 * The caller requires separate jobs to run all selected workspace tests
-	 * and the scripts lane (`workspace_tests` and `scripts-tests` in CI).
-	 */
 	workspaceTestsCoveredExternally?: boolean;
 	promotion?: boolean;
 	pluginCheckCoveredExternally?: boolean;

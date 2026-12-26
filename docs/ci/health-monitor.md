@@ -273,7 +273,9 @@ event is `workflow_dispatch`, which it judges by the result of the whole run.
 
 **V1** covers every manual-only check, so there is one issue; it closes itself once all of them have passed. Its
 lines carry the `gh workflow run` command for each lane that needs one. A red lane stays red until it is
-dispatched again on `main`, because nothing else runs it. Cancelled and skipped jobs are not verdicts. A pass
+dispatched again on `main`, because nothing else runs it. Three suites also run on a schedule: `scripts-tests` and `ci-guard` every night and
+`deep-tests` every Sunday. The monitor counts those runs too, so a red night opens the issue without anyone
+starting it. Cancelled and skipped jobs are not verdicts. A pass
 says nothing about commits after it: a break shows only once the lane is dispatched or its pass passes the limit.
 
 The lanes come from the definitions, so a new one is covered without a change here. Each is matched to its runs
