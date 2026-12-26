@@ -60,8 +60,9 @@ Pre-release, like the rest of HoBo; the [Trail map](/HoBo/guide/status/) lists w
 |---|---|
 | Box admission on `hobo` and `hobo-trunk` | A workflow that reads the route table |
 | Vercel Sandbox runners on a relay hosted on Vercel, when enabled | A usable [launch adapter](/HoBo/ci/providers/#what-hobo-can-start-for-a-job) for the ten priced sandbox providers, from Agent37 to Cloudflare Sandbox |
-| Provider models, pricing and fleet balancing | Counting label-routed jobs against the budget |
-| Box host health | Health for rented providers |
+| Provider models, pricing and fleet balancing | Counting label-routed jobs on a local relay (`hobo ci serve`) |
+| Box host health | Health for rented providers on a local relay |
+| Label-routed jobs held against slots and budget, and rented providers that stop starting jobs passed over, on a hosted relay | An observation of either on a deployed relay |
 
 ## Related
 
