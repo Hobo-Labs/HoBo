@@ -350,6 +350,9 @@ describe("hobo cd up promotes a staged production deployment", () => {
 	});
 	it("binds CLI flags to one run and refuses aliases, incomplete and duplicate selections before preparation", async () => {
 		const selected: (typeof revision | undefined)[] = [];
+		const claim =
+			"Claim each new database before 2026-12-29T06:00:00.000Z to keep it";
+		let journal: "created" | "unchanged" = "created";
 		const module: CommandModule = {
 			implemented: true,
 			async run() {
@@ -374,7 +377,7 @@ describe("hobo cd up promotes a staged production deployment", () => {
 			plan: module,
 			prepare: async () => ({
 				kind: "ready",
-				steps: [],
+				steps: [{ id: "cd-journal", outcome: journal, detail: claim }],
 				credentials: preparedVault(),
 			}),
 			upWith: (_vault, selection) => {
@@ -396,7 +399,14 @@ describe("hobo cd up promotes a staged production deployment", () => {
 		];
 		const run = (values: string[]) =>
 			command.run({ ...cdUpRunInput(), verb: "cd", args: values });
-		expect((await run([...args, revision.deploymentId])).ok).toBe(true);
+		const first = await run([...args, revision.deploymentId]);
+		expect(first).toMatchObject({
+			ok: true,
+			message: expect.stringContaining(claim),
+		});
+		journal = "unchanged";
+		const second = await run([...args, revision.deploymentId]);
+		expect(second.message).not.toContain(claim);
 		expect((await run([...args, "latest.example"])).code).toBe(
 			"BUILD_REQUIRED",
 		);
@@ -412,7 +422,7 @@ describe("hobo cd up promotes a staged production deployment", () => {
 			).code,
 		).toBe("BUILD_REQUIRED");
 		expect((await run(["up"])).code).toBe("BUILD_REQUIRED");
-		expect(selected).toEqual([revision]);
+		expect(selected).toEqual([revision, revision]);
 	});
 	it("refuses a revision bound to a different owner before constructing the provider", async () => {
 		const up = createCdVercelUpCommand({

@@ -21,7 +21,11 @@ import {
 	createMemoryBus,
 	createMemoryEventStore,
 } from "../../src/testing/plumbing/index.js";
-import { BROKEN_BUSES } from "./doubles/bus.js";
+import {
+	BROKEN_BUSES,
+	FROM_NOW_ASSERTIONS,
+	subscribedAfter,
+} from "./doubles/bus.js";
 import {
 	BROKEN_ISOLATION,
 	commandOutlivesAbort,
@@ -33,8 +37,16 @@ import { BROKEN_JOURNALS } from "./doubles/journal.js";
 import { BROKEN_KEYSTORES, memoryKeyStore } from "./doubles/keystore.js";
 import { BROKEN_REPLICAS, memoryReplica } from "./doubles/replica.js";
 import { BROKEN_SANDBOXES } from "./doubles/sandbox.js";
-import { BROKEN_TRANSPORTS, memoryTransports } from "./doubles/transport.js";
-import { eachAssertionCatchesItsBreak, failingAssertions } from "./harness.js";
+import {
+	BROKEN_TRANSPORTS,
+	memoryTransports,
+	unpluggedTransports,
+} from "./doubles/transport.js";
+import {
+	eachAssertionCatchesItsBreak,
+	failingAssertions,
+	failures,
+} from "./harness.js";
 
 describe("runBusConformance", () => {
 	describe("the in-memory bus passes", () => {
@@ -43,6 +55,20 @@ describe("runBusConformance", () => {
 	describe("broken buses fail", () => {
 		eachAssertionCatchesItsBreak(BUS_ASSERTIONS, BROKEN_BUSES);
 	});
+	it("a subscription that goes live late passes, and one that never does fails", async () => {
+		expect(FROM_NOW_ASSERTIONS).toHaveLength(2);
+		const failing = async (ms: number) =>
+			(
+				await Promise.all(
+					FROM_NOW_ASSERTIONS.map((assertion) =>
+						failingAssertions([assertion], subscribedAfter(ms)),
+					),
+				)
+			).flat();
+		const [late, never] = await Promise.all([failing(300), failing(60_000)]);
+		expect(late).toEqual([]);
+		expect(never).toEqual(FROM_NOW_ASSERTIONS.map(({ name }) => name));
+	}, 30_000);
 });
 
 describe("runTransportConformance", () => {
@@ -55,6 +81,14 @@ describe("runTransportConformance", () => {
 			BROKEN_TRANSPORTS,
 			120_000,
 		);
+	});
+	it("a failed dial fails each assertion that needs it with the dial's reason", async () => {
+		const reasons = [
+			...(await failures(TRANSPORT_ASSERTIONS, unpluggedTransports)).values(),
+		];
+		expect(reasons).toHaveLength(4);
+		for (const reason of reasons)
+			expect(reason).toContain("session-denied: the cable is unplugged");
 	});
 });
 

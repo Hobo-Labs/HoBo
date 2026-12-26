@@ -146,7 +146,8 @@ function relayUsableThroughCompanionBridge(
 	model: RunnerFinancialModel,
 ): string {
 	if (model.provider === "hobo-box-worker") return "yes";
-	if (model.binding === "inject") return "no: modelled only, no host driver";
+	if (model.binding === "inject")
+		return "no: priced only, HoBo cannot start it yet";
 	if (model.provider === "local") return "yes, on a local relay";
 	return "yes, through the bridge";
 }
@@ -381,14 +382,7 @@ export function renderRunnerRoutingDocs() {
 }
 
 const NOTICE =
-	"<!-- Generated from the runner routing code by packages/internal/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->";
-
-const KEEP_NOTICE: ReadonlySet<string> = new Set([
-	"reference/errors.md",
-	"ci/providers.md",
-]);
-
-const NOTICE_LINE = /^<!-- Generated from .* Do not edit by hand\. -->$/u;
+	"<!-- Generated from the runner routing code by packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts. Do not edit by hand. -->";
 
 const marker = (id: string, edge: "start" | "end") =>
 	`<!-- generated:${id}:${edge} -->`;
@@ -396,7 +390,6 @@ const marker = (id: string, edge: "start" | "end") =>
 export function applyRunnerRoutingDocs(
 	page: string,
 	fragments: Readonly<Record<string, string>>,
-	options: { readonly keepNotice?: boolean } = {},
 ): string {
 	let next = page;
 	for (const [id, body] of Object.entries(fragments)) {
@@ -404,15 +397,7 @@ export function applyRunnerRoutingDocs(
 		const end = next.indexOf(marker(id, "end"));
 		if (start < 0 || end < start)
 			throw new Error(`page has no generated:${id} markers`);
-		const existing = next
-			.slice(start + marker(id, "start").length, end)
-			.split("\n")
-			.find((line) => line.trim() !== "");
-		const notice =
-			options.keepNotice && existing !== undefined && NOTICE_LINE.test(existing)
-				? existing
-				: NOTICE;
-		next = `${next.slice(0, start)}${marker(id, "start")}\n${notice}\n\n${body}\n\n${next.slice(end)}`;
+		next = `${next.slice(0, start)}${marker(id, "start")}\n${NOTICE}\n\n${body}\n\n${next.slice(end)}`;
 	}
 	return next;
 }
@@ -428,9 +413,7 @@ export function runnerRoutingDocsPages(): {
 		return {
 			path,
 			current,
-			next: applyRunnerRoutingDocs(current, fragments, {
-				keepNotice: KEEP_NOTICE.has(file),
-			}),
+			next: applyRunnerRoutingDocs(current, fragments),
 		};
 	});
 }

@@ -237,6 +237,7 @@ export function sdkPort(sdk: Sdk, client: SdkClient): OnePasswordSdkClient {
 					? { sectionId: field.sectionId }
 					: undefined),
 			})),
+			tags: [...item.tags],
 			version: item.version,
 		};
 		return ported;

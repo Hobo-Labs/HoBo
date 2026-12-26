@@ -127,6 +127,7 @@ export const CD_SUBCOMMANDS = table({
 		],
 		approve: [],
 		reject: ["reason"],
+		abort: ["reason"],
 		status: ["camp", "pipeline", "limit"],
 		logs: ["camp", "limit"],
 		rollback: ["camp", "reason", "to", "idempotency-key"],

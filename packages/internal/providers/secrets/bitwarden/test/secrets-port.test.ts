@@ -65,6 +65,62 @@ describe("the bitwarden SecretsPort", () => {
 		expect(binding.apiUrl).toBe("https://api.bitwarden.com");
 	});
 
+	it("leaves a secret HoBo did not make unchanged and says how to hand it over", async () => {
+		const { world, client } = replays.open([STATES.ownerMade]);
+		const port = createBitwardenSecretsPort({ client, binding });
+		await expect(
+			port.put("HOBO_CI_VALKEY_URL", "fixture-value-3"),
+		).rejects.toMatchObject({
+			code: "ownership-unproven",
+			message: expect.stringMatching(
+				/"managed-by=hobo".*HOBO_CI_VALKEY_URL.*rename/u,
+			),
+		});
+		expect(world.calls.map(callLine)).toEqual([LIST, GET]);
+		await expect(
+			port.proveWritable?.(["MISSING", "HOBO_CI_VALKEY_URL"]),
+		).rejects.toMatchObject({
+			code: "ownership-unproven",
+			message: expect.stringContaining('"HOBO_CI_VALKEY_URL" ('),
+		});
+		await port.proveWritable?.(["MISSING"]);
+		expect(await port.access("HOBO_CI_VALKEY_URL")).toMatchObject({
+			material: "fixture-owner-value",
+		});
+	});
+
+	it("updates the secret its own create made when the answer was lost", async () => {
+		let lose = true;
+		const { world, client } = replays.open([STATES.empty, STATES.holds], {
+			lifecycle: {
+				initial: "empty",
+				created: "created",
+				creates: [CREATE],
+				answers: { empty: { [LIST]: EMPTY_LIST } },
+				transitions: { [CREATE]: "created" },
+			},
+			wrap: (transport) => async (request) => {
+				const answer = await transport(request);
+				if (!lose || !request.url.endsWith("/secrets.create")) return answer;
+				lose = false;
+				throw new Error("connection lost");
+			},
+		});
+		const port = createBitwardenSecretsPort({ client, binding });
+		await expect(
+			port.put("HOBO_CI_VALKEY_URL", "fixture-value-1"),
+		).rejects.toMatchObject({ code: "unavailable" });
+		await port.put("HOBO_CI_VALKEY_URL", "fixture-value-3");
+		expect(world.countCreates()).toBe(1);
+		expect(world.calls.map(callLine)).toEqual([
+			LIST,
+			CREATE,
+			LIST,
+			GET,
+			UPDATE,
+		]);
+	});
+
 	it("ignores the same key in another project", async () => {
 		const { world, client } = replays.open([STATES.otherProject]);
 		const port = createBitwardenSecretsPort({ client, binding });

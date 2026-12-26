@@ -1,19 +1,26 @@
 import { expect, it } from "vitest";
 import type { ConformanceAssertion } from "../../src/testing/conformance/assertion.js";
 
+export async function failures<Make>(
+	assertions: readonly ConformanceAssertion<Make>[],
+	make: Make,
+): Promise<ReadonlyMap<string, string>> {
+	const failing = new Map<string, string>();
+	for (const assertion of assertions) {
+		try {
+			await assertion.check(make);
+		} catch (error) {
+			failing.set(assertion.name, String(error));
+		}
+	}
+	return failing;
+}
+
 export async function failingAssertions<Make>(
 	assertions: readonly ConformanceAssertion<Make>[],
 	make: Make,
 ): Promise<string[]> {
-	const failing: string[] = [];
-	for (const assertion of assertions) {
-		try {
-			await assertion.check(make);
-		} catch {
-			failing.push(assertion.name);
-		}
-	}
-	return failing;
+	return [...(await failures(assertions, make)).keys()];
 }
 
 export function eachAssertionCatchesItsBreak<Make>(

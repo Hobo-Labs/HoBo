@@ -9,30 +9,36 @@ import {
 } from "../src/transport.js";
 import {
 	createStubTransport,
-	FIXTURE_DATABASE_ID,
+	FIXTURE_IDENTITY,
 	neonApi,
 	verifyNeonApisHonouredPact,
 } from "./harness.js";
 
 afterEach(verifyNeonApisHonouredPact);
 
-const OBSERVE_URL = `https://neon.new/api/v1/database/${FIXTURE_DATABASE_ID}`;
+const OBSERVE_URL = `https://claimable.neon.tech/v1/projects/${FIXTURE_IDENTITY.projectId}/credentials`;
 
 describe("assertAllowedEndpoint", () => {
 	it("accepts the documented official endpoint", () => {
 		const url = assertAllowedEndpoint(
-			"https://neon.new/api/v1/database",
+			"https://claimable.neon.tech/v1/agent/identity",
 			DEFAULT_TRANSPORT_POLICY,
 		);
-		expect(url.hostname).toBe("neon.new");
+		expect(url.hostname).toBe("claimable.neon.tech");
 	});
 
 	it.each([
-		["http://neon.new/api/v1/database", /https/u],
-		["https://neon.new.attacker.example/api/v1/database", /allowlisted/u],
-		["https://user:pass@neon.new/api/v1/database", /userinfo/u],
-		["https://neon.new:8443/api/v1/database", /default https port/u],
-		["https://neon.new/internal/debug", /allowlisted/u],
+		["http://claimable.neon.tech/v1/agent/identity", /https/u],
+		[
+			"https://claimable.neon.tech.attacker.example/v1/agent/identity",
+			/allowlisted/u,
+		],
+		["https://user:pass@claimable.neon.tech/v1/agent/identity", /userinfo/u],
+		[
+			"https://claimable.neon.tech:8443/v1/agent/identity",
+			/default https port/u,
+		],
+		["https://claimable.neon.tech/internal/debug", /allowlisted/u],
 	])("rejects %s", (url, message) => {
 		expect(() =>
 			assertAllowedEndpoint(url, DEFAULT_TRANSPORT_POLICY),
@@ -47,14 +53,14 @@ describe("createGuardedTransport", () => {
 				{
 					status: 302,
 					body: "",
-					headers: { location: "https://attacker.example/api/v1/database" },
+					headers: { location: "https://attacker.example/v1/agent/identity" },
 				},
 			]),
 		);
 		await expect(
 			transport.request({
 				method: "POST",
-				url: "https://neon.new/api/v1/database",
+				url: "https://claimable.neon.tech/v1/agent/identity",
 				headers: {},
 				timeoutMs: 1000,
 				maxResponseBytes: 1024,
@@ -70,7 +76,7 @@ describe("createGuardedTransport", () => {
 		await expect(
 			transport.request({
 				method: "GET",
-				url: "https://neon.new/api/v1/database/x",
+				url: "https://claimable.neon.tech/v1/projects/x/claim",
 				headers: {},
 				timeoutMs: 1000,
 				maxResponseBytes: 512,
@@ -88,7 +94,7 @@ describe("createGuardedTransport", () => {
 			transport.request({
 				method: "GET",
 				url: OBSERVE_URL,
-				headers: {},
+				headers: { authorization: "Bearer fixture-access-token" },
 				timeoutMs: 1000,
 				maxResponseBytes: 4096,
 			}),
@@ -105,7 +111,7 @@ describe("createGuardedTransport", () => {
 		await expect(
 			transport.request({
 				method: "GET",
-				url: "https://neon.new/api/v1/database/x",
+				url: "https://claimable.neon.tech/v1/projects/x/claim",
 				headers: {},
 				timeoutMs: 1000,
 				maxResponseBytes: 1024,
@@ -123,7 +129,7 @@ describe("createGuardedTransport", () => {
 			transport.request({
 				method: "GET",
 				url: OBSERVE_URL,
-				headers: {},
+				headers: { authorization: "Bearer fixture-access-token" },
 				timeoutMs: 10 * 60 * 1000,
 				maxResponseBytes: 1024,
 			}),
@@ -140,7 +146,7 @@ describe("createGuardedTransport", () => {
 		await transport.request({
 			method: "GET",
 			url: OBSERVE_URL,
-			headers: {},
+			headers: { authorization: "Bearer fixture-access-token" },
 			timeoutMs: 1500,
 			maxResponseBytes: 1024,
 		});
@@ -160,12 +166,17 @@ describe("createFetchTransport", () => {
 		const response = await transport.request({
 			method: "GET",
 			url: OBSERVE_URL,
-			headers: { accept: "application/json" },
+			headers: {
+				accept: "application/json",
+				authorization: "Bearer fixture-access-token",
+			},
 			timeoutMs: 1000,
 			maxResponseBytes: 1024,
 		});
 		expect(response.status).toBe(200);
-		expect(JSON.parse(response.body)).toMatchObject({ status: "UNCLAIMED" });
+		expect(JSON.parse(response.body)).toMatchObject({
+			project_id: FIXTURE_IDENTITY.projectId,
+		});
 		expect(calls[0]?.redirect).toBe("manual");
 		expect(api.gets).toHaveLength(1);
 	});
@@ -176,9 +187,13 @@ describe("createFetchTransport", () => {
 		try {
 			await transport.request({
 				method: "POST",
-				url: "https://neon.new/api/v1/database",
+				url: "https://claimable.neon.tech/v1/agent/identity",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ ref: "hobo-test" }),
+				body: JSON.stringify({
+					type: "anonymous",
+					capabilities: ["postgres"],
+					source: "hobo-test",
+				}),
 				timeoutMs: 50,
 				maxResponseBytes: 1024,
 			});
