@@ -9,6 +9,7 @@ artifact store and registry-digest verifier live in
 |---|---|
 | `createProvenanceVerifier(d)` | The frozen `ProvenanceVerifier` port. `d.trustPolicy` is parsed once at construction; `d` may also carry `telemetry`. |
 | `parseTrustPolicy`, `ProvenanceTrustPolicyError` | The trust-policy parse boundary; a malformed policy throws at construction. |
+| `createSignedReleases(d, rule)`, `parseSignedReleasePolicy` | Require a signature for named artifacts; see [Signed releases](#signed-releases). |
 | `PROVENANCE_REASON` | Refusal codes (wire contract). |
 | `SIGSTORE_PUBLIC_GOOD_SEED` | `"public-good-seed"`: use the public-good trusted root shipped with the pinned `sigstore`. |
 
@@ -43,6 +44,28 @@ A release job can attach a signed statement to a tarball using the [npm provenan
 - Pins: the caller's pins (a subscription's `trustedBuilderIds` /
   `trustedSignerIdentities`) and the policy's pins both apply when both are
   set; at least one must be set. Matching is exact.
+
+## Signed releases
+
+`createSignedReleases(d, { artifacts, policy })` requires a signature for the
+named artifacts. Pass the rule as `signedReleases` when composing a Station.
+Other artifacts keep the behaviour set by `trustPolicy`.
+
+- `parseSignedReleasePolicy` accepts the policy above with at least one
+  builder, one signer and one issuer, a Sigstore root, and no `hoboJwt`.
+  Anything else, an empty object included, throws a `CueConstraintError`, so
+  the Station does not start.
+- A build may carry a named artifact only when source discovery recorded it
+  with a Sigstore signature this Station checked. A manifest, attestation or
+  CI event cannot record one (`build-release-untrusted`).
+- A build recorded before the rule was set is not usable, so it cannot be
+  promoted or rolled back to.
+- Pins are compared on every use. Changing only `trustedRoot` does not revoke
+  a build that was accepted under the earlier root; yank that build.
+- The bundle names only the newest entry of its index. A version the
+  subscription's filters or limit leave behind is not accepted later.
+- A host downloads the approved artifact by digest. The signature stands in
+  for a stored copy, so the Station does not need the bytes.
 
 ## Checks, in order
 

@@ -207,6 +207,8 @@ StoredArtifactRef?: StoredArtifactRef
 ArtifactDeletedRecord?: ArtifactDeletedRecord
 ProvenanceRef?: ProvenanceRef
 ProvenanceTrustPolicy?: ProvenanceTrustPolicy
+SignedReleasePolicy?: SignedReleasePolicy
+SignedReleaseRule?: SignedReleaseRule
 ArtifactReasonCode?: ArtifactReasonCode
 ProvenanceReasonCode?: ProvenanceReasonCode
 ReasonRecord?: ReasonRecord
@@ -408,6 +410,34 @@ trustedRoot: ("public-good-seed" | {
 [k: string]: unknown | undefined
 })
 }
+}
+export interface SignedReleasePolicy {
+/**
+ * @minItems 1
+ */
+builderIds: [Text, ...(Text)[]]
+/**
+ * @minItems 1
+ */
+signerIdentities: [Text, ...(Text)[]]
+sigstore: {
+ctlogThreshold?: number
+/**
+ * @minItems 1
+ */
+issuers: [Text, ...(Text)[]]
+tlogThreshold?: number
+trustedRoot: ("public-good-seed" | {
+[k: string]: unknown | undefined
+})
+}
+}
+export interface SignedReleaseRule {
+/**
+ * @minItems 1
+ */
+artifacts: [Text, ...(Text)[]]
+policy: SignedReleasePolicy
 }
 export interface ReasonRecord {
 code: (Text & (Id & ((ArtifactReasonCode | ProvenanceReasonCode) & string)))

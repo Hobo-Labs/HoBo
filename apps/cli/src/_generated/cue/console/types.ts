@@ -43,6 +43,7 @@ trust: Text
 export interface ConsoleConfig {
 claims?: ConsoleClaim[]
 marketplace?: ConsoleMarketplace
+operatorTenant?: Text
 origin: HttpsOrigin
 people?: ConsolePerson[]
 /**

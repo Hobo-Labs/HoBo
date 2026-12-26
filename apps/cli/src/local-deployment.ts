@@ -29,7 +29,11 @@ import {
 	withExecution,
 	type YardRuntime,
 } from "@hobo/commands";
-import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
+import {
+	collectStream,
+	deploymentViewProjection,
+	manifestHostingPolicy,
+} from "@hobo/control-plane";
 import { UNKNOWN_EXECUTION } from "@hobo/core/execution-evidence-schemas";
 import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import { z } from "zod";
@@ -913,6 +917,20 @@ async function deleteLocalDeployment(
 	return { ...result, data: { ...result.data, componentHost: "oci" } };
 }
 
+function standingResources(
+	events: Awaited<ReturnType<typeof visibleDeployment>>["events"],
+	deploymentId: string,
+): readonly string[] {
+	const view = deploymentViewProjection.get(
+		deploymentViewProjection.fold(events),
+		deploymentId,
+	);
+	return Object.entries(view?.resources ?? {})
+		.filter(([, state]) => state !== "destroyed")
+		.map(([name]) => name)
+		.sort();
+}
+
 export function createLocalDeploymentDownCommand(
 	store: YardRuntime["store"],
 	yardDown?: CommandModule<"down">,
@@ -988,10 +1006,23 @@ export function createLocalDeploymentDownCommand(
 					input.flags.whatIf || localHidden
 						? "none"
 						: await stopUnrecordedStart(projectDir, stopInterruptedStart);
+				const standing =
+					hidden || yardDown ? [] : standingResources(events, deploymentId);
 				const yard =
-					hidden || (cloud && events.length === 0)
-						? undefined
-						: await yardDown?.run(input);
+					standing.length > 0
+						? {
+								ok: false,
+								status: "needs-human",
+								code: "HOBO_HOSTING_AUTHORITY_REQUIRED",
+								message: `Cloud resources on record for this project may still be running (${standing.join(", ")}), and this session has no cloud provider to remove them with. Nothing was removed from the cloud.`,
+								remediation: [
+									"Run `hobo down` again with the cloud provider that deployed them set up.",
+								],
+								data: { command: "down", deploymentId, resources: standing },
+							}
+						: hidden || (cloud && events.length === 0)
+							? undefined
+							: await yardDown?.run(input);
 				const unseen = cloud !== undefined && !yard;
 				const manifest = unseen
 					? await loadProjectManifest(projectDir)
