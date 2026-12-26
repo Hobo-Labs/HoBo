@@ -141,6 +141,8 @@ const NOT_DEPLOYED: CommandResult = {
 	message: "local",
 };
 let localResult = NOT_DEPLOYED;
+const LIVE = "Execution: Live, not verified.";
+const PREVIEW = `Preview only, nothing changed. ${LIVE}`;
 const typePhrase = (question: string) =>
 	/"(?<phrase>[^"]+)"/.exec(question)?.groups?.phrase ?? "";
 let interactive = true;
@@ -193,10 +195,12 @@ describe("one accepted offer for a dedicated server", () => {
 
 		const preview = await run(["up", "--what-if", ...where()]);
 		expect(preview.message).toContain("would create one digitalocean server");
+		expect(preview.message).toContain(PREVIEW);
 		expect(api.requests).toEqual([]);
 
 		const up = await run(["up", ...where()]);
 		expect(up).toMatchObject({ ok: true, status: "server_ready" });
+		expect(up.message).toContain(LIVE);
 		expect(api.records.droplets.size).toBe(1);
 		const [droplet] = api.records.droplets.keys();
 		const [network] = api.records.vpcs.keys();
@@ -210,9 +214,9 @@ describe("one accepted offer for a dedicated server", () => {
 			code: "HOBO_SERVER_DELETE_REQUIRED",
 		});
 		expect(api.records.droplets.size).toBe(1);
-		expect((await run(["down", "--what-if"])).message).toContain(
-			"would delete",
-		);
+		const removal = await run(["down", "--what-if"]);
+		expect(removal.message).toContain("would delete");
+		expect(removal.message).toContain(PREVIEW);
 		expect(api.records.droplets.size).toBe(1);
 		const down = await run(["down", "--delete"]);
 		expect(down).toMatchObject({
@@ -221,6 +225,7 @@ describe("one accepted offer for a dedicated server", () => {
 			data: { server: { mayBeBilled: [] } },
 		});
 		expect(down.message).toContain("still bills the time");
+		expect(down.message).toContain(LIVE);
 		expect(api.records.droplets.size).toBe(0);
 		expect((await run(["down", "--delete"])).message).toBe("local");
 		expect(await run(["up", ...where()])).toMatchObject({
@@ -293,6 +298,7 @@ describe("one accepted offer for a dedicated server", () => {
 		expect(down).toMatchObject({ ok: true, status: "destroyed" });
 		expect(down.message).toContain("stopped");
 		expect(down.message).toContain("HoBo kept the digitalocean server");
+		expect(down.message).not.toContain(LIVE);
 		expect(api.records.droplets.size).toBe(1);
 	});
 

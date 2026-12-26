@@ -201,38 +201,13 @@ export async function verifyBundleProvenance(
 		};
 	}
 
-	let claims: JsonObject;
-	try {
-		const verified = await verifyJwtWithJwks(
-			input.attestation,
-			{
-				keys: [...input.verifier.jwks.keys],
-			},
-			{
-				issuer: input.verifier.issuer,
-				audience: input.verifier.audience,
-				now: input.verifier.now,
-			},
-		);
-		claims = verified.claims;
-	} catch (error) {
-		return {
-			status: "failed",
-			reasons: [
-				`signature verification failed: ${error instanceof Error ? error.message : String(error)}`,
-			],
-		};
-	}
-
 	const manifestDigest = bundleManifestDigest(input.manifest);
-	// SAFETY: `const codeVersion = claims.codeVersion as { digest?: unknown } | undefined;` is required at this I/O or test boundary.
-	const codeVersion = claims.codeVersion as { digest?: unknown } | undefined;
-	if (codeVersion?.digest !== manifestDigest) {
-		return {
-			status: "failed",
-			reasons: ["attested digest does not match the canonical manifest digest"],
-		};
-	}
+	const signature = await verifyAttestedDigest(
+		input.attestation,
+		manifestDigest,
+		input.verifier,
+	);
+	if (signature.status !== "verified") return signature;
 
 	if (input.statement !== undefined) {
 		const parsed = parseProvenanceStatement(input.statement);
@@ -256,6 +231,42 @@ export async function verifyBundleProvenance(
 		}
 	}
 
-	const signedBy = isJsonString(claims.sub) ? claims.sub : "";
-	return { status: "verified", manifestDigest, signedBy };
+	return signature;
+}
+
+export async function verifyAttestedDigest(
+	attestation: string,
+	manifestDigest: string,
+	{ jwks, issuer, audience, now }: SignatureVerifier,
+): Promise<VerificationResult> {
+	let claims: JsonObject;
+	try {
+		const verified = await verifyJwtWithJwks(
+			attestation,
+			{ keys: [...jwks.keys] },
+			{ issuer, audience, now },
+		);
+		claims = verified.claims;
+	} catch (error) {
+		return {
+			status: "failed",
+			reasons: [
+				`signature verification failed: ${error instanceof Error ? error.message : String(error)}`,
+			],
+		};
+	}
+	const { codeVersion, sub } = claims;
+	const attested = isJsonObject(codeVersion) ? codeVersion.digest : undefined;
+	return attested === manifestDigest
+		? {
+				status: "verified",
+				manifestDigest,
+				signedBy: isJsonString(sub) ? sub : "",
+			}
+		: {
+				status: "failed",
+				reasons: [
+					"attested digest does not match the canonical manifest digest",
+				],
+			};
 }
