@@ -199,8 +199,23 @@ starts a promotion that waits for approval. The other changes are journaled as
 `delivery.ActionProposed` in `cd-delivery-<proposal-id>`, and the same request
 returns the same proposal. A person who holds the grant for the proposed
 action approves it, which runs it as that person, or rejects it with a reason.
-A rollback proposal can no longer be approved once its Camp runs another build.
-An undecided proposal expires after `CD_DEFAULTS.approvalTtlMs`.
+Once a proposal is decided, the same request returns the recorded outcome: what
+it applied, why it was refused, or the reason it was rejected. A rollback
+proposal can no longer be approved once its Camp runs another build, and a
+rollback key that already ended returns `delivery-action-ended` when the Camp
+has changed since. An undecided proposal expires after
+`CD_DEFAULTS.approvalTtlMs`.
+
+A host with release roles checks each verb with `releaseVerbFor` and
+`roleAdmits`, the table release actions use:
+
+| Role | Delivery verbs |
+|---|---|
+| `approver` | `approve`, `reject` |
+| `executor` | `promote-origin`, `abort`, `retry-verification` |
+| `incident-operator` | `abort`, `rollback` |
+| `proposal-agent` | proposals, for an agent or anyone acting for one |
+| `reader` | none |
 
 A caller limited to some applications passes a `DeliveryScope`. An action on
 any other application's delivery, or from another tenant, returns

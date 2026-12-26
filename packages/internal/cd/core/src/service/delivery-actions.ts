@@ -38,6 +38,7 @@ import type {
 	VerificationCommands,
 	VerificationId,
 } from "../ports.js";
+import { rollbackIdFor } from "../promotion/ids.js";
 import {
 	appendOnce,
 	canonicalJson,
@@ -48,6 +49,7 @@ import {
 	toJsonValue,
 } from "../promotion/journal.js";
 import { PROMOTION_REASON, reason, refuse } from "../promotion/reasons.js";
+import type { ReleaseActionVerb } from "./release-actions.js";
 
 export type { DeliveryAction, ProposableAction };
 export type DeliveryVerb = DeliveryAction["verb"];
@@ -64,6 +66,7 @@ export const DELIVERY_ACTION_REASON = Object.freeze({
 	unauthorized: "delivery-action-unauthorized",
 	closed: "delivery-proposal-closed",
 	outdated: "delivery-proposal-outdated",
+	ended: "delivery-action-ended",
 	unrecorded: "delivery-action-unrecorded",
 	unsupported: "delivery-action-unsupported",
 } as const);
@@ -83,7 +86,41 @@ const RETRY_LATER: ReadonlySet<string> = new Set([
 	"verification-journal-conflict",
 	"verification-revision-unobserved",
 	"verification-still-running",
+	"verification-suite-unsupported",
 	"cd-authz-unrecorded",
+]);
+
+const RELEASE_VERB = {
+	"promote-origin": "execute",
+	approve: "approve",
+	reject: "reject",
+	abort: "pause",
+	"retry-verification": "retry",
+	rollback: "recover",
+} as const satisfies Record<DeliveryVerb, ReleaseActionVerb>;
+
+export function releaseVerbFor(
+	principal: PrincipalRef,
+	verb: DeliveryVerb,
+): ReleaseActionVerb {
+	const release = RELEASE_VERB[verb];
+	return proposesByDefault(principal) && release !== "approve"
+		? "propose"
+		: release;
+}
+
+const BEFORE_APPROVAL: ReadonlySet<PromotionState> = new Set([
+	PromotionState.QUEUED,
+	PromotionState.RESOLVING,
+	PromotionState.AWAITING_APPROVAL,
+]);
+
+const FINISHED: ReadonlySet<PromotionState> = new Set([
+	PromotionState.PROMOTED,
+	PromotionState.ROLLED_BACK,
+	PromotionState.REJECTED,
+	PromotionState.FAILED,
+	PromotionState.SUPERSEDED,
 ]);
 
 export type DeliveryScope = Readonly<{
@@ -267,13 +304,83 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 		}
 	}
 
-	async function outdated({
-		action,
-		buildId,
-	}: DeliveryActionProposed): Promise<boolean> {
+	async function ended(
+		promotion: PromotionRecord,
+		campId: string,
+	): Promise<boolean> {
 		return (
+			FINISHED.has(promotion.state) &&
+			(await cd.desired.current(campId as CampId))?.buildId !==
+				promotion.buildId
+		);
+	}
+
+	async function outdated({
+		proposal: { action, buildId },
+		decided,
+	}: DeliveryProposal): Promise<boolean> {
+		if (action.verb !== "rollback") return false;
+		const earlier = await cd.promotions.get(
+			rollbackIdFor(d.tenant, action.idempotencyKey),
+		);
+		if (earlier) return !decided || ended(earlier, action.campId);
+		return (await subjectOf(action))?.buildId !== buildId;
+	}
+
+	async function repeated(
+		action: ProposableAction,
+		promotionId: string,
+		proposal?: DeliveryProposal,
+	): Promise<Outcome<DeliveryActionResult>> {
+		const promotion = await cd.promotions.get(promotionId as PromotionId);
+		if (
 			action.verb === "rollback" &&
-			(await subjectOf(action))?.buildId !== buildId
+			promotion &&
+			(await ended(promotion, action.campId))
+		)
+			return refuse(
+				reason(
+					DELIVERY_ACTION_REASON.ended,
+					`${promotionId} already ended and ${action.campId} has changed since, so nothing was proposed`,
+					"Send a new idempotency key to roll back the current build.",
+					promotionId,
+				),
+			);
+		return {
+			ok: true,
+			value: {
+				status: "applied",
+				verb: action.verb,
+				id: promotionId,
+				...(promotion && { promotion }),
+				...(proposal && { proposal }),
+			},
+		};
+	}
+
+	function closed({ proposal, decided, state }: DeliveryProposal): Refusal {
+		const why = decided?.reason ? `: ${decided.reason}` : "";
+		return refuse(
+			reason(
+				DELIVERY_ACTION_REASON.closed,
+				`proposal ${proposal.proposalId} is ${decided?.decision ?? state}${why}`,
+				"Propose the action again with a new reason or idempotency key if it is still needed.",
+				proposal.proposalId,
+			),
+		);
+	}
+
+	function refusedOutcome(
+		{ code, message }: DeliveryActionSettled,
+		id: string,
+	) {
+		return refuse(
+			reason(
+				code ?? DELIVERY_ACTION_REASON.closed,
+				message ?? `proposal ${id} was refused`,
+				"Fix the cause, then propose the action again with a new reason or idempotency key.",
+				id,
+			),
 		);
 	}
 
@@ -361,7 +468,10 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 				return {
 					ok: true,
 					value: {
-						status: promotion?.proposal ? "proposed" : "applied",
+						status:
+							promotion?.proposal && BEFORE_APPROVAL.has(promotion.state)
+								? "proposed"
+								: "applied",
 						verb,
 						id: promotion?.promotionId ?? result.value.buildId,
 						...(promotion && { promotion }),
@@ -447,6 +557,15 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 			known = await load(proposalId);
 			round += 1;
 		} while (known?.state === "expired");
+		if (known?.state === "rejected") return closed(known);
+		if (known?.settled)
+			return known.settled.outcome === "applied"
+				? repeated(action, known.settled.subject, known)
+				: refusedOutcome(known.settled, proposalId);
+		if (!known && action.verb === "rollback") {
+			const id = rollbackIdFor(d.tenant, action.idempotencyKey);
+			if (await cd.promotions.get(id)) return repeated(action, id);
+		}
 		const at = ctx.now();
 		const recorded =
 			known ??
@@ -510,15 +629,7 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 	): Promise<Outcome<DeliveryActionResult>> {
 		const { id, verb } = action;
 		const view = await load(id);
-		if (
-			!view ||
-			(scope &&
-				!(
-					(await scope.admits(view.proposal.app, verb)) &&
-					(verb === "reject" ||
-						(await scope.admits(view.proposal.app, view.proposal.action.verb)))
-				))
-		)
+		if (!view || (scope && !(await scope.admits(view.proposal.app, verb))))
 			return missing(action);
 		if (proposesByDefault(ctx.principal))
 			return unauthorized(ctx.principal, id);
@@ -530,17 +641,8 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 		if (!decision.ok) return decision;
 		if (decision.value.proposalOnly) return unauthorized(ctx.principal, id);
 		const wanted = verb === "approve" ? "approved" : "rejected";
-		const closed = (current: DeliveryProposal) =>
-			refuse(
-				reason(
-					DELIVERY_ACTION_REASON.closed,
-					`proposal ${id} is ${current.decided?.decision ?? current.state}`,
-					"Propose the action again if it is still needed.",
-					id,
-				),
-			);
 		if (view.state === "expired") return closed(view);
-		if (verb === "approve" && !view.settled && (await outdated(view.proposal)))
+		if (verb === "approve" && !view.settled && (await outdated(view)))
 			return refuse(
 				reason(
 					DELIVERY_ACTION_REASON.outdated,
@@ -583,14 +685,7 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 						proposal: decided,
 					},
 				}
-			: refuse(
-					reason(
-						settled.code ?? DELIVERY_ACTION_REASON.closed,
-						settled.message ?? `proposal ${id} was refused`,
-						"Propose the action again when its cause is fixed.",
-						id,
-					),
-				);
+			: refusedOutcome(settled, id);
 	}
 
 	return Object.freeze({

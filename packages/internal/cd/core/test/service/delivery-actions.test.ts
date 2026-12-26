@@ -1,3 +1,4 @@
+import type { PrincipalRef } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
 	PromotionState,
@@ -13,7 +14,12 @@ import {
 	type DeliveryScope,
 	deliveryActionResponse,
 	parseDeliveryAction,
+	releaseVerbFor,
 } from "../../src/service/delivery-actions.js";
+import {
+	type ReleaseActionRole,
+	roleAdmits,
+} from "../../src/service/release-actions.js";
 import { resolvedFor } from "../promotion/doubles.js";
 import { harness } from "../promotion/harness.js";
 import {
@@ -195,6 +201,79 @@ describe("delivery actions", () => {
 			).id,
 		).toBe(RERUN);
 		expect(reruns).toEqual(["probe back"]);
+	});
+
+	it("answers a repeated request with the decision once one is recorded", async () => {
+		const { h, actions, running } = world();
+		const id = await running();
+		const abort: DeliveryAction = { verb: "abort", id, reason: "bad" };
+		const send = (action: DeliveryAction, who = AGENT) =>
+			actions().dispatch(action, h.ctx(who));
+		const rejected = value(await send(abort)).id;
+		await send({ verb: "reject", id: rejected, reason: "noise" }, APPROVER);
+		const refused = await send(abort);
+		expect(code(refused)).toBe(DELIVERY_ACTION_REASON.closed);
+		expect(refused.ok || refused.reasons[0]?.message).toContain("noise");
+		const again = { ...abort, reason: "still bad" };
+		await send({ verb: "approve", id: value(await send(again)).id }, APPROVER);
+		expect(value(await send(again))).toMatchObject({ status: "applied", id });
+	});
+
+	it("refuses a rollback key that ended before the Camp changed", async () => {
+		const { h, actions } = world();
+		const rollback: DeliveryAction = {
+			verb: "rollback",
+			campId: "staging-1",
+			reason: "error rate doubled",
+			idempotencyKey: "undo",
+		};
+		const seed = (build: string, set: string) =>
+			h.desired.seed("staging-1", build, resolvedFor("staging-1", set, build));
+		seed("f1", "beta");
+		const first = value(await actions().dispatch(rollback, h.ctx(OPERATOR)));
+		expect(
+			value(await actions().dispatch(rollback, h.ctx(AGENT))),
+		).toMatchObject({ status: "applied", id: first.id });
+		h.build.add("f2");
+		seed("f2", "gamma");
+		const recorded = h.store.all.length;
+		expect(code(await actions().dispatch(rollback, h.ctx(AGENT)))).toBe(
+			DELIVERY_ACTION_REASON.ended,
+		);
+		expect(h.store.all).toHaveLength(recorded);
+	});
+
+	it("maps each verb to the release role that may use it", () => {
+		const allowed = (role: ReleaseActionRole, principal: PrincipalRef) =>
+			(
+				[
+					"promote-origin",
+					"approve",
+					"reject",
+					"abort",
+					"retry-verification",
+					"rollback",
+				] as const
+			).filter((verb) => roleAdmits(role, releaseVerbFor(principal, verb)));
+		expect(allowed("reader", OPERATOR)).toEqual([]);
+		expect(allowed("proposal-agent", OPERATOR)).toEqual([]);
+		expect(allowed("approver", OPERATOR)).toEqual(["approve", "reject"]);
+		expect(allowed("executor", OPERATOR)).toEqual([
+			"promote-origin",
+			"abort",
+			"retry-verification",
+		]);
+		expect(allowed("incident-operator", OPERATOR)).toEqual([
+			"abort",
+			"rollback",
+		]);
+		expect(allowed("proposal-agent", AGENT)).toEqual([
+			"promote-origin",
+			"reject",
+			"abort",
+			"retry-verification",
+			"rollback",
+		]);
 	});
 
 	it("hides another owner's deliveries and proposals, and another tenant's", async () => {
