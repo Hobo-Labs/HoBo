@@ -65,12 +65,11 @@ The packages publish `effect` as a tilde range and every other bundled dependenc
 The SDK consumer verifier serves dependencies from a loopback registry.
 Before npm requests metadata, it follows required dependencies from staged
 manifests and explicit install targets. Optional and multi-version packages
-stay on demand. It groups up to eight packages per offline npm pack,
-with at most three npm processes. Each staged package
-excludes local configuration, environment files and lifecycle hooks.
-The registry matches archives by package name and version and computes
-SHA-512 integrity from the exact bytes it serves. Failed batches retry
-as individual packages under the same process limit.
+stay on demand. Each package is packed with `tar` from its installed files,
+one archive per CPU at a time, without local configuration, environment files
+and lifecycle hooks. The registry matches archives by package name and version
+and computes SHA-512 integrity from the exact bytes it serves. The core and the
+adapter consumer install and run their checks side by side.
 
 The consumer also installs the peer versions from `resolveSdkConsumerPeers`.
 React-family peers take their versions from the workspace `overrides`; other

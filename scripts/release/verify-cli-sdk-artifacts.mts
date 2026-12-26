@@ -17,9 +17,8 @@ import {
 	type IncomingMessage,
 	type ServerResponse,
 } from "node:http";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { setImmediate } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
@@ -394,11 +393,7 @@ function nextPatch(version: string): string {
 	return `${major}.${minor}.${Number(patch) + 1}`;
 }
 
-async function addStandIns(
-	index: RegistryIndex,
-	roots: readonly Package[],
-	directory: string,
-): Promise<void> {
+function addStandIns(index: RegistryIndex, roots: readonly Package[]): void {
 	const effect = index.get("effect");
 	if (!effect) throw new Error("The workspace does not install effect");
 	const wanted = [
@@ -407,20 +402,12 @@ async function addStandIns(
 			[...versions].map((version) => [name, version] as const),
 		),
 	];
-	const standIns = await Promise.all(
-		wanted.map(async ([name, version], position) => {
-			const installed = index.get(name);
-			const source = installed && newestVersion(installed).root;
-			if (!source) throw new Error(`${name} has no installed source`);
-			const root = join(directory, String(position));
-			const manifest = {
-				...(await stageOfflineDependency(source, root)),
-				version,
-			};
-			await writeFile(join(root, "package.json"), JSON.stringify(manifest));
-			return { manifest, root };
-		}),
-	);
+	const standIns = wanted.map(([name, version]) => {
+		const installed = index.get(name);
+		const source = installed && newestVersion(installed);
+		if (!source?.root) throw new Error(`${name} has no installed source`);
+		return { manifest: { ...source.manifest, version }, root: source.root };
+	});
 	for (const standIn of standIns) addPackage(index, standIn);
 }
 
@@ -441,100 +428,52 @@ export function checkDependencyProtocols(manifest: Package): void {
 		}
 }
 
-async function stageOfflineDependency(root: string, source: string) {
-	await cp(root, source, {
-		recursive: true,
-		filter: (file) => {
-			const parts = relative(root, file).split(sep);
-			return !parts.some(
-				(part) =>
-					part === "node_modules" ||
-					part === ".npmrc" ||
-					part === ".env" ||
-					part.startsWith(".env."),
-			);
-		},
-	});
-	if (!(await lstat(join(source, "package.json"))).isFile())
-		throw new Error("Expected a regular package manifest");
-	const manifest = packageSchema.parse(
-		JSON.parse(await readFile(join(source, "package.json"), "utf8")),
-	);
-	delete manifest.scripts;
-	delete manifest.devEngines;
-	await writeFile(join(source, "package.json"), JSON.stringify(manifest));
-	return manifest;
-}
-
-async function packOfflineBatch(
-	roots: string[],
-	packDir: string,
-	cacheDir: string,
-): Promise<Buffer[]> {
-	const dir = await mkdtemp(join(packDir, "pkg-"));
-	try {
-		const sources: string[] = [];
-		const expected: string[] = [];
-		for (const root of roots) {
-			const source = `./source-${sources.length}`;
-			const manifest = await stageOfflineDependency(root, join(dir, source));
-			expected.push(`${manifest.name}@${manifest.version}`);
-			sources.push(source);
-		}
-		const userConfig = join(dir, "user.npmrc");
-		const globalConfig = join(dir, "global.npmrc");
-		await writeFile(userConfig, "");
-		await writeFile(globalConfig, "");
-		const result = await exec(
-			"npm",
-			[
-				"pack",
-				"--json",
-				"--ignore-scripts",
-				`--userconfig=${userConfig}`,
-				`--globalconfig=${globalConfig}`,
-				"--offline",
-				`--cache=${cacheDir}`,
-				`--pack-destination=${dir}`,
-				...sources,
-			],
-			{
-				cwd: dir,
-				env: {
-					...isolatedProcessEnv(),
-					NODE_COMPILE_CACHE: join(packDir, "node-compile-cache"),
-				},
-				maxBuffer: roots.length * 4 * 1024 * 1024,
-			},
-		);
-		const entries = z
-			.array(z.object({ id: z.string(), filename: z.string() }))
-			.length(roots.length)
-			.parse(JSON.parse(result.stdout));
-		const files = new Map(entries.map(({ id, filename }) => [id, filename]));
-		if (new Set(files.values()).size !== roots.length)
-			throw new Error("Duplicate package archive");
-		const archives: Buffer[] = [];
-		for (const id of expected) {
-			const filename = files.get(id);
-			if (!filename || !/^[a-zA-Z0-9._+-]+[.]tgz$/u.test(filename))
-				throw new Error("Invalid package archive name");
-			archives.push(await readFile(join(dir, filename)));
-		}
-		return archives;
-	} finally {
-		await rm(dir, { recursive: true, force: true });
-	}
-}
-
 export async function packOfflineDependency(
 	root: string,
 	packDir: string,
-	cacheDir: string,
+	version?: string,
 ): Promise<Buffer> {
-	const [archive] = await packOfflineBatch([root], packDir, cacheDir);
-	if (!archive) throw new Error("Missing package archive");
-	return archive;
+	const manifestPath = join(root, "package.json");
+	if (!(await lstat(manifestPath)).isFile())
+		throw new Error("Expected a regular package manifest");
+	const manifest = packageSchema.parse(
+		JSON.parse(await readFile(manifestPath, "utf8")),
+	);
+	delete manifest.scripts;
+	delete manifest.devEngines;
+	const dir = await mkdtemp(join(packDir, "pkg-"));
+	try {
+		await mkdir(join(dir, "package"));
+		await writeFile(
+			join(dir, "package/package.json"),
+			JSON.stringify({ ...manifest, version: version ?? manifest.version }),
+		);
+		const archive = join(dir, "package.tgz");
+		await exec(
+			"tar",
+			[
+				"--use-compress-program=gzip -1",
+				`--file=${archive}`,
+				"--create",
+				"--hard-dereference",
+				"--exclude=node_modules",
+				"--exclude=.npmrc",
+				"--exclude=.env",
+				"--exclude=.env.*",
+				`--directory=${dir}`,
+				"package/package.json",
+				`--directory=${root}`,
+				"--anchored",
+				"--exclude=./package.json",
+				"--transform=s,^[.],package,",
+				".",
+			],
+			{ env: isolatedProcessEnv() },
+		);
+		return await readFile(archive);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 }
 
 function requiredDependencies(manifest: Package) {
@@ -546,13 +485,12 @@ function requiredDependencies(manifest: Package) {
 export async function registry(
 	index: RegistryIndex,
 	packDir: string,
-	cacheDir: string,
-	pack?: typeof packOfflineDependency,
+	pack: typeof packOfflineDependency = packOfflineDependency,
 	required: readonly string[] = [],
 ): Promise<{ url: string; close: () => Promise<void> }> {
 	const pending = new Set<Promise<void>>();
 	const archives = new Map<string, Promise<Buffer>>();
-	let slots = 3;
+	let slots = availableParallelism();
 	const waiters: (() => void)[] = [];
 	const withSlot = async <T,>(work: () => Promise<T>): Promise<T> => {
 		if (slots > 0) slots -= 1;
@@ -565,28 +503,6 @@ export async function registry(
 			else slots += 1;
 		}
 	};
-	let batch: { roots: string[]; result: Promise<Buffer[]> } | undefined;
-	const enqueue = async (root: string) => {
-		if (pack) return withSlot(() => pack(root, packDir, cacheDir));
-		if (!batch || batch.roots.length >= 8) {
-			const roots: string[] = [];
-			const result = setImmediate().then(() => {
-				if (batch?.roots === roots) batch = undefined;
-				return withSlot(() => packOfflineBatch(roots, packDir, cacheDir));
-			});
-			batch = { roots, result };
-		}
-		const current = batch;
-		const position = current.roots.push(root) - 1;
-		try {
-			const item = (await current.result)[position];
-			if (!item) throw new Error("Missing package archive");
-			return item;
-		} catch (error) {
-			if (current.roots.length === 1) throw error;
-			return withSlot(() => packOfflineDependency(root, packDir, cacheDir));
-		}
-	};
 	const packed = async (entry: RegistryPackage): Promise<Buffer> => {
 		if (entry.archive !== undefined) return entry.archive;
 		const root = entry.root;
@@ -594,7 +510,7 @@ export async function registry(
 		const key = `${entry.manifest.name}@${entry.manifest.version}`;
 		let work = archives.get(key);
 		if (!work) {
-			work = enqueue(root);
+			work = withSlot(() => pack(root, packDir, entry.manifest.version));
 			archives.set(key, work);
 		}
 		return work;
@@ -1052,7 +968,7 @@ export async function verifyCliSdkArtifacts(
 		if (!protobufRange)
 			throw new Error("Staged broker has no protobuf runtime dependency");
 		await indexInstalledPackages(workspace, index);
-		await addStandIns(index, published, join(temp, "stand-ins"));
+		addStandIns(index, published);
 		const cache = join(temp, "npm-cache");
 		const packs = join(temp, "packs");
 		const consumer = join(temp, "consumer");
@@ -1075,7 +991,7 @@ export async function verifyCliSdkArtifacts(
 		const adapterPeers = resolveSdkAdapterConsumerPeers(workspace);
 		for (const spec of [...corePeers, ...adapterPeers])
 			required.push(spec.slice(0, spec.lastIndexOf("@")));
-		const server = await registry(index, packs, cache, undefined, required);
+		const server = await registry(index, packs, undefined, required);
 		try {
 			const npm = [
 				`--registry=${server.url}`,
@@ -1087,193 +1003,203 @@ export async function verifyCliSdkArtifacts(
 				"--fetch-retry-mintimeout=100",
 				"--fetch-retry-maxtimeout=1000",
 			];
-			await exec(
-				"npm",
-				sdkConsumerNpmInstallArgv(npm, [...coreArchives, ...corePeers]),
-				{
-					cwd: consumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: sdkInstallTimeout(process.env),
-				},
-			);
-			await assertCoreSdkConsumerHasNoReact(consumer, npm, env);
-			await assertSingleEffectCopy(consumer);
-			await listSdkConsumerDependencyTree(consumer, npm, env);
-			await cp(
-				join(
-					dirname(fileURLToPath(import.meta.url)),
-					"cli-sdk-acceptance-child.mts",
-				),
-				join(consumer, "acceptance.mts"),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--experimental-strip-types",
-					"--no-warnings",
-					"--",
-					join(consumer, "acceptance.mts"),
-					workspace,
-				],
-				{
-					cwd: consumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: 120_000,
-				},
-			);
-			await cp(
-				join(
-					dirname(fileURLToPath(import.meta.url)),
-					"financial-sdk-acceptance-child.mts",
-				),
-				join(consumer, "financial-acceptance.mts"),
-			);
-			await cp(
-				join(
-					dirname(fileURLToPath(import.meta.url)),
-					"fixtures/financial-sdk-scenario.json",
-				),
-				join(consumer, "financial-scenario.json"),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--experimental-strip-types",
-					"--no-warnings",
-					"--",
-					join(consumer, "financial-acceptance.mts"),
-				],
-				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
-			);
-			await cp(
-				join(
-					dirname(fileURLToPath(import.meta.url)),
-					"iac-sdk-acceptance-child.mts",
-				),
-				join(consumer, "iac-acceptance.mts"),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--experimental-strip-types",
-					"--no-warnings",
-					"--",
-					join(consumer, "iac-acceptance.mts"),
-				],
-				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
-			);
-			await writeFile(
-				join(consumer, "identity.ts"),
-				[
-					'import type { DevRuntime, DevBindlePlan } from "@hobo-labs/cli/commands";',
-					'import { parseArgv as rootParse, CANONICAL_VERBS as rootVerbs } from "@hobo-labs/cli/commands";',
-					'import { parseArgv as subParse, CANONICAL_VERBS as subVerbs } from "@hobo-labs/cli/commands/argv";',
-					"const rootToSub: typeof subParse = rootParse; const subToRoot: typeof rootParse = subParse;",
-					"const rootVerbsToSub: typeof subVerbs = rootVerbs; const subVerbsToRoot: typeof rootVerbs = subVerbs;",
-					"void [rootToSub, subToRoot, rootVerbsToSub, subVerbsToRoot];",
-					'import type { ComponentHostPort, Streamer, ParsedComponentDescriptor, ProviderDescriptor, LinkRequest, HttpRequest } from "@hobo-labs/core";',
-					"declare const host: ComponentHostPort; declare const streamer: Streamer;",
-					"declare const component: ParsedComponentDescriptor; declare const providers: readonly ProviderDescriptor[];",
-					"declare const links: readonly LinkRequest[]; declare const probe: HttpRequest;",
-					"const plan: DevBindlePlan = { component, providers, links, probe };",
-					"const runtime: DevRuntime = { componentHost: host, streamer, plan, readEvents: () => [] }; void runtime;",
-				].join("\n"),
-			);
-			await writeFile(
-				join(consumer, "tsconfig.json"),
-				JSON.stringify({
-					compilerOptions: {
-						strict: true,
-						noEmit: true,
-						target: "ES2022",
-						module: "NodeNext",
-						moduleResolution: "NodeNext",
-						types: [],
-						skipLibCheck: false,
+			const verifyCoreConsumer = async () => {
+				await exec(
+					"npm",
+					sdkConsumerNpmInstallArgv(npm, [...coreArchives, ...corePeers]),
+					{
+						cwd: consumer,
+						env,
+						maxBuffer: 16 * 1024 * 1024,
+						timeout: sdkInstallTimeout(process.env),
 					},
-					include: ["identity.ts"],
-				}),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--",
-					join(consumer, "node_modules/typescript/bin/tsc"),
-					"-p",
-					"tsconfig.json",
-				],
-				{
-					cwd: consumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: 120_000,
-				},
-			);
-			await writeFile(
-				join(consumer, "iac-tsconfig.json"),
-				JSON.stringify({
-					extends: "./tsconfig.json",
-					compilerOptions: { skipLibCheck: true },
-					include: ["iac-acceptance.mts"],
-				}),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--",
-					join(consumer, "node_modules/typescript/bin/tsc"),
-					"-p",
-					"iac-tsconfig.json",
-				],
-				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
-			);
-			const adapterConsumer = join(temp, "adapter-consumer");
-			await mkdir(adapterConsumer);
-			await writeFile(
-				join(adapterConsumer, "package.json"),
-				JSON.stringify(sdkConsumerPackageJson("cli-sdk-adapter-consumer")),
-			);
-			await exec(
-				"npm",
-				sdkConsumerNpmInstallArgv(npm, [
-					...coreArchives,
-					...adapterArchives,
-					...corePeers,
-					...adapterPeers,
-				]),
-				{
-					cwd: adapterConsumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: sdkInstallTimeout(process.env),
-				},
-			);
-			await assertSingleEffectCopy(adapterConsumer);
-			await listSdkConsumerDependencyTree(adapterConsumer, npm, env);
-			await cp(
-				join(
-					dirname(fileURLToPath(import.meta.url)),
-					"cli-sdk-adapters-acceptance-child.mts",
-				),
-				join(adapterConsumer, "adapters-acceptance.mts"),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--experimental-strip-types",
-					"--no-warnings",
-					"--",
+				);
+				await assertCoreSdkConsumerHasNoReact(consumer, npm, env);
+				await assertSingleEffectCopy(consumer);
+				await listSdkConsumerDependencyTree(consumer, npm, env);
+				await cp(
+					join(
+						dirname(fileURLToPath(import.meta.url)),
+						"cli-sdk-acceptance-child.mts",
+					),
+					join(consumer, "acceptance.mts"),
+				);
+				await exec(
+					process.execPath,
+					[
+						"--experimental-strip-types",
+						"--no-warnings",
+						"--",
+						join(consumer, "acceptance.mts"),
+						workspace,
+					],
+					{
+						cwd: consumer,
+						env,
+						maxBuffer: 16 * 1024 * 1024,
+						timeout: 120_000,
+					},
+				);
+				await cp(
+					join(
+						dirname(fileURLToPath(import.meta.url)),
+						"financial-sdk-acceptance-child.mts",
+					),
+					join(consumer, "financial-acceptance.mts"),
+				);
+				await cp(
+					join(
+						dirname(fileURLToPath(import.meta.url)),
+						"fixtures/financial-sdk-scenario.json",
+					),
+					join(consumer, "financial-scenario.json"),
+				);
+				await exec(
+					process.execPath,
+					[
+						"--experimental-strip-types",
+						"--no-warnings",
+						"--",
+						join(consumer, "financial-acceptance.mts"),
+					],
+					{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+				);
+				await cp(
+					join(
+						dirname(fileURLToPath(import.meta.url)),
+						"iac-sdk-acceptance-child.mts",
+					),
+					join(consumer, "iac-acceptance.mts"),
+				);
+				await exec(
+					process.execPath,
+					[
+						"--experimental-strip-types",
+						"--no-warnings",
+						"--",
+						join(consumer, "iac-acceptance.mts"),
+					],
+					{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+				);
+				await writeFile(
+					join(consumer, "identity.ts"),
+					[
+						'import type { DevRuntime, DevBindlePlan } from "@hobo-labs/cli/commands";',
+						'import { parseArgv as rootParse, CANONICAL_VERBS as rootVerbs } from "@hobo-labs/cli/commands";',
+						'import { parseArgv as subParse, CANONICAL_VERBS as subVerbs } from "@hobo-labs/cli/commands/argv";',
+						"const rootToSub: typeof subParse = rootParse; const subToRoot: typeof rootParse = subParse;",
+						"const rootVerbsToSub: typeof subVerbs = rootVerbs; const subVerbsToRoot: typeof rootVerbs = subVerbs;",
+						"void [rootToSub, subToRoot, rootVerbsToSub, subVerbsToRoot];",
+						'import type { ComponentHostPort, Streamer, ParsedComponentDescriptor, ProviderDescriptor, LinkRequest, HttpRequest } from "@hobo-labs/core";',
+						"declare const host: ComponentHostPort; declare const streamer: Streamer;",
+						"declare const component: ParsedComponentDescriptor; declare const providers: readonly ProviderDescriptor[];",
+						"declare const links: readonly LinkRequest[]; declare const probe: HttpRequest;",
+						"const plan: DevBindlePlan = { component, providers, links, probe };",
+						"const runtime: DevRuntime = { componentHost: host, streamer, plan, readEvents: () => [] }; void runtime;",
+					].join("\n"),
+				);
+				await writeFile(
+					join(consumer, "tsconfig.json"),
+					JSON.stringify({
+						compilerOptions: {
+							strict: true,
+							noEmit: true,
+							target: "ES2022",
+							module: "NodeNext",
+							moduleResolution: "NodeNext",
+							types: [],
+							skipLibCheck: false,
+						},
+						include: ["identity.ts"],
+					}),
+				);
+				await exec(
+					process.execPath,
+					[
+						"--",
+						join(consumer, "node_modules/typescript/bin/tsc"),
+						"-p",
+						"tsconfig.json",
+					],
+					{
+						cwd: consumer,
+						env,
+						maxBuffer: 16 * 1024 * 1024,
+						timeout: 120_000,
+					},
+				);
+				await writeFile(
+					join(consumer, "iac-tsconfig.json"),
+					JSON.stringify({
+						extends: "./tsconfig.json",
+						compilerOptions: { skipLibCheck: true },
+						include: ["iac-acceptance.mts"],
+					}),
+				);
+				await exec(
+					process.execPath,
+					[
+						"--",
+						join(consumer, "node_modules/typescript/bin/tsc"),
+						"-p",
+						"iac-tsconfig.json",
+					],
+					{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+				);
+			};
+			const verifyAdapterConsumer = async () => {
+				const adapterConsumer = join(temp, "adapter-consumer");
+				await mkdir(adapterConsumer);
+				await writeFile(
+					join(adapterConsumer, "package.json"),
+					JSON.stringify(sdkConsumerPackageJson("cli-sdk-adapter-consumer")),
+				);
+				await exec(
+					"npm",
+					sdkConsumerNpmInstallArgv(npm, [
+						...coreArchives,
+						...adapterArchives,
+						...corePeers,
+						...adapterPeers,
+					]),
+					{
+						cwd: adapterConsumer,
+						env,
+						maxBuffer: 16 * 1024 * 1024,
+						timeout: sdkInstallTimeout(process.env),
+					},
+				);
+				await assertSingleEffectCopy(adapterConsumer);
+				await listSdkConsumerDependencyTree(adapterConsumer, npm, env);
+				await cp(
+					join(
+						dirname(fileURLToPath(import.meta.url)),
+						"cli-sdk-adapters-acceptance-child.mts",
+					),
 					join(adapterConsumer, "adapters-acceptance.mts"),
-				],
-				{
-					cwd: adapterConsumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: 120_000,
-				},
-			);
+				);
+				await exec(
+					process.execPath,
+					[
+						"--experimental-strip-types",
+						"--no-warnings",
+						"--",
+						join(adapterConsumer, "adapters-acceptance.mts"),
+					],
+					{
+						cwd: adapterConsumer,
+						env,
+						maxBuffer: 16 * 1024 * 1024,
+						timeout: 120_000,
+					},
+				);
+			};
+			const outcomes = await Promise.allSettled([
+				verifyCoreConsumer(),
+				verifyAdapterConsumer(),
+			]);
+			for (const outcome of outcomes)
+				if (outcome.status === "rejected") throw outcome.reason;
 		} finally {
 			await server.close();
 		}
