@@ -91,7 +91,7 @@ import {
 	STEP,
 } from "@hobo/cd-core/promotion";
 import { createDriftPolicy } from "@hobo/cd-core/reconcile";
-import { parseStatusBody } from "@hobo/cd-core/sets";
+import { foldCampStatus } from "@hobo/cd-core/sets";
 import { definitionDigest } from "@hobo/cd-core/sources";
 import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
 import { registrySources } from "@hobo/cd-package-registries/sources";
@@ -1957,6 +1957,8 @@ async function campLost(
 	}
 }
 
+const CATALOG_RESOURCE_KIND = "catalog-resolver";
+
 async function recordedPhysicalIds(
 	store: Pick<DurableEventStore, "read"> | undefined,
 	campId: CampId,
@@ -1964,12 +1966,23 @@ async function recordedPhysicalIds(
 ): Promise<readonly string[]> {
 	if (!store) return [];
 	const ids: string[] = [];
+	let fence = 0n;
 	for await (const event of store.read(CD_STREAMS.campStatus(campId))) {
-		if (event.type !== CD_EVENTS.StatusObserved || event.tenant !== tenant)
-			continue;
-		for (const { healthy, physicalId } of parseStatusBody(event.data)
-			?.resources ?? [])
-			if (healthy && physicalId !== "") ids.push(physicalId);
+		if (event.tenant !== tenant) continue;
+		const observation = foldCampStatus([event]);
+		if (observation?.campId !== campId) continue;
+		const token = BigInt(observation.fenceToken);
+		if (token < fence) continue;
+		fence = token;
+		if (event.type !== CD_EVENTS.StatusObserved) continue;
+		for (const row of observation.resources)
+			if (
+				row.kind === CATALOG_RESOURCE_KIND &&
+				row.resource !== "" &&
+				row.healthy &&
+				row.physicalId !== ""
+			)
+				ids.push(row.physicalId);
 	}
 	return ids;
 }
@@ -2096,7 +2109,7 @@ export function createCatalogResolverRealizer(
 			resources: resources.map((r) =>
 				create(ResourceObservationSchema, {
 					...r,
-					kind: "catalog-resolver",
+					kind: CATALOG_RESOURCE_KIND,
 				}),
 			),
 		});

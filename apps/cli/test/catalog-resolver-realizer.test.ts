@@ -690,6 +690,19 @@ describe("createCatalogResolverRealizer", () => {
 			await rm(dir, { recursive: true, force: true });
 		}
 	});
+	function startedAt(fenceToken: string) {
+		return statusEventsFor(
+			create(ReconcileObservationRecordSchema, {
+				campId: CAMP_ID,
+				reconcilerId: "conductor:other",
+				fenceToken,
+				status: ReconcileStatus.CONVERGING,
+				observedAt: new Date(0).toISOString(),
+			}),
+			"earlier",
+		).filter((event) => event.type === CD_EVENTS.ReconcileStarted);
+	}
+
 	describe("a tag that already exists", () => {
 		const releases = ["one", "two"].map((name) => {
 			const body = JSON.stringify({
@@ -708,6 +721,10 @@ describe("createCatalogResolverRealizer", () => {
 			readonly record: boolean;
 			readonly labels?: Record<string, string>;
 			readonly recordTenant?: string;
+			readonly recordKind?: string;
+			readonly recordCamp?: string;
+			readonly recordFence?: string;
+			readonly priorFence?: string;
 			readonly publishedBefore?: boolean;
 		}) {
 			const dir = await mkdtemp(join(tmpdir(), "catalog-owner-"));
@@ -771,23 +788,27 @@ describe("createCatalogResolverRealizer", () => {
 			const first = await realizer.converge(input, ctx);
 			expect(first.reasons).toEqual([]);
 			expect(tagged).toBe(releases[0]?.digest);
-			if (options.record)
+			if (options.record) {
+				const report = sanitizeObservation({
+					observation: first,
+					campId: options.recordCamp ?? CAMP_ID,
+					reconcilerId: "conductor:test",
+					fence: 1n,
+					nowMs: 0,
+					observeFields: [],
+					management: CampManagement.MANAGED,
+				});
+				const row = report.resources[0];
+				if (!row) throw new Error("missing catalog observation");
+				expect(row.kind).toBe("catalog-resolver");
+				if (options.recordKind !== undefined) row.kind = options.recordKind;
+				if (options.recordFence !== undefined)
+					report.fenceToken = options.recordFence;
+				const earlier =
+					options.priorFence === undefined ? [] : startedAt(options.priorFence);
 				await store.append(
 					CD_STREAMS.campStatus(CAMP_ID),
-					[
-						...statusEventsFor(
-							sanitizeObservation({
-								observation: first,
-								campId: CAMP_ID,
-								reconcilerId: "conductor:test",
-								fence: 1n,
-								nowMs: 0,
-								observeFields: [],
-								management: CampManagement.MANAGED,
-							}),
-							"first",
-						),
-					],
+					[...earlier, ...statusEventsFor(report, "first")],
 					{
 						expectedSeq: 0,
 						actor: ctx.principal,
@@ -795,6 +816,7 @@ describe("createCatalogResolverRealizer", () => {
 						fenceToken: 1n,
 					},
 				);
+			}
 			current = releases[1];
 			const second = await realizer.converge(input, ctx);
 			return {
@@ -805,6 +827,8 @@ describe("createCatalogResolverRealizer", () => {
 
 		it.each([
 			["the Camp's history records its content", { record: true }],
+			["the same fence started the pass", { record: true, priorFence: "1" }],
+			["the prior lease recorded it", { record: true, recordFence: "0" }],
 			[
 				"the topology names it as the Camp's own",
 				{ record: false, labels: { [L.owned]: "ghcr.io/hobo/app:stable" } },
@@ -819,6 +843,21 @@ describe("createCatalogResolverRealizer", () => {
 
 		it.each([
 			["nothing records it", { record: false }],
+			[
+				"a different realizer recorded the ID",
+				{ record: true, recordKind: "service" },
+			],
+			["the resource kind is missing", { record: true, recordKind: "" }],
+			[
+				"the observation names another Camp",
+				{ record: true, recordCamp: "other" },
+			],
+			["the fence is missing", { record: true, recordFence: "" }],
+			["the fence is noncanonical", { record: true, recordFence: "01" }],
+			[
+				"a higher fence already started a pass",
+				{ record: true, priorFence: "1", recordFence: "0" },
+			],
 			[
 				"only another tenant's history records it",
 				{ record: true, recordTenant: "other" },
@@ -944,7 +983,7 @@ describe("createCatalogResolverRealizer", () => {
 		) =>
 			store.append(
 				CD_STREAMS.campStatus(CAMP_ID),
-				[{ type: CD_EVENTS.ReconcileStarted, data: {} }],
+				startedAt(fenceToken.toString()),
 				{
 					expectedSeq: 0,
 					actor: { kind: "service", id: "conductor:other" },
