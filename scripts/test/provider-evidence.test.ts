@@ -10,12 +10,15 @@ import {
 } from "#hobo/ci-runner-catalog/runner-financial-catalog";
 import { cueBinary } from "../ci/dependency-advisories.mts";
 import {
+	guestsWithoutCalls,
 	npmReading,
 	type Observations,
 	providerSources,
 	type RunnerPrice,
 	readObservations,
+	readRecordedCalls,
 	sourceFindings,
+	undocumentedCalls,
 	unofferedSources,
 	unrecordedDates,
 	unrecordedPrices,
@@ -233,6 +236,7 @@ describe("the evidence signal", () => {
 	});
 });
 
+const NEON = "packages/internal/providers/data/neon";
 const NETLIFY = "packages/internal/providers/cloud/netlify";
 const NETLIFY_NPM = "https://registry.npmjs.org/netlify-cli/latest";
 const NETLIFY_RELEASES = {
@@ -504,5 +508,80 @@ describe("the observations behind the runner prices", () => {
 			unrecordedPrices(prices, observations[RUNNER_CATALOG] ?? {}),
 			[],
 		);
+	});
+});
+
+describe("the endpoints the guest providers call", () => {
+	const calls = readRecordedCalls(cueBinary(process.env));
+
+	it("are each quoted from a page the package cites", () => {
+		assert.deepEqual(undocumentedCalls(calls, observations), []);
+	});
+
+	it("are recorded for every package that offers a product without an account", () => {
+		assert.deepEqual(guestsWithoutCalls(providerSources(), calls), []);
+		assert.deepEqual(
+			guestsWithoutCalls(providerSources(), {})
+				.map((line) => line.split(":")[0])
+				.sort(),
+			Object.keys(calls).sort(),
+		);
+	});
+
+	it("may be left out only when each product needs the owner's account", () => {
+		const offering = (...bootstraps: string[]) => ({
+			[`${DIRECTORY}/src/definition.ts`]: [
+				"providerEvidenceExpiresAtMs(CHECKED_AT)",
+				...bootstraps.map((bootstrap) => `bootstrap: "${bootstrap}",`),
+			].join("\n"),
+		});
+		const missing = [
+			`${DIRECTORY}: recordedCalls names no contract with a call`,
+		];
+		assert.deepEqual(
+			guestsWithoutCalls(offering("operator-credential"), {}),
+			[],
+		);
+		assert.deepEqual(
+			guestsWithoutCalls(
+				offering("operator-credential", "anonymous-claimable"),
+				{},
+			),
+			missing,
+		);
+		assert.deepEqual(guestsWithoutCalls(offering(), {}), missing);
+		assert.deepEqual(
+			guestsWithoutCalls(offering(), { [DIRECTORY]: [] }),
+			missing,
+		);
+	});
+
+	it("are rejected when no page documents them, as neon.new's was", () => {
+		assert.deepEqual(
+			undocumentedCalls(
+				{ [NEON]: [{ method: "POST", path: "/api/v1/database" }] },
+				observations,
+			),
+			[
+				`${NEON}: no cited page is recorded as documenting POST /api/v1/database`,
+			],
+		);
+	});
+
+	it("are all rejected once no quote names a path or command", () => {
+		const silent = Object.fromEntries(
+			Object.keys(calls).map((directory) => [
+				directory,
+				{
+					"https://example.test/docs": {
+						checkedAt: "2026-12-26",
+						quotes: ["The page describes another product"],
+					},
+				},
+			]),
+		);
+		const rejected = undocumentedCalls(calls, silent);
+		for (const directory of Object.keys(calls))
+			assert.ok(rejected.some((line) => line.startsWith(directory)));
 	});
 });
