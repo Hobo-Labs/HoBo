@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 export const RELAY_LEASE_NAMESPACE = "05b8d12d-78ba-5187-b4d2-f53efe23deb0";
 
 export const RELAY_MAX_GENERATION = 64;
-export const RELAY_REBUILD_GENERATION = 3;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DETERMINISTIC_LEASE =

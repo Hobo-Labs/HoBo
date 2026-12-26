@@ -29,7 +29,6 @@ import { githubCiProviders } from "../provider-contracts.js";
 import { servedRunnerLabel } from "../runner-labels.js";
 import {
 	RELAY_MAX_GENERATION,
-	RELAY_REBUILD_GENERATION,
 	relayJobKey,
 	relayLeaseCandidates,
 	relayLeaseNames,
@@ -179,10 +178,7 @@ export async function rebuildLease(
 		return { kind: "present", leaseId: record.leaseId };
 	const bound = Math.min(
 		RELAY_MAX_GENERATION,
-		Math.max(
-			options.maxGeneration ?? RELAY_REBUILD_GENERATION,
-			record?.generation ?? 0,
-		),
+		Math.max(options.maxGeneration ?? 3, record?.generation ?? 0),
 	);
 	const candidates = relayLeaseCandidates(identity, bound);
 	const cached = (
@@ -211,7 +207,7 @@ export async function rebuildLease(
 	}
 	const github = await discovery.job(job);
 	if (!github) return { kind: "unknown" };
-	const releaseHolds = async (keep: number) =>
+	const releaseHolds = async (keep?: number) =>
 		store.releasePlanHolds(
 			jobAccountId(
 				(await access.snapshot()).state.configuration?.connections ?? [],
@@ -224,11 +220,10 @@ export async function rebuildLease(
 	if (github.status === "completed") {
 		const ended = clone(JobSchema, job);
 		ended.runnerName = github.runnerName ?? "";
-		await store.finishLostJob(
-			ended,
-			candidates.map((entry) => entry.leaseId),
-			at,
-			github,
+		await store.finishLostJob(ended, github);
+		const ran = leaseIdFromBoxRunnerName(ended.runnerName);
+		await releaseHolds(
+			candidates.find((entry) => entry.leaseId === ran)?.generation,
 		);
 		await access.restoreJob(key, (current) =>
 			current?.state === "terminal"

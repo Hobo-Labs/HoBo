@@ -1819,19 +1819,24 @@ seconds per instance.
 
 When the cache is lost and a job ends before its lease is rebuilt, the store
 meters the job from GitHub's start and completion times, under the lease id its
-runner was named after. A usage key counts once, so usage recorded before the
-loss is not counted again. GitHub reports no egress, so that lease's egress is
-not metered. The resource is the offer its in-flight entry names, else the
-account's only offer, else the one provider its offers share, else
-`recovered-runner`. A job that never got a relay runner is not metered. A lease
-that was rebuilt without an offer is metered the same way when its job ends; if
-that fails, `observe` throws so the delivery is repeated.
+runner was named after. It writes no lease record for it. A usage key counts
+once, so usage recorded before the loss is not counted again. GitHub reports no
+egress, so that lease's egress is not metered. The resource is the offer its
+in-flight entry names, else the account's only offer, else the one provider its
+offers share, else `recovered-runner`. A job with no running time only releases
+the reservation, and a job that never got a relay runner is not metered. A lease
+that was rebuilt without an offer is metered the same way when its job ends,
+even if it was cancelled. If the plan does not answer, `observe` and
+`rebuildLease` throw so that the delivery is repeated; a `settle` that hands the
+usage to a durable queue keeps that rare.
+
+`observe` settles only the lease the runner is named after, because runners can
+swap jobs. `rebuildLease` also releases the job's other possible leases.
 
 Usage is lost when billing stays down for more than 24 hours after a job ends,
 because its lease record expires, and when the cache is lost and GitHub's
-completion event never arrives. A reservation can then stay held until the
-billing period ends; so can one whose release fails after the cache is lost.
-`@hobo/relay` does not pass a plan yet.
+completion event never arrives or stops being repeated. A reservation can then
+stay held until the billing period ends.
 
 **What the host is told.** `onLeaseChange({ lease, type, at, previousState })`
 runs after every lease record the store writes (`previousState` is absent for a
