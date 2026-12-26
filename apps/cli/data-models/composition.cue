@@ -42,7 +42,7 @@ package hobo
 	probeStatus:         int & >=100 & <=599
 	expiresAt?:          string
 	contentFingerprint?: string & =~"^sha256:[a-f0-9]{64}$"
-	resources?: [...#LocalDeploymentResource]
+	resources?:          [...#LocalDeploymentResource]
 }
 
 #LocalDeploymentLaunch: {
