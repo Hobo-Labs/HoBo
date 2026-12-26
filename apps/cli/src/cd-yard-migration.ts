@@ -636,7 +636,7 @@ async function handoverState(
 		)
 		.at(-1);
 	if (!attempt) return "not-contracted";
-	if (attempt.type !== MIGRATION_EVENTS.Held) return "in-progress";
+	if (attempt.type === MIGRATION_EVENTS.FenceRequested) return "in-progress";
 	const fence = sourceFence.parse(move.source.engine.fence);
 	return (await fence.heldToken(input.scope)) === undefined
 		? "not-contracted"
