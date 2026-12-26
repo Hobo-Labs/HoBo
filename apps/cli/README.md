@@ -720,18 +720,28 @@ never unlocks an unknown native write.
 
 Hosted `hobo down` can be rerun at any time. A finished teardown returns the same
 result without a new quote, reservation or provider call. An unfinished one resumes
-its recorded operation and never sends the same DELETE twice.
+its recorded operation: each delete is claimed in the mutation journal just before
+it is sent, so a rerun sends the ones that were never sent and never repeats one
+whose outcome is unknown.
+
+`down` never reports `destroyed` while a version of the deployment still runs. After
+a failed upgrade was rolled back, it retires the restored version. That needs a
+decommission template naming the restored artifact and its `sourceIncarnationId`;
+without one, `down` refuses and names both.
 
 - **Kept resources.** `down` deletes a resource only when a durable receipt shows
   that this deployment, or an earlier version of it, created it. Any other resource,
   such as one pinned through `resourceIdentities`, is left running and listed as
-  `resource.Kept`. Its bill is not part of the settlement.
-- **Failed first install.** With no earlier version to restore, `down` revokes the
-  route when the routing adapter supports it and deletes what the install created.
-  It then stays `needs-human`: the budget reservation is held until its owner settles
+  `resource.Kept`. Its bill is not part of the settlement. When earlier artifacts or
+  receipts are missing, so that the origin cannot be traced, `down` refuses with
+  `HOBO_HOSTING_EVIDENCE_INVALID` and deletes nothing.
+- **Failed first install.** `hobo up` leaves a failed first install in place. With no
+  earlier version to restore, `down` revokes the route when the routing adapter
+  supports it and deletes what the install created. It then stays `needs-human`: the budget reservation is held until its owner settles
   it against the provider's final bill. If a deletion cannot be confirmed, the
-  resources are listed as unverified. Data resources still need an entry in
-  `destructiveResourceApprovals`.
+  resources are listed as unverified. Every data resource needs an entry in
+  `destructiveResourceApprovals` before the install starts; otherwise nothing is
+  deleted, and the install has to be removed at the provider.
 - **Refusals.** Missing or mismatched teardown configuration is reported with a
   code (`HOBO_HOSTING_UNKNOWN`, `HOBO_HOSTING_NOT_CONFIGURED` or
   `HOBO_HOSTING_EVIDENCE_INVALID`) and the step that fixes it, before any deletion.

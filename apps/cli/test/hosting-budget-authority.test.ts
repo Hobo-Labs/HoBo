@@ -991,6 +991,7 @@ describe("hosting execution of an admitted deployment", () => {
 			deps,
 			admission,
 			actions,
+			provider,
 			resolved,
 			template,
 			retirement,
@@ -1022,6 +1023,24 @@ describe("hosting execution of an admitted deployment", () => {
 			status: "destroyed",
 		});
 		expect(app.actions).toEqual(retired);
+		const unreadable = {
+			...app.provider,
+			describeTeardown: async () => {
+				throw new Error("artifact removed");
+			},
+		};
+		expect(
+			await app.open({ provider: unreadable }).execution.down(app.down),
+		).toMatchObject({
+			status: "destroyed",
+			progress: [
+				{},
+				{
+					type: "resource.KeptUnknown",
+					detail: expect.stringContaining("artifact removed"),
+				},
+			],
+		});
 		expect((await host.status("app"))?.plan?.transitionId).toBe(
 			"app-retirement",
 		);
@@ -1046,6 +1065,55 @@ describe("hosting execution of an admitted deployment", () => {
 		expect(app.resolved).toEqual([]);
 		expect(app.fx.authority.read(new Date(NOW).toISOString())).toEqual(ledger);
 	});
+
+	it.each(["up", "down"])(
+		"retires the restored version after %s rolled a failed upgrade back",
+		async (trigger) => {
+			const app = await admitted(
+				{},
+				{
+					observe: ({ operation }) =>
+						operation.action === HostingTransitionAction.VERIFY
+							? { outcome: "failed" }
+							: {},
+				},
+			);
+			const templates = new Map([
+				["app", { ...app.template, sourceIncarnationId: "v1" }],
+			]);
+			const open = (retirement: typeof app.retirement) =>
+				app.open({
+					templates,
+					decommissionTemplates: new Map([["app", retirement]]),
+				});
+			const up = await app
+				.open({
+					templates,
+					maximumStepsPerResume: trigger === "down" ? 1 : 32,
+				})
+				.execution.up({ admission: app.admission, session });
+			expect(up.status).toBe(trigger === "up" ? "rolled-back" : "waiting");
+			for (let run = 0; run < 2; run++)
+				await expect(
+					open(app.retirement).execution.down(app.down),
+				).rejects.toMatchObject({
+					code: "HOBO_HOSTING_NOT_CONFIGURED",
+					remediation: [
+						expect.stringContaining(
+							`${app.template.sourcePlanId} of transition v1`,
+						),
+					],
+				});
+			expect(app.actions).not.toContain(HostingTransitionAction.RETIRE);
+			const down = await open({
+				...app.retirement,
+				sourcePlanId: app.template.sourcePlanId,
+				sourceIncarnationId: "v1",
+			}).execution.down(app.down);
+			expect(down, JSON.stringify(down)).toMatchObject({ status: "destroyed" });
+			expect(app.actions.at(-1)).toBe(HostingTransitionAction.RETIRE);
+		},
+	);
 
 	it("waits after a provider timeout while retiring and never deletes twice", async () => {
 		let clock = NOW;

@@ -7,6 +7,7 @@ import {
 	DIGITALOCEAN_APP_WORKER_PRODUCT_ID,
 } from "@hobo/cloud-digitalocean";
 import { RAILWAY_SERVICE_PRODUCT_ID } from "@hobo/cloud-railway";
+import { CliError } from "@hobo/commands";
 import {
 	HostingTransitionAction as Action,
 	canonicalHostingEvidence,
@@ -162,6 +163,7 @@ export interface HostingTeardownScope {
 
 export interface ResolverHostingTransitionProvider
 	extends HostingTransitionProvider {
+	continueTeardown(request: HostingOperationRequest): Promise<void>;
 	describeTeardown(
 		plan: HostingOperationRequest["plan"],
 	): Promise<HostingTeardownScope>;
@@ -421,6 +423,16 @@ export function createResolverHostingTransitionProvider(
 			history.push(event);
 		return foldHostingTransition(history);
 	}
+	function unprovenOrigin(name: string, reason: string) {
+		return new CliError(
+			`cannot tell whether this deployment created ${name}: ${reason}`,
+			1,
+			"HOBO_HOSTING_EVIDENCE_INVALID",
+			[
+				`Restore the deployment's earlier artifacts, transitions and resource identities in the hosting configuration, then rerun \`hobo down\`. Nothing is deleted while the origin of ${name} is unknown.`,
+			],
+		);
+	}
 	async function createdByDeployment(
 		plan: HostingOperationRequest["plan"],
 		node: DeploymentPlan["resources"][number],
@@ -443,18 +455,34 @@ export function createResolverHostingTransitionProvider(
 			if (
 				observation?.operationId.replace(/:\d+:[A-Z]+$/u, "") ===
 				origin.sourceIncarnationId
-			)
-				return !pinned || observation.physicalId === pinned;
+			) {
+				if (pinned && observation.physicalId !== pinned)
+					throw unprovenOrigin(
+						node.name,
+						`its receipt names ${observation.physicalId}, but the configuration pins ${pinned}`,
+					);
+				return true;
+			}
 			const previous = (
 				await transition(plan.tenantId, origin.sourceIncarnationId)
 			)?.plan;
-			if (
-				previous?.deploymentId !== plan.deploymentId ||
-				previous.targetPlanId !== origin.sourcePlanId ||
-				!artifacts.has(previous.sourcePlanId) ||
-				!shared({ plan: previous }, node)
-			)
-				return false;
+			if (previous?.deploymentId !== plan.deploymentId) return false;
+			if (previous.targetPlanId !== origin.sourcePlanId)
+				throw unprovenOrigin(
+					node.name,
+					`transition ${previous.transitionId} installed another artifact`,
+				);
+			for (const id of [previous.sourcePlanId, previous.targetPlanId])
+				if (!artifacts.has(id))
+					throw unprovenOrigin(
+						node.name,
+						`artifact ${id} of transition ${previous.transitionId} is missing`,
+					);
+			if (!shared({ plan: previous }, node))
+				throw unprovenOrigin(
+					node.name,
+					`transition ${previous.transitionId} has no creation receipt for it`,
+				);
 			origin = previous;
 		}
 		return false;
@@ -845,12 +873,44 @@ export function createResolverHostingTransitionProvider(
 			}
 		return rows;
 	}
-	async function deleteResources(
+	async function attemptOnce(
+		request: HostingOperationRequest,
+		step: string,
+		action: (begin: () => Promise<void>) => Promise<void>,
+	) {
+		const journal = options.mutationJournal;
+		const { operationId, mutationResumes } = request.operation;
+		const mutationId = `hosting-teardown:${operationId}:${mutationResumes}:${step}`;
+		const requestDigest = `sha256:${createHash("sha256")
+			.update(JSON.stringify([request.plan.planDigest, mutationId]))
+			.digest("hex")}`;
+		const entry = { mutationId, requestDigest };
+		const prior = await journal.inspect?.(entry);
+		if (prior && prior.status !== "missing") return;
+		const attempt = { claim: "" };
+		const begin = async () => {
+			attempt.claim ||= (await journal.claim(entry)).status;
+			if (attempt.claim !== "claimed")
+				throw new Error("hosting teardown step was already attempted");
+		};
+		try {
+			await action(begin);
+			await begin();
+			await journal.acknowledge(mutationId, requestDigest);
+		} catch (error) {
+			if (attempt.claim === "claimed")
+				await journal.uncertain(mutationId, requestDigest);
+			else if (attempt.claim) return;
+			throw error;
+		}
+	}
+	async function deletableResources(
 		request: HostingOperationRequest,
 		artifactId: string,
 	) {
 		const plan = artifact(artifactId);
 		const kept = await keptResources(request);
+		const nodes = [];
 		for (const name of [...plan.dependencyOrder].reverse()) {
 			const node = plan.resources.find((row) => row.name === name);
 			if (!node)
@@ -859,12 +919,26 @@ export function createResolverHostingTransitionProvider(
 				);
 			if (shared(request, node) || kept.has(name)) continue;
 			destructionAllowed(request, node);
-			const bound = await resource(request, artifactId, node);
-			await verifyMutation(request, bound.binding, bound.resolver.providerId);
-			await mutateResource(request, node, bound, () =>
-				bound.resolver.delete(bound.resolve, bound.transport),
-			);
+			nodes.push(node);
 		}
+		return nodes;
+	}
+	async function deleteResources(
+		request: HostingOperationRequest,
+		artifactId: string,
+	) {
+		for (const node of await deletableResources(request, artifactId))
+			await attemptOnce(request, `delete:${node.name}`, async (begin) => {
+				const bound = await resource(request, artifactId, node);
+				await verifyMutation(request, bound.binding, bound.resolver.providerId);
+				const transport = checkedTransport(request, async (call) => {
+					if (call.method !== "GET" && call.method !== "HEAD") await begin();
+					return bound.binding.transport(call);
+				});
+				await mutateResource(request, node, bound, () =>
+					bound.resolver.delete(bound.resolve, transport),
+				);
+			});
 	}
 	async function verifyRouting(
 		request: HostingOperationRequest,
@@ -885,18 +959,32 @@ export function createResolverHostingTransitionProvider(
 		)
 			throw new Error("hosting operation expired before routing I/O");
 	}
+	function configuredRouting(request: HostingOperationRequest) {
+		return routes.has(request.plan.deploymentId) ? routing(request) : undefined;
+	}
 	async function targetRouteActive(request: HostingOperationRequest) {
-		const plans = routes.get(request.plan.deploymentId);
+		const plans = configuredRouting(request);
 		return (await plans?.port.status(plans.target.planId))?.active === true;
 	}
 	async function removeFirstInstall(request: HostingOperationRequest) {
-		const plans = routes.get(request.plan.deploymentId);
-		if (plans?.port.revoke && (await targetRouteActive(request))) {
-			await verifyRouting(request, plans);
-			const revoked = await plans.port.revoke(plans.target.planId);
-			if (!revoked.ok)
-				throw new Error("routing adapter did not revoke the failed install");
-		}
+		const { plan } = request;
+		if (
+			(await transition(plan.tenantId, plan.transitionId))?.cancelRequested !==
+			true
+		)
+			throw new Error(
+				"a failed first install is removed only when its owner asks for it",
+			);
+		const plans = configuredRouting(request);
+		await deletableResources(request, plan.targetPlanId);
+		if (plans?.port.revoke && (await targetRouteActive(request)))
+			await attemptOnce(request, "revoke-route", async (begin) => {
+				await verifyRouting(request, plans);
+				await begin();
+				const revoked = await plans.port.revoke?.(plans.target.planId);
+				if (!revoked?.ok)
+					throw new Error("routing adapter did not revoke the failed install");
+			});
 		await deleteResources(request, request.plan.targetPlanId);
 	}
 	function routing(request: HostingOperationRequest) {
@@ -985,7 +1073,7 @@ export function createResolverHostingTransitionProvider(
 		};
 	}
 
-	return {
+	const provider: ResolverHostingTransitionProvider = {
 		contractId: `hobo.hosting-resolver-execution/v2:${createHash("sha256")
 			.update(
 				canonicalHostingEvidence({
@@ -1108,17 +1196,22 @@ export function createResolverHostingTransitionProvider(
 					servingArtifact,
 					await observations(request, servingArtifact),
 				);
-				await verifyRouting(request, plans);
-				const result = await plans.port.apply(plan);
-				if (
-					result.planId !== plan.planId ||
-					result.provider !== plans.port.provider ||
-					result.realized !== "full"
-				)
-					throw new Error(
-						"routing adapter did not realize the exact approved plan",
-					);
-				if (action === Action.RESTORE) {
+				const applyRoute = async (begin?: () => Promise<void>) => {
+					await verifyRouting(request, plans);
+					await begin?.();
+					const result = await plans.port.apply(plan);
+					if (
+						result.planId !== plan.planId ||
+						result.provider !== plans.port.provider ||
+						result.realized !== "full"
+					)
+						throw new Error(
+							"routing adapter did not realize the exact approved plan",
+						);
+				};
+				if (action === Action.SHIFT) await applyRoute();
+				else {
+					await attemptOnce(request, "restore-route", applyRoute);
 					const status = await plans.port.status(plan.planId);
 					if (
 						status?.planId !== plan.planId ||
@@ -1311,6 +1404,11 @@ export function createResolverHostingTransitionProvider(
 				destinationLiabilityFinalized: liability.finalized,
 			};
 		},
+		async continueTeardown(request) {
+			if (![Action.RESTORE, Action.RETIRE].includes(request.operation.action))
+				throw new Error("only a recorded teardown can be continued");
+			await provider.execute(request);
+		},
 		describeTeardown: async (plan) => ({
 			kept: [...(await keptResources({ plan }))],
 			firstInstall: firstInstall({ plan }),
@@ -1320,4 +1418,5 @@ export function createResolverHostingTransitionProvider(
 					: artifact(plan.targetPlanId).resources.map((row) => row.name),
 		}),
 	};
+	return provider;
 }
