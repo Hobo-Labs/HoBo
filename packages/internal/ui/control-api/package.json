@@ -28,12 +28,14 @@
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/management": "workspace:*",
+		"@hobo/registry": "workspace:*",
 		"@hobo/ui-widgets": "workspace:*",
 		"react": "19.3.1",
 		"react-dom": "19.3.1"
 	},
 	"devDependencies": {
 		"@hobo/cd-core": "workspace:*",
+		"@hobo/identity-core": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@types/node": "^22.15.29",
 		"@types/react": "19.3.4",
