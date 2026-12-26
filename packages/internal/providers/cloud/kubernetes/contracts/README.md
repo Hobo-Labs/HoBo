@@ -45,7 +45,7 @@ the review.
 The calls the resource resolvers make: a Deployment in the order a reconcile,
 an update and a delete make them, the first reconcile of a Service, a Job, a
 CronJob and a PersistentVolumeClaim, and a Secret through create, adoption,
-rotation, a type the request did not ask for, and delete. `test/resolvers.test.ts` drives
+rotation, a dropped key, a type the request did not ask for, and delete. `test/resolvers.test.ts` drives
 the Deployment and Secret resolvers through `pactBackedTransport` with a lifecycle
 (absent, then present after the create, absent again after the delete). Each
 test asserts that every request matched a recorded interaction, with its
@@ -62,16 +62,16 @@ refuses before or instead of an apiserver answer, which a pact does not record.
 | Interaction | What it pins |
 |---|---|
 | read a Deployment that is not there | A 404 `Status` reads as absent, so the resolver creates |
-| create the Deployment the request authored | `POST` of the manifest built from the request: `apps/v1`, the name and namespace the request owns, its spec |
+| create the Deployment the request authored | `POST` of the manifest built from the request: `apps/v1`, the name and namespace the request owns, its spec, the `app.kubernetes.io/managed-by: hobo` label and the `hobo.dev/owner` annotation |
 | read the Deployment it created | A second reconcile adopts it and sends no second create |
-| merge-patch a changed Deployment spec | `PATCH` with `application/merge-patch+json` carrying only the spec |
-| delete the Deployment | A 200 `Status` of `Success` |
-| delete a Deployment that is already gone | A 404 is success for a delete |
+| merge-patch a changed Deployment spec | `PATCH` with `application/merge-patch+json` carrying the spec and the uid of the object that was read |
+| delete the Deployment | `preconditions.uid` names the object that was read; a 200 `Status` of `Success` |
 | read a Secret that is not there, then create it from the host's custody | `POST` of `v1` `Secret`, type `Opaque`, `data` holding exactly the encoded keys the custody returned |
 | read the Secret it created | Matching `data` adopts it with no patch; outputs name the keys and never a value |
-| merge-patch a rotated Secret's data | `PATCH` with `application/merge-patch+json` carrying the whole `data` map, so a dropped key is removed |
+| merge-patch a rotated Secret's data | `PATCH` with `application/merge-patch+json` carrying the uid and the whole `data` map |
+| merge-patch a Secret whose password key was dropped | The dropped key is sent as `null`, because a merge patch keeps every key it does not name |
 | read a Secret whose type is not the one requested | The resolver reports the immutable `type` as drift and sends nothing |
-| delete the Secret, and delete one that is already gone | A 200 `Status` of `Success`, and a 404 that is success for a delete |
+| delete the Secret | `preconditions.uid` names the Secret that was read; a 200 `Status` of `Success` |
 | read a Job created from an earlier pod template, and a PersistentVolumeClaim bound at a smaller size | A spec fixed at creation that differs from the request is reported as drift and adopted; nothing is patched |
 | read, then create, a Service, a Job, a CronJob and a PersistentVolumeClaim | Each kind goes to its own API root (`/api/v1` or `/apis/batch/v1`), and a Service publishes its in-cluster DNS name |
 
