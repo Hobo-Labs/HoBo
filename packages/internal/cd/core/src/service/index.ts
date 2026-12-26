@@ -1,6 +1,12 @@
 export * from "./control-api.js";
 export * from "./errors.js";
 export * from "./health.js";
+export {
+	type NodeDelivery,
+	type NodeDeliverySnapshot,
+	readDeliverySnapshot,
+	readNodeDelivery,
+} from "./node-delivery.js";
 export * from "./openapi.js";
 export * from "./release-actions.js";
 export * from "./release-continuation.js";

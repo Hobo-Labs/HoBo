@@ -66,6 +66,7 @@ export type CdControlApiDeps = Readonly<{
 		| "fanout"
 		| "failover"
 		| "posture"
+		| "verification"
 		| "feed"
 	> &
 		Partial<Pick<ContinuousDelivery, "artifacts">>;

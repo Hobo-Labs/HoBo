@@ -8,6 +8,9 @@ import {
 	ArtifactKind,
 	BuildManifestRecordSchema,
 	BuildRecordSchema,
+	PromotionRecordSchema,
+	PromotionState,
+	VerificationResultRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { sha256Digest } from "../../src/artifacts/digest.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
@@ -51,6 +54,99 @@ describe("CD read API — routes", () => {
 		expect(prod.available[0]).toMatchObject({
 			buildId: BUILD_ID,
 			via: ["staging"],
+		});
+	});
+
+	it("GET /v1/cd/pipelines/{name}: shows what an operator can decide on at each stage", async () => {
+		const { api, state } = setupApi();
+		const read = async () => {
+			const body = await json(
+				await api.handle(get("/v1/cd/pipelines/shop"), signal()),
+			);
+			return body.value.nodes[1].delivery;
+		};
+		const { promotions, approvals } = state;
+		state.promotions = [];
+		expect(await read()).toEqual({
+			holds: [],
+			candidates: [],
+			exemptions: [],
+			approvals: [],
+			moving: [],
+			finished: [],
+			verifications: [],
+		});
+		const waiting = create(PromotionRecordSchema, {
+			promotionId: "prm-3",
+			buildId: BUILD_ID,
+			targetCampIds: ["eu-1"],
+			pipeline: "shop",
+			node: "prod",
+			state: PromotionState.AWAITING_APPROVAL,
+		});
+		const rolledBack = create(PromotionRecordSchema, {
+			promotionId: "rollback_1",
+			buildId: BUILD_ID,
+			targetCampIds: ["eu-1"],
+			state: PromotionState.ROLLED_BACK,
+			reasons: [{ code: "rolled-back", message: "error rate doubled" }],
+		});
+		state.promotions = [waiting, rolledBack, ...promotions];
+		state.holds = [
+			{
+				pipeline: "shop",
+				node: "prod",
+				buildId: "f0",
+				heldAtMs: 1_700_000_000_000,
+			},
+			{ pipeline: "shop", node: "staging", buildId: "f0", heldAtMs: 0 },
+		];
+		state.candidates["shop/prod"] = [
+			{
+				buildId: BUILD_ID,
+				alias: "brave-otter",
+				lineage: "soaking",
+				availableAtMs: 1_700_000_060_000,
+				remainingSoakMs: 60_000,
+				exemptions: approvals,
+			},
+		];
+		state.verifications = [
+			{
+				result: create(VerificationResultRecordSchema, {
+					verificationId: "ver-2",
+					campId: "eu-1",
+					buildId: BUILD_ID,
+					startedAt: "2026-11-01T04:30:00.000Z",
+				}),
+				rerun: {
+					rerunOf: "ver-1",
+					reason: "probe was down",
+					requestedBy: "user:ops",
+				},
+			},
+		];
+		const delivery = await read();
+		expect(delivery).toMatchObject({
+			holds: [{ buildId: "f0", heldAt: "2023-11-14T22:13:20.000Z" }],
+			candidates: [{ lineage: "soaking", remainingSoakMs: 60_000 }],
+			exemptions: [{ campId: "eu-2", approvedBy: "user:ops" }],
+			approvals: [{ promotionId: "prm-3" }],
+			moving: [{ promotionId: "prm-2", state: "VERIFYING" }],
+			finished: [
+				{
+					promotionId: "rollback_1",
+					reasons: [{ message: "error rate doubled" }],
+				},
+			],
+			verifications: [
+				{
+					verificationId: "ver-2",
+					verdict: "RUNNING",
+					rerunOf: "ver-1",
+					requestReason: "probe was down",
+				},
+			],
 		});
 	});
 

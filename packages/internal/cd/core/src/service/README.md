@@ -113,7 +113,7 @@ deadline; what was still pending is reported as `drain-deadline-exceeded` in
 
 | Path | Value |
 |---|---|
-| `/v1/cd/pipelines/{name}` | graph: per node `edges`, `camps` (current build + Set per Camp), `available` builds, and for placed nodes `placement`, `decisionId`, `qualified` |
+| `/v1/cd/pipelines/{name}` | graph: per node `edges`, `camps` (current build + Set per Camp), `available` builds, and for placed nodes `placement`, `decisionId`, `qualified`; `delivery` holds what an operator decides on: automatic-promotion `holds`, `candidates` with `lineage` (`ready`, `soaking`, `none`) and `remainingSoakMs`, lineage `exemptions` apart from promotions awaiting `approvals`, `moving` and the last five `finished` promotions with their reasons, and each Camp's `verifications` including re-runs |
 | `/v1/cd/builds/{id}` | Builds (id or alias) with a timeline across Camps: `recorded`, `promotion`, `qualified`, `approved`, `yanked`, `retired` |
 | `/v1/cd/promotions?camp=&limit=` | promotions (limit 1–1000, default 100) |
 | `/v1/cd/camps?set=&taint=&condition=` | inventory; `taint` = `NO_PLACE`/`NO_RUN`/key; `condition` = `READY`, `READY=false`, … |

@@ -43,6 +43,8 @@ type CdApiSchemaName =
 	| "Refusal"
 	| "CampCurrent"
 	| "PipelineNodeView"
+	| "NodeDelivery"
+	| "NodePromotion"
 	| "PipelineView"
 	| "TimelineEntry"
 	| "BuildTimeline"
@@ -238,6 +240,101 @@ export const CD_API_SCHEMAS: Readonly<Record<CdApiSchemaName, CdApiSchema>> =
 			reasons: arrayOf(ref("Reason")),
 		}),
 		CampCurrent: obj(["campId"], { campId: str, buildId: str, setId: str }),
+		NodePromotion: obj(
+			[
+				"promotionId",
+				"state",
+				"buildId",
+				"campIds",
+				"requestedBy",
+				"requestedAt",
+				"reasons",
+			],
+			{
+				promotionId: str,
+				state: str,
+				buildId: str,
+				campIds: strings,
+				requestedBy: str,
+				requestedAt: str,
+				reasons: arrayOf(ref("Reason")),
+			},
+		),
+		NodeDelivery: obj(
+			[
+				"holds",
+				"candidates",
+				"exemptions",
+				"approvals",
+				"moving",
+				"finished",
+				"verifications",
+			],
+			{
+				holds: arrayOf(
+					obj(["buildId", "heldAt"], { slot: str, buildId: str, heldAt: str }),
+				),
+				candidates: arrayOf(
+					obj(
+						["buildId", "alias", "lineage", "availableAt", "remainingSoakMs"],
+						{
+							buildId: str,
+							alias: str,
+							lineage: { type: "string", enum: ["ready", "soaking", "none"] },
+							availableAt: str,
+							remainingSoakMs: integer,
+						},
+					),
+				),
+				exemptions: arrayOf(
+					obj(
+						[
+							"buildId",
+							"campId",
+							"approvedBy",
+							"approvedAt",
+							"expiresAt",
+							"reason",
+						],
+						{
+							buildId: str,
+							campId: str,
+							approvedBy: str,
+							approvedAt: str,
+							expiresAt: str,
+							reason: str,
+						},
+					),
+				),
+				approvals: arrayOf(ref("NodePromotion")),
+				moving: arrayOf(ref("NodePromotion")),
+				finished: arrayOf(ref("NodePromotion")),
+				verifications: arrayOf(
+					obj(
+						[
+							"verificationId",
+							"campId",
+							"buildId",
+							"verdict",
+							"startedAt",
+							"reasons",
+						],
+						{
+							verificationId: str,
+							campId: str,
+							buildId: str,
+							verdict: str,
+							startedAt: str,
+							finishedAt: str,
+							rerunOf: str,
+							requestedBy: str,
+							requestReason: str,
+							reasons: arrayOf(ref("Reason")),
+						},
+					),
+				),
+			},
+		),
 		PipelineNodeView: obj(["name", "edges", "camps", "available"], {
 			name: str,
 			edges: obj(["fromSources", "fromNodes"], {
@@ -249,6 +346,7 @@ export const CD_API_SCHEMAS: Readonly<Record<CdApiSchemaName, CdApiSchema>> =
 			qualified: obj(["campIds"], { campIds: strings, buildId: str }),
 			camps: arrayOf(ref("CampCurrent")),
 			available: arrayOf(record("BuildAvailabilityRecord", ["buildId"])),
+			delivery: ref("NodeDelivery"),
 		}),
 		PipelineView: obj(["pipeline", "nodes"], {
 			pipeline: record("PipelineRecord", ["name"]),
