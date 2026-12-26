@@ -1225,10 +1225,12 @@ outcome.
 ## CLI and tenant stores on PostgreSQL
 
 The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority,
-hosted tenant billing, the metered hosted host, the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
+hosted tenant billing, the metered hosted host, the tenant lifecycle, the CI relay's plan host client or the packages
+those build on. It starts the PostgreSQL 16 image that `data-live` pins
 and runs the CLI's four suites that need a server, and the tenant erasure and deployment quota suites of
-`tools/control-plane-integration`. Workspace shards skip them. The lane fails when a test is skipped. A merge group
-runs it only when it is validated as a refreshed pull request.
+`tools/control-plane-integration`. It also starts the Valkey image that `kv-live` pins and runs the relay's plan host
+suite against both servers: an outage before a job and as one ends, a lost cache and repeated calls. Workspace shards
+skip them. The lane fails when a test is skipped. A merge group runs it only when it is validated as a refreshed pull request.
 
 It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
 to `main` instead of 24 (measured on 2026-12-23).

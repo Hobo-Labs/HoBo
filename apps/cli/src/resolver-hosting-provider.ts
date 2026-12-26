@@ -33,12 +33,12 @@ import {
 	parseResolveRequest,
 	parseResourceLifecycleObservation,
 	parseRoutingPlan,
+	type RegisteredResolver,
 	type ResolvedResourceRef,
 	type ResourceLifecycleContext,
 	type ResourceLifecycleObservation,
 	ResourceLifecycleObservationRecordSchema,
 	type ResourceMutationJournal,
-	type ResourceResolver,
 	type RoutingPlan,
 	type TrafficRoutingPort,
 } from "@hobo-labs/core";
@@ -87,14 +87,13 @@ export interface HostingDesiredInput {
 	readonly contentDigest?: string;
 	readonly logicalId: string;
 	readonly operationId: string;
-	readonly ownershipRef: string;
 }
 
 export interface ProductionResolverBinding {
 	readonly prepareDesired?: (input: HostingDesiredInput) => JsonObject;
 	readonly observeLifecycle?: HostingResourceLifecycleReader;
 	readonly observeOperatingLiability: HostingOperatingLiabilityReader;
-	readonly registry: { get(productId: string): ResourceResolver | undefined };
+	readonly registry: { get(productId: string): RegisteredResolver | undefined };
 	readonly transport: HttpTransport;
 	readonly credentialRef: string;
 	readonly providerAccountId: string;
@@ -695,7 +694,6 @@ export function createResolverHostingTransitionProvider(
 			? { ...observedContext, physicalId }
 			: observedContext;
 		const stableOperationId = `hosting:${identityDigest}`;
-		const ownershipRef = `${request.plan.tenantId}/${request.plan.deploymentId}/${incarnation(request, identityArtifact)}/${node.name}`;
 		const parameters = cloneAsJson(node.realizationParameters);
 		if (!isJsonObject(parameters))
 			throw new Error(
@@ -713,13 +711,11 @@ export function createResolverHostingTransitionProvider(
 						: undefined),
 					logicalId,
 					operationId: stableOperationId,
-					ownershipRef,
 				})
 			: {
 					...node.realizationParameters,
 					planDigest: artifactId,
 					operationId: stableOperationId,
-					ownershipRef,
 				};
 		const resolve = parseResolveRequest({
 			ref,

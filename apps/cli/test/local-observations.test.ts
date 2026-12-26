@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { PromotionRecordSchema, PromotionState } from "@hobo/cd-core";
 import { createHoboCli } from "@hobo/commands";
 import { createHoboMcpServer } from "@hobo/mcp";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
 	type LocalDeploymentReceipt,
 	LocalDeploymentReceiptSchema,
@@ -98,6 +98,25 @@ it("reports the local lease's liveness, and no row without a deployment", async 
 	expect((await stopped?.(request()))?.rows[0]?.state).toBe("unhealthy");
 	const none = host({ deployment: async () => undefined })["monitoring-health"];
 	expect(await none?.(request())).toEqual({ rows: [], more: false });
+});
+
+it("reads health without opening the Yard or CD journal and surfaces a local failure", async () => {
+	const journal = vi.fn(async () => {
+		throw new Error("journal locked");
+	});
+	const sources = { yard: journal, promotions: journal };
+	const health = host(sources)["monitoring-health"];
+	expect((await health?.(request()))?.rows[0]?.state).toBe("healthy");
+	const unreadable = host({
+		...sources,
+		deployment: async () => {
+			throw new Error("unreadable lease");
+		},
+	});
+	await expect(unreadable["monitoring-health"]?.(request())).rejects.toThrow(
+		"unreadable lease",
+	);
+	expect(journal).not.toHaveBeenCalled();
 });
 
 it("orders releases by request time, pages them and keeps only failures as incidents", async () => {

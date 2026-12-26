@@ -286,10 +286,11 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations, members and workspaces, and see the recorded status and
-topology of the projects in them. It listens on `127.0.0.1:8792` unless you pass
-`--host` and `--port`. Put a TLS proxy that keeps the `Host` header in front of
-it. It serves none of the routes of `hobo serve control`.
+manage their organizations, members and workspaces, review provider
+capabilities, and see the recorded status and topology of their projects. It
+listens on `127.0.0.1:8792` unless you pass `--host` and `--port`. Put a TLS
+proxy that keeps the `Host` header in front of it. It serves none of the routes
+of `hobo serve control`.
 
 ```json
 {
@@ -342,6 +343,10 @@ it. It serves none of the routes of `hobo serve control`.
 - The Deployments pages show a deployment only while the person who holds it is a
   member of the organization that lists its project. After a hand-over to someone
   outside the organization, the pages say "Missing".
+- Under "Capabilities", an owner or operator requests a provider by its manifest
+  and an owner who did not request it approves or refuses that version.
+  `hobo plan` and `hobo deploy` do not use these decisions yet: they read the
+  providers added with `hobo add` and `hobo registry add`.
 
 Add `marketplace` to let people browse a registry's entries:
 
@@ -365,7 +370,8 @@ Add `marketplace` to let people browse a registry's entries:
 
 Without `marketplace` the console has no marketplace pages.
 
-Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
+Organizations and capability reviews are kept in `$HOBO_HOME/console`, beside
+the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
 signs everyone out. Run one instance for each home.
 
@@ -2575,6 +2581,11 @@ durable `deployment.Planned` fact**, never fabricated: the plan node's
 `productId` keys the resolver lookup (ADR-0157) and its `realizationParameters`
 become `ResolveRequest.desired`.
 
+The registry must hand out core's `RegisteredResolver`, as
+`createResolverRegistry` does. HoBo then stops a change or deletion that a
+resolver sends without proof that it owns the resource. The owner travels only in
+`ResolveRequest.owner`, never among the desired properties.
+
 The Pulumi bridge hands the engine one resource at a time. Before the first one
 is previewed or applied it checks every resource in the app's plan, so a Worker
 the engine will not deploy stops the app before its stores are created. `hobo up`
@@ -3045,8 +3056,10 @@ they agree on what is running. Inspect and graph also list every record in
 CD promotions and `hobo down` in random order and checks the views agree
 after each step.
 
-A journal that cannot be opened makes the read fail. It never answers as
-an empty page. Other tools are not served, so register this server beside
+`monitoring-health` reads only the local lease. It does not open the Yard
+event log or the CD journal. Release and incident queries still check all
+three sources. If a required source cannot be read, the query fails instead
+of returning an empty page. Other tools are not served, so register this server beside
 the full `hobo-mcp` rather than in place of it. The HoBo Claude app reads
 from it as `hobo-monitor`.
 

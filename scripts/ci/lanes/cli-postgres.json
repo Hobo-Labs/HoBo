@@ -21,6 +21,10 @@
     "apps/cli/test/hosted-billing.test.ts",
     "apps/cli/test/hosting-host.test.ts",
     "apps/cli/test/hosting-postgres-budget-authority.test.ts",
+    "apps/relay/src/relay-queue.ts",
+    "apps/relay/src/tenant-plan.ts",
+    "apps/relay/test/stateless-harness.ts",
+    "apps/relay/test/tenant-plan.test.ts",
     "packages/internal/ci/core/src/plan-endpoint.ts",
     "packages/internal/ci/core/src/shared-budget*.ts",
     "packages/internal/ci/core/src/tenant-plan.ts",
@@ -30,6 +34,7 @@
     "packages/internal/data/core/deploy/live-engine-images.json",
     "packages/internal/economics/billing/src/**",
     "packages/internal/economics/broker/src/**",
+    "packages/internal/providers/ci/gh-actions/src/relay-cache/**",
     "scripts/ci/lanes/cli-postgres.sh",
     "scripts/ci/lanes/cli-postgres.json",
     "tools/control-plane-integration/test/support/postgres.ts",
@@ -46,5 +51,5 @@
   },
   "privileged": null,
   "timeout_minutes": 15,
-  "notes": "Runs the CLI's four PostgreSQL suites, the CD journal on a PostgreSQL fleet, the hosting budget authority, hosted tenant billing and the metered hosted host, and the two tenant suites of tools/control-plane-integration, erasure and deployment quota, against the PostgreSQL 16 image data-live pins. Workspace shards skip them because their runner has no server. Fails when any of the tests is skipped. Separate from data-live because the CLI's imports would select that lane on most pull requests."
+  "notes": "Runs the CLI's four PostgreSQL suites, the CD journal on a PostgreSQL fleet, the hosting budget authority, hosted tenant billing and the metered hosted host, and the two tenant suites of tools/control-plane-integration, erasure and deployment quota, against the PostgreSQL 16 image data-live pins. Also runs the relay's plan host suite against that server and the Valkey image kv-live pins. Workspace shards skip them because their runner has no server. Fails when any of the tests is skipped. Separate from data-live because the CLI's imports would select that lane on most pull requests."
 }
