@@ -57,6 +57,7 @@ const DATA_LIVE_BUILDS = [
 	"@hobo/economics-billing",
 	"@hobo/economics-broker",
 	"@hobo/ci-core",
+	"@hobo/fleet-network",
 	"@hobo/data-eventstore-postgres",
 	"@hobo/control-plane-integration",
 ];

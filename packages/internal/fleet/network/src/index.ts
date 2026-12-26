@@ -50,22 +50,30 @@ export {
 export {
 	createSecretlessConnector,
 	type IsolationTier,
-	openMysqlSecretlessLease,
 	openPostgresSecretlessLease,
-	openRedisSecretlessLease,
 	type SecretlessConnector,
+	type SecretlessConnectorOptions,
 	type SecretlessLease,
+	type SecretlessLeaseRequest,
+	type SecretlessMediation,
 	type SecretlessProtocol,
+	type SecretlessSessionFailure,
 } from "./secretless/connector.js";
 export {
+	type CredentialedProtocolPlugin,
 	createPluginRegistry,
-	mysqlPlugin,
+	type OpenProtocolPlugin,
 	type ProtocolPlugin,
-	postgresPlugin,
-	redisPlugin,
 	type SecretlessProtocolId,
-	tcpPlugin,
 } from "./secretless/plugins.js";
+export { postgresPlugin } from "./secretless/postgres.js";
+export {
+	type SecretlessFailureReason,
+	SecretlessSessionError,
+	type SessionInput,
+	type TargetAddress,
+} from "./secretless/session.js";
+export { tcpPlugin } from "./secretless/tcp.js";
 export {
 	createTenantIsolationRegistry,
 	type TenantControlPlanePartition,
