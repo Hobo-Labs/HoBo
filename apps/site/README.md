@@ -683,7 +683,10 @@ Notes:
   (request paths resolve inside `dist/` through `resolveInside` from
   `@hobo/core/contained-path`; an escaping path is a 404).
   It answers Netlify requests itself, so it never publishes a site, and rejects
-  any other provider request or HTTP 404. `site:deploy` runs it before
+  any other provider request or HTTP 404. A click inside the sandboxed app frame
+  goes through `clickOnceDrawn`, which waits until the pointer reaches the frame:
+  Chromium gives a click made before the frame is first drawn to the page behind
+  it, and Playwright reports that click as done. `site:deploy` runs it before
   every publish, then `landing:verify-dist`, which checks every landing-trail
   stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
 - `site:deploy` first builds the site's workspace dependencies
