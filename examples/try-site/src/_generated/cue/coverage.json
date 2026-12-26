@@ -1,7 +1,49 @@
 {
-  "supported": 39,
-  "total": 39,
+  "supported": 46,
+  "total": 46,
   "definitions": [
+    {
+      "name": "CalendarDate",
+      "file": "app_backends.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "ReadSource",
+      "file": "app_backends.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "BackendRun",
+      "file": "app_backends.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "ProvenFeature",
+      "file": "app_backends.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "MissingFeature",
+      "file": "app_backends.cue",
+      "line": 22,
+      "supported": true
+    },
+    {
+      "name": "BackendFeature",
+      "file": "app_backends.cue",
+      "line": 29,
+      "supported": true
+    },
+    {
+      "name": "Backend",
+      "file": "app_backends.cue",
+      "line": 31,
+      "supported": true
+    },
     {
       "name": "AppId",
       "file": "app_catalog.cue",

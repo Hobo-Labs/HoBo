@@ -15,8 +15,10 @@ one catalog with `schemaVersion` `hobo.app-catalog/v1`. The same files always
 give the same bytes.
 
 To add an app, copy a listing and change every field. The
-[schema](data-models/app_catalog.cue) defines the format. An app that works with
-several recipes lists them all in `recipes` and still counts as one app.
+[schema](data-models/app_catalog.cue) defines the format, and
+[`app_backends.cue`](data-models/app_backends.cue) defines its backends. An app
+that works with several recipes lists them all in `recipes` and still counts as
+one app.
 
 - **Say only what was measured.** Use `"status": "not-tested"` for
   `minimumResources` until a run on that size is recorded.
@@ -26,10 +28,16 @@ several recipes lists them all in `recipes` and still counts as one app.
 - **Refer to credentials, never paste them.** Use `owner://NAME`.
   With `"scope": "per-install"`, each install adds its own prefix, so
   look for an entry that ends in `_NAME`.
+- **Say what each backend does for this app.** `backends` is optional. Each
+  backend answers for SQL, sign-in, files and realtime. `live` means the app ran
+  on the hosted service and `local` means it ran on a computer you control. Both
+  need the date and software versions of that run. `planned` and `unsupported`
+  need the next step. Every answer links to the page it came from and the day it
+  was read.
 
-The catalog refuses a repeated app id or page anchor, a recipe that HoBo doesn’t
-ship, a pasted credential, a support page or heading that doesn’t exist, and any
-other schema version. Each problem names the file and the field:
+The catalog refuses a repeated app id, page anchor or backend, a recipe that
+HoBo doesn’t ship, a pasted credential, a support page or heading that doesn’t
+exist, and any other schema version. Each problem names the file and the field:
 
 ```text
 examples/try-site/listings/nod.json#/recipes/0 names no shipped recipe: recipe.example.missing/v1

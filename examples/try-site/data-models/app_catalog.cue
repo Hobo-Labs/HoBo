@@ -39,7 +39,7 @@ import "strings"
 	status!:  "tested"
 	target:   #AppId
 	revision: #Revision
-	date:     =~"^([0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))|([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)-02-29)$"
+	date:     #CalendarDate
 	cpus:     int & >=1 & <=1024
 	memoryMb: int & >=1 & <=16777216
 	diskMb:   int & >=1 & <=1073741824
@@ -121,4 +121,5 @@ import "strings"
 	recipes!:         [...#RecipeId]
 	targets!:         [#ListingTarget, ...#ListingTarget]
 	upstream?:        #Upstream
+	backends?:        [#Backend, ...#Backend]
 }
