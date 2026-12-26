@@ -162,7 +162,10 @@ credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md
   `owner_id` pinned), Viewer, in `hobo-ci`; `hobo-ci-writer` with OIDC Auth
   trusting GitHub Actions, create/edit, in `hobo-ci`; and
   `hobo-ci-deploy-reader` with OIDC Auth trusting GitHub Actions, read-only
-  Viewer, in `hobo-ci-deploy` only. The writer job uses protected GitHub
+  Viewer, in `hobo-ci-deploy` only. Put `managed-by=hobo` in the description of
+  each project and the metadata `managed-by` = `hobo` on each identity:
+  `connect` uses what it finds by name only with that mark, or with its id
+  passed as an option. The writer job uses protected GitHub
   environment `hobo-ci-app-credentials`; the deploy job uses
   `hobo-ci-deploy`. Their respective OIDC subjects end in
   `:environment:hobo-ci-app-credentials` and `:environment:hobo-ci-deploy` after
@@ -285,6 +288,11 @@ existing OIDC):
   App-credential deposit, never deploy-token reads. Deploy-token reads require
   the distinct `hobo-ci-deploy-reader`. The MCP/owner `hobo-secret-writer`
   keeps its one-use Universal Auth and has no GitHub Actions trust.
+  Its role needs `create` and **Describe Secret** on secrets to add an entry,
+  and `edit` to overwrite one: HoBo reads each entry's metadata, never its
+  value, before the first write, and overwrites only an entry with the metadata
+  `managed-by` = `hobo`. To hand one of your entries over, add that metadata to
+  it in Infisical; to keep it, rename it ([permissions](https://infisical.com/docs/internals/permissions/project-permissions); checked 2026-12-26).
 - **Scope:** relay reads `/hobo-ci-relay` in `prod`; writer deposits there;
   the deploy reader is a Viewer-only member of the `hobo-ci-deploy` project
   only. `verify` reads the deploy credential's value, checks that exact role,
@@ -500,9 +508,14 @@ production. No workflow runs it: only an owner store
 session holds the Vercel token. When `--provision` is requested, the cache step
 runs the Vercel CLI (pinned in `tools/vercel-cli/package.json`) with the
 deploy token in its environment: it lists the project's `upstash` resources,
-and, when `hobo-ci-cache` is missing, connects the team's resource of that name
-for production or provisions one (`vercel integration add upstash/upstash-kv
---name hobo-ci-cache --environment production --no-env-pull --non-interactive`).
+and, when the team has no `hobo-ci-cache`, provisions one (`vercel integration
+add upstash/upstash-kv --name hobo-ci-cache --environment production
+--no-env-pull --non-interactive`). A resource of that name the project is not
+connected to is left alone, because HoBo cannot tell it made it: connect it
+yourself with `vercel integration resource connect`, or rename it. The same
+holds when `integration add` made the resource but its answer was lost: a run
+that finds it connected reports it present, and one that finds it unconnected
+leaves it, because Vercel keeps no mark on it that HoBo could check.
 Its outcome is in the job summary; a failure there does not stop the deploy.
 
 Not a checklist: the [`hobo-deploy`](../../.claude/skills/hobo-deploy/SKILL.md)

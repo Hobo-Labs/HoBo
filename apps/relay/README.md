@@ -1018,12 +1018,13 @@ account's epoch to the later of its current value and now plus one
 millisecond, writes it back with the writer credential (never kept), drops the
 cached configuration and returns the epoch. The lock keeps two sign-outs from
 lowering it; a held lock, an unreadable store or a failed write is
-`store_unavailable`, a refused writer `writer_refused`. Only an Infisical
+`store_unavailable`, a refused writer `writer_refused`, and an entry without
+HoBo's `managed-by=hobo` metadata `ownership_unproven` (left unchanged). Only an Infisical
 config service offers it; elsewhere it is `not_configured`. Refusals follow RFC 8628
 (`authorization_pending`, `slow_down`, `access_denied`, `expired_token`) plus
 `not_owner`, `not_configured`, `device_flow_unavailable`, `session_required`,
 `not_bound`, `not_resolvable`, `invalid_request`, `github_refused`,
-`writer_refused` and `store_unavailable`. The
+`writer_refused`, `ownership_unproven` and `store_unavailable`. The
 messages are `relay_owner_login.proto` with `relay_owner_login.cue` in
 `@hobo/ci-gh-actions`; `contracts/relay-owner-login.provider.test.ts` verifies
 HoBo's consumer pact (`apps/cli/contracts/relay-owner-login.pact.json`)
@@ -1101,7 +1102,11 @@ Once the relay starts, `/mcp` is the account-authenticated server again.
   secret limited to one use and a few minutes in the store and types its
   client ID and secret into the same form. The relay logs in once (no retry),
   writes each accepted entry to the folder its loader reads, and revokes the
-  token. A revoke the store does not answer with `200` fails the write
+  token. An entry already there is overwritten only if its metadata has
+  `managed-by` = `hobo`. The relay checks every entry before the first write:
+  if one lacks the mark, nothing is written, the outcome is
+  `ownership-unproven` and `remedy` lists every such entry. Add the metadata in
+  Infisical to hand an entry over, or rename it. A revoke the store does not answer with `200` fails the write
   (`RevocationUnconfirmedError`, reported as `store-unavailable`), even after
   every entry was written, so no write is reported while the writer token may
   still be live. Possession of that one-use secret is the owner's

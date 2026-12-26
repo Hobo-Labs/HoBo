@@ -141,7 +141,7 @@ describe("the relay's sign-out-everywhere port", () => {
 		expect(await free.signOut(ACCOUNT, WRITER)).toBe(1_000_001);
 	});
 
-	it("maps a refused writer and an unreachable store to their refusals", async () => {
+	it("maps a refused writer, an entry HoBo did not make and an unreachable store to their refusals", async () => {
 		const refused = stand({
 			write: async () => {
 				throw new RelaySetupWriteError("writer-refused");
@@ -151,6 +151,14 @@ describe("the relay's sign-out-everywhere port", () => {
 			"writer_refused",
 		);
 		expect(refused.invalidated()).toBe(0);
+		const foreign = stand({
+			write: async () => {
+				throw new RelaySetupWriteError("ownership-unproven");
+			},
+		});
+		expect(await refusal(foreign.signOut(ACCOUNT, WRITER))).toBe(
+			"ownership_unproven",
+		);
 		const down = stand({
 			write: async () => {
 				throw new RelaySetupWriteError("store-unavailable");
