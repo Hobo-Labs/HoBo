@@ -150,7 +150,8 @@ export function openProposals(
 	return proposals
 		.filter(
 			({ state, proposal }) =>
-				state === "awaiting-approval" && proposal.app === app,
+				(state === "awaiting-approval" || state === "approved") &&
+				proposal.app === app,
 		)
 		.map(({ proposal: { proposalId, action, proposedBy, expiresAt } }) => ({
 			proposalId,
