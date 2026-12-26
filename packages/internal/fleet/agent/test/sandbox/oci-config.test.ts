@@ -211,6 +211,28 @@ describe("forwarderConfig (D58: the forwarder is a second container, no host nam
 		rootless: { uid: 1001, gid: 1002 },
 	};
 
+	it("gives sibling runsc pods disjoint cgroup leaves so either can be removed first", () => {
+		const leaves = ["first", "second"].flatMap((tag) => {
+			const pod = `hobofwd-${tag}`;
+			const forwarder = forwarderConfig({
+				...input,
+				id: pod,
+				flavor: "runsc",
+				rootless: undefined,
+			});
+			const workload = ociConfig({
+				...base,
+				id: `hobo-${tag}`,
+				pod,
+				flavor: "runsc",
+				rootless: undefined,
+			});
+			return [forwarder.linux.cgroupsPath, workload.linux.cgroupsPath];
+		});
+		expect(new Set(leaves).size).toBe(4);
+		for (const leaf of leaves) expect(leaf).toMatch(/^\/hobo-fleet-[^/]+$/u);
+	});
+
 	it("runs the agent's node from a path every user can reach, with only it and the socket directory bound, read-only", () => {
 		const config = forwarderConfig({ ...input, flavor: "runsc" });
 		expect(config.root).toEqual({ path: "/", readonly: true });

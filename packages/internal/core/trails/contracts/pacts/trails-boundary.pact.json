@@ -1,6 +1,10 @@
 {
-	"consumer": { "name": "hobo-trails-cli" },
-	"provider": { "name": "hobo-trails-runner" },
+	"consumer": {
+		"name": "hobo-trails-cli"
+	},
+	"provider": {
+		"name": "hobo-trails-runner"
+	},
 	"interactions": [
 		{
 			"description": "can-trail dry-run for identity continuous",
@@ -18,6 +22,7 @@
 					"ok": true,
 					"dimension": "can-trail",
 					"evidence": {
+						"trailId": "platform.identity.continuous",
 						"identityContinuous": true,
 						"bindleConfigRequired": false,
 						"continuousDefault": true,
@@ -27,7 +32,35 @@
 			}
 		},
 		{
-			"description": "trails status observe",
+			"description": "can-trail refuses identity continuity while the dual oracle is not ready",
+			"providerStates": [
+				{
+					"name": "the dual oracle is not ready"
+				}
+			],
+			"request": {
+				"method": "POST",
+				"path": "/trails/can-trail",
+				"body": {
+					"trailId": "platform.identity.continuous",
+					"dryRun": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"ok": false,
+					"dimension": "can-trail",
+					"summary": "can-trail:blocked (dual-oracle-not-ready)",
+					"evidence": {
+						"identityContinuous": true,
+						"dryRun": true
+					}
+				}
+			}
+		},
+		{
+			"description": "trails status observes identity continuity without starting a run",
 			"request": {
 				"method": "GET",
 				"path": "/trails/status"
@@ -35,8 +68,13 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"active": false,
-					"handsOffIdentity": true
+					"run": null,
+					"identity": {
+						"trailId": "platform.identity.continuous",
+						"bindleConfigRequired": false,
+						"continuousDefault": true,
+						"dualOracleOk": true
+					}
 				}
 			}
 		}
