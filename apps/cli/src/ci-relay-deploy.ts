@@ -26,6 +26,7 @@ import {
 	compileProjectManifest,
 	loadBindleDefinition,
 } from "@hobo/commands";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	type BitwardenBinding,
 	parseBitwardenBinding,
@@ -41,7 +42,6 @@ import {
 	createBoundedFetchTransport,
 	type HttpTransport,
 	sensitivityForField,
-	type TrustedVault,
 	validateConfigFields,
 } from "@hobo-labs/core";
 import type { Yard } from "@hobo-labs/platform-sdk/orchestration";
@@ -179,7 +179,6 @@ export interface CiRelayDeployInput {
 		Record<string, string | boolean | string[] | undefined>
 	>;
 	readonly env: NodeJS.ProcessEnv;
-	readonly credentials?: TrustedVault;
 	readonly ownerCredentials?: CredentialResolver;
 	readonly bindingStore?: SecretStoreBindingStore;
 	readonly owner?: RelayPreflight["owner"];
@@ -833,6 +832,10 @@ export async function runCiRelayDeploy(
 		};
 
 	const wait = values.wait === true;
+	if (target === "production" && !wait)
+		return usage(
+			"Production delivery requires --wait to verify the deployed commit and relay readiness.",
+		);
 	if (
 		target === "production" &&
 		wait &&
@@ -864,7 +867,7 @@ export async function runCiRelayDeploy(
 		if (target === "production" || originGiven !== "")
 			return refused(
 				"HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET",
-				`--wait verifies ${target} with probes of ${RELAY_VERIFY_PATHS[target].join(" and ")} at ${origin}, which is not set to an https origin. Set it (apps/relay/CONFIG-SERVICE.md), or deploy without --wait (nothing is verified or qualified then).`,
+				`--wait verifies ${target} with probes of ${RELAY_VERIFY_PATHS[target].join(" and ")} at ${origin}, which is not set to an https origin. Set it (apps/relay/CONFIG-SERVICE.md), then retry the verified deployment.`,
 			);
 	}
 	const recordVerifiedPreview = target === "preview" && wait;
@@ -873,22 +876,18 @@ export async function runCiRelayDeploy(
 			"HOBO_CI_RELAY_PREVIEW_PROBE_OIDC accepts only true or false.",
 		);
 
-	const blocked = await relayPreflight({
+	const runtime = {
 		placement: { ...placement, settings: configuration },
 		text: storeBindingText,
 		store: input.bindingStore,
+	};
+	const blocked = await relayPreflight({
+		...runtime,
 		owner: input.owner,
 		fetch: input.credentialFetch,
 	});
 	if (blocked) return blocked;
-	const deployToken = await readRelayDeployToken({
-		...(input.ownerCredentials !== undefined
-			? { ownerCredentials: input.ownerCredentials }
-			: undefined),
-		...(input.credentials !== undefined
-			? { runVault: input.credentials }
-			: undefined),
-	});
+	const deployToken = await readRelayDeployToken(input);
 	if (!deployToken.ok)
 		return {
 			ok: false,
@@ -897,11 +896,21 @@ export async function runCiRelayDeploy(
 			message: deployToken.message,
 		};
 	const token = deployToken.token;
-	input.emitProgress(
-		deployToken.source === "owner-store"
-			? "deploy token read from the owner's store session"
-			: "deploy token taken from this run's vault (read from the owner's store by hobo ci up)",
-	);
+	input.emitProgress("deploy token read from the owner's store session");
+	const authorizePublication = async () => {
+		const gap = await relayPreflight(runtime);
+		if (gap) return gap;
+		const current = await readRelayDeployToken(input);
+		if (!current.ok) return current;
+		if (!constantTimeEqual(current.token, token))
+			return {
+				ok: false as const,
+				code: "HOBO_CI_DEPLOY_AUTH_REQUIRED",
+				message:
+					"The owner's deploy credential changed during delivery. Start a new deployment with the current store session.",
+			};
+		return undefined;
+	};
 	// Whatever a result says, it does not say the token: a Vercel answer is
 	// redacted where it is read, and this is the last line before the terminal.
 	const withoutToken = (value: string) => value.split(token).join("[redacted]");
@@ -978,6 +987,7 @@ export async function runCiRelayDeploy(
 		const pinned = pin.sha;
 		if (target === "production" && !stagedProduction) {
 			const promoted = await promoteStagedBuild({
+				authorizePublication,
 				...(bitwarden
 					? {
 							authorize: async (projectId, deployment) => {
@@ -1059,6 +1069,8 @@ export async function runCiRelayDeploy(
 			throw Error("Unexpected Vercel project.");
 		prebuiltState.projectId = read.id;
 		if (configuration.size > 0) {
+			const denied = await authorizePublication();
+			if (denied) return denied;
 			const set = await client.setProjectEnv({
 				project: read.id,
 				target: "production",
@@ -1079,6 +1091,7 @@ export async function runCiRelayDeploy(
 				}),
 			);
 		const staged = await stageVercelBuild({
+			authorizePublication,
 			run,
 			client,
 			project: read.id,
@@ -1135,6 +1148,8 @@ export async function runCiRelayDeploy(
 					throw Error("Unexpected Vercel project or changed owner binding.");
 				let attached: readonly AttachmentResult[] = [];
 				if (provision && placement.attachments.length > 0) {
+					const denied = await authorizePublication();
+					if (denied) return denied;
 					const team = teamId !== undefined ? teamId : undefined;
 					attached =
 						team === undefined
@@ -1484,6 +1499,8 @@ export async function runCiRelayDeploy(
 									code: RELAY_DEPLOY_REFUSAL.budgetExhausted,
 									message: `The deploy deadline ${new Date(deadlineAt).toISOString()} passed before production traffic was promoted.`,
 								};
+							const denied = await authorizePublication();
+							if (denied) return denied;
 							let promotionError: Error | undefined;
 							try {
 								await client.promoteDeployment(project, safe.deploymentId);

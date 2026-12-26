@@ -1,7 +1,6 @@
 ---
 import { href } from "../lib/url";
 import { groupsOf, nav, sectionFor } from "../nav";
-import "../styles/display-font.css";
 import Base from "./Base.astro";
 
 interface Props {
@@ -27,7 +26,6 @@ const pageMarkdown = rawContent
 ---
 
 <Base
-	localFont
 	title={`${frontmatter.title} · HoBo docs`}
 	description={frontmatter.description}
 >

@@ -23,6 +23,9 @@
 .data-path li > span {
 	display: block;
 }
+.data-path [data-run-note] {
+	padding-inline-start: 1rem;
+}
 .data-path strong {
 	display: block;
 	color: var(--text);
