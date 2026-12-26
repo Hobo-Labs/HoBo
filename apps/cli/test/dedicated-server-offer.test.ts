@@ -115,12 +115,7 @@ async function run(argv: readonly string[], runtime = tested) {
 		}).run(located);
 	const local = {
 		implemented: true,
-		run: async (): Promise<CommandResult> => ({
-			ok: true,
-			status: "not_deployed",
-			code: "HOBO_OK",
-			message: "local",
-		}),
+		run: async (): Promise<CommandResult> => localResult,
 	} as const;
 	if (argv[0] === "status")
 		return withServerStatus(local, { env: { HOBO_HOME: home } }).run(located);
@@ -139,12 +134,20 @@ async function run(argv: readonly string[], runtime = tested) {
 		},
 	}).run(located);
 }
+const NOT_DEPLOYED: CommandResult = {
+	ok: true,
+	status: "not_deployed",
+	code: "HOBO_OK",
+	message: "local",
+};
+let localResult = NOT_DEPLOYED;
 const typePhrase = (question: string) =>
 	/"(?<phrase>[^"]+)"/.exec(question)?.groups?.phrase ?? "";
 let interactive = true;
 let answer = typePhrase;
 let shown: string[] = [];
 beforeEach(() => {
+	localResult = NOT_DEPLOYED;
 	interactive = true;
 	answer = typePhrase;
 	shown = [];
@@ -243,11 +246,56 @@ describe("one accepted offer for a dedicated server", () => {
 				code: "HOBO_SERVER_DELETE_UNCONFIRMED",
 			});
 		}
-		expect(api.requests).toHaveLength(sent);
+		expect(
+			api.requests.slice(sent).filter(({ method }) => method !== "GET"),
+		).toEqual([]);
 		expect(api.records.droplets.size).toBe(1);
 		expect(shown.join("\n")).toContain("all data on it");
 		answer = typePhrase;
 		expect((await run(["down", "--delete"])).status).toBe("destroyed");
+	});
+
+	it("states how many servers it deletes", async () => {
+		await accept();
+		await run(["up", ...where()]);
+		const [droplet] = [...api.records.droplets.values()];
+		api.records.droplets.set("9999", { ...droplet, id: 9999 });
+		answer = (question) => typePhrase(question).replace("2 servers", "server");
+		expect((await run(["down", "--delete"])).code).toBe(
+			"HOBO_SERVER_DELETE_UNCONFIRMED",
+		);
+		expect(shown.join("\n")).toContain("all 2 digitalocean servers");
+		expect(api.records.droplets.size).toBe(2);
+		answer = typePhrase;
+		expect((await run(["down", "--delete"])).status).toBe("destroyed");
+		expect(api.records.droplets.size).toBe(0);
+	});
+
+	it("still stops a local deployment and keeps the server", async () => {
+		await accept();
+		await run(["up", ...where()]);
+		localResult = { ...NOT_DEPLOYED, status: "destroyed", message: "stopped" };
+		const down = await run(["down"]);
+		expect(down).toMatchObject({ ok: true, status: "destroyed" });
+		expect(down.message).toContain("stopped");
+		expect(down.message).toContain("HoBo kept the digitalocean server");
+		expect(api.records.droplets.size).toBe(1);
+	});
+
+	it("says a deleted server is gone when the deletion is repeated", async () => {
+		await accept();
+		await run(["up", ...where()]);
+		await run(["down", "--delete"]);
+		localResult = {
+			ok: false,
+			status: "refused",
+			code: "HOBO_LOCAL_DELETE_UNAVAILABLE",
+			message: "nothing here",
+		};
+		expect(await run(["down", "--delete"])).toMatchObject({
+			ok: true,
+			status: "not_deployed",
+		});
 	});
 
 	it("names what may still be billed after an unconfirmed create", async () => {

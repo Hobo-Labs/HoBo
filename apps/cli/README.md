@@ -216,7 +216,7 @@ does not move this record.
 | `HOBO_SERVER_DUPLICATE` | The account has more than one server for this offer. `hobo down --delete` removes all of them |
 | `HOBO_SERVER_TERMS_NOT_MET` | What the provider made differs from the offer |
 | `HOBO_SERVER_OTHER_ACCOUNT` | The token belongs to a different account from the one that holds the server |
-| `HOBO_SERVER_DELETE_REQUIRED` | `hobo down` alone changes nothing here, because removing the server deletes its data. Add `--delete` |
+| `HOBO_SERVER_DELETE_REQUIRED` | `hobo down` alone keeps the server, because removing it deletes its data. Add `--delete` |
 | `HOBO_SERVER_DELETE_UNCONFIRMED` | The owner did not confirm the deletion in their own terminal. Nothing was removed |
 | `HOBO_SERVER_STANDING` | The project still has a server from an offer that no longer applies |
 
@@ -234,11 +234,13 @@ hosting budget cannot rent a server yet, and `hobo up` refuses with
 until `hobo down --delete` deletes it. `hobo status` shows the server, its end
 time and what the provider may still bill. `hobo down --delete` deletes the
 server with its disk, the firewall and the network, and takes no `--recovery`
-statement, so copy your data first. It asks you to type a phrase in your own
-terminal before it deletes a server. It reports success only after the provider
-no longer lists them. The amount stays held afterwards, because HoBo does not
-read the final charges. If you move the project folder, `hobo status` and `hobo
-down` name the old path. Put the project back there to remove the server.
+statement, so copy your data first. Before it deletes a server, it says how many
+it found and asks you to type a phrase in your own terminal. Without `--delete`,
+`hobo down` stops local services and keeps the server. It reports success only
+after the provider no longer lists them. The amount stays held afterwards,
+because HoBo does not read the final charges. If you move the project folder,
+`hobo status` and `hobo down` name the old path. Put the project back there to
+remove the server.
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment

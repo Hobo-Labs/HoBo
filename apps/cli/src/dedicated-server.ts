@@ -97,6 +97,7 @@ export type ServerRefusalCode =
 	| "HOBO_SERVER_CAPACITY_CHANGED"
 	| "HOBO_SERVER_CREATE_REFUSED"
 	| "HOBO_SERVER_CREATE_UNCONFIRMED"
+	| "HOBO_SERVER_DELETE_UNCONFIRMED"
 	| "HOBO_SERVER_DUPLICATE"
 	| "HOBO_SERVER_ENDED"
 	| "HOBO_SERVER_MISSING"
@@ -601,8 +602,15 @@ export interface RemovedServer {
 	readonly released: boolean;
 }
 
+export interface ServerDeletion {
+	readonly record: ServerRecord;
+	readonly servers: number;
+}
+
 export async function removeDedicatedServer(
-	input: ServerInput,
+	input: ServerInput & {
+		readonly confirm: (deletion: ServerDeletion) => Promise<void>;
+	},
 ): Promise<RemovedServer | undefined> {
 	const { project } = input;
 	if (!existsSync(serverDirectory(project))) return undefined;
@@ -611,6 +619,9 @@ export async function removeDedicatedServer(
 		if (existing === undefined || existing.closed) return undefined;
 		requireSameAccount(existing, input.provider);
 		const run = session(input, existing.hold.offerDigest);
+		const servers = await serversToDelete(run, existing);
+		if (servers !== undefined)
+			await input.confirm({ record: existing, servers });
 		if (!existing.removing)
 			await appendServerEvent(project, {
 				type: "server.RemovalStarted",
@@ -628,6 +639,45 @@ export async function removeDedicatedServer(
 		});
 		return { record: await run.current(), created, released };
 	});
+}
+
+async function serversToDelete(
+	run: ReturnType<typeof session>,
+	record: ServerRecord,
+): Promise<number | undefined> {
+	const step = record.steps.get("server");
+	if (step === undefined || step.state === "removed" || step.state === "kept")
+		return undefined;
+	const named = run.partOf("server", record, undefined, { id: undefined });
+	const found = new Set(await listedServers(named));
+	if (step.physicalId !== undefined || found.size === 0) {
+		const part =
+			step.physicalId === undefined ? named : run.partOf("server", record);
+		try {
+			const observed = await run.readPart(part);
+			if (observed) found.add(observed.physicalId);
+		} catch (error) {
+			if (
+				step.state !== "refused" ||
+				!(error instanceof ServerRefusal) ||
+				error.code !== "HOBO_SERVER_NOT_OURS"
+			)
+				throw error;
+		}
+	}
+	return step.state === "refused" && found.size === 0 ? undefined : found.size;
+}
+
+async function listedServers(named: ServerPart): Promise<readonly string[]> {
+	try {
+		return (await named.listed?.()) ?? [];
+	} catch (error) {
+		throw new ServerRefusal(
+			"HOBO_SERVER_PROVIDER_UNREACHABLE",
+			"The provider did not give a usable answer about this server. The held amount stays held.",
+			error,
+		);
+	}
 }
 
 async function removePart(
@@ -706,17 +756,7 @@ async function removeExtras(
 	kind: ServerStepKind,
 	named: ServerPart,
 ): Promise<void> {
-	if (named.listed === undefined) return;
-	let listed: readonly string[];
-	try {
-		listed = await named.listed();
-	} catch (error) {
-		throw new ServerRefusal(
-			"HOBO_SERVER_PROVIDER_UNREACHABLE",
-			"The provider did not give a usable answer about this server. The held amount stays held.",
-			error,
-		);
-	}
+	const listed = await listedServers(named);
 	if (listed.length < 2) return;
 	input.progress?.(
 		`hobo down: removing ${listed.length} copies of the ${kind}`,

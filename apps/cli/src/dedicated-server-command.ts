@@ -9,6 +9,7 @@ import {
 	openServerRecord,
 	provisionDedicatedServer,
 	removeDedicatedServer,
+	type ServerDeletion,
 	ServerRefusal,
 	type ServerTiming,
 	serverNameOf,
@@ -19,6 +20,7 @@ import {
 } from "./dedicated-server-digitalocean.js";
 import {
 	openServersWithoutProject,
+	readServerRecord,
 	type ServerProject,
 	type ServerRecord,
 } from "./dedicated-server-journal.js";
@@ -398,42 +400,83 @@ export function withServerStatus(
 	};
 }
 
-async function unconfirmedDeletion(
-	record: ServerRecord,
-	terminal: DeletionTerminal,
-): Promise<CommandResult | undefined> {
-	const server = serverSummary(record);
-	if (!server.mayBeBilled.includes("server")) return undefined;
-	const refused = (
-		message: string,
-		remediation: readonly string[],
-	): CommandResult => ({
-		ok: false,
-		status: "refused",
-		code: "HOBO_SERVER_DELETE_UNCONFIRMED",
-		message: `hobo down: ${message} Nothing was removed, and the provider may still bill the server.`,
-		remediation,
-		data: { command: "down", server },
-	});
+const unconfirmed = (message: string) =>
+	new ServerRefusal(
+		"HOBO_SERVER_DELETE_UNCONFIRMED",
+		`${message} Nothing was removed, and the provider may still bill the server.`,
+	);
+
+function requireOwnerTerminal(terminal: DeletionTerminal): void {
 	if (!terminal.interactive)
-		return refused("deleting needs the owner to confirm in a terminal.", [
-			"Copy the data you need off the server, then run `hobo down --delete` in your own terminal.",
-			"Run `hobo down --delete --what-if` to see what would be deleted.",
-		]);
-	const { hold } = record;
+		throw unconfirmed(
+			"Deleting needs the owner to confirm in a terminal. Run `hobo down --delete` in your own terminal.",
+		);
+}
+
+async function confirmDeletion(
+	{ record: { hold }, servers }: ServerDeletion,
+	terminal: DeletionTerminal,
+): Promise<void> {
+	requireOwnerTerminal(terminal);
+	const subject = servers > 1 ? `${servers} servers` : "server";
 	const reference = hold.offerDigest.replace(/^sha256:/, "").slice(0, 8);
-	const phrase = `delete server ${reference}`;
+	const phrase = `delete ${subject} ${reference}`;
+	const target =
+		servers > 1
+			? `all ${servers} ${hold.providerId} servers of this offer (${hold.terms.size} in ${hold.terms.region}) and all data on them`
+			: `the ${hold.providerId} server (${hold.terms.size} in ${hold.terms.region}) and all data on it`;
 	terminal.write(
-		`This deletes the ${hold.providerId} server (${hold.terms.size} in ${hold.terms.region}) and all data on it, with its network and firewall. It cannot be undone.\nTo keep the server, press Enter. The provider keeps billing it.`,
+		`This deletes ${target}, with the network and firewall. It cannot be undone.${servers === 0 ? " The provider lists no server right now, but one may still appear." : ""}\nTo keep everything, press Enter. The provider keeps billing it.`,
 	);
 	const answer = await terminal
 		.question(`Type "${phrase}" to delete: `)
 		.catch(() => "");
-	return answer.trim() === phrase
-		? undefined
-		: refused("the confirmation did not match.", [
-				"Run `hobo down --delete` to try again.",
-			]);
+	if (answer.trim() !== phrase)
+		throw unconfirmed("The confirmation did not match.");
+}
+
+async function downBesideServer(
+	down: CommandModule<"down">,
+	input: Parameters<CommandModule<"down">["run"]>[0],
+	record: ServerRecord,
+): Promise<CommandResult> {
+	const server = serverSummary(record);
+	const result = await down.run(input);
+	if (result.status === "not_deployed")
+		return {
+			ok: false,
+			status: "refused",
+			code: "HOBO_SERVER_DELETE_REQUIRED",
+			message: `hobo down: this project has a ${record.hold.providerId} server. Removing it deletes all data on it. Nothing was removed, and the provider keeps billing it.`,
+			remediation: [
+				"Copy the data you need off the server, then run `hobo down --delete`.",
+			],
+			data: { command: "down", server },
+		};
+	return {
+		...result,
+		message: `${result.message}\nHoBo kept the ${record.hold.providerId} server, and the provider keeps billing it. ${REMOVE}`,
+		data: { ...(result.data as object | undefined), server },
+	};
+}
+
+async function downWithoutServer(
+	down: CommandModule<"down">,
+	input: Parameters<CommandModule<"down">["run"]>[0],
+	project: ServerProject,
+): Promise<CommandResult> {
+	const result = await down.run(input);
+	return result.code === "HOBO_LOCAL_DELETE_UNAVAILABLE" &&
+		(await readServerRecord(project))?.closed
+		? {
+				ok: true,
+				status: "not_deployed",
+				code: "HOBO_OK",
+				message:
+					"hobo down: HoBo already closed the rented server of this project, and there is no local container deployment to delete.",
+				data: { command: "down" },
+			}
+		: result;
 }
 
 export function withServerDown(
@@ -450,7 +493,10 @@ export function withServerDown(
 			if (project === undefined) return down.run(input);
 			const record = await openServerRecord(project);
 			if (record === undefined)
-				return withLostServers(await down.run(input), project.home);
+				return withLostServers(
+					await downWithoutServer(down, input, project),
+					project.home,
+				);
 			if (input.flags.recovery?.length)
 				return {
 					ok: false,
@@ -464,16 +510,7 @@ export function withServerDown(
 					data: { command: "down", server: serverSummary(record) },
 				};
 			if (!input.flags.delete && !input.flags.whatIf)
-				return {
-					ok: false,
-					status: "refused",
-					code: "HOBO_SERVER_DELETE_REQUIRED",
-					message: `hobo down: this project has a ${record.hold.providerId} server. Removing it deletes all data on it. Nothing was removed, and the provider keeps billing it.`,
-					remediation: [
-						"Copy the data you need off the server, then run `hobo down --delete`.",
-					],
-					data: { command: "down", server: serverSummary(record) },
-				};
+				return downBesideServer(down, input, record);
 			if (input.flags.whatIf)
 				return {
 					ok: true,
@@ -486,12 +523,10 @@ export function withServerDown(
 						server: serverSummary(record),
 					},
 				};
-			const unconfirmed = await unconfirmedDeletion(
-				record,
-				deps.terminal ?? ownerTerminal(deps.env ?? process.env),
-			);
-			if (unconfirmed) return unconfirmed;
+			const terminal = deps.terminal ?? ownerTerminal(deps.env ?? process.env);
 			try {
+				if (serverSummary(record).mayBeBilled.includes("server"))
+					requireOwnerTerminal(terminal);
 				const { provider, transport } = await openProvider(
 					project,
 					record.hold.providerId,
@@ -503,8 +538,10 @@ export function withServerDown(
 					transport,
 					...(deps.timing ? { timing: deps.timing } : undefined),
 					progress: deps.progress ?? input.emitProgress,
+					confirm: (deletion) => confirmDeletion(deletion, terminal),
 				});
-				if (removed === undefined) return down.run(input);
+				if (removed === undefined)
+					return downWithoutServer(down, input, project);
 				return {
 					ok: true,
 					status: "destroyed",

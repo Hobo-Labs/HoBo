@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	provisionDedicatedServer,
 	removeDedicatedServer,
+	type ServerDeletion,
 	type ServerTiming,
 	serverNameOf,
 } from "../src/dedicated-server.js";
@@ -76,18 +77,26 @@ async function up(offerDigest = OFFER, setup = SETUP) {
 		setup,
 	});
 }
-async function down() {
+async function down(
+	confirm: (deletion: ServerDeletion) => Promise<void> = async () => {},
+) {
 	return removeDedicatedServer({
 		project,
 		provider: await connect(),
 		transport: api.transport,
 		timing,
+		confirm,
 	});
 }
 async function funds() {
 	const record = await readServerRecord(project);
 	if (!record) throw new Error("no server record");
 	return serverFundsState(project, record.hold);
+}
+
+function refusedCreate() {
+	api.fail("POST", "/v2/droplets", { status: 422 });
+	return up();
 }
 
 async function interruptedCreate(received: boolean) {
@@ -453,6 +462,43 @@ describe("removing a dedicated server", () => {
 		});
 		await down();
 		expect(api.records.droplets.size).toBe(0);
+	});
+
+	it("asks about every server it found before it deletes one", async () => {
+		await expect(refusedCreate()).rejects.toMatchObject({
+			code: "HOBO_SERVER_CREATE_REFUSED",
+		});
+		const [refused] = api.creates();
+		for (let copy = 0; copy < 2; copy += 1)
+			api.handle({
+				method: "POST",
+				path: "/v2/droplets",
+				token: `Bearer ${ACCOUNT_TOKEN}`,
+				body: JSON.stringify(refused?.body),
+			});
+		const asked: number[] = [];
+		await expect(
+			down(async ({ servers }) => {
+				asked.push(servers);
+				await expect(up()).rejects.toMatchObject({ code: "HOBO_SERVER_BUSY" });
+				throw new Error("the owner said no");
+			}),
+		).rejects.toThrow("the owner said no");
+		expect(asked).toEqual([2]);
+		expect(api.records.droplets.size).toBe(2);
+		expect((await readServerRecord(project))?.removing).toBe(false);
+		await down();
+		expect(api.records.droplets.size).toBe(0);
+	});
+
+	it("does not ask when the provider refused the only create", async () => {
+		await expect(refusedCreate()).rejects.toMatchObject({
+			code: "HOBO_SERVER_CREATE_REFUSED",
+		});
+		const removed = await down(async () => {
+			throw new Error("there is nothing to ask about");
+		});
+		expect(removed).toMatchObject({ created: false, released: true });
 	});
 
 	it("finds a server whose create was never answered", async () => {
