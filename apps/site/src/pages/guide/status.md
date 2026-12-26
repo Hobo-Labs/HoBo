@@ -12,16 +12,14 @@ Where is HoBo on the road? Here's the honest itinerary.
 |---|---|
 | **Product** | **Pre-release.** Not accepting tenants; `@hobo/*` packages are **not published to npm** yet. |
 | **Developer surface** | SDK primitives, the **canonical `hobo` verb set** (source: `packages/internal/core/cli-shell/src/verbs.ts`), and the MCP surface documented here are **contract-pinned**: specified, validated, and stable to learn against. Product binary: `@hobo/cli`; shell/factories: `@hobo/commands`. |
-| **Implementation** | Progressing through staged build gates (below). Default deploy is an **in-memory Pulumi stand-in**, not live multi-cloud apply. See "What runs today" and ship targets. |
+| **Implementation** | Progressing through staged build gates (below). By default `hobo up` runs your app **on your own computer** and creates nothing at a cloud provider. See "What runs today" and ship targets. |
 | **This site** | The canonical public developer documentation — for humans and agents. |
 
-Ship targets stay **pre-release**: OSS public docs (this site), local-first developer tooling after a workspace build, hosted beta later. Default apply is an in-memory Pulumi stand-in. See [Getting started](/HoBo/guide/getting-started/) and [Architecture](/HoBo/architecture/) for what a visitor can run without a private repo checkout.
+Ship targets stay **pre-release**: OSS public docs (this site), local-first developer tooling after a workspace build, hosted beta later. `hobo up` stays on your computer until you choose a cloud target. See [Getting started](/HoBo/guide/getting-started/) and [Architecture](/HoBo/architecture/) for what a visitor can run without a private repo checkout.
 
 ## What runs today
 
-Execution mode describes where a check ran. Availability describes what you can use today. A live verification claim needs a current successful run, the tested revision, the target, and the date. Browser trials, simulations, and emulators have their own execution evidence.
-
-- **The TypeScript bindle flow.** After a workspace build of `@hobo/cli` and `@hobo/bindles-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). Default IaC is an **in-memory Pulumi stand-in** (`HONEST SCOPE` in `@hobo/cli` compose); a successful `up` does **not** imply real infrastructure was provisioned. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process; a committed `hobo.bindle.json` manifest artifact wins when present.
+- **The TypeScript bindle flow.** After a workspace build of `@hobo/cli` and `@hobo/bindles-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). `hobo up` starts a worker that keeps serving the app at a local address until `hobo down`. Each command’s output ends with a [label](#how-hobo-labels-a-run) that says where it ran. Creating cloud resources needs your own account and an explicit cloud target. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process; a committed `hobo.bindle.json` manifest artifact wins when present.
 - **Durable local EventStore.** The Camp EventStore defaults to a **single-owner SQLite partition** (`@hobo/data-eventstore-sqlite` + `@hobo/runtime-local`): stream-head CAS, actor fencing, positioned catch-up, durable subscription checkpoints, and atomic domain events with staged queue/timer/outbox effects. Browser hosts use `@hobo/runtime-browser` with OPFS when available (fail-closed when durable is required but OPFS is not).
 - **Contract effects + visible resiliency.** `@hobo/contracts` BoundaryContracts may declare **EffectSpec** and **ResilienceProfile**; can-deploy treats effect widening as breaking when declared; Gatekeeper surfaces effect summaries; `@hobo/testing-contract-harness` isolates pure contracts and runs never-retry fault injection. No Effect-TS/Polly/XState public dependency.
 - **Station + pure Conductor.** `@hobo/stations` + `@hobo/economics-broker` — control-plane isolation, Rails, receipts pin `stationId` + `railHash`.
@@ -42,6 +40,29 @@ Execution mode describes where a check ran. Availability describes what you can 
 - **HoBo CI fleet balancing.** `@hobo/ci-core` holds dated financial models for twenty-two runner machine classes (the box, a remote ARC scale set, GitHub-hosted, Jog, Boat, Lizard, Depot, Blacksmith, and the sandbox providers Agent37, Modal, Daytona, E2B, Northflank, Freestyle, Blaxel and Cloudflare Sandbox), with documented machine limits for the providers read on 2026-11-10, prices a job through `@hobo/economics-pricing` and the Dispatcher, and admits each candidate through the shared budget policy; the box worker reports host health. Publishing the route table is **off by default, and no workflow reads it yet**; label-routed jobs are not counted against the budget; the sandbox providers in that list are modelled, but **no relay can start a runner on them**. See [HoBo CI](/HoBo/ci/).
 - **Examples in the repo:** `hello-bindle` (`hobo up` after adapter build), `multi-cloud-shop` (local Yard kv+queue), `durable-agent` (**tests only**, no Bindle), `self-host-yard` (in-process Yard). Pages [Examples](/HoBo/examples/) run in the browser and can publish copies to connected targets; see [What setup takes](/HoBo/guide/setup-evidence/) for local browser measurements, requirements and limits.
 - **Not yet shipped / design-stage:** npm registry publish, full certified multi-cloud provider adapters (fly/aws/azure/gcp production apply paths), Junction package maturity toward S4, production OIDC/SPIRE defaults, and alternate EventStore engines (`runtime-postgres` / Temporal / Restate / Cloudflare DO).
+
+## How HoBo labels a run
+
+The [Examples](/HoBo/examples/) target settings and the output of `hobo plan`, `hobo up`, `hobo down` and `hobo dev` use the same labels.
+
+| Label | What it means |
+|---|---|
+| **Simulation** | A stand-in answered. Nothing was deployed. |
+| **Runs in this browser** | The app runs in your tab and stops when you close it. |
+| **Local emulator** | HoBo stands in for the cloud service on your computer. |
+| **Runs on this computer** | Your own containers run on your computer. |
+| **Live, verified** | A test passed on the real service in the last 30 days. The label names the run, revision, target and date. |
+| **Live, last check expired** | The last passing test is more than 30 days old. |
+| **Live, not verified** | The real service is used, but HoBo has no recorded test of it. |
+| **Needs your account** | Connect an account or key first. |
+| **Not supported** | The target can’t run this app. |
+| **Not known** | HoBo can’t tell. Don’t read it as working. |
+
+No target has a recorded live test today, so none is labelled “Live, verified”. The [provider matrix](https://github.com/Hobo-Labs/HoBo/blob/main/docs/reference/live-provider-matrix.md) lists what each provider adapter can do.
+
+### A plan is not a deployment
+
+`hobo plan` and `--what-if` show what would change. They change nothing and end with “Preview only, nothing changed.” A deployment is active only after `hobo up` reports success. `hobo down` removes it.
 
 ## How the build is staged
 

@@ -1,6 +1,7 @@
 ---
 import { SANDBOX_PROVIDERS } from "../lib/examples/live/sandbox/providers";
 import { PROVIDERS } from "../lib/examples/live/types";
+import { href } from "../lib/url";
 import Icon from "./ExampleIcon.astro";
 ---
 
@@ -11,6 +12,11 @@ import Icon from "./ExampleIcon.astro";
 	</header>
 	<div class="policy-body">
 		<p data-description></p>
+		<p data-execution hidden>
+			<strong data-execution-label></strong>. <span data-execution-detail></span>{" "}
+			<a href={href("/guide/status/#how-hobo-labels-a-run")} data-execution-run target="_blank" rel="noreferrer" hidden>See the test</a>{" "}
+			<a href={href("/guide/status/#how-hobo-labels-a-run")} target="_blank">About these labels</a>
+		</p>
 		<div class="guide-fields" data-runner-fields hidden>
 			<label class="check-line">
 				<input type="checkbox" name="priority" />

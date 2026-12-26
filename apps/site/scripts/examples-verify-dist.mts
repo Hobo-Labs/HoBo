@@ -1269,6 +1269,46 @@ async function verifyModelStep(browser: Browser, width: number) {
 	await page.context().close();
 }
 
+async function verifyExecutionLabels(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 844 } });
+	page.setDefaultTimeout(10_000);
+	await page.goto(`${origin}/HoBo/examples/#nod`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const dialog = page.locator("[data-destination]");
+	const label = dialog.locator("[data-execution-label]");
+	const tabTo = async (target: Locator) => {
+		for (let i = 0; i < 100; i++) {
+			if (await target.evaluate((el) => el.matches(":focus"))) return;
+			await page.keyboard.press("Tab");
+		}
+		throw new Error("Tab never reached the control");
+	};
+	const seen: (string | null)[] = [];
+	const target = (id: string) =>
+		page.locator(`[data-story=nod] [data-target=${id}]`);
+	for (const id of ["browser", "netlify", "vercel"]) {
+		await tabTo(target(id));
+		await page.keyboard.press("Enter");
+		seen.push(await label.textContent());
+		if (id !== "vercel") await page.keyboard.press("Escape");
+	}
+	await tabTo(dialog.locator("[name=sandbox-key]"));
+	await page.keyboard.type("example-token");
+	await tabTo(dialog.locator("[data-save]"));
+	await page.keyboard.press("Enter");
+	await tabTo(target("vercel"));
+	await page.keyboard.press("Enter");
+	seen.push(await label.textContent());
+	check(
+		`labels: a keyboard reads where each target runs at ${width}px`,
+		seen.join() ===
+			"Runs in this browser,Live, not verified,Needs your account,Live, not verified" &&
+			(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)),
+		seen.join(" · "),
+	);
+	await page.context().close();
+}
+
 async function verifyFullScreen(browser: Browser) {
 	for (const width of [390, 1280]) {
 		const page = await openPage(browser, { viewport: { width, height: 844 } });
@@ -1453,6 +1493,8 @@ if (STRIPPED) {
 			check(
 				`guide: ${id} sets up Cloudflare from its target`,
 				(await dialog.locator("[data-live-link]").isVisible()) &&
+					(await dialog.locator("[data-execution-label]").textContent()) ===
+						"Not supported" &&
 					new URL(
 						await dialog
 							.locator("[data-live-link]")
@@ -2119,6 +2161,8 @@ if (STRIPPED) {
 			verifyDataPath(browser, 1440),
 			verifyOwnModels(browser),
 			verifyFullScreen(browser),
+			verifyExecutionLabels(browser, 390),
+			verifyExecutionLabels(browser, 1440),
 			verifyChoices(browser, 390),
 			verifyChoices(browser, 1440),
 			verifyRetry(browser, 390),

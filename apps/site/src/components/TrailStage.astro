@@ -1,4 +1,5 @@
 ---
+import { executionLabels } from "@hobo/core/execution-evidence";
 import { href } from "../lib/url";
 import Icon from "./TrailIcon.astro";
 import "../styles/trail.css";
@@ -332,7 +333,7 @@ const stops = [
 				</div>
 			</div>
 			<p class="note">
-				This browser simulation uses the local demo’s monthly estimates. Both hosts are healthy. No
+				<strong>{executionLabels.simulation}.</strong> Costs are the local demo’s monthly estimates. Both hosts are healthy. No
 				cloud resources are created.
 			</p>
 		</section>

@@ -838,6 +838,7 @@ export async function startGuide() {
 					"setup",
 					"Set up sandbox providers",
 					"Add API keys on your computer. The link carries only your provider choices, rules and budget.",
+					undefined,
 					() => true,
 				);
 			if (!relayMissing() && !boxes.hasKeys()) return boxes.open(candidate);

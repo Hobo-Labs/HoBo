@@ -23,6 +23,7 @@ import {
 	type ProviderTag,
 } from "../browser/nod/models.js";
 import type { DestinationDialog } from "../destination.js";
+import { targetExecution } from "../execution.js";
 import { guideElement } from "../guide-element.js";
 import type { RoutingRules } from "../routing-rules.js";
 import {
@@ -240,6 +241,7 @@ export function inferenceControls(
 			"box",
 			inferenceName("browser"),
 			"SmolLM2 answers its share of chats in this tab. To keep every chat here, edit HoBo AI’s rules.",
+			targetExecution("browser", "available"),
 			() => {
 				if (include.checked) off.delete("browser");
 				else off.add("browser");

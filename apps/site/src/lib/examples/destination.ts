@@ -1,3 +1,5 @@
+import type { ParsedExecutionEvidence } from "@hobo/core/execution-evidence";
+import { describeExecution } from "./execution.js";
 import { guideElement } from "./guide-element.js";
 
 export function destinationDialog(root: HTMLElement) {
@@ -23,6 +25,7 @@ export function destinationDialog(root: HTMLElement) {
 			kind: "box" | "runner" | "setup",
 			name: string,
 			detail: string,
+			execution: ParsedExecutionEvidence | undefined,
 			apply: () => boolean,
 		) {
 			get("[data-box-fields]").hidden = kind !== "box";
@@ -30,6 +33,19 @@ export function destinationDialog(root: HTMLElement) {
 			get("[data-setup-slot]").hidden = kind !== "setup";
 			get("#destination-name").textContent = name;
 			get("[data-description]").textContent = detail;
+			get("[data-execution]").hidden = !execution;
+			if (execution) {
+				const { label, detail, runUrl } = describeExecution(
+					execution,
+					Date.now(),
+				);
+				get("[data-execution-label]").textContent = label;
+				get("[data-execution-detail]").textContent = detail;
+				const run = get("[data-execution-run]");
+				run.hidden = !runUrl;
+				if (runUrl) run.setAttribute("href", runUrl);
+				else run.removeAttribute("href");
+			}
 			save.textContent = kind === "setup" ? "Done" : "Save changes";
 			get("footer [data-close]").hidden = kind === "setup";
 			save.onclick = () => {
