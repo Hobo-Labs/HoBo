@@ -1,14 +1,20 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLOUD_EVENTS } from "@hobo/control-plane";
+import { deploymentIdFor, persistSession } from "@hobo/commands";
+import {
+	CLOUD_EVENTS,
+	createEventBackedRegistry,
+	matchResource,
+} from "@hobo/control-plane";
+import { capabilityRegistryStream } from "@hobo/control-plane/capability-review";
 import type { EventInput, JsonObject } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
-import { chromium } from "playwright";
+import { chromium, type Locator } from "playwright";
 import {
 	afterAll,
 	beforeAll,
@@ -44,22 +50,22 @@ async function freePort() {
 	return address.port;
 }
 
-async function run(...extra: readonly string[]) {
-	const child: ChildProcess = spawn(
-		process.execPath,
-		[HOBO, "serve", "console", "--config", configPath, ...extra],
-		{
-			cwd: directory,
-			env: {
-				PATH: process.env.PATH ?? "",
-				HOME: directory,
-				HOBO_HOME: join(directory, "home"),
-				NODE_EXTRA_CA_CERTS: issuer.certificatePath,
-				NODE_NO_WARNINGS: "1",
-			},
-			stdio: ["ignore", "pipe", "pipe"],
+const run = (...extra: readonly string[]) =>
+	hobo(directory, "serve", "console", "--config", configPath, ...extra);
+
+async function hobo(cwd: string, ...args: readonly string[]) {
+	const child: ChildProcess = spawn(process.execPath, [HOBO, ...args], {
+		cwd,
+		env: {
+			PATH: process.env.PATH ?? "",
+			HOME: directory,
+			HOBO_HOME: join(directory, "home"),
+			NODE_EXTRA_CA_CERTS: issuer.certificatePath,
+			NODE_NO_WARNINGS: "1",
+			HOBO_BROKER_URI: "https://broker.example.test",
 		},
-	);
+		stdio: ["ignore", "pipe", "pipe"],
+	});
 	let output = "";
 	for (const stream of [child.stdout, child.stderr])
 		stream?.on("data", (chunk) => {
@@ -648,6 +654,212 @@ describe("the hosted console in the built hobo command", () => {
 			await context.close();
 		}
 	}, 60_000);
+
+	it("lets an owner approve and refuse a capability by keyboard", async () => {
+		const reviews = "/console/capabilities";
+		const ada = await signIn("ada");
+		const created = await ada.post(LIST, { name: "Acme Reviews" });
+		const organization =
+			created.headers.get("location")?.split("/").at(-1) ?? "";
+		const store = createRuntimeLocalEventStore({
+			dataDir: join(directory, "home", "console"),
+		});
+		onTestFinished(() => store.close());
+		const invited = await ada.post(
+			`${LIST}/${organization}/members/invitations`,
+			{
+				role: "operator",
+			},
+		);
+		const code = /<code>([^<]+)<\/code>/u.exec(await invited.text())?.[1] ?? "";
+		const operator = await signIn("bo");
+		expect((await operator.post(`${LIST}/join`, { code })).status).toBe(303);
+		const planned = async (feature: string) => {
+			const registry = createEventBackedRegistry({
+				store,
+				streamId: capabilityRegistryStream("acme", organization),
+			});
+			await registry.refresh();
+			const outcome = matchResource(
+				{
+					name: "worker",
+					port: "compute",
+					require: [feature],
+					prefer: [],
+					negotiation: "require",
+					deps: [],
+					objective: "min-cost",
+				},
+				registry,
+			);
+			return outcome.ok
+				? outcome.decision.providerId
+				: outcome.remediation.code;
+		};
+		const manifest = (provider: string, feature: string) => `
+schema: hobo.provider-manifest/v1
+provider: { id: ${provider}, displayName: ${provider} }
+capabilities:
+  regions: [eu-west]
+  mappings:
+    - { id: compute, port: compute, features: [${feature}], providerService: vm }
+`;
+		const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+		const browser = await chromium.launch(
+			executablePath ? { executablePath } : {},
+		);
+		onTestFinished(() => browser.close());
+		const enter = async (person: string, width: number) => {
+			const context = await browser.newContext({
+				ignoreHTTPSErrors: true,
+				viewport: { width, height: 800 },
+			});
+			const page = await context.newPage();
+			const reach = async (target: Locator) => {
+				for (let step = 0; step < 40; step++) {
+					await page.keyboard.press("Tab");
+					if (await target.evaluate((node) => node.matches(":focus"))) return;
+				}
+				throw new Error(`Keyboard focus never reached ${target}`);
+			};
+			const press = async (role: "link" | "button", name: string) => {
+				await reach(page.getByRole(role, { name, exact: true }));
+				await page.keyboard.press("Enter");
+			};
+			await page.goto(`${origin}${reviews}`);
+			await press("link", "Continue with work");
+			await page.waitForURL(/\/authorize\?/u);
+			await press("link", person);
+			await press("link", "Capabilities");
+			await page.getByRole("heading", { name: "Capabilities" }).waitFor();
+			await press("link", "Acme Reviews");
+			await page.getByRole("heading", { name: "Requests" }).waitFor();
+			return {
+				page,
+				async request(provider: string, feature: string) {
+					await page.goto(`${origin}${reviews}/${organization}`);
+					await reach(page.getByLabel("Provider manifest"));
+					await page.keyboard.insertText(manifest(provider, feature));
+					await press("button", "Request a review");
+				},
+				async decide(provider: string, label: string, state: string) {
+					await page.goto(`${origin}${reviews}/${organization}/${provider}`);
+					await reach(page.getByLabel(label));
+					await page.keyboard.type("Checked the terms");
+					await page.keyboard.press("Enter");
+					await page.getByText(state, { exact: true }).first().waitFor();
+					expect(
+						await page.evaluate(() => document.documentElement.scrollWidth),
+					).toBeLessThanOrEqual(width);
+				},
+			};
+		};
+		const bo = await enter("bo", 1280);
+		for (const [provider, feature] of [
+			["good-cloud", "gpu"],
+			["bad-cloud", "tpu"],
+		] as const) {
+			await bo.request(provider, feature);
+			await bo.page.getByRole("heading", { name: provider }).waitFor();
+			expect(await bo.page.getByLabel("Reason to approve").count()).toBe(0);
+		}
+
+		const owner = await enter("ada", 320);
+		await owner.decide("good-cloud", "Reason to approve", "Approved");
+		await owner.decide("bad-cloud", "Reason to refuse", "Refused");
+		expect(await planned("gpu")).toBe("good-cloud");
+		expect(await planned("tpu")).not.toBe("bad-cloud");
+
+		const cy = await signIn("cy");
+		const page = `${reviews}/${organization}/good-cloud`;
+		expect((await cy.visit(page)).status).toBe(404);
+		const version =
+			/name="version" value="([^"]+)"/u.exec(
+				await (await ada.visit(page)).text(),
+			)?.[1] ?? "";
+		expect(version).not.toBe("");
+		const decision = { version, reason: "Not mine" };
+		for (const action of ["approve", "reject"])
+			expect((await cy.post(`${page}/${action}`, decision)).status).toBe(404);
+
+		await host.stop();
+		host = await start();
+		const back = await signIn("ada");
+		expect(await (await back.visit(page)).text()).toContain("Approved");
+	}, 90_000);
+
+	it("applies a decision made in the browser to the next hobo plan", async () => {
+		const project = join(directory, "storefront");
+		await mkdir(project);
+		await writeFile(
+			join(project, "hobo.bindle.json"),
+			JSON.stringify({
+				schema: "hobo.manifest/v1",
+				componentHost: { kind: "wasmtime", version: "1.0.0" },
+				resources: { orders: { type: "data.v1", port: "kv" } },
+			}),
+		);
+		const identity = { issuer: issuer.origin, tenant: "acme" };
+		await persistSession(project, {
+			tenant: "acme",
+			principal: { kind: "user", id: "user:ada" },
+			token: "session",
+			issuedAt: new Date().toISOString(),
+			issuer: issuer.origin,
+		});
+		const id = deploymentIdFor(project);
+		await recordDeployment(id, "user:ada", identity);
+		const plan = async () => {
+			const running = await hobo(project, "plan", "--json");
+			await running.ended;
+			return running.output();
+		};
+
+		const ada = await signIn("ada");
+		const created = await ada.post(LIST, { name: "Storefront" });
+		const path = created.headers.get("location") ?? "";
+		await ada.post(`${path}/workspaces`, { name: "Production" });
+		const workspace =
+			/href="([^"]+\/workspaces\/[^"]+)"/u.exec(
+				await (await ada.visit(path)).text(),
+			)?.[1] ?? "";
+		expect(
+			(await ada.post(`${workspace}/projects`, { project: id })).status,
+		).toBe(303);
+		expect(await plan()).toContain("hobo plan ok");
+
+		const browser = await launch();
+		const page = await browser.newPage({ ignoreHTTPSErrors: true });
+		await page.goto(`${origin}/console`);
+		await page.getByText("Continue with work").click();
+		await page.getByRole("link", { name: "ada" }).click();
+		await page.getByRole("link", { name: "Catalogs" }).click();
+		await page.getByRole("link", { name: "Storefront" }).click();
+		for (const provider of ["netlify", "vercel", "hobo-application"])
+			await page.getByRole("link", { name: provider, exact: true }).waitFor();
+		const catalog = new URL(page.url()).pathname;
+		await page
+			.getByRole("link", { name: "@hobo/cloud-cloudflare", exact: true })
+			.click();
+		const decide = async (decision: string, reason: string) => {
+			await page.getByLabel("Decision").selectOption({ label: decision });
+			await page.getByLabel("Reason").fill(reason);
+			await page.getByRole("button", { name: "Save decision" }).click();
+			await page.locator("strong", { hasText: decision }).waitFor();
+		};
+		await decide("Not allowed", "No contract");
+		expect(await plan()).toContain(
+			"Storefront does not allow @hobo/cloud-cloudflare: No contract.",
+		);
+		await decide("Allowed", "");
+		expect(await plan()).toContain("hobo plan ok");
+
+		const cy = await signIn("cy");
+		expect((await cy.visit(catalog)).status).toBe(404);
+		expect(
+			(await cy.post(`${catalog}/undecided`, { state: "blocked" })).status,
+		).toBe(404);
+	}, 90_000);
 
 	it("refuses a person no directory entry places in a tenant", async () => {
 		const { answer, visit } = await signIn("mallory");

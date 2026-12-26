@@ -11,6 +11,8 @@ import {
 	readAccessibleDeployment,
 	samePrincipal,
 } from "@hobo/control-plane";
+import { openCapabilityReviews } from "@hobo/control-plane/capability-review";
+import { openCatalogs } from "@hobo/control-plane/catalogs";
 import {
 	type OrganizationMember,
 	openOrganizations,
@@ -27,6 +29,8 @@ import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import type { ConsoleMount, ConsolePage } from "@hobo/ui-control-api";
 import {
 	auditPages,
+	capabilityPages,
+	catalogPages,
 	deploymentPages,
 	marketplacePages,
 	organizationPages,
@@ -39,6 +43,7 @@ import type {
 } from "./_generated/cue/console/types.js";
 import { consoleAdminPages } from "./console-admin.js";
 import { openConsoleAudit } from "./console-audit.js";
+import { openConsoleProviders } from "./console-providers.js";
 import { consoleDataDir } from "./home-catalogs.js";
 
 type Deployments = Pick<EventStore, "read">;
@@ -179,11 +184,12 @@ export async function openConsoleHost(
 		configPath: string;
 		hoboHome: string;
 		deployments: Deployments;
+		builtInProviders: readonly string[];
 		credentials: CredentialResolver;
 		report: (error: Error) => void;
 	}>,
 ): Promise<ConsoleHost> {
-	const { deployments, credentials, report } = input;
+	const { deployments, builtInProviders, credentials, report } = input;
 	const {
 		origin,
 		signIn,
@@ -207,6 +213,7 @@ export async function openConsoleHost(
 		dataDir: consoleDataDir(input.hoboHome),
 		clock: { now: () => new Date().toISOString() },
 	});
+	const registry = openConsoleProviders(deployments);
 	const organizationsOf = (member: OrganizationMember) =>
 		openOrganizations({
 			store,
@@ -246,6 +253,22 @@ export async function openConsoleHost(
 			},
 			report,
 		}),
+		...capabilityPages((member) => {
+			const organizations = organizationsOf(member);
+			return {
+				organizations,
+				reviews: openCapabilityReviews({
+					store,
+					member,
+					organizations,
+					builtIn: builtInProviders,
+				}),
+			};
+		}),
+		...catalogPages((member) => ({
+			organizations: organizationsOf(member),
+			catalogs: openCatalogs({ store, member, registry }),
+		})),
 		...auditPages((member) =>
 			openConsoleAudit({
 				member,

@@ -1,0 +1,49 @@
+{
+	"mode": "browser",
+	"revision": "4cbbb5b2366a48bbad8aeff2b848c1c60c6520e0",
+	"version": "sha256:c9dc327d2d32eafc29f9c5552cb70b69b14fa69c7ac4fb4fcb2d64327e3934b7",
+	"target": "browser",
+	"date": "2026-12-26",
+	"durationMs": 2324,
+	"artifacts": [
+		"native.js@sha256:1e80c3e1d4dc4f880b2ab6af85787bd9a213655ad68ed9e9648bd9e354fb8a7e",
+		"pack-arm64@sha256:483e87bb1893418cfe4d5f4f117d6da56341d6e44aa812c17783be327e53050f"
+	],
+	"resources": {
+		"scope": "All processes of the test browser",
+		"samples": 2,
+		"memoryMb": {
+			"min": 357,
+			"spread": 13
+		},
+		"cpuPercent": {
+			"min": 124,
+			"spread": 78
+		}
+	},
+	"steps": {
+		"probe": {
+			"verdict": "passed",
+			"result": "The Linux app opened and drew its first screen.",
+			"durationMs": 842
+		},
+		"firstUse": {
+			"verdict": "passed",
+			"result": "Packing the tent, water and map lit the tent.",
+			"durationMs": 86
+		},
+		"backup": {
+			"verdict": "not-applicable",
+			"reason": "The app keeps nothing after the tab closes."
+		},
+		"restore": {
+			"verdict": "not-applicable",
+			"reason": "The app keeps nothing after the tab closes."
+		},
+		"teardown": {
+			"verdict": "passed",
+			"result": "A reload emptied the pack, and the browser closed.",
+			"durationMs": 978
+		}
+	}
+}

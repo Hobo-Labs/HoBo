@@ -35,13 +35,19 @@ import {
 	previewSourceOf,
 } from "../../src/promotion/index.js";
 import { reason } from "../../src/promotion/reasons.js";
-import { pipelineNode, RecordingTelemetry, resolvedFor } from "./doubles.js";
+import {
+	pipelineNode,
+	RecordingTelemetry,
+	resolvedFor,
+	unfinished,
+} from "./doubles.js";
 import { harness } from "./harness.js";
 import { AGENT, camp, DAY, fid, HOUR, MINUTE, pid } from "./store.js";
 
 function trailsDouble() {
 	const runs: { migrationId: string; campId: string; phase: string }[] = [];
 	const trails = createTrailsMigrations({
+		contractState: unfinished,
 		async execute(input): Promise<DataMigrationRun> {
 			runs.push(input);
 			return input.phase === "expand"
