@@ -14,11 +14,24 @@ import {
 	failedChecks,
 	runResolverComponentConformance,
 } from "../src/conformance/index.js";
-import { defineResolverGuest, ok, outcome } from "../src/guest/index.js";
+import {
+	defineResolverGuest,
+	ok,
+	outcome,
+	type ResolverGuestExports,
+	type ResolverGuestImports,
+	type WitResolveRequest,
+} from "../src/guest/index.js";
+import type { LoadedResolverComponent } from "../src/index.js";
 import type { JsonObject } from "../src/json.js";
 import { componentResolvers } from "../src/resolver.js";
 import { manifestJson } from "./fixtures.js";
 import { CREDENTIAL_REF, hosted, SECRET } from "./harness.js";
+
+const OWNERS = {
+	owner: `sha256:${"a1".repeat(32)}`,
+	otherOwner: `sha256:${"b2".repeat(32)}`,
+};
 
 const sha = (text: string) =>
 	`sha256:${createHash("sha256").update(text).digest("hex")}`;
@@ -56,6 +69,7 @@ describe("conformance kit: reference components", () => {
 				contentType: "text/html",
 				healthUrl: "https://static.example.net/healthz",
 			},
+			...OWNERS,
 			credentialRef: CREDENTIAL_REF,
 			credentialMaterial: [`Bearer ${SECRET}`],
 		});
@@ -94,6 +108,7 @@ describe("conformance kit: reference components", () => {
 				digest: sha("v2"),
 				mode: "0640",
 			},
+			...OWNERS,
 			credentialRef: CREDENTIAL_REF,
 			credentialMaterial: [`Bearer ${SECRET}`],
 		});
@@ -179,6 +194,112 @@ describe("conformance kit: reference components", () => {
 });
 
 describe("conformance kit: contract violations fail the named check", () => {
+	const sftpReport = async (
+		change: (component: LoadedResolverComponent) => LoadedResolverComponent,
+		read: (
+			honest: ResolverGuestExports,
+			host: ResolverGuestImports,
+			request: WitResolveRequest,
+		) => ReturnType<ResolverGuestExports["read"]>,
+	) => {
+		const reference = sftpStatic();
+		const guest = defineResolverGuest((host) => {
+			const honest = reference.guest.instantiate(host);
+			return { ...honest, read: (request) => read(honest, host, request) };
+		});
+		const { component } = await hosted(
+			buildReferenceComponent(reference).manifestJson,
+			guest,
+			reference.source,
+			{ mode: "agent" },
+		);
+		const file = (content: string) => ({
+			remotePath: "/var/www/index.html",
+			content,
+			digest: sha(content),
+		});
+		return runResolverComponentConformance({
+			component: change(component),
+			productId: "sftp/static-file",
+			upstream: createFakeSftpBridge({
+				host: "sftp-bridge.hobo.local",
+				token: SECRET,
+			}).transport,
+			desired: file("v1"),
+			changed: file("v2"),
+			...OWNERS,
+			credentialRef: CREDENTIAL_REF,
+			credentialMaterial: [`Bearer ${SECRET}`],
+		});
+	};
+	const asLoaded = (component: LoadedResolverComponent) => component;
+
+	it("a component that hides an existing file fails ownership.foreign-refused", async () => {
+		const report = await sftpReport(asLoaded, async () => ok(null));
+		expect(failedChecks(report)).toContain("ownership.foreign-refused");
+	});
+
+	it.each<readonly [string, (request: WitResolveRequest) => object]>([
+		["owner", ({ owner }) => ({ owner })],
+		[
+			"physical id",
+			({ ref }) =>
+				ref.physicalId === null
+					? {}
+					: { outcome: outcome("noop", ref.physicalId, {}) },
+		],
+	])(
+		"a read that copies the %s of its request fails ownership.foreign-refused",
+		async (_label, copied) => {
+			const report = await sftpReport(
+				asLoaded,
+				async (honest, _host, request) => {
+					const result = await honest.read(request);
+					return "ok" in result && result.ok !== null
+						? ok({ ...result.ok, ...copied(request) })
+						: result;
+				},
+			);
+			expect(failedChecks(report)).toContain("ownership.foreign-refused");
+		},
+	);
+
+	it("a read that sends a POST fails ownership.foreign-refused", async () => {
+		const report = await sftpReport(asLoaded, async (honest, host, request) => {
+			await host.send({
+				method: "POST",
+				url: "https://sftp-bridge.hobo.local:8443/v1/search",
+				headers: [],
+				body: null,
+			});
+			return honest.read(request);
+		});
+		expect(failedChecks(report)).toContain("ownership.foreign-refused");
+	});
+
+	it("a POST labelled observe that a host let through fails only ownership.foreign-refused", async () => {
+		const report = await sftpReport(
+			(component) => ({
+				verified: component.verified,
+				classes: component.classes,
+				async invoke(operation, payload, scope) {
+					if (operation === "read")
+						await scope.transport?.({
+							method: "POST",
+							authority: "observe",
+							url: "https://sftp-bridge.hobo.local:8443/v1/search",
+							headers: {},
+							timeoutMs: 1_000,
+							maxResponseBytes: 1_024,
+						});
+					return component.invoke(operation, payload, scope);
+				},
+			}),
+			(honest, _host, request) => honest.read(request),
+		);
+		expect(failedChecks(report)).toEqual(["ownership.foreign-refused"]);
+	});
+
 	it("a non-idempotent component fails reconcile.idempotent", async () => {
 		const guest = defineResolverGuest(() => ({
 			describe: async () => ({
@@ -206,6 +327,7 @@ describe("conformance kit: contract violations fail the named check", () => {
 			upstream: async () => ({ status: 200, headers: {}, body: "" }),
 			desired: { a: 1 },
 			changed: { a: 2 },
+			...OWNERS,
 			credentialRef: CREDENTIAL_REF,
 			credentialMaterial: [`Bearer ${SECRET}`],
 		});

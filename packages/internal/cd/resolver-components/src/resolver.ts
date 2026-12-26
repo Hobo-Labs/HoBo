@@ -19,12 +19,16 @@ import {
 } from "@hobo/cd-core";
 import {
 	canonicalJson,
+	claimOwnership,
 	type HttpTransport,
+	type MutationAuthority,
+	type OwnedResource,
 	parseResolveOutcome,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
+	ResolverError,
 	type ResourceResolver,
 } from "@hobo/core";
 import { compareCodeUnits } from "@hobo/core/order";
@@ -39,6 +43,7 @@ import {
 	lower,
 } from "./guest/abi.js";
 import type {
+	WitReadResult,
 	WitResolveOutcome,
 	WitResolveRequest,
 	WitResult,
@@ -128,7 +133,7 @@ function componentResolver(
 	const manifest = verified.manifest;
 	const productId = resourceClass.productId;
 
-	const prepare = (request: ResolveRequest): WitResolveRequest => {
+	const parse = (request: ResolveRequest): ResolveRequest => {
 		const parsed = parseResolveRequest(requestJson(request));
 		if (parsed.ref.productId !== productId)
 			throw new ResolverComponentError(
@@ -137,17 +142,30 @@ function componentResolver(
 				manifest.id,
 				productId,
 			);
+		return parsed;
+	};
+
+	const toWit = (parsed: ResolveRequest): WitResolveRequest => ({
+		ref: {
+			slot: parsed.ref.slot,
+			productId: parsed.ref.productId,
+			logicalId: parsed.ref.logicalId,
+			physicalId: parsed.ref.physicalId ?? null,
+		},
+		desiredJson: canonicalJson(parsed.desired),
+		observedJson:
+			parsed.observed === undefined ? null : canonicalJson(parsed.observed),
+		credentialRef: parsed.credentialRef,
+		owner: parsed.owner ?? null,
+	});
+
+	const withoutProof = (parsed: ResolveRequest): WitResolveRequest => {
+		const wit = toWit(parsed);
 		return {
-			ref: {
-				slot: parsed.ref.slot,
-				productId: parsed.ref.productId,
-				logicalId: parsed.ref.logicalId,
-				physicalId: parsed.ref.physicalId ?? null,
-			},
-			desiredJson: canonicalJson(parsed.desired),
-			observedJson:
-				parsed.observed === undefined ? null : canonicalJson(parsed.observed),
-			credentialRef: parsed.credentialRef,
+			...wit,
+			ref: { ...wit.ref, physicalId: null },
+			observedJson: null,
+			owner: null,
 		};
 	};
 
@@ -155,14 +173,63 @@ function componentResolver(
 		operation: "reconcile" | "read" | "delete",
 		request: WitResolveRequest,
 		transport: HttpTransport,
+		authority: MutationAuthority,
 		liftOk: (value: JsonValue | undefined) => T,
 	): Promise<T> => {
 		const raw = await component.invoke(operation, lower(request), {
 			productId,
 			transport,
 			credentialRef: request.credentialRef,
+			authority,
 		});
 		return unwrap(liftOrRefuse(raw, liftOk, operation), operation);
+	};
+
+	const find = (request: ResolveRequest, transport: HttpTransport) =>
+		call("read", withoutProof(request), transport, "observe", liftReadResult);
+
+	const claim = (
+		request: ResolveRequest,
+		found: WitReadResult,
+	): OwnedResource =>
+		claimOwnership(request, {
+			label: `${productId} resource`,
+			name: found.outcome.physicalId,
+			physicalId: found.outcome.physicalId,
+			evidence:
+				found.owner === null
+					? { kind: "recorded-id" }
+					: { kind: "mark", field: "owner", value: found.owner },
+		});
+
+	const reconcileOwned = async (
+		request: ResolveRequest,
+		transport: HttpTransport,
+		owned: OwnedResource | undefined,
+	): Promise<WitResolveOutcome> => {
+		const outcome = await call(
+			"reconcile",
+			toWit(request),
+			transport,
+			owned ?? "create",
+			liftOutcome,
+		);
+		if (owned !== undefined && outcome.physicalId !== owned.physicalId)
+			throw new ResolverError(
+				"RESOLVER_OWNERSHIP_UNPROVEN",
+				`${productId} was allowed to change ${JSON.stringify(owned.physicalId)} but reported ${JSON.stringify(outcome.physicalId)}. HoBo did not record that resource; requests the component already sent are not undone. Fix the component so that reconcile keeps the id read reported`,
+				productId,
+			);
+		return outcome;
+	};
+
+	const observeOwned = async (
+		request: ResolveRequest,
+		transport: HttpTransport,
+	): Promise<WitReadResult | null> => {
+		const found = await find(request, transport);
+		if (found !== null && request.owner !== undefined) claim(request, found);
+		return found;
 	};
 
 	const unwrap = <T>(result: WitResult<T>, operation: string): T => {
@@ -230,29 +297,36 @@ function componentResolver(
 		}),
 		resourceClass,
 		async reconcile(request, transport) {
-			return toOutcome(
-				await call("reconcile", prepare(request), transport, liftOutcome),
-			);
+			const parsed = parse(request);
+			const found = await find(parsed, transport);
+			const owned = found === null ? undefined : claim(parsed, found);
+			return toOutcome(await reconcileOwned(parsed, transport, owned));
 		},
 		async delete(request, transport) {
-			await call("delete", prepare(request), transport, liftNull);
+			const parsed = parse(request);
+			const found = await find(parsed, transport);
+			if (found === null) return;
+			const owned = claim(parsed, found);
+			const wit = withoutProof(parsed);
+			await call(
+				"delete",
+				{ ...wit, ref: { ...wit.ref, physicalId: owned.physicalId } },
+				transport,
+				owned,
+				liftNull,
+			);
 		},
 		async read(request, transport) {
-			const result = await call(
-				"read",
-				prepare(request),
-				transport,
-				liftReadResult,
-			);
+			const result = await observeOwned(parse(request), transport);
 			return result === null ? undefined : toOutcome(result.outcome);
 		},
 		async observe(request, transport, observeFields) {
-			const wit = prepare(request);
-			const result = await call("read", wit, transport, liftReadResult);
+			const parsed = parse(request);
+			const result = await observeOwned(parsed, transport);
 			if (result === null) return undefined;
 			const outcome = toOutcome(result.outcome);
 			return observation({
-				request: parseResolveRequest(requestJson(request)),
+				request: parsed,
 				outcome,
 				attributes: result.attributes,
 				resourceClass,
@@ -263,7 +337,7 @@ function componentResolver(
 			const raw = await component.invoke(
 				"instances",
 				lower({ productId, credentialRef }),
-				{ productId, transport, credentialRef },
+				{ productId, transport, credentialRef, authority: "observe" },
 			);
 			return unwrap(liftOrRefuse(raw, liftInstances, "instances"), "instances");
 		},
@@ -360,6 +434,10 @@ function requestJson(request: ResolveRequest): JsonValue {
 			? undefined
 			: { observed: request.observed }),
 		credentialRef: request.credentialRef,
+		...(request.owner === undefined ? undefined : { owner: request.owner }),
+		...(request.imports === undefined
+			? undefined
+			: { imports: [...request.imports] }),
 	};
 	return out;
 }

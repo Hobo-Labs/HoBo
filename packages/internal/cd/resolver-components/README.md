@@ -36,6 +36,9 @@ const resolvers: readonly ResourceResolver[] = componentResolvers({ components: 
 | A component never sees secret material: upstream responses are redacted before the component reads them, and every request, log line and result is scanned for the injected values in raw, base64/base64url (any alignment), hex, percent, JSON and reversed forms. A hit fails the call with `component.secret-exfiltration` and withholds the result. | `src/secrets.ts` |
 | Limits: 128 MiB, 30 s, 10⁹ fuel per call (CD_DEFAULTS caps; a manifest may only lower them). Fuel and memory are charged at host-observable points, so a limit trips at the same point on every run; time is read from the injected clock at every boundary and backstopped by an injected timer. A trapped instance is torn down and the next call gets a fresh one; an outbound request whose host or credential was still resolving when the call timed out is never sent. | `src/limits.ts` |
 | `describe()` runs once per (wasm digest, manifest digest) through a shared cache and must equal the signed manifest's classes. | `src/runtime.ts` |
+| A component changes only what the deployment owns. The host calls `read` before every `reconcile` and `delete`; an existing resource must carry the request's `owner`, have the recorded physical id, or have a physical id listed in the request's `imports`, else the call fails with `RESOLVER_OWNERSHIP_UNPROVEN` before the component changes anything. Deleting something absent succeeds without a call. | `src/resolver.ts` |
+| A component cannot copy its proof from the request. `read` gets no owner, no recorded physical id and no observed outputs; the host compares what `read` returns. Only `reconcile` gets the owner, and `delete` gets the id the host proved. The instance is discarded after both, so nothing it kept in memory reaches a later `read`. A `reconcile` of an existing resource must return the id that was proven. | `src/resolver.ts`, `src/runtime.ts` |
+| During `read` and `instances` the host sends only GET and HEAD. During a create it sends no DELETE, and a PUT or PATCH only to a URL that answered 404 or 410 to a GET or HEAD earlier in the same `reconcile`, with the credential attached to both or to neither. `x-http-method-override`, `x-http-method` and `x-method-override` are refused in every call. | `src/runtime.ts` |
 | Any denial during a call fails the call closed, even if the component swallowed the error. | `src/runtime.ts` |
 | `read` attributes are trimmed to the class's `observe_fields` ∩ the Camp's `observe_fields`, bounded to 16 KiB and built from entries so a `__proto__` field stays data; retained fields (D22) are reported in `retained` and never as drift. | `src/resolver.ts` |
 | Drift compares only keys the component reported as own properties of the observed attributes, so a desired key named like an `Object.prototype` member never matches an inherited value. | `src/resolver.ts` |
@@ -45,7 +48,11 @@ const resolvers: readonly ResourceResolver[] = componentResolvers({ components: 
 1. Implement the guest against `@hobo/cd-resolver-components/guest`
    (`defineResolverGuest`) and the WIT world in [`wit/resolver.wit`](wit/resolver.wit):
    `describe`, `reconcile`, `read`, `delete`, `instances`. `reconcile` must be
-   convergent and idempotent (`create`/`adopt` first, `noop` after);
+   convergent and idempotent (`create` first, `noop` after). `read` must find
+   the resource from `desired` and the logical id, with GET and HEAD only,
+   report every resource that `reconcile` or `delete` would change, and return
+   the owner the provider holds for it as `owner`, or `null`. A `reconcile`
+   that creates with PUT must first GET that URL and get a 404;
    unauthenticated calls go through `send`, authenticated ones through
    `authorizedFetch(request, request.credentialRef)` — never build an
    `authorization` header yourself.
@@ -69,6 +76,38 @@ Reference components: [`http-artifact-upload`](src/components/http-artifact-uplo
 [`sftp-static`](src/components/sftp-static/README.md) (agent-local SFTP
 bridge — the R2 pattern for imperative targets; there is no shell-script
 escape hatch).
+
+## What ownership does not cover
+
+- The host sees one resource per product, the one `read` reports. A component
+  that changes a second remote object without reporting it is not stopped once
+  the first is proven. Neither is one that hides an existing resource from
+  `read`; the conformance check `ownership.foreign-refused` detects that.
+- The host compares the values `read` returns, but cannot tell where they came
+  from. A component written to deceive can store the owner somewhere during
+  `reconcile` and report it later for a resource that does not carry it. Its
+  signature is what vouches for that code.
+- During a create, POST reaches any URL on the signed allowlist, because a
+  collection URL names no resource. A POST that overwrites an existing resource
+  is not stopped. Nor is a method override in a query parameter or a body, such
+  as `_method=DELETE`. For PUT and PATCH the host trusts the 404: a component
+  can cause one with request headers of its own, and some providers answer 404
+  for a resource the credential may not see. List narrow path prefixes in the
+  manifest to limit all of these.
+- The id check on `reconcile` runs after the component's requests were sent. It
+  keeps HoBo from recording another resource, but does not undo a change.
+- Both reference components store the owner in the `x-hobo-resource-owner`
+  header. On an endpoint that does not return it, the recorded physical id is
+  the only proof. If a first upload lands there and the process stops before
+  the id is recorded, the retry is refused unless the request's `imports` lists
+  that id.
+- A physical id proves the owner without a record only when it is exactly
+  `hobo-` followed by `resourceOwnerNameMark(owner)` from `@hobo/core`. An id
+  that merely contains the mark proves nothing, so the URL and path ids of the
+  reference components never do.
+- Another writer can act between the read and the change. Only
+  `http-artifact-upload` guards a create against that, and only on an endpoint
+  that honours `If-None-Match: *`.
 
 ## Engines
 
@@ -128,10 +167,11 @@ provider state — provider state is always re-read (`read`), never cached.
 | `component.bundle-signature-failed` / `bundle-digest-mismatch` | Tampered bytes or manifest, foreign signer, or a widened allowlist that was not re-signed. | Quarantine the bundle; rebuild and re-sign from source. |
 | `component.engine-unavailable` | No engine can run this wasm digest. | Register the guest program for the digest, or install the Wasmtime engine. |
 | `component.describe-mismatch` | `describe()` disagrees with the signed manifest. | Fix the guest or the manifest; re-sign. |
-| `component.egress-denied` | A call reached a host, port, path or address outside the allowlist, or a redirect. Denials are in the invocation record. | If legitimate, add the exact host to the manifest and re-sign; private/metadata addresses stay denied (agent mode + `local_addresses` for bridges). |
+| `component.egress-denied` | A call reached a host, port, path or address outside the allowlist, or a redirect; or `read` or `instances` sent something other than GET or HEAD; or a header tried to override the method. Denials are in the invocation record. | If the message names a method or header, fix the guest. If the host is legitimate, add the exact host to the manifest and re-sign; private/metadata addresses stay denied (agent mode + `local_addresses` for bridges). |
 | `component.secret-exfiltration` | Injected material appeared in a request, log, result, or an upstream echo. | Treat as a security incident: quarantine the bundle, rotate the credential, audit the upstream. |
 | `component.fuel-exhausted` / `memory-exceeded` / `timeout` | A limit tripped; the instance was torn down. | Reduce work per call (paginate, stream smaller bodies) or raise the manifest limit up to the CD_DEFAULTS cap and re-sign. |
 | `component.credential-unavailable` | The locator did not resolve where the reconciler runs. | In agent mode the credential must be agent-local; check the agent's credential store. |
+| `RESOLVER_OWNERSHIP_UNPROVEN` (core code, no `componentCode`) | The resource exists without proof that this deployment owns it, the component tried a change that a create does not allow, or `reconcile` returned another id than the proven one. | Use another name or path, or remove the resource yourself. If the message names a stopped request or two ids, fix the guest; in the second case also check the provider, because requests may have been sent. |
 | `component.guest-rejected` | The provider refused the desired state. | Fix the desired state named in the message. |
 | `component.output-unparseable` / `component.trap` | The component broke the WIT contract or threw. | Run the conformance kit locally; fix the guest. |
 
