@@ -11,6 +11,7 @@ import {
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import type { startCdServer } from "./cd-serve.js";
 import { topologyFilesOf } from "./cd-topology.js";
+import { resolveAgentPrincipal } from "./credential-presenter.js";
 import { isDefaultHome } from "./hobo-home.js";
 import { openLocalApplication } from "./local-application.js";
 import type { LocalTrialReader } from "./local-trial.js";
@@ -250,7 +251,8 @@ export function createServeControlCommand(
 							trialOf: deps.trialOf,
 							ownerPresent:
 								deps.ownerPresent ??
-								(process.stderr.isTTY === true && !env.HOBO_AGENT_ID),
+								(process.stderr.isTTY === true &&
+									resolveAgentPrincipal(env) === null),
 						}).catch((error: Error) => {
 							log(
 								`hobo serve control: the operations page of this project is unavailable. ${error.message}`,
