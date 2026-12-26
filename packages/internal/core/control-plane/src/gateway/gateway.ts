@@ -15,6 +15,7 @@ import {
 	AggregateInvariantError,
 	defineAggregate,
 } from "@hobo/data-cqrs";
+import { parseDeploymentPlan } from "@hobo/manifest-plan";
 import {
 	deploymentPlanned,
 	deploymentPlanRejected,
@@ -289,22 +290,24 @@ async function admitDeployment(
 	for (const [index, event] of prior.entries())
 		if (event.type === "deployment.Requested") latestIndex = index;
 	const latest = latestIndex < 0 ? undefined : prior[latestIndex];
-	const latestCompleted =
-		latestIndex >= 0 &&
-		prior
-			.slice(latestIndex + 1)
-			.some(
-				(event) =>
-					event.type === "deployment.Planned" ||
-					event.type === "deployment.PlanRejected",
-			);
+	const completed =
+		latest === undefined
+			? undefined
+			: prior
+					.slice(latestIndex + 1)
+					.reverse()
+					.find(
+						(event) =>
+							event.type === "deployment.Planned" ||
+							event.type === "deployment.PlanRejected",
+					);
 	const sameInput =
 		latest !== undefined &&
 		isJsonObject(latest.data) &&
 		latest.data.bindleHash === bindleHash &&
 		canonicalJson(latest.data.config ?? {}) ===
 			canonicalJson(command.config ?? {});
-	if (latest !== undefined && !sameInput && !latestCompleted)
+	if (latest !== undefined && !sameInput && !completed)
 		throw new AggregateInvariantError(
 			"deployment is pending with different input; reconcile its recorded effects before retrying admission",
 		);
@@ -326,6 +329,14 @@ async function admitDeployment(
 		history: prior,
 		nowMs: (deps.nowMs ?? Date.now)(),
 		providers: async () => {
+			if (
+				sameInput &&
+				completed?.type === "deployment.Planned" &&
+				isJsonObject(completed.data)
+			)
+				return parseDeploymentPlan(completed.data.plan).resources.map(
+					({ provider }) => provider,
+				);
 			const { outcome } = await planCommand(deps, command, context.tenant);
 			return outcome.ok
 				? outcome.decisions.map(({ providerId }) => providerId)
@@ -363,14 +374,6 @@ async function admitDeployment(
 		await releaseQuota().finally(withdraw);
 	};
 	if (latest !== undefined && sameInput) {
-		const completed = prior
-			.slice(latestIndex + 1)
-			.reverse()
-			.find(
-				(event) =>
-					event.type === "deployment.Planned" ||
-					event.type === "deployment.PlanRejected",
-			);
 		if (completed && isJsonObject(completed.data)) {
 			if (completed.type === "deployment.Planned") {
 				await claimQuota();

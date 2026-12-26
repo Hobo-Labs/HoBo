@@ -165,6 +165,60 @@ it("recognises the application by its images when the declaration is removed", a
 	).toBe("planned");
 });
 
+it.each([
+	["self", "planned"],
+	["other", "rejected"],
+] as const)(
+	"checks the stored provider on replay when only %s is verified",
+	async (provider, status) => {
+		const h = host();
+		await h.publish();
+		expect(await h.up("a")).toBe("planned");
+		const deploymentId = "a-app";
+		await vacateRelease(h.store, { deploymentId, tenant: "a" });
+		await h.publish({
+			version: 2,
+			target: { bundle, provider, modelSignIn: "local" },
+		});
+		const deps = {
+			store: h.store,
+			actorHost: createInMemoryActorHost(),
+			nowMs: () => now,
+			registry: {
+				...registry,
+				providers: () => ["other"],
+				definitions: () =>
+					registry
+						.definitions()
+						.map((definition) => ({ ...definition, providerId: "other" })),
+			},
+		};
+		const command = { deploymentId, bindle: sample };
+		const actor: PrincipalRef = { kind: "user", id: "user:a" };
+		const context = { tenant: "a", actor };
+		const replay = await deploy(deps, command, context);
+		expect(replay.status).toBe(status);
+		if (replay.status === "planned") {
+			expect(
+				replay.plan.resources.map((resource) => resource.provider),
+			).toEqual(["self"]);
+			return;
+		}
+		expect(replay.remediations.map(({ code }) => code)).toEqual([
+			"release.provider-mismatch",
+		]);
+		expect(await releaseStatuses(h.store, now)).toMatchObject([
+			{ activeInstalls: 0 },
+		]);
+		await expect(
+			deploy(deps, { ...command, config: { region: "eu" } }, context),
+		).resolves.toMatchObject({
+			status: "planned",
+			plan: { resources: [{ provider: "other" }] },
+		});
+	},
+);
+
 it("does not let an unrelated deployment turn into a gated one", async () => {
 	const h = host();
 	await h.publish({ switch: "off" });
