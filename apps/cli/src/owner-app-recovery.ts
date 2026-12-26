@@ -22,6 +22,7 @@ import {
 	diagnoseOwnerApp,
 	lookupOwnerApp,
 	type OwnerAppTarget,
+	type RegistrationFailure,
 } from "./owner-app-verify.js";
 import {
 	checkOwnerSignal,
@@ -34,7 +35,7 @@ export type AppChecks = {
 		name: string,
 		signal: AbortSignal,
 		origin: string,
-	) => Promise<AppHint | undefined>;
+	) => Promise<AppHint | RegistrationFailure | undefined>;
 	verify: (
 		entries: ReadonlyMap<string, string>,
 		signal: AbortSignal,
@@ -162,7 +163,28 @@ export async function recoverOwnerApp(
 				!entries.has(signingKey) ||
 				secrets.some((name) => !entries.has(name)))
 		) {
-			hint = await dependencies.lookup(target.project, signal, target.origin);
+			const found = await dependencies.lookup(
+				target.project,
+				signal,
+				target.origin,
+			);
+			checkOwnerSignal(signal);
+			if (found && "problem" in found) {
+				if (!entries.has(appId) || !entries.has(signingKey)) {
+					const actions = githubActions(
+						target.project,
+						target.repository,
+						found.problem === "homepage" ? found : undefined,
+					);
+					const step = appRecoveryStep(
+						found.problem,
+						actions,
+						found.problem === "homepage" ? target.origin : target.repository,
+					);
+					await form(step.message, {}, step.recovery);
+					continue;
+				}
+			} else hint = found;
 			if (hint && !entries.has(appId)) {
 				pending.set(appId, hint.appId);
 				entries.set(appId, hint.appId);

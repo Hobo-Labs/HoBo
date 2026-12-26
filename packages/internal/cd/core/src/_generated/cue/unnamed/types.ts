@@ -158,7 +158,7 @@ export type CampId = string
 export type PromotionId = string
 export type PromotionState = ("PROMOTION_STATE_QUEUED" | "PROMOTION_STATE_RESOLVING" | "PROMOTION_STATE_AWAITING_APPROVAL" | "PROMOTION_STATE_AWAITING_WINDOW" | "PROMOTION_STATE_APPLYING" | "PROMOTION_STATE_ROLLING_OUT" | "PROMOTION_STATE_VERIFYING" | "PROMOTION_STATE_PROMOTED" | "PROMOTION_STATE_ROLLED_BACK" | "PROMOTION_STATE_REJECTED" | "PROMOTION_STATE_FAILED" | "PROMOTION_STATE_SUPERSEDED")
 export type DeltaIntent = ("promote" | "rollback" | "drift-remediate" | "up" | "down" | "preview" | "config" | "topology" | "failover" | "depart" | "posture-remediate")
-export type StepName = ("resolved" | "gated" | "awaiting-window" | "approval-requested" | "approved" | "approval-denied" | "before-apply" | "expanded" | "applied" | "rollout" | "converged" | "after-converged" | "verification" | "qualified" | "after-qualified" | "contracted" | "failed" | "compensated")
+export type StepName = ("resolved" | "gated" | "awaiting-window" | "approval-requested" | "approved" | "approval-denied" | "before-apply" | "expanded" | "applied" | "rollout-planned" | "rollout" | "converged" | "after-converged" | "verification" | "qualified" | "after-qualified" | "contracted" | "failed" | "compensated")
 export type CampExecutionSagaId = string
 export type CampOperation = string
 export type SourceDigest = string
@@ -306,6 +306,7 @@ DeltaIntent?: DeltaIntent
 ObligationRef?: ObligationRef
 PromotionRecord?: PromotionRecord
 PreviewEnvironmentRecord?: PreviewEnvironmentRecord
+PromotionAbortRequest?: PromotionAbortRequest
 PromotionSagaStarted?: PromotionSagaStarted
 StepName?: StepName
 CampExecutionSagaId?: CampExecutionSagaId
@@ -723,6 +724,10 @@ pipeline?: Id
 source?: SourceRef
 sourceCampId: CampId
 ttlMs: UInt64
+}
+export interface PromotionAbortRequest {
+promotionId: PromotionId
+reason: string
 }
 /**
  * `saga.Started` on a promotion stream: the name carries the Delta intent.

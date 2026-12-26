@@ -12,7 +12,7 @@ ownership migrates later rather than a provider account being transferred.
 | --- | --- |
 | [`framework`](framework/README.md) | The pure core: manifest parsing, signature verification, configuration parsing, conformance case model, catalog semantics. Holds no state and performs no I/O. |
 | `postgres-oci` | The PostgreSQL capability pack: pinned image digests, the PGDATA volume binding, credential provisioning, `pg_dump`/`pg_restore` operations, and the `binding.postgresql/v1` it produces. |
-| `valkey-oci` | Reserved for the Valkey capability pack. Scaffolding only today — no source, no manifest, and therefore no records or contracts of its own. |
+| `valkey-oci` | The Valkey capability pack: pinned image digests, durability and eviction settings, credential provisioning, backup and replica hand-off operations, and the binding it produces. |
 
 ## Data models and contracts
 
@@ -23,8 +23,10 @@ own `data-models/` and `contracts/` folder, the same way every other
 | Path | Contents |
 | --- | --- |
 | `framework/data-models/pack_framework.proto` / `.cue` | Manifest, image, probe, volume, config-field, operation, provenance, signature, and conformance records, plus the invariants that keep them honest. |
-| `framework/contracts/pack-framework-oci-registry.pact.json` | Framework ⇄ OCI Distribution registry: manifest pull **by digest**, `Docker-Content-Digest` verification, and the interaction where the returned digest disagrees with the requested one. |
+| `framework/test/contracts/resource-semantics.pact.test.ts` | Control-plane catalog ⇄ framework: the resource semantics of a verified pack, for both ownership strategies. |
 | `postgres-oci/data-models/pack_postgres_oci.proto` / `.cue` | The PostgreSQL pack's durable shapes: the image pin a deployment ran, the PGDATA volume binding, one argv operation invocation, a dump/restore pair, the emitted binding, and recorded conformance evidence. |
+| `valkey-oci/data-models/` | The Valkey pack's durable shapes and their invariants. |
+| `valkey-oci/contracts/pack-valkey-oci-yard-executor.pact.json` | Yard container executor ⇄ Valkey pack: the container, probes, operations and binding the executor asks for. |
 | `postgres-oci/contracts/pack-postgres-oci-yard-executor.pact.json` | PostgreSQL pack ⇄ the Yard executor that starts the container and runs its operations. |
 
 The shared scalars (`#Sha256`, `#IsoDate`, `#AbsolutePath`) are spelled
@@ -86,6 +88,6 @@ pnpm --filter @hobo/packs-framework run test
 pnpm --filter @hobo/packs-postgres-oci run test
 ```
 
-Offline and deterministic. No registry is contacted, no container is started, and
-every digest in fixtures and contracts is a synthetic value rather than a real
-published image digest.
+Offline and deterministic. No registry is contacted and no container is started.
+The framework's fixtures use synthetic digests; the capability packs use the
+published digests they pin.
