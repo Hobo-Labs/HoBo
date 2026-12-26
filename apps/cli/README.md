@@ -2190,7 +2190,7 @@ forbids.
 JSON values are JSON-encoded rather than dropped; encoding is deterministic
 because `parseResolveOutcome` sorts keys by code unit). The outcome's own
 metadata lands under a reserved `hobo.resolver.` namespace:
-`…contract`, `…action`, `…physicalId`, and `…diagnostics` (a JSON array, present
+`…productId`, `…contract`, `…action`, `…physicalId`, and `…diagnostics` (a JSON array, present
 only when the resolver emitted any). A resolver output inside that namespace is
 refused rather than shadowed.
 
@@ -2223,10 +2223,12 @@ refused rather than shadowed.
   compared: …") instead of turning the report into drift. For a machine reader
   the same keys are in `hobo.resolver.drift.notCompared`, a sorted JSON list
   present only when a key was left out.
-- **No state of its own.** This driver threads no `physicalId`, so convergence
-  rests entirely on each resolver's deterministic-name lookup. The visible
-  consequence is that a re-apply reports `adopt` rather than `noop` — honest,
-  since the run neither created the resource nor knew its id.
+- **Ownership comes from the deployment's own record.** Every request carries an
+  `owner` digest of the tenant, deployment and resource name, which resolvers
+  write on what they create and require back before a change or delete. It also
+  carries the `physicalId` of the last recorded apply of the same product, until
+  a recorded destroy clears it. A deployment id is the project folder's name, so
+  two projects with the same folder name under one tenant share an owner.
 - **`destroy` refuses what it cannot route.** "Already gone" at the provider is
   success (the resolvers treat a 404 that way), but a teardown whose plan cannot
   be recovered throws rather than reporting a green no-op over a real, billed

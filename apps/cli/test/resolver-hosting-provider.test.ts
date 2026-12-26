@@ -29,6 +29,9 @@ import {
 	parseResourceLifecycleObservation,
 	parseRoutingPlan,
 	parseRoutingStatus,
+	type ResolveRequest,
+	type ResourceResolver,
+	resourceOwnerNameMark,
 } from "@hobo/core";
 import { repoPath } from "@hobo/repo-root";
 import {
@@ -48,6 +51,30 @@ const dispose: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
 	while (dispose.length) await dispose.pop()?.();
 });
+function recordingRequests(
+	registry: ReturnType<typeof cloudflareResolverRegistry>,
+	requests: ResolveRequest[],
+): ReturnType<typeof cloudflareResolverRegistry> {
+	const recording = (resolver: ResourceResolver): ResourceResolver => ({
+		...resolver,
+		reconcile: (request, transport) => {
+			requests.push(request);
+			return resolver.reconcile(request, transport);
+		},
+		delete: (request, transport) => {
+			requests.push(request);
+			return resolver.delete(request, transport);
+		},
+	});
+	return {
+		get: (productId) => {
+			const resolver = registry.get(productId);
+			return resolver && recording(resolver);
+		},
+		list: () => registry.list().map(recording),
+	};
+}
+
 async function fixture(
 	options: {
 		unsupportedSecond?: boolean;
@@ -62,6 +89,7 @@ async function fixture(
 		>;
 	} = {},
 ) {
+	const requests: ResolveRequest[] = [];
 	const calls: { method: string; path: string }[] = [];
 	const resources = new Set(["old-worker"]);
 	const deleted = new Set<string>();
@@ -377,10 +405,13 @@ async function fixture(
 								environmentId: "22222222-2222-2222-2222-222222222222",
 								resolveCredential: async () => "fixture-token",
 							})
-						: cloudflareResolverRegistry({
-								accountId: "account",
-								resolveCredential: async () => "fixture-token",
-							}),
+						: recordingRequests(
+								cloudflareResolverRegistry({
+									accountId: "account",
+									resolveCredential: async () => "fixture-token",
+								}),
+								requests,
+							),
 					transport,
 					credentialRef: "env://cloudflare",
 					providerAccountId: "account",
@@ -494,6 +525,7 @@ async function fixture(
 	return {
 		provider,
 		request,
+		requests,
 		calls,
 		resources,
 		store,
@@ -747,6 +779,22 @@ describe("production resolver hosting execution", () => {
 			ready: true,
 			targetRetired: true,
 		});
+	});
+
+	it("owns the replacement by its generated name and the source by its pinned id", async () => {
+		const fx = await fixture({ serving: "match" });
+		await fx.provider.execute(fx.request);
+		await fx.run(HostingTransitionAction.SHIFT);
+		await fx.run(HostingTransitionAction.RETIRE);
+
+		const [created, retired] = [fx.requests.at(0), fx.requests.at(-1)];
+		if (created?.owner === undefined)
+			throw new Error("the target has no owner");
+		expect(created.ref.logicalId).toBe(
+			`hobo-${resourceOwnerNameMark(created.owner)}`,
+		);
+		expect(retired).not.toHaveProperty("owner");
+		expect(retired?.ref.physicalId).toBe("old-worker");
 	});
 
 	it("retires the source only after the replacement serves", async () => {

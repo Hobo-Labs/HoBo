@@ -497,7 +497,10 @@ export function createResolverHostingTransitionProvider(
 			identityArtifact,
 			node.name,
 		]);
-		const generatedId = `hobo-${createHash("sha256").update(nativeIdentity).digest("hex").slice(0, 26)}`;
+		const identityDigest = createHash("sha256")
+			.update(nativeIdentity)
+			.digest("hex");
+		const generatedId = `hobo-${identityDigest.slice(0, 26)}`;
 		if (
 			prior.observation &&
 			(prior.observation.tenantId !== request.plan.tenantId ||
@@ -545,7 +548,7 @@ export function createResolverHostingTransitionProvider(
 		const completeContext = physicalId
 			? { ...observedContext, physicalId }
 			: observedContext;
-		const stableOperationId = `hosting:${createHash("sha256").update(nativeIdentity).digest("hex")}`;
+		const stableOperationId = `hosting:${identityDigest}`;
 		const ownershipRef = `${request.plan.tenantId}/${request.plan.deploymentId}/${incarnation(request, identityArtifact)}/${node.name}`;
 		const parameters = cloneAsJson(node.realizationParameters);
 		if (!isJsonObject(parameters))
@@ -576,6 +579,9 @@ export function createResolverHostingTransitionProvider(
 			ref,
 			desired,
 			credentialRef: binding.credentialRef,
+			...(identityArtifact === request.plan.sourcePlanId
+				? undefined
+				: { owner: `sha256:${identityDigest}` }),
 		});
 		return {
 			binding,
