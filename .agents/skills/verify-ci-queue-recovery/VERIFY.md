@@ -20,7 +20,7 @@ On 2026-12-26 about 40 pull requests opened at once. From 04:38Z to 05:15Z their
 - `scripts/test/merge-queue-reaper.test.ts`: evaluates the workflow's expressions for each wakeup and requires the constants in `models/QueueRecovery.cfg` to match. The workflow from before the fix is its negative control.
 - `scripts/test/merge-queue-reaper.property.test.ts`: runs the reaper over random queue states for the same three properties.
 - `.github/workflows/hobo-ci.yml`: the job-level `concurrency` groups that hold pull request jobs on `ubuntu-*` runners to 15 slots.
-- `scripts/test/ci-fabric-concurrency.test.ts`: evaluates those groups for 200 pull request numbers and every part, and requires the slots, the runner limit, the largest split and the monitors to equal the constants in `models/RunnerShare.cfg`. Dropping a job's group, or its `queue: max`, fails it.
+- `scripts/test/ci-fabric-concurrency.test.ts`: evaluates those groups for 200 runs of 200 pull requests and every part, and requires the slots, the runner limit, the largest split and the monitors to equal the constants in `models/RunnerShare.cfg`. Dropping a job's group, or its `queue: max`, fails it. Ten runs in a row must take ten slots; keyed by pull request number, ten runs of one pull request take one.
 
 ## Run
 

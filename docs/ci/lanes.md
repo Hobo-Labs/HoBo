@@ -168,23 +168,25 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 - **Runners a pull request may hold.** The account runs at most 20
   GitHub-hosted jobs at once. In `hobo-ci.yml`, pull request jobs on an
   `ubuntu-*` runner share 15 job-level concurrency groups: ten for validation
-  (`hosted-pull-request-0` to `-9`, picked by the last digit of the pull
-  request number, or by the part number for `validate-parts`) and five for the
-  gate and the probes (`hosted-pull-request-gate-0` to `-4`). Five runners
-  always stay free for merge groups, releases and monitors, and usually nine,
-  because a gate runs for seconds. A job waits for its slot without holding a
-  runner, and nothing is cancelled to make room. A job keeps its slot while it
-  waits for a runner, so a single gate slot let one waiting gate hold back
-  every other pull request. The cost is that two pull requests whose
-  numbers end in the same digit validate one after the other even when runners
-  are free. `queue: max` holds 100 waiting jobs per slot; GitHub cancels any
-  beyond that, which fails the gate, so push again or re-run the job. Jobs on
-  another provider's runner are not capped. The
-  [runner share model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.md)
-  states what is proven, and `scripts/test/ci-fabric-concurrency.test.ts` ties
-  it to the workflow. Nothing caps merge groups, releases and monitors
-  against each other: while the queue keeps rebuilding many groups, a monitor
-  can still wait.
+  (`hosted-pull-request-0` to `-9`, picked by the last digit of
+  `github.run_number`, or by the part number for `validate-parts`) and five
+  for the gate and the probes (`hosted-pull-request-gate-0` to `-4`). Five
+  runners always stay free for merge groups, releases and monitors, and
+  usually nine, because a gate runs for seconds. A job waits for its slot
+  without holding a runner, and nothing is cancelled to make room. A job keeps
+  its slot while it waits for a runner, so a single gate slot let one waiting
+  gate hold back every other pull request. Runs that start one after another
+  take the slots in turn, and a re-run keeps its run number and so its slot.
+  The cost is that two runs whose numbers end in the same digit validate one
+  after the other even when another slot is free. `queue: max` holds 100
+  waiting jobs per slot; GitHub cancels any beyond that, which fails the gate,
+  so push again or re-run the job. Jobs on another provider's runner are not
+  capped. The [runner share
+  model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.md) states what
+  is proven, and `scripts/test/ci-fabric-concurrency.test.ts` ties it to the
+  workflow. Nothing caps merge groups, releases and monitors against each
+  other: while the queue keeps rebuilding many groups, a monitor can still
+  wait.
 - **Jobs** in `hobo-ci.yml`:
   - `validate` ("Validate planned checks", or "Main integration" on `main`)
     plans with `scripts/ci/workflow.mts distribute`. It runs a focused plan
