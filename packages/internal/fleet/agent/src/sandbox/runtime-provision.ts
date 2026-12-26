@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
 	accessSync,
 	chmodSync,
@@ -16,6 +16,7 @@ import {
 	writeSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
+import { inOwnDirectory } from "./agent-directory.js";
 import { bunzip2 } from "./bunzip2.js";
 import { extractTarEntries, tarEntryAllowed } from "./tar.js";
 
@@ -205,6 +206,10 @@ async function download(
 	return hash.digest("hex");
 }
 
+export function runtimeWork(cacheDir: string): string {
+	return join(cacheDir, "runsc", "work");
+}
+
 export async function provisionGvisor(
 	options: Readonly<{
 		cacheDir: string;
@@ -219,11 +224,10 @@ export async function provisionGvisor(
 	const dir = runtimeDir(options.cacheDir, pin.release, arch);
 	const parent = dirname(dir);
 	mkdirSync(parent, { recursive: true, mode: 0o755 });
-	const tag = randomBytes(6).toString("hex");
-	const tarball = join(parent, `.download-${arch}-${tag}.tar.bz2`);
-	const temp = join(parent, `.unpack-${arch}-${tag}`);
 	const url = gvisorTarballUrl(arch, pin.release);
-	try {
+	return inOwnDirectory(runtimeWork(options.cacheDir), async (work) => {
+		const tarball = join(work, "runtime.tar.bz2");
+		const temp = join(work, "runtime");
 		let digest: string;
 		try {
 			digest = await download(options.fetch ?? fetch, url, tarball);
@@ -271,10 +275,7 @@ export async function provisionGvisor(
 				);
 		}
 		return provisioned(dir, pin, arch, "download");
-	} finally {
-		rmSync(tarball, { force: true });
-		rmSync(temp, { recursive: true, force: true });
-	}
+	});
 }
 
 const inFlight = new Map<string, Promise<RuntimeResolution>>();

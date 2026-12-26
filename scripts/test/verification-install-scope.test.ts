@@ -400,6 +400,7 @@ test("installs only the live data engines and their dependencies for the data-li
 		"@hobo/economics-billing",
 		"@hobo/economics-broker",
 		"@hobo/ci-core",
+		"@hobo/fleet-network",
 		"@hobo/data-eventstore-postgres",
 		"@hobo/control-plane-integration",
 	])
@@ -416,6 +417,7 @@ test("installs the CLI, the tenant suites and not the site for the cli-postgres 
 	);
 	assert.ok(dirs);
 	assert.ok(dirs.includes("./apps/cli"));
+	assert.ok(dirs.includes("./apps/relay"));
 	assert.ok(dirs.includes("./tools/control-plane-integration"));
 	assert.ok(!dirs.includes("./apps/site"));
 });

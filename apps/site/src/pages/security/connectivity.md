@@ -23,7 +23,7 @@ Connectivity hosts overlay adapters (Tailscale/Netbird-class), pluggable DNS pro
 
 ## Secretless connectors
 
-Workloads use connector plugins (postgres/tcp/mysql/redis, …) that dial **names**. Classical URL+password is residual and audited.
+Workloads use connector plugins that dial **names**. The built-in plugins are `postgres`, which signs in to the database for the workload, and `tcp`, which carries no credential. Classical URL+password is residual and audited.
 
 ## Isolation & PAM
 

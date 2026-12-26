@@ -60,12 +60,14 @@ function describeExample<Store>(example: DeveloperExample<Store>) {
 	const { developer, recipes } = listing(example.id);
 
 	describe(`${example.id} example`, () => {
-		it("gives the listed answers on a clean start and after a reset", async () => {
-			for (let run = 0; run < 2; run += 1)
+		it.each(["on a clean start", "after a reset"])(
+			"gives the listed answers %s",
+			async () => {
 				expect((await runOffline(example)).answers).toEqual(
 					developer.endpoints,
 				);
-		});
+			},
+		);
 
 		it("refuses a bad value, a form post and an unknown path", async () => {
 			const { store, close } = await example.openOffline();
