@@ -461,8 +461,8 @@ async function serveConsole(
 		configPath: resolve(flags.cwd, configPath),
 		hoboHome,
 		deployments,
-		runtime: deps.teardownRuntime,
 		builtInProviders,
+		runtime: deps.teardownRuntime,
 		credentials: owner.credentials,
 		report: ({ message }) => log(`hobo serve console: ${message}`),
 	});
