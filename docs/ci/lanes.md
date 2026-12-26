@@ -281,7 +281,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   A verified group with the same tree as its base has no changes to compare.
   For changed groups, ambiguous history
   or unexpected parents fail the step, and an overlap selects the lanes a
-  refreshed pull request would run. The drift check reads local Git objects
+  refreshed pull request would run, except those whose verdict is `outside`.
+  The drift check reads local Git objects
   and grants no credit toward other checks.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
@@ -468,6 +469,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   whatever changed; `scripts/test/sparse-checkout-closure.test.ts` holds its
   negative controls, including the imports that stopped the nightly releases of
   2026-12-18 to 12-20.
+  `scripts/checks/post-merge-artifacts.mts` runs in the same lane. It finds
+  every workflow job that can publish (write access to packages, pages,
+  contents, id-token or attestations) and every job before it that uploads an
+  artifact. Each must be named in the `from` of a lane that runs on pull
+  requests, or have a reason in that file. A reason that excuses nothing is
+  refused too. It trusts `from`: that the lane builds the artifact, and starts
+  for its inputs, is for the reviewer to check.
   Provider checks fall back to the pricing suite's Turbo archive on a Fabric miss.
   Install logs report actual pnpm reuse and downloads separately from layer matches.
   All verification installs bound fetch concurrency. Plugin-only installs use symlinked executables.
