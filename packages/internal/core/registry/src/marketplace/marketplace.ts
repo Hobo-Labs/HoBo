@@ -168,10 +168,16 @@ export function openMarketplace({
 		try {
 			raw = await listings();
 		} catch (cause) {
+			report?.(
+				`the registry cannot be read: ${cause instanceof Error ? cause.message : String(cause)}`,
+			);
 			throw new MarketplaceUnavailableError({ cause });
 		}
 		const entries = listedIn(raw);
-		if (entries === undefined) throw new MarketplaceUnavailableError();
+		if (entries === undefined) {
+			report?.("the registry answered with a list in another format");
+			throw new MarketplaceUnavailableError();
+		}
 		const held = new Map<string, Listing[]>();
 		for (const [position, entry] of entries.entries()) {
 			const listing = nestsWithin(entry, MAX_DEPTH)

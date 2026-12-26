@@ -1,5 +1,6 @@
 import { type JsonValue, stableDigest } from "@hobo/core";
 import { isJsonNumber, isJsonObject, parseJsonObject } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import type {
 	EvidenceKind,
 	EvidenceRecord,
@@ -38,11 +39,15 @@ export function evidenceDigest(record: EvidenceRecord): string {
 	return stableDigest({ ...record });
 }
 
+const LAST_INSTANT = 8_640_000_000_000;
+
 function expiryOf(attestation: string): number | undefined {
 	const claims = parseJsonObject(
 		Buffer.from(attestation.split(".")[1] ?? "", "base64url").toString("utf8"),
 	);
-	return isJsonNumber(claims.exp) ? claims.exp : undefined;
+	return isJsonNumber(claims.exp)
+		? Math.min(claims.exp, LAST_INSTANT)
+		: undefined;
 }
 
 async function checkSignature(
@@ -191,7 +196,10 @@ async function reviewEvidence(
 	const [latest] = accepted.sort(
 		(left, right) =>
 			right.record.issuedAt - left.record.issuedAt ||
-			left.record.outcome.localeCompare(right.record.outcome),
+			compareCodeUnits(left.record.outcome, right.record.outcome) ||
+			left.endsAt - right.endsAt ||
+			compareCodeUnits(left.by, right.by) ||
+			compareCodeUnits(left.record.summary, right.record.summary),
 	);
 	if (latest === undefined)
 		return {

@@ -322,6 +322,35 @@ it.each([
 	},
 );
 
+it("resolves simultaneous reviews independently of listing order", async () => {
+	const expired = await review(lab, {
+		kind: "conformance",
+		subject: DIGEST,
+		expiresAt: NOW,
+	});
+	const failed = await review(lab, {
+		kind: "conformance",
+		subject: DIGEST,
+		outcome: "failed",
+		summary: "The contract changed.",
+	});
+	for (const [extra, status] of [
+		[expired, "expired"],
+		[failed, "failed"],
+	] as const) {
+		const evidence = [...good.evidence, extra];
+		const first = await open([{ ...good, evidence }]).get(REF);
+		const reversed = await open([
+			{ ...good, evidence: evidence.toReversed() },
+		]).get(REF);
+		expect(first).toEqual(reversed);
+		expect(first).toMatchObject({
+			state: "preview-only",
+			evidence: { conformance: { status } },
+		});
+	}
+});
+
 it("keeps generated entries as previews", async () => {
 	const generated = { ...publisher, tier: "generated-sandbox" };
 	expect(
@@ -401,18 +430,41 @@ it("finds entries by name and by capability", async () => {
 });
 
 it.each([
-	() => Promise.reject(new Error("offline")),
-	() => Promise.resolve({ listings: [] }),
-])("says when the registry gives no readable list", async (listings) => {
+	{
+		listings: () => Promise.reject(new Error("offline")),
+		problem: "the registry cannot be read: offline",
+	},
+	{
+		listings: () => Promise.resolve({ listings: [] }),
+		problem: "the registry answered with a list in another format",
+	},
+])("tells the operator $problem", async ({ listings, problem }) => {
+	const reports: string[] = [];
 	const marketplace = openMarketplace({
 		listings,
 		trust: parseMarketplaceTrust({ publishers: [], reviewers: [] }),
 		viewer: { tenant: "t1", organizations: [] },
 		now: () => NOW * 1000,
+		report: (told) => reports.push(told),
 	});
 	await expect(marketplace.search({})).rejects.toThrow(
 		MarketplaceUnavailableError,
 	);
+	expect(reports).toEqual([problem]);
+});
+
+it("ends a signature with no practical end at the last date there is", async () => {
+	const attestation = await acme.sign(DIGEST, Number.MAX_SAFE_INTEGER);
+	const provenance = await builtBy(forge, DIGEST, {
+		ends: Number.MAX_SAFE_INTEGER,
+	});
+	expect(
+		await open([{ ...good, attestation, provenance }]).get(REF),
+	).toMatchObject({
+		evidence: {
+			provenance: { status: "verified", expiresAt: 8_640_000_000_000 },
+		},
+	});
 });
 
 it("does not open with two publishers under one id", () => {

@@ -25,7 +25,10 @@ import { setupTest } from "rivetkit/test";
 import type { TestContext } from "vitest";
 import { createRivetHttpSchedulerApplication } from "../src/rivet-http-scheduler.js";
 import { createRivetHttpSchedulerMappers } from "../src/rivet-http-scheduler-mapper.js";
-import { startFixtureEngine } from "./support/rivet-test-engine.js";
+import {
+	finishLiveFixture,
+	startFixtureEngine,
+} from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mjs";
 
 const witRoot = repoPath(import.meta.url, "packages/internal/runtime/wit");
@@ -290,13 +293,11 @@ for (let attempt = 1; ; attempt++) {
 			await engine.stop();
 		}
 	}
-	if (failure === undefined) {
-		process.stdout.write("rivet-alchemy-composed-scheduler-live-ok");
-		break;
-	}
+	if (failure === undefined) break;
 	const retryable = String(failure).includes("EADDRINUSE");
 	if (!retryable || attempt === MAX_ATTEMPTS) {
 		process.stderr.write(`Rivet engine log:\n${engine.log}\n`);
 		throw failure;
 	}
 }
+await finishLiveFixture("rivet-alchemy-composed-scheduler-live-ok");

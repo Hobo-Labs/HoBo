@@ -302,6 +302,33 @@ deployed application often shares it.
 `/operations` then serves its empty page to anyone who can reach the server.
 Every observation and change still needs the session.
 
+### Hand over the sign-in value once
+
+Attach an `ApplicationAccess` as `access` on the handler returned by
+`operations.resolve` when the application has its own sign-in form and the host
+can read the value that form asks for. The page then shows **Get sign-in
+value** beside the link that opens the application. It never signs in for the
+owner and never puts the value in a link.
+
+- `available()` says whether this deployment has such a value.
+- `offer()` returns a new handoff ID, the application's exact origin and how
+  long the handoff is valid, without the value. The origin has no path and must
+  be HTTPS or `http://127.0.0.1`. A new offer ends the previous one.
+- `redeem(handoffId)` returns the value once, for the origin that was offered.
+- Either one returns `application_closed`, `handoff_spent` or
+  `store_unavailable` when it refuses. Do not say why a handoff is spent.
+
+| Body | Reply |
+| --- | --- |
+| `{"intent":"offer"}` | `{"status":"offered","handoffId":"…","origin":"…","validForMs":…}` |
+| `{"intent":"redeem","handoffId":"…"}` | `{"status":"revealed","origin":"…","value":"…"}`, then 409 |
+
+Only the resource owner can use `POST /v1/operations/access`. A request without
+the session, from another origin or by another user gets 403 before `access`
+is called. Access is checked again before the value is sent. The page keeps the value in the open document only. It clears the
+value after one minute, on a refresh and when the owner leaves the page. A copy
+in the clipboard is the owner's to clear.
+
 ### Restart, alert and report
 
 **Plan restart** needs a `restart` effect on the SDK host. A restart runs once
