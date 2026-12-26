@@ -9,6 +9,7 @@ import type {
 	DnsInventoryRecord,
 	DnsPagination,
 } from "./_generated/cue/data_models/types.js";
+import { checkPagination, pageSize } from "./pagination.js";
 import { redactCloudflareText } from "./resolvers.js";
 import {
 	CLOUDFLARE_API_BASE_PATH,
@@ -24,34 +25,8 @@ export interface CloudflareDnsProviderOptions {
 	readonly fetchImpl?: typeof fetch;
 }
 
-const pageSize = 100;
-
 function canonicalName(name: string): string {
 	return name.toLowerCase().replace(/\.$/, "");
-}
-
-function checkPagination(
-	info: DnsPagination | undefined,
-	first: DnsPagination | undefined,
-	page: number,
-	count: number,
-	seen: number,
-): number {
-	if (!info) {
-		if (page === 1 && count < pageSize) return count;
-		throw new Error("cloudflare: missing DNS pagination");
-	}
-	const { per_page: size, total_count: total, total_pages: pages } = info;
-	if (
-		info.page !== page ||
-		info.count !== count ||
-		count !== Math.min(size, total - seen) ||
-		(pages !== Math.ceil(total / size) && !(total === 0 && pages === 1)) ||
-		(first && (size !== first.per_page || total !== first.total_count))
-	) {
-		throw new Error("cloudflare: inconsistent DNS pagination");
-	}
-	return total;
 }
 
 /**
@@ -121,13 +96,12 @@ export function createCloudflareDnsProvider(
 		if (
 			!res.ok ||
 			!parsed.ok ||
-			checkPagination(
-				parsed.value.result_info,
-				undefined,
-				1,
-				parsed.value.result.length,
-				0,
-			) !== 1
+			checkPagination("DNS", parsed.value.result_info, {
+				first: undefined,
+				page: 1,
+				count: parsed.value.result.length,
+				seen: 0,
+			}) !== 1
 		) {
 			throw new Error(
 				`cloudflare: could not resolve zone id for ${zone} (status ${res.status})`,
@@ -168,13 +142,12 @@ export function createCloudflareDnsProvider(
 				);
 			}
 			const { result, result_info: info } = parsed.value;
-			const total = checkPagination(
-				info,
+			const total = checkPagination("DNS", info, {
 				first,
 				page,
-				result.length,
-				byId.size,
-			);
+				count: result.length,
+				seen: byId.size,
+			});
 			first ??= info;
 			if (lookup && total > 1) throw new Error(`${context} is ambiguous`);
 			for (const row of result) {

@@ -23,6 +23,7 @@ export function readsOnlyWhatTheVerbDeclares(
 		up.rotateAccess === true,
 		down.whatIf,
 		down.recovery?.length,
+		down.delete,
 		access.subcommandOptions?.env?.trim(),
 		login.subcommandOptions?.setup === true,
 		upOrPlan.mode,

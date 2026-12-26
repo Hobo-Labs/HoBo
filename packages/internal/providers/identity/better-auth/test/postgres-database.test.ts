@@ -25,12 +25,12 @@ import {
 	createPostgresBetterAuthDatabaseLayer,
 	Database,
 	RuntimeContext,
-	runHoboBetterAuthMigrations,
 	verifyHoboBetterAuthSchema,
 } from "../src/alchemy/index.js";
 import {
 	buildConfigLayer,
 	createAuthServerLayer,
+	createBetterAuthTables,
 	decodeMeResponse,
 	extractCookieHeader,
 } from "./auth-server.js";
@@ -289,17 +289,7 @@ describe.skipIf(!LIVE_URL)(
 		beforeEach(async () => {
 			schema = `hobo "auth" ${randomUUID().slice(0, 8)}`;
 			await admin.query(`CREATE SCHEMA ${pg.escapeIdentifier(schema)}`);
-			await Effect.runPromise(
-				runHoboBetterAuthMigrations().pipe(
-					Effect.provide(
-						Layer.mergeAll(
-							databaseLayer(schema),
-							buildConfigLayer({ baseUrl: BASE_URL }),
-							RuntimeContext.phantom,
-						),
-					),
-				),
-			);
+			await createBetterAuthTables(databaseLayer(schema));
 		});
 
 		afterEach(async () => {

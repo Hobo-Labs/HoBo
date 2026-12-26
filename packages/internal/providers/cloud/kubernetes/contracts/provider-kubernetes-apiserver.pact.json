@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "@hobo/cloud-kubernetes"
+		"name": "HoboKubernetesPlacement"
 	},
 	"provider": {
 		"name": "KubernetesApiServer"
@@ -11,7 +11,10 @@
 		},
 		"source": {
 			"url": "https://kubernetes.io/docs/reference/kubernetes-api/",
-			"apiVersions": ["v1", "apps/v1"],
+			"apiVersions": [
+				"v1",
+				"apps/v1"
+			],
 			"checkedAt": "2026-08-08"
 		}
 	},
@@ -32,6 +35,9 @@
 						"name": "hobo-try-site",
 						"labels": {
 							"app.kubernetes.io/managed-by": "hobo"
+						},
+						"annotations": {
+							"hobo.dev/created-for": "try-site"
 						}
 					}
 				}
@@ -52,10 +58,15 @@
 						"labels": {
 							"app.kubernetes.io/managed-by": "hobo",
 							"kubernetes.io/metadata.name": "hobo-try-site"
+						},
+						"annotations": {
+							"hobo.dev/created-for": "try-site"
 						}
 					},
 					"spec": {
-						"finalizers": ["kubernetes"]
+						"finalizers": [
+							"kubernetes"
+						]
 					},
 					"status": {
 						"phase": "Active"
@@ -75,6 +86,9 @@
 						"name": "hobo-try-site",
 						"labels": {
 							"app.kubernetes.io/managed-by": "hobo"
+						},
+						"annotations": {
+							"hobo.dev/created-for": "try-site"
 						}
 					}
 				}
@@ -123,6 +137,39 @@
 			}
 		},
 		{
+			"description": "read back the namespace HoBo created when the create's answer was lost",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/hobo-try-site",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Namespace",
+					"metadata": {
+						"name": "hobo-try-site",
+						"uid": "3d1a9c40-0000-4000-8000-000000000001",
+						"resourceVersion": "148213",
+						"creationTimestamp": "2026-08-08T11:00:00Z",
+						"labels": {
+							"app.kubernetes.io/managed-by": "hobo",
+							"kubernetes.io/metadata.name": "hobo-try-site"
+						},
+						"annotations": {
+							"hobo.dev/created-for": "try-site"
+						}
+					},
+					"status": {
+						"phase": "Active"
+					}
+				}
+			}
+		},
+		{
 			"description": "create the workload deployment",
 			"request": {
 				"method": "POST",
@@ -140,6 +187,9 @@
 						"labels": {
 							"app.kubernetes.io/name": "try-site",
 							"app.kubernetes.io/managed-by": "hobo"
+						},
+						"annotations": {
+							"hobo.dev/placement": "[\"try-site\",\"hobo-try-site\",\"ghcr.io/hobo/try-site@sha256:221b467378d5ca6ae498f03408d3b19d3b762bb8b078a99a014b61c33d1f1240\",2,8080,250,134217728,500,268435456,[]]"
 						}
 					},
 					"spec": {
@@ -197,7 +247,9 @@
 											"allowPrivilegeEscalation": false,
 											"readOnlyRootFilesystem": true,
 											"capabilities": {
-												"drop": ["ALL"]
+												"drop": [
+													"ALL"
+												]
 											}
 										}
 									}
@@ -218,7 +270,158 @@
 						"uid": "3d1a9c40-0000-4000-8000-000000000002",
 						"resourceVersion": "148216",
 						"generation": 1,
-						"creationTimestamp": "2026-08-08T12:00:01Z"
+						"creationTimestamp": "2026-08-08T12:00:01Z",
+						"annotations": {
+							"hobo.dev/placement": "[\"try-site\",\"hobo-try-site\",\"ghcr.io/hobo/try-site@sha256:221b467378d5ca6ae498f03408d3b19d3b762bb8b078a99a014b61c33d1f1240\",2,8080,250,134217728,500,268435456,[]]"
+						},
+						"labels": {
+							"app.kubernetes.io/name": "try-site",
+							"app.kubernetes.io/managed-by": "hobo"
+						}
+					},
+					"spec": {
+						"replicas": 2
+					},
+					"status": {}
+				}
+			}
+		},
+		{
+			"description": "report AlreadyExists when the deployment is already there",
+			"request": {
+				"method": "POST",
+				"path": "/apis/apps/v1/namespaces/hobo-try-site/deployments",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "try-site",
+						"namespace": "hobo-try-site",
+						"labels": {
+							"app.kubernetes.io/name": "try-site",
+							"app.kubernetes.io/managed-by": "hobo"
+						},
+						"annotations": {
+							"hobo.dev/placement": "[\"try-site\",\"hobo-try-site\",\"ghcr.io/hobo/try-site@sha256:221b467378d5ca6ae498f03408d3b19d3b762bb8b078a99a014b61c33d1f1240\",2,8080,250,134217728,500,268435456,[]]"
+						}
+					},
+					"spec": {
+						"replicas": 2,
+						"selector": {
+							"matchLabels": {
+								"app.kubernetes.io/name": "try-site"
+							}
+						},
+						"strategy": {
+							"type": "RollingUpdate",
+							"rollingUpdate": {
+								"maxSurge": 1,
+								"maxUnavailable": 0
+							}
+						},
+						"template": {
+							"metadata": {
+								"labels": {
+									"app.kubernetes.io/name": "try-site",
+									"app.kubernetes.io/managed-by": "hobo"
+								}
+							},
+							"spec": {
+								"automountServiceAccountToken": false,
+								"enableServiceLinks": false,
+								"securityContext": {
+									"runAsNonRoot": true,
+									"seccompProfile": {
+										"type": "RuntimeDefault"
+									}
+								},
+								"containers": [
+									{
+										"name": "try-site",
+										"image": "ghcr.io/hobo/try-site@sha256:221b467378d5ca6ae498f03408d3b19d3b762bb8b078a99a014b61c33d1f1240",
+										"imagePullPolicy": "IfNotPresent",
+										"ports": [
+											{
+												"containerPort": 8080,
+												"protocol": "TCP"
+											}
+										],
+										"resources": {
+											"requests": {
+												"cpu": "250m",
+												"memory": "128Mi"
+											},
+											"limits": {
+												"cpu": "500m",
+												"memory": "256Mi"
+											}
+										},
+										"securityContext": {
+											"allowPrivilegeEscalation": false,
+											"readOnlyRootFilesystem": true,
+											"capabilities": {
+												"drop": [
+													"ALL"
+												]
+											}
+										}
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 409,
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "deployments.apps \"try-site\" already exists",
+					"reason": "AlreadyExists",
+					"details": {
+						"name": "try-site",
+						"group": "apps",
+						"kind": "deployments"
+					},
+					"code": 409
+				}
+			}
+		},
+		{
+			"description": "read back the deployment HoBo created when the create's answer was lost",
+			"request": {
+				"method": "GET",
+				"path": "/apis/apps/v1/namespaces/hobo-try-site/deployments/try-site",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"apiVersion": "apps/v1",
+					"kind": "Deployment",
+					"metadata": {
+						"name": "try-site",
+						"namespace": "hobo-try-site",
+						"uid": "3d1a9c40-0000-4000-8000-000000000002",
+						"resourceVersion": "148216",
+						"generation": 1,
+						"creationTimestamp": "2026-08-08T12:00:01Z",
+						"annotations": {
+							"hobo.dev/placement": "[\"try-site\",\"hobo-try-site\",\"ghcr.io/hobo/try-site@sha256:221b467378d5ca6ae498f03408d3b19d3b762bb8b078a99a014b61c33d1f1240\",2,8080,250,134217728,500,268435456,[]]"
+						},
+						"labels": {
+							"app.kubernetes.io/name": "try-site",
+							"app.kubernetes.io/managed-by": "hobo"
+						}
 					},
 					"spec": {
 						"replicas": 2
@@ -245,6 +448,9 @@
 						"labels": {
 							"app.kubernetes.io/name": "try-site",
 							"app.kubernetes.io/managed-by": "hobo"
+						},
+						"annotations": {
+							"hobo.dev/placement": "[\"try-site\",\"hobo-try-site\",\"ghcr.io/hobo/try-site@sha256:221b467378d5ca6ae498f03408d3b19d3b762bb8b078a99a014b61c33d1f1240\",2,8080,250,134217728,500,268435456,[]]"
 						}
 					},
 					"spec": {
@@ -273,7 +479,119 @@
 						"namespace": "hobo-try-site",
 						"uid": "3d1a9c40-0000-4000-8000-000000000003",
 						"resourceVersion": "148220",
-						"creationTimestamp": "2026-08-08T12:00:02Z"
+						"creationTimestamp": "2026-08-08T12:00:02Z",
+						"annotations": {
+							"hobo.dev/placement": "[\"try-site\",\"hobo-try-site\",\"ghcr.io/hobo/try-site@sha256:221b467378d5ca6ae498f03408d3b19d3b762bb8b078a99a014b61c33d1f1240\",2,8080,250,134217728,500,268435456,[]]"
+						},
+						"labels": {
+							"app.kubernetes.io/name": "try-site",
+							"app.kubernetes.io/managed-by": "hobo"
+						}
+					},
+					"spec": {
+						"type": "ClusterIP",
+						"clusterIP": "10.96.42.17",
+						"selector": {
+							"app.kubernetes.io/name": "try-site"
+						},
+						"ports": [
+							{
+								"name": "http",
+								"port": 80,
+								"targetPort": 8080,
+								"protocol": "TCP"
+							}
+						]
+					},
+					"status": {
+						"loadBalancer": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "report AlreadyExists when the service is already there",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/namespaces/hobo-try-site/services",
+				"headers": {
+					"Accept": "application/json",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Service",
+					"metadata": {
+						"name": "try-site",
+						"namespace": "hobo-try-site",
+						"labels": {
+							"app.kubernetes.io/name": "try-site",
+							"app.kubernetes.io/managed-by": "hobo"
+						},
+						"annotations": {
+							"hobo.dev/placement": "[\"try-site\",\"hobo-try-site\",\"ghcr.io/hobo/try-site@sha256:221b467378d5ca6ae498f03408d3b19d3b762bb8b078a99a014b61c33d1f1240\",2,8080,250,134217728,500,268435456,[]]"
+						}
+					},
+					"spec": {
+						"type": "ClusterIP",
+						"selector": {
+							"app.kubernetes.io/name": "try-site"
+						},
+						"ports": [
+							{
+								"name": "http",
+								"port": 80,
+								"targetPort": 8080,
+								"protocol": "TCP"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 409,
+				"body": {
+					"kind": "Status",
+					"apiVersion": "v1",
+					"metadata": {},
+					"status": "Failure",
+					"message": "services \"try-site\" already exists",
+					"reason": "AlreadyExists",
+					"details": {
+						"name": "try-site",
+						"kind": "services"
+					},
+					"code": 409
+				}
+			}
+		},
+		{
+			"description": "read back the service HoBo created when the create's answer was lost",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/hobo-try-site/services/try-site",
+				"headers": {
+					"Accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"apiVersion": "v1",
+					"kind": "Service",
+					"metadata": {
+						"name": "try-site",
+						"namespace": "hobo-try-site",
+						"uid": "3d1a9c40-0000-4000-8000-000000000003",
+						"resourceVersion": "148220",
+						"creationTimestamp": "2026-08-08T12:00:02Z",
+						"annotations": {
+							"hobo.dev/placement": "[\"try-site\",\"hobo-try-site\",\"ghcr.io/hobo/try-site@sha256:221b467378d5ca6ae498f03408d3b19d3b762bb8b078a99a014b61c33d1f1240\",2,8080,250,134217728,500,268435456,[]]"
+						},
+						"labels": {
+							"app.kubernetes.io/name": "try-site",
+							"app.kubernetes.io/managed-by": "hobo"
+						}
 					},
 					"spec": {
 						"type": "ClusterIP",
@@ -324,7 +642,6 @@
 					"status": {
 						"observedGeneration": 1,
 						"replicas": 2,
-						"replicas": 2,
 						"updatedReplicas": 2,
 						"readyReplicas": 1,
 						"availableReplicas": 1,
@@ -364,7 +681,6 @@
 					},
 					"status": {
 						"observedGeneration": 1,
-						"replicas": 2,
 						"replicas": 2,
 						"updatedReplicas": 2,
 						"readyReplicas": 2,
@@ -409,7 +725,6 @@
 					},
 					"status": {
 						"observedGeneration": 2,
-						"replicas": 3,
 						"replicas": 3,
 						"updatedReplicas": 1,
 						"readyReplicas": 2,
@@ -476,7 +791,9 @@
 						"deletionTimestamp": "2026-08-08T12:30:00Z"
 					},
 					"spec": {
-						"finalizers": ["kubernetes"]
+						"finalizers": [
+							"kubernetes"
+						]
 					},
 					"status": {
 						"phase": "Terminating"
