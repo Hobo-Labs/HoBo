@@ -10,6 +10,7 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 
 export const PINNED_POSTGRES_IMAGE =
@@ -250,7 +251,35 @@ async function freePort(): Promise<number> {
 	return address.port;
 }
 
+const PULL_RETRY_WAITS_MS: readonly number[] = [2_000, 8_000];
+
+type RunDocker = (
+	args: readonly string[],
+) => Readonly<{ status: number | null; stderr: string }>;
+
+const runDocker: RunDocker = (args) =>
+	spawnSync("docker", args, { encoding: "utf8" });
+
+export async function fetchImage(
+	image: string,
+	docker: RunDocker = runDocker,
+	wait: (ms: number) => Promise<void> = delay,
+): Promise<void> {
+	if (docker(["image", "inspect", image]).status === 0) return;
+	let pulled = docker(["pull", image]);
+	for (const ms of PULL_RETRY_WAITS_MS) {
+		if (pulled.status === 0) return;
+		await wait(ms);
+		pulled = docker(["pull", image]);
+	}
+	if (pulled.status !== 0)
+		throw new Error(
+			`docker pull failed ${PULL_RETRY_WAITS_MS.length + 1} times: ${pulled.stderr}`,
+		);
+}
+
 async function startContainer(image: string): Promise<RunningLane> {
+	await fetchImage(image);
 	const port = await freePort();
 	const started = spawnSync(
 		"docker",
