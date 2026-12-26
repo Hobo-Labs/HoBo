@@ -57,6 +57,7 @@ export interface CliFlags {
 	readonly whatIf?: boolean;
 	readonly mode?: string | null;
 	readonly recovery?: readonly string[] | null;
+	readonly delete?: boolean;
 	readonly rotateAccess?: boolean;
 	readonly relay?: string | null;
 	readonly logout?: boolean;
@@ -158,6 +159,7 @@ export function parseArgv(
 		whatIf: false,
 		mode: null,
 		recovery: null,
+		delete: false,
 		rotateAccess: false,
 		relay: null,
 		logout: false,

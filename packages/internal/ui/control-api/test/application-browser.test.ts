@@ -95,6 +95,107 @@ describe.each([
 	}, 60_000);
 });
 
+describe.each([
+	["desktop", 1280, 900],
+	["phone", 390, 844],
+] as const)("deleting on a %s", (_, width, height) => {
+	it("lists what goes and stays, keeps an unconfirmed deletion pending and finishes it", async () => {
+		world.state.held = "volume app_data";
+		const page = await open(width, height);
+		await page.goto(world.url);
+		await observed(page);
+		const plan = async () => {
+			await press(page, "cleanup");
+			await page.keyboard.press("Enter");
+			await page.getByText("Result · proposed", { exact: true }).waitFor();
+		};
+		const run = async (result: string) => {
+			await press(page, "approve");
+			await page.getByText("Result · approved", { exact: true }).waitFor();
+			expect(await text(page, "removal")).toContain("To be deleted");
+			await press(page, "execute");
+			await page.getByText(`Result · ${result}`, { exact: true }).waitFor();
+		};
+		await plan();
+		await press(page, "approve");
+		await page.getByText("Result · approved", { exact: true }).waitFor();
+		await press(page, "cancel");
+		await page.getByText("Result · cancelled", { exact: true }).waitFor();
+		expect(await page.locator("#removal").isVisible()).toBe(false);
+		await plan();
+		expect(await text(page, "phase")).toContain("pause the deployment instead");
+		const listed = await text(page, "removal");
+		for (const expected of [
+			"volume app_data",
+			"volume app_uploads",
+			"7 encrypted backups",
+			"You, on this computer",
+			"None. They stay until you delete them.",
+		])
+			expect(listed).toContain(expected);
+		expect(await text(page, "review")).toContain(
+			"does not erase earlier provider events",
+		);
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(width);
+		await page.evaluate(axe.source);
+		const { violations } = await page.evaluate(() => window.axe.run());
+		expect(violations.map(({ id }) => id)).toEqual([]);
+		expect(world.executed).toEqual([]);
+		await run("unknown");
+		expect(await text(page, "phase")).toContain("plan another deletion");
+		expect(await text(page, "removal")).toContain("Not confirmed as deleted");
+		expect(await text(page, "removal")).not.toContain("app_uploads");
+		await press(page, "execute");
+		await page.getByText("Result · unknown", { exact: true }).waitFor();
+		expect(world.executed).toEqual(["cleanup"]);
+		world.state.held = undefined;
+		await press(page, "status");
+		await observed(page);
+		await plan();
+		await run("recovered");
+		expect(await text(page, "phase")).toContain("Deletion verified");
+		expect(await text(page, "removal")).toContain("Nothing is left to delete");
+		expect(await text(page, "removal")).toContain("Still kept");
+		world.state.stored = ["volume app_data"];
+		await press(page, "inspect");
+		await page.getByText("Result · recovered", { exact: true }).waitFor();
+		expect(await text(page, "removal")).not.toContain("app_data");
+		expect(world.executed).toEqual(["cleanup", "cleanup"]);
+	}, 60_000);
+});
+
+it("refuses a deletion planned or approved by anyone but the owner", async () => {
+	const request = {
+		action: "cleanup",
+		target: "r1",
+		budgetMicros: 0,
+		expiresAtMs: Date.now() + 60_000,
+	};
+	const proposed = await world.session()({ intent: "propose", request });
+	if (proposed.status !== "proposed") throw new Error("No proposal");
+	world.state.user = "second";
+	for (const body of [
+		{ intent: "propose", request },
+		{ intent: "approve", approval: proposed.approval },
+		{ intent: "execute", operationId: proposed.approval.plan.operationId },
+	]) {
+		const reply = await fetch(
+			world.url.replace("/operations", "/v1/operations"),
+			{
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(body),
+			},
+		);
+		expect(reply.status).toBe(403);
+		expect(await reply.text()).not.toContain("app_data");
+	}
+	expect(world.executed).toEqual([]);
+	expect(world.state.stored).toHaveLength(2);
+});
+
 it("pauses by keyboard, reconnects after a lost result and resumes", async () => {
 	const page = await open(1280, 900);
 	await page.goto(world.url);

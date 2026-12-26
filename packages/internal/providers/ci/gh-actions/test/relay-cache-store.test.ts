@@ -657,6 +657,26 @@ describe("relay cache store: budgets without history", () => {
 		).toBeUndefined();
 	});
 
+	it("pauses an offer whose only price is a dated rate until the holds are known", async () => {
+		const config = pricedConfiguration();
+		const [offer] = account(config).offers;
+		if (!offer) throw new Error("fixture offer");
+		offer.priceMicrosPerMinute = 0;
+		offer.commercialTerms = {
+			rates: [
+				{ effectiveFrom: "2026-11-01T00:00:00Z", priceMicrosPerMinute: 1000 },
+			],
+		};
+		const harness = openRelayCache(config);
+		expect(
+			await harness.store.reserve(account(config), sharedJob(1), NOW, 1),
+		).toBeUndefined();
+		await harness.store.markHoldsKnown("hobo-labs", NOW);
+		expect(
+			await harness.store.reserve(account(config), sharedJob(1), NOW, 1),
+		).toMatchObject({ offerId: "gh-paid", reservedPaidMicros: 35_000 });
+	});
+
 	it("holds a recovered bridge job without attributing it to a guessed payer", async () => {
 		const config = pricedConfiguration();
 		const a = account(config);

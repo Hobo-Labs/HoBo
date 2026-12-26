@@ -909,6 +909,11 @@ describe("CiFleet Alchemy Domain model", () => {
 				Story.succeed(RunnerBackend.provisionRunner, {
 					externalRunnerId: ExternalRunnerId.make("late-runner"),
 				}),
+				Story.call(RunnerBackend.releaseRunner, {
+					stationId: station.id,
+					slotId: SlotId.make("slot-1-local-devbox"),
+				}),
+				Story.succeed(RunnerBackend.releaseRunner, { released: true }),
 				Story.then(
 					station,
 					new BalancedSlotReleased({
