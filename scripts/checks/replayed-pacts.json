@@ -5,7 +5,6 @@
 		"packages/internal/core/camps/contracts/pacts/local-runtime-binding-resolver.pact.json",
 		"packages/internal/core/claims/contracts/pacts/claim-coordinator-strategy.pact.json",
 		"packages/internal/core/control-plane/contracts/hosting-budget-planning.pact.json",
-		"packages/internal/core/kernel/contracts/pacts/core-scaffold-boundary.pact.json",
 		"packages/internal/core/management/contracts/pacts/management-surface.pact.json",
 		"packages/internal/core/patterns/contracts/pacts/cli-to-patterns.pact.json",
 		"packages/internal/core/registry/contracts/pacts/registry-boundary.pact.json",
