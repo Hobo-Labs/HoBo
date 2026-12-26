@@ -194,11 +194,17 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     runs whenever `validate` succeeds with groups, even when another job up
     its `needs` chain was skipped.
   - `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
-    (`needs.docker`). `validate` and `validate-parts` ask the relay for
-    `os: linux`, which the box's Docker-less just-in-time pool can answer, so
-    `distribute` takes the Docker lanes out of the plan before the cost
-    split and writes them to `validate`'s `docker-lanes` output. The split
-    and its merge-group rule see only the other lanes. While a merge group is
+    (`needs.docker`) when `validate` did not. `validate` and
+    `validate-parts` ask the relay for `os: linux`, which the box's
+    Docker-less just-in-time pool can answer. A pull request whose `validate`
+    landed on a GitHub-hosted runner and does not split runs its Docker lanes
+    there, beside the others, so it waits for a slot once. In every other case
+    (a box, a split, a merge group) `validate` leaves them out and names them
+    in its `docker-lanes` output. The step that leaves lanes out writes that
+    output: `distribute` when it splits, `ci:verify` otherwise. A merge group
+    that reuses a pull request's evidence never runs `distribute`, and still
+    gets its Docker lanes. The split and its merge-group rule see only the
+    lanes without Docker. While a merge group is
     active, a pull request splits only when queued and running jobs plus its
     groups fit in 15 of the 20 hosted runners. A run that GitHub counts but does
     not list counts as one job; an unreadable count, or six or more runs in
@@ -212,8 +218,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     differ from the planner's or `HOBO_CI_DOCKER_LANES` is padded (only an
     unset or empty value means `[]`), and uploads `validation-part-docker`, which
     the gate checks with the split's receipts. It starts after `validate`
-    finishes, so in a plan that does not split the Docker lanes run after
-    the other lanes rather than beside them.
+    finishes.
     `scripts/test/local-pool-docker-jobs.test.ts` derives each Docker lane's
     jobs and relay request from `hobo-ci.yml` and the planner.
     A test that imports `testcontainers` runs only in a Docker lane: the

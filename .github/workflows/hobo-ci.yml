@@ -62,7 +62,7 @@ jobs:
     outputs:
       groups: ${{ steps.distribute.outputs.groups }}
       indexes: ${{ steps.distribute.outputs.indexes }}
-      docker-lanes: ${{ steps.distribute.outputs.docker-lanes }}
+      docker-lanes: ${{ steps.distribute.outputs.groups != '' && steps.distribute.outputs.docker-lanes || steps.check.outputs.docker-lanes }}
       worker-evidence: ${{ steps.distribute.outputs.worker-evidence }}
       local: ${{ steps.check.outcome }}
       partial-checkpoint: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.partial == 'true' && steps.pr-tree.outputs.proven-lanes || '' }}
@@ -227,7 +227,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GHCR_TOKEN: ${{ github.token }}
           HOBO_CI_INDEXES: ${{ github.job == 'validate-parts' && needs.validate.outputs.indexes || '' }}
-          HOBO_CI_DOCKER: ${{ github.job == 'validate-docker' && 'only' || github.job == 'validate-retry' && 'all' || 'exclude' }}
+          HOBO_CI_DOCKER: >-
+            ${{ github.job == 'validate-docker' && 'only' ||
+              (github.job == 'validate-retry' ||
+              (github.job == 'validate' && github.event_name == 'pull_request' && runner.environment == 'github-hosted')) && 'all' ||
+              'exclude' }}
           HOBO_CI_DOCKER_LANES: ${{ github.job == 'validate-docker' && needs.validate.outputs.docker-lanes || '' }}
           HOBO_CI_WORKER_EVIDENCE: ${{ github.job == 'validate-parts' && needs.validate.outputs.worker-evidence || '' }}
           HOBO_CI_VERIFIED_IMPACT: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.verified-impact == 'true' }}

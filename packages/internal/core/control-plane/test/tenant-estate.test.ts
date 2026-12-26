@@ -489,6 +489,54 @@ describe("when the journal does not answer", () => {
 		expect(reads).not.toHaveBeenCalled();
 	});
 
+	it.each(["closures", "tombstones"] as const)(
+		"withholds cached details until %s yields the first record",
+		async (scan) => {
+			const h = harness();
+			await h.record("acme", "shop", PLANNED);
+			expect(conditionsOf(await h.estate.read())).toEqual({ shop: "changing" });
+			await h.lifecycle.close("acme");
+			await h.lifecycle.erase({
+				tenant: "acme",
+				confirm: "acme",
+				statement: "waiver:asked",
+			});
+			const gate = Promise.withResolvers<void>();
+			const { closures, tombstones } = h.keys;
+			if (scan === "closures") {
+				h.keys.closures = async function* () {
+					await gate.promise;
+					yield* closures();
+				};
+			} else {
+				h.keys.tombstones = async function* () {
+					await gate.promise;
+					yield* tombstones();
+				};
+			}
+			const readers = Promise.all([h.estate.read(), h.estate.read()]);
+			await vi.advanceTimersByTimeAsync(10_000);
+			const results = await readers;
+			gate.resolve();
+			for (const reading of results)
+				expect(reading).toMatchObject({
+					state: "stale",
+					tenants: [
+						{
+							tenant: "acme",
+							lifecycle: { state: "unknown" },
+							deployments: "unreadable",
+							totals: "unreadable",
+						},
+					],
+				});
+			expect(tenantsOf(await h.estate.read())[0]).toMatchObject({
+				lifecycle: { state: "erased" },
+				deployments: [],
+			});
+		},
+	);
+
 	it("redacts the stale reading as soon as a tenant tombstone arrives", async () => {
 		const h = harness();
 		await h.record("acme", "shop", PLANNED);
