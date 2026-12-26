@@ -39,6 +39,13 @@ describe("serve control flags", () => {
 		expect(request.flags.home).toBe("/tmp/hobo-home");
 	});
 
+	it("refuses a dry run of the hosted host, which has none", () => {
+		expect(parseArgv(["serve", "hosting", "--once"]).args).toEqual(["hosting"]);
+		expect(() => parseArgv(["serve", "hosting", "--simulate"])).toThrow(
+			/--simulate/,
+		);
+	});
+
 	it("rejects the retired simulator flags", () => {
 		expect(() => parseArgv(["serve", "control", "--demo"])).toThrow(
 			/Unknown option/,

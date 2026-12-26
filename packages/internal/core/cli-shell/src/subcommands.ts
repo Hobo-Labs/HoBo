@@ -209,6 +209,7 @@ export const SERVE_SUBCOMMANDS = table({
 	subcommands: {
 		control: [],
 		cd: ["simulate", "yard"],
+		hosting: [],
 	},
 	defaultSubcommand: "control",
 });
