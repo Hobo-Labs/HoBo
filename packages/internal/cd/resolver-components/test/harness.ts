@@ -6,12 +6,13 @@ import type {
 	OtelMetricPoint,
 	TelemetrySink,
 } from "@hobo/cd-core";
-import type {
-	HttpTransport,
-	JsonObject,
-	ResolveRequest,
-	TransportRequest,
-	TransportResponse,
+import {
+	type HttpTransport,
+	type JsonObject,
+	parseResolveRequest,
+	type ResolveRequest,
+	type TransportRequest,
+	type TransportResponse,
 } from "@hobo/core";
 import {
 	createInMemoryKms,
@@ -255,8 +256,9 @@ export function request(
 	productId: string,
 	desired: JsonObject,
 	physicalId?: string,
+	owner?: string,
 ): ResolveRequest {
-	return {
+	return parseResolveRequest({
 		ref: {
 			slot: "web",
 			productId,
@@ -265,5 +267,6 @@ export function request(
 		},
 		desired,
 		credentialRef: CREDENTIAL_REF,
-	};
+		...(owner === undefined ? undefined : { owner }),
+	});
 }
