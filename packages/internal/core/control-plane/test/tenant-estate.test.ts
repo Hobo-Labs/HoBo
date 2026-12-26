@@ -705,6 +705,78 @@ describe("when the journal does not answer", () => {
 		expect((await h.estate.read()).state).toBe("current");
 	});
 
+	it("shares one lifecycle scan across readers starting together", async () => {
+		const h = harness();
+		await h.record("acme", "shop", PLANNED);
+		const scans = vi.spyOn(h.keys, "tombstones");
+		const readings = await Promise.all([h.estate.read(), h.estate.read()]);
+		for (const reading of readings)
+			expect(conditionsOf(reading)).toEqual({ shop: "changing" });
+		expect(scans).toHaveBeenCalledTimes(1);
+	});
+
+	it("checks erasures once more for readers joining after the lifecycle scan", async () => {
+		const h = harness();
+		await h.record("acme", "shop", PLANNED);
+		await h.record("globex", "blog", PLANNED);
+		expect(conditionsOf(await h.estate.read()).shop).toBe("changing");
+		const following = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const { readAll } = h.journal;
+		h.journal.readAll = async function* (page) {
+			following.resolve();
+			await gate.promise;
+			yield* readAll(page);
+		};
+		const early = h.estate.read();
+		await following.promise;
+		h.journal.readAll = readAll;
+		await h.lifecycle.close("acme");
+		await h.lifecycle.erase({
+			tenant: "acme",
+			confirm: "acme",
+			statement: "waiver:asked",
+		});
+		const scans = vi.spyOn(h.keys, "tombstones");
+		const joined = Promise.all([h.estate.read(), h.estate.read()]);
+		gate.resolve();
+		for (const reading of await joined) {
+			expect(tenantsOf(reading)[0]).toMatchObject({
+				tenant: "acme",
+				lifecycle: { state: "erased" },
+				deployments: [],
+			});
+			expect(conditionsOf(reading)).toEqual({ blog: "changing" });
+		}
+		await early;
+		expect(scans).toHaveBeenCalledTimes(1);
+	});
+
+	it("withholds details when a joined read outlasts its deadline", async () => {
+		const h = harness();
+		await h.record("acme", "shop", PLANNED);
+		await h.estate.read();
+		const following = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const { readAll } = h.journal;
+		h.journal.readAll = async function* (page) {
+			following.resolve();
+			await gate.promise;
+			yield* readAll(page);
+		};
+		const early = h.estate.read();
+		await following.promise;
+		const joined = h.estate.read();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(await joined).toMatchObject({
+			state: "stale",
+			tenants: [{ lifecycle: { state: "unknown" }, deployments: "unreadable" }],
+		});
+		await early;
+		gate.resolve();
+		expect(conditionsOf(await h.estate.read()).shop).toBe("changing");
+	});
+
 	it("does not pass off an old refresh as a current reading", async () => {
 		const h = harness();
 		await h.record("acme", "shop", PLANNED);
