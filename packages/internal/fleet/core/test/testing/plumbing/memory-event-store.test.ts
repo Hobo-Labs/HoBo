@@ -4,6 +4,7 @@ import {
 	MissingFenceError,
 	OptimisticSequenceConflictError,
 	type PositionedEvent,
+	parseEventPosition,
 	StaleFenceError,
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
@@ -130,6 +131,35 @@ describe("createMemoryEventStore", () => {
 		if (second === undefined) throw new Error("expected four events");
 		const page = await collectAll(store, { after: second.position, limit: 1 });
 		expect(page.map((p) => p.event.type)).toEqual(["fleet.C"]);
+	});
+
+	it("snapshots the tail before filtering and counting page matches", async () => {
+		const store = createMemoryEventStore();
+		await store.append("a", [{ type: "fleet.A" }], options(0));
+		await store.append("b", [{ type: "fleet.B" }], options(0));
+		await store.append("a", [{ type: "fleet.C" }], options(1));
+		const query = {
+			after: parseEventPosition(1),
+			filter: { streamId: "a" },
+			limit: 1,
+		};
+		const page = store.readAll({ ...query, limit: 2 });
+		const positions = [];
+		for await (const entry of page) {
+			positions.push(entry.position);
+			if (positions.length === 1)
+				await store.append("a", [{ type: "fleet.D" }], options(2));
+		}
+		expect(positions).toEqual([3n]);
+		expect(
+			(await collectAll(store, query)).map((event) => event.position),
+		).toEqual([3n]);
+		expect(
+			await collectAll(store, {
+				after: parseEventPosition(2n ** 64n),
+				limit: 1,
+			}),
+		).toEqual([]);
 	});
 
 	it("appends nothing when an event in the batch is invalid", async () => {
