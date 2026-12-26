@@ -159,7 +159,7 @@ function changed(
 					id: fact.data.deletion,
 					at,
 					destroyed: record.deletion?.destroyed ?? [],
-					tornDown: false,
+					tornDown: record.deletion?.tornDown ?? false,
 				},
 			};
 		case "project.DeletionFailed": {
