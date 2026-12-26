@@ -17,11 +17,16 @@ Operating it: [the fleet runbooks](../../../../docs/runbooks/fleet/index.md).
 | `createStatusFeed` | Emits the availability events of the enrollment API and the NATS callout |
 | `OpsContext`, `RotatableKey` | The operations' inputs |
 
-The package also exports the principal directories that the authority composes,
-so another host places people in tenants by the same rules:
-`createStaticPrincipalDirectory` from named principals,
-`createClaimPrincipalDirectory` from the claims of a sign-in provider, and
-`combineDirectories` over both.
+`createPrincipalDirectory({ entries, rules })` lets another host place people in
+tenants by the authority's own rules: `entries` names a person, and `rules`
+matches a claim from the sign-in provider. A person who matches several of them
+gets the tags of all.
+
+A rule compares `equals` with each whole value of the claim. Values are separated
+by commas, and in `scope` and `scp` also by spaces, so `acme` does not match the
+group `acme contractors`. A provider that sends another claim as one
+space-separated string needs a rule for the whole string. A group name that
+contains a comma reads as several groups, so do not let people choose such names.
 
 ## Parts
 

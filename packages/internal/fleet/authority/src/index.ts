@@ -5,9 +5,7 @@ export type {
 } from "./compose/assemble.js";
 export {
 	type ClaimRule,
-	combineDirectories,
-	createClaimPrincipalDirectory,
-	createStaticPrincipalDirectory,
+	createPrincipalDirectory,
 	type DirectoryEntry,
 } from "./identity/directory.js";
 export {
