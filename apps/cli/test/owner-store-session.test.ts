@@ -12,7 +12,7 @@ import {
 } from "@hobo/core";
 import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { SECRET_STORE_BINDING_ENTRY } from "@hobo/secrets-claim-adapters";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createCdDeliveryCommand } from "../src/cd-delivery-command.js";
 import { createDoctorCommand } from "../src/doctor-command.js";
@@ -115,6 +115,9 @@ describe("owner store session", () => {
 		expect(await entries.read(SECRET_STORE_BINDING_ENTRY)).toBe(text);
 		expect((await port.access(SECRET_STORE_BINDING_ENTRY)).status).toBe(
 			"denied",
+		);
+		vi.spyOn(port, "access").mockRejectedValueOnce(
+			Object.assign(new Error("connection dropped"), { code: "ECONNRESET" }),
 		);
 		expect(await entries.readBitwardenRelay?.()).toEqual(config);
 		expect((await port.access("HOBO_CI_PUBLIC_URL")).status).toBe("denied");

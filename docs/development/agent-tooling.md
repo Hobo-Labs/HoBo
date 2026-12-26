@@ -343,10 +343,14 @@ Live preview sessions recover browser checkpoints after a reload or when local
 browser storage is missing, provided the live server is still running. Browser
 checkpoints and publication progress are tracked independently.
 
-The live server takes the first free port from 8400, so several can start together
-on one machine. With `--port=<number>` it uses that port or stops with an error. This is a
-repository change to the vendored `live-server.mjs`; keep it after an upstream update.
-`scripts/test/impeccable-live-server-ports.test.ts` fails if it is lost.
+Without `--port`, the live server listens on the first free port from 8400 and
+keeps it, so servers for several projects can start at the same moment.
+`--background` fails at once when its server exits before it is ready. Repository
+tests start one with `startLiveServer` in `scripts/test/support/live-server.mts`,
+which waits for the server to say it is ready and reports its output if it exits.
+An explicit `--port=<number>` must be free or startup fails. Keep this behavior
+when updating the vendored server. The test in
+`scripts/test/impeccable-live-server-ports.test.ts` starts all four copies together.
 
 - **Hooks (ON by default):** the install writes `PostToolUse` manifests to
   `.codex/hooks.json`, `.cursor/hooks.json` and `.github/hooks/`, which run the

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import {
 	mkdirSync,
@@ -12,9 +12,9 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { startLiveServer } from "./support/live-server.mts";
 import {
 	browserAvailable,
 	headlessChromiumOptions,
@@ -38,25 +38,13 @@ const scriptRoot = ".agents/skills/impeccable/scripts";
 const changedScripts = [
 	"live-browser.js",
 	"live-inject.mjs",
+	"live-server.mjs",
 	"live/frameworks/nuxt.mjs",
 	"live/tanstack-adapter.mjs",
 ];
 
 async function moduleAt(path: string) {
 	return import(pathToFileURL(resolve(scriptRoot, path)).href);
-}
-
-async function waitFor<T>(
-	read: () => T | undefined,
-	timeout = 10000,
-): Promise<T> {
-	const deadline = Date.now() + timeout;
-	while (Date.now() < deadline) {
-		const value = read();
-		if (value !== undefined) return value;
-		await delay(25);
-	}
-	throw new Error("Timed out waiting for the live server");
 }
 
 test("all harnesses use the same framework capture implementation", () => {
@@ -212,23 +200,12 @@ for (const scenario of [
 		const { createLiveSessionStore } = await moduleAt("live/session-store.mjs");
 		const store = createLiveSessionStore({ cwd: root, sessionId: "abcdef12" });
 		store.appendEvent({ type: "generate", pageUrl: "/", count: 1 });
-		const child = spawn(
-			process.execPath,
-			[resolve(scriptRoot, "live-server.mjs")],
-			{ cwd: root, stdio: ["ignore", "ignore", "inherit"] },
-		);
 		const app = createServer();
 		let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+		let server: Awaited<ReturnType<typeof startLiveServer>> | undefined;
 		try {
-			const info = await waitFor(() => {
-				try {
-					return JSON.parse(
-						readFileSync(join(root, ".impeccable/live/server.json"), "utf8"),
-					);
-				} catch {
-					return undefined;
-				}
-			});
+			server = await startLiveServer(root);
+			const { info } = server;
 			const bundle = await bundleFramework(
 				scenario.framework,
 				scenario.adapter,
@@ -339,11 +316,7 @@ for (const scenario of [
 			await browser?.close();
 			if (app.listening)
 				await new Promise<void>((done) => app.close(() => done()));
-			if (child.exitCode === null && child.signalCode === null) {
-				const exited = once(child, "exit");
-				child.kill("SIGTERM");
-				await exited;
-			}
+			await server?.stop();
 			rmSync(root, { recursive: true, force: true });
 		}
 	});

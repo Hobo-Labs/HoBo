@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -9,6 +8,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import * as z from "zod";
+import { startLiveServer } from "./support/live-server.mts";
 import {
 	browserAvailable,
 	headlessChromiumOptions,
@@ -137,24 +137,12 @@ for (const withWrapper of [true, false]) {
 			revisionDomain: "publication",
 			arrivedVariants: 1,
 		});
-		const serverScript = resolve(
-			".agents/skills/impeccable/scripts/live-server.mjs",
-		);
-		const child = spawn(process.execPath, [serverScript], {
-			cwd: directory,
-			stdio: ["ignore", "ignore", "inherit"],
-		});
 		let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 		const app = createServer();
+		let server: Awaited<ReturnType<typeof startLiveServer>> | undefined;
 		try {
-			const infoPath = join(directory, ".impeccable/live/server.json");
-			const info = await waitFor(() => {
-				try {
-					return JSON.parse(readFileSync(infoPath, "utf8"));
-				} catch {
-					return undefined;
-				}
-			});
+			server = await startLiveServer(directory);
+			const { info } = server;
 			app.on("request", (_request, response) => {
 				response.setHeader("content-type", "text/html");
 				const wrapper = withWrapper
@@ -205,10 +193,7 @@ for (const withWrapper of [true, false]) {
 				await new Promise<void>((resolveClose) =>
 					app.close(() => resolveClose()),
 				);
-			if (child.exitCode === null && child.signalCode === null) {
-				child.kill("SIGTERM");
-				await once(child, "exit");
-			}
+			await server?.stop();
 			rmSync(directory, { recursive: true, force: true });
 		}
 	});
