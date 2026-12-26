@@ -248,6 +248,14 @@ describe("current SQLite journal format", () => {
 		});
 		expect(inspections).toBe(4);
 	});
+	it("waits for another connection's lock from its first statement", () => {
+		const driver = createNodeSqliteDriver({ path: disk(current) });
+		try {
+			expect(Number(driver.pragma("busy_timeout"))).toBe(5000);
+		} finally {
+			driver.close();
+		}
+	});
 	it("still refuses an unsupported journal that another connection never stops writing", () => {
 		const path = disk("CREATE TABLE events(id,data)");
 		whileWriting(path, () => {

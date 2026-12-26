@@ -23,6 +23,7 @@ export interface NodeSqliteDriverOptions {
 
 interface DatabaseSyncOpenOptions {
 	readonly readBigInts?: boolean;
+	readonly timeout?: number;
 }
 
 export function createNodeSqliteDriver(
@@ -36,7 +37,10 @@ export function createNodeSqliteDriver(
 		)
 	)
 		throw new JournalFormatError("SQLite sidecars exist without a main file");
-	const openOptions: DatabaseSyncOpenOptions = { readBigInts: true };
+	const openOptions: DatabaseSyncOpenOptions = {
+		readBigInts: true,
+		timeout: NATIVE_PRAGMAS.busy_timeout,
+	};
 	const db = openSqlite(options.path, openOptions);
 	try {
 		const main = db
