@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { checkOwnerAppAccess } from "../src/owner-app-access.js";
+import {
+	checkOwnerAppAccess,
+	type InstallationRecheck,
+} from "../src/owner-app-access.js";
 
 const device = {
 	device_code: "fixture-device",
@@ -25,7 +28,7 @@ function ceremony(responses: Response[]) {
 	let time = 0;
 	async function run(
 		onCode?: () => void,
-		recheck?: (state: "install" | "authorize" | "suspended") => Promise<void>,
+		recheck?: (state: InstallationRecheck) => Promise<void>,
 	) {
 		return checkOwnerAppAccess(
 			"fixture-app",
@@ -234,4 +237,50 @@ it("bounds rechecks and stops immediately on cancellation or revoked access", as
 	]);
 	expect(await expired.run(undefined, async () => undefined)).toBe("expired");
 	expect(expired.requests).toHaveLength(3);
+});
+
+it("rechecks temporary GitHub outages with the existing approval", async () => {
+	const session = ceremony([
+		Response.json(device),
+		Response.json(approval),
+		Response.json(installed),
+		new Response(null, { status: 503 }),
+		new Response(null, { status: 429 }),
+		Response.json(installed),
+		Response.json(linked),
+	]);
+	const steps: string[] = [];
+	expect(
+		await session.run(undefined, async (state) => {
+			steps.push(state);
+		}),
+	).toBe("authorized");
+	expect(steps).toEqual(["transient", "transient"]);
+	expect(session.shown).toEqual([device.user_code]);
+	expect(session.requests.filter((r) => r.init.method === "POST")).toHaveLength(
+		2,
+	);
+	for (const { init } of session.requests.slice(2))
+		expect(new Headers(init.headers).get("authorization")).toBe(
+			"Bearer fixture-access",
+		);
+});
+
+it("bounds failed installation reads on the same grant and honors cancellation", async () => {
+	const offline = () =>
+		ceremony([Response.json(device), Response.json(approval)]);
+	const session = offline();
+	const steps: string[] = [];
+	expect(
+		await session.run(undefined, async (state) => {
+			steps.push(state);
+		}),
+	).toBe("transient");
+	expect(steps).toEqual(Array(4).fill("transient"));
+	expect(session.requests).toHaveLength(7);
+	const cancelled = offline();
+	await expect(
+		cancelled.run(undefined, async () => cancelled.controller.abort()),
+	).rejects.toMatchObject({ code: "HOBO_OWNER_CANCELLED" });
+	expect(cancelled.requests).toHaveLength(3);
 });
