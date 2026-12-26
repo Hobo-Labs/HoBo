@@ -12,7 +12,6 @@ export type RuntimeAuth = (typeof RUNTIME_AUTH)[number];
 export type SecretStoreKind = string;
 
 export const CLAIM_MECHANISMS = [
-	"auth-md-claim",
 	"provider-claim-url",
 	"hobo-sealed-claim",
 	"owner-sign-in",

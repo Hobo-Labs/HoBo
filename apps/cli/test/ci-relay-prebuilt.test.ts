@@ -23,6 +23,7 @@ import {
 	vi,
 } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
+import "../src/ci-relay-deploy.js";
 import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
 import {
 	bitwardenProductionOrigin,

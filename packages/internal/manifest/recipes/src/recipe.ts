@@ -26,6 +26,7 @@ import {
 	isBindleRuntime,
 	parseProfileId,
 } from "@hobo/manifest-profiles";
+import { DIGEST_PATTERN } from "@hobo/manifest-trust";
 import { isProviderYard, type ProviderYard } from "@hobo/yards";
 
 import { isLocalRecipeId, parseRecipeId, type RecipeId } from "./ids.js";
@@ -108,6 +109,19 @@ export type RecipeClaimExpectation = Omit<
 	readonly postClaimActions: readonly PostClaimAction[];
 };
 
+// parallel-type-allowed:
+export type DedicatedServerTerms = {
+	readonly region: string;
+	readonly size: string;
+	readonly image: string;
+	readonly minimumVcpus: number;
+	readonly minimumMemoryMb: number;
+	readonly minimumDiskGb: number;
+	readonly hours: number;
+	readonly maximumUsdMicros: number;
+	readonly setupDigest: string;
+};
+
 export type RecipePlacementInput = {
 	readonly placementId: string;
 	readonly yard: ProviderYard;
@@ -119,6 +133,7 @@ export type RecipePlacementInput = {
 	/** The capability profile this placement promises to satisfy. */
 	readonly satisfiesProfileId: string;
 	readonly runtimeModel?: BindleRuntime;
+	readonly server?: DedicatedServerTerms;
 	readonly claim: RecipeClaimExpectationInput;
 };
 
@@ -223,6 +238,11 @@ const CLEANUP_POLICIES: readonly GuestLeaseCleanupPolicy[] = [
 	"migrate",
 ];
 
+const SERVER_SLUG = /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/u;
+const MAXIMUM_SERVER_SLUG_LENGTH = 128;
+const MAXIMUM_SERVER_HOURS = 8_760;
+const MAXIMUM_UINT32 = 0xffff_ffff;
+
 const PROVIDER_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 function sortedUnique(values: readonly string[]): readonly string[] {
@@ -310,6 +330,58 @@ function parseClaim(
 			compareCodeUnits,
 		),
 	};
+}
+
+function parseServer(
+	server: DedicatedServerTerms,
+	recipeId: string,
+	placementId: string,
+): DedicatedServerTerms {
+	const fail = (detail: string): never => {
+		throw new SolutionRecipeError(
+			recipeId,
+			`placement ${placementId} server ${detail}`,
+		);
+	};
+	const slug = (field: "region" | "size" | "image"): string => {
+		const value = server[field];
+		return String(value) === value &&
+			value.length <= MAXIMUM_SERVER_SLUG_LENGTH &&
+			SERVER_SLUG.test(value)
+			? value
+			: fail(
+					`${field} must be a provider slug of at most ${MAXIMUM_SERVER_SLUG_LENGTH} characters`,
+				);
+	};
+	const amount = (
+		field:
+			| "minimumVcpus"
+			| "minimumMemoryMb"
+			| "minimumDiskGb"
+			| "hours"
+			| "maximumUsdMicros",
+		maximum = Number.MAX_SAFE_INTEGER,
+	): number => {
+		const value = server[field];
+		return Number.isSafeInteger(value) && value > 0 && value <= maximum
+			? value
+			: fail(`${field} must be a whole number from 1 to ${maximum}`);
+	};
+	const { setupDigest } = server;
+	return Object.freeze({
+		region: slug("region"),
+		size: slug("size"),
+		image: slug("image"),
+		minimumVcpus: amount("minimumVcpus", MAXIMUM_UINT32),
+		minimumMemoryMb: amount("minimumMemoryMb", MAXIMUM_UINT32),
+		minimumDiskGb: amount("minimumDiskGb", MAXIMUM_UINT32),
+		hours: amount("hours", MAXIMUM_SERVER_HOURS),
+		maximumUsdMicros: amount("maximumUsdMicros"),
+		setupDigest:
+			String(setupDigest) === setupDigest && DIGEST_PATTERN.test(setupDigest)
+				? setupDigest
+				: fail("setupDigest must be a lowercase sha256:<hex> digest"),
+	});
 }
 
 /**
@@ -427,6 +499,29 @@ export function readRecipeTerms(input: RecipeTermsInput): RecipeTerms {
 				`placement ${placement.placementId} declares unknown runtime ${JSON.stringify(placement.runtimeModel)}`,
 			);
 		}
+		if (
+			placement.server !== undefined &&
+			(placement.runtimeModel !== "vm_iaas" ||
+				placement.campId === undefined ||
+				input.yards.length !== 1 ||
+				input.placements.length !== 1)
+		) {
+			throw new SolutionRecipeError(
+				recipeId,
+				`placement ${placement.placementId} server terms need one yard and one vm_iaas placement in a camp`,
+			);
+		}
+		const { regions = [] } = yard;
+		if (
+			placement.server !== undefined &&
+			regions.length > 0 &&
+			!regions.includes(placement.server.region)
+		) {
+			throw new SolutionRecipeError(
+				recipeId,
+				`placement ${placement.placementId} server region is not one its yard allows`,
+			);
+		}
 		const profile = parseProfileId(placement.satisfiesProfileId);
 		if (profile.primitive !== placement.primitive) {
 			throw new SolutionRecipeError(
@@ -468,6 +563,15 @@ export function readRecipeTerms(input: RecipeTermsInput): RecipeTerms {
 			productDefinitionId: placement.productDefinitionId,
 			...(placement.runtimeModel !== undefined
 				? { runtimeModel: placement.runtimeModel }
+				: undefined),
+			...(placement.server !== undefined
+				? {
+						server: parseServer(
+							placement.server,
+							recipeId,
+							placement.placementId,
+						),
+					}
 				: undefined),
 			claim: parseClaim(placement.claim, recipeId, placement.placementId),
 		});
