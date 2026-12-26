@@ -7,6 +7,7 @@ import {
 	createInProcessExecutor,
 	type PlannerRegistry,
 	parseRecoveryEvidence,
+	publishRelease,
 } from "@hobo/control-plane";
 import {
 	CatalogError,
@@ -27,6 +28,7 @@ import {
 	fakeBuildManifestCodec,
 } from "./cd-delivery-fakes.js";
 import { hostingFixture, manifest } from "./support/hosting-fixture.js";
+import { release, sample } from "./support/release-fixture.js";
 
 const session: YardSession = {
 	tenant: "acme",
@@ -202,6 +204,29 @@ it("deploys within the catalog and removes from the provider in use", async () =
 	).toMatchObject({ status: "destroyed" });
 	expect(destroyed).toEqual(["sessions"]);
 });
+
+it.each(["cloud", "cd"] as const)(
+	"gives the organization's reason with the release refusal on the %s lane",
+	async (kind) => {
+		const { store, client } = yard(kind);
+		const decide = await catalog(store, registry, session);
+		await publishRelease(store, release(1, "first"), session.principal);
+		await decide("first", "blocked", "No contract");
+		await decide("second", "blocked", "Too slow");
+		expect(
+			await client.up(sample, { deploymentId: "shop", session }),
+		).toMatchObject({
+			status: "rejected",
+			remediations: [
+				{
+					code: "catalog.entry-not-allowed",
+					remediation: expect.stringContaining("No contract"),
+				},
+				{ code: "release.provider-mismatch" },
+			],
+		});
+	},
+);
 
 it("removes nothing, and says why, when the provider in use is uncertain", async () => {
 	let uncertain = false;

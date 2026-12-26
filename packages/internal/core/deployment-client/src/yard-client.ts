@@ -569,27 +569,28 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 	const { tenantQuota } = runtime;
 	if (tenantQuota) orchestratorDeps.tenantQuota = tenantQuota;
 
-	function plannedProviders(
+	async function assessRelease(
 		bindle: HoboManifest,
-		deploymentId: string,
-		config?: DeployConfig,
-	): readonly string[] {
-		const planned = pureplan(bindle, deploymentId, config);
-		return planned.ok
-			? planned.decisions.map(({ providerId }) => providerId)
-			: [];
-	}
-
-	function pureplan(
-		bindle: HoboManifest,
-		deploymentId: string,
-		config?: DeployConfig,
-	): PlanResult {
-		return planDeployment(
+		{ deploymentId, session }: Pick<DeliverOptions, "deploymentId" | "session">,
+		config: DeployConfig | undefined,
+		running?: PlanningScope["running"],
+	): Promise<ReleaseAssessment> {
+		const planned = planDeployment(
 			bindle,
 			planConfig(deploymentId, config),
-			runtime.registry,
+			await planningRegistry(runtime, deploymentId, session, running),
 		);
+		if (planned.ok)
+			return {
+				providers: planned.decisions.map(({ providerId }) => providerId),
+				disallowed: [],
+			};
+		return {
+			providers: [],
+			disallowed: planned.remediations.filter(
+				({ code }) => code === "catalog.entry-not-allowed",
+			),
+		};
 	}
 
 	const deployment = runtime.deployment;
@@ -667,22 +668,21 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					},
 				};
 			if (requiresHosting && (!runtime.hostingExecution || !budgetId)) {
+				let disallowed: ReleaseAssessment["disallowed"] = [];
 				const refusals = await releaseRefusals(runtime.store, {
 					bindle,
 					deploymentId,
 					tenant: scope.tenant,
 					history,
 					nowMs: Date.now(),
-					providers: async () => plannedProviders(bindle, deploymentId, config),
+					providers: async () => {
+						const assessed = await assessRelease(bindle, options, config);
+						disallowed = assessed.disallowed;
+						return assessed.providers;
+					},
 				});
 				if (refusals.length > 0)
-					return {
-						result: {
-							status: "rejected",
-							deploymentId,
-							...releaseRejection(deploymentId, refusals),
-						},
-					};
+					return { result: releaseRefused(deploymentId, refusals, disallowed) };
 				return {
 					result: {
 						status: "rejected",
@@ -704,17 +704,37 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					throw new UnauthorizedCommandError(OTHER_PRINCIPAL);
 				return driver.up(bindle, options, {
 					take: () => takeDelivery(runtime.store, deploymentId, scope),
-					release: (declared, serving, planning) =>
-						admitRelease(runtime.store, {
+					async release(declared, serving, planning) {
+						let disallowed: ReleaseAssessment["disallowed"] = [];
+						const admission = await admitRelease(runtime.store, {
 							bindle: declared,
 							deploymentId,
 							tenant: scope.tenant,
 							history,
 							serving,
 							nowMs: Date.now(),
-							providers: async () =>
-								plannedProviders(declared, deploymentId, planning),
-						}),
+							providers: async () => {
+								const assessed = await assessRelease(
+									declared,
+									options,
+									planning,
+									await driver.running(deploymentId),
+								);
+								disallowed = assessed.disallowed;
+								return assessed.providers;
+							},
+						});
+						return {
+							withdraw: admission.withdraw,
+							...(admission.refusals.length > 0 && {
+								refused: releaseRefused(
+									deploymentId,
+									admission.refusals,
+									disallowed,
+								),
+							}),
+						};
+					},
 				});
 			}
 			if (options.to !== undefined || options.rollback) {
@@ -1015,7 +1035,31 @@ interface DeliveryAdmission {
 		declared: HoboManifest,
 		serving: boolean,
 		planning: DeployConfig | undefined,
-	): ReturnType<typeof admitRelease>;
+	): Promise<
+		Readonly<{
+			refused?: UpRejected;
+			withdraw: Awaited<ReturnType<typeof admitRelease>>["withdraw"];
+		}>
+	>;
+}
+
+interface ReleaseAssessment {
+	readonly providers: readonly string[];
+	readonly disallowed: UpRejected["remediations"];
+}
+
+function releaseRefused(
+	deploymentId: string,
+	refusals: Parameters<typeof releaseRejection>[1],
+	disallowed: ReleaseAssessment["disallowed"],
+): UpRejected {
+	const { reason, remediations } = releaseRejection(deploymentId, refusals);
+	return {
+		status: "rejected",
+		deploymentId,
+		reason,
+		remediations: [...disallowed, ...remediations],
+	};
 }
 
 interface DesiredStateDriver {
@@ -1703,15 +1747,12 @@ function createDesiredStateDriver(
 					serving,
 					await delivery.campConfig?.(campId),
 				);
-				if (admission.refusals.length > 0)
-					return finish(
-						{
-							status: "rejected",
-							deploymentId,
-							...releaseRejection(deploymentId, admission.refusals),
-						},
-						{ passes: 0, buildId: selected.buildId, alias: selected.alias },
-					);
+				if (admission.refused)
+					return finish(admission.refused, {
+						passes: 0,
+						buildId: selected.buildId,
+						alias: selected.alias,
+					});
 				withdraw = () =>
 					admission.withdraw(() => canVacate(deploymentId, before?.setId));
 				await take();
