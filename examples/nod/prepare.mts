@@ -43,6 +43,7 @@ import {
 } from "./src/proxy.mts";
 import { nodRelease } from "./src/release.ts";
 import { storeLocation } from "./src/store-location.mts";
+import { requireUpgradedRevision } from "./src/upgraded-revision.mts";
 
 const { model, proxy } = nodRelease;
 
@@ -147,6 +148,7 @@ async function main() {
 
 	const projectId = createHash("sha256").update(projectDir).digest("hex");
 	const approvalPath = join(approvals, `${projectId}.json`);
+	await requireUpgradedRevision(home, projectId, nodRelease.revision);
 	const previous = (await present(approvalPath))
 		? JSON.parse(await readFile(approvalPath, "utf8"))
 		: undefined;

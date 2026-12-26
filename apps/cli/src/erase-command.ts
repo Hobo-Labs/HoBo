@@ -9,6 +9,7 @@ import {
 import type { PrincipalRef } from "@hobo-labs/core";
 import {
 	hasLocalDeploymentEvents,
+	localScope,
 	visibleDeployment,
 	withLocalStore,
 } from "./project-ownership.js";
@@ -32,8 +33,14 @@ async function requestErasure(
 	projectDir: string,
 	deploymentId: string,
 	subject: string,
+	scopeOf?: typeof localScope,
 ): Promise<"absent" | "already-erased" | "requested"> {
-	const { events } = await visibleDeployment(store, projectDir, deploymentId);
+	const { events } = await visibleDeployment(
+		store,
+		projectDir,
+		deploymentId,
+		scopeOf,
+	);
 	const latest = events.at(-1);
 	if (!latest) return "absent";
 	if (foldErasedSubjects(events).has(subject)) return "already-erased";
@@ -99,7 +106,7 @@ export function createEraseCommand(
 			);
 			const local = hasLocalDeploymentEvents(projectDir)
 				? await withLocalStore(projectDir, (store, id) =>
-						requestErasure(store, projectDir, id, subject),
+						requestErasure(store, projectDir, id, subject, localScope),
 					)
 				: "absent";
 			if (yard === "absent" && local === "absent")

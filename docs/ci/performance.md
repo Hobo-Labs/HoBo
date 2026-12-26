@@ -243,7 +243,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   has verified free slots. A fixed `agent37` label in the merge queue left the job queued with
   no runner online, and the required release gate held every merge group behind it. It uses the same
   `ci-deps-recovery` composite, with the job token passed as the `token` input so the GHCR
-  pull is authenticated. A miss does not fail that job: the step is `continue-on-error` and
+  pull is authenticated. A registry request that stalls or loses its connection is tried three
+  times. If it still fails and the pnpm store is empty, the composite runs no fallback install and its step
+  fails, as in release run 51868285992. A miss does not fail that job: the step is `continue-on-error` and
   the filtered Pages install still runs under the 45-minute limit. `dependent-tests.mts --run` first runs the plan's `build` tasks in their own turbo call at
   one per CPU, capped at 1024 MB per build after a 768 MB reserve (`HOBO_TURBO_BUILD_CONCURRENCY`
   overrides it), then the unchanged test calls at the memory-derived `HOBO_TURBO_CONCURRENCY`.

@@ -1,0 +1,37 @@
+{
+  "id": "release-staging",
+  "name": "Release image contents and SDK install",
+  "from": [
+    ".github/workflows/release-hobo.yml#release-oci-build-tag",
+    ".github/workflows/release-hobo.yml#release-oci-build-cli",
+    ".github/workflows/release-hobo.yml#release-service-images"
+  ],
+  "events": [
+    "pull_request",
+    "workflow_dispatch"
+  ],
+  "verdict": "tree",
+  "downloads": [
+    "auth.docker.io",
+    "docker-images-prod.s3.dualstack.us-east-1.amazonaws.com",
+    "deb.debian.org",
+    "github.com",
+    "letsencrypt.org",
+    "production.cloudfront.docker.com",
+    "registry-1.docker.io",
+    "registry.npmjs.org",
+    "release-assets.githubusercontent.com"
+  ],
+  "turbo": true,
+  "seconds": 215,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 15,
+  "notes": "Builds the affected release packages once, then stages what each affected release image ships, without Docker. For the SDK that includes the npm pack, a customer install and the acceptance programs. Images whose Dockerfile or build scripts changed run in release-oci-live. The estimate is a local four-core run of every image: 156 seconds for the SDK, 20 for the CLI and 39 for the other six."
+}

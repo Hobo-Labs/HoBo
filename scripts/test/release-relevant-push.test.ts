@@ -451,8 +451,19 @@ describe("as the release workflow runs it", () => {
 			"merge_group",
 			"merge_group_reused",
 		]);
-		for (const id of ["release-pages-browser-wit-smoke", "release-oci-live"])
-			expect(lane(id).events, id).toEqual(["workflow_dispatch"]);
+		expect(lane("release-pages-browser-wit-smoke").events).toEqual([
+			"workflow_dispatch",
+		]);
+		for (const id of ["release-oci-live", "release-staging"]) {
+			expect(lane(id).events, id).toEqual([
+				"pull_request",
+				"workflow_dispatch",
+			]);
+			for (const permission of Object.values(
+				lane(id).privileged?.permissions ?? {},
+			))
+				expect(permission, id).toBe("read");
+		}
 		expect(
 			lane("release-realize").privileged,
 			"the offline realize proof holds no credential it could publish with",

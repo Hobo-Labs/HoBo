@@ -7,6 +7,7 @@ import {
 	AccountSchema,
 	ConfigurationSchema,
 	ConnectionSchema,
+	type Job,
 	JobSchema,
 	OfferSchema,
 } from "@hobo/ci-core";
@@ -2347,6 +2348,71 @@ describe("pull-mode box worker over SQLite", () => {
 		);
 		expect(trunk).toBeDefined();
 		expect(launched).toEqual([trunk?.id]);
+		store.close();
+	});
+	it("keeps a pull request reservation when the plan refuses the trunk job", async () => {
+		const store = await configuredStore(2);
+		const github = new FakeGithub(
+			{ queued: [800], in_progress: [] },
+			{
+				800: [
+					{ id: 1, status: "queued", labels: ["hobo"] },
+					{ id: 2, status: "queued", labels: ["hobo"] },
+				],
+			},
+		);
+		github.started.set(800, {
+			event: "pull_request",
+			at: "2026-11-02T11:50:00Z",
+		});
+		const launched: string[] = [];
+		const runtime = boxRuntime(store, github, launched, undefined, {
+			labels: new Map(),
+			generalLeaseLimit: 1,
+			lendTrunkSlots: true,
+			skipLaunchFor: [2],
+		});
+		const poller = createGithubJobPoller({
+			github,
+			admissionOrder: runtime.admissionOrder,
+			connections: async () =>
+				(await store.configuration())?.configuration?.connections ?? [],
+			ingest: (delivery) => runtime.ingestWebhook(delivery),
+			now: () => NOW,
+		});
+		await poller.poll();
+		await runtime.tick({ maxDeliveries: 10 });
+		const general = await store.activeLeases();
+		const running = general.find((lease) => lease.jobId === 1);
+		const reserved = general.find((lease) => lease.jobId === 2);
+		if (!running || !reserved) throw new Error("PR leases missing");
+		await store.transition(
+			running.id,
+			[running.state],
+			(lease) => {
+				lease.state = "running";
+			},
+			"ci.RunnerRegistered",
+			new Date(NOW).toISOString(),
+		);
+		launched.length = 0;
+		const reserve = store.reserve.bind(store);
+		const refused = Object.assign(store, {
+			planRefused: (job: Job) => job.id === 3,
+		});
+		refused.reserve = async (account, job, ...rest) =>
+			job.id === 3 ? undefined : reserve(account, job, ...rest);
+		github.runs.queued.push(900);
+		github.jobs[900] = [{ id: 3, status: "queued", labels: ["hobo-trunk"] }];
+		github.started.set(900, {
+			event: "push",
+			at: "2026-11-02T11:59:00Z",
+		});
+		await poller.poll();
+		await runtime.tick({ maxDeliveries: 10 });
+
+		expect((await store.get(reserved.id))?.state).toBe("reserved");
+		expect((await store.pendingJobs()).map((job) => job.id)).toEqual([3]);
 		store.close();
 	});
 
