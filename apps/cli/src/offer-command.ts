@@ -263,7 +263,9 @@ function formatServerTerms(server: DedicatedServerTerms): readonly string[] {
 		`Server: one ${server.size} in ${server.region}, with at least ${server.minimumVcpus} CPUs, ${server.minimumMemoryMb} MB of memory and ${server.minimumDiskGb} GB of disk, running ${server.image}`,
 		`Server price: up to ${usd(server.maximumUsdMicros)} for ${server.hours} hours, paid to the provider from your account. \`hobo up\` reads the current price first and creates nothing if it is higher.`,
 		`Server end: the provider keeps billing after ${server.hours} hours until \`hobo down --delete\` deletes the server and its data.`,
-		"Server access: no inbound connection is allowed.",
+		server.publicWeb
+			? "Server access: anyone can reach TCP ports 80 and 443. No other inbound connection is allowed."
+			: "Server access: no inbound connection is allowed.",
 	];
 }
 

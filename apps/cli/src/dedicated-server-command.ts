@@ -303,9 +303,9 @@ export async function deployServer(input: {
 			message: [
 				ready
 					? `Created one ${hold.providerId} server: ${hold.terms.size} in ${hold.terms.region}.`
-					: `The provider accepted one ${hold.providerId} server, but has not confirmed that it and its firewall are ready. Until it does, the server may accept inbound connections. Run \`hobo up\` again to check.`,
+					: `The provider accepted one ${hold.providerId} server, but has not confirmed that it and its firewall are ready. Until it does, the server may accept ${hold.terms.publicWeb ? "other " : ""}inbound connections. Run \`hobo up\` again to check.`,
 				ready
-					? "The server runs its setup on first boot. HoBo cannot see that part, because the server accepts no inbound connection. Check it in the provider's console."
+					? "The server runs its setup on first boot. HoBo cannot see that part, because it has no way to sign in to the server. Check it in the provider's console."
 					: "The server runs its setup on first boot. Check it in the provider's console.",
 				`Held for this server: ${usd(hold.heldUsdMicros)}, until ${instant(hold.endsAtMs)}.`,
 				"The provider bills the server until `hobo down --delete` deletes it, also after that time.",

@@ -202,11 +202,12 @@ cost more by the end time. The owner store supplies `DIGITALOCEAN_TOKEN` through
 the project's owner session.
 
 `hobo up` records the current price for the whole term as a held amount, then
-creates a private network, a firewall with no inbound rules and one server. It
-adds no SSH key. HoBo cannot see the first-boot script run, so check it in the
-provider's console. The record of the server and the provider's resource IDs
-stays in `HOBO_HOME/servers`. Command output never shows those IDs. `--home`
-does not move this record.
+creates a private network, a firewall with no inbound rules and one server. If
+the offer has the `publicWeb` term, the firewall also accepts TCP ports 80 and
+443 from any address, and the offer says so. It adds no SSH key. HoBo cannot see
+the first-boot script run, so check it in the provider's console. The record of
+the server and the provider's resource IDs stays in `HOBO_HOME/servers`. Command
+output never shows those IDs. `--home` does not move this record.
 
 | Result | What it means |
 |---|---|
