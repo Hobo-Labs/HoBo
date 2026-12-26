@@ -32,6 +32,7 @@ import {
 } from "./local-container-plan.js";
 import { withContainerLifecycle } from "./local-containers.js";
 import type { LocalTrialView } from "./local-trial-end.js";
+import { systemClock } from "./system-clock.js";
 import { sweepOneTrial, type TrialResourceRemover } from "./trial-sweep.js";
 
 export const LOCAL_TRIAL_PROVIDER = "docker-engine";
@@ -366,7 +367,7 @@ export async function beginLocalTrial(
 		const dataDir = join(defaultHoboHome(request.env), "runtime");
 		if (plan.approval.trialSeconds === undefined && !existsSync(dataDir))
 			return { kind: "none" };
-		const store = createRuntimeLocalEventStore({ dataDir });
+		const store = createRuntimeLocalEventStore({ dataDir, clock: systemClock });
 		try {
 			return await beginLocalTrial({
 				...request,
@@ -399,7 +400,7 @@ export async function readLocalTrial(
 	if (runtime === undefined) {
 		const dataDir = join(defaultHoboHome(env), "runtime");
 		if (!existsSync(dataDir)) return undefined;
-		const store = createRuntimeLocalEventStore({ dataDir });
+		const store = createRuntimeLocalEventStore({ dataDir, clock: systemClock });
 		try {
 			return await readLocalTrial({ store }, projectDir, nowMs);
 		} finally {
@@ -619,7 +620,7 @@ export async function removeEndedTrial(input: {
 	if (runtime === undefined) {
 		const dataDir = join(hoboHome, "runtime");
 		if (!existsSync(dataDir)) return;
-		const store = createRuntimeLocalEventStore({ dataDir });
+		const store = createRuntimeLocalEventStore({ dataDir, clock: systemClock });
 		try {
 			return await removeEndedTrial({ ...input, runtime: { store } });
 		} finally {
