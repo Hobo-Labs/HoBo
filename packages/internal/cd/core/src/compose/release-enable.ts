@@ -11,7 +11,6 @@ import {
 } from "../promotion/release-plan.js";
 import type { OperationProvider } from "../reconcile/release-operations.js";
 import type { ReleaseControllerPorts } from "../rollout/release-controller.js";
-import type { RecoveryPorts } from "../rollout/release-recovery.js";
 import {
 	type ReleaseReaderMode,
 	selectReleaseReader,
@@ -66,7 +65,7 @@ export interface ReleaseGateDeps {
 		cohort: ReleaseCohort,
 		plan: ReviewedPlan,
 		step: Step,
-		action: "forward" | "recover" | "inspect",
+		action: "forward" | "inspect",
 		ctx: CdContext,
 	): Promise<WorkerGrant | undefined>;
 	migration(
@@ -240,7 +239,7 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 	async function check(
 		plan: ReviewedPlan,
 		step: Step,
-		action: "forward" | "recover" | "inspect" | "simulate",
+		action: "forward" | "inspect" | "simulate",
 		ctx: CdContext,
 	) {
 		const cohort = {
@@ -296,19 +295,12 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 		if (action === "simulate" && state.mode !== "shadow") throw denied();
 		if (action === "forward" && state.mode !== "enabled") throw denied();
 		if (
-			action === "recover" &&
-			state.mode !== "enabled" &&
-			state.mode !== "stopped"
-		)
-			throw denied();
-		if (
 			action !== "inspect" &&
 			(compareInstants(
 				instant(permission.approvedAt),
 				instant(state.changedAt),
 			) < 0 ||
-				compareInstants(instant(now), instant(plan.expiresAt)) >= 0 ||
-				(state.mode === "stopped" && permission.approvedAt === state.changedAt))
+				compareInstants(instant(now), instant(plan.expiresAt)) >= 0)
 		)
 			throw denied();
 		return { cohort, state, seq, decision: permission.decision };
@@ -350,7 +342,6 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 		plan: ReviewedPlan,
 		step: Step,
 		provider: OperationProvider,
-		action: "forward" | "recover",
 	): OperationProvider {
 		return {
 			idempotent: provider.idempotent,
@@ -362,7 +353,7 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 				const { cohort, state, seq, decision } = await check(
 					plan,
 					step,
-					action,
+					"forward",
 					ctx,
 				);
 				const logged = await d.store.append(
@@ -375,14 +366,14 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 								decision,
 								version: state.version,
 								operationId: ref.operationId,
-								action,
+								action: "forward",
 							},
 						},
 					],
 					{ expectedSeq: seq, tenant: d.tenant, actor: ctx.principal },
 				);
 				if (logged.appended.length !== 1) throw denied();
-				const live = await check(plan, step, action, ctx);
+				const live = await check(plan, step, "forward", ctx);
 				if (live.state.version !== state.version || live.decision !== decision)
 					throw denied();
 				return provider.send(ref, ctx);
@@ -400,16 +391,8 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 				await check(plan, step, "forward", ctx);
 				return ports.lease(step, ctx);
 			},
-			provider: (step) => protect(plan, step, ports.provider(step), "forward"),
+			provider: (step) => protect(plan, step, ports.provider(step)),
 		};
 	}
-	function recovery(plan: ReviewedPlan, ports: RecoveryPorts): RecoveryPorts {
-		if (ports.tenant !== d.tenant || plan.tenant !== d.tenant) throw denied();
-		return {
-			...ports,
-			provider: (step, version) =>
-				protect(plan, step, ports.provider(step, version), "recover"),
-		};
-	}
-	return { observe, change, simulate, controller, recovery };
+	return { observe, change, simulate, controller };
 }

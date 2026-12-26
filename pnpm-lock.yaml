@@ -832,6 +832,9 @@ importers:
       '@hobo/secrets-opensesame':
         specifier: workspace:*
         version: link:../../packages/internal/providers/secrets/opensesame
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../packages/internal/testing/conformance
       '@hobo/trails':
         specifier: workspace:*
         version: link:../../packages/internal/core/trails
@@ -935,9 +938,6 @@ importers:
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../packages/internal/core/stations
-      '@hobo/testing-conformance':
-        specifier: workspace:*
-        version: link:../../packages/internal/testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../packages/internal/testing/contract-harness
@@ -1923,6 +1923,12 @@ importers:
         specifier: ^4.1.13
         version: 4.6.7
     devDependencies:
+      '@hobo/control-plane':
+        specifier: workspace:*
+        version: link:../../core/control-plane
+      '@hobo/economics-billing':
+        specifier: workspace:*
+        version: link:../../economics/billing
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
@@ -6337,6 +6343,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+      '@hobo/economics-billing':
+        specifier: workspace:*
+        version: link:../../../economics/billing
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../../fleet/core
