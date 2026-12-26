@@ -305,6 +305,11 @@ observations: {
 			read:      "https://raw.githubusercontent.com/prisma/create-db/main/README.md"
 			quotes:    ["The default TTL is 72 hours", "Rate limiting (100 requests/minute)"]
 		}
+		"https://github.com/prisma/create-db/tree/main/packages/create-db": {
+			checkedAt: "2026-12-26"
+			read:      "https://raw.githubusercontent.com/prisma/create-db/main/packages/create-db/README.md"
+			quotes:    ["npx create-db create     # The same, with the command named"]
+		}
 	}
 	"packages/internal/providers/data/upstash": {
 		"https://upstash.com/docs/redis/sdks/ts/getstarted": {
