@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bindle } from "../src/bindle.js";
 import { env } from "../src/env.js";
+import { publicRelease, readPublicRelease } from "../src/public-release.js";
 import { CATALOG_ROWS } from "../src/types.js";
 
 describe("bindle()", () => {
@@ -385,4 +386,18 @@ describe("declared components (Plan 2 Syntax 0)", () => {
 		expect(instance.greet("Bo")).toBe("Hello, Bo!");
 		expect(definition.requirements.require).toContain("http");
 	});
+});
+
+it("accepts a public release on a container only", () => {
+	const release = publicRelease({ application: "shop", modelSignIn: "local" });
+	const image = "registry.example/shop:1";
+	expect(
+		readPublicRelease(
+			bindle("shop", (b) => ({ app: b.container({ image }).with(release) }))
+				.resources.app?.annotations ?? [],
+		),
+	).toEqual({ application: "shop", modelSignIn: "local" });
+	expect(() => bindle("shop", (b) => ({ app: b.web().with(release) }))).toThrow(
+		"publicRelease belongs on a container, not on a web",
+	);
 });
