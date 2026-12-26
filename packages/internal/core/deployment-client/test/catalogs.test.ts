@@ -9,6 +9,7 @@ import {
 	parseRecoveryEvidence,
 } from "@hobo/control-plane";
 import {
+	CatalogError,
 	openCatalogAuthority,
 	openCatalogs,
 } from "@hobo/control-plane/catalogs";
@@ -87,14 +88,22 @@ async function catalog(
 		catalogs.decideShared(id, provider, state, reason);
 }
 
-function yard(kind: "cloud" | "cd") {
+function yard(kind: "cloud" | "cd", uncertain: () => boolean = () => false) {
 	const store = eventStore();
 	const destroyed: string[] = [];
+	const authority = openCatalogAuthority({ store });
 	const base = {
 		store,
 		actorHost: createInMemoryActorHost(),
 		registry,
-		catalogs: openCatalogAuthority({ store }),
+		catalogs: {
+			...authority,
+			teardown: async (...input: Parameters<typeof authority.teardown>) => {
+				if (uncertain())
+					throw new CatalogError("entry-changed", "The region is uncertain.");
+				return authority.teardown(...input);
+			},
+		},
 		broker: createInProcessCredentialBroker(),
 		executor: createInProcessExecutor({
 			iac: {
@@ -192,6 +201,21 @@ it("deploys within the catalog and removes from the provider in use", async () =
 		}),
 	).toMatchObject({ status: "destroyed" });
 	expect(destroyed).toEqual(["sessions"]);
+});
+
+it("removes nothing, and says why, when the provider in use is uncertain", async () => {
+	let uncertain = false;
+	const { client, destroyed } = yard("cloud", () => uncertain);
+	const options = { deploymentId: "shop", session };
+	await client.up(bindle, options);
+	uncertain = true;
+	expect(await client.down(bindle, options)).toMatchObject({
+		status: "needs-human",
+		destroyed: [],
+		unverifiedResources: ["sessions"],
+		progress: [{ detail: "The region is uncertain." }],
+	});
+	expect(destroyed).toEqual([]);
 });
 
 const hosted: YardSession = { ...session, tenant: "tenant" };

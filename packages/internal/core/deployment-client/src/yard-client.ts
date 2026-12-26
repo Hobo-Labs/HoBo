@@ -79,6 +79,7 @@ import {
 } from "@hobo/control-plane";
 import {
 	type CatalogAuthority,
+	CatalogError,
 	type PlanningScope,
 	suppliedBy,
 } from "@hobo/control-plane/catalogs";
@@ -901,15 +902,38 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					driver.canVacate(deploymentId, torn.receipt.setId),
 				);
 			}
-			const planResult = planDeployment(
-				bindle,
-				planConfig(deploymentId),
-				(await runtime.catalogs?.teardown(runtime.registry, {
+			const removal = await runtime.catalogs
+				?.teardown(runtime.registry, {
 					tenant: session.tenant,
 					actor: session.principal,
 					deploymentId,
 					history,
-				})) ?? runtime.registry,
+				})
+				.catch((error: Error) => {
+					if (error instanceof CatalogError && error.code === "entry-changed")
+						return error;
+					throw error;
+				});
+			if (removal instanceof CatalogError)
+				return {
+					result: {
+						status: "needs-human",
+						deploymentId,
+						destroyed: [],
+						unverifiedResources: activeResourceIds(
+							history,
+							deploymentId,
+							session.tenant,
+						),
+						progress: [
+							{ type: "resource.ProviderUncertain", detail: removal.message },
+						],
+					},
+				};
+			const planResult = planDeployment(
+				bindle,
+				planConfig(deploymentId),
+				removal ?? runtime.registry,
 			);
 			if (!planResult.ok) {
 				return {
