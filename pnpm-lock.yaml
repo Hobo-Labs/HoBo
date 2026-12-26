@@ -2311,6 +2311,9 @@ importers:
       '@hobo/policy':
         specifier: workspace:*
         version: link:../policy
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:../redaction
     devDependencies:
       '@hobo/model-check':
         specifier: workspace:*
