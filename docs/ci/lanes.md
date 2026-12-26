@@ -167,12 +167,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   new computed imports and other entry points keep the conservative fallback.
 - **Runners a pull request may hold.** The account runs at most 20
   GitHub-hosted jobs at once. In `hobo-ci.yml`, pull request jobs on an
-  `ubuntu-*` runner share 11 job-level concurrency groups: ten for validation
+  `ubuntu-*` runner share 15 job-level concurrency groups: ten for validation
   (`hosted-pull-request-0` to `-9`, picked by the last digit of the pull
-  request number, or by the part number for `validate-parts`) and one for the
-  gate and the probes. The other nine runners stay free for merge groups,
-  releases and monitors. A job waits for its slot without holding a runner, and
-  nothing is cancelled to make room. The cost is that two pull requests whose
+  request number, or by the part number for `validate-parts`) and five for the
+  gate and the probes (`hosted-pull-request-gate-0` to `-4`). Five runners
+  always stay free for merge groups, releases and monitors, and usually nine,
+  because a gate runs for seconds. A job waits for its slot without holding a
+  runner, and nothing is cancelled to make room. A job keeps its slot while it
+  waits for a runner, so a single gate slot let one waiting gate hold back
+  every other pull request. The cost is that two pull requests whose
   numbers end in the same digit validate one after the other even when runners
   are free. `queue: max` holds 100 waiting jobs per slot; GitHub cancels any
   beyond that, which fails the gate, so push again or re-run the job. Jobs on
