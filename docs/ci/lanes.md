@@ -237,6 +237,19 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   and a split plan runs them only on a second runner. The check cannot see a
   pull request record that still lags when the job reads it.
 
+  One other tree passes. When a stack layer is queued on top of its parent
+  layer, GitHub applies only the layer's own diff, using the parent layer's
+  head as the merge base. A plain merge of the same head conflicts if both
+  layers change the same lines and a layer below was squashed (#7294 failed
+  this way twice on 2026-12-24). The check accepts that tree only if the pull
+  request targets a branch other than `main`, the `base.sha` GitHub gives for
+  it is an ancestor of the head, merging that commit into the group base
+  changes nothing, and the tree is exactly
+  `git merge-tree --merge-base=<base.sha> <group base> <current head>`. Such a
+  group always validates as a refreshed pull request, without checkpoint reuse.
+  Any other group whose head conflicts with the base is refused with the advice
+  to merge `main` into the branch, because queueing it again gives the same tree.
+
   Before any of that, the step requires a successful `PR impact gate` on the
   pull request's exact current head. It takes the newest HoBo CI Fabric
   `pull_request` run for that commit and reads the gate job from it with
