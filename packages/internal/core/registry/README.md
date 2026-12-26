@@ -30,8 +30,11 @@ the event-store write.
 Wire forms of the bundle manifest, `BundleImported` fact, provenance
 statement, and index entry are pinned in
 [`data-models/registry.proto`](./data-models/registry.proto) (+ CUE bounds);
-the manifest/provenance fetch boundary is fixtured in
+the documents a bundle source serves are recorded in
 [`contracts/pacts/registry-boundary.pact.json`](./contracts/pacts/registry-boundary.pact.json).
+`test/registry-boundary.pact.test.ts` replays them through ingest and
+provenance verification. The package has no fetcher, so the recorded paths and
+headers are the caller's to honour.
 
 ## Architecture evidence
 

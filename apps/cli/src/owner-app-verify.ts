@@ -93,6 +93,7 @@ function github(signal: AbortSignal, send: typeof fetch): typeof fetch {
 			);
 		if (
 			status !== 200 &&
+			!(status === 404 && endpoint.pathname.startsWith("/apps/")) &&
 			!(status === 404 && endpoint.pathname.endsWith("/installation"))
 		)
 			throw new AppCheckError(
@@ -164,37 +165,59 @@ function installationProbe(
 	};
 }
 
+export type RegistrationFailure =
+	| {
+			problem:
+				| "identity"
+				| "transient"
+				| "registration"
+				| "visibility"
+				| "unknown";
+	  }
+	| { problem: "homepage"; ownerLogin: string; ownerType: string };
+
 export async function lookupOwnerApp(
 	name: string,
 	signal: AbortSignal,
 	origin: string,
 	request: typeof fetch = fetch,
 ) {
+	if (
+		!slug.safeParse(name).success ||
+		!acceptRelaySetupValue("HOBO_CI_PUBLIC_URL", origin)
+	)
+		return { problem: "identity" } as const;
 	try {
-		if (
-			!slug.safeParse(name).success ||
-			!acceptRelaySetupValue("HOBO_CI_PUBLIC_URL", origin)
-		)
-			return;
 		const response = await github(
 			signal,
 			request,
 		)(`${GITHUB_REST_ORIGIN}/apps/${name}`);
+		if (response.status === 404) return { problem: "registration" } as const;
 		const live = app.extend({ owner: account }).parse(await response.json());
-		if (
-			signal.aborted ||
-			live.slug.toLowerCase() !== name.toLowerCase() ||
-			new URL(live.external_url).href !== new URL(origin).href
-		)
-			return;
-		return {
-			appId: String(live.id),
-			clientId: live.client_id,
+		signal.throwIfAborted();
+		if (live.slug.toLowerCase() !== name.toLowerCase())
+			return { problem: "identity" } as const;
+		const registration = {
 			ownerLogin: live.owner.login,
 			ownerType: live.owner.type,
 		};
-	} catch {
-		return;
+		if (URL.parse(live.external_url)?.href !== new URL(origin).href)
+			return { problem: "homepage", ...registration } as const;
+		return {
+			appId: String(live.id),
+			clientId: live.client_id,
+			...registration,
+		};
+	} catch (error) {
+		signal.throwIfAborted();
+		if (error instanceof AppCheckError) {
+			if (error.problem === "authorize")
+				return { problem: "visibility" } as const;
+			if (error.problem === "identity") return { problem: "identity" } as const;
+			if (error.problem === "transient")
+				return { problem: "transient" } as const;
+		}
+		return { problem: "unknown" } as const;
 	}
 }
 
