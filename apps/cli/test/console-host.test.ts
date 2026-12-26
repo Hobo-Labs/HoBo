@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { deploymentIdFor, persistSession } from "@hobo/commands";
 import {
@@ -28,6 +29,9 @@ import { openMarketplaceRegistry } from "./support/marketplace-registry.js";
 import { CLIENT_ID, openOidcIssuer } from "./support/oidc-issuer.js";
 
 const HOBO = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
+const HOBO_MCP = fileURLToPath(
+	new URL("../dist/bin/hobo-mcp.js", import.meta.url),
+);
 const LIST = "/console/organizations";
 const AUDIT = "/console/audit";
 const PLAIN = "correct-horse-battery";
@@ -52,6 +56,38 @@ async function freePort() {
 
 const run = (...extra: readonly string[]) =>
 	hobo(directory, "serve", "console", "--config", configPath, ...extra);
+
+async function mcpPlan(cwd: string) {
+	const child = spawn(process.execPath, [HOBO_MCP], {
+		cwd,
+		env: {
+			PATH: process.env.PATH ?? "",
+			HOME: directory,
+			HOBO_HOME: join(directory, "home"),
+			NODE_NO_WARNINGS: "1",
+			HOBO_BROKER_URI: "https://broker.example.test",
+		},
+		stdio: ["pipe", "pipe", "ignore"],
+	});
+	onTestFinished(() => {
+		child.kill();
+	});
+	const call = (id: number, method: string, params: JsonObject) =>
+		child.stdin.write(
+			`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`,
+		);
+	call(1, "initialize", {
+		protocolVersion: "2025-06-18",
+		clientInfo: { name: "test", version: "0" },
+	});
+	call(2, "tools/call", { name: "plan", arguments: { cwd, args: [] } });
+	for await (const line of createInterface({ input: child.stdout })) {
+		if (!line.includes('"id":2')) continue;
+		child.kill();
+		return line;
+	}
+	throw new Error("hobo-mcp ended without an answer");
+}
 
 async function hobo(cwd: string, ...args: readonly string[]) {
 	const child: ChildProcess = spawn(process.execPath, [HOBO, ...args], {
@@ -743,7 +779,9 @@ capabilities:
 					await press("button", "Request a review");
 				},
 				async decide(provider: string, label: string, state: string) {
-					await page.goto(`${origin}${reviews}/${organization}/${provider}`);
+					await page.goto(
+						`${origin}${reviews}/${organization}/capability?id=${provider}`,
+					);
 					await reach(page.getByLabel(label));
 					await page.keyboard.type("Checked the terms");
 					await page.keyboard.press("Enter");
@@ -771,16 +809,23 @@ capabilities:
 		expect(await planned("tpu")).not.toBe("bad-cloud");
 
 		const cy = await signIn("cy");
-		const page = `${reviews}/${organization}/good-cloud`;
+		const page = `${reviews}/${organization}/capability?id=good-cloud`;
 		expect((await cy.visit(page)).status).toBe(404);
 		const version =
 			/name="version" value="([^"]+)"/u.exec(
 				await (await ada.visit(page)).text(),
 			)?.[1] ?? "";
 		expect(version).not.toBe("");
-		const decision = { version, reason: "Not mine" };
+		const decision = { id: "good-cloud", version, reason: "Not mine" };
 		for (const action of ["approve", "reject"])
-			expect((await cy.post(`${page}/${action}`, decision)).status).toBe(404);
+			expect(
+				(
+					await cy.post(
+						`${reviews}/${organization}/capability/${action}`,
+						decision,
+					)
+				).status,
+			).toBe(404);
 
 		await host.stop();
 		host = await start();
@@ -860,6 +905,144 @@ capabilities:
 			(await cy.post(`${catalog}/undecided`, { state: "blocked" })).status,
 		).toBe(404);
 	}, 90_000);
+
+	it("plans on an added provider only while its version is approved", async () => {
+		const project = join(directory, "racks");
+		await mkdir(project);
+		await writeFile(
+			join(project, "hobo.bindle.json"),
+			JSON.stringify({
+				schema: "hobo.manifest/v1",
+				componentHost: { kind: "wasmtime", version: "1.0.0" },
+				resources: { index: { type: "data.v1", port: "search" } },
+			}),
+		);
+		const identity = { issuer: issuer.origin, tenant: "acme" };
+		await persistSession(project, {
+			tenant: "acme",
+			principal: { kind: "user", id: "user:ada" },
+			token: "session",
+			issuedAt: new Date().toISOString(),
+			issuer: issuer.origin,
+		});
+		const id = deploymentIdFor(project);
+		await recordDeployment(id, "user:ada", identity);
+		const command = async (...args: string[]) => {
+			const running = await hobo(project, ...args, "--json");
+			await running.ended;
+			return running.output();
+		};
+		const add = async (features: string) => {
+			await writeFile(
+				join(project, "racks.yaml"),
+				`schema: hobo.provider-manifest/v1
+provider: { id: racks, displayName: Racks }
+terms: { url: "https://racks.example.com/terms", reviewedOn: "2026-12-01" }
+capabilities:
+  regions: [eu]
+  mappings:
+    - { id: search/racks, port: search, resourceClass: search, providerService: racks.search, features: [${features}] }
+`,
+			);
+			return command("registry", "add", "racks.yaml");
+		};
+		const planned = async () => {
+			const cli = await command("plan");
+			const mcp = await mcpPlan(project);
+			return { cli, mcp };
+		};
+		const refused = async (reason: string) => {
+			const { cli, mcp } = await planned();
+			expect(cli).toContain(reason);
+			expect(mcp).toContain(reason);
+		};
+		const allowed = async () => {
+			const { cli, mcp } = await planned();
+			expect(cli).toContain("hobo plan ok");
+			expect(mcp).toContain("hobo plan ok");
+		};
+		await add("fulltext");
+		await add("fulltext");
+		await allowed();
+
+		const ada = await signIn("ada");
+		const created = await ada.post(LIST, { name: "Racks Users" });
+		const path = created.headers.get("location") ?? "";
+		const organization = path.split("/").at(-1) ?? "";
+		await ada.post(`${path}/workspaces`, { name: "Production" });
+		const workspace =
+			/href="([^"]+\/workspaces\/[^"]+)"/u.exec(
+				await (await ada.visit(path)).text(),
+			)?.[1] ?? "";
+		await ada.post(`${workspace}/projects`, { project: id });
+		await refused("Racks Users has not reviewed racks");
+
+		const invited = await ada.post(`${path}/members/invitations`, {
+			role: "operator",
+		});
+		const code = /<code>([^<]+)<\/code>/u.exec(await invited.text())?.[1] ?? "";
+		const bo = await signIn("bo");
+		await bo.post(`${LIST}/join`, { code });
+		const queue = `/console/capabilities/${organization}`;
+		const request = async () => {
+			const page = await (await bo.visit(queue)).text();
+			const version = /name="version" value="([^"]+)"/u.exec(page)?.[1] ?? "";
+			expect(version).toMatch(/^sha256:/u);
+			await bo.post(queue, { provider: "racks", version });
+			return version;
+		};
+		const browser = await launch();
+		const page = await browser.newPage({ ignoreHTTPSErrors: true });
+		await page.goto(`${origin}/console`);
+		await page.getByText("Continue with work").click();
+		await page.getByRole("link", { name: "ada" }).click();
+		await page.waitForURL(`${origin}/console**`);
+		const decide = async (label: string, reason: string, button: string) => {
+			await page.goto(`${origin}${queue}/capability?id=racks`);
+			await page.getByLabel(label).fill(reason);
+			await page.getByRole("button", { name: button }).click();
+			await page.getByText(`Reason: ${reason}`).first().waitFor();
+		};
+		const version = await request();
+		await refused(`Racks Users has not decided on racks version ${version}`);
+		await decide("Reason to approve", "Good terms", "Approve this version");
+		await allowed();
+		await decide(
+			"Reason to withdraw",
+			"Contract ended",
+			"Withdraw the approval",
+		);
+		await refused(
+			`Racks Users withdrew its approval of racks version ${version}: Contract ended.`,
+		);
+		expect(await request()).toBe(version);
+		await decide("Reason to refuse", "Too expensive", "Refuse this version");
+		await refused(
+			`Racks Users does not allow racks version ${version}: Too expensive.`,
+		);
+		await request();
+		await decide("Reason to approve", "Cheaper now", "Approve this version");
+		await allowed();
+
+		await add("fulltext, vectors");
+		await refused("so this one needs a new review");
+		expect(await request()).not.toBe(version);
+		await decide("Reason to approve", "Same terms", "Approve this version");
+		await allowed();
+
+		await command("add", "aws");
+		const listing = await (await bo.visit(queue)).text();
+		expect(listing).toContain("@hobo/cloud-aws");
+		const awsVersion = /name="version" value="([^"]+)"/u.exec(listing)?.[1];
+		const opened = await bo.post(queue, {
+			provider: "@hobo/cloud-aws",
+			version: awsVersion ?? "",
+		});
+		await page.goto(`${origin}${opened.headers.get("location")}`);
+		await page.getByLabel("Reason to approve").fill("Known vendor");
+		await page.getByRole("button", { name: "Approve this version" }).click();
+		await page.getByText("Reason: Known vendor").first().waitFor();
+	}, 180_000);
 
 	it("refuses a person no directory entry places in a tenant", async () => {
 		const { answer, visit } = await signIn("mallory");
