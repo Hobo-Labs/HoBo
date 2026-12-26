@@ -2798,7 +2798,6 @@ function lambdaDesired(context: AwsResolverContext) {
 			"timeoutSeconds",
 			"reservedConcurrency",
 			"architecture",
-			"ownershipRef",
 			"artifactDigest",
 		]);
 		for (const key of Object.keys(context.desired))
@@ -3018,7 +3017,6 @@ const LAMBDA_SPEC: Omit<AwsResolverSpec, "productId"> = {
 		timeoutSeconds: "integer",
 		reservedConcurrency: "integer",
 		architecture: "string",
-		ownershipRef: "string",
 		artifactDigest: "string",
 	},
 	async read(context) {
