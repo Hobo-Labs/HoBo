@@ -78,6 +78,11 @@ import {
 	UnauthorizedCommandError,
 } from "@hobo/control-plane";
 import {
+	type CatalogAuthority,
+	type PlanningScope,
+	suppliedBy,
+} from "@hobo/control-plane/catalogs";
+import {
 	type EventEnvelope,
 	isEventStoreOptimisticConflict,
 	type PrincipalRef,
@@ -103,6 +108,7 @@ export interface YardRuntime {
 	readonly executor: OrchestratorDeps["executor"];
 	readonly broker: OrchestratorDeps["broker"];
 	readonly registry: PlannerRegistry;
+	readonly catalogs?: CatalogAuthority;
 	readonly deployment: YardDeployment;
 	readonly outcomeRecovery?: OutcomeRecovery;
 	readonly tenantQuota?: DeploymentQuotaAuthority;
@@ -129,6 +135,7 @@ export interface YardRuntime {
 
 export interface YardPreflightRuntime {
 	readonly registry: PlannerRegistry;
+	readonly catalogs?: Pick<CatalogAuthority, "planning">;
 	readonly hostingBudgetAuthority?: Pick<
 		SharedHostingBudgetAuthority,
 		"persistence" | "resolve"
@@ -306,6 +313,14 @@ export interface YardClient {
 		bindle: HoboManifest,
 		options: { deploymentId: string; config?: DeployConfig },
 	) => PlanRendered;
+	readonly preview: (
+		bindle: HoboManifest,
+		options: {
+			deploymentId: string;
+			session: YardSession;
+			config?: DeployConfig;
+		},
+	) => Promise<PlanRendered>;
 	readonly up: (
 		bindle: HoboManifest,
 		options: {
@@ -407,6 +422,21 @@ function planConfig(
 	};
 }
 
+async function planningRegistry(
+	{ registry, catalogs }: YardPreflightRuntime,
+	deploymentId: string,
+	session: YardSession,
+	running?: PlanningScope["running"],
+): Promise<PlannerRegistry> {
+	return (
+		(await catalogs?.planning(registry, {
+			...sessionScope(session),
+			deploymentId,
+			...(running && { running }),
+		})) ?? registry
+	);
+}
+
 // public-contract: plans with the same financial and binding authorities used for admission, without exposing the gateway, event store, broker, or provider effects.
 export async function planHostingAuthoritatively(
 	runtime: YardPreflightRuntime,
@@ -474,7 +504,7 @@ export async function planHostingAuthoritatively(
 			hostingBudget: evidence,
 			binding,
 		},
-		runtime.registry,
+		await planningRegistry(runtime, deploymentId, session),
 	);
 	return result.ok
 		? {
@@ -502,12 +532,31 @@ export async function planHostingAuthoritatively(
 			};
 }
 
+function rendered(result: PlanResult, deploymentId: string): PlanRendered {
+	return result.ok
+		? {
+				ok: true,
+				deploymentId,
+				planHash: result.planHash,
+				plan: result.plan,
+				resources: result.plan.resources,
+				dependencyOrder: result.plan.dependencyOrder,
+			}
+		: {
+				ok: false,
+				deploymentId,
+				reason: result.reason,
+				remediations: result.remediations,
+			};
+}
+
 export function createYardClient(runtime: YardRuntime): YardClient {
 	const gatewayDeps: GatewayDeps = {
 		store: runtime.store,
 		actorHost: runtime.actorHost,
 		registry: runtime.registry,
 	};
+	if (runtime.catalogs) gatewayDeps.catalogs = runtime.catalogs;
 	if (runtime.hostingBudgetAuthority)
 		gatewayDeps.hostingBudgetAuthority = runtime.hostingBudgetAuthority;
 	const orchestratorDeps: OrchestratorDeps = {
@@ -559,23 +608,32 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 			return planHostingAuthoritatively(runtime, bindle, request);
 		},
 		plan(bindle, { deploymentId, config }) {
-			const result = pureplan(bindle, deploymentId, config);
-			if (!result.ok) {
-				return {
-					ok: false,
-					deploymentId,
-					reason: result.reason,
-					remediations: result.remediations,
-				};
-			}
-			return {
-				ok: true,
+			return rendered(
+				planDeployment(
+					bindle,
+					planConfig(deploymentId, config),
+					runtime.registry,
+				),
 				deploymentId,
-				planHash: result.planHash,
-				plan: result.plan,
-				resources: result.plan.resources,
-				dependencyOrder: result.plan.dependencyOrder,
-			};
+			);
+		},
+		async preview(bindle, { deploymentId, session, config }) {
+			const history = await collectStream(
+				runtime.store,
+				`deployment:${deploymentId}`,
+			);
+			const registry = isHidden(history, sessionScope(session))
+				? runtime.registry
+				: await planningRegistry(
+						runtime,
+						deploymentId,
+						session,
+						await driver?.running(deploymentId),
+					);
+			return rendered(
+				planDeployment(bindle, planConfig(deploymentId, config), registry),
+				deploymentId,
+			);
 		},
 
 		async up(bindle, options) {
@@ -843,7 +901,16 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					driver.canVacate(deploymentId, torn.receipt.setId),
 				);
 			}
-			const planResult = pureplan(bindle, deploymentId);
+			const planResult = planDeployment(
+				bindle,
+				planConfig(deploymentId),
+				(await runtime.catalogs?.teardown(runtime.registry, {
+					tenant: session.tenant,
+					actor: session.principal,
+					deploymentId,
+					history,
+				})) ?? runtime.registry,
+			);
 			if (!planResult.ok) {
 				return {
 					result: {
@@ -928,6 +995,7 @@ interface DeliveryAdmission {
 }
 
 interface DesiredStateDriver {
+	running(deploymentId: string): Promise<PlanningScope["running"]>;
 	up(
 		bindle: HoboManifest,
 		options: DeliverOptions,
@@ -1504,6 +1572,13 @@ function createDesiredStateDriver(
 
 	return {
 		canVacate,
+
+		async running(deploymentId) {
+			const current = await cd.desired.current(campIdOf(campFor(deploymentId)));
+			return suppliedBy(
+				current ? (await cd.desired.resolved(current)).matches : [],
+			);
+		},
 
 		async up(bindle, options, { take, release }) {
 			const startedMs = now();

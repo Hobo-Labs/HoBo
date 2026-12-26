@@ -1,0 +1,223 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseManifest } from "@hobo/bindles";
+import {
+	createInProcessCredentialBroker,
+	createInProcessExecutor,
+	type PlannerRegistry,
+	parseRecoveryEvidence,
+} from "@hobo/control-plane";
+import {
+	openCatalogAuthority,
+	openCatalogs,
+} from "@hobo/control-plane/catalogs";
+import { openOrganizations } from "@hobo/control-plane/organizations";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
+import { expect, it, onTestFinished } from "vitest";
+import {
+	createYardClient,
+	planHostingAuthoritatively,
+	type YardSession,
+} from "../src/index.js";
+import {
+	createFakeDelivery,
+	fakeBuildManifestCodec,
+} from "./cd-delivery-fakes.js";
+import { hostingFixture, manifest } from "./support/hosting-fixture.js";
+
+const session: YardSession = {
+	tenant: "acme",
+	principal: { kind: "user", id: "idp.example/ada" },
+	token: "session",
+	issuedAt: "2026-12-01T00:00:00.000Z",
+};
+const bindle = parseManifest({
+	schema: "hobo.manifest/v1",
+	componentHost: { kind: "wasmtime", version: "1.0.0" },
+	resources: { sessions: { type: "data.v1", port: "kv" } },
+});
+const registry: PlannerRegistry = {
+	catalogHash: "sha256:test",
+	providers: () => ["first", "second"],
+	definitions: () =>
+		["first", "second"].map((providerId, index) => ({
+			port: "kv",
+			id: `${providerId}:kv`,
+			providerId,
+			features: [],
+			regions: ["eu"],
+			specificity: 1,
+			priority: 2 - index,
+			cost: {
+				sku: "local",
+				marginalPrice: "0",
+				unit: "hour",
+				pricingStatus: "verified-zero",
+			},
+			satisfies: () => ({ kind: "full" }),
+		})),
+};
+
+function eventStore() {
+	const dataDir = mkdtempSync(join(tmpdir(), "hobo-yard-catalog-"));
+	const store = createRuntimeLocalEventStore({ dataDir });
+	onTestFinished(() => {
+		store.close();
+		rmSync(dataDir, { recursive: true, force: true });
+	});
+	return store;
+}
+
+async function catalog(
+	store: Parameters<typeof openCatalogs>[0]["store"],
+	shared: PlannerRegistry,
+	{ tenant, principal }: YardSession,
+) {
+	const member = { tenant, principal: principal.id };
+	const { id } = await openOrganizations({
+		store,
+		member,
+		newId: () => "acme-1",
+		mayAssignProject: async () => true,
+	}).create("Acme");
+	const catalogs = openCatalogs({ store, member, registry: shared });
+	return (provider: string, state: string, reason = "") =>
+		catalogs.decideShared(id, provider, state, reason);
+}
+
+function yard(kind: "cloud" | "cd") {
+	const store = eventStore();
+	const destroyed: string[] = [];
+	const base = {
+		store,
+		actorHost: createInMemoryActorHost(),
+		registry,
+		catalogs: openCatalogAuthority({ store }),
+		broker: createInProcessCredentialBroker(),
+		executor: createInProcessExecutor({
+			iac: {
+				id: "local",
+				preview: async () => ({ summary: "one change", changes: 1 }),
+				apply: async () => ({}),
+				destroy: async ({ resourceId }) => {
+					destroyed.push(resourceId);
+				},
+				refresh: async () => ({ drift: false, observed: {} }),
+			},
+		}),
+	};
+	const client = createYardClient({
+		...base,
+		deployment:
+			kind === "cloud"
+				? { kind }
+				: {
+						kind,
+						cd: createFakeDelivery({
+							store,
+							registry,
+							orchestrator: base,
+							tenant: "acme",
+						}).cd,
+						buildManifest: fakeBuildManifestCodec,
+					},
+	});
+	return { store, client, destroyed };
+}
+
+it.each(["cloud", "cd"] as const)(
+	"previews a %s deployment on the provider it already uses",
+	async (kind) => {
+		const { store, client } = yard(kind);
+		const decide = await catalog(store, registry, session);
+		const options = { deploymentId: "shop", session };
+		await client.up(bindle, options);
+		await decide("first", "deprecated", "Moving away");
+		expect(await client.preview(bindle, options)).toMatchObject({
+			resources: [{ provider: "first" }],
+		});
+		await decide("first", "blocked", "No contract");
+		expect(await client.preview(bindle, options)).toMatchObject({ ok: false });
+		expect(
+			await client.preview(bindle, {
+				...options,
+				session: {
+					...session,
+					principal: { kind: "user", id: "idp.example/zed" },
+				},
+			}),
+		).toEqual(client.plan(bindle, options));
+	},
+);
+
+it("deploys within the catalog and removes from the provider in use", async () => {
+	const { store, client, destroyed } = yard("cloud");
+	const decide = await catalog(store, registry, session);
+	const options = { deploymentId: "shop", session };
+	await decide("first", "blocked", "No contract");
+	await decide("second", "blocked", "Too slow");
+	const refusal = {
+		remediations: [
+			{
+				code: "catalog.entry-not-allowed",
+				remediation: expect.stringContaining(
+					"Acme does not allow first: No contract. Acme does not allow second: Too slow.",
+				),
+			},
+		],
+	};
+	expect(await client.preview(bindle, options)).toMatchObject(refusal);
+	expect(await client.up(bindle, options)).toMatchObject(refusal);
+	await decide("second", "approved");
+	expect(await client.preview(bindle, options)).toMatchObject({
+		resources: [{ provider: "second" }],
+	});
+	expect(await client.up(bindle, options)).toMatchObject({
+		status: "deployed",
+		plan: { resources: [{ provider: "second" }] },
+	});
+	await decide("first", "approved");
+	await decide("second", "blocked");
+	expect(
+		await client.down(bindle, {
+			...options,
+			recoveryEvidence: [
+				parseRecoveryEvidence({
+					resourceId: "sessions",
+					statement: "waiver:test data",
+				}),
+			],
+		}),
+	).toMatchObject({ status: "destroyed" });
+	expect(destroyed).toEqual(["sessions"]);
+});
+
+const hosted: YardSession = { ...session, tenant: "tenant" };
+
+it("checks the catalog when it plans with a hosting budget", async () => {
+	const fixture = hostingFixture();
+	onTestFinished(() => fixture.close());
+	const { store, registry: shared } = fixture.runtime;
+	const decide = await catalog(store, shared, hosted);
+	const runtime = {
+		...fixture.runtime,
+		catalogs: openCatalogAuthority({ store }),
+	};
+	const options = {
+		deploymentId: "shop",
+		session: hosted,
+		config: { budgetId: "hosting" },
+	};
+	expect(
+		await planHostingAuthoritatively(runtime, manifest, options),
+	).toMatchObject({ ok: true });
+	await decide("host", "blocked", "No contract");
+	expect(
+		await planHostingAuthoritatively(runtime, manifest, options),
+	).toMatchObject({
+		ok: false,
+		remediations: [{ code: "catalog.entry-not-allowed" }],
+	});
+});
