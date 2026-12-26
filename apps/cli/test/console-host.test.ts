@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLOUD_EVENTS } from "@hobo/control-plane";
+import type { EventInput } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { chromium } from "playwright";
 import {
@@ -21,6 +22,9 @@ import { CLIENT_ID, openOidcIssuer } from "./support/oidc-issuer.js";
 
 const HOBO = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
 const LIST = "/console/organizations";
+const AUDIT = "/console/audit";
+const PLAIN = "correct-horse-battery";
+const TOKEN = `ghp_${"a1B2".repeat(9)}`;
 
 let directory: string;
 let origin: string;
@@ -123,6 +127,7 @@ async function recordDeployment(
 	project: string,
 	id: string,
 	identity?: Readonly<{ issuer: string; tenant: string }>,
+	later: readonly EventInput[] = [],
 ) {
 	const store = createRuntimeLocalEventStore({
 		dataDir: join(directory, "home", "runtime"),
@@ -134,7 +139,7 @@ async function recordDeployment(
 			: CLOUD_EVENTS.DeploymentRequested;
 	await store.append(
 		`deployment:${project}`,
-		[{ type, data: { deploymentId: project, tenant, identity } }],
+		[{ type, data: { deploymentId: project, tenant, identity } }, ...later],
 		{ expectedSeq: 0, tenant, actor: { kind: "user", id } },
 	);
 	store.close();
@@ -173,6 +178,26 @@ beforeAll(async () => {
 		issuer: "https://other.example",
 	});
 	await recordDeployment("imported", "user:ada");
+	await recordDeployment("handed", "user:ada", identity, [
+		{
+			type: CLOUD_EVENTS.ResourceProvisioned,
+			data: {
+				deploymentId: "handed",
+				tenant: "acme",
+				resourceId: "before-handover",
+			},
+		},
+	]);
+	const audited = { deploymentId: "audited", tenant: "acme" };
+	await recordDeployment(
+		"audited",
+		"user:ada",
+		identity,
+		["orders", TOKEN].map((resourceId) => ({
+			type: CLOUD_EVENTS.ResourceProvisioned,
+			data: { ...audited, resourceId, outputs: { password: PLAIN } },
+		})),
+	);
 	host = await start();
 }, 90_000);
 
@@ -271,6 +296,149 @@ describe("the hosted console in the built hobo command", () => {
 			"cy 320",
 		]);
 	}, 60_000);
+
+	it("shows an owner who did what, by keyboard, wide and narrow", async () => {
+		const ada = await signIn("ada");
+		const created = await ada.post(LIST, { name: "Audited" });
+		const path = created.headers.get("location") ?? "";
+		await ada.post(`${path}/workspaces`, { name: "Production" });
+		const workspace =
+			/href="([^"]+\/workspaces\/[^"]+)"/u.exec(
+				await (await ada.visit(path)).text(),
+			)?.[1] ?? "";
+		const added = await ada.post(`${workspace}/projects`, {
+			project: "audited",
+		});
+		expect(added.status).toBe(303);
+		const audit = `${AUDIT}?organization=${path.split("/").at(-1)}`;
+
+		const cy = await signIn("cy");
+		const foreign = await cy.visit(audit);
+		expect(foreign.status).toBe(404);
+		expect(await foreign.text()).not.toContain("orders");
+		const signedOut = await fetch(new URL(audit, origin), {
+			redirect: "manual",
+		});
+		expect(signedOut.headers.get("location")).toBe("/console/sign-in");
+		const whole = await (await ada.visit(audit)).text();
+		expect(whole).toContain("orders");
+		for (const secret of [PLAIN, TOKEN]) {
+			expect(whole).not.toContain(secret);
+			const search = await ada.visit(`${audit}&resource=${secret}`);
+			expect(await search.text()).toContain("No events match this search.");
+		}
+
+		const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+		const browser = await chromium.launch(
+			executablePath ? { executablePath } : {},
+		);
+		onTestFinished(() => browser.close());
+		for (const width of [1280, 320]) {
+			const context = await browser.newContext({
+				ignoreHTTPSErrors: true,
+				viewport: { width, height: 800 },
+			});
+			const page = await context.newPage();
+			const reach = async (name: string) => {
+				const named = { name, exact: true };
+				const target = page
+					.getByRole("link", named)
+					.or(page.getByRole("button", named))
+					.or(page.getByRole("combobox", named))
+					.or(page.getByRole("textbox", named));
+				await target.waitFor();
+				for (let step = 0; step < 30; step++) {
+					await page.keyboard.press("Tab");
+					if (await target.evaluate((node) => node === document.activeElement))
+						return;
+				}
+				throw new Error(`Keyboard focus never reached ${name}`);
+			};
+			await page.goto(`${origin}/console`);
+			await reach("Continue with work");
+			await page.keyboard.press("Enter");
+			await page.waitForURL(/\/authorize\?/u);
+			await reach("ada");
+			await page.keyboard.press("Enter");
+			await page.getByRole("heading", { name: "Organizations" }).waitFor();
+			await reach("Audit");
+			await page.keyboard.press("Enter");
+			await page.getByRole("heading", { name: "Audit", level: 1 }).waitFor();
+			await reach("Organization");
+			await page.keyboard.type("Audited");
+			await reach("Resource or project");
+			await page.keyboard.type("orders");
+			await page.keyboard.press("Enter");
+			await page.getByText("orders", { exact: true }).waitFor();
+			const found = page
+				.getByRole("listitem")
+				.filter({ has: page.locator("h3") });
+			expect(await found.count()).toBe(1);
+			expect(await found.textContent()).toContain("ada");
+			expect(
+				await page.evaluate(() => document.documentElement.scrollWidth),
+			).toBeLessThanOrEqual(width);
+			await context.close();
+		}
+	}, 60_000);
+
+	it("hides from an owner what happens after a deployment is handed over", async () => {
+		const ada = await signIn("ada");
+		const created = await ada.post(LIST, { name: "Handing over" });
+		const path = created.headers.get("location") ?? "";
+		await ada.post(`${path}/workspaces`, { name: "Production" });
+		const workspace =
+			/href="([^"]+\/workspaces\/[^"]+)"/u.exec(
+				await (await ada.visit(path)).text(),
+			)?.[1] ?? "";
+		const added = await ada.post(`${workspace}/projects`, {
+			project: "handed",
+		});
+		expect(added.status).toBe(303);
+		const audit = `${AUDIT}?organization=${path.split("/").at(-1)}`;
+		const shown = async () => (await ada.visit(audit)).text();
+		expect(await shown()).toContain("before-handover");
+
+		const store = createRuntimeLocalEventStore({
+			dataDir: join(directory, "home", "runtime"),
+		});
+		const scope = { deploymentId: "handed", tenant: "acme" };
+		const bo = { kind: "user", id: "user:bo" } as const;
+		await store.append(
+			"deployment:handed",
+			[
+				{
+					type: CLOUD_EVENTS.DeploymentClaimed,
+					data: {
+						...scope,
+						newOwner: bo,
+						accepted: true,
+						identity: { issuer: issuer.origin, tenant: "acme" },
+					},
+				},
+				{
+					type: CLOUD_EVENTS.ResourceProvisioned,
+					data: { ...scope, resourceId: "after-handover" },
+				},
+			],
+			{ expectedSeq: 2, tenant: "acme", actor: bo },
+		);
+		await store.append(
+			"recovery-evidence:handed",
+			[
+				{
+					type: "recovery.EvidenceRecorded",
+					data: { evidence: { resourceId: "evidence-after" } },
+				},
+			],
+			{ expectedSeq: 0, tenant: "acme", actor: bo },
+		);
+		store.close();
+		const after = await shown();
+		expect(after).toContain("before-handover");
+		for (const hidden of ["after-handover", "evidence-after", "user:bo"])
+			expect(after).not.toContain(hidden);
+	});
 
 	it("refuses a person no directory entry places in a tenant", async () => {
 		const { answer, visit } = await signIn("mallory");
