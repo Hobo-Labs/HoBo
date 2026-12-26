@@ -614,6 +614,7 @@ jobs:
       - *publish-tree
       - *publish-checkpoint
       - name: Check the validation results
+        id: result
         env:
           GATE: >-
             ${{ needs.validate-retry.result == 'success' ||
@@ -626,3 +627,8 @@ jobs:
               (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||
               needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}
         run: test "$GATE" = true
+      - name: Say that this re-run needs every job
+        if: ${{ !cancelled() && steps.result.outcome == 'failure' && github.run_attempt != '1' && needs.validate-retry.result == 'skipped' }}
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: echo "::error title=Re-run all jobs::This re-run validated nothing, and the gate does not accept an earlier attempt. Choose Re-run all jobs. The NEEDS value above shows what the gate received."

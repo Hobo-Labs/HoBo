@@ -182,7 +182,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   another provider's runner are not capped. The
   [runner share model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.md)
   states what is proven, and `scripts/test/ci-fabric-concurrency.test.ts` ties
-  it to the workflow.
+  it to the workflow. Nothing caps merge groups, releases and monitors
+  against each other: while the queue keeps rebuilding many groups, a monitor
+  can still wait.
 - **Jobs** in `hobo-ci.yml`:
   - `validate` ("Validate planned checks", or "Main integration" on `main`)
     plans with `scripts/ci/workflow.mts distribute`. It runs a focused plan
@@ -491,7 +493,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pnpm scripts, shell files and local actions in step order, and tracks what
   those steps have installed and built. A script then fails the check when an
   import it evaluates at load names a package no earlier step installed, a
-  `dist/` file no earlier step built, or a package no manifest declares. Lazy
+  `dist/` file no earlier step built, also through a root `#hobo/...` import, or
+  a package no manifest declares. Each lane script is held to the same rule,
+  starting from nothing built and from the install its `needs` declares. Lazy
   imports, step conditions and commands other than `node` scripts are not judged.
   The `pr-gate-validation` lane runs it on every pull request and merge group,
   whatever changed; `scripts/test/sparse-checkout-closure.test.ts` holds its
@@ -594,6 +598,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   leaves the Docker lanes out, since the provider it picks may be a box
   without Docker; when they did not pass in `validate-docker`, GitHub runs the
   whole plan on Ubuntu after the direct attempt. Full workflow reruns use GitHub directly.
+  Use "Re-run all jobs", not "Re-run failed jobs", when only the gate was
+  cancelled or failed. A partial re-run does not start `validate-retry`, and
+  the gate fails even though validation had passed. The likely cause is that
+  `relay-validate` runs on the first attempt only: the re-run marks it
+  skipped, and `validate`, which needs it, then counts as skipped too. The
+  failure happened to all five such runs read on
+  2026-12-26. The gate then names the fix and prints the results it received.
+  It does not accept an earlier attempt, because a skipped `validate-docker`
+  can mean that the plan had no Docker lanes or that the attempt was cancelled.
   The queue reaper and CI health monitor run independently on GitHub.
   The gate job also runs on GitHub. On a pull request its `!cancelled()` guard
   releases the concurrency group when a newer push cancels the run. A merge
@@ -773,8 +786,8 @@ A change to `release-staging` itself stages every image, about four minutes
 on four cores. `release-oci-live` splits the images over two shards,
 and a shard keeps its number when only one is planned. Neither lane runs in an
 ordinary merge group. `runner-controller-release` builds the controller that
-`release-runner-controller-build` hands to the signing job, without signing or
-publishing it, when a change reaches the build script, the package, a workspace
+`release-runner-controller-build` hands to the signing job and starts it with
+`--self-check`, without signing or publishing it, when a change reaches the build script, the package, a workspace
 dependency or the daemon's bundled `scripts/lib/deps-key.mts` helper. The manual `ci-guard` suite
 inspects the workflow definitions. The 12 GiB disk guard applies
 on self-hosted workers.
