@@ -569,6 +569,28 @@ it("allows a rollback again once an abandoned contract released the source", asy
 	expect((await rollback()).effect).toBe("deny");
 });
 
+it("allows a rollback while policy holds a contract before its fence", async () => {
+	const { control, contractState, gate, move, rollback, run } = await setup();
+	await gate(sourceCampId);
+	await gate(campId);
+	expect((await run("expand")).ok).toBe(true);
+	control.active = true;
+	const steps: string[] = [];
+	const held = await run("contract", {
+		...move,
+		async policy(step) {
+			steps.push(step);
+			const verdict = await move.policy(step);
+			return { ...verdict, ok: verdict.ok && step !== "fence-and-flip" };
+		},
+	});
+
+	expect(held.ok).toBe(false);
+	expect(steps).toEqual(["shift-reads", "fence-and-flip"]);
+	expect(await contractState()).toBe("not-contracted");
+	expect((await rollback()).effect).toBe("allow");
+});
+
 it("holds authority at source while the Station route is unverified", async () => {
 	const { control, authority, gate, run, source } = await setup(true);
 	expect((await gate(sourceCampId)).effect).toBe("allow");
