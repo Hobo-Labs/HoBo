@@ -1,4 +1,3 @@
-
 import (
 	"list"
 	"strings"
@@ -140,7 +139,7 @@ import (
 #SelectionStrategy:        #SourceSelection
 #AssemblyRule:             #SourceAssembly
 #SubscriptionRecord:       #SourceSubscription
-#BuildSourceRecord:      #SourceBuildSource
+#BuildSourceRecord:        #SourceBuildSource
 #DiscoveredArtifactRecord: #SourceDiscoveredArtifact
 
 #SourceReasonCode: "source-invalid" | "source-unknown" | "source-unauthorized" | "source-driver-unavailable" | "source-provenance-unsupported" | "source-provenance-missing" | "source-provenance-rejected" | "source-rate-limited" | "source-unreachable" | "source-upstream-invalid" | "source-auth-failed" | "source-not-found" | "source-older-than-high-water" | "source-filtered" | "source-rail-retired" | "source-build-refused" | "source-transport-not-binary-safe" | "source-git-capability-missing" | "unverified-trigger"
@@ -160,7 +159,7 @@ import (
 	cursor:         string & strings.MaxRunes(4096)
 	outcome:        "recorded" | "skipped" | "deferred" | "refused"
 	reasons:        [...#SourceReason]
-	buildIds:     [...#SourceDigest]
+	buildIds:       [...#SourceDigest]
 	decisionId:     string & !=""
 
 	if outcome == "recorded" {
