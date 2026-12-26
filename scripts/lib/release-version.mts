@@ -21,7 +21,7 @@ const TRAIN_PREFIXES: { prefix: string; train: ReleaseTrain }[] = [
 ];
 
 export const SEMVER_CORE =
-	/^(0|[1-9]\d*)\.(0|[1-9]\d*|\d+)\.(0|[1-9]\d*|\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+	/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 
 export function assertSemver(version: string): void {
 	if (!SEMVER_CORE.test(version)) {

@@ -90,7 +90,7 @@ import {
 	declaresLocalVolumes,
 	loadContainerPlan,
 } from "./local-container-plan.js";
-import { refuseUnfinishedRestore } from "./local-container-restore.js";
+import { refuseIncompleteData } from "./local-container-restore.js";
 import {
 	approvedLocalContainers,
 	inspectLocalDestination,
@@ -1498,7 +1498,7 @@ async function runLocalUp(input: {
 		throw new Error("Invalid local container placement");
 	if (digest !== undefined) {
 		const { id } = containerProjectIdentity(await realpath(projectDir));
-		refuseUnfinishedRestore(hoboHome, id);
+		refuseIncompleteData(hoboHome, id);
 		const destination = await inspectLocalDestination(projectDir, hoboHome, {
 			workerRunning: () => hasRunningWorker(projectDir),
 		});
