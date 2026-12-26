@@ -172,6 +172,15 @@ test("promotion runs the root tests and typecheck for harness edits", () => {
 	}
 });
 
+test("a CUE generator change runs its conformance suite", () => {
+	const conformance = (files: string[]) =>
+		plan(files, { promotion: true }).checks.filter(
+			({ command }) => command === "go",
+		).length;
+	assert.equal(conformance(["tools/cue-ts/generate.go"]), 1);
+	assert.equal(conformance(["tools/fuzz/src/index.ts"]), 0);
+});
+
 test("lint rules and CUE tools are type-checked without the root tests", () => {
 	const named = (name: string) => (check: Check) => check.args.includes(name);
 	for (const input of [
