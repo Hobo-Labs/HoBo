@@ -247,7 +247,7 @@ export function createNeonClaimableDatabaseDriver(
 ): NeonClaimableDatabaseDriver {
 	const producerEvidenceRef =
 		options.producerEvidenceRef ??
-		"hobo.evidence/provider-neon/claimable-postgres@2026-12-25";
+		"hobo.evidence/provider-neon/claimable-postgres@2026-08-08";
 
 	/**
 	 * The only place a plaintext connection string exists. It is deposited

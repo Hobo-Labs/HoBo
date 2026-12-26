@@ -2216,7 +2216,7 @@ Message:
 
 ```text
 {summary}
-{…}
+Wrote the coordinates to your secret store as {written}; they are not shown here.
 Owner, next:
 {…}
 ```

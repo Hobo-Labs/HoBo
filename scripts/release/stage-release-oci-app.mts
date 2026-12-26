@@ -169,6 +169,39 @@ export const RELEASE_OCI_STAGE_SPECS = {
 	"hobo-mcp": { kind: "mcp", markerPath: ".hobo-cli-candidate" },
 } satisfies Record<string, ReleaseOciStageSpec>;
 
+const FLEET_AUTHORITY_PACKAGE = {
+	kind: "deploy",
+	packageName: "@hobo/fleet-authority",
+	buildFilter: "@hobo/fleet-authority...",
+	appPath: "app",
+} as const;
+
+export const RELEASE_SERVICE_STAGE_SPECS = {
+	"hobo-fleet-authority": {
+		...FLEET_AUTHORITY_PACKAGE,
+		wrappers: [
+			{
+				name: "hobo-fleet-authority",
+				entrypoint: "dist/bin/hobo-fleet-authority.js",
+			},
+		],
+		bundle: { entries: ["dist/bin/hobo-fleet-authority.js"] },
+	},
+	"hobo-fleet-witness": {
+		...FLEET_AUTHORITY_PACKAGE,
+		wrappers: [
+			{
+				name: "hobo-fleet-witness",
+				entrypoint: "dist/bin/hobo-fleet-witness.js",
+			},
+		],
+		bundle: { entries: ["dist/bin/hobo-fleet-witness.js"] },
+	},
+	"hobo-fleet-relay": undefined,
+} as const satisfies Record<string, DeployStage | undefined>;
+
+export type ReleaseServiceImageId = keyof typeof RELEASE_SERVICE_STAGE_SPECS;
+
 export function releaseImageBase(imageId: string): ReleaseBase {
 	if (imageId === "hobo-fleet-relay") return "carrier";
 	const kind = Object.entries(RELEASE_OCI_STAGE_SPECS).find(

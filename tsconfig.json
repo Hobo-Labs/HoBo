@@ -7,6 +7,6 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["scripts/**/*", "test/**/*", "tools/cue-ts/**/*", "tools/oxlint/**/*", "oxlint.config.ts"],
-	"exclude": ["scripts/checks/model-mapper/contracts.mts", "scripts/ci/**", "scripts/release/**", "test/output/**", "test/features/**", "scripts/test/fixtures/fail-open-decision/**", "scripts/test/fixtures/partial-order/**"]
+  "include": ["scripts/**/*", "test/**/*", "tools/cue-ts/**/*", "tools/oxlint/**/*", "oxlint.config.ts", "vitest*.config.ts"],
+	"exclude": ["scripts/checks/model-mapper/contracts.mts", "scripts/release/financial-sdk-acceptance-child.mts", "scripts/release/iac-sdk-acceptance-child.mts", "test/output/**", "test/features/**", "scripts/test/fixtures/fail-open-decision/**", "scripts/test/fixtures/partial-order/**"]
 }

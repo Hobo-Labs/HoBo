@@ -1,3 +1,4 @@
+import type { SecondaryStorage } from "@alchemy.run/better-auth";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
@@ -11,7 +12,6 @@ import {
 	type Database,
 	HoboBetterAuthCurrentUser,
 	RuntimeContext,
-	type SecondaryStorage,
 } from "../src/alchemy/index.js";
 
 const MeResponseSchema = Schema.Struct({
