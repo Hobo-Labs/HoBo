@@ -178,6 +178,42 @@ async function requestSetting(
 	return name === token ? value : acceptRelaySetupValue(name, value);
 }
 
+async function recheckSavedAccess(
+	setup: RelaySetupStore,
+	request: ClientRequest,
+	signal: AbortSignal,
+	saved: ReadonlyMap<string, string>,
+	installationId: number,
+) {
+	checkOwnerSignal(signal);
+	const reply = await request("elicitation/create", {
+		mode: "form",
+		ownerRelay: true,
+		message: `The saved relay token and access policy could not confirm policy reads for GitHub installation ${installationId} and the configured account. Check HOBO_CI_ACCOUNT_TOKEN and HOBO_CI_CONTROL_TOKENS_JSON in the connected Bitwarden project. After correcting them, recheck here. Your pending inputs are still available. HoBo will not overwrite either entry.`,
+		recovery: {
+			heading: "Check relay account access",
+			submit: "Recheck access",
+			links: [],
+		},
+		requestedSchema: {
+			type: "object",
+			properties: {},
+			additionalProperties: false,
+		},
+	});
+	checkOwnerSignal(signal);
+	if (!isJsonObject(reply) || reply.action !== "accept")
+		throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
+	const current = await retrySettingsRead(setup, request, signal);
+	if (current.size !== saved.size) refuse();
+	for (const [name, value] of saved) {
+		if (!current.has(name)) refuse();
+		if (name !== controls && name !== token && current.get(name) !== value)
+			refuse();
+	}
+	return current;
+}
+
 async function selectCorrection(
 	request: ClientRequest,
 	saved: ReadonlyMap<string, string>,
@@ -256,7 +292,7 @@ export async function recoverRelaySettings(
 	origin: string,
 	installationId: number,
 ) {
-	const saved = await retrySettingsRead(setup, request, signal);
+	let saved = await retrySettingsRead(setup, request, signal);
 	if (saved.has(originKey) && saved.get(originKey) !== origin) refuse();
 	const values = new Map(saved);
 	values.set(originKey, origin);
@@ -274,6 +310,17 @@ export async function recoverRelaySettings(
 		checkOwnerSignal(signal);
 		const owner = await principal(values, installationId);
 		if (!owner || (saved.has(account) && saved.get(account) !== owner)) {
+			if (saved.has(controls) && saved.has(token)) {
+				saved = await recheckSavedAccess(
+					setup,
+					request,
+					signal,
+					saved,
+					installationId,
+				);
+				for (const [name, value] of saved) values.set(name, value);
+				continue;
+			}
 			const field = await selectCorrection(request, saved);
 			if (!field) refuse();
 			values.delete(field);
