@@ -319,6 +319,28 @@ it. It serves none of the routes of `hobo serve control`.
   member of the organization that lists its project. After a hand-over to someone
   outside the organization, the pages say "Missing".
 
+Add `marketplace` to let people browse a registry's entries:
+
+```json
+"marketplace": {
+  "registry": "https://registry.example.com",
+  "trust": "marketplace-trust.json"
+}
+```
+
+- `registry` is an address without a path. Plain HTTP works only for `localhost`
+  and `127.0.0.1`, with a port other than 80.
+- `trust` is a JSON file, found from the folder of the configuration. It names the
+  publishers, builders and reviewers you accept, and holds only their public
+  keys. `#MarketplaceTrust` in
+  [`marketplace.cue`](../../packages/internal/core/registry/data-models/marketplace.cue)
+  gives its fields. Nothing the registry sends can change it.
+- A private publisher names one tenant and one organization ID, the last part of
+  that organization's address in the console. Only its members see the entries.
+- The pages only show entries. They install nothing.
+
+Without `marketplace` the console has no marketplace pages.
+
 Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
 signs everyone out. Run one instance for each home.
@@ -2958,6 +2980,8 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 `local`. It lists `cd` (status and logs only) and the first three sources
 below. `--signals <absolute registration file>` adds the others for one
 service. A source the registration does not configure is not listed.
+The monitoring server can list incidents without loading deployment commands.
+MCP loads the CI argument parser and the access command on demand.
 
 | Source | Rows |
 |---|---|

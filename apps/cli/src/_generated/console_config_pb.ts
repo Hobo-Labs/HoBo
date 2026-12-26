@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file console_config.proto.
  */
 export const file_console_config: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb25zb2xlX2NvbmZpZy5wcm90bxIPaG9iby5jb25zb2xlLnYxIo4BCg9Db25zb2xlUHJvdmlkZXISDAoEbmFtZRgBIAEoCRIMCgRraW5kGAIgASgJEg4KBmlzc3VlchgDIAEoCRIRCgljbGllbnRfaWQYBCABKAkSGgoNY2xpZW50X3NlY3JldBgFIAEoCUgAiAEBEg4KBnNjb3BlcxgGIAMoCUIQCg5fY2xpZW50X3NlY3JldCIyCg1Db25zb2xlUGVyc29uEhEKCXByaW5jaXBhbBgBIAEoCRIOCgZ0ZW5hbnQYAiABKAkiTQoMQ29uc29sZUNsYWltEg4KBnRlbmFudBgBIAEoCRINCgVjbGFpbRgCIAEoCRIOCgZlcXVhbHMYAyABKAkSDgoGaXNzdWVyGAQgASgJIrwBCg1Db25zb2xlQ29uZmlnEgkKAXYYASABKA0SDgoGb3JpZ2luGAIgASgJEjEKB3NpZ25faW4YAyADKAsyIC5ob2JvLmNvbnNvbGUudjEuQ29uc29sZVByb3ZpZGVyEi4KBnBlb3BsZRgEIAMoCzIeLmhvYm8uY29uc29sZS52MS5Db25zb2xlUGVyc29uEi0KBmNsYWltcxgFIAMoCzIdLmhvYm8uY29uc29sZS52MS5Db25zb2xlQ2xhaW1iBnByb3RvMw");
+  fileDesc("ChRjb25zb2xlX2NvbmZpZy5wcm90bxIPaG9iby5jb25zb2xlLnYxIo4BCg9Db25zb2xlUHJvdmlkZXISDAoEbmFtZRgBIAEoCRIMCgRraW5kGAIgASgJEg4KBmlzc3VlchgDIAEoCRIRCgljbGllbnRfaWQYBCABKAkSGgoNY2xpZW50X3NlY3JldBgFIAEoCUgAiAEBEg4KBnNjb3BlcxgGIAMoCUIQCg5fY2xpZW50X3NlY3JldCIyCg1Db25zb2xlUGVyc29uEhEKCXByaW5jaXBhbBgBIAEoCRIOCgZ0ZW5hbnQYAiABKAkiTQoMQ29uc29sZUNsYWltEg4KBnRlbmFudBgBIAEoCRINCgVjbGFpbRgCIAEoCRIOCgZlcXVhbHMYAyABKAkSDgoGaXNzdWVyGAQgASgJIjUKEkNvbnNvbGVNYXJrZXRwbGFjZRIQCghyZWdpc3RyeRgBIAEoCRINCgV0cnVzdBgCIAEoCSKLAgoNQ29uc29sZUNvbmZpZxIJCgF2GAEgASgNEg4KBm9yaWdpbhgCIAEoCRIxCgdzaWduX2luGAMgAygLMiAuaG9iby5jb25zb2xlLnYxLkNvbnNvbGVQcm92aWRlchIuCgZwZW9wbGUYBCADKAsyHi5ob2JvLmNvbnNvbGUudjEuQ29uc29sZVBlcnNvbhItCgZjbGFpbXMYBSADKAsyHS5ob2JvLmNvbnNvbGUudjEuQ29uc29sZUNsYWltEj0KC21hcmtldHBsYWNlGAYgASgLMiMuaG9iby5jb25zb2xlLnYxLkNvbnNvbGVNYXJrZXRwbGFjZUgAiAEBQg4KDF9tYXJrZXRwbGFjZWIGcHJvdG8z");
 
 /**
  * @generated from message hobo.console.v1.ConsoleProvider
@@ -109,6 +109,28 @@ export const ConsoleClaimSchema: GenMessage<ConsoleClaim> = /*@__PURE__*/
   messageDesc(file_console_config, 2);
 
 /**
+ * @generated from message hobo.console.v1.ConsoleMarketplace
+ */
+export type ConsoleMarketplace = Message<"hobo.console.v1.ConsoleMarketplace"> & {
+  /**
+   * @generated from field: string registry = 1;
+   */
+  registry: string;
+
+  /**
+   * @generated from field: string trust = 2;
+   */
+  trust: string;
+};
+
+/**
+ * Describes the message hobo.console.v1.ConsoleMarketplace.
+ * Use `create(ConsoleMarketplaceSchema)` to create a new message.
+ */
+export const ConsoleMarketplaceSchema: GenMessage<ConsoleMarketplace> = /*@__PURE__*/
+  messageDesc(file_console_config, 3);
+
+/**
  * @generated from message hobo.console.v1.ConsoleConfig
  */
 export type ConsoleConfig = Message<"hobo.console.v1.ConsoleConfig"> & {
@@ -136,6 +158,11 @@ export type ConsoleConfig = Message<"hobo.console.v1.ConsoleConfig"> & {
    * @generated from field: repeated hobo.console.v1.ConsoleClaim claims = 5;
    */
   claims: ConsoleClaim[];
+
+  /**
+   * @generated from field: optional hobo.console.v1.ConsoleMarketplace marketplace = 6;
+   */
+  marketplace?: ConsoleMarketplace | undefined;
 };
 
 /**
@@ -143,5 +170,5 @@ export type ConsoleConfig = Message<"hobo.console.v1.ConsoleConfig"> & {
  * Use `create(ConsoleConfigSchema)` to create a new message.
  */
 export const ConsoleConfigSchema: GenMessage<ConsoleConfig> = /*@__PURE__*/
-  messageDesc(file_console_config, 3);
+  messageDesc(file_console_config, 4);
 

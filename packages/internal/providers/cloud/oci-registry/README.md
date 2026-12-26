@@ -50,6 +50,15 @@ Anything else is refused by name rather than ignored.
    - otherwise **upload** the bytes from the host `artifactStore` or the source
      registry, monolithically or in `Content-Range` chunks.
 
+   Up to four distinct blobs can be read and verified together. Each session
+   serializes writes so the host can check ownership between mutations.
+   A group of concurrent transfers
+   must fit within `maxBlobBytes` by declared size. Larger blobs get a separate
+   presence or mount check. Each upload keeps its own ordered chunks and
+   recovery state. The resolver waits for the whole group and reports the
+   first error in descriptor order. A failed group can leave verified blobs
+   for the next reconcile, but it never publishes the manifest.
+
    Upload `Location` is opaque per the distribution spec and may be relative or
    absolute. A same-host session inside this repository's upload surface is
    accepted, including GHCR's singular `/blobs/upload/<id>`; a Location naming

@@ -15,6 +15,7 @@ ProviderName?: ProviderName
 ConsoleProvider?: ConsoleProvider
 ConsolePerson?: ConsolePerson
 ConsoleClaim?: ConsoleClaim
+ConsoleMarketplace?: ConsoleMarketplace
 ConsoleConfig?: ConsoleConfig
 }
 export interface ConsoleProvider {
@@ -35,8 +36,13 @@ equals: Text
 issuer: HttpsUrl
 tenant: Text
 }
+export interface ConsoleMarketplace {
+registry: HttpsOrigin
+trust: Text
+}
 export interface ConsoleConfig {
 claims?: ConsoleClaim[]
+marketplace?: ConsoleMarketplace
 operatorTenant?: Text
 origin: HttpsOrigin
 people?: ConsolePerson[]

@@ -32,6 +32,7 @@ export default defineConfig({
 	site: "https://hobo-labs.github.io",
 	base: "/HoBo",
 	trailingSlash: "ignore",
+	build: { inlineStylesheets: "always" },
 	vite: {
 		esbuild: {
 			supported: { decorators: false },
