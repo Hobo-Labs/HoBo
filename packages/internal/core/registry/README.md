@@ -21,6 +21,44 @@ surface unduplicated and adds the missing thirds:
   index over ingested bundles (by name, capability, provider) with
   deterministic ranking and codepoint tie-breaks.
 
+- **Marketplace** — `@hobo/registry/marketplace` reads a registry's list of
+  entries and says, for one signed-in viewer, who published each one and what
+  evidence stands behind it.
+
+## Marketplace
+
+`httpListingSource(registry)` reads `/.well-known/hobo-registry/listings.json`
+over HTTPS, or over plain HTTP from a loopback address with a port. It follows
+no redirects. `openMarketplace({ listings, trust, viewer, now })` then offers
+`search({ name, capability })` and `get({ publisher, name, version })`.
+
+The registry is not trusted. The operator's `MarketplaceTrust` record names each
+publisher, its tier, its signing keys and the builders it may use, and the
+reviewers whose results count. A publisher's name and tier never come from the registry.
+
+| State | Meaning |
+| --- | --- |
+| `installable` | Every kind of evidence is verified and current. |
+| `preview-only` | Some evidence is missing, expired or failed, or the publisher is a generated sandbox. |
+| `deprecated`, `yanked` | The registry withdrew the version and gave a reason. |
+| `refused` | The signature, digest, name, version or build statement does not match. Only the reason is given, none of the contents. |
+
+The evidence covers publisher identity, build provenance, conformance and
+security review. A review counts only when a configured reviewer signed
+`evidenceDigest(record)` for that exact version, so a publisher cannot vouch for
+itself. Build provenance counts only when an accepted builder signed the
+statement's `stableDigest`. The newest review of each kind decides.
+
+A private publisher belongs to one organization in one tenant. Its entries are
+dropped before any check for every other viewer, and `get` answers as if they did
+not exist. Pass `report` to hear about unreadable listings and unknown
+publishers, which are never shown.
+
+A registry can hold back a withdrawal or a failed review, and that cannot be
+detected from the list alone. Run the registry yourself or trust who does.
+
+The formats are in [`data-models/marketplace.cue`](./data-models/marketplace.cue).
+
 **Honest scope note:** the mutating admin surface of `hobo registry add`
 lives in the CLI (`apps/cli/src/registry-add.ts`), where it registers a
 provider described by a `@hobo/manifest-provider` data file; bundle import
@@ -33,8 +71,9 @@ statement, and index entry are pinned in
 the documents a bundle source serves are recorded in
 [`contracts/pacts/registry-boundary.pact.json`](./contracts/pacts/registry-boundary.pact.json).
 `test/registry-boundary.pact.test.ts` replays them through ingest and
-provenance verification. The package has no fetcher, so the recorded paths and
-headers are the caller's to honour.
+provenance verification. Nothing here fetches a single bundle's documents, so
+those recorded paths and headers are the caller's to honour. The recorded list of
+entries is read by `httpListingSource`.
 
 ## Architecture evidence
 

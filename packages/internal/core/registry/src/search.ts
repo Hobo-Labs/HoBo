@@ -15,9 +15,11 @@ export interface BundleSearchQuery {
 	provider?: string;
 }
 
-export interface RankedBundle {
+export interface RankedBundle<
+	Entry extends BundleIndexEntry = BundleIndexEntry,
+> {
 	score: number;
-	entry: BundleIndexEntry;
+	entry: Entry;
 }
 
 export function toIndexEntry(manifest: BundleManifest): BundleIndexEntry {
@@ -43,10 +45,10 @@ function nameScore(entryName: string, query: string): number {
 	return -1;
 }
 
-export function searchBundles(
-	entries: readonly BundleIndexEntry[],
+export function searchBundles<Entry extends BundleIndexEntry>(
+	entries: readonly Entry[],
 	query: BundleSearchQuery,
-): RankedBundle[] {
+): RankedBundle<Entry>[] {
 	if (
 		query.name === undefined &&
 		query.capability === undefined &&
@@ -55,7 +57,7 @@ export function searchBundles(
 		return [];
 	}
 
-	const ranked: RankedBundle[] = [];
+	const ranked: RankedBundle<Entry>[] = [];
 	for (const entry of entries) {
 		let score = 0;
 		if (query.name !== undefined) {

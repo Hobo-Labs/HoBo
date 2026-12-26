@@ -1,0 +1,204 @@
+{
+  "supported": 33,
+  "total": 33,
+  "definitions": [
+    {
+      "name": "Digest",
+      "file": "marketplace.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "Slug",
+      "file": "marketplace.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "ListingName",
+      "file": "marketplace.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "Version",
+      "file": "marketplace.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "Text",
+      "file": "marketplace.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "Instant",
+      "file": "marketplace.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "CompactJws",
+      "file": "marketplace.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "Issuer",
+      "file": "marketplace.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "EvidenceKind",
+      "file": "marketplace.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "EvidenceRecord",
+      "file": "marketplace.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "SignedEvidence",
+      "file": "marketplace.cue",
+      "line": 29,
+      "supported": true
+    },
+    {
+      "name": "SignedProvenance",
+      "file": "marketplace.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "ShownCapability",
+      "file": "marketplace.cue",
+      "line": 39,
+      "supported": true
+    },
+    {
+      "name": "ShownManifest",
+      "file": "marketplace.cue",
+      "line": 44,
+      "supported": true
+    },
+    {
+      "name": "Lifecycle",
+      "file": "marketplace.cue",
+      "line": 53,
+      "supported": true
+    },
+    {
+      "name": "Listing",
+      "file": "marketplace.cue",
+      "line": 60,
+      "supported": true
+    },
+    {
+      "name": "ListingIndex",
+      "file": "marketplace.cue",
+      "line": 71,
+      "supported": true
+    },
+    {
+      "name": "JsonWebKeys",
+      "file": "marketplace.cue",
+      "line": 76,
+      "supported": true
+    },
+    {
+      "name": "SigningKeys",
+      "file": "marketplace.cue",
+      "line": 80,
+      "supported": true
+    },
+    {
+      "name": "Builder",
+      "file": "marketplace.cue",
+      "line": 87,
+      "supported": true
+    },
+    {
+      "name": "IdentityCheck",
+      "file": "marketplace.cue",
+      "line": 92,
+      "supported": true
+    },
+    {
+      "name": "PublicPublisher",
+      "file": "marketplace.cue",
+      "line": 97,
+      "supported": true
+    },
+    {
+      "name": "PrivatePublisher",
+      "file": "marketplace.cue",
+      "line": 106,
+      "supported": true
+    },
+    {
+      "name": "Publisher",
+      "file": "marketplace.cue",
+      "line": 117,
+      "supported": true
+    },
+    {
+      "name": "Reviewer",
+      "file": "marketplace.cue",
+      "line": 119,
+      "supported": true
+    },
+    {
+      "name": "MarketplaceTrust",
+      "file": "marketplace.cue",
+      "line": 125,
+      "supported": true
+    },
+    {
+      "name": "BundleCapability",
+      "file": "registry.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "BundleManifest",
+      "file": "registry.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "BundleImported",
+      "file": "registry.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "ProvenanceSubject",
+      "file": "registry.cue",
+      "line": 26,
+      "supported": true
+    },
+    {
+      "name": "ProvenancePredicate",
+      "file": "registry.cue",
+      "line": 31,
+      "supported": true
+    },
+    {
+      "name": "ProvenanceStatement",
+      "file": "registry.cue",
+      "line": 36,
+      "supported": true
+    },
+    {
+      "name": "BundleIndexEntry",
+      "file": "registry.cue",
+      "line": 43,
+      "supported": true
+    }
+  ]
+}

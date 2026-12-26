@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+package hobo.registry.marketplace;
+
+import "google/protobuf/struct.proto";
+
+message EvidenceRecord {
+  string schema = 1;
+  string kind = 2;
+  string subject = 3;
+  string outcome = 4;
+  string summary = 5;
+  int64 issued_at = 6;
+  int64 expires_at = 7;
+}
+
+message SignedEvidence {
+  EvidenceRecord record = 1;
+  string attestation = 2;
+}
+
+message SignedProvenance {
+  google.protobuf.Struct statement = 1;
+  string attestation = 2;
+}
+
+message ShownCapability {
+  string port = 1;
+  repeated string features = 2;
+}
+
+message ShownManifest {
+  string schema = 1;
+  string name = 2;
+  string version = 3;
+  string provider = 4;
+  repeated ShownCapability capabilities = 5;
+  string description = 6;
+}
+
+message Lifecycle {
+  string state = 1;
+  optional string reason = 2;
+}
+
+message Listing {
+  string publisher = 1;
+  string name = 2;
+  string version = 3;
+  google.protobuf.Struct manifest = 4;
+  string attestation = 5;
+  SignedProvenance provenance = 6;
+  repeated SignedEvidence evidence = 7;
+  Lifecycle lifecycle = 8;
+}
+
+message ListingIndex {
+  string schema = 1;
+  repeated google.protobuf.Struct listings = 2;
+}
+
+message JsonWebKeys {
+  repeated google.protobuf.Struct keys = 1;
+}
+
+message SigningKeys {
+  string issuer = 1;
+  string audience = 2;
+  string subject = 3;
+  JsonWebKeys jwks = 4;
+}
+
+message Builder {
+  string id = 1;
+  SigningKeys signing = 2;
+}
+
+message IdentityCheck {
+  int64 verified_at = 1;
+  int64 expires_at = 2;
+}
+
+message Publisher {
+  string id = 1;
+  string name = 2;
+  string tier = 3;
+  optional string tenant = 4;
+  optional string organization = 5;
+  SigningKeys signing = 6;
+  repeated Builder builders = 7;
+  IdentityCheck identity = 8;
+}
+
+message Reviewer {
+  string name = 1;
+  repeated string kinds = 2;
+  SigningKeys signing = 3;
+}
+
+message MarketplaceTrust {
+  repeated Publisher publishers = 1;
+  repeated Reviewer reviewers = 2;
+}
