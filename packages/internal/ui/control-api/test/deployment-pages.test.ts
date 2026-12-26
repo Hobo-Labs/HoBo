@@ -13,6 +13,7 @@ import {
 	deploymentRolledBack,
 	deploymentStreamId,
 	deploymentViewProjection,
+	desiredSpecHash,
 	resourceFailed,
 	resourceProvisioned,
 	resourceProvisioning,
@@ -57,6 +58,7 @@ let directory: string;
 let store: RuntimeLocalEventStore;
 let world: Awaited<ReturnType<typeof openConsoleWorld>>;
 let now: number;
+let unreadable: Error[];
 
 const open = (member: ConsoleSession) =>
 	openOrganizations({
@@ -72,6 +74,7 @@ beforeAll(async () => {
 afterAll(() => browser?.close());
 beforeEach(async () => {
 	now = START;
+	unreadable = [];
 	directory = await mkdtemp(join(tmpdir(), "hobo-deployments-"));
 	store = createRuntimeLocalEventStore({
 		dataDir: join(directory, "store"),
@@ -81,6 +84,7 @@ beforeEach(async () => {
 		deploymentPages({
 			open,
 			history: (project) => store.read(deploymentStreamId(project)),
+			report: (error) => unreadable.push(error),
 			now: () => now,
 		}),
 		{ ada: ["acme"], bo: ["acme"], cy: ["globex"] },
@@ -100,19 +104,58 @@ const requested = (deploymentId: string) =>
 	});
 const planned = (deploymentId: string, plan = PLAN) =>
 	deploymentPlanned({ deploymentId, planHash: "sha256:p1", plan });
-const provisioning = (deploymentId: string, resourceId: string) =>
+const hashOf = (resourceId: string, { resources }: DeploymentPlan) => {
+	const resource = resources.find(({ name }) => name === resourceId);
+	if (resource === undefined) throw new Error("not planned");
+	return desiredSpecHash(resource);
+};
+const provisioning = (deploymentId: string, resourceId: string, plan = PLAN) =>
 	resourceProvisioning({
 		deploymentId,
 		resourceId,
-		idempotencyKey: resourceId,
+		execId: resourceId,
+		programHash: "sha256:program",
+		specHash: hashOf(resourceId, plan),
 	});
-const provisioned = (deploymentId: string, resourceId: string) =>
+const provisioned = (deploymentId: string, resourceId: string, plan = PLAN) =>
 	resourceProvisioned({
 		deploymentId,
 		resourceId,
 		outputs: {},
 		execId: resourceId,
+		specHash: hashOf(resourceId, plan),
 	});
+const destroyed = (deploymentId: string, resourceId: string): EventInput => ({
+	type: CLOUD_EVENTS.ResourceDestroyed,
+	data: { deploymentId, resourceId },
+});
+const failed = (deploymentId: string, resourceId: string) =>
+	resourceFailed({
+		deploymentId,
+		resourceId,
+		reason: "quota reached",
+		classification: "fatal",
+		crossedNoGoThreshold: true,
+	});
+const only = (...names: string[]): DeploymentPlan => ({
+	...PLAN,
+	dependencyOrder: names,
+	resources: PLAN.resources
+		.filter(({ name }) => names.includes(name))
+		.map((resource) => ({
+			...resource,
+			deps: resource.deps.filter((dep) => names.includes(dep)),
+		})),
+});
+const MOVED: DeploymentPlan = {
+	...PLAN,
+	resources: PLAN.resources.map(({ name, port }) => ({
+		name,
+		port,
+		provider: "new-yard",
+		deps: [],
+	})),
+};
 const deployedShop = (id: string) => [
 	requested(id),
 	planned(id),
@@ -232,7 +275,7 @@ it("marks missing and stale evidence", async () => {
 	now += 1;
 	expect(await read(LIST)).toContain("07:00 UTC · Stale");
 	const stuck = await read(`${LIST}/stuck`);
-	expect(stuck).toContain("Stale: this deployment was still in progress");
+	expect(stuck).toContain("Stale: this deployment had unfinished work");
 	expect(stuck).toContain(
 		"Provisioning · recorded 26 Dec 2026, 07:00 UTC Stale: nothing newer is recorded",
 	);
@@ -254,16 +297,7 @@ it("marks missing and stale evidence", async () => {
 });
 
 it("keeps a planned move apart from what is provisioned", async () => {
-	const moved: DeploymentPlan = {
-		...PLAN,
-		resources: PLAN.resources.map(({ name, port }) => ({
-			name,
-			port,
-			provider: "new-yard",
-			deps: [],
-		})),
-	};
-	await record("moved", [...deployedShop("moved"), planned("moved", moved)]);
+	await record("moved", [...deployedShop("moved"), planned("moved", MOVED)]);
 	await assign(ADA, "moved");
 	const ada = await world.signIn("ada");
 	const read = async () => words(await (await ada.get(`${LIST}/moved`)).text());
@@ -272,10 +306,39 @@ it("keeps a planned move apart from what is provisioned", async () => {
 		"postgres-yard eu-west-1 data.sql new-yard (planned) Not recorded data.sql Provisioned",
 	);
 	expect(before).not.toContain("Uses: db");
-	await record("moved", [provisioned("moved", "db")], { expectedSeq: 8 });
+	expect(before).toContain("Plan check Changes pending");
+	expect(before).toContain("db is provisioned, but the newest plan changes it");
+	expect(before).not.toContain("is already provisioned");
+	now += 31 * MINUTE;
+	expect(await read()).toContain("Stale: this deployment had unfinished work");
+	await record(
+		"moved",
+		[
+			destroyed("moved", "db"),
+			provisioning("moved", "db", MOVED),
+			provisioned("moved", "db", MOVED),
+		],
+		{ expectedSeq: 8 },
+	);
 	const after = await read();
 	expect(after).toContain("Port new-yard Not recorded data.sql Provisioned");
 	expect(after).not.toContain("postgres-yard");
+});
+
+it("credits a result to the plan its operation started from", async () => {
+	await record("late", [
+		requested("late"),
+		planned("late"),
+		provisioning("late", "db"),
+		planned("late", MOVED),
+		provisioned("late", "db"),
+	]);
+	await assign(ADA, "late");
+	expect(
+		words(await (await (await world.signIn("ada")).get(`${LIST}/late`)).text()),
+	).toContain(
+		"postgres-yard eu-west-1 data.sql new-yard (planned) Not recorded data.sql Provisioned",
+	);
 });
 
 it("does not call finished work stale or removed work deployed", async () => {
@@ -286,21 +349,13 @@ it("does not call finished work stale or removed work deployed", async () => {
 	]);
 	await record("failed", [
 		...deployedShop("failed"),
-		planned("failed"),
-		resourceFailed({
-			deploymentId: "failed",
-			resourceId: "web",
-			reason: "quota reached",
-			classification: "fatal",
-			crossedNoGoThreshold: true,
-		}),
+		planned("failed", MOVED),
+		failed("failed", "web"),
 	]);
 	await record("gone", [
 		...deployedShop("gone"),
-		...["web", "db"].map((resourceId) => ({
-			type: CLOUD_EVENTS.ResourceDestroyed,
-			data: { deploymentId: "gone", resourceId },
-		})),
+		destroyed("gone", "web"),
+		destroyed("gone", "db"),
 	]);
 	await record("undone", [
 		...deployedShop("undone"),
@@ -310,7 +365,11 @@ it("does not call finished work stale or removed work deployed", async () => {
 			reason: "stopped by the operator",
 		}),
 	]);
-	await assign(ADA, "same", "failed", "gone", "undone");
+	await record("trimmed", [
+		...deployedShop("trimmed"),
+		planned("trimmed", only("db")),
+	]);
+	await assign(ADA, "same", "failed", "gone", "undone", "trimmed");
 	now += 24 * 60 * MINUTE;
 	const ada = await world.signIn("ada");
 	const read = async (path: string) =>
@@ -322,9 +381,47 @@ it("does not call finished work stale or removed work deployed", async () => {
 	expect(list).toContain("gone Removed");
 	expect(await read(`${LIST}/same`)).toContain("is already provisioned");
 	expect(await read(`${LIST}/failed`)).toContain("web failed quota reached");
+	const gone = await read(`${LIST}/gone`);
+	expect(gone).toContain("No current placement. Destroyed");
+	expect(gone).not.toContain("postgres-yard");
 	const undone = await read(`${LIST}/undone`);
 	expect(undone).toContain("Rolled back stopped by the operator");
 	expect(undone).not.toContain("attempt-1");
+});
+
+it("follows the newest plan after a failure, a removal or a dropped resource", async () => {
+	await record("retry", [
+		requested("retry"),
+		planned("retry"),
+		provisioning("retry", "db"),
+		failed("retry", "db"),
+		planned("retry"),
+	]);
+	await record("again", [
+		...deployedShop("again"),
+		destroyed("again", "db"),
+		planned("again"),
+	]);
+	await record("dropped", [
+		requested("dropped"),
+		planned("dropped"),
+		provisioning("dropped", "db"),
+		provisioned("dropped", "db"),
+		planned("dropped", only("db")),
+	]);
+	await assign(ADA, "retry", "again", "dropped");
+	now += 31 * MINUTE;
+	const ada = await world.signIn("ada");
+	const read = async (path: string) =>
+		words(await (await ada.get(path)).text());
+	expect(await read(LIST)).toContain("07:00 UTC · Failed: db · Stale");
+	expect(await read(`${LIST}/again`)).toContain(
+		"Port postgres-yard (planned) eu-west-1 data.sql Destroyed",
+	);
+	const dropped = await read(`${LIST}/dropped`);
+	expect(dropped).toContain("postgres-yard eu-west-1 data.sql Provisioned");
+	expect(dropped).not.toContain("web");
+	expect(dropped).not.toContain("Missing");
 });
 
 it("explains an uncertain result and a rejected plan", async () => {
@@ -380,6 +477,7 @@ it("keeps the list when one record cannot be read", async () => {
 	const list = words(await (await ada.get(LIST)).text());
 	expect(list).toContain("broken Unavailable · its record could not be read");
 	expect(list).toContain("shop Deployed");
+	expect(unreadable).toHaveLength(1);
 	expect((await ada.get(`${LIST}/broken`)).status).toBe(500);
 	expect(world.reported).toHaveLength(1);
 });

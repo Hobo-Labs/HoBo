@@ -503,11 +503,11 @@ The pages mark evidence that a reader should not rely on:
 | Mark | Meaning |
 | --- | --- |
 | Missing | No deployment is recorded for the project, or nothing is recorded for a planned resource. |
-| Stale | A change was still in progress when it was last recorded, over 30 minutes ago. |
+| Stale | Work was unfinished when the last change was recorded, over 30 minutes ago. |
 | Failed | A resource failed. The page shows the recorded reason. |
 | (planned) | The newest plan places a resource there, but nothing is recorded as provisioned there. |
 | Outcome unknown | HoBo could not confirm whether a provider change took effect. |
-| Unavailable | The record could not be read. |
+| Unavailable | The record could not be read. The optional `report` callback receives the error. |
 
 The pages show what HoBo recorded. They do not measure live health.
 

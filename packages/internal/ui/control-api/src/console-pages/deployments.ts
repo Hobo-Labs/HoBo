@@ -1,11 +1,16 @@
 import {
 	CLOUD_EVENTS,
 	computeDrift,
-	type DeploymentPlan,
+	type DeploymentChangeSet,
 	type DeploymentViewRow,
 	type DriftReport,
 	deploymentViewProjection,
+	desiredSpecHash,
+	planDeploymentChangesFromRecorded,
+	type RecordedResource,
 	type ResourceLifecycle,
+	type ResourcePlan,
+	recordedResources,
 	type TopologyNode,
 	type TopologyViewRow,
 	topologyViewProjection,
@@ -74,6 +79,10 @@ type Recorded = Readonly<{
 	view: DeploymentViewRow;
 	topology: TopologyViewRow | undefined;
 	events: readonly EventEnvelope[];
+	sincePlan: readonly EventEnvelope[];
+	plans: readonly ResourcePlan[];
+	resources: ReadonlyMap<string, RecordedResource>;
+	changes: DeploymentChangeSet["changes"];
 	recordedAt: string;
 }>;
 
@@ -103,17 +112,33 @@ async function readRecorded(
 		deploymentViewProjection.fold(events),
 		project,
 	);
-	return (
-		view && {
-			view,
-			topology: topologyViewProjection.get(
-				topologyViewProjection.fold(events),
-				project,
+	if (view === undefined) return undefined;
+	const isPlan = ({ type }: EventEnvelope) =>
+		type === CLOUD_EVENTS.DeploymentPlanned;
+	const resources = recordedResources(events);
+	return {
+		view,
+		topology: topologyViewProjection.get(
+			topologyViewProjection.fold(events),
+			project,
+		),
+		events,
+		sincePlan: events.slice(events.map(isPlan).lastIndexOf(true) + 1),
+		plans: events
+			.filter(isPlan)
+			.flatMap(
+				(event) =>
+					deploymentViewProjection.get(
+						deploymentViewProjection.fold([event]),
+						project,
+					)?.plan?.resources ?? [],
 			),
-			events,
-			recordedAt: last.ts,
-		}
-	);
+		resources,
+		changes: view.plan
+			? planDeploymentChangesFromRecorded(view.plan, resources).changes
+			: [],
+		recordedAt: last.ts,
+	};
 }
 
 const named = (view: DeploymentViewRow, lifecycle: ResourceLifecycle) =>
@@ -130,18 +155,20 @@ function headline(view: DeploymentViewRow): string {
 		: STATUS[view.status];
 }
 
-function unfinished(view: DeploymentViewRow): boolean {
+function unfinished({ view, changes, sincePlan }: Recorded): boolean {
 	return (
 		UNFINISHED.has(view.status) ||
 		Object.values(view.resources).some(inFlight) ||
 		(view.status === "planned" &&
-			named(view, "failed").length === 0 &&
-			computeDrift(view).status !== "in-sync")
+			changes.some(
+				({ action }) => action === "create" || action === "update",
+			) &&
+			!sincePlan.some(({ type }) => type === CLOUD_EVENTS.ResourceFailed))
 	);
 }
 
-const stale = ({ view, recordedAt }: Recorded, now: number) =>
-	unfinished(view) && quiet(recordedAt, now);
+const stale = (recorded: Recorded, now: number) =>
+	unfinished(recorded) && quiet(recorded.recordedAt, now);
 
 function factsAbout(events: readonly EventEnvelope[], resource: string) {
 	return events.flatMap(({ type, ts, data }) =>
@@ -153,60 +180,43 @@ function factsAbout(events: readonly EventEnvelope[], resource: string) {
 	);
 }
 
-type PlannedResource = DeploymentPlan["resources"][number];
-
-function provisionedPlacement(
-	events: readonly EventEnvelope[],
-	resource: string,
-): PlannedResource | undefined {
-	let planned: PlannedResource | undefined;
-	let placed: PlannedResource | undefined;
-	for (const event of events) {
-		const { data } = event;
-		if (event.type === CLOUD_EVENTS.DeploymentPlanned)
-			planned = deploymentViewProjection
-				.query(deploymentViewProjection.fold([event]))[0]
-				?.plan?.resources.find(({ name }) => name === resource);
-		else if (
-			isJsonObject(data) &&
-			data.resourceId === resource &&
-			(event.type === CLOUD_EVENTS.ResourceProvisioned ||
-				(event.type === CLOUD_EVENTS.ResourceReconciled &&
-					data.outcome === "applied"))
-		)
-			placed = planned ?? placed;
-	}
-	return placed;
-}
-
 function placements(
-	{ label, providerId, region, port }: TopologyNode,
-	{ view, events }: Recorded,
+	name: string,
+	{ view, sincePlan, plans, resources }: Recorded,
 ): Stage["rows"] {
-	const row = (
-		provider: string,
-		where: string | undefined,
-		through: string | undefined,
-	) =>
+	const row = (provider: string, spec: ResourcePlan | undefined) =>
 		[
 			provider,
-			markup`${where ?? "Not recorded"}`,
-			markup`${through ?? "Not recorded"}`,
+			markup`${spec?.region ?? "Not recorded"}`,
+			markup`${spec?.port ?? "Not recorded"}`,
 		] as const;
-	const placed = provisionedPlacement(events, label);
-	const planned = view.plan?.resources.find(({ name }) => name === label);
+	const recorded = resources.get(name);
+	const held =
+		recorded?.state === "Provisioned" ||
+		recorded?.state === "Destroying" ||
+		recorded?.hasProvisionedBaseline === true;
+	const placed = held
+		? plans.find(
+				(plan) =>
+					plan.name === name && desiredSpecHash(plan) === recorded.specHash,
+			)
+		: undefined;
+	const planned =
+		recorded?.state === "Destroyed" && factsAbout(sincePlan, name).length > 0
+			? undefined
+			: view.plan?.resources.find((plan) => plan.name === name);
 	const rows: Stage["rows"][number][] = [];
-	if (placed !== undefined)
-		rows.push(row(placed.provider, placed.region, placed.port));
+	if (held)
+		rows.push(
+			row(placed?.provider ?? recorded.providerId ?? "Not recorded", placed),
+		);
 	if (
 		planned !== undefined &&
-		(planned.provider !== placed?.provider || planned.region !== placed.region)
+		(placed === undefined ||
+			planned.provider !== placed.provider ||
+			planned.region !== placed.region)
 	)
-		rows.push(
-			row(`${planned.provider} (planned)`, planned.region, planned.port),
-		);
-	if (rows.length === 0 && providerId !== undefined)
-		rows.push(row(`${providerId} (planned)`, region, port));
+		rows.push(row(`${planned.provider} (planned)`, planned));
 	return rows;
 }
 
@@ -249,15 +259,20 @@ function resourceStage(
 			name,
 			stage: true,
 		})),
-		rows: placements(node, recorded),
+		rows: placements(node.label, recorded),
 		details: resourceState(node, recorded.events, now),
 	};
 }
 
 function topologySection(recorded: Recorded, now: number): Markup {
-	const { topology } = recorded;
+	const { topology, view } = recorded;
+	const planned = view.plan?.resources.map(({ name }) => name);
 	const resources =
-		topology?.nodes.filter(({ kind }) => kind === "resource") ?? [];
+		topology?.nodes.filter(
+			({ kind, label, lifecycle }) =>
+				kind === "resource" &&
+				(lifecycle !== undefined || planned?.includes(label) !== false),
+		) ?? [];
 	const list =
 		topology === undefined || resources.length === 0
 			? markup`<p>No resources are recorded for this deployment yet.</p>`
@@ -267,7 +282,7 @@ function topologySection(recorded: Recorded, now: number): Markup {
 						table: "placement",
 						columns: ["Provider", "Region", "Port"],
 						noUpstream: "Uses no other resource",
-						noRows: "No placement recorded.",
+						noRows: "No current placement.",
 					},
 				);
 	return markup`<section aria-labelledby="topology"><h2 id="topology">Topology</h2>${list}</section>`;
@@ -305,7 +320,13 @@ function attention({ view, events }: Recorded): readonly Markup[] {
 	return notes;
 }
 
-function planCheck({ status, findings }: DriftReport): Markup {
+const pendingUpdates = ({ changes, resources }: Recorded) =>
+	changes.filter(
+		({ action, resourceId }) =>
+			action === "update" && resources.get(resourceId)?.state === "Provisioned",
+	);
+
+function planCheck({ status, findings }: DriftReport, recorded: Recorded) {
 	const text = {
 		"in-sync": "Every planned resource is recorded as provisioned.",
 		converging: "Some planned resources are still in progress.",
@@ -313,12 +334,18 @@ function planCheck({ status, findings }: DriftReport): Markup {
 		unknown:
 			"The record does not allow a comparison between the plan and the resources.",
 	}[status];
-	const rows = findings.map(({ detail }) => markup`<li>${detail}</li>`);
+	const rows = [
+		...findings.map(({ detail }) => detail),
+		...pendingUpdates(recorded).map(
+			({ resourceId }) =>
+				`${resourceId} is provisioned, but the newest plan changes it and that change is not recorded as applied`,
+		),
+	].map((detail) => markup`<li>${detail}</li>`);
 	return markup`<section aria-labelledby="plan"><h2 id="plan">Plan check</h2><p>${text}</p>${rows.length > 0 ? markup`<ul class="list">${rows}</ul>` : undefined}</section>`;
 }
 
 function deploymentBody(recorded: Recorded, now: number): Markup {
-	const { view, recordedAt } = recorded;
+	const { view, recordedAt, changes } = recorded;
 	const drift = computeDrift(view);
 	const observedAtMs = Date.parse(recordedAt);
 	const provisioned = Object.values(view.resources).filter(
@@ -340,46 +367,62 @@ function deploymentBody(recorded: Recorded, now: number): Markup {
 		),
 		widget(
 			{ id: "drift", title: "Plan check", kind: "status", source: "drift" },
-			{ observedAtMs, headline: DRIFT[drift.status] },
+			{
+				observedAtMs,
+				headline:
+					drift.status === "in-sync" && pendingUpdates(recorded).length > 0
+						? "Changes pending"
+						: DRIFT[drift.status],
+			},
 		),
 	];
 	const notes = attention(recorded);
 	return markup`${
 		stale(recorded, now)
-			? markup`<p class="alert">Stale: this deployment was still in progress when its last change was recorded, and nothing has been recorded for over 30 minutes. The status below may be out of date.</p>`
+			? markup`<p class="alert">Stale: this deployment had unfinished work when its last change was recorded, and nothing has been recorded for over 30 minutes. The status below may be out of date.</p>`
 			: undefined
 	}<p>Last change recorded ${stamp(recordedAt)}. This page shows what HoBo recorded during deployment. It does not measure whether the application is healthy now.</p>${
-		view.status === "planned" && drift.status === "in-sync"
+		view.status === "planned" &&
+		drift.status === "in-sync" &&
+		changes.every(({ action }) => action === "no-op")
 			? markup`<p>Every resource in the newest plan is already provisioned. HoBo records no completion when a plan changes nothing.</p>`
 			: undefined
 	}<section aria-labelledby="overview"><h2 id="overview">Overview</h2><div class="widgets">${widgets}</div></section>${
 		notes.length > 0
 			? markup`<section aria-labelledby="attention"><h2 id="attention">Details</h2><ul class="list">${notes}</ul></section>`
 			: undefined
-	}${topologySection(recorded, now)}${planCheck(drift)}`;
+	}${topologySection(recorded, now)}${planCheck(drift, recorded)}`;
 }
 
 export type DeploymentPagesOptions = Readonly<{
 	open: (session: ConsoleSession) => Pick<Organizations, "list">;
 	history: DeploymentHistory;
+	report?: (error: Error) => void;
 	now?: () => number;
 }>;
 
 export function deploymentPages({
 	open,
 	history,
+	report,
 	now = Date.now,
 }: DeploymentPagesOptions): readonly ConsolePage[] {
-	async function row(project: string, tenant: string): Promise<Markup> {
-		const summary = await readRecorded(history, project, tenant).then(
-			(recorded) =>
-				recorded === undefined
-					? markup`<strong>Missing</strong> · no deployment recorded`
-					: markup`${headline(recorded.view)} · ${stamp(recorded.recordedAt)}${named(recorded.view, "failed").length > 0 ? markup` · <strong>Failed: ${named(recorded.view, "failed").join(", ")}</strong>` : undefined}${stale(recorded, now()) ? markup` · <strong>Stale</strong>` : undefined}`,
-			() => markup`<strong>Unavailable</strong> · its record could not be read`,
-		);
-		return markup`<li><h3><a href="${deploymentPath(project)}">${project}</a></h3><small>${summary}</small></li>`;
+	async function summary(project: string, tenant: string): Promise<Markup> {
+		try {
+			const recorded = await readRecorded(history, project, tenant);
+			if (recorded === undefined)
+				return markup`<strong>Missing</strong> · no deployment recorded`;
+			const { view, recordedAt } = recorded;
+			const failed = named(view, "failed");
+			return markup`${headline(view)} · ${stamp(recordedAt)}${failed.length > 0 ? markup` · <strong>Failed: ${failed.join(", ")}</strong>` : undefined}${stale(recorded, now()) ? markup` · <strong>Stale</strong>` : undefined}`;
+		} catch (error) {
+			report?.(error instanceof Error ? error : new Error(String(error)));
+			return markup`<strong>Unavailable</strong> · its record could not be read`;
+		}
 	}
+
+	const row = async (project: string, tenant: string) =>
+		markup`<li><h3><a href="${deploymentPath(project)}">${project}</a></h3><small>${await summary(project, tenant)}</small></li>`;
 
 	return [
 		{
