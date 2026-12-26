@@ -350,6 +350,7 @@ export type ForwarderInput = Readonly<{
 
 const FORWARDER_MEMORY_MB = 256;
 const FORWARDER_PIDS = 64;
+const FORWARDER_NODE = "/tmp/hobo-node";
 
 export function forwarderUid(rootless: Rootless): number {
 	return rootless === undefined ? FORWARDER_HOST_UID : 0;
@@ -389,7 +390,7 @@ export function forwarderConfig(input: ForwarderInput): OciConfig {
 		process: {
 			terminal: false,
 			user: { uid, gid: uid },
-			args: [input.node, "-e", input.script, JSON.stringify(input.routes)],
+			args: [FORWARDER_NODE, "-e", input.script, JSON.stringify(input.routes)],
 			env: [
 				"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 			],
@@ -413,6 +414,12 @@ export function forwarderConfig(input: ForwarderInput): OciConfig {
 				type: "tmpfs",
 				source: "tmpfs",
 				options: ["nosuid", "nodev", "mode=1777", "size=16m"],
+			},
+			{
+				destination: FORWARDER_NODE,
+				type: "bind",
+				source: input.node,
+				options: ["rbind", "ro", "nosuid", "nodev"],
 			},
 			{
 				destination: input.socketDir,
