@@ -274,11 +274,32 @@ verification so it excludes download time.
 Each target’s settings show where the app would run and whether HoBo has tested
 that target. `src/lib/examples/execution.ts` builds the label from the record in
 `@hobo/core/execution-evidence`, checked against the reader’s clock when the
-settings open. To mark an app’s target “Live, verified”, add
-its passing run to that target in the app’s
-[listing](../../examples/try-site/README.md#describe-an-app-once), with the run
-URL, 40-character revision, target and date. CI and sandbox targets use
-`liveRuns` instead. The label drops 30 days later.
+settings open. An app’s target is “Live, verified” only when a
+[recorded run](../../examples/try-site/README.md#record-a-test-run) on it passed
+from start through first use to cleanup. CI and sandbox targets use `liveRuns`
+instead. The label drops 30 days later.
+
+**How it works and what it needs** shows the last test of each target, or says
+that none has run. To test the apps in a browser and save the results:
+
+```sh
+pnpm exec turbo run build --filter=@hobo/site
+pnpm -C apps/site examples:record
+```
+
+The command opens each app from `dist` in a new Chromium window, uses it once,
+cleans up and writes `examples/try-site/test-runs/<app>.browser.json`. It hashes the
+files the browser loaded and measures the browser’s memory and CPU on Linux. It
+needs a clean commit that is already on main, and a build of that version.
+
+- Name apps to test only those, as in `examples:record hello-world`.
+- Add `--rehearse` to print the result and save nothing. This works on any
+  commit.
+- Set `PLAYWRIGHT_CHROMIUM_PATH` to use a Chromium that is already installed.
+
+`seat-booking` downloads Cloudflare’s runtime from npm. A failed test still
+writes its record and exits with an error. These are browser tests on the
+computer that ran them, so they never count as live.
 
 The app cards, **How it works and what it needs** and `examples/index.json` all
 come from the same listings. The page can run only the apps in
