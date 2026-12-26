@@ -111,7 +111,7 @@ and App permissions may further restrict a repository.
 | [Luxor](https://luxor.ai/docs/runners/quickstart) | Private or public | Choose Linux or Apple silicon labels available on your plan. |
 | [FlameWill](https://flamewill.com/docs/) | Private or public | Organization. Use Linux Arm and prepaid credit. |
 | [Homemade](https://docs.homemade.dev/ci-runners) | Private or public | Organization. Choose a plan-supported Linux size. |
-| [Jog](https://usejog.com/docs/runners/) | Private only under RelayRunner policy | Select standard or Max. Jog documents public labels, but RelayRunner skips public repositories. |
+| [Jog](https://usejog.com/docs/runners/) | Private or opted-in public | Select standard or Max. HoBo requires fresh repository, credit and size checks. For a public run, verify writer permissions for this attempt and allow public access in the organization runner group. |
 | [Heaven](https://heaven.dev/docs/github-actions-runners) | Private only | Approve repository spending in a funded project and copy the size label. |
 | [Tuist](https://tuist.dev/en/docs/guides/features/runners/ci-providers/github-actions) | Private or public | Organization. Connect a project and select Linux or macOS. For a custom profile, save its tuist- label and platform. |
 

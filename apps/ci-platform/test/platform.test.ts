@@ -1,4 +1,8 @@
-import { decideRunnerRoute } from "@hobo/ci-core/runner-order";
+import {
+	decideRunnerRoute,
+	NO_ROUTE_FACTS,
+	type RouteFacts,
+} from "@hobo/ci-core/runner-order";
 import { parseCiRunnerOrder } from "@hobo/ci-gh-actions/cli-serve";
 import { parseCiProjectConfig } from "@hobo/ci-gh-actions/project-config";
 import {
@@ -33,6 +37,50 @@ it("reads the Station defaults through the project and runner order schemas", ()
 	);
 });
 
+function accessFor(
+	key: string,
+	label: string,
+	visibility: "private" | "public" = "private",
+): RouteFacts {
+	if (key !== "jog") return NO_ROUTE_FACTS;
+	const nowMs = Date.UTC(2026, 11, 1);
+	return {
+		...NO_ROUTE_FACTS,
+		repositoryAccess: {
+			nowMs,
+			observations: [
+				{
+					provider: key,
+					label,
+					repository: "octo/app",
+					visibility,
+					ownerType: "organization",
+					observedAt: new Date(nowMs).toISOString(),
+					installed: true,
+					enabled: true,
+					repositorySelected: true,
+					previouslyPublic: false,
+					creditsAvailable: true,
+					sizeAvailable: true,
+					waitlisted: false,
+					runnerGroup: {
+						repositories: "all",
+						workflows: "all",
+						allowPublic: true,
+					},
+					run: {
+						event: "push",
+						runId: "9001",
+						attempt: 1,
+						actor: "write",
+						triggeringActor: "write",
+					},
+				},
+			],
+		},
+	};
+}
+
 it.each(HOSTED_RUNNER_PROVIDERS)("routes auto on %s", (key) => {
 	const label = runnerLabelForSize(key, 2, 9001);
 	if (!label || !parsedOrder.order)
@@ -40,7 +88,9 @@ it.each(HOSTED_RUNNER_PROVIDERS)("routes auto on %s", (key) => {
 	const request = relayRouteRequest(
 		testRelayJobMessage({ inputs: [[key, "auto"]] }),
 	);
-	expect(decideRunnerRoute(parsedOrder.order, request)).toMatchObject({
+	expect(
+		decideRunnerRoute(parsedOrder.order, request, accessFor(key, label)),
+	).toMatchObject({
 		outcome: "routed",
 		step: key,
 		runner: label,
@@ -90,7 +140,9 @@ it.each(Object.entries(relayRunnerExamples))(
 		const request = relayRouteRequest(
 			testRelayJobMessage({ inputs: [[key, label]] }),
 		);
-		expect(decideRunnerRoute(parsedOrder.order, request)).toMatchObject({
+		expect(
+			decideRunnerRoute(parsedOrder.order, request, accessFor(key, label)),
+		).toMatchObject({
 			outcome: "routed",
 			step: key,
 			runner: label,
@@ -99,7 +151,7 @@ it.each(Object.entries(relayRunnerExamples))(
 );
 
 it.each(["berrybox", "jog", "heaven"] as const)(
-	"skips %s for public repositories",
+	"skips %s without a public repository grant",
 	(key) => {
 		if (!parsedOrder.order) throw new Error(parsedOrder.problem);
 		const request = relayRouteRequest(
@@ -111,3 +163,22 @@ it.each(["berrybox", "jog", "heaven"] as const)(
 		expect(decideRunnerRoute(parsedOrder.order, request).outcome).toBe("none");
 	},
 );
+
+it("requires a matching public Jog grant even for an exact native label", () => {
+	if (!parsedOrder.order) throw new Error(parsedOrder.problem);
+	const label = relayRunnerExamples.jog;
+	const request = relayRouteRequest(
+		testRelayJobMessage({ private: false, inputs: [["jog", label]] }),
+	);
+	expect(
+		decideRunnerRoute(parsedOrder.order, request, accessFor("jog", label))
+			.outcome,
+	).toBe("none");
+	expect(
+		decideRunnerRoute(
+			parsedOrder.order,
+			request,
+			accessFor("jog", label, "public"),
+		),
+	).toMatchObject({ outcome: "routed", runner: label, step: "jog" });
+});
