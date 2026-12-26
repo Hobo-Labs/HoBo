@@ -276,7 +276,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build the provider packages
         run: pnpm exec turbo run build --filter='./packages/internal/providers/**'
-      - name: Read the expiry dates, then raise or close the issue
+      - name: Install cue
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/cue.tar.gz" https://github.com/cue-lang/cue/releases/download/v0.18.1/cue_v0.18.1_linux_amd64.tar.gz
+          echo "94ea726212617b7bcfaca76d93f4750828c5f4998e52f787d04f14ac159dde39  $RUNNER_TEMP/cue.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cue.tar.gz" -C "$RUNNER_TEMP" cue
+          echo "HOBO_CUE_BIN=$RUNNER_TEMP/cue" >> "$GITHUB_ENV"
+      - name: Read the expiry dates and the pages behind them, then raise or close the issue
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PROVIDER_EVIDENCE_DRY_RUN: ${{ inputs.dry-run }}

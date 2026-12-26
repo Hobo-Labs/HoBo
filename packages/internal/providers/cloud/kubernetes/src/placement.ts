@@ -5,6 +5,7 @@ import {
 	type JsonObject,
 	type StringBag,
 } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import { KubernetesProviderError } from "./errors.js";
 
 const DNS_1123_LABEL = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/u;
@@ -32,6 +33,8 @@ export const PROVIDER_RESOURCE_CLASS = "kubernetes:deployment";
 export const MANAGED_BY_LABEL = "app.kubernetes.io/managed-by";
 export const NAME_LABEL = "app.kubernetes.io/name";
 export const MANAGED_BY_VALUE = "hobo";
+export const CREATED_FOR_ANNOTATION = "hobo.dev/created-for";
+export const PLACEMENT_ANNOTATION = "hobo.dev/placement";
 
 export type ResourceQuantity = {
 	readonly cpuMillicores: number;
@@ -307,6 +310,23 @@ function ownedLabels(placement: WorkloadPlacement): StringBag {
 	};
 }
 
+export function placementFingerprint(placement: WorkloadPlacement): string {
+	return JSON.stringify([
+		placement.workloadName,
+		placement.namespace,
+		placement.imageRef,
+		placement.replicas,
+		placement.containerPort,
+		placement.requests.cpuMillicores,
+		placement.requests.memoryBytes,
+		placement.limits.cpuMillicores,
+		placement.limits.memoryBytes,
+		Object.entries(placement.labels).sort(([left], [right]) =>
+			compareCodeUnits(left, right),
+		),
+	]);
+}
+
 export function formatMemoryQuantity(bytes: number): string {
 	for (const [suffix, multiplier] of [
 		["Gi", BINARY_SUFFIXES.Gi],
@@ -331,6 +351,7 @@ export function renderNamespaceManifest(
 			labels: {
 				[MANAGED_BY_LABEL]: MANAGED_BY_VALUE,
 			},
+			annotations: { [CREATED_FOR_ANNOTATION]: placement.workloadName },
 		},
 	};
 }
@@ -345,6 +366,9 @@ export function renderDeploymentManifest(
 			name: placement.workloadName,
 			namespace: placement.namespace,
 			labels: ownedLabels(placement),
+			annotations: {
+				[PLACEMENT_ANNOTATION]: placementFingerprint(placement),
+			},
 		},
 		spec: {
 			replicas: placement.replicas,
@@ -403,6 +427,9 @@ export function renderServiceManifest(
 			name: placement.workloadName,
 			namespace: placement.namespace,
 			labels: ownedLabels(placement),
+			annotations: {
+				[PLACEMENT_ANNOTATION]: placementFingerprint(placement),
+			},
 		},
 		spec: {
 			type: "ClusterIP",

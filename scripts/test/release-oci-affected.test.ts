@@ -21,6 +21,7 @@ import {
 	isBuildInput,
 	isReleaseOciLayerNoise,
 	type RepoTree,
+	releaseImageChecks,
 	releaseInputGitTree,
 	releaseOciShard,
 } from "../release/release-oci-affected.mts";
@@ -51,6 +52,34 @@ describe("release OCI shards", () => {
 				}
 			}
 		}
+	});
+});
+
+describe("release image checks on a pull request", () => {
+	it("builds an image whose own layers changed and stages the rest", () => {
+		expect(
+			releaseImageChecks([
+				{ id: "hobo-ci-serve", changed: ["layer"] },
+				{ id: "hobo-site", changed: ["packages"] },
+				{ id: "hobo-fleet-relay", changed: ["lockfile"] },
+				{ id: "hobo-sdk", changed: ["lockfile"] },
+				{ id: "hobo-cli", changed: ["depends on hobo-sdk"] },
+				{ id: "hobo-mcp", changed: ["depends on hobo-cli"] },
+			]),
+		).toEqual({
+			docker: ["hobo-ci-serve"],
+			staging: ["hobo-site", "hobo-sdk", "hobo-cli"],
+		});
+	});
+
+	it("builds the images made from a rebuilt one and does not stage its prerequisites again", () => {
+		expect(
+			releaseImageChecks([
+				{ id: "hobo-sdk", changed: ["packages"] },
+				{ id: "hobo-cli", changed: ["layer"] },
+				{ id: "hobo-mcp", changed: ["depends on hobo-cli"] },
+			]),
+		).toEqual({ docker: ["hobo-cli", "hobo-mcp"], staging: [] });
 	});
 });
 

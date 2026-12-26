@@ -120,7 +120,9 @@ Infisical's OpenAPI document (<https://app.infisical.com/api/docs/json>, read
 |---|---|
 | Bootstrap a fresh self-hosted instance (once) | `POST /api/v1/admin/bootstrap` `{email, password, organization}` → admin user, organization, instance-admin identity with its Token Auth token |
 | Create a project | `POST /api/v1/projects` `{projectName, slug, type: "secret-manager", shouldCreateDefaultEnvs: true}` |
+| Find a Secrets Management project by its slug | `GET /api/v1/projects/slug/{slug}` (404 = none) |
 | Create a folder | `POST /api/v1/folders` `{workspaceId, environment, name, path}` |
+| Whether a folder exists | `GET /api/v2/folders?projectId&environment&path` |
 | Create a project identity with its role | `POST /api/v1/projects/{projectId}/identities` `{name, roles: [{role}]}` |
 | Trust a workload issuer | `POST /api/v1/auth/oidc-auth/identities/{identityId}` |
 | Replace that trust (repair) | `PATCH /api/v1/auth/oidc-auth/identities/{identityId}` |

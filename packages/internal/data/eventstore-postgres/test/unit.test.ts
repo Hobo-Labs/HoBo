@@ -28,7 +28,12 @@ import {
 	translatePgError,
 } from "../src/index.js";
 import setup from "./support/global-setup.js";
-import { databaseUrl, planLane, socketUrl } from "./support/postgres-lane.js";
+import {
+	databaseUrl,
+	fetchImage,
+	planLane,
+	socketUrl,
+} from "./support/postgres-lane.js";
 
 describe("configuration (parse, don't validate)", () => {
 	it("fills every default and mirrors the CD_DEFAULTS Postgres values", () => {
@@ -412,6 +417,43 @@ describe("live-lane selection", () => {
 			kind: "unavailable",
 			reason: "disabled by HOBO_STORAGE_POSTGRES_LANE=off",
 		});
+	});
+
+	const docker = (pulls: readonly string[], cached = false) => {
+		const commands: string[] = [];
+		const pending = [...pulls];
+		return {
+			commands,
+			run: (args: readonly string[]) => {
+				commands.push(args.join(" "));
+				if (args[0] === "image") return { status: cached ? 0 : 1, stderr: "" };
+				const stderr = pending.shift() ?? "";
+				return { status: stderr === "" ? 0 : 1, stderr };
+			},
+		};
+	};
+
+	it("downloads the server image again after a registry failure", async () => {
+		const waits: number[] = [];
+		const engine = docker(["502 Bad Gateway", ""]);
+		await fetchImage("pg", engine.run, async (ms) => {
+			waits.push(ms);
+		});
+		expect(engine.commands).toEqual(["image inspect pg", "pull pg", "pull pg"]);
+		expect(waits).toEqual([2_000]);
+	});
+
+	it("reports the last registry failure after three downloads", async () => {
+		const engine = docker(["first", "second", "third", ""]);
+		await expect(fetchImage("pg", engine.run, async () => {})).rejects.toThrow(
+			"docker pull failed 3 times: third",
+		);
+	});
+
+	it("does not contact the registry for an image it holds", async () => {
+		const engine = docker([], true);
+		await fetchImage("pg", engine.run, async () => {});
+		expect(engine.commands).toEqual(["image inspect pg"]);
 	});
 
 	it("fails a CI run that has no server, and skips elsewhere", async () => {

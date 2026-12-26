@@ -1635,7 +1635,9 @@ describe("merge-group S0 gate set scope", () => {
 		const calls = runGate({ SCOPE_OUT: "repo-wide", EQUAL_TREES: "true" });
 		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
 		assert.ok(
-			calls.some((call) => call.includes("sparse-checkout-closure.mts")),
+			["sparse-checkout-closure.mts", "post-merge-artifacts.mts"].every(
+				(check) => calls.some((call) => call.includes(check)),
+			),
 		);
 		assert.ok(
 			calls.every((call) => !call.includes("ci-runner-image-contract")),
@@ -2152,10 +2154,8 @@ describe("validation runner loss", () => {
 describe("release required gate", () => {
 	const release = readFileSync(".github/workflows/release-hobo.yml", "utf8");
 	const contract = laneSpec("release-contract");
-	const rehearsals = [
-		"release-oci-live",
-		"release-pages-browser-wit-smoke",
-	] as const;
+	const rehearsals = ["release-pages-browser-wit-smoke"] as const;
+	const imageLanes = ["release-oci-live", "release-staging"] as const;
 
 	it("moves the release PR gate into release lanes the PR impact gate requires", () => {
 		assert.doesNotMatch(release, /^ {2}release-pr-gate:$/mu);
@@ -2174,6 +2174,8 @@ describe("release required gate", () => {
 			assert.ok(planned.has("release-contract"), event);
 			for (const id of rehearsals)
 				assert.ok(!planned.has(id), `${event} ${id}`);
+			for (const id of imageLanes)
+				assert.equal(planned.has(id), event === "pull_request", id);
 		}
 	});
 
@@ -2238,7 +2240,7 @@ describe("release required gate", () => {
 fi
 case "$2" in
   scripts/release/release-oci-affected.mts)
-    if [[ "$4" != --shard=1/2 ]]; then exit 6; fi
+    if [[ "$*" != *--docker*--shard=1/2* ]]; then exit 6; fi
     echo 'hobo-cli hobo-mcp'
     ;;
   scripts/ci/ensure-ci-worker-image.mts) echo worker-image >>"$COMMAND_LOG"; exit 5 ;;
@@ -2278,7 +2280,9 @@ esac`,
 						PATH: `${directory}:${process.env.PATH ?? ""}`,
 						LANE_TMP: directory,
 						LANE_SHARD: "1",
-						LANE_SHARDS: "2",
+						LANE_SHARDS: "1",
+						EVENT_NAME: "pull_request",
+						CI_BASE: "HEAD^1",
 						ROUTE_ATTESTED: "false",
 						COMMAND_LOG: log,
 						FAIL_FIRST: failFirst ? "yes" : "no",

@@ -19,7 +19,6 @@ const DISPATCH = "workflow_dispatch";
 const SCHEDULE = "schedule";
 const WORKFLOWS_DIR = ".github/workflows";
 const VERIFICATION_WORKFLOW = `${WORKFLOWS_DIR}/verification.yml`;
-const SUITE_INPUT = "${{ inputs.verification }}";
 const DAY_MS = 86_400_000;
 export const MAX_PASS_AGE_DAYS = 30;
 export const MAX_NIGHTLY_PASS_AGE_DAYS = 3;
@@ -108,16 +107,19 @@ export function dispatchedLane(
 	const verification = readWorkflow(VERIFICATION_WORKFLOW) ?? "";
 	if (suiteOptions(verification).includes(lane.id)) {
 		const title = /^run-name: (.+)$/mu.exec(verification)?.[1];
+		const suite = /\$\{\{ inputs\.verification\b.*?\}\}/u.exec(
+			title ?? "",
+		)?.[0];
 		const job = jobNames(verification).get("verify");
-		if (!title?.includes(SUITE_INPUT) || !job?.includes(SUITE_INPUT))
+		if (!title || !suite || !job?.includes(suite))
 			throw new Error(
 				`${VERIFICATION_WORKFLOW}: the run and its verify job must name the suite`,
 			);
 		return {
 			id: lane.id,
 			workflow: VERIFICATION_WORKFLOW,
-			job: job.replace(SUITE_INPUT, lane.id),
-			runTitle: title.replace(SUITE_INPUT, lane.id),
+			job: job.replace(suite, lane.id),
+			runTitle: title.replace(suite, lane.id),
 			needsRecentPass: true,
 		};
 	}
@@ -238,8 +240,9 @@ export function manualLanesVerdict(
 	};
 }
 
-function countedEvent({ schedule }: ManualCheck): string | undefined {
-	if (!schedule) return DISPATCH;
+function countedEvent({ schedule, workflow }: ManualCheck): string | undefined {
+	if (!schedule)
+		return workflow === VERIFICATION_WORKFLOW ? undefined : DISPATCH;
 	return schedule.dispatchCounts ? undefined : SCHEDULE;
 }
 

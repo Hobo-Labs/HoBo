@@ -10,7 +10,22 @@ import {
 } from "../lib/pnpm-lockfile.mts";
 import type { ReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import { OCI_IMAGES_MANIFEST } from "../lib/release-oci-contract.mts";
-import { RELEASE_OCI_STAGE_SPECS } from "./stage-release-oci-app.mts";
+import {
+	RELEASE_OCI_STAGE_SPECS,
+	RELEASE_SERVICE_STAGE_SPECS,
+} from "./stage-release-oci-app.mts";
+
+type ReleaseImageSource = Readonly<{ id: string; dockerfile: string }>;
+
+export const RELEASE_SERVICE_IMAGES: readonly ReleaseImageSource[] =
+	Object.keys(RELEASE_SERVICE_STAGE_SPECS).map((id) => ({
+		id,
+		dockerfile: `deploy/release/images/${id}/Dockerfile`,
+	}));
+
+const SERVICE_IMAGE_INPUTS = [
+	"scripts/release/push-release-service-image.mts",
+] as const;
 
 const RELEASE_IMAGE_ORDER = [
 	"hobo-sdk",
@@ -57,6 +72,7 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 			"scripts/release/distributions.mts",
 			"scripts/release/verify-cli-sdk-artifacts.mts",
 			"scripts/release/cli-sdk-acceptance-child.mts",
+			"scripts/release/cli-sdk-adapters-acceptance-child.mts",
 			"scripts/release/financial-sdk-acceptance-child.mts",
 			"scripts/release/iac-sdk-acceptance-child.mts",
 			"scripts/release/fixtures/financial-sdk-scenario.json",
@@ -72,6 +88,10 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 			"packages/internal/runtime/wasm/",
 		],
 	],
+	...RELEASE_SERVICE_IMAGES.map(({ id }): [string, readonly string[]] => [
+		id,
+		SERVICE_IMAGE_INPUTS,
+	]),
 ]);
 
 const EXTRA_BUILD_INPUTS = new Set([...EXTRA_INPUTS.values()].flat());
@@ -305,6 +325,10 @@ function imagePackages(
 	id: string,
 	roots: ReadonlyMap<string, string>,
 ): readonly string[] {
+	const service = Object.entries(RELEASE_SERVICE_STAGE_SPECS).find(
+		([key]) => key === id,
+	);
+	if (service) return service[1] ? [service[1].packageName] : [];
 	const spec = Object.entries(RELEASE_OCI_STAGE_SPECS).find(
 		([key]) => key === id,
 	)?.[1];
@@ -326,6 +350,7 @@ function imagePackages(
 export function imageInputs(
 	tree: RepoTree,
 	packagesOf?: (id: string) => readonly string[],
+	services: readonly ReleaseImageSource[] = [],
 ): Map<string, ImageInputs> {
 	const roots = tree.read([
 		...sdkListPaths,
@@ -381,11 +406,8 @@ export function imageInputs(
 	}
 
 	const neededDirs = new Set<string>();
-	const imageClosures = new Map<
-		(typeof manifest.images)[number],
-		Set<string>
-	>();
-	for (const image of manifest.images) {
+	const imageClosures = new Map<ReleaseImageSource, Set<string>>();
+	for (const image of [...manifest.images, ...services]) {
 		const rootDirs = (
 			packagesOf?.(image.id) ?? imagePackages(image.id, roots)
 		).map((name) => {
@@ -732,6 +754,39 @@ export function gitTree(rev: string, cwd: string): RepoTree {
 	return tree;
 }
 
+const NOTHING_TO_STAGE = new Set(["hobo-mcp", "hobo-fleet-relay"]);
+
+export type ReleaseImageChecks = Readonly<{
+	docker: readonly string[];
+	staging: readonly string[];
+}>;
+
+export function releaseImageChecks(
+	affected: readonly AffectedImage[],
+): ReleaseImageChecks {
+	const docker = new Set<string>();
+	for (const { id, changed } of affected) {
+		const from = BUILT_FROM.get(id);
+		if (
+			changed.includes("layer") ||
+			changed.includes("new image") ||
+			(from !== undefined && docker.has(from))
+		)
+			docker.add(id);
+	}
+	const built = new Set(docker);
+	for (const id of built) {
+		const from = BUILT_FROM.get(id);
+		if (from) built.add(from);
+	}
+	return {
+		docker: [...docker],
+		staging: affected
+			.map(({ id }) => id)
+			.filter((id) => !built.has(id) && !NOTHING_TO_STAGE.has(id)),
+	};
+}
+
 function listFlag(
 	argv: readonly string[],
 	flag: string,
@@ -747,7 +802,11 @@ function main(): void {
 	const only = listFlag(argv, "--only");
 	const exclude = listFlag(argv, "--exclude") ?? new Set<string>();
 	const headRev = process.env.HOBO_CHECK_HEAD ?? "HEAD";
-	const head = imageInputs(releaseInputGitTree(headRev, root));
+	const head = imageInputs(
+		releaseInputGitTree(headRev, root),
+		undefined,
+		RELEASE_SERVICE_IMAGES,
+	);
 	let affected: AffectedImage[];
 	if (argv.includes("--all")) {
 		affected = orderedImageIds(head.keys()).map((id) => ({
@@ -762,12 +821,21 @@ function main(): void {
 			.toString("utf8")
 			.trim();
 		affected = affectedReleaseOciImages(
-			imageInputs(releaseInputGitTree(base, root)),
+			imageInputs(
+				releaseInputGitTree(base, root),
+				undefined,
+				RELEASE_SERVICE_IMAGES,
+			),
 			head,
 		);
 	}
+	const checks = releaseImageChecks(affected);
 	const selected = affected.filter(
-		({ id }) => (!only || only.has(id)) && !exclude.has(id),
+		({ id }) =>
+			(!only || only.has(id)) &&
+			!exclude.has(id) &&
+			(!argv.includes("--docker") || checks.docker.includes(id)) &&
+			(!argv.includes("--staging") || checks.staging.includes(id)),
 	);
 	if (argv.includes("--explain"))
 		for (const { id, changed } of affected)

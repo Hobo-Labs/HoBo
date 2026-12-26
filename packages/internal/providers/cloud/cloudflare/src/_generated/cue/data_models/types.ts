@@ -24,6 +24,9 @@ DnsZone?: DnsZone
 DnsZoneLookup?: DnsZoneLookup
 DnsMutationAck?: DnsMutationAck
 UnitFraction?: UnitFraction
+LoadBalancingOrigin?: LoadBalancingOrigin
+LoadBalancingResource?: LoadBalancingResource
+LoadBalancingPage?: LoadBalancingPage
 EquivalenceMapping?: EquivalenceMapping
 CapabilityManifestIndex?: CapabilityManifestIndex
 HelloBindleResource?: HelloBindleResource
@@ -126,6 +129,24 @@ success?: true
 }
 export interface DnsMutationAck {
 errors?: []
+success: true
+[k: string]: unknown | undefined
+}
+export interface LoadBalancingOrigin {
+address: string
+[k: string]: unknown | undefined
+}
+export interface LoadBalancingResource {
+description?: string
+id: DnsId
+name: string
+origins?: LoadBalancingOrigin[]
+[k: string]: unknown | undefined
+}
+export interface LoadBalancingPage {
+errors?: []
+result: LoadBalancingResource[]
+result_info?: DnsPagination
 success: true
 [k: string]: unknown | undefined
 }

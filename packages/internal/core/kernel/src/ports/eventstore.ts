@@ -61,7 +61,7 @@ export interface StreamFilter {
 
 export interface ReadAllOptions {
 	readonly after?: EventPosition;
-	readonly limit?: number;
+	readonly limit: number;
 	readonly filter?: StreamFilter;
 	readonly tenant?: string;
 	readonly lane?: string;
@@ -255,7 +255,7 @@ export interface ResetCheckpointOptions {
  * App authors should not depend on this directly; runtimes wire it.
  */
 export interface DurableEventStore extends EventStore {
-	readAll(options?: ReadAllOptions): AsyncIterable<PositionedEvent>;
+	readAll(options: ReadAllOptions): AsyncIterable<PositionedEvent>;
 	commit(request: DurableCommitRequest): Promise<DurableCommitResult>;
 	loadSnapshot?<S>(streamId: string): Promise<SnapshotRecord<S> | undefined>;
 	claimSubscription?(

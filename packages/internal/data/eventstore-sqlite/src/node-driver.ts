@@ -15,6 +15,7 @@ import { openSqlite } from "@hobo/core/sqlite";
 import { createSqliteConnectionDriver } from "./connection-driver.js";
 import type { SqliteDriver } from "./driver.js";
 import { inspectJournalSchema, JournalFormatError } from "./open.js";
+import { NATIVE_PRAGMAS } from "./schema.js";
 
 export interface NodeSqliteDriverOptions {
 	readonly path: string;
@@ -22,6 +23,7 @@ export interface NodeSqliteDriverOptions {
 
 interface DatabaseSyncOpenOptions {
 	readonly readBigInts?: boolean;
+	readonly timeout?: number;
 }
 
 export function createNodeSqliteDriver(
@@ -35,7 +37,10 @@ export function createNodeSqliteDriver(
 		)
 	)
 		throw new JournalFormatError("SQLite sidecars exist without a main file");
-	const openOptions: DatabaseSyncOpenOptions = { readBigInts: true };
+	const openOptions: DatabaseSyncOpenOptions = {
+		readBigInts: true,
+		timeout: NATIVE_PRAGMAS.busy_timeout,
+	};
 	const db = openSqlite(options.path, openOptions);
 	try {
 		const main = db
@@ -74,6 +79,44 @@ function inspectReadonly(path: string, immutable: boolean): void {
 	}
 }
 
+function inspectLive(path: string): void {
+	const url = pathToFileURL(path);
+	url.search = "mode=ro";
+	const db = openSqlite(url.href, {
+		readOnly: true,
+		timeout: NATIVE_PRAGMAS.busy_timeout,
+	});
+	try {
+		db.exec("BEGIN");
+		inspectJournalSchema(createSqliteConnectionDriver(db, "node"));
+	} finally {
+		db.close();
+	}
+}
+
+function reportingFormat(inspect: () => void): void {
+	try {
+		inspect();
+	} catch (error) {
+		if (error instanceof JournalFormatError) throw error;
+		throw new JournalFormatError(
+			`read-only schema inspection failed: ${String(error)}`,
+		);
+	}
+}
+
+function inspectCopy(path: string): void {
+	const directory = mkdtempSync(join(tmpdir(), "hobo-schema-inspection-"));
+	try {
+		const preview = join(directory, "journal.sqlite");
+		copyFileSync(path, preview, constants.COPYFILE_FICLONE);
+		copyFileSync(`${path}-wal`, `${preview}-wal`, constants.COPYFILE_FICLONE);
+		inspectReadonly(preview, false);
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+}
+
 function previewNativeJournal(path: string): void {
 	const wal = `${path}-wal`;
 	for (let attempt = 0; attempt < 3; attempt++) {
@@ -88,31 +131,14 @@ function previewNativeJournal(path: string): void {
 				"a shared-memory sidecar exists without its WAL",
 			);
 		try {
-			if (walBefore) {
-				const directory = mkdtempSync(
-					join(tmpdir(), "hobo-schema-inspection-"),
-				);
-				try {
-					const preview = join(directory, "journal.sqlite");
-					copyFileSync(path, preview, constants.COPYFILE_FICLONE);
-					copyFileSync(wal, `${preview}-wal`, constants.COPYFILE_FICLONE);
-					inspectReadonly(preview, false);
-				} finally {
-					rmSync(directory, { recursive: true, force: true });
-				}
-			} else {
-				inspectReadonly(path, true);
-			}
+			reportingFormat(() =>
+				walBefore ? inspectCopy(path) : inspectReadonly(path, true),
+			);
 		} catch (error) {
 			if (before !== fileState(path) || walBefore !== fileState(wal)) continue;
-			if (error instanceof JournalFormatError) throw error;
-			throw new JournalFormatError(
-				`read-only schema inspection failed: ${String(error)}`,
-			);
+			throw error;
 		}
 		if (before === fileState(path) && walBefore === fileState(wal)) return;
 	}
-	throw new JournalFormatError(
-		"database changed during schema inspection; retry after writers are idle",
-	);
+	reportingFormat(() => inspectLive(path));
 }
