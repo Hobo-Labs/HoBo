@@ -17,6 +17,7 @@ import {
 	NOT_NEEDED,
 } from "./ci-lanes.mts";
 import { checkpointBinding } from "./lane-checkpoints.mts";
+import type { LaneForecast } from "./lane-forecast.mts";
 
 const observedSeconds = new Map([
 	["workspace-tests", 115],
@@ -32,8 +33,11 @@ const observedSeconds = new Map([
 	["release-integration:0/1", 12],
 ]);
 
+const WORKSPACE_PAIR = "workspace-tests on their own runner";
+
 const slowestScopedSeconds = new Map([
 	["workspace-tests", 115],
+	[WORKSPACE_PAIR, 271],
 	["pricing-gate:0/2", 200],
 	["pricing-gate:1/2", 112],
 	["aws-emulator", 115],
@@ -53,6 +57,7 @@ const slowestScopedSeconds = new Map([
 const slowestWholeWorkspaceSeconds = new Map([
 	...slowestScopedSeconds,
 	["workspace-tests", 390],
+	[WORKSPACE_PAIR, 436],
 	["pr-gate-validation", 153],
 	["pr-affected", 563],
 	["pr-offpath", 48],
@@ -92,21 +97,37 @@ function executionSeconds(
 	list: readonly string[],
 	recorded: ReadonlyMap<string, number>,
 ): number {
-	const reusesWorkspaceTests = list.some((id) =>
-		id.startsWith("workspace-tests:"),
-	);
+	const shards = list.filter((id) => id.startsWith("workspace-tests:")).length;
+	const pair = shards && shards <= 2 ? recorded.get(WORKSPACE_PAIR) : undefined;
 	return estimateFabricExecution({
 		list,
 		lanes: new Map(loadLanes().map((lane) => [lane.id, lane])),
 		workers: 4,
 		workspaceWorkers: 2,
 		seconds: (id) => {
+			if (pair && id.startsWith("workspace-tests:")) return pair;
 			const seconds = recorded.get(id) ?? recorded.get(laneId(id));
-			return id === "pr-affected" && seconds && reusesWorkspaceTests
+			return id === "pr-affected" && seconds && shards
 				? Math.min(seconds, AFFECTED_SECONDS_AFTER_WORKSPACE_TESTS)
 				: seconds;
 		},
 	}).seconds;
+}
+
+export function laneForecast(
+	lanes: readonly string[],
+	wholeWorkspace: boolean,
+	actual: number,
+): LaneForecast {
+	return {
+		wholeWorkspace,
+		forecast: executionSeconds(
+			lanes,
+			wholeWorkspace ? slowestWholeWorkspaceSeconds : slowestScopedSeconds,
+		),
+		actual,
+		lanes,
+	};
 }
 
 export function distributionCost(

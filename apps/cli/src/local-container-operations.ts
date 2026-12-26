@@ -36,10 +36,18 @@ export function localContainerOperations(input: {
 	readonly store: ReturnType<typeof createRuntimeLocalEventStore>;
 	readonly scope: ApplicationObservation["scope"];
 	readonly observe: (signal: AbortSignal) => Promise<ApplicationObservation>;
+	readonly deployed?: () => Promise<boolean>;
 	readonly report?: ((line: string) => void) | undefined;
 	readonly countedChecks?: number;
 }): LocalOperations {
-	const { countedChecks = 1000, observe, report, scope, store } = input;
+	const {
+		countedChecks = 1000,
+		deployed = async () => true,
+		observe,
+		report,
+		scope,
+		store,
+	} = input;
 	const stream = `application-alerts:${scope.resource}`;
 	const actor = { kind: "agent", id: "local-alerts" } as const;
 
@@ -97,6 +105,7 @@ export function localContainerOperations(input: {
 	let failed = false;
 	async function check() {
 		try {
+			if (!(await deployed())) return;
 			await record(
 				await observe(
 					AbortSignal.any([closed.signal, AbortSignal.timeout(10_000)]),
@@ -122,7 +131,9 @@ export function localContainerOperations(input: {
 	return {
 		async observe(signal) {
 			const latest = await observe(signal);
-			await record(latest, false).catch(() => undefined);
+			await deployed()
+				.then((ready) => (ready ? record(latest, false) : undefined))
+				.catch(() => undefined);
 			return latest;
 		},
 		history: async () => (await active()).seen,

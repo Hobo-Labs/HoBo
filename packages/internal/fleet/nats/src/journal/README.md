@@ -14,6 +14,7 @@ leader.
 | Message | One per append: `{ v: 1, ownerEpoch, events }`, the batch's full envelopes and the stream's fencing epoch after the append |
 | Compare-and-set | The publish carries `Nats-Expected-Last-Subject-Sequence` set to the stream sequence of the last message this store read on the subject; error 10071 becomes `OptimisticSequenceConflictError` |
 | Position | `readAll` positions are `(stream sequence << 20) + place in batch + 1`; at most `2^20 - 2` events per append |
+| Page | `readAll` returns at most 1,000 events that match its filter, tenant and lane, and refuses a larger `limit`. `readJournal` from `@hobo/core` reads every page |
 
 ## Rules
 
