@@ -1,4 +1,5 @@
 import type { DestinationDialog } from "../destination.js";
+import { targetExecution } from "../execution.js";
 import { guideElement } from "../guide-element.js";
 import type { RoutingRules } from "../routing-rules.js";
 import {
@@ -226,6 +227,14 @@ export function poolControls(
 			info
 				? `Public copies on ${info.label}, checked before HoBo shares the link.`
 				: "Runs the app in this tab. No account needed.",
+			targetExecution(
+				id,
+				setup || (!provider && !context.local())
+					? "unsupported"
+					: !provider || info?.anonymous || keys.has(provider)
+						? "available"
+						: "credential-required",
+			),
 			() => {
 				const key = secret.value.trim();
 				if (key && !/^[!-~]{1,4096}$/u.test(key)) {

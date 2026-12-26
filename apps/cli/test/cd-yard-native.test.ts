@@ -627,6 +627,7 @@ describe("native resolver capability discovery", () => {
 								await resolveCredential(request.credentialRef);
 								await transport({
 									method: "PUT",
+									authority: "create",
 									url: "https://example.test/",
 									headers: {},
 									timeoutMs: 1,
@@ -688,6 +689,7 @@ describe("native destination approval", () => {
 								await transport({
 									...request,
 									method: "PUT",
+									authority: "create",
 									url: "https://edge.example/projects/two",
 								});
 								throw new Error("Unexpected write.");
@@ -894,9 +896,10 @@ it("pins Worker readback to the selected account and serves the retained module 
 	const projectionDigest = await delivery.projectionDigest?.(candidate);
 	expect(projectionDigest).toMatch(/^sha256:/u);
 	const operation = delivery.prepare({ ...candidate, projectionDigest });
-	expect(await operation.apply()).toBe(name);
+	const physicalId = await operation.apply();
+	expect(physicalId.split("/").at(-1)).toBe(name);
 	expect(await operation.observe()).toEqual({
-		physicalId: name,
+		physicalId,
 		artifactDigest: digest,
 		ready: true,
 	});

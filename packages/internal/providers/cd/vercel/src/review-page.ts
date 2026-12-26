@@ -14,8 +14,8 @@ form[hidden],[hidden]{display:none}
 .facts div{display:grid;grid-template-columns:minmax(7rem,23%) minmax(0,1fr);gap:.8rem;padding:.65rem 0;border-bottom:1px solid var(--line)}
 .facts div:last-child{border:0}
 dt{font-weight:bold}
-#status{border-inline-start:4px solid var(--accent);padding:.5rem 1rem}
-#status:focus{outline:3px solid var(--accent);outline-offset:4px}
+#status{border-inline-start:4px solid var(--spark);padding:.5rem 1rem}
+#status:focus{outline:3px solid var(--spark);outline-offset:4px}
 #receipt p{font-family:ui-monospace,monospace;font-size:.95rem}
 button:disabled{cursor:wait}
 @media(max-width:34rem){.facts div{display:block}form>button{width:100%}}

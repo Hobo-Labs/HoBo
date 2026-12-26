@@ -124,6 +124,7 @@ export async function publishHosted(
 			ref: { productId: resolver.productId, slot, logicalId: name },
 			desired,
 			owner,
+			...(target.type === "vercel" && { imports: [target.projectId] }),
 		});
 		if (write && target.type === "cloudflare") {
 			const prior = await resolver.read(request, transport);
