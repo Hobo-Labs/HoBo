@@ -28,7 +28,7 @@ other surfaces consume.
 
 ```bash
 pnpm --filter @hobo/stage-gate run build
-pnpm --filter @hobo/stage-gate run typecheck   # src, then src + test/ + contracts/ (tsconfig.test.json)
+pnpm --filter @hobo/stage-gate run typecheck   # src, then src + test/ + contracts/ + scripts/ (tsconfig.test.json)
 pnpm --filter @hobo/stage-gate run lint
 pnpm --filter @hobo/stage-gate run test
 pnpm --filter @hobo/stage-gate run test:schema   # cue vet -c of test/fixtures/records; needs cue v0.18.0

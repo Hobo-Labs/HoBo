@@ -420,7 +420,7 @@ description: d
 		const issues = await checkSkillsConformance(root, {
 			strictSkillNames: ["hobo-setup", "hobo-deploy", "draft", "repo", "sdlc"],
 		});
-		const codes = new Set(issues.map((issue) => issue.code));
+		const codes = new Set<string>(issues.map((issue) => issue.code));
 		for (const code of [
 			"name-folder-mismatch",
 			"disallowed-frontmatter-field",
