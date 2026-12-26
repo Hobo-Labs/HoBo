@@ -1236,7 +1236,7 @@ Two script tests were wrong about the tree they guard:
   spawn git against a fresh repository (no remote, no network), and such cases passed the 10 s default
   on a loaded runner.
 
-The shared single-process package config is the root `vitest.core.config.ts`, and the root `vitest.config.ts` re-exports `capVitestWorkers` and `vitestWorkerLimit`. A package Vitest config imports either one by a relative path, which `anti-slop-hobo/no-cross-package-relative-import` allows only between Vitest config files. No package config imports a Vitest setting from `scripts/`.
+The shared single-process package config is the root `vitest.core.config.ts`, and the root `vitest.config.ts` re-exports `capVitestWorkers` and `vitestWorkerLimit`. A package Vitest config imports either one by a relative path, which `anti-slop-hobo/no-cross-package-relative-import` allows only between Vitest config files. No package config imports a Vitest setting from `scripts/`. When a package's config starts or stops importing the root `vitest.config.ts`, update the expected suites in `scripts/test/dependent-tests.test.ts` in the same pull request.
 
 ## Running the scripts tests
 
