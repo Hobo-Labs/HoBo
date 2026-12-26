@@ -575,9 +575,22 @@ interface DigitalOceanRequest {
 
 export type DigitalOceanCall = DigitalOceanRequest & AuthorizedCall;
 
-function forwardedAuthority(call: AuthorizedCall): {
-	readonly authority?: MutationAuthority;
-} {
+type SendContext = Pick<DigitalOceanResolverContext, "transport" | "token"> &
+	Partial<Pick<DigitalOceanResolverContext, "knownPhysicalId">>;
+
+function missingPinnedResource(): ResolverError {
+	return new ResolverError(
+		"RESOLVER_PROVIDER_REJECTED",
+		"the pinned physical resource is absent; a replacement requires a new authorized resource identity",
+	);
+}
+
+function forwardedAuthority(
+	context: SendContext,
+	call: AuthorizedCall,
+): { readonly authority?: MutationAuthority } {
+	if (call.authority === "create" && context.knownPhysicalId !== undefined)
+		throw missingPinnedResource();
 	return call.authority === undefined ? {} : { authority: call.authority };
 }
 
@@ -588,14 +601,14 @@ function forwardedAuthority(call: AuthorizedCall): {
  * of these requests.
  */
 export async function send(
-	context: Pick<DigitalOceanResolverContext, "transport" | "token">,
+	context: SendContext,
 	call: DigitalOceanCall,
 ): Promise<TransportResponse> {
 	const body = call.json === undefined ? undefined : JSON.stringify(call.json);
 	const guarded = guardedDigitalOceanTransport(context.transport);
 	return guarded({
 		method: call.method,
-		...forwardedAuthority(call),
+		...forwardedAuthority(context, call),
 		url: digitaloceanApiUrl(call.path),
 		headers: {
 			accept: "application/json",
@@ -1998,7 +2011,7 @@ async function sendFunctions(
 	const guarded = guardedFunctionsTransport(context.transport, ns.apiHost);
 	return guarded({
 		method: call.method,
-		...forwardedAuthority(call),
+		...forwardedAuthority(context, call),
 		url: functionsUrl(ns.apiHost, call.path),
 		headers: {
 			accept: "application/json",
@@ -2711,6 +2724,8 @@ function appComponentSpec(
 				);
 			}
 			const observed = findComponent(app, context.name);
+			if (observed === undefined && context.knownPhysicalId !== undefined)
+				throw missingPinnedResource();
 			const parent = claimParentApp(context, app, appName);
 			if (observed !== undefined) claimComponent(context, app, observed);
 			const wanted =
@@ -2818,7 +2833,7 @@ async function sendSpaces(
 	const guarded = guardedSpacesTransport(context.transport, region);
 	return guarded({
 		method: call.method,
-		...forwardedAuthority(call),
+		...forwardedAuthority(context, call),
 		url,
 		headers: lowerCaseHeaders(signed.headers),
 		...(call.body === undefined ? undefined : { body: call.body }),
@@ -3706,11 +3721,7 @@ function createResolver(
 			if (context.knownPhysicalId !== undefined) {
 				const observed = await spec.read(context);
 				assertPinnedIdentity(context, observed);
-				if (!observed)
-					throw new ResolverError(
-						"RESOLVER_PROVIDER_REJECTED",
-						"the pinned physical resource is absent; a replacement requires a new authorized resource identity",
-					);
+				if (!observed) throw missingPinnedResource();
 			}
 			const result = await spec.reconcile(context);
 			assertPinnedIdentity(context, result);
