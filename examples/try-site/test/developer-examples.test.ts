@@ -150,6 +150,27 @@ it("answers 503 while the store is unavailable, then recovers", async () => {
 	await close();
 });
 
+it("includes a new leader from outside the first ten when the ranking changes", async () => {
+	const { store, close } = await leaderboard.openOffline();
+	for (let i = 0; i <= 10; i++)
+		await store.execute(["ZADD", "leaderboard", String(i), `player${i}`]);
+	let updated = false;
+	const handler = leaderboard.api({
+		execute: async (command) => {
+			const answer = await store.execute(command);
+			if (!updated && command[0] === "ZRANGE") {
+				updated = true;
+				await store.execute(["ZADD", "leaderboard", "11", "player0"]);
+			}
+			return answer;
+		},
+	});
+	expect((await ask(handler, leaderboard.kept)).result).toMatch(
+		/^200 \[\{"player":"player0","score":11\}/u,
+	);
+	await close();
+});
+
 it("keeps the highest score first when one changes during a read", async () => {
 	const { store, close } = await leaderboard.openOffline();
 	const score = (player: string, value: number) =>

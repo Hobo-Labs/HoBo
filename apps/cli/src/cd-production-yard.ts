@@ -552,7 +552,11 @@ export function yardProvider(
 			ctx,
 		);
 		if (outcome.ok) return "recorded" as const;
-		return outcome.reasons.some((r) => r.code === PROMOTION_REASON.campHeld)
+		return outcome.reasons.some(
+			(r) =>
+				r.code === PROMOTION_REASON.campHeld ||
+				r.code === PROMOTION_REASON.contractUncertain,
+		)
 			? ("held" as const)
 			: unavailable();
 	}

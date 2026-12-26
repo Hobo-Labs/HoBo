@@ -132,7 +132,7 @@ function priceOf({ cost }: Offer, currency: string | undefined): string {
 function changedFrom(value: string, old: string | undefined) {
 	return old === undefined || old === value
 		? undefined
-		: markup` <strong>Changed.</strong> <small>In use now: ${old}</small>`;
+		: markup` <strong>Changed.</strong> <small>Approved now: ${old}</small>`;
 }
 
 const factsOf = (offer: Offer, currency: string | undefined) =>
@@ -235,7 +235,7 @@ function decisions(
 	const withdraw =
 		used === undefined
 			? undefined
-			: markup`<li><p>Withdrawing the approval stops new plans from using the version in use. It does not stop what already runs.</p>${decisionForm(request, path, used.version, { action: "reject", label: "Reason to withdraw", button: "Withdraw the approval", className: "danger" })}</li>`;
+			: markup`<li><p>Withdrawing the approval records that ${organization.name} no longer accepts the approved version. It does not stop plans, deployments or what already runs.</p>${decisionForm(request, path, used.version, { action: "reject", label: "Reason to withdraw", button: "Withdraw the approval", className: "danger" })}</li>`;
 	return latest.state === "rejected" && used === undefined
 		? markup`<p>This version was refused. Request it again to reopen the review.</p>`
 		: markup`<ul class="list">${pending}${withdraw}</ul>`;
@@ -256,7 +256,7 @@ function capabilityBody(
 		older.length > 0
 			? markup`<section aria-labelledby="earlier"><h2 id="earlier">Earlier versions</h2><ul class="list">${older}</ul></section>`
 			: undefined;
-	return markup`<p><a href="${queuePath(organization.id)}">Capabilities of ${organization.name}</a></p><p><strong>${STATES[latest.state]}</strong>${used === undefined ? undefined : ". The earlier approved version stays in use until this one is approved."}</p><section aria-labelledby="allows"><h2 id="allows">What approval allows</h2><p>HoBo may place resources of ${organization.name} on ${review.providerId} when they need one of these.</p>${offersOf(latest, used)}</section><section aria-labelledby="evidence"><h2 id="evidence">Evidence</h2>${evidenceOf(latest, used)}</section><section aria-labelledby="decision"><h2 id="decision">Decision</h2>${decisions(organization, review, request)}</section><section aria-labelledby="history"><h2 id="history">History</h2>${historyOf(latest)}</section>${history}`;
+	return markup`<p><a href="${queuePath(organization.id)}">Capabilities of ${organization.name}</a></p><p><strong>${STATES[latest.state]}</strong>${used === undefined ? undefined : ". The earlier approved version stays approved until this one is."}</p><section aria-labelledby="allows"><h2 id="allows">What approval allows</h2><p>Approval records that ${organization.name} accepts ${review.providerId} for these.</p><p><strong>A decision here does not change what gets deployed yet.</strong> <code>hobo plan</code> and <code>hobo deploy</code> use the built-in providers and those added with <code>hobo add</code> or <code>hobo registry add</code>, even one refused here.</p>${offersOf(latest, used)}</section><section aria-labelledby="evidence"><h2 id="evidence">Evidence</h2>${evidenceOf(latest, used)}</section><section aria-labelledby="decision"><h2 id="decision">Decision</h2>${decisions(organization, review, request)}</section><section aria-labelledby="history"><h2 id="history">History</h2>${historyOf(latest)}</section>${history}`;
 }
 
 function requestedProvider(text: string, back: ConsolePath) {
@@ -347,7 +347,7 @@ export function capabilityPages(
 					title: "Capabilities",
 					body:
 						rows.length > 0
-							? markup`<p>Choose an organization to see what its deployments may use.</p><ul class="list">${rows}</ul>`
+							? markup`<p>Choose an organization to see the capabilities requested for it.</p><ul class="list">${rows}</ul>`
 							: markup`<p>You are not an owner or operator of any organization, so there is nothing for you to review.</p>`,
 				};
 			},

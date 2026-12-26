@@ -496,8 +496,8 @@ store. It starts nothing and gives the reason:
 The hosted recipe pairs a Cloudflare Worker with an Upstash database. HoBo
 hasn’t run it on either service. The
 [offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-upstash-live-leaderboard-v1.offer.json)
-shows what it would create. The recipe has no migration path for the scores, so
-read them through the API before you move.
+shows what it would create. The API returns only the ten leaders. To move all
+scores, export the sorted set from the store before you switch providers.
 
 </details>
 
