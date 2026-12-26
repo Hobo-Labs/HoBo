@@ -10,6 +10,7 @@ scope="$(git diff --name-only "$CI_BASE" HEAD |
 		scripts/ci/lanes/runner-controller-release.sh \
 		scripts/ci/lanes/runner-controller-release.scope.sh \
 		scripts/ci/lanes/runner-controller-release.json \
+		scripts/lib/deps-key.mts \
 		scripts/release/runner-controller-build.mts \
 		packages/internal/providers/ci/gh-actions/scripts/build-controller-release.mts)"
 if [ "$scope" = "run=false" ]; then
