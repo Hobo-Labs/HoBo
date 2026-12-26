@@ -29,6 +29,7 @@ import {
 	storeChoiceGuidance,
 	storeFailureReason,
 	storeIdOf,
+	storeOwnershipRefusal,
 	storeSignInGuidance,
 	takeHandOffSignIn,
 	uncertainStoreOperationRefusal,
@@ -62,11 +63,13 @@ import { resolveVercelJunction } from "./junction.js";
 import { parseVercelRedirect } from "./redirect.js";
 import {
 	createVercelConnectFlow,
+	OWNERSHIP_REMEDIATION,
 	readVercelConnection,
 	type StoredVercelConnection,
 	sameVercelConnection,
 	VERCEL_CLIENT_SECRET_KEY,
 	VERCEL_CONNECTION_KEYS,
+	vercelStoreRefusal,
 } from "./vercel.js";
 import {
 	awaitVercelDeviceToken,
@@ -83,6 +86,7 @@ import {
 	CD_DEPLOY_ENVIRONMENT,
 	type CdWorkloadDeps,
 	ensureCdWorkloadIdentity,
+	VercelProjectOwnershipError,
 	VercelSignInRejectedError,
 } from "./workload-identity.js";
 
@@ -187,6 +191,9 @@ function refused(
 	return { kind: "refused", result };
 }
 
+const ownershipRefused = (message: string) =>
+	refused("HOBO_CD_OWNERSHIP_UNPROVEN", message, OWNERSHIP_REMEDIATION);
+
 async function journalStep(
 	store: OpenedSecretStore,
 	provisioners: readonly JournalMemberProvisioner[] | undefined,
@@ -214,6 +221,9 @@ async function journalStep(
 			return refused("HOBO_CD_JOURNAL_SETTINGS_INVALID", error.message, [
 				"Restore the journal fleet and witness settings in your secret store, then run hobo cd up again.",
 			]);
+		const unproven =
+			error instanceof Error ? storeOwnershipRefusal(error) : undefined;
+		if (unproven !== undefined) return ownershipRefused(unproven);
 		return refused(
 			"HOBO_CD_JOURNAL_NOT_PROVISIONED",
 			`The CD journal's fleet could not be provisioned: ${error instanceof Error ? error.message : String(error)}`,
@@ -242,15 +252,6 @@ async function ready(
 		return refused("HOBO_CD_VERCEL_JUNCTION_UNRESOLVED", resolved.message, [
 			"Run hobo cd up again; if it persists, check access to the secret store.",
 		]);
-	const journal = await journalStep(store, provisioners, false);
-	if (!Array.isArray(journal)) return journal;
-	if (provisioners !== undefined && provisioners.length > 0) {
-		const current = await resolveVercelJunction(store, vault, matches);
-		if (!current.ok)
-			return refused("HOBO_CD_VERCEL_JUNCTION_UNRESOLVED", current.message, [
-				"Run hobo cd up again; if it persists, check access to the secret store.",
-			]);
-	}
 	let identity: PreparedStep;
 	try {
 		identity = await ensureCdWorkloadIdentity({
@@ -265,6 +266,13 @@ async function ready(
 			return refused(VERCEL_SIGN_IN_REJECTED, error.message, [
 				"Run hobo cd up again: HoBo connects Vercel afresh.",
 			]);
+		const unproven =
+			error instanceof VercelProjectOwnershipError
+				? error.message
+				: error instanceof Error
+					? storeOwnershipRefusal(error)
+					: undefined;
+		if (unproven !== undefined) return ownershipRefused(unproven);
 		return refused(
 			"HOBO_CD_WORKLOAD_IDENTITY_FAILED",
 			`The identity HoBo.CD on Vercel reads its journal with could not be made: ${error instanceof Error ? error.message : String(error)}`,
@@ -272,6 +280,15 @@ async function ready(
 				"Run hobo cd up again. If it persists, the message names the service that refused: the Vercel connection must reach the team and project, and the Infisical sign-in must manage identities in the project.",
 			],
 		);
+	}
+	const journal = await journalStep(store, provisioners, false);
+	if (!Array.isArray(journal)) return journal;
+	if (provisioners !== undefined && provisioners.length > 0) {
+		const current = await resolveVercelJunction(store, vault, matches);
+		if (!current.ok)
+			return refused("HOBO_CD_VERCEL_JUNCTION_UNRESOLVED", current.message, [
+				"Run hobo cd up again; if it persists, check access to the secret store.",
+			]);
 	}
 	return {
 		kind: "ready",
@@ -560,6 +577,13 @@ async function prepareVercelWithVault(
 			);
 		const store = owner.opened;
 		const http = deps.fetch ?? fetch;
+		const unwritable = await vercelStoreRefusal(store, VERCEL_CONNECTION_KEYS);
+		if (unwritable !== undefined)
+			return refused(
+				unwritable.code,
+				unwritable.message,
+				unwritable.remediation,
+			);
 		// Through the HoBo MCP server no call may block on a person: the grant
 		// runs off the request path and writes the connection to the store;
 		// the next call finds it there (the "unchanged" path above).
@@ -687,6 +711,14 @@ async function prepareVercelWithVault(
 								code: error.code,
 								message: error.message,
 							};
+						const unproven =
+							error instanceof Error ? storeOwnershipRefusal(error) : undefined;
+						if (unproven !== undefined)
+							return {
+								state: "failed",
+								code: "HOBO_CD_OWNERSHIP_UNPROVEN",
+								message: unproven,
+							};
 						const why =
 							error instanceof Error ? storeFailureReason(error) : undefined;
 						return {
@@ -779,6 +811,9 @@ async function prepareVercelWithVault(
 				return refused(error.code, error.message, [
 					"Run hobo cd up --hand-off again for a new code.",
 				]);
+			const unproven =
+				error instanceof Error ? storeOwnershipRefusal(error) : undefined;
+			if (unproven !== undefined) return ownershipRefused(unproven);
 			const why =
 				error instanceof Error ? storeFailureReason(error) : undefined;
 			return refused(
@@ -891,6 +926,23 @@ async function prepareVercelWithVault(
 			const hasSecret =
 				secretRead.status === "ok" && Boolean(secretRead.material);
 			if (secretRead.status === "ok" && !hasSecret) return unavailableFlow();
+			const unwritable = await vercelStoreRefusal(store, [
+				...VERCEL_CONNECTION_KEYS,
+				...(hasSecret ? [] : [VERCEL_CLIENT_SECRET_KEY]),
+				...(hasSecret && basics.missing.length === 0
+					? []
+					: ["HOBO_CD_SETTINGS"]),
+			]);
+			if (unwritable !== undefined)
+				return {
+					initial: {
+						kind: "failed",
+						provider: "vercel",
+						message: unwritable.message,
+						remediation: unwritable.remediation,
+					},
+					onAction: async (_action, _params, current) => ({ step: current }),
+				};
 			const stageSettings = hasSecret
 				? CD_SETTINGS
 				: [...CD_SETTINGS, CLIENT_SECRET_SETTING];
@@ -922,11 +974,16 @@ async function prepareVercelWithVault(
 					if (secret !== undefined && secret !== "") {
 						try {
 							await store.port.put(VERCEL_CLIENT_SECRET_KEY, secret);
-						} catch {
+						} catch (error) {
+							const unproven =
+								error instanceof Error
+									? storeOwnershipRefusal(error)
+									: undefined;
 							return {
 								ok: false,
 								errors: {
-									HOBO_CD_VERCEL_CLIENT_SECRET: `Could not write it to ${store.id}.`,
+									HOBO_CD_VERCEL_CLIENT_SECRET:
+										unproven ?? `Could not write it to ${store.id}.`,
 								},
 							};
 						}

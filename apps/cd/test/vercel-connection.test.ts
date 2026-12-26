@@ -24,6 +24,8 @@ import {
 	VERCEL_CLIENT_SECRET_KEY,
 	vercelJunction,
 } from "../src/index.js";
+import { withForeignEntries } from "./support/foreign-entries.js";
+import { fakeWorkload } from "./support/workload.js";
 
 // `hobo cd up`'s Vercel connection and the Vercel provider junction: the
 // integration's code exchanged with a client secret read from the store, the
@@ -161,6 +163,56 @@ describe("createVercelConnectFlow", () => {
 		);
 		expect(step.step.kind).toBe("connected");
 		expect(flow.outcome()).toBe("unchanged");
+		expect(vercel.calls).toEqual([]);
+	});
+
+	it("names an entry refused while it deposits the connection", async () => {
+		const { store } = await memoryStore();
+		const { put } = withForeignEntries(store.port, ["HOBO_CD_VERCEL_TOKEN"]);
+		const flow = flowWith(
+			{ ...store, port: { ...store.port, put } },
+			fakeVercel().fetch,
+		);
+		const chosen = await flow.onAction(
+			"connect.chooseStore",
+			{ store: "infisical" },
+			flow.initial,
+		);
+		await flow.onAction("connect.start", {}, chosen.step);
+		const done = await flow.onCallback?.(
+			new URLSearchParams({ code: "one-time", state: "state-1" }),
+			chosen.step,
+		);
+		expect(done?.step).toMatchObject({
+			kind: "failed",
+			message: expect.stringContaining("HOBO_CD_VERCEL_TOKEN"),
+		});
+	});
+
+	it("proves the entries it will write before asking the owner to install", async () => {
+		const { store } = await memoryStore();
+		const vercel = fakeVercel();
+		const flow = flowWith(
+			{
+				...store,
+				port: withForeignEntries(store.port, [
+					"HOBO_CD_VERCEL_TOKEN",
+					"HOBO_CD_VERCEL_TEAM_ID",
+				]),
+			},
+			vercel.fetch,
+		);
+		const chosen = await flow.onAction(
+			"connect.chooseStore",
+			{ store: "infisical" },
+			flow.initial,
+		);
+		expect(chosen.step).toMatchObject({
+			kind: "failed",
+			message: expect.stringContaining(
+				"HOBO_CD_VERCEL_TOKEN, HOBO_CD_VERCEL_TEAM_ID",
+			),
+		});
 		expect(vercel.calls).toEqual([]);
 	});
 
@@ -610,6 +662,7 @@ describe("prepareVercelConnection", () => {
 			locator: memorySettings(LOCATOR),
 			vault,
 			openStore: opened(store),
+			workload: fakeWorkload(),
 			journalProvisioners: [
 				{
 					plan: "neon-claimable",
@@ -640,6 +693,7 @@ describe("prepareVercelConnection", () => {
 			locator: memorySettings(LOCATOR),
 			vault: signedInVault(),
 			openStore: opened(store),
+			workload: fakeWorkload(),
 			journalProvisioners: [
 				{
 					plan: "neon-claimable",
@@ -664,6 +718,51 @@ describe("prepareVercelConnection", () => {
 		expect(JSON.stringify(result)).not.toContain("private store details");
 	});
 
+	it.each([
+		{ foreign: ["HOBO_CD_POSTGRES_CLAIM_JOURNAL_2", "HOBO_CD_SETTINGS"] },
+		{ foreign: ["HOBO_CD_WORKLOAD_IDENTITY_ID"] },
+	])(
+		"refuses before creating a database when $foreign are not HoBo's",
+		async ({ foreign }) => {
+			const { store } = await memoryStore();
+			await store.port.put("HOBO_CD_VERCEL_TOKEN", TOKEN);
+			await store.port.put("HOBO_CD_VERCEL_TEAM_ID", "team_test");
+			await store.port.put("HOBO_CD_VERCEL_INSTALLATION_ID", "icfg_test");
+			const created: string[] = [];
+			const vault = signedInVault();
+			vault.put("INFISICAL_TOKEN", "owner-session");
+			const result = await prepareVercelConnection(prepareInput(), {
+				env: {},
+				locator: memorySettings(LOCATOR),
+				vault,
+				workload: fakeWorkload(),
+				openStore: opened({
+					...store,
+					port: withForeignEntries(store.port, foreign),
+				}),
+				journalProvisioners: [
+					{
+						plan: "neon-claimable",
+						async create({ member }) {
+							created.push(member);
+							return {
+								connectionString: `postgresql://u:p@${member}.example/db`,
+							};
+						},
+					},
+				],
+			});
+			expect(result).toMatchObject({
+				kind: "refused",
+				result: {
+					code: "HOBO_CD_OWNERSHIP_UNPROVEN",
+					message: expect.stringContaining(foreign.join(", ")),
+				},
+			});
+			expect(created).toEqual([]);
+		},
+	);
+
 	it("treats a provider error with a forged claim-refusal name as uncertain", async () => {
 		const { store } = await memoryStore();
 		await store.port.put("HOBO_CD_VERCEL_TOKEN", TOKEN);
@@ -674,6 +773,7 @@ describe("prepareVercelConnection", () => {
 			locator: memorySettings(LOCATOR),
 			vault: signedInVault(),
 			openStore: opened(store),
+			workload: fakeWorkload(),
 			journalProvisioners: [
 				{
 					plan: "neon-claimable",
@@ -709,6 +809,7 @@ describe("prepareVercelConnection", () => {
 			locator,
 			vault: signedInVault(),
 			openStore: opened(store),
+			workload: fakeWorkload(),
 			journalProvisioners: [
 				{
 					plan: "neon-claimable",
@@ -741,6 +842,7 @@ describe("prepareVercelConnection", () => {
 			locator: memorySettings(LOCATOR),
 			vault: signedInVault(),
 			openStore: opened(store),
+			workload: fakeWorkload(),
 			journalProvisioners: [
 				{
 					plan: "neon-claimable",
@@ -1175,6 +1277,37 @@ describe("prepareVercelConnection", () => {
 		expect(JSON.stringify(outcome)).not.toContain("HOBO_OWNER_PAGE");
 	});
 
+	it("shows every entry it may not write on the setup page before it asks for anything", async () => {
+		const { store } = await memoryStore(false);
+		const port = await freePort();
+		const outcome = await prepareVercelConnection(prepareInput(), {
+			env: {
+				HOBO_CD_VERCEL_REDIRECT_URI: `http://127.0.0.1:${port}/vercel/callback`,
+			},
+			interactive: true,
+			vault: signedInVault(),
+			locator: memorySettings(LOCATOR),
+			openStore: opened({
+				...store,
+				port: withForeignEntries(store.port, [
+					"HOBO_CD_VERCEL_TOKEN",
+					"HOBO_CD_SETTINGS",
+				]),
+			}),
+			openBrowser: (url) => {
+				void fetch(`${url}view`);
+			},
+		});
+		expect(outcome).toMatchObject({
+			kind: "refused",
+			result: {
+				message: expect.stringContaining(
+					"HOBO_CD_VERCEL_TOKEN, HOBO_CD_SETTINGS",
+				),
+			},
+		});
+	});
+
 	it("sets everything up through the ceremony: the client secret lands in the store, never in settings", async () => {
 		const { store, names } = await memoryStore(false);
 		const vercel = fakeVercel();
@@ -1193,7 +1326,7 @@ describe("prepareVercelConnection", () => {
 			openStore: opened(store),
 			workload: {
 				teamSlug: async () => "acme",
-				enableProjectOidc: async () => "absent",
+				enableProjectOidc: async () => undefined,
 				admin: () => ({
 					createProject: async () => ({ projectId: "unused" }),
 					createFolder: async () => ({ folderId: "unused" }),

@@ -3,6 +3,7 @@ import {
 	familySettings,
 	type OpenedSecretStore,
 	OwnerStoreOperationUncertainError,
+	storeOwnershipRefusal,
 	supportsAtomicOwnerClaim,
 	withPreparedStoreWriteLock,
 	withStoreWriteLock,
@@ -158,12 +159,21 @@ export async function prepareJournalFleet(input: {
 		for (const member of all)
 			if (!(await holds(store, journalMemberUrlEntry(member.id))))
 				missing.push(member);
+		const unchangedSettings = saved[JOURNAL_FLEET_SETTING] !== undefined;
+		if (missing.length > 0 || !unchangedSettings)
+			await store.port.proveWritable?.([
+				...missing.flatMap((member) => [
+					journalMemberUrlEntry(member.id),
+					journalMemberClaimEntry(member.id),
+				]),
+				"HOBO_CD_SETTINGS",
+			]);
 		return {
 			saved,
 			layout,
 			missing,
 			roster: `${layout.members.map(entry).join(", ")}; witness ${layout.witnesses.map(entry).join(", ")}`,
-			unchangedSettings: saved[JOURNAL_FLEET_SETTING] !== undefined,
+			unchangedSettings,
 		};
 	};
 	const initial = await inspect();
@@ -253,7 +263,8 @@ export async function prepareJournalFleet(input: {
 						.join(","),
 				});
 				return { kind: "completed", state, claimBeforeMs } as const;
-			} catch {
+			} catch (error) {
+				if (error instanceof Error && storeOwnershipRefusal(error)) throw error;
 				throw new OwnerStoreOperationUncertainError();
 			}
 		},
@@ -319,6 +330,7 @@ async function issueJournalClaim(input: JournalClaimRequest) {
 		throw new JournalMemberNotClaimableError(
 			`HoBo cannot make a claim link for ${member.plan} databases.`,
 		);
+	await store.port.proveWritable?.([journalMemberClaimEntry(member.id)]);
 	const link = await provisioner.issueClaimLink({
 		idempotencyKey: journalMemberKey(member.id),
 		store,
@@ -340,7 +352,8 @@ export async function prepareJournalClaim(
 		const linkEntry = journalMemberClaimEntry(member);
 		try {
 			await input.store.port.put(linkEntry, link.url);
-		} catch {
+		} catch (error) {
+			if (error instanceof Error && storeOwnershipRefusal(error)) throw error;
 			throw new OwnerStoreOperationUncertainError();
 		}
 		return {

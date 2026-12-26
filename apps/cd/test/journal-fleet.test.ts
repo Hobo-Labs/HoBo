@@ -12,6 +12,7 @@ import {
 	prepareJournalClaim,
 	prepareJournalFleet,
 } from "../src/index.js";
+import { withForeignEntries } from "./support/foreign-entries.js";
 
 function memoryStore(): OpenedSecretStore {
 	return {
@@ -146,6 +147,19 @@ describe("prepareJournalFleet", () => {
 				"journal-1:neon-claimable,journal-2:neon-claimable,journal-3:neon-claimable",
 			HOBO_CD_POSTGRES_WITNESSES: "journal-witness:neon-claimable",
 		});
+	});
+
+	it("reports an entry refused while it writes as unproven, not as uncertain", async () => {
+		const store = memoryStore();
+		const { put } = withForeignEntries(store.port, [
+			journalMemberUrlEntry("journal-1"),
+		]);
+		await expect(
+			prepareJournalFleet({
+				store: { ...store, port: { ...store.port, put } },
+				provisioners: [fakeNeon().provisioner],
+			}),
+		).rejects.toMatchObject({ code: "ownership-unproven" });
 	});
 
 	it("creates nothing on a re-run, and resumes an interrupted run", async () => {
@@ -343,6 +357,40 @@ describe("prepareJournalFleet", () => {
 });
 
 describe("prepareJournalClaim", () => {
+	it("refuses a foreign destination before issuing the claim link", async () => {
+		const store = memoryStore();
+		const neon = fakeNeon();
+		const provisioners = [neon.provisioner];
+		await prepareJournalFleet({ store, provisioners });
+		const member = "journal-1";
+		const port = withForeignEntries(store.port, [
+			journalMemberClaimEntry(member),
+		]);
+		await expect(
+			prepareJournalClaim({ store: { ...store, port }, provisioners, member }),
+		).rejects.toMatchObject({ code: "ownership-unproven" });
+		expect(neon.issued).toEqual([]);
+	});
+
+	it("reports a destination that changed ownership during the claim", async () => {
+		const store = memoryStore();
+		const neon = fakeNeon();
+		const provisioners = [neon.provisioner];
+		await prepareJournalFleet({ store, provisioners });
+		const member = "journal-1";
+		const { put } = withForeignEntries(store.port, [
+			journalMemberClaimEntry(member),
+		]);
+		await expect(
+			prepareJournalClaim({
+				store: { ...store, port: { ...store.port, put } },
+				provisioners,
+				member,
+			}),
+		).rejects.toMatchObject({ code: "ownership-unproven" });
+		expect(neon.issued).toHaveLength(1);
+	});
+
 	it("puts a fresh link for one member into the store and names where", async () => {
 		const store = memoryStore();
 		const neon = fakeNeon();
