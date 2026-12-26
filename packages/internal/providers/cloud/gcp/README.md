@@ -84,9 +84,9 @@ be read as evidence that a GCP deployment works.
 
 The catalog above is no longer the whole story: `gcpResolvers({ projectId,
 resolveCredential })` and `gcpResolverRegistry(…)` implement core's
-`ResourceResolver` contract for **eight** of the fourteen catalogued products,
+`ResourceResolver` contract for the products in `GCP_RESOLVED_PRODUCT_IDS`,
 calling Google's REST APIs directly over an injected, guarded `HttpTransport` —
-no IaC engine, no state file. The six products with no convergent path ship no
+no IaC engine, no state file. The products with no convergent path ship no
 resolver at all and are declared in `GCP_UNRESOLVED_PRODUCT_IDS`.
 
 ### Endpoints covered
@@ -131,18 +131,63 @@ without a resolver fails unless the gap is declared.
 ### Convergence
 
 Every `reconcile()` is read-or-create: GET the deterministically named resource,
-create only when it is absent, then apply the mutable deltas. Running it twice
+create only when it is absent, otherwise prove that HoBo owns it and apply the
+mutable deltas. Running it twice
 yields the same `physicalId`, one resource and exactly one create call — the
-tests assert that per product. `delete()` treats 404 as success, so re-running a
-teardown is safe. **`"replace"` is never emitted**: drift on an immutable field
+tests assert that per product. `delete()` reads first: an absent resource is
+success, so re-running a teardown is safe, and a resource HoBo cannot prove is
+its own is refused. **`"replace"` is never emitted**: drift on an immutable field
 (a bucket's location, a Cloud SQL region or major version, a secret's
 replication) is reported as a diagnostic for a human rather than "fixed" by
 destroying data.
 
 Pub/Sub, Secret Manager and Cloud Tasks answer a second create with
 `409 ALREADY_EXISTS`. That is used as a convergence signal only *after* a GET
-missed and only by **re-reading** — a bare create-and-swallow-409 would hide a
-real conflict behind a shrug.
+missed and only by **re-reading** and proving ownership of what the re-read
+found. A resource somebody else created in between is refused.
+
+### Which resources HoBo may change
+
+A name is not proof. Before a resolver changes or deletes an existing resource
+it calls `claimOwnership` from `@hobo/core`, and refuses with
+`RESOLVER_OWNERSHIP_UNPROVEN` when the proof is missing. The mark goes into the
+create request itself, so a create whose response was lost is recognised on the
+retry. `read()` refuses a resource of another owner when the request names an
+owner, and only observes when it does not.
+
+| Product | Proof | Written by | Read by |
+| --- | --- | --- | --- |
+| Cloud Storage bucket | label `hobo-owner` | `labels` in `buckets.insert` | `buckets.get` |
+| Pub/Sub topic | label `hobo-owner` | `labels` in `topics.create` | `topics.get` |
+| Secret Manager secret | label `hobo-owner` | `labels` in `secrets.create` | `secrets.get` |
+| Cloud SQL instance | label `hobo-owner` | `settings.userLabels` in `instances.insert` | `instances.get` |
+| Memorystore instance | label `hobo-owner` | `labels` in `instances.create` | `instances.get` |
+| Cloud Run service and job | annotation `hobo.dev/owner` | `annotations` in `create` and every `patch` | `get` |
+| Cloud Tasks queue | the recorded resource name | nothing: a queue has no labels or annotations | the request's `physicalId` |
+
+The label holds `resourceOwnerMark(owner)`, because a label value is limited to
+63 lowercase characters. The annotation holds the whole owner. Label updates are
+never sent: the `PATCH` calls of the labelled products name only the fields they
+change, so the mark and the customer's own labels stay. The Cloud Run mask
+includes `annotations`, so its update sends back every annotation it read and
+is fenced by the observed `etag`.
+
+Limits:
+
+- A Cloud Tasks queue whose create response was lost before its name was
+  recorded is refused on the retry. Delete the queue, or record its resource
+  name, to continue. A queue somebody deleted and created again under the same
+  name cannot be told apart from the recorded one.
+- A request without an owner writes no mark and is proven only by its recorded
+  `physicalId`. A resource carrying another owner's mark is then judged by that
+  recorded id alone.
+- Resources created before the mark existed carry none and are refused when the
+  request names an owner.
+- Anyone who may edit labels or annotations in the project can forge or remove a
+  mark. Bucket names are global and Cloud Storage returns only a project
+  number, so the bucket's project is not compared with the configured one.
+- The proof is read just before the change. Only Cloud Run updates are fenced
+  against a replacement in between.
 
 ### Long-running Operations, handled honestly
 
@@ -177,7 +222,7 @@ cannot be sent to the Cloud Storage host.
 
 ### HONEST SCOPE — resolvers
 
-This supersedes the "catalog only" note above for the eight products listed
+This supersedes the "catalog only" note above for the resolved products listed
 here, and only for them.
 
 - The resolvers are exercised against an **injected fake transport**. There is
@@ -200,7 +245,9 @@ here, and only for them.
 
 ### Budgeted Cloud Run execution
 
-Budgeted execution supplies complete `ownershipRef` and `artifactDigest` sha256 refs.
+Budgeted execution supplies a sha256 `desired.artifactDigest` and the request's
+`owner`. `desired.ownershipRef` is accepted and ignored; ownership comes only
+from `owner`.
 The resolver writes native `hobo.dev/owner` / `hobo.dev/artifact` annotations and
 publishes the observed native artifact annotation as `outputs.artifactMarker`.
 `outputs.artifactDigest` is the independently read container image's immutable OCI

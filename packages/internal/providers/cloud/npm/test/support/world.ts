@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type {
-	HttpTransport,
-	JsonValue,
-	ResolveRequest,
-	TransportRequest,
-	TransportResponse,
+import {
+	type HttpTransport,
+	type JsonValue,
+	parseResolveRequest,
+	type ResolveRequest,
+	type TransportRequest,
+	type TransportResponse,
 } from "@hobo/core";
 import {
 	type PactDocument,
@@ -104,13 +105,13 @@ export function recordedResponse(description: string): TransportResponse {
 const GET = `GET /${NAME}`;
 const UNCACHED = `GET /${NAME}?write=true`;
 const PUBLISH = `PUT /${NAME}`;
+const CANDIDATE = `PUT /-/package/${NAME}/dist-tags/candidate`;
 const STABLE = `PUT /-/package/${NAME}/dist-tags/stable`;
 const SCOPED_EXCHANGE = `POST /-/npm/v1/oidc/token/exchange/package/${NAME.replace("/", "%2f")}`;
 const UNSCOPED_EXCHANGE = `POST /-/npm/v1/oidc/token/exchange/package/${UNSCOPED_NAME}`;
 const UNSCOPED_GET = `GET /${UNSCOPED_NAME}`;
 const UNSCOPED_UNCACHED = `GET /${UNSCOPED_NAME}?write=true`;
 const UNSCOPED_PUBLISH = `PUT /${UNSCOPED_NAME}`;
-const VERDACCIO_GET = `GET /registry/${NAME}`;
 const VERDACCIO_UNCACHED = `GET /registry/${NAME}?write=true`;
 const VERDACCIO_PUBLISH = `PUT /registry/${NAME}`;
 
@@ -118,6 +119,13 @@ export const NPM_INTERACTIONS = {
 	neverPublished: "observe a package that has never been published",
 	publish: "publish version 1.2.3 with an explicit dist-tag",
 	published: "observe the published version and its dist-tags",
+	publishPublic: "publish the first version of a package with public access",
+	tagCandidate: "move the candidate dist-tag to 1.2.3",
+	untaggedBeside124:
+		"read 1.2.3 published beside 1.2.4 holding every dist-tag uncached",
+	deprecateCandidate: "deprecate version 1.2.3 tagged candidate",
+	uncachedDeprecatedCandidate:
+		"confirm the deprecation of 1.2.3 tagged candidate uncached",
 	promote: "move the stable dist-tag to 1.2.3 (promotion)",
 	exchange:
 		"exchange a CI OIDC ID token for a short-lived publish token (trusted publishing, npmjs only, unscoped names)",
@@ -131,25 +139,26 @@ export const NPM_INTERACTIONS = {
 	otp: "publish refused: the account enforces 2FA on writes (401 OTP challenge)",
 	publishedOver:
 		"publish refused: the version already exists (403 cannot publish over)",
-	publishedOverLatest:
-		"publish refused with the latest dist-tag: the version already exists (403 cannot publish over)",
 	whollyUnpublished: "observe a package unpublished in its entirety",
-	stableBehind: "observe 1.2.3 tagged candidate while stable still names 1.2.2",
-	only124: "observe 1.2.4 holding every dist-tag",
-	beside124: "observe 1.2.3 and 1.2.4 after 1.2.3 was published beside them",
-	tampered: "observe 1.2.3 published with other bytes",
-	tamperedNoShasum: "observe 1.2.3 published with other bytes and no shasum",
-	weakIntegrity: "observe 1.2.3 whose integrity names no strong hash",
-	shasumMismatch: "observe 1.2.3 whose shasum disagrees with its integrity",
+	uncachedWhollyUnpublished:
+		"read a package unpublished in its entirety uncached",
+	stableBehind:
+		"read 1.2.3 tagged candidate while stable still names 1.2.2 uncached",
+	only124: "read 1.2.4 holding every dist-tag uncached",
+	tamperedNoShasum:
+		"read 1.2.3 published with other bytes and no shasum uncached",
+	weakIntegrity: "read 1.2.3 whose integrity names no strong hash uncached",
+	shasumMismatch:
+		"read 1.2.3 whose shasum disagrees with its integrity uncached",
 	previouslyUnpublished:
-		"observe 1.2.4 after 1.2.3 was published and unpublished",
+		"read 1.2.4 after 1.2.3 was published and unpublished uncached",
 	unpublishedOther:
-		"observe a package unpublished in its entirety that never held 1.2.3",
+		"read a package unpublished in its entirety that never held 1.2.3 uncached",
 	latestOnly: "observe 1.2.3 tagged latest only",
 	deprecated: "observe the deprecated version",
 	anonymous: "observe a public package without credentials",
 	readRefused:
-		"observe refused: the token is invalid (401 Basic, Bearer challenge)",
+		"read refused: the token is invalid (401 Basic, Bearer challenge)",
 	uncachedAbsent:
 		"read the writable packument uncached before the version exists",
 	uncachedPublished: "confirm the publish of 1.2.3 tagged candidate uncached",
@@ -173,17 +182,17 @@ export const NPM_INTERACTIONS = {
 	scopedExchange:
 		"exchange a CI OIDC ID token for a scoped package's publish token (encoded name)",
 	scopedNeverPublished:
-		"observe a scoped package that has never been published, with the exchanged token",
+		"read a scoped package that has never been published, with the exchanged token, uncached",
 	scopedPublish: "publish scoped version 1.2.3 with the exchanged token",
 	scopedUncachedPublished:
 		"confirm the scoped publish with the exchanged token uncached",
 	unscopedNeverPublished:
-		"observe an unscoped package that has never been published, with the exchanged token",
+		"read an unscoped package that has never been published, with the exchanged token, uncached",
 	unscopedPublish: "publish unscoped version 1.2.3 with the exchanged token",
 	unscopedUncachedPublished:
 		"confirm the unscoped publish with the exchanged token uncached",
 	verdaccioNeverPublished:
-		"observe a package that has never been published on a Verdaccio origin with a base path",
+		"read a package that has never been published on a Verdaccio origin with a base path uncached",
 	verdaccioPublish:
 		"publish version 1.2.3 to a Verdaccio origin with a base path",
 	verdaccioUncachedPublished:
@@ -232,7 +241,6 @@ const PUBLISHED = {
 const PROMOTED = { [UNCACHED]: I.uncachedPromoted };
 const BEHIND_CDN = {
 	[GET]: I.neverPublished,
-	[PUBLISH]: I.publishedOver,
 	[UNCACHED]: I.uncachedPublished,
 };
 
@@ -241,6 +249,41 @@ export const NPM_SCENARIOS = {
 		"absent",
 		{ absent: ABSENT, published: PUBLISHED, promoted: PROMOTED },
 		{ [PUBLISH]: "published", [STABLE]: "promoted" },
+	),
+	freshPublic: lifecycle(
+		"absent",
+		{
+			absent: { ...ABSENT, [PUBLISH]: I.publishPublic },
+			published: PUBLISHED,
+		},
+		{ [PUBLISH]: "published" },
+	),
+	latestAwaitingCandidate: lifecycle(
+		"untagged",
+		{
+			untagged: { [UNCACHED]: I.uncachedLatest, [CANDIDATE]: I.tagCandidate },
+			published: PUBLISHED,
+		},
+		{ [CANDIDATE]: "published" },
+	),
+	untaggedBeside124: lifecycle(
+		"untagged",
+		{
+			untagged: {
+				[UNCACHED]: I.untaggedBeside124,
+				[CANDIDATE]: I.tagCandidate,
+			},
+			tagged: { [UNCACHED]: I.uncachedBeside124 },
+		},
+		{ [CANDIDATE]: "tagged" },
+	),
+	retirable: lifecycle(
+		"published",
+		{
+			published: { ...PUBLISHED, [PUBLISH]: I.deprecateCandidate },
+			deprecated: { [UNCACHED]: I.uncachedDeprecatedCandidate },
+		},
+		{ [PUBLISH]: "deprecated" },
 	),
 	freshBehindCdn: lifecycle(
 		"absent",
@@ -253,16 +296,11 @@ export const NPM_SCENARIOS = {
 	tamperedBehindCdn: lifecycle("tampered-behind-cdn", {
 		"tampered-behind-cdn": {
 			[GET]: I.neverPublished,
-			[PUBLISH]: I.publishedOver,
 			[UNCACHED]: I.uncachedTampered,
 		},
 	}),
-	latestBehindCdn: lifecycle("latest-behind-cdn", {
-		"latest-behind-cdn": {
-			[GET]: I.neverPublished,
-			[PUBLISH]: I.publishedOverLatest,
-			[UNCACHED]: I.uncachedLatest,
-		},
+	originBehind: lifecycle("absent", {
+		absent: { ...ABSENT, [PUBLISH]: I.publishedOver },
 	}),
 	invisiblePublish: lifecycle("absent", { absent: ABSENT }),
 	revoked: lifecycle("absent", {
@@ -285,7 +323,7 @@ export const NPM_SCENARIOS = {
 	stableBehind: lifecycle(
 		"stable-behind",
 		{
-			"stable-behind": { [GET]: I.stableBehind, [STABLE]: I.promote },
+			"stable-behind": { [UNCACHED]: I.stableBehind, [STABLE]: I.promote },
 			promoted: PROMOTED,
 		},
 		{ [STABLE]: "promoted" },
@@ -293,9 +331,8 @@ export const NPM_SCENARIOS = {
 	only124: lifecycle(
 		"only-124",
 		{
-			"only-124": { [GET]: I.only124, [PUBLISH]: I.publish },
+			"only-124": { [UNCACHED]: I.only124, [PUBLISH]: I.publish },
 			"beside-124": {
-				[GET]: I.beside124,
 				[UNCACHED]: I.uncachedBeside124,
 				[STABLE]: I.promote,
 			},
@@ -304,26 +341,29 @@ export const NPM_SCENARIOS = {
 		{ [PUBLISH]: "beside-124", [STABLE]: "beside-124-promoted" },
 	),
 	tampered: lifecycle("tampered", {
-		tampered: { [GET]: I.tampered, [UNCACHED]: I.uncachedTampered },
+		tampered: { [UNCACHED]: I.uncachedTampered },
 	}),
 	tamperedNoShasum: lifecycle("tampered", {
-		tampered: { [GET]: I.tamperedNoShasum },
+		tampered: { [UNCACHED]: I.tamperedNoShasum },
 	}),
-	weakIntegrity: lifecycle("weak", { weak: { [GET]: I.weakIntegrity } }),
+	weakIntegrity: lifecycle("weak", { weak: { [UNCACHED]: I.weakIntegrity } }),
 	shasumMismatch: lifecycle("mismatch", {
-		mismatch: { [GET]: I.shasumMismatch },
+		mismatch: { [UNCACHED]: I.shasumMismatch },
 	}),
 	previouslyUnpublished: lifecycle("unpublished", {
-		unpublished: { [GET]: I.previouslyUnpublished },
+		unpublished: { [UNCACHED]: I.previouslyUnpublished },
 	}),
 	whollyUnpublished: lifecycle("unpublished", {
-		unpublished: { [GET]: I.whollyUnpublished },
+		unpublished: {
+			[GET]: I.whollyUnpublished,
+			[UNCACHED]: I.uncachedWhollyUnpublished,
+		},
 	}),
 	unpublishedOther: lifecycle(
 		"unpublished",
 		{
 			unpublished: {
-				[GET]: I.unpublishedOther,
+				[UNCACHED]: I.unpublishedOther,
 				[PUBLISH]: I.publish,
 			},
 			published: PUBLISHED,
@@ -354,13 +394,13 @@ export const NPM_SCENARIOS = {
 		{ [PUBLISH]: "deprecated" },
 	),
 	anonymous: lifecycle("public", { public: { [GET]: I.anonymous } }),
-	readRefused: lifecycle("revoked", { revoked: { [GET]: I.readRefused } }),
+	readRefused: lifecycle("revoked", { revoked: { [UNCACHED]: I.readRefused } }),
 	oidcUnscoped: lifecycle(
 		"absent",
 		{
 			absent: {
 				[UNSCOPED_EXCHANGE]: I.exchange,
-				[UNSCOPED_GET]: I.unscopedNeverPublished,
+				[UNSCOPED_UNCACHED]: I.unscopedNeverPublished,
 				[UNSCOPED_PUBLISH]: I.unscopedPublish,
 			},
 			published: {
@@ -387,7 +427,7 @@ export const NPM_SCENARIOS = {
 		{
 			absent: {
 				[SCOPED_EXCHANGE]: I.scopedExchange,
-				[GET]: I.scopedNeverPublished,
+				[UNCACHED]: I.scopedNeverPublished,
 				[PUBLISH]: I.scopedPublish,
 			},
 			published: { [UNCACHED]: I.scopedUncachedPublished },
@@ -398,7 +438,7 @@ export const NPM_SCENARIOS = {
 		"absent",
 		{
 			absent: {
-				[VERDACCIO_GET]: I.verdaccioNeverPublished,
+				[VERDACCIO_UNCACHED]: I.verdaccioNeverPublished,
 				[VERDACCIO_PUBLISH]: I.verdaccioPublish,
 			},
 			published: { [VERDACCIO_UNCACHED]: I.verdaccioUncachedPublished },
@@ -410,7 +450,7 @@ export const NPM_SCENARIOS = {
 		{
 			absent: {
 				[SCOPED_EXCHANGE]: I.scopedExchange,
-				[GET]: I.scopedNeverPublished,
+				[UNCACHED]: I.scopedNeverPublished,
 				[PUBLISH]: I.releasePublish,
 			},
 			released: {
@@ -444,6 +484,36 @@ export interface RegistryWorld {
 	readonly chaos: ChaosTransport;
 	readonly state: () => string;
 	readonly mutations: () => number;
+	readonly inService: () => InService;
+}
+
+export interface InService {
+	readonly versions: readonly string[];
+	readonly tags: Readonly<Record<string, string>>;
+}
+
+interface RecordedPackument {
+	readonly versions?: Readonly<
+		Record<string, { readonly deprecated?: string }>
+	>;
+	readonly "dist-tags"?: Readonly<Record<string, string>>;
+}
+
+function inServiceAt(lifecycle: PactLifecycle, state: string): InService {
+	const answer = lifecycle.answers[state]?.[UNCACHED];
+	if (answer === undefined)
+		throw new Error(`the npm world records no packument in state ${state}`);
+	const { versions = {}, "dist-tags": tags = {} }: RecordedPackument =
+		JSON.parse(recordedResponse(answer).body);
+	const live = Object.keys(versions).filter(
+		(version) => versions[version]?.deprecated === undefined,
+	);
+	return {
+		versions: live,
+		tags: Object.fromEntries(
+			Object.entries(tags).filter(([, version]) => live.includes(version)),
+		),
+	};
 }
 
 const opened: {
@@ -478,6 +548,7 @@ export function registryWorld(
 		pact,
 		chaos,
 		state: () => pact.state(),
+		inService: () => inServiceAt(NPM_SCENARIOS[scenario], pact.state()),
 		mutations: () =>
 			chaos.calls.filter(
 				(request) =>
@@ -492,6 +563,23 @@ export function registryWorld(
 		replaced: () => replaced,
 	});
 	return world;
+}
+
+export function publishThenRetireWorld() {
+	let world = registryWorld("fresh");
+	const transport: HttpTransport = async (request) => {
+		const response = await world.transport(request);
+		if (world.state() === "published" && request.method === "PUT")
+			world = registryWorld("retirable");
+		return response;
+	};
+	return {
+		transport,
+		publishForeign() {
+			world = registryWorld("retirable");
+		},
+		inService: () => world.inService(),
+	};
 }
 
 export function verifyRegistryWorldsHonouredPact(): void {
@@ -516,6 +604,8 @@ export function options(
 	};
 }
 
+export const OWNER = `sha256:${"a1".repeat(32)}`;
+
 export type DesiredOverrides = Readonly<Record<string, JsonValue | undefined>>;
 
 export function request(
@@ -533,7 +623,7 @@ export function request(
 	};
 	for (const [key, value] of Object.entries(merged))
 		if (value !== undefined) desired[key] = value;
-	return {
+	return parseResolveRequest({
 		ref: {
 			slot: "service",
 			productId: NPM_PACKAGE_VERSION_PRODUCT_ID,
@@ -542,5 +632,6 @@ export function request(
 		},
 		desired,
 		credentialRef: "vault://cd/npm/publish",
-	};
+		owner: OWNER,
+	});
 }

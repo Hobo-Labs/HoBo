@@ -42,22 +42,26 @@ Desired state (`ResolveRequest.desired`, `NpmPackageVersionDesired` in
 | `artifactDigest` | `sha256:` digest of the build tarball in the artifact store. |
 | `artifactCoordinate` | Optional `store://<backend>/<digest>`; must name the same digest. |
 | `provenanceDigest` | Optional digest of the Sigstore bundle blob (npmjs only). |
-| `access` | Directive: `public` / `restricted` at first publish. |
+| `access` | Directive: `public` / `restricted`. Sent only with the first publish of a package that has no document in the registry, never for an existing one. |
 | `deprecationMessage` | Directive: the message `delete` deprecates with. |
 
 ## Behavior
 
 - **Converge (`reconcile`).** Read the tarball from the artifact store by
   digest and re-hash it; read `package.json` out of the tarball; observe the
-  packument (`GET /<name>`). Then:
+  packument at the origin (`GET /<name>?write=true`). Then:
   - version absent → `PUT /<name>` with the npm publish document: the tarball
     as a base64 attachment, `dist.integrity` (sha512) and `dist.shasum`, the
     dist-tag set explicitly, and the provenance bundle as
     `<name>-<version>.sigstore` when the build carries one;
   - version present and `dist.integrity` matches the build bytes →
-    converged on the bytes (`adopt`, or `noop` when the ref is pinned); a
-    dist-tag that points elsewhere is moved with
-    `PUT /-/package/<name>/dist-tags/<tag>` (`update`);
+    nothing is published. A dist-tag that is absent or points elsewhere is
+    set with `PUT /-/package/<name>/dist-tags/<tag>`. With a recorded id the
+    action is `update` when the dist-tag moved, which includes a rollback to an
+    older version, `noop` when the id names this version, and `adopt` when it
+    names another one and nothing was left to do. Without one it is `adopt`
+    with `unproven: true`: see
+    [Which versions and dist-tags HoBo changes](#which-versions-and-dist-tags-hobo-changes);
   - version present with other bytes, or published and later unpublished
     (a `time.<version>` entry, or listed in `time.unpublished.versions` when
     the whole package was unpublished) → `NpmVersionConflictError`. Versions
@@ -67,12 +71,19 @@ Desired state (`ResolveRequest.desired`, `NpmPackageVersionDesired` in
   npmjs serves plain packument GETs from its CDN (`cache-control: public,
   max-age=300`, `cf-cache-status: HIT`), so a plain read can miss a publish
   for up to five minutes; `?write=true` reaches the origin
-  (`cf-cache-status: DYNAMIC`). The first observation of a pass is still a
-  plain GET, so a pass that starts inside the CDN window may republish; the
-  registry answers `403` "cannot publish over" and the uncached read adopts. A lost reply, a timeout, a
-  5xx or a 403/409 is an ambiguous outcome resolved by that observation: if
-  the registry shows our bytes, it converged; if not, the reconcile is refused
-  as "not observable" and the next pass republishes or adopts.
+  (`cf-cache-status: DYNAMIC`). Every read of `reconcile` and `delete` is
+  uncached, because it decides what may be written. A lost reply, a timeout or
+  a 5xx is an ambiguous outcome resolved by that observation: if the registry
+  shows our bytes, it converged; if not, the reconcile is refused as "not
+  observable" and the next pass publishes again. A 4xx is a definite refusal,
+  so a version that is there afterwards came from another writer: with the
+  build's bytes the outcome is `adopt` with `unproven: true`, never `create`.
+- **Access.** npm changes the visibility of an existing package when a publish
+  names an `access`
+  ([npm publish](https://docs.npmjs.com/cli/v11/commands/npm-publish#access),
+  checked 2026-12-26). HoBo therefore sends it only when the uncached read
+  answers 404. A package whose versions were all unpublished still has a
+  document, so none is sent for it either.
 - **Observe (`read`).** `GET /<name>`; compare `dist.integrity` (sha256/384/512
   SRI) and `dist.shasum` with the build bytes and the dist-tag with the
   version. `undefined` when the version was never published.
@@ -83,6 +94,8 @@ Desired state (`ResolveRequest.desired`, `NpmPackageVersionDesired` in
   the version can never be reused.
 - **Promotion.** Promoting builds from `candidate` to `stable` is a reconcile
   with `distTag: "stable"`: one dist-tag move, never a rebuild or republish (I1).
+  Moving a tag that exists needs the recorded id of the version it names now, or
+  its name in `imports`.
 - **Provenance.** The bundle is bound to the tarball before upload: its DSSE
   in-toto statement must name `pkg:npm/<name>@<version>` with this tarball's
   sha512, else the reconcile is refused locally instead of by the registry.
@@ -107,6 +120,48 @@ Desired state (`ResolveRequest.desired`, `NpmPackageVersionDesired` in
   `NpmOtpRequiredError`: the account enforces 2FA on writes, so re-issuing
   the same kind of token cannot help; bind an automation token, a granular
   token with bypass-2FA, or use OIDC trusted publishing.
+
+### Which versions and dist-tags HoBo changes
+
+npm has no field on a version or a dist-tag that could name its owner, so the
+proof is the physical id the deployment recorded, `<name>@<version>`. The host
+passes it as `ref.physicalId`. An outcome with `unproven: true` found the
+build's bytes without that proof, and the host does not record its id.
+
+The operator can hand over what existed before HoBo with the request's
+`imports`; desired state cannot. A dist-tag is named `<name>@<dist-tag>`, such
+as `@acme/widget@latest`, and a version `<name>@<version>`. A bare `latest` does
+not match, and a refusal names the entry to add. Importing a dist-tag lets HoBo
+move it and proves nothing about the version it moves to.
+
+| On the registry | Recorded id | Result |
+|---|---|---|
+| neither the version nor the dist-tag | any | published and tagged |
+| the version, with the build's bytes | a version of the package | kept, and recorded as this deployment's |
+| the version, with the build's bytes | none | `reconcile` keeps it, sets the dist-tag if it is absent, and answers `adopt` with `unproven: true`; `delete` answers `RESOLVER_OWNERSHIP_UNPROVEN` |
+| the dist-tag at another version | names that version | moved |
+| the dist-tag at another version | none, or another version | `RESOLVER_OWNERSHIP_UNPROVEN` before anything is published, unless the dist-tag is imported |
+
+`delete` deprecates only the version the recorded id names, or an imported one. Publishing a new
+version into an existing package needs the registry's publish rights and no
+further proof, because it changes no version that is already there. A recorded
+id of another package is refused.
+
+What this does not cover:
+
+- With a recorded id of another version, a version someone else published with
+  exactly the build's bytes is recorded as this deployment's, because it looks
+  the same as an interrupted move or a rollback.
+- A first release that landed but was not recorded stays unproven. Import
+  `<name>@<version>` to let a later `delete` deprecate it.
+- A registry that answers 404 for a package the credential may not read looks
+  like one without the package, so `access` is sent. Whether npmjs then accepts
+  the publish has not been tested.
+- npm documents no conditional dist-tag write. A tag another writer moves
+  between the read and the write is overwritten.
+- A registry may add the `latest` dist-tag to a package's first version by
+  itself. A deployment that declares `latest` for a later version then needs
+  the recorded id of that first version, or `<name>@latest` in `imports`.
 
 ### Scoped names
 
@@ -183,8 +238,9 @@ dist-tag move through the unescaped route.
 | Symptom | Meaning | Action |
 |---|---|---|
 | `NpmVersionConflictError` `npm-version-integrity-mismatch` | The registry already holds different bytes under this version. | Do not retry. Bump the version, build a new build and promote it. Investigate how the other bytes got published. |
+| `RESOLVER_OWNERSHIP_UNPROVEN` for a version or dist-tag | It exists and the request does not record it. | Release under a new version or another dist-tag, or add the name the message gives to the deployment's imports. |
 | `NpmVersionConflictError` `npm-version-previously-unpublished` | The version was unpublished; npm never accepts it again. | Publish under a new version. |
-| `RESOLVER_PROVIDER_REJECTED` "is not observable on the registry (the reply was lost)" | A publish or dist-tag move had an ambiguous outcome and the registry does not show it yet. | Reconcile again: the next pass adopts the version if it landed, or publishes it if it did not. npmjs reads can lag a publish by seconds. |
+| `RESOLVER_PROVIDER_REJECTED` "is not observable on the registry (the reply was lost)" | A publish or dist-tag move had an ambiguous outcome and the registry does not show it yet. | Reconcile again: the next pass publishes the version if it did not land. If it landed, the pass finds the build's bytes and answers `adopt` with `unproven: true`; import `<name>@<version>` if HoBo should be able to deprecate it. npmjs reads can lag a publish by seconds. |
 | `RESOLVER_PROVIDER_REJECTED` "is not observable … HTTP 403" | The registry refused the publish and does not hold our bytes. | Check the credential's publish rights and the package's scope/owner; for GitHub Packages the scope must be the owning org or user. |
 | `RESOLVER_CREDENTIAL_MISSING` | The credentialRef resolved to nothing usable, or the registry answered 401/403 to a read. | Re-issue the token behind the credentialRef in the credential resolver. |
 | `NpmOtpRequiredError` "demands a one-time password (2FA)" | The token's account enforces 2FA on writes (`www-authenticate: OTP`). | Bind an npm automation token or a granular access token with bypass-2FA; on npmjs prefer OIDC trusted publishing. Re-issuing the same token kind does not help. |

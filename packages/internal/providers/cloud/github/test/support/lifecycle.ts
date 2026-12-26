@@ -1,8 +1,9 @@
-import type {
-	HttpTransport,
-	ResolveOutcome,
-	TransportRequest,
-	TransportResponse,
+import {
+	type HttpTransport,
+	parseResolveRequest,
+	type ResolveOutcome,
+	type TransportRequest,
+	type TransportResponse,
 } from "@hobo/core";
 import {
 	GITHUB_PAGES_SITE_PRODUCT_ID,
@@ -15,6 +16,7 @@ import {
 	memoryStore,
 	OIDC,
 	options,
+	PHYSICAL,
 	RELEASE_COMMIT_MESSAGE,
 	RELEASE_SITE,
 	request,
@@ -93,21 +95,25 @@ export async function recordLifecycle(): Promise<Exchange[]> {
 	);
 
 	const deployment = githubWorld({ buildType: "workflow" });
-	const deploymentRequest = request({
+	const deploymentDesired = {
 		publishMode: "pages-deployment",
 		branch: undefined,
 		path: undefined,
 		artifactDigest: SITE_DEPLOY.digest,
 		actionsArtifactId: 42,
 		actionsArtifactDigest: ARTIFACT_DIGEST,
-	});
+	};
+	const deploymentRequest = request(deploymentDesired);
 	const deployer = resolver({ resolveDeploymentOidcToken: async () => OIDC });
 	const created = await deployer.reconcile(
 		deploymentRequest,
 		record(deployment),
 	);
 	deployment.setDeploymentStatus(created.outputs.pagesBuildVersion, "succeed");
-	await deployer.reconcile(deploymentRequest, record(deployment));
+	await deployer.reconcile(
+		request(deploymentDesired, PHYSICAL),
+		record(deployment),
+	);
 	const minted = githubWorld({
 		buildType: "workflow",
 		deploymentIds: "minted",
@@ -122,6 +128,21 @@ export async function recordLifecycle(): Promise<Exchange[]> {
 		}
 		throw new Error("lifecycle: expected a refusal");
 	};
+	const shared = githubWorld({ sourceBranch: "main", sourcePath: "/docs" });
+	const besideCustomer = request({ branch: "main", path: "/docs" });
+	shared.foreignBranch("main", "Customer's own commit");
+	await resolver().reconcile(
+		parseResolveRequest({
+			...besideCustomer,
+			ref: { ...besideCustomer.ref },
+			imports: [`${PHYSICAL}#main`],
+		}),
+		record(shared),
+	);
+	for (const message of ["Customer edits docs", "Customer replaces docs"]) {
+		shared.foreignBranch("main", message);
+		await refused(() => resolver().reconcile(besideCustomer, record(shared)));
+	}
 	const revoked = githubWorld();
 	await refused(() =>
 		resolver({ resolveCredential: async () => "ghp_revoked" }).reconcile(

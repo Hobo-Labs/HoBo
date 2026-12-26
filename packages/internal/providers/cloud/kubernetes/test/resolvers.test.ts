@@ -53,6 +53,7 @@ const resolverPact = JSON.parse(
 
 const API_SERVER = "https://cluster.example:6443";
 const CREDENTIAL_REF = "secret://camp/cluster-token";
+const OWNER = `sha256:${"a".repeat(64)}`;
 /** A compact JWS, as a projected ServiceAccount token looks. */
 const TOKEN =
 	"eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJzeXN0ZW06c2VydmljZWFjY291bnQ6c2hvcDpob2JvIn0.c2lnbmF0dXJlLXZhbHVl";
@@ -179,6 +180,7 @@ function request(input: {
 		},
 		desired: input.desired ?? {},
 		credentialRef: CREDENTIAL_REF,
+		owner: OWNER,
 	});
 }
 
@@ -296,7 +298,6 @@ const DEPLOYMENT_LIFECYCLE: PactLifecycle = {
 	answers: {
 		absent: {
 			[`GET ${DEPLOYMENT}`]: "read a Deployment that is not there",
-			[`DELETE ${DEPLOYMENT}`]: "delete a Deployment that is already gone",
 		},
 		present: {
 			[`GET ${DEPLOYMENT}`]: "read the Deployment it created",
@@ -366,7 +367,6 @@ const SECRET_LIFECYCLE: PactLifecycle = {
 	answers: {
 		absent: {
 			[`GET ${SECRET_OBJECT_PATH}`]: "read a Secret that is not there",
-			[`DELETE ${SECRET_OBJECT_PATH}`]: "delete a Secret that is already gone",
 		},
 		present: {
 			[`GET ${SECRET_OBJECT_PATH}`]: "read the Secret it created",
@@ -498,6 +498,18 @@ describe("the Secret resolver converges material that never reaches the log", ()
 		});
 		expect(JSON.stringify(outcome.diagnostics)).not.toContain(rotated);
 		expect(JSON.stringify(outcome.outputs)).not.toContain(rotated);
+		expectContract(world);
+	});
+
+	it("removes a key the host's custody no longer returns", async () => {
+		const world = secretWorld("present");
+		const outcome = await resolverFor(KUBERNETES_SECRET_PRODUCT_ID, {
+			resolveSecretData: async () => ({ note: SECRET_MATERIAL.note }),
+		}).reconcile(secretRequest(), world.transport);
+		expect(outcome.outputs.keys).toEqual(["note"]);
+		expect(firstCall(world, "PATCH")?.body).toMatchObject({
+			data: { password: null },
+		});
 		expectContract(world);
 	});
 
@@ -708,7 +720,11 @@ describe("built-in objects converge", () => {
 		expect(sent.metadata).toEqual({
 			name: "api",
 			namespace: "shop",
-			labels: { "app.kubernetes.io/name": "api" },
+			labels: {
+				"app.kubernetes.io/name": "api",
+				"app.kubernetes.io/managed-by": "hobo",
+			},
+			annotations: { "hobo.dev/owner": "a".repeat(40) },
 		});
 		expect(sent.spec).toEqual({ replicas: 2 });
 	});
@@ -729,7 +745,10 @@ describe("built-in objects converge", () => {
 		expect(patch?.headers?.["content-type"]).toBe(
 			"application/merge-patch+json",
 		);
-		expect(patch?.body).toEqual({ spec: { replicas: 3 } });
+		expect(patch?.body).toEqual({
+			metadata: { uid: "5b7f0c2e-0000-4000-8000-000000000001" },
+			spec: { replicas: 3 },
+		});
 		expectContract(world);
 	});
 
@@ -806,6 +825,44 @@ describe("built-in objects converge", () => {
 			resolver.delete(request(DEPLOYMENT_REQUEST), world.transport),
 		).resolves.toBeUndefined();
 		expectContract(world);
+	});
+
+	it("treats an object that disappears between the check and the delete as deleted", async () => {
+		const fake = fakeTransport((call) =>
+			call.method === "GET"
+				? json(200, {
+						metadata: {
+							uid: "11111111-2222-3333-4444-555555555555",
+							labels: { "app.kubernetes.io/managed-by": "hobo" },
+							annotations: { "hobo.dev/owner": "a".repeat(40) },
+						},
+					})
+				: notFound(),
+		);
+		await resolverFor(KUBERNETES_DEPLOYMENT_PRODUCT_ID).delete(
+			request(DEPLOYMENT_REQUEST),
+			fake.transport,
+		);
+		expect(fake.countOf("DELETE")).toBe(1);
+	});
+
+	it("refuses a managed-by label that would hide HoBo's own", async () => {
+		const fake = fakeTransport(collection(DEPLOYMENTS));
+		const message = await messageOf(() =>
+			resolverFor(KUBERNETES_DEPLOYMENT_PRODUCT_ID).reconcile(
+				request({
+					...DEPLOYMENT_REQUEST,
+					desired: {
+						namespace: "shop",
+						spec: { replicas: 2 },
+						labels: { "app.kubernetes.io/managed-by": "helm" },
+					},
+				}),
+				fake.transport,
+			),
+		);
+		expect(message).toContain("app.kubernetes.io/managed-by");
+		expect(fake.countOf("POST")).toBe(0);
 	});
 
 	it("read answers undefined for an object that is not there", async () => {
