@@ -135,9 +135,14 @@ function registry() {
 	});
 }
 
+const OWNER = `sha256:${"a1".repeat(32)}`;
+
+const recordedAt = (digest: string) => `${TARGET}/team/app@${digest}`;
+
 function request(
 	digest: string,
 	extra: Readonly<Record<string, JsonValue | undefined>> = {},
+	physicalId?: string,
 ): ResolveRequest {
 	return JSON.parse(
 		JSON.stringify({
@@ -145,6 +150,7 @@ function request(
 				slot: "service",
 				productId: OCI_REGISTRY_IMAGE_PRODUCT_ID,
 				logicalId: "app-image",
+				physicalId,
 			},
 			desired: {
 				registry: TARGET,
@@ -156,6 +162,7 @@ function request(
 				...extra,
 			},
 			credentialRef: "vault://oci/target",
+			owner: OWNER,
 		}),
 	);
 }
@@ -173,7 +180,8 @@ describe("distribution pact", () => {
 		}
 		const resolver = registry().get(OCI_REGISTRY_IMAGE_PRODUCT_ID);
 		await resolver?.reconcile(request(fixture.digest), w.transport);
-		await resolver?.read?.(request(fixture.digest), w.transport);
+		const recorded = recordedAt(fixture.digest);
+		await resolver?.read?.(request(fixture.digest, {}, recorded), w.transport);
 		await ociRegistryResolverRegistry({
 			registry: { host: TARGET, authRealms: [REALM] },
 			resolveCredential: async () => ({
@@ -185,10 +193,11 @@ describe("distribution pact", () => {
 		})
 			.get(OCI_REGISTRY_IMAGE_PRODUCT_ID)
 			?.delete(
-				request(fixture.digest, {
-					sourceRegistry: undefined,
-					sourceRepository: undefined,
-				}),
+				request(
+					fixture.digest,
+					{ sourceRegistry: undefined, sourceRepository: undefined },
+					recorded,
+				),
 				w.transport,
 			);
 		expect(w.calls.length).toBeGreaterThan(20);
@@ -244,7 +253,7 @@ describeResolverConformance("oci-registry.image/v1", () => {
 	return {
 		registry: registry(),
 		coverage: OCI_REGISTRY_HOSTING_COVERAGE,
-		request: request(fixture.digest),
+		request: request(fixture.digest, {}, recordedAt(fixture.digest)),
 		transport: w.transport,
 		mutations: () => w.mutations(),
 		secret: "fixture-pw",

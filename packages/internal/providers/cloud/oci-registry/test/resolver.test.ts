@@ -73,6 +73,9 @@ function seedImage(
 	world.seedManifest(host, repo, fixture.text, fixture.mediaType, tags);
 }
 
+const recordedAt = (digest: string) => `${TARGET}/team/app@${digest}`;
+const OWNER = `sha256:${"a1".repeat(32)}`;
+
 const credentials = {
 	"vault://oci/target": {
 		kind: "basic",
@@ -137,6 +140,7 @@ function request(
 				...desired,
 			},
 			credentialRef: "vault://oci/target",
+			owner: OWNER,
 		}),
 	);
 }
@@ -224,17 +228,14 @@ describe("converge: copy from a source registry", () => {
 		const w = world();
 		seedImage(w, SOURCE, "ci/app", fixture);
 		const resolver = resolverOf();
-		await resolver.reconcile(request(fixture), w.transport);
+		const first = await resolver.reconcile(request(fixture), w.transport);
 		const before = w.mutations();
-		const second = await resolver.reconcile(request(fixture), w.transport);
-		expect(w.mutations()).toBe(before);
-		expect(second.action).toBe("adopt");
-		expect(second.diagnostics).toEqual([]);
-		const pinned = await resolver.reconcile(
-			request(fixture, {}, second.physicalId),
+		const second = await resolver.reconcile(
+			request(fixture, {}, first.physicalId),
 			w.transport,
 		);
-		expect(pinned.action).toBe("noop");
+		expect(second.action).toBe("noop");
+		expect(second.diagnostics).toEqual([]);
 		expect(w.mutations()).toBe(before);
 	});
 
@@ -1352,8 +1353,12 @@ describe("converge: tags", () => {
 		const w = world();
 		seedImage(w, SOURCE, "ci/app", fixture);
 		seedImage(w, TARGET, "team/app", old, ["prod", "keep"]);
-		const outcome = await resolverOf().reconcile(request(fixture), w.transport);
+		const outcome = await resolverOf().reconcile(
+			request(fixture, {}, recordedAt(old.digest)),
+			w.transport,
+		);
 		expect(outcome.action).toBe("create");
+		expect(outcome.physicalId).toBe(recordedAt(fixture.digest));
 		const tags = w.repo(TARGET, "team/app").tags;
 		expect(tags.get("prod")).toBe(fixture.digest);
 		expect(tags.get("keep")).toBe(old.digest);
@@ -1392,7 +1397,10 @@ describe("converge: referrers", () => {
 		expect(w.repo(TARGET, "team/app").manifests.get(att.digest)?.text).toBe(
 			att.text,
 		);
-		const again = await resolverOf().reconcile(request(fixture), w.transport);
+		const again = await resolverOf().reconcile(
+			request(fixture, {}, outcome.physicalId),
+			w.transport,
+		);
 		expect(again.outputs.referrers).toEqual([att.digest]);
 	});
 
@@ -1668,14 +1676,14 @@ describe("desired-state refusals (typed, before any call)", () => {
 			expect(w.calls).toHaveLength(0);
 		});
 
-	it("refuses a physicalId naming other content", async () => {
+	it("refuses a physicalId outside the desired repository", async () => {
 		const error = await rejection(
 			resolverOf().reconcile(
-				request(fixture, {}, `${TARGET}/team/app@sha256:${"a".repeat(64)}`),
+				request(fixture, {}, `${TARGET}/team/other@${fixture.digest}`),
 				world().transport,
 			),
 		);
-		expect(error.message).toMatch(/other content/u);
+		expect(error.message).toMatch(/outside the desired repository/u);
 	});
 
 	it("refuses a foreign product as RESOLVER_PRODUCT_UNSUPPORTED", async () => {
@@ -1742,7 +1750,10 @@ describe("observe (read)", () => {
 		const w = world();
 		seedImage(w, TARGET, "team/app", fixture);
 		seedImage(w, TARGET, "team/app", other, ["prod"]);
-		const read = await resolverOf().read?.(request(fixture), w.transport);
+		const read = await resolverOf().read?.(
+			request(fixture, {}, recordedAt(fixture.digest)),
+			w.transport,
+		);
 		expect(read?.outputs).toMatchObject({
 			manifestPresent: true,
 			tagsConverged: false,
@@ -1764,7 +1775,10 @@ describe("delete", () => {
 
 	it("removes only the declared tags still pointing at the digest and keeps the manifest by default", async () => {
 		const { fixture, w } = converged();
-		await resolverOf().delete(request(fixture), w.transport);
+		await resolverOf().delete(
+			request(fixture, {}, recordedAt(fixture.digest)),
+			w.transport,
+		);
 		const repo = w.repo(TARGET, "team/app");
 		expect(repo.tags.has("prod")).toBe(false);
 		expect(repo.tags.get("keep")).toBe(fixture.digest);
@@ -1775,15 +1789,19 @@ describe("delete", () => {
 		const { fixture, w } = converged();
 		const other = image({ platform: "other", binary: true });
 		seedImage(w, TARGET, "team/app", other, ["prod"]);
-		await resolverOf().delete(request(fixture), w.transport);
+		await resolverOf().delete(
+			request(fixture, {}, recordedAt(fixture.digest)),
+			w.transport,
+		);
 		expect(w.repo(TARGET, "team/app").tags.get("prod")).toBe(other.digest);
 		expect(w.paths("DELETE")).toEqual([]);
 	});
 
 	it("deletes the manifest by digest only under allowManifestDelete", async () => {
 		const { fixture, w } = converged();
+		w.repo(TARGET, "team/app").tags.delete("keep");
 		await resolverOf({ allowManifestDelete: true }).delete(
-			request(fixture),
+			request(fixture, {}, recordedAt(fixture.digest)),
 			w.transport,
 		);
 		expect(w.repo(TARGET, "team/app").manifests.has(fixture.digest)).toBe(
@@ -1796,7 +1814,10 @@ describe("delete", () => {
 		const w = world("latin1", { tagDelete: false });
 		seedImage(w, TARGET, "team/app", fixture, ["prod"]);
 		const error = await rejection(
-			resolverOf().delete(request(fixture), w.transport),
+			resolverOf().delete(
+				request(fixture, {}, recordedAt(fixture.digest)),
+				w.transport,
+			),
 		);
 		expect(error.message).toMatch(/does not delete tags.*Remediation:/u);
 	});
