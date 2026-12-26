@@ -3539,7 +3539,6 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		"packages/internal/ui/widgets",
 		"apps/relay",
 		"packages/internal/cd/core",
-		"packages/internal/providers/cd/argocd",
 		"packages/internal/core/trails",
 		"packages/internal/identity/core",
 		"packages/internal/providers/ci/gh-actions",
