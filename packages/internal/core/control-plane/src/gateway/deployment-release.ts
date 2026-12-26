@@ -319,7 +319,7 @@ export interface ReleaseAdmission {
 
 interface ReleaseJudgement {
 	readonly refusals: readonly ReleaseRefusal[];
-	readonly serving: boolean;
+	readonly withdrawable: ReadonlySet<string>;
 	readonly facts: readonly EventInput[];
 }
 
@@ -336,6 +336,7 @@ async function judgeRelease(
 	const serving = request.serving ?? occupancy.planned;
 	let refusals: readonly ReleaseRefusal[] = [];
 	const facts: EventInput[] = [];
+	const withdrawable = new Set<string>();
 	for (const application of releasedApplications(entries, claims)) {
 		const { record, stop, admissions } = entries.get(application) ?? UNRECORDED;
 		const admitted = admissions.get(subjectKey(request));
@@ -368,6 +369,8 @@ async function judgeRelease(
 		);
 		if (!verdict.admitted) refusals = [...refusals, ...verdict.refusals];
 		else if (record) {
+			if (!serving || admitted?.vacatedAt !== vacated)
+				withdrawable.add(application);
 			facts.push({
 				type: CLOUD_EVENTS.ReleaseDeploymentAdmitted,
 				data: {
@@ -383,7 +386,7 @@ async function judgeRelease(
 			});
 		}
 	}
-	return { refusals, serving, facts: refusals.length > 0 ? [] : facts };
+	return { refusals, withdrawable, facts: refusals.length > 0 ? [] : facts };
 }
 
 function claimsNothing(bindle: HoboManifest): boolean {
@@ -404,12 +407,17 @@ async function withdrawAdmissions(
 	store: ReleaseStore,
 	request: DeploymentRef,
 	written: readonly EventEnvelope[],
+	withdrawable: ReadonlySet<string>,
 ): Promise<void> {
 	const key = subjectKey(request);
 	await appendRelease(store, RELEASE_ACTOR, async (entries) =>
 		written.flatMap(({ data, seq }): EventInput[] => {
 			const { application, deploymentId, tenant } = parseReleaseAdmitted(data);
-			if (entries.get(application)?.admissions.get(key)?.seq !== seq) return [];
+			if (
+				!withdrawable.has(application) ||
+				entries.get(application)?.admissions.get(key)?.seq !== seq
+			)
+				return [];
 			return [
 				{
 					type: CLOUD_EVENTS.ReleaseDeploymentVacated,
@@ -428,7 +436,7 @@ export async function admitRelease(
 		return { refusals: [], withdraw: async () => {} };
 	let judged: ReleaseJudgement = {
 		refusals: [],
-		serving: false,
+		withdrawable: new Set(),
 		facts: [],
 	};
 	const written = await appendRelease(store, RELEASE_ACTOR, async (entries) => {
@@ -438,7 +446,8 @@ export async function admitRelease(
 	return {
 		refusals: judged.refusals,
 		withdraw: async () => {
-			if (!judged.serving) await withdrawAdmissions(store, request, written);
+			if (written.length > 0 && judged.withdrawable.size > 0)
+				await withdrawAdmissions(store, request, written, judged.withdrawable);
 		},
 	};
 }
