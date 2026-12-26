@@ -7229,15 +7229,6 @@ importers:
       '@hobo/registry':
         specifier: workspace:*
         version: link:../../core/registry
-      '@hobo/ui-widgets':
-        specifier: workspace:*
-        version: link:../widgets
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
     devDependencies:
       '@hobo/cd-core':
         specifier: workspace:*
@@ -7248,6 +7239,9 @@ importers:
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
+      '@hobo/ui-widgets':
+        specifier: workspace:*
+        version: link:../widgets
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -7263,6 +7257,12 @@ importers:
       playwright:
         specifier: 1.62.1
         version: 1.62.1
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: 7.1.2
         version: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
