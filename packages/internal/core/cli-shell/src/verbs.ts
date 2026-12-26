@@ -348,8 +348,8 @@ const VERBS = [
 		name: "attest",
 		role: "governance",
 		summary: "Produce signed external evidence exports",
-		usage: ["hobo attest [global flags]"],
-		examples: ["hobo attest --json"],
+		usage: ["hobo attest [global flags]", "hobo attest netlify [global flags]"],
+		examples: ["hobo attest --json", "hobo attest netlify"],
 	},
 	{
 		name: "erase",

@@ -26,6 +26,7 @@ interface StepResult {
 	readonly verb: string;
 	readonly ok: boolean;
 	readonly status: string;
+	readonly claimHint?: string;
 }
 
 // A runbook step must not re-enter `runbook` (no nesting) and should be a
@@ -90,16 +91,29 @@ async function runSteps(
 		const run = await cli.run([step.verb, ...step.args, "--json"], { cwd });
 		let ok = false;
 		let status = "error";
+		let claimHint: string | undefined;
 		try {
 			// SAFETY: assertion required at this I/O or test boundary.
-			const env = JSON.parse(run.stdout) as { ok?: boolean; status?: string };
+			const env = JSON.parse(run.stdout) as {
+				ok?: boolean;
+				status?: string;
+				data?: { claimHint?: string };
+			};
 			ok = env.ok === true;
 			status = env.status ?? "error";
+			claimHint = env.data?.claimHint;
 		} catch {
 			// Non-JSON output (e.g. a usage error) counts as a failed step.
 		}
-		results.push({ verb: step.verb, ok, status });
-		emitProgress(`${step.verb}: ${status}`);
+		results.push({
+			verb: step.verb,
+			ok,
+			status,
+			...(claimHint && { claimHint }),
+		});
+		emitProgress(
+			`${step.verb}: ${status}${claimHint ? `. The owner can claim it with: ${claimHint}` : ""}`,
+		);
 	}
 	return results;
 }

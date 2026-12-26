@@ -1,8 +1,8 @@
 import type {
 	AppendOptions,
 	DurableCommitRequest,
+	DurableEventStore,
 	EventInput,
-	ReadAllOptions,
 } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
 
@@ -37,7 +37,11 @@ export type BrowserStorageRequest =
 	  }
 	| { id: string; op: "commit"; request: DurableCommitRequest }
 	| { id: string; op: "read"; streamId: string; fromSeq?: number }
-	| { id: string; op: "readAll"; options?: ReadAllOptions }
+	| {
+			id: string;
+			op: "readAll";
+			options: Parameters<DurableEventStore["readAll"]>[0];
+	  }
 	| {
 			id: string;
 			op: "snapshot";
