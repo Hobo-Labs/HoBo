@@ -131,6 +131,8 @@ Discovery builds no resources and reads no credentials.
 A native resolver receives the release owner as `request.owner` on every read
 and reconcile. Mark what the resolver creates with it, and refuse an existing
 resource that does not carry it.
+Each request that changes something carries an `authority`: `"create"` for a new
+resource, or the `OwnedResource` that `claimOwnership` returned.
 
 For an additional native product, share a catalog across the Station's Yards.
 Pass `createPrebuiltCatalog([{ providerId, products, registry }])` as the

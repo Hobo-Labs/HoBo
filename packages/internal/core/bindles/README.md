@@ -118,6 +118,23 @@ uses those parameters to configure its scheduler. `cadenceViolations` reports a
 cadence on anything but a schedule, or a schedule that does not run exactly one
 resource.
 
+## Public release: ask before a new deployment
+
+An application that HoBo offers to the public names its release record with the
+`publicRelease` trait on one container:
+
+```ts
+const server = b
+	.container({ image: "registry.example/shop:1" })
+	.with(publicRelease({ application: "shop", modelSignIn: "local" }));
+```
+
+The Yard that deploys it then checks that record before each new deployment, as
+[`@hobo/control-plane`](../control-plane/README.md) describes. `modelSignIn` names
+the model sign-in path this Bindle uses. Running the Bindle in local containers is
+not checked. `readPublicRelease` reads the trait back. On anything but a container
+the trait throws, because the check would not see it.
+
 ## Parse, don't validate
 
 `bindle()` returns frozen `BindleManifest` derived types. Invalid dependency handles are
