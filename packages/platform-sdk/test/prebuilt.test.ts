@@ -245,6 +245,7 @@ it("uses one Station registration for Alchemy and a native plugin, verifies the 
 				expect(request.desired.image).toBe(image);
 				await http({
 					method: "PUT",
+					authority: "create",
 					url: `https://host.example/${request.ref.logicalId}`,
 					headers: {},
 					maxResponseBytes: 1024,
