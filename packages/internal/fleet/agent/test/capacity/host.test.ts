@@ -1,8 +1,8 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Health } from "@hobo/fleet-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { createHostCapacity } from "../../src/capacity/index.js";
 import {
 	createHostProbes,
@@ -185,6 +185,7 @@ describe("createHostProbes", () => {
 describe("createHostCapacity", () => {
 	it("measures this host", async () => {
 		const workRoot = mkdtempSync(join(tmpdir(), "hobo-fleet-capacity-"));
+		onTestFinished(() => rmSync(workRoot, { recursive: true, force: true }));
 		const reading = await createHostCapacity({
 			slots: 3,
 			workRoot,
