@@ -37,6 +37,7 @@ tenant: Text
 }
 export interface ConsoleConfig {
 claims?: ConsoleClaim[]
+operatorTenant?: Text
 origin: HttpsOrigin
 people?: ConsolePerson[]
 /**

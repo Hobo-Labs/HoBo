@@ -23,6 +23,7 @@ import type {
 	ConsoleConfig,
 	ConsoleProvider,
 } from "./_generated/cue/console/types.js";
+import { consoleAdminPages } from "./console-admin.js";
 
 type Deployments = Pick<EventStore, "read">;
 
@@ -119,6 +120,7 @@ export async function openConsoleHost(
 		signIn,
 		people = [],
 		claims = [],
+		operatorTenant,
 	} = await readConsoleConfig(input.configPath);
 	const providers = signIn.map((entry) => signInProvider(entry, credentials));
 	const directory = createPrincipalDirectory({
@@ -137,15 +139,25 @@ export async function openConsoleHost(
 		mount: {
 			origin,
 			signIn: { providers, directory },
-			pages: organizationPages((member) =>
-				openOrganizations({
-					store,
-					member,
-					newId: randomUUID,
-					mayAssignProject: (project) =>
-						ownsProject(deployments, signIn, member, project),
-				}),
-			),
+			pages: [
+				...organizationPages((member) =>
+					openOrganizations({
+						store,
+						member,
+						newId: randomUUID,
+						mayAssignProject: (project) =>
+							ownsProject(deployments, signIn, member, project),
+					}),
+				),
+				...(operatorTenant === undefined
+					? []
+					: consoleAdminPages({
+							operatorTenant,
+							deployments,
+							organizations: store,
+							report,
+						})),
+			],
 			report,
 		},
 		close: () => store.close(),

@@ -30,9 +30,10 @@ package console
 }
 
 #ConsoleConfig: {
-	v!:      1
-	origin!: #HttpsOrigin | =~"^http://localhost:[1-9][0-9]{0,4}$"
-	signIn!: [#ConsoleProvider, ...#ConsoleProvider]
-	people?: [...#ConsolePerson]
-	claims?: [...#ConsoleClaim]
+	v!:              1
+	origin!:         #HttpsOrigin | =~"^http://localhost:[1-9][0-9]{0,4}$"
+	signIn!:         [#ConsoleProvider, ...#ConsoleProvider]
+	people?:         [...#ConsolePerson]
+	claims?:         [...#ConsoleClaim]
+	operatorTenant?: #Text
 }

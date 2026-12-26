@@ -119,6 +119,15 @@ async function signIn(person: string) {
 	};
 }
 
+async function launch() {
+	const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+	const browser = await chromium.launch(
+		executablePath ? { executablePath } : {},
+	);
+	onTestFinished(() => browser.close());
+	return browser;
+}
+
 async function recordDeployment(
 	project: string,
 	id: string,
@@ -142,7 +151,7 @@ async function recordDeployment(
 
 beforeAll(async () => {
 	directory = await mkdtemp(join(tmpdir(), "hobo-console-host-"));
-	issuer = await openOidcIssuer(["ada", "cy", "mallory"]);
+	issuer = await openOidcIssuer(["ada", "cy", "mallory", "olive"]);
 	origin = `http://localhost:${await freePort()}`;
 	configPath = join(directory, "console.json");
 	const name = (person: string) => `${new URL(issuer.origin).host}/${person}`;
@@ -159,10 +168,14 @@ beforeAll(async () => {
 					clientId: CLIENT_ID,
 				},
 			],
-			people: [{ principal: name("ada"), tenant: "acme" }],
+			people: [
+				{ principal: name("ada"), tenant: "acme" },
+				{ principal: name("olive"), tenant: "yard-operators" },
+			],
 			claims: [
 				{ issuer: issuer.origin, claim: "sub", equals: "cy", tenant: "globex" },
 			],
+			operatorTenant: "yard-operators",
 		}),
 	);
 	const identity = { issuer: issuer.origin, tenant: "acme" };
@@ -221,11 +234,7 @@ describe("the hosted console in the built hobo command", () => {
 	}, 60_000);
 
 	it("serves both tenants by keyboard, wide and narrow", async () => {
-		const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
-		const browser = await chromium.launch(
-			executablePath ? { executablePath } : {},
-		);
-		onTestFinished(() => browser.close());
+		const browser = await launch();
 		const enter = async (person: string, width: number) => {
 			const context = await browser.newContext({
 				ignoreHTTPSErrors: true,
@@ -270,6 +279,55 @@ describe("the hosted console in the built hobo command", () => {
 		expect(await cy.page.locator("main li a").allTextContents()).toEqual([
 			"cy 320",
 		]);
+	}, 60_000);
+
+	it("shows every tenant to an operator and hides the admin pages from an owner", async () => {
+		const admin = "/console/admin";
+		const acme = `${admin}/tenant?id=acme`;
+		const ada = await signIn("ada");
+		const organization = "Acme Quay";
+		const created = await ada.post(LIST, { name: organization });
+		expect(created.status).toBe(303);
+		for (const path of [admin, acme]) {
+			const refused = await ada.visit(path);
+			expect(refused.status).toBe(404);
+			expect(await refused.text()).not.toContain("globex");
+			const visitor = await fetch(new URL(path, origin), {
+				redirect: "manual",
+			});
+			expect(visitor.headers.get("location")).toMatch(/^\/console\/sign-in/u);
+		}
+		expect(await (await ada.visit(LIST)).text()).not.toContain(admin);
+
+		const browser = await launch();
+		for (const width of [1280, 320]) {
+			const context = await browser.newContext({
+				ignoreHTTPSErrors: true,
+				viewport: { width, height: 800 },
+			});
+			const page = await context.newPage();
+			await page.goto(`${origin}/console`);
+			await page.getByRole("link", { name: "Continue with work" }).click();
+			await page.getByRole("link", { name: "olive", exact: true }).click();
+			await page.locator(`a[href="${admin}"]`).first().focus();
+			await page.keyboard.press("Enter");
+			await page.waitForURL(`${origin}${admin}`);
+			const overview = await page.locator("main").textContent();
+			expect(overview).toContain("acme");
+			expect(overview).not.toContain("hobo-dev");
+			expect(overview).not.toContain(organization);
+			await page.locator(`main a[href="${acme}"]`).first().focus();
+			await page.keyboard.press("Enter");
+			await page.waitForURL(`${origin}${acme}`);
+			const tenant = await page.locator("main").textContent();
+			for (const project of ["shop", "blog", "wiki"])
+				expect(tenant).toContain(project);
+			expect(tenant).not.toContain(organization);
+			expect(
+				await page.evaluate(() => document.documentElement.scrollWidth),
+			).toBeLessThanOrEqual(width);
+			await context.close();
+		}
 	}, 60_000);
 
 	it("refuses a person no directory entry places in a tenant", async () => {
