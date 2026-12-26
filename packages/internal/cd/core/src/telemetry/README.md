@@ -291,8 +291,13 @@ bound. Other signals have upper bounds. Breaches require both of the last
 two intervals and three of the last five. One noisy sample cannot trigger
 a breach. Missing coverage raises a separate alert. A continuing alert
 escalates after five minutes. Recovery requires five clean minutes.
-Maintenance suppresses delivery. A failed delivery is eligible for retry
-on the next tick. Resetting a process also resets deduplication.
+Maintenance suppresses delivery. The fourth argument to `notify` is an
+abort signal. Pass it to the receiver transport. The watch stops waiting
+after five seconds (`unavailable`) or when the caller cancels (`denied`).
+A late acknowledgement cannot advance the alert state. A continuing
+condition is eligible for retry on the next minute tick. The receiver
+must deduplicate by incident and transition because a lost acknowledgement
+can follow a successful delivery. Resetting a process also resets deduplication.
 
 The watch exposes `health` for the MCP `monitoring-health` projection.
 Register this read function alone for the authorized tenant, subject,
