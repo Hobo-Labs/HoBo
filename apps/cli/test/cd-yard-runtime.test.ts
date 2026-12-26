@@ -30,7 +30,7 @@ import type {
 	YardObservation,
 	YardRelease,
 } from "../src/cd-yard-contract.js";
-import { yardArtifact } from "../src/cd-yard-release.js";
+import { replaceableUnsent, yardArtifact } from "../src/cd-yard-release.js";
 import { trailLabel } from "../src/cd-yard-trail.js";
 
 const stage = campIdOf("north", "staging");
@@ -51,6 +51,7 @@ function providers() {
 	const observed = new Map<string, YardObservation>();
 	const writes: YardRelease[] = [];
 	const acknowledge = vi.fn<() => void>();
+	const read = vi.fn<(release: YardRelease) => Promise<void>>(async () => {});
 	function register(
 		name: string,
 		env: string,
@@ -84,7 +85,10 @@ function providers() {
 					: release.camp;
 				const physicalId = `${name}-${release.app.resource ?? "service"}`;
 				return {
-					observe: async () => observed.get(key),
+					observe: async () => {
+						await read(release);
+						return observed.get(key);
+					},
 					apply: async () => {
 						const ref = Buffer.from(release.app.entry).toString();
 						writes.push(release);
@@ -127,7 +131,7 @@ function providers() {
 			deliveries: changed,
 		});
 	};
-	return { observed, writes, build, yards, acknowledge, reroute };
+	return { observed, writes, build, yards, acknowledge, read, reroute };
 }
 
 async function record({ host, cd, ctx }: CdRuntime, version: string) {
@@ -386,6 +390,35 @@ it("promotes retained OCI builds between registered Yards, rechecks the provider
 			[live, two.buildId, image("2")],
 			[live, one.buildId, image("1")],
 		]);
+		await restart();
+		await reconcile(live);
+		const running = observed.get(live);
+		if (!running) throw new Error("Missing Yard observation");
+		const drifted = async () => {
+			await restart();
+			const report = await conductor.reconcileOnce(live, runtime.ctx);
+			expect(report.status).toBe(ReconcileStatus.BLOCKED);
+			return {
+				kinds: report.resources.map(({ driftKind }) => driftKind),
+				reasons: report.reasons.map(({ code }) => code),
+			};
+		};
+		observed.set(live, {
+			...running,
+			artifactDigest: `sha256:${"9".repeat(64)}`,
+		});
+		expect(await drifted()).toMatchObject({
+			kinds: ["modified:artifactDigest"],
+		});
+		observed.delete(live);
+		expect(await drifted()).toMatchObject({ kinds: ["deleted"] });
+		observed.set(live, running);
+		const unanswered = vi.spyOn(observed, "get").mockImplementation(() => {
+			throw new Error("connect ECONNREFUSED");
+		});
+		expect(await drifted()).toEqual({ kinds: [], reasons: ["realize-failed"] });
+		unanswered.mockRestore();
+		expect(writes).toHaveLength(4);
 		await restart();
 		await reconcile(live);
 		const logs = await runCdDeploySubcommand(runtime.host, ["logs"], {
@@ -670,11 +703,16 @@ it("requires a digest-only OCI reference and binds every byte in a multi-file ap
 it("pins each retained service before writing, resumes in dependency order and records a distinct Trail per route", async () => {
 	const home = await mkdtemp(join(tmpdir(), "yard-graph-"));
 	onTestFinished(() => rm(home, { recursive: true, force: true }));
-	const { observed, writes, build } = providers();
+	const { observed, writes, build, read } = providers();
 	const file = join(home, "grants.json");
 	let now = Date.UTC(2026, 10, 12);
+	let answers = true;
 	const open = async () => {
 		const opened = await openCdRuntime({
+			http: async () => {
+				if (!answers) throw new Error("connect ECONNREFUSED");
+				return { status: 200, headers: {}, body: "{}" };
+			},
 			env: {
 				HOBO_TENANT: tenant,
 				HOBO_STATION: station,
@@ -786,8 +824,13 @@ it("pins each retained service before writing, resumes in dependency order and r
 		await reconcile(ReconcileStatus.BLOCKED);
 		expect(writes).toHaveLength(0);
 		await grant("jade.container/v1");
+		read.mockImplementation(async (release) => {
+			if (release.app.resource === "application")
+				throw new Error("The api service does not exist yet.");
+		});
 		await reconcile(ReconcileStatus.CONVERGING);
 		expect(writes.map((w) => w.app.resource)).toEqual(["api"]);
+		read.mockImplementation(async () => {});
 		const key = `${stage}:api`;
 		const pending = observed.get(key);
 		if (!pending) throw new Error("Missing pending API");
@@ -863,8 +906,169 @@ it("pins each retained service before writing, resumes in dependency order and r
 			[buildId, "api", image("2")],
 			[buildId, "application", image("1")],
 		]);
+		const conductor = runtime.conductor([stage]);
+		const drifted = async () => {
+			now += CD_DEFAULTS.verificationWindowMs;
+			const report = await conductor.reconcileOnce(stage, runtime.ctx);
+			return [
+				ReconcileStatus[report.status],
+				...report.resources.map((r) => [r.resource, r.driftKind]),
+			];
+		};
+		expect((await drifted())[0]).toBe("CONVERGED");
+		const settled = new Map(observed);
+		for (const [name, value] of settled)
+			observed.set(name, {
+				...value,
+				artifactDigest: `sha256:${"9".repeat(64)}`,
+			});
+		const both = [
+			"BLOCKED",
+			["api", "modified:artifactDigest"],
+			["application", "modified:artifactDigest"],
+		];
+		expect(await drifted()).toEqual(both);
+		expect(
+			(await runtime.cd.desired.status(stage))?.resources.map(
+				({ resource }) => resource,
+			),
+		).toEqual(["api", "application"]);
+		read.mockImplementation(async (release) => {
+			if (release.app.resource === "api") throw new Error("ECONNREFUSED");
+		});
+		expect(await drifted()).toEqual(["BLOCKED", both[2]]);
+		read.mockImplementation(async (release) => {
+			await release.http({
+				method: "GET",
+				url: "https://provider.example.test/service",
+				headers: {},
+			});
+			throw new Error("The provider runs another image.");
+		});
+		const refusal = async () => {
+			await drifted();
+			const status = await runtime.cd.desired.status(stage);
+			return status?.reasons.map(({ code }) => code);
+		};
+		expect(await refusal()).toEqual(["catalog-binding-invalid"]);
+		answers = false;
+		expect(await refusal()).toEqual(["realize-failed"]);
+		read.mockImplementation(async ({ credentials, camp }) => {
+			await credentials.resolve("owner://missing", `cd-realize:${camp}`);
+		});
+		expect(await refusal()).toEqual(["catalog-binding-invalid"]);
+		expect(writes).toHaveLength(6);
 		expect(build).not.toHaveBeenCalled();
 	} finally {
 		await runtime.close();
 	}
+});
+
+it("replaces the running build behind an unsent Set but not behind an unresolved send", async () => {
+	const home = await mkdtemp(join(tmpdir(), "cd-yard-"));
+	onTestFinished(() => rm(home, { recursive: true, force: true }));
+	const { observed, writes, acknowledge } = providers();
+	const file = join(home, "destinations.json");
+	let now = Date.UTC(2026, 10, 12);
+	const opened = await openCdRuntime({
+		env: {
+			HOBO_TENANT: tenant,
+			HOBO_STATION: station,
+			HOBO_CD_APPLICATION_TARGETS: file,
+		},
+		home,
+		cwd: home,
+		topologyFiles: ["station.ts"],
+		simulate: false,
+		now: () => now,
+	});
+	if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+	const runtime = opened.value;
+	onTestFinished(() => runtime.close());
+	const builds = [];
+	for (const version of ["1", "2", "3"])
+		builds.push(await record(runtime, version));
+	await writeFile(
+		file,
+		JSON.stringify([
+			{
+				tenant,
+				bindle,
+				camp: stage,
+				allowed: builds.map((v) => v.buildId),
+				delivery: {
+					type: "yard",
+					station,
+					junction: junctionName,
+					yard: "north",
+				},
+			},
+		]),
+		{ mode: 0o600 },
+	);
+	const conductor = runtime.conductor([stage]);
+	const reconcile = async () =>
+		(await conductor.reconcileOnce(stage, runtime.ctx)).status;
+	const sets = [];
+	for (const { alias } of builds) {
+		await promote(runtime, alias, stage);
+		await reconcile();
+		const sent = observed.get(stage);
+		if (!sent) throw new Error("Missing submission");
+		observed.set(stage, { ...sent, ready: true });
+		expect(await reconcile()).toBe(ReconcileStatus.CONVERGED);
+		await runtime.cd.inventory.tick(runtime.ctx);
+		await runtime.cd.rollouts.tick(runtime.ctx);
+		now += CD_DEFAULTS.verificationWindowMs;
+		await runtime.cd.verification.tick(runtime.ctx);
+		await runtime.cd.rollouts.tick(runtime.ctx);
+		await runtime.cd.promotions.tick(runtime.ctx);
+		sets.push((await runtime.cd.desired.current(stage))?.setId ?? "");
+	}
+	const [first = "", second = "", third = ""] = sets;
+	const restore = async (to: string) => {
+		const result = await runCdDeploySubcommand(runtime.host, ["rollback"], {
+			camp: stage,
+			to,
+			reason: "restore",
+			format: "json",
+			"idempotency-key": String(now++),
+		});
+		expect(result.ok, JSON.stringify(result)).toBe(true);
+	};
+	await restore(first);
+	const unsent = await runtime.cd.desired.current(stage);
+	if (!unsent) throw new Error("Missing unsent Set");
+	const { resources } = (await runtime.cd.desired.resolved(unsent)).plan;
+	expect(replaceableUnsent(resources)).toBe(true);
+	for (const started of [
+		{ yardMigration: {} },
+		{ yardBinding: { traffic: {} } },
+		{ yardBinding: undefined },
+	])
+		expect(
+			replaceableUnsent(
+				resources.map((row) => ({
+					...row,
+					realizationParameters: { ...row.realizationParameters, ...started },
+				})),
+			),
+		).toBe(false);
+	await restore(second);
+	expect(await reconcile()).toBe(ReconcileStatus.CONVERGED);
+	expect(writes.map((v) => v.build)).toEqual(
+		[0, 1, 2, 1].map((i) => builds[i]?.buildId),
+	);
+	const running = observed.get(stage);
+	if (!running) throw new Error("Missing restored build");
+	await restore(first);
+	acknowledge.mockImplementationOnce(() => {
+		throw new Error("Lost provider acknowledgement");
+	});
+	expect(await reconcile()).toBe(ReconcileStatus.BLOCKED);
+	expect(writes).toHaveLength(5);
+	observed.set(stage, running);
+	await restore(third);
+	expect(await reconcile()).toBe(ReconcileStatus.BLOCKED);
+	expect(writes).toHaveLength(5);
 });

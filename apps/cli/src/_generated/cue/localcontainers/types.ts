@@ -18,6 +18,7 @@ adoptedVolumes: string[]
 minFreeDiskMib: number
 }
 export interface LocalContainerApproval {
+accessSecret?: string
 assets: {
 [k: string]: LocalContainerAsset | undefined
 }
@@ -43,4 +44,5 @@ secrets: {
 [k: string]: "hex" | "base64" | undefined
 }
 socketService?: string
+trialSeconds?: number
 }

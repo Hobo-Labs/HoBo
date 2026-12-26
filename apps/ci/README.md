@@ -236,7 +236,10 @@ The `env` argument is read when the transport is constructed. A proxy value that
 is not a valid HTTP(S) URL throws `HOBO_SETTING_INVALID` synchronously during
 construction. Proxy selection uses the first nonempty `HTTPS_PROXY`,
 `https_proxy`, `ALL_PROXY`, or `all_proxy`;
-the bypass list uses `NO_PROXY` then `no_proxy`. The extra CA bundle uses
+the bypass list uses `NO_PROXY` then `no_proxy`. An entry can be a host, a
+domain or an address range such as `10.0.0.0/8` or `fd00::/8`. A range matches
+only a URL whose host is an IP address; a host name is not resolved to compare
+it. The extra CA bundle uses
 `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, then `REQUESTS_CA_BUNDLE`.
 The process keeps the TLS contexts built for at most 16 distinct trust bundles
 and drops the least recently used one beyond that.

@@ -12,7 +12,7 @@ import {
 	VALID_PAYLOAD,
 } from "./fixtures/index.js";
 
-const CLOCK = () => Date.parse("2026-08-08T12:00:00.000Z");
+const CLOCK = () => Date.parse("2026-12-25T12:00:00.000Z");
 
 function clientWith(options: Parameters<typeof createStubTransport>[0]) {
 	const transport = createStubTransport(options);

@@ -126,7 +126,6 @@ export {
 	removeSponsoredProject,
 	revokeSponsoringToken,
 	SPONSORED_PROJECT_REMOVAL_DELAY_MS,
-	type SponsoredDeploymentPort,
 	type SponsoredProjectRemoval,
 	type SponsoringCredential,
 	VERCEL_API_BASE,
@@ -231,7 +230,15 @@ export {
 	vercelSlots,
 } from "./slots.js";
 export {
-	assertSponsorBudget,
+	createSponsoredDeployment,
+	type SponsorAdmission,
+	type SponsoredCreateInput,
+	type SponsoredDeployment,
+	type SponsoredDeploymentPort,
+	type SponsoredDeploymentRequest,
+	type SponsorLedger,
+} from "./sponsored-create.js";
+export {
 	type BootstrapDisclosure,
 	createSponsoredProjectTransferBundle,
 	createSponsoredProjectTransferLease,

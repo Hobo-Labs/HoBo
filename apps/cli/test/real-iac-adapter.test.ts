@@ -2,6 +2,11 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+	createFixtureSession,
+	createYardClient,
+	loadProjectManifest,
+} from "@hobo/commands";
+import {
 	createPulumiAutomationAdapter,
 	validateIacProgram,
 } from "@hobo/iac-pulumi";
@@ -96,6 +101,97 @@ async function withProject(
 	}
 }
 
+describe("an app with a resource the engine will not deploy", () => {
+	function refusing(name: string): SpyAdapter {
+		return {
+			...spyOnRealAdapter(),
+			assertDeployable(program) {
+				if (program.resources.some((resource) => resource.name === name))
+					throw new Error(`Worker '${name}' has no code to deploy`);
+			},
+		};
+	}
+
+	it("is refused before any other resource is previewed or applied", async () => {
+		for (const name of ["service", "sessions", "assets"]) {
+			await withProject(async (cwd) => {
+				const adapter = refusing(name);
+				const runtime = createDefaultYardRuntime({ iacAdapter: adapter });
+				openStores.push(runtime.store as RuntimeLocalEventStore);
+				const cli = createComposedHoboCli({ yardRuntime: runtime });
+
+				const up = await cli.run(["up", "--json"], { cwd });
+				expect(JSON.parse(up.stdout)).toMatchObject({
+					ok: false,
+					code: "HOBO_RESOURCE_NOT_DEPLOYABLE",
+					message: `hobo up deployed nothing: Worker '${name}' has no code to deploy`,
+					data: { resource: name },
+				});
+				expect(`${up.stdout}${up.stderr}`).not.toContain("resource.");
+				expect(adapter.previewed).toEqual([]);
+				expect(adapter.applied).toEqual([]);
+			});
+		}
+	});
+
+	it("is refused by the deploy path itself when no command checked it first", async () => {
+		await withProject(async (cwd) => {
+			const adapter = refusing("service");
+			const runtime = createDefaultYardRuntime({ iacAdapter: adapter });
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const bindle = await loadProjectManifest(cwd);
+			if (!bindle) throw new Error("the project has no manifest");
+			const up = await createYardClient(runtime).up(bindle, {
+				deploymentId: "unchecked",
+				session: createFixtureSession(),
+			});
+			expect(up.status).not.toBe("deployed");
+			expect(JSON.stringify(up)).toContain(
+				"Worker 'service' has no code to deploy",
+			);
+			expect(adapter.previewed).toEqual([]);
+			expect(adapter.applied).toEqual([]);
+		});
+	});
+
+	it("can still be destroyed", async () => {
+		await withProject(async (cwd) => {
+			let refuse = false;
+			const spy = spyOnRealAdapter();
+			const adapter: SpyAdapter = {
+				...spy,
+				assertDeployable() {
+					if (refuse) throw new Error("not deployable");
+				},
+			};
+			const runtime = createDefaultYardRuntime({ iacAdapter: adapter });
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			expect(
+				envelope((await cli.run(["up", "--json"], { cwd })).stdout).ok,
+			).toBe(true);
+			refuse = true;
+			const down = envelope(
+				(
+					await cli.run(
+						[
+							"down",
+							"--json",
+							"--recovery",
+							"sessions=waiver:fixture",
+							"--recovery",
+							"assets=waiver:fixture",
+						],
+						{ cwd },
+					)
+				).stdout,
+			);
+			expect(down.status).toBe("destroyed");
+			expect(spy.destroyed).toHaveLength(3);
+		});
+	});
+});
+
 describe("composed hobo up/down drives the REAL @hobo/iac-pulumi adapter", () => {
 	it("up realizes each resource and applies it through the real adapter, reaching deployment.Deployed", async () => {
 		await withProject(async (cwd) => {
@@ -125,7 +221,19 @@ describe("composed hobo up/down drives the REAL @hobo/iac-pulumi adapter", () =>
 			}
 
 			const down = envelope(
-				(await cli.run(["down", "--json"], { cwd })).stdout,
+				(
+					await cli.run(
+						[
+							"down",
+							"--json",
+							"--recovery",
+							"sessions=waiver:fixture",
+							"--recovery",
+							"assets=waiver:fixture",
+						],
+						{ cwd },
+					)
+				).stdout,
 			);
 			expect(down.ok).toBe(true);
 			expect(down.status).toBe("destroyed");

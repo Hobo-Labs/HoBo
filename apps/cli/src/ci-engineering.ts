@@ -128,6 +128,7 @@ export async function prepareCiEngineering(input: {
 	}
 	const read = githubEvidenceRead(input.github);
 	let readFailed = false;
+	let passing = false;
 	const delivery = z.object({
 		installation: z.object({ id: z.literal(installationId) }),
 		repository: z.object({ full_name: z.literal(repository) }),
@@ -181,13 +182,17 @@ export async function prepareCiEngineering(input: {
 	const evidence: EvidenceScheduler = {
 		...scheduler,
 		async pass(connection) {
+			if (passing || !matches(connection)) return scheduler.pass(connection);
+			passing = true;
+			pilot?.beginPass();
 			try {
 				await scheduler.pass(connection);
+				if (matches(connection)) pilot?.recoverStorage();
 			} catch (error) {
-				if (matches(connection))
-					pilot?.recordEvidence({ state: "failed", reason: "storage" });
+				if (matches(connection)) pilot?.failStorage();
 				throw error;
 			} finally {
+				passing = false;
 				if (matches(connection)) reportPilot();
 			}
 		},

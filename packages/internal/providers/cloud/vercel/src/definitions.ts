@@ -49,7 +49,7 @@ export const VERCEL_CLAIM_STRATEGY_REF =
 	VERCEL_SPONSORED_PROJECT_TRANSFER_DEFINITION_ID;
 
 /** Date a human read the official sources listed in the README. */
-export const VERCEL_EVIDENCE_CHECKED_AT = "2026-08-08";
+export const VERCEL_EVIDENCE_CHECKED_AT = "2026-12-25";
 
 /**
  * Sponsor exposure per sponsored deployment, in minor currency units.

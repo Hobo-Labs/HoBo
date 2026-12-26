@@ -82,7 +82,7 @@ describe("provision", () => {
 	it("labels the expiry as CLI-local rather than provider-attested", async () => {
 		const { record } = await provision();
 		expect(record.expirySource).toBe("cli-local-clock");
-		expect(record.expiresAtIso).toBe("2026-08-09T13:00:00.000Z");
+		expect(record.expiresAtIso).toBe("2026-12-26T13:00:00.000Z");
 		expect(record.documentedTtlHours).toBe(24);
 	});
 

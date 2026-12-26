@@ -47,11 +47,9 @@ export const FAKE_REST_URL = `https://${FAKE_REST_HOST}`;
 export const FAKE_CONSOLE_URL = `https://upstash.com/start-redis/console/${FAKE_DATABASE_ID}`;
 export const FAKE_METRICS_URL = `https://upstash.com/start-redis/metrics/${FAKE_DATABASE_ID}`;
 
-/** `2026-08-11T00:00:00.000Z`, the instant the valid fixture expires. */
-export const FIXTURE_EXPIRES_AT_MS = Date.parse("2026-08-11T00:00:00.000Z");
+export const FIXTURE_EXPIRES_AT_MS = Date.parse("2026-12-28T00:00:00.000Z");
 
-/** Creation instant implied by the fixture's "3 days from creation". */
-export const FIXTURE_CREATED_AT_MS = Date.parse("2026-08-08T00:00:00.000Z");
+export const FIXTURE_CREATED_AT_MS = Date.parse("2026-12-25T00:00:00.000Z");
 
 export type StubResponse = {
 	readonly status: number;

@@ -476,10 +476,21 @@ it("does not send the prepared journal or store to the provider on cd down", asy
 		status: "deployed",
 	});
 	const cli = createComposedHoboCli({ yardRuntime: runtime });
-	const down = await cli.run(["cd", "down", "--json"], {
-		cwd: CD_PROJECT,
-		env: {},
-	});
+	const down = await cli.run(
+		[
+			"cd",
+			"down",
+			"--json",
+			"--recovery",
+			"cd-journal=waiver:fixture",
+			"--recovery",
+			"cd-config=waiver:fixture",
+		],
+		{
+			cwd: CD_PROJECT,
+			env: {},
+		},
+	);
 	expect(JSON.parse(down.stdout)).toMatchObject({
 		ok: true,
 		status: "destroyed",

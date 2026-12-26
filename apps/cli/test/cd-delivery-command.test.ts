@@ -15,6 +15,7 @@ import {
 	ReconcilerMode,
 	RolloutStrategy,
 	TaintEffect,
+	VerificationVerdict,
 } from "@hobo/cd-core";
 import { assertToolSurfaceParity } from "@hobo/mcp";
 import { describe, expect, it } from "vitest";
@@ -67,6 +68,8 @@ const REQUIRED = [
 	"preview create",
 	"preview list",
 	"verify show",
+	"verify rerun",
+	"verify stop",
 	"agent token",
 	"agent enroll",
 	"agent run",
@@ -495,6 +498,108 @@ describe("hobo cd CD subcommands (WP18)", () => {
 			)?.proposal,
 		).toBe(true);
 	});
+
+	it("verify rerun starts one new verification per request", async () => {
+		const calls: Call[] = [];
+		const cd = fakeCd(
+			{
+				verificationCommands: {
+					rerun: () => ({ ok: true, value: "ver-2" }),
+				},
+			},
+			calls,
+		);
+		const rerun = (flags: Readonly<Record<string, string>>) =>
+			runCdDeploySubcommand(host(cd), ["verify", "rerun", "ver-1"], flags);
+		const reason = `source restored\n${"x".repeat(900)}`;
+		expect(await rerun({ reason })).toMatchObject({
+			ok: true,
+			code: "HOBO_CD_VERIFICATION_RERUN",
+			data: { verificationId: "ver-2", rerunOf: "ver-1" },
+		});
+		await rerun({ reason });
+		await rerun({ reason: "another reason" });
+		await rerun({ reason, "idempotency-key": "again" });
+		const inputs = calls
+			.filter((call) => call.method === "rerun")
+			.map(
+				(call) =>
+					call.args[0] as {
+						verificationId: string;
+						reason: string;
+						idempotencyKey: string;
+					},
+			);
+		expect(inputs[0]).toMatchObject({ verificationId: "ver-1", reason });
+		expect(inputs[0]?.idempotencyKey).toMatch(/^[0-9a-f]{64}$/);
+		expect(inputs[1]).toEqual(inputs[0]);
+		expect(inputs[2]?.idempotencyKey).not.toBe(inputs[0]?.idempotencyKey);
+		expect(inputs[3]?.idempotencyKey).toBe("again");
+		expect(calls[0]?.args[1]).toBe(ctx);
+	});
+
+	it.each([
+		[VerificationVerdict.UNSPECIFIED, "HOBO_CD_VERIFICATION_RERUN"],
+		[VerificationVerdict.INCONCLUSIVE, "HOBO_CD_VERIFICATION_ALREADY_RERUN"],
+	])("verify rerun with verdict %s reports %s", async (verdict, code) => {
+		const cd = fakeCd({
+			verificationCommands: { rerun: () => ({ ok: true, value: "ver-2" }) },
+			verification: { get: () => ({ verificationId: "ver-2", verdict }) },
+		});
+		expect(
+			await runCdDeploySubcommand(host(cd), ["verify", "rerun", "ver-1"], {
+				reason: "source restored",
+			}),
+		).toMatchObject({ ok: true, code, data: { verificationId: "ver-2" } });
+	});
+
+	it("verify stop reports the stopped result or the refusal", async () => {
+		const calls: Call[] = [];
+		const stopped = { verificationId: "ver-1", verdict: "INCONCLUSIVE" };
+		const cd = fakeCd(
+			{ verificationCommands: { stop: () => ({ ok: true, value: stopped }) } },
+			calls,
+		);
+		expect(
+			await runCdDeploySubcommand(host(cd), ["verify", "stop", "ver-1"], {
+				reason: "wrong thresholds",
+			}),
+		).toMatchObject({
+			ok: true,
+			code: "HOBO_CD_VERIFICATION_STOPPED",
+			data: { verification: stopped },
+		});
+		expect(calls[0]).toMatchObject({
+			module: "verificationCommands",
+			method: "stop",
+			args: [{ verificationId: "ver-1", reason: "wrong thresholds" }, ctx],
+		});
+		const finished = fakeCd({
+			verificationCommands: {
+				stop: () => refusal("verification-already-finished", "Read it."),
+			},
+		});
+		expect(
+			await runCdDeploySubcommand(host(finished), ["verify", "stop", "ver-1"], {
+				reason: "late",
+			}),
+		).toMatchObject({ ok: false, code: "verification-already-finished" });
+	});
+
+	it.each(["rerun", "stop"])(
+		"verify %s asks for a reason before it calls CD",
+		async (command) => {
+			const calls: Call[] = [];
+			const out = await runCdDeploySubcommand(
+				host(fakeCd({}, calls)),
+				["verify", command, "ver-1"],
+				{},
+			);
+			expect(out).toMatchObject({ status: "usage", code: "HOBO_CD_USAGE" });
+			expect(out.message).toMatch(/missing --reason/);
+			expect(calls).toEqual([]);
+		},
+	);
 
 	it("every refusal carries the module's code and a next step", async () => {
 		const cd = fakeCd({

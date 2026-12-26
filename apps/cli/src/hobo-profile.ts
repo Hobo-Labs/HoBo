@@ -38,7 +38,6 @@ export type HoboAlchemyVaultProvider = "owner-store" | "infisical" | "doppler";
 export type HoboAlchemyStorageKind =
 	| "sqlite-local"
 	| "sqlite-shared"
-	| "secondary-sqlite"
 	| "rivet-actor";
 
 export interface HoboAlchemyAuthProfile {
@@ -58,8 +57,6 @@ export interface HoboAlchemyAuthProfile {
 	readonly expiresAtMs: number;
 	readonly allowCrossBoxReuse: boolean;
 	readonly authDbPath?: string;
-	readonly secondaryDbPath?: string;
-	readonly formerSecondaryDbPaths?: readonly string[];
 	readonly domainDbPath?: string;
 }
 
@@ -315,9 +312,10 @@ function parseStorageKind(
 	switch (value) {
 		case "sqlite-local":
 		case "sqlite-shared":
-		case "secondary-sqlite":
 		case "rivet-actor":
 			return value;
+		case "secondary-sqlite":
+			return "sqlite-shared";
 		default:
 			throw new TypeError("hobo profile.alchemyAuth.storageKind invalid");
 	}
@@ -390,15 +388,6 @@ function parseAlchemyAuthProfile(
 		allowCrossBoxReuse,
 		...(isJsonString(raw.authDbPath) && raw.authDbPath.length > 0
 			? { authDbPath: raw.authDbPath }
-			: undefined),
-		...(isJsonString(raw.secondaryDbPath) && raw.secondaryDbPath.length > 0
-			? { secondaryDbPath: raw.secondaryDbPath }
-			: undefined),
-		...(Array.isArray(raw.formerSecondaryDbPaths)
-			? {
-					formerSecondaryDbPaths:
-						raw.formerSecondaryDbPaths.filter(isJsonString),
-				}
 			: undefined),
 		...(isJsonString(raw.domainDbPath) && raw.domainDbPath.length > 0
 			? { domainDbPath: raw.domainDbPath }
