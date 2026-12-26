@@ -11,12 +11,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { asList, asObject, asText } from "../ci/attestation.mts";
+import { conditionHolds } from "../ci/attested-jobs.mts";
 import {
 	type JsonValue,
 	main,
 	type RouteDecision,
 } from "../ci/route-runner.mts";
 import { readRunnerRouting } from "../ci/runner-routing.mts";
+import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import { withFields } from "./support/json-overlay.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -1191,6 +1194,33 @@ describe("PR batch routing", () => {
 				name,
 			);
 		}
+	});
+
+	it("tells a re-run that validated nothing to run every job, and says so in no other case", () => {
+		const gate = asObject(
+			asObject(
+				workflowDocument(
+					readFileSync(join(root, ".github/workflows/hobo-ci.yml"), "utf8"),
+				).jobs,
+			)?.["required-checks"],
+		);
+		const advice = (asList(gate?.steps) ?? [])
+			.map((step) => asObject(step))
+			.find((step) => asText(step?.run)?.includes("Re-run all jobs"));
+		const advises = (outcome: string, attempt: string, retry: string) =>
+			conditionHolds(asText(advice?.if), (path) => {
+				const value = new Map([
+					["steps.result.outcome", outcome],
+					["github.run_attempt", attempt],
+					["needs.validate-retry.result", retry],
+				]).get(path);
+				if (value === undefined) throw new Error(`no value for ${path}`);
+				return value;
+			});
+		assert.equal(advises("failure", "2", "skipped"), true);
+		assert.equal(advises("failure", "1", "skipped"), false);
+		assert.equal(advises("failure", "2", "failure"), false);
+		assert.equal(advises("success", "2", "skipped"), false);
 	});
 
 	it("starts consolidated validation only after its relay succeeds and reports validation failure", () => {

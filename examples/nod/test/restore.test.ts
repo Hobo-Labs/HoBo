@@ -34,6 +34,7 @@ import { readBackupReport } from "../src/backup-journal.mts";
 import { backupLayout } from "../src/backup-vault.mts";
 import { nodRelease } from "../src/release.ts";
 import { restoreNod } from "../src/restore.mts";
+import { approvedCompose } from "./support/approved-compose.ts";
 
 const projectDir = resolve(import.meta.dirname, "..");
 const id = "d".repeat(64);
@@ -73,9 +74,7 @@ function openWorld() {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "nod-restore-")));
 	const home = join(root, "home");
 	mkdirSync(home, { mode: 0o700 });
-	const compose = JSON.parse(
-		readFileSync(join(projectDir, "local.compose.json"), "utf8"),
-	);
+	const compose = approvedCompose(projectDir);
 	const template: Record<string, string> = compose.services.server.environment;
 	const state = {
 		at: capturedAtMs + 10 * minute,

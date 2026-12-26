@@ -11,6 +11,15 @@ export type {
 	ResourcePlan,
 } from "@hobo/core";
 export {
+	type DigitalOceanAccount,
+	type DigitalOceanDropletSize,
+	type DigitalOceanReadOptions,
+	type DigitalOceanTaggedDroplet,
+	readDigitalOceanAccount,
+	readDropletSizes,
+	readTaggedDroplets,
+} from "./account-readers.js";
+export {
 	DIGITALOCEAN_DEFAULT_BINDINGS,
 	type DigitalOceanSlotCatalog,
 	type DigitalOceanYardBindingRow,
@@ -18,6 +27,12 @@ export {
 	type DigitalOceanYardSpecOptions,
 	digitaloceanYardSpec,
 } from "./default-yard.js";
+export {
+	createDigitalOceanDropletDefinition,
+	DIGITALOCEAN_DROPLET_DEFINITION,
+	type DigitalOceanDropletDefinition,
+	type DigitalOceanDropletDefinitionOverrides,
+} from "./droplet-definition.js";
 export {
 	EQUIVALENCE_CLASSES,
 	equivalenceForPort,
@@ -74,6 +89,7 @@ export {
 	DIGITALOCEAN_APP_WORKER_PRODUCT_ID,
 	DIGITALOCEAN_BLOCK_STORAGE_PRODUCT_ID,
 	DIGITALOCEAN_DROPLET_PRODUCT_ID,
+	DIGITALOCEAN_FIREWALL_PRODUCT_ID,
 	DIGITALOCEAN_FUNCTIONS_PRODUCT_ID,
 	DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 	DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
@@ -82,9 +98,11 @@ export {
 	DIGITALOCEAN_MANAGED_OPENSEARCH_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_VALKEY_PRODUCT_ID,
+	DIGITALOCEAN_NETWORK_PRODUCT_IDS,
 	DIGITALOCEAN_RESOLVED_PRODUCT_IDS,
 	DIGITALOCEAN_SPACES_PRODUCT_ID,
 	DIGITALOCEAN_UNRESOLVED_PRODUCT_IDS,
+	DIGITALOCEAN_VPC_PRODUCT_ID,
 	type DigitalOceanResolverOptions,
 	digitaloceanResolverRegistry,
 	digitaloceanResolvers,

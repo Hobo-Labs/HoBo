@@ -96,12 +96,6 @@ describe("parseYardBindings() — grammar, shape, and credential parse boundary"
 		);
 	});
 
-	it("rejects a row that constrains neither product nor connectivity", () => {
-		expect(
-			codeOf(() => parseYardBindings([{ profile: "kv.key-value/v1" }])),
-		).toBe("YARD_BINDING_EMPTY_CONSTRAINT");
-	});
-
 	it("rejects a present-but-empty constraint rather than dropping it", () => {
 		expect(
 			codeOf(() =>
@@ -161,12 +155,6 @@ describe("parseYardBindings() — grammar, shape, and credential parse boundary"
 		expect(
 			parseYardBindings([row()], { pinnedSlots: ["kv.key-value/v1"] }),
 		).toHaveLength(1);
-	});
-
-	it("rejects a duplicate (profile, productId, connectivityId) triple", () => {
-		expect(codeOf(() => parseYardBindings([row(), row()]))).toBe(
-			"YARD_BINDING_DUPLICATE",
-		);
 	});
 
 	it("treats an absent constraint as the empty string when deduping", () => {

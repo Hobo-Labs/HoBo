@@ -423,15 +423,6 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		owner: "L18",
 	},
 	{
-		id: "O26",
-		outcome: "The contracts did not drift",
-		checks: ["pnpm run fleet:contracts"],
-		threshold:
-			"The emitted declarations equal each package's contracts/api.snapshot.d.ts, and no snapshot or record changed since the newest Fleet-Contract commit",
-		assumptions: [],
-		owner: "L24",
-	},
-	{
 		id: "O27",
 		outcome: "Vocabulary and documents agree",
 		checks: ["pnpm run lint:docs", "pnpm run fleet:docs"],

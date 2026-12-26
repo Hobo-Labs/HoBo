@@ -1,15 +1,24 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import fc from "fast-check";
+import {
+	HOSTED_LIST_PRICES,
+	RUNNER_FINANCIAL_MODELS,
+} from "#hobo/ci-runner-catalog/runner-financial-catalog";
 import { cueBinary } from "../ci/dependency-advisories.mts";
 import {
 	npmReading,
 	type Observations,
 	providerSources,
+	type RunnerPrice,
 	readObservations,
 	sourceFindings,
+	unofferedSources,
 	unrecordedDates,
+	unrecordedPrices,
 } from "../ci/evidence-observations.mts";
 import {
 	citedSources,
@@ -19,9 +28,11 @@ import {
 	WARNING_DAYS,
 } from "../ci/provider-evidence.mts";
 
+const observations = readObservations(cueBinary(process.env));
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const DAY_MS = 86_400_000;
 const DIRECTORY = "packages/internal/providers/cloud/example";
+const RUNNER_CATALOG = "packages/internal/providers/ci/runner-catalog";
 
 function dated(id: string, expiresAtMs: number): DatedEvidence {
 	return {
@@ -313,6 +324,27 @@ describe("the observations behind the dates", () => {
 		assert.equal(finding?.kind, "unobserved");
 	});
 
+	it("keeps reading a recorded page the package names before its product is offered", async () => {
+		const observed = recorded("2026-08-08");
+		const naming = (text: string) =>
+			unofferedSources({ [`${DIRECTORY}/src/forms.ts`]: text }, observed, []);
+		const named = naming(`url: "${url}"`);
+		assert.deepEqual(named, [
+			{ directory: DIRECTORY, url, checkedAt: "2026-08-08" },
+		]);
+		const [moved] = await sourceFindings(named, observed, answering(404));
+		assert.equal(moved?.kind, "changed");
+		assert.deepEqual(naming("url: undefined"), []);
+		assert.deepEqual(
+			unofferedSources(
+				{ [`${DIRECTORY}/src/forms.ts`]: `url: "${url}"` },
+				observed,
+				named,
+			),
+			[],
+		);
+	});
+
 	it("refuses a dated product that cites no source", () => {
 		assert.throws(
 			() => citedSources([{ ...dated("bare", NOW), sources: [] }]),
@@ -348,12 +380,128 @@ describe("the observations behind the dates", () => {
 		);
 	});
 
-	it("records what a source said on every date the provider packages carry", () => {
+	it("rejects a record from 26 December on that does not say who read the page", (t) => {
+		const directory = mkdtempSync(join(tmpdir(), "provider-evidence-"));
+		t.after(() => rmSync(directory, { recursive: true }));
+		const records = readFileSync(
+			new URL("../ci/data-models/provider_evidence.cue", import.meta.url),
+			"utf8",
+		);
+		const reading = (name: string, fields: string) => {
+			const file = join(directory, `${name}.cue`);
+			writeFileSync(
+				file,
+				`${records}\nobservations: "${DIRECTORY}": "${url}": {${fields}, quotes: ["claim it within 60 minutes"]}\n`,
+			);
+			return () => readObservations(cueBinary(process.env), file);
+		};
+		assert.throws(
+			reading("unsigned", 'checkedAt: "2026-12-26"'),
+			/readBy: field is required but not present/u,
+		);
+		assert.throws(
+			reading("other", 'checkedAt: "2026-12-26", readBy: "nobody"'),
+			/readBy/u,
+		);
+		assert.doesNotThrow(
+			reading("agent", 'checkedAt: "2026-12-26", readBy: "agent"'),
+		);
+		assert.doesNotThrow(reading("older", 'checkedAt: "2026-12-25"'));
+	});
+
+	it("rejects a dated product in a package that records nothing", () => {
+		const file = `${DIRECTORY}/src/definition.ts`;
+		const checked = 'export const EXAMPLE_CHECKED_AT = "2026-12-25";\n';
+		const recordsNothing = (text: string) =>
+			unrecordedDates({ [file]: text }, {});
 		assert.deepEqual(
-			unrecordedDates(
-				providerSources(),
-				readObservations(cueBinary(process.env)),
+			recordsNothing(
+				`${checked}const expires = providerEvidenceExpiresAtMs(EXAMPLE_CHECKED_AT);`,
 			),
+			[`${file}: nothing records what a source said on 2026-12-25`],
+		);
+		assert.deepEqual(recordsNothing(checked), []);
+	});
+
+	it("records what a source said on every date the provider packages carry", () => {
+		assert.deepEqual(unrecordedDates(providerSources(), observations), []);
+	});
+});
+
+describe("the observations behind the runner prices", () => {
+	const boat = "https://docs.boat.dev/pricing.md";
+	const agent37 = "https://www.agent37.com/docs/agents-api/vm-instances.md";
+	const recorded = {
+		[boat]: { checkedAt: "2026-11-09", usdPerMinute: { boat: 0.036 / 60 } },
+		[agent37]: {
+			checkedAt: "2026-11-09",
+			usdPerMinute: { "agent37-vm-4vcpu": 22.54 / 43_200 },
+		},
+	};
+	const observedAt = "2026-11-09T00:00:00Z";
+	const before: readonly RunnerPrice[] = [
+		{ id: "boat", source: boat, observedAt, usdPerMinute: "0.0006" },
+		{
+			id: "agent37-vm-4vcpu",
+			source: agent37,
+			observedAt,
+			usdPerMinute: "0.000522",
+		},
+	];
+	const changing = (id: string, change: Partial<RunnerPrice>) =>
+		unrecordedPrices(
+			before.map((price) =>
+				price.id === id ? { ...price, ...change } : price,
+			),
+			recorded,
+		);
+
+	it("reject the prices #7709 changed under unchanged records", () => {
+		assert.deepEqual(unrecordedPrices(before, recorded), []);
+		assert.deepEqual(
+			changing("boat", {
+				source: "https://docs.boat.dev/ci.md",
+				usdPerMinute: "0.0035",
+			}),
+			[
+				"boat: nothing records its price at https://docs.boat.dev/ci.md",
+				`boat: no runner has this price at ${boat}; delete it`,
+			],
+		);
+		assert.match(
+			changing("agent37-vm-4vcpu", { usdPerMinute: "0.000521" }).join(),
+			/^agent37-vm-4vcpu: the catalog says \$0\.000521 a minute, but \$0\.00052\d+ was recorded at/u,
+		);
+	});
+
+	it("reject a price dated after its record", () => {
+		assert.deepEqual(changing("boat", { observedAt: "2026-11-10T00:00:00Z" }), [
+			`boat: nothing records what ${boat} said on 2026-11-10`,
+		]);
+	});
+
+	it("cover every runner price the catalog carries", () => {
+		const prices: RunnerPrice[] = [
+			...RUNNER_FINANCIAL_MODELS.map(({ id, usdPerMinute, evidence }) => ({
+				id,
+				usdPerMinute,
+				source: evidence.source,
+				observedAt: evidence.observedAt,
+			})),
+			...[...HOSTED_LIST_PRICES.values()].flatMap((list) =>
+				list.kind === "priced"
+					? list.rates.map(({ label, usdPerMinute }) => ({
+							id: label,
+							usdPerMinute,
+							source: list.source,
+							observedAt: list.observedAt,
+						}))
+					: [],
+			),
+		];
+		assert.ok(prices.length > RUNNER_FINANCIAL_MODELS.length);
+		assert.deepEqual(
+			unrecordedPrices(prices, observations[RUNNER_CATALOG] ?? {}),
 			[],
 		);
 	});

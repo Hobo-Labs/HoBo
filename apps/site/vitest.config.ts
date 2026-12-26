@@ -4,6 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	test: {
 		isolate: false,
+		execArgv: "Suspending" in WebAssembly ? [] : ["--experimental-wasm-jspi"],
 		setupFiles: [
 			repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 		],

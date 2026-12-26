@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import { compareInstants, instant } from "@hobo/core/order";
 import {
+	createMemoryNodeSqliteDriver,
 	createNodeSqliteDriver,
 	SqliteJournal,
 } from "@hobo/data-eventstore-sqlite";
@@ -113,7 +114,7 @@ function completedCheckpoint(task: AgentTask) {
 export async function simulateAgentLoad(
 	plan: LoadPlan,
 	clock: LoadClock,
-	databasePath: string,
+	databasePath?: string,
 ) {
 	const arrivals = planArrivals(plan);
 	const epoch = clock.now();
@@ -130,7 +131,9 @@ export async function simulateAgentLoad(
 	const endsAt = epoch + (bounds.at(-1)?.until ?? 0);
 	const ledger = createLoadLedger(plan);
 	const journal = new SqliteJournal(
-		createNodeSqliteDriver({ path: databasePath }),
+		databasePath === undefined
+			? createMemoryNodeSqliteDriver()
+			: createNodeSqliteDriver({ path: databasePath }),
 		{ clock: { now: () => new Date(clock.now()).toISOString() } },
 	);
 	const store: AgentDispatchPorts["store"] = {
@@ -153,6 +156,7 @@ export async function simulateAgentLoad(
 		},
 	};
 	function journalBytes() {
+		if (databasePath === undefined) return 0;
 		return ["", "-wal", "-shm"].reduce(
 			(sum, suffix) =>
 				sum +

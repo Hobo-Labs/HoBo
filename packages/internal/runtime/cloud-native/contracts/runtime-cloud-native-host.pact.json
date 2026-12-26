@@ -1,25 +1,61 @@
 {
-	"consumer": { "name": "hobo-composition-root" },
-	"provider": { "name": "runtime-cloud-native-host" },
+	"consumer": {
+		"name": "hobo-composition-root"
+	},
+	"provider": {
+		"name": "runtime-cloud-native-host"
+	},
 	"interactions": [
 		{
 			"description": "ensure cloud-native registry with mock default",
 			"request": {
 				"method": "POST",
 				"path": "/runtime-host/ensure",
-				"body": { "kind": "cloud-native", "defaultProvider": "mock" }
+				"body": {
+					"defaultProvider": "mock"
+				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
 					"kind": "cloud-native",
 					"ready": true,
-					"defaultProvider": "mock"
+					"details": {
+						"providers": [
+							"mock"
+						],
+						"defaultProvider": "mock"
+					}
+				}
+			}
+		},
+		{
+			"description": "ensure reports an unregistered default provider as not ready",
+			"request": {
+				"method": "POST",
+				"path": "/runtime-host/ensure",
+				"body": {
+					"defaultProvider": "workshop"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"kind": "cloud-native",
+					"ready": false,
+					"details": {
+						"providers": [
+							"mock"
+						],
+						"defaultProvider": "workshop"
+					}
 				}
 			}
 		}
 	],
 	"metadata": {
-		"pactSpecification": { "version": "3.0.0" }
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
 	}
 }

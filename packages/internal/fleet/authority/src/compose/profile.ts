@@ -29,11 +29,7 @@ import {
 } from "@hobo/identity-core";
 import { createAccountVerifier, parsePrincipal } from "../identity/accounts.js";
 import { createPolicyDecisionRecorder } from "../identity/decisions.js";
-import {
-	combineDirectories,
-	createClaimPrincipalDirectory,
-	createStaticPrincipalDirectory,
-} from "../identity/directory.js";
+import { createPrincipalDirectory } from "../identity/directory.js";
 import { createJwtCredentialIssuer } from "../identity/issuer.js";
 import { createTagPolicyEngine } from "../identity/policy.js";
 import { type AuthorityRuntime, assembleAuthority } from "./assemble.js";
@@ -257,23 +253,19 @@ export async function composeAuthority(
 			incarnation,
 			now,
 		}),
-		directory: combineDirectories([
-			createStaticPrincipalDirectory(
-				config.record.directory.map((entry) => ({
-					...entry,
-					tenant: config.tenant,
-				})),
-			),
-			createClaimPrincipalDirectory(
-				config.record.claimRules.map((rule) => ({
-					tenant: config.tenant,
-					issuer: rule.issuer.length > 0 ? rule.issuer : undefined,
-					claim: rule.claim,
-					equals: rule.equals,
-					tags: rule.tags,
-				})),
-			),
-		]),
+		directory: createPrincipalDirectory({
+			entries: config.record.directory.map((entry) => ({
+				...entry,
+				tenant: config.tenant,
+			})),
+			rules: config.record.claimRules.map((rule) => ({
+				tenant: config.tenant,
+				issuer: rule.issuer.length > 0 ? rule.issuer : undefined,
+				claim: rule.claim,
+				equals: rule.equals,
+				tags: rule.tags,
+			})),
+		}),
 		accounts: createAccountVerifier(config.tenant, accounts),
 		signIn: signIn.value,
 		assertions: adapters.createAssertionVerifier({

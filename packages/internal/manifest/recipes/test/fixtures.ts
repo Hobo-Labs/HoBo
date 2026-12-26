@@ -123,6 +123,7 @@ const PRODUCT_SEEDS: readonly ProductSeed[] = [
 			"binding.neon-serverless/v1",
 			"binding.postgresql/v1",
 		],
+		creatorAuthorityAfterClaim: "absent",
 		migrationProfiles: ["migration.postgres-dump/v1"],
 	},
 	{

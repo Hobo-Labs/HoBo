@@ -1458,7 +1458,8 @@ and review unresolved dead letters regularly.
 `pnpm run bench:agent-load` replays seeded tenants, pull request bursts, alerts
 and faults through the dispatcher, budget and SQLite journal. Its short
 variant, `test/authoring/agent-load.test.ts`, checks starvation, spend and
-refusal before inference in CI. The
+refusal before inference in CI, with the journal in memory so that a slow disk
+cannot time it out. The
 [capacity guide](../../../../docs/ci/agent-capacity.md) covers options, sizing,
 shedding and alarms.
 

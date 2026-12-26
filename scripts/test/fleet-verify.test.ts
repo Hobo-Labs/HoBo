@@ -40,7 +40,7 @@ describe("outcomeIds", () => {
 	});
 
 	it("runs only the ids given, and refuses an unknown one", () => {
-		expect(outcomeIds({ ids: ["O26", "O1"] })).toEqual(["O26", "O1"]);
+		expect(outcomeIds({ ids: ["O27", "O1"] })).toEqual(["O27", "O1"]);
 		expect(() => outcomeIds({ ids: ["O99"] })).toThrow(/O99/u);
 	});
 });
@@ -48,17 +48,17 @@ describe("outcomeIds", () => {
 describe("verifyOutcomes", () => {
 	it("returns one object per outcome, in order, from the runner", () => {
 		const ran: string[] = [];
-		const records = verifyOutcomes(["O1", "O26"], (id) => {
+		const records = verifyOutcomes(["O1", "O27"], (id) => {
 			ran.push(id);
 			return passed(id);
 		});
-		expect(ran).toEqual(["O1", "O26"]);
-		expect(records.map((record) => record.id)).toEqual(["O1", "O26"]);
+		expect(ran).toEqual(["O1", "O27"]);
+		expect(records.map((record) => record.id)).toEqual(["O1", "O27"]);
 		expect(records.every((record) => record.pass)).toBe(true);
 	});
 
 	it("records an outcome that printed nothing, or another id, as failed", () => {
-		const records = verifyOutcomes(["O1", "O26"], (id) =>
+		const records = verifyOutcomes(["O1", "O27"], (id) =>
 			id === "O1" ? undefined : passed("O7"),
 		);
 		expect(records).toEqual([
@@ -70,7 +70,7 @@ describe("verifyOutcomes", () => {
 				measured: {},
 				fallbacks: [],
 			},
-			expect.objectContaining({ id: "O26", pass: false }),
+			expect.objectContaining({ id: "O27", pass: false }),
 		]);
 	});
 });

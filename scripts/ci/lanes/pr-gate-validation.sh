@@ -5,6 +5,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts
 node --no-warnings scripts/checks/sparse-checkout-closure.mts
 node --no-warnings scripts/checks/post-merge-artifacts.mts
+node --no-warnings scripts/checks/workflow-write-permissions.mts
 
 if [ "$EVENT_NAME" = "pull_request" ]; then
 	DCO_BASE="origin/${GITHUB_BASE_REF:-main}"

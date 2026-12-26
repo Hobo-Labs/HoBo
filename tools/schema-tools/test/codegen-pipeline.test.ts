@@ -137,6 +137,24 @@ describe("drift gate", () => {
 
 describe("CUE lane", () => {
 	it(
+		"reports an invalid fixture that unexpectedly satisfies the schema",
+		async () => {
+			const fixtures = join(POC_PACKAGES, "core/data-models/fixtures");
+			const unexpected = join(fixtures, "invalid/unexpected.json");
+			await cp(join(fixtures, "valid/event-envelope.json"), unexpected);
+			try {
+				const report = await checkCodegen(invocation(true));
+				expect(report.status).toBe("ERROR");
+				expect(report.cueViolations).toHaveLength(1);
+				expect(report.cueViolations[0]?.message).toContain("unexpected.json");
+			} finally {
+				await rm(unexpected, { force: true });
+			}
+		},
+		CODEGEN_INTEGRATION_TIMEOUT_MS,
+	);
+
+	it(
 		"accepts valid fixtures and rejects invalid fixtures fail-closed",
 		async () => {
 			const report = await checkCodegen(invocation(true));

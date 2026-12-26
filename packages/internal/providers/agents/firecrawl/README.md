@@ -40,8 +40,9 @@ The declaration follows parse, don't validate: `defineConnector` lowers the
 literal onto parsed derived types (`ConnectorDefinition`) or throws — a
 symbol never registers with a malformed kind, id, or origin. The wire form
 is pinned in [`data-models/connector_firecrawl.proto`](./data-models/connector_firecrawl.proto)
-(+ CUE bounds); the auth-discovery boundary is fixtured in
-[`contracts/pacts/connector-firecrawl-boundary.pact.json`](./contracts/pacts/connector-firecrawl-boundary.pact.json).
+(+ CUE bounds). The definition `@hobo/bindles` records for a Station, which
+receives its origin, discovery URL and allowed capabilities, is verified by
+[`test/contracts/connector-definition.pact.test.ts`](./test/contracts/connector-definition.pact.test.ts).
 This package emits no events: a connector declaration is static authoring
 content. In the platform's command → event pipeline, the Station-owned
 resolver is the actor — its connection commands append `connection.*` facts

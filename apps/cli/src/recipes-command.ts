@@ -15,10 +15,12 @@ import {
 
 export interface RecipesCommandDeps {
 	readonly runtime: YardRuntime;
+	readonly now?: () => number;
 }
 
 export function createRecipesCommand({
 	runtime,
+	now = () => Date.now(),
 }: RecipesCommandDeps): CommandModule<"recipes"> {
 	return {
 		run: async ({ args, context, flags }) => {
@@ -42,6 +44,7 @@ export function createRecipesCommand({
 					...summary,
 					unavailableReasons: recipeUnavailableReasons(
 						requireRecipeTerms(summary.recipeId, installed),
+						now(),
 						catalog,
 					),
 				}));
@@ -78,9 +81,14 @@ export function createRecipesCommand({
 				}
 				try {
 					const recipe = requireRecipeTerms(recipeId, installed);
+					const catalog = await driverCatalogOf(runtime);
 					const unavailableReasons = recipeUnavailableReasons(
 						recipe,
-						await driverCatalogOf(runtime),
+						now(),
+						catalog,
+					);
+					const products = new Map(
+						catalog.map((product) => [product.definitionId, product]),
 					);
 					return {
 						ok: true,
@@ -120,6 +128,8 @@ export function createRecipesCommand({
 								claimAtomicity: placement.claim.atomicity,
 								claimActionCount: placement.claim.actionCount,
 								creatorAuthorityAfterClaim:
+									products.get(placement.productDefinitionId)
+										?.creatorAuthorityAfterClaim ??
 									placement.claim.creatorAuthorityAfterClaim,
 								postClaimActions: placement.claim.postClaimActions,
 							})),

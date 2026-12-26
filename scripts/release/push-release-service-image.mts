@@ -19,10 +19,7 @@ import {
 	guardReleaseOciDisk,
 } from "./build-release-oci-image.mts";
 import { ensureReleaseRuntimeImage } from "./build-release-runtime-image.mts";
-import {
-	publishReleaseGhcrImages,
-	type ReleaseImage,
-} from "./push-release-ghcr-images.mts";
+import type { ReleaseImage } from "./push-release-ghcr-images.mts";
 import {
 	type DeployStage,
 	deployPackage,
@@ -273,6 +270,9 @@ async function main(): Promise<void> {
 		"";
 	if (!revision)
 		throw new Error("HOBO_RELEASE_REVISION or GITHUB_SHA required to publish");
+	const { publishReleaseGhcrImages } = await import(
+		"./push-release-ghcr-images.mts"
+	);
 	const image = buildServiceImage({
 		id,
 		releaseRef,

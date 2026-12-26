@@ -41,6 +41,12 @@ import {
 	useProxy,
 	warnWithoutDaemonProxy,
 } from "./src/proxy.mts";
+import {
+	changeAddress,
+	dnsRecords,
+	originOf,
+	saveAddress,
+} from "./src/public-address.mts";
 import { nodRelease } from "./src/release.ts";
 import { storeLocation } from "./src/store-location.mts";
 import { requireUpgradedRevision } from "./src/upgraded-revision.mts";
@@ -81,6 +87,9 @@ async function main() {
 			"external-store": { type: "boolean", default: false },
 			bundle: { type: "string" },
 			adopt: { type: "string", multiple: true },
+			"base-domain": { type: "string" },
+			"acme-directory": { type: "string" },
+			"acme-root": { type: "string" },
 		},
 	});
 	if (!values["approve-local"] || !values.home || !isAbsolute(values.home))
@@ -157,6 +166,12 @@ async function main() {
 		values.adopt,
 		previous?.destination?.adoptedVolumes,
 	);
+	const address = await changeAddress(home, {
+		baseDomain: values["base-domain"],
+		acmeDirectory: values["acme-directory"],
+		acmeRoot: values["acme-root"],
+	});
+	const publicOrigin = originOf(address);
 	const files = [
 		"./src/ingress.mts",
 		"./src/model-api.mts",
@@ -262,18 +277,28 @@ async function main() {
 			socketService: "runtime",
 			...localCredentials,
 			destination,
+			...(publicOrigin !== undefined && { publicOrigin }),
 		};
 		await writeFile(temporary, JSON.stringify(approval), {
 			flag: "wx",
 			mode: 0o600,
 		});
 		await rename(temporary, approvalPath);
+		if (address) await saveAddress(home, address);
 	} finally {
 		await rm(temporary, { force: true });
 		await rm(scratch, { recursive: true, force: true });
 		forgetScratch();
 	}
 	console.log("Local assets verified.");
+	if (address && publicOrigin) {
+		console.log(`Public address: ${publicOrigin}`);
+		console.log("It is not ready until these DNS records exist:");
+		for (const record of dnsRecords(address)) console.log(`  ${record}`);
+		console.log(
+			"If Nod is running, run hobo down first. After hobo up, run node src/public-proxy.mts start with the same --home.",
+		);
+	}
 	if (!process.connected) console.log("Use hobo up to deploy.");
 	console.log(
 		`Owner sign-in entry: HOBO_${projectId.slice(0, 16).toUpperCase()}_${localCredentials.accessSecret}`,

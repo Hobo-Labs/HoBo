@@ -245,6 +245,19 @@ it("parses the monitor target from the server's arguments", () => {
 		cwd: projectDir,
 		camp: "prod",
 	});
+	const signals = `${projectDir}/signals.json`;
+	const monitored = ["--monitor", projectDir];
+	expect(
+		monitorTargetOf([...monitored, "--signals", signals, "--listen", "0"]),
+	).toEqual({ cwd: projectDir, camp: "local", signals, listen: 0 });
+	expect(() => monitorTargetOf(["--signals", signals])).toThrow("--monitor");
+	expect(() =>
+		monitorTargetOf([...monitored, "--signals", "signals.json"]),
+	).toThrow("absolute");
+	for (const port of ["", "65536", "-1"])
+		expect(() => monitorTargetOf([...monitored, "--listen", port])).toThrow(
+			"port",
+		);
 	expect(() => monitorTargetOf(["--monitor"])).toThrow("absolute");
 	expect(() => monitorTargetOf(["--monitor", projectDir, "--camp"])).toThrow(
 		"Camp",

@@ -393,17 +393,15 @@ export function createFakeServer(): FakeServer {
 			data: Uint8Array,
 			headers: Headers,
 		): Promise<BusMessage> => {
+			if (![...subscribers].some(({ filter }) => matches(filter, subject)))
+				throw new Error("503 no responders");
 			const inbox = `_INBOX.fake.${Math.random().toString(36).slice(2)}`;
 			const replies = subscribe(inbox);
 			try {
 				deliver(subject, data, inbox, headers);
-				const next = await Promise.race([
-					replies[Symbol.asyncIterator]().next(),
-					new Promise<IteratorResult<BusMessage>>((resolve) =>
-						setTimeout(() => resolve({ value: undefined, done: true }), 1_000),
-					),
-				]);
-				if (next.done === true) throw new Error("503 no responders");
+				const next = await replies[Symbol.asyncIterator]().next();
+				if (next.done === true)
+					throw new Error("connection closed before a reply");
 				return next.value;
 			} finally {
 				replies.unsubscribe();

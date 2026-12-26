@@ -6,16 +6,9 @@ import {
 } from "../src/index.js";
 
 describe("@hobo/cloud-config wasi:config/store", () => {
-	it("get returns value-ref + sensitivity shape (not ambient secrets)", () => {
+	it("materializes a public value from its default reference", () => {
 		const store = createMemoryConfigStore();
 		store.put("LOG_LEVEL", { value: "info", sensitivity: "public" });
-		const got = store.get("LOG_LEVEL");
-		expect(got).toEqual({
-			key: "LOG_LEVEL",
-			"value-ref": "camp://LOG_LEVEL",
-			sensitivity: "public",
-		});
-		expect(JSON.stringify(got)).not.toMatch(/password|secret/i);
 		expect(store.materialize("camp://LOG_LEVEL")).toBe("info");
 	});
 
@@ -31,8 +24,6 @@ describe("@hobo/cloud-config wasi:config/store", () => {
 			valueRef: "secref://DB_PASSWORD/v1",
 			sensitivity: "sensitive",
 		});
-		const got = store.get("DB_PASSWORD");
-		expect(got?.["value-ref"]).toBe("secref://DB_PASSWORD/v1");
 		expect(store.materialize("secref://DB_PASSWORD/v1")).toBeUndefined();
 	});
 

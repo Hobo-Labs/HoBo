@@ -144,9 +144,10 @@ trace, or a public read model; only the reference does.
 - `data-models/claims.proto` / `.cue` — records plus the invariants that keep a
   claim honest (a multi-provider bundle cannot call itself atomic; a completed
   item must carry evidence).
-- `contracts/pacts/claim-coordinator-strategy.pact.json` — the coordinator to
-  provider-strategy boundary, including observation that deliberately does not
-  complete an item.
+- `contracts/pacts/claim-coordinator-strategy.pact.json` — the commands a
+  provider strategy sends the coordinator and the state and events it answers
+  with, including observation that deliberately does not complete an item.
+  `test/claim-coordinator-strategy.pact.test.ts` replays it through `reduce`.
 
 Run `pnpm --filter @hobo/claims test` for reducer, admission, one-time action,
 and provider-strategy contract coverage.

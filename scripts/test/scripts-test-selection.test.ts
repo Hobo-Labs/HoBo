@@ -162,6 +162,11 @@ describe("the scripts tests a pull request reaches", () => {
 	const sources = new Map([
 		["scripts/test/shared.test.ts", 'import "../lib/shared.mts";\n'],
 		["scripts/lib/shared.mts", "export const shared = 1;\n"],
+		["scripts/test/globs.test.ts", 'import "../lib/globs.mts";\n'],
+		[
+			"scripts/lib/globs.mts",
+			'const read = globSync("packages/**/read/*.ts");\nconst named = "packages/**/src/*.ts";\n',
+		],
 		[
 			"scripts/test/package.test.ts",
 			`import "../../${packageEntry}";\nconst gone = "scripts/lib/deleted.mts";\n`,
@@ -184,6 +189,12 @@ describe("the scripts tests a pull request reaches", () => {
 		assert.deepEqual(reached("scripts/test/shared.test.ts"), shared);
 		assert.deepEqual(reached(packageEntry), packaged);
 		assert.deepEqual(reached("scripts/lib/deleted.mts"), packaged);
+	});
+
+	it("are the ones that glob the changed file, not the ones that only hold its pattern", () => {
+		assert.deepEqual(reached("packages/a/read/globbed.ts"), [
+			"scripts/test/globs.test.ts",
+		]);
 	});
 
 	it("leave out what only a package depends on and what nothing reads", () => {

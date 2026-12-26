@@ -81,12 +81,9 @@ export function isDigest(value: string): value is `sha256:${string}` {
 }
 
 export function latin1Bytes(body: string): Uint8Array | undefined {
+	if (/[\u0100-\u{10ffff}]/u.test(body)) return undefined;
 	const bytes = new Uint8Array(body.length);
-	for (let index = 0; index < body.length; index += 1) {
-		const code = body.charCodeAt(index);
-		if (code > 0xff) return undefined;
-		bytes[index] = code;
-	}
+	Buffer.from(bytes.buffer).write(body, "latin1");
 	return bytes;
 }
 

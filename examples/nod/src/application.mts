@@ -1,19 +1,6 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import {
-	copyFile,
-	mkdtemp,
-	realpath,
-	rm,
-	stat,
-	statfs,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
-import { isDeepStrictEqual, promisify } from "node:util";
-import "@hobo/data-node-sqlite/install";
+import { statfs } from "node:fs/promises";
+import { promisify } from "node:util";
 import {
 	isJsonArray,
 	isJsonNumber,
@@ -23,13 +10,12 @@ import {
 	parseJsonValue,
 } from "@hobo/core/json";
 import type { ApplicationObservation } from "@hobo/management/operations";
-import {
-	createRuntimeLocalEventStore,
-	defaultDbPath,
-} from "@hobo/runtime-local";
 import nod from "./bindle.ts";
 import { revision } from "./images.ts";
 import { nodPort, ready } from "./ingress.mts";
+import { backupPlace, readJournalCopy } from "./journal-copy.mts";
+import { servedAddress } from "./public-address.mts";
+import { type AddressCheck, checkAddress, failed } from "./public-check.mts";
 
 type Service = ApplicationObservation["services"][number];
 type Container = Readonly<{
@@ -40,6 +26,7 @@ type Container = Readonly<{
 }>;
 
 export { localInstallation } from "./installation.mts";
+export { localRetained } from "./kept.mts";
 
 const mebibyte = 1024 * 1024;
 const modelRecovery =
@@ -132,6 +119,26 @@ function installOf(
 	return "complete";
 }
 
+function addressEvidence(seen: AddressCheck) {
+	if (seen.ready)
+		return { reachability: "reachable", tls: "valid", problems: [] } as const;
+	const { cause, reason } = seen;
+	const problem: Service = {
+		name: "public-address",
+		state: "unhealthy",
+		dependsOn: [],
+		recovery: reason,
+	};
+	return {
+		reachability:
+			cause === "owner" || cause === "origin"
+				? "unexpected-response"
+				: "unreachable",
+		tls: cause === "certificate" ? "failed" : "unknown",
+		problems: [problem],
+	} as const;
+}
+
 async function diskAt(path: string) {
 	const { bavail, bfree, blocks, bsize } = await statfs(path);
 	const used = (blocks - bfree) * bsize;
@@ -147,71 +154,21 @@ type BackupResult = Pick<
 >;
 
 async function readBackupResult(hoboHome: string): Promise<BackupResult> {
-	const project = await realpath(new URL("..", import.meta.url));
-	const id = createHash("sha256").update(project).digest("hex");
-	const dataDir = join(
-		await realpath(hoboHome),
-		...["backups", "nod", id, "journal"],
-	);
-	if (!existsSync(defaultDbPath(dataDir))) return {};
-	const copy = await mkdtemp(join(tmpdir(), "nod-backup-result-"));
-	try {
-		await copyJournal(defaultDbPath(dataDir), defaultDbPath(copy));
-		return await foldBackupResult(copy);
-	} finally {
-		await rm(copy, { recursive: true, force: true });
+	const { journal } = await backupPlace(hoboHome);
+	let result: BackupResult = {};
+	for (const { data, type } of await readJournalCopy(journal, "nod-backups")) {
+		const { completedAtMs, verifiedAtMs } = data;
+		if (type === "nod.BackupFailed") result = { ...result, backup: "failed" };
+		if (type === "nod.BackupCompleted" && isJsonNumber(completedAtMs))
+			result = {
+				...result,
+				backup: "completed",
+				backupCompletedAtMs: completedAtMs,
+			};
+		if (type === "nod.BackupRestoreVerified" && isJsonNumber(verifiedAtMs))
+			result = { ...result, backupVerifiedAtMs: verifiedAtMs };
 	}
-}
-
-async function copyJournal(source: string, target: string) {
-	const files = ["", "-wal"];
-	const state = () =>
-		Promise.all(
-			files.map((suffix) =>
-				stat(source + suffix).then(
-					({ ino, size, ctimeMs }) => `${ino}-${size}-${ctimeMs}`,
-					() => undefined,
-				),
-			),
-		);
-	for (let attempt = 0; attempt < 5; attempt++) {
-		const before = await state();
-		await Promise.all(
-			files.map(async (suffix, index) => {
-				await rm(target + suffix, { force: true });
-				if (before[index])
-					await copyFile(source + suffix, target + suffix).catch((error) => {
-						if (error.code !== "ENOENT") throw error;
-					});
-			}),
-		);
-		if (isDeepStrictEqual(before, await state())) return;
-		await sleep(50);
-	}
-	throw new Error("The backup journal kept changing.");
-}
-
-async function foldBackupResult(dataDir: string): Promise<BackupResult> {
-	const store = createRuntimeLocalEventStore({ dataDir });
-	try {
-		let result: BackupResult = {};
-		for await (const { data, type } of store.read("nod-backups")) {
-			if (!isJsonObject(data)) continue;
-			const { completedAtMs, verifiedAtMs } = data;
-			if (type === "nod.BackupFailed") result = { ...result, backup: "failed" };
-			if (type === "nod.BackupCompleted" && isJsonNumber(completedAtMs))
-				result = {
-					...result,
-					backup: "completed",
-					backupCompletedAtMs: completedAtMs,
-				};
-			if (type === "nod.BackupRestoreVerified" && isJsonNumber(verifiedAtMs))
-				result = { ...result, backupVerifiedAtMs: verifiedAtMs };
-		}
-		return result;
-	} finally {
-		store.close();
-	}
+	return result;
 }
 
 export function localNodObserver({
@@ -220,6 +177,8 @@ export function localNodObserver({
 	containers,
 	dataPath,
 	port = nodPort,
+	checkPublic = checkAddress,
+	projectDir,
 	scope,
 }: {
 	readonly scope: ApplicationObservation["scope"];
@@ -228,13 +187,30 @@ export function localNodObserver({
 	readonly hoboHome?: string;
 	readonly confirmedByOwner?: boolean;
 	readonly port?: number;
+	readonly checkPublic?: typeof checkAddress;
+	readonly projectDir?: string;
 }) {
 	return {
 		clock: { now: () => new Date().toISOString() },
 		async observe(signal: AbortSignal): Promise<ApplicationObservation> {
 			const observedAtMs = Date.now();
-			const [challenge, found, disk, backup] = await Promise.all([
-				ready(port).catch(() => undefined),
+			const { address, unread } = await (hoboHome
+				? servedAddress(hoboHome, projectDir)
+				: Promise.resolve(undefined)
+			).then(
+				(address) => ({ address, unread: undefined }),
+				(error) => ({
+					address: undefined,
+					unread: failed(
+						"origin",
+						error instanceof Error ? error.message : String(error),
+					),
+				}),
+			);
+			const origin = address && `https://${address.host}`;
+			const [challenge, open, found, disk, backup] = await Promise.all([
+				ready(port, origin).catch(() => undefined),
+				address ? checkPublic(address, { signal, waitMs: 3500 }) : unread,
 				containers(signal).catch(() => undefined),
 				dataPath ? diskAt(dataPath).catch(() => undefined) : undefined,
 				hoboHome
@@ -260,6 +236,7 @@ export function localNodObserver({
 				const recovery = recoveries.get(name);
 				return recovery ? { ...service, recovery } : service;
 			});
+			const access = open && addressEvidence(open);
 			const observation: ApplicationObservation = {
 				scope,
 				name: "Nod",
@@ -271,13 +248,13 @@ export function localNodObserver({
 					challenge === undefined
 						? "unreachable"
 						: challenge
-							? "reachable"
+							? (access?.reachability ?? "reachable")
 							: "unexpected-response",
 				ownerAccess: confirmedByOwner ? "confirmed" : "unknown",
 				model: confirmedByOwner ? "owner-confirmed" : "unknown",
-				tls: "loopback-only",
-				address: `http://127.0.0.1:${port}`,
-				services,
+				tls: access?.tls ?? "loopback-only",
+				address: origin ?? `http://127.0.0.1:${port}`,
+				services: [...services, ...(removed ? [] : (access?.problems ?? []))],
 				logs: [],
 				guides: [
 					{

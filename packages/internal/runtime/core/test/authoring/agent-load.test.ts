@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { createVirtualClock } from "../../../../../../test/setup/load/clock.js";
 import { loadStages } from "../../../../../../test/setup/load/stages.js";
@@ -19,16 +16,7 @@ const plan: LoadPlan = {
 let report: LoadReport;
 
 beforeAll(async () => {
-	const directory = mkdtempSync(join(tmpdir(), "hobo-agent-load-"));
-	try {
-		report = await simulateAgentLoad(
-			plan,
-			createVirtualClock(),
-			join(directory, "journal.sqlite"),
-		);
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
+	report = await simulateAgentLoad(plan, createVirtualClock());
 });
 
 function owner(name: string) {

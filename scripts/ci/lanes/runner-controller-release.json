@@ -1,0 +1,24 @@
+{
+  "id": "runner-controller-release",
+  "name": "Runner controller release build",
+  "from": [
+    ".github/workflows/release-hobo.yml#release-runner-controller-build"
+  ],
+  "events": [
+    "pull_request",
+    "workflow_dispatch"
+  ],
+  "verdict": "tree",
+  "turbo": true,
+  "seconds": 30,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 10,
+  "notes": "Builds the controller the release signs and starts it, without signing or publishing it. The estimate allows for a cold build of the package and its workspace dependencies; bundling took 1.3 seconds locally. No hosted run has been measured."
+}

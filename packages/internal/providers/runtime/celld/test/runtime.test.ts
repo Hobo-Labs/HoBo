@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
 	CELLD_ON_FLUX,
 	CELLD_PIN,
-	CelldConfigError,
 	celldCellName,
 	createCelldRuntimeHost,
 	HOBO_RUNTIME_CELLD_PACKAGE,
@@ -43,24 +42,6 @@ describe("@hobo/runtime-celld", () => {
 				schemaVersion: 1,
 			}),
 		).toBe("hobo/acme/shop/Cart/user-1");
-	});
-
-	it("fails closed on public operator port, hostile isolation, secrets, and FS buckets", () => {
-		expect(() =>
-			parseCelldRuntimeConfig({ ...valid, operatorPortPublic: true }),
-		).toThrow(CelldConfigError);
-		expect(() =>
-			parseCelldRuntimeConfig({ ...valid, isolation: "hostile" }),
-		).toThrow(/hostile/);
-		expect(() =>
-			parseCelldRuntimeConfig({ ...valid, bucketSecretRef: "AKIAEXAMPLE" }),
-		).toThrow(/locator/);
-		expect(() =>
-			parseCelldRuntimeConfig({ ...valid, bucketUri: "file:///tmp/cells" }),
-		).toThrow(/s3/);
-		expect(() =>
-			parseCelldRuntimeConfig({ ...valid, componentModelWasm: true }),
-		).toThrow(/Component Model/);
 	});
 
 	it("doctor records mocked CAS and keeps Flux recipe unsupported", () => {

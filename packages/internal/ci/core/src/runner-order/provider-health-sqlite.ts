@@ -6,7 +6,7 @@ import {
 	ProviderHealthRecordSchema,
 } from "../_generated/relay_job_pb.js";
 import {
-	isProviderMiss,
+	countsForProviderHealth,
 	newProviderHealth,
 	PROVIDER_HEALTH_DEFAULTS,
 	type ProviderHealth,
@@ -14,6 +14,7 @@ import {
 	type ProviderOutcome,
 	providerHealthKey,
 	providerHealthState,
+	providerOutcomeOfJob,
 	recordProviderOutcome,
 } from "./health.js";
 import type { ProviderHealthStore } from "./ports.js";
@@ -173,37 +174,6 @@ export type ProviderHealthFeed = Readonly<{
 	outcome: ProviderOutcome;
 	health: ProviderHealth;
 }>;
-
-export function providerOutcomeOfJob(
-	job: JobFact,
-	nowMs: number,
-	options: ProviderHealthOptions = PROVIDER_HEALTH_DEFAULTS,
-): ProviderOutcome | undefined {
-	if (job.startedAtMs !== undefined)
-		return { atMs: job.startedAtMs, started: true };
-	const waitedUntil = job.completedAtMs ?? nowMs;
-	if (!isProviderMiss(job.queuedAtMs, waitedUntil, options)) return undefined;
-	return {
-		atMs: Math.min(job.queuedAtMs + options.missedAfterMs, waitedUntil),
-		started: false,
-	};
-}
-
-export function countsForProviderHealth(
-	health: ProviderHealth,
-	job: JobFact,
-	outcome: ProviderOutcome,
-): boolean {
-	const newest = Math.max(
-		health.trippedAtMs ?? Number.NEGATIVE_INFINITY,
-		...health.outcomes.map((kept) => kept.atMs),
-	);
-	if (outcome.atMs < newest) return false;
-	if (outcome.started) return true;
-	if (health.trippedAtMs === undefined) return true;
-	const trialFrom = health.trialStartedAtMs ?? health.nextTrialAtMs;
-	return trialFrom === undefined || job.queuedAtMs >= trialFrom;
-}
 
 export async function feedProviderHealth(
 	catalog: RunnerStepCatalog,

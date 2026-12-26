@@ -1,194 +1,41 @@
 name: Fleet integration
 
 on:
-  push:
-    branches:
-      - "fleet/**"
+  schedule:
+    - cron: "53 2 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
-
-env:
-  HOBO_FLEET_PROBE_IMAGE: docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
-  IROH_RELAY_VERSION: "1.4.1"
+  group: fleet-integration-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  relay-fleet-verify:
+  relay-fleet-integration:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
+    with:
+      github: ubuntu-latest
 
-  fleet-verify:
-    name: Fleet outcomes (fleet:verify)
-    needs: [relay-fleet-verify]
-    if: ${{ !cancelled() && needs.relay-fleet-verify.result == 'success' }}
-    runs-on: ${{ needs.relay-fleet-verify.outputs.runner }}
-    timeout-minutes: 60
+  fleet-integration:
+    name: Fleet on NATS, an iroh relay and gVisor
+    needs: [relay-fleet-integration]
+    if: ${{ !cancelled() && needs.relay-fleet-integration.result == 'success' }}
+    runs-on: ${{ needs.relay-fleet-integration.outputs.runner }}
+    timeout-minutes: 20
+    env:
+      LANE_TMP: ${{ github.workspace }}/.tmp/fleet
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           submodules: recursive
-          clean: false
-          fetch-depth: 0
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
-        with:
-          version: "2026.12.15"
-          install: true
-          cache: true
-      - name: Provision the iroh relay
-        run: |
-          set -euo pipefail
-          case "$(uname -m)" in
-            x86_64) target=x86_64-unknown-linux-musl; sum=75254641e3fad7fcbac6dee4d485556fbe06ef708340a9d8810469270ba626b8 ;;
-            aarch64) target=aarch64-unknown-linux-musl; sum=3fc0c2d67c1cd66250bf82f3e2f17a985b7081a3d272186bad9d63e3f2347b38 ;;
-            *) echo "no pinned iroh relay for $(uname -m)" >&2; exit 1 ;;
-          esac
-          archive="${RUNNER_TEMP}/iroh-relay.tar.gz"
-          curl -fsSL -o "$archive" "https://github.com/n0-computer/iroh/releases/download/v${IROH_RELAY_VERSION}/iroh-relay-v${IROH_RELAY_VERSION}-${target}.tar.gz"
-          echo "${sum}  ${archive}" | sha256sum -c -
-          mkdir -p "${RUNNER_TEMP}/iroh-relay/bin"
-          tar -xzf "$archive" -C "${RUNNER_TEMP}/iroh-relay/bin" ./iroh-relay
-          echo "${RUNNER_TEMP}/iroh-relay/bin" >> "$GITHUB_PATH"
-      - name: Check the binaries
-        run: |
-          set -euo pipefail
-          nats-server --version
-          iroh-relay --help > /dev/null
-      - run: pnpm run install:check
-      - run: pnpm run build
-      - name: Provision the sandbox runtime
-        run: |
-          set -euo pipefail
-          cache="${RUNNER_TEMP}/hobo-sandbox"
-          probe() {
-            set +e
-            report=$(node --import ./scripts/lib/ts-loader.mts packages/internal/fleet/agent/src/cli/sandbox-provision.ts --cache "$cache" --probe)
-            code=$?
-            set -e
-            echo "$report"
-          }
-          probe
-          if [ "$code" -eq 3 ] && sudo -n true 2> /dev/null; then
-            lifted=""
-            if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-              sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-              lifted=yes
-            fi
-            if [ -e /proc/sys/kernel/unprivileged_userns_clone ]; then
-              sudo -n sysctl -w kernel.unprivileged_userns_clone=1
-              lifted=yes
-            fi
-            if [ -n "$lifted" ]; then probe; fi
-          fi
-          if [ "$code" -ne 0 ]; then
-            reason=$(printf '%s' "$report" | node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{try{console.log(JSON.parse(s).reason??"")}catch{console.log(s)}})')
-            case "$reason" in
-              no-root-or-userns*)
-                echo "::error::this runner's kernel lets the job user neither run as root nor create unprivileged user namespaces, so no sandbox can start (${reason}). Allow user namespaces (user.max_user_namespaces > 0, kernel.unprivileged_userns_clone=1, kernel.apparmor_restrict_unprivileged_userns=0) or run the job as root." >&2 ;;
-              *)
-                echo "::error::the sandbox runtime is unavailable on this runner: ${reason}" >&2 ;;
-            esac
-            exit 1
-          fi
-          echo "HOBO_FLEET_SANDBOX_CACHE=${cache}" >> "$GITHUB_ENV"
-          echo "HOBO_FLEET_SANDBOX_DOWNLOAD=0" >> "$GITHUB_ENV"
-      - name: Every fleet outcome
-        run: pnpm run fleet:verify
-      - name: Keep the verification report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: fleet-verification
-          path: fleet-verification.json
-          if-no-files-found: warn
-
-  relay-fleet-integration-tests:
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
-
-  fleet-integration-tests:
-    name: Fleet integration tests
-    needs: [relay-fleet-integration-tests]
-    if: ${{ !cancelled() && needs.relay-fleet-integration-tests.result == 'success' }}
-    runs-on: ${{ needs.relay-fleet-integration-tests.outputs.runner }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: recursive
-          clean: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
-        with:
-          version: "2026.12.15"
-          install: true
-          cache: true
-      - name: Provision the iroh relay
-        run: |
-          set -euo pipefail
-          case "$(uname -m)" in
-            x86_64) target=x86_64-unknown-linux-musl; sum=75254641e3fad7fcbac6dee4d485556fbe06ef708340a9d8810469270ba626b8 ;;
-            aarch64) target=aarch64-unknown-linux-musl; sum=3fc0c2d67c1cd66250bf82f3e2f17a985b7081a3d272186bad9d63e3f2347b38 ;;
-            *) echo "no pinned iroh relay for $(uname -m)" >&2; exit 1 ;;
-          esac
-          archive="${RUNNER_TEMP}/iroh-relay.tar.gz"
-          curl -fsSL -o "$archive" "https://github.com/n0-computer/iroh/releases/download/v${IROH_RELAY_VERSION}/iroh-relay-v${IROH_RELAY_VERSION}-${target}.tar.gz"
-          echo "${sum}  ${archive}" | sha256sum -c -
-          mkdir -p "${RUNNER_TEMP}/iroh-relay/bin"
-          tar -xzf "$archive" -C "${RUNNER_TEMP}/iroh-relay/bin" ./iroh-relay
-          echo "${RUNNER_TEMP}/iroh-relay/bin" >> "$GITHUB_PATH"
-      - name: Check the binaries
-        run: |
-          set -euo pipefail
-          nats-server --version
-          iroh-relay --help > /dev/null
-      - run: pnpm run install:check
-      - run: pnpm run build
-      - name: Provision the sandbox runtime
-        run: |
-          set -euo pipefail
-          cache="${RUNNER_TEMP}/hobo-sandbox"
-          probe() {
-            set +e
-            report=$(node --import ./scripts/lib/ts-loader.mts packages/internal/fleet/agent/src/cli/sandbox-provision.ts --cache "$cache" --probe)
-            code=$?
-            set -e
-            echo "$report"
-          }
-          probe
-          if [ "$code" -eq 3 ] && sudo -n true 2> /dev/null; then
-            lifted=""
-            if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-              sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-              lifted=yes
-            fi
-            if [ -e /proc/sys/kernel/unprivileged_userns_clone ]; then
-              sudo -n sysctl -w kernel.unprivileged_userns_clone=1
-              lifted=yes
-            fi
-            if [ -n "$lifted" ]; then probe; fi
-          fi
-          if [ "$code" -ne 0 ]; then
-            reason=$(printf '%s' "$report" | node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{try{console.log(JSON.parse(s).reason??"")}catch{console.log(s)}})')
-            case "$reason" in
-              no-root-or-userns*)
-                echo "::error::this runner's kernel lets the job user neither run as root nor create unprivileged user namespaces, so no sandbox can start (${reason}). Allow user namespaces (user.max_user_namespaces > 0, kernel.unprivileged_userns_clone=1, kernel.apparmor_restrict_unprivileged_userns=0) or run the job as root." >&2 ;;
-              *)
-                echo "::error::the sandbox runtime is unavailable on this runner: ${reason}" >&2 ;;
-            esac
-            exit 1
-          fi
-          echo "HOBO_FLEET_SANDBOX_CACHE=${cache}" >> "$GITHUB_ENV"
-          echo "HOBO_FLEET_SANDBOX_DOWNLOAD=0" >> "$GITHUB_ENV"
-      - name: Every fleet integration test
-        run: |
-          set -euo pipefail
-          mapfile -t tests < <(git ls-files 'packages/internal/fleet/**/*.integration.test.ts' 'packages/internal/providers/ci/gh-actions/test/fleet-*.integration.test.ts' 'packages/internal/providers/runtime/connectivity/**/*.integration.test.ts')
-          if [ "${#tests[@]}" -eq 0 ]; then
-            echo "no fleet integration tests yet"
-            exit 0
-          fi
-          pnpm exec vitest run "${tests[@]}"
+          persist-credentials: false
+      - uses: $/.github/actions/ci-runner-preflight
+      - uses: $/.github/actions/deps-layer
+      - run: mkdir -p "$LANE_TMP"
+      - name: Run the sandbox suites on gVisor
+        run: bash scripts/ci/lanes/fleet-sandbox.sh
+      - name: Run the NATS, authority and p2p suites
+        run: bash scripts/ci/lanes/fleet-integration.sh

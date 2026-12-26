@@ -164,6 +164,7 @@ message Job {
   string memory_class = 12;
   uint32 memory_mb = 13;
   string queue_deadline_at = 14;
+  uint32 vcpus = 15;
 }
 message Lease {
   string id = 1;

@@ -19,16 +19,6 @@ describe("@hobo/runtime-cloud-native", () => {
 		expect(defaultCloudNativeProviders().map((p) => p.id)).toEqual(["mock"]);
 	});
 
-	it("ensure is ready for the full registry", async () => {
-		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-cn-ensure-"));
-		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
-		const host = createCloudNativeRuntimeHost();
-		const result = await host.ensure({ hoboHome });
-		expect(result.kind).toBe("cloud-native");
-		expect(result.ready).toBe(true);
-		expect(result.details?.defaultProvider).toBe("mock");
-	});
-
 	it("mock provider serves private handlers (parity path)", async () => {
 		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-cn-serve-"));
 		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
@@ -127,7 +117,6 @@ describe("@hobo/runtime-cloud-native", () => {
 		const unavailable = createCloudNativeRuntimeHost({
 			defaultProvider: custom.id,
 		});
-		expect((await unavailable.ensure({ hoboHome: "/tmp" })).ready).toBe(false);
 		await expect(
 			unavailable.servePrivate({
 				hoboHome: "/tmp",

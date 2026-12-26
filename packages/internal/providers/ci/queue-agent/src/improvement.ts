@@ -81,6 +81,8 @@ export function improvementProposal(
 	after: JobWindow,
 ) {
 	const scope = Scope.parse(input);
+	if ((scope.priorNumber === undefined) !== (scope.priorDigest === undefined))
+		return;
 	const {
 		installation,
 		appId,
@@ -326,12 +328,16 @@ export async function verifyImprovementClosure(
 
 export function createImprovementPorts(host: ImprovementHost, p: Improvement) {
 	if (!prepared.has(p)) throw new Error("improvement not prepared");
-	const receipt = (lease: Lease, row: Issue) => ({
-		operationDigest: lease.operationDigest,
-		proposalDigest: lease.proposalDigest,
-		receiptDigest: digest([p.intentDigest, row.number]),
-		recordedAt: host.nowMs(),
-	});
+	const receipt = (lease: Lease, row: Issue) => {
+		if (p.priorNumber !== undefined && row.number !== p.priorNumber)
+			throw new Error("existing issue requires owner review");
+		return {
+			operationDigest: lease.operationDigest,
+			proposalDigest: lease.proposalDigest,
+			receiptDigest: digest([p.intentDigest, row.number]),
+			recordedAt: host.nowMs(),
+		};
+	};
 	return {
 		async lookup(input: Proposal, lease: Lease) {
 			checkBinding(p, input);

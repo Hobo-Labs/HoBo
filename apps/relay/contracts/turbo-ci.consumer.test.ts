@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { planTurboCi } from "../src/turbo-ci.js";
+import { writeTurboWorkspace } from "../test/turbo-workspace.js";
 
 it("verifies the local planner's CLI pact against the installed Turbo binary", async () => {
 	const pact = z
@@ -48,18 +49,7 @@ it("verifies the local planner's CLI pact against the installed Turbo binary", a
 	const turboPath = createRequire(import.meta.url).resolve("turbo/bin/turbo");
 	try {
 		await mkdir(join(cwd, "packages/web"), { recursive: true });
-		await writeFile(
-			join(cwd, "package.json"),
-			JSON.stringify({
-				name: "fixture",
-				private: true,
-				packageManager: "pnpm@10.33.4",
-			}),
-		);
-		await writeFile(
-			join(cwd, "pnpm-workspace.yaml"),
-			"packages:\n  - packages/*\n",
-		);
+		await writeTurboWorkspace(cwd);
 		await writeFile(
 			join(cwd, "turbo.json"),
 			'{ "tasks": { "test": { "tags": ["ci"] } } }',

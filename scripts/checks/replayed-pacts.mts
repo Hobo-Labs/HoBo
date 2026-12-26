@@ -1,7 +1,22 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
-import ts from "typescript";
+import type * as ts from "tsrs/ast";
+import {
+	isBinaryExpression,
+	isBindingElement,
+	isCallExpression,
+	isIdentifier,
+	isLiteralTypeNode,
+	isNewExpression,
+	isPropertyAccessExpression,
+	isPropertyAssignment,
+	isStatement,
+	isStringLiteralLikeNode,
+	isTemplateExpression,
+	isVariableDeclaration,
+} from "tsrs/ast/is";
+import { withSourceFile } from "../lib/test-import-specifiers.mts";
 import { gitLsFiles } from "../lib/unit-test-selection.ts";
 import type { LedgerFindings } from "./ledger-findings.mts";
 
@@ -50,20 +65,16 @@ const MENTIONING_CALL =
 function calledName({
 	expression,
 }: ts.CallExpression | ts.NewExpression): string {
-	if (ts.isPropertyAccessExpression(expression)) return expression.name.text;
-	return ts.isIdentifier(expression) ? expression.text : "";
+	if (isPropertyAccessExpression(expression)) return expression.name.text;
+	return isIdentifier(expression) ? expression.text : "";
 }
 
 function usesOf(name: ts.Identifier, source: ts.SourceFile): ts.Node[] {
 	const uses: ts.Node[] = [];
 	const visit = (node: ts.Node): void => {
-		if (
-			ts.isIdentifier(node) &&
-			node.text === name.text &&
-			node.pos !== name.pos
-		)
+		if (isIdentifier(node) && node.text === name.text && node.pos !== name.pos)
 			uses.push(node);
-		ts.forEachChild(node, visit);
+		node.forEachChild(visit);
 	};
 	visit(source);
 	return uses;
@@ -71,14 +82,12 @@ function usesOf(name: ts.Identifier, source: ts.SourceFile): ts.Node[] {
 
 function onlyMentions(node: ts.Node, source: ts.SourceFile): boolean {
 	const { parent } = node;
-	if (parent === undefined || ts.isStatement(parent)) return false;
-	if (ts.isBinaryExpression(parent) || ts.isLiteralTypeNode(parent))
-		return true;
-	if (ts.isPropertyAssignment(parent) && parent.name.pos === node.pos)
-		return true;
-	if (ts.isCallExpression(parent) || ts.isNewExpression(parent))
+	if (parent === undefined || isStatement(parent)) return false;
+	if (isBinaryExpression(parent) || isLiteralTypeNode(parent)) return true;
+	if (isPropertyAssignment(parent) && parent.name.pos === node.pos) return true;
+	if (isCallExpression(parent) || isNewExpression(parent))
 		return MENTIONING_CALL.test(calledName(parent));
-	if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name))
+	if (isVariableDeclaration(parent) && isIdentifier(parent.name))
 		return usesOf(parent.name, source).every((use) =>
 			onlyMentions(use, source),
 		);
@@ -86,26 +95,29 @@ function onlyMentions(node: ts.Node, source: ts.SourceFile): boolean {
 }
 
 function usedName(node: ts.Node, source: ts.SourceFile): string | undefined {
-	if (ts.isCallExpression(node))
+	if (isCallExpression(node))
 		return REPLAY_FUNCTION.test(calledName(node)) ? REPLAY_HELPER : undefined;
-	if (ts.isBindingElement(node))
+	if (isBindingElement(node))
 		return (node.propertyName ?? node.name)?.getText(source);
-	if (!ts.isPropertyAccessExpression(node)) return undefined;
+	if (!isPropertyAccessExpression(node)) return undefined;
 	const counted =
-		ts.isPropertyAccessExpression(node.parent) &&
+		isPropertyAccessExpression(node.parent) &&
 		node.parent.name.text === "length";
 	return counted ? undefined : node.name.text;
 }
 
 function evidenceIn(file: string, text: string): Evidence {
-	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+	return withSourceFile(text, file, (source) => collectEvidence(file, source));
+}
+
+function collectEvidence(file: string, source: ts.SourceFile): Evidence {
 	const loads: string[] = [];
 	const texts = new Set<string>();
 	const calls = new Set<string>();
 	let fillsTemplate = false;
 	const uses = new Set<string>();
 	const visit = (node: ts.Node): void => {
-		if (ts.isStringLiteralLike(node)) {
+		if (isStringLiteralLikeNode(node)) {
 			texts.add(node.text);
 			if (
 				node.text.endsWith(PACT) &&
@@ -114,7 +126,7 @@ function evidenceIn(file: string, text: string): Evidence {
 			)
 				loads.push(node.text);
 		}
-		if (ts.isTemplateExpression(node)) {
+		if (isTemplateExpression(node)) {
 			texts.add(node.head.text);
 			const tail = node.templateSpans.at(-1)?.literal.text ?? "";
 			if (tail.endsWith(PACT) && !onlyMentions(node, source)) {
@@ -122,10 +134,10 @@ function evidenceIn(file: string, text: string): Evidence {
 				else loads.push(tail);
 			}
 		}
-		if (ts.isCallExpression(node)) calls.add(calledName(node));
+		if (isCallExpression(node)) calls.add(calledName(node));
 		const used = usedName(node, source);
 		if (used !== undefined) uses.add(used);
-		ts.forEachChild(node, visit);
+		node.forEachChild(visit);
 	};
 	visit(source);
 	return {
@@ -225,16 +237,17 @@ export function unreplayedPacts(tree: Tree): string[] {
 				.filter((candidate) => tracked.has(candidate));
 		}),
 	);
+	const isCarrier = memoized((file) => {
+		const text = textOf(file);
+		return text.includes(PACT) || text.includes(DIRECTORY_LOADER);
+	});
 	const pacts = committedPacts(tree, rootOf);
 	const replayed = new Set<string>();
 	for (const test of tree.files.filter((file) => TEST_FILE.test(file))) {
 		const reached = new Set([test]);
 		for (const file of reached)
 			for (const next of importsOf(file)) reached.add(next);
-		const carriers = [...reached].filter(
-			(file) =>
-				textOf(file).includes(PACT) || textOf(file).includes(DIRECTORY_LOADER),
-		);
+		const carriers = [...reached].filter(isCarrier);
 		if (carriers.length === 0) continue;
 		const seen = [...reached]
 			.filter((file) => !LIBRARY_SOURCE.test(file) || carriers.includes(file))

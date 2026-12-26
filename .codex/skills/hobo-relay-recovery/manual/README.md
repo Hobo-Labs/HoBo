@@ -15,6 +15,8 @@ The manual harness can repair the hosted Infisical folder only with an existing 
 
 A saved Bitwarden connection can verify the existing App and inspect the relay binding without a new approval. A valid `bitwarden-oidc` binding selects the Bitwarden junction. Delivery stays blocked with `HOBO_CI_RELAY_PROJECTION_REQUIRED` until the trusted reader can pin the deployment. A storage error leaves the existing connection intact for the next check. The adapter test exercises encrypted vault reads, permission failures and changes to the App during discovery.
 
+A setup session belongs to the relay process that opened it. If the process loses that session and returns 404, the observer closes it and retries the read once with a fresh initialization. It checks the setup server name and the read-only status tool before calling it. A missing endpoint, a refusal or a second lost session leaves write access unknown. Keep the owner connection and delivery journal intact. The read retry never submits a form or dispatches a deployment.
+
 ## Workload access
 
 The GitHub App uses its signing key in the shared store to mint short-lived installation tokens. GitHub App registration has no arbitrary secret vault. Keep CI and CD material in the shared store. Do not duplicate credentials into repository settings, Actions secrets or the browser. The CI connection uses the existing noninteractive store binding command. It binds workload trust to the approved release repository and environment. GitHub Actions and the Vercel runtime use their respective OIDC issuers to request short-lived access. A GitHub installation token alone grants neither a cloud identity nor write access to the store.
@@ -48,6 +50,24 @@ Emulate 0.14.0 omits `target_id` from GitHub installation records. Discovery mus
 The Actions trust test uses a real emulator installation token and repository response. The emulator lacks the Actions OIDC customization endpoint, so the test supplies its subject template and three corrupt variants. The CLI resolves the approved repository through its App locator, checks the immutable repository and owner, and derives distinct protected writer and reader subjects and audiences. An unselected target cannot request a template. The test never sends the App token to an external identity provider.
 
 ## GitHub App setup
+
+Use **Open GitHub App settings** to inspect **Private keys** under the
+registration owner. For a personal registration, use the registering
+account on GitHub even when an organization owns the repository.
+**View installed Apps** checks a different setting, repository access.
+The registration link alone cannot verify an installation or authorize
+a deployment. Retain working keys until a replacement is verified. Use
+the private owner dialog for key material, never chat or the inventory
+panel.
+
+An empty store alone cannot establish that a new App is needed. Check the
+complete GitHub installation inventory before reviewing creation and again
+when submitting it. A timeout, rate limit, partial listing or loss of store
+access clears the review. Keep the session open for the next automatic check
+or select **Check installation**. When a complete check returns no evidence of
+the existing App, review the decision again. Never replay a stale creation
+request. The InventoryReview model covers this interval before the durable
+GitHub journey starts.
 
 The approved checkout’s GitHub origin supplies the default. In the private preview, choose **Change repository** to set the GitHub account and repository. Leave the account type on **Auto** or require a personal or organization account. If the App is known, choose its name from the inventory or paste its GitHub App URL. **Save and check** saves only these names, account type, App owner and existing permission profile beside the private journal, then performs read-only discovery. No GitHub action starts from this button.
 

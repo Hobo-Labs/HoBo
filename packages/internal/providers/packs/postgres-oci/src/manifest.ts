@@ -104,15 +104,11 @@ export const POSTGRES_PACK_MANIFEST_DOCUMENT: Omit<
 		},
 	],
 	probes: {
-		// `pg_isready` is the only readiness signal that distinguishes "the port
-		// is open" from "the cluster will answer a query". During first-boot
-		// initialisation the entrypoint starts a temporary server on a unix
-		// socket only, so a TCP probe would report ready while initdb is still
-		// running.
 		readiness: {
 			kind: "exec",
 			argv: [
 				"pg_isready",
+				"--host=127.0.0.1",
 				"--username=postgres",
 				"--dbname=postgres",
 				"--quiet",
@@ -137,6 +133,7 @@ export const POSTGRES_PACK_MANIFEST_DOCUMENT: Omit<
 			kind: "exec",
 			argv: [
 				"pg_isready",
+				"--host=127.0.0.1",
 				"--username=postgres",
 				"--dbname=postgres",
 				"--quiet",

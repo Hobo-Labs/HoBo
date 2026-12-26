@@ -120,6 +120,7 @@ export type DedicatedServerTerms = {
 	readonly hours: number;
 	readonly maximumUsdMicros: number;
 	readonly setupDigest: string;
+	readonly publicWeb?: true;
 };
 
 export type RecipePlacementInput = {
@@ -367,7 +368,9 @@ function parseServer(
 			? value
 			: fail(`${field} must be a whole number from 1 to ${maximum}`);
 	};
-	const { setupDigest } = server;
+	const { publicWeb, setupDigest } = server;
+	if (publicWeb !== undefined && publicWeb !== true)
+		fail("publicWeb must be true or left out");
 	return Object.freeze({
 		region: slug("region"),
 		size: slug("size"),
@@ -381,6 +384,7 @@ function parseServer(
 			String(setupDigest) === setupDigest && DIGEST_PATTERN.test(setupDigest)
 				? setupDigest
 				: fail("setupDigest must be a lowercase sha256:<hex> digest"),
+		...(publicWeb ? { publicWeb } : undefined),
 	});
 }
 

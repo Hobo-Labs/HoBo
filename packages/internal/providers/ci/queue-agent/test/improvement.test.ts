@@ -345,3 +345,36 @@ it("maps a publisher issue reservation without accepting review authority", asyn
 		send.mock.calls.filter(([, init]) => init?.method === "POST"),
 	).toHaveLength(1);
 });
+
+it.each(["lookup", "dispatch"] as const)(
+	"refuses a matching body on a different issue during %s",
+	async (operation) => {
+		const original = proposal();
+		const next = proposal(55, {
+			priorNumber: 444,
+			priorDigest: original.bodyDigest,
+		});
+		const { ports, input, send, issued, reserveWindow } = fixture(next.issue);
+		send.mockResolvedValueOnce(Response.json([{ ...issued, number: 445 }]));
+		await expect(ports[operation](input, lease)).rejects.toThrow(
+			"owner review",
+		);
+		expect(reserveWindow).not.toHaveBeenCalled();
+		send.mockResolvedValueOnce(Response.json([issued]));
+		await expect(ports[operation](input, lease)).resolves.toMatchObject({
+			operationDigest: lease.operationDigest,
+		});
+		expect(send.mock.calls.every(([, op]) => op?.method === "GET")).toBe(true);
+	},
+);
+
+it("requires the issue number and last acknowledged digest together", () => {
+	for (const prior of [
+		{ priorNumber: 444 },
+		{ priorDigest: proposal().bodyDigest },
+	]) {
+		expect(
+			improvementProposal({ ...scope, ...prior }, batch(0, 10), batch(100, 35)),
+		).toBeUndefined();
+	}
+});

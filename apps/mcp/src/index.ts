@@ -52,6 +52,7 @@ export {
 	cdPipelineGraphCapability,
 } from "./cd-pipeline-graph.js";
 export { scheduleGovernanceObserver } from "./governance.js";
+export { startGovernanceObserver } from "./governance-host.js";
 export {
 	INJECTION_CORPUS,
 	INJECTION_TARGET_TOOLS,

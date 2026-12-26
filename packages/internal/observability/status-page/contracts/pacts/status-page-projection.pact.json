@@ -1,9 +1,9 @@
 {
 	"consumer": {
-		"name": "@hobo/observability-status-page"
+		"name": "StatusPagePublisher"
 	},
 	"provider": {
-		"name": "status-page-projection"
+		"name": "StatusPageProjection"
 	},
 	"interactions": [
 		{
@@ -15,6 +15,9 @@
 					"events": [
 						{
 							"type": "slo.Measured",
+							"streamId": "status:shop",
+							"seq": 1,
+							"ts": "2026-08-17T00:00:00.000Z",
 							"project": "shop",
 							"data": {
 								"componentId": "kit-web",
@@ -26,12 +29,17 @@
 						},
 						{
 							"type": "incident.Opened",
+							"streamId": "status:shop",
+							"seq": 2,
+							"ts": "2026-08-17T00:01:00.000Z",
 							"project": "shop",
 							"data": {
 								"incidentId": "INC-1",
 								"title": "Checkout latency",
 								"impact": "major",
-								"affectedComponents": ["kit-web"],
+								"affectedComponents": [
+									"kit-web"
+								],
 								"currentStatus": "investigating"
 							}
 						}
@@ -57,21 +65,54 @@
 			}
 		},
 		{
-			"description": "publishing requires a declared-public allowlist and a content hash",
+			"description": "publishing names the scope and only the declared-public components",
 			"request": {
 				"method": "POST",
 				"path": "/status-pages/project:shop/publish",
 				"body": {
-					"componentAllowlist": ["kit-web"]
+					"scope": {
+						"kind": "project",
+						"id": "shop",
+						"label": "Project shop"
+					},
+					"evaluatedAt": "2026-08-17T00:05:00.000Z",
+					"componentAllowlist": [
+						"kit-web",
+						"kit-undeclared"
+					]
 				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"event": "statuspage.Published",
 					"scopeKind": "project",
 					"scopeId": "shop",
-					"components": ["kit-web"]
+					"components": [
+						"kit-web"
+					]
+				}
+			}
+		},
+		{
+			"description": "publishing without a declared-public allowlist is refused",
+			"request": {
+				"method": "POST",
+				"path": "/status-pages/project:shop/publish",
+				"body": {
+					"scope": {
+						"kind": "project",
+						"id": "shop",
+						"label": "Project shop"
+					},
+					"evaluatedAt": "2026-08-17T00:05:00.000Z",
+					"componentAllowlist": []
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"name": "TypeError",
+					"message": "publishStatusPage requires a non-empty declared-public component allowlist (ADR-0077 §4)"
 				}
 			}
 		}

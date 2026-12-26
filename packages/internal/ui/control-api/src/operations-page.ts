@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { ServerResponse } from "node:http";
 
+import { accessClient, accessPanel, accessStyle } from "./access-panel.js";
 import {
 	applicationClient,
 	applicationPanel,
@@ -12,11 +13,11 @@ import {
 	installationStyle,
 } from "./installation-panel.js";
 import { sessionClient, signInPrompt } from "./owner-session.js";
+import { palette } from "./palette.js";
 import { serviceClient, servicePanel } from "./stack-panel.js";
 
 const style = `
-:root{--ink:#101010;--paper:#fff;--cream:#f2f1ec;--mute:#4a4a46;--spark:#c5301c;--go:#14672c;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--ink:#f2f1ec;--paper:#0a0a0a;--cream:#1c1c1a;--mute:#c4c3bc;--spark:#ff7a63;--go:#57c777;color-scheme:dark}}
+${palette}
 *{box-sizing:border-box}
 body{background:var(--paper);color:var(--ink);font:1rem/1.5 system-ui,sans-serif;margin:0}
 main{max-width:77rem;margin:auto;padding:1.5rem 2rem 4rem;overflow-wrap:anywhere}
@@ -84,7 +85,7 @@ label{display:block;font-weight:600;margin:1rem 0}
 .row+.row{margin-top:.8rem}.row label{flex:1 1 10rem;margin:0}
 pre{padding:1rem;background:var(--cream);white-space:pre-wrap;overflow-wrap:anywhere}
 code{overflow-wrap:anywhere}
-${installationStyle}[hidden]{display:none!important}
+${accessStyle}${installationStyle}[hidden]{display:none!important}
 `;
 
 const content = `
@@ -95,7 +96,7 @@ const content = `
 <dl id="facts" class="facts"></dl>
 <p id="chosen" hidden></p>
 <div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="confirm" hidden>Confirm a reply</button><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="restart" hidden>Plan restart</button><button id="pause" hidden>Plan pause</button><button class="danger" id="cleanup" hidden>Plan deletion</button><button id="restore" hidden>Plan restore</button><a href="#plan" id="change">Plan a change</a></div>
-${installationPanel}${applicationSummary}<div id="context" hidden></div>
+${accessPanel}${installationPanel}${applicationSummary}<div id="context" hidden></div>
 ${servicePanel}
 ${applicationPanel}<div class="grid" id="controls">
 <section id="planning">
@@ -209,6 +210,9 @@ ${sessionClient}const alerts={
  stale:"The plan or observation changed or expired. Diagnose again and request a new plan.",
  resource_access:document.body.dataset.signIn!==undefined?"${signInPrompt}":"You do not have access to this action. Ask the owner to check your invitation.",
  unsupported:"This deployment does not support that action.",
+ application_closed:"The application does not answer at a safe address yet. Refresh status, then try again.",
+ handoff_spent:"This sign-in value was already shown, or it expired. Get a new one.",
+ store_unavailable:"HoBo could not read the sign-in value from your secret store. The terminal that runs HoBo says why.",
  cooldown:"This deployment restarted less than five minutes ago. Wait, then diagnose again.",
  report:"This report was erased or expired. Preview a new one.",
  budget:"The maximum cost exceeds the budget.",
@@ -375,7 +379,7 @@ function suggest(){
  get("target").value=value("action")==="promote"?"":value("action")==="restore"?fact.rollbackRef:fact.revision
 }
 ${serviceClient}
-${applicationClient}let installedProject
+${accessClient}${applicationClient}let installedProject
 ${installationClient}function clearObservation(){
  clearInstallation()
  clearServices()
@@ -417,6 +421,7 @@ function onObservation(r){
   suggest()
  }
  renderApplication(r.application,!stale,r.confirmable,r.alerting)
+ renderAccess(r.application,r.access)
  if(stale)fact=undefined
 }
 function observe(intent){

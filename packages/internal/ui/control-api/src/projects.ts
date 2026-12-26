@@ -22,6 +22,7 @@ import {
 	parseProjectTime,
 	parseProjectWindow,
 } from "./_generated/cue/control_api/parse.js";
+import { html } from "./markup.js";
 import type { OpenApiDocument } from "./server.js";
 
 type ProjectSession = Readonly<{
@@ -68,14 +69,6 @@ function projectAccess(session: ProjectSession, scope: Project) {
 	};
 }
 
-export function html(value: string) {
-	return value
-		.replaceAll("&", "&amp;")
-		.replaceAll("<", "&lt;")
-		.replaceAll(">", "&gt;")
-		.replaceAll('"', "&quot;")
-		.replaceAll("'", "&#39;");
-}
 const style = `
 :root{color-scheme:light dark;--paper:#fcfcf8;--ink:#26281f;--note:#54584d;--edge:#c8cbbf;--brand:#305b45;--alert:#a21c12}
 @media(prefers-color-scheme:dark){:root{--paper:#191c17;--ink:#f4f5ed;--note:#bbc3b4;--edge:#535b50;--brand:#a2deb9;--alert:#ffae96}}

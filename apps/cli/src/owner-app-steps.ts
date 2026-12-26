@@ -76,7 +76,7 @@ const segment = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/u;
 export function githubActions(
 	project: string,
 	repository: string,
-	hint?: AppHint,
+	hint?: Pick<AppHint, "ownerLogin" | "ownerType">,
 ) {
 	const org = repository.split("/")[0];
 	const slug = segment.test(project) ? project : undefined;
@@ -115,11 +115,16 @@ export function githubActions(
 	};
 }
 type Actions = ReturnType<typeof githubActions>;
-type Failure = AppProblem | Exclude<OwnerAppAccess, "authorized">;
+type Failure =
+	| "registration"
+	| "visibility"
+	| "homepage"
+	| AppProblem
+	| Exclude<OwnerAppAccess, "authorized">;
 export function appRecoveryStep(
 	state: Failure,
 	actions: Actions,
-	repo: string,
+	target: string,
 ) {
 	const { manage, install, permissions } = actions;
 	const step = (
@@ -130,11 +135,34 @@ export function appRecoveryStep(
 		autocheck = false,
 	) => ({ message, recovery: { heading, submit, links, autocheck } });
 	switch (state) {
+		case "registration":
+			return step(
+				"Check the App registration",
+				"GitHub could not show the selected App. Check its slug and visibility with the registering owner. A hidden App may still be installed.",
+				[manage],
+				"Recheck registration",
+			);
+		case "visibility":
+			return step(
+				"Check registration access",
+				"GitHub refused the registration lookup. Check organization restrictions and single sign-on with the App owner, then recheck access.",
+				[manage],
+				"Recheck access",
+			);
+		case "homepage":
+			return step(
+				"Correct the App homepage",
+				"Check that this is the intended App before changing its Homepage URL. The approved relay is " +
+					target +
+					".",
+				[manage],
+				"Recheck homepage",
+			);
 		case "install":
 			return step(
 				"Install the GitHub App",
 				"Choose the account that owns " +
-					repo +
+					target +
 					" and include that repository. If approval is pending, return after an administrator accepts.",
 				install,
 				"Check installation",
@@ -144,7 +172,7 @@ export function appRecoveryStep(
 			return step(
 				"Grant repository access",
 				"Select " +
-					repo +
+					target +
 					" and accept any pending permissions. Use a GitHub account with access to the repository.",
 				permissions,
 				"Check access",

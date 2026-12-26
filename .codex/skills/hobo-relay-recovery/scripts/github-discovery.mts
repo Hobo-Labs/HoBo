@@ -47,6 +47,10 @@ export type GithubDiscovery = {
 	code: Code;
 	complete?: boolean;
 	app?: GithubIdentity;
+	registration?: GithubIdentity & {
+		owner: string;
+		kind: "User" | "Organization";
+	};
 	installationId?: string;
 	candidates?: GithubCandidate[];
 	previous?: {

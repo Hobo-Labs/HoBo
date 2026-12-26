@@ -154,7 +154,8 @@ expiring evidence stays replayable.
   read, including the three refusals that matter: an empty catalog still returns a
   complete grid, bridge-only coverage is never reported as covered, and expired
   evidence moves a definition from `available` to `unavailable` instead of
-  deleting it.
+  deleting it. `test/capability-matrix-report.pact.test.ts` replays it through the
+  exported generate, validate and parse functions.
 
 ## Ordering
 

@@ -419,6 +419,16 @@ the anonymous dimension (`data-models/anonymous_conformance.proto` +
 `contracts/consumer/anonymous-adapter-boundary.test.ts`), and records unrun
 `camp` tiers honestly for later production verification.
 
+Two more contracts sit in `contracts/pacts/`:
+
+- `conformance-component-host.pact.json` records how a host pin is planned or
+  refused; `test/component-host.pact.test.ts` replays it through
+  `planComponentHost`.
+- `conformance-runtime-port-backend.pact.json` records what the runtime-port
+  checks ask of a backend. `test/runtime-port-backend.pact.test.ts` answers the
+  checks from it and compares every call they send. `@hobo/runtime-local` runs
+  the same checks against its real backend.
+
 HoBo.CI sibling SDKs (`ci`, `ci-gh-actions`, `ci-dagger`, `ci-cf`) are registered
 as application-layer packages in the boundary classifier. They compose the existing
 Dispatcher without provider-layer exceptions.

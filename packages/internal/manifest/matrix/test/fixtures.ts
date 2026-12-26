@@ -109,7 +109,7 @@ function evidence(options: {
 	});
 }
 
-function implementation(
+export function implementation(
 	profileId: string,
 	realization: ProfileImplementation["realization"],
 	conformanceRef = `${profileId}#suite`,
@@ -255,31 +255,43 @@ export const DEFINITIONS: readonly RegisteredDefinition[] = [
 	PORT_ONLY,
 ];
 
-export const TRUST_EVIDENCE: ReadonlyMap<string, TrustEvidence> = new Map(
-	[
+type EvidenceEntry = {
+	readonly definition: RegisteredDefinition;
+	readonly expiresAt: number;
+	readonly sponsorBacked: boolean;
+};
+
+export function trustEvidenceFor(
+	entries: readonly EvidenceEntry[],
+): ReadonlyMap<string, TrustEvidence> {
+	return new Map(
+		entries.map((entry) => {
+			const ref =
+				entry.definition.semantics?.trustEvidenceRef ?? entry.definition.id;
+			return [
+				ref,
+				evidence({
+					providerId: entry.definition.providerId,
+					definitionId: entry.definition.id,
+					expiresAt: entry.expiresAt,
+					sponsorBacked: entry.sponsorBacked,
+				}),
+			] as const;
+		}),
+	);
+}
+
+export const TRUST_EVIDENCE: ReadonlyMap<string, TrustEvidence> =
+	trustEvidenceFor([
 		{ definition: NEON, expiresAt: NOW + 30 * DAY, sponsorBacked: false },
 		{ definition: PACK, expiresAt: NOW + 30 * DAY, sponsorBacked: false },
 		{ definition: BRIDGE, expiresAt: NOW + 30 * DAY, sponsorBacked: false },
 		{ definition: SUBSTRATE, expiresAt: NOW + 30 * DAY, sponsorBacked: false },
 		{ definition: SPONSORED, expiresAt: NOW + 30 * DAY, sponsorBacked: true },
-		// Two days of validity left: fresh today, gone by Tuesday.
 		{ definition: EXPIRING, expiresAt: NOW + 2 * DAY, sponsorBacked: false },
 		{ definition: UNPROVEN, expiresAt: NOW + 30 * DAY, sponsorBacked: false },
 		{ definition: GHOST, expiresAt: NOW + 30 * DAY, sponsorBacked: false },
-	].map((entry) => {
-		const ref =
-			entry.definition.semantics?.trustEvidenceRef ?? entry.definition.id;
-		return [
-			ref,
-			evidence({
-				providerId: entry.definition.providerId,
-				definitionId: entry.definition.id,
-				expiresAt: entry.expiresAt,
-				sponsorBacked: entry.sponsorBacked,
-			}),
-		] as const;
-	}),
-);
+	]);
 
 export function matrixInput(
 	overrides: Partial<CapabilityMatrixInput> = {},

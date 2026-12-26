@@ -52,7 +52,8 @@ promotion out of it is the caller's job (`promotionRef: "caller-promotes"`).
 CLI starter bodies live under `patterns/starter/cli/<name>/project/`.
 `hobo new my-app -t starter.cli.api` selects a starter by its catalog ID.
 A unique alias declared by the manifest also selects it. An ambiguous alias
-requires the full ID. CLI starter ignore files exclude the local codegen/build lock database, its
+requires the full ID. `test/cli-to-patterns.pact.test.ts` replays that lookup
+from `contracts/pacts/cli-to-patterns.pact.json`. CLI starter ignore files exclude the local codegen/build lock database, its
 SQLite sidecars and interrupted staging trees so recovery state stays local.
 
 Atomic snippets live in [`atoms/`](./atoms/README.md) and load with the rest of

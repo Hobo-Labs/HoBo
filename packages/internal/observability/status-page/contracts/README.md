@@ -7,11 +7,10 @@ the status-page read model as PACT interactions:
    `statuspage.*` events fold into scope-keyed rows (`project:<id>`,
    `tenant:<id>`, or an explicit `data.scopeKey`).
 2. **Publish gate** — a public publish requires a non-empty declared-public
-   component allowlist and yields a `statuspage.Published` audit payload with
-   the content hash of the exact rendered bytes.
+   component allowlist and yields the `statuspage.Published` audit payload.
+   `test/redaction.test.ts` checks its content hash against the rendered bytes.
 
-Honesty note: these pacts document the projection/publish contract executed by
-the unit tests in `test/`; they are consumer evidence, not proof of a live
-HTTP provider. The projection is in-process (`defineProjection` from
-`@hobo/data-cqrs`), and the HTTP shapes here describe the equivalent control-api
-surface a provider would expose.
+`test/status-page-projection.pact.test.ts` replays the contract through
+`createStatusPageProjection` and `publishStatusPage`. The projection is
+in-process (`defineProjection` from `@hobo/data-cqrs`): the paths name those
+functions, and no HTTP provider serves them.

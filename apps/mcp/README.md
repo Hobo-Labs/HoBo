@@ -159,6 +159,29 @@ snapshots of authorization decisions and throttles. Sinks and callers of
 actor and delegation chain. Keep exported records in trusted storage and
 verify projected decisions against their SHA-256 evidence digests.
 
+The grant view includes command and observation decisions. Reading
+`governance-audit` writes a decision to the server audit export only, so
+paging through the view cannot extend it. Match each projected digest to
+the SHA-256 of the corresponding JSON-serialized event before transforming
+or forwarding the export.
+
+### Switch or roll back a monitoring profile
+
+1. Save the current profile definition and check that the trusted audit
+   sink receives decisions. Record the support contact for the tenant.
+   Obtain monitoring approval separately from any proposal or write grant.
+2. Invalidate the old grant through `isCurrent` before issuing a new version.
+   Check discovery and attempt a read with the old grant. Expect no tools
+   and `MCP_SCOPE_DENIED`. A delivery advisor cannot read governance data.
+3. To roll back, issue the previous profile with a fresh version. Start a
+   new read without a cursor. Expect an empty grant audit and
+   `MCP_CURSOR_INVALID` for a cursor from the old grant. Verify the trusted
+   export still contains the pre-switch decisions.
+4. If access survives revocation or evidence is missing, disable the
+   observer. Send the tenant's governance release owner the grant version,
+   incident time and evidence references through the approved support
+   channel. Keep credentials and raw audit records out of support tickets.
+
 Inject other read models
 using `createHoboMcpServer({cli, projections})`. A projection must enforce
 tenant, subject, workspace and Camp in its query before pagination. It must
@@ -192,7 +215,20 @@ limits. See [size agent capacity](../../docs/ci/agent-capacity.md#mcp-gateway-ru
 Disable a profile by revoking its session or version. A revoked grant cannot
 release an in-flight result. Do not fall back to the local operator.
 
-Schedule `scheduleGovernanceObserver` with a dedicated read-only grant.
+Use `startGovernanceObserver` for a scheduled snapshot. Pass a restricted
+`governance-observer` grant as `auth`, the scoped readers as `host`, the host
+`cli`, a shared `observationBudget`, a durable `auditSink` and a millisecond
+clock as `now`. Provide the accountable support contact as `owner`. Supply
+`schedule` to register the async tick and return its unregister function.
+Send proposals through `proposeOnce` to the approval inbox. The caller gets
+a stop function, with no access to the private server through that function.
+
+If no reader is authorized, startup fails before scheduling. Revocation
+during a scan suppresses the pending result. A later tick reports lost
+access. Stop the schedule, revoke the old version and start a new snapshot
+with a verified grant. Keep the same budget and audit sink across versions.
+For a host that already owns a scoped server, use `scheduleGovernanceObserver` directly.
+
 Each tick reads one page per visible source in rotation, up to ten pages.
 A budget error means the scan is incomplete. Schedule the next tick in
 10–30 seconds to replenish the read allowance and resume pending pages.

@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/big"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -179,6 +182,14 @@ func lowerDefinition(root cue.Value, src *pkgSource, name string, cl closure) (m
 		return nil, l.findings
 	}
 	splitRefSiblings(schema)
+	l.supplyConstants(schema, v)
+	defs, _ := schema["$defs"].(map[string]any)
+	for key, def := range defs {
+		l.supplyConstants(def, definitionNamed(root, key))
+	}
+	if len(l.findings) > 0 {
+		return nil, l.findings
+	}
 	delete(schema, "$schema")
 	schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
 	schema["$id"] = "urn:hobo:cue:" + strings.TrimPrefix(name, "#")
@@ -741,4 +752,132 @@ func splitRefSiblings(n any) {
 			splitRefSiblings(v)
 		}
 	}
+}
+
+func definitionNamed(root cue.Value, key string) cue.Value {
+	if v := root.LookupPath(cue.MakePath(cue.Def(key))); v.Exists() {
+		return v
+	}
+	return root.LookupPath(cue.MakePath(cue.Hid("_#"+key, "_")))
+}
+
+func member(v cue.Value, name string) (field cue.Value, supplied bool) {
+	if !v.Exists() {
+		return cue.Value{}, false
+	}
+	fields, err := v.Fields(cue.Optional(true))
+	if err != nil {
+		return cue.Value{}, false
+	}
+	for fields.Next() {
+		if fields.Selector().Unquoted() == name {
+			regular := fields.Selector().ConstraintType() == 0
+			return fields.Value(), regular && fields.Value().Validate(cue.Concrete(true)) == nil
+		}
+	}
+	return cue.Value{}, false
+}
+
+func conjuncts(s map[string]any) []any {
+	all, _ := s["allOf"].([]any)
+	var flat []any
+	for _, e := range all {
+		if nested, _ := e.(map[string]any); len(nested) == 1 && nested["allOf"] != nil {
+			flat = append(flat, conjuncts(nested)...)
+		} else {
+			flat = append(flat, e)
+		}
+	}
+	return flat
+}
+
+func (l *lowering) supplyConstants(n any, v cue.Value) {
+	switch x := n.(type) {
+	case []any:
+		for _, e := range x {
+			l.supplyConstants(e, v)
+		}
+	case map[string]any:
+		all := conjuncts(x)
+		if hasRef(map[string]any{"allOf": all}) && len(all) > 1 {
+			relaxed := make([]any, len(all))
+			for i, general := range all {
+				relaxed[i] = general
+				for j, narrow := range all {
+					if i != j || !hasRef(map[string]any{"allOf": []any{general}}) {
+						relaxed[i] = l.withoutSupplied(relaxed[i], narrow, v, 0)
+					}
+				}
+			}
+			if !reflect.DeepEqual(relaxed, all) {
+				x["allOf"] = relaxed
+			}
+		}
+		for _, k := range []string{"allOf", "anyOf", "oneOf"} {
+			l.supplyConstants(x[k], v)
+		}
+		props, _ := x["properties"].(map[string]any)
+		for k, p := range props {
+			field, _ := member(v, k)
+			l.supplyConstants(p, field)
+		}
+		l.supplyConstants(x["items"], v.LookupPath(cue.MakePath(cue.AnyIndex)))
+		l.supplyConstants(x["additionalProperties"], v.LookupPath(cue.MakePath(cue.AnyString)))
+	}
+}
+
+func shuts(narrow, general map[string]any) bool {
+	own, _ := narrow["properties"].(map[string]any)
+	others, _ := general["properties"].(map[string]any)
+	for k := range others {
+		if narrow["additionalProperties"] == false && own[k] == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *lowering) withoutSupplied(general, narrow any, v cue.Value, depth int) any {
+	from := l.resolve(narrow, 0)
+	g, ok := general.(map[string]any)
+	if from == nil || !ok || depth > 16 {
+		return general
+	}
+	target := l.resolve(g, 0)
+	narrowed, _ := from["properties"].(map[string]any)
+	required := stringSet(target["required"])
+	props, _ := target["properties"].(map[string]any)
+	kept := maps.Clone(target)
+	keptProps := maps.Clone(props)
+	changed := false
+	for k, p := range narrowed {
+		field, supplied := member(v, k)
+		narrow, _ := p.(map[string]any)
+		if _, constant := narrow["const"]; constant && required[k] && !field.Exists() {
+			l.bad("#"+l.target, "constant:unmapped")
+		}
+		if supplied && required[k] {
+			delete(required, k)
+			changed = true
+		}
+		if props[k] == nil {
+			continue
+		}
+		if shuts(narrow, l.resolve(props[k], 0)) {
+			l.bad("#"+l.target, "narrowing:closed")
+		}
+		if next := l.withoutSupplied(props[k], p, field, depth+1); !reflect.DeepEqual(next, props[k]) {
+			keptProps[k] = next
+			changed = true
+		}
+	}
+	if !changed {
+		return general
+	}
+	delete(kept, "required")
+	if len(required) > 0 {
+		kept["required"] = toAny(slices.Sorted(maps.Keys(required)))
+	}
+	kept["properties"] = keptProps
+	return kept
 }

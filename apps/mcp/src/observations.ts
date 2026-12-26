@@ -133,6 +133,7 @@ export function createObservationReader(options: {
 				seq: options.nextSeq(),
 				now: options.now(),
 			});
+			if (name !== "governance-audit") remember(auth, decision.event);
 			options.record(decision.event);
 			return decision;
 		};

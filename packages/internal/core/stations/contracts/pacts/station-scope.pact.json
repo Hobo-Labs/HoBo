@@ -7,22 +7,38 @@
 	},
 	"interactions": [
 		{
-			"description": "station init creates sealed bootstrap rail and open station",
+			"description": "station init stores an open station whose active rail is the local-only bootstrap rail",
 			"request": {
 				"method": "POST",
 				"path": "/stations/init",
 				"body": {
 					"name": "local",
-					"tenant": "local",
-					"dataDir": "/tmp/hobo-station"
+					"tenant": "acme"
 				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"kind": "station",
-					"status": "open",
-					"bootstrapActive": true
+					"created": true,
+					"stationId": "station:local",
+					"occupancy": {
+						"status": "open",
+						"bootstrapActive": true,
+						"isolation": {
+							"tenant": "acme",
+							"residency": "local",
+							"airgap": false,
+							"trustDomain": "local.hobo.local"
+						}
+					},
+					"activeRail": {
+						"stationId": "station:local",
+						"isBootstrap": true,
+						"activationStatus": "active",
+						"placementDefaults": {
+							"allowedProviders": ["local"]
+						}
+					}
 				}
 			}
 		}

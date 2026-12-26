@@ -11,7 +11,7 @@ export const SWAGHAUS_GENERAL_ENV = Object.freeze([
 
 export const ENV_TO_BINDLE_KIND = Object.freeze({
 	CONVEX_DEPLOY_KEY: "env",
-	VITE_CONVEX_URL: "env",
+	VITE_CONVEX_URL: "data",
 	VITE_WORKOS_: "external",
 	WORKOS_: "external",
 } as const);
