@@ -244,6 +244,89 @@ execution as every other change, and need the matching `pause`, `resume` and
 page address keeps its operation ID, so reopening it checks progress and does
 not run the change again.
 
+List the changes the host can carry out as `actions` on the handler, for example
+`["retry", "pause", "resume"]`. The page then hides every other change. The list
+is read after each observation, so it can change with the deployment. Leave it
+out to show them all.
+
+Give the observer a `confirm(revision)` function to let the owner record that
+the application replied. The page offers **Confirm a reply** while the model is
+unknown and the application is reachable. Only the resource owner can
+confirm, and only the revision that runs. Return false to refuse, and
+report the confirmation as `owner-confirmed` in later observations.
+
+### Let an owner install the application
+
+Attach an `ApplicationInstaller` as `installer` on the handler returned by
+`operations.resolve`. `progress()` reads the current install and `install()`
+starts it, or joins one that is running. Both return an
+`ApplicationInstallation` with the steps, the terms, the possible charges and
+the next action. The state is `ready`, `running`, `interrupted`, `failed` or
+`installed`. The page shows the install until it is `installed`, then the
+observed application. Before the first install, `observe` must still return a
+fact, for example with the revision to install and an `unknown` condition. If
+`progress()` fails or takes over ten seconds, the page shows the observed
+application without the install.
+
+The page sends `{"intent":"install"}` or `{"intent":"progress"}` to
+`POST /v1/operations/install`. Only the resource owner can use it. The command
+carries no project, price or option, so the host decides what is installed. A
+repeated `install()` must not start a second deployment.
+
+A link from another site can open `/operations?app=<name>`. That page is empty
+until the owner signs in, and every other request from another site is refused.
+The page remembers the name and says so when it manages another application.
+
+### Sign in a local owner
+
+A host without its own sign-in can add `redeem(code)` to the `operations` mount.
+Print a link to `/operations/sign-in#<code>` where only the owner can read it.
+`redeem` returns a new session value for a valid code and undefined otherwise.
+Accept each code once and expire it. A code has 43 to 128 letters, digits,
+hyphens or underscores, such as 32 random bytes in base64url. The page keeps
+the session in the browser’s storage for that address and port and sends it as
+the `x-hobo-operations-session` header. Read it in `operations.resolve` with
+`operationSession(request)` and compare it with the value you issued. No cookie
+is set, because browsers send cookies to every port on an address and the
+deployed application often shares it.
+
+`/operations` then serves its empty page to anyone who can reach the server.
+Every observation and change still needs the session.
+
+### Restart, alert and report
+
+**Plan restart** needs a `restart` effect on the SDK host. A restart runs once
+and is refused for five minutes after the previous one started. If the host
+does not answer afterwards, the result is unknown and the button becomes
+**Check again**, which only reads. Only the executor named in the plan can
+check it.
+
+Add `history(signal)` to the `ApplicationObserver` to show alerts. Return the
+earlier observations of the same deployment, back to the start of each active
+alert. The page folds them with the latest one into at most one alert each for
+disk, reachability and backup. A failed read says that alert history is
+unavailable and never clears an alert. Nothing is sent to anyone.
+
+Set `backup` only from a job that restored and checked its copy. Without it the
+page shows the backup as unknown and raises no backup alert.
+
+Add `support` with the deployment's `scope` and `reports`, one `SupportReports`
+from `@hobo/management/operations`, to let
+the owner preview, download and erase a redacted report. Keep the same instance
+for every request, because reports live in its memory, and give it the clock of
+the observer. A preview is refused while alert history is unavailable. The page and
+`POST /v1/operations/report` offer them only to a session whose SDK `audit`
+succeeds, which is the owner. If `audit` is unavailable, the page still shows the
+status without offering a report. Access is checked again before each reply.
+Reading and erasing a report never contact the deployment, so both work while its
+host is unreachable.
+
+| Body | Reply |
+| --- | --- |
+| `{"intent":"preview"}` | `{"status":"reported","report":{…}}` |
+| `{"intent":"read","reportId":"…"}` | The same report, or 404 once it is erased |
+| `{"intent":"cancel","reportId":"…"}` | `{"status":"erased"}` |
+
 ### Bind the application stack
 
 Attach the Platform SDK host inside the authenticated operations resolver.

@@ -1,6 +1,6 @@
 {
-  "supported": 234,
-  "total": 296,
+  "supported": 261,
+  "total": 324,
   "definitions": [
     {
       "name": "Digest",
@@ -1838,6 +1838,84 @@
       "supported": true
     },
     {
+      "name": "Instant",
+      "file": "escalation.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Identity",
+      "file": "escalation.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "IncidentId",
+      "file": "escalation.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "Step",
+      "file": "escalation.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "EscalationPolicy",
+      "file": "escalation.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "EscalationOpened",
+      "file": "escalation.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "EscalationPageAttempted",
+      "file": "escalation.cue",
+      "line": 24,
+      "supported": true
+    },
+    {
+      "name": "EscalationPageAccepted",
+      "file": "escalation.cue",
+      "line": 32,
+      "supported": true
+    },
+    {
+      "name": "EscalationPageRejected",
+      "file": "escalation.cue",
+      "line": 40,
+      "supported": true
+    },
+    {
+      "name": "EscalationPageDelivered",
+      "file": "escalation.cue",
+      "line": 47,
+      "supported": true
+    },
+    {
+      "name": "EscalationDeadlineMissed",
+      "file": "escalation.cue",
+      "line": 55,
+      "supported": true
+    },
+    {
+      "name": "EscalationAnswered",
+      "file": "escalation.cue",
+      "line": 61,
+      "supported": true
+    },
+    {
+      "name": "EscalationExhausted",
+      "file": "escalation.cue",
+      "line": 69,
+      "supported": true
+    },
+    {
       "name": "Reference",
       "file": "installed.cue",
       "line": 5,
@@ -2105,6 +2183,48 @@
       "name": "ReleaseActionResponse",
       "file": "release_action_request.cue",
       "line": 68,
+      "supported": true
+    },
+    {
+      "name": "Digest",
+      "file": "release_lineage.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Label",
+      "file": "release_lineage.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Name",
+      "file": "release_lineage.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "VerifiedRevision",
+      "file": "release_lineage.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "PreviousRevision",
+      "file": "release_lineage.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "ReleaseBreach",
+      "file": "release_lineage.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "WindowHold",
+      "file": "release_lineage.cue",
+      "line": 24,
       "supported": true
     },
     {
@@ -2800,6 +2920,60 @@
       "file": "verification.cue",
       "line": 176,
       "supported": true
+    },
+    {
+      "name": "VerificationId",
+      "file": "verification.cue",
+      "line": 190,
+      "supported": true
+    },
+    {
+      "name": "Explanation",
+      "file": "verification.cue",
+      "line": 191,
+      "supported": true
+    },
+    {
+      "name": "RequestKey",
+      "file": "verification.cue",
+      "line": 192,
+      "supported": true
+    },
+    {
+      "name": "VerificationRerunRequest",
+      "file": "verification.cue",
+      "line": 194,
+      "supported": true
+    },
+    {
+      "name": "VerificationStopRequest",
+      "file": "verification.cue",
+      "line": 200,
+      "supported": true
+    },
+    {
+      "name": "VerificationRerunRecord",
+      "file": "verification.cue",
+      "line": 205,
+      "supported": true
+    },
+    {
+      "name": "VerificationStopCause",
+      "file": "verification.cue",
+      "line": 213,
+      "supported": true
+    },
+    {
+      "name": "VerificationStoppedRecord",
+      "file": "verification.cue",
+      "line": 215,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "embedding:binaryexpr",
+          "at": "verification.cue:220:2"
+        }
+      ]
     },
     {
       "name": "YardAttestation",

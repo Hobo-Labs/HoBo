@@ -626,10 +626,17 @@ describe("lanes in a refreshed merge group", () => {
 				([path]) => readFileSync(path, "utf8"),
 			),
 		].some((source) => OUTSIDE_READ.test(source));
+	const undeclaredHosts = (script: string, downloads: readonly string[]) =>
+		[...script.matchAll(/\bhttps?:\/\/([\w.-]+)/gu)]
+			.map(([, host = ""]) => host)
+			.filter((host) => !downloads.includes(host));
 	const misdeclared = (list: readonly Lane[], script: (id: string) => string) =>
 		list
 			.filter(
-				({ verdict, id }) => verdict === "tree" && readsOutside(script(id)),
+				({ verdict, id, downloads }) =>
+					verdict === "tree" &&
+					(readsOutside(script(id)) ||
+						undeclaredHosts(script(id), downloads).length > 0),
 			)
 			.map(({ id }) => id);
 	const laneScript = (id: string) =>
@@ -647,10 +654,12 @@ describe("lanes in a refreshed merge group", () => {
 			);
 	});
 
-	it("keeps the advisory check on the pull request and out of every merge group", () => {
-		assert.ok(planned("pull_request").has("vulnerable-dependencies"));
-		for (const event of ["merge_group", REFRESHED_MERGE_GROUP])
-			assert.equal(planned(event).has("vulnerable-dependencies"), false);
+	it("keeps the checks that ask npm on the pull request and out of every merge group", () => {
+		for (const id of ["vulnerable-dependencies", "release-age"]) {
+			assert.ok(planned("pull_request").has(id), id);
+			for (const event of ["merge_group", REFRESHED_MERGE_GROUP])
+				assert.equal(planned(event).has(id), false, id);
+		}
 	});
 
 	it("refuses a new pull request lane that does not say what decides its verdict", () => {
@@ -686,6 +695,19 @@ describe("lanes in a refreshed merge group", () => {
 			),
 			["status"],
 		);
+		const fetches = (downloads: string[]) =>
+			misdeclared(
+				[
+					lane("relay", {
+						events: ["pull_request"],
+						verdict: "tree",
+						downloads,
+					}),
+				],
+				() => 'pinned "https://assets.example.test/relay.tar.gz" "$digest"',
+			);
+		assert.deepEqual(fetches([]), ["relay"]);
+		assert.deepEqual(fetches(["assets.example.test"]), []);
 	});
 });
 

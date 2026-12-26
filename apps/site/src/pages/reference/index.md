@@ -28,7 +28,7 @@ This section is the **lookup manual** — precise product surfaces for implement
 | [Errors & codes](/HoBo/reference/errors/) | Stable machine codes |
 | [Event families](/HoBo/reference/events/) | Canonical event names |
 | [CLI surface](/HoBo/reference/cli/) | Canonical verbs |
-| [WIT & storage](/HoBo/reference/wit-storage/) | Component storage capability |
+| [WIT & storage](/HoBo/reference/wit-storage/) | Component storage contract (no host yet) |
 | [Identity](/HoBo/reference/identity/) · [Naming](/HoBo/reference/naming/) · [Connectivity](/HoBo/reference/connectivity/) | Identity + network |
 | [Config & secrets](/HoBo/reference/config-secrets/) · [Metering](/HoBo/reference/metering/) | Secretless config + usage facts |
 | [Session Replay](/HoBo/reference/session-replay/) | Session reconstruction on every App Kit |

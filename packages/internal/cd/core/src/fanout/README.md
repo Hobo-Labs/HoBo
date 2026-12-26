@@ -75,7 +75,8 @@ CUE constraints in `data-models/fanout.cue` agree with this boundary
   fails, or when the build is yanked (I13). With `rollback_on_halt`, only
   the failed Camps roll back (D12), through the gate. A rolled-back Camp
   keeps the reasons it failed for; binding or rolling back a slot never
-  clears them.
+  clears them. The status lists the reasons of every failed Camp after the
+  fan-out's own.
 - **Rollback.** `rollback` first halts the fan-out, also after it completed, so
   no Camp catches up to the build. It ends the fan-out as ROLLED_BACK only when
   every Camp it asked to run the build is free of it: the Camp's current Set (for

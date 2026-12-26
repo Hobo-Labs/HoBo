@@ -28,7 +28,7 @@ import {
 	FAKE_CLAIM_URL,
 } from "./fixtures/temporary-account-fixtures.js";
 
-const NOW = Date.parse("2026-08-08T12:00:00.000Z");
+const NOW = Date.parse("2026-12-25T12:00:00.000Z");
 const ACCOUNT_EXPIRES = NOW + 45 * 60_000;
 const CLAIM_EXPIRES = NOW + 50 * 60_000;
 const AUDIENCE = "session:fake-anon-visitor-0001";

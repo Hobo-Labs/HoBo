@@ -20,12 +20,12 @@ import { clone, create } from "@bufbuild/protobuf";
 import {
 	ACTIVE_STATES,
 	type Account,
-	AccountSchema,
 	accountEventPage,
 	type CiEvent,
 	type CiEventPage,
 	CiEventSchema,
 	type CiObserver,
+	type CiOfferPassed,
 	type ConfigurationState,
 	type ControlRecord,
 	ControlRecordSchema,
@@ -59,6 +59,7 @@ import {
 	validateIsolatedRetirementTransition,
 	type WebhookInput,
 } from "@hobo/ci-core";
+import type { ReservedLease } from "@hobo/ci-core/runner-order";
 import {
 	ciQueueDeadlineOpen,
 	ciUsageAtOrBefore,
@@ -111,6 +112,11 @@ import {
 	relayLeaseId,
 } from "./lease-id.js";
 import {
+	NO_PROVIDER_USAGE,
+	type ProviderUsagePort,
+	withProviderUsage,
+} from "./provider-usage.js";
+import {
 	deriveSandboxProxyToken,
 	type ProxyTokenKey,
 	sandboxProxyDigestMatches,
@@ -152,25 +158,6 @@ export function staticRelayConfig(
 	return { read: async () => snapshot };
 }
 
-/**
- * Spend a provider reports for an account, from Vercel's and GitHub's usage
- * APIs once a client for them exists (none is in the repository; ADR-0179
- * phase 5 defers it). Budget exposure is this plus in-flight holds.
- */
-export type ProviderUsageObservation = Readonly<{
-	observedAt: string;
-	accountSpentMicros?: number;
-	/** Spend per offer id. */
-	offerSpentMicros?: Readonly<Record<string, number>>;
-}>;
-export interface ProviderUsagePort {
-	observed(accountId: string): Promise<ProviderUsageObservation | undefined>;
-}
-/** No pulled usage: exposure is configured spend plus holds. */
-export const NO_PROVIDER_USAGE: ProviderUsagePort = {
-	observed: async () => undefined,
-};
-
 /** A verified webhook the relay accepted, handed to intake (Vercel Queue in phase 4b). */
 export type RelayAcceptedDelivery = Readonly<WebhookInput>;
 export interface RelayWebhookIntake {
@@ -209,6 +196,7 @@ export type RelayCacheStoreOptions = Readonly<{
 	 * propagated: the write it follows has already happened.
 	 */
 	onLeaseChange?: (change: RelayLeaseChange) => Promise<void> | void;
+	onLeaseReserved?: (reserved: ReservedLease) => Promise<void> | void;
 }>;
 
 /** One lease write, as `onLeaseChange` sees it. */
@@ -593,6 +581,44 @@ export class RelayCacheStore {
 		return this.options.config.read();
 	}
 
+	private async measured(
+		snapshot: RelayConfigSnapshot,
+		account: Account,
+	): Promise<Account> {
+		if (this.usage === NO_PROVIDER_USAGE) return account;
+		const routable = this.effective(snapshot, account).offers.filter(
+			(offer) => offer.enabled,
+		);
+		return withProviderUsage(
+			account,
+			this.usage,
+			new Set(routable.map((offer) => offer.id)),
+			() =>
+				this.options.onDiagnostic?.(
+					"hobo_ci_relay_provider_usage_unavailable",
+					{ accountId: account.id },
+				),
+		);
+	}
+
+	private async measuredState(
+		snapshot: RelayConfigSnapshot,
+	): Promise<ConfigurationState> {
+		const { state } = snapshot;
+		if (!state.configuration) return state;
+		return {
+			...state,
+			configuration: {
+				...state.configuration,
+				accounts: await Promise.all(
+					state.configuration.accounts.map((account) =>
+						this.measured(snapshot, account),
+					),
+				),
+			},
+		};
+	}
+
 	private async checkRevision(
 		expected: number | undefined,
 	): Promise<RelayConfigSnapshot> {
@@ -639,7 +665,7 @@ export class RelayCacheStore {
 	}> {
 		const snapshot = await this.snapshot();
 		return {
-			state: snapshot.state,
+			state: await this.measuredState(snapshot),
 			policies: snapshot.policies.map((entry) => ({ ...entry })),
 		};
 	}
@@ -1208,21 +1234,6 @@ export class RelayCacheStore {
 	// Admission
 	// -------------------------------------------------------------------------
 
-	private async applyUsage(account: Account): Promise<Account> {
-		const observed = await this.usage.observed(account.id);
-		if (!observed) return account;
-		const next = clone(AccountSchema, account);
-		if (observed.accountSpentMicros !== undefined) {
-			next.spentMicros = observed.accountSpentMicros;
-			next.usageObservedAt = observed.observedAt;
-		}
-		for (const offer of next.offers) {
-			const spent = observed.offerSpentMicros?.[offer.id];
-			if (spent !== undefined) offer.spentMicros = spent;
-		}
-		return next;
-	}
-
 	/** Every account's in-flight holds as leases routing can count; the reserving account's index too. */
 	private async routingView(snapshot: RelayConfigSnapshot, accountId: string) {
 		const ids = [...new Set([...this.accountIds(snapshot), accountId])];
@@ -1259,7 +1270,10 @@ export class RelayCacheStore {
 			(entry) => entry.id === binding.accountId,
 		);
 		if (!current) throw new Error("account revoked");
-		const effective = await this.applyUsage(this.effective(snapshot, current));
+		const effective = this.effective(
+			snapshot,
+			await this.measured(snapshot, current),
+		);
 		// Broker budget-policy accounts need a durable shared ledger the hosted relay does not have.
 		if (ciBudgetPolicy(effective)) return undefined;
 		const identity = {
@@ -1334,24 +1348,26 @@ export class RelayCacheStore {
 				encodeRecord(
 					RelayCacheLeaseSchema,
 					create(RelayCacheLeaseSchema, {
-						leaseJson: encodeRecord(LeaseSchema, admitted),
+						leaseJson: encodeRecord(LeaseSchema, admitted.lease),
 						jobKey: key,
 						generation,
 					}),
 				),
-				relayLeaseTtl(admitted),
+				relayLeaseTtl(admitted.lease),
 			);
 			if (created)
 				this.remember({
 					version: created,
 					record: create(RelayCacheLeaseSchema, {
-						leaseJson: encodeRecord(LeaseSchema, admitted),
+						leaseJson: encodeRecord(LeaseSchema, admitted.lease),
 						jobKey: key,
 						generation,
 					}),
-					lease: clone(LeaseSchema, admitted),
+					lease: clone(LeaseSchema, admitted.lease),
 				});
-			const lease = created ? admitted : (await this.readLease(id))?.lease;
+			const lease = created
+				? admitted.lease
+				: (await this.readLease(id))?.lease;
 			if (!lease || !ACTIVE_STATES.has(lease.state)) {
 				// This generation's id is spent (its record outlived a lost job
 				// record): drop the hold just added and move the job past it.
@@ -1392,11 +1408,23 @@ export class RelayCacheStore {
 				);
 				return undefined;
 			}
-			if (created)
+			if (created) {
 				await this.emitLease(lease, "ci.LeaseReserved", at, undefined);
+				await this.announce(admitted);
+			}
 			return lease;
 		}
 		throw new Error("reserve: compare-and-set kept losing; retry later");
+	}
+
+	private async announce(reserved: ReservedLease): Promise<void> {
+		try {
+			await this.options.onLeaseReserved?.(reserved);
+		} catch {
+			this.options.onDiagnostic?.("hobo_ci_route_record_failed", {
+				mode: "lease",
+			});
+		}
 	}
 
 	/** Point the job record at the lease; `pendingJobs` prunes its pending key. */
@@ -1449,13 +1477,32 @@ export class RelayCacheStore {
 			queueDurationMs: number;
 			queueDeadlineAt: string;
 		},
-	): Promise<Lease | undefined> {
+	): Promise<ReservedLease | undefined> {
 		return this.retry("admission", async () => {
 			const { leases, own } = await this.routingView(snapshot, effective.id);
 			const existing = own.record.entries.find(
 				(entry) => entry.leaseId === input.id,
 			);
 			const others = leases.filter((lease) => lease.id !== input.id);
+			const suits = (offer: Offer) =>
+				input.requiresIsolation
+					? isIsolatedCiOffer(offer)
+					: offer.backend === "gh-actions";
+			const switchedOff = (offerId: string): CiOfferPassed | undefined => {
+				const offer = effective.offers.find(({ id }) => id === offerId);
+				if (!offer?.enabled) return undefined;
+				if (suits(offer))
+					return {
+						reason: "budget_limit",
+						detail: "the spend already held is not known yet",
+					};
+				return {
+					reason: "offer_unusable",
+					detail: input.requiresIsolation
+						? "it cannot isolate this job"
+						: "it has no workflow to run this job",
+				};
+			};
 			const selected = route(
 				{
 					...effective,
@@ -1464,9 +1511,7 @@ export class RelayCacheStore {
 						enabled:
 							offer.enabled &&
 							(own.record.holdsKnown || !isPricedOffer(offer)) &&
-							(input.requiresIsolation
-								? isIsolatedCiOffer(offer)
-								: offer.backend === "gh-actions"),
+							suits(offer),
 					})),
 				},
 				others,
@@ -1476,6 +1521,7 @@ export class RelayCacheStore {
 					phase: "admit",
 					attempt: job.runAttempt + input.generation,
 					queueDurationMs: input.queueDurationMs,
+					switchedOff,
 				},
 			);
 			if (!selected) return undefined;
@@ -1513,7 +1559,8 @@ export class RelayCacheStore {
 				runnerName: `hobo-${input.id}`,
 				createdAt: input.at,
 			});
-			if (existing) return lease;
+			const reserved = { lease, passedOver: selected.passedOver };
+			if (existing) return reserved;
 			const next = clone(RelayCacheInflightSchema, own.record);
 			next.entries.push(this.indexEntry(lease));
 			const written = await this.write(
@@ -1522,7 +1569,7 @@ export class RelayCacheStore {
 				encodeRecord(RelayCacheInflightSchema, next),
 				this.indexTtl(next),
 			);
-			return written ? lease : RETRY;
+			return written ? reserved : RETRY;
 		});
 	}
 
@@ -1648,7 +1695,10 @@ export class RelayCacheStore {
 			)
 		)
 			return false;
-		const effective = await this.applyUsage(this.effective(snapshot, account));
+		const effective = this.effective(
+			snapshot,
+			await this.measured(snapshot, account),
+		);
 		const identity = ciBudgetIdentity(effective, at);
 		if (
 			identity.budgetTenantId !== lease.budgetTenantId ||

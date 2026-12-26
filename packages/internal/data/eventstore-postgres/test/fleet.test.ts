@@ -146,6 +146,10 @@ describeLive("PostgreSQL EventStore on a fleet", () => {
 				expectedSeq: 0,
 				fenceToken: lease.fenceToken,
 			});
+			expect(await fleet.loadStreamHead(lease.key)).toMatchObject({
+				revision: 1,
+				ownerEpoch: lease.fenceToken,
+			});
 			await expect(
 				fleet.snapshot(lease.key, { live: true }, 1),
 			).rejects.toMatchObject({
@@ -201,6 +205,13 @@ describeLive("PostgreSQL EventStore on a fleet", () => {
 				{ ...OPTS, expectedSeq: 1 },
 			);
 			expect(store.writer()).toBe("b");
+			expect(await store.loadStreamHead("deploy:1")).toEqual({
+				streamId: "deploy:1",
+				revision: 2,
+				ownerEpoch: 0n,
+			});
+			expect(await store.loadStreamHead("deploy:none")).toBeUndefined();
+			expect(store).not.toHaveProperty("getStreamHead");
 			expect(second.firstPosition > first.lastPosition).toBe(true);
 			const history = await collect(store.read("deploy:1"));
 			expect(history.map((event) => event.type)).toEqual([

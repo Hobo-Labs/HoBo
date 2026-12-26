@@ -12,7 +12,7 @@ import {
 	VALID_PAYLOAD,
 } from "./fixtures/index.js";
 
-const CLOCK = () => Date.parse("2026-08-08T12:00:00.000Z");
+const CLOCK = () => Date.parse("2026-12-25T12:00:00.000Z");
 
 function clientWith(options: Parameters<typeof createStubTransport>[0]) {
 	const transport = createStubTransport(options);
@@ -240,7 +240,6 @@ describe("createUpstashClient.getMetrics", () => {
 
 		const metrics = await client.getMetrics(
 			`https://upstash.com/start-redis/metrics/${FAKE_DATABASE_ID}`,
-			FAKE_DATABASE_ID,
 		);
 
 		assert.equal(metrics.keys, 4);
@@ -255,7 +254,6 @@ describe("createUpstashClient.getMetrics", () => {
 		await assert.rejects(
 			client.getMetrics(
 				`https://upstash.com/start-redis/metrics/${FAKE_DATABASE_ID}`,
-				FAKE_DATABASE_ID,
 			),
 			(error: Error) =>
 				isProviderError(error) && error.code === "LEASE_EXPIRED",

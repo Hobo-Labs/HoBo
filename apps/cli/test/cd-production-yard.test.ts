@@ -1,4 +1,4 @@
-import { createSecretKey, randomBytes } from "node:crypto";
+import { createSecretKey } from "node:crypto";
 import {
 	mkdtemp,
 	readFile,
@@ -9,226 +9,44 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { create, toJsonString } from "@bufbuild/protobuf";
 import {
-	ArtifactKind,
-	ArtifactRefSchema,
-	BuildOrigin,
 	CD_DEFAULTS,
+	CD_STREAMS,
 	PromotionState,
-	ReleaseRecordSchema,
+	type SetId,
 	SetOrigin,
 } from "@hobo/cd-core";
-import { sha256Digest } from "@hobo/cd-core/artifacts";
-import {
-	parseRelease,
-	ReleaseBindingRecordSchema,
-	releaseId,
-} from "@hobo/cd-core/builds";
-import { projectReleaseUpgrade } from "@hobo/cd-core/compose";
-import {
-	fileIndexDigest,
-	normalizeApplicationRelease,
-} from "@hobo/cd-core/ingest";
-import { planIdentity } from "@hobo/cd-core/promotion";
-import {
-	createCdControlApi,
-	createReleaseActionHandler,
-	createReleaseActionService,
-	isReleaseTrail,
-	parseReleaseActionRequest,
-} from "@hobo/cd-core/service";
+import { normalizeApplicationRelease } from "@hobo/cd-core/ingest";
+import { createCdControlApi, isReleaseTrail } from "@hobo/cd-core/service";
 import { expect, it, onTestFinished, vi } from "vitest";
-import type { ManagedRelease } from "../src/_generated/cue/controller/types.js";
 import { readApplication } from "../src/cd-application.js";
 import { createCdDeliveryCommand } from "../src/cd-delivery-command.js";
 import { openProductionController } from "../src/cd-production-controller.js";
-import {
-	type ApplicationSources,
-	stageReleaseApplication,
-} from "../src/cd-release-sources.js";
-import { type CdRuntime, openCdRuntime } from "../src/cd-runtime.js";
-import { campIdOf } from "../src/cd-topology.js";
+import { openCdRuntime } from "../src/cd-runtime.js";
 import { readYardTrail } from "../src/cd-yard-trail.js";
 import { isJsonObject, isJsonString, parseJsonObject } from "../src/json.js";
 import { runInput } from "./support/cd-fakes.js";
 import { configuration } from "./support/cd-production-controller.js";
 
-import { activateYardGate } from "./support/cd-reviewed-gate.js";
-import { reviewedYardClient } from "./support/cd-reviewed-yard.js";
+import {
+	app,
+	hash,
+	key,
+	live,
+	retained,
+	retainedYard,
+	roles,
+	source,
+	station,
+	tenant,
+	yardOperator,
+} from "./support/cd-yard-fixture.js";
 
-const app = "shop";
-const tenant = "local";
-const station = "team";
-const source = campIdOf("north", "staging");
-const live = campIdOf("south", "production");
-const key = "web";
-const hash = (s: string) => sha256Digest(Buffer.from(s));
-function retained(version: string, fault?: "extra-file" | "wrong-version") {
-	const image = `registry.example.test/shop@${hash(version)}`;
-	const descriptor = {
-		schemaVersion: "hobo.application/v1",
-		bindle: app,
-		version: fault === "wrong-version" ? "3.1.1" : version,
-		kind: "static",
-		entry: "index.html",
-		files: ["index.html"],
-		platform: "portable",
-		arch: "universal",
-		dependsOn: ["api"],
-		services: [
-			{
-				name: "api",
-				directory: "api",
-				kind: "oci",
-				entry: "image.ref",
-				files: ["image.ref"],
-				platform: "linux",
-				arch: "x64",
-			},
-		],
-	};
-	const files = new Map([
-		["index.html", Buffer.from(`web ${version}`)],
-		["api/image.ref", Buffer.from(image)],
-		["hobo.application.json", Buffer.from(JSON.stringify(descriptor))],
-	]);
-	if (fault === "extra-file") files.set("unreviewed", Buffer.from("unclaimed"));
-	const content = fileIndexDigest(files);
-	const parsed = parseRelease(
-		JSON.stringify({
-			app,
-			v: 1,
-			version,
-			members: [
-				{
-					key,
-					os: "portable",
-					arch: "universal",
-					type: "static",
-					entry: "index.html",
-					content,
-				},
-			],
-		}),
-	);
-	if (!parsed.ok) throw new Error("Invalid release fixture");
-	const evidence = Buffer.from(`source evidence ${version}`);
-	return {
-		release: parsed.value,
-		id: releaseId(parsed.value),
-		files,
-		version,
-		content,
-		image,
-		evidence,
-		proof: sha256Digest(evidence),
-	};
+async function yardHome() {
+	const home = await mkdtemp(join(tmpdir(), "review-yard-"));
+	onTestFinished(() => rm(home, { recursive: true, force: true }));
+	return home;
 }
-const releases = [retained("1.0.0"), retained("2.0.0"), retained("3.0.0")];
-const origin = hash("local test repository");
-const sources: ApplicationSources = {
-	policy: {
-		version: hash("v1"),
-		required: "producer-verified",
-		repository: "https://github.com/acme/shop",
-		workflow: ".github/workflows/release.yml",
-		ref: "refs/tags/v1",
-		issuer: "https://token.actions.githubusercontent.com",
-		builderId: "runner",
-		signerIdentity: "release",
-		maxAgeMs: 300000,
-		clockSkewMs: 0,
-	},
-	authorize: async () => false,
-	allowsOrigin: () => false,
-	select: async () => undefined,
-	verifyReleaseSelection: async (input) =>
-		releases.some(
-			(v) =>
-				v.id === releaseId(input.release) &&
-				input.bindings[0]?.evidenceRefs[0] === v.proof,
-		),
-	retention: {
-		residency: "west",
-		async receipt(id, member) {
-			const v = releases.find((r) => r.id === id);
-			if (v && member === key)
-				return {
-					destination: "stage",
-					source: {
-						origin,
-						evidence: [v.proof],
-						artifact: create(ArtifactRefSchema, {
-							name: key,
-							kind: ArtifactKind.PACKAGE,
-							digest: v.content,
-						}),
-					},
-				};
-		},
-		async authorize(scope) {
-			const v = releases.find((r) => r.id === scope.releaseId);
-			if (v && scope.origin === origin)
-				return {
-					mode: "mirror",
-					origin,
-					digest: v.content,
-					signerEvidence: [v.proof],
-					copyAllowed: true,
-					residency: "west",
-					dependencies: [],
-				};
-		},
-	},
-};
-async function record({ cd, ctx }: CdRuntime, v: ReturnType<typeof retained>) {
-	const prepared = await normalizeApplicationRelease(
-		{
-			release: v.release,
-			memberKey: key,
-			payload: { kind: "directory", files: v.files },
-		},
-		{ tenant, artifacts: cd.artifacts },
-		ctx,
-	);
-	if (!prepared.ok) throw new Error(JSON.stringify(prepared.reasons));
-	await cd.artifacts.put(
-		v.evidence,
-		{ name: "evidence", kind: ArtifactKind.PACKAGE, mediaType: "text/plain" },
-		ctx,
-	);
-	const { manifest, buildId } = prepared.value;
-	const build = await cd.build.record(
-		{ manifest, origin: BuildOrigin.SOURCE_DISCOVERY },
-		ctx,
-	);
-	if (!build.ok) throw new Error(JSON.stringify(build.reasons));
-	const accepted = await cd.releases.record(
-		{
-			release: v.release,
-			bindings: [
-				create(ReleaseBindingRecordSchema, {
-					key,
-					buildId,
-					evidenceRefs: [v.proof],
-				}),
-			],
-			selection: { kind: "manifest", ref: origin },
-		},
-		ctx,
-	);
-	if (!accepted.ok) throw new Error(JSON.stringify(accepted.reasons));
-	return { ...v, buildId };
-}
-type Release = Awaited<ReturnType<typeof record>>;
-const roles = new Map([
-	["author", "proposal-agent"],
-	["approver", "approver"],
-	["executor", "executor"],
-	["responder", "incident-operator"],
-] as const);
 
 it("refuses retained archives with an incomplete service graph or a substituted application version", async () => {
 	const initial = await openCdRuntime({
@@ -253,74 +71,6 @@ it("refuses retained archives with an incomplete service graph or a substituted 
 		).rejects.toThrow("Retained Bindle");
 	}
 });
-async function retainedYard(now: () => number) {
-	const home = await mkdtemp(join(tmpdir(), "review-yard-"));
-	onTestFinished(() => rm(home, { recursive: true, force: true }));
-	const topologyPath = join(home, "release-yard.mjs");
-	const grantPath = join(home, "release-yard-grants.json");
-	const topology = await readFile(
-		new URL("./support/cd-production-yard.mjs", import.meta.url),
-		"utf8",
-	);
-	const owned = { mode: 0o600 };
-	await writeFile(topologyPath, topology, owned);
-	await symlink(
-		fileURLToPath(new URL("../node_modules", import.meta.url)),
-		join(home, "node_modules"),
-		"dir",
-	);
-	const options = {
-		home,
-		cwd: home,
-		env: { HOBO_STATION: station },
-		simulate: false,
-		now,
-		applicationSources: sources,
-	};
-	const initial = await openCdRuntime(options);
-	if (!initial.ok) throw new Error(JSON.stringify(initial.reasons));
-	const runtime = initial.value;
-	const recorded: Release[] = [];
-	for (const release of releases) recorded.push(await record(runtime, release));
-	const [one, two, three] = recorded;
-	if (!one || !two || !three) throw new Error("Missing releases");
-	const grants = JSON.stringify(
-		[
-			["north", "jade", source],
-			["south", "oak", live],
-		].map(([yard, provider, camp]) => ({
-			tenant,
-			camp,
-			bindle: app,
-			allowed: recorded.map((v) => v.buildId),
-			delivery: {
-				type: "yard",
-				yard,
-				junction: "shop-link",
-				station,
-				products: [
-					{ resource: "api", productId: `${provider}.container/v1` },
-					{ resource: "application", productId: `${provider}.web/v1` },
-				],
-			},
-		})),
-	);
-	await writeFile(grantPath, grants, owned);
-	return {
-		home,
-		topology,
-		topologyPath,
-		grants,
-		grantPath,
-		options,
-		runtime,
-		recorded,
-		one,
-		two,
-		three,
-	};
-}
-
 it("reviews, installs and restores retained Yard assignments without granting or dispatching", async () => {
 	const now = Date.UTC(2026, 10, 1);
 	vi.useFakeTimers({ toFake: ["Date"], now });
@@ -337,7 +87,7 @@ it("reviews, installs and restores retained Yard assignments without granting or
 		runtime,
 		one,
 		two,
-	} = await retainedYard(() => now);
+	} = await retainedYard(await yardHome(), () => now);
 	onTestFinished(() => runtime.close());
 	const {
 		tenant: _tenant,
@@ -505,7 +255,8 @@ it("reviews, installs and restores retained Yard assignments without granting or
 	expect((await controller())?.runtime.yardEnrollment).toBeUndefined();
 });
 it("ships a reviewed Bindle through mixed Yard products and recovers a verified historical Set", async () => {
-	let clock = Date.UTC(2026, 10, 1);
+	const time = { now: Date.UTC(2026, 10, 1) };
+	const fixture = await retainedYard(await yardHome(), () => time.now);
 	const {
 		home,
 		topology,
@@ -513,14 +264,13 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 		grants,
 		grantPath,
 		options,
-		runtime: initialRuntime,
-		recorded,
 		one,
 		two,
 		three,
-	} = await retainedYard(() => clock);
-	let runtime = initialRuntime;
-	onTestFinished(() => runtime.close());
+	} = fixture;
+	const operator = yardOperator(fixture, time);
+	const { prepare } = operator;
+	onTestFinished(() => operator.runtime.close());
 	const show = createCdDeliveryCommand({ hoboHome: home, env: options.env });
 	const args = ["camp", "show", source, one.id, key];
 	const inspected = await show.run(runInput(args, { format: "json" }));
@@ -557,7 +307,7 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	expect(JSON.stringify(inspected)).not.toMatch(
 		/credential|owner:\/\/|node_modules|release-yard/u,
 	);
-	expect(await runtime.cd.desired.current(source)).toBeUndefined();
+	expect(await operator.runtime.cd.desired.current(source)).toBeUndefined();
 	for (const flags of [{ yard: "untrusted.mjs" }, { simulate: true }])
 		expect(await show.run(runInput(args, flags))).toMatchObject({
 			ok: false,
@@ -574,306 +324,6 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	expect(rejected).toMatchObject({ ok: false, status: "refused" });
 	expect(JSON.stringify(rejected)).not.toContain("SENSITIVE");
 	await writeFile(grantPath, grants);
-	let current: ManagedRelease | undefined;
-	const credentials = {
-		async resolve(ref: string) {
-			if (ref === "owner://HOBO_CD_RELEASE_CONTROLLER")
-				return { token: JSON.stringify({ v: 1, tenant, active: current }) };
-			if (ref !== "owner://HOBO_CD_OPERATOR_HOST")
-				throw new Error("Unexpected credential");
-			return {
-				token: JSON.stringify({
-					v: 1,
-					tenant,
-					audience: "cd-operator",
-					origin: "https://acme.example",
-					grants: [...roles].map(([actor, role]) => ({
-						actor,
-						role,
-						sessionDigest: hash(actor),
-						apps: [app],
-						issuedAt: clock,
-						expiresAt: clock + 90000,
-					})),
-				}),
-			};
-		},
-	};
-	let generation = 0;
-	const versions = new Map<string, number>();
-	const admin = { kind: "user" as const, id: "admin" };
-	async function prepare(
-		release: Release,
-		campId: typeof source,
-		prior: string,
-		upstream?: string,
-		restoreSetId?: string,
-	) {
-		const active = configuration(release.id, release.proof, clock);
-		active.generation = generation++;
-		active.expiresAt = clock + 850000;
-		active.quote.expiresAt = active.expiresAt;
-		active.predecessorId = prior;
-		active.revision = release.version;
-		active.credentialRef = "owner://YARD_SITE";
-		active.target = {
-			app,
-			campId,
-			account: station,
-			project: "shop-link",
-			provider: "yard",
-			resourceId: campId === live ? "south" : "north",
-			environment: campId === live ? "production" : "candidate",
-		};
-		active.selectionJson = JSON.stringify({
-			kind: "static",
-			topologyDigest: hash(topology),
-			grantsDigest: hash(grants),
-			...(upstream && { source: { campId: source, setId: upstream } }),
-			restoreSetId,
-		});
-		current = active;
-		const controller = await openProductionController(
-			home,
-			tenant,
-			credentials,
-		);
-		if (!controller?.runtime.yardEnrollment)
-			throw new Error("No enrolled Yard");
-		await runtime.close();
-		const opened = await openCdRuntime({
-			...options,
-			...controller.runtime,
-			credentials,
-		});
-		if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
-		runtime = opened.value;
-		const { ctx, cd } = runtime;
-		const bound = controller.bind(runtime);
-		const cutover = controller.cutover;
-		if (!cutover) throw new Error("Missing gate");
-		const base = {
-			v: 1 as const,
-			app,
-			reason: "Reviewed Yard delivery",
-			subjectId: release.id,
-		};
-		const inspect = parseReleaseActionRequest({
-			...base,
-			verb: "propose",
-			idempotencyKey: "lookup",
-			expectedVersion: 0,
-			params: { targetId: hash("unselected") },
-		});
-		if (!inspect) throw new Error("Invalid proposal");
-		const subject = await bound.current(inspect, ctx);
-		if (!subject) throw new Error("Unreviewable Yard");
-		const { planDigest, targetId } = subject;
-		const service = createReleaseActionService({
-			...bound,
-			tenant,
-			journal: runtime.store,
-			async role(actor) {
-				return actor.id === "author"
-					? "proposal-agent"
-					: actor.id === "approver"
-						? "approver"
-						: actor.id === "responder"
-							? "incident-operator"
-							: "executor";
-			},
-			sources: {
-				async inspect() {
-					throw new Error("Unexpected source");
-				},
-			},
-			releases: {
-				async adopt() {
-					throw new Error("Unexpected adoption");
-				},
-			},
-		});
-		const act = (
-			verb: "approve" | "execute" | "recover",
-			actor: string,
-			id: string,
-		) =>
-			service.dispatch(
-				{
-					...base,
-					verb,
-					idempotencyKey: id + active.generation,
-					expectedVersion: verb === "approve" ? 1 : 2,
-					params: { planDigest },
-				},
-				{ ...ctx, principal: { kind: "user", id: actor } },
-			);
-		const origin = "https://acme.example";
-		const handler = createReleaseActionHandler(
-			service,
-			async (request) => {
-				const id = request.headers.authorization?.slice(7);
-				if (id) return { ...ctx, principal: { kind: "user", id } };
-			},
-			ctx.now,
-		);
-		const api = createCdControlApi({
-			cd,
-			tenant,
-			store: runtime.store,
-			now: ctx.now,
-			releaseReads: {
-				cursorKey: createSecretKey(randomBytes(32)),
-				async authenticate(req) {
-					const id = req.headers.authorization?.slice(7);
-					if (!id || ![...roles.keys()].some((actor) => actor === id)) return;
-					return {
-						apps: [app],
-						ctx: { ...ctx, principal: { kind: "user", id } },
-					};
-				},
-			},
-		});
-		const client = reviewedYardClient(app, (role) => ({
-			cwd: home,
-			env: {},
-			credentials: {
-				async resolve(ref, scope) {
-					if (
-						ref !== "owner://HOBO_CD_OPERATOR_SESSION" ||
-						scope !== "cd-operator"
-					)
-						throw new Error("Unscoped client");
-					return {
-						token: JSON.stringify({
-							origin,
-							token: role === "proposer" ? "author" : role,
-						}),
-					};
-				},
-			},
-			async fetch(input, init) {
-				const req = new Request(input, init);
-				const url = new URL(req.url);
-				if (url.origin !== origin) throw new Error("Wrong host");
-				const result = await (req.method === "GET" ? api.handle : handler)(
-					{
-						method: req.method,
-						path: url.pathname,
-						headers: Object.fromEntries(req.headers.entries()),
-						body: new Uint8Array(await req.arrayBuffer()),
-					},
-					req.signal,
-				);
-				if (!(result?.body instanceof Uint8Array))
-					throw new Error("Invalid response");
-				return new Response(new TextDecoder().decode(result.body), result);
-			},
-		}));
-		const preview = {
-			releaseId: release.id,
-			targetId,
-			planDigest,
-			recovery: !!restoreSetId,
-		};
-		if (generation === 1) {
-			await expect(client.review(preview, async () => false)).rejects.toThrow(
-				"trial refused",
-			);
-			expect(await cd.desired.current(campId)).toBeUndefined();
-		}
-		const reviewed = await client.review(preview, async () => true);
-		expect(reviewed.proposal).not.toBe(reviewed.approval);
-		const projection = await projectReleaseUpgrade({
-			tenant,
-			store: runtime.store,
-			async resolve(build) {
-				const v = recorded.find((r) => r.buildId === build.buildId);
-				if (v)
-					return {
-						release: toJsonString(ReleaseRecordSchema, v.release),
-						memberKey: key,
-						evidenceDigest: v.proof,
-					};
-			},
-			async verifyNormalized(r, k) {
-				return (await stageReleaseApplication(runtime, releaseId(r), k)).ok;
-			},
-		});
-		if (!projection.ok) throw new Error("Bad checkpoint");
-		const { camps, build, holds } = projection.value;
-		const capability = restoreSetId ? "restore" : "deploy";
-		const cohort = { tenant, app, targetId, capability };
-		const { expiresAt } = active;
-		active.gate = {
-			legacyDigest: planIdentity({ camps, build, holds }),
-			approvals: hash("approvals"),
-			retention: hash("retention"),
-			recovery: hash("recovery"),
-			observedRevision: prior,
-			expectedRevision: prior,
-			generation: 1,
-			version: 0,
-			approvedAt: clock,
-			expiresAt,
-			allowed: true,
-			credentialsReady: true,
-			writers: [{ version: 2, drained: false }],
-			administrator: admin.id,
-		};
-		const operator = { ...ctx, principal: admin };
-		const lane = targetId + capability;
-		const gate = active.gate;
-		const next = await activateYardGate(
-			cutover,
-			cohort,
-			versions.get(lane) ?? 0,
-			async () => operator,
-			async ({ action, version, comparison }) => {
-				gate.version = version;
-				if (action === "compare" || action === "worker") {
-					gate.approvedAt = ++clock;
-					return;
-				}
-				const mode =
-					action === "stop"
-						? "stopped"
-						: action === "shadow"
-							? "shadow"
-							: "enabled";
-				const approval = hash(mode + targetId + active.generation);
-				gate.change = {
-					mode,
-					approval,
-					...(comparison && { comparison }),
-					proposer: hash("a"),
-					approver: hash("b"),
-					approvedAt: clock,
-					expiresAt,
-				};
-				return approval;
-			},
-		);
-		versions.set(lane, next);
-		const loaded =
-			await controller.runtime.yardEnrollment.importModule(topologyPath);
-		if (
-			!Array.isArray(loaded.writes) ||
-			!isJsonObject(loaded.state) ||
-			!(loaded.fault instanceof Function)
-		)
-			throw new Error("Missing fixture");
-		const read = () => cd.desired.current(campId);
-		return {
-			act,
-			reviewed,
-			read,
-			writes: loaded.writes,
-			state: loaded.state,
-			fault: loaded.fault,
-			subject: () => bound.current(inspect, ctx),
-		};
-	}
 	const first = await prepare(one, source, "none");
 	const submit = await first.reviewed.advance();
 	expect(submit.reason).toBe("ACCEPTED");
@@ -885,11 +335,11 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 		{ physicalId: "north-api", files: ["image.ref"], image: one.image },
 		{ physicalId: "north-web", files: ["index.html"] },
 	]);
-	clock += CD_DEFAULTS.verificationWindowMs;
+	time.now += CD_DEFAULTS.verificationWindowMs;
 	expect((await first.reviewed.advance()).reason).toBe("ACCEPTED");
-	expect((await runtime.cd.promotions.list({ campId: source }))[0]?.state).toBe(
-		PromotionState.PROMOTED,
-	);
+	expect(
+		(await operator.runtime.cd.promotions.list({ campId: source }))[0]?.state,
+	).toBe(PromotionState.PROMOTED);
 	expect(await first.reviewed.ready(source, key, one.buildId)).toBe(true);
 	const second = await prepare(one, live, "none", staged.setId);
 	await writeFile(grantPath, grants.replace("shop-link", "wrong"));
@@ -926,7 +376,8 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 		{ physicalId: "south-api", image: one.image, build: one.buildId },
 		{ physicalId: "south-web", build: one.buildId },
 	]);
-	const { resources } = (await runtime.cd.desired.resolved(target)).plan;
+	const { resources } = (await operator.runtime.cd.desired.resolved(target))
+		.plan;
 	expect(resources).toMatchObject([
 		{
 			name: "api",
@@ -944,13 +395,17 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 		},
 	]);
 	for (const row of resources) {
-		const trail = await readYardTrail(runtime.cd.scope.base, target, row.name);
+		const trail = await readYardTrail(
+			operator.runtime.cd.scope.base,
+			target,
+			row.name,
+		);
 		expect(trail).toMatchObject([
 			{ type: "trail.Planned" },
 			{ type: "trail.Validated" },
 		]);
 	}
-	clock += CD_DEFAULTS.verificationWindowMs;
+	time.now += CD_DEFAULTS.verificationWindowMs;
 	expect((await second.act("execute", "executor", "verify")).reason).toBe(
 		"ACCEPTED",
 	);
@@ -974,7 +429,7 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	if (!middle) throw new Error("Missing successor");
 	expect(middle.predecessorSetId).toBe(target.setId);
 	expect(newer.writes).toHaveLength(6);
-	clock += CD_DEFAULTS.verificationWindowMs;
+	time.now += CD_DEFAULTS.verificationWindowMs;
 	expect((await newer.act("execute", "executor", "verify")).reason).toBe(
 		"ACCEPTED",
 	);
@@ -991,12 +446,14 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 		[one, middle.setId],
 		[three, latest.setId],
 	] as const) {
-		const before = generation;
+		const before = operator.generation;
 		await expect(
 			prepare(release, live, latest.setId, undefined, setId),
 		).rejects.toThrow("Unreviewable Yard");
-		generation = before;
-		expect((await runtime.cd.desired.current(live))?.setId).toBe(latest.setId);
+		operator.generation = before;
+		expect((await operator.runtime.cd.desired.current(live))?.setId).toBe(
+			latest.setId,
+		);
 		expect(upgrade.writes).toHaveLength(8);
 	}
 	const recovery = await prepare(
@@ -1019,6 +476,33 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	).not.toBe("ACCEPTED");
 	recovery.fault("substitute", false);
 	expect(recovery.writes).toHaveLength(8);
+	const hold = async () => {
+		const claims = CD_STREAMS.campExecution(live);
+		let expectedSeq = 0;
+		for await (const event of operator.runtime.store.read(claims))
+			expectedSeq = event.seq;
+		await operator.runtime.store.append(
+			claims,
+			[
+				{
+					type: "saga.Started",
+					data: { sagaId: "other" },
+					meta: {
+						campExecutionOperation: "promotion:other",
+						campExecutionExpiresAtMs: time.now + CD_DEFAULTS.leaseTtlMs,
+					},
+				},
+			],
+			{ expectedSeq, actor: operator.runtime.ctx.principal, tenant },
+		);
+	};
+	await hold();
+	expect((await recovery.act("recover", "responder", "held")).reason).toBe(
+		"ACCEPTED",
+	);
+	expect((await recovery.read())?.setId).toBe(latest.setId);
+	expect(recovery.writes).toHaveLength(8);
+	time.now += CD_DEFAULTS.leaseTtlMs;
 	expect((await recovery.reviewed.advance()).reason).toBe("ACCEPTED");
 	await recovery.reviewed.replay();
 	const restored = await recovery.read();
@@ -1034,14 +518,14 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	]);
 
 	const projection = createCdControlApi({
-		cd: runtime.cd,
-		store: runtime.store,
+		cd: operator.runtime.cd,
+		store: operator.runtime.store,
 		tenant,
-		now: runtime.ctx.now,
+		now: operator.runtime.ctx.now,
 		releaseReads: {
 			cursorKey: createSecretKey(Buffer.alloc(32)),
 			async authenticate() {
-				return { apps: [app], ctx: runtime.ctx };
+				return { apps: [app], ctx: operator.runtime.ctx };
 			},
 		},
 	});
@@ -1106,15 +590,12 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	recovery.fault("mismatch", false);
 	if (!restored) throw new Error("No restored Set");
 	expect(restored.setId).not.toBe(target.setId);
-	expect((await runtime.cd.desired.history(live)).map((s) => s.setId)).toEqual([
-		restored.setId,
-		latest.setId,
-		middle.setId,
-		target.setId,
-	]);
+	expect(
+		(await operator.runtime.cd.desired.history(live)).map((s) => s.setId),
+	).toEqual([restored.setId, latest.setId, middle.setId, target.setId]);
 	for (const row of resources) {
 		expect(
-			await readYardTrail(runtime.cd.scope.base, restored, row.name),
+			await readYardTrail(operator.runtime.cd.scope.base, restored, row.name),
 		).toMatchObject([
 			{
 				type: "trail.Planned",
@@ -1125,15 +606,19 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	}
 	const stale = await prepare(one, live, restored.setId, staged.setId);
 	expect(await stale.subject()).toBeDefined();
-	const another = await openCdRuntime({
-		...options,
-		env: { ...options.env, HOBO_CD_APPLICATION_TARGETS: grantPath },
-		topologyFiles: [topologyPath],
-		store: runtime.store,
-	});
-	if (!another.ok) throw new Error(JSON.stringify(another.reasons));
+	const openAnother = async () => {
+		const another = await openCdRuntime({
+			...options,
+			env: { ...options.env, HOBO_CD_APPLICATION_TARGETS: grantPath },
+			topologyFiles: [topologyPath],
+			store: operator.runtime.store,
+		});
+		if (!another.ok) throw new Error(JSON.stringify(another.reasons));
+		return another.value;
+	};
+	const another = await openAnother();
 	try {
-		const { cd, ctx } = another.value;
+		const { cd, ctx } = another;
 		const changed = await cd.promotions.promote(
 			{
 				buildId: two.buildId,
@@ -1148,7 +633,7 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 			buildId: two.buildId,
 		});
 	} finally {
-		await another.value.close();
+		await another.close();
 	}
 	expect(await stale.subject()).toBeUndefined();
 	expect((await stale.act("execute", "executor", "stale")).reason).not.toBe(
@@ -1156,4 +641,47 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	);
 	expect(stale.writes).toHaveLength(10);
 	expect((await stale.read())?.setId).toBe(restored.setId);
+
+	operator.generation -= 1;
+	const overtaken = await prepare(
+		one,
+		live,
+		restored.setId,
+		undefined,
+		target.setId,
+	);
+	await hold();
+	expect((await overtaken.act("recover", "responder", "wait")).reason).toBe(
+		"ACCEPTED",
+	);
+	time.now += CD_DEFAULTS.leaseTtlMs;
+	const holder = await openAnother();
+	const other = await holder.cd.promotions.rollback(
+		{
+			campId: live,
+			toSetId: middle.setId as SetId,
+			expectedCurrentSetId: restored.setId as SetId,
+			reason: "another owner",
+			idempotencyKey: "another-owner-rollback",
+		},
+		holder.ctx,
+	);
+	await holder.close();
+	expect(other).toMatchObject({ ok: true });
+	const ended = await overtaken.act("recover", "responder", "ended");
+	expect(ended.reason).toBe("STALE_PLAN");
+	const moved = await overtaken.read();
+	if (!moved) throw new Error("Missing Set of another owner");
+	expect(moved.buildId).toBe(middle.buildId);
+	const renewed = await prepare(
+		one,
+		live,
+		moved.setId,
+		undefined,
+		target.setId,
+	);
+	expect((await renewed.act("recover", "responder", "renewed")).reason).toBe(
+		"ACCEPTED",
+	);
+	expect((await renewed.read())?.buildId).toBe(one.buildId);
 }, 180_000);

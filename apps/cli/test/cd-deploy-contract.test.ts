@@ -359,6 +359,151 @@ describe("release operator commands", () => {
 			expect(bad.stdout + bad.stderr).not.toMatch(/READY|private-code/);
 		}
 	});
+	it("prints the stable revision, each hold reason and the previous healthy release of a failed step", async () => {
+		const op = operatorFixture();
+		const promoted = {
+			targetId: target,
+			stepId: "publish",
+			memberKey: "web",
+			revision: candidate,
+			evidenceRefs: [],
+			dependencyIds: [],
+			rolloutStatus: "READY",
+			operationId: candidate,
+			stable: {
+				releaseId: release,
+				planId: plan,
+				version: "2.0.0",
+				revision: candidate,
+			},
+		};
+		const healthy = {
+			releaseId: target,
+			planId: target,
+			version: "1.0.0",
+			revision: target,
+		};
+		const read = <T>(step: T, reasons: string[] = [], others: T[] = []) =>
+			runCdReleaseCommand(["plans", "show", plan], {
+				...op.client,
+				env: {},
+				cwd: process.cwd(),
+				fetch: async () =>
+					Response.json({
+						ok: true,
+						value: {
+							v: 1,
+							app: "checkout",
+							version: "2.0.0",
+							releaseId: release,
+							planId: plan,
+							generation: 1,
+							desired: [step, ...others],
+							reasons,
+						},
+					}),
+			});
+		expect(await read(promoted)).toMatchObject({
+			exitCode: 0,
+			stdout: expect.stringContaining(
+				`Stable 2.0.0 ${candidate} release ${release}`,
+			),
+		});
+		for (const reason of ["OUTSIDE_WINDOW", "DENIED", "HEALTH_UNKNOWN"]) {
+			const held = await read(
+				{ ...promoted, stable: undefined, rolloutStatus: undefined },
+				[reason],
+			);
+			expect(held.exitCode).toBe(1);
+			expect(held.stderr).toContain(`Stable none verified\n${reason}`);
+			expect(held.stderr.includes("See Release health in CD.md.")).toBe(
+				reason === "HEALTH_UNKNOWN",
+			);
+		}
+		const unknown = {
+			...promoted,
+			stable: undefined,
+			rolloutStatus: "UNKNOWN_OUTCOME",
+			campId: "south/production",
+			operationId: plan,
+		};
+		const keep = `On the CD host: hobo cd rollback --camp south/production --to set_0123456789abcdef --reason unknown-outcome --idempotency-key keep-${plan}\nThen propose a new plan.`;
+		const stopped = await read(
+			{ ...unknown, currentSetId: "set_0123456789abcdef" },
+			["UNKNOWN_OUTCOME"],
+		);
+		expect(stopped.exitCode).toBe(3);
+		expect(stopped.stderr).toContain(keep);
+		for (const target of [
+			unknown,
+			{
+				...unknown,
+				currentSetId: "set_0123456789abcdef",
+				operationId: undefined,
+			},
+			{ ...unknown, currentSetId: "set_1; reboot" },
+			{ ...unknown, currentSetId: "--help" },
+		])
+			expect((await read(target, ["UNKNOWN_OUTCOME"])).stderr).not.toContain(
+				"hobo cd rollback",
+			);
+		const waiting = {
+			...promoted,
+			targetId: release,
+			stable: undefined,
+			rolloutStatus: "POLICY",
+		};
+		const mixed = await read(
+			waiting,
+			["OUTSIDE_WINDOW"],
+			[{ ...waiting, targetId: target, hold: "OUTSIDE_WINDOW" }],
+		);
+		expect(mixed.stderr.match(/^(?:Target \S+|Held \S+)/gmu)).toEqual([
+			`Target ${release}`,
+			`Target ${target}`,
+			"Held OUTSIDE_WINDOW",
+		]);
+		const credential = `ghp_${"a".repeat(36)}`;
+		const leaked = { ...healthy, revision: credential };
+		for (const step of [
+			{ ...promoted, stable: leaked },
+			{
+				...promoted,
+				rolloutStatus: "HEALTH_BREACH",
+				breach: { reason: "HEALTH_BREACH", previous: leaked },
+			},
+		]) {
+			const refused = await read(step);
+			expect(refused.exitCode).toBe(1);
+			expect(refused.stdout + refused.stderr).not.toContain(credential);
+		}
+		const settled = await read({ ...promoted, hold: "OUTSIDE_WINDOW" });
+		expect(settled.stdout + settled.stderr).not.toContain("Held");
+		const failed = {
+			...promoted,
+			rolloutStatus: "HEALTH_BREACH",
+			stable: healthy,
+			breach: {
+				reason: "HEALTH_BREACH",
+				previous: { ...healthy, restoredBy: plan },
+			},
+		};
+		const reverted = await read(failed, ["HEALTH_BREACH"]);
+		expect(reverted.exitCode).toBe(1);
+		expect(reverted.stderr).toContain(
+			[
+				`HEALTH_BREACH previous healthy 1.0.0 ${target}`,
+				`hobo cd releases show ${target}`,
+				`Restored by plan ${plan}`,
+			].join("\n"),
+		);
+		expect(
+			(await read({ ...failed, breach: { reason: "HEALTH_BREACH" } })).stderr,
+		).toContain("HEALTH_BREACH no previous healthy revision");
+		const contradictory = await read({ ...failed, rolloutStatus: "READY" });
+		expect(contradictory.exitCode).toBe(1);
+		expect(contradictory.stderr).not.toContain("previous healthy");
+	});
 	it("only polls pending reads and rejects stale or unrelated observations", async () => {
 		const op = operatorFixture();
 		const pending = {

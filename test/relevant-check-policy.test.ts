@@ -1,4 +1,6 @@
+import "./setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { afterAll, beforeAll, test, vi } from "vitest";
 
 beforeAll(() => {
@@ -10,11 +12,23 @@ afterAll(() => {
 });
 
 import { findCaseCollisions } from "../scripts/checks/case-collisions.js";
+import { readWorkspace, selectBuild } from "../scripts/dev/build-workspace.mts";
 import {
 	type Check,
 	namesTsAutocode,
 	selectRelevantChecks,
 } from "../scripts/dev/relevant-check-policy.js";
+import {
+	integrationChecks,
+	rootScripts,
+	selectWholeRepoChecks,
+	WHOLE_REPO_CHECKS,
+	wholeRepoCheckFindings,
+} from "../scripts/dev/whole-repo-checks.mts";
+import {
+	CODEGEN_SHARED_PATHS,
+	CODEGEN_VERSION_FILES,
+} from "../scripts/lib/codegen-inputs.mts";
 
 function plan(files: string[], overrides = {}) {
 	return selectRelevantChecks({
@@ -130,7 +144,7 @@ test("the scripts lane is not selected for other paths, a staged commit, or CI",
 	);
 });
 
-test("promotion treats manual CI fixture edits as typechecked harness changes", () => {
+test("promotion runs the root tests and typecheck for harness edits", () => {
 	const files = [
 		"scripts/test/ci-lanes.test.ts",
 		"scripts/test/draft-pull-request-workflows.test.ts",
@@ -140,37 +154,42 @@ test("promotion treats manual CI fixture edits as typechecked harness changes", 
 	const fullRoot = (check: Check) => check.args.join(" ") === "run test:root";
 	const typecheck = (check: Check) => check.args.includes("typecheck:root");
 	const promotion = { promotion: true, workspaceTestsCoveredExternally: true };
-	for (const harness of [
+	assert.ok(plan(files, promotion).checks.some(standardsCheck));
+	for (const input of [
 		"test/actions-policy.test.ts",
 		"scripts/ci/workflow.mts",
 		"scripts/ci/ci-lanes.mts",
 		"scripts/ci/lane-checkpoints.mts",
 		"scripts/ci/validation-pool.mts",
-	]) {
-		const checked = plan([...files, harness], promotion).checks;
-		assert.ok(!checked.some(fullRoot), harness);
-		assert.ok(checked.some(typecheck), harness);
-		assert.ok(plan([harness]).checks.some(fullRoot), harness);
-		assert.ok(
-			plan(
-				[harness, "test/iac-alchemy-integration.test.ts"],
-				promotion,
-			).checks.some(fullRoot),
-		);
-	}
-	const candidate = plan(files, promotion).checks;
-	assert.equal(candidate.some(fullRoot), false);
-	assert.equal(candidate.some(typecheck), true);
-	assert.ok(candidate.some(standardsCheck));
-	assert.ok(plan(files).checks.some(fullRoot));
-	for (const input of [
 		"scripts/dev/run-tests.ts",
 		"scripts/test/product-boundary.test.ts",
 		"test/iac-alchemy-integration.test.ts",
 		"turbo.json",
 	]) {
-		assert.ok(plan([...files, input], promotion).checks.some(fullRoot), input);
+		const { checks } = plan([...files, input], promotion);
+		assert.equal(checks.filter(fullRoot).length, 1, input);
+		assert.equal(checks.filter(typecheck).length, 1, input);
 	}
+});
+
+test("lint rules and CUE tools are type-checked without the root tests", () => {
+	const named = (name: string) => (check: Check) => check.args.includes(name);
+	for (const input of [
+		"tools/oxlint/anti-slop-hobo/rules/require-loopback-guard.ts",
+		"tools/cue-ts/verdicts.mts",
+		"oxlint.config.ts",
+	]) {
+		const staged = plan([input], { staged: true }).checks;
+		assert.equal(staged.filter(named("typecheck:root")).length, 1, input);
+		assert.equal(staged.filter(named("test:root")).length, 0, input);
+		const promoted = plan([input], { promotion: true }).checks;
+		assert.equal(promoted.filter(named("typecheck:root")).length, 1, input);
+	}
+	assert.equal(
+		plan(["tools/fuzz/src/index.ts"]).checks.filter(named("typecheck:root"))
+			.length,
+		0,
+	);
 });
 
 function standardsCheck(check: Check) {
@@ -351,19 +370,23 @@ test("docs-only changes select the technical standards check", () => {
 });
 
 test("source changes select the konsistent structural lane", () => {
-	const { checks } = plan(["packages/internal/core/kernel/src/index.ts"]);
+	const { checks } = plan(["packages/internal/core/kernel/src/index.ts"], {
+		staged: true,
+	});
 
 	assert.equal(checks.some(konsistentCheck), true);
 });
 
 test("konsistent.json changes select the konsistent structural lane", () => {
-	const { checks } = plan(["konsistent.json"]);
+	const { checks } = plan(["konsistent.json"], { staged: true });
 
 	assert.equal(checks.some(konsistentCheck), true);
 });
 
-test("docs-only changes do not select the konsistent structural lane", () => {
-	const { checks } = plan(["docs/development/agent-tooling.md"]);
+test("a docs-only commit does not select the konsistent structural lane", () => {
+	const { checks } = plan(["docs/development/agent-tooling.md"], {
+		staged: true,
+	});
 
 	assert.equal(checks.some(konsistentCheck), false);
 });
@@ -550,7 +573,7 @@ test("fuzz package changes rely on workspace tests instead of a second property 
 
 test("public entry points select their owning workspace at every depth", () => {
 	const { workspaces } = plan([
-		"packages/sdk/adapters/hono/index.ts",
+		"packages/internal/providers/bindles/hono/src/index.ts",
 		"packages/core/index.ts",
 		"packages/engine/policy/cedar/index.ts",
 		"packages/platform-sdk/providers/aws/index.ts",
@@ -558,8 +581,8 @@ test("public entry points select their owning workspace at every depth", () => {
 	assert.deepEqual([...workspaces].sort(), [
 		"packages/core",
 		"packages/engine",
+		"packages/internal/providers/bindles/hono",
 		"packages/platform-sdk",
-		"packages/sdk",
 	]);
 });
 
@@ -1527,7 +1550,7 @@ test("workspace imports, manifests and the boundary checker select lint:boundari
 		"scripts/lib/package-boundaries-scan.mts",
 	]) {
 		assert.ok(
-			plan([file]).checks.some(isPackageBoundaries),
+			plan([file], { staged: true }).checks.some(isPackageBoundaries),
 			`lint:boundaries for ${file}`,
 		);
 	}
@@ -1536,7 +1559,7 @@ test("workspace imports, manifests and the boundary checker select lint:boundari
 		"packages/internal/core/kernel/README.md",
 	]) {
 		assert.ok(
-			!plan([file]).checks.some(isPackageBoundaries),
+			!plan([file], { staged: true }).checks.some(isPackageBoundaries),
 			`no lint:boundaries for ${file}`,
 		);
 	}
@@ -1590,7 +1613,7 @@ test("test sources, manifests, the reach registry and the checker select lint:te
 		"scripts/lib/test-import-specifiers.mts",
 	]) {
 		assert.ok(
-			plan([file]).checks.some(isTestWorkspaceDeps),
+			plan([file], { staged: true }).checks.some(isTestWorkspaceDeps),
 			`lint:test-deps for ${file}`,
 		);
 	}
@@ -1600,7 +1623,7 @@ test("test sources, manifests, the reach registry and the checker select lint:te
 		"test/cli-docs.test.ts",
 	]) {
 		assert.ok(
-			!plan([file]).checks.some(isTestWorkspaceDeps),
+			!plan([file], { staged: true }).checks.some(isTestWorkspaceDeps),
 			`no lint:test-deps for ${file}`,
 		);
 	}
@@ -1614,7 +1637,7 @@ test("UI discovery manifest changes select the visual-token gate", () => {
 		"examples/custom-ui/package.json",
 		"apps/web/package.json",
 	]) {
-		const { checks } = plan([file]);
+		const { checks } = plan([file], { staged: true });
 		assert.ok(
 			checks.some((check) => check.args.join(" ") === "run design:lint"),
 			file,
@@ -1654,10 +1677,16 @@ test("runs the repository-wide guard tests for #6264's package-only diff, which 
 			promotion,
 			workspacePackageExists: () => true,
 		}).checks.map((check) => check.args.join(" "));
-		assert.ok(commands.includes(scanVitest), `promotion=${promotion}`);
+		assert.ok(commands.includes("run test:root"), `promotion=${promotion}`);
 		assert.ok(commands.includes(scanNode), `promotion=${promotion}`);
-		assert.ok(!commands.includes("run test:root"), `promotion=${promotion}`);
+		assert.ok(!commands.includes(scanVitest), `promotion=${promotion}`);
 	}
+	const staged = plan(PR_6264_FILES, { staged: true }).checks.map((check) =>
+		check.args.join(" "),
+	);
+	assert.ok(staged.includes(scanVitest));
+	assert.ok(staged.includes(scanNode));
+	assert.ok(!staged.includes("run test:root"));
 });
 
 test("leaves the vitest guard to test:root when root tests already run", () => {
@@ -1679,4 +1708,112 @@ test("Git-quoted staged Pact additions keep their workspace tests and guard", ()
 	);
 	assert.deepEqual(workspaces, ["packages/internal/economics/broker"]);
 	assert.ok(checks.some(isSelectedTests));
+});
+
+const wholeRepoPlan = (files: string[], overrides = {}) =>
+	plan(files, {
+		promotion: true,
+		workspaceTestsCoveredExternally: true,
+		formatCoveredExternally: true,
+		pluginCheckCoveredExternally: true,
+		...overrides,
+	}).checks.map(({ command, args }) => [command, ...args].join(" "));
+
+const packageDirs = (...names: string[]) =>
+	selectBuild(readWorkspace(process.cwd()), names, true).map(({ dir }) => dir);
+
+const integration = integrationChecks(rootScripts(process.cwd()));
+
+test("every check of the repo-wide gate runs for a change anywhere in the tree it reads", () => {
+	assert.ok(integration.length > 0);
+	const oneFilePerTopLevelEntry = new Map(
+		execFileSync("git", ["ls-files"], {
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024,
+		})
+			.split("\n")
+			.filter(Boolean)
+			.map((file) => [file.split("/")[0], file]),
+	);
+	for (const file of oneFilePerTopLevelEntry.values()) {
+		const commands = wholeRepoPlan([file]);
+		for (const name of integration)
+			for (const { reads, command, args } of WHOLE_REPO_CHECKS.get(name) ?? [])
+				if (reads === "every file")
+					assert.equal(
+						commands.filter(
+							(entry) =>
+								entry === [command ?? "pnpm", ...args("origin/main")].join(" "),
+						).length,
+						1,
+						`${name} for ${file}`,
+					);
+	}
+});
+
+test("checks that declare narrower inputs run for each of them and for nothing else", () => {
+	const drift = "pnpm run codegen:check:affected";
+	const features = "pnpm run test:behavior";
+	const suites =
+		"pnpm --filter=@hobo/bindles --filter=@hobo/stage-gate run test:schema";
+	for (const file of [
+		"packages/internal/identity/core/data-models/session_authorization.proto",
+		"packages/internal/core/kernel/src/_generated/new_pb.ts",
+		"packages/internal/core/kernel/package.json",
+		...CODEGEN_SHARED_PATHS,
+		...CODEGEN_VERSION_FILES,
+	])
+		assert.ok(wholeRepoPlan([file]).includes(drift), file);
+	for (const dir of packageDirs("@hobo/example-cd-conformance-kit"))
+		assert.ok(wholeRepoPlan([`${dir}/src/index.ts`]).includes(features), dir);
+	for (const dir of packageDirs("@hobo/bindles", "@hobo/stage-gate"))
+		assert.ok(wholeRepoPlan([`${dir}/src/index.ts`]).includes(suites), dir);
+	const unrelated = wholeRepoPlan(["docs/index.md"]);
+	assert.ok(!unrelated.includes(suites));
+	assert.ok(!unrelated.includes(drift));
+	assert.ok(!unrelated.includes(features));
+});
+
+test("the file that broke fleet:vocabulary on main selects it, which the staged selection alone does not", () => {
+	const files = [
+		"packages/internal/identity/core/data-models/session_authorization.proto",
+	];
+	const vocabulary = "pnpm run fleet:vocabulary";
+	assert.ok(wholeRepoPlan(files).includes(vocabulary));
+	assert.ok(!wholeRepoPlan(files, { staged: true }).includes(vocabulary));
+});
+
+test("a check without declared inputs, or missing from the CI repo-wide task, is refused", () => {
+	const scripts = {
+		"check:integration": "pnpm run konsistent && pnpm run check:planted",
+	};
+	assert.throws(
+		() =>
+			selectWholeRepoChecks({ files: ["README.md"], base: "main", scripts }),
+		/check:planted: declare the files it reads/u,
+	);
+	assert.deepEqual(
+		wholeRepoCheckFindings(scripts, "pnpm run check:planted").map(
+			(finding) => finding.split(":")[0],
+		),
+		["check", "konsistent"],
+	);
+	assert.deepEqual(
+		wholeRepoCheckFindings(
+			{ "check:integration": "pnpm run konsistent" },
+			'"pnpm run konsistent",',
+		),
+		[],
+	);
+});
+
+test("whole-tree checks need no workspace beyond the plugin build's install", () => {
+	for (const [name, parts] of WHOLE_REPO_CHECKS)
+		for (const { reads, installWorkspaces, builds } of parts)
+			if (reads === "every file")
+				assert.deepEqual(
+					[installWorkspaces, builds],
+					[undefined, undefined],
+					name,
+				);
 });

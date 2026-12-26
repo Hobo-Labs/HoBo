@@ -12,10 +12,11 @@ import {
 	TrustRecordSchema,
 } from "@hobo/fleet-core";
 import { connectAuthorityBus, createJournalEventStore } from "@hobo/fleet-nats";
+import { defaultDbPath } from "@hobo/runtime-local";
 import {
-	createRuntimeLocalEventStore,
-	defaultDbPath,
-} from "@hobo/runtime-local";
+	createSqliteFleetStore,
+	type SqliteFleetStore,
+} from "../compose/sqlite-store.js";
 import type { JournalArchiver } from "./archive.js";
 import type { OpsConfig } from "./config.js";
 import type { OpsContext } from "./index.js";
@@ -143,16 +144,12 @@ export async function compose(
 
 	if (config.profile === "standalone") {
 		const dbPath = defaultDbPath(config.dataDir);
-		let opened: ReturnType<typeof createRuntimeLocalEventStore> | undefined;
+		let opened: SqliteFleetStore | undefined;
 		return {
 			ok: true,
 			value: {
 				async store() {
-					opened ??= createRuntimeLocalEventStore({
-						dataDir: config.dataDir,
-						dbPath,
-						clock: { now: () => new Date(context.now()).toISOString() },
-					});
+					opened ??= createSqliteFleetStore(config.dataDir, context.now);
 					return opened;
 				},
 				bus: connected,

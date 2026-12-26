@@ -417,13 +417,36 @@ deletes its `gh-readonly-queue/...` branch but leaves that entry's
 `merge_group` runs queued. Their jobs keep their place in the fleet's queue,
 take each `hobo-trunk` runner that frees up oldest first, and the live
 entries' route jobs time out behind them. `merge-queue-reaper.mts`, from
-`.github/workflows/merge-queue-reaper.yml` every five minutes and after
-each merge-group `HoBo CI Fabric` run completes (GitHub starts scheduled
-runs late or skips them under load; a pull request run's completion skips
-the job without taking a runner), on a GitHub-hosted runner with `actions: write`, force-cancels every pending
-`merge_group` run at least two minutes old whose entry has left the queue. A plain cancel is accepted but leaves a run whose jobs wait for a
+`.github/workflows/merge-queue-reaper.yml` every five minutes, when a
+merge-group `HoBo CI Fabric` run is requested and after any Fabric run
+completes (GitHub starts scheduled runs late or skips them under load), on a
+GitHub-hosted runner with `actions: write`, force-cancels every pending
+`merge_group` run at least two minutes old whose entry has left the queue or been replaced. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
 run unless `dry-run` is false.
+
+Every recovery pass cancels orphans, and all Fabric wakeups share one chain:
+one pass runs or waits for a runner, and only the newest wakeup waits behind
+it. Until HOBO-1261 a second chain skipped the orphan step but held the same
+lock while it waited for a runner, so on 2026-12-23 an orphan pass that was
+ready at 06:08:20Z started at 06:23:36Z. When a pass finds an orphan younger
+than two minutes it cancels the older ones, waits for that one to reach two
+minutes and then cancels it, because no later wakeup is certain. The pass
+still needs a hosted runner. A replaced run costs no lookup of its own, and
+one page of open pull requests stands in for a read of each, which keeps the
+extra passes inside [the REST budget](../../docs/ci/performance.md).
+The [queue recovery model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.md)
+states what is proven and assumed, and `scripts/test/merge-queue-reaper.test.ts`
+fails when the workflow no longer matches it.
+
+When GitHub rate limits a read, the reaper waits and reads again. It waits as
+long as `Retry-After` or the rate-limit reset asks, or one minute when GitHub
+names neither, and never less than 15 seconds. It gives up when the next read
+would fall more than two minutes after it started, reads included, and the
+next wakeup takes over. The step has six minutes, so this wait and the wait
+for a young orphan both fit. The log names GitHub's message and the requests left. On
+2026-12-24 GitHub answered 403 to Actions listings for six minutes, and 15
+passes in a row failed on their first refused read.
 
 The reaper does not read the `gh-readonly-queue` ref listing, which is wrong
 in both directions. At 04:32Z on 2026-12-20 it returned 11 branches while 12
@@ -461,6 +484,19 @@ it only reports. A run it holds back stays in scope for later sweeps for up to 2
 hours. A manually dispatched sweep looks back the full 24 hours, so it
 also finds captured runs that automatic sweeps have already passed.
 
+### When GitHub throttles recovery
+
+Every workflow draws on one hourly `GITHUB_TOKEN` allowance. When GitHub refuses
+the reaper or the sweep because that allowance is spent, or for a secondary limit,
+the step fails with a `hobo-ci-recovery-throttled` error naming the limit and, for
+the allowance, when it resets. The reaper first waits as long as GitHub asks, for
+at most two minutes a run; the sweep does not wait. A failed run does not count as a sweep, so the next pass covers its window too. A 403 whose body does
+not name a rate limit is a permission error and fails as `answered 403`.
+
+The sweep, the CI health monitor, merge flow, the provider ledger and the Fabric
+planner print the allowance they last saw in a `hobo-ci-github-allowance` notice:
+`limit`, `remaining` and `resetAt`.
+
 ### A queue head without a run
 
 The reaper runs `merge-queue-head.mts` after its other steps on a schedule,
@@ -469,8 +505,8 @@ even with `dry-run` off. It warns in Actions when the first entry on
 `Hobo-Labs/HoBo`'s `main` queue has been **enqueued** for at least ten minutes
 and two reads find no `merge_group` run since then for its PR branch or
 group commit. A PR can spend part of that time behind other entries. If the
-queue changes, either list exceeds 100 items or GitHub gives incomplete data,
-inspect the queue and runs directly. The observer never writes issues or
+queue changes, either list exceeds 100 items or GitHub gives incomplete data, it
+prints `no conclusion` with the reason; inspect the queue and runs directly. The observer never writes issues or
 comments.
 
 An operator can check a single warning from a local terminal in a trusted

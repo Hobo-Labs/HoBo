@@ -60,6 +60,22 @@ export const TOOL_DOCTORS: readonly ToolDoctor[] = [
 	},
 ];
 
+export function toolDoctorsSince(base: string): readonly ToolDoctor[] {
+	return TOOL_DOCTORS.map((doctor) =>
+		doctor.name === "cue fmt"
+			? {
+					...doctor,
+					args: [
+						"-c",
+						'changed=$(git merge-base "$1" HEAD) && git diff --name-only -z --diff-filter=ACMR "$changed" HEAD -- \'*.cue\' | xargs -0 -r cue fmt --check',
+						"cue-fmt",
+						base,
+					],
+				}
+			: doctor,
+	);
+}
+
 export const runToolDoctor: ToolDoctorRunner = (command, args) => {
 	const result = spawnSync(command, [...args], {
 		encoding: "utf8",
@@ -95,7 +111,13 @@ export function runToolDoctors(
 }
 
 function main(): number {
-	const outcomes = runToolDoctors(TOOL_DOCTORS, runToolDoctor);
+	const base = process.argv
+		.find((arg) => arg.startsWith("--base="))
+		?.slice("--base=".length);
+	const outcomes = runToolDoctors(
+		base ? toolDoctorsSince(base) : TOOL_DOCTORS,
+		runToolDoctor,
+	);
 	for (const outcome of outcomes) {
 		if (outcome.problems.length === 0) {
 			console.log(`ok    ${outcome.name}`);

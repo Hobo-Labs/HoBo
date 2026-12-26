@@ -15,6 +15,7 @@ import {
 	type MatchDecided as WireMatchDecided,
 } from "./_generated/cloud_pb.js";
 import type { RecoveryEvidenceRecord } from "./_generated/cue/hobo/types.js";
+import type { AccountIdentity } from "./orchestrator/ownership.js";
 import {
 	type DeploymentPlan,
 	type FinancialRoutingDisclosure,
@@ -50,6 +51,7 @@ export const CLOUD_EVENTS = Object.freeze({
 	DeploymentReopened: "deployment.Reopened",
 	RecoveryEvidenceRecorded: "deployment.RecoveryEvidenceRecorded",
 	DeploymentClaimed: "deployment.Claimed",
+	DeploymentHeld: "deployment.Held",
 	// Crypto-shred erasure REQUEST for a data subject (HOBO-295). Append-only —
 	// historical events are never rewritten; projections redact the subject on
 	// rebuild.
@@ -82,8 +84,17 @@ export function deploymentClaimed(data: {
 	deploymentId: string;
 	previousOwner?: DeploymentOwner;
 	newOwner: DeploymentOwner;
+	accepted?: boolean;
+	identity?: AccountIdentity;
 }): EventInput {
 	return { type: CLOUD_EVENTS.DeploymentClaimed, data };
+}
+
+export function deploymentHeld(data: {
+	deploymentId: string;
+	identity?: AccountIdentity;
+}): EventInput {
+	return { type: CLOUD_EVENTS.DeploymentHeld, data };
 }
 
 export function subjectErasureRequested(data: {
@@ -169,6 +180,7 @@ export interface DeploymentRequestedData {
 	bindleHash: string;
 	tenant: string;
 	config: JsonObject;
+	identity?: AccountIdentity;
 }
 
 export function deploymentRequested(data: DeploymentRequestedData): EventInput {

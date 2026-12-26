@@ -55,6 +55,9 @@ allowBuilds:
 
 pmOnFail: ignore
 verifyDepsBeforeRun: false
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: false
+trustLockfile: true
 
 packageExtensions:
   "@bytecodealliance/componentize-js@0.19.3":
@@ -65,33 +68,35 @@ packageExtensions:
       "@bytecodealliance/preview2-shim": "^0.31.1"
 
 overrides:
+  rivetkit: "3.1.4"
+  "@rivetkit/rivetkit-wasm": "3.1.4"
+  pg: "8.23.1"
+  ws: "8.23.3"
+  react: "19.3.1"
+  react-dom: "19.3.1"
+  "@types/react": "19.3.4"
+  "@types/react-dom": "19.3.0"
   tsrs: "7.1.0"
-  ts-morph: "link:scripts/lib/vercel-compiler"
   typescript: "7.1.2"
   "@bytecodealliance/jco>typescript-compiler-api": "npm:typescript@7.1.2"
   "tla>@typescript/typescript6": "npm:typescript@7.1.2"
   "@tanstack/oracles>typescript-for-tanstack-oracles": "npm:typescript@7.1.2"
   "@agentv/core>@github/copilot-sdk": "-"
   "@agentv/core>@openai/codex-sdk": "-"
+  "vercel>@vercel/cli-support": "-"
   "@bytecodealliance/jco>componentize-qjs": "0.6.2"
   "@esbuild-kit/core-utils>esbuild": "0.25.12"
   "@types/node": "24.19.5"
-  "@vercel/gatsby-plugin-vercel-builder>esbuild": "0.27.7"
-  "@vercel/node>esbuild": "0.27.7"
   "miniflare>sharp": "0.35.5"
   "wrangler>esbuild": "0.28.2"
-  "@vercel/node>path-to-regexp": "6.3.0"
-  "@vercel/node>undici": "5.29.0"
   "@vercel/queue>@vercel/oidc": "3.2.0"
-  "@vercel/remix-builder>path-to-regexp": "6.3.0"
   "convex>esbuild": "0.27.7"
   ts-autocode-grounding: "workspace:*"
   ts-autocode-rewrite: "workspace:*"
   ts-autocode-training: "workspace:*"
-  "vercel>esbuild": "0.27.7"
   workerd: "1.20261208.1"
   yaml: "2.9.1"
-  "@ai-sdk/harness-opencode>ws": "8.23.2"
+  "@ai-sdk/harness-opencode>ws": "8.23.3"
   "@dagger.io/dagger>adm-zip": "0.6.1"
   "@dagger.io/dagger>tar": "8.1.9"
   "@opentelemetry/otlp-transformer@0.212.0>protobufjs": "8.8.0"
@@ -100,11 +105,13 @@ overrides:
   "@bytecodealliance/jco-std>minimatch": "11.0.13"
   "@earendil-works/pi-coding-agent>minimatch": "11.0.13"
   "@earendil-works/pi-coding-agent>semver": "7.8.6"
+  "@opencode/util>cross-spawn": "7.1.2"
   "@opentelemetry/core@2.5.1": "2.12.1"
   "@opentelemetry/core@2.7.1": "2.12.1"
   "@vercel/queue>minimatch": "11.0.13"
   "firecrawl>axios": "1.22.0"
   "jsdom>parse5": "8.1.1"
+  "supports-color@10": "11.0.0"
   "tuf-js>@tufjs/models": "5.0.3"
   "jaeger-client>uuid": "11.1.1"
   "svgo>css-select": "7.0.0"
@@ -117,6 +124,7 @@ supportedArchitectures:
     - current
 
 patchedDependencies:
+  "konsistent@1.0.0-beta.15": "patches/konsistent@1.0.0-beta.15.patch"
   "@pulumi/pulumi@3.280.0": "patches/@pulumi__pulumi@3.280.0.patch"
   "typescript@7.1.2": "patches/typescript@7.1.2.patch"
   "vitest@5.1.2": "patches/vitest@5.1.2.patch"
