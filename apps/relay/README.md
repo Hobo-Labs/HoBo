@@ -695,9 +695,15 @@ old one, with the old settings, and tries again after a minute.
   delivered once both entries are back. A job that still runs when they are
   removed is not billed, and the host keeps its reservation, which counts
   against the account's plan for the rest of the period: a lease does not record
-  that a plan admitted it. So first switch off the accounts' offers
-  (`"enabled": false` in `HOBO_CI_CONFIG_JSON`), let the running jobs finish, then
-  remove both entries and switch the offers back on.
+  that a plan admitted it. So:
+  1. Switch off the accounts' offers (`"enabled": false` in
+     `HOBO_CI_CONFIG_JSON`).
+  2. Wait at least a minute, with `hobo_ci_config_refresh_failed` quiet, so that
+     every instance has read the change and admits no more jobs.
+  3. Let the running jobs finish. Then wait until
+     `hobo_ci_relay_metering_failed` is quiet for one 15-minute repair pass, so
+     that every ended job's usage is on the queue.
+  4. Remove both entries and switch the offers back on.
 - **Rolling back** to a build from before account plans: remove both entries
   first, in the order above. Such a build refuses the unknown entries, so it does
   not start while either is set, and HoBo's own rollback after a failed
