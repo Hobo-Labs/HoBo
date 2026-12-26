@@ -16,3 +16,5 @@ relative path into another package.
 The package discovery tests run the driver against the contract cd-core exports
 as `@hobo/cd-core/contracts/sources.packages.pact.json` and against the recorded
 fixtures from `@hobo/cd-core/testing/sources`.
+
+The package `typecheck` covers the TypeScript files under `test/` and `contracts/`.
