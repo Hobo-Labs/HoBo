@@ -1365,7 +1365,7 @@ describe("production resolver hosting execution", () => {
 
 	it("removes a failed first install and settles it once its final bill arrives", async () => {
 		let clock = 1000;
-		let billed: string[] = [];
+		const billed: WorkerIdentity[] = [];
 		const fx = await fixture({
 			serving: "wrong-health",
 			nowMs: () => clock,
@@ -1373,7 +1373,7 @@ describe("production resolver hosting execution", () => {
 			provider: {
 				billing: {
 					observe: async (request) =>
-						billed.map((name) => bill(request, name, 3)),
+						billed.map((worker) => bill(request, worker, 3)),
 				},
 			},
 		});
@@ -1382,9 +1382,8 @@ describe("production resolver hosting execution", () => {
 			"route:target",
 		);
 		await host.install();
-		const created = [...fx.resources].filter((name) =>
-			name.startsWith("hobo-"),
-		);
+		const workers = await fx.createdIdentities();
+		const created = workers.map((worker) => worker.logicalId);
 		expect(created).toHaveLength(1);
 		const down = await host.down();
 		expect(fx.deletions(), JSON.stringify(down)).toEqual(created);
@@ -1406,7 +1405,7 @@ describe("production resolver hosting execution", () => {
 		}
 		expect(host.budget.row("hosting:tenant:move").status).toBe("uncertain");
 
-		billed = created;
+		billed.push(...workers);
 		clock += 20;
 		expect(await host.down()).toMatchObject({
 			status: "destroyed",
@@ -1422,7 +1421,7 @@ describe("production resolver hosting execution", () => {
 
 	it("settles a removed install but stays open while its served route is unconfirmed", async () => {
 		let clock = 1000;
-		const billed: string[] = [];
+		const billed: WorkerIdentity[] = [];
 		const fx = await fixture({
 			serving: "match",
 			nowMs: () => clock,
@@ -1430,19 +1429,21 @@ describe("production resolver hosting execution", () => {
 			provider: {
 				billing: {
 					observe: async (request) =>
-						billed.map((name) => bill(request, name, 3)),
+						billed.map((worker) => bill(request, worker, 3)),
 				},
 			},
 		});
 		const host = await supervised(fx);
 		await host.install();
+		const [worker] = await fx.createdIdentities();
+		if (!worker) throw new Error("missing created Worker");
 		await host.shift();
 		const down = await host.down();
 		expect(fx.routingCalls, JSON.stringify(down)).toEqual([
 			"route:target",
 			"revoke:route:target",
 		]);
-		const [created = ""] = fx.deletions();
+		const created = worker.logicalId;
 		fx.reappearAtProvider(created);
 		clock += 20;
 		const present = await host.down();
@@ -1455,7 +1456,7 @@ describe("production resolver hosting execution", () => {
 		);
 
 		fx.removeAtProvider(created);
-		billed.push(created);
+		billed.push(worker);
 		clock += 20;
 		fx.route.reported = "unknown";
 		expect(await host.down()).toMatchObject({
