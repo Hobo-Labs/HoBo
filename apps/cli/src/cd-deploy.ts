@@ -8,7 +8,6 @@ import { compareInstants, parseInstant } from "@hobo/core/order";
  * the labelled `--simulate` one the caller composed.
  */
 
-import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
 	type BuildId,
@@ -25,13 +24,11 @@ import {
 	type FailoverId,
 	type FanoutId,
 	type Outcome,
-	type PromotionId,
 	PromotionState,
 	ReasonRecordSchema,
 	type ReconcilerId,
 	ReconcilerMode,
 	RolloutStrategy,
-	type SetId,
 	type SetRecord,
 	SignalSource,
 	TaintEffect,
@@ -40,6 +37,7 @@ import {
 	VerificationVerdict,
 	WindowOverrideRecordSchema,
 } from "@hobo/cd-core";
+
 import {
 	generateReconcilerKeys,
 	reconcilerEnrollment,
@@ -51,6 +49,10 @@ import {
 	rollbackIdFor,
 } from "@hobo/cd-core/promotion";
 import { observedDrift } from "@hobo/cd-core/reconcile";
+import type {
+	DeliveryAction,
+	DeliveryActionResult,
+} from "@hobo/cd-core/service";
 import {
 	type DeclaredOnly,
 	readSecretSource,
@@ -64,6 +66,7 @@ import {
 import type { CommandResult } from "@hobo/commands";
 import { parseFleetId } from "@hobo/fleet-core";
 import { parseTenantId } from "@hobo-labs/core";
+import { deliveryKey } from "./cd-delivery-key.js";
 import {
 	type DeliveryModule,
 	deliveryRecordCount,
@@ -103,7 +106,10 @@ const CD_AGENT_VERSION = "1.0.0";
 /** What the subcommands run against. */
 export interface CdDeployHost {
 	readonly cd: ContinuousDelivery &
-		Pick<ComposedContinuousDelivery, "verificationCommands">;
+		Pick<
+			ComposedContinuousDelivery,
+			"verificationCommands" | "deliveryActions"
+		>;
 	readonly enrollYard?: (
 		request: string,
 		review?: string,
@@ -262,16 +268,18 @@ function idempotencyKey(
 
 // ── Result helpers ─────────────────────────────────────────────────────────
 
+type Shaped = Readonly<{
+	code: string;
+	summary: string;
+	data: Readonly<Record<string, unknown>>;
+}>;
+
 function outcome<T>(
 	host: CdDeployHost,
 	sub: string,
 	format: CdFormat,
 	result: Outcome<T>,
-	ok: (value: T) => Readonly<{
-		code: string;
-		summary: string;
-		data: Readonly<Record<string, unknown>>;
-	}>,
+	ok: (value: T) => Shaped,
 ): CommandResult {
 	if (!result.ok)
 		return cdRefused({ reasons: result.reasons, subcommand: sub, format });
@@ -483,26 +491,70 @@ const promoteOrigin: Run<"promote"> = async (host, args, flags, format) => {
 			subcommand: "promote",
 			format,
 		});
-	const selected = await host.cd.pipelines.promoteByOrigin(
+	const key = text(flags, "idempotency-key");
+	const selected = await host.cd.deliveryActions.dispatch(
 		{
+			verb: "promote-origin",
 			pipeline,
 			node,
 			origin: source,
-			idempotencyKey: text(flags, "idempotency-key") ?? "",
+			...(key ? { idempotencyKey: key } : undefined),
 		},
 		host.ctx,
 	);
-	return outcome(host, "promote", format, selected, ({ buildId }) => ({
-		code: "HOBO_CD_ORIGIN_REQUESTED",
-		summary: `Requested ${buildId} from ${source} for ${pipeline}/${node}`,
-		data: { pipeline, node, origin: source, buildId },
-	}));
+	return outcome(
+		host,
+		"promote",
+		format,
+		selected,
+		({ status, id, promotion }) => {
+			const proposed = status === "proposed";
+			const buildId = promotion?.buildId ?? id;
+			return {
+				code: proposed
+					? "HOBO_CD_PROMOTION_PROPOSED"
+					: "HOBO_CD_ORIGIN_REQUESTED",
+				summary: proposed
+					? `Proposed ${id} of ${buildId} from ${source} for ${pipeline}/${node}; a person with the grant decides it with hobo cd approve ${id}`
+					: `Requested ${buildId} from ${source} for ${pipeline}/${node}`,
+				data: { pipeline, node, origin: source, buildId, promotion },
+			};
+		},
+	);
 };
 
-function promotionIdOf(args: readonly string[], usage: string): PromotionId {
-	if (args.length > 1)
-		throw new Usage("Expected exactly one promotion id", usage);
-	return need(args[0]?.trim(), "<promotion-id>", usage) as PromotionId;
+function decisionIdOf(args: readonly string[], usage: string): string {
+	if (args.length > 1) throw new Usage("Expected exactly one id", usage);
+	return need(args[0]?.trim(), "<promotion-id>", usage);
+}
+
+function proposed(
+	host: CdDeployHost,
+	sub: string,
+	format: CdFormat,
+	{ verb, id, proposal }: DeliveryActionResult,
+): CommandResult {
+	return done(
+		host,
+		sub,
+		format,
+		"HOBO_CD_ACTION_PROPOSED",
+		`Proposed ${verb} as ${id}; a person with the grant decides it with hobo cd approve ${id}`,
+		{ proposal },
+	);
+}
+
+async function deliver(
+	host: CdDeployHost,
+	sub: string,
+	format: CdFormat,
+	action: DeliveryAction,
+	ok: (result: DeliveryActionResult) => Shaped,
+): Promise<CommandResult> {
+	const result = await host.cd.deliveryActions.dispatch(action, host.ctx);
+	return result.ok && result.value.status === "proposed"
+		? proposed(host, sub, format, result.value)
+		: outcome(host, sub, format, result, ok);
 }
 
 export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
@@ -1036,36 +1088,78 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		approve: {
-			usage: "hobo cd approve <promotion-id>",
-			summary: "Approve a promotion that is awaiting approval",
-			run: async (host, args, _flags, format) => {
-				const id = promotionIdOf(args, CD_DEPLOY_SUBCOMMANDS.approve.usage);
-				const result = await host.cd.promotions.approve(id, host.ctx);
-				return outcome(host, "approve", format, result, (promotion) => ({
-					code: "HOBO_CD_PROMOTION_APPROVED",
-					summary: `Approved promotion ${promotion.promotionId}`,
-					data: { promotion },
-				}));
+			usage: "hobo cd approve <promotion-id|proposal-id>",
+			summary:
+				"Approve a promotion that is awaiting approval, or an action an agent proposed",
+			run: (host, args, _flags, format) => {
+				const id = decisionIdOf(args, CD_DEPLOY_SUBCOMMANDS.approve.usage);
+				return deliver(
+					host,
+					"approve",
+					format,
+					{ verb: "approve", id },
+					({ id: subject, verb, promotion, proposal }) => ({
+						code: proposal
+							? "HOBO_CD_PROPOSAL_APPROVED"
+							: "HOBO_CD_PROMOTION_APPROVED",
+						summary: proposal
+							? `Approved ${id}: ${verb} ${subject}`
+							: `Approved promotion ${subject}`,
+						data: { promotion, proposal },
+					}),
+				);
 			},
 		},
 		reject: {
-			usage: "hobo cd reject <promotion-id> --reason <text>",
-			summary: "Reject a promotion that is awaiting approval",
-			run: async (host, args, flags, format) => {
+			usage: "hobo cd reject <promotion-id|proposal-id> --reason <text>",
+			summary:
+				"Reject a promotion that is awaiting approval, or an action an agent proposed",
+			run: (host, args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS.reject.usage;
-				const id = promotionIdOf(args, usage);
+				const id = decisionIdOf(args, usage);
 				const reason = need(text(flags, "reason")?.trim(), "--reason", usage);
-				if (!host.cd.promotions.reject)
-					throw new Usage(
-						"The delivery service does not support rejection",
-						usage,
-					);
-				const result = await host.cd.promotions.reject(id, reason, host.ctx);
-				return outcome(host, "reject", format, result, (promotion) => ({
-					code: "HOBO_CD_PROMOTION_REJECTED",
-					summary: `Rejected promotion ${promotion.promotionId}`,
-					data: { promotion },
-				}));
+				return deliver(
+					host,
+					"reject",
+					format,
+					{ verb: "reject", id, reason },
+					({ promotion, proposal }) => ({
+						code: proposal
+							? "HOBO_CD_PROPOSAL_REJECTED"
+							: "HOBO_CD_PROMOTION_REJECTED",
+						summary: proposal
+							? `Rejected proposal ${id}`
+							: `Rejected promotion ${id}`,
+						data: { promotion, proposal },
+					}),
+				);
+			},
+		},
+		abort: {
+			usage: "hobo cd abort <promotion-id> --reason <text>",
+			summary: "Stop a promotion in flight and restore the Camps it changed",
+			run: (host, args, flags, format) => {
+				const usage = CD_DEPLOY_SUBCOMMANDS.abort.usage;
+				const id = decisionIdOf(args, usage);
+				const reason = need(text(flags, "reason")?.trim(), "--reason", usage);
+				return deliver(
+					host,
+					"abort",
+					format,
+					{ verb: "abort", id, reason },
+					({ promotion }) => {
+						const restored = promotion?.state === PromotionState.FAILED;
+						return {
+							code: restored
+								? "HOBO_CD_PROMOTION_ABORTED"
+								: "HOBO_CD_PROMOTION_ABORTING",
+							summary: restored
+								? `Aborted promotion ${id}`
+								: `Aborting promotion ${id}; the CD host restores its Camps on its next pass`,
+							data: { promotion },
+						};
+					},
+				);
 			},
 		},
 		status: {
@@ -1152,22 +1246,26 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 				const campId = asCamp(need(text(flags, "camp"), "--camp", usage));
 				const reason = need(text(flags, "reason"), "--reason", usage);
 				const to = text(flags, "to");
-				const key = idempotencyKey(flags, "rollback", campId, to, reason);
+				const key =
+					text(flags, "idempotency-key") ??
+					deliveryKey({ campId, reason, ...(to && { toSetId: to }) });
 				const earlier = await host.cd.promotions.get(
 					rollbackIdFor(host.ctx.tenant, key),
 				);
-				const result = await host.cd.promotions.rollback(
+				const result = await host.cd.deliveryActions.dispatch(
 					{
+						verb: "rollback",
 						campId,
 						reason,
 						idempotencyKey: key,
-						// SAFETY: an opaque Set id the Delta ledger verifies.
-						...(to ? { toSetId: to as SetId } : undefined),
+						...(to ? { toSetId: to } : undefined),
 					},
 					host.ctx,
 				);
-				if (earlier && result.ok) {
-					const { promotionId, buildId, subject } = result.value;
+				if (result.ok && result.value.status === "proposed")
+					return proposed(host, "rollback", format, result.value);
+				if (earlier && result.ok && result.value.promotion) {
+					const { promotionId, buildId, subject } = result.value.promotion;
 					const current = await host.cd.desired.current(campId);
 					if (subject !== BuildSubject.RAIL && current?.buildId !== buildId)
 						return moduleRefusal("rollback", format, {
@@ -1177,15 +1275,21 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 								"Pass a new --idempotency-key to roll back the current release.",
 						});
 				}
-				return outcome(host, "rollback", format, result, (promotion) => ({
-					code: earlier
-						? "HOBO_CD_ROLLBACK_ALREADY_ENDED"
-						: "HOBO_CD_ROLLBACK_REQUESTED",
-					summary: earlier
-						? `rollback ${promotion.promotionId} for ${campId} already ended, so nothing was started; pass a new --idempotency-key to roll back again`
-						: `rollback ${promotion.promotionId} for ${campId}`,
-					data: { promotion },
-				}));
+				return outcome(
+					host,
+					"rollback",
+					format,
+					result,
+					({ id, promotion }) => ({
+						code: earlier
+							? "HOBO_CD_ROLLBACK_ALREADY_ENDED"
+							: "HOBO_CD_ROLLBACK_REQUESTED",
+						summary: earlier
+							? `rollback ${id} for ${campId} already ended, so nothing was started; pass a new --idempotency-key to roll back again`
+							: `rollback ${id} for ${campId}`,
+						data: { promotion },
+					}),
+				);
 			},
 		},
 		reconcile: {
@@ -1338,18 +1442,18 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 				const usage = CD_DEPLOY_SUBCOMMANDS["verify rerun"].usage;
 				const id = need(args[0], "<verification-id>", usage) as VerificationId;
 				const reason = need(text(flags, "reason"), "--reason", usage);
-				const result = await host.cd.verificationCommands.rerun(
-					{
-						verificationId: id,
-						reason,
-						idempotencyKey:
-							text(flags, "idempotency-key") ??
-							createHash("sha256").update(reason).digest("hex"),
-					},
-					host.ctx,
-				);
+				const action: DeliveryAction = {
+					verb: "retry-verification",
+					id,
+					reason,
+					idempotencyKey:
+						text(flags, "idempotency-key") ?? deliveryKey({ reason }),
+				};
+				const result = await host.cd.deliveryActions.dispatch(action, host.ctx);
+				if (result.ok && result.value.status === "proposed")
+					return proposed(host, "verify rerun", format, result.value);
 				const run = result.ok
-					? await host.cd.verification.get(result.value)
+					? await host.cd.verification.get(result.value.id as VerificationId)
 					: undefined;
 				const finished =
 					run !== undefined && run.verdict !== VerificationVerdict.UNSPECIFIED;
@@ -1358,7 +1462,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 					"verify rerun",
 					format,
 					result,
-					(verificationId) => ({
+					({ id: verificationId }) => ({
 						code: finished
 							? "HOBO_CD_VERIFICATION_ALREADY_RERUN"
 							: "HOBO_CD_VERIFICATION_RERUN",
@@ -2194,6 +2298,7 @@ export const CD_DEPLOY_ACTIONS: Readonly<Record<string, CdAction>> =
 		promote: "promote",
 		approve: "approve",
 		reject: "approve",
+		abort: "promotion.abort",
 		rollback: "rollback",
 		"preview create": "preview.create",
 		"verify rerun": "verification.rerun",

@@ -62,6 +62,7 @@ const REQUIRED = [
 	"promote",
 	"approve",
 	"reject",
+	"abort",
 	"status",
 	"logs",
 	"rollback",
@@ -106,6 +107,10 @@ async function nodeOf(cd: ContinuousDelivery, name: string) {
 	const node = pipeline?.nodes.find((candidate) => candidate.name === name);
 	if (!node) throw new Error(`No node ${name}`);
 	return node;
+}
+
+function applied(verb: string, id: string) {
+	return { status: "applied", verb, id };
 }
 
 describe("hobo cd CD subcommands (WP18)", () => {
@@ -350,15 +355,13 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		const calls: Call[] = [];
 		const cd = fakeCd(
 			{
-				pipelines: {
-					promoteByOrigin: () => ({
-						ok: true,
-						value: { buildId: BUILD.buildId },
-					}),
-				},
-				promotions: {
-					approve: () => ({ ok: true, value: promotion() }),
-					reject: () => refusal("promotion-unauthorized", "Ask a human"),
+				deliveryActions: {
+					dispatch: (action) =>
+						(action as { verb: string }).verb === "promote-origin"
+							? { ok: true, value: applied("promote-origin", BUILD.buildId) }
+							: isDeepStrictEqual(action, { verb: "approve", id: "prm-1" })
+								? { ok: true, value: applied("approve", "prm-1") }
+								: refusal("promotion-unauthorized", "Ask a human"),
 				},
 			},
 			calls,
@@ -381,9 +384,9 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		);
 		expect(selected.ok).toBe(true);
 		expect(calls[0]).toEqual({
-			module: "pipelines",
-			method: "promoteByOrigin",
-			args: [{ ...flags, origin: "ci", idempotencyKey: "" }, ctx],
+			module: "deliveryActions",
+			method: "dispatch",
+			args: [{ verb: "promote-origin", ...flags, origin: "ci" }, ctx],
 		});
 		for (const args of [
 			["reject", "prm-1"],
@@ -409,13 +412,99 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		});
 		expect(denied.ok).toBe(false);
 		expect(calls.slice(1)).toEqual([
-			{ module: "promotions", method: "approve", args: ["prm-1", ctx] },
 			{
-				module: "promotions",
-				method: "reject",
-				args: ["prm-1", "smoke test failed", ctx],
+				module: "deliveryActions",
+				method: "dispatch",
+				args: [{ verb: "approve", id: "prm-1" }, ctx],
+			},
+			{
+				module: "deliveryActions",
+				method: "dispatch",
+				args: [
+					{ verb: "reject", id: "prm-1", reason: "smoke test failed" },
+					ctx,
+				],
 			},
 		]);
+	});
+	it.each([
+		[PromotionState.FAILED, "HOBO_CD_PROMOTION_ABORTED"],
+		[PromotionState.VERIFYING, "HOBO_CD_PROMOTION_ABORTING"],
+	])("abort in state %s reports %s", async (state, code) => {
+		const calls: Call[] = [];
+		const cd = fakeCd(
+			{
+				deliveryActions: {
+					dispatch: () => ({
+						ok: true,
+						value: {
+							...applied("abort", "prm-1"),
+							promotion: promotion({ state }),
+						},
+					}),
+				},
+			},
+			calls,
+		);
+		const abort = (flags: Readonly<Record<string, string>>) =>
+			runCdDeploySubcommand(host(cd), ["abort", "prm-1"], flags);
+		expect(await abort({})).toMatchObject({ status: "usage" });
+		expect(await abort({ reason: "bad release" })).toMatchObject({
+			ok: true,
+			code,
+		});
+		expect(calls).toEqual([
+			{
+				module: "deliveryActions",
+				method: "dispatch",
+				args: [{ verb: "abort", id: "prm-1", reason: "bad release" }, ctx],
+			},
+		]);
+	});
+	it("says how a person decides what an agent proposed, and reports the decision", async () => {
+		const id = "proposal_1";
+		const waiting = { status: "proposed", id, proposal: { state: "x" } };
+		const agent = fakeCd({
+			deliveryActions: {
+				dispatch: (action) => ({
+					ok: true,
+					value: { ...waiting, verb: (action as { verb: string }).verb },
+				}),
+			},
+		});
+		for (const [words, flags] of [
+			[["abort", "prm-1"], {}],
+			[["reject", "prm-1"], {}],
+			[["rollback"], { camp: "prod" }],
+			[["verify", "rerun", "ver-1"], {}],
+		] as const) {
+			const out = await runCdDeploySubcommand(host(agent), words, {
+				...flags,
+				reason: "bad release",
+			});
+			expect(out).toMatchObject({ ok: true, code: "HOBO_CD_ACTION_PROPOSED" });
+			expect(out.message).toContain(`hobo cd approve ${id}`);
+		}
+		const person = fakeCd({
+			deliveryActions: {
+				dispatch: () => ({
+					ok: true,
+					value: { ...applied("abort", "prm-1"), proposal: {} },
+				}),
+			},
+		});
+		const approved = await runCdDeploySubcommand(
+			host(person),
+			["approve", id],
+			{},
+		);
+		expect(approved).toMatchObject({ code: "HOBO_CD_PROPOSAL_APPROVED" });
+		expect(approved.message).toContain("abort prm-1");
+		expect(
+			await runCdDeploySubcommand(host(person), ["reject", id], {
+				reason: "no",
+			}),
+		).toMatchObject({ code: "HOBO_CD_PROPOSAL_REJECTED" });
 	});
 	it.each([
 		[["approve", "prm-1"], false],
@@ -567,8 +656,11 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		const calls: Call[] = [];
 		const cd = fakeCd(
 			{
-				verificationCommands: {
-					rerun: () => ({ ok: true, value: "ver-2" }),
+				deliveryActions: {
+					dispatch: () => ({
+						ok: true,
+						value: applied("retry-verification", "ver-2"),
+					}),
 				},
 			},
 			calls,
@@ -585,16 +677,16 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		await rerun({ reason: "another reason" });
 		await rerun({ reason, "idempotency-key": "again" });
 		const inputs = calls
-			.filter((call) => call.method === "rerun")
+			.filter((call) => call.method === "dispatch")
 			.map(
 				(call) =>
 					call.args[0] as {
-						verificationId: string;
+						id: string;
 						reason: string;
 						idempotencyKey: string;
 					},
 			);
-		expect(inputs[0]).toMatchObject({ verificationId: "ver-1", reason });
+		expect(inputs[0]).toMatchObject({ id: "ver-1", reason });
 		expect(inputs[0]?.idempotencyKey).toMatch(/^[0-9a-f]{64}$/);
 		expect(inputs[1]).toEqual(inputs[0]);
 		expect(inputs[2]?.idempotencyKey).not.toBe(inputs[0]?.idempotencyKey);
@@ -607,7 +699,12 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		[VerificationVerdict.INCONCLUSIVE, "HOBO_CD_VERIFICATION_ALREADY_RERUN"],
 	])("verify rerun with verdict %s reports %s", async (verdict, code) => {
 		const cd = fakeCd({
-			verificationCommands: { rerun: () => ({ ok: true, value: "ver-2" }) },
+			deliveryActions: {
+				dispatch: () => ({
+					ok: true,
+					value: applied("retry-verification", "ver-2"),
+				}),
+			},
 			verification: { get: () => ({ verificationId: "ver-2", verdict }) },
 		});
 		expect(
@@ -805,6 +902,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 				list: () => [
 					create(PipelineRecordSchema, {
 						name: "web",
+						bindle: "acme/web",
 						nodes: [
 							{ name: "staging", campIds: ["yard/staging"] },
 							{
@@ -819,6 +917,58 @@ describe("hobo cd CD subcommands (WP18)", () => {
 					isDeepStrictEqual(input, { pipeline: "web", node: "prod" })
 						? [{ buildId: next }, { buildId: later }]
 						: [],
+				candidates: (input) =>
+					isDeepStrictEqual(input, { pipeline: "web", node: "prod" })
+						? [
+								{
+									buildId: later,
+									alias: "new-owl",
+									lineage: "soaking",
+									availableAtMs: 0,
+									remainingSoakMs: 90 * 60_000,
+									exemptions: [
+										{
+											buildId: later,
+											campId: "yard/prod",
+											approvedBy: "user:lead",
+											approvedAt: "2026-11-12T00:00:00.000Z",
+											expiresAt: "2026-11-13T00:00:00.000Z",
+											reason: "security fix",
+										},
+									],
+								},
+							]
+						: [],
+			},
+			verification: {
+				list: (input) =>
+					(input as { campId: string }).campId === "yard/prod"
+						? [
+								{
+									result: {
+										verificationId: `ver-${(input as { buildId: string }).buildId.slice(-1)}`,
+										campId: "yard/prod",
+										buildId: next,
+										verdict: VerificationVerdict.FAIL,
+										startedAt: "",
+										finishedAt: "",
+										reasons: [{ code: "slo", message: "error rate doubled" }],
+									},
+								},
+							]
+						: [],
+			},
+			deliveryActions: {
+				proposals: () =>
+					["acme/web", "acme/other"].map((app, index) => ({
+						state: "awaiting-approval",
+						proposal: {
+							proposalId: `proposal_${index + 1}`,
+							app,
+							action: { verb: "abort", id: "prm-2", reason: "bad release" },
+							proposedBy: "agent:sre",
+						},
+					})),
 			},
 			promotions: {
 				list: (query) =>
@@ -858,6 +1008,12 @@ describe("hobo cd CD subcommands (WP18)", () => {
 				"  prod: brave-otter",
 				"    calm-fox -> yard/prod: awaiting approval (prm-2)",
 				"    ready to promote: new-owl",
+				"    new-owl is soaking: 1h 30m left",
+				"    new-owl may skip earlier stages in yard/prod until 2026-11-13T00:00:00.000Z: security fix (user:lead)",
+				`    verification in yard/prod: fail, error rate doubled (ver-${BUILD.buildId.slice(-1)})`,
+				"Proposed actions",
+				"  abort prm-2: bad release (proposal_1 by agent:sre)",
+				"  abort prm-2: bad release (proposal_2 by agent:sre)",
 			].join("\n"),
 		);
 		const one = await runCdDeploySubcommand(host(cd), ["status"], {
@@ -873,6 +1029,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 				},
 			],
 			pipelines: [{ name: "web" }],
+			proposals: [{ proposalId: "proposal_1" }],
 		});
 		const elsewhere = await runCdDeploySubcommand(host(cd), ["status"], {
 			camp: "yard/other",
@@ -914,11 +1071,8 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		const calls: Call[] = [];
 		const cd = fakeCd(
 			{
-				promotions: {
-					rollback: () => ({
-						ok: true,
-						value: promotion({ promotionId: "rb-1" }),
-					}),
+				deliveryActions: {
+					dispatch: () => ({ ok: true, value: applied("rollback", "rb-1") }),
 				},
 			},
 			calls,
@@ -929,7 +1083,8 @@ describe("hobo cd CD subcommands (WP18)", () => {
 			to: "set-9",
 		});
 		expect(out.code).toBe("HOBO_CD_ROLLBACK_REQUESTED");
-		expect(calls.find((c) => c.method === "rollback")?.args[0]).toMatchObject({
+		expect(calls.find((c) => c.method === "dispatch")?.args[0]).toMatchObject({
+			verb: "rollback",
 			campId: "prod",
 			toSetId: "set-9",
 			reason: "slo",
@@ -1328,11 +1483,8 @@ describe("hobo incident (migrated to the CD rollback)", () => {
 		const calls: Call[] = [];
 		const cd = fakeCd(
 			{
-				promotions: {
-					rollback: () => ({
-						ok: true,
-						value: promotion({ promotionId: "rb" }),
-					}),
+				deliveryActions: {
+					dispatch: () => ({ ok: true, value: applied("rollback", "rb") }),
 				},
 			},
 			calls,
@@ -1345,7 +1497,8 @@ describe("hobo incident (migrated to the CD rollback)", () => {
 			runInput(["open"], { camp: "prod", signal: "slo-burn" }, "incident"),
 		);
 		expect(out.code).toBe("HOBO_INCIDENT_OPEN");
-		expect(calls.find((c) => c.method === "rollback")?.args[0]).toMatchObject({
+		expect(calls.find((c) => c.method === "dispatch")?.args[0]).toMatchObject({
+			verb: "rollback",
 			campId: "prod",
 			reason: "incident: slo-burn",
 		});
@@ -1353,8 +1506,11 @@ describe("hobo incident (migrated to the CD rollback)", () => {
 
 	it("an agent's rollback is a proposal (ADR-0094)", async () => {
 		const cd = fakeCd({
-			promotions: {
-				rollback: () => ({ ok: true, value: promotion({ proposal: true }) }),
+			deliveryActions: {
+				dispatch: () => ({
+					ok: true,
+					value: { status: "proposed", verb: "rollback", id: "proposal_1" },
+				}),
 			},
 		});
 		const out = await createIncidentCommand({
@@ -1363,6 +1519,7 @@ describe("hobo incident (migrated to the CD rollback)", () => {
 			openCd: opener(cd),
 		}).run(runInput(["open"], { camp: "prod" }, "incident"));
 		expect(out.code).toBe("HOBO_INCIDENT_PROPOSED");
+		expect(out.message).toContain("hobo cd approve proposal_1");
 	});
 
 	it("open without --camp is a usage error", async () => {
