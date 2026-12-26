@@ -238,8 +238,19 @@ it("knows an unchanged redeploy from a change that has not run", async () => {
 		...live,
 		planOf({ ...RESOURCE, provider: "q" }),
 	);
+	await h.record(
+		"acme",
+		"smaller",
+		planOf(RESOURCE),
+		built,
+		provisioned("db"),
+		DEPLOYED,
+		REQUESTED,
+		planOf(RESOURCE),
+	);
 	h.clock.ms += 3_600_000;
 	expect(conditionsOf(await h.estate.read())).toEqual({
+		smaller: "needs-attention",
 		same: "as-planned",
 		waiting: "stalled",
 	});
@@ -259,10 +270,10 @@ it("judges what HoBo CD realizes without a plan by its resources", async () => {
 		DEPLOYED,
 		destroyed,
 	);
-	await h.record("acme", "shop", ["deployment.Held"]);
+	await h.record("acme", "shop", ["deployment.Held"], ["deployment.Claimed"]);
 	expect(conditionsOf(await h.estate.read())).toEqual({
 		"cd.shop.1": "ended",
-		"cd.shop.2": "as-planned",
+		"cd.shop.2": "unknown",
 		"cd.shop.3": "needs-attention",
 		"cd.shop.4": "unknown",
 	});
@@ -286,9 +297,17 @@ it("lists each application release", async () => {
 		);
 	await release("g1", "deployment.Planned", "deployment.RolledBack");
 	await release("g2", "deployment.Planned", "resource.Provisioning");
+	await release(
+		"g3",
+		"deployment.Planned",
+		"resource.Provisioned",
+		"deployment.Deployed",
+		"resource.Destroyed",
+	);
 	expect(tenantsOf(await h.estate.read())[0]?.deployments).toMatchObject([
 		{ deploymentId: "shop", release: "g1", condition: "ended" },
 		{ deploymentId: "shop", release: "g2", condition: "changing" },
+		{ deploymentId: "shop", release: "g3", condition: "changing" },
 	]);
 });
 
@@ -316,8 +335,10 @@ it("keeps one unreadable tenant apart and tries it again", async () => {
 	await h.record("acme", "shop", PLANNED);
 	await h.record("globex", "blog", PLANNED);
 	const { find } = h.keys;
-	h.keys.find = async (scope) =>
-		scope.tenant === "acme" ? undefined : find(scope);
+	h.keys.find = async (scope) => {
+		if (scope.tenant === "acme") throw new Error("the key is malformed");
+		return find(scope);
+	};
 	const broken = await h.estate.read();
 	expect(broken.state).toBe("current");
 	expect(tenantsOf(broken)[0]?.deployments).toMatchObject([
@@ -378,8 +399,11 @@ describe("when the journal does not answer", () => {
 		await h.estate.read();
 		await h.record("acme", "shop", failed);
 		await h.lifecycle.close("globex");
-		const { read } = h.journal;
+		const { read, readAll } = h.journal;
 		h.journal.read = () => {
+			h.journal.readAll = () => {
+				throw new Error("the connection dropped");
+			};
 			throw new Error("the connection dropped");
 		};
 		h.clock.ms += 2 * 3_600_000;
@@ -390,7 +414,7 @@ describe("when the journal does not answer", () => {
 			blog: "changing",
 		});
 		expect(tenantsOf(reading)[1]?.lifecycle.state).toBe("closed");
-		h.journal.read = read;
+		Object.assign(h.journal, { read, readAll });
 		expect(conditionsOf(await h.estate.read())).toEqual({
 			shop: "needs-attention",
 			blog: "stalled",
@@ -414,6 +438,21 @@ describe("when the journal does not answer", () => {
 			state: "stale",
 			tenants: [{ lifecycle: { state: "erased" }, deployments: [] }],
 		});
+	});
+
+	it("survives a report that fails", async () => {
+		const h = harness({
+			report: () => {
+				throw new Error("the log is down");
+			},
+		});
+		const { readAll } = h.journal;
+		h.journal.readAll = () => {
+			throw new Error("the journal is down");
+		};
+		expect(await h.estate.read()).toEqual({ state: "unavailable" });
+		h.journal.readAll = readAll;
+		expect((await h.estate.read()).state).toBe("current");
 	});
 
 	it("recovers from a store that never answers", async () => {
