@@ -3521,6 +3521,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const withTiered = (...others: string[]) => [...tiered, ...others].sort();
 
 	const merging = [
+		"packages/internal/manifest/contribution",
 		"packages/internal/providers/cd/gitops",
 		"packages/internal/providers/cd/vercel",
 		"packages/internal/providers/cd/argocd",

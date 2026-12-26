@@ -155,7 +155,8 @@ created without changing it, and every later update or delete refuses it.
 `aws.lambda/v1` provides the service/worker compute path. Its desired record names
 an ECR image by sha256 digest, an existing `executionRoleArn`, `memoryMb`,
 `timeoutSeconds` and `architecture`; budget execution additionally requires
-`reservedConcurrency` and `artifactDigest`. No IAM role, artifact,
+`reservedConcurrency` and `artifactDigest`. The owner comes only from the
+request's `owner`; a desired record that names one is refused. No IAM role, artifact,
 capacity or account is guessed. This is an IAM-invocable function; a public Function
 URL and its access policy are separate resources and are not invented.
 

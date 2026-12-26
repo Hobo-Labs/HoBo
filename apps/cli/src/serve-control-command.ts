@@ -63,6 +63,7 @@ export interface ServeControlCommandDeps {
 	readonly deployments?: Pick<EventStore, "read">;
 	readonly builtInProviders?: readonly string[];
 	readonly serveHosting?: typeof serveHosting;
+	readonly teardownRuntime?: YardRuntime | undefined;
 	readonly serveCd?: (input: {
 		readonly env: NodeJS.ProcessEnv;
 		readonly hoboHome: string;
@@ -461,12 +462,13 @@ async function serveConsole(
 		hoboHome,
 		deployments,
 		builtInProviders,
+		runtime: deps.teardownRuntime,
 		credentials: owner.credentials,
 		report: ({ message }) => log(`hobo serve console: ${message}`),
 	});
 	const close = async (bound?: { close(): Promise<void> }) => {
 		await bound?.close();
-		hosted.close();
+		await hosted.close();
 		await owner.close(log);
 	};
 	const bound = await startControlServer(

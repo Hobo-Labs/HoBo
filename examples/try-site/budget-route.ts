@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { parseArgs } from "node:util";
 import {
 	BudgetRouterError,
 	type BudgetRoutingDecision,
@@ -305,6 +306,7 @@ export async function routeCheckout(
 	deployments: readonly CheckoutDeployment[],
 	log: (line: string) => void = console.log,
 	observe?: ReceiptObserver,
+	lastCap = 2,
 ) {
 	await withCheckoutGateway(
 		deployments,
@@ -313,7 +315,7 @@ export async function routeCheckout(
 			for (const budget of [
 				{ cap: 5, useCredits: true },
 				{ cap: 5, useCredits: false },
-				{ cap: 2, useCredits: false },
+				{ cap: lastCap, useCredits: false },
 			]) {
 				setBudget(budget);
 				const response = await fetch(url);
@@ -325,32 +327,31 @@ export async function routeCheckout(
 }
 
 if (import.meta.main) {
-	const { default: station } = await import("./checkout.station.js");
-	const receipts = process.argv.includes("--receipts");
+	const { values } = parseArgs({
+		options: {
+			cap: { type: "string", default: "2" },
+			local: { type: "boolean", default: false },
+			receipts: { type: "boolean", default: false },
+		},
+	});
+	const { receipts } = values;
+	const lastCap = values.cap.trim() === "" ? Number.NaN : Number(values.cap);
+	if (!isDollarAmount(lastCap))
+		throw new Error("--cap takes a monthly amount in US dollars, such as 3");
 	const run = (deployments: readonly CheckoutDeployment[]) =>
-		receipts
-			? routeCheckout(
-					deployments,
-					() => undefined,
-					(receipt) => console.log(JSON.stringify(receipt)),
-				)
-			: routeCheckout(deployments);
-
-	if (process.argv.includes("--local")) {
-		const { checkoutApplication } = await import("./checkout/application.js");
-		const checkout = checkoutApplication.entrypoint("web")?.();
-		if (!checkout) throw new Error("Checkout requires a web entrypoint");
-		if (!receipts) console.log("Local checkout handler with demo prices");
-		await run(
-			station.yards.map((yard, index) => ({
-				yard,
-				resourceType: "local-handler",
-				endpoint: new URL(`http://host-${index + 1}.test/checkout`),
-				request: async (url, method) =>
-					checkout(new Request(url, { method }), yard.name),
-			})),
+		routeCheckout(
+			deployments,
+			receipts ? () => undefined : console.log,
+			receipts ? (receipt) => console.log(JSON.stringify(receipt)) : undefined,
+			lastCap,
 		);
+
+	if (values.local) {
+		const { localCheckout } = await import("./checkout-local.js");
+		if (!receipts) console.log("Local checkout handler with demo prices");
+		await run(localCheckout());
 	} else {
+		const { default: station } = await import("./checkout.station.js");
 		const { withCheckoutDeployments } = await import(
 			"./checkout-deployment.js"
 		);

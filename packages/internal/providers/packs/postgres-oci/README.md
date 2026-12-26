@@ -255,3 +255,7 @@ does not exercise Yard scheduling or hosted provider provisioning.
 ## Licence
 
 MIT — see [LICENSE](LICENSE).
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

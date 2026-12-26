@@ -392,6 +392,49 @@ describe("loops at the edges", () => {
 		await onlyS1.stop();
 	});
 
+	it("an executor claims a redelivered offer it could not evaluate the first time", async () => {
+		const w = await world();
+		let registryFails = false;
+		let deliver: Parameters<FleetBus["offers"]["subscribe"]>[2] = async () =>
+			undefined;
+		const executor = executorOf(w, {
+			bus: {
+				...w.bus,
+				registry: {
+					...w.bus.registry,
+					async fleet(id) {
+						if (registryFails) throw new Error("the registry did not answer");
+						return w.bus.registry.fleet(id);
+					},
+				},
+				offers: {
+					...w.bus.offers,
+					subscribe(_fleets, _from, handler) {
+						deliver = handler;
+						return { async stop() {} };
+					},
+				},
+			},
+		});
+		const claims = () =>
+			w.logs.lines.filter((line) => line.event === "hobo_fleet_work_claimed")
+				.length;
+		executor.start();
+		await vi.advanceTimersByTimeAsync(10);
+		const signed = await signOffer(
+			w.dispatcher.keys,
+			offer(w.dispatcher.keys.memberId),
+		);
+		registryFails = true;
+		await expect(deliver(signed, 1)).rejects.toThrow("did not answer");
+		registryFails = false;
+		await deliver(signed, 1);
+		await deliver(signed, 1);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(claims()).toBe(1);
+		await executor.stop();
+	});
+
 	it("an executor not ranked for the offer never claims it", async () => {
 		const w = await world();
 		await publishObservation(w.bus, w.self, NOW, {

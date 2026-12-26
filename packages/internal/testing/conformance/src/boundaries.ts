@@ -236,6 +236,7 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/internal/economics/calculator",
 	"packages/internal/economics/routing",
 	"packages/internal/manifest/provider",
+	"packages/internal/manifest/contribution",
 	"packages/internal/data/cqrs",
 	"packages/internal/data/events",
 	"packages/internal/identity/core",

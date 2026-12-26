@@ -67,6 +67,10 @@ Each part has its own README next to its code.
   The seven suites (bus, transport, sandbox logic, sandbox isolation probe,
   key store, replica, journal) every adapter of a fleet port runs against
   itself, and what each `make` must return.
+  The in-memory bus tests advance a virtual clock through polling deadlines.
+  The membership model checks every scheduler step and reuses its decision
+  history between appends because replicas store frozen entries and outages
+  do not change which entries they hold.
 
 - **Membership** (`@hobo/fleet-core/membership`) —
   [`src/membership/README.md`](src/membership/README.md). The enrollment
