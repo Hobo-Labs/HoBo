@@ -91,6 +91,18 @@ describe("scheduled and manual scripts verification", () => {
 		assert.ok(packagesScriptsTestsImport().includes("@hobo/core"));
 	});
 
+	it("prepares Chromium before every lane that runs the script tests", () => {
+		const runners = lanes
+			.map(({ id }) => readFileSync(`scripts/ci/lanes/${id}.sh`, "utf8"))
+			.filter((script) => script.includes("pnpm run test:scripts"));
+		assert.equal(runners.length, 2);
+		for (const script of runners)
+			assert.match(
+				script,
+				/scripts\/ci\/chromium\.sh[\s\S]*export PLAYWRIGHT_CHROMIUM_PATH=[\s\S]*pnpm run test:scripts/u,
+			);
+	});
+
 	it("builds a runner image manually without publishing it", () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-manual-image-"));
 		const log = join(directory, "calls");
