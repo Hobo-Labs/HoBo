@@ -24,8 +24,10 @@ import {
 import { BROKEN_BUSES } from "./doubles/bus.js";
 import {
 	BROKEN_ISOLATION,
+	commandOutlivesAbort,
 	isolatedSubject,
 	LEFT_BEHIND,
+	unseenProcesses,
 } from "./doubles/isolation.js";
 import { BROKEN_JOURNALS } from "./doubles/journal.js";
 import { BROKEN_KEYSTORES, memoryKeyStore } from "./doubles/keystore.js";
@@ -67,7 +69,7 @@ describe("runSandboxConformance", () => {
 	});
 });
 
-describe("runSandboxIsolationProbe", () => {
+describe.concurrent("runSandboxIsolationProbe", () => {
 	afterAll(() => {
 		for (const child of LEFT_BEHIND) child.kill("SIGKILL");
 	});
@@ -81,6 +83,20 @@ describe("runSandboxIsolationProbe", () => {
 			120_000,
 		);
 	});
+	it("fails a driver that ends an aborted exec but not its command", async () => {
+		expect(
+			await failingAssertions(ISOLATION_ASSERTIONS, commandOutlivesAbort),
+		).toEqual(["an aborted exec ends, and its command with it"]);
+	}, 120_000);
+	it("fails a driver whose processes it cannot see, rather than passing it", async () => {
+		expect(
+			await failingAssertions(ISOLATION_ASSERTIONS, unseenProcesses),
+		).toEqual([
+			"an aborted exec ends, and its command with it",
+			"an exec ends with its command, though a background process holds its output",
+			"no container or VM is left after destroy",
+		]);
+	}, 120_000);
 	it("fails the fake sandbox driver", async () => {
 		const failing = await failingAssertions(ISOLATION_ASSERTIONS, {
 			...isolatedSubject,
