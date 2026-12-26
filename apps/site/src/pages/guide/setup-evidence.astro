@@ -6,14 +6,14 @@ import {href} from "../../lib/url";
 
 const files=import.meta.glob<string>("../../evidence/*.{ref,json}",{eager:true,query:"?raw",import:"default"});
 const approved=publishEvidence(files,Date.now());
-const source="https://github.com/Hobo-Labs/HoBo/tree/0447bd09b8157dbd0838b16c1f0ef82f9e8e6beb/examples/try-site/apps/todo-api";
+const source="https://github.com/Hobo-Labs/HoBo/tree/main/examples/nod";
 const verification="https://github.com/Hobo-Labs/HoBo/blob/3a8736b415a7b3e89979ddf9c8fa9da77336f100/apps/site/scripts/apps-verify-dist.mts";
 ---
 <Base localFont title="What setup takes · HoBo" description="See what happened in three browser trials and which deployment questions are still open.">
 	<article class="container prose evidence">
 		<a href={href("/examples/")}>← Try HoBo</a>
 		<h1>What setup takes</h1>
-		<p>You can <a href={href("/examples/#todo")}>try a to-do list</a> in one tab. Select Edit rules, choose Keep it on this device and apply it. Select Run app, enter a task, press Enter, then check it off.</p>
+		<p>You can <a href={href("/examples/#nod")}>try Nod</a> in one tab. Select Edit rules, choose Keep it on this device and apply it, then select Run app and draft a short message.</p>
 		<h2>From choosing an app to completing a task</h2>
 		<p>On 14 December 2026, an automated browser completed this task on an earlier trial page in three of three fresh sessions. Each session took five inputs after navigation and asked for zero accounts, credentials or billing decisions.</p>
 		<table aria-label="Elapsed time from opening the page">

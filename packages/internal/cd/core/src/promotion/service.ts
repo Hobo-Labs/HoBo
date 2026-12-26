@@ -9,8 +9,8 @@ import type {
 	ActorLeaseHost,
 	EventEnvelope,
 	EventPosition,
+	JournalQuery,
 	JsonObject,
-	ReadAllOptions,
 } from "@hobo/core";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import { isJsonString } from "@hobo/core/json-value";
@@ -425,7 +425,7 @@ export function createPromotionService(
 	};
 
 	async function refreshIndex(): Promise<void> {
-		const options: Mutable<ReadAllOptions> = { tenant: d.tenant };
+		const options: Mutable<JournalQuery> = { tenant: d.tenant };
 		if (indexedThrough !== undefined) options.after = indexedThrough;
 		for await (const positioned of readJournal(d.store, options)) {
 			indexedThrough = positioned.position;

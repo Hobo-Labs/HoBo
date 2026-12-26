@@ -24,6 +24,7 @@
 		"@hobo/cloud-lakebed": "workspace:*",
 		"@hobo/cloud-vercel": "workspace:*",
 		"@hobo/cloud-cloudflare": "workspace:*",
+		"@hobo/economics-billing": "workspace:*",
 		"@hobo/fleet-network": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/fleet-core": "workspace:*"

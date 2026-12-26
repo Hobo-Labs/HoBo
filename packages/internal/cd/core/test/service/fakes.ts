@@ -1,4 +1,5 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-chained-type-assertions, anti-slop/no-conditional-empty-object-spread -- SAFETY: test doubles implement only the port members the service and read API call, so they are cast to the full port once; ids they mint are branded here. */
+
 import { create } from "@bufbuild/protobuf";
 import type {
 	DurableEventStore,
@@ -8,7 +9,11 @@ import type {
 	PrincipalRef,
 	ReadAllOptions,
 } from "@hobo/core";
-import { PersistenceUnavailableError } from "@hobo/core";
+import {
+	EVENTSTORE_LIMITS,
+	journalPage,
+	PersistenceUnavailableError,
+} from "@hobo/core";
 import type {
 	BuildAvailabilityRecord,
 	BuildBypassedRecord,
@@ -93,19 +98,10 @@ export function fakeStore(): FakeStore {
 		},
 		async *readAll(options?: ReadAllOptions): AsyncIterable<PositionedEvent> {
 			guard();
-			let yielded = 0;
-			for (const e of events.slice()) {
-				if (options?.after !== undefined && e.position <= options.after)
-					continue;
-				if (
-					options?.filter?.streamId &&
-					e.event.streamId !== options.filter.streamId
-				)
-					continue;
-				if (options?.filter?.type && e.event.type !== options.filter.type)
-					continue;
-				if (options?.limit !== undefined && yielded >= options.limit) return;
-				yielded += 1;
+			for await (const e of journalPage(events.slice(), {
+				...options,
+				limit: options?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+			})) {
 				yield e;
 				guard();
 			}

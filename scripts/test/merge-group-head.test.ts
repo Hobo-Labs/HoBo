@@ -57,6 +57,7 @@ describe("merge-group head check", () => {
 		head: string,
 		eventBase = base,
 		gate: GateState = "success",
+		parentLayer?: string,
 	) => {
 		git("checkout", "--quiet", "--detach", group);
 		return checkCheckout({
@@ -65,7 +66,7 @@ describe("merge-group head check", () => {
 			base: eventBase,
 			readHead: async (pull) =>
 				pull === 5792 && head
-					? { sha: head }
+					? { sha: head, ...(parentLayer && { parentLayer }) }
 					: { why: "GitHub answered 502 at /pulls/5792" },
 			readGate: async (sha) =>
 				sha !== head || gate === "unreadable"
@@ -392,6 +393,101 @@ describe("merge-group head check", () => {
 		assert.equal((await check(group, current)).ok, true);
 	});
 
+	describe("a stacked layer queued on top of its parent layer", () => {
+		const groupOn = (from: string, tree: string) =>
+			git("commit-tree", tree, "-p", from, "-m", "group");
+		const layerOn = (from: string, parent: string, head: string) =>
+			groupOn(
+				from,
+				git("merge-tree", "--write-tree", `--merge-base=${parent}`, from, head),
+			);
+		const checkLayer = (
+			group: string,
+			head: string,
+			from: string,
+			parent?: string,
+		) => check(group, head, from, "success", parent);
+		let fork = "";
+		let parent = "";
+		let older = "";
+		let layer = "";
+		let landed = "";
+
+		before(() => {
+			git("checkout", "--quiet", "--detach", base);
+			fork = commitFile("apps/cli/actor.ts", "one\n", "actor");
+			parent = commitFile("apps/cli/actor.ts", "two\n", "parent layer");
+			older = commitFile("apps/site/view.ts", "draft\n", "older layer head");
+			layer = commitFile("apps/cli/actor.ts", "three\n", "layer");
+			landed = groupOn(fork, git("merge-tree", "--write-tree", fork, parent));
+		});
+
+		it("passes the group GitHub builds from the layer's own diff and refreshes it", async () => {
+			const group = layerOn(landed, parent, layer);
+			const checked = await checkLayer(group, layer, landed, parent);
+			assert.ok(checked.ok);
+			assert.equal(checked.tree, git("rev-parse", `${group}^{tree}`));
+			assert.match(
+				checked.overlap.join("\n"),
+				/own diff on top of its parent/u,
+			);
+		});
+
+		it("tells the author to merge main, not to queue again, once no parent layer explains the group", async () => {
+			const refused = await checkLayer(
+				layerOn(landed, parent, layer),
+				layer,
+				landed,
+			);
+			assert.ok(!refused.ok);
+			assert.match(refused.message, /conflicts with the base/u);
+			assert.match(refused.message, /Merge origin\/main into the branch/u);
+			assert.doesNotMatch(refused.message, /so GitHub rebuilds/u);
+		});
+
+		it("refuses a group whose base lacks the parent, never had it or reverted it", async () => {
+			const reverted = groupOn(landed, git("rev-parse", `${fork}^{tree}`));
+			for (const from of [fork, reverted]) {
+				const group = layerOn(from, parent, older);
+				assert.equal(
+					git("show", `${group}:apps/cli/actor.ts`),
+					"one",
+					"the group drops the parent's change",
+				);
+				assert.equal((await checkLayer(group, older, from, parent)).ok, false);
+			}
+		});
+
+		it("refuses a parent the head does not contain, an older head and an altered tree", async () => {
+			const group = layerOn(landed, parent, layer);
+			const lookalike = git(
+				"commit-tree",
+				git("rev-parse", `${parent}^{tree}`),
+				"-p",
+				fork,
+				"-m",
+				"same files, other commit",
+			);
+			git("checkout", "--quiet", "--detach", group);
+			const altered = groupOn(
+				landed,
+				git(
+					"rev-parse",
+					`${commitFile("apps/site/extra.ts", "unreviewed\n", "extra")}^{tree}`,
+				),
+			);
+			for (const [candidate, named] of [
+				[group, lookalike],
+				[layerOn(landed, parent, older), parent],
+				[altered, parent],
+			] as const)
+				assert.equal(
+					(await checkLayer(candidate, layer, landed, named)).ok,
+					false,
+				);
+		});
+	});
+
 	it("fails when the current head cannot be read", async () => {
 		await assert.rejects(
 			check(squashGroup(current), ""),
@@ -458,6 +554,16 @@ it("reads the head SHA from the pull request with the job token, retrying failed
 	assert.deepEqual(await api.readHead(5792), { sha: HEAD });
 	assert.deepEqual(api.calls, ["/pulls/5792", "/pulls/5792"]);
 	assert.deepEqual(api.pauses, [3_000]);
+});
+
+it("names a parent layer only while the pull request targets a branch other than main", async () => {
+	const parentLayer = "86013fa91cb5b3fd6a3e90480b688a1fb5ffef97";
+	const readHead = (ref: string) =>
+		github(() => ({
+			body: { ...pullBody, base: { ref, sha: parentLayer } },
+		})).readHead(5792);
+	assert.deepEqual(await readHead("layer-below"), { sha: HEAD, parentLayer });
+	assert.deepEqual(await readHead("main"), { sha: HEAD });
 });
 
 describe("required gate on the current head", () => {

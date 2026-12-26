@@ -51,7 +51,6 @@ type Rollout = Readonly<{
 	member?: "static" | "lambda" | "ios";
 	percent?: number;
 	resourceId?: string;
-	requestDigest?: Digest;
 }>;
 
 const PLATFORMS = {
@@ -332,7 +331,7 @@ export function releaseWorld() {
 				targetId,
 				stepId: "publish",
 				action: rollout.operation ?? "deploy",
-				requestDigest: rollout.requestDigest ?? proof,
+				requestDigest: proof,
 				idempotencyKey: `private-idempotency-${plan.generation}`,
 			},
 			{
@@ -390,37 +389,6 @@ export function releaseWorld() {
 		await observe(deployed, status);
 		return deployed;
 	}
-	async function recover(failed: Deployed, rollout: Rollout) {
-		const restored = await deploy(false, "host", {
-			...rollout,
-			operation: "restore",
-			requestDigest: hash("recovery request"),
-		});
-		const { operationId, planId } = restored;
-		const data = {
-			operationId,
-			stepId: "publish",
-			planDigest: planId,
-			sourcePlan: failed.planId,
-			sourceStep: "publish",
-			at: ctx.now(),
-		};
-		let expectedSeq = 0;
-		const record = async (type: string, status?: "READY" | "HEALTH_BREACH") => {
-			await store.append(
-				`cd-recovery-${operationId}`,
-				[{ type, data: { ...data, ...(status && { status }) } }],
-				{ tenant, actor: ctx.principal, expectedSeq: expectedSeq++ },
-			);
-		};
-		await record("release.RecoveryRequested");
-		await record("release.RecoveryObserved", "READY");
-		return {
-			...restored,
-			observeRecovery: (status: "READY" | "HEALTH_BREACH") =>
-				record("release.RecoveryObserved", status),
-		};
-	}
 	async function withdraw(id: string, version: string) {
 		await store.append(
 			CD_STREAMS.release(hash(JSON.stringify([tenant, app, version]))),
@@ -451,7 +419,6 @@ export function releaseWorld() {
 		deploy,
 		settle,
 		observe,
-		recover,
 		withdraw,
 	};
 }

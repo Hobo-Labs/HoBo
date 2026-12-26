@@ -730,7 +730,7 @@ async function verifyChoices(browser: Browser, width: number) {
 			)),
 		choices(),
 	);
-	await page.goto(`${origin}/HoBo/examples/#todo?start=9`);
+	await page.goto(`${origin}/HoBo/examples/#nod?start=9`);
 	await ready();
 	await chooseRule("route", "private");
 	await page.locator("[data-run]").click();
@@ -741,8 +741,8 @@ async function verifyChoices(browser: Browser, width: number) {
 	await shows(page, "app");
 	check(
 		`choices: browser history never brings back an old rule at ${width}px`,
-		choices() === "rule=standby#todo?start=9" &&
-			(await page.locator("[data-app=todo] iframe").isVisible()),
+		choices() === "rule=standby#nod?start=9" &&
+			(await page.locator("[data-app=nod] [data-nod]").isVisible()),
 		choices(),
 	);
 	await page.context().close();
@@ -781,9 +781,9 @@ async function verifyRetry(browser: Browser, width: number) {
 			.locator("[data-target=netlify] [data-verdict]")
 			.textContent()) === "Failed" &&
 		!(await page.locator("[data-copies] a").count());
-	await page.goto(`${origin}/HoBo/examples/?off=browser#todo`);
+	await page.goto(`${origin}/HoBo/examples/?off=browser#nod`);
 	await ready();
-	await page.locator("[data-story=todo] [data-node=source]:visible").click();
+	await page.locator("[data-story=nod] [data-node=source]:visible").click();
 	await page.locator("[data-pick=hello]").click();
 	await run.click();
 	await page.locator("[data-guide][data-state=checking]").waitFor();
@@ -894,12 +894,12 @@ async function verifyHosting(browser: Browser) {
 	});
 	page.setDefaultTimeout(10_000);
 	await page.clock.setFixedTime("2026-12-24T12:00:00Z");
-	await page.goto(`${origin}/HoBo/examples/#todo`);
+	await page.goto(`${origin}/HoBo/examples/#nod`);
 	await page.locator(".guide-layout[aria-busy=false]").waitFor();
 	const editor = page.locator("[data-routing]");
 	const hosting = editor.locator("[data-hosting]");
 	const open = () =>
-		page.locator("[data-story=todo] [data-node=route]:visible").click();
+		page.locator("[data-story=nod] [data-node=route]:visible").click();
 	const apply = editor.locator("[type=submit]");
 	const limit = hosting.locator("[name=hosting-limit]");
 	const ends = hosting.locator("[name=credit-expires]");
@@ -987,7 +987,7 @@ async function verifyHosting(browser: Browser) {
 				"Your hosting plan changed",
 	);
 
-	await page.locator("[data-story=todo] [data-target=browser]").click();
+	await page.locator("[data-story=nod] [data-target=browser]").click();
 	const target = page.locator("[data-destination]");
 	await target.locator("[name=include-provider]").uncheck();
 	await target.locator("[data-save]").click();
@@ -1204,7 +1204,7 @@ const catalog = (await catalogRes.json()) as readonly {
 	source: string;
 	deployKind: string;
 }[];
-for (const id of ["hello-world", "todo-api"]) {
+for (const id of ["hello-world"]) {
 	const entries = catalog.filter((entry) => entry.id === id);
 	check(
 		`catalog: ${id} ships once as a browser app`,
@@ -1312,9 +1312,9 @@ if (STRIPPED) {
 
 		const run = page.locator("[data-run]");
 		const pickTarget = (id: string) =>
-			page.locator("[data-story]:visible [data-target=" + id + "]");
-		for (const id of ["todo", "hello", "agent", "workerd", "native", "nod"]) {
-			await page.goto(origin + "/HoBo/examples/?demo=" + id + "#" + id);
+			page.locator(`[data-story]:visible [data-target=${id}]`);
+		for (const id of ["nod", "hello", "agent", "workerd", "native"]) {
+			await page.goto(`${origin}/HoBo/examples/?demo=${id}#${id}`);
 			await page.locator(".guide-layout[aria-busy=false]").waitFor();
 			const verdicts = await page
 				.locator("[data-story]:visible [data-target]")
@@ -1325,7 +1325,7 @@ if (STRIPPED) {
 					),
 				);
 			check(
-				"guide: " + id + " routes to every ready target without a choice",
+				`guide: ${id} routes to every ready target without a choice`,
 				(await run.isEnabled()) &&
 					verdicts.join(",") ===
 						(id === "workerd"
@@ -1344,29 +1344,27 @@ if (STRIPPED) {
 						await page
 							.locator("[data-desktop-link]")
 							.evaluate((a) => (a as HTMLAnchorElement).href),
-					).hash ===
-						"#" + id,
+					).hash === `#${id}`,
 			);
 			await page.keyboard.press("Escape");
 			await pickTarget("cloudflare").click();
 			const dialog = page.locator("[data-destination]");
 			check(
-				"guide: " + id + " sets up Cloudflare from its target",
+				`guide: ${id} sets up Cloudflare from its target`,
 				(await dialog.locator("[data-live-link]").isVisible()) &&
 					new URL(
 						await dialog
 							.locator("[data-live-link]")
 							.evaluate((a) => (a as HTMLAnchorElement).href),
-					).hash ===
-						"#" + id,
+					).hash === `#${id}`,
 			);
 			await page.keyboard.press("Escape");
 		}
 		const node = (name: string) =>
-			page.locator("[data-story]:visible [data-node=" + name + "]:visible");
+			page.locator(`[data-story]:visible [data-node=${name}]:visible`);
 		async function swap(id: string) {
 			await node("source").click({ timeout: 5000 });
-			await page.locator("[data-pick=" + id + "]").click({ timeout: 5000 });
+			await page.locator(`[data-pick=${id}]`).click({ timeout: 5000 });
 		}
 		await page.setViewportSize({ width: 850, height: 900 });
 		check(
@@ -1383,16 +1381,14 @@ if (STRIPPED) {
 		await page.keyboard.press("Escape");
 		const editor = page.locator("[data-routing]");
 		const rule = (id: string) =>
-			editor
-				.locator('[name=rule][value="' + id + '"]')
-				.check({ timeout: 5000 });
+			editor.locator(`[name=rule][value="${id}"]`).check({ timeout: 5000 });
 		const amount = (value: string) =>
-			editor.locator('[data-amount="' + value + '"]').click({ timeout: 5000 });
+			editor.locator(`[data-amount="${value}"]`).click({ timeout: 5000 });
 		const apply = () =>
 			editor.locator("[type=submit]").click({ timeout: 5000 });
 		const plan = page.locator("[data-story]:visible [data-route-plan]");
 		const target = page.locator("[data-destination]");
-		await swap("todo");
+		await swap("nod");
 		await node("route").click();
 		await rule("private");
 		await page.keyboard.press("Escape");
@@ -1484,20 +1480,18 @@ if (STRIPPED) {
 			["agent", "[data-target=netlify]"],
 			["native", "[data-target=browser]"],
 			["nod", "[data-target=netlify]"],
-			["todo", "[data-target=browser]"],
+			["hello", "[data-target=browser]"],
 		]) {
 			await swap(id);
 			check(
-				"guide: source switches to " + id + " and its own destinations",
-				(await page
-					.locator("[data-story=" + id + "] " + selector)
-					.isVisible()) &&
+				`guide: source switches to ${id} and its own destinations`,
+				(await page.locator(`[data-story=${id}] ${selector}`).isVisible()) &&
 					(await node("route").isVisible()) &&
 					!(await page.locator("[data-preview]").isVisible()),
 			);
 		}
 		await page.setViewportSize({ width: 1280, height: 720 });
-		await swap("todo");
+		await swap("hello");
 		await run.click();
 		await settled(page);
 		check(
@@ -1508,10 +1502,10 @@ if (STRIPPED) {
 					.locator("[data-copies] a", { hasText: "Open site" })
 					.getAttribute("target")) === "_blank" &&
 				(await page.locator("[data-full-screen]").getAttribute("href")) ===
-					"/HoBo/examples/app/#todo",
+					"/HoBo/examples/app/#hello",
 		);
 		await shows(page, "app");
-		const routing = page.locator("[data-story=todo]");
+		const routing = page.locator("[data-story=hello]");
 		const preview = page.locator("[data-preview]");
 		check(
 			"guide: a finished deployment replaces routing with the app",
@@ -1748,13 +1742,13 @@ if (STRIPPED) {
 					(native
 						? constantTimeEqual(
 								request.headers()["x-api-key"],
-								tag + "-example",
+								`${tag}-example`,
 							) &&
 							request.headers()["anthropic-dangerous-direct-browser-access"] ===
 								"true"
 						: constantTimeEqual(
 								request.headers().authorization,
-								"Bearer " + tag + "-example",
+								`Bearer ${tag}-example`,
 							));
 				await route.fulfill({
 					json: native
@@ -1770,19 +1764,19 @@ if (STRIPPED) {
 							},
 				});
 			});
-			const provider = page.locator("[data-provider=" + tag + "]");
+			const provider = page.locator(`[data-provider=${tag}]`);
 			await provider.click();
 			await page
-				.locator('[name=gateway-model][value="' + model + '"]')
+				.locator(`[name=gateway-model][value="${model}"]`)
 				.check({ timeout: 5000 });
-			await page.locator("#provider-secret").fill(tag + "-example");
+			await page.locator("#provider-secret").fill(`${tag}-example`);
 			await page.locator("[data-policy] [data-done]").click();
 			await run.click();
 			await page
 				.locator("[data-guide][data-state=done] [data-output]")
 				.waitFor({ timeout: 6000 });
 			check(
-				"guide: " + tag + " sends only the selected model and clears the key",
+				`guide: ${tag} sends only the selected model and clears the key`,
 				sent &&
 					((await page.locator("[data-output]").textContent()) ?? "").includes(
 						"Tokyo",
@@ -1827,7 +1821,7 @@ if (STRIPPED) {
 				);
 				await rule("preferred");
 				await apply();
-			} else await ci.locator('[data-limit="' + limit + '"]').click();
+			} else await ci.locator(`[data-limit="${limit}"]`).click();
 			check(
 				"guide: " +
 					limit +
@@ -1835,7 +1829,7 @@ if (STRIPPED) {
 					runner +
 					" without a dispatch",
 				(await ci
-					.locator("[data-quoted][data-target=" + runner + "]")
+					.locator(`[data-quoted][data-target=${runner}]`)
 					.isVisible()) &&
 					((await ci.locator("[data-winner]").textContent()) ?? "").includes(
 						"estimated",
@@ -1858,7 +1852,7 @@ if (STRIPPED) {
 		await run.click();
 		const form = new URLSearchParams((await registration).postData() ?? "");
 		const manifest = JSON.parse(form.get("manifest") ?? "{}");
-		const callback = origin + "/HoBo/examples/github/";
+		const callback = `${origin}/HoBo/examples/github/`;
 		check(
 			"guide: both GitHub steps return to the current site",
 			manifest.redirect_url === callback &&
@@ -1893,7 +1887,7 @@ if (STRIPPED) {
 		);
 		const keys = page.locator("[data-destination]");
 		for (const provider of providerList) {
-			await sandbox.locator("[data-target=" + provider + "]").click();
+			await sandbox.locator(`[data-target=${provider}]`).click();
 			check(
 				"guide: " +
 					provider +
@@ -1975,7 +1969,7 @@ if (STRIPPED) {
 				},
 			});
 		});
-		await limited.goto(origin + "/HoBo/examples/#native");
+		await limited.goto(`${origin}/HoBo/examples/#native`);
 		await limited.locator(".guide-layout[aria-busy=false]").waitFor();
 		const desktop = await limited
 			.locator("[data-pick]")
@@ -1984,8 +1978,7 @@ if (STRIPPED) {
 			);
 		check(
 			"guide: every app stays available when previews are unsupported",
-			desktop.join(",") ===
-				"todo,hello,ci,gateway,sandbox,agent,workerd,native,nod",
+			desktop.join(",") === "nod,hello,ci,gateway,sandbox,agent,workerd,native",
 			desktop.join(","),
 		);
 		check(
@@ -2005,9 +1998,9 @@ if (STRIPPED) {
 				desktop.length,
 		);
 		await limited.keyboard.press("Escape");
-		await limited.goto(origin + "/HoBo/examples/#todo");
+		await limited.goto(`${origin}/HoBo/examples/#nod`);
 		await limited.locator(".guide-layout[aria-busy=false]").waitFor();
-		await limited.locator("[data-story=todo] [data-node=source]").click();
+		await limited.locator("[data-story=nod] [data-node=source]").click();
 		await limited.locator("[data-pick=gateway]").click();
 		await limited.locator("[data-settings-open]").click();
 		await limited.locator("[name=models]").selectOption("device");

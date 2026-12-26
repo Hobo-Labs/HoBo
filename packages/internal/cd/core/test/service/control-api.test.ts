@@ -1384,6 +1384,9 @@ describe("scoped application releases", () => {
 			breach: { reason: "HEALTH_BREACH" },
 		});
 		expect(regressed.desired[0]).not.toHaveProperty("stable");
+		expect((await read(failed.planId)).desired[0].breach).toEqual({
+			reason: "HEALTH_BREACH",
+		});
 	});
 
 	it("separates a closed change window from conflicts, approvals and missing telemetry", async () => {
@@ -1437,70 +1440,6 @@ describe("scoped application releases", () => {
 		expect((await read(`plans/${open.planId}`)).reasons).toEqual([
 			"HEALTH_UNKNOWN",
 		]);
-	});
-
-	it("names the recovery plan once its restore is verified", async () => {
-		const { api, settle, recover, accessState } = releaseWorld();
-		accessState.pendingApprovals = 0;
-		accessState.reasons = [];
-		const healthy = await settle("READY", { version: "1.0.0" });
-		const failed = await settle("HEALTH_BREACH", {
-			version: "2.0.0",
-			content: "two",
-			generation: 1,
-		});
-		const restored = await recover(failed, {
-			version: "1.0.0",
-			generation: 2,
-			percent: 25,
-		});
-		const read = async (planId: string) =>
-			(await json(await api.handle(get(`/v1/cd/plans/${planId}`), signal())))
-				.value;
-		expect((await read(failed.planId)).desired[0].breach.previous).toEqual({
-			releaseId: healthy.releaseId,
-			planId: healthy.planId,
-			version: "1.0.0",
-			revision: content("asset"),
-			restoredBy: restored.planId,
-		});
-		expect((await read(restored.planId)).desired[0]).toMatchObject({
-			rolloutStatus: "READY",
-			operationId: restored.operationId,
-			stable: { planId: healthy.planId },
-		});
-		await restored.observeRecovery("HEALTH_BREACH");
-		expect((await read(failed.planId)).desired[0].breach).toEqual({
-			reason: "HEALTH_BREACH",
-		});
-		expect((await read(restored.planId)).desired[0]).toMatchObject({
-			rolloutStatus: "HEALTH_BREACH",
-			breach: { reason: "HEALTH_BREACH" },
-		});
-	});
-
-	it("names a verified restore to a revision that never held full traffic", async () => {
-		const { api, settle, recover, accessState } = releaseWorld();
-		accessState.pendingApprovals = 0;
-		accessState.reasons = [];
-		await settle("READY", { version: "1.0.0", percent: 25 });
-		const failed = await settle("HEALTH_BREACH", {
-			version: "2.0.0",
-			content: "two",
-			generation: 1,
-		});
-		const restored = await recover(failed, {
-			version: "1.0.0",
-			generation: 2,
-		});
-		const { value } = await json(
-			await api.handle(get(`/v1/cd/plans/${failed.planId}`), signal()),
-		);
-		expect(value.desired[0].breach.previous).toMatchObject({
-			version: "1.0.0",
-			restoredBy: restored.planId,
-		});
-		expect(value.reasons).toEqual(["HEALTH_BREACH"]);
 	});
 
 	it.each([
