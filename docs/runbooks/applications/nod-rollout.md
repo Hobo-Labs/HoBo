@@ -20,8 +20,9 @@ The record does not affect:
 
 - Nod in containers on someone's own computer. That is free and always allowed.
 - Owners who already have Nod. They keep access, backup, restore, export, support
-  and removal. They can also redeploy the bundle they have. An update to another
-  bundle is checked like a new deployment, but keeps its place.
+  and removal. They can also redeploy every bundle they were admitted for. An update to
+  another bundle is checked like a new deployment. An install keeps its place until
+  its owner removes it.
 
 Two ways to deploy do not check it. Do not offer Nod through either:
 
