@@ -2722,9 +2722,9 @@ the owner store, and gives access to maintenance keys of its own. It refuses
 the names of the deployment's credentials. Work inside `exclusive` keeps
 `hobo up` and `hobo down` for the same project waiting, for up to 45 seconds,
 until it ends. `approved` reads the recorded approval again, so a long-running
-application follows later approvals. Opening it, `approved`, `key` and `exclusive`
-are refused while the project is signed in as an account that does not own the
-local deployment. Call `close` to sign out.
+application follows later approvals. Opening it, `approved`, `key`, `savedKey`, `restore` and
+`exclusive` are refused while the project is signed in as an account that does not
+own the local deployment. Call `close` to sign out.
 
 `savedKey` reads the maintenance key that a backup of another installation names.
 `restore` puts such a backup into an empty project. It refuses a project that has
