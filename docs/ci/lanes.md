@@ -699,8 +699,7 @@ selects a test when a changed file is the test, is imported by it, or is a file 
 file inside a workspace package counts only when the test's own scripts import or name it, because
 almost every scripts test depends on some package. The lane sits in the validation job, asks for no
 job of its own, ends after eight minutes, and is skipped when no test is reached. It does not run in
-merge groups. Scripts tests that spawn git scope checks or offline `npm pack` declare explicit
-Vitest timeouts so they stay reliable when the lane runs many reached files in one batch. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
+merge groups. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
 scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) and the deep tests each
 Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one. The
 repositories those tests create ignore `HOBO_CHECK_BASE`, so a developer who sets it sees the same result.

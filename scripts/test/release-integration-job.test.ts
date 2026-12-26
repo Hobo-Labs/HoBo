@@ -381,9 +381,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 			assert.ok(anyPathMatchesReleaseHoboFilters([path], filters), path);
 	});
 
-	it("scopes once before running the candidate project", {
-		timeout: 60_000,
-	}, () => {
+	it("scopes once before running the candidate project", () => {
 		assert.doesNotMatch(laneScript, /release-integration\.scope\.sh/u);
 		for (const path of [
 			`${LANE}.sh`,
