@@ -287,6 +287,8 @@ from the environment. It is read-only and skips visibly until HoBo MCP's
 `HOBO_GITHUB_PAGES_LIVE_OWNER`, `HOBO_GITHUB_PAGES_LIVE_REPO` and
 `HOBO_GITHUB_PAGES_LIVE_BRANCH` name the site.
 
+The package `typecheck` covers every file under `test/`.
+
 ## Runbook
 
 | Symptom | Meaning | Action |
