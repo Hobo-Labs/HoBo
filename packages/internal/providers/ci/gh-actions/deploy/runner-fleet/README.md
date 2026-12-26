@@ -39,7 +39,10 @@ new one a host at a time.
   image, so one build carries a version's image and its releases. It reads only
   the releases the declared hosts can run (`runnerFleetReleases`): `SAME_VERSION`
   waits for every subscription, so an index nobody publishes would hold every
-  build back.
+  build back. Each index must have its Sigstore bundle beside it
+  (`<index>.sigstore.json`). The Station accepts only releases signed by
+  HoBo's release workflow, unless the module exports a `trustPolicy`
+  ([`CD.md`](../../../../../../../apps/cli/CD.md#signed-runner-releases)).
 - **Station Rail** `hobo-ci-runner-fleet` (`runnerFleetRail`, exported as the
   module's `rails`): it binds the `hobo-ci-runner-fleet` Camp set and approves
   exactly the provider the fleet's Camps declare, `self-hosted`. Placement

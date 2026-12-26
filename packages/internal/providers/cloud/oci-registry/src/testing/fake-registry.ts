@@ -52,6 +52,11 @@ export interface FakeHostConfig {
 	readonly referrersApi?: boolean;
 	readonly tagDelete?: boolean;
 	readonly manifestDelete?: boolean;
+	readonly tagList?: {
+		readonly status?: number;
+		readonly pageSize?: number;
+		readonly link?: string | false;
+	};
 	readonly mount?: boolean;
 	readonly blobRedirectTo?: string;
 	readonly omitDigestHeader?: boolean;
@@ -245,7 +250,8 @@ export class FakeRegistryWorld {
 		const match = /^\/v2\/(.+)\/(manifests|blobs|referrers)\/([^/]+)$/u.exec(
 			url.pathname,
 		);
-		const name = uploadMatch?.[1] ?? match?.[1];
+		const tagList = /^\/v2\/(.+)\/tags\/list$/u.exec(url.pathname);
+		const name = uploadMatch?.[1] ?? match?.[1] ?? tagList?.[1];
 		if (!name) return error(404, "NAME_UNKNOWN");
 		const action =
 			request.method === "GET" || request.method === "HEAD"
@@ -260,6 +266,7 @@ export class FakeRegistryWorld {
 		if (denied) return denied;
 		if (uploadMatch)
 			return this.upload(state, name, uploadMatch[2] ?? "", request, url);
+		if (tagList) return this.tagList(state, name, url);
 		if (!match) return error(404, "NAME_UNKNOWN");
 		const kind = match[2];
 		const reference = match[3] ?? "";
@@ -314,6 +321,26 @@ export class FakeRegistryWorld {
 			});
 		}
 		return this.manifest(state, repo, reference, request);
+	}
+
+	private tagList(state: HostState, name: string, url: URL): TransportResponse {
+		const { status, pageSize, link } = state.config.tagList ?? {};
+		if (status !== undefined) return error(status, "UNSUPPORTED");
+		const requested = Number(url.searchParams.get("n") ?? Infinity);
+		const size = Math.min(requested, pageSize ?? Infinity);
+		const last = url.searchParams.get("last");
+		const remaining = [...this.repo(state.config.host, name).tags.keys()]
+			.sort()
+			.filter((tag) => last === null || tag > last);
+		const tags = remaining.slice(0, size);
+		const next =
+			link ??
+			`</v2/${name}/tags/list?n=${size}&last=${tags.at(-1)}>; rel="next"`;
+		return json(
+			200,
+			{ name, tags },
+			remaining.length > tags.length && next !== false ? { link: next } : {},
+		);
 	}
 
 	private token(

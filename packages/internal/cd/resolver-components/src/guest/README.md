@@ -13,6 +13,20 @@ Rules for authors: authenticated calls go through
 `cookie` or other host-owned headers (the host drops them); never put
 credential-shaped keys in outputs (the core parser refuses them).
 
+`read` decides ownership, so it must report every existing resource that
+`reconcile` or `delete` would change. It may send only GET and HEAD.
+
+| Operation | `owner` | `ref.physicalId` | `observedJson` |
+| --- | --- | --- | --- |
+| `read` | `null` | `null` | `null` |
+| `reconcile` | the deployment | the recorded id, or `null` | the last outputs, or `null` |
+| `delete` | `null` | the id the host proved | `null` |
+
+A component whose provider can hold a tag, label or header writes `owner` in
+`reconcile` and returns the stored value as `owner` in the read result.
+Otherwise it returns `null`. Every `reconcile` and `delete` ends the instance,
+so a component keeps no state between calls.
+
 ## Runbook
 
 - `component.output-unparseable` naming a WIT path (`resolve-outcome.action`,

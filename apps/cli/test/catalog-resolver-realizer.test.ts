@@ -17,7 +17,7 @@ import {
 	ReconcileStatus,
 	SetRecordSchema,
 } from "@hobo/cd-core";
-import { sanitizeObservation } from "@hobo/cd-core/reconcile";
+import { sanitizeObservation, statusEventsFor } from "@hobo/cd-core/reconcile";
 import { releaseDiagnostics } from "@hobo/cd-release";
 import {
 	gitBlobSha,
@@ -690,6 +690,202 @@ describe("createCatalogResolverRealizer", () => {
 			await rm(dir, { recursive: true, force: true });
 		}
 	});
+	function startedAt(fenceToken: string) {
+		return statusEventsFor(
+			create(ReconcileObservationRecordSchema, {
+				campId: CAMP_ID,
+				reconcilerId: "conductor:other",
+				fenceToken,
+				status: ReconcileStatus.CONVERGING,
+				observedAt: new Date(0).toISOString(),
+			}),
+			"earlier",
+		).filter((event) => event.type === CD_EVENTS.ReconcileStarted);
+	}
+
+	describe("a tag that already exists", () => {
+		const releases = ["one", "two"].map((name) => {
+			const body = JSON.stringify({
+				schemaVersion: 2,
+				mediaType: "application/vnd.oci.image.index.v1+json",
+				manifests: [],
+				annotations: { name },
+			});
+			return {
+				body,
+				digest: `sha256:${createHash("sha256").update(body).digest("hex")}`,
+			};
+		});
+
+		async function secondRelease(options: {
+			readonly record: boolean;
+			readonly labels?: Record<string, string>;
+			readonly recordTenant?: string;
+			readonly recordKind?: string;
+			readonly recordCamp?: string;
+			readonly recordFence?: string;
+			readonly priorFence?: string;
+			readonly publishedBefore?: boolean;
+		}) {
+			const dir = await mkdtemp(join(tmpdir(), "catalog-owner-"));
+			const store = createRuntimeLocalEventStore({
+				dataDir: dir,
+				clock: createManualClock("2026-10-29T12:00:00Z"),
+			});
+			onTestFinished(async () => {
+				store.close();
+				await rm(dir, { recursive: true, force: true });
+			});
+			const declared = camp("@hobo/cloud-oci-registry", {
+				...OCI_LABELS,
+				...options.labels,
+			});
+			const ctx = {
+				tenant: "acme",
+				principal: { kind: "service" as const, id: "cd" },
+				now: () => 0,
+			};
+			let current = releases[0];
+			let tagged = options.publishedBefore ? current?.digest : undefined;
+			const realizer = createCatalogResolverRealizer({
+				store,
+				topology: { camps: async () => [declared], camp: async () => declared },
+				build: async () =>
+					create(BuildRecordSchema, {
+						buildId: DIGEST,
+						manifest: create(BuildManifestRecordSchema, {
+							labels: { [L.ociTags]: "stable" },
+							artifacts: [
+								{
+									name: "app",
+									kind: ArtifactKind.OCI_IMAGE,
+									digest: current?.digest ?? "",
+									coordinate: `ghcr.io/hobo/app@${current?.digest}`,
+								},
+							],
+						}),
+					}),
+				artifacts: noArtifacts,
+				http: async (request) => {
+					const reference = new URL(request.url).pathname.split("/").at(-1);
+					if (request.method === "PUT") tagged = current?.digest;
+					const digest = reference === "stable" ? tagged : reference;
+					const release = releases.find((entry) => entry.digest === digest);
+					return release
+						? {
+								status: request.method === "PUT" ? 201 : 200,
+								headers: {
+									"docker-content-digest": release.digest,
+									"content-type": "application/vnd.oci.image.index.v1+json",
+								},
+								body: release.body,
+							}
+						: { status: 404, headers: {}, body: "" };
+				},
+				credentials: { resolve: async () => ({ token: "t" }) },
+				now: () => 0,
+			});
+			const first = await realizer.converge(input, ctx);
+			expect(first.reasons).toEqual([]);
+			expect(tagged).toBe(releases[0]?.digest);
+			if (options.record) {
+				const report = sanitizeObservation({
+					observation: first,
+					campId: options.recordCamp ?? CAMP_ID,
+					reconcilerId: "conductor:test",
+					fence: 1n,
+					nowMs: 0,
+					observeFields: [],
+					management: CampManagement.MANAGED,
+				});
+				const row = report.resources[0];
+				if (!row) throw new Error("missing catalog observation");
+				expect(row.kind).toBe("catalog-resolver");
+				if (options.recordKind !== undefined) row.kind = options.recordKind;
+				if (options.recordFence !== undefined)
+					report.fenceToken = options.recordFence;
+				const earlier =
+					options.priorFence === undefined ? [] : startedAt(options.priorFence);
+				await store.append(
+					CD_STREAMS.campStatus(CAMP_ID),
+					[...earlier, ...statusEventsFor(report, "first")],
+					{
+						expectedSeq: 0,
+						actor: ctx.principal,
+						tenant: options.recordTenant ?? ctx.tenant,
+						fenceToken: 1n,
+					},
+				);
+			}
+			current = releases[1];
+			const second = await realizer.converge(input, ctx);
+			return {
+				codes: second.reasons.map((reason) => reason.code),
+				moved: tagged === releases[1]?.digest,
+			};
+		}
+
+		it.each([
+			["the Camp's history records its content", { record: true }],
+			["the same fence started the pass", { record: true, priorFence: "1" }],
+			["the prior lease recorded it", { record: true, recordFence: "0" }],
+			[
+				"the topology names it as the Camp's own",
+				{ record: false, labels: { [L.owned]: "ghcr.io/hobo/app:stable" } },
+			],
+			[
+				"the topology names every repository of its namespace",
+				{ record: false, labels: { [L.owned]: "ghcr.io/hobo/*:stable" } },
+			],
+		])("moves when %s", async (_label, options) => {
+			expect(await secondRelease(options)).toEqual({ codes: [], moved: true });
+		});
+
+		it.each([
+			["nothing records it", { record: false }],
+			[
+				"a different realizer recorded the ID",
+				{ record: true, recordKind: "service" },
+			],
+			["the resource kind is missing", { record: true, recordKind: "" }],
+			[
+				"the observation names another Camp",
+				{ record: true, recordCamp: "other" },
+			],
+			["the fence is missing", { record: true, recordFence: "" }],
+			["the fence is noncanonical", { record: true, recordFence: "01" }],
+			[
+				"a higher fence already started a pass",
+				{ record: true, priorFence: "1", recordFence: "0" },
+			],
+			[
+				"only another tenant's history records it",
+				{ record: true, recordTenant: "other" },
+			],
+			[
+				"someone else had published the content it records",
+				{ record: true, publishedBefore: true },
+			],
+			[
+				"the topology names a different tag",
+				{ record: false, labels: { [L.owned]: "ghcr.io/hobo/app:latest" } },
+			],
+			[
+				"the topology names the tag without its repository",
+				{ record: false, labels: { [L.owned]: "stable" } },
+			],
+			[
+				"the topology names another namespace",
+				{ record: false, labels: { [L.owned]: "ghcr.io/*:stable" } },
+			],
+		])("stays where it is when %s", async (_label, options) => {
+			expect(await secondRelease(options)).toEqual({
+				codes: ["RESOLVER_OWNERSHIP_UNPROVEN"],
+				moved: false,
+			});
+		});
+	});
+
 	describe("a host that loses the Camp in the middle of a publish", () => {
 		const images = ["hobo-cli", "hobo-sdk"].map((name) => {
 			const body = JSON.stringify({
@@ -787,7 +983,7 @@ describe("createCatalogResolverRealizer", () => {
 		) =>
 			store.append(
 				CD_STREAMS.campStatus(CAMP_ID),
-				[{ type: CD_EVENTS.ReconcileStarted, data: {} }],
+				startedAt(fenceToken.toString()),
 				{
 					expectedSeq: 0,
 					actor: { kind: "service", id: "conductor:other" },

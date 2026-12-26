@@ -8,7 +8,8 @@ interface Props {
 	details?: boolean;
 }
 const { details = false } = Astro.props;
-const listings = new Map((await loadListings()).map(({ anchor, app }) => [anchor, app]));
+const { runnable } = await loadListings();
+const listings = new Map(runnable.map(({ anchor, app }) => [anchor, app]));
 const names = new Map([...listings].map(([anchor, { title }]) => [anchor, title]));
 const browserApps = [...listings]
 	.filter(([, app]) => app.targets.some(({ id, deploy }) => id === "browser" && deploy))

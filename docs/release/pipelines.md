@@ -269,16 +269,11 @@ The job refuses to publish a release that is unsigned, does not start, does not 
 
 Publishing puts the release version on the train's runner image in GHCR, then adds the files to the `runner-controller-releases` branch. Files on that branch are only added; the index is replaced. Each version keeps its signature as `<version>.<hash>.sigstore.json`. The base URL for `HOBO_CI_RUNNER_RELEASE_INDEX` and a host's `controller.releases` is `https://raw.githubusercontent.com/Hobo-Labs/HoBo/runner-controller-releases/`.
 
-HoBo CD and the runner host check the SHA-256 digest from the index, not the signature. An `HTTP_INDEX` source cannot require provenance, so the signature protects what this workflow publishes, not a later change to the branch.
+A Station accepts a runner controller release only when `release-hobo.yml` on `main` signed both the file and the index that lists it. It reads the signature from `index.hobo-ci-worker-release.json.sigstore.json` and checks it against Sigstore's public-good root. It never approves an unsigned, changed or differently signed release, whether a source found it or someone recorded it by hand. A host runs only the digest the Station approved, except for its first release, which the operator adopts by hand and must check first. See [signed runner releases](../../apps/cli/CD.md#signed-runner-releases).
 
 ### Turning on runner controller releases
 
-Fix these first. Until then a published release does not reach a host:
-
-- The Station must hold the release bytes before it first polls the version. HoBo CD records a build from an `HTTP_INDEX` source only if its artifact store already has them; otherwise the source's journal says `artifact-unverifiable` and that version is not tried again. The Station does not fetch them itself, because it has no setting for which Sigstore root and issuer to trust. By hand, download the file, check it with `gh attestation verify <file> --repo Hobo-Labs/HoBo --signer-workflow Hobo-Labs/HoBo/.github/workflows/release-hobo.yml --source-ref refs/heads/main`, and store it with `hobo cd build record --file hobo.application.json`, where that `hobo.application/v1` file lists it as a `service` entry under a Bindle no pipeline uses. The fleet's source polls every five minutes, so this is a race and not a way to run the fleet.
-- The fleet's delivery module must subscribe only to releases that are built. Its default also waits for `index.hobo-ci-local-runner-release.json`, which nothing publishes.
-
-Then the repository owner:
+The repository owner:
 
 1. Makes the repository readable without a credential, or picks another host. The job checks this first and refuses if it cannot read the released commit anonymously.
 2. Restricts who can push to `runner-controller-releases`, and lets this workflow create it and push to it.
@@ -286,7 +281,7 @@ Then the repository owner:
 4. Merges a pull request that sets `publish` to `true` and changes the expected value in `scripts/test/runner-controller-release.test.ts`.
 5. Runs the release with `release_main` and checks that `release-runner-controller` succeeds.
 6. On the Station, supplies `owner://HOBO_CI_GHCR_READ_TOKEN`, exports a `fanoutCost` (without one no fan-out starts), and applies the [runner fleet module](../../packages/internal/providers/ci/gh-actions/deploy/runner-fleet/README.md) with `HOBO_CI_RUNNER_RELEASE_INDEX` set to the base URL.
-7. On each host, sets `controller.releases` to the base URL and `HOBO_CI_DEPS_ROOT` to a checkout, and adopts the first release by hand.
+7. On each host, sets `controller.releases` to the base URL and `HOBO_CI_DEPS_ROOT` to a checkout, and adopts the first release by hand. No Station judges that one, so check its signature before running it: `gh attestation verify <file> --repo Hobo-Labs/HoBo --signer-workflow Hobo-Labs/HoBo/.github/workflows/release-hobo.yml --source-ref refs/heads/main`.
 
 To stop, set `publish` back to `false` on `main` and cancel any release run in progress. Published releases stay on the branch.
 
@@ -360,6 +355,8 @@ Multi-arch builds are **native-only** on `hobo` runners (amd64 or arm64 per box)
 The [site Mise tasks](../../.mise/tasks/site.toml) build the workspace dependencies and the release CLI in one Turbo graph. Astro checks and builds the site. The assembled site includes `.nojekyll`, and the browser WIT runtime. Its examples and landing page run against the built files before upload. The build attests a manifest binding the source SHA, site tree, and release CLI archive.
 
 The publish job uses the existing `github-pages` environment. It downloads the candidate by artifact ID, verifies the attestation and both digests, then runs HoBo builds. `gh attestation verify` receives the repository, signer workflow and source digest as `--flag=<value>` and the manifest path after `--`, so no value is read as another flag. Candidate and stable use the same artifact and build journal. Before stable promotion, the job checks that `gh-pages` still names the candidate revision. Each promotion has its own bounded convergence check. A rerun can retry promotion for the same revision while the freshness gate prevents an older revision from replacing a newer one.
+
+Every commit HoBo pushes to `gh-pages` ends with a `HoBo-Owner` trailer. The next release replaces the branch only when its latest commit carries this Camp's trailer or the topology names the branch in `hobo.cd/owned`. A branch with another deployment's trailer is refused.
 
 The Pages convergence probe (`githubApiProbeTransport` in [`create-github-release.mts`](../../scripts/release/create-github-release.mts)) reads `GET /pages/builds/latest` and `GET /git/ref/heads/gh-pages` with the [documented](https://docs.github.com/en/rest/pages/pages#get-latest-pages-build) `accept: application/vnd.github+json` and `x-github-api-version: 2022-11-28`, whatever the caller sent. [`release-build-realize.test.ts`](../../scripts/test/release-build-realize.test.ts) ends every test that opens the GitHub world with `assertPactHonoured()`, so a request the GitHub pact does not declare fails the test.
 

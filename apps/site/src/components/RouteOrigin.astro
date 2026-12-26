@@ -1,11 +1,11 @@
 ---
 import type { ComponentProps } from "astro/types";
-import Icon from "./ExampleIcon.astro";
 import RouteHub from "./RouteHub.astro";
 import RouteLines from "./RouteLines.astro";
+import RouteSource from "./RouteSource.astro";
 
 interface Props {
-	icon: ComponentProps<typeof Icon>["name"];
+	icon: ComponentProps<typeof RouteSource>["icon"];
 	name: string;
 	source: string;
 	pair?: boolean;
@@ -15,17 +15,7 @@ interface Props {
 const { icon, name, source, pair = false, trace = false, four = false } = Astro.props;
 ---
 
-<button
-	type="button"
-	class="route-start"
-	data-node="source"
-	aria-label={"Switch app · " + name}
-	aria-haspopup="dialog"
->
-	<span class="route-document"><Icon name={icon} size={38} /></span>
-	<i class="node-tool"><Icon name="switch" size={14} /></i>
-	<strong>{source}<span>Switch app</span></strong>
-</button>
+<RouteSource icon={icon} name={name} source={source} />
 <div class="route-track" aria-hidden="true">
 	<span></span>
 </div>

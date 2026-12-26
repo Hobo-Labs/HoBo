@@ -45,4 +45,5 @@ message LakebedCapsuleRecord {
   string url = 3;
   // sha256 content address of the served artifact, when the driver knows it.
   string artifact_digest = 4;
+  string owner_mark = 5;
 }
