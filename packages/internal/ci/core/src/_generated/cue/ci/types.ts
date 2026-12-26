@@ -203,6 +203,7 @@ repositoryId: number
 runAttempt: number
 runId: number
 runnerName: string
+vcpus?: number
 }
 export interface CiEvent {
 accountId: string

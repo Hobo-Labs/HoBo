@@ -105,10 +105,11 @@ deployment, set the marker to the value the refusal names.
 | Load Balancers, Cloud Firewalls | The id this deployment recorded, or the exact generated name `hobo-<owner mark>` |
 | Spaces | The recorded `<region>/<bucket>` id, or the exact generated name `hobo-<owner mark>` |
 
-A Load Balancer's `tag` and a Cloud Firewall's `tags` select the Droplets they apply
-to, and Spaces documents no bucket tags, so none of the three can carry a marker. If the answer to their create is lost before the id is
-recorded, a retry with an authored name finds the resource and refuses it; check it
-and remove it by hand. Writing tags needs the `tag:create` scope on the token.
+A Load Balancer's `tag` and a Cloud Firewall's `tags` select the Droplets they
+apply to, and Spaces documents no bucket tags, so none of the three can carry a
+marker. If the answer to their create is lost before the id is recorded, a retry
+with an authored name finds the resource and refuses it; check it, then remove it
+or import its name. Writing tags needs the `tag:create` scope on the token.
 
 The id of a Spaces bucket is `<region>/<bucket>`, for example `nyc3/assets`, and the
 id of a function is `<namespace>/<function>`. When a request pins such an id and
