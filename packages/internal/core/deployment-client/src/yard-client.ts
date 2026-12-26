@@ -552,6 +552,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 		deploymentPlan: DeploymentPlan,
 		options: Parameters<YardClient["teardown"]>[1],
 		held: readonly ProgressEvent[],
+		expectedSeq?: number,
 	): ReturnType<YardClient["teardown"]> {
 		const { deploymentId, session } = options;
 		const first = deploymentPlan.resources[0];
@@ -567,6 +568,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 				...sessionScope(session),
 				correlationId: `down:${deploymentId}`,
 				recoveryEvidence: options.recoveryEvidence ?? [],
+				...(expectedSeq !== undefined && { expectedSeq }),
 			},
 		);
 		if (tenantQuota && compensation.status === "rolled-back")
@@ -926,7 +928,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 				? blocked(
 						"The record cannot say how to destroy everything that remains, because an earlier change is unfinished or a resource was imported. Run `hobo down` in the project, then retry.",
 					)
-				: destroyPlanned(recorded, options, held);
+				: destroyPlanned(recorded, options, held, current.at(-1)?.seq ?? 0);
 		},
 	};
 	return client;
