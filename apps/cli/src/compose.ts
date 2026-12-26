@@ -555,10 +555,15 @@ function resolverBackedProviderFor(
 ): IacProvider | undefined {
 	const transport =
 		deps.resolverTransport ?? createFetchHttpTransport(globalThis.fetch);
+	const imports = (env.HOBO_IMPORT_RESOURCES ?? "")
+		.split(",")
+		.map((name) => name.trim())
+		.filter((name) => name !== "");
 	const cloudflareToken = env.CLOUDFLARE_API_TOKEN;
 	const cloudflareAccountId = env.CLOUDFLARE_ACCOUNT_ID;
 	if (cloudflareToken && cloudflareAccountId) {
 		return createResolverBackedIacProvider({
+			imports,
 			store: deps.store,
 			registry: cloudflareResolverRegistry({
 				accountId: cloudflareAccountId,
@@ -575,6 +580,7 @@ function resolverBackedProviderFor(
 	if (vercelToken) {
 		const teamId = vercelTeamIdOf(env);
 		return createResolverBackedIacProvider({
+			imports,
 			store: deps.store,
 			registry: vercelResolverRegistry({
 				resolveCredential: hostCredentialResolver(

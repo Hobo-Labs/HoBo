@@ -1,4 +1,5 @@
 export { type AdminPagesOptions, adminPages } from "./admin.js";
+export { type CapabilityDesk, capabilityPages } from "./capabilities.js";
 export {
 	type DeploymentPagesOptions,
 	deploymentPages,

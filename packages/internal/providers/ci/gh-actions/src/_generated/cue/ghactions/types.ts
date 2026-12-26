@@ -113,6 +113,8 @@ RelayCacheLease?: RelayCacheLease
 RelayCacheAssignment?: RelayCacheAssignment
 RelayCacheJob?: RelayCacheJob
 RelayCacheInflightEntry?: RelayCacheInflightEntry
+RelayCacheLabelHold?: RelayCacheLabelHold
+RelayCacheOfferUsage?: RelayCacheOfferUsage
 RelayCacheInflight?: RelayCacheInflight
 RelayCachePending?: RelayCachePending
 RelayCacheDelivery?: RelayCacheDelivery
@@ -542,6 +544,7 @@ terminalReason?: ("completed" | "expired")
 export interface RelayCacheInflightEntry {
 createdAt: string
 jobKey: string
+launchRequestedAt?: string
 leaseId: RelayCacheLeaseId
 offerId: string
 provider: string
@@ -552,18 +555,63 @@ reservedPaidMicros?: number
 runsOn?: string
 sandboxReservedAllowanceJson?: string
 }
+export interface RelayCacheLabelHold {
+freeValidUntil?: string
+jobKey: RelayCacheJobKey
+observedAt: string
+offerId: string
+pickupMissed?: boolean
+priceMicrosPerMinute?: number
+provider: string
+providerAccountId?: string
+queuedAt: string
+reservedFreeMinutes?: number
+reservedMinutes?: number
+reservedPaidMicros?: number
+runsOn: string
+startedAt?: string
+}
+export interface RelayCacheOfferUsage {
+billedFreeMinutes?: number
+billedMinutes?: number
+completedAt: string
+offerId: string
+paidMicros?: number
+provider: string
+providerAccountId: string
+}
 export interface RelayCacheInflight {
 accountId: string
+/**
+ * @maxItems 500
+ */
+closedLabelJobs?: RelayCacheJobKey[]
 /**
  * @maxItems 1000
  */
 entries?: RelayCacheInflightEntry[]
 holdsKnown?: boolean
+/**
+ * @maxItems 1000
+ */
+labelHolds?: RelayCacheLabelHold[]
+/**
+ * @maxItems 200
+ */
+offerHealthJson?: string[]
 rebuiltAt?: string
 /**
  * @maxItems 50
  */
 recentTerminal?: RelayCacheLeaseId[]
+/**
+ * @maxItems 500
+ */
+settledLabelJobs?: RelayCacheJobKey[]
+/**
+ * @maxItems 4000
+ */
+usage?: RelayCacheOfferUsage[]
 }
 export interface RelayCachePending {
 /**
