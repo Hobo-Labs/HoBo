@@ -1,85 +1,93 @@
-import { parseArgs } from "node:util";
-
-type UpgradeEvidence = {
-	current?: string;
-	candidate?: string;
-	architecture?: string;
-	hostArchitecture: string;
-	validUntil?: string;
-	archiveRevision?: string;
-	restoreVerified?: boolean;
-	availableBytes?: string;
-	requiredBytes?: string;
-};
-
-export function checkUpgrade(evidence: UpgradeEvidence, now: number) {
-	const revision = /^[a-f0-9]{40}$/u;
-	const current = evidence.current ?? "";
-	const candidate = evidence.candidate ?? "";
-	const reasons = [];
-	if (
-		!revision.test(current) ||
-		!revision.test(candidate) ||
-		current === candidate
-	) {
-		reasons.push("distinct-pinned-revisions-required");
-	}
-	if (
-		!evidence.architecture ||
-		evidence.architecture !== evidence.hostArchitecture
-	) {
-		reasons.push("incompatible-architecture");
-	}
-	const expiration = Date.parse(evidence.validUntil ?? "");
-	if (
-		!Number.isFinite(expiration) ||
-		expiration <= now ||
-		new Date(expiration).toISOString() !== evidence.validUntil
-	) {
-		reasons.push("bundle-expired-or-undated");
-	}
-	if (
-		!revision.test(current) ||
-		evidence.archiveRevision !== current ||
-		!evidence.restoreVerified
-	) {
-		reasons.push("verified-matching-archive-required");
-	}
-	const byteCount = /^(0|[1-9][0-9]{0,19})$/u;
-	const available = evidence.availableBytes ?? "";
-	const required = evidence.requiredBytes ?? "";
-	if (
-		!byteCount.test(available) ||
-		!byteCount.test(required) ||
-		required === "0" ||
-		BigInt(available) < BigInt(required)
-	) {
-		reasons.push("insufficient-or-unknown-disk");
-	}
-	return { readyForIsolatedCanary: reasons.length === 0, reasons };
+export interface UpgradeEvidence {
+	readonly newerRevision: boolean;
+	readonly hostPlatform: string | undefined;
+	readonly imagePlatforms: readonly string[] | undefined;
+	readonly validUntilMs: number | undefined;
+	readonly archiveMatches: boolean;
+	readonly healthy: boolean;
+	readonly recoveryFolderFree: boolean;
+	readonly disks: readonly {
+		readonly available: number | undefined;
+		readonly required: number;
+	}[];
+	readonly canary: boolean;
+	readonly passedCanary: boolean;
+	readonly approved: boolean;
 }
 
-if (import.meta.main) {
-	const { values } = parseArgs({
-		options: {
-			current: { type: "string" },
-			candidate: { type: "string" },
-			architecture: { type: "string" },
-			validUntil: { type: "string" },
-			archiveRevision: { type: "string" },
-			restoreVerified: { type: "boolean" },
-			availableBytes: { type: "string" },
-			requiredBytes: { type: "string" },
-		},
-	});
-	const plan = checkUpgrade(
-		{ ...values, hostArchitecture: process.arch },
-		Date.now(),
-	);
-	console.log(
-		plan.readyForIsolatedCanary
-			? "The supplied evidence passed preflight for an isolated Nod canary."
-			: `Nod upgrade preflight blocked: ${plan.reasons.join(", ")}.`,
-	);
-	process.exitCode = plan.readyForIsolatedCanary ? 0 : 1;
+const refusals = {
+	"no-newer-revision": "This folder already holds the newest Nod HoBo knows.",
+	"candidate-not-prepared":
+		"The new Nod images are missing or are not the ones prepared. Run upgrade prepare.",
+	"incompatible-architecture":
+		"The new Nod images do not match this computer’s architecture.",
+	"preparation-expired":
+		"The prepared upgrade has expired. Run upgrade prepare again.",
+	"verified-backup-required":
+		"There is no intact backup of this Nod at its current revision. Run pnpm --silent backup run in its folder first.",
+	"installation-unhealthy":
+		"Nod is not fully running or does not accept its access token. Run hobo up in its folder first.",
+	"recovery-folder-exists":
+		"The recovery folder already exists. Give a path that does not exist yet.",
+	"insufficient-or-unknown-disk":
+		"There is not enough free disk to back Nod up and to restore it beside the upgraded copy.",
+	"passed-canary-required":
+		"No canary has passed with these exact images. Upgrade a canary first.",
+	"owner-approval-required": "Going beyond the canary needs your approval.",
+} as const;
+
+export type Refusal = keyof typeof refusals;
+
+export class UpgradeRefused extends Error {
+	constructor(readonly reasons: readonly Refusal[]) {
+		super(
+			[
+				"The upgrade was refused. Nod was not stopped.",
+				...reasons.map((reason) => `${reason}: ${refusals[reason]}`),
+			].join("\n"),
+		);
+	}
+}
+
+export function checkUpgrade(
+	evidence: UpgradeEvidence,
+	now: number,
+): readonly Refusal[] {
+	const { hostPlatform, imagePlatforms, validUntilMs } = evidence;
+	const beyondCanary: Refusal[] = !evidence.passedCanary
+		? ["passed-canary-required"]
+		: evidence.approved
+			? []
+			: ["owner-approval-required"];
+	const checks: readonly (readonly [boolean, Refusal])[] = [
+		[evidence.newerRevision, "no-newer-revision"],
+		[imagePlatforms !== undefined, "candidate-not-prepared"],
+		[
+			hostPlatform !== undefined &&
+				(imagePlatforms ?? [hostPlatform]).every(
+					(platform) => platform === hostPlatform,
+				),
+			"incompatible-architecture",
+		],
+		[
+			validUntilMs === undefined
+				? imagePlatforms === undefined
+				: validUntilMs > now,
+			"preparation-expired",
+		],
+		[evidence.archiveMatches, "verified-backup-required"],
+		[evidence.healthy, "installation-unhealthy"],
+		[evidence.recoveryFolderFree, "recovery-folder-exists"],
+		[
+			evidence.disks.every(
+				({ available, required }) =>
+					available !== undefined && available >= required,
+			),
+			"insufficient-or-unknown-disk",
+		],
+	];
+	return [
+		...checks.flatMap(([met, reason]) => (met ? [] : [reason])),
+		...(evidence.canary ? [] : beyondCanary),
+	];
 }
