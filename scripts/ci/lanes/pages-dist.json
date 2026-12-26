@@ -9,7 +9,8 @@
   "verdict": "tree",
   "paths": [
     "apps/site/**",
-    "examples/**"
+    "examples/**",
+    "scripts/ci/lanes/pages-dist.*"
   ],
   "turbo": true,
   "seconds": 120,
