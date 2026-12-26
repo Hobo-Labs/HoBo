@@ -2944,6 +2944,15 @@ A working workload reader and Vercel connection are still required to deploy.
 
 ### Owner recovery transitions
 
+When GitHub cannot show an App registration, check the slug and registration
+visibility with its owner. A 404 can mean the registration is private. A
+permission refusal calls for an access check. If the homepage differs,
+verify the intended App before editing its Homepage URL. The wizard shows
+the approved relay address and rechecks GitHub after each correction.
+These steps preserve the connected store. They never create another App,
+request a device grant or replace a signing key. A saved ID and signing key
+can still be checked directly against GitHub's authenticated App endpoint.
+
 | State | Event and next action | Safety boundary |
 | --- | --- | --- |
 | Pair | Accept a current invitation and review revision, targets, retention and optional rotation. | Pairing alone grants no deployment approval. |
