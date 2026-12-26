@@ -205,6 +205,7 @@ export function auditRoleOfCredentials(
 
 export type TenantKeys = Readonly<{
 	account: KeyPair;
+	accountSigning: KeyPair;
 	xkey: KeyPair;
 	users: Readonly<Record<StaticUser, KeyPair>>;
 	scoped: Readonly<Record<DeviceTemplate, KeyPair>>;
@@ -232,6 +233,7 @@ export function tenantKeys(
 	} satisfies Record<DeviceTemplate, KeyPair>;
 	return {
 		account: derive("account", "account"),
+		accountSigning: derive("account-signing", "account"),
 		xkey: derive("callout-xkey", "curve"),
 		users,
 		scoped,
@@ -248,13 +250,22 @@ export function mintAccount(
 	const scoped = (template: DeviceTemplate) =>
 		listed.has(template) ? [keys.scoped[template].getPublicKey()] : [];
 	return mintAccountWithSigningKeys(keys, tenant, operatorSigningSeed, {
-		account: [],
+		account: [keys.accountSigning.getPublicKey()],
 		scoped: {
 			observer: scoped("observer"),
 			executor: scoped("executor"),
 			dispatcher: scoped("dispatcher"),
 		},
 	});
+}
+
+export function withAccountSigningKey(
+	signing: AccountSigningKeys,
+	keys: TenantKeys,
+): AccountSigningKeys {
+	return signing.account.length > 0
+		? signing
+		: { ...signing, account: [keys.accountSigning.getPublicKey()] };
 }
 
 export type AccountSigningKeys = Readonly<{

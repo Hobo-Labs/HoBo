@@ -1,4 +1,5 @@
 export {
+	calloutSeeds,
 	connectAuthorityBus,
 	createNatsBusConnector,
 	provisionTopology,

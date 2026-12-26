@@ -27,6 +27,7 @@ import {
 	signingKeysOfAccountJwt,
 	staticCredentials,
 	tenantKeys,
+	withAccountSigningKey,
 } from "./nats-jwt.js";
 import { natsWire } from "./nats-wire.js";
 import {
@@ -69,6 +70,7 @@ type CalloutInput = Readonly<{
 	servers: readonly string[];
 	credentials: string;
 	xkeySeed: string;
+	accountSigningSeed?: string;
 	scopedSeeds: Readonly<Record<"observer" | "executor" | "dispatcher", string>>;
 	registry: RegistryView;
 	replay: ReplayStore;
@@ -130,12 +132,17 @@ export async function provisionTopologyOver(
 			input.servers,
 			input.operatorSigningSeed,
 			keys.account.getPublicKey(),
-			(published) =>
-				mint(
+			(published) => {
+				const listed =
 					published === undefined
 						? undefined
-						: signingKeysOfAccountJwt(published, keys.account.getPublicKey()),
-				),
+						: signingKeysOfAccountJwt(published, keys.account.getPublicKey());
+				return mint(
+					listed === undefined
+						? undefined
+						: withAccountSigningKey(listed, keys),
+				);
+			},
 			clients,
 		);
 	const credentials = {
@@ -166,6 +173,16 @@ export async function provisionTopologyOver(
 			executor: seedText(keys.scoped.executor.getSeed()),
 			dispatcher: seedText(keys.scoped.dispatcher.getSeed()),
 		},
+	};
+}
+
+export function calloutSeeds(
+	input: Readonly<{ operatorSigningSeed: string; tenant: TenantId }>,
+) {
+	const keys = tenantKeys(input.operatorSigningSeed, input.tenant);
+	return {
+		xkeySeed: seedText(keys.xkey.getSeed()),
+		accountSigningSeed: seedText(keys.accountSigning.getSeed()),
 	};
 }
 
@@ -315,6 +332,7 @@ export function startCalloutResponder(
 		servers: readonly string[];
 		credentials: string;
 		xkeySeed: string;
+		accountSigningSeed?: string;
 		scopedSeeds: Readonly<
 			Record<"observer" | "executor" | "dispatcher", string>
 		>;
@@ -341,6 +359,7 @@ export async function calloutResponderOver(
 	const deps = {
 		xkey: fromSeed(encoder.encode(input.xkeySeed)),
 		accountPublicKey: accountOfCredentials(input.credentials),
+		accountSigningSeed: input.accountSigningSeed,
 		scopedSeeds: input.scopedSeeds,
 		registry: input.registry,
 		replay: input.replay,

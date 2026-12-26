@@ -40,13 +40,23 @@ skip without it unless `CI` is set, and the lane's checks run them with it.
 ## Behavior notes
 
 - **Derived tenant keys.** The account key, the callout xkey, the static
-  users' keys and the three scoped signing keys are derived (HKDF-SHA-256)
+  users' keys, the account signing key and the three scoped signing keys are
+  derived (HKDF-SHA-256)
   from the operator signing seed and the tenant id. Provisioning a tenant
   twice therefore yields the same account and keys, which is what makes
   `provisionTopology` idempotent with no store of its own. Whoever holds the
   operator signing seed can already sign any account, so the derivation
-  widens nothing. The callout's `xkeySeed` is
-  `tenantKeys(seed, tenant).xkey`, since `provisionTopology` does not return it.
+  widens nothing. `calloutSeeds({ operatorSigningSeed, tenant })` answers the
+  two seeds the callout needs beside the scoped ones: its `xkeySeed`, whose
+  public half is in the account JWT, and the `accountSigningSeed`.
+- **Who signs a callout answer.** The device's user JWT is signed by its
+  template's scoped key, which is what limits the device. The authorization
+  response around it is signed by the account signing key: `nats-server` 2.15.4
+  and later accept a response only from the account or an unscoped signing key,
+  sealed or not. That key can sign any user of the tenant account, so it is
+  kept with the scoped keys and only the authority reads it. A responder
+  started without `accountSigningSeed` signs with the scoped key, which 2.15.3
+  accepts and 2.15.4 refuses.
 - **The system account.** `provisionTopology` pushes the account JWT with
   `$SYS.REQ.CLAIMS.UPDATE`, as a user of a system account also derived from
   the operator signing seed (`systemAccount`, `mintSystemAccount`). The
@@ -111,7 +121,8 @@ stays under the server's 4 KiB control line either way
 does not undo it (L42): it reads the account JWT the resolver holds
 (`$SYS.REQ.ACCOUNT.<account>.CLAIMS.LOOKUP`, which the derived system user
 may publish) and re-issues the account with the signing keys listed there;
-only an account the resolver does not hold yet gets the derived scoped keys.
+only an account the resolver does not hold yet gets the derived scoped keys,
+and an account published with no account signing key gets the derived one.
 A lookup answer that is not this account's JWT fails provisioning and pushes
 nothing. `provisionTopologyOver(clients, input, { signingKeys })` (internal)
 takes the slots' keys instead. `test/signing-keys.integration.test.ts` adds,
