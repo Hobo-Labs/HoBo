@@ -52,15 +52,23 @@ export type RelaySetupWriterCredential = Readonly<{
 
 export type RelaySetupWriteRefusal =
 	| "writer-refused"
+	| "ownership-unproven"
 	| "store-unavailable"
 	| "store-not-writable";
 
 export class RelaySetupWriteError extends Error {
 	readonly code: RelaySetupWriteRefusal;
-	constructor(code: RelaySetupWriteRefusal) {
+	readonly written: readonly string[];
+	readonly remedy: string;
+	constructor(
+		code: RelaySetupWriteRefusal,
+		details: Readonly<{ written?: readonly string[]; remedy?: string }> = {},
+	) {
 		super(`relay setup write failed (${code})`);
 		this.name = "RelaySetupWriteError";
 		this.code = code;
+		this.written = details.written ?? [];
+		this.remedy = details.remedy ?? "";
 	}
 }
 
@@ -139,6 +147,7 @@ function setupResult(
 		written?: readonly string[];
 		refused?: readonly string[];
 		remaining?: readonly string[];
+		remedy?: string;
 	}> = {},
 ): CallToolResult {
 	const message = create(RelayMcpSetupResultSchema, {
@@ -146,6 +155,7 @@ function setupResult(
 		written: [...(lists.written ?? [])],
 		refused: [...(lists.refused ?? [])],
 		remaining: [...(lists.remaining ?? [])],
+		remedy: lists.remedy ?? "",
 	});
 	return view(
 		toJsonString(RelayMcpSetupResultSchema, message, {
@@ -305,16 +315,23 @@ export function createRelaySetupMcp(
 		try {
 			await write({ clientId, clientSecret }, accepted);
 		} catch (error) {
-			const code =
+			const failed =
 				error instanceof RelaySetupWriteError
-					? error.code
-					: "store-unavailable";
+					? error
+					: new RelaySetupWriteError("store-unavailable");
+			const { code } = failed;
+			const written = [...failed.written].sort();
 			reportRelayFailure(
 				"hobo_ci_relay_setup_write_failed",
 				{ code, entries: accepted.size },
 				undefined,
 			);
-			return setupResult(code, { refused, remaining: open });
+			return setupResult(code, {
+				written,
+				refused,
+				remaining: open.filter((name) => !written.includes(name)),
+				remedy: failed.remedy,
+			});
 		}
 		const written = [...accepted.keys()].sort();
 		return setupResult("written", {

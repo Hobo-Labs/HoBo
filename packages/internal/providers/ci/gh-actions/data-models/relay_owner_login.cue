@@ -35,7 +35,7 @@ package ghactions
 #RelayOwnerSignOut: {sessions_issued_before_ms: int & >0 & <=9007199254740991}
 
 #RelayOwnerLoginError: {
-	error: "authorization_pending" | "access_denied" | "expired_token" | "invalid_request" | "not_owner" | "not_configured" | "device_flow_unavailable" | "session_required" | "not_resolvable" | "not_bound" | "github_refused" | "writer_refused" | "store_unavailable"
+	error: "authorization_pending" | "access_denied" | "expired_token" | "invalid_request" | "not_owner" | "not_configured" | "device_flow_unavailable" | "session_required" | "not_resolvable" | "not_bound" | "github_refused" | "writer_refused" | "ownership_unproven" | "store_unavailable"
 } | {
 	error:    "slow_down"
 	interval: int & >=1 & <=120
