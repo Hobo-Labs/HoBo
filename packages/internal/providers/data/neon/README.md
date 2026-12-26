@@ -39,8 +39,10 @@ pages in `CLAIMABLE_NEON_SOURCES` and recorded the date in
 - **Create.** One unauthenticated registration asks for Postgres and returns a
   project and an identity assertion. Neon documents no idempotency key and no
   lookup, so a registration is sent at most once per key. If its answer is lost,
-  the key stays in flight and `PROVIDER_OPERATION_AMBIGUOUS` says so. A project
-  created that way expires unclaimed.
+  the key stays in flight. A project created without a Postgres grant also
+  keeps its key in flight. In both cases a retry returns
+  `PROVIDER_OPERATION_AMBIGUOUS` without sending another registration.
+  An unclaimed project expires on its own.
 - **Read.** The assertion is exchanged for a 15-minute access token, which reads
   the pooled connection string. The direct endpoint is that host without
   `-pooler`. Both strings go to secret custody.

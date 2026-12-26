@@ -66,12 +66,18 @@ describe("registering a Claimable Neon project", () => {
 		).toBe(false);
 	});
 
-	it("refuses a project without postgres", async () => {
+	it("does not register again when a project was created without Postgres", async () => {
 		const neon = fakeClaimableNeon();
+		const store = intentStore();
 		neon.postgresGranted = false;
-		await expect(clientFor(neon.http).register(REGISTRATION)).rejects.toThrow(
-			"without granting postgres",
-		);
+		await expect(
+			clientFor(neon.http, { store }).register(REGISTRATION),
+		).rejects.toThrow("without granting postgres");
+		neon.postgresGranted = true;
+		await expect(
+			clientFor(neon.http, { store }).register(REGISTRATION),
+		).rejects.toMatchObject({ code: "PROVIDER_OPERATION_AMBIGUOUS" });
+		expect(neon.sent("POST", REGISTER)).toBe(1);
 	});
 
 	it("sends nothing for a source or key Neon would refuse", async () => {

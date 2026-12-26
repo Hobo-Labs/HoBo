@@ -406,16 +406,12 @@ export function createClaimableNeonClient(
 			const postgres = registration.capabilities.some(
 				({ capability, granted }) => capability === "postgres" && granted,
 			);
-			await store.settle(
-				postgres
-					? { ...intent, state: "created", allocation }
-					: { ...intent, state: "failed" },
-			);
 			if (!postgres)
 				throw new NeonProviderError(
 					"PROVIDER_CONTRACT_CHANGED",
 					"Claimable Neon registered a project without granting postgres. The project expires unclaimed",
 				);
+			await store.settle({ ...intent, state: "created", allocation });
 			return { allocation, adopted: false };
 		},
 
