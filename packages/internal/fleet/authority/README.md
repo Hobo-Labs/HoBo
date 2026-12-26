@@ -17,6 +17,12 @@ Operating it: [the fleet runbooks](../../../../docs/runbooks/fleet/index.md).
 | `createStatusFeed` | Emits the availability events of the enrollment API and the NATS callout |
 | `OpsContext`, `RotatableKey` | The operations' inputs |
 
+The package also exports the principal directories that the authority composes,
+so another host places people in tenants by the same rules:
+`createStaticPrincipalDirectory` from named principals,
+`createClaimPrincipalDirectory` from the claims of a sign-in provider, and
+`combineDirectories` over both.
+
 ## Parts
 
 Each part has its own README next to its code.
