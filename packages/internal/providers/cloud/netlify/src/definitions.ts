@@ -68,7 +68,7 @@ export const NETLIFY_SOURCE_REFS: readonly ProviderSourceRef[] = [
 	{
 		url: "https://registry.npmjs.org/netlify-cli/latest",
 		checkedAt: NETLIFY_EVIDENCE_CHECKED_AT,
-		note: `netlify-cli latest is 27.1.1 (published 2026-08-07); pinned here as ${NETLIFY_CLI_PACKAGE_SPEC}`,
+		note: `netlify-cli latest is 27.33.0 (published 2026-12-21); pinned here as ${NETLIFY_CLI_PACKAGE_SPEC}`,
 	},
 ];
 

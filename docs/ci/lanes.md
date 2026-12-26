@@ -694,6 +694,8 @@ changed file. Shared test infrastructure, `scripts/test/`, and an untraced
 `.github/` path select the whole suite. The static release contract tests
 (`RELEASE_CONTRACT_TESTS`) stay with that selection.
 
+The `scripts-tests` suite also runs the OptimizeXP harness and feature tests and the fleet deployment asset tests.
+
 The scripts-test selection builds its file graph once for each repository snapshot, so asking it about
 several changes reads and parses each file once.
 
