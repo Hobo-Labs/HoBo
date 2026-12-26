@@ -22,6 +22,12 @@ tenants by the authority's own rules: `entries` names a person, and `rules`
 matches a claim from the sign-in provider. A person who matches several of them
 gets the tags of all.
 
+A rule compares `equals` with each whole value of the claim. Values are separated
+by commas, and in `scope` and `scp` also by spaces, so `acme` does not match the
+group `acme contractors`. A provider that sends another claim as one
+space-separated string needs a rule for the whole string. A group name that
+contains a comma reads as several groups, so do not let people choose such names.
+
 ## Parts
 
 Each part has its own README next to its code.
