@@ -118,6 +118,9 @@ reads them. Both checks use the source path and content to identify reusable
 results. The standards check uses the native tsrs parser for Vitest configuration
 and Pact replay evidence. It checks literal Node test paths directly and falls
 back to glob matching for patterns or missing paths.
+The release cache test copies the root pnpm pin and uses the same
+`pmOnFail` and `verifyDepsBeforeRun` settings as the workspace. Its build runs
+offline without changing the lockfile between cache checks.
 Each stage prints individual timings and waits for active checks before
 returning a failure. Install, schema verification, typecheck, build and test
 stages stay ordered.
