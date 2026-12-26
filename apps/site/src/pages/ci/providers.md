@@ -44,7 +44,7 @@ These are **ranking inputs with dated sources**, not billing: published list pri
 
 | Column | Meaning |
 |---|---|
-| **Reaches a job by** | `inject`: the relay starts the runner. `label`: the job asks for the provider's label. See [HoBo CI](/HoBo/ci/). |
+| **Reaches a job by** | `inject`: HoBo would have to start the runner; **Usable today** says whether it can. `label`: the job asks for the provider's label. See [HoBo CI](/HoBo/ci/). |
 | **(derived)** | The vendor prints no rate for this machine. It was computed from one the vendor does print; the arithmetic is under [Sources](#sources). |
 | **Jobs at once** | The provider's own ceiling. Where it publishes none, your policy and budget are the limit. |
 | **Usable today** | How a relay can use the provider now; see below. |
@@ -53,12 +53,43 @@ These are **ranking inputs with dated sources**, not billing: published list pri
 
 | Value | Meaning |
 |---|---|
-| *yes* | The relay starts runners there directly, for any repository it admits |
-| *yes, through the bridge* | Accepted in policy. The relay reaches it through a companion workflow that hosts the runner, and that bridge serves **trusted private repositories only** |
+| *yes* | HoBo starts runners there directly, for any repository it admits |
+| *yes, through the bridge* | Accepted in policy. The relay reaches it through a companion workflow that hosts the runner, and that bridge serves **trusted private repositories only**. The relay hosted on Vercel refuses it |
 | *yes, on a local relay* | The trusted runner on a workstation, for local environments |
-| *no: modelled only* | The fleet can price and rank it, but no host driver exists, so policy does not accept it |
+| *no: modelled only* | The fleet can price and rank it, but no relay can start a runner there. See [What HoBo can start for a job](#what-hobo-can-start-for-a-job) |
 
-For a **public repository**, that leaves the box as the only provider admission can use today. A label provider can take public-repository jobs once a workflow asks for its label. The [route table](/HoBo/ci/route-table/) previews that label, but no workflow reads it yet.
+For a **public repository**, that leaves the box as the only provider in this table that admission can use today. A relay hosted on Vercel can also use Vercel Sandbox, which has no row here. A label provider can take public-repository jobs once a workflow asks for its label. The [route table](/HoBo/ci/route-table/) previews that label, but no workflow reads it yet.
+
+## What HoBo can start for a job
+
+A price or a runner label does not mean HoBo can start a machine there. Only a **launch adapter** does that: code that creates a sandbox or container for one job, runs the runner in it and removes it.
+
+| Where | What HoBo starts | Can you use it? |
+|---|---|---|
+| Your own machines | The [box worker](https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/providers/ci/gh-actions/src/isolated-worker/cli-docker-driver.ts) creates one single-use container per job on your Docker host. A machine enrolled in HoBo Fleet starts one sandbox per job. | Yes. You own the machine, so this is not a rented sandbox provider |
+| Vercel Sandbox | The relay hosted on Vercel [creates a runner VM and a proxy VM](https://github.com/Hobo-Labs/HoBo/blob/main/apps/relay/src/sandbox-composition.ts) for each job, and stops both afterwards. | Yes, once enabled. It is off unless `HOBO_CI_SANDBOX_ENABLED=1`, and needs a Vercel Sandbox offer and a repository connected as isolated-only |
+| Agent37 | A [driver](https://github.com/Hobo-Labs/HoBo/blob/main/apps/relay/src/agent37-sandbox.ts) exists and is tested against a fake. | No. The deployed relay gives the driver no client. With the sandbox enabled, setting `HOBO_CI_SANDBOX_PROVIDER=agent37` stops the relay from starting: it answers 503 to everything except `/healthz` |
+
+### Sandbox providers with no launch adapter
+
+HoBo cannot start a CI job on any of these.
+
+| Provider | What HoBo has instead |
+|---|---|
+| Modal, Daytona, Northflank, Freestyle, Blaxel | A price model only |
+| E2B | A price model, and a [website example](/HoBo/examples/) that runs a fixed Python calculation |
+| Boat sandbox (API) | A price model, the same website example, and a [package](https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/providers/runners/boat/README.md) that declares a snapshot and sandbox for Alchemy to create. Boat CI runners are a separate label product |
+| Lizard sandbox (API) | A price model. Lizard runners are a separate label product |
+| Cloudflare Sandbox | A price model. The [Cloudflare CI adapter](https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/providers/ci/cf/README.md) runs HoBo pipelines in Sandbox containers, but does not start a runner for a GitHub job |
+| Runloop | Nothing: no price model and no adapter |
+
+### Not launch adapters
+
+| Kind | Who starts the machine | Examples |
+|---|---|---|
+| **Label provider** | The runner company. The workflow's `runs-on` label sends the job there, and HoBo only helps choose the label. | Blacksmith, Boat, Depot, Jog, Lizard and the other [hosted providers](https://github.com/Hobo-Labs/HoBo/blob/main/apps/ci-platform/README.md#repository-eligibility-and-provider-settings) |
+| **Companion workflow** | Whoever serves that workflow's own label. The relay dispatches the workflow, which then hosts the HoBo runner. | A GitHub-hosted, Blacksmith or Depot machine |
+| **CI adapter** | The CI engine. It runs a HoBo pipeline and does not serve a queued GitHub job. | Dagger, Cloudflare CI, Azure DevOps |
 
 ## Who each provider serves
 

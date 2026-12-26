@@ -1,6 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
-import type { ClaimBundle, ClaimItem } from "@hobo/claims";
+import { type ClaimBundle, ClaimError, type ClaimItem } from "@hobo/claims";
 import {
 	SECRET_STORE_CLAIM_ITEM,
 	SecretStoreError,
@@ -10,10 +10,12 @@ import {
 	secretStoreError,
 } from "@hobo/identity-secret-store-claim";
 import {
+	type BootstrappedInfisical,
 	bootstrapInfisicalInstance,
 	createInfisicalAdmin,
 	type InfisicalAdmin,
 	InfisicalError,
+	type InfisicalLayoutLookup,
 	type InfisicalOidcTrust,
 } from "@hobo/secrets-infisical";
 import { SecretStoreBindingSchema } from "./_generated/claim_adapter_pb.js";
@@ -112,6 +114,60 @@ type Provisioned = Readonly<{
 	deployCredentialIdentityId: string;
 }>;
 
+async function resumeLayout(
+	admin: InfisicalAdmin & InfisicalLayoutLookup,
+	layout: RelayStoreLayout,
+): Promise<Provisioned> {
+	const project = async (name: string, slug: string) =>
+		(await admin.findProject(slug)) ??
+		(await admin.createProject({ name, slug })).projectId;
+	const reader = async (
+		projectId: string,
+		name: string,
+		trust: InfisicalOidcTrust,
+	) => {
+		const identityId =
+			(await admin.findProjectIdentity({ projectId, name })) ??
+			(await admin.createProjectIdentity({ projectId, name, role: "viewer" }))
+				.identityId;
+		if (await admin.oidcAuthAttached(identityId))
+			await admin.updateOidcAuth(identityId, trust);
+		else await admin.attachOidcAuth(identityId, trust);
+		return identityId;
+	};
+	const projectId = await project(layout.projectName, layout.projectSlug);
+	const folder = {
+		projectId,
+		environment: layout.environment,
+		name: layout.folder,
+	};
+	if (!(await admin.folderExists(folder))) await admin.createFolder(folder);
+	const relayIdentityId = await reader(
+		projectId,
+		layout.relayIdentity,
+		layout.relayTrust,
+	);
+	const deployProjectId = await project(
+		layout.deployProjectName,
+		layout.deployProjectSlug,
+	);
+	return {
+		projectId,
+		deployProjectId,
+		relayIdentityId,
+		deployIdentityId: await reader(
+			deployProjectId,
+			layout.deployIdentity,
+			layout.deployTrust,
+		),
+		deployCredentialIdentityId: await reader(
+			deployProjectId,
+			layout.deployReaderIdentity,
+			layout.deployReaderTrust,
+		),
+	};
+}
+
 async function provisionLayout(
 	admin: InfisicalAdmin,
 	layout: RelayStoreLayout,
@@ -201,6 +257,36 @@ const HOUR_MS = 3_600_000;
 // public-contract: the claim item's provider id; `hobo claim open` and finalize key on it.
 export const SELF_HOSTED_PROVIDER_ID = "infisical-self-hosted";
 const REVOCATION_AUDIENCE = `${SELF_HOSTED_PROVIDER_ID}:bootstrap-revocation`;
+const SETUP_AUDIENCE = `${SELF_HOSTED_PROVIDER_ID}:setup`;
+
+type Setup = Readonly<{
+	password: string;
+	instance?: BootstrappedInfisical;
+}>;
+
+function setupIdOf(site: string): string {
+	const digest = createHash("sha256").update(site).digest("hex").slice(0, 32);
+	return `secret-store.setup.${digest}`;
+}
+
+async function savedSetup(
+	custody: ClaimActionCustody,
+	site: string,
+	nowMs: number,
+): Promise<Setup | undefined> {
+	let saved: string;
+	try {
+		saved = await redeemCustodyAction(custody, {
+			id: setupIdOf(site),
+			audience: SETUP_AUDIENCE,
+			nowMs,
+		});
+	} catch (error) {
+		if (error instanceof ClaimError) return undefined;
+		throw error;
+	}
+	return JSON.parse(saved);
+}
 
 function originOf(siteUrl: string): string {
 	let url: URL;
@@ -240,21 +326,60 @@ export async function provisionSelfHostedInfisical(
 	const nowMs = claimClock(input.now);
 	const claimTtlMs = input.claimTtlMs ?? 24 * HOUR_MS;
 	const deadlineMs = claimDeadline(nowMs, claimTtlMs);
-	const password =
-		input.generatePassword?.() ?? randomBytes(32).toString("base64url");
 	const fetchOption =
 		input.fetch !== undefined ? { fetch: input.fetch } : undefined;
-
-	let instance: Awaited<ReturnType<typeof bootstrapInfisicalInstance>>;
-	try {
-		instance = await bootstrapInfisicalInstance({
+	const adminOf = (instance: BootstrappedInfisical) =>
+		createInfisicalAdmin({
 			siteUrl: site,
-			email: input.ownerEmail,
-			password,
-			organization: input.organization,
+			accessToken: instance.instanceAdminToken,
 			...fetchOption,
 		});
+	const saveSetup = (setup: Setup) =>
+		sealCustodyAction(input, {
+			id: setupIdOf(site),
+			audience: SETUP_AUDIENCE,
+			value: JSON.stringify(setup),
+			expiresAtMs: claimDeadline(nowMs, 8 * claimTtlMs),
+			nowMs,
+			singleUse: false,
+		});
+
+	const saved = await savedSetup(input, site, nowMs);
+	const password =
+		saved?.password ??
+		input.generatePassword?.() ??
+		randomBytes(32).toString("base64url");
+	let instance: BootstrappedInfisical;
+	try {
+		const known = saved?.instance;
+		if (
+			known !== undefined &&
+			(await adminOf(known).probeToken(known.instanceAdminIdentityId)) ===
+				"valid"
+		) {
+			instance = known;
+		} else {
+			if (saved === undefined) await saveSetup({ password });
+			instance = await bootstrapInfisicalInstance({
+				siteUrl: site,
+				email: input.ownerEmail,
+				password,
+				organization: input.organization,
+				...fetchOption,
+			});
+			await saveSetup({ password, instance });
+		}
 	} catch (error) {
+		if (
+			saved !== undefined &&
+			saved.instance === undefined &&
+			error instanceof InfisicalError &&
+			error.status === 400
+		)
+			return secretStoreError(
+				"SECRET_STORE_PROVIDER_FAILED",
+				"bootstrap the self-hosted Infisical: it is already set up, and the answer with HoBo's token was lost; reset the empty instance and run this again",
+			);
 		if (error instanceof Error)
 			return provider(error, "bootstrap the self-hosted Infisical");
 		throw error;
@@ -262,14 +387,7 @@ export async function provisionSelfHostedInfisical(
 
 	let provisioned: Provisioned;
 	try {
-		provisioned = await provisionLayout(
-			createInfisicalAdmin({
-				siteUrl: site,
-				accessToken: instance.instanceAdminToken,
-				...fetchOption,
-			}),
-			input.layout,
-		);
+		provisioned = await resumeLayout(adminOf(instance), input.layout);
 	} catch (error) {
 		if (error instanceof Error)
 			return provider(error, "provision the relay's project");
@@ -386,6 +504,7 @@ export async function verifySelfHostedInfisicalClaim(
 		throw error;
 	}
 	await input.store.revoke(revocationId);
+	await input.store.revoke(setupIdOf(input.item.subjectRef));
 	return {
 		verified: true,
 		evidenceRef: `infisical:${identityId}:bootstrap-token-refused-401`,

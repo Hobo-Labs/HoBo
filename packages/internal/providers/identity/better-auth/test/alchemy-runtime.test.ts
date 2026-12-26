@@ -12,12 +12,12 @@ import {
 	BetterAuthMemory,
 	createNodeSqliteBetterAuthDatabaseLayer,
 	RuntimeContext,
-	runHoboBetterAuthMigrations,
 	verifyHoboBetterAuthSchema,
 } from "../src/alchemy/index.js";
 import { NodeSqliteDialect } from "../src/alchemy/node-sqlite-dialect.js";
 import {
 	buildConfigLayer,
+	createBetterAuthTables,
 	createAuthServerLayer as createServerLayer,
 	decodeMeResponse,
 	extractCookieHeader,
@@ -50,8 +50,11 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 		const dbPath = join(dir, "auth.sqlite");
 		const baseUrl = "http://127.0.0.1";
 
-		const migrationOutcome = await Effect.runPromise(
-			runHoboBetterAuthMigrations({ id: "HoboAuthTest" }).pipe(
+		await createBetterAuthTables(
+			createNodeSqliteBetterAuthDatabaseLayer(dbPath),
+		);
+		const checked = await Effect.runPromise(
+			verifyHoboBetterAuthSchema().pipe(
 				Effect.provide(
 					Layer.mergeAll(
 						createNodeSqliteBetterAuthDatabaseLayer(dbPath),
@@ -61,10 +64,7 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 				),
 			),
 		);
-		expect(migrationOutcome.applied).toBe(true);
-		expect(migrationOutcome.signingKeyFingerprint).toMatch(
-			/^sha256:[0-9a-f]{64}$/u,
-		);
+		expect(checked.signingKeyFingerprint).toMatch(/^sha256:[0-9a-f]{64}$/u);
 
 		const firstRun = await Effect.runPromise(
 			Effect.gen(function* () {
@@ -158,16 +158,8 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 		const dbPath = join(dir, "shared-auth.sqlite");
 		const baseUrl = "http://127.0.0.1";
 
-		await Effect.runPromise(
-			runHoboBetterAuthMigrations({ id: "HoboAuthTest" }).pipe(
-				Effect.provide(
-					Layer.mergeAll(
-						createNodeSqliteBetterAuthDatabaseLayer(dbPath),
-						buildConfigLayer({ baseUrl }),
-						RuntimeContext.phantom,
-					),
-				),
-			),
+		await createBetterAuthTables(
+			createNodeSqliteBetterAuthDatabaseLayer(dbPath),
 		);
 
 		const boxAServer = createAuthServerLayer({
@@ -250,16 +242,8 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 		const dbPath = join(dir, "auth-outage.sqlite");
 		const baseUrl = "http://127.0.0.1";
 
-		await Effect.runPromise(
-			runHoboBetterAuthMigrations({ id: "HoboAuthTest" }).pipe(
-				Effect.provide(
-					Layer.mergeAll(
-						createNodeSqliteBetterAuthDatabaseLayer(dbPath),
-						buildConfigLayer({ baseUrl }),
-						RuntimeContext.phantom,
-					),
-				),
-			),
+		await createBetterAuthTables(
+			createNodeSqliteBetterAuthDatabaseLayer(dbPath),
 		);
 
 		const serverLayer = createAuthServerLayer({
@@ -351,8 +335,8 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 			};
 			return {
 				migrate: () =>
-					Effect.runPromise(
-						runHoboBetterAuthMigrations().pipe(Effect.provide(services)),
+					createBetterAuthTables(
+						createNodeSqliteBetterAuthDatabaseLayer(dbPath),
 					),
 				verify: () =>
 					Effect.runPromise(
@@ -429,16 +413,8 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 		tempDirs.push(dir);
 		const dbPath = join(dir, "auth.sqlite");
 		const baseUrl = "https://auth.example.test";
-		await Effect.runPromise(
-			runHoboBetterAuthMigrations().pipe(
-				Effect.provide(
-					Layer.mergeAll(
-						createNodeSqliteBetterAuthDatabaseLayer(dbPath),
-						buildConfigLayer({ baseUrl, trustedOrigins: baseUrl }),
-						RuntimeContext.phantom,
-					),
-				),
-			),
+		await createBetterAuthTables(
+			createNodeSqliteBetterAuthDatabaseLayer(dbPath),
 		);
 		const cookies = await Effect.runPromise(
 			Effect.gen(function* () {

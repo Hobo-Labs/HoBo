@@ -30,6 +30,13 @@ of the adapter's test file.
   `allowedHost` that answers HTTPS, and the egress proxy factory. The driver
   must set `http_proxy`/`https_proxy` inside the sandbox from
   `egressProxyUrl`; the proxy refuses with 403 (or 407) or by closing.
+  Three checks watch real processes. An aborted exec must end and take its
+  command with it, and an exec must end with its command even when a
+  background process holds its output. After `destroy`, no host process may
+  name `sandbox.id` on its command line or run the sandbox's command. gVisor
+  hides the command from the host, so a driver of real sandboxes must put
+  `sandbox.id` on its processes' command lines, for example through the bundle
+  path. The check fails if it sees no such process before `destroy`.
 - **Key store**: a fresh store with no keys on each call.
 - **Replica**: a replica over a fresh, empty log on each call.
 - **Journal**: a store; streams are named with random ids and `readAll` is
