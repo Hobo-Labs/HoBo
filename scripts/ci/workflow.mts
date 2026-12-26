@@ -9,12 +9,14 @@ import {
 	runsPullRequestLanes,
 } from "./ci-lanes.mts";
 import { allowanceNotice, MAX_COUNTED_RUNS } from "./github-allowance.mts";
+import { LANE_FORECAST_TITLE, laneForecastMessage } from "./lane-forecast.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
 	chooseFabricPlan,
 	distributionCost,
 	dockerRuns,
 	independentPricingGroups,
+	laneForecast,
 	type PlannerTiming,
 	partQueueSeconds,
 	receiptBinding,
@@ -562,9 +564,10 @@ function verify(): void {
 			: "";
 	const execution = performance.now();
 	runLanes(lanes, flags);
-	console.log(
-		`PR impact gate lane execution: ${Math.round((performance.now() - execution) / 1000)}s`,
-	);
+	const executed = Math.round((performance.now() - execution) / 1000);
+	console.log(`PR impact gate lane execution: ${executed}s`);
+	if (event === "merge_group")
+		reportLaneForecast(lanes.split(","), selected.wholeWorkspace, executed);
 	if (index) {
 		const dir = join(process.env.RUNNER_TEMP ?? "/tmp", "hobo-lanes");
 		const results = validateReceipt(
@@ -600,6 +603,22 @@ function verify(): void {
 						: [],
 				results,
 			}),
+		);
+	}
+}
+
+function reportLaneForecast(
+	lanes: readonly string[],
+	wholeWorkspace: boolean,
+	executed: number,
+): void {
+	try {
+		console.log(
+			`::notice title=${LANE_FORECAST_TITLE}::${laneForecastMessage(laneForecast(lanes, wholeWorkspace, executed))}`,
+		);
+	} catch (error) {
+		console.log(
+			`::warning title=${LANE_FORECAST_TITLE} unavailable::${error instanceof Error ? error.message : String(error)}`,
 		);
 	}
 }
