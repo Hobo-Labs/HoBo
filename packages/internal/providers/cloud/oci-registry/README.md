@@ -32,16 +32,67 @@ constrained by [`oci_image.cue`](data-models/oci_image.cue).
 | `registry` | Must equal the host the Camp bound (`options.registry.host`). Desired state cannot redirect the credential. |
 | `repository` | Distribution repository name. |
 | `digest` | `sha256:<hex>`. The identity. A tag is never accepted in its place. |
-| `tags` | Tags HoBo owns for this digest (at most 64). Only these are ever written or deleted. |
+| `tags` | Tags HoBo keeps at this digest (at most 64). Only these are ever written or deleted, and an existing one only under the rule in "Which tags HoBo changes". |
 | `sourceRegistry`, `sourceRepository` | Where to copy content from. The host must have bound `sourceRegistry` in `options.sourceRegistries`, or it must be the target host itself. |
 | `copyReferrers` | Directive, default `true`. |
 
 Anything else is refused by name rather than ignored.
 
+## Which tags HoBo changes
+
+A tag or a manifest carries no field in the distribution API that could name
+its owner, so the proof is the physical id the deployment recorded:
+`<registry>/<repository>@<digest>`. The host passes it as `ref.physicalId`.
+An outcome with `unproven: true` found the content without that proof, and the
+host does not record its id.
+
+| Declared tag | Recorded physical id | Result |
+|---|---|---|
+| absent | any | created |
+| at the recorded digest | names it | moved to the desired digest, or deleted on `delete` |
+| at the desired digest | another digest of the repository | left as it is, so an interrupted move can finish; `delete` removes it |
+| at the desired digest | none | `reconcile` leaves it as it is and answers `adopt` with `unproven: true`; `delete` answers `RESOLVER_OWNERSHIP_UNPROVEN` |
+| at any other digest | names something else | `reconcile` refuses; `delete` leaves the tag alone |
+| at any other digest | none | `RESOLVER_OWNERSHIP_UNPROVEN`, on `reconcile`, `delete` and a `read` for an owner |
+
+The operator can hand over a tag that existed before HoBo with the request's
+`imports`; desired state cannot. The entry is `<registry>/<repository>:<tag>`,
+such as `ghcr.io/acme/app:stable`. A bare `stable` does not match, and a refusal
+names the entry to add.
+
+Every declared tag is checked before the first write or delete. A physical id in another
+registry or repository is refused.
+
+Content is addressed by digest and may be shared: two deployments can promote
+the same image in one repository, each under its own tags. Present content is
+therefore used as it is. Without a recorded id, content that was already there
+is recorded only when this pass set, or the operator imported, every declared
+tag. A move back to a digest that still exists is an `update`, so a rollback
+keeps a usable record. Under `allowManifestDelete`, `delete` would remove
+that content, so there `reconcile` refuses content that exists and is not
+recorded, and `delete` removes only the recorded manifest.
+
+What this does not cover:
+
+- With a recorded id, a declared tag someone else set to exactly the desired
+  digest counts as this deployment's, because it looks the same as an
+  interrupted move. A later `delete` removes it.
+- A first publish that landed but was not recorded stays unproven. Import its
+  tags to let a later `delete` remove them.
+- Deleting a manifest checks tags only. Someone who uses the digest without a
+  tag, in a deployment pin, a referrer or an image index, loses the content. So
+  does someone who tags it between the listing and the delete. The
+  distribution API cannot list such uses.
+- Under `allowManifestDelete`, a first publish that stopped before its physical
+  id was recorded is refused when it is retried. Record the id.
+- The check and the write are two requests. The distribution spec defines no
+  conditional tag write or tag delete, so a tag another writer creates between
+  them is overwritten.
+
 ## Convergence
 
-1. HEAD the manifest by digest at the target.
-2. If it is absent, copy it. An index's child manifests are copied first. For
+1. HEAD every declared tag and refuse one HoBo cannot prove is its own.
+2. HEAD the manifest by digest at the target. If it is absent, copy it. An index's child manifests are copied first. For
    each config and layer blob, in this order:
    - skip it when the target already has it;
    - **cross-repository mount** when the source is on the same host; a mount
@@ -91,11 +142,16 @@ tag PUT of the same bytes. When a write's reply is lost, the realizer observes
 instead of retrying. If the effect is visible it continues; if not, it refuses,
 and the next reconcile is safe to run.
 
-`delete` removes only the declared tags, and only while they still point at
-this digest. A tag another writer has re-pointed is no longer HoBo's. The
-manifest is deleted by digest only under the host policy
-`allowManifestDelete`, because that removes the content for every tag and
-referrer that shares it.
+`delete` proves every declared tag before the first DELETE. It removes the
+declared tags at the recorded digest, and at the desired digest when an id in
+the same repository is recorded. A tag another writer has re-pointed is no
+longer HoBo's and stays. The recorded manifest is deleted by digest only under
+the host policy `allowManifestDelete`, because that removes the content for
+every tag and referrer that shares it. Before that, HoBo reads the whole tag
+list (`GET /v2/<name>/tags/list`, following each `Link` to the next page) and
+refuses, with nothing deleted, when a tag that is neither declared nor imported
+points at the digest or when the list cannot be read to its end. Leave the
+policy off for a repository that several deployments share.
 
 ## Authentication and credentials (I9)
 
@@ -216,6 +272,7 @@ observed tag→digest state that this resolver's `read` reports.
 | "not an allowlisted blob host" | The source redirected a blob to storage the endpoint does not list. | Add the storage host (for example `pkg-containers.githubusercontent.com`, or the S3 or Cloud Storage host) to `blobRedirectHosts`. |
 | "a mirror never substitutes content" | The source does not hold the digest. | Publish the digest to the source, or correct `sourceRepository`. Never retag a different digest. |
 | "… is not observed at … after the write" | A tag write was overtaken by another writer, or a lost write did not land. | Re-run reconcile. If it recurs, find the other writer of the declared tag. HoBo owns only declared tags. |
+| `RESOLVER_OWNERSHIP_UNPROVEN` for a tag | The tag exists and the request does not record the content it points at, or it shares the manifest `delete` would remove. | Use another tag, or add the name the message gives to the deployment's imports. To keep a shared manifest, turn `allowManifestDelete` off. |
 | `referrersDiscoverable: false` | The target lacks the OCI 1.1 referrers API. The referrers are stored by digest but not listed. | Upgrade the registry, or have verifiers fetch referrers by digest. HoBo does not maintain the `sha256-<hex>` fallback tag at the target. |
 | "does not delete tags through the distribution API" | The registry (for example Docker Hub) refuses `DELETE /manifests/<tag>`. | Remove the tag with the registry's own retention tooling, or keep it and drop it from the declared state. |
 | `RESOLVER_CREDENTIAL_MISSING` | The locator resolved to no usable basic, bearer or anonymous credential. | Re-issue the robot account or token in the Yard broker. |
@@ -227,6 +284,4 @@ observed tag→digest state that this resolver's `read` reports.
   manifest are refused.
 - Referrers are copied one level deep (the subject's referrers). Referrers of
   referrers are not.
-- A tag check-then-delete is not atomic. The distribution API has no
-  conditional delete.
 - Blobs above `maxBlobBytes` (default 64 MiB) are moved only by mount.

@@ -32,15 +32,12 @@
  * ambiguous (the transport failed after sending), the realizer observes
  * instead of retrying. If the effect is visible it continues; if not, it
  * refuses, and the next reconcile is safe to run.
- *
- * delete: removes only the tags the desired state declares, and only while
- * they still point at this digest. It deletes the manifest by digest only when
- * the host policy `allowManifestDelete` is set, because that removes the
- * content for every tag and every referrer that shares it.
  */
 import {
+	claimOwnership,
 	createResolverRegistry,
 	type HttpTransport,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
@@ -82,6 +79,7 @@ import {
 	OCI_REGISTRY_IMAGE_PRODUCT_ID,
 	OCI_REGISTRY_PROVIDER_ID,
 	physicalIdOf,
+	qualifiedTagOf,
 	referrersFallbackTag,
 	rejected,
 	unparseable,
@@ -136,6 +134,8 @@ const DESIRED_KEYS = new Set([
 const MAX_TAGS = 64;
 const MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
 const MAX_DEPTH = 2;
+const TAG_PAGE = 100;
+const MAX_TAG_PAGES = 1000;
 const MAX_UPLOAD_RESYNCS = 3;
 const MAX_MONOLITHIC_FALLBACK_BYTES = 64 * 1024 * 1024;
 const BLOB_UPLOADS_SEGMENT = "uploads";
@@ -154,6 +154,7 @@ interface Target {
 		  };
 	readonly copyReferrers: boolean;
 	readonly physicalId: string;
+	readonly recorded: string | undefined;
 }
 
 interface Copy {
@@ -339,13 +340,16 @@ export function createOciRegistryResolvers(
 			source = { endpoint: bound, repository: from };
 		}
 		const physicalId = physicalIdOf(registry.host, repository, digest);
+		const recorded = request.ref.physicalId?.slice(-digest.length);
 		if (
-			request.ref.physicalId !== undefined &&
-			request.ref.physicalId !== physicalId
+			recorded !== undefined &&
+			(!isDigest(recorded) ||
+				request.ref.physicalId !==
+					physicalIdOf(registry.host, repository, recorded))
 		)
 			rejected(
-				"ref.physicalId names other content than desired",
-				"a digest never changes in place; promote new content as a new resource",
+				"ref.physicalId names content outside the desired repository",
+				"declare another repository as a new resource",
 			);
 		return {
 			request,
@@ -355,7 +359,69 @@ export function createOciRegistryResolvers(
 			source,
 			copyReferrers,
 			physicalId,
+			recorded,
 		};
+	}
+
+	function claimNamed(
+		target: Target,
+		label: string,
+		name: string,
+		physicalId: string,
+	): OwnedResource {
+		return claimOwnership(target.request, {
+			label,
+			name,
+			physicalId,
+			evidence: { kind: "recorded-id" },
+		});
+	}
+
+	function claimContent(target: Target, digest: string): OwnedResource {
+		const physicalId = physicalIdOf(registry.host, target.repository, digest);
+		return claimNamed(target, "registry manifest", physicalId, physicalId);
+	}
+
+	function claimTag(target: Target, tag: string, digest: string) {
+		const moving = target.recorded !== undefined && digest === target.digest;
+		return claimNamed(
+			target,
+			"registry tag",
+			qualifiedTagOf(registry.host, target.repository, tag),
+			physicalIdOf(
+				registry.host,
+				target.repository,
+				moving ? target.recorded : digest,
+			),
+		);
+	}
+
+	function importsTag(target: Target, tag: string): boolean {
+		return (
+			target.request.imports?.includes(
+				qualifiedTagOf(registry.host, target.repository, tag),
+			) === true
+		);
+	}
+
+	function claimBystander(target: Target, tag: string): OwnedResource {
+		const name = qualifiedTagOf(registry.host, target.repository, tag);
+		return claimNamed(
+			target,
+			"registry tag on the manifest to delete",
+			name,
+			name,
+		);
+	}
+
+	function claimMovable(
+		target: Target,
+		tag: string,
+		state: ManifestState,
+	): OwnedResource | undefined {
+		return !state.present || state.digest === target.digest
+			? undefined
+			: claimTag(target, tag, state.digest);
 	}
 
 	async function targetSession(
@@ -482,6 +548,81 @@ export function createOciRegistryResolvers(
 			);
 		const mediaType = header(response, "content-type");
 		return { text: manifestText(bytes, reference), bytes, digest, mediaType };
+	}
+
+	function nextTagPage(
+		repository: string,
+		response: TransportResponse,
+		page: readonly string[],
+	): string | undefined {
+		const base = `/v2/${repository}/tags/list`;
+		const link = header(response, "link");
+		if (link === undefined) {
+			const last = page.at(-1);
+			return page.length < TAG_PAGE || last === undefined
+				? undefined
+				: `${base}?n=${TAG_PAGE}&last=${encodeURIComponent(last)}`;
+		}
+		const target = /<([^<>]+)>\s*;[^,<]*\brel="?next"?(?:[\s;,]|$)/iu.exec(
+			link,
+		)?.[1];
+		const origin = `https://${registry.host}`;
+		const next =
+			target === undefined ? null : URL.parse(target, `${origin}${base}`);
+		if (next === null || next.origin !== origin || next.pathname !== base)
+			return unparseable(
+				`registry ${registry.host} continues the tag list of ${repository} at a location that is not that list`,
+			);
+		return `${base}${next.search}`;
+	}
+
+	async function listTags(
+		session: RegistrySession,
+		repository: string,
+		scopes: readonly string[],
+	): Promise<ReadonlySet<string>> {
+		const listed = new Set<string>();
+		let path: string | undefined = `/v2/${repository}/tags/list?n=${TAG_PAGE}`;
+		for (let pages = 0; path !== undefined; pages++) {
+			const response = await session.send({ method: "GET", path, scopes });
+			if (response.status !== 200)
+				unexpected(response, "GET", `GET the tag list of ${repository}`);
+			const { tags } = parseJsonObject(textOf(response.body));
+			const page: string[] = [];
+			for (const tag of isJsonArray(tags) ? tags : []) {
+				if (!isJsonString(tag) || !isTag(tag))
+					return unparseable(
+						`registry ${registry.host} lists a malformed tag in ${repository}`,
+					);
+				page.push(tag);
+			}
+			if (tags !== null && !isJsonArray(tags))
+				unparseable(
+					`registry ${registry.host} returned no tag list for ${repository}`,
+				);
+			path = nextTagPage(repository, response, page);
+			const advances = page.some((tag) => !listed.has(tag));
+			if (path !== undefined && (!advances || pages >= MAX_TAG_PAGES))
+				rejected(
+					`registry ${registry.host} never ends the tag list of ${repository}`,
+					"turn allowManifestDelete off for this registry; without the whole list HoBo cannot tell who else uses the manifest",
+				);
+			for (const tag of page) listed.add(tag);
+		}
+		return listed;
+	}
+
+	async function requireUnsharedManifest(
+		target: Target,
+		session: RegistrySession,
+		digest: string,
+		scopes: readonly string[],
+	): Promise<void> {
+		for (const tag of await listTags(session, target.repository, scopes)) {
+			if (target.tags.includes(tag)) continue;
+			const state = await headManifest(session, target.repository, tag, scopes);
+			if (state.present && state.digest === digest) claimBystander(target, tag);
+		}
 	}
 
 	/** A JSON body as text, whatever the transport's body encoding. */
@@ -641,6 +782,7 @@ export function createOciRegistryResolvers(
 		const started = await copy.target.send({
 			method: "POST",
 			path: `/v2/${copy.repository}/blobs/uploads/`,
+			authority: "create",
 			scopes: push(copy.repository),
 			headers: { "content-length": "0" },
 		});
@@ -666,6 +808,7 @@ export function createOciRegistryResolvers(
 			);
 		const done = await copy.target.send({
 			method: "PUT",
+			authority: "create",
 			path: withDigest(location, blob.digest),
 			scopes,
 			headers: {
@@ -705,6 +848,7 @@ export function createOciRegistryResolvers(
 			);
 			const patched = await copy.target.send({
 				method: "PATCH",
+				authority: "create",
 				path: location,
 				scopes,
 				headers: {
@@ -760,6 +904,7 @@ export function createOciRegistryResolvers(
 		}
 		const closed = await copy.target.send({
 			method: "PUT",
+			authority: "create",
 			path: withDigest(location, blob.digest),
 			scopes,
 			headers: { "content-length": "0" },
@@ -783,6 +928,7 @@ export function createOciRegistryResolvers(
 			return await copy.target.send({
 				method: "POST",
 				path: `/v2/${copy.repository}/blobs/uploads/?mount=${encodeURIComponent(blob.digest)}&from=${encodeURIComponent(from)}`,
+				authority: "create",
 				scopes: [...push(copy.repository), ...pull(from)],
 				headers: { "content-length": "0" },
 			});
@@ -848,6 +994,7 @@ export function createOciRegistryResolvers(
 		digest: string,
 		bytes: Uint8Array,
 		mediaType: string,
+		authority: "create" | OwnedResource,
 	): Promise<TransportResponse | undefined> {
 		// The exact manifest bytes, as this transport carries bytes.
 		const body = encodeBody(bytes, encoding);
@@ -857,6 +1004,7 @@ export function createOciRegistryResolvers(
 		try {
 			response = await copy.target.send({
 				method: "PUT",
+				authority,
 				path: `/v2/${copy.repository}/manifests/${reference}`,
 				scopes: push(copy.repository),
 				headers: { "content-type": mediaType },
@@ -912,7 +1060,14 @@ export function createOciRegistryResolvers(
 			await copyManifest(copy, child.digest, depth + 1);
 		for (const blob of parsed.blobs) await ensureBlob(copy, blob);
 		copy.stats.blobsSkipped += parsed.skipped.length;
-		await putManifest(copy, digest, digest, loaded.bytes, parsed.mediaType);
+		await putManifest(
+			copy,
+			digest,
+			digest,
+			loaded.bytes,
+			parsed.mediaType,
+			"create",
+		);
 		copy.stats.manifestsPut++;
 		return true;
 	}
@@ -977,10 +1132,27 @@ export function createOciRegistryResolvers(
 		return expected.every((digest) => listed.has(digest));
 	}
 
+	async function requireMovableTags(
+		target: Target,
+		session: RegistrySession,
+	): Promise<void> {
+		for (const tag of target.tags)
+			claimMovable(
+				target,
+				tag,
+				await headManifest(
+					session,
+					target.repository,
+					tag,
+					push(target.repository),
+				),
+			);
+	}
+
 	async function ensureTag(
+		target: Target,
 		copy: Copy,
 		tag: string,
-		digest: string,
 		manifest: () => Promise<{ bytes: Uint8Array; mediaType: string }>,
 	): Promise<"noop" | "set"> {
 		const state = await headManifest(
@@ -989,9 +1161,17 @@ export function createOciRegistryResolvers(
 			tag,
 			push(copy.repository),
 		);
-		if (state.present && state.digest === digest) return "noop";
+		const owned = claimMovable(target, tag, state);
+		if (state.present && state.digest === target.digest) return "noop";
 		const { bytes, mediaType } = await manifest();
-		await putManifest(copy, tag, digest, bytes, mediaType);
+		await putManifest(
+			copy,
+			tag,
+			target.digest,
+			bytes,
+			mediaType,
+			owned ?? "create",
+		);
 		return "set";
 	}
 
@@ -999,24 +1179,31 @@ export function createOciRegistryResolvers(
 		target: Target,
 		session: RegistrySession,
 		scopes: readonly string[],
-	): Promise<{ present: boolean; outputs: JsonObject }> {
+	): Promise<{
+		present: boolean;
+		tags: readonly { tag: string; digest: string | undefined }[];
+		outputs: JsonObject;
+	}> {
 		const manifest = await headManifest(
 			session,
 			target.repository,
 			target.digest,
 			scopes,
 		);
-		const tagDigests: JsonObject[] = [];
-		let tagsConverged = true;
+		const tags: { tag: string; digest: string | undefined }[] = [];
 		for (const tag of target.tags) {
 			const state = await headManifest(session, target.repository, tag, scopes);
-			const at = state.present ? state.digest : "absent";
-			if (at !== target.digest) tagsConverged = false;
-			tagDigests.push({ tag, digest: at });
+			tags.push({ tag, digest: state.present ? state.digest : undefined });
 		}
+		const tagsConverged = tags.every(({ digest }) => digest === target.digest);
+		const tagDigests = tags.map(({ tag, digest }) => ({
+			tag,
+			digest: digest ?? "absent",
+		}));
 		const ready = manifest.present && tagsConverged;
 		return {
 			present: manifest.present,
+			tags,
 			outputs: {
 				registry: registry.host,
 				repository: target.repository,
@@ -1040,10 +1227,12 @@ export function createOciRegistryResolvers(
 		target: Target,
 		outputs: JsonObject,
 		diagnostics: readonly string[],
+		unproven = false,
 	): ResolveOutcome {
 		return {
 			contract: RESOLVER_CONTRACT,
 			action,
+			...(unproven ? { unproven } : undefined),
 			physicalId: target.physicalId,
 			outputs,
 			diagnostics,
@@ -1063,15 +1252,44 @@ export function createOciRegistryResolvers(
 					session,
 					pull(target.repository),
 				);
-				return observed.present
-					? outcome("noop", target, observed.outputs, [])
-					: undefined;
+				if (target.request.owner !== undefined && target.recorded === undefined)
+					for (const { tag, digest } of observed.tags)
+						if (digest !== undefined && digest !== target.digest)
+							claimTag(target, tag, digest);
+				if (!observed.present) return undefined;
+				const found = observed.tags.filter(
+					({ digest }) => digest !== undefined,
+				);
+				const proven =
+					target.recorded !== undefined ||
+					(found.length > 0 &&
+						found.every(({ tag }) => importsTag(target, tag)));
+				return outcome(
+					target.recorded === undefined ? "adopt" : "noop",
+					target,
+					observed.outputs,
+					[],
+					!proven,
+				);
 			}),
 		reconcile: (raw, transport) =>
 			settled(async () => {
 				const target = parseTarget(raw);
 				const session = await targetSession(target, transport);
+				await requireMovableTags(target, session);
 				const copy = await copyContext(target, session, transport);
+				if (
+					options.allowManifestDelete === true &&
+					target.recorded === undefined
+				) {
+					const content = await headManifest(
+						session,
+						target.repository,
+						target.digest,
+						push(target.repository),
+					);
+					if (content.present) claimContent(target, target.digest);
+				}
 				const created = await copyManifest(copy, target.digest, 0);
 				let manifestBytes: { bytes: Uint8Array; mediaType: string } | undefined;
 				const manifest = async () => {
@@ -1094,7 +1312,7 @@ export function createOciRegistryResolvers(
 				};
 				const moved: string[] = [];
 				for (const tag of target.tags)
-					if ((await ensureTag(copy, tag, target.digest, manifest)) === "set")
+					if ((await ensureTag(target, copy, tag, manifest)) === "set")
 						moved.push(tag);
 				const diagnostics: string[] = [];
 				const referrers: string[] = [];
@@ -1139,25 +1357,42 @@ export function createOciRegistryResolvers(
 					diagnostics.unshift(
 						`manifests put ${stats.manifestsPut}; blobs present ${stats.blobsPresent}, mounted ${stats.blobsMounted}, uploaded ${stats.blobsUploaded}, non-distributable skipped ${stats.blobsSkipped}; tags set ${moved.length ? moved.join(",") : "none"}; referrers copied ${referrersCopied}`,
 					);
-				const action = created
-					? "create"
-					: moved.length > 0 || referrersCopied > 0
-						? "update"
-						: target.request.ref.physicalId === undefined
-							? "adopt"
-							: "noop";
-				return outcome(action, target, outputs, diagnostics);
+				if (created) return outcome("create", target, outputs, diagnostics);
+				const changed = moved.length > 0 || referrersCopied > 0;
+				if (target.recorded !== undefined)
+					return outcome(
+						changed ? "update" : "noop",
+						target,
+						outputs,
+						diagnostics,
+					);
+				const proven =
+					target.tags.length > 0 &&
+					target.tags.every(
+						(tag) => moved.includes(tag) || importsTag(target, tag),
+					);
+				return outcome(
+					proven && changed ? "update" : "adopt",
+					target,
+					outputs,
+					diagnostics,
+					!proven,
+				);
 			}),
 		delete: (raw, transport) =>
 			settled(async () => {
 				const target = parseTarget(raw);
 				const session = await targetSession(target, transport);
 				const scopes = [`repository:${target.repository}:pull,push,delete`];
-				const remove = async (reference: string): Promise<void> => {
+				const remove = async (
+					reference: string,
+					authority: OwnedResource,
+				): Promise<void> => {
 					let response: TransportResponse | undefined;
 					try {
 						response = await session.send({
 							method: "DELETE",
+							authority,
 							path: `/v2/${target.repository}/manifests/${reference}`,
 							scopes,
 						});
@@ -1176,6 +1411,11 @@ export function createOciRegistryResolvers(
 					)
 						unexpected(response, "DELETE", `DELETE ${reference}`);
 				};
+				const owned: {
+					readonly tag: string;
+					readonly digest: string;
+					readonly authority: OwnedResource;
+				}[] = [];
 				for (const tag of target.tags) {
 					const state = await headManifest(
 						session,
@@ -1183,33 +1423,54 @@ export function createOciRegistryResolvers(
 						tag,
 						scopes,
 					);
-					// A tag that now points elsewhere is no longer ours to remove.
-					if (!state.present || state.digest !== target.digest) continue;
-					await remove(tag);
+					if (!state.present) continue;
+					const { digest } = state;
+					if (
+						target.recorded !== undefined &&
+						digest !== target.recorded &&
+						digest !== target.digest
+					)
+						continue;
+					owned.push({ tag, digest, authority: claimTag(target, tag, digest) });
+				}
+				const content = target.recorded ?? target.digest;
+				let manifest: OwnedResource | undefined;
+				if (
+					options.allowManifestDelete === true &&
+					(await headManifest(session, target.repository, content, scopes))
+						.present
+				) {
+					manifest = claimContent(target, content);
+					await requireUnsharedManifest(target, session, content, scopes);
+				}
+				for (const { tag, digest, authority } of owned) {
+					const now = await headManifest(
+						session,
+						target.repository,
+						tag,
+						scopes,
+					);
+					if (!now.present || now.digest !== digest) continue;
+					await remove(tag, authority);
 					const after = await headManifest(
 						session,
 						target.repository,
 						tag,
 						scopes,
 					);
-					if (after.present && after.digest === target.digest)
-						rejected(
-							`tag ${tag} is still observed at ${target.digest} after delete`,
-						);
+					if (after.present && after.digest === digest)
+						rejected(`tag ${tag} is still observed at ${digest} after delete`);
 				}
-				if (options.allowManifestDelete === true) {
-					await remove(target.digest);
-					const after = await headManifest(
-						session,
-						target.repository,
-						target.digest,
-						scopes,
-					);
-					if (after.present)
-						rejected(
-							`manifest ${target.digest} is still observed after delete`,
-						);
-				}
+				if (manifest === undefined) return;
+				await remove(content, manifest);
+				const after = await headManifest(
+					session,
+					target.repository,
+					content,
+					scopes,
+				);
+				if (after.present)
+					rejected(`manifest ${content} is still observed after delete`);
 			}),
 	};
 	return Object.freeze([resolver]);
