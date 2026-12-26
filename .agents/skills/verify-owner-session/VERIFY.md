@@ -17,7 +17,7 @@ Use only a trusted checkout. The runner executes generated page code, TypeScript
 
 | Model | Property | Bound |
 | --- | --- | --- |
-| OwnerRecovery | Reuse-only cannot request credentials. Each host requires fresh approval. A missing, invalid, deleted, expired or revoked selection stops recovery. Only transient reads repeat. | Two hosts, three attempts per read, 144 states |
+| OwnerRecovery | Reuse-only cannot request credentials. Each host requires fresh approval. A missing, invalid, deleted, expired or revoked selection stops recovery. Only transient reads repeat. A single approved write can enter readback, with no return to the write step. | Two hosts, three attempts per read, 212 states |
 | OwnerExchange | Each sequence-zero exchange makes at most three HTTP attempts. A second submission of the same ciphertext requires an initial transport failure followed by a refused lookup. Two refusals end that exchange. Later actions are sent once. | One packet, 24 states |
 | OwnerHandoff | A reply can be recovered only by its current peer with the same body before expiry or a later packet. Resume rotates the ticket. One pending answer can be accepted once across resumes. | Three key epochs, one prompt, 27 states |
 | OwnerAppAccess | Discovery and identity errors support rechecking. Disabled device flow offers signed recovery immediately at issue or poll. Other configuration refusals allow identity rediscovery or signed recovery. A new request after the first requires an owner action. A device grant alone cannot authorize a write. Both signed identity and repository verification, an active session and explicit consent are required. | One approved project, five installation checks per grant, 1,562 distinct states |
