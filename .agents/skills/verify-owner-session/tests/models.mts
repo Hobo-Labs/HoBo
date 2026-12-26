@@ -175,6 +175,12 @@ try {
 		"TRUE",
 	);
 	access.mutate(
+		"RecheckExpired",
+		"RecheckReason",
+		"reason' \\in Rechecks",
+		"reason' \\in (Rechecks \\cup {\"expired\"})",
+	);
+	access.mutate(
 		"ExtraGrantCheck",
 		"BoundedGrant",
 		"checks' < Limit",
@@ -212,10 +218,27 @@ try {
 		"NoExhaustedFallback",
 		"NoExpiredFallback",
 		"NoTransientFallback",
+		"NoTransientRetry",
 		"NoConfigurationFallback",
 		"NoRefreshedLookup",
 	])
 		access.witness(invariant);
+
+	const relay = model("RelayAccess");
+	relay.mutate(
+		"AcceptChangedStore",
+		"VerifiedAccess",
+		'OTHER -> "stopped"',
+		'OTHER -> "review"',
+	);
+	relay.mutate(
+		"SkipReview",
+		"ExplicitConsent",
+		'IF pending THEN "review"',
+		'IF pending THEN "write"',
+	);
+	relay.witness("NoRecovery");
+	relay.witness("NoPromptFreeRecovery");
 
 	const delivery = model("PairedDelivery");
 	delivery.mutate(
