@@ -318,3 +318,23 @@ a revision that later failed on the same destination, whichever release carried
 it. An earlier healthy revision takes its place. The view reads
 the HoBo journal only, so a revision changed directly at the provider does not
 appear in either field.
+
+## Observe a release
+
+Observation is off by default. To watch one release, pass `releaseObservation`
+to `createCdService`. Supply authorized, read-only `application`,
+`infrastructure` and `control` watches with the same binding and closed
+minute buckets. Set `cwd`, `camp`, the SRE `queueName` and a grant revocation
+signal (`revoked`). The service uses its own tenant and principal. Its store
+must support stream heads and atomic checkpoint and queue writes.
+
+After a successful store probe the running service starts at most one pass
+without holding up delivery. A failed pass retries on a later tick from the
+committed checkpoint. Readers must honor cancellation. A timed out reader
+keeps its slot until it settles. Revoke the grant to stop reads, then drain
+and restart with new authorized watches to change scope or omit the option
+to disable observation.
+
+Inspect the `release-observation` check separately from service readiness.
+Reading or completing a pass does not establish release health. The observer
+queues incident work without invoking inference or changing traffic.

@@ -8,7 +8,6 @@ is wired to a root `package.json` command and each has a test under
 |---|---|---|
 | `pnpm run fleet:vocabulary` | `scripts/checks/fleet-vocabulary.mts` | One implementation of each fleet idea (O1): nine rules, each over its own pathspecs, less `scripts/checks/fleet-vocabulary-allow.json` |
 | `pnpm run fleet:docs` | `scripts/checks/fleet-docs.mts` | Vocabulary and documents agree (O27): events, ADR mentions, runbooks |
-| `pnpm run fleet:contracts` | `scripts/checks/fleet-contracts.mts` | The contracts did not drift (O26): the emitter's `--check`, then no snapshot or record changed since the newest `Fleet-Contract:` commit |
 | `pnpm run fleet:outcome <id>` | `scripts/ops/fleet-outcome.mts` | Runs one outcome of the design and prints its verification object |
 | `pnpm run fleet:verify` | `scripts/ops/fleet-verify.mts` | Runs every outcome through `fleet:outcome` and writes `fleet-verification.json` |
 | `pnpm run fleet:moved-tests <outcome>` | `scripts/checks/fleet-moved-tests.mts` | Moved tests differ from their base at `fleet-wave-0` only as the rename, value and unwrapping rules allow (O15, O16, O17) |
@@ -58,15 +57,6 @@ prints one line per gap when:
   `backup-and-restore-drill.md`, `nats-server-loss.md`, `callout-outage.md`,
   `clone-alarm.md`, `claim-violation-alarm.md`, `witness-outage.md`,
   `relay-outage.md`, `one-active-fleet-stuck-sealed.md`.
-
-## `fleet:contracts`
-
-`node scripts/checks/fleet-contracts.mts [--root=<dir>] [--no-build]`
-first builds the contract packages with turbo (the emitter reads workspace
-dependencies through their built declarations), then runs
-`scripts/dev/emit-fleet-contracts.mts --check`, then
-`git diff --exit-code <newest Fleet-Contract commit> -- 'packages/*/contracts/api.snapshot.d.ts' packages/internal/fleet/core/data-models`.
-Both must pass. Its tests are in `scripts/test/fleet-outcome.test.ts`.
 
 ## `fleet:outcome <id>`
 
