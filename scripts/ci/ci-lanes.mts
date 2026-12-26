@@ -290,6 +290,12 @@ const PR_TREE_DELTA_LANES: ReadonlySet<string> = new Set([
 	"workspace-tests",
 ]);
 
+const EMPTY_DIFF_SKIPS: ReadonlySet<string> = new Set([
+	...PR_TREE_DELTA_LANES,
+	"release-integration",
+	"typecheck-dependents",
+]);
+
 function prTreeDeltaBase(
 	env: NodeJS.ProcessEnv,
 	lane: Lane,
@@ -622,10 +628,7 @@ export function plan(input: PlanInput): Plan {
 		input.event.startsWith("merge_group") && input.changed?.length === 0;
 	for (const lane of input.lanes) {
 		if (!runsOn(lane, input.event)) continue;
-		if (
-			unchangedMergeGroup &&
-			(PR_TREE_DELTA_LANES.has(lane.id) || lane.id === "release-integration")
-		) {
+		if (unchangedMergeGroup && EMPTY_DIFF_SKIPS.has(lane.id)) {
 			skipped.push({ id: lane.id, reason: "merge-group tree equals its base" });
 			continue;
 		}

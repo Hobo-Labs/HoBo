@@ -35,6 +35,15 @@
         }
       ],
       "includeFiles": "deploy/secret-store.binding.json"
+    },
+    "api/plan-usage.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "hobo-ci-plan-usage"
+        }
+      ],
+      "includeFiles": "deploy/secret-store.binding.json"
     }
   },
   "schedules": {

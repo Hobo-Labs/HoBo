@@ -61,6 +61,30 @@ const local = (from: string, to: string) => {
 	return spec.startsWith(".") ? spec : "./" + spec;
 };
 
+export function bundleVendorImport(
+	spec: string,
+	owner: string,
+	installed: string,
+	dependencies: Table,
+	peerDependencies: Table,
+): string {
+	const dep = packageName(spec);
+	if (owner.startsWith("ts-autocode-") && dep === "effect") {
+		dependencies[dep + "-autocode"] = "npm:" + dep + "@" + installed;
+		return dep + "-autocode" + spec.slice(dep.length);
+	}
+	const range = dep === "effect" ? `~${installed}` : installed;
+	const yardAws = owner === "@hobo/yard-aws" && dep === "@distilled.cloud/aws";
+	if (yardAws || (dependencies[dep] && dependencies[dep] !== range)) {
+		const alias = dep + "-" + installed;
+		dependencies[alias] = "npm:" + dep + "@" + installed;
+		return alias + spec.slice(dep.length);
+	}
+	dependencies[dep] = range;
+	delete peerDependencies[dep];
+	return spec;
+}
+
 export function bundleDistributions(
 	root: string,
 	staging: string,
@@ -146,19 +170,13 @@ export function bundleDistributions(
 				peerDependencies[dep] = installed;
 				return spec;
 			}
-			if (owner.startsWith("ts-autocode-") && dep === "effect") {
-				dependencies[dep + "-autocode"] = "npm:" + dep + "@" + installed;
-				return dep + "-autocode" + spec.slice(dep.length);
-			}
-			const range = dep === "effect" ? `~${installed}` : installed;
-			if (dependencies[dep] && dependencies[dep] !== range) {
-				const alias = dep + "-" + installed;
-				dependencies[alias] = "npm:" + dep + "@" + installed;
-				return alias + spec.slice(dep.length);
-			}
-			dependencies[dep] = range;
-			delete peerDependencies[dep];
-			return spec;
+			return bundleVendorImport(
+				spec,
+				owner,
+				installed,
+				dependencies,
+				peerDependencies,
+			);
 		}
 		function visit(owner: string, path: string): string {
 			const { dir } = workspace(owner);

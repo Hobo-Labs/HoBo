@@ -80,6 +80,12 @@ import {
 	UnauthorizedCommandError,
 } from "@hobo/control-plane";
 import {
+	type CatalogAuthority,
+	CatalogError,
+	type PlanningScope,
+	suppliedBy,
+} from "@hobo/control-plane/catalogs";
+import {
 	type EventEnvelope,
 	isEventStoreOptimisticConflict,
 	type PrincipalRef,
@@ -105,6 +111,7 @@ export interface YardRuntime {
 	readonly executor: OrchestratorDeps["executor"];
 	readonly broker: OrchestratorDeps["broker"];
 	readonly registry: PlannerRegistry;
+	readonly catalogs?: CatalogAuthority;
 	readonly deployment: YardDeployment;
 	readonly outcomeRecovery?: OutcomeRecovery;
 	readonly tenantQuota?: DeploymentQuotaAuthority;
@@ -131,6 +138,7 @@ export interface YardRuntime {
 
 export interface YardPreflightRuntime {
 	readonly registry: PlannerRegistry;
+	readonly catalogs?: Pick<CatalogAuthority, "planning">;
 	readonly hostingBudgetAuthority?: Pick<
 		SharedHostingBudgetAuthority,
 		"persistence" | "resolve"
@@ -310,6 +318,14 @@ export interface YardClient {
 		bindle: HoboManifest,
 		options: { deploymentId: string; config?: DeployConfig },
 	) => PlanRendered;
+	readonly preview: (
+		bindle: HoboManifest,
+		options: {
+			deploymentId: string;
+			session: YardSession;
+			config?: DeployConfig;
+		},
+	) => Promise<PlanRendered>;
 	readonly up: (
 		bindle: HoboManifest,
 		options: {
@@ -417,6 +433,21 @@ function planConfig(
 	};
 }
 
+async function planningRegistry(
+	{ registry, catalogs }: YardPreflightRuntime,
+	deploymentId: string,
+	session: YardSession,
+	running?: PlanningScope["running"],
+): Promise<PlannerRegistry> {
+	return (
+		(await catalogs?.planning(registry, {
+			...sessionScope(session),
+			deploymentId,
+			...(running && { running }),
+		})) ?? registry
+	);
+}
+
 // public-contract: plans with the same financial and binding authorities used for admission, without exposing the gateway, event store, broker, or provider effects.
 export async function planHostingAuthoritatively(
 	runtime: YardPreflightRuntime,
@@ -484,7 +515,7 @@ export async function planHostingAuthoritatively(
 			hostingBudget: evidence,
 			binding,
 		},
-		runtime.registry,
+		await planningRegistry(runtime, deploymentId, session),
 	);
 	return result.ok
 		? {
@@ -512,12 +543,31 @@ export async function planHostingAuthoritatively(
 			};
 }
 
+function rendered(result: PlanResult, deploymentId: string): PlanRendered {
+	return result.ok
+		? {
+				ok: true,
+				deploymentId,
+				planHash: result.planHash,
+				plan: result.plan,
+				resources: result.plan.resources,
+				dependencyOrder: result.plan.dependencyOrder,
+			}
+		: {
+				ok: false,
+				deploymentId,
+				reason: result.reason,
+				remediations: result.remediations,
+			};
+}
+
 export function createYardClient(runtime: YardRuntime): YardClient {
 	const gatewayDeps: GatewayDeps = {
 		store: runtime.store,
 		actorHost: runtime.actorHost,
 		registry: runtime.registry,
 	};
+	if (runtime.catalogs) gatewayDeps.catalogs = runtime.catalogs;
 	if (runtime.hostingBudgetAuthority)
 		gatewayDeps.hostingBudgetAuthority = runtime.hostingBudgetAuthority;
 	const orchestratorDeps: OrchestratorDeps = {
@@ -529,27 +579,28 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 	const { tenantQuota } = runtime;
 	if (tenantQuota) orchestratorDeps.tenantQuota = tenantQuota;
 
-	function plannedProviders(
+	async function assessRelease(
 		bindle: HoboManifest,
-		deploymentId: string,
-		config?: DeployConfig,
-	): readonly string[] {
-		const planned = pureplan(bindle, deploymentId, config);
-		return planned.ok
-			? planned.decisions.map(({ providerId }) => providerId)
-			: [];
-	}
-
-	function pureplan(
-		bindle: HoboManifest,
-		deploymentId: string,
-		config?: DeployConfig,
-	): PlanResult {
-		return planDeployment(
+		{ deploymentId, session }: Pick<DeliverOptions, "deploymentId" | "session">,
+		config: DeployConfig | undefined,
+		running?: PlanningScope["running"],
+	): Promise<ReleaseAssessment> {
+		const planned = planDeployment(
 			bindle,
 			planConfig(deploymentId, config),
-			runtime.registry,
+			await planningRegistry(runtime, deploymentId, session, running),
 		);
+		if (planned.ok)
+			return {
+				providers: planned.decisions.map(({ providerId }) => providerId),
+				disallowed: [],
+			};
+		return {
+			providers: [],
+			disallowed: planned.remediations.filter(
+				({ code }) => code === "catalog.entry-not-allowed",
+			),
+		};
 	}
 
 	const deployment = runtime.deployment;
@@ -582,6 +633,39 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 				);
 			return torn;
 		};
+	}
+
+	async function teardownRegistry(
+		{ deploymentId, session }: Parameters<YardClient["teardown"]>[1],
+		history: readonly EventEnvelope[],
+	): Promise<{ registry: PlannerRegistry } | { result: DownResult }> {
+		if (!runtime.catalogs) return { registry: runtime.registry };
+		try {
+			const registry = await runtime.catalogs.teardown(runtime.registry, {
+				...sessionScope(session),
+				deploymentId,
+				history,
+			});
+			return { registry };
+		} catch (error) {
+			if (!(error instanceof CatalogError) || error.code !== "entry-changed")
+				throw error;
+			return {
+				result: {
+					status: "needs-human",
+					deploymentId,
+					destroyed: [],
+					unverifiedResources: activeResourceIds(
+						history,
+						deploymentId,
+						session.tenant,
+					),
+					progress: [
+						{ type: "resource.ProviderUncertain", detail: error.message },
+					],
+				},
+			};
+		}
 	}
 
 	async function destroyPlanned(
@@ -665,23 +749,32 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 			return planHostingAuthoritatively(runtime, bindle, request);
 		},
 		plan(bindle, { deploymentId, config }) {
-			const result = pureplan(bindle, deploymentId, config);
-			if (!result.ok) {
-				return {
-					ok: false,
-					deploymentId,
-					reason: result.reason,
-					remediations: result.remediations,
-				};
-			}
-			return {
-				ok: true,
+			return rendered(
+				planDeployment(
+					bindle,
+					planConfig(deploymentId, config),
+					runtime.registry,
+				),
 				deploymentId,
-				planHash: result.planHash,
-				plan: result.plan,
-				resources: result.plan.resources,
-				dependencyOrder: result.plan.dependencyOrder,
-			};
+			);
+		},
+		async preview(bindle, { deploymentId, session, config }) {
+			const history = await collectStream(
+				runtime.store,
+				`deployment:${deploymentId}`,
+			);
+			const registry = isHidden(history, sessionScope(session))
+				? runtime.registry
+				: await planningRegistry(
+						runtime,
+						deploymentId,
+						session,
+						await driver?.running(deploymentId),
+					);
+			return rendered(
+				planDeployment(bindle, planConfig(deploymentId, config), registry),
+				deploymentId,
+			);
 		},
 
 		async up(bindle, options) {
@@ -714,22 +807,21 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					},
 				};
 			if (requiresHosting && (!runtime.hostingExecution || !budgetId)) {
+				let disallowed: ReleaseAssessment["disallowed"] = [];
 				const refusals = await releaseRefusals(runtime.store, {
 					bindle,
 					deploymentId,
 					tenant: scope.tenant,
 					history,
 					nowMs: Date.now(),
-					providers: async () => plannedProviders(bindle, deploymentId, config),
+					providers: async () => {
+						const assessed = await assessRelease(bindle, options, config);
+						disallowed = assessed.disallowed;
+						return assessed.providers;
+					},
 				});
 				if (refusals.length > 0)
-					return {
-						result: {
-							status: "rejected",
-							deploymentId,
-							...releaseRejection(deploymentId, refusals),
-						},
-					};
+					return { result: releaseRefused(deploymentId, refusals, disallowed) };
 				return {
 					result: {
 						status: "rejected",
@@ -751,17 +843,37 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					throw new UnauthorizedCommandError(OTHER_PRINCIPAL);
 				return driver.up(bindle, options, {
 					take: () => takeDelivery(runtime.store, deploymentId, scope),
-					release: (declared, serving, planning) =>
-						admitRelease(runtime.store, {
+					async release(declared, serving, planning) {
+						let disallowed: ReleaseAssessment["disallowed"] = [];
+						const admission = await admitRelease(runtime.store, {
 							bindle: declared,
 							deploymentId,
 							tenant: scope.tenant,
 							history,
 							serving,
 							nowMs: Date.now(),
-							providers: async () =>
-								plannedProviders(declared, deploymentId, planning),
-						}),
+							providers: async () => {
+								const assessed = await assessRelease(
+									declared,
+									options,
+									planning,
+									await driver.running(deploymentId),
+								);
+								disallowed = assessed.disallowed;
+								return assessed.providers;
+							},
+						});
+						return {
+							withdraw: admission.withdraw,
+							...(admission.refusals.length > 0 && {
+								refused: releaseRefused(
+									deploymentId,
+									admission.refusals,
+									disallowed,
+								),
+							}),
+						};
+					},
 				});
 			}
 			if (options.to !== undefined || options.rollback) {
@@ -936,7 +1048,13 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 						activeResourceIds(history, deploymentId, session.tenant),
 					),
 				);
-			const planResult = pureplan(bindle, deploymentId);
+			const removal = await teardownRegistry(options, history);
+			if ("result" in removal) return removal;
+			const planResult = planDeployment(
+				bindle,
+				planConfig(deploymentId),
+				removal.registry,
+			);
 			if (planResult.ok)
 				return finish(
 					await destroyPlanned(
@@ -1013,18 +1131,17 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					"The deployment changed during recovery. Review its current resources and retry.",
 				);
 			const recorded = recordedTeardownPlan(current);
-			return recorded === undefined
-				? blocked(
-						"The record cannot say how to destroy everything that remains, because an earlier change is unfinished or a resource was imported. Run `hobo down` in the project, then retry.",
-					)
-				: finish(
-						await destroyPlanned(
-							recorded,
-							options,
-							held,
-							current.at(-1)?.seq ?? 0,
-						),
-					);
+			if (recorded === undefined)
+				return blocked(
+					"The record cannot say how to destroy everything that remains, because an earlier change is unfinished or a resource was imported. Run `hobo down` in the project, then retry.",
+				);
+			if (runtime.catalogs) {
+				const removal = await teardownRegistry(options, current);
+				if ("result" in removal) return removal;
+			}
+			return finish(
+				await destroyPlanned(recorded, options, held, current.at(-1)?.seq ?? 0),
+			);
 		},
 	};
 	return client;
@@ -1039,10 +1156,35 @@ interface DeliveryAdmission {
 		declared: HoboManifest,
 		serving: boolean,
 		planning: DeployConfig | undefined,
-	): ReturnType<typeof admitRelease>;
+	): Promise<
+		Readonly<{
+			refused?: UpRejected;
+			withdraw: Awaited<ReturnType<typeof admitRelease>>["withdraw"];
+		}>
+	>;
+}
+
+interface ReleaseAssessment {
+	readonly providers: readonly string[];
+	readonly disallowed: UpRejected["remediations"];
+}
+
+function releaseRefused(
+	deploymentId: string,
+	refusals: Parameters<typeof releaseRejection>[1],
+	disallowed: ReleaseAssessment["disallowed"],
+): UpRejected {
+	const { reason, remediations } = releaseRejection(deploymentId, refusals);
+	return {
+		status: "rejected",
+		deploymentId,
+		reason,
+		remediations: [...disallowed, ...remediations],
+	};
 }
 
 interface DesiredStateDriver {
+	running(deploymentId: string): Promise<PlanningScope["running"]>;
 	up(
 		bindle: HoboManifest,
 		options: DeliverOptions,
@@ -1621,6 +1763,13 @@ function createDesiredStateDriver(
 	return {
 		canVacate,
 
+		async running(deploymentId) {
+			const current = await cd.desired.current(campIdOf(campFor(deploymentId)));
+			return suppliedBy(
+				current ? (await cd.desired.resolved(current)).matches : [],
+			);
+		},
+
 		async up(bindle, options, { take, release }) {
 			const startedMs = now();
 			const { deploymentId, session } = options;
@@ -1720,15 +1869,12 @@ function createDesiredStateDriver(
 					serving,
 					await delivery.campConfig?.(campId),
 				);
-				if (admission.refusals.length > 0)
-					return finish(
-						{
-							status: "rejected",
-							deploymentId,
-							...releaseRejection(deploymentId, admission.refusals),
-						},
-						{ passes: 0, buildId: selected.buildId, alias: selected.alias },
-					);
+				if (admission.refused)
+					return finish(admission.refused, {
+						passes: 0,
+						buildId: selected.buildId,
+						alias: selected.alias,
+					});
 				withdraw = () =>
 					admission.withdraw(() => canVacate(deploymentId, before?.setId));
 				await take();

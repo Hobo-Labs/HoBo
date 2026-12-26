@@ -144,7 +144,8 @@ group validates it, and `stack:land` queues it without waiting. The group plans
 the lanes a refreshed pull request would run, `pr-affected`, `pr-offpath`,
 pricing, emulators and live data stores included, against the queue base and
 on the exact merged tree. That covers every package and dependent a refresh
-would select, with one exception. A lane declared `"verdict": "outside"` has a
+would select. It also plans the lanes that run only in the queue, such as
+`typecheck-dependents`. There is one exception. A lane declared `"verdict": "outside"` has a
 result that a live service, an advisory feed or pull request metadata can change
 while the tree stays the same. It runs on the pull request and never in a merge
 group, so nothing outside the tree can evict a good change. Planning fails when

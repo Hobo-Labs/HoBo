@@ -1,14 +1,16 @@
 import { createHash } from "node:crypto";
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	guardTransport,
 	type HttpTransport,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
 	ResolverError,
 	type ResourceResolver,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import {
@@ -19,8 +21,20 @@ import {
 } from "@hobo/core/json";
 import { isJsonArray, isJsonNumber, isJsonObject } from "@hobo/core/json-value";
 import { assertCredentialRef } from "./credential-ref.js";
+import {
+	claimDeployment,
+	deploymentMeta,
+	refuseUnrecorded,
+} from "./deployment-ownership.js";
 import { vercelPreviewBranch } from "./git-branch.js";
 import { parseVercelGitEnvironment } from "./git-deployment-environment.js";
+import {
+	claimProjectById,
+	claimProjectByMark,
+	projectEnvironmentPath,
+	projectOwnerVariables,
+	VERCEL_PROJECT_ENVIRONMENT_PREFIX,
+} from "./project-ownership.js";
 import type { VercelResolverOptions } from "./resolvers.js";
 
 export const VERCEL_GIT_FUNCTION_PRODUCT_ID = "vercel.function/v1";
@@ -223,16 +237,25 @@ export function createVercelGitFunctionResolver(
 			allowedHosts: ["api.vercel.com"],
 			allowedPathPrefixes: [
 				"/v9/projects",
+				VERCEL_PROJECT_ENVIRONMENT_PREFIX,
+				"/v11/projects",
 				"/v7/deployments",
 				"/v13/deployments",
 			],
 			maxTimeoutMs: 15000,
 			maxResponseBytes: 524288,
 		});
-		return async (method: TransportMethod, path: string, data?: JsonObject) => {
+		return async ({
+			path,
+			body: data,
+			...call
+		}: AuthorizedCall & {
+			readonly path: string;
+			readonly body?: JsonObject;
+		}) => {
 			const serialized = data === undefined ? undefined : JSON.stringify(data);
 			const outbound = {
-				method,
+				...call,
 				url: API + path,
 				headers: {
 					authorization: `Bearer ${token}`,
@@ -245,7 +268,7 @@ export function createVercelGitFunctionResolver(
 				maxResponseBytes: 524288,
 				...(serialized === undefined ? undefined : { body: serialized }),
 			};
-			if (method === "GET") {
+			if (call.method === "GET") {
 				try {
 					return await send(outbound);
 				} catch {
@@ -263,7 +286,7 @@ export function createVercelGitFunctionResolver(
 				team,
 				desired(request, options).project,
 				desired(request, options).operationId,
-				method,
+				call.method,
 				path,
 			]);
 			const requestDigest = `sha256:${createHash("sha256")
@@ -298,10 +321,10 @@ export function createVercelGitFunctionResolver(
 		send: Caller,
 	): Promise<JsonObject | undefined> => {
 		const d = desired(request, options);
-		const response = await send(
-			"GET",
-			`/v9/projects/${encodeURIComponent(d.project)}${query()}`,
-		);
+		const response = await send({
+			method: "GET",
+			path: `/v9/projects/${encodeURIComponent(d.project)}${query()}`,
+		});
 		if (response.status === 404) return undefined;
 		check(response, [200]);
 		const record = body(response);
@@ -325,6 +348,27 @@ export function createVercelGitFunctionResolver(
 				record.installCommand === d.installCommand)
 		);
 	};
+	const claimProject = async (
+		request: ResolveRequest,
+		record: JsonObject,
+		send: Caller,
+		createdId: string | undefined,
+	): Promise<OwnedResource> => {
+		const d = desired(request, options);
+		const found = {
+			id: identifier(field(record, "id")),
+			name: d.project,
+			accountId: team,
+		};
+		if (request.owner === undefined || createdId !== undefined)
+			return claimProjectById(request, found, createdId ?? d.projectId);
+		const environment = await send({
+			method: "GET",
+			path: `${projectEnvironmentPath(found.id)}${query()}`,
+		});
+		check(environment, [200]);
+		return claimProjectByMark(request, found, body(environment));
+	};
 	const observe = async (
 		request: ResolveRequest,
 		transport: HttpTransport,
@@ -342,10 +386,10 @@ export function createVercelGitFunctionResolver(
 			let until = "";
 			const seen = new Set<string>();
 			for (let page = 0; page < MAX_PAGES; page++) {
-				const response = await send(
-					"GET",
-					`/v7/deployments${query({ projectId, limit: "100", ...(until ? { until } : undefined) })}`,
-				);
+				const response = await send({
+					method: "GET",
+					path: `/v7/deployments${query({ projectId, limit: "100", ...(until ? { until } : undefined) })}`,
+				});
 				check(response, [200]);
 				const list = body(response);
 				if (!isJsonArray(list.deployments))
@@ -381,10 +425,10 @@ export function createVercelGitFunctionResolver(
 			}
 			if (!id) return undefined;
 		}
-		const response = await send(
-			"GET",
-			`/v13/deployments/${encodeURIComponent(identifier(id))}${query({ withGitRepoInfo: "true" })}`,
-		);
+		const response = await send({
+			method: "GET",
+			path: `/v13/deployments/${encodeURIComponent(identifier(id))}${query({ withGitRepoInfo: "true" })}`,
+		});
 		if (response.status === 404 || response.status === 410) return undefined;
 		check(response, [200]);
 		const record = body(response),
@@ -415,6 +459,7 @@ export function createVercelGitFunctionResolver(
 			return refuse(
 				"Vercel deletion requires the HoBo operation marker; an adopted deployment HoBo did not create is never destroyed",
 			);
+		if (request.owner !== undefined) claimDeployment(request, id, meta);
 		const state = field(record, "readyState"),
 			terminal = ["READY", "ERROR", "CANCELED"].includes(state);
 		let artifact: JsonObject = {};
@@ -553,10 +598,10 @@ export function createVercelGitFunctionResolver(
 		if (!p || p.id !== d.projectId)
 			return refuse("Vercel deployment project scope is unavailable");
 		await verifyAccess();
-		const first = await send(
-			"GET",
-			`/v13/deployments/${encodeURIComponent(deploymentId)}${query({ withGitRepoInfo: "true" })}`,
-		);
+		const first = await send({
+			method: "GET",
+			path: `/v13/deployments/${encodeURIComponent(deploymentId)}${query({ withGitRepoInfo: "true" })}`,
+		});
 		if (first.status === 200) {
 			const record = body(first);
 			const owner = isJsonString(record.projectId)
@@ -579,10 +624,10 @@ export function createVercelGitFunctionResolver(
 		let until = "",
 			complete = false;
 		for (let page = 0; page < MAX_PAGES; page++) {
-			const response = await send(
-				"GET",
-				`/v7/deployments${query({ projectId: d.projectId, limit: "100", ...(until ? { until } : undefined) })}`,
-			);
+			const response = await send({
+				method: "GET",
+				path: `/v7/deployments${query({ projectId: d.projectId, limit: "100", ...(until ? { until } : undefined) })}`,
+			});
 			check(response, [200]);
 			const record = body(response);
 			if (
@@ -633,10 +678,10 @@ export function createVercelGitFunctionResolver(
 			return refuse(
 				"Vercel deployment project scope changed during retirement observation",
 			);
-		const final = await send(
-			"GET",
-			`/v13/deployments/${encodeURIComponent(deploymentId)}${query({ withGitRepoInfo: "true" })}`,
-		);
+		const final = await send({
+			method: "GET",
+			path: `/v13/deployments/${encodeURIComponent(deploymentId)}${query({ withGitRepoInfo: "true" })}`,
+		});
 		if (final.status === 200) return false;
 		if (final.status !== 404 && final.status !== 410) check(final, [200]);
 		await verifyAccess();
@@ -668,76 +713,90 @@ export function createVercelGitFunctionResolver(
 			const d = desired(request, options),
 				send = await caller(request, transport);
 			let p = await project(request, send);
-			let createdHere = false;
+			let createdId: string | undefined;
 			if (!p) {
 				if (d.projectId)
 					return refuse(
 						"the approved Vercel project is absent; a new project requires a new approved intent",
 					);
-				const created = await send("POST", `/v9/projects${query()}`, {
-					name: d.project,
-					rootDirectory: d.rootDirectory,
-					buildCommand: d.buildCommand,
-					...(d.installCommand
-						? { installCommand: d.installCommand }
-						: undefined),
+				const created = await send({
+					method: "POST",
+					authority: "create",
+					path: `/v11/projects${query()}`,
+					body: {
+						name: d.project,
+						rootDirectory: d.rootDirectory,
+						buildCommand: d.buildCommand,
+						...(d.installCommand
+							? { installCommand: d.installCommand }
+							: undefined),
+						...projectOwnerVariables(request),
+					},
 				});
 				check(created, [200, 201]);
+				createdId = field(body(created), "id");
 				p = await project(request, send);
 				if (!p)
 					return invalid("Vercel project creation lacks independent readback");
-				createdHere = true;
 			}
+			const owned = await claimProject(request, p, send, createdId);
 			if (!projectReady(request, p)) {
-				if (!d.projectId && !createdHere)
-					return refuse(
-						"Vercel project matched by name differs from the approved build settings and HoBo did not create it; pin its projectId to approve rewriting it",
-					);
-				const updated = await send(
-					"PATCH",
-					`/v9/projects/${encodeURIComponent(identifier(field(p, "id")))}${query()}`,
-					{
+				const updated = await send({
+					method: "PATCH",
+					authority: owned,
+					path: `/v9/projects/${encodeURIComponent(owned.physicalId)}${query()}`,
+					body: {
 						rootDirectory: d.rootDirectory,
 						buildCommand: d.buildCommand,
 						...(d.installCommand
 							? { installCommand: d.installCommand }
 							: undefined),
 					},
-				);
+				});
 				check(updated, [200]);
 				p = await project(request, send);
 				if (!p || !projectReady(request, p))
 					return invalid("Vercel project settings lack independent readback");
 			}
-			const response = await send("POST", `/v13/deployments${query()}`, {
-				name: d.project,
-				project: identifier(field(p, "id")),
-				projectSettings: {
-					rootDirectory: d.rootDirectory,
-					buildCommand: d.buildCommand,
-					...(d.installCommand
-						? { installCommand: d.installCommand }
+			const response = await send({
+				method: "POST",
+				authority: owned,
+				path: `/v13/deployments${query()}`,
+				body: {
+					name: d.project,
+					project: owned.physicalId,
+					projectSettings: {
+						rootDirectory: d.rootDirectory,
+						buildCommand: d.buildCommand,
+						...(d.installCommand
+							? { installCommand: d.installCommand }
+							: undefined),
+						framework: null,
+						sourceFilesOutsideRootDirectory: true,
+					},
+					gitSource: {
+						type: "github",
+						org: d.organization,
+						repo: d.repository,
+						ref: d.previewBranch ?? d.revision,
+						sha: d.revision,
+					},
+					...(d.environment === "preview"
+						? undefined
+						: { target: "production" }),
+					autoAssignCustomDomains: false,
+					...(d.environmentVariables?.length
+						? {
+								env: Object.fromEntries(
+									d.environmentVariables.map(({ name, value }) => [
+										name,
+										value,
+									]),
+								),
+							}
 						: undefined),
-					framework: null,
-					sourceFilesOutsideRootDirectory: true,
+					meta: deploymentMeta(request, marker(request, options)),
 				},
-				gitSource: {
-					type: "github",
-					org: d.organization,
-					repo: d.repository,
-					ref: d.previewBranch ?? d.revision,
-					sha: d.revision,
-				},
-				...(d.environment === "preview" ? undefined : { target: "production" }),
-				autoAssignCustomDomains: false,
-				...(d.environmentVariables?.length
-					? {
-							env: Object.fromEntries(
-								d.environmentVariables.map(({ name, value }) => [name, value]),
-							),
-						}
-					: undefined),
-				meta: { hoboOperation: marker(request, options) },
 			});
 			check(response, [200, 201]);
 			const id = identifier(field(body(response), "id"));
@@ -754,7 +813,9 @@ export function createVercelGitFunctionResolver(
 		async delete(raw, transport) {
 			const request = parse(raw);
 			if (!request.ref.physicalId)
-				return refuse("Vercel deletion requires an observed physical identity");
+				return refuseUnrecorded(
+					"Vercel deletion requires an observed physical identity",
+				);
 			const existing = await observe(request, transport, false, true);
 			if (!existing) {
 				if (await observeAbsence(request, transport)) return;
@@ -762,11 +823,18 @@ export function createVercelGitFunctionResolver(
 			}
 			await retirementProof(request, field(existing, "projectId"));
 			const send = await caller(request, transport);
+			const authority = claimOwnership(request, {
+				label: "Vercel deployment",
+				name: request.ref.physicalId,
+				physicalId: request.ref.physicalId,
+				evidence: { kind: "recorded-id" },
+			});
 			check(
-				await send(
-					"DELETE",
-					`/v13/deployments/${encodeURIComponent(identifier(request.ref.physicalId))}${query()}`,
-				),
+				await send({
+					method: "DELETE",
+					authority,
+					path: `/v13/deployments/${encodeURIComponent(identifier(authority.physicalId))}${query()}`,
+				}),
 				[200, 204, 404, 410],
 			);
 		},
