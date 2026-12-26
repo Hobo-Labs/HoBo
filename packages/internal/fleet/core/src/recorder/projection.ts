@@ -4,6 +4,7 @@ import {
 	type EventEnvelope,
 	type EventPosition,
 	type JsonObject,
+	readJournal,
 } from "@hobo/core";
 import { toBinary } from "@hobo/core/protobuf";
 import {
@@ -151,8 +152,9 @@ export function projection(deps: ProjectionDeps) {
 	}
 
 	async function catchUp(): Promise<void> {
-		const options = position === undefined ? {} : { after: position };
-		for await (const positioned of deps.store.readAll(options)) {
+		for await (const positioned of readJournal(deps.store, {
+			after: position,
+		})) {
 			apply(positioned.event);
 			position = positioned.position;
 		}
@@ -339,18 +341,15 @@ export function projection(deps: ProjectionDeps) {
 			for (const [member, ms] of bucket ?? []) {
 				await deps.metering.emit(
 					createUsageEvent({
+						usageKey: sha256Hex(
+							`fleet.member.active\u0000${deps.tenant}\u0000${member}\u0000${hour}`,
+						).slice(0, 32),
 						tenantId: deps.tenant,
 						eventType: "fleet.member.active",
 						resource: member,
 						quantity: ms / HOUR,
 						unit: "hour",
-						timestamp: new Date(hourStart + HOUR).toISOString(),
-						metadata: {
-							hour,
-							usageKey: sha256Hex(
-								`fleet.member.active\u0000${deps.tenant}\u0000${member}\u0000${hour}`,
-							).slice(0, 32),
-						},
+						timestamp: hour,
 					}),
 				);
 				bucket?.delete(member);

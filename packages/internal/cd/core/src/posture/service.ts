@@ -57,6 +57,7 @@ import {
 	SignalSource,
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS, DELTA_SCHEMA } from "../events.js";
+import { readJournal } from "../journal.js";
 import type {
 	CampId,
 	CampInventory,
@@ -281,7 +282,8 @@ export function createPostureService(
 	}
 
 	async function catchUp(): Promise<void> {
-		for await (const { position, event } of d.store.readAll(
+		for await (const { position, event } of readJournal(
+			d.store,
 			readOptions(cursor, { tenant: d.tenant }),
 		)) {
 			cursor = position;
@@ -315,7 +317,8 @@ export function createPostureService(
 	): Promise<Observed | undefined> {
 		const entry = status.get(campId) ?? {};
 		const streamId = CD_STREAMS.campStatus(campId);
-		for await (const { position, event } of d.store.readAll(
+		for await (const { position, event } of readJournal(
+			d.store,
 			readOptions(entry.cursor, { filter: { streamId }, tenant: d.tenant }),
 		)) {
 			entry.cursor = position;

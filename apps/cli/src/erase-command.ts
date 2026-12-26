@@ -1,14 +1,17 @@
 import type { CommandModule, YardRuntime } from "@hobo/commands";
-import { DEFAULT_TENANT, deploymentIdFor } from "@hobo/commands";
+import { deploymentIdFor } from "@hobo/commands";
 import {
-	collectStream,
 	currentFenceToken,
 	deploymentViewProjection,
 	foldErasedSubjects,
 	subjectErasureRequested,
 } from "@hobo/control-plane";
 import type { PrincipalRef } from "@hobo-labs/core";
-import { must } from "@hobo-labs/core/total-access";
+import {
+	hasLocalDeploymentEvents,
+	visibleDeployment,
+	withLocalStore,
+} from "./project-ownership.js";
 
 export interface EraseCommandDeps {
 	// The shared Yard runtime whose durable log records the erasure request.
@@ -24,6 +27,36 @@ const ERASE_ACTOR: PrincipalRef = { kind: "system", id: "yard/erasure" };
 // The append-only request is the auditable record; field-level key-shred of
 // encrypted PII is the downstream crypto-shred processor. Reads/writes only the
 // local event store; no cloud call, no credential.
+async function requestErasure(
+	store: YardRuntime["store"],
+	projectDir: string,
+	deploymentId: string,
+	subject: string,
+): Promise<"absent" | "already-erased" | "requested"> {
+	const { events } = await visibleDeployment(store, projectDir, deploymentId);
+	const latest = events.at(-1);
+	if (!latest) return "absent";
+	if (foldErasedSubjects(events).has(subject)) return "already-erased";
+	const stream = `deployment:${deploymentId}`;
+	const fenceToken = currentFenceToken(store, stream);
+	await store.append(
+		stream,
+		[
+			subjectErasureRequested({
+				subject,
+				reason: "operator-requested erasure",
+			}),
+		],
+		{
+			expectedSeq: latest.seq,
+			actor: ERASE_ACTOR,
+			tenant: latest.tenant,
+			...(fenceToken !== undefined && { fenceToken }),
+		},
+	);
+	return "requested";
+}
+
 export function createEraseCommand(
 	deps: EraseCommandDeps = {},
 ): CommandModule<"erase"> {
@@ -56,11 +89,28 @@ export function createEraseCommand(
 
 			const projectDir = context.projectDir ?? flags.cwd ?? context.cwd;
 			const deploymentId = deploymentIdFor(projectDir);
-			const stream = `deployment:${deploymentId}`;
+			const _stream = `deployment:${deploymentId}`;
 
-			const events = await collectStream(runtime.store, stream);
-			const alreadyErased = foldErasedSubjects(events);
-			if (alreadyErased.has(subject)) {
+			const yard = await requestErasure(
+				runtime.store,
+				projectDir,
+				deploymentId,
+				subject,
+			);
+			const local = hasLocalDeploymentEvents(projectDir)
+				? await withLocalStore(projectDir, (store, id) =>
+						requestErasure(store, projectDir, id, subject),
+					)
+				: "absent";
+			if (yard === "absent" && local === "absent")
+				return {
+					ok: false,
+					status: "no_deployment",
+					code: "HOBO_ERASE_NO_DEPLOYMENT",
+					message: `hobo erase: no deployment found for "${deploymentId}" — run \`hobo up\` first.`,
+					data: { command: "erase", deploymentId },
+				};
+			if (yard !== "requested" && local !== "requested")
 				return {
 					ok: true,
 					status: "already_erased",
@@ -68,33 +118,13 @@ export function createEraseCommand(
 					message: `hobo erase: subject "${subject}" is already crypto-shred erased.`,
 					data: { command: "erase", deploymentId, subject },
 				};
-			}
-
-			const lastSeq =
-				events.length > 0 ? must(events[events.length - 1]).seq : 0;
-			// Continue the fenced deployment stream with the current owner epoch
-			// rather than bypassing the fence (same rule as drift).
-			const fenceToken = currentFenceToken(runtime.store, stream);
-			await runtime.store.append(
-				stream,
-				[
-					subjectErasureRequested({
-						subject,
-						reason: "operator-requested erasure",
-					}),
-				],
-				{
-					expectedSeq: lastSeq,
-					actor: ERASE_ACTOR,
-					tenant: DEFAULT_TENANT,
-					...(fenceToken !== undefined ? { fenceToken } : undefined),
-				},
-			);
 			emitProgress(`erasure requested: ${subject}`);
 
 			// The DeploymentView still holds the deployment; nothing is rewritten.
 			const view = deploymentViewProjection.get(
-				await deploymentViewProjection.rebuildFromZero(runtime.store, stream),
+				deploymentViewProjection.fold(
+					(await visibleDeployment(runtime.store, projectDir)).events,
+				),
 				deploymentId,
 			);
 

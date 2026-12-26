@@ -10,7 +10,7 @@ describe("parseCreateDbJson", () => {
 		expect(result.projectId).toBe("proj_fake000000000000");
 		expect(result.region).toBe("us-east-1");
 		expect(result.outputMode).toBe("json");
-		expect(result.deletionDateIso).toBe("2026-08-09T13:00:00.000Z");
+		expect(result.deletionDateIso).toBe("2026-12-26T13:00:00.000Z");
 	});
 
 	it("labels the expiry as CLI-local, because the CLI computes it from its own clock", () => {

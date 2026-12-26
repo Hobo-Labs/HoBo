@@ -38,7 +38,7 @@ import {
 } from "../src/index.js";
 
 const FIXTURES = join(import.meta.dirname, "fixtures");
-const NOW = Date.UTC(2026, 7, 8, 12, 0, 0);
+const NOW = Date.UTC(2026, 11, 25, 12, 0, 0);
 const OWNERS = createOwnerAuthority();
 const ownerNamed = (subject: string) =>
 	OWNERS.issue({
@@ -46,7 +46,7 @@ const ownerNamed = (subject: string) =>
 		tenant: "tenant-fake",
 		namespace: "project-fake",
 		scope: [],
-		expiresAt: "2026-08-09T12:00:00.000Z",
+		expiresAt: "2026-12-26T12:00:00.000Z",
 	});
 const OWNER = ownerNamed("owner:fake");
 

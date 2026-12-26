@@ -32,11 +32,14 @@ import {
 	type Instant,
 	reduce,
 } from "@hobo/claims";
-import type { SelectionCandidate } from "@hobo/manifest-profiles";
+import {
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
+} from "@hobo/manifest-profiles";
 
 import { VercelProviderError } from "./provider-errors.js";
 
-const CHECKED = "2026-08-08";
+const CHECKED = "2026-12-25";
 
 /** A third-party fact with the URL it came from and the date it was read. */
 // parallel-type-allowed: the proto VerifiedSourceRef is the design-time contract view and this package wires no buf codegen, so nothing generated exists to import; the TypeScript form is what the frozen source tables are authored as, with checkedOn kept a literal date string rather than a wire timestamp.
@@ -97,11 +100,6 @@ export const SPONSORED_PROJECT_TRANSFER_SOURCES: readonly VerifiedSourceRef[] =
  */
 export const PROJECT_TRANSFER_CODE_TTL_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Marketplace providers Vercel documents as supporting resource transfer with a
- * claim. Verified 2026-08-08 — the docs name three, not one, so recording only
- * Prisma here would understate the surface.
- */
 export const RESOURCE_TRANSFER_CAPABLE_MARKETPLACE_PROVIDERS = Object.freeze([
 	"neon",
 	"prisma",
@@ -177,11 +175,8 @@ export const SPONSORED_PROJECT_TRANSFER_BOOTSTRAP: BootstrapDisclosure =
  * Evidence expiry for the conformance run behind this candidate, as an absolute
  * instant. Selection reads no clock, so this is data, not `Date.now()`.
  */
-export const SPONSORED_PROJECT_TRANSFER_EVIDENCE_EXPIRES_AT_MS = Date.UTC(
-	2026,
-	8,
-	7,
-);
+export const SPONSORED_PROJECT_TRANSFER_EVIDENCE_EXPIRES_AT_MS =
+	providerEvidenceExpiresAtMs(CHECKED);
 
 export type SponsoredCandidateOptions = {
 	readonly evidenceExpiresAtMs?: number;
@@ -289,29 +284,6 @@ export function createVercelSponsoredProjectTransferCandidate(
 /** The frozen default candidate, for registries that want data not a call. */
 export const VERCEL_SPONSORED_PROJECT_TRANSFER_CANDIDATE: SelectionCandidate =
 	Object.freeze(createVercelSponsoredProjectTransferCandidate());
-
-/**
- * Sponsor spend is a gate, not a ranking input. Selection already rejects an
- * over-budget candidate; this is the same refusal at provision time, where the
- * budget is a live number rather than a policy constant.
- */
-export function assertSponsorBudget(input: {
-	readonly exposureMinorUnits: number;
-	readonly remainingBudgetMinorUnits: number;
-}): void {
-	if (input.exposureMinorUnits > input.remainingBudgetMinorUnits) {
-		throw new VercelProviderError(
-			"SPONSOR_BUDGET_EXCEEDED",
-			`sponsor exposure ${input.exposureMinorUnits} exceeds the remaining budget ${input.remainingBudgetMinorUnits}`,
-			{
-				detail: {
-					exposureMinorUnits: input.exposureMinorUnits,
-					remainingBudgetMinorUnits: input.remainingBudgetMinorUnits,
-				},
-			},
-		);
-	}
-}
 
 /** Only providers whose claim and ownership verifier HoBo models end to end. */
 export type ModelledAssociatedResourceProvider =

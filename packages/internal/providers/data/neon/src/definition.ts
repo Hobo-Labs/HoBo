@@ -10,9 +10,10 @@
  * Absent beats optimistic: an unset structured capability fails a `required`
  * feature gate, and that is the correct outcome for something unverified.
  */
-import type {
-	ProfileImplementation,
-	SelectionCandidate,
+import {
+	type ProfileImplementation,
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
 import {
@@ -22,12 +23,10 @@ import {
 } from "./driver.js";
 
 /** Date a human read the official sources listed in the README. */
-export const NEON_EVIDENCE_CHECKED_AT = "2026-08-08";
-
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+export const NEON_EVIDENCE_CHECKED_AT = "2026-12-25";
 
 export const NEON_CONFORMANCE_REF =
-	"hobo.conformance/data.postgres/v1#neon.claimable-postgres@2026-08-08";
+	"hobo.conformance/data.postgres/v1#neon.claimable-postgres@2026-12-25";
 
 export const NEON_PROFILE_IMPLEMENTATIONS: readonly ProfileImplementation[] = [
 	{
@@ -97,7 +96,7 @@ export function createNeonClaimablePostgresCandidate(
 		providerClass: "verified-emerging",
 		evidenceExpiresAtMs:
 			overrides.evidenceExpiresAtMs ??
-			Date.parse(NEON_EVIDENCE_CHECKED_AT) + NINETY_DAYS_MS,
+			providerEvidenceExpiresAtMs(NEON_EVIDENCE_CHECKED_AT),
 		evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
 		// The owner can rotate the role password after the claim, which is what
 		// finally removes the creating party's authority. Until then it is

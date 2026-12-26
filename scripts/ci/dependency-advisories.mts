@@ -14,6 +14,7 @@ import {
 	asList,
 	asObject,
 	asText,
+	type JsonObject,
 	type JsonValue,
 	parseJson,
 } from "./ci-health.mts";
@@ -57,20 +58,20 @@ const defaultIo: AdvisoryIo = {
 	wait: (ms) => delay(ms),
 };
 
-async function readAdvisories(
-	packages: Readonly<Record<string, readonly string[]>>,
+export async function readRegistry(
+	url: string,
+	init: RequestInit,
 	io: AdvisoryIo,
-): Promise<JsonValue> {
+): Promise<JsonObject | undefined> {
 	let failure = "";
 	for (const wait of [0, ...RETRY_DELAYS_MS]) {
 		if (wait > 0) await io.wait(wait);
 		try {
-			const response = await io.fetch(ADVISORY_URL, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(packages),
+			const response = await io.fetch(url, {
+				...init,
 				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 			});
+			if (response.status === 404) return undefined;
 			if (response.ok) {
 				const document = asObject(parseJson(await response.text()));
 				if (document) return document;
@@ -79,6 +80,28 @@ async function readAdvisories(
 		} catch (error) {
 			failure = error instanceof Error ? error.message : String(error);
 		}
+	}
+	throw new Error(failure);
+}
+
+async function readAdvisories(
+	packages: Readonly<Record<string, readonly string[]>>,
+	io: AdvisoryIo,
+): Promise<JsonValue> {
+	let failure = "the registry answered 404";
+	try {
+		const answer = await readRegistry(
+			ADVISORY_URL,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(packages),
+			},
+			io,
+		);
+		if (answer) return answer;
+	} catch (error) {
+		failure = error instanceof Error ? error.message : String(error);
 	}
 	throw new Error(`could not read npm advisories: ${failure}`);
 }
@@ -173,16 +196,23 @@ export function isExcepted(
 	);
 }
 
-export function readExceptions(
+export function readCueExceptions<Entry>(
 	cueBinary: string,
-	cueFile: string = EXCEPTIONS_CUE,
-): Exception[] {
+	cueFile: string,
+): Entry[] {
 	const text = execFileSync(
 		cueBinary,
 		["export", resolve(cueFile), "-e", "exceptions", "--out", "json"],
 		{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
 	);
-	return JSON.parse(text) as Exception[];
+	return JSON.parse(text) as Entry[];
+}
+
+export function readExceptions(
+	cueBinary: string,
+	cueFile: string = EXCEPTIONS_CUE,
+): Exception[] {
+	return readCueExceptions<Exception>(cueBinary, cueFile);
 }
 
 export function cueBinary(env: NodeJS.ProcessEnv): string {

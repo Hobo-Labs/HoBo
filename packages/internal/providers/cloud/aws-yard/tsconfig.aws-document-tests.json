@@ -1,5 +1,146 @@
 {
 	"extends": "../../../../../tsconfig.base.json",
-	"compilerOptions": { "noEmit": true, "types": ["node"] },
-	"include": ["test/aws-document-executor.test.ts"]
+	"compilerOptions": {
+		"noEmit": true,
+		"types": [
+			"node"
+		],
+		"paths": {
+			"@distilled.cloud/aws": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/index.d.ts"
+			],
+			"@distilled.cloud/aws/unstable/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/unstable-services/*.d.ts"
+			],
+			"@distilled.cloud/aws/Auth": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/auth.d.ts"
+			],
+			"@distilled.cloud/aws/Category": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/category.d.ts"
+			],
+			"@distilled.cloud/aws/Credentials": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/credentials.d.ts"
+			],
+			"@distilled.cloud/aws/Endpoint": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/endpoint.d.ts"
+			],
+			"@distilled.cloud/aws/Errors": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/errors.d.ts"
+			],
+			"@distilled.cloud/aws/Presign": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/presign.d.ts"
+			],
+			"@distilled.cloud/aws/Region": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/region.d.ts"
+			],
+			"@distilled.cloud/aws/Retry": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/retry.d.ts"
+			],
+			"@distilled.cloud/aws/Sensitive": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/sensitive.d.ts"
+			],
+			"@distilled.cloud/aws/Traits": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/traits.d.ts"
+			],
+			"@distilled.cloud/aws/ErrorMessage": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/error-message.d.ts"
+			],
+			"@distilled.cloud/aws/Protocol": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/protocol.d.ts"
+			],
+			"@distilled.cloud/aws/SigV4": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/sigv4.d.ts"
+			],
+			"@distilled.cloud/aws/Signer": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/signer.d.ts"
+			],
+			"@distilled.cloud/aws/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/services/*.d.ts"
+			],
+			"@distilled.cloud/s3": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/index.d.ts"
+			],
+			"@distilled.cloud/s3/Category": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/category.d.ts"
+			],
+			"@distilled.cloud/s3/Credentials": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/credentials.d.ts"
+			],
+			"@distilled.cloud/s3/Endpoint": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/endpoint.d.ts"
+			],
+			"@distilled.cloud/s3/ErrorMessage": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/error-message.d.ts"
+			],
+			"@distilled.cloud/s3/Errors": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/errors.d.ts"
+			],
+			"@distilled.cloud/s3/Presign": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/presign.d.ts"
+			],
+			"@distilled.cloud/s3/Protocol": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/protocol.d.ts"
+			],
+			"@distilled.cloud/s3/Region": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/region.d.ts"
+			],
+			"@distilled.cloud/s3/Retry": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/retry.d.ts"
+			],
+			"@distilled.cloud/s3/Sensitive": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/sensitive.d.ts"
+			],
+			"@distilled.cloud/s3/SigV4": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/sigv4.d.ts"
+			],
+			"@distilled.cloud/s3/Signer": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/signer.d.ts"
+			],
+			"@distilled.cloud/s3/Traits": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/traits.d.ts"
+			],
+			"@distilled.cloud/s3/Upload": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/upload.d.ts"
+			],
+			"@distilled.cloud/s3/client/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/client/*.d.ts"
+			],
+			"@distilled.cloud/s3/eventstream/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/eventstream/*.d.ts"
+			],
+			"@distilled.cloud/s3/hash/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/hash/*.d.ts"
+			],
+			"@distilled.cloud/s3/middleware/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/middleware/*.d.ts"
+			],
+			"@distilled.cloud/s3/protocols/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/protocols/*.d.ts"
+			],
+			"@distilled.cloud/s3/rules-engine/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/rules-engine/*.d.ts"
+			],
+			"@distilled.cloud/s3/util/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/util/*.d.ts"
+			],
+			"@distilled.cloud/s3/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/services/*.d.ts"
+			],
+			"@distilled.cloud/core": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+core@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/core/lib/index.d.ts"
+			],
+			"@distilled.cloud/core/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+core@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/core/lib/*.d.ts"
+			],
+			"@distilled.cloud/aws4signer": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws4signer@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws4signer/lib/index.d.ts"
+			],
+			"@distilled.cloud/aws4signer/AwsClient": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws4signer@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws4signer/lib/client.d.ts"
+			]
+		}
+	},
+	"include": [
+		"test/aws-document-executor.test.ts"
+	]
 }

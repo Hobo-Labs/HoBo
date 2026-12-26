@@ -21,8 +21,8 @@ import {
 } from "../gateway/deployment-quota.js";
 import { resourcesByName } from "../plan-resources.js";
 import type { DeploymentPlan, ResourcePlan } from "../plan-types.js";
-import { currentFenceToken } from "../store/index.js";
-import { type CompensationResult, runCompensation } from "./compensation.js";
+import { loadFenceToken } from "../store/index.js";
+import { type CompensationResult, compensate } from "./compensation.js";
 import {
 	deploymentPlanHash,
 	foldDeploymentTransition,
@@ -42,6 +42,11 @@ import {
 	recordedResources,
 } from "./desired-state.js";
 import { readDeploymentHistory } from "./history-scope.js";
+import {
+	type AccountIdentity,
+	assertDeploymentOwner,
+	foldDeploymentOwnership,
+} from "./ownership.js";
 import {
 	type PendingResourceOperation,
 	pendingOrchestrationBarriers,
@@ -70,6 +75,7 @@ export interface OrchestratorDeps {
 export interface OrchestratorContext {
 	tenant: string;
 	actor: PrincipalRef;
+	identity?: AccountIdentity;
 	correlationId?: string;
 	noGoThresholdResources?: ReadonlySet<string>;
 	mode?: DeploymentMode;
@@ -183,6 +189,7 @@ export async function runOrchestrator(
 	const readHistory = () =>
 		readDeploymentHistory(deps.store, deploymentId, ctx.tenant);
 	let initialEvents = await readHistory();
+	assertDeploymentOwner(foldDeploymentOwnership(initialEvents), ctx);
 	const epochStart = currentEpochStart(initialEvents);
 	const changes = planDeploymentChanges(plan, initialEvents, mode);
 	const planHash = deploymentPlanHash(plan);
@@ -210,7 +217,7 @@ export async function runOrchestrator(
 	) {
 		if (transitionState.transition.planHash !== planHash)
 			return blockedTransition(initialEvents, "transition-plan-mismatch");
-		const compensation = await runCompensation(
+		const compensation = await compensate(
 			actorDeps,
 			plan,
 			deploymentId,
@@ -218,7 +225,10 @@ export async function runOrchestrator(
 				resourceId: transitionState.transition.triggerResource ?? "",
 				reason: transitionState.transition.reason ?? "",
 			},
-			{ tenant: ctx.tenant, actor: ctx.actor },
+			{
+				tenant: ctx.tenant,
+				actor: ctx.actor,
+			},
 		);
 		const states = resourceStates(compensation.events, plan, deploymentId);
 		return {
@@ -253,7 +263,7 @@ export async function runOrchestrator(
 				{ tenant: ctx.tenant, deploymentId },
 				initialEvents,
 			);
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		await emit(
 			deps.store,
 			stream,
@@ -354,7 +364,7 @@ export async function runOrchestrator(
 			planHash,
 			resourceIds: [...targets].sort(),
 		};
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		await emit(deps.store, stream, [deploymentTransitionStarted(transition)], {
 			expectedSeq: history.at(-1)?.seq ?? 0,
 			actor: ctx.actor,
@@ -583,7 +593,7 @@ export async function runOrchestrator(
 				unprunable: [],
 			};
 		}
-		const compensation = await runCompensation(
+		const compensation = await compensate(
 			actorDeps,
 			plan,
 			deploymentId,
@@ -724,7 +734,7 @@ export async function runOrchestrator(
 			orphansToPrune(plan, events).ordered.length === 0 &&
 			orphansToPrune(plan, events).unknown.length === 0
 		) {
-			const fenceToken = currentFenceToken(deps.store, stream);
+			const fenceToken = await loadFenceToken(deps.store, stream);
 			await emit(
 				deps.store,
 				stream,
@@ -753,7 +763,7 @@ export async function runOrchestrator(
 	if (allProvisioned && changedSinceLastDeployed(events)) {
 		const lastSeq =
 			events.length > 0 ? (events[events.length - 1] as EventEnvelope).seq : 0;
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		await emit(
 			deps.store,
 			stream,

@@ -5,12 +5,26 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import {
+	type GithubAllowance,
+	GithubThrottled,
+	githubAllowance,
+	githubThrottle,
+} from "#hobo/ci-core/stranded-sweep";
+import {
 	checkInputText,
 	checkPositiveInteger,
 	inputOrDefault,
 	readEnvironment,
 } from "../lib/input-schemas.mts";
+import {
+	AllowanceKept,
+	allowanceNotice,
+	assertMayRead,
+	READERS,
+	type ReaderName,
+} from "./github-allowance.mts";
 import { reportsRunnerDisconnect } from "./runner-routing.mts";
+import { type IssueOptions, syncSignalIssues } from "./signal-issues.mts";
 
 export const SIGNALS = ["H1", "H6", "H8", "H11"] as const;
 export type Signal = (typeof SIGNALS)[number];
@@ -23,11 +37,11 @@ export const SIGNAL_NAMES = {
 } as const satisfies Readonly<Record<Signal, string>>;
 
 const PAGE_SIZE = 100;
-const MAX_RUN_PAGES = 6;
+const MAX_RUN_PAGES = 10;
 const MAX_JOB_PAGES = 3;
 const JOB_READ_CONCURRENCY = 4;
 export const MAX_RUNS = PAGE_SIZE * MAX_RUN_PAGES;
-export const REQUEST_BUDGET = 700;
+export const REQUEST_BUDGET = READERS["ci-health"].requestsPerRun;
 const WINDOW_REQUEST_BUDGET = REQUEST_BUDGET - 24;
 export const DEFAULT_WINDOW_MS = 2 * 60 * 60 * 1000;
 export const DEFAULT_STALL_MINUTES = 30;
@@ -61,11 +75,30 @@ export const RUNNER_LABELS: ReadonlySet<string> = new Set([
 	"hobo",
 	"hobo-trunk",
 ]);
-export const PAID_HOSTED_LABELS: ReadonlySet<string> = new Set([
+export const STANDARD_HOSTED_LABELS: ReadonlySet<string> = new Set([
+	"macos-15",
+	"macos-15-intel",
+	"macos-26",
+	"macos-26-intel",
+	"macos-latest",
+	"ubuntu-22.04",
+	"ubuntu-22.04-arm",
 	"ubuntu-24.04",
+	"ubuntu-24.04-arm",
 	"ubuntu-26.04",
+	"ubuntu-26.04-arm",
 	"ubuntu-latest",
+	"ubuntu-slim",
+	"windows-11-arm",
+	"windows-11-vs2026-arm",
+	"windows-2022",
+	"windows-2025",
+	"windows-2025-vs2026",
+	"windows-latest",
+	"xcode-27",
 ]);
+const HOSTED_IMAGE_LABEL = /^(?:macos|ubuntu|windows|xcode)-/u;
+const HOSTED_RUNNER_NAME = /^GitHub Actions \d+$/u;
 
 export const NOTICE_TITLE = "hobo-ci-route";
 export const FALLBACK_TITLE = "hobo-ci-route-fallback";
@@ -77,7 +110,7 @@ export type JsonValue =
 	| string
 	| readonly JsonValue[]
 	| JsonObject;
-interface JsonObject {
+export interface JsonObject {
 	readonly [key: string]: JsonValue;
 }
 
@@ -114,6 +147,7 @@ export type WorkflowRun = Readonly<{
 	id: number;
 	htmlUrl: string;
 	createdAt: string;
+	ranNothingWatched: boolean;
 }>;
 
 export type WorkflowJob = Readonly<{
@@ -154,7 +188,22 @@ export type RunPages = Readonly<{
 export type WindowData = Readonly<{
 	runs: readonly RunPages[];
 	relay: RelayFreshness;
+	visibility: Visibility;
 }>;
+
+const HOSTED_WAKEUP_WORKFLOWS: ReadonlySet<string> = new Set([
+	".github/workflows/ci-health.yml",
+	".github/workflows/merge-queue-reaper.yml",
+]);
+
+function ranNothingWatched(run: JsonObject | undefined): boolean {
+	const conclusion = asText(run?.conclusion);
+	return (
+		conclusion === "skipped" ||
+		(conclusion === "cancelled" &&
+			HOSTED_WAKEUP_WORKFLOWS.has(asText(run?.path) ?? ""))
+	);
+}
 
 export function parseRuns(page: JsonValue | undefined): WorkflowRun[] {
 	return asList(asObject(page)?.workflow_runs).flatMap((entry) => {
@@ -166,6 +215,7 @@ export function parseRuns(page: JsonValue | undefined): WorkflowRun[] {
 				id,
 				htmlUrl: asText(run?.html_url) ?? `run ${id}`,
 				createdAt: asText(run?.created_at) ?? "",
+				ranNothingWatched: ranNothingWatched(run),
 			},
 		];
 	});
@@ -231,6 +281,13 @@ export type RefusalMinutes = {
 	unrouted: number;
 };
 
+export type HostedMinutes = Readonly<{
+	total: number;
+	byRefusal: RefusalMinutes;
+}>;
+
+export type Visibility = "public" | "private" | "unread";
+
 export type Signals = Readonly<{
 	H1: SignalResult;
 	H6: SignalResult;
@@ -251,7 +308,8 @@ export type HealthReport = Readonly<{
 	runs: number;
 	requests: number;
 	signals: Signals;
-	paidMinutes: Readonly<{ total: number; byRefusal: RefusalMinutes }>;
+	paidMinutes: HostedMinutes;
+	freeHostedMinutes: HostedMinutes;
 }>;
 
 export type Thresholds = Readonly<{
@@ -433,13 +491,21 @@ export function runRefusal(entry: RouteEvidence): Refusal {
 	return last.tier === "github" ? "fallback" : "fleet";
 }
 
-export function paidMinutes(job: WorkflowJob): number {
-	if (!job.labels.some((label) => PAID_HOSTED_LABELS.has(label))) return 0;
-	if (
-		PAID_EXCLUDED_JOBS.has(job.name) ||
-		!/^GitHub Actions \d+$/.test(job.runnerName)
-	)
-		return 0;
+export function hostedRunner(
+	job: WorkflowJob,
+): "standard" | "larger" | undefined {
+	const standard = job.labels.some((label) =>
+		STANDARD_HOSTED_LABELS.has(label),
+	);
+	if (HOSTED_RUNNER_NAME.test(job.runnerName))
+		return standard ? "standard" : "larger";
+	return !standard && job.labels.some((label) => HOSTED_IMAGE_LABEL.test(label))
+		? "larger"
+		: undefined;
+}
+
+export function hostedMinutes(job: WorkflowJob): number {
+	if (PAID_EXCLUDED_JOBS.has(job.name) || !hostedRunner(job)) return 0;
 	const started = ms(job.startedAt);
 	const completed = ms(job.completedAt);
 	if (started === undefined || completed === undefined) return 0;
@@ -448,50 +514,83 @@ export function paidMinutes(job: WorkflowJob): number {
 
 export type PaidMinutesResult = Readonly<{
 	result: SignalResult;
-	byRefusal: RefusalMinutes;
-	total: number;
+	paid: HostedMinutes;
+	free: HostedMinutes;
 }>;
+
+const noMinutes = (): RefusalMinutes => ({
+	pin: 0,
+	fleet: 0,
+	fallback: 0,
+	unrouted: 0,
+});
+
+function totalled(byRefusal: RefusalMinutes): HostedMinutes {
+	return {
+		total: Object.values(byRefusal).reduce((sum, value) => sum + value, 0),
+		byRefusal,
+	};
+}
+
+function minutesText(minutes: HostedMinutes): string {
+	return Object.entries(minutes.byRefusal)
+		.filter(([, value]) => value > 0)
+		.map(([refusal, value]) => `${refusal} ${value}`)
+		.join(", ");
+}
 
 export function signalH8(
 	runs: readonly RunPages[],
 	limit: number,
+	visibility: Visibility,
 ): PaidMinutesResult {
-	const byRefusal: RefusalMinutes = {
-		pin: 0,
-		fleet: 0,
-		fallback: 0,
-		unrouted: 0,
-	};
+	const paidBy = noMinutes();
+	const freeBy = noMinutes();
 	const paidJobs: { minutes: number; evidence: string }[] = [];
 	for (const pages of runs) {
 		const refusal = runRefusal(routeEvidence(pages));
 		for (const job of pages.jobs) {
-			const minutes = paidMinutes(job);
+			const minutes = hostedMinutes(job);
 			if (minutes === 0) continue;
-			byRefusal[refusal] += minutes;
+			if (visibility === "public" && hostedRunner(job) === "standard") {
+				freeBy[refusal] += minutes;
+				continue;
+			}
+			paidBy[refusal] += minutes;
 			paidJobs.push({
 				minutes,
 				evidence: `${job.htmlUrl || pages.run.htmlUrl}: ${job.name} used ${plural(minutes, "paid minute")}`,
 			});
 		}
 	}
-	const parts = Object.entries(byRefusal).filter(([, minutes]) => minutes > 0);
-	const total = parts.reduce((sum, [, minutes]) => sum + minutes, 0);
-	const split = parts
-		.map(([refusal, minutes]) => `${refusal} ${minutes}`)
-		.join(", ");
+	const paid = totalled(paidBy);
+	const free = totalled(freeBy);
+	const split = minutesText(paid);
+	const summary = [
+		`${plural(paid.total, "paid minute")} (limit ${limit})${split ? `: ${split}` : ""}`,
+		...(free.total > 0
+			? [
+					`hosted capacity used without charge: ${plural(free.total, "minute")} (${minutesText(free)})`,
+				]
+			: []),
+		...(visibility === "unread"
+			? [
+					"the repository's visibility could not be read, so standard runners count as paid",
+				]
+			: []),
+	].join("; ");
 	return {
 		result: {
-			state: total > limit ? "breach" : "clear",
-			summary: `${plural(total, "paid minute")} (limit ${limit})${split ? `: ${split}` : ""}`,
+			state: paid.total > limit ? "breach" : "clear",
+			summary,
 			evidence: cap(
 				paidJobs
 					.sort((a, b) => b.minutes - a.minutes)
 					.map((job) => job.evidence),
 			),
 		},
-		byRefusal,
-		total,
+		paid,
+		free,
 	};
 }
 
@@ -527,7 +626,11 @@ export type EvaluateInput = Readonly<{
 
 export function evaluate(input: EvaluateInput): HealthReport {
 	const evidence = input.data.runs.map(routeEvidence);
-	const h8 = signalH8(input.data.runs, input.thresholds.paidMinutesPerWindow);
+	const h8 = signalH8(
+		input.data.runs,
+		input.thresholds.paidMinutesPerWindow,
+		input.data.visibility,
+	);
 	const signals: Signals = {
 		H1: signalH1(evidence),
 		H6: signalH6(input.data.runs, input.nowMs, input.thresholds.stallMinutes),
@@ -555,7 +658,8 @@ export function evaluate(input: EvaluateInput): HealthReport {
 		runs: input.data.runs.length,
 		requests: input.requests,
 		signals,
-		paidMinutes: { total: h8.total, byRefusal: h8.byRefusal },
+		paidMinutes: h8.paid,
+		freeHostedMinutes: h8.free,
 	};
 }
 
@@ -674,7 +778,6 @@ export function parsePreviousReport(
 	return { windowEnd: new Date(end).toISOString() };
 }
 
-export class RateLimited extends Error {}
 export class BudgetSpent extends Error {}
 
 export type GithubRequest = Readonly<{
@@ -686,6 +789,7 @@ export type Http = Readonly<{
 	github(path: string, request?: GithubRequest): Promise<JsonValue | undefined>;
 	raw(url: string, headers: HeadersInit): Promise<Response>;
 	requests(): number;
+	allowance(): GithubAllowance | undefined;
 	token: string;
 }>;
 
@@ -693,14 +797,17 @@ export type HttpOptions = Readonly<{
 	token: string;
 	apiUrl: string;
 	fetch: typeof fetch;
+	reader: ReaderName;
 }>;
 
 export function createHttp(options: HttpOptions): Http {
+	const budget: number = READERS[options.reader].requestsPerRun;
 	let count = 0;
 	let retries = 0;
+	let allowance: GithubAllowance | undefined;
 	const send = (url: string, init: RequestInit): Promise<Response> => {
-		if (count >= REQUEST_BUDGET)
-			throw new BudgetSpent(`request budget of ${REQUEST_BUDGET} spent`);
+		if (count >= budget)
+			throw new BudgetSpent(`request budget of ${budget} spent`);
 		count += 1;
 		return options.fetch(url, {
 			...init,
@@ -710,6 +817,7 @@ export function createHttp(options: HttpOptions): Http {
 	return {
 		token: options.token,
 		requests: () => count,
+		allowance: () => allowance,
 		raw: (url, headers) => send(url, { method: "GET", headers }),
 		async github(path, request) {
 			const headers = new Headers({
@@ -731,26 +839,45 @@ export function createHttp(options: HttpOptions): Http {
 				init.method === "GET" &&
 				GITHUB_TRANSIENT_STATUSES.has(response.status) &&
 				retries < GITHUB_READ_RETRY_LIMIT &&
-				count < REQUEST_BUDGET
+				count < budget
 			) {
 				retries += 1;
 				await response.body?.cancel().catch(() => {});
 				await delay(GITHUB_READ_RETRY_DELAY_MS);
 				response = await send(url, init);
 			}
+			allowance = githubAllowance(response.headers) ?? allowance;
 			const text = await response.text().catch(() => "");
-			if (
-				response.status === 429 ||
-				(response.status === 403 &&
-					(response.headers.get("x-ratelimit-remaining") === "0" ||
-						/rate limit/i.test(text)))
-			)
-				throw new RateLimited(`GitHub rate limit at ${path}`);
+			const throttle = githubThrottle(response.status, response.headers, text);
+			if (throttle) throw new GithubThrottled(path, response.status, throttle);
 			if (!response.ok)
 				throw new Error(`GitHub answered ${response.status} at ${path}`);
 			return parseJson(text);
 		},
 	};
+}
+
+export function givingWay(http: Http, now: () => number = Date.now): Http {
+	return {
+		...http,
+		async github(path, request) {
+			const allowance = http.allowance();
+			if (allowance) assertMayRead(allowance, now());
+			return http.github(path, request);
+		},
+	};
+}
+
+const stopsTheRun = (error: Error) =>
+	error instanceof BudgetSpent || error instanceof AllowanceKept;
+
+export function logAllowance(
+	http: Http,
+	reader: string,
+	log: (line: string) => void,
+): void {
+	const allowance = http.allowance();
+	if (allowance) log(allowanceNotice(reader, allowance));
 }
 
 export async function readPreviousReport(
@@ -782,7 +909,7 @@ export async function readPreviousReport(
 		if (!previous) log("previous report unreadable; using the last two hours");
 		return previous;
 	} catch (error) {
-		if (error instanceof BudgetSpent) throw error;
+		if (error instanceof Error && stopsTheRun(error)) throw error;
 		log(
 			`previous report unreadable (${error instanceof Error ? error.message : String(error)}); using the last two hours`,
 		);
@@ -827,6 +954,11 @@ async function readPages<Item extends Readonly<{ id: number }>>(
 }
 
 async function readRunJobs(http: Http, repository: string, run: WorkflowRun) {
+	if (run.ranNothingWatched)
+		return {
+			pages: { run, jobs: [], annotations: new Map() },
+			truncated: false,
+		};
 	const jobs = await readPages(
 		http,
 		`/repos/${repository}/actions/runs/${run.id}/jobs?per_page=${PAGE_SIZE}&filter=latest`,
@@ -960,7 +1092,7 @@ export async function readRelayFreshness(
 			};
 		return { kind: "known", served, branch, behindBy, relayFiles };
 	} catch (error) {
-		if (error instanceof BudgetSpent) throw error;
+		if (error instanceof Error && stopsTheRun(error)) throw error;
 		return {
 			kind: "unknown",
 			why: `relay freshness unread (${error instanceof Error ? error.message : String(error)})`,
@@ -968,75 +1100,25 @@ export async function readRelayFreshness(
 	}
 }
 
-export type IssueOptions = Readonly<{ assignee: string; runUrl: string }>;
+export type { IssueOptions } from "./signal-issues.mts";
 
-export async function raiseIssues(
+export async function syncHealthIssues(
 	http: Http,
 	repository: string,
 	report: HealthReport,
 	options: IssueOptions,
 ): Promise<string[]> {
-	const breached = SIGNALS.filter(
-		(signal) => report.signals[signal].state === "breach",
+	return syncSignalIssues(
+		http,
+		repository,
+		SIGNALS.map((signal) => ({
+			signal,
+			state: report.signals[signal].state,
+			summary: report.signals[signal].summary,
+			body: issueBody(signal, report, options.runUrl),
+		})),
+		options,
 	);
-	if (breached.length === 0) return [];
-	const open = asList(
-		await http.github(
-			`/repos/${repository}/issues?labels=${ISSUE_LABEL}&state=open&per_page=100`,
-		),
-	).flatMap((entry) => {
-		const issue = asObject(entry);
-		const number = asNumber(issue?.number);
-		if (number === undefined || issue?.pull_request !== undefined) return [];
-		return [{ number, title: asText(issue?.title) ?? "" }];
-	});
-	const done: string[] = [];
-	for (const signal of breached) {
-		const body = issueBody(signal, report, options.runUrl);
-		const existing = open.find((issue) =>
-			issue.title.startsWith(issuePrefix(signal)),
-		);
-		if (existing) {
-			await http.github(
-				`/repos/${repository}/issues/${existing.number}/comments`,
-				{ method: "POST", body: JSON.stringify({ body }) },
-			);
-			done.push(`${signal}: commented on #${existing.number}`);
-			continue;
-		}
-		const issue = {
-			title: issueTitle(signal, report.signals[signal]),
-			body,
-			labels: [ISSUE_LABEL],
-		};
-		let created: JsonValue | undefined;
-		try {
-			created = await http.github(`/repos/${repository}/issues`, {
-				method: "POST",
-				body: JSON.stringify(
-					options.assignee
-						? { ...issue, assignees: [options.assignee] }
-						: issue,
-				),
-			});
-		} catch (error) {
-			if (
-				!options.assignee ||
-				!(error instanceof Error ? error.message : String(error)).includes(
-					" 422 ",
-				)
-			)
-				throw error;
-			created = await http.github(`/repos/${repository}/issues`, {
-				method: "POST",
-				body: JSON.stringify(issue),
-			});
-		}
-		done.push(
-			`${signal}: opened #${asNumber(asObject(created)?.number) ?? "?"}`,
-		);
-	}
-	return done;
 }
 
 function positive(
@@ -1113,6 +1195,21 @@ const defaultIo = (): MainIo => ({
 	relayInputs: readText(RELAY_INPUTS_FILE),
 });
 
+export async function readVisibility(
+	http: Http,
+	repository: string,
+): Promise<Visibility> {
+	try {
+		const answer = asObject(await http.github(`/repos/${repository}`));
+		if (answer?.visibility === "public" && answer.private === false)
+			return "public";
+		return answer?.private === true ? "private" : "unread";
+	} catch (error) {
+		if (error instanceof GithubThrottled) throw error;
+		return "unread";
+	}
+}
+
 export async function main(
 	argv: readonly string[] = process.argv.slice(2),
 	env: NodeJS.ProcessEnv = process.env,
@@ -1126,7 +1223,9 @@ export async function main(
 		token: access.token ?? "",
 		apiUrl: access.apiUrl,
 		fetch: io.fetch,
+		reader: "ci-health",
 	});
+	const reading = givingWay(http, io.now);
 	const thresholds: Thresholds = {
 		stallMinutes: positive(
 			env,
@@ -1144,18 +1243,24 @@ export async function main(
 	let previous: PreviousReport | undefined;
 	let report: HealthReport;
 	try {
-		previous = await readPreviousReport(http, repository, nowMs, io.log);
+		previous = await readPreviousReport(reading, repository, nowMs, io.log);
 		if (previous) windowStart = previous.windowEnd;
-		const window = await readWindow(http, repository, windowStart, windowEnd);
+		const window = await readWindow(
+			reading,
+			repository,
+			windowStart,
+			windowEnd,
+		);
+		const visibility = await readVisibility(reading, repository);
 		const relay = await readRelayFreshness(
-			http,
+			reading,
 			repository,
 			parseRelayOrigin(io.relayConfig, io.hoboConfig),
 			parseRelayInputs(io.relayInputs),
 		);
 		report = evaluate({
 			repository,
-			data: { runs: window.runs, relay },
+			data: { runs: window.runs, relay, visibility },
 			windowStart,
 			windowEnd,
 			nowMs,
@@ -1175,7 +1280,7 @@ export async function main(
 			dryRun,
 			outcome: "failed",
 			failure:
-				error instanceof RateLimited
+				error instanceof GithubThrottled
 					? `rate limited: ${error.message}`
 					: error instanceof Error
 						? error.message
@@ -1189,43 +1294,48 @@ export async function main(
 				H8: NOT_COMPUTED,
 				H11: NOT_COMPUTED,
 			},
-			paidMinutes: {
-				total: 0,
-				byRefusal: { pin: 0, fleet: 0, fallback: 0, unrouted: 0 },
-			},
+			paidMinutes: totalled(noMinutes()),
+			freeHostedMinutes: totalled(noMinutes()),
 		};
 	}
-	const markdown = renderReport(report);
-	io.log(markdown);
-	writeFileSync(
-		env.CI_HEALTH_REPORT_PATH || REPORT_FILE,
-		`${JSON.stringify(report, null, 2)}\n`,
-	);
-	if (env.GITHUB_STEP_SUMMARY)
-		appendFileSync(env.GITHUB_STEP_SUMMARY, markdown);
-	if (report.outcome === "failed") return 2;
-	if (dryRun) {
-		io.log("dry run: no issue written");
-		return 0;
+	const writeReport = (written: HealthReport) => {
+		const markdown = renderReport(written);
+		io.log(markdown);
+		logAllowance(http, "ci-health", io.log);
+		writeFileSync(
+			env.CI_HEALTH_REPORT_PATH || REPORT_FILE,
+			`${JSON.stringify(written, null, 2)}\n`,
+		);
+		if (env.GITHUB_STEP_SUMMARY)
+			appendFileSync(env.GITHUB_STEP_SUMMARY, markdown);
+	};
+	if (report.outcome === "failed") {
+		writeReport({ ...report, requests: http.requests() });
+		return 2;
 	}
-	if (report.outcome === "clear") return 0;
 	const runUrl =
 		env.GITHUB_RUN_ID && env.GITHUB_SERVER_URL
 			? `${env.GITHUB_SERVER_URL}/${repository}/actions/runs/${env.GITHUB_RUN_ID}`
 			: "";
+	if (dryRun) {
+		writeReport({ ...report, requests: http.requests() });
+		io.log("dry run: no issue written");
+		return report.outcome === "breach" ? 1 : 0;
+	}
 	try {
-		for (const line of await raiseIssues(http, repository, report, {
+		for (const line of await syncHealthIssues(http, repository, report, {
 			assignee: env.CI_HEALTH_ASSIGNEE ?? "",
 			runUrl,
 		}))
 			io.log(line);
 	} catch (error) {
 		io.log(
-			`could not raise issues: ${error instanceof Error ? error.message : String(error)}`,
+			`could not sync issues: ${error instanceof Error ? error.message : String(error)}`,
 		);
 		return 2;
 	}
-	return 1;
+	writeReport({ ...report, requests: http.requests() });
+	return report.outcome === "breach" ? 1 : 0;
 }
 
 const entry = process.argv[1];

@@ -8,6 +8,7 @@ export {
 export {
 	ANONYMOUS_EVIDENCE_ARTIFACT_SCHEMA,
 	type AnonymousTrustEvidenceArtifact,
+	assertExcusedChecksNeverRan,
 	assertNoUpgradedUnknowns,
 	assertSanitized,
 	CLEANUP_CHECK,
@@ -18,6 +19,7 @@ export {
 	type EvidenceSigner,
 	emitAnonymousTrustEvidence,
 	evidenceIsFullyPassing,
+	type InapplicableCheckRecord,
 	LiveEvidenceError,
 	type LiveEvidenceInput,
 	MAXIMUM_EVIDENCE_FRESHNESS_WINDOW_MS,

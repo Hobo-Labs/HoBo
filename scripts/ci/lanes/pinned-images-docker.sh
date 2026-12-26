@@ -11,6 +11,7 @@ mise exec -- pnpm exec turbo run test --filter=@hobo/packs-postgres-oci --output
 
 litestream_image=litestream/litestream:0.5@sha256:6b1f965e3f8d6bc6b8b6664f956526b340e10b5f7ae04dc2b51c9cbce097d1a1
 nats_image=nats:2.12-alpine@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6
+k3s_image=rancher/k3s:v1.34.2-k3s1@sha256:331ec2db7e78a5ccc5da6a744003079045e0b0ecc35b7d1733b7185c5f48829e
 nats_cli_image=natsio/nats-box:0.19.2@sha256:8031d190c7ee24081f3f27cc939fb647a1eeb29ebb5c60fef9b5b6c7a846d6a2
 scratch=$(mktemp -d)
 containers=()
@@ -35,3 +36,52 @@ export HOBO_NATS_REPLICA_URL="nats://$nats_address/hobo"
 mise exec -- pnpm exec turbo run build --filter=@hobo/patterns --output-logs=new-only --concurrency=100%
 mise exec -- pnpm --filter @hobo/patterns exec vitest run --config ../../../../vitest.config.ts \
   test/litestream-pattern.test.ts
+
+k3s=$(timeout 180 docker run --detach --publish 127.0.0.1::6443 --tmpfs /run --tmpfs /var/run "$k3s_image" \
+  server --disable-agent --disable-cloud-controller --disable-helm-controller --tls-san=127.0.0.1 \
+  --disable=coredns,local-storage,metrics-server,servicelb,traefik)
+containers+=("$k3s")
+export HOBO_KUBERNETES_LIVE_KUBECONFIG="$scratch/kubeconfig"
+export HOBO_KUBERNETES_LIVE_NAMESPACE=hobo-live-test
+k3s_address=$(docker port "$k3s" 6443/tcp)
+timeout 90 docker exec --interactive "$k3s" sh -eu -s -- \
+  "$HOBO_KUBERNETES_LIVE_NAMESPACE" "https://$k3s_address" \
+  >"$HOBO_KUBERNETES_LIVE_KUBECONFIG" <<'SETUP'
+until kubectl get namespace default >/dev/null 2>&1; do sleep 1; done
+{
+  kubectl create namespace "$1"
+  kubectl --namespace "$1" create serviceaccount resolver
+  kubectl --namespace "$1" create role resolver --verb=get,create,patch,delete --resource=services
+  kubectl --namespace "$1" create rolebinding resolver --role=resolver --serviceaccount="$1:resolver"
+  kubectl config view --raw >/tmp/kubeconfig
+  export KUBECONFIG=/tmp/kubeconfig
+  kubectl config set-credentials resolver --token="$(kubectl --namespace "$1" create token resolver)"
+  kubectl config set-context default --user=resolver
+  kubectl config unset users.default
+  kubectl config set-cluster default --server="$2"
+} >&2
+cat /tmp/kubeconfig
+SETUP
+mise exec -- pnpm exec turbo run build --filter=@hobo/cloud-kubernetes --output-logs=new-only --concurrency=100%
+mise exec -- pnpm --filter @hobo/cloud-kubernetes exec vitest run test/resolvers-live.test.ts
+
+cedar_image=permitio/cedar-agent@sha256:2a7713bce95220eb2ad870ba311f1ae8a4d6e607d13720747d75b96cb0c551ca
+cedar=$(timeout 120 docker run --detach --publish 127.0.0.1::8180 "$cedar_image")
+containers+=("$cedar")
+cedar_address=$(docker port "$cedar" 8180/tcp)
+export HOBO_CEDAR_AGENT_URL="http://$cedar_address"
+curl --silent --show-error --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors "$HOBO_CEDAR_AGENT_URL/v1/"
+mise exec -- pnpm exec turbo run build --filter=@hobo/policy-cedar --output-logs=new-only --concurrency=100%
+mise exec -- pnpm --filter @hobo/policy-cedar exec vitest run --config ../../../../../vitest.config.ts \
+  test/cedar-agent-live.test.ts
+
+opa_image=openpolicyagent/opa@sha256:c0814ce7811ecef8f1297a8e55774a1d5422e5c18b996b665acbc126124fab19
+opa=$(timeout 120 docker run --detach --publish 127.0.0.1::8181 "$opa_image" \
+  run --server --addr=0.0.0.0:8181)
+containers+=("$opa")
+opa_address=$(docker port "$opa" 8181/tcp)
+export HOBO_OPA_URL="http://$opa_address"
+curl --fail --silent --show-error --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors "$HOBO_OPA_URL/health"
+mise exec -- pnpm exec turbo run build --filter=@hobo/policy-opa --output-logs=new-only --concurrency=100%
+mise exec -- pnpm --filter @hobo/policy-opa exec vitest run --config ../../../../../vitest.config.ts \
+  test/opa-server-live.test.ts

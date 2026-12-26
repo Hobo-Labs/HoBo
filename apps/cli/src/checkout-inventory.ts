@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { parseEnv } from "node:util";
 import {
 	Inventory,
-	type InventoryEntry,
 	isDatabaseImage,
 	readBoundedText,
 	reasons,
@@ -23,12 +22,13 @@ const composeFiles = [
 	"docker-compose.yml",
 ];
 const composeExport =
-	"Run docker compose --profile '*' config --no-interpolate --format json, save the result and inspect it with file=<path>.";
+	"Run docker compose --profile '*' config --no-interpolate --no-path-resolution --format json, save the result and inspect it with file=<path>.";
 const literalPath = /^\/?[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*\/?$/iu;
 
 export interface CheckoutReview {
 	readonly root: string;
 	readonly kind: string;
+	readonly image: string | undefined;
 	readonly port: number | null;
 	readonly portAssumed: boolean;
 	readonly missing: readonly string[];
@@ -36,6 +36,7 @@ export interface CheckoutReview {
 
 export function parseCheckoutReview(
 	data: JsonValue | undefined,
+	image: string | undefined,
 ): CheckoutReview | undefined {
 	if (!isJsonObject(data) || !isJsonObject(data.settings)) return undefined;
 	const { root, kind, port, framework } = data.settings;
@@ -43,6 +44,7 @@ export function parseCheckoutReview(
 	return {
 		root,
 		kind,
+		image,
 		port: port === null || port === undefined ? null : Number(port),
 		portAssumed:
 			["node", "python", "go"].includes(kind) &&
@@ -76,6 +78,16 @@ function listsOnlySettingNames(template: string): boolean {
 	);
 }
 
+function declaredVercelSettings(manifest: string): string[] {
+	const parsed = parseJsonValue(manifest);
+	return isJsonObject(parsed)
+		? Object.keys(parsed).filter(
+				(name) =>
+					!["crons", "version"].includes(name) && /^[a-z]{1,40}$/iu.test(name),
+			)
+		: [];
+}
+
 function cronPaths(manifest: string): string[] | undefined {
 	const parsed = parseJsonValue(manifest);
 	if (!isJsonObject(parsed)) return undefined;
@@ -91,7 +103,7 @@ function cronPaths(manifest: string): string[] | undefined {
 export async function checkoutInventory(
 	cwd: string,
 	review: CheckoutReview,
-): Promise<InventoryEntry[]> {
+): Promise<Inventory> {
 	const inventory = new Inventory();
 	const { root, kind, port } = review;
 	const dockerfile = root === "." ? "Dockerfile" : `${root}/Dockerfile`;
@@ -118,9 +130,11 @@ export async function checkoutInventory(
 		return undefined;
 	};
 	const image = kind === "docker" ? await read(dockerfile) : undefined;
-	const base = [
-		...(image ?? "").matchAll(/^[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*(\S+)/gimu),
-	].at(-1)?.[1];
+	const base =
+		review.image ??
+		[
+			...(image ?? "").matchAll(/^[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*(\S+)/gimu),
+		].at(-1)?.[1];
 	const service = `service/${root === "." ? "app" : root}`;
 	if (base && isDatabaseImage(base))
 		inventory.record(service, "database", "move-separately", reasons.database);
@@ -146,7 +160,7 @@ export async function checkoutInventory(
 				? `No port is declared, so port ${port} is assumed. If this app serves no traffic, recreate it as a worker. ${reasons.service}`
 				: reasons.service,
 		);
-	if (kind === "image") return inventory.entries();
+	if (kind === "image") return inventory;
 	const recordPaths = (
 		file: string,
 		paths: readonly string[] | undefined,
@@ -172,13 +186,15 @@ export async function checkoutInventory(
 					"Some lines in this file are not NAME= settings with an uppercase name, so they are not shown. Review the file privately and rewrite those lines, then inspect again.",
 				);
 			for (const name of Object.keys(parseEnv(text)))
-				if (/^[A-Z_][A-Z0-9_]*$/u.test(name))
+				if (/^[A-Z_][A-Z0-9_]*$/u.test(name)) {
 					inventory.record(
 						`secret/${name}`,
 						"secret-reference",
 						"adopt",
 						reasons.secret,
 					);
+					inventory.require(service, `secret/${name}`);
+				}
 		}
 		for (const compose of composeFiles.map(at))
 			if ((await read(compose)) !== undefined)
@@ -186,8 +202,24 @@ export async function checkoutInventory(
 					compose,
 					`This file can declare more services, databases and volumes. ${composeExport}`,
 				);
+		for (const railway of ["railway.json", "railway.toml"].map(at))
+			if ((await read(railway)) !== undefined)
+				inventory.record(
+					`platform-settings/${railway}`,
+					"manifest",
+					"unsupported",
+					"Railway can read build, start, health check and cron settings from this file, which this review does not read. Recreate each one at the destination. The file does not list volumes, databases or settings, so also inspect an inventory of the project with source=railway.",
+				);
 		const vercel = await read(at("vercel.json"));
 		if (vercel !== undefined) {
+			const declared = declaredVercelSettings(vercel);
+			if (declared.length > 0)
+				inventory.record(
+					`platform-settings/${at("vercel.json")}`,
+					"manifest",
+					"unsupported",
+					`Vercel applies these settings from this file: ${declared.join(", ")}. Recreate each one at the destination before apply.`,
+				);
 			const schedules = new Map<string, number>();
 			recordPaths(at("vercel.json"), cronPaths(vercel), (path) => {
 				const count = (schedules.get(path) ?? 0) + 1;
@@ -200,19 +232,21 @@ export async function checkoutInventory(
 						? `${count} schedules call this path. ${reasons.schedule}`
 						: reasons.schedule,
 				);
+				inventory.require(`scheduled-job/${path}`, service);
 			});
 		}
 	}
 	if (image !== undefined)
-		recordPaths(dockerfile, volumePaths(image), (path) =>
+		recordPaths(dockerfile, volumePaths(image), (path) => {
 			inventory.record(
 				`volume/${path}`,
 				"volume",
 				"move-separately",
 				reasons.volume,
-			),
-		);
-	return inventory.entries();
+			);
+			inventory.require(service, `volume/${path}`);
+		});
+	return inventory;
 }
 
 export async function composeGuidance(
