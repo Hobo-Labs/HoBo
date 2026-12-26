@@ -50,6 +50,16 @@ Update `.github/action-pins.env` and `scripts/checks/action-pin-allowlist.json`
 after verifying the release tag against the upstream commit. Run `pnpm actions:lint`
 to check the recipes and `scripts/test/action-pin-allowlist.test.ts` for offline coverage.
 
+A job must hold the permissions its scripts' GitHub writes need. Each write names
+what it writes to (`writes: "pull request"`, `GithubWrite` in
+`scripts/ci/ci-health.mts`); a comment on a pull request needs `pull-requests: write`
+even though its path starts with `/issues/`. `scripts/checks/workflow-write-permissions.mts`
+follows each job's `run:` steps, local actions and shell scripts to the scripts they load
+and refuses a job without the permission, or a write that names no target. The pull
+request gate runs it on every change, and `pnpm actions:lint` includes it. It trusts
+the named target, skips a script that is only imported although it can run by itself,
+and does not follow `pnpm run` scripts, `gh`, `git push` or writes made from `packages/`.
+
 A secret never goes on a command line, where process listings show it.
 `pnpm actions:lint` refuses a workflow, composite action or `scripts/` shell
 script that expands a token, secret, password, API key or credential variable
