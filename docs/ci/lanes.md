@@ -816,11 +816,12 @@ groups; the OCI release workflow creates provenance and SBOM attestations.
 assert the CI fabric contract against the checked-out workflows and lanes.
 The manual suite also runs the guard package tests and arbitre.
 Verified evidence can satisfy a repeated check when its inputs still match.
-The cold developer loop, CI and release harness tests, runner-image and
-dependency-image verification, simulations, formal models, and mutation sweeps
-run on demand. The `ci-deps-image` lane accepts only `workflow_dispatch`; pull
-requests and merge groups leave it unplanned, and the manual verification
-workflow runs it. The `main` ruleset requires only `PR impact gate`.
+The cold developer loop, CI and release harness tests, runner-image
+verification, simulations, formal models, and mutation sweeps run on demand.
+The `ci-deps-image` lane builds the dependency layer, without pushing it, on a
+pull request that changes its recipe or the pnpm settings, `.npmrc`,
+`.pnpmfile.cjs` or patches it installs with. A changed lockfile alone does not
+start it, because the pull request already installs from that lockfile. The `main` ruleset requires only `PR impact gate`.
 Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
 and dependency requirements before setup. A suite whose lane needs Docker runs

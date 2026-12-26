@@ -30,13 +30,9 @@ describe("manual scripts verification", () => {
 				maxBuckets: 3,
 				cpus: 4,
 			});
-			for (const suite of [
-				"scripts-tests",
-				"ci-guard",
-				"ci-runner-image",
-				"ci-deps-image",
-			])
+			for (const suite of ["scripts-tests", "ci-guard", "ci-runner-image"])
 				assert.equal(planned.includes(suite), event === "workflow_dispatch");
+			assert.equal(planned.includes("ci-deps-image"), event !== "merge_group");
 		}
 		const workflow = readFileSync(".github/workflows/verification.yml", "utf8");
 		const atIndent = (spaces: number, pattern: string) =>
