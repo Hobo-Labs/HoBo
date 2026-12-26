@@ -280,7 +280,8 @@ cite an address whose request creates something, such as `https://upstash.com/st
 `scripts/test/provider-evidence.test.ts` runs without the network on every pull request that touches root
 `package.json` or provider packages, a provider package's `src`, or the records. When a dated product needs a
 new observation, copy the exact words from the cited page into `scripts/ci/data-models/provider_evidence.cue`.
-A paraphrase from a provider note will fail the monitor’s text comparison. The test rejects:
+A paraphrase from a provider note will fail the monitor’s text comparison. A page that only moves or rewords a fact
+also shows as **changed**: check that the fact still holds, then replace the quote. The test rejects:
 
 - a `CHECKED_AT`, `checkedAt` or `checkedOn` date later than every record for its package, or in a package that dates
   a product and has no record;

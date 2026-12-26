@@ -38,6 +38,7 @@ export type ResolverErrorCode = ("RESOLVER_CREDENTIAL_MISSING" | "RESOLVER_CREDE
  */
 export type CredentialLocator = string
 export type ResourceOwner = string
+export type ImportedNames = string[]
 /**
  * Lowercase provider/product id.
  */
@@ -108,6 +109,7 @@ ResolverAction?: ResolverAction
 ResolverErrorCode?: ResolverErrorCode
 CredentialLocator?: CredentialLocator
 ResourceOwner?: ResourceOwner
+ImportedNames?: ImportedNames
 ResolverId?: ResolverId
 Directive?: Directive
 LogicalId?: LogicalId
@@ -315,6 +317,7 @@ desired?: {
  */
 [k: string]: string | undefined
 }
+imports?: ImportedNames
 observed?: {
 /**
  * This interface was referenced by `undefined`'s JSON-Schema definition
@@ -337,6 +340,7 @@ outputs?: {
 [k: string]: string | undefined
 }
 physical_id: PhysicalId1
+unproven: boolean
 }
 export interface SchemaColumnRecord {
 default_expression?: string

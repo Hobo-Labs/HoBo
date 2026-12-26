@@ -348,6 +348,9 @@ keeps it, so servers for several projects can start at the same moment.
 `--background` fails at once when its server exits before it is ready. Repository
 tests start one with `startLiveServer` in `scripts/test/support/live-server.mts`,
 which waits for the server to say it is ready and reports its output if it exits.
+An explicit `--port=<number>` must be free or startup fails. Keep this behavior
+when updating the vendored server. The test in
+`scripts/test/impeccable-live-server-ports.test.ts` starts all four copies together.
 
 - **Hooks (ON by default):** the install writes `PostToolUse` manifests to
   `.codex/hooks.json`, `.cursor/hooks.json` and `.github/hooks/`, which run the

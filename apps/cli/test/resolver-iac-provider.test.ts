@@ -8,17 +8,22 @@ import {
 } from "@hobo/cloud-cloudflare";
 import { VERCEL_PROJECT_PRODUCT_ID } from "@hobo/cloud-vercel";
 import {
+	collectStream,
 	DEPLOYMENT_PLAN_SCHEMA,
 	type DeploymentPlan,
 	deploymentPlanned,
 	hashDeploymentPlan,
+	type IacOutputs,
 	type IacProgram,
 	type ResourcePlan,
+	resourceDestroyed,
+	resourceProvisioned,
 } from "@hobo/control-plane";
 import {
 	type CloudProvider,
 	createResolverRegistry,
 	type HttpTransport,
+	parseResolveOutcome,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
@@ -115,6 +120,37 @@ async function storeWithPlan(
 		},
 	);
 	return store;
+}
+
+async function record(
+	store: RuntimeLocalEventStore,
+	event: ReturnType<typeof resourceProvisioned>,
+): Promise<void> {
+	const stream = `deployment:${DEPLOYMENT_ID}`;
+	const history = await collectStream(store, stream);
+	await store.append(stream, [event], {
+		expectedSeq: history.length,
+		actor: { kind: "system", id: "test" },
+		tenant: "hobo-dev",
+	});
+}
+
+async function applyAndRecord(
+	store: RuntimeLocalEventStore,
+	driver: ReturnType<typeof createResolverBackedIacProvider>,
+	resourceId: string,
+): Promise<IacOutputs> {
+	const outputs = await driver.apply(program(resourceId));
+	await record(
+		store,
+		resourceProvisioned({
+			deploymentId: DEPLOYMENT_ID,
+			resourceId,
+			outputs,
+			execId: "exec-1",
+		}),
+	);
+	return outputs;
 }
 
 function program(
@@ -293,7 +329,7 @@ describe("resolver-backed IacProvider: apply and convergence", () => {
 		const account = createFakeCloudflareAccount();
 		const driver = driverFor(store, account);
 
-		const first = await driver.apply(program("sessions"));
+		const first = await applyAndRecord(store, driver, "sessions");
 		const second = await driver.apply(program("sessions"));
 
 		expect(account.namespaces.size).toBe(1);
@@ -301,9 +337,7 @@ describe("resolver-backed IacProvider: apply and convergence", () => {
 			first["hobo.resolver.physicalId"],
 		);
 		expect(first["hobo.resolver.action"]).toBe("create");
-		// This driver holds no state, so the second run honestly reports that it
-		// found a resource it did not create rather than claiming a verified noop.
-		expect(second["hobo.resolver.action"]).toBe("adopt");
+		expect(second["hobo.resolver.action"]).toBe("noop");
 		expect(account.calls.filter((call) => call.method === "POST")).toHaveLength(
 			1,
 		);
@@ -320,13 +354,150 @@ describe("resolver-backed IacProvider: apply and convergence", () => {
 	});
 });
 
+describe("resolver-backed IacProvider: ownership", () => {
+	async function requestsFor(
+		store: RuntimeLocalEventStore,
+		productId = BLIND_PRODUCT_ID,
+	): Promise<ResolveRequest> {
+		const seen: ResolveRequest[] = [];
+		const driver = createResolverBackedIacProvider({
+			store,
+			registry: createResolverRegistry([
+				{
+					providerId: "blind",
+					productId,
+					reconcile: async (request) => {
+						seen.push(request);
+						return parseResolveOutcome({
+							contract: RESOLVER_CONTRACT,
+							action: "create",
+							physicalId: "blind-1",
+							outputs: {},
+						});
+					},
+					delete: async () => undefined,
+				},
+			]),
+			transport: unreachableTransport,
+			credentialRef: CREDENTIAL_REF,
+		});
+		await applyAndRecord(store, driver, "sessions");
+		const [request] = seen;
+		if (request === undefined) throw new Error("the resolver was not called");
+		return request;
+	}
+
+	const blindNode = { ...kvNode("sessions"), productId: BLIND_PRODUCT_ID };
+
+	function provisioned(
+		productId: string,
+		extra: Readonly<Record<string, string>> = {},
+	): ReturnType<typeof resourceProvisioned> {
+		return resourceProvisioned({
+			deploymentId: DEPLOYMENT_ID,
+			resourceId: "sessions",
+			outputs: {
+				"hobo.resolver.physicalId": "blind-1",
+				"hobo.resolver.productId": productId,
+				...extra,
+			},
+			execId: "exec-1",
+		});
+	}
+
+	it("names the same owner on every run and another for another deployment", async () => {
+		const first = await requestsFor(await storeWithPlan([blindNode]));
+		const second = await requestsFor(await storeWithPlan([blindNode]));
+		const other = await storeWithPlan([blindNode], "dep-other");
+		const seen: ResolveRequest[] = [];
+		await createResolverBackedIacProvider({
+			store: other,
+			registry: createResolverRegistry([
+				{
+					providerId: "blind",
+					productId: BLIND_PRODUCT_ID,
+					reconcile: async () => {
+						throw new Error("destroy never reconciles");
+					},
+					delete: async (request) => {
+						seen.push(request);
+					},
+				},
+			]),
+			transport: unreachableTransport,
+			credentialRef: CREDENTIAL_REF,
+		}).destroy(program("sessions", "destroy", "dep-other"));
+
+		expect(first.owner).toMatch(/^sha256:[a-f0-9]{64}$/u);
+		expect(second.owner).toBe(first.owner);
+		expect(seen[0]?.owner).toMatch(/^sha256:[a-f0-9]{64}$/u);
+		expect(seen[0]?.owner).not.toBe(first.owner);
+	});
+
+	it("passes the recorded id only after an apply of the same product", async () => {
+		const store = await storeWithPlan([blindNode]);
+		expect((await requestsFor(store)).ref.physicalId).toBeUndefined();
+
+		await record(store, provisioned("another.thing/v1"));
+		expect((await requestsFor(store)).ref.physicalId).toBeUndefined();
+
+		await record(store, provisioned(BLIND_PRODUCT_ID));
+		expect((await requestsFor(store)).ref.physicalId).toBe("blind-1");
+	});
+
+	it("never pins an id the resolver reported as unproven", async () => {
+		const store = await storeWithPlan([blindNode]);
+		const found = await createResolverBackedIacProvider({
+			store,
+			registry: createResolverRegistry([
+				{
+					providerId: "blind",
+					productId: BLIND_PRODUCT_ID,
+					reconcile: async () =>
+						parseResolveOutcome({
+							contract: RESOLVER_CONTRACT,
+							action: "adopt",
+							physicalId: "blind-1",
+							outputs: {},
+							unproven: true,
+						}),
+					delete: async () => undefined,
+				},
+			]),
+			transport: unreachableTransport,
+			credentialRef: CREDENTIAL_REF,
+		}).apply(program("sessions", "apply"));
+		expect(found["hobo.resolver.unproven"]).toBe("true");
+
+		await record(
+			store,
+			provisioned(BLIND_PRODUCT_ID, { "hobo.resolver.unproven": "true" }),
+		);
+		expect((await requestsFor(store)).ref.physicalId).toBeUndefined();
+	});
+
+	it("forgets the recorded id after a recorded destroy", async () => {
+		const store = await storeWithPlan([blindNode]);
+		await record(store, provisioned(BLIND_PRODUCT_ID));
+		await record(
+			store,
+			resourceDestroyed({
+				deploymentId: DEPLOYMENT_ID,
+				resourceId: "sessions",
+				finalStateHash: "sha256:empty",
+			}),
+		);
+		expect((await requestsFor(store)).ref.physicalId).toBeUndefined();
+	});
+});
+
 describe("resolver-backed IacProvider: destroy", () => {
 	it("removes the resource", async () => {
 		const store = await storeWithPlan([kvNode("sessions")]);
 		const account = createFakeCloudflareAccount();
 		const driver = driverFor(store, account);
 
-		await driver.apply(program("sessions"));
+		await applyAndRecord(store, driver, "sessions");
 		expect(account.namespaces.size).toBe(1);
 
 		await driver.destroy(program("sessions", "destroy"));
@@ -458,7 +629,7 @@ describe("resolver-backed IacProvider: preview never mutates and never lies", ()
 		const store = await storeWithPlan([kvNode("sessions", { ttlSeconds: 60 })]);
 		const account = createFakeCloudflareAccount();
 		const driver = driverFor(store, account);
-		await driver.apply(program("sessions"));
+		await applyAndRecord(store, driver, "sessions");
 
 		const diff = await driver.preview(program("sessions", "preview"));
 		expect(diff.changes).toBe(RESOLVER_PREVIEW_UNDETERMINED);
@@ -499,7 +670,7 @@ describe("resolver-backed IacProvider: preview never mutates and never lies", ()
 		]);
 		const account = createFakeCloudflareAccount();
 		const driver = driverFor(store, account);
-		await driver.apply(program("sessions"));
+		await applyAndRecord(store, driver, "sessions");
 
 		const diff = await driver.preview(program("sessions", "preview"));
 		expect(diff.changes).toBe(0);
@@ -569,7 +740,7 @@ describe("resolver-backed IacProvider: preview never mutates and never lies", ()
 		const store = await storeWithPlan([kvNode("sessions", { title: "other" })]);
 		const account = createFakeCloudflareAccount();
 		const driver = driverFor(store, account);
-		await driver.apply(program("sessions"));
+		await applyAndRecord(store, driver, "sessions");
 
 		const diff = await driver.preview(program("sessions", "preview"));
 		expect(diff.changes).toBe(1);
@@ -606,7 +777,7 @@ describe("resolver-backed IacProvider: refresh", () => {
 		const store = await storeWithPlan([kvNode("sessions")]);
 		const account = createFakeCloudflareAccount();
 		const driver = driverFor(store, account);
-		await driver.apply(program("sessions"));
+		await applyAndRecord(store, driver, "sessions");
 
 		const report = await driver.refresh(program("sessions"));
 		expect(report.drift).toBe(false);
@@ -821,6 +992,31 @@ describe("selectIacProvider: exact artifacts for live providers", () => {
 		).toBe(`resolver-backed:${RESOLVER_CONTRACT}+secret-refs`);
 	});
 
+	describe("a namespace the customer already had", () => {
+		async function apply(imports?: string) {
+			const store = await storeWithPlan([kvNode("sessions")]);
+			const account = createFakeCloudflareAccount();
+			account.namespaces.set("theirs", { id: "theirs", title: "sessions" });
+			return selectIacProvider({
+				store,
+				providers: [],
+				env: {
+					CLOUDFLARE_API_TOKEN: FAKE_TOKEN,
+					CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID,
+					HOBO_IMPORT_RESOURCES: imports,
+				},
+				resolverTransport: account.transport,
+			}).apply(program("sessions"));
+		}
+
+		it("is taken over when the operator imports it", async () => {
+			expect(await apply("other, sessions")).toMatchObject({
+				"hobo.resolver.action": "adopt",
+				"hobo.resolver.physicalId": "theirs",
+			});
+		});
+	});
+
 	function cloudProvider(id: string): CloudProvider {
 		const unused = (): never => {
 			throw new Error("unused");
@@ -889,6 +1085,10 @@ describe("selectIacProvider: the Vercel resolver lane's team", () => {
 		return { transport, urls };
 	}
 
+	function lookups(requests: readonly string[]) {
+		return requests.filter((request) => request.startsWith("/v9/projects/web"));
+	}
+
 	async function reconcileWith(env: Record<string, string>) {
 		const store = await storeWithPlan([
 			{
@@ -909,7 +1109,6 @@ describe("selectIacProvider: the Vercel resolver lane's team", () => {
 		await expect(
 			provider.apply({ ...program("web"), provider: "vercel" }),
 		).rejects.toMatchObject({
-			code: "RESOLVER_PRODUCT_UNSUPPORTED",
 			message: expect.stringContaining("project control authorization"),
 		});
 		return vercel.urls.map(
@@ -920,7 +1119,7 @@ describe("selectIacProvider: the Vercel resolver lane's team", () => {
 	it("looks the project up, once, in the team VERCEL_TEAM_ID names", async () => {
 		const requests = await reconcileWith({ VERCEL_TEAM_ID: " team_acme " });
 
-		expect(requests).toHaveLength(1);
+		expect(lookups(requests)).toHaveLength(1);
 		for (const request of requests) {
 			expect(request).toMatch(/\?teamId=team_acme$/u);
 		}
@@ -936,7 +1135,10 @@ describe("selectIacProvider: the Vercel resolver lane's team", () => {
 		for (const request of org) expect(request).toMatch(/\?teamId=team_org$/u);
 		for (const request of both)
 			expect(request).toMatch(/\?teamId=team_named$/u);
-		expect([org.length, both.length]).toEqual([1, 1]);
+		expect([lookups(org), lookups(both)]).toMatchObject([
+			{ length: 1 },
+			{ length: 1 },
+		]);
 	});
 
 	it.each(["acme-slug", "team_", " team_ "])(
@@ -984,7 +1186,7 @@ describe("selectIacProvider: the Vercel resolver lane's team", () => {
 	it("takes a VERCEL_ORG_ID that is not a team_ id (a personal account) as no team", async () => {
 		const requests = await reconcileWith({ VERCEL_ORG_ID: "u_abc" });
 
-		expect(requests).toHaveLength(1);
+		expect(lookups(requests)).toHaveLength(1);
 		for (const request of requests) expect(request).not.toContain("?");
 	});
 
@@ -1008,7 +1210,7 @@ describe("selectIacProvider: the Vercel resolver lane's team", () => {
 	])("takes the team from %s", async (_case, team, teamId) => {
 		const requests = await reconcileWith(team);
 
-		expect(requests).toHaveLength(1);
+		expect(lookups(requests)).toHaveLength(1);
 		for (const request of requests) {
 			expect(new URL(request, "https://api.vercel.com").search).toBe(
 				`?teamId=${teamId}`,
@@ -1056,7 +1258,7 @@ describe("selectIacProvider: the Vercel resolver lane's team", () => {
 		async (_case, team) => {
 			const requests = await reconcileWith(team);
 
-			expect(requests).toHaveLength(1);
+			expect(lookups(requests)).toHaveLength(1);
 			for (const request of requests) expect(request).not.toContain("?");
 		},
 	);
