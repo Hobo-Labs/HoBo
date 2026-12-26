@@ -33,7 +33,7 @@ let directory: string;
 let store: RuntimeLocalEventStore;
 let world: Awaited<ReturnType<typeof openConsoleWorld>>;
 const reported: string[] = [];
-const faults = { journal: false, tenant: "", aheadMs: 0 };
+const faults = { journal: false, keys: false, tenant: "", aheadMs: 0 };
 type ReadUsage = NonNullable<AdminPagesOptions["usage"]>;
 const noUsage: ReadUsage = async () => undefined;
 const usage = { read: noUsage };
@@ -68,7 +68,12 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => browser?.close());
 beforeEach(async () => {
-	Object.assign(faults, { journal: false, tenant: "", aheadMs: 0 });
+	Object.assign(faults, {
+		journal: false,
+		keys: false,
+		tenant: "",
+		aheadMs: 0,
+	});
 	usage.read = noUsage;
 	reported.length = 0;
 	directory = await mkdtemp(join(tmpdir(), "hobo-admin-"));
@@ -94,6 +99,7 @@ beforeEach(async () => {
 		},
 		keys: {
 			async *closures() {
+				if (faults.keys) throw new Error("the key store is away");
 				yield { tenant: "initech", closedAt: "2026-12-01T09:30:00.000Z" };
 			},
 			async *tombstones() {},
@@ -201,6 +207,30 @@ it("never presents missing or old records as healthy", async () => {
 	);
 	expect((await read(tenantPage("initech")))[1]).toContain("Closed <time");
 	expect((await read(tenantPage("nobody")))[0]).toBe(404);
+});
+
+const figuresOf = (page: string) =>
+	[...page.matchAll(/data-slot="widget-value">([^<]*)</gu)].map(
+		([, value]) => value,
+	);
+
+it("never shows withheld records as empty ones", async () => {
+	faults.keys = true;
+	const olu = await world.signIn("olu");
+	const all = await (await olu.get(ADMIN)).text();
+	expect(all).toContain("<strong>deployments unknown</strong>");
+	expect(all).not.toContain("0 deployments");
+	expect(figuresOf(all)).toEqual(["3", "–", "–", "–"]);
+	const one = await (await olu.get(tenantPage("acme"))).text();
+	expect(one).toContain("Open or closed: unknown");
+	expect(one).toContain("The deployments of this tenant could not be read.");
+	expect(one).toContain("The organizations of this tenant could not be read.");
+	expect(one).not.toContain("No deployments are recorded");
+	expect(figuresOf(one)).toEqual(["–", "–", "–", "–"]);
+	faults.keys = false;
+	expect(await (await olu.get(tenantPage("acme"))).text()).toContain(
+		"Recorded as planned",
+	);
 });
 
 const units = (usedUnits: number) => ({

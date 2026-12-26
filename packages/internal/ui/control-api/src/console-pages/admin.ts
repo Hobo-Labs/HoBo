@@ -31,6 +31,7 @@ export type AdminPagesOptions = Readonly<{
 	report: (error: Error) => void;
 }>;
 
+type Deployments = TenantSummary["deployments"];
 type Reading = Exclude<TenantEstateReading, { state: "unavailable" }>;
 
 const ADMIN = "/console/admin";
@@ -82,6 +83,9 @@ function countDeployments(
 	).size;
 }
 
+const listed = (deployments: Deployments) =>
+	deployments === "unreadable" ? [] : deployments;
+
 const running = (deployments: readonly TenantDeployment[]) =>
 	countDeployments(deployments, (condition) => condition !== "ended");
 
@@ -94,10 +98,11 @@ const unknowns = (deployments: readonly TenantDeployment[]) =>
 const hasUnknown = ({ lifecycle, totals, deployments }: TenantSummary) =>
 	lifecycle.state === "unknown" ||
 	totals === "unreadable" ||
+	deployments === "unreadable" ||
 	unknowns(deployments) > 0;
 
 const rank = (tenant: TenantSummary) =>
-	concerns(tenant.deployments) > 0 ? 0 : hasUnknown(tenant) ? 1 : 2;
+	concerns(listed(tenant.deployments)) > 0 ? 0 : hasUnknown(tenant) ? 1 : 2;
 
 function lifecycleText(lifecycle: TenantState): Markup {
 	switch (lifecycle.state) {
@@ -162,10 +167,12 @@ function paged<T>(
 
 function tenantRow(summary: TenantSummary): Markup {
 	const { tenant, lifecycle, deployments, totals, lastEventAt } = summary;
-	const troubled = concerns(deployments);
-	const unread = unknowns(deployments);
+	const troubled = concerns(listed(deployments));
+	const unread = unknowns(listed(deployments));
 	const parts = [
-		markup` · ${plural(running(deployments), "deployment")}`,
+		deployments === "unreadable"
+			? markup` · <strong>deployments unknown</strong>`
+			: markup` · ${plural(running(deployments), "deployment")}`,
 		...(troubled > 0
 			? [markup` · <strong>${troubled} to look at</strong>`]
 			: []),
@@ -183,7 +190,12 @@ function tenantRow(summary: TenantSummary): Markup {
 function overview(reading: Reading, query: URLSearchParams): Markup {
 	const { tenants, observedAtMs } = reading;
 	const total = (count: (held: readonly TenantDeployment[]) => number) =>
-		tenants.reduce((sum, { deployments }) => sum + count(deployments), 0);
+		tenants.some(({ deployments }) => deployments === "unreadable")
+			? undefined
+			: tenants.reduce(
+					(sum, { deployments }) => sum + count(listed(deployments)),
+					0,
+				);
 	const find = query.get("find") ?? "";
 	const wanted = find.trim().toLowerCase();
 	const found = tenants
@@ -245,13 +257,15 @@ function tenantBody(
 ): Markup {
 	const erased = lifecycle.state === "erased";
 	const held = totals === "unreadable" ? undefined : totals;
-	const ordered = [...deployments].sort(
+	const ordered = [...listed(deployments)].sort(
 		(a, b) => URGENCY.indexOf(a.condition) - URGENCY.indexOf(b.condition),
 	);
 	const list =
-		ordered.length > 0
-			? paged(ordered, query, TENANT, deploymentRow)
-			: markup`<p>${erased ? "The records of this tenant were erased." : "No deployments are recorded."}</p>`;
+		deployments === "unreadable"
+			? markup`<p class="alert">The deployments of this tenant could not be read.</p>`
+			: ordered.length > 0
+				? paged(ordered, query, TENANT, deploymentRow)
+				: markup`<p>${erased ? "The records of this tenant were erased." : "No deployments are recorded."}</p>`;
 	const structure = erased
 		? markup`<p>The records of this tenant were erased.</p>`
 		: markup`${held === undefined ? markup`<p class="alert">The organizations of this tenant could not be read.</p>` : undefined}${figures(
