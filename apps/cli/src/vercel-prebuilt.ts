@@ -62,7 +62,10 @@ export type PromotedBuild = Readonly<{
 	previousDeploymentId?: string;
 }>;
 
+type PublicationGuard = () => Promise<VercelPrebuiltFailure | undefined>;
+
 type StageInput = Readonly<{
+	authorizePublication: PublicationGuard;
 	run: VercelBuildRunner;
 	client: VercelClient;
 	project: string;
@@ -234,6 +237,10 @@ async function buildAndUpload(
 	];
 	let uploaded: string | undefined;
 	for (const [what, args, timeoutMs] of steps) {
+		if (args[0] === "deploy") {
+			const denied = await input.authorizePublication();
+			if (denied) return denied;
+		}
 		input.emit(`vercel ${args[0]}: ${what}`);
 		const result = await input.run(args, { cwd: input.cwd, timeoutMs });
 		if (args[0] === "deploy") uploaded = result.stdout.trim();
@@ -312,6 +319,7 @@ export async function findStagedBuild(
 
 export async function promoteStagedBuild(
 	input: Readonly<{
+		authorizePublication: PublicationGuard;
 		authorize?: (
 			projectId: string,
 			deployment: VercelProjectDeployment,
@@ -349,6 +357,8 @@ export async function promoteStagedBuild(
 		};
 	const read = await input.client.readProject(input.project);
 	await input.authorize?.(read.id, staged);
+	const denied = await input.authorizePublication();
+	if (denied) return denied;
 	const previous = read.productionDeploymentId;
 	if (previous === staged.id) {
 		input.emit(`production already serves ${staged.id}; nothing to promote`);

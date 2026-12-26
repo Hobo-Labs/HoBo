@@ -228,12 +228,18 @@ it("never shows a secret on the page or in the credential audit", async () => {
 	const ada = await world.signIn("ada");
 	const page = await (await ada.get(AUDIT)).text();
 	expect(actionsOn(page)).toHaveLength(8);
+	const filtered = await (await ada.get(`${AUDIT}?credentials=true`)).text();
+	expect(actionsOn(filtered)).toEqual([
+		"config.Resolved",
+		"token.Revoked",
+		"token.Granted",
+	]);
 	const local = await createControlApiServer({ hoboHome: directory });
 	try {
 		const answer = await fetch(`${local.url}/v1/audit/credentials`);
 		const audit = await answer.text();
 		expect(audit).toContain('"grantId":"g1"');
-		for (const text of [page, audit]) {
+		for (const text of [page, filtered, audit]) {
 			expect(text).toContain("[redacted");
 			expect(text).not.toContain(PLAIN);
 			expect(text).not.toContain(TOKEN);

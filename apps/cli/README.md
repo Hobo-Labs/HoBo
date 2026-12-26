@@ -262,9 +262,10 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations, members and workspaces. It listens on `127.0.0.1:8792` unless
-you pass `--host` and `--port`. Put a TLS proxy that keeps the `Host` header in
-front of it. It serves none of the routes of `hobo serve control`.
+manage their organizations, members and workspaces, and see the recorded status and
+topology of the projects in them. It listens on `127.0.0.1:8792` unless you pass
+`--host` and `--port`. Put a TLS proxy that keeps the `Host` header in front of
+it. It serves none of the routes of `hobo serve control`.
 
 ```json
 {
@@ -306,6 +307,9 @@ front of it. It serves none of the routes of `hobo serve control`.
 - A project can join a workspace only when HoBo recorded its deployment for the
   same tenant and the person who adds it holds that deployment, after signing in
   with `hobo login` at the same OIDC issuer.
+- The Deployments pages show a deployment only while the person who holds it is a
+  member of the organization that lists its project. After a hand-over to someone
+  outside the organization, the pages say "Missing".
 
 Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
@@ -693,6 +697,19 @@ Use a configured OIDC issuer and `hobo login` for a reusable profile. Replace
 legacy fixture profiles by signing in again. If discovery or verification
 fails, restore issuer access before retrying. Remove the profile session
 and revoke its token at the issuer to end OIDC access.
+
+To set up a project without a configured issuer, store or working relay,
+run `hobo ci up --hand-off` or `hobo cd up --hand-off`. The CLI prints one
+private `HOBO_OWNER_PAGE` invitation to stderr and waits. Keep the invitation
+private. For a remote agent, use the host's private port forwarding to reach
+the same loopback address and port. Review the command, then choose the store
+in HoBo's form. Only the approved command can continue in this process.
+Closing the session discards its store connection. Use HoBo MCP's
+`choose_secret_store` for a session that spans multiple commands.
+
+This first-use path accepts only `--cwd` and `--json` in addition to the
+exact hand-off command. Unattended jobs, explicit relay selection and
+deployment commands still require their usual verified access.
 
 If the relay reports `HOBO_RELAY_LOGIN_NOT_CONFIGURED`, the command stops.
 Ask the relay administrator to finish setup. For commands without `--relay`,

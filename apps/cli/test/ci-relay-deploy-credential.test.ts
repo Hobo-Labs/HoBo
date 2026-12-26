@@ -74,16 +74,18 @@ describe("readRelayDeployToken", () => {
 		expect(JSON.stringify(read)).not.toContain("token value");
 	});
 
-	it("takes the token hobo ci up's prepare read into its run vault when the session resolver has none", async () => {
+	it("refuses a cached deploy token when the owner session or entry is unavailable", async () => {
 		const runVault = createTrustedVault();
 		runVault.put("VERCEL_TOKEN", TOKEN);
-		expect(await readRelayDeployToken({ runVault })).toEqual({
-			ok: true,
-			token: TOKEN,
-			source: "run-vault",
-		});
-		expect(
-			await readRelayDeployToken({ ownerCredentials: noSession, runVault }),
-		).toEqual({ ok: true, token: TOKEN, source: "run-vault" });
+		for (const ownerCredentials of [
+			noSession,
+			ownerStore({}).resolver,
+			ownerStore({ [RELAY_DEPLOY_TOKEN_REF]: "" }).resolver,
+		]) {
+			const input = { ownerCredentials, runVault };
+			const read = await readRelayDeployToken(input);
+			expect(read.ok).toBe(false);
+			expect(JSON.stringify(read)).not.toContain(TOKEN);
+		}
 	});
 });

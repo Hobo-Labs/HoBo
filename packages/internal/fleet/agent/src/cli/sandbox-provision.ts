@@ -117,10 +117,13 @@ export async function runSandboxProvision(
 async function selfTest(setup: HostSetup): Promise<SelfTestAnswer> {
 	const reasons: string[] = [];
 	const log: FleetLog = (event, fields) => {
-		if (event === "hobo_fleet_sandbox_unavailable")
+		if (
+			event === "hobo_fleet_sandbox_unavailable" &&
+			fields.component !== "recovery"
+		)
 			reasons.push(String(fields.reason));
 	};
-	const candidates = linuxDriversFor(setup, log);
+	const candidates = await linuxDriversFor(setup, log);
 	const chosen = await selectSandboxDrivers(candidates, undefined);
 	const s1 = chosen.find((driver) => driver.tier === SandboxTier.S1_CONTAINER);
 	if (s1 === undefined)

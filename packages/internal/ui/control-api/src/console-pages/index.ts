@@ -7,6 +7,7 @@ import { ownOrganizationPages } from "./organizations.js";
 export { type AdminPagesOptions, adminPages } from "./admin.js";
 export { auditPages, type ConsoleAudit } from "./audit.js";
 export { type CapabilityDesk, capabilityPages } from "./capabilities.js";
+export { catalogPages } from "./catalogs.js";
 export {
 	type DeploymentPagesOptions,
 	deploymentPages,

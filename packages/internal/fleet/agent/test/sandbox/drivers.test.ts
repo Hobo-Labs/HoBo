@@ -41,7 +41,8 @@ import {
 	createOciSandboxDrivers,
 	STDIN_RELAY,
 } from "../../src/sandbox/oci-driver.js";
-import { createRecordingOci, type RecordingOci } from "./recording-oci.js";
+import type { OciCalls } from "../../src/sandbox/oci-runtime.js";
+import { createRecordingOci } from "./recording-oci.js";
 
 function isTcpAddress(
 	address: AddressInfo | string | null,
@@ -75,7 +76,8 @@ const images = {
 
 function driver(
 	tier: SandboxTier,
-	oci: RecordingOci = createRecordingOci(),
+	oci: OciCalls = createRecordingOci(),
+	workRoot = mkdtempSync(join(root, "work-")),
 ): SandboxDriver {
 	return createOciSandboxDriver({
 		tier,
@@ -84,7 +86,7 @@ function driver(
 		cgroups: { mode: "sentry" },
 		calls: oci,
 		images,
-		workRoot: mkdtempSync(join(root, "work-")),
+		workRoot,
 		rootless: { uid: 1000, gid: 1000 },
 		log,
 	});
@@ -170,6 +172,61 @@ function createInput(
 }
 
 describe("createOciSandboxDriver", () => {
+	it("removes a forwarder whose start failed", async () => {
+		const oci = createRecordingOci();
+		const removed: string[] = [];
+		const workRoot = mkdtempSync(join(root, "work-"));
+		await expect(
+			driver(
+				SandboxTier.S1_CONTAINER,
+				{
+					...oci,
+					async forward() {
+						throw new Error("the forwarder did not start");
+					},
+					async remove(id) {
+						removed.push(id);
+						await oci.remove(id);
+					},
+				},
+				workRoot,
+			).create(
+				createInput("order-dark", "http://127.0.0.1:9", async () => true),
+			),
+		).rejects.toThrow("did not start");
+		expect(removed).toContainEqual(expect.stringMatching(/^hobofwd-/u));
+		expect(readdirSync(workRoot)).toEqual([]);
+	});
+
+	it("keeps a sandbox's directory when the runtime could not remove it, so recovery finds it", async () => {
+		const oci = createRecordingOci();
+		let broken = true;
+		const workRoot = mkdtempSync(join(root, "work-"));
+		const sandbox = await driver(
+			SandboxTier.S1_CONTAINER,
+			{
+				...oci,
+				async remove(id) {
+					if (broken) throw new Error("the runtime cannot delete it");
+					await oci.remove(id);
+				},
+			},
+			workRoot,
+		).create(
+			createInput("order-stuck", "http://127.0.0.1:9", async () => true),
+		);
+		await expect(sandbox.destroy()).rejects.toThrow("cannot delete it");
+		expect(readdirSync(workRoot)).toEqual([sandbox.id]);
+		expect(readdirSync(join(workRoot, sandbox.id, "sock"))).toEqual([]);
+
+		broken = false;
+		const other = await driver(SandboxTier.S1_CONTAINER, oci, workRoot).create(
+			createInput("order-fine", "http://127.0.0.1:9", async () => true),
+		);
+		await other.destroy();
+		expect(readdirSync(workRoot)).toEqual([sandbox.id]);
+	});
+
 	it("starts a container from the S1 configuration and forwards only the proxy and control ports", async () => {
 		const oci = createRecordingOci();
 		const sandbox = await driver(SandboxTier.S1_CONTAINER, oci).create(

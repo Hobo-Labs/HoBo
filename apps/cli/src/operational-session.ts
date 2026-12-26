@@ -1,5 +1,6 @@
+import { isDeepStrictEqual } from "node:util";
 import { hasSecretStoreLocator, ownerStore, workloadOidcOf } from "@hobo/ci";
-import type { parseArgv } from "@hobo/commands/argv";
+import { parseArgv } from "@hobo/commands/argv";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	authorizeSession,
@@ -88,6 +89,13 @@ async function verifiedOwnerStore(
 	}
 }
 
+function ownerHandoff(request: Request) {
+	if (request.verb !== "ci" && request.verb !== "cd") return false;
+	const args = [request.verb, "up", "--hand-off", "--cwd", request.cwd];
+	if (request.flags.json) args.push("--json");
+	return isDeepStrictEqual(request, parseArgv(args));
+}
+
 export async function operationalSession(input: {
 	argv: readonly string[];
 	request: Request | undefined;
@@ -95,7 +103,9 @@ export async function operationalSession(input: {
 	sessions: RelayOwnerSessions;
 	present: (confirmation: RelayConfirmation) => Promise<void>;
 	fetch: typeof fetch;
-}): Promise<"local" | "relay" | "denied" | ApprovedContainerRun> {
+}): Promise<
+	"local" | "relay" | "denied" | "owner-handoff" | ApprovedContainerRun
+> {
 	const { request, argv, env, sessions, present } = input;
 	const verb = request?.verb ?? "fleet";
 	if (
@@ -163,6 +173,13 @@ export async function operationalSession(input: {
 					? "local"
 					: "denied";
 			}
+			if (
+				!unattended &&
+				request &&
+				request.args[0] === "up" &&
+				ownerHandoff(request)
+			)
+				return "owner-handoff";
 		}
 		if (sessions.held()?.origin === origin) return "relay";
 		if (unattended) return "denied";
