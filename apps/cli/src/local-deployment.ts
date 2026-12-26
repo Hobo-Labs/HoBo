@@ -30,6 +30,7 @@ import {
 	type YardRuntime,
 } from "@hobo/commands";
 import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
+import { UNKNOWN_EXECUTION } from "@hobo/core/execution-evidence-schemas";
 import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import { z } from "zod";
 import {
@@ -1022,7 +1023,10 @@ export function createLocalDeploymentDownCommand(
 									cleanup === "none"
 										? `No deployment is running for the account signed in to this project${unseen ? ". Resources deployed from another machine or HoBo home may still be running" : ""}`
 										: "",
-								data: { command: "down" },
+								data: {
+									command: "down",
+									...(input.flags.whatIf && { whatIf: true }),
+								},
 							};
 				return {
 					...result,
@@ -1080,9 +1084,9 @@ export function createLocalDeploymentDownCommand(
 			};
 		}),
 	};
-	return withExecution("down", command, ({ data }) =>
-		data?.componentHost === undefined
-			? undefined
-			: componentHostExecution(String(data.componentHost)),
-	);
+	return withExecution("down", command, ({ data }) => {
+		if (data?.componentHost !== undefined)
+			return componentHostExecution(String(data.componentHost));
+		return data?.whatIf === true ? UNKNOWN_EXECUTION : undefined;
+	});
 }

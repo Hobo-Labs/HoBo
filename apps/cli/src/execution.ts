@@ -2,7 +2,6 @@ import {
 	type CommandModule,
 	componentHostExecution,
 	createPlanCommand,
-	loadBindleDefinition,
 	type YardRuntime,
 } from "@hobo/commands";
 import type { ParsedExecutionEvidence } from "@hobo/core/execution-evidence";
@@ -39,22 +38,13 @@ export function createLabelledPlanCommand(
 	runtime: YardRuntime,
 	execution: ParsedExecutionEvidence,
 ): CommandModule<"plan"> {
-	const plan = createPlanCommand({ runtime, execution });
-	if (execution.mode !== "emulator") return plan;
-	const containers = createPlanCommand({
+	if (execution.mode !== "emulator")
+		return createPlanCommand({ runtime, execution });
+	return createPlanCommand({
 		runtime,
-		execution: componentHostExecution("oci"),
+		executionForPlan: (host, source) =>
+			componentHostExecution(
+				source && bindleRuntimes(source).includes("oci") ? "oci" : host,
+			),
 	});
-	return {
-		...plan,
-		run: async (input) => {
-			const { projectDir, cwd } = input.context;
-			const definition = await loadBindleDefinition(projectDir ?? cwd).catch(
-				() => null,
-			);
-			return definition && bindleRuntimes(definition).includes("oci")
-				? containers.run(input)
-				: plan.run(input);
-		},
-	};
 }
