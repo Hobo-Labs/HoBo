@@ -918,7 +918,7 @@ describe("SPEC R4: a dedicated server gets its own project, for one person", () 
 		const owners = handedOver(secretsProject(PROJECT, "secrets"));
 		const api = fakeInfisical([owners]);
 		const result = await provision(api, {
-			server: true,
+			server: "server-1",
 			workloadOidc: person,
 			projectId: PROJECT,
 		});
@@ -954,16 +954,16 @@ describe("SPEC R4: a dedicated server gets its own project, for one person", () 
 
 	it("reuses the person's project, and gives another person another one", async () => {
 		const api = fakeInfisical();
-		await provision(api, { server: true, workloadOidc: person });
+		await provision(api, { server: "server-1", workloadOidc: person });
 		for (const project of api.projects) project.name = "renamed";
-		await provision(api, { server: true, workloadOidc: person });
+		await provision(api, { server: "server-1", workloadOidc: person });
 		const made = () =>
 			api.calls.filter(
 				(c) => c.method === "POST" && c.path === "/api/v1/projects",
 			);
 		expect(made()).toHaveLength(1);
 		await provision(api, {
-			server: true,
+			server: "server-1",
 			workloadOidc: { ...person, subject: "auth0|owner-2" },
 		});
 		expect(made()).toHaveLength(2);
@@ -986,7 +986,7 @@ describe("SPEC R4: a dedicated server gets its own project, for one person", () 
 
 	it("keeps no CI or CD secret in a configured project that a server can read", async () => {
 		const api = fakeInfisical();
-		await provision(api, { server: true, workloadOidc: person });
+		await provision(api, { server: "server-1", workloadOidc: person });
 		const before = api.calls.length;
 		expect(
 			await provision(api, { projectId: api.projects.at(-1)?.id ?? "" }),
@@ -999,14 +999,22 @@ describe("SPEC R4: a dedicated server gets its own project, for one person", () 
 		).toEqual([]);
 	});
 
+	it("keeps two servers of one person in separate projects", async () => {
+		const api = fakeInfisical();
+		await provision(api, { server: "server-1", workloadOidc: person });
+		await provision(api, { server: "server-2", workloadOidc: person });
+		const made = api.projects.filter(({ name }) => serverName.test(name));
+		expect(new Set(made.map(({ name }) => name)).size).toBe(2);
+	});
+
 	it("names the server's own mark when two projects carry it", async () => {
 		const api = fakeInfisical();
-		await provision(api, { server: true, workloadOidc: person });
+		await provision(api, { server: "server-1", workloadOidc: person });
 		const [made] = api.projects.slice(-1);
 		if (made === undefined) throw new Error("no server project");
 		api.projects.push({ ...made, id: "proj-twin" });
 		expect(
-			await provision(api, { server: true, workloadOidc: person }),
+			await provision(api, { server: "server-1", workloadOidc: person }),
 		).toMatchObject({
 			code: "HOBO_CD_INFISICAL_PROJECT_AMBIGUOUS",
 			remediation: [
@@ -1031,7 +1039,7 @@ describe("SPEC R4: a dedicated server gets its own project, for one person", () 
 		"checks an existing identity that trusts %s",
 		async (_name, authMethods, changed, ready) => {
 			const api = fakeInfisical();
-			await provision(api, { server: true, workloadOidc: person });
+			await provision(api, { server: "server-1", workloadOidc: person });
 			const name = api.projects.at(-1)?.name ?? "";
 			const before = api.calls.length;
 			const existing: typeof fetch = async (input, init) => {
@@ -1061,7 +1069,7 @@ describe("SPEC R4: a dedicated server gets its own project, for one person", () 
 				return answer;
 			};
 			const result = await provision(api, {
-				server: true,
+				server: "server-1",
 				workloadOidc: person,
 				fetch: existing,
 			});
@@ -1090,7 +1098,7 @@ describe("SPEC R4: a dedicated server gets its own project, for one person", () 
 			const api = fakeInfisical();
 			expect(
 				await provision(api, {
-					server: true,
+					server: "server-1",
 					workloadOidc: { ...person, subject },
 				}),
 			).toMatchObject({ kind: "refused" });

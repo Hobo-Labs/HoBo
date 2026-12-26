@@ -111,8 +111,8 @@ sign-in, so a relay on Bitwarden reads back with its own machine account
 token, kept by the platform; Infisical stays the default for that reason.
 With `INFISICAL_SIGN_IN=hobo`, the caller's `hoboSession` supplies the JWT of the
 owner's `hobo login` instead, for a machine without a browser. No Infisical token
-is read or saved there. `provisionInfisicalAccess({ server: true, workloadOidc })`
-prepares it from the owner's own computer: a project and a machine identity, both
+is read or saved there. `provisionInfisicalAccess({ server, workloadOidc })`
+prepares it from the owner's own computer: for each server name, a project and a machine identity, both
 named `hobo-server-<digest>`. The identity trusts one issuer, audience and subject.
 If an existing one trusts anything else, HoBo refuses and leaves it unchanged.
 HoBo adds it to that project only, so the server cannot read the owner's other

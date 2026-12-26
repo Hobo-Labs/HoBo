@@ -64,7 +64,7 @@ export interface InfisicalAccessOptions {
 	readonly apiOrigin?: string;
 	/** The workload's OIDC issuer: OIDC Auth instead of a bearer token. */
 	readonly workloadOidc?: WorkloadOidc;
-	readonly server?: boolean;
+	readonly server?: string;
 	readonly exists?: (file: string) => boolean;
 	/** How to reach an owner who is not at this machine (a remote dev box). */
 	readonly owner?: OwnerChannel;
@@ -129,9 +129,12 @@ const matchesOnlyItself = (claim: string) =>
 	(/^\w[\w@.:/=-]*$/u.test(claim) ||
 		/^\w[\w@.:=-]*(?:\|[\w@.:=-]+)*$/u.test(claim));
 
-const serverNameFor = ({ issuer, audience, subject }: WorkloadOidc) =>
+const serverNameFor = (
+	server: string,
+	{ issuer, audience, subject }: WorkloadOidc,
+) =>
 	`hobo-server-${createHash("sha256")
-		.update(JSON.stringify([issuer, audience, subject]))
+		.update(JSON.stringify([server, issuer, audience, subject]))
 		.digest("hex")
 		.slice(0, 16)}`;
 
@@ -348,9 +351,9 @@ export async function provisionInfisicalAccess(
 		remediation,
 	});
 
-	const { server = false, workloadOidc: oidc } = options;
+	const { server, workloadOidc: oidc } = options;
 	if (
-		server &&
+		server !== undefined &&
 		(oidc === undefined ||
 			!matchesOnlyItself(oidc.subject) ||
 			!matchesOnlyItself(oidc.audience))
@@ -363,8 +366,8 @@ export async function provisionInfisicalAccess(
 			],
 		);
 	const name =
-		server && oidc !== undefined
-			? serverNameFor(oidc)
+		server !== undefined && oidc !== undefined
+			? serverNameFor(server, oidc)
 			: `hobo-${options.family}`;
 	const newProject = server ? name : HOBO_PROJECT;
 	const newProjectMark = server ? `managed-by=${name}` : HOBO_MARK_TEXT;
@@ -560,7 +563,12 @@ export async function provisionInfisicalAccess(
 				],
 			);
 		const methods = existing?.authMethods ?? [];
-		if (server && oidc !== undefined && existing && methods.length > 0) {
+		if (
+			server !== undefined &&
+			oidc !== undefined &&
+			existing &&
+			methods.length > 0
+		) {
 			const trusted = methods.includes("oidc-auth")
 				? (
 						await call(
