@@ -271,6 +271,15 @@ export function createRelayTransport(
 		return route;
 	};
 
+	const subscribed = async ({ bus: on, self }: Route): Promise<void> => {
+		const limit = deadline(handshakeMs, undefined);
+		await Promise.race([
+			resetTo(on, self, randomBytes(16).toString("hex")),
+			limit.reached,
+		]);
+		limit.clear();
+	};
+
 	const dialOver = async (
 		on: FleetBus,
 		self: DeviceKeys,
@@ -345,7 +354,8 @@ export function createRelayTransport(
 		kind: "bus-relay",
 		async start(deviceKeys) {
 			keys = deviceKeys;
-			ensureRoute();
+			const bound = ensureRoute();
+			if (bound !== undefined) await subscribed(bound);
 			return { transportIdentity: relayIdentity(deviceKeys.sealPublicKey) };
 		},
 		async dial({ grant: envelope, signal }) {

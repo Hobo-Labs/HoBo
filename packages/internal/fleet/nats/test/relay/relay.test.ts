@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
@@ -127,6 +128,72 @@ describe("the bus-relay transport", () => {
 		await transport.stop();
 	});
 
+	it("is reachable once started, on a server that registers subscriptions late", async () => {
+		const server = createMemoryBus(Date.now);
+		const connection = (): FleetBus => {
+			let registered: Promise<unknown> = Promise.resolve();
+			return {
+				...server,
+				relay: {
+					async send(to, sessionId, frame) {
+						await registered;
+						await server.relay.send(to, sessionId, frame);
+					},
+					subscribe(self, handler) {
+						const subscription = pause(20).then(() =>
+							server.relay.subscribe(self, handler),
+						);
+						registered = subscription;
+						return { stop: async () => (await subscription).stop() };
+					},
+				},
+			};
+		};
+		const buses = [connection(), connection()];
+		const [first, second] = buses.map((bus) =>
+			createRelayTransport(() => bus, { handshakeTimeoutMs: 1_000 }),
+		);
+		if (first === undefined || second === undefined)
+			throw new Error("expected two transports");
+		const firstKeys = await deviceKeys();
+		const secondKeys = await deviceKeys();
+		const { transportIdentity: from } = await first.start(firstKeys);
+		const { transportIdentity: to } = await second.start(secondKeys);
+		second.accept(
+			async () => true,
+			async () => undefined,
+		);
+		const outcome = await first.dial({
+			grant: await grantBetween(
+				{ keys: firstKeys, identity: from },
+				{ keys: secondKeys, identity: to },
+			),
+			signal: new AbortController().signal,
+		});
+		expect(outcome).toMatchObject({ ok: true });
+		await first.stop();
+		await second.stop();
+	});
+
+	it("starts while its bus cannot send", async () => {
+		const inner = createMemoryBus(Date.now);
+		const bus: FleetBus = {
+			...inner,
+			relay: {
+				send: () => new Promise(() => undefined),
+				subscribe: (self, handler) => inner.relay.subscribe(self, handler),
+			},
+		};
+		const transport = createRelayTransport(() => bus, {
+			handshakeTimeoutMs: 20,
+		});
+		const keys = await deviceKeys();
+		expect((await transport.start(keys)).transportIdentity).toBe(
+			relayIdentity(keys.sealPublicKey),
+		);
+		await transport.stop();
+	});
+
 	it("fails a dial `unavailable` while the agent has no bus", async () => {
 		let current: FleetBus | undefined;
 		const { initiator, acceptor } = await startedPair(() => current);
@@ -160,6 +227,7 @@ describe("the bus-relay transport", () => {
 	it("puts only ciphertext on the bus, one relay session per dial", async () => {
 		const { bus, sent } = recordingBus();
 		const { initiator, acceptor } = await startedPair(() => bus);
+		sent.length = 0;
 		const secret = Buffer.from("plaintext-marker-".repeat(64));
 		acceptor.transport.accept(
 			async () => true,
@@ -206,6 +274,7 @@ describe("the bus-relay transport", () => {
 	it("fails authentication on a forged frame", async () => {
 		const { bus, sent } = recordingBus();
 		const { initiator, acceptor } = await startedPair(() => bus);
+		sent.length = 0;
 		let failure: Error | undefined;
 		let received = 0;
 		acceptor.transport.accept(

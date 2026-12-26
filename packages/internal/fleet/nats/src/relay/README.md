@@ -34,6 +34,12 @@ A dial answers `session-denied` on a `RESET` or an unauthenticated answer, and
 `unavailable` when no answer comes within 15 s, the signal aborts, or there is
 no bus.
 
+`start` returns once the server has the device's relay subscription, so a
+peer may dial as soon as it does. It learns this by sending itself a `RESET` for
+an unused session on the same connection, which the server handles after the
+subscription. It waits at most the handshake timeout, and does not wait when
+there is no bus yet; the route is then made within a second of the bus arriving.
+
 ## Wire
 
 One type byte and a body: `OPEN` 1 (member-id length, member id, grant),
