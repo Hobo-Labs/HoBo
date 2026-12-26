@@ -102,6 +102,28 @@ describe("OIDC assertions", () => {
 		expect(p.world.calls).toHaveLength(2);
 	});
 
+	it("keeps each listed value apart from the others", async () => {
+		const p = provider();
+		const verifier = createIdentityAssertionVerifier({
+			issuers: [{ issuer: ISSUER }],
+			fetch: p.world.fetchImpl,
+			now: () => NOW,
+		});
+		const groups = ["ops", "sales,admins", ["on call", "a%2Cb"]];
+		const verified = await verifier.verifyOidc(
+			jwt(
+				{ alg: "RS256", kid: "rsa-1" },
+				{ ...p.claims, groups, org: "a,b" },
+				p.rsa.privateKey,
+			),
+			AUDIENCE,
+		);
+		expect(verified.ok && verified.value.claims).toMatchObject({
+			groups: "ops,sales%2Cadmins,on call,a%252Cb",
+			org: "a,b",
+		});
+	});
+
 	it("keeps a claim named __proto__ as text", async () => {
 		const p = provider();
 		const verifier = createIdentityAssertionVerifier({
