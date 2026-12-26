@@ -9,7 +9,7 @@
  * that exists, never in the developer's real `~/.hobo`, and is removed with the
  * rest.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -20,10 +20,23 @@ export const DELIBERATE_HOME_ENV = "HOBO_TEST_HOBO_HOME";
 
 export const WORKER_HOME_ENV = "HOBO_TEST_WORKER_HOME";
 
+const TEMPORARY_DIRECTORY_VARIABLES = ["TMPDIR", "TMP", "TEMP"] as const;
+
+const TRAVERSABLE_BY_OTHER_USERS = 0o711;
+
 export default function setup(): () => void {
-	const root = mkdtempSync(join(tmpdir(), "hobo-test-homes-"));
+	const root = mkdtempSync(join(tmpdir(), "ht-"));
+	chmodSync(root, TRAVERSABLE_BY_OTHER_USERS);
+	const inherited = TEMPORARY_DIRECTORY_VARIABLES.map(
+		(name) => [name, process.env[name]] as const,
+	);
 	process.env[HOMES_ROOT_ENV] = root;
+	for (const name of TEMPORARY_DIRECTORY_VARIABLES) process.env[name] = root;
 	return () => {
-		rmSync(root, { recursive: true, force: true });
+		for (const [name, value] of inherited) {
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
+		rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 	};
 }

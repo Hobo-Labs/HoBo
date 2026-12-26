@@ -2281,7 +2281,7 @@ function hasGitAncestor(dir: string): boolean {
 	}
 }
 
-const MAX_SHARD_SCRATCH_PATH_BYTES = 37;
+const MAX_SHARD_SCRATCH_PATH_BYTES = 27;
 const SHARD_SCRATCH_PREFIX = "hs-";
 
 function workspaceScratchParent(preferred: string): string {

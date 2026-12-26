@@ -705,7 +705,7 @@ assert.equal(built, "new");
 const scratch = process.env.TMPDIR;
 assert.equal(process.env.TMP, scratch);
 assert.equal(process.env.TEMP, scratch);
-assert.ok(Buffer.byteLength(scratch) <= 37);
+assert.ok(Buffer.byteLength(scratch) <= 27);
 assert.equal(process.env.XDG_STATE_HOME, join(scratch, "state"));
 assert.equal(process.env.XDG_CONFIG_HOME, join(scratch, "config"));
 for (let dir = scratch; dir !== dirname(dir); dir = dirname(dir)) assert.ok(!existsSync(join(dir, ".git")), dir);
