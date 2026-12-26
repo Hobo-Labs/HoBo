@@ -1,11 +1,65 @@
 {
-  "supported": 1,
-  "total": 1,
+  "supported": 10,
+  "total": 10,
   "definitions": [
     {
       "name": "CloudWatchMetricStat",
       "file": "metrics.cue",
       "line": 3,
+      "supported": true
+    },
+    {
+      "name": "UnixNano",
+      "file": "signals.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "TraceId",
+      "file": "signals.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "SpanId",
+      "file": "signals.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "PrometheusVector",
+      "file": "signals.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "OtlpAttribute",
+      "file": "signals.cue",
+      "line": 21,
+      "supported": true
+    },
+    {
+      "name": "OtlpSpan",
+      "file": "signals.cue",
+      "line": 30,
+      "supported": true
+    },
+    {
+      "name": "JaegerTraces",
+      "file": "signals.cue",
+      "line": 43,
+      "supported": true
+    },
+    {
+      "name": "JaegerNoTraces",
+      "file": "signals.cue",
+      "line": 61,
+      "supported": true
+    },
+    {
+      "name": "LokiStreams",
+      "file": "signals.cue",
+      "line": 70,
       "supported": true
     }
   ]
