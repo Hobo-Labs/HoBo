@@ -22,6 +22,7 @@ import {
 } from "./local-container-isolation.js";
 import { type LocalContainerPlan, socketPath } from "./local-container-plan.js";
 import type { LocalWorkerPhase } from "./local-start-phase.js";
+import { loopbackStatus } from "./loopback-status.js";
 
 export const TRIAL_LABEL = "io.hobo.trial";
 
@@ -377,14 +378,21 @@ export async function mountedVolumes(projectName: string, run = dockerCommand) {
 		"--no-trunc",
 		...projectFilter(projectName),
 	]);
-	if (!ids) return [];
+	return ids ? volumesOf(ids.split("\n"), run) : [];
+}
+
+export async function volumesOf(
+	containers: readonly string[],
+	run = dockerCommand,
+) {
+	if (!containers.length) return [];
 	const names = await run([
 		"inspect",
 		"--type",
 		"container",
 		"--format",
 		'{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}',
-		...ids.split("\n"),
+		...containers,
 	]);
 	return [...new Set(names.split("\n").filter(Boolean))].sort();
 }
@@ -601,9 +609,9 @@ export function localContainerEngine(
 	input: LocalContainerPlan,
 	snapshot: string,
 	secrets: Record<string, string>,
-	transport: { run: typeof dockerCommand; fetch: typeof fetch } = {
+	transport: { run: typeof dockerCommand; status: typeof loopbackStatus } = {
 		run: dockerCommand,
-		fetch,
+		status: loopbackStatus,
 	},
 	trialId?: string,
 ) {
@@ -701,15 +709,14 @@ export function localContainerEngine(
 			Array.from(current.values()).some((member) => !isHealthy(member))
 		)
 			throw new Error("Local container readiness changed");
-		const response = await transport.fetch(primaryUrl, {
-			redirect: "manual",
-			signal: AbortSignal.timeout(3000),
-		});
-		await response.body?.cancel();
-		if (response.status < 200 || response.status >= 400)
+		const status = await transport.status(
+			primaryUrl,
+			new URL(approval.publicOrigin ?? primaryUrl).host,
+		);
+		if (status < 200 || status >= 400)
 			throw new Error("Local container HTTP readiness failed");
 		active = current;
-		return { status: response.status, body: "" };
+		return { status, body: "" };
 	}
 	const resumableMembers = async () =>
 		(await projectContainers(input, transport.run)).map((member) =>

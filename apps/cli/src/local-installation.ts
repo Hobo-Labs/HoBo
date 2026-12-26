@@ -29,6 +29,7 @@ import {
 } from "./local-container-engine.js";
 import { readContainerApproval } from "./local-container-plan.js";
 import { hasRunningWorker, startLocalDeployment } from "./local-deployment.js";
+import { lastRemoval } from "./local-removal.js";
 import type { LocalStartPhase } from "./local-start-phase.js";
 import {
 	acquireLocalStateLock,
@@ -180,12 +181,15 @@ export function openLocalInstallation(input: {
 	let active: Promise<void> | undefined;
 
 	async function latest() {
-		let last: { type: string; event: LocalInstallationEvent } | undefined;
+		let last:
+			| { type: string; atMs: number; event: LocalInstallationEvent }
+			| undefined;
 		let seq = 0;
 		for await (const event of store.read(stream)) {
 			seq = event.seq;
 			last = {
 				type: event.type,
+				atMs: Date.parse(event.ts),
 				event: fromJson(LocalInstallationEventSchema, cloneAsJson(event.data)),
 			};
 		}
@@ -312,9 +316,10 @@ export function openLocalInstallation(input: {
 				"HoBo stopped before the install finished. Nothing was charged. Continue to finish the same install.",
 				step,
 			);
+		const deletedAt = await lastRemoval(hoboHome, id);
 		return view(
 			"ready",
-			last
+			last && (deletedAt === undefined || last.atMs > deletedAt)
 				? `${name} is not running. Install it again to start it. HoBo uses the data that is still stored.`
 				: "Check what the install does, then start it. Keep the HoBo command running until it finishes.",
 		);

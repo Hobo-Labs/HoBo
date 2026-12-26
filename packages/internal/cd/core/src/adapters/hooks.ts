@@ -29,6 +29,7 @@ import type {
 	TelemetrySink,
 	VerifyPort,
 } from "../ports.js";
+import { ActionUnansweredError } from "../ports.js";
 import {
 	appendOnce,
 	body,
@@ -41,7 +42,11 @@ import {
 	sha256Hex,
 	toJsonValue,
 } from "../promotion/journal.js";
-import { PROMOTION_METRIC, reason } from "../promotion/reasons.js";
+import {
+	ACTION_UNANSWERED,
+	PROMOTION_METRIC,
+	reason,
+} from "../promotion/reasons.js";
 import { SAGA_FACT, sagaIdOf } from "../promotion/state.js";
 import {
 	compensationKey,
@@ -57,7 +62,6 @@ import {
 	TASK_REASON,
 	type TaskJournal,
 	type TaskSteps,
-	taskInputs,
 	taskStepFact,
 	withheldReasons,
 } from "../promotion/tasks.js";
@@ -124,8 +128,8 @@ export function hookPointName(point: HookPoint): string {
 const FORWARDED_REASON_CODES: ReadonlySet<string> = new Set([
 	...Object.values(HOOK_REASON),
 	"compose-action-unconfigured",
-	"action-refused",
 	"action-failed",
+	...Object.values(ACTION_UNANSWERED),
 	"compose-runbook-unconfigured",
 	"compose-suite-unconfigured",
 ]);
@@ -237,7 +241,7 @@ export function createHookRunner(
 						action: call.ref,
 						idempotencyKey: step.key,
 						attempt: step.attempt,
-						inputs: taskInputs(call),
+						inputs: call.inputs,
 						subject,
 						deadlineAtMs: deadlineOf(step),
 						...(step.compensates !== "" && { compensates: step.compensates }),
@@ -333,12 +337,14 @@ export function createHookRunner(
 			if (expired && call.kind !== HookKind.ACTION)
 				return settle(TaskStepState.UNKNOWN);
 			await scope.fence?.();
-			const result = await execute(call, step, subject, ctx).catch(
-				() => "running" as const,
-			);
+			let unanswered: readonly ReasonRecord[] = [];
+			const result = await execute(call, step, subject, ctx).catch((error) => {
+				if (error instanceof ActionUnansweredError) unanswered = [error.reason];
+				return "running" as const;
+			});
 			if (result === "succeeded") return settle(TaskStepState.SUCCEEDED);
 			if (result === "running") {
-				if (expired) return settle(TaskStepState.UNKNOWN);
+				if (expired) return settle(TaskStepState.UNKNOWN, unanswered);
 				const polled = polls.get(step.key) ?? 0;
 				polls.set(step.key, polled + 1);
 				return {

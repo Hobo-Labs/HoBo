@@ -174,8 +174,9 @@ the values with `cue export`, so CUE enforces the constraints whenever the value
 
 **Conflicts.** For each stuck queue entry the job fetches three commits without history or file contents
 (the pull request's head, `main` and their merge base) and runs `git merge-tree`, which reads only the
-files both sides changed. `contents: read` covers the fetch and `issues: write` the comment, so the job
-needs no further permission. An entry it cannot check keeps the close and reopen advice with the reason,
+files both sides changed. `contents: read` covers the fetch. The comment needs `pull-requests: write`:
+`issues: write` covers comments on issues only, and GitHub answers 403 for one on a pull request. Only the
+`Merge flow` job holds that permission. An entry it cannot check keeps the close and reopen advice with the reason,
 and a comment GitHub refuses is a warning on the run.
 
 **Issues.** The same `ci-health` label and assignee, titled `[ci-health] M<n>: <summary>`. A breach opens
@@ -276,6 +277,9 @@ cite an address whose request creates something, such as `https://upstash.com/st
 `checkedAt` or `checkedOn` date in a recorded package's `src` that is later than every record for that package, so
 a date cannot move in code alone. It does not see runner prices, which are dated by `observedAt`, or a package
 with no record; the scheduled job catches both.
+
+When a runner price or its cited page changes, update its record in `provider_evidence.cue` in the next pull
+request: add the new page with the date you read it, and delete the record of a page nothing cites any more.
 
 Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
 that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a
