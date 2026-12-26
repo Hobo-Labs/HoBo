@@ -92,6 +92,7 @@ export const SERVER_TIMING: ServerTiming = {
 };
 
 export type ServerRefusalCode =
+	| "HOBO_UP_OFFER_EXPIRED"
 	| "HOBO_SERVER_ACCOUNT_REFUSED"
 	| "HOBO_SERVER_BUSY"
 	| "HOBO_SERVER_CAPACITY_CHANGED"
@@ -127,10 +128,12 @@ const REMOVE_ORDER = ["server", "firewall", "network"] as const;
 type Reply = "not-sent" | "refused" | "unknown" | "accepted";
 
 function watchMutations(inner: HttpTransport) {
+	let authorize: (() => void) | undefined;
 	let reply: Reply = "not-sent";
 	let status: number | undefined;
 	const transport: HttpTransport = async (request) => {
 		if (request.method === "GET") return inner(request);
+		authorize?.();
 		reply = "unknown";
 		status = undefined;
 		const response = await inner(request);
@@ -141,7 +144,8 @@ function watchMutations(inner: HttpTransport) {
 	};
 	return {
 		transport,
-		begin() {
+		begin(check: () => void) {
+			authorize = check;
 			reply = "not-sent";
 			status = undefined;
 		},
@@ -237,6 +241,7 @@ async function exclusively<T>(
 }
 
 interface ServerInput {
+	readonly requireOffer?: () => void;
 	readonly project: ServerProject;
 	readonly provider: DedicatedServerProvider;
 	readonly transport: HttpTransport;
@@ -339,6 +344,14 @@ function refuseDrift(kind: ServerStepKind): never {
 	);
 }
 
+function requireCurrentTerm(hold: ServerHold, nowMs: number): void {
+	if (nowMs >= hold.endsAtMs)
+		throw new ServerRefusal(
+			"HOBO_SERVER_TERM_ENDED",
+			`This server's term ended at ${new Date(hold.endsAtMs).toISOString()}. The provider keeps billing it until it is removed. Run \`hobo down --delete\` to remove it.`,
+		);
+}
+
 async function converge(
 	run: ReturnType<typeof session>,
 	input: ServerInput,
@@ -391,11 +404,16 @@ async function converge(
 				);
 		}
 		await beforeCreate?.(record);
+		const authorize = () => {
+			requireCurrentTerm(record.hold, run.timing.now());
+			input.requireOffer?.();
+		};
+		authorize();
 		await appendServerEvent(project, {
 			type: "server.PartSent",
 			data: { kind, atMs: run.timing.now() },
 		});
-		run.watched.begin();
+		run.watched.begin(authorize);
 		try {
 			const created = await part.create();
 			if (!created.owned)
@@ -522,20 +540,18 @@ export async function provisionDedicatedServer(
 			);
 		};
 		const resumed = existing?.closed === false;
-		if (!resumed)
-			await appendServerEvent(project, {
-				type: "server.Held",
-				data: await priced(),
-			});
+		if (!resumed) {
+			const data = await priced();
+			input.requireOffer?.();
+			await appendServerEvent(project, { type: "server.Held", data });
+		}
 		const opened = await run.current();
 		requireSameAccount(opened, provider);
 		const { hold } = opened;
-		if (run.timing.now() >= hold.endsAtMs)
-			throw new ServerRefusal(
-				"HOBO_SERVER_TERM_ENDED",
-				`This server's term ended at ${new Date(hold.endsAtMs).toISOString()}. The provider keeps billing it until it is removed. Run \`hobo down --delete\` to remove it.`,
-			);
-		holdServerFunds(project, hold, run.timing.now());
+		const nowMs = run.timing.now();
+		requireCurrentTerm(hold, nowMs);
+		input.requireOffer?.();
+		holdServerFunds(project, hold, nowMs);
 		for (const kind of CREATE_ORDER.slice(0, -1)) {
 			input.progress?.(`hobo up: preparing the ${kind}`);
 			if ((await converge(run, input, kind, setup)).drifted) refuseDrift(kind);
@@ -621,13 +637,14 @@ export async function removeDedicatedServer(
 		const run = session(input, existing.hold.offerDigest);
 		const servers = await serversToDelete(run, existing);
 		if (servers !== undefined)
-			await input.confirm({ record: existing, servers });
+			await input.confirm({ record: existing, servers: servers.size });
 		if (!existing.removing)
 			await appendServerEvent(project, {
 				type: "server.RemovalStarted",
 				data: { atMs: run.timing.now() },
 			});
-		for (const kind of REMOVE_ORDER) await removePart(run, input, kind);
+		for (const kind of REMOVE_ORDER)
+			await removePart(run, input, kind, servers);
 		const record = await run.current();
 		const created = record.steps.get("server")?.everExisted === true;
 		const released =
@@ -644,7 +661,7 @@ export async function removeDedicatedServer(
 async function serversToDelete(
 	run: ReturnType<typeof session>,
 	record: ServerRecord,
-): Promise<number | undefined> {
+): Promise<ReadonlySet<string> | undefined> {
 	const step = record.steps.get("server");
 	if (step === undefined || step.state === "removed" || step.state === "kept")
 		return undefined;
@@ -665,7 +682,7 @@ async function serversToDelete(
 				throw error;
 		}
 	}
-	return step.state === "refused" && found.size === 0 ? undefined : found.size;
+	return step.state === "refused" && found.size === 0 ? undefined : found;
 }
 
 async function listedServers(named: ServerPart): Promise<readonly string[]> {
@@ -684,6 +701,7 @@ async function removePart(
 	run: ReturnType<typeof session>,
 	input: ServerInput,
 	kind: ServerStepKind,
+	servers: ReadonlySet<string> | undefined,
 ): Promise<void> {
 	const { project } = input;
 	const record = await run.current();
@@ -692,6 +710,14 @@ async function removePart(
 		return;
 	const named = run.partOf(kind, record, undefined, { id: undefined });
 	let part = step.physicalId === undefined ? named : run.partOf(kind, record);
+	const confirmed = (id: string) => {
+		if (kind === "server" && !servers?.has(id))
+			throw new ServerRefusal(
+				"HOBO_SERVER_DELETE_UNCONFIRMED",
+				"The provider now lists a different server for this offer. Run `hobo down --delete` again to review the current servers.",
+			);
+		return run.partOf(kind, record, undefined, { id });
+	};
 	const unanswered = step.state === "sent" || step.state === "unconfirmed";
 	if (unanswered)
 		markServerFundsUncertain(project, record.hold, run.timing.now());
@@ -701,7 +727,7 @@ async function removePart(
 			data: { kind, atMs: run.timing.now() },
 		});
 	};
-	await removeExtras(run, input, kind, named);
+	await removeExtras(run, input, kind, named, confirmed);
 	let observed: ObservedServerPart | undefined;
 	try {
 		observed = await run.awaitVisible(
@@ -737,6 +763,7 @@ async function removePart(
 		});
 		return;
 	}
+	if (kind === "server") part = confirmed(observed.physicalId);
 	if (step.physicalId !== observed.physicalId)
 		await appendServerEvent(project, {
 			type: "server.PartConfirmed",
@@ -744,9 +771,12 @@ async function removePart(
 		});
 	input.progress?.(`hobo down: removing the ${kind}`);
 	await deleteUntilGone(run, kind, part);
-	await removeExtras(run, input, kind, named);
-	if (part !== named && (await run.readPart(named)) !== undefined)
-		await deleteUntilGone(run, kind, named);
+	await removeExtras(run, input, kind, named, confirmed);
+	if (part !== named) {
+		const remaining = await run.readPart(named);
+		if (remaining)
+			await deleteUntilGone(run, kind, confirmed(remaining.physicalId));
+	}
 	return absent();
 }
 
@@ -755,6 +785,7 @@ async function removeExtras(
 	input: ServerInput,
 	kind: ServerStepKind,
 	named: ServerPart,
+	confirmed: (id: string) => ServerPart,
 ): Promise<void> {
 	const listed = await listedServers(named);
 	if (listed.length < 2) return;
@@ -763,13 +794,8 @@ async function removeExtras(
 	);
 	const record = await run.current();
 	const kept = record.steps.get(kind)?.physicalId ?? listed[0];
-	for (const id of listed)
-		if (id !== kept)
-			await deleteUntilGone(
-				run,
-				kind,
-				run.partOf(kind, record, undefined, { id }),
-			);
+	const extras = listed.filter((id) => id !== kept).map(confirmed);
+	for (const part of extras) await deleteUntilGone(run, kind, part);
 }
 
 async function deleteUntilGone(

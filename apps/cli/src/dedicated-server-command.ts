@@ -283,11 +283,20 @@ export async function deployServer(input: {
 			server.providerId,
 			deps,
 		);
+		const requireOffer = () => {
+			if ((deps.timing?.now ?? Date.now)() >= server.expiresAtMs)
+				throw new ServerRefusal(
+					"HOBO_UP_OFFER_EXPIRED",
+					"The accepted offer expired. Review and accept a new offer before renting a server.",
+				);
+		};
+		requireOffer();
 		await offer.requested(server.target, deploymentId);
 		const { record, ready } = await provisionDedicatedServer({
 			project,
 			provider,
 			transport,
+			requireOffer,
 			offerDigest: server.offerDigest,
 			terms: server.terms,
 			setup,

@@ -73,6 +73,59 @@ describe("the 1password SecretsPort", () => {
 		expect(world.state()).toBe("updated");
 	});
 
+	it("leaves an item HoBo did not make unchanged and says how to hand it over", async () => {
+		const { world, client } = replays.open([STATES.ownerMade]);
+		const port = createOnePasswordSecretsPort({ client, binding });
+		await expect(
+			port.put("HOBO_CI_VALKEY_URL", "fixture-value-3"),
+		).rejects.toMatchObject({
+			code: "ownership-unproven",
+			message: expect.stringMatching(/itemowner.*tag "hobo".*rename/u),
+		});
+		expect(world.calls.map(callLine)).toEqual([LIST, GET]);
+		await expect(
+			port.proveWritable?.(["MISSING", "HOBO_CI_VALKEY_URL"]),
+		).rejects.toMatchObject({
+			code: "ownership-unproven",
+			message: expect.stringMatching(/"HOBO_CI_VALKEY_URL" \(itemowner\)/u),
+		});
+		await port.proveWritable?.(["MISSING"]);
+		expect(await port.access("HOBO_CI_VALKEY_URL")).toMatchObject({
+			material: "fixture-owner-value",
+		});
+	});
+
+	it("updates the item its own create made when the answer was lost", async () => {
+		let lose = true;
+		const { world, client } = replays.open([STATES.empty, STATES.holds], {
+			lifecycle: {
+				initial: "empty",
+				created: "created",
+				creates: [CREATE],
+				answers: {
+					empty: {
+						[LIST]: "items.list of an empty vault returns no overviews",
+					},
+				},
+				transitions: { [CREATE]: "created" },
+			},
+			wrap: (transport) => async (request) => {
+				const answer = await transport(request);
+				if (!lose || !request.url.endsWith("/items.create")) return answer;
+				lose = false;
+				throw new Error("connection lost");
+			},
+		});
+		const port = createOnePasswordSecretsPort({ client, binding });
+		await expect(
+			port.put("HOBO_CI_VALKEY_URL", "fixture-value-1"),
+		).rejects.toMatchObject({ code: "unavailable" });
+		expect(await port.put("HOBO_CI_VALKEY_URL", "fixture-value-3")).toEqual({
+			versionId: "2",
+		});
+		expect(world.countCreates()).toBe(1);
+	});
+
 	it("answers not-found as a denial, and refuses names that are not keys", async () => {
 		const { world, client } = replays.open([STATES.holds]);
 		const port = createOnePasswordSecretsPort({ client, binding });
