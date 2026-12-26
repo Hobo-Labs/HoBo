@@ -209,6 +209,8 @@ The `(planHash, commitmentHash)` pair binds deployment geometry and financial ap
 `reserve` carries the `intent` (`deploy` or `decommission`), and `settle` the
 `outcome` (`deployed`, `decommissioned` or `restored`), so an authority that also
 bills deployments does not charge for a teardown or a rolled-back change.
+`contracts/hosting-budget-planning.pact.json` records the `resolve` and `reserve` calls,
+and `test/hosting-budget-planning.pact.test.ts` replays them through the real gateway.
 
 The shared `hobo.budget-policy/v1` language is authored at
 `Manifest.policy.budgetPolicy`, the same policy record used by CI. The trusted

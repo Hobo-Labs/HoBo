@@ -2,13 +2,16 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 
-chromium="$(bash scripts/ci/chromium.sh)"
-export PLAYWRIGHT_CHROMIUM_PATH="$chromium"
-
 reached="$LANE_TMP/reached"
 base="$(lane_pr_base)"
 git diff --name-only --no-renames "$base" HEAD |
 	node --experimental-strip-types --no-warnings scripts/ci/scripts-test-selection.mts --reached > "$reached"
+
+mapfile -t tests < "$reached"
+if (( ${#tests[@]} > 0 )) && grep -Fq -- 'support/playwright-browser.mts' "${tests[@]}"; then
+	PLAYWRIGHT_CHROMIUM_PATH="$(bash scripts/ci/chromium.sh)"
+	export PLAYWRIGHT_CHROMIUM_PATH
+fi
 
 node --import ./scripts/lib/ts-loader.mts scripts/ci/scripts-test-imports.mts --files-from="$reached" > "$LANE_TMP/imported-builds"
 mapfile -t filters < "$LANE_TMP/imported-builds"

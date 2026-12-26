@@ -50,6 +50,16 @@ Update `.github/action-pins.env` and `scripts/checks/action-pin-allowlist.json`
 after verifying the release tag against the upstream commit. Run `pnpm actions:lint`
 to check the recipes and `scripts/test/action-pin-allowlist.test.ts` for offline coverage.
 
+A job must hold the permissions its scripts' GitHub writes need. Each write names
+what it writes to (`writes: "pull request"`, `GithubWrite` in
+`scripts/ci/ci-health.mts`); a comment on a pull request needs `pull-requests: write`
+even though its path starts with `/issues/`. `scripts/checks/workflow-write-permissions.mts`
+follows each job's `run:` steps, local actions and shell scripts to the scripts they load
+and refuses a job without the permission, or a write that names no target. The pull
+request gate runs it on every change, and `pnpm actions:lint` includes it. It trusts
+the named target, skips a script that is only imported although it can run by itself,
+and does not follow `pnpm run` scripts, `gh`, `git push` or writes made from `packages/`.
+
 A secret never goes on a command line, where process listings show it.
 `pnpm actions:lint` refuses a workflow, composite action or `scripts/` shell
 script that expands a token, secret, password, API key or credential variable
@@ -696,12 +706,12 @@ touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope c
 
 A pull request runs the `scripts/test` files its diff reaches. The `reached-scripts-tests` lane
 selects a test when a changed file is the test, is imported by it, or is a file it names. A changed
-file inside a workspace package counts only when the test's own scripts import or name it, because
-almost every scripts test depends on some package. When the reached set includes browser-driven
-scripts tests, the lane exports Playwright Chromium through `scripts/ci/chromium.sh`, matching
-`scripts-tests`. The lane sits in the validation job, asks for no job of its own, ends after eight
-minutes, and is skipped when no test is reached. It does not run in
-merge groups. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
+file inside a workspace package counts only when the test's own scripts import it, name it or pass
+`globSync` a literal pattern that matches it, because almost every scripts test depends on
+some package. When a selected test imports the Playwright browser helper, the lane runs
+`scripts/ci/chromium.sh` and exports `PLAYWRIGHT_CHROMIUM_PATH` for the tests.
+The lane runs inside the validation job with an eight-minute timeout. It skips an empty selection
+and does not run in merge groups. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
 scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) and the deep tests each
 Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one. The
 repositories those tests create ignore `HOBO_CHECK_BASE`, so a developer who sets it sees the same result.
