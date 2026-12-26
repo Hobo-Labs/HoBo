@@ -1,6 +1,10 @@
 import type { LiveRun } from "@hobo/core/execution-evidence";
 import { describe, expect, it } from "vitest";
-import { describeExecution, targetExecution } from "./execution.js";
+import {
+	describeExecution,
+	providerExecution,
+	targetExecution,
+} from "./execution.js";
 import { testWindow } from "./test-window.js";
 
 const run = {
@@ -27,6 +31,16 @@ describe("target execution labels", () => {
 			label: expected,
 			runUrl: undefined,
 		});
+	});
+
+	it.each([
+		[{ local: false, ready: false }, "Needs your account"],
+		[{ local: false, ready: true }, "Live, not verified"],
+		[{ local: true, ready: false }, "Runs on this computer"],
+	])("labels a model provider with %o as %s", (state, expected) => {
+		expect(
+			describeExecution(providerExecution("openai", state), nowMs).label,
+		).toBe(expected);
 	});
 
 	it("links a verified label to its run, revision, target and date", () => {

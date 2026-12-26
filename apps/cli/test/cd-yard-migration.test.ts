@@ -545,10 +545,24 @@ it("allows a rollback again once an abandoned contract released the source", asy
 		mutations: [upsertMutation(tenant, encodeRecordKey(schema, extra), extra)],
 	});
 
+	const { fenceToken } = await source.fence.raise({
+		scope,
+		reason: "another operation",
+	});
+	expect(await run("contract")).toMatchObject({
+		ok: false,
+		reasons: [{ code: TRAILS_REASON.held }],
+	});
+	expect(await contractState()).toBe("in-progress");
+	expect((await rollback()).effect).toBe("deny");
+	expect((await rollback(sourceCampId)).effect).toBe("deny");
+	await source.fence.release({ scope, fenceToken });
+
 	expect((await run("contract")).ok).toBe(false);
 	expect(await source.fence.heldToken(scope)).toBeUndefined();
 	expect(await contractState()).toBe("not-contracted");
 	expect((await rollback()).effect).toBe("allow");
+	expect((await rollback(sourceCampId)).effect).toBe("allow");
 
 	await source.fence.raise({ scope, reason: "release never happened" });
 	expect(await contractState()).toBe("in-progress");

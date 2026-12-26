@@ -113,7 +113,8 @@ it("proves sealed database and attachment restores before expiring older copies"
 	const file = join(vault, sealed);
 	const encrypted = readFileSync(file);
 	expect(encrypted.includes(photo)).toBe(false);
-	encrypted[encrypted.length - 1] ^= 1;
+	const last = encrypted.length - 1;
+	encrypted.writeUInt8(encrypted.readUInt8(last) ^ 1, last);
 	writeFileSync(file, encrypted);
 	await expect(schedule.restore(48)).rejects.toThrow("integrity");
 	expect(readFileSync(dbfile)).toEqual(bytes);

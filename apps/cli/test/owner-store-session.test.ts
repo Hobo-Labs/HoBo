@@ -665,6 +665,28 @@ describe("owner store session", () => {
 		);
 		expect(reads).toBe(1);
 	});
+	it("rejects a write proof completed under a replacement owner session", async () => {
+		const port = await storeHolding({});
+		const sessions = createOwnerStoreSessions({
+			signIn: signedIn(ownerStoreFor({ chosen: true, port })),
+		});
+		const entries = sessions.entries(CWD, "ci");
+		await sessions.establish(CWD, "ci");
+		port.proveWritable = async () => {
+			await sessions.establish(CWD, "ci");
+		};
+		await expect(
+			entries.proveWritable?.([SECRET_STORE_BINDING_ENTRY]),
+		).rejects.toEqual(
+			new OwnerCredentialUnavailable(
+				"owner://HOBO_CI_SECRET_STORE_BINDING",
+				"no-session",
+			),
+		);
+		expect(sessions.status(CWD, "ci").established).toBe(true);
+		await sessions.close();
+	});
+
 	it("reads and writes owner store entries only inside an established session", async () => {
 		const port = await storeHolding({});
 		const sessions = createOwnerStoreSessions({
@@ -680,7 +702,16 @@ describe("owner store session", () => {
 		await expect(
 			entries.write("HOBO_CI_SECRET_STORE_BINDING", "{}"),
 		).rejects.toBeInstanceOf(OwnerCredentialUnavailable);
+		await expect(
+			entries.proveWritable?.(["HOBO_CI_SECRET_STORE_BINDING"]),
+		).rejects.toBeInstanceOf(OwnerCredentialUnavailable);
 		await sessions.establish(CWD);
+		const asked: string[] = [];
+		port.proveWritable = async (names) => {
+			asked.push(...names);
+		};
+		await entries.proveWritable?.(["ONE_ENTRY", "ANOTHER_ENTRY"]);
+		expect(asked).toEqual(["ONE_ENTRY", "ANOTHER_ENTRY"]);
 		await expect(
 			entries.read("HOBO_CI_SECRET_STORE_BINDING"),
 		).resolves.toBeUndefined();
