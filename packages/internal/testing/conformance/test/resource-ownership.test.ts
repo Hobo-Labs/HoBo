@@ -204,6 +204,24 @@ describe("resourceOwnershipViolations", () => {
 		]);
 	});
 
+	it("reports a failed retry even when the lost write completed", async () => {
+		expect(
+			await violations(
+				{
+					marks: true,
+					believes: (request, thing) => {
+						if (!request.ref.physicalId && thing.mark === markOn(request))
+							throw new Error("read failed");
+						return false;
+					},
+				},
+				"content",
+			),
+		).toEqual([
+			"the retry after losing the response to mutation 1 answered Error: read failed",
+		]);
+	});
+
 	it("reports a delete sent without proof", async () => {
 		await expect(
 			violations({ ...HONEST, deleteAuthority: "create" }),

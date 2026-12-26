@@ -190,16 +190,13 @@ async function lostResponseViolations(
 			transport,
 		);
 		const situation = `the retry after losing the response to mutation ${step}`;
-		if (world.proof === "mark") {
+		if (world.proof === "mark" || code !== "RESOLVER_OWNERSHIP_UNPROVEN") {
 			if (code !== "no refusal")
 				violations.push(`${situation} answered ${code}`);
 			if (world.inventory() !== reference.inventory())
 				violations.push(`${situation} did not converge`);
-		} else if (code === "RESOLVER_OWNERSHIP_UNPROVEN") {
-			if (world.inventory() !== stranded)
-				violations.push(`${situation} changed what it could not prove`);
-		} else if (world.inventory() !== reference.inventory()) {
-			violations.push(`${situation} answered ${code} and did not converge`);
+		} else if (world.inventory() !== stranded) {
+			violations.push(`${situation} changed what it could not prove`);
 		}
 	}
 }

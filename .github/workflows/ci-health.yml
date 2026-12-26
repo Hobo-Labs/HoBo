@@ -115,6 +115,12 @@ jobs:
       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
       github.event_name == 'workflow_run'
     name: Merge flow
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+      pull-requests: write
     concurrency:
       group: ci-health-merge-flow
       cancel-in-progress: false
