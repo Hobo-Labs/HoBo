@@ -5,6 +5,7 @@ import {
 	OwnerStoreOperationUncertainError,
 	supportsAtomicOwnerClaim,
 	withPreparedStoreWriteLock,
+	withStoreWriteLock,
 } from "@hobo/ci";
 
 import { cdJournalContinuity } from "./continuity.js";
@@ -42,6 +43,14 @@ export interface JournalMemberProvisioner {
 		readonly connectionString: string;
 		readonly claimUrl?: string;
 	}>;
+	readonly claimAdvice?: string;
+	renewClaimLink?(input: {
+		readonly idempotencyKey: string;
+		readonly store: OpenedSecretStore;
+	}): Promise<
+		| { readonly state: "claimed" }
+		| { readonly state: "unclaimed"; readonly claimUrl: string }
+	>;
 }
 
 export type JournalFleetMember = Readonly<{ id: string; plan: string }>;
@@ -139,6 +148,85 @@ async function holds(store: OpenedSecretStore, name: string): Promise<boolean> {
 	throw new Error(`Cannot read the journal setting ${name}.`);
 }
 
+const operationKey = (member: JournalFleetMember) =>
+	`hobo-cd-journal:${member.id}`;
+
+type RenewedClaims = Readonly<
+	Record<"unclaimed" | "claimed" | "failed", readonly JournalFleetMember[]>
+>;
+
+async function renewClaimLinks(
+	store: OpenedSecretStore,
+	provisioners: readonly JournalMemberProvisioner[],
+	members: readonly JournalFleetMember[],
+): Promise<RenewedClaims> {
+	const renewed = {
+		unclaimed: [] as JournalFleetMember[],
+		claimed: [] as JournalFleetMember[],
+		failed: [] as JournalFleetMember[],
+	};
+	const renewable = members.flatMap((member) => {
+		const provisioner = provisioners.find(({ plan }) => plan === member.plan);
+		return provisioner?.renewClaimLink === undefined
+			? []
+			: [{ member, provisioner }];
+	});
+	if (renewable.length === 0) return renewed;
+	await withStoreWriteLock(store, async () => {
+		for (const { member, provisioner } of renewable) {
+			const claim = await provisioner
+				.renewClaimLink?.({ idempotencyKey: operationKey(member), store })
+				.catch(() => undefined);
+			renewed[claim?.state ?? "failed"].push(member);
+			if (claim?.state !== "unclaimed") continue;
+			try {
+				await store.port.put(
+					journalMemberClaimEntry(member.id),
+					claim.claimUrl,
+				);
+			} catch {
+				throw new OwnerStoreOperationUncertainError();
+			}
+		}
+	});
+	return renewed;
+}
+
+function claimSentences(
+	store: OpenedSecretStore,
+	provisioners: readonly JournalMemberProvisioner[],
+	{ unclaimed, claimed, failed }: RenewedClaims,
+): readonly string[] {
+	const entries = (
+		members: readonly JournalFleetMember[],
+		name: (id: string) => string,
+	) => members.map(({ id }) => name(id)).join(", ");
+	const advice = provisioners.flatMap(({ plan, claimAdvice }) =>
+		claimAdvice !== undefined &&
+		[...unclaimed, ...claimed, ...failed].some((member) => member.plan === plan)
+			? [claimAdvice]
+			: [],
+	);
+	return [
+		...(unclaimed.length === 0
+			? []
+			: [
+					`Claim each unclaimed database to keep it (it expires otherwise): the links are in ${store.id} under ${entries(unclaimed, journalMemberClaimEntry)}.`,
+				]),
+		...(claimed.length === 0
+			? []
+			: [
+					`Already claimed: ${claimed.map(({ id }) => id).join(", ")}. Each needs its current connection string under ${entries(claimed, journalMemberUrlEntry)}.`,
+				]),
+		...(failed.length === 0
+			? []
+			: [
+					`No new claim link for ${failed.map(({ id }) => id).join(", ")}. Run hobo cd up again.`,
+				]),
+		...advice,
+	];
+}
+
 export async function prepareJournalFleet(input: {
 	readonly store: OpenedSecretStore;
 	readonly provisioners: readonly JournalMemberProvisioner[];
@@ -165,12 +253,30 @@ export async function prepareJournalFleet(input: {
 		};
 	};
 	const initial = await inspect();
-	if (initial.missing.length === 0 && initial.unchangedSettings)
+	const settled = async (
+		state: Awaited<ReturnType<typeof inspect>>,
+		created: readonly JournalFleetMember[],
+	): Promise<JournalFleetStep> => {
+		const fresh = new Set(created.map(({ id }) => id));
+		const renewed = await renewClaimLinks(
+			store,
+			input.whatIf ? [] : input.provisioners,
+			[...state.layout.members, ...state.layout.witnesses].filter(
+				({ id }) => !fresh.has(id),
+			),
+		);
+		const claims = claimSentences(store, input.provisioners, {
+			...renewed,
+			unclaimed: [...created, ...renewed.unclaimed],
+		});
 		return {
 			id: "cd-journal",
-			outcome: "unchanged",
-			detail: `fleet ${initial.roster}; connection strings in ${store.id}`,
+			outcome: created.length > 0 ? "created" : "unchanged",
+			detail: `fleet ${state.roster}; connection strings in ${store.id}${claims.length === 0 ? "" : `. ${claims.join(" ")}`}`,
 		};
+	};
+	if (initial.missing.length === 0 && initial.unchangedSettings)
+		return settled(initial, []);
 	if (input.whatIf)
 		return {
 			id: "cd-journal",
@@ -220,7 +326,7 @@ export async function prepareJournalFleet(input: {
 				for (const { member, provisioner } of operations) {
 					const created = await provisioner.create({
 						member: member.id,
-						idempotencyKey: `hobo-cd-journal:${member.id}`,
+						idempotencyKey: operationKey(member),
 						store,
 					});
 					if (!/^postgres(ql)?:\/\//u.test(created.connectionString))
@@ -251,22 +357,10 @@ export async function prepareJournalFleet(input: {
 			}
 		},
 	);
-	const { missing, roster } = outcome.state;
-	if (outcome.kind === "unchanged")
-		return {
-			id: "cd-journal",
-			outcome: "unchanged",
-			detail: `fleet ${roster}; connection strings in ${store.id}`,
-		};
-	const claims =
-		missing.length > 0
-			? ` Claim each new database to keep it (an unclaimed one expires): the links are in ${store.id} under ${missing.map((member) => journalMemberClaimEntry(member.id)).join(", ")}.`
-			: "";
-	return {
-		id: "cd-journal",
-		outcome: missing.length > 0 ? "created" : "unchanged",
-		detail: `fleet ${roster}; connection strings in ${store.id}.${claims}`,
-	};
+	return settled(
+		outcome.state,
+		outcome.kind === "unchanged" ? [] : outcome.state.missing,
+	);
 }
 
 /**

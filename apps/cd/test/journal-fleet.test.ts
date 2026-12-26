@@ -38,11 +38,11 @@ function fakeNeon(failOn?: string) {
 	const provisioner: JournalMemberProvisioner = {
 		plan: "neon-claimable",
 		async create({ member, idempotencyKey }) {
-			if (member === failOn) throw new Error("neon.new is unreachable");
+			if (member === failOn) throw new Error("the provider is unreachable");
 			created.push(member);
 			return {
 				connectionString: `postgresql://u:p@${member}.neon.example/db`,
-				claimUrl: `https://neon.new/claim/${idempotencyKey}`,
+				claimUrl: `https://claim.example/${idempotencyKey}`,
 			};
 		},
 	};
@@ -127,7 +127,7 @@ describe("prepareJournalFleet", () => {
 			expect(claim.status).toBe("ok");
 		}
 		expect(step.detail).not.toContain("postgresql://");
-		expect(step.detail).not.toContain("neon.new/claim");
+		expect(step.detail).not.toContain("claim.example");
 		expect(step.detail).not.toContain("infisical://proj/");
 		expect(await familySettings(store, "cd").read()).toMatchObject({
 			HOBO_CD_POSTGRES_FLEET:
@@ -159,6 +159,67 @@ describe("prepareJournalFleet", () => {
 				.outcome,
 		).toBe("unchanged");
 		expect(again.created).toEqual([]);
+	});
+
+	it("renews the links of unclaimed members on a re-run and survives a provider that does not answer", async () => {
+		const store = memoryStore();
+		const neon = fakeNeon();
+		await prepareJournalFleet({ store, provisioners: [neon.provisioner] });
+		const renewals: string[] = [];
+		const renewing: JournalMemberProvisioner = {
+			...neon.provisioner,
+			claimAdvice: "Links last 15 minutes.",
+			async renewClaimLink({ idempotencyKey }) {
+				renewals.push(idempotencyKey);
+				if (idempotencyKey.endsWith("journal-2")) return { state: "claimed" };
+				if (idempotencyKey.endsWith("journal-3")) throw new Error("no answer");
+				return {
+					state: "unclaimed",
+					claimUrl: "https://claim.example/renewed",
+				};
+			},
+		};
+		const planned = await prepareJournalFleet({
+			store,
+			provisioners: [renewing],
+			whatIf: true,
+		});
+		expect(planned.outcome).toBe("unchanged");
+		expect(renewals).toEqual([]);
+
+		const step = await prepareJournalFleet({
+			store,
+			provisioners: [renewing],
+		});
+		expect(step.outcome).toBe("unchanged");
+		expect(neon.created).toHaveLength(4);
+		const link = async (member: string) =>
+			(await store.port.access(journalMemberClaimEntry(member))).material;
+		expect(await link("journal-1")).toBe("https://claim.example/renewed");
+		expect(await link("journal-2")).toBe(
+			"https://claim.example/hobo-cd-journal:journal-2",
+		);
+		expect(step.detail).toContain("Links last 15 minutes.");
+		expect(step.detail).toContain("No new claim link for journal-3");
+		expect(step.detail).toContain(
+			"Already claimed: journal-2. Each needs its current connection string under HOBO_CD_POSTGRES_URL_JOURNAL_2.",
+		);
+		expect(step.detail).not.toContain("claim.example");
+
+		await expect(
+			prepareJournalFleet({
+				store: {
+					...store,
+					port: {
+						...store.port,
+						put: async () => {
+							throw new Error("the store did not answer");
+						},
+					},
+				},
+				provisioners: [renewing],
+			}),
+		).rejects.toThrow(/uncertain outcome/u);
 	});
 
 	it("keeps concurrent settings keys on an unlocked terminal store", async () => {

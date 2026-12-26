@@ -209,7 +209,10 @@ owner's secret store at `HOBO_CD_POSTGRES_URL_<ID>`, its claim link beside it at
 `HOBO_CD_POSTGRES_CLAIM_<ID>` (claim each to keep it: an unclaimed database
 expires), and the fleet's shape is kept in `HOBO_CD_SETTINGS`, so `hobo serve
 cd` and `hobo cd` open the same journal on any machine signed in to the
-store. All default members are one
+store. When a provider's links expire, running `hobo cd up` again stores a new
+one for each member that is still unclaimed. If claiming replaces the database
+password, `hobo cd up` says so: store the new connection string at
+`HOBO_CD_POSTGRES_URL_<ID>`. All default members are one
 vendor in one region, which the fleet reports as a shortfall when it opens.
 
 An experimental PostgreSQL fleet can be selected with `HOBO_CD_POSTGRES_FLEET`
