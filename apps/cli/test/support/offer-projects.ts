@@ -19,7 +19,7 @@ export interface OfferProject {
 	readonly name: string;
 	readonly resources: Readonly<Record<string, "web" | "kv" | "schedule">>;
 	readonly require?: readonly string[];
-	readonly recipes?: "netlify-report" | "stateful-assistant";
+	readonly recipes?: "netlify-report" | "own-server" | "stateful-assistant";
 }
 
 export async function writeOfferProject(
@@ -54,7 +54,7 @@ export async function writeOfferProject(
 	await mkdir(path.join(dir, ".hobo"));
 	await writeFile(
 		path.join(dir, ".hobo", "recipes.mjs"),
-		`export { default } from ${JSON.stringify(fixture.href)};\n`,
+		`export * from ${JSON.stringify(fixture.href)};\nexport { default } from ${JSON.stringify(fixture.href)};\n`,
 	);
 }
 

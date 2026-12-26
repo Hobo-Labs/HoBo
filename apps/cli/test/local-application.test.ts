@@ -1,4 +1,12 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import {
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -78,7 +86,10 @@ export function localObserver({ scope, confirmedByOwner }) {
 }`;
 const bindle = `export default { name: "sample", resources: { db: {}, web: {} }, edges: [] };`;
 
-async function deployment({ onTestFinished }: TestContext) {
+async function deployment(
+	{ onTestFinished }: TestContext,
+	credentials: JsonObject = { secrets: {} },
+) {
 	const root = await mkdtemp(join(tmpdir(), "hobo-local-application-"));
 	onTestFinished(() => rm(root, { recursive: true, force: true }));
 	const projectDir = join(root, "project");
@@ -96,7 +107,7 @@ async function deployment({ onTestFinished }: TestContext) {
 		images,
 		assets: {},
 		files: {},
-		secrets: {},
+		...credentials,
 	});
 	const { id, projectName } = containerProjectIdentity(projectDir);
 	const approvalFile = join(approvals, `${id}.json`);
@@ -361,6 +372,71 @@ it("closes the page to an account that does not own the deployment", async (ctx)
 
 	await signInAs("alice");
 	expect((await request(served, session, status)).status).toBe(200);
+});
+
+it("hands the sign-in value once to the owner's session and to nobody else", async (ctx) => {
+	const sample = await deployment(ctx, {
+		secrets: { TOKEN: "hex" },
+		accessSecret: "TOKEN",
+	});
+	const { hoboHome, projectDir } = sample.input;
+	const signInAs = (subject: string) =>
+		persistSession(projectDir, createFixtureSession({ subject }));
+	await signInAs("alice");
+	await holdLocalDeployment(projectDir);
+	const value = randomBytes(32).toString("hex");
+	const entry = `HOBO_${sample.id.slice(0, 16).toUpperCase()}_TOKEN`;
+	const served = await serve(ctx, {
+		...sample,
+		input: {
+			...sample.input,
+			ownerEntries: () => ({
+				read: async (name) => (name === entry ? value : undefined),
+				write: async () => {},
+			}),
+		},
+	});
+	const session = await signIn(served);
+	const access = async (body: JsonObject, given = session) => {
+		const reply = await served.post("/v1/operations/access", body, given);
+		return { status: reply.status, text: await reply.text() };
+	};
+	const { handoffId } = parseJsonObject(
+		(await access({ intent: "offer" })).text,
+	);
+	assert(isJsonString(handoffId));
+	const redeem = { intent: "redeem", handoffId };
+	expect((await access(redeem, "")).status).toBe(403);
+	await signInAs("bob");
+	for (const body of [{ intent: "offer" }, redeem])
+		expect(await access(body)).toEqual({
+			status: 403,
+			text: '{"status":"denied","reason":"resource_access"}',
+		});
+	await signInAs("alice");
+	expect(parseJsonObject((await access(redeem)).text)).toEqual({
+		status: "revealed",
+		origin: "http://127.0.0.1:4312",
+		value,
+	});
+	expect((await access(redeem)).status).toBe(409);
+	const report = await served.post(
+		"/v1/operations/report",
+		{ intent: "preview" },
+		session,
+	);
+	expect(report.status).toBe(200);
+	expect(await report.text()).not.toContain(value);
+	await served.stop();
+	const files = await readdir(hoboHome, {
+		recursive: true,
+		withFileTypes: true,
+	});
+	for (const file of files.filter((entry) => entry.isFile()))
+		expect(
+			(await readFile(join(file.parentPath, file.name))).includes(value),
+		).toBe(false);
+	expect(sample.reports.join()).not.toContain(value);
 });
 
 it("prints no sign-in link without an owner's terminal, and expires the link", async (ctx) => {

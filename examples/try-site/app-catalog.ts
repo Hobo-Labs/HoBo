@@ -1,0 +1,307 @@
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { STANDARD_RECIPE_TERMS } from "@hobo/cloud-defaults/deployment-recipes";
+import { CueConstraintError, type CueViolation } from "@hobo/core/cue";
+import type { ParsedExecutionEvidence } from "@hobo/core/execution-evidence";
+import { parseExecutionEvidence } from "@hobo/core/execution-evidence-schemas";
+import {
+	isJsonArray,
+	isJsonObject,
+	isJsonString,
+	type JsonValue,
+} from "@hobo/core/json";
+import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/redaction";
+import {
+	containsProviderCredential,
+	DATABASE_CREDENTIAL_URL,
+	PREFIXED_ACCESS_TOKEN,
+} from "@hobo/secrets-locators/credential-patterns";
+
+import {
+	checkAppListing,
+	checkProbed,
+	checkTestedResources,
+	checkUnprobed,
+	checkUntestedResources,
+	type ParsedAppListing,
+} from "./src/_generated/cue/app_catalog/parse.js";
+
+const LISTING_VERSION = "hobo.app-listing/v1";
+const LISTINGS = "examples/try-site/listings";
+const credentialPatterns = [
+	PREFIXED_ACCESS_TOKEN,
+	DATABASE_CREDENTIAL_URL,
+	/\b(?:ASIA[A-Z0-9]{16}|AIza[\w-]{35}|npm_[A-Za-z0-9]{36})/u,
+	/:\/\/[^\s/@]+@/u,
+	/\bbearer\s+(?=\S*\d)\S{8,}/iu,
+	/(?:password|secret|token|key)["']?\s*[:=]\s*["']?(?!owner:\/\/)(?=\S*\d)\S{6,}/iu,
+	JWT_DETECTOR,
+	PRIVATE_KEY_DETECTOR,
+];
+const recipeIds: ReadonlySet<string> = new Set(
+	STANDARD_RECIPE_TERMS.map(({ id }) => id),
+);
+
+export type ListingSource = { readonly file: string; readonly text: string };
+export type ReadDocument = (file: string) => Promise<string | undefined>;
+export type CatalogProblem = {
+	readonly file: string;
+	readonly path: string;
+	readonly message: string;
+};
+export type CatalogTarget = Omit<
+	ParsedAppListing["targets"][number],
+	"evidence"
+> & {
+	readonly evidence: ParsedExecutionEvidence;
+	readonly deploy: boolean;
+};
+export type CatalogApp = Omit<ParsedAppListing, "targets"> & {
+	readonly targets: readonly CatalogTarget[];
+};
+export type AppCatalog = {
+	readonly schemaVersion: "hobo.app-catalog/v1";
+	readonly apps: readonly CatalogApp[];
+};
+
+export class AppCatalogError extends Error {
+	readonly problems: readonly CatalogProblem[];
+
+	constructor(problems: readonly CatalogProblem[]) {
+		super(
+			problems
+				.map(({ file, path: at, message }) => `${file}#${at} ${message}`)
+				.join("\n"),
+		);
+		this.name = "AppCatalogError";
+		this.problems = problems;
+	}
+}
+
+type Report = (path: string, message: string) => void;
+
+function reportSecrets(value: JsonValue, at: string, report: Report): void {
+	if (isJsonString(value)) {
+		if (
+			containsProviderCredential(value) ||
+			credentialPatterns.some((pattern) => value.search(pattern) !== -1)
+		)
+			report(
+				at,
+				"looks like a credential; keep it in the owner store and write owner://NAME here",
+			);
+		return;
+	}
+	if (!isJsonArray(value) && !isJsonObject(value)) return;
+	for (const [key, child] of Object.entries(value))
+		reportSecrets(child, `${at}/${key}`, report);
+}
+
+function headingAnchors(markdown: string): ReadonlySet<string> {
+	return new Set(
+		[...markdown.matchAll(/^#{1,6} +(.+?)[ #]*$/gmu)].map(([, heading = ""]) =>
+			heading
+				.toLowerCase()
+				.replace(/[^a-z0-9\s_-]/gu, "")
+				.trim()
+				.replace(/\s/gu, "-"),
+		),
+	);
+}
+
+function reportRepeats(
+	values: readonly string[],
+	at: (index: number) => string,
+	report: Report,
+): void {
+	for (const [index, value] of values.entries()) {
+		const first = values.indexOf(value);
+		if (first !== index)
+			report(at(index), `repeats "${value}" from ${at(first)}`);
+	}
+}
+
+function parseTargets(listing: ParsedAppListing, report: Report) {
+	return listing.targets.flatMap((target, index) => {
+		try {
+			const evidence = parseExecutionEvidence(target.evidence);
+			const deploy =
+				evidence.availability === "available" ||
+				evidence.availability === "credential-required";
+			return [{ ...target, evidence, deploy }];
+		} catch (error) {
+			if (!(error instanceof CueConstraintError)) throw error;
+			for (const { path: at, message } of error.violations)
+				report(`/targets/${index}/evidence${at}`, message);
+			return [];
+		}
+	});
+}
+
+async function checkReferences(
+	listing: ParsedAppListing,
+	readDocument: ReadDocument,
+	report: Report,
+): Promise<void> {
+	for (const [index, recipe] of listing.recipes.entries())
+		if (!recipeIds.has(recipe))
+			report(`/recipes/${index}`, `names no shipped recipe: ${recipe}`);
+	reportRepeats(listing.recipes, (index) => `/recipes/${index}`, report);
+
+	const targets = listing.targets.map(({ id }) => id);
+	reportRepeats(targets, (index) => `/targets/${index}/id`, report);
+	const checkTarget = (at: string, target: string) => {
+		if (!targets.some((id) => id === target))
+			report(at, `names no target in this listing: ${target}`);
+	};
+	if (listing.health.status === "probed")
+		for (const [index, { target }] of listing.health.probes.entries())
+			checkTarget(`/health/probes/${index}/target`, target);
+	if (listing.minimumResources.status === "tested")
+		checkTarget("/minimumResources/target", listing.minimumResources.target);
+
+	for (const [index, { options, standard }] of listing.setup.entries())
+		if (!options.some((option) => option === standard))
+			report(`/setup/${index}/standard`, "is not one of the options");
+
+	const { path: document, section } = listing.support;
+	const markdown = await readDocument(document);
+	if (markdown === undefined)
+		report("/support/path", `names no file in the repository: ${document}`);
+	else if (section !== undefined && !headingAnchors(markdown).has(section))
+		report("/support/section", `names no heading in ${document}: ${section}`);
+}
+
+type CheckVariant = (
+	value: JsonValue | undefined,
+) =>
+	| { readonly ok: true }
+	| { readonly ok: false; readonly violations: readonly CueViolation[] };
+
+type VariantChecks = Readonly<Partial<Record<string, CheckVariant>>>;
+
+const variants = {
+	health: { probed: checkProbed, none: checkUnprobed },
+	minimumResources: {
+		tested: checkTestedResources,
+		"not-tested": checkUntestedResources,
+	},
+} satisfies Partial<Record<keyof ParsedAppListing, VariantChecks>>;
+
+const explain = ({ keyword, message }: CueViolation) =>
+	keyword === "pattern"
+		? "has a form this field doesn’t allow; see examples/try-site/data-models/app_catalog.cue"
+		: message;
+
+function reportVariant(
+	value: JsonValue | undefined,
+	checks: VariantChecks,
+	at: string,
+	report: Report,
+): void {
+	const status = isJsonObject(value) ? value.status : undefined;
+	const names = Object.keys(checks);
+	const chosen = names.find((name) => name === status);
+	const checked = chosen === undefined ? undefined : checks[chosen]?.(value);
+	if (!checked) report(`${at}/status`, `must be ${names.join(" or ")}`);
+	else if (!checked.ok)
+		for (const violation of checked.violations)
+			report(at + violation.path, explain(violation));
+}
+
+function parseListing(
+	text: string,
+	report: Report,
+): ParsedAppListing | undefined {
+	let value: JsonValue;
+	try {
+		value = JSON.parse(text);
+	} catch {
+		report("", "is not valid JSON");
+		return undefined;
+	}
+	if (!isJsonObject(value) || value.schemaVersion !== LISTING_VERSION) {
+		report(
+			"/schemaVersion",
+			`is not supported; this catalog reads ${LISTING_VERSION}`,
+		);
+		return undefined;
+	}
+	let leaked = false;
+	reportSecrets(value, "", (at, message) => {
+		leaked = true;
+		report(at, message);
+	});
+	if (leaked) return undefined;
+	const checked = checkAppListing(value);
+	if (checked.ok) return checked.value;
+	const inside = ({ path: at }: CueViolation, field: string) =>
+		at === field || at.startsWith(`${field}/`);
+	const remaining = new Set(checked.violations);
+	for (const [name, checks] of Object.entries<VariantChecks>(variants)) {
+		const found = checked.violations.filter((item) => inside(item, `/${name}`));
+		if (found.length === 0) continue;
+		for (const item of found) remaining.delete(item);
+		reportVariant(value[name], checks, `/${name}`, report);
+	}
+	for (const item of remaining) report(item.path, explain(item));
+	return undefined;
+}
+
+export async function buildAppCatalog(
+	sources: readonly ListingSource[],
+	readDocument: ReadDocument,
+): Promise<AppCatalog> {
+	const problems: CatalogProblem[] = [];
+	const listed: { readonly file: string; readonly app: CatalogApp }[] = [];
+	for (const { file, text } of sources) {
+		const report: Report = (at, message) =>
+			problems.push({ file, path: at, message });
+		const listing = parseListing(text, report);
+		if (!listing) continue;
+		await checkReferences(listing, readDocument, report);
+		listed.push({
+			file,
+			app: { ...listing, targets: parseTargets(listing, report) },
+		});
+	}
+	const reportShared = (at: string, key: (app: CatalogApp) => string): void => {
+		const firstFile = new Map<string, string>();
+		for (const { file, app } of listed) {
+			const value = key(app);
+			const first = firstFile.get(value);
+			if (first === undefined) firstFile.set(value, file);
+			else
+				problems.push({
+					file,
+					path: at,
+					message: `repeats "${value}" from ${first}`,
+				});
+		}
+	};
+	reportShared("/id", ({ id }) => id);
+	reportShared("/page/anchor", ({ page }) => page.anchor);
+	if (problems.length > 0) throw new AppCatalogError(problems);
+	return {
+		schemaVersion: "hobo.app-catalog/v1",
+		apps: listed
+			.map(({ app }) => app)
+			.sort((a, b) => a.page.order - b.page.order || (a.id < b.id ? -1 : 1)),
+	};
+}
+
+export async function loadAppCatalog(repoRoot: string): Promise<AppCatalog> {
+	const directory = path.join(repoRoot, LISTINGS);
+	const files = (await readdir(directory))
+		.filter((file) => file.endsWith(".json"))
+		.sort();
+	const sources = await Promise.all(
+		files.map(async (file) => ({
+			file: `${LISTINGS}/${file}`,
+			text: await readFile(path.join(directory, file), "utf8"),
+		})),
+	);
+	return buildAppCatalog(sources, (file) =>
+		readFile(path.join(repoRoot, file), "utf8").catch(() => undefined),
+	);
+}

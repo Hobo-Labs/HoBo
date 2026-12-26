@@ -51,6 +51,7 @@ export type BusMake = () => Promise<AuthorityBus>;
 const MINUTE = 60_000;
 const WAIT_MS = 5_000;
 const QUIET_MS = 100;
+const READY = "s-ready";
 const TENANT = "conformance";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -198,6 +199,21 @@ function collectOffers(
 		},
 	);
 	return { received, subscription };
+}
+
+function live(
+	send: () => Promise<void>,
+	arrived: () => boolean,
+	message: string,
+): Promise<void> {
+	return eventually(
+		async () => {
+			if (!arrived()) await send();
+			return arrived();
+		},
+		WAIT_MS,
+		message,
+	);
 }
 
 async function within<T>(
@@ -477,7 +493,11 @@ export const BUS_ASSERTIONS: readonly ConformanceAssertion<BusMake>[] = [
 				await bus.offers.publish(marked(OFFER_CONTEXT, "old"), fleet);
 				const fresh = collectOffers(bus, [fleet], "new");
 				try {
-					await pause(QUIET_MS);
+					await live(
+						() => bus.offers.publish(marked(OFFER_CONTEXT, READY), fleet),
+						() => fresh.received.markers.length > 0,
+						'a subscription from "new" delivered nothing published after it',
+					);
 					await bus.offers.publish(marked(OFFER_CONTEXT, "new"), fleet);
 					await eventually(
 						() => fresh.received.markers.includes("new"),
@@ -488,9 +508,12 @@ export const BUS_ASSERTIONS: readonly ConformanceAssertion<BusMake>[] = [
 				} finally {
 					await fresh.subscription.stop();
 				}
+				const delivered = fresh.received.markers
+					.filter((marker) => marker !== READY)
+					.join(",");
 				ensure(
-					fresh.received.markers.join(",") === "new",
-					`a subscription from "new" delivered ${fresh.received.markers.join(",")}`,
+					delivered === "new",
+					`a subscription from "new" delivered ${delivered}`,
 				);
 			});
 		},
@@ -608,14 +631,20 @@ export const BUS_ASSERTIONS: readonly ConformanceAssertion<BusMake>[] = [
 				const self = randomMemberId();
 				const other = randomMemberId();
 				const received: string[] = [];
+				let ready = false;
 				const subscription = bus.relay.subscribe(
 					self,
 					async (sessionId, frame) => {
-						received.push(`${sessionId}:${decoder.decode(frame)}`);
+						if (sessionId === READY) ready = true;
+						else received.push(`${sessionId}:${decoder.decode(frame)}`);
 					},
 				);
 				try {
-					await pause(QUIET_MS);
+					await live(
+						() => bus.relay.send(self, READY, encoder.encode(READY)),
+						() => ready,
+						"a relay subscription delivered nothing sent after it",
+					);
 					await bus.relay.send(other, "s-other", encoder.encode("elsewhere"));
 					await bus.relay.send(self, "s-mine", encoder.encode("mine"));
 					await eventually(

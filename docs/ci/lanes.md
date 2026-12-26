@@ -168,23 +168,25 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 - **Runners a pull request may hold.** The account runs at most 20
   GitHub-hosted jobs at once. In `hobo-ci.yml`, pull request jobs on an
   `ubuntu-*` runner share 15 job-level concurrency groups: ten for validation
-  (`hosted-pull-request-0` to `-9`, picked by the last digit of the pull
-  request number, or by the part number for `validate-parts`) and five for the
-  gate and the probes (`hosted-pull-request-gate-0` to `-4`). Five runners
-  always stay free for merge groups, releases and monitors, and usually nine,
-  because a gate runs for seconds. A job waits for its slot without holding a
-  runner, and nothing is cancelled to make room. A job keeps its slot while it
-  waits for a runner, so a single gate slot let one waiting gate hold back
-  every other pull request. The cost is that two pull requests whose
-  numbers end in the same digit validate one after the other even when runners
-  are free. `queue: max` holds 100 waiting jobs per slot; GitHub cancels any
-  beyond that, which fails the gate, so push again or re-run the job. Jobs on
-  another provider's runner are not capped. The
-  [runner share model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.md)
-  states what is proven, and `scripts/test/ci-fabric-concurrency.test.ts` ties
-  it to the workflow. Nothing caps merge groups, releases and monitors
-  against each other: while the queue keeps rebuilding many groups, a monitor
-  can still wait.
+  (`hosted-pull-request-0` to `-9`, picked by the last digit of
+  `github.run_number`, or by the part number for `validate-parts`) and five
+  for the gate and the probes (`hosted-pull-request-gate-0` to `-4`). Five
+  runners always stay free for merge groups, releases and monitors, and
+  usually nine, because a gate runs for seconds. A job waits for its slot
+  without holding a runner, and nothing is cancelled to make room. A job keeps
+  its slot while it waits for a runner, so a single gate slot let one waiting
+  gate hold back every other pull request. Runs that start one after another
+  take the slots in turn, and a re-run keeps its run number and so its slot.
+  The cost is that two runs whose numbers end in the same digit validate one
+  after the other even when another slot is free. `queue: max` holds 100
+  waiting jobs per slot; GitHub cancels any beyond that, which fails the gate,
+  so push again or re-run the job. Jobs on another provider's runner are not
+  capped. The [runner share
+  model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.md) states what
+  is proven, and `scripts/test/ci-fabric-concurrency.test.ts` ties it to the
+  workflow. Nothing caps merge groups, releases and monitors against each
+  other: while the queue keeps rebuilding many groups, a monitor can still
+  wait.
 - **Jobs** in `hobo-ci.yml`:
   - `validate` ("Validate planned checks", or "Main integration" on `main`)
     plans with `scripts/ci/workflow.mts distribute`. It runs a focused plan
@@ -194,11 +196,17 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     runs whenever `validate` succeeds with groups, even when another job up
     its `needs` chain was skipped.
   - `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
-    (`needs.docker`). `validate` and `validate-parts` ask the relay for
-    `os: linux`, which the box's Docker-less just-in-time pool can answer, so
-    `distribute` takes the Docker lanes out of the plan before the cost
-    split and writes them to `validate`'s `docker-lanes` output. The split
-    and its merge-group rule see only the other lanes. While a merge group is
+    (`needs.docker`) when `validate` did not. `validate` and
+    `validate-parts` ask the relay for `os: linux`, which the box's
+    Docker-less just-in-time pool can answer. A pull request whose `validate`
+    landed on a GitHub-hosted runner and does not split runs its Docker lanes
+    there, beside the others, so it waits for a slot once. In every other case
+    (a box, a split, a merge group) `validate` leaves them out and names them
+    in its `docker-lanes` output. The step that leaves lanes out writes that
+    output: `distribute` when it splits, `ci:verify` otherwise. A merge group
+    that reuses a pull request's evidence never runs `distribute`, and still
+    gets its Docker lanes. The split and its merge-group rule see only the
+    lanes without Docker. While a merge group is
     active, a pull request splits only when queued and running jobs plus its
     groups fit in 15 of the 20 hosted runners. A run that GitHub counts but does
     not list counts as one job; an unreadable count, or six or more runs in
@@ -212,8 +220,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     differ from the planner's or `HOBO_CI_DOCKER_LANES` is padded (only an
     unset or empty value means `[]`), and uploads `validation-part-docker`, which
     the gate checks with the split's receipts. It starts after `validate`
-    finishes, so in a plan that does not split the Docker lanes run after
-    the other lanes rather than beside them.
+    finishes.
     `scripts/test/local-pool-docker-jobs.test.ts` derives each Docker lane's
     jobs and relay request from `hobo-ci.yml` and the planner.
     A test that imports `testcontainers` runs only in a Docker lane: the
@@ -1198,6 +1205,8 @@ and checks by SHA-512 (`packages/internal/fleet/agent/src/sandbox/runtime-provis
   and the start fence that stops a fork's job.
 - As root: the isolation suite again, because the agent limits a rootful sandbox with cgroups and a rootless one
   through gVisor.
+
+The lane took 83 to 89 seconds on a GitHub-hosted machine (2026-12-26).
 
 The lane fails when no sandbox starts and when a test is skipped. It asks for a GitHub-hosted machine through
 `needs.docker`. It starts no container, but needs that machine's kernel and passwordless `sudo`, first to allow

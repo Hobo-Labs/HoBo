@@ -56,6 +56,24 @@ answers 400 to any request target that is not an absolute `http` or `https`
 URL, which is every request a rebinding page can send. The anti-slop rule `require-loopback-guard` rejects a
 loopback `listen` whose `createServer` handler is not wrapped in either guard.
 
+The `@hobo/core/execution-evidence` entrypoint is the one label for where
+something ran. `data-models/execution_evidence.cue` keeps two fields apart.
+`mode` is `simulation`, `browser`, `emulator` (HoBo stands in for a cloud
+service on this computer), `local` (the app's own process or containers on this
+computer), `live` or `unknown`. `availability` is `available`,
+`credential-required`, `unsupported` or `unknown`; only `live` accepts
+`credential-required`. Any availability other than `available` decides the
+label. Only `live` accepts a `run`, and a run needs its URL, 40-character revision, target, date and a `passed`
+outcome. `executionStatus(evidence, nowMs)` returns the status whose text is in
+`executionLabels`. It returns `live-verified` only while the run is less than
+30 days old, `live-stale` after that and `live-unverified` without a run or
+with a date more than a day ahead of the clock. It
+takes only a parsed record. `parseExecutionEvidence` and
+`readExecutionEvidence`, which reads anything malformed as `unknown`, are in
+`@hobo/core/execution-evidence-schemas`, so a page can label a record without
+loading the validators. Dated vendor facts keep the separate 90-day window in
+`@hobo/manifest-profiles`.
+
 The `@hobo/core/reserved-headers` entrypoint is the one strip for headers
 that carry HoBo's own authority or configuration. `#ReservedHeaderName` in
 `data-models/reserved_header.cue` lists them: every `x-hobo-*` and
