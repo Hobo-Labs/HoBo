@@ -26,7 +26,8 @@ import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	InfisicalOidcLoginRequestSchema,
 	InfisicalProjectIdentityListResponseSchema,
-	InfisicalSecretWriteRequestSchema,
+	InfisicalSecretCreateRequestSchema,
+	InfisicalSecretUpdateRequestSchema,
 	InfisicalTokenRevokeRequestSchema,
 	InfisicalUniversalAuthLoginRequestSchema,
 } from "./_generated/adapter_infisical_pb.js";
@@ -43,12 +44,14 @@ import {
 	parseInfisicalSecretKey,
 } from "./binding.js";
 import { InfisicalError } from "./errors.js";
+import { carriesMark, HOBO_MARK, requireOwnSecrets } from "./ownership.js";
 import {
 	type ParsedSecret,
 	type ParsedSecretName,
 	parseLogin,
 	parseSecretEnvelope,
 	parseSecretList,
+	parseSecretMetadata,
 	parseSecretNames,
 	parseWrittenVersion,
 } from "./wire.js";
@@ -95,8 +98,8 @@ export interface InfisicalClient {
 			roles: readonly string[];
 		}>
 	>;
-	/** Update the secret, or create it when it does not exist. */
 	putSecret(name: string, value: string): Promise<{ version: number }>;
+	proveWritable(names: readonly string[]): Promise<void>;
 	createSecret(
 		name: string,
 		value: string,
@@ -473,6 +476,57 @@ function createInfisicalClientInternal(
 			}
 		}
 
+		function content(value: string) {
+			return {
+				projectId: bound.projectId,
+				environment: bound.environment,
+				secretPath: bound.secretPath,
+				secretValue: value,
+				type: "shared",
+			};
+		}
+
+		function postSecret(
+			operation: string,
+			name: string,
+			value: string,
+		): Promise<Answer> {
+			return request(
+				operation,
+				"POST",
+				secretPath(name),
+				toJsonString(
+					InfisicalSecretCreateRequestSchema,
+					create(InfisicalSecretCreateRequestSchema, {
+						...content(value),
+						secretMetadata: [HOBO_MARK],
+					}),
+					{ alwaysEmitImplicit: true },
+				),
+			);
+		}
+
+		async function secretOwnership(
+			operation: string,
+			name: string,
+		): Promise<"absent" | "own" | "unmarked" | "hidden"> {
+			const described = await request(
+				operation,
+				"GET",
+				secretPath(
+					name,
+					scope({ type: "shared", viewSecretValue: "false", ...literal }),
+				),
+			);
+			if (described.status === 404) return "absent";
+			if (described.status === 403) return "hidden";
+			return carriesMark(
+				parseSecretMetadata(operation, ok(operation, described)),
+			)
+				? "own"
+				: "unmarked";
+		}
+
 		return {
 			binding: bound,
 			async readOrganizationPlan(organizationId) {
@@ -627,49 +681,44 @@ function createInfisicalClientInternal(
 				});
 			},
 			async putSecret(name, value) {
-				const target = secretPath(name);
-				const body = toJsonString(
-					InfisicalSecretWriteRequestSchema,
-					create(InfisicalSecretWriteRequestSchema, {
-						projectId: bound.projectId,
-						environment: bound.environment,
-						secretPath: bound.secretPath,
-						secretValue: value,
-						type: "shared",
-					}),
-					{ alwaysEmitImplicit: true },
-				);
-				const updated = await request("write secret", "PATCH", target, body);
-				if (updated.status !== 404)
-					return {
-						version: writtenVersion("write secret", updated),
-					};
-				const created = await request("write secret", "POST", target, body);
-				return {
-					version: writtenVersion("write secret", created),
-				};
-			},
-			async createSecret(name, value) {
-				const created = await request(
-					"create secret",
-					"POST",
+				const operation = "write secret";
+				const created = await postSecret(operation, name, value);
+				if (created.status !== 400 && created.status !== 409)
+					return { version: writtenVersion(operation, created) };
+				const ownership = await secretOwnership(operation, name);
+				if (ownership === "absent") throw failure(operation, created);
+				requireOwnSecrets(operation, {
+					unmarked: ownership === "unmarked" ? [name] : [],
+					hidden: ownership === "hidden" ? [name] : [],
+				});
+				const updated = await request(
+					operation,
+					"PATCH",
 					secretPath(name),
 					toJsonString(
-						InfisicalSecretWriteRequestSchema,
-						create(InfisicalSecretWriteRequestSchema, {
-							projectId: bound.projectId,
-							environment: bound.environment,
-							secretPath: bound.secretPath,
-							secretValue: value,
-							type: "shared",
-						}),
+						InfisicalSecretUpdateRequestSchema,
+						create(InfisicalSecretUpdateRequestSchema, content(value)),
 						{ alwaysEmitImplicit: true },
 					),
 				);
+				return { version: writtenVersion(operation, updated) };
+			},
+			async proveWritable(names) {
+				const operation = "check secrets";
+				const unmarked: string[] = [];
+				const hidden: string[] = [];
+				for (const name of names) {
+					const ownership = await secretOwnership(operation, name);
+					if (ownership === "unmarked") unmarked.push(name);
+					if (ownership === "hidden") hidden.push(name);
+				}
+				requireOwnSecrets(operation, { unmarked, hidden });
+			},
+			async createSecret(name, value) {
+				const operation = "create secret";
+				const created = await postSecret(operation, name, value);
 				if (created.status === 400 || created.status === 409) return undefined;
-				return {
-					version: writtenVersion("create secret", created),
-				};
+				return { version: writtenVersion(operation, created) };
 			},
 			async signOut() {
 				try {

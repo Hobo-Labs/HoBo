@@ -13,6 +13,7 @@ import {
 	resourceCommands,
 } from "@hobo-labs/platform-sdk/operators";
 import {
+	type ApplicationAccess,
 	type ApplicationInstaller,
 	createControlApiServer,
 	type OperationsMount,
@@ -38,11 +39,13 @@ const services = (browser: "healthy" | "unhealthy" | "starting" | "stopped") =>
 	] satisfies ApplicationObservation["services"];
 
 export async function openApplicationWorld({
+	access,
 	actions,
 	code,
 	installer,
 	viewer = false,
 }: {
+	readonly access?: ApplicationAccess;
 	readonly actions?: readonly string[];
 	readonly code?: string;
 	readonly installer?: ApplicationInstaller;
@@ -202,6 +205,7 @@ export async function openApplicationWorld({
 				? { status: "unavailable" }
 				: run(input);
 		return Object.assign(answer, {
+			...(access && { access }),
 			...(actions && { actions }),
 			...(installer && { installer }),
 			application,
