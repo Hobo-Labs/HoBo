@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs";
 import { matchesGlob, posix } from "node:path";
-import ts from "typescript";
+import * as ts from "tsrs/ast";
+import {
+	isArrayLiteralExpression,
+	isObjectLiteralExpression,
+	isPropertyAssignment,
+	isSpreadAssignment,
+	isStringLiteralLikeNode,
+} from "tsrs/ast/is";
+import { withSourceFile } from "../lib/test-import-specifiers.mts";
 import { isTestCategory, TEST_CATEGORIES } from "../lib/test-request.mts";
 import { gitLsFiles } from "../lib/unit-test-selection.ts";
 import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
@@ -95,62 +103,55 @@ export function commandOptions(words: readonly string[]) {
 function propertyNamed(node: ts.Node, name: string): ts.Expression[] {
 	const found: ts.Expression[] = [];
 	const visit = (child: ts.Node): void => {
-		if (ts.isPropertyAssignment(child) && child.name.getText() === name)
+		if (isPropertyAssignment(child) && child.name.getText() === name)
 			found.push(child.initializer);
-		ts.forEachChild(child, visit);
+		child.forEachChild(visit);
 	};
 	visit(node);
 	return found;
 }
 
 function configIncludes(source: string): string[] | undefined {
-	const parsed = ts.createSourceFile(
-		"vitest.config.ts",
-		source,
-		ts.ScriptTarget.Latest,
-		true,
-	);
-	const patterns: string[] = [];
-	for (const test of propertyNamed(parsed, "test")) {
-		if (!ts.isObjectLiteralExpression(test)) continue;
-		for (const property of test.properties) {
-			if (
-				ts.isSpreadAssignment(property) ||
-				property.name.getText() !== "include"
-			)
-				continue;
-			if (
-				!ts.isPropertyAssignment(property) ||
-				!ts.isArrayLiteralExpression(property.initializer)
-			)
-				return undefined;
-			for (const element of property.initializer.elements) {
-				if (!ts.isStringLiteralLike(element)) return undefined;
-				patterns.push(element.text);
+	return withSourceFile(source, "vitest.config.ts", (parsed) => {
+		const patterns: string[] = [];
+		for (const test of propertyNamed(parsed, "test")) {
+			if (!isObjectLiteralExpression(test)) continue;
+			for (const property of test.properties) {
+				if (
+					isSpreadAssignment(property) ||
+					property.name.getText() !== "include"
+				)
+					continue;
+				if (
+					!isPropertyAssignment(property) ||
+					!isArrayLiteralExpression(property.initializer)
+				)
+					return undefined;
+				for (const element of property.initializer.elements) {
+					if (!isStringLiteralLikeNode(element)) return undefined;
+					patterns.push(element.text);
+				}
 			}
 		}
-	}
-	return patterns.length > 0 ? patterns : undefined;
+		return patterns.length > 0 ? patterns : undefined;
+	});
 }
 
 function allowsEmptyRun(source: string): boolean {
-	const parsed = ts.createSourceFile(
-		"vitest.config.ts",
-		source,
-		ts.ScriptTarget.Latest,
-		true,
-	);
-	return propertyNamed(parsed, "passWithNoTests").some(
-		(value) => value.kind !== ts.SyntaxKind.FalseKeyword,
-	);
+	return withSourceFile(source, "vitest.config.ts", (parsed) => {
+		return propertyNamed(parsed, "passWithNoTests").some(
+			(value) => value.kind !== ts.SyntaxKind.FalseKeyword,
+		);
+	});
 }
 
-const within = (dir: string, files: readonly string[]) =>
-	dir === "."
-		? files
-		: files
-				.filter((file) => file.startsWith(`${dir}/`))
-				.map((file) => file.slice(dir.length + 1));
+function within(dir: string, files: readonly string[]) {
+	if (dir === ".") return files;
+	const prefix = `${dir}/`;
+	return files
+		.filter((file) => file.startsWith(prefix))
+		.map((file) => file.slice(prefix.length));
+}
 
 const quoted = (words: readonly string[]) =>
 	words.map((word) => `"${word}"`).join(", ");
@@ -195,10 +196,12 @@ function nodeTestProblem(
 	tree: Tree,
 ): string | undefined {
 	const own = within(dir, tree.files);
-	const missing = commandOptions(args).positional.filter(
-		(pattern) =>
-			!own.some((file) => matchesGlob(file, posix.normalize(pattern))),
-	);
+	const missing = commandOptions(args).positional.filter((pattern) => {
+		const normalized = posix.normalize(pattern);
+		if (/^[a-zA-Z0-9_./-]+$/u.test(normalized) && own.includes(normalized))
+			return false;
+		return !own.some((file) => matchesGlob(file, normalized));
+	});
 	return missing.length > 0
 		? `no file under ${dir} matches ${quoted(missing)}`
 		: undefined;

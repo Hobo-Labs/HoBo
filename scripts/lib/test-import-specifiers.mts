@@ -456,7 +456,7 @@ function arrayBindings(
 }
 
 let parser: API | undefined;
-function withSourceFile<T>(
+export function withSourceFile<T>(
 	source: string,
 	fileName: string,
 	visit: (file: ts.SourceFile) => T,
