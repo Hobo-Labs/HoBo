@@ -1,0 +1,80 @@
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+const REPO = "/home/user/hobo", P = process.env.PROOF_DIR!;
+const T = `${REPO}/apps/cli/test`;
+const { startTlsWorld, json } = await import(`${T}/evals/support/tls-world.ts`);
+const { startFakeInfisical } = await import(`${T}/evals/support/fake-infisical-api.ts`);
+const { stagedCdFixture, bodyOf } = await import(`${T}/evals/support/fake-providers.ts`);
+const { ceremonyProcessEnv } = await import(`${T}/evals/support/smoke-env.ts`);
+const { fakeClaimableNeon } = await import(`${T}/support/claimable-neon.ts`);
+const { secretStoreLocatorPath } = await import("@hobo/ci");
+const redact = (t: string) => t.replace(/postgres(ql)?:\/\/[^\s"\\]+/gu, "<connection string>").replace(/user_code=[\w-]+/gu, "user_code=<code>");
+const say = (...a: unknown[]) => console.log(...a.map((x) => typeof x === "string" ? redact(x) : x));
+const psql = (url: string | undefined, sql: string) => execFileSync("psql", [...(url ? [url] : ["host=localhost port=55432 user=admin dbname=postgres sslmode=verify-full"]), "-v", "ON_ERROR_STOP=1", "-Atc", sql], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PGSSLROOTCERT: `${P}/ca.pem`, ...(url ? {} : { PGPASSWORD: process.env.PROOF_PG_ADMIN }) } }).trim();
+const run = Date.now().toString(36);
+const neon = fakeClaimableNeon((i: number) => {
+	const n = `neon_${run}_${i}`, pw = `pw${run}${i}`;
+	psql(undefined, `create role ${n} login password '${pw}'`);
+	psql(undefined, `create database ${n} owner ${n}`);
+	const u = new URL(`postgresql://localhost:55432/${n}?sslmode=verify-full`); u.username = n; u.password = pw; return u.toString();
+});
+const config = mkdtempSync(path.join(P, "cfg-"));
+const api = await startFakeInfisical("org-1");
+const { vercel, args, cli } = stagedCdFixture(config);
+const world = await startTlsWorld({
+	"app.infisical.com": api.handle, "api.vercel.com": vercel.handle,
+	"claimable.neon.tech": async (q: any, r: any) => {
+		const chunks: Buffer[] = []; for await (const c of q) chunks.push(c);
+		const a = neon.respond({ method: q.method, path: new URL(q.url, "https://claimable.neon.tech").pathname, authorization: q.headers.authorization, body: Buffer.concat(chunks).toString() });
+		json(r, a.status, a.body);
+	},
+});
+const bundle = path.join(config, "ca-all.pem");
+writeFileSync(bundle, readFileSync(world.caBundle, "utf8") + "\n" + readFileSync(`${P}/ca.pem`, "utf8"));
+const locator = secretStoreLocatorPath(REPO, { XDG_CONFIG_HOME: config });
+mkdirSync(path.dirname(locator), { recursive: true });
+writeFileSync(locator, JSON.stringify({ HOBO_SECRET_STORE: "infisical", INFISICAL_PROJECT_ID: "proj-1" }));
+const env = ceremonyProcessEnv({ PATH: process.env.PATH, HOME: process.env.HOME, XDG_CONFIG_HOME: config, HOBO_VERCEL_CLI: cli, GITHUB_HEAD_REF: "hobo-smoke", HTTPS_PROXY: world.proxyUrl, https_proxy: world.proxyUrl, HTTP_PROXY: world.proxyUrl, http_proxy: world.proxyUrl, NO_PROXY: "", no_proxy: "", NODE_EXTRA_CA_CERTS: bundle });
+const child = spawn("node", [`${REPO}/apps/cli/dist/bin/hobo-mcp.js`], { cwd: REPO, env, stdio: ["pipe", "pipe", "pipe"] });
+let err = ""; child.stderr.on("data", (c) => (err = (err + c).slice(-3000)));
+const inbox: any[] = []; let wake = () => {}; let buf = "";
+child.stdout.on("data", (c) => { buf += c; let i; while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) inbox.push(JSON.parse(l)); } wake(); });
+child.on("exit", (c) => { inbox.push({ exit: c }); wake(); });
+const send = (m: any) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
+let id = 0;
+async function call(method: string, params: any): Promise<string> {
+	const mine = ++id; send({ id: mine, method, params });
+	for (;;) {
+		while (inbox.length === 0) await new Promise<void>((r) => (wake = r));
+		const m = inbox.shift();
+		if ("exit" in m) throw new Error(`mcp exited ${m.exit}: ${err}`);
+		if (m.id === mine && !m.method) return m.result?.content?.[0]?.text ?? JSON.stringify(m.result ?? m.error);
+		if (m.method === "elicitation/create") {
+			const link = m.params.requestedSchema.properties.link?.default ?? "";
+			say("  form:", new URL(link).hostname);
+			if (link.includes("vercel")) { vercel.approve(link); send({ id: m.id, result: { action: "accept", content: { done: true } } }); }
+			else { const jwt = api.signIn(); send({ id: m.id, result: { action: "accept", content: { value: Buffer.from(JSON.stringify({ JTWToken: jwt, email: "owner@example.com", privateKey: "" })).toString("base64") } } }); }
+		} else if (m.method && m.id !== undefined) send({ id: m.id, result: m.method === "roots/list" ? { roots: [{ uri: `file://${REPO}` }] } : {} });
+	}
+}
+const cd = (a: string[]) => call("tools/call", { name: "cd", arguments: { args: a, cwd: REPO } });
+const journal = (t: string) => (t.match(/[^"]*(claim|journal)[^"]*/giu) ?? []).filter((x) => x.length > 25).slice(0, 4).map((x) => `    ${x}`).join("\n") || t.slice(0, 1500);
+const count = () => JSON.stringify({ registrations: neon.registrations(), claims: neon.calls.filter((c: string) => c.endsWith("/claim")).length });
+const step = async (name: string, f: () => Promise<unknown> | unknown) => { say(`\n## ${name}`); try { await f(); } catch (e: any) { say("FAILED", e.stderr?.toString() || e.message); process.exitCode = 1; } };
+const timer = setTimeout(() => { say("TIMEOUT", err); process.exit(2); }, 150_000);
+await call("initialize", { protocolVersion: "2025-11-25", capabilities: { roots: { listChanged: true }, elicitation: { form: {}, url: {} } }, clientInfo: { name: "proof", version: "0" } });
+await step("1. built hobo-mcp: cd up creates the journal", async () => { say(journal(await cd(args))); say(count()); say(api.secretNames().filter((n: string) => /JOURNAL|FLEET/u.test(n)).sort().join("\n")); });
+await step("2. each stored database answers over verified TLS", () => { for (const p of neon.projects) say(p.id, psql(p.databaseUrl, "select current_user, ssl from pg_stat_ssl where pid = pg_backend_pid()")); });
+await step("3. built hobo-mcp: the journal opens from the owner's store", async () => say((await cd(["build", "list"])).slice(0, 500)));
+const fleetEnv = () => { const u = new URL(neon.projects[1].databaseUrl); const PGPASSWORD = u.password; u.password = ""; return { HOBO_CD_POSTGRES_URL: u.toString(), PGPASSWORD }; };
+const unusedFleet = () => ({ HOBO_CD_POSTGRES_FLEET: "journal-1:neon-claimable,journal-2:neon-claimable,journal-3:neon-claimable", HOBO_CD_POSTGRES_WITNESSES: "journal-witness:neon-claimable", ...Object.fromEntries(neon.projects.slice(0, 4).map((p: any, i: number) => [`HOBO_CD_POSTGRES_URL_JOURNAL_${["1", "2", "3", "WITNESS"][i]}`, p.databaseUrl])) });
+const hobo = (a: string[], extra = {}) => new Promise<string>((res) => { const c = spawn("node", [`${REPO}/apps/cli/dist/bin/hobo.js`, ...a], { cwd: config, env: { ...env, ...extra }, stdio: ["ignore", "pipe", "pipe"] }); let o = ""; c.stdout.on("data", (d) => (o += d)); c.stderr.on("data", (d) => (o += d)); c.on("exit", (code) => res(`exit ${code}\n${o}`)); });
+writeFileSync(path.join(config, "window.json"), process.env.WINDOW_JSON ?? "{}");
+await step("4. built hobo.js writes and reads the journal in PostgreSQL", async () => { say((await hobo(["cd", "window", "define", "--file", "window.json"], fleetEnv())).slice(0, 900)); say((await hobo(["cd", "window", "list"], fleetEnv())).slice(0, 900)); say("event rows naming the window, read with psql:", psql(neon.projects[1].databaseUrl, "select count(*) from (select query_to_xml(format('select * from %I.%I', table_schema, table_name), true, false, '')::text x from information_schema.tables where table_schema not in ('pg_catalog','information_schema') and table_type='BASE TABLE') t where x like '%proof-freeze%'")); for (const p of neon.projects) say(p.id, "tables", psql(p.databaseUrl, "select count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema')")); });
+await step("5. cd up again: new links, no new databases", async () => { say((await cd(args)).slice(0, 3500)); say(count()); });
+await step("6. one database is claimed: password revoked", async () => { const p = neon.projects[0]; p.state = "reconciled"; p.tokens.clear(); psql(undefined, `alter role neon_${run}_1 password 'replaced${run}'`); try { psql(p.databaseUrl, "select 1"); say("OLD PASSWORD STILL WORKS"); process.exitCode = 1; } catch (e: any) { say("sign-in with the replaced credential", String(e.stderr).trim().split("\n").at(-1)!); } say((await cd(args)).slice(0, 3500)); say(count()); });
+await step("7. built hobo.js: the recipe stays refused", async () => say((await hobo(["recipes", "show", "recipe.neon.claimable-sql-sandbox/v1", "--cwd", process.env.PROJECT_DIR!])).slice(0, 2500)));
+say("\nblocked egress:", JSON.stringify(world.blocked));
+say("neon calls:", JSON.stringify(neon.calls.reduce((a: any, c: string) => ((a[c.replace(/quiet-fog-\d+/u, "{id}")] = (a[c.replace(/quiet-fog-\d+/u, "{id}")] ?? 0) + 1), a), {})));
+clearTimeout(timer); child.kill(); await world.close(); await api.close(); process.exit();

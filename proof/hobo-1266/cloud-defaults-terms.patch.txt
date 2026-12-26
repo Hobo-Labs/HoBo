@@ -1,0 +1,60 @@
+diff --git a/packages/internal/providers/cloud/defaults/src/deployment-recipes.ts b/packages/internal/providers/cloud/defaults/src/deployment-recipes.ts
+index c4f896398..75f5a0b0b 100644
+--- a/packages/internal/providers/cloud/defaults/src/deployment-recipes.ts
++++ b/packages/internal/providers/cloud/defaults/src/deployment-recipes.ts
+@@ -238,7 +238,7 @@ const portableSqlApi = {
+ 				atomicity: "single-resource",
+ 				actionCount: 1,
+ 				deadlineMsFromStart: DAY,
+-				creatorAuthorityAfterClaim: "rotatable",
++				creatorAuthorityAfterClaim: "absent",
+ 				postClaimActions: ["rotate-binding"],
+ 			},
+ 		},
+@@ -484,11 +484,12 @@ const cloudflareGeneratedReport = {
+ 	},
+ } as const;
+ 
+-const sqlSandbox = (
++const sqlSandbox = <const CreatorAuthority extends "absent" | "rotatable">(
+ 	id: string,
+ 	displayName: string,
+ 	providerId: string,
+ 	productDefinitionId: string,
++	creatorAuthorityAfterClaim: CreatorAuthority,
+ ) =>
+ 	({
+ 		schemaVersion: "hobo.solution-recipe/v1",
+@@ -522,7 +523,7 @@ const sqlSandbox = (
+ 					atomicity: "single-resource",
+ 					actionCount: 1,
+ 					deadlineMsFromStart: DAY,
+-					creatorAuthorityAfterClaim: "rotatable",
++					creatorAuthorityAfterClaim,
+ 					postClaimActions: ["rotate-binding"],
+ 				},
+ 			},
+@@ -618,7 +619,7 @@ const polyglotSaas = {
+ 				atomicity: "single-resource",
+ 				actionCount: 1,
+ 				deadlineMsFromStart: DAY,
+-				creatorAuthorityAfterClaim: "rotatable",
++				creatorAuthorityAfterClaim: "absent",
+ 				postClaimActions: ["rotate-binding"],
+ 			},
+ 		},
+@@ -857,12 +858,14 @@ const neonSqlSandbox = sqlSandbox(
+ 	"Claimable SQL sandbox (Neon)",
+ 	"neon",
+ 	"neon.claimable-postgres/v1",
++	"absent",
+ );
+ const prismaSqlSandbox = sqlSandbox(
+ 	"recipe.prisma.claimable-sql-sandbox/v1",
+ 	"Claimable SQL sandbox (Prisma)",
+ 	"prisma",
+ 	"prisma.claimable-postgres/v1",
++	"rotatable",
+ );
+ 
+ export const STANDARD_RECIPE_TERMS = [
