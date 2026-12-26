@@ -543,6 +543,13 @@ export function selectRelevantChecks(
 		});
 	}
 
+	if (files.some((file) => file.endsWith(".cue")))
+		checks.push({
+			command: "pnpm",
+			args: ["run", "tools:doctor"],
+			reason: "CUE files changed; CI refuses any that cue fmt would change",
+		});
+
 	if (rootSchemaChanged) {
 		checks.push({
 			command: "pnpm",
