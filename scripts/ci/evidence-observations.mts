@@ -3,7 +3,13 @@ import { globSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { REPO_ROOT } from "../lib/workspace-packages.mts";
-import { asObject, asText, type JsonObject, parseJson } from "./ci-health.mts";
+import {
+	asList,
+	asObject,
+	asText,
+	type JsonObject,
+	parseJson,
+} from "./ci-health.mts";
 
 const OBSERVATIONS_CUE = join(
 	import.meta.dirname,
@@ -21,6 +27,8 @@ const CHECKED_DATE =
 const PROVIDER_PACKAGE = /^packages\/internal\/providers\/[^/]+\/[^/]+/u;
 const DATES_A_PRODUCT = /\bproviderEvidenceExpiresAtMs\(/u;
 const MICRODOLLARS = 1_000_000;
+const QUOTED_PATH = /(?<![\w.:/])(?:https:\/\/[^\s/"'`]+)?(\/[^\s"'`?]+)/gu;
+const PLACEHOLDER = /^(?:|\{[^{}]+\}|\$[A-Z_]+)$/u;
 const GONE = [404, 410];
 const ENTITIES = new Map([
 	["amp", "&"],
@@ -50,6 +58,10 @@ export type Observations = Readonly<
 	Record<string, Readonly<Record<string, Observation>>>
 >;
 
+export type RecordedCall = Readonly<{ method: string; path: string }>;
+
+export type RecordedCalls = Readonly<Record<string, readonly RecordedCall[]>>;
+
 export type CitedSource = Readonly<{
 	directory: string;
 	url: string;
@@ -76,16 +88,53 @@ type Reading =
 
 const defaultIo: SourceIo = { fetch, wait: (ms) => delay(ms) };
 
+function exported(cueBinary: string, cueFile: string, field: string): string {
+	return execFileSync(
+		cueBinary,
+		["export", resolve(cueFile), `--expression=${field}`, "--out", "json"],
+		{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+	);
+}
+
 export function readObservations(
 	cueBinary: string,
 	cueFile: string = OBSERVATIONS_CUE,
 ): Observations {
-	const text = execFileSync(
-		cueBinary,
-		["export", resolve(cueFile), "-e", "observations", "--out", "json"],
-		{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+	return JSON.parse(
+		exported(cueBinary, cueFile, "observations"),
+	) as Observations;
+}
+
+export function readRecordedCalls(
+	cueBinary: string,
+	root: string = REPO_ROOT,
+): RecordedCalls {
+	const contracts = new Set(
+		globSync("packages/internal/providers/*/*/contracts/*.pact.json", {
+			cwd: root,
+		}),
 	);
-	return JSON.parse(text) as Observations;
+	const recorded = asObject(
+		parseJson(exported(cueBinary, OBSERVATIONS_CUE, "recordedCalls")),
+	);
+	return Object.fromEntries(
+		Object.entries(recorded ?? {}).map(([directory, contract]) => {
+			const file = `${directory}/${asText(contract)}`;
+			if (!contracts.has(file)) throw new Error(`${file} does not exist`);
+			return [directory, requestsOf(readFileSync(join(root, file), "utf8"))];
+		}),
+	);
+}
+
+function requestsOf(contract: string): RecordedCall[] {
+	return asList(asObject(parseJson(contract))?.interactions).map((entry) => {
+		const request = asObject(asObject(entry)?.request);
+		const method = asText(request?.method);
+		const path = asText(request?.path);
+		if (method === undefined || path === undefined)
+			throw new Error("a recorded call has no method or path");
+		return { method, path };
+	});
 }
 
 function withoutElement(html: string, name: string): string {
@@ -331,4 +380,43 @@ export function unrecordedPrices(
 		),
 	);
 	return [...unrecorded, ...unused];
+}
+
+function documents(quote: string, { method, path }: RecordedCall): boolean {
+	if (method === "SPAWN") {
+		const command = `npx ${path.replace(/@[\d.]+/u, "")}`;
+		return `${quote.replace(/\s+/gu, " ")} `.includes(`${command} `);
+	}
+	const called = path.split("/").slice(1);
+	return [...quote.matchAll(QUOTED_PATH)].some(([, template = ""]) => {
+		const segments = template.split("/").slice(1);
+		return (
+			segments.length === called.length &&
+			segments.every(
+				(segment, index) =>
+					segment === called[index] || PLACEHOLDER.test(segment),
+			)
+		);
+	});
+}
+
+export function undocumentedCalls(
+	calls: RecordedCalls,
+	observations: Observations,
+): string[] {
+	return Object.entries(calls).flatMap(([directory, requests]) => {
+		const quotes = Object.values(observations[directory] ?? {}).flatMap(
+			(observation) => observation.quotes ?? [],
+		);
+		return [
+			...new Set(
+				requests
+					.filter((call) => !quotes.some((quote) => documents(quote, call)))
+					.map(
+						({ method, path }) =>
+							`${directory}: no cited page is recorded as documenting ${method} ${path}`,
+					),
+			),
+		];
+	});
 }

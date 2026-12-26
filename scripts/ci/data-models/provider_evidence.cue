@@ -24,6 +24,21 @@ import (
 
 observations: [=~"^packages/internal/providers/[a-z]+/[a-z0-9-]+$"]: [#Url]: #Observation
 
+recordedCalls: [=~"^packages/internal/providers/(cloud|data)/[a-z0-9-]+$"]: =~"^contracts/[a-z0-9-]+\\.pact\\.json$"
+
+recordedCalls: {
+	for directory, _ in observations if directory =~ "^packages/internal/providers/(cloud|data)/" {
+		(directory): string
+	}
+	"packages/internal/providers/cloud/cloudflare":     "contracts/provider-cloudflare-temporary-account.pact.json"
+	"packages/internal/providers/cloud/netlify":        "contracts/provider-netlify-site-api.pact.json"
+	"packages/internal/providers/cloud/ttl-sh":         "contracts/provider-ttl-sh-registry.pact.json"
+	"packages/internal/providers/cloud/vercel":         "contracts/provider-vercel-project-transfer-api.pact.json"
+	"packages/internal/providers/data/neon":            "contracts/provider-neon-boundary.pact.json"
+	"packages/internal/providers/data/prisma-postgres": "contracts/provider-prisma-postgres-create-db.pact.json"
+	"packages/internal/providers/data/upstash":         "contracts/provider-upstash-start-redis.pact.json"
+}
+
 observations: {
 	"packages/internal/providers/ci/runner-catalog": {
 		"https://www.blacksmith.sh/pricing": {
@@ -230,7 +245,11 @@ observations: {
 		"https://github.com/opencontainers/distribution-spec": {
 			checkedAt: "2026-12-25"
 			read:      "https://raw.githubusercontent.com/opencontainers/distribution-spec/main/spec.md"
-			quotes:    ["To push a manifest, perform a `PUT` request to a path in the following format"]
+			quotes: [
+				"To push a manifest, perform a `PUT` request to a path in the following format",
+				"perform a `GET` request to the following endpoint: `/v2/`",
+				"perform a `GET` request to a URL in the following form: `/v2//manifests/`",
+			]
 		}
 	}
 	"packages/internal/providers/cloud/vercel": {
@@ -314,7 +333,10 @@ observations: {
 	"packages/internal/providers/data/upstash": {
 		"https://upstash.com/docs/redis/sdks/ts/getstarted": {
 			checkedAt: "2026-12-25"
-			quotes:    ["Free, no signup; the response is markdown with credentials and a quickstart"]
+			quotes: [
+				"send a POST request to https://upstash.com/start-redis",
+				"Free, no signup; the response is markdown with credentials and a quickstart",
+			]
 		}
 		"https://upstash.com/docs/redis/help/support": {
 			checkedAt: "2026-12-25"
