@@ -162,18 +162,23 @@ Desired state (`ResolveRequest.desired`, `GithubPagesSiteDesired` in
   carries the build's tree id as its build version and the Pages deployment
   of that tree is `succeed` (pages-deployment; `pagesLiveBuildVersion` reports
   what is live, so a later foreign deployment reads as not converged and the
-  next reconcile redeploys). Until then outcomes carry
+  next reconcile of a recorded site redeploys). Until then outcomes carry
   `lifecycleStatus: "building"` (content confirmed) or `"pending"`.
 - **Ambiguous outcomes.** A lost reply, a timeout or a 5xx is resolved by
   observing: a lost blob reply by `GET git/blobs/{sha}`; a lost ref update by
-  re-reading the branch — if it shows the build tree it converged, if the
-  head moved it is a non-fast-forward, otherwise the pass is refused as
-  "not observable" and the next pass republishes or adopts.
-- **Idempotent by digest.** A branch that already holds the build tree is
-  adopted (`adopt`, or `noop` when the ref is pinned) with zero writes; an
-  update uploads only new blobs.
+  re-reading the branch — if its head is the commit that was sent it
+  converged, if the head moved elsewhere it is a non-fast-forward, otherwise
+  the pass is refused as "not observable" and the next pass republishes.
+- **Idempotent by digest.** A branch this deployment published that already
+  holds the build tree is taken as it is (`adopt`, or `noop` when the ref is
+  pinned) with zero writes; an update uploads only new blobs.
+- **Ownership.** See "Which sites HoBo changes" below.
 - **Delete.** `unpublish`: `DELETE /pages`, confirmed by `GET /pages` → 404;
-  the branch and its history are kept. `retain`: no call, the site stays up.
+  the branch and its history are kept. Nothing is deleted when Pages now
+  publishes from another source or serves nothing HoBo published. In
+  `pages-deployment` mode it is refused unless every live or unfinished
+  deployment carries the build version of the declared build. `retain`: no
+  call, the site stays up.
 - **Credentials (I9).** `credentialRef` resolves through the host. No token
   reaches an outcome, an error, a record or a log; GitHub error bodies are
   never quoted. The token needs `contents: write` (branch mode) and
@@ -188,6 +193,50 @@ environment deployments, and its `sha` is assumed to be the
 deployment ids) — neither is provider-verified, since the pact is
 hand-authored from GitHub's REST API documentation; the realizer never reconfigures the Pages source (a
 mismatch is a refusal, not a repair).
+
+## Which sites HoBo changes
+
+The realizer changes or unpublishes only content this deployment
+(`request.owner`) published, and otherwise refuses with
+`RESOLVER_OWNERSHIP_UNPROVEN` before any write. `read` refuses the same way
+when the request names an owner and only observes when it does not.
+
+| Mode | Proof |
+|---|---|
+| `branch`, path `/` | The branch head's commit message ends with the trailer `HoBo-Owner: <mark>`, which every commit the realizer creates carries. An absent branch is created with `POST git/refs`, which GitHub refuses if the branch appeared meanwhile. |
+| `branch`, path `/docs` | The newest commit that changed `docs` (`GET commits?sha={head}&path=docs`) carries the trailer. Commits to other files do not matter. An existing branch without `docs` carries no such commit, so it needs the recorded physical id or an import before `docs` is added beside its files. A `docs` that is not a folder is refused. |
+| `pages-deployment` | The recorded physical id. A site is deployed to without a record only when no github-pages deployment is live or unfinished. Any latest status except `inactive`, `failure` and `error` counts as unfinished, and so does a deployment without a status. |
+
+What follows from this:
+
+- A publishing branch that existed before HoBo is refused, and so is one HoBo
+  published before the trailer existed. To hand it over, add a commit that ends
+  with the trailer the refusal names, for example
+  `git commit --allow-empty -m "Hand over to HoBo" -m "HoBo-Owner: <mark>"`.
+  In `/docs` mode that commit must change a file under `docs`.
+- The operator can instead hand a target over with the request's `imports`;
+  desired state cannot. A branch is named `<owner>/<repo>#<branch>`, such as
+  `acme/site#gh-pages`, and a `pages-deployment` site `<owner>/<repo>`. A bare
+  branch name does not match, and a refusal names the entry to add. GitHub
+  ignores case in owner and repository names, so HoBo does too; the branch must
+  match exactly. A branch that carries another owner's trailer is refused all
+  the same.
+- The recorded physical id is `<owner>/<repo>` and names no branch. It therefore
+  also proves a `/docs` branch without `docs` after a recorded site moves there.
+- A commit by anyone else on top of HoBo's content stops the next pass. This
+  includes the `CNAME` commit GitHub adds when a custom domain is set.
+- In `pages-deployment` mode a deployment whose reply was lost before its id was
+  recorded is refused on retry until the site is imported. `pages_build_version`
+  is a free-form string that HoBo chooses and could name the owner, but the
+  [REST documentation](https://docs.github.com/en/rest/pages/pages) (checked
+  2026-12-26) describes it only as a request parameter. No response is
+  documented to return it, so HoBo does not rely on it as proof.
+- Once the id is recorded, `reconcile` replaces a later deployment by another
+  workflow, because GitHub does not show whose it is. `delete` does not unpublish
+  one. After a build changes, `delete` with the new build is refused until that
+  build is live.
+- A request without an owner is proven only by its recorded physical id, and its
+  commits carry no trailer.
 
 ## Architecture notes
 
@@ -215,7 +264,9 @@ mismatch is a refusal, not a repair).
 
 ## Tests
 
-`pnpm --filter @hobo/cloud-github test` runs offline. The test world
+`pnpm --filter @hobo/cloud-github test` runs offline. The shared
+ownership suite and the cases beside it are in
+`test/resource-ownership.test.ts`. The test world
 (`test/support/world.ts`, exported to other tests as
 `@hobo/cloud-github/testing/world`) replays `contracts/provider-github-pages.pact.json`
 through `pactBackedTransport`, so every response body comes from the pact,
@@ -245,13 +296,14 @@ from the environment. It is read-only and skips visibly until HoBo MCP's
 | `github-permission-missing` | The repository is invisible to the token (404), `permissions.push` is false, or GitHub answered 403 (including branch protection; `x-accepted-github-permissions` names what it wanted). | Grant the token `contents: write` and `pages: write` on the repository; allow it past branch protection on the Pages branch. |
 | `github-credential-rejected` (`RESOLVER_CREDENTIAL_MISSING`) | GitHub answered 401. | Re-issue the token behind the credentialRef. |
 | `github-rate-limited` | 403 with `x-ratelimit-remaining: 0` (primary) or `retry-after` (secondary), or 429. | Wait for the reset and reconcile; nothing was changed by the refused call. Large first publishes upload one blob per file. |
-| `github-ref-not-fast-forward` | Another writer moved (or rewound) the Pages branch between observe and update, or GitHub answered 422 "not a fast forward"; the update was not forced. | Find and stop the other writer, then reconcile: the next pass publishes on top of the new head. |
+| `github-ref-not-fast-forward` | Another writer moved (or rewound) the Pages branch between observe and update, or GitHub answered 422 "not a fast forward"; the update was not forced. | Find and stop the other writer, then reconcile: the next pass publishes on top of the new head if that head is still HoBo's. |
+| `RESOLVER_OWNERSHIP_UNPROVEN` | The branch, folder or live site was not published by this deployment, or someone else committed on top. Nothing was changed. | Publish from another branch, or hand it over as "Which sites HoBo changes" describes. |
 | `github-pages-build-errored` | The Pages build of the published head errored. | Read the error under Settings → Pages (or the Actions tab), fix the site and record a new build. |
 | `github-pages-deployment-failed` | The deployment failed on its content (`deployment_content_failed`). | Fix the site and record a new build; transient failures are redeployed automatically. |
 | `github-pages-artifact-unavailable` | Pages-deployment mode has no artifact id, the artifact expired or its digest differs, the build's tree index does not bind it (`pagesArtifactDigest`), or no OIDC token is bound. | Upload with `actions/upload-pages-artifact` and record the id and digest; run the reconcile inside the workflow with `id-token: write`; or use `branch` mode. |
 | `github-file-too-large` (`RESOLVER_PRODUCT_UNSUPPORTED`) | A file the branch lacks is over `GITHUB_BLOB_UPLOAD_MAX_BYTES` (40 MiB). Nothing was uploaded. GitHub publishes no limit for creating a blob; it answers 422 "your input was too large to process", and user reports put the limit just above 40 MiB ([atrium #85](https://github.com/jeiang/atrium/issues/85), [fullsend #10287](https://github.com/fullsend-ai/fullsend/issues/10287), checked 2026-12-22). | Split the file or serve it from elsewhere, then record a new build. |
 | `github-http-status` | GitHub answered a read or write with a status that has no reason of its own; `httpStatus` names the method and status, such as `POST:422`. | Reconcile again for a 5xx. GitHub can also answer 422 or 404 for an object it has just stored, so each blob, tree, commit and ref write that gets a 422, a 5xx or no reply is sent again after 2, 5, 10 and 20 seconds (`retryDelaysMs`) before this is reported. A 4xx on every pass needs a fix in the request or the site. |
-| `github-reply-lost`, "is not observable on GitHub (the reply was lost)" | A write had an ambiguous outcome and GitHub does not show it, or a read failed in transport or returned more than 32 MiB. An uploaded blob is the exception: a reply over the cap shows GitHub stored it, because an absent blob is a short 404. | Reconcile again: blobs and trees are content-addressed, an unreferenced commit is harmless, and the next pass adopts or republishes. |
+| `github-reply-lost`, "is not observable on GitHub (the reply was lost)" | A write had an ambiguous outcome and GitHub does not show it, or a read failed in transport or returned more than 32 MiB. An uploaded blob is the exception: a reply over the cap shows GitHub stored it, because an absent blob is a short 404. | Reconcile again: blobs and trees are content-addressed, an unreferenced commit is harmless, and the next pass republishes. |
 | "GitHub built tree … not the locally computed build tree" | GitHub and the local git object computation disagree. | Do not retry blindly; capture the tree index and file a bug — the realizer refuses rather than publish a tree it cannot predict. |
 | Outcome stays `lifecycleStatus: "building"` | Content is published; the Pages build has not finished. | Reconcile again later; a pass with no build of the head requests one. |
 | Rollout refused for traffic routing on a Pages Camp | The profile declares no TrafficRouting offering. | Express staged release as separate Pages sites (repositories) per stage instead. |
