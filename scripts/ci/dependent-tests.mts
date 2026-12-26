@@ -1925,6 +1925,7 @@ const CHROMIUM_TEST_FILES = new Map([
 	[
 		"apps/cli",
 		[
+			"test/console-host.test.ts",
 			"test/evals/browser-pages.bombadil.eval.test.ts",
 			"test/mcp-store-choice-visual.test.ts",
 			"test/operations.test.ts",
@@ -1940,6 +1941,7 @@ const CHROMIUM_TEST_FILES = new Map([
 			"test/deployment-pages.test.ts",
 			"test/installation-browser.test.ts",
 			"test/marketplace-pages.test.ts",
+			"test/member-pages.test.ts",
 			"test/organization-pages.test.ts",
 			"test/project-pages.test.ts",
 		],
