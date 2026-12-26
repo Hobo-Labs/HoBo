@@ -180,7 +180,19 @@ release by digest and asks the supervisor to swap it through
 `controller-desired.json` (package README, "A controller that runs as a
 process"). A process host runs the release its build pairs with the image
 (`workerRelease` or `localRunnerRelease` on the runner-host row, the
-release's own bytes' digest), never the image's manifest digest. A Set for
+release's own bytes' digest), never the image's manifest digest.
+
+A process host also needs a checkout of this repository, named by
+`HOBO_CI_DEPS_ROOT` in the supervisor's environment. The release reads its
+routing policy, provider offers, fleet membership and deps image inputs there,
+and no longer updates itself from Git as the box worker does when it runs from
+a checkout. **A merged policy change therefore reaches a process host only when
+an operator updates that checkout and restarts the controller.** Update it
+before promoting a release that needs newer policy: a release that cannot read
+the checkout does not start, and says so (package README, "A release's checkout
+is yours to update").
+
+A Set for
 the host's Camp then
 converges by pulling the image its runner-host row pins by digest, draining,
 swapping the controller and verifying by observation; a failed verify restores

@@ -75,6 +75,7 @@ import {
 	readAvailableMemoryMb,
 	readBoxMemberSettings,
 	readBoxRoutingPolicy,
+	readCheckoutPolicy,
 	readCommittedBoxProviders,
 	readHandedWorkerSecrets,
 	readHostHealthSample,
@@ -277,7 +278,9 @@ const checkoutRoot = asRelease
 			fallback: () => defaultDepsRoot(import.meta.url),
 		})
 	: defaultDepsRoot(import.meta.url);
-const routingPolicy = readBoxRoutingPolicy(checkoutRoot);
+const committed = <T,>(read: () => T): T =>
+	readCheckoutPolicy({ release: asRelease, checkoutRoot, read });
+const routingPolicy = committed(() => readBoxRoutingPolicy(checkoutRoot));
 const routing = routingPolicy.policy;
 const daemonCommit = await exec("git", ["rev-parse", "HEAD"], {
 	cwd: checkoutRoot,
@@ -292,9 +295,11 @@ if (process.argv.includes(SELF_CHECK_ARGUMENT)) {
 		import("@hobo/fleet-nats"),
 		import("@hobo/core"),
 	]);
-	readCommittedBoxProviders(
-		checkoutRoot,
-		process.env.HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID ?? "",
+	committed(() =>
+		readCommittedBoxProviders(
+			checkoutRoot,
+			process.env.HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID ?? "",
+		),
 	);
 	console.error(
 		JSON.stringify({
@@ -351,10 +356,12 @@ const webhookSecret =
 const { slots, trunkSlots, mergeGroupLeases, prCapWithTrunk } =
 	resolveWorkerSlotConfig(routing.box);
 const fleetLabels = boxFleetLabels(routing, trunkSlots);
-const boxOffers = applyCommittedBoxProviders(
-	configuration,
-	workerAccountId,
-	readCommittedBoxProviders(checkoutRoot, workerAccountId),
+const boxOffers = committed(() =>
+	applyCommittedBoxProviders(
+		configuration,
+		workerAccountId,
+		readCommittedBoxProviders(checkoutRoot, workerAccountId),
+	),
 );
 for (const change of boxOffers.changed)
 	log("hobo_ci_isolated_worker_offer_committed", change);
@@ -1025,9 +1032,11 @@ try {
 		inboxDrainBudgetMs,
 		onInboxDeliveryEvent: (event, fields) => log(event, fields),
 	});
-	const memberSettings = readBoxMemberSettings(checkoutRoot, process.env, {
-		journalDirectory: dirname(plan.store.path),
-	});
+	const memberSettings = committed(() =>
+		readBoxMemberSettings(checkoutRoot, process.env, {
+			journalDirectory: dirname(plan.store.path),
+		}),
+	);
 	const memberKeys = memberSettings
 		? (await import("@hobo/fleet-agent")).createFileKeyStore(
 				memberSettings.home,

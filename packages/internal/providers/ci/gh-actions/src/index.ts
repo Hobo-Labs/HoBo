@@ -688,6 +688,7 @@ export {
 	createControllerProcessPort,
 	createControllerSupervisor,
 	nodeControllerLauncher,
+	readCheckoutPolicy,
 	readControllerDesired,
 	readControllerStatus,
 	releaseDigestOf,

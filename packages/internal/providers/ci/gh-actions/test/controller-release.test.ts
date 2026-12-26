@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoRoot } from "@hobo/repo-root";
@@ -66,6 +66,32 @@ describe("controller releases", { timeout: 120_000 }, () => {
 		const unplaced = selfCheck({});
 		expect(unplaced.status).not.toBe(0);
 		expect(unplaced.stderr).toContain("HOBO_CI_DEPS_ROOT must be set");
+		const stale = join(dir, "stale-checkout");
+		await mkdir(join(stale, ".hobo"), { recursive: true });
+		const committed = JSON.parse(
+			await readFile(join(repoRoot(import.meta.url), ".hobo/ci.json"), "utf8"),
+		);
+		for (const [document, problem] of [
+			[undefined, "missing box routing policy"],
+			[{}, "missing runnerRouting"],
+			[{ runnerRouting: { future: true } }, "invalid runnerRouting"],
+			[
+				{
+					runnerRouting: committed.runnerRouting,
+					environments: { ci: { policy: { providers: [{}] } } },
+				},
+				"invalid provider",
+			],
+		] as const) {
+			if (document)
+				await writeFile(join(stale, ".hobo/ci.json"), JSON.stringify(document));
+			const refused = selfCheck({ HOBO_CI_DEPS_ROOT: stale });
+			expect(refused.status, problem).not.toBe(0);
+			expect(refused.stderr).toContain(problem);
+			expect(refused.stderr).toContain(
+				`the checkout HOBO_CI_DEPS_ROOT names (${stale}), which neither it nor HoBo CD updates: update that checkout`,
+			);
+		}
 		expect(
 			controllerReleaseIndex(worker, {
 				version: "release-20261113100000-v0123456789ab",
