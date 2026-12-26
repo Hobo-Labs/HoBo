@@ -90,5 +90,26 @@ export const restoreScriptOf = (revision: string): Asset => ({
 	url: deploymentFile(revision, "restore.sh"),
 });
 
+const notice = (
+	revision: string,
+	name: string,
+	pin: Pick<Asset, "bytes" | "sha256">,
+): Asset => ({
+	name: `${name}-${revision}`,
+	...pin,
+	url: `https://raw.githubusercontent.com/n8n-io/nod/${revision}/${name}`,
+});
+
+export const noticesOf = (revision: string) => ({
+	LICENSE: notice(revision, "LICENSE", {
+		bytes: 11_339,
+		sha256: "f72a8fa015eaa32a6e2b693ec7977f95e39da346dc86cfba7c2ccfbb47450c47",
+	}),
+	NOTICE: notice(revision, "NOTICE", {
+		bytes: 633,
+		sha256: "2c3df580ec9a981095e6bf0dc3c4cdbd5a9081d3e531e39b4b12236d0c06a8e2",
+	}),
+});
+
 export const backupHelperImage =
 	"node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20";
