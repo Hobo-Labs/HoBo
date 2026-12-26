@@ -9,6 +9,7 @@ import {
 	DELIVERY_REFUSAL,
 	loadSession,
 	type ProgressEvent,
+	sessionScope,
 	type YardRuntime,
 	type YardSession,
 } from "@hobo/deployment-client";
@@ -69,7 +70,7 @@ export function createDownCommand(
 					const history = await readAccessibleDeployment(
 						runtime.store,
 						deploymentId,
-						{ tenant: session.tenant, actor: session.principal },
+						sessionScope(session),
 					);
 					const hosted =
 						runtime.hostingBudgetRequired ||
@@ -81,10 +82,7 @@ export function createDownCommand(
 									runtime.deployment,
 									runtime.store,
 									deploymentId,
-									{
-										tenant: session.tenant,
-										actor: session.principal,
-									},
+									sessionScope(session),
 								)
 							: recordedResources(history),
 					);

@@ -292,6 +292,44 @@ describe("hobo up declares desired state (D13)", () => {
 		});
 	});
 
+	it.each(["cd", "cloud"] as const)(
+		"previews a %s deployment only for the issuer that signed its owner in",
+		async (kind) => {
+			await withProject(HELLO_BINDLE, async (cwd) => {
+				const { runtime } = harness();
+				const lane: YardRuntime =
+					kind === "cd" ? runtime : { ...runtime, deployment: { kind } };
+				const cli = createHoboCli({
+					commands: {
+						up: createUpCommand({ runtime: lane }),
+						down: createDownCommand({ runtime: lane }),
+					},
+				});
+				const signIn = (issuer: string) =>
+					persistSession(cwd, {
+						...createFixtureSession({ subject: "ada" }),
+						issuer,
+					});
+				const preview = async () => {
+					const up = await cli.run(["up", "--what-if", "--json"], { cwd });
+					const down = await cli.run(["down", "--what-if", "--json"], { cwd });
+					return {
+						converged: JSON.parse(up.stdout).data.changes.converged,
+						wouldDestroy: JSON.parse(down.stdout).data.wouldDestroy.toSorted(),
+					};
+				};
+				await signIn("https://id.example.test");
+				expect((await cli.run(["up", "--json"], { cwd })).exitCode).toBe(0);
+				expect(await preview()).toEqual({
+					converged: true,
+					wouldDestroy: ["assets", "service", "sessions"],
+				});
+				await signIn("https://other.example.test");
+				expect(await preview()).toEqual({ converged: false, wouldDestroy: [] });
+			});
+		},
+	);
+
 	it("refuses a preview when the current CD Set has not converged", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, store } = harness({ stall: true });
