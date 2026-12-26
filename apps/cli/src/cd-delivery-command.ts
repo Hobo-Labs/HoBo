@@ -59,10 +59,16 @@ export function cdTopologyFiles(
 	return [...new Set(files)];
 }
 
-export const openDefaultCdHost: CdHostOpener = async (input) => {
+export async function loadDefaultCdHost() {
 	const { openCdRuntime } = await import("./cd-runtime.js");
 	const { withOwnerJournalFleet } = await import("./cd-owner-journal.js");
 	const { lazyOwnerCredentials } = await import("./cd-owner-credentials.js");
+	return { openCdRuntime, withOwnerJournalFleet, lazyOwnerCredentials };
+}
+
+export const openDefaultCdHost: CdHostOpener = async (input) => {
+	const { openCdRuntime, withOwnerJournalFleet, lazyOwnerCredentials } =
+		await loadDefaultCdHost();
 	const journal = await withOwnerJournalFleet(input.env, input.cwd);
 	const owner = input.credentials ? undefined : lazyOwnerCredentials(input);
 	const credentials = input.credentials ?? owner?.credentials;
