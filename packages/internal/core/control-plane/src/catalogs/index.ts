@@ -23,4 +23,4 @@ export {
 } from "./catalogs.js";
 export { CatalogError, type CatalogErrorCode } from "./errors.js";
 export { catalogStream } from "./events.js";
-export type { SuppliedProvider } from "./ruling.js";
+export type { DecisionId, SuppliedProvider } from "./ruling.js";
