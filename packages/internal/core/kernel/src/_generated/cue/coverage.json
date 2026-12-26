@@ -1,6 +1,6 @@
 {
-  "supported": 178,
-  "total": 208,
+  "supported": 183,
+  "total": 213,
   "definitions": [
     {
       "name": "BudgetPolicyIdentifier",
@@ -1043,6 +1043,36 @@
           "at": "event_envelope.cue:24:19"
         }
       ]
+    },
+    {
+      "name": "ExecutionAvailability",
+      "file": "execution_evidence.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "LiveRun",
+      "file": "execution_evidence.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "LiveExecution",
+      "file": "execution_evidence.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "NonLiveExecution",
+      "file": "execution_evidence.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "ExecutionEvidence",
+      "file": "execution_evidence.cue",
+      "line": 24,
+      "supported": true
     },
     {
       "name": "DuplicatePolicy",
