@@ -89,6 +89,22 @@ describe("CI deps image build contract", () => {
 		assert.ok(!dockerfile.split("AS final")[1]?.includes("RUN pnpm fetch"));
 	});
 
+	it("copies the lockfile verdict only when pnpm wrote one", () => {
+		includes(
+			dockerfile,
+			'if [ -f "$(pnpm cache path)/lockfile-verified.jsonl" ]; then',
+		);
+		includes(
+			dockerfile,
+			'cp "$(pnpm cache path)/lockfile-verified.jsonl" /opt/hobo-deps/.hobo-ci-lockfile-verified.jsonl;',
+		);
+		assert.ok(
+			!dockerfile.includes(
+				'&& cp "$(pnpm cache path)/lockfile-verified.jsonl"',
+			),
+		);
+	});
+
 	it("partitions the store in the install RUN into reproducible compressed buckets and a residual layer", () => {
 		assert.equal(dockerfile.match(/^RUN --network=none/gm)?.length, 65);
 		const installRun = dockerfile.slice(

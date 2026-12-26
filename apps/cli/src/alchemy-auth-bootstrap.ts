@@ -258,6 +258,17 @@ function ensureParentDir(filePath: string): void {
 	mkdirSync(dirname(filePath), { recursive: true });
 }
 
+function sessionTokenOf(cookieHeader: string): string | undefined {
+	for (const pair of cookieHeader.split(";")) {
+		const [name = "", ...value] = pair.trim().split("=");
+		if (!name.endsWith(".session_token")) continue;
+		const signed = decodeURIComponent(value.join("="));
+		const end = signed.lastIndexOf(".");
+		if (end > 0) return signed.slice(0, end);
+	}
+	return undefined;
+}
+
 function locatorToSecretName(locator: string): string {
 	const match = /^owner:\/\/([A-Z][A-Z0-9_]{1,127})$/u.exec(locator);
 	if (!match?.[1]) {
@@ -380,17 +391,6 @@ async function verifyAuthStore(input: {
 			),
 		),
 	);
-}
-
-function sessionTokenOf(cookieHeader: string): string | undefined {
-	for (const pair of cookieHeader.split(";")) {
-		const [name = "", ...value] = pair.trim().split("=");
-		if (!name.endsWith(".session_token")) continue;
-		const signed = decodeURIComponent(value.join("="));
-		const end = signed.lastIndexOf(".");
-		if (end > 0) return signed.slice(0, end);
-	}
-	return undefined;
 }
 
 function endStoredSession(input: {
@@ -585,6 +585,12 @@ function buildLiveDomainPorts(input: {
 							input.onSessionRevoked?.(handleDigest, revocationUnknown(reason));
 							throw new Error(reason);
 						}
+						const token = sessionTokenOf(cookieHeader);
+						if (token === undefined) {
+							const reason = "the held cookie names no Better Auth session";
+							input.onSessionRevoked?.(handleDigest, revocationUnknown(reason));
+							throw new Error(reason);
+						}
 						const { authLayer } = createRealBetterAuthLayer({
 							authDbPath: input.authDbPath,
 							configLayer: input.configLayer,
@@ -618,16 +624,13 @@ function buildLiveDomainPorts(input: {
 											"Better Auth names no active session for the held session cookie",
 										);
 									}
-									const token = sessionTokenOf(cookieHeader);
 									const stored = yield* Effect.tryPromise(async () => {
 										const { internalAdapter } = await nativeAuth.$context;
-										return token && (await internalAdapter.findSession(token));
+										return internalAdapter.findSession(token);
 									});
 									if (
-										stored === undefined ||
-										stored === "" ||
-										(stored !== null &&
-											stored.session.expiresAt.getTime() > Date.now())
+										stored !== null &&
+										stored.session.expiresAt.getTime() > Date.now()
 									) {
 										return revocationUnknown(
 											"Better Auth does not accept the held cookie here, but the auth store still has its session; use the issuer and signing key it was created with",

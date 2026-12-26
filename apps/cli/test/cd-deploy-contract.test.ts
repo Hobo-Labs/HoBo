@@ -420,6 +420,33 @@ describe("release operator commands", () => {
 				reason === "HEALTH_UNKNOWN",
 			);
 		}
+		const unknown = {
+			...promoted,
+			stable: undefined,
+			rolloutStatus: "UNKNOWN_OUTCOME",
+			campId: "south/production",
+			operationId: plan,
+		};
+		const keep = `On the CD host: hobo cd rollback --camp south/production --to set_0123456789abcdef --reason unknown-outcome --idempotency-key keep-${plan}\nThen propose a new plan.`;
+		const stopped = await read(
+			{ ...unknown, currentSetId: "set_0123456789abcdef" },
+			["UNKNOWN_OUTCOME"],
+		);
+		expect(stopped.exitCode).toBe(3);
+		expect(stopped.stderr).toContain(keep);
+		for (const target of [
+			unknown,
+			{
+				...unknown,
+				currentSetId: "set_0123456789abcdef",
+				operationId: undefined,
+			},
+			{ ...unknown, currentSetId: "set_1; reboot" },
+			{ ...unknown, currentSetId: "--help" },
+		])
+			expect((await read(target, ["UNKNOWN_OUTCOME"])).stderr).not.toContain(
+				"hobo cd rollback",
+			);
 		const waiting = {
 			...promoted,
 			targetId: release,

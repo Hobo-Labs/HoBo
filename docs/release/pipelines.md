@@ -58,7 +58,7 @@ PR OCI builds are **affected-only, keyed by build inputs**: [`scripts/release/re
 
 [`stageSdkArtifactsDir`](../../scripts/release/stage-sdk-artifacts.mts) builds the full SDK allowlist with Turbo before `npm pack`. This ensures packages such as `@hobo/bindles` ship compiled `dist/` files. `releaseSdkTurboBuildArgv` honors `HOBO_TURBO_CONCURRENCY` (default `100%`). The staging process sends the package list to the packing coordinator over standard input. A large list can exceed the operating system’s size limit for one command-line argument and cause `E2BIG` before packing starts.
 
-After staging, [`verify-cli-sdk-artifacts.mts`](../../scripts/release/verify-cli-sdk-artifacts.mts) installs the packed SDK with `npm install` from a local registry that serves only the versions pnpm installed. npm does not read pnpm `overrides`, so the verifier copies `overrides` from `pnpm-workspace.yaml` into the consumer project (`a>b` becomes a nested npm override). Without that, a dependency that pins a version the workspace overrides, such as `workerd` under `@alchemy.run/cloudflare-runtime`, fails with `ETARGET`.
+After staging, [`verify-cli-sdk-artifacts.mts`](../../scripts/release/verify-cli-sdk-artifacts.mts) installs the packed SDK with `npm install` from a local registry that serves only the versions pnpm installed. npm does not read pnpm `overrides`, so the verifier copies `overrides` from `pnpm-workspace.yaml` into the consumer project (`a>b` becomes a nested npm override). Without that, a dependency that pins a version the workspace overrides, such as `workerd` under `@alchemy.run/cloudflare-runtime`, fails with `ETARGET`. The verifier also pins `effect` to the version `apps/cli` depends on, with top-level and `effect@<peer-range>` npm overrides plus nested `@distilled.cloud/*` overrides, and installs that `effect` version as a direct peer. Top-level overrides are required: a nested-only `effect@~4.1.7` override leaves hoisted `effect@4.2.1` invalid in `npm ls` even when install succeeds. On the adapter consumer graph npm can still list one hoisted `invalid: effect@…` problem while every `@distilled.cloud/*` peer is satisfied; the verifier allowlists only that lone hoisted effect line when it matches the pinned version and rejects any other `npm ls` problems.
 
 The SDK consumer verifier serves dependencies from a loopback registry.
 Before npm requests metadata, it follows required dependencies from staged
@@ -70,11 +70,19 @@ The registry matches archives by package name and version and computes
 SHA-512 integrity from the exact bytes it serves. Failed batches retry
 as individual packages under the same process limit.
 
-The consumer also installs the exact peer versions in `SDK_CONSUMER_PEERS`.
-The registry only serves what the workspace installed, so each one must be in
-`pnpm-lock.yaml`. Declare a peer in the root `package.json` when no workspace
-package pins it; `scripts/test/verify-cli-sdk-artifacts.test.ts` fails when a
-lockfile update drops one.
+The consumer also installs the peer versions from `resolveSdkConsumerPeers`.
+React-family peers take their versions from the workspace `overrides` so they
+stay aligned with the npm `overrides` copied into the consumer project; other
+peers use pinned versions unless the workspace overrides them. The consumer
+`npm install` passes `--save-exact` so saved direct peers use the same version
+specifiers as those overrides (`npm ls` fails with `EOVERRIDE` when npm saves
+caret peers). The registry only serves what the workspace installed, so each
+resolved peer must be in `pnpm-lock.yaml`. Declare a peer in the root
+`package.json` when no workspace package pins it;
+`scripts/test/verify-cli-sdk-artifacts.test.ts` fails when a lockfile update
+drops one, when a direct install would conflict with npm `overrides`, when
+`npm ls` would reject caret peers against exact overrides, or when `effect`
+would be marked invalid without a top-level npm override.
 
 The registry-close tests in `scripts/test/verify-cli-sdk-artifacts.test.ts` compare the order in which packing and closing finish, and do not sleep.
 

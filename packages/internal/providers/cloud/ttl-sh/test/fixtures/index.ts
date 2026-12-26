@@ -23,7 +23,7 @@ export const FAKE_PULL_REFERENCE = `ttl.sh/${FAKE_UUID_NAME}:1h`;
 /** A credential that must never appear in an argv, a header, or a receipt. */
 export const LEAKED_TOKEN = "ghp_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE00000000";
 
-export const NOW_MS = Date.parse("2026-08-08T12:00:00.000Z");
+export const NOW_MS = Date.parse("2026-12-25T12:00:00.000Z");
 
 export type StubResponse = {
 	readonly status: number;

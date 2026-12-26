@@ -879,6 +879,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 				].join("\n"),
 			);
 			const all = "shards=[0, 1, 2, 3, 4, 5, 6, 7]";
+			const whole = "dependent-tests: whole workspace (pnpm-lock.yaml)\\n";
 			const nothing =
 				"dependent-tests: 0 whole suite(s), 0 subset(s), 0 vitest-sharded suite(s)\\n";
 			for (const [
@@ -890,12 +891,34 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 				lanesOut,
 				status,
 				shards,
+				wholeWorkspace,
 			] of [
-				["pull_request", base, "[1, 3]", "0", "", "", 0, "shards=[1, 3]"],
-				["pull_request", base, "[0, 9]", "0", "", "", 0, all],
-				["pull_request", base, "[1]", "1", "", "", 0, all],
-				["pull_request", base, "[2]", "0", nothing, "", 78, ""],
-				["pull_request", "", "[1]", "0", "", "", 0, all],
+				[
+					"pull_request",
+					base,
+					"[1, 3]",
+					"0",
+					"",
+					"",
+					0,
+					"shards=[1, 3]",
+					false,
+				],
+				[
+					"pull_request",
+					base,
+					"[1, 3]",
+					"0",
+					whole,
+					"",
+					0,
+					"shards=[1, 3]",
+					true,
+				],
+				["pull_request", base, "[0, 9]", "0", "", "", 0, all, true],
+				["pull_request", base, "[1]", "1", "", "", 0, all, true],
+				["pull_request", base, "[2]", "0", nothing, "", 78, "", false],
+				["pull_request", "", "[1]", "0", "", "", 0, all, true],
 				[
 					"merge_group",
 					base,
@@ -905,9 +928,20 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 					"--filter=./packages/x",
 					0,
 					"shards=[4]",
+					false,
 				],
-				["merge_group", base, "[4]", "0", "", "--filter=*", 0, all],
-				["merge_group", "", "[4]", "0", "", "--filter=./packages/x", 0, all],
+				["merge_group", base, "[4]", "0", "", "--filter=*", 0, all, true],
+				[
+					"merge_group",
+					"",
+					"[4]",
+					"0",
+					"",
+					"--filter=./packages/x",
+					0,
+					all,
+					true,
+				],
 			] as const) {
 				const run = spawnSync("bash", [laneFile("workspace-tests.scope.sh")], {
 					cwd: repo,
@@ -929,8 +963,14 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 				});
 				const label = `${event} base=${ciBase !== ""} planned=${planned} exit=${exit} lanes=${lanesOut}`;
 				assert.equal(run.status, status, `${label}\n${run.stderr}`);
-				if (shards !== "")
+				if (shards !== "") {
 					assert.equal(run.stdout.trim().split("\n").at(-1), shards, label);
+					assert.match(
+						run.stdout,
+						new RegExp(`^whole-workspace=${wholeWorkspace}$`, "mu"),
+						label,
+					);
+				}
 			}
 		});
 	});

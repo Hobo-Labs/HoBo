@@ -4,6 +4,7 @@ import {
 	OptimisticSequenceConflictError,
 	type PositionedEvent,
 	parseEventPosition,
+	readJournal,
 } from "@hobo/core";
 import { compareSequences, sequence } from "@hobo/core/order";
 import type { AuditEntry } from "../_generated/fleet_pb.js";
@@ -118,9 +119,9 @@ async function recover(deps: AuditChainDeps): Promise<Head> {
 	let tenant = "";
 	let skipped = 0;
 	if (tail.length > 0) {
-		for await (const positioned of deps.store.readAll(
-			position === undefined ? undefined : { after: position },
-		)) {
+		for await (const positioned of readJournal(deps.store, {
+			after: position,
+		})) {
 			const expected = tail[skipped];
 			if (expected === undefined) break;
 			if (positioned.event.id !== expected.eventId)
@@ -224,9 +225,9 @@ export function auditChain(deps: AuditChainDeps): AuditChain {
 	const tickOnce = async (): Promise<void> => {
 		head ??= await recover(deps);
 		const state = head;
-		const options =
-			state.position === undefined ? undefined : { after: state.position };
-		for await (const positioned of deps.store.readAll(options))
+		for await (const positioned of readJournal(deps.store, {
+			after: state.position,
+		}))
 			await append(state, positioned);
 		if (
 			compareSequences(

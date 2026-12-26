@@ -16,9 +16,10 @@
  * caller; a second definition keeps both honest, and Matching picks whichever
  * the requirement and the available credential actually justify.
  */
-import type {
-	ProfileImplementation,
-	SelectionCandidate,
+import {
+	type ProfileImplementation,
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
 import {
@@ -44,16 +45,16 @@ export const NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID =
 
 /** Date a human read the official sources listed in the README. */
 // public-contract: dates the provider evidence snapshot.
-export const NETLIFY_EVIDENCE_CHECKED_AT = "2026-08-08";
+export const NETLIFY_EVIDENCE_CHECKED_AT = "2026-12-25";
 
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+export const NETLIFY_ANONYMOUS_LIFETIME_SOURCE: ProviderSourceRef = {
+	url: "https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/",
+	checkedAt: NETLIFY_EVIDENCE_CHECKED_AT,
+	note: "Anonymous deploys: `netlify deploy --allow-anonymous` deploys without an account and creates a claimable project; one hour to claim ownership; unclaimed projects are removed after one hour; a claimed project takes the team's default project visibility",
+};
 
 export const NETLIFY_SOURCE_REFS: readonly ProviderSourceRef[] = [
-	{
-		url: "https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/",
-		checkedAt: NETLIFY_EVIDENCE_CHECKED_AT,
-		note: "Anonymous deploys: `netlify deploy --allow-anonymous` deploys without an account and creates a claimable project; one hour to claim ownership; unclaimed projects are removed after one hour; a claimed project takes the team's default project visibility",
-	},
+	NETLIFY_ANONYMOUS_LIFETIME_SOURCE,
 	{
 		url: "https://docs.netlify.com/deploy/create-deploys/",
 		checkedAt: NETLIFY_EVIDENCE_CHECKED_AT,
@@ -115,7 +116,7 @@ function baseSemantics(
 		providerClass: "established",
 		evidenceExpiresAtMs:
 			overrides.evidenceExpiresAtMs ??
-			Date.parse(NETLIFY_EVIDENCE_CHECKED_AT) + NINETY_DAYS_MS,
+			providerEvidenceExpiresAtMs(NETLIFY_EVIDENCE_CHECKED_AT),
 		evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
 		sourceEvidenceRefs: NETLIFY_SOURCE_REFS.map((source) => source.url),
 		secretCustodyAvailable: overrides.secretCustodyAvailable ?? true,
@@ -207,6 +208,16 @@ export function createNetlifyAnonymousStaticSiteDefinition(
 				endpoint: "preserved",
 				data: "preserved",
 				credentials: "revoked",
+			},
+			inapplicableChecks: {
+				"binding.rotation-preserves-identity": "no-credential-survives-claim",
+				"bootstrap.proof-of-work-bounded": "no-proof-of-work",
+				"bootstrap.provider-reported-expiry": "expiry-documented-by-provider",
+				"migration.cutover-after-verification": "no-export-path",
+				"migration.export-integrity-digest": "no-export-path",
+				"migration.import-verified-at-distinct-destination": "no-export-path",
+				"migration.source-survives-failed-import": "no-export-path",
+				"portability.export-profile": "no-export-path",
 			},
 			// No export driver is implemented for a Netlify site, and an
 			// unimplemented export path is worse than an absent one.

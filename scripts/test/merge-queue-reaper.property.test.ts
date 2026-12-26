@@ -154,7 +154,7 @@ async function cancelledBy(
 			if (init?.method === "POST" && id) cancelled.set(Number(id), now);
 			return fetcher(input, init);
 		},
-		NOW,
+		() => NOW,
 		() => undefined,
 		async (ms) => {
 			now += ms;

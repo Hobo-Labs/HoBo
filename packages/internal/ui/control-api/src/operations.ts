@@ -3,6 +3,12 @@ import { isDeepStrictEqual } from "node:util";
 import { isJsonObject, isJsonString } from "@hobo/core/json";
 import type { ApplicationStackHost } from "@hobo-labs/platform-sdk/operators";
 import { type ApplicationObserver, readApplication } from "./application.js";
+import {
+	type ApplicationInstallation,
+	type ApplicationInstaller,
+	currentInstallation,
+	installationCommand,
+} from "./installation.js";
 import { operationPage } from "./operations-page.js";
 import { signInCode, signInPage } from "./owner-session.js";
 import { html, type ProjectReader, projectOverview } from "./projects.js";
@@ -20,6 +26,7 @@ type Handler = ((
 	readonly stack?: ApplicationStackHost;
 	readonly application?: ApplicationObserver;
 	readonly actions?: readonly string[];
+	readonly installer?: ApplicationInstaller;
 };
 export interface OperationsMount {
 	readonly origin?: string;
@@ -30,7 +37,9 @@ export interface OperationsMount {
 function json(
 	res: ServerResponse,
 	status: number,
-	body: Awaited<ReturnType<Handler>> & { readonly session?: string },
+	body:
+		| (Awaited<ReturnType<Handler>> & { readonly session?: string })
+		| ApplicationInstallation,
 ) {
 	const encoded = JSON.stringify(body);
 	res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -38,6 +47,28 @@ function json(
 }
 
 const denied = { status: "denied", reason: "resource_access" };
+
+async function installApplication(run: Handler, body: Argument) {
+	if (!run.installer)
+		return { code: 409, body: { status: "refused", reason: "unsupported" } };
+	if (!(await ownsDeployment(run))) return { code: 403, body: denied };
+	const installation = await installationCommand(run.installer, body);
+	return installation
+		? { code: 200, body: installation }
+		: { code: 400, body: { status: "refused", reason: "invalid" } };
+}
+
+function opensFromAnotherSite(req: IncomingMessage) {
+	return (
+		pagePath(req.url) === "/operations" &&
+		req.headers["sec-fetch-mode"] === "navigate" &&
+		req.headers["sec-fetch-dest"] === "document"
+	);
+}
+
+export function pagePath(url: string | undefined) {
+	return url?.startsWith("/operations?") ? "/operations" : url;
+}
 
 async function confirmReply(run: Handler, body: Argument) {
 	const { application } = run;
@@ -138,7 +169,8 @@ export async function operationRoute(
 	const signIn = req.url === "/operations/sign-in";
 	if (signIn && !mount.redeem)
 		return json(res, 404, { status: "refused", reason: "unsupported" });
-	const page = req.url === "/operations" || (signIn && req.method === "GET");
+	const page =
+		pagePath(req.url) === "/operations" || (signIn && req.method === "GET");
 	if (req.method !== (page ? "GET" : "POST"))
 		return json(res, 405, { status: "refused", reason: "method" });
 	try {
@@ -153,7 +185,8 @@ export async function operationRoute(
 				req.headers.cookie !== undefined &&
 				req.headers.origin !== origin.origin) ||
 			(req.headers["sec-fetch-site"] !== undefined &&
-				!["none", "same-origin"].includes(req.headers["sec-fetch-site"]))
+				!["none", "same-origin"].includes(req.headers["sec-fetch-site"]) &&
+				!opensFromAnotherSite(req))
 		)
 			return json(res, 403, denied);
 		if (page) {
@@ -180,6 +213,10 @@ export async function operationRoute(
 		}
 		const run = await mount.resolve(req);
 		if (!run) return json(res, 403, denied);
+		if (req.url === "/v1/operations/install") {
+			const response = await installApplication(run, parsed.body);
+			return json(res, response.code, response.body);
+		}
 		if (req.url === "/v1/operations/confirm") {
 			const response = await confirmReply(run, parsed.body);
 			return json(res, response.code, response.body);
@@ -221,8 +258,14 @@ export async function operationRoute(
 						)
 					: undefined;
 			if (application === "denied") return json(res, 403, denied);
+			const installation =
+				run.installer && (await ownsDeployment(run))
+					? await currentInstallation(run.installer)
+					: undefined;
+			const installing =
+				installation !== undefined && installation.state !== "installed";
 			const project =
-				projects || run.application
+				!installing && (projects || run.application)
 					? await overview(req, projects, mount, result)
 					: undefined;
 			if (project === 403) return json(res, 403, denied);
@@ -246,11 +289,11 @@ export async function operationRoute(
 			});
 			const activity =
 				project ??
-				(run.application && !projects
+				(installing || (run.application && !projects)
 					? ""
 					: "<h2>Project activity unavailable</h2><p>Check project access and refresh the Yard inventory for this revision.</p>");
 			return res.end(
-				`<section data-observation="${html(JSON.stringify({ ...result, application, actions: run.actions, confirmable: run.application?.confirm !== undefined, alerting: run.application?.history !== undefined }))}">${activity}</section>`,
+				`<section data-observation="${html(JSON.stringify({ ...result, application, installation, actions: run.actions, confirmable: run.application?.confirm !== undefined, alerting: run.application?.history !== undefined }))}">${activity}</section>`,
 			);
 		}
 		return json(res, status, result);

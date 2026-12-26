@@ -356,8 +356,9 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		const authDb = join(shared, "auth.sqlite");
 		let heldCookieHeader: string | null = null;
 		let refuseCookie = false;
+		const firstKey = "cached-session-signing-secret-at-least-32-chars";
 		const secrets = new Map([
-			["HOBO_AUTH_SECRET", "first-session-signing-secret-at-least-32-chars"],
+			["HOBO_AUTH_SECRET", firstKey],
 			["HOBO_AUTH_OWNER_PASSCODE", "synthetic-owner-passcode"],
 		]);
 		const cli = createBrokerAwareLoginCommand({
@@ -397,13 +398,11 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 			refuseCookies: () => {
 				refuseCookie = true;
 			},
-			rotateKey: () =>
-				secrets.set(
-					"HOBO_AUTH_SECRET",
-					"second-session-signing-secret-at-least-32-chars",
-				),
-			revoke: (flags: NamedFlags = {}) =>
-				cli.run(makeLoginInput({ revoke: true, home, ...flags }, home)),
+			signWith: (key = firstKey) => {
+				secrets.set("HOBO_AUTH_SECRET", key);
+			},
+			revoke: (more: { readonly issuer?: string } = {}) =>
+				cli.run(makeLoginInput({ revoke: true, home, ...more }, home)),
 			resume: () => cli.run(makeLoginInput({ resume: true, home }, home)),
 			authDb,
 			sessions: (path = authDb) => {
@@ -428,7 +427,8 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		"signs out the previous session when setup runs again %s",
 		async (when) => {
 			const box = await signIn(when.replaceAll(" ", "-"));
-			if (when.includes("rotated")) box.rotateKey();
+			if (when.includes("rotated"))
+				box.signWith("another-signing-secret-at-least-32-characters");
 			expect(await box.setup()).toMatchObject({
 				ok: true,
 				data: { previousSession: "revoked" },
@@ -531,23 +531,6 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		});
 	});
 
-	it("does not confirm a revoke while the auth store still has the session", async () => {
-		const box = await signIn("still-stored");
-		recordEndedAuthSession(box.home, {
-			handleDigest: loadHoboProfile(box.home)?.alchemyAuth?.handleDigest ?? "",
-			issuerSessionId: "synthetic-session",
-			authDbPath: box.authDb,
-		});
-		const refused = await box.revoke({ issuer: "https://auth.example.test" });
-		expect(refused).toMatchObject({
-			ok: false,
-			code: "HOBO_AUTH_REVOCATION_UNCONFIRMED",
-		});
-		expect(box.sessions()).toBe(1);
-		expect((await box.revoke()).data).toMatchObject({ revoked: true });
-		expect(box.sessions()).toBe(0);
-	}, 60_000);
-
 	it("loads a profile that names the removed session cache", async () => {
 		const box = await signIn("older");
 		const path = join(box.home, "profile.json");
@@ -569,6 +552,45 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect(await box.resume()).toMatchObject({ ok: true });
 		expect((await box.revoke()).data).toMatchObject({ revoked: true });
 	});
+
+	it.each([
+		["another issuer", { issuer: "https://auth.example.test" }, undefined],
+		[
+			"another signing key",
+			{},
+			"another-signing-secret-at-least-32-characters",
+		],
+	])(
+		"does not confirm a revoke with %s while the auth store still has the session",
+		async (what, flags, key) => {
+			const box = await signIn(`still-stored-${what.replaceAll(" ", "-")}`);
+			const inStore = (sql: string) => {
+				const db = openSqlite(box.authDb);
+				try {
+					db.exec(sql);
+				} finally {
+					db.close();
+				}
+			};
+			const unconfirmed = {
+				ok: false,
+				code: "HOBO_AUTH_REVOCATION_UNCONFIRMED",
+			};
+			inStore(
+				`CREATE TRIGGER keep_session BEFORE DELETE ON "session" BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+			);
+			expect(await box.revoke()).toMatchObject(unconfirmed);
+			inStore("DROP TRIGGER keep_session");
+			box.signWith(key);
+			expect(await box.revoke(flags)).toMatchObject(unconfirmed);
+			expect(box.sessions()).toBe(1);
+			box.signWith();
+			expect((await box.revoke()).data).toMatchObject({ revoked: true });
+			expect(box.sessions()).toBe(0);
+			expect((await box.resume()).ok).toBe(false);
+		},
+		120_000,
+	);
 
 	it("fails closed when owner://HOBO_AUTH_SECRET rotates underneath an existing session", async () => {
 		const home = makeTempDir("hobo-alchemy-rotate-");

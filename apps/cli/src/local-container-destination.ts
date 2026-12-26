@@ -9,6 +9,10 @@ import {
 	type LocalContainerPlan,
 	publishedPort,
 } from "./local-container-plan.js";
+import {
+	existingUnsavedData,
+	plannedUnsavedData,
+} from "./local-container-storage.js";
 
 type Destination = Pick<
 	LocalContainerPlan,
@@ -25,6 +29,7 @@ export type DestinationBlocker = {
 		| "adopted-volume-missing"
 		| "adopted-volume-unsupported"
 		| "adopted-volume-in-use"
+		| "unsaved-data"
 		| "port-in-use"
 		| "insufficient-disk";
 	readonly instruction: string;
@@ -237,28 +242,37 @@ export async function inspectDestination(
 	const host = { ...localHost, ...overrides };
 	const { projectName, approval, digest, plan } = destination;
 	const port = publishedPort(plan);
-	const [info, platforms, containers, networks, volumes, available, firewall] =
-		await Promise.all([
-			host
-				.run(["info", "--format", "{{json .}}"])
-				.then((raw) => engineInfo.parse(parseJsonValue(raw))),
-			host.run([
-				"image",
-				"inspect",
-				"--format",
-				"{{.Os}}/{{.Architecture}}",
-				...Object.values(approval.images).flatMap((id) => id ?? []),
-			]),
-			host
-				.run(["ps", "--all", "--no-trunc", "--format", containerFormat])
-				.then((raw) => rows(raw, listedContainer)),
-			host
-				.run(["network", "ls", "--format", ownedFormat])
-				.then((raw) => rows(raw, owned)),
-			inspectVolumes(projectName, host.run),
-			host.portAvailable(port),
-			host.firewall(),
-		]);
+	const [
+		info,
+		platforms,
+		unsavedByPlan,
+		containers,
+		networks,
+		volumes,
+		available,
+		firewall,
+	] = await Promise.all([
+		host
+			.run(["info", "--format", "{{json .}}"])
+			.then((raw) => engineInfo.parse(parseJsonValue(raw))),
+		host.run([
+			"image",
+			"inspect",
+			"--format",
+			"{{.Os}}/{{.Architecture}}",
+			...Object.values(approval.images).flatMap((id) => id ?? []),
+		]),
+		plannedUnsavedData(destination, host.run),
+		host
+			.run(["ps", "--all", "--no-trunc", "--format", containerFormat])
+			.then((raw) => rows(raw, listedContainer)),
+		host
+			.run(["network", "ls", "--format", ownedFormat])
+			.then((raw) => rows(raw, owned)),
+		inspectVolumes(projectName, host.run),
+		host.portAvailable(port),
+		host.firewall(),
+	]);
 	const freeDiskMib = await host.freeDiskMib(info.DockerRootDir);
 	const platform = `${info.OSType}/${platformArchitecture(info.Architecture)}`;
 	const members = containers.filter(({ project }) => project === projectName);
@@ -326,6 +340,15 @@ export async function inspectDestination(
 			id: "unknown-container-owner",
 			instruction: `Review container ${foreign.name}. HoBo did not create it and this Bindle needs its name. Rename or remove it, then run \`hobo up\` again.`,
 		});
+	const attached = await existingUnsavedData(
+		members.map(({ id }) => id),
+		host.run,
+	);
+	for (const { service, path } of attached)
+		blockers.push({
+			id: "unsaved-data",
+			instruction: `Copy any data out of ${path} in service ${service}, then run \`hobo down\` and \`hobo up\`. No volume of the Bindle holds that path, and HoBo does not attach its data again.`,
+		});
 	const earlier = members.find(
 		({ approval: approvedBy }) => approvedBy && approvedBy !== digest,
 	);
@@ -372,6 +395,11 @@ export async function inspectDestination(
 				instruction: `${unknownVolumeOwner(name)}.`,
 			});
 	}
+	for (const { service, path, mount } of unsavedByPlan)
+		blockers.push({
+			id: "unsaved-data",
+			instruction: `Mount a new volume at ${mount} in service ${service}, or a tmpfs if it stores nothing there, and approve the Bindle again. No volume of the Bindle holds ${path}, so \`hobo down\` would detach its data. If this service ran before, first copy any data out of its earlier unnamed volume.`,
+		});
 	if (!available) {
 		const [holder] = await runningWith(`publish=${port}`);
 		if (holder?.project !== projectName)

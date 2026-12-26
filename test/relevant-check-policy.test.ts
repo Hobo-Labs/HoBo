@@ -172,6 +172,26 @@ test("promotion runs the root tests and typecheck for harness edits", () => {
 	}
 });
 
+test("lint rules and CUE tools are type-checked without the root tests", () => {
+	const named = (name: string) => (check: Check) => check.args.includes(name);
+	for (const input of [
+		"tools/oxlint/anti-slop-hobo/rules/require-loopback-guard.ts",
+		"tools/cue-ts/verdicts.mts",
+		"oxlint.config.ts",
+	]) {
+		const staged = plan([input], { staged: true }).checks;
+		assert.equal(staged.filter(named("typecheck:root")).length, 1, input);
+		assert.equal(staged.filter(named("test:root")).length, 0, input);
+		const promoted = plan([input], { promotion: true }).checks;
+		assert.equal(promoted.filter(named("typecheck:root")).length, 1, input);
+	}
+	assert.equal(
+		plan(["tools/fuzz/src/index.ts"]).checks.filter(named("typecheck:root"))
+			.length,
+		0,
+	);
+});
+
 function standardsCheck(check: Check) {
 	return (
 		check.command === "pnpm" &&
@@ -553,7 +573,7 @@ test("fuzz package changes rely on workspace tests instead of a second property 
 
 test("public entry points select their owning workspace at every depth", () => {
 	const { workspaces } = plan([
-		"packages/sdk/adapters/hono/index.ts",
+		"packages/internal/providers/bindles/hono/src/index.ts",
 		"packages/core/index.ts",
 		"packages/engine/policy/cedar/index.ts",
 		"packages/platform-sdk/providers/aws/index.ts",
@@ -561,8 +581,8 @@ test("public entry points select their owning workspace at every depth", () => {
 	assert.deepEqual([...workspaces].sort(), [
 		"packages/core",
 		"packages/engine",
+		"packages/internal/providers/bindles/hono",
 		"packages/platform-sdk",
-		"packages/sdk",
 	]);
 });
 

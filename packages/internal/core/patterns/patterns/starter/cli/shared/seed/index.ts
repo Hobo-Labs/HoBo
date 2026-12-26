@@ -1,5 +1,4 @@
 type Template =
-	| "starter.cli.todo"
 	| "starter.cli.api"
 	| "starter.cli.agent"
 	| "starter.cli.fullstack";
@@ -81,10 +80,6 @@ export function createHobo(options: {
 
 export function createApiStore(): Store {
 	return createMemoryStore("api");
-}
-
-export function createTodoStore(): Store {
-	return createMemoryStore("todo");
 }
 
 export function createAgentStore(): Store {

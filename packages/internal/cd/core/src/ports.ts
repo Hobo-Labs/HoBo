@@ -3,7 +3,6 @@ import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type {
 	ApplyResult,
 	DataClassification,
-	DurableEventStore,
 	EventPosition,
 	FenceToken,
 	HttpTransport,
@@ -92,6 +91,7 @@ import type {
 	VerificationSpecRecord,
 	WindowOverrideRecord,
 } from "./_generated/cd_pb.js";
+import type { CdEventStore } from "./journal.js";
 
 export type Digest = `sha256:${string}`;
 export type BuildId = string & { readonly __brand: "cd.BuildId" };
@@ -114,7 +114,7 @@ export interface CdContext {
 }
 
 export interface CdBase {
-	readonly store: DurableEventStore;
+	readonly store: CdEventStore;
 	readonly tenant: string;
 	readonly now: () => number;
 }
@@ -605,7 +605,7 @@ export interface RunbookExecutor {
 export type SuiteTarget = Readonly<{ suite: string; campId: CampId }>;
 
 export interface VerifyPort {
-	supports?(target: SuiteTarget): Promise<boolean>;
+	supports(target: SuiteTarget): Promise<boolean>;
 	run(
 		input: Readonly<{
 			suite: string;
@@ -1452,6 +1452,7 @@ export interface CdFactories {
 			readonly realizer: Realizer;
 			readonly drift: DriftPolicy;
 			readonly telemetry: TelemetrySink;
+			readonly answered?: (campId: CampId) => Promise<void>;
 		},
 	): CampReconciler;
 	createInProcessTransport(
@@ -1517,6 +1518,7 @@ export interface CdFactories {
 			readonly posture: PostureService;
 			readonly inventory: CampInventory;
 			readonly topology: TopologyReader;
+			readonly telemetry?: TelemetrySink;
 		},
 	): DeliveryFeedHandler;
 	createCdService(
@@ -1548,6 +1550,7 @@ export interface CdFactories {
 			readonly authorizer: CdAuthorizer;
 			readonly telemetry: TelemetrySink;
 			readonly members?: CampMembers | undefined;
+			readonly replicas?: number;
 		},
 	): CampInventory;
 	createPlacementEngine(
