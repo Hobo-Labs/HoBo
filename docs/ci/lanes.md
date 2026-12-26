@@ -408,6 +408,12 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   prerequisites and validation. Alchemy-only changes retain native affected
   selection. The pricing integration build prepares the
   SQLite test providers before running conformance without Turbo prerequisites.
+  If an install fails and `pnpm-lock.yaml` refers to a package it has no entry
+  for, the job adds a `Broken lockfile` error. Git can merge two lockfile
+  changes cleanly as text and still leave such a gap, as #7396 did on
+  2026-12-24. In a merge group the message compares the group's base, so it
+  says whether this pull request broke the lockfile or an entry ahead of it did,
+  and gives the repair command.
   When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against
