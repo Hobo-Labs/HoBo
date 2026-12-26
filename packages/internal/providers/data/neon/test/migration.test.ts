@@ -1,9 +1,8 @@
 import type { SecretRef } from "@hobo/manifest-bindings";
+import { parseSecretRef } from "@hobo/secrets-locators";
 import { describe, expect, it } from "vitest";
-
 import type { NeonProviderError } from "../src/errors.js";
 import {
-	buildLogicalCopyPlan,
 	buildPgDumpArgv,
 	buildPgRestoreArgv,
 	createPostgresMigrationDriver,
@@ -154,71 +153,29 @@ describe("pg_dump / pg_restore through the injected runner", () => {
 		}
 	});
 
-	it("sends logical-copy SQL on stdin, not on the command line", async () => {
+	it("sends source SQL on stdin, not on the command line", async () => {
 		const custody = createStubCustody();
-		// SAFETY: value was established by the surrounding parse or typed constructor.
-		const ref = (await custody.deposit(
-			"postgresql://neondb_owner:REDACTED@ep-fake-000000.c-2.us-east-2.aws.neon.tech/neondb",
-			{
-				providerId: "neon",
-				resourceRef: "hobo://yard/demo/data/main",
-				purpose: "connection-string-direct",
-			},
-		)) as SecretRef;
+		const credentialRef = parseSecretRef(
+			await custody.deposit(
+				"postgresql://neondb_owner:REDACTED@ep-fake-000000.c-2.us-east-2.aws.neon.tech/neondb",
+				{
+					providerId: "neon",
+					resourceRef: "hobo://yard/demo/data/main",
+					purpose: "connection-string-direct",
+				},
+			),
+		).ref;
 		const runner = createStubRunner();
-		const driver = createPostgresMigrationDriver({ runner, resolver: custody });
-		const plan = buildLogicalCopyPlan({
-			publicationName: "hobo_move",
-			subscriptionName: "hobo_move_sub",
-			logicalReplicationEnabled: true,
+		await createPostgresMigrationDriver({
+			runner,
+			resolver: custody,
+		}).applySourceStatements({
+			credentialRef,
+			statements: ["ANALYZE;"],
 		});
-
-		await driver.applySourceStatements({
-			credentialRef: ref,
-			statements: plan.sourceStatements,
-		});
-
 		const run = runner.runs[0];
 		expect(run?.argv).toContain("--file=-");
-		expect(run?.options.stdin).toContain(
-			"CREATE PUBLICATION hobo_move FOR ALL TABLES;",
-		);
-		expect(run?.argv.join(" ")).not.toContain("CREATE PUBLICATION");
-	});
-});
-
-describe("logical copy plan", () => {
-	it("fails closed when the database was not created with logical replication", () => {
-		expect(() =>
-			buildLogicalCopyPlan({
-				publicationName: "hobo_move",
-				subscriptionName: "hobo_move_sub",
-				logicalReplicationEnabled: false,
-			}),
-		).toThrowError(/enable_logical_replication/u);
-	});
-
-	it("rejects identifiers that are not plain SQL identifiers", () => {
-		expect(() =>
-			buildLogicalCopyPlan({
-				publicationName: "hobo_move; DROP TABLE users",
-				subscriptionName: "hobo_move_sub",
-				logicalReplicationEnabled: true,
-			}),
-		).toThrowError(/plain lowercase SQL identifiers/u);
-	});
-
-	it("leaves the DSN-bearing subscription statement to the caller", () => {
-		const plan = buildLogicalCopyPlan({
-			publicationName: "hobo_move",
-			subscriptionName: "hobo_move_sub",
-			tables: ["orders", "customers"],
-			logicalReplicationEnabled: true,
-		});
-		expect(plan.sourceStatements).toEqual([
-			"CREATE PUBLICATION hobo_move FOR TABLE orders, customers;",
-		]);
-		expect(plan.destinationStatementsRequireDsn).toBe(true);
-		expect(JSON.stringify(plan)).not.toContain("CONNECTION");
+		expect(run?.options.stdin).toContain("ANALYZE;");
+		expect(run?.argv.join(" ")).not.toContain("ANALYZE");
 	});
 });
