@@ -407,15 +407,15 @@ Write a module that returns `ConsolePage` records and pass them in `pages`:
 ```ts
 import { type ConsolePage, ConsoleRefusal, markup } from "@hobo/ui-control-api";
 
-export const auditPages = (audit: AuditReader): ConsolePage[] => [
+export const notePages = (notes: NoteReader): ConsolePage[] => [
 	{
-		path: "/console/audit",
-		navigation: "Audit",
-		async get({ session, query, form }) {
-			const events = await audit.list(session, query.get("actor") ?? "");
+		path: "/console/notes",
+		navigation: "Notes",
+		async get({ session, query }) {
+			const found = await notes.list(session, query.get("text") ?? "");
 			return {
-				title: "Audit",
-				body: markup`<ul class="list">${events.map(({ type }) => markup`<li>${type}</li>`)}</ul>`,
+				title: "Notes",
+				body: markup`<ul class="list">${found.map(({ text }) => markup`<li>${text}</li>`)}</ul>`,
 			};
 		},
 	},
@@ -451,3 +451,26 @@ const pages = organizationPages((member) =>
 `ownsProject` is the host's check that this person owns the project. Always bind it to the session, because the pages accept any project ID that it allows.
 
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
+
+### Audit page
+
+`auditPages(open)` from `@hobo/ui-control-api/console-pages` returns the page at `/console/audit`, where an owner finds who did what, when and to which resource. `open(session)` returns the organizations of that session's tenant and person, and the audit trail over them:
+
+```ts
+import { openAuditTrail } from "@hobo/control-plane/audit";
+import { auditPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = auditPages((member) => {
+	const organizations = openOrganizations({ ...options, store, member });
+	const { tenant } = member;
+	const trail = openAuditTrail({
+		tenant,
+		organizations,
+		journal: store,
+		deployments,
+	});
+	return { organizations, trail };
+});
+```
+
+`store` holds the organizations and `deployments` the deployment events. The search is in the address, so a reader can bookmark or share it. Times are in UTC. A person who owns no organization sees only that explanation. An operator or viewer who asks for an organization is refused, and an organization of another tenant is "not found". The "Audit trail" section of the `@hobo/control-plane` README says which events it holds and what it redacts.

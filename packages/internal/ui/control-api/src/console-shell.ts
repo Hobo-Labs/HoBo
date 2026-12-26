@@ -25,6 +25,9 @@ header form{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem}
 header>div{align-items:end}
 header>div>.mute{align-content:center;min-height:2.75rem}
 .list>li{border-top:1px solid color-mix(in srgb,var(--ink) 24%,transparent);padding:.9rem 0}
+.facts{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;margin:.4rem 0 0}
+.facts dt,.facts dd{display:inline;margin:0}
+.facts dt{color:var(--mute);margin-right:.4rem}
 .mute,small,time{color:var(--mute)}
 .alert{border-left:3px solid var(--spark);padding:.2rem .75rem;font-weight:600}
 a{color:inherit;font-weight:600;text-underline-offset:.22em}
@@ -38,6 +41,7 @@ button.danger{border-color:var(--spark);color:var(--spark)}
 label{font-weight:600}
 form.row{align-items:end}
 form.row label{flex:1 1 12rem;min-width:0}
+form.row label:has([type=datetime-local]){flex-basis:16rem}
 label>input,label>select{display:block;margin-top:.25rem;width:100%}
 summary{cursor:pointer;font-weight:600;padding-block:.5rem}
 :focus-visible{outline:3px solid var(--spark);outline-offset:3px}
