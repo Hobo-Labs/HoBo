@@ -28,7 +28,9 @@
 					"capabilities": [
 						{
 							"port": "hobo:kv",
-							"features": ["ttl"]
+							"features": [
+								"ttl"
+							]
 						}
 					],
 					"description": "KV cache bundle"
@@ -70,6 +72,90 @@
 							}
 						}
 					}
+				}
+			}
+		},
+		{
+			"description": "the list of entries a registry offers with their signatures and evidence",
+			"request": {
+				"method": "GET",
+				"path": "/.well-known/hobo-registry/listings.json",
+				"headers": {
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"schema": "hobo.registry.listings/v1",
+					"listings": [
+						{
+							"publisher": "acme",
+							"name": "kv-cache",
+							"version": "1.0.0",
+							"manifest": {
+								"schema": "hobo.registry.bundle-manifest/v1",
+								"name": "kv-cache",
+								"version": "1.0.0",
+								"provider": "cloudflare",
+								"capabilities": [
+									{
+										"port": "hobo:kv",
+										"features": [
+											"ttl"
+										]
+									}
+								],
+								"description": "KV cache bundle"
+							},
+							"attestation": "header.claims.signature",
+							"provenance": {
+								"statement": {
+									"_type": "https://in-toto.io/Statement/v1",
+									"subject": [
+										{
+											"name": "kv-cache@1.0.0",
+											"digest": {
+												"sha256": "6617fe7affd9123bcae240c4c08270b579b436858197afb941ed4dc230cc55d3"
+											}
+										}
+									],
+									"predicateType": "https://slsa.dev/provenance/v1",
+									"predicate": {
+										"buildDefinition": {
+											"buildType": "https://builder.example/hobo/bundle@v1"
+										},
+										"runDetails": {
+											"builder": {
+												"id": "https://builder.example/hobo"
+											}
+										}
+									}
+								},
+								"attestation": "header.claims.signature"
+							},
+							"evidence": [
+								{
+									"record": {
+										"schema": "hobo.registry.evidence/v1",
+										"kind": "conformance",
+										"subject": "sha256:6617fe7affd9123bcae240c4c08270b579b436858197afb941ed4dc230cc55d3",
+										"outcome": "passed",
+										"summary": "All checks passed.",
+										"issuedAt": 1753990000,
+										"expiresAt": 1756000000
+									},
+									"attestation": "header.claims.signature"
+								}
+							],
+							"lifecycle": {
+								"state": "available"
+							}
+						}
+					]
 				}
 			}
 		}
