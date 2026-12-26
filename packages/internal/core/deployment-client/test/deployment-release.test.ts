@@ -165,12 +165,20 @@ function yard(lane: "cloud" | "cd", region?: string) {
 		store,
 		client,
 		session,
+		holdPromotions: () => {
+			knobs.gate = "require-approval";
+		},
 		rejectPromotions: () => {
 			knobs.gate = "require-approval";
 			promotions.get = async (id) => {
 				const promotion = await delivery.promotions.get(id);
 				return promotion && { ...promotion, state: PromotionState.REJECTED };
 			};
+			promotions.list = async (query) =>
+				(await delivery.promotions.list(query)).map((promotion) => ({
+					...promotion,
+					state: PromotionState.REJECTED,
+				}));
 		},
 		loseArtifacts: () => {
 			artifacts.get = async () => undefined;
@@ -243,6 +251,46 @@ it("gives the place back when the promotion of a first install is rejected", asy
 	expect(await releaseStatuses(store, Date.now())).toMatchObject([
 		{ activeInstalls: 0 },
 	]);
+});
+
+it("keeps the place of a torn down install while its promotion can still apply", async () => {
+	const { store, up, down, holdPromotions, rejectPromotions } = yard("cd");
+	const active = async () =>
+		(await releaseStatuses(store, Date.now()))[0]?.activeInstalls;
+	await publishRelease(store, release(1), OPERATOR);
+	holdPromotions();
+	expect((await up("a")).outcome).toEqual(["HOBO_PROMOTION_HELD"]);
+	await down("a");
+	expect(await active()).toBe(1);
+	rejectPromotions();
+	await down("a");
+	expect(await active()).toBe(0);
+});
+
+it("lets an owner redeploy the bundle they rolled back to during a stop", async () => {
+	const { store, client, session, up } = yard("cd");
+	const plain = manifest({});
+	await publishRelease(store, release(1), OPERATOR);
+	const first = await up("a");
+	expect(first.outcome).toBe("deployed");
+	expect((await up("a", plain)).outcome).toBe("deployed");
+	await stopRelease(
+		store,
+		{
+			application: "sample",
+			cause: "operator",
+			reportedBy: "fixture operator",
+			detail: "fixture incident",
+		},
+		OPERATOR,
+	);
+	const { result } = await client.deliver(sample, {
+		deploymentId: "a-app",
+		session: session("a"),
+		rollback: true,
+	});
+	expect(result.status).toBe("deployed");
+	expect((await up("a")).outcome).toBe("deployed");
 });
 
 it("checks the build that --to selects, not the project's current Bindle", async () => {
