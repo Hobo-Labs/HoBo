@@ -9,6 +9,7 @@ import type {
 	TelemetrySink,
 	TopologyReader,
 } from "../ports.js";
+import type { DeliveryActions } from "./delivery-actions.js";
 import { isStoreFailure, serviceReason, serviceRefusal } from "./errors.js";
 import { sanitizedCdHealth } from "./health.js";
 import { type CdOpenApiDocument, cdOpenApi } from "./openapi.js";
@@ -66,9 +67,13 @@ export type CdControlApiDeps = Readonly<{
 		| "fanout"
 		| "failover"
 		| "posture"
+		| "verification"
 		| "feed"
 	> &
-		Partial<Pick<ContinuousDelivery, "artifacts">>;
+		Partial<
+			Pick<ContinuousDelivery, "artifacts"> &
+				Readonly<{ deliveryActions: Pick<DeliveryActions, "proposals"> }>
+		>;
 	topology?: TopologyReader;
 	service?: Readonly<{ health(): HealthReport }>;
 	telemetry?: TelemetrySink;

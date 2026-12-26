@@ -22,7 +22,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { startFakeInfisical } from "./support/fake-infisical-api.js";
-import { fakeNeon, stagedCdFixture } from "./support/fake-providers.js";
+import { stagedCdFixture } from "./support/fake-providers.js";
 import { ceremonyProcessEnv } from "./support/smoke-env.js";
 import { startTlsWorld } from "./support/tls-world.js";
 
@@ -179,11 +179,9 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 		const api = await startFakeInfisical("org-1");
 		api.seedJournalFleet();
 		const { vercel, args, cli } = stagedCdFixture(config);
-		const neon = fakeNeon();
 		const world = await startTlsWorld({
 			"app.infisical.com": api.handle,
 			"api.vercel.com": vercel.handle,
-			"neon.new": neon.handle,
 		});
 		const locator = secretStoreLocatorPath(REPO, { XDG_CONFIG_HOME: config });
 		mkdirSync(path.dirname(locator), { recursive: true });
@@ -301,9 +299,6 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			trail.push(`cd: ${fourth.slice(0, 900)}`);
 			expect(fourth).not.toContain(copied);
 			expect(world.blocked).toEqual([]);
-			expect(world.requests).not.toContainEqual(
-				expect.stringMatching(/^neon\.new POST \/api\/v1\/database$/u),
-			);
 			expect(JSON.parse(fourth)).toMatchObject({
 				ok: true,
 				status: "deployed",

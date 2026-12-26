@@ -66,7 +66,9 @@ function of that record, so replay reproduces it exactly.
 Ids are `ver-` + 32 hex of a SHA-256 over tenant, builds, Camp, cohort
 awareness, the spec, the start instant, and the rollout and Set when supplied.
 `start` is idempotent while a
-verification for the same inputs is running. The engine's memory is a cache:
+verification for the same inputs is running, unless that one started before
+`startedSinceMs`: evidence collected before a revision was applied never counts
+for it. The engine's memory is a cache:
 every tick reads the Started events recorded since the last one, so it finds
 verifications started before a restart or by another process, and reloads each
 running stream before it acts. A re-run id is a hash of the tenant, the earlier

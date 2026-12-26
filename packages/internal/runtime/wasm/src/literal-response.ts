@@ -3,10 +3,10 @@ import { extname } from "node:path";
 import { isJsonString } from "./json.js";
 
 const LITERAL_HANDLERS = [
-	/^(?:export default|export const app=)\{(?:async )?fetch\((?:request|req)?\)\{return new Response\((.*)\)\}\};$/u,
-	/^(?:export default|export const app=)\{fetch:(?:(?:async)?\(\)|(?:async )?(?:req|request))=>new Response\((.*)\)\};$/u,
-	/^export (?:default ?|const (?:app|handler|fetch)=)(?:(?:async)?\(\)|(?:async )?(?:req|request))=>new Response\((.*)\);$/u,
-	/^export default (?:async )?function(?: handler| fetch)?\((?:request|req)?\)\{return new Response\((.*)\)\}$/u,
+	/^(?:export default|export const app=)\{(?:async )?fetch\((?:request|req)?\)(\{.*\})\};$/u,
+	/^(?:export default|export const app=)\{fetch:(?:(?:async)?\(\)|(?:async )?(?:req|request))=>(.*)\};$/u,
+	/^export (?:default ?|const (?:app|handler|fetch)=)(?:(?:async)?\(\)|(?:async )?(?:req|request))=>(.*);$/u,
+	/^export (?:default (?:async )?function|(?:default )?(?:async )?function (?:app|handler|fetch))\((?:request|req)?\)(\{.*\})$/u,
 ];
 
 export async function literalResponse(
@@ -17,7 +17,7 @@ export async function literalResponse(
 	const source = await readFile(path, "utf8");
 	if (
 		source.length > 32768 ||
-		!/^\s*export (?:default|const )/u.test(source) ||
+		!/^\s*export (?:default|const |(?:async )?function )/u.test(source) ||
 		!/new Response\(\s*["']/u.test(source)
 	)
 		return;
@@ -29,7 +29,10 @@ export async function literalResponse(
 		tsconfigRaw: { compilerOptions: { verbatimModuleSyntax: true } },
 	});
 	for (const pattern of LITERAL_HANDLERS) {
-		const literal = pattern.exec(code.trim())?.[1];
+		const body = pattern.exec(code.trim())?.[1];
+		if (!body) continue;
+		const expression = /^\{return (.*)\}$/u.exec(body)?.[1] ?? body;
+		const literal = /^new Response\((.*)\)$/u.exec(expression)?.[1];
 		if (!literal) continue;
 		try {
 			const value: unknown = JSON.parse(literal);

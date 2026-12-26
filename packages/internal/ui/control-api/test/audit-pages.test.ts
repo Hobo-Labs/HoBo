@@ -243,6 +243,25 @@ it("never shows a secret on the page or in the credential audit", async () => {
 	}
 });
 
+it("shows who was invited and joined without the invitation code", async () => {
+	const { id, organizations } = await owned();
+	const accepted = await organizations.invite(id, "viewer");
+	const cancelled = await organizations.invite(id, "operator");
+	await organizations.cancelInvitation(id, cancelled.invitation.id);
+	await organizationsOf({ ...ADA, principal: BO }).acceptInvitation(
+		accepted.code,
+	);
+	const page = await (
+		await (await world.signIn("ada")).get(`${AUDIT}?action=invit`)
+	).text();
+	expect(actionsOn(page)).toHaveLength(4);
+	expect(page).toContain(BO);
+	for (const { code, invitation } of [accepted, cancelled]) {
+		expect(page).not.toContain(code);
+		expect(page).not.toContain(invitation.codeDigest);
+	}
+});
+
 it.each([
 	["desktop", 1280, 900, "light"],
 	["phone", 320, 640, "dark"],

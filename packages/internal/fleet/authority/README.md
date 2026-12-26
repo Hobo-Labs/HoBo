@@ -17,6 +17,17 @@ Operating it: [the fleet runbooks](../../../../docs/runbooks/fleet/index.md).
 | `createStatusFeed` | Emits the availability events of the enrollment API and the NATS callout |
 | `OpsContext`, `RotatableKey` | The operations' inputs |
 
+`createPrincipalDirectory({ entries, rules })` lets another host place people in
+tenants by the authority's own rules: `entries` names a person, and `rules`
+matches a claim from the sign-in provider. A person who matches several of them
+gets the tags of all.
+
+A rule compares `equals` with each whole value of the claim. Values are separated
+by commas, and in `scope` and `scp` also by spaces, so `acme` does not match the
+group `acme contractors`. A provider that sends another claim as one
+space-separated string needs a rule for the whole string. The
+OpenID Connect sign-in writes a comma inside a listed group name as `%2C`.
+
 ## Parts
 
 Each part has its own README next to its code.

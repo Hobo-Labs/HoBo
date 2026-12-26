@@ -1,29 +1,36 @@
 import { collectUnique } from "@hobo/core/collect-unique";
-/**
- * The REST client: idempotency, adoption, and bounded retry.
- *
- * `POST /api/v1/database` has no server-side idempotency key, so duplicate
- * suppression has to be local. The rule this client enforces is that a create
- * is attempted at most once per idempotency key, ever. A repeat call either
- * adopts the resource the first attempt produced or refuses — it never creates
- * a second database to resolve an ambiguous first one, because an orphaned
- * anonymous Postgres is invisible: there is no account to find it in.
- */
-
-import { type NeonDatabaseResponse, parseNeonDatabaseResponse } from "./api.js";
 import {
-	NeonProviderError,
-	providerErrorForStatus,
-	redactProviderText,
-} from "./errors.js";
+	type NeonClaimCode,
+	type NeonDatabaseObservation,
+	type NeonProjectIdentity,
+	parseNeonAccessToken,
+	parseNeonClaimCode,
+	parseNeonClaimProgress,
+	parseNeonCredentials,
+	parseNeonIdentity,
+	parseNeonProjectId,
+	parseNeonRegistration,
+	readNeonErrorEnvelope,
+	serializeNeonIdentity,
+} from "./api.js";
+import { NeonProviderError, providerErrorForStatus } from "./errors.js";
 import {
 	createGuardedTransport,
 	DEFAULT_TRANSPORT_POLICY,
 	type NeonTransport,
 	type TransportPolicy,
+	type TransportRequest,
 } from "./transport.js";
 
-export const NEON_CLAIMABLE_API_BASE = "https://neon.new/api/v1";
+export const NEON_CLAIMABLE_API_BASE = "https://claimable.neon.tech/v1";
+
+const TOKEN_RESOURCE = "https://claimable.neon.tech/";
+const JWT_BEARER_GRANT = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+const TRANSFER_CODES: ReadonlySet<string> = new Set([
+	"claim_in_progress",
+	"project_claimed",
+	"scope_insufficient",
+]);
 
 export type IdempotencyState = "in-flight" | "created" | "failed";
 
@@ -32,7 +39,7 @@ export type IdempotencyRecord = {
 	readonly state: IdempotencyState;
 	readonly ref: string;
 	readonly attemptedAtMs: number;
-	readonly databaseId?: string;
+	readonly identity?: string;
 };
 
 export interface IdempotencyStore {
@@ -73,16 +80,13 @@ export function createInMemoryIdempotencyStore(
 }
 
 export type CreateDatabaseInput = {
-	/** Referrer identifier required by the API. Non-secret, and it is logged. */
 	readonly ref: string;
-	/** Stable per-intent key. Reusing it adopts; changing it creates. */
 	readonly idempotencyKey: string;
-	readonly enableLogicalReplication?: boolean;
 };
 
 export type CreateDatabaseOutcome = {
-	readonly response: NeonDatabaseResponse;
-	/** True when a previous attempt created it and this call only observed. */
+	readonly response: NeonDatabaseObservation;
+	readonly identity: NeonProjectIdentity;
 	readonly adopted: boolean;
 };
 
@@ -105,20 +109,17 @@ export type NeonClient = {
 	adoptDatabase(
 		input: CreateDatabaseInput,
 	): Promise<CreateDatabaseOutcome | undefined>;
-	getDatabase(databaseId: string): Promise<NeonDatabaseResponse>;
+	getDatabase(identity: NeonProjectIdentity): Promise<NeonDatabaseObservation>;
+	createClaimCode(identity: NeonProjectIdentity): Promise<NeonClaimCode>;
 };
 
 const REF = /^[A-Za-z0-9][A-Za-z0-9._@/-]{0,63}$/u;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/u;
-const DATABASE_ID =
-	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-
-/** Provider-local validation shared by client and resolver before mutation custody. */
 export function validateCreateDatabaseInput(input: CreateDatabaseInput): void {
 	if (!REF.test(input.ref))
 		throw new NeonProviderError(
 			"PROVIDER_CONTRACT_CHANGED",
-			"referrer must be a short identifier; the provider rejects an empty ref with 400",
+			"ref must be a short identifier; Claimable Neon records it as the source of the project",
 		);
 	if (!IDEMPOTENCY_KEY.test(input.idempotencyKey))
 		throw new NeonProviderError(
@@ -165,69 +166,124 @@ export function createNeonClient(options: NeonClientOptions): NeonClient {
 	);
 	const retryBaseDelayMs = options.retryBaseDelayMs ?? 250;
 	const headers = {
-		"content-type": "application/json",
 		accept: "application/json",
 		"user-agent": options.userAgent ?? "hobo-provider-neon/0.0.1",
 	};
+	type Call = {
+		readonly operation: "exchange" | "read" | "claim";
+		readonly method: TransportRequest["method"];
+		readonly path: string;
+		readonly headers: Readonly<Record<string, string>>;
+		readonly body?: string;
+	};
 
-	async function getDatabase(
-		databaseId: string,
-	): Promise<NeonDatabaseResponse> {
-		if (!DATABASE_ID.test(databaseId)) {
-			throw new NeonProviderError(
-				"PROVIDER_CONTRACT_CHANGED",
-				"database id must be a UUID before it is placed in a request path",
+	async function send(call: Omit<Call, "operation">) {
+		return await transport.request({
+			method: call.method,
+			url: `${baseUrl}${call.path}`,
+			headers: { ...headers, ...call.headers },
+			...(call.body === undefined ? undefined : { body: call.body }),
+			timeoutMs: policy.timeoutMs,
+			maxResponseBytes: policy.maxResponseBytes,
+		});
+	}
+
+	function refusal(
+		response: Awaited<ReturnType<typeof send>>,
+		operation: Parameters<typeof providerErrorForStatus>[1]["operation"],
+	) {
+		const envelope = readNeonErrorEnvelope(response.body);
+		const retryAfter = retryAfterMs(response.headers, options.clock());
+		return providerErrorForStatus(response.status, {
+			operation,
+			body: response.body,
+			...(envelope === undefined ? undefined : { envelope }),
+			...(retryAfter === undefined ? undefined : { retryAfterMs: retryAfter }),
+		});
+	}
+
+	async function call(input: Call): Promise<string> {
+		for (let attempt = 1; ; attempt += 1) {
+			const response = await send(input);
+			if (response.status >= 200 && response.status < 300) return response.body;
+			const error = refusal(response, input.operation);
+			if (!error.retryable || attempt >= maxReadAttempts) throw error;
+			await sleep(
+				Math.max(
+					retryBaseDelayMs * 2 ** (attempt - 1),
+					error.retryAfterMs ?? 0,
+				),
 			);
 		}
-		let lastError: NeonProviderError | undefined;
-		for (let attempt = 0; attempt < maxReadAttempts; attempt += 1) {
-			if (attempt > 0)
-				await sleep(
-					Math.max(
-						retryBaseDelayMs * 2 ** (attempt - 1),
-						lastError?.retryAfterMs ?? 0,
-					),
-				);
-			const response = await transport.request({
+	}
+
+	async function authorize(identity: NeonProjectIdentity) {
+		const token = parseNeonAccessToken(
+			await call({
+				operation: "exchange",
+				method: "POST",
+				path: "/oauth2/token",
+				headers: { "content-type": "application/x-www-form-urlencoded" },
+				body: new URLSearchParams({
+					grant_type: JWT_BEARER_GRANT,
+					assertion: identity.identityAssertion,
+					resource: TOKEN_RESOURCE,
+				}).toString(),
+			}),
+		);
+		return { authorization: `Bearer ${token}` };
+	}
+
+	async function getDatabase(
+		identity: NeonProjectIdentity,
+	): Promise<NeonDatabaseObservation> {
+		const project = `/projects/${parseNeonProjectId(identity.projectId)}`;
+		const authorization = await authorize(identity);
+		const read = (path: string) =>
+			call({
+				operation: "read",
 				method: "GET",
-				url: `${baseUrl}/database/${databaseId}`,
-				headers,
-				timeoutMs: policy.timeoutMs,
-				maxResponseBytes: policy.maxResponseBytes,
+				path: `${project}${path}`,
+				headers: authorization,
 			});
-			if (response.status === 200) {
-				const observed = parseNeonDatabaseResponse(response.body);
-				if (observed.databaseId.toLowerCase() !== databaseId.toLowerCase())
-					throw new NeonProviderError(
-						"PROVISIONING_CONFLICT",
-						"provider observation returned a foreign database identity",
-					);
-				return observed;
-			}
-			if (response.status === 404 || response.status === 400) {
-				throw new NeonProviderError(
-					"PROVISIONING_CONFLICT",
-					`claimable database ${databaseId} is not present at the provider`,
-					{ detail: { status: response.status, databaseId } },
-				);
-			}
-			const retryAfter = retryAfterMs(response.headers, options.clock());
-			const error = providerErrorForStatus(response.status, {
-				method: "GET",
-				body: response.body,
-				...(retryAfter !== undefined
-					? { retryAfterMs: retryAfter }
-					: undefined),
-			});
-			if (!error.retryable) throw error;
-			lastError = error;
-		}
-		throw (
-			lastError ??
-			new NeonProviderError(
-				"PROVIDER_CONTRACT_CHANGED",
-				"read of the claimable database failed",
+		let credentials: string;
+		try {
+			credentials = await read("/credentials");
+		} catch (cause) {
+			if (
+				!(cause instanceof NeonProviderError) ||
+				!TRANSFER_CODES.has(String(cause.detail.providerCode))
 			)
+				throw cause;
+			return {
+				projectId: identity.projectId,
+				status: parseNeonClaimProgress(await read("/claim")),
+				connectionString: null,
+				expiresAtMs: identity.expiresAtMs,
+				expiresAtIso: new Date(identity.expiresAtMs).toISOString(),
+			};
+		}
+		const observed = parseNeonCredentials(credentials);
+		if (observed.projectId !== identity.projectId)
+			throw new NeonProviderError(
+				"PROVISIONING_CONFLICT",
+				"provider observation returned a foreign project identity",
+			);
+		return observed;
+	}
+
+	async function createClaimCode(
+		identity: NeonProjectIdentity,
+	): Promise<NeonClaimCode> {
+		const requestedAtMs = options.clock();
+		return parseNeonClaimCode(
+			await call({
+				operation: "claim",
+				method: "POST",
+				path: `/projects/${parseNeonProjectId(identity.projectId)}/claim`,
+				headers: await authorize(identity),
+			}),
+			requestedAtMs,
 		);
 	}
 
@@ -235,28 +291,21 @@ export function createNeonClient(options: NeonClientOptions): NeonClient {
 		input: CreateDatabaseInput,
 	): Promise<CreateDatabaseOutcome | undefined> {
 		validateCreateDatabaseInput(input);
-
 		const existing = await options.store.get(input.idempotencyKey);
-		if (existing?.databaseId !== undefined) {
-			// Adopt: a previous attempt got as far as an id, so the resource
-			// exists and observing it is the only correct move.
+		if (existing?.identity !== undefined) {
+			const identity = parseNeonIdentity(existing.identity);
 			return {
-				response: await getDatabase(existing.databaseId),
+				response: await getDatabase(identity),
+				identity,
 				adopted: true,
 			};
 		}
-		if (existing?.state === "in-flight") {
+		if (existing !== undefined && existing.state !== "failed")
 			throw new NeonProviderError(
 				"PROVIDER_OPERATION_AMBIGUOUS",
-				"a previous create with this idempotency key did not resolve; observe or adopt it before creating, because a second create would orphan an anonymous database",
-				{
-					detail: {
-						idempotencyKey: input.idempotencyKey,
-						attemptedAtMs: existing.attemptedAtMs,
-					},
-				},
+				"a previous create with this idempotency key did not resolve; a second create would orphan an anonymous project, which expires by itself 72 hours after its creation",
+				{ detail: { attemptedAtMs: existing.attemptedAtMs } },
 			);
-		}
 		return undefined;
 	}
 
@@ -266,90 +315,56 @@ export function createNeonClient(options: NeonClientOptions): NeonClient {
 		const adopted = await adoptDatabase(input);
 		if (adopted !== undefined) return adopted;
 
-		const claimed = await options.store.claim({
+		const intent = {
 			key: input.idempotencyKey,
-			state: "in-flight",
 			ref: input.ref,
 			attemptedAtMs: options.clock(),
-		});
-		if (!claimed)
+		};
+		if (!(await options.store.claim({ ...intent, state: "in-flight" })))
 			throw new NeonProviderError(
 				"PROVIDER_OPERATION_AMBIGUOUS",
 				"another worker owns this create intent; observe it before any further mutation",
 			);
 
-		let response: Awaited<ReturnType<NeonTransport["request"]>>;
+		let response: Awaited<ReturnType<typeof send>>;
 		try {
-			response = await transport.request({
+			response = await send({
 				method: "POST",
-				url: `${baseUrl}/database`,
-				headers,
+				path: "/agent/identity",
+				headers: { "content-type": "application/json" },
 				body: JSON.stringify({
-					ref: input.ref,
-					...(input.enableLogicalReplication !== undefined
-						? { enable_logical_replication: input.enableLogicalReplication }
-						: undefined),
+					type: "anonymous",
+					capabilities: ["postgres"],
+					source: input.ref,
 				}),
-				timeoutMs: policy.timeoutMs,
-				maxResponseBytes: policy.maxResponseBytes,
 			});
 		} catch (cause) {
-			// Left in-flight on purpose: the next call must adopt or refuse.
 			if (cause instanceof NeonProviderError) throw cause;
 			throw new NeonProviderError(
 				"PROVIDER_OPERATION_AMBIGUOUS",
-				"the create request did not complete; the database may or may not exist",
-				{
-					cause: cause instanceof Error ? cause : new Error(String(cause)),
-					detail: { idempotencyKey: input.idempotencyKey },
-				},
+				"the create request did not complete; the project may or may not exist",
+				{ cause: cause instanceof Error ? cause : new Error(String(cause)) },
 			);
 		}
-
-		if (response.status === 200 || response.status === 201) {
-			const parsed = parseNeonDatabaseResponse(response.body);
-			await options.store.put({
-				key: input.idempotencyKey,
-				state: "created",
-				ref: input.ref,
-				attemptedAtMs: options.clock(),
-				databaseId: parsed.databaseId,
-			});
-			return { response: parsed, adopted: false };
-		}
-
-		const retryAfter = retryAfterMs(response.headers, options.clock());
-		const error = providerErrorForStatus(response.status, {
-			method: "POST",
-			body: response.body,
-			...(retryAfter !== undefined ? { retryAfterMs: retryAfter } : undefined),
-		});
-		if (error.code === "PROVIDER_OPERATION_AMBIGUOUS") {
-			// Deliberately left in-flight.
+		if (response.status < 200 || response.status >= 300) {
+			const error = refusal(response, "create");
+			if (error.code !== "PROVIDER_OPERATION_AMBIGUOUS")
+				await options.store.put({ ...intent, state: "failed" });
 			throw error;
 		}
-		if (response.status === 400) {
-			await options.store.put({
-				key: input.idempotencyKey,
-				state: "failed",
-				ref: input.ref,
-				attemptedAtMs: options.clock(),
-			});
+		const { identity, postgresGranted } = parseNeonRegistration(response.body);
+		await options.store.put({
+			...intent,
+			state: "created",
+			identity: serializeNeonIdentity(identity),
+		});
+		if (!postgresGranted)
 			throw new NeonProviderError(
 				"PROVIDER_CONTRACT_CHANGED",
-				`claimable-database rejected the create request: ${redactProviderText(response.body, 120)}`,
-				{ detail: { status: 400 } },
+				"Claimable Neon created a project without Postgres",
 			);
-		}
-		// 429 and other definite non-creating failures release the key.
-		await options.store.put({
-			key: input.idempotencyKey,
-			state: "failed",
-			ref: input.ref,
-			attemptedAtMs: options.clock(),
-		});
-		throw error;
+		return { response: await getDatabase(identity), identity, adopted: false };
 	}
 
-	return { adoptDatabase, createDatabase, getDatabase };
+	return { adoptDatabase, createDatabase, getDatabase, createClaimCode };
 }

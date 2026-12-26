@@ -180,6 +180,13 @@ export const READERS = {
 		runsPerHour: 1,
 		givesWay: false,
 	},
+	"fleet-integration": {
+		workflow: "fleet-integration.yml",
+		share: "delivery",
+		requestsPerRun: 2,
+		runsPerHour: 1,
+		givesWay: false,
+	},
 	"stage-gate": {
 		workflow: "stage-gate-s0.yml",
 		share: "delivery",

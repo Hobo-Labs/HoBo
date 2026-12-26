@@ -17,6 +17,7 @@ type Answer = Parameters<typeof JSON.stringify>[0];
 export type InfisicalRoute =
 	| "list-identities"
 	| "create-identity"
+	| "read-identity"
 	| "token-auth"
 	| "oidc-auth"
 	| "list-memberships"
@@ -27,6 +28,7 @@ interface Identity {
 	readonly id: string;
 	readonly name: string;
 	readonly authMethods: string[];
+	readonly metadata: Answer;
 }
 
 const jwtFor = (organizationId: string, nonce: string) =>
@@ -50,6 +52,8 @@ function routeOf(method: string, path: string): InfisicalRoute | undefined {
 		return "list-identities";
 	if (method === "POST" && path === "/api/v1/identities")
 		return "create-identity";
+	if (method === "GET" && /^\/api\/v1\/identities\/[^/]+$/u.test(path))
+		return "read-identity";
 	if (
 		method === "POST" &&
 		/^\/api\/v1\/auth\/token-auth\/identities\/[^/]+\/tokens$/u.test(path)
@@ -93,7 +97,10 @@ export async function startFakeInfisical(
 	const identities = new Map<string, Identity>();
 	const members = new Set<string>();
 	/** Secrets by environment, folder and key, as Infisical keeps them. */
-	const secrets = new Map<string, { value: string; version: number }>();
+	const secrets = new Map<
+		string,
+		{ value: string; version: number; metadata: Answer }
+	>();
 	/** Folders by environment and path; each environment starts with its root. */
 	const folders = new Set(["dev:/", "staging:/", "prod:/"]);
 	const calls: string[] = [];
@@ -211,18 +218,23 @@ export async function startFakeInfisical(
 								secretKey: key,
 								secretValue: held.value,
 								version: held.version,
+								secretMetadata: held.metadata,
 							},
 						});
 			const value = String(where.secretValue);
 			if (method === "PATCH") {
 				if (held === undefined)
 					return send(404, { message: `Secret with name '${key}' not found` });
-				secrets.set(at, { value, version: held.version + 1 });
+				secrets.set(at, { ...held, value, version: held.version + 1 });
 			} else {
 				// As Infisical: a key that exists is refused, the original kept.
 				if (held !== undefined)
 					return send(400, { message: `Secret '${key}' already exists` });
-				secrets.set(at, { value, version: 1 });
+				secrets.set(at, {
+					value,
+					version: 1,
+					metadata: where.secretMetadata ?? [],
+				});
 			}
 			return send(200, {
 				secret: { secretKey: key, version: secrets.get(at)?.version ?? 1 },
@@ -265,17 +277,30 @@ export async function startFakeInfisical(
 				return send(200, {
 					identityMemberships: [...identities.values()]
 						.filter((identity) => identity.name.includes(search))
-						.map((identity) => ({ identity })),
+						.map(({ metadata: _unlisted, ...identity }) => ({ identity })),
 					totalCount: identities.size,
 				});
 			}
 			case "create-identity": {
-				const name = String(JSON.parse(body).name);
+				const { name: asked, metadata = [] } = JSON.parse(body);
+				const name = String(asked);
 				if ([...identities.values()].some((i) => i.name === name))
 					return send(400, { message: `Identity ${name} already exists` });
-				const identity = { id: `ident-${randomUUID()}`, name, authMethods: [] };
+				const identity = {
+					id: `ident-${randomUUID()}`,
+					name,
+					authMethods: [],
+					metadata,
+				};
 				identities.set(identity.id, identity);
 				return send(200, { identity });
+			}
+			case "read-identity": {
+				const identity = identities.get(segments.at(-1) ?? "");
+				if (identity === undefined)
+					return send(404, { message: "no identity" });
+				const { metadata, ...rest } = identity;
+				return send(200, { identity: { identity: rest, metadata } });
 			}
 			case "token-auth":
 			case "oidc-auth": {
@@ -350,7 +375,11 @@ export async function startFakeInfisical(
 					`postgresql://fixture:fixture@journal-${member.toLowerCase()}.example.test/db`,
 				);
 			for (const [name, value] of values)
-				secrets.set(`${folder}:${name}`, { value, version: 1 });
+				secrets.set(`${folder}:${name}`, {
+					value,
+					version: 1,
+					metadata: [{ key: "managed-by", value: "hobo" }],
+				});
 		},
 		/** The owner signs in: a fresh session, as Infisical's web app issues. */
 		signIn() {

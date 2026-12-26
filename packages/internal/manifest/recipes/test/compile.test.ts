@@ -106,6 +106,19 @@ describe("compileRecipe", () => {
 		]);
 	});
 
+	it("reports the authority the selected product leaves its creator", () => {
+		const result = accepted(compileRecipe(compileInputFor(sqlApi)));
+		expect(
+			result.claims.items.map((item) => [
+				item.providerId,
+				item.creatorAuthorityAfterClaim,
+			]),
+		).toEqual([
+			["cloudflare", "rotatable"],
+			["neon", "absent"],
+		]);
+	});
+
 	it("excludes placements claimed by their account from the claim count", () => {
 		const result = accepted(compileRecipe(compileInputFor(inbox)));
 		expect(result.claims.items.map((item) => item.claimId)).toEqual([

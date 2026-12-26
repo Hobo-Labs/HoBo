@@ -258,3 +258,118 @@ test("only the setup schema can open the private form, expiry cancels", async ()
 	assert(!b.state(true));
 	b.close();
 });
+
+test("retry only a lost setup session and never replay a write", async () => {
+	for (const scenario of [
+		"lost",
+		"twice",
+		"denied",
+		"missing",
+		"untrusted",
+		"unexpected",
+		"cancelled",
+		"stateless",
+	]) {
+		const controller = new AbortController();
+		let opened = 0;
+		const closed: string[] = [];
+		const methods: string[] = [];
+		const send: typeof fetch = async (url, init) => {
+			if (String(url).endsWith("/healthz"))
+				return Response.json({ ok: true, commit: revision });
+			if (String(url).endsWith("/readyz"))
+				return Response.json(
+					{ ready: false, state: "not-configured", missing, invalid: [] },
+					{ status: 503 },
+				);
+			const session = new Headers(init?.headers).get("mcp-session-id");
+			if (init?.method === "DELETE") {
+				closed.push(session ?? "");
+				return new Response(null, { status: 204 });
+			}
+			const { method, id, params } = JSON.parse(String(init?.body));
+			methods.push(method === "tools/call" ? params.name : method);
+			if (method === "initialize") {
+				opened++;
+				assert.equal(session, null);
+				if (scenario === "missing") return new Response(null, { status: 404 });
+				return Response.json(
+					{
+						jsonrpc: "2.0",
+						id,
+						result: {
+							serverInfo: {
+								name:
+									scenario === "unexpected" ? "other" : "hobo-ci-relay-setup",
+							},
+						},
+					},
+					{
+						headers:
+							scenario === "stateless"
+								? {}
+								: { "mcp-session-id": String(opened) },
+					},
+				);
+			}
+			assert.equal(session, scenario === "stateless" ? null : String(opened));
+			if (method === "notifications/initialized")
+				return new Response(null, { status: 202 });
+			if (method === "tools/list") {
+				if (scenario === "denied") return new Response(null, { status: 403 });
+				if (scenario === "cancelled") controller.abort();
+				if (
+					scenario === "twice" ||
+					scenario === "cancelled" ||
+					(scenario === "lost" && opened === 1)
+				)
+					return new Response(null, { status: 404 });
+				return Response.json({
+					jsonrpc: "2.0",
+					id,
+					result: {
+						tools: [
+							{
+								name: "relay_setup_status",
+								annotations: { readOnlyHint: scenario !== "untrusted" },
+							},
+						],
+					},
+				});
+			}
+			return Response.json({
+				jsonrpc: "2.0",
+				id,
+				result: {
+					structuredContent: { missing, invalid: [], writable: false },
+				},
+			});
+		};
+		const probe = observe(controller.signal, send);
+		const success = scenario === "lost" || scenario === "stateless";
+		if (scenario === "cancelled")
+			await assert.rejects(probe, { code: "CANCELLED" });
+		else assert.equal((await probe).writer, success ? false : null, scenario);
+		const retry = scenario === "lost" || scenario === "twice";
+		assert.equal(opened, retry ? 2 : 1, scenario);
+		assert.deepEqual(
+			closed,
+			retry
+				? ["1", "2"]
+				: scenario === "missing" || scenario === "stateless"
+					? []
+					: ["1"],
+		);
+		const read = ["initialize", "notifications/initialized", "tools/list"];
+		assert.deepEqual(
+			methods,
+			scenario === "missing" || scenario === "unexpected"
+				? ["initialize"]
+				: [
+						...read,
+						...(retry ? read : []),
+						...(success ? ["relay_setup_status"] : []),
+					],
+		);
+	}
+});

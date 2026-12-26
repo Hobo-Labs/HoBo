@@ -195,10 +195,14 @@ operating system would conflict. It opens no port and does not install the
    target or OIDC issuer, they ask you to sign in to HoBo first. See
    [Local containers without a hosted sign-in](../../apps/cli/README.md#local-containers-without-a-hosted-sign-in).
 
-4. Open [Nod on this computer](http://127.0.0.1:4312/). Copy the value of
-   the printed sign-in entry from your owner store into Nod’s access form.
-   Keep it out of chat and the terminal. Finish onboarding without connecting
-   an account. The local **Qwen3.5-2B** model is already selected, so Nod does
+4. On the page of `hobo serve control`, choose **Get sign-in value**, then
+   **Show it once** and **Copy**. If you installed from the terminal, run
+   `hobo serve control` from `examples/nod` and open its sign-in link first.
+   Choose **Open my Nod** and paste the value into Nod’s own form. The page
+   shows the value once, for one minute. HoBo reads it from your owner store at
+   that moment and puts it in no link, file or log. Keep it out of chat and the
+   terminal, and clear your clipboard afterwards. Finish onboarding without
+   connecting an account. The local **Qwen3.5-2B** model is already selected, so Nod does
    not ask you to choose one.
 5. Ask “Which meeting is earlier, Friday at 4 pm or Friday at 2 pm?”
    Expect 2 pm. Reload the page and check that the conversation persists.
@@ -227,13 +231,17 @@ Restore the matching owner entries first, because HoBo creates no new
 credentials for existing data. The deployment receipt records adopted
 volumes separately, and `hobo down` keeps every volume.
 
-To preview local storage before pausing or deleting an installation, run
-`node examples/nod/src/teardown-preview.mts pause` or
-`node examples/nod/src/teardown-preview.mts delete` from the repository root.
-The command lists named volumes from the shipped layout so you can review
-what to keep or back up. Verify the actual installation before removing
-anything. Hosting charges, retained backups and separate model billing
-require their own checks.
+To delete this Nod and its data, run `hobo down --delete --what-if` in the same
+directory. It lists what would go and what would stay, and changes nothing. Then
+run `hobo down --delete` in your own terminal and type the phrase it shows. HoBo
+deletes the containers, networks and volumes it created. It keeps adopted
+volumes, and it names each item that stays with who holds it, when it ends and
+what it costs. For Nod these can be backups, exports, copies of both, retained
+bundles, downloaded files and a folder that an upgrade used. With a
+[public address](#give-nod-a-public-address), its container, certificate and DNS
+records stay too. [Back up Nod](#back-up-nod) first if you may want the data
+again. If the deletion is interrupted, run the same command again. This edition
+has no model account to cancel.
 
 ### Replace the sign-in token
 
@@ -247,9 +255,12 @@ hobo up --rotate-access
 HoBo saves a new token in your owner store and restarts the services with it.
 The database password, encryption key and volumes stay the same. The old token
 stops working once the restart finishes, and every browser that is signed in
-with it is signed out. Conversations and saved Vault credentials stay. Copy the
-new value from the same owner entry and sign in again. If the restart fails,
-run `hobo up` to apply the saved token.
+with it is signed out. Conversations and saved Vault credentials stay. Choose
+**Get sign-in value** on the page of `hobo serve control` again to sign in with
+the new token. If the restart fails, run `hobo up` to apply the saved token.
+
+Do this when you lose a device that was signed in. Nod’s cookie holds the
+token, so only a new token ends a session on a device you no longer have.
 
 If you prepared this installation before the option existed, stop it with
 `hobo down`, repeat preparation and run `hobo up` first.
@@ -276,14 +287,25 @@ the following command **on your computer**. Replace `owner@station` with
 your SSH destination and verify the station’s host key.
 
 ```sh
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4312:127.0.0.1:4312 owner@station
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4312:127.0.0.1:4312 -L 127.0.0.1:8790:127.0.0.1:8790 owner@station
 ```
+
+Port 8790 carries the page of `hobo serve control`. Run that command on the
+station in an SSH terminal and open its sign-in link in your browser. The owner
+store signs you in on the station, as it does for `hobo up`. If its sign-in needs
+a browser that the station does not have, copy the value of the entry that ends
+in `_NOD_AUTH_TOKEN` from your owner store instead.
 
 Confirm that SSH connected and the forward succeeded **before opening
 Nod**. If the port is busy, another program could receive your browser’s
 cookies. Cookies for `127.0.0.1` can travel across ports. Use a fresh,
 dedicated browser profile, open [Nod](http://127.0.0.1:4312/) and sign in
-as in step 4. When finished, sign out, clear the profile’s site data and
+as in step 4 of [Start the assistant](#start-the-assistant). Choose
+**Get sign-in value** again for each device. The value is the same one until you
+[replace it](#replace-the-sign-in-token).
+With a [public address](#give-nod-a-public-address) you forward only port 8790,
+and **Open my Nod** opens that address. To sign in on a phone, move the value there
+with a password manager that both devices use. When finished, sign out, clear the profile’s site data and
 close the browser before stopping the tunnel with Ctrl+C.
 
 Nod checks the request host and origin. A public port forward or a preview

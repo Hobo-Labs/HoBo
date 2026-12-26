@@ -206,14 +206,8 @@ describe("the release workflow's fleet service images", () => {
 	});
 
 	it("stages the relay binary from the same pinned iroh release as fleet integration", () => {
-		const integration = read(".github/workflows/fleet-integration.yml");
-		assert.match(
-			integration,
-			new RegExp(
-				`IROH_RELAY_VERSION: "?${IROH_RELAY_VERSION.replaceAll(".", "\\.")}"?`,
-				"u",
-			),
-		);
+		const integration = read("scripts/ci/lanes/fleet-integration.sh");
+		assert.ok(integration.includes(`\nrelay_version=${IROH_RELAY_VERSION}\n`));
 		for (const [arch, target] of [
 			["x64", "x86_64-unknown-linux-musl"],
 			["arm64", "aarch64-unknown-linux-musl"],
@@ -221,7 +215,9 @@ describe("the release workflow's fleet service images", () => {
 			const asset = irohRelayAsset(arch);
 			assert.ok(asset.url.endsWith(`-${target}.tar.gz`), arch);
 			assert.ok(
-				integration.includes(`target=${target}; sum=${asset.sha256}`),
+				integration.includes(
+					`    target=${target}\n    digest=${asset.sha256}\n`,
+				),
 				arch,
 			);
 		}
@@ -235,6 +231,29 @@ describe("the release workflow's fleet service images", () => {
 			/^COPY iroh-relay \/usr\/local\/bin\/iroh-relay$/mu,
 		);
 		assert.doesNotMatch(dockerfile, /curl|RUN case/u);
+	});
+
+	it("validates build-only inputs without the release provider installed", () => {
+		const isolate = `import { registerHooks } from "node:module";
+registerHooks({
+	resolve(specifier, context, next) {
+		if (specifier === "#hobo/cd-release") throw new Error("unbuilt provider");
+		return next(specifier, context);
+	},
+});`;
+		const result = spawnSync(
+			process.execPath,
+			[
+				"--import",
+				`data:text/javascript,${encodeURIComponent(isolate)}`,
+				"scripts/release/push-release-service-image.mts",
+				"--build-only",
+				"unknown-service",
+			],
+			{ cwd: REPO_ROOT, encoding: "utf8" },
+		);
+		assert.equal(result.status, 1, result.stderr);
+		assert.match(result.stderr, /unknown service image id: unknown-service/u);
 	});
 
 	it("publishes nothing on a train that does not ship them, and refuses an unknown image", () => {

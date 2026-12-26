@@ -42,6 +42,15 @@ of the adapter's test file.
 - **Journal**: a store; streams are named with random ids and `readAll` is
   filtered to them, so a shared journal is fine.
 
+## How a case waits and fails
+
+- A case that needs a live subscription sends to it until something arrives,
+  then runs its check. A subscription on a real server goes live after
+  `subscribe` returns, and a frame sent before that is lost.
+- A fixed pause only gives an unwanted message time to show up.
+- A case that needs an outcome to succeed takes its value with `granted`
+  ([assertion.ts](assertion.ts)), which fails with the outcome's code and message.
+
 ## Architecture placement
 
 Test kit only: no commands, events, actors, projections or read stores. The

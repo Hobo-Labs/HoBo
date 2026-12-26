@@ -573,9 +573,6 @@ receipt and any earlier authored deadline. A claimed financial hold
 is retained until native final usage or valid unused-release evidence resolves it. Once GitHub reports a job running on a host,
 that host keeps its reservation even if the original demand expires or is assigned
 to a different runner.
-The persisted queue deadline is exclusive: allocation is refused at or after that
-instant, including after asynchronous provider preflight. A claimed financial hold
-is retained until native final usage or valid unused-release evidence resolves it.
 For a shared fixed-window budget, the full approved work duration is checked
 again after both the parent reservation and execution claim return, including
 time spent waiting for the store. The trusted allocation coverage check is
@@ -598,6 +595,22 @@ without usage. The synchronous hooks run inside a SQLite transaction and do not
 support plans. A sandbox job is metered by how long its guest ran, in whole
 seconds. A caller with its own reservation store uses `admitCiCompute` and
 `finishCiCompute` directly.
+
+`route()` also takes what the caller knows about the job and its providers:
+
+- `machine` is the CPU and memory the job needs, and `machineOf(offer)` is the
+  machine class behind an offer. An offer that is too small is passed over as
+  `no_size`. An offer whose size is unknown stays eligible.
+- `unhealthyOfferIds` names the offers that have stopped starting jobs. They
+  are passed over as `provider_unhealthy` while a working offer is eligible. If
+  every working offer is busy, the job waits. If no working offer could take the
+  job at all, an unhealthy one still does.
+
+Work that reached a provider through its own label never asked for a
+reservation. Pass it to `route()` as leases too, active while it runs and
+completed afterwards, so it uses the same allowance, budget and concurrency.
+`offerMinuteQuote` prices such a lease against the ones already counted.
+`usageBeyondReport` removes the spend a provider's own report already covers.
 
 The root entrypoint and scheduler target Node. Cloudflare Workers import the
 portable `@hobo/ci-core/execution` entrypoint, which has no Node ledger or Dispatcher

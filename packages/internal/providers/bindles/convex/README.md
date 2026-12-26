@@ -89,10 +89,9 @@ reads a directory. Its records become durable through the deployment plane:
 
 - `data-models/convex_app.proto` / `.cue` — the marker, the dependency bucket,
   and the discovery record, plus the invariants above.
-- `contracts/pacts/convex-app-deployment-plan.pact.json` — the boundary these
-  records cross into a deployment plan: a planned app answers with locators, an
-  escaping root is refused, plaintext deploy-key material is rejected rather than
-  stored, and a root with no `convex/` directory is not planned as a Convex app.
+- `test/contracts/webapp-marker.pact.test.ts` — the boundary with `@hobo/bindles`:
+  the framework and root a `convexApp(root)` marker carries, which `b.web()` lowers
+  into the `webapp` annotation of the web resource.
 
 ## Tests
 

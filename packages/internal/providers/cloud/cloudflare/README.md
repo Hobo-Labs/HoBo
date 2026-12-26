@@ -186,7 +186,7 @@ reports `not-created`.
 ### Verified supported resources and limits
 
 Source: [Claim deployments (temporary accounts)](https://developers.cloudflare.com/workers/platform/claim-deployments/)
-— doc "Last updated Jul 14, 2026", re-read **2026-12-25**. `assertTemporaryAccountResourceAllowed()`
+— doc "Last updated Jul 14, 2026", re-read **2026-12-26**. `assertTemporaryAccountResourceAllowed()`
 fails closed on everything outside this table.
 
 | Resource | Documented capability or limit | Verified |
@@ -219,7 +219,7 @@ capability honesty: no temporary-account product claims
 
 ### Documentation and native acceptance evidence
 
-The page dated 2026-12-25 documents:
+The page dated 2026-12-26 documents:
 
 - the supported-resources table above, verbatim
 - the 60-minute claim window, and that opening the claim URL is not itself enough
@@ -236,8 +236,8 @@ The [changelog of 2026-07-14](https://developers.cloudflare.com/changelog/post/2
 announces REST provisioning.
 
 The documentation review counts for 90 days, as for every provider. After that,
-selection rejects the temporary-account products with `EVIDENCE_STALE` until a
-person reads the source again and updates
+selection rejects the temporary-account products with `EVIDENCE_STALE` until
+the source is read again and the reader updates
 `CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT`.
 
 The list records the documentation review. Anonymous native acceptance

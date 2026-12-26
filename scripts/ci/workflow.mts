@@ -15,6 +15,7 @@ import {
 	chooseFabricPlan,
 	distributionCost,
 	dockerRuns,
+	excludedDockerRuns,
 	independentPricingGroups,
 	laneForecast,
 	type PlannerTiming,
@@ -464,12 +465,11 @@ function verify(): void {
 	const planned = buckets.map((bucket) => bucket.lanes).join(",");
 	const output = process.env.GITHUB_OUTPUT;
 	const workerEvidence = process.env.HOBO_CI_WORKER_EVIDENCE === "true";
-	const docker = dockerRuns(planned.split(",").filter(Boolean));
+	const runs = planned.split(",").filter(Boolean);
 	const dockerOnly = process.env.HOBO_CI_DOCKER === "only";
-	const scoped = scopeLanes(
-		planned.split(",").filter(Boolean),
-		process.env,
-	).join(",");
+	const kept = scopeLanes(runs, process.env);
+	const excludedDocker = excludedDockerRuns(runs, kept);
+	const scoped = kept.join(",");
 	let lanes = remainingLanes(event, base, scoped);
 	const index = dockerOnly ? "docker" : process.env.HOBO_CI_PART;
 	const flags = ["--parallel-workspace", "--stop-on-failure"];
@@ -487,7 +487,7 @@ function verify(): void {
 	if (output)
 		appendFileSync(
 			output,
-			`planned-lanes=${group?.join(",") ?? scoped}\n${docker.length ? `docker-lanes=${JSON.stringify(docker)}\n` : ""}`,
+			`planned-lanes=${group?.join(",") ?? scoped}\n${excludedDocker.length ? `docker-lanes=${JSON.stringify(excludedDocker)}\n` : ""}`,
 		);
 	if (group) {
 		if (event === "merge_group" && process.env.PROVEN_LANE_CHECKPOINT) {

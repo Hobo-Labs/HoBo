@@ -22,6 +22,8 @@ import { chaosTransport } from "@hobo/testing-core";
 import { beforeEach, describe, expect, it } from "vitest";
 
 const CREDENTIAL_REF = "owner://CLOUDFLARE_API_TOKEN";
+const OWNER = `sha256:${"a1".repeat(32)}`;
+const BUCKET = `hobo-${"a1".repeat(13)}`;
 const TOKEN = "cf-secret-token-value";
 
 /** A fake account that really holds state, so duplicates are observable. */
@@ -96,10 +98,11 @@ const request = () =>
 		ref: {
 			slot: "bucket",
 			productId: CLOUDFLARE_R2_PRODUCT_ID,
-			logicalId: "assets",
+			logicalId: BUCKET,
 		},
-		desired: { name: "assets" },
+		desired: { name: BUCKET },
 		credentialRef: CREDENTIAL_REF,
+		owner: OWNER,
 	});
 
 /**
@@ -117,14 +120,10 @@ const request = () =>
 const REFUSAL = {
 	"network-error": "chaos: connection reset by peer",
 	timeout: "chaos: request exceeded 15000ms deadline",
-	"server-error":
-		'r2 create bucket assets: Cloudflare response has no boolean "success" field, so it is not the documented v4 envelope (status 500)',
-	"rate-limited":
-		'r2 create bucket assets: Cloudflare response has no boolean "success" field, so it is not the documented v4 envelope (status 429)',
-	"malformed-body":
-		"r2 create bucket assets: Cloudflare returned a status 200 body that is not JSON, so the outcome of the call is unknown and it is refused rather than assumed; retry, and if it repeats the API contract has changed",
-	"truncated-body":
-		"r2 create bucket assets: Cloudflare returned a status 200 body that is not JSON, so the outcome of the call is unknown and it is refused rather than assumed; retry, and if it repeats the API contract has changed",
+	"server-error": `r2 create bucket ${BUCKET}: Cloudflare response has no boolean "success" field, so it is not the documented v4 envelope (status 500)`,
+	"rate-limited": `r2 create bucket ${BUCKET}: Cloudflare response has no boolean "success" field, so it is not the documented v4 envelope (status 429)`,
+	"malformed-body": `r2 create bucket ${BUCKET}: Cloudflare returned a status 200 body that is not JSON, so the outcome of the call is unknown and it is refused rather than assumed; retry, and if it repeats the API contract has changed`,
+	"truncated-body": `r2 create bucket ${BUCKET}: Cloudflare returned a status 200 body that is not JSON, so the outcome of the call is unknown and it is refused rather than assumed; retry, and if it repeats the API contract has changed`,
 };
 
 describe("chaos: the resolver plane under fault", () => {
@@ -156,7 +155,7 @@ describe("chaos: the resolver plane under fault", () => {
 			// The retry runs against a clean transport, as a real re-run would.
 			const retry = await r2.reconcile(request(), real.transport);
 			expect(real.buckets.size).toBe(1);
-			expect(retry.physicalId).toBe("assets");
+			expect(retry.physicalId.split("/").at(-1)).toBe(BUCKET);
 		},
 	);
 
@@ -179,7 +178,7 @@ describe("chaos: the resolver plane under fault", () => {
 
 		const retry = await r2.reconcile(request(), real.transport);
 		expect(real.buckets.size).toBe(1);
-		expect(retry.physicalId).toBe("assets");
+		expect(retry.physicalId.split("/").at(-1)).toBe(BUCKET);
 		// Read-or-create means the retry adopts rather than re-creating.
 		expect(retry.action).not.toBe("create");
 	});

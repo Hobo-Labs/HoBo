@@ -1600,6 +1600,9 @@ importers:
       '@hobo/cloud-cloudflare':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/cloudflare
+      '@hobo/cloud-defaults':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/defaults
       '@hobo/cloud-lakebed':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/lakebed
@@ -1621,9 +1624,15 @@ importers:
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../../packages/internal/providers/iac/alchemy
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/redaction
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/core
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/secrets/locators
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../packages/internal/core/stations
@@ -3316,6 +3325,9 @@ importers:
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../testing/conformance
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -3354,6 +3366,9 @@ importers:
         specifier: 1.2.0
         version: 1.2.0
     devDependencies:
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -3867,6 +3882,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -6153,6 +6171,9 @@ importers:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../../testing/contract-harness
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5

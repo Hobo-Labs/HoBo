@@ -1,7 +1,9 @@
+import type { ParsedExecutionEvidence } from "@hobo/core/execution-evidence";
 import {
 	presentAuthMdCredential,
 	recordAuthMdDeployment,
 } from "./auth-md-command.js";
+import { LIVE_EXECUTION, SIMULATED_EXECUTION } from "./execution.js";
 import { accountHoboHome, isDefaultHome } from "./hobo-home.js";
 import { readOfferJournal } from "./offer-journal.js";
 /**
@@ -28,6 +30,7 @@ import {
 	CliError,
 	type CommandModule,
 	type CommandResult,
+	componentHostExecution,
 	createPlanCommand,
 	createUpCommand,
 	deploymentIdFor,
@@ -35,6 +38,7 @@ import {
 	hasHostingCustody,
 	loadBindleDefinition,
 	loadProjectManifest,
+	withExecution,
 	type YardRuntime,
 } from "@hobo/commands";
 import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
@@ -60,6 +64,7 @@ import {
 	type RemotePlaceResult,
 } from "./broker-remote-client.js";
 import {
+	bindleRuntimes,
 	resolveBindlePlacement,
 	resolveEmbeddedBindlePlacement,
 } from "./broker-runtime.js";
@@ -69,6 +74,16 @@ import {
 	createCredentialPresenter,
 	resolveAgentPrincipal,
 } from "./credential-presenter.js";
+import {
+	deployServer,
+	refuseServerBroker,
+	refuseServerBudget,
+	refuseStandingServer,
+	type ServerDependencies,
+	serverPreview,
+	serverProject,
+	standingServer,
+} from "./dedicated-server-command.js";
 import { embeddedExecutionYard } from "./embedded-execution-yard.js";
 import { getRuntimeHost } from "./host-registry.js";
 import {
@@ -182,6 +197,7 @@ export interface BrokerAwareUpCommandDeps {
 	 * offline bindle-source path when no runtime is wired.
 	 */
 	readonly runtime?: YardRuntime;
+	readonly execution?: ParsedExecutionEvidence;
 	readonly offerRuntime?: YardRuntime;
 	readonly accountHome?: () => string | undefined;
 	readonly ownerAbsent?: boolean;
@@ -198,6 +214,7 @@ export interface BrokerAwareUpCommandDeps {
 	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
 	readonly openOwnerSession?: OpenOwnerSession | undefined;
 	readonly allocateLocalPort?: () => Promise<number>;
+	readonly server?: Pick<ServerDependencies, "transport" | "timing">;
 }
 
 export function createBrokerAwareUpCommand(
@@ -206,7 +223,10 @@ export function createBrokerAwareUpCommand(
 	const presenter = deps.presenter ?? createCredentialPresenter();
 	const yardUp =
 		deps.runtime !== undefined && deps.localYardReady !== false
-			? createUpCommand({ runtime: deps.runtime })
+			? createUpCommand({
+					runtime: deps.runtime,
+					...(deps.execution && { execution: deps.execution }),
+				})
 			: null;
 	const offerPlan =
 		deps.runtime &&
@@ -385,7 +405,39 @@ export function createBrokerAwareUpCommand(
 				// `up --what-if`: the change set, never applied. The Yard lane
 				// computes it from the durable log; the local lane only names what
 				// it would place; a remote broker cannot answer it without placing.
+				const authorizeFrom = (home: string) =>
+					authorizeAcceptedOffer({
+						runtime: deps.offerRuntime ?? deps.runtime,
+						projectDir,
+						home,
+						nowMs: (deps.now ?? Date.now)(),
+						ownerAbsent,
+					});
+				const resolveGate = async () => {
+					const given = await authorizeFrom(hoboHome);
+					if (
+						given.kind === "refused" ||
+						ownerHome === undefined ||
+						ownerHome === hoboHome
+					)
+						return given;
+					const session = await authorizeFrom(ownerHome);
+					return session.kind === "none" ? given : session;
+				};
+				const gate = await resolveGate();
+				const server =
+					gate.kind === "authorized" ? gate.offer.server : undefined;
+				if (!server) {
+					const standing = await standingServer(deps.env, projectDir);
+					if (standing) return refuseStandingServer(standing);
+				}
+				if (server && target.kind !== "local")
+					return refuseServerBroker(server);
+				if (server && budgetRequiredNow()) return refuseServerBudget(server);
+				if (server && deps.approvedContainers)
+					return refuseUnapprovedTarget(projectDir, hoboHome);
 				if (flags.whatIf) {
+					if (server) return serverPreview(server);
 					if (target.kind !== "local")
 						return {
 							ok: false,
@@ -446,6 +498,10 @@ export function createBrokerAwareUpCommand(
 									mode: "local",
 									projectDir,
 									bindle: definition.name,
+									...("resources" in definition &&
+										bindleRuntimes(definition).includes("oci") && {
+											componentHost: "oci",
+										}),
 									...(site && {
 										staticSite: site.summary,
 										contentFingerprint: localInputsHash,
@@ -454,24 +510,6 @@ export function createBrokerAwareUpCommand(
 							};
 				}
 
-				const authorizeFrom = (home: string) =>
-					authorizeAcceptedOffer({
-						runtime: deps.offerRuntime ?? deps.runtime,
-						projectDir,
-						home,
-						nowMs: (deps.now ?? Date.now)(),
-						ownerAbsent,
-					});
-				const givenGate = await authorizeFrom(hoboHome);
-				if (givenGate.kind === "refused") return givenGate.refusal;
-				const sessionGate =
-					ownerHome === undefined || ownerHome === hoboHome
-						? undefined
-						: await authorizeFrom(ownerHome);
-				const gate =
-					sessionGate === undefined || sessionGate.kind === "none"
-						? givenGate
-						: sessionGate;
 				if (gate.kind === "refused") return gate.refusal;
 				const accountHome =
 					ownerAbsent && gate.kind === "none"
@@ -489,11 +527,26 @@ export function createBrokerAwareUpCommand(
 				}
 				const offer = gate.kind === "authorized" ? gate.offer : undefined;
 				const requestRefusal = offer?.refuseRequest({
-					target: target.kind === "local" ? LOCAL_YARD : target.uri,
+					target:
+						server?.target ??
+						(target.kind === "local" ? LOCAL_YARD : target.uri),
 					revision: Boolean(flags.to || flags.rollback),
 					camp: flags.camp,
 				});
 				if (requestRefusal) return requestRefusal;
+				if (offer && server) {
+					return deployServer({
+						offer,
+						server,
+						project: serverProject(deps.env, projectDir),
+						dependencies: {
+							...deps.server,
+							ownerEntries: deps.ownerEntries,
+							openSession: deps.openOwnerSession,
+							progress: emitProgress,
+						},
+					});
+				}
 
 				if (target.kind === "local") {
 					const trialRefusal = offer?.refuseTrial(LOCAL_YARD, undefined);
@@ -1015,6 +1068,17 @@ export function createBrokerAwareUpCommand(
 			}
 		},
 	};
+	const labelled = withExecution("up", up, ({ data }) =>
+		data?.mode === "anonymous" || data?.mode === "auth"
+			? deps.mockRemote
+				? SIMULATED_EXECUTION
+				: LIVE_EXECUTION
+			: componentHostExecution(
+					String(
+						data?.componentHost ?? (deps.approvedContainers ? "oci" : "local"),
+					),
+				),
+	);
 	return {
 		implemented: true,
 		run: async (input) => {
@@ -1024,7 +1088,7 @@ export function createBrokerAwareUpCommand(
 					sessionHoboHome(env),
 					(deps.now ?? Date.now)(),
 				);
-			const result = await up.run(input);
+			const result = await labelled.run(input);
 			if (deps.ownerAbsent !== true && resolveAgentPrincipal(env) === null)
 				return result;
 			return withoutOwnerDetails(result, [

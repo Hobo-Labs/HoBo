@@ -14,6 +14,11 @@ export type StubBody = {
 	readonly email?: string;
 	readonly organization?: string;
 	readonly slug?: string;
+	readonly projectDescription?: string;
+	readonly metadata?: readonly {
+		readonly key: string;
+		readonly value: string;
+	}[];
 	readonly workspaceId?: string;
 	readonly environment?: string;
 	readonly name?: string;
@@ -27,13 +32,14 @@ export type StubBody = {
 export type StubInfisical = {
 	readonly url: string;
 	readonly bootstrapped: () => boolean;
-	readonly projects: { id: string; slug: string }[];
+	readonly projects: { id: string; slug: string; description?: string }[];
 	readonly folders: { projectId: string; environment: string; name: string }[];
 	readonly identities: {
 		id: string;
 		name: string;
 		projectId?: string;
 		role?: string;
+		metadata?: NonNullable<StubBody["metadata"]>;
 		oidc?: StubBody;
 	}[];
 	readonly bodies: string[];
@@ -136,10 +142,10 @@ export async function startStubInfisical(): Promise<StubInfisical> {
 				return send(200, {
 					identityMemberships: found
 						.slice(offset, offset + limit)
-						.map(({ id, name, role }) => ({
+						.map(({ id, name, projectId, role }) => ({
 							identityId: id,
 							roles: [{ role }],
-							identity: { id, name },
+							identity: { id, name, projectId },
 						})),
 					totalCount: found.length,
 				});
@@ -163,7 +169,13 @@ export async function startStubInfisical(): Promise<StubInfisical> {
 				return refused();
 			if (request.method === "POST" && path === "/api/v1/projects") {
 				const id = next("proj");
-				projects.push({ id, slug: String(body.slug) });
+				projects.push({
+					id,
+					slug: String(body.slug),
+					...(body.projectDescription === undefined
+						? undefined
+						: { description: body.projectDescription }),
+				});
 				return send(200, { project: { id, slug: body.slug, orgId: "org-1" } });
 			}
 			if (request.method === "POST" && path === "/api/v1/folders") {
@@ -173,6 +185,20 @@ export async function startStubInfisical(): Promise<StubInfisical> {
 					name: String(body.name),
 				});
 				return send(200, { folder: { id: next("folder"), name: body.name } });
+			}
+			const describedIdentity =
+				/^\/api\/v1\/projects\/([^/]+)\/identities\/([^/]+)$/u.exec(path);
+			if (request.method === "GET" && describedIdentity) {
+				const identity = identities.find(
+					(entry) =>
+						entry.projectId === describedIdentity[1] &&
+						entry.id === describedIdentity[2],
+				);
+				if (!identity) return missing();
+				const { id, name, projectId, metadata } = identity;
+				return send(200, {
+					identity: { id, name, projectId, metadata: metadata ?? [] },
+				});
 			}
 			const projectIdentity =
 				/^\/api\/v1\/projects\/([^/]+)\/identities$/u.exec(path);
@@ -184,6 +210,7 @@ export async function startStubInfisical(): Promise<StubInfisical> {
 					name: String(body.name),
 					projectId: projectIdentity[1] ?? "",
 					role: String(first.role),
+					metadata: body.metadata ?? [],
 				});
 				return send(200, { identity: { id, name: body.name } });
 			}

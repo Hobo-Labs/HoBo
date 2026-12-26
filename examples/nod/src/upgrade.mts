@@ -11,7 +11,6 @@ import { openLocalContainerMaintenance } from "@hobo/cli/local-container-mainten
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import { isJsonObject, isJsonString, parseJsonValue } from "@hobo/core/json";
 import { withSqliteLease } from "@hobo/data-sqlite";
-
 import { ensureAsset, present, privateDirectory } from "./assets.mts";
 import { nodBackupJournal, openNodBackups } from "./backup.mts";
 import { isIdle } from "./backup-capture.mts";
@@ -33,6 +32,7 @@ import {
 	requireImageBuilder,
 	requireSupportedHost,
 } from "./host.mts";
+import { upgradeLayout } from "./layouts.mts";
 import { prepareImages } from "./prepare-images.mts";
 import { copyProject, pinFolder, pinnedRevisionOf } from "./project-folder.mts";
 import { proxySettings, useProxy, warnWithoutDaemonProxy } from "./proxy.mts";
@@ -51,7 +51,6 @@ import {
 	readUpgradeReport,
 	type UpgradeJournal,
 	type UpgradeReport,
-	upgradeLayout,
 } from "./upgrade-journal.mts";
 import { difference, observe } from "./upgrade-observation.mts";
 import { checkUpgrade, UpgradeRefused } from "./upgrade-preflight.mts";

@@ -1,7 +1,7 @@
 {
 	"recipeId": "recipe.cloudflare-neon-upstash.polyglot-saas/v1",
 	"topologyDigest": "sha256:f409462fbff86e714727a760782a3a301a6ea7853139592e4bbf2788cf0355a1",
-	"resolutionDigest": "sha256:facf56f946cf710e6cd01fb446cce30803c815f00fba72f0a40a7bc54bcd64d0",
+	"resolutionDigest": "sha256:be134f8de3ced8e3d12fbba771772e81c3ae84fbd589bb0d6cb6c8bc172d1aed",
 	"topology": {
 		"schemaVersion": "hobo.resolved-topology/v1",
 		"recipeId": "recipe.cloudflare-neon-upstash.polyglot-saas/v1",
@@ -148,7 +148,7 @@
 				"mode": "resource-claim",
 				"actionCount": 1,
 				"deadlineMs": 1700086400000,
-				"creatorAuthorityAfterClaim": "rotatable",
+				"creatorAuthorityAfterClaim": "absent",
 				"postClaimActions": [
 					"rotate-binding"
 				]
@@ -199,7 +199,7 @@
 	"widenings": [],
 	"trustEvidenceRefs": [
 		"cloudflare.temporary-workers-api/v1#sha256:cdcd88566d33d7d5548f8b3c464c2c11163873900894d20d11ba46afa9bba931",
-		"neon.claimable-postgres/v1#sha256:2b1d404bd632371e23b7e98d52ee236c6b96585a6a473e154e9f9728f2588ac6",
+		"neon.claimable-postgres/v1#sha256:0ad9fbca0ac5825f04e337c0b489fad168b0c7def66ddfcc3eaa03e518841340",
 		"upstash.temporary-redis/v1#sha256:39924923b3c7ed1641a912fc7f4112a70c02cd8b4d36c40dc0571b34472789f8"
 	],
 	"conformanceEvidenceRefs": [

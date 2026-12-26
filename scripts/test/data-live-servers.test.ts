@@ -151,6 +151,8 @@ describe("the containers", () => {
 			"max_replication_slots=20",
 			"-c",
 			"max_wal_senders=20",
+			"-c",
+			"fsync=off",
 		]);
 		assert.equal(argv[argv.indexOf("--name") + 1], "pg");
 	});

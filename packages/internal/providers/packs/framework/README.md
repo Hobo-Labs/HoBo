@@ -191,10 +191,10 @@ log, or a receipt.
   only, one repository across architectures, a required volume-name key when
   persistence is required, no default on a required or secret-ref field,
   `shell: false`, and `realization: "pack"`.
-- `contracts/pack-framework-oci-registry.pact.json` — the boundary with an OCI
-  Distribution registry: manifest pull **by digest** and the
-  `Docker-Content-Digest` response header, plus the interaction where the returned
-  digest disagrees with the requested one.
+- `test/contracts/resource-semantics.pact.test.ts` — the boundary with the
+  `@hobo/control-plane` catalog: the resource semantics `toPackResourceSemantics`
+  sends for a yard-owned pack and for one that migrates when claimed. The catalog
+  parses them and derives the candidate `toPackSelectionCandidate` returns.
 
 ## Sources
 

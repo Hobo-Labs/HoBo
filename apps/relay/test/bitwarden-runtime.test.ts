@@ -81,6 +81,69 @@ describe("Bitwarden workload configuration", () => {
 		expect(mint).toHaveBeenCalledTimes(2);
 		expect(mint.mock.calls[0]).not.toEqual(mint.mock.calls[1]);
 	});
+	it.each(["initial", "renewal"] as const)(
+		"releases shared reads after a stalled %s proof and ignores late credentials",
+		async (phase) => {
+			const controller = new AbortController();
+			const deadline = vi
+				.spyOn(AbortSignal, "timeout")
+				.mockReturnValueOnce(controller.signal);
+			try {
+				let release: ((proof: string) => void) | undefined;
+				const pending = new Promise<string>((resolve) => {
+					release = resolve;
+				});
+				let notify: (() => void) | undefined;
+				const started = new Promise<void>((resolve) => {
+					notify = resolve;
+				});
+				let count = 0;
+				const mint = vi.fn(async () => {
+					count++;
+					if (count === (phase === "initial" ? 1 : 2)) {
+						notify?.();
+						return pending;
+					}
+					return "opaque";
+				});
+				const fetcher = vi.fn<typeof fetch>(async () =>
+					Response.json({ entries }),
+				);
+				if (phase === "renewal")
+					fetcher.mockResolvedValueOnce(
+						new Response(null, {
+							status: 503,
+							headers: { "HoBo-Reader": "resumed" },
+						}),
+					);
+				const source = relayConfigSourceFromEnv(env, {
+					bundled,
+					workloadJwt: mint,
+					fetch: fetcher,
+				});
+				const loader = createRelayRuntimeConfigLoader({ source });
+				const first = Promise.allSettled([loader.load(), loader.load()]);
+				await started;
+				expect(deadline).toHaveBeenCalledWith(25_000);
+				controller.abort();
+				const settled = await Promise.race([
+					first,
+					new Promise<null>((resolve) => setImmediate(() => resolve(null))),
+				]);
+				expect(settled).toMatchObject([
+					{ status: "rejected", reason: { denied: false } },
+					{ status: "rejected", reason: { denied: false } },
+				]);
+				await expect(loader.load()).resolves.toBeDefined();
+				release?.("late");
+				await new Promise<void>((resolve) => setImmediate(resolve));
+				expect(fetcher).toHaveBeenCalledTimes(phase === "initial" ? 1 : 2);
+				expect(mint).toHaveBeenCalledTimes(phase === "initial" ? 2 : 3);
+			} finally {
+				deadline.mockRestore();
+			}
+		},
+	);
 	it("renews the workload proof once only after a confirmed reader wake", async () => {
 		const waking = () =>
 			new Response(null, {
