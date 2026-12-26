@@ -735,6 +735,11 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					});
 				return { result: orchestrated };
 			}
+			if (tenantQuota && orchestrated.status === "rolled-back")
+				await releaseDeploymentQuota(
+					{ store: runtime.store, tenantQuota },
+					{ tenant: scope.tenant, deploymentId },
+				);
 			const blocked = (orchestrated.blockedProviderMoves ?? []).map((move) => ({
 				type: "provider.move-blocked",
 				resourceId: move.resource,
@@ -958,6 +963,7 @@ const WAITING_PROMOTION: ReadonlySet<PromotionState> = new Set([
 	PromotionState.RESOLVING,
 	PromotionState.AWAITING_APPROVAL,
 	PromotionState.AWAITING_WINDOW,
+	PromotionState.APPLYING,
 ]);
 const HELD_PROMOTION: ReadonlySet<PromotionState> = new Set([
 	PromotionState.AWAITING_APPROVAL,

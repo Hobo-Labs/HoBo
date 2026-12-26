@@ -77,7 +77,7 @@ function oneDeployment() {
 	return { quota, outage };
 }
 
-function yard(tenantQuota: DeploymentQuotaAuthority) {
+function yard(tenantQuota: DeploymentQuotaAuthority, refusedApply?: string) {
 	const dataDir = mkdtempSync(join(tmpdir(), "hobo-yard-quota-"));
 	const store = createRuntimeLocalEventStore({ dataDir });
 	onTestFinished(() => {
@@ -85,6 +85,20 @@ function yard(tenantQuota: DeploymentQuotaAuthority) {
 		rmSync(dataDir, { recursive: true, force: true });
 	});
 	const live = new Set<string>();
+	const provider = createInProcessExecutor({
+		iac: {
+			id: "local",
+			preview: async () => ({ summary: "one change", changes: 1 }),
+			apply: async ({ deploymentId }) => {
+				live.add(deploymentId);
+				return {};
+			},
+			destroy: async ({ deploymentId }) => {
+				live.delete(deploymentId);
+			},
+			refresh: async () => ({ drift: false, observed: {} }),
+		},
+	});
 	const client = createYardClient({
 		deployment: { kind: "cloud" },
 		store,
@@ -92,20 +106,18 @@ function yard(tenantQuota: DeploymentQuotaAuthority) {
 		registry,
 		tenantQuota,
 		broker: createInProcessCredentialBroker(),
-		executor: createInProcessExecutor({
-			iac: {
-				id: "local",
-				preview: async () => ({ summary: "one change", changes: 1 }),
-				apply: async ({ deploymentId }) => {
-					live.add(deploymentId);
-					return {};
-				},
-				destroy: async ({ deploymentId }) => {
-					live.delete(deploymentId);
-				},
-				refresh: async () => ({ drift: false, observed: {} }),
+		executor: {
+			...provider,
+			run(program, credential) {
+				return provider.run(
+					program,
+					credential,
+					program.deploymentId === refusedApply && program.action === "apply"
+						? { egressAttempts: [{ target: "https://outside.invalid" }] }
+						: {},
+				);
 			},
-		}),
+		},
 	});
 	return {
 		live,
@@ -151,4 +163,12 @@ it("reports a unit it could not return, and returns it when down runs again", as
 	outage.active = false;
 	expect((await down("web")).status).toBe("destroyed");
 	expect((await up("api")).status).toBe("deployed");
+});
+
+it("returns the quota unit when a fatal first apply rolls back automatically", async () => {
+	const { live, up } = yard(oneDeployment().quota, "web");
+	expect((await up("web")).status).toBe("rolled-back");
+	expect(live.size).toBe(0);
+	expect((await up("api")).status).toBe("deployed");
+	expect([...live]).toEqual(["api"]);
 });

@@ -168,16 +168,16 @@ function yard(lane: "cloud" | "cd", region?: string) {
 		holdPromotions: () => {
 			knobs.gate = "require-approval";
 		},
-		rejectPromotions: () => {
+		setPromotionState: (state: PromotionState) => {
 			knobs.gate = "require-approval";
 			promotions.get = async (id) => {
 				const promotion = await delivery.promotions.get(id);
-				return promotion && { ...promotion, state: PromotionState.REJECTED };
+				return promotion && { ...promotion, state };
 			};
 			promotions.list = async (query) =>
 				(await delivery.promotions.list(query)).map((promotion) => ({
 					...promotion,
-					state: PromotionState.REJECTED,
+					state,
 				}));
 		},
 		loseArtifacts: () => {
@@ -244,9 +244,20 @@ it.each(["cloud", "cd"] as const)(
 );
 
 it("gives the place back when the promotion of a first install is rejected", async () => {
-	const { store, up, rejectPromotions } = yard("cd");
+	const { store, up, setPromotionState } = yard("cd");
 	await publishRelease(store, release(1), OPERATOR);
-	rejectPromotions();
+	setPromotionState(PromotionState.REJECTED);
+	expect((await up("a")).outcome).toEqual(["HOBO_PROMOTION_REFUSED"]);
+	expect(await releaseStatuses(store, Date.now())).toMatchObject([
+		{ activeInstalls: 0 },
+	]);
+});
+
+it("returns the first place refused on a deployment already serving an unrelated build", async () => {
+	const { store, up, setPromotionState } = yard("cd");
+	await publishRelease(store, release(1), OPERATOR);
+	expect((await up("a", manifest({}))).outcome).toBe("deployed");
+	setPromotionState(PromotionState.REJECTED);
 	expect((await up("a")).outcome).toEqual(["HOBO_PROMOTION_REFUSED"]);
 	expect(await releaseStatuses(store, Date.now())).toMatchObject([
 		{ activeInstalls: 0 },
@@ -254,7 +265,7 @@ it("gives the place back when the promotion of a first install is rejected", asy
 });
 
 it("keeps the place of a torn down install while its promotion can still apply", async () => {
-	const { store, up, down, holdPromotions, rejectPromotions } = yard("cd");
+	const { store, up, down, holdPromotions, setPromotionState } = yard("cd");
 	const active = async () =>
 		(await releaseStatuses(store, Date.now()))[0]?.activeInstalls;
 	await publishRelease(store, release(1), OPERATOR);
@@ -262,7 +273,10 @@ it("keeps the place of a torn down install while its promotion can still apply",
 	expect((await up("a")).outcome).toEqual(["HOBO_PROMOTION_HELD"]);
 	await down("a");
 	expect(await active()).toBe(1);
-	rejectPromotions();
+	setPromotionState(PromotionState.APPLYING);
+	expect(await down("a")).toBe("destroyed");
+	expect((await up("b")).outcome).toEqual(["release.limit-reached"]);
+	setPromotionState(PromotionState.REJECTED);
 	await down("a");
 	expect(await active()).toBe(0);
 });
