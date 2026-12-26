@@ -35,6 +35,7 @@ import {
 	createPlanCommand,
 	createUpCommand,
 	monthlyCostAfterCredit,
+	type PlanCommandDeps,
 } from "../src/index.js";
 
 const web = {
@@ -80,7 +81,10 @@ function costBook(maxFirstMonthCost: string) {
 	);
 }
 
-function cli(startDay: number = placementInventory.startDay) {
+function cli(
+	startDay: number = placementInventory.startDay,
+	previewLocalUp?: PlanCommandDeps["previewLocalUp"],
+) {
 	const store = createRuntimeLocalEventStore({
 		dataDir: path.join(root, `store-${stores.length}`),
 		clock: createManualClock(),
@@ -104,7 +108,11 @@ function cli(startDay: number = placementInventory.startDay) {
 	};
 	return createHoboCli({
 		commands: {
-			plan: createPlanCommand({ runtime, now: () => startDay * 86_400_000 }),
+			plan: createPlanCommand({
+				runtime,
+				...(previewLocalUp && { previewLocalUp }),
+				now: () => startDay * 86_400_000,
+			}),
 			up: createUpCommand({ runtime }),
 		},
 	});
@@ -195,6 +203,71 @@ describe("hobo plan hosting costs", () => {
 				{ id: "small-host", reasons: ["region"] },
 			],
 		});
+	});
+
+	it("prices the source Bindle that a local up would run", async () => {
+		await costBook("5");
+		await mkdir(path.join(project, "src"));
+		await writeFile(
+			path.join(project, "src/bindle.mjs"),
+			`import { bindle } from ${JSON.stringify(import.meta.resolve("@hobo/bindles"))};
+export default bindle("shop", (b) => ({ sessions: b.kv() }));
+`,
+		);
+		const { stdout } = await cli(undefined, async () => ({
+			ok: true,
+			status: "ok",
+			code: "HOBO_OK",
+			message: "local preview",
+			data: { command: "plan", resources: [{ name: "sessions" }] },
+		})).run(["plan", "--json"], { cwd: project });
+		const { data, message } = JSON.parse(stdout);
+		expect(message).toMatch(/^local preview\n/);
+		expect(data.resources).toEqual([{ name: "sessions" }]);
+		expect(data.costs).toMatchObject({ resources: ["sessions"] });
+		expect(data).not.toHaveProperty("planHash");
+	});
+
+	it("refuses with the reason a local up would give", async () => {
+		const refusal = {
+			ok: false,
+			status: "no_bindle",
+			code: "HOBO_UP_NO_BINDLE",
+			message: "no source",
+			data: { command: "plan" },
+		};
+		const { exitCode, stdout } = await cli(undefined, async () => refusal).run(
+			["plan", "--json"],
+			{ cwd: project },
+		);
+		expect(exitCode).toBe(1);
+		expect(JSON.parse(stdout)).toMatchObject(refusal);
+	});
+
+	it("returns a local preview that lists no resources without loading a Bindle", async () => {
+		await costBook("5");
+		await writeFile(path.join(project, "app.js"), "document.title = 'x';");
+		const preview = {
+			ok: true,
+			status: "ok",
+			code: "HOBO_OK",
+			message: "Would serve 2 files",
+			data: { command: "plan" },
+		};
+		const { exitCode, stdout } = await cli(undefined, async () => preview).run(
+			["plan", "--json"],
+			{ cwd: project },
+		);
+		expect(exitCode).toBe(0);
+		expect(JSON.parse(stdout)).toMatchObject(preview);
+	});
+
+	it("plans the compiled file when up would not run on this computer", async () => {
+		const { stdout } = await cli(undefined, async () => undefined).run(
+			["plan", "--json"],
+			{ cwd: project },
+		);
+		expect(JSON.parse(stdout).data.dependencyOrder).toEqual(["orders", "web"]);
 	});
 
 	it("leaves the plan unchanged without a cost book", async () => {

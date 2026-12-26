@@ -47,7 +47,6 @@ import { runGithubCeremony } from "./ci-github-connect.js";
 import { CI_HELP } from "./ci-help.js";
 import { runCiInit } from "./ci-init.js";
 import { runCiInsights } from "./ci-insights.js";
-import type { readRelayDeployToken } from "./ci-relay-deploy-credential.js";
 import type { VercelCliRunner } from "./ci-relay-provision.js";
 import { runCiRoute } from "./ci-route.js";
 import { runCiRuns } from "./ci-runs.js";
@@ -493,7 +492,6 @@ export function createCiCommand(
 		now?: () => number;
 		/** The Vercel transport of `hobo ci deploy`; the global fetch when absent. */
 		vercelFetch?: VercelFetch;
-		deployCredentials?: TrustedVault;
 		ownerSession?: TrustedVault;
 		ownerFor?: (
 			cwd: string,
@@ -513,7 +511,6 @@ export function createCiCommand(
 		ownerSettings?: Parameters<
 			typeof loadOwnerDeployCredentials
 		>[0]["ownerSettings"];
-		readDeployCredential?: typeof readRelayDeployToken;
 		/** The Vercel CLI `hobo ci deploy --provision` runs; spawned when absent. */
 		vercelCli?: VercelCliRunner;
 		vercelBuild?: VercelBuildRunner;
@@ -763,12 +760,6 @@ export function createCiCommand(
 					...bindingStoreFor(deps.ownerEntries, flags.cwd),
 					...(deps.credentialFetch !== undefined
 						? { credentialFetch: deps.credentialFetch }
-						: undefined),
-					...(deps.deployCredentials !== undefined
-						? { credentials: deps.deployCredentials }
-						: undefined),
-					...(deps.readDeployCredential !== undefined
-						? { readDeployCredential: deps.readDeployCredential }
 						: undefined),
 					...(deps.ownerCredentials !== undefined
 						? { ownerCredentials: deps.ownerCredentials(flags.cwd) }

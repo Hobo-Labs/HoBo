@@ -88,6 +88,20 @@ async function runNamingHome(
 		present: presentRelayConfirmation,
 		fetch,
 	});
+	if (admission === "owner-handoff") {
+		if (!parsed || (parsed.verb !== "ci" && parsed.verb !== "cd")) return 1;
+		applyEgressToProcess(process.env);
+		const { runOwnerHandoff } = await import("../owner-handoff.js");
+		const result = await runOwnerHandoff(parsed.verb, parsed.cwd, (line) =>
+			process.stderr.write(`${line}\n`),
+		);
+		if (parsed.flags.json) process.stdout.write(`${JSON.stringify(result)}\n`);
+		else
+			(result.ok ? process.stdout : process.stderr).write(
+				`${result.message} (${result.code})\n`,
+			);
+		return result.ok ? 0 : 1;
+	}
 	if (admission === "denied") {
 		const state = relaySessions.state();
 		const failure = state.status === "failed" ? state.error : undefined;

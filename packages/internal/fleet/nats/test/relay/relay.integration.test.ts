@@ -159,6 +159,40 @@ describe("device connections on nats-server", () => {
 		await acceptor.stop();
 	}, 60_000);
 
+	it("delivers a dial made while the device is between two connections, once", async () => {
+		if (integration === undefined) throw new Error("no integration");
+		const initiatorKeys = await integration.device([Role.EXECUTOR]);
+		const acceptorKeys = await integration.device([Role.EXECUTOR]);
+		const initiatorBus = await integration.connect(initiatorKeys);
+		let acceptorBus: FleetBus | undefined =
+			await integration.connect(acceptorKeys);
+		const initiator = createBusRelayTransport(() => initiatorBus);
+		const acceptor = createBusRelayTransport(() => acceptorBus);
+		await initiator.start(initiatorKeys);
+		await acceptor.start(acceptorKeys);
+		let handled = 0;
+		const subscription = acceptor.accept(
+			async () => true,
+			async () => {
+				handled += 1;
+			},
+		);
+		await acceptorBus.close();
+		acceptorBus = undefined;
+		const dialled = initiator.dial({
+			grant: grantBetween(initiatorKeys, acceptorKeys),
+			signal: new AbortController().signal,
+		});
+		acceptorBus = await integration.connect(acceptorKeys);
+		const outcome = await dialled;
+		expect(outcome.ok ? "delivered" : outcome.error).toBe("delivered");
+		expect(handled).toBe(1);
+		if (outcome.ok) await outcome.value.close();
+		await subscription.stop();
+		await initiator.stop();
+		await acceptor.stop();
+	}, 60_000);
+
 	it("gives an observer no session: its template cannot publish relay subjects", async () => {
 		if (integration === undefined) throw new Error("no integration");
 		const observerKeys = await integration.device([Role.OBSERVER]);
