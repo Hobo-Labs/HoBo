@@ -447,3 +447,5 @@ and path isolation.
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+The shared `builtWorkspaceModule` rule lets Node load compiled workspace
+dependencies directly while Vite transforms source and tests.
