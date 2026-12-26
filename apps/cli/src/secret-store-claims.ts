@@ -29,9 +29,13 @@ const Attempt = z
 		state: z.enum(["in-flight", "created", "failed"]),
 		ref: z.string().min(1),
 		attemptedAtMs: z.number().int().nonnegative(),
-		databaseId: z.string().min(1).optional(),
 	})
-	.strict();
+	.catchall(z.string().min(1));
+
+function namesResource(record: IdempotencyRecord): boolean {
+	const { key, state, ref, attemptedAtMs, ...resource } = record;
+	return Object.keys(resource).length > 0;
+}
 
 /** The longest run of failed attempts read before giving up on an intent. */
 const MAX_ATTEMPTS = 64;
@@ -84,8 +88,7 @@ export function secretStoreClaims(
 		}
 		if (!parsed.success || parsed.data.key !== key)
 			throw new Error("The provisioning claim is not valid.");
-		const { databaseId, ...rest } = parsed.data;
-		return databaseId === undefined ? rest : { ...rest, databaseId };
+		return parsed.data;
 	};
 
 	const read = async (key: string, attempt: number) => {
@@ -121,7 +124,7 @@ export function secretStoreClaims(
 			return (await latest(key))?.record;
 		},
 		async claim(record) {
-			if (record.state !== "in-flight" || record.databaseId !== undefined)
+			if (record.state !== "in-flight" || namesResource(record))
 				throw new Error("A provisioning claim must start in flight.");
 			if (claimedKeys.has(record.key))
 				throw new Error("A claim store instance cannot reuse an intent.");
@@ -147,7 +150,7 @@ export function secretStoreClaims(
 				claim === undefined ||
 				claim.ref !== record.ref ||
 				record.state === "in-flight" ||
-				(record.state === "created") !== (record.databaseId !== undefined)
+				(record.state === "created") !== namesResource(record)
 			)
 				throw new Error(
 					`No matching claim is held for ${record.key}, or its outcome is invalid.`,

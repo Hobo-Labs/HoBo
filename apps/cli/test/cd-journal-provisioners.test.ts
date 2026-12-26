@@ -22,6 +22,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { neonJournalProvisioner } from "../src/cd-journal-provisioners.js";
 import { secretStoreClaims } from "../src/secret-store-claims.js";
+import { fakeNeonApi, NEON_FIXTURE_CONNECTION } from "./support/fake-neon.js";
 import { infisicalClaimStore } from "./support/infisical-claim-store.js";
 
 // Neon Claimable Postgres has no server-side idempotency: a second create is a
@@ -35,18 +36,6 @@ function memoryStore(): OpenedSecretStore {
 		reference: (name) => `infisical://proj/prod/hobo-cd/${name}`,
 	};
 }
-
-const created = {
-	id: "01999999-0000-7000-8000-000000000001",
-	status: "UNCLAIMED",
-	neon_project_id: "fake-project-00000001",
-	connection_string:
-		"postgresql://neondb_owner:fixture@ep-fake-000001-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require",
-	claim_url: "https://neon.new/claim/01999999-0000-7000-8000-000000000001",
-	expires_at: "2026-08-11T12:00:00.000Z",
-	created_at: "2026-08-08T12:00:00.000Z",
-	updated_at: "2026-08-08T12:00:00.000Z",
-};
 
 function secretsManager() {
 	const secrets = new Map<string, BitwardenSecret>();
@@ -171,11 +160,7 @@ const fixtureClaims = (store: OpenedSecretStore) =>
 	});
 
 async function expectOneDatabase(machine: () => OpenedSecretStore) {
-	const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
-		String(input).endsWith("/database")
-			? Response.json(created, { status: 201 })
-			: Response.json(created),
-	);
+	const { fetch, creates } = fakeNeonApi();
 	const provisioner = neonJournalProvisioner(fetch);
 	const input = {
 		member: "journal-1",
@@ -191,11 +176,9 @@ async function expectOneDatabase(machine: () => OpenedSecretStore) {
 				name: "ClaimStoreUnavailableError",
 			});
 	expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1);
-	expect(
-		fetch.mock.calls.filter(([, init]) => init?.method === "POST"),
-	).toHaveLength(1);
+	expect(creates()).toBe(1);
 	const again = await provisioner.create({ ...input, store: machine() });
-	expect(again.connectionString).toBe(created.connection_string);
+	expect(again.connectionString).toBe(NEON_FIXTURE_CONNECTION);
 }
 
 describe("the CD journal provisioner", () => {
@@ -280,11 +263,7 @@ describe("the CD journal provisioner", () => {
 			port: createBitwardenSecretsPort({ client: manager.client, binding }),
 			reference: (name) => `bitwarden://fixture/${name}`,
 		};
-		const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
-			String(input).endsWith("/database")
-				? Response.json(created, { status: 201 })
-				: Response.json(created),
-		);
+		const { fetch, creates } = fakeNeonApi();
 		const provisioner = neonJournalProvisioner(fetch);
 		const input = {
 			member: "journal-1",
@@ -301,20 +280,14 @@ describe("the CD journal provisioner", () => {
 				expect(result.reason).not.toMatchObject({
 					name: "ClaimStoreUnavailableError",
 				});
-		expect(
-			fetch.mock.calls.filter(([, init]) => init?.method === "POST"),
-		).toHaveLength(1);
+		expect(creates()).toBe(1);
 		const again = await provisioner.create(input);
-		expect(again.connectionString).toBe(created.connection_string);
+		expect(again.connectionString).toBe(NEON_FIXTURE_CONNECTION);
 	});
 
 	it("creates once under a claim in the owner's store, and adopts on a re-run", async () => {
 		const store = memoryStore();
-		const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
-			String(input).endsWith("/database")
-				? Response.json(created, { status: 201 })
-				: Response.json(created),
-		);
+		const { fetch, creates } = fakeNeonApi();
 		const provisioner = neonJournalProvisioner(fetch, fixtureClaims);
 		const input = {
 			member: "journal-1",
@@ -327,10 +300,7 @@ describe("the CD journal provisioner", () => {
 			provisioner.create(input),
 		]);
 		expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1);
-		const posts = () =>
-			fetch.mock.calls.filter(([, init]) => init?.method === "POST").length;
-		expect(posts()).toBe(1);
-		// The claim, with the database id, is in the store.
+		expect(creates()).toBe(1);
 		const claim = await store.port.access(
 			"HOBO_CD_JOURNAL_CLAIM_HOBO_CD_JOURNAL_JOURNAL_1_1_RESULT",
 		);
@@ -338,23 +308,20 @@ describe("the CD journal provisioner", () => {
 			claim.status === "ok" && JSON.parse(claim.material ?? "{}"),
 		).toMatchObject({
 			state: "created",
-			databaseId: created.id,
 		});
 		// A later run adopts the database it made instead of creating another.
 		const again = await provisioner.create(input);
-		expect(again.connectionString).toBe(created.connection_string);
-		expect(posts()).toBe(1);
+		expect(again.connectionString).toBe(NEON_FIXTURE_CONNECTION);
+		expect(creates()).toBe(1);
 	});
 
 	it("tries again after a definite failure, under a new attempt", async () => {
 		const store = memoryStore();
 		let first = true;
-		const fetch = vi.fn<typeof globalThis.fetch>(async () => {
-			if (first) {
-				first = false;
-				return new Response('{"message":"slow down"}', { status: 429 });
-			}
-			return Response.json(created, { status: 201 });
+		const { fetch } = fakeNeonApi(() => {
+			if (!first) return undefined;
+			first = false;
+			return new Response('{"message":"slow down"}', { status: 429 });
 		});
 		const provisioner = neonJournalProvisioner(fetch, fixtureClaims);
 		const input = {
@@ -364,7 +331,7 @@ describe("the CD journal provisioner", () => {
 		};
 		await expect(provisioner.create(input)).rejects.toThrow();
 		await expect(provisioner.create(input)).resolves.toMatchObject({
-			connectionString: created.connection_string,
+			connectionString: NEON_FIXTURE_CONNECTION,
 		});
 		const second = await store.port.access(
 			"HOBO_CD_JOURNAL_CLAIM_HOBO_CD_JOURNAL_JOURNAL_2_2_RESULT",

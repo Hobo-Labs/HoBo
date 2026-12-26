@@ -66,7 +66,7 @@ const driven = (overrides: NeonCandidateOverrides = {}): SelectionCandidate =>
 	});
 
 describe("data.postgres/v1 selection", () => {
-	it("refuses the shipped product because nothing provisions neon.new any more", () => {
+	it("selects the shipped product", () => {
 		const result = selectCapabilityImplementation({
 			requirement: parseCapabilityRequirement({
 				requiredProfiles: [{ profileId: "data.postgres/v1" }],
@@ -76,13 +76,7 @@ describe("data.postgres/v1 selection", () => {
 			policy: DEFAULT_TRUST_POLICY,
 			nowMs: NOW_MS,
 		});
-		expect(result.winner).toBeUndefined();
-		expect(result.rejections).toMatchObject([
-			{
-				definitionId: "neon.claimable-postgres/v1",
-				code: "NO_REGISTERED_DRIVER",
-			},
-		]);
+		expect(result.winner?.definitionId).toBe("neon.claimable-postgres/v1");
 	});
 
 	it("selects the Neon product and rejects the relational-only product", () => {

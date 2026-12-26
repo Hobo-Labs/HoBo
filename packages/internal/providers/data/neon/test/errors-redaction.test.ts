@@ -214,7 +214,7 @@ describe("NeonProviderError", () => {
 describe("providerErrorForStatus", () => {
 	it("maps 429 to a retryable rate limit, carrying the delay", () => {
 		const error = providerErrorForStatus(429, {
-			method: "GET",
+			operation: "read",
 			retryAfterMs: 2_000,
 		});
 		expect(error.code).toBe("PROVIDER_RATE_LIMITED");
@@ -226,7 +226,7 @@ describe("providerErrorForStatus", () => {
 		// A scheduler distinguishes "wait this long" from "back off however you
 		// normally do"; a fabricated delay would override its own policy.
 		expect(
-			providerErrorForStatus(429, { method: "GET" }).retryAfterMs,
+			providerErrorForStatus(429, { operation: "read" }).retryAfterMs,
 		).toBeUndefined();
 	});
 
@@ -234,7 +234,7 @@ describe("providerErrorForStatus", () => {
 		// Retrying an auth failure with the same credential produces the same
 		// failure, and quickly enough to look like an attack.
 		for (const status of [401, 403]) {
-			const error = providerErrorForStatus(status, { method: "GET" });
+			const error = providerErrorForStatus(status, { operation: "read" });
 			expect(error.code, String(status)).toBe("PROVIDER_AUTH_FAILED");
 			expect(error.retryable).toBe(false);
 			expect(error.message).toContain(String(status));
@@ -242,15 +242,38 @@ describe("providerErrorForStatus", () => {
 	});
 
 	it("maps 409 to a provisioning conflict", () => {
-		expect(providerErrorForStatus(409, { method: "POST" }).code).toBe(
+		expect(providerErrorForStatus(409, { operation: "read" }).code).toBe(
 			"PROVISIONING_CONFLICT",
 		);
+	});
+
+	it.each([
+		["invalid_grant", "CLAIM_NOT_VERIFIED"],
+		["project_claimed", "CLAIM_NOT_VERIFIED"],
+		["project_expired", "LEASE_EXPIRED"],
+		["claim_in_progress", "PROVISIONING_CONFLICT"],
+	])("reads Neon's %s before the status", (providerCode, code) => {
+		expect(
+			providerErrorForStatus(400, {
+				operation: "exchange",
+				envelope: { code: providerCode, retryable: false },
+			}),
+		).toMatchObject({ code, retryable: false, detail: { providerCode } });
+	});
+
+	it("lets Neon's retryable flag decide a read", () => {
+		const read = (retryable: boolean) =>
+			providerErrorForStatus(502, {
+				operation: "read",
+				envelope: { code: "upstream_error", retryable },
+			}).retryable;
+		expect([read(true), read(false)]).toEqual([true, false]);
 	});
 
 	it("treats a 5xx on a create as ambiguous rather than retryable", () => {
 		// "Failed" and "created but not acknowledged" are indistinguishable from
 		// here. Retrying would provision a second database and bill for it.
-		const error = providerErrorForStatus(503, { method: "POST" });
+		const error = providerErrorForStatus(503, { operation: "create" });
 		expect(error.code).toBe("PROVIDER_OPERATION_AMBIGUOUS");
 		expect(error.retryable).toBe(false);
 		expect(error.message).toContain("may or may not exist");
@@ -259,7 +282,7 @@ describe("providerErrorForStatus", () => {
 	it("treats a 5xx on a read as retryable", () => {
 		// Reading twice costs nothing, so the same status means something
 		// different depending on what was attempted.
-		const error = providerErrorForStatus(503, { method: "GET" });
+		const error = providerErrorForStatus(503, { operation: "read" });
 		expect(error.code).toBe("PROVIDER_CONTRACT_CHANGED");
 		expect(error.retryable).toBe(true);
 	});
@@ -267,25 +290,23 @@ describe("providerErrorForStatus", () => {
 	it("maps an unexpected status to a contract change, saying so", () => {
 		// A 418 or a 302 from this API means it is not the API HoBo was built
 		// against, which is a different problem from a failure it anticipated.
-		const error = providerErrorForStatus(418, { method: "GET" });
+		const error = providerErrorForStatus(418, { operation: "read" });
 		expect(error.code).toBe("PROVIDER_CONTRACT_CHANGED");
 		expect(error.message).toContain("unexpected 418");
 		expect(error.retryable).toBe(false);
 	});
 
-	it("records the status and method in the detail", () => {
-		// The method is what makes a 5xx ambiguous or retryable, so a reader of
-		// the detail needs it to understand the code they were given.
+	it("records the status and operation in the detail", () => {
 		expect(
-			providerErrorForStatus(500, { method: "POST" }).detail,
-		).toMatchObject({ status: 500, method: "POST" });
+			providerErrorForStatus(500, { operation: "create" }).detail,
+		).toMatchObject({ status: 500, operation: "create" });
 	});
 
 	it("redacts and bounds the body before putting it in the detail", () => {
 		// The body is upstream text landing in a structured field that gets
 		// serialized into receipts.
 		const error = providerErrorForStatus(500, {
-			method: "GET",
+			operation: "read",
 			body: `conn postgres://a:pw@db/main ${"x".repeat(300)}`,
 		});
 		const body = String(error.detail.body);
@@ -298,14 +319,16 @@ describe("providerErrorForStatus", () => {
 		// An empty `body: ""` in a receipt reads as "the provider replied with
 		// an empty body", which is a different fact from "there was no body".
 		expect(
-			"body" in providerErrorForStatus(500, { method: "GET" }).detail,
-		).toBe(false);
-		expect(
-			"body" in providerErrorForStatus(500, { method: "GET", body: "" }).detail,
+			"body" in providerErrorForStatus(500, { operation: "read" }).detail,
 		).toBe(false);
 		expect(
 			"body" in
-				providerErrorForStatus(500, { method: "GET", body: "   \n " }).detail,
+				providerErrorForStatus(500, { operation: "read", body: "" }).detail,
+		).toBe(false);
+		expect(
+			"body" in
+				providerErrorForStatus(500, { operation: "read", body: "   \n " })
+					.detail,
 		).toBe(false);
 	});
 });

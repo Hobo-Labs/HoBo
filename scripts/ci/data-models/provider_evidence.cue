@@ -251,17 +251,27 @@ observations: {
 		}
 	}
 	"packages/internal/providers/data/neon": {
-		"https://neon.com/docs/reference/claimable-postgres": {
-			checkedAt: "2026-08-08"
-			quotes:    ["https://neon.new/api/v1/database"]
+		"https://neon.com/docs/reference/claimable-neon": {
+			checkedAt: "2026-12-26"
+			quotes: [
+				"https://claimable.neon.tech/v1/agent/identity",
+				"https://claimable.neon.tech/v1/oauth2/token",
+				"https://claimable.neon.tech/v1/projects/quiet-fog-12345678/credentials",
+				"https://claimable.neon.tech/v1/projects/quiet-fog-12345678/claim",
+				"Projects run Postgres 18. Unclaimed projects expire in 72 hours",
+				"100 MB storage and 1 GB transfer",
+				"Claim codes expire in 15 minutes",
+				"it revokes the project key, access tokens, and database password",
+			]
 		}
-		"https://neon.com/blog/neon-launchpad": {
-			checkedAt: "2026-08-08"
-			quotes:    ["Your connection strings will continue to work"]
-		}
-		"https://neon.new/": {
-			checkedAt: "2026-08-08"
-			quotes:    ["curl -X POST https://neon.new/api/v1/database"]
+		"https://neon.com/auth.md": {
+			checkedAt: "2026-12-26"
+			quotes: [
+				"POST https://claimable.neon.tech/v1/agent/identity",
+				"POST https://claimable.neon.tech/v1/oauth2/token",
+				"is optional and defaults to `aws-us-east-2`",
+				"The unclaimed project dies at `expires_at` (72 hours today)",
+			]
 		}
 	}
 	"packages/internal/providers/data/prisma-postgres": {

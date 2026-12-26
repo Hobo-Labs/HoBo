@@ -54,10 +54,7 @@ export function neonJournalProvisioner(
 				throw new Error(
 					"Neon returned a database that was already claimed, without its connection string",
 				);
-			return {
-				connectionString: response.connectionString,
-				claimUrl: response.claimUrl,
-			};
+			return { connectionString: response.connectionString };
 		},
 	};
 }

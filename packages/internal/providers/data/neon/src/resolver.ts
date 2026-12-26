@@ -6,7 +6,6 @@ import {
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
-	type ResourceResolver,
 } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json-value";
 import {
@@ -14,6 +13,7 @@ import {
 	claimableProvider,
 } from "@hobo/manifest-bindings/claimable";
 import { parseSecretRef } from "@hobo/secrets-locators";
+import { parseNeonIdentity } from "./api.js";
 import { validateCreateDatabaseInput } from "./client.js";
 import {
 	depositSecret,
@@ -27,7 +27,6 @@ import {
 	type NeonClaimableDatabase,
 	type NeonClaimableDatabaseDriver,
 } from "./driver.js";
-import { neonProductRetiring } from "./errors.js";
 
 export function createNeonClaimableResolver(
 	options: ClaimableConfig & {
@@ -44,21 +43,16 @@ export function createNeonClaimableResolver(
 
 	async function input(request: ResolveRequest) {
 		for (const field of Object.keys(request.desired))
-			if (
-				!["idempotencyKey", "ref", "enableLogicalReplication"].includes(field)
-			)
+			if (!["idempotencyKey", "ref"].includes(field))
 				throw new Error(
 					"Neon claimable product received unsupported desired fields",
 				);
-		const { idempotencyKey, ref, enableLogicalReplication } = request.desired;
+		const { idempotencyKey, ref } = request.desired;
 		if (
 			!isJsonString(idempotencyKey) ||
 			idempotencyKey.length < 1 ||
 			idempotencyKey.length > 128 ||
-			!isJsonString(ref) ||
-			(enableLogicalReplication !== undefined &&
-				enableLogicalReplication !== true &&
-				enableLogicalReplication !== false)
+			!isJsonString(ref)
 		)
 			throw new Error(
 				"Neon claimable product requires an explicit stable idempotency key and referrer",
@@ -73,9 +67,6 @@ export function createNeonClaimableResolver(
 			resourceRef: await claimableResourceRef(config.scope, request),
 			idempotencyKey: operationKey,
 			ref,
-			...(enableLogicalReplication === undefined
-				? undefined
-				: { enableLogicalReplication }),
 		};
 	}
 	async function project(
@@ -85,23 +76,9 @@ export function createNeonClaimableResolver(
 	): Promise<ResolveOutcome> {
 		const resource = await input(request);
 		const publicId = await claimablePublicResourceId(
-			record.databaseId,
+			record.identity.expose(),
 			resource.idempotencyKey,
 		);
-		const nativeIdentity = await depositSecret(
-			config.custody,
-			record.databaseId,
-			{
-				providerId: NEON_PROVIDER_ID,
-				resourceRef: resource.resourceRef,
-				purpose: "native-resource-id",
-			},
-		);
-		const claim = await depositSecret(config.custody, record.claim.claimUrl, {
-			providerId: NEON_PROVIDER_ID,
-			resourceRef: `${config.scope.scopeId}/${record.resourceRef}`,
-			purpose: "claim-url",
-		});
 		const binding = record.binding
 			? await depositSecret(config.custody, JSON.stringify(record.binding), {
 					providerId: NEON_PROVIDER_ID,
@@ -110,7 +87,7 @@ export function createNeonClaimableResolver(
 				})
 			: undefined;
 		const ready =
-			record.providerStatus === "UNCLAIMED" &&
+			record.providerStatus === "unclaimed" &&
 			record.expiresAtMs > config.clock();
 		const projected: ResolveOutcome = {
 			contract: RESOLVER_CONTRACT,
@@ -121,12 +98,11 @@ export function createNeonClaimableResolver(
 					record.endpoints.pooled.host,
 					resource.idempotencyKey,
 				),
-				nativeIdentityRef: nativeIdentity.ref,
+				nativeIdentityRef: record.identity.ref,
 				observedAtMs: record.observedAtMs,
 				databaseName: record.databaseName,
 				expiresAtMs: record.expiresAtMs,
 				expirySource: record.expirySource,
-				claimRef: claim.ref,
 				...(binding ? { bindingRef: binding.ref } : undefined),
 				ready,
 				operationConfirmed: ready,
@@ -143,7 +119,7 @@ export function createNeonClaimableResolver(
 			serialized = decoded;
 		}
 		serialized = serialized.toLowerCase().replaceAll("-", "");
-		for (const hidden of [record.databaseId, resource.idempotencyKey])
+		for (const hidden of [record.projectId, resource.idempotencyKey])
 			if (serialized.includes(hidden.toLowerCase().replaceAll("-", "")))
 				throw new Error(
 					"anonymous provider custody returned a capability-bearing public locator",
@@ -153,7 +129,7 @@ export function createNeonClaimableResolver(
 	type Operations = Parameters<
 		typeof claimableProvider<Awaited<ReturnType<typeof input>>>
 	>[1];
-	const operations: Operations = {
+	return claimableProvider(config, {
 		parseSecretRef,
 		providerId: NEON_PROVIDER_ID,
 		productId: NEON_DEFINITION_ID,
@@ -163,7 +139,7 @@ export function createNeonClaimableResolver(
 			project(request, await config.driver.provision(resource), "create"),
 		async observe(request, initial, resource, native) {
 			const record = await config.driver.observe({
-				databaseId: native,
+				identity: parseNeonIdentity(native),
 				resourceRef: resource.resourceRef,
 			});
 			if (
@@ -175,18 +151,5 @@ export function createNeonClaimableResolver(
 				throw new Error("native endpoint changed");
 			return project(request, record, "adopt");
 		},
-	};
-	const recorded = claimableProvider(config, {
-		...operations,
-		observe: async (_request, initial) => initial,
-	});
-	const resolver = claimableProvider(config, operations);
-	return {
-		...resolver,
-		async reconcile(request, transport) {
-			if ((await recorded.read?.(request, transport)) === undefined)
-				throw neonProductRetiring();
-			return resolver.reconcile(request, transport);
-		},
-	} satisfies ResourceResolver;
+	} satisfies Operations);
 }
