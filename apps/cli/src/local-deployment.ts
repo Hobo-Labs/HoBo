@@ -22,9 +22,11 @@ import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import {
 	type CommandModule,
 	type CommandResult,
+	componentHostExecution,
 	deploymentIdFor,
 	hasHostingCustody,
 	loadProjectManifest,
+	withExecution,
 	type YardRuntime,
 } from "@hobo/commands";
 import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
@@ -890,13 +892,14 @@ async function deleteLocalDeployment(
 			],
 			data: { command: "down" },
 		};
-	return deleteLocalInstallation({
+	const result = await deleteLocalInstallation({
 		name: receipt?.bindleName ?? basename(projectDir),
 		removal: localRemoval({ projectDir, hoboHome }, run),
 		terminal,
 		whatIf,
 		stopped: (then) => whileLocalDeploymentStopped(projectDir, then),
 	});
+	return { ...result, data: { ...result.data, componentHost: "oci" } };
 }
 
 export function createLocalDeploymentDownCommand(
@@ -910,7 +913,7 @@ export function createLocalDeploymentDownCommand(
 		readonly terminal?: DeletionTerminal;
 	} = {},
 ): CommandModule<"down"> {
-	return {
+	const command: CommandModule<"down"> = {
 		implemented: true,
 		run: refuseUnsafeStop(async (input) => {
 			const projectDir = input.context.projectDir ?? input.context.cwd;
@@ -1045,6 +1048,7 @@ export function createLocalDeploymentDownCommand(
 					data: {
 						command: "down",
 						whatIf: true,
+						componentHost: receipt.componentHost,
 						deploymentId: receipt.leaseId,
 						wouldDestroy: [receipt.bindleName],
 						wouldKeep: kept,
@@ -1058,6 +1062,7 @@ export function createLocalDeploymentDownCommand(
 				message: `Stopped local deployment ${receipt.bindleName}`,
 				data: {
 					command: "down",
+					componentHost: receipt.componentHost,
 					deploymentId: receipt.leaseId,
 					primaryUrl: receipt.primaryUrl,
 					kept,
@@ -1065,4 +1070,9 @@ export function createLocalDeploymentDownCommand(
 			};
 		}),
 	};
+	return withExecution("down", command, ({ data }) =>
+		data?.componentHost === undefined
+			? undefined
+			: componentHostExecution(String(data.componentHost)),
+	);
 }
