@@ -47,6 +47,12 @@ export const CI_INFRA_EVENT_TYPES: ReadonlyMap<string, string> = new Map([
 	// Hosted relay
 	["hobo_ci_relay_init_failed", "ci.RelayStartFailed"],
 	["hobo_ci_relay_request_failed", "ci.RelayRequestFailed"],
+	["hobo_ci_relay_replace_failed", "ci.RelayReplaceFailed"],
+	["hobo_ci_relay_close_failed", "ci.RelayCloseFailed"],
+	["hobo_ci_relay_plan_unavailable", "ci.PlanCheckUnanswered"],
+	["hobo_ci_relay_metering_failed", "ci.PlanUsageRecordFailed"],
+	["hobo_ci_plan_usage_undelivered", "ci.PlanUsageDelayed"],
+	["hobo_ci_plan_usage_rejected", "ci.PlanUsageRejected"],
 	["hobo_ci_webhook_ingest_failed", "ci.WebhookIngestFailed"],
 	["hobo_ci_control_failed", "ci.ControlRequestFailed"],
 	["hobo_ci_ready_check_failed", "ci.ReadinessCheckFailed"],
