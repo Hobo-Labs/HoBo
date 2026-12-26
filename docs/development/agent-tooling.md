@@ -769,7 +769,8 @@ pnpm update -r --depth Infinity <package...> --lockfile-only --no-save --ignore-
 
 pnpm adds every younger version it accepts to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. Delete those
 entries before committing. `standards:check` refuses them, and any change to the three settings
-(`scripts/checks/release-age-settings.mts`), because exceptions belong in `release_age.cue` with a reason.
+(`scripts/checks/release-age-settings.mts`), because exceptions belong in `release_age.cue` with a reason. With
+`--staged` it reads them from the staged file, not the working copy.
 
 The [`release-age` lane](../ci/lanes.md#seven-day-wait-on-new-versions) checks the wait on every pull request that
 changes `pnpm-lock.yaml`, however the versions got there. It fails on an added version that has been on npm for

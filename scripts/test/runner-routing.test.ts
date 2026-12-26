@@ -208,7 +208,7 @@ describe("committed runnerRouting across the box, relay and runner workflow", ()
 		assert.equal(committed.verdict.stallMs, 10 * 60_000);
 	});
 
-	it("box: the slot split, admission and the daemon's own defaults", () => {
+	it("box: the daemon's own slot split and admission, with two merge-group leases", () => {
 		assert.ok(committed);
 		const slots = resolveWorkerSlotConfig({});
 		assert.deepEqual(
@@ -218,7 +218,7 @@ describe("committed runnerRouting across the box, relay and runner workflow", ()
 				mergeGroupLeases: committed.box.mergeGroupLeases,
 				prCapWithTrunk: committed.box.prCapWithTrunk,
 			},
-			slots,
+			{ ...slots, mergeGroupLeases: 2 },
 		);
 		assert.equal(
 			committed.box.jobAdmission,

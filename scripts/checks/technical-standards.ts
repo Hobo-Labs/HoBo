@@ -217,6 +217,7 @@ const stagedManifests = new Set(
 				"--",
 				"package.json",
 				"*/package.json",
+				"pnpm-workspace.yaml",
 			])
 				.trim()
 				.split("\n")

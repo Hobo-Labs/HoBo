@@ -82,7 +82,8 @@ resolved peer must be in `pnpm-lock.yaml`. Declare a peer in the root
 `scripts/test/verify-cli-sdk-artifacts.test.ts` fails when a lockfile update
 drops one, when a direct install would conflict with npm `overrides`, when
 `npm ls` would reject caret peers against exact overrides, or when `effect`
-would be marked invalid without a top-level npm override.
+would be marked invalid without a top-level npm override. Those
+install tests reach the npm registry through the proxy settings of the environment, when it has any.
 
 The registry-close tests in `scripts/test/verify-cli-sdk-artifacts.test.ts` compare the order in which packing and closing finish, and do not sleep.
 

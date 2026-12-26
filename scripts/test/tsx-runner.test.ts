@@ -117,6 +117,9 @@ describe("tsx runner guard", () => {
 				JSON.stringify({ devDependencies: { typescript: "7.1.2" } }),
 			);
 			write("pnpm-lock.yaml", "typescript@7.1.2:\n");
+			const workspace =
+				"minimumReleaseAge: 10080\nminimumReleaseAgeStrict: false\ntrustLockfile: true\n";
+			write("pnpm-workspace.yaml", workspace);
 			write(
 				"AGENTS.md",
 				"Protobuf, CUE, Parse, don't validate, PACT. Not `.tsx` runner.\n",
@@ -128,6 +131,20 @@ describe("tsx runner guard", () => {
 				encoding: "utf8",
 			});
 			assert.equal(clean.status, 0, clean.stderr);
+			write("pnpm-workspace.yaml", workspace.replace("10080", "1440"));
+			git("add", ".");
+			write("pnpm-workspace.yaml", workspace);
+			const youngDependencies = spawnSync(
+				process.execPath,
+				[STANDARDS, "--staged"],
+				{ cwd: repo, encoding: "utf8" },
+			);
+			assert.equal(youngDependencies.status, 1);
+			assert.match(
+				youngDependencies.stderr,
+				/minimumReleaseAge must be 10080/u,
+			);
+			git("add", ".");
 			write("pnpm-lock.yaml", "typescript@7.1.2:\n  typescript@6.0.3:\n");
 			git("add", ".");
 			write("pnpm-lock.yaml", "typescript@7.1.2:\n");
