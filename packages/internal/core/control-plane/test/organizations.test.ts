@@ -357,6 +357,15 @@ describe("organizations", () => {
 			as(BO).create("Again"),
 		])
 			await expect(attempt).rejects.toMatchObject({ code: "person-erased" });
+		for (const _ of [1, 2]) {
+			const used = await as(ADA).invite(id, "operator");
+			await expect(as(BO).acceptInvitation(used.code)).rejects.toMatchObject({
+				code: "person-erased",
+			});
+			const after = await as(ADA).get(id);
+			expect(after.members).toHaveLength(2);
+			expect(pendingInvitations(after, NOW)).toEqual([]);
+		}
 		expect(await as(BO).list()).toEqual([]);
 	});
 });

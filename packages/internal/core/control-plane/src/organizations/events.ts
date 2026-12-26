@@ -210,10 +210,10 @@ function changed(
 			const { principal, invitation } = fact.data;
 			const { role } =
 				invitations.find(({ id }) => id === invitation) ?? invalid();
-			if (members.some((member) => member.principal === principal)) invalid();
+			const known = members.some((member) => member.principal === principal);
 			return {
 				...organization,
-				members: [...members, { principal, role }],
+				members: known ? members : [...members, { principal, role }],
 				invitations: invitations.filter(({ id }) => id !== invitation),
 			};
 		}
