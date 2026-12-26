@@ -694,6 +694,19 @@ legacy fixture profiles by signing in again. If discovery or verification
 fails, restore issuer access before retrying. Remove the profile session
 and revoke its token at the issuer to end OIDC access.
 
+To set up a project without a configured issuer, store or working relay,
+run `hobo ci up --hand-off` or `hobo cd up --hand-off`. The CLI prints one
+private `HOBO_OWNER_PAGE` invitation to stderr and waits. Keep the invitation
+private. For a remote agent, use the host's private port forwarding to reach
+the same loopback address and port. Review the command, then choose the store
+in HoBo's form. Only the approved command can continue in this process.
+Closing the session discards its store connection. Use HoBo MCP's
+`choose_secret_store` for a session that spans multiple commands.
+
+This first-use path accepts only `--cwd` and `--json` in addition to the
+exact hand-off command. Unattended jobs, explicit relay selection and
+deployment commands still require their usual verified access.
+
 If the relay reports `HOBO_RELAY_LOGIN_NOT_CONFIGURED`, the command stops.
 Ask the relay administrator to finish setup. For commands without `--relay`,
 you can use `hobo login` with a separately configured OIDC issuer.
