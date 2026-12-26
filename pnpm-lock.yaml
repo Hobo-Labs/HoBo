@@ -2532,6 +2532,9 @@ importers:
 
   packages/internal/core/registry:
     dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/control-plane':
         specifier: workspace:*
         version: link:../control-plane
