@@ -162,6 +162,7 @@ refuses before SDK authentication rather than attempting a direct connection it
 cannot route through those controls. Transport failures refuse rather than
 falling back to an unvalidated token. A configured desktop account does not bypass these checks when a
 service-account token is held; the Connect path uses its own bearer token.
+Updating an item through Connect keeps its tags; the `hobo` tag marks an item HoBo made.
 Local owner-terminal setup continues to use the owner's CLI session.
 Private
 owner-channel failures return an explicit refusal without exposing channel

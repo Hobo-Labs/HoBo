@@ -279,9 +279,11 @@ export async function runPairedOperations(
 					target.origin,
 					verified.installationId,
 				);
-				for (const [name, value] of verified.entries)
-					if ((await setup.read(name)) !== value)
+				for (const [name, value] of verified.entries) {
+					checkOwnerSignal(signal);
+					if ((await setup.read(name, signal)) !== value)
 						throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
+				}
 				break;
 			} catch (error) {
 				checkOwnerSignal(signal);
