@@ -206,6 +206,7 @@ DeltaIntent?: DeltaIntent
 ObligationRef?: ObligationRef
 PromotionRecord?: PromotionRecord
 PreviewEnvironmentRecord?: PreviewEnvironmentRecord
+PromotionAbortRequest?: PromotionAbortRequest
 PromotionSagaStarted?: PromotionSagaStarted
 StepName?: StepName
 CampExecutionSagaId?: CampExecutionSagaId
@@ -564,6 +565,10 @@ pipeline?: Id
 source?: SourceRef
 sourceCampId: CampId
 ttlMs: UInt64
+}
+export interface PromotionAbortRequest {
+promotionId: PromotionId
+reason: string
 }
 /**
  * `saga.Started` on a promotion stream: the name carries the Delta intent.

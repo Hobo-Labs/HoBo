@@ -14,7 +14,7 @@ import {
 	LINEAGE_UNSATISFIED,
 	WINDOW_CLOSED,
 } from "../../src/events.js";
-import type { SuiteTarget } from "../../src/ports.js";
+import type { SuiteTarget, VerificationId } from "../../src/ports.js";
 import {
 	type PlacedCamps,
 	PROMOTION_METRIC,
@@ -610,6 +610,337 @@ describe("promotion saga (WP6)", () => {
 		expect((await h.restart().approve(id, h.ctx(APPROVER))).ok).toBe(false);
 		expect(h.desired.applied).toHaveLength(0);
 	});
+	describe("abort", () => {
+		const verifying = async (
+			h: ReturnType<typeof harness>,
+			camps: readonly string[] = ["staging-1", "staging-2"],
+		) => {
+			withPipeline(h);
+			h.build.add("f0");
+			h.build.add("f1");
+			for (const id of camps)
+				h.desired.seed(id, "f0", resolvedFor(id, "alpha", "f0"));
+			h.pipelines.makeAvailable("shop", "staging", "f1");
+			h.verification.pending = true;
+			const started = await h.service.promote(
+				{
+					buildId: fid("f1"),
+					targets: camps.map(camp),
+					idempotencyKey: "bad",
+					pipeline: "shop",
+					node: "staging",
+				},
+				h.ctx(),
+			);
+			if (!started.ok) throw new Error("expected the promotion to start");
+			expect(started.value.state).toBe(PromotionState.VERIFYING);
+			return pid(started.value.promotionId);
+		};
+
+		it("restores every Camp, keeps the reason and answers a repeat from the record", async () => {
+			const h = harness();
+			const promotionId = await verifying(h);
+			const aborted = await h.service.abort?.(
+				{ promotionId, reason: "error rate doubled" },
+				h.ctx(),
+			);
+			expect(aborted?.ok && aborted.value.state).toBe(PromotionState.FAILED);
+			expect(aborted?.ok && aborted.value.reasons).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({
+						code: PROMOTION_REASON.aborted,
+						message: expect.stringMatching(
+							/^aborted by .+: error rate doubled$/u,
+						),
+					}),
+				]),
+			);
+			for (const id of ["staging-1", "staging-2"])
+				expect((await h.desired.current(camp(id)))?.buildId).toBe("f0");
+			expect(h.build.qualifiedList).toHaveLength(0);
+			const recorded = h.store.all.length;
+			const repeated = await h
+				.restart()
+				.abort?.({ promotionId, reason: "asked twice" }, h.ctx());
+			expect(repeated).toEqual(aborted);
+			expect(h.store.all.length).toBe(recorded);
+		});
+
+		it("finishes restoring after the host stops between the request and the restore", async () => {
+			const h = harness();
+			const promotionId = await verifying(h);
+			const rollback = vi
+				.spyOn(h.rollouts, "rollback")
+				.mockRejectedValueOnce(new Error("host stopped"));
+			await h.service
+				.abort?.({ promotionId, reason: "bad release" }, h.ctx())
+				.catch(() => undefined);
+			expect(rollback).toHaveBeenCalledOnce();
+			expect((await h.desired.current(camp("staging-2")))?.buildId).toBe("f1");
+			rollback.mockRestore();
+			h.clock.advance(HOUR);
+			await h.restart().tick(h.ctx());
+			expect((await h.restart().get(promotionId))?.state).toBe(
+				PromotionState.FAILED,
+			);
+			for (const id of ["staging-1", "staging-2"])
+				expect((await h.desired.current(camp(id)))?.buildId).toBe("f0");
+		});
+
+		it("keeps a PASS that arrives after the abort from qualifying the build", async () => {
+			const h = harness();
+			const promotionId = await verifying(h, ["staging-1"]);
+			h.verification.pending = false;
+			const passed = await h.verification.get("verif-1" as VerificationId);
+			const reading = Promise.withResolvers<void>();
+			const answer = Promise.withResolvers<typeof passed>();
+			vi.spyOn(h.verification, "get").mockImplementation(() => {
+				reading.resolve();
+				return answer.promise;
+			});
+			const ticking = h.service.tick(h.ctx());
+			await reading.promise;
+			const aborted = await h.service.abort?.(
+				{ promotionId, reason: "bad release" },
+				h.ctx(),
+			);
+			expect(aborted?.ok).toBe(true);
+			answer.resolve(passed);
+			await ticking;
+			expect(h.build.qualifiedList).toHaveLength(0);
+			expect((await h.desired.current(camp("staging-1")))?.buildId).toBe("f0");
+		});
+
+		it("stops a step that holds the Camp and leaves the restore to it", async () => {
+			const h = harness();
+			h.build.add("f0");
+			h.build.add("f1");
+			h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
+			const running = Promise.withResolvers<void>();
+			const reached = Promise.withResolvers<void>();
+			const run = h.rollouts.run.bind(h.rollouts);
+			vi.spyOn(h.rollouts, "run").mockImplementation(async (plan) => {
+				reached.resolve();
+				await running.promise;
+				return run(plan);
+			});
+			const promoting = h.service.promote(
+				{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
+				h.ctx(),
+			);
+			await reached.promise;
+			const promotionId = pid((await h.service.list())[0]?.promotionId ?? "");
+			const aborted = await h.service.abort?.(
+				{ promotionId, reason: "bad release" },
+				h.ctx(),
+			);
+			expect(aborted?.ok && aborted.value.state).toBe(
+				PromotionState.ROLLING_OUT,
+			);
+			expect(aborted?.ok && aborted.value.reasons[0]?.code).toBe(
+				PROMOTION_REASON.aborted,
+			);
+			running.resolve();
+			const promoted = await promoting;
+			expect(promoted.ok && promoted.value.state).toBe(PromotionState.FAILED);
+			expect(h.verification.started).toHaveLength(0);
+			expect(h.rollouts.rollbacks).toEqual(["rollout-1"]);
+			expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f0");
+		});
+
+		it("keeps another Camp of the group from qualifying the aborted build", async () => {
+			const h = harness();
+			const promotionId = await verifying(h);
+			h.verification.verdictByCamp.set(
+				"staging-1",
+				VerificationVerdict.UNSPECIFIED,
+			);
+			h.verification.pending = false;
+			const qualify = h.build.qualify.bind(h.build);
+			vi.spyOn(h.build, "qualify").mockImplementation(async (...input) => {
+				const result = await qualify(...input);
+				await h
+					.restart()
+					.abort?.({ promotionId, reason: "bad release" }, h.ctx());
+				return result;
+			});
+			await h.service.tick(h.ctx());
+			await h.service.tick(h.ctx());
+			expect(
+				h.store.all.filter((event) => event.type === CD_EVENTS.EnvPromoted),
+			).toHaveLength(0);
+			expect((await h.service.get(promotionId))?.state).toBe(
+				PromotionState.FAILED,
+			);
+			for (const id of ["staging-1", "staging-2"])
+				expect((await h.desired.current(camp(id)))?.buildId).toBe("f0");
+		});
+
+		it("restores a Camp when the abort lands just before its promotion is recorded", async () => {
+			const h = harness();
+			const promotionId = await verifying(h, ["staging-1"]);
+			h.verification.pending = false;
+			const append = h.store.append.bind(h.store);
+			let raced = false;
+			vi.spyOn(h.store, "append").mockImplementation(async (...input) => {
+				if (!raced && input[1][0]?.type === CD_EVENTS.EnvPromoted) {
+					raced = true;
+					await h
+						.restart()
+						.abort?.({ promotionId, reason: "bad release" }, h.ctx());
+				}
+				return append(...input);
+			});
+			await h.service.tick(h.ctx());
+			expect(raced).toBe(true);
+			await h.service.tick(h.ctx());
+			expect((await h.service.get(promotionId))?.state).toBe(
+				PromotionState.FAILED,
+			);
+			expect((await h.desired.current(camp("staging-1")))?.buildId).toBe("f0");
+		});
+
+		it("cancels a promotion queued behind another one", async () => {
+			const h = harness();
+			const first = await verifying(h, ["staging-1"]);
+			h.build.add("f2");
+			h.pipelines.makeAvailable("shop", "staging", "f2");
+			const queued = await h.service.promote(
+				{
+					buildId: fid("f2"),
+					targets: [camp("staging-1")],
+					idempotencyKey: "queued",
+					pipeline: "shop",
+					node: "staging",
+				},
+				h.ctx(),
+			);
+			if (!queued.ok) throw new Error("expected a queued promotion");
+			expect(queued.value.state).toBe(PromotionState.QUEUED);
+			const aborted = await h.service.abort?.(
+				{
+					promotionId: pid(queued.value.promotionId),
+					reason: "wrong build",
+				},
+				h.ctx(),
+			);
+			expect(aborted?.ok && aborted.value.state).toBe(PromotionState.FAILED);
+			h.verification.pending = false;
+			await h.service.tick(h.ctx());
+			expect((await h.service.get(first))?.state).toBe(PromotionState.PROMOTED);
+			expect((await h.desired.current(camp("staging-1")))?.buildId).toBe("f1");
+		});
+
+		it("rolls back a rollout whose id was never journaled", async () => {
+			const h = harness();
+			h.build.add("f1");
+			vi.spyOn(h.rollouts, "run").mockRejectedValueOnce(
+				new Error("host stopped"),
+			);
+			const started = await h.service.promote(
+				{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
+				h.ctx(),
+			);
+			if (!started.ok) throw new Error("expected the promotion to start");
+			await h.restart().abort?.(
+				{
+					promotionId: pid(started.value.promotionId),
+					reason: "bad release",
+				},
+				h.ctx(),
+			);
+			expect(h.rollouts.rollbacks).toHaveLength(1);
+		});
+
+		it("restores a driver-only promotion without its driver", async () => {
+			const h = harness();
+			h.build.add("f0");
+			h.build.add("f1");
+			h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
+			h.verification.pending = true;
+			const started = await h.service.promote(
+				{
+					buildId: fid("f1"),
+					targets: [camp("dev-1")],
+					idempotencyKey: "canary",
+					driverOnly: true,
+				},
+				h.ctx(),
+			);
+			if (!started.ok) throw new Error("expected the promotion to start");
+			const promotionId = pid(started.value.promotionId);
+			await h.service.tick(h.ctx(), { promotionId, allowDriverOnly: true });
+			expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f1");
+			vi.spyOn(h.rollouts, "rollback").mockRejectedValueOnce(
+				new Error("host stopped"),
+			);
+			await h.service
+				.abort?.({ promotionId, reason: "bad release" }, h.ctx())
+				.catch(() => undefined);
+			h.clock.advance(HOUR);
+			await h.restart().tick(h.ctx());
+			expect((await h.service.get(promotionId))?.state).toBe(
+				PromotionState.FAILED,
+			);
+			expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f0");
+		});
+
+		it("closes a promotion that waits for approval before anything applies", async () => {
+			const h = harness();
+			h.build.add("f1");
+			const proposed = await h.service.promote(
+				{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
+				h.ctx(AGENT),
+			);
+			if (!proposed.ok) throw new Error("expected a proposal");
+			const promotionId = pid(proposed.value.promotionId);
+			const aborted = await h.service.abort?.(
+				{ promotionId, reason: "wrong build" },
+				h.ctx(),
+			);
+			expect(aborted?.ok && aborted.value.state).toBe(PromotionState.FAILED);
+			expect((await h.service.approve(promotionId, h.ctx(APPROVER))).ok).toBe(
+				false,
+			);
+			expect(h.desired.applied).toHaveLength(0);
+		});
+
+		it("refuses callers without authority, blank reasons and finished promotions", async () => {
+			const h = harness();
+			const promotionId = await verifying(h);
+			const code = async (
+				ctx: ReturnType<typeof h.ctx>,
+				reason = "stop",
+				id = promotionId,
+			) => {
+				const result = await h.service.abort?.(
+					{ promotionId: id, reason },
+					ctx,
+				);
+				return result?.ok ? undefined : result?.reasons[0]?.code;
+			};
+			const recorded = h.store.all.length;
+			expect(await code(h.ctx(AGENT))).toBe(PROMOTION_REASON.unauthorized);
+			expect(await code({ ...h.ctx(), tenant: "other" })).toBe(
+				PROMOTION_REASON.notFound,
+			);
+			expect(await code(h.ctx(), "  ")).toBe(PROMOTION_REASON.invalidRequest);
+			expect(await code(h.ctx(), "stop", pid(`promo_${"0".repeat(24)}`))).toBe(
+				PROMOTION_REASON.notFound,
+			);
+			h.authorizer.deny.add("promotion.abort");
+			expect(await code(h.ctx())).toBe("authz-denied");
+			h.authorizer.deny.clear();
+			expect(h.store.all.length).toBe(recorded);
+			h.verification.pending = false;
+			await h.service.tick(h.ctx());
+			expect((await h.service.get(promotionId))?.state).toBe(
+				PromotionState.PROMOTED,
+			);
+			expect(await code(h.ctx())).toBe(PROMOTION_REASON.notInFlight);
+		});
+	});
+
 	it("an agent principal gets a proposal only; a human approval applies it", async () => {
 		const h = harness();
 		h.build.add("f1");

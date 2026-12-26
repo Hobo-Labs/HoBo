@@ -406,7 +406,11 @@ export function overallState(view: PromotionView): PromotionState {
 
 export function recordOf(view: PromotionView): PromotionRecord {
 	if (view.rolledBack && view.camps.size === 0) return view.rolledBack;
-	const reasons = [...view.camps.values()].flatMap((camp) => camp.reasons);
+	const reasons = [...view.camps.values()].flatMap((camp) =>
+		camp.terminal === undefined
+			? [...(camp.failure?.reasons ?? [])]
+			: camp.reasons,
+	);
 	return create(PromotionRecordSchema, {
 		...view.request,
 		state: overallState(view),

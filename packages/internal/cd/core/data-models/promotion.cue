@@ -104,6 +104,11 @@ import "strings"
 	node?:        #Id
 }
 
+#PromotionAbortRequest: {
+	promotionId!: #PromotionId
+	reason!:      string & =~"\\S" & strings.MaxRunes(1024)
+}
+
 // `saga.Started` on a promotion stream: the name carries the Delta intent.
 #PromotionSagaStarted: {
 	sagaId:      =~"^cd\\.promotion:(promo|rollback|preview)_[0-9a-f]{24}$"

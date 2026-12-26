@@ -565,6 +565,7 @@ export function createVerificationEngine(
 			for (const state of running.values()) {
 				if (
 					!state.rerun &&
+					state.startedAtMs >= (input.startedSinceMs ?? 0) &&
 					state.buildId === input.buildId &&
 					state.campId === input.campId &&
 					state.cohortAware === input.cohortAware &&
