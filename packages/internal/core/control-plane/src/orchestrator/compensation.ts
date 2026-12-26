@@ -62,6 +62,7 @@ export interface CompensationContext {
 	identity?: AccountIdentity;
 	correlationId?: string;
 	recoveryEvidence?: readonly ParsedRecoveryEvidence[];
+	expectedSeq?: number;
 }
 
 export interface CompensationResult {
@@ -191,6 +192,11 @@ export async function compensate(
 	};
 	let events = await readHistory();
 	admit?.(events);
+	if (
+		ctx.expectedSeq !== undefined &&
+		(events.at(-1)?.seq ?? 0) !== ctx.expectedSeq
+	)
+		return { status: "needs-human", destroyedOrder: [], events };
 	let provenanceMismatches = unsafeTargets(events);
 	if (provenanceMismatches.length > 0)
 		return {
