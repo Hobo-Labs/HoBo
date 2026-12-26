@@ -1073,11 +1073,14 @@ export function createBrokerAwareUpCommand(
 			? deps.mockRemote
 				? SIMULATED_EXECUTION
 				: LIVE_EXECUTION
-			: componentHostExecution(
-					String(
-						data?.componentHost ?? (deps.approvedContainers ? "oci" : "local"),
+			: data?.server !== undefined
+				? LIVE_EXECUTION
+				: componentHostExecution(
+						String(
+							data?.componentHost ??
+								(deps.approvedContainers ? "oci" : "local"),
+						),
 					),
-				),
 	);
 	return {
 		implemented: true,

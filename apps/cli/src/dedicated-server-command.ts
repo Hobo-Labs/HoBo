@@ -1,4 +1,8 @@
-import type { CommandModule, CommandResult } from "@hobo/commands";
+import {
+	type CommandModule,
+	type CommandResult,
+	withExecution,
+} from "@hobo/commands";
 import {
 	createBoundedFetchTransport,
 	type HttpTransport,
@@ -25,6 +29,7 @@ import {
 	type ServerRecord,
 } from "./dedicated-server-journal.js";
 import { usd } from "./dedicated-server-setup.js";
+import { LIVE_EXECUTION } from "./execution.js";
 import { type OpenOwnerSession, terminalSignIn } from "./local-containers.js";
 import { type DeletionTerminal, ownerTerminal } from "./local-removal.js";
 import type { AuthorizedOffer, OfferedServer } from "./offer-gate.js";
@@ -488,6 +493,61 @@ async function downWithoutServer(
 		: result;
 }
 
+async function removeServer(
+	down: CommandModule<"down">,
+	input: Parameters<CommandModule<"down">["run"]>[0],
+	project: ServerProject,
+	record: ServerRecord,
+	deps: ServerDependencies,
+): Promise<CommandResult> {
+	if (input.flags.whatIf)
+		return {
+			ok: true,
+			status: "ok",
+			code: "HOBO_OK",
+			message: `hobo down --delete would delete the ${record.hold.providerId} server and all data on it`,
+			data: {
+				command: "down",
+				whatIf: true,
+				server: serverSummary(record),
+			},
+		};
+	const terminal = deps.terminal ?? ownerTerminal(deps.env ?? process.env);
+	try {
+		if (serverSummary(record).mayBeBilled.includes("server"))
+			requireOwnerTerminal(terminal);
+		const { provider, transport } = await openProvider(
+			project,
+			record.hold.providerId,
+			{ ...deps, progress: deps.progress ?? input.emitProgress },
+		);
+		const removed = await removeDedicatedServer({
+			project,
+			provider,
+			transport,
+			...(deps.timing ? { timing: deps.timing } : undefined),
+			progress: deps.progress ?? input.emitProgress,
+			confirm: (deletion) => confirmDeletion(deletion, terminal),
+		});
+		if (removed === undefined) return downWithoutServer(down, input, project);
+		return {
+			ok: true,
+			status: "destroyed",
+			code: "HOBO_OK",
+			message: removed.created
+				? `Deleted the ${record.hold.providerId} server, its disk, network and firewall. The provider still bills the time the server existed. HoBo keeps ${usd(record.hold.heldUsdMicros)} held until that charge is known.`
+				: removed.released
+					? "No server was created, so HoBo released the held amount."
+					: `HoBo found no server in the account. The provider never confirmed the create request, so HoBo keeps ${usd(record.hold.heldUsdMicros)} held. Check the provider's bill.`,
+			data: { command: "down", server: serverSummary(removed.record) },
+		};
+	} catch (error) {
+		if (error instanceof ServerRefusal || error instanceof ServerUnavailable)
+			return failure("down", project, error);
+		throw error;
+	}
+}
+
 export function withServerDown(
 	down: CommandModule<"down">,
 	deps: ServerDependencies = {},
@@ -520,56 +580,14 @@ export function withServerDown(
 				};
 			if (!input.flags.delete && !input.flags.whatIf)
 				return downBesideServer(down, input, record);
-			if (input.flags.whatIf)
-				return {
-					ok: true,
-					status: "ok",
-					code: "HOBO_OK",
-					message: `hobo down --delete would delete the ${record.hold.providerId} server and all data on it`,
-					data: {
-						command: "down",
-						whatIf: true,
-						server: serverSummary(record),
-					},
-				};
-			const terminal = deps.terminal ?? ownerTerminal(deps.env ?? process.env);
-			try {
-				if (serverSummary(record).mayBeBilled.includes("server"))
-					requireOwnerTerminal(terminal);
-				const { provider, transport } = await openProvider(
-					project,
-					record.hold.providerId,
-					{ ...deps, progress: deps.progress ?? input.emitProgress },
-				);
-				const removed = await removeDedicatedServer({
-					project,
-					provider,
-					transport,
-					...(deps.timing ? { timing: deps.timing } : undefined),
-					progress: deps.progress ?? input.emitProgress,
-					confirm: (deletion) => confirmDeletion(deletion, terminal),
-				});
-				if (removed === undefined)
-					return downWithoutServer(down, input, project);
-				return {
-					ok: true,
-					status: "destroyed",
-					code: "HOBO_OK",
-					message: removed.created
-						? `Deleted the ${record.hold.providerId} server, its disk, network and firewall. The provider still bills the time the server existed. HoBo keeps ${usd(record.hold.heldUsdMicros)} held until that charge is known.`
-						: removed.released
-							? "No server was created, so HoBo released the held amount."
-							: `HoBo found no server in the account. The provider never confirmed the create request, so HoBo keeps ${usd(record.hold.heldUsdMicros)} held. Check the provider's bill.`,
-					data: { command: "down", server: serverSummary(removed.record) },
-				};
-			} catch (error) {
-				if (
-					error instanceof ServerRefusal ||
-					error instanceof ServerUnavailable
-				)
-					return failure("down", project, error);
-				throw error;
-			}
+			return withExecution(
+				"down",
+				{
+					...down,
+					run: () => removeServer(down, input, project, record, deps),
+				},
+				({ data }) => (data?.server === undefined ? undefined : LIVE_EXECUTION),
+			).run(input);
 		},
 	};
 }
