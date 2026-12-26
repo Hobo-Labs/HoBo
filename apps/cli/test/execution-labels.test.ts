@@ -4,16 +4,13 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { componentHostExecution, parseArgv } from "@hobo/commands";
+import { parseArgv } from "@hobo/commands";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
-import {
-	composedExecution,
-	createLabelledPlanCommand,
-} from "../src/execution.js";
+import { composedExecution } from "../src/execution.js";
 
 it.each([
 	[{ approvedContainers: true }, "local"],
@@ -112,24 +109,18 @@ export default bindle("labels", { runtimes: ["oci"] }, (b) => ({ web: b.kv() }))
 				resources: { sessions: { type: "data.v1", port: "kv" } },
 			}),
 		);
-		const command = createLabelledPlanCommand(
-			createDefaultYardRuntime({ dataDir: join(root, "data") }),
-			componentHostExecution("local"),
-		);
-		const plan = (flags: { mode?: string }) =>
-			command.run({
-				args: [],
-				verb: "plan",
-				flags,
-				context: { cwd: projectDir, projectDir },
-				emitProgress: () => undefined,
-			});
-		expect(await plan({ mode: "invalid" })).toMatchObject({
-			code: "HOBO_USAGE",
+		const cli = createComposedHoboCli({
+			yardRuntime: createDefaultYardRuntime({ dataDir: join(root, "data") }),
+			requireRealExecution: true,
 		});
+		const invalid = await cli.run(["plan", "--mode", "invalid"], {
+			cwd: projectDir,
+		});
+		expect(invalid.exitCode).not.toBe(0);
+		expect(invalid.stderr).toContain("mode");
 		expect.soft(existsSync(marker)).toBe(false);
-		const planned = await plan({});
-		expect(planned.message).toContain(
+		const planned = await cli.run(["plan"], { cwd: projectDir });
+		expect(planned.stdout).toContain(
 			"Preview only, nothing changed. Execution: Runs on this computer.",
 		);
 	} finally {

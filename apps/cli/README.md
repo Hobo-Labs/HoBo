@@ -599,6 +599,24 @@ a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 component host from the deployment, so both show the same label. The MCP
 server runs the same commands, so its tools label a project the same way.
 
+## The definition `plan` and `up` use
+
+On this computer both use the source Bindle, because `up` has to run its code
+and `hobo.bindle.json` holds none. `plan` shows the same preview as
+`up --what-if`, plus costs, and lists the resources in `data.resources`:
+
+| Files in the project | `plan` and `up` |
+| --- | --- |
+| Source only, or both and they agree | Use the source. |
+| Both, and they differ | Use the source and say that `hobo.bindle.json` does not match it. |
+| `hobo.bindle.json` only | Refuse with `HOBO_UP_NO_BINDLE`. Add `src/bindle.ts` to continue. |
+
+The cost after a trial that `hobo offer` quotes follows the same rule. A budget
+policy in either file still stops a local `up`. For a cloud Yard, both
+commands use `hobo.bindle.json` when it is present and compile the source when
+it is not. With a remote broker selected, `plan` reads that file in the same way
+and does not know where the broker will run the Bindle.
+
 ## Command session enforcement
 
 The installed `hobo` launcher defaults to `HOBO_SESSION_MODE=required`.
