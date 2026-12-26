@@ -272,6 +272,13 @@ The page offers these changes after you review and approve each one:
 | Restart | All of them stop, then start in dependency order and must become healthy. Another restart is refused for five minutes. Not offered while the disk is full or a certificate has failed, because a restart fixes neither. |
 | Resume | They start in dependency order and must become healthy. |
 | Retry | Unhealthy services restart, then stopped ones start. Healthy ones keep running. |
+| Delete | They stop. HoBo then deletes the containers, networks and volumes it created, with all their data. This cannot be undone. |
+
+**Plan deletion** lists each item that goes and each item that stays, as
+`hobo down --delete` does. The approval covers only the listed containers,
+networks and volumes, so a change to them needs a new plan. The page offers no
+deletion if the deployment was started with another HoBo home. A deletion that cannot be confirmed shows
+what is left. Plan another one to remove the rest.
 
 A container that the approval does not name makes the change fail before
 anything stops or starts. Restart, resume and retry also refuse a network, mount, port or
@@ -304,8 +311,8 @@ erase it. It stays in the memory of this command for up to 24 hours, so it is
 also gone when the command stops. HoBo sends it to nobody.
 
 Resume from the page before you run `hobo up` on a paused deployment, or run
-`hobo down` first. After `hobo down` no container is left, so the page offers no
-change. Run `hobo up` to start again with the same volumes. While a deployment
+`hobo down` first. After `hobo down` no container is left, so the page offers only
+the deletion of the volumes that remain. Run `hobo up` to start again with the same volumes. While a deployment
 is paused, `hobo status` still reports it as running, because its local worker
 keeps running. Check the page instead. Restore and renewal
 are not available here.
@@ -877,6 +884,33 @@ when an image declares a data path that `local.compose.json` does not mount. The
 next `hobo up` does not reuse those. For a local deployment,
 `hobo down --recovery` is refused before anything stops, because `down` removes
 no data volume.
+
+Choose between pausing and deleting:
+
+| Command | What it does |
+| --- | --- |
+| `hobo down` | Stops the services and keeps the volumes. `hobo up` continues with the same data and address. |
+| `hobo down --delete --what-if` | Lists what a deletion would remove and what would stay. It changes nothing. |
+| `hobo down --delete` | Stops the services, then deletes the containers, networks and volumes HoBo created, with all their data. It cannot be undone. |
+
+Export or back up the data first if you want to keep it. `--delete` works only
+for approved local containers, and only for the account that owns the
+deployment. It prints the list and asks you to type a phrase that ends with a
+code for exactly that list. Only the owner can answer, in their own terminal.
+There is no flag that skips the question, and an agent session is refused. If
+something new appears after you answered, nothing is deleted and HoBo asks again.
+
+A deletion never removes adopted volumes or anything else HoBo did not create.
+For each item it leaves, HoBo names who holds it, when it ends, what it costs
+and what you can do. The items include the images, the owner-store entries and
+the local approval record. Deleting an installation does not erase events a
+provider already recorded, and it does not disconnect accounts you connected
+separately.
+
+If Docker does not confirm that everything is gone, the result is
+`HOBO_LOCAL_DELETE_PENDING` with the items that are left. Run the command again
+to finish. It asks again and deletes only what remains. Once nothing is left, a
+repeated deletion does nothing.
 
 The worker launches without pulling or building images. HoBo generates
 credentials in the selected CD owner store and refuses to replace missing

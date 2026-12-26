@@ -377,14 +377,21 @@ export async function mountedVolumes(projectName: string, run = dockerCommand) {
 		"--no-trunc",
 		...projectFilter(projectName),
 	]);
-	if (!ids) return [];
+	return ids ? volumesOf(ids.split("\n"), run) : [];
+}
+
+export async function volumesOf(
+	containers: readonly string[],
+	run = dockerCommand,
+) {
+	if (!containers.length) return [];
 	const names = await run([
 		"inspect",
 		"--type",
 		"container",
 		"--format",
 		'{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}',
-		...ids.split("\n"),
+		...containers,
 	]);
 	return [...new Set(names.split("\n").filter(Boolean))].sort();
 }
