@@ -21,6 +21,7 @@ import type { RecipeCompilationAccepted } from "./compile.js";
 import type { RecipeId } from "./ids.js";
 import type {
 	CredentialCustody,
+	DedicatedServerTerms,
 	PersistenceGrade,
 	SolutionRecipe,
 	SourceDisclosure,
@@ -48,6 +49,7 @@ export type OfferPlacement = {
 	readonly satisfiesProfileId: string;
 	readonly productDefinitionId: string;
 	readonly realization: string;
+	readonly server?: DedicatedServerTerms;
 };
 
 // parallel-type-allowed: the in-memory view of hobo.recipes.v1.OfferProvider, folded from the parsed recipe's yards rather than decoded from the wire.
@@ -270,6 +272,7 @@ export function offerPayloadBody(
 			satisfiesProfileId: placement.satisfiesProfileId,
 			productDefinitionId: placement.productDefinitionId,
 			realization: placement.realization,
+			server: placement.server,
 		})),
 		providers: offer.providers.map((provider) => ({
 			providerId: provider.providerId,
@@ -406,6 +409,9 @@ export function buildDeploymentOffer(
 				satisfiesProfileId: row.resource.satisfiesProfileId,
 				productDefinitionId: row.resource.productDefinitionId,
 				realization: row.resource.realization,
+				...(row.resource.server !== undefined
+					? { server: row.resource.server }
+					: undefined),
 			});
 		}
 	}

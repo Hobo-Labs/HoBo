@@ -1,6 +1,6 @@
 {
-  "supported": 58,
-  "total": 58,
+  "supported": 71,
+  "total": 71,
   "definitions": [
     {
       "name": "Digest",
@@ -126,6 +126,84 @@
       "name": "BackupEvent",
       "file": "nod_backup.cue",
       "line": 151,
+      "supported": true
+    },
+    {
+      "name": "Digest",
+      "file": "nod_export.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Revision",
+      "file": "nod_export.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "ExportId",
+      "file": "nod_export.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Bytes",
+      "file": "nod_export.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Milliseconds",
+      "file": "nod_export.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "ExportManifest",
+      "file": "nod_export.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "ExportCreated",
+      "file": "nod_export.cue",
+      "line": 33,
+      "supported": true
+    },
+    {
+      "name": "ExportRetrieved",
+      "file": "nod_export.cue",
+      "line": 48,
+      "supported": true
+    },
+    {
+      "name": "ExportRefusalReason",
+      "file": "nod_export.cue",
+      "line": 57,
+      "supported": true
+    },
+    {
+      "name": "ExportRefused",
+      "file": "nod_export.cue",
+      "line": 59,
+      "supported": true
+    },
+    {
+      "name": "ExportExpired",
+      "file": "nod_export.cue",
+      "line": 68,
+      "supported": true
+    },
+    {
+      "name": "ExportRevoked",
+      "file": "nod_export.cue",
+      "line": 76,
+      "supported": true
+    },
+    {
+      "name": "ExportEvent",
+      "file": "nod_export.cue",
+      "line": 84,
       "supported": true
     },
     {

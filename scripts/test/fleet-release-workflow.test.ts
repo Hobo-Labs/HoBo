@@ -233,6 +233,29 @@ describe("the release workflow's fleet service images", () => {
 		assert.doesNotMatch(dockerfile, /curl|RUN case/u);
 	});
 
+	it("validates build-only inputs without the release provider installed", () => {
+		const isolate = `import { registerHooks } from "node:module";
+registerHooks({
+	resolve(specifier, context, next) {
+		if (specifier === "#hobo/cd-release") throw new Error("unbuilt provider");
+		return next(specifier, context);
+	},
+});`;
+		const result = spawnSync(
+			process.execPath,
+			[
+				"--import",
+				`data:text/javascript,${encodeURIComponent(isolate)}`,
+				"scripts/release/push-release-service-image.mts",
+				"--build-only",
+				"unknown-service",
+			],
+			{ cwd: REPO_ROOT, encoding: "utf8" },
+		);
+		assert.equal(result.status, 1, result.stderr);
+		assert.match(result.stderr, /unknown service image id: unknown-service/u);
+	});
+
 	it("publishes nothing on a train that does not ship them, and refuses an unknown image", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-service-image-"));
 		try {
