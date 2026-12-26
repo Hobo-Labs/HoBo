@@ -21,11 +21,10 @@ import {
 	type HttpTransport,
 	parseResolveOutcome,
 	parseResolveRequest,
-	parseResolverDirectives,
 	RESOLVER_CONTRACT,
+	type RegisteredResolver,
 	type ResolveOutcome,
 	type ResolveRequest,
-	type ResourceResolver,
 } from "@hobo-labs/core";
 import {
 	cloneAsJson,
@@ -127,8 +126,8 @@ export const RESOLVER_PREVIEW_UNDETERMINED = -1;
 
 /** Core's resolver registry, structurally: the lookup this driver routes on. */
 export interface ResolverIacRegistry {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
+	get(productId: string): RegisteredResolver | undefined;
+	list(): readonly RegisteredResolver[];
 }
 
 export interface ResolverBackedIacProviderOptions {
@@ -333,9 +332,7 @@ function diagnosticSuffix(diagnostics: readonly string[]): string {
 interface BoundResource {
 	readonly plan: ResourcePlan;
 	readonly productId: string;
-	readonly resolver: ResourceResolver;
-	/** The resolver's directives, parsed (a frozen copy, refused if malformed). */
-	readonly directives: readonly string[];
+	readonly resolver: RegisteredResolver;
 	readonly request: ResolveRequest;
 }
 
@@ -456,10 +453,7 @@ export function createResolverBackedIacProvider(
 						}),
 			}),
 		);
-		// The registry is structural, so it may not be core's: the directive list
-		// is parsed here as well, and a malformed one is a typed refusal.
-		const directives = parseResolverDirectives(resolver);
-		return { plan: resource, productId, resolver, directives, request };
+		return { plan: resource, productId, resolver, request };
 	}
 
 	return {
@@ -506,7 +500,7 @@ export function createResolverBackedIacProvider(
 			const { differing, unobservable, directives } = diffDesired(
 				isJsonObject(desiredJson) ? desiredJson : {},
 				isJsonObject(observedJson) ? observedJson : {},
-				bound.directives,
+				bound.resolver.directives ?? [],
 			);
 			const notCompared = directiveNote(directives);
 			if (differing.length > 0) {
@@ -617,7 +611,7 @@ export function createResolverBackedIacProvider(
 			const { differing, unobservable, directives } = diffDesired(
 				isJsonObject(desiredJson) ? desiredJson : {},
 				isJsonObject(observedJson) ? observedJson : {},
-				bound.directives,
+				bound.resolver.directives ?? [],
 			);
 			// A reason has no closing period of its own, so a note gets one first.
 			const directiveTail =
