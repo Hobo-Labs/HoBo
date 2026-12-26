@@ -984,6 +984,38 @@ describe("SPEC R4: a dedicated server gets its own project, for one person", () 
 		});
 	});
 
+	it("keeps no CI or CD secret in a configured project that a server can read", async () => {
+		const api = fakeInfisical();
+		await provision(api, { server: true, workloadOidc: person });
+		const before = api.calls.length;
+		expect(
+			await provision(api, { projectId: api.projects.at(-1)?.id ?? "" }),
+		).toMatchObject({
+			kind: "refused",
+			code: "HOBO_CD_INFISICAL_SERVER_PROJECT",
+		});
+		expect(
+			api.calls.slice(before).filter(({ method }) => method === "POST"),
+		).toEqual([]);
+	});
+
+	it("names the server's own mark when two projects carry it", async () => {
+		const api = fakeInfisical();
+		await provision(api, { server: true, workloadOidc: person });
+		const [made] = api.projects.slice(-1);
+		if (made === undefined) throw new Error("no server project");
+		api.projects.push({ ...made, id: "proj-twin" });
+		expect(
+			await provision(api, { server: true, workloadOidc: person }),
+		).toMatchObject({
+			code: "HOBO_CD_INFISICAL_PROJECT_AMBIGUOUS",
+			remediation: [
+				expect.stringMatching(/managed-by=hobo-server-[0-9a-f]{16}/u),
+				expect.any(String),
+			],
+		});
+	});
+
 	it.each([
 		["another person", ["oidc-auth"], { boundSubject: "auth0|owner-*" }, false],
 		[
@@ -1041,7 +1073,18 @@ describe("SPEC R4: a dedicated server gets its own project, for one person", () 
 		},
 	);
 
-	it.each(["*", "oauth2|custom|a/b", "user-*", "!(x)", "{a,b}", "a b", ""])(
+	it.each([
+		"*",
+		"oauth2|custom|a/b",
+		"./a",
+		"||a",
+		"a||b",
+		"user-*",
+		"!(x)",
+		"{a,b}",
+		"a b",
+		"",
+	])(
 		"refuses the subject %j, which could match more than one person",
 		async (subject) => {
 			const api = fakeInfisical();

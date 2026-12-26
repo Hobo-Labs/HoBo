@@ -125,8 +125,9 @@ const PRODUCTION_SLUGS = ["production", "prod", "staging", "dev"] as const;
 
 const SERVER_MARK = /(?:^|\s)managed-by=hobo-server-[0-9a-f]{16}(?:\s|$)/u;
 const matchesOnlyItself = (claim: string) =>
-	/^[\w@.:|/=-]{1,255}$/u.test(claim) &&
-	!(claim.includes("|") && claim.includes("/"));
+	claim.length <= 255 &&
+	(/^\w[\w@.:/=-]*$/u.test(claim) ||
+		/^\w[\w@.:=-]*(?:\|[\w@.:=-]+)*$/u.test(claim));
 
 const serverNameFor = ({ issuer, audience, subject }: WorkloadOidc) =>
 	`hobo-server-${createHash("sha256")
@@ -358,7 +359,7 @@ export async function provisionInfisicalAccess(
 			"SERVER_IDENTITY",
 			"Infisical cannot trust exactly one person from this HoBo sign-in: its account or audience name is missing or has unsupported characters.",
 			[
-				"Sign in with hobo login through an issuer whose subject and audience use only letters, digits and _ @ . : = - with either | or /.",
+				"Sign in with hobo login through an issuer whose subject and audience use only letters, digits and _ @ . : = - with either single | or /, starting with a letter or digit.",
 			],
 		);
 	const name =
@@ -458,6 +459,14 @@ export async function provisionInfisicalAccess(
 			}
 		};
 		let project = server ? undefined : await configured(options.projectId);
+		if (SERVER_MARK.test(project?.description ?? ""))
+			return refused(
+				"SERVER_PROJECT",
+				`The configured Infisical project belongs to a server you rent, and that server can read it, so HoBo keeps no ${fam} secrets there.`,
+				[
+					"Set INFISICAL_PROJECT_ID to your own project, or clear it, then run again.",
+				],
+			);
 		if (project === undefined) {
 			const { projects } = await call(
 				"listing the Secrets Management projects",
@@ -485,7 +494,7 @@ export async function provisionInfisicalAccess(
 					? marked[0]
 					: marked.find((candidate) =>
 							[candidate.name, candidate.slug].some(
-								(label) => label?.toLowerCase() === HOBO_PROJECT,
+								(label) => !server && label?.toLowerCase() === HOBO_PROJECT,
 							),
 						);
 			if (project === undefined && offered.length > 0) {
@@ -509,7 +518,7 @@ export async function provisionInfisicalAccess(
 						`Your Infisical organization has ${found} (${names.join(", ")}), so HoBo changed nothing.`,
 						[
 							marked.length > 0
-								? `In Infisical (${api}), keep ${HOBO_MARK_TEXT} in the description of only the project HoBo should use (Project Settings).`
+								? `In Infisical (${api}), keep ${newProjectMark} in the description of only the project HoBo should use (Project Settings).`
 								: `In Infisical (${api}), add ${HOBO_MARK_TEXT} to the description of the project HoBo should use (Project Settings).`,
 							"Run again: HoBo uses that project from then on.",
 						],

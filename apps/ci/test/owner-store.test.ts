@@ -253,36 +253,46 @@ it("asks for the identity, not a store token, when the owner's HoBo sign-in open
 	);
 });
 
-it("refuses the HoBo sign-in for a run that has none, instead of asking for a store token", async () => {
-	const vault = createTrustedVault();
-	const deps = {
-		env: {
-			HOBO_SECRET_STORE: "infisical",
-			INFISICAL_SIGN_IN: "hobo",
-			INFISICAL_PROJECT_ID: "proj",
-			INFISICAL_IDENTITY_ID: "identity-1",
-		},
-		locator: { read: async () => ({}), write: async () => {} },
-		runCommand: async () => {
-			throw new Error("the store's own sign-in must not start");
-		},
-	};
-	expect(
-		await signInOwnerStore({
-			family: "cd",
-			vault,
-			open: () => ownerStore("cd", vault, deps),
-			deps,
-			plainEnv: deps.env,
-			workloadOidc: undefined,
-			whatIf: false,
-			handOff: false,
-			silent: false,
-			emit: () => {},
-		}),
-	).toMatchObject({
-		kind: "refused",
-		code: "HOBO_CD_INFISICAL_SIGN_IN",
-		remediation: [expect.stringContaining("your own computer")],
-	});
-});
+it.each([
+	["chosen", { HOBO_SECRET_STORE: "infisical" }],
+	["not chosen yet", {}],
+])(
+	"refuses the HoBo sign-in for a run that has none, with the store %s",
+	async (_name, choice) => {
+		const kept = createTrustedVault();
+		kept.put("INFISICAL_TOKEN", "an earlier sign-in");
+		const vault = createTrustedVault();
+		const deps = {
+			env: {
+				...choice,
+				INFISICAL_SIGN_IN: "hobo",
+				INFISICAL_PROJECT_ID: "proj",
+				INFISICAL_IDENTITY_ID: "identity-1",
+			},
+			locator: { read: async () => ({}), write: async () => {} },
+			ownerChannel: { vault: kept },
+			runCommand: async () => {
+				throw new Error("the store's own sign-in must not start");
+			},
+		};
+		expect(
+			await signInOwnerStore({
+				family: "cd",
+				vault,
+				open: () => ownerStore("cd", vault, deps),
+				deps,
+				plainEnv: deps.env,
+				workloadOidc: undefined,
+				whatIf: false,
+				handOff: false,
+				silent: false,
+				emit: () => {},
+			}),
+		).toMatchObject({
+			kind: "refused",
+			code: "HOBO_CD_INFISICAL_SIGN_IN",
+			remediation: [expect.stringContaining("your own computer")],
+		});
+		expect(kept.reveal("INFISICAL_TOKEN")).toBe("an earlier sign-in");
+	},
+);

@@ -116,7 +116,8 @@ prepares it from the owner's own computer: a project and a machine identity, bot
 named `hobo-server-<digest>`. The identity trusts one issuer, audience and subject.
 If an existing one trusts anything else, HoBo refuses and leaves it unchanged.
 HoBo adds it to that project only, so the server cannot read the owner's other
-projects. `hobo ci up` and `hobo cd up` refuse this sign-in.
+projects unless the owner adds the identity to them. HoBo keeps no CI or CD secret
+in a server's project. `hobo ci up` and `hobo cd up` refuse this sign-in.
 Selecting the Infisical OAuth application sign-in keeps the store read-only
 even if another credential is available. Its loopback redirect listener answers
 through `guardLoopbackRequests` from `@hobo/core/loopback`, so a request with
