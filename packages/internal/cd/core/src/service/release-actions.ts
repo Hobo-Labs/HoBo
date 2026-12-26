@@ -145,6 +145,17 @@ const permissions = {
 	],
 } satisfies Record<ReleaseActionRole, ReleaseActionVerb[]>;
 
+export function roleAdmits(
+	role: ReleaseActionRole | undefined,
+	verb: ReleaseActionVerb,
+): boolean {
+	return (
+		role !== undefined &&
+		Object.hasOwn(permissions, role) &&
+		permissions[role].some((allowed) => allowed === verb)
+	);
+}
+
 export type ReleaseActionSubject = Readonly<{
 	tenant: string;
 	app: string;
@@ -391,12 +402,7 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 				{ app: request.app, subjectId: request.subjectId, verb: request.verb },
 				ctx,
 			);
-			if (
-				!role ||
-				!Object.hasOwn(permissions, role) ||
-				!permissions[role].some((verb) => verb === request.verb)
-			)
-				return false;
+			if (!roleAdmits(role, request.verb)) return false;
 		}
 		return true;
 	}

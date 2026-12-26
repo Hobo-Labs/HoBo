@@ -13,7 +13,7 @@ pact serves.
 
 | Fixture | Endpoint | Source |
 |---|---|---|
-| `transfer-request.expired.json` | `410` from the transfer endpoints, served under every status of the status-mapping table | [create-project-transfer-request](https://vercel.com/docs/rest-api/reference/endpoints/projects/create-project-transfer-request) (read 2026-12-25) |
+| `transfer-request.expired.json` | `410` from the transfer endpoints, served under every status of the status-mapping table | [create-project-transfer-request](https://vercel.com/docs/rest-api/reference/endpoints/projects/create-project-transfer-request) (read 2026-12-26) |
 | `resource-probe.prisma-postgres.json` | HoBo-side probe, not a Vercel endpoint | see `src/post-claim.ts` |
 
 `resource-probe.prisma-postgres.json` is explicitly **not** a provider contract:

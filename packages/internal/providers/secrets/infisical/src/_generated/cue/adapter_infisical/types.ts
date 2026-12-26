@@ -9,8 +9,7 @@ export interface CueDefinitions {
 jwt?: Jwt
 InfisicalBinding?: InfisicalBinding
 InfisicalLoginResponse?: InfisicalLoginResponse
-InfisicalSecret?: InfisicalSecret
-InfisicalSecretList?: InfisicalSecretList
+HoboMark?: HoboMark
 InfisicalApproval?: InfisicalApproval
 InfisicalErrorEnvelope?: InfisicalErrorEnvelope
 InfisicalOidcLoginRequest?: InfisicalOidcLoginRequest
@@ -28,14 +27,10 @@ InfisicalFolder?: InfisicalFolder
 InfisicalCreateFolderResponse?: InfisicalCreateFolderResponse
 InfisicalFolderList?: InfisicalFolderList
 InfisicalProjectRole?: InfisicalProjectRole
-InfisicalIdentity?: InfisicalIdentity
-InfisicalIdentityResponse?: InfisicalIdentityResponse
 InfisicalIdentityOidcAuth?: InfisicalIdentityOidcAuth
 InfisicalAttachOidcAuthResponse?: InfisicalAttachOidcAuthResponse
 InfisicalCreateProjectRequest?: InfisicalCreateProjectRequest
 InfisicalCreateProjectIdentityRequest?: InfisicalCreateProjectIdentityRequest
-InfisicalProjectIdentityListMembership?: InfisicalProjectIdentityListMembership
-InfisicalProjectIdentityListResponse?: InfisicalProjectIdentityListResponse
 agentVaultName?: AgentVaultName
 agentVaultServiceType?: AgentVaultServiceType
 InfisicalAgentVaultProject?: InfisicalAgentVaultProject
@@ -73,19 +68,9 @@ expiresIn: number
 tokenType?: "Bearer"
 [k: string]: unknown | undefined
 }
-export interface InfisicalSecret {
-secretKey: string
-secretValue: string
-/**
- * A read needs false; a names-only listing (viewSecretValue=false) is true.
- */
-secretValueHidden?: boolean
-version: number
-[k: string]: unknown | undefined
-}
-export interface InfisicalSecretList {
-secrets?: InfisicalSecret[]
-[k: string]: unknown | undefined
+export interface HoboMark {
+key?: "managed-by"
+value?: "hobo"
 }
 export interface InfisicalApproval {
 id: string
@@ -138,6 +123,7 @@ id: Id
 [k: string]: unknown | undefined
 }
 export interface InfisicalProject {
+description?: (string | null)
 id: Id
 [k: string]: unknown | undefined
 }
@@ -160,15 +146,6 @@ folders?: InfisicalFolder[]
 export interface InfisicalProjectRole {
 role: ("viewer" | "member")
 }
-export interface InfisicalIdentity {
-id: Id
-projectId?: Id
-[k: string]: unknown | undefined
-}
-export interface InfisicalIdentityResponse {
-identity: InfisicalIdentity
-[k: string]: unknown | undefined
-}
 export interface InfisicalIdentityOidcAuth {
 identityId: Id
 [k: string]: unknown | undefined
@@ -178,12 +155,18 @@ identityOidcAuth: InfisicalIdentityOidcAuth
 [k: string]: unknown | undefined
 }
 export interface InfisicalCreateProjectRequest {
+projectDescription?: "managed-by=hobo"
 projectName: string
 shouldCreateDefaultEnvs?: true
 slug: string
 type?: "secret-manager"
 }
 export interface InfisicalCreateProjectIdentityRequest {
+/**
+ * @minItems 1
+ * @maxItems 1
+ */
+metadata?: [unknown]
 name: string
 /**
  * The relay and the deploy identity read, each in its own project.
@@ -192,16 +175,6 @@ name: string
  * @maxItems 1
  */
 roles: [unknown]
-}
-export interface InfisicalProjectIdentityListMembership {
-identity: InfisicalIdentity
-identityId: Id
-roles?: InfisicalProjectRole[]
-[k: string]: unknown | undefined
-}
-export interface InfisicalProjectIdentityListResponse {
-identityMemberships?: InfisicalProjectIdentityListMembership[]
-[k: string]: unknown | undefined
 }
 export interface InfisicalAgentVaultProject {
 id: Id

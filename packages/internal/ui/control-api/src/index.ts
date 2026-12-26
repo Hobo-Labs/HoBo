@@ -1,3 +1,9 @@
+export type {
+	AccessRefusal,
+	ApplicationAccess,
+	ApplicationAccessOffer,
+	ApplicationAccessReveal,
+} from "./access.js";
 export type { ApplicationObserver } from "./application.js";
 export type {
 	CdActionContext,

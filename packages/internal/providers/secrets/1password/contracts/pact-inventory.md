@@ -11,7 +11,7 @@ with its recorded body.
 
 | Boundary | Consumer | Provider | Protocol | Pact file/test | Provider verification | Mock used | Status |
 |----------|----------|----------|----------|----------------|----------------------|-----------|--------|
-| 1Password SDK `client.items` (list, get, create, put, delete, not found; an empty vault, an update, one and two racing claims, a repeated title with and without creation times) | HoboOnePasswordAdapter | OnePasswordSdk | in-process SDK calls (pseudo-HTTP) | `pacts/1password-sdk.pact.json` / `consumer/1password-sdk.consumer.contract.test.ts`, `test/secrets-port.test.ts` | none: shapes from the SDK's type declarations | pact mock + `pactBackedTransport` with a state lifecycle | consumer_only |
+| 1Password SDK `client.items` (list, get, create, put, delete, not found; an empty vault, an update, one and two racing claims, a repeated title with and without creation times, an item the owner made) | HoboOnePasswordAdapter | OnePasswordSdk | in-process SDK calls (pseudo-HTTP) | `pacts/1password-sdk.pact.json` / `consumer/1password-sdk.consumer.contract.test.ts`, `test/secrets-port.test.ts` | none: shapes from the SDK's type declarations | pact mock + `pactBackedTransport` with a state lifecycle | consumer_only |
 
 ## Notes
 
