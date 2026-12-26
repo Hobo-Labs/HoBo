@@ -842,9 +842,10 @@ capabilities:
 		for (const provider of ["netlify", "vercel", "hobo-application"])
 			await page.getByRole("link", { name: provider, exact: true }).waitFor();
 		const catalog = new URL(page.url()).pathname;
-		await page
-			.getByRole("link", { name: "@hobo/cloud-cloudflare", exact: true })
-			.click();
+		expect(
+			await page.getByRole("link", { name: "@hobo/cloud-cloudflare" }).count(),
+		).toBe(0);
+		await page.getByRole("link", { name: "cloudflare", exact: true }).click();
 		const decide = async (decision: string, reason: string) => {
 			await page.getByLabel("Decision").selectOption({ label: decision });
 			await page.getByLabel("Reason").fill(reason);

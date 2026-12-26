@@ -48,6 +48,7 @@ import { openConsoleAudit } from "./console-audit.js";
 import { consoleDeployments } from "./console-deployments.js";
 import { openConsoleProviders } from "./console-providers.js";
 import { consoleDataDir } from "./home-catalogs.js";
+import { catalogDecisionId } from "./provider-ids.js";
 
 type Deployments = Pick<EventStore, "read">;
 
@@ -294,7 +295,12 @@ export async function openConsoleHost(
 		}),
 		...catalogPages((member) => ({
 			organizations: organizationsOf(member),
-			catalogs: openCatalogs({ store, member, registry }),
+			catalogs: openCatalogs({
+				store,
+				member,
+				registry,
+				decisionId: catalogDecisionId,
+			}),
 		})),
 		...auditPages((member) =>
 			openConsoleAudit({

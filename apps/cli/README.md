@@ -373,6 +373,8 @@ Without `marketplace` the console has no marketplace pages.
 An owner decides under Catalogs which providers the organization's projects may
 use: those installed in this HoBo home and those that HoBo can deliver to.
 [Organization catalogs](#organization-catalogs) says where a decision applies.
+A provider with a package name and a short name, such as `@hobo/cloud-cloudflare`
+and `cloudflare`, is listed once, and the decision applies to both names.
 CI runner hosts and providers of your own Yards are not listed, so the rule for
 providers without a decision applies to them.
 
