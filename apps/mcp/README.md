@@ -192,7 +192,20 @@ limits. See [size agent capacity](../../docs/ci/agent-capacity.md#mcp-gateway-ru
 Disable a profile by revoking its session or version. A revoked grant cannot
 release an in-flight result. Do not fall back to the local operator.
 
-Schedule `scheduleGovernanceObserver` with a dedicated read-only grant.
+Use `startGovernanceObserver` for a scheduled snapshot. Pass a restricted
+`governance-observer` grant as `auth`, the scoped readers as `host`, the host
+`cli`, a shared `observationBudget`, a durable `auditSink` and a millisecond
+clock as `now`. Provide the accountable support contact as `owner`. Supply
+`schedule` to register the async tick and return its unregister function.
+Send proposals through `proposeOnce` to the approval inbox. The caller gets
+a stop function, with no access to the private server through that function.
+
+If no reader is authorized, startup fails before scheduling. Revocation
+during a scan suppresses the pending result. A later tick reports lost
+access. Stop the schedule, revoke the old version and start a new snapshot
+with a verified grant. Keep the same budget and audit sink across versions.
+For a host that already owns a scoped server, use `scheduleGovernanceObserver` directly.
+
 Each tick reads one page per visible source in rotation, up to ten pages.
 A budget error means the scan is incomplete. Schedule the next tick in
 10–30 seconds to replenish the read allowance and resume pending pages.
