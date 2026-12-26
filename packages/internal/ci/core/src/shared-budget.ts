@@ -10,6 +10,7 @@ import {
 } from "@hobo/core";
 import {
 	type AsyncBudgetAdmissionAuthority,
+	assertBudgetQuoteCapacity,
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,
 	type BudgetIdentity,
@@ -605,17 +606,8 @@ async function admitToPlan(
 	plan: CiTenantPlan,
 	lease: Lease,
 	at: string,
-	returnHold: () => Promise<void>,
 ): Promise<void> {
-	const decision = await admitCiCompute(
-		plan,
-		planReference(lease),
-		lease,
-		at,
-	).catch(async (error) => {
-		await returnHold().catch(() => undefined);
-		throw error;
-	});
+	const decision = await admitCiCompute(plan, planReference(lease), lease, at);
 	if (decision.verdict === "deny")
 		throw new BudgetAdmissionDeniedError(
 			"policy.denied",
@@ -651,11 +643,6 @@ export function createCiAsyncSharedBudgetHooks(
 			);
 		return { ledger, existing };
 	};
-	const mayHoldBudget = (lease: Lease) =>
-		authority.lookup(ciReservationId(lease)).then(
-			(reservation) => reservation !== undefined,
-			() => true,
-		);
 	return {
 		async reserve(lease, measurements) {
 			const at = now();
@@ -672,24 +659,18 @@ export function createCiAsyncSharedBudgetHooks(
 				measurements,
 				true,
 			);
-			const returnHold = async () => {
-				if (plan && !existing && !(await mayHoldBudget(lease)))
-					await plan.admission.release(planReference(lease));
-			};
-			if (plan && !existing) await admitToPlan(plan, lease, at, returnHold);
-			const reserved = await authority
-				.reserve({
-					reservationId: ciReservationId(lease),
-					requestDigest: ciRequestDigest(lease),
-					quote,
-					identity: identity(lease),
-					expectedSeq: current.seq,
-					now: at,
-				})
-				.catch(async (error) => {
-					await returnHold();
-					throw error;
-				});
+			if (plan && !existing) {
+				assertBudgetQuoteCapacity(current, quote, at);
+				await admitToPlan(plan, lease, at);
+			}
+			const reserved = await authority.reserve({
+				reservationId: ciReservationId(lease),
+				requestDigest: ciRequestDigest(lease),
+				quote,
+				identity: identity(lease),
+				expectedSeq: current.seq,
+				now: at,
+			});
 			recheckCommitted(
 				lease,
 				reserved,

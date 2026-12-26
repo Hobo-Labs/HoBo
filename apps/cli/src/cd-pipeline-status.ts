@@ -9,6 +9,14 @@ import {
 	PromotionState,
 	ReconcileStatus,
 } from "@hobo/cd-core";
+import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
+import {
+	type NodeDelivery,
+	type OpenProposal,
+	openProposals,
+	readDeliverySnapshot,
+	readNodeDelivery,
+} from "@hobo/cd-core/service";
 
 const MOVING: ReadonlySet<PromotionState> = new Set([
 	PromotionState.QUEUED,
@@ -109,15 +117,17 @@ type Stage = Readonly<{
 	moving: readonly Movement[];
 	waiting: readonly Build[];
 	holds: readonly AutoPromotionHold[];
+	delivery: NodeDelivery;
 }>;
 
 export type PipelineStatus = Readonly<{
 	camps: readonly Environment[];
 	pipelines: readonly Readonly<{ name: string; stages: readonly Stage[] }>[];
+	proposals: readonly OpenProposal[];
 }>;
 
 export async function readPipelineStatus(
-	cd: ContinuousDelivery,
+	cd: ContinuousDelivery & Pick<ComposedContinuousDelivery, "deliveryActions">,
 	input: Readonly<{
 		campIds: readonly CampId[];
 		pipeline: string | undefined;
@@ -137,11 +147,13 @@ export async function readPipelineStatus(
 		builds.set(buildId, read);
 		return read;
 	};
-	const [records, holds, inventory] = await Promise.all([
+	const [records, snapshot, inventory, proposals] = await Promise.all([
 		cd.pipelines.list(),
-		cd.pipelines.autoPromotionHolds(),
+		readDeliverySnapshot(cd),
 		cd.inventory.list(),
+		cd.deliveryActions.proposals(),
 	]);
+	const { holds } = snapshot;
 	const selected = new Set<string>(input.campIds);
 	const located = await Promise.all(
 		records
@@ -175,7 +187,23 @@ export async function readPipelineStatus(
 			.filter(isCampId)
 			.map((campId) => readEnvironment(cd, campId, input.limit, buildOf)),
 	);
-	const moving = (await cd.promotions.list()).filter(isMoving);
+	const moving = snapshot.promotions.filter(isMoving);
+	const everywhere = selected.size === 0 && !input.pipeline;
+	const onCamps = await Promise.all(
+		camps.map(({ build }) =>
+			build && isBuildId(build.buildId)
+				? cd.build.get(build.buildId)
+				: undefined,
+		),
+	);
+	const apps = new Set(
+		everywhere
+			? proposals.map(({ proposal }) => proposal.app)
+			: [
+					...pipelines.map(({ record }) => record.bindle),
+					...onCamps.flatMap((build) => build?.manifest?.bindle ?? []),
+				],
+	);
 	const readStage = async (
 		pipeline: string,
 		{ node, campIds }: (typeof located)[number]["nodes"][number],
@@ -220,6 +248,18 @@ export async function readPipelineStatus(
 			holds: holds.filter(
 				(hold) => hold.pipeline === pipeline && hold.node === node.name,
 			),
+			delivery: await readNodeDelivery(
+				cd,
+				{
+					pipeline,
+					node,
+					camps: stageCampStates.map(({ campId, build }) => ({
+						campId,
+						buildId: build?.buildId,
+					})),
+				},
+				snapshot,
+			),
 		};
 	};
 	return {
@@ -232,6 +272,7 @@ export async function readPipelineStatus(
 				),
 			})),
 		),
+		proposals: [...apps].flatMap((app) => openProposals(proposals, app)),
 	};
 }
 
@@ -259,6 +300,54 @@ function environmentLine(camp: Environment): string {
 	return `  ${camp.campId}: ${label(camp.build)}${camp.desired ? settled : ""}${moving}`;
 }
 
+function duration(ms: number): string {
+	const minutes = Math.ceil(ms / 60_000);
+	const hours = Math.floor(minutes / 60);
+	return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+
+function deliveryLines({
+	candidates,
+	exemptions,
+	verifications,
+	finished,
+}: NodeDelivery): readonly string[] {
+	const nameOf = (id: string) =>
+		candidates.find(({ buildId }) => buildId === id)?.alias || id;
+	const newest = verifications.filter(
+		({ campId }, index) =>
+			verifications.findIndex((run) => run.campId === campId) === index,
+	);
+	const last = finished[0];
+	const cause = last?.reasons.at(-1)?.message;
+	return [
+		...candidates
+			.filter(({ lineage }) => lineage === "soaking")
+			.map(
+				({ buildId, alias, remainingSoakMs }) =>
+					`    ${alias || buildId} is soaking: ${duration(remainingSoakMs)} left`,
+			),
+		...exemptions.map(
+			({ buildId, campId, approvedBy, expiresAt, reason }) =>
+				`    ${nameOf(buildId)} may skip earlier stages in ${campId} until ${expiresAt}: ${reason} (${approvedBy})`,
+		),
+		...newest.map(
+			({ verificationId, campId, verdict, reasons }) =>
+				`    verification in ${campId}: ${phrase(verdict)}${reasons[0] ? `, ${reasons[0].message}` : ""} (${verificationId})`,
+		),
+		...(last && last.state !== "PROMOTED"
+			? [
+					`    last change ${phrase(last.state)}${cause ? `: ${cause}` : ""} (${last.promotionId})`,
+				]
+			: []),
+	];
+}
+
+function proposalLine(proposal: OpenProposal): string {
+	const { proposalId, verb, subject, reason, proposedBy } = proposal;
+	return `  ${verb} ${subject}: ${reason} (${proposalId} by ${proposedBy})`;
+}
+
 function stageLines(stage: Stage): readonly string[] {
 	const running = [...new Set(stage.camps.map(({ build }) => label(build)))];
 	return [
@@ -273,6 +362,7 @@ function stageLines(stage: Stage): readonly string[] {
 		...stage.holds.map(
 			(hold) => `    automatic promotion held at ${hold.buildId}`,
 		),
+		...deliveryLines(stage.delivery),
 	];
 }
 
@@ -296,6 +386,9 @@ export function pipelineStatusLines(status: PipelineStatus) {
 				`Pipeline ${pipeline.name}`,
 				...pipeline.stages.flatMap(stageLines),
 			]),
+			...(status.proposals.length > 0
+				? ["Proposed actions", ...status.proposals.map(proposalLine)]
+				: []),
 		].join("\n"),
 	};
 }

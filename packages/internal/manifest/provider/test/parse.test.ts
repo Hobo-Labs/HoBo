@@ -60,6 +60,10 @@ describe("parseProviderManifest", () => {
 
 	it("reports malformed YAML and malformed JSON as issues", () => {
 		expect(parseProviderManifest("a: [unterminated").ok).toBe(false);
+		expect(parseProviderManifest("features: [*gpu]")).toEqual({
+			ok: false,
+			issues: [{ path: "", message: expect.stringContaining("alias") }],
+		});
 		expect(parseProviderManifest("{not json", "json").ok).toBe(false);
 	});
 

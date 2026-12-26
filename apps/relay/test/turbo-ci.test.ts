@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import { planTurboCi, runTurboCi } from "../src/turbo-ci.js";
 import { isolateTurboEnv } from "./isolated-turbo-env.js";
+import { writeTurboWorkspace } from "./turbo-workspace.js";
 
 isolateTurboEnv();
 const turboPath = createRequire(import.meta.url).resolve("turbo/bin/turbo");
@@ -58,15 +59,7 @@ async function taskIsRunning(pid: number): Promise<boolean> {
 async function fixture() {
 	const cwd = await mkdtemp(join(tmpdir(), "hobo-turbo-ci-"));
 	roots.push(cwd);
-	await json(cwd, "package.json", {
-		name: "fixture",
-		private: true,
-		packageManager: "pnpm@10.33.4",
-	});
-	await writeFile(
-		join(cwd, "pnpm-workspace.yaml"),
-		"packages:\n  - packages/*\n",
-	);
+	await writeTurboWorkspace(cwd);
 	await writeFile(
 		join(cwd, "pnpm-lock.yaml"),
 		"lockfileVersion: '9.0'\nimporters:\n  .: {}\n  packages/app:\n    dependencies:\n      lib:\n        specifier: workspace:*\n        version: link:../lib\n  packages/lib: {}\n  packages/unrelated: {}\n",

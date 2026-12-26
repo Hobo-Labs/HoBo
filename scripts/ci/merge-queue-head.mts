@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
+import type { GithubWrite } from "./ci-health.mts";
 import {
 	asNumber,
 	asObject,
@@ -23,6 +24,8 @@ const HEAD = `query QueueHead {
   }
 }`;
 
+const GRAPH_READ: GithubWrite = { method: "POST", writes: "nothing" };
+
 export function github(token: string, send: typeof fetch = fetch) {
 	const headers = {
 		authorization: `Bearer ${token}`,
@@ -34,7 +37,9 @@ export function github(token: string, send: typeof fetch = fetch) {
 			headers,
 			redirect: "error",
 			signal: AbortSignal.timeout(5_000),
-			...(body === undefined ? { method: "GET" } : { method: "POST", body }),
+			...(body === undefined
+				? { method: "GET" }
+				: { method: GRAPH_READ.method, body }),
 		});
 		if (response.status !== 200)
 			throw new Error(`GitHub answered ${response.status}`);

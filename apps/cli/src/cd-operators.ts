@@ -10,10 +10,14 @@ import { parseDigest } from "@hobo/cd-core/artifacts";
 import {
 	createReleaseActionEndpoint,
 	createReleaseActionService,
+	deliveryActionResponse,
+	parseDeliveryAction,
 	RELEASE_ACTION_REASONS,
 	type ReleaseActionPorts,
 	type ReleaseActionResponse,
 	type ReleaseReadAccess,
+	releaseVerbFor,
+	roleAdmits,
 } from "@hobo/cd-core/service";
 import { compareInstants, instant } from "@hobo/core/order";
 import {
@@ -51,6 +55,8 @@ export type CdReleaseOperators = Pick<
 		authenticate: OperatorAuthentication;
 		bind(runtime: CdRuntime): Omit<ReleaseActionPorts, "journal" | "tenant">;
 	}>;
+
+const DELIVERY_ROUTE = "delivery";
 
 export type CdOperatorHost = Readonly<{
 	administerRelease?: ReleaseCutover["administer"];
@@ -248,6 +254,28 @@ export function composeReleaseOperators(
 		}),
 		now,
 	);
+	const deliver: typeof endpoint.invoke = async (_verb, body, context) => {
+		const action = parseDeliveryAction(body);
+		const { signal } = context;
+		if (!action || !signal) return endpoint.error("INVALID_REQUEST");
+		return deliveryActionResponse(
+			await runtime.host.cd.deliveryActions.dispatch(action, context, {
+				async admits(app, verb) {
+					const session = await sessions
+						.get(signal)?.()
+						.catch(() => undefined);
+					if (!session?.apps.includes(app)) return false;
+					const needed = releaseVerbFor(session.principal, verb);
+					const role = await bindings.role(
+						session.principal,
+						{ app, subjectId: app, verb: needed },
+						context,
+					);
+					return roleAdmits(role, needed) && !signal.aborted;
+				},
+			}),
+		);
+	};
 	const actions: CdActionMount = {
 		tenant,
 		now,
@@ -294,9 +322,11 @@ export function composeReleaseOperators(
 					return endpoint.error("UNAUTHENTICATED");
 				activeRequests.add(signal);
 				const running = (
-					verb === "preview-proposal"
-						? preview.invoke("propose", body, context)
-						: endpoint.invoke(verb, body, context)
+					verb === DELIVERY_ROUTE
+						? deliver(verb, body, context)
+						: verb === "preview-proposal"
+							? preview.invoke("propose", body, context)
+							: endpoint.invoke(verb, body, context)
 				).then(async (result) => {
 					if (
 						result.status !== 200 &&

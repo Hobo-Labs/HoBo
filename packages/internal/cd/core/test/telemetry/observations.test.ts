@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { HttpTransport } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isText } from "../../src/promotion/journal.js";
 import {
 	CD_SLOS,
@@ -575,3 +575,69 @@ it("provides separate SLOs and suppresses an isolated outlier after warm-up", as
 	for (let i = 1; i <= 25; i++) await tick(i, i === 12 ? "bad" : "good");
 	expect(deliveries).toEqual([]);
 });
+
+it.each(["deadline", "cancellation"] as const)(
+	"releases a stalled alert on %s without accepting late acknowledgement",
+	async (cause) => {
+		vi.useFakeTimers();
+		try {
+			const caller = new AbortController();
+			const signals: AbortSignal[] = [];
+			let acknowledge: (() => void) | undefined;
+			const waiting = new Promise<void>((resolve) => {
+				acknowledge = resolve;
+			});
+			const probe = createAvailabilityProbe(
+				{ ...service, deployment },
+				{
+					limit: 0.99,
+					severity: "ticket",
+					subject: "sre",
+					cwd: "/work",
+					maintenance: () => false,
+					notify: async (transition, _severity, _evidence, signal) => {
+						expect(transition).toBe("missing");
+						signals.push(signal);
+						if (signals.length === 1) await waiting;
+					},
+				},
+				{
+					http: async () => ({ status: 403, headers: {}, body: "" }),
+					baseline: "https://target.example/health/prior",
+					candidate: "https://target.example/health/new",
+					egress: {
+						allowedHosts: ["target.example"],
+						allowedPathPrefixes: ["/health/"],
+						maxTimeoutMs: 2000,
+						maxResponseBytes: 1024,
+					},
+				},
+			);
+			const tick = (minute: number, signal = new AbortController().signal) =>
+				probe.tick({
+					tenant: service.tenant,
+					now: () => minute * 60000,
+					signal,
+				});
+			const first = tick(1, caller.signal);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(signals).toHaveLength(1);
+			expect(await tick(1)).toBe("duplicate");
+			if (cause === "cancellation") caller.abort(new Error("private context"));
+			else await vi.advanceTimersByTimeAsync(5000);
+			expect(signals[0]?.aborted).toBe(true);
+			expect(String(signals[0]?.reason)).not.toContain("private context");
+			expect(await first).toMatchObject({
+				alert: cause === "cancellation" ? "denied" : "unavailable",
+			});
+			acknowledge?.();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(await tick(1)).toBe("duplicate");
+			expect(await tick(2)).toMatchObject({ alert: "missing" });
+			expect(await tick(3)).toMatchObject({ alert: "suppressed" });
+			expect(signals).toHaveLength(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	},
+);

@@ -38,8 +38,9 @@ import {
 	backupLayout,
 	openBackupVault,
 } from "./backup-vault.mts";
-import { nodPort } from "./ingress.mts";
+import { askNod } from "./ingress.mts";
 import { pinnedRevisionOf } from "./project-folder.mts";
+import { approvedOrigin } from "./public-address.mts";
 import {
 	type Asset,
 	backupHelperImage,
@@ -74,11 +75,12 @@ export interface BackupOptions {
 	readonly say?: (line: string) => void;
 }
 
-const nodAnswers = () =>
-	fetch(`http://127.0.0.1:${nodPort}/`, {
-		signal: AbortSignal.timeout(1000),
+const nodAnswers = async (home: string, projectDir: string) =>
+	askNod("/", {
+		origin: await approvedOrigin(home, projectDir),
+		waitMs: 1000,
 	}).then(
-		(response) => response.ok,
+		({ status }) => status >= 200 && status < 300,
 		() => false,
 	);
 
@@ -91,7 +93,6 @@ export async function openNodBackups(options: BackupOptions) {
 		now = Date.now,
 		openMaintenance = openLocalContainerMaintenance,
 		projectDir,
-		reachable = nodAnswers,
 		release = nodRelease,
 		say = console.log,
 		signal,
@@ -99,6 +100,7 @@ export async function openNodBackups(options: BackupOptions) {
 	} = options;
 	const home = await realpath(options.home);
 	const host = options.host ?? backupHost(home);
+	const reachable = options.reachable ?? (() => nodAnswers(home, projectDir));
 	const maintenance = await openMaintenance({ projectDir, hoboHome: home });
 	const { exclusive, id, projectName } = maintenance;
 	const layout = backupLayout(home, id);

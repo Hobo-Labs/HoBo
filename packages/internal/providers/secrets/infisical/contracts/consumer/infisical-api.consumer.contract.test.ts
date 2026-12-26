@@ -158,7 +158,7 @@ describe("the Infisical API (consumer contract)", () => {
 		expectRecorded();
 	});
 
-	it("updates, creates after a 404, and maps a 403", async () => {
+	it("creates, updates what HoBo made, leaves what the owner made, and maps a 403", async () => {
 		const c = client();
 		expect(await c.putSecret("HOBO_CI_GITHUB_APP_ID", "123456")).toEqual({
 			version: 2,
@@ -166,6 +166,9 @@ describe("the Infisical API (consumer contract)", () => {
 		expect(
 			await c.putSecret("HOBO_CI_WEBHOOK_SECRET", "fixture-webhook-value"),
 		).toEqual({ version: 1 });
+		expect(
+			await codeOf(c.putSecret("OWNER_MADE_SECRET", "fixture-value")),
+		).toBe("ownership-unproven");
 		expect(await codeOf(c.putSecret("READ_ONLY_DENIED", "fixture-value"))).toBe(
 			"forbidden",
 		);

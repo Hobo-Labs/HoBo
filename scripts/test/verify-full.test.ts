@@ -191,3 +191,27 @@ it("drains active checks on failure without scheduling more", async () => {
 	assert.equal(code, 17);
 	assert.deepEqual(events, ["bad", "slow", "done"]);
 });
+
+it("runs test dependency lint after a successful boundary scan while unrelated work proceeds", async () => {
+	for (const status of [0, 17]) {
+		const events: string[] = [];
+		const code = await runChecks(
+			["lint:boundaries", "lint:test-deps", "other"],
+			async (name) => {
+				events.push(name);
+				if (name !== "lint:boundaries") return 0;
+				await Promise.resolve();
+				events.push("finished");
+				return status;
+			},
+			2,
+		);
+		assert.equal(code, status);
+		assert.deepEqual(events, [
+			"lint:boundaries",
+			"other",
+			"finished",
+			...(status === 0 ? ["lint:test-deps"] : []),
+		]);
+	}
+});

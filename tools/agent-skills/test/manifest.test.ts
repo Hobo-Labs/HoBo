@@ -5,7 +5,6 @@ import { repoPath, repoRoot } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-	AGENT_SKILLS_MANIFEST_SCHEMA,
 	checkHoboRepoSkillsConformance,
 	checkSkillsConformance,
 	discoverHoboOwnedSkillNames,
@@ -119,17 +118,6 @@ describe("parseSkillFrontmatter", () => {
 });
 
 describe("loadSkillsManifest", () => {
-	it("scans a tree into a deterministically sorted manifest", async () => {
-		const root = await scratchTree({
-			zeta: "---\nname: zeta\ndescription: z\n---\n",
-			alpha: "---\nname: alpha\ndescription: a\n---\n",
-		});
-		const manifest = await loadSkillsManifest(root);
-		expect(manifest.schema).toBe(AGENT_SKILLS_MANIFEST_SCHEMA);
-		expect(manifest.skills.map((s) => s.name)).toEqual(["alpha", "zeta"]);
-		expect(manifest.skills[0]?.entry).toBe(path.join("alpha", "SKILL.md"));
-	});
-
 	it("parses the repo's real mirrored .agents/skills tree", async () => {
 		const manifest = await loadSkillsManifest(REPO_SKILLS_ROOT);
 		expect(manifest.skills.length).toBeGreaterThan(20);

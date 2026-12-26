@@ -8,13 +8,16 @@ export type OnePasswordErrorCode =
 	| "invalid-input"
 	| "not-found"
 	| "unavailable"
-	| "invalid-response";
+	| "invalid-response"
+	| "ownership-unproven";
 
 export class OnePasswordError extends Error {
 	readonly code: OnePasswordErrorCode;
 
-	constructor(operation: string, code: OnePasswordErrorCode) {
-		super(`1password ${operation} failed: ${code}`);
+	constructor(operation: string, code: OnePasswordErrorCode, detail?: string) {
+		super(
+			`1password ${operation} failed: ${code}${detail === undefined ? "" : `. ${detail}`}`,
+		);
 		this.name = "OnePasswordError";
 		this.code = code;
 	}

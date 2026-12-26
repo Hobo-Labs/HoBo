@@ -201,7 +201,10 @@ export function createCdDeliveryCommand(
 		run: async ({ args, flags, context }) => {
 			if (args[0]?.startsWith("hosting-")) return hostingSubcommand(deps, args);
 			const f = cdDeployFlags(flags);
-			if (args.length === 0 || args[0] === "help" || flags.help)
+			if (args.length === 0 || args[0] === "help" || flags.help) {
+				const { CD_JOURNAL_CLAIM_USAGE } = await import(
+					"./cd-journal-claim-command.js"
+				);
 				return {
 					ok: true,
 					status: "ok",
@@ -209,14 +212,22 @@ export function createCdDeliveryCommand(
 					message: [
 						"hobo cd <subcommand> [--format json|text] [--simulate]",
 						...cdDeployUsage(),
+						CD_JOURNAL_CLAIM_USAGE,
 					].join("\n"),
 					remediation: [...cdDeployUsage()],
 					data: { command: "cd", subcommands: [...cdDeployUsage()] },
 				};
+			}
 			const env = deps.env ?? process.env;
 			const simulate = isSimulate(f);
 			const format = parseCdFormat(f);
 			const cwd = flags.cwd || context.cwd;
+			if (args[0] === "journal") {
+				const { runJournalClaim } = await import(
+					"./cd-journal-claim-command.js"
+				);
+				return runJournalClaim(args.slice(1), { env, cwd });
+			}
 			const match = matchCdSubcommand(args);
 			const enroll = match?.name === "camp enroll";
 			const inspect = match?.name === "camp show" && match.rest.length > 1;

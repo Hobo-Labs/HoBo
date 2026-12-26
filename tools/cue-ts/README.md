@@ -40,6 +40,10 @@ strict allow-list. Anything else is reported, never approximated.
 - References to definitions, conjunctions, and disjunctions whose branches are
   mutually exclusive (different kinds, or objects where each branch requires a
   field the other forbids or a disjoint literal).
+- A regular field that a conjunction narrows to a constant, such as
+  `#X & {port: "p"}`, may be absent from the data, because CUE supplies it.
+  Narrowing only some fields of a nested struct is unsupported
+  (`narrowing:closed`).
 - Embedding `#X` (strict in CUE 0.18) and `#X...` (opens `#X`); `{f?: _|_}`.
 - `if field == "literal" { other!: T }` where `other?: T` is declared beside
   it.
@@ -65,6 +69,11 @@ non-plain objects before the validator runs.
   validator;
 - every regex literal in the repo is compared with Go's `regexp` on sampled
   strings.
+
+`agent:check` runs the suite for a change under `tools/cue-ts`, and the nightly
+`scripts-tests` suite runs it on `main`, where a changed schema can reach a
+construct the generator lowers wrongly. The samples are seeded by definition
+name, so every checkout judges the same documents.
 
 The suite runs the generated validators in Node (`verdicts.mts`), so it needs
 the repo's `node_modules`. `go test -short` samples fewer documents.

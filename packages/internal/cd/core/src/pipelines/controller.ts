@@ -45,6 +45,7 @@ import type {
 	TelemetrySink,
 	TopologyReader,
 } from "../ports.js";
+import { canonicalJson } from "../sets/json.js";
 import {
 	appendOnce,
 	body,
@@ -61,8 +62,10 @@ import { CatchUpProjection } from "../windows/projection.js";
 import { refuse } from "../windows/reasons.js";
 import { autoPromotionBuildId } from "./auto-promotion.js";
 import {
+	type AvailabilityInput,
 	type BuildFacts,
 	buildAvailability,
+	candidateStanding,
 	type NodeAvailability,
 	type PlacedView,
 } from "./availability.js";
@@ -177,6 +180,13 @@ type Candidate = Readonly<{
 
 const FANOUT_RETRY_MS = 60_000;
 
+function qualificationKey(
+	record: Readonly<{ buildId: string; pipeline: string; node: string }>,
+	campId: string,
+): string {
+	return canonicalJson([record.buildId, record.pipeline, record.node, campId]);
+}
+
 export function createPipelineController(
 	deps: PipelineControllerDeps,
 ): PipelineController {
@@ -207,6 +217,7 @@ export function createPipelineController(
 			history.set(campId, { since, duration });
 		completedSoaks.set(id, history);
 	}
+	const withdrawnAt = new Map<string, number>();
 	const currentByNode = new Map<string, string>();
 	const promotedBuildByNode = new Map<string, Map<string, true>>();
 	const pins = manualHolds();
@@ -517,6 +528,9 @@ export function createPipelineController(
 		[CD_EVENTS.EnvPromoteRejected]: (event) => {
 			const record = decode(PromotionRecordSchema, event.data);
 			if (!record) return;
+			if (record.state === PromotionState.FAILED)
+				for (const campId of record.targetCampIds)
+					withdrawnAt.set(qualificationKey(record, campId), msOf(event.ts));
 			forgetManualPromotion(record);
 		},
 		[CD_EVENTS.EnvPromoteSuperseded]: (event) => {
@@ -574,7 +588,12 @@ export function createPipelineController(
 			out.push({
 				build,
 				usable: await deps.build.isUsable(id),
-				qualifications: await deps.build.qualifications(id),
+				qualifications: (await deps.build.qualifications(id)).filter(
+					(record) =>
+						Date.parse(record.qualifiedAt) >
+						(withdrawnAt.get(qualificationKey(record, record.campId)) ??
+							Number.NEGATIVE_INFINITY),
+				),
 				approvals: await deps.build.bypasses(id),
 				promotedAt: promoted,
 				completedSoaks: completedSoaks.get(build.buildId) ?? new Map(),
@@ -583,13 +602,13 @@ export function createPipelineController(
 		return out;
 	}
 
-	function candidates(
+	function availabilityInputs(
 		pipeline: PipelineRecord,
 		node: PipelineNodeRecord,
 		facts: readonly BuildFacts[],
 		placed: ReadonlyMap<string, PlacedView>,
 		nowMs: number,
-	): Candidate[] {
+	): AvailabilityInput[] {
 		const collected = collectUnique(
 			pipeline.nodes,
 			(n) => n.name,
@@ -597,19 +616,23 @@ export function createPipelineController(
 		);
 		if (collected.kind === "conflict") throw collected.error;
 		const nodes = collected.entries;
-		const out: Candidate[] = [];
-		for (const fact of facts) {
-			const availability = buildAvailability({
-				pipeline,
-				nodes,
-				node,
-				nowMs,
-				facts: fact,
-				placed,
-			});
-			if (availability) out.push({ build: fact.build, availability });
-		}
-		return out;
+		return facts.map((fact) => ({
+			pipeline,
+			nodes,
+			node,
+			nowMs,
+			facts: fact,
+			placed,
+		}));
+	}
+
+	function candidates(
+		...input: Parameters<typeof availabilityInputs>
+	): Candidate[] {
+		return availabilityInputs(...input).flatMap((entry) => {
+			const availability = buildAvailability(entry);
+			return availability ? [{ build: entry.facts.build, availability }] : [];
+		});
 	}
 
 	function availabilityRecord(
@@ -1343,6 +1366,24 @@ export function createPipelineController(
 			return candidates(pipeline, node, facts, placed, deps.now()).map(
 				(candidate) => availabilityRecord(pipeline.name, node.name, candidate),
 			);
+		},
+
+		async candidates(input) {
+			await projection.catchUp();
+			const pipeline = pipelines.get(input.pipeline);
+			const node = pipeline?.nodes.find((n) => n.name === input.node);
+			if (!pipeline || !node) return [];
+			return availabilityInputs(
+				pipeline,
+				node,
+				await buildFacts(pipeline),
+				await placedViews(pipeline),
+				deps.now(),
+			).flatMap((entry) => {
+				const standing = candidateStanding(entry);
+				const { buildId, alias } = entry.facts.build;
+				return standing ? [{ buildId, alias, ...standing }] : [];
+			});
 		},
 
 		manualSelection,

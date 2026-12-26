@@ -67,6 +67,12 @@ Kafka's TypeScript client cannot currently satisfy that component dependency.
 
 `credentialBindingRef` is required on `KafkaClusterSpec`. Parse rejects plaintext password/API secret fields.
 
+## Contract
+
+`contracts/provider-kafka-boundary.pact.json` records a realized cluster and topic, the
+refusals of a dead-letter topic and of a plaintext password, and the published capability
+manifest. `test/realize-pact.test.ts` replays each one through `createKafkaProvider()`.
+
 ## Permanent non-goals
 
 - Kafka cluster operator / managed-service UI

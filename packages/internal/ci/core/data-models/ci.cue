@@ -168,6 +168,7 @@ import "list"
 	name?:             string
 	memoryClass?:      "" | "light" | "standard" | "heavy"
 	memoryMb?:         int & >=0
+	vcpus?:            int & >=0
 	queueDeadlineAt?:  string
 }
 #Lease: {

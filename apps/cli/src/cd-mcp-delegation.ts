@@ -1,5 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import {
+	type DeliveryAction,
+	type DeliveryActions,
 	parseReleaseActionRequest,
 	parseReleaseActionResponse,
 } from "@hobo/cd-core/service";
@@ -8,11 +10,14 @@ import { compareInstants, instant } from "@hobo/core/order";
 import type {
 	CdAgentContext,
 	CdAgentHost,
+	CdDeliveryActor,
+	CdDeliveryContext,
 	CdPipelineGraphContext,
 	CdPipelineGraphReader,
 	CdReviewEvidence,
 } from "@hobo/mcp";
 import type { CdActionMount } from "@hobo/ui-control-api";
+import { deliveryKey } from "./cd-delivery-key.js";
 import type { PipelineGraphSource } from "./cd-pipeline-graph.js";
 import { parseCdReleaseArguments } from "./cd-release-command.js";
 
@@ -28,7 +33,28 @@ export type CdPipelineGraphGrant = Pick<
 > &
 	Readonly<{ sessionId: string; expiresAt: number }>;
 
+export type CdDeliveryGrant = Pick<
+	CdDeliveryContext,
+	"tenant" | "principal" | "subject"
+> &
+	Readonly<{
+		app: string;
+		verb: CdDeliveryContext["request"]["verb"];
+		sessionId: string;
+		expiresAt: number;
+	}>;
+
 export type CdMcpDelegation = Readonly<{
+	delivery?: Readonly<{
+		actions: Pick<DeliveryActions, "dispatch">;
+		resolve(
+			context: CdDeliveryContext,
+			app: string,
+		): Promise<CdDeliveryGrant | undefined>;
+		audit(
+			event: Omit<CdDeliveryGrant, "expiresAt"> & Readonly<{ reason: string }>,
+		): void;
+	}>;
 	actions: CdActionMount;
 	resolve(context: CdAgentContext): Promise<CdDelegation | undefined>;
 	review(
@@ -136,6 +162,84 @@ export function createDelegatedPipelineGraphReader(
 			return graph;
 		} finally {
 			source.audit({ ...reader, reason });
+		}
+	};
+}
+
+function actionOf(request: CdDeliveryContext["request"]): DeliveryAction {
+	switch (request.verb) {
+		case "retry-verification":
+		case "rollback":
+			return {
+				...request,
+				idempotencyKey: request.idempotencyKey ?? deliveryKey(request),
+			};
+		default:
+			return request;
+	}
+}
+
+export function createDelegatedDeliveryActor(
+	d: Pick<CdMcpDelegation, "actions" | "delivery">,
+): CdDeliveryActor | undefined {
+	const source = d.delivery;
+	if (!source) return;
+	return async (context) => {
+		const { request, tenant, subject, principal, now, signal } = context;
+		if (signal.aborted || tenant !== d.actions.tenant || !delegated(context))
+			return;
+		const action = actionOf(request);
+		let admitted: Omit<CdDeliveryGrant, "expiresAt"> | undefined;
+		let reason = "UNAVAILABLE";
+		try {
+			const result = await source.actions.dispatch(
+				action,
+				{ tenant, principal, now },
+				{
+					async admits(app, verb) {
+						if (verb !== request.verb || !context.admitsApp(app)) return false;
+						const grant = await source.resolve(context, app);
+						if (
+							!grant ||
+							grant.tenant !== tenant ||
+							grant.subject !== subject ||
+							grant.app !== app ||
+							grant.verb !== verb ||
+							!isDeepStrictEqual(grant.principal, principal) ||
+							!live(grant, now) ||
+							signal.aborted
+						)
+							return false;
+						admitted = structuredClone({
+							tenant,
+							subject,
+							principal,
+							app,
+							verb,
+							sessionId: grant.sessionId,
+						});
+						return true;
+					},
+				},
+			);
+			if (!admitted) return;
+			if (result.ok === false) {
+				const [failure] = result.reasons;
+				reason = failure?.code ?? "DENIED";
+				return { ok: false, code: reason, message: failure?.message ?? reason };
+			}
+			const { status, id } = result.value;
+			reason = status === "proposed" ? "PROPOSED" : "APPLIED";
+			return {
+				ok: true,
+				receipt: {
+					status: status === "proposed" ? "proposed" : "applied",
+					verb: request.verb,
+					id,
+				},
+			};
+		} finally {
+			if (admitted) source.audit({ ...admitted, reason });
 		}
 	};
 }

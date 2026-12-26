@@ -637,6 +637,7 @@ export async function composeStatelessRelay(
 				providerSettings,
 				async () => (await store.configuration())?.configuration,
 				recorder,
+				store.providerStanding,
 			);
 		const signed = await signInProviders(request);
 		if (signed instanceof Response) return signed;

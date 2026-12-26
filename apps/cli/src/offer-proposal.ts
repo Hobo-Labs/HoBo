@@ -29,6 +29,7 @@ import {
 	requireRecipe,
 	requireRecipeTerms,
 	type SolutionRecipe,
+	wholeServerRequest,
 } from "./recipe-plane.js";
 
 export type OfferCompilation =
@@ -51,8 +52,9 @@ export async function loadOfferProposal(input: {
 	readonly recipeId: string;
 	readonly projectDir: string;
 	readonly home: string;
+	readonly evidenceAtMs: number;
 }): Promise<OfferProposal | Extract<OfferCompilation, { ok: false }>> {
-	const { runtime, recipeId, projectDir, home } = input;
+	const { runtime, recipeId, projectDir, home, evidenceAtMs } = input;
 	let recipe: SolutionRecipe;
 	try {
 		const terms = requireRecipeTerms(
@@ -61,6 +63,7 @@ export async function loadOfferProposal(input: {
 		);
 		const unavailableReasons = recipeUnavailableReasons(
 			terms,
+			evidenceAtMs,
 			await driverCatalogOf(runtime),
 		);
 		if (unavailableReasons.length > 0)
@@ -124,8 +127,9 @@ export async function loadOfferProposal(input: {
 				data: { command: "offer", recipeId: recipe.id, consents: unlistable },
 			},
 		};
+	const placement = recipe.placements.find(({ server }) => server);
 	const uncovered = Object.values(bindle.resources).filter(
-		(resource) => !isBindlePrimitive(resource.kind),
+		(resource) => !placement && !isBindlePrimitive(resource.kind),
 	);
 	if (uncovered.length > 0)
 		return {
@@ -145,11 +149,9 @@ export async function loadOfferProposal(input: {
 				},
 			},
 		};
-	const request = deploymentRequestFromBindle(
-		bindle,
-		bindle.name,
-		recipe.delivers,
-	);
+	const request = placement
+		? wholeServerRequest(bindle.name, placement, recipe.delivers)
+		: deploymentRequestFromBindle(bindle, bindle.name, recipe.delivers);
 	const context = await buildRecipeContext({
 		definitions: definitionsOf(runtime),
 		evidenceDirectory: join(home, EVIDENCE_DIRECTORY),

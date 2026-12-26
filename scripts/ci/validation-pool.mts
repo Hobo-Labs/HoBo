@@ -289,7 +289,7 @@ export function chooseFabricPlan(
 	};
 }
 
-const HOSTED_RUNNERS = 20;
+export const HOSTED_RUNNERS = 20;
 const MERGE_GROUP_RUNNERS = 5;
 
 export function yieldsToMergeGroups(
@@ -426,6 +426,14 @@ export function dockerRuns(planned: readonly string[]): string[] {
 export function withoutDocker(planned: readonly string[]): string[] {
 	const docker = new Set(dockerRuns(planned));
 	return planned.filter((run) => !docker.has(run));
+}
+
+export function excludedDockerRuns(
+	planned: readonly string[],
+	scoped: readonly string[],
+): string[] {
+	const kept = new Set(scoped);
+	return dockerRuns(planned).filter((run) => !kept.has(run));
 }
 
 function sameRuns(a: readonly string[], b: readonly string[]): boolean {

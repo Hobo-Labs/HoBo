@@ -1,13 +1,33 @@
 {
-  "consumer": { "name": "@hobo/runtime-local" },
-  "provider": { "name": "@hobo/cloud-config" },
+  "consumer": {
+    "name": "@hobo/runtime-local"
+  },
+  "provider": {
+    "name": "@hobo/cloud-config"
+  },
   "interactions": [
     {
       "description": "get returns value-ref and sensitivity without ambient secret material",
+      "providerStates": [
+        {
+          "name": "the store holds these entries",
+          "params": {
+            "entries": [
+              {
+                "key": "LOG_LEVEL",
+                "value": "info",
+                "sensitivity": "public"
+              }
+            ]
+          }
+        }
+      ],
       "request": {
         "method": "GET",
         "path": "/config/store/get",
-        "query": { "key": "LOG_LEVEL" }
+        "query": {
+          "key": "LOG_LEVEL"
+        }
       },
       "response": {
         "status": 200,
@@ -17,9 +37,70 @@
           "sensitivity": "public"
         }
       }
+    },
+    {
+      "description": "get returns a sensitive entry as its reference only",
+      "providerStates": [
+        {
+          "name": "the store holds these entries",
+          "params": {
+            "entries": [
+              {
+                "key": "DB_PASSWORD",
+                "valueRef": "secref://DB_PASSWORD/v1",
+                "sensitivity": "sensitive"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/config/store/get",
+        "query": {
+          "key": "DB_PASSWORD"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "key": "DB_PASSWORD",
+          "value-ref": "secref://DB_PASSWORD/v1",
+          "sensitivity": "sensitive"
+        }
+      }
+    },
+    {
+      "description": "get of a key the store does not hold finds nothing",
+      "providerStates": [
+        {
+          "name": "the store holds these entries",
+          "params": {
+            "entries": [
+              {
+                "key": "LOG_LEVEL",
+                "value": "info",
+                "sensitivity": "public"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/config/store/get",
+        "query": {
+          "key": "REGION"
+        }
+      },
+      "response": {
+        "status": 404
+      }
     }
   ],
   "metadata": {
-    "pactSpecification": { "version": "3.0.0" }
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
   }
 }

@@ -1,7 +1,7 @@
 {
 	"recipeId": "recipe.neon.claimable-sql-sandbox/v1",
 	"topologyDigest": "sha256:fd40788bcc973418fcfb33c4383396b5089a96b9305973e2d9f0ee8ad909e04c",
-	"resolutionDigest": "sha256:2bdf99e2693e4b4a734d715e75ccdfd2ce3dd657a2670ac34fad7d5fadc335aa",
+	"resolutionDigest": "sha256:a3e8acc936dc01b6cb60e0797efe2f23fe6bbeccf13405ec0f128b6214a9f22b",
 	"topology": {
 		"schemaVersion": "hobo.resolved-topology/v1",
 		"recipeId": "recipe.neon.claimable-sql-sandbox/v1",
@@ -48,7 +48,7 @@
 				"mode": "resource-claim",
 				"actionCount": 1,
 				"deadlineMs": 1700086400000,
-				"creatorAuthorityAfterClaim": "rotatable",
+				"creatorAuthorityAfterClaim": "absent",
 				"postClaimActions": [
 					"rotate-binding"
 				]
@@ -78,7 +78,7 @@
 	},
 	"widenings": [],
 	"trustEvidenceRefs": [
-		"neon.claimable-postgres/v1#sha256:2b1d404bd632371e23b7e98d52ee236c6b96585a6a473e154e9f9728f2588ac6"
+		"neon.claimable-postgres/v1#sha256:0ad9fbca0ac5825f04e337c0b489fad168b0c7def66ddfcc3eaa03e518841340"
 	],
 	"conformanceEvidenceRefs": [
 		"conformance/neon.claimable-postgres/v1/data.postgres/v1"

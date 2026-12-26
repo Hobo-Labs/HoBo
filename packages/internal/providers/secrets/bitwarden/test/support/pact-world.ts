@@ -28,6 +28,7 @@ export const STATES = {
 	holds: `project ${PROJECT_ID} holds HOBO_CI_VALKEY_URL as secret 33333333-3333-4333-8333-333333333333`,
 	updated: `project ${PROJECT_ID} holds HOBO_CI_VALKEY_URL as secret 33333333-3333-4333-8333-333333333333, updated`,
 	otherProject: `project 99999999-9999-4999-8999-999999999990 holds HOBO_CI_VALKEY_URL as secret 99999999-9999-4999-8999-999999999999, project ${PROJECT_ID} holds none`,
+	ownerMade: `project ${PROJECT_ID} holds HOBO_CI_VALKEY_URL as secret cccccccc-cccc-4ccc-8ccc-cccccccccccc, which the owner made`,
 	claimed: `project ${PROJECT_ID} holds HOBO_CD_CLAIM_1 as secret 66666666-6666-4666-8666-666666666666`,
 	raced: `project ${PROJECT_ID} holds HOBO_CD_CLAIM_1 twice, as secrets 77777777-7777-4777-8777-777777777777 and 88888888-8888-4888-8888-888888888888`,
 	settled: `project ${PROJECT_ID} holds HOBO_CD_CLAIM_1 as secret 77777777-7777-4777-8777-777777777777`,

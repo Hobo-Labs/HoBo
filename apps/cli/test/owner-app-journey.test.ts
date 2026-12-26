@@ -115,6 +115,58 @@ it.each(Array.from({ length: 32 }, (_, index) => index))(
 		expect(j.log).toEqual(["verify"]);
 	},
 );
+it("rechecks hidden and mismatched registrations before offering access", async () => {
+	const j = journey(0);
+	const lookup = vi
+		.fn<AppChecks["lookup"]>()
+		.mockResolvedValueOnce({ problem: "registration" })
+		.mockResolvedValueOnce({ problem: "visibility" })
+		.mockResolvedValueOnce({
+			problem: "homepage",
+			ownerType: "Organization",
+			ownerLogin: "team",
+		})
+		.mockImplementation(ownerChecks.lookup);
+	j.checks.lookup = lookup;
+	const prompts: unknown[] = [];
+	await j.run(undefined, async (method, params) => {
+		if (prompts.length < 3) {
+			expect(j.written).toEqual([]);
+			expect(j.requested).toEqual([]);
+			prompts.push(params);
+		}
+		return j.request(method, params);
+	});
+	expect(lookup).toHaveBeenCalledTimes(4);
+	expect(j.log.slice(0, 4)).toEqual([
+		"Check the App registration",
+		"Check registration access",
+		"Correct the App homepage",
+		"Authorize the GitHub App",
+	]);
+	expect(prompts[2]).toMatchObject({
+		message: expect.stringContaining(ownerTarget.origin),
+		recovery: {
+			links: [
+				{
+					href: "https://github.com/organizations/team/settings/apps/fixture-app",
+				},
+			],
+		},
+	});
+	expect(j.log.filter((event) => event === "write")).toHaveLength(1);
+});
+
+it("keeps signed verification available when a stored registration is private", async () => {
+	const j = journey(31);
+	j.saved.delete("HOBO_CI_WEBHOOK_SECRET");
+	j.checks.lookup = async () => ({ problem: "registration" });
+	await j.run();
+	expect(j.requested).toEqual(["HOBO_CI_WEBHOOK_SECRET"]);
+	expect(j.written).toEqual(j.requested);
+	expect(j.log[0]).toBe("verify");
+	expect(j.log).not.toContain("Authorize the GitHub App");
+});
 it("reconciles a lost acknowledgment without duplicate writes", async () => {
 	const j = journey(0);
 	const deposit = j.store.deposit;
@@ -341,5 +393,35 @@ it("turns a thrown network error into an explicit choice without replaying the r
 		return j.request(method, p);
 	});
 	expect(request).toHaveBeenCalledOnce();
+	expect(j.written).toHaveLength(5);
+});
+
+it("keeps a transient installation retry inside the authorized wizard step", async () => {
+	const j = journey(0);
+	const access = vi.fn<typeof checkOwnerAppAccess>(
+		async (_client, _repo, _signal, display, options) => {
+			await display("ABCD-EFGH");
+			await options?.recheck?.("transient");
+			return "authorized";
+		},
+	);
+	j.checks.access = access;
+	await j.run(undefined, async (method, params) => {
+		if (
+			isJsonObject(params.recovery) &&
+			params.recovery.heading === "GitHub is temporarily unavailable"
+		) {
+			expect(params.recovery).toMatchObject({
+				submit: "Retry check",
+				autocheck: false,
+				links: [],
+			});
+			expect(params.message).toContain("current authorization");
+			expect(j.written).toHaveLength(0);
+		}
+		return j.request(method, params);
+	});
+	expect(j.log).toContain("GitHub is temporarily unavailable");
+	expect(access).toHaveBeenCalledOnce();
 	expect(j.written).toHaveLength(5);
 });

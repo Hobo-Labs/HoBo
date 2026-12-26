@@ -10,10 +10,10 @@ import {
 	newProviderHealth,
 	PROVIDER_HEALTH_DEFAULTS,
 	providerHealthKey,
+	providerOutcomeOfJob,
 	recordProviderOutcome,
 } from "../src/runner-order/index.js";
 import {
-	providerOutcomeOfJob,
 	readProviderHealthRecords,
 	SqliteProviderHealthStore,
 } from "../src/runner-order/provider-health-sqlite.js";

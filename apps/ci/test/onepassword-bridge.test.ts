@@ -41,7 +41,7 @@ function sdkFixture(changeOnSecondRead = false, duplicatePassword = false) {
 		],
 		sections: [{ id: "other", title: "Other" }],
 		notes: "keep these notes",
-		tags: ["keep-tag"],
+		tags: ["hobo", "keep-tag"],
 		websites: [],
 		version: 1,
 		files: [],
@@ -286,7 +286,7 @@ describe("1Password SDK bridge", () => {
 		expect(fx.writes).toHaveLength(1);
 		expect(fx.writes[0]).toMatchObject({
 			notes: "keep these notes",
-			tags: ["keep-tag"],
+			tags: ["hobo", "keep-tag"],
 			sections: [{ id: "other", title: "Other" }],
 			fields: [
 				{ id: "password", value: "new-value" },

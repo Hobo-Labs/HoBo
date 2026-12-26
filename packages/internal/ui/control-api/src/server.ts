@@ -4,6 +4,7 @@ import {
 	type Server,
 	type ServerResponse,
 } from "node:http";
+import type { Socket } from "node:net";
 import { URL } from "node:url";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import {
@@ -86,6 +87,7 @@ export type ControlApiServerOptions = Readonly<{
 	/** Mount the CD read API, SSE stream and delivery feed under `/v1/cd/`. */
 	cd?: CdHttpMount;
 	cdActions?: CdActionMount;
+	console?: import("./console.js").ConsoleMount;
 	host?: string;
 	port?: number;
 	/** SSE poll interval ms (default 500). */
@@ -210,10 +212,27 @@ export async function createControlApiServer(
 
 	const commands = createActionListener(options.cdActions);
 	const publicOrigin = () =>
-		options.operations?.origin ?? options.cdActions?.origin;
+		options.console?.origin ??
+		options.operations?.origin ??
+		options.cdActions?.origin;
+	if (
+		options.console &&
+		(options.operations ??
+			options.projects ??
+			options.cd ??
+			options.cdActions) !== undefined
+	)
+		throw new Error("The console needs a server of its own");
+	const consolePages = options.console
+		? (await import("./console.js")).createConsoleListener(
+				options.console,
+				readRaw,
+			)
+		: undefined;
 	const server = createServer(
 		guardLoopbackRequests(async (req, res) => {
 			try {
+				if (consolePages) return await consolePages(req, res);
 				if (!req.url || !req.method) {
 					sendJson(res, 400, {
 						ok: false,
@@ -227,6 +246,7 @@ export async function createControlApiServer(
 					req.url?.startsWith("/operations?") ||
 					req.url === "/operations/sign-in" ||
 					req.url === "/v1/operations" ||
+					req.url === "/v1/operations/access" ||
 					req.url === "/v1/operations/confirm" ||
 					req.url === "/v1/operations/install" ||
 					req.url === "/v1/operations/report" ||
@@ -319,6 +339,12 @@ export async function createControlApiServer(
 		}, publicOrigin),
 	);
 
+	const open = new Set<Socket>();
+	server.on("connection", (socket) => {
+		open.add(socket);
+		socket.once("close", () => open.delete(socket));
+	});
+
 	await new Promise<void>((resolve, reject) => {
 		server.once("error", reject);
 		server.listen(port, host, () => resolve());
@@ -337,11 +363,21 @@ export async function createControlApiServer(
 		context,
 		close: () => {
 			return new Promise((resolve, reject) => {
-				server.close((err) => (err ? reject(err) : resolve()));
+				const drain = setTimeout(() => {
+					for (const socket of open)
+						if (socket.bytesRead === 0) socket.destroy();
+				}, CLOSE_GRACE_MS);
+				server.close((err) => {
+					clearTimeout(drain);
+					if (err) reject(err);
+					else resolve();
+				});
 			});
 		},
 	};
 }
+
+const CLOSE_GRACE_MS = 2_000;
 
 async function dispatch(
 	method: string,
@@ -788,6 +824,50 @@ function controlApiDocument(
 									"400": { description: "Invalid command" },
 									"403": { description: "Resource access denied" },
 									"409": { description: "Installation not supported" },
+									"503": { description: "Unavailable" },
+								},
+							},
+						},
+						"/v1/operations/access": {
+							post: {
+								summary:
+									"Offer the application's sign-in value to its owner, then show it once",
+								requestBody: {
+									required: true,
+									content: {
+										"application/json": {
+											schema: {
+												oneOf: [
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent"],
+														properties: {
+															intent: { type: "string", enum: ["offer"] },
+														},
+													},
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent", "handoffId"],
+														properties: {
+															intent: { type: "string", enum: ["redeem"] },
+															handoffId: { type: "string" },
+														},
+													},
+												],
+											},
+										},
+									},
+								},
+								responses: {
+									"200": { description: "The offer, or the value once" },
+									"400": { description: "Invalid command" },
+									"403": { description: "Resource access denied" },
+									"409": {
+										description:
+											"Not supported, application closed, or handoff used or expired",
+									},
 									"503": { description: "Unavailable" },
 								},
 							},

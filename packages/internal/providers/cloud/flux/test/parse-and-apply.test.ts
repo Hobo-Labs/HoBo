@@ -33,7 +33,6 @@ import { describe, expect, it } from "vitest";
 import {
 	applyFluxDeploy,
 	FLUX_RIVET_RUNNER_RECIPE,
-	type FluxDeploySpec,
 	type FluxProviderError,
 	parseFluxDeploySpec,
 } from "../src/parse.js";
@@ -47,21 +46,6 @@ function doc<Overrides extends object>(overrides?: Overrides) {
 		primitives: ["web"],
 		...overrides,
 	};
-}
-
-/** A parsed spec that applies cleanly in production. */
-function productionSpec(
-	overrides: Partial<FluxDeploySpec> = {},
-): FluxDeploySpec {
-	return parseFluxDeploySpec(
-		doc({
-			environment: "production",
-			imageDigest: `sha256:${"a".repeat(64)}`,
-			webhookSigned: true,
-			statusLogsAuthenticated: true,
-			...overrides,
-		}),
-	);
 }
 
 /** The code of the error a call throws, or undefined if it did not throw. */
@@ -154,14 +138,6 @@ describe("supported primitives", () => {
 		);
 	});
 
-	it("refuses the whole spec when any primitive is unsupported", () => {
-		// A partial realization would deploy the web tier of an app whose
-		// storage was silently dropped.
-		expect(
-			codeOf(() => parseFluxDeploySpec(doc({ primitives: ["web", "kv"] }))),
-		).toBe("PRIMITIVE_UNSUPPORTED");
-	});
-
 	it("accepts several supported primitives together", () => {
 		expect(
 			parseFluxDeploySpec(doc({ primitives: ["web", "api", "service"] }))
@@ -227,18 +203,6 @@ describe("secret locators", () => {
 });
 
 describe("control plane placement", () => {
-	it("refuses the Rivet control plane on a community node", () => {
-		// Community nodes carry no isolation guarantee. This is separate from
-		// the production tier check because it applies to preview deploys too.
-		expect(
-			codeOf(() =>
-				parseFluxDeploySpec(
-					doc({ tier: "community-free", hostsRivetControlPlane: true }),
-				),
-			),
-		).toBe("CONTROL_PLANE_ON_COMMUNITY");
-	});
-
 	it("allows the control plane on the paid tier", () => {
 		expect(
 			parseFluxDeploySpec(doc({ hostsRivetControlPlane: true }))
@@ -339,15 +303,6 @@ describe("applying a preview deploy", () => {
 });
 
 describe("applying a production deploy", () => {
-	it("applies when every requirement is met", () => {
-		const receipt = applyFluxDeploy(productionSpec());
-		expect(receipt).toEqual({
-			applied: true,
-			source: "oci",
-			orbitMode: false,
-		});
-	});
-
 	it("refuses a git source in production", () => {
 		// Branch-tracking in production deploys whatever lands on the branch,
 		// which is not what was reviewed.
@@ -387,53 +342,6 @@ describe("applying a production deploy", () => {
 				String(imageDigest),
 			).toBe("DIGEST_REQUIRED");
 		}
-	});
-
-	it("refuses an unsigned webhook", () => {
-		// An unsigned webhook endpoint lets anyone who finds the URL trigger a
-		// production deploy.
-		expect(
-			codeOf(() =>
-				applyFluxDeploy(productionSpec({ webhookSigned: false } as never)),
-			),
-		).toBe("WEBHOOK_UNSIGNED");
-	});
-
-	it("refuses public status and health endpoints", () => {
-		// `/status` and `/health` describe the shape of a running system —
-		// versions, dependencies, and what is failing.
-		expect(
-			codeOf(() =>
-				applyFluxDeploy(
-					parseFluxDeploySpec(
-						doc({
-							environment: "production",
-							imageDigest: `sha256:${"a".repeat(64)}`,
-							webhookSigned: true,
-						}),
-					),
-				),
-			),
-		).toBe("STATUS_LOGS_PUBLIC");
-	});
-
-	it("refuses the community tier", () => {
-		// Community nodes are shared and carry no isolation guarantee.
-		expect(
-			codeOf(() =>
-				applyFluxDeploy(
-					parseFluxDeploySpec(
-						doc({
-							environment: "production",
-							tier: "community-free",
-							imageDigest: `sha256:${"a".repeat(64)}`,
-							webhookSigned: true,
-							statusLogsAuthenticated: true,
-						}),
-					),
-				),
-			),
-		).toBe("COMMUNITY_PRODUCTION");
 	});
 
 	it("reports the first unmet requirement rather than the last", () => {

@@ -65,7 +65,16 @@ export type RelayOwnerWriter = Readonly<{
 	clientSecret: string;
 }>;
 
-export type RelayOwnerSignOutRefusal = "writer_refused" | "store_unavailable";
+export type RelayOwnerSignOutRefusal =
+	| "writer_refused"
+	| "ownership_unproven"
+	| "store_unavailable";
+
+const SIGN_OUT_REFUSAL_STATUS = {
+	writer_refused: 403,
+	ownership_unproven: 409,
+	store_unavailable: 502,
+} as const satisfies Record<RelayOwnerSignOutRefusal, number>;
 
 export class RelayOwnerSignOutError extends Error {
 	constructor(readonly refusal: RelayOwnerSignOutRefusal) {
@@ -619,10 +628,7 @@ export function createRelayOwnerLogin(options: {
 			);
 		} catch (error) {
 			if (error instanceof RelayOwnerSignOutError)
-				return refuse(
-					error.refusal === "writer_refused" ? 403 : 502,
-					error.refusal,
-				);
+				return refuse(SIGN_OUT_REFUSAL_STATUS[error.refusal], error.refusal);
 			throw error;
 		}
 	}

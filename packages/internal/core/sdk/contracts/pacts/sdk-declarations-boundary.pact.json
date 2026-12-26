@@ -7,7 +7,7 @@
 	},
 	"interactions": [
 		{
-			"description": "a frozen waiver declaration submitted for governed approval",
+			"description": "a waiver declaration submitted for governed approval records the request, not an approval",
 			"request": {
 				"method": "POST",
 				"path": "/v1/declarations",
@@ -16,7 +16,7 @@
 				},
 				"body": {
 					"schema": "hobo.sdk/v1.waiver",
-					"decision_id": "pol_7f31",
+					"decisionId": "policy-decided-e7b5dee3579",
 					"reason": "EU capacity incident; temporary US failover, approved by IR.",
 					"approver": "role:security-admin",
 					"expires": "2026-07-01T00:00:00Z"
@@ -24,24 +24,27 @@
 			},
 			"response": {
 				"status": 202,
-				"headers": {
-					"content-type": "application/json"
-				},
 				"body": {
-					"accepted": true,
-					"fact": {
-						"type": "policy.WaiverRequested",
-						"data": {
-							"decisionId": "pol_7f31",
-							"approver": "role:security-admin",
-							"expires": "2026-07-01T00:00:00Z"
+					"status": "requested",
+					"facts": [
+						{
+							"type": "policy.WaiverRequested",
+							"data": {
+								"decisionId": "policy-decided-e7b5dee3579",
+								"requester": "alice",
+								"status": "requested",
+								"declaration": {
+									"approver": "role:security-admin",
+									"expires": "2026-07-01T00:00:00Z"
+								}
+							}
 						}
-					}
+					]
 				}
 			}
 		},
 		{
-			"description": "a frozen chaos-experiment declaration submitted for a fork-lane run",
+			"description": "a chaos experiment declaration runs against an isolated Camp, aborts on the breached steady state and removes its fault",
 			"request": {
 				"method": "POST",
 				"path": "/v1/declarations",
@@ -51,29 +54,60 @@
 				"body": {
 					"schema": "hobo.sdk/v1.chaos",
 					"name": "db-failover-holds-checkout-slo",
-					"steady_state": "slo:checkout.latency",
+					"steadyState": "slo:checkout.latency",
 					"inject": {
 						"fault": "provider-degraded",
 						"target": "db@prod-azure"
 					},
-					"blast_radius": "1 camp",
-					"abort_if": "slo:photos.availability < 99.9%"
+					"blastRadius": "1 camp",
+					"abortIf": "slo:photos.availability < 99.9%"
 				}
 			},
 			"response": {
-				"status": 202,
-				"headers": {
-					"content-type": "application/json"
-				},
+				"status": 200,
 				"body": {
-					"accepted": true,
-					"fact": {
-						"type": "chaos.ExperimentDeclared",
-						"data": {
-							"name": "db-failover-holds-checkout-slo",
-							"blastRadius": "1 camp"
+					"status": "aborted",
+					"facts": [
+						{
+							"type": "policy.Decided",
+							"data": {
+								"effect": "allow"
+							}
+						},
+						{
+							"type": "chaos.ExperimentStarted",
+							"data": {
+								"executionId": "db-failover-holds-checkout-slo",
+								"status": "running"
+							}
+						},
+						{
+							"type": "chaos.FaultInjected",
+							"data": {
+								"fault": "provider-degraded",
+								"status": "observed"
+							}
+						},
+						{
+							"type": "chaos.SteadyStateChecked",
+							"data": {
+								"status": "breached"
+							}
+						},
+						{
+							"type": "chaos.FaultRemoved",
+							"data": {
+								"status": "removed"
+							}
+						},
+						{
+							"type": "chaos.Aborted",
+							"data": {
+								"status": "aborted",
+								"restored": true
+							}
 						}
-					}
+					]
 				}
 			}
 		}

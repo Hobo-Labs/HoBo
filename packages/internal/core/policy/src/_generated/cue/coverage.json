@@ -1,6 +1,6 @@
 {
-  "supported": 18,
-  "total": 22,
+  "supported": 48,
+  "total": 52,
   "definitions": [
     {
       "name": "AgentActionClassEffect",
@@ -30,6 +30,186 @@
       "name": "AgentGuardrailEvaluation",
       "file": "agent_guardrails.cue",
       "line": 28,
+      "supported": true
+    },
+    {
+      "name": "ReleaseDate",
+      "file": "deployment_release.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "ReleaseText",
+      "file": "deployment_release.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "ReleaseProof",
+      "file": "deployment_release.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "ReleaseBundle",
+      "file": "deployment_release.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "ReleaseApplication",
+      "file": "deployment_release.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "ReleaseTarget",
+      "file": "deployment_release.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "ReleaseDecisionPending",
+      "file": "deployment_release.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "ReleaseDecisionHold",
+      "file": "deployment_release.cue",
+      "line": 24,
+      "supported": true
+    },
+    {
+      "name": "ReleaseDecisionPilot",
+      "file": "deployment_release.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "ReleaseDecisionGo",
+      "file": "deployment_release.cue",
+      "line": 45,
+      "supported": true
+    },
+    {
+      "name": "ReleaseDecision",
+      "file": "deployment_release.cue",
+      "line": 55,
+      "supported": true
+    },
+    {
+      "name": "ReleaseLegalPending",
+      "file": "deployment_release.cue",
+      "line": 57,
+      "supported": true
+    },
+    {
+      "name": "ReleaseLegalReviewed",
+      "file": "deployment_release.cue",
+      "line": 62,
+      "supported": true
+    },
+    {
+      "name": "ReleaseLegal",
+      "file": "deployment_release.cue",
+      "line": 69,
+      "supported": true
+    },
+    {
+      "name": "ReleaseSupportUnavailable",
+      "file": "deployment_release.cue",
+      "line": 71,
+      "supported": true
+    },
+    {
+      "name": "ReleaseSupportStaffed",
+      "file": "deployment_release.cue",
+      "line": 76,
+      "supported": true
+    },
+    {
+      "name": "ReleaseSupport",
+      "file": "deployment_release.cue",
+      "line": 83,
+      "supported": true
+    },
+    {
+      "name": "ReleaseEvidenceMissing",
+      "file": "deployment_release.cue",
+      "line": 85,
+      "supported": true
+    },
+    {
+      "name": "ReleaseEvidenceVerified",
+      "file": "deployment_release.cue",
+      "line": 90,
+      "supported": true
+    },
+    {
+      "name": "ReleaseClaimWithdrawn",
+      "file": "deployment_release.cue",
+      "line": 99,
+      "supported": true
+    },
+    {
+      "name": "ReleaseEvidence",
+      "file": "deployment_release.cue",
+      "line": 106,
+      "supported": true
+    },
+    {
+      "name": "ReleaseClaimEvidence",
+      "file": "deployment_release.cue",
+      "line": 108,
+      "supported": true
+    },
+    {
+      "name": "ReleaseStageClosed",
+      "file": "deployment_release.cue",
+      "line": 110,
+      "supported": true
+    },
+    {
+      "name": "ReleaseStageInternal",
+      "file": "deployment_release.cue",
+      "line": 115,
+      "supported": true
+    },
+    {
+      "name": "ReleaseStagePilot",
+      "file": "deployment_release.cue",
+      "line": 121,
+      "supported": true
+    },
+    {
+      "name": "ReleaseStageLimited",
+      "file": "deployment_release.cue",
+      "line": 127,
+      "supported": true
+    },
+    {
+      "name": "ReleaseStage",
+      "file": "deployment_release.cue",
+      "line": 133,
+      "supported": true
+    },
+    {
+      "name": "DeploymentRelease",
+      "file": "deployment_release.cue",
+      "line": 135,
+      "supported": true
+    },
+    {
+      "name": "ReleaseStop",
+      "file": "deployment_release.cue",
+      "line": 156,
+      "supported": true
+    },
+    {
+      "name": "ReleaseDeclaration",
+      "file": "deployment_release.cue",
+      "line": 164,
       "supported": true
     },
     {

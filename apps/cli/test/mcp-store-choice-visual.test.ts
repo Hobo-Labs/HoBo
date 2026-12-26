@@ -281,7 +281,9 @@ describe.skipIf(skipVisualTest)(
 				if (frame) frame.srcdoc = html;
 			}, renderStoreChoiceHtml());
 			const form = page.frameLocator("iframe");
-			await expect.poll(() => useStore(form).isEnabled()).toBe(true);
+			await useStore(form).click({ trial: true, timeout: 10_000 });
+			expect(await useStore(form).isEnabled()).toBe(true);
+			expect(calls).toHaveLength(0);
 			return { form, calls, close: () => page.close() };
 		}
 

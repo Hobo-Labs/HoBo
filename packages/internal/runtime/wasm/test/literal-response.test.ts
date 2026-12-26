@@ -36,6 +36,11 @@ it.each([
 	'export const app = {fetch: () => new Response("ok")};',
 	'export const handler = async () => new Response("ok");',
 	'export default function fetch(req: Request){return new Response("ok")}',
+	'export async function handler(request: Request) {return new Response("ok")}',
+	'export function fetch() {return new Response("ok")}',
+	'export function app(req: Request) {return new Response("ok")}',
+	'export const fetch = (req: Request) => {return new Response("ok")};',
+	'export default {fetch: async () => {return new Response("ok")}}',
 	'export default { async fetch(request:Request) {return new Response("ok")} }',
 ])("recognizes a literal service in %s", async (source) => {
 	await writeFile(entry, source);
@@ -44,6 +49,11 @@ it.each([
 
 it.each([
 	'export default Response => new Response("ok");',
+	'export function other() {return new Response("ok")}',
+	'export function handler(Response) {return new Response("ok")}',
+	'export function fetch() {return new Response("ok")} init();',
+	'export const app = req => {log(req); return new Response("ok")};',
+	'export default {fetch: () => {return\n new Response("ok")}}',
 	'export default req => new Response("ok"); import { init } from "./setup";',
 	'export const fetch = req => new Response("ok" + req.url);',
 	'export default (req = setup()) => new Response("ok");',

@@ -50,6 +50,11 @@ const UNCERTAIN_WRITES = [
 		new OnePasswordError("create secret", "unavailable"),
 		true,
 	],
+	[
+		"a 1Password item HoBo did not make, refused before the write",
+		new OnePasswordError("update secret", "ownership-unproven"),
+		false,
+	],
 	["an error no store names", new TypeError("fetch failed"), true],
 ] as const;
 
@@ -158,6 +163,9 @@ describe("owner store continuity", () => {
 					put: async () => {
 						throw error;
 					},
+					proveWritable: async (names) => {
+						throw new Error(`cannot prove ${names.join(", ")}`);
+					},
 				},
 				reference: (name) => `infisical://project/prod/hobo-cd/${name}`,
 			};
@@ -178,6 +186,10 @@ describe("owner store continuity", () => {
 				},
 				openStore: async () => ({ ok: true, store }),
 			});
+			await expect(
+				opened.opened?.port.proveWritable?.(["A", "B"]),
+			).rejects.toThrow("cannot prove A, B");
+			expect(marked).toBe(false);
 			await expect(opened.opened?.port.put("NAME", "value")).rejects.toThrow(
 				error,
 			);

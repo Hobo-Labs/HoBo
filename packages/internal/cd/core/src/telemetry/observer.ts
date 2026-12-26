@@ -72,7 +72,7 @@ type Cursor = Readonly<{
 	clean: number;
 }>;
 type Delivery = Readonly<{
-	store: DurableEventStore & StreamHeadSource;
+	store: Pick<DurableEventStore, "read" | "commit"> & StreamHeadSource;
 	actor: PrincipalRef;
 	queueName: string;
 }>;
@@ -87,7 +87,7 @@ const initial: Cursor = {
 };
 
 async function restore(
-	store: DurableEventStore,
+	store: Pick<DurableEventStore, "read">,
 	streamId: string,
 	tenant: string,
 	revision: number,

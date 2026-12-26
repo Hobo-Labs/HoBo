@@ -1,10 +1,10 @@
 {
 	"schemaVersion": "hobo.deployment-offer/v1",
-	"offerId": "offer/b49719d325bc013fd43659670bf4a6fbe6765b1061463608e5b3fe65840a41f2",
+	"offerId": "offer/1cce267d8c2eea863b7b0d2173b7906cac1b59a9415e06667b6730d63bc96dd9",
 	"recipeId": "recipe.neon.claimable-sql-sandbox/v1",
 	"deploymentRef": "junction/recipe-neon-claimable-sql-sandbox-v1",
 	"topologyDigest": "sha256:fd40788bcc973418fcfb33c4383396b5089a96b9305973e2d9f0ee8ad909e04c",
-	"resolutionDigest": "sha256:2bdf99e2693e4b4a734d715e75ccdfd2ce3dd657a2670ac34fad7d5fadc335aa",
+	"resolutionDigest": "sha256:a3e8acc936dc01b6cb60e0797efe2f23fe6bbeccf13405ec0f128b6214a9f22b",
 	"catalogDigest": "sha256:891553d43ffb3f1d80a58f35c14df4500216e82df0e5f0ce617008df67f3caec",
 	"profileRegistryDigest": "sha256:5c876e208189e2d5d7a0762708c5f59fe1ba2b7c0bb79665a79aa5eebbb029d4",
 	"placements": [
@@ -39,7 +39,7 @@
 				"mode": "resource-claim",
 				"actionCount": 1,
 				"deadlineMs": 1700086400000,
-				"creatorAuthorityAfterClaim": "rotatable"
+				"creatorAuthorityAfterClaim": "absent"
 			}
 		]
 	},
@@ -62,7 +62,7 @@
 		}
 	],
 	"trustEvidenceRefs": [
-		"neon.claimable-postgres/v1#sha256:2b1d404bd632371e23b7e98d52ee236c6b96585a6a473e154e9f9728f2588ac6"
+		"neon.claimable-postgres/v1#sha256:0ad9fbca0ac5825f04e337c0b489fad168b0c7def66ddfcc3eaa03e518841340"
 	],
 	"conformanceEvidenceRefs": [
 		"conformance/neon.claimable-postgres/v1/data.postgres/v1"
@@ -83,7 +83,7 @@
 	"signature": {
 		"algorithm": "test.detached-digest/v1",
 		"keyId": "test-key-1",
-		"payloadDigest": "sha256:efd273244836eede29d085ca44eacfaac8aeb6e58f5dd96ddf858dd02b7ba0aa",
-		"signature": "sig:efd273244836eede"
+		"payloadDigest": "sha256:66f85cc716248d3094399806d40210b9a35f70583388c6b53344dec210b6bd41",
+		"signature": "sig:66f85cc716248d30"
 	}
 }

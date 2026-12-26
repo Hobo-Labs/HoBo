@@ -1,18 +1,217 @@
 {
-	"consumer": { "name": "@hobo/control-plane" },
-	"provider": { "name": "ProviderFluxBoundary" },
-	"metadata": { "pactSpecification": { "version": "3.0.0" } },
+	"consumer": {
+		"name": "@hobo/control-plane"
+	},
+	"provider": {
+		"name": "ProviderFluxBoundary"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	},
 	"interactions": [
+		{
+			"description": "a digest-pinned production apply with a signed webhook and authenticated status is accepted",
+			"request": {
+				"method": "POST",
+				"path": "/provider/flux/apply",
+				"body": {
+					"source": "oci",
+					"imageDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+					"tier": "paid-multi-instance",
+					"environment": "production",
+					"primitives": [
+						"web",
+						"api"
+					],
+					"webhookSigned": true,
+					"statusLogsAuthenticated": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"applied": true,
+					"source": "oci",
+					"orbitMode": false
+				}
+			}
+		},
+		{
+			"description": "a preview apply from Git runs in Orbit mode on the community tier",
+			"request": {
+				"method": "POST",
+				"path": "/provider/flux/apply",
+				"body": {
+					"source": "git",
+					"tier": "community-free",
+					"environment": "preview",
+					"primitives": [
+						"web"
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"applied": true,
+					"source": "git",
+					"orbitMode": true
+				}
+			}
+		},
 		{
 			"description": "production apply refuses unsigned webhook",
 			"request": {
 				"method": "POST",
 				"path": "/provider/flux/apply",
-				"body": { "environment": "production", "webhookSigned": false }
+				"body": {
+					"source": "oci",
+					"imageDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+					"tier": "paid-multi-instance",
+					"environment": "production",
+					"primitives": [
+						"web",
+						"api"
+					],
+					"webhookSigned": false,
+					"statusLogsAuthenticated": true
+				}
 			},
 			"response": {
 				"status": 400,
-				"body": { "code": "WEBHOOK_UNSIGNED", "applied": false }
+				"body": {
+					"code": "WEBHOOK_UNSIGNED",
+					"message": "production Flux apply requires a signed webhook"
+				}
+			}
+		},
+		{
+			"description": "production apply refuses an image without a digest",
+			"request": {
+				"method": "POST",
+				"path": "/provider/flux/apply",
+				"body": {
+					"source": "oci",
+					"imageDigest": "v1.2.3",
+					"tier": "paid-multi-instance",
+					"environment": "production",
+					"primitives": [
+						"web",
+						"api"
+					],
+					"webhookSigned": true,
+					"statusLogsAuthenticated": true
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"code": "DIGEST_REQUIRED",
+					"message": "production Flux apply requires source=oci and an image digest"
+				}
+			}
+		},
+		{
+			"description": "production apply refuses public status and logs",
+			"request": {
+				"method": "POST",
+				"path": "/provider/flux/apply",
+				"body": {
+					"source": "oci",
+					"imageDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+					"tier": "paid-multi-instance",
+					"environment": "production",
+					"primitives": [
+						"web",
+						"api"
+					],
+					"webhookSigned": true,
+					"statusLogsAuthenticated": false
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"code": "STATUS_LOGS_PUBLIC",
+					"message": "production Flux apply requires API_KEY so /status and /health are not public"
+				}
+			}
+		},
+		{
+			"description": "production apply refuses the community tier",
+			"request": {
+				"method": "POST",
+				"path": "/provider/flux/apply",
+				"body": {
+					"source": "oci",
+					"imageDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+					"tier": "community-free",
+					"environment": "production",
+					"primitives": [
+						"web",
+						"api"
+					],
+					"webhookSigned": true,
+					"statusLogsAuthenticated": true
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"code": "COMMUNITY_PRODUCTION",
+					"message": "production-like Flux workloads require paid multi-instance"
+				}
+			}
+		},
+		{
+			"description": "a stateful primitive is refused",
+			"request": {
+				"method": "POST",
+				"path": "/provider/flux/apply",
+				"body": {
+					"source": "oci",
+					"imageDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+					"tier": "paid-multi-instance",
+					"environment": "production",
+					"primitives": [
+						"web",
+						"kv"
+					],
+					"webhookSigned": true,
+					"statusLogsAuthenticated": true
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"code": "PRIMITIVE_UNSUPPORTED",
+					"message": "Flux does not realize kv; use an actor/data/kv/queue/bucket provider or an explicit recipe"
+				}
+			}
+		},
+		{
+			"description": "the Rivet control plane is refused on a community node",
+			"request": {
+				"method": "POST",
+				"path": "/provider/flux/apply",
+				"body": {
+					"source": "oci",
+					"tier": "community-free",
+					"environment": "preview",
+					"primitives": [
+						"service"
+					],
+					"hostsRivetControlPlane": true
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"code": "CONTROL_PLANE_ON_COMMUNITY",
+					"message": "Rivet control plane must not run on community Flux nodes"
+				}
 			}
 		}
 	]

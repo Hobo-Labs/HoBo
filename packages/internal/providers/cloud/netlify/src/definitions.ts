@@ -43,9 +43,8 @@ export const NETLIFY_ANONYMOUS_STATIC_SITE_DEFINITION_ID =
 export const NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID =
 	"netlify.authenticated-site/v1" as const;
 
-/** Date a human read the official sources listed in the README. */
 // public-contract: dates the provider evidence snapshot.
-export const NETLIFY_EVIDENCE_CHECKED_AT = "2026-12-25";
+export const NETLIFY_EVIDENCE_CHECKED_AT = "2026-12-26";
 
 export const NETLIFY_ANONYMOUS_LIFETIME_SOURCE: ProviderSourceRef = {
 	url: "https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/",
@@ -69,6 +68,11 @@ export const NETLIFY_SOURCE_REFS: readonly ProviderSourceRef[] = [
 		url: "https://registry.npmjs.org/netlify-cli/latest",
 		checkedAt: NETLIFY_EVIDENCE_CHECKED_AT,
 		note: `netlify-cli latest is 27.33.0 (published 2026-12-21); pinned here as ${NETLIFY_CLI_PACKAGE_SPEC}`,
+	},
+	{
+		url: "https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/",
+		checkedAt: "2026-12-26",
+		note: "GET /api/v1/sites/{site_id} returns a site; the claim check reads it with the new owner's token",
 	},
 ];
 

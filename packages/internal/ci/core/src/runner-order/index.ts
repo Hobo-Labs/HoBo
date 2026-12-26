@@ -17,6 +17,7 @@ export {
 	type RunnerSkipReason,
 } from "./decide.js";
 export {
+	countsForProviderHealth,
 	isProviderMiss,
 	newProviderHealth,
 	PROVIDER_HEALTH_DEFAULTS,
@@ -26,6 +27,7 @@ export {
 	type ProviderOutcome,
 	providerHealthKey,
 	providerHealthState,
+	providerOutcomeOfJob,
 	recordProviderOutcome,
 	startProviderTrial,
 } from "./health.js";

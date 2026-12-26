@@ -24,6 +24,7 @@ import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/l
 import { createDeploymentRecords } from "./deployment-records.js";
 import { deploymentRecordSources } from "./deployment-records-adapter.js";
 import { isJsonObject, isJsonString } from "./json.js";
+import { openLocalAccess } from "./local-access.js";
 import { applicationModule } from "./local-application-module.js";
 import {
 	dockerCommand,
@@ -61,6 +62,7 @@ import {
 } from "./local-removal.js";
 import { type LocalTrialReader, stopTrialContainers } from "./local-trial.js";
 import { startWithinTrial } from "./local-trial-end.js";
+import type { OwnerStoreEntries } from "./owner-store-session.js";
 import { localDeploymentHidden } from "./project-ownership.js";
 
 type Scope = ApplicationObservation["scope"];
@@ -185,6 +187,7 @@ export async function openLocalApplication(
 		readonly ownerPresent: boolean;
 		readonly report?: (line: string) => void;
 		readonly trialOf?: LocalTrialReader | undefined;
+		readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
 	},
 	run = dockerCommand,
 	refuseDrift = deployedDrift,
@@ -279,6 +282,22 @@ export async function openLocalApplication(
 				: await within(look(false));
 		return { stoppedCharges: localCharges, ...current };
 	}
+
+	const access = openLocalAccess({
+		id,
+		projectDir,
+		hoboHome,
+		tenant: scope.tenant,
+		ownerEntries: input.ownerEntries,
+		report: input.report,
+		async origin() {
+			const seen = await observe(AbortSignal.timeout(10_000)).catch(
+				() => undefined,
+			);
+			const open = seen && applicationStatus(seen, Date.now()).open;
+			return open ? new URL(open).origin : undefined;
+		},
+	});
 
 	const offered: string[] = [];
 	let held: Fact | undefined;
@@ -494,6 +513,7 @@ export async function openLocalApplication(
 			return result;
 		},
 		{
+			access,
 			actions: offered,
 			...(installer && { installer }),
 			application: {
@@ -530,6 +550,8 @@ export async function openLocalApplication(
 		operations,
 		invitation: signIn.invitation,
 		close: () =>
-			Promise.all([installer?.close(), close()]).finally(() => store.close()),
+			Promise.all([installer?.close(), access.close(), close()]).finally(() =>
+				store.close(),
+			),
 	};
 }

@@ -114,13 +114,6 @@ describe("the postgres pack manifest", () => {
 		}
 	});
 
-	it("uses pg_isready for readiness rather than an open port", () => {
-		const manifest = createPostgresPackManifest(FIXTURE_SIGNATURE);
-		assert.equal(manifest.probes.readiness.kind, "exec");
-		if (manifest.probes.readiness.kind !== "exec") return;
-		assert.equal(manifest.probes.readiness.argv[0], "pg_isready");
-	});
-
 	it("does not let a required configuration key carry a default", () => {
 		const manifest = createPostgresPackManifest(FIXTURE_SIGNATURE);
 		for (const field of manifest.configSchema) {

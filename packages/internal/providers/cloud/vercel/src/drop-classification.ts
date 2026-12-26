@@ -24,7 +24,7 @@ export const VERCEL_DROP_CLASSIFICATION: DropClassification = Object.freeze({
 	sources: Object.freeze([
 		Object.freeze({
 			url: "https://vercel.com/docs/deployments/claim-deployments",
-			checkedOn: "2026-12-25",
+			checkedOn: "2026-12-26",
 			note: "claiming a deployment means transferring it into a Vercel account the human selects; there is no accountless retention path",
 		}),
 	]),

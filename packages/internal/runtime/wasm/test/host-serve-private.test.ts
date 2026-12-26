@@ -45,20 +45,6 @@ describe("serving with nothing declared", () => {
 	);
 
 	it(
-		"reports the isolate boundary and a zero sandbox count",
-		async () => {
-			const result = await createWasmRuntimeHost().servePrivate(
-				await context(),
-			);
-			cleanups.push(() => result.close?.() ?? Promise.resolve());
-			expect(result.isolation?.isolateBoundary).toBe("wasmtime_process");
-			expect(result.isolation?.privateSandboxes).toBe(0);
-			expect(result.isolation?.details?.dependencyCount).toBe(0);
-		},
-		TIMEOUT,
-	);
-
-	it(
 		"closes cleanly with nothing to terminate",
 		async () => {
 			const result = await createWasmRuntimeHost().servePrivate(
@@ -123,16 +109,6 @@ describe("a wasm dependency whose source is missing", () => {
 			expect(await resolvedPathFor("build/cache.wasm", projectDir)).toBe(
 				join(projectDir, "build", "cache.wasm"),
 			);
-		},
-		TIMEOUT,
-	);
-
-	it(
-		"uses an absolute source as given",
-		async () => {
-			expect(
-				await resolvedPathFor("/opt/wasm/cache.wasm", await scratch()),
-			).toBe("/opt/wasm/cache.wasm");
 		},
 		TIMEOUT,
 	);

@@ -7,20 +7,55 @@
   },
   "interactions": [
     {
-      "description": "yard accepts parsed camp objects with matching provider id",
+      "description": "a Camp takes its provider and qualified id from the Yard that attaches it",
       "request": {
         "method": "POST",
         "path": "/yards/compose",
         "body": {
           "name": "local",
-          "camps": [{ "kind": "camp", "providerId": "local" }]
+          "provider": "local",
+          "camps": [{ "name": "prod", "envType": "production" }]
         }
       },
       "response": {
         "status": 200,
         "body": {
           "kind": "yard",
-          "providerId": "local"
+          "providerId": "local",
+          "camps": [
+            {
+              "kind": "camp",
+              "id": "local/prod",
+              "logicalId": "local/local/prod",
+              "envType": "production",
+              "enclosingYardId": "local",
+              "derivedProviderId": "local"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "refusal: a Camp that already claims another provider is rejected",
+      "request": {
+        "method": "POST",
+        "path": "/yards/compose",
+        "body": {
+          "name": "birch-only",
+          "provider": "birch",
+          "camps": [
+            {
+              "name": "prod",
+              "envType": "production",
+              "derivedProviderId": "atlas"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "code": "camp-provider-selection-forbidden"
         }
       }
     }
