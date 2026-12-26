@@ -1,0 +1,27 @@
+{
+  "id": "pages-dist",
+  "name": "Pages rendered checks",
+  "from": ".github/workflows/cd-site.yml#candidate",
+  "events": [
+    "pull_request",
+    "workflow_dispatch"
+  ],
+  "verdict": "tree",
+  "paths": [
+    "apps/site/**",
+    "examples/**",
+    "scripts/ci/lanes/pages-dist.*"
+  ],
+  "turbo": true,
+  "seconds": 120,
+  "needs": {
+    "install": true,
+    "browser": true,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 15,
+  "notes": "Builds the site and opens it in Chromium with the two checks the Pages release runs, when a pull request changes the site or an example it embeds. The estimate is one local four-core run from a cold build."
+}

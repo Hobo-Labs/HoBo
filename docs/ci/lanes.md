@@ -711,7 +711,12 @@ npm archives, installs them as a customer does and runs the acceptance
 programs. A change to `release-staging` itself stages every image, about four
 minutes on four cores. `release-oci-live` splits the images over two shards,
 and a shard keeps its number when only one is planned. Neither lane runs in an
-ordinary merge group. The manual `ci-guard` suite
+ordinary merge group.
+The `pages-dist` lane builds the site and runs the Pages release's two
+rendered checks in Chromium when a pull request changes `apps/site/` or
+`examples/`, or the lane itself; before it, those checks first ran after merge. It takes about two
+minutes from a cold build.
+The manual `ci-guard` suite
 inspects the workflow definitions. The 12 GiB disk guard applies
 on self-hosted workers.
 
