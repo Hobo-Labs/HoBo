@@ -73,7 +73,7 @@ export async function recordAppRun(
 				if (!sampling) return;
 				tools.reportFailure("measurement", asError(error));
 			}
-			await tools.pause(SAMPLE_INTERVAL_MS);
+			if (sampling) await tools.pause(SAMPLE_INTERVAL_MS);
 		}
 	}
 
@@ -111,23 +111,44 @@ export async function recordAppRun(
 		return attempt(step, plan);
 	}
 
-	const started = await attempt("start", async () => {
-		await app.start();
-		return stepNames.start;
-	});
-	const sampler = sampleUntilStopped();
-	const probe =
-		started.verdict === "passed" ? await check("probe", app.probe) : started;
-	const firstUse = await check("firstUse", app.firstUse);
-	const backup = await check("backup", app.backup);
-	const restore = await check("restore", app.restore);
-	sampling = false;
-	await sampler;
-	const artifacts = await app.artifacts().catch((error) => {
-		tools.reportFailure("artifact digests", asError(error));
-		return [];
-	});
-	const teardown = await attempt("teardown", app.teardown);
+	async function runChecks(started: RunStep) {
+		try {
+			const probe =
+				started.verdict === "passed"
+					? await check("probe", app.probe)
+					: started;
+			const firstUse = await check("firstUse", app.firstUse);
+			const backup = await check("backup", app.backup);
+			const restore = await check("restore", app.restore);
+			return { probe, firstUse, backup, restore };
+		} finally {
+			sampling = false;
+		}
+	}
+
+	let steps: Omit<TestRun["steps"], "teardown">;
+	let artifacts: TestRun["artifacts"] = [];
+	let teardown: RunStep;
+	try {
+		const started = await attempt("start", async () => {
+			await app.start();
+			return stepNames.start;
+		});
+		const [sampler, checks] = await Promise.allSettled([
+			sampleUntilStopped(),
+			runChecks(started),
+		]);
+		if (checks.status === "rejected") throw checks.reason;
+		if (sampler.status === "rejected") throw sampler.reason;
+		steps = checks.value;
+		try {
+			artifacts = await app.artifacts();
+		} catch (error) {
+			tools.reportFailure("artifact digests", asError(error));
+		}
+	} finally {
+		teardown = await attempt("teardown", app.teardown);
+	}
 	return parseTestRun({
 		...identity,
 		...(url && { url }),
@@ -143,7 +164,7 @@ export async function recordAppRun(
 					cpuPercent: range(samples.map(({ cpuPercent }) => cpuPercent)),
 				},
 			}),
-		steps: { probe, firstUse, backup, restore, teardown },
+		steps: { ...steps, teardown },
 	});
 }
 

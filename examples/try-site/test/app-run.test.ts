@@ -5,6 +5,7 @@ import {
 	type AppUnderTest,
 	formatAppRun,
 	type RunIdentity,
+	type RunTools,
 	recordAppRun,
 } from "../app-run.js";
 
@@ -40,12 +41,13 @@ function setup(changes: Partial<AppUnderTest> = {}) {
 		teardown: step("teardown", "The browser closed."),
 		...changes,
 	};
-	const record = () =>
+	const record = (tools: Partial<RunTools> = {}) =>
 		recordAppRun(identity, app, {
 			now: () => clock,
 			pause: () => new Promise((resolve) => setImmediate(resolve)),
 			reportFailure: (name, { message }) =>
 				failures.push(`${name}: ${message}`),
+			...tools,
 		});
 	return { calls, failures, record };
 }
@@ -112,6 +114,60 @@ describe("recordAppRun", () => {
 		expect(artifacts).toEqual([]);
 		expect(steps.teardown.verdict).toBe("passed");
 		expect(failures).toEqual([`artifact digests: ${secret}`]);
+	});
+
+	it("cleans up after a synchronous artifact failure", async () => {
+		const { calls, failures, record } = setup({
+			artifacts: () => {
+				throw new Error(secret);
+			},
+		});
+		const run = await record();
+		expect(run.artifacts).toEqual([]);
+		expect(calls).toEqual(["start", "probe", "firstUse", "teardown"]);
+		expect(failures).toEqual([`artifact digests: ${secret}`]);
+		expect(formatAppRun(run)).not.toContain("hunter2");
+	});
+
+	it("joins the checks after an early sampler rejection", async () => {
+		const { calls, record } = setup({
+			measured: {
+				scope: "The test browser",
+				sample: async () => ({ memoryMb: 12, cpuPercent: 2 }),
+			},
+			firstUse: async () => {
+				await new Promise((resolve) => setImmediate(resolve));
+				calls.push("firstUse");
+				return "The greeting appeared.";
+			},
+		});
+		await expect(record({ pause: fail })).rejects.toThrow(secret);
+		expect(calls).toEqual(["start", "probe", "firstUse", "teardown"]);
+	});
+
+	it("stops sampling before cleanup if the reporter throws", async () => {
+		const { calls, record } = setup({
+			probe: fail,
+			measured: {
+				scope: "The test browser",
+				sample: async () => {
+					await new Promise((resolve) => setImmediate(resolve));
+					calls.push("sample");
+					return { memoryMb: 12, cpuPercent: 2 };
+				},
+			},
+		});
+		const reportFailure = () => {
+			throw new Error("reporting failed");
+		};
+		const pause = () =>
+			new Promise<void>(() => {
+				calls.push("pause");
+			});
+		await expect(record({ reportFailure, pause })).rejects.toThrow(
+			"reporting failed",
+		);
+		expect(calls).toEqual(["start", "sample", "teardown"]);
 	});
 
 	it("records the range it measured", async () => {
