@@ -12,11 +12,11 @@
 		"sourceRefs": [
 			{
 				"url": "https://ttl.sh",
-				"checkedAt": "2026-12-25"
+				"checkedAt": "2026-12-26"
 			},
 			{
 				"url": "https://github.com/opencontainers/distribution-spec",
-				"checkedAt": "2026-12-25"
+				"checkedAt": "2026-12-26"
 			}
 		],
 		"notes": [
