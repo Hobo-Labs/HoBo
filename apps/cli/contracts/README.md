@@ -1,7 +1,10 @@
 # Product CLI contracts
 
-`hobo-composition-boundary.pact.json` pins the existing product composition
-boundary. `ci-cli.pact.json` adds the account CI consumer: policy read, bound App
+The composition of the CLI is an in-process call and has no contract file:
+`test/composed-cli.test.ts` runs collect, plan, up, down and dev on the default
+local runtime.
+
+`ci-cli.pact.json` pins the account CI consumer: policy read, bound App
 installation discovery, and isolated repository connection with bearer headers,
 generated protobuf JSON and the current policy revision in `If-Match`.
 `test/ci-command.test.ts` executes every interaction through the real CLI and

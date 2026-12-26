@@ -53,6 +53,8 @@ function createStaticPrincipalDirectory(
 	};
 }
 
+const SPACE_DELIMITED = new Set(["scope", "scp"]);
+
 function createClaimPrincipalDirectory(
 	rules: readonly ClaimRule[],
 ): PrincipalDirectory {
@@ -66,7 +68,8 @@ function createClaimPrincipalDirectory(
 			for (const rule of parsed) {
 				if (rule.issuer !== undefined && claims.iss !== rule.issuer) continue;
 				const values = (claims[rule.claim] ?? "")
-					.split(/[\s,]+/u)
+					.split(SPACE_DELIMITED.has(rule.claim) ? /[\s,]/u : ",")
+					.map((value) => value.trim())
 					.filter((value) => value.length > 0);
 				if (values.includes(rule.equals))
 					answers.push({ tenant: rule.tenantId, tags: rule.tags, aliases: [] });

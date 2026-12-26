@@ -6,6 +6,7 @@ import { PromotionState } from "@hobo/cd-core";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
+	type DeploymentQuotaAuthority,
 	type PlannerRegistry,
 	parseRecoveryEvidence,
 	publishRelease,
@@ -113,7 +114,11 @@ const release = (version: number) => {
 	});
 };
 
-function yard(lane: "cloud" | "cd", region?: string) {
+function yard(
+	lane: "cloud" | "cd",
+	region?: string,
+	tenantQuota?: DeploymentQuotaAuthority,
+) {
 	const dataDir = mkdtempSync(join(tmpdir(), "hobo-yard-release-"));
 	const store = createRuntimeLocalEventStore({ dataDir });
 	onTestFinished(() => {
@@ -143,8 +148,24 @@ function yard(lane: "cloud" | "cd", region?: string) {
 	});
 	const artifacts = { ...delivery.artifacts };
 	const promotions = { ...delivery.promotions };
+	let onVacate: (() => Promise<void>) | undefined;
 	const client = createYardClient({
 		...base,
+		...(tenantQuota && { tenantQuota }),
+		store: {
+			...store,
+			async append(stream, events, options) {
+				if (
+					onVacate &&
+					events.some(({ type }) => type === "release.DeploymentVacated")
+				) {
+					const run = onVacate;
+					onVacate = undefined;
+					await run();
+				}
+				return store.append(stream, events, options);
+			},
+		},
 		deployment:
 			lane === "cloud"
 				? { kind: "cloud" }
@@ -165,6 +186,9 @@ function yard(lane: "cloud" | "cd", region?: string) {
 		store,
 		client,
 		session,
+		onVacate(action: () => Promise<void>) {
+			onVacate = action;
+		},
 		holdPromotions: () => {
 			knobs.gate = "require-approval";
 		},
@@ -242,6 +266,64 @@ it.each(["cloud", "cd"] as const)(
 		]);
 	},
 );
+
+it.each(["cloud", "cd"] as const)(
+	"keeps a replacement install when the old %s teardown retries the vacancy",
+	async (lane) => {
+		const { store, up, down, onVacate } = yard(lane);
+		await publishRelease(store, release(1), OPERATOR);
+		expect((await up("a")).outcome).toBe("deployed");
+		let replaced = false;
+		onVacate(async () => {
+			expect((await up("a")).outcome).toBe("deployed");
+			replaced = true;
+		});
+		expect(await down("a")).toBe("destroyed");
+		expect(replaced).toBe(true);
+		expect((await up("b")).outcome).toEqual(["release.limit-reached"]);
+	},
+);
+
+it("keeps the place if a promotion starts while CD teardown retries", async () => {
+	const { store, up, down, setPromotionState, onVacate } = yard("cd");
+	await publishRelease(store, release(1), OPERATOR);
+	expect((await up("a")).outcome).toBe("deployed");
+	onVacate(async () => {
+		setPromotionState(PromotionState.APPLYING);
+		await publishRelease(store, release(2), OPERATOR);
+	});
+	expect(await down("a")).toBe("destroyed");
+	expect((await up("b")).outcome).toEqual(["release.limit-reached"]);
+	setPromotionState(PromotionState.REJECTED);
+	expect(await down("a")).toBe("destroyed");
+	expect(await releaseStatuses(store, Date.now())).toMatchObject([
+		{ activeInstalls: 0 },
+	]);
+});
+
+it("withdraws only the rejected reopening when a second host installs under the same key", async () => {
+	let onClaim: (() => Promise<void>) | undefined;
+	const { store, up, down } = yard("cloud", undefined, {
+		async claim() {
+			if (!onClaim) return {};
+			const run = onClaim;
+			onClaim = undefined;
+			await run();
+			throw Object.assign(new Error("quota refused"), {
+				code: "limit-reached",
+			});
+		},
+		release: async () => ({ kind: "existing" }),
+	});
+	await publishRelease(store, release(1), OPERATOR);
+	expect((await up("a")).outcome).toBe("deployed");
+	expect(await down("a")).toBe("destroyed");
+	onClaim = async () => {
+		expect((await up("a")).outcome).toBe("deployed");
+	};
+	expect((await up("a")).outcome).toEqual(["quota.limit-reached"]);
+	expect((await up("b")).outcome).toEqual(["release.limit-reached"]);
+});
 
 it("gives the place back when the promotion of a first install is rejected", async () => {
 	const { store, up, setPromotionState } = yard("cd");

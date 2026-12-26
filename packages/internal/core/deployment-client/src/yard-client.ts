@@ -37,6 +37,7 @@ import {
 import {
 	ANONYMOUS_PRINCIPAL,
 	admitRelease,
+	captureReleaseVacancy,
 	claimDeployment,
 	collectStream,
 	type DeploymentAccessScope,
@@ -75,7 +76,6 @@ import {
 	type SharedHostingBudgetAuthority,
 	samePrincipal,
 	UnauthorizedCommandError,
-	vacateRelease,
 } from "@hobo/control-plane";
 import {
 	type EventEnvelope,
@@ -687,10 +687,17 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 			if (unavailable.size > 0)
 				effectiveConfig.unavailableProviders = [...unavailable].sort();
 			if (budgetId) effectiveConfig.budgetId = budgetId;
+			let withdraw: (() => Promise<void>) | undefined;
 			const deployResult: DeployResult | UpRejected = await deploy(
 				requiresHosting || !tenantQuota
 					? gatewayDeps
-					: { ...gatewayDeps, tenantQuota },
+					: {
+							...gatewayDeps,
+							tenantQuota,
+							onReleaseAdmission(action) {
+								withdraw = action;
+							},
+						},
 				{ deploymentId, bindle, config: effectiveConfig },
 				context,
 			).catch((error: Error) => quotaRefusal(deploymentId, error));
@@ -729,10 +736,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 			).catch((error: Error) => quotaRefusal(deploymentId, error));
 			if (orchestrated.status === "rejected") {
 				if (activeResourceIds(history, deploymentId, scope.tenant).length === 0)
-					await vacateRelease(runtime.store, {
-						deploymentId,
-						tenant: scope.tenant,
-					});
+					await withdraw?.();
 				return { result: orchestrated };
 			}
 			if (tenantQuota && orchestrated.status === "rolled-back")
@@ -777,14 +781,17 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 			);
 			const scope = sessionScope(session);
 			const hidden = isHidden(history, scope);
-			const vacated = async <T extends Readonly<{ result: DownResult }>>(
-				torn: T,
-			): Promise<T> => {
-				if (torn.result.status === "destroyed")
-					await vacateRelease(runtime.store, {
+			const vacate = hidden
+				? undefined
+				: await captureReleaseVacancy(runtime.store, {
 						deploymentId,
 						tenant: scope.tenant,
 					});
+			const vacated = async <T extends Readonly<{ result: DownResult }>>(
+				torn: T,
+				canVacate?: () => Promise<boolean>,
+			): Promise<T> => {
+				if (torn.result.status === "destroyed") await vacate?.(canVacate);
 				return torn;
 			};
 			if (
@@ -832,7 +839,9 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					options,
 					activeResourceIds(history, deploymentId, session.tenant),
 				);
-				return (await driver.awaiting(deploymentId)) ? torn : vacated(torn);
+				return vacated(torn, () =>
+					driver.canVacate(deploymentId, torn.receipt.setId),
+				);
 			}
 			const planResult = pureplan(bindle, deploymentId);
 			if (!planResult.ok) {
@@ -933,7 +942,7 @@ interface DesiredStateDriver {
 		}>,
 		activeResources: readonly string[],
 	): Promise<DriverDown>;
-	awaiting(deploymentId: string): Promise<boolean>;
+	canVacate(deploymentId: string, setId: string | undefined): Promise<boolean>;
 }
 
 type Refused = Readonly<{
@@ -1482,13 +1491,19 @@ function createDesiredStateDriver(
 		return "waiting";
 	}
 
-	return {
-		async awaiting(deploymentId) {
-			const campId = campIdOf(campFor(deploymentId));
-			return (await cd.promotions.list({ campId })).some(({ state }) =>
+	async function canVacate(deploymentId: string, setId: string | undefined) {
+		const campId = campIdOf(campFor(deploymentId));
+		if (
+			(await cd.promotions.list({ campId })).some(({ state }) =>
 				WAITING_PROMOTION.has(state),
-			);
-		},
+			)
+		)
+			return false;
+		return (await cd.desired.current(campId))?.setId === setId;
+	}
+
+	return {
+		canVacate,
 
 		async up(bindle, options, { take, release }) {
 			const startedMs = now();
@@ -1598,7 +1613,8 @@ function createDesiredStateDriver(
 						},
 						{ passes: 0, buildId: selected.buildId, alias: selected.alias },
 					);
-				withdraw = admission.withdraw;
+				withdraw = () =>
+					admission.withdraw(() => canVacate(deploymentId, before?.setId));
 				await take();
 				build = selected;
 				emit({
@@ -1651,8 +1667,7 @@ function createDesiredStateDriver(
 				emit,
 			});
 			if (outcome.failed) {
-				if ((await cd.desired.current(campId))?.setId === before?.setId)
-					await withdraw();
+				await withdraw();
 				return refuse(
 					refusal(
 						DELIVERY_REFUSAL.promotionRefused,

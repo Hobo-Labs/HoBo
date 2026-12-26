@@ -481,8 +481,11 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   refused deployment records nothing. A deployment that was admitted and is still
   planned passes again with every bundle it was admitted for after a stop, an expiry or a change of
   record. A different bundle is checked again, and so is a deployment that was torn
-  down. Every image must name its `sha256` digest. After a teardown on another stream, call
-  `vacateRelease`. A caller that does not go through `deploy` calls `admitRelease`,
+  down. Every image must name its `sha256` digest. Before a teardown on another stream, use
+  `const vacate = await captureReleaseVacancy(store, subject)`. Call `await vacate(canVacate)`
+  only after teardown succeeds. Each retry checks the original admission sequence
+  and asks `canVacate` whether the teardown still holds. `vacateRelease` is the
+  immediate form for a caller with no intervening work. A caller that does not go through `deploy` calls `admitRelease`,
   and its `withdraw` when a new install is then refused, which frees its place. An
   install keeps its place until it is torn down.
 - **Store** (`src/store/`) — the core **EventStore** port (an append-only event

@@ -108,6 +108,7 @@ export {
 } from "./gateway/deployment-quota.js";
 export {
 	admitRelease,
+	captureReleaseVacancy,
 	publishRelease,
 	type ReleaseAdmissionRequest,
 	type ReleaseStatus,
