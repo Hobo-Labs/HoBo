@@ -9,6 +9,7 @@ import {
 	createHostingTransitionPlan,
 	deploy,
 	type GatewayDeps,
+	type HostingOperationRequest,
 	type HostingPlanCommitment,
 	type HostingPlanningInput,
 	HostingTransitionAction,
@@ -295,7 +296,14 @@ const actorContext = {
 	actor: { kind: "user", id: "operator" } as const,
 };
 
-function hostingProvider() {
+type HostingBehaviour = {
+	readonly nowMs?: () => number;
+	readonly execute?: (request: HostingOperationRequest) => Promise<void>;
+	readonly observe?: (
+		request: HostingOperationRequest,
+	) => Partial<Awaited<ReturnType<HostingTransitionProvider["observe"]>>>;
+};
+function hostingProvider(behaviour: HostingBehaviour = {}) {
 	const actions: HostingTransitionAction[] = [];
 	const provider: HostingTransitionProvider = {
 		contractId: "test-hosting/v1",
@@ -304,13 +312,14 @@ function hostingProvider() {
 		resilience: hostingTransitionContracts.mutate.resilience,
 		execute: async (request) => {
 			actions.push(request.operation.action);
+			await behaviour.execute?.(request);
 		},
 		observe: async (request) => ({
 			tenantId: request.plan.tenantId,
 			transitionId: request.plan.transitionId,
 			operationId: request.operation.operationId,
 			operationDigest: request.operation.operationDigest,
-			observedAtMs: NOW,
+			observedAtMs: behaviour.nowMs?.() ?? NOW,
 			outcome: "applied",
 			healthyBackends: 2,
 			jurisdiction: "US",
@@ -326,6 +335,7 @@ function hostingProvider() {
 			settledMicros: 40,
 			sourcePlanId: request.plan.sourcePlanId,
 			targetPlanId: request.plan.targetPlanId,
+			...behaviour.observe?.(request),
 		}),
 	};
 	return { provider, actions };
@@ -901,12 +911,13 @@ describe("hosting execution of an admitted deployment", () => {
 		overrides: Partial<
 			Parameters<typeof createProductionHostingExecution>[0]
 		> = {},
+		behaviour: HostingBehaviour = {},
 	) {
 		const fx = fixture();
 		const deps = deploymentDeps(fx);
 		const admission = await deploy(deps, deployment("app"), actorContext);
 		if (admission.status !== "planned") throw new Error("admission failed");
-		const { provider, actions } = hostingProvider();
+		const { provider, actions } = hostingProvider(behaviour);
 		const template = {
 			...blueprint,
 			transitionId: "app-move",
@@ -967,7 +978,7 @@ describe("hosting execution of an admitted deployment", () => {
 					actor: { kind: "user", id: "operator" },
 					fenceToken: 1n,
 				},
-				nowMs: () => NOW,
+				nowMs: behaviour.nowMs ?? (() => NOW),
 				authorize: async () => ({ allowed: true }),
 				templates: new Map([["app", template]]),
 				decommissionTemplates: new Map([["app", retirement]]),
@@ -1027,7 +1038,91 @@ describe("hosting execution of an admitted deployment", () => {
 		const down = await app.open().execution.down(app.down);
 		expect(down, JSON.stringify(down)).toMatchObject({ status: "destroyed" });
 		expect(app.actions).not.toContain(HostingTransitionAction.PREPARE);
+		const finished = [...app.actions];
+		const ledger = app.fx.authority.read(new Date(NOW).toISOString());
+		for (const options of [{}, { decommissionTemplates: new Map() }])
+			expect(await app.open(options).execution.down(app.down)).toEqual(down);
+		expect(app.actions).toEqual(finished);
 		expect(app.resolved).toEqual([]);
+		expect(app.fx.authority.read(new Date(NOW).toISOString())).toEqual(ledger);
+	});
+
+	it("waits after a provider timeout while retiring and never deletes twice", async () => {
+		let clock = NOW;
+		let gone = false;
+		const app = await admitted(
+			{},
+			{
+				nowMs: () => clock,
+				execute: async ({ plan }) => {
+					if (plan.intent === "decommission")
+						throw new Error("provider timed out");
+				},
+				observe: ({ plan, operation }) =>
+					plan.intent === "decommission" &&
+					operation.action === HostingTransitionAction.RETIRE &&
+					!gone
+						? { outcome: "pending", ready: false, sourceRetired: false }
+						: {},
+			},
+		);
+		await app.open().execution.up({ admission: app.admission, session });
+		const deployed = app.actions.length;
+		for (let attempt = 0; attempt < 2; attempt++) {
+			expect(await app.open().execution.down(app.down)).toMatchObject({
+				status: "needs-human",
+			});
+			clock += 10;
+		}
+		gone = true;
+		expect(await app.open().execution.down(app.down)).toMatchObject({
+			status: "destroyed",
+		});
+		expect(app.actions.slice(deployed)).toEqual([
+			HostingTransitionAction.RETIRE,
+		]);
+	});
+
+	it("finishes an interrupted retirement and settles its bill once it is final", async () => {
+		let clock = NOW;
+		let final = false;
+		const app = await admitted(
+			{},
+			{
+				nowMs: () => clock,
+				observe: ({ plan, operation }) =>
+					plan.intent === "decommission" &&
+					operation.action === HostingTransitionAction.SETTLE
+						? { usageFinal: final, settledMicros: 25 }
+						: {},
+			},
+		);
+		await app.open().execution.up({ admission: app.admission, session });
+		const deployed = app.actions.length;
+		const ledger = () => app.fx.authority.read(new Date(NOW).toISOString());
+		expect(ledger()).toMatchObject({ spentMicros: 40, reservedMicros: 0 });
+		expect(
+			await app.open({ maximumStepsPerResume: 1 }).execution.down(app.down),
+		).toMatchObject({ status: "needs-human" });
+		expect(app.actions).toHaveLength(deployed);
+
+		expect(await app.open().execution.down(app.down)).toMatchObject({
+			status: "needs-human",
+			progress: [{ detail: expect.stringContaining("final usage") }],
+		});
+		expect(ledger()).toMatchObject({ spentMicros: 40, reservedMicros: 60 });
+		final = true;
+		clock += 10;
+		const down = await app.open().execution.down(app.down);
+		expect(down).toMatchObject({ status: "destroyed" });
+		const settled = ledger();
+		expect(settled).toMatchObject({ spentMicros: 65, reservedMicros: 0 });
+		expect(await app.open().execution.down(app.down)).toEqual(down);
+		expect(ledger()).toEqual(settled);
+		expect(app.actions.slice(deployed)).toEqual([
+			HostingTransitionAction.RETIRE,
+		]);
+		expect(app.resolved).toEqual(["decommission"]);
 	});
 
 	it("refuses another principal, an unapproved deployment and an admission it cannot find", async () => {
@@ -1065,7 +1160,11 @@ describe("hosting execution of an admitted deployment", () => {
 				})
 				.execution.up({ admission, session }),
 		).rejects.toThrow("another deployment or tenant");
-		await expect(host.execution.down(app.down)).rejects.toThrow("unrecorded");
+		await expect(host.execution.down(app.down)).rejects.toMatchObject({
+			code: "HOBO_HOSTING_UNKNOWN",
+			message: expect.stringContaining("unrecorded"),
+			remediation: [expect.stringContaining("hobo cd hosting-status app")],
+		});
 		await expect(host.resumeDeployment("app")).rejects.toThrow("unknown");
 		for (const maximumStepsPerResume of [0, 1.5, 257])
 			expect(() => app.open({ maximumStepsPerResume })).toThrow("bounded");
@@ -1078,9 +1177,17 @@ describe("hosting execution of an admitted deployment", () => {
 		const deployed = [...app.actions];
 		const quoted = app.fx.bridge();
 		const { resolve: _resolve, ...unpriced } = quoted;
-		for (const [options, reason] of [
-			[{ decommissionTemplates: new Map() }, "approved decommission policy"],
-			[{ budget: unpriced }, "approved decommission policy"],
+		for (const [options, reason, code] of [
+			[
+				{ decommissionTemplates: new Map() },
+				"approved decommission policy",
+				"HOBO_HOSTING_NOT_CONFIGURED",
+			],
+			[
+				{ budget: unpriced },
+				"approved decommission policy",
+				"HOBO_HOSTING_NOT_CONFIGURED",
+			],
 			[
 				{
 					decommissionTemplates: new Map([
@@ -1088,8 +1195,13 @@ describe("hosting execution of an admitted deployment", () => {
 					]),
 				},
 				"active deployment artifact",
+				"HOBO_HOSTING_NOT_CONFIGURED",
 			],
-			[{ budget: quoted }, "bounded cleanup quote"],
+			[
+				{ budget: quoted },
+				"bounded cleanup quote",
+				"HOBO_HOSTING_EVIDENCE_INVALID",
+			],
 			[
 				{
 					budget: {
@@ -1104,12 +1216,17 @@ describe("hosting execution of an admitted deployment", () => {
 					},
 				},
 				"another tenant or budget",
+				"HOBO_HOSTING_EVIDENCE_INVALID",
 			],
 		] as const)
 			await expect(
 				app.open(options).execution.down(app.down),
 				reason,
-			).rejects.toThrow(reason);
+			).rejects.toMatchObject({
+				code,
+				message: expect.stringContaining(reason),
+				remediation: [expect.any(String)],
+			});
 		expect(app.actions).toEqual(deployed);
 	});
 });
