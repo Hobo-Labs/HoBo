@@ -1,7 +1,61 @@
 {
-  "supported": 99,
-  "total": 108,
+  "supported": 108,
+  "total": 117,
   "definitions": [
+    {
+      "name": "HttpsOrigin",
+      "file": "console_config.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "HttpsUrl",
+      "file": "console_config.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Text",
+      "file": "console_config.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "OwnerSecret",
+      "file": "console_config.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "ProviderName",
+      "file": "console_config.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "ConsoleProvider",
+      "file": "console_config.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "ConsolePerson",
+      "file": "console_config.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "ConsoleClaim",
+      "file": "console_config.cue",
+      "line": 25,
+      "supported": true
+    },
+    {
+      "name": "ConsoleConfig",
+      "file": "console_config.cue",
+      "line": 32,
+      "supported": true
+    },
     {
       "name": "Id",
       "file": "cd_controller.cue",
