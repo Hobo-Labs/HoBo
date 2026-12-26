@@ -454,6 +454,7 @@ export const auditPages = (audit: AuditReader): ConsolePage[] => [
 - The shell hides the "Updated" time of a widget. The server draws the page and does not know the reader's time zone.
 - `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
 - A page changes data only in `post`, which returns the page to show next. Build its form with `form(action, fields)`, which adds the token that `post` requires.
+- A form may hold 32 KiB. Set `maxFormBytes` on a page that needs more.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
 
 ### Organization pages
@@ -514,6 +515,59 @@ The pages show what HoBo recorded. They do not measure live health.
 ### Topology list
 
 `stageList` and `stageCss` from `@hobo/ui-control-api/stages` draw a graph as an ordered list. Each stage links to the stages it depends on and has a table of its placements. `stageList` returns `undefined` when two stages have the same name. The styles read `--ink`, `--paper`, `--mute` and `--spark` from the page.
+
+### Capability pages
+
+`capabilityPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization requests, approves and refuses the providers its deployments may use. `open(session)` must return the organizations and the capability reviews of that session's tenant and person:
+
+```ts
+import { openCapabilityReviews } from "@hobo/control-plane/capability-review";
+import { capabilityPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = capabilityPages((member) => {
+	const organizations = organizationsOf(member);
+	return {
+		organizations,
+		reviews: openCapabilityReviews({ store, member, organizations, builtIn }),
+	};
+});
+```
+
+`organizationsOf` is the host's `openOrganizations` call from "Organization pages". `builtIn` lists the provider IDs that come with HoBo, which a manifest cannot replace.
+
+- An owner or operator pastes a provider manifest to request a review. The page shows what approval allows, what changed since the approved version, the manifest digest and the vendor terms. A manifest in which two mappings use the same port is refused, because HoBo would ignore one of them.
+- Only an owner decides, and never on their own request. Every decision needs a reason. If a newer version arrives while the owner reads, the approval is refused and nothing changes.
+- An approved version stays in use while a newer one waits, until an owner withdraws it. Withdrawing stops new plans from using it, not what already runs.
+- A viewer is refused. A person of another tenant gets the same "not found" answer as for an organization that does not exist.
+
+A planner uses these decisions only when it reads the organization's registry stream, `capabilityRegistryStream(tenant, organization)`.
+
+### Marketplace pages
+
+`marketplacePages(open)` from `@hobo/ui-control-api/console-pages` returns the pages that list, search and show marketplace entries. `open(session)` must return the marketplace as that person may see it, so build its viewer from the session and that person's own organizations:
+
+```ts
+import { httpListingSource, openMarketplace } from "@hobo/registry/marketplace";
+import { marketplacePages } from "@hobo/ui-control-api/console-pages";
+
+const listings = httpListingSource("https://registry.example");
+const pages = marketplacePages(async (member) =>
+	openMarketplace({
+		listings,
+		trust,
+		now: Date.now,
+		report: (problem) => log.warn(problem),
+		viewer: {
+			tenant: member.tenant,
+			organizations: (await organizationsOf(member).list()).map(({ id }) => id),
+		},
+	}),
+);
+```
+
+`trust` is the operator's record of publishers, builders and reviewers, described in the [`@hobo/registry` README](../../core/registry/README.md#marketplace). `organizationsOf` opens that person's organizations as above.
+
+Each entry shows its publisher, its version, and whether its publisher identity, build provenance, conformance and security review are verified, expired, failed or missing. A refused entry shows the reason and none of its contents. A private entry gives everyone outside its organization the same "not found" answer as an entry that does not exist. When the registry cannot be read, the reader is asked to try again and `report` receives the cause. The pages read the registry on every request and only show entries. They cannot install, buy or pay for anything.
 
 ### Project pages
 

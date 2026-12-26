@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
+import { RUNNER_FINANCIAL_MODELS } from "@hobo/ci-runner-catalog";
 import { describe, expect, it } from "vitest";
 import { createFlow, type Options } from "./flow.js";
 import { createGitHubSession } from "./index.js";
@@ -15,7 +16,12 @@ const repository = {
 	private: true,
 	default_branch: "main",
 };
-const refTime = Date.parse("2026-11-18T00:00:00Z");
+const refTime =
+	Math.max(
+		...RUNNER_FINANCIAL_MODELS.map(({ evidence }) =>
+			Date.parse(evidence.observedAt),
+		),
+	) + 86_400_000;
 
 function fixture(web = false) {
 	const callbackPage = "https://example.org/HoBo/examples/github/";
@@ -57,7 +63,7 @@ function fixture(web = false) {
 				case "/app/installations/11/access_tokens":
 					return Response.json({
 						token: "short-lived-access",
-						expires_at: "2026-11-18T00:30:00Z",
+						expires_at: new Date(refTime + 1_800_000).toISOString(),
 					});
 				case "/installation/repositories":
 					return Response.json({ repositories: [repository] });
