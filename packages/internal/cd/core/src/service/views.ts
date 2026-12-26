@@ -38,7 +38,13 @@ import type {
 	Outcome,
 } from "../ports.js";
 import { observedDrift } from "../reconcile/drift.js";
+import { type DeliveryActions, openProposals } from "./delivery-actions.js";
 import { serviceRefusal } from "./errors.js";
+import {
+	type NodeDeliverySnapshot,
+	readDeliverySnapshot,
+	readNodeDelivery,
+} from "./node-delivery.js";
 import type { CdReadRoute, ConditionFilter, TaintFilter } from "./routes.js";
 import { PROMOTIONS_MAX_LIMIT } from "./routes.js";
 import { recordJson, type WireValue } from "./wire.js";
@@ -57,8 +63,12 @@ export type ViewDeps = Readonly<{
 		| "fanout"
 		| "failover"
 		| "posture"
+		| "verification"
 	> &
-		Partial<Pick<ContinuousDelivery, "artifacts">>;
+		Partial<
+			Pick<ContinuousDelivery, "artifacts"> &
+				Readonly<{ deliveryActions: Pick<DeliveryActions, "proposals"> }>
+		>;
 	store: DurableStoreReader;
 	topology:
 		| Readonly<{ camp(campId: CampId): Promise<CampTopology | undefined> }>
@@ -71,7 +81,7 @@ function asCampId(campId: string): CampId {
 	return campId as CampId;
 }
 
-async function currentOf(d: ViewDeps, campId: string): Promise<WireValue> {
+async function currentOf(d: ViewDeps, campId: string) {
 	const set = await d.cd.desired.current(asCampId(campId));
 	return { campId, buildId: set?.buildId, setId: set?.setId };
 }
@@ -86,6 +96,7 @@ async function nodeView(
 	d: ViewDeps,
 	pipeline: string,
 	node: PipelineNodeRecord,
+	snapshot: NodeDeliverySnapshot,
 ): Promise<WireValue> {
 	const available = await d.cd.pipelines.available({
 		pipeline,
@@ -98,12 +109,23 @@ async function nodeView(
 	const availableJson = available.map((a) =>
 		recordJson(BuildAvailabilityRecordSchema, a),
 	);
+	const read = async (campIds: readonly string[]) => {
+		const camps = await Promise.all(campIds.map((c) => currentOf(d, c)));
+		return {
+			camps,
+			delivery: await readNodeDelivery(
+				d.cd,
+				{ pipeline, node, camps },
+				snapshot,
+			),
+		};
+	};
 	if (node.placement === "") {
 		return {
 			name: node.name,
 			edges,
-			camps: await Promise.all(node.campIds.map((c) => currentOf(d, c))),
 			available: availableJson,
+			...(await read(node.campIds)),
 		};
 	}
 	const q = await d.cd.fanout.qualified({ pipeline, node: node.name });
@@ -119,8 +141,8 @@ async function nodeView(
 			campIds: [...q.qualifiedCampIds],
 			buildId: q.stableBuildId,
 		},
-		camps: await Promise.all(campIds.map((c) => currentOf(d, c))),
 		available: availableJson,
+		...(await read(campIds)),
 	};
 }
 
@@ -131,12 +153,20 @@ export async function pipelineView(
 	const pipeline = await d.cd.pipelines.get(r.name);
 	if (!pipeline)
 		return serviceRefusal("not-found", `no pipeline named ${r.name}`, r.name);
+	const [snapshot, proposals] = await Promise.all([
+		readDeliverySnapshot(d.cd),
+		d.cd.deliveryActions?.proposals() ?? [],
+	]);
 	const nodes: WireValue[] = [];
 	for (const node of pipeline.nodes)
-		nodes.push(await nodeView(d, pipeline.name, node));
+		nodes.push(await nodeView(d, pipeline.name, node, snapshot));
 	return {
 		ok: true,
-		value: { pipeline: recordJson(PipelineRecordSchema, pipeline), nodes },
+		value: {
+			pipeline: recordJson(PipelineRecordSchema, pipeline),
+			nodes,
+			proposals: openProposals(proposals, pipeline.bindle),
+		},
 	};
 }
 
