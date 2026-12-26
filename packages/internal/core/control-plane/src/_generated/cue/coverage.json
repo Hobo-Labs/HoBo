@@ -1,6 +1,6 @@
 {
-  "supported": 124,
-  "total": 148,
+  "supported": 127,
+  "total": 151,
   "definitions": [
     {
       "name": "OrganizationId",
@@ -807,15 +807,33 @@
       "supported": true
     },
     {
-      "name": "ResourceActorState",
+      "name": "CapabilityVersionId",
+      "file": "cloud.cue",
+      "line": 192,
+      "supported": true
+    },
+    {
+      "name": "CapabilityDecisionReason",
       "file": "cloud.cue",
       "line": 193,
       "supported": true
     },
     {
+      "name": "CapabilityDecision",
+      "file": "cloud.cue",
+      "line": 195,
+      "supported": true
+    },
+    {
+      "name": "ResourceActorState",
+      "file": "cloud.cue",
+      "line": 204,
+      "supported": true
+    },
+    {
       "name": "IacProgram",
       "file": "cloud.cue",
-      "line": 196,
+      "line": 207,
       "supported": false,
       "unsupported": [
         {
@@ -828,243 +846,243 @@
     {
       "name": "ScopedCredential",
       "file": "cloud.cue",
-      "line": 208,
+      "line": 219,
       "supported": true
     },
     {
       "name": "ExecOutputRecord",
       "file": "cloud.cue",
-      "line": 215,
+      "line": 226,
       "supported": true
     },
     {
       "name": "ExecDiffRecord",
       "file": "cloud.cue",
-      "line": 221,
+      "line": 232,
       "supported": true
     },
     {
       "name": "ExecSucceededRecord",
       "file": "cloud.cue",
-      "line": 227,
+      "line": 238,
       "supported": true
     },
     {
       "name": "ExecFailedRecord",
       "file": "cloud.cue",
-      "line": 233,
+      "line": 244,
       "supported": false,
       "unsupported": [
         {
           "construct": "comprehension:multi-clause",
-          "at": "cloud.cue:240:2"
+          "at": "cloud.cue:251:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "cloud.cue:244:2"
+          "at": "cloud.cue:255:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "cloud.cue:247:2"
+          "at": "cloud.cue:258:2"
         }
       ]
     },
     {
       "name": "ResourceActorSnapshot",
       "file": "cloud.cue",
-      "line": 252,
+      "line": 263,
       "supported": true
     },
     {
       "name": "ResourceProvisioningRecord",
       "file": "cloud.cue",
-      "line": 261,
+      "line": 272,
       "supported": true
     },
     {
       "name": "ResourceProvisionedRecord",
       "file": "cloud.cue",
-      "line": 271,
+      "line": 282,
       "supported": true
     },
     {
       "name": "ResourceFailedRecord",
       "file": "cloud.cue",
-      "line": 279,
+      "line": 290,
       "supported": false,
       "unsupported": [
         {
           "construct": "comprehension:multi-clause",
-          "at": "cloud.cue:288:2"
+          "at": "cloud.cue:299:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "cloud.cue:293:2"
+          "at": "cloud.cue:304:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "cloud.cue:296:2"
+          "at": "cloud.cue:307:2"
         }
       ]
     },
     {
       "name": "ResourceReconciledRecord",
       "file": "cloud.cue",
-      "line": 301,
+      "line": 312,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "cloud.cue:317:2"
+          "at": "cloud.cue:328:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "cloud.cue:326:2"
+          "at": "cloud.cue:337:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "cloud.cue:334:2"
+          "at": "cloud.cue:345:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "cloud.cue:342:2"
+          "at": "cloud.cue:353:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "cloud.cue:343:2"
+          "at": "cloud.cue:354:2"
         }
       ]
     },
     {
       "name": "ResourceDestroyingRecord",
       "file": "cloud.cue",
-      "line": 346,
+      "line": 357,
       "supported": true
     },
     {
       "name": "ResourceDestroyedRecord",
       "file": "cloud.cue",
-      "line": 355,
+      "line": 366,
       "supported": true
     },
     {
       "name": "DeploymentDeployedRecord",
       "file": "cloud.cue",
-      "line": 361,
+      "line": 372,
       "supported": true
     },
     {
       "name": "DeploymentRolledBackRecord",
       "file": "cloud.cue",
-      "line": 367,
+      "line": 378,
       "supported": true
     },
     {
       "name": "DeploymentTransitionRecord",
       "file": "cloud.cue",
-      "line": 373,
+      "line": 384,
       "supported": true
     },
     {
       "name": "ReopenedResource",
       "file": "cloud.cue",
-      "line": 383,
+      "line": 394,
       "supported": true
     },
     {
       "name": "RecoveryEvidence",
       "file": "cloud.cue",
-      "line": 388,
+      "line": 399,
       "supported": true
     },
     {
       "name": "RecoveryEvidenceRecord",
       "file": "cloud.cue",
-      "line": 393,
+      "line": 404,
       "supported": true
     },
     {
       "name": "DeploymentReopenedRecord",
       "file": "cloud.cue",
-      "line": 399,
+      "line": 410,
       "supported": true
     },
     {
       "name": "CredentialAuditScope",
       "file": "cloud.cue",
-      "line": 408,
+      "line": 419,
       "supported": true
     },
     {
       "name": "CredentialGrantAudit",
       "file": "cloud.cue",
-      "line": 414,
+      "line": 425,
       "supported": true
     },
     {
       "name": "CredentialAuditTimelineEntry",
       "file": "cloud.cue",
-      "line": 427,
+      "line": 438,
       "supported": true
     },
     {
       "name": "CredentialAuditRecord",
       "file": "cloud.cue",
-      "line": 433,
+      "line": 444,
       "supported": true
     },
     {
       "name": "ResolvedDeploymentSetRecord",
       "file": "cloud.cue",
-      "line": 445,
+      "line": 456,
       "supported": true
     },
     {
       "name": "AttestedPrincipalRecord",
       "file": "cloud.cue",
-      "line": 457,
+      "line": 468,
       "supported": true
     },
     {
       "name": "SecretFreeStatusRecord",
       "file": "cloud.cue",
-      "line": 467,
+      "line": 478,
       "supported": true
     },
     {
       "name": "SafetyEnvelopeRecord",
       "file": "cloud.cue",
-      "line": 474,
+      "line": 485,
       "supported": true
     },
     {
       "name": "A2HHandoffRecord",
       "file": "cloud.cue",
-      "line": 486,
+      "line": 497,
       "supported": true
     },
     {
       "name": "TopologyNode",
       "file": "cloud.cue",
-      "line": 500,
+      "line": 511,
       "supported": true
     },
     {
       "name": "TopologyEdge",
       "file": "cloud.cue",
-      "line": 512,
+      "line": 523,
       "supported": true
     },
     {
       "name": "TopologyViewRow",
       "file": "cloud.cue",
-      "line": 519,
+      "line": 530,
       "supported": true
     },
     {
       "name": "LaneGrantRecord",
       "file": "cloud.cue",
-      "line": 526,
+      "line": 537,
       "supported": true
     },
     {

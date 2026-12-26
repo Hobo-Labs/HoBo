@@ -28,6 +28,10 @@
 			"types": "./dist/catalogs/index.d.ts",
 			"default": "./dist/catalogs/index.js"
 		},
+		"./capability-review": {
+			"types": "./dist/capability-review/index.d.ts",
+			"default": "./dist/capability-review/index.js"
+		},
 		"./release": {
 			"types": "./dist/release/index.d.ts",
 			"default": "./dist/release/index.js"

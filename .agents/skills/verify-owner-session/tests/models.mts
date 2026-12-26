@@ -121,6 +121,13 @@ try {
 	])
 		recovery.witness(invariant);
 
+	recovery.mutate(
+		"ReplayWrite",
+		"NoReplay",
+		'THEN "connected" ELSE "done"',
+		'THEN "connected" ELSE "connected"',
+	);
+	recovery.witness("NoRecoveredWrite");
 	const handoff = model("OwnerHandoff");
 	handoff.mutate(
 		"RecoverAfterExpiry",

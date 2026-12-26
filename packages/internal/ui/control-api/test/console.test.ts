@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { request } from "node:http";
+import { connect } from "node:net";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
 	type ConsolePage,
@@ -266,3 +267,43 @@ it("refuses an unsafe origin, a shared public address and clashing pages", async
 			createControlApiServer({ hoboHome, ...options }),
 		).rejects.toThrow();
 });
+
+it("stops while a browser holds a connection it never used", async () => {
+	const server = await createControlApiServer({ port: 0 });
+	const idle = connect(server.port, "127.0.0.1");
+	await once(idle, "connect");
+	const ended = once(idle, "close");
+	await server.close();
+	await ended;
+});
+
+it("lets a request in progress finish while it stops", async () => {
+	let answer = () => {};
+	const answering = new Promise<void>((resolve) => {
+		answer = resolve;
+	});
+	let started = () => {};
+	const begun = new Promise<void>((resolve) => {
+		started = resolve;
+	});
+	const slow = await openConsoleWorld(
+		[
+			{
+				path: "/console/slow",
+				async get() {
+					started();
+					await answering;
+					return { title: "Slow", body: markup`<p>Finished</p>` };
+				},
+			},
+		],
+		{ ada: ["acme"] },
+	);
+	const ada = await slow.signIn("ada");
+	const page = ada.get("/console/slow").then((response) => response.text());
+	await begun;
+	const closed = slow.close();
+	setTimeout(answer, 2_500);
+	expect(await page).toContain("Finished");
+	await closed;
+}, 15_000);

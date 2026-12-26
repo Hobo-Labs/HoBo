@@ -128,7 +128,10 @@ The release cache test copies the root pnpm pin and uses the same
 offline without changing the lockfile between cache checks.
 Each stage prints individual timings and waits for active checks before
 returning a failure. Install, schema verification, typecheck, build and test
-stages stay ordered.
+stages stay ordered. After static checks pass, `verify:pretest` runs the policy
+checks alongside schema verification, typechecking and the build. Unit tests
+start only after both paths succeed. A failure waits for the other active path
+to finish before returning its status.
 To measure end-to-end reuse, run `pnpm run verify:full --benchmark`. It times two
 complete invocations, including the install check. The first starts with empty
 local Turbo, incremental workspace build, lint, code generation, Node, Bun and

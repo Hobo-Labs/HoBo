@@ -522,7 +522,8 @@ parameter named `__proto__` stays data.
 ### Event catalog
 
 `deployment.Requested` · `match.Decided` · `deployment.Planned` ·
-`deployment.PlanRejected` · `provider.Registered` (per-resource subjects like
+`deployment.PlanRejected` · `provider.Registered` · `provider.Approved` ·
+`provider.Rejected` (per-resource subjects like
 `match.Decided:<resource>` are carried in the fact body, since the core envelope
 type pattern forbids a colon in the type string). The package entry exports
 `MatchDecidedSchema`, the generated protobuf descriptor of the `match.Decided`
@@ -688,6 +689,35 @@ Pass `openCatalogAuthority({ store })` as `catalogs` in `GatewayDeps` to enforce
 A private entry is a provider manifest. Its ID cannot be the ID of an installed provider, approved or not. If a provider with that ID is installed later, it is refused until an owner decides on it. A project that already runs on the private entry keeps using the entry under that ID. `match.Decided` records the organization that supplied a private provider as `catalogOrganization`. An approval names the digest of the content that the owner saw, and `entry-changed` means that the content is different now. New content returns the entry to `proposed`; only an owner can replace an entry that was already decided. An approved entry makes a provider plannable. It does not install an implementation, so a deployment also needs one.
 
 `data-models/catalogs.cue` defines the entry format. `#CatalogEntry` has a `kind` (`provider` or `template`), an ID, a title, a summary, the content and its digest. It is closed, so an entry cannot carry its own claim to be verified. Only `provider` entries take part in planning.
+
+## Capability review
+
+`@hobo/control-plane/capability-review` lets an organization decide which provider capabilities its deployments may use. `openCapabilityReviews({ store, member, organizations, builtIn })` acts for one signed-in person. `member` is the tenant and principal of the verified session, `organizations` is that person's `openOrganizations`, and `builtIn` names the providers that a manifest cannot replace.
+
+```ts
+const reviews = openCapabilityReviews({ store, member, organizations, builtIn });
+const { latest } = await reviews.request(organization, provider);
+await reviews.approve(organization, {
+	providerId: provider.id,
+	version: latest.version,
+	reason: "Reviewed the terms and the price",
+});
+```
+
+| Role | See requests | Request | Approve, reject, withdraw |
+| ---- | ---- | ---- | ---- |
+| `owner` | yes | yes | yes, but never approve a version that this owner requested |
+| `operator` | yes | yes | no |
+| `viewer` | no | no | no |
+
+It uses the same `provider.Registered` and `provider.Approved` events as `hobo add`, in one stream for each organization. Give `createEventBackedRegistry` the stream from `capabilityRegistryStream(tenant, organization)`, and the Planner matches approved capabilities only.
+
+- A version is the SHA-256 digest of the manifest index, the vendor terms, the currency and every capability, with its features, regions and price. An approval names one version. A changed manifest is a new version and needs its own review. Until then the approved version stays in use.
+- Approval applies to the latest request only. A reviewer who looked at an older version gets `version-changed`.
+- `reject` refuses a request or withdraws an approval. Request the same version again to reopen it. Anyone who ever requested a version cannot approve it.
+- Each decision needs a reason of 1 to 500 characters. The event holds the reason, the version, the person and the time.
+
+An approval without a version, as `hobo add` records, still covers whatever version is registered. `data-models/cloud.cue` constrains the decisions.
 
 ## Ordering
 
