@@ -998,6 +998,89 @@ capabilities:
 		configPath = held;
 	}, 90_000);
 
+	it("shows what each of a member's organizations decided about an entry's provider", async () => {
+		const market = await openMarketplaceRegistry("acme", "none");
+		onTestFinished(() => {
+			market.close();
+		});
+		await writeFile(
+			join(directory, "trust.json"),
+			JSON.stringify(market.trust),
+		);
+		await writeConfig(configPath, {
+			marketplace: { registry: market.registry, trust: "trust.json" },
+		});
+		await host.stop();
+		host = await start();
+
+		const browser = await launch();
+		const page = await browser.newPage({ ignoreHTTPSErrors: true });
+		await page.goto(`${origin}/console`);
+		await page.getByRole("link", { name: "Continue with work" }).click();
+		await page.getByRole("link", { name: "ada" }).click();
+		await page.getByRole("heading", { name: "Organizations" }).waitFor();
+		const ids = new Map<string, string>();
+		for (const name of ["Careful Org", "Open Org", "Silent Org"]) {
+			await page.goto(origin + LIST);
+			await page.getByLabel("Organization name").fill(name);
+			await page.keyboard.press("Enter");
+			await page.getByRole("heading", { name, level: 1 }).waitFor();
+			ids.set(name, page.url().split("/").pop() ?? "");
+		}
+		const decide = async (
+			name: string,
+			decision: string,
+			reason: string,
+			provider = "netlify",
+		) => {
+			await page.goto(`${origin}/console/catalogs`);
+			await page.getByRole("link", { name }).click();
+			await page.getByRole("link", { name: provider, exact: true }).click();
+			await page.getByLabel("Decision").selectOption({ label: decision });
+			await page.getByLabel("Reason").fill(reason);
+			await page.getByRole("button", { name: "Save decision" }).click();
+			await page.locator("strong", { hasText: decision }).waitFor();
+		};
+		await decide("Careful Org", "Not allowed", "No contract with them");
+		await decide("Open Org", "Allowed", "");
+
+		const entry = "/console/marketplace/tools/site-host/1.0.0";
+		await page.setViewportSize({ width: 320, height: 640 });
+		await page.goto(`${origin}/console/marketplace`);
+		await page.getByRole("link", { name: "site-host" }).focus();
+		await page.keyboard.press("Enter");
+		await page.getByRole("heading", { name: "Your organizations" }).waitFor();
+		expect(new URL(page.url()).pathname).toBe(entry);
+		const text = (await page.locator("main").textContent()) ?? "";
+		expect(text).toContain("have not decided on this entry itself");
+		expect(text).toMatch(
+			/Careful Org\s*Provider not allowed\..*No contract with them/su,
+		);
+		expect(text).toMatch(/Open Org\s*Provider allowed\./u);
+		expect(text).toMatch(/Silent Org\s*Provider not decided\./u);
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth - window.innerWidth,
+			),
+		).toBeLessThanOrEqual(0);
+
+		await decide("Open Org", "Not allowed", "Leaving them", "cloudflare");
+		await page.goto(`${origin}/console/marketplace/tools/kv-cache/1.0.0`);
+		const cached = (await page.locator("main").textContent()) ?? "";
+		expect(cached).toContain("it runs on @hobo/cloud-cloudflare");
+		expect(cached).toMatch(
+			/Open Org\s*Provider not allowed\. Open Org does not allow @hobo\/cloud-cloudflare: Leaving them/u,
+		);
+		expect(cached).toMatch(/Careful Org\s*Provider not decided\./u);
+
+		const cy = await (await (await signIn("cy")).visit(entry)).text();
+		expect(cy).toContain("Your organizations");
+		for (const [name, id] of ids) {
+			expect(cy).not.toContain(name);
+			expect(cy).not.toContain(id);
+		}
+	}, 90_000);
+
 	it("does not start with a client secret written into the file", async () => {
 		const held = configPath;
 		configPath = join(directory, "inline-secret.json");

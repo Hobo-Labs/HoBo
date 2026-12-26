@@ -246,6 +246,15 @@ export async function openConsoleHost(
 			}),
 		report,
 	});
+	const catalogsOf = (member: OrganizationMember) => ({
+		organizations: organizationsOf(member),
+		catalogs: openCatalogs({
+			store,
+			member,
+			registry,
+			decisionId: catalogDecisionId,
+		}),
+	});
 	const pages: ConsolePage[] = [
 		...organizationPages(organizationsOf),
 		...projectPages({
@@ -293,15 +302,7 @@ export async function openConsoleHost(
 				}),
 			};
 		}),
-		...catalogPages((member) => ({
-			organizations: organizationsOf(member),
-			catalogs: openCatalogs({
-				store,
-				member,
-				registry,
-				decisionId: catalogDecisionId,
-			}),
-		})),
+		...catalogPages(catalogsOf),
 		...auditPages((member) =>
 			openConsoleAudit({
 				member,
@@ -314,19 +315,22 @@ export async function openConsoleHost(
 	];
 	if (market !== undefined)
 		pages.push(
-			...marketplacePages(async (member) => {
-				const own = await organizationsOf(member).list();
-				return openMarketplace({
-					...market,
-					now: Date.now,
-					report: (problem) =>
-						report(new Error(problem.replace(/\p{C}+/gu, " "))),
-					viewer: {
-						tenant: member.tenant,
-						organizations: own.map(({ id }) => id),
-					},
-				});
-			}),
+			...marketplacePages(
+				async (member) => {
+					const own = await organizationsOf(member).list();
+					return openMarketplace({
+						...market,
+						now: Date.now,
+						report: (problem) =>
+							report(new Error(problem.replace(/\p{C}+/gu, " "))),
+						viewer: {
+							tenant: member.tenant,
+							organizations: own.map(({ id }) => id),
+						},
+					});
+				},
+				{ open: catalogsOf, report },
+			),
 		);
 	if (operatorTenant !== undefined)
 		pages.push(

@@ -366,6 +366,12 @@ Add `marketplace` to let people browse a registry's entries:
   gives its fields. Nothing the registry sends can change it.
 - A private publisher names one tenant and one organization ID, the last part of
   that organization's address in the console. Only its members see the entries.
+- An entry's page also says, for each of the reader's organizations, whether its
+  catalog allows the provider that the entry runs on, and the owner's reason. A
+  catalog decides on providers, so it never decides on the entry itself. The same
+  decision applies to both names of a provider, such as `cloudflare` and
+  `@hobo/cloud-cloudflare`. An answer that cannot be
+  given is shown as such, never as allowed.
 - The pages only show entries. They install nothing.
 
 Without `marketplace` the console has no marketplace pages.
