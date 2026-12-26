@@ -1,5 +1,6 @@
 import type { OpenedSecretStore } from "@hobo/ci";
 import { createMemorySecretsPort } from "@hobo/identity-core";
+import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { expect, it, vi } from "vitest";
 import { createRelaySetupStore } from "../src/owner-relay-store.js";
 
@@ -204,4 +205,24 @@ it("rejects a conflicting revision on readback even if its value matches", async
 	await expect(
 		session.deposit(proposed, abort.signal, previous),
 	).rejects.toThrow();
+});
+it("names an entry that is not HoBo's before it writes any other", async () => {
+	const { port, session, abort } = fixture();
+	await port.put(hook, "stale");
+	port.proveWritable = async (names) => {
+		throw new BitwardenError(
+			"update secret",
+			"ownership-unproven",
+			`${names.join(", ")} lacks HoBo's mark`,
+		);
+	};
+	await expect(
+		session.deposit(
+			new Map([[key, "123"], ...proposed]),
+			abort.signal,
+			previous,
+		),
+	).rejects.toThrow(`${hook} lacks HoBo's mark`);
+	expect(port.names()).toEqual([hook]);
+	expect(await session.read(hook)).toBe("stale");
 });

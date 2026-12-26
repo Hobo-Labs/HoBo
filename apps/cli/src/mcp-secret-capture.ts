@@ -1,18 +1,3 @@
-// Write authorization (the decision the amendment records): the MCP server
-// keeps no credential for the store. The owner creates a machine identity
-// `hobo-secret-writer` whose custom role may create and edit secrets in the
-// relay's folder and the deploy project's root, and nothing else (no read),
-// with Universal Auth whose client secret Infisical lets log in ONCE
-// (`numUsesLimit: 1`) and lives minutes (`ttl`). The owner types that client
-// secret into the same capture form; this process logs in with it once
-// (spending it), holds the resulting access token in memory for at most
-// WRITER_SESSION_MAX_MS, writes, and revokes the token
-// (`POST /api/v1/auth/token/revoke`) when the agent ends the session, when the
-// session lapses, or when the server stops. Rejected alternatives: Infisical
-// OAuth applications offer only `secrets:read` (no write scope; checked
-// 2026-11-12), and writing through the deploy workflow's GitHub Actions OIDC
-// identity would put the value in a workflow input, visible in the run.
-//
 // HONEST SCOPE: exercised against a fake Infisical only. No request has been
 // made from this repository to Infisical.
 

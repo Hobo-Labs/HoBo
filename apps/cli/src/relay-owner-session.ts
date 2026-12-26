@@ -34,6 +34,7 @@ export type RelayLoginCode =
 	| "HOBO_RELAY_LOGIN_EXPIRED"
 	| "HOBO_RELAY_LOGIN_NOT_OWNER"
 	| "HOBO_RELAY_SIGN_OUT_NOT_CONFIGURED"
+	| "HOBO_RELAY_SIGN_OUT_OWNERSHIP_UNPROVEN"
 	| "HOBO_RELAY_SIGN_OUT_SESSION_ENDED"
 	| "HOBO_RELAY_SIGN_OUT_STORE_UNAVAILABLE"
 	| "HOBO_RELAY_SIGN_OUT_UNCONFIRMED"
@@ -195,6 +196,15 @@ function refusedSignOut(
 				"The relay's config service refused the hobo-secret-writer credential. Nothing was signed out.",
 				[
 					"Check the client ID and that hobo-secret-writer may edit secrets in the relay's folder.",
+					NEW_WRITER_SECRET,
+				],
+			);
+		case "ownership_unproven":
+			return new RelayLoginError(
+				"HOBO_RELAY_SIGN_OUT_OWNERSHIP_UNPROVEN",
+				"The relay's config service holds HOBO_CI_CONTROL_TOKENS_JSON without the metadata managed-by=hobo, or hobo-secret-writer may not see it. HoBo left the entry unchanged. Nothing was signed out.",
+				[
+					"To hand the entry over to HoBo, add the metadata managed-by=hobo to it in Infisical, and give hobo-secret-writer the Describe Secret permission on the relay's folder.",
 					NEW_WRITER_SECRET,
 				],
 			);

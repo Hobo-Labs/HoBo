@@ -1,6 +1,9 @@
 import {
 	createInfisicalAdmin,
+	HOBO_MARK_TEXT,
+	InfisicalError,
 	type InfisicalOidcTrust,
+	type OwnedIdentity,
 } from "@hobo/secrets-infisical";
 import { z } from "zod";
 
@@ -18,7 +21,9 @@ export const RELAY_VERCEL_PROJECT = "hobo-ci";
 
 export type RelayLayoutIds = Readonly<{
 	projectId?: string;
+	projectMarked?: boolean;
 	deployProjectId?: string;
+	deployProjectMarked?: boolean;
 	relayIdentityId?: string;
 	deployIdentityId?: string;
 	deployCredentialIdentityId?: string;
@@ -38,6 +43,7 @@ const projectList = z.object({
 			id: z.string().min(1),
 			name: z.string(),
 			slug: z.string().optional(),
+			description: z.string().nullish(),
 		}),
 	),
 });
@@ -48,7 +54,6 @@ const identityList = z.object({
 		}),
 	),
 });
-const created = z.object({ project: z.object({ id: z.string().min(1) }) });
 const jwtPayload = z.object({ organizationId: z.string().min(1) });
 const teamList = z.object({
 	teams: z.array(z.object({ id: z.string().regex(/^team_[A-Za-z0-9]+$/u) })),
@@ -70,32 +75,21 @@ function organizationOf(session: string): string {
 	return parsed.data.organizationId;
 }
 
-type Call = <T>(
-	what: string,
-	schema: z.ZodType<T>,
-	method: "GET" | "POST",
-	path: string,
-	body?: Readonly<Record<string, string | boolean>>,
-) => Promise<T>;
+type Call = <T>(what: string, schema: z.ZodType<T>, path: string) => Promise<T>;
 
 function infisicalCall(
 	site: string,
 	session: string,
 	send: typeof fetch,
 ): Call {
-	return async (what, schema, method, path, body) => {
+	return async (what, schema, path) => {
 		let response: Response;
 		try {
 			response = await send(`${site}${path}`, {
-				method,
 				headers: {
 					authorization: `Bearer ${session}`,
 					accept: "application/json",
-					...(body === undefined
-						? undefined
-						: { "content-type": "application/json" }),
 				},
-				...(body === undefined ? undefined : { body: JSON.stringify(body) }),
 				redirect: "error",
 			});
 		} catch {
@@ -150,7 +144,6 @@ export async function findRelayLayout(input: {
 	const { projects } = await call(
 		"listing the Secrets Management projects",
 		projectList,
-		"GET",
 		"/api/v1/projects?type=secret-manager",
 	);
 	const identity = async (name: string) =>
@@ -159,7 +152,6 @@ export async function findRelayLayout(input: {
 				await call(
 					`finding the ${name} identity`,
 					identityList,
-					"GET",
 					`/api/v2/organizations/${encodeURIComponent(organizationId)}/identity-memberships?search=${encodeURIComponent(name)}`,
 				)
 			).identityMemberships.map((membership) => membership.identity),
@@ -169,16 +161,23 @@ export async function findRelayLayout(input: {
 		uniqueByName(
 			projects.map((candidate) => ({
 				id: candidate.id,
+				marked: (candidate.description ?? "")
+					.split(/\s+/u)
+					.includes(HOBO_MARK_TEXT),
 				name:
 					candidate.name === name || candidate.slug === name
 						? name
 						: candidate.name,
 			})),
 			name,
-		)?.id;
+		);
+	const relayProject = project(RELAY_LAYOUT_NAMES.project);
+	const deployProject = project(RELAY_LAYOUT_NAMES.deployProject);
 	const ids = {
-		projectId: project(RELAY_LAYOUT_NAMES.project),
-		deployProjectId: project(RELAY_LAYOUT_NAMES.deployProject),
+		projectId: relayProject?.id,
+		projectMarked: relayProject?.marked,
+		deployProjectId: deployProject?.id,
+		deployProjectMarked: deployProject?.marked,
 		relayIdentityId: await identity(RELAY_LAYOUT_NAMES.relayIdentity),
 		deployIdentityId: await identity(RELAY_LAYOUT_NAMES.writerIdentity),
 		deployCredentialIdentityId: await identity(
@@ -190,56 +189,124 @@ export async function findRelayLayout(input: {
 	);
 }
 
-export async function ensureDeployReader(input: {
-	readonly siteUrl: string;
-	readonly session: string;
-	readonly found: RelayLayoutIds;
-	readonly readerTrust: InfisicalOidcTrust;
-	readonly fetch?: typeof fetch;
-}): Promise<
+type OwnerSession = Readonly<{
+	siteUrl: string;
+	session: string;
+	fetch?: typeof fetch;
+}>;
+
+const adminOf = (owner: OwnerSession) =>
+	createInfisicalAdmin({
+		siteUrl: owner.siteUrl,
+		accessToken: owner.session,
+		...(owner.fetch !== undefined ? { fetch: owner.fetch } : undefined),
+	});
+
+const ownershipUnproven = (message: string) =>
+	new RelayLayoutRefusal("HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN", message);
+
+async function withOwnershipRefusal<T>(
+	option: string,
+	prove: () => Promise<T>,
+): Promise<T> {
+	try {
+		return await prove();
+	} catch (error) {
+		if (error instanceof InfisicalError && error.code === "ownership-unproven")
+			throw ownershipUnproven(
+				`${error.message} Pass its id as ${option} to use it as it is.`,
+			);
+		throw error;
+	}
+}
+
+export type FoundProject = Readonly<{
+	id: string;
+	name: string;
+	option: "--project-id" | "--deploy-project-id";
+	marked: boolean;
+}>;
+
+export type FoundIdentity = Readonly<{
+	id: string;
+	name: string;
+	option:
+		| "--relay-identity-id"
+		| "--deploy-identity-id"
+		| "--deploy-credential-identity-id";
+}>;
+
+const unmarkedProject = ({ id, name, option }: FoundProject) =>
+	`Infisical already has a project ${name} (${id}) without ${HOBO_MARK_TEXT} in its description, so HoBo cannot tell it made it and left it unchanged. Add ${HOBO_MARK_TEXT} to its description to hand it over to HoBo, rename it and change its slug, or pass its id as ${option}.`;
+
+export async function proveFoundLayout(
+	input: OwnerSession &
+		Readonly<{
+			projects: readonly FoundProject[];
+			identities: readonly FoundIdentity[];
+		}>,
+): Promise<ReadonlyMap<string, OwnedIdentity>> {
+	const refusals = input.projects
+		.filter((project) => !project.marked)
+		.map(unmarkedProject);
+	const proven = new Map<string, OwnedIdentity>();
+	const admin = adminOf(input);
+	for (const { id, name, option } of input.identities)
+		try {
+			proven.set(
+				id,
+				await withOwnershipRefusal(option, () =>
+					admin.proveOrganizationIdentity(id),
+				),
+			);
+		} catch (error) {
+			if (error instanceof RelayLayoutRefusal) refusals.push(error.message);
+			else if (error instanceof InfisicalError)
+				throw new RelayLayoutRefusal(
+					"HOBO_CI_SECRET_STORE_API",
+					`Infisical refused reading the ${name} identity: ${error.message}`,
+				);
+			else throw error;
+		}
+	if (refusals.length > 0) throw ownershipUnproven(refusals.join(" "));
+	return proven;
+}
+
+export async function ensureDeployReader(
+	input: OwnerSession &
+		Readonly<{
+			deployProjectId: string | undefined;
+			reader: OwnedIdentity | undefined;
+			readerTrust: InfisicalOidcTrust;
+		}>,
+): Promise<
 	Readonly<{
 		deployProjectId: string;
-		deployCredentialIdentityId: string;
+		reader: OwnedIdentity;
 		created: readonly string[];
 	}>
 > {
 	const made: string[] = [];
-	let deployProjectId = input.found.deployProjectId;
-	if (deployProjectId === undefined) {
-		const call = infisicalCall(
-			input.siteUrl,
-			input.session,
-			input.fetch ?? fetch,
-		);
-		deployProjectId = (
-			await call(
-				`creating the ${RELAY_LAYOUT_NAMES.deployProject} project`,
-				created,
-				"POST",
-				"/api/v1/projects",
-				{
-					projectName: RELAY_LAYOUT_NAMES.deployProject,
-					slug: RELAY_LAYOUT_NAMES.deployProject,
-					type: "secret-manager",
-					shouldCreateDefaultEnvs: true,
-				},
-			)
-		).project.id;
+	const admin = adminOf(input);
+	let projectId = input.deployProjectId;
+	if (projectId === undefined) {
+		({ projectId } = await admin.createProject({
+			name: RELAY_LAYOUT_NAMES.deployProject,
+			slug: RELAY_LAYOUT_NAMES.deployProject,
+		}));
 		made.push(RELAY_LAYOUT_NAMES.deployProject);
 	}
-	const admin = createInfisicalAdmin({
-		siteUrl: input.siteUrl,
-		accessToken: input.session,
-		...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
-	});
-	let deployCredentialIdentityId =
-		input.found.deployCredentialIdentityId ??
-		(await admin.findProjectIdentity({
-			projectId: deployProjectId,
-			name: RELAY_LAYOUT_NAMES.readerIdentity,
-		}));
-	if (deployCredentialIdentityId === undefined) {
-		deployCredentialIdentityId = (
+	const deployProjectId = projectId;
+	let reader =
+		input.reader ??
+		(await withOwnershipRefusal("--deploy-credential-identity-id", () =>
+			admin.findProjectIdentity({
+				projectId: deployProjectId,
+				name: RELAY_LAYOUT_NAMES.readerIdentity,
+			}),
+		));
+	if (reader === undefined) {
+		reader = (
 			await admin.createProjectIdentity({
 				projectId: deployProjectId,
 				name: RELAY_LAYOUT_NAMES.readerIdentity,
@@ -248,9 +315,9 @@ export async function ensureDeployReader(input: {
 		).identityId;
 		made.push(RELAY_LAYOUT_NAMES.readerIdentity);
 	}
-	if (!(await admin.oidcAuthAttached(deployCredentialIdentityId)))
-		await admin.attachOidcAuth(deployCredentialIdentityId, input.readerTrust);
-	return { deployProjectId, deployCredentialIdentityId, created: made };
+	if (!(await admin.oidcAuthAttached(reader)))
+		await admin.attachOidcAuth(reader, input.readerTrust);
+	return { deployProjectId, reader, created: made };
 }
 
 export async function findRelayVercelTeam(input: {

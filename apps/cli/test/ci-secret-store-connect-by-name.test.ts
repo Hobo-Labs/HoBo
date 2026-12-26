@@ -1,12 +1,20 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { readSecretStoreBinding } from "@hobo/secrets-claim-adapters";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	readSecretStoreBinding,
+	SECRET_STORE_BINDING_ENTRY,
+} from "@hobo/secrets-claim-adapters";
+import { InfisicalError } from "@hobo/secrets-infisical";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
-import { runCiSecretStore } from "../src/ci-secret-store.js";
+import {
+	ownerSecretStoreBindingStore,
+	runCiSecretStore,
+} from "../src/ci-secret-store.js";
 import {
 	OWNER_STORE_BINDING,
+	ownerStoreEntries,
 	ownerStoreStandIn,
 } from "./support/owner-store-stand-in.js";
 
@@ -41,6 +49,8 @@ interface Organization {
 		metadata?: { key: string; value: string }[];
 	}[];
 }
+
+const MARK = [{ key: "managed-by", value: "hobo" }];
 
 function world(
 	organization: Organization,
@@ -193,14 +203,19 @@ const credentials = {
 	},
 };
 
-function connect(fetch: Fetch, signIns: { count: number }) {
+function connect(
+	fetch: Fetch,
+	signIns: { count: number },
+	ids: Readonly<Record<string, string>> = {},
+	bindingStore = ownerStoreStandIn(cwd),
+) {
 	return runCiSecretStore({
 		subcommand: "connect",
 		cwd,
-		values: { repo: "Hobo-Labs/HoBo" },
+		values: { repo: "Hobo-Labs/HoBo", ...ids },
 		env: {},
 		now: () => 1_700_000_000_000,
-		bindingStore: ownerStoreStandIn(cwd),
+		bindingStore,
 		credentials,
 		fetch,
 		ownerInfisicalSession: async () => {
@@ -213,15 +228,39 @@ function connect(fetch: Fetch, signIns: { count: number }) {
 const FULL: Organization = {
 	projects: [
 		{ id: "proj-other", name: "Example Project" },
-		{ id: "proj-runtime", name: "hobo-ci" },
-		{ id: "proj-deploy", name: "hobo-ci-deploy" },
+		{
+			id: "proj-runtime",
+			name: "hobo-ci",
+			description: "Relay secrets. managed-by=hobo",
+		},
+		{
+			id: "proj-deploy",
+			name: "hobo-ci-deploy",
+			description: "managed-by=hobo",
+		},
 	],
 	identities: [
-		{ id: "relay-identity", name: "hobo-ci-relay" },
-		{ id: "deploy-identity", name: "hobo-ci-writer" },
-		{ id: "reader-identity", name: "hobo-ci-deploy-reader" },
+		{ id: "relay-identity", name: "hobo-ci-relay", metadata: MARK },
+		{ id: "deploy-identity", name: "hobo-ci-writer", metadata: MARK },
+		{
+			id: "reader-identity",
+			name: "hobo-ci-deploy-reader",
+			metadata: MARK,
+		},
 	],
 };
+
+function unmark(organization: Organization, name: string): string {
+	const project = organization.projects.find((p) => p.name === name);
+	if (project !== undefined) {
+		delete project.description;
+		return project.id;
+	}
+	const identity = organization.identities.find((i) => i.name === name);
+	if (identity === undefined) throw new Error(`no ${name} in the fixture`);
+	delete identity.metadata;
+	return identity.id;
+}
 
 describe("hobo ci secret-store connect finds the relay's layout by name", () => {
 	it("writes the binding from the names alone, signing the owner in once and showing no id", async () => {
@@ -300,6 +339,124 @@ describe("hobo ci secret-store connect finds the relay's layout by name", () => 
 			]);
 		},
 	);
+
+	it.each([
+		{ foreign: "hobo-ci", option: "project-id" },
+		{ foreign: "hobo-ci-deploy", option: "deploy-project-id" },
+		{ foreign: "hobo-ci-relay", option: "relay-identity-id" },
+		{ foreign: "hobo-ci-writer", option: "deploy-identity-id" },
+		{
+			foreign: "hobo-ci-deploy-reader",
+			option: "deploy-credential-identity-id",
+		},
+	])(
+		"records and changes nothing when the owner's own $foreign has that name, until its id is passed as --$option",
+		async ({ foreign, option }) => {
+			const organization = structuredClone(FULL);
+			const id = unmark(organization, foreign);
+			const { fetch, created } = world(organization);
+			const refused = await connect(fetch, { count: 0 });
+			expect(refused).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN",
+			});
+			expect(refused.message).toContain(foreign);
+			expect(refused.message).toContain("managed-by=hobo");
+			expect(refused.message).toContain(`--${option}`);
+			expect(created).toEqual([]);
+			expect(existsSync(path.join(cwd, OWNER_STORE_BINDING))).toBe(false);
+
+			expect(
+				await connect(fetch, { count: 0 }, { [option]: id }),
+			).toMatchObject({ ok: true });
+			expect(created).toHaveLength(2);
+		},
+	);
+
+	it("names every project and identity it cannot tell HoBo made in one refusal", async () => {
+		const organization = structuredClone(FULL);
+		const unmarked = ["hobo-ci-deploy", "hobo-ci-relay", "hobo-ci-writer"];
+		const ids = unmarked.map((name) => unmark(organization, name));
+		const { fetch, created } = world(organization);
+		const refused = await connect(fetch, { count: 0 });
+		for (const id of ids) expect(refused.message).toContain(id);
+		expect(created).toEqual([]);
+	});
+
+	it("names the identity Infisical refused to show", async () => {
+		const { fetch, created } = world(structuredClone(FULL));
+		const refused = await connect(
+			async (request, init) =>
+				String(request).endsWith("/identities/deploy-identity")
+					? Response.json({}, { status: 403 })
+					: fetch(request, init),
+			{ count: 0 },
+		);
+		expect(refused).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_SECRET_STORE_API",
+		});
+		expect(refused.message).toContain("hobo-ci-writer");
+		expect(refused.message).not.toContain("hobo-ci-deploy-reader");
+		expect(created).toEqual([]);
+	});
+
+	it.each([
+		{ reader: "found by name", ids: {} },
+		{ reader: "missing", ids: {} },
+		{
+			reader: "named by the owner",
+			ids: {
+				"deploy-project-id": "proj-deploy",
+				"deploy-credential-identity-id": "reader-identity",
+			},
+		},
+	])(
+		"leaves every trust alone when the coordinates entry is not HoBo's and the reader is $reader",
+		async ({ reader, ids }) => {
+			const organization = structuredClone(FULL);
+			if (reader === "missing") organization.identities.pop();
+			const { fetch, created } = world(organization);
+			const refused = await connect(
+				fetch,
+				{ count: 0 },
+				ids,
+				ownerSecretStoreBindingStore({
+					...ownerStoreEntries(cwd),
+					async proveWritable(names) {
+						throw new InfisicalError("update secret", "ownership-unproven", {
+							detail: `${names.join(", ")} is not HoBo's`,
+						});
+					},
+				}),
+			);
+			expect(refused).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_SECRET_STORE_OWNERSHIP_UNPROVEN",
+			});
+			expect(refused.message).toContain(SECRET_STORE_BINDING_ENTRY);
+			expect(created).toEqual([]);
+		},
+	);
+
+	it("repairs the trust without rewriting coordinates that did not change", async () => {
+		const { fetch, created } = world(structuredClone(FULL));
+		await connect(fetch, { count: 0 });
+		const write = vi.fn();
+		const repaired = await connect(
+			fetch,
+			{ count: 0 },
+			{},
+			{
+				...ownerStoreStandIn(cwd),
+				proveWritable: write,
+				write,
+			},
+		);
+		expect(repaired).toMatchObject({ ok: true });
+		expect(write).not.toHaveBeenCalled();
+		expect(created).toHaveLength(4);
+	});
 
 	it("names what it could not find instead of making the relay's or the writer's identity", async () => {
 		const { fetch, created } = world({

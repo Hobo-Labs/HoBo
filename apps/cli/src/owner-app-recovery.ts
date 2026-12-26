@@ -1,4 +1,4 @@
-import { GITHUB_APP_CREDENTIAL_KEYS } from "@hobo/ci";
+import { GITHUB_APP_CREDENTIAL_KEYS, storeOwnershipRefusal } from "@hobo/ci";
 import {
 	acceptRelaySetupValue,
 	RELAY_SETUP_ENTRIES,
@@ -42,6 +42,10 @@ export type AppChecks = {
 	) => Promise<Awaited<ReturnType<typeof diagnoseOwnerApp>> | undefined>;
 	access?: typeof checkOwnerAppAccess;
 };
+type DepositOutcome = Readonly<{
+	stored: boolean;
+	refusal?: string | undefined;
+}>;
 const checks = {
 	lookup: lookupOwnerApp,
 	verify: diagnoseOwnerApp,
@@ -369,7 +373,7 @@ export async function recoverOwnerApp(
 			throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
 		checkOwnerSignal(signal);
 		submitted = new Map(entries);
-		const stored = await store
+		const outcome = await store
 			.deposit(
 				new Map(
 					GITHUB_APP_CREDENTIAL_KEYS.map((name) => [
@@ -381,8 +385,12 @@ export async function recoverOwnerApp(
 				stale.size ? new Map(stale) : undefined,
 			)
 			.then(
-				() => true,
-				() => false,
+				(): DepositOutcome => ({ stored: true }),
+				(error): DepositOutcome => ({
+					stored: false,
+					refusal:
+						error instanceof Error ? storeOwnershipRefusal(error) : undefined,
+				}),
 			);
 		checkOwnerSignal(signal);
 		const after = await readApp(store, signal).catch(() => undefined);
@@ -395,9 +403,11 @@ export async function recoverOwnerApp(
 		)
 			return { installationId: verified.installationId, entries };
 		await form(
-			stored
+			outcome.stored
 				? "Readback differed from the approved values. Review the connected store before continuing."
-				: "Bitwarden could not confirm every entry. Continue to recheck before retrying. Existing entries will be preserved.",
+				: outcome.refusal !== undefined
+					? `${outcome.refusal} Then recheck to continue.`
+					: "Bitwarden could not confirm every entry. Continue to recheck before retrying. Existing entries will be preserved.",
 			{},
 			{
 				heading: "Reconcile Bitwarden",

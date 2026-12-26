@@ -1,3 +1,4 @@
+import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { expect, it, vi } from "vitest";
 import { recoverOwnerApp } from "../src/owner-app-recovery.js";
 import type { RelaySetupStore } from "../src/owner-store-session.js";
@@ -140,4 +141,25 @@ it("refuses unsolicited private fields before dispatch", async () => {
 		recoverOwnerApp(store, request, signal, ownerTarget, ownerChecks),
 	).rejects.toThrow();
 	expect(deposit).not.toHaveBeenCalled();
+});
+it("tells the owner which entry is not HoBo's when the store refuses the deposit", async () => {
+	const { store, entries, deposit } = fixture();
+	entries.delete("HOBO_CI_GITHUB_APP_CLIENT_ID");
+	deposit.mockRejectedValueOnce(
+		new BitwardenError(
+			"update secret",
+			"ownership-unproven",
+			`"${key}" lacks HoBo's mark`,
+		),
+	);
+	const request = vi
+		.fn()
+		.mockResolvedValueOnce({ action: "accept", content: { save: true } })
+		.mockResolvedValue({ action: "cancel", content: {} });
+	await expect(
+		recoverOwnerApp(store, request, signal, ownerTarget, ownerChecks),
+	).rejects.toThrow();
+	expect(request.mock.calls[1]?.[1].message).toContain(
+		`"${key}" lacks HoBo's mark`,
+	);
 });

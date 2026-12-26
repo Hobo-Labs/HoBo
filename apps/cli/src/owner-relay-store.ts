@@ -1,6 +1,7 @@
 import {
 	GITHUB_APP_CREDENTIAL_KEYS,
 	type OpenedSecretStore,
+	storeOwnershipRefusal,
 	withStoreWriteLock,
 } from "@hobo/ci";
 import { isJsonString } from "./json.js";
@@ -103,6 +104,8 @@ export function createRelaySetupStore(
 						} else if (existing) unavailable();
 						else missing.set(name, value);
 					}
+					if (rotations.size > 0)
+						await store.port.proveWritable?.([...rotations.keys()]);
 					for (const [name, value] of missing) {
 						check();
 						await store.port.createOnly?.(name, value);
@@ -136,7 +139,12 @@ export function createRelaySetupStore(
 					check();
 				});
 				check();
-			} catch {
+			} catch (error) {
+				if (
+					error instanceof Error &&
+					storeOwnershipRefusal(error) !== undefined
+				)
+					throw error;
 				unavailable();
 			}
 		},

@@ -140,6 +140,20 @@ function captureAllowed(auth: AuthContext, tool: string): boolean {
 	return scopeAuthorizesCapability(auth.scope, capabilityForTool(tool));
 }
 
+const OWNERSHIP_UNPROVEN = [
+	"OWNERSHIP_UNPROVEN",
+	"SECRET_STORE_OWNERSHIP_UNPROVEN",
+	"INFISICAL_OWNERSHIP_UNPROVEN",
+	"BITWARDEN_OWNERSHIP_UNPROVEN",
+];
+
+function handOverMessage(message: string | undefined): string {
+	const entries = [
+		...new Set(message?.match(/\bHOBO_[A-Z0-9]+(?:_[A-Z0-9]+)*\b/gu)),
+	];
+	return `HoBo found ${entries.length > 0 ? entries.join(", ") : "a store entry, project or identity it needs"} without its mark and left it unchanged. Run the same command in the owner's own terminal to see where it is. To hand it over, add HoBo's mark (managed-by=hobo, or the tag hobo in 1Password) to it, or rename it.`;
+}
+
 const OWNER_SETUP_CODES = new Set([
 	"BUILD_REQUIRED",
 	"INTEGRITY_MISMATCH",
@@ -192,6 +206,7 @@ const OWNER_SETUP_CODES = new Set([
 			"BITWARDEN_DENIED",
 			"BITWARDEN_NOT_APPROVED",
 			"BITWARDEN_ACCOUNT",
+			...OWNERSHIP_UNPROVEN,
 		].map((suffix) => `HOBO_${family}_${suffix}`),
 	),
 ]);
@@ -271,12 +286,12 @@ function ownerSetupResponse(
 			: OWNER_SETUP_CODES.has(result.code)
 				? result.code
 				: "HOBO_MCP_SETUP_RESULT";
-	const completedMessage =
-		completed &&
-		isJsonObject(result.output) &&
-		isJsonString(result.output.message)
+	const reported =
+		isJsonObject(result.output) && isJsonString(result.output.message)
 			? result.output.message
 			: undefined;
+	const completedMessage = completed ? reported : undefined;
+	const unproven = !result.ok && code.endsWith("OWNERSHIP_UNPROVEN");
 	return {
 		ok: result.ok,
 		status:
@@ -288,57 +303,63 @@ function ownerSetupResponse(
 		code,
 		action: result.ok
 			? "none"
+			: unproven
+				? "hand-over-existing-entry"
+				: unavailableApproval
+					? "secure-owner-approval-required"
+					: missingForm
+						? "secure-owner-form-required"
+						: code === "HOBO_CI_UP_VERCEL_NOT_CONNECTED"
+							? "run-cd-setup"
+							: code === "HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE"
+								? "atomic-claim-store-required"
+								: code === "HOBO_CD_JOURNAL_SETTINGS_INVALID"
+									? "restore-journal-settings"
+									: code === "HOBO_CD_JOURNAL_NOT_PROVISIONED"
+										? "reconcile-journal-provisioning"
+										: code === "HOBO_CD_VERCEL_DEVICE_DENIED"
+											? "wait-for-owner-request"
+											: code.endsWith("_STORE_OPERATION_UNCERTAIN")
+												? "reconcile-store-operation"
+												: code.endsWith(
+															"_ONEPASSWORD_PRIVATE_PROCESS_UNAVAILABLE",
+														)
+													? "private-owner-session-required"
+													: code === "MCP_SCOPE_DENIED"
+														? "authorization-required"
+														: code === "MCP_RATE_LIMITED"
+															? "retry-after-throttle"
+															: code.endsWith("_STORE_CHOICE")
+																? "choose-secret-store"
+																: "retry-setup-when-ready",
+		message: unproven
+			? handOverMessage(reported)
 			: unavailableApproval
-				? "secure-owner-approval-required"
+				? "This owner approval cannot be completed privately in this HoBo session."
 				: missingForm
-					? "secure-owner-form-required"
+					? "This host cannot provide the secure HoBo owner hand-off."
 					: code === "HOBO_CI_UP_VERCEL_NOT_CONNECTED"
-						? "run-cd-setup"
+						? "Run the HoBo CD setup ceremony before retrying CI."
 						: code === "HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE"
-							? "atomic-claim-store-required"
+							? "A verified atomic claim store or an existing complete CD journal fleet is required."
 							: code === "HOBO_CD_JOURNAL_SETTINGS_INVALID"
-								? "restore-journal-settings"
+								? "Restore the journal fleet and witness settings in your secret store before retrying setup."
 								: code === "HOBO_CD_JOURNAL_NOT_PROVISIONED"
-									? "reconcile-journal-provisioning"
+									? "Reconcile any incomplete journal database creation before retrying setup."
 									: code === "HOBO_CD_VERCEL_DEVICE_DENIED"
-										? "wait-for-owner-request"
+										? "The owner declined Vercel approval. Retry only if they request it."
 										: code.endsWith("_STORE_OPERATION_UNCERTAIN")
-											? "reconcile-store-operation"
+											? "A store operation may have completed; reconcile it before retrying."
 											: code.endsWith(
 														"_ONEPASSWORD_PRIVATE_PROCESS_UNAVAILABLE",
 													)
-												? "private-owner-session-required"
-												: code === "MCP_SCOPE_DENIED"
-													? "authorization-required"
-													: code === "MCP_RATE_LIMITED"
-														? "retry-after-throttle"
-														: code.endsWith("_STORE_CHOICE")
-															? "choose-secret-store"
-															: "retry-setup-when-ready",
-		message: unavailableApproval
-			? "This owner approval cannot be completed privately in this HoBo session."
-			: missingForm
-				? "This host cannot provide the secure HoBo owner hand-off."
-				: code === "HOBO_CI_UP_VERCEL_NOT_CONNECTED"
-					? "Run the HoBo CD setup ceremony before retrying CI."
-					: code === "HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE"
-						? "A verified atomic claim store or an existing complete CD journal fleet is required."
-						: code === "HOBO_CD_JOURNAL_SETTINGS_INVALID"
-							? "Restore the journal fleet and witness settings in your secret store before retrying setup."
-							: code === "HOBO_CD_JOURNAL_NOT_PROVISIONED"
-								? "Reconcile any incomplete journal database creation before retrying setup."
-								: code === "HOBO_CD_VERCEL_DEVICE_DENIED"
-									? "The owner declined Vercel approval. Retry only if they request it."
-									: code.endsWith("_STORE_OPERATION_UNCERTAIN")
-										? "A store operation may have completed; reconcile it before retrying."
-										: code.endsWith("_ONEPASSWORD_PRIVATE_PROCESS_UNAVAILABLE")
-											? "This HoBo session cannot provision that connection privately."
-											: code === "HOBO_CD_VERCEL_DEVICE_EXPIRED"
-												? "Run again to request a new Vercel approval."
-												: !result.ok && OWNER_STEP_CODES.has(result.code)
-													? "Run again when the owner is ready."
-													: (completedMessage ??
-														"HoBo returned a setup status. Owner steps use the secure form."),
+												? "This HoBo session cannot provision that connection privately."
+												: code === "HOBO_CD_VERCEL_DEVICE_EXPIRED"
+													? "Run again to request a new Vercel approval."
+													: !result.ok && OWNER_STEP_CODES.has(result.code)
+														? "Run again when the owner is ready."
+														: (completedMessage ??
+															"HoBo returned a setup status. Owner steps use the secure form."),
 	};
 }
 

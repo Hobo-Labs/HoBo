@@ -132,15 +132,12 @@ function onePasswordVault() {
 						createdAt,
 					})),
 			get: async (vaultId, id) => structuredClone(stored(vaultId, id).item),
-			create: async ({ category, vaultId, title, fields }) => {
+			create: async (params) => {
 				clock += 1000;
 				ids += 1;
 				const item: OnePasswordItem = {
+					...structuredClone(params),
 					id: `item${String(ids).padStart(22, "0")}`,
-					title,
-					category,
-					vaultId,
-					fields: structuredClone(fields),
 					version: 1,
 				};
 				items.set(item.id, { item, createdAt: new Date(clock).toISOString() });

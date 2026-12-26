@@ -79,6 +79,7 @@ export interface OwnerStoreEntries {
 	) => Promise<import("@hobo/relay/preflight").RelayConfigGaps>;
 	read(name: string): Promise<string | undefined>;
 	readonly lookup?: (name: string) => Promise<string | undefined>;
+	readonly proveWritable?: (names: readonly string[]) => Promise<void>;
 	write(name: string, value: string): Promise<void>;
 }
 
@@ -861,6 +862,11 @@ export function createOwnerStoreSessions(options: {
 					if (currentFor(project, family) !== current)
 						throw new OwnerCredentialUnavailable(ref, "no-session");
 					return value;
+				},
+				async proveWritable(names) {
+					const [first] = names;
+					if (first === undefined) return;
+					await opened(first).current.store.port.proveWritable?.(names);
 				},
 				async write(name, value) {
 					const { current, ref } = opened(name);

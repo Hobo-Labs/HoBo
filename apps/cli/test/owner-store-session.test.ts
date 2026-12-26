@@ -673,7 +673,16 @@ describe("owner store session", () => {
 		await expect(
 			entries.write("HOBO_CI_SECRET_STORE_BINDING", "{}"),
 		).rejects.toBeInstanceOf(OwnerCredentialUnavailable);
+		await expect(
+			entries.proveWritable?.(["HOBO_CI_SECRET_STORE_BINDING"]),
+		).rejects.toBeInstanceOf(OwnerCredentialUnavailable);
 		await sessions.establish(CWD);
+		const asked: string[] = [];
+		port.proveWritable = async (names) => {
+			asked.push(...names);
+		};
+		await entries.proveWritable?.(["ONE_ENTRY", "ANOTHER_ENTRY"]);
+		expect(asked).toEqual(["ONE_ENTRY", "ANOTHER_ENTRY"]);
 		await expect(
 			entries.read("HOBO_CI_SECRET_STORE_BINDING"),
 		).resolves.toBeUndefined();

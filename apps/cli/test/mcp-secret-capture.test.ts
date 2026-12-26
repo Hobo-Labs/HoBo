@@ -99,6 +99,7 @@ afterEach(() => {
 
 function secretWriteStub(world: PactWorld) {
 	const stored = new Map<string, string>();
+	const metadata = new Map<string, JsonObject[]>();
 	const json = (status: number, body: JsonObject) =>
 		new Response(JSON.stringify(body), {
 			status,
@@ -116,10 +117,25 @@ function secretWriteStub(world: PactWorld) {
 		const name = decodeURIComponent(
 			url.pathname.slice("/api/v4/secrets/".length),
 		);
-		const key = `${body.projectId}|${body.secretPath}|${name}`;
-		if (method === "PATCH" && !stored.has(key))
+		const { projectId, secretPath } =
+			method === "GET" ? Object.fromEntries(url.searchParams) : body;
+		const key = `${projectId}|${secretPath}|${name}`;
+		if (method !== "POST" && !stored.has(key))
 			return json(404, { statusCode: 404 });
+		if (method === "POST" && stored.has(key))
+			return json(400, { statusCode: 400, message: "Secret already exist" });
+		if (method === "GET")
+			return json(200, {
+				secret: {
+					secretKey: name,
+					version: 1,
+					type: "shared",
+					secretValueHidden: true,
+					secretMetadata: metadata.get(key) ?? [],
+				},
+			});
 		stored.set(key, body.secretValue);
+		if (method === "POST") metadata.set(key, body.secretMetadata ?? []);
 		return json(200, {
 			secret: { secretKey: name, version: 1, type: "shared" },
 		});
@@ -133,8 +149,7 @@ function pactInfisical() {
 	const secrets = secretWriteStub(world);
 	const fetcher: typeof fetch = async (input, init) => {
 		const url = new URL(String(input));
-		return url.pathname.startsWith("/api/v4/secrets/") &&
-			(init?.method ?? "GET") !== "GET"
+		return url.pathname.startsWith("/api/v4/secrets/")
 			? secrets.write(url, init)
 			: world.fetchImpl(input, init);
 	};
@@ -354,6 +369,40 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 		expect(transcript).not.toContain("owner-store://");
 		expect(transcript).not.toContain("hobo-writer-session://");
 		await h.capture.close();
+	});
+
+	it("overwrites the entry a session of HoBo wrote and leaves the owner's own unchanged", async () => {
+		const infisical = pactInfisical();
+		const connector = createInfisicalCaptureConnector({
+			bindingStore: ownerStoreStandIn(projectDir),
+			fetch: infisical.fetcher,
+		});
+		const captured = (name: string, value: string) => {
+			const spec = RELAY_SECRET_CAPTURE_SPECS.find(
+				(candidate) => candidate.name === name,
+			);
+			if (spec === undefined) throw new Error(`no capture spec for ${name}`);
+			return CapturedSecret.parse(spec, value);
+		};
+		const key = (name: string) => `proj-1|/hobo-ci-relay|${name}`;
+		infisical.stored.set(key("VALKEY_URL"), "the owner's own value");
+		await connector.authorizeWriter({
+			clientId: WRITER_CLIENT,
+			secret: captured(WRITER_SECRET_NAME, WRITER_SECRET),
+		});
+		for (const value of ["first", "second"])
+			await connector.store("runtime", captured("TURSO_AUTH_TOKEN", value));
+		await expect(
+			connector.store(
+				"runtime",
+				captured("VALKEY_URL", "redis://valkey.example"),
+			),
+		).rejects.toMatchObject({ code: "ownership-unproven" });
+		await connector.endWriterSession();
+		expect(Object.fromEntries(infisical.stored)).toEqual({
+			[key("VALKEY_URL")]: "the owner's own value",
+			[key("TURSO_AUTH_TOKEN")]: "second",
+		});
 	});
 
 	it("refuses a wrong writer credential by code, without the value", async () => {
