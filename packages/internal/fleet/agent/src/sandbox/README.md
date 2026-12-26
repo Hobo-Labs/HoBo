@@ -139,7 +139,9 @@ none).
   a host pipe that a program inside cannot reopen as `/dev/stdin`.
 - **Lifecycle.** One `create` per order id (across the tiers of one
   runtime), nothing runs after `destroy`, `destroy` is idempotent and removes
-  the workload, the forwarder, the sockets and the bundle. An exec whose
+  the workload, the forwarder, the sockets and, last, the sandbox's
+  directory. If the runtime cannot remove a container, `destroy` rejects and
+  the directory stays, so a later start can find the container. An exec whose
   signal is already aborted answers 130.
 - **When an exec ends.** An exec answers when its command ends. A process the
   command left in the background may still hold its output, so once the
@@ -160,6 +162,42 @@ none).
   host's own read-only `/usr` (no image pull) with the full configuration and
   the forwarder, running `true`. A failure logs
   `hobo_fleet_sandbox_unavailable` with the tiers, runtime and reason.
+
+## After an agent is killed
+
+An agent that is killed hard, or loses power, cannot clean up after itself.
+The next agent to start on that host does it, before its own self-test.
+
+- **Whose is it.** Each agent keeps its sandboxes in its own directory,
+  `<run>/agent-<id>`, and listens on the socket `alive` in it (`<run>` is
+  `/run/hobo-fleet` as root, else `hobo-fleet-<uid>` in `XDG_RUNTIME_DIR` or
+  the temporary directory). The kernel refuses a connection to that socket
+  only when the agent is gone, so no pid or timestamp has to be trusted. (A
+  child the agent was just forking can keep it open some milliseconds longer;
+  a start in that moment leaves the directory to the next one.) The
+  directory is called `starting-<id>` until the agent listens.
+- **What is removed** (`recovery.ts`). A dead agent's directory is renamed to
+  `dead-<id>`. Then, for each sandbox directory in it: the runtime processes
+  that name the sandbox and the members of its cgroups are killed, and once
+  none is left the cgroups, the runtime's state and finally the directory
+  are removed. Sandbox names are 80 random bits, so an exact name is proof
+  that HoBo made the resource.
+- **What is left alone.** A live agent's directory, everything without such a
+  name, and a directory whose agent cannot be proven dead (its socket file is
+  missing). Nothing is deleted under a directory that still has a mount in it.
+- **When it is interrupted.** The sandbox's directory is made first and
+  removed last, so a recovery that is itself killed is finished by the next
+  start. Several agents may recover at once.
+- **When it fails.** A recovery that cannot finish in 15 s logs
+  `hobo_fleet_sandbox_unavailable` with `component: "recovery"`, the
+  directory and the reason. The agent starts anyway and the next start tries
+  again.
+
+Sandboxes left in `<run>/sandbox` by an agent from before this layout name no
+owner. They are not removed; delete them once no such agent runs.
+
+[`verify-fleet-sandbox-recovery`](../../../../../../.agents/skills/verify-fleet-sandbox-recovery/VERIFY.md)
+checks these rules with a crash at every step.
 
 Images must carry `sh`, `cat` (for `writeSecret` and the runsc stdin relay)
 and `sleep` (the init process).
@@ -190,7 +228,12 @@ and `sleep` (the init process).
   SHA-512 check of an embedded fixture tarball), `bunzip2.test.ts`,
   `privilege.test.ts`, `platform.test.ts` (candidates and settings),
   `oci-config.test.ts`, `image.test.ts`, `cli.test.ts`.
+- `test/sandbox/recovery.test.ts`: recovery from every combination of
+  leftovers beside a live agent and foreign resources, interrupted, repeated
+  and concurrent recovery, and a real process killed with SIGKILL.
 - `test/sandbox/isolation.integration.test.ts` (O10): the logic suite and
   `runSandboxIsolationProbe` against every driver `sandboxDrivers()` returns,
   with the runtime cache `HOBO_FLEET_SANDBOX_CACHE` names; fails when there is
-  no `S1` driver.
+  no `S1` driver. `killed-agent.ts` then kills an agent with SIGKILL at each
+  step of a launch and while a job runs, and checks that the next start leaves
+  no directory, state, cgroup or process of it, beside a live sandbox.

@@ -13,6 +13,7 @@ import {
 	configuredSandboxDrivers,
 	sandboxSettings,
 } from "../../src/sandbox/index.js";
+import { runKilledAgentRecovery } from "./killed-agent.js";
 
 const unavailable: string[] = [];
 const log: FleetLog = (event, fields) => {
@@ -30,12 +31,13 @@ const allowedHost = process.env.HOBO_FLEET_PROBE_ALLOWED_HOST ?? "example.com";
 
 const settings = sandboxSettings(process.env, process.geteuid?.() ?? 0);
 const cache = process.env.HOBO_FLEET_SANDBOX_CACHE;
+const hostSettings =
+	cache === undefined || cache === ""
+		? settings
+		: { ...settings, cacheDir: cache };
 const drivers: readonly SandboxDriver[] = await configuredSandboxDrivers({
 	log,
-	settings:
-		cache === undefined || cache === ""
-			? settings
-			: { ...settings, cacheDir: cache },
+	settings: hostSettings,
 });
 
 describe("O10: sandboxDrivers on this host", () => {
@@ -57,3 +59,5 @@ for (const driver of drivers) {
 		});
 	});
 }
+
+runKilledAgentRecovery({ image: probeImage, settings: hostSettings, log });

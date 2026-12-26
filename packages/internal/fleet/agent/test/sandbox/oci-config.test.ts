@@ -197,8 +197,8 @@ describe("ociConfig under runsc (D58)", () => {
 
 describe("forwarderConfig (D58: the forwarder is a second container, no host namespace tool)", () => {
 	const routes = [
-		{ port: 20001, socket: "/run/hobo/sandbox/hobo-test/sock/egress.sock" },
-		{ port: 20002, socket: "/run/hobo/sandbox/hobo-test/sock/control.sock" },
+		{ port: 20001, socket: "/run/hobo/sandbox/hobo-test/sock/egress" },
+		{ port: 20002, socket: "/run/hobo/sandbox/hobo-test/sock/control" },
 	];
 	const input = {
 		id: "hobofwd-test",
