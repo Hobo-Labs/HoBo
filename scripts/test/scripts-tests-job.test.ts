@@ -30,17 +30,13 @@ describe("scheduled and manual scripts verification", () => {
 				maxBuckets: 3,
 				cpus: 4,
 			});
-			for (const suite of [
-				"scripts-tests",
-				"ci-guard",
-				"ci-runner-image",
-				"ci-deps-image",
-			])
+			for (const suite of ["scripts-tests", "ci-guard", "ci-runner-image"])
 				assert.equal(planned.includes(suite), event === "workflow_dispatch");
 			assert.equal(
 				planned.includes("reached-scripts-tests"),
 				event === "pull_request",
 			);
+			assert.equal(planned.includes("ci-deps-image"), event !== "merge_group");
 		}
 		const workflow = readFileSync(".github/workflows/verification.yml", "utf8");
 		const atIndent = (spaces: number, pattern: string) =>
@@ -86,9 +82,12 @@ describe("scheduled and manual scripts verification", () => {
 		assert.ok(build >= 0);
 		assert.ok(script.indexOf("pnpm run test:scripts --include-manual") > build);
 		assert.ok(script.indexOf("pnpm run test:root --manual") > build);
-		assert.ok(
-			script.indexOf("pnpm --filter @hobo/agent-skills run test") > build,
-		);
+		for (const suite of [
+			"pnpm --filter @hobo/agent-skills run test",
+			'node --test ".agents/skills/optimizexp/harness/test/*.test.mts"',
+			"pnpm exec vitest run .optimizexp/features deploy/fleet/test",
+		])
+			assert.ok(script.indexOf(suite) > build, suite);
 		assert.ok(packagesScriptsTestsImport().includes("@hobo/core"));
 	});
 

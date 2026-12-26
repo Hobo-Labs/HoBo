@@ -17,7 +17,7 @@ import {
 } from "../src/definition.js";
 
 const registry = createCapabilityProfileRegistry(STANDARD_CAPABILITY_PROFILES);
-const NOW_MS = Date.parse("2026-12-25T13:00:00.000Z");
+const NOW_MS = Date.parse("2026-08-08T13:00:00.000Z");
 
 /**
  * A relational-only product. D1 speaks SQL but not the PostgreSQL wire

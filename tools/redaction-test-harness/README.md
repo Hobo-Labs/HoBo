@@ -150,3 +150,6 @@ proto.
 pnpm exec turbo run build test --filter ./tools/redaction-test-harness
 pnpm exec turbo run build test:deep --filter ./tools/redaction-test-harness
 ```
+
+`pnpm --filter @hobo/redaction-test-harness run typecheck` checks `src/`, then `src/` and `test/`
+together (`tsconfig.test.json`).

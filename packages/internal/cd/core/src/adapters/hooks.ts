@@ -1,53 +1,107 @@
-import type { DurableEventStore, HttpTransport, JsonObject } from "@hobo/core";
+import { create } from "@bufbuild/protobuf";
+import type {
+	DurableEventStore,
+	HttpTransport,
+	JsonObject,
+	JsonValue,
+} from "@hobo/core";
 import { createSagaStepEmittedEvent } from "@hobo/data-events";
 import {
 	HookKind,
 	HookPoint,
 	type HookRecord,
+	HookRecordSchema,
 	type ReasonRecord,
+	type TaskCallRecord,
+	type TaskDefinitionRecord,
+	type TaskStepRecord,
+	TaskStepRecordSchema,
+	TaskStepState,
 } from "../_generated/cd_pb.js";
-import { CD_STREAMS } from "../events.js";
+import { CD_DEFAULTS, CD_STREAMS } from "../events.js";
 import type {
-	BuildId,
-	CampId,
+	ActionExecutor,
+	ActionSubject,
 	CdContext,
 	NotificationPort,
-	Outcome,
+	Refusal,
 	RunbookExecutor,
 	TelemetrySink,
 	VerifyPort,
 } from "../ports.js";
 import {
 	appendOnce,
+	body,
 	canonicalJson,
 	emitMetric,
 	iso,
 	isText,
+	msOf,
 	readStream,
 	sha256Hex,
 	toJsonValue,
 } from "../promotion/journal.js";
 import { PROMOTION_METRIC, reason } from "../promotion/reasons.js";
 import { SAGA_FACT, sagaIdOf } from "../promotion/state.js";
+import {
+	compensationKey,
+	deadlineOf,
+	foldTaskStep,
+	isOpen,
+	openTasks,
+	owedCompensations,
+	parseTaskStep,
+	planTask,
+	settledReason,
+	stepAfter,
+	TASK_REASON,
+	type TaskJournal,
+	type TaskSteps,
+	taskInputs,
+	taskStepFact,
+	withheldReasons,
+} from "../promotion/tasks.js";
 
-export type HookSubject = Readonly<{
-	promotionId: string;
-	campId: CampId;
-	buildId: BuildId;
-	pipeline: string;
-	node: string;
+export type HookSubject = ActionSubject;
+
+type HookScope = Readonly<{
+	subject: HookSubject;
+	fence?: () => Promise<void>;
 }>;
+
+export type HookOutcome =
+	| Readonly<{ ok: true; value: number }>
+	| (Refusal & Readonly<{ waitUntilMs?: number }>);
+
+type Driven =
+	| Readonly<{ step: TaskStepRecord; reasons: readonly ReasonRecord[] }>
+	| Readonly<{ waitUntilMs: number }>;
+
+function waiting(waitUntilMs: number): HookOutcome {
+	return { ok: false, reasons: [], waitUntilMs };
+}
 
 export interface HookRunner {
 	run(
-		input: Readonly<{
-			hooks: readonly HookRecord[];
-			point: HookPoint;
-			subject: HookSubject;
-		}>,
+		input: HookScope &
+			Readonly<{
+				hooks: readonly HookRecord[];
+				tasks?: readonly TaskDefinitionRecord[];
+				point: HookPoint;
+			}>,
 		ctx: CdContext,
-	): Promise<Outcome<number>>;
+	): Promise<HookOutcome>;
+	settle(
+		input: HookScope,
+		ctx: CdContext,
+	): Promise<
+		Readonly<{ steps: TaskSteps }> | Readonly<{ waitUntilMs: number }>
+	>;
+	compensate(input: HookScope, ctx: CdContext): Promise<HookOutcome>;
 }
+
+const POLL_BASE_MS = 1_000;
+const POLL_MAX_MS = CD_DEFAULTS.leaseTtlMs;
 
 export const HOOK_REASON = Object.freeze({
 	runbookFailed: "hook-runbook-failed",
@@ -69,6 +123,9 @@ export function hookPointName(point: HookPoint): string {
 
 const FORWARDED_REASON_CODES: ReadonlySet<string> = new Set([
 	...Object.values(HOOK_REASON),
+	"compose-action-unconfigured",
+	"action-refused",
+	"action-failed",
 	"compose-runbook-unconfigured",
 	"compose-suite-unconfigured",
 ]);
@@ -94,13 +151,248 @@ function forwardedCodes(
 
 export function createHookRunner(
 	d: Readonly<{
-		store?: DurableEventStore;
+		store: DurableEventStore;
+		actions: ActionExecutor;
 		runbooks: RunbookExecutor;
 		suites: VerifyPort;
 		notify: NotificationPort;
 		telemetry: TelemetrySink;
 	}>,
 ): HookRunner {
+	const polls = new Map<string, number>();
+
+	async function append(
+		{ subject, fence }: HookScope,
+		event: Readonly<{
+			data: JsonValue;
+			idempotencyKey: string;
+			meta?: JsonObject;
+		}>,
+		ctx: CdContext,
+	) {
+		return appendOnce({
+			store: d.store,
+			streamId: CD_STREAMS.promotion(subject.promotionId),
+			type: SAGA_FACT.stepEmitted,
+			tenant: ctx.tenant,
+			actor: ctx.principal,
+			...event,
+			...(fence && { fence }),
+		});
+	}
+
+	async function record(
+		scope: HookScope,
+		step: TaskStepRecord,
+		ctx: CdContext,
+	): Promise<TaskStepRecord> {
+		const sagaId = sagaIdOf(scope.subject.promotionId);
+		const fact = taskStepFact(sagaId, scope.subject.campId, step);
+		const event = await append(
+			scope,
+			{ ...fact, data: toJsonValue(fact.data) },
+			ctx,
+		);
+		const recorded = event && parseTaskStep(sagaId, event)?.step;
+		if (!recorded) throw new Error(`cannot record task step ${step.key}`);
+		return recorded;
+	}
+
+	async function history({ subject }: HookScope, ctx: CdContext) {
+		const receipts = new Set<string>();
+		const journal: TaskJournal = {
+			tasks: new Map(),
+			unreadableTasks: new Set(),
+		};
+		const sagaId = sagaIdOf(subject.promotionId);
+		for (const event of await readStream(
+			d.store,
+			CD_STREAMS.promotion(subject.promotionId),
+		)) {
+			if (event.tenant !== ctx.tenant || event.type !== SAGA_FACT.stepEmitted)
+				continue;
+			const key = event.meta?.idempotencyKey;
+			if (isText(key)) receipts.add(key);
+			const task = parseTaskStep(sagaId, event);
+			if (task?.campId !== subject.campId) continue;
+			foldTaskStep(journal, task);
+		}
+		return {
+			receipts,
+			steps: journal.tasks,
+			unreadable: [...journal.unreadableTasks],
+		};
+	}
+
+	async function execute(
+		call: TaskCallRecord,
+		step: TaskStepRecord,
+		subject: HookSubject,
+		ctx: CdContext,
+	): Promise<"succeeded" | "running" | readonly ReasonRecord[]> {
+		switch (call.kind) {
+			case HookKind.ACTION: {
+				const ran = await d.actions.execute(
+					{
+						action: call.ref,
+						idempotencyKey: step.key,
+						attempt: step.attempt,
+						inputs: taskInputs(call),
+						subject,
+						deadlineAtMs: deadlineOf(step),
+						...(step.compensates !== "" && { compensates: step.compensates }),
+					},
+					ctx,
+				);
+				return ran.ok ? ran.value.status : ran.reasons;
+			}
+			case HookKind.RUNBOOK: {
+				const ran = await d.runbooks.run(
+					{
+						path: call.ref,
+						args: {
+							...subject,
+							point: hookPointName(step.point),
+							idempotencyKey: step.key,
+							attempt: step.attempt,
+						},
+					},
+					ctx,
+				);
+				return ran.ok ? "succeeded" : ran.reasons;
+			}
+			default: {
+				const ran = await d.suites.run(
+					{
+						suite: call.ref,
+						campId: subject.campId,
+						buildId: subject.buildId,
+						idempotencyKey:
+							step.attempt === 1
+								? step.key
+								: sha256Hex(
+										canonicalJson({ step: step.key, attempt: step.attempt }),
+									),
+					},
+					ctx,
+				);
+				return ran.ok ? "succeeded" : ran.reasons;
+			}
+		}
+	}
+
+	async function drive(
+		scope: HookScope,
+		first: TaskStepRecord,
+		ctx: CdContext,
+		attempts = first.call?.maxAttempts ?? 1,
+	): Promise<Driven> {
+		const { subject } = scope;
+		const { call } = first;
+		if (!call) throw new Error(`task step ${first.key} has no call`);
+		const settle = async (
+			state: TaskStepState,
+			detail: readonly ReasonRecord[] = [],
+		) => {
+			step = await record(scope, stepAfter(step, state), ctx);
+			polls.delete(step.key);
+			emitMetric(d.telemetry, {
+				name: PROMOTION_METRIC.hookRun,
+				atMs: ctx.now(),
+				attributes: {
+					kind: HookKind[call.kind] ?? "UNSPECIFIED",
+					point: hookPointName(step.point),
+					outcome: (TaskStepState[state] ?? "").toLowerCase(),
+				},
+			});
+			return {
+				step,
+				reasons:
+					state === TaskStepState.SUCCEEDED
+						? []
+						: [
+								settledReason(step, subject.campId),
+								...forwardedCodes(detail, step.point, subject),
+							],
+			};
+		};
+		let step = first;
+		while (isOpen(step)) {
+			if (step.state === TaskStepState.RETRYING) {
+				if (step.attempt >= attempts || ctx.now() >= deadlineOf(step))
+					return settle(TaskStepState.FAILED);
+				const retryAtMs = msOf(step.retryAt) ?? 0;
+				if (ctx.now() < retryAtMs) return { waitUntilMs: retryAtMs };
+				step = await record(
+					scope,
+					stepAfter(step, TaskStepState.STARTED, { attempt: step.attempt + 1 }),
+					ctx,
+				);
+			}
+			const expired = ctx.now() >= deadlineOf(step);
+			if (expired && call.kind !== HookKind.ACTION)
+				return settle(TaskStepState.UNKNOWN);
+			await scope.fence?.();
+			const result = await execute(call, step, subject, ctx).catch(
+				() => "running" as const,
+			);
+			if (result === "succeeded") return settle(TaskStepState.SUCCEEDED);
+			if (result === "running") {
+				if (expired) return settle(TaskStepState.UNKNOWN);
+				const polled = polls.get(step.key) ?? 0;
+				polls.set(step.key, polled + 1);
+				return {
+					waitUntilMs: Math.min(
+						deadlineOf(step),
+						ctx.now() +
+							Math.min(POLL_MAX_MS, POLL_BASE_MS * 2 ** Math.min(polled, 10)),
+					),
+				};
+			}
+			polls.delete(step.key);
+			const retryAtMs = ctx.now() + Number(call.retryDelayMs);
+			if (step.attempt >= attempts || retryAtMs >= deadlineOf(step))
+				return settle(TaskStepState.FAILED, result);
+			step = await record(
+				scope,
+				stepAfter(step, TaskStepState.RETRYING, { retryAt: iso(retryAtMs) }),
+				ctx,
+			);
+		}
+		return {
+			step,
+			reasons:
+				step.state === TaskStepState.SUCCEEDED
+					? []
+					: [settledReason(step, subject.campId)],
+		};
+	}
+
+	function start(
+		scope: HookScope,
+		input: Readonly<{
+			key: string;
+			point: HookPoint;
+			call: TaskCallRecord;
+			compensation?: TaskCallRecord | undefined;
+			compensates?: string;
+		}>,
+		ctx: CdContext,
+	): Promise<TaskStepRecord> {
+		const { compensation, ...rest } = input;
+		return record(
+			scope,
+			create(TaskStepRecordSchema, {
+				...rest,
+				...(compensation && { compensation }),
+				state: TaskStepState.STARTED,
+				attempt: 1,
+				deadlineAt: iso(ctx.now() + Number(input.call.waitDeadlineMs)),
+			}),
+			ctx,
+		);
+	}
+
 	async function runOne(
 		hook: HookRecord,
 		point: HookPoint,
@@ -125,7 +417,7 @@ export function createHookRunner(
 					reason(
 						HOOK_REASON.runbookFailed,
 						`A runbook hook failed at ${hookPointName(point)}.`,
-						"Fix the runbook or the condition it checks; the promotion retries the hook on its next tick.",
+						"Fix the runbook or the condition it checks and promote again; declare a task to retry within one promotion.",
 						subject.campId,
 					),
 					...forwardedCodes(result.reasons, point, subject),
@@ -182,94 +474,126 @@ export function createHookRunner(
 					reason(
 						HOOK_REASON.unknownKind,
 						`hook ${hook.ref} has no kind`,
-						"Declare the hook as RUNBOOK, NOTIFY or SUITE in the pipeline.",
+						"Declare the hook as RUNBOOK, NOTIFY or SUITE, or name a task.",
 						subject.campId,
 					),
 				];
 		}
 	}
 
+	async function runInline(
+		scope: HookScope,
+		hook: HookRecord,
+		point: HookPoint,
+		idempotencyKey: string,
+		ctx: CdContext,
+	): Promise<readonly ReasonRecord[]> {
+		const { subject } = scope;
+		let failure: readonly ReasonRecord[] = [];
+		try {
+			const result = await runOne(hook, point, subject, idempotencyKey, ctx);
+			if (!result) return [];
+			failure = result;
+		} catch {
+			failure = [
+				reason(
+					hook.kind === HookKind.SUITE
+						? HOOK_REASON.suiteFailed
+						: HOOK_REASON.runbookFailed,
+					`A hook could not run at ${hookPointName(point)}.`,
+					"Fix the hook target and promote again; declare a task to retry within one promotion.",
+					subject.campId,
+				),
+			];
+		}
+		if (failure.length === 0) {
+			const key = `hook:${idempotencyKey}`;
+			const event = await append(
+				scope,
+				{
+					data: toJsonValue(
+						createSagaStepEmittedEvent({
+							sagaId: sagaIdOf(subject.promotionId),
+							step: `${subject.campId}|${key}`,
+							emittedType: hookPointName(point),
+						}).data,
+					),
+					idempotencyKey: key,
+				},
+				ctx,
+			);
+			if (!event && point !== HookPoint.ON_FAILURE)
+				throw new Error("Cannot record the completed promotion hook");
+		}
+		emitMetric(d.telemetry, {
+			name: PROMOTION_METRIC.hookRun,
+			atMs: ctx.now(),
+			attributes: {
+				kind: HookKind[hook.kind] ?? "UNSPECIFIED",
+				point: hookPointName(point),
+				outcome: failure.length > 0 ? "failed" : "ok",
+			},
+		});
+		return failure;
+	}
+
 	return {
-		async run({ hooks, point, subject }, ctx) {
+		async run({ hooks, tasks = [], point, ...scope }, ctx) {
+			const { subject } = scope;
 			const due = hooks.filter((hook) => hook.point === point);
-			const failures: ReasonRecord[] = [];
-			const streamId = CD_STREAMS.promotion(subject.promotionId);
-			const completed = new Set<string>();
-			if (d.store && due.length) {
-				for (const event of await readStream(d.store, streamId)) {
-					const key = event.meta?.idempotencyKey;
-					if (
-						event.tenant === ctx.tenant &&
-						event.type === SAGA_FACT.stepEmitted &&
-						isText(key)
-					)
-						completed.add(key);
-				}
+			const { receipts, steps, unreadable } = await history(scope, ctx);
+			if (unreadable.length > 0 && point !== HookPoint.ON_FAILURE)
+				throw new Error(`task steps ${unreadable.join(", ")} are unreadable`);
+			for (const step of openTasks(steps)) {
+				if (step.point !== point) continue;
+				const driven = await drive(scope, step, ctx);
+				if ("waitUntilMs" in driven) return waiting(driven.waitUntilMs);
+				if (driven.reasons.length > 0)
+					return { ok: false, reasons: driven.reasons };
+				steps.set(step.key, driven.step);
 			}
+			const failures: ReasonRecord[] = [];
+			const seen = new Map<string, number>();
 			for (const [index, hook] of due.entries()) {
-				const idempotencyKey = sha256Hex(
+				const identity = body(HookRecordSchema, hook);
+				const same = canonicalJson(identity);
+				const occurrence = seen.get(same) ?? 0;
+				seen.set(same, occurrence + 1);
+				const key = sha256Hex(
 					canonicalJson({
 						tenant: ctx.tenant,
 						subject,
-						point,
-						index,
-						kind: hook.kind,
-						ref: hook.ref,
+						...(hook.task === ""
+							? { point, index, kind: hook.kind, ref: hook.ref }
+							: { hook: identity, occurrence }),
 					}),
 				);
-				const key = `hook:${idempotencyKey}`;
-				if (completed.has(key)) continue;
 				let failure: readonly ReasonRecord[] = [];
-				try {
-					const result = await runOne(
-						hook,
-						point,
-						subject,
-						idempotencyKey,
-						ctx,
-					);
-					if (!result) continue;
-					failure = result;
-				} catch {
-					failure = [
-						reason(
-							hook.kind === HookKind.SUITE
-								? HOOK_REASON.suiteFailed
-								: HOOK_REASON.runbookFailed,
-							`A hook could not run at ${hookPointName(point)}.`,
-							"Fix the hook target; the promotion retries the hook on its next tick.",
-							subject.campId,
-						),
-					];
+				if (hook.task === "") {
+					if (receipts.has(`hook:${key}`)) continue;
+					failure = await runInline(scope, hook, point, key, ctx);
+				} else {
+					let step = steps.get(key);
+					if (!step) {
+						const plan = planTask(hook, tasks);
+						if (!plan)
+							return {
+								ok: false,
+								reasons: [
+									reason(
+										TASK_REASON.undefinedTask,
+										`Task ${hook.task} is not defined for these inputs.`,
+										"Restore the task in the pipeline and promote again.",
+										subject.campId,
+									),
+								],
+							};
+						step = await start(scope, { key, point, ...plan }, ctx);
+					}
+					const driven = await drive(scope, step, ctx);
+					if ("waitUntilMs" in driven) return waiting(driven.waitUntilMs);
+					failure = driven.reasons;
 				}
-				if (d.store && !failure.length) {
-					const event = await appendOnce({
-						store: d.store,
-						streamId,
-						type: SAGA_FACT.stepEmitted,
-						data: toJsonValue(
-							createSagaStepEmittedEvent({
-								sagaId: sagaIdOf(subject.promotionId),
-								step: `${subject.campId}|${key}`,
-								emittedType: hookPointName(point),
-							}).data,
-						),
-						tenant: ctx.tenant,
-						actor: ctx.principal,
-						idempotencyKey: key,
-					});
-					if (!event && point !== HookPoint.ON_FAILURE)
-						throw new Error("Cannot record the completed promotion hook");
-				}
-				emitMetric(d.telemetry, {
-					name: PROMOTION_METRIC.hookRun,
-					atMs: ctx.now(),
-					attributes: {
-						kind: HookKind[hook.kind] ?? "UNSPECIFIED",
-						point: hookPointName(point),
-						outcome: failure.length > 0 ? "failed" : "ok",
-					},
-				});
 				if (failure.length > 0) {
 					failures.push(...failure);
 					if (point !== HookPoint.ON_FAILURE) break;
@@ -278,6 +602,64 @@ export function createHookRunner(
 			if (point === HookPoint.ON_FAILURE || failures.length === 0)
 				return { ok: true, value: due.length };
 			return { ok: false, reasons: failures };
+		},
+
+		async settle(scope, ctx) {
+			const { steps } = await history(scope, ctx);
+			for (const step of openTasks(steps)) {
+				const driven = await drive(scope, step, ctx, step.attempt);
+				if ("waitUntilMs" in driven) return driven;
+				steps.set(step.key, driven.step);
+			}
+			return { steps };
+		},
+
+		async compensate(scope, ctx) {
+			const { campId } = scope.subject;
+			const { steps } = await history(scope, ctx);
+			const owed = owedCompensations(steps);
+			let undone = 0;
+			for (const [index, original] of owed.entries()) {
+				const { compensation: call } = original;
+				if (!call) continue;
+				const key = compensationKey(original.key);
+				const driven = await drive(
+					scope,
+					steps.get(key) ??
+						(await start(
+							scope,
+							{
+								key,
+								point: original.point,
+								call,
+								compensates: original.key,
+							},
+							ctx,
+						)),
+					ctx,
+				);
+				if ("waitUntilMs" in driven) return waiting(driven.waitUntilMs);
+				if (driven.reasons.length > 0)
+					return {
+						ok: false,
+						reasons: [
+							reason(
+								TASK_REASON.compensationFailed,
+								`Task ${original.call?.task} was not undone.`,
+								"See the following reasons; later compensations were withheld.",
+								campId,
+							),
+							...driven.reasons,
+							...withheldReasons(
+								owed.slice(index + 1),
+								campId,
+								"an earlier compensation did not finish",
+							),
+						],
+					};
+				undone += 1;
+			}
+			return { ok: true, value: undone };
 		},
 	};
 }

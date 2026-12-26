@@ -39,12 +39,13 @@ describe("model check before a hosting plan", () => {
 			step("none", undefined, { ...page, runsHere: false }).status,
 		).toContain("This browser can’t run Nod.");
 		expect(step("local")).toMatchObject({ offer: false, charge: undefined });
-		expect(step("local").status).toContain("local edition guide");
+		expect(step("local").status).toContain("on your own computer");
 		for (const choice of ["plan", "api"]) {
 			const terms = step(choice).charge?.terms;
 			expect(step(choice).offer).toBe(false);
 			expect(terms).toBeDefined();
 			expect(step(choice, terms).offer).toBe(true);
+			expect(step(choice, terms).status).toContain("you can’t buy one here");
 		}
 	});
 
