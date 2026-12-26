@@ -80,7 +80,7 @@ either one fails validation instead of quietly writing to scratch space.
 gets back a `SecretRef`. The container receives it as a file:
 
 ```
-POSTGRES_PASSWORD_FILE=/run/secrets/postgres-superuser   (mode 0400)
+POSTGRES_PASSWORD_FILE=/run/secrets/postgres-superuser-password   (mode 0400)
 ```
 
 not as `POSTGRES_PASSWORD`, because an environment variable is visible in
@@ -97,7 +97,12 @@ superuser without a password. The spec also sets
 connection authenticate. With `md5` alone, `initdb` would also store passwords as
 MD5 hashes, so the spec adds `--set=password_encryption=scram-sha-256`: roles get
 SCRAM verifiers under either method. Connections over the Unix socket inside the container
-stay trusted; the probes and conformance cases use it.
+stay trusted; the conformance cases use it.
+
+The readiness and startup probes run `pg_isready --host=127.0.0.1`. On first boot
+the image's entrypoint runs a temporary server that listens on the Unix socket
+only, so a probe without a host would report ready while `initdb` scripts still
+run.
 
 Both settings are read only when `initdb` creates the data directory. On a volume
 initialised before this setting existed, change the `127.0.0.1/32` and `::1/128`
@@ -140,7 +145,7 @@ no-op.
 
 A database named `x; rm -rf /` is accepted where PostgreSQL identifier rules allow
 it and inert either way, because there is no shell to interpret it. What is
-rejected is a credential in argv (`PACK_ARGV_UNSAFE`), NUL, and control
+rejected (`PACK_OPERATION_FAILED`) is a credential in argv, NUL, and control
 characters.
 
 ## Parse, don't validate
@@ -206,10 +211,12 @@ as for any other HoBo capability.
   in argv, the executable is one of this pack's tools, a migration's endpoints
   differ, and TLS implies a certificate locator.
 - `contracts/pack-postgres-oci-yard-executor.pact.json` — the boundary with the Yard
-  container executor: a digest-pinned deploy with a bound volume, the refusal of a
-  deploy with no persistence, an argv readiness probe, an argv backup with the
+  container executor, which asks the pack for a container spec, probes, a backup
+  command and a binding. It records a digest-pinned deploy with a bound volume, the
+  refusal of a deploy with no persistence, the argv probes, an argv backup with the
   credential in `secretEnv`, the refusal of argv containing a credential, and the
-  issued binding.
+  issued binding. `test/yard-executor-pact.test.ts` replays each one through the
+  real functions.
 
 ## Conformance evidence, stated precisely
 

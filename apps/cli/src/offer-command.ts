@@ -511,11 +511,13 @@ export function createOfferCommand(
 						`hobo offer ${action} needs the recipe id, time and digest from the review.`,
 						"Run `hobo offer <recipe-id>` and copy the command it prints.",
 					);
+				const issuedAtMs = at === undefined ? decision.nowMs : Number(at);
 				const proposal = await loadOfferProposal({
 					runtime,
 					recipeId: recipeId ?? "",
 					projectDir,
 					home,
+					evidenceAtMs: issuedAtMs,
 				});
 				if (!proposal.ok) return proposal.refusal;
 				if (deciding)
@@ -523,7 +525,7 @@ export function createOfferCommand(
 						...decision,
 						action,
 						proposal,
-						issuedAtMs: Number(at),
+						issuedAtMs,
 						digest: digest ?? "",
 						consents: isJsonString(consent)
 							? consent
@@ -533,7 +535,7 @@ export function createOfferCommand(
 							: [],
 					});
 				const compiled = proposal.compile(
-					at === undefined ? decision.nowMs : Number(at),
+					issuedAtMs,
 					ownerAbsent ? PREVIEW_SIGNER : ownerOfferAuthority(home).signer,
 				);
 				if (!compiled.ok) return compiled.refusal;
