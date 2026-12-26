@@ -18,6 +18,17 @@ undefined). Only the endpoints can read a session: the bus sees ciphertext.
   `frameStream` (ChaCha20-Poly1305, counter nonce). Because the relay session
   id is fresh, no two dials share a key, so a counter nonce never repeats.
 
+## Start
+
+`start` subscribes to the device's own relay subject, then sends one `RESET` for
+a session nobody has and waits for the send to finish. A send finishes when the
+server has answered a `PING` behind it on the same connection, so the
+subscription is in place and a dial made after `start` answers is not lost. The
+wait is bounded by the handshake timeout. It covers the server this
+connection uses; in a cluster the other servers learn of the subscription a
+little later. A transport started before the agent has a bus subscribes when the
+bus arrives, and does not wait.
+
 ## Handshake
 
 1. The dialler publishes `OPEN` (its member id and the grant envelope) and a

@@ -143,6 +143,15 @@ export function createRelayTransport(
 		return channel;
 	};
 
+	const settled = async ({ bus: on, self }: Route): Promise<void> => {
+		const limit = deadline(handshakeMs, undefined);
+		await Promise.race([
+			resetTo(on, self, randomBytes(16).toString("hex")),
+			limit.reached,
+		]);
+		limit.clear();
+	};
+
 	const resetTo = (on: FleetBus, to: MemberId, id: string) =>
 		on.relay
 			.send(to, id, encodeRelayMessage({ type: RELAY_MESSAGE.RESET }))
@@ -345,7 +354,8 @@ export function createRelayTransport(
 		kind: "bus-relay",
 		async start(deviceKeys) {
 			keys = deviceKeys;
-			ensureRoute();
+			const current = ensureRoute();
+			if (current !== undefined) await settled(current);
 			return { transportIdentity: relayIdentity(deviceKeys.sealPublicKey) };
 		},
 		async dial({ grant: envelope, signal }) {

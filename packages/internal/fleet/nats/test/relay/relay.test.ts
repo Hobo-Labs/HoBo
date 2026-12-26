@@ -11,6 +11,7 @@ import {
 	SessionPurpose,
 	type SignedEnvelope,
 	SignedEnvelopeSchema,
+	type Subscription,
 } from "@hobo/fleet-core";
 import { createMemoryKeyStore } from "@hobo/fleet-core/keys";
 import {
@@ -51,6 +52,31 @@ function recordingBus() {
 		},
 	};
 	return { bus, sent };
+}
+
+function bufferingConnection(shared: FleetBus): FleetBus {
+	const buffered: (() => void)[] = [];
+	return {
+		...shared,
+		relay: {
+			async send(to, sessionId, frame) {
+				await new Promise((resolve) => setImmediate(resolve));
+				for (const subscribe of buffered.splice(0)) subscribe();
+				await shared.relay.send(to, sessionId, frame);
+			},
+			subscribe(self, handler) {
+				let live: Subscription | undefined;
+				buffered.push(() => {
+					live = shared.relay.subscribe(self, handler);
+				});
+				return {
+					async stop() {
+						await live?.stop();
+					},
+				};
+			},
+		},
+	};
 }
 
 async function deviceKeys(): Promise<DeviceKeys> {
@@ -157,9 +183,59 @@ describe("the bus-relay transport", () => {
 		await acceptor.transport.stop();
 	});
 
+	it("takes a dial as soon as start answers, on a connection that buffers its subscribe", async () => {
+		const shared = createMemoryBus(Date.now);
+		const [mine, theirs] = [
+			bufferingConnection(shared),
+			bufferingConnection(shared),
+		];
+		const first = createRelayTransport(() => mine, {
+			handshakeTimeoutMs: 1_000,
+		});
+		const second = createRelayTransport(() => theirs, {
+			handshakeTimeoutMs: 1_000,
+		});
+		const [firstKeys, secondKeys] = [await deviceKeys(), await deviceKeys()];
+		const { transportIdentity: from } = await first.start(firstKeys);
+		const { transportIdentity: to } = await second.start(secondKeys);
+		second.accept(
+			async () => true,
+			async () => undefined,
+		);
+		const outcome = await first.dial({
+			grant: await grantBetween(
+				{ keys: firstKeys, identity: from },
+				{ keys: secondKeys, identity: to },
+			),
+			signal: new AbortController().signal,
+		});
+		expect(outcome).toMatchObject({ ok: true });
+		await first.stop();
+		await second.stop();
+	});
+
+	it("starts within its handshake bound on a connection that never answers", async () => {
+		const bus: FleetBus = {
+			...createMemoryBus(Date.now),
+			relay: {
+				send: () => new Promise(() => undefined),
+				subscribe: () => ({ stop: async () => undefined }),
+			},
+		};
+		const transport = createRelayTransport(() => bus, {
+			handshakeTimeoutMs: 20,
+		});
+		const keys = await deviceKeys();
+		expect(await transport.start(keys)).toEqual({
+			transportIdentity: relayIdentity(keys.sealPublicKey),
+		});
+		await transport.stop();
+	});
+
 	it("puts only ciphertext on the bus, one relay session per dial", async () => {
 		const { bus, sent } = recordingBus();
 		const { initiator, acceptor } = await startedPair(() => bus);
+		sent.length = 0;
 		const secret = Buffer.from("plaintext-marker-".repeat(64));
 		acceptor.transport.accept(
 			async () => true,
@@ -206,6 +282,7 @@ describe("the bus-relay transport", () => {
 	it("fails authentication on a forged frame", async () => {
 		const { bus, sent } = recordingBus();
 		const { initiator, acceptor } = await startedPair(() => bus);
+		sent.length = 0;
 		let failure: Error | undefined;
 		let received = 0;
 		acceptor.transport.accept(
