@@ -796,6 +796,9 @@ importers:
       '@hobo/packs-better-auth':
         specifier: workspace:*
         version: link:../../packages/internal/providers/packs/better-auth
+      '@hobo/registry':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/registry
       '@hobo/relay':
         specifier: workspace:*
         version: link:../relay

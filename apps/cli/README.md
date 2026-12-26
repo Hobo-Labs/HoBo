@@ -307,6 +307,28 @@ front of it. It serves none of the routes of `hobo serve control`.
   same tenant and the person who adds it holds that deployment, after signing in
   with `hobo login` at the same OIDC issuer.
 
+Add `marketplace` to let people browse a registry's entries:
+
+```json
+"marketplace": {
+  "registry": "https://registry.example.com",
+  "trust": "marketplace-trust.json"
+}
+```
+
+- `registry` is an address without a path. Plain HTTP works only for `localhost`
+  and `127.0.0.1`, with a port.
+- `trust` is a JSON file, found from the folder of the configuration. It names the
+  publishers, builders and reviewers you accept, and holds only their public
+  keys. `#MarketplaceTrust` in
+  [`marketplace.cue`](../../packages/internal/core/registry/data-models/marketplace.cue)
+  gives its fields. Nothing the registry sends can change it.
+- A private publisher names one tenant and one organization ID, the last part of
+  that organization's address in the console. Only its members see the entries.
+- The pages only show entries. They install nothing.
+
+Without `marketplace` the console has no marketplace pages.
+
 Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
 signs everyone out. Run one instance for each home.
