@@ -799,7 +799,11 @@ export function createComposedHoboCli(
 			// approval-gated registry the Planner matches over.
 			broker: lazyCommand(async () => {
 				const { createBrokerCommand } = await import("./broker-command.js");
-				return createBrokerCommand({ catalog: runtime.registry });
+				return createBrokerCommand({
+					catalog: runtime.registry,
+					releases: runtime.store,
+					ownerAbsent: options.ownerAbsent === true,
+				});
 			}),
 			// Station occupancy setup/ops (main control-plane setup path; not lifecycle).
 			station: lazyCommand(async () => {
@@ -819,6 +823,7 @@ export function createComposedHoboCli(
 					...(options.controlMounts && {
 						controlMounts: options.controlMounts,
 					}),
+					deployments: runtime.store,
 					ownerEntries: containerOwner
 						? (cwd) => containerOwner.entries(cwd, "cd")
 						: undefined,
