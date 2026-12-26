@@ -963,6 +963,7 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"cloudflare-container.yml:relay-cloudflare-container",
 	"dev-env-smoke.yml:relay-docker-bootstrap",
 	"fleet-enrollment.yml:relay-strict-store",
+	"fleet-integration.yml:relay-fleet-integration",
 	"coverage-nightly.yml:relay-coverage-shards",
 	"coverage-nightly.yml:relay-coverage-floors",
 	"native-supervisor.yml:relay-native-supervisor",

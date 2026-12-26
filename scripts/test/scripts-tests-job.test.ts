@@ -53,6 +53,14 @@ describe("scheduled and manual scripts verification", () => {
 		assert.match(workflow, workflowOption("ci-deps-image"));
 	});
 
+	it("prepares Chromium for the nightly scripts suite", () => {
+		const lane = readFileSync("scripts/ci/lanes/scripts-tests.sh", "utf8");
+		assert.match(
+			lane,
+			/scripts\/ci\/chromium\.sh[\s\S]*export PLAYWRIGHT_CHROMIUM_PATH=[\s\S]*pnpm run test:scripts/u,
+		);
+	});
+
 	it("gives every verification schedule its own suite", () => {
 		const workflow = readFileSync(".github/workflows/verification.yml", "utf8");
 		const crons = [...workflow.matchAll(/^ {4}- cron: "(.+)"$/gmu)].flatMap(
