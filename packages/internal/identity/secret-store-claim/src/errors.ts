@@ -18,7 +18,6 @@ export const SECRET_STORE_ERROR_CODES = [
 	"SECRET_STORE_OIDC_SUBJECT_UNRESOLVED",
 	/** Ownership could not be verified through the provider. */
 	"SECRET_STORE_CLAIM_UNVERIFIED",
-	"SECRET_STORE_CLAIM_EXPIRED",
 ] as const;
 
 export type SecretStoreErrorCode = (typeof SECRET_STORE_ERROR_CODES)[number];

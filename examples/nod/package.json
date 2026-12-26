@@ -15,6 +15,7 @@
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"backup": "node --import ../../scripts/lib/ts-loader.mts src/backup.mts",
+		"export": "node --import ../../scripts/lib/ts-loader.mts src/export.mts",
 		"move:assess": "node --import ../../scripts/lib/ts-loader.mts src/move-assessment.mts",
 		"move:report": "node --import ../../scripts/lib/ts-loader.mts src/move-evidence.mts",
 		"move:rehearse": "node --import ../../scripts/lib/ts-loader.mts src/move-rehearsal.mts",
@@ -35,10 +36,13 @@
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/trails": "workspace:*",
 		"@hobo/yards": "workspace:*",
-		"effect": "4.2.1"
+		"age-encryption": "0.3.1",
+		"effect": "4.2.1",
+		"tar-stream": "3.3.0"
 	},
 	"devDependencies": {
 		"@types/node": "24.19.5",
+		"@types/tar-stream": "3.1.5",
 		"playwright": "1.62.1"
 	}
 }
