@@ -76,6 +76,18 @@ const CURATED: readonly RelaySetupEntry[] = [
 		title: "GitHub App client secret",
 		description: "A client secret generated on the App's settings page.",
 	},
+	{
+		name: "HOBO_CI_PLAN_ORIGIN",
+		title: "Plan host origin",
+		description:
+			"The hosted HoBo HTTPS origin that answers for account plans, with no path. Set it with HOBO_CI_PLAN_TOKEN, or set neither.",
+	},
+	{
+		name: "HOBO_CI_PLAN_TOKEN",
+		title: "Plan host token",
+		description:
+			"The bearer token the plan host accepts: 32 random bytes, base64url (43 characters). Set it with HOBO_CI_PLAN_ORIGIN.",
+	},
 ];
 
 const DERIVED: ReadonlySet<string> = new Set(RELAY_DERIVED_KEYS);
