@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	chmodSync,
@@ -26,6 +26,8 @@ import {
 import {
 	type DeployStage,
 	deployPackage,
+	RELEASE_SERVICE_STAGE_SPECS,
+	type ReleaseServiceImageId,
 	releaseImageBase,
 	releaseOciStagingLocation,
 } from "./stage-release-oci-app.mts";
@@ -38,51 +40,26 @@ type ServiceImage = Readonly<{
 	stage: DeployStage | undefined;
 }>;
 
-const AUTHORITY_PACKAGE = {
-	kind: "deploy",
-	packageName: "@hobo/fleet-authority",
-	buildFilter: "@hobo/fleet-authority...",
-	appPath: "app",
-} as const;
-
 export const SERVICE_IMAGES = {
 	"hobo-fleet-authority": {
 		title: "HoBo Fleet authority",
 		description:
 			"Enrollment, credentials, registry and auth callout for a HoBo fleet",
-		stage: {
-			...AUTHORITY_PACKAGE,
-			wrappers: [
-				{
-					name: "hobo-fleet-authority",
-					entrypoint: "dist/bin/hobo-fleet-authority.js",
-				},
-			],
-			bundle: { entries: ["dist/bin/hobo-fleet-authority.js"] },
-		},
+		stage: RELEASE_SERVICE_STAGE_SPECS["hobo-fleet-authority"],
 	},
 	"hobo-fleet-witness": {
 		title: "HoBo Fleet witness",
 		description: "Co-signs the fleet audit chain's checkpoints",
-		stage: {
-			...AUTHORITY_PACKAGE,
-			wrappers: [
-				{
-					name: "hobo-fleet-witness",
-					entrypoint: "dist/bin/hobo-fleet-witness.js",
-				},
-			],
-			bundle: { entries: ["dist/bin/hobo-fleet-witness.js"] },
-		},
+		stage: RELEASE_SERVICE_STAGE_SPECS["hobo-fleet-witness"],
 	},
 	"hobo-fleet-relay": {
 		title: "HoBo Fleet relay",
 		description: "Peer-to-peer relay for HoBo fleet devices",
-		stage: undefined,
+		stage: RELEASE_SERVICE_STAGE_SPECS["hobo-fleet-relay"],
 	},
-} as const satisfies Record<string, ServiceImage>;
+} as const satisfies Record<ReleaseServiceImageId, ServiceImage>;
 
-export type ServiceImageId = keyof typeof SERVICE_IMAGES;
+export type ServiceImageId = ReleaseServiceImageId;
 
 export const SERVICE_IMAGE_IDS: readonly ServiceImageId[] = [
 	"hobo-fleet-authority",
@@ -252,8 +229,29 @@ export function buildServiceImage(input: {
 	}
 }
 
+function buildOnly(value: string): void {
+	const id = parseServiceImageId(value);
+	const image = buildServiceImage({
+		id,
+		releaseRef: "v0.0.0-alpha.0",
+		repository: "hobo-labs/hobo",
+		revision: execFileSync("git", ["rev-parse", "HEAD"], {
+			cwd: root,
+			encoding: "utf8",
+		}).trim(),
+		toolchain: ensureReleaseRuntimeImage(root, releaseImageBase(id)),
+	});
+	if (image.layoutDir)
+		rmSync(image.layoutDir, { recursive: true, force: true });
+	console.log(`built ${id} without publishing it`);
+}
+
 async function main(): Promise<void> {
 	const [value, digestListPath] = process.argv.slice(2);
+	if (value === "--build-only" && digestListPath) {
+		buildOnly(digestListPath);
+		return;
+	}
 	const releaseRef = process.env.HOBO_RELEASE_VERSION?.trim() ?? "";
 	const repository = process.env.GITHUB_REPOSITORY?.trim() ?? "";
 	const buildHome = process.env.HOBO_RELEASE_CD_HOME?.trim() ?? "";

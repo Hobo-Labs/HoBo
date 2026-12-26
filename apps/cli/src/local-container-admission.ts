@@ -14,6 +14,7 @@ import { loadHoboProfile, profilePath } from "./hobo-profile.js";
 import { readContainerApproval } from "./local-container-plan.js";
 import { readContainerHome } from "./local-deployment.js";
 import { LOCAL_TRIAL_ITEM, readLocalTrial } from "./local-trial.js";
+import { projectSignedOut } from "./project-ownership.js";
 
 export interface ApprovedContainerRun {
 	readonly approvedContainers: `sha256:${string}`;
@@ -129,6 +130,7 @@ export async function approvedContainerRun(
 			requiresProject: true,
 		});
 		if (!projectDir) return undefined;
+		if (!keeping && !(await projectSignedOut(projectDir))) return undefined;
 		const { records, unclear } = await savedDeployments(projectDir, env);
 		if (unclear) return undefined;
 		let deployedHome: string | undefined;

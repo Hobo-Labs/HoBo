@@ -19,6 +19,7 @@ import {
 	createHttp,
 	githubApiAccess,
 	givingWay,
+	ARTIFACT_NAME as HEALTH_ARTIFACT_NAME,
 	type Http,
 	type JsonValue,
 	logAllowance,
@@ -36,7 +37,7 @@ import {
 } from "./queue-conflicts.mts";
 import { type IssueOptions, syncSignalIssues } from "./signal-issues.mts";
 
-export const MERGE_FLOW_SIGNALS = ["M1", "M2", "M3", "M4"] as const;
+export const MERGE_FLOW_SIGNALS = ["M1", "M2", "M3", "M4", "M5"] as const;
 export type MergeFlowSignal = (typeof MERGE_FLOW_SIGNALS)[number];
 
 export const MERGE_FLOW_SIGNAL_NAMES = {
@@ -44,6 +45,7 @@ export const MERGE_FLOW_SIGNAL_NAMES = {
 	M2: "landing stalled",
 	M3: "queue dwell",
 	M4: "merge queue stuck",
+	M5: "CI health monitor stopped",
 } as const satisfies Readonly<Record<MergeFlowSignal, string>>;
 
 export const ARTIFACT_NAME = "merge-flow-report";
@@ -76,6 +78,7 @@ export type Thresholds = Readonly<{
 	maxQueueDwellP90Minutes: number;
 	maxRunlessEntryMinutes: number;
 	maxQueueStallMinutes: number;
+	maxHealthReportAgeHours: number;
 }>;
 
 export type LandedPull = Readonly<{
@@ -126,6 +129,7 @@ export type Recorded = Readonly<{
 	enqueues: readonly PullEvent[];
 	runs: readonly RunRecord[];
 	entryMerges?: readonly EntryMerge[];
+	healthReportAt?: string | null;
 	truncated: boolean;
 }>;
 
@@ -825,6 +829,35 @@ export function signalM4(
 	};
 }
 
+export function signalM5(
+	{ healthReportAt, windowEnd }: Recorded,
+	{ maxHealthReportAgeHours: limit }: Thresholds,
+): SignalResult {
+	if (healthReportAt === undefined)
+		return {
+			state: "unknown",
+			summary: "the newest CI health report was not read",
+			evidence: [],
+		};
+	const ageHours =
+		healthReportAt === null
+			? Number.POSITIVE_INFINITY
+			: (ms(windowEnd) - ms(healthReportAt)) / HOUR_MS;
+	const last =
+		healthReportAt === null
+			? "no CI health report was found"
+			: `the newest CI health report is ${ageHours.toFixed(1)} h old`;
+	return ageHours > limit
+		? {
+				state: "breach",
+				summary: `${last} (limit ${limit} h)`,
+				evidence: [
+					"The CI health job reads every other scheduled workflow, so none of them is watched until it reports again. Start it: `gh workflow run ci-health.yml --ref main`",
+				],
+			}
+		: { state: "clear", summary: last, evidence: [] };
+}
+
 export type EvaluateOptions = Readonly<{
 	thresholds: Thresholds;
 	generatedAt: string;
@@ -842,6 +875,7 @@ export function evaluate(
 		M2: signalM2(metrics, options.thresholds),
 		M3: signalM3(metrics, options.thresholds),
 		M4: signalM4(metrics, options.thresholds),
+		M5: signalM5(recorded, options.thresholds),
 	};
 	return {
 		v: 1,
@@ -961,6 +995,7 @@ export function parseThresholds(value: JsonValue | undefined): Thresholds {
 		maxQueueDwellP90Minutes: field("maxQueueDwellP90Minutes"),
 		maxRunlessEntryMinutes: field("maxRunlessEntryMinutes"),
 		maxQueueStallMinutes: field("maxQueueStallMinutes"),
+		maxHealthReportAgeHours: field("maxHealthReportAgeHours"),
 	};
 }
 
@@ -1422,9 +1457,10 @@ export async function commentOnConflicts(
 export async function lastReportAt(
 	http: Http,
 	repository: string,
+	artifact: string,
 ): Promise<string | undefined> {
 	const page = await http.github(
-		`/repos/${repository}/actions/artifacts?name=${ARTIFACT_NAME}&per_page=1`,
+		`/repos/${repository}/actions/artifacts?name=${artifact}&per_page=1`,
 	);
 	return asText(asObject(asList(asObject(page)?.artifacts)[0])?.created_at);
 }
@@ -1564,7 +1600,7 @@ export async function main(
 			env.GITHUB_EVENT_NAME === "workflow_run" &&
 			thresholds.minIntervalMinutes > 0
 		) {
-			const last = await lastReportAt(http, repository);
+			const last = await lastReportAt(http, repository, ARTIFACT_NAME);
 			if (
 				last &&
 				nowMs - ms(last) < thresholds.minIntervalMinutes * MINUTE_MS
@@ -1579,13 +1615,18 @@ export async function main(
 			? decodeRecorded(readFileSync(replay))
 			: await withEntryMerges(
 					reading,
-					await readRecorded(
-						reading,
-						repository,
-						windowStart,
-						generatedAt,
-						MAX_REQUESTS - RESERVED_FOR_ISSUES,
-					),
+					{
+						healthReportAt:
+							(await lastReportAt(reading, repository, HEALTH_ARTIFACT_NAME)) ??
+							null,
+						...(await readRecorded(
+							reading,
+							repository,
+							windowStart,
+							generatedAt,
+							MAX_REQUESTS - RESERVED_FOR_ISSUES,
+						)),
+					},
 					thresholds,
 					io.conflicts(repository, access.token ?? ""),
 				);
@@ -1620,6 +1661,7 @@ export async function main(
 				M2: NOT_COMPUTED,
 				M3: NOT_COMPUTED,
 				M4: NOT_COMPUTED,
+				M5: NOT_COMPUTED,
 			},
 		};
 	}

@@ -11,6 +11,8 @@ Browser-hosted SQLite EventStore / runtime journal adapter.
 - WAL runs only because OPFS files are opened with exclusive locking, which the
   `opfs-sahpool` VFS needs for WAL (it has no shared memory).
 - Shared schema/migration/commit semantics live in `@hobo/data-eventstore-sqlite`.
+- `readAll` returns one page of at most 1,000 events. `readJournal` from
+  `@hobo/core` reads every page.
 
 ## Dependency
 

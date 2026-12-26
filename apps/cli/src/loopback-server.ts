@@ -25,7 +25,7 @@ export function loopbackPort(server: Server): number {
 	return address.port;
 }
 
-function portInUse(port: number): CliError {
+export function portInUse(port: number): CliError {
 	const retry = "Run again with a different --port.";
 	return new CliError(
 		`Port ${port} is already in use (EADDRINUSE). ${retry}`,

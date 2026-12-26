@@ -16,7 +16,7 @@
   },
   "privileged": null,
   "timeout_minutes": 40,
-  "notes": "Manually run scripts, developer-environment, and CI harness test suites.",
+  "notes": "Scripts, developer-environment, and CI harness test suites. Verification runs them every night and on dispatch.",
   "jobs": [
     "scripts-tests"
   ]

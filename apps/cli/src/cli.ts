@@ -250,7 +250,7 @@ export function createComposedHoboCli(
 		options.yardRuntime !== undefined && options.requireRealExecution !== true;
 	const deployEnv = deployEnvironment();
 	const cloudConfigured =
-		options.hosting !== undefined ||
+		runtime.hostingBudgetRequired === true ||
 		deployEnv.HOBO_PULUMI_LIVE === "1" ||
 		Boolean(
 			(deployEnv.CLOUDFLARE_API_TOKEN && deployEnv.CLOUDFLARE_ACCOUNT_ID) ||

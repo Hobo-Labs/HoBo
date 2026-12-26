@@ -45,6 +45,17 @@ import {
 
 export type DeploymentFact = Readonly<DeploymentObservation>;
 export type DeploymentOperation = Readonly<OperationPlan>;
+export type RemovalAccount = Readonly<{
+	inventoryRef: string;
+	removes: readonly Readonly<{ item: string; charge: string }>[];
+	keeps: readonly Readonly<{
+		item: string;
+		custodian: string;
+		deadline: string;
+		charge: string;
+		next: string;
+	}>[];
+}>;
 export type ResourceCommandHost = AccessContext &
 	Readonly<{
 		observe: () => Promise<DeploymentFact>;
@@ -59,6 +70,7 @@ export type ResourceCommandHost = AccessContext &
 							plan: DeploymentOperation,
 							after: DeploymentFact,
 						) => Promise<boolean>;
+						account?: () => Promise<RemovalAccount>;
 					}
 				>
 			>
@@ -97,6 +109,13 @@ const pause = {
 	effect:
 		"Stop the running services and keep the stored data. Storage and host charges can continue.",
 	rollback: "Resume the same revision with its stored data.",
+} as const;
+
+const cleanup = {
+	effect:
+		"Delete everything listed for removal, stored data included. A deletion that cannot be confirmed stays pending.",
+	rollback:
+		"Destructive. Recover only from a separately verified backup. Deleting does not erase earlier provider events or accounts you connected separately.",
 } as const;
 
 const restartCooldownMs = 300_000;
@@ -188,6 +207,7 @@ function hashes(
 
 function consequences({ request, before }: OperationPlan) {
 	if (request.action === "pause") return pause;
+	if (request.action === "cleanup") return cleanup;
 	if (request.action === "restart")
 		return {
 			effect:
@@ -199,10 +219,7 @@ function consequences({ request, before }: OperationPlan) {
 		return { effect: remedy.next, rollback: remedy.rollback };
 	return {
 		effect: `${request.action} ${request.target}`,
-		rollback:
-			request.action === "cleanup"
-				? "Destructive. Recover only from a separately verified backup."
-				: `Restore ${before.rollbackRef}`,
+		rollback: `Restore ${before.rollbackRef}`,
 	};
 }
 
@@ -336,6 +353,7 @@ type Applied = ReturnType<typeof view> & {
 	maximumCostMicros?: number;
 	evidenceRef?: string | undefined;
 	audit?: ReturnType<typeof progress>["audit"];
+	removal?: RemovalAccount;
 };
 type Grants = ReturnType<typeof resourceAccess>;
 export type ResourceOutcome =
@@ -415,6 +433,10 @@ export function resourceCommands(host: ResourceCommandHost) {
 			refuse("budget");
 		return cost;
 	};
+	const accounted = async (action: OperationAction) => {
+		const removal = await effects[action]?.account?.();
+		return removal && { removal };
+	};
 	const fresh = (approval: OperationApproval, fact: DeploymentFact) => {
 		const {
 			request,
@@ -485,11 +507,17 @@ export function resourceCommands(host: ResourceCommandHost) {
 		fresh(approval, before);
 		cooled(state, request);
 		const maximumCostMicros = await quote(approval.plan);
+		const removal = await accounted(request.action);
 		const currentAccess = await read();
 		currentAccess.authorize("read");
 		if (authorization !== scopeId) verifyExecutor(currentAccess, approval.plan);
 		fresh(approval, before);
-		return { status: "proposed", ...view(approval), maximumCostMicros };
+		return {
+			status: "proposed",
+			...view(approval),
+			maximumCostMicros,
+			...removal,
+		};
 	};
 	const approve = async (approval: OperationApproval): Promise<Applied> => {
 		requireOwner("approve");
@@ -523,8 +551,9 @@ export function resourceCommands(host: ResourceCommandHost) {
 		try {
 			const after = await current();
 			const { evidenceRef } = after;
-			if (after.condition === "unknown") return;
-			if (!dispatched) return { verified: false, evidenceRef };
+			const removing = request.action === "cleanup";
+			if (after.condition === "unknown" && !removing) return;
+			if (!dispatched && !removing) return { verified: false, evidenceRef };
 			if (
 				evidenceRef === before.evidenceRef ||
 				!dispatchWindow(attemptedAtMs, after.observedAtMs, clock())
@@ -532,12 +561,12 @@ export function resourceCommands(host: ResourceCommandHost) {
 				return;
 			const expected = request.action === "pause" ? "stopped" : "healthy";
 			const verified =
-				after.condition === expected &&
+				(removing || after.condition === expected) &&
 				(await effects[request.action]?.verify(
 					structuredClone(plan),
 					after,
 				)) === true;
-			return { verified, evidenceRef };
+			return verified || !removing ? { verified, evidenceRef } : undefined;
 		} catch {
 			return;
 		}
@@ -599,7 +628,23 @@ export function resourceCommands(host: ResourceCommandHost) {
 			status,
 			evidenceRef: evidenceRef ?? plan.before.evidenceRef,
 		};
-		if (intent === "inspect") return { ...result, audit };
+		const settled = async (
+			outcome: Partial<Pick<Applied, "status" | "evidenceRef" | "audit">>,
+		) => {
+			const next = { ...result, ...outcome };
+			if (superseded || next.status === "failed" || next.status === "cancelled")
+				return next;
+			const removal = await effects[request.action]
+				?.account?.()
+				.catch(() => undefined);
+			if (!removal) return next;
+			return {
+				...next,
+				removal:
+					next.status === "recovered" ? { ...removal, removes: [] } : removal,
+			};
+		};
+		if (intent === "inspect") return settled({ audit });
 		if (intent === "cancel") {
 			requireOwner("cancel");
 			if (status !== "approved") return result;
@@ -612,9 +657,9 @@ export function resourceCommands(host: ResourceCommandHost) {
 			verifyExecutor(state, plan);
 			if (!effects[request.action]) refuse("unsupported");
 			const verdict = await probe(plan, attemptedAtMs, true);
-			return { ...result, ...(await settle(plan, attemptedAtMs, verdict)) };
+			return settled(await settle(plan, attemptedAtMs, verdict));
 		}
-		if (status !== "approved") return result;
+		if (status !== "approved") return settled({});
 		cooled(state, request);
 		const effect = effects[request.action];
 		if (!effect) return refuse("unsupported");
@@ -652,10 +697,9 @@ export function resourceCommands(host: ResourceCommandHost) {
 			attemptedAt === undefined
 				? { verified: false, evidenceRef: fact.evidenceRef }
 				: await probe(plan, attemptedAt, dispatched);
-		return {
-			...result,
-			...(await settle(plan, attemptedAt ?? fact.observedAtMs, verdict)),
-		};
+		return settled(
+			await settle(plan, attemptedAt ?? fact.observedAtMs, verdict),
+		);
 	};
 	const dispatch = async (
 		input: JsonValue | ResourceCommand,

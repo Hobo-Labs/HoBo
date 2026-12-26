@@ -25,17 +25,19 @@ and the clock is a number you pass in.
 | Signup required | No — anonymous in both directions | [ttl.sh](https://ttl.sh) | 2026-12-25 |
 | Credential | None issued, none accepted | [ttl.sh](https://ttl.sh) | 2026-12-25 |
 | Read access | Anyone holding the reference can pull | [ttl.sh](https://ttl.sh) | 2026-12-25 |
-| Lifetime | The TTL in the tag, `1m`–`24h` | [replicatedhq/ttl.sh](https://github.com/replicatedhq/ttl.sh) | 2026-12-25 |
-| Delete | No public delete is documented, so HoBo relies on expiry | same | 2026-12-25 |
-| Claim | Does not exist | same | 2026-12-25 |
-| Cost | Free, on the service's own allowance | same | 2026-12-25 |
+| Lifetime | The TTL in the tag, from minutes to `24h` | [ttl.sh](https://ttl.sh) | 2026-12-25 |
+| Cost | Free, on the service's own allowance | [ttl.sh](https://ttl.sh) | 2026-12-25 |
+| Delete | No public delete is documented, so HoBo relies on expiry | [replicatedhq/ttl.sh](https://github.com/replicatedhq/ttl.sh) | no human check recorded |
+| Claim | Does not exist | same | no human check recorded |
 
 The rows citing [ttl.sh](https://ttl.sh) were read off the live landing page on
 2026-12-25, which is where the wording "set your TTL from minutes to 24 hours"
 and the `:5m | :1h | :24h` examples come from, and `TTL_SH_SOURCE_REFS` marks that
 source `verified: true`. Nobody recorded a review of the `replicatedhq/ttl.sh`
-repository on that date, so it stays `verified: false`, and a catalog owner can
-see that before signing the evidence.
+repository on that date, so it stays `verified: false`, its rows carry no
+date, and a catalog owner can see that before signing the evidence. Its
+README now says "Tag expiry is handled separately and is not yet wired up in
+this repo", so the lifetime rests on the landing page.
 
 ### What the published source shows, but nobody promises
 

@@ -208,8 +208,9 @@ Integration runs changed shell lint and scoped npm staging in `release-contract`
 The scripts lane checks the OCI manifest, Dockerfiles and image defaults. During
 promotion the release matrix, CLI and MCP jobs inspect the actual image at the
 release revision before exporting its layout. Publication requires all three
-producers to succeed. Manual lane `release-oci-live` exercises the whole image
-chain locally on a runner. The release train checks the engine pricing subpath in a clean npm consumer.
+producers to succeed. On pull requests `release-staging` stages the affected images and installs
+the packed SDK, and `release-oci-live` builds the images whose recipe changed;
+a manual `release-oci-live` run builds them all. The release train checks the engine pricing subpath in a clean npm consumer.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
