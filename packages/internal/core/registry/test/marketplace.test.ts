@@ -293,12 +293,20 @@ it.each([
 });
 
 it.each([
-	{ identity: undefined, status: "missing" },
-	{ identity: { ...LATER, expiresAt: NOW }, status: "expired" },
-	{ identity: { ...LATER, verifiedAt: NOW + 1 }, status: "missing" },
+	{ identity: undefined, status: "missing", why: "is missing" },
+	{
+		identity: { ...LATER, expiresAt: NOW },
+		status: "expired",
+		why: "has expired",
+	},
+	{
+		identity: { ...LATER, verifiedAt: NOW + 1 },
+		status: "missing",
+		why: "is missing",
+	},
 ])(
 	"shows a publisher identity check as $status",
-	async ({ identity, status }) => {
+	async ({ identity, status, why }) => {
 		const { identity: _, ...unchecked } = publisher;
 		const listed = {
 			...unchecked,
@@ -307,7 +315,7 @@ it.each([
 		expect(await open([good], { publishers: [listed] }).get(REF)).toMatchObject(
 			{
 				state: "preview-only",
-				reasons: [`The publisher identity is ${status}.`],
+				reasons: [`The publisher identity ${why}.`],
 				evidence: { identity: { status } },
 			},
 		);

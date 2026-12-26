@@ -15,6 +15,7 @@ import { type BundleManifest, ingestBundleManifest } from "../ingest.js";
 import { searchBundles } from "../search.js";
 import {
 	checkListingSignature,
+	type EvidenceStatus,
 	type ListingEvidence,
 	listingEvidence,
 } from "./evidence.js";
@@ -87,6 +88,15 @@ const EVIDENCE_NAMES = {
 	securityReview: "security review",
 } as const satisfies Record<keyof ListingEvidence, string>;
 
+const SHORTFALLS = {
+	expired: "has expired",
+	failed: "did not pass",
+	missing: "is missing",
+} as const satisfies Record<
+	Exclude<EvidenceStatus["status"], "verified">,
+	string
+>;
+
 const MAX_DEPTH = 32;
 
 const nestsWithin = (value: JsonValue, depth: number): boolean =>
@@ -126,9 +136,12 @@ function standing(
 		return { state, reasons: reason === undefined ? [] : [reason] };
 	const reasons = (
 		["identity", "provenance", "conformance", "securityReview"] as const
-	)
-		.filter((kind) => evidence[kind].status !== "verified")
-		.map((kind) => `The ${EVIDENCE_NAMES[kind]} is ${evidence[kind].status}.`);
+	).flatMap((kind) => {
+		const { status } = evidence[kind];
+		return status === "verified"
+			? []
+			: [`The ${EVIDENCE_NAMES[kind]} ${SHORTFALLS[status]}.`];
+	});
 	if (tier === "generated-sandbox")
 		reasons.unshift("Generated entries are for trying out only.");
 	return reasons.length > 0
