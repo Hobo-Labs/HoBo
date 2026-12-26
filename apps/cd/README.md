@@ -210,7 +210,8 @@ in `HOBO_CD_SETTINGS`, so `hobo serve cd` and `hobo cd` open the same journal on
 any machine signed in to the store. All default members are one
 vendor in one region, which the fleet reports as a shortfall when it opens.
 
-An unclaimed Neon database expires 72 hours after HoBo creates it. Claim the
+An unclaimed Neon database expires 72 hours after HoBo creates it. `hobo cd up`
+prints the time and the claim command for each database it creates. Claim the
 members to keep them, one at a time:
 
 1. Run `hobo cd journal claim <member>`, for example `journal-1`. HoBo puts a link
