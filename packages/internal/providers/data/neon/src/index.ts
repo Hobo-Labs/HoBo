@@ -12,6 +12,46 @@ export {
 	type NeonEndpoints,
 } from "./binding.js";
 export {
+	CLAIMABLE_NEON_ORIGIN,
+	type ClaimableNeonAllocation,
+	type ClaimableNeonClient,
+	type ClaimableNeonClientOptions,
+	type ClaimableNeonConnection,
+	type ClaimableNeonHandover,
+	type ClaimableNeonIdentity,
+	type ClaimableNeonIntent,
+	type ClaimableNeonIntentStore,
+	type ClaimableNeonProgress,
+	claimableNeonHttp,
+	createClaimableNeonClient,
+	parseClaimableNeonIdentity,
+	parseClaimableNeonIntent,
+	type RegisterClaimableNeonInput,
+	type RegisteredClaimableNeon,
+	serializeClaimableNeonIdentity,
+} from "./claimable-client.js";
+export {
+	CLAIMABLE_NEON_DEFINITION_ID,
+	CLAIMABLE_NEON_EVIDENCE_CHECKED_AT,
+	CLAIMABLE_NEON_LIMITS,
+	CLAIMABLE_NEON_PRODUCT,
+	CLAIMABLE_NEON_SOURCES,
+	type ClaimableNeonCandidateOverrides,
+	type ClaimableNeonProduct,
+	createClaimableNeonCandidate,
+} from "./claimable-definition.js";
+export {
+	type ClaimableNeonAccess,
+	type ClaimableNeonClaimOffer,
+	type ClaimableNeonDriver,
+	type ClaimableNeonObservation,
+	type ClaimableNeonProvision,
+	type ClaimableNeonState,
+	type ClaimableNeonTarget,
+	createClaimableNeonDriver,
+} from "./claimable-driver.js";
+export { createClaimableNeonResolver } from "./claimable-resolver.js";
+export {
 	type CreateDatabaseInput,
 	type CreateDatabaseOutcome,
 	createInMemoryIdempotencyStore,

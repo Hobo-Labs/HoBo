@@ -23,10 +23,42 @@ no new databases:
 - The refusal also covers a create whose outcome was never recorded. Its journal
   entry stays as it was, so check it before you treat the database as absent.
 
-Claimable Neon is a different API with a separate host, identity tokens and
-claim flow ([reference](https://neon.com/docs/reference/claimable-neon)). This
-package does not support it. The low-level `createNeonClient().createDatabase()`
+Its replacement, Claimable Neon, is a different API. [Claimable
+Neon](#claimable-neon) describes this package's support for it. The low-level `createNeonClient().createDatabase()`
 call is not blocked: `hobo cd up` still uses it for its journal databases.
+
+## Claimable Neon
+
+`createClaimableNeonClient()`, `createClaimableNeonDriver()` and
+`createClaimableNeonResolver()` use the API at `https://claimable.neon.tech`.
+
+Selection refuses the product with `EVIDENCE_STALE` until a person has read the
+pages in `CLAIMABLE_NEON_SOURCES` and recorded the date in
+`CLAIMABLE_NEON_EVIDENCE_CHECKED_AT`. The date expires after 90 days.
+
+- **Create.** One unauthenticated registration asks for Postgres and returns a
+  project and an identity assertion. Neon documents no idempotency key and no
+  lookup, so a registration is sent at most once per key. If its answer is lost,
+  the key stays in flight and `PROVIDER_OPERATION_AMBIGUOUS` says so. A project
+  created that way expires unclaimed.
+- **Read.** The assertion is exchanged for a 15-minute access token, which reads
+  the pooled connection string. The direct endpoint is that host without
+  `-pooler`. Both strings go to secret custody.
+- **Hand over.** `handOver()` asks for a claim link and stores it in custody. A
+  link lasts 15 minutes and replaces the previous one, so call it when the owner
+  is ready. `claimState()` then follows the transfer. `awaiting-owner` means the
+  owner has not finished: if the link has expired, call `handOver()` again.
+- **After the claim.** Neon revokes the access tokens and the database password.
+  The data stays. The owner takes a new connection string from Neon and replaces
+  the stored one.
+
+The assertion controls the project until it is claimed. The intent store and
+secret custody hold it; records, receipts and errors never do.
+
+These parts are refused because Neon's pages do not describe them well enough:
+deleting a project, revoking an assertion, choosing a region, and logical
+replication. A rejected assertion is reported as `closed`, because Neon does not
+say whether the project was claimed or expired.
 
 ## Account-owned projects
 

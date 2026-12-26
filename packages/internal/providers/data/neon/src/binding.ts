@@ -37,6 +37,8 @@ export type BuildBindingInput = {
 	readonly expiresAtMs?: number;
 	readonly producerEvidenceRef: string;
 	readonly databaseName: string;
+	readonly rotationSupported: boolean;
+	readonly revocationSupported: boolean;
 };
 
 export function endpointsFor(
@@ -93,8 +95,8 @@ export function buildNeonCapabilityBinding(
 			? { expiresAtMs: input.expiresAtMs }
 			: undefined),
 		renewable: false,
-		rotationSupported: true,
-		revocationSupported: true,
+		rotationSupported: input.rotationSupported,
+		revocationSupported: input.revocationSupported,
 		producerEvidenceRef: input.producerEvidenceRef,
 	};
 
