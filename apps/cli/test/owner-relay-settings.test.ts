@@ -70,7 +70,10 @@ it("lets the owner correct a mistyped token before a single deposit", async () =
 });
 it("refuses mismatched installation, saved origin or stale readback", async () => {
 	const { entries, request, deposit, run } = fixture();
-	await expect(run(11)).rejects.toThrow();
+	await expect(run(11)).rejects.toMatchObject({ code: "HOBO_OWNER_CANCELLED" });
+	expect(request).toHaveBeenCalledOnce();
+	expect(request.mock.calls[0]?.[1].message).toContain("installation 11");
+	request.mockClear();
 	entries.set("HOBO_CI_PUBLIC_URL", "https://other.example.test");
 	await expect(run()).rejects.toThrow();
 	expect(deposit).not.toHaveBeenCalled();
@@ -141,4 +144,93 @@ it("rechecks an unavailable readback without replaying an approved relay write",
 	expect(request.mock.calls[1]?.[1].recovery).toMatchObject({
 		submit: "Retry read",
 	});
+});
+
+it("rechecks a corrected saved policy without losing private inputs or replaying credentials", async () => {
+	const { entries, request, deposit, run } = fixture();
+	entries.delete("HOBO_CI_CONFIG_JSON");
+	entries.set("HOBO_CI_CONTROL_TOKENS_JSON", "{}");
+	request
+		.mockResolvedValueOnce({
+			action: "accept",
+			content: { HOBO_CI_CONFIG_JSON: settings.HOBO_CI_CONFIG_JSON },
+		})
+		.mockImplementationOnce(async () => {
+			entries.set(
+				"HOBO_CI_CONTROL_TOKENS_JSON",
+				settings.HOBO_CI_CONTROL_TOKENS_JSON,
+			);
+			return { action: "accept", content: {} };
+		})
+		.mockResolvedValueOnce(approval);
+	await run();
+	expect(request).toHaveBeenCalledTimes(3);
+	expect(request.mock.calls[1]?.[1].recovery).toMatchObject({
+		submit: "Recheck access",
+	});
+	expect(JSON.stringify(request.mock.calls)).not.toContain(
+		settings.HOBO_CI_ACCOUNT_TOKEN,
+	);
+	expect(JSON.stringify(request.mock.calls)).not.toContain(
+		settings.HOBO_CI_CONFIG_JSON,
+	);
+	expect(deposit).toHaveBeenCalledOnce();
+	expect(deposit.mock.calls[0]?.[0]).toEqual(
+		new Map([["HOBO_CI_CONFIG_JSON", settings.HOBO_CI_CONFIG_JSON]]),
+	);
+});
+
+it("does not accept a different GitHub App during account repair", async () => {
+	const { entries, request, deposit, run } = fixture();
+	entries.set("HOBO_CI_ACCOUNT_TOKEN", "x".repeat(40));
+	request.mockImplementationOnce(async () => {
+		entries.set("HOBO_CI_ACCOUNT_TOKEN", settings.HOBO_CI_ACCOUNT_TOKEN);
+		entries.set("HOBO_CI_GITHUB_APP_ID", "9876543");
+		return { action: "accept", content: {} };
+	});
+	await expect(run()).rejects.toMatchObject({
+		code: "HOBO_OWNER_PREFLIGHT_FAILED",
+	});
+	expect(request).toHaveBeenCalledOnce();
+	expect(deposit).not.toHaveBeenCalled();
+});
+
+it("does not reuse a token removed during a policy recheck", async () => {
+	const { entries, request, deposit, run } = fixture();
+	entries.set("HOBO_CI_CONTROL_TOKENS_JSON", "{}");
+	request.mockImplementationOnce(async () => {
+		entries.delete("HOBO_CI_ACCOUNT_TOKEN");
+		entries.set(
+			"HOBO_CI_CONTROL_TOKENS_JSON",
+			settings.HOBO_CI_CONTROL_TOKENS_JSON,
+		);
+		return { action: "accept", content: {} };
+	});
+	await expect(run()).rejects.toMatchObject({
+		code: "HOBO_OWNER_PREFLIGHT_FAILED",
+	});
+	expect(request).toHaveBeenCalledOnce();
+	expect(deposit).not.toHaveBeenCalled();
+});
+
+it("retries an unavailable store read and verifies the corrected token without a write", async () => {
+	const { entries, request, deposit, store, run } = fixture();
+	entries.set("HOBO_CI_ACCOUNT_TOKEN", "x".repeat(40));
+	const read = store.read;
+	request
+		.mockImplementationOnce(async () => {
+			entries.set("HOBO_CI_ACCOUNT_TOKEN", settings.HOBO_CI_ACCOUNT_TOKEN);
+			store.read = async () => {
+				store.read = read;
+				throw new Error("temporary");
+			};
+			return { action: "accept", content: {} };
+		})
+		.mockResolvedValueOnce({ action: "accept", content: {} });
+	await run();
+	expect(request.mock.calls[1]?.[1].recovery).toMatchObject({
+		submit: "Retry read",
+	});
+	expect(request).toHaveBeenCalledTimes(2);
+	expect(deposit).not.toHaveBeenCalled();
 });
