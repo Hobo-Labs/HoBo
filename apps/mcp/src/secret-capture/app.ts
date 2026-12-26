@@ -277,6 +277,7 @@ type Ticket = {
 	page: OwnerPage | undefined;
 	pageServed: boolean;
 	attempts: number;
+	writeUnconfirmed?: boolean;
 	delivering: boolean;
 };
 
@@ -1017,8 +1018,12 @@ export function createSecretCaptureApp(
 			return refusalResult(
 				new SecretCaptureError(
 					"SECRET_CAPTURE_ATTEMPTS_EXHAUSTED",
-					`${ticket.spec.name} was refused ${ticket.attempts} times; this capture is closed.`,
-					`Open a new one with ${CAPTURE_SECRET_TOOL}.`,
+					ticket.writeUnconfirmed
+						? `This capture is closed. HoBo could not confirm whether ${ticket.spec.name} was stored.`
+						: `${ticket.spec.name} was refused ${ticket.attempts} times; this capture is closed.`,
+					ticket.writeUnconfirmed
+						? "Check the entry in the owner store before trying again."
+						: `Open a new one with ${CAPTURE_SECRET_TOOL}.`,
 				),
 				ticket.spec.name,
 			);
@@ -1178,6 +1183,12 @@ export function createSecretCaptureApp(
 		} catch (error) {
 			const code =
 				error instanceof SecretStoreConnectorError ? error.code : "unavailable";
+			if (
+				code === "unavailable" &&
+				ticket.spec.target !== "writer" &&
+				ticket.spec.target !== "handoff"
+			)
+				ticket.writeUnconfirmed = true;
 			const refusal =
 				ticket.spec.target === "writer"
 					? new SecretCaptureError(
@@ -1187,10 +1198,14 @@ export function createSecretCaptureApp(
 						)
 					: new SecretCaptureError(
 							"SECRET_STORE_WRITE_FAILED",
-							`The secret store did not store ${ticket.spec.name} (${code}).`,
-							code === "ownership-unproven"
-								? "The store already has an entry of that name HoBo cannot tell it made, and it was left unchanged. Add the metadata managed-by=hobo to it to hand it over to HoBo, or rename it; the writer identity also needs the Describe Secret permission to see the metadata. Then submit again."
-								: "Check the writer identity's role on this folder, then submit again.",
+							ticket.writeUnconfirmed
+								? `HoBo could not confirm whether ${ticket.spec.name} was stored (${code}).`
+								: `The secret store did not store ${ticket.spec.name} (${code}).`,
+							ticket.writeUnconfirmed
+								? "Check the entry in the owner store and the writer identity's role before trying again."
+								: code === "ownership-unproven"
+									? "The store already has an entry of that name HoBo cannot tell it made, and it was left unchanged. Add the metadata managed-by=hobo to it to hand it over to HoBo, or rename it; the writer identity also needs the Describe Secret permission to see the metadata. Then submit again."
+									: "Check the writer identity's role on this folder, then submit again.",
 						);
 			return failed(ticket, refusal, "secret.CaptureRefused", code);
 		}

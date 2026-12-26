@@ -19,6 +19,7 @@
  *    registration only makes a product visible to that judgement.
  */
 
+import { DIGITALOCEAN_DROPLET_DEFINITION } from "@hobo/cloud-digitalocean";
 import {
 	NETLIFY_DEFINITIONS,
 	semanticsToSelectionCandidate,
@@ -141,6 +142,7 @@ export const FIRST_PARTY_DEFINITIONS: readonly ResourceDefinition[] =
 			toResourceDefinition(NEON_RESOURCE_DEFINITION),
 			toResourceDefinition(PRISMA_RESOURCE_DEFINITION),
 			toResourceDefinition(TTL_SH_RESOURCE_DEFINITION),
+			toResourceDefinition(DIGITALOCEAN_DROPLET_DEFINITION),
 			...NETLIFY_DEFINITIONS.map(toResourceDefinition),
 			...VERCEL_SPONSORED_DEFINITIONS.map(toResourceDefinition),
 			...LOCAL_DEFINITIONS.map(toResourceDefinition),

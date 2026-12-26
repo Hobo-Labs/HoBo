@@ -239,6 +239,14 @@ function skippedIdentityStep(detail: string): PreparedStep {
 	return { id: "cd-identity", outcome: "unchanged", detail };
 }
 
+function identityClaim(store: OpenedSecretStore) {
+	if (!store.port.createOnly)
+		throw new Error(
+			"Saving a new CD workload identity requires atomic create in the owner store.",
+		);
+	return store.port.createOnly.bind(store.port);
+}
+
 export async function ensureCdWorkloadIdentity(
 	input: Readonly<{
 		store: OpenedSecretStore;
@@ -276,9 +284,11 @@ export async function ensureCdWorkloadIdentity(
 		throw new Error(
 			`Could not read ${CD_WORKLOAD_IDENTITY_ENTRY} from the owner store.`,
 		);
-	const savedIdentity =
-		kept.status === "ok" ? recordedIdentity(kept.material ?? "") : undefined;
-	if (savedIdentity === undefined)
+	const selection =
+		kept.status === "ok"
+			? { savedIdentity: recordedIdentity(kept.material ?? "") }
+			: { createOnly: identityClaim(store) };
+	if (selection.savedIdentity === undefined)
 		await store.port.proveWritable?.([CD_WORKLOAD_IDENTITY_ENTRY]);
 	const projectId = await (deps.enableProjectOidc ?? enableVercelProjectOidc)(
 		vercelToken,
@@ -299,8 +309,8 @@ export async function ensureCdWorkloadIdentity(
 	});
 	let identityId: OwnedIdentity;
 	let outcome: PreparedStep["outcome"];
-	if (savedIdentity !== undefined) {
-		identityId = savedIdentity;
+	if (selection.createOnly === undefined) {
+		identityId = selection.savedIdentity;
 		await admin.updateOidcAuth(identityId, trust);
 		outcome = "unchanged";
 	} else {
@@ -308,42 +318,32 @@ export async function ensureCdWorkloadIdentity(
 			projectId: binding.projectId,
 			name: project,
 		});
-		if (named !== undefined) {
-			if (await admin.oidcAuthAttached(named))
-				await admin.updateOidcAuth(named, trust);
-			else await admin.attachOidcAuth(named, trust);
-			await store.port.put(CD_WORKLOAD_IDENTITY_ENTRY, named);
-			vault.put(
-				CD_STORE_COORDINATES_HANDOFF,
-				cdStoreCoordinatesText({ ...binding, identityId: named }),
-			);
-			return {
-				id: "cd-identity",
-				outcome: "created",
-				detail: `Infisical identity ${project} already in the project now also trusts Vercel project ${project} (${environment}, team ${teamSlug}); its id is in ${store.id}`,
-			};
-		}
-		const made = await admin.createProjectIdentity({
-			projectId: binding.projectId,
-			name: project,
-			role: "viewer",
-		});
-		await admin.attachOidcAuth(made.identityId, trust);
-		const saved = store.port.createOnly
-			? await store.port.createOnly(CD_WORKLOAD_IDENTITY_ENTRY, made.identityId)
-			: undefined;
-		if (saved !== undefined && !saved.created) {
-			await admin.deleteIdentity(made.identityId);
+		const candidate =
+			named ??
+			(
+				await admin.createProjectIdentity({
+					projectId: binding.projectId,
+					name: project,
+					role: "viewer",
+				})
+			).identityId;
+		if (named !== undefined && (await admin.oidcAuthAttached(named)))
+			await admin.updateOidcAuth(named, trust);
+		else await admin.attachOidcAuth(candidate, trust);
+		const saved = await selection.createOnly(
+			CD_WORKLOAD_IDENTITY_ENTRY,
+			candidate,
+		);
+		if (saved.created) identityId = candidate;
+		else {
 			const winner = await store.port.access(CD_WORKLOAD_IDENTITY_ENTRY);
 			if (winner.status !== "ok" || !winner.material)
 				throw new Error(
 					"The CD workload identity's id could not be read back.",
 				);
 			identityId = recordedIdentity(winner.material);
-		} else {
-			if (saved === undefined)
-				await store.port.put(CD_WORKLOAD_IDENTITY_ENTRY, made.identityId);
-			identityId = made.identityId;
+			if (named === undefined && identityId !== candidate)
+				await admin.deleteIdentity(candidate);
 		}
 		outcome = "created";
 	}

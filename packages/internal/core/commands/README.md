@@ -74,6 +74,18 @@ deployment's stream or, for unbudgeted CD delivery, from the converged
 observation. `hobo plan` and both previews show an account that may not use the
 deployment what they show when nothing is deployed. An account with the same
 name from another sign-in issuer is a different account.
+
+When `plan`, `up`, `down` or `dev` succeeds, its message ends with
+`Execution: <label>.` and `data.execution` holds the record from
+`@hobo/core/execution-evidence`. A plan and every `--what-if` add
+"Preview only, nothing changed." before the label. The composition root passes
+the record as `execution` to `createPlanCommand`, `createUpCommand` and
+`createDownCommand`; without one the output has no label. `dev` reports a
+local emulator, or this computer when the component host is `oci`. A hosted plan
+without a session is labelled "Needs your account". `withExecution` adds the
+same line to a command built elsewhere and leaves refusals and results that
+already carry a label unchanged.
+
 An uncertain provider apply returns `needs-human` immediately and does not
 route the resource to another provider while reconciliation is required.
 

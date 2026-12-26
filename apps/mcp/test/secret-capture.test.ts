@@ -729,8 +729,49 @@ describe("refusals before anything is opened", () => {
 		).toMatchObject({ code: "MCP_APPS_NOT_NEGOTIATED" });
 	});
 
+	it("keeps an unconfirmed write visible after later refusals and closure", async () => {
+		const { app, store, watch } = setup();
+		const name = "HOBO_CI_WEBHOOK_SECRET";
+		const value = synthetic("SYNTHETIC-webhook", 24);
+		const ticket = ticketOf(
+			await app.callTool(CAPTURE_SECRET_TOOL, { name }, APPS),
+		);
+		const write = store.connector.store.bind(store.connector);
+		vi.spyOn(store.connector, "store")
+			.mockImplementationOnce(async (...args) => {
+				await write(...args);
+				throw new SecretStoreConnectorError("unavailable");
+			})
+			.mockRejectedValue(new SecretStoreConnectorError("forbidden"));
+		for (let i = 0; i < 5; i++) {
+			const answer = result(
+				watch.outcome(
+					await app.callTool(
+						SUBMIT_SECRET_VALUE_TOOL,
+						{
+							ticketId: ticket.ticketId,
+							formToken: ticket.formToken,
+							sealed: await sealAsTheFormDoes(ticket, value),
+						},
+						APPS,
+					),
+				),
+			);
+			expect(answer.content[0]?.text).toContain("could not confirm");
+			expect(answer.structuredContent).toMatchObject({
+				code:
+					i === 4
+						? "SECRET_CAPTURE_ATTEMPTS_EXHAUSTED"
+						: "SECRET_STORE_WRITE_FAILED",
+			});
+		}
+		expect(store.runtime.names()).toContain(name);
+		watch.assertNever(value);
+	});
+
 	it.each([
 		{ failStore: "forbidden", remedy: "the writer identity's role" },
+		{ failStore: "unavailable", remedy: "Check the entry in the owner store" },
 		{ failStore: "ownership-unproven", remedy: "metadata managed-by=hobo" },
 	])(
 		"reports the store failure $failStore by its code only, with its remedy",
@@ -762,6 +803,8 @@ describe("refusals before anything is opened", () => {
 			});
 			expect(answer.content[0]?.text).toContain(`(${failStore})`);
 			expect(JSON.stringify(answer)).toContain(remedy);
+			if (failStore === "unavailable")
+				expect(answer.content[0]?.text).toContain("could not confirm");
 			watch.assertNever(value);
 		},
 	);
