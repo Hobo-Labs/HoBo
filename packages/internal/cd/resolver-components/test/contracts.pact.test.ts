@@ -7,7 +7,7 @@
 // must contain the pact body (subset match).
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { JsonValue } from "@hobo/core";
+import { type JsonValue, ResolverError } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
 	buildReferenceComponent,
@@ -154,6 +154,43 @@ describe("pact: ResolverComponentHost (consumer @hobo/cd-core/reconcile)", () =>
 				observe.response.body,
 			),
 		).toBe(true);
+	});
+
+	it("honors the ownership refusal interaction", async () => {
+		const expected = document.interactions.find(({ response }) =>
+			contains(response.body, { code: "RESOLVER_OWNERSHIP_UNPROVEN" }),
+		);
+		if (expected === undefined) throw new Error("pact has no refusal");
+		const reference = httpArtifactUpload([
+			{ host: "static.example.net", credential: true },
+		]);
+		const { component } = await hosted(
+			buildReferenceComponent(reference).manifestJson,
+			reference.guest,
+			reference.source,
+		);
+		const [resolver] = componentResolvers({ components: [component] });
+		const upstream = new Upstream().route("GET https://static", () =>
+			respond(200, "theirs", { "x-hobo-artifact-digest": sha("theirs") }),
+		);
+		const error = await resolver
+			?.reconcile(
+				request(
+					"http/artifact-upload",
+					{
+						uploadUrl: "https://static.example.net/site/index.html",
+						artifactDigest: sha("v1"),
+						content: "v1",
+					},
+					undefined,
+					`sha256:${"a1".repeat(32)}`,
+				),
+				upstream.transport,
+			)
+			.catch((caught: ResolverError) => caught);
+		if (!(error instanceof ResolverError)) throw new Error("no refusal");
+		expect(contains({ code: error.code }, expected.response.body)).toBe(true);
+		expect(upstream.requests.map(({ method }) => method)).toEqual(["GET"]);
 	});
 
 	it("honors the egress refusal interaction", async () => {

@@ -4,6 +4,7 @@ import {
 	type ArtifactRef,
 	type BuildManifestRecord,
 	BuildManifestRecordSchema,
+	type ProvenanceRef,
 	type ReasonRecord,
 } from "../_generated/cd_pb.js";
 import type {
@@ -15,6 +16,7 @@ import type {
 	Outcome,
 	TelemetrySink,
 } from "../ports.js";
+import type { SignedReleases } from "../provenance/signed-releases.js";
 import { hashHex, parseDigest } from "./digest.js";
 import {
 	ARTIFACT_REASON,
@@ -35,6 +37,7 @@ export type ArtifactVerifierDeps = CdBase & {
 	readonly registries?: ReadonlyMap<string, ArtifactRegistryVerifier>;
 	readonly http: HttpTransport;
 	readonly telemetry?: TelemetrySink;
+	readonly signedReleases?: SignedReleases;
 };
 
 type Check = ReasonRecord | undefined;
@@ -171,6 +174,7 @@ function indirectMismatch(
 async function verifyOne(
 	d: ArtifactVerifierDeps,
 	artifact: ArtifactRef,
+	provenance: readonly ProvenanceRef[],
 ): Promise<Check> {
 	const digest = parseDigest(artifact.digest);
 	if (digest === undefined)
@@ -192,6 +196,11 @@ async function verifyOne(
 	if (ecosystem === "git" || ecosystem === "http") {
 		const copy = await storedCopy(d.artifacts, digest, artifact.name);
 		if (copy.reason !== undefined) return copy.reason;
+		if (
+			copy.bytes === undefined &&
+			d.signedReleases?.attests(artifact, provenance)
+		)
+			return undefined;
 		if (copy.bytes === undefined)
 			return reason(
 				ARTIFACT_REASON.unverifiable,
@@ -251,7 +260,7 @@ export function createArtifactVerifier(
 							artifact.name,
 						),
 					]);
-				const failed = await verifyOne(d, artifact);
+				const failed = await verifyOne(d, artifact, manifest.provenance);
 				emit(d.telemetry, ARTIFACT_METRICS.verified, ctx.now(), {
 					ecosystem: artifact.ecosystem === "" ? "store" : artifact.ecosystem,
 					outcome: failed === undefined ? "verified" : failed.code,

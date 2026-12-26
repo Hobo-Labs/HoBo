@@ -93,6 +93,10 @@ import {
 	reviewArtifactRelease,
 } from "../promotion/release.js";
 import type { PromotionServiceDeps } from "../promotion/service.js";
+import {
+	createSignedReleases,
+	type SignedReleaseRule,
+} from "../provenance/signed-releases.js";
 import { createInProcessTransport } from "../reconcile/transport.js";
 import {
 	createDeliveryActions,
@@ -219,6 +223,7 @@ export type CdComposeInput = Readonly<{
 	>;
 	/** Provenance trust policy (builder ids, signer identities, Sigstore roots). */
 	trustPolicy: JsonObject;
+	signedReleases?: SignedReleaseRule;
 	/** The delivery authorization pack (D15). */
 	policyPack: PolicyPack;
 	topology: TopologyReader;
@@ -340,7 +345,20 @@ export function wireContinuousDelivery(
 		"artifacts",
 		f.createArtifactStore(input.artifactStore, base),
 	);
-	const artifactVerifierDeps = { ...base, artifacts, http: input.http };
+	const signed = input.signedReleases
+		? {
+				signedReleases: createSignedReleases(
+					{ ...base, http: input.http },
+					input.signedReleases,
+				),
+			}
+		: undefined;
+	const artifactVerifierDeps = {
+		...base,
+		artifacts,
+		http: input.http,
+		...signed,
+	};
 	const artifactVerifier = f.createArtifactVerifier(
 		input.artifactRegistries
 			? { registries: input.artifactRegistries, ...artifactVerifierDeps }
@@ -352,6 +370,7 @@ export function wireContinuousDelivery(
 			...base,
 			artifacts: artifactVerifier,
 			telemetry: sink,
+			...signed,
 		}),
 	);
 	const releases = put(
@@ -424,6 +443,7 @@ export function wireContinuousDelivery(
 		provenance,
 		authorizer,
 		webhookSecrets: input.webhookSecrets ?? input.credentials,
+		...signed,
 	};
 	const sources = f.createBuildSources(
 		input.webhookReceivers

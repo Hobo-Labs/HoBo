@@ -198,7 +198,7 @@ recipes name.
 
 The offer shows the size, region, image, access, end time and the most the
 server may cost. That maximum is a limit, not the provider's price. `hobo up`
-reads the current price and stops before it creates anything if the server would
+reads the current price and stops before it creates a server if that would
 cost more by the end time. The owner store supplies `DIGITALOCEAN_TOKEN` through
 the project's owner session.
 
@@ -227,6 +227,30 @@ owner mark. If the provider never answered the create request, HoBo sends no
 second one for ten minutes, because the first server may still appear. In that
 time `hobo down --delete` also keeps the record open. A server that appears
 later than that is not found, so check the account if a request went unanswered.
+
+#### Sign in on a server without a browser
+
+`hobo up` prepares the server's sign-in from your own computer before it rents
+anything. If it cannot, it says why and creates no server. You need:
+
+- Infisical as the CD owner store. 1Password and Bitwarden are refused, because
+  each needs one of your store credentials on the server.
+- `HOBO_OIDC_ISSUER` set to an issuer with device sign-in that Infisical can reach
+  over HTTPS.
+- A current `hobo login` on your own computer.
+
+`hobo up` then creates an Infisical project and a machine identity for this server,
+and prints `export` lines without secrets. In the provider's console, paste them
+into the server's shell and run `hobo login`. Approve its code from any device.
+`hobo up` on the server uses that sign-in until it expires and does not ask again
+before then. In a new shell, paste the lines again. `hobo status` on your own
+computer shows them.
+
+The server can read its own Infisical project and not your others. Your store
+credentials never reach it. Its saved HoBo sign-in can open that project until it
+expires. `hobo down --delete` does not remove the project or the identity, both
+named `hobo-server-…`. Delete the identity in Infisical afterwards. Keep the project
+while you keep a backup from that server, because the backup's key is only there.
 
 The held amount is separate from a hosting budget. A project that requires a
 hosting budget cannot rent a server yet, and `hobo up` refuses with
@@ -288,7 +312,8 @@ it. It serves none of the routes of `hobo serve control`.
       "equals": "globex",
       "tenant": "globex"
     }
-  ]
+  ],
+  "operatorTenant": "yard-operators"
 }
 ```
 
@@ -304,6 +329,13 @@ it. It serves none of the routes of `hobo serve control`.
   sign-in carries that whole value: `globex` does not match the group
   `globex contractors`. Someone without either has no access. Restart the
   command after you change the file.
+- `operatorTenant` turns on the admin pages at `/console/admin`. Everyone whom
+  `people` or `claims` places in that tenant can see every tenant with recorded
+  deployments or organizations, so give it to operators and nobody else. For
+  everyone else, owners of an organization included, the pages do not exist.
+  They are read-only and report no limits. Nothing in this command closes or
+  erases a tenant, so each one is shown as open. Leave it out to serve no admin
+  pages.
 - A project can join a workspace only when HoBo recorded its deployment for the
   same tenant and the person who adds it holds that deployment, after signing in
   with `hobo login` at the same OIDC issuer.
@@ -1644,6 +1676,18 @@ inventory does not list are blocked.
 Review the named plan and resolve its blockers before any cutover. The
 assessment reads a local inventory. The source account, data transfer and
 route changes remain owner-managed.
+
+## Organization catalogs
+
+`hobo plan` and `hobo up` for a cloud target, `hobo ci up` and CD promotions read the organization catalogs that `hobo serve console` keeps in the same HoBo home. A provider that the organization does not allow is refused before anything changes, with the owner's reason. A home without organizations is not governed.
+
+- A CD Camp routed to a Yard is judged by the Yard's provider, and by `hobo-application`, which delivers the application.
+- CD reads the organizations of its own tenant. Set `HOBO_TENANT` to the tenant that the console configuration gives your people. With another tenant, CD applies no catalog.
+- For a project that no organization holds, the catalog applies only if the signed-in account has the same ID as the organization member. An anonymous or temporary deployment plans as the fixture account.
+- Without a cloud target or remote broker, `hobo plan` and `hobo up` use only your own computer, so no catalog applies. With a remote broker, `hobo plan` reads the catalog but `hobo up` does not.
+- A refused promotion stays refused after an owner changes the catalog. Promote again with a new key: `hobo cd promote <build> --camp <camp> --idempotency-key <key>`.
+- A refused `hobo ci up` stays refused for its commit. Deliver a new commit.
+- Approving a private provider lets plans select it. Deploying to it also needs an installed implementation. A manifest alone cannot provision anything.
 
 ## Deployment and build execution
 

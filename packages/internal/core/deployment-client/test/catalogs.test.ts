@@ -163,36 +163,37 @@ it.each(["cloud", "cd"] as const)(
 	},
 );
 
-it("deploys within the catalog and removes from the provider in use", async () => {
-	const { store, client, destroyed } = yard("cloud");
-	const decide = await catalog(store, registry, session);
-	const options = { deploymentId: "shop", session };
-	await decide("first", "blocked", "No contract");
-	await decide("second", "blocked", "Too slow");
-	const refusal = {
-		remediations: [
-			{
-				code: "catalog.entry-not-allowed",
-				remediation: expect.stringContaining(
-					"Acme does not allow first: No contract. Acme does not allow second: Too slow.",
-				),
-			},
-		],
-	};
-	expect(await client.preview(bindle, options)).toMatchObject(refusal);
-	expect(await client.up(bindle, options)).toMatchObject(refusal);
-	await decide("second", "approved");
-	expect(await client.preview(bindle, options)).toMatchObject({
-		resources: [{ provider: "second" }],
-	});
-	expect(await client.up(bindle, options)).toMatchObject({
-		status: "deployed",
-		plan: { resources: [{ provider: "second" }] },
-	});
-	await decide("first", "approved");
-	await decide("second", "blocked");
-	expect(
-		await client.down(bindle, {
+it.each(["down", "recorded"] as const)(
+	"deploys within the catalog and removes from the provider in use via %s",
+	async (method) => {
+		const { store, client, destroyed } = yard("cloud");
+		const decide = await catalog(store, registry, session);
+		const options = { deploymentId: "shop", session };
+		await decide("first", "blocked", "No contract");
+		await decide("second", "blocked", "Too slow");
+		const refusal = {
+			remediations: [
+				{
+					code: "catalog.entry-not-allowed",
+					remediation: expect.stringContaining(
+						"Acme does not allow first: No contract. Acme does not allow second: Too slow.",
+					),
+				},
+			],
+		};
+		expect(await client.preview(bindle, options)).toMatchObject(refusal);
+		expect(await client.up(bindle, options)).toMatchObject(refusal);
+		await decide("second", "approved");
+		expect(await client.preview(bindle, options)).toMatchObject({
+			resources: [{ provider: "second" }],
+		});
+		expect(await client.up(bindle, options)).toMatchObject({
+			status: "deployed",
+			plan: { resources: [{ provider: "second" }] },
+		});
+		await decide("first", "approved");
+		await decide("second", "blocked");
+		const request = {
 			...options,
 			recoveryEvidence: [
 				parseRecoveryEvidence({
@@ -200,10 +201,15 @@ it("deploys within the catalog and removes from the provider in use", async () =
 					statement: "waiver:test data",
 				}),
 			],
-		}),
-	).toMatchObject({ status: "destroyed" });
-	expect(destroyed).toEqual(["sessions"]);
-});
+		};
+		const result =
+			method === "down"
+				? await client.down(bindle, request)
+				: (await client.teardownRecorded(request)).result;
+		expect(result).toMatchObject({ status: "destroyed" });
+		expect(destroyed).toEqual(["sessions"]);
+	},
+);
 
 it.each(["cloud", "cd"] as const)(
 	"gives the organization's reason with the release refusal on the %s lane",
@@ -228,20 +234,36 @@ it.each(["cloud", "cd"] as const)(
 	},
 );
 
-it("removes nothing, and says why, when the provider in use is uncertain", async () => {
-	let uncertain = false;
-	const { client, destroyed } = yard("cloud", () => uncertain);
-	const options = { deploymentId: "shop", session };
-	await client.up(bindle, options);
-	uncertain = true;
-	expect(await client.down(bindle, options)).toMatchObject({
-		status: "needs-human",
-		destroyed: [],
-		unverifiedResources: ["sessions"],
-		progress: [{ detail: "The region is uncertain." }],
-	});
-	expect(destroyed).toEqual([]);
-});
+it.each(["down", "recorded"] as const)(
+	"removes nothing, and says why, when the provider in use is uncertain via %s",
+	async (method) => {
+		let uncertain = false;
+		const { client, destroyed } = yard("cloud", () => uncertain);
+		const options = { deploymentId: "shop", session };
+		await client.up(bindle, options);
+		uncertain = true;
+		const request = {
+			...options,
+			recoveryEvidence: [
+				parseRecoveryEvidence({
+					resourceId: "sessions",
+					statement: "waiver:test data",
+				}),
+			],
+		};
+		const result =
+			method === "down"
+				? await client.down(bindle, request)
+				: (await client.teardownRecorded(request)).result;
+		expect(result).toMatchObject({
+			status: "needs-human",
+			destroyed: [],
+			unverifiedResources: ["sessions"],
+			progress: [{ detail: "The region is uncertain." }],
+		});
+		expect(destroyed).toEqual([]);
+	},
+);
 
 const hosted: YardSession = { ...session, tenant: "tenant" };
 

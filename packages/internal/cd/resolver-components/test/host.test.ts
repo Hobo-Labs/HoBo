@@ -550,6 +550,7 @@ describe("the ResourceResolver seam", () => {
 					["internalOnly", "x"],
 					["apiToken", "never"],
 				],
+				owner: null,
 			}),
 	);
 

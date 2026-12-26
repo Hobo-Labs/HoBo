@@ -1,8 +1,12 @@
 import { setTimeout } from "node:timers/promises";
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
+	type FoundResource,
 	guardTransport,
 	type HttpTransport,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
@@ -10,6 +14,7 @@ import {
 	type ResolverAction,
 	ResolverError,
 	type ResourceResolver,
+	resourceOwnerMark,
 	TransportGuardError,
 	type TransportMethod,
 	type TransportResponse,
@@ -66,6 +71,11 @@ export const GITHUB_PAGES_DELETE_ACTIONS = Object.freeze([
 	"retain",
 ] as const);
 
+const DEPLOYMENT_ENDED: ReadonlySet<JsonValue | undefined> = new Set([
+	"inactive",
+	"failure",
+	"error",
+]);
 const DEPLOYMENT_TERMINAL_FAILURE = new Set(["deployment_content_failed"]);
 // Statuses after which a fresh deployment of the same artifact is the remedy.
 const DEPLOYMENT_RETRYABLE_FAILURE = new Set([
@@ -111,6 +121,11 @@ const DESIRED_KEYS = new Set([
 	"commitMessage",
 	"onDelete",
 ]);
+export const GITHUB_PAGES_OWNER_TRAILER = "HoBo-Owner";
+const OWNER_TRAILER = new RegExp(
+	`(?:^|\\n)${GITHUB_PAGES_OWNER_TRAILER}: ([0-9a-f]{40})\\s*$`,
+	"u",
+);
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u;
 const REPO = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/u;
 // A branch name git and GitHub both accept, kept to a conservative alphabet.
@@ -150,6 +165,13 @@ interface Read {
 	readonly body?: JsonObject;
 }
 
+type GithubCall = AuthorizedCall & {
+	readonly path: string;
+	readonly body?: JsonObject;
+	readonly query?: string;
+};
+type GithubMutation = Exclude<GithubCall, { readonly method: "GET" | "HEAD" }>;
+
 interface Session {
 	/** A side-effect-free GET; refusals for auth, permission and rate limit are raised here. */
 	get(path: string, query?: string): Promise<Read>;
@@ -157,11 +179,7 @@ interface Session {
 	/** A side-effect-free GET of a JSON array; 404 reads as empty. */
 	list(path: string, query?: string): Promise<readonly JsonValue[]>;
 	/** A mutation; `undefined` means the outcome is ambiguous (no reply). */
-	send(
-		method: TransportMethod,
-		path: string,
-		body?: JsonObject,
-	): Promise<TransportResponse | undefined>;
+	send(mutation: GithubMutation): Promise<TransportResponse | undefined>;
 }
 
 interface PagesView {
@@ -175,6 +193,7 @@ interface BranchView {
 	readonly headSha: string | null;
 	readonly rootTree: string | null;
 	readonly publishedTree: string | null;
+	readonly publishedBy: string | null;
 }
 
 interface BuildView {
@@ -185,6 +204,7 @@ interface BuildView {
 /** The live github-pages environment deployment: the newest whose latest status is success. */
 interface LiveView {
 	readonly version: string | null;
+	readonly occupants: readonly (string | null)[];
 }
 
 interface Judged {
@@ -272,14 +292,18 @@ export function createGithubPagesResolvers(
 			reject(
 				"GitHub Pages desired.artifactCoordinate must be the store:// coordinate of desired.artifactDigest",
 			);
-		const commitMessage =
+		const commitSubject =
 			desired.commitMessage ?? `Publish ${artifactDigest} (HoBo.CD)`;
 		if (
-			!isJsonString(commitMessage) ||
-			commitMessage.trim() === "" ||
-			commitMessage.length > 4096
+			!isJsonString(commitSubject) ||
+			commitSubject.trim() === "" ||
+			commitSubject.length > 4096
 		)
 			reject("GitHub Pages desired.commitMessage must be 1-4096 characters");
+		const commitMessage =
+			request.owner === undefined
+				? commitSubject
+				: `${commitSubject}\n\n${GITHUB_PAGES_OWNER_TRAILER}: ${resourceOwnerMark(request.owner)}`;
 		const onDelete: "unpublish" | "retain" =
 			desired.onDelete === "retain"
 				? "retain"
@@ -389,12 +413,7 @@ export function createGithubPagesResolvers(
 			);
 		const prefix = `${api.base}/repos/${t.owner}/${t.repo}`;
 
-		function call(
-			method: TransportMethod,
-			path: string,
-			body?: JsonObject,
-			query?: string,
-		) {
+		function call({ method, path, body, query, authority }: GithubCall) {
 			return transport({
 				method,
 				url: `${prefix}${path}${query ? `?${query}` : ""}`,
@@ -408,6 +427,7 @@ export function createGithubPagesResolvers(
 						: { "content-type": "application/json" }),
 				},
 				...(body === undefined ? undefined : { body: JSON.stringify(body) }),
+				...(authority === undefined ? undefined : { authority }),
 				timeoutMs: GITHUB_TIMEOUT_MS,
 				maxResponseBytes: GITHUB_MAX_RESPONSE_BYTES,
 			});
@@ -443,7 +463,11 @@ export function createGithubPagesResolvers(
 		): Promise<TransportResponse | "over-cap" | undefined> {
 			let response: TransportResponse;
 			try {
-				response = await call("GET", path, undefined, query);
+				response = await call({
+					method: "GET",
+					path,
+					...(query === undefined ? undefined : { query }),
+				});
 			} catch (error) {
 				if (error instanceof ResolverError) throw error;
 				if (
@@ -502,17 +526,17 @@ export function createGithubPagesResolvers(
 					unparseable(`GitHub GET ${path} did not return a list`);
 				return value;
 			},
-			async send(method, path, body) {
+			async send(mutation) {
 				let response: TransportResponse;
 				try {
-					response = await call(method, path, body);
+					response = await call(mutation);
 				} catch (error) {
 					if (error instanceof ResolverError) throw error;
 					// The request may have reached GitHub: ambiguous, so the caller
 					// resolves it by observation.
 					return undefined;
 				}
-				screen(response, `${method} ${path}`);
+				screen(response, `${mutation.method} ${mutation.path}`);
 				return response;
 			},
 		};
@@ -588,7 +612,12 @@ export function createGithubPagesResolvers(
 	): Promise<BranchView> {
 		const ref = await s.get(`/git/ref/heads/${t.branch}`);
 		if (ref.body === undefined)
-			return { headSha: null, rootTree: null, publishedTree: null };
+			return {
+				headSha: null,
+				rootTree: null,
+				publishedTree: null,
+				publishedBy: null,
+			};
 		const object = isJsonObject(ref.body.object) ? ref.body.object : {};
 		const headSha = object.sha;
 		if (
@@ -604,19 +633,105 @@ export function createGithubPagesResolvers(
 				: undefined;
 		if (!isJsonString(tree) || !SHA1.test(tree))
 			return unparseable(`GitHub commit ${headSha} has no tree`);
-		if (t.path === "/") return { headSha, rootTree: tree, publishedTree: tree };
+		if (t.path === "/")
+			return {
+				headSha,
+				rootTree: tree,
+				publishedTree: tree,
+				publishedBy: ownerTrailer(commit.body?.message),
+			};
 		const listing = await s.get(`/git/trees/${tree}`);
 		const entries =
 			listing.body && isJsonArray(listing.body.tree) ? listing.body.tree : [];
 		const docs = entries.find(
-			(entry) =>
-				isJsonObject(entry) && entry.path === "docs" && entry.type === "tree",
+			(entry) => isJsonObject(entry) && entry.path === "docs",
 		);
-		const docsSha =
-			isJsonObject(docs) && isJsonString(docs.sha) && SHA1.test(docs.sha)
-				? docs.sha
-				: null;
-		return { headSha, rootTree: tree, publishedTree: docsSha };
+		if (docs === undefined && listing.body?.truncated !== false)
+			unparseable(`GitHub did not list all of tree ${tree}`);
+		if (docs === undefined)
+			return {
+				headSha,
+				rootTree: tree,
+				publishedTree: null,
+				publishedBy: null,
+			};
+		if (!isJsonObject(docs) || docs.type !== "tree")
+			reject(
+				`docs on branch ${t.branch} of ${t.physicalId} is not a folder, so a site cannot be published into it`,
+				"rename that file, or publish from another branch or folder",
+			);
+		if (!isJsonString(docs.sha) || !SHA1.test(docs.sha))
+			unparseable(`GitHub tree ${tree} lists docs without an object id`);
+		const [latest] = await s.list(
+			"/commits",
+			`sha=${headSha}&path=docs&per_page=1`,
+		);
+		const published =
+			isJsonObject(latest) && isJsonObject(latest.commit) ? latest.commit : {};
+		return {
+			headSha,
+			rootTree: tree,
+			publishedTree: docs.sha,
+			publishedBy: ownerTrailer(published.message),
+		};
+	}
+
+	function claimNamed(
+		t: Target,
+		found: Omit<FoundResource, "physicalId"> & { readonly physicalId?: string },
+	): OwnedResource {
+		const name =
+			t.request.imports?.find((entry) => sameGithubName(entry, found.name)) ??
+			found.name;
+		return claimOwnership(t.request, {
+			...found,
+			name,
+			physicalId: found.physicalId ?? t.physicalId,
+		});
+	}
+
+	function claimBranch(
+		t: Target & BranchTarget,
+		branch: BranchView,
+	): OwnedResource | undefined {
+		if (branch.headSha === null) return undefined;
+		const name = `${t.physicalId}#${t.branch}`;
+		if (branch.publishedTree === null)
+			return claimNamed(t, {
+				label: "GitHub branch without a docs folder",
+				name,
+				evidence: { kind: "recorded-id" },
+			});
+		return claimNamed(t, {
+			label:
+				t.path === "/"
+					? "GitHub Pages branch"
+					: "GitHub Pages folder /docs on branch",
+			name,
+			evidence: {
+				kind: "mark",
+				field: `${GITHUB_PAGES_OWNER_TRAILER} trailer on its latest commit`,
+				value: branch.publishedBy ?? undefined,
+			},
+		});
+	}
+
+	function claimDeployed(
+		t: Target,
+		live: LiveView,
+		status: string | null,
+	): OwnedResource | undefined {
+		const deployed = status !== null && !deploymentFailed(status);
+		return live.occupants.length > 0 || deployed ? claimLive(t) : undefined;
+	}
+
+	function claimLive(t: Target, physicalId = t.physicalId): OwnedResource {
+		return claimNamed(t, {
+			label: "GitHub Pages site",
+			name: t.physicalId,
+			physicalId,
+			evidence: { kind: "recorded-id" },
+		});
 	}
 
 	async function observeBuild(s: Session): Promise<BuildView | undefined> {
@@ -690,10 +805,14 @@ export function createGithubPagesResolvers(
 		action: ResolverAction,
 		t: Target,
 		judged: Judged,
+		owned: OwnedResource | undefined,
 	): ResolveOutcome {
 		return {
 			contract: RESOLVER_CONTRACT,
 			action,
+			...(action === "adopt" && owned === undefined
+				? { unproven: true }
+				: undefined),
 			physicalId: t.physicalId,
 			outputs: judged.outputs,
 			diagnostics: [...judged.diagnostics],
@@ -705,13 +824,8 @@ export function createGithubPagesResolvers(
 	}
 
 	/** Issue a mutation and require one of `ok`; a lost reply or other status is reported, not thrown. */
-	async function mutate(
-		s: Session,
-		method: TransportMethod,
-		path: string,
-		body?: JsonObject,
-	): Promise<Sent> {
-		return { method, response: await s.send(method, path, body) };
+	async function mutate(s: Session, mutation: GithubMutation): Promise<Sent> {
+		return { method: mutation.method, response: await s.send(mutation) };
 	}
 
 	async function uploadBlobs(
@@ -751,9 +865,14 @@ export function createGithubPagesResolvers(
 			const bytes = await readSiteBlob(blob, read);
 			const { sent, landed } = await untilSettled(
 				() =>
-					mutate(s, "POST", "/git/blobs", {
-						content: Buffer.from(bytes).toString("base64"),
-						encoding: "base64",
+					mutate(s, {
+						method: "POST",
+						path: "/git/blobs",
+						authority: "create",
+						body: {
+							content: Buffer.from(bytes).toString("base64"),
+							encoding: "base64",
+						},
 					}),
 				(reply) => created(reply) || s.stores(blob.sha),
 			);
@@ -779,7 +898,13 @@ export function createGithubPagesResolvers(
 		expected: string | undefined,
 	): Promise<string> {
 		const { sent } = await untilSettled(
-			() => mutate(s, "POST", "/git/trees", body),
+			() =>
+				mutate(s, {
+					method: "POST",
+					path: "/git/trees",
+					authority: "create",
+					body,
+				}),
 			created,
 		);
 		const sha =
@@ -802,6 +927,7 @@ export function createGithubPagesResolvers(
 		t: Target & BranchTarget,
 		site: SiteContent,
 		before: BranchView,
+		owned: OwnedResource | undefined,
 	): Promise<BranchView> {
 		await uploadBlobs(s, site, before.publishedTree);
 		const siteTree = await createTree(
@@ -833,10 +959,15 @@ export function createGithubPagesResolvers(
 					);
 		const { sent: committed } = await untilSettled(
 			() =>
-				mutate(s, "POST", "/git/commits", {
-					message: t.commitMessage,
-					tree: root,
-					parents: before.headSha === null ? [] : [before.headSha],
+				mutate(s, {
+					method: "POST",
+					path: "/git/commits",
+					authority: "create",
+					body: {
+						message: t.commitMessage,
+						tree: root,
+						parents: before.headSha === null ? [] : [before.headSha],
+					},
 				}),
 			created,
 		);
@@ -870,21 +1001,25 @@ export function createGithubPagesResolvers(
 					if (current.headSha !== before.headSha)
 						notFastForward(t, before.headSha, current.headSha);
 				}
-				return before.headSha === null
-					? mutate(s, "POST", "/git/refs", {
-							ref: `refs/heads/${t.branch}`,
-							sha: commitSha,
+				return owned === undefined
+					? mutate(s, {
+							method: "POST",
+							path: "/git/refs",
+							authority: "create",
+							body: { ref: `refs/heads/${t.branch}`, sha: commitSha },
 						})
-					: mutate(s, "PATCH", `/git/refs/heads/${t.branch}`, {
-							sha: commitSha,
-							force: false,
+					: mutate(s, {
+							method: "PATCH",
+							path: `/git/refs/heads/${t.branch}`,
+							authority: owned,
+							body: { sha: commitSha, force: false },
 						});
 			},
 			async ({ response }) => {
 				if (response?.status === 422 && nonFastForward(response.body))
 					notFastForward(t, before.headSha, null);
 				after = await observeBranch(s, t);
-				if (after.publishedTree === site.treeSha) return true;
+				if (after.headSha === commitSha) return true;
 				if (after.headSha !== before.headSha)
 					notFastForward(t, before.headSha, after.headSha);
 				return false;
@@ -894,7 +1029,7 @@ export function createGithubPagesResolvers(
 		return unobserved(
 			moved,
 			`update of heads/${t.branch} to ${commitSha} is not observable on GitHub`,
-			"check branch protection and the token's contents: write; otherwise reconcile again, the next pass adopts or republishes",
+			"check branch protection and the token's contents: write; otherwise reconcile again, the next pass republishes",
 		);
 	}
 
@@ -918,17 +1053,27 @@ export function createGithubPagesResolvers(
 		await observeRepo(s, t);
 		const pages = requirePages(t, await observePages(s));
 		let branch = await observeBranch(s, t);
+		const owned = claimBranch(t, branch);
 		let action: ResolverAction | undefined;
 		if (branch.publishedTree !== site.treeSha) {
 			action = branch.headSha === null ? "create" : "update";
-			branch = await push(s, t, site, branch);
+			branch = await push(s, t, site, branch, owned);
 		}
 		let build = await observeBuild(s);
 		const inFlight = build?.status === "queued" || build?.status === "building";
-		if (action === undefined && build?.commit !== branch.headSha && !inFlight) {
+		if (
+			action === undefined &&
+			owned !== undefined &&
+			build?.commit !== branch.headSha &&
+			!inFlight
+		) {
 			// The content is published but no build of it was observed: ask for
 			// one. Not done right after a push, where GitHub builds on its own.
-			const requested = await s.send("POST", "/pages/builds");
+			const requested = await s.send({
+				method: "POST",
+				path: "/pages/builds",
+				authority: owned,
+			});
 			if (
 				requested !== undefined &&
 				requested.status >= 300 &&
@@ -949,7 +1094,7 @@ export function createGithubPagesResolvers(
 				`the Pages build of ${t.physicalId} at ${branch.headSha ?? "?"} errored`,
 				"read the build error under the repository's Pages settings or Actions tab, fix the site and record a new build",
 			);
-		return outcome(action ?? steady(t), t, judged);
+		return outcome(action ?? steady(t), t, judged, owned);
 	}
 
 	async function observeActionsArtifact(
@@ -998,6 +1143,7 @@ export function createGithubPagesResolvers(
 			"/deployments",
 			`environment=github-pages&per_page=${ENVIRONMENT_PAGE}`,
 		);
+		const occupants: (string | null)[] = [];
 		for (const entry of listed) {
 			if (!isJsonObject(entry)) continue;
 			const id = entry.id;
@@ -1008,10 +1154,14 @@ export function createGithubPagesResolvers(
 				"per_page=1",
 			);
 			const latest = statuses[0];
-			if (isJsonObject(latest) && latest.state === "success")
-				return { version: isJsonString(entry.sha) ? entry.sha : null };
+			const state = isJsonObject(latest) ? latest.state : undefined;
+			if (DEPLOYMENT_ENDED.has(state)) continue;
+			const version = isJsonString(entry.sha) ? entry.sha : null;
+			occupants.push(version);
+			if (state === "success") return { version, occupants };
 		}
-		return { version: null };
+		if (listed.length >= ENVIRONMENT_PAGE) occupants.push(null);
+		return { version: null, occupants };
 	}
 
 	function judgeDeployment(
@@ -1067,16 +1217,14 @@ export function createGithubPagesResolvers(
 		site: SiteContent,
 	): Promise<ResolveOutcome> {
 		const { pages, live, status: prior } = await observeDeployment(s, t, site);
+		const owned = claimDeployed(t, live, prior);
 		await observeActionsArtifact(s, t, site);
 		let status = prior;
 		let id: string | null = prior === null ? null : site.treeSha;
 		let action: ResolverAction = steady(t);
 		const isLive = live.version === site.treeSha && prior === "succeed";
 		const inFlight =
-			prior !== null &&
-			prior !== "succeed" &&
-			!DEPLOYMENT_TERMINAL_FAILURE.has(prior) &&
-			!DEPLOYMENT_RETRYABLE_FAILURE.has(prior);
+			prior !== null && prior !== "succeed" && !deploymentFailed(prior);
 		if (prior !== null && DEPLOYMENT_TERMINAL_FAILURE.has(prior))
 			refuse(
 				"github-pages-deployment-failed",
@@ -1100,11 +1248,16 @@ export function createGithubPagesResolvers(
 					"RESOLVER_CREDENTIAL_MISSING",
 					"the deployment OIDC token is missing or malformed",
 				);
-			const sent = await mutate(s, "POST", "/pages/deployments", {
-				artifact_id: t.actionsArtifactId,
-				pages_build_version: site.treeSha,
-				oidc_token: oidc,
-				environment: "github-pages",
+			const sent = await mutate(s, {
+				method: "POST",
+				path: "/pages/deployments",
+				authority: owned ?? "create",
+				body: {
+					artifact_id: t.actionsArtifactId,
+					pages_build_version: site.treeSha,
+					oidc_token: oidc,
+					environment: "github-pages",
+				},
 			});
 			const created =
 				sent.response && sent.response.status < 300
@@ -1129,7 +1282,27 @@ export function createGithubPagesResolvers(
 				`Pages deployment ${site.treeSha} of ${t.physicalId} failed on its content (${status ?? "?"})`,
 				"fix the site content and record a new build",
 			);
-		return outcome(action, t, judged);
+		return outcome(action, t, judged, owned);
+	}
+
+	async function claimPublished(
+		s: Session,
+		t: Target,
+	): Promise<OwnedResource | undefined> {
+		if (t.publishMode === "branch") {
+			const branch = await observeBranch(s, t);
+			return branch.publishedTree === null ? undefined : claimBranch(t, branch);
+		}
+		const { treeSha } = await content(t);
+		const { occupants } = await observeLive(s);
+		const status = await deploymentStatus(s, treeSha);
+		const foreign = occupants.find((version) => version !== treeSha);
+		if (foreign !== undefined)
+			return claimLive(t, `${t.physicalId}@${foreign ?? "unknown"}`);
+		if (occupants.length > 0) return claimLive(t);
+		return status === null || deploymentFailed(status)
+			? undefined
+			: claimLive(t, `${t.physicalId}@${treeSha}`);
 	}
 
 	const resolver: ResourceResolver = {
@@ -1146,14 +1319,21 @@ export function createGithubPagesResolvers(
 			const pages = requirePages(t, observed);
 			if (t.publishMode === "branch") {
 				const branch = await observeBranch(s, t);
+				const owned =
+					t.request.owner === undefined ? undefined : claimBranch(t, branch);
 				return outcome(
 					steady(t),
 					t,
 					judgeBranch(t, site, pages, branch, await observeBuild(s)),
+					owned,
 				);
 			}
 			const live = await observeLive(s);
 			const status = await deploymentStatus(s, site.treeSha);
+			const owned =
+				t.request.owner === undefined
+					? undefined
+					: claimDeployed(t, live, status);
 			return outcome(
 				steady(t),
 				t,
@@ -1165,6 +1345,7 @@ export function createGithubPagesResolvers(
 					status === null ? null : site.treeSha,
 					status,
 				),
+				owned,
 			);
 		},
 		async reconcile(raw, transport) {
@@ -1180,8 +1361,16 @@ export function createGithubPagesResolvers(
 			// Retain: the site stays published; the resource is only released.
 			if (t.onDelete === "retain") return;
 			const s = await session(t, transport);
-			if ((await observePages(s)) === undefined) return;
-			const sent = await mutate(s, "DELETE", "/pages");
+			const pages = await observePages(s);
+			if (pages === undefined) return;
+			requirePages(t, pages);
+			const owned = await claimPublished(s, t);
+			if (owned === undefined) return;
+			const sent = await mutate(s, {
+				method: "DELETE",
+				path: "/pages",
+				authority: owned,
+			});
 			if ((await observePages(s)) !== undefined)
 				unobserved(
 					sent,
@@ -1191,6 +1380,24 @@ export function createGithubPagesResolvers(
 		},
 	};
 	return Object.freeze([resolver]);
+}
+
+function deploymentFailed(status: string): boolean {
+	return (
+		DEPLOYMENT_TERMINAL_FAILURE.has(status) ||
+		DEPLOYMENT_RETRYABLE_FAILURE.has(status)
+	);
+}
+
+function sameGithubName(left: string, right: string): boolean {
+	const folded = (name: string) =>
+		name.replace(/^[^#]*/u, (repository) => repository.toLowerCase());
+	return folded(left) === folded(right);
+}
+
+function ownerTrailer(message: JsonValue | undefined): string | null {
+	if (!isJsonString(message)) return null;
+	return OWNER_TRAILER.exec(message)?.[1] ?? null;
 }
 
 function lifecycle(ready: boolean, confirmed: boolean): JsonObject {

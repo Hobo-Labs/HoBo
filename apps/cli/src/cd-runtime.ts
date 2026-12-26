@@ -29,6 +29,7 @@ import {
 	type CampMembers,
 	type CampReconciler,
 	type CampTopology,
+	CD_EVENTS,
 	CD_STREAMS,
 	type CdContext,
 	type CredentialResolver,
@@ -85,11 +86,13 @@ import {
 	deltaIdFor,
 	diffResolvedSets,
 	foldPromotion,
+	PLANNING_REASON,
 	type PromotionServiceDeps,
 	promotionIdFor,
 	STEP,
 } from "@hobo/cd-core/promotion";
 import { createDriftPolicy } from "@hobo/cd-core/reconcile";
+import { foldCampStatus } from "@hobo/cd-core/sets";
 import { definitionDigest } from "@hobo/cd-core/sources";
 import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
 import { registrySources } from "@hobo/cd-package-registries/sources";
@@ -103,6 +106,7 @@ import { readS3ArtifactSelection } from "@hobo/cd-s3";
 import {
 	RUNNER_FLEET_BINDLE,
 	RUNNER_HOST_PRODUCT_ID,
+	RUNNER_RELEASE_ARTIFACTS,
 	type RunnerHostPorts,
 	runnerFleetDeclaration,
 	runnerHostIdForCamp,
@@ -122,6 +126,7 @@ import {
 	type RegistrableProvider,
 	type ResolvedDeploymentSet,
 } from "@hobo/control-plane";
+import { suppliedBy } from "@hobo/control-plane/catalogs";
 import { GITHUB_APP_CREDENTIAL_SCHEME } from "@hobo/secrets-locators/github-app";
 import {
 	type JsonObject as CdJsonObject,
@@ -202,6 +207,7 @@ import {
 	bindApplicationSources,
 	stageReleaseApplication,
 } from "./cd-release-sources.js";
+import { RUNNER_RELEASE_TRUST } from "./cd-runner-release-trust.js";
 import {
 	type CdSecretReader,
 	type CdStoreOpener,
@@ -215,6 +221,7 @@ import {
 	TopologyConflictError,
 	yardTopology,
 } from "./cd-topology.js";
+import { type YardCatalogs, yardCatalogs } from "./cd-yard-catalogs.js";
 import { yardMigrationPin, yardTrails } from "./cd-yard-migration.js";
 import { resolveYardBinding } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
@@ -224,6 +231,7 @@ import {
 	yardVerifySuite,
 } from "./cd-yard-traffic.js";
 import { readYardTrail, yardSource } from "./cd-yard-trail.js";
+import { openHomeCatalogs } from "./home-catalogs.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import {
 	OWNER_CREDENTIAL_SCHEME,
@@ -802,6 +810,12 @@ async function openComposedCdRuntime(
 			? createRegistryFromProviders(plannerProviders)
 			: undefined);
 	const sourceBound = new WeakMap<object, `sha256:${string}`>();
+	const planner = registry ?? emptyRegistry();
+	const catalogs = yardCatalogs(
+		openHomeCatalogs(store, options.releaseHome ?? options.home),
+		planner,
+		declared.routes,
+	);
 	const host: CdHostInputs = {
 		store,
 		railCatalog,
@@ -810,7 +824,8 @@ async function openComposedCdRuntime(
 		realizers,
 		...(options.routing ? { routing: options.routing } : undefined),
 		planning: {
-			registry: registry ?? emptyRegistry(),
+			registry: planner,
+			catalogs,
 			// The digest `hobo build` records as `declaration_hash` (D13), or the
 			// source definition's for a Bindle declared with its source.
 			declarationDigest: (declaration) =>
@@ -1112,6 +1127,7 @@ async function openComposedCdRuntime(
 					declared.routes,
 					applicationFile,
 					config.stationId,
+					catalogs,
 				);
 				yardResolver = resolver;
 				return release?.resolver(resolver) ?? resolver;
@@ -1149,6 +1165,10 @@ async function openComposedCdRuntime(
 			now,
 		}),
 		trustPolicy: options.trustPolicy ?? {},
+		signedReleases: {
+			artifacts: Object.values(RUNNER_RELEASE_ARTIFACTS),
+			policy: declared.trustPolicy ?? RUNNER_RELEASE_TRUST,
+		},
 		policyPack,
 		topology,
 		...(options.fleet !== undefined ? { fleet: options.fleet } : undefined),
@@ -1645,19 +1665,21 @@ function withYardResolution(
 	routes: ReadonlyMap<string, YardRoute> | undefined,
 	file: string | undefined,
 	station: string,
+	catalogs: YardCatalogs,
 ): SetResolver {
 	if (!routes?.size) return inner;
 	return {
+		...inner,
 		async resolve(input, ctx) {
-			const outcome = await inner.resolve(input, ctx);
 			const route = routes.get(input.campId);
-			if (
-				!outcome.ok ||
-				!route ||
-				input.intent === "down" ||
-				input.intent === "depart"
-			)
-				return outcome;
+			if (!route || input.intent === "down" || input.intent === "depart")
+				return inner.resolve(input, ctx);
+			const base = input.base ?? (await scope.desired.current(input.campId));
+			const before = base ? await scope.desired.resolved(base) : undefined;
+			const outcome = await catalogs.withApplication(before, () =>
+				inner.resolve(base ? { ...input, base } : input, ctx),
+			);
+			if (!outcome.ok) return outcome;
 			try {
 				const planned = outcome.value.resolved;
 				const [resource] = planned.plan.resources;
@@ -1794,6 +1816,22 @@ function withYardResolution(
 						rationale: pin.binding,
 					});
 				}
+				const refused = await catalogs.yardRefusals(
+					{
+						tenant: ctx.tenant,
+						actor: ctx.principal,
+						deploymentId: manifest.bindle,
+					},
+					suppliedBy(before?.matches ?? []),
+					suppliedBy(matches),
+				);
+				if (refused.length > 0)
+					return resolveRefusal(
+						input.campId,
+						PLANNING_REASON.providerRefused,
+						refused.join(" "),
+						"Ask an owner of the organization to change its catalog, or route the Camp to another Yard.",
+					);
 				checkYardCapacity(
 					resources.map((r) => r.realizationParameters.yardBinding),
 				);
@@ -1835,6 +1873,7 @@ export function withRunnerHostRealization(
 	desired: DesiredStateReader,
 ): SetResolver {
 	const resolver: SetResolver = {
+		...inner,
 		async resolve(input, ctx) {
 			const outcome = await inner.resolve(input, ctx);
 			if (!outcome.ok) return outcome;
@@ -2003,6 +2042,36 @@ async function campLost(
 	}
 }
 
+const CATALOG_RESOURCE_KIND = "catalog-resolver";
+
+async function recordedPhysicalIds(
+	store: Pick<DurableEventStore, "read"> | undefined,
+	campId: CampId,
+	tenant: string,
+): Promise<readonly string[]> {
+	if (!store) return [];
+	const ids: string[] = [];
+	let fence = 0n;
+	for await (const event of store.read(CD_STREAMS.campStatus(campId))) {
+		if (event.tenant !== tenant) continue;
+		const observation = foldCampStatus([event]);
+		if (observation?.campId !== campId) continue;
+		const token = BigInt(observation.fenceToken);
+		if (token < fence) continue;
+		fence = token;
+		if (event.type !== CD_EVENTS.StatusObserved) continue;
+		for (const row of observation.resources)
+			if (
+				row.kind === CATALOG_RESOURCE_KIND &&
+				row.resource !== "" &&
+				row.healthy &&
+				row.physicalId !== ""
+			)
+				ids.push(row.physicalId);
+	}
+	return ids;
+}
+
 export function createCatalogResolverRealizer(
 	deps: Readonly<{
 		store?: DurableEventStore;
@@ -2125,7 +2194,7 @@ export function createCatalogResolverRealizer(
 			resources: resources.map((r) =>
 				create(ResourceObservationSchema, {
 					...r,
-					kind: "catalog-resolver",
+					kind: CATALOG_RESOURCE_KIND,
 				}),
 			),
 		});
@@ -2196,14 +2265,25 @@ export function createCatalogResolverRealizer(
 					"RESOLVER_PRODUCT_UNSUPPORTED",
 					`${binding.providerId} registry has no ${binding.productId} resolver`,
 				);
+			const recorded = binding.recordedIdPrefix
+				? await recordedPhysicalIds(deps.store, input.campId, ctx.tenant)
+				: [];
 			let pending = false;
 			for (const original of requests) {
 				await holdCamp();
 				const prepared = await binding.materialize?.(original);
 				const wanted = prepared?.request ?? original;
+				const prefix = binding.recordedIdPrefix?.(wanted);
+				const physicalId =
+					prefix === undefined
+						? undefined
+						: recorded.filter((id) => id.startsWith(prefix)).at(-1);
 				const request = parseResolveRequest({
 					...wanted,
-					ref: { ...wanted.ref },
+					ref: {
+						...wanted.ref,
+						...(physicalId === undefined ? undefined : { physicalId }),
+					},
 					...(binding.mode === "converge" && {
 						owner: deploymentOwner(ctx.tenant, input.campId),
 					}),
@@ -2228,7 +2308,13 @@ export function createCatalogResolverRealizer(
 				if (!ready) pending = true;
 				resources.push({
 					resource: request.ref.logicalId,
-					physicalId: outcome && !outcome.unproven ? outcome.physicalId : "",
+					physicalId:
+						outcome !== undefined &&
+						!outcome.unproven &&
+						(mode === "converge" ||
+							outcome.physicalId === request.ref.physicalId)
+							? outcome.physicalId
+							: "",
 					healthy: ready,
 				});
 			}

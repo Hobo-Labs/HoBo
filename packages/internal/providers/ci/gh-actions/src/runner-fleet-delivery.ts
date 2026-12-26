@@ -284,6 +284,7 @@ export type RunnerFleetDelivery = Readonly<{
 					allowPattern: string;
 					artifactName: string;
 					artifactKind: "ARTIFACT_KIND_FUNCTION_BUNDLE";
+					requireProvenance: true;
 			  }
 		>[];
 		/** INDEPENDENT for the image alone; SAME_VERSION when releases ride with it. */
@@ -395,6 +396,7 @@ export function runnerFleetDelivery(
 				allowPattern: RUNNER_IMAGE_RELEASE_TAG_PATTERN,
 				artifactName: artifact,
 				artifactKind: "ARTIFACT_KIND_FUNCTION_BUNDLE" as const,
+				requireProvenance: true as const,
 			}))
 		: [];
 	return Object.freeze({

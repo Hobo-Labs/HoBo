@@ -25,6 +25,11 @@ const FIELDS = [
 	["resource", "resource", auditText],
 ] as const;
 
+const ORGANIZATION_FIELDS = [
+	...FIELDS,
+	["providerId", "resource", auditText],
+] as const;
+
 const PROJECT_FIELDS = [
 	...FIELDS,
 	["name", "resource", auditText],
@@ -67,7 +72,7 @@ export function createDescriber(
 		);
 		for (const [field, kind, shown] of scope.kind === "project"
 			? PROJECT_FIELDS
-			: FIELDS) {
+			: ORGANIZATION_FIELDS) {
 			const id = fields.get(field);
 			if (isJsonString(id))
 				return { kind, id: kind === "member" ? personOf(id) : shown(id) };

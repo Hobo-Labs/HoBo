@@ -168,7 +168,7 @@ test also serves and probes a real loopback HTTP endpoint through the injected h
 
 | Export | What it is |
 |---|---|
-| `webernetesResolverRegistry({ host })` | Registry with `webernetes.pod/v1` (`src/pod-resolver.ts`) over an injected `WebernetesStationHost` (`provision`, `describe`, `release`). Reconcile describes first, provisions only an unknown station (reading only `stationUrl` and `claimUrl` from the reply), re-describes, then probes the parsed local URL over the caller's `HttpTransport`. Delete releases and confirms by observation. Optional `metrics` + `nowMs` emit `hobo.cd.resolver.*`. |
+| `webernetesResolverRegistry({ host })` | Registry with `webernetes.pod/v1` (`src/pod-resolver.ts`) over an injected `WebernetesStationHost` (`provision`, `describe`, `release`; `provision` may receive an `ownerMark` that `describe` returns). Reconcile describes first, provisions only an unknown station (reading only `stationUrl` and `claimUrl` from the reply), re-describes, then probes the parsed local URL over the caller's `HttpTransport`. Delete describes first, releases a station it can prove and confirms by observation. Optional `metrics` + `nowMs` emit `hobo.cd.resolver.*`. |
 | `WEBERNETES_TRAFFIC_ROUTING_PROFILE` | Provider `webernetes`; only `inprocess.weighted` (the local router splits between stations). Funnel and every public offering are absent: a local yard is never public. |
 | `WEBERNETES_TRAFFIC_ROUTING_ABSENT` | Every other portable offering, with its reason (ADR-0144). |
 | `WEBERNETES_HOSTING_COVERAGE` | The I14 document; CUE `#HostingCoverage`, design-time protobuf `data-models/hosting_coverage.proto`. |
@@ -194,6 +194,33 @@ a recorded interaction. No provider has verified this pact. The local lane
 needs no credential and always runs: a real loopback server probed through the
 bounded fetch transport.
 
+### Which stations HoBo changes
+
+`provision` passes `ownerMark`, the 40-character `resourceOwnerMark(owner)`.
+The host stores it with the station and returns it from `describe`; that value
+is the proof. This repository contains no `WebernetesStationHost`
+implementation. A local host keeps its own station records, so it can hold the
+mark there.
+
+A host that cannot store the mark leaves `ownerMark` out. The proof is then the
+station id the deployment recorded, which arrives as `ref.physicalId`. A
+running station with neither proof, or with another deployment's mark, is
+refused with `RESOLVER_OWNERSHIP_UNPROVEN` on reconcile, on delete, and on a
+read that names an owner. An unknown or released station deletes successfully.
+
+With a stored mark, a station whose first `describe` was not yet running, or
+whose id was never recorded, is recognized on the next reconcile. Without one
+it is refused. Do not release it and retry with the same id: a released id is
+never used again. Do one of these:
+
+- Use a new station id.
+- To keep the station, list its station id in `ResolveRequest.imports` in the
+  code that builds the request.
+- To avoid the problem for one station per deployment, make the station id
+  exactly `hobo-` followed by `resourceOwnerNameMark(owner)` from `@hobo/core`.
+  That id proves the owner without a record; one that merely contains the mark
+  does not.
+
 ## Runbook
 
 | Symptom | Meaning | Action |
@@ -202,6 +229,7 @@ bounded fetch transport.
 | `RESOLVER_OUTPUT_UNPARSEABLE` "non-local or malformed endpoint" | The host reported a public URL or userinfo. | Fix the host; a local yard never stands up a public endpoint. |
 | Outputs `lifecycleStatus: pending`, `probeStatus: 0` or non-2xx | The station exists but does not answer. | Check the station process; verification fails closed at its deadline. |
 | `RESOLVER_PROVIDER_REJECTED` "serves another artifact" | A new version was aimed at a running station. | Deliver it to a new station id and shift traffic in-process. |
+| `RESOLVER_OWNERSHIP_UNPROVEN` | A station with this id runs and nothing proves this deployment created it. | Use a new station id, or import the station; releasing it makes the id unusable. |
 | `RESOLVER_PROVIDER_REJECTED` "release is not confirmed" | The host still reports the station running after release. | Stop it on the host, then reconcile the retirement again. |
 
 `parseWebernetesBindings` builds the binding record from entries, so a binding named `__proto__` stays data.

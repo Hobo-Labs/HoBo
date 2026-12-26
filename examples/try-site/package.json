@@ -9,6 +9,7 @@
 		"test": "vitest run --config ../../vitest.config.ts",
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
+		"issue-tracker": "node --import ../../scripts/lib/ts-loader.mts issue-tracker/command.ts",
 		"routing:demo": "pnpm -w exec turbo run build --filter=@hobo/yard-aws --filter=@hobo/yard-cloudflare --filter=@hobo/iac-alchemy --filter=@hobo/economics-backend-routing --output-logs=errors-only && node --import ../../scripts/lib/ts-loader.mts budget-route.ts"
 	},
 	"dependencies": {
@@ -38,8 +39,12 @@
 		"@hobo/yard-cloudflare": "workspace:*"
 	},
 	"devDependencies": {
+		"@electric-sql/pglite": "0.4.3",
 		"@hobo/repo-root": "workspace:*",
+		"@supabase/supabase-js": "2.120.1",
 		"@types/node": "^24.13.2",
+		"esbuild": "0.28.2",
+		"playwright": "1.62.1",
 		"ws": "8.23.3"
 	}
 }

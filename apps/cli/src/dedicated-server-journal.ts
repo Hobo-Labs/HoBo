@@ -40,6 +40,8 @@ export interface ServerHold {
 	readonly endsAtMs: number;
 }
 
+export type ServerSettings = Readonly<Record<string, string>>;
+
 type PartEvent = { readonly kind: ServerStepKind; readonly atMs: number };
 
 export type ServerEvent =
@@ -56,6 +58,13 @@ export type ServerEvent =
 	| {
 			readonly type: "server.PartConfirmed";
 			readonly data: PartEvent & { readonly physicalId: string };
+	  }
+	| {
+			readonly type: "server.AccessPrepared";
+			readonly data: {
+				readonly atMs: number;
+				readonly settings: ServerSettings;
+			};
 	  }
 	| {
 			readonly type: "server.RemovalStarted" | "server.Closed";
@@ -78,6 +87,7 @@ export interface ServerStep {
 export interface ServerRecord {
 	readonly hold: ServerHold;
 	readonly steps: ReadonlyMap<ServerStepKind, ServerStep>;
+	readonly settings?: ServerSettings;
 	readonly removing: boolean;
 	readonly closed: boolean;
 }
@@ -128,6 +138,8 @@ function apply(
 	if (record === undefined)
 		throw new Error("The server record does not start with its held amount.");
 	switch (event.type) {
+		case "server.AccessPrepared":
+			return { ...record, settings: event.data.settings };
 		case "server.RemovalStarted":
 			return { ...record, removing: true };
 		case "server.Closed":

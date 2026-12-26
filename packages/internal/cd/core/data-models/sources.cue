@@ -54,9 +54,8 @@ import (
 		requireProvenance: true
 	}
 
-	// Only OCI referrers carry attestations a source can verify.
 	if requireProvenance != _|_ if requireProvenance {
-		kind: "SUBSCRIPTION_KIND_OCI_REPOSITORY"
+		kind: "SUBSCRIPTION_KIND_OCI_REPOSITORY" | "SUBSCRIPTION_KIND_HTTP_INDEX"
 	}
 
 	// HTTP indexes and CI outputs declare what they deliver.
@@ -161,6 +160,7 @@ import (
 	reasons:        [...#SourceReason]
 	buildIds:       [...#SourceDigest]
 	decisionId:     string & !=""
+	trustPolicy?:   #SourceDigest
 
 	if outcome == "recorded" {
 		buildIds: [_, ...]

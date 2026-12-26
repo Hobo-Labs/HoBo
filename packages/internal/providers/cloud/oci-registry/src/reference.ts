@@ -77,3 +77,11 @@ export function physicalIdOf(
 ): string {
 	return `${registry}/${repository}@${digest}`;
 }
+
+export function qualifiedTagOf(
+	registry: string,
+	repository: string,
+	tag: string,
+): string {
+	return `${registry}/${repository}:${tag}`;
+}

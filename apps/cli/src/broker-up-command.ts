@@ -32,6 +32,7 @@ import {
 	type CommandResult,
 	compileProjectManifest,
 	componentHostExecution,
+	createFixtureSession,
 	createPlanCommand,
 	createUpCommand,
 	deploymentIdFor,
@@ -281,7 +282,10 @@ export interface BrokerAwareUpCommandDeps {
 	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
 	readonly openOwnerSession?: OpenOwnerSession | undefined;
 	readonly allocateLocalPort?: () => Promise<number>;
-	readonly server?: Pick<ServerDependencies, "transport" | "timing">;
+	readonly server?: Pick<
+		ServerDependencies,
+		"transport" | "timing" | "prepareAccess" | "ownerFor"
+	>;
 }
 
 export function createBrokerAwareUpCommand(
@@ -295,11 +299,14 @@ export function createBrokerAwareUpCommand(
 					...(deps.execution && { execution: deps.execution }),
 				})
 			: null;
+	const { runtime: planRuntime } = deps;
 	const offerPlan =
-		deps.runtime &&
-		createPlanCommand({
-			runtime: { ...deps.runtime, deployment: { kind: "cloud" } },
-		});
+		planRuntime &&
+		((unclaimed: boolean) =>
+			createPlanCommand({
+				runtime: { ...planRuntime, deployment: { kind: "cloud" } },
+				...(unclaimed && { session: createFixtureSession() }),
+			}));
 
 	const up: CommandModule<"up"> = {
 		run: async (input) => {
@@ -612,6 +619,8 @@ export function createBrokerAwareUpCommand(
 						server,
 						project: serverProject(deps.env, projectDir),
 						dependencies: {
+							env,
+							signInHome: hoboHome,
 							...deps.server,
 							ownerEntries: deps.ownerEntries,
 							openSession: deps.openOwnerSession,
@@ -625,17 +634,22 @@ export function createBrokerAwareUpCommand(
 					if (trialRefusal) return trialRefusal;
 					// Event-sourced Yard lane when runtime is wired (claim/inspect).
 					if (yardUp && offerPlan && !site && !flags.rotateAccess) {
+						const unclaimed = flags.anonymous || flags.temporary;
 						if (deps.runtime && !budgetRequiredNow()) {
 							const refused = await undeployableResourceRefusal(
 								deps.runtime,
 								projectDir,
-								{ env, region: flags.region },
+								{
+									env,
+									region: flags.region,
+									unclaimed,
+								},
 							);
 							if (refused) return refused;
 						}
 						let attempt: OfferAttempt | undefined;
 						if (offer) {
-							const planned = await offerPlan.run({
+							const planned = await offerPlan(unclaimed).run({
 								...input,
 								flags: { ...flags, camp: null, target: null },
 							});

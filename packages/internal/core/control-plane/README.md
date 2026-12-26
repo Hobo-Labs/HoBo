@@ -668,9 +668,9 @@ const { events, older } = await trail.search(
 - `actor`, `resource` and `action` match any part of the text shown, in either case. `from` and `until` are UTC minutes and include both ends. `credentials: true` keeps the events of `credentialAuditProjection`.
 - A page has at most 50 events, newest first. Pass `older` as `before` for the next page. New events do not move the pages.
 - Only an owner can search. An operator or viewer gets `forbidden`, and anyone else `not-found`.
-- The trail holds the changes to the organization and the deployment and recovery-evidence events of its projects. A project now in a workspace also shows its events from before any organization held it. One that was removed keeps the events from while it was assigned, so removing a project hides nothing it did. Events from while another organization held a project are shown to that organization alone.
+- The trail holds the changes to the organization, the requests and decisions of its capability reviews, and the deployment and recovery-evidence events of its projects. A project now in a workspace also shows its events from before any organization held it. One that was removed keeps the events from while it was assigned, so removing a project hides nothing it did. Events from while another organization held a project are shown to that organization alone.
 - Hosting transitions and release attempts have journals of their own and are not shown. Neither are events of the tenant that name no project, such as those of a Station connection, because they belong to no organization.
-- An event carries its action, people, resource, project and role. Nothing else of its data leaves the trail. Text that looks like a credential is redacted first, so a search cannot confirm a secret either.
+- An event carries its action, people, resource, project and role. Nothing else of its data leaves the trail. The reason and the version of a capability decision are in the review itself. Text that looks like a credential is redacted first, so a search cannot confirm a secret either.
 - A user named by a `subject.ErasureRequested` event of the organization or one of its projects is shown as `[erased]` and cannot be searched for.
 
 Each search reads the streams from the start, twice, so its cost grows with the history of the projects. `data-models/audit.cue` constrains the search and the records.
@@ -794,6 +794,33 @@ A deployment or an organization journal whose content cannot be opened or unders
 Readings hold deployment IDs and counts, and never names of people, organizations or resources. The first call reads the whole journal. Later calls read only what is new, and start over when the journal was restored from a backup. Records of an erased tenant are dropped.
 
 `test/tenant-estate.test.ts` exercises these states.
+
+## Projects
+
+`@hobo/control-plane/projects` keeps the name, description, deletion protection, archive state and deletion of each project in a workspace. A project's ID is its deployment ID. `openProjectHost({ store, newId, deployments, report }).as(member)` acts for one signed-in person, under the organization roles above.
+
+| Role | Read | Create, change settings, archive, restore | Delete |
+| ---- | ---- | ---- | ---- |
+| `owner` | yes | yes | yes |
+| `operator` | yes | yes | no |
+| `viewer` | yes | no | no |
+
+A project that somebody only placed in a workspace has its ID as its name until it is renamed. Archiving does not stop a deployment. An archived project must be restored before its settings change, and it can be deleted.
+
+`remove` records the request, returns, and runs the teardown that the host supplies through `deployments`. The person must also hold the deployment. `deletion.status` then says where it stands:
+
+| Status | Meaning |
+| ---- | ---- |
+| `pending` | This host is running the teardown. Other changes are refused with `deletion-running`. |
+| `interrupted` | The request is recorded, but this host is not running it, for example after a restart. Calling `remove` again continues it, and other changes are allowed. Only one host should serve a store: a second host shows another host's running deletion as `interrupted`. |
+| `failed` | The teardown stopped. `reason`, `remaining` and `missingEvidence` say why. The project stays in its workspace, and `remove` starts another attempt. |
+| `deleted` | No resource is recorded any more, and the project has left its workspace. The account that held the deployment can use the ID again. |
+
+A teardown counts as finished only when the deployment journal records no remaining resource. A project without a recorded deployment finishes without one. A deployment recorded for another tenant is treated as absent, and nothing says that it exists. When a project leaves its workspace while a deletion is unfinished, its resources are not touched, and the deletion fails and stays visible with that reason. Each retry of the workspace removal rechecks the pending deletion and protection so a replacement project can keep the same ID and workspace. Wait for `idle()` before closing the store.
+
+`projectInventory` reads the resources that a deployment still records and whether each holds data. `recordedTeardownPlan`, from the package root, returns the plan for a teardown that does not have the project's Bindle. It covers every resource that is not recorded as destroyed, in the specification that was provisioned, including those a later plan dropped. While a teardown is unfinished it returns the plan that teardown started with. It returns `undefined` when that plan cannot be matched, an unfinished prune is in the way, or a remaining resource has no recorded plan, such as an imported one. Then run `hobo up` or `hobo down` in the project first.
+
+Changes are events on `projects:<tenant>`, constrained by `data-models/projects.cue`. The events name the person who acted only in the envelope, so they need no `personalData` entry.
 
 ## Ordering
 

@@ -14,7 +14,10 @@ import {
 	restoreLocalContainers,
 	sourceEntry,
 } from "./local-container-restore.js";
-import { terminalSignIn, withContainerLifecycle } from "./local-containers.js";
+import {
+	terminalSignInFrom,
+	withContainerLifecycle,
+} from "./local-containers.js";
 import {
 	createOwnerStoreSessions,
 	OwnerCredentialUnavailable,
@@ -83,7 +86,7 @@ export async function openLocalContainerMaintenance(input: {
 	const { approval, id, projectName } = await readApproved();
 	const session =
 		input.openSession?.() ??
-		createOwnerStoreSessions({ signIn: terminalSignIn });
+		createOwnerStoreSessions({ signIn: terminalSignInFrom(hoboHome) });
 	try {
 		const { status } = await session.establish(projectDir, "cd");
 		if (status !== "established")

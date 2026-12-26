@@ -40,6 +40,8 @@ import {
 	verifyRegistryWorldsHonouredPact,
 } from "./support/world.js";
 
+const RECORDED = `${NAME}@1.2.3`;
+
 afterEach(verifyRegistryWorldsHonouredPact);
 
 function resolverFor(
@@ -142,18 +144,12 @@ describe("npm realizer: converge", () => {
 		);
 	});
 
-	it("is idempotent by digest: a converged version is noop (pinned) or adopt (unpinned) and mutates nothing", async () => {
+	it("is idempotent by digest: a converged recorded version is noop and mutates nothing", async () => {
 		const world = registryWorld("published");
-		const resolver = resolverFor();
-		const adopted = parsed(
-			await resolver.reconcile(request(), world.transport),
+		const converged = parsed(
+			await resolverFor().reconcile(request({}, RECORDED), world.transport),
 		);
-		const pinned = parsed(
-			await resolver.reconcile(request({}, `${NAME}@1.2.3`), world.transport),
-		);
-		expect(adopted.action).toBe("adopt");
-		expect(pinned.action).toBe("noop");
-		expect(pinned.outputs).toEqual(adopted.outputs);
+		expect(converged.action).toBe("noop");
 		expect(world.mutations()).toBe(0);
 	});
 
@@ -161,7 +157,7 @@ describe("npm realizer: converge", () => {
 		const world = registryWorld("stableBehind");
 		const outcome = parsed(
 			await resolverFor().reconcile(
-				request({ distTag: "stable" }, `${NAME}@1.2.3`),
+				request({ distTag: "stable" }, `${NAME}@1.2.2`),
 				world.transport,
 			),
 		);
@@ -177,7 +173,10 @@ describe("npm realizer: converge", () => {
 	it("never re-points a dist-tag desired state does not declare", async () => {
 		const world = registryWorld("only124");
 		const resolver = resolverFor();
-		const created = await resolver.reconcile(request(), world.transport);
+		const created = await resolver.reconcile(
+			request({}, `${NAME}@1.2.4`),
+			world.transport,
+		);
 		expect(created.action).toBe("create");
 		expect(created.outputs.distTagVersion).toBe("1.2.3");
 		const publish = JSON.parse(
@@ -188,7 +187,7 @@ describe("npm realizer: converge", () => {
 		expect(world.state()).toBe("beside-124");
 
 		const promoted = await resolver.reconcile(
-			request({ distTag: "stable" }, `${NAME}@1.2.3`),
+			request({ distTag: "stable" }, `${NAME}@1.2.4`),
 			world.transport,
 		);
 		expect(promoted.action).toBe("update");
@@ -271,66 +270,53 @@ describe("npm realizer: converge", () => {
 		expect(outcome.action).toBe("create");
 	});
 
-	it("confirms a publish with an uncached ?write=true read, so a CDN-cached 404 does not refuse it", async () => {
+	it("reads uncached before and after a publish, so a CDN-cached 404 never causes a second one", async () => {
 		const world = registryWorld("freshBehindCdn");
+		const resolver = resolverFor();
 		const outcome = parsed(
-			await resolverFor().reconcile(request(), world.transport),
+			await resolver.reconcile(request(), world.transport),
 		);
 		expect(outcome.action).toBe("create");
 		const reads = world.requests.filter((entry) => entry.method === "GET");
 		expect(reads.map((entry) => new URL(entry.url).search)).toEqual([
-			"",
+			"?write=true",
 			"?write=true",
 		]);
-		// The next pass still sees the CDN's stale 404, publishes, is refused
-		// with 403 "cannot publish over", and the uncached read adopts it.
-		const again = parsed(
-			await resolverFor().reconcile(
-				request({}, `${NAME}@1.2.3`),
-				world.transport,
-			),
-		);
-		expect(again.outputs.ready).toBe(true);
+		const recorded = request({}, RECORDED);
+		expect(await resolver.read?.(recorded, world.transport)).toBeUndefined();
+		const again = parsed(await resolver.reconcile(recorded, world.transport));
+		expect(again.action).toBe("noop");
+		expect(world.mutations()).toBe(1);
 	});
 
-	it("confirms a dist-tag move with an uncached read when the CDN still serves the old tag", async () => {
+	it("moves a dist-tag the CDN still serves at its old version", async () => {
 		const world = registryWorld("published");
 		const resolver = resolverFor();
-		await resolver.read?.(request({ distTag: "stable" }), world.transport);
-		const outcome = parsed(
-			await resolver.reconcile(request({ distTag: "stable" }), world.transport),
-		);
+		const stable = request({ distTag: "stable" }, RECORDED);
+		await resolver.read?.(stable, world.transport);
+		const outcome = parsed(await resolver.reconcile(stable, world.transport));
 		expect(outcome.action).toBe("update");
 		expect(outcome.outputs.distTagVersion).toBe("1.2.3");
 	});
 
-	it("resolves a 403 'cannot publish over' after a stale read by observation: our bytes converge, other bytes conflict", async () => {
+	it("judges the origin's version, not the CDN's 404: our bytes converge, other bytes conflict", async () => {
+		const recorded = request({}, RECORDED);
 		const ours = registryWorld("publishedBehindCdn");
-		expect(
-			await resolverFor().read?.(request(), ours.transport),
-		).toBeUndefined();
 		const converged = parsed(
-			await resolverFor().reconcile(request(), ours.transport),
+			await resolverFor().reconcile(recorded, ours.transport),
 		);
 		expect(converged.outputs.ready).toBe(true);
-		expect(converged.outputs.integrity).toBe(
-			`sha512-${createHash("sha512").update(TARBALL).digest("base64")}`,
-		);
-		expect(ours.requests.map((entry) => entry.method)).toEqual([
-			"GET",
-			"GET",
-			"PUT",
-			"GET",
-		]);
+		expect(ours.mutations()).toBe(0);
 
 		const theirs = registryWorld("tamperedBehindCdn");
 		expect(
-			await resolverFor().read?.(request(), theirs.transport),
+			await resolverFor().read?.(recorded, theirs.transport),
 		).toBeUndefined();
 		const error = await refusal(
-			resolverFor().reconcile(request(), theirs.transport),
+			resolverFor().reconcile(recorded, theirs.transport),
 		);
 		expect(conflictReason(error)).toBe("npm-version-integrity-mismatch");
+		expect(theirs.mutations()).toBe(0);
 	});
 
 	it("resolves a lost publish reply by observation: the publish landed, so it is create", async () => {
@@ -369,7 +355,7 @@ describe("npm realizer: converge", () => {
 		expect(error.message).toContain("not observable");
 	});
 
-	it("treats a 403 publish whose version is observed with our bytes as converged (a racing earlier attempt)", async () => {
+	it("treats a 403 publish whose version is observed with our bytes as converged but not as its own", async () => {
 		const world = registryWorld("fresh", {
 			afterServe: {
 				1: {
@@ -381,7 +367,7 @@ describe("npm realizer: converge", () => {
 		const outcome = parsed(
 			await resolverFor().reconcile(request(), world.transport),
 		);
-		expect(outcome.action).toBe("create");
+		expect(outcome).toMatchObject({ action: "adopt", unproven: true });
 		expect(outcome.outputs.ready).toBe(true);
 	});
 
@@ -545,7 +531,9 @@ describe("npm realizer: observe", () => {
 			await resolver.read?.(request(), registryWorld().transport),
 		).toBeUndefined();
 		const world = registryWorld("latestOnly");
-		const observed = parsed(await resolver.read?.(request(), world.transport));
+		const observed = parsed(
+			await resolver.read?.(request({}, RECORDED), world.transport),
+		);
 		expect(observed.outputs).toMatchObject({
 			ready: false,
 			lifecycleStatus: "pending",
@@ -562,7 +550,9 @@ describe("npm realizer: observe", () => {
 				throw new Error("an anonymous binding resolved a credential");
 			},
 		});
-		const observed = parsed(await resolver.read?.(request(), world.transport));
+		const observed = parsed(
+			await resolver.read?.(request({}, RECORDED), world.transport),
+		);
 		expect(observed.outputs).toMatchObject({ ready: true });
 		expect(world.requests.length).toBeGreaterThan(0);
 		expect(
@@ -591,7 +581,8 @@ describe("npm realizer: delete deprecates, never unpublishes", () => {
 	it("deprecates the version, observes it, and is idempotent", async () => {
 		const world = registryWorld("latestOnly");
 		const resolver = resolverFor();
-		await resolver.delete(request(), world.transport);
+		const recorded = request({}, RECORDED);
+		await resolver.delete(recorded, world.transport);
 		expect(deprecationSent(world.requests)).toEqual([
 			NPM_DEFAULT_DEPRECATION_MESSAGE,
 		]);
@@ -601,16 +592,16 @@ describe("npm realizer: delete deprecates, never unpublishes", () => {
 		);
 		expect(new URL(world.requests[0]?.url ?? "").search).toBe("?write=true");
 		const before = world.mutations();
-		await resolver.delete(request(), world.transport);
+		await resolver.delete(recorded, world.transport);
 		expect(world.mutations()).toBe(before);
-		const observed = parsed(await resolver.read?.(request(), world.transport));
+		const observed = parsed(await resolver.read?.(recorded, world.transport));
 		expect(observed.outputs.deprecated).toBe(true);
 	});
 
 	it("uses the desired deprecation message", async () => {
 		const world = registryWorld("latestOnlyCustomMessage");
 		await resolverFor().delete(
-			request({ deprecationMessage: "use 2.x" }),
+			request({ deprecationMessage: "use 2.x" }, RECORDED),
 			world.transport,
 		);
 		expect(deprecationSent(world.requests)).toEqual(["use 2.x"]);
@@ -667,6 +658,18 @@ describe("npm realizer: parse boundary", () => {
 			expect(error.message).toContain(message);
 			expect(world.requests).toHaveLength(0);
 		});
+
+	it("refuses a recorded id of another package", async () => {
+		const world = registryWorld();
+		const error = await refusal(
+			resolverFor().reconcile(
+				request({}, `${UNSCOPED_NAME}@1.2.3`),
+				world.transport,
+			),
+		);
+		expect(error.message).toContain("recorded physical identity");
+		expect(world.requests).toHaveLength(0);
+	});
 
 	it("refuses bytes that do not hash to the build digest, and a missing blob", async () => {
 		const swapped = memoryStore();

@@ -21,11 +21,10 @@ import {
 	githubWorld,
 	memoryStore,
 	OIDC,
-	OWNER,
 	options,
+	PHYSICAL,
 	RELEASE_COMMIT_MESSAGE,
 	RELEASE_SITE,
-	REPO,
 	request,
 	SITE_DEPLOY,
 	SITE_V1,
@@ -33,8 +32,6 @@ import {
 	siteBuild,
 	TOKEN,
 } from "./support/world.js";
-
-const PHYSICAL = `${OWNER}/${REPO}`;
 
 function resolverFor(
 	overrides: Partial<GithubPagesResolverOptions> = {},
@@ -146,7 +143,7 @@ describe("branch mode: converge by compare-and-swap commit", () => {
 		const head = world.head();
 		expect(world.commits.get(head)?.parents).toEqual([oldHead]);
 		expect(world.commits.get(head)?.message).toBe(
-			`Publish ${SITE_V2.digest} (HoBo.CD)`,
+			`Publish ${SITE_V2.digest} (HoBo.CD)\n\nHoBo-Owner: ${"a1".repeat(20)}`,
 		);
 		world.assertPactHonoured();
 	});

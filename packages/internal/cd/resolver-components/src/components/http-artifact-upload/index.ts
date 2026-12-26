@@ -24,6 +24,7 @@ import {
 	type ResolverGuestImports,
 	rejected,
 	unsupported,
+	type WitHeader,
 	type WitHttpResponse,
 	type WitReadResult,
 	type WitResolveOutcome,
@@ -40,6 +41,7 @@ export const HTTP_ARTIFACT_UPLOAD_SOURCE =
 	"hobo:resolver-components/components/http-artifact-upload@0.1.0" as const;
 
 const DIGEST_HEADER = "x-hobo-artifact-digest";
+const OWNER_HEADER = "x-hobo-resource-owner";
 
 export interface HttpUploadHost {
 	readonly host: string;
@@ -170,6 +172,10 @@ export const httpArtifactUploadGuest = defineResolverGuest(
 			if (existing === desired.artifactDigest) {
 				action = request.ref.physicalId === null ? "adopt" : "noop";
 			} else {
+				const ownerMark: readonly WitHeader[] =
+					request.owner === null ? [] : [[OWNER_HEADER, request.owner]];
+				const createOnly: readonly WitHeader[] =
+					current.ok.status === 404 ? [["if-none-match", "*"]] : [];
 				const put = await host.authorizedFetch(
 					{
 						method: "PUT",
@@ -177,6 +183,8 @@ export const httpArtifactUploadGuest = defineResolverGuest(
 						headers: [
 							["content-type", desired.contentType],
 							[DIGEST_HEADER, desired.artifactDigest],
+							...ownerMark,
+							...createOnly,
 						],
 						body: desired.content,
 					},
@@ -227,6 +235,7 @@ export const httpArtifactUploadGuest = defineResolverGuest(
 			return ok({
 				outcome: outcome("noop", desired.uploadUrl, outputs),
 				attributes,
+				owner: header(current.ok, OWNER_HEADER) ?? null,
 			});
 		};
 
@@ -267,7 +276,7 @@ export const httpArtifactUploadGuest = defineResolverGuest(
 			delete: remove,
 			instances: async () =>
 				unsupported(
-					"http-artifact-upload cannot enumerate an arbitrary endpoint; adopt by read()",
+					"http-artifact-upload cannot enumerate an arbitrary endpoint",
 				),
 		};
 	},

@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, fromJson } from "@bufbuild/protobuf";
 import {
-	ArtifactKind,
 	AssemblyRule,
 	type BuildId,
 	BuildManifestRecordSchema,
@@ -88,6 +87,7 @@ import {
 	imageAt,
 	runnerHostResolvedSet,
 } from "./fixtures/runner-host-fake.js";
+import { SignedRunnerReleases } from "./fixtures/signed-runner-releases.js";
 import { slow } from "./support/slow.js";
 
 const PACKAGE = join(import.meta.dirname, "..");
@@ -140,6 +140,9 @@ const registry: HttpTransport = async (request) => {
 	}
 	return { status: 404, headers: {}, body: "" };
 };
+const HOSTS_FILE =
+	"packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hosts.json";
+const RELEASES = "https://releases.hobo.test/hobo-ci/";
 const AGENT_CONFIG = {
 	hostId: "box",
 	hostKind: "box-worker",
@@ -1404,6 +1407,63 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			await fleet.close();
 		}
 	});
+	it("judges a refused release again once the Station trusts its signer", async () => {
+		const home = await freshDir();
+		const hosts = parseRunnerHosts(
+			await readFile(join(REPO, HOSTS_FILE), "utf8"),
+		);
+		if (!hosts.ok) throw new Error("hosts.json does not parse");
+		const published = new SignedRunnerReleases(RELEASES, Date.now);
+		const { digest } = published.publish(0, "export const v = 1;\n");
+		const { sources } = runnerFleetDelivery(hosts.value, {
+			repository: "Hobo-Labs/HoBo",
+			releaseIndexBase: RELEASES,
+			releases: ["workerRelease"],
+		});
+		async function poll(name: string, trustPolicy?: JsonObject) {
+			const module = join(home, name);
+			await writeFile(
+				module,
+				Object.entries({
+					sources,
+					camps: runnerFleetTopology(hosts.ok ? hosts.value : [], {
+						stationId: "",
+					}),
+					...(trustPolicy && { trustPolicy }),
+				})
+					.map(
+						([key, value]) => `export const ${key} = ${JSON.stringify(value)};`,
+					)
+					.join("\n"),
+			);
+			const opened = await openCdRuntime({
+				env: { HOBO_HOME: home },
+				home,
+				cwd: home,
+				simulate: false,
+				topologyFiles: [module],
+				http: published.http,
+				credentials: { resolve: async () => ({}) },
+			});
+			if (!opened.ok) throw new Error(opened.reasons[0]?.message);
+			const station = opened.value;
+			try {
+				await runCdDeploySubcommand(station.host, ["pipeline", "apply"], {
+					file: module,
+					format: "json",
+				});
+				return await station.cd.sources.poll(RUNNER_IMAGE_SOURCE, station.ctx);
+			} finally {
+				await station.close();
+			}
+		}
+		expect(await poll("built-in.mjs")).toEqual({ ok: true, value: [] });
+		const accepted = await poll("test-root.mjs", published.trustPolicy);
+		expect(accepted).toMatchObject({
+			ok: true,
+			value: [{ manifest: { artifacts: [{}, { digest }] } }],
+		});
+	});
 	it("swaps a process host to the release its build pairs with the image, from the delivery module's source down to the supervisor", {
 		timeout: 120_000,
 	}, async () => {
@@ -1412,28 +1472,16 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 		const host = new SupervisedRunnerHost({ dataDirectory });
 		const now = () => host.nowMs;
 		const hosts = parseRunnerHosts(
-			await readFile(
-				join(
-					REPO,
-					"packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hosts.json",
-				),
-				"utf8",
-			),
+			await readFile(join(REPO, HOSTS_FILE), "utf8"),
 		);
 		if (!hosts.ok) throw new Error("hosts.json does not parse");
 		// The fleet's delivery module with its controller releases published.
 		const delivery = runnerFleetDelivery(hosts.value, {
 			repository: "Hobo-Labs/HoBo",
-			releaseIndexBase: "https://releases.hobo.test/hobo-ci/",
+			releaseIndexBase: RELEASES,
+			releases: ["workerRelease"],
 		});
-		const [source] = delivery.sources;
-		const subscription = (name: string) => {
-			const found = source?.subscriptions.find(
-				(entry) => entry.artifactName === name,
-			);
-			if (!found) throw new Error(`the source has no ${name} subscription`);
-			return found;
-		};
+		const published = new SignedRunnerReleases(RELEASES, now);
 		const module = join(home, "hobo.delivery.mjs");
 		await writeFile(
 			module,
@@ -1441,6 +1489,7 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 				...delivery,
 				camps: runnerFleetTopology(hosts.value, { stationId: "" }),
 				rails: [runnerFleetRail()],
+				trustPolicy: published.trustPolicy,
 			})
 				.map(
 					([name, value]) => `export const ${name} = ${JSON.stringify(value)};`,
@@ -1474,7 +1523,10 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			simulate: false,
 			now,
 			topologyFiles: [module],
-			http: registry,
+			http: published.http,
+			credentials: {
+				resolve: async () => ({ username: "x", password: "y" }),
+			},
 			fleet,
 		});
 		if (!opened.ok) throw new Error(opened.reasons[0]?.message);
@@ -1496,51 +1548,15 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 				(entry) => entry.name === RUNNER_IMAGE_SOURCE,
 			);
 			expect(appliedSource?.assembly).toBe(AssemblyRule.SAME_VERSION);
-			expect(appliedSource?.subscriptions).toHaveLength(3);
+			expect(appliedSource?.subscriptions).toHaveLength(2);
 
-			const worker = subscription(RUNNER_RELEASE_ARTIFACTS.workerRelease);
-			const image = subscription("hobo-ci-worker");
-			async function recordVersion(index: number, release: string) {
-				const body = bodies[index] ?? "";
-				await station.cd.artifacts.put(
-					new TextEncoder().encode(body),
-					{
-						name: worker.artifactName,
-						kind: ArtifactKind.FUNCTION_BUNDLE,
-						mediaType: "text/javascript",
-					},
-					ops,
-				);
-				const version = ["previous", "target"][index] ?? "";
-				const manifestDigest = digestOf(imageOf(version));
-				const recorded = await station.cd.ingest.manifest(
-					{
-						manifest: fromJson(BuildManifestRecordSchema, {
-							schemaVersion: "hobo.cd.build-manifest/v1",
-							bindle: FLEET,
-							declarationHash: `sha256:${createHash("sha256").update(`${FLEET}@${version}`).digest("hex")}`,
-							artifacts: [
-								{
-									name: image.artifactName,
-									kind: image.artifactKind,
-									digest: manifestDigest,
-									coordinate: imageOf(version),
-									ecosystem: "oci",
-								},
-								{
-									name: worker.artifactName,
-									kind: worker.artifactKind,
-									digest: release,
-									coordinate: `https://releases.hobo.test/hobo-ci/${release.slice(7)}.mjs`,
-									ecosystem: "http",
-								},
-							],
-						}),
-					},
-					ops,
-				);
-				if (!recorded.ok) throw new Error(recorded.reasons[0]?.message);
-				return recorded.value;
+			async function recordVersion(index: number) {
+				published.publish(index, bodies[index] ?? "");
+				const polled = await station.cd.sources.poll(RUNNER_IMAGE_SOURCE, ops);
+				if (!polled.ok) throw new Error(polled.reasons[0]?.message);
+				const [build] = polled.value;
+				if (!build) throw new Error("the release was not recorded");
+				return build;
 			}
 
 			const token = await station.cd.enrollment.issueToken(
@@ -1616,8 +1632,7 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 				now,
 			};
 			async function converge(index: number) {
-				const release = releaseDigests[index] ?? "";
-				const build = await recordVersion(index, release);
+				const build = await recordVersion(index);
 				const parameters = runnerHostRealizationParameters(
 					build.manifest?.artifacts ?? [],
 				);
