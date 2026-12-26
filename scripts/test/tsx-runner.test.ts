@@ -1,7 +1,13 @@
 import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
@@ -117,6 +123,7 @@ describe("tsx runner guard", () => {
 				JSON.stringify({ devDependencies: { typescript: "7.1.2" } }),
 			);
 			write("pnpm-lock.yaml", "typescript@7.1.2:\n");
+			write("pnpm-workspace.yaml", readFileSync("pnpm-workspace.yaml", "utf8"));
 			write(
 				"AGENTS.md",
 				"Protobuf, CUE, Parse, don't validate, PACT. Not `.tsx` runner.\n",

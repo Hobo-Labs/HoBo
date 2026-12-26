@@ -913,6 +913,65 @@ describe("hobo down is a teardown Delta", () => {
 		},
 	);
 
+	it("says why a hosted teardown is unfinished and what it keeps", async () => {
+		await withProject(HELLO_BINDLE, async (cwd) => {
+			const { runtime } = harness();
+			const kept = { resourceId: "database", detail: "not created by HoBo" };
+			const held = "reservation r1 waits for the final bill";
+			let final = false;
+			let settling = false;
+			const cli = cliFor({
+				...runtime,
+				hostingBudgetRequired: true,
+				hostingExecution: {
+					up: () => Promise.reject(new Error("not used")),
+					down: async ({ deploymentId }) => ({
+						status: final ? "destroyed" : "needs-human",
+						deploymentId,
+						destroyed: [],
+						progress: [
+							{
+								type: "hosting.DecommissionObserved",
+								detail: final ? "" : "the final bill has not arrived",
+							},
+							{ type: "resource.Kept", ...kept },
+							...(settling
+								? [{ type: "resource.BudgetHeld", detail: held }]
+								: []),
+						],
+					}),
+				},
+			});
+			const pending = await cli.run(["down", "--json"], { cwd });
+			expect(pending.exitCode).toBe(1);
+			expect(envelopeOf(pending.stdout)).toMatchObject({
+				code: "HOBO_DOWN_INCOMPLETE",
+				message: expect.stringContaining("the final bill has not arrived"),
+				data: {
+					keptResources: [kept],
+					handoff: {
+						evidenceGap: "the final bill has not arrived",
+						nextAction: expect.stringContaining("hobo cd hosting-status"),
+					},
+				},
+			});
+			settling = true;
+			const waiting = await cli.run(["down", "--json"], { cwd });
+			expect(envelopeOf(waiting.stdout).data.handoff).toMatchObject({
+				limitation: expect.stringContaining("The resources are deleted"),
+				evidenceGap: held,
+				nextAction: expect.stringContaining("settle the reservation"),
+			});
+			settling = false;
+			final = true;
+			const done = await cli.run(["down"], { cwd });
+			expect(done.exitCode).toBe(0);
+			expect(done.stdout).toContain("still running and billing");
+			expect(done.stdout).toContain("database");
+			expect(done.stdout).not.toContain("0 resources");
+		});
+	});
+
 	it("promotes nothing when the Set changes after its evidence was checked", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, store, fake } = harness();

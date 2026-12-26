@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import fc from "fast-check";
+import { cueBinary } from "../ci/dependency-advisories.mts";
 import {
+	npmReading,
+	type Observations,
+	providerSources,
+	readObservations,
+	sourceFindings,
+	unrecordedDates,
+} from "../ci/evidence-observations.mts";
+import {
+	citedSources,
 	type DatedEvidence,
 	datedEvidence,
 	evidenceVerdict,
@@ -17,6 +27,7 @@ function dated(id: string, expiresAtMs: number): DatedEvidence {
 	return {
 		id,
 		directory: DIRECTORY,
+		checkedAt: "2026-08-08",
 		expiresAtMs,
 		sources: [`https://example.test/${id}`],
 	};
@@ -46,6 +57,7 @@ describe("the evidence a provider package publishes", () => {
 				{
 					id: "example.site/v1",
 					directory: DIRECTORY,
+					checkedAt: "2026-09-24",
 					expiresAtMs: NOW,
 					sources: ["https://example.test/docs"],
 				},
@@ -78,7 +90,11 @@ describe("the evidence a provider package publishes", () => {
 			MODELS: [
 				{
 					id: "example-4vcpu",
-					evidence: { source: "https://example.test/pricing", validUntil },
+					evidence: {
+						source: "https://example.test/pricing",
+						observedAt: "2026-11-09T00:00:00Z",
+						validUntil,
+					},
 				},
 			],
 			LIST_PRICES: new Map([
@@ -87,16 +103,21 @@ describe("the evidence a provider package publishes", () => {
 					{
 						provider: "example",
 						source: "https://example.test/pricing",
+						observedAt: "2026-11-17T00:00:00Z",
 						validUntil,
 					},
 				],
 			]),
 		});
 		assert.deepEqual(
-			found.map(({ id, expiresAtMs }) => [id, expiresAtMs]),
+			found.map(({ id, checkedAt, expiresAtMs }) => [
+				id,
+				checkedAt,
+				expiresAtMs,
+			]),
 			[
-				["example-4vcpu", Date.parse(validUntil)],
-				["example", Date.parse(validUntil)],
+				["example-4vcpu", "2026-11-09", Date.parse(validUntil)],
+				["example", "2026-11-17", Date.parse(validUntil)],
 			],
 		);
 	});
@@ -142,6 +163,7 @@ describe("the evidence signal", () => {
 						daysLeft.map((days, index) =>
 							dated(`example.${index}/v1`, NOW + days * DAY_MS),
 						),
+						[],
 						NOW,
 					);
 					assert.equal(
@@ -160,6 +182,7 @@ describe("the evidence signal", () => {
 				dated("soon", NOW + 10 * DAY_MS),
 				dated("now", NOW),
 			],
+			[],
 			NOW,
 		);
 		assert.equal(
@@ -178,7 +201,7 @@ describe("the evidence signal", () => {
 	});
 
 	it("is not clear when no package publishes a date", () => {
-		assert.throws(() => evidenceVerdict([], NOW), /no provider package/u);
+		assert.throws(() => evidenceVerdict([], [], NOW), /no provider package/u);
 	});
 
 	it("runs on the schedule and on dispatch, after the packages are built", () => {
@@ -194,7 +217,144 @@ describe("the evidence signal", () => {
 		assert.doesNotMatch(workflow, /^ {2}(pull_request|merge_group):/mu);
 		assert.match(
 			job,
-			/turbo run build --filter='\.\/packages\/internal\/providers\/\*\*'[\s\S]+run: node scripts\/ci\/provider-evidence\.mts$/mu,
+			/turbo run build --filter='\.\/packages\/internal\/providers\/\*\*'[\s\S]+HOBO_CUE_BIN=[\s\S]+run: node scripts\/ci\/provider-evidence\.mts$/mu,
+		);
+	});
+});
+
+const NETLIFY = "packages/internal/providers/cloud/netlify";
+const NETLIFY_NPM = "https://registry.npmjs.org/netlify-cli/latest";
+const NETLIFY_RELEASES = {
+	time: {
+		created: "2014-02-18T18:29:10.102Z",
+		"27.1.1": "2026-08-07T12:00:00.000Z",
+		"27.33.0": "2026-12-21T12:00:00.000Z",
+		"28.0.0-rc.1": "2026-12-22T12:00:00.000Z",
+	},
+};
+const observedNetlify = (checkedAt: string, latest: string): Observations => ({
+	[NETLIFY]: {
+		[NETLIFY_NPM]: { checkedAt, npm: { name: "netlify-cli", latest } },
+	},
+});
+
+describe("the observations behind the dates", () => {
+	const url = "https://example.test/docs";
+	const cited = [{ directory: DIRECTORY, url, checkedAt: "2026-08-08" }];
+	const recorded = (checkedAt: string): Observations => ({
+		[DIRECTORY]: {
+			[url]: { checkedAt, quotes: ["claim it within 60 minutes & keep it"] },
+		},
+	});
+	const answering = (status: number, body = "") => {
+		let requests = 0;
+		return {
+			requests: () => requests,
+			fetch: () => {
+				requests += 1;
+				return Promise.resolve(new Response(body, { status }));
+			},
+			wait: () => Promise.resolve(),
+		};
+	};
+	const states = async (
+		observations: Observations,
+		io: ReturnType<typeof answering>,
+	) => {
+		const findings = await sourceFindings(cited, observations, io);
+		const fresh = dated("fresh", NOW + (WARNING_DAYS + 1) * DAY_MS);
+		return [
+			...findings.map(({ kind }) => kind),
+			evidenceVerdict([fresh], findings, NOW).state,
+		];
+	};
+
+	it("clears only when the page still says what was recorded", async () => {
+		const page = answering(
+			200,
+			"<style>p{}</style><p>Claim? <b>claim it</b> within\n60 minutes &amp; keep it</p>",
+		);
+		assert.deepEqual(await states(recorded("2026-08-08"), page), ["clear"]);
+		const inScript = answering(
+			200,
+			"<script>claim it within 60 minutes & keep it</script>",
+		);
+		assert.deepEqual(await states(recorded("2026-08-08"), inScript), [
+			"changed",
+			"breach",
+		]);
+		assert.deepEqual(await states(recorded("2026-08-08"), answering(404)), [
+			"changed",
+			"breach",
+		]);
+	});
+
+	it("is unknown, never clear, when a page cannot be read", async () => {
+		const refused = answering(403);
+		assert.deepEqual(await states(recorded("2026-08-08"), refused), [
+			"unread",
+			"unknown",
+		]);
+		assert.equal(refused.requests(), 3);
+	});
+
+	it("breaches on a date nothing was recorded for, without asking the page", async () => {
+		const page = answering(200);
+		assert.deepEqual(await states(recorded("2026-08-07"), page), [
+			"unobserved",
+			"breach",
+		]);
+		assert.deepEqual(await states({}, page), ["unobserved", "breach"]);
+		assert.equal(page.requests(), 0);
+	});
+
+	it("breaches on a record no dated product cites", async () => {
+		const [finding] = await sourceFindings([], recorded("2026-08-08"));
+		assert.equal(finding?.kind, "unobserved");
+	});
+
+	it("refuses a dated product that cites no source", () => {
+		assert.throws(
+			() => citedSources([{ ...dated("bare", NOW), sources: [] }]),
+			/bare is dated but cites no source/u,
+		);
+	});
+
+	it("reads the netlify date of 25 December as contradicted by npm", () => {
+		const reading = (latest: string, checkedAt: string) =>
+			npmReading(NETLIFY_RELEASES, { name: "netlify-cli", latest }, checkedAt)
+				.kind;
+		assert.equal(reading("27.1.1", "2026-08-08"), "holds");
+		assert.equal(reading("27.1.1", "2026-12-25"), "changed");
+		assert.equal(reading("27.33.0", "2026-12-25"), "holds");
+		assert.equal(reading("27.33.0", "2026-12-21"), "holds");
+		assert.equal(reading("27.33.0", "2026-12-20"), "changed");
+	});
+
+	it("rejects a checked date that moved without its record", () => {
+		const sources = {
+			[`${NETLIFY}/src/definitions.ts`]:
+				'export const NETLIFY_EVIDENCE_CHECKED_AT = "2026-12-25";',
+		};
+		assert.deepEqual(
+			unrecordedDates(sources, observedNetlify("2026-08-08", "27.1.1")),
+			[
+				`${NETLIFY}/src/definitions.ts: nothing records what a source said on 2026-12-25`,
+			],
+		);
+		assert.deepEqual(
+			unrecordedDates(sources, observedNetlify("2026-12-25", "27.33.0")),
+			[],
+		);
+	});
+
+	it("records what a source said on every date the provider packages carry", () => {
+		assert.deepEqual(
+			unrecordedDates(
+				providerSources(),
+				readObservations(cueBinary(process.env)),
+			),
+			[],
 		);
 	});
 });
