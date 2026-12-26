@@ -9,6 +9,7 @@ import {
 	DELIVERY_REFUSAL,
 	loadSession,
 	type ProgressEvent,
+	sessionScope,
 	type YardRuntime,
 	type YardSession,
 } from "@hobo/deployment-client";
@@ -64,12 +65,13 @@ export function createDownCommand(
 				createFixtureSession();
 			const deploymentId = deploymentIdFor(projectDir);
 			if (flags.whatIf) {
+				const scope = sessionScope(session);
 				let wouldDestroy: string[];
 				try {
 					const history = await readAccessibleDeployment(
 						runtime.store,
 						deploymentId,
-						{ tenant: session.tenant, actor: session.principal },
+						scope,
 					);
 					const hosted =
 						runtime.hostingBudgetRequired ||
@@ -81,10 +83,7 @@ export function createDownCommand(
 									runtime.deployment,
 									runtime.store,
 									deploymentId,
-									{
-										tenant: session.tenant,
-										actor: session.principal,
-									},
+									scope,
 								)
 							: recordedResources(history),
 					);

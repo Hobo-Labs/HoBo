@@ -109,7 +109,7 @@ export function createTrailsMigrations(d: TrailsDeps): TrailsMigrations {
 							reason(
 								TRAILS_REASON.refused,
 								`The data migration cannot run until its setup is corrected (${code}).`,
-								"Correct the named cause, then promote again; the migration resumes from its journal.",
+								"Correct the named cause, then promote again with a new idempotency key; the migration resumes from its journal.",
 								input.campId,
 							),
 						],

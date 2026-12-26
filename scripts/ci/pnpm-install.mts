@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { accessSync, constants, mkdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -8,7 +8,9 @@ import process from "node:process";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
+import { missingSnapshots, parseLockfile } from "../lib/pnpm-lockfile.mts";
 import { changedFiles } from "./ci-lanes.mts";
+import { mergeQueueEntry } from "./pr-fabric-reuse.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import { validationPart, withoutDocker } from "./validation-pool.mts";
 import {
@@ -363,6 +365,49 @@ export function committedLockfileIssue(
 	return "pnpm-lock.yaml is not in the form pnpm writes: it differs from node_modules/.pnpm/lock.yaml after a full install. Run pnpm install --lockfile-only --offline and commit the result.";
 }
 
+const REPAIR =
+	"merge origin/main into the branch, run pnpm install --lockfile-only --fix-lockfile, commit pnpm-lock.yaml and push";
+
+export function brokenLockfileAdvice(
+	lockfile: string,
+	group?: Readonly<{ pull: number; baseLockfile: string | undefined }>,
+): string | undefined {
+	const [missing] = missingSnapshots(parseLockfile(lockfile));
+	if (missing === undefined) return undefined;
+	const broken = `pnpm-lock.yaml has no entry for ${missing}, which it still refers to. Git merged two lockfile changes as text`;
+	if (!group) return `${broken}. To repair it, ${REPAIR}.`;
+	if (group.baseLockfile === undefined)
+		return `${broken}. The group's base could not be read, so PR #${group.pull} or an entry ahead of it may have caused this. In the pull request that did, ${REPAIR}.`;
+	return missingSnapshots(parseLockfile(group.baseLockfile)).includes(missing)
+		? `${broken} in an entry ahead of PR #${group.pull}, which did not cause this and needs no change. Queue it again if it left the queue.`
+		: `${broken} when PR #${group.pull} joined the queue. Take it out of the queue, ${REPAIR}, then queue it once the gate passes.`;
+}
+
+function lockfileAtGroupBase(base: string): string | undefined {
+	const read = spawnSync(
+		"git",
+		["cat-file", "blob", "--end-of-options", `${base}:pnpm-lock.yaml`],
+		{
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024,
+		},
+	);
+	return read.status === 0 ? read.stdout : undefined;
+}
+
+function checkoutLockfileAdvice(env: NodeJS.ProcessEnv): string | undefined {
+	const lockfile = readLockfile("pnpm-lock.yaml");
+	if (lockfile === undefined) return undefined;
+	const entry = mergeQueueEntry(env.GITHUB_REF ?? "");
+	return brokenLockfileAdvice(
+		lockfile,
+		entry && {
+			pull: entry.number,
+			baseLockfile: lockfileAtGroupBase(entry.base),
+		},
+	);
+}
+
 export async function installWithPluginTools(
 	planned: readonly string[],
 	install: () => Promise<number>,
@@ -454,6 +499,10 @@ if (
 		const status = await installWithPluginTools(lanes, () =>
 			runPnpmInstall(args),
 		);
+		const brokenLockfile =
+			status === 0 ? undefined : checkoutLockfileAdvice(process.env);
+		if (brokenLockfile !== undefined)
+			console.error(`::error title=Broken lockfile::${brokenLockfile}`);
 		const lockfileIssue =
 			status === 0 ? committedLockfileIssue(args, process.cwd()) : undefined;
 		if (lockfileIssue !== undefined)

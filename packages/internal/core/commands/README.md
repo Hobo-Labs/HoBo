@@ -72,7 +72,8 @@ Set exactly and cannot be combined with `--mode`.
 Both previews compare against one set of recorded resources, read from the
 deployment's stream or, for unbudgeted CD delivery, from the converged
 observation. `hobo plan` and both previews show an account that may not use the
-deployment what they show when nothing is deployed.
+deployment what they show when nothing is deployed. An account with the same
+name from another sign-in issuer is a different account.
 An uncertain provider apply returns `needs-human` immediately and does not
 route the resource to another provider while reconciliation is required.
 
