@@ -436,14 +436,23 @@ if (emptyFindings.length > 0) {
 }
 
 const gatedFindings = rootScripts
-	? trackedGatedTestFindings(rootScripts, callers)
-	: { refused: [], leftover: [] };
+	? trackedGatedTestFindings(rootScripts, ciCallers({ unattended: true }))
+	: { refused: [], leftover: [], leftOut: [] };
 reportLeftovers("GATE_DECLARATIONS", gatedFindings.leftover);
 if (gatedFindings.refused.length > 0) {
 	fail(
 		[
 			"A test that runs only when a variable is set passes without running when nothing sets it. Run the file in a CI lane that sets the variable (scripts/ci/lanes), or declare in GATE_DECLARATIONS (scripts/checks/gated-tests.mts) what it needs that CI must not have:",
 			...gatedFindings.refused.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+if (gatedFindings.leftOut.length > 0) {
+	fail(
+		[
+			"A test file that its package's test script leaves out runs only where a CI lane names it. Add it to that script, or run it in a lane that a pull request, a merge group, a push to main or a schedule starts (scripts/ci/lanes). A lane or workflow that only a person starts does not count:",
+			...gatedFindings.leftOut.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }

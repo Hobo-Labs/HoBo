@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import {
 	COMPARED_GENERATORS,
+	comparedGenerators,
 	hasCompareMode,
 	trackedGenerators,
 	uncomparedGeneratorFindings,
@@ -51,4 +52,56 @@ it("reads a generator as a script that writes and has a compare mode", () => {
 	assert.equal(hasCompareMode('argv.includes("--check"); writeFile(a)'), true);
 	assert.equal(hasCompareMode("writeFileSync(a, b)"), false);
 	assert.equal(hasCompareMode('argv.includes("--check")'), false);
+});
+
+it("requires an executed generator and an exact --check argument after it", () => {
+	const scripts = {
+		test: "echo pnpm run verify",
+		verify: `node ${PLANTED} --check`,
+	};
+	for (const text of [
+		`echo ${scripts.verify}`,
+		`printf '%s' "unused && ${scripts.verify}"`,
+		`# ${scripts.verify}`,
+		`node ${PLANTED} # --check`,
+		`node --check ${PLANTED}`,
+		`node ${PLANTED} --check-only`,
+		`node other.mts ${PLANTED} --check`,
+		"node apps/other/emit-planted.mts --check",
+		"node scripts/dev/emit-planted.mts --label 'check && --check'",
+		`node --conditions ${PLANTED} other.mts --check`,
+		`node -C ${PLANTED} other.mts --check`,
+		"echo pnpm run verify",
+		"printf '%s' 'unused && pnpm run verify'",
+		"true # && pnpm run verify",
+		"pnpm run test",
+	]) {
+		assert.equal(
+			comparedGenerators(scripts, [text]).includes(PLANTED),
+			false,
+			text,
+		);
+	}
+});
+
+it("resolves the Node entry file from the script's workspace", () => {
+	const scripts = {
+		test: 'echo "ready && set" && pnpm run verify',
+		verify:
+			'node --import ../loader.mts --conditions dev -C ci "./emit.mts" --check',
+	};
+	assert.deepEqual(
+		comparedGenerators(scripts, ["pnpm run test"], "apps/shop"),
+		["apps/shop/emit.mts"],
+	);
+	assert.deepEqual(
+		comparedGenerators(
+			{},
+			[
+				"pnpm --dir ../.. exec node --import=./loader.mts scripts/emit.mts --check",
+			],
+			"apps/shop",
+		),
+		["scripts/emit.mts"],
+	);
 });

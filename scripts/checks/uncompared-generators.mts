@@ -1,25 +1,30 @@
 import { readFileSync } from "node:fs";
-import { basename } from "node:path";
+import { posix } from "node:path";
 import { isManualVerificationWorkspace } from "../lib/manual-verification-tests.mts";
 import { gitLsFiles, rootUnitTestFiles } from "../lib/unit-test-selection.ts";
 import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
+import { shellCommands } from "./empty-test-commands.mts";
 import { ciTestRuns, runsFile } from "./gated-tests.mts";
 import type { LedgerFindings } from "./ledger-findings.mts";
-import { ciCallers, reachedCommands } from "./unreached-commands.mts";
+import { ciCallers } from "./unreached-commands.mts";
 
 type Comparisons = Readonly<
 	Record<string, Readonly<{ test: string } | { writesNothingTracked: string }>>
 >;
 type Generators = Readonly<{
 	files: readonly string[];
-	commands: readonly string[];
+	compared: ReadonlySet<string>;
 	run: (test: string) => boolean;
 }>;
 
 const COMPARE_MODE = /["']--check["']/u;
 const WRITES = /\bwriteFile(?:Sync)?\(/u;
 const TEST_CODE = /(?:^|\/)(?:test|tests|features)\/|\.(?:test|spec)\./u;
-const COMMAND_BREAK = /\n|&&|\|\||[;|]/u;
+const COMMENT = /("[^"]*"|'[^']*')|(?<![^\s;|&()])#.*/gu;
+const NODE_VALUE =
+	/^(?:--conditions|-C|--import|--require|-r|--loader|--experimental-loader)(?:=|$)/u;
+const NODE_FLAG =
+	/^--(?:experimental-strip-types|experimental-transform-types|no-warnings|enable-source-maps)$/u;
 
 export const COMPARED_GENERATORS = {
 	"packages/internal/providers/ci/gh-actions/scripts/project-schema.ts": {
@@ -65,16 +70,87 @@ export function hasCompareMode(source: string): boolean {
 	return COMPARE_MODE.test(source) && WRITES.test(source);
 }
 
+function checkedScript(words: readonly string[]): string | undefined {
+	if (words[0] !== "node") return undefined;
+	let i = 1;
+	while (words[i]?.startsWith("-")) {
+		const flag = words[i] ?? "";
+		if (NODE_VALUE.test(flag)) i += flag.includes("=") ? 1 : 2;
+		else if (NODE_FLAG.test(flag)) i += 1;
+		else return undefined;
+	}
+	return words.includes("--check", i + 1) ? words[i] : undefined;
+}
+
+function scriptNames(words: readonly string[]): string[] {
+	const [program = "", verb = "", name = ""] = words;
+	if (program === "pnpm") return [verb === "run" ? name : verb];
+	if (
+		(program === "npm" && verb === "run") ||
+		(program === "node" && verb === "--run")
+	)
+		return [name];
+	if (program === "node" && verb === "scripts/dev/verify-checks.mts")
+		return words.slice(2);
+	if (program === "turbo" && verb === "run")
+		return words
+			.filter((task) => task.startsWith("//#"))
+			.map((task) => task.slice(3));
+	return program.startsWith("//#") ? [program.slice(3)] : [];
+}
+
+function generatorCommands(text: string, home: string) {
+	const lines = text.replace(/\\\n\s*/gu, " ").split("\n");
+	return lines.flatMap((line) => {
+		const source = line
+			.replace(COMMENT, "$1")
+			.replace(/^\s*(?:-\s+)?run:\s+/u, "");
+		return shellCommands(source, home);
+	});
+}
+
+function unwrapGenerator(dir: string, words: readonly string[]) {
+	while (/^[A-Za-z_]\w*=/u.test(words[0] ?? "")) words = words.slice(1);
+	if (words[0] === "timeout") words = words.slice(2);
+	if (words[0] === "sh" && words[1]?.endsWith("with-pinned-node.sh"))
+		words = words.slice(2);
+	if (
+		words[0] === "pnpm" &&
+		(words[1] === "--dir" || words[1] === "-C") &&
+		words[3] === "exec"
+	)
+		return { dir: posix.join(dir, words[2] ?? "."), words: words.slice(4) };
+	if (words[0] === "pnpm" && words[1] === "exec") words = words.slice(2);
+	return { dir, words };
+}
+
+export function comparedGenerators(
+	scripts: Readonly<Record<string, string>>,
+	callers: readonly string[],
+	home = ".",
+): string[] {
+	const compared: string[] = [];
+	const pending = new Set(callers);
+	for (const text of pending) {
+		for (const command of generatorCommands(text, home)) {
+			const { dir, words } = unwrapGenerator(command.dir, command.words);
+			const file = checkedScript(words);
+			if (file) compared.push(posix.join(dir, file));
+			if (dir !== home) continue;
+			for (const name of scriptNames(words)) {
+				const script = scripts[name];
+				if (typeof script === "string") pending.add(script);
+			}
+		}
+	}
+	return compared;
+}
+
 export function uncomparedGeneratorFindings(
-	{ files, commands, run }: Generators,
+	{ files, compared, run }: Generators,
 	comparisons: Comparisons,
 ): LedgerFindings {
-	const compared = (file: string): boolean =>
-		commands.some(
-			(command) =>
-				command.includes(basename(file)) && /\s--check\b/u.test(command),
-		);
-	const unstarted = files.filter((file) => !compared(file));
+	const unstarted = files.filter((file) => !compared.has(file));
 	return {
 		refused: unstarted.flatMap((file) => {
 			const entry = comparisons[file];
@@ -104,10 +180,6 @@ export function trackedGenerators(
 	const tested = workspaces.filter(
 		({ dir }) => !isManualVerificationWorkspace(dir),
 	);
-	const reachedScripts = (
-		scripts: Readonly<Record<string, string>>,
-		from: readonly string[],
-	) => [...reachedCommands(scripts, from)].map((name) => scripts[name] ?? "");
 	const runs = ciTestRuns(
 		[...callers, ...tested.map(({ name }) => `pnpm --filter ${name} run test`)],
 		[{ dir: ".", name: "", scripts: rootScripts }, ...workspaces],
@@ -119,13 +191,12 @@ export function trackedGenerators(
 		files: files.filter(
 			(file) => !TEST_CODE.test(file) && hasCompareMode(read(file)),
 		),
-		commands: [
-			...callers,
-			...reachedScripts(rootScripts, callers),
-			...tested.flatMap(({ scripts }) =>
-				reachedScripts(scripts, ["pnpm run test"]),
+		compared: new Set([
+			...comparedGenerators(rootScripts, callers),
+			...tested.flatMap(({ scripts, dir }) =>
+				comparedGenerators(scripts, ["pnpm run test"], dir),
 			),
-		].flatMap((text) => text.split(COMMAND_BREAK)),
+		]),
 		run: (test) =>
 			tracked.has(test) &&
 			(rootTests.has(test) || runs.some((run) => runsFile(run, test))),

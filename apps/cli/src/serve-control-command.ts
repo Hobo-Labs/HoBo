@@ -256,6 +256,7 @@ export function createServeControlCommand(
 								hoboHome,
 								report: log,
 								trialOf: deps.trialOf,
+								ownerEntries: deps.ownerEntries,
 								ownerPresent:
 									deps.ownerPresent ??
 									(process.stderr.isTTY === true &&
