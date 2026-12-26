@@ -31,7 +31,8 @@ credential. An endpoint that throws or returns an unreadable answer is reported
 as `UNAVAILABLE` without its details, and the server refuses to start with
 limits or an origin it cannot hold to.
 
-PACT: `contracts/pacts/control-api.pact.json`
+PACT: `contracts/pacts/control-api.pact.json`, replayed against the running server by
+`test/control-api.pact.test.ts`.
 
 Its tests import other workspace packages by name, never through `../` into their files.
 

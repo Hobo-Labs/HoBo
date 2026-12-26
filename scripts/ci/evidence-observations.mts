@@ -10,7 +10,6 @@ const OBSERVATIONS_CUE = join(
 	"data-models",
 	"provider_evidence.cue",
 );
-const PROVIDER_SOURCES = "packages/internal/providers/**/src/**/*.ts";
 const OWN_FILES = "https://github.com/Hobo-Labs/HoBo/blob/main/";
 const REGISTRY = "https://registry.npmjs.org";
 const DAY_MS = 86_400_000;
@@ -19,6 +18,9 @@ const RETRY_DELAYS_MS = [2_000, 10_000];
 const CONCURRENT_READS = 6;
 const CHECKED_DATE =
 	/\b(?:\w*CHECKED(?:_AT)?|checkedAt|checkedOn)\s*[:=]\s*"(\d{4}-\d{2}-\d{2})"/gu;
+const PROVIDER_PACKAGE = /^packages\/internal\/providers\/[^/]+\/[^/]+/u;
+const DATES_A_PRODUCT = /\bproviderEvidenceExpiresAtMs\(/u;
+const MICRODOLLARS = 1_000_000;
 const GONE = [404, 410];
 const ENTITIES = new Map([
 	["amp", "&"],
@@ -34,6 +36,14 @@ export type Observation = Readonly<{
 	read?: string;
 	quotes?: readonly string[];
 	npm?: Readonly<{ name: string; latest: string }>;
+	usdPerMinute?: Readonly<Record<string, number>>;
+}>;
+
+export type RunnerPrice = Readonly<{
+	id: string;
+	source: string;
+	observedAt: string;
+	usdPerMinute: string;
 }>;
 
 export type Observations = Readonly<
@@ -248,10 +258,16 @@ export function providerSources(
 	root: string = REPO_ROOT,
 ): Readonly<Record<string, string>> {
 	return Object.fromEntries(
-		globSync(PROVIDER_SOURCES, {
+		globSync("packages/internal/providers/**/src/**/*.ts", {
 			cwd: root,
 			exclude: (path) => /(?:^|\/)(?:node_modules|dist)$/u.test(path),
 		}).map((file) => [file, readFileSync(join(root, file), "utf8")]),
+	);
+}
+
+function datedPackages(sources: Readonly<Record<string, string>>): string[] {
+	return Object.entries(sources).flatMap(([file, text]) =>
+		DATES_A_PRODUCT.test(text) ? (PROVIDER_PACKAGE.exec(file) ?? []) : [],
 	);
 }
 
@@ -259,9 +275,15 @@ export function unrecordedDates(
 	sources: Readonly<Record<string, string>>,
 	observations: Observations,
 ): string[] {
-	return Object.entries(observations).flatMap(([directory, recorded]) => {
+	const directories = new Set([
+		...Object.keys(observations),
+		...datedPackages(sources),
+	]);
+	return [...directories].flatMap((directory) => {
 		const latest = Math.max(
-			...Object.values(recorded).map(({ checkedAt }) => Date.parse(checkedAt)),
+			...Object.values(observations[directory] ?? {}).map(({ checkedAt }) =>
+				Date.parse(checkedAt),
+			),
 		);
 		return Object.entries(sources)
 			.filter(([file]) => file.startsWith(`${directory}/`))
@@ -273,4 +295,40 @@ export function unrecordedDates(
 				),
 			);
 	});
+}
+
+const inMicrodollars = (usd: number) =>
+	Math.ceil(Number((usd * MICRODOLLARS).toFixed(3)));
+
+export function unrecordedPrices(
+	prices: readonly RunnerPrice[],
+	recorded: Readonly<Record<string, Observation>>,
+): string[] {
+	const unrecorded = prices.flatMap(
+		({ id, source, observedAt, usdPerMinute }) => {
+			const record = recorded[source];
+			const usd = record?.usdPerMinute?.[id];
+			if (record === undefined || usd === undefined)
+				return [`${id}: nothing records its price at ${source}`];
+			const date = observedAt.slice(0, 10);
+			return [
+				...(inMicrodollars(usd) === inMicrodollars(Number(usdPerMinute))
+					? []
+					: [
+							`${id}: the catalog says $${usdPerMinute} a minute, but $${usd} was recorded at ${source}`,
+						]),
+				...(Date.parse(date) <= Date.parse(record.checkedAt)
+					? []
+					: [`${id}: nothing records what ${source} said on ${date}`]),
+			];
+		},
+	);
+	const unused = Object.entries(recorded).flatMap(([source, record]) =>
+		Object.keys(record.usdPerMinute ?? {}).flatMap((id) =>
+			prices.some((price) => price.id === id && price.source === source)
+				? []
+				: [`${id}: no runner has this price at ${source}; delete it`],
+		),
+	);
+	return [...unrecorded, ...unused];
 }

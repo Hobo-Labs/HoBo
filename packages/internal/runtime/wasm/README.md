@@ -113,6 +113,14 @@ The vendored `wit/wasi-http` interface is read from this package's own
 outside the package, such as `examples/hello-bindle`, reach them through
 `repoPath` from `@hobo/repo-root`.
 
+## Runtime host contract
+
+`contracts/runtime-wasm-host.pact.json` records what the composition root
+relies on: a ready toolchain, the Wasmtime process boundary of a private serve
+and the refusal of a missing dependency source.
+`test/runtime-wasm-host.pact.test.ts` replays it against
+`createWasmRuntimeHost`.
+
 ## Architecture rules
 
 Parse, don't validate: WIT/component inputs cross one parser boundary at the
