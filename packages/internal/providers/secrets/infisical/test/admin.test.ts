@@ -84,6 +84,62 @@ describe("findProjectIdentity", () => {
 		).rejects.toMatchObject({ code: "ownership-unproven" });
 	});
 
+	const project = { id: "cd-identity", name: "hobo-cd", projectId: "proj-1" };
+	const organization = { ...project, projectId: null };
+	const metadata = [{ key: "managed-by", value: "hobo" }];
+
+	it.each([
+		{
+			change: "the project identity was renamed",
+			listed: project,
+			detail: { ...project, name: "other" },
+		},
+		{
+			change: "the organization identity was renamed",
+			listed: organization,
+			detail: { ...organization, name: "other" },
+		},
+		{
+			change: "the detail belongs to another project",
+			listed: project,
+			detail: { ...project, projectId: "proj-2" },
+		},
+		{
+			change: "the organization identity gained a project",
+			listed: organization,
+			detail: project,
+		},
+		{
+			change: "the membership belongs to another project",
+			listed: { ...project, projectId: "proj-2" },
+			detail: project,
+		},
+		{
+			change: "the membership names another identity",
+			listed: { ...project, id: "other" },
+			detail: project,
+		},
+	])("refuses a marked identity when $change", async ({ listed, detail }) => {
+		const lookup = admin(async (url) => {
+			if (String(url).includes("/memberships/"))
+				return Response.json({
+					identityMemberships: [{ identityId: project.id, identity: listed }],
+				});
+			return Response.json({
+				identity:
+					listed.projectId === null
+						? { identity: detail, metadata }
+						: { ...detail, metadata },
+			});
+		});
+		await expect(
+			lookup.findProjectIdentity({
+				projectId: project.projectId,
+				name: project.name,
+			}),
+		).rejects.toMatchObject({ code: "invalid-response" });
+	});
+
 	it("reports no identity only after reading every page", async () => {
 		const { world, admin: replay } = replayed();
 		expect(

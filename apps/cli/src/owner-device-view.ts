@@ -71,7 +71,7 @@ function end(text){
  const success=text==='Completed';
  card.dataset.tone=success?'success':text==='Cancelled'?'':'error';
  $('scope').hidden=true;note.hidden=true;
- stopped=true;key=null;outgoing=null;clearActions();form.hidden=true;$('heading').textContent=success?'Session complete':text==='Cancelled'?'Pairing cancelled':'Session ended';$('message').textContent=success?'Preview and production finished. You can close this tab.':text==='Stopped'?'HoBo stopped before completion. Check the deployment status before retrying.':text;
+ stopped=true;key=null;outgoing=null;clearActions();form.hidden=true;$('heading').textContent=success?'Session complete':text==='Cancelled'?'Pairing cancelled':'Session ended';$('message').textContent=success?'The approved operation finished. You can close this tab.':text==='Stopped'?'HoBo stopped before completion. Check the deployment status before retrying.':text;
 }
 function render(prompt,stage,deadline){
  if(id&&id===prompt?.id)return;
