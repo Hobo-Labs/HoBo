@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
 import { z } from "zod";
 import { LANE_DIR, type Lane, loadLanes } from "../ci/ci-lanes.mts";
+import { startsUnattended } from "../ci/manual-lanes.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { rootUnitTaskNames } from "../lib/unit-test-selection.ts";
@@ -71,7 +72,6 @@ export const LOCAL_ONLY_COMMANDS = {
 		"starts the lint lanes together; CI starts the ones a change selects",
 	"lint:slop": "lint:all runs the same engine in CI",
 	"lint:slop:changed": "lint:all runs the same rules in CI",
-	"optimizexp:check": LOCAL_GATE,
 	"ruleset:check":
 		"compares the live repository ruleset with the committed one before someone edits either",
 	"test:attestation":
@@ -96,7 +96,6 @@ export const LOCAL_ONLY_COMMANDS = {
 	"test:visual":
 		"names the rendered store form suite; it also runs in the CLI's own test script",
 	"test:watch": CHOSEN_TESTS,
-	"typecheck:skills": LOCAL_GATE,
 	"validate:final": ENTRY_POINT,
 	"validate:local": ENTRY_POINT,
 	"verify:build": ENTRY_POINT,
@@ -198,7 +197,7 @@ export function unreachedCommandFindings(
 	};
 }
 
-export function startsWithoutAPerson(workflow: string): boolean {
+export function workflowStartsUnattended(workflow: string): boolean {
 	const [, block = ""] =
 		/^on:[^\n]*\n((?:(?:[ #].*)?\n)+)/mu.exec(workflow) ?? [];
 	const events = new Map(
@@ -217,35 +216,35 @@ export function startsWithoutAPerson(workflow: string): boolean {
 	);
 }
 
-export function lanesWithoutAPerson<
+export function unattendedLanes<
 	const Source extends Pick<Lane, "id" | "events">,
 >(lanes: readonly Source[], workflows: readonly string[]): Source[] {
 	return lanes.filter(
-		({ id, events }) =>
-			events.some((event) => event !== "workflow_dispatch") ||
-			workflows.some(
-				(text) =>
-					text.includes(`${LANE_DIR}/${id}.sh`) || text.includes(`'${id}'`),
-			),
+		(lane) =>
+			startsUnattended(lane) &&
+			(lane.events.length > 0 ||
+				workflows.some((text) => text.includes(`${LANE_DIR}/${lane.id}.sh`))),
 	);
 }
 
-export function ciCallers(
-	started: "by any trigger" | "without a person" = "by any trigger",
-): string[] {
-	const unattended = started === "without a person";
+export function ciCallers({ unattended = false } = {}): string[] {
 	const workflows = globSync(".github/workflows/*.{yml,yaml}")
-		.map((file) => readFileSync(file, "utf8"))
-		.filter((text) => !unattended || startsWithoutAPerson(text));
+		.map((file) => ({ file, text: readFileSync(file, "utf8") }))
+		.filter(({ text }) => !unattended || workflowStartsUnattended(text));
 	const lanes = loadLanes();
 	const files = [
 		...globSync(".github/actions/**/*.{yml,yaml}"),
+		...workflows.map(({ file }) => file),
 		...globSync(".mise/tasks/*.toml"),
 		"mise.toml",
 		...globSync(`{scripts/ci,${LANE_DIR}/lib}/*.sh`),
-		...(unattended ? lanesWithoutAPerson(lanes, workflows) : lanes).flatMap(
-			({ id }) => globSync(`${LANE_DIR}/${id}{,.scope}.sh`),
-		),
+		...(unattended
+			? unattendedLanes(
+					lanes,
+					workflows.map(({ text }) => text),
+				)
+			: lanes
+		).flatMap(({ id }) => globSync(`${LANE_DIR}/${id}{,.scope}.sh`)),
 	];
 	const tracked = execFileSync("git", ["ls-files"], {
 		encoding: "utf8",
@@ -268,7 +267,6 @@ export function ciCallers(
 		...checks.flatMap(({ args }) => args.map((arg) => `//#${arg}`)),
 	].filter((task) => task in tasks);
 	return [
-		...workflows,
 		...files.map((file) => readFileSync(file, "utf8")),
 		...checks.map(({ command, args }) => [command, ...args].join(" ")),
 		...rootTasks.flatMap((task) => [task, ...(tasks[task]?.dependsOn ?? [])]),

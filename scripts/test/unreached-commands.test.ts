@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
 	ciCallers,
-	lanesWithoutAPerson,
 	reachedCommands,
-	startsWithoutAPerson,
+	unattendedLanes,
 	unreachedCommandFindings,
+	workflowStartsUnattended,
 } from "../checks/unreached-commands.mts";
 
 const callers = ciCallers();
@@ -97,7 +97,7 @@ describe("what CI starts without a person", () => {
 			'  push:\n    tags:\n      - "v*"\n',
 			"  push:\n    branches: [release]\n    paths:\n      - main\n",
 		])
-			assert.equal(startsWithoutAPerson(flow(on)), false, on);
+			assert.equal(workflowStartsUnattended(flow(on)), false, on);
 	});
 
 	it("accepts a pull request, merge group, schedule or push to main", () => {
@@ -110,7 +110,7 @@ describe("what CI starts without a person", () => {
 			"  push:\n    branches:\n      - release\n      - main\n",
 			"  push:\n    paths:\n      - a\n",
 		])
-			assert.equal(startsWithoutAPerson(flow(on)), true, on);
+			assert.equal(workflowStartsUnattended(flow(on)), true, on);
 	});
 
 	it("counts a lane by its events, or by the workflow that runs it on a schedule", () => {
@@ -118,19 +118,20 @@ describe("what CI starts without a person", () => {
 			{ id: "gate", events: ["pull_request"] },
 			{ id: "manual", events: ["workflow_dispatch"] },
 			{ id: "nightly", events: [] },
-			{ id: "suite", events: ["workflow_dispatch"] },
+			{ id: "deep-tests", events: ["workflow_dispatch"] },
 		];
 		const ids = (workflows: string[]) =>
-			lanesWithoutAPerson(lanes, workflows).map(({ id }) => id);
-		assert.deepEqual(ids([]), ["gate"]);
-		assert.deepEqual(
-			ids(["run: bash scripts/ci/lanes/nightly.sh", "SUITE: ${{ 'suite' }}"]),
-			["gate", "nightly", "suite"],
-		);
+			unattendedLanes(lanes, workflows).map(({ id }) => id);
+		assert.deepEqual(ids([]), ["gate", "deep-tests"]);
+		assert.deepEqual(ids(["run: bash scripts/ci/lanes/nightly.sh"]), [
+			"gate",
+			"nightly",
+			"deep-tests",
+		]);
 	});
 
 	it("leaves out only callers that CI has", () => {
-		const automatic = ciCallers("without a person");
+		const automatic = ciCallers({ unattended: true });
 		assert.ok(automatic.every((caller) => callers.includes(caller)));
 		assert.ok(automatic.length < callers.length);
 	});
