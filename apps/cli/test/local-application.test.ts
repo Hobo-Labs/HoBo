@@ -550,6 +550,39 @@ it("counts failed checks into one alert across a restart of the host and clears 
 	]);
 });
 
+it("keeps one alert for a failed backup across host restarts until a backup completes", async (ctx) => {
+	const fixture = await deployment(ctx);
+	const { projectDir, hoboHome } = fixture.input;
+	await writeFile(
+		join(projectDir, "observer.mjs"),
+		observerModule
+			.replace(
+				"{ scope, confirmedByOwner }",
+				"{ scope, confirmedByOwner, hoboHome }",
+			)
+			.replace(
+				"services, logs",
+				'...JSON.parse(readFileSync(hoboHome + "/backup.json", "utf8")), services, logs',
+			),
+	);
+	const backup = async (result: JsonObject) => {
+		await writeFile(join(hoboHome, "backup.json"), JSON.stringify(result));
+		const served = await serve(ctx, fixture);
+		const { application } = await seen(served, await signIn(served));
+		await served.stop();
+		return isJsonObject(application) ? application.alerts : undefined;
+	};
+	expect(await backup({})).toEqual([]);
+	const [first] = (await backup({ backup: "failed" })) as JsonObject[];
+	expect(await backup({ backup: "failed" })).toEqual([
+		expect.objectContaining({ alertId: first?.alertId, condition: "backup" }),
+	]);
+	expect(await backup({})).toHaveLength(1);
+	const completed = { backup: "completed", backupCompletedAtMs: Date.now() };
+	expect(await backup(completed)).toEqual([]);
+	expect(await backup({})).toEqual([]);
+});
+
 it("reports the deployment to its owner without private values", async (ctx) => {
 	const fixture = await deployment(ctx);
 	const served = await serve(ctx, fixture);

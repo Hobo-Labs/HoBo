@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -194,41 +194,44 @@ describe("OptimizeXP write containment", () => {
 		});
 	});
 
-	it("also protects global paths used by surveys, review workflows, and evidence posting", () => {
+	it("protects the global runs path when posting evidence and refuses retired commands without writing", () => {
 		fixture((root, outside) => {
 			mkdirSync(path.join(root, ".optimizexp"));
 			writeFileSync(path.join(outside, "sentinel"), "keep workflow bytes\n");
 			symlinkSync(outside, path.join(root, ".optimizexp/runs"), "dir");
-			const results = [
+			const posted = invoke(root, "post-pr-evidence", ["--feature", "example", "--pr", "1"]);
+			assert.equal(posted.status, 2, `${posted.stdout} ${posted.stderr}`);
+			assert.match(posted.stderr, /Unsafe OptimizeXP write path/);
+			const retired = [
 				invoke(root, "survey", ["--mode=aggregate", "--run=example"]),
+				invoke(root, "generate-feature", ["--mode=scaffold", "--id=example"]),
 				invokeWorkflow(root, "review-loop", ["--mode", "init", "--run", "example"]),
 				invokeWorkflow(root, "consensus-loop", ["--mode", "init"]),
-				invoke(root, "post-pr-evidence", ["--feature", "example", "--pr", "1"]),
 			];
-			for (const result of results) {
-				assert.equal(result.status, 2, `${result.stdout} ${result.stderr}`);
-				assert.match(`${result.stdout} ${result.stderr}`, /Unsafe OptimizeXP write path/);
+			for (const result of retired) {
+				assert.notEqual(result.status, 0, result.stdout);
+				assert.match(`${result.stdout} ${result.stderr}`, /unknown mode|retired|prohibited/);
 			}
+			assert.deepEqual(readdirSync(outside), ["sentinel"]);
 			assert.equal(readFileSync(path.join(outside, "sentinel"), "utf8"), "keep workflow bytes\n");
-			assert.equal(existsSync(path.join(outside, "example")), false);
+			assert.deepEqual(readdirSync(path.join(root, ".optimizexp")), ["runs"]);
 		});
 	});
 
-	it("rejects path-like survey and workflow identifiers before writing and accepts ordinary ids", () => {
+	it("rejects path-like review identifiers and accepts ordinary ids", () => {
 		fixture((root, outside) => {
-			const invalidRun = invoke(root, "survey", ["--mode=aggregate", "--run=../../outside"]);
-			assert.equal(invalidRun.status, 2, invalidRun.stderr);
-			const run = path.join(root, ".optimizexp/runs/run-1");
-			mkdirSync(run, { recursive: true });
-			const invalidReview = invokeWorkflow(root, "review-loop", ["--mode", "init", "--run", "../../outside"]);
-			assert.equal(invalidReview.status, 2, invalidReview.stderr);
+			for (const run of ["../../outside", ".."]) {
+				const invalidReview = invokeWorkflow(root, "review-loop", ["--mode", "status", "--run", run]);
+				assert.equal(invalidReview.status, 2, invalidReview.stdout);
+				assert.match(invalidReview.stderr, /--run must be a valid run id/);
+			}
 			const invalidCouncil = invokeWorkflow(root, "consensus-loop", ["--mode", "status", "--run", "..", "--review", "example"]);
 			assert.equal(invalidCouncil.status, 2, invalidCouncil.stdout);
 			assert.match(invalidCouncil.stdout, /unsafe-id/);
-			assert.equal(existsSync(path.join(outside, "scope.json")), false);
-			const valid = invoke(root, "survey", ["--mode=aggregate", "--run=run-1"]);
-			assert.equal(valid.status, 0, valid.stderr);
-			assert.equal(existsSync(path.join(run, "survey/aggregate.json")), true);
+			assert.deepEqual(readdirSync(outside), []);
+			mkdirSync(path.join(root, ".optimizexp/runs/run-1"), { recursive: true });
+			const valid = invokeWorkflow(root, "review-loop", ["--mode", "status", "--run", "run-1"]);
+			assert.doesNotMatch(valid.stderr, /valid run id/);
 		});
 	});
 
@@ -249,19 +252,16 @@ describe("OptimizeXP write containment", () => {
 	it("rejects unrecognized survey, workflow, and posting options before side effects", () => {
 		fixture((root) => {
 			const results = [
-				invoke(root, "survey", ["--mode", "template", "--run", "example", "--dryrun"]),
+				invoke(root, "survey", ["--mode", "validate", "--path", "survey.json", "--dryrun"]),
 				invoke(root, "post-pr-evidence", ["--feature", "example", "--pr", "1", "--dryrun"]),
-				invokeWorkflow(root, "review-loop", ["--mode", "init", "--run", "example", "--dryrun"]),
-				invokeWorkflow(root, "consensus-loop", ["--mode", "init", "--run", "example", "--dryrun", "yes"]),
+				invokeWorkflow(root, "review-loop", ["--mode", "validate-bus", "--dryrun"]),
+				invokeWorkflow(root, "consensus-loop", ["--mode", "status", "--run", "example", "--review", "example", "--dryrun", "yes"]),
 			];
 			for (const result of results) {
 				assert.equal(result.status, 2, `${result.stdout} ${result.stderr}`);
 				assert.match(`${result.stdout} ${result.stderr}`, /Unknown option: --dryrun/);
 				assert.equal(existsSync(path.join(root, ".optimizexp")), false);
 			}
-			const valid = invokeWorkflow(root, "review-loop", ["init", "--run=example", "--personas", "", "--features=", "--projects", ""]);
-			assert.equal(valid.status, 0, valid.stderr);
-			assert.equal(existsSync(path.join(root, ".optimizexp/runs/example/scope.json")), true);
 		});
 	});
 });

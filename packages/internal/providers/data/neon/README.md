@@ -106,16 +106,36 @@ the real `selectCapabilityImplementation`.
 ## Verified against official documentation
 
 Everything below was read on the date shown. Nothing in this package was
-inferred from a blog aggregator or a model's memory.
+inferred from a blog aggregator or a model's memory. The reference has since been
+replaced; see [What Neon documents now](#what-neon-documents-now).
 
 | Source | Checked | What it confirmed |
 |---|---|---|
-| <https://neon.com/docs/reference/claimable-postgres> | 2026-12-25 | `POST https://neon.new/api/v1/database` with `{ref, enable_logical_replication?}` and **no authentication**; `GET /api/v1/database/:id`; response fields `id` (UUID v7), `status` ∈ `UNCLAIMED\|CLAIMING\|CLAIMED`, `neon_project_id`, `connection_string` (**null after claim**), `claim_url`, `expires_at`, `created_at`, `updated_at`; documented errors 400 `Missing referrer`, 400 `Database not found`, 500 `Failed to create the database.`; unclaimed limits 100 MB storage / 1 GB transfer / no branches / 72 h; databases run **Postgres 17 on AWS us-east-2**; the direct endpoint is the pooled hostname with `-pooler` removed |
-| <https://neon.com/blog/neon-launchpad> | 2026-12-25 | Claiming is instant and zero-downtime, **"your connection strings will continue to work"**, and password rotation is an explicitly post-claim owner action |
-| <https://neon.new/> | 2026-12-25 | The same unauthenticated create call and response fields on the product page |
+| <https://neon.com/docs/reference/claimable-postgres> | 2026-08-08 | `POST https://neon.new/api/v1/database` with `{ref, enable_logical_replication?}` and **no authentication**; `GET /api/v1/database/:id`; response fields `id` (UUID v7), `status` ∈ `UNCLAIMED\|CLAIMING\|CLAIMED`, `neon_project_id`, `connection_string` (**null after claim**), `claim_url`, `expires_at`, `created_at`, `updated_at`; documented errors 400 `Missing referrer`, 400 `Database not found`, 500 `Failed to create the database.`; unclaimed limits 100 MB storage / 1 GB transfer / no branches / 72 h; databases run **Postgres 17 on AWS us-east-2**; the direct endpoint is the pooled hostname with `-pooler` removed |
+| <https://neon.com/blog/neon-launchpad> | 2026-08-08 | Claiming is instant and zero-downtime, **"your connection strings will continue to work"**, and password rotation is an explicitly post-claim owner action |
+| <https://neon.new/> | 2026-08-08 | The same unauthenticated create call and response fields on the product page |
 
 The documented path this package uses — `POST https://neon.new/api/v1/database`
-— is therefore **verified, not assumed**.
+— was **verified, not assumed**, on that date.
+
+### What Neon documents now
+
+An agent compared the three pages with this package on 2026-12-26. That
+comparison moves no date. It found that Neon is replacing the service this
+package drives:
+
+| Page | On 2026-08-08 | On 2026-12-26 |
+|---|---|---|
+| `claimable-postgres` reference | The table above | Redirects to [Claimable Neon](https://neon.com/docs/reference/claimable-neon), which documents another API at `https://claimable.neon.tech/v1` with an identity assertion, a token exchange and a 15-minute claim code |
+| Postgres version and region | 17 on AWS us-east-2 | Postgres 18; `aws-us-east-2` unless the caller picks another region |
+| Credentials after a claim | "your connection strings will continue to work" | Claiming revokes the project key and the database password; fetch a new connection string |
+| <https://neon.new/> | The product page | Still shows `POST /api/v1/database`, under the notice "We are sunsetting neon.new in favor of Claimable Neon" |
+
+No current page states the version, the region or the storage and transfer limits
+that the driver records for `neon.new`, so the evidence keeps the date it was last
+supported. It expired on 2026-11-06, and selection refuses
+`neon.claimable-postgres/v1` with `EVIDENCE_STALE`. Moving the date cannot fix
+that: the driver has to be ported to the Claimable Neon API first.
 
 ### Not verified, and treated as unknown
 

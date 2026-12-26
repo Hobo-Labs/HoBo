@@ -21,6 +21,8 @@ export const COMPOSE_FAILURES = Object.freeze({
 		"The artifact store configuration is invalid. Use filesystem or simulated memory for one replica, or an imported shared storage backend for multiple replicas.",
 	"compose-runbook-unconfigured":
 		"No RunbookExecutor is composed, so RUNBOOK hooks fail closed. Compose the Station runbook executor (hobo runbook) before declaring RUNBOOK hooks.",
+	"compose-action-unconfigured":
+		"No ActionExecutor is composed, so ACTION tasks fail closed. Configure an action executor before declaring ACTION tasks.",
 	"compose-suite-unconfigured":
 		"No VerifyPort is composed, so SUITE hooks and suite checks fail closed. Compose the verify-suite runner before declaring suites.",
 	"compose-traffic-unconfigured":
