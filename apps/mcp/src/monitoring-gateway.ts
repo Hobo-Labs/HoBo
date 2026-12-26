@@ -1,7 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IdentityService } from "@hobo/identity-core";
-import { resolveAuthContext } from "./auth.js";
+import type { ObservationSource } from "./_generated/cue/mcp_observations/types.js";
+import { resolveAuthContext, scopeAuthorizesCapability } from "./auth.js";
 import { type MonitoringProfile, restrictMonitoring } from "./monitoring.js";
+import { capabilityForTool } from "./tool-surface.js";
 
 function sameSecret(left: string, right: string): boolean {
 	const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -21,6 +23,7 @@ export function createMonitoringVerifier(
 		camp: string;
 		isCurrent: () => boolean;
 		now?: () => number;
+		sources?: readonly ObservationSource[];
 	},
 ) {
 	const {
@@ -35,6 +38,11 @@ export function createMonitoringVerifier(
 		isCurrent,
 		now = Date.now,
 	} = binding;
+	const cd = capabilityForTool("cd");
+	const enrolled = (binding.sources ?? []).map((source) => {
+		const { port, resource, verb } = capabilityForTool(source);
+		return { port, resource, verbs: [verb] };
+	});
 	if (
 		!tenant.trim() ||
 		!subject.trim() ||
@@ -86,13 +94,16 @@ export function createMonitoringVerifier(
 				!current()
 			)
 				return;
-			return restrictMonitoring(result.auth, {
-				cwd,
-				camp,
-				profile,
-				version,
-				isCurrent: current,
-			});
+			const { scope } = result.auth;
+			return restrictMonitoring(
+				{
+					...result.auth,
+					scope: scopeAuthorizesCapability(scope, cd)
+						? [...scope, ...enrolled]
+						: scope,
+				},
+				{ cwd, camp, profile, version, isCurrent: current },
+			);
 		} catch {
 			return;
 		}

@@ -311,7 +311,7 @@ decision.refusals; // [{ memberId, code, reason }]
 ## Placement and execution
 
 - Before a job is queued, the planner can compare labels. After GitHub binds the label, only runners serving it can claim the job. Admission checks the account’s objective, active leases and budget.
-- Agent37, Modal and Boat sandbox prices can inform a plan. Launching a runner on those sandboxes requires a host driver.
+- Agent37, Modal and Boat sandbox prices can inform a plan. HoBo cannot start a runner on them today: see [What HoBo can start for a job](/HoBo/ci/providers/#what-hobo-can-start-for-a-job).
 - The box reports its own health.
 - A new paid plan requires explicit policy authorization.
 

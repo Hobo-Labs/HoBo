@@ -289,6 +289,38 @@ const approvedPlan: plans.LocalContainerPlan = {
 	endpoint: { name: "web", port: 8080 },
 };
 
+it("names an approved public origin without calling it checked", async () => {
+	const publicOrigin = "https://nod-1.example.test";
+	const { up } = await upFixture(
+		vi.fn().mockResolvedValue({
+			reused: false,
+			receipt: { primaryUrl: "http://127.0.0.1:8080", probeStatus: 200 },
+		}),
+	);
+	vi.spyOn(containers, "approvedLocalContainers").mockResolvedValue(approval);
+	vi.spyOn(containers, "inspectLocalDestination").mockResolvedValue(ready);
+	vi.spyOn(containers, "resolveLocalContainerSecrets").mockResolvedValue({
+		secrets: {},
+		accessSecret: undefined,
+		rotation: undefined,
+		resumedSetup: false,
+		current: async () => true,
+		[Symbol.asyncDispose]: async () => undefined,
+	});
+	vi.spyOn(plans, "loadContainerPlan").mockResolvedValue({
+		...approvedPlan,
+		approval: { ...approvedPlan.approval, publicOrigin },
+	});
+	vi.spyOn(trials, "beginLocalTrial").mockResolvedValue({ kind: "none" });
+	expect(await up()).toMatchObject({
+		ok: true,
+		message: expect.stringContaining(
+			`${publicOrigin}, which HoBo has not checked`,
+		),
+		data: { primaryUrl: "http://127.0.0.1:8080", publicOrigin },
+	});
+});
+
 it("says how to recover when the running deployment is not healthy", async () => {
 	const { up } = await upFixture(
 		vi.fn().mockRejectedValue(new LocalDeploymentUnhealthy()),

@@ -4,12 +4,14 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { fromJson, type JsonValue as ProtoJson } from "@bufbuild/protobuf";
 import {
+	type ActionEndpointRecord,
 	type CampId,
 	CampManagement,
 	type CampTopology,
 	type TopologyReader,
 } from "@hobo/cd-core";
 import type { FanoutCostAuthority } from "@hobo/cd-core/compose";
+import { parseActionExecutors } from "@hobo/cd-core/promotion";
 import {
 	isYard,
 	TOPOLOGY_CONTRACT_VERSION,
@@ -156,11 +158,12 @@ export type TopologyOutcome =
 			value: readonly CampTopology[];
 			routes?: ReadonlyMap<string, YardRoute>;
 			fanoutCost?: FanoutCostAuthority;
+			actionExecutors?: readonly ActionEndpointRecord[];
 	  }>
 	| TopologyRefusal;
 
 const INVALID_REMEDIATION =
-	"A topology file default-exports a @hobo/yards Yard, or exports `yards` (Yards) and/or `camps` (records with campId `<yard>/<camp>`, yardId, provider, envType, optional logicalId, regions, labels, stationId, management); see apps/cli/CD.md.";
+	"A topology file default-exports a @hobo/yards Yard, or exports `yards` (Yards) and/or `camps` (records with campId `<yard>/<camp>`, yardId, provider, envType, optional logicalId, regions, labels, stationId, management) and/or `actionExecutors`; see apps/cli/CD.md.";
 
 function splitFiles(value: unknown): string[] {
 	return isJsonString(value)
@@ -313,6 +316,7 @@ export function parseTopologyExports(
 ): TopologyOutcome {
 	const yards: unknown[] = [];
 	const camps: unknown[] = [];
+	const executors: unknown[] = [];
 	const fallback = exports.default;
 	const roots: Readonly<Record<string, unknown>>[] = [exports];
 	if (isJsonObject(fallback)) {
@@ -323,6 +327,7 @@ export function parseTopologyExports(
 		for (const root of roots) {
 			yards.push(...arrayExport("yards", root.yards));
 			camps.push(...arrayExport("camps", root.camps));
+			executors.push(...arrayExport("actionExecutors", root.actionExecutors));
 		}
 		const serialized = extname(options.source) === ".json";
 		const registrations = roots.filter((root) =>
@@ -408,6 +413,7 @@ export function parseTopologyExports(
 			ok: true,
 			...(registered ? { routes } : undefined),
 			...(fanoutCost ? { fanoutCost } : undefined),
+			actionExecutors: readActionExecutors(executors, options.source),
 			value: [
 				...projected,
 				...camps.map((camp, i) =>
@@ -429,6 +435,20 @@ export function parseTopologyExports(
 	}
 }
 
+function readActionExecutors(
+	declared: readonly unknown[],
+	source: string,
+): readonly ActionEndpointRecord[] {
+	try {
+		return parseActionExecutors(declared as readonly ProtoJson[]);
+	} catch (error) {
+		throw new TopologyParseError(
+			"cd-topology-invalid",
+			`${source}: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	}
+}
+
 export async function loadTopologyFiles(
 	files: readonly string[],
 	options: Readonly<{
@@ -441,6 +461,7 @@ export async function loadTopologyFiles(
 	const out: CampTopology[] = [];
 	const routes = new Map<string, YardRoute>();
 	let fanoutCost: FanoutCostAuthority | undefined;
+	const actionExecutors: ActionEndpointRecord[] = [];
 	for (const file of files) {
 		const path = resolve(options.cwd, file);
 		let exports: Readonly<Record<string, unknown>>;
@@ -496,12 +517,29 @@ export async function loadTopologyFiles(
 				};
 			fanoutCost = parsed.fanoutCost;
 		}
+		for (const executor of parsed.actionExecutors ?? []) {
+			if (
+				actionExecutors.some(
+					({ name, actions }) =>
+						name === executor.name ||
+						actions.some((action) => executor.actions.includes(action)),
+				)
+			)
+				return {
+					ok: false,
+					code: "cd-topology-invalid",
+					message: `${file}: action executor ${executor.name} repeats a name or an action from another file.`,
+					remediation: "Declare each action executor and each action once.",
+				};
+			actionExecutors.push(executor);
+		}
 		out.push(...parsed.value);
 	}
 	return {
 		ok: true,
 		value: out,
 		...(routes.size > 0 ? { routes } : undefined),
+		actionExecutors,
 		...(fanoutCost ? { fanoutCost } : undefined),
 	};
 }
