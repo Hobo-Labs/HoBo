@@ -15,7 +15,7 @@ description: "Overlay mesh, pluggable DNS, named endpoints, secretless connector
 | **Naming** | Builds on pure naming helpers; registers local/overlay endpoints |
 | **Overlay** | Mesh membership for `.hobo.test` style reachability |
 | **DNS** | Memory, public managers (Route53/Cloudflare adapters), Junction dynamic DNS |
-| **Secretless connectors** | postgres/tcp/mysql/redis (+ registry) — workloads dial **names**, not material |
+| **Secretless connectors** | postgres/tcp (+ registry) — workloads dial **names**, not material |
 | **Isolation tiers** | Env isolation classes; fail closed across tiers without grant |
 | **PAM** | Privileged Access Gateway sessions (also Station-aware) |
 | **Metering** | Sinks for connectivity-adjacent usage facts |
@@ -27,7 +27,7 @@ description: "Overlay mesh, pluggable DNS, named endpoints, secretless connector
 |---|---|
 | Workload dials | Named endpoint only |
 | Material | Brokered by identity/connectivity — never ambient long-lived keys in app |
-| Protocols | Plugin registry (postgres, tcp, mysql, redis, …) |
+| Protocols | `postgres` signs in to the database for the workload. `tcp` relays bytes and carries no credential. The connector refuses a lease for any other protocol unless a plugin is registered for it. |
 | Residual | Classical URL+password only via explicit residual path + audit |
 
 ## Isolation
