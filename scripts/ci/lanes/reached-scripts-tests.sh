@@ -8,14 +8,9 @@ git diff --name-only --no-renames "$base" HEAD |
 	node --experimental-strip-types --no-warnings scripts/ci/scripts-test-selection.mts --reached > "$reached"
 
 mapfile -t tests < "$reached"
-if (( ${#tests[@]} > 0 )); then
-	for test in "${tests[@]}"; do
-		if [[ "$test" == *impeccable* ]] || grep -Fq 'playwright-browser' "$test"; then
-			PLAYWRIGHT_CHROMIUM_PATH="$(bash scripts/ci/chromium.sh)"
-			export PLAYWRIGHT_CHROMIUM_PATH
-			break
-		fi
-	done
+if (( ${#tests[@]} > 0 )) && grep -Fq -- 'support/playwright-browser.mts' "${tests[@]}"; then
+	PLAYWRIGHT_CHROMIUM_PATH="$(bash scripts/ci/chromium.sh)"
+	export PLAYWRIGHT_CHROMIUM_PATH
 fi
 
 node --import ./scripts/lib/ts-loader.mts scripts/ci/scripts-test-imports.mts --files-from="$reached" > "$LANE_TMP/imported-builds"

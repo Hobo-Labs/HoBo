@@ -370,6 +370,24 @@ describe("the observations behind the dates", () => {
 		assert.deepEqual(recordsNothing(checked), []);
 	});
 
+	it("asks for a record once a dated product is signed", () => {
+		const file = `${DIRECTORY}/src/definition.ts`;
+		const product = (...signed: readonly boolean[]) =>
+			unrecordedDates(
+				{
+					[file]: `const source = { checkedAt: "2026-12-25" };
+const expires = providerEvidenceExpiresAtMs(source.checkedAt);
+${signed.map((value) => `f({ evidenceSignatureValid: overrides.evidenceSignatureValid ?? ${value} });`).join("\n")}`,
+				},
+				{},
+			);
+		assert.deepEqual(product(false), []);
+		for (const signed of [[], [true], [false, true]])
+			assert.deepEqual(product(...signed), [
+				`${file}: nothing records what a source said on 2026-12-25`,
+			]);
+	});
+
 	it("records what a source said on every date the provider packages carry", () => {
 		assert.deepEqual(unrecordedDates(providerSources(), observations), []);
 	});

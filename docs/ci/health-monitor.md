@@ -292,7 +292,10 @@ The test does not compare plan fees, free minutes or concurrency with the page. 
 date that no product's expiry is computed from, such as a list-price transcription or an upstream version pin.
 
 Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
-that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a
+that declare no expiry and packs whose caller supplies one. The test asks for no record while every product a source
+file dates is unsigned; signing one needs a record in the same pull request.
+
+A package that is not built, or an expiry that is not a
 date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is. So does a page that could not be
 read, unless something else breaches.
 

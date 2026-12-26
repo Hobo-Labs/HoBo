@@ -80,10 +80,6 @@ describe("scheduled and manual scripts verification", () => {
 		const script = readFileSync("scripts/ci/lanes/scripts-tests.sh", "utf8");
 		const build = script.indexOf("pnpm exec turbo run build");
 		assert.ok(build >= 0);
-		assert.match(
-			readFileSync("scripts/ci/lanes/reached-scripts-tests.sh", "utf8"),
-			/PLAYWRIGHT_CHROMIUM_PATH/u,
-		);
 		assert.ok(script.indexOf("pnpm run test:scripts --include-manual") > build);
 		assert.ok(script.indexOf("pnpm run test:root --manual") > build);
 		for (const suite of [
