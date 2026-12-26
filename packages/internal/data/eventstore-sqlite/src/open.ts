@@ -58,11 +58,37 @@ export function inspectJournalSchema(db: SqliteDriver): "empty" | "current" {
 	return "current";
 }
 
+function inspectSnapshot(db: SqliteDriver): "empty" | "current" {
+	db.exec("BEGIN");
+	try {
+		return inspectJournalSchema(db);
+	} finally {
+		db.rollback();
+	}
+}
+
+const WAL_ATTEMPTS = 20;
+function enterWal(db: SqliteDriver): void {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			db.exec(`PRAGMA journal_mode = ${NATIVE_PRAGMAS.journal_mode}`);
+			return;
+		} catch (error) {
+			if (attempt === WAL_ATTEMPTS || !/database is locked/.test(String(error)))
+				throw error;
+			db.exec("BEGIN EXCLUSIVE");
+			db.rollback();
+		}
+	}
+}
+
 export function openJournal(db: SqliteDriver, nativePragmas: boolean): void {
 	db.previewJournal?.();
-	const state = inspectJournalSchema(db);
+	const state = inspectSnapshot(db);
 	if (nativePragmas && (db.kind === "node" || db.kind === "browser")) {
-		for (const [name, value] of Object.entries(NATIVE_PRAGMAS))
+		const { journal_mode: _, ...pragmas } = NATIVE_PRAGMAS;
+		enterWal(db);
+		for (const [name, value] of Object.entries(pragmas))
 			db.exec(`PRAGMA ${name} = ${value}`);
 	} else {
 		db.exec("PRAGMA foreign_keys = ON");

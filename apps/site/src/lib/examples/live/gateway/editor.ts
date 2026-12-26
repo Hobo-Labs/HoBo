@@ -5,6 +5,8 @@ import {
 	isHarnessId,
 	isProviderTag,
 } from "../../browser/nod/models.js";
+import { providerExecution } from "../../execution.js";
+import { showExecution } from "../../execution-note.js";
 import { guideElement } from "../../guide-element.js";
 import {
 	customEndpoint,
@@ -24,19 +26,26 @@ type EditorOptions = {
 	) => void;
 	estimate: (model: Offer) => string;
 	note: (source: Provider) => string;
+	remembers?: (tag: string) => boolean;
 	routed?: boolean;
 	base?: string;
 };
 type OpenOptions = {
 	custom: boolean;
-	placeholder?: string;
 	harness?: HarnessId;
 	included?: boolean;
 };
 
 export function providerEditor(
 	root: HTMLElement,
-	{ changed, estimate, note: keyNote, routed, base = "" }: EditorOptions,
+	{
+		changed,
+		estimate,
+		note: keyNote,
+		remembers,
+		routed,
+		base = "",
+	}: EditorOptions,
 ) {
 	const panel = guideElement<HTMLDialogElement>(root, "[data-policy]");
 	const get = (s: string) => guideElement(panel, s);
@@ -69,7 +78,27 @@ export function providerEditor(
 	const keyless = () => !!routed && hasFree(source.tag);
 	const standard = () =>
 		!!routed && hasFree(source.tag) && selected === freeModels[source.tag];
+	const open = () => source.tag === "kilo" || standard();
 	const routes = () => !routed || include.checked;
+	const loopback = () =>
+		custom &&
+		["localhost", "127.0.0.1", "[::1]"].includes(
+			URL.parse(endpoint.value)?.hostname ?? "",
+		);
+	const saved = () =>
+		!custom &&
+		Object.keys(endpoints).every((tag) => tag === source.tag) &&
+		!!remembers?.(source.tag);
+	const showStatus = () =>
+		showExecution(
+			panel,
+			providerExecution(source.tag, {
+				local: loopback(),
+				ready:
+					!!secret.value.trim() ||
+					(!custom && (saved() || (open() && !harness))),
+			}),
+		);
 	const shown = () => panel.open && save.onclick === apply;
 	function pickRunner(next?: HarnessId) {
 		const offered: readonly string[] =
@@ -105,6 +134,7 @@ export function providerEditor(
 				save.disabled = false;
 				message.textContent = "";
 				note.textContent = estimate(model);
+				showStatus();
 			};
 			const title = document.createElement("span");
 			const heading = document.createElement("strong");
@@ -134,13 +164,14 @@ export function providerEditor(
 			: "Select a model to see its cost for this question.";
 	}
 	function syncEndpoint() {
-		const saved = endpoints[source.tag];
-		const active = custom ? (saved?.url ?? source.endpoint) : source.endpoint;
+		const own = endpoints[source.tag];
+		const active = custom ? (own?.url ?? source.endpoint) : source.endpoint;
 		endpoint.value = active;
-		identifier.value = custom ? (saved?.model.id ?? "") : "";
-		input.value = custom ? (saved?.model.input ?? "") : "";
-		output.value = custom ? (saved?.model.output ?? "") : "";
+		identifier.value = custom ? (own?.model.id ?? "") : "";
+		input.value = custom ? (own?.model.input ?? "") : "";
+		output.value = custom ? (own?.model.output ?? "") : "";
 		secret.value = "";
+		secret.placeholder = saved() ? "Using saved key · optional override" : "";
 		local.checked = false;
 		get("[data-catalog]").hidden = custom;
 		get("[data-custom-api]").hidden = !custom;
@@ -169,17 +200,15 @@ export function providerEditor(
 		render();
 	}
 	function updateLocal() {
-		const url = URL.parse(endpoint.value);
-		get("[data-loopback]").hidden =
-			!custom ||
-			!url ||
-			!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+		get("[data-loopback]").hidden = !loopback();
 		local.checked = false;
 		secret.disabled = false;
+		showStatus();
 	}
 	function bind() {
 		secret.oninput = () => {
 			message.textContent = "";
+			showStatus();
 		};
 		endpoint.oninput = () => {
 			secret.value = "";
@@ -188,6 +217,7 @@ export function providerEditor(
 		local.onchange = () => {
 			secret.disabled = local.checked;
 			secret.value = "";
+			showStatus();
 		};
 		edit.onclick = () => {
 			custom = !custom;
@@ -202,6 +232,7 @@ export function providerEditor(
 			button.onclick = () => {
 				const id = button.dataset.harness ?? "";
 				pickRunner(isHarnessId(id) ? id : undefined);
+				showStatus();
 			};
 		account.onclick = () => void connect();
 		include.onchange = render;
@@ -222,6 +253,7 @@ export function providerEditor(
 			const key = await signIn(base, attempt.signal);
 			if (attempt.signal.aborted) return;
 			secret.value = key;
+			showStatus();
 			get("[data-key-note]").textContent =
 				"Signed in. Your key stays in this tab. Reload to clear it.";
 		} catch (error) {
@@ -240,8 +272,7 @@ export function providerEditor(
 			const tag = source.tag;
 			const key = custom && local.checked ? "local" : secret.value.trim();
 			const included = routes();
-			const open = tag === "kilo" || standard();
-			if (routed && included && !key && (!open || harness))
+			if (routed && included && !key && (!open() || harness))
 				throw new Error(
 					hasFree(tag)
 						? harness
@@ -283,13 +314,12 @@ export function providerEditor(
 				error instanceof Error ? error.message : "Check your settings.";
 		}
 	}
-	function open(provider: Provider, id: string, options: OpenOptions) {
+	function show(provider: Provider, id: string, options: OpenOptions) {
 		bind();
 		source = provider;
 		harness = options.harness;
 		get("[data-route-here]").hidden = !routed;
 		include.checked = options.included ?? true;
-		secret.placeholder = options.placeholder ?? "";
 		selected = id;
 		custom = !!endpoints[source.tag];
 		search.value = "";
@@ -306,6 +336,7 @@ export function providerEditor(
 			secret.value = "";
 			secret.disabled = local.checked = true;
 		}
+		showStatus();
 		panel.showModal();
 		render();
 		get(".policy-body").scrollTop = 0;
@@ -316,7 +347,7 @@ export function providerEditor(
 		);
 	}
 	return {
-		open,
+		open: show,
 		keys,
 		endpoints,
 		setOffers: (items: Offer[], pending: boolean) => {

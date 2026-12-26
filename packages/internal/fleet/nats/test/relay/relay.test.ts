@@ -12,13 +12,14 @@ import {
 	SessionPurpose,
 	type SignedEnvelope,
 	SignedEnvelopeSchema,
+	type Subscription,
 } from "@hobo/fleet-core";
 import { createMemoryKeyStore } from "@hobo/fleet-core/keys";
 import {
 	createMemoryBus,
 	runTransportConformance,
 } from "@hobo/fleet-core/testing";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBusRelayTransport } from "../../src/relay/index.js";
 import { createRelayTransport } from "../../src/relay/transport.js";
 import {
@@ -35,6 +36,43 @@ runTransportConformance(async () => {
 		createRelayTransport(() => bus, { handshakeTimeoutMs: 2_000 }),
 	] as const;
 });
+
+const REGISTRATION_MS = 20;
+
+function lateRegisteringLink(server: FleetBus) {
+	let registered: Promise<unknown> = Promise.resolve();
+	let connected = true;
+	const live: Promise<Subscription>[] = [];
+	const bus: FleetBus = {
+		...server,
+		relay: {
+			async send(to, sessionId, frame) {
+				await registered;
+				if (!connected) throw new Error("the connection is gone");
+				await server.relay.send(to, sessionId, frame);
+			},
+			subscribe(self, handler) {
+				const subscription = new Promise((resolve) => {
+					setTimeout(resolve, REGISTRATION_MS);
+				}).then(() =>
+					connected
+						? server.relay.subscribe(self, handler)
+						: { stop: async () => undefined },
+				);
+				registered = subscription;
+				live.push(subscription);
+				return { stop: async () => (await subscription).stop() };
+			},
+		},
+	};
+	return {
+		bus,
+		async disconnect() {
+			connected = false;
+			for (const subscription of live) await (await subscription).stop();
+		},
+	};
+}
 
 type SentFrame = { to: MemberId; sessionId: string; frame: Uint8Array };
 
@@ -130,26 +168,10 @@ describe("the bus-relay transport", () => {
 
 	it("is reachable once started, on a server that registers subscriptions late", async () => {
 		const server = createMemoryBus(Date.now);
-		const connection = (): FleetBus => {
-			let registered: Promise<unknown> = Promise.resolve();
-			return {
-				...server,
-				relay: {
-					async send(to, sessionId, frame) {
-						await registered;
-						await server.relay.send(to, sessionId, frame);
-					},
-					subscribe(self, handler) {
-						const subscription = pause(20).then(() =>
-							server.relay.subscribe(self, handler),
-						);
-						registered = subscription;
-						return { stop: async () => (await subscription).stop() };
-					},
-				},
-			};
-		};
-		const buses = [connection(), connection()];
+		const buses = [
+			lateRegisteringLink(server).bus,
+			lateRegisteringLink(server).bus,
+		];
 		const [first, second] = buses.map((bus) =>
 			createRelayTransport(() => bus, { handshakeTimeoutMs: 1_000 }),
 		);
@@ -470,11 +492,210 @@ describe("the bus-relay transport", () => {
 	});
 });
 
+const DEVICE_STEPS = [
+	"start",
+	"connect",
+	"accept",
+	"disconnect",
+	"reconnect",
+] as const;
+type DeviceStep = (typeof DEVICE_STEPS)[number];
+type Step = DeviceStep | "dial";
+const PRECEDES: readonly (readonly [DeviceStep, DeviceStep])[] = [
+	["start", "accept"],
+	["connect", "disconnect"],
+	["disconnect", "reconnect"],
+];
+const HANDSHAKE_MS = 15_000;
+const SESSION_REPEAT_MS = 5_000;
+
+function deviceOrders(
+	taken: readonly DeviceStep[] = [],
+): readonly (readonly DeviceStep[])[] {
+	if (taken.length === DEVICE_STEPS.length) return [taken];
+	return DEVICE_STEPS.filter(
+		(step) =>
+			!taken.includes(step) &&
+			PRECEDES.every(([first, then]) => then !== step || taken.includes(first)),
+	).flatMap((step) => deviceOrders([...taken, step]));
+}
+
+function dialOrders(): readonly (readonly Step[])[] {
+	return deviceOrders().flatMap((order) =>
+		Array.from({ length: order.length + 1 }, (_, at): readonly Step[] => [
+			...order.slice(0, at),
+			"dial",
+			...order.slice(at),
+		]),
+	);
+}
+
+type SendOver = (
+	send: FleetBus["relay"]["send"],
+	...message: Parameters<FleetBus["relay"]["send"]>
+) => Promise<void>;
+
+const everyMessage: SendOver = (send, ...message) => send(...message);
+
+function openingsSentOnce(): SendOver {
+	const opened = new Set<string>();
+	return async (send, to, sessionId, frame) => {
+		if (frame[0] === RELAY_MESSAGE.OPEN) {
+			if (opened.has(sessionId)) return;
+			opened.add(sessionId);
+		}
+		await send(to, sessionId, frame);
+	};
+}
+
+function openingsRepeatedLate(): SendOver {
+	return async (send, to, sessionId, frame) => {
+		await send(to, sessionId, frame);
+		if (frame[0] === RELAY_MESSAGE.OPEN)
+			setTimeout(
+				() => void send(to, sessionId, frame).catch(() => undefined),
+				SESSION_REPEAT_MS,
+			);
+	};
+}
+
+async function dialInOrder(
+	steps: readonly Step[],
+	gapMs: number,
+	sendOver: SendOver = everyMessage,
+) {
+	const server = createMemoryBus(Date.now);
+	const dialler = lateRegisteringLink(server).bus;
+	const initiatorKeys = await deviceKeys();
+	const acceptorKeys = await deviceKeys();
+	const diallerBus: FleetBus = {
+		...dialler,
+		relay: {
+			send: (...message) => sendOver(dialler.relay.send, ...message),
+			subscribe: dialler.relay.subscribe,
+		},
+	};
+	const initiator = createRelayTransport(() => diallerBus);
+	let link: ReturnType<typeof lateRegisteringLink> | undefined;
+	const acceptor = createRelayTransport(() => link?.bus);
+	let handled = 0;
+	const grant = await grantBetween(
+		{
+			keys: initiatorKeys,
+			identity: relayIdentity(initiatorKeys.sealPublicKey),
+		},
+		{ keys: acceptorKeys, identity: relayIdentity(acceptorKeys.sealPublicKey) },
+	);
+	const starting = initiator.start(initiatorKeys);
+	await vi.advanceTimersByTimeAsync(2 * REGISTRATION_MS);
+	await starting;
+	let outcome: Awaited<ReturnType<typeof initiator.dial>> | undefined;
+	const run = {
+		start: () => void acceptor.start(acceptorKeys),
+		connect: () => {
+			link = lateRegisteringLink(server);
+		},
+		accept: () => {
+			acceptor.accept(
+				async () => true,
+				async () => {
+					handled += 1;
+				},
+			);
+		},
+		disconnect: () => {
+			void link?.disconnect();
+			link = undefined;
+		},
+		reconnect: () => {
+			link = lateRegisteringLink(server);
+		},
+		dial: () =>
+			void initiator
+				.dial({ grant, signal: new AbortController().signal })
+				.then((settled) => {
+					outcome = settled;
+				}),
+	} satisfies Readonly<Record<Step, () => void>>;
+	for (const step of steps) {
+		run[step]();
+		await vi.advanceTimersByTimeAsync(gapMs);
+	}
+	await vi.advanceTimersByTimeAsync(HANDSHAKE_MS);
+	const settled = outcome;
+	await vi.advanceTimersByTimeAsync(SESSION_REPEAT_MS);
+	await initiator.stop();
+	await acceptor.stop();
+	const answer =
+		settled === undefined
+			? "unsettled"
+			: settled.ok
+				? "delivered"
+				: settled.error.code;
+	return `${answer}, handled ${handled}`;
+}
+
+describe("a relay dial in every order of start, bus arrival, accept, disconnect and reconnect", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const answersOver = async (makeSendOver?: () => SendOver) => {
+		vi.useFakeTimers();
+		const answers = new Map<string, string>();
+		for (const steps of dialOrders())
+			for (const gapMs of [0, 5, 150])
+				answers.set(
+					`${steps.join(" ")} every ${gapMs} ms`,
+					await dialInOrder(steps, gapMs, makeSendOver?.()),
+				);
+		return answers;
+	};
+	const wrongAnswers = (answers: ReadonlyMap<string, string>) =>
+		[...answers].filter(([order, answer]) => {
+			const refusedBeforeAccept =
+				order.indexOf("dial") < order.indexOf("accept") &&
+				answer === "session-denied, handled 0";
+			return answer !== "delivered, handled 1" && !refusedBeforeAccept;
+		});
+
+	it("delivers it once, or says the device refused it before it accepted", async () => {
+		const answers = await answersOver();
+		expect(answers.size).toBe(180);
+		expect(wrongAnswers(answers)).toEqual([]);
+	});
+
+	it("starts no second session when an opening arrives again after the first ended", async () => {
+		expect(
+			wrongAnswers(await answersOver(() => openingsRepeatedLate())),
+		).toEqual([]);
+	});
+
+	it("would lose dials if the opening were sent once", async () => {
+		const wrong = wrongAnswers(await answersOver(() => openingsSentOnce()));
+		expect(wrong).not.toEqual([]);
+		expect(new Set(wrong.map(([, answer]) => answer))).toEqual(
+			new Set(["unavailable, handled 0"]),
+		);
+	});
+
+	it("fails `unavailable` at its deadline when the device never comes back", async () => {
+		vi.useFakeTimers();
+		expect(
+			await dialInOrder(
+				["start", "connect", "accept", "disconnect", "dial"],
+				0,
+			),
+		).toBe("unavailable, handled 0");
+	});
+});
+
 describe("the relay wire", () => {
 	it("round-trips every message type", () => {
 		const grant = new Uint8Array([1, 2, 3]);
+		const proof = new Uint8Array([4, 5]);
 		const messages = [
-			{ type: RELAY_MESSAGE.OPEN, from: "mem_abc", grant } as const,
+			{ type: RELAY_MESSAGE.OPEN, from: "mem_abc", proof, grant } as const,
 			{ type: RELAY_MESSAGE.DATA, payload: new Uint8Array([9, 8]) } as const,
 			{ type: RELAY_MESSAGE.CREDIT, bytes: 65_536 } as const,
 			{ type: RELAY_MESSAGE.END } as const,
@@ -491,6 +712,9 @@ describe("the relay wire", () => {
 			new Uint8Array([99]),
 			new Uint8Array([RELAY_MESSAGE.OPEN]),
 			new Uint8Array([RELAY_MESSAGE.OPEN, 200, 1]),
+			new Uint8Array([RELAY_MESSAGE.OPEN, 1, 97]),
+			new Uint8Array([RELAY_MESSAGE.OPEN, 1, 97, 0]),
+			new Uint8Array([RELAY_MESSAGE.OPEN, 1, 97, 2, 1]),
 			new Uint8Array([RELAY_MESSAGE.CREDIT, 1, 2]),
 			new Uint8Array([RELAY_MESSAGE.END, 1]),
 		])

@@ -496,6 +496,15 @@ export interface SetResolver {
 	): Promise<
 		Outcome<Readonly<{ resolved: ResolvedDeploymentSet; delta: DeltaRecord }>>
 	>;
+	refusals?(
+		input: Readonly<{
+			build: BuildRecord;
+			campId: CampId;
+			before: ResolvedDeploymentSet;
+			after: ResolvedDeploymentSet;
+		}>,
+		ctx: CdContext,
+	): Promise<readonly ReasonRecord[]>;
 }
 
 export type GateVerdict = Readonly<{

@@ -1,7 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { JsonValue } from "@bufbuild/protobuf";
 import type { RetryHandler } from "@vercel/queue";
-import { StoreUnavailable } from "./store-unavailable.js";
+import { RELAY_QUEUE_TOPICS } from "./relay-queue.js";
+import { PlanUsageUndelivered, RetryLater } from "./store-unavailable.js";
 
 function relayOrigin(value: string): string {
 	const url = new URL(value);
@@ -60,19 +61,13 @@ function parseRetryAfter(
 
 /** The longest the queue is asked to hold a refused wakeup before redelivering it. */
 export const QUEUE_REDELIVERY_MAX_SECONDS = 300;
+export const PLAN_USAGE_REDELIVERY_MAX_SECONDS = 3600;
 const QUEUE_REDELIVERY_BASE_SECONDS = 5;
 
-/**
- * Seconds until the queue should redeliver a wakeup the relay could not take.
- *
- * At least what the relay stated in `Retry-After`, and at least 5 s doubling
- * with each delivery of this message (5, 10, 20, ... by `deliveryCount`), so a
- * relay that keeps answering "come back in 5" is not asked every 5 s for the
- * message's whole hour. Never more than five minutes.
- */
 export function queueRedeliveryDelaySeconds(options: {
 	retryAfterSeconds?: number | undefined;
 	deliveryCount: number;
+	topicName?: string | undefined;
 }): number {
 	const delivery =
 		Number.isSafeInteger(options.deliveryCount) && options.deliveryCount > 0
@@ -85,7 +80,14 @@ export function queueRedeliveryDelaySeconds(options: {
 		Number.isFinite(options.retryAfterSeconds)
 			? Math.ceil(options.retryAfterSeconds)
 			: 0;
-	return Math.min(QUEUE_REDELIVERY_MAX_SECONDS, Math.max(backoff, stated));
+	const longest =
+		options.topicName === RELAY_QUEUE_TOPICS.usage
+			? PLAN_USAGE_REDELIVERY_MAX_SECONDS
+			: QUEUE_REDELIVERY_MAX_SECONDS;
+	return Math.min(
+		longest,
+		Math.max(Math.min(QUEUE_REDELIVERY_MAX_SECONDS, backoff), stated),
+	);
 }
 
 /**
@@ -104,13 +106,14 @@ export const redeliverRefusedWakeup: RetryHandler = (error, metadata) => {
 	if (error instanceof QueueHandoffError) {
 		if (error.status !== 503) return undefined;
 		stated = error.retryAfterSeconds;
-	} else if (error instanceof StoreUnavailable) {
+	} else if (error instanceof RetryLater) {
 		stated = error.retryAfterMs / 1000;
 	} else return undefined;
 	return {
 		afterSeconds: queueRedeliveryDelaySeconds({
 			retryAfterSeconds: stated,
 			deliveryCount: metadata.deliveryCount,
+			topicName: metadata.topicName,
 		}),
 	};
 };
@@ -265,12 +268,14 @@ export function createQueueHandoffHandler<Message>(options: {
 				return new Response(null, {
 					status: 503,
 					headers:
-						error instanceof StoreUnavailable
+						error instanceof RetryLater
 							? {
 									...headers,
 									"retry-after": String(
 										Math.min(
-											QUEUE_REDELIVERY_MAX_SECONDS,
+											error instanceof PlanUsageUndelivered
+												? PLAN_USAGE_REDELIVERY_MAX_SECONDS
+												: QUEUE_REDELIVERY_MAX_SECONDS,
 											Math.max(1, Math.ceil(error.retryAfterMs / 1000)),
 										),
 									),

@@ -39,6 +39,7 @@ const build = (...listings: readonly object[]) =>
 			text: JSON.stringify(listing),
 		})),
 		async (file) => (file === hello.support.path ? support : undefined),
+		{ runs: [], digestSource: async () => "0".repeat(64) },
 	);
 const problems = (...listings: readonly object[]) =>
 	build(...listings).then(
@@ -265,7 +266,10 @@ describe("app catalog", () => {
 
 	it("says when a listing is not valid JSON", async () => {
 		await expect(
-			buildAppCatalog([{ file: "0.json", text: "{,}" }], async () => support),
+			buildAppCatalog([{ file: "0.json", text: "{,}" }], async () => support, {
+				runs: [],
+				digestSource: async () => undefined,
+			}),
 		).rejects.toThrow("0.json# is not valid JSON");
 	});
 });

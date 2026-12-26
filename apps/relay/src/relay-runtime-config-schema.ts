@@ -134,6 +134,25 @@ const usageSettings = {
 		.optional(),
 };
 
+const planSettings = {
+	HOBO_CI_PLAN_ORIGIN: origin.optional(),
+	HOBO_CI_PLAN_TOKEN: canonicalKey.optional(),
+};
+const planFields = z.object(planSettings);
+
+function planPair(
+	value: z.infer<typeof planFields>,
+	context: z.RefinementCtx,
+): void {
+	const { HOBO_CI_PLAN_ORIGIN, HOBO_CI_PLAN_TOKEN } = value;
+	if (!HOBO_CI_PLAN_ORIGIN === !HOBO_CI_PLAN_TOKEN) return;
+	context.addIssue({
+		code: "custom",
+		message: "the plan host needs both its origin and its token",
+		path: [HOBO_CI_PLAN_ORIGIN ? "HOBO_CI_PLAN_TOKEN" : "HOBO_CI_PLAN_ORIGIN"],
+	});
+}
+
 /** The onboarding token must be one of the owner's control tokens. */
 function onboardingBinding(
 	value: z.infer<typeof hoboFields>,
@@ -184,13 +203,15 @@ export const RELAY_RUNTIME_CONFIG_SETTINGS = Object.freeze({
 	...relaySecrets,
 	...cacheSettings,
 	...usageSettings,
+	...planSettings,
 });
 
 /** The relay's whole runtime configuration as the config service holds it. */
 export const RelayRuntimeConfigSchema = z
 	.object(RELAY_RUNTIME_CONFIG_SETTINGS)
 	.strict()
-	.superRefine(onboardingBinding);
+	.superRefine(onboardingBinding)
+	.superRefine(planPair);
 
 /** Every key the config service may hold for the relay, and nothing else. */
 export const RELAY_RUNTIME_CONFIG_KEYS: readonly string[] = Object.freeze(

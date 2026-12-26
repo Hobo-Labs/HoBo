@@ -5,12 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generate } from "selfsigned";
 
-export async function createSelfHostedHttpsFixture(handler: RequestListener) {
-	const directory = await mkdtemp(join(tmpdir(), "authmd-https-"));
-	const keyPath = join(directory, "server.key");
-	const certificatePath = join(directory, "server.pem");
-	const pems = await generate([{ name: "commonName", value: "localhost" }], {
+export function selfSignedLoopback() {
+	return generate([{ name: "commonName", value: "localhost" }], {
 		algorithm: "sha256",
+		notBeforeDate: new Date("2020-01-01"),
+		notAfterDate: new Date("2099-01-01"),
 		extensions: [
 			{
 				name: "subjectAltName",
@@ -21,22 +20,10 @@ export async function createSelfHostedHttpsFixture(handler: RequestListener) {
 			},
 		],
 	});
-	await Promise.all([
-		writeFile(keyPath, pems.private, { mode: 0o600 }),
-		writeFile(certificatePath, pems.cert),
-	]);
-	const certificate = await readFile(certificatePath);
-	const tls: ServerOptions = {
-		key: await readFile(keyPath),
-		cert: certificate,
-	};
-	const server = createServer(tls, handler);
-	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const address = server.address();
-	if (!address || !(address instanceof Object))
-		throw new Error("TLS fixture did not bind");
-	const origin = `https://127.0.0.1:${address.port}`;
-	const fetchImpl: typeof fetch = async (input, init = {}) => {
+}
+
+export function fetchTrusting(certificate: string | Buffer): typeof fetch {
+	return async (input, init = {}) => {
 		const url = new URL(input instanceof Request ? input.url : String(input));
 		const headers = Object.fromEntries(new Headers(init.headers));
 		return new Promise<Response>((resolve, reject) => {
@@ -46,6 +33,7 @@ export async function createSelfHostedHttpsFixture(handler: RequestListener) {
 					method: init.method ?? "GET",
 					headers,
 					ca: certificate,
+					servername: "localhost",
 					rejectUnauthorized: true,
 					signal: init.signal ?? undefined,
 				},
@@ -78,6 +66,29 @@ export async function createSelfHostedHttpsFixture(handler: RequestListener) {
 			req.end();
 		});
 	};
+}
+
+export async function createSelfHostedHttpsFixture(handler: RequestListener) {
+	const directory = await mkdtemp(join(tmpdir(), "authmd-https-"));
+	const keyPath = join(directory, "server.key");
+	const certificatePath = join(directory, "server.pem");
+	const pems = await selfSignedLoopback();
+	await Promise.all([
+		writeFile(keyPath, pems.private, { mode: 0o600 }),
+		writeFile(certificatePath, pems.cert),
+	]);
+	const certificate = await readFile(certificatePath);
+	const tls: ServerOptions = {
+		key: await readFile(keyPath),
+		cert: certificate,
+	};
+	const server = createServer(tls, handler);
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const address = server.address();
+	if (!address || !(address instanceof Object))
+		throw new Error("TLS fixture did not bind");
+	const origin = `https://127.0.0.1:${address.port}`;
+	const fetchImpl = fetchTrusting(certificate);
 	return {
 		origin,
 		port: { fetchImpl },

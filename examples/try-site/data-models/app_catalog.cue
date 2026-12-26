@@ -84,6 +84,8 @@ import "strings"
 	section?: =~"^[a-z0-9][a-z0-9_-]*$"
 }
 
+#SourcePath: =~"^([a-z0-9][A-Za-z0-9._-]*/)+[A-Za-z0-9][A-Za-z0-9._-]*$" & strings.MaxRunes(200)
+
 #Link: {
 	title: #Title
 	url:   #WebLink
@@ -99,6 +101,7 @@ import "strings"
 	name:      #Title
 	offer:     #Line
 	evidence!: {...}
+	source?:   [#SourcePath, ...#SourcePath]
 }
 
 #AppListing: {

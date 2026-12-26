@@ -7,6 +7,7 @@ import {
 	parseDeploymentRelease,
 } from "@hobo/policy/deployment-release";
 import { expect, it } from "vitest";
+import { openCatalogAuthority, openCatalogs } from "../src/catalogs/index.js";
 import {
 	admitRelease,
 	captureReleaseVacancy,
@@ -17,6 +18,7 @@ import {
 	stopRelease,
 	vacateRelease,
 } from "../src/index.js";
+import { openOrganizations } from "../src/organizations/index.js";
 import { registry } from "./support/memory-gateway.js";
 import { memoryStore } from "./support/memory-store.js";
 
@@ -475,4 +477,142 @@ it("gives the place back when the tenant's quota refuses, and names no tenant us
 	expect(
 		JSON.stringify(h.log.filter(({ type }) => type.startsWith("release."))),
 	).not.toContain("user:a");
+});
+
+async function catalogReplacement() {
+	const h = host();
+	await h.publish();
+	const { store } = h;
+	const member = { tenant: "a", principal: "idp.example/ada" };
+	const { id } = await openOrganizations({
+		store,
+		member,
+		newId: () => "acme",
+		mayAssignProject: async () => true,
+	}).create("Acme");
+	const shared = {
+		...registry,
+		providers: () => ["self", "other"],
+		definitions: () =>
+			["self", "other"].flatMap((providerId, index) =>
+				registry.definitions().map((definition) => ({
+					...definition,
+					id: `${providerId}:kv`,
+					providerId,
+					priority: 2 - index,
+				})),
+			),
+	};
+	const deps = {
+		store,
+		actorHost: createInMemoryActorHost(),
+		nowMs: () => now,
+		registry: shared,
+		catalogs: openCatalogAuthority({ store }),
+	};
+	const context = {
+		tenant: member.tenant,
+		actor: { kind: "user", id: member.principal } as const,
+	};
+	const command = { deploymentId: "a-app", bindle: sample };
+	const up = () => deploy(deps, command, context);
+	const first = await up();
+	expect(first).toMatchObject({
+		status: "planned",
+		plan: { resources: [{ provider: "self" }] },
+	});
+	await openCatalogs({ store, member, registry: shared }).decideShared(
+		id,
+		"self",
+		"blocked",
+		"Contract ended",
+	);
+	return { ...h, first, up, context, command };
+}
+
+it("checks the catalog replacement against the release before changing the plan", async () => {
+	const h = await catalogReplacement();
+	const before = h.log.length;
+	await expect(h.up()).resolves.toMatchObject({
+		status: "rejected",
+		remediations: [{ code: "release.provider-mismatch" }],
+	});
+	expect(h.log).toHaveLength(before);
+	expect(await releaseStatuses(h.store, now)).toMatchObject([
+		{ activeInstalls: 1 },
+	]);
+	await h.publish({
+		version: 2,
+		target: { bundle, provider: "other", modelSignIn: "local" },
+	});
+	await expect(h.up()).resolves.toMatchObject({
+		status: "planned",
+		plan: { resources: [{ provider: "other" }] },
+	});
+});
+
+it("does not take an install for a withdrawn budgeted replay", async () => {
+	const h = await catalogReplacement();
+	const { deploymentId } = h.command;
+	await h.store.append(
+		h.first.streamId,
+		[{ type: "hosting.BudgetReserved", data: { deploymentId } }],
+		{ expectedSeq: h.first.seq, ...h.context },
+	);
+	await vacateRelease(h.store, { deploymentId, tenant: h.context.tenant });
+	const before = h.log.length;
+	await expect(h.up()).resolves.toMatchObject({
+		status: "rejected",
+		remediations: [{ code: "catalog.entry-not-allowed" }],
+	});
+	expect(h.log).toHaveLength(before);
+	expect(await releaseStatuses(h.store, now)).toMatchObject([
+		{ activeInstalls: 0 },
+	]);
+});
+
+it("gives the organization's reason and keeps the release place free when its catalog blocks the provider", async () => {
+	const h = host();
+	await h.publish();
+	const { store } = h;
+	const principal = "idp.example/ada";
+	const member = { tenant: "acme", principal };
+	let issued = 0;
+	const organizations = openOrganizations({
+		store,
+		member,
+		newId: () => `id-${++issued}`,
+		mayAssignProject: async () => true,
+	});
+	const { id } = await organizations.create("Acme");
+	const { workspaces } = await organizations.createWorkspace(id, "Main");
+	await organizations.assignProject(id, workspaces[0]?.id ?? "", "shop");
+	await openCatalogs({ store, member, registry }).decideShared(
+		id,
+		"self",
+		"blocked",
+		"No contract",
+	);
+	const refused = await deploy(
+		{
+			store,
+			actorHost: createInMemoryActorHost(),
+			registry,
+			catalogs: openCatalogAuthority({ store }),
+			nowMs: () => now,
+		},
+		{ deploymentId: "shop", bindle: sample },
+		{ tenant: "acme", actor: { kind: "user", id: principal } },
+	);
+	expect(refused).toMatchObject({
+		status: "rejected",
+		remediations: [
+			{
+				code: "catalog.entry-not-allowed",
+				remediation: expect.stringContaining("No contract"),
+			},
+			{},
+		],
+	});
+	expect(await h.up("globex")).toBe("planned");
 });

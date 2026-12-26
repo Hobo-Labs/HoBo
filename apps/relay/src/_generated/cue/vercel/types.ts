@@ -8,6 +8,7 @@ HostedQueueDelivery?: HostedQueueDelivery
 HostedLeaseStepJob?: HostedLeaseStepJob
 HostedLeaseStep?: HostedLeaseStep
 HostedStrandedSweep?: HostedStrandedSweep
+HostedPlanUsage?: HostedPlanUsage
 }
 export interface HostedQueueRepair {
 deliveryId?: never
@@ -47,4 +48,15 @@ kind: "lease-step"
 leaseId: string
 n: number
 step: ("dispatch-check" | "claim-timeout" | "reconcile")
+}
+export interface HostedPlanUsage {
+admissionKey: string
+completedAt: string
+computeSeconds: number
+egressGb: number
+kind: "plan-usage"
+resend: number
+resource: string
+run: string
+tenantId: string
 }

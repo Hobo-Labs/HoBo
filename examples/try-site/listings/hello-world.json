@@ -75,7 +75,23 @@
 			"evidence": {
 				"mode": "browser",
 				"availability": "available"
-			}
+			},
+			"source": [
+				"apps/site/package.json",
+				"apps/site/scripts/build-browser-wit-runtime.mts",
+				"apps/site/scripts/quickjs-station.mts",
+				"apps/site/scripts/quickjs-station.wat.in",
+				"apps/site/src/lib/examples/live/app-ui.ts",
+				"apps/site/src/lib/examples/runtime-manifest.ts",
+				"apps/site/src/lib/examples/runtime/browser-station.ts",
+				"apps/site/src/lib/examples/runtime/guest-source.ts",
+				"apps/site/src/lib/json-inspect.ts",
+				"examples/browser-runtime/wit/station.wit",
+				"examples/try-site/apps/hello-world/app.ts",
+				"examples/try-site/apps/hello-world/handlers.txt",
+				"examples/try-site/apps/hello-world/meta.json",
+				"examples/try-site/apps/hello-world/yard.json"
+			]
 		},
 		{
 			"id": "cloudflare",
