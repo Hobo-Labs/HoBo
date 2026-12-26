@@ -4,7 +4,9 @@ import path from "node:path";
 import { NETLIFY_ANONYMOUS_STATIC_SITE_DEFINITION_ID } from "@hobo/cloud-netlify";
 import { parseArgv } from "@hobo/commands";
 import { placementCostBook } from "@hobo/economics-pricing/placement-testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createComposedHoboCli } from "../src/cli.js";
+import { createDefaultYardRuntime } from "../src/compose.js";
 import { FIRST_PARTY_DEFINITIONS } from "../src/first-party-catalog.js";
 import type { JsonObject } from "../src/json.js";
 import { createOfferCommand } from "../src/offer-command.js";
@@ -162,6 +164,33 @@ describe("hobo offer against the shipped catalog", () => {
 			ok: false,
 			code: "HOBO_OFFER_COSTS_INVALID",
 		});
+	});
+
+	it("prices the source Bindle that a local plan shows", async () => {
+		const projectDir = await projectWithStaticSite();
+		const home = await tempHome("hobo-home-source-costs-");
+		await publishNetlifyTrustRoot(home);
+		await publishNetlifyEvidence(home);
+		await writeFile(path.join(projectDir, "hobo.costs.json"), siteCostBook);
+		await writeFile(
+			path.join(projectDir, "hobo.bindle.json"),
+			JSON.stringify({
+				schema: "hobo.manifest/v1",
+				componentHost: { kind: "wasmtime", version: "1.0.0" },
+				resources: { orders: { type: "data.v1", port: "kv" } },
+			}),
+		);
+		vi.stubEnv("HOBO_HOME", home);
+		const cli = createComposedHoboCli({
+			yardRuntime: createDefaultYardRuntime({ env: {} }),
+			requireRealExecution: true,
+		});
+		const offer = await cli.run(
+			["offer", RECIPE_ID, "--at", String(NOW), "--home", home],
+			{ cwd: projectDir },
+		);
+		vi.unstubAllEnvs();
+		expect(offer.stdout).toContain("Cost after the trial: about USD ");
 	});
 
 	it("requires an imported Yard even when the product has trusted evidence", async () => {

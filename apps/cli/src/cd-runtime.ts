@@ -187,6 +187,10 @@ import {
 	createPublishedUpdateAdapter,
 	type PublishedUpdateHost,
 } from "./cd-published-update.js";
+import {
+	createCdReleaseAdmission,
+	openHomeReleases,
+} from "./cd-release-admission.js";
 import type { DesktopFeedTrust } from "./cd-release-feed.js";
 import {
 	bindHostedRelease,
@@ -257,6 +261,7 @@ export type CdRuntimeOptions = Readonly<{
 	env: Readonly<Record<string, string | undefined>>;
 	/** HOBO_HOME. */
 	home: string;
+	releaseHome?: string;
 	cwd: string;
 	/** `--simulate`: the only path to fixtures. */
 	simulate: boolean;
@@ -475,6 +480,7 @@ export async function openCdRuntime(
 		}
 	}
 	let retained = false;
+	const releases = openHomeReleases(options.releaseHome ?? options.home);
 	let opened: Awaited<ReturnType<CdStoreOpener>> | undefined;
 	const openStore: CdStoreOpener = async (selection, clock, readSecret) => {
 		opened = await (options.openStore ?? openCdStore)(
@@ -490,6 +496,7 @@ export async function openCdRuntime(
 			config,
 			publicOrigin,
 			agentIssuer,
+			releases,
 		);
 		retained = result.ok;
 		return result;
@@ -502,6 +509,7 @@ export async function openCdRuntime(
 	} finally {
 		if (!retained) {
 			try {
+				releases.close();
 				await closeCdStore(opened);
 			} finally {
 				agentIssuer?.close();
@@ -515,6 +523,7 @@ async function openComposedCdRuntime(
 	config: CdComposeConfig,
 	publicOrigin: string | undefined,
 	agentIssuer: Awaited<ReturnType<typeof ownerCdSvidIssuer>> | undefined,
+	releases: ReturnType<typeof openHomeReleases>,
 ): Promise<Outcome<CdRuntime>> {
 	// Declared topology is read before the journal opens: a malformed file
 	// refuses the command with nothing opened.
@@ -879,11 +888,28 @@ async function openComposedCdRuntime(
 		options.gate?.subject
 			? undefined
 			: { stationId: config.stationId, subject: UNRESTRICTED_SUBJECT };
+	const release =
+		config.store.backend === "memory"
+			? undefined
+			: createCdReleaseAdmission({
+					store: releases.store,
+					tenant: config.tenant,
+					station: config.stationId,
+					now,
+					desired: () => cd.desired,
+					build: (id) => cd.build.get(id),
+					declaration: host.planning.declaration,
+					onStoreError: reportReleaseStoreError,
+				});
 	const factories = withRunnerHostHealthIngest(
 		{
 			...defaultCdFactories,
 			...sourceAdapterFactories,
 			...applicationSources?.factories,
+			createDesiredState(deps) {
+				const desired = defaultCdFactories.createDesiredState(deps);
+				return release?.desired(desired) ?? desired;
+			},
 			createArtifactStore(config, deps) {
 				runtimeArtifacts = defaultCdFactories.createArtifactStore(config, deps);
 				return runtimeArtifacts;
@@ -1045,6 +1071,10 @@ async function openComposedCdRuntime(
 								onUnanswered: reportUnansweredAction,
 							}),
 			}),
+			gate: (scope) => {
+				const gate = adapters.gate(scope);
+				return release?.gate(gate) ?? gate;
+			},
 			...options.deliveryHooks,
 			...(composeOnCall && {
 				notify: (scope) => {
@@ -1084,7 +1114,7 @@ async function openComposedCdRuntime(
 					config.stationId,
 				);
 				yardResolver = resolver;
-				return resolver;
+				return release?.resolver(resolver) ?? resolver;
 			},
 
 			suites: (scope) => {
@@ -1327,6 +1357,7 @@ async function openComposedCdRuntime(
 			close: async () => {
 				try {
 					agentIssuer?.close();
+					releases.close();
 				} finally {
 					await closeCdStore(opened);
 				}
@@ -1377,6 +1408,16 @@ function reportRunnerHostIngestError(error: Error): void {
 		`${JSON.stringify({
 			level: "warn",
 			event: "hobo_cd_runner_host_ingest_failed",
+			message: error.message,
+		})}\n`,
+	);
+}
+
+function reportReleaseStoreError(error: Error): void {
+	process.stderr.write(
+		`${JSON.stringify({
+			level: "warn",
+			event: "hobo_cd_release_store_failed",
 			message: error.message,
 		})}\n`,
 	);

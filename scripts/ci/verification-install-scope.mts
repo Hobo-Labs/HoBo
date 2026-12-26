@@ -21,6 +21,7 @@ import {
 	shardTestPlan,
 	type TestPlan,
 } from "./dependent-tests.mts";
+import { selectTypechecks, typecheckBuilds } from "./typecheck-dependents.mts";
 import { remainingLanes } from "./workflow.mts";
 
 import { buildsCliWorkspace } from "./workspace-test-durations.mts";
@@ -412,6 +413,16 @@ export function verificationInstallDirs(
 						seeds.add(name);
 					}
 				}
+				break;
+			}
+			case "typecheck-dependents": {
+				const selected = selectTypechecks(base, process.cwd(), workspaces);
+				if (selected.length === workspaces.length) return undefined;
+				for (const name of [
+					...selected,
+					...typecheckBuilds(workspaces, selected),
+				])
+					seeds.add(name);
 				break;
 			}
 			default:

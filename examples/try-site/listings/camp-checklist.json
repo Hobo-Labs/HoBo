@@ -71,7 +71,18 @@
 			"evidence": {
 				"mode": "browser",
 				"availability": "available"
-			}
+			},
+			"source": [
+				"apps/site/package.json",
+				"apps/site/public/examples/native/pack-arm64",
+				"apps/site/public/examples/native/pack.c",
+				"apps/site/src/lib/examples/browser/kernel.ts",
+				"apps/site/src/lib/examples/browser/native.ts",
+				"apps/site/src/lib/examples/browser/native.worker.ts",
+				"apps/site/src/lib/examples/browser/preview.ts",
+				"apps/site/src/lib/examples/guide-element.ts",
+				"apps/site/src/lib/examples/live/app-ui.ts"
+			]
 		},
 		{
 			"id": "cloudflare",

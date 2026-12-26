@@ -262,9 +262,10 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations, members and workspaces. It listens on `127.0.0.1:8792` unless
-you pass `--host` and `--port`. Put a TLS proxy that keeps the `Host` header in
-front of it. It serves none of the routes of `hobo serve control`.
+manage their organizations, members and workspaces, and see the recorded status and
+topology of the projects in them. It listens on `127.0.0.1:8792` unless you pass
+`--host` and `--port`. Put a TLS proxy that keeps the `Host` header in front of
+it. It serves none of the routes of `hobo serve control`.
 
 ```json
 {
@@ -306,6 +307,31 @@ front of it. It serves none of the routes of `hobo serve control`.
 - A project can join a workspace only when HoBo recorded its deployment for the
   same tenant and the person who adds it holds that deployment, after signing in
   with `hobo login` at the same OIDC issuer.
+- The Deployments pages show a deployment only while the person who holds it is a
+  member of the organization that lists its project. After a hand-over to someone
+  outside the organization, the pages say "Missing".
+
+Add `marketplace` to let people browse a registry's entries:
+
+```json
+"marketplace": {
+  "registry": "https://registry.example.com",
+  "trust": "marketplace-trust.json"
+}
+```
+
+- `registry` is an address without a path. Plain HTTP works only for `localhost`
+  and `127.0.0.1`, with a port other than 80.
+- `trust` is a JSON file, found from the folder of the configuration. It names the
+  publishers, builders and reviewers you accept, and holds only their public
+  keys. `#MarketplaceTrust` in
+  [`marketplace.cue`](../../packages/internal/core/registry/data-models/marketplace.cue)
+  gives its fields. Nothing the registry sends can change it.
+- A private publisher names one tenant and one organization ID, the last part of
+  that organization's address in the console. Only its members see the entries.
+- The pages only show entries. They install nothing.
+
+Without `marketplace` the console has no marketplace pages.
 
 Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
@@ -599,6 +625,24 @@ a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 component host from the deployment, so both show the same label. The MCP
 server runs the same commands, so its tools label a project the same way.
 
+## The definition `plan` and `up` use
+
+On this computer both use the source Bindle, because `up` has to run its code
+and `hobo.bindle.json` holds none. `plan` shows the same preview as
+`up --what-if`, plus costs, and lists the resources in `data.resources`:
+
+| Files in the project | `plan` and `up` |
+| --- | --- |
+| Source only, or both and they agree | Use the source. |
+| Both, and they differ | Use the source and say that `hobo.bindle.json` does not match it. |
+| `hobo.bindle.json` only | Refuse with `HOBO_UP_NO_BINDLE`. Add `src/bindle.ts` to continue. |
+
+The cost after a trial that `hobo offer` quotes follows the same rule. A budget
+policy in either file still stops a local `up`. For a cloud Yard, both
+commands use `hobo.bindle.json` when it is present and compile the source when
+it is not. With a remote broker selected, `plan` reads that file in the same way
+and does not know where the broker will run the Bindle.
+
 ## Command session enforcement
 
 The installed `hobo` launcher defaults to `HOBO_SESSION_MODE=required`.
@@ -675,6 +719,19 @@ Use a configured OIDC issuer and `hobo login` for a reusable profile. Replace
 legacy fixture profiles by signing in again. If discovery or verification
 fails, restore issuer access before retrying. Remove the profile session
 and revoke its token at the issuer to end OIDC access.
+
+To set up a project without a configured issuer, store or working relay,
+run `hobo ci up --hand-off` or `hobo cd up --hand-off`. The CLI prints one
+private `HOBO_OWNER_PAGE` invitation to stderr and waits. Keep the invitation
+private. For a remote agent, use the host's private port forwarding to reach
+the same loopback address and port. Review the command, then choose the store
+in HoBo's form. Only the approved command can continue in this process.
+Closing the session discards its store connection. Use HoBo MCP's
+`choose_secret_store` for a session that spans multiple commands.
+
+This first-use path accepts only `--cwd` and `--json` in addition to the
+exact hand-off command. Unattended jobs, explicit relay selection and
+deployment commands still require their usual verified access.
 
 If the relay reports `HOBO_RELAY_LOGIN_NOT_CONFIGURED`, the command stops.
 Ask the relay administrator to finish setup. For commands without `--relay`,
@@ -2915,6 +2972,8 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 `local`. It lists `cd` (status and logs only) and the first three sources
 below. `--signals <absolute registration file>` adds the others for one
 service. A source the registration does not configure is not listed.
+The monitoring server can list incidents without loading deployment commands.
+MCP loads the CI argument parser and the access command on demand.
 
 | Source | Rows |
 |---|---|

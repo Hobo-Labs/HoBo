@@ -115,6 +115,7 @@ describe("staging a build's build", () => {
 		const { client } = fakeClient(state);
 		const runner = recordingRunner({}, () => state.deployments.push(staged()));
 		const result = await stageVercelBuild({
+			authorizePublication: async () => undefined,
 			run: runner.run,
 			client,
 			project: "hobo-ci",
@@ -147,6 +148,7 @@ describe("staging a build's build", () => {
 		const { client } = fakeClient({ deployments: [] });
 		const runner = recordingRunner();
 		const result = await stageVercelBuild({
+			authorizePublication: async () => undefined,
 			run: runner.run,
 			client,
 			project: "hobo-ci",
@@ -167,6 +169,7 @@ describe("staging a build's build", () => {
 		const { client } = fakeClient({ deployments: [] });
 		const runner = recordingRunner({ build: 2 });
 		const result = await stageVercelBuild({
+			authorizePublication: async () => undefined,
 			run: runner.run,
 			client,
 			project: "hobo-ci",
@@ -194,6 +197,7 @@ describe("staging a build's build", () => {
 		const { client } = fakeClient(state);
 		const runner = recordingRunner({}, () => state.deployments.push(staged()));
 		const result = await stageVercelBuild({
+			authorizePublication: async () => undefined,
 			run: runner.run,
 			client,
 			project: "hobo-ci",
@@ -209,6 +213,7 @@ describe("staging a build's build", () => {
 	it("fails when vercel deploy prints no deployment URL, whatever builds the build has", async () => {
 		const { client } = fakeClient({ deployments: [staged()] });
 		const result = await stageVercelBuild({
+			authorizePublication: async () => undefined,
 			run: recordingRunner({}, undefined, "").run,
 			client,
 			project: "hobo-ci",
@@ -231,6 +236,7 @@ describe("staging a build's build", () => {
 		]) {
 			const { client } = fakeClient({ deployments: [staged({ meta })] });
 			const result = await stageVercelBuild({
+				authorizePublication: async () => undefined,
 				run: recordingRunner().run,
 				client,
 				project: "hobo-ci",
@@ -251,6 +257,7 @@ describe("staging a build's build", () => {
 		const { client } = fakeClient({ deployments: [] });
 		const runner = recordingRunner();
 		const result = await stageVercelBuild({
+			authorizePublication: async () => undefined,
 			run: runner.run,
 			client,
 			project: "hobo-ci",
@@ -282,6 +289,7 @@ describe("promoting the staged build", () => {
 		};
 		const { client, calls } = fakeClient(state);
 		const result = await promoteStagedBuild({
+			authorizePublication: async () => undefined,
 			client,
 			project: "hobo-ci",
 			buildId: BUILD,
@@ -305,6 +313,7 @@ describe("promoting the staged build", () => {
 			production: "dpl_staged",
 		});
 		const result = await promoteStagedBuild({
+			authorizePublication: async () => undefined,
 			client,
 			project: "hobo-ci",
 			buildId: BUILD,
@@ -319,6 +328,7 @@ describe("promoting the staged build", () => {
 	it("refuses to promote when nothing was staged for the build: production never builds", async () => {
 		const { client, calls } = fakeClient({ deployments: [] });
 		const result = await promoteStagedBuild({
+			authorizePublication: async () => undefined,
 			client,
 			project: "hobo-ci",
 			buildId: BUILD,
@@ -340,6 +350,7 @@ describe("promoting the staged build", () => {
 		});
 		expect(
 			await promoteStagedBuild({
+				authorizePublication: async () => undefined,
 				client: wrongCommit.client,
 				project: "hobo-ci",
 				buildId: BUILD,
@@ -352,6 +363,7 @@ describe("promoting the staged build", () => {
 		});
 		expect(
 			await promoteStagedBuild({
+				authorizePublication: async () => undefined,
 				client: building.client,
 				project: "hobo-ci",
 				buildId: BUILD,
@@ -371,6 +383,7 @@ describe("promoting the staged build", () => {
 			promoteRefusal: new Error("409 deployment_not_ready"),
 		});
 		const result = await promoteStagedBuild({
+			authorizePublication: async () => undefined,
 			client,
 			project: "hobo-ci",
 			buildId: BUILD,
@@ -431,6 +444,7 @@ describe("the staging checkout's Vercel output", () => {
 				};
 			};
 			return stageVercelBuild({
+				authorizePublication: async () => undefined,
 				run,
 				client: fakeClient({ deployments: [staged()] }).client,
 				project: "hobo-ci",
@@ -457,6 +471,7 @@ describe("the staging checkout's Vercel output", () => {
 			const removed: string[] = [];
 			const { client } = fakeClient({ deployments: [staged()] });
 			await stageVercelBuild({
+				authorizePublication: async () => undefined,
 				run: recordingRunner(exitCodes).run,
 				client,
 				project: "hobo-ci",
@@ -478,6 +493,7 @@ describe("the staging checkout's Vercel output", () => {
 		});
 		expect(
 			await promoteStagedBuild({
+				authorizePublication: async () => undefined,
 				client,
 				project: "hobo-ci",
 				buildId: BUILD,

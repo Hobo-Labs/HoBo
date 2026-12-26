@@ -4,6 +4,8 @@ The GitHub Pages site for HoBo: landing page, developer docs, and agent docs, se
 <https://hobo-labs.github.io/HoBo/>.
 
 Built with [Astro](https://astro.build) in static output mode — no client-side framework.
+`build.inlineStylesheets` is `always`, so each page carries its own styles. One lost
+stylesheet request, or a page restored from an older release, cannot leave it unstyled.
 Release verification probes the latest GitHub Pages build and succeeds only when
 it is built for the current `gh-pages` head, so a stale live site cannot qualify
 a new release.
@@ -274,11 +276,32 @@ verification so it excludes download time.
 Each target’s settings show where the app would run and whether HoBo has tested
 that target. `src/lib/examples/execution.ts` builds the label from the record in
 `@hobo/core/execution-evidence`, checked against the reader’s clock when the
-settings open. To mark an app’s target “Live, verified”, add
-its passing run to that target in the app’s
-[listing](../../examples/try-site/README.md#describe-an-app-once), with the run
-URL, 40-character revision, target and date. CI and sandbox targets use
-`liveRuns` instead. The label drops 30 days later.
+settings open. An app’s target is “Live, verified” only when a
+[recorded run](../../examples/try-site/README.md#record-a-test-run) on it passed
+from start through first use to cleanup. CI and sandbox targets use `liveRuns`
+instead. The label drops 30 days later.
+
+**How it works and what it needs** shows the last test of each target, or says
+that none has run. To test the apps in a browser and save the results:
+
+```sh
+pnpm exec turbo run build --filter=@hobo/site
+pnpm -C apps/site examples:record
+```
+
+The command opens each app from `dist` in a new Chromium window, uses it once,
+cleans up and writes `examples/try-site/test-runs/<app>.browser.json`. It hashes the
+files the browser loaded and measures the browser’s memory and CPU on Linux. It
+needs a clean commit that is already on main, and a build of that version.
+
+- Name apps to test only those, as in `examples:record hello-world`.
+- Add `--rehearse` to print the result and save nothing. This works on any
+  commit.
+- Set `PLAYWRIGHT_CHROMIUM_PATH` to use a Chromium that is already installed.
+
+`seat-booking` downloads Cloudflare’s runtime from npm. A failed test still
+writes its record and exits with an error. These are browser tests on the
+computer that ran them, so they never count as live.
 
 The app cards, **How it works and what it needs** and `examples/index.json` all
 come from the same listings. The page can run only the apps in
@@ -423,7 +446,8 @@ hidden. The font license ships at `public/fonts/chewy-LICENSE.txt`.
 After `pnpm --filter @hobo/site build`, run `pnpm --filter @hobo/site landing:verify-dist`.
 The release check serves the built site under `/HoBo/` and exercises the walk,
 keyboard and touch navigation, links, the offline copy, the request simulator,
-motion settings, no-script fallback and resource budget. Set
+motion settings, no-script fallback and resource budget. It also fails if any page links an
+external stylesheet. Set
 `PLAYWRIGHT_CHROMIUM_PATH` to use an existing Chromium executable. The check starts
 Chromium with `--disable-smooth-scrolling`: Playwright emulates the reduced-motion
 media query but leaves the browser animating keyboard scrolls, and a busy machine

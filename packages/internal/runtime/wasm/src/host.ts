@@ -58,6 +58,12 @@ export function createWasmRuntimeHost(
 		},
 		async servePrivate(ctx: ServePrivateContext): Promise<PrivateServeResult> {
 			const emit = ctx.emitProgress ?? (() => {});
+			const compiler =
+				options.compiler ??
+				(ctx.env ?? process.env).HOBO_WASM_COMPILER ??
+				"cranelift";
+			if (compiler !== "cranelift" && compiler !== "winch")
+				throw new Error("HOBO_WASM_COMPILER must be cranelift or winch");
 			const toolchain = await ensureIsolatedWasmToolchain({
 				hoboHome: ctx.hoboHome,
 				...(ctx.env !== undefined ? { env: ctx.env } : undefined),
@@ -101,7 +107,7 @@ export function createWasmRuntimeHost(
 					resourceName: component.resourceName,
 					wasmPath,
 					wasmtimeBin: toolchain.wasmtime.binPath,
-					...(options.compiler ? { compiler: options.compiler } : undefined),
+					compiler,
 					emitProgress: emit,
 				});
 			};

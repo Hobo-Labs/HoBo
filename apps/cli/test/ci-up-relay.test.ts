@@ -110,7 +110,7 @@ describe("hobo ci up through the relay's Yards", () => {
 		expect(result.remediation?.join(" ")).toMatch(/hobo cd up/);
 	});
 
-	it("up delivers the current branch to the relay's preview with the vault's token", async () => {
+	it("prepares the current branch for preview without forwarding a cached token", async () => {
 		const vault = createTrustedVault();
 		vault.put("VERCEL_TOKEN", "from-the-store");
 		let delivered: Parameters<typeof runCiRelayDeploy>[0] | undefined;
@@ -141,9 +141,7 @@ describe("hobo ci up through the relay's Yards", () => {
 			provision: true,
 			wait: true,
 		});
-		expect(delivered?.credentials?.reveal("VERCEL_TOKEN")).toBe(
-			"from-the-store",
-		);
+		expect(delivered).not.toHaveProperty("credentials");
 	});
 
 	it("up hands the deploy the owner's store session of the project, not of the snapshot", async () => {
@@ -217,7 +215,7 @@ describe("hobo ci up through the relay's Yards", () => {
 		expect(delivered?.values.team).toBe("team_saved");
 	});
 
-	it("uses the CD owner connection even if CI supplied an older token", async () => {
+	it("selects the CD team without forwarding either cached token", async () => {
 		const credentials = createTrustedVault();
 		credentials.put("VERCEL_TOKEN", "stale-ci-token");
 		credentials.put("VERCEL_TEAM_ID", "team_old");
@@ -241,9 +239,7 @@ describe("hobo ci up through the relay's Yards", () => {
 			},
 		});
 		expect((await up.run(input())).ok).toBe(true);
-		expect(delivered?.credentials?.reveal("VERCEL_TOKEN")).toBe(
-			"selected-cd-token",
-		);
+		expect(delivered).not.toHaveProperty("credentials");
 		expect(delivered?.values.team).toBe("team_cd");
 	});
 

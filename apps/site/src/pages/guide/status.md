@@ -19,7 +19,7 @@ Ship targets stay **pre-release**: OSS public docs (this site), local-first deve
 
 ## What runs today
 
-- **The TypeScript bindle flow.** After a workspace build of `@hobo/cli` and `@hobo/bindles-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). `hobo up` starts a worker that keeps serving the app at a local address until `hobo down`. Each command’s output ends with a [label](#how-hobo-labels-a-run) that says where it ran. Creating cloud resources needs your own account and an explicit cloud target. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process; a committed `hobo.bindle.json` manifest artifact wins when present.
+- **The TypeScript bindle flow.** After a workspace build of `@hobo/cli` and `@hobo/bindles-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). `hobo up` starts a worker that keeps serving the app at a local address until `hobo down`. Each command’s output ends with a [label](#how-hobo-labels-a-run) that says where it ran. Creating cloud resources needs your own account and an explicit cloud target. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process. `hobo plan` and `hobo up` use the source Bindle on this lane; a cloud Yard deploys a committed `hobo.bindle.json` manifest when present.
 - **Durable local EventStore.** The Camp EventStore defaults to a **single-owner SQLite partition** (`@hobo/data-eventstore-sqlite` + `@hobo/runtime-local`): stream-head CAS, actor fencing, positioned catch-up, durable subscription checkpoints, and atomic domain events with staged queue/timer/outbox effects. Browser hosts use `@hobo/runtime-browser` with OPFS when available (fail-closed when durable is required but OPFS is not).
 - **Contract effects + visible resiliency.** `@hobo/contracts` BoundaryContracts may declare **EffectSpec** and **ResilienceProfile**; can-deploy treats effect widening as breaking when declared; Gatekeeper surfaces effect summaries; `@hobo/testing-contract-harness` isolates pure contracts and runs never-retry fault injection. No Effect-TS/Polly/XState public dependency.
 - **Station + pure Conductor.** `@hobo/stations` + `@hobo/economics-broker` — control-plane isolation, Rails, receipts pin `stationId` + `railHash`.
@@ -59,6 +59,12 @@ The settings for each target and model provider on the [Examples](/HoBo/examples
 | **Not known** | HoBo can’t tell. Don’t read it as working. |
 
 No target has a recorded live test today, so none is labelled “Live, verified”. The [provider matrix](https://github.com/Hobo-Labs/HoBo/blob/main/docs/reference/live-provider-matrix.md) lists what each provider adapter can do.
+
+### What a recorded test covers
+
+On the Examples page, **How it works and what it needs** lists the last test of each target. A test starts the app, checks that it answers, uses it once and cleans up. Backup and restore are listed too. Each step passed, failed, was never run or doesn’t apply.
+
+A test counts only for the target and app version it ran on. If the app changes, it says “Not run since the app changed”. After 30 days it says “Last check expired”. A test that skipped the first use says “Not fully tested”, even if the server answered.
 
 ### A plan is not a deployment
 
