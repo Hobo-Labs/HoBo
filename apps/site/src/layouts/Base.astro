@@ -2,6 +2,7 @@
 import chewy from "../assets/chewy.woff2?url";
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
+import "../styles/display-font.css";
 import "../styles/global.css";
 import "../styles/native-chrome.css";
 
@@ -9,11 +10,10 @@ interface Props {
 	title: string;
 	description: string;
 	landing?: boolean;
-	localFont?: boolean;
 	noindex?: boolean;
 }
 
-const { title, description, landing, localFont, noindex } = Astro.props;
+const { title, description, landing, noindex } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
@@ -33,16 +33,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 			href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.svg`}
 		/>
 		<meta name="generator" content={Astro.generator} />
-		{landing || localFont ? <link rel="preload" href={chewy} as="font" type="font/woff2" crossorigin /> : (
-			<>
-				<link rel="preconnect" href="https://fonts.googleapis.com" />
-				<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-				<link
-					rel="stylesheet"
-					href="https://fonts.googleapis.com/css2?family=Chewy&display=swap"
-				/>
-			</>
-		)}
+		<link rel="preload" href={chewy} as="font" type="font/woff2" crossorigin />
 		<meta property="og:type" content="website" />
 		<meta property="og:title" content={title} />
 		<meta property="og:description" content={description} />

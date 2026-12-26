@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, resolve } from "node:path";
@@ -518,6 +518,34 @@ async function offline(page: Page, origin: string) {
 		requests.join(", "),
 	);
 }
+function checkInlineStyles(): void {
+	const pages = globSync("**/*.html", { cwd: DIST })
+		.map((name) => ({ name, html: readFileSync(resolve(DIST, name), "utf8") }))
+		.filter(({ html }) => html.includes('name="generator" content="Astro'));
+	const linked = pages.filter(({ html }) =>
+		/<link\b[^>]*\brel=["']?stylesheet/iu.test(html),
+	);
+	check(
+		"every page carries its own styles",
+		pages.length > 0 && linked.length === 0,
+		linked
+			.slice(0, 5)
+			.map(({ name }) => name)
+			.join(", "),
+	);
+}
+async function search(page: Page, origin: string) {
+	const term = "no-match-xyz";
+	await page.goto(`${origin}/HoBo/search/?q=${term}`);
+	const input = page.locator("#docs-search");
+	const visible = page.locator("#docs-search-results li:visible");
+	check(
+		"search hides nonmatching pages",
+		(await input.inputValue()) === term && (await visible.count()) === 0,
+	);
+	await input.fill("");
+	check("clearing search restores pages", (await visible.count()) > 0);
+}
 async function fallback(browser: Browser, origin: string) {
 	const page = await browser.newPage({ javaScriptEnabled: false });
 	try {
@@ -536,6 +564,7 @@ async function fallback(browser: Browser, origin: string) {
 	}
 }
 
+checkInlineStyles();
 const server = await serve(DIST, PORT);
 const { port } = server.address() as AddressInfo;
 const origin = `http://127.0.0.1:${port}`;
@@ -574,6 +603,7 @@ try {
 		() => touch(open, origin, 390, 844),
 		() => touch(open, origin, 360, 740),
 		onPage((page) => links(page, origin)),
+		onPage((page) => search(page, origin)),
 		onPage((page) => animation(page, origin)),
 		onPage((page) => offline(page, origin)),
 		() => fallback(open, origin),

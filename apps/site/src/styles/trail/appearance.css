@@ -1,5 +1,3 @@
-@import "../display-font.css";
-
 #trailhead {
 	--bo-idle-cutout: url("../../assets/bo-idle-cutout.webp");
 	--bo-walk: url("../../assets/bo-walk.webp");
