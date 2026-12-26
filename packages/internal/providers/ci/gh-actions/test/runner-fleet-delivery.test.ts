@@ -351,6 +351,7 @@ describe("the delivery module for the runner fleet", () => {
 				allowPattern: RUNNER_IMAGE_RELEASE_TAG_PATTERN,
 				artifactName: artifact,
 				artifactKind: "ARTIFACT_KIND_FUNCTION_BUNDLE",
+				requireProvenance: true,
 			})),
 		);
 		const box = parseRunnerHosts(
