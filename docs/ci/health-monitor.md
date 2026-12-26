@@ -272,13 +272,22 @@ The npm latest is computed from the release times as of the recorded date, so a 
 Compare it with the pinned version when you next read the page. Quotes are compared without spaces or tags. Never
 cite an address whose request creates something, such as `https://upstash.com/start-redis`.
 
-`scripts/test/provider-evidence.test.ts` runs on pull requests without the network. It rejects a `CHECKED_AT`,
-`checkedAt` or `checkedOn` date in a recorded package's `src` that is later than every record for that package, so
-a date cannot move in code alone. It does not see runner prices, which are dated by `observedAt`, or a package
-with no record; the scheduled job catches both.
+`scripts/test/provider-evidence.test.ts` runs without the network on every pull request that changes a provider
+package's `src` or the records. It rejects:
 
-When a runner price or its cited page changes, update its record in `provider_evidence.cue` in the next pull
-request: add the new page with the date you read it, and delete the record of a page nothing cites any more.
+- a `CHECKED_AT`, `checkedAt` or `checkedOn` date later than every record for its package, or in a package that dates
+  a product and has no record;
+- a runner price, in the financial models or the hosted price list, that differs from the `usdPerMinute` recorded for
+  the page it cites, or that has no such record;
+- a runner price whose `observedAt` is later than that record;
+- a recorded price no runner has.
+
+A record computes each price from the figures its page prints, such as `0.036 / 60` for an hourly rate. The catalog
+may round up to the next millionth of a dollar. So a runner price, its date and its record change in the same pull
+request. Read the page, correct the figures and the quotes, and delete the record of a page nothing cites any more.
+
+The test does not compare plan fees, free minutes or concurrency with the page. It does not ask for a record of a
+date that no product's expiry is computed from, such as a list-price transcription or an upstream version pin.
 
 Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
 that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a
