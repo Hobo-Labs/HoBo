@@ -231,6 +231,11 @@ observations: {
 			readBy:    "agent"
 			npm:       {name: "netlify-cli", latest: "27.33.0"}
 		}
+		"https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/": {
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
+			quotes:    ["GET /api/v1/sites/{site_id} returns the specified site"]
+		}
 	}
 	"packages/internal/providers/cloud/ttl-sh": {
 		"https://ttl.sh": {
