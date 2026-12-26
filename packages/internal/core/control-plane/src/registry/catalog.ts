@@ -621,7 +621,6 @@ export function foldRegistryStream(
 	for (const [providerId, definitions] of installed) {
 		const latest = current(providerId);
 		if (approved.has(providerId)) {
-			// Legacy unversioned approvals can follow definition records alone.
 			serving.set(
 				providerId,
 				latest ?? capabilityVersion(definitions, { manifestIndexDigest: "" }),
