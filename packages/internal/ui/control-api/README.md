@@ -453,7 +453,7 @@ export const auditPages = (audit: AuditReader): ConsolePage[] => [
 - `markup` escapes every value that is not itself `markup`. Pages have no scripts and use the shared styles, so a page works by keyboard and on narrow screens when it uses plain links, forms, headings and labels.
 - The shell hides the "Updated" time of a widget. The server draws the page and does not know the reader's time zone.
 - `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
-- A page changes data only in `post`, which returns the page to show next. Build its form with `form(action, fields)`, which adds the token that `post` requires.
+- A page changes data only in `post`, which returns the address to show next, or a view for something that is shown once and must not be in an address. Build its form with `form(action, fields)`, which adds the token that `post` requires.
 - A form may hold 32 KiB. Set `maxFormBytes` on a page that needs more.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
 
@@ -478,21 +478,28 @@ const pages = organizationPages((member) =>
 
 `ownsProject` is the host's check that this person owns the project. Always bind it to the session, because the pages accept any project ID that it allows.
 
+The pages also cover members, at `/console/organizations/:organization/members`. An owner changes roles, removes members and creates invitation codes. HoBo contacts nobody: the code is shown once, and the owner gives it to one person, who enters it at `/console/organizations/join`. That person must already have a place in the tenant through `signIn.directory`, because an invitation gives access to an organization and never to the console itself. Removing a member asks for confirmation, and the only owner has neither control. Every change applies to the member's next request and is recorded in the organization journal, as described in [`@hobo/control-plane`](../../core/control-plane/README.md#organizations-and-workspaces).
+
 An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
 
 ### Deployment pages
 
-`deploymentPages({ open, history })` from `@hobo/ui-control-api/console-pages` returns the pages that show a tenant's deployments. `open(session)` returns the same organizations as above. `history(project)` reads the recorded events of one deployment, oldest first:
+`deploymentPages({ open, history })` from `@hobo/ui-control-api/console-pages` returns the pages that show a tenant's deployments. `open(session)` returns the same organizations as above. `history(project, organization)` reads the recorded events of one deployment, oldest first. `organization` is the one that lists the project:
 
 ```ts
-import { deploymentStreamId } from "@hobo/control-plane";
+import { collectStream, deploymentStreamId } from "@hobo/control-plane";
 import { deploymentPages } from "@hobo/ui-control-api/console-pages";
 
 const pages = deploymentPages({
 	open,
-	history: (project) => store.read(deploymentStreamId(project)),
+	async *history(project, { members }) {
+		const events = await collectStream(store, deploymentStreamId(project));
+		if (members.some((member) => holds(events, member))) yield* events;
+	},
 });
 ```
+
+A project stays in its workspace after its deployment passes to someone else. `holds` is the host's own rule for who holds a deployment. When it refuses, yield nothing and the page says "Missing". Check the same events that you yield, so that a hand-over between two reads cannot show the new holder's record.
 
 - `/console/deployments` lists each project in the person's organizations with its status and the time of its last recorded change.
 - `/console/deployments/:project` shows the status, the topology and how the recorded resources compare with the plan. The values come from `deploymentViewProjection`, `topologyViewProjection` and `computeDrift` in `@hobo/control-plane`.
@@ -503,7 +510,7 @@ The pages mark evidence that a reader should not rely on:
 
 | Mark | Meaning |
 | --- | --- |
-| Missing | No deployment is recorded for the project, or nothing is recorded for a planned resource. |
+| Missing | No deployment is recorded for the project in this organization, or nothing is recorded for a planned resource. |
 | Stale | Work was unfinished when the last change was recorded, over 30 minutes ago. |
 | Failed | A resource failed. The page shows the recorded reason. |
 | (planned) | The newest plan places a resource there, but nothing is recorded as provisioned there. |

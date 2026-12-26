@@ -113,6 +113,25 @@ describe("toCiCloudEvent", () => {
 		);
 	});
 
+	it.each([
+		"hobo_ci_relay_replace_failed",
+		"hobo_ci_relay_close_failed",
+		"hobo_ci_relay_plan_unavailable",
+		"hobo_ci_relay_metering_failed",
+		"hobo_ci_plan_usage_undelivered",
+		"hobo_ci_plan_usage_rejected",
+	])("delivers %s, which an operator has to act on", async (name) => {
+		const names: string[] = [];
+		const { emit, close } = emitter({
+			sink: async (events) => {
+				names.push(...events.map(({ type }) => type));
+			},
+		});
+		emit(name, { accountId: "account-a" });
+		await close();
+		expect(names).toEqual([CI_INFRA_EVENT_TYPES.get(name)]);
+	});
+
 	it("types every fleet log event in the fleet.* family and keeps no mesh type", () => {
 		for (const [name, type] of CI_INFRA_EVENT_TYPES) {
 			expect(name).not.toMatch(/^hobo_ci_(mesh|fleet)_/u);
