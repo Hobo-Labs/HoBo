@@ -187,6 +187,25 @@ observations: {
 			"/client/v4/provisioning/previews/challenge",
 		]
 	}
+	"packages/internal/providers/cloud/digitalocean": {
+		"https://docs.digitalocean.com/products/droplets/": {
+			checkedAt: "2026-11-10"
+			quotes: [
+				"DigitalOcean Droplets are Linux-based virtual machines (VMs) that run on top of virtualized hardware",
+			]
+		}
+		"https://docs.digitalocean.com/products/volumes/": {
+			checkedAt: "2026-11-10"
+			quotes:    ["Volumes are network-attached block storage"]
+		}
+		"https://docs.digitalocean.com/products/app-platform/details/limits/": {
+			checkedAt: "2026-11-10"
+			quotes: [
+				"The host instances running App Platform containers do not provide persistent data storage",
+				"App Platform runs containers on host instances it manages",
+			]
+		}
+	}
 	"packages/internal/providers/cloud/netlify": {
 		"https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/": {
 			checkedAt: "2026-12-25"
