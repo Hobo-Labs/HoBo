@@ -1,0 +1,1 @@
+import{t as e}from"./test-window.BYTgF3pa.js";var t=document.querySelector(`[data-tested]`),n=document.querySelector(`[data-expired]`);function r(){if(!t||!n)return;let r=e(t.dataset.tested??``,Date.now());t.hidden=!r,n.hidden=r}window.addEventListener(`pageshow`,r),document.addEventListener(`visibilitychange`,r),r();

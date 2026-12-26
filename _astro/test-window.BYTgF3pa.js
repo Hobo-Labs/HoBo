@@ -1,0 +1,1 @@
+function e(e,t){let n=Date.parse(e);return!Number.isFinite(n)||new Date(n).toISOString().slice(0,10)!==e?!1:n<=t&&t<n+2592e6}export{e as t};
