@@ -105,12 +105,40 @@ Metrics: with `metrics` and an injected `nowMs`, every call emits
 `hobo.cd.resolver.operations` and `hobo.cd.resolver.duration` through a
 `TelemetrySink`-shaped sink; an export failure never changes an outcome.
 
+### Which capsules HoBo changes
+
+`deploy` passes `ownerMark`, the 40-character `resourceOwnerMark(owner)`. The
+host stores it with the capsule and returns it from `describe`; that value is
+the proof. This repository contains no `LakebedDeployHost` implementation, and
+whether Lakebed itself can hold the mark is not verified; a driver can keep it
+in its own deployment record.
+
+A host that cannot store the mark leaves `ownerMark` out. The proof is then the
+deployment id the deployment recorded, which arrives as `ref.physicalId`. A
+live capsule with neither proof, or with another deployment's mark, is refused
+with `RESOLVER_OWNERSHIP_UNPROVEN` on reconcile, on delete, and on a read that
+names an owner. An unknown or retired capsule deletes successfully.
+
+With a stored mark, a capsule whose first `describe` was not yet live, or whose
+id was never recorded, is recognized on the next reconcile. Without one it is
+refused. Do not retire it and retry with the same id: a retired id is never
+used again. Do one of these:
+
+- Use a new deployment id.
+- To keep the capsule, list its deployment id in `ResolveRequest.imports` in
+  the code that builds the request.
+- To avoid the problem for one capsule per deployment, make the deployment id
+  exactly `hobo-` followed by `resourceOwnerNameMark(owner)` from `@hobo/core`.
+  That id proves the owner without a record; one that merely contains the mark
+  does not.
+
 ## Runbook
 
 | Symptom | Meaning | Action |
 |---|---|---|
 | `RESOLVER_CREDENTIAL_MISSING` | the brokered `lakebed.deploy` token did not resolve | re-enroll the Camp's deploy token; the token never appears in records |
 | `RESOLVER_PROVIDER_REJECTED` "serves another artifact" | a promotion tried to replace a live deployment in place | deliver to a new deployment id and shift traffic in-process |
+| `RESOLVER_OWNERSHIP_UNPROVEN` | a capsule with this deployment id is live and nothing proves this deployment created it | use a new deployment id, or import the capsule; retiring it makes the id unusable |
 | `RESOLVER_PROVIDER_REJECTED` "was retired" | the deployment id was retired | use a new deployment id; retired capsules are not resurrected |
 | `RESOLVER_OUTPUT_UNPARSEABLE` | the driver reported a URL outside `https://*.lakebed.app` | inspect the driver; nothing is probed or recorded until it answers a Lakebed origin |
 | outcome `ready: false`, diagnostic `HTTP 5xx` | the capsule is deployed but not serving | the reconciler re-observes; verification fails closed meanwhile |
