@@ -308,6 +308,7 @@ export interface ReleaseAdmissionRequest extends DeploymentRef {
 	readonly bindle: HoboManifest;
 	readonly history: readonly EventEnvelope[];
 	readonly serving?: boolean;
+	readonly replan?: boolean;
 	readonly nowMs: number;
 	providers(): Promise<readonly string[]>;
 }
@@ -342,6 +343,7 @@ async function judgeRelease(
 		const admitted = admissions.get(subjectKey(request));
 		if (
 			serving &&
+			!request.replan &&
 			admitted?.vacatedAt === vacated &&
 			admitted.bundles.has(bundle)
 		)
