@@ -83,14 +83,24 @@ export function listProjects(root = repoRoot()): ProjectRef[] {
 		packageName: readPkgName(root),
 	});
 
-	// Site / marketing / docs app
-	if (existsSync(path.join(root, "site"))) {
+	for (const site of ["apps/site", "site"]) {
+		if (existsSync(path.join(root, site))) {
+			add({
+				id: "site",
+				path: site,
+				kind: "site",
+				label: "Public site",
+				packageName: readPkgName(path.join(root, site)),
+			});
+		}
+	}
+	if (existsSync(path.join(root, "apps/cli/package.json"))) {
 		add({
-			id: "site",
-			path: "site",
-			kind: "site",
-			label: "Public site",
-			packageName: readPkgName(path.join(root, "site")),
+			id: "hobo",
+			path: "apps/cli",
+			kind: "package",
+			label: "apps/cli",
+			packageName: readPkgName(path.join(root, "apps/cli")),
 		});
 	}
 	for (const app of ["apps/web", "web", "frontend", "docs-site"]) {
