@@ -1,0 +1,104 @@
+syntax = "proto3";
+
+package hobo.examples.checkout;
+
+message EvidenceOffer {
+  string host = 1;
+  int64 estimate_micros = 2;
+  int64 credit_micros = 3;
+  int64 net_micros = 4;
+}
+
+message EvidenceDecision {
+  uint32 at_ms = 1;
+  int64 cap_micros = 2;
+  repeated EvidenceOffer offers = 3;
+  optional string selected = 4;
+  string reason = 5;
+  string outcome = 6;
+}
+
+message EvidenceRoute {
+  uint32 at_ms = 1;
+  uint32 cloudflare_percent = 2;
+}
+
+message EvidenceHealth {
+  uint32 at_ms = 1;
+  string stage = 2;
+  string host = 3;
+  bool ready = 4;
+  optional bool stable_url_served = 5;
+  bool healthy = 6;
+}
+
+message EvidenceRequest {
+  uint32 at_ms = 1;
+  string stage = 2;
+  optional uint32 status = 3;
+  uint32 ms = 4;
+  optional string host = 5;
+}
+
+message EvidenceRefusal {
+  uint32 at_ms = 1;
+  int64 cap_micros = 2;
+  string reason = 3;
+}
+
+message EvidenceFault {
+  uint32 at_ms = 1;
+  string kind = 2;
+  uint32 recovery_ms = 3;
+}
+
+message EvidenceLatency {
+  uint32 p50 = 1;
+  uint32 p95 = 2;
+  uint32 max = 3;
+}
+
+message EvidenceTotals {
+  uint32 requests = 1;
+  uint32 aws = 2;
+  uint32 cloudflare = 3;
+  uint32 failed = 4;
+  uint32 refused = 5;
+  EvidenceLatency latency_ms = 6;
+}
+
+message EvidenceApproval {
+  string engine = 1;
+  string effect = 2;
+  string action = 3;
+  optional int64 spend_allowance_micros = 4;
+}
+
+message EvidenceRun {
+  string started_at = 1;
+  EvidenceApproval approval = 2;
+  repeated EvidenceDecision decisions = 3;
+  repeated EvidenceRoute routes = 4;
+  repeated EvidenceHealth health = 5;
+  repeated EvidenceRequest requests = 6;
+  repeated EvidenceRefusal refusals = 7;
+  EvidenceTotals totals = 8;
+}
+
+message EvidenceRecovery {
+  EvidenceFault fault = 1;
+  EvidenceRun run = 2;
+}
+
+message CheckoutEvidence {
+  string execution = 1;
+  string pricing = 2;
+  optional int64 billed_micros = 3;
+  string revision = 4;
+  string checkout_revision = 5;
+  string node_version = 6;
+  uint32 probe_interval_ms = 7;
+  int64 min_savings_to_switch_micros = 8;
+  EvidenceRun budget = 9;
+  EvidenceRecovery recovery = 10;
+}

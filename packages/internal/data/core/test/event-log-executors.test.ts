@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import type { EventEnvelope, PrincipalRef } from "@hobo/core";
+import {
+	EVENTSTORE_LIMITS,
+	type EventEnvelope,
+	type PrincipalRef,
+} from "@hobo/core";
 import { describe, test } from "vitest";
 import { decidedFenceToken } from "../src/executors/runtime.js";
 import {
@@ -157,6 +161,21 @@ async function seedLog(log: MemoryEventStore, orders: number): Promise<void> {
 	}
 }
 
+async function seedPages(log: MemoryEventStore, pages: number): Promise<void> {
+	const events = Array.from(
+		{ length: pages * EVENTSTORE_LIMITS.maxReadPage },
+		(_, n) => ({
+			type: "order.Placed",
+			data: { id: `o-${n}`, total: "1.00" },
+		}),
+	);
+	await log.append("order:long", events, {
+		expectedSeq: 0,
+		actor: ACTOR,
+		tenant: "acme",
+	});
+}
+
 async function digest(binding: EngineBinding, dataset = "orders") {
 	return requirePort(binding, "verify").digest({
 		scope: scopeOf(dataset),
@@ -266,6 +285,23 @@ describe("rebuild-and-swap", () => {
 		const b = await build("b", 1000);
 		assert.ok(compareDigests(a, b).equal);
 		assert.ok(a.count > 0);
+	});
+
+	test("a batch larger than a journal page still folds the whole log", async () => {
+		const log = createMemoryEventStore(() => NOW);
+		await seedPages(log, 6);
+		const target = createReferenceEngine();
+		const result = await runRebuildAndSwap({
+			runtime: runtime("long-rebuild"),
+			log,
+			fold: ordersFold,
+			target,
+			schema: ORDERS,
+			scope: scopeOf("orders"),
+			batch: 2 * EVENTSTORE_LIMITS.maxReadPage,
+		});
+		assert.equal(result.status, "completed");
+		assert.equal((await digest(target)).count, log.size());
 	});
 
 	test("a rollback in soak sends reads home and loses nothing", async () => {
@@ -582,6 +618,29 @@ describe("stream-handoff", () => {
 			position: "1",
 		});
 		await emit(target, "order.Paid", "o-1");
+	});
+
+	test("a batch larger than a journal page still hands off the whole journal", async () => {
+		const source = createMemoryEventStore(() => NOW);
+		await seedPages(source, 6);
+		const target = createMemoryEventStore(() => NOW);
+		const batch = 2 * EVENTSTORE_LIMITS.maxReadPage;
+		let flippedAt = 0;
+		const result = await runStreamHandoff({
+			runtime: runtime("long-handoff"),
+			source,
+			target,
+			batch,
+			heldWriterToken: () => undefined,
+			quiesce: () => ({ fenceToken: "epoch-2" }),
+			unquiesce: () => {},
+			flipWriter: () => {
+				flippedAt = target.size();
+			},
+		});
+		assert.equal(result.status, "completed");
+		assert.equal(flippedAt, source.size());
+		assert.equal((await eventLogDigest(source, batch)).count, source.size());
 	});
 
 	test("retries a decided handoff only with its original still-standing writer grant", async () => {

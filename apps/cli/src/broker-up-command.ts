@@ -20,7 +20,7 @@ import {
  */
 
 import { realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
 	CliError,
@@ -107,6 +107,11 @@ import {
 	type ExistingDeployment,
 	type OfferAttempt,
 } from "./offer-gate.js";
+import {
+	refuseUnsavableClaimToken,
+	saveOwnerClaimToken,
+	sessionHoboHome,
+} from "./owner-claim-token.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
 	inspectStaticSite,
@@ -116,6 +121,7 @@ import {
 } from "./static-site.js";
 import { staticSiteBindle, staticSiteName } from "./static-site-bindle.js";
 import { importTypeScriptModule } from "./typescript-module-import.js";
+import { undeployableResourceRefusal } from "./undeployable-resource.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
 const systemAssignedPort = async () => 0;
@@ -182,13 +188,10 @@ export function createBrokerAwareUpCommand(
 			runtime: { ...deps.runtime, deployment: { kind: "cloud" } },
 		});
 
-	return {
-		implemented: true,
+	const up: CommandModule<"up"> = {
 		run: async (input) => {
 			const { context, flags, emitProgress } = input;
-			const env =
-				// SAFETY: assertion required at this I/O or test boundary.
-				deps.env ?? (context as { env?: NodeJS.ProcessEnv }).env ?? process.env;
+			const env = commandEnv(deps, context);
 			const projectDir =
 				// SAFETY: assertion required at this I/O or test boundary.
 				(context as { projectDir?: string }).projectDir ??
@@ -197,6 +200,17 @@ export function createBrokerAwareUpCommand(
 				isJsonString(flags.home) && flags.home.length > 0
 					? flags.home
 					: defaultHoboHome(env);
+			const ownerAbsent =
+				deps.ownerAbsent === true || resolveAgentPrincipal(env) !== null;
+			const ownerHome = ownerAbsent ? sessionHoboHome(env) : undefined;
+			let ownerClaim: string | undefined;
+			let askingBroker = false;
+			const askBroker = async <T>(request: () => Promise<T>): Promise<T> => {
+				askingBroker = true;
+				const answer = await request();
+				askingBroker = false;
+				return answer;
+			};
 			let signOutWarning: string | undefined;
 
 			try {
@@ -392,15 +406,24 @@ export function createBrokerAwareUpCommand(
 							};
 				}
 
-				const gate = await authorizeAcceptedOffer({
-					runtime: deps.offerRuntime ?? deps.runtime,
-					projectDir,
-					home: hoboHome,
-					nowMs: (deps.now ?? Date.now)(),
-					ownerAbsent:
-						deps.ownerAbsent === true ||
-						resolveAgentPrincipal(deps.env ?? process.env) !== null,
-				});
+				const authorizeFrom = (home: string) =>
+					authorizeAcceptedOffer({
+						runtime: deps.offerRuntime ?? deps.runtime,
+						projectDir,
+						home,
+						nowMs: (deps.now ?? Date.now)(),
+						ownerAbsent,
+					});
+				const givenGate = await authorizeFrom(hoboHome);
+				if (givenGate.kind === "refused") return givenGate.refusal;
+				const sessionGate =
+					ownerHome === undefined || ownerHome === hoboHome
+						? undefined
+						: await authorizeFrom(ownerHome);
+				const gate =
+					sessionGate === undefined || sessionGate.kind === "none"
+						? givenGate
+						: sessionGate;
 				if (gate.kind === "refused") return gate.refusal;
 				const offer = gate.kind === "authorized" ? gate.offer : undefined;
 				const requestRefusal = offer?.refuseRequest({
@@ -413,6 +436,14 @@ export function createBrokerAwareUpCommand(
 				if (target.kind === "local") {
 					// Event-sourced Yard lane when runtime is wired (claim/inspect).
 					if (yardUp && offerPlan && !site && !flags.rotateAccess) {
+						if (deps.runtime && !budgetRequiredNow()) {
+							const refused = await undeployableResourceRefusal(
+								deps.runtime,
+								projectDir,
+								{ env, region: flags.region },
+							);
+							if (refused) return refused;
+						}
 						let attempt: OfferAttempt | undefined;
 						if (offer) {
 							const planned = await offerPlan.run({
@@ -547,14 +578,14 @@ export function createBrokerAwareUpCommand(
 
 				let discovery: BrokerDiscoveryDocument;
 				try {
-					discovery = await client.discover();
+					discovery = await askBroker(() => client.discover());
 				} catch (error) {
 					if (error instanceof BrokerDiscoveryError) {
 						return {
 							ok: false,
 							status: "discovery_failed",
 							code: error.code,
-							message: `hobo up: ${error.message}`,
+							message: `hobo up: ${ownerAbsent ? "broker discovery failed." : error.message}`,
 							remediation: [
 								"Verify the broker URI is reachable and serves /.well-known/hobo-broker.",
 								"Run `hobo up` without --broker for the local embedded path.",
@@ -638,6 +669,10 @@ export function createBrokerAwareUpCommand(
 						};
 					}
 
+					if (ownerAbsent) {
+						const refusal = await refuseUnsavableClaimToken(ownerHome);
+						if (refusal) return refusal;
+					}
 					emitProgress(
 						"hobo up: requesting anonymous/temporary session (discovery allows)",
 					);
@@ -645,11 +680,26 @@ export function createBrokerAwareUpCommand(
 						offer,
 						target.uri,
 						() =>
-							client.createAnonymousSession({
-								bindleName: definition.name,
-								...(binding && { offer: binding }),
-							}),
+							askBroker(() =>
+								client.createAnonymousSession({
+									bindleName: definition.name,
+									...(binding && { offer: binding }),
+								}),
+							),
 					);
+					if (ownerHome !== undefined)
+						ownerClaim = await saveOwnerClaimToken(
+							ownerHome,
+							target.uri,
+							session,
+						);
+					const claimAccess = ownerClaim
+						? { claimHint: ownerClaim }
+						: {
+								claimToken: session.claimToken,
+								claimUrl: session.claimUrl,
+								claimHint: `hobo claim <account> --broker ${target.uri} --token-file -`,
+							};
 					const credential =
 						agentCredential ??
 						presenter.presentAnonymous({
@@ -658,37 +708,39 @@ export function createBrokerAwareUpCommand(
 							accessToken: session.accessToken,
 							expiresAt: session.expiresAt,
 						});
-					const placed = await client.place({
-						bindleName: definition.name,
-						projectDir,
-						camp: flags.camp ?? offer?.camp ?? null,
-						credential,
-						anonymous: true,
-						claimToken: session.claimToken,
-						...(binding && { offer: binding }),
-					});
+					const placed = await askBroker(() =>
+						client.place({
+							bindleName: definition.name,
+							projectDir,
+							camp: flags.camp ?? offer?.camp ?? null,
+							credential,
+							anonymous: true,
+							claimToken: session.claimToken,
+							...(binding && { offer: binding }),
+						}),
+					);
 
-					const claimHint = `hobo claim <account> --broker ${target.uri} --token-file -`;
 					emitProgress(
 						`hobo up: temporary deployment ${placed.primaryUrl} — claim before ${session.expiresAt}`,
 					);
-					emitProgress(
-						`hobo up: claim token (shown once; save it to a file only you can read): ${session.claimToken}`,
-					);
-					emitProgress(
-						`hobo up: claim with: ${claimHint} and paste the claim token on standard input`,
-					);
+					if (ownerAbsent) {
+						emitProgress(
+							`hobo up: only the owner can claim it, with this session's HoBo home: ${claimAccess.claimHint}`,
+						);
+					} else {
+						emitProgress(
+							`hobo up: claim token (shown once; save it to a file only you can read): ${session.claimToken}`,
+						);
+						emitProgress(
+							`hobo up: claim with: ${claimAccess.claimHint} and paste the claim token on standard input`,
+						);
+					}
 					const unbound = await settleRemoteOffer(
 						offer,
 						placed,
 						target.uri,
 						emitProgress,
-						{
-							claimToken: session.claimToken,
-							claimUrl: session.claimUrl,
-							expiresAt: session.expiresAt,
-							claimHint,
-						},
+						{ ...claimAccess, expiresAt: session.expiresAt },
 					);
 					await recordAuthMdDeployment(
 						hoboHome,
@@ -701,7 +753,7 @@ export function createBrokerAwareUpCommand(
 						ok: true,
 						status: "deployed_anonymous",
 						code: "HOBO_OK",
-						message: `hobo up: anonymous deploy of ${definition.name} at ${placed.primaryUrl} (claim by ${session.expiresAt})${existingNotice(attempt, placed)}`,
+						message: `hobo up: anonymous deploy of ${definition.name} at ${placed.primaryUrl} (claim by ${session.expiresAt})${ownerAbsent ? `. Only the owner can claim it, with this session's HoBo home: ${claimAccess.claimHint}` : ""}${existingNotice(attempt, placed)}`,
 						data: {
 							command: "up",
 							projectDir,
@@ -711,8 +763,7 @@ export function createBrokerAwareUpCommand(
 							mode: "anonymous",
 							deploymentId: placed.deploymentId,
 							primaryUrl: placed.primaryUrl,
-							claimToken: session.claimToken,
-							claimUrl: session.claimUrl,
+							...claimAccess,
 							expiresAt: session.expiresAt,
 							ttlSeconds: session.ttlSeconds,
 							restrictions: session.restrictions,
@@ -720,7 +771,6 @@ export function createBrokerAwareUpCommand(
 							principalKind: credential.principal.kind,
 							credentialScheme: credential.scheme,
 							resources: placed.resources,
-							claimHint,
 							...remoteOfferData(offer, attempt, placed),
 						},
 					};
@@ -764,14 +814,16 @@ export function createBrokerAwareUpCommand(
 					offer,
 					target.uri,
 					() =>
-						client.place({
-							bindleName: definition.name,
-							projectDir,
-							camp: flags.camp ?? offer?.camp ?? null,
-							credential,
-							anonymous: false,
-							...(binding && { offer: binding }),
-						}),
+						askBroker(() =>
+							client.place({
+								bindleName: definition.name,
+								projectDir,
+								camp: flags.camp ?? offer?.camp ?? null,
+								credential,
+								anonymous: false,
+								...(binding && { offer: binding }),
+							}),
+						),
 				);
 
 				const unbound = await settleRemoteOffer(
@@ -825,7 +877,9 @@ export function createBrokerAwareUpCommand(
 						ok: false,
 						status: "remote_error",
 						code: error.code,
-						message: `hobo up: ${error.message}`,
+						message: ownerAbsent
+							? `hobo up: the broker request failed.${unconfirmedClaim(ownerClaim)}`
+							: `hobo up: ${error.message}`,
 						remediation: [
 							`Run \`hobo login --broker <uri>\` for authenticated remote use.`,
 							"Check discovery/anonymous support on the target broker.",
@@ -835,16 +889,23 @@ export function createBrokerAwareUpCommand(
 							command: "up",
 							projectDir,
 							hoboHome,
-							...error.data,
+							...(ownerAbsent
+								? ownerClaim && { claimHint: ownerClaim }
+								: error.data),
 						},
 					};
 				}
-				const message = error instanceof Error ? error.message : String(error);
+				const message =
+					ownerAbsent && askingBroker
+						? "the broker request failed."
+						: error instanceof Error
+							? error.message
+							: String(error);
 				return {
 					ok: false,
 					status: "error",
 					code: "HOBO_UP_FAILED",
-					message: `hobo up: ${message}`,
+					message: `hobo up: ${message}${unconfirmedClaim(ownerClaim)}`,
 					remediation:
 						error instanceof LocalDeploymentUnhealthy
 							? error.remediation
@@ -858,11 +919,72 @@ export function createBrokerAwareUpCommand(
 						projectDir,
 						hoboHome,
 						error: message,
+						...(ownerClaim && { claimHint: ownerClaim }),
 						...warning,
 					},
 				};
 			}
 		},
+	};
+	return {
+		implemented: true,
+		run: async (input) => {
+			const result = await up.run(input);
+			const env = commandEnv(deps, input.context);
+			if (deps.ownerAbsent !== true && resolveAgentPrincipal(env) === null)
+				return result;
+			return withoutOwnerDetails(result, [
+				sessionHoboHome(env),
+				input.flags.home,
+			]);
+		},
+	};
+}
+
+function commandEnv(
+	deps: Pick<BrokerAwareUpCommandDeps, "env">,
+	context: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv },
+): NodeJS.ProcessEnv {
+	return deps.env ?? context.env ?? process.env;
+}
+
+function unconfirmedClaim(command: string | undefined): string {
+	return command
+		? ` If the broker created a deployment, the owner can claim it with this session's HoBo home: ${command}`
+		: "";
+}
+
+function withoutOwnerDetails(
+	result: CommandResult,
+	homes: readonly (string | null | undefined)[],
+): CommandResult {
+	const hide = (text: string) =>
+		homes
+			.map((home) => home?.replace(/[\\/]+$/u, ""))
+			.reduce<string>(
+				(shown, home) =>
+					home && isAbsolute(home)
+						? shown.replaceAll(
+								new RegExp(
+									`(?<![\\w.:/-])${home.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")}(?![\\w-])`,
+									"gu",
+								),
+								"HOBO_HOME",
+							)
+						: shown,
+				text,
+			);
+	const {
+		projectDir: _projectDir,
+		hoboHome: _hoboHome,
+		error: _error,
+		...data
+	} = result.data ?? {};
+	return {
+		...result,
+		...(result.message !== undefined && { message: hide(result.message) }),
+		...(result.remediation && { remediation: result.remediation.map(hide) }),
+		data,
 	};
 }
 

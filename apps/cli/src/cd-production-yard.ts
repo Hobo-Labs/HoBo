@@ -9,6 +9,7 @@ import {
 	CD_STREAMS,
 	type CdContext,
 	type CredentialResolver,
+	type DeltaId,
 	PromotionState,
 	type ReconcilerLease,
 	ReconcileStatus,
@@ -47,6 +48,7 @@ import { readProductionFile } from "./cd-production-authority.js";
 import { stageReleaseApplication } from "./cd-release-sources.js";
 import type { CdRuntime } from "./cd-runtime.js";
 import { reviewYardRecovery } from "./cd-yard-recovery.js";
+import { validSet } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
 import { reviewedYardRollout, yardDeliveryStatus } from "./cd-yard-status.js";
 import { hasYardValidation } from "./cd-yard-trail.js";
@@ -55,8 +57,8 @@ import { isJsonObject } from "./json.js";
 function unavailable(): never {
 	throw new Error("Reviewed Yard release unavailable");
 }
-function validSet(id: string): id is SetId {
-	return /^set_[a-f0-9]{32}$/u.test(id);
+function validDelta(id: string): id is DeltaId {
+	return /^delta_[a-f0-9]+$/u.test(id);
 }
 function validBuild(id: string): id is BuildId {
 	return !!parseDigest(id);
@@ -469,8 +471,15 @@ export async function yardHead(
 			events.push(event);
 		}
 		const progress = foldPromotion(id, events)?.camps.get(campId);
+		const opened = progress?.steps.get(STEP.resolved)?.handle;
+		const landed =
+			progress?.steps.get(STEP.applied)?.handle ??
+			(opened && validDelta(opened)
+				? (await host.cd.scope.desired.decision(opened))?.setId
+				: undefined);
 		if (
-			progress?.steps.get(STEP.applied)?.handle !== current.setId ||
+			!progress ||
+			landed !== current.setId ||
 			(progress.terminal && progress.terminal !== "promoted")
 		)
 			return unavailable();

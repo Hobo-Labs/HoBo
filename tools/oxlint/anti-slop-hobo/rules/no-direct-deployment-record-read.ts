@@ -44,13 +44,11 @@ export const noDirectDeploymentRecordReadRule = defineRule({
 			ImportSpecifier(node) {
 				const name = nameOf(node.imported);
 				if (name === undefined || !DIRECT_READERS.has(name)) return;
-				const ancestors = context.sourceCode.getAncestors(node);
-				if (isTypeOnly(node, ancestors.at(-1))) return;
+				if (isTypeOnly(node, node.parent)) return;
 				report(node, name);
 			},
 			Property(node) {
-				const parent = context.sourceCode.getAncestors(node).at(-1);
-				if (parent?.type !== "ObjectPattern") return;
+				if (node.parent.type !== "ObjectPattern") return;
 				const name = nameOf(node.key);
 				if (name !== undefined && DIRECT_READERS.has(name)) report(node, name);
 			},

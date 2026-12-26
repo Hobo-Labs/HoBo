@@ -49,6 +49,8 @@ import type { DesktopFeedTrust } from "./cd-release-feed.js";
 import {
 	prepareYardRelease,
 	publishToYard,
+	replaceableUnsent,
+	validSet,
 	yardTarget,
 } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
@@ -292,6 +294,17 @@ async function deliver(
 					now: ctx.now,
 					journal: binding.mutationJournal,
 					...(check && { authorize: check }),
+					async predecessor(setId) {
+						const set = validSet(setId)
+							? await host.scope.desired.get(setId)
+							: undefined;
+						if (set?.campId !== input.campId || set.tenant !== ctx.tenant)
+							throw new Error("Unrecognized previous application.");
+						const { plan } = await host.scope.desired.resolved(set);
+						if (!replaceableUnsent(plan.resources))
+							throw new Error("Unrecognized previous application.");
+						return set.predecessorSetId;
+					},
 					hasValidation: (id) =>
 						hasYardValidation(host.scope.base, input.desired, id, name),
 					startTrail: (pin) =>

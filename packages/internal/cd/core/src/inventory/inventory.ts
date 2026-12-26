@@ -39,6 +39,7 @@ import {
 	TaintRecordSchema,
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "../events.js";
+import { readJournal } from "../journal.js";
 import type {
 	CampId,
 	CampInventory,
@@ -412,7 +413,7 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 						filter: { type: CD_EVENTS.CampSetDefined },
 						tenant: d.tenant,
 					};
-		for await (const entry of d.store.readAll(options)) {
+		for await (const entry of readJournal(d.store, options)) {
 			setsCursor = entry.position;
 			const set = decode(CampSetRecordSchema, entry.event.data);
 			if (set !== undefined && set.name !== "") sets.set(set.name, set);
@@ -669,7 +670,7 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 	async function scan(atMs: number): Promise<Set<string>> {
 		const active = new Set<string>();
 		if (!scanReady) {
-			for await (const entry of d.store.readAll({ tenant: d.tenant }))
+			for await (const entry of readJournal(d.store, { tenant: d.tenant }))
 				scanCursor = entry.position;
 			scanReady = true;
 			return active;
@@ -678,7 +679,7 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 			scanCursor === undefined
 				? { tenant: d.tenant }
 				: { after: scanCursor, tenant: d.tenant };
-		for await (const entry of d.store.readAll(options)) {
+		for await (const entry of readJournal(d.store, options)) {
 			scanCursor = entry.position;
 			const event = entry.event;
 			if (

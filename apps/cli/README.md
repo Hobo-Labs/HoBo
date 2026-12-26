@@ -128,7 +128,10 @@ project or home path. For the same terms and `--at`, the preview has the same
 HoBo cannot tell an agent from the owner when the
 agent runs in the owner's own shell without `HOBO_AGENT_ID`.
 
-`hobo up` checks the recorded decision before any provider or broker call:
+`hobo up` checks the recorded decision before any provider or broker call.
+Without the owner, it checks the session's own HoBo home first, so `--home`
+cannot hide a decision recorded there. Start the MCP server with the
+`HOBO_HOME` the owner uses for offers.
 
 | Decision | What `hobo up` does |
 |---|---|
@@ -463,7 +466,8 @@ each client and issue HoBo-compatible identity claims for the same audience.
 Only advertise `chatgpt`, `claude` or another name when the issuer actually supports
 that route. Never put secrets or inference credentials in this map. Selecting an
 identity does not choose an inference harness or confer GitHub App permissions.
-Omit the map to retain the single-issuer or relay flow.
+Omit the map to retain the single-issuer or relay flow. A token may omit `nbf`, as
+Keycloak's do; `hobo login` still checks one that is present.
 
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
@@ -776,6 +780,14 @@ approved image is missing or the approval does not match the Bindle,
 | `port-in-use` | Another container or program holds the loopback port. |
 | `insufficient-disk` | A first install has less free space than the approval requires. |
 
+If a first start is interrupted while a database creates its files, the volume
+can hold an incomplete database, even if its health check passes later. HoBo
+records in `$HOBO_HOME/local-containers` which volumes a start creates. It clears
+the record when that start leaves their services healthy, or when the whole app
+is ready later. If a service fails while the record exists, the error names those
+volumes and the command that removes them. HoBo does not remove them. Do so only
+if the database never started, because the command deletes everything in them.
+
 HoBo also checks the containers that exist. If one keeps unsaved data, `hobo up`
 stops before it changes anything and the service keeps running. Copy the data out,
 then run `hobo down`. Use a new volume for the corrected path, because the earlier
@@ -835,6 +847,7 @@ reuses them. Before you can replace their credential, stop them with
 | Status | What HoBo found | What to do |
 | --- | --- | --- |
 | Deploys, and says it is continuing setup | Saved entries but no data volumes | Nothing for an interrupted first start. When restoring a backup, run `hobo down` and restore the volumes before use. |
+| `store_unavailable` | Anything. No store is chosen, or its sign-in did not complete | Fix the cause that the error names, then run `hobo up` in a terminal. |
 | `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
 | `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
 | `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
@@ -1005,7 +1018,8 @@ of the following and logs the result:
   claimed such a resource without running `hobo claim finalize`, so an operator
   confirms at the provider that nobody claimed it before removing it there.
 
-Each check expires every due trial first. It then handles up to eight trials at
+Each check reads the whole event journal, one page at a time, and expires every
+due trial first. It then handles up to eight trials at
 once, starting at a different one each time, and starts no new cleanup after a
 minute, so a slow provider does not hold
 up expiry. The rest wait for the next check.
@@ -1834,7 +1848,19 @@ locally (event store) or remotely (`--broker` + `--token-file <path|->`) without
 re-provisioning. The claim token is read from a file or standard input, never
 from the command line, so it stays out of shell history and process listings.
 `hobo up --anonymous` prints the token once on its own line and a claim command
-that reads it from standard input. Human and agent principals stay distinct: the credential
+that reads it from standard input. A session with an agent identity, the HoBo
+MCP server and `hobo runbook` steps never receive the claim token or URL.
+`hobo up` saves the token in an owner-only file under `claims/tokens` in the
+session's own HoBo home, whatever `--home` says, before it places anything. It
+then returns the command the owner runs with the same HoBo home to claim the
+deployment. `--token-file saved:<id>` in that command reads the saved token, and
+a successful claim deletes it. A program that can read files as the same
+operating system user can read it too. If the token cannot be saved, it refuses with
+`HOBO_UP_CLAIM_TOKEN_UNSAVABLE` before asking the broker for anything. An agent
+identity is `HOBO_AGENT_ID`, `HOBO_AGENT_SVID` or `SPIFFE_ENDPOINT_SOCKET`. These
+sessions can read `hobo claim status`, but every other `hobo claim` is refused
+with `HOBO_CLAIM_UNAUTHORIZED`. Their `hobo up` results also leave out the
+HoBo home path and the broker's own error text. Human and agent principals stay distinct: the credential
 presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
 before sending it.
 
@@ -1962,6 +1988,12 @@ exactly like `src/pulumi-iac-provider.ts` — desired state is **recovered from 
 durable `deployment.Planned` fact**, never fabricated: the plan node's
 `productId` keys the resolver lookup (ADR-0157) and its `realizationParameters`
 become `ResolveRequest.desired`.
+
+The Pulumi bridge hands the engine one resource at a time. Before the first one
+is previewed or applied it checks every resource in the app's plan, so a Worker
+the engine will not deploy stops the app before its stores are created. `hobo up`
+runs the same check before it starts and names that resource with
+`HOBO_RESOURCE_NOT_DEPLOYABLE`. A teardown skips the check.
 
 ### Selection precedence (`selectIacProvider`)
 
@@ -2236,7 +2268,7 @@ of a suggestion the parser refuses.
 
 `@hobo/cli` declares `@alchemy.run/better-auth`, `@alchemy.run/doppler`, `@alchemy.run/infisical` and `alchemy` as its own dependencies. `@hobo/iac-alchemy` lists them only as optional peers, and the `hobo-cli` release image installs just what `@hobo/cli` declares, so without them the CLI fails to start with `ERR_MODULE_NOT_FOUND`.
 
-`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `Stage`), `@hobo/identity-better-auth/alchemy` (`readHoboBetterAuthConfig`, Node `node:sqlite` Kysely dialect, migrations, 5-op `SecondaryStorage`), and `@hobo/iac-alchemy/domain/identity` + `@hobo/iac-alchemy/host/identity` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
+`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `Stage`), `@hobo/identity-better-auth/alchemy` (`readHoboBetterAuthConfig`, Node `node:sqlite` Kysely dialect, schema check, 5-op `SecondaryStorage`), and `@hobo/iac-alchemy/domain/identity` + `@hobo/iac-alchemy/host/identity` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
 
 Pass exactly one of `--setup`, `--resume` and `--revoke`. The workspace, box,
 storage, session, issuer and signing-key options that `hobo login --help` lists
@@ -2251,7 +2283,29 @@ works after a restart. A confirmed `--revoke` replaces the cookie with
 `signed-out`. Nothing secret reaches the profile, a file, the environment or a
 tool result.
 
-- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), migrates the Better Auth store, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Store migration:** `src/better-auth-store.ts` binds the store as the
+  relational `hobo:data` resource `auth_db`, plans its schema with
+  `@hobo/packs-better-auth` and applies it through the gated executor in
+  `@hobo/trails`. `<auth-db>.migrations` journals each run, so an interrupted
+  setup resumes, and a store that was deleted or replaced is migrated again.
+  Pre-migration snapshots (`<auth-db>.snapshot-<uuid>`) hold sessions and
+  password hashes. A completed migration deletes its own snapshot. One from a
+  stopped migration is kept, even after a later setup succeeds. Setup lists every
+  copy that remains (`data.keptStoreSnapshots`), so delete each one once you no
+  longer need it. A store that already fits is only checked, without a snapshot.
+  Setup also removes other users' access to an existing store
+  you own; group access stays, and the lock and journal beside the store follow
+  it once their owner runs setup again. If `<auth-db>.migrations` itself cannot be
+  opened, setup says so and leaves the store alone: move that file away to start a
+  new record. The secondary store is treated the same way. Only
+  one setup uses a store at a time: a second one waits up to a second, then
+  stops with `HOBO_AUTH_STORE_NOT_READY`. Columns and indexes you added are left
+  alone, but a store whose Better Auth columns
+  have other types or allow null where Better Auth does not is refused
+  unchanged. Setup then checks the store against the installed Better Auth
+  version. If either step fails, setup stops with `HOBO_AUTH_STORE_NOT_READY`
+  before it changes the workspace, so you can fix the cause and rerun it.
 - **Secondary session store (`--storage secondary-sqlite`):** the profile records
   every path it has used, so `--resume` and `--revoke` find the store setup used.
   Without `--secondary-db` that is `better-auth-secondary.sqlite` beside the auth
@@ -2266,7 +2320,7 @@ tool result.
   stores this box knows: a secondary store another box uses keeps its copy until
   the session expires.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
-- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
+- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. A retry never counts a session as gone while the auth store still has it, so it also needs the issuer and signing key the session was created with. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
 - **Toolchain (`hobo doctor`):** in a project with `mise.toml`, `data.toolchain` compares the installed `node`, `pnpm` and `turbo` against their pins in `mise.toml` and the `package.json` `packageManager`/`turbo` entries, and runs `mise doctor` and `pnpm doctor`; each drift or reported problem becomes a remediation line.
 
