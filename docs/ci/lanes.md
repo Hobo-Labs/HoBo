@@ -706,6 +706,8 @@ scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) 
 Sunday (`deep-tests`), and [the CI health monitor](health-monitor.md#manual-only-checks) reports a red one. The
 repositories those tests create ignore `HOBO_CHECK_BASE`, so a developer who sets it sees the same result.
 
+The lane prepares Chromium when a selected test uses the Playwright browser helper.
+
 Dispatch the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
 to run repository script tests, developer-environment tests, and skill mirror
 checks. The suite builds the workspace dependencies those tests import and
@@ -1143,9 +1145,28 @@ fetched with `fetchPinned`, which refuses other bytes than the pinned digest nam
 `downloads`. A merge group runs the lane only when it is validated as a refreshed pull
 request.
 
-The sandbox suites (`fleet/agent/test/sandbox/isolation` and `fleet/authority/acceptance/enroll-and-run`) need
-a runner that can start a gVisor sandbox. Only the `Fleet integration` workflow prepares one, and it runs on a
-`fleet/**` push or by hand.
+## Fleet sandboxes on gVisor
+
+The `fleet-sandbox` lane runs on pull requests that change the fleet's agent, authority, core or NATS package, or
+the code that starts a GitHub job in a sandbox. It starts real sandboxes on the gVisor release that the agent pins
+and checks by SHA-512 (`packages/internal/fleet/agent/src/sandbox/runtime-provision.ts`):
+
+- As the job's own user, without root: the isolation suite, the test that enrolls a device and runs its owner's job,
+  and the start fence that stops a fork's job.
+- As root: the isolation suite again, because the agent limits a rootful sandbox with cgroups and a rootless one
+  through gVisor.
+
+The lane fails when no sandbox starts and when a test is skipped. It asks for a GitHub-hosted machine through
+`needs.docker`. It starts no container, but needs that machine's kernel and passwordless `sudo`, first to allow
+unprivileged user namespaces and then to run as root. Its verdict is `outside`, because one check reaches
+`example.com` through the sandbox's egress proxy and the test image comes from Docker Hub. So it runs in no merge
+group. It does not cover Kata, macOS or an operator's own `runc` or `crun`.
+
+[`fleet-integration.yml`](../../.github/workflows/fleet-integration.yml) runs this lane and `fleet-integration` every
+day at 02:53 UTC and on dispatch, so a change outside their paths cannot break them for long. Signal V2 is raised when
+a run fails or three days pass without a pass ([scheduled checks](health-monitor.md#scheduled-checks)). No lane runs
+`pnpm run fleet:soak`, which needs Docker and ten minutes, or `pnpm run fleet:verify`, which runs every fleet
+outcome.
 
 ## CLI and tenant stores on PostgreSQL
 

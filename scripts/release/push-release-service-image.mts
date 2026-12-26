@@ -270,6 +270,9 @@ async function main(): Promise<void> {
 		"";
 	if (!revision)
 		throw new Error("HOBO_RELEASE_REVISION or GITHUB_SHA required to publish");
+	const { publishReleaseGhcrImages } = await import(
+		"./push-release-ghcr-images.mts"
+	);
 	const image = buildServiceImage({
 		id,
 		releaseRef,
@@ -280,9 +283,6 @@ async function main(): Promise<void> {
 			ensureReleaseRuntimeImage(root, releaseImageBase(id)),
 	});
 	try {
-		const { publishReleaseGhcrImages } = await import(
-			"./push-release-ghcr-images.mts"
-		);
 		await publishReleaseGhcrImages({
 			releaseRef,
 			repository,
