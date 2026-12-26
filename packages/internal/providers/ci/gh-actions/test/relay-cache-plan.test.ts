@@ -12,6 +12,7 @@ import {
 	githubRelayDiscovery,
 	type RelayDiscoveryPort,
 	type RelayGithubJobView,
+	rebuildInflight,
 	rebuildLease,
 	relayCacheKeys,
 	relayLeaseId,
@@ -534,6 +535,97 @@ it("leaves a lease the cache still holds to its own settlement", async () => {
 	);
 	expect(relay.usage.size).toBe(0);
 	expect([...relay.held.keys()]).toEqual([`ci:${leaseId(2)}`]);
+});
+
+it("cancels a finished job's duplicate reservation while billing is down", async () => {
+	const relay = planned(2 * RESERVED_SECONDS);
+	const duplicate = await relay.store.reserve(account, job(1), NOW);
+	if (!duplicate) throw new Error("reservation");
+	relay.flush();
+	const runnerName = runner(leaseId(1, 1));
+	await rebuildLease(
+		relay.store,
+		discovery({ status: "in_progress", runnerName }),
+		job(1),
+		LATER,
+	);
+	await relay.store.rebuildAccess().createLease(duplicate, 0, "runner");
+	const deliver = () =>
+		relay.store.observe(completed(1, runnerName), LATER, undefined, RAN);
+	relay.outage.active = true;
+	await expect(deliver()).rejects.toThrow("not metered yet");
+	expect((await relay.store.get(duplicate.id))?.state).toBe("cancelled");
+	relay.outage.active = false;
+	await deliver();
+	expect([...relay.usage.keys()]).toEqual([`ci:${leaseId(1, 1)}`]);
+});
+
+describe("a rebuild that cannot bill a finished job", () => {
+	const ranOn = runner(leaseId(1, 1));
+	const lost = async () => {
+		const relay = planned(2 * RESERVED_SECONDS);
+		await relay.store.reserve(account, job(1), NOW);
+		relay.flush();
+		relay.outage.metering = true;
+		return relay;
+	};
+	const finished = discovery({ runnerName: ranOn, ...RAN });
+
+	it("still frees the other leases and ends the job, then bills on a repeat", async () => {
+		const relay = await lost();
+		const rebuild = () => rebuildLease(relay.store, finished, job(1), LATER);
+		await expect(rebuild()).rejects.toThrow("not metered yet");
+		expect(relay.held.size).toBe(0);
+		const { record } =
+			(await relay.store.rebuildAccess().readJob("101:1:1")) ?? {};
+		expect(record?.state).toBe("terminal");
+		relay.outage.metering = false;
+		await rebuild();
+		expect([...relay.usage.keys()]).toEqual([`ci:${leaseId(1, 1)}`]);
+	});
+
+	it("goes on to the run's other jobs and leaves the bill to GitHub's event", async () => {
+		const relay = await lost();
+		const listed = (id: number, runner_name: string) => ({
+			id,
+			run_id: 900,
+			run_attempt: 1,
+			status: "in_progress",
+			labels: ["hobo"],
+			runner_name,
+		});
+		const result = await rebuildInflight(
+			relay.store,
+			{
+				...finished,
+				job: async (found) =>
+					found.id === 1
+						? finished.job(found)
+						: { status: "in_progress", runnerName: runner(leaseId(2)) },
+			},
+			{
+				request: async (_installation, path) =>
+					Response.json(
+						path.includes("/jobs")
+							? { jobs: [listed(1, ranOn), listed(2, runner(leaseId(2)))] }
+							: {
+									workflow_runs: path.includes("status=in_progress")
+										? [{ id: 900 }]
+										: [],
+								},
+					),
+			},
+			LATER,
+		);
+		expect(result).toEqual({
+			accounts: ["hobo-labs"],
+			marked: ["hobo-labs"],
+			outcomes: { unmetered: 1, rebuilt: 1 },
+		});
+		relay.outage.metering = false;
+		await relay.store.observe(completed(1, ranOn), LATER, undefined, RAN);
+		expect([...relay.usage.keys()]).toEqual([`ci:${leaseId(1, 1)}`]);
+	});
 });
 
 describe("a lease rebuilt without its offer", () => {

@@ -1828,7 +1828,10 @@ the reservation, and a job that never got a relay runner is not metered. A lease
 that was rebuilt without an offer is metered the same way when its job ends,
 even if it was cancelled. If the plan does not answer, `observe` and
 `rebuildLease` throw so that the delivery is repeated; a `settle` that hands the
-usage to a durable queue keeps that rare.
+usage to a durable queue keeps that rare. Both clean up the job's other leases
+first, and its finished job record does not stop the repeat from billing.
+`rebuildInflight` counts such a job as `unmetered` and goes on; GitHub's
+completion event for it is what bills it later.
 
 `observe` settles only the lease the runner is named after, because runners can
 swap jobs. `rebuildLease` also releases the job's other possible leases.

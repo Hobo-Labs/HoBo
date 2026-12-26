@@ -33,7 +33,7 @@ import {
 	relayLeaseCandidates,
 	relayLeaseNames,
 } from "./lease-id.js";
-import type { RelayCacheStore } from "./store.js";
+import { LostUsageError, type RelayCacheStore } from "./store.js";
 
 export type RelayGithubJobView = GithubJobTimes &
 	Readonly<{
@@ -220,7 +220,6 @@ export async function rebuildLease(
 	if (github.status === "completed") {
 		const ended = clone(JobSchema, job);
 		ended.runnerName = github.runnerName ?? "";
-		await store.finishLostJob(ended, github);
 		const ran = leaseIdFromBoxRunnerName(ended.runnerName);
 		await releaseHolds(
 			candidates.find((entry) => entry.leaseId === ran)?.generation,
@@ -237,6 +236,7 @@ export async function rebuildLease(
 						terminalReason: "completed",
 					}),
 		);
+		await store.finishLostJob(ended, github);
 		return { kind: "terminal" };
 	}
 	const evidence = await gatherEvidence(discovery, job, github, candidates);
@@ -394,6 +394,17 @@ export type RelayRebuildPassResult = Readonly<{
 	outcomes: Readonly<Record<string, number>>;
 }>;
 
+async function rebuiltKind(
+	...input: Parameters<typeof rebuildLease>
+): Promise<RelayRebuildOutcome["kind"] | "unmetered"> {
+	try {
+		return (await rebuildLease(...input)).kind;
+	} catch (error) {
+		if (error instanceof LostUsageError) return "unmetered";
+		throw error;
+	}
+}
+
 export async function rebuildInflight(
 	store: RelayCacheStore,
 	discovery: RelayDiscoveryPort,
@@ -452,14 +463,14 @@ export async function rebuildInflight(
 								runnerName: runner,
 								isolatedRequired: connection.isolatedOnly,
 							});
-							const outcome = await rebuildLease(
+							const kind = await rebuiltKind(
 								store,
 								discovery,
 								job,
 								at,
 								options,
 							);
-							outcomes[outcome.kind] = (outcomes[outcome.kind] ?? 0) + 1;
+							outcomes[kind] = (outcomes[kind] ?? 0) + 1;
 						}
 					} catch {
 						complete = false;

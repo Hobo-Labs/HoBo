@@ -254,6 +254,13 @@ async function answeredInTime<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
+export class LostUsageError extends Error {
+	constructor() {
+		super("lost job usage is not metered yet");
+		this.name = "LostUsageError";
+	}
+}
+
 function ranSeconds({ startedAt, completedAt }: GithubJobTimes): number {
 	const ms = Date.parse(completedAt ?? "") - Date.parse(startedAt ?? "");
 	return ms > 0 ? Math.ceil(ms / 1000) : 0;
@@ -916,7 +923,7 @@ export class RelayCacheStore {
 					egressGb: 0,
 				});
 		});
-		if (!finished) throw new Error("lost job usage is not metered yet");
+		if (!finished) throw new LostUsageError();
 	}
 
 	private async lostLeaseResource(
@@ -2232,8 +2239,6 @@ export class RelayCacheStore {
 		const { lease } = observed;
 		if (observed.written)
 			await this.emitLease(lease, observed.type, at, lease.state);
-		if (job.action === "completed" && !lease.provider)
-			await this.finishLostJob(job, times);
 		if (settledSandbox(lease) && job.action !== "completed") return;
 		if (job.action !== "in_progress" && job.action !== "completed") return;
 		if (job.action === "in_progress") {
@@ -2264,9 +2269,11 @@ export class RelayCacheStore {
 		}
 		// Other generations' reservations for this job lose to the runner GitHub chose.
 		const generation = known?.generation ?? 0;
-		if (generation === 0 && (!known?.leaseId || known.leaseId === lease.id))
-			return;
-		for (const duplicate of await this.jobLeases(identity, generation))
+		const alone =
+			generation === 0 && (!known?.leaseId || known.leaseId === lease.id);
+		for (const duplicate of alone
+			? []
+			: await this.jobLeases(identity, generation))
 			if (
 				duplicate.lease.id !== lease.id &&
 				duplicate.lease.accountId === lease.accountId &&
@@ -2278,6 +2285,8 @@ export class RelayCacheStore {
 					"ci.LeaseCancelled",
 					at,
 				);
+		if (job.action === "completed" && !lease.provider)
+			await this.finishLostJob(job, times);
 	}
 
 	/** Clear only after fresh GitHub queued proof and a terminal owner, with an exact token fence. */
