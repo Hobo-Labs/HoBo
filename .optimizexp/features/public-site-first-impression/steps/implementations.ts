@@ -58,10 +58,8 @@ export async function visitPublicSite(): Promise<PublicSiteVisit> {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!ready) throw new Error(`site server did not become ready: ${output}`);
-    const browser = await chromium.launch({
-      headless: true,
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH,
-    });
+    const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+    const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await page.route("**/*", async (route) => {
