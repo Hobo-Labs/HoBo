@@ -220,24 +220,97 @@ describe("the one consumer a device may have on a stream", () => {
 		await wire.consume(STREAMS.events, "fleet.event.a.>", "new", ignore).stop();
 	});
 
-	it("keeps the other subscriber when one handler fails", async () => {
+	it("ignores a failure of a subscriber that has left", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const { connect } = fleetServer();
 		const { wire } = connect();
-		const seen: number[] = [];
-		wire.consume(STREAMS.offers, "fleet.offer.>", "start", async () => {
-			throw new Error("refused");
-		});
-		wire.consume(STREAMS.offers, "fleet.offer.>", "start", async (message) => {
-			seen.push(message.sequence);
-		});
+		let fail: () => void = () => undefined;
+		const subscription = wire.consume(
+			STREAMS.offers,
+			"fleet.offer.>",
+			"start",
+			() =>
+				new Promise((_resolve, reject) => {
+					fail = () => reject(new Error("too late"));
+				}),
+		);
 		await settle();
-		for (let sent = 0; sent < 2; sent += 1)
-			await wire.streamPublish(
-				STREAMS.offers,
-				"fleet.offer.f",
-				new Uint8Array([1]),
-			);
+		await wire.streamPublish(
+			STREAMS.offers,
+			"fleet.offer.f",
+			new Uint8Array([1]),
+		);
 		await settle();
-		expect(seen).toEqual([1, 2]);
+		const stopping = subscription.stop();
+		fail();
+		await stopping;
+		expect(vi.getTimerCount()).toBe(0);
 	});
+
+	it.each([
+		{ failing: { 2: 1 }, heard: [1, 2, 3], skips: [] },
+		{ failing: { 2: 4 }, heard: [1, 2, 3], skips: [] },
+		{ failing: { 2: 4, 3: 4 }, heard: [1, 2, 3], skips: [] },
+		{ failing: { 2: 9 }, heard: [1, 3], skips: [2] },
+	])(
+		"delivers failed messages again in order, holding up nobody else: $failing",
+		async ({ failing, heard: expected, skips }) => {
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			const { server } = fleetServer();
+			const skipped: number[] = [];
+			const wire = natsWire(
+				server.connect(),
+				{
+					consumerName: () => DEVICE,
+					onSkipped: ({ sequence }) => skipped.push(sequence),
+				},
+				server.clients,
+			);
+			const seen: number[] = [];
+			const other: number[] = [];
+			const left = new Map(
+				Object.entries(failing).map(([sequence, times]) => [
+					Number(sequence),
+					times,
+				]),
+			);
+			const read = (handler: (sequence: number) => void) =>
+				wire.consume(
+					STREAMS.offers,
+					"fleet.offer.>",
+					"start",
+					async ({ sequence }) => handler(sequence),
+				);
+			const first = read((sequence) => {
+				const times = left.get(sequence) ?? 0;
+				left.set(sequence, times - 1);
+				if (times > 0) throw new Error("the registry did not answer");
+				seen.push(sequence);
+			});
+			const second = read((sequence) => {
+				other.push(sequence);
+			});
+			await settle();
+			for (let sent = 0; sent < 3; sent += 1)
+				await wire.streamPublish(
+					STREAMS.offers,
+					"fleet.offer.f",
+					new Uint8Array([1]),
+				);
+			await settle();
+			expect({ seen, other }).toEqual({ seen: [1], other: [1, 2, 3] });
+			for (let again = 0; again < 10; again += 1) {
+				await vi.advanceTimersByTimeAsync(1_000);
+				await settle();
+			}
+			expect({ seen, other, skipped }).toEqual({
+				seen: expected,
+				other: [1, 2, 3],
+				skipped: skips,
+			});
+			await first.stop();
+			await second.stop();
+			expect(vi.getTimerCount()).toBe(0);
+		},
+	);
 });

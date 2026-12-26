@@ -46,6 +46,7 @@ async function* wireMessages(
 export type NatsWireOptions = Readonly<{
 	consumerName: () => string;
 	onStatus?: (status: "connected" | "disconnected" | "closed") => void;
+	onSkipped?: (message: WireMessage) => void;
 }>;
 
 export function natsWire(
@@ -172,6 +173,7 @@ export function natsWire(
 			},
 			() => state !== "closed",
 			() => shared.delete(key),
+			(message) => options.onSkipped?.(message),
 		);
 		shared.set(key, { filter, consumer });
 		return consumer;
