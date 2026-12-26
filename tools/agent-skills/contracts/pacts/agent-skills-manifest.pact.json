@@ -8,15 +8,24 @@
 	"interactions": [
 		{
 			"description": "a registry listing requests the skills manifest of the bundle",
+			"providerStates": [
+				{
+					"name": "a skills tree with these files",
+					"params": {
+						"files": {
+							"zeta/SKILL.md": "---\nname: zeta\ndescription: Listed last.\n---\n",
+							"sdlc/SKILL.md": "---\nname: sdlc\ndescription: Coordinate iterative feature development end to end.\nlicense: MIT\n---\n# Body\n",
+							"verify-example/VERIFY.md": "# A formal check\n"
+						}
+					}
+				}
+			],
 			"request": {
 				"method": "GET",
 				"path": "/manifest.json"
 			},
 			"response": {
 				"status": 200,
-				"headers": {
-					"content-type": "application/json"
-				},
 				"body": {
 					"schema": "hobo.agent-skills-manifest/v1",
 					"skills": [
@@ -24,8 +33,37 @@
 							"name": "sdlc",
 							"description": "Coordinate iterative feature development end to end.",
 							"entry": "sdlc/SKILL.md"
+						},
+						{
+							"name": "zeta",
+							"description": "Listed last.",
+							"entry": "zeta/SKILL.md"
 						}
 					]
+				}
+			}
+		},
+		{
+			"description": "a skill without a description refuses the whole manifest",
+			"providerStates": [
+				{
+					"name": "a skills tree with these files",
+					"params": {
+						"files": {
+							"sdlc/SKILL.md": "---\nname: sdlc\n---\n"
+						}
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"path": "/manifest.json"
+			},
+			"response": {
+				"status": 422,
+				"body": {
+					"name": "SkillParseError",
+					"message": "frontmatter is missing a non-empty description"
 				}
 			}
 		}

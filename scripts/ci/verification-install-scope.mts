@@ -332,6 +332,11 @@ export function verificationInstallDirs(
 				seeds.add("@hobo/fleet-nats");
 				seeds.add("@hobo/fleet-p2p");
 				break;
+			case "fleet-sandbox":
+				seeds.add("@hobo/fleet-agent");
+				seeds.add("@hobo/fleet-authority");
+				seeds.add("@hobo/ci-gh-actions");
+				break;
 			case "better-auth-postgres":
 				seeds.add("@hobo/identity-better-auth");
 				seeds.add("@hobo/packs-better-auth");
