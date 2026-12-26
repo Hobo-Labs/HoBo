@@ -169,9 +169,11 @@ boundary refuses and checks that a refusal ran no process, called no service and
 changed no target. The authoring tests continue to check
 parsed declarations, policy/dispatcher composition and resource/plugin contracts.
 
-The older declaration-submission PACT file documents the authoring wire shape;
-it does not by itself implement a hosted `/v1/declarations` service. Execution
-uses the SDK APIs and operator-owned services described above.
+`test/sdk-declarations-boundary.pact.test.ts` replays the declaration PACT file
+through the waiver service and the chaos executor and compares the durable
+facts. There is no hosted `/v1/declarations` service: the file's path names the
+submission, and execution uses the SDK APIs and operator-owned services
+described above.
 
 ## Share one deployment
 

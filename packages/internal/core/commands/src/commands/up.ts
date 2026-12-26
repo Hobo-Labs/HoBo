@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { ParsedExecutionEvidence } from "@hobo/core/execution-evidence";
 import type { DeployConfig } from "@hobo/deployment-client";
 import {
 	BUILD_FILE,
@@ -12,12 +13,14 @@ import {
 	type YardSession,
 } from "@hobo/deployment-client";
 import { externalBoundaryRefusal } from "../cloud/boundaries.js";
+import { withExecution } from "../cloud/execution.js";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
 import type { CommandModule } from "../shell/registry.js";
 import { createPlanCommand } from "./plan.js";
 
 export interface UpCommandDeps {
+	readonly execution?: ParsedExecutionEvidence;
 	readonly runtime?: YardRuntime;
 	readonly session?: YardSession;
 }
@@ -38,7 +41,7 @@ async function readBuildFile(
 	}
 }
 export function createUpCommand(deps: UpCommandDeps = {}): CommandModule<"up"> {
-	return {
+	const command: CommandModule<"up"> = {
 		implemented: Boolean(deps.runtime),
 		run: async (input) => {
 			const { context, flags, emitProgress } = input;
@@ -53,6 +56,7 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule<"up"> {
 						: deps.session;
 				const planned = await createPlanCommand({
 					runtime,
+					...(deps.execution ? { execution: deps.execution } : undefined),
 					...(session ? { session } : undefined),
 				}).run({
 					...input,
@@ -157,4 +161,5 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule<"up"> {
 			};
 		},
 	};
+	return withExecution("up", command, () => deps.execution);
 }
