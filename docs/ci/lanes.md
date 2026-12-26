@@ -1154,6 +1154,8 @@ and checks by SHA-512 (`packages/internal/fleet/agent/src/sandbox/runtime-provis
 - As root: the isolation suite again, because the agent limits a rootful sandbox with cgroups and a rootless one
   through gVisor.
 
+The lane took 83 to 89 seconds on a GitHub-hosted machine (2026-12-26).
+
 The lane fails when no sandbox starts and when a test is skipped. It asks for a GitHub-hosted machine through
 `needs.docker`. It starts no container, but needs that machine's kernel and passwordless `sudo`, first to allow
 unprivileged user namespaces and then to run as root. Its verdict is `outside`, because one check reaches
