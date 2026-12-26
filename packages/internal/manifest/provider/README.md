@@ -298,3 +298,7 @@ from recorded features alone.
 
 The model checks under `model/` import their runner from `@hobo/model-check`
 by package name, not from the repository's `scripts/` through `../`.
+
+## Testing
+
+The package `typecheck` covers the TypeScript files under `test/` and `contracts/`.
