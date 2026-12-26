@@ -802,10 +802,11 @@ edge back, `plugin-manifest.ts` and `index.ts` do, and the failure names them), 
 runs whole, and that `packages/internal/economics/broker`, `packages/internal/core/contracts` and `packages/internal/data/events`, which import
 `@hobo/core` and name nothing wider, are skipped. Adding a package changes none of that. The same
 file's root-config cases list by name the packages whose vitest config merges the root one
-(`packages/internal/core/commands`, `apps/cli`, and `packages/internal/providers/cloud/aws-yard` and
+(`packages/internal/core/commands`, `apps/cli`, `packages/internal/providers/cd/argocd`, which imports
+`builtWorkspaceModule` from the root config, and `packages/internal/providers/cloud/aws-yard` and
 `packages/internal/providers/cloud/cloudflare-yard`, which took over the Alchemy provider tests, and
 `packages/internal/providers/iac/alchemy-rivet`); that list changes when such a package is added, and the failure
-says which list to edit. Nothing in CI runs this test file: `test:root` runs only `test/`, the unit
+says which list to edit. List each workspace once in the `merging` array; duplicates make the expected plan disagree with the planner. Nothing in CI runs this test file: `test:root` runs only `test/`, the unit
 lanes skip `node:test` files, `scripts/dev/relevant-check-policy.ts` selects `read-stdin.test.ts` and
 `job-scope.test.ts` for a planner change but not this file, and `test:scripts` is in no workflow. Run
 it by hand after changing the planner: `node --import ./scripts/lib/ts-loader.mts --test scripts/test/dependent-tests.test.ts`
