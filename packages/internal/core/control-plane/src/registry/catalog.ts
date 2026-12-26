@@ -5,6 +5,8 @@ import {
 	isUnavailablePricingUnit,
 	type JsonObject,
 	type JsonValue,
+	type ProviderTerms,
+	parseProviderTerms,
 	stableDigest,
 } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
@@ -15,6 +17,7 @@ import {
 	isProviderImplementationId,
 } from "@hobo/core/provider-mapping";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
+import { checkCapabilityDecision } from "../_generated/cue/hobo/parse.js";
 import {
 	CLOUD_EVENTS,
 	providerApproved,
@@ -517,6 +520,56 @@ function applyDefinitionRevision(
 export interface RegistryStreamFold {
 	installed: Map<string, ResourceDefinition[]>;
 	approved: Set<string>;
+	serving: Map<string, CapabilityVersion>;
+}
+
+export interface CapabilityVersion {
+	readonly version: string;
+	readonly manifestIndexDigest: string;
+	readonly terms?: ProviderTerms;
+	readonly currency?: string;
+	readonly definitions: readonly ResourceDefinition[];
+}
+
+type ManifestFacts = Omit<CapabilityVersion, "version" | "definitions">;
+
+function capabilityVersion(
+	definitions: readonly ResourceDefinition[],
+	facts: ManifestFacts,
+): CapabilityVersion {
+	return {
+		...facts,
+		version: stableDigest({
+			manifestIndexDigest: facts.manifestIndexDigest,
+			...(facts.terms && { terms: { ...facts.terms } }),
+			...(facts.currency && { currency: facts.currency }),
+			definitions: definitions.map(definitionRecord),
+		}),
+		definitions,
+	};
+}
+
+function manifestFactsOf(data: EventInput["data"]): ManifestFacts {
+	const { manifestIndexDigest, terms, currency } = isJsonObject(data)
+		? data
+		: {};
+	const parsed = parseProviderTerms(terms);
+	return {
+		manifestIndexDigest: isJsonString(manifestIndexDigest)
+			? manifestIndexDigest
+			: "",
+		...(parsed && { terms: parsed }),
+		...(isJsonString(currency) && { currency }),
+	};
+}
+
+export function registeredCapabilityVersion(
+	data: EventInput["data"],
+): CapabilityVersion | undefined {
+	const definitions = parseRegisteredDefinitions(data);
+	return definitions.length === 0
+		? undefined
+		: capabilityVersion(definitions, manifestFactsOf(data));
 }
 
 export function foldRegistryStream(
@@ -525,24 +578,53 @@ export function foldRegistryStream(
 ): RegistryStreamFold {
 	const installed = new Map<string, ResourceDefinition[]>();
 	const approved = new Set<string>();
+	const manifests = new Map<string, ManifestFacts>();
+	const pinned = new Map<string, CapabilityVersion>();
+	const current = (providerId: string) => {
+		const definitions = installed.get(providerId);
+		const facts = manifests.get(providerId);
+		return definitions && facts && capabilityVersion(definitions, facts);
+	};
 	for (const event of events) {
 		if (event.type === CLOUD_EVENTS.ProviderRegistered) {
 			const defs = parseRegisteredDefinitions(event.data, implementations);
 			const providerId = defs[0]?.providerId;
-			if (providerId !== undefined) installed.set(providerId, defs);
+			if (providerId !== undefined) {
+				installed.set(providerId, defs);
+				manifests.set(providerId, manifestFactsOf(event.data));
+			}
 		} else if (
 			event.type === CLOUD_EVENTS.ResourceDefinitionRegistered ||
 			event.type === CLOUD_EVENTS.ResourceDefinitionUpdated
 		) {
 			applyDefinitionRevision(installed, event, implementations);
 		} else if (event.type === CLOUD_EVENTS.ProviderApproved) {
-			const providerId = (event.data as { providerId?: unknown } | undefined)
-				?.providerId;
-			if (isJsonString(providerId) && providerId.length > 0)
-				approved.add(providerId);
+			const body = isJsonObject(event.data) ? event.data : {};
+			const { providerId, version } = body;
+			if (!isJsonString(providerId) || providerId.length === 0) continue;
+			if (version === undefined) approved.add(providerId);
+			else {
+				const reviewed = current(providerId);
+				if (reviewed?.version === version) pinned.set(providerId, reviewed);
+			}
+		} else if (event.type === CLOUD_EVENTS.ProviderRejected) {
+			const decision = checkCapabilityDecision(event.data);
+			if (!decision.ok) continue;
+			const { providerId, version } = decision.value;
+			if (pinned.get(providerId)?.version === version)
+				pinned.delete(providerId);
+			if (current(providerId)?.version === version) approved.delete(providerId);
 		}
 	}
-	return { installed, approved };
+	const serving = new Map(pinned);
+	for (const providerId of installed.keys()) {
+		const latest = current(providerId);
+		if (latest === undefined) continue;
+		if (approved.has(providerId)) serving.set(providerId, latest);
+		else if (pinned.get(providerId)?.version === latest.version)
+			approved.add(providerId);
+	}
+	return { installed, approved, serving };
 }
 
 export interface EventBackedRegistryDeps {
@@ -579,23 +661,29 @@ export function createEventBackedRegistry(
 		async refresh(): Promise<void> {
 			const events = await collectStream(deps.store, deps.streamId);
 			const fold = foldRegistryStream(events, deps.implementations);
-			for (const [id, definitions] of fold.installed) {
-				if (
-					definitions.some(
-						(definition) => definition.satisfies === unavailableMatcher,
-					)
-				)
-					fold.approved.delete(id);
-			}
-			installedDefs = [...fold.installed.entries()]
-				.filter(([providerId]) => fold.approved.has(providerId))
-				.flatMap(([, defs]) => defs);
+			const unavailable = (definitions: readonly ResourceDefinition[]) =>
+				definitions.some(
+					(definition) => definition.satisfies === unavailableMatcher,
+				);
+			for (const [id, definitions] of fold.installed)
+				if (unavailable(definitions)) fold.approved.delete(id);
+			installedDefs = [...fold.serving.values()]
+				.filter(({ definitions }) => !unavailable(definitions))
+				.flatMap(({ definitions }) => definitions);
 			heldRows = [...fold.installed.entries()]
 				.filter(([providerId]) => !fold.approved.has(providerId))
-				.map(([providerId, defs]) => ({
-					providerId,
-					ports: [...new Set(defs.map((d) => d.port))].sort(),
-				}))
+				.map(([providerId, defs]) => {
+					const served = installedDefs
+						.filter((d) => d.providerId === providerId)
+						.map((d) => d.port);
+					return {
+						providerId,
+						ports: [...new Set(defs.map((d) => d.port))]
+							.filter((port) => !served.includes(port))
+							.sort(),
+					};
+				})
+				.filter(({ ports }) => ports.length > 0)
 				.sort((a, b) => compareCodeUnits(a.providerId, b.providerId));
 		},
 		held: () => heldRows.map((row) => ({ ...row, ports: [...row.ports] })),

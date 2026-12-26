@@ -504,7 +504,8 @@ parameter named `__proto__` stays data.
 ### Event catalog
 
 `deployment.Requested` · `match.Decided` · `deployment.Planned` ·
-`deployment.PlanRejected` · `provider.Registered` (per-resource subjects like
+`deployment.PlanRejected` · `provider.Registered` · `provider.Approved` ·
+`provider.Rejected` (per-resource subjects like
 `match.Decided:<resource>` are carried in the fact body, since the core envelope
 type pattern forbids a colon in the type string). The package entry exports
 `MatchDecidedSchema`, the generated protobuf descriptor of the `match.Decided`
@@ -633,6 +634,35 @@ Export, closure, erasure and the custody scan read the whole tenant history, how
 Changes are events on `organizations:<tenant>`, appended against the sequence they were decided on. `data-models/organizations.cue` constrains the events and the records. A project belongs to at most one workspace of a tenant. `mayAssignProject` states whether the person may place that project; membership of an organization is not evidence of access to it. A workspace that still holds projects cannot be removed. Writers retry when another change lands first; `busy` means that nothing was saved.
 
 With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` as `personalData` so that erasing a person also covers the memberships that somebody else recorded. An erased owner no longer counts as an owner, and an erased person cannot be added again (`person-erased`). Hand the organization to another owner before you erase its only one: nobody can administer it afterwards. Its projects can be placed elsewhere once none of its members is left.
+
+## Capability review
+
+`@hobo/control-plane/capability-review` lets an organization decide which provider capabilities its deployments may use. `openCapabilityReviews({ store, member, organizations, builtIn })` acts for one signed-in person. `member` is the tenant and principal of the verified session, `organizations` is that person's `openOrganizations`, and `builtIn` names the providers that a manifest cannot replace.
+
+```ts
+const reviews = openCapabilityReviews({ store, member, organizations, builtIn });
+const { latest } = await reviews.request(organization, provider);
+await reviews.approve(organization, {
+	providerId: provider.id,
+	version: latest.version,
+	reason: "Reviewed the terms and the price",
+});
+```
+
+| Role | See requests | Request | Approve, reject, withdraw |
+| ---- | ---- | ---- | ---- |
+| `owner` | yes | yes | yes, but never approve a version that this owner requested |
+| `operator` | yes | yes | no |
+| `viewer` | no | no | no |
+
+It uses the same `provider.Registered` and `provider.Approved` events as `hobo add`, in one stream for each organization. Give `createEventBackedRegistry` the stream from `capabilityRegistryStream(tenant, organization)`, and the Planner matches approved capabilities only.
+
+- A version is the SHA-256 digest of the manifest index, the vendor terms, the currency and every capability, with its features, regions and price. An approval names one version. A changed manifest is a new version and needs its own review. Until then the approved version stays in use.
+- Approval applies to the latest request only. A reviewer who looked at an older version gets `version-changed`.
+- `reject` refuses a request or withdraws an approval. Request the same version again to reopen it. Anyone who ever requested a version cannot approve it.
+- Each decision needs a reason of 1 to 500 characters. The event holds the reason, the version, the person and the time.
+
+An approval without a version, as `hobo add` records, still covers whatever version is registered. `data-models/cloud.cue` constrains the decisions.
 
 ## Ordering
 
