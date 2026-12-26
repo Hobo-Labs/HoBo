@@ -38,24 +38,6 @@ export {
 	type JunctionFleetAgent,
 } from "./junction-agent.js";
 export {
-	type BillingAggregator,
-	type BillingPeriodBucket,
-	createBillingAggregator,
-	DEFAULT_PRICE_BOOK,
-	type Invoice,
-	type InvoiceLine,
-	invoiceToUsageEvents,
-	type PriceBook,
-} from "./metering/billing-aggregator.js";
-export {
-	type BillingChargeResult,
-	type BillingChargeStatus,
-	type BillingProvider,
-	createFileInvoiceLedger,
-	createLedgerBillingProvider,
-	type InvoiceLedger,
-} from "./metering/billing-provider.js";
-export {
 	createInMemoryMeteringSink,
 	createLogMeteringSink,
 } from "./metering/sinks.js";
