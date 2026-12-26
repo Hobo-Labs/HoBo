@@ -166,7 +166,10 @@ the code instead when the clipboard refuses.
 ### TypeScript commands
 
 Run `pnpm run typecheck:root` for root checks and `pnpm run build:packages` for
-workspace emission. Both use tsrs. The import scanner uses its native AST guards
+workspace emission. Both use tsrs. The root project covers `scripts/`, `test/`,
+`tools/oxlint`, `tools/cue-ts` and the root Vitest configs. It leaves out the two
+SDK acceptance children in `scripts/release`, which the release type-checks
+against the packed SDK in a clean consumer. The import scanner uses its native AST guards
 and releases each parsed source after traversal. A compiler version change
 invalidates saved module facts.
 

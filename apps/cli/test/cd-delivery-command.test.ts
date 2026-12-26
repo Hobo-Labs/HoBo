@@ -17,6 +17,7 @@ import {
 	TaintEffect,
 	VerificationVerdict,
 } from "@hobo/cd-core";
+import { promotionIdFor } from "@hobo/cd-core/promotion";
 import { assertToolSurfaceParity } from "@hobo/mcp";
 import { describe, expect, it } from "vitest";
 import { createCdDeliveryCommand } from "../src/cd-delivery-command.js";
@@ -470,6 +471,69 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		});
 		expect(requests[0]).not.toHaveProperty("proposal");
 	});
+
+	it.each([
+		PromotionState.REJECTED,
+		PromotionState.ROLLED_BACK,
+		PromotionState.SUPERSEDED,
+		PromotionState.PROMOTED,
+	])(
+		"promote names a new key when the promotion already ended in state %s",
+		async (state) => {
+			const ended = promotion({ state });
+			const calls: Call[] = [];
+			const cd = fakeCd(
+				{
+					build: { getByAlias: () => BUILD },
+					promotions: {
+						get: () => ended,
+						promote: () => ({ ok: true, value: ended }),
+					},
+				},
+				calls,
+			);
+			const out = await runCdDeploySubcommand(
+				host(cd),
+				["promote", "brave-otter"],
+				{ camp: "yard/prod" },
+			);
+			expect(out).toMatchObject({
+				ok: true,
+				code: "HOBO_CD_PROMOTION_ALREADY_ENDED",
+				message: expect.stringContaining("pass a new --idempotency-key"),
+			});
+			const request = calls.find((c) => c.method === "promote")?.args[0] as {
+				idempotencyKey: string;
+			};
+			expect(
+				calls.find((c) => c.module === "promotions" && c.method === "get")
+					?.args,
+			).toEqual([promotionIdFor(ctx.tenant, request.idempotencyKey)]);
+		},
+	);
+
+	it.each([
+		{ state: PromotionState.REJECTED, named: true },
+		{ state: PromotionState.PROMOTED, named: false },
+		{ state: PromotionState.ROLLING_OUT, named: false },
+	])(
+		"promote names a new key only when its own request stopped short: %o",
+		async ({ state, named }) => {
+			const cd = fakeCd({
+				build: { getByAlias: () => BUILD },
+				promotions: {
+					promote: () => ({ ok: true, value: promotion({ state }) }),
+				},
+			});
+			const out = await runCdDeploySubcommand(
+				host(cd),
+				["promote", "brave-otter"],
+				{ camp: "yard/prod" },
+			);
+			expect(out.code).toBe("HOBO_CD_PROMOTION_REQUESTED");
+			expect(out.message.includes("--idempotency-key")).toBe(named);
+		},
+	);
 
 	it("promote --propose records a proposal", async () => {
 		const calls: Call[] = [];

@@ -208,8 +208,9 @@ Integration runs changed shell lint and scoped npm staging in `release-contract`
 The scripts lane checks the OCI manifest, Dockerfiles and image defaults. During
 promotion the release matrix, CLI and MCP jobs inspect the actual image at the
 release revision before exporting its layout. Publication requires all three
-producers to succeed. Manual lane `release-oci-live` exercises the whole image
-chain locally on a runner. The release train checks the engine pricing subpath in a clean npm consumer.
+producers to succeed. On pull requests `release-staging` stages the affected images and installs
+the packed SDK, and `release-oci-live` builds the images whose recipe changed;
+a manual `release-oci-live` run builds them all. The release train checks the engine pricing subpath in a clean npm consumer.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
@@ -675,9 +676,9 @@ distribution. The pack workers run with lifecycle scripts disabled and preserve 
 manifest order. The OCI overlay never replaces a private workspace.
 
 The offline verifier supplies EventSource 4 for RivetKit and the exact optional
-Workers and Drizzle peers requested by Alchemy Better Auth. It pins Effect to
-the workspace version for Distilled Cloud's narrower peer range. That override
-is local to the test consumer. npm can report the upstream peer mismatch to users.
+Workers and Drizzle peers requested by Alchemy Better Auth. The test consumer has
+no npm overrides, so it resolves what a customer resolves. npm reports the narrower
+`effect` peer of the Distilled Cloud packages that Alchemy pins, to customers too.
 
 The clean-install acceptance compares scaffold and codegen files from the
 packed CLI with the workspace CLI after mapping `@hobo/` to `@hobo-labs/` on

@@ -14,10 +14,12 @@ import {
 	PromotionState,
 	type ReasonRecord,
 	ReasonRecordSchema,
+	type TaskStepRecord,
 } from "../_generated/cd_pb.js";
 import { CD_EVENTS } from "../events.js";
 import type { DeltaIntent } from "../ports.js";
 import { body, decode, isJsonObject, isText, msOf } from "./journal.js";
+import { foldTaskStep, parseTaskStep } from "./tasks.js";
 
 export const SAGA_FACT = Object.freeze({
 	started: "saga.Started",
@@ -47,6 +49,7 @@ export const STEP = Object.freeze({
 	afterQualified: "after-qualified",
 	contracted: "contracted",
 	failed: "failed",
+	restored: "restored",
 	compensated: "compensated",
 } as const);
 
@@ -75,6 +78,8 @@ export type CampFailureFact = Readonly<{
 export type CampProgress = {
 	readonly campId: string;
 	readonly steps: Map<StepName, StepFact>;
+	readonly tasks: Map<string, TaskStepRecord>;
+	readonly unreadableTasks: Set<string>;
 	terminal: CampTerminal | undefined;
 	promotedAtMs: number | undefined;
 	reasons: ReasonRecord[];
@@ -186,6 +191,8 @@ function progressOf(view: PromotionView, campId: string): CampProgress {
 	const fresh: CampProgress = {
 		campId,
 		steps: new Map(),
+		tasks: new Map(),
+		unreadableTasks: new Set(),
 		terminal: undefined,
 		promotedAtMs: undefined,
 		reasons: [],
@@ -285,6 +292,12 @@ export function foldPromotion(
 		}
 		if (!view) continue;
 		if (event.type === SAGA_FACT.stepEmitted) {
+			const task = parseTaskStep(sagaIdOf(promotionId), event);
+			if (task) {
+				const camp = view.camps.get(task.campId);
+				if (camp) foldTaskStep(camp, task);
+				continue;
+			}
 			const step = parseStep(promotionId, event.data);
 			if (!step || !view.camps.has(step.campId)) continue;
 			const progress = progressOf(view, step.campId);

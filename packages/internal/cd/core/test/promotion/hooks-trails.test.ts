@@ -16,6 +16,7 @@ import {
 	TRAILS_REASON,
 } from "../../src/adapters/trails.js";
 import {
+	FakeActions,
 	FakeNotify,
 	FakeRunbooks,
 	FakeSuites,
@@ -34,22 +35,32 @@ const hook = (kind: HookKind, point: HookPoint, ref: string): HookRecord =>
 	create(HookRecordSchema, { kind, point, ref });
 
 function runner() {
+	const actions = new FakeActions();
+	const store = new MemoryEventStore();
 	const runbooks = new FakeRunbooks();
 	const suites = new FakeSuites();
 	const notify = new FakeNotify();
 	const telemetry = new RecordingTelemetry();
 	return {
+		actions,
+		store,
 		runbooks,
 		suites,
 		notify,
 		telemetry,
-		hooks: createHookRunner({ runbooks, suites, notify, telemetry }),
+		hooks: createHookRunner({
+			actions,
+			store,
+			runbooks,
+			suites,
+			notify,
+			telemetry,
+		}),
 	};
 }
 
 describe("hook runner", () => {
 	it("replays completed steps and keeps a retry key for a failed step", async () => {
-		const store = new MemoryEventStore();
 		const ctx = context(() => T0);
 		const r = runner();
 		const request = {
@@ -60,7 +71,7 @@ describe("hook runner", () => {
 				hook(HookKind.RUNBOOK, HookPoint.BEFORE_APPLY, "smoke"),
 			],
 		};
-		const restart = () => createHookRunner({ ...r, store });
+		const restart = () => createHookRunner(r);
 		r.runbooks.failing.add("smoke");
 		expect((await restart().run(request, ctx)).ok).toBe(false);
 		r.runbooks.failing.clear();
@@ -160,6 +171,8 @@ describe("hook runner", () => {
 			};
 		};
 		const hooks = createHookRunner({
+			actions: new FakeActions(),
+			store: new MemoryEventStore(),
 			runbooks: { run },
 			suites: { supports: async () => true, run },
 			notify: new FakeNotify(),
@@ -187,6 +200,8 @@ describe("hook runner", () => {
 
 	it("filters reason codes the hook contract does not define", async () => {
 		const hooks = createHookRunner({
+			actions: new FakeActions(),
+			store: new MemoryEventStore(),
 			runbooks: new FakeRunbooks(),
 			suites: {
 				supports: async () => true,

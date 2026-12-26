@@ -2,6 +2,7 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { PROVIDER_EVIDENCE_WINDOW_MS } from "#hobo/manifest-profiles/evidence-window";
 import { listPackageDirs, REPO_ROOT } from "../lib/workspace-packages.mts";
 import {
 	asList,
@@ -13,6 +14,13 @@ import {
 	type JsonValue,
 	parseJson,
 } from "./ci-health.mts";
+import { cueBinary } from "./dependency-advisories.mts";
+import {
+	type CitedSource,
+	readObservations,
+	type SourceFinding,
+	sourceFindings,
+} from "./evidence-observations.mts";
 import { attempt, reportVerdicts, type Verdict } from "./signal-issues.mts";
 
 const PROVIDERS = "packages/internal/providers/";
@@ -25,6 +33,7 @@ const GUIDE =
 export type DatedEvidence = Readonly<{
 	id: string;
 	directory: string;
+	checkedAt: string;
 	expiresAtMs: number;
 	sources: readonly string[];
 }>;
@@ -63,6 +72,7 @@ export function datedEvidence(
 	const add = (
 		id: string | undefined,
 		expiresAtMs: number | undefined,
+		observedAt: string | undefined,
 		sources: readonly string[],
 	) => {
 		if (id === undefined || expiresAtMs === undefined) return;
@@ -73,6 +83,10 @@ export function datedEvidence(
 		found.set(key, {
 			id,
 			directory,
+			checkedAt: (
+				observedAt ??
+				new Date(expiresAtMs - PROVIDER_EVIDENCE_WINDOW_MS).toISOString()
+			).slice(0, 10),
 			expiresAtMs,
 			sources: [...new Set([...known, ...sources])],
 		});
@@ -83,6 +97,7 @@ export function datedEvidence(
 			add(
 				asText(object.definitionId ?? object.id),
 				asNumber(facts.evidenceExpiresAtMs),
+				undefined,
 				asList(facts.sourceEvidenceRefs).flatMap((ref) => asText(ref) ?? []),
 			);
 		const price = asObject(object.evidence) ?? object;
@@ -91,6 +106,7 @@ export function datedEvidence(
 			add(
 				asText(object.id ?? object.provider),
 				Date.parse(validUntil),
+				asText(price.observedAt),
 				[asText(price.source)].flatMap((source) => source ?? []),
 			);
 	}
@@ -101,8 +117,24 @@ export function datedEvidence(
 	);
 }
 
+export function citedSources(
+	evidence: readonly DatedEvidence[],
+): CitedSource[] {
+	const cited = evidence.flatMap(({ id, directory, checkedAt, sources }) => {
+		if (sources.length === 0)
+			throw new Error(`${directory}: ${id} is dated but cites no source`);
+		return sources.map((url) => ({ directory, url, checkedAt }));
+	});
+	return [
+		...new Map(
+			cited.map((source) => [JSON.stringify(source), source]),
+		).values(),
+	];
+}
+
 export function evidenceVerdict(
 	evidence: readonly DatedEvidence[],
+	findings: readonly SourceFinding[],
 	nowMs: number,
 ): Verdict {
 	if (evidence.length === 0)
@@ -122,28 +154,47 @@ export function evidenceVerdict(
 		({ expiresAtMs }) => expiresAtMs - nowMs <= WARNING_DAYS * DAY_MS,
 	);
 	const expired = due.filter(({ expiresAtMs }) => expiresAtMs <= nowMs).length;
+	const found = (kind: SourceFinding["kind"]) =>
+		findings.filter((finding) => finding.kind === kind).length;
+	const failed = found("changed") + found("unobserved");
+	const unread = found("unread");
 	const counts = [
 		...(expired > 0 ? [`${expired} expired`] : []),
 		...(due.length > expired
 			? [`${due.length - expired} expiring within ${WARNING_DAYS} days`]
 			: []),
+		...(found("changed") > 0
+			? [`${found("changed")} source(s) contradict what was recorded`]
+			: []),
+		...(found("unobserved") > 0
+			? [`${found("unobserved")} source(s) dated without an observation`]
+			: []),
+		...(unread > 0 ? [`${unread} source(s) could not be read`] : []),
 	];
+	const state =
+		due.length + failed > 0 ? "breach" : unread > 0 ? "unknown" : "clear";
 	return {
-		state: due.length > 0 ? "breach" : "clear",
+		state,
 		summary:
-			due.length > 0
-				? `provider evidence: ${counts.join(", ")}`
-				: `each of the ${evidence.length} dated provider facts is good for more than ${WARNING_DAYS} days`,
-		evidence: [...groups.values()].flatMap((entries) => {
-			const [first] = entries;
-			if (first === undefined) return [];
-			const days = Math.floor((first.expiresAtMs - nowMs) / DAY_MS);
-			const when =
-				first.expiresAtMs <= nowMs ? "**expired**" : `${days} days left,`;
-			return [
-				`${when} ${new Date(first.expiresAtMs).toISOString().slice(0, 10)}: ${entries.map(({ id }) => `\`${id}\``).join(", ")} in \`${first.directory}\`. Read ${first.sources.join(" , ") || "the sources its definition names"}`,
-			];
-		}),
+			state === "clear"
+				? `each of the ${evidence.length} dated provider facts is good for more than ${WARNING_DAYS} days, and each of their ${citedSources(evidence).length} sources still says what was recorded`
+				: `provider evidence: ${counts.join(", ")}`,
+		evidence: [
+			...findings.map(
+				({ kind, url, directory, why }) =>
+					`**${kind}** ${url} in \`${directory}\`: ${why}`,
+			),
+			...[...groups.values()].flatMap((entries) => {
+				const [first] = entries;
+				if (first === undefined) return [];
+				const days = Math.floor((first.expiresAtMs - nowMs) / DAY_MS);
+				const when =
+					first.expiresAtMs <= nowMs ? "**expired**" : `${days} days left,`;
+				return [
+					`${when} ${new Date(first.expiresAtMs).toISOString().slice(0, 10)}: ${entries.map(({ id }) => `\`${id}\``).join(", ")} in \`${first.directory}\`. Read ${first.sources.join(" , ")}`,
+				];
+			}),
+		],
 	};
 }
 
@@ -184,9 +235,17 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 	const now = new Date();
 	return reportVerdicts(
 		{
-			E1: await attempt(async () =>
-				evidenceVerdict(await readProviderEvidence(), now.getTime()),
-			),
+			E1: await attempt(async () => {
+				const evidence = await readProviderEvidence();
+				return evidenceVerdict(
+					evidence,
+					await sourceFindings(
+						citedSources(evidence),
+						readObservations(cueBinary(env)),
+					),
+					now.getTime(),
+				);
+			}),
 		},
 		{
 			http: createHttp({

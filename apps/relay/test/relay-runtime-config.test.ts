@@ -486,7 +486,7 @@ describe("secretless first: the store coordinates HoBo bundles into the build", 
 		});
 		expect(
 			parseBundledStoreCoordinates(
-				JSON.stringify({ ...binding, kind: "cloudflare-temporary" }),
+				JSON.stringify({ ...binding, kind: "bitwarden-attach" }),
 			),
 		).toBeUndefined();
 		expect(() =>

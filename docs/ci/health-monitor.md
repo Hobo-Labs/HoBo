@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the merge queue deadline signal (Q1), the manual-only check signal (V1), the nightly check signal (V2), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M5) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the merge queue deadline signals (Q1, Q2), the manual-only check signal (V1), the scheduled workflow signal (V2), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -24,8 +24,9 @@ computed and their numbers are not reused.
 | Lint allowance: the GitHub-hosted jobs `ci-health`, `merge-flow`, `main-red`, `dependencies` and `provider-evidence`, which run independently of the fleet they watch | `scripts/checks/lint-actions.ts` (`recoveryJobs`) |
 | Merge-flow script, its tests and recorded window | [`scripts/ci/merge-flow-metrics.mts`](../../scripts/ci/merge-flow-metrics.mts), `scripts/test/merge-flow-metrics.test.ts`, `scripts/test/fixtures/merge-flow/` |
 | Dependency script and its tests | [`scripts/ci/dependency-monitor.mts`](../../scripts/ci/dependency-monitor.mts), `scripts/test/dependency-monitor.test.ts` |
-| Manual-only and nightly check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts`, `scripts/test/coverage-nightly.test.ts` |
-| Provider evidence script and its tests | [`scripts/ci/provider-evidence.mts`](../../scripts/ci/provider-evidence.mts), `scripts/test/provider-evidence.test.ts` |
+| Manual-only and scheduled check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts`, `scripts/test/coverage-nightly.test.ts` |
+| Provider evidence script and its tests | [`scripts/ci/provider-evidence.mts`](../../scripts/ci/provider-evidence.mts), [`scripts/ci/evidence-observations.mts`](../../scripts/ci/evidence-observations.mts), `scripts/test/provider-evidence.test.ts` |
+| What each provider source said (CUE schema and records) | [`scripts/ci/data-models/provider_evidence.cue`](../../scripts/ci/data-models/provider_evidence.cue) |
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
@@ -33,7 +34,7 @@ checkout of the monitor and its import closure (`scripts/ci/signal-issues.mts`, 
 validators behind it), `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure
 ([`scripts/ci/relay-inputs.mts`](../../scripts/ci/relay-inputs.mts), which a step before the monitor writes to
 `relay-inputs.json`); no OIDC token. It needs no `pnpm install`: Node 24 runs the `.mts` files directly. Only the
-`Provider evidence` job installs and builds, because it reads the built provider packages.
+`Provider evidence` job installs and builds, because it reads the built provider packages, and it installs `cue`.
 
 ## What it reads
 
@@ -165,6 +166,7 @@ environment.
 | **M2** landing stalled | Nothing landed for more than `maxLandingGapMinutes` (60) while a ready pull request has targeted `main` for more than that long, counted from the latest of its opening, its last `ready_for_review` and its last base change | The merge queue page and the newest `merge_group` Fabric run: an evicted group, a runner shortage or auto-merge left off |
 | **M3** queue dwell | Merge-queue time p90 above `maxQueueDwellP90Minutes` (60) | Evidence splits each landing's queue time into wait before the first `merge_group` run, merge-group CI, and the gap after green before merged, plus merge_group workflow wall p90 in the window. A high queue-time p90 with a low merge_group wall p90 means backlog wait, not slow Fabric jobs. Also check evictions in the evidence. |
 | **M4** merge queue stuck | Either of two states. First, an open pull request whose last `added_to_merge_queue` is more than `maxRunlessEntryMinutes` (10) old and not followed by a removal has no `merge_group` run on a `gh-readonly-queue/…/pr-<n>-…` branch since then, while a pull request queued after it has one or it has headed the queue for more than those `maxRunlessEntryMinutes` (counted from its own entry or, if later, from when the last entry ahead of it left). The queue builds its oldest entries first, so a head without a run is stuck, as #6293 was from 05:58Z to 07:12Z on 2026-12-20; any other entry with no later run behind it is waiting for a build slot and is not reported. Queue membership comes from each pull request's own `added_to_merge_queue` and `removed_from_merge_queue` events and its open state, never from the `gh-readonly-queue` refs, which still listed `pr-3621-…` on 2026-12-20, two weeks after #3621 left the queue | Read the evidence first: for each stuck entry the monitor tries the merge with `main` (`scripts/ci/queue-conflicts.mts`), because the queue builds nothing for a pull request that conflicts and GitHub does not say so (#6965 and #7144 waited over an hour on 2026-12-23). If it names conflicting files, remove the pull request from the queue, merge `main` into its branch, push, and queue it again once CI passes. The monitor also comments this on the pull request, once each time it is queued. Otherwise close the pull request to take it out of the merge queue: turning auto-merge off leaves it queued, and REST has no dequeue call. Then reopen it and queue it again with `pnpm run stack:land -- --apply --pr=<n>`. On 2026-12-20 #6316, queued at 05:43Z, got no run while #6317 behind it ran green at 05:51Z. Second, `main` could have moved for more than `maxQueueStallMinutes` (30) and did not: the clock starts at the later of the last landing and the moment the first still-queued green `merge_group` run finished, so time with an empty queue or with groups still building does not count (on 2026-12-22 #6555 was reported 15 s after its group went green, because main had been quiet for 47 min before that). The evidence names the oldest queued entry. It advises closing that entry only when it has no run or its run finished more than `maxQueueStallMinutes` ago; otherwise leave it queued. On 2026-12-20 main sat at the 05:57Z landing while #6317 was green from 06:01Z. The stuck head was #6289, the oldest entry without a run: toggling its auto-merge changed nothing, and closing it moved `main` within 90 s |
+| **M5** CI health monitor stopped | The newest `ci-health-report` artifact is more than `maxHealthReportAgeHours` (48) old, or there is none. Every scheduled `CI health` job uploads one, breach or not, so a schedule GitHub no longer starts and a monitor that crashes both show. The longest gap between the 40 newest reports on 2026-12-26 was 22 hours. It costs one request per measurement. If the whole workflow is disabled, nothing reports it | The newest scheduled run of `ci-health.yml` |
 
 The thresholds live as data in `merge_flow.cue`, constrained by `#MergeFlowThresholds` in the same file.
 The workflow installs the cue release pinned in `mise.lock` (checksum checked) and the script reads
@@ -242,19 +244,43 @@ age of added versions.
 HoBo refuses a provider product once the evidence behind it is out of date, on every machine at the same moment.
 Tests use fixed clocks, so they stay green when that happens. The `Provider evidence` job builds the provider
 packages, reads the expiry each one publishes and compares it with today, on the two-hour schedule and on dispatch.
-It never runs on a pull request, so a date that passes cannot turn an unrelated change red.
+It then reads every page those products cite and compares it with what was recorded. It never runs on a pull
+request, so neither a date that passes nor a page that changes can turn an unrelated change red. The job takes
+the 90-day window from `packages/internal/manifest/profiles/src/evidence-window.ts`, the one the packages use.
 
 | Signal | Computed from | Breach | What to do |
 | --- | --- | --- | --- |
-| **E1** evidence expiry | `evidenceExpiresAtMs` on every signed product definition, and `validUntil` on every runner price, in `packages/internal/providers` | any has expired, or expires within 30 days | Open each page the issue lists. Correct the definition where the page changed, then record the date you read it |
+| **E1** provider evidence | `evidenceExpiresAtMs` on every signed product definition and `validUntil` on every runner price, in `packages/internal/providers`; the pages they cite; and the records in `provider_evidence.cue` | any has expired, or expires within 30 days; a page no longer says what was recorded; or a date has no record | Open each page the issue lists. Correct the definition where the page changed, then record what the page says and the date you read it |
 
 The date records that a person read the page. Never move it to clear the issue without reading, and an agent must
 not move it at all. The issue lists every dated product, soonest first, and closes itself once all have more than
-30 days left. A definition that names no page is listed with every page its package cites.
+30 days left and every page still says what was recorded. A definition that names no page is listed with every
+page its package cites.
+
+**What was observed.** A date alone does not show that anyone read a page. So `provider_evidence.cue` records, for
+each cited page, the date and what the page said that supports the product: `quotes` copied from its visible text,
+or, for a page about an npm package, the latest version on that date. `read` names another address with the same
+content when the cited page refuses programs, as github.com does. The issue marks each page that fails:
+
+| Mark | Meaning | Signal |
+| --- | --- | --- |
+| **changed** | The page is gone or lacks a quote, or npm's release dates give another latest version for the recorded date | breach |
+| **unobserved** | The product carries a later date than the record, or there is no record, or no dated product cites it | breach |
+| **unread** | The page answered with an error, or did not answer, three times | `unknown`: the issue stays as it is |
+
+The npm latest is computed from the release times as of the recorded date, so a later release does not breach.
+Compare it with the pinned version when you next read the page. Quotes are compared without spaces or tags. Never
+cite an address whose request creates something, such as `https://upstash.com/start-redis`.
+
+`scripts/test/provider-evidence.test.ts` runs on pull requests without the network. It rejects a `CHECKED_AT`,
+`checkedAt` or `checkedOn` date in a recorded package's `src` that is later than every record for that package, so
+a date cannot move in code alone. It does not see runner prices, which are dated by `observedAt`, or a package
+with no record; the scheduled job catches both.
 
 Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
 that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a
-date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is.
+date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is. So does a page that could not be
+read, unless something else breaches.
 
 ## Merge queue deadline
 
@@ -266,8 +292,13 @@ A merge-group planner chooses a plan that finishes inside the merge queue's chec
 | --- | --- | --- | --- |
 | **Q1** queue timeout | the live `merge_queue` rule's `check_response_timeout_minutes` | it differs from the recorded ruleset | Find out which value is intended. Correct the file, or ask the owner to correct the setting. `scripts/test/workflow-job-timeouts.test.ts` then holds the merge-group job limit to five minutes less |
 
-The issue closes itself when they agree. A read that returns no merge queue rule is `unknown` (exit 2) and leaves
-the issue as it is. The script is `scripts/ci/merge-deadline-health.mts`; its tests are in
+| **Q2** lane times | the `lane time forecast` notice each merge-group validation job leaves, in the newest two of the last five finished groups that carry one | a job ran over 25% and over 60 seconds longer than its forecast | Read the job the issue links. If the slower time is real and stays, raise that lane in `scripts/ci/validation-pool.mts`; if one test got slow, fix the test |
+
+The forecast in the notice is the one the planner uses, so a table that has gone stale shows up here before a group
+misses its deadline. Reading it takes at most about 55 requests, usually 20 or fewer.
+It gives way when the shared GitHub allowance runs low, and Q2 is then `unknown` until the next run.
+Each issue closes itself once its signal is clear. A read that returns no merge queue rule, or no notice in any of
+the five groups, is `unknown` (exit 2) and leaves the issue as it is. The script is `scripts/ci/merge-deadline-health.mts`; its tests are in
 `scripts/test/ruleset-drift.test.ts`.
 
 ## Manual-only checks
@@ -287,7 +318,10 @@ event is `workflow_dispatch`, which it judges by the result of the whole run.
 
 **V1** covers every manual-only check, so there is one issue; it closes itself once all of them have passed. Its
 lines carry the `gh workflow run` command for each lane that needs one. A red lane stays red until it is
-dispatched again on `main`, because nothing else runs it. Cancelled and skipped jobs are not verdicts. A pass
+dispatched again on `main`, because nothing else runs it. Three suites also run on a schedule: `scripts-tests` and `ci-guard` every night and
+`deep-tests` every Sunday. The monitor counts those runs too, so a red night opens the issue without anyone
+starting it. Their API reads are the `verification` entry of `READERS` in
+`scripts/ci/github-allowance.mts`. Cancelled and skipped jobs are not verdicts. A pass
 says nothing about commits after it: a break shows only once the lane is dispatched or its pass passes the limit.
 
 The lanes come from the definitions, so a new one is covered without a change here. Each is matched to its runs
@@ -305,18 +339,33 @@ The 30 days come from how often people really dispatched on `main`: between 2 No
 longest gap between two dispatches of one workflow that was in use was 22 days (`hobo-ci.yml`, 11 November to 3
 December).
 
-## Nightly checks
+## Scheduled checks
 
-**V2** covers the nightly workflows listed in `NIGHTLY_WORKFLOWS` in
-[`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), now only
-[`coverage-nightly.yml`](../../.github/workflows/coverage-nightly.yml). The same step reads every completed run on
-`main`, scheduled or dispatched, and uses the states above with a limit of 3 days instead of 30. A missed coverage
-floor fails the run, so it shows as red. GitHub can skip a scheduled run, so one or two missing nights are allowed and
-a third raises the signal as stale. Cancelled runs are not verdicts. The signal is `unknown` when a listed workflow no
-longer has a schedule. `scripts/test/coverage-nightly.test.ts` exercises these states with a fake HTTP transport whose
-allowance is unset, keeping the nightly verdict fixtures independent of the shared API-budget state, and asserts that
-stand-in provider conformance suites stay named outside `test/live-*.test.ts`, which `vitest.coverage.config.ts` excludes.
+**V2** covers every workflow in `.github/workflows` that runs on a schedule, except this monitor. The list is read from
+the workflow files, so a new scheduled workflow is covered without a change here. The same step reads the completed runs
+on `main` and uses the states above with a shorter limit: 3 days for a workflow that runs daily or more often, 15 days
+for a weekly one. GitHub can skip a scheduled run, so one or two missing nights, or one missing week, are allowed.
+Cancelled runs are not verdicts. A new workflow reads `never run` until its first run ends.
 
-For a red run, open its `Coverage floors` job for the floors that were missed, or the failed shard for its tests. Add
-tests for the uncovered behaviour or remove dead code; do not lower the floor. The signal closes after the next pass,
-which a dispatch can give sooner. The other nightly workflows are not covered by V2.
+A dispatched run counts like a scheduled one only when the workflow starts on nothing else and its dispatch takes no
+inputs. Otherwise a dry run or a push could hide a failed schedule, so only scheduled runs count. For those
+(`cd-site.yml`, `merge-queue-reaper.yml`, `pr-supersession.yml`, `release-hobo.yml` and `verification.yml`) the signal stays raised until
+the next scheduled run passes, even when someone has already released by hand.
+
+`pnpm run actions:lint` refuses a workflow with a schedule that the signal would miss: `on:` or its `cron` entries
+written in a form the monitor does not read, or a schedule tied to a day of the month or a month, for which there is no
+limit. The monitor reads one page of runs per workflow, eleven requests in all, inside the 100 that the `manual-lanes` entry of
+`READERS` in `scripts/ci/github-allowance.mts` allows each run. The step used 35 on 2026-12-26.
+
+Before this, V2 covered only `coverage-nightly.yml`. The nightly release failed on 18 to 22 December and again on 25
+December 2026 without a signal.
+
+`scripts/test/manual-lanes.test.ts` checks which workflows are covered and `scripts/test/coverage-nightly.test.ts` the
+states, with a fake HTTP transport whose allowance is unset. The latter also asserts that stand-in provider conformance
+suites stay named outside `test/live-*.test.ts`, which `vitest.coverage.config.ts` excludes.
+
+For a red run, open the run the issue links. For [`coverage-nightly.yml`](../../.github/workflows/coverage-nightly.yml),
+open its `Coverage floors` job for the floors that were missed, or the failed shard for its tests. Add
+tests for the uncovered behaviour or remove dead code; do not lower the floor. The signal closes after the next pass.
+
+The monitor cannot report that it has stopped itself, so the `Merge flow` job does, as **M5** ([merge flow](#merge-flow)).

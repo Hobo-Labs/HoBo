@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { readFileSync } from "node:fs";
 import {
 	cp,
 	lstat,
@@ -18,15 +17,14 @@ import {
 	type IncomingMessage,
 	type ServerResponse,
 } from "node:http";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { setImmediate } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { z } from "zod";
 import { guardLoopbackRequests } from "#hobo/core/loopback";
-import { parseLockfile } from "../lib/pnpm-lockfile.mts";
+import { compareSemver, semver } from "#hobo/core/order";
 import { readWorkspaceMap } from "../lib/workspace-packages.mts";
 import { distributionNames, sdkAdapterWorkspaceSet } from "./distributions.mts";
 import { loadNpmScopeMap } from "./npm-publish-scope.mts";
@@ -55,6 +53,9 @@ const packageSchema = z.looseObject({
 	dependencies: z.record(z.string(), z.string()).optional(),
 	optionalDependencies: z.record(z.string(), z.string()).optional(),
 	peerDependencies: z.record(z.string(), z.string()).optional(),
+	peerDependenciesMeta: z
+		.record(z.string(), z.looseObject({ optional: z.boolean().optional() }))
+		.optional(),
 });
 const artifactsSchema = z.object({
 	version: z.string(),
@@ -309,6 +310,107 @@ async function indexInstalledPackages(
 	}
 }
 
+const PINNED_RANGE = /^([~^]?)(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/u;
+
+export function satisfiesPinnedRange(version: string, range: string): boolean {
+	const pin = PINNED_RANGE.exec(range);
+	if (!pin) return true;
+	const [, operator, major, minor, patch, prerelease = ""] = pin;
+	const floor = `${major}.${minor}.${patch}${prerelease}`;
+	if (operator === "") return version === floor;
+	const candidate = PINNED_RANGE.exec(version);
+	if (candidate?.[1] !== "") return false;
+	const core = `${major}.${minor}.${patch}`;
+	if (
+		candidate[5] !== undefined &&
+		(prerelease === "" || candidate.slice(2, 5).join(".") !== core)
+	)
+		return false;
+	const fixed =
+		operator === "~" ? 2 : major !== "0" ? 1 : minor !== "0" ? 2 : 3;
+	return (
+		[major, minor, patch]
+			.slice(0, fixed)
+			.every((part, position) => candidate[position + 2] === part) &&
+		compareSemver(semver(version), semver(floor)) >= 0
+	);
+}
+
+function requiredRanges(manifest: Package): [string, string][] {
+	return [
+		...Object.entries(manifest.dependencies ?? {}).filter(
+			([name]) => !Object.hasOwn(manifest.optionalDependencies ?? {}, name),
+		),
+		...Object.entries(manifest.peerDependencies ?? {}).filter(
+			([name]) => manifest.peerDependenciesMeta?.[name]?.optional !== true,
+		),
+	].map(([name, spec]) => {
+		const alias = /^npm:(@?[^@]+)@(.+)$/u.exec(spec);
+		return [alias?.[1] ?? name, alias?.[2] ?? spec];
+	});
+}
+
+export function missingPinnedVersions(
+	index: RegistryIndex,
+	roots: readonly Package[],
+): ReadonlyMap<string, ReadonlySet<string>> {
+	const missing = new Map<string, Set<string>>();
+	const visited = new Set<Package>(roots);
+	for (const manifest of visited) {
+		for (const [name, range] of requiredRanges(manifest)) {
+			const versions = index.get(name);
+			if (!versions) continue;
+			const matches = [...versions.values()].filter((item) =>
+				satisfiesPinnedRange(item.manifest.version, range),
+			);
+			for (const match of matches) visited.add(match.manifest);
+			if (matches.length > 0) continue;
+			if (roots.includes(manifest))
+				throw new Error(
+					`${manifest.name} needs ${name}@${range}, which the workspace does not install`,
+				);
+			const wanted = missing.get(name) ?? new Set<string>();
+			wanted.add(range.replace(/^[~^]/u, ""));
+			missing.set(name, wanted);
+		}
+	}
+	return missing;
+}
+
+function newestVersion(versions: ReadonlyMap<string, RegistryPackage>) {
+	const [newest] = [...versions.values()].sort((left, right) =>
+		compareSemver(
+			semver(right.manifest.version),
+			semver(left.manifest.version),
+		),
+	);
+	if (!newest) throw new Error("Registry package has no version");
+	return newest;
+}
+
+function nextPatch(version: string): string {
+	const [major, minor, patch] = version.split(".");
+	return `${major}.${minor}.${Number(patch) + 1}`;
+}
+
+function addStandIns(index: RegistryIndex, roots: readonly Package[]): void {
+	const effect = index.get("effect");
+	if (!effect) throw new Error("The workspace does not install effect");
+	const wanted = [
+		["effect", nextPatch(newestVersion(effect).manifest.version)] as const,
+		...[...missingPinnedVersions(index, roots)].flatMap(([name, versions]) =>
+			[...versions].map((version) => [name, version] as const),
+		),
+	];
+	const standIns = wanted.map(([name, version]) => {
+		const installed = index.get(name);
+		const source = installed && newestVersion(installed);
+		if (!source?.root) throw new Error(`${name} has no installed source`);
+		return { manifest: { ...source.manifest, version }, root: source.root };
+	});
+	for (const standIn of standIns) addPackage(index, standIn);
+}
+
 export function checkDependencyProtocols(manifest: Package): void {
 	for (const dependencies of [
 		manifest.dependencies,
@@ -326,100 +428,52 @@ export function checkDependencyProtocols(manifest: Package): void {
 		}
 }
 
-async function stageOfflineDependency(root: string, source: string) {
-	await cp(root, source, {
-		recursive: true,
-		filter: (file) => {
-			const parts = relative(root, file).split(sep);
-			return !parts.some(
-				(part) =>
-					part === "node_modules" ||
-					part === ".npmrc" ||
-					part === ".env" ||
-					part.startsWith(".env."),
-			);
-		},
-	});
-	if (!(await lstat(join(source, "package.json"))).isFile())
-		throw new Error("Expected a regular package manifest");
-	const manifest = packageSchema.parse(
-		JSON.parse(await readFile(join(source, "package.json"), "utf8")),
-	);
-	delete manifest.scripts;
-	delete manifest.devEngines;
-	await writeFile(join(source, "package.json"), JSON.stringify(manifest));
-	return manifest;
-}
-
-async function packOfflineBatch(
-	roots: string[],
-	packDir: string,
-	cacheDir: string,
-): Promise<Buffer[]> {
-	const dir = await mkdtemp(join(packDir, "pkg-"));
-	try {
-		const sources: string[] = [];
-		const expected: string[] = [];
-		for (const root of roots) {
-			const source = `./source-${sources.length}`;
-			const manifest = await stageOfflineDependency(root, join(dir, source));
-			expected.push(`${manifest.name}@${manifest.version}`);
-			sources.push(source);
-		}
-		const userConfig = join(dir, "user.npmrc");
-		const globalConfig = join(dir, "global.npmrc");
-		await writeFile(userConfig, "");
-		await writeFile(globalConfig, "");
-		const result = await exec(
-			"npm",
-			[
-				"pack",
-				"--json",
-				"--ignore-scripts",
-				`--userconfig=${userConfig}`,
-				`--globalconfig=${globalConfig}`,
-				"--offline",
-				`--cache=${cacheDir}`,
-				`--pack-destination=${dir}`,
-				...sources,
-			],
-			{
-				cwd: dir,
-				env: {
-					...isolatedProcessEnv(),
-					NODE_COMPILE_CACHE: join(packDir, "node-compile-cache"),
-				},
-				maxBuffer: roots.length * 4 * 1024 * 1024,
-			},
-		);
-		const entries = z
-			.array(z.object({ id: z.string(), filename: z.string() }))
-			.length(roots.length)
-			.parse(JSON.parse(result.stdout));
-		const files = new Map(entries.map(({ id, filename }) => [id, filename]));
-		if (new Set(files.values()).size !== roots.length)
-			throw new Error("Duplicate package archive");
-		const archives: Buffer[] = [];
-		for (const id of expected) {
-			const filename = files.get(id);
-			if (!filename || !/^[a-zA-Z0-9._+-]+[.]tgz$/u.test(filename))
-				throw new Error("Invalid package archive name");
-			archives.push(await readFile(join(dir, filename)));
-		}
-		return archives;
-	} finally {
-		await rm(dir, { recursive: true, force: true });
-	}
-}
-
 export async function packOfflineDependency(
 	root: string,
 	packDir: string,
-	cacheDir: string,
+	version?: string,
 ): Promise<Buffer> {
-	const [archive] = await packOfflineBatch([root], packDir, cacheDir);
-	if (!archive) throw new Error("Missing package archive");
-	return archive;
+	const manifestPath = join(root, "package.json");
+	if (!(await lstat(manifestPath)).isFile())
+		throw new Error("Expected a regular package manifest");
+	const manifest = packageSchema.parse(
+		JSON.parse(await readFile(manifestPath, "utf8")),
+	);
+	delete manifest.scripts;
+	delete manifest.devEngines;
+	const dir = await mkdtemp(join(packDir, "pkg-"));
+	try {
+		await mkdir(join(dir, "package"));
+		await writeFile(
+			join(dir, "package/package.json"),
+			JSON.stringify({ ...manifest, version: version ?? manifest.version }),
+		);
+		const archive = join(dir, "package.tgz");
+		await exec(
+			"tar",
+			[
+				"--use-compress-program=gzip -1",
+				`--file=${archive}`,
+				"--create",
+				"--hard-dereference",
+				"--exclude=node_modules",
+				"--exclude=.npmrc",
+				"--exclude=.env",
+				"--exclude=.env.*",
+				`--directory=${dir}`,
+				"package/package.json",
+				`--directory=${root}`,
+				"--anchored",
+				"--exclude=./package.json",
+				"--transform=s,^[.],package,",
+				".",
+			],
+			{ env: isolatedProcessEnv() },
+		);
+		return await readFile(archive);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 }
 
 function requiredDependencies(manifest: Package) {
@@ -431,13 +485,12 @@ function requiredDependencies(manifest: Package) {
 export async function registry(
 	index: RegistryIndex,
 	packDir: string,
-	cacheDir: string,
-	pack?: typeof packOfflineDependency,
+	pack: typeof packOfflineDependency = packOfflineDependency,
 	required: readonly string[] = [],
 ): Promise<{ url: string; close: () => Promise<void> }> {
 	const pending = new Set<Promise<void>>();
 	const archives = new Map<string, Promise<Buffer>>();
-	let slots = 3;
+	let slots = availableParallelism();
 	const waiters: (() => void)[] = [];
 	const withSlot = async <T,>(work: () => Promise<T>): Promise<T> => {
 		if (slots > 0) slots -= 1;
@@ -450,28 +503,6 @@ export async function registry(
 			else slots += 1;
 		}
 	};
-	let batch: { roots: string[]; result: Promise<Buffer[]> } | undefined;
-	const enqueue = async (root: string) => {
-		if (pack) return withSlot(() => pack(root, packDir, cacheDir));
-		if (!batch || batch.roots.length >= 8) {
-			const roots: string[] = [];
-			const result = setImmediate().then(() => {
-				if (batch?.roots === roots) batch = undefined;
-				return withSlot(() => packOfflineBatch(roots, packDir, cacheDir));
-			});
-			batch = { roots, result };
-		}
-		const current = batch;
-		const position = current.roots.push(root) - 1;
-		try {
-			const item = (await current.result)[position];
-			if (!item) throw new Error("Missing package archive");
-			return item;
-		} catch (error) {
-			if (current.roots.length === 1) throw error;
-			return withSlot(() => packOfflineDependency(root, packDir, cacheDir));
-		}
-	};
 	const packed = async (entry: RegistryPackage): Promise<Buffer> => {
 		if (entry.archive !== undefined) return entry.archive;
 		const root = entry.root;
@@ -479,7 +510,7 @@ export async function registry(
 		const key = `${entry.manifest.name}@${entry.manifest.version}`;
 		let work = archives.get(key);
 		if (!work) {
-			work = enqueue(root);
+			work = withSlot(() => pack(root, packDir, entry.manifest.version));
 			archives.set(key, work);
 		}
 		return work;
@@ -681,116 +712,8 @@ const SDK_CONSUMER_PEER_PINNED_VERSIONS: Readonly<Record<string, string>> =
 		vitest: "5.1.2",
 	});
 
-const SDK_CONSUMER_EFFECT_PEER_RANGES = Object.freeze([
-	"~4.1.7",
-	"~4.2.0",
-] as const);
-
-type SdkConsumerOverrideValue = string | Record<string, string>;
-type SdkConsumerOverrides = Record<string, SdkConsumerOverrideValue>;
-
-function distilledCloudPackageNames(workspace: string): readonly string[] {
-	const { packages } = parseLockfile(
-		readFileSync(join(workspace, "pnpm-lock.yaml"), "utf8"),
-	);
-	const names = new Set<string>();
-	for (const key of packages.keys()) {
-		const match = /^@distilled\.cloud\/[^@]+/u.exec(key);
-		if (match) names.add(match[0]);
-	}
-	return [...names].sort();
-}
-
-const nestedSdkOverrideSchema = z.record(z.string(), z.string());
-
-function readNestedSdkOverride(
-	value: SdkConsumerOverrideValue | undefined,
-): Record<string, string> {
-	if (value === undefined) return {};
-	const parsed = nestedSdkOverrideSchema.safeParse(value);
-	return parsed.success ? { ...parsed.data } : {};
-}
-
-function withDistilledCloudEffectOverride(
-	workspace: string,
-	overrides: SdkConsumerOverrides,
-	effect: string,
-) {
-	const next = { ...overrides };
-	for (const name of distilledCloudPackageNames(workspace))
-		withNestedDependencyOverride(next, name, "effect", effect);
-	return next satisfies SdkConsumerOverrides;
-}
-
-function sdkConsumerEffectRangeOverrides(
-	effect: string,
-): Record<string, string> {
-	return Object.fromEntries(
-		SDK_CONSUMER_EFFECT_PEER_RANGES.map((range) => [`effect@${range}`, effect]),
-	);
-}
-
-function withNestedDependencyOverride(
-	overrides: SdkConsumerOverrides,
-	parent: string,
-	dependency: string,
-	version: string,
-): void {
-	const nested = readNestedSdkOverride(overrides[parent]);
-	nested[dependency] = version;
-	overrides[parent] = nested;
-}
-
-const sdkCliManifestSchema = z.object({
-	dependencies: z
-		.object({
-			effect: z
-				.string()
-				.regex(/^\d+\.\d+\.\d+$/u, "apps/cli must pin effect@x.y.z"),
-		})
-		.optional(),
-});
-
-export function resolveSdkConsumerEffectVersion(workspace: string): string {
-	const cli = sdkCliManifestSchema.parse(
-		JSON.parse(readFileSync(join(workspace, "apps/cli/package.json"), "utf8")),
-	);
-	const version = cli.dependencies?.effect;
-	if (version === undefined)
-		throw new Error(
-			"apps/cli must pin effect@x.y.z for SDK artifact verification",
-		);
-	const { packages } = parseLockfile(
-		readFileSync(join(workspace, "pnpm-lock.yaml"), "utf8"),
-	);
-	if (!packages.has(`effect@${version}`))
-		throw new Error(
-			`pnpm-lock.yaml must list effect@${version} for SDK artifact verification`,
-		);
-	return version;
-}
-
-export function sdkConsumerOverrides(workspace: string): SdkConsumerOverrides {
-	const effect = resolveSdkConsumerEffectVersion(workspace);
-	return withDistilledCloudEffectOverride(
-		workspace,
-		{
-			...npmOverridesFromPnpm(readWorkspaceMap(workspace, "overrides")),
-			effect,
-			...sdkConsumerEffectRangeOverrides(effect),
-		} satisfies SdkConsumerOverrides,
-		effect,
-	);
-}
-
-export function sdkConsumerPackageJson(workspace: string) {
-	return {
-		name: "cli-sdk-consumer",
-		overrides: sdkConsumerOverrides(workspace),
-		version: "1.0.0",
-		private: true,
-		type: "module",
-	};
+export function sdkConsumerPackageJson(name: string) {
+	return { name, version: "1.0.0", private: true, type: "module" };
 }
 
 export function sdkConsumerNpmInstallArgv(
@@ -808,69 +731,132 @@ export function sdkConsumerNpmInstallArgv(
 	];
 }
 
-const npmLsProblemsSchema = z.looseObject({
+type NpmTree = {
+	invalid?: string | undefined;
+	problems?: string[] | undefined;
+	dependencies?: Record<string, NpmTree> | undefined;
+};
+
+const npmTreeSchema: z.ZodType<NpmTree> = z.looseObject({
+	invalid: z.string().optional(),
 	problems: z.array(z.string()).optional(),
+	get dependencies() {
+		return z.record(z.string(), npmTreeSchema).optional();
+	},
 });
 
-const execFileStdoutSchema = z.object({
-	stdout: z.string(),
+const execFileStdoutSchema = z.object({ stdout: z.string() });
+
+const ALCHEMY_PINNED_EFFECT_PEER =
+	/^"[^"]+" from (?:.*\/)?node_modules\/@distilled\.cloud\/[^/]+$/u;
+
+function invalidEdges(tree: NpmTree, edges: Set<string>): Set<string> {
+	for (const [name, dependency] of Object.entries(tree.dependencies ?? {})) {
+		for (const edge of dependency.invalid?.split(/, (?=")/u) ?? [])
+			edges.add(`${name} ${edge}`);
+		invalidEdges(dependency, edges);
+	}
+	return edges;
+}
+
+const consumerLockSchema = z.object({
+	packages: z.record(
+		z.string(),
+		z.looseObject({
+			peerDependenciesMeta: z
+				.record(z.string(), z.looseObject({ optional: z.boolean().optional() }))
+				.optional(),
+		}),
+	),
 });
 
-export function allowlistedHoistedEffectNpmLsProblem(
+type ConsumerLock = z.infer<typeof consumerLockSchema>;
+
+async function readConsumerLock(consumerDir: string): Promise<ConsumerLock> {
+	return consumerLockSchema.parse(
+		JSON.parse(await readFile(join(consumerDir, "package-lock.json"), "utf8")),
+	);
+}
+
+function optionalPeers(lock: ConsumerLock): ReadonlySet<string> {
+	return new Set(
+		Object.values(lock.packages).flatMap((entry) =>
+			Object.entries(entry.peerDependenciesMeta ?? {})
+				.filter(([, meta]) => meta.optional === true)
+				.map(([name]) => name),
+		),
+	);
+}
+
+export function assertCustomerDependencyTree(
 	consumerDir: string,
-	effectVersion: string,
-): string {
-	return `invalid: effect@${effectVersion} ${resolve(consumerDir, "node_modules/effect")}`;
+	stdout: string,
+	lock: ConsumerLock,
+): void {
+	const tree = npmTreeSchema.parse(JSON.parse(stdout));
+	const unusedOptionalPeers = optionalPeers(lock);
+	const problems = (tree.problems ?? []).filter((problem) => {
+		const name = /^extraneous: (@?[^@\s]+)@/u.exec(problem)?.[1];
+		return name === undefined || !unusedOptionalPeers.has(name);
+	});
+	const effect = resolve(consumerDir, "node_modules/effect");
+	const unexpected = [
+		...problems.filter(
+			(problem) =>
+				!/^invalid: effect@\S+ /u.test(problem) ||
+				!problem.endsWith(` ${effect}`),
+		),
+		...[...invalidEdges(tree, new Set())].filter(
+			(edge) =>
+				!edge.startsWith("effect ") ||
+				!ALCHEMY_PINNED_EFFECT_PEER.test(edge.slice("effect ".length)),
+		),
+	];
+	if (unexpected.length > 0)
+		throw new Error(
+			`npm ls reported unexpected problems:\n${unexpected.join("\n")}`,
+		);
+	if (problems.length === 0)
+		throw new Error(
+			"Alchemy's @distilled.cloud packages now accept the installed effect; remove ALCHEMY_PINNED_EFFECT_PEER",
+		);
 }
 
 export async function listSdkConsumerDependencyTree(
 	consumerDir: string,
 	npmConfig: readonly string[],
 	env: NodeJS.ProcessEnv,
-	workspace?: string,
 ): Promise<void> {
-	let stdout = "";
-	let exitCode = 0;
-	let execError: unknown;
+	let stdout: string;
 	try {
-		const result = await exec("npm", ["ls", "--all", "--json", ...npmConfig], {
+		({ stdout } = await exec("npm", ["ls", "--all", "--json", ...npmConfig], {
 			cwd: consumerDir,
 			env,
-			maxBuffer: 16 * 1024 * 1024,
+			maxBuffer: 64 * 1024 * 1024,
 			timeout: 120_000,
-		});
-		stdout = result.stdout;
+		}));
 	} catch (error) {
-		execError = error;
-		exitCode = 1;
 		const captured = execFileStdoutSchema.safeParse(error);
-		if (captured.success) stdout = captured.data.stdout;
-		else throw error;
+		if (!captured.success || captured.data.stdout === "") throw error;
+		stdout = captured.data.stdout;
 	}
-	if (!stdout) throw new Error("npm ls produced no JSON output");
-	const problems = npmLsProblemsSchema.parse(JSON.parse(stdout)).problems ?? [];
-	if (exitCode === 0 && problems.length === 0) return;
-	const effectVersion =
-		workspace === undefined
-			? undefined
-			: resolveSdkConsumerEffectVersion(workspace);
-	if (effectVersion === undefined) {
-		if (exitCode === 0 && problems.length === 0) return;
-		if (execError) throw execError;
-		throw new Error(
-			problems.length > 0
-				? `npm ls reported problems:\n${problems.join("\n")}`
-				: "npm ls exited with a non-zero status",
-		);
-	}
-	const allowed = allowlistedHoistedEffectNpmLsProblem(
+	assertCustomerDependencyTree(
 		consumerDir,
-		effectVersion,
+		stdout,
+		await readConsumerLock(consumerDir),
 	);
-	const unexpected = problems.filter((problem) => problem !== allowed);
-	if (unexpected.length > 0)
+}
+
+export async function assertSingleEffectCopy(
+	consumerDir: string,
+): Promise<void> {
+	const lock = await readConsumerLock(consumerDir);
+	const copies = Object.keys(lock.packages).filter((path) =>
+		/(?:^|\/)node_modules\/effect$/u.test(path),
+	);
+	if (copies.length !== 1 || copies[0] !== "node_modules/effect")
 		throw new Error(
-			`npm ls reported unexpected problems:\n${unexpected.join("\n")}`,
+			`A customer install must share one effect copy:\n${copies.join("\n")}`,
 		);
 }
 
@@ -917,26 +903,12 @@ function resolveSdkPeerInstallSpecs(
 	});
 }
 
-export function sdkAdapterConsumerPackageJson(workspace: string) {
-	return {
-		name: "cli-sdk-adapter-consumer",
-		overrides: sdkConsumerOverrides(workspace),
-		version: "1.0.0",
-		private: true,
-		type: "module",
-	};
-}
-
 export function resolveSdkConsumerPeers(workspace: string): readonly string[] {
-	const effect = resolveSdkConsumerEffectVersion(workspace);
-	return [
-		...resolveSdkPeerInstallSpecs(
-			workspace,
-			SDK_CORE_CONSUMER_PEER_ORDER,
-			new Set(),
-		),
-		`effect@${effect}`,
-	];
+	return resolveSdkPeerInstallSpecs(
+		workspace,
+		SDK_CORE_CONSUMER_PEER_ORDER,
+		new Set(),
+	);
 }
 
 export function resolveSdkAdapterConsumerPeers(
@@ -962,6 +934,7 @@ export async function verifyCliSdkArtifacts(
 		const coreArchives: string[] = [];
 		const adapterArchives: string[] = [];
 		const required: string[] = [];
+		const published: Package[] = [];
 		let protobufRange: string | undefined;
 		for (const pkg of artifacts.packages) {
 			if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.tgz$/u.test(pkg.file))
@@ -979,6 +952,7 @@ export async function verifyCliSdkArtifacts(
 					`Duplicate SDK artifact: ${manifest.name}@${manifest.version}`,
 				);
 			addPackage(index, { manifest, archive: await readFile(file) });
+			published.push(manifest);
 			await verifyArchiveBytes(file, workspace, temp);
 			if (sdkAdapterWorkspaceSet.has(pkg.workspace)) adapterArchives.push(file);
 			else coreArchives.push(file);
@@ -994,6 +968,7 @@ export async function verifyCliSdkArtifacts(
 		if (!protobufRange)
 			throw new Error("Staged broker has no protobuf runtime dependency");
 		await indexInstalledPackages(workspace, index);
+		addStandIns(index, published);
 		const cache = join(temp, "npm-cache");
 		const packs = join(temp, "packs");
 		const consumer = join(temp, "consumer");
@@ -1007,7 +982,7 @@ export async function verifyCliSdkArtifacts(
 		const env = isolatedProcessEnv();
 		await writeFile(
 			join(consumer, "package.json"),
-			JSON.stringify(sdkConsumerPackageJson(workspace)),
+			JSON.stringify(sdkConsumerPackageJson("cli-sdk-consumer")),
 		);
 		const corePeers = [
 			...resolveSdkConsumerPeers(workspace),
@@ -1016,7 +991,7 @@ export async function verifyCliSdkArtifacts(
 		const adapterPeers = resolveSdkAdapterConsumerPeers(workspace);
 		for (const spec of [...corePeers, ...adapterPeers])
 			required.push(spec.slice(0, spec.lastIndexOf("@")));
-		const server = await registry(index, packs, cache, undefined, required);
+		const server = await registry(index, packs, undefined, required);
 		try {
 			const npm = [
 				`--registry=${server.url}`,
@@ -1028,190 +1003,203 @@ export async function verifyCliSdkArtifacts(
 				"--fetch-retry-mintimeout=100",
 				"--fetch-retry-maxtimeout=1000",
 			];
-			await exec(
-				"npm",
-				sdkConsumerNpmInstallArgv(npm, [...coreArchives, ...corePeers]),
-				{
-					cwd: consumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: sdkInstallTimeout(process.env),
-				},
-			);
-			await assertCoreSdkConsumerHasNoReact(consumer, npm, env);
-			await cp(
-				join(
-					dirname(fileURLToPath(import.meta.url)),
-					"cli-sdk-acceptance-child.mts",
-				),
-				join(consumer, "acceptance.mts"),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--experimental-strip-types",
-					"--no-warnings",
-					"--",
-					join(consumer, "acceptance.mts"),
-					workspace,
-				],
-				{
-					cwd: consumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: 120_000,
-				},
-			);
-			await cp(
-				join(
-					dirname(fileURLToPath(import.meta.url)),
-					"financial-sdk-acceptance-child.mts",
-				),
-				join(consumer, "financial-acceptance.mts"),
-			);
-			await cp(
-				join(
-					dirname(fileURLToPath(import.meta.url)),
-					"fixtures/financial-sdk-scenario.json",
-				),
-				join(consumer, "financial-scenario.json"),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--experimental-strip-types",
-					"--no-warnings",
-					"--",
-					join(consumer, "financial-acceptance.mts"),
-				],
-				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
-			);
-			await cp(
-				join(
-					dirname(fileURLToPath(import.meta.url)),
-					"iac-sdk-acceptance-child.mts",
-				),
-				join(consumer, "iac-acceptance.mts"),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--experimental-strip-types",
-					"--no-warnings",
-					"--",
-					join(consumer, "iac-acceptance.mts"),
-				],
-				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
-			);
-			await writeFile(
-				join(consumer, "identity.ts"),
-				[
-					'import type { DevRuntime, DevBindlePlan } from "@hobo-labs/cli/commands";',
-					'import { parseArgv as rootParse, CANONICAL_VERBS as rootVerbs } from "@hobo-labs/cli/commands";',
-					'import { parseArgv as subParse, CANONICAL_VERBS as subVerbs } from "@hobo-labs/cli/commands/argv";',
-					"const rootToSub: typeof subParse = rootParse; const subToRoot: typeof rootParse = subParse;",
-					"const rootVerbsToSub: typeof subVerbs = rootVerbs; const subVerbsToRoot: typeof rootVerbs = subVerbs;",
-					"void [rootToSub, subToRoot, rootVerbsToSub, subVerbsToRoot];",
-					'import type { ComponentHostPort, Streamer, ParsedComponentDescriptor, ProviderDescriptor, LinkRequest, HttpRequest } from "@hobo-labs/core";',
-					"declare const host: ComponentHostPort; declare const streamer: Streamer;",
-					"declare const component: ParsedComponentDescriptor; declare const providers: readonly ProviderDescriptor[];",
-					"declare const links: readonly LinkRequest[]; declare const probe: HttpRequest;",
-					"const plan: DevBindlePlan = { component, providers, links, probe };",
-					"const runtime: DevRuntime = { componentHost: host, streamer, plan, readEvents: () => [] }; void runtime;",
-				].join("\n"),
-			);
-			await writeFile(
-				join(consumer, "tsconfig.json"),
-				JSON.stringify({
-					compilerOptions: {
-						strict: true,
-						noEmit: true,
-						target: "ES2022",
-						module: "NodeNext",
-						moduleResolution: "NodeNext",
-						types: [],
-						skipLibCheck: false,
+			const verifyCoreConsumer = async () => {
+				await exec(
+					"npm",
+					sdkConsumerNpmInstallArgv(npm, [...coreArchives, ...corePeers]),
+					{
+						cwd: consumer,
+						env,
+						maxBuffer: 16 * 1024 * 1024,
+						timeout: sdkInstallTimeout(process.env),
 					},
-					include: ["identity.ts"],
-				}),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--",
-					join(consumer, "node_modules/typescript/bin/tsc"),
-					"-p",
-					"tsconfig.json",
-				],
-				{
-					cwd: consumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: 120_000,
-				},
-			);
-			await writeFile(
-				join(consumer, "iac-tsconfig.json"),
-				JSON.stringify({
-					extends: "./tsconfig.json",
-					compilerOptions: { skipLibCheck: true },
-					include: ["iac-acceptance.mts"],
-				}),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--",
-					join(consumer, "node_modules/typescript/bin/tsc"),
-					"-p",
-					"iac-tsconfig.json",
-				],
-				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
-			);
-			const adapterConsumer = join(temp, "adapter-consumer");
-			await mkdir(adapterConsumer);
-			await writeFile(
-				join(adapterConsumer, "package.json"),
-				JSON.stringify(sdkAdapterConsumerPackageJson(workspace)),
-			);
-			await exec(
-				"npm",
-				sdkConsumerNpmInstallArgv(npm, [
-					...coreArchives,
-					...adapterArchives,
-					...corePeers,
-					...adapterPeers,
-				]),
-				{
-					cwd: adapterConsumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: sdkInstallTimeout(process.env),
-				},
-			);
-			await listSdkConsumerDependencyTree(adapterConsumer, npm, env, workspace);
-			await cp(
-				join(
-					dirname(fileURLToPath(import.meta.url)),
-					"cli-sdk-adapters-acceptance-child.mts",
-				),
-				join(adapterConsumer, "adapters-acceptance.mts"),
-			);
-			await exec(
-				process.execPath,
-				[
-					"--experimental-strip-types",
-					"--no-warnings",
-					"--",
+				);
+				await assertCoreSdkConsumerHasNoReact(consumer, npm, env);
+				await assertSingleEffectCopy(consumer);
+				await listSdkConsumerDependencyTree(consumer, npm, env);
+				await cp(
+					join(
+						dirname(fileURLToPath(import.meta.url)),
+						"cli-sdk-acceptance-child.mts",
+					),
+					join(consumer, "acceptance.mts"),
+				);
+				await exec(
+					process.execPath,
+					[
+						"--experimental-strip-types",
+						"--no-warnings",
+						"--",
+						join(consumer, "acceptance.mts"),
+						workspace,
+					],
+					{
+						cwd: consumer,
+						env,
+						maxBuffer: 16 * 1024 * 1024,
+						timeout: 120_000,
+					},
+				);
+				await cp(
+					join(
+						dirname(fileURLToPath(import.meta.url)),
+						"financial-sdk-acceptance-child.mts",
+					),
+					join(consumer, "financial-acceptance.mts"),
+				);
+				await cp(
+					join(
+						dirname(fileURLToPath(import.meta.url)),
+						"fixtures/financial-sdk-scenario.json",
+					),
+					join(consumer, "financial-scenario.json"),
+				);
+				await exec(
+					process.execPath,
+					[
+						"--experimental-strip-types",
+						"--no-warnings",
+						"--",
+						join(consumer, "financial-acceptance.mts"),
+					],
+					{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+				);
+				await cp(
+					join(
+						dirname(fileURLToPath(import.meta.url)),
+						"iac-sdk-acceptance-child.mts",
+					),
+					join(consumer, "iac-acceptance.mts"),
+				);
+				await exec(
+					process.execPath,
+					[
+						"--experimental-strip-types",
+						"--no-warnings",
+						"--",
+						join(consumer, "iac-acceptance.mts"),
+					],
+					{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+				);
+				await writeFile(
+					join(consumer, "identity.ts"),
+					[
+						'import type { DevRuntime, DevBindlePlan } from "@hobo-labs/cli/commands";',
+						'import { parseArgv as rootParse, CANONICAL_VERBS as rootVerbs } from "@hobo-labs/cli/commands";',
+						'import { parseArgv as subParse, CANONICAL_VERBS as subVerbs } from "@hobo-labs/cli/commands/argv";',
+						"const rootToSub: typeof subParse = rootParse; const subToRoot: typeof rootParse = subParse;",
+						"const rootVerbsToSub: typeof subVerbs = rootVerbs; const subVerbsToRoot: typeof rootVerbs = subVerbs;",
+						"void [rootToSub, subToRoot, rootVerbsToSub, subVerbsToRoot];",
+						'import type { ComponentHostPort, Streamer, ParsedComponentDescriptor, ProviderDescriptor, LinkRequest, HttpRequest } from "@hobo-labs/core";',
+						"declare const host: ComponentHostPort; declare const streamer: Streamer;",
+						"declare const component: ParsedComponentDescriptor; declare const providers: readonly ProviderDescriptor[];",
+						"declare const links: readonly LinkRequest[]; declare const probe: HttpRequest;",
+						"const plan: DevBindlePlan = { component, providers, links, probe };",
+						"const runtime: DevRuntime = { componentHost: host, streamer, plan, readEvents: () => [] }; void runtime;",
+					].join("\n"),
+				);
+				await writeFile(
+					join(consumer, "tsconfig.json"),
+					JSON.stringify({
+						compilerOptions: {
+							strict: true,
+							noEmit: true,
+							target: "ES2022",
+							module: "NodeNext",
+							moduleResolution: "NodeNext",
+							types: [],
+							skipLibCheck: false,
+						},
+						include: ["identity.ts"],
+					}),
+				);
+				await exec(
+					process.execPath,
+					[
+						"--",
+						join(consumer, "node_modules/typescript/bin/tsc"),
+						"-p",
+						"tsconfig.json",
+					],
+					{
+						cwd: consumer,
+						env,
+						maxBuffer: 16 * 1024 * 1024,
+						timeout: 120_000,
+					},
+				);
+				await writeFile(
+					join(consumer, "acceptance-tsconfig.json"),
+					JSON.stringify({
+						extends: "./tsconfig.json",
+						compilerOptions: { skipLibCheck: true },
+						include: ["iac-acceptance.mts", "financial-acceptance.mts"],
+					}),
+				);
+				await exec(
+					process.execPath,
+					[
+						"--",
+						join(consumer, "node_modules/typescript/bin/tsc"),
+						"-p",
+						"acceptance-tsconfig.json",
+					],
+					{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+				);
+			};
+			const verifyAdapterConsumer = async () => {
+				const adapterConsumer = join(temp, "adapter-consumer");
+				await mkdir(adapterConsumer);
+				await writeFile(
+					join(adapterConsumer, "package.json"),
+					JSON.stringify(sdkConsumerPackageJson("cli-sdk-adapter-consumer")),
+				);
+				await exec(
+					"npm",
+					sdkConsumerNpmInstallArgv(npm, [
+						...coreArchives,
+						...adapterArchives,
+						...corePeers,
+						...adapterPeers,
+					]),
+					{
+						cwd: adapterConsumer,
+						env,
+						maxBuffer: 16 * 1024 * 1024,
+						timeout: sdkInstallTimeout(process.env),
+					},
+				);
+				await assertSingleEffectCopy(adapterConsumer);
+				await listSdkConsumerDependencyTree(adapterConsumer, npm, env);
+				await cp(
+					join(
+						dirname(fileURLToPath(import.meta.url)),
+						"cli-sdk-adapters-acceptance-child.mts",
+					),
 					join(adapterConsumer, "adapters-acceptance.mts"),
-				],
-				{
-					cwd: adapterConsumer,
-					env,
-					maxBuffer: 16 * 1024 * 1024,
-					timeout: 120_000,
-				},
-			);
+				);
+				await exec(
+					process.execPath,
+					[
+						"--experimental-strip-types",
+						"--no-warnings",
+						"--",
+						join(adapterConsumer, "adapters-acceptance.mts"),
+					],
+					{
+						cwd: adapterConsumer,
+						env,
+						maxBuffer: 16 * 1024 * 1024,
+						timeout: 120_000,
+					},
+				);
+			};
+			const outcomes = await Promise.allSettled([
+				verifyCoreConsumer(),
+				verifyAdapterConsumer(),
+			]);
+			for (const outcome of outcomes)
+				if (outcome.status === "rejected") throw outcome.reason;
 		} finally {
 			await server.close();
 		}

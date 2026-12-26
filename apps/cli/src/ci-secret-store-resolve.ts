@@ -227,13 +227,18 @@ export async function ensureDeployReader(input: {
 		).project.id;
 		made.push(RELAY_LAYOUT_NAMES.deployProject);
 	}
-	let deployCredentialIdentityId = input.found.deployCredentialIdentityId;
+	const admin = createInfisicalAdmin({
+		siteUrl: input.siteUrl,
+		accessToken: input.session,
+		...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
+	});
+	let deployCredentialIdentityId =
+		input.found.deployCredentialIdentityId ??
+		(await admin.findProjectIdentity({
+			projectId: deployProjectId,
+			name: RELAY_LAYOUT_NAMES.readerIdentity,
+		}));
 	if (deployCredentialIdentityId === undefined) {
-		const admin = createInfisicalAdmin({
-			siteUrl: input.siteUrl,
-			accessToken: input.session,
-			...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
-		});
 		deployCredentialIdentityId = (
 			await admin.createProjectIdentity({
 				projectId: deployProjectId,
@@ -241,9 +246,10 @@ export async function ensureDeployReader(input: {
 				role: "viewer",
 			})
 		).identityId;
-		await admin.attachOidcAuth(deployCredentialIdentityId, input.readerTrust);
 		made.push(RELAY_LAYOUT_NAMES.readerIdentity);
 	}
+	if (!(await admin.oidcAuthAttached(deployCredentialIdentityId)))
+		await admin.attachOidcAuth(deployCredentialIdentityId, input.readerTrust);
 	return { deployProjectId, deployCredentialIdentityId, created: made };
 }
 

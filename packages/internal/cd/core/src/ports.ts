@@ -618,6 +618,36 @@ export interface RunbookExecutor {
 	): Promise<Outcome<JsonObject>>;
 }
 
+export type ActionSubject = Readonly<{
+	promotionId: string;
+	campId: CampId;
+	buildId: BuildId;
+	pipeline: string;
+	node: string;
+}>;
+
+export type ActionTarget = Readonly<{ action: string; campId: CampId }>;
+
+export type ActionRequest = Readonly<{
+	action: string;
+	idempotencyKey: string;
+	attempt: number;
+	inputs: JsonObject;
+	subject: ActionSubject;
+	deadlineAtMs: number;
+	compensates?: string;
+}>;
+
+export type ActionProgress = Readonly<{ status: "succeeded" | "running" }>;
+
+export interface ActionExecutor {
+	supports(target: ActionTarget): Promise<boolean>;
+	execute(
+		request: ActionRequest,
+		ctx: CdContext,
+	): Promise<Outcome<ActionProgress>>;
+}
+
 export type SuiteTarget = Readonly<{ suite: string; campId: CampId }>;
 
 export interface VerifyPort {
@@ -1464,6 +1494,7 @@ export interface CdFactories {
 			readonly rollouts: RolloutOrchestrator;
 			readonly verification: VerificationEngine;
 			readonly runbooks: RunbookExecutor;
+			readonly actions: ActionExecutor;
 			readonly suites: VerifyPort;
 			readonly notify: NotificationPort;
 			readonly campPolicy: CampPolicy;

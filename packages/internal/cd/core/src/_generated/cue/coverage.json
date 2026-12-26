@@ -1,6 +1,6 @@
 {
-  "supported": 262,
-  "total": 325,
+  "supported": 278,
+  "total": 341,
   "definitions": [
     {
       "name": "Digest",
@@ -625,63 +625,159 @@
       ]
     },
     {
-      "name": "Availability",
+      "name": "HookRef",
       "file": "pipelines.cue",
-      "line": 24,
+      "line": 21,
       "supported": true
     },
     {
-      "name": "AutoPromotion",
+      "name": "Availability",
       "file": "pipelines.cue",
       "line": 25,
       "supported": true
     },
     {
-      "name": "RolloutStrategy",
+      "name": "AutoPromotion",
       "file": "pipelines.cue",
       "line": 26,
       "supported": true
     },
     {
-      "name": "PolicyMode",
+      "name": "RolloutStrategy",
       "file": "pipelines.cue",
       "line": 27,
       "supported": true
     },
     {
-      "name": "HookKind",
+      "name": "PolicyMode",
       "file": "pipelines.cue",
-      "line": 32,
+      "line": 28,
       "supported": true
     },
     {
-      "name": "HookPoint",
+      "name": "HookKind",
       "file": "pipelines.cue",
       "line": 33,
       "supported": true
     },
     {
-      "name": "HookRecord",
+      "name": "HookPoint",
       "file": "pipelines.cue",
-      "line": 35,
+      "line": 34,
       "supported": true
     },
     {
-      "name": "BuildOriginSlotRecord",
+      "name": "TaskInputName",
+      "file": "pipelines.cue",
+      "line": 36,
+      "supported": true
+    },
+    {
+      "name": "TaskDelayMs",
+      "file": "pipelines.cue",
+      "line": 37,
+      "supported": true
+    },
+    {
+      "name": "TaskWaitMs",
+      "file": "pipelines.cue",
+      "line": 38,
+      "supported": true
+    },
+    {
+      "name": "TaskAttempts",
+      "file": "pipelines.cue",
+      "line": 39,
+      "supported": true
+    },
+    {
+      "name": "TaskText",
+      "file": "pipelines.cue",
+      "line": 40,
+      "supported": true
+    },
+    {
+      "name": "TaskInteger",
       "file": "pipelines.cue",
       "line": 41,
       "supported": true
     },
     {
+      "name": "TaskValueRecord",
+      "file": "pipelines.cue",
+      "line": 43,
+      "supported": true
+    },
+    {
+      "name": "TaskArgumentRecord",
+      "file": "pipelines.cue",
+      "line": 45,
+      "supported": true
+    },
+    {
+      "name": "HookRecord",
+      "file": "pipelines.cue",
+      "line": 50,
+      "supported": true
+    },
+    {
+      "name": "TaskInputType",
+      "file": "pipelines.cue",
+      "line": 60,
+      "supported": true
+    },
+    {
+      "name": "TaskInputRecord",
+      "file": "pipelines.cue",
+      "line": 62,
+      "supported": true
+    },
+    {
+      "name": "TaskDefinitionRecord",
+      "file": "pipelines.cue",
+      "line": 76,
+      "supported": true
+    },
+    {
+      "name": "TaskCallRecord",
+      "file": "pipelines.cue",
+      "line": 103,
+      "supported": true
+    },
+    {
+      "name": "TaskStepState",
+      "file": "pipelines.cue",
+      "line": 113,
+      "supported": true
+    },
+    {
+      "name": "TaskStepKey",
+      "file": "pipelines.cue",
+      "line": 115,
+      "supported": true
+    },
+    {
+      "name": "TaskStepRecord",
+      "file": "pipelines.cue",
+      "line": 117,
+      "supported": true
+    },
+    {
+      "name": "BuildOriginSlotRecord",
+      "file": "pipelines.cue",
+      "line": 130,
+      "supported": true
+    },
+    {
       "name": "StagePercents",
       "file": "pipelines.cue",
-      "line": 71,
+      "line": 160,
       "supported": true
     },
     {
       "name": "NodeCommon",
       "file": "pipelines.cue",
-      "line": 74,
+      "line": 163,
       "supported": false,
       "unsupported": [
         {
@@ -694,7 +790,7 @@
     {
       "name": "ListNode",
       "file": "pipelines.cue",
-      "line": 93,
+      "line": 182,
       "supported": false,
       "unsupported": [
         {
@@ -707,7 +803,7 @@
     {
       "name": "PlacedNode",
       "file": "pipelines.cue",
-      "line": 101,
+      "line": 190,
       "supported": false,
       "unsupported": [
         {
@@ -730,7 +826,7 @@
     {
       "name": "BindleNode",
       "file": "pipelines.cue",
-      "line": 113,
+      "line": 202,
       "supported": false,
       "unsupported": [
         {
@@ -753,33 +849,33 @@
     {
       "name": "RailNode",
       "file": "pipelines.cue",
-      "line": 114,
+      "line": 203,
       "supported": false,
       "unsupported": [
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:114:15"
+          "at": "pipelines.cue:203:15"
         },
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:114:57"
+          "at": "pipelines.cue:203:57"
         }
       ]
     },
     {
       "name": "PipelineNodeRecord",
       "file": "pipelines.cue",
-      "line": 117,
+      "line": 206,
       "supported": false,
       "unsupported": [
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:114:15",
+          "at": "pipelines.cue:203:15",
           "via": "#RailNode"
         },
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:114:57",
+          "at": "pipelines.cue:203:57",
           "via": "#RailNode"
         },
         {
@@ -802,31 +898,31 @@
     {
       "name": "PipelineBase",
       "file": "pipelines.cue",
-      "line": 119,
+      "line": 208,
       "supported": true
     },
     {
       "name": "PipelineRecord",
       "file": "pipelines.cue",
-      "line": 126,
+      "line": 216,
       "supported": false,
       "unsupported": [
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:127:2"
+          "at": "pipelines.cue:217:2"
         },
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:131:2"
+          "at": "pipelines.cue:221:2"
         },
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:114:15",
+          "at": "pipelines.cue:203:15",
           "via": "#RailNode"
         },
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:114:57",
+          "at": "pipelines.cue:203:57",
           "via": "#RailNode"
         },
         {
@@ -849,27 +945,27 @@
     {
       "name": "Pipeline",
       "file": "pipelines.cue",
-      "line": 138,
+      "line": 228,
       "supported": false,
       "unsupported": [
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:127:2",
+          "at": "pipelines.cue:217:2",
           "via": "#PipelineRecord"
         },
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:131:2",
+          "at": "pipelines.cue:221:2",
           "via": "#PipelineRecord"
         },
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:114:15",
+          "at": "pipelines.cue:203:15",
           "via": "#RailNode"
         },
         {
           "construct": "embedding:open-nested",
-          "at": "pipelines.cue:114:57",
+          "at": "pipelines.cue:203:57",
           "via": "#RailNode"
         },
         {
@@ -892,7 +988,7 @@
     {
       "name": "BuildAvailabilityRecord",
       "file": "pipelines.cue",
-      "line": 140,
+      "line": 230,
       "supported": true
     },
     {

@@ -5,7 +5,6 @@ import {
 	assertJsonFieldEquals,
 	assertStdoutContains,
 	runHoboCli,
-	runHoboComposedCli,
 } from "../steps/implementations.ts";
 import { createWorld } from "../steps/world.ts";
 
@@ -18,9 +17,9 @@ describe("CLI help and doctor", () => {
 		assertStdoutContains(world, "doctor");
 	});
 
-	it("runs the composed doctor and returns an offline JSON report", () => {
+	it("runs the doctor and returns an offline JSON report", () => {
 		const world = createWorld("cli-help-and-doctor");
-		runHoboComposedCli(world, "doctor --offline --json");
+		runHoboCli(world, "doctor --offline --json");
 		assertExitCode(world, 0);
 		assertJsonEnvelopeShape(world);
 		assertJsonFieldEquals(world, "verb", "doctor");

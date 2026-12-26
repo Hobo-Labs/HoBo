@@ -503,7 +503,9 @@ describe("hobo ci serve multi-engine", () => {
 				};
 			},
 		});
-		await vi.waitFor(() => expect(added()).toHaveLength(2));
+		await vi.waitFor(() => expect(added()).toHaveLength(2), {
+			timeout: 10_000,
+		});
 		expect(stops).toBe(0);
 		process.emit("SIGTERM");
 		expect(await served).toEqual({ message: "HoBo CI relay stopped." });

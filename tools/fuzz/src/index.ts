@@ -11,6 +11,7 @@ export {
 	MAX_HARNESS_BYTES,
 } from "./harness.js";
 export {
+	type FuzzValue,
 	hashManifest,
 	hasPrototypePollution,
 	parseOrReject,

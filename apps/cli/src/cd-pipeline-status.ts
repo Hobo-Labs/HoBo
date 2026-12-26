@@ -20,7 +20,7 @@ const MOVING: ReadonlySet<PromotionState> = new Set([
 	PromotionState.VERIFYING,
 ]);
 
-function isMoving(promotion: PromotionRecord): boolean {
+export function isMoving(promotion: PromotionRecord): boolean {
 	return MOVING.has(promotion.state);
 }
 

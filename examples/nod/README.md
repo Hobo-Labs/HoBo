@@ -147,8 +147,15 @@ operating system would conflict. It opens no port and does not install the
    `choose_secret_store` with family `cd`. Sign in through your private
    owner channel. The store holds the sign-in token, database password
    and encryption key for this project.
-3. Run these commands from `examples/nod`. Use the same HoBo home and
-   project directory for every command.
+3. Run `hobo serve control` from `examples/nod`, open the sign-in link it
+   prints and choose **Install Nod**. The page says what the install does,
+   shows each step and offers **Open my Nod** when it answers. Keep the command
+   running until then. You can reload the page. If the command stops, run it
+   again, open the new link and continue the same install. Then go to step 4.
+
+   To install from the terminal instead, run these commands from
+   `examples/nod`. Use the same HoBo home and project directory for every
+   command.
 
    ```sh
    export HOBO_HOME="${HOBO_HOME:-$HOME/.hobo}"
@@ -864,7 +871,7 @@ an error code until nothing blocks the move. It refuses these sources:
 | An assistant started with `hobo up` | Keep it running where it is. |
 | Data only in the desktop app | Install a server separately. Connecting the app to a server does not move its data. |
 | An external database | Plan the move by hand with your database provider's backup. |
-| Another Nod revision | Upgrade a separate copy first, as described [below](#review-an-upgrade-on-an-isolated-host). |
+| Another Nod revision | Upgrade a separate copy first, as described [below](#upgrade-nod-in-stages). |
 
 Have the owner approve the printed plan `digest`. Any change to the facts
 gives a new digest that needs a new approval. The one exception is the final
@@ -1143,28 +1150,122 @@ machine:
 
 A return between two real hosts has not been recorded yet.
 
-## Review an upgrade on an isolated host
+## Upgrade Nod in stages
 
-Before stopping a healthy installation, follow the upstream
-[Nod server operations guide](https://nod.n8n.io/docs/deploy/server-operations/)
-and test an encrypted archive from the current revision in a separate
-project. Record when the verified upgrade bundle expires. Include room
-for restored volumes and both image sets in the disk estimate.
+This folder pins one Nod version in [`src/pinned-revision.ts`](src/pinned-revision.ts).
+[`src/release.ts`](src/release.ts) also lists the next one:
 
-Check the resulting evidence with `node examples/nod/src/upgrade-preflight.mts`.
-Supply `--current`, `--candidate` and `--archiveRevision` as full Git
-revisions, `--architecture` as the bundle's Node architecture name (such as
-`x64`), `--validUntil` as a UTC ISO timestamp with milliseconds, and
-`--availableBytes` and `--requiredBytes` as whole bytes on the isolated
-host. Use `--restoreVerified` only after testing the matching archive.
-The preflight checks the supplied evidence and makes no changes.
+| Nod | Revision | Used for |
+| --- | --- | --- |
+| 14 December 2026 | `3ff582d06657b438ef8c2ad2f496290e8f0e4fc5` | New installations |
+| 0.11.4 | `06ac45b156f514ab4f60ff5d8f19924de22c90ce` | The upgrade |
 
-If a canary fails after database migration, stop its writers. Restore the
-previous revision and its matching pre-update archive into a separate
-project. Verify history, files and native owner access, and confirm only one
-scheduler is active before changing traffic. Keep the upgraded volumes
-separate from the recovery installation. Expand rollout only after review
-of the canary and a fresh approval.
+Nod changes its database when a new version starts, and the earlier version
+must not start on the changed database. So you try the upgrade on a canary
+first, a separate Nod that holds only made-up data. Your own Nod comes after
+that, and only with your approval.
+
+Use one HoBo home for the canary and your own Nod. Both use port 4312, so only
+one can run at a time. Run `hobo down` in your own folder while you test. An
+approval counts only canaries from the same HoBo home.
+
+1. Create the canary, then prepare and start it as in
+   [Start the assistant](#start-the-assistant). Chat with it, save a login in
+   Nod’s Vault and let it write a file, so there is something to check.
+
+   ```sh
+   pnpm --silent upgrade canary --home "$HOBO_HOME" --folder /absolute/path/nod-canary
+   ```
+
+2. Build the new images while Nod runs. The result is valid for seven days.
+   Change that with `--valid-days`, up to 30. On a computer without internet
+   access, load the images and copy the `upgrades/nod/assets` folder from the
+   HoBo home of a computer that ran this command, then add `--offline`.
+
+   ```sh
+   pnpm --silent upgrade prepare --home "$HOBO_HOME"
+   ```
+
+3. Make a backup in the canary’s folder with
+   [`pnpm --silent backup run`](#back-up-nod), then upgrade the canary.
+
+   ```sh
+   pnpm --silent upgrade run --home "$HOBO_HOME" \
+     --folder /absolute/path/nod-canary \
+     --recovery-folder /absolute/path/nod-canary-recovered
+   ```
+
+   HoBo first creates the recovery folder, prepares it and opens its owner
+   store. The store is chosen per folder, so the first run usually stops
+   there, with Nod still running. Connect the store for the recovery folder as
+   in [Start the assistant](#start-the-assistant), then run the command again.
+   Stay at the terminal, because your store may ask you to sign in more than once.
+4. Repeat with a second canary and `--inject-failure`. HoBo then fails the
+   upgrade on purpose after the database has changed, and you see the recovery.
+   Only a canary accepts this option.
+5. Read `pnpm --silent upgrade report --home "$HOBO_HOME"`. To go on, make a
+   backup of your own Nod and run the upgrade for its folder. HoBo refuses and
+   prints an approval code for exactly that folder, version and set of images.
+   Run it again with `--approve` and that code. A new preparation needs a new
+   approval.
+
+Before it stops anything, `upgrade run` measures these facts itself and
+refuses if one does not hold:
+
+| Reason | What it means |
+| --- | --- |
+| `no-newer-revision` | The folder already holds the newest version. |
+| `candidate-not-prepared` | An image is missing, or is not the one that was prepared. |
+| `incompatible-architecture` | The images do not match Docker’s own platform. |
+| `preparation-expired` | The preparation is past its limit. |
+| `verified-backup-required` | The newest backup does not open completely, is from another version or project, or a later one was cut off. |
+| `installation-unhealthy` | A service is not ready, or Nod refuses its access token. |
+| `recovery-folder-in-use` | The recovery folder holds something other than an unused copy of the current version. |
+| `another-nod-running` | Another Nod server runs on this computer. |
+| `insufficient-or-unknown-disk` | There is no room for another backup and a restored copy next to the upgraded one. |
+| `passed-canary-required` | No canary has passed with these exact images. |
+| `owner-approval-required` | The approval is missing or is for another plan. |
+
+It then waits until Nod is idle, stops everything that can write, takes one more encrypted
+backup and starts the new version in the same folder. The project name,
+volumes and credentials stay the same. The upgrade counts only if the message
+history, the contents of every workspace file, the saved logins and the channels
+are unchanged, the same access token still signs in, and exactly one Nod
+server runs. The check reads Nod’s database and files. It does not ask the
+model for a reply.
+
+| When it fails | What HoBo does |
+| --- | --- |
+| Before the new version starts | It starts the earlier version again in the same folder. The data was not changed. |
+| After the new version started | It stops the upgraded Nod, restores the last backup into the recovery folder and starts the earlier version there. Use that folder from then on. |
+| The command is cut off | Run the same command again. It finishes one of the two steps above. |
+
+A recovery renews the access token, so sign in again with the new sign-in
+entry. Anything written after the last backup stays only in the upgraded
+volumes, which HoBo keeps and never starts again. Neither the earlier version
+nor the replaced copy can start there: preparation refuses the earlier version, and
+`hobo up` refuses a Nod that was restored elsewhere. Remove those volumes yourself once you
+no longer need them.
+
+A `backup schedule` that was running keeps the old version and stops making
+backups. Start it again after the upgrade. You can then delete a recovery
+folder that was not needed.
+
+On December 26, 2026, both paths ran on one computer with Docker, both sets of
+images and the model already prepared. The data was made up: two messages, one
+Vault login, one schedule and three files or fewer. No channel was connected, so moving a
+connected channel is not tested yet.
+
+| Observed | Upgrade | Failure on purpose after the database change, then recovery |
+| --- | --- | --- |
+| Nod unavailable, at most | 64.6 s | 144.8 s |
+| Nod servers running afterwards | 1 | 1 |
+| Access token | Unchanged | Renewed |
+
+More data takes longer.
+
+An upgrade changes `src/pinned-revision.ts` and `local.compose.json` in the
+folder. Keep those changes when you update your checkout.
 
 ## Measure a first session
 

@@ -48,9 +48,76 @@ message PipelineGraphNode {
   optional string placement = 10;
   optional string decision_id = 11;
   optional GraphQualified qualified = 12;
+  optional GraphDelivery delivery = 13;
+}
+
+message GraphReason {
+  string code = 1;
+  string message = 2;
+  optional string remediation = 3;
+  optional string subject = 4;
+}
+
+message GraphPromotion {
+  string promotion_id = 1;
+  string state = 2;
+  string build_id = 3;
+  repeated string camp_ids = 4;
+  string requested_by = 5;
+  string requested_at = 6;
+  repeated GraphReason reasons = 7;
+}
+
+message GraphCandidate {
+  string build_id = 1;
+  string alias = 2;
+  string lineage = 3;
+  string available_at = 4;
+  double remaining_soak_ms = 5;
+}
+
+message GraphExemption {
+  string build_id = 1;
+  string camp_id = 2;
+  string approved_by = 3;
+  string approved_at = 4;
+  string expires_at = 5;
+  string reason = 6;
+}
+
+message GraphVerification {
+  string verification_id = 1;
+  string camp_id = 2;
+  string build_id = 3;
+  string verdict = 4;
+  string started_at = 5;
+  optional string finished_at = 6;
+  optional string rerun_of = 7;
+  optional string requested_by = 8;
+  optional string request_reason = 9;
+  repeated GraphReason reasons = 10;
+}
+
+message GraphDelivery {
+  repeated GraphCandidate candidates = 1;
+  repeated GraphExemption exemptions = 2;
+  repeated GraphPromotion approvals = 3;
+  repeated GraphPromotion moving = 4;
+  repeated GraphPromotion finished = 5;
+  repeated GraphVerification verifications = 6;
+}
+
+message GraphProposal {
+  string proposal_id = 1;
+  string verb = 2;
+  string subject = 3;
+  string reason = 4;
+  string proposed_by = 5;
+  string expires_at = 6;
 }
 
 message PipelineGraph {
   string pipeline = 1;
   repeated PipelineGraphNode nodes = 2;
+  repeated GraphProposal proposals = 3;
 }

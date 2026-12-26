@@ -2,7 +2,8 @@ import {
 	presentAuthMdCredential,
 	recordAuthMdDeployment,
 } from "./auth-md-command.js";
-import { isDefaultHome } from "./hobo-home.js";
+import { accountHoboHome, isDefaultHome } from "./hobo-home.js";
+import { readOfferJournal } from "./offer-journal.js";
 /**
  * `hobo up` composition: deploy through embedded or remote broker.
  *
@@ -117,14 +118,20 @@ import {
 	type OfferAttempt,
 } from "./offer-gate.js";
 import {
+	forgetExpiredClaimTokens,
+	lostClaimToken,
 	refuseUnsavableClaimToken,
 	saveOwnerClaimToken,
 	sessionHoboHome,
+	withholdClaimToken,
 } from "./owner-claim-token.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
+	claimStartedHere,
+	claimStartedHereRemediation,
 	LocalDeploymentOwnerError,
 	localDeploymentHidden,
+	localStarter,
 	otherTenantRemediation,
 	yardDeployStanding,
 } from "./project-ownership.js";
@@ -176,6 +183,7 @@ export interface BrokerAwareUpCommandDeps {
 	 */
 	readonly runtime?: YardRuntime;
 	readonly offerRuntime?: YardRuntime;
+	readonly accountHome?: () => string | undefined;
 	readonly ownerAbsent?: boolean;
 
 	readonly localYardReady?: boolean;
@@ -222,6 +230,7 @@ export function createBrokerAwareUpCommand(
 				deps.ownerAbsent === true || resolveAgentPrincipal(env) !== null;
 			const ownerHome = ownerAbsent ? sessionHoboHome(env) : undefined;
 			let ownerClaim: string | undefined;
+			let shownClaim: JsonObject | undefined;
 			let askingBroker = false;
 			const askBroker = async <T>(request: () => Promise<T>): Promise<T> => {
 				askingBroker = true;
@@ -351,7 +360,9 @@ export function createBrokerAwareUpCommand(
 				const { ownershipStore } = deps;
 				if (target.kind === "local") {
 					if (await localDeploymentHidden(projectDir))
-						return refuseOtherOwner();
+						return (await localStarter(projectDir)) === "this-account"
+							? refuseSignedOutStart(claimStartedHereRemediation)
+							: refuseOtherOwner();
 					const standing =
 						yardUp && financialManifest && ownershipStore
 							? await yardDeployStanding(
@@ -362,14 +373,10 @@ export function createBrokerAwareUpCommand(
 							: "open";
 					if (standing === "other-owner") return refuseOtherOwner();
 					if (standing === "started-signed-out")
-						return {
-							...refuseOtherOwner(),
-							message: "hobo up: this deployment was started while signed out",
-							remediation: [
-								"Run `hobo claim <account>` with the account you signed in as to take it over.",
-								otherTenantRemediation,
-							],
-						};
+						return refuseSignedOutStart([
+							claimStartedHere,
+							otherTenantRemediation,
+						]);
 				}
 
 				// Local zero-config: prefer event-sourced Yard lane when runtime is wired
@@ -466,6 +473,20 @@ export function createBrokerAwareUpCommand(
 						? givenGate
 						: sessionGate;
 				if (gate.kind === "refused") return gate.refusal;
+				const accountHome =
+					ownerAbsent && gate.kind === "none"
+						? (deps.accountHome ?? accountHoboHome)()
+						: undefined;
+				if (accountHome !== undefined) {
+					const { decision } = await readOfferJournal({
+						home: accountHome,
+						projectDir,
+					});
+					if (decision?.kind === "declined") {
+						const accountGate = await authorizeFrom(accountHome);
+						if (accountGate.kind === "refused") return accountGate.refusal;
+					}
+				}
 				const offer = gate.kind === "authorized" ? gate.offer : undefined;
 				const requestRefusal = offer?.refuseRequest({
 					target: target.kind === "local" ? LOCAL_YARD : target.uri,
@@ -739,12 +760,17 @@ export function createBrokerAwareUpCommand(
 								}),
 							),
 					);
-					if (ownerHome !== undefined)
+					if (ownerHome !== undefined) {
 						ownerClaim = await saveOwnerClaimToken(
 							ownerHome,
 							target.uri,
 							session,
 						);
+						if (!ownerClaim)
+							return lostClaimToken(
+								withholdClaimToken(session.expiresAt, session),
+							);
+					}
 					const claimAccess = ownerClaim
 						? { claimHint: ownerClaim }
 						: {
@@ -752,6 +778,8 @@ export function createBrokerAwareUpCommand(
 								claimUrl: session.claimUrl,
 								claimHint: `hobo claim <account> --broker ${target.uri} --token-file -`,
 							};
+					if (!ownerAbsent)
+						shownClaim = { ...claimAccess, expiresAt: session.expiresAt };
 					const credential =
 						agentCredential ??
 						presenter.presentAnonymous({
@@ -760,7 +788,7 @@ export function createBrokerAwareUpCommand(
 							accessToken: session.accessToken,
 							expiresAt: session.expiresAt,
 						});
-					const placed = await askBroker(() =>
+					const answered = await askBroker(() =>
 						client.place({
 							bindleName: definition.name,
 							projectDir,
@@ -772,8 +800,16 @@ export function createBrokerAwareUpCommand(
 						}),
 					);
 
+					const { placed, restrictions, principal, expiresAt } = ((answer) =>
+						ownerAbsent ? withholdClaimToken(answer, session) : answer)({
+						placed: answered,
+						restrictions: session.restrictions,
+						principal: credential.principal,
+						expiresAt: session.expiresAt,
+					});
+
 					emitProgress(
-						`hobo up: temporary deployment ${placed.primaryUrl} — claim before ${session.expiresAt}`,
+						`hobo up: temporary deployment ${placed.primaryUrl} — claim before ${expiresAt}`,
 					);
 					if (ownerAbsent) {
 						emitProgress(
@@ -792,12 +828,12 @@ export function createBrokerAwareUpCommand(
 						placed,
 						target.uri,
 						emitProgress,
-						{ ...claimAccess, expiresAt: session.expiresAt },
+						{ ...claimAccess, expiresAt },
 					);
 					await recordAuthMdDeployment(
 						hoboHome,
 						credential,
-						placed.deploymentId,
+						answered.deploymentId,
 					);
 					if (unbound) return unbound;
 
@@ -805,7 +841,7 @@ export function createBrokerAwareUpCommand(
 						ok: true,
 						status: "deployed_anonymous",
 						code: "HOBO_OK",
-						message: `hobo up: anonymous deploy of ${definition.name} at ${placed.primaryUrl} (claim by ${session.expiresAt})${ownerAbsent ? `. Only the owner can claim it, with this session's HoBo home: ${claimAccess.claimHint}` : ""}${existingNotice(attempt, placed)}`,
+						message: `hobo up: anonymous deploy of ${definition.name} at ${placed.primaryUrl} (claim by ${expiresAt})${ownerAbsent ? `. Only the owner can claim it, with this session's HoBo home: ${claimAccess.claimHint}` : ""}${existingNotice(attempt, placed)}`,
 						data: {
 							command: "up",
 							projectDir,
@@ -816,11 +852,11 @@ export function createBrokerAwareUpCommand(
 							deploymentId: placed.deploymentId,
 							primaryUrl: placed.primaryUrl,
 							...claimAccess,
-							expiresAt: session.expiresAt,
+							expiresAt,
 							ttlSeconds: session.ttlSeconds,
-							restrictions: session.restrictions,
-							principal: credential.principal,
-							principalKind: credential.principal.kind,
+							restrictions,
+							principal,
+							principalKind: principal.kind,
 							credentialScheme: credential.scheme,
 							resources: placed.resources,
 							...remoteOfferData(offer, attempt, placed),
@@ -931,7 +967,7 @@ export function createBrokerAwareUpCommand(
 						code: error.code,
 						message: ownerAbsent
 							? `hobo up: the broker request failed.${unconfirmedClaim(ownerClaim)}`
-							: `hobo up: ${error.message}`,
+							: `hobo up: ${error.message}${unconfirmedOwnClaim(shownClaim)}`,
 						remediation: [
 							`Run \`hobo login --broker <uri>\` for authenticated remote use.`,
 							"Check discovery/anonymous support on the target broker.",
@@ -943,7 +979,7 @@ export function createBrokerAwareUpCommand(
 							hoboHome,
 							...(ownerAbsent
 								? ownerClaim && { claimHint: ownerClaim }
-								: error.data),
+								: { ...error.data, ...shownClaim }),
 						},
 					};
 				}
@@ -957,7 +993,7 @@ export function createBrokerAwareUpCommand(
 					ok: false,
 					status: "error",
 					code: "HOBO_UP_FAILED",
-					message: `hobo up: ${message}${unconfirmedClaim(ownerClaim)}`,
+					message: `hobo up: ${message}${unconfirmedClaim(ownerClaim)}${unconfirmedOwnClaim(shownClaim)}`,
 					remediation:
 						error instanceof LocalDeploymentUnhealthy
 							? error.remediation
@@ -972,6 +1008,7 @@ export function createBrokerAwareUpCommand(
 						hoboHome,
 						error: message,
 						...(ownerClaim && { claimHint: ownerClaim }),
+						...shownClaim,
 						...warning,
 					},
 				};
@@ -981,8 +1018,13 @@ export function createBrokerAwareUpCommand(
 	return {
 		implemented: true,
 		run: async (input) => {
-			const result = await up.run(input);
 			const env = commandEnv(deps, input.context);
+			if (!input.flags.whatIf)
+				await forgetExpiredClaimTokens(
+					sessionHoboHome(env),
+					(deps.now ?? Date.now)(),
+				);
+			const result = await up.run(input);
 			if (deps.ownerAbsent !== true && resolveAgentPrincipal(env) === null)
 				return result;
 			return withoutOwnerDetails(result, [
@@ -1003,6 +1045,12 @@ function commandEnv(
 function unconfirmedClaim(command: string | undefined): string {
 	return command
 		? ` If the broker created a deployment, the owner can claim it with this session's HoBo home: ${command}`
+		: "";
+}
+
+function unconfirmedOwnClaim(access: JsonObject | undefined): string {
+	return access
+		? ` If the broker created a deployment, claim it before ${access.expiresAt}: run ${access.claimHint} and paste this claim token, shown once: ${access.claimToken}`
 		: "";
 }
 
@@ -1216,6 +1264,14 @@ function refuseOtherOwner() {
 		message: "hobo up: deployment belongs to a different principal",
 		remediation: ["Sign in as its owner with `hobo login`."],
 		data: { command: "up" },
+	};
+}
+
+function refuseSignedOutStart(remediation: readonly string[]) {
+	return {
+		...refuseOtherOwner(),
+		message: "hobo up: this deployment was started while signed out",
+		remediation,
 	};
 }
 
