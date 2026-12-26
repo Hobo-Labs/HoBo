@@ -286,10 +286,11 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations, members, workspaces and provider catalogs, and see the
-recorded status and topology of the projects in them. It listens on `127.0.0.1:8792` unless you pass
-`--host` and `--port`. Put a TLS proxy that keeps the `Host` header in front of
-it. It serves none of the routes of `hobo serve control`.
+manage their organizations, members, workspaces and provider catalogs, review provider
+capabilities, and see the recorded status and topology of their projects. It
+listens on `127.0.0.1:8792` unless you pass `--host` and `--port`. Put a TLS
+proxy that keeps the `Host` header in front of it. It serves none of the routes
+of `hobo serve control`.
 
 ```json
 {
@@ -342,6 +343,10 @@ it. It serves none of the routes of `hobo serve control`.
 - The Deployments pages show a deployment only while the person who holds it is a
   member of the organization that lists its project. After a hand-over to someone
   outside the organization, the pages say "Missing".
+- Under "Capabilities", an owner or operator requests a provider by its manifest
+  and an owner who did not request it approves or refuses that version.
+  `hobo plan` and `hobo deploy` do not use these decisions yet: they read the
+  providers added with `hobo add` and `hobo registry add`.
 
 Add `marketplace` to let people browse a registry's entries:
 
@@ -371,7 +376,8 @@ use: those installed in this HoBo home and those that HoBo can deliver to.
 CI runner hosts and providers of your own Yards are not listed, so the rule for
 providers without a decision applies to them.
 
-Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
+Organizations, catalog decisions and capability reviews are kept in `$HOBO_HOME/console`, beside
+the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
 signs everyone out. Run one instance for each home.
 

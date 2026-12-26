@@ -21,6 +21,7 @@ import {
 	FakeRunbooks,
 	FakeSuites,
 	RecordingTelemetry,
+	unfinished,
 } from "./doubles.js";
 import { camp, context, fid, MemoryEventStore, T0 } from "./store.js";
 
@@ -276,6 +277,7 @@ describe("Trails adapter", () => {
 		async (mode) => {
 			const marker = "synthetic-private-provider.invalid";
 			const trails = createTrailsMigrations({
+				contractState: unfinished,
 				execute: async () => {
 					if (mode === "thrown") throw new Error(marker);
 					return {
@@ -302,6 +304,7 @@ describe("Trails adapter", () => {
 
 	it("reads the migration from the build label by default", async () => {
 		const trails = createTrailsMigrations({
+			contractState: unfinished,
 			execute: async () => ({
 				status: "completed",
 				dualWindowOpen: false,
@@ -325,7 +328,10 @@ describe("Trails adapter", () => {
 			dualWindowOpen: true,
 			blockedReasons: ["worker@1 on legacy"],
 		};
-		const trails = createTrailsMigrations({ execute: async () => next });
+		const trails = createTrailsMigrations({
+			execute: async () => next,
+			contractState: unfinished,
+		});
 		const ctx = context(() => T0);
 		expect(
 			(
@@ -349,6 +355,7 @@ describe("Trails adapter", () => {
 		);
 		expect(!failed.ok && failed.reasons[0]?.code).toBe(TRAILS_REASON.failed);
 		const throwing = createTrailsMigrations({
+			contractState: unfinished,
 			execute: async () => {
 				throw new Error("store offline");
 			},
@@ -380,6 +387,7 @@ describe("Trails adapter", () => {
 		const cause = Object.assign(new Error(marker), fields);
 		for (const error of [cause, new Error(marker, { cause })]) {
 			const trails = createTrailsMigrations({
+				contractState: unfinished,
 				execute: async () => {
 					throw error;
 				},
