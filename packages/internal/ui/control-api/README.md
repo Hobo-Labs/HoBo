@@ -307,8 +307,11 @@ alert. The page folds them with the latest one into at most one alert each for
 disk, reachability and backup. A failed read says that alert history is
 unavailable and never clears an alert. Nothing is sent to anyone.
 
-Set `backup` only from a job that restored and checked its copy. Without it the
-page shows the backup as unknown and raises no backup alert.
+Set `backup` to `failed` or `completed` from the last backup attempt, and to
+`verified` only when a restore of that backup was checked. A failed backup
+raises one alert, and the next completed one clears it. Without a value the page
+shows the backup as unknown and raises no backup alert. Add a guide that says
+how to back up.
 
 Add `support` with the deployment's `scope` and `reports`, one `SupportReports`
 from `@hobo/management/operations`, to let

@@ -11,11 +11,13 @@ import {
 	type DurableCommitRequest,
 	type DurableCommitResult,
 	type DurableEventStore,
+	EVENTSTORE_LIMITS,
 	type EventEnvelope,
 	type EventInput,
 	type EventPosition,
 	type JsonObject,
 	type JsonValue,
+	journalPage,
 	OptimisticSequenceConflictError,
 	type PositionedEvent,
 	type PrincipalRef,
@@ -147,18 +149,11 @@ export function createFakeEventStore(): FakeStore {
 		async snapshot(streamId: string, state, seq): Promise<SnapshotRecord> {
 			return { streamId, state, seq, savedAt: new Date(0).toISOString() };
 		},
-		async *readAll(
-			options: ReadAllOptions = {},
-		): AsyncIterable<PositionedEvent> {
-			let count = 0;
-			for (const entry of log.slice()) {
-				if (options.after !== undefined && entry.position <= options.after)
-					continue;
-				if (options.filter && !matches(options.filter, entry.event)) continue;
-				if (options.limit !== undefined && count >= options.limit) return;
-				count += 1;
-				yield entry;
-			}
+		readAll(options?: ReadAllOptions) {
+			return journalPage(log.slice(), {
+				...options,
+				limit: options?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+			});
 		},
 		async commit(request: DurableCommitRequest): Promise<DurableCommitResult> {
 			const result = await store.append(
