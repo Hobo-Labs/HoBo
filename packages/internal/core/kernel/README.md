@@ -570,7 +570,7 @@ on what it creates. When it finds an existing resource it calls
 | The mark of another owner | Refused, even when its id was recorded |
 | No mark, on a product that can carry one | Refused |
 | No mark possible, id recorded by this deployment | Owned |
-| A generated name carrying `resourceOwnerNameMark(owner)` and no other mark | Owned |
+| The exact generated name `hobo-<mark>` using `resourceOwnerNameMark(owner)` and no other mark | Owned |
 | The request has no owner but pins the exact id | Owned |
 
 `OwnedResource` has no public constructor. A resolver types its calls as
