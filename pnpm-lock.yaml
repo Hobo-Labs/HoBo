@@ -7214,10 +7214,16 @@ importers:
       '@hobo/manifest-provider':
         specifier: workspace:*
         version: link:../../manifest/provider
+      '@hobo/registry':
+        specifier: workspace:*
+        version: link:../../core/registry
     devDependencies:
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../cd/core
+      '@hobo/identity-core':
+        specifier: workspace:*
+        version: link:../../identity/core
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local

@@ -39,6 +39,7 @@ import {
 	isMainWorkspaceShardJob,
 	TRUNK_RANK,
 } from "./admission-order.js";
+import { DeclaredJobSize } from "./declared-job-size.js";
 import {
 	type GithubRun,
 	type GithubTransport,
@@ -46,7 +47,11 @@ import {
 	getJob,
 	getRun,
 } from "./github.js";
-import { heldRoutingOptions } from "./held-routing.js";
+import {
+	heldRoutingOptions,
+	type PlacementChecks,
+	placementLeases,
+} from "./held-routing.js";
 import { verifyIngressForward } from "./ingress-forward.js";
 import { isIsolatedHostOffer } from "./isolated-backend.js";
 import type { createHeadroomTrunkOverflow } from "./isolated-worker/headroom-trunk-overflow.js";
@@ -75,6 +80,7 @@ import {
 	leaseIdFromBoxRunnerName,
 	runnerCustody,
 } from "./job-runner-custody.js";
+import { HOBO_HOST_RUN, labelJobOf } from "./label-job.js";
 import { compareLeaseCreation } from "./lease-order.js";
 import {
 	leaseOccupiesMergeGroupCap,
@@ -94,6 +100,7 @@ import {
 	peerWitnessFields,
 } from "./peer-capacity.js";
 import { bridgeRunnerLabel, githubCiProviders } from "./provider-contracts.js";
+import type { LabelJobObservation } from "./relay-cache/placement-ledger.js";
 import {
 	type RunnerLabel,
 	servedRunnerLabel,
@@ -141,6 +148,16 @@ export interface HostedRelayStore {
 	all(): Promise<Lease[]>;
 	activeLeases(): Promise<Lease[]>;
 	accountLeases(accountId: string): Promise<Lease[]>;
+	placementLeases?(accountId: string, heldBefore?: string): Promise<Lease[]>;
+	placementChecks?(
+		accountId: string,
+		job: Pick<Job, "name" | "memoryMb" | "vcpus">,
+	): Promise<PlacementChecks>;
+	observeLabelJob?(
+		job: LabelJobObservation,
+		at: string,
+		expectedRevision?: number,
+	): Promise<void>;
 	pendingJobs(): Promise<Job[]>;
 	planRefused?(job: Job): boolean;
 	assignedJob?(
@@ -301,6 +318,7 @@ export class HostedRelay {
 		string,
 		Awaited<ReturnType<typeof getJob>>
 	>;
+	private readonly declaredSize: DeclaredJobSize;
 	constructor(
 		readonly options: {
 			config: Configuration;
@@ -368,6 +386,9 @@ export class HostedRelay {
 		if (options.webhookSecret.length < 32)
 			throw new Error("webhook secret must have at least 32 characters");
 		this.now = options.now ?? (() => new Date().toISOString());
+		this.declaredSize = new DeclaredJobSize(options.github, () =>
+			Date.parse(this.now()),
+		);
 		this.admissionOrder =
 			options.admissionOrder ??
 			createAdmissionOrder(options.github, options.jobDurations);
@@ -957,9 +978,7 @@ export class HostedRelay {
 			const parsed = RunWebhook.safeParse(JSON.parse(raw.toString()));
 			if (!parsed.success) return "ignored";
 			const payload = parsed.data;
-			const match = /^HoBo lease ([a-f0-9-]{36})$/.exec(
-				payload.workflow_run.display_title,
-			);
+			const match = HOBO_HOST_RUN.exec(payload.workflow_run.display_title);
 			if (!match?.[1]) return "ignored";
 			const lease = await this.options.store.get(match[1]);
 			if (
@@ -1029,6 +1048,13 @@ export class HostedRelay {
 		job.runAttempt = currentJob.run_attempt;
 		job.runnerName = currentJob.runner_name ?? "";
 		job.name = currentJob.name ?? job.name;
+		const labelJob = labelJobOf(admitted, run, currentJob);
+		if (labelJob)
+			await this.options.store.observeLabelJob?.(
+				labelJob,
+				this.now(),
+				admittedRevision,
+			);
 		const custody = runnerCustody(currentJob.runner_name);
 		if (
 			custody === "foreign" &&
@@ -1158,7 +1184,7 @@ export class HostedRelay {
 			githubCreatedAt,
 		);
 		if (this.options.deferReservation) return "queued";
-		const lease = await this.options.store.reserve(
+		const lease = await this.reserveSized(
 			account,
 			job,
 			this.now(),
@@ -1171,6 +1197,24 @@ export class HostedRelay {
 				servedRunnerLabel(job.labels),
 			);
 		return lease ? `reserved:${lease.id}` : "waiting-for-budget-or-capacity";
+	}
+	private async reserveSized(
+		account: Account,
+		job: Job,
+		at: string,
+		expectedRevision?: number,
+		githubCreatedAt?: string,
+	): Promise<Lease | undefined> {
+		return this.options.store.reserve(
+			account,
+			create(JobSchema, {
+				...job,
+				vcpus: job.vcpus || (await this.declaredSize.vcpus(job)),
+			}),
+			at,
+			expectedRevision,
+			githubCreatedAt,
+		);
 	}
 	private queuedDemand(lease: Lease): Job {
 		const offer = providerOffer(this.account(lease), lease, githubCiProviders);
@@ -1227,9 +1271,9 @@ export class HostedRelay {
 					enabled: entry.enabled && entry.id === offer.id,
 				})),
 			},
-			(await this.options.store.accountLeases(account.id)).filter(
-				(entry) => entry.id !== lease.id,
-			),
+			(
+				await placementLeases(this.options.store, account.id, lease.createdAt)
+			).filter((entry) => entry.id !== lease.id),
 			now,
 			{
 				...heldRoutingOptions(account, lease, now),
@@ -1250,9 +1294,9 @@ export class HostedRelay {
 	private async hasCheaperHost(lease: Lease): Promise<boolean> {
 		const account = this.account(lease);
 		const offer = providerOffer(account, lease, githubCiProviders);
-		const others = (await this.options.store.accountLeases(account.id)).filter(
-			(entry) => entry.id !== lease.id,
-		);
+		const others = (
+			await placementLeases(this.options.store, account.id)
+		).filter((entry) => entry.id !== lease.id);
 		const now = this.now();
 		const options = heldRoutingOptions(account, lease, now);
 		const current = route(
@@ -1267,6 +1311,11 @@ export class HostedRelay {
 			now,
 			{ ...options, providers: githubCiProviders },
 		);
+		const checks = await this.options.store.placementChecks?.(account.id, {
+			name: lease.jobName,
+			memoryMb: lease.memoryMb,
+			vcpus: await this.declaredSize.vcpus(lease),
+		});
 		const cheapest = route(
 			{
 				...account,
@@ -1281,7 +1330,7 @@ export class HostedRelay {
 			},
 			others,
 			now,
-			{ ...options, providers: githubCiProviders },
+			{ ...options, ...checks, providers: githubCiProviders },
 		);
 		if (!current || !cheapest) return false;
 		// A refreshed allocation for the same offer is not reflected in the
@@ -1805,7 +1854,7 @@ export class HostedRelay {
 				const githubCreatedAt = this.options.jobPickupMetadata?.get(
 					jobPickupMetadataKey(job),
 				)?.jobCreatedAt;
-				lease = await this.options.store.reserve(
+				lease = await this.reserveSized(
 					account,
 					job,
 					this.now(),
@@ -1818,7 +1867,7 @@ export class HostedRelay {
 					!this.options.store.planRefused?.(job) &&
 					(await this.reclaimUnlaunchedGeneralLease())
 				)
-					lease = await this.options.store.reserve(
+					lease = await this.reserveSized(
 						account,
 						job,
 						this.now(),

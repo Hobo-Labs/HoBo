@@ -32,10 +32,12 @@
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/management": "workspace:*",
-		"@hobo/manifest-provider": "workspace:*"
+		"@hobo/manifest-provider": "workspace:*",
+		"@hobo/registry": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/cd-core": "workspace:*",
+		"@hobo/identity-core": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/ui-widgets": "workspace:*",
 		"@types/node": "^22.15.29",
