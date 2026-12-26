@@ -31,14 +31,34 @@
 				"path": "/absent-bucket",
 				"headers": {
 					"host": "s3.us-east-1.amazonaws.com",
-					"x-amz-date": "20260819T120000Z"
-				}
+					"x-amz-date": "20260819T120000Z",
+					"content-type": "text/xml"
+				},
+				"body": "<CreateBucketConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Tags><Tag><Key>hobo:owner</Key><Value>sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</Value></Tag></Tags></CreateBucketConfiguration>"
 			},
 			"response": {
 				"status": 200,
 				"headers": {
 					"location": "/absent-bucket"
 				}
+			}
+		},
+		{
+			"description": "GetBucketTagging reports the created absent-bucket marked for its owner",
+			"request": {
+				"method": "GET",
+				"path": "/absent-bucket?tagging",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Tagging xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><TagSet><Tag><Key>hobo:owner</Key><Value>sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</Value></Tag></TagSet></Tagging>"
 			}
 		},
 		{
@@ -100,8 +120,10 @@
 				"path": "/taken-bucket",
 				"headers": {
 					"host": "s3.us-east-1.amazonaws.com",
-					"x-amz-date": "20260819T120000Z"
-				}
+					"x-amz-date": "20260819T120000Z",
+					"content-type": "text/xml"
+				},
+				"body": "<CreateBucketConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Tags><Tag><Key>hobo:owner</Key><Value>sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</Value></Tag></Tags></CreateBucketConfiguration>"
 			},
 			"response": {
 				"status": 409,
@@ -145,6 +167,24 @@
 					"content-type": "application/xml"
 				},
 				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<LocationConstraint xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>"
+			}
+		},
+		{
+			"description": "GetBucketTagging reports plain-bucket marked for its owner",
+			"request": {
+				"method": "GET",
+				"path": "/plain-bucket?tagging",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Tagging xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><TagSet><Tag><Key>hobo:owner</Key><Value>sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</Value></Tag></TagSet></Tagging>"
 			}
 		},
 		{
@@ -290,6 +330,24 @@
 			}
 		},
 		{
+			"description": "GetBucketTagging reports versioned-bucket marked for its owner",
+			"request": {
+				"method": "GET",
+				"path": "/versioned-bucket?tagging",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Tagging xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><TagSet><Tag><Key>hobo:owner</Key><Value>sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</Value></Tag></TagSet></Tagging>"
+			}
+		},
+		{
 			"description": "GetBucketVersioning reports versioned-bucket Enabled",
 			"request": {
 				"method": "GET",
@@ -341,6 +399,24 @@
 					"content-type": "application/xml"
 				},
 				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<LocationConstraint xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>"
+			}
+		},
+		{
+			"description": "GetBucketTagging reports blocked-bucket marked for its owner",
+			"request": {
+				"method": "GET",
+				"path": "/blocked-bucket?tagging",
+				"headers": {
+					"host": "s3.us-east-1.amazonaws.com",
+					"x-amz-date": "20260819T120000Z"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Tagging xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><TagSet><Tag><Key>hobo:owner</Key><Value>sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</Value></Tag></TagSet></Tagging>"
 			}
 		},
 		{

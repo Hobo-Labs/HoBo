@@ -2574,6 +2574,10 @@ export function createPromotionService(
 			};
 		const before = await d.desired.resolved(current);
 		const after = await d.desired.resolved(target);
+		const refused =
+			(await d.resolver.refusals?.({ build, campId, before, after }, ctx)) ??
+			[];
+		if (refused.length > 0) return { ok: false, reasons: refused };
 		const delta = create(DeltaRecordSchema, {
 			schemaVersion: DELTA_SCHEMA,
 			deltaId: scopedDeltaId(

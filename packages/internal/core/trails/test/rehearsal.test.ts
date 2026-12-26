@@ -37,7 +37,7 @@ it("rehearses a priced copy without fencing or modifying the original and invali
 		source: "other",
 		supportedSchemas: ["v2"],
 	});
-	expect(incompatible.actions[0].action).toBe("blocked");
+	expect(incompatible.actions[0]?.action).toBe("blocked");
 	const execute = (request: typeof input) =>
 		rehearseMove(
 			request,

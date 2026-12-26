@@ -629,6 +629,8 @@ async function handoverState(
 	const attempt = facts
 		.filter(
 			(f) =>
+				(f.type === MIGRATION_EVENTS.PhaseApplied &&
+					f.data.phase === "shift-reads") ||
 				f.type === MIGRATION_EVENTS.FenceRequested ||
 				(f.type === MIGRATION_EVENTS.Held && f.data.compensated === true),
 		)

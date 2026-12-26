@@ -34,6 +34,7 @@ import {
 	PROMOTION_REASON,
 	previewSourceOf,
 } from "../../src/promotion/index.js";
+import { reason } from "../../src/promotion/reasons.js";
 import {
 	pipelineNode,
 	RecordingTelemetry,
@@ -96,6 +97,29 @@ describe("rollback (D12, I7)", () => {
 		);
 		expect(again.ok && again.value.promotionId).toBe(rolled.value.promotionId);
 		expect(h.store.events(CD_EVENTS.EnvPromoteRolledBack)).toHaveLength(1);
+	});
+
+	it("is refused when the organization no longer allows a provider it brings back", async () => {
+		const h = harness();
+		h.build.add("f0");
+		h.build.add("f1");
+		h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
+		await h.service.promote(
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
+			h.ctx(),
+		);
+		Object.assign(h.resolver, {
+			refusals: async () => [reason("planning-provider-refused", "no", "ask")],
+		});
+		const rolled = await h.service.rollback(
+			{ campId: camp("dev-1"), reason: "error spike", idempotencyKey: "rb" },
+			h.ctx(),
+		);
+		expect(rolled).toMatchObject({
+			ok: false,
+			reasons: [{ code: "planning-provider-refused" }],
+		});
+		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f1");
 	});
 
 	it("is refused when the gate denies it, and for a proposal-only principal", async () => {

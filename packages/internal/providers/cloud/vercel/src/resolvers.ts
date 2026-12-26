@@ -18,15 +18,6 @@
  * from `./management-api.ts`, and provider text is redacted with the package's
  * existing `redactProviderText`. There is exactly one HTTP boundary here.
  *
- * Convergence. Every `reconcile` first looks the resource up — by
- * `ref.physicalId` when the caller has one, otherwise by the deterministic name
- * derived from the request — and only then creates. Running it twice yields one
- * resource and the same `physicalId`; the second run reports `adopt` (the
- * resource exists and the request did not name it) or `noop` (the request named
- * it and nothing differs) rather than pretending it created anything. `replace`
- * is never emitted: nothing here deletes and re-creates a resource behind the
- * caller's back.
- *
  * Credentials are locators. `credentialRef` must parse as a secret-ref URI; a
  * raw token is refused with `RESOLVER_CREDENTIAL_NOT_A_REF` and never echoed
  * into an error message. The value arrives from the injected
@@ -42,9 +33,12 @@
 
 import { createHash } from "node:crypto";
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
 	guardTransport,
 	type HttpTransport,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
@@ -56,7 +50,6 @@ import {
 	type ResourceResolver,
 	TransportGuardError,
 	type TransportGuardPolicy,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import {
@@ -84,6 +77,7 @@ import {
 	VERCEL_QUEUE_PRODUCT_ID,
 	VERCEL_SCHEDULE_PRODUCT_ID,
 } from "./deployment-component-resolver.js";
+import { refuseUnrecorded, withApprovedId } from "./deployment-ownership.js";
 import {
 	createVercelStaticDeploymentResolver,
 	VERCEL_STATIC_DEPLOY_PRODUCT_ID,
@@ -95,6 +89,12 @@ import {
 } from "./git-function-resolver.js";
 import { type ApiCallOptions, VERCEL_API_BASE } from "./management-api.js";
 import { PROVIDER_TARGET } from "./options.js";
+import {
+	claimProjectByMark,
+	projectEnvironmentPath,
+	projectOwnerMark,
+	projectOwnerVariables,
+} from "./project-ownership.js";
 import { redactProviderText } from "./provider-errors.js";
 import {
 	createVercelSandboxHostResolver,
@@ -112,25 +112,14 @@ import {
 	VERCEL_API_ALLOWED_HOSTS,
 } from "./transport.js";
 
-/**
- * Path prefixes the resolvers reach, each pinned to a documented endpoint:
- * `POST /v9/projects`, `GET|PATCH|DELETE /v9/projects/{idOrName}`, and the
- * Global Config family `POST|GET /v1/global-config` plus
- * `GET|PUT|DELETE /v1/global-config/{edgeConfigId}`.
- */
 export const VERCEL_RESOLVER_PATH_PREFIXES = Object.freeze([
 	"/v1/global-config",
 	"/v1/storage/stores",
 	"/v9/projects",
+	"/v10/projects",
 	"/v11/projects",
 ] as const);
 
-/**
- * The policy every resolver call is guarded by. The host allowlist and the
- * body/time caps are the package's existing hardened values; the guard itself
- * is core's, which generalizes this package's `createGuardedTransport` and
- * additionally speaks PATCH (which `POST /v9/projects` updates require).
- */
 export const VERCEL_RESOLVER_TRANSPORT_POLICY: TransportGuardPolicy =
 	Object.freeze({
 		allowedHosts: VERCEL_API_ALLOWED_HOSTS,
@@ -425,8 +414,7 @@ function guardedDispatch(
 	};
 }
 
-type ApiRequest = {
-	readonly method: TransportMethod;
+type ApiRequest = AuthorizedCall & {
 	readonly path: string;
 	readonly body?: JsonObject;
 	readonly oidc?: boolean;
@@ -435,22 +423,21 @@ type ApiRequest = {
 async function callApi(
 	dispatch: Dispatch,
 	credential: SecretValue,
-	request: ApiRequest,
+	{ path, body: payload, oidc, ...call }: ApiRequest,
 	options: ApiCallOptions,
 ): Promise<TransportResponse> {
-	const body =
-		request.body === undefined ? undefined : JSON.stringify(request.body);
+	const body = payload === undefined ? undefined : JSON.stringify(payload);
 	let response: TransportResponse;
 	try {
 		response = await dispatch({
-			method: request.method,
-			url: `${VERCEL_API_BASE}${request.path}`,
+			...call,
+			url: `${VERCEL_API_BASE}${path}`,
 			headers: {
 				// The one place the value is exposed. It never reaches a template
 				// literal that could end up in a log line or a receipt.
 				authorization: `Bearer ${credential.expose()}`,
 				accept: "application/json",
-				...(request.oidc ? { "x-vercel-use-oidc": "1" } : undefined),
+				...(oidc ? { "x-vercel-use-oidc": "1" } : undefined),
 				...(body !== undefined
 					? { "content-type": "application/json" }
 					: undefined),
@@ -746,10 +733,6 @@ function knownPhysicalId(request: ResolveRequest): string | undefined {
 	return optionalString(parseJsonObject(JSON.stringify(observed)), "id");
 }
 
-// --------------------------------------------------------------------------
-// vercel.project/v1 — POST /v9/projects, GET|PATCH|DELETE /v9/projects/{id}
-// --------------------------------------------------------------------------
-
 type ProjectView = {
 	readonly id: string;
 	readonly name: string;
@@ -999,17 +982,19 @@ type ProjectCreateRequest = {
 };
 
 function projectCreateRequest(
+	request: ResolveRequest,
 	desired: ProjectDesired,
 	options: VercelResolverOptions,
 ): ProjectCreateRequest {
 	return {
-		path: `${desired.repository ? "/v11/projects" : "/v9/projects"}${teamQuery(options.teamId)}`,
+		path: `/v11/projects${teamQuery(options.teamId)}`,
 		body: {
 			name: desired.name,
 			...desired.settings,
 			...(desired.repository
 				? { gitRepository: { type: "github", repo: desired.repository } }
 				: undefined),
+			...projectOwnerVariables(request),
 		},
 	};
 }
@@ -1019,7 +1004,7 @@ async function requireProjectControl(
 	request: ResolveRequest,
 	view: ProjectView,
 	action: "observe" | "adopt" | "update" | "link",
-): Promise<void> {
+): Promise<OwnedResource> {
 	const operationId = desiredString(
 		request.desired,
 		"operationId",
@@ -1040,9 +1025,54 @@ async function requireProjectControl(
 		}))
 	)
 		throw new ResolverError(
-			"RESOLVER_PRODUCT_UNSUPPORTED",
+			action === "adopt"
+				? "RESOLVER_OWNERSHIP_UNPROVEN"
+				: "RESOLVER_PRODUCT_UNSUPPORTED",
 			"Vercel project control authorization is required for the exact team, project, operation and intent",
 		);
+	return claimAuthorizedProject(request, view);
+}
+
+async function carriesOwnerMark(
+	dispatch: Dispatch,
+	credential: SecretValue,
+	options: VercelResolverOptions,
+	request: ResolveRequest,
+	view: ProjectView,
+): Promise<boolean> {
+	if (request.owner === undefined) return false;
+	const operation = "GET /v10/projects/{idOrName}/env";
+	const response = await callApi(
+		dispatch,
+		credential,
+		{
+			method: "GET",
+			path: `${projectEnvironmentPath(view.id)}${teamQuery(options.teamId)}`,
+		},
+		options.call ?? {},
+	);
+	if (response.status !== 200)
+		throw providerRejected(operation, response.status, response.body);
+	const environment = readJsonObject(response.body, operation);
+	if (projectOwnerMark(environment) === undefined) return false;
+	claimProjectByMark(
+		request,
+		{ ...view, accountId: view.accountId ?? "" },
+		environment,
+	);
+	return true;
+}
+
+function claimAuthorizedProject(
+	request: ResolveRequest,
+	view: ProjectView,
+): OwnedResource {
+	return claimOwnership(withApprovedId(request, view.id), {
+		label: "Vercel project",
+		name: view.name,
+		physicalId: view.id,
+		evidence: { kind: "recorded-id" },
+	});
 }
 
 function createProjectResolver(
@@ -1066,7 +1096,7 @@ function createProjectResolver(
 				known !== undefined,
 			);
 
-			const create = projectCreateRequest(desired, options);
+			const create = projectCreateRequest(parsed, desired, options);
 			if (observed === undefined) {
 				if (known !== undefined)
 					throw new ResolverError(
@@ -1088,13 +1118,16 @@ function createProjectResolver(
 						"RESOLVER_PRODUCT_UNSUPPORTED",
 						"Vercel project creation requires a team scope and an operation ID",
 					);
-				const operation = desired.repository
-					? "POST /v11/projects"
-					: "POST /v9/projects";
+				const operation = "POST /v11/projects";
 				const response = await callApi(
 					dispatch,
 					credential,
-					{ method: "POST", path: create.path, body: create.body },
+					{
+						method: "POST",
+						authority: "create",
+						path: create.path,
+						body: create.body,
+					},
 					options.call ?? {},
 				);
 				if (response.status !== 200 && response.status !== 201) {
@@ -1132,8 +1165,17 @@ function createProjectResolver(
 			// A journal claim does not bind a project ID: a request can fail
 			// before reaching Vercel, or a same-name project can be replaced.
 			// Only the recorded physical ID makes this an observation.
-			const owned =
+			const recorded =
 				parsed.ref.physicalId !== undefined && parsed.ref.physicalId.length > 0;
+			const owned =
+				recorded ||
+				(await carriesOwnerMark(
+					dispatch,
+					credential,
+					options,
+					parsed,
+					observed,
+				));
 			await requireProjectControl(
 				options,
 				parsed,
@@ -1169,9 +1211,9 @@ function createProjectResolver(
 				Object.keys(delta).length === 0 &&
 				(!desired.repository || observed.repository === desired.repository)
 			) {
-				return !owned
+				return !recorded
 					? outcomeOf("adopt", observed.id, projectOutputs(observed), [
-							`adopted the existing vercel project ${observed.name}; it matches the desired settings and this run did not create it`,
+							`adopted the existing vercel project ${observed.name}; it matches the desired settings`,
 						])
 					: outcomeOf("noop", observed.id, projectOutputs(observed), [
 							`vercel project ${observed.name} already matches the desired settings`,
@@ -1180,14 +1222,20 @@ function createProjectResolver(
 
 			let view = observed;
 			if (Object.keys(delta).length) {
-				await requireProjectControl(options, parsed, observed, "update");
+				const authority = await requireProjectControl(
+					options,
+					parsed,
+					observed,
+					"update",
+				);
 				const operation = "PATCH /v9/projects/{idOrName}";
 				const response = await callApi(
 					dispatch,
 					credential,
 					{
 						method: "PATCH",
-						path: `/v9/projects/${encodeURIComponent(observed.id)}${teamQuery(options.teamId)}`,
+						authority,
+						path: `/v9/projects/${encodeURIComponent(authority.physicalId)}${teamQuery(options.teamId)}`,
 						body: delta,
 					},
 					options.call ?? {},
@@ -1244,14 +1292,20 @@ function createProjectResolver(
 					);
 				view = current;
 				await verifyUnlinked(view);
-				await requireProjectControl(options, parsed, view, "link");
+				const authority = await requireProjectControl(
+					options,
+					parsed,
+					view,
+					"link",
+				);
 				const operation = "POST /v9/projects/{idOrName}/link";
 				const response = await callApi(
 					dispatch,
 					credential,
 					{
 						method: "POST",
-						path: `/v9/projects/${encodeURIComponent(view.id)}/link${teamQuery(options.teamId)}`,
+						authority,
+						path: `/v9/projects/${encodeURIComponent(authority.physicalId)}/link${teamQuery(options.teamId)}`,
 						body: { type: "github", repo: desired.repository },
 					},
 					options.call ?? {},
@@ -1291,8 +1345,11 @@ function createProjectResolver(
 				"operationId",
 				VERCEL_PROJECT_PRODUCT_ID,
 			);
+			if (!target)
+				refuseUnrecorded(
+					"Vercel project deletion requires a physical ID and independent deletion authorization for the team and operation",
+				);
 			if (
-				!target ||
 				!options.teamId ||
 				!/^[A-Za-z0-9_-]{1,128}$/u.test(options.teamId) ||
 				!operationId ||
@@ -1324,13 +1381,15 @@ function createProjectResolver(
 					"RESOLVER_PRODUCT_UNSUPPORTED",
 					"Vercel project deletion requires independent deletion authorization for the exact team, project and operation",
 				);
+			const authority = claimAuthorizedProject(parsed, observed);
 			const operation = "DELETE /v9/projects/{idOrName}";
 			const response = await callApi(
 				dispatch,
 				credential,
 				{
 					method: "DELETE",
-					path: `/v9/projects/${encodeURIComponent(target)}${teamQuery(options.teamId)}`,
+					authority,
+					path: `/v9/projects/${encodeURIComponent(authority.physicalId)}${teamQuery(options.teamId)}`,
 				},
 				options.call ?? {},
 			);
@@ -1517,6 +1576,18 @@ async function lookupEdgeConfig(
 		: getEdgeConfigById(dispatch, credential, options, known);
 }
 
+function claimEdgeConfig(
+	request: ResolveRequest,
+	view: EdgeConfigView,
+): OwnedResource {
+	return claimOwnership(request, {
+		label: "Vercel Edge Config",
+		name: view.slug,
+		physicalId: view.id,
+		evidence: { kind: "recorded-id" },
+	});
+}
+
 function createEdgeConfigResolver(
 	options: VercelResolverOptions,
 ): ResourceResolver {
@@ -1553,6 +1624,7 @@ function createEdgeConfigResolver(
 					credential,
 					{
 						method: "POST",
+						authority: "create",
 						path: `/v1/global-config${teamQuery(options.teamId)}`,
 						body: { slug },
 					},
@@ -1578,10 +1650,11 @@ function createEdgeConfigResolver(
 				]);
 			}
 
+			const authority = claimEdgeConfig(parsed, observed);
 			if (observed.slug === slug) {
-				return known === undefined
+				return parsed.ref.physicalId === undefined
 					? outcomeOf("adopt", observed.id, edgeConfigOutputs(observed), [
-							`adopted the existing vercel edge config ${observed.slug}; this run did not create it`,
+							`vercel edge config ${observed.slug} carries this deployment's mark in its slug; this run did not create it`,
 						])
 					: outcomeOf("noop", observed.id, edgeConfigOutputs(observed), [
 							`vercel edge config ${observed.slug} already matches the desired slug`,
@@ -1594,7 +1667,8 @@ function createEdgeConfigResolver(
 				credential,
 				{
 					method: "PUT",
-					path: `/v1/global-config/${encodeURIComponent(observed.id)}${teamQuery(options.teamId)}`,
+					authority,
+					path: `/v1/global-config/${encodeURIComponent(authority.physicalId)}${teamQuery(options.teamId)}`,
 					body: { slug },
 				},
 				options.call ?? {},
@@ -1627,28 +1701,23 @@ function createEdgeConfigResolver(
 			);
 			const credential = await resolveCredential(options, parsed.credentialRef);
 			const dispatch = guardedDispatch(transport, options, parsed);
-			const known = knownPhysicalId(parsed);
-			const target =
-				known ??
-				(
-					await findEdgeConfigBySlug(
-						dispatch,
-						credential,
-						options,
-						parseEdgeConfigSlug(parsed),
-					)
-				)?.id;
-			// Nothing to delete is the state delete asks for.
-			if (target === undefined) return;
-			if (!(await getEdgeConfigById(dispatch, credential, options, target)))
-				return;
+			const observed = await lookupEdgeConfig(
+				dispatch,
+				credential,
+				options,
+				knownPhysicalId(parsed),
+				parseEdgeConfigSlug(parsed),
+			);
+			if (observed === undefined) return;
+			const authority = claimEdgeConfig(parsed, observed);
 			const operation = "DELETE /v1/global-config/{edgeConfigId}";
 			const response = await callApi(
 				dispatch,
 				credential,
 				{
 					method: "DELETE",
-					path: `/v1/global-config/${encodeURIComponent(target)}${teamQuery(options.teamId)}`,
+					authority,
+					path: `/v1/global-config/${encodeURIComponent(authority.physicalId)}${teamQuery(options.teamId)}`,
 				},
 				options.call ?? {},
 			);
@@ -1676,6 +1745,8 @@ function createEdgeConfigResolver(
 				knownPhysicalId(parsed),
 				parseEdgeConfigSlug(parsed),
 			);
+			if (view !== undefined && parsed.owner !== undefined)
+				claimEdgeConfig(parsed, view);
 			return view === undefined
 				? undefined
 				: outcomeOf("noop", view.id, edgeConfigOutputs(view), [
@@ -2069,16 +2140,16 @@ async function lookupBlob(
 	);
 	if (!view || view.name !== desired.name)
 		throw unparseable(op, "store disappeared or changed during discovery");
-	if (
-		!view.connections.some(
-			(connection) => connection.projectId === desired.projectId,
-		)
-	)
-		throw new ResolverError(
-			"RESOLVER_PROVIDER_REJECTED",
-			"matching Blob store is not connected to the selected project; import its exact ID to confirm ownership",
-		);
 	return view;
+}
+
+function claimBlob(request: ResolveRequest, view: BlobView): OwnedResource {
+	return claimOwnership(request, {
+		label: "Vercel Blob store",
+		name: view.name,
+		physicalId: view.id,
+		evidence: { kind: "recorded-id" },
+	});
 }
 
 function blobOutputs(view: BlobView, desired: BlobDesired): JsonObject {
@@ -2115,6 +2186,31 @@ function blobOutputs(view: BlobView, desired: BlobDesired): JsonObject {
 		ready,
 		operationConfirmed: ready,
 	};
+}
+
+function unfinishedBlob(
+	id: string,
+	desired: BlobDesired,
+	cause: unknown,
+): ResolveOutcome {
+	const reason =
+		cause instanceof ResolverError ? cause.message : "a Vercel call failed";
+	return outcomeOf(
+		"create",
+		id,
+		{
+			id,
+			name: desired.name,
+			region: desired.region,
+			access: desired.access,
+			projectId: desired.projectId,
+			ready: false,
+			operationConfirmed: false,
+		},
+		[
+			`created Vercel Blob store ${id}, but it is not connected to its project: ${reason}. Reconcile again with this recorded id and a new operation to finish it`,
+		],
+	);
 }
 
 function requireBlobScope(
@@ -2221,9 +2317,19 @@ function createBlobResolver(options: VercelResolverOptions): ResourceResolver {
 				desired,
 				known,
 			);
-			return view
-				? outcomeOf("noop", view.id, blobOutputs(view, desired), [])
-				: undefined;
+			if (!view) return undefined;
+			if (parsed.owner !== undefined) claimBlob(parsed, view);
+			else if (
+				known === undefined &&
+				!view.connections.some(
+					(connection) => connection.projectId === desired.projectId,
+				)
+			)
+				throw new ResolverError(
+					"RESOLVER_PROVIDER_REJECTED",
+					"matching Blob store is not connected to the selected project; read it by its exact ID",
+				);
+			return outcomeOf("noop", view.id, blobOutputs(view, desired), []);
 		},
 		async observeAbsence(request, transport) {
 			const parsed = parseProductRequest(request, VERCEL_BLOB_PRODUCT_ID);
@@ -2285,135 +2391,157 @@ function createBlobResolver(options: VercelResolverOptions): ResourceResolver {
 						desired,
 						known,
 					);
-					let created = false;
+					let createdId: string | undefined;
 					let changed = false;
 					if (known && !view)
 						throw new ResolverError(
 							"RESOLVER_PROVIDER_REJECTED",
 							"the recorded Blob store no longer exists",
 						);
-					if (!view) {
-						const op = "POST /v1/storage/stores/blob";
-						const response = await callApi(
-							dispatch,
-							credential,
-							{
-								method: "POST",
-								path: `/v1/storage/stores/blob${teamQuery(options.teamId)}`,
-								body: {
-									name: desired.name,
-									region: desired.region,
-									access: desired.access,
+					try {
+						if (!view) {
+							const op = "POST /v1/storage/stores/blob";
+							const response = await callApi(
+								dispatch,
+								credential,
+								{
+									method: "POST",
+									authority: "create",
+									path: `/v1/storage/stores/blob${teamQuery(options.teamId)}`,
+									body: {
+										name: desired.name,
+										region: desired.region,
+										access: desired.access,
+									},
 								},
-							},
-							options.call ?? {},
-						);
-						if (response.status < 200 || response.status >= 300)
-							throw providerRejected(op, response.status, response.body);
-						const body = readJsonObject(response.body, op);
-						if (!isJsonObject(body.store))
-							throw unparseable(op, "created store is missing");
-						const id = requiredString(body.store, "id", op);
-						view = await getBlob(dispatch, credential, options, id);
-						if (!view)
-							throw unparseable(op, "created store cannot be observed");
-						created = true;
-					}
-					assertBlobSettings(view, desired);
-					assertBlobConnectionsObserved(view);
-					const existing = view.connections.filter(
-						(entry) => entry.projectId === desired.projectId,
-					);
-					if (existing.length > 1)
-						throw new ResolverError(
-							"RESOLVER_PROVIDER_REJECTED",
-							"multiple Blob connections to the project require explicit resolution",
-						);
-					const connection = existing[0];
-					if (
-						connection &&
-						(!connection.environmentVariables?.includes("BLOB_STORE_ID") ||
-							connection.environmentVariables.includes("BLOB_READ_WRITE_TOKEN"))
-					)
-						throw new ResolverError(
-							"RESOLVER_PROVIDER_REJECTED",
-							"existing Blob connection is not OIDC-only; migrate it before reconciliation",
-						);
-					const missing = desired.environments.filter(
-						(env) => !connection?.environments.includes(env),
-					);
-					if (!connection) {
-						const op = "POST /v1/storage/stores/{id}/connections";
-						const response = await callApi(
-							dispatch,
-							credential,
-							{
-								method: "POST",
-								path: `/v1/storage/stores/${encodeURIComponent(view.id)}/connections${teamQuery(options.teamId)}`,
-								oidc: true,
-								body: {
-									projectId: desired.projectId,
-									envVarEnvironments: [...desired.environments],
-									skipReadWriteToken: true,
-								},
-							},
-							options.call ?? {},
-						);
-						if (response.status < 200 || response.status >= 300)
-							throw providerRejected(op, response.status, response.body);
-						changed = true;
-					} else if (missing.length) {
-						const op = "PATCH /v1/storage/stores/{id}/connections/{id}";
-						const response = await callApi(
-							dispatch,
-							credential,
-							{
-								method: "PATCH",
-								path: `/v1/storage/stores/${encodeURIComponent(view.id)}/connections/${encodeURIComponent(connection.id)}${teamQuery(options.teamId)}`,
-								body: {
-									envVarEnvironments: [
-										...new Set([
-											...connection.environments,
-											...desired.environments,
-										]),
-									].sort(),
-									skipReadWriteToken: true,
-								},
-							},
-							options.call ?? {},
-						);
-						if (response.status < 200 || response.status >= 300)
-							throw providerRejected(op, response.status, response.body);
-						changed = true;
-					}
-					if (changed) {
-						view = await getBlob(dispatch, credential, options, view.id);
-						if (!view)
-							throw unparseable(
-								"Blob connection",
-								"store disappeared after connecting",
+								options.call ?? {},
 							);
+							if (response.status < 200 || response.status >= 300)
+								throw providerRejected(op, response.status, response.body);
+							const body = readJsonObject(response.body, op);
+							if (!isJsonObject(body.store))
+								throw unparseable(op, "created store is missing");
+							const id = requiredString(body.store, "id", op);
+							createdId = id;
+							view = await getBlob(dispatch, credential, options, id);
+							if (!view)
+								throw unparseable(op, "created store cannot be observed");
+						}
+						const authority = claimBlob(
+							createdId === undefined
+								? parsed
+								: withApprovedId(parsed, createdId),
+							view,
+						);
+						assertBlobSettings(view, desired);
 						assertBlobConnectionsObserved(view);
-						const projected = blobOutputs(view, desired);
-						const projectedEnvironments = projected.environments;
-						if (
-							projected.oidc !== true ||
-							!isJsonArray(projectedEnvironments) ||
-							desired.environments.some(
-								(env) => !projectedEnvironments.includes(env),
-							)
-						)
-							throw unparseable(
-								"Blob connection",
-								"OIDC and environment projection were not observed",
+						const existing = view.connections.filter(
+							(entry) => entry.projectId === desired.projectId,
+						);
+						if (existing.length > 1)
+							throw new ResolverError(
+								"RESOLVER_PROVIDER_REJECTED",
+								"multiple Blob connections to the project require explicit resolution",
 							);
+						const connection = existing[0];
+						if (
+							connection &&
+							(!connection.environmentVariables?.includes("BLOB_STORE_ID") ||
+								connection.environmentVariables.includes(
+									"BLOB_READ_WRITE_TOKEN",
+								))
+						)
+							throw new ResolverError(
+								"RESOLVER_PROVIDER_REJECTED",
+								"existing Blob connection is not OIDC-only; migrate it before reconciliation",
+							);
+						const missing = desired.environments.filter(
+							(env) => !connection?.environments.includes(env),
+						);
+						if (!connection) {
+							const op = "POST /v1/storage/stores/{id}/connections";
+							const response = await callApi(
+								dispatch,
+								credential,
+								{
+									method: "POST",
+									authority,
+									path: `/v1/storage/stores/${encodeURIComponent(authority.physicalId)}/connections${teamQuery(options.teamId)}`,
+									oidc: true,
+									body: {
+										projectId: desired.projectId,
+										envVarEnvironments: [...desired.environments],
+										skipReadWriteToken: true,
+									},
+								},
+								options.call ?? {},
+							);
+							if (response.status < 200 || response.status >= 300)
+								throw providerRejected(op, response.status, response.body);
+							changed = true;
+						} else if (missing.length) {
+							const op = "PATCH /v1/storage/stores/{id}/connections/{id}";
+							const response = await callApi(
+								dispatch,
+								credential,
+								{
+									method: "PATCH",
+									authority,
+									path: `/v1/storage/stores/${encodeURIComponent(authority.physicalId)}/connections/${encodeURIComponent(connection.id)}${teamQuery(options.teamId)}`,
+									body: {
+										envVarEnvironments: [
+											...new Set([
+												...connection.environments,
+												...desired.environments,
+											]),
+										].sort(),
+										skipReadWriteToken: true,
+									},
+								},
+								options.call ?? {},
+							);
+							if (response.status < 200 || response.status >= 300)
+								throw providerRejected(op, response.status, response.body);
+							changed = true;
+						}
+						if (changed) {
+							view = await getBlob(dispatch, credential, options, view.id);
+							if (!view)
+								throw unparseable(
+									"Blob connection",
+									"store disappeared after connecting",
+								);
+							assertBlobConnectionsObserved(view);
+							const projected = blobOutputs(view, desired);
+							const projectedEnvironments = projected.environments;
+							if (
+								projected.oidc !== true ||
+								!isJsonArray(projectedEnvironments) ||
+								desired.environments.some(
+									(env) => !projectedEnvironments.includes(env),
+								)
+							)
+								throw unparseable(
+									"Blob connection",
+									"OIDC and environment projection were not observed",
+								);
+						}
+						return outcomeOf(
+							createdId !== undefined
+								? "create"
+								: changed
+									? "update"
+									: known
+										? "noop"
+										: "adopt",
+							view.id,
+							blobOutputs(view, desired),
+							[],
+						);
+					} catch (error) {
+						if (createdId === undefined) throw error;
+						return unfinishedBlob(createdId, desired, error);
 					}
-					return outcomeOf(
-						created ? "create" : changed ? "update" : known ? "noop" : "adopt",
-						view.id,
-						blobOutputs(view, desired),
-						[],
-					);
 				},
 			);
 		},
@@ -2424,8 +2552,7 @@ function createBlobResolver(options: VercelResolverOptions): ResourceResolver {
 			const scope = requireBlobScope(options, requested);
 			const id = knownPhysicalId(parsed);
 			if (!id)
-				throw new ResolverError(
-					"RESOLVER_PRODUCT_UNSUPPORTED",
+				refuseUnrecorded(
 					"Blob deletion requires the recorded physical store ID",
 				);
 			const credential = await resolveCredential(options, parsed.credentialRef);
@@ -2445,6 +2572,7 @@ function createBlobResolver(options: VercelResolverOptions): ResourceResolver {
 					);
 					let view = await getBlob(dispatch, credential, options, id);
 					if (!view) return;
+					const authority = claimBlob(parsed, view);
 					assertBlobSettings(view, desired);
 					assertBlobConnectionsObserved(view);
 					if (projectGone) {
@@ -2490,6 +2618,7 @@ function createBlobResolver(options: VercelResolverOptions): ResourceResolver {
 							credential,
 							{
 								method: remaining.length ? "PATCH" : "DELETE",
+								authority,
 								path: `/v1/storage/stores/${encodeURIComponent(id)}/connections/${encodeURIComponent(connection.id)}${teamQuery(options.teamId)}`,
 								...(remaining.length
 									? {
@@ -2548,6 +2677,7 @@ function createBlobResolver(options: VercelResolverOptions): ResourceResolver {
 							credential,
 							{
 								method: "DELETE",
+								authority,
 								path: `/v1/storage/stores/blob/${encodeURIComponent(id)}${teamQuery(options.teamId)}`,
 							},
 							options.call ?? {},
@@ -2632,10 +2762,7 @@ export function vercelResolvers(
  */
 export function vercelResolverRegistry(
 	options: VercelResolverOptions & ResolverTelemetryOptions,
-): {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
-} {
+): ReturnType<typeof createResolverRegistry> {
 	return createResolverRegistry(
 		instrumentResolvers(vercelResolvers(options), options),
 	);

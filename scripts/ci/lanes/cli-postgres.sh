@@ -17,7 +17,7 @@ export HOBO_TEST_POSTGRES_URL="postgres://postgres@$address/postgres"
 
 timeout 180 pnpm --filter @hobo/cli exec vitest run \
   test/cd-store-fleet.test.ts test/hosting-postgres-budget-authority.test.ts \
-  test/hosted-billing.test.ts 2>&1 | tee "$log"
+  test/hosted-billing.test.ts test/hosting-host.test.ts 2>&1 | tee "$log"
 timeout 180 pnpm --filter @hobo/control-plane-integration exec vitest run \
   test/tenant-lifecycle-live.test.ts test/tenant-quota-live.test.ts 2>&1 | tee -a "$log"
 

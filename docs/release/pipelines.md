@@ -62,6 +62,8 @@ After staging, [`verify-cli-sdk-artifacts.mts`](../../scripts/release/verify-cli
 
 The packages publish `effect` as a tilde range and every other bundled dependency as an exact version. Effect's types only match within one copy, and Alchemy accepts any 4.2 release, so an exact pin gave a customer one `effect` for Alchemy and another inside each HoBo package as soon as Effect released a patch. The registry offers a second, newer patch of `effect` to replay that, and the verifier requires a single installed copy. After the install `npm ls` may report two things only. One is `effect` as invalid where every rejecting package is a `@distilled.cloud/*` package: Alchemy pins those exactly, and their `~4.1.7` peer cannot be met together with Alchemy's own `~4.2.0`. The verifier fails when that line disappears, so the exception goes with its cause. The other is an `extraneous` package that some installed package names as an optional peer, which npm leaves behind and nothing uses.
 
+The AWS Yard imports its exact version of `@distilled.cloud/aws` through a versioned npm alias. The builder rewrites both runtime and declaration imports, including subpaths. This leaves the original package name available for the version that `@alchemy.run/better-auth` expects as an optional peer. The consumer still checks the installed tree with `npm ls`.
+
 The SDK consumer verifier serves dependencies from a loopback registry.
 Before npm requests metadata, it follows required dependencies from staged
 manifests and explicit install targets. Optional and multi-version packages

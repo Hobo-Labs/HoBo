@@ -21,6 +21,10 @@ the digest from its manifest. The next discovery checks the tags again.
 Newest-build selection reads each candidate's creation annotation before
 ranking it.
 
+## Organization catalogs
+
+Pass `catalogs` from `openCatalogAuthority({ store })` in `CdHostInputs.planning`, with the store that holds the organizations. The Bindle name of the build is the project ID. A promotion that needs a provider the organization does not allow ends with `planning-plan-rejected` and the owner's reason. A rollback that would add a resource to such a provider, or move one there, is refused with `planning-provider-refused`. A resource that stays where it is does not block a rollback.
+
 ## Verify a completed application archive
 
 Pass the published ZIP, tar or gzip-compressed tar bytes to `readArchive`
