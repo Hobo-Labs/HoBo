@@ -18,7 +18,12 @@ import {
 	verifyAcceptance,
 	verifyDecline,
 } from "../src/index.js";
-import { findStandardRecipe } from "./catalog.js";
+import {
+	compileInputForServer,
+	findStandardRecipe,
+	PRIVATE_SERVER,
+	SERVER_TERMS,
+} from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	capabilityFor,
@@ -340,6 +345,81 @@ describe("acceptance binding", () => {
 			expect(result.reasons.map((reason) => reason.code)).toContain(
 				"OFFER_DIGEST_MISMATCH",
 			);
+		}
+	});
+
+	it("requires fresh consent for changes to each server term", () => {
+		const serverOffer = (server?: typeof SERVER_TERMS) => {
+			const recipe = parseSolutionRecipe({
+				...PRIVATE_SERVER,
+				placements: PRIVATE_SERVER.placements.map((placement) => ({
+					...placement,
+					...(server ? { server } : undefined),
+				})),
+			});
+			const input = compileInputForServer(recipe);
+			const compilation = compileRecipe(input);
+			if (!compilation.ok)
+				throw new Error(JSON.stringify(compilation.rejections));
+			return buildDeploymentOffer({
+				compilation,
+				recipe,
+				request: input.request,
+				catalogDigest: input.catalogDigest,
+				profileRegistryDigest: PROFILE_REGISTRY_DIGEST,
+				issuedAtMs: NOW,
+				signer: SIGNER,
+			});
+		};
+		const offer = serverOffer(SERVER_TERMS);
+		expect(offer.placements[0]?.server).toEqual(SERVER_TERMS);
+		const acceptance = acceptOffer({
+			offer,
+			subjectRef: OWNER.subjectRef,
+			acceptedAtMs: NOW,
+			consents: offer.requiredConsents,
+			signer: OWNER_SIGNER,
+		});
+		const reasonsFor = (candidate: DeploymentOffer) =>
+			verifyAcceptance({
+				offer: candidate,
+				acceptance,
+				catalogDigest: offer.catalogDigest,
+				nowMs: NOW,
+				issuer: ISSUER,
+				owner: OWNER,
+			}).reasons.map((reason) => reason.code);
+		expect(reasonsFor(offer)).toEqual([]);
+		const changes: readonly Partial<typeof SERVER_TERMS>[] = [
+			{ region: "ams3" },
+			{ size: "s-4vcpu-8gb" },
+			{ image: "ubuntu-26-04-x64" },
+			{ minimumVcpus: 3 },
+			{ minimumMemoryMb: 8192 },
+			{ minimumDiskGb: 81 },
+			{ hours: 25 },
+			{ maximumUsdMicros: 1_000_001 },
+			{ setupDigest: `sha256:${"b".repeat(64)}` },
+		];
+		expect(changes.flatMap(Object.keys).sort()).toEqual(
+			Object.keys(SERVER_TERMS).sort(),
+		);
+		const variants = changes.map((change) => ({ ...SERVER_TERMS, ...change }));
+		for (const server of [undefined, ...variants]) {
+			expect(reasonsFor(serverOffer(server))).toEqual([
+				"OFFER_DIGEST_MISMATCH",
+				"OFFER_ID_MISMATCH",
+				"RESOLUTION_DIGEST_MISMATCH",
+				"TOPOLOGY_DIGEST_MISMATCH",
+			]);
+			const altered = {
+				...offer,
+				placements: offer.placements.map(({ server: _, ...placement }) => ({
+					...placement,
+					...(server ? { server } : undefined),
+				})),
+			};
+			expect(reasonsFor(altered)).toContain("OFFER_SIGNATURE_INVALID");
 		}
 	});
 
