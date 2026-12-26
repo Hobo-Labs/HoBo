@@ -31,7 +31,7 @@ const checks={
  model:{needed:"Needed","owner-confirmed":"Confirmed by owner","not-applicable":"Not used"},
  tls:{valid:"Valid",failed:"Failed","loopback-only":"Local connection only"},
  update:{current:"Up to date",available:"Update available"},
- backup:{verified:"Verified",failed:"Failed"}
+ backup:{verified:"Verified by a restore",completed:"Completed. No restore was checked.",failed:"Failed"}
 }
 const known=(name,a)=>checks[name][a?.[name]]||"Unknown"
 const moment=ms=>ms===undefined?"Unknown":local(ms)
@@ -139,7 +139,7 @@ function renderApplication(a,current,confirmable,alerting){
  show("charges",(a?.stoppedCharges||[{item:"Host and storage"}]).map(c=>[c.item,c.monthlyMicros===undefined?"Unknown. Check with the provider.":c.currency+" "+money(c.monthlyMicros).replace(/([.][0-9]{2}[0-9]*?)0*$/,"$1")+" a month"]))
  rows("guides",a?.guides||[],g=>[link(g.label,g.url)])
  rows("map",a?.services||[],s=>[line("strong",s.name),line("p",s.state+(s.dependsOn.length?" · uses "+s.dependsOn.join(", "):""))])
- show("host",[["CPU",a?.cpuPercent===undefined?"Unknown":a.cpuPercent+"%"],["Memory",capacity(a?.memory)],["Disk",capacity(a?.disk)],["TLS",known("tls",a)],["Update",known("update",a)],["Latest backup",a&&!a.backup?"Unknown. HoBo has no backup result to check.":known("backup",a)],["Verified backup",moment(a?.backupVerifiedAtMs)]])
+ show("host",[["CPU",a?.cpuPercent===undefined?"Unknown":a.cpuPercent+"%"],["Memory",capacity(a?.memory)],["Disk",capacity(a?.disk)],["TLS",known("tls",a)],["Update",known("update",a)],["Latest backup",a&&!a.backup?"Unknown. HoBo has no backup result to check. Look for backup steps in the recovery guides.":known("backup",a)],["Last completed backup",moment(a?.backupCompletedAtMs)],["Last verified restore",moment(a?.backupVerifiedAtMs)]])
  rows("logs",a?.logs||[],l=>[line("strong",l.service+" · "+l.level),line("p",l.code+" · "+local(l.atMs))])
  get("upkeep").hidden=get("advanced").hidden=false
  get("recovery").hidden=!a?.guides.length
