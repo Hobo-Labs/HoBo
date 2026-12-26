@@ -108,7 +108,7 @@ import "list"
 	expiresAt!:  string & !=""
 }
 #PipelineGraph: {
-	pipeline: #PipelineName
-	nodes!:   [...#PipelineGraphNode] & list.MaxItems(256)
+	pipeline:   #PipelineName
+	nodes!:     [...#PipelineGraphNode] & list.MaxItems(256)
 	proposals?: [...#GraphProposal]
 }
