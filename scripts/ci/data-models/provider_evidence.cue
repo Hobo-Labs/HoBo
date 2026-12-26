@@ -10,9 +10,12 @@ import (
 
 #Observation: {
 	checkedAt: time.Format("2006-01-02")
+	readBy?:   "agent" | "person"
+	if checkedAt >= "2026-12-26" {readBy!: _}
 	{
 		read?:  #Url
 		quotes: [...string & strings.MinRunes(12)] & list.MinItems(1)
+		usdPerMinute?: [string]: number & >=0
 	} | {
 		npm: {
 			name:   =~"^(@[a-z0-9._-]+/)?[a-z0-9._-]+$"
@@ -28,6 +31,10 @@ observations: {
 		"https://www.blacksmith.sh/pricing": {
 			checkedAt: "2026-11-17"
 			quotes:    ["Ubuntu x64 $0.004 /min", "3,000 free min/mo."]
+			usdPerMinute: {
+				"blacksmith-4vcpu": 0.002 * 4
+				for vcpus in [2, 4, 8, 16, 32] {"blacksmith-\(vcpus)vcpu-ubuntu-2404": 0.002 * vcpus}
+			}
 		}
 		"https://depot.dev/docs/github-actions/runner-types": {
 			checkedAt: "2026-11-17"
@@ -35,14 +42,25 @@ observations: {
 				"depot-ubuntu-24.04 2 8 GB 100 GB 2GB $0.006 1x",
 				"depot-ubuntu-24.04-4 4 16 GB 130 GB 4GB $0.012 2x",
 			]
+			usdPerMinute: {
+				"depot-4vcpu":        0.012
+				"depot-ubuntu-24.04": 0.006
+				for vcpus in [4, 8, 16, 32, 64] {"depot-ubuntu-24.04-\(vcpus)": 0.003 * vcpus}
+			}
 		}
 		"https://namespace.so/pricing": {
 			checkedAt: "2026-11-17"
 			quotes:    ["$0.003 / min", "$0.006 / min", "$0.048 / min"]
+			usdPerMinute: {
+				for vcpus in [2, 4, 8, 16, 32] {"nscloud-ubuntu-24.04-amd64-\(vcpus)x\(vcpus*2)": 0.0015 * vcpus}
+			}
 		}
 		"https://www.warpbuild.com/pricing": {
 			checkedAt: "2026-11-17"
 			quotes:    ["CI runners, billed per minute", "Linux x86-64, 2 vCPU $0.004", "32 vCPU, 128GB RAM $0.064"]
+			usdPerMinute: {
+				for vcpus in [2, 4, 8, 16, 32] {"warp-ubuntu-2404-x64-\(vcpus)x": 0.002 * vcpus}
+			}
 		}
 		"https://www.ubicloud.com/docs/about/pricing": {
 			checkedAt: "2026-11-17"
@@ -53,82 +71,121 @@ observations: {
 				"16 64GB $0.01000/min",
 				"30 120GB $0.01875/min",
 			]
+			usdPerMinute: {
+				for vcpus in [2, 4, 8, 16, 30] {"ubicloud-standard-\(vcpus)": 0.000625 * vcpus}
+			}
 		}
 		"https://docs.boat.dev/ci.md": {
 			checkedAt: "2026-12-26"
-			quotes:    ["| `default` | **\\$0.0035** | 4 vCPU | 8 GB |"]
+			readBy:    "agent"
+			quotes: [
+				"| `small` | **\\$0.00175** | 2 vCPU | 4 GB |",
+				"| `default` | **\\$0.0035** | 4 vCPU | 8 GB |",
+				"| `large` (\\$100+ plan) | **\\$0.007** | 8 vCPU | 16 GB |",
+				"| `xlarge` (\\$250+ plan) | **\\$0.01944** | 16 vCPU | 32 GB |",
+			]
+			usdPerMinute: {
+				"boat-small":  0.00175
+				"boat":        0.0035
+				"boat-large":  0.007
+				"boat-xlarge": 0.01944
+			}
 		}
 		"https://docs.boat.dev/pricing.md": {
 			checkedAt: "2026-11-09"
 			quotes:    ["| `default` | **\\$0.036** | 4 vCPU | 8 GB |"]
+			usdPerMinute: "boat-sandbox": 0.036 / 60
 		}
 		"https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/ci/core/RUNNER-QUEUE.md": {
 			checkedAt: "2026-11-09"
 			quotes:    ["`concurrency` from `runnerRouting.box.slots`"]
+			usdPerMinute: "hobo-box": 0
 		}
 		"https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/providers/ci/gh-actions/README.md": {
 			checkedAt: "2026-11-09"
 			quotes:    ["The `local` provider dispatches the existing bridge to `hobo-local-host`"]
+			usdPerMinute: "agent-box": 0
 		}
 		"https://docs.github.com/en/actions/tutorials/use-actions-runner-controller/deploy-runner-scale-sets": {
 			checkedAt: "2026-11-09"
 			quotes:    ["maxRunners is the max number of runners the auto scaling runner set will scale up to"]
+			usdPerMinute: "arc-remote": 0
 		}
 		"https://www.agent37.com/docs/agents-api/vm-instances.md": {
 			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["| 4 | 8 GB | 2-100 GB | 6 GB | \\$22.48 |"]
+			usdPerMinute: "agent37-vm-4vcpu": 22.48 / (30 * 24 * 60)
 		}
 		"https://usejog.com/docs/runners/": {
 			checkedAt: "2026-11-09"
 			quotes:    ["jog-4vcpu 4 vCPU · 16 GB $0.0024", "5,000 free minutes a month while you have credits"]
+			usdPerMinute: "jog-4vcpu": 0.0024
 		}
 		"https://modal.com/pricing": {
 			checkedAt: "2026-11-09"
 			quotes:    ["$0.00003942 0.00003942 / core / sec", "$0.00000667 0.00000667 / GiB / sec"]
+			usdPerMinute: "modal-sandbox-4vcpu": (2*0.00003942 + 8*0.00000667) * 60
 		}
 		"https://www.daytona.io/pricing": {
 			checkedAt: "2026-11-10"
 			quotes:    ["vCPU $0.0504/h", "GiB $0.0162/h"]
+			usdPerMinute: {
+				for class in ["vm", "container"] {"daytona-\(class)-4vcpu": (4*0.0504 + 8*0.0162) / 60}
+			}
 		}
 		"https://e2b.dev/pricing": {
 			checkedAt: "2026-11-10"
 			quotes:    ["4 Hobby / Pro $0.000056/s", "1 Hobby / Pro $0.0000045/s"]
+			usdPerMinute: {
+				for plan in ["hobby", "pro"] {"e2b-\(plan)-4vcpu": (0.000056 + 8*0.0000045) * 60}
+			}
 		}
 		"https://lizard.build/docs/platform/limits.md": {
 			checkedAt: "2026-11-10"
 			quotes:    ["4 vCPU / 8 GB | 40 GB | $0.0324 per hour"]
+			usdPerMinute: "lizard-sandbox-4vcpu": 0.0324 / 60
 		}
 		"https://northflank.com/pricing": {
 			checkedAt: "2026-11-10"
 			quotes:    ["From $0.01667 per vCPU hour", "$0.00833/ GB / hour"]
+			usdPerMinute: "northflank-sandbox-4vcpu": (4*0.01667 + 8*0.00833) / 60
 		}
 		"https://www.freestyle.sh/pricing": {
 			checkedAt: "2026-11-10"
 			quotes:    ["Hour of vCPU $0.04032", "Hour of GiB Memory $0.0129"]
+			usdPerMinute: "freestyle-vm-4vcpu": (4*0.04032 + 8*0.0129) / 60
 		}
 		"https://blaxel.ai/pricing": {
 			checkedAt: "2026-11-10"
 			quotes:    ["$0.0000115 / GB RAM · second"]
+			usdPerMinute: "blaxel-sandbox-4vcpu": 8 * 0.0000115 * 60
 		}
 		"https://lizard.build/ci": {
 			checkedAt: "2026-11-10"
 			quotes:    ["$0.00054/min 4 vCPU 8 GB"]
+			usdPerMinute: "lizard-runner-4vcpu": 0.00054
 		}
 		"https://developers.cloudflare.com/containers/platform/pricing/": {
 			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["$0.0000025 per additional GiB-second", "$0.000020 per additional vCPU-second"]
+			usdPerMinute: "cloudflare-sandbox-4vcpu": (4*0.000020 + 12*0.0000025) * 60
 		}
 		"https://docs.github.com/en/actions/reference/runners/github-hosted-runners": {
 			checkedAt: "2026-11-09"
 			quotes:    ["free and unlimited on public repositories"]
+			usdPerMinute: "github-hosted-public": 0
 		}
 		"https://docs.github.com/en/billing/reference/actions-runner-pricing": {
 			checkedAt: "2026-11-09"
 			quotes:    ["actions_linux $0.006", "linux_4_core $0.012"]
+			usdPerMinute: "github-hosted-private": 0.006
 		}
 	}
 	"packages/internal/providers/cloud/cloudflare": "https://developers.cloudflare.com/workers/platform/claim-deployments/": {
-		checkedAt: "2026-12-25"
+		checkedAt: "2026-12-26"
+		readBy:    "agent"
 		quotes: [
 			"must complete the claim within 60 minutes. Opening the claim URL before the deadline is not enough",
 			"Up to 1,000 files, with each asset up to 5 MiB",
@@ -136,65 +193,95 @@ observations: {
 			"/client/v4/provisioning/previews/challenge",
 		]
 	}
+	"packages/internal/providers/cloud/digitalocean": {
+		"https://docs.digitalocean.com/products/droplets/": {
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
+			quotes:    ["DigitalOcean Droplets are Linux-based virtual machines (VMs) that run on top of virtualized hardware"]
+		}
+		"https://docs.digitalocean.com/products/volumes/": {
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
+			quotes:    ["Volumes are network-attached block storage"]
+		}
+		"https://docs.digitalocean.com/products/app-platform/details/limits/": {
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
+			quotes:    ["The host instances running App Platform containers do not provide persistent data storage"]
+		}
+	}
 	"packages/internal/providers/cloud/netlify": {
 		"https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["You have one hour to claim ownership of the deployed project", "After one hour, unclaimed projects are removed"]
 		}
 		"https://docs.netlify.com/deploy/create-deploys/": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["This creates a temporary project with a live URL that you can claim within one hour"]
 		}
 		"https://cli.netlify.com/commands/deploy/": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["deploy anonymously and create a claimable site instead of requiring authentication", "Do not run build command before deploying"]
 		}
 		"https://registry.npmjs.org/netlify-cli/latest": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			npm:       {name: "netlify-cli", latest: "27.33.0"}
 		}
 	}
 	"packages/internal/providers/cloud/ttl-sh": {
 		"https://ttl.sh": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["Push and pull without any credentials whatsoever", "Set your TTL from minutes to 24 hours", "Free forever. Zero sign-up."]
 		}
 		"https://github.com/opencontainers/distribution-spec": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			read:      "https://raw.githubusercontent.com/opencontainers/distribution-spec/main/spec.md"
 			quotes:    ["To push a manifest, perform a `PUT` request to a path in the following format"]
 		}
 	}
 	"packages/internal/providers/cloud/vercel": {
 		"https://vercel.com/docs/deployments/claim-deployments": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["This returns a code (valid for 24 hours) that allows the agent to transfer the project to another team", "resource transfer are Neon, Supabase, and Prisma"]
 		}
 		"https://vercel.com/docs/integrations/create-integration/marketplace-flows": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["will not automatically redeploy the projects. The user must redeploy them manually"]
 		}
 		"https://vercel.com/docs/functions/limitations": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["Hobby: 300s default and maximum"]
 		}
 		"https://vercel.com/docs/rest-api/reference/endpoints/deployments/create-a-new-deployment": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["/v13/deployments", "inline small files directly in the request body"]
 		}
 		for path in ["projects", "reference/endpoints/projects"] {
 			"https://vercel.com/docs/rest-api/\(path)/create-project-transfer-request": {
-				checkedAt: "2026-12-25"
+				checkedAt: "2026-12-26"
+				readBy:    "agent"
 				quotes:    ["Returns a code that remains valid for 24 hours", "/projects/{idOrName}/transfer-request"]
 			}
 			"https://vercel.com/docs/rest-api/\(path)/find-a-project-by-id-or-name": {
-				checkedAt: "2026-12-25"
+				checkedAt: "2026-12-26"
+				readBy:    "agent"
 				quotes:    ["/v9/projects/{idOrName}"]
 			}
 		}
 		for path in ["authentication", "reference/endpoints/authentication"] {
 			"https://vercel.com/docs/rest-api/\(path)/delete-an-authentication-token": {
-				checkedAt: "2026-12-25"
+				checkedAt: "2026-12-26"
+				readBy:    "agent"
 				quotes:    ["/v3/user/tokens/{tokenId}", "it will no longer be valid for future HTTP requests"]
 			}
 		}
@@ -202,6 +289,7 @@ observations: {
 	"packages/internal/providers/data/neon": {
 		"https://neon.com/docs/reference/claimable-neon": {
 			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes: [
 				"https://claimable.neon.tech/v1/agent/identity",
 				"https://claimable.neon.tech/v1/oauth2/token",
@@ -215,6 +303,7 @@ observations: {
 		}
 		"https://neon.com/auth.md": {
 			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes: [
 				"POST https://claimable.neon.tech/v1/agent/identity",
 				"POST https://claimable.neon.tech/v1/oauth2/token",
@@ -225,30 +314,36 @@ observations: {
 	}
 	"packages/internal/providers/data/prisma-postgres": {
 		"https://docs.prisma.io/docs/postgres/npx-create-db": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["72 hours by default; --ttl sets 30m or 1h to 72h", "https://create-db.prisma.io/claim?projectID=proj_"]
 		}
 		"https://www.npmjs.com/package/create-db/v/1.2.1": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			npm:       {name: "create-db", latest: "1.10.0"}
 		}
 		"https://github.com/prisma/create-db": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			read:      "https://raw.githubusercontent.com/prisma/create-db/main/README.md"
 			quotes:    ["The default TTL is 72 hours", "Rate limiting (100 requests/minute)"]
 		}
 	}
 	"packages/internal/providers/data/upstash": {
 		"https://upstash.com/docs/redis/sdks/ts/getstarted": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["Free, no signup; the response is markdown with credentials and a quickstart"]
 		}
 		"https://upstash.com/docs/redis/help/support": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["support@upstash.com"]
 		}
 		"https://upstash.com/blog/redis-database-for-agents": {
-			checkedAt: "2026-12-25"
+			checkedAt: "2026-12-26"
+			readBy:    "agent"
 			quotes:    ["and you get the same database back. The endpoint returns the existing credentials", "Unclaimed databases auto-delete after three days"]
 		}
 	}

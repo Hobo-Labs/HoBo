@@ -184,6 +184,21 @@ it("installs for a new owner and gives a returning owner the same deployment", a
 	expect(state).toMatchObject({ prepared: 1, deployed: 1 });
 });
 
+it("says that data is still stored only until the owner deletes it", async (context) => {
+	const { hoboHome, host, projectDir } = await world(context);
+	const page = host();
+	await page.install();
+	await reaches(page, "installed");
+	await rm(join(projectDir, ".hobo/local-deployment.json"));
+	expect((await reaches(page, "ready")).next).toContain("still stored");
+	const { id } = containerProjectIdentity(projectDir);
+	await writeFile(
+		join(hoboHome, "local-containers", `${id}.deleted`),
+		new Date(Date.now() + 1).toISOString(),
+	);
+	expect((await page.progress()).next).not.toContain("still stored");
+});
+
 it("starts one install for a double-click and for two running hosts", async (context) => {
 	const { host, state } = await world(context);
 	const held = Promise.withResolvers<void>();
