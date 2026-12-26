@@ -309,6 +309,10 @@ come from the same listings. The page can run only the apps in
 anchor. HoBo never publishes to a target that its listing marks unknown or
 unsupported. The target shows **Not ready**.
 
+A listing with a `developer` section also shows how to start it, the answers to
+expect, how to fix each failure, its cost, claim deadlines and cleanup. The
+answers come from the offline example, so they never count as a test.
+
 `scripts/test/nod-claims.test.ts` reads the listings as well as the site’s own
 Nod copy. It fails if either says that Nod monitors websites.
 

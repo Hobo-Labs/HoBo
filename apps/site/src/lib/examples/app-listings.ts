@@ -147,3 +147,50 @@ export const backendFeatures = ({
 				: `Next step: ${feature.next}`,
 		source: feature.source,
 	}));
+
+type OwnershipTerm = NonNullable<CatalogApp["developer"]>["ownership"][number];
+
+const whenUnclaimed = {
+	delete: () => "HoBo deletes it if you don’t.",
+	transfer: () => "Ownership moves to your account.",
+	"retain-until-provider-expiry": (provider: string) =>
+		`If you don’t, it stays until ${provider} deletes it.`,
+} satisfies Record<OwnershipTerm["unclaimed"], (provider: string) => string>;
+
+function claimNote({
+	provider,
+	claimWithinMinutes: minutes,
+	unclaimed,
+}: OwnershipTerm) {
+	const name = provider.charAt(0).toUpperCase() + provider.slice(1);
+	const window =
+		minutes > 60 && minutes % 60 === 0
+			? `${minutes / 60} hours`
+			: `${minutes} minutes`;
+	return `${name}: claim it within ${window}. ${whenUnclaimed[unclaimed](name)}`;
+}
+
+export function developerFacts({
+	developer,
+}: CatalogApp): readonly (readonly [string, readonly string[]])[] {
+	if (!developer) return [];
+	return [
+		["Start it", developer.start],
+		[
+			"Answers to expect",
+			developer.endpoints.map(
+				({ request, result }) => `${request} → ${result}`,
+			),
+		],
+		[
+			"If it fails",
+			developer.failures.map(
+				({ when, shows, fix }) => `${when} You see “${shows}”. ${fix}`,
+			),
+		],
+		["Cost", [developer.cost]],
+		["Moving to another provider", developer.portability],
+		["If you use the hosted recipe", developer.ownership.map(claimNote)],
+		["Clean up", developer.cleanup],
+	];
+}
