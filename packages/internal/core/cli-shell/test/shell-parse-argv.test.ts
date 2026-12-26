@@ -456,6 +456,7 @@ describe("CLI startup", () => {
 			["cd", "camp", "list"],
 			["cd", "approve", "promo_1"],
 			["cd", "reject", "promo_1", "--reason", "unsafe"],
+			["cd", "abort", "promo_1", "--reason", "error rate doubled"],
 		]) {
 			expect(parseCliRequest(args, { cwd: "/work" })).toEqual({
 				request: parse(args),
