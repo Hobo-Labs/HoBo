@@ -400,6 +400,7 @@ test("installs only the live data engines and their dependencies for the data-li
 		"@hobo/economics-billing",
 		"@hobo/economics-broker",
 		"@hobo/ci-core",
+		"@hobo/fleet-network",
 		"@hobo/data-eventstore-postgres",
 		"@hobo/control-plane-integration",
 	])
