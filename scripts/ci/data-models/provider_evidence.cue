@@ -54,6 +54,10 @@ observations: {
 				"30 120GB $0.01875/min",
 			]
 		}
+		"https://docs.boat.dev/ci.md": {
+			checkedAt: "2026-12-26"
+			quotes:    ["| `default` | **\\$0.0035** | 4 vCPU | 8 GB |"]
+		}
 		"https://docs.boat.dev/pricing.md": {
 			checkedAt: "2026-11-09"
 			quotes:    ["| `default` | **\\$0.036** | 4 vCPU | 8 GB |"]
@@ -71,8 +75,8 @@ observations: {
 			quotes:    ["maxRunners is the max number of runners the auto scaling runner set will scale up to"]
 		}
 		"https://www.agent37.com/docs/agents-api/vm-instances.md": {
-			checkedAt: "2026-11-09"
-			quotes:    ["| 4 | 8 GB | 2-100 GB | 6 GB | \\$22.54 |"]
+			checkedAt: "2026-12-26"
+			quotes:    ["| 4 | 8 GB | 2-100 GB | 6 GB | \\$22.48 |"]
 		}
 		"https://usejog.com/docs/runners/": {
 			checkedAt: "2026-11-09"
@@ -106,16 +110,12 @@ observations: {
 			checkedAt: "2026-11-10"
 			quotes:    ["$0.0000115 / GB RAM · second"]
 		}
-		"https://runloop.ai/pricing": {
-			checkedAt: "2026-11-10"
-			quotes:    ["$0.00003 / CPU-sec", "$0.000007 / GB-sec"]
-		}
 		"https://lizard.build/ci": {
 			checkedAt: "2026-11-10"
 			quotes:    ["$0.00054/min 4 vCPU 8 GB"]
 		}
-		"https://developers.cloudflare.com/containers/pricing/": {
-			checkedAt: "2026-11-10"
+		"https://developers.cloudflare.com/containers/platform/pricing/": {
+			checkedAt: "2026-12-26"
 			quotes:    ["$0.0000025 per additional GiB-second", "$0.000020 per additional vCPU-second"]
 		}
 		"https://docs.github.com/en/actions/reference/runners/github-hosted-runners": {
