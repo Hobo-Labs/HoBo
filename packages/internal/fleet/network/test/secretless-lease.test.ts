@@ -122,8 +122,11 @@ describe("secretless tcp leases", () => {
 	});
 
 	it("stops the listener by itself when the lease expires", async () => {
-		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
 		const shortLived = createSecretlessConnector({ leaseTtlSeconds: 0.05 });
+		vi.useFakeTimers({
+			now: OPENED,
+			toFake: ["Date", "setTimeout", "clearTimeout"],
+		});
 		try {
 			const lease = await shortLived.openLease({ protocol: "tcp", targetRef });
 			await vi.advanceTimersByTimeAsync(50);
