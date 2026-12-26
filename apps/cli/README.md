@@ -449,6 +449,22 @@ and observability roles, and every tool of a monitoring server except operator
 controls, declare `readOnlyHint: true`, so hosts can run and cache them without
 a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 
+## Execution labels
+
+`plan`, `up`, `down` and `dev` say where they ran and return the same record in
+`data.execution`. `src/execution.ts` picks it from the runtime the CLI selected:
+
+| Label | When |
+| --- | --- |
+| Local emulator | HoBo's local worker serves the app. This is the default. |
+| Runs on this computer | The Bindle runs in your approved local containers. |
+| Live, not verified | A cloud target or a remote broker does the work. |
+| Simulation | A caller injected a test runtime or a mock broker. |
+| Not known | A delivery runtime brings its own executor. |
+
+`plan` and `--what-if` also say that nothing changed. `up` and `down` read the
+component host from the deployment, so both show the same label.
+
 ## Command session enforcement
 
 The installed `hobo` launcher defaults to `HOBO_SESSION_MODE=required`.

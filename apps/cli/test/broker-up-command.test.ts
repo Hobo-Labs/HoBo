@@ -36,7 +36,11 @@ import {
 	BrokerDiscoveryError,
 	createBrokerDiscoveryClient,
 } from "../src/broker-discovery.js";
-import { RemoteBrokerClientError } from "../src/broker-remote-client.js";
+import {
+	createMockRemoteBrokerState,
+	createRemoteBrokerClient,
+	RemoteBrokerClientError,
+} from "../src/broker-remote-client.js";
 import {
 	type BrokerAwareUpCommandDeps,
 	createBrokerAwareUpCommand,
@@ -123,6 +127,8 @@ function mocked(supportsAnonymous = true) {
 		brokerUri: BROKER,
 	}).command;
 }
+
+const mockBroker = createMockRemoteBrokerState({ brokerUri: BROKER });
 
 /** A presenter that answers exactly what a test needs, and nothing more. */
 function presenterReturning(
@@ -352,6 +358,33 @@ describe("anonymous lane", () => {
 		expect(
 			progressLines.filter((line) => line.includes(claimToken)),
 		).toHaveLength(1);
+	});
+
+	it.each([
+		["Simulation", { mockRemote: mockBroker }],
+		[
+			"Live, not verified",
+			{
+				createRemoteClient: (brokerUri: string) =>
+					createRemoteBrokerClient({ brokerUri, mock: mockBroker }),
+			},
+		],
+	])("labels a deploy through this broker as %s", async (label, deps) => {
+		const result = await up(
+			createBrokerAwareUpCommand({
+				env: {},
+				discovery: createBrokerDiscoveryClient({
+					fixed: new Map([[BROKER, mockBroker.discovery]]),
+				}),
+				...deps,
+			}),
+			{
+				projectDir: await projectWithBindle(),
+				flags: { anonymous: true },
+			},
+		);
+		expect(result.status, result.message).toBe("deployed_anonymous");
+		expect(result.message).toContain(`Execution: ${label}.`);
 	});
 
 	it("treats --temporary as --anonymous", async () => {
