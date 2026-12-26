@@ -36,6 +36,7 @@ import {
 } from "@hobo/cd-core";
 import {
 	ANONYMOUS_PRINCIPAL,
+	CLOUD_EVENTS,
 	claimDeployment,
 	collectStream,
 	type DeploymentAccessScope,
@@ -64,6 +65,7 @@ import {
 	type PlanRemediation,
 	type PlanResult,
 	plan as planDeployment,
+	recordedTeardownPlan,
 	recordRecoveryEvidence,
 	releaseDeploymentQuota,
 	requiresRecoveryEvidence,
@@ -288,6 +290,8 @@ export interface DeliverOptions {
 	readonly onProgress?: ((event: ProgressEvent) => void) | undefined;
 }
 
+export type DeliveredResource = Readonly<{ name: string; holdsData: boolean }>;
+
 export interface YardClient {
 	readonly planAuthoritatively: (
 		bindle: HoboManifest,
@@ -330,6 +334,12 @@ export interface YardClient {
 			onProgress?: (event: ProgressEvent) => void;
 		}>,
 	) => Promise<Readonly<{ result: DownResult; receipt?: DeliveryReceipt }>>;
+	readonly deliveredResources: (
+		options: Readonly<{ deploymentId: string; session: YardSession }>,
+	) => Promise<readonly DeliveredResource[]>;
+	readonly teardownRecorded: (
+		options: Parameters<YardClient["teardown"]>[1],
+	) => ReturnType<YardClient["teardown"]>;
 }
 
 type GatewayDeployConfig = NonNullable<Parameters<typeof deploy>[1]["config"]>;
@@ -537,6 +547,82 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 		deployment.kind === "cd"
 			? createDesiredStateDriver(deployment, runtime.store)
 			: undefined;
+
+	async function destroyPlanned(
+		deploymentPlan: DeploymentPlan,
+		options: Parameters<YardClient["teardown"]>[1],
+		held: readonly ProgressEvent[],
+		expectedSeq?: number,
+	): ReturnType<YardClient["teardown"]> {
+		const { deploymentId, session } = options;
+		const first = deploymentPlan.resources[0];
+		const compensation = await runCompensation(
+			orchestratorDeps,
+			deploymentPlan,
+			deploymentId,
+			{
+				resourceId: first?.name ?? deploymentId,
+				reason: "operator-requested teardown",
+			},
+			{
+				...sessionScope(session),
+				correlationId: `down:${deploymentId}`,
+				recoveryEvidence: options.recoveryEvidence ?? [],
+				...(expectedSeq !== undefined && { expectedSeq }),
+			},
+		);
+		if (tenantQuota && compensation.status === "rolled-back")
+			await releaseDeploymentQuota(
+				{ store: runtime.store, tenantQuota },
+				{ tenant: session.tenant, deploymentId },
+			);
+		const events = await collectStream(
+			runtime.store,
+			`deployment:${deploymentId}`,
+		);
+		const { missingRecoveryEvidence } = compensation;
+		const unverifiedResources =
+			compensation.status === "rolled-back" ||
+			missingRecoveryEvidence !== undefined
+				? []
+				: [
+						...new Set([
+							...activeResourceIds(events, deploymentId, session.tenant),
+							...(compensation.pendingOperations ?? []).map(
+								({ resourceId }) => resourceId,
+							),
+						]),
+					].sort();
+		return {
+			result: {
+				status:
+					compensation.status === "rolled-back" ? "destroyed" : "needs-human",
+				deploymentId,
+				destroyed: compensation.destroyedOrder,
+				...(unverifiedResources.length > 0 && { unverifiedResources }),
+				...(missingRecoveryEvidence !== undefined && {
+					missingRecoveryEvidence,
+				}),
+				progress: [...progressFrom(events), ...held],
+			},
+		};
+	}
+
+	async function readHeld({
+		deploymentId,
+		session,
+	}: Readonly<{ deploymentId: string; session: YardSession }>) {
+		const history = await collectStream(
+			runtime.store,
+			`deployment:${deploymentId}`,
+		);
+		if (
+			history.some((event) => event.tenant !== session.tenant) ||
+			isHidden(history, sessionScope(session))
+		)
+			throw new UnauthorizedCommandError(OTHER_PRINCIPAL);
+		return history;
+	}
 
 	const client: YardClient = {
 		planAuthoritatively(bindle, request) {
@@ -767,72 +853,82 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					activeResourceIds(history, deploymentId, session.tenant),
 				);
 			const planResult = pureplan(bindle, deploymentId);
-			if (!planResult.ok) {
-				return {
-					result: {
-						status: "needs-human",
-						deploymentId,
-						destroyed: [],
-						progress: [],
-					},
-				};
-			}
-			const deploymentPlan = planResult.plan;
-			const first = deploymentPlan.resources[0];
+			if (planResult.ok)
+				return destroyPlanned(
+					planResult.plan,
+					options,
+					await recoverUncertainOutcomes(runtime, deploymentId, session),
+				);
+			return {
+				result: {
+					status: "needs-human",
+					deploymentId,
+					destroyed: [],
+					progress: [],
+				},
+			};
+		},
+
+		async deliveredResources(options) {
+			await readHeld(options);
+			return driver ? driver.resources(options.deploymentId) : [];
+		},
+
+		async teardownRecorded(options) {
+			const { deploymentId, session } = options;
+			const history = await readHeld(options);
+			const blocked = (detail: string) => ({
+				result: {
+					status: "needs-human" as const,
+					deploymentId,
+					destroyed: [],
+					progress: [{ type: "deployment.TeardownBlocked", detail }],
+				},
+			});
+			const needsBindle = () =>
+				blocked(
+					"Budgeted hosting needs the project's Bindle to quote its cleanup. Run `hobo down` in the project.",
+				);
+			if (hasHostingCustody(history) || runtime.hostingBudgetRequired)
+				return needsBindle();
+			if (driver)
+				return driver.down(
+					options,
+					activeResourceIds(history, deploymentId, session.tenant),
+				);
+			const confirmed = new Set<string>();
+			const unchanged = (events: readonly EventEnvelope[]) =>
+				events.length === history.length + confirmed.size &&
+				history.every(({ id }, index) => events[index]?.id === id) &&
+				events
+					.slice(history.length)
+					.every(
+						({ id, type }) =>
+							type === CLOUD_EVENTS.ResourceReconciled && confirmed.has(id),
+					);
 			const held = await recoverUncertainOutcomes(
 				runtime,
 				deploymentId,
 				session,
-			);
-			const compensation = await runCompensation(
-				orchestratorDeps,
-				deploymentPlan,
-				deploymentId,
 				{
-					resourceId: first?.name ?? deploymentId,
-					reason: "operator-requested teardown",
-				},
-				{
-					...scope,
-					correlationId: `down:${deploymentId}`,
-					recoveryEvidence: options.recoveryEvidence ?? [],
+					history,
+					confirmed,
+					current: async () => unchanged(await readHeld(options)),
 				},
 			);
-			if (tenantQuota && compensation.status === "rolled-back")
-				await releaseDeploymentQuota(
-					{ store: runtime.store, tenantQuota },
-					{ tenant: session.tenant, deploymentId },
+			const current = await readHeld(options);
+			if (hasHostingCustody(current) || runtime.hostingBudgetRequired)
+				return needsBindle();
+			if (!unchanged(current))
+				return blocked(
+					"The deployment changed during recovery. Review its current resources and retry.",
 				);
-			const events = await collectStream(
-				runtime.store,
-				`deployment:${deploymentId}`,
-			);
-			const { missingRecoveryEvidence } = compensation;
-			const unverifiedResources =
-				compensation.status === "rolled-back" ||
-				missingRecoveryEvidence !== undefined
-					? []
-					: [
-							...new Set([
-								...activeResourceIds(events, deploymentId, session.tenant),
-								...(compensation.pendingOperations ?? []).map(
-									({ resourceId }) => resourceId,
-								),
-							]),
-						].sort();
-			return {
-				result: {
-					status:
-						compensation.status === "rolled-back" ? "destroyed" : "needs-human",
-					deploymentId,
-					destroyed: compensation.destroyedOrder,
-					...(unverifiedResources.length > 0 && { unverifiedResources }),
-					...(missingRecoveryEvidence !== undefined && {
-						missingRecoveryEvidence,
-					}),
-					progress: [...progressFrom(events), ...held],
-				},
-			};
+			const recorded = recordedTeardownPlan(current);
+			return recorded === undefined
+				? blocked(
+						"The record cannot say how to destroy everything that remains, because an earlier change is unfinished or a resource was imported. Run `hobo down` in the project, then retry.",
+					)
+				: destroyPlanned(recorded, options, held, current.at(-1)?.seq ?? 0);
 		},
 	};
 	return client;
@@ -856,6 +952,7 @@ interface DesiredStateDriver {
 		}>,
 		activeResources: readonly string[],
 	): Promise<DriverDown>;
+	resources(deploymentId: string): Promise<DeliveredResource[]>;
 }
 
 type Refused = Readonly<{
@@ -1572,6 +1669,23 @@ function createDesiredStateDriver(
 			);
 		},
 
+		async resources(deploymentId: string): Promise<DeliveredResource[]> {
+			const campId = campIdOf(campFor(deploymentId));
+			const set = await cd.desired.current(campId);
+			const status = await cd.desired.status(campId);
+			const plan =
+				set && set.origin !== SetOrigin.TEARDOWN
+					? await planOf(set)
+					: undefined;
+			const holdingData = new Set(
+				set && plan ? await recoverableResources(set, status, plan) : [],
+			);
+			const present = status?.resources.map(({ resource }) => resource) ?? [];
+			return [...new Set([...present, ...holdingData])]
+				.sort()
+				.map((name) => ({ name, holdsData: holdingData.has(name) }));
+		},
+
 		async down(
 			{ deploymentId, session, recoveryEvidence = [], onProgress },
 			activeResources,
@@ -1771,6 +1885,13 @@ function createDesiredStateDriver(
 					detail: `removed from Camp ${campId}`,
 				});
 			const refused = outcome.failed ?? outcome.held;
+			if (refused)
+				emit({
+					type: "deployment.TeardownBlocked",
+					detail:
+						refused.reasons[0]?.message ??
+						`promotion ${refused.promotionId} is ${PromotionState[refused.state]}`,
+				});
 			return finish(
 				{
 					status: converged ? "destroyed" : "needs-human",

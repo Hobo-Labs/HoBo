@@ -113,6 +113,7 @@ function yard(kind: YardDeployment["kind"]) {
 	return {
 		live,
 		store,
+		base,
 		up: (as: YardSession, to?: string) =>
 			client.up(bindle, {
 				deploymentId,
@@ -124,6 +125,21 @@ function yard(kind: YardDeployment["kind"]) {
 				deploymentId,
 				session: as,
 				...(recoveryEvidence && {
+					recoveryEvidence: [
+						parseRecoveryEvidence({
+							resourceId: "sessions",
+							statement: "waiver:test data",
+						}),
+					],
+				}),
+			}),
+		deliveredResources: (as: YardSession) =>
+			client.deliveredResources({ deploymentId, session: as }),
+		teardownRecorded: (as: YardSession, evidence = true) =>
+			client.teardownRecorded({
+				deploymentId,
+				session: as,
+				...(evidence && {
 					recoveryEvidence: [
 						parseRecoveryEvidence({
 							resourceId: "sessions",
@@ -165,8 +181,71 @@ describe.each(["cloud", "cd"] as const)(
 			expect((await teardown(alice, true)).result.status).toBe("destroyed");
 			expect([...live]).toEqual([]);
 		});
+
+		it("is torn down from its record by its holder only, with evidence", async () => {
+			const { live, up, deliveredResources, teardownRecorded } = yard(kind);
+			const alice = session("alice");
+			await up(alice);
+			await expect(deliveredResources(session("bob"))).rejects.toThrow(
+				"deployment belongs to a different principal",
+			);
+			expect(await deliveredResources(alice)).toEqual(
+				kind === "cd" ? [{ name: "sessions", holdsData: true }] : [],
+			);
+			await expect(teardownRecorded(session("bob"))).rejects.toThrow(
+				"deployment belongs to a different principal",
+			);
+			expect((await teardownRecorded(alice, false)).result).toMatchObject({
+				status: "needs-human",
+				destroyed: [],
+				missingRecoveryEvidence: ["sessions"],
+			});
+			expect([...live]).toEqual(["sessions"]);
+			expect((await teardownRecorded(alice)).result.status).toBe("destroyed");
+			expect([...live]).toEqual([]);
+			expect(await deliveredResources(alice)).toEqual([]);
+			expect((await teardownRecorded(alice)).result).toMatchObject({
+				status: "destroyed",
+				destroyed: [],
+			});
+		});
 	},
 );
+
+it("keeps a same-holder replacement created after the final recorded plan read", async () => {
+	const { live, up, teardownRecorded, store, base } = yard("cloud");
+	const alice = session("alice");
+	expect((await up(alice)).status).toBe("deployed");
+	let reads = 0;
+	const worker = createYardClient({
+		...base,
+		deployment: { kind: "cloud" },
+		store: {
+			...store,
+			async *read(stream, fromSeq) {
+				yield* store.read(stream, fromSeq);
+				if (stream === `deployment:${deploymentId}` && ++reads === 2) {
+					expect((await teardownRecorded(alice)).result.status).toBe(
+						"destroyed",
+					);
+					expect((await up(alice)).status).toBe("deployed");
+				}
+			},
+		},
+	});
+	const { result } = await worker.teardownRecorded({
+		deploymentId,
+		session: alice,
+		recoveryEvidence: [
+			parseRecoveryEvidence({
+				resourceId: "sessions",
+				statement: "waiver:test data",
+			}),
+		],
+	});
+	expect(result).toMatchObject({ status: "needs-human", destroyed: [] });
+	expect([...live]).toEqual(["sessions"]);
+});
 
 it("gives an anonymous CD deployment to the first account that deploys it", async () => {
 	const { up, teardown, ownership } = yard("cd");

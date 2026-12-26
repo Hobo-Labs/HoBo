@@ -104,10 +104,16 @@ export async function recoverUncertainOutcomes(
 	runtime: Pick<YardRuntime, "store" | "actorHost" | "outcomeRecovery">,
 	deploymentId: string,
 	session: YardSession,
+	guard?: {
+		readonly history: readonly EventEnvelope[];
+		readonly current: () => Promise<boolean>;
+		readonly confirmed: Set<string>;
+	},
 ): Promise<ProgressEvent[]> {
 	const { store, actorHost, outcomeRecovery: recovery } = runtime;
 	const uncertain = uncertainOperations(
-		await collectStream(store, `deployment:${deploymentId}`),
+		guard?.history ??
+			(await collectStream(store, `deployment:${deploymentId}`)),
 		deploymentId,
 		session.tenant,
 	);
@@ -125,6 +131,7 @@ export async function recoverUncertainOutcomes(
 			);
 			continue;
 		}
+		if (guard && !(await guard.current())) break;
 		try {
 			const observed = await recovery.observe(operation);
 			if (observed === undefined) {
@@ -133,16 +140,18 @@ export async function recoverUncertainOutcomes(
 				);
 				continue;
 			}
-			await resolveResourceReconciliation(
+			const { eventId } = await resolveResourceReconciliation(
 				{
 					store,
 					actorHost,
-					authorize: (input) => recovery.authorize(input),
+					authorize: async (input) =>
+						(await recovery.authorize(input)) && (!guard || guard.current()),
 					verifyOutcome: (input) => recovery.verifyOutcome(input),
 					verifyFinancial: (input) => recovery.verifyFinancial(input),
 				},
 				{ ...claimFor(operation, observed), actor: session.principal },
 			);
+			guard?.confirmed.add(eventId);
 		} catch (error) {
 			hold(
 				error instanceof ResourceReconciliationError
