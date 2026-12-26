@@ -361,6 +361,50 @@ describe("the CD journal provisioner", () => {
 		).rejects.toThrow("no record of HoBo creating this database");
 	});
 
+	it("asks the owner to sign in when no sign-in is saved, and signs out", async () => {
+		const { fetch } = fakeNeonApi();
+		const provisioners = [neonJournalProvisioner(fetch, fixtureClaims)];
+		const signOut = vi.fn(async () => ({ signedOut: true as const }));
+		const store = { ...memoryStore(), signOut };
+		await prepareJournalFleet({ store, provisioners });
+		const claim = (opened: OpenedSecretStore | undefined) =>
+			runJournalClaim(
+				["claim", "journal-1"],
+				{ env: {}, cwd: tmpdir() },
+				{
+					openStore: async () => undefined,
+					provisioners,
+					signIn: async () => ({
+						kind: "owner",
+						owner: {
+							id: "infisical",
+							chosen: true,
+							missing: [],
+							handOffSignIn: undefined,
+							opened,
+							infisicalFolder: undefined,
+							unopened: undefined,
+							stage: async () => {
+								throw new Error("a claim link needs no setup page");
+							},
+						},
+					}),
+				},
+			);
+		expect(await claim(store)).toMatchObject({
+			ok: true,
+			code: "HOBO_CD_JOURNAL_CLAIM",
+		});
+		expect(signOut).toHaveBeenCalledOnce();
+		expect(
+			await store.port.access("HOBO_CD_POSTGRES_CLAIM_JOURNAL_1"),
+		).toMatchObject({ status: "ok", material: NEON_FIXTURE_CLAIM });
+		expect(await claim(undefined)).toMatchObject({
+			ok: false,
+			code: "HOBO_CD_JOURNAL_STORE_SIGN_IN",
+		});
+	});
+
 	it("tries again after a definite failure, under a new attempt", async () => {
 		const store = memoryStore();
 		let first = true;
