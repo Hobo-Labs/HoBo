@@ -89,7 +89,10 @@ beforeEach(async () => {
 	cli = createComposedHoboCli({ yardRuntime: runtime });
 	agentCli = createComposedHoboCli({ yardRuntime: runtime, ownerAbsent: true });
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(async () => {
+	vi.useRealTimers();
+	await rm(root, { recursive: true, force: true });
+});
 
 type App = typeof stateful | typeof stateless;
 
