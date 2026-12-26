@@ -74,7 +74,11 @@ const clock = new Intl.DateTimeFormat("en-GB", {
 	timeZone: "UTC",
 });
 
-type DeploymentHistory = (project: string) => AsyncIterable<EventEnvelope>;
+type ListingOrganization = Awaited<ReturnType<Organizations["list"]>>[number];
+type DeploymentHistory = (
+	project: string,
+	organization: ListingOrganization,
+) => AsyncIterable<EventEnvelope>;
 
 type Recorded = Readonly<{
 	view: DeploymentViewRow;
@@ -102,10 +106,11 @@ function stamp(ts: string): Markup {
 async function readRecorded(
 	history: DeploymentHistory,
 	project: string,
+	organization: ListingOrganization,
 	tenant: string,
 ): Promise<Recorded | undefined> {
 	const events: EventEnvelope[] = [];
-	for await (const event of history(project)) events.push(event);
+	for await (const event of history(project, organization)) events.push(event);
 	const last = events.at(-1);
 	if (last === undefined || events.some((event) => event.tenant !== tenant))
 		return undefined;
@@ -436,11 +441,20 @@ export function deploymentPages({
 	report,
 	now = Date.now,
 }: DeploymentPagesOptions): readonly ConsolePage[] {
-	async function summary(project: string, tenant: string): Promise<Markup> {
+	async function summary(
+		project: string,
+		organization: ListingOrganization,
+		tenant: string,
+	): Promise<Markup> {
 		try {
-			const recorded = await readRecorded(history, project, tenant);
+			const recorded = await readRecorded(
+				history,
+				project,
+				organization,
+				tenant,
+			);
 			if (recorded === undefined)
-				return markup`<strong>Missing</strong> · no deployment recorded`;
+				return markup`<strong>Missing</strong> · no deployment recorded for this organization`;
 			const { view, recordedAt } = recorded;
 			const failed = named(view, "failed");
 			return markup`${headline(view)} · ${stamp(recordedAt)}${failed.length > 0 ? markup` · <strong>Failed: ${failed.join(", ")}</strong>` : undefined}${stale(recorded, now()) ? markup` · <strong>Stale</strong>` : undefined}`;
@@ -450,8 +464,12 @@ export function deploymentPages({
 		}
 	}
 
-	const row = async (project: string, tenant: string) =>
-		markup`<li><h3><a href="${deploymentPath(project)}">${project}</a></h3><small>${await summary(project, tenant)}</small></li>`;
+	const row = async (
+		project: string,
+		organization: ListingOrganization,
+		tenant: string,
+	) =>
+		markup`<li><h3><a href="${deploymentPath(project)}">${project}</a></h3><small>${await summary(project, organization, tenant)}</small></li>`;
 
 	return [
 		{
@@ -459,14 +477,16 @@ export function deploymentPages({
 			navigation: "Deployments",
 			async get({ session }) {
 				const held = await open(session).list();
-				const groups = held.flatMap(({ name: organization, workspaces }) =>
-					workspaces
+				const groups = held.flatMap((organization) =>
+					organization.workspaces
 						.filter(({ projects }) => projects.length > 0)
 						.map(async ({ name, projects }) => {
 							const rows = await Promise.all(
-								projects.map((project) => row(project, session.tenant)),
+								projects.map((project) =>
+									row(project, organization, session.tenant),
+								),
 							);
-							return markup`<section><h2>${organization} / ${name}</h2><ul class="list">${rows}</ul></section>`;
+							return markup`<section><h2>${organization.name} / ${name}</h2><ul class="list">${rows}</ul></section>`;
 						}),
 				);
 				return {
@@ -483,18 +503,22 @@ export function deploymentPages({
 			async get({ session, param }) {
 				const project = param("project");
 				const held = await open(session).list();
-				if (
-					!held.some(({ workspaces }) =>
-						workspaces.some(({ projects }) => projects.includes(project)),
-					)
-				)
+				const organization = held.find(({ workspaces }) =>
+					workspaces.some(({ projects }) => projects.includes(project)),
+				);
+				if (organization === undefined)
 					throw new ConsoleRefusal(404, "There is no such project here.", LIST);
-				const recorded = await readRecorded(history, project, session.tenant);
+				const recorded = await readRecorded(
+					history,
+					project,
+					organization,
+					session.tenant,
+				);
 				return {
 					title: project,
 					body: markup`<p><a href="${LIST}">All deployments</a></p>${
 						recorded === undefined
-							? markup`<p class="alert">Missing: no deployment is recorded for this project in this account.</p>`
+							? markup`<p class="alert">Missing: no deployment is recorded for this project in this organization.</p>`
 							: deploymentBody(recorded, now())
 					}`,
 				};
