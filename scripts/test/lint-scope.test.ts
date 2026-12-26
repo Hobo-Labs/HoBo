@@ -78,7 +78,6 @@ describe("lint scope", () => {
 			".github/skills/impeccable/scripts/live.mjs",
 			"packages/internal/core/kernel/src/_generated/manifest_pb.ts",
 			"packages/internal/runtime/wit/src/generated/sdk/sdk.d.ts",
-			"packages/internal/fleet/core/contracts/api.snapshot.d.ts",
 			"tools/oxlint/anti-slop/index.ts",
 			"scripts/test/fixtures/fleet-vocabulary/rule-1/docs/example.ts",
 			"examples/try-site/.hobo/state.ts",
@@ -142,7 +141,6 @@ describe("lint scope", () => {
 			"biome.json",
 			"apps/relay/src/_generated-assets/relay-assets.ts",
 			"scripts/test/fixtures/fleet-vocabulary/rule-1/docs/example.ts",
-			"packages/internal/fleet/core/contracts/api.snapshot.d.ts",
 		].filter((file) => tracked.includes(file));
 		const biome = biomeEngine(root, tracked);
 		const result = spawnSync(
