@@ -29,6 +29,8 @@ import { syncProviderPaths } from "../ci/provider-paths.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import { secretArgumentFindings } from "./secret-arguments.mts";
+import { gitRepo } from "./sparse-checkout-closure.mts";
+import { writePermissionFindings } from "./workflow-write-permissions.mts";
 
 const lintActionsRepoRoot = join(import.meta.dirname, "..", "..");
 const requireFromRepo = createRequire(import.meta.url);
@@ -1312,6 +1314,7 @@ function lintAllowance(errors: string[], repoRoot: string): void {
 		...allowanceFindings(workflows, actions),
 	);
 	if (repoRoot !== lintActionsRepoRoot) return;
+	errors.push(...writePermissionFindings(gitRepo(repoRoot)));
 	for (const [name, { workflow }] of Object.entries(BUDGET.readers))
 		if (!workflows.has(workflow))
 			errors.push(

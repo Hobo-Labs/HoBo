@@ -17,6 +17,7 @@
 		"#hobo/ci-gh-actions/isolated-worker/job-memory-config": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts",
 		"#hobo/ci-gh-actions/isolated-worker/memory-peaks": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/memory-peaks.ts",
 		"#hobo/ci-runner-catalog/relayrunner": "./packages/internal/providers/ci/runner-catalog/src/relayrunner.ts",
+		"#hobo/ci-runner-catalog/runner-financial-catalog": "./packages/internal/providers/ci/runner-catalog/dist/runner-financial-catalog.js",
 		"#hobo/ci-runner-catalog/runner-tiers": "./packages/internal/providers/ci/runner-catalog/src/runner-tiers.ts",
 		"#hobo/ci/hand-off-audit": "./apps/ci/src/hand-off-audit.ts",
 		"#hobo/cli/cd-release-session": "./apps/cli/dist/cd-release-session.js",
