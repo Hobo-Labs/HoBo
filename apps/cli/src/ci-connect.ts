@@ -115,7 +115,8 @@ function nextSteps(entry: RunnerIntegration): string[] {
 				`Sign in to ${profile.displayName} with GitHub and install its GitHub App${org}: ${profile.ceremonyUrl} (organization owner).`,
 				entry.provider === "runs-on"
 					? `Use ${entry.runsOn[0]} in the HoBo host policy. The bridge supplies the GitHub run ID. Docs: ${profile.docsUrl}`
-					: `Then use runs-on: ${entry.runsOn[0]} in workflows. Docs: ${profile.docsUrl}`,
+					: `Use the native label ${entry.runsOn[0]} for the host offer. Docs at ${profile.docsUrl}`,
+				`On a trusted private Node bridge with that offer funded, preview the job change with hobo ci init --plan --fleet-label hobo@${entry.provider}/${entry.runsOn[0]}.`,
 			];
 		case "oidc":
 			return [

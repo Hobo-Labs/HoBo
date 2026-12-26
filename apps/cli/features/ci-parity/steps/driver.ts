@@ -22,6 +22,29 @@ export interface ParityDriver {
 
 export const PARITY_ACCOUNT = "acct-parity";
 
+export function depotAccess(nowMs: number, label = "depot-ubuntu-24.04") {
+	return {
+		nowMs,
+		observations: [
+			{
+				repository: "octo/app",
+				provider: "depot",
+				label,
+				observedAt: new Date(nowMs).toISOString(),
+				visibility: "private" as const,
+				ownerType: "organization" as const,
+				installed: true,
+				enabled: true,
+				repositorySelected: true,
+				runnerGroup: {
+					repositories: "included" as const,
+					workflows: "all" as const,
+				},
+			},
+		],
+	};
+}
+
 export class FakeParityDriver implements ParityDriver {
 	private readonly orders = new Map<string, string>();
 	private facts: RouteFacts = NO_ROUTE_FACTS;

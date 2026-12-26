@@ -123,6 +123,13 @@ export async function operationalSession(input: {
 			env.HOBO_SESSION_MODE !== "required"
 		)
 			return "denied";
+		if (
+			verb === "can-deploy" &&
+			request?.args[0] === "runner" &&
+			request.args.length === 2 &&
+			request.args[1]
+		)
+			return "local";
 		if (override === undefined && env.HOBO_SESSION_MODE === undefined)
 			return "local";
 		const origin = parseRelayOrigin(override ?? DEFAULT_RELAY);

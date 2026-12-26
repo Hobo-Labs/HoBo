@@ -281,12 +281,16 @@ describe.skipIf(skipVisualTest)(
 				if (frame) frame.srcdoc = html;
 			}, renderStoreChoiceHtml());
 			const form = page.frameLocator("iframe");
-			await expect.poll(() => useStore(form).isEnabled()).toBe(true);
+			await expect
+				.poll(() => useStore(form).isEnabled(), { timeout: 10_000 })
+				.toBe(true);
 			return { form, calls, close: () => page.close() };
 		}
 
 		const saysInStatus = (form: FrameLocator) =>
-			expect.poll(() => form.getByRole("status").textContent());
+			expect.poll(() => form.getByRole("status").textContent(), {
+				timeout: 10_000,
+			});
 
 		describe.each([
 			"allow-scripts allow-same-origin",

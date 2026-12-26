@@ -25,6 +25,11 @@ Usage:
   hobo ci signals                  Where recent runs lost time or money: waits, flaky and short jobs, extra runs
   hobo ci diagnose [run]           Why a run's jobs failed, and whether a re-run is likely to help
   hobo ci route --hosted [--platform <platform>]   Preview direct provider routing using GitHub repository metadata
+  hobo ci verify-runner <lease-id> --relay <https-origin> [--repo owner/name]
+                                   Verify bridge execution, settlement and runner removal
+  hobo ci verify-runner --permissions-only [--relay <https-origin>] [--repo owner/name]
+                                   Check GitHub App access without verifying a run
+  hobo ci measure <provider> <label>   Record capacity on this runner for machineInventory
   hobo ci route                    Answer one relay job against the runner order and show the walk
                                    (see route options)
   hobo ci machine status [<id>]    Connected machines: online, paused, busy slots, sharing
@@ -145,7 +150,8 @@ Init options (hobo ci init; reads and edits .github/workflows, commits nothing):
   --plan                        Show each job: ready, already on the fleet, or skipped and why (default)
   --apply <jobs>                Rewrite runs-on for these jobs: job, file:job or all (repeatable,
                                 comma-separated); the old label is kept as a trailing comment
-  --fleet-label <label>         The label to write (default: hobo)
+  --fleet-label <label>         The label to write (default: hobo). Use hobo@jog or hobo@custom/acme-linux
+                                only with a configured, trusted private bridge.
   --include-secret-jobs         Also move jobs that use secrets, an environment or an OIDC token
 
 Route options (hobo ci route; reads runnerOrder in .hobo/ci.json, --relay applies saved provider settings):
@@ -155,11 +161,14 @@ Route options (hobo ci route; reads runnerOrder in .hobo/ci.json, --relay applie
                                 (no runner-type flag at all: any type, at that size)
   --public                      The repository is public (machines never take it)
   --fork                        The run's head is a fork
+  --job <name>                  Match the exact displayed job name in .hobo/ci.json
+  --workflow <path>             Select an entry in workflows by .github/workflows/<file>.yml
   --event <name>                The GitHub event (default: push)
   --facts <file.json>           What is true now: fleet {enabled,taking,isolated}, machines,
                                 minutes {usedMinutes,includedMinutes,burnPerHour}, spendUsd,
-                                unhealthy, publicOptIn, first, retry. Without it the fleet
+                                unhealthy, request, repositoryAccess, first, retry. Without it the fleet
                                 and machines are absent and no limit is measured.
+  Check a specific provider with hobo can-deploy runner <facts.json>.
   Exits non-zero with HOBO_CI_NO_RUNNER and the reason when nothing can take the job.
 
 Run options:

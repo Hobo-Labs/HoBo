@@ -83,6 +83,7 @@ Feature: HoBo CI hosted providers
 
     Examples:
       | label                     | provider   |
+      | jog-4vcpu                 | jog        |
       | depot-ubuntu-24.04        | depot      |
       | blacksmith-4vcpu-ubuntu-2404 | blacksmith |
       | ubuntu-24.04              | github     |

@@ -236,6 +236,28 @@ describe("hobo ci init", () => {
 		expect(await workflow("ci.yml")).toBe(CI);
 	});
 
+	it.each([
+		"hobo@jog",
+		"hobo@blacksmith/blacksmith-2vcpu-ubuntu-2404",
+		"hobo@custom/acme-ci",
+	])("pins %s only on trusted trigger types", async (label) => {
+		const { init, workflow } = await repository({
+			"ci.yml": CI.replace("[push, pull_request]", "push"),
+		});
+		expect(
+			(await init("--apply", "test", "--fleet-label", label)).exitCode,
+		).toBe(0);
+		expect(await workflow("ci.yml")).toContain(
+			`runs-on: "${label}" # was ubuntu-latest`,
+		);
+		const untrusted = await repository({ "ci.yml": CI });
+		expect(
+			(await untrusted.init("--apply", "test", "--fleet-label", label))
+				.exitCode,
+		).not.toBe(0);
+		expect(await untrusted.workflow("ci.yml")).toBe(CI);
+	});
+
 	it("moves a job that uses secrets only when asked to", async () => {
 		const { init, workflow } = await repository();
 		const { envelope } = await init(

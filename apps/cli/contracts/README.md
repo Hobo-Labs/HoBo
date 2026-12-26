@@ -1,5 +1,11 @@
 # Product CLI contracts
 
+`test/contracts/ci-verify-runner.pact.test.ts` generates two temporary Pacts through
+the verification command. The relay replies use the lease and account protobuf
+schemas. The GitHub mock covers both workflow attempts and runner removal.
+`test/ci-command.test.ts` uses the same examples for the full CLI and refusal
+cases. These consumer tests cannot establish live GitHub or Jog access.
+
 `hobo-composition-boundary.pact.json` pins the existing product composition
 boundary. `ci-cli.pact.json` adds the account CI consumer: policy read, bound App
 installation discovery, and isolated repository connection with bearer headers,

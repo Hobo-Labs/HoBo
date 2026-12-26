@@ -2,6 +2,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	applyWorkflowPlan,
+	bridgeRequest,
 	DEFAULT_FLEET_LABEL,
 	describeWorkflowSkip,
 	describeWorkflowWarning,
@@ -101,7 +102,7 @@ export async function runCiInit(input: {
 		options["fleet-label"] === undefined
 			? DEFAULT_FLEET_LABEL
 			: String(options["fleet-label"]);
-	if (!LABEL.test(fleetLabel))
+	if (!LABEL.test(fleetLabel) && !bridgeRequest([fleetLabel]))
 		return usage("--fleet-label takes one runs-on label.");
 	const init = {
 		fleetLabel,
