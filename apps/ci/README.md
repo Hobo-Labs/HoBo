@@ -109,6 +109,15 @@ Infisical confirms, reporting `{ signedOut: false, code }` otherwise; a token th
 owner handed over is never revoked. Bitwarden has no workload OIDC
 sign-in, so a relay on Bitwarden reads back with its own machine account
 token, kept by the platform; Infisical stays the default for that reason.
+With `INFISICAL_SIGN_IN=hobo`, the caller's `hoboSession` supplies the JWT of the
+owner's `hobo login` instead, for a machine without a browser. No Infisical token
+is read or saved there. `provisionInfisicalAccess({ server, workloadOidc })`
+prepares it from the owner's own computer: for each server name, a project and a machine identity, both
+named `hobo-server-<digest>`. The identity trusts one issuer, audience and subject.
+If an existing one trusts anything else, HoBo refuses and leaves it unchanged.
+HoBo adds it to that project only, so the server cannot read the owner's other
+projects unless the owner adds the identity to them. HoBo keeps no CI or CD secret
+in a server's project. `hobo ci up` and `hobo cd up` refuse this sign-in.
 Selecting the Infisical OAuth application sign-in keeps the store read-only
 even if another credential is available. Its loopback redirect listener answers
 through `guardLoopbackRequests` from `@hobo/core/loopback`, so a request with
