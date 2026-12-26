@@ -34,8 +34,12 @@ beforeEach(() => {
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 interface Organization {
-	projects: { id: string; name: string }[];
-	identities: { id: string; name: string }[];
+	projects: { id: string; name: string; description?: string }[];
+	identities: {
+		id: string;
+		name: string;
+		metadata?: { key: string; value: string }[];
+	}[];
 }
 
 function world(
@@ -44,7 +48,7 @@ function world(
 ) {
 	const calls: string[] = [];
 	const created: string[] = [];
-	const projectIdentities: { id: string; name: string }[] = [];
+	const projectIdentities: Organization["identities"] = [];
 	const answer: Fetch = async (request, init) => {
 		const url = new URL(String(request));
 		const method = init?.method ?? "GET";
@@ -93,10 +97,38 @@ function world(
 						.filter((identity) =>
 							identity.name.includes(url.searchParams.get("search") ?? ""),
 						)
-						.map((identity) => ({ identity })),
+						.map(({ id, name }) => ({ identity: { id, name } })),
+				});
+			const member = organization.identities.find(
+				({ id }) => url.pathname === `/api/v1/identities/${id}`,
+			);
+			if (method === "GET" && member !== undefined)
+				return Response.json({
+					identity: {
+						identity: { id: member.id, name: member.name },
+						metadata: member.metadata ?? [],
+					},
+				});
+			const projectMember = projectIdentities.find(({ id }) =>
+				url.pathname.endsWith(`/identities/${id}`),
+			);
+			if (
+				method === "GET" &&
+				url.pathname.startsWith("/api/v1/projects/") &&
+				projectMember !== undefined
+			)
+				return Response.json({
+					identity: {
+						...projectMember,
+						metadata: projectMember.metadata ?? [],
+					},
 				});
 			if (method === "POST" && url.pathname === "/api/v1/projects") {
-				const project = { id: "proj-deploy-made", name: "hobo-ci-deploy" };
+				const project = {
+					id: "proj-deploy-made",
+					name: "hobo-ci-deploy",
+					description: JSON.parse(String(init?.body)).projectDescription,
+				};
 				organization.projects.push(project);
 				created.push("project hobo-ci-deploy");
 				return Response.json({ project: { id: project.id } });
@@ -109,6 +141,7 @@ function world(
 				projectIdentities.push({
 					id: "reader-made",
 					name: "hobo-ci-deploy-reader",
+					metadata: JSON.parse(String(init?.body)).metadata,
 				});
 				return Response.json({ identity: { id: "reader-made" } });
 			}
@@ -119,9 +152,9 @@ function world(
 				)
 			)
 				return Response.json({
-					identityMemberships: projectIdentities.map((identity) => ({
-						identityId: identity.id,
-						identity,
+					identityMemberships: projectIdentities.map(({ id, name }) => ({
+						identityId: id,
+						identity: { id, name, projectId: "proj-deploy-made" },
 					})),
 				});
 			if (url.pathname.startsWith("/api/v1/auth/oidc-auth/identities/")) {

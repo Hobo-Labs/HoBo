@@ -351,6 +351,26 @@ it("resolves simultaneous reviews independently of listing order", async () => {
 	}
 });
 
+it("counts a configured reviewer only for other publishers", async () => {
+	const dualRole = { ...publisher, id: "lab", signing: { ...lab.signing } };
+	const own = await listingOf("lab", lab, forge, lab);
+	const market = open([own, good], { publishers: [dualRole, publisher] });
+	expect(await market.get({ ...REF, publisher: "lab" })).toMatchObject({
+		state: "preview-only",
+		evidence: {
+			conformance: { status: "missing" },
+			securityReview: { status: "missing" },
+		},
+	});
+	expect(await market.get(REF)).toMatchObject({
+		state: "installable",
+		evidence: {
+			conformance: { status: "verified", by: reviewer.name },
+			securityReview: { status: "verified", by: reviewer.name },
+		},
+	});
+});
+
 it("keeps generated entries as previews", async () => {
 	const generated = { ...publisher, tier: "generated-sandbox" };
 	expect(

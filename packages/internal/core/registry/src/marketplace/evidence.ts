@@ -207,7 +207,7 @@ async function reviewEvidence(
 			reason:
 				offered.length === 0
 					? "The registry holds no result for this version."
-					: "The registry holds a result, but no trusted reviewer signed it for this version.",
+					: "No trusted reviewer independent of the publisher signed a result for this version.",
 		};
 	const { record, by, endsAt } = latest;
 	if (record.outcome === "failed")
@@ -224,8 +224,13 @@ export async function listingEvidence(
 	signature: Exclude<SignatureCheck, { status: "refused" }>,
 	now: number,
 ): Promise<ListingEvidence> {
+	const independent = reviewers.filter(
+		({ signing }) =>
+			signing.issuer !== publisher.signing.issuer ||
+			signing.subject !== publisher.signing.subject,
+	);
 	const reviewed = (kind: EvidenceKind) =>
-		reviewEvidence(kind, listing, reviewers, signature.digest, now);
+		reviewEvidence(kind, listing, independent, signature.digest, now);
 	const [provenance, conformance, securityReview] = await Promise.all([
 		provenanceEvidence(listing, publisher, signature, now),
 		reviewed("conformance"),
