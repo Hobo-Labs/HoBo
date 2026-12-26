@@ -24,6 +24,10 @@ import type {
 	InferenceRoute,
 	ModelReport,
 } from "../src/lib/examples/browser/nod/models.ts";
+import {
+	nodRelease,
+	releaseView,
+} from "../src/lib/examples/live/nod-release.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -575,10 +579,10 @@ async function verifyNodInstall(browser: Browser, width: number) {
 	const focused = (locator: Locator) =>
 		locator.evaluate((el) => el === document.activeElement);
 	check(
-		`nod install: the page says managed hosting isn't available before anything opens at ${width}px`,
+		`nod install: the page says whether HoBo hosts Nod before anything opens at ${width}px`,
 		(await summary.isVisible()) &&
 			(await summary.textContent())?.includes(
-				"Managed Nod hosting isn’t available",
+				releaseView(nodRelease(Date.now())).summary,
 			) === true,
 	);
 	await story.locator("[data-nod-data] summary").focus();
@@ -604,6 +608,16 @@ async function verifyNodInstall(browser: Browser, width: number) {
 			(await install.getAttribute("target")) === "_blank" &&
 			(await install.getAttribute("rel")) === "noreferrer" &&
 			(await details.textContent())?.includes("only while it runs") === true,
+	);
+	const refused = nodRelease(Date.now());
+	const reasons = refused.admitted
+		? []
+		: refused.refusals.map(({ message }) => message);
+	const release = details.locator("[data-nod-release]");
+	check(
+		`nod release: a direct link shows every reason the server gives at ${width}px`,
+		JSON.stringify(await release.locator("li").allTextContents()) ===
+			JSON.stringify(reasons) && (await fits()),
 	);
 	check(
 		`nod install: links look like links at ${width}px`,

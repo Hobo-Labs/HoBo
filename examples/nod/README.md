@@ -10,6 +10,12 @@ have no network access, so web research, connected apps, external sites and
 hosted models are unavailable. The sign-in page listens only on this machine’s
 loopback interface. Use synthetic data when trying it out.
 
+HoBo does not host Nod. New deployments on HoBo hosting are switched off in
+[`src/public-release.json`](src/public-release.json), and
+[the rollout runbook](../../docs/runbooks/applications/nod-rollout.md) lists what must
+be proven first. Running Nod on your own computer, as this guide describes, is not
+affected.
+
 ## Choose a model before buying hosting
 
 For this local edition, start with the bundled CPU model on a host that
