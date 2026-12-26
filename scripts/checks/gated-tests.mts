@@ -528,10 +528,44 @@ export function gatedTestFindings(
 	return { refused, leftover };
 }
 
+export function leftOutTestFindings(
+	gates: Gates,
+	runs: readonly TestRun[],
+	manifests: readonly Manifest[],
+	declarations: Declarations,
+	tree: Tree,
+): string[] {
+	const cannotRunInCi = (file: string): boolean => {
+		const variables = [...(gates.get(file) ?? [])];
+		return (
+			variables.length > 0 &&
+			variables.every((variable) => {
+				const name = declarationFor(variable, declarations);
+				const declaration = name === undefined ? undefined : declarations[name];
+				return declaration !== undefined && "needs" in declaration;
+			})
+		);
+	};
+	return manifests.flatMap(({ dir, name, scripts }) => {
+		if (name === "" || scripts.test === undefined) return [];
+		const own = ciTestRuns([`pnpm --filter ${name} run test`], manifests, tree);
+		if (own.length === 0) return [];
+		return tree.files
+			.filter(
+				(file) =>
+					TEST_FILE.test(file) &&
+					file.startsWith(`${dir}/`) &&
+					!cannotRunInCi(file) &&
+					![...own, ...runs].some((run) => runsFile(run, file)),
+			)
+			.map((file) => `${file}: the test script of ${dir} leaves it out`);
+	});
+}
+
 export function trackedGatedTestFindings(
 	rootScripts: Readonly<Record<string, string>>,
 	callers: readonly string[],
-): LedgerFindings {
+): LedgerFindings & Readonly<{ leftOut: readonly string[] }> {
 	const tree = {
 		files: gitLsFiles([
 			"--",
@@ -547,10 +581,16 @@ export function trackedGatedTestFindings(
 		{ dir: ".", name: "", scripts: rootScripts },
 		...readWorkspaceInventory(),
 	];
-	return gatedTestFindings(
-		gatedTests(tree),
-		ciTestRuns(callers, manifests, tree),
-		GATE_DECLARATIONS,
-		tree.read,
-	);
+	const runs = ciTestRuns(callers, manifests, tree);
+	const gates = gatedTests(tree);
+	return {
+		...gatedTestFindings(gates, runs, GATE_DECLARATIONS, tree.read),
+		leftOut: leftOutTestFindings(
+			gates,
+			runs,
+			manifests,
+			GATE_DECLARATIONS,
+			tree,
+		),
+	};
 }
