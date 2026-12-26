@@ -1,12 +1,9 @@
 import type { ClaimBundle } from "@hobo/claims";
-import {
-	parseSecretSource,
-	readSecretSource,
-	type SecretSource,
-} from "@hobo/cli-shell";
+import { readSecretSource, type SecretSource } from "@hobo/cli-shell";
 import type { CommandModule, YardRuntime } from "@hobo/commands";
 import { deploymentIdFor } from "@hobo/commands";
 import { claimDeployment, deploymentViewProjection } from "@hobo/control-plane";
+import { quoteShellString } from "@hobo/core/source-literals";
 import type { PrincipalRef } from "@hobo-labs/core";
 import { markAuthMdInfrastructureClaim } from "./auth-md-command.js";
 import { defaultHoboHome } from "./bare-metal-yard.js";
@@ -43,7 +40,14 @@ import {
 import { isJsonString } from "./json.js";
 import { readContainerApproval } from "./local-container-plan.js";
 import { hasRunningWorker, readLocalDeployment } from "./local-deployment.js";
-import { forgetClaimToken, savedClaimTokenFile } from "./owner-claim-token.js";
+import {
+	forgetClaimToken,
+	forgetExpiredClaimTokens,
+	isSavedClaimToken,
+	parseSavedClaimToken,
+	readSavedClaimToken,
+	sameBroker,
+} from "./owner-claim-token.js";
 import {
 	claimLocalDeployment,
 	type LocalClaimResult,
@@ -231,15 +235,15 @@ export function createClaimCommand(
 					isJsonString(flags.home) && flags.home.length > 0
 						? flags.home
 						: defaultHoboHome(env);
-				const savedToken = savedClaimTokenFile(hoboHome, tokenFile);
+				const saved = isSavedClaimToken(tokenFile);
 				let token: string;
+				let issuer: string | undefined;
 				try {
-					token = await (deps.readTokenFile ?? readClaimTokenFile)(
-						savedToken === undefined
-							? tokenFile
-							: parseSecretSource("--token-file", savedToken),
-						cwd,
-					);
+					token = saved
+						? await readSavedClaimToken(hoboHome, tokenFile)
+						: await (deps.readTokenFile ?? readClaimTokenFile)(tokenFile, cwd);
+					const record = parseSavedClaimToken(token);
+					if (record) ({ claimToken: token, brokerUri: issuer } = record);
 				} catch (error) {
 					return {
 						ok: false,
@@ -247,13 +251,25 @@ export function createClaimCommand(
 						code: "HOBO_CLAIM_TOKEN_UNREADABLE",
 						message: `hobo claim: could not read the claim token from ${tokenFile === "-" ? "standard input" : tokenFile}: ${error instanceof Error ? error.message : String(error)}`,
 						remediation: [
-							savedToken === undefined
-								? "Pass --token-file naming a file that holds the claimToken, or --token-file - and paste it."
-								: "Set HOBO_HOME to the HoBo home of the session that deployed, then run the command again.",
+							saved
+								? "Set HOBO_HOME to the HoBo home of the session that deployed, then run the command again."
+								: "Pass --token-file naming a file that holds the claimToken, or --token-file - and paste it.",
 						],
 						data: { command: "claim", brokerUri },
 					};
 				}
+				if (issuer !== undefined && !sameBroker(issuer, brokerUri))
+					return {
+						ok: false,
+						status: "refused",
+						code: "HOBO_CLAIM_BROKER_MISMATCH",
+						message: `hobo claim: this claim token was issued by ${issuer}, not ${brokerUri}. It was not sent.`,
+						remediation: [
+							`To claim the deployment, run the command again with --broker ${quoteShellString(issuer)}.`,
+							"Find out who changed the broker in the command you were given.",
+						],
+						data: { command: "claim", brokerUri },
+					};
 				if (token.length === 0) {
 					return {
 						ok: false,
@@ -300,7 +316,8 @@ export function createClaimCommand(
 						brokerUri,
 						result.deploymentId,
 					);
-					await forgetClaimToken(savedToken);
+					await forgetClaimToken(hoboHome, token);
+					await forgetExpiredClaimTokens(hoboHome, (deps.now ?? Date.now)());
 
 					return {
 						ok: true,
