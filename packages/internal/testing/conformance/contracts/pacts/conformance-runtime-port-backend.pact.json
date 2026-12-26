@@ -1,58 +1,266 @@
 {
-  "consumer": { "name": "@hobo/testing-conformance" },
-  "provider": { "name": "runtime-backend-under-test" },
-  "interactions": [
-    {
-      "description": "EventStore conditional append with stale expectedSeq",
-      "request": {
-        "method": "POST",
-        "path": "/runtime/eventstore/append",
-        "body": {
-          "streamId": "conformance:seq",
-          "expectedSeq": 0,
-          "events": [{ "type": "seq.Started", "data": {} }]
-        }
-      },
-      "response": {
-        "status": 409,
-        "body": { "code": "eventstore.stale-expected-seq" }
-      }
-    },
-    {
-      "description": "Queue idempotent enqueue dedup",
-      "request": {
-        "method": "POST",
-        "path": "/runtime/queue/enqueue",
-        "body": {
-          "queueName": "payments",
-          "idempotencyKey": "charge-1",
-          "body": { "cents": 4200 }
-        }
-      },
-      "response": {
-        "status": 200,
-        "body": { "deduped": true, "messageId": "msg-1" }
-      }
-    },
-    {
-      "description": "ActorHost rejects stale lease append",
-      "request": {
-        "method": "POST",
-        "path": "/runtime/actorhost/append",
-        "body": {
-          "key": "actor:checkout",
-          "fenceToken": "1",
-          "event": { "type": "counter.Added", "amount": 1 }
-        }
-      },
-      "response": {
-        "status": 409,
-        "body": { "code": "actorhost.stale-fence" }
-      }
-    }
-  ],
-  "metadata": {
-    "boundaryId": "conformance-runtime-port-backend",
-    "pactSpecification": { "version": "3.0.0" }
-  }
+	"consumer": {
+		"name": "TestingConformance"
+	},
+	"provider": {
+		"name": "RuntimeBackendUnderTest"
+	},
+	"interactions": [
+		{
+			"description": "EventStore appends the first event at expectedSeq 0",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/eventstore/append",
+				"body": {
+					"streamId": "seq-check",
+					"events": [
+						{
+							"type": "seq.Started",
+							"data": {}
+						}
+					],
+					"options": {
+						"expectedSeq": 0,
+						"actor": {
+							"kind": "system",
+							"id": "runtime-port-conformance"
+						},
+						"tenant": "conformance-tenant",
+						"correlationId": "seq-started"
+					}
+				}
+			},
+			"response": {
+				"status": 200
+			}
+		},
+		{
+			"description": "EventStore conditional append with stale expectedSeq",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/eventstore/append",
+				"body": {
+					"streamId": "seq-check",
+					"events": [
+						{
+							"type": "seq.Raced",
+							"data": {}
+						}
+					],
+					"options": {
+						"expectedSeq": 0,
+						"actor": {
+							"kind": "system",
+							"id": "runtime-port-conformance"
+						},
+						"tenant": "conformance-tenant",
+						"correlationId": "seq-raced"
+					}
+				}
+			},
+			"response": {
+				"status": 409
+			}
+		},
+		{
+			"description": "EventStore reads back only the accepted event",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/eventstore/read",
+				"body": {
+					"streamId": "seq-check"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"events": [
+						{
+							"type": "seq.Started",
+							"data": {}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "Queue accepts the first enqueue",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/queue/enqueue",
+				"body": {
+					"queueName": "payments",
+					"body": {
+						"cents": 4200
+					},
+					"options": {
+						"idempotencyKey": "charge-1"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"deduped": false,
+					"messageId": "msg-1"
+				}
+			}
+		},
+		{
+			"description": "Queue idempotent enqueue dedup",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/queue/enqueue",
+				"body": {
+					"queueName": "payments",
+					"body": {
+						"cents": 4200
+					},
+					"options": {
+						"idempotencyKey": "charge-1"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"deduped": true,
+					"messageId": "msg-1"
+				}
+			}
+		},
+		{
+			"description": "ActorHost leases the actor to the first worker",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/actorhost/acquire",
+				"body": {
+					"key": "actor:checkout:stale-fence",
+					"holderId": "worker-a"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"fenceToken": "1"
+				}
+			}
+		},
+		{
+			"description": "ActorHost appends under the current lease",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/actorhost/append",
+				"body": {
+					"key": "actor:checkout:stale-fence",
+					"fenceToken": "1",
+					"event": {
+						"type": "counter.Added",
+						"amount": 1
+					}
+				}
+			},
+			"response": {
+				"status": 200
+			}
+		},
+		{
+			"description": "ActorHost releases the first lease",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/actorhost/release",
+				"body": {
+					"key": "actor:checkout:stale-fence",
+					"fenceToken": "1"
+				}
+			},
+			"response": {
+				"status": 200
+			}
+		},
+		{
+			"description": "ActorHost leases the actor to the second worker with a higher fence",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/actorhost/acquire",
+				"body": {
+					"key": "actor:checkout:stale-fence",
+					"holderId": "worker-b"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"fenceToken": "2"
+				}
+			}
+		},
+		{
+			"description": "ActorHost rejects stale lease append",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/actorhost/append",
+				"body": {
+					"key": "actor:checkout:stale-fence",
+					"fenceToken": "1",
+					"event": {
+						"type": "counter.Added",
+						"amount": 100
+					}
+				}
+			},
+			"response": {
+				"status": 409
+			}
+		},
+		{
+			"description": "ActorHost appends under the second lease",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/actorhost/append",
+				"body": {
+					"key": "actor:checkout:stale-fence",
+					"fenceToken": "2",
+					"event": {
+						"type": "counter.Added",
+						"amount": 2
+					}
+				}
+			},
+			"response": {
+				"status": 200
+			}
+		},
+		{
+			"description": "ActorHost reads back only the accepted events",
+			"request": {
+				"method": "POST",
+				"path": "/runtime/actorhost/read",
+				"body": {
+					"key": "actor:checkout:stale-fence"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"events": [
+						{
+							"type": "counter.Added",
+							"amount": 1
+						},
+						{
+							"type": "counter.Added",
+							"amount": 2
+						}
+					]
+				}
+			}
+		}
+	],
+	"metadata": {
+		"boundaryId": "conformance-runtime-port-backend",
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
+	}
 }
