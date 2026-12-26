@@ -228,3 +228,6 @@ them wherever this package lives.
 Registered in `KNOWN_PACKAGE_PATHS` and deliberately not depended on by
 anything. Classifying a verification package as something others may import
 invites exactly the inward edge it exists to check.
+
+`pnpm --filter @hobo/manifest-round-trip run typecheck` checks `src/`, then `src/` and `test/`
+together (`tsconfig.test.json`).

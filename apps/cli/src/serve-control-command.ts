@@ -12,6 +12,7 @@ import {
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import type { startCdServer } from "./cd-serve.js";
 import { topologyFilesOf } from "./cd-topology.js";
+import { resolveAgentPrincipal } from "./credential-presenter.js";
 import { isDefaultHome } from "./hobo-home.js";
 import { openLocalApplication } from "./local-application.js";
 import { deployWithUp } from "./local-installation.js";
@@ -256,7 +257,8 @@ export function createServeControlCommand(
 								trialOf: deps.trialOf,
 								ownerPresent:
 									deps.ownerPresent ??
-									(process.stderr.isTTY === true && !env.HOBO_AGENT_ID),
+									(process.stderr.isTTY === true &&
+										resolveAgentPrincipal(env) === null),
 							},
 							undefined,
 							undefined,
