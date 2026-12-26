@@ -277,6 +277,15 @@ describe("providerErrorForStatus", () => {
 		expect(error.code).toBe("PROVIDER_OPERATION_AMBIGUOUS");
 		expect(error.retryable).toBe(false);
 		expect(error.message).toContain("may or may not exist");
+		const claimed = providerErrorForStatus(503, {
+			operation: "create",
+			envelope: { code: "project_claimed", retryable: false },
+		});
+		expect(claimed).toMatchObject({
+			code: "PROVIDER_OPERATION_AMBIGUOUS",
+			retryable: false,
+			detail: { providerCode: "project_claimed" },
+		});
 	});
 
 	it("treats a 5xx on a read as retryable", () => {
