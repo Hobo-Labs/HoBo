@@ -218,7 +218,7 @@ describe("committed runnerRouting across the box, relay and runner workflow", ()
 				mergeGroupLeases: committed.box.mergeGroupLeases,
 				prCapWithTrunk: committed.box.prCapWithTrunk,
 			},
-			slots,
+			{ ...slots, mergeGroupLeases: 2 },
 		);
 		assert.equal(
 			committed.box.jobAdmission,
