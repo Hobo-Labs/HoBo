@@ -132,6 +132,21 @@ function yard(kind: YardDeployment["kind"]) {
 					],
 				}),
 			}),
+		deliveredResources: (as: YardSession) =>
+			client.deliveredResources({ deploymentId, session: as }),
+		teardownRecorded: (as: YardSession, evidence = true) =>
+			client.teardownRecorded({
+				deploymentId,
+				session: as,
+				...(evidence && {
+					recoveryEvidence: [
+						parseRecoveryEvidence({
+							resourceId: "sessions",
+							statement: "waiver:test data",
+						}),
+					],
+				}),
+			}),
 		ownership: async () =>
 			foldDeploymentOwnership(
 				await collectStream(store, `deployment:${deploymentId}`),
@@ -164,6 +179,34 @@ describe.each(["cloud", "cd"] as const)(
 			expect((await up(alice)).status).toBe("deployed");
 			expect((await teardown(alice, true)).result.status).toBe("destroyed");
 			expect([...live]).toEqual([]);
+		});
+
+		it("is torn down from its record by its holder only, with evidence", async () => {
+			const { live, up, deliveredResources, teardownRecorded } = yard(kind);
+			const alice = session("alice");
+			await up(alice);
+			await expect(deliveredResources(session("bob"))).rejects.toThrow(
+				"deployment belongs to a different principal",
+			);
+			expect(await deliveredResources(alice)).toEqual(
+				kind === "cd" ? [{ name: "sessions", holdsData: true }] : [],
+			);
+			await expect(teardownRecorded(session("bob"))).rejects.toThrow(
+				"deployment belongs to a different principal",
+			);
+			expect((await teardownRecorded(alice, false)).result).toMatchObject({
+				status: "needs-human",
+				destroyed: [],
+				missingRecoveryEvidence: ["sessions"],
+			});
+			expect([...live]).toEqual(["sessions"]);
+			expect((await teardownRecorded(alice)).result.status).toBe("destroyed");
+			expect([...live]).toEqual([]);
+			expect(await deliveredResources(alice)).toEqual([]);
+			expect((await teardownRecorded(alice)).result).toMatchObject({
+				status: "destroyed",
+				destroyed: [],
+			});
 		});
 	},
 );
