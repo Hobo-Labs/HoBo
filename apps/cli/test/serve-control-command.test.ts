@@ -1,4 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHoboCli, parseArgv } from "@hobo/commands";
@@ -143,6 +145,20 @@ describe("bind result", () => {
 });
 
 describe("port resolution", () => {
+	it("says when another program uses the port", async () => {
+		const other = createServer();
+		await new Promise<void>((done) => other.listen(0, "127.0.0.1", done));
+		const { port } = other.address() as AddressInfo;
+		try {
+			await expect(serve(["control"], { port })).rejects.toMatchObject({
+				code: "HOBO_CLI_PORT_IN_USE",
+				message: `Port ${port} is already in use (EADDRINUSE). Run again with a different --port.`,
+			});
+		} finally {
+			other.close();
+		}
+	});
+
 	it("takes a numeric port flag", async () => {
 		const { result } = await serve(["control"], {
 			port: undefined,

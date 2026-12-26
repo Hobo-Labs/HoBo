@@ -101,7 +101,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   and image-specific candidate suffix so shared Docker daemons keep cleanup
   separate. The CLI job has 30 minutes; the other image jobs keep 20.
 - **Parallel isolated containers.** The box worker (`packages/internal/providers/ci/gh-actions/scripts/isolated-worker-daemon.mts`)
-  runs up to `runnerRouting.box.slots` (`.hobo/ci.json`) jobs at once, subject to both slot and memory admission. Exact job names
+  runs up to `runnerRouting.box.slots` (`.hobo/ci.json`) jobs at once, subject to both slot and memory admission. Jobs from at most
+  `runnerRouting.box.mergeGroupLeases` merge groups (committed as 2) hold slots there at the same time. Exact job names
   select light/standard/heavy hard container limits (3072/4096/6144 MiB); active, reserved and warm requests
   must sum within host/cgroup memory minus at least 2048 MiB reserve. On the 15989 MiB box that budget is
   13941 MiB, so three mixed classes can fit but three heavy jobs cannot. Job preflight derives the Node heap,
@@ -242,7 +243,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   has verified free slots. A fixed `agent37` label in the merge queue left the job queued with
   no runner online, and the required release gate held every merge group behind it. It uses the same
   `ci-deps-recovery` composite, with the job token passed as the `token` input so the GHCR
-  pull is authenticated. A miss does not fail that job: the step is `continue-on-error` and
+  pull is authenticated. A registry request that stalls or loses its connection is tried three
+  times. If it still fails and the pnpm store is empty, the composite runs no fallback install and its step
+  fails, as in release run 51868285992. A miss does not fail that job: the step is `continue-on-error` and
   the filtered Pages install still runs under the 45-minute limit. `dependent-tests.mts --run` first runs the plan's `build` tasks in their own turbo call at
   one per CPU, capped at 1024 MB per build after a 768 MB reserve (`HOBO_TURBO_BUILD_CONCURRENCY`
   overrides it), then the unchanged test calls at the memory-derived `HOBO_TURBO_CONCURRENCY`.

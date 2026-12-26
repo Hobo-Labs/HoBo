@@ -77,8 +77,8 @@ availability fact per node and builds.
   - an ENFORCE node takes builds only from upstream nodes and has an
     INFORM node upstream (`shadow-required`);
   - OBSERVE_ONLY Camps may appear only in INFORM nodes.
-- Other checks: stage percents rise strictly to 100, hooks are complete, and
-  each Bindle has one pipeline.
+- Other checks: stage percents rise strictly to 100, hooks are complete, tasks
+  and their typed inputs resolve, and each Bindle has one pipeline.
 
 When the graph is valid, `apply` is governed (`pipeline.apply`;
 proposal-only principals are refused). It then appends `pipeline.Applied`

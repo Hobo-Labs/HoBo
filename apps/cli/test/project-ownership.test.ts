@@ -51,6 +51,11 @@ async function project(shared?: YardRuntime) {
 		runtime,
 		signIn: (subject?: string) =>
 			persistSession(cwd, createFixtureSession(subject ? { subject } : {})),
+		signInFrom: (issuer: string) =>
+			persistSession(cwd, {
+				...createFixtureSession({ subject: "alice" }),
+				issuer,
+			}),
 		run: async (...args: string[]) => {
 			const { stdout } = await cli.run([...args, "--json"], { cwd });
 			return JSON.parse(stdout.replaceAll(cwd, "<project>"));
@@ -253,6 +258,58 @@ describe("a deployment another account owns", () => {
 	});
 });
 
+describe("an account whose sign-in names its issuer", () => {
+	it("can see, redeploy, claim and stop what it deployed", async () => {
+		const p = await project();
+		await p.signInFrom("https://id.example.test");
+		expect((await p.run("up")).status).toBe("deployed");
+		expect((await p.run("inspect")).status).toBe("deployed");
+		expect((await p.run("up")).status).toBe("deployed");
+		expect((await p.run("claim", "alice")).status).toBe("claimed");
+		expect((await p.run("down")).code).toBe("HOBO_TEARDOWN_EVIDENCE_MISSING");
+		expect(
+			await p.run("down", "--recovery", "sessions=waiver:test data"),
+		).toMatchObject({ status: "destroyed", data: { destroyed: ["sessions"] } });
+	});
+
+	it.each([
+		["another issuer", "https://other.example.test"],
+		["no issuer", undefined],
+	])("is not the same name from %s", async (_, issuer) => {
+		const p = await project();
+		await p.signInFrom("https://id.example.test");
+		await p.run("up");
+		const recorded = await p.recorded();
+		await (issuer ? p.signInFrom(issuer) : p.signIn("alice"));
+		expect((await p.run("up")).status).toBe("denied");
+		expect(
+			(await p.run("down", "--recovery", "sessions=waiver:test data")).status,
+		).toBe("not_deployed");
+		expect(await p.recorded()).toBe(recorded);
+	});
+
+	it("keeps a deployment it made before sign-ins named an issuer", async () => {
+		const p = await project();
+		await p.signIn("alice");
+		await p.run("up");
+		await holdLocalDeployment(p.cwd);
+		await p.signInFrom("https://id.example.test");
+		expect(await localDeploymentHidden(p.cwd)).toBe(false);
+		expect(
+			await p.run("down", "--recovery", "sessions=waiver:test data"),
+		).toMatchObject({ status: "destroyed" });
+	});
+
+	it("keeps its local deployment", async () => {
+		const p = await project();
+		await p.signInFrom("https://id.example.test");
+		await holdLocalDeployment(p.cwd);
+		expect(await localDeploymentHidden(p.cwd)).toBe(false);
+		await p.signInFrom("https://other.example.test");
+		expect(await localDeploymentHidden(p.cwd)).toBe(true);
+	});
+});
+
 describe("who holds a local deployment", () => {
 	const refused = "belongs to a different principal";
 
@@ -275,6 +332,22 @@ describe("who holds a local deployment", () => {
 		const sameName = await project();
 		await sameName.signIn("alice");
 		await holdLocalDeployment(sameName.cwd);
+	});
+
+	it("is no one for a session that does not name its issuer", async () => {
+		const p = await project();
+		await persistSession(p.cwd, {
+			...createFixtureSession({ subject: "alice" }),
+			token: "verified",
+		});
+		for (const command of [["up"], ["down"], ["claim", "alice"]])
+			expect((await p.run(...command)).code, command.join(" ")).toBe(
+				"HOBO_PROJECT_SESSION_INVALID",
+			);
+		await expect(holdLocalDeployment(p.cwd)).rejects.toThrow("saved sign-in");
+		expect(await p.recorded()).toBe(0);
+		await writeFile(path.join(p.cwd, ".hobo/session.json"), "{");
+		expect((await p.run("up")).code).toBe("HOBO_PROJECT_SESSION_INVALID");
 	});
 
 	it("stays with a project folder that is renamed", async () => {

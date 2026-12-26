@@ -3,37 +3,20 @@
 // the owner by claim (ADR-0179 amendment "Secret store chosen at deploy,
 // provisioned by claim"; `@hobo/secret-store-claim`).
 //
-// Evidence, per offer, gathered here:
-// - auth-md: each `--auth-md <origin>` is probed for auth.md metadata that
-//   advertises anonymous registration;
-// - cloudflare-temporary: an interactive terminal, where the owner can accept
-//   Cloudflare's Terms of Service and Privacy Policy;
-// - infisical-self-hosted: `--fleet-host <origin>`, a fresh Infisical the
-//   Yard placed on a compute fleet host;
-//
 // HONEST SCOPE: exercised against local stand-ins only.
 
 import { create } from "@bufbuild/protobuf";
 import type { CredentialResolver } from "@hobo/cd-core";
 import type { ClaimBundle, ClaimItem } from "@hobo/claims";
 import { ClaimError } from "@hobo/claims";
-import {
-	CLOUDFLARE_PRIVACY_URL,
-	CLOUDFLARE_TERMS_URL,
-	type TemporaryAccountTransportPort,
-} from "@hobo/cloud-cloudflare";
 import type { CommandResult, YardRuntime } from "@hobo/commands";
 import { deploymentIdFor } from "@hobo/commands";
-import { parseSessionBinding } from "@hobo/identity-auth-md";
 import {
 	DEFAULT_SECRET_STORE_OFFERS,
 	formatSecretStoreBinding,
 	type ParsedSecretStoreBinding,
 	type ParsedSecretStoreEvidence,
 	parseSecretStoreEvidence,
-	probeAuthMdStore,
-	provisionAuthMdStore,
-	provisionCloudflareTemporaryStore,
 	provisionSelfHostedInfisical,
 	readSecretStoreBinding,
 	relayStoreLayout,
@@ -82,14 +65,12 @@ export const CI_SECRET_STORE_OPTIONS = [
 	"site-url",
 	"environment",
 	"yes",
-	"auth-md",
 	"fleet-host",
 	"owner-email",
 	"team",
 	"vercel-team-slug",
 	"vercel-project-id",
 	"repo",
-	"allow-designed",
 	"home",
 ] as const;
 
@@ -101,12 +82,10 @@ export const SECRET_STORE_ONLY_OPTIONS = [
 	"deploy-credential-identity-id",
 	"identity",
 	"site-url",
-	"auth-md",
 	"fleet-host",
 	"owner-email",
 	"vercel-team-slug",
 	"vercel-project-id",
-	"allow-designed",
 ] as const;
 
 const RUNTIME_BUILT = new Set([
@@ -218,12 +197,6 @@ function text(values: Values, key: string): string | undefined {
 	return isJsonString(value) && value !== "" ? value : undefined;
 }
 
-function list(values: Values, key: string): readonly string[] {
-	const value = values[key];
-	if (Array.isArray(value)) return value.filter(isJsonString);
-	return isJsonString(value) && value !== "" ? [value] : [];
-}
-
 function evidence(
 	kind: string,
 	available: boolean,
@@ -254,51 +227,6 @@ function refused(code: string, message: string): CommandResult {
 	};
 }
 
-// A fetch-backed transport for the Cloudflare provider package: bounded
-// body, a deadline, no redirects. The provider package checks the host.
-export function fetchTemporaryAccountTransport(
-	send: typeof fetch,
-): TemporaryAccountTransportPort {
-	return {
-		async send(request) {
-			const response = await send(request.url, {
-				method: request.method,
-				headers: request.headers,
-				...(request.body !== undefined ? { body: request.body } : undefined),
-				redirect: "error",
-				signal: AbortSignal.timeout(request.timeoutMs),
-			});
-			const reader = response.body?.getReader();
-			const chunks: Uint8Array[] = [];
-			let size = 0;
-			let truncated = false;
-			if (reader !== undefined) {
-				for (;;) {
-					const part = await reader.read();
-					if (part.done) break;
-					size += part.value.byteLength;
-					if (size > request.maxResponseBytes) {
-						truncated = true;
-						void reader.cancel().catch(() => undefined);
-						break;
-					}
-					chunks.push(part.value);
-				}
-			}
-			const headers: Record<string, string> = {};
-			response.headers.forEach((value, name) => {
-				headers[name] = value;
-			});
-			return {
-				status: response.status,
-				headers,
-				body: Buffer.concat(chunks).toString("utf8"),
-				...(truncated ? { truncated } : undefined),
-			};
-		},
-	};
-}
-
 export interface CiSecretStoreInput {
 	readonly subcommand: string;
 	readonly cwd: string;
@@ -307,8 +235,6 @@ export interface CiSecretStoreInput {
 	readonly fetch?: typeof fetch;
 	readonly credentialFetch?: typeof fetch;
 	readonly runtime?: YardRuntime;
-	readonly interactive: boolean;
-	readonly prompt: (question: string) => Promise<string>;
 	readonly now?: () => number;
 	readonly sleep?: (ms: number) => Promise<void>;
 	/** Tests: accept a loopback stand-in's http origin as a fleet host. */
@@ -322,58 +248,26 @@ export type OwnerInfisicalSession =
 	| { readonly ok: true; readonly session: string }
 	| { readonly ok: false; readonly code: string; readonly message: string };
 
-async function gatherEvidence(input: CiSecretStoreInput) {
-	const send = input.fetch ?? fetch;
-	const candidates = list(input.values, "auth-md");
-	let authMd = evidence(
-		"auth-md",
-		false,
-		"no candidate store named (--auth-md <origin>)",
-	);
-	let discovered: Awaited<ReturnType<typeof probeAuthMdStore>> | undefined;
-	for (const resource of candidates) {
-		const probe = await probeAuthMdStore({
-			port: { fetchImpl: send },
-			resource,
-		});
-		authMd = probe.evidence;
-		if (probe.evidence.available) {
-			discovered = probe;
-			break;
-		}
-	}
-	const fleetHost = text(input.values, "fleet-host");
-	return {
-		discovered,
-		evidence: [
-			authMd,
-			input.interactive
-				? evidence("cloudflare-temporary", true)
-				: evidence(
-						"cloudflare-temporary",
-						false,
-						"the owner must accept Cloudflare's terms in an interactive terminal",
-					),
-			fleetHost !== undefined
-				? evidence("infisical-self-hosted", true)
-				: evidence(
-						"infisical-self-hosted",
-						false,
-						"no fresh Infisical on a compute fleet host (--fleet-host <origin>)",
-					),
-			// The default (ADR-0179 amendment "Secretless first"): the owner signs
-			// up in Infisical's web app and creates the OIDC Auth identities there;
-			// nothing HoBo runs needs a token for it. Naming a fleet host is the
-			// owner choosing self-hosted Infisical instead.
-			text(input.values, "fleet-host") === undefined
-				? evidence("infisical-cloud-attach", true)
-				: evidence(
-						"infisical-cloud-attach",
-						false,
-						"the owner chose a self-hosted Infisical (--fleet-host)",
-					),
-		],
-	};
+function storeEvidence(
+	fleetHost: string | undefined,
+): readonly ParsedSecretStoreEvidence[] {
+	return fleetHost === undefined
+		? [
+				evidence("infisical-cloud-attach", true),
+				evidence(
+					"infisical-self-hosted",
+					false,
+					"no fresh Infisical on a compute fleet host (--fleet-host <origin>)",
+				),
+			]
+		: [
+				evidence("infisical-self-hosted", true),
+				evidence(
+					"infisical-cloud-attach",
+					false,
+					"the owner chose a self-hosted Infisical (--fleet-host)",
+				),
+			];
 }
 
 async function openClaims(
@@ -425,31 +319,16 @@ export async function writeSecretStoreBinding(
 
 function claimSteps(kind: string, cwd: string): readonly string[] {
 	const where = `--cwd ${cwd}`;
-	switch (kind) {
-		case "cloudflare-temporary":
-			return [
-				`Within 60 minutes: run \`hobo claim open ${SECRET_STORE_CLAIM_ITEM} ${where}\` in your own terminal and open the Cloudflare claim link it prints; sign in or sign up, and claim the account. Cloudflare deletes an unclaimed account.`,
-			];
-		case "auth-md":
-			return [
-				`Run \`hobo claim open ${SECRET_STORE_CLAIM_ITEM} ${where}\` in your own terminal and approve the agent on the store's claim page before its deadline.`,
-			];
-		case "infisical-self-hosted":
-			return [
+	return kind === "infisical-self-hosted"
+		? [
 				`Run \`hobo claim open ${SECRET_STORE_CLAIM_ITEM} ${where}\` in your own terminal: it shows your Infisical sign-in once. Sign in, then change the password and turn on MFA.`,
 				`Then run \`hobo claim finalize ${SECRET_STORE_CLAIM_ITEM} ${where}\`: HoBo deletes its own bootstrap identity and checks that Infisical refuses its token.`,
 				`The coordinates are in your secret store (${SECRET_STORE_BINDING_ENTRY}); hobo ci deploy reads them from the owner store session. Never commit or share them.`,
-			];
-		case "infisical-cloud-attach":
-			return [
+			]
+		: [
 				"In Infisical's web app: sign up or in, create projects hobo-ci (folder /hobo-ci-relay) and hobo-ci-deploy in prod, and add three OIDC Auth machine identities: hobo-ci-relay (Vercel), hobo-ci-writer (GitHub Actions), and read-only hobo-ci-deploy-reader (GitHub Actions, in hobo-ci-deploy only). The hobo-deploy skill gives every value.",
 				`In your own terminal, with your secret store connected (HoBo MCP's choose_secret_store), run \`hobo ci secret-store connect ${where} --repo <owner/name>\` with the ids from the dashboard. It writes them to your secret store as ${SECRET_STORE_BINDING_ENTRY}, never to the repository, and never prints them. Do not paste them into a chat or a commit.`,
 			];
-		default:
-			return [
-				`The coordinates stay in your secret store (${SECRET_STORE_BINDING_ENTRY}); hobo ci deploy reads them from the owner store session.`,
-			];
-	}
 }
 
 export async function runCiSecretStore(
@@ -462,13 +341,12 @@ export async function runCiSecretStore(
 			"Use hobo ci secret-store plan, provision, connect or verify.",
 		);
 	const now = new Date(input.now?.() ?? Date.now());
-	const gathered = await gatherEvidence(input);
+	const fleetHost = text(input.values, "fleet-host");
 	let route: ReturnType<typeof selectSecretStore>;
 	try {
 		route = selectSecretStore({
 			offers: DEFAULT_SECRET_STORE_OFFERS,
-			evidence: gathered.evidence,
-			allowDesigned: input.values["allow-designed"] === true,
+			evidence: storeEvidence(fleetHost),
 			now,
 		});
 	} catch (error) {
@@ -530,156 +408,81 @@ export async function runCiSecretStore(
 	);
 	const send = input.fetch ?? fetch;
 	try {
-		if (kind !== "infisical-cloud-attach" && input.runtime !== undefined)
+		if (fleetHost !== undefined && input.runtime !== undefined)
 			await openClaims(input.runtime, deploymentRef, now.getTime());
-		let bundle: ClaimBundle | undefined;
-		let binding: ParsedSecretStoreBinding | undefined;
-		if (kind === "infisical-self-hosted" || kind === "infisical-cloud-attach") {
-			const teamId = text(input.values, "team");
-			const teamSlug = text(input.values, "vercel-team-slug");
-			const projectId = text(input.values, "vercel-project-id");
-			const yard = await loadRelayYard(input.cwd);
-			const repository = await relayRepository(input.cwd, input.values);
-			if (
-				teamId === undefined ||
-				teamSlug === undefined ||
-				projectId === undefined ||
-				repository === undefined
-			)
-				return usage(
-					"hobo ci secret-store provision needs --team <team_id>, --vercel-team-slug <slug> and --vercel-project-id <prj_id> (the relay's identity trusts that project's OIDC tokens only), and a repository (--repo or the Yard's).",
-				);
-			const yardProject = yard?.properties.project;
-			// The deploy trust uses the subject GitHub issues for the
-			// repository; resolved only where a layout is provisioned.
-			const layoutOf = async () =>
-				relayStoreLayout({
-					vercelTeamSlug: teamSlug,
-					vercelTeamId: teamId,
-					vercelProjectId: projectId,
-					...(isJsonString(yardProject)
-						? { vercelProjectName: yardProject }
-						: undefined),
-					github: await resolveDeploySubject({
-						repository,
-						credentials: input.credentials,
-						fetch: send,
-					}),
-				});
-			if (kind === "infisical-self-hosted") {
-				const ownerEmail = text(input.values, "owner-email");
-				if (ownerEmail === undefined)
-					return usage(
-						"A self-hosted store needs --owner-email: the address of the admin user the claim hands you.",
-					);
-				const result = await provisionSelfHostedInfisical({
-					siteUrl: text(input.values, "fleet-host") ?? "",
-					ownerEmail,
-					organization: "hobo",
-					layout: await layoutOf(),
-					deploymentRef,
-					store,
-					owner,
-					now,
+		const teamId = text(input.values, "team");
+		const teamSlug = text(input.values, "vercel-team-slug");
+		const projectId = text(input.values, "vercel-project-id");
+		const yard = await loadRelayYard(input.cwd);
+		const repository = await relayRepository(input.cwd, input.values);
+		if (
+			teamId === undefined ||
+			teamSlug === undefined ||
+			projectId === undefined ||
+			repository === undefined
+		)
+			return usage(
+				"hobo ci secret-store provision needs --team <team_id>, --vercel-team-slug <slug> and --vercel-project-id <prj_id> (the relay's identity trusts that project's OIDC tokens only), and a repository (--repo or the Yard's).",
+			);
+		if (fleetHost === undefined)
+			return {
+				ok: true,
+				status: "planned",
+				code: "HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD",
+				message: `${summary}\nInfisical Cloud with OIDC Auth: create the project and the identities in Infisical's web app (the hobo-deploy skill walks it, every value prefilled), then run hobo ci secret-store connect with their ids. No token is needed anywhere.`,
+				data: {
+					command: "ci secret-store",
+					subcommand: "provision",
+					selection,
+					offers,
+					claimSteps: [...claimSteps(kind, input.cwd)],
+				},
+			};
+		const ownerEmail = text(input.values, "owner-email");
+		if (ownerEmail === undefined)
+			return usage(
+				"A self-hosted store needs --owner-email: the address of the admin user the claim hands you.",
+			);
+		const yardProject = yard?.properties.project;
+		const { bundle, binding } = await provisionSelfHostedInfisical({
+			siteUrl: fleetHost,
+			ownerEmail,
+			organization: "hobo",
+			layout: relayStoreLayout({
+				vercelTeamSlug: teamSlug,
+				vercelTeamId: teamId,
+				vercelProjectId: projectId,
+				...(isJsonString(yardProject)
+					? { vercelProjectName: yardProject }
+					: undefined),
+				github: await resolveDeploySubject({
+					repository,
+					credentials: input.credentials,
 					fetch: send,
-					...(input.allowLoopback === true
-						? { allowLoopback: true }
-						: undefined),
-				});
-				bundle = result.bundle;
-				binding = result.binding;
-			} else {
-				return {
-					ok: true,
-					status: "planned",
-					code: "HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD",
-					message: `${summary}\nInfisical Cloud with OIDC Auth: create the project and the identities in Infisical's web app (the hobo-deploy skill walks it, every value prefilled), then run hobo ci secret-store connect with their ids. No token is needed anywhere.`,
-					data: {
-						command: "ci secret-store",
-						subcommand: "provision",
-						selection,
-						offers,
-						claimSteps: [...claimSteps(kind, input.cwd)],
-					},
-				};
-			}
-		} else if (kind === "cloudflare-temporary") {
-			const answer = await input.prompt(
-				`HoBo will create a temporary Cloudflare account for the relay's secret store, which you claim within 60 minutes.\nCloudflare Terms of Service: ${CLOUDFLARE_TERMS_URL}\nCloudflare Privacy Policy: ${CLOUDFLARE_PRIVACY_URL}\nDo you accept both? [y/N] `,
-			);
-			const accepted = /^y(es)?$/iu.test(answer.trim());
-			bundle = (
-				await provisionCloudflareTemporaryStore({
-					transport: fetchTemporaryAccountTransport(send),
-					consent: accepted
-						? {
-								subjectRef: `hobo-owner:${deploymentRef}`,
-								termsUrl: CLOUDFLARE_TERMS_URL,
-								privacyUrl: CLOUDFLARE_PRIVACY_URL,
-								acceptedAtMs: now.getTime(),
-								acceptanceMethod: "cli-confirmation",
-							}
-						: undefined,
-					deploymentRef,
-					store,
-					owner,
-					now,
-				})
-			).bundle;
-		} else {
-			const discovery = gathered.discovered?.discovery;
-			const resource = discovery?.metadata.resource;
-			if (discovery === undefined || resource === undefined)
-				return refused(
-					"SECRET_STORE_NO_OFFER",
-					"No auth.md store was discovered.",
-				);
-			const ownerEmail = text(input.values, "owner-email");
-			if (ownerEmail === undefined)
-				return usage(
-					"An auth.md store needs --owner-email: the address of the person who claims the store's agent.",
-				);
-			bundle = (
-				await provisionAuthMdStore({
-					port: { fetchImpl: send },
-					discovery,
-					binding: parseSessionBinding({
-						sessionId: deploymentRef,
-						tenantId: owner.authority.tenant,
-						projectId: input.env.HOBO_PROJECT ?? deploymentRef,
-						audience: resource,
-						service: resource,
-					}),
-					requestedScopes: discovery.effectiveScopes,
-					email: ownerEmail,
-					deploymentRef,
-					store,
-					owner,
-					now,
-				})
-			).bundle;
-		}
-		if (bundle !== undefined)
-			await attachBundle(
-				input.runtime,
-				deploymentRef,
-				bundle,
-				input.now?.() ?? Date.now(),
-			);
-		const written =
-			binding !== undefined
-				? await writeSecretStoreBinding(input.bindingStore, binding)
-				: undefined;
+				}),
+			}),
+			deploymentRef,
+			store,
+			owner,
+			now,
+			fetch: send,
+			...(input.allowLoopback === true ? { allowLoopback: true } : undefined),
+		});
+		await attachBundle(
+			input.runtime,
+			deploymentRef,
+			bundle,
+			input.now?.() ?? Date.now(),
+		);
+		const written = await writeSecretStoreBinding(input.bindingStore, binding);
 		const steps = claimSteps(kind, input.cwd);
 		return {
 			ok: true,
-			status: bundle !== undefined ? "claim_pending" : "provisioned",
+			status: "claim_pending",
 			code: "HOBO_CI_SECRET_STORE_PROVISIONED",
 			message: [
 				summary,
-				written !== undefined
-					? `Wrote the coordinates to your secret store as ${written}; they are not shown here.`
-					: `The relay cannot read a ${kind} store yet; no binding was written.`,
+				`Wrote the coordinates to your secret store as ${written}; they are not shown here.`,
 				"Owner, next:",
 				...steps.map((step, index) => `  ${index + 1}. ${step}`),
 			].join("\n"),
@@ -687,27 +490,19 @@ export async function runCiSecretStore(
 				command: "ci secret-store",
 				subcommand: "provision",
 				selection,
-				...(binding !== undefined
-					? {
-							binding: {
-								kind: binding.kind,
-								claimState: binding.claimState,
-								entry: SECRET_STORE_BINDING_ENTRY,
-							},
-						}
-					: undefined),
-				...(bundle !== undefined
-					? {
-							claim: {
-								bundleId: bundle.id,
-								item: SECRET_STORE_CLAIM_ITEM,
-								deadline:
-									bundle.earliestDeadline !== undefined
-										? new Date(bundle.earliestDeadline).toISOString()
-										: null,
-							},
-						}
-					: undefined),
+				binding: {
+					kind: binding.kind,
+					claimState: binding.claimState,
+					entry: SECRET_STORE_BINDING_ENTRY,
+				},
+				claim: {
+					bundleId: bundle.id,
+					item: SECRET_STORE_CLAIM_ITEM,
+					deadline:
+						bundle.earliestDeadline !== undefined
+							? new Date(bundle.earliestDeadline).toISOString()
+							: null,
+				},
 				claimSteps: [...steps],
 			},
 		};

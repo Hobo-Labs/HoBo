@@ -461,6 +461,11 @@ When `hobo down --json` cannot verify completion, the result includes a
 evidence, and next action. Support can share that object without exporting
 the raw deployment progress. A verified teardown has no handoff.
 
+For budgeted hosting, an unfinished teardown gives the supervisor's reason and
+points to `hobo cd hosting-status`. Rerun `hobo down` to continue it. A resource
+that the supervisor kept is named in the message and in `data.keptResources`,
+because it still runs and bills at its provider.
+
 `hobo down` destroys nothing until every resource that can hold data has
 recovery evidence. State it with a repeatable flag, for example
 `--recovery orders=backup:snapshots/orders-0142`; `rollback:<reference>` and

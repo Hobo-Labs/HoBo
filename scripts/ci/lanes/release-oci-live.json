@@ -3,13 +3,17 @@
   "name": "Verify live OCI image candidates",
   "from": [
     ".github/workflows/release-hobo.yml#release-oci-build-tag",
-    ".github/workflows/release-hobo.yml#release-oci-build-cli"
+    ".github/workflows/release-hobo.yml#release-oci-build-cli",
+    ".github/workflows/release-hobo.yml#release-service-images"
   ],
   "events": [
+    "pull_request",
     "workflow_dispatch"
   ],
+  "verdict": "outside",
   "turbo": true,
-  "seconds": 660,
+  "shards": 2,
+  "seconds": 400,
   "needs": {
     "install": true,
     "browser": false,
@@ -29,5 +33,5 @@
     "reason": "The release candidate contract uses the existing read-only package and repository scope for image and source inputs"
   },
   "timeout_minutes": 40,
-  "notes": "Build and inspect all local OCI candidates on demand. Publication verifies the layouts built for the release revision."
+  "notes": "Builds and inspects release images with Docker, without publishing them. A pull request builds the images whose Dockerfile, manifest entry or build scripts changed, and the images built from them; manual runs build all."
 }

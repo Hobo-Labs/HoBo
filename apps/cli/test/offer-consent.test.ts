@@ -4,7 +4,7 @@ import path from "node:path";
 import { NETLIFY_ANONYMOUS_STATIC_SITE_DEFINITION_ID } from "@hobo/cloud-netlify";
 import { parseArgv } from "@hobo/commands";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBrokerDiscoveryClient } from "../src/broker-discovery.js";
 import {
 	createMockRemoteBrokerState,
@@ -43,6 +43,7 @@ const MINUTE = 60_000;
 
 const stores: RuntimeLocalEventStore[] = [];
 afterEach(() => {
+	vi.unstubAllEnvs();
 	for (const store of stores.splice(0)) store.close();
 });
 
@@ -941,6 +942,17 @@ describe("the composed CLI", () => {
 		const world = await shipped(false, `sha256:${"0".repeat(64)}`);
 		const { decline } = await world.review();
 		const up = () => world.run(["up", "--home", world.home]);
+		expect((await up()).code).toBe("HOBO_LOCAL_APPROVAL_CHANGED");
+		await world.offer(decline);
+		expect((await up()).code).toBe("HOBO_UP_OFFER_DECLINED");
+	});
+
+	it("holds an agent's approved local containers to the offer declined in its session's home", async () => {
+		const world = await shipped(true, `sha256:${"0".repeat(64)}`);
+		const { decline } = await world.review();
+		const otherHome = await tempHome("hobo-home-other-");
+		const up = () => world.run(["up", "--home", otherHome]);
+		vi.stubEnv("HOBO_HOME", world.home);
 		expect((await up()).code).toBe("HOBO_LOCAL_APPROVAL_CHANGED");
 		await world.offer(decline);
 		expect((await up()).code).toBe("HOBO_UP_OFFER_DECLINED");

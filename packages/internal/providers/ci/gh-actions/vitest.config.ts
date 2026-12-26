@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { repoPath } from "@hobo/repo-root";
 import { defineConfig } from "vitest/config";
-import { capVitestWorkers } from "../../../../../vitest.config.ts";
+import { vitestWorkerLimit } from "../../../../../vitest.config.ts";
 
 const ISOLATED = [
 	"contracts/backend-swap.consumer.test.ts",
@@ -15,11 +15,11 @@ const setup = (name: string) =>
 	fileURLToPath(new URL(`./test/setup/${name}`, import.meta.url));
 
 const common = {
-	environment: "node",
+	environment: "node" as const,
 	setupFiles: [
 		repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 	],
-	maxWorkers: capVitestWorkers(undefined),
+	...vitestWorkerLimit(undefined),
 	testTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),
 	hookTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),
 	restoreMocks: true,
@@ -28,7 +28,7 @@ const common = {
 			inline: [/@alchemy\.run\//, /\/alchemy\//],
 		},
 	},
-} as const;
+};
 
 export default defineConfig({
 	test: {
