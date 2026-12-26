@@ -116,6 +116,9 @@ a `required` feature gate while an optimistic one passes it.
   documented for an unclaimed project, so this package claims none of them.
 - **`preparedStatements: true`** covers the *direct* endpoint. Neon does not
   document prepared statements through the `-pooler` endpoint here.
+- **Rotating or revoking the database password on request** is not documented.
+  Neon does both only when a claim starts, so `supportsRotation` and
+  `supportsRevocation` are `false`.
 - **The endpoint host after a claim** is not documented, so
   `continuity.endpoint` is `changed`.
 - **Price.** The pages state limits but no price. An unclaimed project has no
