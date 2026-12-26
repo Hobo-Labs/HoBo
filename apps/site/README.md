@@ -294,6 +294,9 @@ code, then replays it against the real handler. No cloud provider is called.
 Site tests load native app modules and may compile TypeScript. Their bounded
 timeout follows `HOBO_TEST_TIMEOUT` (10 seconds by default), matching the other
 owning-package lanes; broader affected checks can supply a larger machine budget.
+On Node 24 the site test worker enables WebAssembly JavaScript Promise Integration
+so the kernel test can boot Linux and run `uname`. Runtimes that already expose
+`WebAssembly.Suspending` use their defaults.
 
 From the repository root, build the site and its workspace dependencies once before starting
 the dev server. The site reads the apps and Yard modules in `@hobo/example-try-site` while

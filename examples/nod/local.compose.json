@@ -19,6 +19,9 @@
 				"node",
 				"/app/ingress.mts"
 			],
+			"environment": {
+				"NOD_PUBLIC_URL": "${HOBO_PUBLIC_ORIGIN}"
+			},
 			"ports": [
 				"127.0.0.1:4312:4312"
 			],
@@ -73,7 +76,7 @@
 				"NOD_ENVIRONMENT": "production",
 				"NOD_HOST": "0.0.0.0",
 				"PORT": "4312",
-				"NOD_PUBLIC_URL": "http://127.0.0.1:4312",
+				"NOD_PUBLIC_URL": "${HOBO_PUBLIC_ORIGIN}",
 				"NOD_DATA_ROOT": "/var/lib/nod",
 				"NOD_AUTH_TOKEN": "${NOD_AUTH_TOKEN}",
 				"NOD_VAULT_KEY": "${NOD_VAULT_KEY}",

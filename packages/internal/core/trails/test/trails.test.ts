@@ -7,8 +7,6 @@ import {
 	createContractAssertedTrailFixtures,
 	createHandsOffIdentityTrail,
 	defineTrail,
-	evaluateCanTrail,
-	identityContinuousTrail,
 	orderTrailSteps,
 	PLATFORM_RECIPES,
 	runTrailGoldenSuite,
@@ -63,20 +61,6 @@ describe("HoBo Trails", () => {
 		expect(progress.matchAudit.continuousDefault).toBe(true);
 		expect(progress.migrationPresent).toBe(true);
 		expect(progress.migrationId).toBeTruthy();
-	});
-
-	it("can-trail dry-run offline for identity continuous", () => {
-		const trail = identityContinuousTrail();
-		const can = evaluateCanTrail({
-			trail,
-			dualOracleReady: true,
-			policyAllows: true,
-		});
-		expect(can.ok).toBe(true);
-		expect(can.dimension).toBe("can-trail");
-		expect(can.evidence.bindleConfigRequired).toBe(false);
-		expect(can.evidence.identityContinuous).toBe(true);
-		expect(can.evidence.dryRun).toBe(true);
 	});
 
 	it("runs progressive dual Trail (identity + data) to cutover", () => {

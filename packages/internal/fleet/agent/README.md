@@ -48,7 +48,8 @@ Each part has its own README next to its code.
   settings and `fleet_agent.cue` constrains them. Parse, don't validate: the
   settings, keys read from disk and capacity readings are parsed derived types
   before the agent sees them.
-- **PACT:** `contracts/` (a placeholder).
+- **PACT:** `test/contracts/egress-proxy.pact.test.ts`, what a sandboxed
+  job gets from its egress proxy.
 - **Conformance:** key stores pass `runKeyStoreConformance`; sandbox drivers pass
   `runSandboxConformance` and, where the runtime is provisioned,
   `runSandboxIsolationProbe`.
