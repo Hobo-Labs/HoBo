@@ -164,6 +164,11 @@ operating system would conflict. It opens no port and does not install the
    running until then. You can reload the page. If the command stops, run it
    again, open the new link and continue the same install. Then go to step 4.
 
+   That page needs a HoBo sign-in. On December 26, 2026 HoBo's public sign-in
+   service was not set up, and the command stopped with
+   `HOBO_RELAY_LOGIN_UNREACHABLE`. If you see that, install from the terminal,
+   which needs no HoBo account.
+
    To install from the terminal instead, run these commands from
    `examples/nod`. Use the same HoBo home and project directory for every
    command.
@@ -214,6 +219,9 @@ operating system would conflict. It opens no port and does not install the
    terminal, and clear your clipboard afterwards. Finish onboarding without
    connecting an account. The local **Qwen3.5-2B** model is already selected, so Nod does
    not ask you to choose one.
+
+   If the page can't open, go to `http://127.0.0.1:4312` and paste the value from
+   your own owner store. Preparation printed the name of its entry.
 5. Ask “Which meeting is earlier, Friday at 4 pm or Friday at 2 pm?”
    Expect 2 pm. Reload the page and check that the conversation persists.
    The first answer can take several minutes on CPU. This small model can make
