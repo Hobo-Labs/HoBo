@@ -311,14 +311,13 @@ export const UPSTASH_SOURCE_REFS: readonly ProviderSourceRef[] = [
 	},
 	{
 		url: "https://upstash.com/start-redis",
-		checkedAt: UPSTASH_EVIDENCE_CHECKED_AT,
-		note: "No-signup surface: POST with an Idempotency-Key UUIDv4 that becomes the database id; markdown response with Database ID, Endpoint, Token, console URL",
-		verified: true,
+		note: "No-signup surface: POST with an Idempotency-Key UUIDv4 that becomes the database id; markdown response with Database ID, Endpoint, Token, console URL. Last read on 2026-08-08; a request to it creates a database",
+		verified: false,
 	},
 	{
 		url: "https://upstash.com/blog/redis-database-for-agents",
 		checkedAt: UPSTASH_EVIDENCE_CHECKED_AT,
-		note: "Announcement: 72-hour expiry for an unclaimed database, claim through the console URL to keep it, metrics URL",
+		note: "Announcement: POST https://upstash.com/start-redis answers in markdown, a POST with Idempotency-Key set to the database ID returns the same database, 72-hour expiry for an unclaimed database, claim through the console URL to keep it, metrics URL",
 		verified: true,
 	},
 ];
@@ -344,7 +343,9 @@ export function createUpstashResourceSemantics(
 		executorRef: UPSTASH_EXECUTOR_REF,
 		permissionProfileRef: UPSTASH_PERMISSION_PROFILE_REF,
 		trustEvidenceRef: UPSTASH_TRUST_EVIDENCE_REF,
-		sourceEvidenceRefs: UPSTASH_SOURCE_REFS.map((source) => source.url),
+		sourceEvidenceRefs: UPSTASH_SOURCE_REFS.filter(
+			(source) => source.verified,
+		).map((source) => source.url),
 		remediation: [
 			{
 				code: "LEASE_EXPIRED",

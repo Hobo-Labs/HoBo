@@ -512,6 +512,83 @@ it.each([
 	},
 );
 
+it("keeps an interrupted cleanup pending, names what is left and confirms it without deleting twice", async () => {
+	const f = await fixture();
+	const { cleanup } = f.host.effects;
+	if (!cleanup) throw Error("missing cleanup driver");
+	const present = new Set(["volume data", "container web"]);
+	const kept = {
+		item: "backup copies",
+		custodian: "The owner",
+		deadline: "None",
+		charge: "Unknown",
+		next: "Delete the copies.",
+	};
+	const removal = () => ({
+		inventoryRef: `inventory-${present.size}`,
+		removes: [...present].map((item) => ({ item, charge: "None" })),
+		keeps: [kept],
+	});
+	let deletions = 0;
+	const owner = resourceCommands({
+		...f.host,
+		effects: {
+			cleanup: {
+				...cleanup,
+				account: async () => removal(),
+				async execute() {
+					deletions++;
+					present.delete("container web");
+					f.setFact({
+						...sample,
+						condition: "unknown",
+						evidenceRef: "probe-2",
+						observedAtMs: 200,
+					});
+					throw Error("the engine did not answer");
+				},
+				verify: async () => present.size === 0,
+			},
+		},
+	});
+	try {
+		const p = await owner({
+			intent: "propose",
+			request: { ...request, action: "cleanup" },
+		});
+		if (!("approval" in p)) throw Error("missing proposal");
+		expect(p).toMatchObject({
+			removal: {
+				removes: [{ item: "volume data" }, { item: "container web" }],
+			},
+			rollback: expect.stringContaining(
+				"does not erase earlier provider events",
+			),
+		});
+		await owner({ intent: "approve", approval: p.approval });
+		const run = { intent: "execute", operationId: p.operationId };
+		for (let attempt = 0; attempt < 2; attempt++)
+			expect(await owner(run)).toMatchObject({
+				status: "unknown",
+				removal: { removes: [{ item: "volume data" }], keeps: [kept] },
+			});
+		present.clear();
+		for (let attempt = 0; attempt < 2; attempt++)
+			expect(await owner(run)).toMatchObject({
+				status: "recovered",
+				removal: { removes: [], keeps: [kept] },
+			});
+		expect(deletions).toBe(1);
+		present.add("volume of a later install");
+		expect(await owner({ ...run, intent: "inspect" })).toMatchObject({
+			status: "recovered",
+			removal: { removes: [], keeps: [kept] },
+		});
+	} finally {
+		await f.close();
+	}
+});
+
 it("never credits an unproven operation with the result of a later one", async () => {
 	const f = await fixture();
 	const driver = f.host.effects.retry;

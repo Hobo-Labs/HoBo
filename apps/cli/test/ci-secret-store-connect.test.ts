@@ -51,8 +51,6 @@ function input(
 		cwd,
 		values,
 		env,
-		interactive: false,
-		prompt: async () => "",
 		now: () => 1_700_000_000_000,
 		sleep: async () => {},
 		bindingStore: ownerStoreStandIn(cwd),

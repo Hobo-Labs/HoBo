@@ -901,6 +901,197 @@
 					}
 				}
 			}
+		},
+		{
+			"description": "list the zone's load balancers before a create",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-a/load_balancers?per_page=100"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [],
+					"result_info": {
+						"page": 1,
+						"per_page": 100,
+						"count": 0,
+						"total_count": 0,
+						"total_pages": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "list the account's pools before a create",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools?per_page=100"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [],
+					"result_info": {
+						"page": 1,
+						"per_page": 100,
+						"count": 0,
+						"total_count": 0,
+						"total_pages": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "create a pool named for its route in a lifecycle apply",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"name": "hobo-backend-primary-3d1270d44ab412ac66d369e2",
+					"origins": [
+						{
+							"name": "backend-primary",
+							"address": "checkout.example.test",
+							"enabled": true,
+							"weight": 1
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1,
+					"description": "hobo-managed route eb20bf77cff0fe23a8ac716f"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"result": {
+						"id": "pool-created-primary"
+					}
+				}
+			}
+		},
+		{
+			"description": "create the primary pool of a weighted plan named for its route",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"name": "hobo-backend-primary-1d7c26a7e5169d24caedbf84",
+					"origins": [
+						{
+							"name": "backend-primary",
+							"address": "primary.example.test",
+							"enabled": true
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1,
+					"description": "hobo-managed route eb20bf77cff0fe23a8ac716f"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-created-primary",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"name": "hobo-backend-primary-1d7c26a7e5169d24caedbf84",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origins": [
+							{
+								"name": "backend-primary",
+								"address": "primary.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "create the canary pool of a weighted plan named for its route",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/accounts/account-a/load_balancers/pools",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"name": "hobo-backend-canary-1d17c1df6d8e1a1dabbbb7af",
+					"origins": [
+						{
+							"name": "backend-canary",
+							"address": "canary.example.test",
+							"enabled": true
+						}
+					],
+					"enabled": true,
+					"minimum_origins": 1,
+					"description": "hobo-managed route eb20bf77cff0fe23a8ac716f"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "pool-created-canary",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"name": "hobo-backend-canary-1d17c1df6d8e1a1dabbbb7af",
+						"enabled": true,
+						"minimum_origins": 1,
+						"origins": [
+							{
+								"name": "backend-canary",
+								"address": "canary.example.test",
+								"enabled": true,
+								"weight": 1
+							}
+						]
+					}
+				}
+			}
 		}
 	],
 	"metadata": {

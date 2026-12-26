@@ -16,7 +16,7 @@ package data_models
 #KubeHubRecord: {
 	schemaVersion: "hobo.cd-kube-fleet.hub/v1"
 	name:          string & =~"^[a-z0-9][a-z0-9-]{0,62}$"
-	kind:          #HubKind
+	kind!:         #HubKind
 	apiBaseUrl:    #ApiBaseUrl
 	credentialRef: string & !=""
 	auth:          #KubeAuth | *"KUBE_AUTH_BEARER"
@@ -30,14 +30,14 @@ package data_models
 
 #OcmRealizerRecord: {
 	schemaVersion:    "hobo.cd-kube-fleet.ocm/v1"
-	hub:              #KubeHubRecord & {kind: "HUB_KIND_OCM"}
+	hub:              #KubeHubRecord & {kind!: "HUB_KIND_OCM"}
 	clusters:         [...#CampClusterRecord] & [_, ...]
 	departureAction?: #DepartureAction
 }
 
 #KarmadaRealizerRecord: {
 	schemaVersion:    "hobo.cd-kube-fleet.karmada/v1"
-	hub:              #KubeHubRecord & {kind: "HUB_KIND_KARMADA"}
+	hub:              #KubeHubRecord & {kind!: "HUB_KIND_KARMADA"}
 	clusters:         [...#CampClusterRecord] & [_, ...]
 	departureAction?: #DepartureAction
 }
