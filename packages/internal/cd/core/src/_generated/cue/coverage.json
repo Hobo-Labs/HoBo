@@ -1,6 +1,6 @@
 {
-  "supported": 262,
-  "total": 325,
+  "supported": 284,
+  "total": 347,
   "definitions": [
     {
       "name": "Digest",
@@ -1841,6 +1841,138 @@
       "name": "DeltaDecisionRecord",
       "file": "sets.cue",
       "line": 64,
+      "supported": true
+    },
+    {
+      "name": "PipelineName",
+      "file": "delivery_actions.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "SourceName",
+      "file": "delivery_actions.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "CampId",
+      "file": "delivery_actions.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "SetId",
+      "file": "delivery_actions.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "PromotionId",
+      "file": "delivery_actions.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "ProposalId",
+      "file": "delivery_actions.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "VerificationId",
+      "file": "delivery_actions.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "Reason",
+      "file": "delivery_actions.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "RequestKey",
+      "file": "delivery_actions.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "Timestamp",
+      "file": "delivery_actions.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "Principal",
+      "file": "delivery_actions.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "PromoteOriginAction",
+      "file": "delivery_actions.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "ApproveAction",
+      "file": "delivery_actions.cue",
+      "line": 24,
+      "supported": true
+    },
+    {
+      "name": "RejectAction",
+      "file": "delivery_actions.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "AbortAction",
+      "file": "delivery_actions.cue",
+      "line": 33,
+      "supported": true
+    },
+    {
+      "name": "RetryVerificationAction",
+      "file": "delivery_actions.cue",
+      "line": 38,
+      "supported": true
+    },
+    {
+      "name": "RollbackAction",
+      "file": "delivery_actions.cue",
+      "line": 44,
+      "supported": true
+    },
+    {
+      "name": "DeliveryAction",
+      "file": "delivery_actions.cue",
+      "line": 51,
+      "supported": true
+    },
+    {
+      "name": "ProposableAction",
+      "file": "delivery_actions.cue",
+      "line": 52,
+      "supported": true
+    },
+    {
+      "name": "DeliveryActionProposed",
+      "file": "delivery_actions.cue",
+      "line": 54,
+      "supported": true
+    },
+    {
+      "name": "DeliveryActionDecided",
+      "file": "delivery_actions.cue",
+      "line": 63,
+      "supported": true
+    },
+    {
+      "name": "DeliveryActionSettled",
+      "file": "delivery_actions.cue",
+      "line": 71,
       "supported": true
     },
     {
