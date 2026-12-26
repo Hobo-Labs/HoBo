@@ -820,6 +820,16 @@ function createResolver(
 				`gcp resolver for ${spec.productId} was handed a request for ${JSON.stringify(request.ref.productId)}; route the request through the registry rather than picking a resolver by hand`,
 			);
 		}
+		if (
+			(spec.productId === GCP_CLOUD_RUN_PRODUCT_ID ||
+				spec.productId === GCP_CLOUD_RUN_JOB_PRODUCT_ID) &&
+			Object.hasOwn(request.desired, "ownershipRef")
+		)
+			throw new ResolverError(
+				"RESOLVER_PRODUCT_UNSUPPORTED",
+				"Cloud Run does not accept desired.ownershipRef. Set request.owner instead.",
+				spec.productId,
+			);
 		const token = await resolveToken(request, options.resolveCredential);
 		return {
 			request,
