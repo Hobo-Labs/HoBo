@@ -250,7 +250,7 @@ To stop publishing, set `publish` back to `false` on `main` and cancel any relea
 
 ## Runner controller releases
 
-A runner host that runs its controller as a process takes it from a release: one `<sha256>.mjs` file and an entry in `index.hobo-ci-worker-release.json`. [`runner-controller-release.mts`](../../scripts/release/runner-controller-release.mts) makes and publishes them in the main train.
+A runner host that runs its controller as a process takes it from a release: one `<sha256>.mjs` file and an entry in `index.hobo-ci-worker-release.json`. [`runner-controller-build.mts`](../../scripts/release/runner-controller-build.mts) builds the file and [`runner-controller-release.mts`](../../scripts/release/runner-controller-release.mts) signs and publishes it in the main train. The `runner-controller-release` pull request lane runs the build step alone.
 
 | Job | When | What it does |
 |---|---|---|

@@ -14,6 +14,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
 import {
+	releaseFile,
+	selfCheckController,
+} from "../release/runner-controller-build.mts";
+import {
 	assertPublicationOn,
 	assertPubliclyReadable,
 	CONTROLLER_BRANCH,
@@ -25,9 +29,7 @@ import {
 	prepareControllerRelease,
 	pushControllerRelease,
 	readBackControllerRelease,
-	releaseFile,
 	releaseTrust,
-	selfCheckController,
 	verifyControllerRelease,
 } from "../release/runner-controller-release.mts";
 

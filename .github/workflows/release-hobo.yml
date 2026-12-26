@@ -1192,7 +1192,7 @@ jobs:
         run: pnpm exec turbo run build --filter=@hobo/ci-gh-actions --output-logs=errors-only
       - name: Build the controller release
         id: stage
-        run: node --no-warnings scripts/release/runner-controller-release.mts stage --staged "${RUNNER_TEMP}/runner-controller" --github-output "$GITHUB_OUTPUT"
+        run: node --no-warnings scripts/release/runner-controller-build.mts stage --staged "${RUNNER_TEMP}/runner-controller" --github-output "$GITHUB_OUTPUT"
       - name: Upload the unsigned controller release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -1211,7 +1211,7 @@ jobs:
             echo "::error::a controller built on a ${RUNNER_ENVIRONMENT} runner is not signed"
             exit 1
           fi
-          node --no-warnings scripts/release/runner-controller-release.mts check --staged "${RUNNER_TEMP}/runner-controller" --digest "$BUILT_DIGEST"
+          node --no-warnings scripts/release/runner-controller-build.mts check --staged "${RUNNER_TEMP}/runner-controller" --digest "$BUILT_DIGEST"
 
   relay-release-runner-controller:
     needs: [route, release-main-train-gate, release-qualify, release-toolchain-image, release-runner-controller-build]

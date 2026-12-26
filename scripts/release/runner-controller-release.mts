@@ -1,13 +1,11 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
 	appendFileSync,
 	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
-	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -21,9 +19,14 @@ import { z } from "zod";
 import type { createProvenanceVerifier } from "#hobo/cd-core/provenance";
 import { runnerImageReleaseTag } from "../ci/push-ci-runner-image-ghcr.mts";
 import { ciRunnerImageVersion } from "../lib/ci-runner-contract.mts";
+import {
+	DIGEST,
+	readStaged,
+	releaseFile,
+	sha256,
+} from "./runner-controller-build.mts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
-const PACKAGE = "packages/internal/providers/ci/gh-actions";
 export const CONTROLLER_ARTIFACT = "hobo-ci-worker-release";
 export const CONTROLLER_INDEX = `index.${CONTROLLER_ARTIFACT}.json`;
 export const CONTROLLER_BUNDLE = `${CONTROLLER_INDEX}.sigstore.json`;
@@ -31,7 +34,6 @@ export const CONTROLLER_BRANCH = "runner-controller-releases";
 export const CONTROLLER_SETTING =
 	"deploy/release/runner-controller-publication.json";
 const VERSION = /^release-(?<publishedAt>[0-9]{14})-(?<image>v[0-9a-f]{12})$/u;
-const DIGEST = /^sha256:[0-9a-f]{64}$/u;
 const GITHUB_ISSUER = "https://token.actions.githubusercontent.com";
 const RAW_HOST = "https://raw.githubusercontent.com";
 
@@ -55,10 +57,6 @@ export type ControllerIndexEntry = ControllerIndex["items"][number];
 
 type Env = Readonly<Record<string, string | undefined>>;
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
-
-const sha256 = (bytes: Uint8Array): string =>
-	`sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-export const releaseFile = (digest: string): string => `${digest.slice(7)}.mjs`;
 
 export function parseControllerIndex(text: string): ControllerIndex {
 	return Index.parse(JSON.parse(text));
@@ -135,16 +133,6 @@ export function readRelease(dir: string) {
 			`the controller release is ${digest}, but ${CONTROLLER_INDEX} names ${entry.digest}`,
 		);
 	return { index, entry, bytes };
-}
-
-export function readStaged(dir: string, digest: string): Uint8Array {
-	if (!DIGEST.test(digest)) throw new Error(`${digest} is not a sha256 digest`);
-	const bytes = readFileSync(join(dir, releaseFile(digest)));
-	if (sha256(bytes) !== digest)
-		throw new Error(
-			`the staged controller is ${sha256(bytes)}, not the built ${digest}`,
-		);
-	return bytes;
 }
 
 export type ControllerTrust = Readonly<{
@@ -230,66 +218,6 @@ export async function verifyControllerRelease(
 			`the controller release signature is refused: ${verdict.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}`,
 		);
 	return entry;
-}
-
-export function stageController(
-	input: Readonly<{ root: string; out: string }>,
-): string {
-	const built = mkdtempSync(join(tmpdir(), "hobo-controller-build-"));
-	try {
-		const run = spawnSync(
-			process.execPath,
-			[
-				resolve(input.root, PACKAGE, "scripts/build-controller-release.mts"),
-				`--out=${built}`,
-			],
-			{ cwd: input.root, stdio: "inherit" },
-		);
-		if (run.status !== 0)
-			throw new Error("the controller release build failed");
-		const [file, ...others] = readdirSync(built).filter((name) =>
-			name.endsWith(".mjs"),
-		);
-		if (!file || others.length > 0)
-			throw new Error("the build did not make exactly one controller");
-		const digest = `sha256:${file.slice(0, -4)}`;
-		const bytes = readStaged(built, digest);
-		rmSync(input.out, { recursive: true, force: true });
-		mkdirSync(input.out, { recursive: true });
-		writeFileSync(join(input.out, file), bytes);
-		return digest;
-	} finally {
-		rmSync(built, { recursive: true, force: true });
-	}
-}
-
-export function selfCheckController(
-	input: Readonly<{ dir: string; digest: string; checkout: string }>,
-): void {
-	readStaged(input.dir, input.digest);
-	const home = mkdtempSync(join(tmpdir(), "hobo-controller-check-"));
-	try {
-		const run = spawnSync(
-			process.execPath,
-			[resolve(input.dir, releaseFile(input.digest)), "--self-check"],
-			{
-				cwd: home,
-				env: {
-					PATH: process.env.PATH,
-					HOME: home,
-					HOBO_CI_DEPS_ROOT: resolve(input.checkout),
-				},
-				encoding: "utf8",
-				timeout: 120_000,
-			},
-		);
-		if (run.status !== 0)
-			throw new Error(
-				`the controller release does not start: ${run.stderr || (run.error?.message ?? "no output")}`,
-			);
-	} finally {
-		rmSync(home, { recursive: true, force: true });
-	}
 }
 
 export type ReleaseRemote = Readonly<{ url: string; env?: Env }>;
@@ -609,23 +537,6 @@ export async function main(argv: readonly string[], env: Env): Promise<void> {
 			appendFileSync(values["github-output"], `${line}\n`);
 	};
 	const command = positionals[0];
-	if (command === "stage") {
-		const digest = stageController({
-			root: ROOT,
-			out: resolve(required(values.staged, "--staged")),
-		});
-		output(`digest=${digest}`);
-		return;
-	}
-	if (command === "check") {
-		selfCheckController({
-			dir: resolve(required(values.staged, "--staged")),
-			digest: required(values.digest, "--digest"),
-			checkout: ROOT,
-		});
-		console.log(`started ${values.digest}`);
-		return;
-	}
 	const repository = required(env.GITHUB_REPOSITORY, "GITHUB_REPOSITORY");
 	const release = resolve(required(values.release, "--release"));
 	if (command === "verify") {
@@ -641,7 +552,7 @@ export async function main(argv: readonly string[], env: Env): Promise<void> {
 		return;
 	}
 	if (command !== "prepare" && command !== "publish")
-		throw new Error("expected stage, check, prepare, verify or publish");
+		throw new Error("expected prepare, verify or publish");
 	assertPublicationOn(ROOT);
 	const token = required(env.GITHUB_TOKEN, "GITHUB_TOKEN");
 	const remote = githubRemote(repository, token);
