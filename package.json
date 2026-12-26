@@ -4,6 +4,8 @@
 	"private": true,
 	"type": "module",
 	"imports": {
+		"#hobo/cd-core": "./packages/internal/cd/core/dist/index.js",
+		"#hobo/cd-core/provenance": "./packages/internal/cd/core/dist/provenance/index.js",
 		"#hobo/cd-core/testing/sigstore": "./packages/internal/cd/core/dist/testing/sigstore.js",
 		"#hobo/cd-npm-signer": "./packages/internal/providers/cd/npm-signer/dist/index.js",
 		"#hobo/cd-release": "./packages/internal/providers/cd/release/dist/index.js",

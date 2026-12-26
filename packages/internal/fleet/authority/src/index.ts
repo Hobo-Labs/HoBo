@@ -4,6 +4,11 @@ export type {
 	StatusFeed,
 } from "./compose/assemble.js";
 export {
+	type ClaimRule,
+	createPrincipalDirectory,
+	type DirectoryEntry,
+} from "./identity/directory.js";
+export {
 	backup,
 	type OpsContext,
 	type RotatableKey,
