@@ -408,6 +408,36 @@ describe("the loader", () => {
 		expect(reads()).toBe(2);
 	});
 
+	it("discards a pending read when the owner changes the session cutoff", async () => {
+		const before = Promise.withResolvers<typeof entries>();
+		const updated = {
+			...entries,
+			HOBO_CI_CONTROL_TOKENS_JSON: '{"tokens":[]}',
+		};
+		let reads = 0;
+		const loader = createRelayRuntimeConfigLoader({
+			source: {
+				kind: "infisical",
+				async read() {
+					reads += 1;
+					return reads === 1 ? before.promise : updated;
+				},
+			},
+		});
+		const stale = loader.load();
+		loader.invalidate();
+		const next = loader.load();
+		expect(reads).toBe(2);
+		const current = await next;
+		before.resolve(entries);
+		expect(current.HOBO_CI_CONTROL_TOKENS_JSON).toBe(
+			updated.HOBO_CI_CONTROL_TOKENS_JSON,
+		);
+		expect(await stale).toBe(current);
+		expect(await loader.load()).toBe(current);
+		expect(reads).toBe(2);
+	});
+
 	it("fails a cold start that cannot read or parse", async () => {
 		const loader = createRelayRuntimeConfigLoader({
 			source: counting(() => ({ ...entries, CRON_SECRET: "x" })).source,
