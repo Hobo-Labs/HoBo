@@ -203,7 +203,9 @@ Once a proposal is decided, the same request returns the recorded outcome: what
 it applied, why it was refused, or the reason it was rejected. A rollback
 proposal can no longer be approved once its Camp runs another build, and a
 rollback key that already ended returns `delivery-action-ended` when the Camp
-has changed since. An undecided proposal expires after
+has changed since. An approved proposal that could not run yet, for example
+because its Camp is held, stays open: approve it again to finish it. An
+undecided proposal expires after
 `CD_DEFAULTS.approvalTtlMs`.
 
 A host with release roles checks each verb with `releaseVerbFor` and

@@ -2,17 +2,17 @@ package delivery_actions
 
 import "strings"
 
-#PipelineName:         string & =~"^[!-~]{1,253}$"
-#SourceName:           string & =~"^[!-~]{1,253}$"
-#CampId:               string & =~"^[!-~]{1,253}$"
-#SetId:                string & =~"^[!-~]{1,253}$"
-#PromotionId:          string & =~"^(promo|rollback|preview)_[0-9a-f]{24}$"
-#ProposalId:           string & =~"^proposal_[0-9a-f]{24}$"
-#VerificationId:       string & =~"^ver-[0-9a-f]{32}$"
-#Reason:               string & =~"\\S" & strings.MaxRunes(1024)
-#RequestKey:           string & =~#"^[^\x00-\x1f\x7f]{1,128}$"# & =~#"\S"#
-#Timestamp:            string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
-#Principal:            string & =~"^[a-z][a-z0-9-]*:.+$"
+#PipelineName:   string & =~"^[!-~]{1,253}$"
+#SourceName:     string & =~"^[!-~]{1,253}$"
+#CampId:         string & =~"^[!-~]{1,253}$"
+#SetId:          string & =~"^[!-~]{1,253}$"
+#PromotionId:    string & =~"^(promo|rollback|preview)_[0-9a-f]{24}$"
+#ProposalId:     string & =~"^proposal_[0-9a-f]{24}$"
+#VerificationId: string & =~"^ver-[0-9a-f]{32}$"
+#Reason:         string & =~"\\S" & strings.MaxRunes(1024)
+#RequestKey:     string & =~#"^[^\x00-\x1f\x7f]{1,128}$"# & =~#"\S"#
+#Timestamp:      string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+#Principal:      string & =~"^[a-z][a-z0-9-]*:.+$"
 
 #PromoteOriginAction: {
 	verb!:           "promote-origin"

@@ -4,8 +4,9 @@ import {
 	PromotionState,
 	VerificationVerdict,
 } from "../../src/_generated/cd_pb.js";
-import type { VerificationId } from "../../src/ports.js";
+import type { Refusal, VerificationId } from "../../src/ports.js";
 import { PROMOTION_REASON } from "../../src/promotion/index.js";
+import { reason, refuse } from "../../src/promotion/reasons.js";
 import {
 	createDeliveryActions,
 	DELIVERY_ACTION_REASON,
@@ -13,6 +14,7 @@ import {
 	type DeliveryActionResult,
 	type DeliveryScope,
 	deliveryActionResponse,
+	openProposals,
 	parseDeliveryAction,
 	releaseVerbFor,
 } from "../../src/service/delivery-actions.js";
@@ -46,6 +48,7 @@ function world() {
 	for (const build of ["f0", "f1"]) h.build.add(build);
 	h.desired.seed("staging-1", "f0", resolvedFor("staging-1", "alpha", "f0"));
 	const reruns: string[] = [];
+	const refusals: Refusal[] = [];
 	const actions = () =>
 		createDeliveryActions({
 			store: h.store,
@@ -72,6 +75,8 @@ function world() {
 				},
 				verificationCommands: {
 					async rerun(input) {
+						const refusal = refusals.pop();
+						if (refusal) return refusal;
 						reruns.push(input.reason);
 						return { ok: true, value: RERUN };
 					},
@@ -94,7 +99,7 @@ function world() {
 		if (!started.ok) throw new Error("expected the promotion to start");
 		return started.value.promotionId;
 	};
-	return { h, actions, running, reruns };
+	return { h, actions, running, reruns, refusals };
 }
 
 function value(outcome: Outcome): DeliveryActionResult {
@@ -218,6 +223,36 @@ describe("delivery actions", () => {
 		await send({ verb: "approve", id: value(await send(again)).id }, APPROVER);
 		expect(value(await send(again))).toMatchObject({ status: "applied", id });
 	});
+
+	it.each(["verification-still-running", "verification-suite-unsupported"])(
+		"keeps an approved proposal open when it cannot run yet: %s",
+		async (cause) => {
+			const { h, actions, refusals, reruns } = world();
+			const { id } = value(
+				await actions().dispatch(
+					{
+						verb: "retry-verification",
+						id: VERIFICATION,
+						reason: "probe back",
+						idempotencyKey: "k",
+					},
+					h.ctx(AGENT),
+				),
+			);
+			const approve = () =>
+				actions().dispatch({ verb: "approve", id }, h.ctx(APPROVER));
+			const open = async () =>
+				openProposals(await actions().proposals(), "acme/shop").map(
+					({ proposalId }) => proposalId,
+				);
+			refusals.push(refuse(reason(cause, "not yet", "Try again.")));
+			expect(code(await approve())).toBe(cause);
+			expect(await open()).toEqual([id]);
+			expect(value(await approve()).id).toBe(RERUN);
+			expect(reruns).toEqual(["probe back"]);
+			expect(await open()).toEqual([]);
+		},
+	);
 
 	it("refuses a rollback key that ended before the Camp changed", async () => {
 		const { h, actions } = world();
