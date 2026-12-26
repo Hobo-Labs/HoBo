@@ -3196,6 +3196,9 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
