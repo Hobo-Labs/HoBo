@@ -33,7 +33,7 @@ import {
 	ownerWriteGuard,
 } from "../../../src/owner-write-guard.js";
 import { copiedSession, startFakeInfisical } from "./fake-infisical-api.js";
-import { fakeNeon, stagedCdFixture } from "./fake-providers.js";
+import { stagedCdFixture } from "./fake-providers.js";
 import { startTlsWorld } from "./tls-world.js";
 
 export type ExplorerEnvironment = Readonly<{
@@ -163,11 +163,9 @@ export async function runSchedule(
 	api.seedJournalFleet();
 	const config = mkdtempSync(path.join(SCRATCH, "hobo-explore-"));
 	const { vercel, args, cli } = stagedCdFixture(config);
-	const neon = fakeNeon();
 	const world = await startTlsWorld({
 		"app.infisical.com": api.handle,
 		"api.vercel.com": vercel.handle,
-		"neon.new": neon.handle,
 	});
 
 	for (const where of new Set([REPO, process.cwd()])) {
