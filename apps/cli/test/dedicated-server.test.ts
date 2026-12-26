@@ -695,3 +695,87 @@ describe("removing a dedicated server", () => {
 		await expect(up()).rejects.toMatchObject({ code: "HOBO_SERVER_ENDED" });
 	});
 });
+
+function renameServer() {
+	const [entry] = api.records.droplets;
+	if (!entry) throw new Error("no server to rename");
+	const [id, droplet] = entry;
+	api.records.droplets.set(id, { ...droplet, name: "renamed" });
+}
+
+describe("a renamed server that still carries the offer tag", () => {
+	it("does not retry an unanswered create after the wait", async () => {
+		await interruptedCreate(true);
+		renameServer();
+		clock += UNANSWERED_MS;
+		const requests = api.creates().length;
+		await expect(up()).rejects.toMatchObject({
+			code: "HOBO_SERVER_CREATE_UNCONFIRMED",
+		});
+		expect(api.creates()).toHaveLength(requests);
+		expect(api.records.droplets.size).toBe(1);
+		expect((await funds())?.status).toBe("uncertain");
+	});
+
+	it.each([false, true])(
+		"preserves all resources if an unrecorded server changes name (during confirmation: %s)",
+		async (during) => {
+			await interruptedCreate(true);
+			clock += UNANSWERED_MS;
+			if (!during) renameServer();
+			let asked = false;
+			await expect(
+				down(async ({ servers }) => {
+					asked = true;
+					expect(servers).toBe(1);
+					if (during) renameServer();
+				}),
+			).rejects.toMatchObject({ code: "HOBO_SERVER_DELETE_UNCONFIRMED" });
+			expect(asked).toBe(during);
+			expect(api.requests.filter(({ method }) => method === "DELETE")).toEqual(
+				[],
+			);
+			expect(api.records.droplets.size).toBe(1);
+			expect(api.records.firewalls.size).toBe(1);
+			expect(api.records.vpcs.size).toBe(1);
+		},
+	);
+
+	it("can still remove the recorded server by its verified ID", async () => {
+		await up();
+		renameServer();
+		const counts: number[] = [];
+		await down(async ({ servers }) => {
+			counts.push(servers);
+		});
+		expect(counts).toEqual([1]);
+		expect(api.records.droplets.size).toBe(0);
+	});
+});
+
+it("does not send a retry if a renamed server appears during repricing", async () => {
+	await interruptedCreate(true);
+	renameServer();
+	const sentAt = clock;
+	clock += UNANSWERED_MS;
+	const requests = api.creates().length;
+	const [entry] = api.records.droplets;
+	if (!entry) throw new Error("no server");
+	api.records.droplets.clear();
+	const transport = api.transport;
+	api.transport = async (request) => {
+		const response = await transport(request);
+		if (new URL(request.url).pathname === "/v2/sizes")
+			api.records.droplets.set(...entry);
+		return response;
+	};
+	await expect(up()).rejects.toMatchObject({
+		code: "HOBO_SERVER_CREATE_UNCONFIRMED",
+	});
+	expect(api.creates()).toHaveLength(requests);
+	expect(api.records.droplets.size).toBe(1);
+	expect((await readServerRecord(project))?.steps.get("server")).toMatchObject({
+		state: "unconfirmed",
+		atMs: sentAt,
+	});
+});

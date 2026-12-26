@@ -39,6 +39,17 @@ export const CLOUDFLARE_TEMPORARY_DEFINITION_SOURCE = {
 	checkedAt: CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT,
 } as const;
 
+export const CLOUDFLARE_TEMPORARY_ENDPOINT_SOURCES = [
+	{
+		url: "https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/subdomain/methods/create/",
+		checkedAt: "2026-12-26",
+	},
+	{
+		url: "https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/script_and_version_settings/methods/get/",
+		checkedAt: "2026-12-26",
+	},
+] as const;
+
 const CONFORMANCE_PREFIX = "conformance.cloudflare.temporary-account";
 
 type ProfileClaim = {

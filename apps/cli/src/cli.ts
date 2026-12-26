@@ -71,6 +71,11 @@ import {
 	deploymentRecordSources,
 	openDeploymentRecords,
 } from "./deployment-records-adapter.js";
+import {
+	composedExecution,
+	createLabelledPlanCommand,
+	LIVE_EXECUTION,
+} from "./execution.js";
 import { familyProjectResolver } from "./family-projects.js";
 import type { createProductionHostingExecution } from "./hosting-execution.js";
 import { lazyCommand } from "./lazy-command.js";
@@ -262,6 +267,12 @@ export function createComposedHoboCli(
 		(explicitFixture || cloudConfigured || runtime.deployment.kind === "cd")
 			? runtime
 			: undefined;
+	const execution = composedExecution({
+		approvedContainers: approvedContainers !== undefined,
+		live: cloudConfigured,
+		delivery: runtime.deployment.kind === "cd",
+		fixture: explicitFixture,
+	});
 	// `sandbox` and its `test` alias share one command; each run() boots its OWN
 	// fresh runtime-local Camp (isolation), so no shared runtime is threaded here.
 	const sandbox = lazyCommand(async () => {
@@ -279,7 +290,7 @@ export function createComposedHoboCli(
 		);
 		return createBrokerAwareUpCommand({
 			...(approvedContainers ? { approvedContainers } : undefined),
-			...(deployRuntime ? { runtime: deployRuntime } : undefined),
+			...(deployRuntime ? { runtime: deployRuntime, execution } : undefined),
 			...(options.hostOwnsTrialStore === true
 				? undefined
 				: { trialRuntime: runtime }),
@@ -301,7 +312,9 @@ export function createComposedHoboCli(
 			});
 	const localDown = createLocalDeploymentDownCommand(
 		runtime.store,
-		deployRuntime ? createDownCommand({ runtime: deployRuntime }) : undefined,
+		deployRuntime
+			? createDownCommand({ runtime: deployRuntime, execution })
+			: undefined,
 		undefined,
 		undefined,
 		deployRuntime?.deployment.kind === "cloud" ? deployRuntime : undefined,
@@ -345,6 +358,7 @@ export function createComposedHoboCli(
 		return createLocalDeploymentDownCommand(
 			runtime.store,
 			createDownCommand({
+				execution,
 				runtime: {
 					...cdPlacementRuntime(deployRuntime),
 					executor: retainPreparedOnDown(deployRuntime.executor),
@@ -354,11 +368,14 @@ export function createComposedHoboCli(
 	});
 	// `plan` (and every `--what-if`) never opens a page, but a rejection for a
 	// missing provider says which `hobo add` would satisfy each resource.
-	const plan = createProviderCeremonyUp(createPlanCommand({ runtime }), {
-		add,
-		candidates: installableProvidersFor,
-		interactive: false,
-	});
+	const plan = createProviderCeremonyUp(
+		createLabelledPlanCommand(runtime, execution),
+		{
+			add,
+			candidates: installableProvidersFor,
+			interactive: false,
+		},
+	);
 	const familyOwner = (
 		family: "ci" | "cd",
 		cwd: string,
@@ -521,11 +538,14 @@ export function createComposedHoboCli(
 					// The journal and config are placed on the Yards cd up makes for
 					// them (the journal's fleet, the owner's config service).
 					plan: createCdPlanCommand(runtime, (placed) =>
-						createProviderCeremonyUp(createPlanCommand({ runtime: placed }), {
-							add,
-							candidates: installableProvidersFor,
-							interactive: false,
-						}),
+						createProviderCeremonyUp(
+							createPlanCommand({ runtime: placed, execution: LIVE_EXECUTION }),
+							{
+								add,
+								candidates: installableProvidersFor,
+								interactive: false,
+							},
+						),
 					),
 					// Vercel first, then converge through the Vercel provider junction:
 					// the same journal, registry and actor host (one writer), with an
@@ -584,6 +604,7 @@ export function createComposedHoboCli(
 									upWith: (placed) =>
 										createBrokerAwareUpCommand({
 											runtime: placed,
+											execution: LIVE_EXECUTION,
 											persistentLocal: !explicitFixture,
 											ownershipStore: runtime.store,
 											ownerAbsent: options.ownerAbsent === true,
