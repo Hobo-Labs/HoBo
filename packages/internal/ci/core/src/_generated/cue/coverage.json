@@ -1,6 +1,6 @@
 {
-  "supported": 67,
-  "total": 102,
+  "supported": 81,
+  "total": 118,
   "definitions": [
     {
       "name": "SandboxAllowance",
@@ -885,6 +885,200 @@
           "at": "job_retried.cue:18:2",
           "via": "#JobRetriedRecord"
         },
+        {
+          "construct": "bound-nonliteral",
+          "at": "ci.cue:291:75",
+          "via": "#BudgetSignal"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "ci.cue:294:75",
+          "via": "#BudgetSignal"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:303:3",
+          "via": "#BudgetSignal"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:304:3",
+          "via": "#BudgetSignal"
+        },
+        {
+          "construct": "hidden-field",
+          "at": "ci.cue:358:2",
+          "via": "#DesiredCiPolicy"
+        },
+        {
+          "construct": "call:or",
+          "at": "ci.cue:361:55",
+          "via": "#DesiredCiPolicy"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:362:2",
+          "via": "#DesiredCiPolicy"
+        },
+        {
+          "construct": "let",
+          "at": "ci.cue:366:2",
+          "via": "#DesiredCiPolicy"
+        },
+        {
+          "construct": "let",
+          "at": "ci.cue:367:2",
+          "via": "#DesiredCiPolicy"
+        },
+        {
+          "construct": "field-reference",
+          "at": "ci.cue:369:16",
+          "via": "#DesiredCiPolicy"
+        },
+        {
+          "construct": "field-reference",
+          "at": "ci.cue:370:16",
+          "via": "#DesiredCiPolicy"
+        },
+        {
+          "construct": "hidden-field",
+          "at": "ci.cue:372:3",
+          "via": "#DesiredCiPolicy"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:236:2",
+          "via": "#Lease"
+        },
+        {
+          "construct": "pattern-label",
+          "at": "ci.cue:256:88",
+          "via": "#PipelineStep"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:392:2",
+          "via": "#CommonBudgetPolicyJson"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:393:2",
+          "via": "#CommonBudgetPolicyJson"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:346:2",
+          "via": "#CiPolicyProvider"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "ci.cue:347:2",
+          "via": "#CiPolicyProvider"
+        }
+      ]
+    },
+    {
+      "name": "CiPlanTenantId",
+      "file": "plan_endpoint.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "CiPlanAdmissionKey",
+      "file": "plan_endpoint.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "CiPlanLabel",
+      "file": "plan_endpoint.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "CiPlanResource",
+      "file": "plan_endpoint.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "CiPlanTime",
+      "file": "plan_endpoint.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "CiPlanQuantity",
+      "file": "plan_endpoint.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "CiPlanAdmitRequest",
+      "file": "plan_endpoint.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "CiPlanAllowed",
+      "file": "plan_endpoint.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "CiPlanDenied",
+      "file": "plan_endpoint.cue",
+      "line": 26,
+      "supported": true
+    },
+    {
+      "name": "CiPlanSpent",
+      "file": "plan_endpoint.cue",
+      "line": 32,
+      "supported": true
+    },
+    {
+      "name": "CiPlanSettlement",
+      "file": "plan_endpoint.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "CiPlanRelease",
+      "file": "plan_endpoint.cue",
+      "line": 44,
+      "supported": true
+    },
+    {
+      "name": "CiPlanSettled",
+      "file": "plan_endpoint.cue",
+      "line": 49,
+      "supported": true
+    },
+    {
+      "name": "CiPlanReleased",
+      "file": "plan_endpoint.cue",
+      "line": 51,
+      "supported": true
+    },
+    {
+      "name": "PlanEndpointRecord",
+      "file": "plan_endpoint.cue",
+      "line": 53,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "object-disjunction",
+          "at": "plan_endpoint.cue:53:1"
+        }
+      ]
+    },
+    {
+      "name": "PlanEndpoint",
+      "file": "plan_endpoint.cue",
+      "line": 54,
+      "supported": false,
+      "unsupported": [
         {
           "construct": "bound-nonliteral",
           "at": "ci.cue:291:75",

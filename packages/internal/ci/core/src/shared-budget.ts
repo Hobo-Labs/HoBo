@@ -10,6 +10,7 @@ import {
 } from "@hobo/core";
 import {
 	type AsyncBudgetAdmissionAuthority,
+	assertBudgetQuoteCapacity,
 	type BudgetAdmissionAuthority,
 	BudgetAdmissionDeniedError,
 	type BudgetIdentity,
@@ -605,14 +606,13 @@ async function admitToPlan(
 	plan: CiTenantPlan,
 	lease: Lease,
 	at: string,
-): Promise<boolean> {
+): Promise<void> {
 	const decision = await admitCiCompute(plan, planReference(lease), lease, at);
 	if (decision.verdict === "deny")
 		throw new BudgetAdmissionDeniedError(
 			"policy.denied",
 			`${decision.code}: ${decision.reason}`,
 		);
-	return decision.admission === "created";
 }
 
 export function createCiAsyncSharedBudgetHooks(
@@ -643,11 +643,6 @@ export function createCiAsyncSharedBudgetHooks(
 			);
 		return { ledger, existing };
 	};
-	const mayHoldBudget = (lease: Lease) =>
-		authority.lookup(ciReservationId(lease)).then(
-			(reservation) => reservation !== undefined,
-			() => true,
-		);
 	return {
 		async reserve(lease, measurements) {
 			const at = now();
@@ -664,22 +659,18 @@ export function createCiAsyncSharedBudgetHooks(
 				measurements,
 				true,
 			);
-			const admitted =
-				plan && !existing ? await admitToPlan(plan, lease, at) : false;
-			const reserved = await authority
-				.reserve({
-					reservationId: ciReservationId(lease),
-					requestDigest: ciRequestDigest(lease),
-					quote,
-					identity: identity(lease),
-					expectedSeq: current.seq,
-					now: at,
-				})
-				.catch(async (error) => {
-					if (admitted && !(await mayHoldBudget(lease)))
-						await plan?.admission.release(planReference(lease));
-					throw error;
-				});
+			if (plan && !existing) {
+				assertBudgetQuoteCapacity(current, quote, at);
+				await admitToPlan(plan, lease, at);
+			}
+			const reserved = await authority.reserve({
+				reservationId: ciReservationId(lease),
+				requestDigest: ciRequestDigest(lease),
+				quote,
+				identity: identity(lease),
+				expectedSeq: current.seq,
+				now: at,
+			});
 			recheckCommitted(
 				lease,
 				reserved,
