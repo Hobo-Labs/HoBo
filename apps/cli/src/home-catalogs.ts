@@ -10,6 +10,7 @@ import {
 	createRuntimeLocalEventStore,
 	defaultDbPath,
 } from "@hobo/runtime-local";
+import { catalogDecisionId } from "./provider-ids.js";
 
 type Journal = Pick<DurableEventStore, "read">;
 
@@ -47,9 +48,13 @@ export function openHomeCatalogs(
 	hoboHome: string | undefined,
 ): CatalogAuthority {
 	if (hoboHome === undefined)
-		return openCatalogAuthority({ store: deployments });
+		return openCatalogAuthority({
+			store: deployments,
+			decisionId: catalogDecisionId,
+		});
 	const organizations = consoleJournal(hoboHome);
 	return openCatalogAuthority({
+		decisionId: catalogDecisionId,
 		store: {
 			read: (stream, fromSeq) =>
 				(stream.startsWith("deployment:") ? deployments : organizations).read(

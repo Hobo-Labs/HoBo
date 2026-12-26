@@ -5,7 +5,7 @@ import type {
 	PrincipalRef,
 } from "@hobo/core";
 import { emit } from "@hobo/core";
-import { deploymentClaimed, deploymentHeld } from "../events.js";
+import { CLOUD_EVENTS, deploymentClaimed, deploymentHeld } from "../events.js";
 import { assertDeploymentHistoryScope } from "../orchestrator/history-scope.js";
 import {
 	type AccountIdentity,
@@ -100,9 +100,12 @@ export async function holdDeployment(
 	assertDeploymentHistoryScope(events, deploymentId, tenant);
 	const ownership = foldDeploymentOwnership(events);
 	if (!holdsDeployment(ownership, actor, identity)) return "denied";
+	const types = events.map(({ type }) => type);
+	const ended = types.lastIndexOf(CLOUD_EVENTS.DeploymentRolledBack);
 	if (
 		samePrincipal(ownership.holder, actor) &&
-		(identity === undefined || ownership.holderIdentity !== undefined)
+		(identity === undefined || ownership.holderIdentity !== undefined) &&
+		types.lastIndexOf(CLOUD_EVENTS.DeploymentHeld) > ended
 	)
 		return "held";
 	await record(

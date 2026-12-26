@@ -70,7 +70,12 @@ export async function openMarketplaceRegistry(
 	const document = JSON.stringify({
 		schema: "hobo.registry.listings/v1",
 		listings: [
-			await listing("tools", "kv-cache", "Original text"),
+			await listing(
+				"tools",
+				"kv-cache",
+				"Original text",
+				"@hobo/cloud-cloudflare",
+			),
 			await listing("tools", "tampered", "Other text"),
 			await listing("tools", "site-host", "Original text", "netlify"),
 			await listing("inside", "house-queue", "Original text"),

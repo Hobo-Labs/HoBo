@@ -6,6 +6,7 @@ import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { describe, expect, it } from "vitest";
 import {
 	catalogStream,
+	type DecisionId,
 	openCatalogAuthority,
 	openCatalogs,
 	parseCatalogEntry,
@@ -59,6 +60,7 @@ const registry: PlannerRegistry = {
 async function company(
 	shared: PlannerRegistry = registry,
 	{ journal: store } = memoryJournal(),
+	decisionId?: DecisionId,
 ) {
 	let issued = 0;
 	const organizations = (principal: string, tenant = "acme") =>
@@ -69,7 +71,12 @@ async function company(
 			mayAssignProject: async () => true,
 		});
 	const catalogs = (principal: string, tenant = "acme") =>
-		openCatalogs({ store, member: { tenant, principal }, registry: shared });
+		openCatalogs({
+			store,
+			member: { tenant, principal },
+			registry: shared,
+			decisionId,
+		});
 	const found = async (name: string, project: string, principal = ADA) => {
 		const own = organizations(principal);
 		const { id } = await own.create(name);
@@ -80,7 +87,7 @@ async function company(
 	const id = await found("Acme", "shop");
 	await organizations(ADA).setMember(id, BO, "operator");
 	await organizations(ADA).setMember(id, CY, "viewer");
-	const authority = openCatalogAuthority({ store });
+	const authority = openCatalogAuthority({ store, decisionId });
 	const plan = (
 		deploymentId = "shop",
 		names = ["sessions"],
@@ -672,6 +679,68 @@ describe("organization catalogs", () => {
 			ruling: "allowed",
 			decided: true,
 		});
+	});
+
+	it("keeps one decision for a provider that is offered under two IDs", async () => {
+		const native = (id: string) => id.replace("@hobo/", "");
+		const { provision, catalogs, plan, id } = await company(
+			{
+				...registry,
+				providers: () => ["other", "@hobo/other"],
+				definitions: () =>
+					registry
+						.definitions()
+						.map((definition) =>
+							definition.providerId === "self"
+								? { ...definition, id: "other:kv", providerId: "other" }
+								: definition,
+						),
+			},
+			undefined,
+			native,
+		);
+		const listed = async () =>
+			(await catalogs(CY).get(id)).entries.map((entry) => [
+				entry.id,
+				entry.state,
+				entry.provides,
+			]);
+		await catalogs(ADA).setUnlisted(id, "blocked");
+		expect(await listed()).toEqual([["other", "blocked", ["kv"]]]);
+		await catalogs(ADA).decideShared(id, "other", "approved", "");
+		expect(await listed()).toEqual([["other", "approved", ["kv"]]]);
+		for (const name of ["other", "@hobo/other"])
+			await expect(catalogs(CY).rule(id, name)).resolves.toEqual({
+				ruling: "allowed",
+				decided: true,
+			});
+		await provision();
+		await catalogs(ADA).decideShared(id, "@hobo/other", "blocked", "No budget");
+		expect(await listed()).toEqual([["other", "blocked", ["kv"]]]);
+		for (const name of ["other", "@hobo/other"])
+			await expect(catalogs(CY).rule(id, name)).resolves.toEqual({
+				ruling: "refused",
+				reason: `Acme does not allow ${name}: No budget.`,
+			});
+		expect(provider(await plan())).toEqual(
+			refused("Acme does not allow other: No budget."),
+		);
+		expect(provider(await plan("unassigned"))).toEqual(
+			refused(
+				"Acme does not allow other: No budget. Acme does not allow @hobo/other: No budget.",
+			),
+		);
+	});
+
+	it("does not let a private entry take either ID of an installed provider", async () => {
+		const { catalogs, id } = await company(
+			{ ...registry, providers: () => ["@hobo/other"] },
+			undefined,
+			(provider) => provider.replace("@hobo/", ""),
+		);
+		await expect(
+			catalogs(ADA).propose(id, manifest("other")),
+		).rejects.toMatchObject({ code: "id-taken" });
 	});
 
 	it("answers for a private entry only in its own organization", async () => {
