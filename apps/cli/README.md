@@ -106,7 +106,8 @@ same terms under `data.review`. Offers are signed with an Ed25519 key derived
 from the owner's claim key. The owner's secret store supplies that key when one
 is configured. Otherwise the first offer creates it under `HOBO_HOME/claims`.
 
-A recipe is unavailable when HoBo has no driver for one of its products.
+A recipe is unavailable when HoBo has no driver for one of its products, or when
+the evidence for that product is missing, unsigned or expired.
 `hobo recipes list` and `hobo recipes show` name the products and the reason,
 and `hobo offer` refuses with `HOBO_OFFER_RECIPE_UNAVAILABLE` and the same
 reason. All three count drivers installed with `hobo add`.
@@ -804,15 +805,22 @@ without one, `down` refuses and names both.
   explains it, `down` refuses with `HOBO_HOSTING_EVIDENCE_INVALID`.
 - **Failed first install.** `hobo up` leaves a failed first install in place. With no
   earlier version to restore, `down` revokes the route when the routing adapter
-  supports it and deletes what the install created. It then stays `needs-human`: the
-  budget reservation is held until its owner settles it against the provider's final
-  bill. Every data resource needs an entry in `destructiveResourceApprovals` before
-  the install starts; otherwise the install has to be removed at the provider.
+  supports it and deletes what the install created. The budget reservation stays held
+  until the provider's final bill; rerun `down` to check it, and it reports
+  `destroyed` once the bill is settled and nothing is unverified. The hold cannot
+  settle by itself when the route stays unconfirmed, when the install stopped before
+  the provider returned the identity of a resource, or when the plan names an earlier
+  version although its source is empty; its owner then settles it by hand. If the
+  provider reports a deleted resource again before the bill is settled, `down` lists
+  it as unverified. Every data resource needs an entry
+  in `destructiveResourceApprovals` before the install starts; otherwise the install
+  has to be removed at the provider.
 - **Routes.** `down` does not revoke the route of a retired version. A route counts
-  as removed only when its adapter reports it inactive. Otherwise it is listed as
-  unverified and `down` stays `needs-human`, even after the final bill. An adapter that remembers only the
-  routes of its own process cannot confirm a route from an earlier one, so check that
-  route at the provider.
+  as removed only when its adapter reports it inactive, or when the adapter does not
+  know it and the recorded history shows that a first install failed before its route
+  was sent. Otherwise it is listed as unverified and `down` stays `needs-human`, even
+  after the final bill. An adapter that remembers only the routes of its own process
+  cannot confirm a route from an earlier one, so check that route at the provider.
 - **Blocked teardowns.** `resource.TeardownBlocked` gives the reason and the next
   step. A blocked retirement needs a decommission template with a new transition ID,
   and its old reservation stays held. Once the resources are confirmed deleted, no new
@@ -2952,16 +2960,25 @@ A working workload reader and Vercel connection are still required to deploy.
 
 ### Owner recovery transitions
 
+When GitHub cannot show an App registration, check the slug and registration
+visibility with its owner. A 404 can mean the registration is private. A
+permission refusal calls for an access check. If the homepage differs,
+verify the intended App before editing its Homepage URL. The wizard shows
+the approved relay address and rechecks GitHub after each correction.
+These steps preserve the connected store. They never create another App,
+request a device grant or replace a signing key. A saved ID and signing key
+can still be checked directly against GitHub's authenticated App endpoint.
+
 | State | Event and next action | Safety boundary |
 | --- | --- | --- |
 | Pair | Accept a current invitation and review revision, targets, retention and optional rotation. | Pairing alone grants no deployment approval. |
 | Store | Reuse the scoped connection or choose a store. Retry incorrect inputs in the private form. | An unusable saved connection stays intact. Reuse-only cannot silently switch accounts. |
 | Discover | Resolve missing identifiers against the approved project and origin. Retry unavailable discovery or correct conflicting identities. | Never overwrite identifiers to force a match. |
-| Access | With no usable signing key, authorize on GitHub, then inspect installations and repository visibility. Follow install, permission or suspension guidance and recheck. | A device grant is temporary. Denial and expiry require a fresh request. If GitHub disables Device Flow, HoBo opens signing-key verification immediately. Request a new code after enabling Device Flow in App settings. After five installation checks, expiry or a temporary error, choose a new grant or signed verification. Denial requires an explicit new request or cancellation. |
+| Access | With no usable signing key, authorize on GitHub, then inspect installations and repository visibility. Follow install, permission or suspension guidance and recheck. | A device grant is temporary. Denial and expiry require a fresh request. If GitHub disables Device Flow, HoBo opens signing-key verification immediately. Request a new code after enabling Device Flow in App settings. If an installation or repository read fails temporarily, wait for GitHub to recover or the rate limit to reset. Select **Retry check** to reuse the authorization. After five unsuccessful checks, expiry or a device endpoint error, choose a new grant or signed verification. Denial requires an explicit new request or cancellation. |
 | Verify | Check signed App identity, configuration and repository installation. Confirm runner privileges separately. | Retry transport failures. A rejected key prompts for a replacement. Repository access alone cannot approve a save. |
 | Repair | Supply only missing, rejected or explicitly selected credentials. Keep previous keys until delivery is verified. | Unsaved values stay in the active operation. Changing a webhook secret affects live traffic immediately. |
 | Persist | Approve the named changes. Read back even after a lost write response. Recheck partial writes and choose whether to reload conflicting changes. | Exact readback permits progress. A retry reuses saved entries. Cancellation cannot undo completed writes. |
-| Configure | Validate relay origin, policy, token digest, installation, workload reader and placement before dispatch. | Correct missing bindings at the owner host. A new vault sign-in cannot establish workload identity. |
+| Configure | Validate relay origin, policy, token digest, installation, workload reader and placement before dispatch. | If both account entries are saved but fail verification, correct the relay token or access policy in the connected Bitwarden project and select **Recheck access**. HoBo keeps pending inputs and requests approval for missing settings only. Changes to other saved entries require a fresh preflight. Correct missing bindings at the owner host. A new vault sign-in cannot establish workload identity. |
 | Deliver | Check the approved checkout and session for each target. Retry only a known pre-dispatch failure on that target. | Preview must be promoted first. Production must report the same build. |
 | Reconcile | Inspect the journal after an ambiguous result, rollback or failed grant. | Unknown results and unexpected delivery evidence never authorize replay. |
 | Exit | Cancel, expire or lose access at any step. Reopen the saved store on a new approved request. | Stop further actions. Reconcile any in-flight delivery before retrying. |
