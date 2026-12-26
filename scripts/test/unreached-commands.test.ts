@@ -4,7 +4,9 @@ import { describe, it } from "node:test";
 import {
 	ciCallers,
 	reachedCommands,
+	unattendedLanes,
 	unreachedCommandFindings,
+	workflowStartsUnattended,
 } from "../checks/unreached-commands.mts";
 
 const callers = ciCallers();
@@ -81,5 +83,56 @@ describe("root checks that no lane runs", () => {
 				"test:tasks",
 			],
 		);
+	});
+});
+
+describe("what CI starts without a person", () => {
+	const flow = (on: string) => `name: A flow\non:\n${on}\njobs:\n  a:\n`;
+
+	it("refuses a workflow that starts only by hand, on a call, or for other branches and tags", () => {
+		for (const on of [
+			"  workflow_dispatch:\n",
+			"  workflow_call:\n    inputs: {}\n",
+			'  push:\n    branches:\n      - "fleet/**"\n  workflow_dispatch:\n',
+			'  push:\n    tags:\n      - "v*"\n',
+			"  push:\n    branches: [release]\n    paths:\n      - main\n",
+		])
+			assert.equal(workflowStartsUnattended(flow(on)), false, on);
+	});
+
+	it("accepts a pull request, merge group, schedule or push to main", () => {
+		for (const on of [
+			"  pull_request:\n",
+			"  merge_group:\n    branches: [main]\n",
+			'  # why\n  schedule:\n    - cron: "1 2 * * *"\n  workflow_dispatch:\n',
+			"  workflow_run:\n    workflows: [CI]\n",
+			"  push:\n    branches: [main]\n",
+			"  push:\n    branches:\n      - release\n      - main\n",
+			"  push:\n    paths:\n      - a\n",
+		])
+			assert.equal(workflowStartsUnattended(flow(on)), true, on);
+	});
+
+	it("counts a lane by its events, or by the workflow that runs it on a schedule", () => {
+		const lanes = [
+			{ id: "gate", events: ["pull_request"] },
+			{ id: "manual", events: ["workflow_dispatch"] },
+			{ id: "nightly", events: [] },
+			{ id: "deep-tests", events: ["workflow_dispatch"] },
+		];
+		const ids = (workflows: string[]) =>
+			unattendedLanes(lanes, workflows).map(({ id }) => id);
+		assert.deepEqual(ids([]), ["gate", "deep-tests"]);
+		assert.deepEqual(ids(["run: bash scripts/ci/lanes/nightly.sh"]), [
+			"gate",
+			"nightly",
+			"deep-tests",
+		]);
+	});
+
+	it("leaves out only callers that CI has", () => {
+		const automatic = ciCallers({ unattended: true });
+		assert.ok(automatic.every((caller) => callers.includes(caller)));
+		assert.ok(automatic.length < callers.length);
 	});
 });
