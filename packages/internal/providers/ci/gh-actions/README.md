@@ -1859,7 +1859,7 @@ rebuild read the configuration as written: rebuild needs when a price was
 observed, and webhook intake needs no spend. Finished
 leases add nothing to admission. `NO_PROVIDER_USAGE`, the default, measures
 nothing. An index the cache lost comes back with `holdsKnown: false`, and priced offers
-(a per-minute price, or any Sandbox offer) stay paused until the rebuild pass
+(a per-minute price, a dated commercial rate that is not free, or any Sandbox offer) stay paused until the rebuild pass
 calls `markHoldsKnown`. Each provider entitlement belongs to one configured
 account and offer. The relay counts native payer holds across the in-flight
 indexes and uses compare-and-set on the owning account's index to reserve.
