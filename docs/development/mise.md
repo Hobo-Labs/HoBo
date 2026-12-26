@@ -15,6 +15,9 @@ The tool doctor checks all tracked CUE files with the pinned formatter. After a
 CUE upgrade, run `git ls-files -z '*.cue' | xargs -0 cue fmt` using the pinned
 version before running `pnpm run tools:doctor`.
 
+A commit that changes a `.cue` file runs the tool doctor in the pre-commit hook, so a
+file `cue fmt` would change is refused before CI sees it.
+
 ## Why mise
 
 mise replaces ad hoc **Corepack-only** Node/pnpm setup, **cue-lang/setup-cue**, curl/brew/cargo installers in [`scripts/agent/setup-tools.sh`](../../scripts/agent/setup-tools.sh), and any parallel version managers (asdf, nvm, volta). One manifest drives local shells, editors, CI (via [jdx/mise-action](https://github.com/jdx/mise-action)), devcontainers, and Cursor Cloud images. **pnpm** remains the JavaScript dependency manager; mise only installs the `pnpm` CLI version pinned in `packageManager`.
