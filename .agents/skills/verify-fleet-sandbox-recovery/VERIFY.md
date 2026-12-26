@@ -17,6 +17,7 @@ description: Verify that a starting fleet agent reclaims everything a killed age
 - `packages/internal/fleet/agent/src/sandbox/recovery.ts`: the order in which leftovers are removed.
 - `packages/internal/fleet/agent/src/sandbox/oci-driver.ts`: `launch` makes the sandbox's directory before anything else, and `destroy` removes it last.
 - `packages/internal/fleet/agent/test/sandbox/recovery.test.ts`: the same steps on a file system, with a real killed process.
+- `packages/internal/fleet/agent/test/sandbox/cache-work.test.ts`: killed downloads in the shared cache.
 - `packages/internal/fleet/agent/test/sandbox/killed-agent.ts`: agents killed at each step on the host's real runtime.
 
 ## Run
@@ -50,7 +51,7 @@ The `fleet-sandbox` lane runs the hard kills on real gVisor, rootless and as roo
 - Every kill and removal succeeds in the model. In the code, one that does not succeed within 15 s is logged, the directory stays and the next start tries again.
 - Reading a process's command line and signalling it are two steps. A pid reused between them is not modelled.
 - Leftovers of agents from before agent directories (`<run>/sandbox/hobo-*`) name no owner and are left alone.
-- The image cache and the runtime download directory are outside this check.
+- Image and runtime downloads use the same agent directories in the cache. They have files only, no processes, cgroups or state, so the model covers them; `test/sandbox/cache-work.test.ts` kills real ones.
 
 ## Keep in sync
 

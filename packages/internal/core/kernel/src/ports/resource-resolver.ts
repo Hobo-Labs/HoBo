@@ -50,6 +50,7 @@ import {
 import { deepFreeze } from "../parse-utils.js";
 import { CAPABILITY_SLOTS, type CapabilitySlot } from "./capability-slot.js";
 import type { HttpTransport } from "./http-transport.js";
+import { guardMutations } from "./resource-ownership.js";
 
 export const RESOLVER_CONTRACT = "hobo.resource-resolver/v1";
 
@@ -257,19 +258,58 @@ export function parseResolveOutcome(
 	});
 }
 
+class GuardedResolver implements ResourceResolver {
+	readonly #resolver: ResourceResolver;
+	readonly providerId: string;
+	readonly productId: string;
+	readonly directives?: readonly string[];
+	readonly reconcile: ResourceResolver["reconcile"];
+	readonly delete: ResourceResolver["delete"];
+	readonly read?: NonNullable<ResourceResolver["read"]>;
+	readonly observeAbsence?: NonNullable<ResourceResolver["observeAbsence"]>;
+
+	constructor(resolver: ResourceResolver) {
+		const { productId, directives, read, observeAbsence } = resolver;
+		this.#resolver = resolver;
+		this.providerId = resolver.providerId;
+		this.productId = productId;
+		if (directives !== undefined)
+			this.directives = directiveList(directives, productId);
+		this.reconcile = (request, transport) =>
+			this.#resolver.reconcile(request, this.#guard(transport));
+		this.delete = (request, transport) =>
+			this.#resolver.delete(request, this.#guard(transport));
+		if (read !== undefined)
+			this.read = (request, transport) =>
+				read.call(this.#resolver, request, this.#guard(transport));
+		if (observeAbsence !== undefined)
+			this.observeAbsence = (request, transport) =>
+				observeAbsence.call(this.#resolver, request, this.#guard(transport));
+		Object.freeze(this);
+	}
+
+	#guard(transport: HttpTransport): HttpTransport {
+		return guardMutations(transport, this.productId);
+	}
+}
+
+export type RegisteredResolver = GuardedResolver;
+
+export interface ResolverRegistry {
+	get(productId: string): RegisteredResolver | undefined;
+	list(): readonly RegisteredResolver[];
+}
+
 export function createResolverRegistry(
 	resolvers: readonly ResourceResolver[],
-): {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
-} {
+): ResolverRegistry {
 	if (!Array.isArray(resolvers)) {
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
 			"resolver registry: expected an array of resolvers",
 		);
 	}
-	const byProduct = new Map<string, ResourceResolver>();
+	const byProduct = new Map<string, RegisteredResolver>();
 	for (const resolver of resolvers) {
 		assertResolverContract(resolver);
 		const existing = byProduct.get(resolver.productId);
@@ -280,7 +320,7 @@ export function createResolverRegistry(
 				resolver.productId,
 			);
 		}
-		byProduct.set(resolver.productId, registered(resolver));
+		byProduct.set(resolver.productId, new GuardedResolver(resolver));
 	}
 
 	const ordered = Object.freeze(
@@ -290,10 +330,10 @@ export function createResolverRegistry(
 	);
 
 	return Object.freeze({
-		get(productId: string): ResourceResolver | undefined {
+		get(productId: string): RegisteredResolver | undefined {
 			return byProduct.get(productId);
 		},
-		list(): readonly ResourceResolver[] {
+		list(): readonly RegisteredResolver[] {
 			return ordered;
 		},
 	});
@@ -359,37 +399,6 @@ function directiveList(
 		);
 	}
 	return Object.freeze(names);
-}
-
-function registered(resolver: ResourceResolver): ResourceResolver {
-	const declared = resolver.directives;
-	if (declared === undefined) return resolver;
-	const directives = directiveList(declared, resolver.productId);
-	const observeAbsence = resolver.observeAbsence;
-	const view: ResourceResolver = {
-		providerId: resolver.providerId,
-		productId: resolver.productId,
-		directives,
-		reconcile: (request, transport) => resolver.reconcile(request, transport),
-		delete: (request, transport) => resolver.delete(request, transport),
-		...(resolver.read === undefined
-			? undefined
-			: {
-					read: async (request: ResolveRequest, transport: HttpTransport) =>
-						resolver.read?.(request, transport),
-				}),
-		...(observeAbsence === undefined
-			? undefined
-			: {
-					observeAbsence: (
-						request: ResolveRequest,
-						transport: HttpTransport,
-					) => {
-						return observeAbsence.call(resolver, request, transport);
-					},
-				}),
-	};
-	return Object.freeze(view);
 }
 
 function parseResolvedResourceRef(

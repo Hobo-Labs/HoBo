@@ -26,6 +26,7 @@ export const LIVE_PACKAGES: readonly string[] = [
 	"@hobo/economics-billing",
 	"@hobo/economics-broker",
 	"@hobo/ci-core",
+	"@hobo/fleet-network",
 	"@hobo/data-eventstore-postgres",
 	"@hobo/control-plane-integration",
 ];

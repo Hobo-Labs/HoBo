@@ -527,7 +527,7 @@ A person is an operator when `signIn.directory` places them in `operatorTenant` 
 | `/console/admin` | Counts of tenants and of deployments that have not ended, a search, and every tenant with the ones that need a look first. |
 | `/console/admin/tenant?id=<tenant>` | Whether the tenant is open, its deployments and releases, its limits, and how many organizations, workspaces, projects and members it has. |
 
-The pages say what the records support. Without a first reading they show no figures. An old reading carries a warning and its time. A deployment that cannot be read is "Unknown". While closures and erasures cannot be read, the deployments and organizations of every tenant are unknown, and the page shows no counts for them. "Recorded as planned" repeats the journal and is not a health check. `usage` is optional and has 10 seconds to answer. `report` receives its failures. The page tells apart limits that this control plane does not report, that nobody set, and that could not be read.
+The pages say what the records support. Without a first reading they show no figures. An old reading carries a warning and its time. For stale or incomplete readings, searches cover only the available records, the total tenant count is withheld, and a request for an unlisted tenant returns 503 until the records can be checked. A deployment that cannot be read is "Unknown". While closures and erasures cannot be read, the deployments and organizations of every tenant are unknown, and the page shows no counts for them. A tenant known only from its closure or erasure can then be missing, so the overview says that its list may be incomplete and does not count the tenants. "Recorded as planned" repeats the journal and is not a health check. `usage` is optional and has 10 seconds to answer. `report` receives its failures. The page tells apart limits that this control plane does not report, that nobody set, and that could not be read.
 
 ### Audit page
 
@@ -625,6 +625,7 @@ A planner uses these decisions only when it reads the organization's registry st
 `marketplacePages(open)` from `@hobo/ui-control-api/console-pages` returns the pages that list, search and show marketplace entries. `open(session)` must return the marketplace as that person may see it, so build its viewer from the session and that person's own organizations:
 
 ```ts
+import { openCatalogs } from "@hobo/control-plane/catalogs";
 import { httpListingSource, openMarketplace } from "@hobo/registry/marketplace";
 import { marketplacePages } from "@hobo/ui-control-api/console-pages";
 
@@ -640,12 +641,21 @@ const pages = marketplacePages(async (member) =>
 			organizations: (await organizationsOf(member).list()).map(({ id }) => id),
 		},
 	}),
+	{
+		open: (member) => ({
+			organizations: organizationsOf(member),
+			catalogs: openCatalogs({ store, member, registry }),
+		}),
+		report: (error) => log.warn(error),
+	},
 );
 ```
 
 `trust` is the operator's record of publishers, builders and reviewers, described in the [`@hobo/registry` README](../../core/registry/README.md#marketplace). `organizationsOf` opens that person's organizations as above.
 
 Each entry shows its publisher, its version, and whether its publisher identity, build provenance, conformance and security review are verified, expired, failed or missing. A refused entry shows the reason and none of its contents. A private entry gives everyone outside its organization the same "not found" answer as an entry that does not exist. When the registry cannot be read, the reader is asked to try again and `report` receives the cause. The pages read the registry on every request and only show entries. They cannot install, buy or pay for anything.
+
+The second argument adds a "Your organizations" section to each entry that is not refused. Pass the same `registry` as to the catalog pages below. Catalogs decide on providers and have no record of a marketplace entry, so the section says that the organizations have not decided on the entry itself. It then gives each of the reader's organizations with its decision on the provider that the entry names, and the reason, from the rule that planning applies. When two organizations visible to the reader share a name, the page includes their IDs to distinguish their decisions. If `registry` does not offer the provider and the organization has no private one with that ID, the page says that it cannot tell. A decision that cannot be read is shown as such, never as allowed, and `report` receives the cause. Without the second argument the section is left out.
 
 ### Catalog pages
 

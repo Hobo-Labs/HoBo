@@ -557,7 +557,6 @@ describe("production native provider catalog", () => {
 							logicalId: "app",
 							artifactId: `sha256:${"a".repeat(64)}`,
 							operationId,
-							ownershipRef: "tenant/deploy/incarnation/app",
 							parameters: {
 								script:
 									"export default {fetch(){return new Response('catalog')}}",
@@ -973,7 +972,6 @@ describe("registration of the remaining hosting providers", () => {
 				artifactId: digest,
 				contentDigest: digest,
 				operationId: "op",
-				ownershipRef: "tenant/deploy/shop",
 				parameters: { deploymentId: "shop-prod" },
 			}),
 		).toEqual({ deploymentId: "shop-prod", artifactDigest: digest });
@@ -984,7 +982,6 @@ describe("registration of the remaining hosting providers", () => {
 				logicalId: "shop",
 				artifactId: digest,
 				operationId: "op",
-				ownershipRef: "tenant/deploy/shop",
 				parameters: {},
 			}),
 		).toThrow("content digest");
@@ -1042,7 +1039,6 @@ describe("registration of the remaining hosting providers", () => {
 				logicalId: "pkg",
 				artifactId: digest,
 				operationId: "op",
-				ownershipRef: "tenant/deploy/pkg",
 				parameters: {},
 			};
 			expect(
@@ -1196,7 +1192,6 @@ describe("registration of the remaining hosting providers", () => {
 				logicalId: "cron",
 				artifactId: digest,
 				operationId: "op",
-				ownershipRef: "tenant/deploy/cron",
 				parameters: { schedule: "@hourly" },
 			}),
 		).toEqual({ schedule: "@hourly" });
