@@ -40,3 +40,7 @@ rationale in `dispatch.Decided` (ADR-0071).
 `hobo add runner-blacksmith` registers the Capability Manifest (both
 ports, brokered posture, cost facts) into the durable registry stream and
 approves it for Dispatcher routing (HOBO-710).
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
