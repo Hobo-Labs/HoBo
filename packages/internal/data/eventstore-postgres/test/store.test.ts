@@ -482,6 +482,7 @@ describeLive(
 			const seen: EventEnvelope[] = [];
 			const done = new Promise<void>((resolve) => {
 				reader.subscribe({}, (event) => {
+					if (event.type === "ready.Ping") return;
 					seen.push(event);
 					if (seen.length === 3) resolve();
 				});
@@ -490,7 +491,18 @@ describeLive(
 			const sub = reader.subscribe({ type: "live.Two" }, (event) => {
 				filtered.push(event.type);
 			});
-			await new Promise((resolve) => setTimeout(resolve, 200));
+			let live = false;
+			const ready = reader.subscribe({ type: "ready.Ping" }, () => {
+				live = true;
+			});
+			for (let expectedSeq = 0; !live; expectedSeq += 1) {
+				await writer.append("ready", [{ type: "ready.Ping", data: {} }], {
+					...OPTS,
+					expectedSeq,
+				});
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+			ready.unsubscribe();
 			await writer.append("live", [{ type: "live.One", data: {} }], {
 				...OPTS,
 				expectedSeq: 0,
