@@ -244,7 +244,7 @@ function bind(input: Input, target: GithubTarget) {
 	const abort = () => void close();
 	signal.addEventListener("abort", abort, { once: true });
 	async function readOnly(
-		issue: "REPORTED" | "STORE" | "PARTIAL",
+		issue: "REPORTED" | "STORE" | "PARTIAL" | "EMPTY",
 		records?: ReadonlyMap<string, string>,
 	) {
 		const result = await input
@@ -274,10 +274,22 @@ function bind(input: Input, target: GithubTarget) {
 			return;
 		}
 		if (issue === "PARTIAL") return present("partial", idle, issue);
-		present("locked", idle, issue);
+		const complete =
+			result?.state === "unconfigured" &&
+			result.code === "GITHUB_APP_UNKNOWN" &&
+			result.complete === true &&
+			Array.isArray(result.candidates);
+		if (issue === "EMPTY" && !result?.previous && !complete) {
+			present("unknown", idle, "INCOMPLETE");
+		} else present("locked", idle, issue === "EMPTY" ? "STORE" : issue);
 		view.previous = result?.previous;
 		if (result?.state === "unconfigured" && result.candidates?.length)
 			view.candidates = result.candidates.map((app) => app.slug);
+		return (
+			complete &&
+			!result.previous &&
+			!result.candidates?.some((app) => app.slug.toLowerCase() === "hobo-ci")
+		);
 	}
 	async function begin(
 		owner: GithubAppOwner,
@@ -371,6 +383,8 @@ function bind(input: Input, target: GithubTarget) {
 	): Promise<Handoff | undefined> {
 		if (active || signal.aborted) return;
 		active = true;
+		const priorReview = reviewUntil;
+		reviewUntil = 0;
 		configured = false;
 		verified.clear();
 		let access: GithubOwnerAccess | undefined;
@@ -426,21 +440,12 @@ function bind(input: Input, target: GithubTarget) {
 					await readOnly("REPORTED");
 					return;
 				}
-				if (input.inventory) {
-					await readOnly("STORE");
-					if (
-						view.previous ||
-						view.observed ||
-						view.candidates?.some((slug) => slug.toLowerCase() === "hobo-ci")
-					) {
-						reviewUntil = 0;
-						return;
-					}
-				}
+				if (!(await readOnly("EMPTY")) || signal.aborted) return;
 				if (!access.canCreate) {
 					present("locked", idle, "RUNTIME");
 					return;
 				}
+				reviewUntil = priorReview;
 				if (step === "review") reviewUntil = now() + 300000;
 				if (step === "cancel") reviewUntil = 0;
 				if (step === "create" && reviewUntil > now()) {

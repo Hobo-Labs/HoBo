@@ -449,3 +449,42 @@ test("existing App evidence survives restart without granting permission, even w
 	assert.equal(state.probes, 0);
 	assert.equal(port.names().length, 2);
 });
+
+test("an inconclusive GitHub inventory invalidates review and recovers without a second login", async () => {
+	await using work = await mkdtempDisposable(
+		join(tmpdir(), "github-inventory-"),
+	);
+	const clear: GithubDiscovery = {
+		state: "unconfigured",
+		code: "GITHUB_APP_UNKNOWN",
+		complete: true,
+		candidates: [],
+	};
+	let observation: GithubDiscovery | undefined = clear;
+	const { flow, state } = fixture(join(work.path, "receipt"), async () => {
+		if (!observation) throw new Error("timeout");
+		return observation;
+	});
+	for (const failure of [
+		undefined,
+		{ state: "unknown", code: "GITHUB_RATE_LIMITED" },
+		{ ...clear, complete: false },
+		{ ...clear, complete: undefined },
+		{ ...clear, candidates: undefined },
+	] as const) {
+		observation = clear;
+		await flow.inspect("review");
+		assert.equal(flow.get().phase, "review");
+		observation = failure;
+		assert.equal(await flow.inspect("create"), undefined);
+		assert.equal(flow.get().phase, "unknown");
+		assert.equal(flow.get().action, "check");
+		observation = clear;
+		assert.equal(await flow.inspect("create"), undefined);
+		assert.equal(flow.get().phase, "empty");
+	}
+	await flow.inspect("review");
+	assert.equal((await flow.inspect("create"))?.kind, "manifest");
+	assert.equal(state.conversions, 0);
+	await flow.close();
+});

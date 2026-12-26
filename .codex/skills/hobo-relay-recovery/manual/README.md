@@ -49,6 +49,15 @@ The Actions trust test uses a real emulator installation token and repository re
 
 ## GitHub App setup
 
+An empty store alone cannot establish that a new App is needed. Check the
+complete GitHub installation inventory before reviewing creation and again
+when submitting it. A timeout, rate limit, partial listing or loss of store
+access clears the review. Keep the session open for the next automatic check
+or select **Check installation**. When a complete check returns no evidence of
+the existing App, review the decision again. Never replay a stale creation
+request. The InventoryReview model covers this interval before the durable
+GitHub journey starts.
+
 The approved checkout’s GitHub origin supplies the default. In the private preview, choose **Change repository** to set the GitHub account and repository. Leave the account type on **Auto** or require a personal or organization account. If the App is known, choose its name from the inventory or paste its GitHub App URL. **Save and check** saves only these names, account type, App owner and existing permission profile beside the private journal, then performs read-only discovery. No GitHub action starts from this button.
 
 The internal preview alone can change the selection. Both tabs show the selected repository. The external tab rejects stale actions after an edit or host restart. The editor accepts an App slug or a canonical github.com/apps path, including the installation link. Only the slug is retained. Hosts, callback URLs and API endpoints cannot be overridden. The App owner defaults to the GitHub account on the form. If the installation includes organization runners, select that permission profile and provide its App link or short name. The editor focuses the first invalid field, restores the previous control on cancellation and announces the installation result on save.
