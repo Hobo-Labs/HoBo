@@ -101,12 +101,15 @@ const hasUnknown = ({ lifecycle, totals, deployments }: TenantSummary) =>
 	deployments === "unreadable" ||
 	unknowns(deployments) > 0;
 
-const mayOmitTenants = ({ tenants }: Reading) =>
+const missingLifecycles = ({ tenants }: Reading) =>
 	tenants.some(({ lifecycle }) => lifecycle.state === "unknown") &&
 	!tenants.some(
 		({ lifecycle }) =>
 			lifecycle.state === "open" || lifecycle.state === "closed",
 	);
+
+const mayOmitTenants = (reading: Reading) =>
+	reading.state === "stale" || missingLifecycles(reading);
 
 const rank = (tenant: TenantSummary) =>
 	concerns(listed(tenant.deployments)) > 0 ? 0 : hasUnknown(tenant) ? 1 : 2;
@@ -210,13 +213,18 @@ function overview(reading: Reading, query: URLSearchParams): Markup {
 		.sort((a, b) => rank(a) - rank(b));
 	const search = markup`<form method="get" action="${ADMIN}" class="row" role="search"><label>Find a tenant<input name="find" value="${find}" autocomplete="off" spellcheck="false"></label><button>Find</button></form>`;
 	const partial = mayOmitTenants(reading);
-	const warning = partial
+	const warning = missingLifecycles(reading)
 		? markup`<p class="alert">Closed and erased tenants could not be checked, so this list may be incomplete. A tenant with no other records may be missing.</p>`
 		: undefined;
+	const empty = partial
+		? "No matching tenant in the available records."
+		: wanted === ""
+			? "No tenant has recorded anything yet."
+			: "No tenant matches.";
 	const list =
 		found.length > 0
-			? markup`<p class="mute">${plural(found.length, "tenant")}, the ones to look at first.</p>${paged(found, query, ADMIN, tenantRow)}`
-			: markup`<p>${wanted === "" ? "No tenant has recorded anything yet." : "No tenant matches."}</p>`;
+			? markup`<p class="mute">${plural(found.length, "tenant")}${partial ? " in the available records" : ""}, the ones to look at first.</p>${paged(found, query, ADMIN, tenantRow)}`
+			: markup`<p>${empty}</p>`;
 	return markup`${freshness(reading)}<section aria-labelledby="overview"><h2 id="overview">Overview</h2>${figures(
 		"estate",
 		observedAtMs,
@@ -313,7 +321,9 @@ export function adminPages(options: AdminPagesOptions): readonly ConsolePage[] {
 			throw mayOmitTenants(read)
 				? new ConsoleRefusal(
 						503,
-						"This tenant is not in the records that could be read. Closed and erased tenants could not be checked. Try again in a moment.",
+						read.state === "stale"
+							? "These records could not be refreshed. Try again in a moment."
+							: "This tenant is not in the records that could be read. Closed and erased tenants could not be checked. Try again in a moment.",
 						ADMIN,
 					)
 				: new ConsoleRefusal(

@@ -208,6 +208,12 @@ it("never presents missing or old records as healthy", async () => {
 		expect((await read(path))[1]).toMatch(
 			/role="alert">These records could not be refreshed/u,
 		);
+	const [, stale] = await read(`${ADMIN}?find=nobody`);
+	expect(stale).toContain("No matching tenant in the available records.");
+	expect(figuresOf(stale)[0]).toBe("–");
+	const [missing, message] = await read(tenantPage("nobody"));
+	expect(missing).toBe(503);
+	expect(message).toContain("could not be refreshed");
 
 	faults.journal = false;
 	faults.aheadMs = 2 * HOUR;
@@ -256,8 +262,11 @@ it("says that the list may be incomplete while closures cannot be read", async (
 	expect(all).toContain("globex");
 	expect(all).not.toContain("initech");
 	expect(all).toContain(partial);
+	expect(all).toContain("3 tenants in the available records");
 	const [, search] = await read(initech[0]);
 	expect(search).toContain(partial);
+	expect(search).toContain("No matching tenant in the available records.");
+	expect(search).not.toContain("No tenant matches.");
 	const [status, detail] = await read(initech[1]);
 	expect(status).toBe(503);
 	expect(detail).not.toContain("There is no tenant with that name");
@@ -270,6 +279,9 @@ it("says that the list may be incomplete while closures cannot be read", async (
 	}
 	expect(figuresOf((await read(ADMIN))[1])[0]).toBe("4");
 	expect((await read(initech[1]))[0]).toBe(200);
+	expect((await read(`${ADMIN}?find=nobody`))[1]).toContain(
+		"No tenant matches.",
+	);
 	expect((await read(tenantPage("nobody")))[0]).toBe(404);
 });
 
