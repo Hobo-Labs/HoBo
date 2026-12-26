@@ -349,7 +349,9 @@ while it is switched off. [Back up Nod](#back-up-nod), copy the backup off the
 server, then run `hobo down --delete` on the computer where you ran `hobo up`.
 It asks you to type a phrase, then deletes the server and everything on it. It
 also names the Infisical project and machine identity it made for the server.
-Delete those in Infisical.
+Delete the identity in Infisical. **Keep the project while you keep a backup
+from this server.** The backup's key is only there, and nobody can open the
+backup without it.
 
 ## Open Nod from another computer
 
