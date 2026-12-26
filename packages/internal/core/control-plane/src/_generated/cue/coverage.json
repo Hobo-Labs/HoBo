@@ -1,6 +1,6 @@
 {
-  "supported": 79,
-  "total": 103,
+  "supported": 96,
+  "total": 120,
   "definitions": [
     {
       "name": "HostingFinancialName",
@@ -1035,6 +1035,108 @@
       "name": "SubjectErased",
       "file": "tenant_lifecycle.cue",
       "line": 48,
+      "supported": true
+    },
+    {
+      "name": "RecordId",
+      "file": "organizations.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "DisplayName",
+      "file": "organizations.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Principal",
+      "file": "organizations.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "ProjectId",
+      "file": "organizations.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Role",
+      "file": "organizations.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "Member",
+      "file": "organizations.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "Workspace",
+      "file": "organizations.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "Organization",
+      "file": "organizations.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "OrganizationCreated",
+      "file": "organizations.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
+      "name": "OrganizationRenamed",
+      "file": "organizations.cue",
+      "line": 33,
+      "supported": true
+    },
+    {
+      "name": "MemberSet",
+      "file": "organizations.cue",
+      "line": 38,
+      "supported": true
+    },
+    {
+      "name": "MemberRemoved",
+      "file": "organizations.cue",
+      "line": 44,
+      "supported": true
+    },
+    {
+      "name": "WorkspaceCreated",
+      "file": "organizations.cue",
+      "line": 49,
+      "supported": true
+    },
+    {
+      "name": "WorkspaceRenamed",
+      "file": "organizations.cue",
+      "line": 55,
+      "supported": true
+    },
+    {
+      "name": "WorkspaceRemoved",
+      "file": "organizations.cue",
+      "line": 61,
+      "supported": true
+    },
+    {
+      "name": "ProjectAssigned",
+      "file": "organizations.cue",
+      "line": 66,
+      "supported": true
+    },
+    {
+      "name": "ProjectUnassigned",
+      "file": "organizations.cue",
+      "line": 72,
       "supported": true
     },
     {
