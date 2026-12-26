@@ -151,6 +151,43 @@ describe("capability review", () => {
 		expect(await matched(["vectors"])).toBe("acme");
 	});
 
+	it("approves price, currency and terms from a single manifest", async () => {
+		const { as, id, matched } = await world();
+		const first = database();
+		const next = database("9.99", ["sql"], "2026-12-20").capabilityManifest();
+		let reads = 0;
+		const { latest } = await as(CY).request(id, {
+			...first,
+			capabilityManifest() {
+				reads += 1;
+				return reads === 1
+					? first.capabilityManifest()
+					: { ...next, cost: { ...next.cost, currency: "USD" } };
+			},
+		});
+		expect(latest).toMatchObject({
+			definitions: [{ cost: { marginalPrice: "0.10" } }],
+			currency: "EUR",
+			terms: { reviewedOn: "2026-12-01" },
+		});
+		expect(reads).toBe(1);
+		await as(BO).approve(id, decision(latest.version));
+		expect((await as(CY).request(id, first)).latest).toMatchObject({
+			state: "approved",
+			version: latest.version,
+		});
+		expect(await matched()).toBe("acme");
+	});
+
+	it("checks the registered provider ID even if the caller changes it", async () => {
+		const { as, id } = await world();
+		const provider = { ...database(), id: "cloudflare" };
+		const pending = as(CY).request(id, provider);
+		provider.id = "acme";
+		await expect(pending).rejects.toMatchObject({ code: "built-in" });
+		expect(await as(BO).list(id)).toEqual([]);
+	});
+
 	it("treats new vendor terms as a new version", async () => {
 		const { as, id } = await world();
 		const first = (await as(CY).request(id, database())).latest.version;

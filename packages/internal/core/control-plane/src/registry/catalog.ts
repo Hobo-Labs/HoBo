@@ -278,6 +278,10 @@ function definitionRecord(d: ResourceDefinition): JsonObject {
 }
 
 export function registerProviderFact(provider: RegistrableProvider) {
+	return providerRegistration(provider).fact;
+}
+
+export function providerRegistration(provider: RegistrableProvider) {
 	const ports = new Set<string>();
 	const manifest = provider.capabilityManifest();
 	const definitions = snapshotDefinitions(provider, manifest).map(
@@ -307,11 +311,12 @@ export function registerProviderFact(provider: RegistrableProvider) {
 	const indexDoc =
 		manifest.published["/.well-known/capability-manifest/index.json"] ?? "";
 	const manifestIndexDigest = `sha256:${createHash("sha256").update(indexDoc).digest("hex")}`;
-	return providerRegistered({
+	const fact = providerRegistered({
 		providerId: provider.id,
 		definitions,
 		manifestIndexDigest,
 	});
+	return { fact, manifest };
 }
 
 export function approveProviderFact(providerId: string, approvedBy?: string) {

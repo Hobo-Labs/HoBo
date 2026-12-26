@@ -19,9 +19,9 @@ import type {
 	Organizations,
 } from "../organizations/index.js";
 import {
+	providerRegistration,
 	type RegistrableProvider,
 	registeredCapabilityVersion,
-	registerProviderFact,
 } from "../registry/catalog.js";
 import { collectStream } from "../store/index.js";
 import { CapabilityReviewError } from "./errors.js";
@@ -85,8 +85,8 @@ function versionOf(
 }
 
 function requestFact(provider: RegistrableProvider): EventInput {
-	const fact = registerProviderFact(provider);
-	const { capabilities, cost } = provider.capabilityManifest();
+	const { fact, manifest } = providerRegistration(provider);
+	const { capabilities, cost } = manifest;
 	const terms = parseProviderTerms(capabilities.terms);
 	if (!isJsonObject(fact.data)) return fact;
 	return {
@@ -188,18 +188,19 @@ export function openCapabilityReviews({
 		async request(organization, provider) {
 			const fact = requestFact(provider);
 			const requested = registeredCapabilityVersion(fact.data);
-			return commit(organization, provider.id, "configure", (reviews) => {
+			const providerId = requested?.definitions[0]?.providerId ?? provider.id;
+			return commit(organization, providerId, "configure", (reviews) => {
 				if (requested === undefined)
 					throw new CapabilityReviewError(
 						"nothing-to-review",
 						"the manifest offers no capability",
 					);
-				if (builtIn.includes(provider.id))
+				if (builtIn.includes(providerId))
 					throw new CapabilityReviewError(
 						"built-in",
 						"that provider is built in, so a manifest cannot replace it",
 					);
-				const latest = reviews.get(provider.id)?.latest;
+				const latest = reviews.get(providerId)?.latest;
 				return latest?.version === requested.version &&
 					latest.state !== "rejected"
 					? undefined
