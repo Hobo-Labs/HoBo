@@ -266,8 +266,9 @@ export async function prepareJournalFleet(input: {
 	const settled = async (
 		state: Awaited<ReturnType<typeof inspect>>,
 		created: readonly JournalFleetMember[],
+		linked: readonly JournalFleetMember[],
 	): Promise<JournalFleetStep> => {
-		const fresh = new Set(created.map(({ id }) => id));
+		const fresh = new Set(linked.map(({ id }) => id));
 		const renewed = await renewClaimLinks(
 			store,
 			input.whatIf ? [] : input.provisioners,
@@ -277,7 +278,7 @@ export async function prepareJournalFleet(input: {
 		);
 		const claims = claimSentences(store, input.provisioners, {
 			...renewed,
-			unclaimed: [...created, ...renewed.unclaimed],
+			unclaimed: [...linked, ...renewed.unclaimed],
 		});
 		return {
 			id: "cd-journal",
@@ -286,7 +287,7 @@ export async function prepareJournalFleet(input: {
 		};
 	};
 	if (initial.missing.length === 0 && initial.unchangedSettings)
-		return settled(initial, []);
+		return settled(initial, [], []);
 	if (input.whatIf)
 		return {
 			id: "cd-journal",
@@ -304,6 +305,7 @@ export async function prepareJournalFleet(input: {
 	type FleetOutcome = {
 		readonly kind: "unchanged" | "completed";
 		readonly state: FleetState;
+		readonly linked: readonly JournalFleetMember[];
 	};
 	const outcome = await withPreparedStoreWriteLock<FleetWrite, FleetOutcome>(
 		store,
@@ -312,7 +314,7 @@ export async function prepareJournalFleet(input: {
 			if (state.missing.length === 0 && state.unchangedSettings)
 				return {
 					kind: "completed",
-					result: { kind: "unchanged", state } as const,
+					result: { kind: "unchanged", state, linked: [] } as const,
 				} as const;
 			const operations = state.missing.map((member) => {
 				const provisioner = input.provisioners.find(
@@ -332,6 +334,7 @@ export async function prepareJournalFleet(input: {
 			return { kind: "write", value: { state, operations } } as const;
 		},
 		async ({ state, operations }) => {
+			const linked: JournalFleetMember[] = [];
 			try {
 				for (const { member, provisioner } of operations) {
 					const created = await provisioner.create({
@@ -343,11 +346,13 @@ export async function prepareJournalFleet(input: {
 						throw new Error(
 							`the ${member.plan} database for ${member.id} came back without a PostgreSQL connection string`,
 						);
-					if (created.claimUrl !== undefined)
+					if (created.claimUrl !== undefined) {
 						await store.port.put(
 							journalMemberClaimEntry(member.id),
 							created.claimUrl,
 						);
+						linked.push(member);
+					}
 					await store.port.put(
 						journalMemberUrlEntry(member.id),
 						created.connectionString,
@@ -361,7 +366,7 @@ export async function prepareJournalFleet(input: {
 						.map(entry)
 						.join(","),
 				});
-				return { kind: "completed", state } as const;
+				return { kind: "completed", state, linked } as const;
 			} catch {
 				throw new OwnerStoreOperationUncertainError();
 			}
@@ -370,6 +375,7 @@ export async function prepareJournalFleet(input: {
 	return settled(
 		outcome.state,
 		outcome.kind === "unchanged" ? [] : outcome.state.missing,
+		outcome.linked,
 	);
 }
 
