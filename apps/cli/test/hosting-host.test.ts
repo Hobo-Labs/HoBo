@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { type AddressInfo, connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -15,6 +18,7 @@ import {
 import { Pool } from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import type { HostingHost } from "../src/_generated/cue/hobo/types.js";
+import { postgresDatabaseBytes } from "../src/hosted-storage.js";
 import { type HostingHostInput, serveHosting } from "../src/hosting-host.js";
 import { fetchTrusting, selfSignedLoopback } from "./support/https-fixture.js";
 
@@ -53,6 +57,7 @@ function storeWith(entries: Record<string, string> = {}) {
 async function start(
 	readSecret: HostingHostInput["readSecret"],
 	nowMs: () => number = Date.now,
+	env: NodeJS.ProcessEnv = {},
 ) {
 	const hoboHome = await mkdtemp(join(tmpdir(), "hosting-host-"));
 	const lines: string[] = [];
@@ -60,7 +65,7 @@ async function start(
 	try {
 		const server = await serveHosting({
 			cwd: hoboHome,
-			env: {},
+			env,
 			hoboHome,
 			host: "127.0.0.1",
 			port: PORT,
@@ -230,6 +235,103 @@ it.skipIf(!connectionString)(
 				objective: "min-cost",
 			}),
 		).rejects.toThrow("no approved deployment templates");
+	},
+);
+
+it.skipIf(!connectionString)(
+	"starts when the owner store does not confirm the sign-out",
+	async () => {
+		const readSecret = storeWith();
+		const paths: string[] = [];
+		const store = createServer(async (request, response) => {
+			const { pathname } = new URL(request.url ?? "/", "http://store.test");
+			paths.push(pathname);
+			const reply = (body: string, status = 200) =>
+				response
+					.writeHead(status, { "content-type": "application/json" })
+					.end(body);
+			if (pathname === "/oidc")
+				return reply(JSON.stringify({ value: "a.b.c" }));
+			if (pathname.endsWith("/login"))
+				return reply(
+					JSON.stringify({
+						accessToken: "synthetic-access",
+						expiresIn: 3600,
+						accessTokenMaxTTL: 3600,
+						tokenType: "Bearer",
+					}),
+				);
+			if (pathname.endsWith("/revoke")) return reply("{}", 500);
+			const secretKey = pathname.split("/").at(-1) ?? "";
+			return reply(
+				JSON.stringify({
+					secret: {
+						secretKey,
+						secretValue: await readSecret(secretKey),
+						version: 1,
+						secretValueHidden: false,
+					},
+				}),
+			);
+		});
+		store.listen(0, "127.0.0.1");
+		await once(store, "listening");
+		const origin = `http://127.0.0.1:${(store.address() as AddressInfo).port}`;
+		try {
+			await using host = await start(undefined, Date.now, {
+				HOBO_SECRET_STORE: "infisical",
+				INFISICAL_SITE_URL: origin,
+				INFISICAL_PROJECT_ID: "11111111-1111-4111-8111-111111111111",
+				INFISICAL_ENVIRONMENT: "prod",
+				INFISICAL_SECRET_PATH: "/",
+				INFISICAL_IDENTITY_ID: "22222222-2222-4222-8222-222222222222",
+				ACTIONS_ID_TOKEN_REQUEST_URL: `${origin}/oidc`,
+				ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-request",
+			});
+			expect(paths.at(-1)).toContain("/revoke");
+			expect(host.lines.join()).toContain("did not confirm the sign-out");
+		} finally {
+			store.close();
+		}
+	},
+);
+
+it.skipIf(!connectionString)(
+	"stops while a client holds a connection without a handshake",
+	async () => {
+		const host = await start(storeWith());
+		const silent = connect(PORT, "127.0.0.1");
+		await once(silent, "connect");
+		const began = Date.now();
+		await host[Symbol.asyncDispose]();
+		silent.destroy();
+		expect(Date.now() - began).toBeLessThan(10_000);
+	},
+	20_000,
+);
+
+it.skipIf(!connectionString)(
+	"measures a database whose owner replaced the size function",
+	async () => {
+		const pool = new Pool({ connectionString, max: 1 });
+		pools.push(pool);
+		const name = `size_${randomUUID().replaceAll("-", "")}`;
+		await pool.query(`CREATE DATABASE ${name}`);
+		const url = new URL(connectionString ?? "");
+		url.pathname = `/${name}`;
+		const owner = new Pool({ connectionString: url.href, max: 1 });
+		try {
+			await owner.query(
+				`CREATE FUNCTION public.pg_database_size(name) RETURNS bigint LANGUAGE sql AS 'SELECT 0::bigint'`,
+			);
+			await owner.query(
+				`ALTER DATABASE ${name} SET search_path = public, pg_catalog`,
+			);
+			expect(await postgresDatabaseBytes(url.href)).toBeGreaterThan(1_000_000);
+		} finally {
+			await owner.end();
+			await pool.query(`DROP DATABASE ${name} WITH (FORCE)`);
+		}
 	},
 );
 

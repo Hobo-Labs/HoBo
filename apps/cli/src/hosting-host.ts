@@ -154,7 +154,7 @@ function parseSettings(document: string): HostingHost {
 }
 
 async function readStore(
-	input: Pick<HostingHostInput, "cwd" | "env" | "readSecret">,
+	input: Pick<HostingHostInput, "cwd" | "env" | "log" | "readSecret">,
 	nowMs: number,
 ) {
 	const sessions = input.readSecret ? undefined : createCdOwnerSessions(input);
@@ -203,7 +203,13 @@ async function readStore(
 			);
 		return { settings, connectionString, token, tls: { key, cert }, databases };
 	} finally {
-		await sessions?.close();
+		await sessions
+			?.close()
+			.catch(() =>
+				input.log(
+					"hobo serve hosting: the owner store did not confirm the sign-out",
+				),
+			);
 	}
 }
 
@@ -337,7 +343,12 @@ async function startHosting(
 		return answer(response, status, reply);
 	};
 	const server = createServer(
-		{ ...tls, headersTimeout: 5_000, requestTimeout: 10_000 },
+		{
+			...tls,
+			handshakeTimeout: 5_000,
+			headersTimeout: 5_000,
+			requestTimeout: 10_000,
+		},
 		(request, response) => {
 			handle(request, response).catch(() => {
 				if (response.headersSent) response.destroy();

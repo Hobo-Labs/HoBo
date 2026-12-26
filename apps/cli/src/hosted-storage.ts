@@ -1,9 +1,5 @@
 import { createUsageEvent, parseTenantId, type UsageEvent } from "@hobo/core";
-import {
-	billingPeriod,
-	createPgExecutor,
-	measureStorageBytes,
-} from "@hobo/data-postgres";
+import { billingPeriod } from "@hobo/data-postgres";
 import {
 	BILLABLE_USAGE,
 	BillingDeniedError,
@@ -32,12 +28,14 @@ export async function postgresDatabaseBytes(
 		query_timeout: DATABASE_ANSWER_MS,
 	});
 	pool.on("error", () => undefined);
-	const { query } = createPgExecutor(pool);
 	try {
-		return await measureStorageBytes({
-			id: "tenant-storage",
-			executor: { query, session: (run) => run({ query }) },
-		});
+		const { rows } = await pool.query<{ bytes: string }>(
+			"SELECT pg_catalog.pg_database_size(pg_catalog.current_database()) AS bytes",
+		);
+		const bytes = Number(rows[0]?.bytes);
+		if (!Number.isSafeInteger(bytes))
+			throw new Error("the database size could not be read");
+		return bytes;
 	} finally {
 		await pool.end();
 	}
