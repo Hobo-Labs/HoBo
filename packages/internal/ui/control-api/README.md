@@ -426,3 +426,19 @@ export const auditPages = (audit: AuditReader): ConsolePage[] => [
 - `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
 - A page changes data only in `post`, which returns the page to show next. Build its form with `form(action, fields)`, which adds the token that `post` requires.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
+
+### Organization pages
+
+`organizationPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages that show and manage organizations, their workspaces and the projects in each workspace. `open(session)` must return the organizations of that session's tenant and person:
+
+```ts
+import { randomUUID } from "node:crypto";
+import { openOrganizations } from "@hobo/control-plane/organizations";
+import { organizationPages } from "@hobo/ui-control-api/console-pages";
+
+const pages = organizationPages((member) =>
+	openOrganizations({ store, member, newId: randomUUID, mayAssignProject }),
+);
+```
+
+An owner sees every action, an operator manages workspaces and projects, and a viewer only reads. A person who is not a member gets the same "not found" answer as for an organization that does not exist.
