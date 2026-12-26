@@ -708,8 +708,9 @@ A pull request runs the `scripts/test` files its diff reaches. The `reached-scri
 selects a test when a changed file is the test, is imported by it, or is a file it names. A changed
 file inside a workspace package counts only when the test's own scripts import it, name it or pass
 `globSync` a literal pattern that matches it, because almost every scripts test depends on
-some package. When a selected test imports the Playwright browser helper, the lane runs
-`scripts/ci/chromium.sh` and exports `PLAYWRIGHT_CHROMIUM_PATH` for the tests.
+some package. When any selected path names an impeccable test or a test file references
+the Playwright browser helper, the lane runs `scripts/ci/chromium.sh` and exports
+`PLAYWRIGHT_CHROMIUM_PATH` for the tests.
 The lane runs inside the validation job with an eight-minute timeout. It skips an empty selection
 and does not run in merge groups. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
 scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) and the deep tests each
