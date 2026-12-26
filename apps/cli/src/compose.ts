@@ -99,6 +99,7 @@ import {
 	type EventStore,
 	type HttpTransport,
 	type InterfaceId,
+	isEventStoreOptimisticConflict,
 	type ParsedComponentDescriptor,
 	type ProviderDescriptor,
 } from "@hobo-labs/core";
@@ -109,7 +110,6 @@ import {
 } from "@hobo-labs/platform-sdk/provisioning/pulumi";
 import {
 	createLocalStreamer,
-	createManualClock,
 	createRuntimeLocalComponentHost,
 	createRuntimeLocalEventStore,
 } from "@hobo-labs/platform-sdk/runtimes/local";
@@ -657,21 +657,13 @@ function selectDeployLane(deps: SelectIacProviderDeps): IacProvider {
 	);
 }
 
-// Assemble the default `YardRuntime` the cloud verbs (plan/up/down) drive. This
-// mirrors the composition the @hobo/cloud orchestrator + @hobo/cli cloud-verb
-// tests use: a runtime-local event store (manual clock), an in-memory actor
-// host, the in-process executor over the real @hobo/iac-pulumi adapter with its
-// DEFAULT in-memory stand-in backend (not live cloud apply), the in-process
-// credential broker, and a provider registry built from the real
-// @hobo/provider-cloudflare provider. LOCAL lane — no real cloud calls unless
-// HOBO_PULUMI_LIVE / cloud tokens unlock the credential-gated path.
 export function createDefaultYardRuntime(
 	options: DefaultYardRuntimeOptions = {},
 ): YardRuntime {
 	const dataDir = options.dataDir ?? ownedTempDir("hobo-yard-");
 	const store = createRuntimeLocalEventStore({
 		dataDir,
-		clock: createManualClock(),
+		clock: { now: () => new Date().toISOString() },
 	});
 	return createYardRuntimeOverStore(options, store);
 }
@@ -832,6 +824,7 @@ export async function bootstrapDefaultProviders(
 	providers: readonly RegistrableProvider[] = [
 		toRegistrableProvider(createCloudflareProvider()),
 	],
+	attempts = 5,
 ): Promise<string[]> {
 	const events = await collectStream(runtime.store, REGISTRY_STREAM);
 	const fold = foldRegistryStream(events);
@@ -845,12 +838,24 @@ export async function bootstrapDefaultProviders(
 		if (!fold.approved.has(provider.id))
 			facts.push(approveProviderFact(provider.id, "yard/bootstrap"));
 		if (facts.length === 0) continue;
-		const appended = await runtime.store.append(REGISTRY_STREAM, facts, {
-			expectedSeq: lastSeq,
-			actor: { kind: "system", id: "yard/bootstrap" },
-			tenant: "hobo-dev",
-		});
-		lastSeq = appended.appended[appended.appended.length - 1]?.seq ?? lastSeq;
+		try {
+			const { appended } = await runtime.store.append(REGISTRY_STREAM, facts, {
+				expectedSeq: lastSeq,
+				actor: { kind: "system", id: "yard/bootstrap" },
+				tenant: "hobo-dev",
+			});
+			lastSeq = appended.at(-1)?.seq ?? lastSeq;
+		} catch (error) {
+			if (
+				!(error instanceof Error && isEventStoreOptimisticConflict(error)) ||
+				attempts <= 1
+			)
+				throw error;
+			return [
+				...recorded,
+				...(await bootstrapDefaultProviders(runtime, providers, attempts - 1)),
+			];
+		}
 		recorded.push(provider.id);
 	}
 
