@@ -22,6 +22,8 @@ export interface RunnerOrderSource {
 	order(
 		repository: string,
 		ref: string | undefined,
+		workflowRef?: string,
+		job?: string,
 	): Promise<RunnerOrderLookup>;
 }
 

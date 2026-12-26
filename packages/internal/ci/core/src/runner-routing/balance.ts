@@ -6,6 +6,8 @@ import {
 import { must } from "@hobo/core/total-access";
 import { decideQuotedDispatch } from "@hobo/economics-dispatcher";
 import type { CiPayerId } from "../provider-account.js";
+import { evaluateRunnerAccess } from "../runner-access.js";
+import type { RunnerAccessObservation } from "../runner-access-schema.js";
 import type { RunnerBinding, RunnerFinancialModel } from "./models.js";
 import {
 	type RunnerCommercialState,
@@ -27,6 +29,7 @@ export type RunnerProviderState = Readonly<{
 	commercial: RunnerCommercialState;
 	/** The owner turned on public repositories at an opt-in provider. */
 	publicRepositoriesEnabled?: boolean;
+	repositoryAccess?: readonly RunnerAccessObservation[] | undefined;
 	/** Exact payer the budget policy's `provider.cost` constraint names. */
 	payer: CiPayerId;
 	/** That payer's spend and held commitments this budget period. */
@@ -53,9 +56,13 @@ export type RunnerDemand = Readonly<{
 	/** Reserved runner minutes, startup included. */
 	minutes: number;
 	repository: Readonly<{
+		slug?: string;
 		visibility: "public" | "private";
 		ownerType: "organization" | "user";
 	}>;
+	event?: string;
+	runId?: string;
+	runAttempt?: number;
 	forkPullRequest: boolean;
 	needsDocker: boolean;
 	/**
@@ -237,6 +244,7 @@ function ineligible(
 			);
 		if (
 			eligibility.publicRepositories === "opt-in" &&
+			!eligibility.accessPolicy &&
 			member.publicRepositoriesEnabled !== true
 		)
 			return refuse(
@@ -256,6 +264,40 @@ function ineligible(
 			"fleet.organization-only",
 			"provider serves organization-owned repositories only",
 		);
+	const policy = eligibility.accessPolicy;
+	if (
+		policy &&
+		(input.phase === "admit" ||
+			member.repositoryAccess ||
+			(demand.repository.visibility === "public" &&
+				eligibility.publicRepositories === "opt-in"))
+	) {
+		const verdict = evaluateRunnerAccess(
+			policy,
+			{
+				provider: model.provider,
+				repository: demand.repository.slug ?? "",
+				visibility: demand.repository.visibility,
+				label: model.runsOn,
+				event: demand.event ?? "",
+				fork: demand.forkPullRequest,
+				runId: demand.runId,
+				attempt: demand.runAttempt,
+			},
+			{
+				observations: member.repositoryAccess ?? [],
+				nowMs: Date.parse(input.now),
+				ownerType: demand.repository.ownerType,
+			},
+		);
+		if (!verdict.allowed)
+			return refuse(
+				verdict.reasons.includes("job.fork")
+					? "fleet.fork"
+					: "fleet.visibility",
+				verdict.detail,
+			);
+	}
 	if (demand.needsDocker && !eligibility.docker)
 		return refuse("fleet.docker", "member has no Docker daemon");
 	if (demand.forkPullRequest && !eligibility.forkPullRequests)

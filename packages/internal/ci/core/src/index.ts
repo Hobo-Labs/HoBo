@@ -78,6 +78,7 @@ export {
 	providerOffer,
 	route,
 } from "./routing.js";
+export * from "./runner-grant.js";
 export {
 	ACTIVITY_JOURNAL_READ_LIMIT,
 	ACTIVITY_OUTCOMES,
@@ -92,6 +93,7 @@ export {
 	journalActivity,
 } from "./runner-order/activity.js";
 export * from "./runner-order/index.js";
+export * from "./runner-order/machine-declaration.js";
 export {
 	type GeneratedMachineIdentity,
 	generateMachineIdentity,

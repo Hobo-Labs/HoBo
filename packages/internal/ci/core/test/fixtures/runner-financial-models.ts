@@ -217,6 +217,11 @@ export const RUNNER_FINANCIAL_MODELS = [
 		monthlyFreeMinutes: "1000",
 		eligibility: {
 			publicRepositories: "opt-in",
+			accessPolicy: {
+				organizationOnly: true,
+				group: "effective",
+				publicAccess: "group",
+			},
 			...HOSTED_VM,
 			organizationOnly: true,
 			forkPullRequests: false,

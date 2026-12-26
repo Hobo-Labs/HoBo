@@ -106,7 +106,11 @@ const cases: readonly [string, Partial<Plan>, "selected" | "refused"][] = [
 		{ id: "jog-4vcpu", public: false, authoredSlots: 1 },
 		"selected",
 	],
-	["Jog refuses public repositories", { id: "jog-4vcpu" }, "refused"],
+	[
+		"Jog refuses public repositories without access evidence",
+		{ id: "jog-4vcpu" },
+		"refused",
+	],
 	[
 		"free GitHub plan refuses private repositories",
 		{ id: "github-hosted-public", public: false },

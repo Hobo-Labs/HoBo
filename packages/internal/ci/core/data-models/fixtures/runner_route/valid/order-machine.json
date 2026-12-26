@@ -1,0 +1,1 @@
+{"steps":[{"key":"jog"},{"key":"depot"},{"key":"github"}],"machine":{"vcpus":4,"memoryGb":16,"os":"linux","arch":"x64"},"jobMachines":{"build":{"vcpus":8,"arch":"arm64","unknown":"probe"}}}

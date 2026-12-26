@@ -71,6 +71,7 @@ import {
 } from "./policy.js";
 import { ciPayerId } from "./provider-account.js";
 import type { CiProviderRegistry } from "./provider-contract.js";
+import { grantedRunner } from "./runner-grant.js";
 import { accountForRepository } from "./runner-settings.js";
 import {
 	type CiSharedBudgetHooks,
@@ -233,6 +234,9 @@ export function leaseFinancialIdentity(lease: Lease): string {
 		lease.provider,
 		lease.providerAccountId,
 		lease.runsOn,
+		lease.requestedLabel,
+		lease.machine,
+		lease.runnerGrant,
 		lease.budgetTenantId,
 		lease.budgetId,
 		lease.budgetPeriodId,
@@ -1390,9 +1394,14 @@ export class LeaseStore {
 							enabled:
 								offer.enabled &&
 								!blockedOfferIds.has(offer.id) &&
+								grantedRunner(job, offer, at) &&
 								this.options.providers
 									.get(offer.provider)
-									?.workflowBridge(offer) === true,
+									?.workflowBridge(
+										offer,
+										job.labels,
+										job.machine !== undefined,
+									) === true,
 						})),
 					},
 					leases,
@@ -1423,6 +1432,9 @@ export class LeaseStore {
 					repository: job.repository,
 					installationId: job.installationId,
 					jobName: job.name,
+					machine: job.machine,
+					runnerGrant: job.runnerGrant,
+					requestedLabel: job.labels.length === 1 ? (job.labels[0] ?? "") : "",
 					memoryClass: job.memoryClass,
 					memoryMb: job.memoryMb,
 					state: "reserved",

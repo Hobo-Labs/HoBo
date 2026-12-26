@@ -1,3 +1,5 @@
+export * from "../runner-access.js";
+export * from "../runner-access-schema.js";
 export {
 	type AnswerRelayJobDeps,
 	answerRelayJob,
@@ -51,6 +53,7 @@ export {
 	type SpendVerdict,
 	spendVerdict,
 } from "./limits.js";
+export * from "./machine-spec.js";
 export {
 	admits,
 	chooseMachine,

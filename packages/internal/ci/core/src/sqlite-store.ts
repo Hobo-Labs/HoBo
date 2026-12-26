@@ -41,6 +41,7 @@ import {
 } from "./policy.js";
 import type { CiProviderRegistry } from "./provider-contract.js";
 import { ACTIVE_STATES, type CiOfferPassed, route } from "./routing.js";
+import { grantedRunner } from "./runner-grant.js";
 import {
 	announceLease,
 	type LeaseObserver,
@@ -551,6 +552,7 @@ export class SqliteCiStore {
 							enabled:
 								offer.enabled &&
 								!blocked.has(offer.id) &&
+								grantedRunner(job, offer, at) &&
 								(requiresIsolation
 									? offer &&
 										this.options.providers
@@ -558,7 +560,11 @@ export class SqliteCiStore {
 											?.isolated(offer) === true
 									: this.options.providers
 											.get(offer.provider)
-											?.workflowBridge(offer) === true),
+											?.workflowBridge(
+												offer,
+												job.labels,
+												job.machine !== undefined,
+											) === true),
 						})),
 					},
 					leases,
@@ -590,6 +596,9 @@ export class SqliteCiStore {
 					repository: job.repository,
 					installationId: job.installationId,
 					jobName: job.name,
+					machine: job.machine,
+					runnerGrant: job.runnerGrant,
+					requestedLabel: job.labels.length === 1 ? (job.labels[0] ?? "") : "",
 					memoryClass: job.memoryClass,
 					memoryMb: job.memoryMb,
 					state: "reserved",

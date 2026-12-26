@@ -790,13 +790,39 @@ oracleProperty({
 					poolLabel: "hobo",
 					extraPoolLabels: ["trusted"],
 					unhealthyOfferIds: new Set(h.healthy ? [] : ["host"]),
-					publicRepositoryOfferIds: new Set(h.optIn ? ["host"] : []),
+					repositoryAccessByOffer:
+						h.optIn && h.publicRepo && h.kind === "depot"
+							? new Map([
+									[
+										"host",
+										[
+											{
+												provider: "depot",
+												label: runnerClass.label,
+												repository: "org/repo",
+												ownerType: "organization" as const,
+												visibility: "public" as const,
+												installed: true,
+												enabled: true,
+												repositorySelected: true,
+												runnerGroup: {
+													repositories: "included" as const,
+													workflows: "all" as const,
+													allowPublic: true,
+												},
+												observedAt: stamp(now),
+											},
+										],
+									],
+								])
+							: undefined,
 				}),
 				demand: {
 					id: "job",
 					...binding,
 					minutes: 2,
 					repository: {
+						slug: "org/repo",
 						visibility: h.publicRepo ? "public" : "private",
 						ownerType: h.org ? "organization" : "user",
 					},

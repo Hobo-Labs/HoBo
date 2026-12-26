@@ -10,7 +10,44 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file runner_route.proto.
  */
 export const file_runner_route: GenFile = /*@__PURE__*/
-  fileDesc("ChJydW5uZXJfcm91dGUucHJvdG8SB2hvYm8uY2kiVgoPUnVubmVyT3JkZXJTdGVwEgsKA2tleRgBIAEoCRIdChVtaW51dGVzX2xpbWl0X3BlcmNlbnQYAiABKA0SFwoPc3BlbmRfbGltaXRfdXNkGAMgASgNIkEKEVJ1bm5lclJldHJ5UG9saWN5Eg8KB2VuYWJsZWQYASABKAgSDgoGcnVubmVyGAIgASgJEgsKA21heBgDIAEoDSKqAQoLUnVubmVyT3JkZXISJwoFc3RlcHMYASADKAsyGC5ob2JvLmNpLlJ1bm5lck9yZGVyU3RlcBIbCg5za2lwX3VuaGVhbHRoeRgCIAEoCEgAiAEBEikKBXJldHJ5GAMgASgLMhouaG9iby5jaS5SdW5uZXJSZXRyeVBvbGljeRIXCg9hdXRvX3NpemVfdmNwdXMYBCABKA1CEQoPX3NraXBfdW5oZWFsdGh5Ii8KEFJ1bm5lclJlbGF5SW5wdXQSCwoDa2V5GAEgASgJEg4KBmxhYmVscxgCIAMoCSKGAgoSUnVubmVyUm91dGVSZXF1ZXN0EhIKCnJlcG9zaXRvcnkYASABKAkSDwoHcHJpdmF0ZRgCIAEoCBIRCgRmb3JrGAMgASgISACIAQESDQoFZXZlbnQYBCABKAkSDgoGcnVuX2lkGAUgASgEEhMKC3J1bl9hdHRlbXB0GAYgASgNEgsKA2pvYhgHIAEoCRIpCgZpbnB1dHMYCCADKAsyGS5ob2JvLmNpLlJ1bm5lclJlbGF5SW5wdXQSEAoIYWN0b3JfaWQYCSABKAkSGwoTdHJpZ2dlcmluZ19hY3Rvcl9pZBgKIAEoCRIUCgx3b3JrZmxvd19yZWYYCyABKAlCBwoFX2ZvcmsiPgoPUnVubmVyUm91dGVTa2lwEgsKA2tleRgBIAEoCRIOCgZyZWFzb24YAiABKAkSDgoGZGV0YWlsGAMgASgJIsUBChNSdW5uZXJSb3V0ZURlY2lzaW9uEg8KB291dGNvbWUYASABKAkSDgoGcnVubmVyGAIgASgJEgwKBHN0ZXAYAyABKAkSEgoKbWFjaGluZV9pZBgEIAEoCRIpCgdza2lwcGVkGAUgAygLMhguaG9iby5jaS5SdW5uZXJSb3V0ZVNraXASFAoMbm90X2luX29yZGVyGAYgAygJEg4KBnJlYXNvbhgHIAEoCRIaChJ1bmhlYWx0aHlfZmFsbGJhY2sYCCABKAhiBnByb3RvMw");
+  fileDesc("ChJydW5uZXJfcm91dGUucHJvdG8SB2hvYm8uY2kitAEKGFJ1bm5lck1hY2hpbmVSZXF1aXJlbWVudBISCgV2Y3B1cxgBIAEoDUgAiAEBEhYKCW1lbW9yeV9nYhgCIAEoDUgBiAEBEhEKBGFyY2gYAyABKAlIAogBARIPCgJvcxgEIAEoCUgDiAEBEhQKB3Vua25vd24YBSABKAlIBIgBAUIICgZfdmNwdXNCDAoKX21lbW9yeV9nYkIHCgVfYXJjaEIFCgNfb3NCCgoIX3Vua25vd24iVgoPUnVubmVyT3JkZXJTdGVwEgsKA2tleRgBIAEoCRIdChVtaW51dGVzX2xpbWl0X3BlcmNlbnQYAiABKA0SFwoPc3BlbmRfbGltaXRfdXNkGAMgASgNIkEKEVJ1bm5lclJldHJ5UG9saWN5Eg8KB2VuYWJsZWQYASABKAgSDgoGcnVubmVyGAIgASgJEgsKA21heBgDIAEoDSLyAgoLUnVubmVyT3JkZXISJwoFc3RlcHMYASADKAsyGC5ob2JvLmNpLlJ1bm5lck9yZGVyU3RlcBIbCg5za2lwX3VuaGVhbHRoeRgCIAEoCEgAiAEBEikKBXJldHJ5GAMgASgLMhouaG9iby5jaS5SdW5uZXJSZXRyeVBvbGljeRIXCg9hdXRvX3NpemVfdmNwdXMYBCABKA0SMgoHbWFjaGluZRgFIAEoCzIhLmhvYm8uY2kuUnVubmVyTWFjaGluZVJlcXVpcmVtZW50EjsKDGpvYl9tYWNoaW5lcxgGIAMoCzIlLmhvYm8uY2kuUnVubmVyT3JkZXIuSm9iTWFjaGluZXNFbnRyeRpVChBKb2JNYWNoaW5lc0VudHJ5EgsKA2tleRgBIAEoCRIwCgV2YWx1ZRgCIAEoCzIhLmhvYm8uY2kuUnVubmVyTWFjaGluZVJlcXVpcmVtZW50OgI4AUIRCg9fc2tpcF91bmhlYWx0aHkiLwoQUnVubmVyUmVsYXlJbnB1dBILCgNrZXkYASABKAkSDgoGbGFiZWxzGAIgAygJIoYCChJSdW5uZXJSb3V0ZVJlcXVlc3QSEgoKcmVwb3NpdG9yeRgBIAEoCRIPCgdwcml2YXRlGAIgASgIEhEKBGZvcmsYAyABKAhIAIgBARINCgVldmVudBgEIAEoCRIOCgZydW5faWQYBSABKAQSEwoLcnVuX2F0dGVtcHQYBiABKA0SCwoDam9iGAcgASgJEikKBmlucHV0cxgIIAMoCzIZLmhvYm8uY2kuUnVubmVyUmVsYXlJbnB1dBIQCghhY3Rvcl9pZBgJIAEoCRIbChN0cmlnZ2VyaW5nX2FjdG9yX2lkGAogASgJEhQKDHdvcmtmbG93X3JlZhgLIAEoCUIHCgVfZm9yayI+Cg9SdW5uZXJSb3V0ZVNraXASCwoDa2V5GAEgASgJEg4KBnJlYXNvbhgCIAEoCRIOCgZkZXRhaWwYAyABKAkixQEKE1J1bm5lclJvdXRlRGVjaXNpb24SDwoHb3V0Y29tZRgBIAEoCRIOCgZydW5uZXIYAiABKAkSDAoEc3RlcBgDIAEoCRISCgptYWNoaW5lX2lkGAQgASgJEikKB3NraXBwZWQYBSADKAsyGC5ob2JvLmNpLlJ1bm5lclJvdXRlU2tpcBIUCgxub3RfaW5fb3JkZXIYBiADKAkSDgoGcmVhc29uGAcgASgJEhoKEnVuaGVhbHRoeV9mYWxsYmFjaxgIIAEoCGIGcHJvdG8z");
+
+/**
+ * @generated from message hobo.ci.RunnerMachineRequirement
+ */
+export type RunnerMachineRequirement = Message<"hobo.ci.RunnerMachineRequirement"> & {
+  /**
+   * @generated from field: optional uint32 vcpus = 1;
+   */
+  vcpus?: number | undefined;
+
+  /**
+   * @generated from field: optional uint32 memory_gb = 2;
+   */
+  memoryGb?: number | undefined;
+
+  /**
+   * @generated from field: optional string arch = 3;
+   */
+  arch?: string | undefined;
+
+  /**
+   * @generated from field: optional string os = 4;
+   */
+  os?: string | undefined;
+
+  /**
+   * @generated from field: optional string unknown = 5;
+   */
+  unknown?: string | undefined;
+};
+
+/**
+ * Describes the message hobo.ci.RunnerMachineRequirement.
+ * Use `create(RunnerMachineRequirementSchema)` to create a new message.
+ */
+export const RunnerMachineRequirementSchema: GenMessage<RunnerMachineRequirement> = /*@__PURE__*/
+  messageDesc(file_runner_route, 0);
 
 /**
  * @generated from message hobo.ci.RunnerOrderStep
@@ -40,7 +77,7 @@ export type RunnerOrderStep = Message<"hobo.ci.RunnerOrderStep"> & {
  * Use `create(RunnerOrderStepSchema)` to create a new message.
  */
 export const RunnerOrderStepSchema: GenMessage<RunnerOrderStep> = /*@__PURE__*/
-  messageDesc(file_runner_route, 0);
+  messageDesc(file_runner_route, 1);
 
 /**
  * When a routed job that failed for a reason outside its own steps is run
@@ -75,7 +112,7 @@ export type RunnerRetryPolicy = Message<"hobo.ci.RunnerRetryPolicy"> & {
  * Use `create(RunnerRetryPolicySchema)` to create a new message.
  */
 export const RunnerRetryPolicySchema: GenMessage<RunnerRetryPolicy> = /*@__PURE__*/
-  messageDesc(file_runner_route, 1);
+  messageDesc(file_runner_route, 2);
 
 /**
  * The ordered runner preference of an account or a repository. A job takes the
@@ -107,6 +144,16 @@ export type RunnerOrder = Message<"hobo.ci.RunnerOrder"> & {
    * @generated from field: uint32 auto_size_vcpus = 4;
    */
   autoSizeVcpus: number;
+
+  /**
+   * @generated from field: hobo.ci.RunnerMachineRequirement machine = 5;
+   */
+  machine?: RunnerMachineRequirement | undefined;
+
+  /**
+   * @generated from field: map<string, hobo.ci.RunnerMachineRequirement> job_machines = 6;
+   */
+  jobMachines: { [key: string]: RunnerMachineRequirement };
 };
 
 /**
@@ -114,7 +161,7 @@ export type RunnerOrder = Message<"hobo.ci.RunnerOrder"> & {
  * Use `create(RunnerOrderSchema)` to create a new message.
  */
 export const RunnerOrderSchema: GenMessage<RunnerOrder> = /*@__PURE__*/
-  messageDesc(file_runner_route, 2);
+  messageDesc(file_runner_route, 3);
 
 /**
  * What a relay job allows for one step: the labels it would ask that step for.
@@ -138,7 +185,7 @@ export type RunnerRelayInput = Message<"hobo.ci.RunnerRelayInput"> & {
  * Use `create(RunnerRelayInputSchema)` to create a new message.
  */
 export const RunnerRelayInputSchema: GenMessage<RunnerRelayInput> = /*@__PURE__*/
-  messageDesc(file_runner_route, 3);
+  messageDesc(file_runner_route, 4);
 
 /**
  * One relay job's question: which runner should the job behind it ask for.
@@ -211,7 +258,7 @@ export type RunnerRouteRequest = Message<"hobo.ci.RunnerRouteRequest"> & {
  * Use `create(RunnerRouteRequestSchema)` to create a new message.
  */
 export const RunnerRouteRequestSchema: GenMessage<RunnerRouteRequest> = /*@__PURE__*/
-  messageDesc(file_runner_route, 4);
+  messageDesc(file_runner_route, 5);
 
 /**
  * A step the walk passed over, and why.
@@ -242,7 +289,7 @@ export type RunnerRouteSkip = Message<"hobo.ci.RunnerRouteSkip"> & {
  * Use `create(RunnerRouteSkipSchema)` to create a new message.
  */
 export const RunnerRouteSkipSchema: GenMessage<RunnerRouteSkip> = /*@__PURE__*/
-  messageDesc(file_runner_route, 5);
+  messageDesc(file_runner_route, 6);
 
 /**
  * The answer, kept so "where did this job run, and why" can be read later.
@@ -304,5 +351,5 @@ export type RunnerRouteDecision = Message<"hobo.ci.RunnerRouteDecision"> & {
  * Use `create(RunnerRouteDecisionSchema)` to create a new message.
  */
 export const RunnerRouteDecisionSchema: GenMessage<RunnerRouteDecision> = /*@__PURE__*/
-  messageDesc(file_runner_route, 6);
+  messageDesc(file_runner_route, 7);
 

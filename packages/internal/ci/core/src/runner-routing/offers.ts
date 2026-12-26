@@ -48,6 +48,9 @@ export type RunnerAccountFacts = Readonly<{
 	extraPoolLabels?: readonly string[];
 	unhealthyOfferIds?: ReadonlySet<string>;
 	publicRepositoryOfferIds?: ReadonlySet<string>;
+	repositoryAccessByOffer?:
+		| ReadonlyMap<string, NonNullable<RunnerProviderState["repositoryAccess"]>>
+		| undefined;
 	hoboCapacity?: FleetCapacity;
 	pricingWindow?: Readonly<{ at: string; minutes: number }>;
 }>;
@@ -197,6 +200,9 @@ export function runnerProvidersFromAccount(
 				activeJobs: Math.max(occupancy.activeJobs, holding.length),
 				healthy: breakerClosed && occupancy.healthy,
 				commercial,
+				repositoryAccess: facts.repositoryAccessByOffer
+					? (facts.repositoryAccessByOffer.get(offer.id) ?? [])
+					: undefined,
 				publicRepositoriesEnabled:
 					facts.publicRepositoryOfferIds?.has(offer.id) === true,
 				payer: ciPayerId(offer),
