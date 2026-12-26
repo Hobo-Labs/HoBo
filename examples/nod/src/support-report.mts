@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { revision } from "./images.ts";
-import { localNodStatus } from "./status.mts";
+import { nodPort } from "./ingress.mts";
+import { installedAddress, localNodStatus } from "./status.mts";
 
 export function formatLocalNodSupportReport(
 	status: Pick<
@@ -21,5 +22,9 @@ export function formatLocalNodSupportReport(
 }
 
 if (import.meta.main) {
-	console.log(formatLocalNodSupportReport(await localNodStatus()));
+	console.log(
+		formatLocalNodSupportReport(
+			await localNodStatus(nodPort, await installedAddress()),
+		),
+	);
 }

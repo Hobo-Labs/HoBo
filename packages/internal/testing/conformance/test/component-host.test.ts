@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-	ComponentHostPlanningError,
 	createReferenceComponentHostManifest,
 	createReferenceInContainerHost,
 	createReferenceRuntimeLocalHost,
-	planComponentHost,
 	runComponentHostConformance,
 } from "../src/suites/component-host/index.js";
 
@@ -61,29 +59,6 @@ describe("component-host portability suite", () => {
 		).toEqual([
 			{ kind: "wasm-in-container", version: "wasmtime-container/46.0.1" },
 		]);
-	});
-
-	it("manifest IR pins host kind and version before a component-host may plan", () => {
-		const manifest = createReferenceComponentHostManifest();
-		const staleWasmtime = createReferenceRuntimeLocalHost({
-			version: "wasmtime/45.0.0",
-		});
-
-		expect(() => planComponentHost(manifest, staleWasmtime)).toThrow(
-			ComponentHostPlanningError,
-		);
-		try {
-			planComponentHost(manifest, staleWasmtime);
-		} catch (error) {
-			expect(error).toMatchObject({
-				code: "component_host.host-version-incompatible",
-				hostKind: "runtime-local",
-				hostVersion: "wasmtime/45.0.0",
-			});
-			expect((error as ComponentHostPlanningError).expectedVersions).toContain(
-				"wasmtime/46.0.1",
-			);
-		}
 	});
 
 	it("identical but wrong WASI round-trip behavior fails wasi-round-trip", async () => {

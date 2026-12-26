@@ -172,6 +172,7 @@ export async function commentOnConflict(
 	}
 	await http.github(path, {
 		method: "POST",
+		writes: "pull request",
 		body: JSON.stringify({
 			body: `${COMMENT_MARKER}\nThis pull request is in the merge queue but conflicts with \`main\`, so the queue builds nothing for it. Conflicting files: ${fileList(entry.files)}.\n\nTo land it, ${conflictAdvice(entry.number)}.`,
 		}),

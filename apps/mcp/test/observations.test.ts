@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createHoboCli } from "@hobo/commands";
 import { expect, it, vi } from "vitest";
 import { parseObservationPage } from "../src/_generated/cue/mcp_observations/parse.js";
@@ -329,4 +330,70 @@ it("rejects local audit cursors across independent windows with identical grant 
 			)
 		).code,
 	).toBe("MCP_CURSOR_INVALID");
+});
+it("keeps the exported audit across a profile rollback without restoring the revoked window", async () => {
+	const read = vi.fn<ObservationProjection>(async () => ({
+		rows: [row],
+		more: true,
+	}));
+	const { server, grant, run } = setup(read);
+	let current = 1;
+	const issue = (
+		version: number,
+		profile: "governance-observer" | "delivery-advisor",
+	) =>
+		restrictMonitoring(grant, {
+			profile,
+			cwd: "/yard",
+			camp: "prod",
+			version: String(version),
+			isCurrent: () => version === current,
+		});
+	const observer = issue(current, "governance-observer");
+	const page = parseObservationPage(
+		(await server.callTool(source, {}, observer)).output,
+	);
+	expect(page.cursor).toBeTruthy();
+	const resume = { args: [page.cursor ?? ""] };
+	await server.callTool("cd", { args: ["rollback"] }, observer);
+	const exported = server.getAuditEvents();
+	const audit = "governance-audit";
+	const projected = parseObservationPage(
+		(await server.callTool(audit, {}, observer)).output,
+	);
+	expect(projected.rows.map((r) => r.state)).toEqual(["allowed", "denied"]);
+	expect(projected.rows.map((r) => r.evidence)).toEqual(
+		exported.map((event) =>
+			createHash("sha256").update(JSON.stringify(event)).digest("hex"),
+		),
+	);
+	expect(
+		parseObservationPage((await server.callTool(audit, {}, observer)).output)
+			.rows,
+	).toEqual(projected.rows);
+	const advisor = issue(++current, "delivery-advisor");
+	expect(server.authorizedTools(observer)).toEqual([]);
+	expect(server.authorizedTools(advisor)).toEqual(["cd"]);
+	for (const caller of [observer, advisor]) {
+		expect((await server.callTool(source, resume, caller)).code).toBe(
+			"MCP_SCOPE_DENIED",
+		);
+		expect((await server.callTool(audit, {}, caller)).code).toBe(
+			"MCP_SCOPE_DENIED",
+		);
+	}
+	const restored = issue(++current, "governance-observer");
+	expect(server.authorizedTools(advisor)).toEqual([]);
+	expect(server.authorizedTools(observer)).toEqual([]);
+	expect(
+		parseObservationPage((await server.callTool(audit, {}, restored)).output)
+			.rows,
+	).toEqual([]);
+	expect((await server.callTool(source, resume, restored)).code).toBe(
+		"MCP_CURSOR_INVALID",
+	);
+	expect((await server.callTool(source, {}, restored)).ok).toBe(true);
+	expect(server.getAuditEvents().slice(0, exported.length)).toEqual(exported);
+	expect(read).toHaveBeenCalledTimes(2);
+	expect(run).not.toHaveBeenCalled();
 });
