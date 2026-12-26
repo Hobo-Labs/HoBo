@@ -215,7 +215,7 @@ for (const scenario of [
 		const child = spawn(
 			process.execPath,
 			[resolve(scriptRoot, "live-server.mjs")],
-			{ cwd: root, stdio: "ignore" },
+			{ cwd: root, stdio: ["ignore", "ignore", "inherit"] },
 		);
 		const app = createServer();
 		let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;

@@ -142,7 +142,7 @@ for (const withWrapper of [true, false]) {
 		);
 		const child = spawn(process.execPath, [serverScript], {
 			cwd: directory,
-			stdio: "ignore",
+			stdio: ["ignore", "ignore", "inherit"],
 		});
 		let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 		const app = createServer();
