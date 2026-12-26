@@ -1,4 +1,4 @@
-import { clone } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { minorUnits } from "@hobo/core/measure";
 import { type Lease, LeaseSchema, type Offer } from "./_generated/ci_pb.js";
 import { allocationQuote } from "./decimal-allocation.js";
@@ -44,8 +44,9 @@ export function usageBeyondReport(
 	return usage.map((lease) => {
 		const absorbed = Math.min(covered, lease.paidMicros);
 		covered -= absorbed;
-		const next = clone(LeaseSchema, lease);
-		next.paidMicros -= absorbed;
-		return next;
+		return create(LeaseSchema, {
+			...lease,
+			paidMicros: lease.paidMicros - absorbed,
+		});
 	});
 }

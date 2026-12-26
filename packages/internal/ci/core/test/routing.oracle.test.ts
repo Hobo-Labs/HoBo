@@ -1337,6 +1337,8 @@ const refusals = [
 	["missing payer", "budget.payer-unidentified", ""],
 	["duplicate offer payer", "budget.invalid-payer-inventory", ""],
 	["strict admission", "budget.policy.native-bound", "spot"],
+	["machine too small", "offer.machine-too-small", "spot"],
+	["working offer busy", "offer.unhealthy", ""],
 ] as const;
 type RefusalCase = (typeof refusals)[number][0];
 const refusalLaw = "refused-route";
@@ -1364,6 +1366,7 @@ oracleProperty({
 		const a = account([o]);
 		let at = now;
 		const leases: Lease[] = [];
+		const options: Partial<CiRoutingOptions> = {};
 		const window = (start: number, end: number) => ({
 			...policy(),
 			periodKind: "fixed-window",
@@ -1416,6 +1419,22 @@ oracleProperty({
 			"strict admission": () => {
 				a.budgetPolicy = { ...policy(), enforcement: "strict" };
 			},
+			"machine too small": () => {
+				options.machine = { vcpus: 4 };
+				options.machineOf = () => ({ vcpus: 2, memoryGb: 8 });
+			},
+			"working offer busy": () => {
+				a.offers.push(offer("working", "blacksmith", { concurrency: 1 }));
+				leases.push(
+					create(LeaseSchema, {
+						accountId: "ci",
+						provider: "blacksmith",
+						providerAccountId: "working",
+						state: "running",
+					}),
+				);
+				options.unhealthyOfferIds = new Set(["spot"]);
+			},
 		} satisfies Record<RefusalCase, () => void>;
 		setFault[fault]();
 		const diagnostics: Array<{
@@ -1425,6 +1444,7 @@ oracleProperty({
 		}> = [];
 		try {
 			const chosen = route(a, leases, at, {
+				...options,
 				providers: oracleProviders,
 				onRefusal: (r) =>
 					diagnostics.push({
@@ -2374,6 +2394,20 @@ const passedOverCases = {
 			detail: "projected metric exceeds its ceiling: provider.cost",
 		},
 	},
+	"too small": {
+		fields: { id: "small" },
+		expected: {
+			reason: "no_size",
+			detail: "job needs 4 vCPU; this machine class has 2",
+		},
+	},
+	unhealthy: {
+		fields: { id: "slow" },
+		expected: {
+			reason: "provider_unhealthy",
+			detail: "it has stopped starting jobs",
+		},
+	},
 	dearer: {
 		fields: { priceMicrosPerMinute: 5, freeMinutes: 0 },
 		expected: {
@@ -2418,6 +2452,8 @@ oracleProperty({
 				"account budget",
 				"provider budget",
 				"policy ceiling",
+				"too small",
+				"unhealthy",
 				"dearer",
 			),
 			reverse: fc.boolean(),
@@ -2496,6 +2532,10 @@ oracleProperty({
 									detail: "the shared budget refused it",
 								}
 							: undefined,
+					machine: { vcpus: 4 },
+					machineOf: ({ id }) =>
+						id === "small" ? { vcpus: 2, memoryGb: 8 } : undefined,
+					unhealthyOfferIds: new Set(["slow"]),
 				},
 			);
 			observe("route", {
