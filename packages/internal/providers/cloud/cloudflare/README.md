@@ -35,7 +35,10 @@ Capability Manifest.
   one hostname share its load balancer, so revoking a plan that a later plan
   replaced leaves the load balancer in place. `revoke()` reports `ok: false`
   until the load balancer and, with `deleteCreatedPoolsOnRevoke`, every pool
-  with the route's marker are gone; call it again to finish. Pools created by
+  with the route's marker are gone; call it again to finish. A load balancer
+  mapped with `loadBalancerIdsByPlan` is never deleted: it keeps the
+  configuration HoBo last applied, and `revoke()` stays `ok: false` with a note
+  that says so. Set the configuration you want in Cloudflare. Pools created by
   HoBo versions without the marker are not recognised and stay.
 - Set `proxied: true` when Cloudflare should proxy requests to the load
   balancer's hostname. An update replaces the whole load balancer, and
@@ -115,7 +118,10 @@ Use `createCloudflareWorkerVersionAdapter` for two approved versions of the same
 account and script. Supply a scoped owner credential reference, the control
 verifier and a durable mutation journal. The verifier must bind the original
 module digest, version ID, Cloudflare ETag and binding digest to the approved
-release. `adopt` checks an existing receipt against Cloudflare. `upload` sends
+release. Pass `owner`, and `imports` for a script the operator hands over, so
+that `upload`, `shift` and `restore` first prove the parent Worker from its
+`hobo-owner` tag. Without an owner the approved receipt is the only proof.
+`adopt` checks an existing receipt against Cloudflare. `upload` sends
 one completed UTF-8 module as a new version and leaves traffic unchanged.
 
 Pin the current deployment ID and assign whole percentages totaling 100.
@@ -448,21 +454,58 @@ const outcome = await registry.get("cloudflare.r2/v1")?.reconcile(
 );
 ```
 
-### Convergence is the point
+### Convergence
 
-Every `reconcile()` is **read-or-create**: it asks Cloudflare whether a resource
-with the deterministic name already exists — by a direct `GET` where the API
-offers one, by a fully paged list where it does not — *before* it creates
-anything, then applies only the mutable deltas. Running it twice yields the same
-`physicalId` and exactly one resource, which is what makes a crashed half-apply
-safe to re-run. `delete()` treats a 404 as success for the same reason.
+Every `reconcile()` asks Cloudflare whether a resource with the deterministic
+name already exists, by a direct `GET` where the API offers one and by a fully
+paged list where it does not, before it creates anything. It then applies only
+the mutable deltas. `delete()` reads first and treats an absent resource as
+success.
 
 Actions are reported precisely: `create` when nothing was there, `update` when a
-delta was applied, `noop` when the request already named the resource and
-nothing changed, and `adopt` when the resolver found a resource the request did
-not know about. **`replace` is never emitted** — replacing a bucket, a database,
-or a KV namespace destroys data, so drift on an immutable field is reported as a
-diagnostic and left for a human.
+delta was applied, `noop` when the request recorded the resource and nothing
+changed, and `adopt` when the resource is proven to belong to this deployment
+but the request had not recorded its id. **`replace` is never emitted.**
+Replacing a bucket, a database, or a KV namespace destroys data, so drift on an
+immutable field is reported as a diagnostic and left for a human.
+
+### Which resources HoBo may change
+
+A resource found by name is changed or deleted only when HoBo can prove this
+deployment created it. Otherwise the call is refused with
+`RESOLVER_OWNERSHIP_UNPROVEN` and the resource is left as it was. A read refuses
+it too when the request names an owner.
+
+| Product | Proof |
+| --- | --- |
+| Workers | The `hobo-owner=<mark>` tag that HoBo sends in the upload metadata and reads from the script's `/settings`. An update sends the Worker's other tags back with it. |
+| Worker versions and traffic (`createCloudflareWorkerVersionAdapter`) | The parent script's `hobo-owner` tag when the adapter has an `owner`. Without one, the approved version receipt. |
+| D1, KV, Queues | The id Cloudflare minted, recorded from the create. |
+| R2, Pages | The recorded id: `<accountId>/<name>`, or `<accountId>/<jurisdiction>/<name>` for an R2 bucket in a jurisdiction. Cloudflare addresses both by name, so a bucket or project that was deleted and then created again under the same name by someone else looks the same. |
+| Cron Triggers | Never written or removed. |
+| DNS records (`createCloudflareDnsProvider`) | The comment `hobo-managed dns <digest>`, where the digest covers the tenant and the zone. Another tenant's record is refused. Two deployments of one tenant in one zone share the digest. |
+| Load balancers and pools (`createCloudflareTrafficRouting`) | The `hobo-managed` description with a digest of the tenant, zone and hostname, or the operator's mapping. A mapped load balancer or pool is changed but never deleted. |
+
+A resource named `hobo-<owner's name mark>` is also proven. To hand an existing
+resource to a deployment, list its name in `request.imports`.
+
+R2, Pages and Worker ids carry the account they were recorded in. When the host
+is pointed at another account, or R2 at another jurisdiction, `reconcile`,
+`delete` and `read` refuse the recorded id before any call, because the same
+name there can belong to someone else.
+
+The create calls of D1, KV, Queues, R2 and Pages accept no tag or comment. When
+the answer to one of those creates is lost before its id is recorded, and the
+name does not contain the owner's mark, the retry refuses the resource instead
+of taking it over. Remove it, or rename one of the two. D1 read replication is
+part of the create call, so no second write is needed.
+
+The Workers upload has no create-only condition. HoBo reads first and uploads
+only when nothing was found; a Worker created by someone else between those two
+calls is overwritten.
+
+Everything created in a Cloudflare temporary account lives in an account HoBo
+provisioned for that purpose, so those paths carry no mark.
 
 ### Credentials are locators
 
@@ -564,15 +607,15 @@ resolvers are the effectful edge of that flow, not its owner.
 | Product | Covered | Not covered |
 |---|---|---|
 | `cloudflare.r2/v1` | `GET`/`POST`/`DELETE` `/accounts/{id}/r2/buckets[/{name}]`, `cf-r2-jurisdiction` header, `locationHint`, `storageClass` | public/managed domains (`publicBucket` is reported as a diagnostic, not applied), CORS rules, lifecycle rules, event notifications, sippy, the S3 data plane |
-| `cloudflare.d1/v1` | `GET ?name=`, `POST`, `PATCH` (read replication), `DELETE` on `/accounts/{id}/d1/database` | query execution, imports/exports, time-travel restore, per-database Worker bindings |
+| `cloudflare.d1/v1` | `GET ?name=`, `POST` (with read replication), `PATCH` (read replication), `DELETE` on `/accounts/{id}/d1/database` | query execution, imports/exports, time-travel restore, per-database Worker bindings |
 | `cloudflare.kv/v1` | paged `GET`, `POST`, `DELETE` on `/accounts/{id}/storage/kv/namespaces` | key read/write/list (`ttlSeconds` is per write and is reported as a diagnostic), bulk operations, namespace rename |
-| `cloudflare.cron-triggers/v1` | `GET`/`PUT` `/accounts/{id}/workers/scripts/{script}/schedules`: adds the schedule's `cron` (its `desired.cron`, from the Bindle's cadence trait) to the Worker it runs (`desired.target`, its one dependency), keeping the script's other triggers; delete removes only that cron | a Worker that does not exist yet (refused: deploy it first), a schedule on anything but a Worker |
+| `cloudflare.cron-triggers/v1` | `GET` `/accounts/{id}/workers/scripts/{script}/schedules`: confirms that the Worker (`desired.target`) already runs the requested `desired.cron` | adding or removing a trigger (refused: the update replaces the whole list), a Worker that does not exist yet (refused: deploy it first), a schedule on anything but a Worker |
 | `cloudflare.queues/v1` | paged `GET`, `POST`, `PUT` (queue `settings`), `DELETE` on `/accounts/{id}/queues` | consumers (`maxBatchSize` / `maxRetries` are consumer-scoped and reported as diagnostics), producers, dead-letter wiring, message push/pull |
 | `cloudflare.workers/v1` | Native settings and single-module source `GET`, `PUT` module upload (`multipart/form-data`), explicit Workers.dev `GET`/`POST`, observed account subdomain, `DELETE` | routes, custom domains, secret provisioning (cron triggers: `cloudflare.cron-triggers/v1`), tail/logs, versions and gradual deployments, Durable Object migrations, multi-module source proof |
 | `cloudflare.pages/v1` | `GET`, `POST`, `PATCH` (production branch), `DELETE` on `/accounts/{id}/pages/projects[/{name}]` | deployments (upload, rollback, retry), custom domains, build config beyond the production branch, Pages Functions |
 
 Workers compare the actual native source digest and requested settings before
-uploading. An unchanged Worker is adopted or reported as a noop. Source proof
+uploading. An unchanged Worker of this deployment is not uploaded again. Source proof
 preserves UTF-8 bytes, including BOM and line endings; malformed multipart,
 unexpected modules and artifacts exceeding the bounded readback contract fail
 closed. A settings response without source cannot establish readiness. Missing

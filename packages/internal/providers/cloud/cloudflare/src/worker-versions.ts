@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import {
+	claimOwnership,
 	type HttpTransport,
+	type OwnedResource,
+	type ResolveRequest,
 	type ResourceMutationJournal,
 	stableDigest,
 } from "@hobo/core";
@@ -25,7 +28,10 @@ import type {
 	WorkerVersionUpload,
 } from "./_generated/cue/data_models/types.js";
 import {
+	CLOUDFLARE_WORKERS_PRODUCT_ID,
 	type CloudflareResolverOptions,
+	claimWorkerScript,
+	cloudflarePhysicalId,
 	parseCloudflareEnvelope,
 	sendCloudflareRequest,
 	WORKER_MULTIPART_BOUNDARY,
@@ -37,6 +43,8 @@ type Action = "adopt" | "upload" | "inspect" | "shift" | "restore";
 export interface CloudflareWorkerVersionOptions
 	extends CloudflareResolverOptions {
 	readonly mutationJournal: ResourceMutationJournal;
+	readonly owner?: ResolveRequest["owner"];
+	readonly imports?: ResolveRequest["imports"];
 	readonly verifyWorkerControl: (input: {
 		readonly action: Action;
 		readonly accountId: string;
@@ -113,6 +121,35 @@ function versionId(raw: JsonValue | undefined) {
 function refPayload(ref: WorkerVersionRef) {
 	return { ...ref };
 }
+interface VersionWrite {
+	readonly body: string;
+	readonly authority: OwnedResource;
+	readonly multipart?: boolean;
+}
+function claimVersion(
+	ref: WorkerVersionRef,
+	physicalId: string,
+	credentialRef: string,
+): OwnedResource {
+	return claimOwnership(
+		{
+			ref: {
+				slot: "service",
+				productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
+				logicalId: ref.scriptName,
+				physicalId: ref.versionId,
+			},
+			desired: {},
+			credentialRef,
+		},
+		{
+			label: "Worker version",
+			name: ref.scriptName,
+			physicalId,
+			evidence: { kind: "recorded-id" },
+		},
+	);
+}
 function compatibleResources(record: JsonObject, ref: WorkerVersionRef) {
 	const resources = record.resources;
 	if (
@@ -160,6 +197,7 @@ function compatibleResources(record: JsonObject, ref: WorkerVersionRef) {
 			incompatible();
 	}
 	return {
+		versionId: record.id,
 		bindings,
 		runtime,
 		classes: stableDigest([tag ?? null, handlers, declarations]),
@@ -272,19 +310,27 @@ export function createCloudflareWorkerVersionAdapter(
 				"A scoped owner credential locator is required.",
 			);
 		}
-		return async (suffix: string, body?: string, multipart = false) => {
+		return async (suffix: string, write?: VersionWrite) => {
 			try {
-				const response = await sendCloudflareRequest(guarded, token, {
-					path: `/accounts/${ref.accountId}/workers/scripts/${ref.scriptName}/${suffix}`,
-					method: body === undefined ? "GET" : "POST",
-					...(body === undefined ? undefined : { rawBody: body }),
-					...(multipart
-						? {
-								contentType: `multipart/form-data; boundary=${WORKER_MULTIPART_BOUNDARY}`,
-							}
-						: undefined),
-				});
-				if (!body && response.status === 404) return undefined;
+				const path = `/accounts/${ref.accountId}/workers/scripts/${ref.scriptName}/${suffix}`;
+				const response = await sendCloudflareRequest(
+					guarded,
+					token,
+					write === undefined
+						? { path, method: "GET" }
+						: {
+								path,
+								method: "POST",
+								authority: write.authority,
+								rawBody: write.body,
+								...(write.multipart
+									? {
+											contentType: `multipart/form-data; boundary=${WORKER_MULTIPART_BOUNDARY}`,
+										}
+									: undefined),
+							},
+				);
+				if (!write && response.status === 404) return undefined;
 				if (response.status < 200 || response.status > 299) incomplete();
 				const result = parseCloudflareEnvelope(
 					response,
@@ -293,7 +339,7 @@ export function createCloudflareWorkerVersionAdapter(
 				if (!isJsonObject(result)) incomplete();
 				return result;
 			} catch {
-				if (body !== undefined)
+				if (write !== undefined)
 					fail(
 						"UNKNOWN_OUTCOME",
 						"Inspect the Worker version or deployment before trying another operation.",
@@ -315,6 +361,35 @@ export function createCloudflareWorkerVersionAdapter(
 				"The pinned Worker version is unavailable. Choose an existing compatible version.",
 			);
 		return compatibleResources(record, ref);
+	}
+	async function claimWorker(
+		request: Request,
+		ref: WorkerVersionRef,
+		observedVersionId: string,
+	): Promise<OwnedResource> {
+		const { owner, imports } = options;
+		if (owner === undefined)
+			return claimVersion(ref, observedVersionId, credentialRef);
+		const settings = await request("settings");
+		if (!settings) incomplete();
+		return claimWorkerScript(
+			{
+				ref: {
+					slot: "service",
+					productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
+					logicalId: ref.scriptName,
+				},
+				desired: {},
+				credentialRef,
+				owner,
+				...(imports === undefined ? undefined : { imports }),
+			},
+			{
+				name: ref.scriptName,
+				physicalId: cloudflarePhysicalId(ref.accountId, [], ref.scriptName),
+			},
+			settings,
+		);
 	}
 	async function current(request: Request) {
 		const result = await request("deployments");
@@ -386,6 +461,7 @@ export function createCloudflareWorkerVersionAdapter(
 		const requestDigest = stableDigest(["upload", desired]);
 		const request = await authorize(base, "upload", desired);
 		const previous = await readVersion(request, base, true);
+		const owned = await claimWorker(request, base, previous.versionId);
 		const { bindings, runtime } = previous;
 		if (
 			bindings.some(
@@ -423,7 +499,11 @@ export function createCloudflareWorkerVersionAdapter(
 				"UNKNOWN_OUTCOME",
 				"The version upload was already attempted. Adopt its verified version ID without uploading again.",
 			);
-		const result = await request("versions", body, true);
+		const result = await request("versions", {
+			body,
+			authority: owned,
+			multipart: true,
+		});
 		const id = versionId(result?.id);
 		if (id === base.versionId) wrong();
 		const version = await request(`versions/${id}`);
@@ -500,6 +580,7 @@ export function createCloudflareWorkerVersionAdapter(
 		const prior = await readVersion(request, previous, true);
 		const next = await readVersion(request, candidate);
 		if (prior.classes !== next.classes) incompatible();
+		const owned = await claimWorker(request, previous, prior.versionId);
 		const marker = `hobo-worker-${requestDigest}`;
 		function observe(row: JsonObject, requestedDeploymentId?: string) {
 			const live = weights(row, previous, candidate);
@@ -564,14 +645,14 @@ export function createCloudflareWorkerVersionAdapter(
 				{ version_id: candidate.versionId, percentage: candidatePercent },
 			].filter((row) => row.percentage > 0);
 			try {
-				const created = await request(
-					"deployments",
-					JSON.stringify({
+				const created = await request("deployments", {
+					body: JSON.stringify({
 						strategy: "percentage",
 						versions,
 						annotations: { "workers/message": marker },
 					}),
-				);
+					authority: owned,
+				});
 				requestedDeploymentId = versionId(created?.id);
 			} catch (error) {
 				if (

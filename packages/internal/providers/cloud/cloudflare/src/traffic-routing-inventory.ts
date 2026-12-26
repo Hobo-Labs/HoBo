@@ -44,6 +44,10 @@ export function routeMarker(zoneId: string, plan: RoutingPlan): string {
 	return `hobo-managed route ${identityDigest(tenantId, zoneId, service.toLowerCase())}`;
 }
 
+export function dnsRecordMarker(tenantId: string, zoneId: string): string {
+	return `hobo-managed dns ${identityDigest(tenantId, zoneId)}`;
+}
+
 export function poolName(
 	marker: string,
 	backendId: string,

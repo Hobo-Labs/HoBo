@@ -129,6 +129,7 @@ import {
 	type DurableEventStore,
 	type HttpTransport,
 	type PrincipalRef,
+	parseResolveRequest,
 	ResolverError,
 	type StreamHead,
 } from "@hobo-labs/core";
@@ -232,6 +233,7 @@ import {
 	catalogCampBinding,
 	catalogRealizedProvider,
 } from "./provider-hosting-catalog.js";
+import { deploymentOwner } from "./resolver-iac-provider.js";
 
 export { CD_SVID_SIGNING_KEY } from "./cd-svid-issuer.js";
 
@@ -2150,7 +2152,14 @@ export function createCatalogResolverRealizer(
 			for (const original of requests) {
 				await holdCamp();
 				const prepared = await binding.materialize?.(original);
-				const request = prepared?.request ?? original;
+				const wanted = prepared?.request ?? original;
+				const request = parseResolveRequest({
+					...wanted,
+					ref: { ...wanted.ref },
+					...(binding.mode === "converge" && {
+						owner: deploymentOwner(ctx.tenant, input.campId),
+					}),
+				});
 				const outcome =
 					mode === "converge"
 						? await resolver.reconcile(request, http)
@@ -2171,7 +2180,7 @@ export function createCatalogResolverRealizer(
 				if (!ready) pending = true;
 				resources.push({
 					resource: request.ref.logicalId,
-					physicalId: outcome?.physicalId ?? "",
+					physicalId: outcome && !outcome.unproven ? outcome.physicalId : "",
 					healthy: ready,
 				});
 			}

@@ -24,7 +24,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { JsonObject } from "../src/json.js";
 import {
 	createResolverBackedIacProvider,
-	iacResourceOwner,
+	deploymentOwner,
 } from "../src/resolver-iac-provider.js";
 
 // A Secrets Manager secret scheduled for deletion, through the resolver-backed
@@ -141,7 +141,7 @@ function accountWith(deletedDate: number | undefined) {
 			Tags: [
 				{
 					Key: "hobo:owner",
-					Value: iacResourceOwner("hobo-dev", DEPLOYMENT_ID, NAME),
+					Value: deploymentOwner("hobo-dev", DEPLOYMENT_ID),
 				},
 			],
 			...(state.deletedDate === undefined

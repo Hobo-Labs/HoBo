@@ -118,7 +118,14 @@ it.each(["netlify", "vercel"])(
 				return json({ id: "site-1", name: "site", account_id: "account" });
 			}
 			if (url.pathname.startsWith("/v9/projects/"))
-				return json({ id: "prj_one", accountId: "team_one", framework: null });
+				return json({
+					id: "prj_one",
+					name: "site",
+					accountId: "team_one",
+					framework: null,
+				});
+			if (url.pathname === "/v10/projects/prj_one/env")
+				return json({ envs: [] });
 			if (url.pathname === "/v7/deployments")
 				return json({
 					deployments: posts ? [{ uid: "dpl_one", meta }] : [],

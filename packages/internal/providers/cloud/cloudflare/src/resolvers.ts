@@ -8,15 +8,6 @@
  * `ResourceResolver` talks to `https://api.cloudflare.com/client/v4` over an
  * injected, guarded transport and reconciles one product at a time.
  *
- * The property that makes that safe is convergence. Every `reconcile()` here is
- * read-or-create: it asks Cloudflare whether a resource with the deterministic
- * name already exists (by direct GET where the API offers one, by a paged list
- * where it does not) *before* it creates anything, then applies only the
- * mutable deltas. Running it twice produces the same `physicalId` and exactly
- * one resource — which is what makes a crashed half-apply safe to re-run
- * instead of something an operator has to reconcile by hand. `delete()` treats
- * "already gone" as success for the same reason.
- *
  * Nothing here reaches for a global `fetch`, and nothing reads a clock or a
  * random source: request bodies are a pure function of the request.
  *
@@ -39,8 +30,11 @@
 
 import { createHash } from "node:crypto";
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
 	type HttpTransport,
+	type OwnedResource,
 	parseResolveRequest,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
@@ -48,8 +42,8 @@ import {
 	type ResolverAction,
 	ResolverError,
 	type ResourceResolver,
+	resourceOwnerMark,
 	type SlotBinding,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import {
@@ -341,8 +335,7 @@ function resultArray(
 	return out;
 }
 
-interface CloudflareCall {
-	readonly method: TransportMethod;
+interface CloudflareRequest {
 	/** `/client/v4`-relative, with every dynamic segment already encoded. */
 	readonly path: string;
 	readonly json?: unknown;
@@ -350,6 +343,8 @@ interface CloudflareCall {
 	readonly contentType?: string;
 	readonly headers?: Readonly<Record<string, string>>;
 }
+
+type CloudflareCall = CloudflareRequest & AuthorizedCall;
 
 async function send(
 	transport: HttpTransport,
@@ -375,6 +370,9 @@ async function send(
 		...(body !== undefined ? { body } : undefined),
 		timeoutMs: CLOUDFLARE_MAX_TIMEOUT_MS,
 		maxResponseBytes: CLOUDFLARE_MAX_RESPONSE_BYTES,
+		...(call.authority === undefined
+			? undefined
+			: { authority: call.authority }),
 	});
 }
 
@@ -430,7 +428,7 @@ interface CloudflareResolverContext {
 	/** The deterministic resource name: `desired.name`, else the logical id. */
 	readonly name: string;
 	readonly desired: JsonObject;
-	/** True when the caller already knows the physical id (adopt vs noop). */
+	readonly physicalId: string;
 	readonly knownPhysicalId: string | undefined;
 }
 
@@ -449,15 +447,28 @@ function outcome(
 	});
 }
 
-/**
- * Existing resource, no delta: `noop` when the caller already named it,
- * `adopt` when the resolver found something the request did not know about.
- * The distinction is the audit record — adoption of an unmanaged resource is a
- * fact an operator should be able to see, not something folded into "nothing
- * happened".
- */
 function settledAction(context: CloudflareResolverContext): ResolverAction {
 	return context.knownPhysicalId === undefined ? "adopt" : "noop";
+}
+
+function claimRecorded(
+	context: CloudflareResolverContext,
+	label: string,
+	physicalId: string,
+): OwnedResource {
+	return claimOwnership(context.request, {
+		label,
+		name: context.name,
+		physicalId,
+		evidence: { kind: "recorded-id" },
+	});
+}
+
+function refuseForeign(
+	context: CloudflareResolverContext,
+	claim: () => OwnedResource,
+): void {
+	if (context.request.owner !== undefined) claim();
 }
 
 function assertAccountId(accountId: string): string {
@@ -546,9 +557,31 @@ function knownPhysicalId(request: ResolveRequest): string | undefined {
 /** Per-product behaviour; the wrapper owns credentials, naming, and refusals. */
 interface CloudflareResolverSpec {
 	readonly productId: string;
+	readonly namedScope?: (desired: JsonObject) => readonly string[];
 	reconcile(context: CloudflareResolverContext): Promise<ResolveOutcome>;
 	read(context: CloudflareResolverContext): Promise<ResolveOutcome | undefined>;
 	remove(context: CloudflareResolverContext): Promise<void>;
+}
+
+function namedPhysicalId(
+	accountId: string,
+	scope: readonly string[],
+	name: string,
+): string {
+	return [accountId, ...scope, name].join("/");
+}
+
+function refuseAnotherScope(
+	productId: string,
+	recorded: string | undefined,
+	addressed: string,
+): void {
+	if (recorded === undefined || recorded === addressed) return;
+	throw new ResolverError(
+		"RESOLVER_PRODUCT_UNSUPPORTED",
+		`${productId}: this deployment recorded ${JSON.stringify(recorded)}, but the request addresses ${JSON.stringify(addressed)}, which is another resource. HoBo does not move one and did not change or delete either. Point the account, jurisdiction and name back at the recorded one, or delete it there first and deploy the new one without its recorded id`,
+		productId,
+	);
 }
 
 function createResolver(
@@ -568,15 +601,25 @@ function createResolver(
 				`cloudflare resolver for ${spec.productId} was handed a request for ${JSON.stringify(request.ref.productId)}; route the request through the registry rather than picking a resolver by hand`,
 			);
 		}
+		const name = resourceName(request, spec.productId);
+		const desired = desiredOf(request);
+		const recorded = knownPhysicalId(request);
+		const physicalId =
+			spec.namedScope === undefined
+				? name
+				: namedPhysicalId(accountId, spec.namedScope(desired), name);
+		if (spec.namedScope !== undefined)
+			refuseAnotherScope(spec.productId, recorded, physicalId);
 		const token = await resolveToken(request, options.resolveCredential);
 		return {
 			request,
 			transport: guardedCloudflareTransport(transport),
 			token,
 			accountId,
-			name: resourceName(request, spec.productId),
-			desired: desiredOf(request),
-			knownPhysicalId: knownPhysicalId(request),
+			name,
+			desired,
+			physicalId,
+			knownPhysicalId: recorded,
 		};
 	}
 
@@ -599,11 +642,16 @@ function createResolver(
 // R2 buckets — /client/v4/accounts/{account_id}/r2/buckets
 // ---------------------------------------------------------------------------
 
+function r2Jurisdiction(desired: JsonObject): string | undefined {
+	const jurisdiction = optionalString(desired, "jurisdiction");
+	return jurisdiction === "default" ? undefined : jurisdiction;
+}
+
 /** Jurisdiction is a header on *every* R2 call, not a body field. */
 function r2Headers(
 	context: CloudflareResolverContext,
 ): Readonly<Record<string, string>> {
-	const jurisdiction = optionalString(context.desired, "jurisdiction");
+	const jurisdiction = r2Jurisdiction(context.desired);
 	return jurisdiction === undefined
 		? {}
 		: { "cf-r2-jurisdiction": jurisdiction };
@@ -665,13 +713,22 @@ async function readR2(
 	return resultObject(envelope, `r2 get bucket ${context.name}`);
 }
 
+function claimR2(context: CloudflareResolverContext): OwnedResource {
+	return claimRecorded(context, "R2 bucket", context.physicalId);
+}
+
 const R2_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
+	namedScope: (desired) => {
+		const jurisdiction = r2Jurisdiction(desired);
+		return jurisdiction === undefined ? [] : [jurisdiction];
+	},
 	async read(context) {
 		const observed = await readR2(context);
 		if (observed === undefined) return undefined;
+		refuseForeign(context, () => claimR2(context));
 		return outcome(
 			settledAction(context),
-			context.name,
+			context.physicalId,
 			r2Outputs(context.name, observed),
 			r2Diagnostics(context, observed),
 		);
@@ -679,9 +736,10 @@ const R2_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 	async reconcile(context) {
 		const observed = await readR2(context);
 		if (observed !== undefined) {
+			claimR2(context);
 			return outcome(
 				settledAction(context),
-				context.name,
+				context.physicalId,
 				r2Outputs(context.name, observed),
 				r2Diagnostics(context, observed),
 			);
@@ -690,6 +748,7 @@ const R2_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 		const storageClass = optionalString(context.desired, "storageClass");
 		const response = await send(context.transport, context.token, {
 			method: "POST",
+			authority: "create",
 			path: r2Path(context),
 			headers: r2Headers(context),
 			json: {
@@ -704,14 +763,16 @@ const R2_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 		);
 		return outcome(
 			"create",
-			context.name,
+			context.physicalId,
 			r2Outputs(context.name, created),
 			r2Diagnostics(context, created),
 		);
 	},
 	async remove(context) {
+		if ((await readR2(context)) === undefined) return;
 		const response = await send(context.transport, context.token, {
 			method: "DELETE",
+			authority: claimR2(context),
 			path: r2Path(context, `/${encodeURIComponent(context.name)}`),
 			headers: r2Headers(context),
 		});
@@ -781,11 +842,19 @@ async function findD1(
 	);
 }
 
+function claimD1(
+	context: CloudflareResolverContext,
+	uuid: string,
+): OwnedResource {
+	return claimRecorded(context, "D1 database", uuid);
+}
+
 const D1_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findD1(context);
 		if (observed === undefined) return undefined;
 		const uuid = d1Uuid(observed, `d1 read ${context.name}`);
+		refuseForeign(context, () => claimD1(context, uuid));
 		return outcome(
 			settledAction(context),
 			uuid,
@@ -795,6 +864,7 @@ const D1_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 	},
 	async reconcile(context) {
 		const observed = await findD1(context);
+		const mode = d1ReplicationMode(context);
 		if (observed === undefined) {
 			const locationHint = optionalString(
 				context.desired,
@@ -805,11 +875,15 @@ const D1_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 				parseEnvelope(
 					await send(context.transport, context.token, {
 						method: "POST",
+						authority: "create",
 						path: d1Path(context),
 						json: {
 							name: context.name,
 							...(locationHint !== undefined
 								? { primary_location_hint: locationHint }
+								: undefined),
+							...(mode !== undefined
+								? { read_replication: { mode } }
 								: undefined),
 						},
 					}),
@@ -818,10 +892,6 @@ const D1_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 				label,
 			);
 			const uuid = d1Uuid(created, label);
-			const mode = d1ReplicationMode(context);
-			if (mode !== undefined) {
-				await patchD1ReadReplication(context, uuid, mode);
-			}
 			return outcome(
 				"create",
 				uuid,
@@ -830,9 +900,9 @@ const D1_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 			);
 		}
 		const uuid = d1Uuid(observed, `d1 reconcile ${context.name}`);
-		const mode = d1ReplicationMode(context);
+		const owned = claimD1(context, uuid);
 		if (mode !== undefined && mode !== d1ObservedMode(observed)) {
-			const updated = await patchD1ReadReplication(context, uuid, mode);
+			const updated = await patchD1ReadReplication(context, owned, mode);
 			return outcome("update", uuid, d1Outputs(updated, uuid, context.name), [
 				`read replication set to ${mode}`,
 			]);
@@ -850,6 +920,7 @@ const D1_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 		const uuid = d1Uuid(observed, `d1 delete ${context.name}`);
 		const response = await send(context.transport, context.token, {
 			method: "DELETE",
+			authority: claimD1(context, uuid),
 			path: d1Path(context, `/${encodeURIComponent(uuid)}`),
 		});
 		if (isNotFound(response)) return;
@@ -859,7 +930,7 @@ const D1_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 
 async function patchD1ReadReplication(
 	context: CloudflareResolverContext,
-	uuid: string,
+	owned: OwnedResource,
 	mode: string,
 ): Promise<JsonObject> {
 	const label = `d1 update read replication ${context.name}`;
@@ -867,7 +938,8 @@ async function patchD1ReadReplication(
 		parseEnvelope(
 			await send(context.transport, context.token, {
 				method: "PATCH",
-				path: d1Path(context, `/${encodeURIComponent(uuid)}`),
+				authority: owned,
+				path: d1Path(context, `/${encodeURIComponent(owned.physicalId)}`),
 				json: { read_replication: { mode } },
 			}),
 			label,
@@ -921,11 +993,19 @@ async function findKv(
 	);
 }
 
+function claimKv(
+	context: CloudflareResolverContext,
+	id: string,
+): OwnedResource {
+	return claimRecorded(context, "Workers KV namespace", id);
+}
+
 const KV_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findKv(context);
 		if (observed === undefined) return undefined;
 		const id = kvId(observed, `kv read ${context.name}`);
+		refuseForeign(context, () => claimKv(context, id));
 		return outcome(
 			settledAction(context),
 			id,
@@ -939,6 +1019,7 @@ const KV_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 			// The title is the lookup key, so there is no mutable delta left to
 			// apply — finding it *is* convergence.
 			const id = kvId(observed, `kv reconcile ${context.name}`);
+			claimKv(context, id);
 			return outcome(
 				settledAction(context),
 				id,
@@ -951,6 +1032,7 @@ const KV_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 			parseEnvelope(
 				await send(context.transport, context.token, {
 					method: "POST",
+					authority: "create",
 					path: kvPath(context),
 					json: { title: context.name },
 				}),
@@ -972,6 +1054,7 @@ const KV_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 		const id = kvId(observed, `kv delete ${context.name}`);
 		const response = await send(context.transport, context.token, {
 			method: "DELETE",
+			authority: claimKv(context, id),
 			path: kvPath(context, `/${encodeURIComponent(id)}`),
 		});
 		if (isNotFound(response)) return;
@@ -1066,11 +1149,19 @@ async function findQueue(
 	);
 }
 
+function claimQueue(
+	context: CloudflareResolverContext,
+	id: string,
+): OwnedResource {
+	return claimRecorded(context, "Queue", id);
+}
+
 const QUEUES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findQueue(context);
 		if (observed === undefined) return undefined;
 		const id = queueId(observed, `queues read ${context.name}`);
+		refuseForeign(context, () => claimQueue(context, id));
 		return outcome(
 			settledAction(context),
 			id,
@@ -1087,6 +1178,7 @@ const QUEUES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 				parseEnvelope(
 					await send(context.transport, context.token, {
 						method: "POST",
+						authority: "create",
 						path: queuesPath(context),
 						json: {
 							queue_name: context.name,
@@ -1106,12 +1198,14 @@ const QUEUES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 			);
 		}
 		const id = queueId(observed, `queues reconcile ${context.name}`);
+		const owned = claimQueue(context, id);
 		const drift = queueSettingsDrift(context, observed);
 		if (drift !== undefined) {
 			const label = `queues update ${context.name}`;
 			parseEnvelope(
 				await send(context.transport, context.token, {
 					method: "PUT",
+					authority: owned,
 					path: queuesPath(context, `/${encodeURIComponent(id)}`),
 					json: { queue_name: context.name, settings: drift },
 				}),
@@ -1135,6 +1229,7 @@ const QUEUES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 		const id = queueId(observed, `queues delete ${context.name}`);
 		const response = await send(context.transport, context.token, {
 			method: "DELETE",
+			authority: claimQueue(context, id),
 			path: queuesPath(context, `/${encodeURIComponent(id)}`),
 		});
 		if (isNotFound(response)) return;
@@ -1275,6 +1370,77 @@ function workerPath(context: CloudflareResolverContext, suffix = ""): string {
 	return `/accounts/${encodeURIComponent(context.accountId)}/workers/scripts/${encodeURIComponent(context.name)}${suffix}`;
 }
 
+export const CLOUDFLARE_OWNER_TAG = "hobo-owner";
+
+const OWNER_TAG_PREFIX = `${CLOUDFLARE_OWNER_TAG}=`;
+
+function workerTags(settings: JsonObject | undefined): readonly string[] {
+	const tags = settings?.tags;
+	if (tags === undefined || tags === null) return [];
+	if (isJsonArray(tags) && tags.every(isJsonString)) return tags;
+	throw new ResolverError(
+		"RESOLVER_OUTPUT_UNPARSEABLE",
+		'Cloudflare answered a Worker\'s "tags" with something other than a list of strings, so who owns the Worker cannot be read',
+	);
+}
+
+function isOwnerTag(tag: string): boolean {
+	return tag.startsWith(OWNER_TAG_PREFIX);
+}
+
+export function claimWorkerScript(
+	request: ResolveRequest,
+	script: { readonly name: string; readonly physicalId: string },
+	settings: JsonObject,
+): OwnedResource {
+	const marks = workerTags(settings)
+		.filter(isOwnerTag)
+		.map((tag) => tag.slice(OWNER_TAG_PREFIX.length));
+	return claimOwnership(request, {
+		label: "Worker",
+		name: script.name,
+		physicalId: script.physicalId,
+		evidence: {
+			kind: "mark",
+			field: `"${OWNER_TAG_PREFIX}" tag`,
+			value: marks.length === 0 ? undefined : marks.join(" "),
+		},
+	});
+}
+
+function claimWorker(
+	context: CloudflareResolverContext,
+	settings: JsonObject,
+): OwnedResource {
+	return claimWorkerScript(context.request, context, settings);
+}
+
+function claimUploadedWorker(
+	context: CloudflareResolverContext,
+	settings: JsonObject,
+): OwnedResource {
+	const { request, physicalId } = context;
+	return claimWorkerScript(
+		{ ...request, ref: { ...request.ref, physicalId } },
+		context,
+		settings,
+	);
+}
+
+function uploadedWorkerTags(
+	context: CloudflareResolverContext,
+	settings: JsonObject | undefined,
+): readonly string[] {
+	const current = workerTags(settings);
+	const { owner } = context.request;
+	return owner === undefined
+		? current
+		: [
+				...current.filter((tag) => !isOwnerTag(tag)),
+				`${OWNER_TAG_PREFIX}${resourceOwnerMark(owner)}`,
+			];
+}
+
 function workerOutputs(name: string, record: JsonObject) {
 	const compatibilityDate = optionalString(record, "compatibility_date");
 	const etag = optionalString(record, "etag");
@@ -1290,7 +1456,10 @@ function workerOutputs(name: string, record: JsonObject) {
  * here rather than by the transport. The boundary is a constant: a random one
  * would make the same desired state produce a different request every run.
  */
-function workerUploadBody(context: CloudflareResolverContext): string {
+function workerUploadBody(
+	context: CloudflareResolverContext,
+	settings: JsonObject | undefined,
+): string {
 	const script = optionalString(context.desired, "script");
 	if (script === undefined) {
 		throw new ResolverError(
@@ -1310,6 +1479,7 @@ function workerUploadBody(context: CloudflareResolverContext): string {
 	);
 	const bindings = context.desired.bindings;
 	const smartPlacement = optionalBoolean(context.desired, "smartPlacement");
+	const tags = uploadedWorkerTags(context, settings);
 	const metadata = JSON.stringify({
 		main_module: mainModule,
 		...(compatibilityDate !== undefined
@@ -1322,6 +1492,7 @@ function workerUploadBody(context: CloudflareResolverContext): string {
 		...(smartPlacement === undefined
 			? undefined
 			: { placement: { mode: smartPlacement ? "smart" : "off" } }),
+		...(tags.length === 0 ? undefined : { tags }),
 	});
 	return workerModuleMultipart(mainModule, metadata, script);
 }
@@ -1371,14 +1542,17 @@ async function readWorkerSettings(
 
 async function uploadWorker(
 	context: CloudflareResolverContext,
+	authority: "create" | OwnedResource,
+	settings?: JsonObject,
 ): Promise<JsonObject> {
 	const label = `workers upload ${context.name}`;
 	return resultObject(
 		parseEnvelope(
 			await send(context.transport, context.token, {
 				method: "PUT",
+				authority,
 				path: workerPath(context),
-				rawBody: workerUploadBody(context),
+				rawBody: workerUploadBody(context, settings),
 				contentType: `multipart/form-data; boundary=${WORKER_MULTIPART_BOUNDARY}`,
 			}),
 			label,
@@ -1388,14 +1562,6 @@ async function uploadWorker(
 }
 
 function assertWorkerRequest(context: CloudflareResolverContext): void {
-	if (
-		context.knownPhysicalId !== undefined &&
-		context.knownPhysicalId !== context.name
-	)
-		throw new ResolverError(
-			"RESOLVER_PRODUCT_UNSUPPORTED",
-			"Cloudflare Worker name differs from its pinned physical identity",
-		);
 	if (!/^[a-z0-9][a-z0-9_-]{0,62}$/u.test(context.name))
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
@@ -1597,6 +1763,7 @@ async function observeWorker(
 }
 async function convergeWorkerSubdomain(
 	context: CloudflareResolverContext,
+	owned: OwnedResource,
 	observed: JsonObject,
 ): Promise<boolean> {
 	const requested = optionalBoolean(context.desired, "workersDev");
@@ -1606,6 +1773,7 @@ async function convergeWorkerSubdomain(
 		parseEnvelope(
 			await send(context.transport, context.token, {
 				method: "POST",
+				authority: owned,
 				path: workerPath(context, "/subdomain"),
 				json: { enabled: requested },
 			}),
@@ -1621,12 +1789,16 @@ async function convergeWorkerSubdomain(
 	return true;
 }
 const WORKERS_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
+	namedScope: () => [],
 	async read(context) {
 		assertWorkerRequest(context);
-		const observed = await observeWorker(context);
+		const settings = await readWorkerSettings(context);
+		if (settings === undefined) return undefined;
+		refuseForeign(context, () => claimWorker(context, settings));
+		const observed = await observeWorker(context, settings);
 		return observed === undefined
 			? undefined
-			: outcome(settledAction(context), context.name, observed, []);
+			: outcome(settledAction(context), context.physicalId, observed, []);
 	},
 	async reconcile(context) {
 		assertWorkerRequest(context);
@@ -1637,22 +1809,25 @@ const WORKERS_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 					"RESOLVER_PRODUCT_UNSUPPORTED",
 					"pinned Cloudflare Worker is absent; a fresh allocation requires a new approved identity",
 				);
-			await uploadWorker(context);
-			let observed = await observeWorker(context);
-			if (!observed)
+			await uploadWorker(context, "create");
+			const uploaded = await readWorkerSettings(context);
+			if (uploaded === undefined)
 				throw new ResolverError(
 					"RESOLVER_OUTPUT_UNPARSEABLE",
 					"Cloudflare Worker acknowledgment has no independent readback; retain its liability",
 				);
-			if (await convergeWorkerSubdomain(context, observed))
+			const owned = claimUploadedWorker(context, uploaded);
+			let observed = await observeWorker(context, uploaded);
+			if (observed && (await convergeWorkerSubdomain(context, owned, observed)))
 				observed = await observeWorker(context);
 			if (!observed)
 				throw new ResolverError(
 					"RESOLVER_OUTPUT_UNPARSEABLE",
 					"Cloudflare Worker vanished after its mutation acknowledgment",
 				);
-			return outcome("create", context.name, observed, []);
+			return outcome("create", context.physicalId, observed, []);
 		}
+		const owned = claimWorker(context, settings);
 		let observed = await observeWorker(context, settings);
 		if (!observed)
 			throw new ResolverError(
@@ -1667,7 +1842,7 @@ const WORKERS_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 				`sha256:${createHash("sha256").update(script).digest("hex")}` ||
 				!workerSettingsMatch(context, settings))
 		) {
-			await uploadWorker(context);
+			await uploadWorker(context, owned, settings);
 			changed = true;
 			observed = await observeWorker(context);
 			if (!observed)
@@ -1676,7 +1851,7 @@ const WORKERS_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 					"Cloudflare Worker update has no independent readback",
 				);
 		}
-		if (await convergeWorkerSubdomain(context, observed)) {
+		if (await convergeWorkerSubdomain(context, owned, observed)) {
 			changed = true;
 			observed = await observeWorker(context);
 		}
@@ -1687,15 +1862,18 @@ const WORKERS_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 			);
 		return outcome(
 			changed ? "update" : settledAction(context),
-			context.name,
+			context.physicalId,
 			observed,
 			[],
 		);
 	},
 	async remove(context) {
 		assertWorkerRequest(context);
+		const settings = await readWorkerSettings(context);
+		if (settings === undefined) return;
 		const response = await send(context.transport, context.token, {
 			method: "DELETE",
+			authority: claimWorker(context, settings),
 			path: workerPath(context),
 		});
 		if (isNotFound(response)) return;
@@ -1733,13 +1911,19 @@ async function readPagesProject(
 	return resultObject(parseEnvelope(response, label), label);
 }
 
+function claimPages(context: CloudflareResolverContext): OwnedResource {
+	return claimRecorded(context, "Pages project", context.physicalId);
+}
+
 const PAGES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
+	namedScope: () => [],
 	async read(context) {
 		const observed = await readPagesProject(context);
 		if (observed === undefined) return undefined;
+		refuseForeign(context, () => claimPages(context));
 		return outcome(
 			settledAction(context),
-			context.name,
+			context.physicalId,
 			pagesOutputs(context.name, observed),
 			[],
 		);
@@ -1756,6 +1940,7 @@ const PAGES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 				parseEnvelope(
 					await send(context.transport, context.token, {
 						method: "POST",
+						authority: "create",
 						path: pagesPath(context),
 						json: {
 							name: context.name,
@@ -1770,11 +1955,12 @@ const PAGES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 			);
 			return outcome(
 				"create",
-				context.name,
+				context.physicalId,
 				pagesOutputs(context.name, created),
 				[],
 			);
 		}
+		const owned = claimPages(context);
 		if (
 			productionBranch !== undefined &&
 			productionBranch !== optionalString(observed, "production_branch")
@@ -1784,6 +1970,7 @@ const PAGES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 				parseEnvelope(
 					await send(context.transport, context.token, {
 						method: "PATCH",
+						authority: owned,
 						path: pagesPath(context, `/${encodeURIComponent(context.name)}`),
 						json: { production_branch: productionBranch },
 					}),
@@ -1793,21 +1980,23 @@ const PAGES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 			);
 			return outcome(
 				"update",
-				context.name,
+				context.physicalId,
 				pagesOutputs(context.name, updated),
 				[`production branch set to ${productionBranch}`],
 			);
 		}
 		return outcome(
 			settledAction(context),
-			context.name,
+			context.physicalId,
 			pagesOutputs(context.name, observed),
 			[],
 		);
 	},
 	async remove(context) {
+		if ((await readPagesProject(context)) === undefined) return;
 		const response = await send(context.transport, context.token, {
 			method: "DELETE",
+			authority: claimPages(context),
 			path: pagesPath(context, `/${encodeURIComponent(context.name)}`),
 		});
 		if (isNotFound(response)) return;
@@ -1845,14 +2034,12 @@ export function cloudflareResolvers(
 /** The same resolvers, behind core's product-id lookup. */
 export function cloudflareResolverRegistry(
 	options: CloudflareResolverOptions,
-): {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
-} {
+): ReturnType<typeof createResolverRegistry> {
 	return createResolverRegistry(cloudflareResolvers(options));
 }
 
 export {
+	namedPhysicalId as cloudflarePhysicalId,
 	parseEnvelope as parseCloudflareEnvelope,
 	send as sendCloudflareRequest,
 };
