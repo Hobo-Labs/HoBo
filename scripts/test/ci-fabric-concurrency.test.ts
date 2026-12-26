@@ -725,15 +725,8 @@ describe("Broad verification", () => {
 			const groups = validationGroups(planned);
 			assert.deepEqual(groups.flat().sort(), [...planned].sort());
 			assert.deepEqual(groups.slice(-2), [
-				[
-					"pr-affected",
-					"pr-gate-validation",
-					"release-integration:0/1",
-					"pr-offpath",
-					"actions-lock",
-					"secret-scan",
-				],
-				["data-live"],
+				["release-integration:0/1", "pr-affected", "pr-gate-validation"],
+				["data-live", "pr-offpath", "actions-lock", "secret-scan"],
 			]);
 			for (const [i, group] of groups.entries())
 				assert.deepEqual(
