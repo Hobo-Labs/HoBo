@@ -14,12 +14,16 @@ import {
 	BudgetLedgerSnapshotSchema,
 	createSqliteBudgetAdmissionAuthority,
 } from "@hobo/economics-broker";
-import { afterEach, expect, it } from "vitest";
-import { SandboxMeasuredUsageSchema } from "../src/_generated/ci_pb.js";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+	SandboxAllowanceSchema,
+	SandboxMeasuredUsageSchema,
+} from "../src/_generated/ci_pb.js";
 import {
 	ciReservationId,
 	createCiAsyncSharedBudgetHooks,
 } from "../src/shared-budget.js";
+import { admitCiCompute } from "../src/tenant-plan.js";
 import { lease, NOW, quoteLease, UNTIL } from "./support/planned-lease.js";
 
 const cleanup: (() => void)[] = [];
@@ -150,7 +154,7 @@ it("reserves the job's compute on the plan, then meters what it used", async () 
 	expect(released).toEqual([reference]);
 });
 
-it("meters a sandbox job by how long its guest ran", async () => {
+it("meters a sandbox job by how long its guest ran and what it sent", async () => {
 	const { hooks, usage } = planned();
 	const row = lease();
 	await hooks.reserve(row);
@@ -160,6 +164,7 @@ it("meters a sandbox job by how long its guest ran", async () => {
 		usageCompletedAt: "2026-10-30T12:02:00Z",
 		sandboxStoppedUsage: create(SandboxMeasuredUsageSchema, {
 			durationMs: 61_001,
+			egressBytes: 1_500_000_000,
 		}),
 	});
 	await hooks.settle(row, {
@@ -169,7 +174,41 @@ it("meters a sandbox job by how long its guest ran", async () => {
 			{ providerAccountId: "github:native:account", liabilityMicros: 24 },
 		],
 	});
-	expect(usage.map((event) => event.quantity)).toEqual([62]);
+	expect(
+		usage.map(({ usageKey, unit, quantity }) => [usageKey, unit, quantity]),
+	).toEqual([
+		[ciReservationId(row), "second", 62],
+		[`${ciReservationId(row)}:egress`, "gb", 1.5],
+	]);
+});
+
+it("asks the plan for the egress a sandbox job may use", async () => {
+	const admit = vi.fn(async () => ({
+		verdict: "deny" as const,
+		code: "plan.not-included" as const,
+		reason: "no egress",
+	}));
+	const row = lease();
+	row.sandboxReservedAllowance = create(SandboxAllowanceSchema, {
+		egressBytes: 2_000_000_000,
+	});
+	await admitCiCompute(
+		{
+			admission: { admit, release: async () => true },
+			metering: { sinkId: "none", emit() {} },
+		},
+		{ tenantId: parseTenantId("tenant"), admissionKey: ciReservationId(row) },
+		row,
+		NOW,
+	);
+	expect(admit).toHaveBeenCalledWith(
+		expect.objectContaining({
+			usage: [
+				{ eventType: "run.compute", unit: "second", quantity: 300 },
+				{ eventType: "resource.egress", unit: "gb", quantity: 2 },
+			],
+		}),
+	);
 });
 
 it("refuses a job over the plan limit before it reserves budget", async () => {

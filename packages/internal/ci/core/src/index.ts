@@ -176,6 +176,7 @@ export {
 	type CiTenantPlan,
 	ciComputeSeconds,
 	finishCiCompute,
+	settleCiPlan,
 } from "./tenant-plan.js";
 export {
 	isWebhookDeliveryId,

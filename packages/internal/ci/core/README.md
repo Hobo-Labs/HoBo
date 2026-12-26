@@ -599,6 +599,40 @@ support plans. A sandbox job is metered by how long its guest ran, in whole
 seconds. A caller with its own reservation store uses `admitCiCompute` and
 `finishCiCompute` directly.
 
+A sandbox job also uses egress. `reserve` asks for the job's egress allowance as
+`resource.egress` in GB of 1,000,000,000 bytes, and `settle` meters the bytes the
+provider reported for the stopped session under `<reservation ID>:egress`. A plan
+without a `resource.egress` meter therefore refuses a sandbox job that may send
+data, before the job can produce usage that no invoice can price. Bytes that a
+sandbox proxy counts are not added, because the provider's figure includes them.
+
+### The plan endpoint
+
+`@hobo/ci-core/plan-endpoint` carries plan questions over HTTPS, so a service
+that holds no ledger can ask the host that does. `createCiPlanEndpoint({plan,
+token, onFailure})` answers three `POST` requests under `/v1/ci/plan`:
+
+| Path | Body | Answer |
+| --- | --- | --- |
+| `/admit` | `CiPlanAdmitRequest` | `CiPlanAllowed`, `CiPlanDenied`, or `CiPlanSpent` for work that is already metered and released |
+| `/settle` | `CiPlanSettlement` | `CiPlanSettled`, once the usage is recorded and the reservation is released |
+| `/release` | `CiPlanRelease` | `CiPlanReleased`, with `released: false` when nothing was held |
+
+Every request can be repeated. The admission key names the job, so a second
+`admit` returns the reservation it already has and a second `settle` records
+nothing. Usage already recorded for a key stays as it was first recorded.
+Requests need the bearer token, which has at least 32 characters. The endpoint
+takes only admission keys that start with `ci:` and only compute and egress, so
+its token cannot charge a deployment. The token can act for every tenant on the
+ledger. A ledger failure is HTTP 503 and reaches `onFailure`.
+
+`createCiPlanClient({origin, token, http, nowMs})` returns a `CiTenantPlan`. A
+call waits at most 5 seconds. Any answer other than a valid decision is a
+`CiPlanUnavailableError`, never a permission to start work. After a failed
+`admit` the client does not ask again for that tenant for 30 seconds, so the
+caller can go on to other tenants. The client keeps no usage: a caller must hold
+a settlement until `settle` returns.
+
 The root entrypoint and scheduler target Node. Cloudflare Workers import the
 portable `@hobo/ci-core/execution` entrypoint, which has no Node ledger or Dispatcher
 imports. Budget admission belongs to the authenticated control plane before

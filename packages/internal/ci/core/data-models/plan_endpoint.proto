@@ -1,0 +1,51 @@
+syntax = "proto3";
+package hobo.ci;
+
+message CiPlanAdmitRequest {
+  string tenant_id = 1;
+  string admission_key = 2;
+  string run = 3;
+  string at = 4;
+  double compute_seconds = 5;
+  double egress_gb = 6;
+}
+
+message CiPlanAllowed {
+  string verdict = 1;
+  string plan_id = 2;
+  double plan_revision = 3;
+  string admission = 4;
+}
+
+message CiPlanDenied {
+  string verdict = 1;
+  string code = 2;
+  string reason = 3;
+}
+
+message CiPlanSpent {
+  string verdict = 1;
+}
+
+message CiPlanSettlement {
+  string tenant_id = 1;
+  string admission_key = 2;
+  string run = 3;
+  string resource = 4;
+  string completed_at = 5;
+  double compute_seconds = 6;
+  double egress_gb = 7;
+}
+
+message CiPlanRelease {
+  string tenant_id = 1;
+  string admission_key = 2;
+}
+
+message CiPlanSettled {
+  bool settled = 1;
+}
+
+message CiPlanReleased {
+  bool released = 1;
+}

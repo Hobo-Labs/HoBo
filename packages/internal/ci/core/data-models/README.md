@@ -93,3 +93,8 @@ the re-run (`pending`, `started`, `failed`, `refused`) with GitHub's status.
 `failed` on no answer or a 5xx (a redelivery may ask again), `refused` on any
 other answer. Fixtures are under `fixtures/job_retried/`; the parser and the
 ledger are in `@hobo/ci-gh-actions` (`src/auto-retry.ts`).
+
+`plan_endpoint.proto` owns the requests and answers of the
+[plan endpoint](../README.md#the-plan-endpoint). `plan_endpoint.cue` limits its
+admission keys to CI work and its times to UTC. Shared fixtures are under
+`fixtures/plan_endpoint/`.
