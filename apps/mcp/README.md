@@ -265,7 +265,8 @@ on rotation. The verifier grants no owner authority or secret access.
 A workload identity carries one capability. To open several observation
 sources with one bearer, issue it for `tool:cd` and list the sources in the
 binding's `sources`. The profile still decides which of them are served, and
-an identity without `tool:cd` gets none.
+an identity without `tool:cd` gets none. Issue the bearer for an audience that
+no delivery server accepts, because `tool:cd` also opens delivery there.
 
 ### Inspect an agent run
 
