@@ -134,16 +134,25 @@ the value from HoBo's own secret capture (the HoBo MCP App's form), holding it
 in memory only. Nothing is stored in the agent's session or environment.
 When HoBo provisions its own Infisical access, it checks the project the
 locator names and uses it only if it is a Secrets Management project. Otherwise
-it uses the organization's only Secrets Management project, or the one named
-`hobo`, or creates `hobo`. When several projects have none named `hobo`, an
-owner channel that shows forms (the HoBo MCP server) asks the owner to pick one
-by name; without that form, or when the owner declines or two projects share a
-name, the run refuses with `HOBO_<FAMILY>_INFISICAL_PROJECT_AMBIGUOUS`, naming
-them. The environment is
+it uses the project whose description contains `managed-by=hobo` (the one named
+`hobo` when several do), and creates `hobo` with that description when the
+organization has no Secrets Management project. A project without the mark is
+the owner's: an owner channel that shows forms (the HoBo MCP server) asks the
+owner to pick one by name. Without that form, or when the owner declines or two
+projects share a name, the run refuses before it changes anything, with
+`HOBO_<FAMILY>_INFISICAL_OWNERSHIP_UNPROVEN` for one project and
+`HOBO_<FAMILY>_INFISICAL_PROJECT_AMBIGUOUS` for several, naming them. The environment is
 `INFISICAL_ENVIRONMENT` (default `prod`) when the project has it, else the
 first of `production`, `prod`, `staging` and `dev`, else a `prod` environment
 HoBo creates. The resolved project and environment are written back to the
 locator; refusals carry names, never project or identity ids.
+For Bitwarden, the run signs in with your personal API key, asks you to approve
+one login request whose fingerprint phrase it shows, and with the account key
+that approval hands over finds or creates its Secrets Manager project and
+machine account, grants the account read and write on the project and makes a
+one-day access token. An organization without Secrets Manager (Vaultwarden
+included) gets a collection of encrypted secure notes instead. Keys stay in the
+run's memory and are zeroed when it ends.
 The intended relay connection reads credentials with its own workload identity
 (OIDC); it still needs an end-to-end observation with the configured store.
 For a remote owner hand-off, an existing 1Password service account can be
@@ -190,6 +199,30 @@ unimplemented host is refused before opening the store. If a host cannot
 serve the owner's kind, setup names a compatible host instead of creating an
 App that would be refused. An invalid organization login supplied in the
 environment is refused before the store or App page is opened.
+
+### Handing an existing entry to HoBo
+
+HoBo changes something it found by name only with proof it made it, and
+otherwise leaves it alone and refuses before the first change, naming every
+entry it may not write at once. Add the mark to hand an entry over, or rename
+the entry to keep it yours. HoBo adds the mark to what it creates and keeps
+your other metadata, tags, notes and fields when it updates.
+
+| Store | Entry | Mark HoBo needs |
+|---|---|---|
+| Infisical | secret | metadata `managed-by` = `hobo` |
+| Infisical | machine identity | metadata `managed-by` = `hobo`, or its id recorded as `INFISICAL_IDENTITY_ID` |
+| Infisical | project | `managed-by=hobo` in its description, its id recorded as `INFISICAL_PROJECT_ID`, or your pick in the form |
+| 1Password | item | tag `hobo` |
+| Bitwarden Secrets Manager | secret | a line `managed-by=hobo` in its notes |
+| Bitwarden Secrets Manager | project | the name `hobo (managed-by=hobo)`, or its id recorded as `BWS_PROJECT_ID` |
+| Bitwarden Secrets Manager | machine account | the name `hobo (managed-by=hobo)` |
+| Bitwarden vault, Vaultwarden | collection | the name `hobo (managed-by=hobo)` |
+| Bitwarden vault, Vaultwarden | secure note | custom text field `managed-by` = `hobo` |
+
+An unproven Infisical identity or project refuses with
+`HOBO_<FAMILY>_INFISICAL_OWNERSHIP_UNPROVEN`, a Bitwarden one with
+`HOBO_<FAMILY>_BITWARDEN_OWNERSHIP_UNPROVEN`.
 
 ## Where `hobo ci up` places the relay
 

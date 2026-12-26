@@ -202,6 +202,7 @@ export async function ensureBitwardenSignIn(
 		};
 		const organization = setting("BWS_ORGANIZATION_ID");
 		const project = setting("BWS_PROJECT_ID");
+		const collection = setting("BITWARDEN_COLLECTION_ID");
 		// A stable device id: Bitwarden knows the device after its first
 		// sign-in, and the owner is not mailed about a new device every run.
 		const deviceText = saved.BITWARDEN_DEVICE_ID;
@@ -226,6 +227,14 @@ export async function ensureBitwardenSignIn(
 				: undefined),
 			...(project !== undefined
 				? { projectId: parseBitwardenId("BWS_PROJECT_ID", project) }
+				: undefined),
+			...(collection !== undefined
+				? {
+						collectionId: parseBitwardenId(
+							"BITWARDEN_COLLECTION_ID",
+							collection,
+						),
+					}
 				: undefined),
 			fetch: fetchCurrent,
 			emit: options.emit,

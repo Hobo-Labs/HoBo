@@ -9,9 +9,11 @@ import { describe, expect, it } from "vitest";
 import {
 	accessTokenKey,
 	decryptEncString,
+	encryptEncString,
 	fingerprintPhrase,
 } from "../../src/bitwarden-crypto.js";
 import {
+	BITWARDEN_PROVISIONED_NAME,
 	bitwardenEndpoints,
 	OWNER_BITWARDEN_APPROVE_LINE_PREFIX,
 	parseBitwardenApiKey,
@@ -53,6 +55,10 @@ import {
 // and a one-day access token itself. The owner creates no identity and
 // copies no token; no secret reaches the output.
 
+const VAULTWARDEN_ENDPOINTS = bitwardenEndpoints(
+	"us",
+	parseHttpsOrigin("BITWARDEN_SERVER_URL", VAULTWARDEN_ORIGIN),
+);
 const DEVICE = parseBitwardenDeviceId("8d0f3c2e-1b4a-4c5d-9e6f-7a8b9c0d1e2f");
 
 function privateOwner(approvals: { url: string; message: string }[]) {
@@ -87,7 +93,9 @@ async function provision(
 	const lines: string[] = [];
 	const result = await provisionBitwardenAccessToken({
 		family: "cd",
-		endpoints: bitwardenEndpoints("us"),
+		endpoints: options.vaultwarden
+			? VAULTWARDEN_ENDPOINTS
+			: bitwardenEndpoints("us"),
 		apiKey: parseBitwardenApiKey(API_KEY.clientId, API_KEY.clientSecret),
 		deviceId: DEVICE,
 		...(extra.organizationId !== undefined
@@ -139,13 +147,13 @@ describe("EVAL Bitwarden provisioning: one approval, no copied token", () => {
 				server.projects[0]?.name ?? "",
 				server.orgKey,
 			).toString(),
-		).toBe("hobo");
+		).toBe(BITWARDEN_PROVISIONED_NAME);
 		expect(
 			decryptEncString(
 				server.accounts[0]?.name ?? "",
 				server.orgKey,
 			).toString(),
-		).toBe("hobo");
+		).toBe(BITWARDEN_PROVISIONED_NAME);
 		expect(server.grants.get(server.accounts[0]?.id ?? "")).toEqual([
 			{ grantedId: result.projectId, read: true, write: true },
 		]);
@@ -178,7 +186,9 @@ describe("EVAL Bitwarden provisioning: one approval, no copied token", () => {
 	});
 
 	it("reuses an existing project and machine account, keeping their other grants", async () => {
-		const { server, result } = await provision({ existing: true });
+		const { server, result } = await provision({
+			existingName: BITWARDEN_PROVISIONED_NAME,
+		});
 		if (result.kind !== "provisioned")
 			throw new Error(`refused: ${JSON.stringify(result)}`);
 		expect(result.projectId).toBe("22222222-2222-4222-8222-222222222222");
@@ -193,6 +203,27 @@ describe("EVAL Bitwarden provisioning: one approval, no copied token", () => {
 			{ grantedId: result.projectId, read: true, write: true },
 		]);
 	});
+
+	it.each([
+		{ vaultwarden: false, reached: "service-accounts" },
+		{ vaultwarden: true, reached: "sync" },
+	])(
+		"leaves the owner's own things named hobo alone (vaultwarden: $vaultwarden)",
+		async ({ vaultwarden, reached }) => {
+			const { server, result } = await provision({
+				existingName: "hobo",
+				vaultwarden,
+			});
+			expect(result).toMatchObject({
+				kind: "refused",
+				code: "HOBO_CD_BITWARDEN_OWNERSHIP_UNPROVEN",
+			});
+			expect(server.calls.at(-1)).toContain(reached);
+			expect(
+				server.calls.filter((call) => /^(POST|PUT|DELETE) /u.test(call)),
+			).toEqual(["POST /connect/token", "POST /auth-requests/"]);
+		},
+	);
 
 	it("accepts an approval from an older app that hands over the master key", async () => {
 		const { result } = await provision({ legacyMasterKey: true });
@@ -914,11 +945,6 @@ describe("EVAL hobo ci up --hand-off with Bitwarden chosen and only the API key 
 });
 
 describe("EVAL Vaultwarden: the same one approval, against the owner's own server", () => {
-	const endpoints = bitwardenEndpoints(
-		"us",
-		parseHttpsOrigin("BITWARDEN_SERVER_URL", VAULTWARDEN_ORIGIN),
-	);
-
 	it("opens the vault with the owner-captured credentials held in the session", async () => {
 		const server = fakeBitwarden({ vaultwarden: true });
 		const vault = createTrustedVault();
@@ -972,7 +998,7 @@ describe("EVAL Vaultwarden: the same one approval, against the owner's own serve
 		const lines: string[] = [];
 		const result = await provisionBitwardenAccessToken({
 			family: "cd",
-			endpoints,
+			endpoints: VAULTWARDEN_ENDPOINTS,
 			apiKey: parseBitwardenApiKey(API_KEY.clientId, API_KEY.clientSecret),
 			deviceId: DEVICE,
 			fetch: server.fetch,
@@ -992,7 +1018,7 @@ describe("EVAL Vaultwarden: the same one approval, against the owner's own serve
 				server.collections[0]?.name ?? "",
 				server.orgKey,
 			).toString(),
-		).toBe("hobo");
+		).toBe(BITWARDEN_PROVISIONED_NAME);
 		expect(result.collectionId).toBe("88888888-8888-4888-8888-888888888888");
 		expect(
 			Buffer.from(result.organizationKey, "base64").equals(server.orgKey),
@@ -1001,7 +1027,9 @@ describe("EVAL Vaultwarden: the same one approval, against the owner's own serve
 			l.startsWith(OWNER_BITWARDEN_APPROVE_LINE_PREFIX),
 		);
 		expect(approve).toContain("server=vault.example.com");
-		expect(approve).toMatch(/secure notes in the collection "hobo"/u);
+		expect(approve).toMatch(
+			/secure notes in the collection "hobo \(managed-by=hobo\)"/u,
+		);
 	});
 
 	it("opens a store whose secrets are encrypted secure notes, read back and updated", async () => {
@@ -1038,6 +1066,45 @@ describe("EVAL Vaultwarden: the same one approval, against the owner's own serve
 			material: '{"a":"2"}',
 		});
 		expect(server.ciphers).toHaveLength(1);
+		const [own] = server.ciphers;
+		if (own === undefined) throw new Error("no note stored");
+		own.fields?.push({
+			type: 1,
+			name: encryptEncString("note to self", server.orgKey),
+			value: encryptEncString("kept", server.orgKey),
+		});
+		await port.put("HOBO_CD_SETTINGS", '{"a":"3"}');
+		expect(
+			own.fields?.map(({ type, name, value }) => [
+				type,
+				decryptEncString(name, server.orgKey).toString(),
+				decryptEncString(value, server.orgKey).toString(),
+			]),
+		).toEqual([
+			[0, "managed-by", "hobo"],
+			[1, "note to self", "kept"],
+		]);
+		const foreign = {
+			...own,
+			id: "99999999-9999-4999-8999-aaaaaaaaaaaa",
+			name: encryptEncString("OWNERS_NOTE", server.orgKey),
+			fields: null,
+		};
+		server.ciphers.push(foreign);
+		const before = JSON.stringify(server.ciphers);
+		await expect(port.put("OWNERS_NOTE", "captured")).rejects.toMatchObject({
+			code: "ownership-unproven",
+		});
+		await expect(
+			port.proveWritable?.(["HOBO_CD_SETTINGS", "OWNERS_NOTE", "ABSENT"]),
+		).rejects.toMatchObject({
+			code: "ownership-unproven",
+			message: expect.stringMatching(
+				/unchanged: "OWNERS_NOTE" \([^)]+\)\. Add/u,
+			),
+		});
+		await port.proveWritable?.(["HOBO_CD_SETTINGS", "ABSENT"]);
+		expect(JSON.stringify(server.ciphers)).toBe(before);
 		// At rest, Vaultwarden holds ciphertext only.
 		const stored = JSON.stringify(server.ciphers);
 		expect(stored).not.toContain("HOBO_CD_SETTINGS");

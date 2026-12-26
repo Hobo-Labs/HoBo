@@ -500,6 +500,15 @@ export async function ownerStore(
 					check();
 					return result;
 				},
+				...(port.proveWritable
+					? {
+							proveWritable: async (names: readonly string[]) => {
+								check();
+								await port.proveWritable?.(names);
+								check();
+							},
+						}
+					: undefined),
 				...(port.createOnly
 					? {
 							createOnly: async (name: string, value: string) => {

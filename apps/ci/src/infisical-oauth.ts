@@ -232,6 +232,7 @@ export function readOnlySecretsPort(port: SecretsPort): SecretsPort {
 		accessVersion: (name, versionId) => port.accessVersion(name, versionId),
 		listVersions: (name) => port.listVersions(name),
 		put: refuse,
+		proveWritable: refuse,
 		// No createOnly: a read-only store offers no atomic create to claim with.
 	};
 }

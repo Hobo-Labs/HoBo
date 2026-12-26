@@ -11,7 +11,18 @@ import { InfisicalReadOnlyError } from "./infisical-oauth.js";
  * Anything else stays unnamed.
  */
 export function storeFailureReason(error: Error): string | undefined {
-	return error instanceof InfisicalError || error instanceof BitwardenError
+	return error instanceof InfisicalError ||
+		error instanceof BitwardenError ||
+		error instanceof OnePasswordError
+		? error.message
+		: undefined;
+}
+
+export function storeOwnershipRefusal(error: Error): string | undefined {
+	return (error instanceof InfisicalError ||
+		error instanceof BitwardenError ||
+		error instanceof OnePasswordError) &&
+		error.code === "ownership-unproven"
 		? error.message
 		: undefined;
 }
@@ -37,6 +48,8 @@ export function storeWriteUncertain(error: Error): boolean {
 	if (error instanceof InfisicalReadOnlyError) return false;
 	if (error instanceof InfisicalError) return error.code === "write-uncertain";
 	if (error instanceof BitwardenError || error instanceof OnePasswordError)
-		return error.code !== "invalid-input";
+		return (
+			error.code !== "invalid-input" && error.code !== "ownership-unproven"
+		);
 	return true;
 }

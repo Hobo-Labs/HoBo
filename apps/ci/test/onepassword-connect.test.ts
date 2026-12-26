@@ -160,6 +160,28 @@ describe("1Password Connect", () => {
 		});
 	});
 
+	it("leaves an item Connect answers without tags unchanged", async () => {
+		const server = connect();
+		server.items.set("i-owner", {
+			id: "i-owner",
+			title: "HOBO_CD_VERCEL_TOKEN",
+			value: "owner-value",
+			createdAt: "2026-12-01T00:00:00.000Z",
+		});
+		const port = createOnePasswordSecretsPort({
+			client: createOnePasswordConnectClient({
+				host: CONNECT_HOST,
+				token: "connect-token",
+				fetch: server.http,
+			}),
+			binding,
+		});
+		await expect(
+			port.put("HOBO_CD_VERCEL_TOKEN", "second"),
+		).rejects.toMatchObject({ code: "ownership-unproven" });
+		expect(server.writes).toEqual([]);
+	});
+
 	it("refuses an update when the item changed after it was read", async () => {
 		let reads = 0;
 		const writes: string[] = [];

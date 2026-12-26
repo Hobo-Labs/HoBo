@@ -90,6 +90,9 @@ export async function signInOwnerStore(
 		const access = await (deps.infisicalAccess ?? provisionInfisicalAccess)({
 			family,
 			...(projectId ? { projectId } : undefined),
+			...(saved.INFISICAL_IDENTITY_ID
+				? { recordedIdentityId: saved.INFISICAL_IDENTITY_ID }
+				: undefined),
 			run: deps.runCommand,
 			which: deps.which ?? (async () => undefined),
 			toolsDir: hoboToolsDir(),
