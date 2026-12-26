@@ -8,6 +8,7 @@ import { compareInstants, parseInstant } from "@hobo/core/order";
  * the labelled `--simulate` one the caller composed.
  */
 
+import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
 	type BuildId,
@@ -34,12 +35,14 @@ import {
 	TaintEffect,
 	TaintRecordSchema,
 	type VerificationId,
+	VerificationVerdict,
 	WindowOverrideRecordSchema,
 } from "@hobo/cd-core";
 import {
 	generateReconcilerKeys,
 	reconcilerEnrollment,
 } from "@hobo/cd-core/agent";
+import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
 import { observedDrift } from "@hobo/cd-core/reconcile";
 import {
 	type DeclaredOnly,
@@ -61,6 +64,11 @@ import {
 	loadRecordsOf,
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
+import {
+	FANOUT_COST_REMEDIATION,
+	UNRESTRICTED_SUBJECT,
+	unpricedFanouts,
+} from "./cd-fanout.js";
 import { readPipelineGraph } from "./cd-pipeline-graph.js";
 import {
 	pipelineStatusLines,
@@ -86,7 +94,8 @@ const CD_AGENT_VERSION = "1.0.0";
 
 /** What the subcommands run against. */
 export interface CdDeployHost {
-	readonly cd: ContinuousDelivery;
+	readonly cd: ContinuousDelivery &
+		Pick<ComposedContinuousDelivery, "verificationCommands">;
 	readonly enrollYard?: (
 		request: string,
 		review?: string,
@@ -104,6 +113,7 @@ export interface CdDeployHost {
 	readonly cwd: string;
 	/** True when composed with --simulate; echoed in every result. */
 	readonly simulated: boolean;
+	readonly pricesFanouts?: boolean;
 	readonly conductor?: (campIds: readonly CampId[]) => CampReconciler;
 	readonly runAgent?: (
 		input: Readonly<{ flags: AgentRunFlags }>,
@@ -450,6 +460,21 @@ const promoteOrigin: Run<"promote"> = async (host, args, flags, format) => {
 	const pipeline = need(text(flags, "pipeline"), "--pipeline", usage);
 	const node = need(text(flags, "node"), "--node", usage);
 	const source = need(args[1], "<source>", usage);
+	if (
+		host.pricesFanouts === false &&
+		(await unpricedFanouts(host.cd.pipelines)).includes(`${pipeline}/${node}`)
+	)
+		return cdRefused({
+			reasons: [
+				create(ReasonRecordSchema, {
+					code: "fanout-cost-missing",
+					message: `${pipeline}/${node} is a fan-out, and this process has no cost figures for it`,
+					remediation: FANOUT_COST_REMEDIATION,
+				}),
+			],
+			subcommand: "promote",
+			format,
+		});
 	const selected = await host.cd.pipelines.promoteByOrigin(
 		{
 			pipeline,
@@ -1249,6 +1274,64 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 				);
 			},
 		},
+		"verify rerun": {
+			usage:
+				"hobo cd verify rerun <verification-id> --reason <text> [--idempotency-key <k>]",
+			summary: "Run a finished verification again on the current revision",
+			run: async (host, args, flags, format) => {
+				const usage = CD_DEPLOY_SUBCOMMANDS["verify rerun"].usage;
+				const id = need(args[0], "<verification-id>", usage) as VerificationId;
+				const reason = need(text(flags, "reason"), "--reason", usage);
+				const result = await host.cd.verificationCommands.rerun(
+					{
+						verificationId: id,
+						reason,
+						idempotencyKey:
+							text(flags, "idempotency-key") ??
+							createHash("sha256").update(reason).digest("hex"),
+					},
+					host.ctx,
+				);
+				const run = result.ok
+					? await host.cd.verification.get(result.value)
+					: undefined;
+				const finished =
+					run !== undefined && run.verdict !== VerificationVerdict.UNSPECIFIED;
+				return outcome(
+					host,
+					"verify rerun",
+					format,
+					result,
+					(verificationId) => ({
+						code: finished
+							? "HOBO_CD_VERIFICATION_ALREADY_RERUN"
+							: "HOBO_CD_VERIFICATION_RERUN",
+						summary: finished
+							? `verification ${id} already ran again as ${verificationId} and finished; pass a new --idempotency-key to run it once more`
+							: `verification ${id} runs again as ${verificationId}`,
+						data: { verificationId, rerunOf: id, verification: run },
+					}),
+				);
+			},
+		},
+		"verify stop": {
+			usage: "hobo cd verify stop <verification-id> --reason <text>",
+			summary: "Stop a running verification (it ends inconclusive)",
+			run: async (host, args, flags, format) => {
+				const usage = CD_DEPLOY_SUBCOMMANDS["verify stop"].usage;
+				const id = need(args[0], "<verification-id>", usage) as VerificationId;
+				const reason = need(text(flags, "reason"), "--reason", usage);
+				const result = await host.cd.verificationCommands.stop(
+					{ verificationId: id, reason },
+					host.ctx,
+				);
+				return outcome(host, "verify stop", format, result, (verification) => ({
+					code: "HOBO_CD_VERIFICATION_STOPPED",
+					summary: `verification ${id} stopped`,
+					data: { verification },
+				}));
+			},
+		},
 		"agent token": {
 			usage:
 				"hobo cd agent token --camp-set <set> --camp <a,b> [--mode agent|publisher] [--ttl-ms <ms>]",
@@ -1752,7 +1835,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						pipeline: need(text(flags, "pipeline"), "--pipeline", usage),
 						node: need(text(flags, "node"), "--node", usage),
 						stationId: need(text(flags, "station"), "--station", usage),
-						subject: { classifications: [], residency: [] },
+						subject: UNRESTRICTED_SUBJECT,
 						...(count !== undefined ? { count } : undefined),
 					},
 					host.ctx,
@@ -2057,6 +2140,8 @@ export const CD_DEPLOY_ACTIONS: Readonly<Record<string, CdAction>> =
 		reject: "approve",
 		rollback: "rollback",
 		"preview create": "preview.create",
+		"verify rerun": "verification.rerun",
+		"verify stop": "verification.stop",
 		"agent enroll": "reconciler.enroll",
 		"agent approve-key": "reconciler.approve-key",
 		"agent accept": "reconciler.accept",

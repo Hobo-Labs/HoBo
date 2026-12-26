@@ -1,15 +1,19 @@
 #!/usr/bin/env node
-import "@hobo-labs/platform-sdk/storage/sqlite/install";
-import {
-	HOBO_MCP_HANDSHAKE,
-	OPENSESAME_CREDENTIALS,
-} from "@hobo/mcp/handshake";
-import { launchHoboMcp } from "@hobo/mcp/launch";
+import { registerHooks } from "node:module";
 
-async function main(): Promise<number> {
-	if (process.env[HOBO_MCP_HANDSHAKE] === OPENSESAME_CREDENTIALS)
-		return (await import("../mcp-serve.js")).runHoboMcp();
-	return launchHoboMcp(import.meta.url, () => import("../mcp-serve.js"));
+const LAUNCHER_MODULE = /^@hobo\/mcp\/(handshake|launch)$/u;
+const runsFromSource = import.meta.url.endsWith(".ts");
+
+if (runsFromSource) {
+	const mcpSource = new URL("../../../mcp/src/", import.meta.url).href;
+	registerHooks({
+		resolve: (specifier, context, nextResolve) =>
+			nextResolve(
+				specifier.replace(LAUNCHER_MODULE, `${mcpSource}$1.ts`),
+				context,
+			),
+	});
 }
 
-process.exitCode = await main();
+const { startHoboMcp } = await import("../mcp-start.js");
+process.exitCode = await startHoboMcp(import.meta.url);

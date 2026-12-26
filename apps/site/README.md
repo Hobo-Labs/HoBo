@@ -636,8 +636,8 @@ Notes:
   single-commit history, never a source branch.
 - One-time repo setting if Pages isn't already serving: **Settings → Pages →
   Source → Deploy from a branch → `gh-pages` / `(root)`**.
-- **`examples/runtime/` WIT wasm ships with the deploy** so hello-world /
-  todo-api run fully in-page on Pages (in-page `browser-wasm` station, no
+- **`examples/runtime/` WIT wasm ships with the deploy** so hello-world runs
+  fully in-page on Pages (in-page `browser-wasm` station, no
   same-origin API needed). The deploy refuses to publish if the runtime is
   missing from the build. The old "Pages builds fail / hang on the wasm"
   belief traced to runner starvation on 2026-08-06 (jobs cancelled at 15m

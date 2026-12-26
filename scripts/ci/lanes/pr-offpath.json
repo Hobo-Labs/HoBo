@@ -6,6 +6,17 @@
     "pull_request"
   ],
   "verdict": "tree",
+  "downloads": [
+    "auth.docker.io",
+    "docker-images-prod.s3.dualstack.us-east-1.amazonaws.com",
+    "deb.debian.org",
+    "github.com",
+    "letsencrypt.org",
+    "production.cloudfront.docker.com",
+    "registry-1.docker.io",
+    "registry.npmjs.org",
+    "release-assets.githubusercontent.com"
+  ],
   "turbo": true,
   "seconds": 225,
   "needs": {

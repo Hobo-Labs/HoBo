@@ -24,7 +24,6 @@ export function appBindle(
 		case "native":
 		case "nod":
 		case "hello":
-		case "todo":
 			return bindle(kind, (b) => ({ site: b.web(source) }));
 	}
 }
@@ -37,7 +36,7 @@ export function describeBindle(id: Workload | "ci") {
 	const entry = kinds.find(
 		(kind) => kind === "job" || kind === "api" || kind === "web",
 	);
-	if (!entry) throw new Error("No runnable resource for " + definition.name);
+	if (!entry) throw new Error(`No runnable resource for ${definition.name}`);
 	const resources = Object.entries(definition.resources);
 	const named = (stored: boolean) =>
 		resources.flatMap(([name, { kind }]) =>
@@ -59,5 +58,5 @@ export function materialize(definition: BindleDefinition) {
 		const source = entry();
 		if (isJsonString(source) && source.length) return source;
 	}
-	throw new Error("Missing runnable entry for " + definition.name);
+	throw new Error(`Missing runnable entry for ${definition.name}`);
 }

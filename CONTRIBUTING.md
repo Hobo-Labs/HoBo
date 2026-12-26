@@ -178,10 +178,9 @@ transpiler. AST-only consumers pay for a single parse. A source file that an ope
 program still holds keeps its first diagnostics when it is parsed again.
 The SDK bundler copies the adapter for consumers outside this workspace.
 The agent plugin includes the native executable for the build platform.
-Vercel builders use the local 7.1 adapter in `scripts/lib/vercel-compiler`
-for static configuration and Hydrogen transforms. Pulumi must resolve
-the installed compiler even when loading its automation helpers. Run
-`node scripts/test/typescript-consumers.test.ts` after changing either pin.
+Pulumi must resolve the installed compiler even when loading its automation
+helpers. Run `node scripts/test/typescript-consumers.test.ts` after changing
+the compiler or the Pulumi pin.
 The technical standards check rejects a mixed compiler lockfile.
 Run `node --run typecheck:domain-models` to check generated Protobuf and CUE
 contracts. This toolchain change leaves PACT contracts unchanged.
@@ -324,3 +323,5 @@ Every PR should include:
 - Tests and validators run.
 - Documentation updated, or a clear reason no docs were needed.
 - Known limitations and environment constraints.
+
+Shared-pin dependency bumps that affect peer-dependency closures (such as pg, ws, rivetkit, and React types) can pin the target version under overrides in pnpm-workspace.yaml first so per-package PRs land without splitting peer instances.

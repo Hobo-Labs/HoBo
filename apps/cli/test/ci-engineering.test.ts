@@ -544,6 +544,11 @@ it("reports evidence transport and storage failures without changing role health
 	onTestFinished(() => failure.mockRestore());
 	await expect(scheduler.pass(target)).rejects.toThrow("sensitive");
 	expectEvidence({ state: "failed", reason: "storage" });
+	failure.mockRestore();
+	f.request.mockClear();
+	await scheduler.pass(target);
+	expect(f.request).not.toHaveBeenCalled();
+	expectEvidence({ state: "available" });
 	expect(JSON.stringify(f.report.mock.calls)).not.toContain("sensitive");
 });
 
@@ -592,43 +597,175 @@ it("aborts a running role when the pilot is paused and retries it after resuming
 	expect(f.dashboards().at(-1).roles[0].state).toBe("completed");
 });
 
-it("keeps quotas and role health when the host's observations are invalid", async ({
-	onTestFinished,
-}) => {
-	const f = await pilotFixture(onTestFinished);
-	const scheduler = await f.open({
-		...policy,
-		schedules: f.schedules,
-		pilot: enroll(
-			{},
-			{
-				window: () => ({ ...pilotWindow, comments: 7 }),
-				observations: () => [
-					{
-						role: "review",
-						state: "completed",
-						atMs: 2000,
-						waitingForOwnerMs: 0,
-						queueLagMs: -1,
-						writes: 0,
-						duplicatesPrevented: 0,
-					},
-				],
+class LedgerWindow implements PilotWindow {
+	readonly #row: PilotWindow;
+	constructor(row: PilotWindow) {
+		this.#row = row;
+	}
+	get installation() {
+		return this.#row.installation;
+	}
+	get repository() {
+		return this.#row.repository;
+	}
+	get policy() {
+		return this.#row.policy;
+	}
+	get host() {
+		return this.#row.host;
+	}
+	get releaseDigest() {
+		return this.#row.releaseDigest;
+	}
+	get startedAtMs() {
+		return this.#row.startedAtMs;
+	}
+	get tokens() {
+		return this.#row.tokens;
+	}
+	get comments() {
+		return this.#row.comments;
+	}
+	get issues() {
+		return this.#row.issues;
+	}
+	get paused() {
+		return this.#row.paused;
+	}
+}
+
+it.for([
+	{ tokens: Number.NaN, aborted: true },
+	{ tokens: -1, aborted: true },
+	{ tokens: Number.POSITIVE_INFINITY, aborted: true },
+	{ tokens: pilotScope.maxTokens, aborted: false },
+])(
+	"aborts a role running on a ledger object with $tokens tokens: $aborted",
+	async ({ tokens, aborted }, { onTestFinished }) => {
+		const f = await pilotFixture(onTestFinished);
+		let window = new LedgerWindow(pilotWindow);
+		const started = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const run = vi.fn<ReviewRun>(async () => {
+			started.resolve();
+			await finish.promise;
+		});
+		const live = await f.open({
+			...policy,
+			mode: "execute",
+			schedules: { review: { ...role, run } },
+			pilot: enroll({}, { window: () => window }),
+		});
+		const tick = live.pass(target);
+		await started.promise;
+		vi.advanceTimersByTime(1000);
+		expect(run.mock.calls[0]?.[1].aborted).toBe(false);
+		window = new LedgerWindow({ ...pilotWindow, tokens });
+		vi.advanceTimersByTime(1000);
+		expect(run.mock.calls[0]?.[1].aborted).toBe(aborted);
+		finish.resolve();
+		await tick;
+	},
+);
+
+it.for(["waiting", "failed"] as const)(
+	"keeps a role %s until its next pass when the host recorded it for one of two pull requests",
+	async (state, { onTestFinished }) => {
+		const f = await pilotFixture(onTestFinished);
+		let recorded: ReturnType<CiEngineeringPilot["observations"]> = [];
+		const run = vi.fn(async () => {});
+		run.mockImplementationOnce(async () => {
+			recorded = [
+				{
+					role: "analytics",
+					state,
+					atMs: Date.now(),
+					waitingForOwnerMs: 0,
+					queueLagMs: 0,
+					writes: 0,
+					duplicatesPrevented: 0,
+				},
+			];
+			vi.setSystemTime(Date.now() + 5);
+		});
+		const live = await f.open({
+			...policy,
+			mode: "execute",
+			schedules: { analytics: { ...role, run } },
+			pilot: enroll(
+				{ expiresAtMs: 90000, windowMs: 80000 },
+				{ observations: () => recorded },
+			),
+		});
+		const health = () =>
+			f
+				.dashboards()
+				.at(-1)
+				.roles.find((entry: { role: string }) => entry.role === "analytics");
+		f.request.mockImplementation(async (_, path) =>
+			Response.json(
+				path.includes("/files?")
+					? [change]
+					: path.includes("pulls?")
+						? [{ number: 3 }, { number: 4 }]
+						: { ...pull, number: Number(path.split("/").at(-1)) },
+			),
+		);
+		await live.pass(target);
+		expect(run).toHaveBeenCalledTimes(2);
+		expect(health()).toMatchObject({ state });
+		vi.setSystemTime(3000);
+		await live.pass(target);
+		expect(run).toHaveBeenCalledTimes(2);
+		expect(health()).toMatchObject({ state });
+		vi.setSystemTime(15000);
+		await live.pass(target);
+		expect(run).toHaveBeenCalledTimes(4);
+		expect(health()).toMatchObject({ state: "completed" });
+	},
+);
+
+it.for([
+	{ queueLagMs: -1, atMs: 2000 },
+	{ queueLagMs: 0, atMs: Number.NaN },
+	{ queueLagMs: 0, atMs: -1 },
+])(
+	"keeps quotas and role health when the host's observations are invalid: %o",
+	async (invalid, { onTestFinished }) => {
+		const f = await pilotFixture(onTestFinished);
+		const scheduler = await f.open({
+			...policy,
+			schedules: f.schedules,
+			pilot: enroll(
+				{},
+				{
+					window: () => ({ ...pilotWindow, comments: 7 }),
+					observations: () => [
+						{
+							role: "review",
+							state: "completed",
+							waitingForOwnerMs: 0,
+							...invalid,
+							writes: 0,
+							duplicatesPrevented: 0,
+						},
+					],
+				},
+			),
+		});
+		await scheduler.pass(target);
+		expect(f.dashboards().at(-1)).toMatchObject({
+			telemetry: "unavailable",
+			quotas: {
+				comments: { used: 7, limit: 5, exhausted: true, exceededBy: 2 },
 			},
-		),
-	});
-	await scheduler.pass(target);
-	expect(f.dashboards().at(-1)).toMatchObject({
-		telemetry: "unavailable",
-		quotas: {
-			comments: { used: 7, limit: 5, exhausted: true, exceededBy: 2 },
-		},
-		roles: Object.keys(f.runs).map((name) => ({
-			role: name,
-			state: "completed",
-		})),
-	});
-});
+			roles: Object.keys(f.runs).map((name) => ({
+				role: name,
+				state: "completed",
+			})),
+		});
+	},
+);
 
 it("reports a role as failed when its finished run cannot be recorded", async ({
 	onTestFinished,

@@ -29,7 +29,7 @@ import {
 } from "../src/index.js";
 
 const REGISTRY = createCapabilityProfileRegistry(STANDARD_CAPABILITY_PROFILES);
-const NOW = Date.UTC(2026, 7, 8, 12, 0, 0);
+const NOW = Date.UTC(2026, 11, 25, 12, 0, 0);
 
 /**
  * A policy that tolerates an emerging provider and a one-action claim, so the

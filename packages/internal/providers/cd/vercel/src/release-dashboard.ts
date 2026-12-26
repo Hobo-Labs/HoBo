@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { FeedRequest, FeedResponse } from "@hobo/cd-core";
 import {
 	isReleaseBreach,
@@ -5,6 +6,7 @@ import {
 	isReleaseTrail,
 	isVerifiedRevision,
 	isWindowHold,
+	keepSetCommand,
 	type ReleaseBreach,
 	type ReleaseTrail,
 	type VerifiedRevision,
@@ -57,6 +59,8 @@ const target = z.object({
 	provider: label.optional(),
 	campId: label.optional(),
 	predecessorId: label.optional(),
+	currentSetId: label.optional(),
+	operationId: digest.optional(),
 	dependencyIds: z.array(label).max(1024).optional(),
 	recovery: label.optional(),
 	unit: label.optional(),
@@ -160,9 +164,13 @@ function parse<T>(feed: FeedResponse, schema: z.ZodType<T>) {
 		.safeParse(JSON.parse(new TextDecoder().decode(feed.body)));
 	return result.success ? result.data.value : undefined;
 }
-function monitor(path: string, latest?: Detail["timeline"][number]) {
+function monitor(
+	path: string,
+	latest?: Detail["timeline"][number],
+	decisions = "",
+) {
 	const anchor = latest
-		? ` data-release="${latest.releaseId}" data-after="${latest.position}"`
+		? ` data-release="${latest.releaseId}" data-after="${latest.position}" data-decisions="${decisions}"`
 		: "";
 	const state = latest
 		? "Loading live updates…"
@@ -211,12 +219,13 @@ function reasonsFor(
 		return true;
 	});
 }
+const NO_SAMPLES =
+	"No health samples arrive until a health source is connected. See Release health in CD.md.";
 const stoppedSteps = new Map([
 	["PAUSED", "This step is paused. Resume it to continue."],
 	["POLICY", "The release policy holds this step. Review the plan."],
 	["DEPENDENCY", "An earlier step must finish first."],
 	["REVOKED", "Approval for this step was revoked. Propose a new plan."],
-	["UNKNOWN_OUTCOME", "Resolve the uncertain outcome before retrying."],
 ]);
 function decision(
 	target: Target,
@@ -224,6 +233,13 @@ function decision(
 	observed: Detail["observed"],
 	reasons: readonly string[],
 ) {
+	if (target.rolloutStatus === "UNKNOWN_OUTCOME")
+		return [
+			"Held",
+			keepSetCommand(target)
+				? "The result of this step is unknown, and this plan cannot run again. Check what the destination serves. Run this on the CD host, then propose a new plan:"
+				: "The result of this step is unknown, and this plan cannot run again. Check what the destination serves, then propose a new plan.",
+		];
 	if (facts.withdrawn)
 		return ["Held", "This release was withdrawn. Select an eligible release."];
 	if (facts.state === "uncertain")
@@ -264,8 +280,18 @@ function decision(
 	if (stopped) return ["Held", stopped];
 	if (observed && observed.revision !== target.revision)
 		return ["Held", "The current revision differs. Verify the destination."];
-	if (reasons.includes("HEALTH_UNKNOWN"))
-		return ["Pending", "No health sample for this revision yet."];
+	if (
+		!observed &&
+		target.rolloutStatus === "READY" &&
+		target.stable?.releaseId === facts.releaseId &&
+		target.stable.revision === target.revision &&
+		reasons.every((reason) => reason === "HEALTH_UNKNOWN")
+	)
+		return [
+			"Promoted",
+			`This revision passed its health policy. ${NO_SAMPLES}`,
+		];
+	if (reasons.includes("HEALTH_UNKNOWN")) return ["Pending", NO_SAMPLES];
 	if (reasons.includes("SOURCE_PENDING"))
 		return ["Pending", "Wait for the provider to finish processing."];
 	if (reasons.length)
@@ -337,6 +363,8 @@ function row(target: Target, facts: Detail) {
 		!facts.withdrawn
 			? `Eligible · ${target.recovery}`
 			: "Unavailable";
+	const keepSet = keepSetCommand(target);
+	const command = keepSet ? ` <code>${escapeHtml(keepSet)}</code>` : "";
 	const blockers = reasons.length ? ` · ${escapeHtml(reasons.join(", "))}` : "";
 	const source =
 		[target.provider, target.campId].filter(Boolean).join(" · ") || "Unknown";
@@ -344,8 +372,9 @@ function row(target: Target, facts: Detail) {
 	const evidence = target.evidenceRefs.length
 		? target.evidenceRefs.join(" · ")
 		: "None";
-	return `<li class="stage"><div class="row"><h3>${escapeHtml(target.memberKey)} · ${escapeHtml(target.stepId)}</h3><span class="release-state" data-state="${status}">${status}</span></div>
- <p>${reason}${blockers}</p><dl class="facts">
+	const history = lineage(target);
+	const html = `<li class="stage"><div class="row"><h3>${escapeHtml(target.memberKey)} · ${escapeHtml(target.stepId)}</h3><span class="release-state" data-state="${status}">${status}</span></div>
+ <p>${reason}${command}${blockers}</p><dl class="facts">
  ${fact("Source", source)}
  ${fact("Requested", target.percent === undefined ? "Unknown" : `${target.percent}% ${target.unit ?? "unknown"}`)}
  ${fact("Observed", current ? `${current.numerator} / ${current.denominator} ${current.unit}` : "Unknown")}
@@ -354,7 +383,7 @@ function row(target: Target, facts: Detail) {
  ${fact("Predecessor", target.predecessorId ?? "Unknown")}
  ${fact("Current revision", observed?.revision ?? "Unknown")}
  ${fact("Proposed revision", target.revision)}
- ${lineage(target)}
+ ${history}
  ${fact("Operation", facts.operationId ?? "No operation recorded")}
  ${fact("Next actions", facts.nextActions.join(", ") || "None")}
  ${fact("Trust", trust(target.assurance))}
@@ -362,6 +391,7 @@ function row(target: Target, facts: Detail) {
  ${fact("Recovery", recovery)}
  <div><dt>Health evidence</dt><dd>${observed ? `${facts.health} · ${when(new Date(observed.observedAt).toISOString())}` : "Not yet observed"}</dd></div>
  </dl><details><summary>Target and evidence for ${escapeHtml(target.stepId)}</summary><dl class="facts">${fact("Target", target.targetId)}${fact("Evidence references", evidence)}</dl></details></li>`;
+	return { html, decision: [status, reason, command, blockers, history] };
 }
 function detailsHtml(
 	plan: Detail,
@@ -369,17 +399,18 @@ function detailsHtml(
 	limited: boolean,
 	trails = plan.trails ?? [],
 ) {
-	const targets = plan.desired
-		.map((target) =>
-			row(
-				target,
-				operations.find(
-					(op) =>
-						op.targetId === target.targetId && op.stepId === target.stepId,
-				) ?? plan,
-			),
-		)
-		.join("");
+	const rows = plan.desired.map((target) =>
+		row(
+			target,
+			operations.find(
+				(op) => op.targetId === target.targetId && op.stepId === target.stepId,
+			) ?? plan,
+		),
+	);
+	const targets = rows.map(({ html }) => html).join("");
+	const decisions = createHash("sha256")
+		.update(JSON.stringify(rows.map(({ decision }) => decision)))
+		.digest("hex");
 	const timeline = plan.timeline
 		.map((item) => {
 			const op = operations.find((o) => item.operationId === o.operationId);
@@ -392,7 +423,7 @@ function detailsHtml(
 		newest && BigInt(newest.position) > BigInt(last?.position ?? "0")
 			? newest
 			: last;
-	return `${monitor(link(plan.releaseId), cursor)}<div class="summary"><div class="row"><h2>${escapeHtml(plan.app)} · ${escapeHtml(plan.version)}</h2><strong>${plan.withdrawn ? "Withdrawn" : trust(plan.assurance)}</strong></div>
+	return `${monitor(link(plan.releaseId), cursor, decisions)}<div class="summary"><div class="row"><h2>${escapeHtml(plan.app)} · ${escapeHtml(plan.version)}</h2><strong>${plan.withdrawn ? "Withdrawn" : trust(plan.assurance)}</strong></div>
  <code>${plan.releaseId}</code>${plan.planId ? `<p>Plan <code>${plan.planId}</code></p>` : ""}<p>Recorded ${when(plan.recordedAt)}</p></div>
  <h2>Targets</h2>${limited ? '<p class="empty">Showing observations for the eight most recent operations. Older observations may be unavailable.</p>' : ""}
  ${targets ? `<ol class="stages">${targets}</ol>` : '<p class="empty">No proposed targets yet.</p>'}

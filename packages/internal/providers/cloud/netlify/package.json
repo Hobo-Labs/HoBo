@@ -38,8 +38,10 @@
 		"@hobo/secrets-locators": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/manifest-trust": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/testing-core": "workspace:*",
 		"@types/node": "^22.15.29",

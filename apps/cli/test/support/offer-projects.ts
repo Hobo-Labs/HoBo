@@ -6,10 +6,12 @@ import {
 	parseTrustEvidence,
 	type TrustEvidenceInput,
 } from "@hobo/manifest-trust";
+import { FIRST_PARTY_CANDIDATES } from "../../src/first-party-catalog.js";
 import { EVIDENCE_DIRECTORY } from "../../src/recipe-plane.js";
 import { TRUST_ROOTS_DIRECTORY } from "../../src/trust-root.js";
 
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 export type OfferKeys = ReturnType<typeof generateKeyPairSync>;
 export const createOfferKeys = (): OfferKeys => generateKeyPairSync("ed25519");
 
@@ -73,6 +75,31 @@ export async function publishTrustRoot(
 	);
 }
 
+function declaredApplicability(
+	productDefinitionId: string,
+	source: TrustEvidenceInput["sourceRefs"][number],
+	testedAt: number,
+): Pick<TrustEvidenceInput, "inapplicableChecks" | "documentedLifetime"> {
+	const inapplicableChecks = FIRST_PARTY_CANDIDATES.find(
+		({ definitionId }) => definitionId === productDefinitionId,
+	)?.inapplicableChecks;
+	if (inapplicableChecks === undefined) return {};
+	if (inapplicableChecks["bootstrap.provider-reported-expiry"] === undefined)
+		return { inapplicableChecks };
+	return {
+		inapplicableChecks,
+		documentedLifetime: {
+			source: "provider-documentation",
+			url: source.url,
+			checkedAt: source.checkedAt,
+			windowMs: HOUR,
+			createdAtMs: testedAt - 2 * HOUR,
+			lastSeenAtMs: testedAt - HOUR,
+			goneAtMs: testedAt - HOUR + 1,
+		},
+	};
+}
+
 export async function publishOfferEvidence(
 	home: string,
 	keys: OfferKeys,
@@ -80,11 +107,16 @@ export async function publishOfferEvidence(
 	product: Pick<TrustEvidenceInput, "providerId" | "productDefinitionId"> &
 		Partial<TrustEvidenceInput>,
 ): Promise<void> {
+	const testedAt = now - DAY;
+	const source = {
+		url: "https://docs.example.com/claims",
+		checkedAt: new Date(testedAt).toISOString().slice(0, 10),
+	};
 	const body = {
 		schemaVersion: "hobo.trust-evidence/v1",
 		adapterVersion: "1.0.0",
 		providerClass: "verified-emerging",
-		testedAt: now - DAY,
+		testedAt,
 		expiresAt: now + 30 * DAY,
 		checks: {
 			"bootstrap.official-contract": "pass",
@@ -97,9 +129,8 @@ export async function publishOfferEvidence(
 		claimActionCount: 1,
 		realizations: ["native"],
 		sponsorBacked: false,
-		sourceRefs: [
-			{ url: "https://docs.example.com/claims", checkedAt: "2024-10-01" },
-		],
+		sourceRefs: [source],
+		...declaredApplicability(product.productDefinitionId, source, testedAt),
 		evidenceDigest: `sha256:${"0".repeat(64)}`,
 		signature: "unsigned",
 		...product,

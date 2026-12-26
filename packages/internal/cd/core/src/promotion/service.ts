@@ -59,6 +59,7 @@ import {
 	DELTA_SCHEMA,
 	PROMOTION_SCHEMA,
 } from "../events.js";
+import { readJournal } from "../journal.js";
 import { VIA_APPROVAL } from "../pipelines/availability.js";
 import type {
 	ApprovalStatus,
@@ -155,7 +156,6 @@ export type PromotionServiceDeps = Parameters<
 	CdFactories["createPromotionService"]
 >[0] & {
 	readonly traffic?: Pick<TrafficShifter, "offerings">;
-	readonly suitesConfigured?: boolean;
 	readonly previewReservations?: {
 		sweep: (activeCamps: ReadonlySet<string>) => Promise<void>;
 	};
@@ -427,7 +427,7 @@ export function createPromotionService(
 	async function refreshIndex(): Promise<void> {
 		const options: Mutable<ReadAllOptions> = { tenant: d.tenant };
 		if (indexedThrough !== undefined) options.after = indexedThrough;
-		for await (const positioned of d.store.readAll(options)) {
+		for await (const positioned of readJournal(d.store, options)) {
 			indexedThrough = positioned.position;
 			const event = positioned.event;
 			if (
@@ -575,15 +575,60 @@ export function createPromotionService(
 			);
 	}
 
+	async function dropRolloutDelta(
+		current: SetRecord,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<void> {
+		const campId = asCamp(current.campId);
+		const left = await d.desired.pending(campId);
+		if (
+			left?.intent !== "rollback" ||
+			left.proposal ||
+			left.changes.length > 0 ||
+			left.baseSetId !== current.setId ||
+			left.deltaId.startsWith(DELTA_PREFIX)
+		)
+			return;
+		await claim.run(() =>
+			d.desired.reject(
+				asDelta(left.deltaId),
+				[
+					reason(
+						PROMOTION_REASON.superseded,
+						"a rollback of the Camp replaced this Delta",
+						"Nothing to do; the current operation proceeds.",
+						campId,
+					),
+				],
+				ctx,
+			),
+		);
+	}
+
 	async function isAbandoned(
 		delta: DeltaRecord,
 		claim: CampClaim,
 	): Promise<boolean> {
 		if (
 			delta.intent === "posture-remediate" ||
-			(delta.intent === "rollback" && !delta.deltaId.startsWith(DELTA_PREFIX))
+			(delta.intent === "rollback" && delta.proposal)
 		)
 			return false;
+		if (delta.intent === "rollback" && !delta.deltaId.startsWith(DELTA_PREFIX))
+			return (
+				delta.changes.length === 0 &&
+				(await views()).some((view) => {
+					const progress = view.camps.get(delta.campId);
+					return (
+						progress?.terminal !== undefined &&
+						progress.steps.get(STEP.applied)?.handle === delta.baseSetId &&
+						progress.steps
+							.get(STEP.compensated)
+							?.handle.startsWith("rollback rollback_") === true
+					);
+				})
+			);
 		return (await views()).every((view) => {
 			const progress = view.camps.get(delta.campId);
 			const operation = operationOf(view);
@@ -1241,6 +1286,7 @@ export function createPromotionService(
 				const theirs = other.camps.get(campId);
 				if (!theirs || theirs.terminal !== undefined) continue;
 				if (order.indexOf(other.promotionId) > mine) {
+					if (isDriverOnly(other.request) && theirs.steps.size === 0) continue;
 					await supersede(view, campId, other, ctx, claim);
 					return;
 				}
@@ -1937,10 +1983,14 @@ export function createPromotionService(
 		);
 		if (ran.ok) migrationWaits.delete(key);
 		else {
-			if (ran.reasons.some(({ code }) => code === TRAILS_REASON.error))
+			const stopped = ran.reasons.find(
+				({ code }) =>
+					code === TRAILS_REASON.error || code === TRAILS_REASON.refused,
+			);
+			if (stopped)
 				metric(PROMOTION_METRIC.stepError, ctx.now(), {
 					camp: campId,
-					reason: TRAILS_REASON.error,
+					reason: stopped.code,
 				});
 			const attempts = (last?.attempts ?? 0) + 1;
 			migrationWaits.set(key, {
@@ -2178,6 +2228,7 @@ export function createPromotionService(
 			};
 		}
 		if (target.setId === current.setId) {
+			await dropRolloutDelta(current, ctx, claim);
 			await dropAbandoned(campId, "", ctx, claim);
 			return { ok: true, value: current };
 		}
@@ -2218,6 +2269,8 @@ export function createPromotionService(
 			intent: "rollback",
 		});
 		if (!(await d.desired.get(asDelta(delta.deltaId)))) {
+			if (delta.changes.length === 0)
+				await dropRolloutDelta(current, ctx, claim);
 			const opened = await openDelta(delta, ctx, claim);
 			if (!opened.ok) return opened;
 		}
@@ -2486,12 +2539,6 @@ export function createPromotionService(
 		);
 	}
 
-	async function supportsSuite(target: SuiteTarget): Promise<boolean> {
-		return d.suites.supports
-			? (await d.suites.supports(target)) === true
-			: d.suitesConfigured !== false;
-	}
-
 	async function unsupportedSuite(
 		policy: ParsedVerificationSpec,
 		node: PipelineNodeRecord | undefined,
@@ -2507,7 +2554,8 @@ export function createPromotionService(
 		]);
 		for (const suite of suites)
 			for (const campId of targets)
-				if (!(await supportsSuite({ suite, campId }))) return { suite, campId };
+				if ((await d.suites.supports({ suite, campId })) !== true)
+					return { suite, campId };
 		return undefined;
 	}
 

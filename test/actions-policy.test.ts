@@ -1,6 +1,7 @@
 import "./setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { accessSync } from "node:fs";
 import {
 	mkdir,
 	mkdtemp,
@@ -22,6 +23,37 @@ import {
 } from "../scripts/checks/lint-actions.ts";
 import { asObject, asText } from "../scripts/ci/attestation.mts";
 import { workflowDocument } from "../scripts/lib/workflow-job-steps.mts";
+
+function canExecute(path: string): boolean {
+	try {
+		accessSync(path, 1);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function jqExecutable(): string {
+	for (const probe of [
+		"command -v jq",
+		"mise x jq@1.8.2 -- command -v jq",
+	] as const) {
+		const resolved = spawnSync("bash", ["-lc", probe], {
+			encoding: "utf8",
+		}).stdout.trim();
+		if (resolved) return resolved;
+	}
+	const home = process.env.HOME ?? "";
+	for (const candidate of [
+		join(home, ".local/share/mise/installs/jq/latest/jq"),
+		"/usr/bin/jq",
+	]) {
+		if (canExecute(candidate)) return candidate;
+	}
+	assert.fail("jq must be on PATH for Fabric retry filter tests");
+}
+
+const jqBin = jqExecutable();
 
 const template = await readFile(
 	new URL(
@@ -162,9 +194,10 @@ test("Fabric retries interrupted validation without accepting failed checks", as
 		[[job, job], false],
 		[[], false],
 	] as const) {
-		const result: SpawnSyncReturns<string> = spawnSync("jq", ["-c", filter], {
+		const result: SpawnSyncReturns<string> = spawnSync(jqBin, ["-c", filter], {
 			input: JSON.stringify({ jobs }),
 			encoding: "utf8",
+			env: { ...process.env, GITHUB_EVENT_NAME: "pull_request" },
 		});
 		assert.equal(result.status, 0, result.stderr);
 		assert.equal(result.stdout.trim(), String(retry));

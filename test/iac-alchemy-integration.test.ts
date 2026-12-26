@@ -215,7 +215,7 @@ function setup(
 			const pool = yield* RunnerPool("runner", {
 				cluster: "test-cluster",
 				main: "./dist/node.mjs",
-				rivetkitVersion: "3.1.3",
+				rivetkitVersion: "3.1.4",
 				machineType: "e2-small",
 				nodeCount: 1,
 				env: { RIVET_NAMESPACE: "test", RIVET_POOL: "default" },

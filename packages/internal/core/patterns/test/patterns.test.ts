@@ -56,7 +56,6 @@ describe("@hobo/patterns", () => {
 			"connector.declare",
 			"agent.declare",
 			"yard.self-hosted.open",
-			"starter.cli.todo",
 			"starter.cli.api",
 			"starter.cli.agent",
 			"starter.cli.fullstack",
@@ -289,12 +288,11 @@ describe("@hobo/patterns", () => {
 	it("renders CLI starter files from the catalog", () => {
 		const files = renderCliStarterFiles({
 			name: "shop",
-			template: "starter.cli.todo",
+			template: "starter.cli.api",
 		});
-		expect(files.get("app.ts")).toContain('template: "starter.cli.todo"');
+		expect(files.get("app.ts")).toContain('template: "starter.cli.api"');
 	});
 	it.each([
-		"starter.cli.todo",
 		"starter.cli.api",
 		"starter.cli.agent",
 		"starter.cli.fullstack",
@@ -309,7 +307,6 @@ describe("@hobo/patterns", () => {
 	);
 
 	it.each([
-		"starter.cli.todo",
 		"starter.cli.api",
 		"starter.cli.agent",
 		"starter.cli.fullstack",

@@ -1,11 +1,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DurableEventStore } from "@hobo/core";
+import { create } from "@bufbuild/protobuf";
+import { type DurableEventStore, EVENTSTORE_LIMITS } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
 	BuildSubject,
+	DeltaRecordSchema,
 	PolicyMode,
 	PromotionState,
 	SetOrigin,
@@ -15,14 +17,16 @@ import {
 	createTrailsMigrations,
 	type DataMigrationRun,
 	MIGRATION_LABEL,
+	TRAILS_REASON,
 } from "../../src/adapters/trails.js";
 import { CD_DEFAULTS, CD_EVENTS } from "../../src/events.js";
 import type { Outcome, RolloutStatus, SetId } from "../../src/ports.js";
 import { createCampExecution } from "../../src/promotion/camp-execution.js";
 import { PROMOTION_REASON } from "../../src/promotion/index.js";
+import { keepSetCommand } from "../../src/service/index.js";
 import { pipelineNode, resolvedFor } from "./doubles.js";
 import { type HarnessOptions, harness } from "./harness.js";
-import { camp, fid, pid, TENANT } from "./store.js";
+import { camp, fid, OPERATOR, pid, TENANT } from "./store.js";
 
 const DEV = camp("dev-1");
 const PROD = camp("dev-2");
@@ -367,6 +371,26 @@ it("stops an interrupted promotion when a reviewed rollback replaces it", async 
 	expect((await f.h.desired.current(DEV))?.buildId).toBe("f0");
 });
 
+it("stops a promotion that began after the first page of the journal", async () => {
+	const batch = EVENTSTORE_LIMITS.maxBatchEvents;
+	for (let seq = 0; seq < EVENTSTORE_LIMITS.maxReadPage; seq += batch)
+		await first.append(
+			"host-status",
+			Array.from({ length: batch }, () => ({
+				type: "deployment.StatusObserved",
+				data: {},
+			})),
+			{ expectedSeq: seq, actor: OPERATOR, tenant: TENANT },
+		);
+	const f = fixture();
+	const promotionId = await interruptedRollout(f);
+	const current = await f.h.desired.current(DEV);
+	accepted(await f.rollback(second, "undo", current?.setId as SetId));
+	expect(await typesOf(second, promotionId)).toContain(
+		CD_EVENTS.EnvPromoteRejected,
+	);
+});
+
 it("holds a Camp in doubt after a rollback loses its result until a reviewed Set is named", async () => {
 	const f = fixture();
 	expect((await f.promote(first)).ok).toBe(true);
@@ -519,6 +543,91 @@ it("keeps a stopped driver-only promotion in place against an ordinary promotion
 	expect((await f.h.desired.current(DEV))?.buildId).toBe("f1");
 });
 
+it("clears the Delta a stopped rollout opened when the operator keeps the current Set", async () => {
+	const f = fixture();
+	await stoppedDriver(f);
+	const current = await f.h.desired.current(DEV);
+	if (!current) throw new Error("fixture has no current Set");
+	const stop = f.h.rollouts.rollback.bind(f.h.rollouts);
+	vi.spyOn(f.h.rollouts, "rollback").mockImplementation(async (input) => {
+		await f.h.desired.open(
+			create(DeltaRecordSchema, {
+				deltaId: "delta-rollback-stopped",
+				campId: DEV,
+				buildId: "f0",
+				baseSetId: current.setId,
+				intent: "rollback",
+			}),
+		);
+		return stop(input);
+	});
+
+	accepted(await f.rollback(second, "keep", current.setId as SetId));
+
+	expect((await f.h.desired.current(DEV))?.setId).toBe(current.setId);
+	expect(await f.h.desired.pending(DEV)).toBeUndefined();
+	f.h.rollouts.status = "promoted";
+	f.h.build.add("f2");
+	const next = await drivenPromotion(f, second, "f2", "newer");
+	expect(next?.state).toBe(PromotionState.PROMOTED);
+});
+
+it("clears a Delta the stopped rollout opens after the operator kept the Set", async () => {
+	const f = fixture();
+	await stoppedDriver(f);
+	const current = await f.h.desired.current(DEV);
+	if (!current) throw new Error("fixture has no current Set");
+	const late = (deltaId: string, baseSetId: string) =>
+		f.h.desired.open(
+			create(DeltaRecordSchema, {
+				deltaId,
+				campId: DEV,
+				buildId: "f0",
+				baseSetId,
+				intent: "rollback",
+			}),
+		);
+	accepted(await f.rollback(second, "keep", current.setId as SetId));
+	accepted(await late("delta-rollback-late", current.setId));
+	f.h.rollouts.status = "promoted";
+	f.h.build.add("f2");
+
+	const next = await drivenPromotion(f, second, "f2", "newer");
+
+	expect(next?.state).toBe(PromotionState.PROMOTED);
+	const replaced = await f.h.desired.current(DEV);
+	accepted(await late("delta-rollback-unhandled", replaced?.setId ?? ""));
+	f.h.build.add("f3");
+	const blocked = await drivenPromotion(f, second, "f3", "newest");
+	expect(blocked?.state).not.toBe(PromotionState.PROMOTED);
+	expect((await f.h.desired.pending(DEV))?.deltaId).toBe(
+		"delta-rollback-unhandled",
+	);
+});
+
+it("restores a Set with the same contents after a stopped rollout opened its Delta", async () => {
+	const f = fixture();
+	const seeded = await f.h.desired.current(DEV);
+	if (!seeded) throw new Error("fixture has no seeded Set");
+	const twin = f.h.desired.seed(DEV, "f0", await f.h.desired.resolved(seeded));
+	accepted(
+		await f.h.desired.open(
+			create(DeltaRecordSchema, {
+				deltaId: "delta-rollback-stopped",
+				campId: DEV,
+				buildId: "f0",
+				baseSetId: twin.setId,
+				intent: "rollback",
+			}),
+		),
+	);
+
+	accepted(await f.rollback(second, "twin", seeded.setId as SetId));
+
+	expect(await f.h.desired.pending(DEV)).toBeUndefined();
+	expect((await f.h.desired.current(DEV))?.predecessorSetId).toBe(twin.setId);
+});
+
 it("resumes a promotion that applied its Delta and stopped before recording it", async () => {
 	const f = fixture();
 	await interruptAfter(f, "apply", () => drivenPromotion(f, first));
@@ -547,6 +656,38 @@ it("ticks the remaining promotions when one cannot be compensated", async () => 
 
 	const record = await service.get(pid(other.promotionId));
 	expect(record?.state).toBe(PromotionState.PROMOTED);
+});
+
+it("keeps a driven promotion going when a newer driver-only request arrives that no driver runs", async () => {
+	const f = fixture();
+	f.h.build.add("f2");
+	const service = f.h.withStore(first);
+	const request = async (build: string, idempotencyKey: string) =>
+		accepted(
+			await service.promote(
+				{
+					buildId: fid(build),
+					targets: [DEV],
+					idempotencyKey,
+					driverOnly: true,
+				},
+				f.h.ctx(),
+			),
+		);
+	const driven = await request("f1", "new-plan");
+	const late = await request("f2", "stopped-plan");
+	const drive = (promotionId: string) =>
+		service.tick(f.h.ctx(), { promotionId, allowDriverOnly: true });
+
+	await drive(driven.promotionId);
+
+	expect((await f.h.desired.current(DEV))?.buildId).toBe("f1");
+	expect((await service.get(driven.promotionId))?.state).not.toBe(
+		PromotionState.SUPERSEDED,
+	);
+	expect((await service.get(late.promotionId))?.state).not.toBe(
+		PromotionState.SUPERSEDED,
+	);
 });
 
 it("admits a newer promotion after a driver-only promotion stopped right after it was promoted", async () => {
@@ -587,6 +728,41 @@ it("keeps the Delta of a waiting promotion open during another rollback", async 
 	expectConflict(await f.rollback(second, "during"), "delta-overlap");
 
 	expect(await f.h.desired.pending(DEV)).toEqual(waiting);
+});
+
+it("keeps the current Set with the printed command after a restore that used the operation as its key", async () => {
+	const f = fixture();
+	const { h } = f;
+	const operationId = `sha256:${"a".repeat(64)}`;
+	const { promotionId } = accepted(await f.promote(first));
+	await h.withStore(first).tick(h.ctx(), { promotionId });
+	const older = (await h.desired.current(DEV))?.predecessorSetId;
+	if (!older) throw new Error("The promotion replaced no Set");
+	await interruptAfter(f, "open", () => f.rollback(first, operationId, older));
+	const current = await h.desired.current(DEV);
+	const command = keepSetCommand({
+		campId: DEV,
+		currentSetId: current?.setId,
+		operationId,
+		rolloutStatus: "UNKNOWN_OUTCOME",
+	});
+	const key = command?.split(" ").at(-1);
+	if (!key || !current) throw new Error("No command was offered");
+	const keep = (idempotencyKey: string) =>
+		h.withStore(second).rollback(
+			{
+				campId: DEV,
+				reason: "unknown-outcome",
+				toSetId: current.setId,
+				idempotencyKey,
+			},
+			h.ctx(),
+		);
+
+	expectConflict(await keep(operationId), PROMOTION_REASON.idempotencyReused);
+	accepted(await keep(key));
+
+	expect((await h.desired.current(DEV))?.setId).toBe(current.setId);
 });
 
 it("replaces the Delta an interrupted rollback left open", async () => {
@@ -740,6 +916,26 @@ it("keeps a rollback result when its claim cannot be released", async () => {
 	const rolled = accepted(await f.rollback(lossy, "unreleased"));
 
 	expect(rolled.state).toBe(PromotionState.ROLLED_BACK);
+});
+
+it("remembers every operation that ever claimed a Camp", async () => {
+	const { h } = fixture();
+	const execution = createCampExecution({ store: first, tenant: TENANT });
+	const other = createCampExecution({ store: second, tenant: TENANT });
+	const claim = async (operation: "rollback:one" | "rollback:two") => {
+		const acquired = await execution.acquire(
+			{ campId: DEV, operation },
+			h.ctx(),
+		);
+		if (!acquired.ok) throw new Error("The Camp should be free");
+		await acquired.claim.release("settled");
+	};
+	expect(await other.claimed(DEV, "rollback:one")).toBe(false);
+	await claim("rollback:one");
+	await claim("rollback:two");
+	expect(await other.claimed(DEV, "rollback:one")).toBe(true);
+	expect(await other.claimed(DEV, "rollback:other")).toBe(false);
+	expect(await other.claimed(PROD, "rollback:one")).toBe(false);
 });
 
 it("renews a claim again after a renewal fails", async () => {
@@ -996,6 +1192,57 @@ it("changes no Set when the Rail under a reviewed rollback cannot be restored", 
 	accepted(await f.rollback(second, "two", base?.setId as SetId));
 	expect((await h.campPolicy.binding(DEV))?.buildId).toBe("");
 	expect((await h.desired.current(DEV))?.buildId).toBe("f0");
+});
+
+it("ends a promotion whose migration is refused, and promotes again once corrected", async () => {
+	let denied = true;
+	const execute = vi.fn(async (): Promise<DataMigrationRun> => {
+		if (denied)
+			throw Object.assign(new Error("permission denied"), { code: "42501" });
+		return { status: "completed", dualWindowOpen: false, blockedReasons: [] };
+	});
+	const f = fixture({ trails: createTrailsMigrations({ execute }) });
+	f.h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
+	const { promotionId } = accepted(await f.promote(first));
+	const service = f.h.withStore(second);
+	await service.tick(f.h.ctx());
+
+	const refused = await service.get(pid(promotionId));
+	expect(refused?.state).toBe(PromotionState.REJECTED);
+	expect(refused?.reasons.map(({ code }) => code)).toContain(
+		TRAILS_REASON.refused,
+	);
+	expect(execute).toHaveBeenCalledTimes(1);
+
+	denied = false;
+	accepted(
+		await service.promote(
+			{ buildId: fid("f1"), targets: [DEV], idempotencyKey: "corrected" },
+			f.h.ctx(),
+		),
+	);
+	await service.tick(f.h.ctx());
+	await service.tick(f.h.ctx());
+	expect((await f.h.desired.current(DEV))?.buildId).toBe("f1");
+});
+
+it("supersedes a promotion whose migration keeps failing when another build is promoted", async () => {
+	const execute = vi.fn(async (): Promise<DataMigrationRun> => {
+		throw new Error("connection terminated");
+	});
+	const f = fixture({ trails: createTrailsMigrations({ execute }) });
+	f.h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
+	const { promotionId } = accepted(await f.promote(first));
+	const service = f.h.withStore(second);
+	await service.tick(f.h.ctx());
+	expect((await service.get(pid(promotionId)))?.state).toBe(
+		PromotionState.APPLYING,
+	);
+
+	expect((await promoteNext(f)).state).toBe(PromotionState.PROMOTED);
+	expect((await service.get(pid(promotionId)))?.state).toBe(
+		PromotionState.SUPERSEDED,
+	);
 });
 
 it("asks Trails again at once when a caller ticks one promotion", async () => {
