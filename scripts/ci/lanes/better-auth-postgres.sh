@@ -9,7 +9,7 @@ timeout 400 pnpm exec turbo run build --filter=@hobo/identity-better-auth... --f
   --output-logs=new-only --concurrency="${HOBO_TURBO_CONCURRENCY:-100%}"
 
 postgres=$(timeout 180 docker run --detach --publish 127.0.0.1::5432 \
-  --env POSTGRES_HOST_AUTH_METHOD=trust "$image")
+  --env POSTGRES_HOST_AUTH_METHOD=trust "$image" postgres -c fsync=off)
 trap 'docker rm --force --volumes "$postgres" >/dev/null' EXIT
 address=$(docker port "$postgres" 5432/tcp)
 timeout 60 docker exec "$postgres" sh -c \

@@ -89,13 +89,15 @@ that rejects when erasures cannot be replayed and replays them on a rerun. Its r
 probe are test ports, so no hosting provider is exercised.
 
 CI provides both servers in one job. `Live data engines` in `.github/workflows/hobo-ci.yml` starts a
-digest-pinned PostgreSQL 16 (`wal_level=logical`) and a one-member MongoDB 8 replica set as sibling
+digest-pinned PostgreSQL 16 (`wal_level=logical`, `fsync=off`) and a one-member MongoDB 8 replica set as sibling
 containers — the images are pinned in `packages/internal/data/core/deploy/live-engine-images.json`, the same
 ones the compose file runs — and runs `pnpm run test:data-live` against them. It runs on a pull
 request whose diff reaches the live suites, and on a manual dispatch; never on a schedule, and not in the merge
 queue, and it blocks a merge only if the branch ruleset lists it as required. A regression in live
 change capture, in the fence under real concurrency, or in the native path is therefore caught on
-the pull request that touches those packages, and not otherwise. An intermittent failure once seen in the live PostgreSQL lane was traced to a
+the pull request that touches those packages, and not otherwise. The PostgreSQL servers CI starts
+run without fsync: they are thrown away with their container, and `DROP DATABASE` would otherwise make a test
+wait for the disk to take every file the suites before it wrote. An intermittent failure once seen in the live PostgreSQL lane was traced to a
 replication slot created at a bad moment and is fixed by proving a slot decodable before use; the
 residual is the table-sync slots PostgreSQL creates itself
 ([honest limits](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/data-engines-continuous-migration.md#10-honest-limits)).
