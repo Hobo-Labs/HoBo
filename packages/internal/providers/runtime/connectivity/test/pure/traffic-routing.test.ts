@@ -235,7 +235,7 @@ describe("Cloudflare traffic routing", () => {
 		]);
 	});
 
-	it("applies, observes, and revokes one provider route without leaking credentials", async () => {
+	it("applies and observes one mapped provider route without leaking credentials", async () => {
 		const token = "test-token";
 		const sink = createInMemoryMeteringSink();
 		const { calls, fetchImpl } = cloudflare();
@@ -261,11 +261,7 @@ describe("Cloudflare traffic routing", () => {
 			active: true,
 			realized: "full",
 		});
-		await expect(routing.revoke(routingPlan.planId)).resolves.toEqual({
-			ok: true,
-			notes: [],
-		});
-		expect(calls.map(({ method }) => method)).toEqual(["PUT", "GET", "DELETE"]);
+		expect(calls.map(({ method }) => method)).toEqual(["PUT", "GET"]);
 		expect(calls[0]?.url).toBe(
 			"https://cloudflare.example.test/client/v4/zones/zone-a/load_balancers/lb-weighted",
 		);

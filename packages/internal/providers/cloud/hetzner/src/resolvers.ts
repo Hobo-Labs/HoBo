@@ -64,16 +64,20 @@
 
 import { type AwsCredentials, signAwsRequest } from "@hobo/aws-sigv4";
 import {
+	type AuthorizedCall,
+	claimOwnership,
 	createResolverRegistry,
 	type HttpTransport,
+	type MutationAuthority,
+	type OwnedResource,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
 	type ResolverAction,
 	ResolverError,
 	type ResourceResolver,
+	resourceOwnerMark,
 	type SlotBinding,
-	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
 import {
@@ -279,64 +283,96 @@ function optionalInteger(record: JsonObject, key: string): number | undefined {
 	return isJsonNumber(value) && Number.isSafeInteger(value) ? value : undefined;
 }
 
+const OWNER_LABEL = "hobo-owner";
+const ARTIFACT_LABELS = Object.freeze([
+	"hobo-artifact-a",
+	"hobo-artifact-b",
+] as const);
+
 function hostingLabels(context: HetznerResolverContext): JsonObject {
-	const labels = context.desired.labels;
-	if (labels !== undefined && !isJsonObject(labels))
+	const labels = context.desired.labels ?? {};
+	if (!isJsonObject(labels))
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
 			"desired.labels must be an object",
 		);
-	const result: JsonObject = labels === undefined ? {} : { ...labels };
-	for (const [field, prefix] of [
-		["artifactDigest", "hobo-artifact"],
-		["ownershipRef", "hobo-owner"],
-	] as const) {
-		const value = context.desired[field];
-		if (value === undefined) continue;
-		if (!isJsonString(value) || !/^sha256:[a-f0-9]{64}$/u.test(value))
-			throw new ResolverError(
-				"RESOLVER_PRODUCT_UNSUPPORTED",
-				`desired.${field} must be a canonical sha256 reference`,
-			);
-		if (
-			Object.hasOwn(result, `${prefix}-a`) ||
-			Object.hasOwn(result, `${prefix}-b`)
-		)
-			throw new ResolverError(
-				"RESOLVER_PRODUCT_UNSUPPORTED",
-				"reserved hosting labels must be supplied through their dedicated fields",
-			);
-		Object.assign(result, {
-			[`${prefix}-a`]: value.slice(7, 39),
-			[`${prefix}-b`]: value.slice(39),
-		});
-	}
-	return result;
+	const { owner } = context.request;
+	const markers: JsonObject = {
+		...artifactLabels(context.desired.artifactDigest),
+		...(owner === undefined
+			? undefined
+			: { [OWNER_LABEL]: resourceOwnerMark(owner) }),
+	};
+	const reserved = Object.keys(markers).filter((key) =>
+		Object.hasOwn(labels, key),
+	);
+	if (reserved.length > 0)
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			`the labels ${reserved.join(" and ")} are written by HoBo and cannot be set in desired.labels`,
+		);
+	return { ...labels, ...markers };
 }
 
-function observedHostingLabels(record: JsonObject): JsonObject {
+function artifactLabels(digest: JsonValue | undefined): JsonObject {
+	if (digest === undefined) return {};
+	if (!isJsonString(digest) || !/^sha256:[a-f0-9]{64}$/u.test(digest))
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			"desired.artifactDigest must be a canonical sha256 reference",
+		);
+	const [first, second] = ARTIFACT_LABELS;
+	return { [first]: digest.slice(7, 39), [second]: digest.slice(39) };
+}
+
+function observedArtifactLabels(record: JsonObject): JsonObject {
 	const labels = nestedRecord(record, "labels");
-	const result: JsonObject = {};
-	for (const [field, prefix] of [
-		["artifactDigest", "hobo-artifact"],
-		["ownershipRef", "hobo-owner"],
-	] as const) {
-		const first = labels[`${prefix}-a`],
-			second = labels[`${prefix}-b`];
-		if (first === undefined && second === undefined) continue;
-		if (
-			!isJsonString(first) ||
-			!isJsonString(second) ||
-			!/^[a-f0-9]{32}$/u.test(first) ||
-			!/^[a-f0-9]{32}$/u.test(second)
-		)
-			throw new ResolverError(
-				"RESOLVER_OUTPUT_UNPARSEABLE",
-				"provider returned incomplete or invalid hosting labels",
-			);
-		Object.assign(result, { [field]: `sha256:${first}${second}` });
-	}
-	return result;
+	const [first, second] = ARTIFACT_LABELS.map((key) => labels[key]);
+	if (first === undefined && second === undefined) return {};
+	if (
+		!isJsonString(first) ||
+		!isJsonString(second) ||
+		!/^[a-f0-9]{32}$/u.test(first) ||
+		!/^[a-f0-9]{32}$/u.test(second)
+	)
+		throw new ResolverError(
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+			"provider returned incomplete or invalid hosting labels",
+		);
+	return { artifactDigest: `sha256:${first}${second}` };
+}
+
+function observedOwnerLabel(record: JsonObject): string | undefined {
+	const labels = nestedRecord(record, "labels");
+	const value = Object.hasOwn(labels, OWNER_LABEL)
+		? labels[OWNER_LABEL]
+		: undefined;
+	if (value === undefined) return undefined;
+	return isJsonString(value) ? value : JSON.stringify(value);
+}
+
+function claimLabelled(
+	context: HetznerResolverContext,
+	label: string,
+	record: JsonObject,
+): OwnedResource {
+	return claimOwnership(context.request, {
+		label,
+		name: optionalString(record, "name") ?? context.name,
+		physicalId: identityOf(record, `hetzner read ${context.name}`),
+		evidence: {
+			kind: "mark",
+			field: `${OWNER_LABEL} label`,
+			value: observedOwnerLabel(record),
+		},
+	});
+}
+
+function refuseForeign(
+	context: HetznerResolverContext,
+	claim: () => OwnedResource,
+): void {
+	if (context.request.owner !== undefined) claim();
 }
 
 function nestedRecord(record: JsonObject, key: string): JsonObject {
@@ -369,13 +405,20 @@ function identityOf(record: JsonObject, label: string): string {
  */
 type HetznerSurface = "cloud" | "unified";
 
-interface HetznerCall {
-	readonly method: TransportMethod;
+type HetznerCall = HetznerRequest & AuthorizedCall;
+
+interface HetznerRequest {
 	/** Host-relative, with every dynamic segment already encoded. */
 	readonly path: string;
 	readonly json?: unknown;
 	/** Defaults to the Cloud API, which is what most of this package speaks. */
 	readonly surface?: HetznerSurface;
+}
+
+function forwardedAuthority(call: AuthorizedCall): {
+	readonly authority?: MutationAuthority;
+} {
+	return call.authority === undefined ? {} : { authority: call.authority };
 }
 
 /**
@@ -395,6 +438,7 @@ async function send(
 		: guardedHetznerTransport(context.transport);
 	return guarded({
 		method: call.method,
+		...forwardedAuthority(call),
 		url: unified ? hetznerUnifiedApiUrl(call.path) : hetznerApiUrl(call.path),
 		headers: {
 			accept: "application/json",
@@ -521,12 +565,6 @@ function outcome(
 	});
 }
 
-/**
- * Existing resource, no delta: `noop` when the caller already named it, `adopt`
- * when the resolver found something the request did not know about. The
- * distinction is the audit record — adopting an unmanaged resource is a fact an
- * operator should see, not something folded into "nothing happened".
- */
 function settledAction(context: HetznerResolverContext): ResolverAction {
 	return context.knownPhysicalId === undefined ? "adopt" : "noop";
 }
@@ -876,7 +914,7 @@ function serverOutputs(record: JsonObject): JsonObject {
 	const name = optionalString(record, "name");
 	const status = optionalString(record, "status");
 	return {
-		...observedHostingLabels(record),
+		...observedArtifactLabels(record),
 		ready: status === "running",
 		operationConfirmed: status === "running",
 		...(name === undefined ? undefined : { name }),
@@ -931,14 +969,14 @@ function serverDiagnostics(
 const CLOUD_SERVER_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findByName(context, SERVERS);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					identityOf(observed, `hetzner read server ${context.name}`),
-					serverOutputs(observed),
-					serverDiagnostics(context, observed),
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () => claimLabelled(context, "Server", observed));
+		return outcome(
+			settledAction(context),
+			identityOf(observed, `hetzner read server ${context.name}`),
+			serverOutputs(observed),
+			serverDiagnostics(context, observed),
+		);
 	},
 	async reconcile(context) {
 		const observed = await findByName(context, SERVERS);
@@ -949,7 +987,7 @@ const CLOUD_SERVER_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 			// running machine down without being asked.
 			return outcome(
 				settledAction(context),
-				identityOf(observed, `hetzner read server ${context.name}`),
+				claimLabelled(context, "Server", observed).physicalId,
 				serverOutputs(observed),
 				serverDiagnostics(context, observed),
 			);
@@ -959,6 +997,7 @@ const CLOUD_SERVER_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 		const created = expectOk(
 			await send(context, {
 				method: "POST",
+				authority: "create",
 				path: SERVERS.path,
 				json: {
 					name: context.name,
@@ -999,10 +1038,11 @@ const CLOUD_SERVER_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 		const observed = await findByName(context, SERVERS);
 		if (observed === undefined) return;
 		const label = `hetzner delete server ${context.name}`;
-		const id = identityOf(observed, label);
+		const owned = claimLabelled(context, "Server", observed);
 		const response = await send(context, {
 			method: "DELETE",
-			path: `${SERVERS.path}/${encodeURIComponent(id)}`,
+			authority: owned,
+			path: `${SERVERS.path}/${encodeURIComponent(owned.physicalId)}`,
 		});
 		if (isNotFound(response)) return;
 		expectOk(response, label);
@@ -1046,14 +1086,16 @@ function loadBalancerOutputs(record: JsonObject): JsonObject {
 const LOAD_BALANCER_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findByName(context, LOAD_BALANCERS);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					identityOf(observed, `hetzner read load balancer ${context.name}`),
-					loadBalancerOutputs(observed),
-					[],
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () =>
+			claimLabelled(context, "Load balancer", observed),
+		);
+		return outcome(
+			settledAction(context),
+			identityOf(observed, `hetzner read load balancer ${context.name}`),
+			loadBalancerOutputs(observed),
+			[],
+		);
 	},
 	async reconcile(context) {
 		const productId = HETZNER_LOAD_BALANCER_PRODUCT_ID;
@@ -1063,6 +1105,7 @@ const LOAD_BALANCER_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 			const created = expectOk(
 				await send(context, {
 					method: "POST",
+					authority: "create",
 					path: LOAD_BALANCERS.path,
 					json: {
 						name: context.name,
@@ -1073,6 +1116,7 @@ const LOAD_BALANCER_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 							"lb11",
 						),
 						location: requiredLocation(context, productId),
+						labels: hostingLabels(context),
 						...(optionalString(context.desired, "algorithm") !== undefined
 							? {
 									algorithm: {
@@ -1101,10 +1145,8 @@ const LOAD_BALANCER_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 				actionDiagnostics(created, "load balancer create"),
 			);
 		}
-		const id = identityOf(
-			observed,
-			`hetzner read load balancer ${context.name}`,
-		);
+		const owned = claimLabelled(context, "Load balancer", observed);
+		const id = owned.physicalId;
 		const wanted = optionalString(context.desired, "algorithm");
 		const current = optionalString(nestedRecord(observed, "algorithm"), "type");
 		if (wanted === undefined || wanted === current) {
@@ -1122,6 +1164,7 @@ const LOAD_BALANCER_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 		const changed = expectOk(
 			await send(context, {
 				method: "POST",
+				authority: owned,
 				path: `${LOAD_BALANCERS.path}/${encodeURIComponent(id)}/actions/change_algorithm`,
 				json: { type: wanted },
 			}),
@@ -1139,10 +1182,11 @@ const LOAD_BALANCER_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 		const observed = await findByName(context, LOAD_BALANCERS);
 		if (observed === undefined) return;
 		const label = `hetzner delete load balancer ${context.name}`;
-		const id = identityOf(observed, label);
+		const owned = claimLabelled(context, "Load balancer", observed);
 		const response = await send(context, {
 			method: "DELETE",
-			path: `${LOAD_BALANCERS.path}/${encodeURIComponent(id)}`,
+			authority: owned,
+			path: `${LOAD_BALANCERS.path}/${encodeURIComponent(owned.physicalId)}`,
 		});
 		if (isNotFound(response)) return;
 		expectOk(response, label);
@@ -1207,14 +1251,14 @@ function volumeDiagnostics(
 const VOLUME_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findByName(context, VOLUMES);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					identityOf(observed, `hetzner read volume ${context.name}`),
-					volumeOutputs(observed),
-					volumeDiagnostics(context, observed),
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () => claimLabelled(context, "Volume", observed));
+		return outcome(
+			settledAction(context),
+			identityOf(observed, `hetzner read volume ${context.name}`),
+			volumeOutputs(observed),
+			volumeDiagnostics(context, observed),
+		);
 	},
 	async reconcile(context) {
 		const productId = HETZNER_VOLUME_PRODUCT_ID;
@@ -1231,11 +1275,13 @@ const VOLUME_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 			const created = expectOk(
 				await send(context, {
 					method: "POST",
+					authority: "create",
 					path: VOLUMES.path,
 					json: {
 						name: context.name,
 						size,
 						location: requiredLocation(context, productId),
+						labels: hostingLabels(context),
 						...(optionalString(context.desired, "format") !== undefined
 							? { format: optionalString(context.desired, "format") }
 							: undefined),
@@ -1257,7 +1303,8 @@ const VOLUME_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 				],
 			);
 		}
-		const id = identityOf(observed, `hetzner read volume ${context.name}`);
+		const owned = claimLabelled(context, "Volume", observed);
+		const id = owned.physicalId;
 		const wantedSize = optionalInteger(context.desired, "sizeGb");
 		const actualSize = optionalInteger(observed, "size");
 		if (
@@ -1276,6 +1323,7 @@ const VOLUME_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 		const resized = expectOk(
 			await send(context, {
 				method: "POST",
+				authority: owned,
 				path: `${VOLUMES.path}/${encodeURIComponent(id)}/actions/resize`,
 				json: { size: wantedSize },
 			}),
@@ -1297,10 +1345,11 @@ const VOLUME_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 		const observed = await findByName(context, VOLUMES);
 		if (observed === undefined) return;
 		const label = `hetzner delete volume ${context.name}`;
-		const id = identityOf(observed, label);
+		const owned = claimLabelled(context, "Volume", observed);
 		const response = await send(context, {
 			method: "DELETE",
-			path: `${VOLUMES.path}/${encodeURIComponent(id)}`,
+			authority: owned,
+			path: `${VOLUMES.path}/${encodeURIComponent(owned.physicalId)}`,
 		});
 		if (isNotFound(response)) return;
 		expectOk(response, label);
@@ -1400,14 +1449,16 @@ function storageBoxDiagnostics(observed: JsonObject): readonly string[] {
 const STORAGE_BOX_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 	async read(context) {
 		const observed = await findByName(context, STORAGE_BOXES);
-		return observed === undefined
-			? undefined
-			: outcome(
-					settledAction(context),
-					identityOf(observed, `hetzner read storage box ${context.name}`),
-					storageBoxOutputs(observed),
-					storageBoxDiagnostics(observed),
-				);
+		if (observed === undefined) return undefined;
+		refuseForeign(context, () =>
+			claimLabelled(context, "Storage box", observed),
+		);
+		return outcome(
+			settledAction(context),
+			identityOf(observed, `hetzner read storage box ${context.name}`),
+			storageBoxOutputs(observed),
+			storageBoxDiagnostics(observed),
+		);
 	},
 	async reconcile(context) {
 		const productId = HETZNER_STORAGE_BOX_PRODUCT_ID;
@@ -1423,6 +1474,7 @@ const STORAGE_BOX_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 			const created = expectOk(
 				await send(context, {
 					method: "POST",
+					authority: "create",
 					path: STORAGE_BOXES.path,
 					surface: STORAGE_BOXES.surface,
 					json: {
@@ -1432,9 +1484,7 @@ const STORAGE_BOX_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 						// Resolved from the host's custody immediately before the
 						// call, and never written back to an output or a diagnostic.
 						password: await storageBoxPassword(context),
-						...(isJsonObject(context.desired.labels)
-							? { labels: context.desired.labels }
-							: undefined),
+						labels: hostingLabels(context),
 						...(Array.isArray(context.desired.sshKeys)
 							? { ssh_keys: context.desired.sshKeys }
 							: undefined),
@@ -1463,7 +1513,8 @@ const STORAGE_BOX_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 				],
 			);
 		}
-		const id = identityOf(observed, `hetzner read storage box ${context.name}`);
+		const owned = claimLabelled(context, "Storage box", observed);
+		const id = owned.physicalId;
 		const actualType = nestedName(observed, "storage_box_type");
 		if (actualType === undefined || actualType === wantedType) {
 			return outcome(
@@ -1477,6 +1528,7 @@ const STORAGE_BOX_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 		const changed = expectOk(
 			await send(context, {
 				method: "POST",
+				authority: owned,
 				path: `${STORAGE_BOXES.path}/${encodeURIComponent(id)}/actions/change_type`,
 				surface: STORAGE_BOXES.surface,
 				json: { storage_box_type: wantedType },
@@ -1499,10 +1551,11 @@ const STORAGE_BOX_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 		const observed = await findByName(context, STORAGE_BOXES);
 		if (observed === undefined) return;
 		const label = `hetzner delete storage box ${context.name}`;
-		const id = identityOf(observed, label);
+		const owned = claimLabelled(context, "Storage box", observed);
 		const response = await send(context, {
 			method: "DELETE",
-			path: `${STORAGE_BOXES.path}/${encodeURIComponent(id)}`,
+			authority: owned,
+			path: `${STORAGE_BOXES.path}/${encodeURIComponent(owned.physicalId)}`,
 			surface: STORAGE_BOXES.surface,
 		});
 		if (isNotFound(response)) return;
@@ -1527,11 +1580,7 @@ const STORAGE_BOX_SPEC: Omit<HetznerResolverSpec, "productId"> = {
  */
 async function sendObjectStorage(
 	context: HetznerResolverContext,
-	call: {
-		readonly method: TransportMethod;
-		readonly path: string;
-		readonly body?: string;
-	},
+	call: { readonly path: string; readonly body?: string } & AuthorizedCall,
 ): Promise<TransportResponse> {
 	const location = requiredLocation(context, HETZNER_OBJECT_STORAGE_PRODUCT_ID);
 	const keys = context.objectStorageKeys;
@@ -1559,6 +1608,7 @@ async function sendObjectStorage(
 	const guarded = guardedObjectStorageTransport(context.transport, location);
 	return guarded({
 		method: call.method,
+		...forwardedAuthority(call),
 		url,
 		headers: lowerCaseHeaders(signed.headers),
 		...(call.body === undefined ? undefined : { body: call.body }),
@@ -1612,26 +1662,56 @@ function parseBucketCreateConflict(body: string): BucketCreateConflict {
 	return { owner: "unknown", code };
 }
 
+async function bucketExists(context: HetznerResolverContext): Promise<boolean> {
+	const response = await sendObjectStorage(context, {
+		method: "HEAD",
+		path: `/${encodeURIComponent(context.name)}`,
+	});
+	if (isNotFound(response)) return false;
+	if (response.status >= 400) {
+		throw providerRejection(
+			response,
+			`object storage read bucket ${context.name}`,
+		);
+	}
+	return true;
+}
+
+function bucketId(context: HetznerResolverContext): string {
+	return `${requiredLocation(context, HETZNER_OBJECT_STORAGE_PRODUCT_ID)}/${context.name}`;
+}
+
+function refuseMovedBucket(context: HetznerResolverContext): void {
+	const { knownPhysicalId: recorded } = context;
+	const requested = bucketId(context);
+	if (recorded === undefined || recorded === requested) return;
+	throw new ResolverError(
+		"RESOLVER_PRODUCT_UNSUPPORTED",
+		`this deployment recorded Object Storage bucket ${JSON.stringify(recorded)}, but the request addresses ${JSON.stringify(requested)}, which is another bucket. HoBo does not move one and did not change or delete either. Set desired.location and the bucket name back to the recorded value, or delete the recorded one first and deploy the new one without its recorded id`,
+		HETZNER_OBJECT_STORAGE_PRODUCT_ID,
+	);
+}
+
+function claimBucket(context: HetznerResolverContext): OwnedResource {
+	return claimOwnership(context.request, {
+		label: "Object Storage bucket",
+		name: context.name,
+		physicalId: bucketId(context),
+		evidence: { kind: "recorded-id" },
+	});
+}
+
 const OBJECT_STORAGE_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 	async read(context) {
 		const location = requiredLocation(
 			context,
 			HETZNER_OBJECT_STORAGE_PRODUCT_ID,
 		);
-		const response = await sendObjectStorage(context, {
-			method: "HEAD",
-			path: `/${encodeURIComponent(context.name)}`,
-		});
-		if (response.status === 404) return undefined;
-		if (response.status >= 400) {
-			throw providerRejection(
-				response,
-				`object storage read bucket ${context.name}`,
-			);
-		}
+		if (!(await bucketExists(context))) return undefined;
+		refuseForeign(context, () => claimBucket(context));
 		return outcome(
 			settledAction(context),
-			context.name,
+			bucketId(context),
 			objectStorageOutputs(context, location),
 			[],
 		);
@@ -1641,40 +1721,36 @@ const OBJECT_STORAGE_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 			context,
 			HETZNER_OBJECT_STORAGE_PRODUCT_ID,
 		);
-		const path = `/${encodeURIComponent(context.name)}`;
-		const head = await sendObjectStorage(context, { method: "HEAD", path });
-		if (head.status !== 404) {
-			if (head.status >= 400) {
-				throw providerRejection(
-					head,
-					`object storage read bucket ${context.name}`,
-				);
-			}
+		if (await bucketExists(context)) {
 			return outcome(
 				settledAction(context),
-				context.name,
+				claimBucket(context).physicalId,
 				objectStorageOutputs(context, location),
 				[],
 			);
 		}
 		const label = `object storage create bucket ${context.name}`;
-		const created = await sendObjectStorage(context, { method: "PUT", path });
+		const created = await sendObjectStorage(context, {
+			method: "PUT",
+			authority: "create",
+			path: `/${encodeURIComponent(context.name)}`,
+		});
 		if (created.status === 409) {
 			const conflict = parseBucketCreateConflict(created.body);
 			if (conflict.owner === "caller") {
 				return outcome(
 					settledAction(context),
-					context.name,
+					claimBucket(context).physicalId,
 					objectStorageOutputs(context, location),
 					[
-						"the bucket appeared between the existence check and the create, and S3 answered BucketAlreadyOwnedByYou, so it is this account's bucket and is adopted as it stands",
+						"the bucket appeared between the existence check and the create; its name carries this deployment's owner, so it is kept as it stands",
 					],
 				);
 			}
 			if (conflict.owner === "another-account") {
 				throw new ResolverError(
 					"RESOLVER_PROVIDER_REJECTED",
-					`${label}: the bucket name is already taken. S3 answered BucketAlreadyExists: bucket names are global within a location, so this is somebody else's bucket — it is reported rather than adopted, because adopting a bucket you do not own is worse than failing`,
+					`${label}: the bucket name is already taken. S3 answered BucketAlreadyExists: Hetzner bucket names are unique across all customers and locations, so this is somebody else's bucket — it is reported rather than adopted, because adopting a bucket you do not own is worse than failing`,
 				);
 			}
 			throw new ResolverError(
@@ -1685,7 +1761,7 @@ const OBJECT_STORAGE_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 		if (created.status >= 400) throw providerRejection(created, label);
 		return outcome(
 			"create",
-			context.name,
+			bucketId(context),
 			objectStorageOutputs(context, location),
 			[
 				"the bucket was created private; this resolver sets no ACL, so a bucket meant to be public still needs one applied deliberately",
@@ -1693,9 +1769,11 @@ const OBJECT_STORAGE_SPEC: Omit<HetznerResolverSpec, "productId"> = {
 		);
 	},
 	async remove(context) {
+		if (!(await bucketExists(context))) return;
 		const label = `object storage delete bucket ${context.name}`;
 		const response = await sendObjectStorage(context, {
 			method: "DELETE",
+			authority: claimBucket(context),
 			path: `/${encodeURIComponent(context.name)}`,
 		});
 		if (response.status === 404) return;
@@ -1780,16 +1858,7 @@ function createResolver(
 					options.resolveObjectStorageCredential,
 				)
 			: undefined;
-		if (
-			signsRequests &&
-			knownPhysicalId(request) !== undefined &&
-			knownPhysicalId(request) !== resourceName(request, spec.productId)
-		)
-			throw new ResolverError(
-				"RESOLVER_PRODUCT_UNSUPPORTED",
-				"the pinned physical bucket identity differs from the requested name",
-			);
-		return {
+		const context: HetznerResolverContext = {
 			request,
 			transport,
 			token,
@@ -1803,6 +1872,8 @@ function createResolver(
 					? options.resolveStorageBoxPassword
 					: undefined,
 		};
+		if (signsRequests) refuseMovedBucket(context);
+		return context;
 	}
 
 	return {
@@ -1900,9 +1971,8 @@ export function hetznerResolvers(
 }
 
 /** The same resolvers, behind core's product-id lookup. */
-export function hetznerResolverRegistry(options: HetznerResolverOptions): {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
-} {
+export function hetznerResolverRegistry(
+	options: HetznerResolverOptions,
+): ReturnType<typeof createResolverRegistry> {
 	return createResolverRegistry(hetznerResolvers(options));
 }

@@ -69,6 +69,9 @@
 								"ipv4": {
 									"ip": "203.0.113.42"
 								}
+							},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 							}
 						}
 					],
@@ -118,6 +121,9 @@
 								"ipv4": {
 									"ip": "203.0.113.42"
 								}
+							},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 							}
 						}
 					],
@@ -167,6 +173,9 @@
 								"ipv4": {
 									"ip": "203.0.113.42"
 								}
+							},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 							}
 						}
 					],
@@ -224,7 +233,9 @@
 					"server_type": "cx22",
 					"image": "ubuntu-24.04",
 					"location": "fsn1",
-					"labels": {}
+					"labels": {
+						"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
 				}
 			},
 			"response": {
@@ -249,6 +260,9 @@
 							"ipv4": {
 								"ip": "203.0.113.42"
 							}
+						},
+						"labels": {
+							"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 						}
 					},
 					"action": {
@@ -303,6 +317,9 @@
 							"ipv4": {
 								"ip": "203.0.113.42"
 							}
+						},
+						"labels": {
+							"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 						}
 					}
 				}
@@ -405,6 +422,9 @@
 								"ipv4": {
 									"ip": "203.0.113.80"
 								}
+							},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 							}
 						}
 					],
@@ -454,6 +474,9 @@
 								"ipv4": {
 									"ip": "203.0.113.80"
 								}
+							},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 							}
 						}
 					],
@@ -483,7 +506,10 @@
 				"body": {
 					"name": "public-lb",
 					"load_balancer_type": "lb11",
-					"location": "fsn1"
+					"location": "fsn1",
+					"labels": {
+						"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
 				}
 			},
 			"response": {
@@ -508,6 +534,9 @@
 							"ipv4": {
 								"ip": "203.0.113.80"
 							}
+						},
+						"labels": {
+							"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 						}
 					},
 					"action": {
@@ -620,6 +649,9 @@
 							"status": "creating",
 							"location": {
 								"name": "fsn1"
+							},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 							}
 						}
 					],
@@ -660,6 +692,9 @@
 							"status": "available",
 							"location": {
 								"name": "fsn1"
+							},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 							}
 						}
 					],
@@ -700,6 +735,9 @@
 							"status": "available",
 							"location": {
 								"name": "fsn1"
+							},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 							}
 						}
 					],
@@ -729,7 +767,10 @@
 				"body": {
 					"name": "data-1",
 					"size": 10,
-					"location": "fsn1"
+					"location": "fsn1",
+					"labels": {
+						"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
 				}
 			},
 			"response": {
@@ -745,6 +786,9 @@
 						"status": "creating",
 						"location": {
 							"name": "fsn1"
+						},
+						"labels": {
+							"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 						}
 					},
 					"action": {
@@ -868,7 +912,9 @@
 							"protection": {
 								"delete": false
 							},
-							"labels": {},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							},
 							"stats": {},
 							"created": "2026-08-19T12:00:00+00:00"
 						}
@@ -920,7 +966,9 @@
 							"protection": {
 								"delete": false
 							},
-							"labels": {},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							},
 							"stats": {},
 							"created": "2026-08-19T12:00:00+00:00"
 						}
@@ -972,7 +1020,9 @@
 							"protection": {
 								"delete": false
 							},
-							"labels": {},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							},
 							"stats": {},
 							"created": "2026-08-19T12:00:00+00:00"
 						}
@@ -1003,7 +1053,10 @@
 				"body": {
 					"name": "backups",
 					"location": "fsn1",
-					"storage_box_type": "bx11"
+					"storage_box_type": "bx11",
+					"labels": {
+						"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
 				}
 			},
 			"response": {
@@ -1029,7 +1082,9 @@
 						"protection": {
 							"delete": false
 						},
-						"labels": {},
+						"labels": {
+							"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						},
 						"stats": {},
 						"created": "2026-08-19T12:00:00+00:00"
 					},
@@ -1190,7 +1245,9 @@
 									"ip": "2001:db8::/64"
 								}
 							},
-							"labels": {}
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							}
 						}
 					],
 					"meta": {
@@ -1243,7 +1300,9 @@
 									"ip": "2001:db8::/64"
 								}
 							},
-							"labels": {}
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							}
 						}
 					],
 					"meta": {
@@ -1393,7 +1452,9 @@
 								"ip": "2001:db8::/64"
 							}
 						},
-						"labels": {}
+						"labels": {
+							"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						}
 					}
 				}
 			}
@@ -1413,7 +1474,9 @@
 					"server_type": "cx22",
 					"image": "ubuntu-24.04",
 					"location": "fsn1",
-					"labels": {}
+					"labels": {
+						"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
 				}
 			},
 			"response": {
@@ -1442,7 +1505,9 @@
 								"ip": "2001:db8::/64"
 							}
 						},
-						"labels": {}
+						"labels": {
+							"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						}
 					},
 					"action": {
 						"id": 900,
@@ -1586,7 +1651,9 @@
 									"ip": "203.0.113.21"
 								}
 							},
-							"labels": {}
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							}
 						}
 					],
 					"meta": {
@@ -1721,7 +1788,9 @@
 								"name": "fsn1"
 							},
 							"linux_device": "/dev/disk/by-id/scsi-0HC_Volume_22",
-							"labels": {}
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							}
 						}
 					],
 					"meta": {
@@ -1764,7 +1833,9 @@
 								"name": "fsn1"
 							},
 							"linux_device": "/dev/disk/by-id/scsi-0HC_Volume_22",
-							"labels": {}
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							}
 						}
 					],
 					"meta": {
@@ -1930,7 +2001,9 @@
 							"protection": {
 								"delete": false
 							},
-							"labels": {},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							},
 							"stats": {},
 							"created": "2026-08-19T12:00:00+00:00"
 						}
@@ -1982,7 +2055,9 @@
 							"protection": {
 								"delete": false
 							},
-							"labels": {},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							},
 							"stats": {},
 							"created": "2026-08-19T12:00:00+00:00"
 						}
@@ -2034,7 +2109,9 @@
 							"protection": {
 								"delete": false
 							},
-							"labels": {},
+							"labels": {
+								"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+							},
 							"stats": {},
 							"created": "2026-08-19T12:00:00+00:00"
 						}
@@ -2065,7 +2142,10 @@
 				"body": {
 					"name": "thing",
 					"location": "fsn1",
-					"storage_box_type": "bx11"
+					"storage_box_type": "bx11",
+					"labels": {
+						"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+					}
 				}
 			},
 			"response": {
@@ -2091,7 +2171,9 @@
 						"protection": {
 							"delete": false
 						},
-						"labels": {},
+						"labels": {
+							"hobo-owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						},
 						"stats": {},
 						"created": "2026-08-19T12:00:00+00:00"
 					},
@@ -2135,6 +2217,34 @@
 						"details": {}
 					}
 				}
+			}
+		},
+		{
+			"description": "load balancer 21 exists: delete the load balancer",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/load_balancers/21",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "volume 22 is detached: delete the volume",
+			"request": {
+				"method": "DELETE",
+				"path": "/v1/volumes/22",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer fakehetznerprojecttoken0123456789abcdefgh"
+				}
+			},
+			"response": {
+				"status": 204
 			}
 		}
 	],
