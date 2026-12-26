@@ -1,22 +1,34 @@
 import type { OpenedSecretStore } from "@hobo/ci";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
-import type {
-	InfisicalAdmin,
-	InfisicalOidcTrust,
+import {
+	createInfisicalAdmin,
+	type InfisicalAdmin,
+	InfisicalError,
+	type InfisicalOidcTrust,
+	recordedIdentity,
 } from "@hobo/secrets-infisical";
 import { describe, expect, it } from "vitest";
 
 import {
 	CD_STORE_COORDINATES_HANDOFF,
+	CD_VERCEL_PROJECT_ID_SETTING,
 	CD_WORKLOAD_IDENTITY_ENTRY,
 	cdStoreCoordinatesText,
+	enableVercelProjectOidc,
 	ensureCdWorkloadIdentity,
+	VercelProjectOwnershipError,
 	vercelTeamSlug,
 } from "../src/workload-identity.js";
+import { withForeignEntries } from "./support/foreign-entries.js";
 
 function fakeAdmin(
-	existing?: Readonly<{ name: string; id: string; oidc: boolean }>,
+	existing?: Readonly<{
+		name: string;
+		id: string;
+		oidc: boolean;
+		foreign?: true;
+	}>,
 ) {
 	const calls: string[] = [];
 	const trusts: InfisicalOidcTrust[] = [];
@@ -30,7 +42,10 @@ function fakeAdmin(
 		},
 		findProjectIdentity: async ({ projectId, name }) => {
 			calls.push(`find ${name} in ${projectId}`);
-			return existing?.name === name ? existing.id : undefined;
+			if (existing?.name !== name) return undefined;
+			if (existing.foreign)
+				throw new InfisicalError("find identity", "ownership-unproven");
+			return recordedIdentity(existing.id);
 		},
 		oidcAuthAttached: async (id) => {
 			calls.push(`oidc? ${id}`);
@@ -39,7 +54,11 @@ function fakeAdmin(
 		createProjectIdentity: async ({ projectId, name, role }) => {
 			next += 1;
 			calls.push(`create ${name} in ${projectId} as ${role}`);
-			return { identityId: `00000000-0000-4000-8000-00000000000${next}` };
+			return {
+				identityId: recordedIdentity(
+					`00000000-0000-4000-8000-00000000000${next}`,
+				),
+			};
 		},
 		attachOidcAuth: async (id, trust) => {
 			calls.push(`attach ${id}`);
@@ -83,7 +102,7 @@ function handedOff(
 
 const vercel = {
 	teamSlug: async () => "acme",
-	enableProjectOidc: async () => "enabled" as const,
+	enableProjectOidc: async () => "prj_1",
 };
 
 describe("the CD workload identity", () => {
@@ -108,7 +127,7 @@ describe("the CD workload identity", () => {
 			issuer: "https://oidc.vercel.com/acme",
 			audiences: ["https://vercel.com/acme"],
 			subject: "owner:acme:project:hobo-cd:environment:preview",
-			claims: { owner_id: "team_abc" },
+			claims: { owner_id: "team_abc", project_id: "prj_1" },
 			ttlSeconds: 3600,
 		});
 		const kept = await store.port.access(CD_WORKLOAD_IDENTITY_ENTRY);
@@ -129,7 +148,107 @@ describe("the CD workload identity", () => {
 		expect(step.detail).not.toContain("proj-1");
 	});
 
-	it("adopts the project's identity of that name instead of creating one", async () => {
+	it("leaves an identity of that name HoBo did not make alone", async () => {
+		const { admin, calls } = fakeAdmin({
+			name: "hobo-cd",
+			id: "00000000-0000-4000-8000-0000000000cd",
+			oidc: true,
+			foreign: true,
+		});
+		const store = infisicalStore();
+		await expect(
+			ensureCdWorkloadIdentity({
+				store,
+				vault: signedInVault(),
+				project: "hobo-cd",
+				environment: "production",
+				deps: { ...vercel, admin: () => admin },
+			}),
+		).rejects.toMatchObject({ code: "ownership-unproven" });
+		expect(calls).toEqual(["find hobo-cd in proj-1"]);
+		expect(
+			(await store.port.access(CD_WORKLOAD_IDENTITY_ENTRY)).status,
+		).not.toBe("ok");
+	});
+
+	it("proves the store entry before it touches Vercel or Infisical", async () => {
+		const { admin, calls } = fakeAdmin();
+		await expect(
+			ensureCdWorkloadIdentity({
+				store: infisicalStore(
+					withForeignEntries(createMemorySecretsPort({ id: "memory" }), [
+						CD_WORKLOAD_IDENTITY_ENTRY,
+					]),
+				),
+				vault: signedInVault(),
+				project: "hobo-cd",
+				environment: "production",
+				deps: {
+					teamSlug: vercel.teamSlug,
+					enableProjectOidc: async () => {
+						calls.push("vercel");
+						return "prj_1";
+					},
+					admin: () => admin,
+				},
+			}),
+		).rejects.toThrow(CD_WORKLOAD_IDENTITY_ENTRY);
+		expect(calls).toEqual([]);
+	});
+
+	it("adopts a marked organization identity the owner added to the project", async () => {
+		const calls: string[] = [];
+		const http: typeof fetch = async (url, init) => {
+			const call = `${init?.method ?? "GET"} ${new URL(String(url)).pathname}`;
+			calls.push(call);
+			switch (call) {
+				case "GET /api/v1/projects/proj-1/memberships/identities":
+					return Response.json({
+						identityMemberships: [
+							{
+								identityId: "org-identity",
+								identity: { name: "hobo-cd", projectId: null },
+							},
+						],
+						totalCount: 1,
+					});
+				case "GET /api/v1/identities/org-identity":
+					return Response.json({
+						identity: {
+							identity: { id: "org-identity", name: "hobo-cd" },
+							metadata: [{ key: "managed-by", value: "hobo" }],
+						},
+					});
+				case "GET /api/v1/auth/oidc-auth/identities/org-identity":
+					return Response.json({}, { status: 404 });
+				case "POST /api/v1/auth/oidc-auth/identities/org-identity":
+					return Response.json({
+						identityOidcAuth: { identityId: "org-identity" },
+					});
+				default:
+					return Response.json({}, { status: 404 });
+			}
+		};
+		const store = infisicalStore();
+		await ensureCdWorkloadIdentity({
+			store,
+			vault: signedInVault(),
+			project: "hobo-cd",
+			environment: "production",
+			deps: {
+				...vercel,
+				admin: (input) => createInfisicalAdmin({ ...input, fetch: http }),
+			},
+		});
+		expect((await store.port.access(CD_WORKLOAD_IDENTITY_ENTRY)).material).toBe(
+			"org-identity",
+		);
+		expect(calls).not.toContain(
+			"GET /api/v1/projects/proj-1/identities/org-identity",
+		);
+	});
+
+	it("adopts the identity of that name an interrupted run of HoBo made", async () => {
 		const id = "00000000-0000-4000-8000-0000000000cd";
 		for (const oidc of [false, true]) {
 			const { admin, calls } = fakeAdmin({ name: "hobo-cd", id, oidc });
@@ -154,22 +273,44 @@ describe("the CD workload identity", () => {
 		}
 	});
 
-	it("is reused on a re-run, its trust re-applied", async () => {
-		const { admin, calls } = fakeAdmin();
+	it("is reused on a re-run, its trust re-applied and pinned to the project once that exists", async () => {
+		const { admin, calls, trusts } = fakeAdmin();
 		const store = infisicalStore();
 		await store.port.put(
 			CD_WORKLOAD_IDENTITY_ENTRY,
 			"00000000-0000-4000-8000-0000000000aa",
 		);
-		const step = await ensureCdWorkloadIdentity({
-			store,
-			vault: signedInVault(),
-			project: "hobo-cd",
-			environment: "preview",
-			deps: { ...vercel, admin: () => admin },
-		});
-		expect(step.outcome).toBe("unchanged");
-		expect(calls).toEqual(["update 00000000-0000-4000-8000-0000000000aa"]);
+		await store.port.put(
+			"HOBO_CD_SETTINGS",
+			JSON.stringify({ [CD_VERCEL_PROJECT_ID_SETTING]: "prj_recorded" }),
+		);
+		const recorded: (string | undefined)[] = [];
+		for (const projectId of [undefined, "prj_1"]) {
+			const step = await ensureCdWorkloadIdentity({
+				store,
+				vault: signedInVault(),
+				project: "hobo-cd",
+				environment: "preview",
+				deps: {
+					...vercel,
+					enableProjectOidc: async (_token, _team, _project, recordedId) => {
+						recorded.push(recordedId);
+						return projectId;
+					},
+					admin: () => admin,
+				},
+			});
+			expect(step.outcome).toBe("unchanged");
+		}
+		expect(calls).toEqual([
+			"update 00000000-0000-4000-8000-0000000000aa",
+			"update 00000000-0000-4000-8000-0000000000aa",
+		]);
+		expect(trusts.map((trust) => trust.claims)).toEqual([
+			{ owner_id: "team_abc" },
+			{ owner_id: "team_abc", project_id: "prj_1" },
+		]);
+		expect(recorded).toEqual(["prj_recorded", "prj_recorded"]);
 	});
 
 	it("keeps the identity saved first when two runs race, and deletes its own", async () => {
@@ -180,6 +321,7 @@ describe("the CD workload identity", () => {
 			port: {
 				...port,
 				access: async (name) =>
+					name !== CD_WORKLOAD_IDENTITY_ENTRY ||
 					calls.includes("delete 00000000-0000-4000-8000-000000000001")
 						? port.access(name)
 						: { status: "not-found" },
@@ -249,6 +391,99 @@ describe("the CD workload identity", () => {
 			).detail,
 		).toMatch(/no team/u);
 		expect(calls).toEqual([]);
+	});
+});
+
+describe("team OIDC on the hobo-cd Vercel project", () => {
+	const teamIssuer = { enabled: true, issuerMode: "team" };
+	const hoboBuild = { meta: { hoboBuild: "hobo-cd-0123abc" } };
+	function vercelProject(
+		project: Readonly<{
+			oidcTokenConfig?: Readonly<{ enabled: boolean; issuerMode: string }>;
+			latestDeployments?: ReadonlyArray<
+				Readonly<{ meta: Readonly<Record<string, string>> }>
+			>;
+		}>,
+		loseFirstPatch = false,
+	) {
+		let state = project;
+		const requests: string[] = [];
+		const http: typeof fetch = async (url, init) => {
+			const method = init?.method ?? "GET";
+			requests.push(`${method} ${new URL(String(url)).pathname}`);
+			if (method === "PATCH") {
+				const { oidcTokenConfig } = JSON.parse(String(init?.body));
+				state = { ...state, oidcTokenConfig };
+				if (loseFirstPatch) throw new TypeError("connection reset");
+			}
+			return Response.json({ id: "prj_1", ...state });
+		};
+		return { http, requests, state: () => state };
+	}
+
+	it.each(["global", "team"])(
+		"leaves a project of that name HoBo never deployed to unchanged, its %s issuer on",
+		async (issuerMode) => {
+			const foreign = {
+				oidcTokenConfig: { enabled: true, issuerMode },
+				latestDeployments: [{ meta: { githubCommitSha: "abc" } }],
+			};
+			const project = vercelProject(foreign);
+			await expect(
+				enableVercelProjectOidc(
+					"t",
+					"team_1",
+					"hobo-cd",
+					undefined,
+					project.http,
+				),
+			).rejects.toThrow(VercelProjectOwnershipError);
+			expect(project.state()).toBe(foreign);
+			expect(project.requests).toEqual(["GET /v9/projects/hobo-cd"]);
+		},
+	);
+
+	it("takes a project the owner handed over by its recorded id, and no other", async () => {
+		const project = vercelProject({});
+		await expect(
+			enableVercelProjectOidc(
+				"t",
+				"team_1",
+				"hobo-cd",
+				"prj_other",
+				project.http,
+			),
+		).rejects.toThrow(`"${CD_VERCEL_PROJECT_ID_SETTING}": "prj_1"`);
+		expect(
+			await enableVercelProjectOidc(
+				"t",
+				"team_1",
+				"hobo-cd",
+				"prj_1",
+				project.http,
+			),
+		).toBe("prj_1");
+		expect(project.state().oidcTokenConfig).toEqual(teamIssuer);
+	});
+
+	it("patches by id the project HoBo deployed to, and a retry after a lost answer changes nothing", async () => {
+		const project = vercelProject({ latestDeployments: [hoboBuild] }, true);
+		const run = () =>
+			enableVercelProjectOidc(
+				"t",
+				"team_1",
+				"hobo-cd",
+				undefined,
+				project.http,
+			);
+		await expect(run()).rejects.toThrow("connection reset");
+		expect(project.state().oidcTokenConfig).toEqual(teamIssuer);
+		expect(await run()).toBe("prj_1");
+		expect(project.requests).toEqual([
+			"GET /v9/projects/hobo-cd",
+			"PATCH /v9/projects/prj_1",
+			"GET /v9/projects/hobo-cd",
+		]);
 	});
 });
 

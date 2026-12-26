@@ -1,10 +1,12 @@
-import type { OpenedSecretStore } from "@hobo/ci";
+import { familySettings, type OpenedSecretStore } from "@hobo/ci";
 import type { PreparedStep } from "@hobo/cli-shell";
 import {
 	createInfisicalAdmin,
 	type InfisicalAdmin,
 	type InfisicalOidcTrust,
+	type OwnedIdentity,
 	parseInfisicalSecretRef,
+	recordedIdentity,
 } from "@hobo/secrets-infisical";
 import type { TrustedVault } from "@hobo-labs/core";
 import { z } from "zod";
@@ -53,6 +55,7 @@ export function vercelProjectTrust(
 		teamSlug: string;
 		teamId: string;
 		project: string;
+		projectId?: string;
 		environment: CdDeployEnvironment;
 	}>,
 ): InfisicalOidcTrust {
@@ -61,7 +64,12 @@ export function vercelProjectTrust(
 		issuer,
 		audiences: [`https://vercel.com/${input.teamSlug}`],
 		subject: `owner:${input.teamSlug}:project:${input.project}:environment:${input.environment}`,
-		claims: { owner_id: input.teamId },
+		claims: {
+			owner_id: input.teamId,
+			...(input.projectId === undefined
+				? undefined
+				: { project_id: input.projectId }),
+		},
 		ttlSeconds: 3600,
 	});
 }
@@ -121,33 +129,99 @@ export async function vercelTeamSlug(
 	);
 }
 
+const ProjectDeployment = z
+	.object({
+		meta: z
+			.object({ hoboBuild: z.string().optional().catch(undefined) })
+			.nullish(),
+	})
+	.loose();
+const VercelProject = z
+	.object({
+		id: z.string().min(1),
+		oidcTokenConfig: z
+			.object({
+				enabled: z.boolean().optional(),
+				issuerMode: z.string().optional(),
+			})
+			.loose()
+			.nullish(),
+		latestDeployments: z.array(ProjectDeployment).nullish(),
+		targets: z.record(z.string(), ProjectDeployment.nullable()).nullish(),
+	})
+	.loose();
+
+const deployedByHobo = (
+	found: z.infer<typeof VercelProject>,
+	project: string,
+): boolean =>
+	[
+		...(found.latestDeployments ?? []),
+		...Object.values(found.targets ?? {}),
+	].some((deployment) =>
+		deployment?.meta?.hoboBuild?.startsWith(`${project}-`),
+	);
+
+export const CD_VERCEL_PROJECT_ID_SETTING = "HOBO_CD_VERCEL_PROJECT_ID";
+
+export class VercelProjectOwnershipError extends Error {
+	override readonly name = "VercelProjectOwnershipError";
+	constructor(project: string, projectId: string) {
+		super(
+			`The team already has a Vercel project named ${project} (${projectId}), and none of its deployments is a HoBo build. HoBo left it unchanged. If it is yours, rename it in Vercel. To hand it to HoBo, add "${CD_VERCEL_PROJECT_ID_SETTING}": "${projectId}" to the JSON in the HOBO_CD_SETTINGS entry of your secret store (create it with HoBo's mark if it is not there), then run hobo cd up again.`,
+		);
+	}
+}
+
 export async function enableVercelProjectOidc(
 	token: string,
 	teamId: string,
 	project: string,
+	recordedProjectId?: string,
 	http: typeof fetch = fetch,
-): Promise<"enabled" | "absent"> {
-	const reply = await http(
-		`https://api.vercel.com/v9/projects/${encodeURIComponent(project)}?teamId=${encodeURIComponent(teamId)}`,
-		{
-			method: "PATCH",
-			headers: {
-				authorization: `Bearer ${token}`,
-				"content-type": "application/json",
+): Promise<string | undefined> {
+	const call = (reference: string, body?: string) =>
+		http(
+			`https://api.vercel.com/v9/projects/${encodeURIComponent(reference)}?teamId=${encodeURIComponent(teamId)}`,
+			{
+				method: body === undefined ? "GET" : "PATCH",
+				headers: {
+					authorization: `Bearer ${token}`,
+					...(body === undefined
+						? undefined
+						: { "content-type": "application/json" }),
+				},
+				...(body === undefined ? undefined : { body }),
+				redirect: "error",
+				signal: AbortSignal.timeout(10_000),
 			},
-			body: JSON.stringify({
-				oidcTokenConfig: { enabled: true, issuerMode: "team" },
-			}),
-			redirect: "error",
-			signal: AbortSignal.timeout(10_000),
-		},
+		);
+	const read = await call(project);
+	if (read.status === 404) return undefined;
+	const parsed = VercelProject.safeParse(
+		read.ok ? await read.json().catch(() => null) : null,
 	);
-	if (reply.status === 404) return "absent";
+	if (!parsed.success)
+		throw new Error(
+			`Vercel did not describe the project ${project} (HTTP ${read.status}).`,
+		);
+	const found = parsed.data;
+	if (found.id !== recordedProjectId && !deployedByHobo(found, project))
+		throw new VercelProjectOwnershipError(project, found.id);
+	if (
+		found.oidcTokenConfig?.enabled === true &&
+		found.oidcTokenConfig.issuerMode === "team"
+	)
+		return found.id;
+	const reply = await call(
+		found.id,
+		JSON.stringify({ oidcTokenConfig: { enabled: true, issuerMode: "team" } }),
+	);
 	if (!reply.ok)
 		throw new Error(
 			`Vercel refused to turn on OIDC tokens for ${project} (HTTP ${reply.status}).`,
 		);
-	return "enabled";
+	return found.id;
 }
 
 export type CdWorkloadDeps = Readonly<{
@@ -157,7 +231,8 @@ export type CdWorkloadDeps = Readonly<{
 		token: string,
 		teamId: string,
 		project: string,
-	) => Promise<"enabled" | "absent">;
+		recordedProjectId?: string,
+	) => Promise<string | undefined>;
 }>;
 
 function skippedIdentityStep(detail: string): PreparedStep {
@@ -195,21 +270,31 @@ export async function ensureCdWorkloadIdentity(
 		INFISICAL_CLOUD,
 	);
 	const teamSlug = await (deps.teamSlug ?? vercelTeamSlug)(vercelToken, teamId);
-	await (deps.enableProjectOidc ?? enableVercelProjectOidc)(
+	const settings = await familySettings(store, "cd").read();
+	const kept = await store.port.access(CD_WORKLOAD_IDENTITY_ENTRY);
+	if (kept.status !== "ok" || !kept.material)
+		await store.port.proveWritable?.([CD_WORKLOAD_IDENTITY_ENTRY]);
+	const projectId = await (deps.enableProjectOidc ?? enableVercelProjectOidc)(
 		vercelToken,
 		teamId,
 		project,
+		settings[CD_VERCEL_PROJECT_ID_SETTING],
 	);
-	const trust = vercelProjectTrust({ teamSlug, teamId, project, environment });
+	const trust = vercelProjectTrust({
+		teamSlug,
+		teamId,
+		project,
+		environment,
+		...(projectId === undefined ? undefined : { projectId }),
+	});
 	const admin = (deps.admin ?? createInfisicalAdmin)({
 		siteUrl: binding.siteUrl,
 		accessToken: ownerToken,
 	});
-	const kept = await store.port.access(CD_WORKLOAD_IDENTITY_ENTRY);
-	let identityId: string;
+	let identityId: OwnedIdentity;
 	let outcome: PreparedStep["outcome"];
 	if (kept.status === "ok" && kept.material) {
-		identityId = kept.material;
+		identityId = recordedIdentity(kept.material);
 		await admin.updateOidcAuth(identityId, trust);
 		outcome = "unchanged";
 	} else {
@@ -248,7 +333,7 @@ export async function ensureCdWorkloadIdentity(
 				throw new Error(
 					"The CD workload identity's id could not be read back.",
 				);
-			identityId = winner.material;
+			identityId = recordedIdentity(winner.material);
 		} else {
 			if (saved === undefined)
 				await store.port.put(CD_WORKLOAD_IDENTITY_ENTRY, made.identityId);

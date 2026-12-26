@@ -3,6 +3,7 @@ import {
 	familySettings,
 	type OpenedSecretStore,
 	OwnerStoreOperationUncertainError,
+	storeOwnershipRefusal,
 	supportsAtomicOwnerClaim,
 	withPreparedStoreWriteLock,
 } from "@hobo/ci";
@@ -156,12 +157,21 @@ export async function prepareJournalFleet(input: {
 		for (const member of all)
 			if (!(await holds(store, journalMemberUrlEntry(member.id))))
 				missing.push(member);
+		const unchangedSettings = saved[JOURNAL_FLEET_SETTING] !== undefined;
+		if (missing.length > 0 || !unchangedSettings)
+			await store.port.proveWritable?.([
+				...missing.flatMap((member) => [
+					journalMemberUrlEntry(member.id),
+					journalMemberClaimEntry(member.id),
+				]),
+				"HOBO_CD_SETTINGS",
+			]);
 		return {
 			saved,
 			layout,
 			missing,
 			roster: `${layout.members.map(entry).join(", ")}; witness ${layout.witnesses.map(entry).join(", ")}`,
-			unchangedSettings: saved[JOURNAL_FLEET_SETTING] !== undefined,
+			unchangedSettings,
 		};
 	};
 	const initial = await inspect();
@@ -246,7 +256,8 @@ export async function prepareJournalFleet(input: {
 						.join(","),
 				});
 				return { kind: "completed", state } as const;
-			} catch {
+			} catch (error) {
+				if (error instanceof Error && storeOwnershipRefusal(error)) throw error;
 				throw new OwnerStoreOperationUncertainError();
 			}
 		},

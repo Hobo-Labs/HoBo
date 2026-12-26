@@ -96,24 +96,45 @@ the owner's own sign-ins and the providers' APIs. Nobody creates it by hand
 (`src/workload-identity.ts`):
 
 1. It turns on team-mode OIDC tokens for the Vercel project `hobo-cd`, when
-   the project exists. A new project gets them by default.
+   the project exists. A new project gets them by default. It changes only a
+   project one of HoBo's builds was deployed to (`hoboBuild` in the
+   deployment's metadata) or whose id you recorded as
+   `HOBO_CD_VERCEL_PROJECT_ID` in the `HOBO_CD_SETTINGS` entry of your secret
+   store (JSON; create the entry with HoBo's mark if it is not there). It
+   refuses another project of that name with
+   `HOBO_CD_OWNERSHIP_UNPROVEN`, even when its OIDC tokens are already on.
 2. It creates an Infisical identity `hobo-cd` with Viewer access to the
-   owner's project. Its OIDC Auth trusts that project's preview tokens:
+   owner's project. Its OIDC Auth trusts that project's production tokens:
    issuer `https://oidc.vercel.com/<team>`, subject
-   `owner:<team>:project:hobo-cd:environment:preview`, and claim `owner_id`.
+   `owner:<team>:project:hobo-cd:environment:production`, and the claims
+   `owner_id` and `project_id`. On a first run the project does not exist yet,
+   so only `owner_id` is pinned; the next `hobo cd up` adds `project_id`.
    The identity's id is kept in the store (`HOBO_CD_WORKLOAD_IDENTITY_ID`).
    A re-run reuses the identity and re-applies its trust. When two runs race,
    the identity saved first is kept and the other is deleted. When the
-   project already has an identity named `hobo-cd` (on a plan with no
-   identity left to create, say), it adopts that one instead: it attaches
-   or replaces its OIDC trust and keeps its id, so the deployment signs in
-   with that identity's existing role.
+   project already has an identity named `hobo-cd` that carries the metadata
+   `managed-by=hobo` (an interrupted run made it), it adopts that one: it
+   attaches or replaces its OIDC trust and keeps its id. An identity of that
+   name without the metadata is left unchanged and the run is refused. Add the
+   metadata to hand it over, or rename it. A marked identity of the
+   organization that you added to the project is adopted the same way.
 3. It gives the deployment the store's coordinates as its configuration:
    project, environment, folder and identity. These are ids only.
 
 The step is skipped, with the reason, in three cases: on 1Password or
 Bitwarden (only Infisical signs a workload in with OIDC), when the run holds
 no Infisical sign-in, and when the Vercel connection names no team.
+
+#### Handing an existing entry to HoBo
+
+`hobo cd up` writes `HOBO_CD_SETTINGS`, the `HOBO_CD_VERCEL_*` connection, the
+journal's `HOBO_CD_POSTGRES_*` entries and `HOBO_CD_WORKLOAD_IDENTITY_ID`. An
+entry of one of these names that HoBo did not make is left unchanged. The run
+refuses with `HOBO_CD_OWNERSHIP_UNPROVEN` and lists every such entry it was
+about to write, before it asks you to approve Vercel, creates a database or
+makes an identity. The [marks HoBo needs, per store](../ci/README.md#handing-an-existing-entry-to-hobo)
+are the same as for `hobo ci up`: add the mark to hand the entry over, or
+rename it.
 
 Configuration is a **ceremony**, not a list of environment variables, and it
 survives the machine: the store is found through a locator of ids in

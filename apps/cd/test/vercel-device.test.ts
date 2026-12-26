@@ -13,6 +13,7 @@ import {
 	vercelDeviceTeam,
 	vercelDeviceToken,
 } from "../src/index.js";
+import { withForeignEntries } from "./support/foreign-entries.js";
 import { fakeWorkload } from "./support/workload.js";
 
 // `hobo cd up --hand-off` from a box the owner cannot reach: Vercel is
@@ -254,6 +255,43 @@ describe("hobo cd up --hand-off", () => {
 			"team_abc",
 		);
 		expect(lines.join("\n")).not.toContain(TOKEN);
+	});
+
+	it("starts no device grant when a connection entry is not HoBo's", async () => {
+		const { http, calls } = fakeVercel(["ok"]);
+		const outcome = await prepareVercelConnection(handOffInput([]), {
+			env: {},
+			locator: locator({
+				HOBO_SECRET_STORE: "infisical",
+				INFISICAL_PROJECT_ID: "proj",
+			}),
+			ownerChannel: {
+				openUrl: async () => undefined,
+				captureSecret: async () => "fixture-handed-over-token",
+				holds: () => true,
+			},
+			workload: fakeWorkload(),
+			openStore: async (): Promise<SecretStoreOpening> => ({
+				ok: true,
+				store: {
+					id: "infisical",
+					port: withForeignEntries(createMemorySecretsPort({ id: "memory" }), [
+						"HOBO_CD_VERCEL_TEAM_ID",
+					]),
+					reference: (name) => `infisical://proj/prod/hobo-cd/${name}`,
+				},
+			}),
+			fetch: http,
+			sleep: instant,
+		});
+		expect(outcome).toMatchObject({
+			kind: "refused",
+			result: {
+				code: "HOBO_CD_OWNERSHIP_UNPROVEN",
+				message: expect.stringContaining("HOBO_CD_VERCEL_TEAM_ID"),
+			},
+		});
+		expect(calls).toEqual([]);
 	});
 
 	it("connects Vercel afresh when Vercel rejects the stored sign-in", async () => {
