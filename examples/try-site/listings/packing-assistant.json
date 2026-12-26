@@ -40,10 +40,10 @@
 		{
 			"question": "Where should it run?",
 			"options": [
-				"Only in this browser",
-				"Also as a public copy on the cloud targets you turn on"
+				"On every target that’s ready, with public copies on cloud targets",
+				"Only in this browser"
 			],
-			"standard": "Only in this browser"
+			"standard": "On every target that’s ready, with public copies on cloud targets"
 		}
 	],
 	"health": {

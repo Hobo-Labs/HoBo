@@ -94,6 +94,7 @@ export interface CredentialReference {
 name: Title
 purpose: Line
 reference: string
+scope: ("shared" | "per-install")
 }
 export interface SupportDocument {
 path: string

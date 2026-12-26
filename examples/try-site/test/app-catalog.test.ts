@@ -94,7 +94,12 @@ describe("app catalog", () => {
 			"/credentials/0/reference",
 			{
 				credentials: [
-					{ name: "Key", reference: "hunter2", purpose: "Signs in." },
+					{
+						name: "Key",
+						reference: "hunter2",
+						purpose: "Signs in.",
+						scope: "shared",
+					},
 				],
 			},
 		],
@@ -166,13 +171,29 @@ describe("app catalog", () => {
 		);
 	});
 
-	it("never repeats a pasted secret in the error", async () => {
-		const secret = `ghp_${"a1B2".repeat(9)}`;
+	it.each([
+		`ghp_${"a1B2".repeat(9)}`,
+		`AKIA${"A1B2".repeat(4)}`,
+		"password=hunter2",
+	])("refuses a pasted secret without repeating it", async (secret) => {
 		const failure = await build({
 			...hello,
-			credentials: [{ name: "Key", reference: secret, purpose: "Signs in." }],
+			how: secret,
+			support: { path: `docs/${secret}.md` },
 		}).catch(String);
-		expect(failure).toContain("/credentials/0/reference");
+		expect(failure).toContain("/how looks like a credential");
 		expect(failure).not.toContain(secret);
+	});
+
+	it("accepts help text that points to the owner store", async () => {
+		const how =
+			"Set your token: owner://NOD_AUTH_TOKEN1. Reset your password: open Settings.";
+		await expect(build({ ...hello, how })).resolves.toBeDefined();
+	});
+
+	it("says when a listing is not valid JSON", async () => {
+		await expect(
+			buildAppCatalog([{ file: "0.json", text: "{,}" }], async () => support),
+		).rejects.toThrow("0.json# is not valid JSON");
 	});
 });

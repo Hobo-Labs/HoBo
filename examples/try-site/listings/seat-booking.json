@@ -35,10 +35,10 @@
 		{
 			"question": "Who can book?",
 			"options": [
-				"Only you, in this browser",
-				"Anyone with the link, through Cloudflare"
+				"Anyone with the link, when Cloudflare is ready",
+				"Only you, in this browser"
 			],
-			"standard": "Only you, in this browser"
+			"standard": "Anyone with the link, when Cloudflare is ready"
 		}
 	],
 	"health": {
@@ -50,7 +50,7 @@
 		"Book a seat for the matinee.",
 		"Reload the page and check that the seat is still taken."
 	],
-	"how": "Cloudflare’s workerd runs inside a Linux guest on your device. Each show is a Durable Object with its own SQLite storage. No cloud account or remote bookings.",
+	"how": "Cloudflare’s workerd runs inside a Linux guest on your device. Each show is a Durable Object with its own SQLite storage. A solo preview needs no cloud account.",
 	"links": [],
 	"support": {
 		"path": "apps/site/README.md",

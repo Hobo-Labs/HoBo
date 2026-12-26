@@ -29,6 +29,7 @@
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/redaction": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
+		"@hobo/secrets-locators": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@hobo/yards": "workspace:*",
 		"alchemy": "2.0.0-beta.88",

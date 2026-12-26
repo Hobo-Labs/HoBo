@@ -1630,6 +1630,9 @@ importers:
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/core
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/secrets/locators
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../packages/internal/core/stations

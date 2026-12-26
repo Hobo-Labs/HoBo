@@ -9,13 +9,13 @@ import {
 	isJsonObject,
 	isJsonString,
 	type JsonValue,
-	parseJsonValue,
 } from "@hobo/core/json";
+import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/redaction";
 import {
-	CREDENTIAL_PATTERNS,
-	JWT_DETECTOR,
-	PRIVATE_KEY_DETECTOR,
-} from "@hobo/redaction";
+	containsProviderCredential,
+	DATABASE_CREDENTIAL_URL,
+	PREFIXED_ACCESS_TOKEN,
+} from "@hobo/secrets-locators/credential-patterns";
 
 import {
 	checkAppListing,
@@ -29,7 +29,12 @@ import {
 const LISTING_VERSION = "hobo.app-listing/v1";
 const LISTINGS = "examples/try-site/listings";
 const credentialPatterns = [
-	...CREDENTIAL_PATTERNS,
+	PREFIXED_ACCESS_TOKEN,
+	DATABASE_CREDENTIAL_URL,
+	/\b(?:ASIA[A-Z0-9]{16}|AIza[\w-]{35}|npm_[A-Za-z0-9]{36})/u,
+	/:\/\/[^\s/@]+@/u,
+	/\bbearer\s+(?=\S*\d)\S{8,}/iu,
+	/(?:password|secret|token|key)["']?\s*[:=]\s*["']?(?!owner:\/\/)(?=\S*\d)\S{6,}/iu,
 	JWT_DETECTOR,
 	PRIVATE_KEY_DETECTOR,
 ];
@@ -77,7 +82,10 @@ type Report = (path: string, message: string) => void;
 
 function reportSecrets(value: JsonValue, at: string, report: Report): void {
 	if (isJsonString(value)) {
-		if (credentialPatterns.some((pattern) => value.search(pattern) !== -1))
+		if (
+			containsProviderCredential(value) ||
+			credentialPatterns.some((pattern) => value.search(pattern) !== -1)
+		)
 			report(
 				at,
 				"looks like a credential; keep it in the owner store and write owner://NAME here",
@@ -207,7 +215,7 @@ function parseListing(
 ): ParsedAppListing | undefined {
 	let value: JsonValue;
 	try {
-		value = parseJsonValue(text);
+		value = JSON.parse(text);
 	} catch {
 		report("", "is not valid JSON");
 		return undefined;
@@ -219,7 +227,12 @@ function parseListing(
 		);
 		return undefined;
 	}
-	reportSecrets(value, "", report);
+	let leaked = false;
+	reportSecrets(value, "", (at, message) => {
+		leaked = true;
+		report(at, message);
+	});
+	if (leaked) return undefined;
 	const checked = checkAppListing(value);
 	if (checked.ok) return checked.value;
 	const inside = ({ path: at }: CueViolation, field: string) =>

@@ -42,10 +42,10 @@
 		{
 			"question": "Where should it run?",
 			"options": [
-				"Only in this browser",
-				"Also as a public copy on the cloud targets you turn on"
+				"On every target that’s ready, with public copies on cloud targets",
+				"Only in this browser"
 			],
-			"standard": "Only in this browser"
+			"standard": "On every target that’s ready, with public copies on cloud targets"
 		},
 		{
 			"question": "Which AI models may answer?",
@@ -70,17 +70,20 @@
 		{
 			"name": "Nod sign-in token",
 			"reference": "owner://NOD_AUTH_TOKEN",
-			"purpose": "Signs you in to Nod on your own computer."
+			"purpose": "Signs you in to Nod on your own computer.",
+			"scope": "per-install"
 		},
 		{
 			"name": "Nod encryption key",
 			"reference": "owner://NOD_VAULT_KEY",
-			"purpose": "Encrypts the connections Nod saves on your own computer."
+			"purpose": "Encrypts the connections Nod saves on your own computer.",
+			"scope": "per-install"
 		},
 		{
 			"name": "Nod database password",
 			"reference": "owner://NOD_POSTGRES_PASSWORD",
-			"purpose": "Connects Nod to its database on your own computer."
+			"purpose": "Connects Nod to its database on your own computer.",
+			"scope": "per-install"
 		}
 	],
 	"firstUse": [

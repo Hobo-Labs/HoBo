@@ -24,6 +24,8 @@ several recipes lists them all in `recipes` and still counts as one app.
   app and whether people can use it. The catalog sets `deploy` to `false` when
   availability is `unknown` or `unsupported`. A listing can’t set `deploy`.
 - **Refer to credentials, never paste them.** Use `owner://NAME`.
+  With `"scope": "per-install"`, each install adds its own prefix, so
+  look for an entry that ends in `_NAME`.
 
 The catalog refuses a repeated app id or page anchor, a recipe that HoBo doesn’t
 ship, a pasted credential, a support page or heading that doesn’t exist, and any

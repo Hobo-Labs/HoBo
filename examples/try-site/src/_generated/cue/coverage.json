@@ -113,31 +113,31 @@
     {
       "name": "SupportDocument",
       "file": "app_catalog.cue",
-      "line": 81,
+      "line": 82,
       "supported": true
     },
     {
       "name": "Link",
       "file": "app_catalog.cue",
-      "line": 86,
+      "line": 87,
       "supported": true
     },
     {
       "name": "Upstream",
       "file": "app_catalog.cue",
-      "line": 91,
+      "line": 92,
       "supported": true
     },
     {
       "name": "ListingTarget",
       "file": "app_catalog.cue",
-      "line": 96,
+      "line": 97,
       "supported": true
     },
     {
       "name": "AppListing",
       "file": "app_catalog.cue",
-      "line": 103,
+      "line": 104,
       "supported": true
     },
     {
