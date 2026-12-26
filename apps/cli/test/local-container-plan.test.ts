@@ -394,3 +394,45 @@ it("requires the policy version and explicitly empty maps on the wire", async ()
 		await expect(app.read(), key).rejects.toThrow();
 	}
 });
+
+const origin = "https://nod-1.example.test";
+const serving = {
+	...plan.services,
+	web: {
+		...web,
+		environment: { ...web.environment, URL: "${HOBO_PUBLIC_ORIGIN}/a" },
+	},
+};
+
+it.each([
+	["the approved public origin", { publicOrigin: origin }, `${origin}/a`],
+	["the loopback address without one", {}, "http://127.0.0.1:8080/a"],
+])("gives a service %s", async (_name, overrides, expected) => {
+	const app = await fixture();
+	await app.approve(serving, overrides);
+	const { plan: parsed } = await app.load();
+	expect(parsed.services.web?.environment?.URL).toBe(expected);
+});
+
+it("refuses a public origin that no service receives", async () => {
+	const app = await fixture();
+	await app.approve(plan.services, { publicOrigin: origin });
+	await expect(app.load()).rejects.toThrow();
+});
+
+it.each([
+	"http://nod-1.example.test",
+	"https://nod-1.example.test/",
+	"https://nod-1.example.test/nod",
+	"https://nod-1.example.test:8443",
+	"https://owner@nod-1.example.test",
+	"https://NOD-1.example.test",
+	"https://*.example.test",
+	"https://localhost",
+	"https://192.0.2.1",
+	"https://[2001:db8::1]",
+])("refuses %s as a public origin", async (publicOrigin) => {
+	const app = await fixture();
+	await app.approve(serving, { publicOrigin });
+	await expect(app.load()).rejects.toThrow();
+});
