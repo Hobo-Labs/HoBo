@@ -274,8 +274,10 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   covers the changed packages only, so lint and package checks do not run for their dependents.
 - **A merge group type-checks every dependent.** The `typecheck-dependents` lane runs in every merge
   group on the exact merged tree. It type-checks the changed packages and every package that depends on
-  them, directly or through others, so an export change that breaks a caller cannot merge. It runs
-  `typecheck` and the builds it needs, without lint or tests. `scripts/ci/typecheck-dependents.mts`
+  them, directly or through others, so an export change that breaks a caller those type-checks read cannot
+  merge. It runs `typecheck` and the builds it needs, without lint or tests. It sees only the files each
+  package's own `typecheck` includes. On 2026-12-26 about 3,400 test files in 191 packages were outside
+  it, so a break in one of those still gets through. `scripts/ci/typecheck-dependents.mts`
   selects the packages from the workspace dependencies and the extra build edges in `turbo.json`:
   - A change limited to files that `turbo.json` excludes from `build`, such as tests, selects its own
     package only, unless the package exports one of those files. Markdown selects nothing.
