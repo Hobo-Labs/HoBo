@@ -1,10 +1,11 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this module is the parse boundary for untrusted journal payloads (Station rail.* event bodies); every member is narrowed structurally here before it reaches a typed RailCatalogEntry. */
 import { create, fromJson, type JsonValue } from "@bufbuild/protobuf";
-import type { DurableEventStore, EventPosition, JsonObject } from "@hobo/core";
+import type { EventPosition, JsonObject } from "@hobo/core";
 import {
 	type RailDeliveryRecord,
 	RailDeliveryRecordSchema,
 } from "../_generated/cd_pb.js";
+import { type CdEventStore, readJournal } from "../journal.js";
 import type {
 	CampId,
 	CampPolicy,
@@ -143,7 +144,7 @@ function applyRailEvent(fold: Fold, type: string, data: unknown): void {
 const RAIL_TYPES = new Set<string>(Object.values(RAIL_EVENT_TYPES));
 
 export function createJournalRailCatalog(
-	d: Readonly<{ store: DurableEventStore }>,
+	d: Readonly<{ store: CdEventStore }>,
 ): RailCatalog {
 	const fold: Fold = {
 		after: undefined,
@@ -152,7 +153,8 @@ export function createJournalRailCatalog(
 	};
 	let catchingUp: Promise<void> | undefined;
 	async function catchUp(): Promise<void> {
-		for await (const { position, event } of d.store.readAll(
+		for await (const { position, event } of readJournal(
+			d.store,
 			fold.after === undefined ? {} : { after: fold.after },
 		)) {
 			fold.after = position;
@@ -188,7 +190,7 @@ function parsePosition(cursor: string | undefined): EventPosition | undefined {
 }
 
 export function createJournalRailEventReader(
-	d: Readonly<{ store: DurableEventStore }>,
+	d: Readonly<{ store: CdEventStore }>,
 ): RailEventReader {
 	return async function* readRailEvents(after, signal) {
 		const fold: Fold = {
@@ -197,7 +199,7 @@ export function createJournalRailEventReader(
 			activeByStation: new Map(),
 		};
 		const start = parsePosition(after);
-		for await (const { position, event } of d.store.readAll({})) {
+		for await (const { position, event } of readJournal(d.store, {})) {
 			if (signal.aborted) return;
 			if (!RAIL_TYPES.has(event.type)) continue;
 			applyRailEvent(fold, event.type, event.data);

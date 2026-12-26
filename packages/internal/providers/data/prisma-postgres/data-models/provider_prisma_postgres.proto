@@ -164,11 +164,9 @@ message PrismaProvisionReceipt {
   string expires_at_iso = 10;
   int64 expires_at_ms = 11;
   string expiry_source = 12;            // always cli-local-clock
-  int32 documented_ttl_hours = 13;      // 24, per the published docs
+  int32 documented_ttl_hours = 13;
   int64 observed_at_ms = 14;
   bool adopted = 15;
-  // Which output contract produced the record this receipt projects: there is
-  // no read-by-id API, so a receipt has to say where its facts came from.
   PrismaOutputMode output_mode = 16;
   PrismaClaimSummary claim = 17;
   repeated string binding_profiles = 19;

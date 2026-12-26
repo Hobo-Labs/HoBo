@@ -67,9 +67,11 @@ A human can own the infrastructure while the pre-claim agent is revoked. An
 - Two facts keep a resource out of the cleanup: verified ownership, and the
   provider's latest report that it was claimed (`providerReportedClaim`), because
   a claimed resource may already sit in the owner's account. A failed
-  verification leaves such an item in repair. Only the provider reporting it
-  expired returns it to the cleanup. Until ownership is verified the host denies
-  access, because the lease is `expired`.
+  verification leaves such an item in repair. A claim reported after the item
+  expired also stops its cleanup, but grants no ownership and the item stays
+  expired. Only the provider reporting it expired returns it to the cleanup.
+  Until ownership is verified the host denies access, because the lease is
+  `expired`.
 - A recheck that fails before expiry withdraws verified ownership; one that
   fails afterwards does not. A host applies a due `ExpireGuestLease` before any
   later command, because `VerifyOwnership` carries no time of its own.
@@ -109,7 +111,9 @@ Anonymous provisioning spends an operator's money and free tier, so a request is
 checked against per-session and per-risk-bucket quotas, concurrency ceilings,
 sponsor resource counts and budget, TTL and rollback-window bounds, payload and
 file-count limits, and a poll interval before an offer is ever compiled. Every
-violated ceiling is reported, not just the first. Provider and recipe kill
+violated ceiling is reported, not just the first. A limit, count, amount or time
+that is not a whole, non-negative number is refused, so a budget that could not
+be read never admits a request. Provider and recipe kill
 switches are policy data rather than code, so stopping a misbehaving provider
 does not require a deploy.
 

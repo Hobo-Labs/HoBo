@@ -45,3 +45,20 @@ against `test/verification/golden/verification-journal.json`.
 
 **After a crash.** Nothing to do: the next `tick` resumes every running
 verification from its stream. A suite already recorded is not re-run.
+
+**After fixing a dependency, or to look at the current revision again.** Run
+the finished verification again with `VerificationCommands.rerun`, a reason and
+an idempotency key. A refusal writes nothing and names the cause:
+1. `verification-still-running`: wait, or stop it first.
+2. `verification-revision-superseded`: the Camp moved to another Set or build;
+   read the verification of the current revision.
+3. `verification-revision-unobserved`: the reconciler has not reported the
+   current Set as converged; fix reconciliation first.
+4. `verification-suite-unsupported`: compose a runner for the suite.
+
+A re-run that passes does not revive a failed promotion: promote again.
+
+**A running verification must end now.** Stop it with
+`VerificationCommands.stop` and a reason. It ends INCONCLUSIVE with
+`verification-stopped`, so a promotion waiting on it fails and compensates. A
+suite already in flight finishes on its host and its outcome is discarded.

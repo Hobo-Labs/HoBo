@@ -13,6 +13,11 @@ export {
 	uuidV5,
 } from "./lease-id.js";
 export {
+	NO_PROVIDER_USAGE,
+	type ProviderOfferSpend,
+	type ProviderUsagePort,
+} from "./provider-usage.js";
+export {
 	deriveSandboxProxyToken,
 	type ProxyTokenKey,
 	parseProxyTokenKey,
@@ -38,6 +43,8 @@ export {
 	RELAY_FEED_CAPACITY,
 	RELAY_FEED_TTL_MS,
 	RELAY_JOB_QUEUE_LIMIT_MS,
+	RELAY_ROUTE_CAPACITY,
+	RELAY_ROUTE_TTL_MS,
 	RELAY_TERMINAL_TTL_MS,
 	RELAY_TTL,
 	RELAY_TTL_MARGIN_MS,
@@ -53,6 +60,10 @@ export {
 	type RelayRepairClaimsOptions,
 } from "./repair-claims.js";
 export {
+	CacheRouteJournal,
+	type CacheRouteJournalOptions,
+} from "./route-journal.js";
+export {
 	CacheAppRegistrationStates,
 	CacheGithubOAuthSessionStore,
 	CacheOwnerBootstrap,
@@ -63,9 +74,6 @@ export {
 	type RelaySessionStoreOptions,
 } from "./sessions.js";
 export {
-	NO_PROVIDER_USAGE,
-	type ProviderUsageObservation,
-	type ProviderUsagePort,
 	type RelayAcceptedDelivery,
 	RelayCacheStore,
 	type RelayCacheStoreOptions,

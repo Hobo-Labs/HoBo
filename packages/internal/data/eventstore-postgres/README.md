@@ -30,7 +30,7 @@ await store.ready(); // optional: connect and migrate now instead of on first us
 | Expected-version append | The stream row is locked (`SELECT … FOR UPDATE`) and `expectedSeq` compared under the lock; a stale value is `OPTIMISTIC_SEQUENCE_CONFLICT` and nothing is written. |
 | Fenced single writer per stream | `owner_epoch` on the stream row, with `@hobo/data-eventstore-sqlite` semantics: the first fenced append enters fenced mode; a lower fence is `STALE_FENCE`; an unfenced write is `MISSING_FENCE`. |
 | Live actor leases | Protected stream prefixes use a PostgreSQL-backed actor lease. A deferred constraint trigger rechecks its exact stream and epoch at transaction commit, so a write delayed past lease expiry or takeover rolls back with `STALE_FENCE`. A retry whose events already committed under the same idempotency keys reads them back even after the lease lapses; any new event in it is still fenced. Snapshots and fold quarantine markers on protected or leased streams also require the live caller-supplied `fenceToken` (`MISSING_FENCE` / `STALE_FENCE` otherwise); the store never derives authority from the readable stream head. |
-| `readAll` by global position, never skipping | Positions come from one `partition_head` row, locked just before the insert and held to commit. They are gapless and become visible in order, so a reader paging by position never passes over a position that commits later. |
+| `readAll` by global position, never skipping | Positions come from one `partition_head` row, locked just before the insert and held to commit. They are gapless and become visible in order, so a reader paging by position never passes over a position that commits later. One call returns at most 1,000 events and refuses a larger `limit`; `readJournal` from `@hobo/core` reads every page. |
 | Atomic staged effects | Queue, actor-signal, timer, cron and outbox effects are inserted in the commit's transaction, with the same identities and dedupe as SQLite. |
 | Fenced subscription leases | `claimSubscription` grants with a fence token that only ever increases (also across release); a live lease held by another holder is `SUBSCRIPTION_LEASE_CONFLICT` (`lease-held`). Renew, release and checkpoint require the current fence. |
 | No lost or duplicate checkpoint | `commitCheckpoint` runs under the lease row lock, is forward-only (`CHECKPOINT_REGRESSION`), and appends each advance once to `checkpoint_log`, the audit trail of every movement. |
@@ -42,7 +42,8 @@ await store.ready(); // optional: connect and migrate now instead of on first us
 
 `getStreamHead` (synchronous in the port) is not provided, because a server
 cannot answer synchronously. Callers fall back to reading the stream;
-`loadStreamHead` is the asynchronous equivalent.
+`loadStreamHead`, on the store and on the fleet store, is the asynchronous
+equivalent; the fleet store asks its current writer.
 
 ## Protecting actor streams from direct SQL
 
@@ -311,6 +312,24 @@ ORDER BY entry;
 **Backups / restore.** Use ordinary `pg_dump`/PITR of the schema. After a
 restore to an earlier point, running consumers see `CHECKPOINT_REGRESSION` or
 `STALE_FENCE` and must re-claim. That is the intended fail-closed behaviour.
+
+**Restoring an old backup onto a fleet.** The fleet never moves writes to a
+standby whose copy is older than the plan's allowed loss (`recoveryPointMs`).
+A backup from `restore({ into, name })` keeps the age it was taken at, so with
+the writer gone and only an older backup restored, `tick()` keeps holding with
+the reason `no-standby-within-rpo`, and calls fail as `unavailable`. That is
+intended: accepting the loss is the operator's decision.
+
+1. Read `decision.reasons` in the `tick()` report. `awaiting-failover-threshold`
+   only means that `failoverAfterMs` has not passed yet.
+2. Prefer what loses least: bring the old writer back, or restore a backup that
+   is within the allowed loss.
+3. If neither exists and the loss is accepted, stop every process that ticks
+   the fleet. Start one with a plan whose `recoveryPointMs` is longer than the
+   age of the backup, and let it tick until the restored standby is the writer.
+4. Put the normal plan back and restart the rest. Writes made after the backup
+   was taken are lost. Tenant erasures stay in force once
+   `createTenantRecoveryService` has ticked on the new writer.
 
 ## Write batches and selective reads
 

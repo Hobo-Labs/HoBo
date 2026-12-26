@@ -16,7 +16,7 @@ import {
 import type { CredentialBroker, Executor } from "../executor/executor.js";
 import { resourcesByName } from "../plan-resources.js";
 import type { DeploymentPlan } from "../plan-types.js";
-import { currentFenceToken } from "../store/index.js";
+import { loadFenceToken } from "../store/index.js";
 import {
 	DeploymentTransitionError,
 	deploymentPlanHash,
@@ -26,6 +26,12 @@ import {
 } from "./deployment-transition.js";
 import { hasDestroyProvenance, recordedResources } from "./desired-state.js";
 import { readDeploymentHistory } from "./history-scope.js";
+import {
+	type AccountIdentity,
+	assertDeploymentOwner,
+	foldDeploymentOwnership,
+	mayAccessDeployment,
+} from "./ownership.js";
 import {
 	type PendingResourceOperation,
 	pendingCompensationBarriers,
@@ -53,6 +59,7 @@ export interface CompensationDeps {
 export interface CompensationContext {
 	tenant: string;
 	actor: PrincipalRef;
+	identity?: AccountIdentity;
 	correlationId?: string;
 	recoveryEvidence?: readonly ParsedRecoveryEvidence[];
 }
@@ -120,6 +127,29 @@ export async function runCompensation(
 	triggeringFailure: { resourceId: string; reason: string },
 	ctx: CompensationContext,
 ): Promise<CompensationResult> {
+	return compensate(
+		deps,
+		plan,
+		deploymentId,
+		triggeringFailure,
+		ctx,
+		(events) =>
+			assertDeploymentOwner(
+				foldDeploymentOwnership(events),
+				ctx,
+				mayAccessDeployment,
+			),
+	);
+}
+
+export async function compensate(
+	deps: CompensationDeps,
+	plan: DeploymentPlan,
+	deploymentId: string,
+	triggeringFailure: { resourceId: string; reason: string },
+	ctx: Omit<CompensationContext, "identity">,
+	admit?: (events: readonly EventEnvelope[]) => void,
+): Promise<CompensationResult> {
 	plan = structuredClone(plan);
 	triggeringFailure = { ...triggeringFailure };
 	const resourceIds = transitionResourceNames(plan);
@@ -160,6 +190,7 @@ export async function runCompensation(
 			.sort();
 	};
 	let events = await readHistory();
+	admit?.(events);
 	let provenanceMismatches = unsafeTargets(events);
 	if (provenanceMismatches.length > 0)
 		return {
@@ -235,7 +266,7 @@ export async function runCompensation(
 		};
 		const lastSeq =
 			events.length > 0 ? (events[events.length - 1] as EventEnvelope).seq : 0;
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		await emit(
 			deps.store,
 			stream,
@@ -399,7 +430,7 @@ export async function runCompensation(
 	)
 		return { status: "needs-human", destroyedOrder, events };
 	const lastSeq = events.at(-1)?.seq ?? 0;
-	const fenceToken = currentFenceToken(deps.store, stream);
+	const fenceToken = await loadFenceToken(deps.store, stream);
 	await emit(
 		deps.store,
 		stream,

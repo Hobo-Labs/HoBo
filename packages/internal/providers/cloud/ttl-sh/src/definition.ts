@@ -10,9 +10,6 @@
  *   because there is nothing to take ownership *of* — no account, no console,
  *   no transfer. A definition with even one claim action would be advertising a
  *   path that does not exist.
- * - `retain-until-provider-expiry` cleanup. There is no delete endpoint. The
- *   only teardown is the registry's own reaper, and pretending otherwise would
- *   make a cleanup failure look like a HoBo bug instead of a documented fact.
  * - `bucket.oci-artifact-transport/v1`, refining `bucket.content-addressed/v1`.
  *   That is honest about what it is — immutable digest-addressed bytes over
  *   HTTPS — and it deliberately claims nothing in the `web`, `api`, or `data`
@@ -28,14 +25,15 @@ import type {
 	GuestLeaseCleanupPolicy,
 	OwnershipTransitionMode,
 } from "@hobo/claims";
-import type {
-	BindleRuntime,
-	CapabilityProfileDescriptor,
-	ClaimAtomicity,
-	CreatorAuthorityAfterClaim,
-	ProfileImplementation,
-	ProviderClass,
-	SelectionCandidate,
+import {
+	type BindleRuntime,
+	type CapabilityProfileDescriptor,
+	type ClaimAtomicity,
+	type CreatorAuthorityAfterClaim,
+	type ProfileImplementation,
+	type ProviderClass,
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
 // public-contract: the provider id the catalog, receipts, and facts key on.
@@ -47,9 +45,7 @@ export const TTL_SH_DEFINITION_ID = "ttl-sh.ephemeral-oci-artifact/v1" as const;
 
 /** Date a human read the sources listed in the README. */
 // public-contract: the evidence date a catalog owner audits before signing.
-export const TTL_SH_EVIDENCE_CHECKED_AT = "2026-08-08";
-
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+export const TTL_SH_EVIDENCE_CHECKED_AT = "2026-12-25";
 
 /**
  * The capability profile this product implements.
@@ -137,7 +133,7 @@ export const TTL_SH_PERMISSION_PROFILE_REF =
 	"permission.ttl-sh.anonymous/v1" as const;
 // public-contract: the trust-evidence ref, dated so a re-check is visible as a new value.
 export const TTL_SH_TRUST_EVIDENCE_REF =
-	"trust.ttl-sh.ephemeral-oci-artifact@2026-08-08" as const;
+	"trust.ttl-sh.ephemeral-oci-artifact@2026-12-25" as const;
 
 /**
  * The bootstrap class.
@@ -163,7 +159,6 @@ export const TTL_SH_CLAIM_MODE = "none-expire" as const;
 // public-contract: the `@hobo/claims` spelling of the same fact.
 export const TTL_SH_OWNERSHIP_TRANSITION_MODE: OwnershipTransitionMode = "none";
 
-/** No delete endpoint exists. The registry's own reaper is the only teardown. */
 // public-contract: the cleanup policy the claim plane acts on; nothing here is deletable.
 export const TTL_SH_CLEANUP_POLICY: GuestLeaseCleanupPolicy =
 	"retain-until-provider-expiry";
@@ -192,9 +187,6 @@ export const TTL_SH_BINDING_PROFILE_REFS = [
 export const TTL_SH_LIMITS = {
 	documentedMaxTtlHours: 24,
 	transport: "https-oci-registry",
-	// Deliberately absent: maxArtifactBytes, rate limits, regional placement.
-	// ttl.sh publishes none of them, and inventing a number here would put a
-	// fabricated limit into a plan.
 } as const;
 
 /**
@@ -207,7 +199,7 @@ export const TTL_SH_LIMITS = {
  */
 // public-contract: the conformance ref a reviewer reads to see what was actually exercised, and how.
 export const TTL_SH_CONFORMANCE_REF =
-	"hobo.conformance/bucket.oci-artifact-transport/v1#ttl-sh.ephemeral-oci-artifact@offline-fixtures@2026-08-08";
+	"hobo.conformance/bucket.oci-artifact-transport/v1#ttl-sh.ephemeral-oci-artifact@offline-fixtures@2026-12-25";
 
 export const TTL_SH_PROFILE_IMPLEMENTATIONS: readonly ProfileImplementation[] =
 	[
@@ -311,7 +303,7 @@ export function createTtlShArtifactTransportCandidate(
 		providerClass: TTL_SH_PROVIDER_CLASS,
 		evidenceExpiresAtMs:
 			overrides.evidenceExpiresAtMs ??
-			Date.parse(TTL_SH_EVIDENCE_CHECKED_AT) + NINETY_DAYS_MS,
+			providerEvidenceExpiresAtMs(TTL_SH_EVIDENCE_CHECKED_AT),
 		evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
 		creatorAuthorityAfterClaim: TTL_SH_CREATOR_AUTHORITY,
 		claimAtomicity: TTL_SH_CLAIM_ATOMICITY,
@@ -319,7 +311,6 @@ export function createTtlShArtifactTransportCandidate(
 		continuity: TTL_SH_CONTINUITY,
 		supportsExport: false,
 		supportsRotation: false,
-		// No delete endpoint. Expiry is the only teardown there is.
 		supportsRevocation: false,
 		// Anonymous, on the service's own allowance. HoBo sponsors nothing.
 		sponsorExposureMinorUnits: 0,
@@ -409,10 +400,7 @@ export const TTL_SH_SOURCE_REFS: readonly ProviderSourceRef[] = [
 	{
 		url: "https://github.com/replicatedhq/ttl.sh",
 		checkedAt: TTL_SH_EVIDENCE_CHECKED_AT,
-		note: "implementation and operating notes: anonymous, no delete endpoint, TTL supplied as the image tag",
-		// The repository responds, but its contents were not read on the checked
-		// date, so the "no delete endpoint" half of this note is still resting on
-		// documentation rather than on something re-read here.
+		note: "deployment source for the registry, built on zot: anonymous, TTL supplied as the image tag, no public delete documented",
 		verified: false,
 	},
 	{
@@ -452,9 +440,14 @@ export function createTtlShResourceSemantics(
 					"A ttl.sh artifact is deleted at its TTL and cannot be recovered or extended. Push the image again — the digest is unchanged, so the new reference addresses the same content — and hand the host the new pull reference.",
 			},
 			{
+				code: "MISSING_BEFORE_EXPIRY",
+				message:
+					"ttl.sh no longer returns this artifact although its TTL has not elapsed. Push the image again and hand the host the new pull reference.",
+			},
+			{
 				code: "CLEANUP_FAILED",
 				message:
-					"ttl.sh publishes no delete endpoint. An artifact can only be left to expire; the shortest workable TTL is the only lever for reducing exposure.",
+					"ttl.sh documents no public way to delete an artifact, so HoBo leaves it to expire. Use the shortest workable TTL to reduce exposure.",
 			},
 			{
 				code: "GUESSABLE_ARTIFACT_NAME",
@@ -469,7 +462,7 @@ export function createTtlShResourceSemantics(
 			{
 				code: "PROVIDER_CONTRACT_CHANGED",
 				message:
-					"An authentication challenge, a redirect, or a digest mismatch from ttl.sh is a contract change rather than something to work around. Stop, and re-verify the transport guard against the distribution spec before widening it.",
+					"An authentication challenge, a redirect on a manifest read, or a digest mismatch from ttl.sh is a contract change rather than something to work around. Stop, and re-verify the transport guard against the distribution spec before widening it. A redirect on a blob read is different: the registry can send the pulling host to its object storage, and HoBo reads no blobs.",
 			},
 		],
 		providerClass: candidate.providerClass,

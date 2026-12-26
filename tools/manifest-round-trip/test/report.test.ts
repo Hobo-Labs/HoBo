@@ -142,6 +142,23 @@ describe("what the boundary refuses", () => {
 		expect(error.message).toContain("expected an array, got object");
 	});
 
+	it("a report without its schema or its checks, naming the missing field", () => {
+		for (const [report, path] of [
+			[{ checks: [CHECK] }, "$.schema"],
+			[{ schema: ROUND_TRIP_REPORT_SCHEMA }, "$.checks"],
+		] as const) {
+			const error = refusal(report);
+			expect(error.path).toBe(path);
+			expect(error.message).toContain("is required");
+		}
+	});
+
+	it("a function where data belongs, naming what it got", () => {
+		const error = refusal({ ...REPORT, checks: [() => CHECK] });
+		expect(error.path).toBe("$.checks[0]");
+		expect(error.message).toContain("expected an object, got function");
+	});
+
 	it("a null report, rather than reading properties off it", () => {
 		const error = refusal(null);
 		expect(error.path).toBe("$");

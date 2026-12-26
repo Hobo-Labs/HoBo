@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), the manual-only check signal (V1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the manual-only check signal (V1), the nightly check signal (V2), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -21,17 +21,19 @@ computed and their numbers are not reused.
 | Script (node builtins only, runs straight from a checkout) | [`scripts/ci/ci-health.mts`](../../scripts/ci/ci-health.mts) |
 | Tests and recorded fixtures | `scripts/test/ci-health.test.ts`, `scripts/test/fixtures/ci-health/` |
 | Workflow (every two hours, on dispatch, and after each HoBo CI Fabric run) | [`.github/workflows/ci-health.yml`](../../.github/workflows/ci-health.yml) |
-| Lint allowance: the GitHub-hosted jobs `ci-health`, `merge-flow`, `main-red` and `dependencies`, which run independently of the fleet they watch | `scripts/checks/lint-actions.ts` (`recoveryJobs`) |
+| Lint allowance: the GitHub-hosted jobs `ci-health`, `merge-flow`, `main-red`, `dependencies` and `provider-evidence`, which run independently of the fleet they watch | `scripts/checks/lint-actions.ts` (`recoveryJobs`) |
 | Merge-flow script, its tests and recorded window | [`scripts/ci/merge-flow-metrics.mts`](../../scripts/ci/merge-flow-metrics.mts), `scripts/test/merge-flow-metrics.test.ts`, `scripts/test/fixtures/merge-flow/` |
 | Dependency script and its tests | [`scripts/ci/dependency-monitor.mts`](../../scripts/ci/dependency-monitor.mts), `scripts/test/dependency-monitor.test.ts` |
-| Manual-only check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts` |
+| Manual-only and nightly check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts`, `scripts/test/coverage-nightly.test.ts` |
+| Provider evidence script and its tests | [`scripts/ci/provider-evidence.mts`](../../scripts/ci/provider-evidence.mts), `scripts/test/provider-evidence.test.ts` |
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
-checkout of the monitor and its import closure (`scripts/lib/input-schemas.mts` and the kernel CUE
+checkout of the monitor and its import closure (`scripts/ci/signal-issues.mts`, `scripts/lib/input-schemas.mts` and the kernel CUE
 validators behind it), `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure
 ([`scripts/ci/relay-inputs.mts`](../../scripts/ci/relay-inputs.mts), which a step before the monitor writes to
-`relay-inputs.json`); no OIDC token. It needs no `pnpm install`: Node 24 runs the `.mts` files directly.
+`relay-inputs.json`); no OIDC token. It needs no `pnpm install`: Node 24 runs the `.mts` files directly. Only the
+`Provider evidence` job installs and builds, because it reads the built provider packages.
 
 ## What it reads
 
@@ -40,14 +42,19 @@ when there is none. Every run uploads its report, breach or not, so a breaching 
 on. A run that could not read its window (rate limit, request budget, API failure) uploads a report whose
 `windowEnd` is the previous one, so the next run reads that window again.
 
-**Requests.** Up to six pages of 100 runs, newest first, and three pages of 100 jobs per run. The monitor
-reads jobs for up to four runs concurrently. It still reads the annotations from **Route runners** and, on
+**Requests.** Up to ten pages of 100 runs, newest first, and three pages of 100 jobs per run. The monitor
+reads jobs for up to four runs concurrently. It counts skipped runs, and cancelled runs of its own workflow and
+of **Merge queue reaper**, without reading their jobs: those run only on GitHub-hosted runners. The hosted
+minutes a cancelled one used before it stopped are missing from the total. It still reads the annotations from **Route runners** and, on
 older main-gate runs, **Main workspace plan**, whose `reroute` step printed the same titles. RelayRunner
 results come from the jobs responses. The window scan reserves 24 requests for relay freshness, issue calls
-and retries within a hard cap of 700. The report records `truncated` if page or request limits leave the
+and retries within the hard cap `READERS` in `scripts/ci/github-allowance.mts` gives it (450). It stops early,
+as a failed run whose window the next one reads again, when the requests left this hour are fewer than required
+checks and recovery may still need ([performance](performance.md)). The report records `truncated` if page or request limits leave the
 window incomplete. A GitHub API GET can retry once after 250 ms for HTTP 500, 502, 503 or 504, with at
 most five retries per run counted against the same budget. A rate-limit answer ends the run as failed
-(exit 2) without opening an issue.
+(exit 2) without opening an issue. The run's log ends with a `hobo-ci-github-allowance` notice: the hourly
+limit GitHub reported, what was left of it and when it resets.
 
 **Relay freshness.** `GET /healthz` on the same origin names the commit the relay serves; the repository's
 default branch is compared with it (`GET /repos/{owner}/{repo}` and one `compare`), and the files changed since
@@ -64,8 +71,18 @@ an unreadable comparison, or a comparison past GitHub's 300-file list with no re
 | --- | --- | --- | --- |
 | **H1** routing did not run | Failed or timed-out `relay-… / RelayRunner` jobs and legacy `hobo-ci-route-fallback` warnings without a structured refusal | any | The RelayRunner job log or, on older runs, the route script's log |
 | **H6** stall | jobs on `hobo` or `hobo-trunk` that waited, or have been queued, more than `CI_HEALTH_STALL_MINUTES` (default 30) for a runner; **Main full gate** is left out (it waits on its concurrency group). GitHub-confirmed disconnects on `hobo-local-*` also count, even when the requested label names a hosted image. Routing charges the same annotation against the pool ([performance](performance.md)). | any | The fleet and the route for a queued job, or the named local host for a disconnect |
-| **H8** paid minutes | per GitHub Actions runner job on `ubuntu-latest`, `ubuntu-24.04`, or `ubuntu-26.04` (`PAID_HOSTED_LABELS`), started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the release PR gate and this monitor; split by the route (`pin`, `fleet`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | The jobs with the most paid minutes, linked in descending order |
+| **H8** paid minutes | GitHub-hosted job minutes that GitHub charges for, started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the release PR gate and this monitor; split by the route (`pin`, `fleet`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | The jobs with the most paid minutes, linked in descending order |
 | **H11** relay stale | `/healthz` commit against the default branch, filtered to the relay's source directories | any relay source changed since the served commit | Deploy the relay from an owner store session |
+
+H8 decides what is paid from the repository's visibility and the runner. GitHub does not charge for
+[standard runners in a public repository](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+and does charge for larger runners there (checked 2026-12-23). A standard runner is a `GitHub Actions <n>`
+runner with a label in `STANDARD_HOSTED_LABELS`, GitHub's published list. Such a runner with any other label
+counts as larger, and so does a job whose label starts like a GitHub image without being on the list, such as
+`ubuntu-24.04-16core`. If the visibility cannot be read, standard runners count as paid. Free minutes appear
+in the H8 summary and in the report's `freeHostedMinutes` as capacity used, because they still take hosted
+runner slots; they never breach. GitHub does not document how a job names a larger runner, so one with an
+unrelated custom name and label is not counted. Teach `hostedRunner` its label before using one.
 
 The split uses the legacy route job's notices. `unrouted` includes jobs whose runs have no usable legacy
 route notice, including jobs placed by RelayRunner. RelayRunner selects runners per job, so inspect the
@@ -78,8 +95,10 @@ the entire window can be counted.
 
 For each breach the monitor opens an issue titled `[ci-health] <signal>: <summary>`, labelled `ci-health` and
 assigned to `CI_HEALTH_ASSIGNEE` (an `env` in the workflow file); if GitHub refuses the assignee the issue is
-opened unassigned. When an open issue already carries that signal's prefix it comments there instead. It never
-closes an issue: close it once the cause is fixed. The run exits 1 on any breach, 0 when clear.
+opened unassigned. When an open issue already carries that signal's prefix it updates that issue in place (merge-flow
+uses the same `syncSignalIssues` helper). When a signal reads `clear`, the monitor comments that it cleared and
+closes the open issue for that signal. `unknown` signals leave existing issues alone. The run exits 1 on any
+breach, 0 when clear.
 
 ## Main red
 
@@ -118,13 +137,15 @@ that is empty because nothing is landing. A run started by `workflow_run` skips 
 hour. Runs share one job-level concurrency group, so at most one runs and one waits.
 
 **What it reads.** GitHub REST only, over the trailing `windowHours` (24): open pull requests, pull
-requests merged into `main` with each one's issue events, the repository's issue events for merge-queue
-entries and removals and for pull requests marked ready or moved to another base, and workflow runs in hourly
-slices (the runs list returns at most 1,000 per query). The runs list has no completion time, so a completed
+requests merged into `main`, the repository's issue events (up to 80 pages of 100) for merge-queue entries and
+removals and for pull requests marked ready or moved to another base, and workflow runs in half-hour slices,
+newest first (the runs list returns at most 1,000 per query, and one hour of 2026-12-23 held that many). A merged
+pull request's own events are read only when it was opened before the oldest event in the shared list. The runs list has no completion time, so a completed
 run's `updated_at` stands in for it: it is never earlier than the completion, so it can only shorten a
-measured wait. A green run recorded without one never counts towards a stall. About 180
-requests on 2026-12-17, capped at `maxRequests`; the report records `truncated` when a cap cut a read
-short. It uses `GITHUB_TOKEN` when set and otherwise `gh api`, so a local run needs no token in the
+measured wait. A green run recorded without one never counts towards a stall. About 230
+requests on 2026-12-24 for 491 landings and 12,700 runs, capped by the `merge-flow` entry of `READERS` in `scripts/ci/github-allowance.mts` (320) and stopped, like the health monitor, when required checks and recovery may need what is left; the report records
+`truncated` when a cap cut a read short, which drops the oldest runs. Until then each landing cost a read of its
+own, so every run stopped at a cap of 600 and lost its newest runs, the ones M4 judges. It uses `GITHUB_TOKEN` when set and otherwise `gh api`, so a local run needs no token in the
 environment.
 
 | Metric | Definition |
@@ -142,12 +163,18 @@ environment.
 | --- | --- | --- |
 | **M1** stack not draining | The deepest open stack has more than `maxStackLayers` (20) layers, or a stack of two or more layers has a ready layer open more than `maxStackAgeHours` (6) | Land the stack as one unit (the `gh-stack` skill): merge the layers top-down into their bases, then queue the bottom pull request once |
 | **M2** landing stalled | Nothing landed for more than `maxLandingGapMinutes` (60) while a ready pull request has targeted `main` for more than that long, counted from the latest of its opening, its last `ready_for_review` and its last base change | The merge queue page and the newest `merge_group` Fabric run: an evicted group, a runner shortage or auto-merge left off |
-| **M3** queue dwell | Merge-queue time p90 above `maxQueueDwellP90Minutes` (60) | The slowest jobs of recent `merge_group` runs and the evictions in the evidence |
-| **M4** merge queue stuck | Either of two states. First, an open pull request whose last `added_to_merge_queue` is more than `maxRunlessEntryMinutes` (10) old and not followed by a removal has no `merge_group` run on a `gh-readonly-queue/…/pr-<n>-…` branch since then, while a pull request queued after it has one or it has headed the queue for more than those `maxRunlessEntryMinutes` (counted from its own entry or, if later, from when the last entry ahead of it left). The queue builds its oldest entries first, so a head without a run is stuck, as #6293 was from 05:58Z to 07:12Z on 2026-12-20; any other entry with no later run behind it is waiting for a build slot and is not reported. Queue membership comes from each pull request's own `added_to_merge_queue` and `removed_from_merge_queue` events and its open state, never from the `gh-readonly-queue` refs, which still listed `pr-3621-…` on 2026-12-20, two weeks after #3621 left the queue | Close the pull request to take it out of the merge queue: turning auto-merge off leaves it queued, and REST has no dequeue call. Then reopen it and queue it again with `pnpm run stack:land -- --apply --pr=<n>`. On 2026-12-20 #6316, queued at 05:43Z, got no run while #6317 behind it ran green at 05:51Z. Second, `main` could have moved for more than `maxQueueStallMinutes` (30) and did not: the clock starts at the later of the last landing and the moment the first still-queued green `merge_group` run finished, so time with an empty queue or with groups still building does not count (on 2026-12-22 #6555 was reported 15 s after its group went green, because main had been quiet for 47 min before that). The evidence names the oldest queued entry. It advises closing that entry only when it has no run or its run finished more than `maxQueueStallMinutes` ago; otherwise leave it queued. On 2026-12-20 main sat at the 05:57Z landing while #6317 was green from 06:01Z. The stuck head was #6289, the oldest entry without a run: toggling its auto-merge changed nothing, and closing it moved `main` within 90 s |
+| **M3** queue dwell | Merge-queue time p90 above `maxQueueDwellP90Minutes` (60) | Evidence splits each landing's queue time into wait before the first `merge_group` run, merge-group CI, and the gap after green before merged, plus merge_group workflow wall p90 in the window. A high queue-time p90 with a low merge_group wall p90 means backlog wait, not slow Fabric jobs. Also check evictions in the evidence. |
+| **M4** merge queue stuck | Either of two states. First, an open pull request whose last `added_to_merge_queue` is more than `maxRunlessEntryMinutes` (10) old and not followed by a removal has no `merge_group` run on a `gh-readonly-queue/…/pr-<n>-…` branch since then, while a pull request queued after it has one or it has headed the queue for more than those `maxRunlessEntryMinutes` (counted from its own entry or, if later, from when the last entry ahead of it left). The queue builds its oldest entries first, so a head without a run is stuck, as #6293 was from 05:58Z to 07:12Z on 2026-12-20; any other entry with no later run behind it is waiting for a build slot and is not reported. Queue membership comes from each pull request's own `added_to_merge_queue` and `removed_from_merge_queue` events and its open state, never from the `gh-readonly-queue` refs, which still listed `pr-3621-…` on 2026-12-20, two weeks after #3621 left the queue | Read the evidence first: for each stuck entry the monitor tries the merge with `main` (`scripts/ci/queue-conflicts.mts`), because the queue builds nothing for a pull request that conflicts and GitHub does not say so (#6965 and #7144 waited over an hour on 2026-12-23). If it names conflicting files, remove the pull request from the queue, merge `main` into its branch, push, and queue it again once CI passes. The monitor also comments this on the pull request, once each time it is queued. Otherwise close the pull request to take it out of the merge queue: turning auto-merge off leaves it queued, and REST has no dequeue call. Then reopen it and queue it again with `pnpm run stack:land -- --apply --pr=<n>`. On 2026-12-20 #6316, queued at 05:43Z, got no run while #6317 behind it ran green at 05:51Z. Second, `main` could have moved for more than `maxQueueStallMinutes` (30) and did not: the clock starts at the later of the last landing and the moment the first still-queued green `merge_group` run finished, so time with an empty queue or with groups still building does not count (on 2026-12-22 #6555 was reported 15 s after its group went green, because main had been quiet for 47 min before that). The evidence names the oldest queued entry. It advises closing that entry only when it has no run or its run finished more than `maxQueueStallMinutes` ago; otherwise leave it queued. On 2026-12-20 main sat at the 05:57Z landing while #6317 was green from 06:01Z. The stuck head was #6289, the oldest entry without a run: toggling its auto-merge changed nothing, and closing it moved `main` within 90 s |
 
 The thresholds live as data in `merge_flow.cue`, constrained by `#MergeFlowThresholds` in the same file.
 The workflow installs the cue release pinned in `mise.lock` (checksum checked) and the script reads
 the values with `cue export`, so CUE enforces the constraints whenever the values are read.
+
+**Conflicts.** For each stuck queue entry the job fetches three commits without history or file contents
+(the pull request's head, `main` and their merge base) and runs `git merge-tree`, which reads only the
+files both sides changed. `contents: read` covers the fetch and `issues: write` the comment, so the job
+needs no further permission. An entry it cannot check keeps the close and reopen advice with the reason,
+and a comment GitHub refuses is a warning on the run.
 
 **Issues.** The same `ci-health` label and assignee, titled `[ci-health] M<n>: <summary>`. A breach opens
 the signal's issue, or rewrites the title and body of the one already open instead of commenting on it, so
@@ -187,6 +214,7 @@ and on dispatch, where the `dry-run` input writes no issue. It opens, updates an
 | --- | --- | --- | --- |
 | **D1** known vulnerabilities | Every package version the production dependencies in `pnpm-lock.yaml` reach, sent to npm's advisory endpoint, less the unexpired entries in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_advisories.cue) | any match, an expired exception that still matches, or an exception that matches nothing | Upgrade the package, or the parent that holds it back. Add an exception only when no fixed version can be used, after checking whether the vulnerable code is reachable |
 | **D2** updater stopped | The latest finished Dependabot update run of each ecosystem in `.github/dependabot.yml` | it did not succeed, or none finished in 9 days | Read the run's log. The npm job failed unseen from 16 November to 21 December 2026 |
+| **D3** release-age exceptions | Each entry in [`release_age.cue`](../../scripts/ci/data-models/release_age.cue), looked up in `pnpm-lock.yaml` and on npm | the version is a week old, or the lockfile no longer holds it | Delete the entry |
 
 A registry or GitHub read that fails makes its signal `unknown`: the job exits 2 and leaves the issue as it is.
 D2 reads whether a run passed. It cannot tell that a passing run left an update out.
@@ -206,7 +234,27 @@ exceptions: [
 ```
 
 Pull requests are checked by the [`vulnerable-dependencies` lane](lanes.md#vulnerable-dependencies), which
-fails only on what the change adds.
+fails only on what the change adds. The [`release-age` lane](lanes.md#seven-day-wait-on-new-versions) checks the
+age of added versions.
+
+## Provider evidence
+
+HoBo refuses a provider product once the evidence behind it is out of date, on every machine at the same moment.
+Tests use fixed clocks, so they stay green when that happens. The `Provider evidence` job builds the provider
+packages, reads the expiry each one publishes and compares it with today, on the two-hour schedule and on dispatch.
+It never runs on a pull request, so a date that passes cannot turn an unrelated change red.
+
+| Signal | Computed from | Breach | What to do |
+| --- | --- | --- | --- |
+| **E1** evidence expiry | `evidenceExpiresAtMs` on every signed product definition, and `validUntil` on every runner price, in `packages/internal/providers` | any has expired, or expires within 30 days | Open each page the issue lists. Correct the definition where the page changed, then record the date you read it |
+
+The date records that a person read the page. Never move it to clear the issue without reading, and an agent must
+not move it at all. The issue lists every dated product, soonest first, and closes itself once all have more than
+30 days left. A definition that names no page is listed with every page its package cites.
+
+Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
+that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a
+date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is.
 
 ## Manual-only checks
 
@@ -242,3 +290,19 @@ A whole-run result covers only the jobs that dispatch started: a pass of `hobo-c
 The 30 days come from how often people really dispatched on `main`: between 2 November and 22 December 2026 the
 longest gap between two dispatches of one workflow that was in use was 22 days (`hobo-ci.yml`, 11 November to 3
 December).
+
+## Nightly checks
+
+**V2** covers the nightly workflows listed in `NIGHTLY_WORKFLOWS` in
+[`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), now only
+[`coverage-nightly.yml`](../../.github/workflows/coverage-nightly.yml). The same step reads every completed run on
+`main`, scheduled or dispatched, and uses the states above with a limit of 3 days instead of 30. A missed coverage
+floor fails the run, so it shows as red. GitHub can skip a scheduled run, so one or two missing nights are allowed and
+a third raises the signal as stale. Cancelled runs are not verdicts. The signal is `unknown` when a listed workflow no
+longer has a schedule. `scripts/test/coverage-nightly.test.ts` exercises these states with a fake HTTP transport whose
+allowance is unset, keeping the nightly verdict fixtures independent of the shared API-budget state, and asserts that
+stand-in provider conformance suites stay named outside `test/live-*.test.ts`, which `vitest.coverage.config.ts` excludes.
+
+For a red run, open its `Coverage floors` job for the floors that were missed, or the failed shard for its tests. Add
+tests for the uncovered behaviour or remove dead code; do not lower the floor. The signal closes after the next pass,
+which a dispatch can give sooner. The other nightly workflows are not covered by V2.

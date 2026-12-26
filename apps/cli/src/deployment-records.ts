@@ -58,7 +58,10 @@ export interface YardHistory {
 }
 
 export interface DeploymentRecordSources {
-	readonly yard: (deploymentId: string) => Promise<YardHistory | undefined>;
+	readonly yard: (
+		deploymentId: string,
+		projectDir: string,
+	) => Promise<YardHistory | undefined>;
 	readonly local: (
 		projectDir: string,
 	) => Promise<LocalDeploymentReceipt | undefined>;
@@ -124,7 +127,7 @@ export function createDeploymentRecords(
 			signal: AbortSignal = new AbortController().signal,
 		): Promise<DeploymentRecordSet> {
 			const [yard, local, promotions] = await Promise.allSettled([
-				sources.yard(deploymentId),
+				sources.yard(deploymentId, projectDir),
 				sources.local(projectDir),
 				sources.promotions(projectDir, signal),
 			]);

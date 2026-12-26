@@ -61,31 +61,55 @@ Nod.
 | Topic | This local edition | A Nod server with the feature on |
 | --- | --- | --- |
 | Hosting operator | You, or whoever administers the host. They can read what Nod stores. | The same applies to a rented server. |
-| Backups | HoBo makes none. Copies you make contain conversations and credentials and remain until you delete them. | Nod’s `backup.sh` runs when the operator starts it. Its guide sets no retention period. |
+| Backups | HoBo makes them only when you [start a backup or a schedule](#back-up-nod). They are encrypted, contain conversations and credentials, and stay on your own hardware unless you choose otherwise. HoBo keeps the newest seven by default. | Nod’s `backup.sh` runs when the operator starts it. Its guide sets no retention period. |
 | Selected model | Qwen3.5-2B on this host. Chats go to no other model. | A hosted model receives the conversation and what Nod reads for you. |
 | Managed apps, such as Gmail | Unavailable. | Requests and results pass through n8n’s connection service and Composio by default. |
 | Your own n8n | Unavailable. | Optional. Nod connects to the n8n address you approve. |
 | Usage sharing | Off. HoBo sets `NOD_ANALYTICS_ENABLED=false`. | On for new owners. |
 | Conversation traces | Off. HoBo leaves `NOD_TRACES_URL` empty. | Off for new owners. |
 
-You can skip email, calendar and contacts during onboarding. To review
-Nod’s choices, open **Settings → Privacy & data**. The usage switch there can
-read on in this edition, but the server setting still stops the data.
-Nod documents that returning owners keep their saved choices.
+Onboarding asks only for email. Choose **Continue without email** to skip it.
+It does not ask for calendar or contacts. To review Nod’s choices, open
+**Settings → Privacy & data**. **Share usage data** reads on for a new owner in
+this edition, but the server setting still stops the data. There is no switch
+for conversation traces, and the server refuses a request to turn them on.
 
 The Nod defaults come from its [privacy guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/trust/privacy.md)
 and [server operations guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/deploy/server-operations.md)
-at the pinned revision, read on December 23, 2026. HoBo has not yet confirmed
-them, returning owners’ choices or declining access on an installed Nod.
-Treat the defaults of any other revision as unknown until you read its guide.
+at the pinned revision, read on December 23, 2026. HoBo checked them that day
+on one real installation of this edition, in a browser and in Nod’s database,
+while recording the Nod server’s network traffic:
+
+| Check | Result |
+| --- | --- |
+| New owner | Usage sharing was saved as on and traces as off. |
+| HoBo’s settings | Through onboarding, a chat and two restarts, the server looked up and contacted only this edition’s own services. |
+| The same Nod image with its own defaults, on a sealed network | It tried to reach PostHog, Nod’s usage service. With a trace token and traces switched on, it also tried to reach n8n. |
+| Returning owner | Usage sharing stayed off, and later on, after `hobo down` and `hobo up`. Onboarding did not repeat and the chat was still there. |
+| Skipping email | No account was connected and no message was sent or queued for sending. |
+
+The check used a local file in place of an owner store and skipped HoBo
+sign-in, so it does not cover those two steps. Treat the defaults of any other
+revision as unknown until you read its guide.
 
 ## Start the assistant
 
 Use a single-owner Linux amd64 machine with Docker Engine 28 or newer,
 Compose v2 or newer, Git, tar, Node 24, pnpm 12.30.1 and a `hobo` CLI with local
-container support. Allow 50 GB of free disk for the model, images and
+container support. Building the images also needs the Docker Buildx plugin.
+Use a CLI from the same HoBo revision as this directory or newer, because older
+versions reject the approval that preparation writes. Allow 50 GB of free disk for the model, images and
 builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
 4312 free.
+
+On a new Ubuntu 24.04 server, [`host-setup.sh`](host-setup.sh) installs
+Docker Engine, Compose, Git, tar, Node and pnpm. Paste it into the provider’s
+user data field when you create the server and it runs on first boot. You can
+also run `sudo bash examples/nod/host-setup.sh` from the repository root.
+Running it again changes nothing. It keeps tools that already meet the
+requirements and stops with one next step if an existing tool or another
+operating system would conflict. It opens no port and does not install the
+`hobo` CLI. Accounts other than root need access to Docker.
 
 1. Get the Bindle from the HoBo repository. If you already have the
    checkout, start at its root, skip the first two lines and run
@@ -99,6 +123,19 @@ builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
    pnpm --filter hobo-design --filter '@hobo/example-nod...' install --frozen-lockfile --ignore-scripts
    pnpm exec turbo run build --filter=@hobo/example-nod
    cd examples/nod
+   ```
+
+   No public `hobo` package is available yet. To use the CLI from this
+   checkout, build it once from the repository root and put it on your `PATH`:
+
+   ```sh
+   pnpm --filter '@hobo/cli...' install --frozen-lockfile --ignore-scripts
+   pnpm exec turbo run build --filter=@hobo/cli
+   chmod +x apps/cli/dist/bin/hobo-launcher.js
+   mkdir -p "$HOME/.local/bin"
+   ln -s "$PWD/apps/cli/dist/bin/hobo-launcher.js" "$HOME/.local/bin/hobo"
+   export PATH="$HOME/.local/bin:$PATH"
+   hobo --help
    ```
 
    Review the [local services](local.compose.json) and
@@ -123,14 +160,38 @@ builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
    Preparation fetches the pinned Nod source, verifies the model and proxy,
    builds three images and records approval outside the project. You don’t
    need a separate Nod checkout, n8n installation or HoBo CD setup.
+   Before a build it checks the architecture, the Docker, Compose and Buildx
+   tools, free disk for the images still missing, and access to GitHub and
+   Hugging Face for the downloads it needs. It stops with one next step if a
+   check fails. If your firewall blocks outbound traffic by default, also allow
+   Docker Hub, `ghcr.io` and the npm, Debian and PyPI hosts that the image
+   builds use.
+   If your network needs a proxy, set `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`
+   before you run preparation with Node 24.14 or newer. The checks, downloads and image builds use them,
+   and a proxy on this computer’s own loopback address works. Docker downloads
+   base images itself, so also [set the proxy for the Docker daemon](https://docs.docker.com/engine/daemon/proxy/).
+   A proxy that replaces TLS certificates is not supported, because the image
+   builds do not trust its certificate.
+   If a Docker or Git step fails, preparation shows the end of that tool’s own
+   error with recognized credentials removed.
+   `hobo doctor` then reports the host and which containers, networks and
+   volumes HoBo would create, reuse or adopt. A first `hobo up` needs 10 GiB
+   of free disk for the new volumes.
    The script prints the name of the sign-in entry. HoBo starts the services,
    creates the owner entries on first deployment and waits for readiness.
    Recheck the files and repeat preparation if the approved assets change.
 
+   `hobo up` and `hobo down` need no HoBo account for this Nod, because
+   preparation recorded your approval on this computer. They still open your
+   owner store for Nod's credentials. If you configured a broker, Camp, cloud
+   target or OIDC issuer, they ask you to sign in to HoBo first. See
+   [Local containers without a hosted sign-in](../../apps/cli/README.md#local-containers-without-a-hosted-sign-in).
+
 4. Open [Nod on this computer](http://127.0.0.1:4312/). Copy the value of
    the printed sign-in entry from your owner store into Nod’s access form.
-   Keep it out of chat and the terminal. Finish onboarding with the local
-   **Qwen3.5-2B** model. You can skip connecting accounts.
+   Keep it out of chat and the terminal. Finish onboarding without connecting
+   an account. The local **Qwen3.5-2B** model is already selected, so Nod does
+   not ask you to choose one.
 5. Ask “Which meeting is earlier, Friday at 4 pm or Friday at 2 pm?”
    Expect 2 pm. Reload the page and check that the conversation persists.
    The first answer can take several minutes on CPU. This small model can make
@@ -138,10 +199,25 @@ builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
 
 Run `hobo down` in the same directory to stop the services. The five named
 volumes keep conversations, files, installed tools and browser data.
-Run `hobo up` again to resume. Keep backups of the volumes and your original
-owner entries together. A different project path identifies a new installation.
-If credentials are missing, reconnect the same store and recover the original
-entries from its history.
+Run `hobo up` again to resume. [Back up Nod](#back-up-nod) before you change
+or delete anything, and keep your original owner entries. A different project
+path identifies a new installation. If credentials are missing, do not create
+new ones. See
+[Recover an interrupted or incomplete setup](#recover-an-interrupted-or-incomplete-setup).
+
+HoBo refuses a volume that it did not create. If you restored a volume
+yourself, approve it by name during preparation. Repeat `--adopt` for each one:
+
+```sh
+node prepare.mts --approve-local --home "$HOBO_HOME" --adopt postgres-data
+```
+
+The names are the volume keys in [local.compose.json](local.compose.json).
+Later preparations keep this approval. A new `--adopt` list replaces it, and
+`--adopt ""` clears it.
+Restore the matching owner entries first, because HoBo creates no new
+credentials for existing data. The deployment receipt records adopted
+volumes separately, and `hobo down` keeps every volume.
 
 To preview local storage before pausing or deleting an installation, run
 `node examples/nod/src/teardown-preview.mts pause` or
@@ -150,6 +226,38 @@ The command lists named volumes from the shipped layout so you can review
 what to keep or back up. Verify the actual installation before removing
 anything. Hosting charges, retained backups and separate model billing
 require their own checks.
+
+### Replace the sign-in token
+
+You never edit an environment file for this installation. To replace the
+sign-in token, run this command in `examples/nod`:
+
+```sh
+hobo up --rotate-access
+```
+
+HoBo saves a new token in your owner store and restarts the services with it.
+The database password, encryption key and volumes stay the same. The old token
+stops working once the restart finishes, and every browser that is signed in
+with it is signed out. Conversations and saved Vault credentials stay. Copy the
+new value from the same owner entry and sign in again. If the restart fails,
+run `hobo up` to apply the saved token.
+
+If you prepared this installation before the option existed, stop it with
+`hobo down`, repeat preparation and run `hobo up` first.
+
+### Recover an interrupted or incomplete setup
+
+| What `hobo up` reports | What to do |
+| --- | --- |
+| It is continuing setup with saved credentials | Let it finish. If you are restoring a backup, run `hobo down` and restore the volumes before you use Nod. |
+| `setup_unfinished` | Nothing was stored yet. Check the owner store, then run `hobo up` again. |
+| `restore_required` | Your data is still there but its key is missing. Reconnect the original owner store and recover the entries from its history. A new key cannot read the old data. |
+| `access_missing` | Only the sign-in token is missing. Restore it, or run `hobo up --rotate-access`. |
+| `access_unconfirmed` | The owner store did not confirm the new token. Check the store, then run `hobo up`. |
+| `access_unapplied` | The new token is saved but the services did not start. Fix the cause it reports, then run `hobo up`. |
+
+Each result names the owner entries to check and never prints their values.
 
 ## Open Nod from another computer
 
@@ -209,11 +317,22 @@ Retained bundles need Docker’s containerd image store, the default for new
 Docker Engine 29 installations. Preparation stops if the host uses another
 store.
 
-Add `--store` to a normal preparation to build and retain a bundle:
+Add `--retain` to a normal preparation to build and retain a bundle:
 
 ```sh
-node prepare.mts --approve-local --home "$HOBO_HOME" --store /srv/nod-store
+node prepare.mts --approve-local --home "$HOBO_HOME" --retain
 ```
+
+The store stays on your own hardware, in `retained/nod` inside the HoBo
+home. HoBo never uploads it. To use another disk, replace `--retain` with
+`--store <absolute path>`.
+
+External storage is your choice. Mount it yourself, then add
+`--external-store` to each command that uses the store. Without that flag,
+HoBo accepts only filesystems it recognizes as local. It refuses network,
+cloud, FUSE, overlay and other layered mounts, including a NAS you own. A
+remote disk that appears as a local block device, such as iSCSI or a cloud
+server’s volume, cannot be told apart from a local one.
 
 The store holds the source archive, all six images, the proxy, the model,
 upstream’s `LICENSE` and `NOTICE`, and a manifest. The manifest records the
@@ -223,13 +342,17 @@ build. The command prints the bundle identity as `sha256:<hex>`, its size and
 the time taken to fetch and build from upstream. Record the identity somewhere
 other than the store, because it is what later hosts trust.
 
-To install on another host, copy or mount the store there and name the bundle:
+To install on another host, copy the store there and name the bundle:
 
 ```sh
 node prepare.mts --approve-local --home "$HOBO_HOME" \
-  --store /srv/nod-store --bundle sha256:<hex>
+  --store <absolute path> --bundle sha256:<hex>
 hobo up
 ```
+
+If that host has no store of its own, you can copy yours to `retained/nod` in
+its HoBo home and omit `--store`. Never copy over an existing store, because
+that replaces its record of bundles and backups.
 
 This never contacts upstream. It checks everything it will use before it
 copies an asset or loads an image, then confirms that Docker reports the
@@ -245,19 +368,233 @@ Linux arm64 is unavailable until an arm64 build is independently verified.
 ### Keep bundles for your backups
 
 A backup can only be restored with the bundle it was made on. Record each
-backup by the SHA-256 of its archive. From `examples/nod`:
+backup by the SHA-256 of its archive. From `examples/nod`, add
+`--home "$HOBO_HOME"`, or `--store <absolute path>` if you chose another
+place, to:
 
 | Command | What it does |
 | --- | --- |
-| `node src/retained.mts list --store <dir>` | Lists bundles and the backups that need them. |
-| `node src/retained.mts verify --store <dir> --bundle <id>` | Checks every retained file against its checksum. |
-| `node src/retained.mts keep --store <dir> --bundle <id> --backup <sha256>` | Verifies the bundle and keeps it for this backup. |
-| `node src/retained.mts release --store <dir> --backup <sha256>` | Records that the backup is gone. |
-| `node src/retained.mts forget --store <dir> --bundle <id>` | Deletes a bundle. Refuses while a backup needs it. |
-| `node src/retained.mts clean --store <dir>` | Deletes files left by an interrupted run. |
+| `node src/retained.mts list` | Lists bundles and the backups that need them. |
+| `node src/retained.mts verify --bundle <id>` | Checks every retained file against its checksum. |
+| `node src/retained.mts keep --bundle <id> --backup <sha256>` | Verifies the bundle and keeps it for this backup. |
+| `node src/retained.mts release --backup <sha256>` | Records that the backup is gone. |
+| `node src/retained.mts forget --bundle <id>` | Deletes a bundle. Refuses while a backup needs it. |
+| `node src/retained.mts clean` | Deletes files left by an interrupted run. |
 
-`list` and `verify` also work on a store mounted read-only. HoBo does not find backups for you. A bundle without a recorded backup can
-be deleted with `forget`. Include the store in your own backups.
+`list` and `verify` also work on a store mounted read-only. The backup command
+prints the SHA-256 of each archive but does not record it here. A bundle without a recorded backup can be deleted with
+`forget`. Include the store in your own backups.
+
+## Back up Nod
+
+One backup holds everything a restore needs: the database, Nod's files,
+workspace files, installed tools, browser data, settings with their generated
+keys, the exact source revision and a completion marker. HoBo runs Nod's own
+`backup.sh`, checks it against a pinned checksum, and encrypts the result.
+
+Start Nod with `hobo up`. From `examples/nod`, run:
+
+```sh
+pnpm --silent backup run --home "$HOBO_HOME"
+```
+
+HoBo asks you to sign in to your owner store. It waits up to 10 minutes for Nod
+to finish its current reply or task, then pauses Nod. Nod is unavailable while
+its data is copied. The same services that ran before run again afterwards,
+whether or not the backup worked. A backup of a new installation took 27
+seconds in one test, with Nod unavailable for at most 20.2 seconds. More data
+takes longer.
+
+| Command | What it does |
+| --- | --- |
+| `backup run` | Makes one backup now. |
+| `backup schedule` | Makes a backup every 24 hours for as long as the command runs. |
+| `backup copy --copy-to <place>` | Copies the newest backup to another place. |
+| `backup verify` | Decrypts and checks every backup. With `--copy-to`, it also reads back every copy there. |
+| `backup restore --archive <file>` | [Restores one backup](#restore-nod-from-a-backup) into an empty installation, then checks the running copy. |
+| `backup report` | Shows the recorded results. It needs no sign-in. |
+
+Add these options when you need them:
+
+- `--retain <number>` keeps that many backups in each place. Give it to
+  `backup run` or `backup schedule`. Later commands use the same number. The
+  first default is 7. An old backup is deleted only after a newer one is
+  checked.
+- `--every-hours <number>` changes the schedule.
+- `--wait-minutes <number>` changes how long HoBo waits for Nod to finish.
+- `--copy-to <place>` also copies each new backup.
+- `--backup-script <path>` uses a `backup.sh` that you already have, for a host
+  without internet access. It must match the pinned checksum.
+
+The schedule stops when its terminal closes or the computer restarts. Run it
+as a service of your own account if it must continue. It is signed in only
+once, at the start. After a failed backup it tries again in 15 minutes. If
+backups keep failing after Nod was paused, it waits twice as long each time, up
+to the time between two backups.
+
+### Keep the key apart from the backups
+
+Backups are in `backups/nod` inside the HoBo home. Each is one encrypted file.
+Its key is the owner entry that ends in `_NOD_BACKUP_KEY`. The key is never in
+the backup or on this computer's disk. Without it, nobody can open a backup,
+including you, so make sure you can recover your owner store from another
+computer. HoBo creates a key only for a first backup. It refuses while it finds
+backups that need the missing one, here or in the place you give with
+`--copy-to`.
+
+While Nod is paused, unencrypted copies of its files are in a private folder in
+the HoBo home. They contain no generated keys. HoBo deletes them at the end, or
+at the next backup if the computer stopped. Allow free disk space for twice the
+size of Nod's data. HoBo checks this before it pauses Nod.
+
+### Keep a copy somewhere else
+
+A backup on the same disk does not survive the loss of that disk. Give
+`--copy-to` one of these places:
+
+- An absolute path to a private folder on another disk of this computer. HoBo
+  refuses a folder on the same file system. It cannot tell whether two
+  partitions share one disk, so choose the other disk yourself.
+- `ssh://owner@host/absolute/folder` for another computer. Add
+  `--external-store`, because HoBo cannot tell who owns that computer. You must
+  be able to connect without a password prompt, and its host key must already
+  be known.
+
+A mounted network folder also needs `--external-store`. Only encrypted files
+are sent. HoBo reads each copy back and decrypts it before it counts as a copy.
+Files there are readable only by the account that owns the folder. If a copy is
+cut off, the backup on this computer stays and the command fails. Run
+`backup copy` to try again.
+
+### Read the results
+
+`backup report` lists the time, size and SHA-256 of the last backup, how long
+Nod was unavailable at most, how many backups are kept, when the next is due,
+the last copy, and the last failed backup and copy. A result that HoBo did not
+see is `unknown`.
+
+`Last verified restore` stays `unknown` until a restore is tested. A checked
+backup is complete and unaltered, but that does not prove that Nod starts from
+it. [Restore a backup](#restore-nod-from-a-backup) to find out.
+
+### When HoBo refuses
+
+HoBo backs up only the installation that it started, with its bundled database.
+It stops before it pauses Nod if the server uses an external `DATABASE_URL` or
+other settings than you approved, or if your shell sets one of Nod's secrets,
+`DATABASE_URL`, or a Docker or Compose override. It names the setting and never
+shows its value. For an external database, use your provider's backup.
+
+## Restore Nod from a backup
+
+A restore brings back one backup with its conversations, workspace files,
+browser data and Vault. It never writes into an installation that already has
+data. You need the encrypted backup file, the `examples/nod` folder of the same
+HoBo revision, and the owner store that holds the `_NOD_BACKUP_KEY` entry.
+
+1. Stop the original Nod with `hobo down` and write down the time. If its
+   computer is lost, make sure that it cannot start again.
+2. On the new computer, [prepare Nod](#start-the-assistant), but do not run
+   `hobo up`. On the same computer, prepare it in another checkout of this
+   repository, not in a copied folder.
+3. From `examples/nod` there, load the backup:
+
+   ```sh
+   pnpm --silent backup restore --home "$HOBO_HOME" \
+     --archive /absolute/path/backup.nod \
+     --source-stopped 2026-01-31T09:30:00Z
+   ```
+
+4. Start Nod with `hobo up`.
+5. Run the command from step 3 again. HoBo now checks the running copy and
+   records a verified restore.
+6. Sign in with the new token, from the owner entry that ends in
+   `_NOD_AUTH_TOKEN`. Open a conversation, a workspace file and a Vault item
+   that you know.
+
+`--archive` also takes `ssh://owner@host/absolute/folder/backup.nod`.
+`--source-stopped` is the time in UTC, as `date -u +%FT%TZ` prints it. Give
+`unknown` if you cannot tell.
+`--restore-script <path>` uses a `restore.sh` that you already have, for a
+computer without internet access. It must match the pinned checksum.
+
+### What happens in which order
+
+HoBo decrypts and checks the whole backup first. It then checks the revision,
+the free disk space and that the project is empty. Only then does it run Nod's
+own `restore.sh`. It opens every protected value with the saved Vault key before
+it saves the Vault key and the database password in your owner store. Nod and
+its schedules do not run during any of this.
+
+The original sign-in token is never saved. The restored Nod gets a new one, and
+step 5 fails if the old one still works. To replace the token again later, run
+`hobo up --rotate-access`. This edition has no TLS certificate to restore. If
+you put a proxy with TLS in front of Nod, issue a new certificate on the new
+computer instead of copying the old key.
+
+A schedule that came due since the backup runs once, late, when Nod starts. If
+you do not want that, open **Scheduled** right after step 4.
+
+Files are decrypted into a private folder in the HoBo home while the restore
+runs, and are then deleted. The generated keys are never written to that
+folder.
+
+### Only one copy runs
+
+Schedules in two copies would both act. After step 3, `hobo up` refuses to start
+the original, or any earlier restored copy, that uses the same owner store. It
+reports `restored_elsewhere`. HoBo cannot stop a copy that is already running
+on another computer, so step 1 is yours.
+
+To go back to the original, back up the copy that ran last and restore that
+backup into a new project folder. If a restore went wrong and you want the
+original as it was, stop every restored copy, remove the owner entry that
+`restored_elsewhere` names, and run `hobo up` in the original folder. Work done
+in one copy is never added to another.
+
+### When a restore stops
+
+| What HoBo finds | What to do |
+| --- | --- |
+| The key entry is missing, or the key does not open the backup | Connect the original owner store, or recover the entry from its history. |
+| The backup is cut off or altered | Use another copy. `backup verify` shows which ones are intact. |
+| Another Nod revision | Use the `examples/nod` folder of the revision that the message names. |
+| Containers or data in this project | Restore into a new project folder. HoBo changes nothing. |
+| The original still has services on this computer | Run `hobo down` in its folder. |
+| `restore_unfinished` from `hobo up` | A restore was cut off. Run the restore command again. It first removes what the earlier one loaded. |
+
+Each of these stops before Nod can be opened. After any failure, run the same
+command again.
+
+### Recovery time and targets
+
+`backup report` shows what the last verified restore observed: the age of the
+newest recovered change, the time to load the data, the whole recovery time, how
+long Nod was unavailable, how much was checked, and how many temporary
+containers were left. A value that HoBo did not see is `unknown`.
+
+On December 24, 2026, two backups of one installation were restored to empty
+projects. Docker, the images and the model were already prepared. The second
+Docker service had its own empty data folder, but it ran on the same computer. A
+restore on a separate computer is not tested yet.
+
+| Observed | First backup | Second backup, after a cut-off restore |
+| --- | --- | --- |
+| Loading the data | 14.9 s | 14.4 s |
+| Whole recovery, including `hobo up` and the check | 88.0 s | 93.7 s |
+| Age of the newest recovered change at the check | 530.4 s | 625.2 s |
+| Nod unavailable, at most | 156.0 s | 286.2 s |
+| Temporary containers left | 0 | 0 |
+
+Those backups held six messages or fewer, one Vault login and one note. More
+data takes longer.
+
+These are proposed targets, not promises:
+
+| Target | Proposed value |
+| --- | --- |
+| Whole recovery on a prepared computer | 1 hour |
+| Age of the newest recovered change, with `backup schedule` | 24 hours |
 
 ## What runs locally
 
@@ -325,6 +662,27 @@ shows the server is ready for sign-in. It does not establish a signed-in
 owner session or verify the model. An unexpected response is degraded.
 An unreachable listener is unknown because the probe cannot tell whether
 the installation is paused, starting or unavailable.
+
+### Show Nod on the operations page
+
+Run `hobo serve control` from `examples/nod` in your own terminal to see what
+is running, what failed and what to do next. Use the same HoBo home as
+`hobo up`, and open the sign-in link it prints. See the
+[CLI guide](../../apps/cli/README.md#show-a-local-deployment-to-its-owner) for
+pause, resume and retry.
+
+The page reads `localObserver` from `src/application.mts`, the module this
+package exports as `./application`. It checks the sign-in challenge, the health
+of the eight containers and, when the host passes `dataPath`, the disk that
+holds the data. It never opens a conversation and never starts, stops or
+restarts a service.
+
+An empty container list means Nod is stopped, as after `hobo down`, unless its
+address still answers. The revision comes from the running server image. If
+`dataPath` is unreadable, the page shows the disk as unknown. The model stays
+unknown until you confirm on the page that Nod replied. A missing container
+list, disk, cost, update or backup result also stays unknown. The page does not
+read the [backup record](#back-up-nod).
 
 ## Prove a real conversation in the browser
 
@@ -399,8 +757,9 @@ checks the facts you collect and reports what happened. It does not copy
 data, change DNS or connect to either host. You run the move yourself with
 the [upstream backup and restore steps](https://nod.n8n.io/docs/deploy/server-operations/).
 
-Run the commands below from `examples/nod` in a checkout that is
-[installed and built](#start-the-assistant).
+Run the `pnpm` commands below from `examples/nod` in a checkout that is
+[installed and built](#start-the-assistant). Run the `docker` and `sh`
+commands in the folder of the Nod installation they name.
 
 ### Check the move first
 
@@ -496,18 +855,114 @@ backup below. It replaces the test backup, so its checksum always differs. If
 its files are larger, run the check again before you copy it. Stop the move if
 the cost or disk space no longer fits.
 
+### Prepare the new host
+
+Do the slow work before you stop anything. The new host needs Docker Engine 25
+or newer and the same processor type as the bundle. Unpack the same Nod bundle
+into an empty folder there and run these commands in it. Stop if the first
+line prints anything but `OK`.
+
+```sh
+sha256sum --check --quiet checksums.sha256 && echo OK
+cat architecture && docker info --format '{{.Architecture}}'
+```
+
+`amd64` goes with `x86_64`, and `arm64` with `aarch64`. If they match, load the
+images:
+
+```sh
+docker image load --input images.tar.gz
+for image in $(grep -oE '[a-z]+:[^ ]+@sha256:[0-9a-f]{64}' compose.yaml | sort -u); do
+  docker pull "$image"
+done
+```
+
+- Do not run `setup.sh` or `install.sh` in this folder. Both create an `.env`
+  file, and the restore refuses a folder that has one.
+- Every restore uses up its folder and project name, including the test restore
+  and one that fails. Stop the test copy when you have checked it, and unpack
+  the bundle into another empty folder for the real move. You do not need to
+  load the images again.
+- Check that the new host can reach your model. An address such as
+  `localhost`, or one on the old host's private network, stops working after
+  the move.
+- Choose how you encrypt the backup, and make sure you can decrypt it on the
+  new host. It holds the access token and the Vault key.
+
+To fill in `volumeBytes`, run this in the old server's folder:
+
+```sh
+project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env)
+node=$(grep -oE 'node:[^ ]+@sha256:[0-9a-f]{64}' compose.yaml | head -1)
+for volume in postgres-data server-data workspace-data workspace-tools browser-data; do
+  echo "$volume"
+  docker run --rm --network none \
+    --mount "type=volume,src=${project}_$volume,dst=/data,readonly" \
+    "$node" du -sb /data
+done
+```
+
 ### Measure the move
 
-On the old server, make the final backup in this order:
+Wait until Nod has finished its current reply. A reply that is cut off ends as
+interrupted, and the owner has to ask again.
+
+In the Nod folder on the old server, make the final backup in this order:
 
 1. Run `docker compose stop server browser workspace`. Postgres has to keep
    running for the backup.
-2. Run the upstream `backup.sh`. It restarts only what was running before, so
-   Nod stays stopped.
-3. Run `docker compose stop` and keep the old server stopped. Two running
-   copies would run the same schedules twice.
+2. Take both checksums described [below](#compare-the-two-copies).
+3. Run `sh backup.sh /absolute/new-backup-folder`. The folder must not exist
+   yet. The script restarts only what was running before, so Nod stays stopped.
+4. Run `docker compose --profile https stop` and keep the old server stopped.
+   Two running copies would run the same schedules twice.
+5. Pack and encrypt the backup folder, and note the checksum of the archive.
 
 Do not delete anything on the old host. You need it to recover.
+
+In the unused Nod folder on the new host:
+
+1. Copy the encrypted archive over, check its checksum and unpack it.
+2. Run `sh restore.sh /absolute/backup-folder new-project-name`. It leaves Nod
+   stopped.
+3. Check `NOD_BIND_ADDRESS`, `PORT` and `NOD_PUBLIC_URL` in the restored `.env`.
+   They still hold the old host's values.
+4. Run `docker compose up -d --wait postgres` and take both checksums again.
+   Continue only if they match.
+5. Point the address at the new host. The old server is stopped, so nobody can
+   write to it.
+6. Run `docker compose up -d --wait`. If you use the HTTPS profile, wait until
+   the address resolves to the new host and run
+   `docker compose --profile https up -d --wait` instead, because the new
+   certificate needs that. The images are loaded, so you do not need
+   `install.sh`, which loads them again while Nod is down.
+7. Open the address and check that Nod answers.
+
+If a checksum differs or Nod does not start, stop the new copy and
+[review the move](#review-an-interrupted-move) before you start either one.
+
+#### Compare the two copies
+
+Run these commands in the Nod folder while Nod is stopped and Postgres runs:
+
+```sh
+docker compose exec -T postgres pg_dump -U nod -d nod --data-only </dev/null |
+  grep -vE '^\\(un)?restrict ' | LC_ALL=C sort | sha256sum
+
+project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env)
+node=$(grep -oE 'node:[^ ]+@sha256:[0-9a-f]{64}' compose.yaml | head -1)
+docker run --rm --network none \
+  --mount "type=volume,src=${project}_workspace-data,dst=/data,readonly" \
+  "$node" sh -c 'cd /data && find . -type f -print0 | sort -z | xargs -0r sha256sum' |
+  sha256sum
+```
+
+The first checksum covers the whole database: chats, settings, schedules and
+encrypted passwords. Warnings about circular foreign keys are expected. Any
+other error makes the checksum worthless, even if both match. The second covers
+the workspace files and is the value for `workspace` in the record below.
+
+#### Record what happened
 
 From a third machine, check Nod's address before, during and after the move.
 Write one line per check to `probes.csv` with the elapsed milliseconds and
@@ -559,8 +1014,34 @@ between two checks. Check more often to bring them closer. Several outages are
 added together. If no check failed, the downtime is `unknown`, because a
 short outage could fall between two checks.
 
-No move between two real hosts has been recorded yet. The tests use synthetic
-records.
+### What a real move showed
+
+On December 23, 2026 the pinned Nod was moved between two Docker
+daemons on one machine. Each had its own images, volumes, network address and
+home folder. This was not a move between two physical hosts. The
+data was synthetic, but Nod, its replies from the local Qwen3.5-2B model and
+the reminders were real.
+
+| Move | Result | Unreachable |
+| --- | --- | --- |
+| New host's Docker killed during the restore | Went back to the old server with every chat, setting and password unchanged | About 134 seconds, including the review |
+| Old to new, started with `install.sh` | Passed | About 129 seconds, 91 of them in `install.sh` |
+| New host back to the old one, started with `docker compose up` | Passed | About 40 seconds |
+| Old to new again, with the steps above as written | Passed. Both checksums matched before Nod started | About 38 seconds |
+
+- The browser stayed signed in, because the address and access token did not
+  change. The saved password could still be read.
+- While the source was stopped, a message sent to the address was refused. The
+  source stayed stopped when its Docker restarted, and its database checksum
+  was the same after the move.
+- A message sent just before the stop was kept. Its unfinished reply was
+  marked interrupted.
+- A reminder that fell due during the move ran once, on the new host.
+
+The backup was about 0.2 MB. A larger one takes longer to copy and restore. The
+address was served by the owner's own TLS proxy, so the HTTPS profile was not
+tried. A move between two physical hosts, with a real DNS change, has not been
+recorded yet.
 
 ### Review an interrupted move
 
@@ -577,6 +1058,73 @@ return. After a destination write, recover from the copy verified against
 the latest committed record. Missing evidence holds the decision. Review
 the output with the owner before opening one writer and scheduler. The
 command neither changes DNS nor touches either installation.
+
+| What you know | What the command prints | What to do |
+| --- | --- | --- |
+| A writer or scheduler may still be running | `writers-not-fenced` | Stop Nod on both hosts, then review again. |
+| You cannot name the last confirmed record | `last-commit-unverified` | Stop. Find the last record Nod confirmed before you open either copy. |
+| The new server failed its TLS or readiness check, took no write, and the old copy matches the last record | `review-source-return` | Restore the old route and start only the old server. |
+| The new server took a write and its copy matches the last record | `review-destination-recovery` | Keep the old server stopped. Repair the new server, or back it up and restore that backup on a fresh installation. |
+| The new server took a write and its copy does not match, or you cannot tell whether it took one | `writer-or-snapshot-state-unverified` | Stop. See below. |
+| You cannot reach one of the hosts | Do not run it | Change nothing. Get access back, then review again from the start. |
+
+**Stop when the state is unknown.** If no copy matches the last confirmed
+record, keep both servers stopped and both copies and every backup in place.
+Do not change DNS, restore over a copy or start Nod to have a look, because
+starting it can run schedules and write. The owner has to compare the copies
+and decide which records to keep. If a recovery is interrupted, keep Nod
+stopped and review again. The decision depends only on the evidence, so the
+same evidence gives the same answer.
+
+Recovery cannot undo what Nod already did elsewhere, such as a message it
+sent. Give the owner the list of actions that ran.
+
+**Costs continue until you stop them.** An aborted move leaves you paying for
+both hosts, at the sum of their hourly prices, plus stored backups and any
+charge for sending data again. Nothing here removes a host for you. Stopping
+Nod does not stop the host charge. Delete a host only after the recovered
+copy is verified and backed up and the owner agrees.
+
+### Rehearse a failed move
+
+Run `pnpm run move:rehearse` to see these decisions carried out on made-up
+data in a temporary folder. It needs no server, contacts nothing and removes
+the folder at the end.
+
+| Case | What happens |
+| --- | --- |
+| `failed-readiness` | The new copy fails its check before the switch. The old copy opens again with every record. |
+| `failed-after-write` | The new copy takes a write and then fails. A fresh copy is made from it. The old copy is started by mistake, and the rehearsal's own write lock refuses its writes. A real Nod has no such lock. |
+| `interrupted-recovery` | Recovery stops while the fresh copy is compared, then again at the last check before the switch, and finishes on the third try. |
+| `operator-access-lost` | Recovery holds and changes no file until access returns. |
+| `unknown-state` | The new copy has lost its last record. Every copy stays closed. |
+
+For each case, the JSON output lists the checksum and last record of every
+copy before and after, the decision, the record verified before a copy
+reopened, the outage, the cost of running both hosts, what they still cost
+per hour and a trace of the steps. It holds no record text, file paths or addresses, so you can share it.
+The command exits with an error code if a case ends differently.
+
+The clock and prices are simulated, so the outage and cost show how they are
+counted and do not predict your move. The rehearsal has no Vault, TLS or DNS,
+and an interruption is a failed step, not a half-written copy or a killed
+process.
+
+**A real Nod behaves differently in three ways.** These were seen with the
+pinned Nod version, moving made-up data between separate installations on one
+machine:
+
+- Nod does not know it has been replaced. An old copy that is started again
+  accepts writes and can run its schedules. Only keeping it stopped prevents
+  that.
+- `backup.sh` starts again whatever was running before it. Stop the `server`
+  service first, or the old copy reopens when the backup ends.
+- An interrupted `backup.sh` leaves no `complete` file, and `restore.sh`
+  refuses that backup. After an interrupted `restore.sh`, use a fresh checkout
+  and a new project name. Keep the unfinished one until the recovery is
+  verified.
+
+A return between two real hosts has not been recorded yet.
 
 ## Review an upgrade on an isolated host
 

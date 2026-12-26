@@ -3,6 +3,7 @@ import {
 	createCapabilityProfileRegistry,
 	parseCapabilityProfile,
 	parseProfileId,
+	providerEvidenceExpiresAtMs,
 	type SelectionCandidate,
 	STANDARD_CAPABILITY_PROFILES,
 } from "@hobo/manifest-profiles";
@@ -52,7 +53,6 @@ describe("the ttl.sh product is never claimable, ownable, or durable", () => {
 			TTL_SH_RESOURCE_SEMANTICS.structuredCapabilities.cleanup,
 			"expiry",
 		);
-		// No delete endpoint exists, so revocation is not offered.
 		assert.equal(TTL_SH_ARTIFACT_TRANSPORT_CANDIDATE.supportsRevocation, false);
 	});
 
@@ -144,7 +144,7 @@ describe("the capability profile it implements", () => {
 		assert.equal(implementation.realization, "native");
 		assert.match(
 			implementation.conformanceRef,
-			/offline-fixtures@2026-08-08$/u,
+			/offline-fixtures@2026-12-25$/u,
 		);
 	});
 
@@ -188,9 +188,10 @@ describe("evidence and shape", () => {
 	});
 
 	it("expires its evidence rather than trusting it forever", () => {
-		const expires = TTL_SH_ARTIFACT_TRANSPORT_CANDIDATE.evidenceExpiresAtMs;
-		assert.ok(expires !== undefined);
-		assert.ok(expires > Date.parse(TTL_SH_EVIDENCE_CHECKED_AT));
+		assert.equal(
+			TTL_SH_ARTIFACT_TRANSPORT_CANDIDATE.evidenceExpiresAtMs,
+			providerEvidenceExpiresAtMs(TTL_SH_EVIDENCE_CHECKED_AT),
+		);
 	});
 
 	it("carries an unsigned variant for a catalog owner who has not signed it", () => {
@@ -236,12 +237,27 @@ describe("evidence and shape", () => {
 		);
 	});
 
-	it("documents the remediation for an expired lease and for the absent delete endpoint", () => {
+	it("documents the remediation for an expired lease and for the undocumented delete", () => {
 		const codes = TTL_SH_RESOURCE_SEMANTICS.remediation.map(
 			(hint) => hint.code,
 		);
 		assert.ok(codes.includes("LEASE_EXPIRED"));
 		assert.ok(codes.includes("CLEANUP_FAILED"));
 		assert.ok(codes.includes("GUESSABLE_ARTIFACT_NAME"));
+	});
+
+	it("does not turn the proxy's request limit into an artifact size promise", () => {
+		assert.equal(
+			"maxArtifactBytes" in TTL_SH_RESOURCE_SEMANTICS.structuredCapabilities,
+			false,
+		);
+	});
+
+	it("keeps a manifest redirect a contract change and says a blob redirect is not", () => {
+		const hint = TTL_SH_RESOURCE_SEMANTICS.remediation.find(
+			(entry) => entry.code === "PROVIDER_CONTRACT_CHANGED",
+		);
+		assert.match(String(hint?.message), /redirect on a manifest read/u);
+		assert.match(String(hint?.message), /HoBo reads no blobs/u);
 	});
 });

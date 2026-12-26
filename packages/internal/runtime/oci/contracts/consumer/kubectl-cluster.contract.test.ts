@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,6 @@ import {
 	createKubectlKubernetesClient,
 	createOciRuntimeHost,
 } from "../../src/index.js";
-import { packWasmAsOci } from "../../src/oci-pack.js";
 
 const contractsDir = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -56,6 +55,18 @@ describe("kubectl-cluster consumer contract (PACT mock)", () => {
 			greetingPrefix: "howdy",
 		});
 
+		const echoed = await k8s.httpProxy({
+			service: "api",
+			method: "POST",
+			path: "/echo",
+			bodyBase64: "/wD+",
+		});
+		expect(echoed.bodyBase64).toBe("/wD+");
+		expect(echoed.headerList).toEqual([
+			["set-cookie", "a=1"],
+			["set-cookie", "b=2"],
+		]);
+
 		await k8s.delete("api");
 
 		const inventory = await checkPactInventory(contractsDir);
@@ -74,19 +85,11 @@ describe("kubectl-cluster consumer contract (PACT mock)", () => {
 		const host = createOciRuntimeHost({
 			kubernetes: k8s,
 			namespace: "hobo-dev",
+			containerDependencies: [{ resourceName: "api", image: "api:1" }],
 		});
 
 		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-oci-pact-"));
 		try {
-			const wasmPath = join(hoboHome, "guest.wasm");
-			await writeFile(wasmPath, Buffer.from("\0asm\x01\x00\x00\x00api"));
-			const packed = packWasmAsOci({
-				hoboHome,
-				resourceName: "api",
-				wasmPath,
-			});
-			expect(packed.digest).toMatch(/^sha256:/);
-
 			const ensure = await host.ensure({ hoboHome });
 			expect(ensure.ready).toBe(true);
 			expect(ensure.details?.transport).toBe("KubernetesClusterApi");
@@ -95,9 +98,7 @@ describe("kubectl-cluster consumer contract (PACT mock)", () => {
 				hoboHome,
 				projectDir: hoboHome,
 				bindleEnv: { GREETING_PREFIX: "howdy" },
-				privateComponents: [
-					{ resourceName: "api", projectDir: hoboHome, wasmPath },
-				],
+				privateComponents: [],
 			});
 			const body = await (
 				await mustGet(

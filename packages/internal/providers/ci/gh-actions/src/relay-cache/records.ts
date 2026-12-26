@@ -15,6 +15,8 @@ export const RELAY_TTL_MARGIN_MS = HOUR;
 export const RELAY_TERMINAL_TTL_MS = 24 * HOUR;
 export const RELAY_DELIVERY_TTL_MS = 24 * HOUR;
 export const RELAY_FEED_CAPACITY = 500;
+export const RELAY_ROUTE_TTL_MS = RELAY_TERMINAL_TTL_MS;
+export const RELAY_ROUTE_CAPACITY = 1000;
 export const RELAY_FEED_TTL_MS = HOUR;
 export const RELAY_PENDING_TTL_MS =
 	RELAY_JOB_QUEUE_LIMIT_MS + RELAY_TTL_MARGIN_MS;
@@ -68,6 +70,7 @@ export const RELAY_QUEUED_API_PER_MINUTE = 10;
 export const RELAY_QUEUED_SCAN_TTL_MS = 24 * HOUR;
 export const RELAY_VERIFIED_INSTALLATION_TTL_MS = 24 * HOUR;
 export const RELAY_WORKER_HEALTH_TTL_MS = 24 * HOUR;
+export const RELAY_PROVIDER_SPEND_TTL_MS = EPHEMERAL_STATE_MAX_TTL_MS;
 export const RELAY_REVOKED_SESSION_FAMILY_TTL_MS = EPHEMERAL_STATE_MAX_TTL_MS;
 export const RELAY_OWNER_SIGN_OUT_LOCK_TTL_MS = MINUTE;
 
@@ -76,6 +79,7 @@ export const RELAY_TTL = Object.freeze({
 	delivery: ttl(RELAY_DELIVERY_TTL_MS),
 	pending: ttl(RELAY_PENDING_TTL_MS),
 	feed: ttl(RELAY_FEED_TTL_MS),
+	routes: ttl(RELAY_ROUTE_TTL_MS),
 	jobPending: ttl(RELAY_JOB_QUEUE_LIMIT_MS + RELAY_TTL_MARGIN_MS),
 	proxyRate: ttl(RELAY_PROXY_RATE_WINDOW_MS),
 	webhookRate: ttl(RELAY_WEBHOOK_RATE_WINDOW_MS),
@@ -87,6 +91,7 @@ export const RELAY_TTL = Object.freeze({
 	queuedScan: ttl(RELAY_QUEUED_SCAN_TTL_MS),
 	verifiedInstallations: ttl(RELAY_VERIFIED_INSTALLATION_TTL_MS),
 	workerHealth: ttl(RELAY_WORKER_HEALTH_TTL_MS),
+	providerSpend: ttl(RELAY_PROVIDER_SPEND_TTL_MS),
 	revokedSessionFamily: ttl(RELAY_REVOKED_SESSION_FAMILY_TTL_MS),
 	ownerSignOutLock: ttl(RELAY_OWNER_SIGN_OUT_LOCK_TTL_MS),
 });
@@ -180,8 +185,14 @@ export function relayCacheKeys(environment: string) {
 			key(
 				`worker-health:${segment(scope, "health scope")}:${segment(component, "component")}`,
 			),
+		providerSpend: (provider: string, providerAccountId: string) =>
+			key(
+				`provider-spend:${segment(provider, "provider")}:${segment(providerAccountId, "provider account id")}`,
+			),
 		feedRing: (accountId: string) =>
 			`${prefix}feed:${segment(accountId, "account id")}`,
+		routeRing: (accountId: string) =>
+			`${prefix}routes:${segment(accountId, "account id")}`,
 	} as const;
 }
 export type RelayCacheKeys = ReturnType<typeof relayCacheKeys>;

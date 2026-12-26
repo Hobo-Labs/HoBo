@@ -51,6 +51,7 @@ import {
 	type SetResolver,
 	type TelemetrySink,
 	type TopologyReader,
+	type VerifyPort,
 } from "@hobo/cd-core";
 import { createCdBaselinePack } from "@hobo/cd-core/authz";
 import {
@@ -69,7 +70,11 @@ import {
 	type FanoutCostAuthority,
 	parseCdComposeConfig,
 	unconfiguredSuites,
+	unroutedNotifications,
 } from "@hobo/cd-core/compose";
+import type { Escalations } from "@hobo/cd-core/escalation";
+import { createFailoverController } from "@hobo/cd-core/failover";
+import { createPipelineController } from "@hobo/cd-core/pipelines";
 import { createPlacementEngine } from "@hobo/cd-core/placement";
 import {
 	createHookRunner,
@@ -101,7 +106,11 @@ import {
 	runnerHostRealizationParameters,
 } from "@hobo/ci-gh-actions/runner-host";
 import { GithubPagesRefusal } from "@hobo/cloud-github";
-import { OciRegistryRefusal } from "@hobo/cloud-oci-registry";
+import {
+	declareLatin1Transport,
+	isLatin1Transport,
+	OciRegistryRefusal,
+} from "@hobo/cloud-oci-registry";
 import type { YardDeployment } from "@hobo/commands";
 import {
 	createRegistryFromProviders,
@@ -118,6 +127,7 @@ import {
 	type HttpTransport,
 	type PrincipalRef,
 	ResolverError,
+	type StreamHead,
 } from "@hobo-labs/core";
 import type { PolicyPack } from "@hobo-labs/engine/contracts";
 import type { Yard } from "@hobo-labs/platform-sdk/orchestration";
@@ -149,6 +159,7 @@ import {
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
 import type { AgentRunFlags, CdDeployHost } from "./cd-deploy.js";
+import { UNRESTRICTED_SUBJECT } from "./cd-fanout.js";
 import {
 	composeGitopsCamps,
 	GITOPS_REMEDIATIONS,
@@ -162,6 +173,7 @@ import {
 	bindNativeTarget,
 	type NativeReleaseHost,
 } from "./cd-native-release-bindings.js";
+import { readOnCall } from "./cd-on-call.js";
 import { portPlannerProviders } from "./cd-planner-offerings.js";
 import {
 	createRepositoryPreviews,
@@ -311,6 +323,7 @@ export type CdRuntime = Readonly<{
 	nativeRelease?: ReturnType<typeof bindNativeRelease>;
 	publishedUpdates?: ReturnType<typeof createPublishedUpdateAdapter>;
 	cd: ComposedContinuousDelivery;
+	escalations?: Escalations;
 	releaseRetention?: ApplicationSources["retention"];
 	hostedRelease?: (
 		plan: Parameters<typeof bindHostedRelease>[1],
@@ -608,6 +621,14 @@ async function openComposedCdRuntime(
 		options.http ??
 		createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
 	const credentials = options.credentials ?? hostCredentials();
+	const onCall = readOnCall({
+		env: options.env,
+		simulate: config.simulate,
+		store,
+		credentials,
+		http,
+	});
+	if (!onCall.ok) return onCall;
 	const kube = await openKubeFleet({
 		env: options.env,
 		cwd: options.cwd,
@@ -794,7 +815,7 @@ async function openComposedCdRuntime(
 			// Contracts come from the declaration the gate is handed; without a
 			// contract reader both sets are empty and can-deploy is vacuous.
 			contracts: async () => ({ deployed: [], candidate: [] }),
-			subject: async () => ({ classifications: [], residency: [] }),
+			subject: async () => UNRESTRICTED_SUBJECT,
 			...options.gate,
 		},
 	};
@@ -837,6 +858,10 @@ async function openComposedCdRuntime(
 					previewAuthority,
 				)
 			: undefined;
+	const placementContext = async () =>
+		options.gate?.subject
+			? undefined
+			: { stationId: config.stationId, subject: UNRESTRICTED_SUBJECT };
 	const factories = withRunnerHostHealthIngest(
 		{
 			...defaultCdFactories,
@@ -846,6 +871,12 @@ async function openComposedCdRuntime(
 				runtimeArtifacts = defaultCdFactories.createArtifactStore(config, deps);
 				return runtimeArtifacts;
 			},
+			createPipelineController: (deps) =>
+				createPipelineController(
+					fanoutCost ? { ...deps, placementContext } : deps,
+				),
+			createFailoverController: (deps) =>
+				createFailoverController({ ...deps, placementContext }),
 			createPlacementEngine: (deps) =>
 				createPlacementEngine({
 					...deps,
@@ -970,9 +1001,12 @@ async function openComposedCdRuntime(
 		},
 		options.onRunnerHostIngestError ?? reportRunnerHostIngestError,
 	);
-	const fanoutCost = options.fanoutCost;
+	const fanoutCost = options.fanoutCost ?? declared.fanoutCost;
 	const adapters = defaultCdAdapters(host);
 	let yardResolver: SetResolver | undefined;
+	let escalations: Escalations | undefined;
+	const composeOnCall = onCall.value;
+	let verifySuites: VerifyPort = unconfiguredSuites();
 	const cd: ComposedContinuousDelivery = composeContinuousDelivery({
 		...(options.releaseContent
 			? { releaseContent: options.releaseContent }
@@ -984,6 +1018,19 @@ async function openComposedCdRuntime(
 			...adapters,
 			...applicationSources?.adapters,
 			...options.deliveryHooks,
+			...(composeOnCall && {
+				notify: (scope) => {
+					const { telemetry } = scope;
+					const composed = composeOnCall({
+						telemetry,
+						otherwise:
+							options.deliveryHooks?.notify?.(scope) ??
+							unroutedNotifications({ telemetry }),
+					});
+					escalations = composed.escalations;
+					return composed.notify;
+				},
+			}),
 			...(declared.routes?.size && {
 				traffic: (scope) =>
 					yardTrafficAdapter(
@@ -1012,8 +1059,8 @@ async function openComposedCdRuntime(
 				return resolver;
 			},
 
-			suites: (scope) =>
-				createRunnerHostVerifySuite({
+			suites: (scope) => {
+				verifySuites = createRunnerHostVerifySuite({
 					desired: scope.desired,
 					inventory: scope.inventory,
 					otherwise: yardVerifySuite(
@@ -1023,7 +1070,9 @@ async function openComposedCdRuntime(
 							adapters.suites?.(scope) ??
 							unconfiguredSuites(),
 					),
-				}),
+				});
+				return verifySuites;
+			},
 			// Fan-out promotions read placed Camps from the recorded decision
 			// and the aggregate gate from these authorities (compose/wire.ts).
 			...(fanoutCost !== undefined
@@ -1106,11 +1155,13 @@ async function openComposedCdRuntime(
 		ok: true,
 		value: Object.freeze({
 			cd,
+			...(escalations ? { escalations } : undefined),
 			...(enrollment &&
 				yardResolver && {
 					productionYard: {
 						enrollment,
 						resolver: yardResolver,
+						suites: verifySuites,
 						routes: declared.routes,
 					},
 				}),
@@ -1167,6 +1218,7 @@ async function openComposedCdRuntime(
 				ctx,
 				cwd: options.cwd,
 				simulated: config.simulate,
+				pricesFanouts: fanoutCost !== undefined,
 				conductor: (campIds) =>
 					campIds.every(publishes) ? publisher(campIds) : conductor(campIds),
 				runAgent: async ({ flags }) => {
@@ -1809,6 +1861,49 @@ function realizerReason(
 	});
 }
 
+type CampLoss = Readonly<{
+	status: ReconcileStatus.BLOCKED | ReconcileStatus.CONVERGING;
+	code: string;
+	message: string;
+}>;
+
+type FencedStore = Pick<DurableEventStore, "getStreamHead"> & {
+	loadStreamHead?(streamId: string): Promise<StreamHead | undefined>;
+};
+
+async function campLost(
+	store: FencedStore | undefined,
+	input: Pick<RealizeInput, "campId" | "fence" | "signal">,
+): Promise<CampLoss | undefined> {
+	const { aborted, reason } = input.signal;
+	if (aborted && !(reason instanceof Error && reason.name === "TimeoutError"))
+		return {
+			status: ReconcileStatus.CONVERGING,
+			code: "reconcile-cancelled",
+			message: "The host stopped or lost the Camp during this change.",
+		};
+	if (!store) return undefined;
+	const stream = CD_STREAMS.campStatus(input.campId);
+	try {
+		const head = store.loadStreamHead
+			? await store.loadStreamHead(stream)
+			: store.getStreamHead?.(stream);
+		return head !== undefined && head.ownerEpoch > input.fence
+			? {
+					status: ReconcileStatus.BLOCKED,
+					code: "stale-fence",
+					message: "Another host took over the Camp during this change.",
+				}
+			: undefined;
+	} catch {
+		return {
+			status: ReconcileStatus.CONVERGING,
+			code: "store-unavailable",
+			message: "The Camp's lease could not be checked before a write.",
+		};
+	}
+}
+
 export function createCatalogResolverRealizer(
 	deps: Readonly<{
 		store?: DurableEventStore;
@@ -1823,6 +1918,7 @@ export function createCatalogResolverRealizer(
 	async function bindingOf(
 		input: RealizeInput,
 		ctx: CdContext,
+		holdCamp: () => Promise<void>,
 	): Promise<
 		| Readonly<{
 				binding: CatalogCampBinding;
@@ -1851,17 +1947,26 @@ export function createCatalogResolverRealizer(
 					"Declare the Camp in the topology (--yard, HOBO_CD_TOPOLOGY).",
 				),
 			];
-		const binding = catalogCampBinding(camp, {
-			...(deps.store &&
-				catalogRealizedProvider(camp.provider) === "netlify" && {
-					mutationJournal: createDurableHostingMutationJournal({
+		const journal =
+			deps.store && catalogRealizedProvider(camp.provider) === "netlify"
+				? createDurableHostingMutationJournal({
 						store: deps.store,
 						tenantId: ctx.tenant,
 						actor: ctx.principal,
 						fenceToken: input.fence,
 						nowMs: deps.now,
-					}),
-				}),
+					})
+				: undefined;
+		const binding = catalogCampBinding(camp, {
+			...(journal && {
+				mutationJournal: {
+					...journal,
+					claim: async (mutation) => {
+						await holdCamp();
+						return journal.claim(mutation);
+					},
+				},
+			}),
 			artifacts: {
 				get: (digest) => deps.artifacts.get(digest as `sha256:${string}`),
 			},
@@ -1935,9 +2040,15 @@ export function createCatalogResolverRealizer(
 		asked: "converge" | "observe",
 		ctx: CdContext,
 	): Promise<ReconcileObservationRecord> {
+		let lost: CampLoss | undefined;
+		const holdCamp = async () => {
+			if (asked !== "converge") return;
+			lost ??= await campLost(deps.store, input);
+			if (lost) throw new Error(lost.message);
+		};
 		let bound: Awaited<ReturnType<typeof bindingOf>>;
 		try {
-			bound = await bindingOf(input, ctx);
+			bound = await bindingOf(input, ctx, holdCamp);
 		} catch (error) {
 			return blocked(
 				input,
@@ -1954,7 +2065,17 @@ export function createCatalogResolverRealizer(
 			memory = new Set<string>();
 			memories.set(input.campId, memory);
 		}
-		const http = binding.transport?.(deps.http, memory) ?? deps.http;
+		const provider = binding.transport?.(deps.http, memory) ?? deps.http;
+		const guarded: HttpTransport = async (request) => {
+			const read = request.method === "GET" || request.method === "HEAD";
+			const journaled =
+				binding.providerId === "netlify" && request.method === "POST";
+			if (!read && !journaled) await holdCamp();
+			return provider(request);
+		};
+		const http = isLatin1Transport(provider)
+			? declareLatin1Transport(guarded)
+			: guarded;
 		const resources: {
 			resource: string;
 			physicalId: string;
@@ -1978,6 +2099,7 @@ export function createCatalogResolverRealizer(
 				);
 			let pending = false;
 			for (const original of requests) {
+				await holdCamp();
 				const prepared = await binding.materialize?.(original);
 				const request = prepared?.request ?? original;
 				const outcome =
@@ -2004,10 +2126,12 @@ export function createCatalogResolverRealizer(
 					healthy: ready,
 				});
 			}
+			if (lost) return stopped(input, lost, resources);
 			return pending
 				? observation(input, ReconcileStatus.CONVERGING, [], resources)
 				: observation(input, ReconcileStatus.CONVERGED, [], resources);
 		} catch (error) {
+			if (lost) return stopped(input, lost, resources);
 			return blocked(
 				input,
 				refusalOf(error instanceof Error ? error : new Error(String(error)), {
@@ -2017,6 +2141,25 @@ export function createCatalogResolverRealizer(
 				resources,
 			);
 		}
+	}
+
+	function stopped(
+		input: RealizeInput,
+		{ status, code, message }: CampLoss,
+		resources: Parameters<typeof observation>[3],
+	): ReconcileObservationRecord {
+		return observation(
+			input,
+			status,
+			[
+				realizerReason(
+					code,
+					message,
+					"The host that holds the Camp finishes it.",
+				),
+			],
+			resources,
+		);
 	}
 
 	function blocked(

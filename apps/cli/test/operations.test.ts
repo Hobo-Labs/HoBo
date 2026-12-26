@@ -34,6 +34,7 @@ import {
 	createAgentOperationSession,
 	operationBinding,
 } from "../src/operation-binding.js";
+import { operate } from "../src/operations.js";
 import { startControlServer } from "../src/serve-control-command.js";
 
 const owner = { kind: "user", id: "owner" } as const;
@@ -280,6 +281,79 @@ it("preserves approvals, status, denial reasons and effect identity over CLI, MC
 		await f.close();
 	}
 }, 60000);
+
+it("exits unsuccessfully while a change has no proven outcome", async () => {
+	const f = await fixture();
+	try {
+		const p = await f.sdk(proposal);
+		if (!("approval" in p)) throw Error("No proposal");
+		await f.sdk({ intent: "approve", approval: p.approval });
+		const run = JSON.stringify({
+			intent: "execute",
+			operationId: p.operationId,
+		});
+		const inspect = JSON.stringify({
+			intent: "inspect",
+			operationId: p.operationId,
+		});
+		let reachable = false;
+		const host: ResourceCommandHost = {
+			...f.host,
+			observe: async () => {
+				if (f.count() > 0 && !reachable) throw Error("connection lost");
+				return f.host.observe();
+			},
+		};
+		expect(await operate(["operate", run], host, {})).toMatchObject({
+			ok: false,
+			status: "unknown",
+			code: "HOBO_OPERATION_UNKNOWN",
+		});
+		reachable = true;
+		expect(await operate(["operate", inspect], host, {})).toMatchObject({
+			ok: true,
+			status: "unknown",
+			data: { operationId: p.operationId, audit: expect.any(Array) },
+		});
+		expect(await operate(["operate", run], host, {})).toMatchObject({
+			ok: true,
+			status: "recovered",
+		});
+		expect(f.count()).toBe(1);
+	} finally {
+		await f.close();
+	}
+});
+
+it("reads a failed change successfully and reports a refused read as an error", async () => {
+	const f = await fixture();
+	try {
+		const p = await f.sdk(proposal);
+		if (!("approval" in p)) throw Error("No proposal");
+		await f.sdk({ intent: "approve", approval: p.approval });
+		const { retry } = f.host.effects;
+		if (!retry) throw Error("No retry effect");
+		const host: ResourceCommandHost = {
+			...f.host,
+			effects: { retry: { ...retry, verify: async () => false } },
+		};
+		const send = (intent: string, operationId: string) =>
+			operate(["operate", JSON.stringify({ intent, operationId })], host, {});
+		expect(await send("execute", p.operationId)).toMatchObject({
+			ok: false,
+			status: "failed",
+		});
+		expect(await send("inspect", p.operationId)).toMatchObject({
+			ok: true,
+			status: "failed",
+		});
+		expect(await send("inspect", "0".repeat(64))).toMatchObject({
+			ok: false,
+		});
+	} finally {
+		await f.close();
+	}
+});
 
 it("lets a read-only MCP agent ask the owner for a decision, then loses access immediately on revocation", async () => {
 	const f = await fixture();

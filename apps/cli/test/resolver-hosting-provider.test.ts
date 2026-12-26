@@ -56,10 +56,16 @@ async function fixture(
 		nowMs?: () => number;
 		verifyRoutingCredentialScope?: () => Promise<void>;
 		signal?: AbortSignal;
+		plans?: (source: DeploymentPlan, target: DeploymentPlan) => void;
+		provider?: Partial<
+			Parameters<typeof createResolverHostingTransitionProvider>[0]
+		>;
 	} = {},
 ) {
 	const calls: { method: string; path: string }[] = [];
 	const resources = new Set(["old-worker"]);
+	const deleted = new Set<string>();
+	const route = { active: true };
 	const routingCalls: string[] = [];
 	let healthArtifact = "";
 	let sourceHealthArtifact = "";
@@ -79,8 +85,12 @@ async function fixture(
 					resourceId: nativeId,
 					physicalId: nativeId,
 					operationId: request.headers["x-operation"],
-					status: resources.has(nativeId) ? "ready" : "unknown",
-					operationTerminal: resources.has(nativeId),
+					status: resources.has(nativeId)
+						? "ready"
+						: deleted.has(nativeId)
+							? "absent"
+							: "unknown",
+					operationTerminal: resources.has(nativeId) || deleted.has(nativeId),
 					observedAtMs: 1000,
 					evidenceRef: `native:${nativeId}`,
 					artifactDigest: `sha256:${createHash("sha256")
@@ -134,6 +144,7 @@ async function fixture(
 		}
 		if (method === "DELETE") {
 			resources.delete(name);
+			deleted.add(name);
 			response.end(JSON.stringify({ success: true, result: {} }));
 			return;
 		}
@@ -227,6 +238,7 @@ async function fixture(
 						},
 		};
 	}
+	options.plans?.(source, target);
 	const sourceHash = hashDeploymentPlan(source),
 		targetHash = hashDeploymentPlan(target);
 	const blueprint = fromJson(
@@ -431,8 +443,8 @@ async function fixture(
 								status: async (planId: typeof targetRoute.planId) =>
 									parseRoutingStatus({
 										planId,
-										active: true,
-										realized: "full",
+										active: route.active,
+										realized: route.active ? "full" : "none",
 										notes: [],
 									}),
 							},
@@ -460,6 +472,7 @@ async function fixture(
 			: new Map(),
 		billing: { observe: async () => [] },
 		nowMs: options.nowMs ?? (() => 1000),
+		...options.provider,
 	});
 	const request: HostingOperationRequest = {
 		plan,
@@ -488,6 +501,15 @@ async function fixture(
 		nativeSourceLiability,
 		nativeLiabilityState,
 		routingCalls,
+		route,
+		deletions: () =>
+			calls
+				.filter((call) => call.method === "DELETE")
+				.map((call) => call.path.split("/").at(-1)),
+		run: (action: HostingTransitionAction) => {
+			request.operation.action = action;
+			return provider.execute(request);
+		},
 	};
 }
 describe("production resolver hosting execution", () => {
@@ -708,5 +730,136 @@ describe("production resolver hosting execution", () => {
 		expect(observed.ready).toBe(false);
 		expect(observed.outcome).toBe("pending");
 		expect(fx.calls.filter((row) => row.method === "PUT")).toHaveLength(1);
+	});
+
+	it("restores the source and deletes only the replacement", async () => {
+		const fx = await fixture({ serving: "match" });
+		await fx.provider.execute(fx.request);
+		const [replacement] = [...fx.resources].filter(
+			(name) => name !== "old-worker",
+		);
+		await fx.run(HostingTransitionAction.SHIFT);
+		await fx.run(HostingTransitionAction.RESTORE);
+		expect(fx.routingCalls).toEqual(["route:target", "route:source"]);
+		expect(fx.deletions()).toEqual([replacement]);
+		expect([...fx.resources]).toEqual(["old-worker"]);
+		expect(await fx.provider.observe(fx.request)).toMatchObject({
+			ready: true,
+			targetRetired: true,
+		});
+	});
+
+	it("retires the source only after the replacement serves", async () => {
+		const fx = await fixture({ serving: "match" });
+		await fx.provider.execute(fx.request);
+		await fx.run(HostingTransitionAction.SHIFT);
+		expect(await fx.provider.observe(fx.request)).toMatchObject({
+			ready: true,
+			sourceRetired: false,
+		});
+		await fx.run(HostingTransitionAction.RETIRE);
+		expect(fx.deletions()).toEqual(["old-worker"]);
+		expect(await fx.provider.observe(fx.request)).toMatchObject({
+			ready: true,
+			sourceRetired: true,
+			targetRetired: false,
+		});
+	});
+
+	it("deletes nothing while the restored route is unconfirmed", async () => {
+		const fx = await fixture({ serving: "match" });
+		await fx.provider.execute(fx.request);
+		await fx.run(HostingTransitionAction.SHIFT);
+		fx.route.active = false;
+		await expect(fx.run(HostingTransitionAction.RESTORE)).rejects.toThrow(
+			"restoration remains unconfirmed",
+		);
+		expect(fx.deletions()).toEqual([]);
+	});
+
+	it("deletes a stateful resource only when its retention policy names it", async () => {
+		const stateful = {
+			serving: "match",
+			plans: (...plans: DeploymentPlan[]) => {
+				for (const plan of plans) plan.resources[0].port = "data";
+			},
+		} as const;
+		const kept = await fixture(stateful);
+		await kept.provider.execute(kept.request);
+		await expect(kept.run(HostingTransitionAction.RETIRE)).rejects.toThrow(
+			"retention policy approval",
+		);
+		expect(kept.deletions()).toEqual([]);
+
+		const approved = await fixture({
+			...stateful,
+			provider: {
+				destructiveResourceApprovals: new Map([["deploy", new Set(["app"])]]),
+			},
+		});
+		await approved.provider.execute(approved.request);
+		await approved.run(HostingTransitionAction.RETIRE);
+		expect(approved.deletions()).toEqual(["old-worker"]);
+	});
+
+	it("leaves a resource both plans share in place", async () => {
+		const fx = await fixture({
+			serving: "match",
+			plans: (source, target) => {
+				target.resources[0].realizationParameters =
+					source.resources[0].realizationParameters;
+				target.objective = "min-latency";
+			},
+		});
+		await fx.provider.execute(fx.request);
+		await fx.run(HostingTransitionAction.RETIRE);
+		expect(
+			fx.calls.filter((call) => ["PUT", "DELETE"].includes(call.method)),
+		).toEqual([]);
+	});
+
+	it("refuses a plan it cannot bind to exact, funded resources before any call", async () => {
+		const first = (change: Partial<DeploymentPlan["resources"][number]>) => ({
+			plans: (_source: DeploymentPlan, target: DeploymentPlan) => {
+				target.resources[0] = { ...target.resources[0], ...change };
+			},
+		});
+		for (const [options, reason] of [
+			[first({ productId: "" }), "exact provider/product/parameter binding"],
+			[first({ productId: "unknown" }), "authoritative lifecycle reads"],
+			[{ provider: { resourceArtifacts: new Map() } }, "content digest"],
+			[{ provider: { resourceIdentities: new Map() } }, "resource inventory"],
+			[
+				{
+					plans: (_source: DeploymentPlan, target: DeploymentPlan) => {
+						target.dependencyOrder.push("ghost");
+					},
+				},
+				"unknown resource",
+			],
+		] as const) {
+			const fx = await fixture(options);
+			await expect(fx.provider.execute(fx.request), reason).rejects.toThrow(
+				reason,
+			);
+			if (reason !== "unknown resource") expect(fx.calls).toEqual([]);
+		}
+		const unfunded = await fixture();
+		for (const row of unfunded.request.plan.commitment?.allocations ?? [])
+			row.providerCharges = [];
+		await expect(unfunded.provider.execute(unfunded.request)).rejects.toThrow(
+			"no funded exposure",
+		);
+		const unnamed = await fixture();
+		unnamed.request.plan.sourceIncarnationId = "";
+		await expect(unnamed.provider.execute(unnamed.request)).rejects.toThrow(
+			"native incarnation identity",
+		);
+		const observing = await fixture();
+		await expect(observing.run(HostingTransitionAction.SETTLE)).rejects.toThrow(
+			"cannot mutate provider state",
+		);
+		for (const fx of [unfunded, unnamed, observing])
+			expect(fx.calls).toEqual([]);
 	});
 });

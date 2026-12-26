@@ -630,6 +630,11 @@ export function yardVerifySuite(
 	fallback: VerifyPort,
 ): VerifyPort {
 	return {
+		async supports(target) {
+			return target.suite === YARD_SERVING_SUITE
+				? routes?.get(target.campId)?.traffic !== undefined
+				: await fallback.supports(target);
+		},
 		async run(input, ctx) {
 			if (input.suite !== YARD_SERVING_SUITE) return fallback.run(input, ctx);
 			const route = routes?.get(input.campId);

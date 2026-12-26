@@ -6,8 +6,10 @@ import {
 	createNetlifyLiveAdapter,
 	NETLIFY_ANONYMOUS_LIFETIME_SOURCE,
 	NETLIFY_ANONYMOUS_STATIC_SITE_CANDIDATE,
+	NETLIFY_EVIDENCE_CHECKED_AT,
 	type NetlifyLiveAdapterOptions,
 } from "@hobo/cloud-netlify";
+import { providerEvidenceExpiresAtMs } from "@hobo/manifest-profiles";
 import { DEFAULT_TRUST_REQUIREMENT, evaluateTrust } from "@hobo/manifest-trust";
 import {
 	type BindingProbeRequest,
@@ -28,7 +30,7 @@ import { loadTrustEvidence } from "../src/recipe-plane.js";
 import { stationEvidenceVerifier } from "../src/trust-root.js";
 
 const HOUR = 3_600_000;
-const NOW = Date.UTC(2026, 7, 9, 12);
+const NOW = Date.parse(NETLIFY_EVIDENCE_CHECKED_AT) + 36 * HOUR;
 const TOKEN = "FAKE-owner-token";
 
 const homes: string[] = [];
@@ -188,7 +190,7 @@ describe("hobo attest netlify", () => {
 		["without a terminal", { interactive: false }, "HOBO_ATTEST_OWNER_ABSENT"],
 		[
 			"once Netlify's pages need reading again",
-			{ now: () => Date.UTC(2026, 11, 23) },
+			{ now: () => providerEvidenceExpiresAtMs(NETLIFY_EVIDENCE_CHECKED_AT) },
 			"HOBO_ATTEST_SOURCES_EXPIRED",
 		],
 		[

@@ -20,6 +20,7 @@ import {
 	type NeonApiState,
 	neonApi,
 	recordedBody,
+	recordedCreateStore,
 	type StubCustody,
 	verifyNeonApisHonouredPact,
 } from "./harness.js";
@@ -42,7 +43,7 @@ function buildDriver(
 	const clock = fixedClock(options.nowMs ?? FIXTURE_NOW_MS);
 	const client = createNeonClient({
 		transport,
-		store: createInMemoryIdempotencyStore(),
+		store: recordedCreateStore("hobo:resource:demo-db:0001"),
 		clock,
 	});
 	const driver = createNeonClaimableDatabaseDriver({
@@ -70,6 +71,49 @@ async function provisionFixture(
 }
 
 describe("provision", () => {
+	it("refuses a new database before it contacts Neon or records an intent", async () => {
+		const api = neonApi();
+		const store = createInMemoryIdempotencyStore();
+		const custody = createStubCustody();
+		const clock = fixedClock(FIXTURE_NOW_MS);
+		const driver = createNeonClaimableDatabaseDriver({
+			client: createNeonClient({ transport: api.transport, store, clock }),
+			custody,
+			clock,
+		});
+		await expect(
+			driver.provision({
+				ref: "hobo-test",
+				idempotencyKey: "hobo:resource:demo-db:0001",
+				resourceRef: "hobo://yard/demo/data/main",
+			}),
+		).rejects.toMatchObject({
+			code: "PRODUCT_RETIRING",
+			retryable: false,
+			message: expect.stringMatching(
+				/^Neon is retiring neon\.new\. Choose neon\.managed-postgres\/v1/u,
+			),
+		});
+		expect(api.requests).toEqual([]);
+		expect(custody.deposits).toEqual([]);
+		expect(await store.get("hobo:resource:demo-db:0001")).toBeUndefined();
+	});
+
+	it("adopts a database that an earlier create recorded", async () => {
+		const api = neonApi();
+		const { driver } = buildDriver({ transport: api.transport });
+		const record = await driver.provision({
+			ref: "hobo-test",
+			idempotencyKey: "hobo:resource:demo-db:0001",
+			resourceRef: "hobo://yard/demo/data/main",
+		});
+		expect(record.adopted).toBe(true);
+		expect(record.databaseId).toBe(FIXTURE_DATABASE_ID);
+		expect(record.claim.claimUrl).toContain("neon.new/claim/");
+		expect(api.posts).toEqual([]);
+		expect(api.gets).toHaveLength(1);
+	});
+
 	it("deposits the connection string and lets only the locator leave", async () => {
 		const { record, custody } = await provisionFixture();
 
@@ -100,7 +144,7 @@ describe("provision", () => {
 
 	it("uses the provider-reported expiry and records its source", async () => {
 		const { record } = await provisionFixture();
-		expect(record.expiresAtIso).toBe("2026-08-11T12:00:00.000Z");
+		expect(record.expiresAtIso).toBe("2026-12-28T12:00:00.000Z");
 		expect(record.expirySource).toBe("provider-reported");
 	});
 
@@ -214,7 +258,7 @@ describe("observation and ownership", () => {
 		const clock = fixedClock(FIXTURE_NOW_MS);
 		const client = createNeonClient({
 			transport: neonApi().transport,
-			store: createInMemoryIdempotencyStore(),
+			store: recordedCreateStore("hobo:resource:demo-db:0001"),
 			clock,
 		});
 		const driver = createNeonClaimableDatabaseDriver({
@@ -238,7 +282,7 @@ describe("observation and ownership", () => {
 		const clock = fixedClock(FIXTURE_NOW_MS);
 		const client = createNeonClient({
 			transport: neonApi().transport,
-			store: createInMemoryIdempotencyStore(),
+			store: recordedCreateStore("hobo:resource:demo-db:0001"),
 			clock,
 		});
 		const probe: OwnershipProbePort = {
@@ -274,7 +318,7 @@ describe("observation and ownership", () => {
 
 describe("lease", () => {
 	it("raises LEASE_EXPIRED once the provider expiry has passed", async () => {
-		const nowMs = Date.parse("2026-08-12T00:00:00.000Z");
+		const nowMs = Date.parse("2026-12-29T00:00:00.000Z");
 		const { record } = await provisionFixture({ nowMs });
 		const { driver } = buildDriver({ nowMs });
 		try {
@@ -287,7 +331,7 @@ describe("lease", () => {
 	});
 
 	it("does not expire a claimed database", async () => {
-		const nowMs = Date.parse("2026-08-12T00:00:00.000Z");
+		const nowMs = Date.parse("2026-12-29T00:00:00.000Z");
 		const { driver } = buildDriver({ state: "claimed", nowMs });
 		const record = await driver.observe({
 			databaseId: FIXTURE_DATABASE_ID,

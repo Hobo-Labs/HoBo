@@ -12,9 +12,7 @@ import {
 	type JsonValue,
 	MAX_RUNS,
 	main,
-	PAID_HOSTED_LABELS,
 	type PreviousReport,
-	paidMinutes,
 	parseAnnotations,
 	parseJobs,
 	parseJson,
@@ -26,14 +24,18 @@ import {
 	type RelayFreshness,
 	type RunPages,
 	readJsonFromZip,
+	readVisibility,
 	routeEvidence,
 	runRefusal,
 	signalH1,
 	signalH6,
+	signalH8,
 	signalH11,
+	type Visibility,
 	type WindowData,
 	type WorkflowJob,
 } from "../ci/ci-health.mts";
+import { BUDGET, keptForOthers } from "../ci/github-allowance.mts";
 
 type Recorded = Readonly<{
 	now: string;
@@ -78,18 +80,23 @@ const relayStale: RelayFreshness = {
 	relayFiles: ["apps/relay/src/entry.ts"],
 };
 
-function windowOf(recorded: Recorded, relay: RelayFreshness): WindowData {
-	return { runs: pagesOf(recorded), relay };
+function windowOf(
+	recorded: Recorded,
+	relay: RelayFreshness,
+	visibility: Visibility,
+): WindowData {
+	return { runs: pagesOf(recorded), relay, visibility };
 }
 
 function report(
 	recorded: Recorded,
 	previous: PreviousReport | undefined = undefined,
 	relay: RelayFreshness = relayUnread,
+	visibility: Visibility = "private",
 ): HealthReport {
 	return evaluate({
 		repository: REPOSITORY,
-		data: windowOf(recorded, relay),
+		data: windowOf(recorded, relay, visibility),
 		windowStart: "2026-11-12T10:00:00.000Z",
 		windowEnd: recorded.now,
 		nowMs: Date.parse(recorded.now),
@@ -124,32 +131,108 @@ describe("the relay ci-health probes", () => {
 });
 
 describe("ci-health signals from recorded pages", () => {
-	it("H8 counts hosted Ubuntu images and RelayRunner overflow without counting a self-hosted label match", () => {
-		const job = (label: string): WorkflowJob => ({
-			id: 1,
-			name: "Publish GHCR OCI images",
-			status: "completed",
-			conclusion: "success",
-			labels: [label],
-			runnerName: "GitHub Actions 1000190338",
-			htmlUrl: "https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/1",
-			createdAt: "2026-12-07T00:00:00Z",
-			startedAt: "2026-12-07T00:00:00Z",
-			completedAt: "2026-12-07T00:04:01Z",
-		});
-		assert.ok(PAID_HOSTED_LABELS.has("ubuntu-26.04"));
-		assert.equal(paidMinutes(job("ubuntu-24.04")), 5);
-		assert.equal(paidMinutes(job("ubuntu-26.04")), 5);
-		assert.equal(paidMinutes(job("ubuntu-latest")), 5);
+	const usage = (label: string, runnerName = "GitHub Actions 1000190338") =>
+		signalH8(
+			[
+				{
+					run: {
+						id: 1,
+						htmlUrl: "https://run",
+						createdAt: "",
+						ranNothingWatched: false,
+					},
+					jobs: [
+						{
+							id: 1,
+							name: "Publish GHCR OCI images",
+							status: "completed",
+							conclusion: "success",
+							labels: [label],
+							runnerName,
+							htmlUrl: "https://job",
+							createdAt: "2026-12-07T00:00:00Z",
+							startedAt: "2026-12-07T00:00:00Z",
+							completedAt: "2026-12-07T00:04:01Z",
+						},
+					],
+					annotations: new Map(),
+				},
+			],
+			4,
+			"public",
+		);
+
+	it("H8 counts a standard runner in a public repository as capacity, not cost", () => {
+		for (const label of ["ubuntu-latest", "ubuntu-24.04-arm", "macos-26"]) {
+			const { result, paid, free } = usage(label);
+			assert.equal(result.state, "clear");
+			assert.deepEqual([paid.total, free.total], [0, 5]);
+			assert.match(
+				result.summary,
+				/^0 paid minutes .*without charge: 5 minutes/,
+			);
+		}
+	});
+
+	it("H8 still breaches on a larger runner in a public repository", () => {
+		for (const [label, runner] of [
+			["macos-15-xlarge", undefined],
+			["build-farm", undefined],
+			["ubuntu-24.04-16core", "ubuntu-24.04-16core-1"],
+		] as const) {
+			const { result, paid, free } = usage(label, runner);
+			assert.equal(result.state, "breach", label);
+			assert.deepEqual([paid.total, free.total], [5, 0]);
+		}
+	});
+
+	it("H8 leaves out self-hosted runners, whatever image their label names", () => {
+		for (const label of ["ubuntu-24.04", "hobo", "relayrunner"]) {
+			const { paid, free } = usage(label, "hobo-local-1");
+			assert.deepEqual([paid.total, free.total], [0, 0]);
+		}
+	});
+
+	it("H8 breaches on the same standard minutes when the repository is private or unread", () => {
+		const h8 = (visibility: Visibility) =>
+			report(breach, undefined, relayStale, visibility).signals.H8;
+		assert.equal(h8("public").state, "clear");
+		assert.match(h8("public").summary, /without charge: 160 minutes/);
+		assert.equal(h8("private").state, "breach");
+		assert.equal(h8("unread").state, "breach");
+		assert.match(h8("unread").summary, /visibility could not be read/);
+	});
+
+	it("reads the visibility from the repository and never guesses that it is public", async () => {
+		const read = (answer: () => Promise<JsonValue>) =>
+			readVisibility(
+				{
+					token: "",
+					requests: () => 0,
+					allowance: () => undefined,
+					raw: () => Promise.reject(new Error("unused")),
+					github: answer,
+				},
+				REPOSITORY,
+			);
 		assert.equal(
-			paidMinutes({ ...job("ubuntu-latest"), name: "PR impact gate" }),
-			5,
+			await read(async () => ({ visibility: "public", private: false })),
+			"public",
 		);
 		assert.equal(
-			paidMinutes({ ...job("ubuntu-24.04"), runnerName: "hobo-local" }),
-			0,
+			await read(async () => ({ visibility: "internal", private: true })),
+			"private",
 		);
-		assert.equal(paidMinutes(job("hobo")), 0);
+		assert.equal(
+			await read(async () => ({ default_branch: "main" })),
+			"unread",
+		);
+		assert.equal(
+			await read(async () => {
+				throw new Error("502");
+			}),
+			"unread",
+		);
 	});
 
 	it("H1 is clear when no route step fell back", () => {
@@ -198,6 +281,7 @@ describe("ci-health signals from recorded pages", () => {
 				id: 1,
 				htmlUrl: "https://github.com/Hobo-Labs/HoBo/actions/runs/1",
 				createdAt: "2026-11-14T10:05:15Z",
+				ranNothingWatched: false,
 			},
 			jobs,
 			annotations: new Map(),
@@ -238,6 +322,7 @@ describe("ci-health signals from recorded pages", () => {
 				id: 1,
 				htmlUrl: "https://github.com/Hobo-Labs/HoBo/actions/runs/1",
 				createdAt: "2026-11-14T10:05:15Z",
+				ranNothingWatched: false,
 			},
 			jobs,
 			annotations: new Map(),
@@ -582,6 +667,7 @@ type Call = Readonly<{ method: string; url: string; body: string }>;
 
 type ApiOptions = Readonly<{
 	previous?: Buffer;
+	headers?: Readonly<Record<string, string>>;
 	rateLimitAt?: RegExp;
 	oneBadGatewayAt?: RegExp;
 	openIssues?: readonly JsonValue[];
@@ -607,10 +693,10 @@ function fakeApi(
 ): typeof fetch {
 	const answer = (url: string, method: string, body: string): Response => {
 		if (options.rateLimitAt?.test(url))
-			return new Response("{}", {
-				status: 403,
-				headers: { "x-ratelimit-remaining": "0" },
-			});
+			return new Response(
+				'{"message":"API rate limit exceeded for installation."}',
+				{ status: 403, headers: { "x-ratelimit-remaining": "0" } },
+			);
 		const path = url.replace("https://api.github.com", "");
 		if (path.includes("/actions/artifacts?"))
 			return json({
@@ -660,6 +746,8 @@ function fakeApi(
 			});
 		if (method === "GET" && path.includes("/issues?"))
 			return json(options.openIssues ?? []);
+		if (method === "PATCH" && /\/issues\/\d+$/.test(path))
+			return json({ number: Number(path.replace(/\D/gu, "")) });
 		if (method === "POST" && /\/issues\/\d+\/comments$/.test(path))
 			return json({ id: 1 }, 201);
 		if (method === "POST" && path.endsWith("/issues"))
@@ -667,6 +755,12 @@ function fakeApi(
 				? json({ message: "Validation Failed" }, 422)
 				: json({ number: 77 }, 201);
 		return json({ message: "Not Found" }, 404);
+	};
+	const send = (url: string, method: string, body: string): Response => {
+		const response = answer(url, method, body);
+		for (const [name, value] of Object.entries(options.headers ?? {}))
+			response.headers.set(name, value);
+		return response;
 	};
 	return async (input, init) => {
 		const url = String(input);
@@ -677,7 +771,7 @@ function fakeApi(
 			!calls.some((call) => call.url === url);
 		calls.push({ method, url, body });
 		if (failOnce) return json({}, 502);
-		return answer(url, method, body);
+		return send(url, method, body);
 	};
 }
 
@@ -794,7 +888,7 @@ describe("ci-health run", () => {
 		);
 	});
 
-	it("a breach opens one issue per signal, labelled and assigned, and comments on an open one", async () => {
+	it("a breach opens one issue per signal, labelled and assigned, and updates an open one", async () => {
 		const result = await runMain(
 			breach,
 			{
@@ -809,11 +903,14 @@ describe("ci-health run", () => {
 			{ CI_HEALTH_ASSIGNEE: "owner-login" },
 		);
 		assert.equal(result.code, 1);
-		const comments = result.calls.filter(
-			(call) =>
-				call.method === "POST" && call.url.endsWith("/issues/12/comments"),
+		assert.equal(
+			result.calls.filter(
+				(call) =>
+					call.method === "PATCH" &&
+					call.url.endsWith("/repos/Hobo-Labs/HoBo/issues/12"),
+			).length,
+			1,
 		);
-		assert.equal(comments.length, 1);
 		const opened = issuesOpened(result.calls);
 		assert.deepEqual(
 			opened.map((issue) => issue.title.split(":")[0]),
@@ -823,10 +920,28 @@ describe("ci-health run", () => {
 			assert.deepEqual(issue.labels, ["ci-health"]);
 			assert.deepEqual(issue.assignees, ["owner-login"]);
 		}
-		assert.equal(
-			result.calls.some((call) => call.method === "PATCH"),
-			false,
-		);
+	});
+
+	it("a clear window closes open H-signal issues without opening new ones", async () => {
+		const result = await runMain(clear, {
+			openIssues: [
+				{ number: 3737, title: "[ci-health] H1: 1 routing failure in 1 run" },
+				{ number: 5428, title: "[ci-health] H6: 1 local runner disconnect" },
+			],
+		});
+		assert.equal(result.code, 0);
+		assert.match(result.log, /H1: closed #3737/);
+		assert.match(result.log, /H6: closed #5428/);
+		assert.equal(issuesOpened(result.calls).length, 0);
+		for (const number of [3737, 5428]) {
+			const closed = result.calls.find(
+				(call) =>
+					call.method === "PATCH" &&
+					call.url.endsWith(`/repos/Hobo-Labs/HoBo/issues/${number}`),
+			);
+			assert.ok(closed);
+			assert.match(closed.body, /"state":"closed"/);
+		}
 	});
 
 	it("raises H11 when the relay serves a commit behind a change to its sources, and only then", async () => {
@@ -867,7 +982,7 @@ describe("ci-health run", () => {
 
 	it("--dry-run prints the report and writes nothing to issues", async () => {
 		const result = await runMain(breach, {}, ["--dry-run"]);
-		assert.equal(result.code, 0);
+		assert.equal(result.code, 1);
 		assert.equal(result.report.dryRun, true);
 		assert.equal(result.report.outcome, "breach");
 		assert.equal(
@@ -888,7 +1003,7 @@ describe("ci-health run", () => {
 		});
 		assert.equal(result.code, 2);
 		assert.equal(result.report.outcome, "failed");
-		assert.match(result.report.failure, /rate limit/);
+		assert.match(result.report.failure, /rate limited: .*allowance is spent/);
 		assert.equal(result.report.windowEnd, "2026-11-12T10:30:00.000Z");
 		const jobRequests = result.calls.filter((call) =>
 			call.url.includes("/jobs?"),
@@ -909,7 +1024,7 @@ describe("ci-health run", () => {
 			{ oneBadGatewayAt: /\/runs\/201\/jobs/ },
 			["--dry-run"],
 		);
-		assert.equal(result.code, 0);
+		assert.equal(result.code, 1);
 		assert.equal(result.report.outcome, "breach");
 		assert.equal(result.report.windowEnd, new Date(breach.now).toISOString());
 		assert.equal(result.report.requests, result.calls.length);
@@ -924,6 +1039,7 @@ describe("ci-health run", () => {
 			token: "",
 			apiUrl: "https://api.github.com",
 			fetch: async () => json({}, 502),
+			reader: "ci-health",
 		});
 		await assert.rejects(http.github("/runs"), /GitHub answered 502/);
 		assert.equal(http.requests(), 2);
@@ -940,6 +1056,7 @@ describe("ci-health run", () => {
 			apiUrl: "https://api.github.com",
 			fetch: async (url: string | URL | Request) =>
 				json({}, String(url).endsWith("/transient") ? 503 : 200),
+			reader: "ci-health" as const,
 		};
 		const http = createHttp(options);
 		for (let retry = 0; retry < 5; retry++)
@@ -967,14 +1084,14 @@ describe("ci-health run", () => {
 		assert.equal(result.report.signals.H8.state, "unknown");
 	});
 
-	it("reads a 477-run window including legacy routes beyond the first API page", async () => {
-		const fixture = largestWindow(477, 0);
+	it("reads a 400-run window including legacy routes beyond the first API page", async () => {
+		const fixture = largestWindow(400, 0);
 		const result = await runMain({
 			...fixture,
-			jobs: { "5476": clear.jobs["101"] ?? [] },
+			jobs: { "5399": clear.jobs["101"] ?? [] },
 			annotations: clear.annotations,
 		});
-		assert.equal(result.report.runs, 477);
+		assert.equal(result.report.runs, 400);
 		assert.equal(result.report.truncated, false);
 		assert.equal(result.report.signals.H8.state, "clear");
 		assert.ok(
@@ -989,8 +1106,67 @@ describe("ci-health run", () => {
 		);
 	});
 
+	it("lists runs that ran no watched job without reading their jobs", async () => {
+		const [run] = clear.runs;
+		const wakeup = (id: number, conclusion: string, path: string) => ({
+			...Object(run),
+			id,
+			conclusion,
+			path,
+		});
+		const reaper = ".github/workflows/merge-queue-reaper.yml";
+		const fabric = ".github/workflows/hobo-ci.yml";
+		const result = await runMain({
+			...clear,
+			runs: [
+				wakeup(9001, "skipped", fabric),
+				wakeup(9002, "cancelled", reaper),
+				wakeup(9003, "cancelled", fabric),
+				wakeup(9004, "success", reaper),
+			],
+			jobs: {},
+			annotations: {},
+		});
+		assert.equal(result.report.runs, 4);
+		assert.deepEqual(
+			result.calls
+				.flatMap((call) => /\/runs\/(\d+)\/jobs/u.exec(call.url)?.[1] ?? [])
+				.sort(),
+			["9003", "9004"],
+		);
+	});
+
+	it("gives way to required checks and recovery, and leaves its window to the next run", async () => {
+		const hourAhead = String(Date.parse(clear.now) / 1000 + 3600);
+		const remaining = (left: number) =>
+			runMain(clear, {
+				headers: {
+					"x-ratelimit-limit": String(BUDGET.hourlyLimit),
+					"x-ratelimit-remaining": String(left),
+					"x-ratelimit-reset": hourAhead,
+				},
+			});
+		const kept = keptForOthers(BUDGET);
+		const enough = await remaining(kept);
+		assert.equal(enough.report.outcome, "clear");
+		const short = await remaining(kept - 1);
+		assert.equal(short.report.outcome, "failed");
+		assert.equal(short.report.windowEnd, short.report.windowStart);
+		assert.equal(
+			short.calls.filter((call) => call.url.includes("/actions/runs?")).length,
+			0,
+		);
+	});
+
 	it("reports truncated when the run page limit is exceeded", async () => {
-		const result = await runMain(largestWindow(MAX_RUNS + 1, 0));
+		const window = largestWindow(MAX_RUNS + 1, 0);
+		const result = await runMain({
+			...window,
+			runs: window.runs.map((run) => ({
+				...Object(run),
+				conclusion: "skipped",
+			})),
+		});
 		assert.equal(result.report.truncated, true);
 		assert.equal(result.report.runs, MAX_RUNS);
 		assert.equal(result.report.signals.H8.state, "unknown");
@@ -1033,7 +1209,11 @@ describe("ci-health workflow", () => {
 		].map((match) => match[1] ?? "");
 		assert.ok(imports.length > 0);
 		for (const specifier of imports)
-			assert.match(specifier, /^(?:node:|\.\.?\/)/, specifier);
+			assert.match(
+				specifier,
+				/^(?:node:|\.\.?\/|#hobo\/ci-core\/stranded-sweep$|\.\/signal-issues\.mts$)/,
+				specifier,
+			);
 	});
 
 	it("runs every two hours and on dispatch, checks out only the monitor and uploads every report", () => {

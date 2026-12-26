@@ -23,9 +23,6 @@ export type VercelApiHost = "api.vercel.com"
  * The dashboard host that serves the human ceremony. This package never calls it.
  */
 export type VercelClaimHost = "vercel.com"
-/**
- * Documented on the create-project-transfer-request reference (checked 2026-08-08).
- */
 export type TransferCodeTtlMs = 86400000
 export type SponsoredClaimSubjectKind = ("SPONSORED_CLAIM_SUBJECT_KIND_PROJECT" | "SPONSORED_CLAIM_SUBJECT_KIND_ASSOCIATED_RESOURCE")
 export type SponsoredClaimObservedStatus = ("SPONSORED_CLAIM_OBSERVED_STATUS_PENDING" | "SPONSORED_CLAIM_OBSERVED_STATUS_CLAIMED" | "SPONSORED_CLAIM_OBSERVED_STATUS_EXPIRED")
@@ -146,10 +143,6 @@ resource_ref: string
 rotated_at_ms: EpochMillis
 }
 export interface VercelDropClassificationRecord {
-/**
- * Retaining a Drop project requires a Vercel account, which is exactly why
- * it is not a direct anonymous deployment.
- */
 account_required_to_retain?: true
 bootstrap_class?: "anonymous-claimable"
 definition_id?: "vercel.drop-station/v1"

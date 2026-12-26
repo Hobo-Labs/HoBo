@@ -6,6 +6,7 @@ import {
 	type FeatureFlagPort,
 } from "@hobo/identity-core";
 import { isJsonString } from "./json.js";
+import { readTenant } from "./tenant.js";
 
 export interface FeatureCommandDeps {
 	readonly store?: FeatureFlagPort;
@@ -29,7 +30,7 @@ export function createFeatureCommand(
 		run: async ({ args, flags, emitProgress }) => {
 			const f = flags.subcommandOptions ?? {};
 			const fixtures = createContractAssertedHarnessFixtures({
-				tenant: f.tenant || deps.env?.HOBO_TENANT || "local",
+				tenant: f.tenant || (readTenant(deps.env ?? {}) ?? "local"),
 			});
 			const store = deps.store ?? fixtures.store;
 			const harness = createHarness({ store });

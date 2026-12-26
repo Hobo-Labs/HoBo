@@ -317,6 +317,98 @@ describe("hobo ci app create", () => {
 		expect(service.memory.names()).toEqual([]);
 	});
 
+	it("accepts an App registered through the store only with every permission the form asked for", async () => {
+		const register = async (permissions: Record<string, string>) => {
+			const service = store();
+			const people = github();
+			const { result } = await run({
+				configService: service,
+				handOff: true,
+				handOffMode: "store",
+				sleep: async () => {
+					await service.memory.put("HOBO_CI_GITHUB_APP_ID", "4242");
+					await service.memory.put("HOBO_CI_GITHUB_APP_PRIVATE_KEY", pem);
+					await service.memory.put("HOBO_CI_WEBHOOK_SECRET", SECRETS.webhook);
+					await service.memory.put(
+						"HOBO_CI_GITHUB_APP_CLIENT_ID",
+						"Iv23liTestClient",
+					);
+					await service.memory.put(
+						"HOBO_CI_GITHUB_APP_CLIENT_SECRET",
+						SECRETS.client,
+					);
+				},
+				fetch: async (input, init) =>
+					String(input) === "https://api.github.com/app"
+						? Response.json({ ...app(), permissions })
+						: people.fetch(input, init),
+			});
+			return result;
+		};
+		const { checks, ...withoutChecks } = reviewed.defaultPermissions;
+		expect(checks).toBe("read");
+		expect(await register({ ...withoutChecks })).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_APP_UNVERIFIED",
+		});
+		expect(await register({ ...reviewed.defaultPermissions })).toMatchObject({
+			data: { appId: 4242, handoff: "store" },
+		});
+	});
+
+	it("waits for the new App's credentials when the store still holds the replaced App's", async () => {
+		const service = store();
+		const entries = [
+			["HOBO_CI_GITHUB_APP_ID", "4242"],
+			["HOBO_CI_GITHUB_APP_PRIVATE_KEY", pem],
+			["HOBO_CI_GITHUB_APP_CLIENT_ID", "Iv23liTestClient"],
+			["HOBO_CI_GITHUB_APP_CLIENT_SECRET", SECRETS.client],
+		] as const;
+		for (const [name] of entries) await service.memory.put(name, "1");
+		await service.memory.put("HOBO_CI_WEBHOOK_SECRET", SECRETS.webhook);
+		const pending = [...entries];
+		const people = github();
+		const checked: number[] = [];
+		const { result, progress } = await run({
+			configService: service,
+			replace: true,
+			handOff: true,
+			handOffMode: "store",
+			sleep: async () => {
+				const next = pending.shift();
+				if (next) await service.memory.put(...next);
+			},
+			fetch: async (input, init) => {
+				checked.push(pending.length);
+				return people.fetch(input, init);
+			},
+		});
+		expect(result).toMatchObject({ data: { appId: 4242, handoff: "store" } });
+		expect(checked.every((left) => left === 0)).toBe(true);
+		expect(progress.join("\n")).toContain("the App being replaced");
+	});
+
+	it("stores nothing when GitHub refuses the conversion or answers unreadably", async () => {
+		for (const answer of [
+			() => new Response(null, { status: 404 }),
+			() => Response.json({ id: "not a number" }, { status: 201 }),
+			() => {
+				throw new Error("offline");
+			},
+		]) {
+			const service = store();
+			const { result } = await run(
+				{ configService: service },
+				{ ...github(), fetch: async () => answer() },
+			);
+			expect(result).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_APP_CONVERSION_UNCERTAIN",
+			});
+			expect(service.memory.names()).toEqual([]);
+		}
+	});
+
 	it("ignores a callback with the wrong state and times out", async () => {
 		const service = store();
 		const { result } = await run(
@@ -544,14 +636,40 @@ describe("secretless first: the App's credentials go from GitHub to the store wi
 		});
 	});
 
-	it("app deposit refuses without the code in the environment", async () => {
-		const result = await runCiAppDeposit({
-			cwd: process.cwd(),
+	it("app deposit refuses what it was not given, or a store that holds no usable binding", async () => {
+		const dir = mkdtempSync(path.join(tmpdir(), "hobo-deposit-"));
+		const given = {
+			cwd: dir,
+			bindingStore: ownerStoreStandIn(dir),
 			relay: RELAY,
 			ownerId: String(OWNER),
-			env: {},
+			env: { HOBO_APP_MANIFEST_CODE: "one-time-code" },
 			emitProgress: () => {},
-		});
-		expect(result.message).toContain("HOBO_APP_MANIFEST_CODE");
+			fetch: async () => {
+				throw new Error("nothing may be asked");
+			},
+		};
+		try {
+			for (const [expected, changed] of [
+				["HOBO_APP_MANIFEST_CODE", { env: {} }],
+				["--relay", { relay: undefined }],
+				["--relay", { relay: "not an origin" }],
+				["--relay", { relay: `${RELAY}/path?query=1` }],
+				["--owner-id", { ownerId: undefined }],
+				["--owner-id", { ownerId: "0" }],
+				["connect the store first", {}],
+			] as const) {
+				const result = await runCiAppDeposit({ ...given, ...changed });
+				expect(result.ok, expected).toBe(false);
+				expect(result.message).toContain(expected);
+			}
+			keepInOwnerStore(dir, JSON.stringify({ kind: "unheard-of" }));
+			expect(await runCiAppDeposit(given)).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_CONFIG_SERVICE_UNCONFIGURED",
+			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

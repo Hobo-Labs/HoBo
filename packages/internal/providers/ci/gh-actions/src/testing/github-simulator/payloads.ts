@@ -24,7 +24,11 @@ export function repositoryJson(repository: RepositoryRecord) {
 		visibility: repository.private ? "private" : "public",
 		fork: false,
 		default_branch: repository.defaultBranch,
-		owner: { login: repository.ownerLogin, id: repository.ownerId },
+		owner: {
+			login: repository.ownerLogin,
+			id: repository.ownerId,
+			type: "Organization",
+		},
 	};
 }
 
@@ -36,7 +40,11 @@ export function repositoryLiteJson(repository: RepositoryRecord) {
 		full_name: repository.fullName,
 		private: repository.private,
 		fork: false,
-		owner: { login: repository.ownerLogin, id: repository.ownerId },
+		owner: {
+			login: repository.ownerLogin,
+			id: repository.ownerId,
+			type: "Organization",
+		},
 	};
 }
 

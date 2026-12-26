@@ -32,9 +32,8 @@ const policy: TrustPolicy = {
 	allowBridge: true,
 	allowSponsor: true,
 	requireExportProfile: false,
-	requireSecretCustody: true,
 	maximumEvidenceAgeMs: 30 * 24 * 60 * 60 * 1000,
-	maximumSponsorExposureMinorUnits: 10_000,
+	sponsorBudgetMinorUnits: 10_000,
 };
 
 function semantics(

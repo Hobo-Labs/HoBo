@@ -4,7 +4,6 @@ import {
 	effectTsgoTargetsForPackageDirs,
 	isGlobalEffectInput,
 } from "../checks/effect-tsgo.mts";
-import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import {
 	REPO_SCAN_NODE_TESTS,
 	REPO_SCAN_VITEST_TESTS,
@@ -14,6 +13,7 @@ import {
 	readWorkspaceGlobs,
 	workspaceSlotFor,
 } from "../lib/workspace-packages.mts";
+import { selectWholeRepoChecks } from "./whole-repo-checks.mts";
 
 const WORKSPACE_GLOBS = readWorkspaceGlobs().filter(
 	(glob) => !glob.startsWith("external/"),
@@ -920,32 +920,25 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (touched(["scripts", "test", "tests"]) || rootConfigChanged) {
-		const harnessOnly =
-			options.promotion &&
-			!rootConfigChanged &&
-			files
-				.filter((file) => /^(?:scripts|test|tests)(?:\/|$)/u.test(file))
-				.every(
-					(file) =>
-						isManualVerificationTest(file) ||
-						/^scripts\/ci\/(?:ci-lanes|lane-checkpoints|validation-pool|workflow)\.mts$/u.test(
-							file,
-						),
-				);
-		if (!harnessOnly)
-			checks.push({
-				command: "pnpm",
-				args: ["run", "test:root"],
-				reason: "root scripts/tests changed",
-			});
+	const rootTestsChanged =
+		touched(["scripts", "test", "tests"]) || rootConfigChanged;
+	if (rootTestsChanged)
+		checks.push({
+			command: "pnpm",
+			args: ["run", "test:root"],
+			reason: "root scripts/tests changed",
+		});
+	if (
+		rootTestsChanged ||
+		touched(["tools/cue-ts", "tools/oxlint", "oxlint.config.ts"])
+	) {
 		const batchRoot =
 			options.promotion &&
 			options.pluginBuildCompleted &&
 			process.env.HOBO_CI_BATCH_BUILD === "1";
 		checks.push({
 			command: batchRoot ? "node" : "pnpm",
-			serial: Boolean(batchRoot && !harnessOnly),
+			serial: Boolean(batchRoot),
 			args: batchRoot
 				? ["--no-warnings", "scripts/ci/root-build.mts", "typecheck:root"]
 				: [
@@ -957,12 +950,13 @@ export function selectRelevantChecks(
 						turboConcurrencyArg(),
 					],
 			reason:
-				"root scripts/tests must stay type-clean after building workspace dependencies",
+				"root scripts, tests and lint rules must stay type-clean after building workspace dependencies",
 		});
 	}
 
 	if (files.length > 0) {
 		if (
+			staged &&
 			!checks.some(
 				(check) =>
 					check.command === "pnpm" && check.args.join(" ") === "run test:root",
@@ -1025,16 +1019,12 @@ export function selectRelevantChecks(
 	}
 
 	if (docsChanged || automationChanged) {
-		checks.push({
-			command: "pnpm",
-			args: [
-				"run",
-				staged ? "lint:docs:staged" : "lint:docs:changed",
-				"--",
-				`--base=${options.base}`,
-			],
-			reason: "markdown docs linters may be affected",
-		});
+		if (staged)
+			checks.push({
+				command: "pnpm",
+				args: ["run", "lint:docs:staged", "--", `--base=${options.base}`],
+				reason: "markdown docs linters may be affected",
+			});
 		checks.push({
 			command: "pnpm",
 			args: ["run", "docs:coverage"],
@@ -1106,6 +1096,31 @@ export function selectRelevantChecks(
 			reason:
 				"examples keep their own lint scripts, outside the root Biome scope",
 		});
+	}
+
+	if (!staged) {
+		const label = ({ command, args }: Check) => [command, ...args].join(" ");
+		const wholeRepo = selectWholeRepoChecks({ files, base: options.base });
+		for (const { builds, ...check } of wholeRepo) {
+			if (checks.some((selected) => label(selected) === label(check))) continue;
+			if (builds.length > 0)
+				checks.push({
+					command: "pnpm",
+					args: [
+						"exec",
+						"turbo",
+						"run",
+						"build",
+						...builds.map((name) => `--filter=${name}^...`),
+						"--output-logs=new-only",
+						turboConcurrencyArg(),
+					],
+					reason: "the next check imports its workspace dependencies from dist",
+					installWorkspaces: builds,
+					serial: true,
+				});
+			checks.push(check);
+		}
 	}
 
 	const scopes = [
