@@ -544,7 +544,8 @@ a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 | Not known | A delivery runtime brings its own executor. |
 
 `plan` and `--what-if` also say that nothing changed. `up` and `down` read the
-component host from the deployment, so both show the same label.
+component host from the deployment, so both show the same label. The MCP
+server runs the same commands, so its tools label a project the same way.
 
 ## Command session enforcement
 
