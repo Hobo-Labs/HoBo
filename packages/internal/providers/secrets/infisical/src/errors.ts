@@ -17,6 +17,7 @@ export type InfisicalErrorCode =
 	/** Still 5xx or unreachable after the retry budget. */
 	| "unavailable"
 	| "write-uncertain"
+	| "ownership-unproven"
 	/** The independently enrolled plan-observation lease could not be verified. */
 	| "lease-unverified"
 	/** The host did not reserve and claim a plan-observation attempt. */
@@ -41,12 +42,15 @@ export class InfisicalError extends Error {
 			readonly status?: number | undefined;
 			readonly reqId?: string | undefined;
 			readonly retryable?: boolean;
+			readonly detail?: string;
 		} = {},
 	) {
 		super(
 			`infisical ${operation} failed: ${code}${
 				details.status === undefined ? "" : ` (HTTP ${details.status})`
-			}${details.reqId === undefined ? "" : ` reqId=${details.reqId}`}`,
+			}${details.reqId === undefined ? "" : ` reqId=${details.reqId}`}${
+				details.detail === undefined ? "" : `. ${details.detail}`
+			}`,
 		);
 		this.name = "InfisicalError";
 		this.code = code;
