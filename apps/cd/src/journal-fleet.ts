@@ -5,6 +5,7 @@ import {
 	OwnerStoreOperationUncertainError,
 	supportsAtomicOwnerClaim,
 	withPreparedStoreWriteLock,
+	withStoreWriteLock,
 } from "@hobo/ci";
 
 import { cdJournalContinuity } from "./continuity.js";
@@ -276,11 +277,13 @@ export type JournalClaimStep = Readonly<{
 	expiresAtMs: number;
 }>;
 
-export async function prepareJournalClaim(input: {
+type JournalClaimRequest = {
 	readonly store: OpenedSecretStore;
 	readonly provisioners: readonly JournalMemberProvisioner[];
 	readonly member: string;
-}): Promise<JournalClaimStep> {
+};
+
+async function issueJournalClaim(input: JournalClaimRequest) {
 	const { store } = input;
 	const layout = savedLayout(await familySettings(store, "cd").read());
 	if (layout === undefined)
@@ -304,14 +307,35 @@ export async function prepareJournalClaim(input: {
 		idempotencyKey: journalMemberKey(member.id),
 		store,
 	});
-	const linkEntry = journalMemberClaimEntry(member.id);
-	await store.port.put(linkEntry, link.url);
-	return {
-		member: member.id,
-		linkEntry,
-		connectionEntry: journalMemberUrlEntry(member.id),
-		expiresAtMs: link.expiresAtMs,
-	};
+	return { member: member.id, link };
+}
+
+export async function prepareJournalClaim(
+	input: JournalClaimRequest,
+): Promise<JournalClaimStep> {
+	const result = await withStoreWriteLock(input.store, async () => {
+		let issued: Awaited<ReturnType<typeof issueJournalClaim>>;
+		try {
+			issued = await issueJournalClaim(input);
+		} catch (error) {
+			return { error };
+		}
+		const { member, link } = issued;
+		const linkEntry = journalMemberClaimEntry(member);
+		try {
+			await input.store.port.put(linkEntry, link.url);
+		} catch {
+			throw new OwnerStoreOperationUncertainError();
+		}
+		return {
+			member,
+			linkEntry,
+			connectionEntry: journalMemberUrlEntry(member),
+			expiresAtMs: link.expiresAtMs,
+		};
+	});
+	if ("error" in result) throw result.error;
+	return result;
 }
 
 /**

@@ -207,17 +207,34 @@ describe("claim strategy", () => {
 });
 
 describe("observation and ownership", () => {
-	it("preserves the earlier binding when the claimed record drops the connection string", async () => {
-		const { record } = await provisionFixture();
-		const { driver } = buildDriver({ state: "reconciled" });
-		const observed = await driver.observe({
-			identity: FIXTURE_IDENTITY,
-			resourceRef: record.resourceRef,
-			previous: record,
-		});
-		expect(observed.credentialRef).toBe(record.credentialRef);
-		expect(observed.endpoints.pooled.host).toBe(record.endpoints.pooled.host);
-	});
+	it.each(["pending", "accepted", "reconciled"] as const)(
+		"keeps only endpoint metadata during a %s transfer",
+		async (state) => {
+			const { record } = await provisionFixture();
+			const { driver, custody } = buildDriver({
+				state,
+				probe: {
+					async probe() {
+						throw new Error("must not probe with a revoked credential");
+					},
+				},
+			});
+			const observed = await driver.observe({
+				identity: FIXTURE_IDENTITY,
+				resourceRef: record.resourceRef,
+				previous: record,
+			});
+			expect(observed.credentialRef).toBeUndefined();
+			expect(observed.directCredentialRef).toBeUndefined();
+			expect(observed.binding).toBeUndefined();
+			expect(observed.endpoints).toEqual(record.endpoints);
+			expect(observed.databaseName).toBe(record.databaseName);
+			expect(custody.deposits.map(({ scope }) => scope.purpose)).toEqual([
+				"identity-assertion",
+			]);
+			expect((await driver.verifyOwnership(record)).verified).toBe(false);
+		},
+	);
 
 	it("rejects an observation whose project identity moved", async () => {
 		const { record } = await provisionFixture();
@@ -299,7 +316,14 @@ describe("observation and ownership", () => {
 describe("lease", () => {
 	it("raises LEASE_EXPIRED once the provider expiry has passed", async () => {
 		const nowMs = Date.parse("2026-12-30T00:00:00.000Z");
-		const { record } = await provisionFixture({ nowMs });
+		const { record, custody } = await provisionFixture({ nowMs });
+		expect(record.claim.state).toBe("expired");
+		expect(record.binding).toBeUndefined();
+		expect(record.credentialRef).toBeUndefined();
+		expect(record.directCredentialRef).toBeUndefined();
+		expect(custody.deposits.map(({ scope }) => scope.purpose)).toEqual([
+			"identity-assertion",
+		]);
 		const { driver } = buildDriver({ nowMs });
 		try {
 			driver.assertLeaseLive(record);

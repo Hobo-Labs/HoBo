@@ -27,6 +27,7 @@ import {
 	type NeonClaimableDatabase,
 	type NeonClaimableDatabaseDriver,
 } from "./driver.js";
+import { NeonProviderError } from "./errors.js";
 
 export function createNeonClaimableResolver(
 	options: ClaimableConfig & {
@@ -79,16 +80,17 @@ export function createNeonClaimableResolver(
 			record.identity.expose(),
 			resource.idempotencyKey,
 		);
-		const binding = record.binding
-			? await depositSecret(config.custody, JSON.stringify(record.binding), {
-					providerId: NEON_PROVIDER_ID,
-					resourceRef: `${config.scope.scopeId}/${record.resourceRef}`,
-					purpose: "capability-binding",
-				})
-			: undefined;
-		const ready =
+		const binding =
+			record.binding &&
 			record.providerStatus === "unclaimed" &&
-			record.expiresAtMs > config.clock();
+			record.expiresAtMs > config.clock()
+				? await depositSecret(config.custody, JSON.stringify(record.binding), {
+						providerId: NEON_PROVIDER_ID,
+						resourceRef: `${config.scope.scopeId}/${record.resourceRef}`,
+						purpose: "capability-binding",
+					})
+				: undefined;
+		const ready = binding !== undefined && record.expiresAtMs > config.clock();
 		const projected: ResolveOutcome = {
 			contract: RESOLVER_CONTRACT,
 			action,
@@ -103,7 +105,7 @@ export function createNeonClaimableResolver(
 				databaseName: record.databaseName,
 				expiresAtMs: record.expiresAtMs,
 				expirySource: record.expirySource,
-				...(binding ? { bindingRef: binding.ref } : undefined),
+				...(ready ? { bindingRef: binding.ref } : undefined),
 				ready,
 				operationConfirmed: ready,
 				lifecycleStatus: ready ? "ready" : "unknown",
@@ -138,10 +140,42 @@ export function createNeonClaimableResolver(
 		provision: async (request, resource) =>
 			project(request, await config.driver.provision(resource), "create"),
 		async observe(request, initial, resource, native) {
-			const record = await config.driver.observe({
-				identity: parseNeonIdentity(native),
-				resourceRef: resource.resourceRef,
-			});
+			const record = await config.driver
+				.observe({
+					identity: parseNeonIdentity(native),
+					resourceRef: resource.resourceRef,
+				})
+				.catch((cause: unknown) => {
+					if (
+						cause instanceof NeonProviderError &&
+						(cause.code === "CLAIM_NOT_VERIFIED" ||
+							cause.code === "LEASE_EXPIRED")
+					)
+						return undefined;
+					throw cause;
+				});
+			if (record && record.identity.expose() !== native)
+				throw new Error("native identity changed");
+			if (
+				!record?.binding ||
+				record.providerStatus !== "unclaimed" ||
+				record.expiresAtMs <= config.clock()
+			) {
+				const { bindingRef: _bindingRef, ...metadata } = initial.outputs;
+				return {
+					contract: RESOLVER_CONTRACT,
+					action: "adopt",
+					physicalId: initial.physicalId,
+					outputs: {
+						...metadata,
+						observedAtMs: config.clock(),
+						ready: false,
+						operationConfirmed: false,
+						lifecycleStatus: "unknown",
+					},
+					diagnostics: [],
+				};
+			}
 			if (
 				(await claimablePublicResourceId(
 					record.endpoints.pooled.host,

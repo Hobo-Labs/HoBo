@@ -215,7 +215,9 @@ members to keep them, one at a time:
 
 1. Run `hobo cd journal claim <member>`, for example `journal-1`. HoBo puts a link
    in your secret store at `HOBO_CD_POSTGRES_CLAIM_<ID>`. It works for 15 minutes;
-   run the command again for a new one.
+   run the command again for a new one. Each new link invalidates the previous
+   one. HoBo holds the owner store write lock while requesting and saving the
+   link so a delayed response cannot overwrite a newer link in the same session.
 2. Open the link and choose the Neon organization that will own the database.
    Neon then revokes the old connection string, so this member stops working.
 3. Copy the new connection string from Neon into `HOBO_CD_POSTGRES_URL_<ID>`.
