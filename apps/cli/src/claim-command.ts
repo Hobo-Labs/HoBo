@@ -2,11 +2,7 @@ import type { ClaimBundle } from "@hobo/claims";
 import { readSecretSource, type SecretSource } from "@hobo/cli-shell";
 import type { CommandModule, YardRuntime } from "@hobo/commands";
 import { deploymentIdFor } from "@hobo/commands";
-import {
-	claimDeployment,
-	type DeploymentClaimResult,
-	deploymentViewProjection,
-} from "@hobo/control-plane";
+import { claimDeployment, deploymentViewProjection } from "@hobo/control-plane";
 import { quoteShellString } from "@hobo/core/source-literals";
 import type { PrincipalRef } from "@hobo-labs/core";
 import { markAuthMdInfrastructureClaim } from "./auth-md-command.js";
@@ -42,7 +38,8 @@ import {
 	resolveAgentPrincipal,
 } from "./credential-presenter.js";
 import { isJsonString } from "./json.js";
-import { hasRunningWorker } from "./local-deployment.js";
+import { readContainerApproval } from "./local-container-plan.js";
+import { hasRunningWorker, readLocalDeployment } from "./local-deployment.js";
 import {
 	forgetClaimToken,
 	forgetExpiredClaimTokens,
@@ -53,6 +50,7 @@ import {
 } from "./owner-claim-token.js";
 import {
 	claimLocalDeployment,
+	type LocalClaimResult,
 	mayClaimProject,
 	mayClaimRecorded,
 	otherTenantRemediation,
@@ -61,17 +59,30 @@ import {
 	yardDeployStanding,
 } from "./project-ownership.js";
 
+async function mayMoveContainers(projectDir: string, hoboHome: string) {
+	try {
+		const running = await readLocalDeployment(projectDir);
+		if (!running) return true;
+		await readContainerApproval(projectDir, running.hoboHome || hoboHome);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 async function claimProject(
 	store: YardRuntime["store"],
 	projectDir: string,
 	account: string,
-): Promise<{ claim: DeploymentClaimResult; yardUnchanged: boolean }> {
+	hoboHome: string,
+): Promise<{ claim: LocalClaimResult; yardUnchanged: boolean }> {
 	const local = await claimLocalDeployment(
 		projectDir,
 		account,
 		await mayClaimRecorded(store, projectDir),
+		() => mayMoveContainers(projectDir, hoboHome),
 	);
-	if (local.status === "denied" || local.status === "invalid-account")
+	if (!("newOwner" in local) && local.status !== "no-deployment")
 		return { claim: local, yardUnchanged: false };
 	const yard = await claimDeployment(
 		store,
@@ -409,8 +420,38 @@ export function createClaimCommand(
 				runtime.store,
 				projectDir,
 				account,
+				isJsonString(flags.home) && flags.home.length > 0
+					? flags.home
+					: defaultHoboHome(env),
 			);
 			switch (claim.status) {
+				case "sign-in-required":
+				case "different-account":
+					return {
+						ok: false,
+						status: "denied",
+						code: "HOBO_CLAIM_SIGN_IN_REQUIRED",
+						message:
+							claim.status === "sign-in-required"
+								? "hobo claim: this deployment was started while signed out. Sign in to take it over."
+								: "hobo claim: a deployment started while signed out can only go to the account you are signed in as.",
+						remediation: [
+							"Run `hobo login` in this project with HOBO_OIDC_ISSUER set, then `hobo claim <account>` with that account's name.",
+						],
+						data: { command: "claim" },
+					};
+				case "approval-required":
+					return {
+						ok: false,
+						status: "denied",
+						code: "HOBO_CLAIM_APPROVAL_REQUIRED",
+						message:
+							"hobo claim: your local container approval for this project is missing or no longer valid, and its containers may still be running.",
+						remediation: [
+							"Approve the project's local containers again, then repeat this command. Use the HoBo home that deployed it.",
+						],
+						data: { command: "claim" },
+					};
 				case "invalid-account":
 					return {
 						ok: false,
