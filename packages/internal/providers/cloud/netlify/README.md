@@ -139,6 +139,7 @@ owner can open it; any other principal is refused.
 | Repeats the anonymous path and the one-hour window; confirms a manual deploy runs no build command | https://docs.netlify.com/deploy/create-deploys/ | 2026-12-25 |
 | `deploy` flags: `--allow-anonymous`, `--json`, `--dir`, `--no-build`, `--site-name`, `--message`; official example `netlify deploy --allow-anonymous --dir ./public --no-build` | https://cli.netlify.com/commands/deploy/ | 2026-12-25 |
 | `netlify-cli` latest is 27.33.0 (published 2026-12-21); this package still pins 27.1.1 (published 2026-08-07) | https://registry.npmjs.org/netlify-cli/latest | 2026-12-25 |
+| `GET /api/v1/sites/{site_id}` returns a site. The claim check calls it with the new owner's token | https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/ | 2026-12-26 |
 
 **Unverified / deliberately absent.** The claim URL shape is verified by
 structure, not by documentation — no Netlify page documents a `claim_url` field
