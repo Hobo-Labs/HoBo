@@ -5,7 +5,13 @@ import type {
 	Sandbox,
 	SandboxDriver,
 } from "../../ports.js";
-import { type ConformanceAssertion, ensure, fails } from "./assertion.js";
+import {
+	type ConformanceAssertion,
+	ensure,
+	fails,
+	failureOf,
+	granted,
+} from "./assertion.js";
 
 export type SandboxMake = () => SandboxDriver;
 
@@ -113,10 +119,7 @@ export const SANDBOX_ASSERTIONS: readonly ConformanceAssertion<SandboxMake>[] =
 			name: "the self-test answers ok",
 			async check(make) {
 				const answer = await make().available();
-				ensure(
-					answer.ok,
-					`available answered ${answer.ok ? "ok" : answer.error.message}`,
-				);
+				granted(answer, "available");
 			},
 		},
 		{
@@ -177,8 +180,11 @@ export const SANDBOX_ASSERTIONS: readonly ConformanceAssertion<SandboxMake>[] =
 			async check(make) {
 				const sandbox = await make().create(createInput(orderId(), allowAll));
 				await sandbox.destroy();
-				const failed = await fails(() => sandbox.destroy());
-				ensure(!failed, "a second destroy failed");
+				const failure = await failureOf(() => sandbox.destroy());
+				ensure(
+					failure === undefined,
+					`a second destroy failed: ${failure?.message}`,
+				);
 			},
 		},
 		{

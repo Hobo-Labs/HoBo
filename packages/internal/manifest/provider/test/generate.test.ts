@@ -154,6 +154,7 @@ describe("parseOpenApi", () => {
 		],
 		["a non-object document", "- just\n- a list", "must be an object"],
 		["malformed YAML", "paths: [unterminated", ""],
+		["an alias without an anchor", "paths: *shared", "alias"],
 	])("refuses %s", (_name, source, fragment) => {
 		expect(issues(source).join("\n")).toContain(fragment);
 		expect(issues(source)).not.toEqual([]);

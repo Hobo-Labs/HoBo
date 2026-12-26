@@ -193,7 +193,11 @@ it("deletes only what HoBo created, names what stays and deletes nothing on a re
 	];
 	await expect(down({ whatIf: true }, false)).resolves.toMatchObject({
 		ok: true,
+		message: expect.stringContaining(
+			"Preview only, nothing changed. Execution: Runs on this computer.",
+		),
 		data: {
+			execution: { mode: "local", availability: "available" },
 			wouldDelete: [
 				`container ${projectName}_web`,
 				`network ${projectName}_front`,
@@ -206,7 +210,11 @@ it("deletes only what HoBo created, names what stays and deletes nothing on a re
 	await expect(down()).resolves.toMatchObject({
 		ok: true,
 		status: "destroyed",
-		data: { remaining: [], kept },
+		data: {
+			execution: { mode: "local", availability: "available" },
+			remaining: [],
+			kept,
+		},
 	});
 	expect(world.objects.map(({ name }) => name)).toEqual([
 		`${projectName}_borrowed`,
