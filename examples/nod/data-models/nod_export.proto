@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package hobo.examples.nod;
+
+message ExportSource {
+  string repository = 1;
+  string revision = 2;
+  string tree = 3;
+  string architecture = 4;
+}
+
+message ExportArchive {
+  string name = 1;
+  int64 bytes = 2;
+  string sha256 = 3;
+}
+
+message ExportImages {
+  string server = 1;
+  string workspace = 2;
+  string browser = 3;
+}
+
+message ExportManifest {
+  string format = 1;
+  string export_id = 2;
+  int64 created_at_ms = 3;
+  int64 captured_at_ms = 4;
+  ExportSource source = 5;
+  string recovery_entry = 6;
+  ExportArchive archive = 7;
+  ExportImages images = 8;
+}
+
+message ExportCreated {
+  string export_id = 1;
+  string backup = 2;
+  string archive = 3;
+  string sums = 4;
+  string owner = 5;
+  int64 bytes = 6;
+  int64 captured_at_ms = 7;
+  int64 created_at_ms = 8;
+  int64 expires_at_ms = 9;
+}
+
+message ExportRetrieved {
+  string export_id = 1;
+  string place = 2;
+  int64 retrieved_at_ms = 3;
+}
+
+message ExportRefused {
+  string export_id = 1;
+  string reason = 2;
+  int64 refused_at_ms = 3;
+}
+
+message ExportExpired {
+  string export_id = 1;
+  int64 removed_at_ms = 2;
+}
+
+message ExportRevoked {
+  string export_id = 1;
+  int64 revoked_at_ms = 2;
+}

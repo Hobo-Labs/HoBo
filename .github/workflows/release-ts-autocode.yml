@@ -64,8 +64,8 @@ jobs:
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
       - name: Consumer surface contract
         run: node --test scripts/test/ts-autocode-consumer-surface.test.ts
-      - name: npm pack dry-run (grounding package)
+      - name: Build the grounding package and check what npm would pack
         run: |
           set -euo pipefail
-          cd external/ts-autocode/packages/grounding
-          npm pack --dry-run --ignore-scripts
+          node --no-warnings scripts/dev/build-workspace.mts --filter ts-autocode-grounding
+          node --no-warnings scripts/release/check-packed-package.mts external/ts-autocode/packages/grounding
