@@ -1904,7 +1904,8 @@ To move such a deployment to a hosted account:
 all three. The same account name from another issuer or tenant is a different
 account, so it cannot start, inspect, stop or claim the deployment. A saved
 session that is damaged or does not name its issuer is refused with
-`HOBO_PROJECT_SESSION_INVALID`; run `hobo login` again.
+`HOBO_PROJECT_SESSION_INVALID`. Delete `.hobo/session.json` in the project,
+then run `hobo login` again with `HOBO_OIDC_ISSUER` set.
 
 To hand a deployment over, run `hobo claim <account>`. Nothing changes until
 that account signs in to the project and runs `hobo claim` for itself.

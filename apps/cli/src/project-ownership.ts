@@ -78,7 +78,9 @@ export async function projectScope(
 			"This project's saved sign-in is damaged or does not name its issuer.",
 			1,
 			"HOBO_PROJECT_SESSION_INVALID",
-			["Run `hobo login` in this project again, then repeat this command."],
+			[
+				"Delete `.hobo/session.json` in this project, set HOBO_OIDC_ISSUER to your issuer and run `hobo login` again.",
+			],
 		);
 	return sessionScope(session);
 }
@@ -128,7 +130,7 @@ export const claimStartedHere =
 	"Run `hobo claim <account>` with the account you signed in as to take it over.";
 export const claimStartedHereRemediation = [
 	claimStartedHere,
-	"Or sign out to keep running it signed out: run `hobo login --logout`, then delete `.hobo/session.json` in the project if it is still there.",
+	"Or keep running it signed out: run `hobo login --logout`, unset HOBO_OIDC_ISSUER, and delete `.hobo/session.json` in the project if it is still there.",
 ];
 
 const LOCAL_DEPLOYMENT_ID = "local";
