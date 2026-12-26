@@ -454,6 +454,37 @@ describe("an answer that stays uncertain", () => {
 });
 
 describe("terms that change around a server", () => {
+	it("keeps the original wait when the term expires before an unanswered create can be retried", async () => {
+		await interruptedCreate(false);
+		const sentAt = clock;
+		clock += TERMS.hours * 3_600_000 - 1;
+		const { transport } = api;
+		let repriced = false;
+		api.transport = async (request) => {
+			const response = await transport(request);
+			const { pathname } = new URL(request.url);
+			if (pathname === "/v2/sizes") repriced = true;
+			if (repriced && request.method === "GET" && pathname === "/v2/droplets")
+				clock += 1;
+			return response;
+		};
+		await expect(up()).rejects.toMatchObject({
+			code: "HOBO_SERVER_TERM_ENDED",
+		});
+		expect(api.creates()).toHaveLength(1);
+		expect(
+			(await readServerRecord(project))?.steps.get("server"),
+		).toMatchObject({
+			state: "unconfirmed",
+			atMs: sentAt,
+		});
+		expect(await down()).toMatchObject({ created: false, released: false });
+		expect(await funds()).toMatchObject({
+			status: "uncertain",
+			reservedMicros: HELD,
+		});
+	});
+
 	it("sends no create if the term ends during the provider lookup", async () => {
 		await expect(refusedCreate()).rejects.toMatchObject({
 			code: "HOBO_SERVER_CREATE_REFUSED",

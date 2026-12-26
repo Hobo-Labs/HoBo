@@ -443,11 +443,16 @@ async function converge(
 					error,
 				);
 			}
+			const unsentRetry = unanswered && reply === "not-sent";
 			await appendServerEvent(project, {
 				type: "server.PartUnconfirmed",
-				data: { kind, atMs: run.timing.now() },
+				data: {
+					kind,
+					atMs: unsentRetry && step ? step.atMs : run.timing.now(),
+				},
 			});
 			markServerFundsUncertain(project, record.hold, run.timing.now());
+			if (unsentRetry && error instanceof ServerRefusal) throw error;
 			if (
 				attempt >= CREATE_ATTEMPTS ||
 				reply === "refused" ||
