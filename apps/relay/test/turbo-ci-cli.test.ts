@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import { isolateTurboEnv } from "./isolated-turbo-env.js";
+import { writeTurboWorkspace } from "./turbo-workspace.js";
 
 const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
 	"@hobo/testing-contract-harness/ts-source-loader",
@@ -39,18 +40,7 @@ async function fixture(tagged: boolean) {
 		join(cwd, "node_modules/turbo"),
 		"dir",
 	);
-	await writeFile(
-		join(cwd, "package.json"),
-		JSON.stringify({
-			name: "fixture",
-			private: true,
-			packageManager: "pnpm@10.33.4",
-		}),
-	);
-	await writeFile(
-		join(cwd, "pnpm-workspace.yaml"),
-		"packages:\n  - packages/*\n",
-	);
+	await writeTurboWorkspace(cwd);
 	await writeFile(
 		join(cwd, "turbo.json"),
 		JSON.stringify({ tasks: { test: { tags: tagged ? ["ci"] : [] } } }),

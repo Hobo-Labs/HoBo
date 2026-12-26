@@ -33,6 +33,9 @@ labels alone do not opt tasks into CI.
 The `turbo-ci` tests unset every inherited `TURBO_*` and local-repository
 variable through `environmentOverlay()` from `@hobo/core/scoped-overlay`, so a
 developer's Turbo settings cannot change their results.
+The temporary workspaces use the repository pnpm version and run the fixture
+scripts without downloading a package manager or installing dependencies.
+This keeps the inputs stable between a build and its cache check.
 
 From this repository's root:
 
