@@ -37,6 +37,7 @@ import {
 	DIGITALOCEAN_MANAGED_MYSQL_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_VALKEY_PRODUCT_ID,
+	DIGITALOCEAN_NETWORK_PRODUCT_IDS,
 	DIGITALOCEAN_RESOLVED_PRODUCT_IDS,
 	DIGITALOCEAN_SPACES_PRODUCT_ID,
 	DIGITALOCEAN_UNRESOLVED_PRODUCT_IDS,
@@ -186,6 +187,8 @@ function resolverFor(
 	return resolver;
 }
 
+const OWNER = `sha256:${"b".repeat(64)}`;
+
 function request(input: {
 	readonly slot: string;
 	readonly productId: string;
@@ -204,6 +207,7 @@ function request(input: {
 		},
 		desired: input.desired ?? {},
 		credentialRef: CREDENTIAL_REF,
+		owner: OWNER,
 	});
 }
 
@@ -561,9 +565,8 @@ function functionRequest(desired: Rec = {}): ResolveRequest {
 
 const NO_ACTION = "functions namespace prod holds no greet action";
 const ACTION_READ = `GET ${ACTION_PATH}?code=true`;
-const ACTION_WRITE = `PUT ${ACTION_PATH}?overwrite=true`;
+const ACTION_CREATE = `PUT ${ACTION_PATH}?overwrite=false`;
 const ACTION_DELETE = `DELETE ${ACTION_PATH}`;
-const ACTION_ABSENT_ON_DELETE = `${NO_ACTION}: delete the greet action, which does not exist`;
 
 function functionsWorld(): Fake {
 	return observed(
@@ -572,15 +575,13 @@ function functionsWorld(): Fake {
 			lifecycle: {
 				initial: "absent",
 				created: "written",
-				creates: [ACTION_WRITE],
+				creates: [ACTION_CREATE],
 				identity: "client-supplied",
-				transitions: { [ACTION_WRITE]: "written", [ACTION_DELETE]: "deleted" },
+				transitions: { [ACTION_CREATE]: "written", [ACTION_DELETE]: "deleted" },
 				answers: {
-					absent: { [ACTION_DELETE]: ACTION_ABSENT_ON_DELETE },
 					written: {
 						[ACTION_READ]: `${NO_ACTION}: read the greet action after it was written`,
 					},
-					deleted: { [ACTION_DELETE]: ACTION_ABSENT_ON_DELETE },
 				},
 			},
 		}),
@@ -600,12 +601,6 @@ describe("the Functions resolver converges an action on its namespace host", () 
 		expect(outcome.outputs.url).toContain(`https://${FAAS_HOST}/api/v1/web/`);
 	});
 
-	/**
-	 * The property the whole design exists to have, and the one an earlier
-	 * revision said was unobtainable here. `PUT ?overwrite=true` is
-	 * create-or-replace, so the second pass finds the action equal and writes
-	 * nothing.
-	 */
 	it("reconciles twice into one function and one write", async () => {
 		const fake = functionsWorld();
 		const resolver = resolverFor(DIGITALOCEAN_FUNCTIONS_PRODUCT_ID);
@@ -618,7 +613,7 @@ describe("the Functions resolver converges an action on its namespace host", () 
 		expect(fake.countOf("PUT", ACTION_PATH)).toBe(1);
 	});
 
-	it("writes with overwrite=true, which is what makes the PUT convergent", async () => {
+	it("creates with overwrite=false, so a function that appeared meanwhile is not replaced", async () => {
 		const fake = functionsWorld();
 		const resolver = resolverFor(DIGITALOCEAN_FUNCTIONS_PRODUCT_ID);
 		await resolver.reconcile(functionRequest(), fake.transport);
@@ -626,7 +621,7 @@ describe("the Functions resolver converges an action on its namespace host", () 
 		expect(
 			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
 			new URLSearchParams((put as RecordedCall).search).get("overwrite"),
-		).toBe("true");
+		).toBe("false");
 	});
 
 	/**
@@ -697,6 +692,7 @@ describe("the Functions resolver converges an action on its namespace host", () 
 		);
 		expect(changed.action).toBe("update");
 		expect(fake.countOf("PUT", ACTION_PATH)).toBe(2);
+		expect(fake.calls.at(-1)?.search).toBe("?overwrite=true");
 	});
 
 	it("refuses a request that names no namespace", async () => {
@@ -789,7 +785,10 @@ describe("the Functions resolver converges an action on its namespace host", () 
 describe("the registry covers exactly the products that can converge", () => {
 	it("registers a resolver for every resolved product id", () => {
 		const registry = digitaloceanResolverRegistry(options());
-		for (const productId of DIGITALOCEAN_RESOLVED_PRODUCT_IDS) {
+		for (const productId of [
+			...DIGITALOCEAN_RESOLVED_PRODUCT_IDS,
+			...DIGITALOCEAN_NETWORK_PRODUCT_IDS,
+		]) {
 			expect(registry.get(productId)?.productId).toBe(productId);
 		}
 	});
@@ -1095,6 +1094,56 @@ describe("droplets", () => {
 		expect(outcome.outputs.publicIpv4).toBe("203.0.113.7");
 		expect(outcome.diagnostics.join(" ")).toContain("power-off");
 	});
+
+	it.each([
+		["its region under location", { location: "sfo3" }, "is in nyc3"],
+		["a tag the server lacks", { tags: ["guarded"] }, "requested tag guarded"],
+	])("does not call a server ready with %s", async (_label, change, reason) => {
+		const { region, ...rest } = dropletRequest.desired;
+		const outcome = checked(
+			await resolverFor(DIGITALOCEAN_DROPLET_PRODUCT_ID).reconcile(
+				request({
+					...dropletRequest,
+					desired: {
+						...rest,
+						...("location" in change ? undefined : { region }),
+						...change,
+					},
+				}),
+				apiWorld("droplets hold edge-1 active").transport,
+			),
+		);
+		expect(outcome.outputs.ready).toBe(false);
+		expect(outcome.diagnostics.join(" ")).toContain(reason);
+	});
+
+	it.each([
+		["ubuntu-24-04-x64", { id: 7, slug: "ubuntu-24-04-x64" }, true],
+		["7", { id: 7, slug: "ubuntu-24-04-x64" }, true],
+		["ubuntu-24-04-x64", { id: 9, slug: null }, false],
+	])("compares image %s with %o", async (image, observed, ready) => {
+		const droplet = {
+			id: 1,
+			name: "edge-1",
+			status: "active",
+			tags: [`hobo-owner:${OWNER}`],
+			image: observed,
+		};
+		const outcome = checked(
+			await resolverFor(DIGITALOCEAN_DROPLET_PRODUCT_ID).reconcile(
+				request({
+					...dropletRequest,
+					desired: { ...dropletRequest.desired, image },
+				}),
+				async () => ({
+					status: 200,
+					headers: {},
+					body: JSON.stringify({ droplets: [droplet] }),
+				}),
+			),
+		);
+		expect(outcome.outputs.ready).toBe(ready);
+	});
 });
 
 describe("load balancers", () => {
@@ -1134,6 +1183,7 @@ describe("load balancers", () => {
 			await resolverFor(DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID).reconcile(
 				request({
 					...lbRequest,
+					physicalId: "4de7ac8b-495b-4884-9a69-1050c6793cd6",
 					desired: { region: "nyc3", algorithm: "least_connections" },
 				}),
 				fake.transport,
@@ -1357,10 +1407,13 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 			await resolver.reconcile(request(spacesRequest), fake.transport),
 		);
 		const second = checked(
-			await resolver.reconcile(request(spacesRequest), fake.transport),
+			await resolver.reconcile(
+				request({ ...spacesRequest, physicalId: first.physicalId }),
+				fake.transport,
+			),
 		);
 		expect(first.action).toBe("create");
-		expect(second.action).toBe("adopt");
+		expect(second.action).toBe("noop");
 		expect(second.physicalId).toBe(first.physicalId);
 		expect(fake.countOf("PUT", SPACES_BUCKET)).toBe(1);
 	});
@@ -1480,7 +1533,7 @@ describe("Spaces is S3, on its own host with its own credential", () => {
 		const fake = spacesWorld("bucket hobo-assets holds objects");
 		const message = await messageOf(() =>
 			resolverFor(DIGITALOCEAN_SPACES_PRODUCT_ID).delete(
-				request(spacesRequest),
+				request({ ...spacesRequest, physicalId: "nyc3/hobo-assets" }),
 				fake.transport,
 			),
 		);

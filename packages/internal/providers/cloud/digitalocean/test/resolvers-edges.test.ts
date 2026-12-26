@@ -39,10 +39,13 @@ import {
 	DEFAULT_MAX_LIST_PAGES,
 	DIGITALOCEAN_BLOCK_STORAGE_PRODUCT_ID,
 	DIGITALOCEAN_DROPLET_PRODUCT_ID,
+	DIGITALOCEAN_FIREWALL_PRODUCT_ID,
 	DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 	DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
 	DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID,
+	DIGITALOCEAN_NETWORK_PRODUCT_IDS,
 	DIGITALOCEAN_SPACES_PRODUCT_ID,
+	DIGITALOCEAN_VPC_PRODUCT_ID,
 	type DigitalOceanResolverOptions,
 	digitaloceanResolverRegistry,
 	redactDigitalOceanText,
@@ -88,13 +91,18 @@ function resolverFor(
 	return resolver;
 }
 
-function request(input: {
+const OWNER = `sha256:${"b".repeat(64)}`;
+
+interface RequestInput {
 	readonly productId: string;
 	readonly logicalId?: string;
+	readonly imports?: string[];
 	readonly physicalId?: string;
 	readonly desired?: Rec;
 	readonly credentialRef?: string;
-}): ResolveRequest {
+}
+
+function observation(input: RequestInput): ResolveRequest {
 	return parseResolveRequest({
 		ref: {
 			slot: "data",
@@ -105,8 +113,13 @@ function request(input: {
 				: undefined),
 		},
 		desired: input.desired ?? {},
+		...(input.imports && { imports: input.imports }),
 		credentialRef: input.credentialRef ?? CREDENTIAL_REF,
 	});
+}
+
+function request(input: RequestInput): ResolveRequest {
+	return parseResolveRequest({ ...observation(input), owner: OWNER });
 }
 
 afterEach(assertWorldsHonouredThePact);
@@ -140,6 +153,8 @@ const COLLECTION_NOUNS: ReadonlyMap<string, string> = new Map([
 	["load_balancers", "load balancers"],
 	["volumes", "volumes"],
 	["kubernetes_clusters", "kubernetes clusters"],
+	["vpcs", "vpcs"],
+	["firewalls", "firewalls"],
 ]);
 
 function collectionNoun(listKey: string): string {
@@ -724,7 +739,7 @@ describe("outputs from a sparse record", () => {
 		"withholds readiness for a bare %s record",
 		async (_label, productId, listKey) => {
 			const outcome = await resolverFor(productId).read(
-				request({ productId }),
+				observation({ productId }),
 				withBody(`${collectionNoun(listKey)} absent`, {
 					[listKey]: [{ id: "id-1", name: "thing" }],
 				}),
@@ -763,11 +778,19 @@ describe("outputs from a sparse record", () => {
 	it("ignores a networks block that is not shaped as expected", async () => {
 		const outcome = await readDroplet(
 			withBody("droplets absent", {
-				droplets: [{ id: 30, name: "thing", networks: { v4: "nope" } }],
+				droplets: [
+					{
+						id: 30,
+						name: "thing",
+						networks: { v4: "nope" },
+						tags: [`hobo-owner:${OWNER}`],
+					},
+				],
 			}),
 		);
 		expect(outcome?.outputs).toEqual({
 			name: "thing",
+			tags: [`hobo-owner:${OWNER}`],
 			ready: false,
 			operationConfirmed: false,
 		});
@@ -886,7 +909,7 @@ describe("drift is reported, not fixed", () => {
 		const outcome = await resolverFor(
 			DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
 		).read(
-			request({ productId: DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID }),
+			observation({ productId: DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID }),
 			pact("load balancers hold thing new"),
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("accepted, not confirmed");
@@ -896,7 +919,7 @@ describe("drift is reported, not fixed", () => {
 		const outcome = await resolverFor(
 			DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
 		).read(
-			request({
+			observation({
 				productId: DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID,
 				logicalId: "public-lb",
 			}),
@@ -941,6 +964,8 @@ describe("drift is reported, not fixed", () => {
 });
 
 describe("delete races", () => {
+	const LOAD_BALANCER_ID = "6b2d1f30-4c5e-4f70-9bac-1d2e3f4a5b6c";
+
 	it.each([
 		["droplet", DIGITALOCEAN_DROPLET_PRODUCT_ID, "droplets"],
 		["database", DIGITALOCEAN_MANAGED_POSTGRES_PRODUCT_ID, "databases"],
@@ -951,6 +976,8 @@ describe("delete races", () => {
 			DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 			"kubernetes_clusters",
 		],
+		["network", DIGITALOCEAN_VPC_PRODUCT_ID, "vpcs"],
+		["firewall", DIGITALOCEAN_FIREWALL_PRODUCT_ID, "firewalls"],
 	])(
 		"treats a 404 on the %s delete as already gone",
 		async (_label, productId, listKey) => {
@@ -959,7 +986,15 @@ describe("delete races", () => {
 			// failure to retry or escalate.
 			await expect(
 				resolverFor(productId).delete(
-					request({ productId }),
+					request({
+						productId,
+						...(DIGITALOCEAN_NETWORK_PRODUCT_IDS.includes(productId) && {
+							imports: ["thing"],
+						}),
+						...(productId === DIGITALOCEAN_LOAD_BALANCER_PRODUCT_ID && {
+							physicalId: LOAD_BALANCER_ID,
+						}),
+					}),
 					pact(
 						`${collectionNoun(listKey)} hold thing as it is deleted elsewhere`,
 					),

@@ -2,7 +2,8 @@
 
 The Hostinger `CloudProvider`: the Hostinger row of the cross-cloud equivalence
 table, a full allocatable Yard catalog, and bearer-token `ResourceResolver`s
-that **adopt and converge** what you already bought.
+that converge what you already bought, once the
+request proves it belongs to the deployment.
 
 ```sh
 pnpm --filter @hobo/cloud-hostinger test
@@ -17,9 +18,10 @@ API manages instances you already own.
 
 This package is built around that rather than papering over it:
 
-- `reconcile()` finds the instance you bought, converges its mutable state, and
-  reports what it found. `adopt` is the normal outcome here, not an edge case.
-- When there is nothing to adopt, it refuses with remediation naming the
+- `reconcile()` finds the instance you bought, refuses it unless the deployment
+  can prove it is its own (see [Ownership](#ownership)), converges its mutable
+  state, and reports what it found.
+- When there is no instance, it refuses with remediation naming the
   purchase — it does not place the order.
 - The refusal is enforced by the **transport**, not just by the code: the guard
   allowlists `/api/vps/v1/` and `/api/dns/v1/` and deliberately not
@@ -40,7 +42,7 @@ This package is built around that rather than papering over it:
   that each own one `(slot, profile, productId)` triple.
 - **A default Yard catalog** (`hostingerYardSpec()`), as canonical rows
   `@hobo/yards` parses.
-- **Adopt-and-converge resolvers** (`hostingerResolvers()`) against
+- **Converging resolvers** (`hostingerResolvers()`) against
   `developers.hostinger.com` over an injected, guarded transport.
 - **The published Capability Manifest**, with declared cost facts and a
   credential-locator auth posture that stores no material.
@@ -84,6 +86,46 @@ This package is built around that rather than papering over it:
   database is included with the plan — and `included: 730` is what carries that
   meaning.
 
+## Ownership
+
+HoBo changes or deletes a resource only when it can prove the resource belongs
+to the deployment. Otherwise it stops with `RESOLVER_OWNERSHIP_UNPROVEN` before
+any write. Hostinger's API has no tag, label or description on a virtual
+machine, a DNS zone, a website or a database, so nothing can be written on the
+resource. The proof is one of:
+
+- `ref.physicalId` names the resource, because an earlier reconcile returned
+  that id and the caller recorded it, or the operator pinned it.
+- The resource's name is exactly the one HoBo generates for this owner,
+  `hobo-<resourceOwnerNameMark(owner)>`.
+- The operator imported its name (`ResolveRequest.imports`).
+
+| Product | What the rule means |
+|---|---|
+| VPS | A machine found by hostname, or named only by `desired.virtualMachineId`, is refused without one of the proofs. With `ref.physicalId` equal to `desired.virtualMachineId`, setup and rename run as before. HoBo never deletes a machine. |
+| DNS zone | The zone exists as soon as you own the domain, so HoBo never creates one. The first reconcile needs `ref.physicalId` set to the domain. Without it, HoBo neither replaces nor resets the records. |
+| Web hosting, static site, MySQL | HoBo creates the site or database when none is listed, and returns the id to record: the domain of a site, or `<hosting account>/<database>` for a database, for example `u123456/app`. One that already exists is refused. |
+
+`read` refuses an unproven resource when the request has an owner. Without an
+owner it only reports what it sees.
+
+Limits:
+
+- If the response to a website or database create is lost before the id is
+  recorded, the retry finds the resource and refuses it, unless it has
+  the generated name. Record the id or delete the resource yourself.
+- The id of a site, zone or database contains only names. If you delete one that HoBo
+  recorded and make another with the same name, HoBo takes it for the recorded
+  one.
+- Deleting a website also deletes every database of that site, whoever made it.
+- A MySQL database is created under the hosting account and website that the
+  operator names in `desired.hostingAccount` and `desired.websiteDomain`. HoBo does
+  not prove that either belongs to the deployment. If somebody deletes that site,
+  the database and its data are lost.
+- `hostingerVpsFleet` starts and restarts machines that an operator names on the
+  command line. It serves no deployment, has no owner to check and refuses every
+  other call.
+
 ## No inline secrets, on a surface that offers one
 
 Hostinger's VPS setup call accepts a root password. This resolver refuses one:
@@ -98,7 +140,9 @@ to the account, which is a reference rather than a secret.
 Pinned VPS identities use a direct physical-ID read. A renamed purchased VPS cannot
 be replaced by another machine with its old hostname; a missing pinned identity is
 not permission to adopt or create a replacement. Name-addressed hosting products
-require the pinned domain/database identity to match before any provider call.
+require the pinned domain/database identity to match before any provider call. A
+database's identity includes its hosting account, so a changed `desired.hostingAccount`
+is refused instead of leading to a same-named database in another account.
 
 Read outputs report `ready` and `operationConfirmed` only from explicit running,
 enabled or usable provider state. Mutating acknowledgements remain unconfirmed until
@@ -121,7 +165,7 @@ regressions and actual `#CostFact` CUE fixtures cover these boundaries. `test/ho
    does not enforce hostname uniqueness, and picking one by listing order would
    make the managed resource depend on the order the API answered in.
 2. **Setup never re-runs on a provisioned machine.** Re-running it wipes the
-   disk, so a machine adopted by id that already has an OS has its hostname
+   disk, so a recorded machine that already has an OS has its hostname
    converged and everything else reported.
 3. **The DNS zone PUT is a full replace.** Hostinger drops any record the body
    omits, so the whole authored record set is sent every time and
@@ -166,11 +210,12 @@ events. Read stores rebuild from the log, so no snapshot here is load-bearing.
   delete. Each interaction names the provider state it belongs to, and
   `test/support/pact-hostinger-api.ts` replays the interactions of the states a
   test names through `pactBackedTransport`. No provider has verified this pact.
-- The OpenAPI document lists no `DELETE /api/hosting/v1/websites/{domain}`, so
-  the pact records none and no test deletes an existing site. It documents
+- The OpenAPI document lists `DELETE /api/hosting/v1/websites/{domain}`, but the
+  pact does not record it yet; only the stateful fake in
+  `test/support/fake-hostinger.ts` answers it. The document describes
   `DELETE /api/dns/v1/zones/{domain}` as a record delete and a separate
   `POST /api/dns/v1/zones/{domain}/reset`; the zone resolver's remove still sends
-  the former.
+  the former, without the `filters` body the document requires.
 - The tests keep inline doubles only for responses the document does not
   describe: a 404 for an unknown machine id or an unheld domain's zone read, a
   paginated virtual-machine envelope, a record for a different machine, an
@@ -187,6 +232,10 @@ events. Read stores rebuild from the log, so no snapshot here is load-bearing.
 dependency already produced it; a standalone run builds it once through `scripts/dev/ensure-built.mts`.
 The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
 once never reads half-written declarations.
+
+`test/resource-ownership.test.ts` runs the shared ownership suite over every
+product against a stateful fake account. It proves the refusals on that fake,
+not on Hostinger.
 
 `test/resolvers.test.ts` and `test/vps-fleet.test.ts` also check that a listing
 which cannot show whether a resource exists (a partial page, a broken record, two

@@ -48,6 +48,7 @@ export async function syncSignalIssues(
 				`/repos/${repository}/issues/${existing.number}/comments`,
 				{
 					method: "POST",
+					writes: "issue",
 					body: JSON.stringify({
 						body: `Cleared: ${summary}.${options.runUrl ? ` Monitor run: ${options.runUrl}` : ""}`,
 					}),
@@ -55,6 +56,7 @@ export async function syncSignalIssues(
 			);
 			await http.github(`/repos/${repository}/issues/${existing.number}`, {
 				method: "PATCH",
+				writes: "issue",
 				body: JSON.stringify({ state: "closed", state_reason: "completed" }),
 			});
 			done.push(`${signal}: closed #${existing.number}`);
@@ -65,6 +67,7 @@ export async function syncSignalIssues(
 		if (existing) {
 			await http.github(`/repos/${repository}/issues/${existing.number}`, {
 				method: "PATCH",
+				writes: "issue",
 				body: JSON.stringify({ title, body }),
 			});
 			done.push(`${signal}: updated #${existing.number}`);
@@ -75,6 +78,7 @@ export async function syncSignalIssues(
 		try {
 			created = await http.github(`/repos/${repository}/issues`, {
 				method: "POST",
+				writes: "issue",
 				body: JSON.stringify(
 					options.assignee
 						? { ...issue, assignees: [options.assignee] }
@@ -91,6 +95,7 @@ export async function syncSignalIssues(
 				throw error;
 			created = await http.github(`/repos/${repository}/issues`, {
 				method: "POST",
+				writes: "issue",
 				body: JSON.stringify(issue),
 			});
 		}
