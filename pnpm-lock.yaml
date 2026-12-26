@@ -1201,6 +1201,9 @@ importers:
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../../packages/internal/economics/pricing
+      '@hobo/policy':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/policy
       '@hobo/runtime-browser':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/browser

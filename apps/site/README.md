@@ -571,6 +571,12 @@ under its map and links to the owner page that `hobo serve control` serves from
 `examples/nod` on the same computer. `live/local-install.ts` takes the app name
 in that link from the example's Bindle.
 
+The same panel says whether someone may deploy Nod on HoBo, and why not.
+`live/nod-release.ts` runs the check that the server runs, on the record in
+`examples/nod/src/public-release.json`. The browser runs it again on each visit, so
+expired proof closes the page without a new build. The page can't see a stop
+or the number of installs on a host. The host checks those itself.
+
 Any change to these inputs, the rule, a target or the date recalculates the plan.
 Once applied, it also clears the confirmations given for the earlier plan.
 `live/hosting-costs.ts` holds the plan prices; after 90 days they expire and the
