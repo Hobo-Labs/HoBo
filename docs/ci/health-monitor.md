@@ -269,7 +269,7 @@ the page. The issue marks each page that fails:
 | Mark | Meaning | Signal |
 | --- | --- | --- |
 | **changed** | The page is gone or lacks a quote, or npm's release dates give another latest version for the recorded date | breach |
-| **unobserved** | The product carries a later date than the record, or there is no record, or no dated product cites it | breach |
+| **unobserved** | The product carries a later date than the record, or there is no record, or no dated product cites it and its package no longer names it | breach |
 | **unread** | The page answered with an error, or did not answer, three times | `unknown`: the issue stays as it is |
 
 The npm latest is computed from the release times as of the recorded date, so a later release does not breach.

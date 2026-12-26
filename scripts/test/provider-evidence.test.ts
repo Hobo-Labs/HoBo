@@ -16,6 +16,7 @@ import {
 	type RunnerPrice,
 	readObservations,
 	sourceFindings,
+	unofferedSources,
 	unrecordedDates,
 	unrecordedPrices,
 } from "../ci/evidence-observations.mts";
@@ -321,6 +322,27 @@ describe("the observations behind the dates", () => {
 	it("breaches on a record no dated product cites", async () => {
 		const [finding] = await sourceFindings([], recorded("2026-08-08"));
 		assert.equal(finding?.kind, "unobserved");
+	});
+
+	it("keeps reading a recorded page the package names before its product is offered", async () => {
+		const observed = recorded("2026-08-08");
+		const naming = (text: string) =>
+			unofferedSources({ [`${DIRECTORY}/src/forms.ts`]: text }, observed, []);
+		const named = naming(`url: "${url}"`);
+		assert.deepEqual(named, [
+			{ directory: DIRECTORY, url, checkedAt: "2026-08-08" },
+		]);
+		const [moved] = await sourceFindings(named, observed, answering(404));
+		assert.equal(moved?.kind, "changed");
+		assert.deepEqual(naming("url: undefined"), []);
+		assert.deepEqual(
+			unofferedSources(
+				{ [`${DIRECTORY}/src/forms.ts`]: `url: "${url}"` },
+				observed,
+				named,
+			),
+			[],
+		);
 	});
 
 	it("refuses a dated product that cites no source", () => {

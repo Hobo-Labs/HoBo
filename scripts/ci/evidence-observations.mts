@@ -266,6 +266,26 @@ export function providerSources(
 	);
 }
 
+export function unofferedSources(
+	sources: Readonly<Record<string, string>>,
+	observations: Observations,
+	cited: readonly CitedSource[],
+): CitedSource[] {
+	return Object.entries(observations).flatMap(([directory, records]) =>
+		Object.entries(records).flatMap(([url, { checkedAt }]) =>
+			!cited.some(
+				(source) => source.directory === directory && source.url === url,
+			) &&
+			Object.entries(sources).some(
+				([file, text]) =>
+					file.startsWith(`${directory}/`) && text.includes(`"${url}"`),
+			)
+				? [{ directory, url, checkedAt }]
+				: [],
+		),
+	);
+}
+
 function datedPackages(sources: Readonly<Record<string, string>>): string[] {
 	return Object.entries(sources).flatMap(([file, text]) =>
 		DATES_A_PRODUCT.test(text) ? (PROVIDER_PACKAGE.exec(file) ?? []) : [],
