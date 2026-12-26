@@ -1,12 +1,19 @@
+import { clone } from "@bufbuild/protobuf";
+import { type MeteredCiPlan, OfferSchema, settleCiPlan } from "@hobo/ci-core";
+import type { CiPlanSettlement } from "@hobo/ci-core/plan-endpoint";
 import type {
 	PlanAdmissionDecision,
 	PlanAdmissionRequest,
 	UsageEvent,
 } from "@hobo/core";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import type { GithubJobTimes } from "../src/github.js";
 import {
+	githubRelayDiscovery,
 	type RelayDiscoveryPort,
+	type RelayGithubJobView,
 	rebuildLease,
+	relayCacheKeys,
 	relayLeaseId,
 } from "../src/relay-cache/index.js";
 import { RELAY_PHANTOM_ENTRY_GRACE_MS } from "../src/relay-cache/records.js";
@@ -27,12 +34,13 @@ const leaseId = (jobId: number, generation = 0) =>
 	relayLeaseId({ repositoryId: 101, jobId, runAttempt: 1 }, generation);
 type Relay = ReturnType<typeof planned>;
 
-function planned(limitSeconds: number) {
+function planned(limitSeconds: number, variant: "meter" | "settle" = "meter") {
 	const held = new Map<string, number>();
 	const usage = new Map<string, UsageEvent>();
 	const diagnostics: string[] = [];
 	const announced: string[] = [];
 	const outage = { active: false };
+	const settled: CiPlanSettlement[] = [];
 	const limit = { seconds: limitSeconds };
 	const afterAdmit = { run: async (_verdict: "allow" | "deny") => {} };
 	const available = () => {
@@ -72,25 +80,35 @@ function planned(limitSeconds: number) {
 		await afterAdmit.run(decision.verdict);
 		return decision;
 	};
+	const metered: MeteredCiPlan = {
+		admission: {
+			admit,
+			async release({ admissionKey }) {
+				available();
+				return held.delete(admissionKey);
+			},
+		},
+		metering: {
+			sinkId: "memory",
+			emit(event) {
+				available();
+				if (!usage.has(event.usageKey)) usage.set(event.usageKey, event);
+			},
+		},
+	};
 	const harness = openRelayCache(configuration(), {
 		onDiagnostic: (event) => diagnostics.push(event),
 		onLeaseReserved: ({ lease }) => void announced.push(lease.id),
-		plan: {
-			admission: {
-				admit,
-				async release({ admissionKey }) {
-					available();
-					return held.delete(admissionKey);
-				},
-			},
-			metering: {
-				sinkId: "memory",
-				emit(event) {
-					available();
-					usage.set(event.usageKey, event);
-				},
-			},
-		},
+		plan:
+			variant === "meter"
+				? metered
+				: {
+						admission: metered.admission,
+						async settle(settlement) {
+							settled.push(settlement);
+							await settleCiPlan(metered, settlement);
+						},
+					},
 	});
 	return {
 		...harness,
@@ -99,6 +117,7 @@ function planned(limitSeconds: number) {
 		diagnostics,
 		announced,
 		outage,
+		settled,
 		limit,
 		afterAdmit,
 	};
@@ -269,33 +288,245 @@ it("restarts a metered job under a new lease after the cache is lost", async () 
 	expect([...relay.held.keys()]).toEqual([`ci:${leaseId(1, 1)}`]);
 });
 
-const discovery = (status: string): RelayDiscoveryPort => ({
-	job: async () => ({ status, runnerName: "", createdAt: NOW }),
+const RAN = {
+	startedAt: "2026-11-02T12:00:05Z",
+	completedAt: "2026-11-02T12:01:36Z",
+};
+const RAN_SECONDS = 91;
+const runner = (id: string) => `hobo-${id}`;
+
+const discovery = (
+	view: Partial<RelayGithubJobView>,
+	found: Partial<RelayDiscoveryPort> = {},
+): RelayDiscoveryPort => ({
+	job: async () => ({ status: "completed", createdAt: NOW, ...view }),
 	runner: async () => undefined,
 	bridgeRun: async () => undefined,
 	sandbox: async () => undefined,
+	...found,
 });
 
-it.each([
+type Ended = { runnerName: string; times?: GithubJobTimes };
+
+function completed(jobId: number, runnerName: string) {
+	const done = job(jobId, "completed");
+	done.runnerName = runnerName;
+	return done;
+}
+
+const endings = [
 	[
 		"a rebuild finds it finished",
-		async (relay: Relay) => {
-			await rebuildLease(relay.store, discovery("completed"), job(1), LATER);
-		},
+		(relay: Relay, { runnerName, times }: Ended) =>
+			rebuildLease(
+				relay.store,
+				{
+					...discovery({}),
+					job: githubRelayDiscovery(
+						{
+							request: async () =>
+								Response.json({
+									id: 1,
+									run_id: 900,
+									run_attempt: 1,
+									status: "completed",
+									labels: ["hobo"],
+									runner_name: runnerName,
+									started_at: times?.startedAt ?? null,
+									completed_at: times?.completedAt ?? null,
+								}),
+						},
+						{
+							bridgeWorkflow: () => undefined,
+							sandbox: async () => undefined,
+						},
+					).job,
+				},
+				job(1),
+				LATER,
+			),
 	],
 	[
 		"GitHub reports it finished",
-		async (relay: Relay) => {
-			const done = job(1, "completed");
-			done.runnerName = `hobo-${leaseId(1)}`;
-			await relay.store.observe(done, LATER);
-		},
+		(relay: Relay, { runnerName, times }: Ended) =>
+			relay.store.observe(completed(1, runnerName), LATER, undefined, times),
 	],
-])("frees a lost job's plan reservation when %s", async (_case, finishLost) => {
+] as const;
+
+describe.each(endings)("when the cache is lost and %s", (_case, finishLost) => {
+	const ran = { runnerName: runner(leaseId(1)), times: RAN };
+
+	it.each(["meter", "settle"] as const)(
+		"bills the job's time once (%s)",
+		async (variant) => {
+			const relay = planned(RESERVED_SECONDS, variant);
+			await relay.store.reserve(account, job(1), NOW);
+			relay.flush();
+			await finishLost(relay, ran);
+			await finishLost(relay, ran);
+			await relay.store.activeLeases();
+			expect([...relay.usage.values()]).toMatchObject([
+				{
+					tenantId: "hobo-labs",
+					usageKey: `ci:${leaseId(1)}`,
+					eventType: "run.compute",
+					resource: "box-isolated",
+					quantity: RAN_SECONDS,
+					attribution: { run: leaseId(1) },
+				},
+			]);
+			expect(relay.held.size).toBe(0);
+			expect(relay.settled).toHaveLength(variant === "settle" ? 1 : 0);
+		},
+	);
+
+	it("keeps the usage already recorded from the lease", async () => {
+		const relay = planned(RESERVED_SECONDS);
+		await relay.store.reserve(account, job(1), NOW);
+		await finish(relay, 1, 2);
+		relay.flush();
+		await finishLost(relay, ran);
+		expect([...relay.usage.values()].map(({ quantity }) => quantity)).toEqual([
+			120,
+		]);
+	});
+
+	it("bills it after a billing outage", async () => {
+		const relay = planned(RESERVED_SECONDS);
+		await relay.store.reserve(account, job(1), NOW);
+		relay.flush();
+		relay.outage.active = true;
+		await finishLost(relay, ran);
+		expect(relay.usage.size).toBe(0);
+		expect(relay.diagnostics).toContain("hobo_ci_relay_metering_failed");
+		relay.outage.active = false;
+		relay.clock.advance(30_000);
+		await relay.store.activeLeases();
+		await relay.store.activeLeases();
+		expect([...relay.usage.values()].map(({ quantity }) => quantity)).toEqual([
+			RAN_SECONDS,
+		]);
+		expect(relay.held.size).toBe(0);
+	});
+
+	it("bills only the lease that ran the job and frees the others", async () => {
+		const relay = planned(RESERVED_SECONDS);
+		await relay.store.reserve(account, job(1), NOW);
+		relay.flush();
+		await finishLost(relay, { ...ran, runnerName: runner(leaseId(1, 1)) });
+		expect([...relay.usage.keys()]).toEqual([`ci:${leaseId(1, 1)}`]);
+		expect(relay.held.size).toBe(0);
+	});
+
+	it.each([
+		["another service's runner", "hobo-00000000-0000-4000-8000-000000000001"],
+		["a job that ended before it started", ran.runnerName],
+	])("bills nothing for %s", async (_name, runnerName) => {
+		const relay = planned(RESERVED_SECONDS);
+		await relay.store.reserve(account, job(1), NOW);
+		relay.flush();
+		await finishLost(relay, {
+			runnerName,
+			times:
+				runnerName === ran.runnerName
+					? { startedAt: RAN.completedAt, completedAt: RAN.startedAt }
+					: RAN,
+		});
+		expect(relay.usage.size).toBe(0);
+		expect(relay.held.size).toBe(0);
+	});
+});
+
+it.each([
+	["box-isolated", "box-spare", "hobo-box-worker", false],
+	["hobo-box-worker", "box-spare", "hobo-box-worker", true],
+	["recovered-runner", "cloud", "github", true],
+])(
+	"names a lost lease's usage %s beside offer %s of %s",
+	async (resource, spareId, provider, indexLost) => {
+		const relay = planned(RESERVED_SECONDS);
+		await relay.store.reserve(account, job(1), NOW);
+		const config = configuration();
+		const [offer] = config.accounts[0]?.offers ?? [];
+		if (!offer) throw new Error("fixture offer");
+		const spare = clone(OfferSchema, offer);
+		spare.id = spareId;
+		spare.provider = provider;
+		config.accounts[0]?.offers.push(spare);
+		relay.config.set(config);
+		if (indexLost) relay.flush();
+		else await relay.state.delete(relayCacheKeys("test").lease(leaseId(1)));
+		await relay.store.observe(
+			completed(1, runner(leaseId(1))),
+			LATER,
+			undefined,
+			RAN,
+		);
+		expect([...relay.usage.values()].map((event) => event.resource)).toEqual([
+			resource,
+		]);
+	},
+);
+
+it("bills nothing for a lost job that never got a runner", async () => {
 	const relay = planned(RESERVED_SECONDS);
 	await relay.store.reserve(account, job(1), NOW);
 	relay.flush();
-	await finishLost(relay);
+	await rebuildLease(relay.store, discovery(RAN), job(1), LATER);
+	expect(relay.usage.size).toBe(0);
+	expect(relay.held.size).toBe(0);
+});
+
+it("leaves a lease the cache still holds to its own settlement", async () => {
+	const relay = planned(2 * RESERVED_SECONDS);
+	await relay.store.reserve(account, job(2), NOW);
+	await rebuildLease(
+		relay.store,
+		discovery({ runnerName: runner(leaseId(2)), ...RAN }),
+		job(1),
+		LATER,
+	);
+	expect(relay.usage.size).toBe(0);
+	expect([...relay.held.keys()]).toEqual([`ci:${leaseId(2)}`]);
+});
+
+it("bills a lease rebuilt without its offer, repeating a failed delivery", async () => {
+	const relay = planned(RESERVED_SECONDS);
+	await relay.store.reserve(account, job(1), NOW);
+	relay.flush();
+	const runnerName = runner(leaseId(1));
+	await rebuildLease(
+		relay.store,
+		discovery({ status: "in_progress", runnerName }),
+		job(1),
+		LATER,
+	);
+	const deliver = () =>
+		relay.store.observe(completed(1, runnerName), LATER, undefined, RAN);
+	relay.outage.active = true;
+	await expect(deliver()).rejects.toThrow("not metered yet");
+	relay.outage.active = false;
+	await deliver();
+	await deliver();
+	expect([...relay.usage.values()].map(({ quantity }) => quantity)).toEqual([
+		RAN_SECONDS,
+	]);
+	expect(relay.held.size).toBe(0);
+});
+
+it("settles a finished lease through a plan that settles for itself", async () => {
+	const relay = planned(RESERVED_SECONDS, "settle");
+	await relay.store.reserve(account, job(1), NOW);
+	relay.outage.active = true;
+	await finish(relay, 1, 2);
+	relay.outage.active = false;
+	relay.clock.advance(30_000);
+	await relay.store.activeLeases();
+	expect(relay.settled).toHaveLength(2);
+	expect(relay.settled[0]).toEqual(relay.settled[1]);
+	expect([...relay.usage.values()].map(({ quantity }) => quantity)).toEqual([
+		120,
+	]);
 	expect(relay.held.size).toBe(0);
 });
 

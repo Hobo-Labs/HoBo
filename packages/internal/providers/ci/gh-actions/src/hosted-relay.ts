@@ -40,6 +40,7 @@ import {
 	TRUNK_RANK,
 } from "./admission-order.js";
 import {
+	type GithubJobTimes,
 	type GithubRun,
 	type GithubTransport,
 	getHostJob,
@@ -153,7 +154,12 @@ export interface HostedRelayStore {
 		at: string,
 		expectedRevision: number,
 	): Promise<boolean>;
-	observe(job: Job, at: string, expectedRevision?: number): Promise<void>;
+	observe(
+		job: Job,
+		at: string,
+		expectedRevision?: number,
+		times?: GithubJobTimes,
+	): Promise<void>;
 	/**
 	 * `githubCreatedAt` is GitHub's `created_at` for the job, when the caller
 	 * has it: a store that pins the queue deadline pins it from when GitHub
@@ -1101,6 +1107,10 @@ export class HostedRelay {
 				observation,
 				this.now(),
 				admittedRevision,
+				{
+					startedAt: currentJob.started_at,
+					completedAt: currentJob.completed_at,
+				},
 			);
 		}
 		const isolatedRequired =

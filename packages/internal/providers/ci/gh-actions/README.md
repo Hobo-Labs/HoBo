@@ -1800,7 +1800,7 @@ const store = new RelayCacheStore({
   intake, // where verified deliveries go (the hosted relay's intake queue)
   proxyTokenKey, // from the config service; sandbox proxy paths refuse without it
   onLeaseChange, // after every lease write: the hosted relay schedules lease steps
-  plan, // optional {admission, metering}: limit and bill each account's CI compute
+  plan, // optional {admission, metering} or {admission, settle}: limit and bill each account's CI compute
 });
 ```
 
@@ -1815,11 +1815,23 @@ A completed lease is metered once under `ci:<lease id>`, then its plan
 reservation is released; a cancelled lease is only released. If that fails, the
 lease still settles, `hobo_ci_relay_metering_failed` is reported, and its
 in-flight entry keeps its capacity until a later read retries, at most every 30
-seconds per instance. Usage is lost when billing stays down for more than 24
-hours after a job ends, because its lease record expires. It is also lost when
-the cache is lost and the job ends before its lease is rebuilt. A reservation
-can then stay held until the billing period ends if GitHub's completion event
-never arrives. `@hobo/relay` does not pass a plan yet.
+seconds per instance.
+
+When the cache is lost and a job ends before its lease is rebuilt, the store
+meters the job from GitHub's start and completion times, under the lease id its
+runner was named after. A usage key counts once, so usage recorded before the
+loss is not counted again. GitHub reports no egress, so that lease's egress is
+not metered. The resource is the offer its in-flight entry names, else the
+account's only offer, else the one provider its offers share, else
+`recovered-runner`. A job that never got a relay runner is not metered. A lease
+that was rebuilt without an offer is metered the same way when its job ends; if
+that fails, `observe` throws so the delivery is repeated.
+
+Usage is lost when billing stays down for more than 24 hours after a job ends,
+because its lease record expires, and when the cache is lost and GitHub's
+completion event never arrives. A reservation can then stay held until the
+billing period ends; so can one whose release fails after the cache is lost.
+`@hobo/relay` does not pass a plan yet.
 
 **What the host is told.** `onLeaseChange({ lease, type, at, previousState })`
 runs after every lease record the store writes (`previousState` is absent for a

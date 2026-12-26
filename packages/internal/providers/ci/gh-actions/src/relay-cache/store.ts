@@ -59,6 +59,7 @@ import {
 	SequencedCiEventSchema,
 	sandboxProxyOnlyUsageQuote,
 	sandboxUsageQuote,
+	settleCiPlan,
 	validateIsolatedRetirementTransition,
 	type WebhookInput,
 } from "@hobo/ci-core";
@@ -106,6 +107,7 @@ import {
 	RelayCacheProxyMeterSchema,
 	RelayCacheSandboxEgressSchema,
 } from "../_generated/relay_cache_pb.js";
+import type { GithubJobTimes } from "../github.js";
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
 import { githubCiProviders } from "../provider-contracts.js";
 import { shouldAbortIsolatedLease } from "../runner-tiers.js";
@@ -114,8 +116,11 @@ import {
 	isDeterministicLeaseId,
 	parseRelayJobKey,
 	RELAY_MAX_GENERATION,
+	RELAY_REBUILD_GENERATION,
 	relayJobKey,
+	relayLeaseCandidates,
 	relayLeaseId,
+	relayLeaseNames,
 } from "./lease-id.js";
 import {
 	isPricedOffer,
@@ -234,6 +239,7 @@ type Retry = typeof RETRY;
 const TERMINAL = new Set(["completed", "cancelled"]);
 const PLAN_ANSWER_MS = 5_000;
 const PLAN_RETRY_MS = 30_000;
+const RECOVERED_RUNNER = "recovered-runner";
 type EndedEntry = Readonly<{ id: string; lease?: Lease | undefined }>;
 
 async function answeredInTime<T>(work: () => Promise<T>): Promise<T> {
@@ -249,6 +255,11 @@ async function answeredInTime<T>(work: () => Promise<T>): Promise<T> {
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+function ranSeconds({ startedAt, completedAt }: GithubJobTimes): number {
+	const ms = Date.parse(completedAt ?? "") - Date.parse(startedAt ?? "");
+	return ms > 0 ? Math.ceil(ms / 1000) : 0;
 }
 
 const SpentAdmission = z.object({ code: z.literal("admission-released") });
@@ -883,6 +894,143 @@ export class RelayCacheStore {
 		);
 	}
 
+	async finishLostJob(
+		job: Job,
+		leaseIds: readonly string[],
+		at: string,
+		times: GithubJobTimes,
+	): Promise<void> {
+		if (!this.options.plan) return;
+		const snapshot = await this.snapshot();
+		const accountId = this.owner(snapshot, job);
+		if (!accountId) return;
+		const leaseId = leaseIdFromBoxRunnerName(job.runnerName);
+		const ids = [...new Set([...leaseIds, ...(leaseId ? [leaseId] : [])])];
+		const slots = await this.readLeases(ids);
+		const lost = ids.filter((_id, index) => !slots[index]);
+		const billed =
+			leaseId &&
+			isDeterministicLeaseId(leaseId) &&
+			lost.includes(leaseId) &&
+			ranSeconds(times) > 0
+				? leaseId
+				: undefined;
+		await Promise.all([
+			billed &&
+				this.settleLostLease(snapshot, accountId, job, billed, at, times),
+			this.releasePlanHolds(
+				accountId,
+				lost.filter((id) => id !== billed),
+			),
+		]);
+	}
+
+	private recoveredResource(
+		snapshot: RelayConfigSnapshot,
+		accountId: string,
+	): string {
+		const offers =
+			snapshot.state.configuration?.accounts.find(({ id }) => id === accountId)
+				?.offers ?? [];
+		const [first] = offers;
+		if (!first) return RECOVERED_RUNNER;
+		if (offers.length === 1) return first.id;
+		return offers.every(({ provider }) => provider === first.provider)
+			? first.provider
+			: RECOVERED_RUNNER;
+	}
+
+	private async settleLostLease(
+		snapshot: RelayConfigSnapshot,
+		accountId: string,
+		job: Job,
+		id: string,
+		at: string,
+		times: GithubJobTimes,
+	): Promise<void> {
+		const { record } = this.parseIndex(
+			accountId,
+			await this.state.get(this.keys.inflight(accountId)),
+		);
+		const held = record.entries.find((other) => other.leaseId === id);
+		const lease = create(LeaseSchema, {
+			id,
+			accountId,
+			offerId: held?.offerId || this.recoveredResource(snapshot, accountId),
+			provider: held?.provider ?? "",
+			providerAccountId: held?.providerAccountId ?? "",
+			runsOn: held?.runsOn ?? "",
+			jobId: job.id,
+			actualJobId: job.id,
+			originalRunId: job.runId,
+			runAttempt: job.runAttempt,
+			repositoryId: job.repositoryId,
+			repository: job.repository,
+			installationId: job.installationId,
+			jobName: job.name,
+			state: "completed",
+			runnerName: relayLeaseNames(id).runner,
+			createdAt: times.startedAt ?? at,
+			settledAt: at,
+			usageCompletedAt: times.completedAt ?? at,
+			usageProvenance: "estimated",
+			sandboxStoppedUsage: { durationMs: ranSeconds(times) * 1000 },
+		});
+		const entry = this.indexEntry(lease);
+		entry.createdAt = at;
+		await this.mutateIndex(accountId, (index) => {
+			index.entries = [
+				...index.entries.filter((other) => other.leaseId !== id),
+				entry,
+			];
+			return true;
+		});
+		const created = await this.write(
+			this.keys.lease(id),
+			undefined,
+			encodeRecord(
+				RelayCacheLeaseSchema,
+				create(RelayCacheLeaseSchema, {
+					leaseJson: encodeRecord(LeaseSchema, lease),
+					jobKey: relayJobKey(lease),
+					rebuiltFrom: "github-job",
+				}),
+			),
+			relayLeaseTtl(lease),
+		);
+		if (!created) {
+			const other = (await this.readLease(id))?.lease;
+			if (other && TERMINAL.has(other.state)) return;
+			throw new Error("lost lease changed while its usage was recorded");
+		}
+		await this.emitLease(lease, "ci.LeaseRebuilt", at, undefined);
+		await this.retireEnded(accountId, [{ id, lease }]);
+	}
+
+	private async meterUnpricedLease(
+		snapshot: RelayConfigSnapshot,
+		lease: Lease,
+		times: GithubJobTimes,
+	): Promise<void> {
+		const { plan } = this.options;
+		const computeSeconds = ranSeconds(times);
+		if (!plan || !times.completedAt || computeSeconds === 0) return;
+		const settlement = {
+			...this.planReference(lease.accountId, lease.id),
+			run: lease.id,
+			resource: this.recoveredResource(snapshot, lease.accountId),
+			completedAt: new Date(times.completedAt).toISOString(),
+			computeSeconds,
+			egressGb: 0,
+		};
+		if (
+			!(await this.settlePlan(lease.accountId, () =>
+				settleCiPlan(plan, settlement),
+			))
+		)
+			throw new Error("rebuilt lease usage is not metered yet");
+	}
+
 	private async settlePlan(
 		accountId: string,
 		work: () => Promise<void>,
@@ -1102,8 +1250,11 @@ export class RelayCacheStore {
 				]);
 		});
 		if (this.nowMs() - this.planFailedMs >= PLAN_RETRY_MS)
-			for (const [accountId, ended] of stale)
-				await this.retireEnded(accountId, ended);
+			await Promise.all(
+				[...stale].map(([accountId, ended]) =>
+					this.retireEnded(accountId, ended),
+				),
+			);
 		return leases.sort((a, b) => a.id.localeCompare(b.id));
 	}
 
@@ -2051,6 +2202,7 @@ export class RelayCacheStore {
 		job: Job,
 		at: string,
 		expectedRevision?: number,
+		times: GithubJobTimes = {},
 	): Promise<void> {
 		const snapshot = await this.checkRevision(expectedRevision);
 		const identity = {
@@ -2165,12 +2317,22 @@ export class RelayCacheStore {
 		});
 		if (!observed) {
 			if (job.action === "completed" && !(await this.readLease(leaseId)))
-				await this.releasePlanHolds(this.owner(snapshot, job), [leaseId]);
+				await this.finishLostJob(
+					job,
+					relayLeaseCandidates(
+						identity,
+						Math.max(RELAY_REBUILD_GENERATION, known?.generation ?? 0),
+					).map((entry) => entry.leaseId),
+					at,
+					times,
+				);
 			return;
 		}
 		const { lease } = observed;
 		if (observed.written)
 			await this.emitLease(lease, observed.type, at, lease.state);
+		if (job.action === "completed" && !lease.provider)
+			await this.meterUnpricedLease(snapshot, lease, times);
 		if (settledSandbox(lease) && job.action !== "completed") return;
 		if (job.action !== "in_progress" && job.action !== "completed") return;
 		if (job.action === "in_progress") {

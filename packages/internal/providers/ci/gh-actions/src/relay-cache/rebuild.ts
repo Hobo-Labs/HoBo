@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { create } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import {
 	ACTIVE_STATES,
 	type Account,
@@ -18,6 +18,7 @@ import { pinCiQueueDeadline } from "@hobo/ci-core/store";
 import { z } from "zod";
 import { RelayCacheJobSchema } from "../_generated/relay_cache_pb.js";
 import {
+	type GithubJobTimes,
 	type GithubTransport,
 	getHostJob,
 	getJob,
@@ -28,18 +29,20 @@ import { githubCiProviders } from "../provider-contracts.js";
 import { servedRunnerLabel } from "../runner-labels.js";
 import {
 	RELAY_MAX_GENERATION,
+	RELAY_REBUILD_GENERATION,
 	relayJobKey,
 	relayLeaseCandidates,
 	relayLeaseNames,
 } from "./lease-id.js";
 import type { RelayCacheStore } from "./store.js";
 
-export type RelayGithubJobView = Readonly<{
-	status: string;
-	runnerName?: string | null | undefined;
-	runnerId?: number | null | undefined;
-	createdAt?: string | undefined;
-}>;
+export type RelayGithubJobView = GithubJobTimes &
+	Readonly<{
+		status: string;
+		runnerName?: string | null | undefined;
+		runnerId?: number | null | undefined;
+		createdAt?: string | undefined;
+	}>;
 
 export interface RelayDiscoveryPort {
 	job(job: Job): Promise<RelayGithubJobView | undefined>;
@@ -176,7 +179,10 @@ export async function rebuildLease(
 		return { kind: "present", leaseId: record.leaseId };
 	const bound = Math.min(
 		RELAY_MAX_GENERATION,
-		Math.max(options.maxGeneration ?? 3, record?.generation ?? 0),
+		Math.max(
+			options.maxGeneration ?? RELAY_REBUILD_GENERATION,
+			record?.generation ?? 0,
+		),
 	);
 	const candidates = relayLeaseCandidates(identity, bound);
 	const cached = (
@@ -205,7 +211,7 @@ export async function rebuildLease(
 	}
 	const github = await discovery.job(job);
 	if (!github) return { kind: "unknown" };
-	const releaseHolds = async (keep?: number) =>
+	const releaseHolds = async (keep: number) =>
 		store.releasePlanHolds(
 			jobAccountId(
 				(await access.snapshot()).state.configuration?.connections ?? [],
@@ -216,7 +222,14 @@ export async function rebuildLease(
 			),
 		);
 	if (github.status === "completed") {
-		await releaseHolds();
+		const ended = clone(JobSchema, job);
+		ended.runnerName = github.runnerName ?? "";
+		await store.finishLostJob(
+			ended,
+			candidates.map((entry) => entry.leaseId),
+			at,
+			github,
+		);
 		await access.restoreJob(key, (current) =>
 			current?.state === "terminal"
 				? undefined
@@ -504,6 +517,8 @@ export function githubRelayDiscovery(
 				runnerName: view.runner_name,
 				runnerId: view.runner_id,
 				createdAt: view.created_at,
+				startedAt: view.started_at,
+				completedAt: view.completed_at,
 			};
 		},
 		async runner(job, name) {
