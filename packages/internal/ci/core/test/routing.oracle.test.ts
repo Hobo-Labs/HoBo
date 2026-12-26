@@ -11,6 +11,7 @@ import {
 	SandboxAllowanceSchema,
 	SandboxPricingSchema,
 } from "../src/_generated/ci_pb.js";
+import { usageBeyondReport } from "../src/label-work.js";
 import {
 	type CiRoutingOptions,
 	compareCiRoutingCandidates,
@@ -2519,6 +2520,177 @@ oracleProperty({
 			corrupt: () => [
 				{ checkpoint: "route", value: { winner: "spot", passedOver: [] } },
 			],
+		},
+	],
+});
+
+const need = fc.option(fc.integer({ min: 1, max: 5 }), { nil: undefined });
+admissionLaw(
+	"machine-fit",
+	"For every job with known machine needs, an offer whose machine class has less CPU or memory than the job needs is never reserved, and an offer of unknown size stays eligible.",
+	ciReadme,
+	"The smaller machine is the cheaper offer, so only its size can lose it the job.",
+	fc.record({
+		vcpus: need,
+		memoryGb: need,
+		small: fc.record({
+			vcpus: fc.integer({ min: 1, max: 5 }),
+			memoryGb: fc.integer({ min: 1, max: 5 }),
+		}),
+		sized: fc.boolean(),
+		larger: fc.boolean(),
+	}),
+	{
+		vcpus: 2,
+		memoryGb: undefined,
+		small: { vcpus: 2, memoryGb: 1 },
+		sized: true,
+		larger: false,
+	},
+	(h) => {
+		const fits =
+			!h.sized ||
+			((h.vcpus ?? 0) <= h.small.vcpus &&
+				(h.memoryGb ?? 0) <= h.small.memoryGb);
+		if (fits) return reservation("small", 2, 0, 2);
+		return h.larger ? reservation("large", 2, 0, 4) : null;
+	},
+	(h) =>
+		selection(
+			account([
+				offer("small", "depot"),
+				...(h.larger
+					? [offer("large", "blacksmith", { priceMicrosPerMinute: 2 })]
+					: []),
+			]),
+			[],
+			{
+				machine: { vcpus: h.vcpus, memoryGb: h.memoryGb },
+				machineOf: ({ id }) =>
+					id === "large"
+						? { vcpus: 5, memoryGb: 5 }
+						: h.sized
+							? h.small
+							: undefined,
+			},
+		),
+);
+
+admissionLaw(
+	"offer-health",
+	"For every offer set, an offer that has stopped starting jobs is reserved only when no working offer is eligible or busy.",
+	"packages/internal/ci/core/RUNNER-ORDER.md, Provider health",
+	"The unhealthy offer is the cheaper one, so only its health can lose it the job.",
+	fc.record({
+		cheapUnhealthy: fc.boolean(),
+		cheapBusy: fc.boolean(),
+		other: fc.constantFrom("absent", "free", "busy", "disabled", "unhealthy"),
+	}),
+	{ cheapUnhealthy: true, cheapBusy: false, other: "free" },
+	(h) => {
+		const cheap = h.cheapBusy ? null : reservation("cheap", 2, 0, 2);
+		const other = ["free", "unhealthy"].includes(h.other)
+			? reservation("other", 2, 0, 4)
+			: null;
+		if (cheap && !h.cheapUnhealthy) return cheap;
+		if (h.other === "free") return other;
+		if (h.other === "busy" || (h.cheapBusy && !h.cheapUnhealthy)) return null;
+		return cheap ?? other;
+	},
+	(h) => {
+		const busy = (id: string, provider: string) =>
+			create(LeaseSchema, {
+				accountId: "ci",
+				provider,
+				providerAccountId: id,
+				state: "running",
+			});
+		return selection(
+			account([
+				offer("cheap", "depot", { concurrency: 1 }),
+				...(h.other === "absent"
+					? []
+					: [
+							offer("other", "blacksmith", {
+								concurrency: 1,
+								priceMicrosPerMinute: 2,
+								enabled: h.other !== "disabled",
+							}),
+						]),
+			]),
+			[
+				...(h.cheapBusy ? [busy("cheap", "depot")] : []),
+				...(h.other === "busy" ? [busy("other", "blacksmith")] : []),
+			],
+			{
+				unhealthyOfferIds: new Set([
+					...(h.cheapUnhealthy ? ["cheap"] : []),
+					...(h.other === "unhealthy" ? ["other"] : []),
+				]),
+			},
+		);
+	},
+);
+
+const reportLaw = "usage-beyond-report";
+oracleProperty({
+	id: reportLaw,
+	work: { ratio: 1 },
+	owns: ["src/label-work.ts#usageBeyondReport"],
+	law: {
+		statement:
+			"For every list of observed usage, the spend a provider already reported is taken off once, oldest first, and only the remainder is counted again.",
+		authority: ciReadme,
+		limits: "Observed usage and the report cover the same offer and period.",
+	},
+	histories: {
+		arbitrary: fc.record({
+			usage: fc.array(fc.integer({ min: 0, max: 6 }), { maxLength: 5 }),
+			reported: fc.integer({ min: 0, max: 20 }),
+		}),
+		runs: 60,
+		fixedSeeds: [4201],
+		states: ["partly reported"],
+		constructed: [
+			{
+				name: "the report ends inside a job",
+				enters: ["partly reported"],
+				build: () => ({ usage: [3, 4, 5], reported: 5 }),
+			},
+		],
+	},
+	reached: ({ usage, reported }) =>
+		reported > 0 && usage.reduce((sum, paid) => sum + paid, 0) > reported
+			? ["partly reported"]
+			: [],
+	model: ({ usage, reported }) =>
+		usage.map((paid, index) => {
+			const before = usage.slice(0, index).reduce((sum, item) => sum + item, 0);
+			return Math.min(paid, Math.max(0, before + paid - reported));
+		}),
+	driver: ({ usage, reported }, observe) => {
+		const leases = usage.map((paidMicros) =>
+			create(LeaseSchema, { state: "completed", paidMicros }),
+		);
+		const remaining: readonly (Lease | undefined)[] | undefined =
+			usageBeyondReport(leases, reported);
+		observe("remaining", remaining?.map((lease) => lease?.paidMicros) ?? null);
+		observe(
+			"input",
+			leases.map((lease) => lease.paidMicros),
+		);
+	},
+	check: ({ usage }, trace, expected) =>
+		differs("remaining", reportLaw, trace[0]?.value, expected) ??
+		differs("input", reportLaw, trace[1]?.value, usage) ??
+		pass,
+	calibrations: [
+		{
+			name: "count reported usage twice",
+			law: reportLaw,
+			history: { constructed: "the report ends inside a job" },
+			corrupt: (trace) =>
+				trace.map((entry) => ({ ...entry, value: [3, 4, 5] })),
 		},
 	],
 });
