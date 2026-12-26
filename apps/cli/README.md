@@ -921,6 +921,17 @@ data HoBo did not create, such as a restored backup. HoBo uses an adopted
 volume, never generates new credentials over it and refuses any other volume
 that it did not create.
 
+The approval can also hold an optional `publicOrigin`: the exact HTTPS origin
+that browsers use through a reverse proxy on the same host, such as
+`https://nod.example.com`. A path, port, IP address or other scheme is refused.
+HoBo puts it wherever an environment value in `local.compose.json` contains
+`${HOBO_PUBLIC_ORIGIN}`, and refuses an approval whose origin no service
+receives. Without `publicOrigin` the variable is the loopback address. The
+published port stays on 127.0.0.1 in both cases, and HoBo's own readiness
+request there sends the public `Host`. `hobo up` reports the origin as
+`data.publicOrigin`. It does not check DNS, the certificate or the proxy, so the
+origin in that result does not mean that the address works.
+
 The deployment receipt records each resource with the origin `created` or
 `adopted`. `hobo down` removes containers and networks. It lists the volumes
 it kept with their origin in `data.kept`, and `--what-if` lists them in

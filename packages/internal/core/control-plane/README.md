@@ -328,11 +328,19 @@ other restoration still blocks while its source is unhealthy or gone. The budget
 authority receives the outcome `restored`: the approved source state is back, and for
 a first install that state is empty.
 
+A `RESTORE` whose deadline passes before it is dispatched becomes `BLOCKED`. The next
+`cancel` or `restore` call replaces it with a new operation and a fresh deadline,
+because it never reached the provider. A dispatch of the old operation that races with
+this loses the sequence check and sends nothing. A dispatched `RESTORE` is never
+replaced. As for any restoration, an expired quote or horizon does not stop the new
+one, but the held reservation and the authorization are checked again.
+
 A final bill can arrive after `maximumObservationAttempts` settlement checks. A
 decommission whose source is confirmed retired, or a removed first install, then
-stays `RECONCILING` with its hold and stops scheduling checks. Each later `dispatch` or `observe` call reads
-the provider at most once per `observationBackoffMs`, never deletes again, and
-settles when the final usage arrives. Every other operation that exhausts its
+stays `RECONCILING` with its hold and stops scheduling checks. Each later
+`dispatch` or `observe` call reads the provider at most once per
+`observationBackoffMs`, never deletes again, and settles when the final usage
+arrives. Every other operation that exhausts its
 observation budget becomes `BLOCKED`.
 
 Incomplete idempotent provider operations can use the explicit

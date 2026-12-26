@@ -45,6 +45,19 @@ message RecipePlacement {
   string product_definition_id = 7;
   string runtime_model = 8;
   RecipeClaimExpectation claim = 9;
+  DedicatedServerTerms server = 10;
+}
+
+message DedicatedServerTerms {
+  string region = 1;
+  string size = 2;
+  string image = 3;
+  uint32 minimum_vcpus = 4;
+  uint32 minimum_memory_mb = 5;
+  uint32 minimum_disk_gb = 6;
+  uint32 hours = 7;
+  int64 maximum_usd_micros = 8;
+  string setup_digest = 9;
 }
 
 message RecipeClaimExpectation {
@@ -101,6 +114,7 @@ message ResolvedResource {
   string realization = 7;
   string runtime_model = 8;
   repeated string produces_binding_profiles = 9;
+  DedicatedServerTerms server = 10;
 }
 
 message ResolvedCamp {
@@ -181,6 +195,7 @@ message OfferPlacement {
   string satisfies_profile_id = 7;
   string product_definition_id = 8;
   string realization = 9;
+  DedicatedServerTerms server = 10;
 }
 
 message OfferProvider {
