@@ -44,6 +44,27 @@ A budgeted hosting request stays with its hosting supervisor across retries and
 teardown, including a restart between taking a financial hold and recording its
 reservation. Reconnect that supervisor and use the original budget ID to retry.
 
+## Project id
+
+`hobo up` and `hobo build` give a project an id the first time they run and save it
+in `.hobo/project.json`. Commit that file. The id is random, is not a secret and
+says nothing about the folder, the machine or the person.
+
+The id is the deployment id: it keys the deployment record and, with the tenant,
+decides which provider resources the project owns. Two projects with the same
+folder name never share one. Moving, renaming or cloning a project keeps it.
+`plan`, `down`, `status` and the other verbs read the id and never save one; until
+it exists they use an `unsaved-…` id that no deployment can be recorded under.
+
+- `HOBO_PROJECT_FILE_INVALID`: the file does not hold an id. HoBo keeps it as it is;
+  restore it from version control.
+- `HOBO_PROJECT_ID_MISSING`: live resources are recorded under the folder name and
+  the project has no id. `up` and `down` change nothing. Run `hobo import`
+  if the resources are this project's, or rename the folder if they are not.
+
+A CD grant or trusted publisher that names a project must name this id. The
+cost estimate still shows the folder name, as a label only.
+
 ## Surface
 
 The [canonical verb list](../../../../docs/reference/cli-verbs.md) comes from

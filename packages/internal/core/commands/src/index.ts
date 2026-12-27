@@ -110,9 +110,16 @@ export {
 } from "./cloud/execution.js";
 export {
 	BINDLE_MANIFEST_FILE,
-	deploymentIdFor,
 	loadProjectManifest,
 } from "./cloud/manifest.js";
+export {
+	deploymentIdFor,
+	type ParsedProjectId,
+	PROJECT_FILE,
+	readProjectId,
+	saveProjectId,
+	type UnsavedProjectId,
+} from "./cloud/project-id.js";
 export {
 	BUILD_MANIFEST_PATH,
 	BuildError,

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fromJson, type JsonValue as ProtoJson } from "@bufbuild/protobuf";
@@ -10,6 +10,7 @@ import {
 } from "@hobo/cd-core";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
+	collectStream,
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
 	createRegistryFromProviders,
@@ -33,7 +34,12 @@ import {
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import { deploymentIdFor } from "../src/cloud/manifest.js";
+import {
+	deploymentIdFor,
+	folderName,
+	PROJECT_FILE,
+	saveProjectId,
+} from "../src/cloud/project-id.js";
 import {
 	createDownCommand,
 	createFixtureSession,
@@ -1311,10 +1317,7 @@ describe("hobo up consumes the build that hobo build wrote", () => {
 		);
 		const manifest = {
 			schemaVersion: "hobo.cd.build-manifest/v1",
-			bindle: path
-				.basename(cwd)
-				.toLowerCase()
-				.replace(/[^a-z0-9-]/g, "-"),
+			bindle: saveProjectId(cwd),
 			declarationHash: bindleHash,
 			artifacts: [
 				{
@@ -1413,4 +1416,97 @@ describe("hobo up stores the declaration the build names", () => {
 			);
 		});
 	});
+});
+
+describe("two projects with the same folder name", () => {
+	async function sameNamed(
+		use: (first: string, second: string) => Promise<void>,
+	): Promise<void> {
+		await withProject(HELLO_BINDLE, async (root) => {
+			const [first, second] = ["alice", "bob"].map((owner) =>
+				path.join(root, owner, "shop"),
+			) as [string, string];
+			for (const directory of [first, second]) {
+				await mkdir(directory, { recursive: true });
+				await writeBindle(directory, HELLO_BINDLE);
+			}
+			await use(first, second);
+		});
+	}
+
+	it("deploy, preview and take down only their own resources", async () => {
+		await sameNamed(async (first, second) => {
+			const { runtime, store } = harness();
+			const cli = cliFor(runtime);
+			const run = async (argv: string[], cwd: string) =>
+				envelopeOf((await cli.run([...argv, "--json"], { cwd })).stdout);
+			const deployed = await run(["up"], first);
+			expect(deployed.status).toBe("deployed");
+			const recorded = `deployment:${deployed.data.deploymentId}`;
+			const before = await collectStream(store, recorded);
+
+			const other = await run(["up"], second);
+			expect(other.data.deploymentId).not.toBe(deployed.data.deploymentId);
+			expect(other.data.delivery?.campId).not.toBe(
+				deployed.data.delivery?.campId,
+			);
+			expect((await run(["down"], second)).data.deploymentId).toBe(
+				other.data.deploymentId,
+			);
+			expect(await collectStream(store, recorded)).toEqual(before);
+		});
+	});
+
+	it("keeps the deployment when the folder is renamed", async () => {
+		await sameNamed(async (first) => {
+			const { runtime } = harness();
+			const cli = cliFor(runtime);
+			const before = envelopeOf(
+				(await cli.run(["up", "--json"], { cwd: first })).stdout,
+			);
+			const renamed = `${first}-renamed`;
+			await rename(first, renamed);
+			const after = envelopeOf(
+				(await cli.run(["up", "--json"], { cwd: renamed })).stdout,
+			);
+			expect(after.data.deploymentId).toBe(before.data.deploymentId);
+			expect(after.data.delivery?.campId).toBe(before.data.delivery?.campId);
+		});
+	});
+
+	it.each(["up", "down"])(
+		"refuses `%s` while live resources are recorded under the folder name",
+		async (verb) => {
+			await withProject(HELLO_BINDLE, async (cwd) => {
+				const { runtime, store } = harness();
+				const stream = `deployment:${folderName(cwd)}`;
+				await store.append(
+					stream,
+					[
+						{
+							type: "deployment.Imported",
+							data: {
+								deploymentId: folderName(cwd),
+								bindleHash: `sha256:${"0".repeat(64)}`,
+								resources: ["db"],
+							},
+						},
+					],
+					{
+						expectedSeq: 0,
+						actor: { kind: "user", id: "user:dev" },
+						tenant: createFixtureSession().tenant,
+					},
+				);
+				const before = await collectStream(store, stream);
+				const refused = envelopeOf(
+					(await cliFor(runtime).run([verb, "--json"], { cwd })).stdout,
+				);
+				expect(refused.code).toBe("HOBO_PROJECT_ID_MISSING");
+				expect(refused.remediation?.join(" ")).toContain("hobo import");
+				await expect(stat(path.join(cwd, PROJECT_FILE))).rejects.toThrow();
+				expect(await collectStream(store, stream)).toEqual(before);
+			});
+		},
+	);
 });

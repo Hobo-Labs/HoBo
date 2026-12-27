@@ -14,7 +14,9 @@ import {
 } from "@hobo/deployment-client";
 import { externalBoundaryRefusal } from "../cloud/boundaries.js";
 import { withExecution } from "../cloud/execution.js";
-import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
+import { folderNamedRefusal } from "../cloud/folder-named-deployment.js";
+import { loadProjectManifest } from "../cloud/manifest.js";
+import { saveProjectId } from "../cloud/project-id.js";
 import { stubResult } from "../cloud/stub.js";
 import type { CommandModule } from "../shell/registry.js";
 import { createPlanCommand } from "./plan.js";
@@ -93,7 +95,14 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule<"up"> {
 				: (deps.session ??
 					(await loadSession(projectDir)) ??
 					createFixtureSession());
-			const deploymentId = deploymentIdFor(projectDir);
+			const folderNamed = await folderNamedRefusal(
+				runtime.store,
+				projectDir,
+				session.tenant,
+				"up",
+			);
+			if (folderNamed !== undefined) return folderNamed;
+			const deploymentId = saveProjectId(projectDir);
 			const yard = createYardClient(runtime);
 			const config: {
 				-readonly [Key in keyof DeployConfig]: DeployConfig[Key];
