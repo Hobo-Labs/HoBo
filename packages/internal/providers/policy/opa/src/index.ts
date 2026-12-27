@@ -8,37 +8,9 @@ export type {
 	JsonValue,
 } from "@hobo/core/json";
 
-// The OPA/Rego policy engine behind the broker's gate-plane port, extracted
-// from `@hobo/broker` (the broker re-exports this
-// adapter, so `createOpaGatePlane` keeps its original import surface). Rego
-// is the broker's first-class external policy language
-// (contracts-policy-flags.md: the policy-engine port genuinely accepts
-// OPA/Rego and Cedar providers; the in-proc TypeScript policy pack stays the
-// default). This adapter maps the broker's Policy IR decision request onto an
-// OPA `input` document, queries the OPA Data API decision at
-// `hobo/broker/decision`, and lowers the Rego result back onto the
-// engine-neutral gate decision.
-//
-// The types below are STRUCTURAL mirrors of the broker's gate-plane port
-// (`@hobo/broker` planes.ts) — declared here so the dependency points
-// provider→contracts only and the broker can depend on this package without
-// a cycle. TypeScript's structural typing keeps them assignable.
-//
-// The Rego decision document contract (see docs/design/hobo-broker.md
-// §Policy languages for the reference policy):
-//   input:  { request: <Policy IR decision request>, costQuota: {...} }
-//   result: { effect: "allow"|"allow-degraded"|"deny"|"require-approval",
-//             reasons: [{ code, message, plane? }], policyIds?: [string] }
-//
-// Fail-closed: transport errors, non-200s, and undefined results DENY with
-// `policy-engine-unavailable` — an unreachable policy engine never allows.
-
-// public-contract: the Rego decision path the broker queries on the OPA Data API.
 export const OPA_DECISION_PATH = "hobo/broker/decision";
-// public-contract: the engine id recorded on OPA-evaluated policy.Decided facts.
 export const OPA_ENGINE_ID = "opa/rego@v1";
 
-// Structural mirror of the broker's RejectionPlane union.
 export type PolicyEnginePlane =
 	| "policy"
 	| "contracts"
@@ -47,7 +19,6 @@ export type PolicyEnginePlane =
 	| "connectors"
 	| "residency";
 
-// Structural mirror of the broker's RejectionReason.
 export interface PolicyEngineReason {
 	plane: PolicyEnginePlane;
 	code: string;
@@ -56,7 +27,6 @@ export interface PolicyEngineReason {
 
 export type PolicyDecidedEvent = JsonObject;
 
-// Structural mirror of the broker's GateDecision.
 export interface PolicyEngineDecision {
 	effect: GatekeeperEffect;
 	reasons: PolicyEngineReason[];
@@ -79,7 +49,6 @@ export interface PolicyEngineResponse {
 	json(): Promise<JsonValue>;
 }
 
-// Structural mirror of the broker's GatePlane port.
 export interface PolicyEnginePlanePort {
 	evaluate(input: {
 		request: PolicyDecisionRequest;
@@ -87,8 +56,6 @@ export interface PolicyEnginePlanePort {
 	}): PolicyEngineDecision | Promise<PolicyEngineDecision>;
 }
 
-// Structural mirror of the broker's FetchLike (injected transport — the
-// adapter never reaches for a global fetch).
 export type PolicyEngineFetch = (
 	url: string,
 	init: {
@@ -102,8 +69,6 @@ export interface OpaGatePlaneOptions {
 	endpoint: string;
 	fetchFn: PolicyEngineFetch;
 	decisionPath?: string;
-	// Resolves the OPA credential out of the token broker when the sidecar or
-	// remote OPA requires one; never a raw secret held here.
 	tokenProvider?: () => Promise<string> | string;
 }
 
@@ -195,8 +160,6 @@ function policyDecidedEvent(
 	};
 }
 
-// Parse-don't-validate over the untrusted Rego result: only well-formed
-// reasons survive, and an unknown effect fails closed to deny.
 function parseRegoResult(
 	raw: JsonValue | undefined,
 	request: PolicyDecisionRequest,
