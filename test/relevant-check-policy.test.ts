@@ -1848,3 +1848,17 @@ test("whole-tree checks need no workspace beyond the plugin build's install", ()
 					name,
 				);
 });
+
+test("the formal proofs a change reaches run locally, and none run for a change no proof reads", () => {
+	const proofChecks = (skills: "all" | readonly string[]) =>
+		plan(["scripts/ci/github-allowance.mts"], {
+			proofs: { needed: skills.length > 0, reason: "", skills },
+		})
+			.checks.map(({ args }) => args.join(" "))
+			.filter((args) => args.includes("changed-proofs"));
+	assert.deepEqual(proofChecks(["verify-a", "verify-b"]), [
+		"scripts/checks/changed-proofs.mts verify-a verify-b",
+	]);
+	assert.deepEqual(proofChecks("all"), ["scripts/checks/changed-proofs.mts"]);
+	assert.deepEqual(proofChecks([]), []);
+});
