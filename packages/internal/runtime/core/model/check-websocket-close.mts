@@ -58,29 +58,35 @@ function check(
 
 try {
 	check("WebSocketClose", source, config);
-	for (const [index, [before, after, invariant]] of [
+	for (const [index, [before, after, invariant]] of (
 		[
-			'Send == /\\ state = "open" /\\ result = "none" /\\ sent < 1',
-			"Send == /\\ sent < 1",
-			"NoSendAfterDispatch",
-		],
-		[
-			'Deny == /\\ state = "open" /\\ result = "none"',
-			'Deny == /\\ state \\in {"open", "closing"} /\\ result \\in {"none", "pending"}',
-			"NoFalseDenial",
-		],
-		[
-			'CloseEvent == /\\ state = "closing"',
-			'CloseEvent == /\\ state \\in {"open", "closing"}',
-			"EventAfterDispatch",
-		],
-		[
-			'CloseEvent == /\\ state = "closing" /\\ ~active',
-			'CloseEvent == /\\ state = "closing"',
-			"NoCloseWhileActive",
-		],
-		["/\\ (localSuccess \\/ externalEvidence)", "/\\ TRUE", "CloseHasEvidence"],
-	].entries()) {
+			[
+				'Send == /\\ state = "open" /\\ result = "none" /\\ sent < 1',
+				"Send == /\\ sent < 1",
+				"NoSendAfterDispatch",
+			],
+			[
+				'Deny == /\\ state = "open" /\\ result = "none"',
+				'Deny == /\\ state \\in {"open", "closing"} /\\ result \\in {"none", "pending"}',
+				"NoFalseDenial",
+			],
+			[
+				'CloseEvent == /\\ state = "closing"',
+				'CloseEvent == /\\ state \\in {"open", "closing"}',
+				"EventAfterDispatch",
+			],
+			[
+				'CloseEvent == /\\ state = "closing" /\\ ~active',
+				'CloseEvent == /\\ state = "closing"',
+				"NoCloseWhileActive",
+			],
+			[
+				"/\\ (localSuccess \\/ externalEvidence)",
+				"/\\ TRUE",
+				"CloseHasEvidence",
+			],
+		] as const
+	).entries()) {
 		if (source.split(before).length !== 2)
 			throw new Error(`mutation target changed: ${before}`);
 		check(

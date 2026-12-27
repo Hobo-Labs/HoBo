@@ -42,43 +42,45 @@ function check(name: string, model: string, cfg: string, violation?: string) {
 }
 try {
 	check("WebSocketConnect", source, config);
-	for (const [index, [before, after, invariant]] of [
+	for (const [index, [before, after, invariant]] of (
 		[
-			'Deny == /\\ phase = "idle" /\\ ~authorized',
-			'Deny == /\\ phase = "connecting"',
-			"DeniedBeforeDispatch",
-		],
-		[
-			"/\\ phase' = \"connected\" /\\ opened' = TRUE",
-			"/\\ phase' = \"connected\" /\\ opened' = FALSE",
-			"HandleRequiresOpen",
-		],
-		[
-			'Open == /\\ phase = "connecting" /\\ authorized',
-			'Open == /\\ phase = "connecting"',
-			"HandleRequiresOpen",
-		],
-		[
-			'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown"\n           /\\ UNCHANGED <<authorized, reserved, slot,',
-			'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown" /\\ reserved\' = FALSE\n           /\\ UNCHANGED <<authorized, slot,',
-			"UnknownHoldsCapacity",
-		],
-		[
-			'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown"\n           /\\ UNCHANGED <<authorized, reserved, slot,',
-			'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown" /\\ slot\' = FALSE\n           /\\ UNCHANGED <<authorized, reserved,',
-			"SlotHeldUntilOpenSettles",
-		],
-		[
-			'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = FALSE /\\ slot\' = FALSE',
-			'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = FALSE /\\ slot\' = slot',
-			"UndispatchedResultFreesCapacity",
-		],
-		[
-			'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = FALSE /\\ slot\' = FALSE',
-			'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = reserved /\\ slot\' = FALSE',
-			"UndispatchedResultFreesCapacity",
-		],
-	].entries()) {
+			[
+				'Deny == /\\ phase = "idle" /\\ ~authorized',
+				'Deny == /\\ phase = "connecting"',
+				"DeniedBeforeDispatch",
+			],
+			[
+				"/\\ phase' = \"connected\" /\\ opened' = TRUE",
+				"/\\ phase' = \"connected\" /\\ opened' = FALSE",
+				"HandleRequiresOpen",
+			],
+			[
+				'Open == /\\ phase = "connecting" /\\ authorized',
+				'Open == /\\ phase = "connecting"',
+				"HandleRequiresOpen",
+			],
+			[
+				'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown"\n           /\\ UNCHANGED <<authorized, reserved, slot,',
+				'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown" /\\ reserved\' = FALSE\n           /\\ UNCHANGED <<authorized, slot,',
+				"UnknownHoldsCapacity",
+			],
+			[
+				'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown"\n           /\\ UNCHANGED <<authorized, reserved, slot,',
+				'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown" /\\ slot\' = FALSE\n           /\\ UNCHANGED <<authorized, reserved,',
+				"SlotHeldUntilOpenSettles",
+			],
+			[
+				'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = FALSE /\\ slot\' = FALSE',
+				'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = FALSE /\\ slot\' = slot',
+				"UndispatchedResultFreesCapacity",
+			],
+			[
+				'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = FALSE /\\ slot\' = FALSE',
+				'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = reserved /\\ slot\' = FALSE',
+				"UndispatchedResultFreesCapacity",
+			],
+		] as const
+	).entries()) {
 		if (source.split(before).length !== 2)
 			throw new Error(`mutation target changed: ${before}`);
 		check(
