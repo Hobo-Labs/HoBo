@@ -89,7 +89,6 @@ import {
 
 export { ciUsageAtOrBefore, compareCiUsageInstants, validCiUsageWindow };
 
-/** A conservative bootstrap increase is operator policy, not a new usage observation. */
 function preservesObservedSandboxPricing(
 	previous: SandboxPricing | undefined,
 	next: SandboxPricing | undefined,
@@ -410,7 +409,6 @@ export function leaseRunAttempt(lease: Lease): number {
 		: lease.runAttempt + lease.budgetAdmissionAttempt - 1;
 }
 
-/** Measured CI-local context; financial bounds are independently supplied by the parent hook. */
 export function ciLeasePolicyMeasurements(
 	lease: Lease,
 	leases: readonly Lease[],
@@ -446,7 +444,6 @@ export function ciLeasePolicyMeasurements(
 	];
 }
 
-/** A trusted publisher confirms an existing conservative, zero-credit rate. */
 export interface RateReattestation {
 	accountId: string;
 	offerId: string;
@@ -455,7 +452,6 @@ export interface RateReattestation {
 	sourceUrl: string;
 }
 
-/** A journal row as the event it stores and its position. */
 function sequenced(row: Record<string, SqliteOutputValue>): SequencedCiEvent {
 	return create(SequencedCiEventSchema, {
 		seq: z.number().int().parse(row.seq),
@@ -479,7 +475,6 @@ function validatePolicyControlRecord(
 const ACCOUNT_EVENTS =
 	"SELECT seq, body FROM events INDEXED BY events_account_seq WHERE json_extract(body,'$.accountId')=?";
 
-/** Single-writer partition. Events and their materialized lease view commit together. */
 export class LeaseStore {
 	private readonly db: SqliteConnection;
 	private transactionDepth = 0;
@@ -506,7 +501,6 @@ export class LeaseStore {
 	close(): void {
 		this.db.close();
 	}
-	/** Run `fn` in this partition's write transaction (nested calls become savepoints). */
 	atomic<T>(fn: () => T): T {
 		return this.transaction(fn);
 	}
@@ -547,20 +541,8 @@ export class LeaseStore {
 			.all()
 			.map((row) => fromJsonString(CiEventSchema, z.string().parse(row.body)));
 	}
-	/**
-	 * An account's events after a journal position, oldest first; without a
-	 * position, its newest ones. `seq` is the journal's own key, so a position
-	 * handed back as `after` never skips or repeats an event.
-	 *
-	 * The statement names the account index it reads through, so the read
-	 * touches the account's own events and nothing of any other account's,
-	 * however long the journal is. Left to choose, SQLite could walk the whole
-	 * journal, which stops this single-threaded store, and its host, for as
-	 * long as the journal is long; without the index the read fails instead.
-	 */
 	eventsSince(cursor: EventCursor): CiEventPage {
 		const { accountId, after, limit } = eventCursorBounds(cursor);
-		// One more than the page holds, to say whether the account has more.
 		const rows =
 			after === undefined
 				? this.db
@@ -572,14 +554,12 @@ export class LeaseStore {
 						.all(accountId, after, limit + 1);
 		return accountEventPage(rows.map(sequenced), cursor);
 	}
-	/** The journal's newest position; zero while it is empty. */
 	journalHead(): number {
 		const row = this.db
 			.prepare("SELECT coalesce(max(seq),0) AS head FROM events")
 			.get();
 		return z.object({ head: z.number().int() }).parse(row).head;
 	}
-	/** The account whose connection holds this job's repository right now. */
 	private jobOwner(job: Job): string {
 		return jobAccountId(
 			this.configuration()?.configuration.connections ?? [],
@@ -751,7 +731,6 @@ export class LeaseStore {
 				}
 		}
 	}
-	/** Compare-and-swap platform policy, with its audit event in the lease partition. */
 	configure(
 		configuration: Configuration,
 		expectedRevision: number,
@@ -905,7 +884,6 @@ export class LeaseStore {
 			return state;
 		});
 	}
-	/** Commit account settings and desired intent in one revision-fenced transaction. */
 	configureWithRecord(
 		configuration: Configuration,
 		expectedRevision: number,
@@ -920,7 +898,6 @@ export class LeaseStore {
 			return state;
 		});
 	}
-	/** Renew only rate evidence; never advance the financial usage watermark. */
 	reattestRate(
 		input: RateReattestation,
 		expectedRevision: number,
@@ -1203,7 +1180,6 @@ export class LeaseStore {
 			return undefined;
 		});
 	}
-	/** Re-admit the exact held offer against durable policy immediately before allocation. */
 	authorizePipelineStart(
 		id: string,
 		account: Account,
@@ -1683,7 +1659,6 @@ export class LeaseStore {
 			Date.parse(earliestCiReceipt(at, [lease.createdAt, ...receipts]))
 		);
 	}
-	/** Expire only untouched demand. Once provider work may exist, keep its hold. */
 	expireQueued(job: Job, at: string, expectedRevision?: number): boolean {
 		return this.transaction(() => {
 			if (
@@ -1946,7 +1921,6 @@ export class LeaseStore {
 					}
 				}
 			}
-			// Original-job completion NEVER releases a host reservation.
 		});
 	}
 	settle(
@@ -2063,7 +2037,6 @@ export class LeaseStore {
 			this.append(lease, "ci.PipelineResultObserved", at);
 		});
 	}
-	/** Positive provider final usage, bound to the durable execution identity. */
 	settlePipelineUsage(
 		id: string,
 		observation: PipelineUsageObservation,
@@ -2129,7 +2102,6 @@ export class LeaseStore {
 			return lease;
 		});
 	}
-	/** Reconcile delayed native financial finality without creating any execution resource. */
 	reconcileSharedBudget(
 		id: string,
 		paidMicros: number,
@@ -2307,9 +2279,9 @@ export class LeaseStore {
 	}
 	recover(at: string): void {
 		for (const lease of this.all()) {
-			if (lease.pipelineId && lease.state === "reserved") {
-				// No backend call can precede PipelineStarted. Release untouched
-				// reservations so a restarted coordinator can re-admit current policy.
+			const reservedBeforePipelineStarted =
+				lease.pipelineId && lease.state === "reserved";
+			if (reservedBeforePipelineStarted) {
 				this.transition(
 					lease.id,
 					["reserved"],
@@ -2334,7 +2306,6 @@ export class LeaseStore {
 			);
 		}
 	}
-	/** Rebuild query state from the append-only event log; terminal tombstones are separate intake state. */
 	rebuild(): void {
 		this.transaction(() => {
 			this.db.exec(
