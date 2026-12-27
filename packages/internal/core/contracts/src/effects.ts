@@ -46,7 +46,7 @@ export type DomainEffect = (typeof DOMAIN_EFFECTS)[number];
 
 export type EffectKind = CapabilityEffect | DomainEffect;
 
-// domain-view: deliberate refined domain type, permanent by design.
+// domain-view:
 export interface EffectSpec {
 	readonly schemaVersion: typeof EFFECT_SPEC_SCHEMA_VERSION;
 	readonly purity: PurityLevel;
@@ -248,7 +248,7 @@ export function isEffectWideningBreaking(
 	);
 }
 
-// domain-view: deliberate refined domain type, permanent by design.
+// domain-view:
 export interface EffectManifest {
 	readonly schemaVersion: typeof EFFECT_MANIFEST_SCHEMA_VERSION;
 	readonly contractId: string;
