@@ -174,7 +174,7 @@ async function sameCheckoutCopy(
 	return holders
 		?.split("\0")
 		.filter((file) => file !== "")
-		.map((file) => path.resolve(top, file, "../.."))
+		.map((file) => path.dirname(path.dirname(path.resolve(top, file))))
 		.find((directory) => directory !== projectDir);
 }
 
