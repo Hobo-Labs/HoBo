@@ -23,7 +23,10 @@ import {
 	relayRunsOn,
 	skipPropagationFindings,
 } from "../checks/lint-actions.ts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { testRunner } from "./support/test-runner.ts";
+
+readsLiveTree("packages/internal/**/*.{ts,sh,yml}");
 
 const { describe, it } = await testRunner();
 

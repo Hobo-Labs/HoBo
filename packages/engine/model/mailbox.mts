@@ -1171,7 +1171,8 @@ const step = encodingBody.match(
 )?.[1];
 ok(siblings && step);
 const slotStep = read("EvidenceSlots.smt2").split("(push)")[0];
-ok(slotStep?.includes("(define-fun keysAfter"));
+ok(slotStep);
+ok(slotStep.includes("(define-fun keysAfter"));
 const slotPrefix =
 	`
 (declare-const priorSize Int)

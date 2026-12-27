@@ -3,6 +3,7 @@ import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { describe, expect, it } from "vitest";
 import {
 	type AccountIdentity,
+	CLOUD_EVENTS,
 	claimDeployment,
 	claimMachineDeployment,
 	createInProcessCredentialBroker,
@@ -295,6 +296,37 @@ describe("deployment ownership", () => {
 		expect(await hold("acme")).toBe("held");
 		expect(await hold("alice")).toBe("denied");
 		expect(h.log).toHaveLength(3);
+	});
+
+	it("records the holder again when a deployment returns after a teardown", async () => {
+		const h = harness();
+		const scope = { tenant: TENANT, actor: user("alice"), identity: here };
+		const hold = () => holdDeployment(h.store, deploymentId, scope);
+		const ended = {
+			type: CLOUD_EVENTS.DeploymentRolledBack,
+			data: { deploymentId },
+		};
+		await hold();
+		await h.record(ended, user("alice"));
+		expect(await hold()).toBe("held");
+		expect(await hold()).toBe("held");
+		expect(h.log.map(({ type }) => type)).toEqual([
+			CLOUD_EVENTS.DeploymentHeld,
+			CLOUD_EVENTS.DeploymentRolledBack,
+			CLOUD_EVENTS.DeploymentHeld,
+		]);
+		expect(foldDeploymentOwnership(h.log)).toMatchObject({
+			holder: user("alice"),
+			holderIdentity: here,
+		});
+	});
+
+	it("records the holder when a delivery joins a deployment the gateway admitted", async () => {
+		const h = harness();
+		await h.admit("alice");
+		const scope = { tenant: TENANT, actor: user("alice") };
+		await holdDeployment(h.store, deploymentId, scope);
+		expect(h.log.at(-1)?.type).toBe(CLOUD_EVENTS.DeploymentHeld);
 	});
 
 	it("records no claim for an unusable account or from a system principal", async () => {

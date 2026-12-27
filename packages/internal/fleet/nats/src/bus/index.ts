@@ -282,6 +282,13 @@ export function natsBusConnectorOver(clients: NatsClients): FleetBusConnector {
 						log("hobo_fleet_bus_status", { status, member: keys.memberId });
 						void prepare();
 					},
+					onSkipped: ({ subject, sequence }) =>
+						log("hobo_fleet_bus_status", {
+							status: "message-skipped",
+							member: keys.memberId,
+							subject,
+							sequence,
+						}),
 				},
 				clients,
 			);
@@ -318,6 +325,12 @@ export async function authorityBusOver(
 		{
 			consumerName: () => `${role}_${randomBytes(8).toString("hex")}`,
 			onStatus: (status) => input.log("hobo_fleet_bus_status", { status }),
+			onSkipped: ({ subject, sequence }) =>
+				input.log("hobo_fleet_bus_status", {
+					status: "message-skipped",
+					subject,
+					sequence,
+				}),
 		},
 		clients,
 	);

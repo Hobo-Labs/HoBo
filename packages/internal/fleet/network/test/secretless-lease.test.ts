@@ -123,11 +123,21 @@ describe("secretless tcp leases", () => {
 
 	it("stops the listener by itself when the lease expires", async () => {
 		const shortLived = createSecretlessConnector({ leaseTtlSeconds: 0.05 });
-		const lease = await shortLived.openLease({ protocol: "tcp", targetRef });
-		await vi.waitFor(() =>
-			expect(dialEndpoint(lease.localEndpoint)).rejects.toThrow("ECONNREFUSED"),
-		);
-		expect(shortLived.listLeases()).toEqual([]);
+		vi.useFakeTimers({
+			now: OPENED,
+			toFake: ["Date", "setTimeout", "clearTimeout"],
+		});
+		try {
+			const lease = await shortLived.openLease({ protocol: "tcp", targetRef });
+			await vi.advanceTimersByTimeAsync(50);
+			await expect(dialEndpoint(lease.localEndpoint)).rejects.toThrow(
+				"ECONNREFUSED",
+			);
+			expect(shortLived.listLeases()).toEqual([]);
+		} finally {
+			vi.useRealTimers();
+			await shortLived.close();
+		}
 	});
 
 	it("refuses an expired lease before its timer runs", async () => {

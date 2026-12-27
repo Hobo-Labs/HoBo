@@ -16,6 +16,7 @@ to see a working example without an account. HoBo is in pre-release.
 
 Already chose an app?
 
+- [Use Nod for the first time](/HoBo/guide/nod/) · From browser example to removal
 - [Set up Nod](/HoBo/guide/getting-started/#set-up-nod-on-a-computer-you-control) · Your own assistant
 - [Understand the cost](/HoBo/guide/getting-started/#understand-what-you-could-pay) · Before you pay
 - [Reconnect a model](/HoBo/guide/getting-started/#reconnect-a-model) · When Nod stops answering
@@ -30,13 +31,13 @@ Already chose an app?
 1. [Open Nod on the examples page](/HoBo/examples/#nod).
 2. Select **Edit rules**, choose **Keep it on this device** and select
    **Apply rules**. The default rule also publishes a public Netlify copy.
-3. Select **Run app** and enter a name.
+3. Select **Run app**. When Nod opens, ask it to draft a short message.
 
-- **Expect:** a greeting with that name. There’s no account, cloud bill or
+- **Expect:** a draft in the same tab. There’s no account, cloud bill or
   public URL. The app stops when you close the tab. Browser settings may stay.
 - **If it fails:** read the message beside the button and reload to try again.
   If **This browser** says **Unsupported**, use the local tutorial below.
-- **Next:** [try Nod](/HoBo/guide/getting-started/#set-up-nod-on-a-computer-you-control)
+- **Next:** [follow your first use of Nod](/HoBo/guide/nod/)
   or [check what you could pay](/HoBo/guide/getting-started/#understand-what-you-could-pay).
 
 ## Develop on my computer

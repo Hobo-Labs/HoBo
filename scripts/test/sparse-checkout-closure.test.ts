@@ -4,14 +4,19 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	formatFinding,
-	gitRepo,
-	requiredClosure,
-	type SparseRepo,
 	scanLanes,
 	scanRepository,
 	scanWorkflow,
 	sparseCovers,
 } from "../checks/sparse-checkout-closure.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+import {
+	gitRepo,
+	requiredClosure,
+	type SparseRepo,
+} from "../lib/required-closure.mts";
+
+readsLiveTree("**/package.json", "**/*.{ts,mts,sh}");
 
 const root = join(import.meta.dirname, "..", "..");
 const fixture =

@@ -58,7 +58,11 @@ async function project(shared?: YardRuntime) {
 			}),
 		run: async (...args: string[]) => {
 			const { stdout } = await cli.run([...args, "--json"], { cwd });
-			return JSON.parse(stdout.replaceAll(cwd, "<project>"));
+			return JSON.parse(
+				stdout
+					.replaceAll(cwd, "<project>")
+					.replaceAll(deploymentIdFor(cwd), "<deployment>"),
+			);
 		},
 		recorded: async () =>
 			(await collectStream(runtime.store, `deployment:${deploymentIdFor(cwd)}`))
@@ -229,7 +233,10 @@ describe("a deployment another account owns", () => {
 				verb: "down",
 				emitProgress: () => {},
 			});
-			return JSON.stringify(result);
+			return JSON.stringify(result).replaceAll(
+				deploymentIdFor(p.cwd),
+				"<deployment>",
+			);
 		};
 		expect(await down(owned)).toContain("needs-human");
 		expect(await down(owned)).toBe(await down(absent));
@@ -265,7 +272,10 @@ describe("a deployment another account owns", () => {
 				verb: "down",
 				emitProgress: () => {},
 			});
-			return JSON.stringify(result);
+			return JSON.stringify(result).replaceAll(
+				deploymentIdFor(p.cwd),
+				"<deployment>",
+			);
 		};
 		expect(await deletion(owned)).toContain("HOBO_LOCAL_DELETE_UNAVAILABLE");
 		expect(await deletion(owned)).toBe(await deletion(absent));

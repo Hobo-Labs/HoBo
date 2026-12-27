@@ -53,8 +53,16 @@ listener and drops its open connections. Renewal never extends a lease past
 `maxLeaseLifetimeSeconds` from when it was opened (four lease TTLs unless
 set). `close` ends every lease.
 
+The expiry test advances the lease timer before dialing the real TCP listener.
+It checks for connection refusal before listing leases because listing them can
+itself close an expired listener.
+
 The PostgreSQL suite runs in the `data-live` CI lane, and locally when
 `HOBO_TEST_POSTGRES_URL` names a superuser on a disposable server. It adds a password rule for its own role to that server's
 `pg_hba.conf` and restores the file afterwards.
 
 The overlay transport tests wait for the handler calls they expect and do not sleep.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

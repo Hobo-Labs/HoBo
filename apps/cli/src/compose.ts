@@ -131,6 +131,7 @@ import {
 	createProductionHostingExecution,
 	type ProductionHostingExecutionOptions,
 } from "./hosting-execution.js";
+import { createBareMetalProvider } from "./local-provider.js";
 import { ownedTempDir } from "./owned-temp-dir.js";
 import { ownerKeys, PULUMI_STATE_KEY } from "./owner-key-vault.js";
 import {
@@ -721,9 +722,15 @@ function createYardRuntimeOverStore(
 			store,
 			streamId: REGISTRY_STREAM,
 			base: createRegistryFromProviders([toRegistrableProvider(cloudflare)]),
+			builtIn: defaultProviders().map(({ id }) => id),
 		}),
 	};
 }
+
+export const defaultProviders = (): readonly RegistrableProvider[] => [
+	toRegistrableProvider(createCloudflareProvider()),
+	createBareMetalProvider(),
+];
 
 export interface ProductionYardRuntimeOptions
 	extends DefaultYardRuntimeOptions {

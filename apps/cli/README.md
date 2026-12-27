@@ -286,11 +286,11 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations, members and workspaces, review provider
-capabilities, and see the recorded status and topology of their projects. It
-listens on `127.0.0.1:8792` unless you pass `--host` and `--port`. Put a TLS
-proxy that keeps the `Host` header in front of it. It serves none of the routes
-of `hobo serve control`.
+manage their organizations, members, workspaces, projects and provider catalogs.
+They can review provider capabilities and see the recorded status and topology
+of their projects. It listens on `127.0.0.1:8792` unless you pass `--host` and
+`--port`. Put a TLS proxy that keeps the `Host` header in front of it. It serves
+none of the routes of `hobo serve control`.
 
 ```json
 {
@@ -344,9 +344,10 @@ of `hobo serve control`.
   member of the organization that lists its project. After a hand-over to someone
   outside the organization, the pages say "Missing".
 - Under "Capabilities", an owner or operator requests a provider by its manifest
-  and an owner who did not request it approves or refuses that version.
-  `hobo plan` and `hobo deploy` do not use these decisions yet: they read the
-  providers added with `hobo add` and `hobo registry add`.
+  and an owner who did not request it approves or refuses that version. A
+  provider that is already added is listed with a button that requests a review
+  of the installed version. [Capability reviews](#capability-reviews) says where
+  a decision applies.
 
 Add `marketplace` to let people browse a registry's entries:
 
@@ -366,12 +367,51 @@ Add `marketplace` to let people browse a registry's entries:
   gives its fields. Nothing the registry sends can change it.
 - A private publisher names one tenant and one organization ID, the last part of
   that organization's address in the console. Only its members see the entries.
+- An entry's page also says, for each of the reader's organizations, whether its
+  catalog allows the provider that the entry runs on, and the owner's reason. A
+  catalog decides on providers, so it never decides on the entry itself. The same
+  decision applies to both names of a provider, such as `cloudflare` and
+  `@hobo/cloud-cloudflare`. An answer that cannot be
+  given is shown as such, never as allowed.
 - The pages only show entries. They install nothing.
 
 Without `marketplace` the console has no marketplace pages.
 
-Organizations and capability reviews are kept in `$HOBO_HOME/console`, beside
-the recorded deployments.
+An owner decides under Catalogs which providers the organization's projects may
+use: those installed in this HoBo home and those that HoBo can deliver to.
+[Organization catalogs](#organization-catalogs) says where a decision applies.
+A provider with a package name and a short name, such as `@hobo/cloud-cloudflare`
+and `cloudflare`, is listed once, and the decision applies to both names.
+CI runner hosts and providers of your own Yards are not listed, so the rule for
+providers without a decision applies to them.
+
+The Audit page shows an owner who did what, when and to which resource in an
+organization and its projects. It shows what happened to a deployment while the
+person who held it was a member, and what whoever added the project did before
+they first joined. What a person did between leaving and rejoining stays hidden.
+After the deployment passes to someone else, or its holder leaves, only requests
+to erase a person still appear. Keep an old provider in `signIn` for as long as
+you need the history of its accounts.
+
+A person has one name in an organization, such as `login.example.com/ada`, and
+another in a deployment, `user:ada`. Search for the part they share, `ada`.
+Erasing one name does not erase the other.
+
+To delete a project, its owner in the organization must also hold its deployment.
+The console asks how to recover each resource that holds data, then runs the same
+teardown checks as `hobo down`. It destroys resources itself only when the command
+was composed with a runtime that needs nothing from the project, such as
+`createComposedHoboCli({ yardRuntime })`. Otherwise the deletion fails and says to
+run `hobo down` in the project. Continue the deletion in the console afterwards.
+A project that HoBo CD delivers can be deleted only from a console composed with that
+CD runtime.
+A project with budgeted hosting cannot be deleted in the console, because its
+shutdown is not recorded where the console can check it. Run `hobo down` in the
+project, then archive it in the console. A deployment that HoBo did not record in this home,
+such as one started with a local `hobo up`, is not listed and keeps running.
+
+Organizations, project settings, catalog decisions and capability reviews are
+kept in `$HOBO_HOME/console`, beside the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
 signs everyone out. Run one instance for each home.
 
@@ -1695,6 +1735,18 @@ route changes remain owner-managed.
 - A refused `hobo ci up` stays refused for its commit. Deliver a new commit.
 - Approving a private provider lets plans select it. Deploying to it also needs an installed implementation. A manifest alone cannot provision anything.
 
+## Capability reviews
+
+Wherever an [organization catalog](#organization-catalogs) applies, the organization's reviews apply too. Both must allow a provider.
+
+- A provider added with `hobo add` or `hobo registry add` is refused until the organization approves exactly the installed version. Installing a changed manifest needs a new review. The refusal names the version and, after a decision, the owner's reason.
+- The providers that HoBo sets up itself, `@hobo/cloud-cloudflare` and `local`, need no review. The catalog decides about them.
+- HoBo CD and Yards know a provider only by its ID. They refuse one that an owner refused in every version decided on.
+- Nobody can approve their own request, so an organization needs a second owner to use an added provider.
+- If the reviews cannot be read, planning stops. `hobo down` does not read them, so a running deployment can still be removed.
+
+The limits listed for catalogs hold here too: with a remote broker, `hobo up` reads neither.
+
 ## Deployment and build execution
 
 Without a selected live cloud backend, product `up` hosts the source Bindle in
@@ -2676,6 +2728,8 @@ refused rather than shadowed.
   To hand an existing resource to the deployment, list the name the refusal
   quotes in `HOBO_IMPORT_RESOURCES`, separated by commas. A resource that
   carries another deployment's mark is refused all the same.
+  Tests read a project's deployment id with `deploymentIdFor`; they never spell
+  out the folder name.
 - **`destroy` refuses what it cannot route.** "Already gone" at the provider is
   success (the resolvers treat a 404 that way), but a teardown whose plan cannot
   be recovered throws rather than reporting a green no-op over a real, billed
@@ -3027,8 +3081,9 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 `local`. It lists `cd` (status and logs only) and the first three sources
 below. `--signals <absolute registration file>` adds the others for one
 service. A source the registration does not configure is not listed.
-The monitoring server can list incidents without loading deployment commands.
-MCP loads the CI argument parser and the access command on demand.
+The monitoring server loads what these three sources read before it serves,
+so a slow start never uses up a read's 3 seconds. The full server loads the
+CI argument parser and the access command on demand.
 
 | Source | Rows |
 |---|---|

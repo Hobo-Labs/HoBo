@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import {
 	listPackageDirs,
@@ -44,6 +45,8 @@ import {
 	stubPackages,
 } from "../release/stage-release-oci-app.mts";
 import { SDK_PACKAGES } from "../release/stage-sdk-artifacts.mts";
+
+readsLiveTree("**/package.json");
 
 const root = join(import.meta.dirname, "..", "..");
 

@@ -40,7 +40,12 @@ original path so existing comments remain allowed while newly added comments
 are checked. During a staged merge it compares against every parent, so content
 inherited unchanged from either side is not treated as a new merge edit. A
 multiline comment assembled from changes on both sides is still checked. The
-PR check still examines the full diff against its base. An edit to an existing
+PR check still examines the full diff against its base.
+[`scripts/checks/comment-free-packages.json`](../../scripts/checks/comment-free-packages.json)
+lists the packages that hold no explanatory comments. A changed file in a listed
+package is checked whole, so an existing comment there is refused too, and a
+change to the list checks every file of every listed package. Add a package to
+the list once its comments are gone, and update its entry when it moves. An edit to an existing
 planning or design document passes when it only removes lines or repoints
 existing links, with their text unchanged, to Linear or to a commit-pinned
 `https://github.com/Hobo-Labs/HoBo/blob/<sha>/` URL; repointing a link to any
@@ -93,6 +98,9 @@ each check; one listed skill found the right check in 85% of eval runs against
 do not by themselves prove implementation refinement or external effects. The
 budget-routing Z3 proof treats settled cost above the reserved hold as outside
 its inductive cap, aligned with truthful overrun recording at confirmation.
+A check that tests a scratch copy of root scripts takes the files to copy from
+`requiredClosure` in `scripts/lib/required-closure.mts`, which follows the
+imports, so a new import needs no list edited in the check.
 
 The `verify-broker-budget-authority` check's BrokerBudget model keeps unused-release evidence and final settlement evidence mutually exclusive, so a reservation cannot be claimed after unused evidence is recorded, cannot carry both evidence kinds, and cannot be released once final evidence exists.
 
@@ -304,7 +312,7 @@ Local selection follows imports through workspace `src/bin/*.ts` entrypoints. A 
 - its `test` script is not a plain `vitest run`;
 - it has a `posttest` script, or a `pretest` script other than ensure-built, because a subset run would skip them.
 
-A test whose own imports Sovra cannot resolve (a dynamic template-literal `import()`, or a module that is not installed) runs whenever its package changes. A root or document change selects the root tests (`scripts/`, `test/`) that name the file: by its path for a document inside a package, by its file name otherwise. Repository-wide inputs (lockfile, root configs, `test/setup/`) affect every workspace. They run `turbo run test --affected` only when `HOBO_ALLOW_BROAD_TESTS=1` or `CI` is set; otherwise only the changed workspaces' suites run. A platform without a Sovra binding falls back the same way. `--explain` prints the plan without running it and `--json` prints it as JSON. `pnpm run agent:check` uses the same selection for workspace tests, and runs it when a workspace's source, tests, manifest, `tsconfig`, or `vitest.config.ts` / `vite.config.ts` changes. `pnpm run test:watch` starts one `vitest watch` per selected package, plus `turbo watch build` for the packages whose `dist/` the selection crosses, so later edits rerun through Vitest's own module graph.
+A test whose own imports Sovra cannot resolve (a dynamic template-literal `import()`, or a module that is not installed) runs whenever its package changes. A root or document change selects the root tests (`scripts/`, `test/`) that name the file: by its path for a document inside a package, by its file name otherwise. Repository-wide inputs (lockfile, root configs, `test/setup/`) affect every workspace. They run `turbo run test --affected` only when `HOBO_ALLOW_BROAD_TESTS=1` or `CI` is set; otherwise only the changed workspaces' suites run. A platform without a Sovra binding falls back the same way. `--explain` prints the plan without running it and `--json` prints it as JSON. When `pnpm-lock.yaml` is newer than the Vitest module cache in `node_modules/.vitest-cache`, the command clears that cache once before it starts the runs. Vitest otherwise clears it from the first run that notices the change, while the others are reading it. `pnpm run agent:check` uses the same selection for workspace tests, and runs it when a workspace's source, tests, manifest, `tsconfig`, or `vitest.config.ts` / `vite.config.ts` changes. `pnpm run test:watch` starts one `vitest watch` per selected package, plus `turbo watch build` for the packages whose `dist/` the selection crosses, so later edits rerun through Vitest's own module graph.
 
 ## The tools
 

@@ -10,10 +10,12 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
-
 import ts from "typescript";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { PINS_FILE, parsePins } from "../lib/pins.ts";
 import { readWorkspaceGlobs } from "../lib/workspace-packages.mts";
+
+readsLiveTree("packages/**/*.{ts,tsx,mts}");
 
 const root = join(import.meta.dirname, "../..");
 const SUBMODULE = "external/ts-autocode";

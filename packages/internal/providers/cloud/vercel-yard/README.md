@@ -17,3 +17,5 @@ project ID, deployment ID and URL. Credentials resolve through HoBo
 ## Shared test fixtures
 
 The provider and service-stack tests isolate the Alchemy home with `isolateAlchemyHome` from `@hobo/iac-alchemy/test-harness`, a declared dependency, so turbo builds it first and impact selection sees the edge.
+
+The package `typecheck` covers every file under `test/`.

@@ -35,6 +35,7 @@ import {
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
 import { isJsonObject, isJsonString } from "./json.js";
 import { projectSessionPath } from "./profile-files.js";
+import { systemClock } from "./system-clock.js";
 
 type Store = YardRuntime["store"];
 
@@ -51,6 +52,7 @@ function localDeploymentEventsDir(projectDir: string): string {
 export function openLocalDeploymentEvents(projectDir: string) {
 	return createRuntimeLocalEventStore({
 		dataDir: localDeploymentEventsDir(projectDir),
+		clock: systemClock,
 	});
 }
 
@@ -161,7 +163,7 @@ export interface VisibleDeployment {
 export async function visibleDeployment(
 	store: Store,
 	projectDir: string,
-	deploymentId = deploymentIdFor(projectDir),
+	deploymentId: string = deploymentIdFor(projectDir),
 	scopeOf: ScopeOf = projectScope,
 ): Promise<VisibleDeployment> {
 	const recorded = await collectStream(store, `deployment:${deploymentId}`);
@@ -221,7 +223,7 @@ export async function yardDeployStanding(
 export async function mayClaimRecorded(
 	store: Store,
 	projectDir: string,
-	deploymentId = deploymentIdFor(projectDir),
+	deploymentId: string = deploymentIdFor(projectDir),
 	scopeOf: ScopeOf = projectScope,
 ): Promise<boolean> {
 	const events = await collectStream(store, `deployment:${deploymentId}`);

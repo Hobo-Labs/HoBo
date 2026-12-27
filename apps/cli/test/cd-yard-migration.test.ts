@@ -358,7 +358,12 @@ async function setup(routed = false) {
 				});
 			},
 			async resolved(set) {
-				return sealResolved(resolve(set.campId), {
+				const known = resolve(set.campId);
+				const shown =
+					set.setId === "later"
+						? { ...known, plan: { ...known.plan, resources: [] } }
+						: known;
+				return sealResolved(shown, {
 					decision: "allow",
 					decisionId: "gate",
 					obligations: [],
@@ -427,7 +432,27 @@ async function setup(routed = false) {
 			ctx,
 		);
 	};
+	const restore = async (changed: Partial<{ plan: string }> = {}) => {
+		const target = resolve(campId);
+		return resume().gate.evaluate(
+			{
+				intent: "rollback",
+				current: create(SetRecordSchema, {
+					tenant,
+					campId,
+					buildId: "later",
+					setId: "later",
+				}),
+				delta: create(DeltaRecordSchema, { campId, buildId }),
+				build,
+				windows: [],
+				resolved: { ...target, planHash: changed.plan ?? target.planHash },
+			},
+			ctx,
+		);
+	};
 	return {
+		restore,
 		dir,
 		authorize,
 		control,
@@ -709,6 +734,24 @@ it.each(["finalize", "rollback"] as const)(
 	},
 );
 
+it("restores the migrated Set from a later one only after its contract completed", async () => {
+	const { control, gate, run, restore, authorize } = await setup();
+	expect((await restore()).effect).toBe("deny");
+	expect((await gate(sourceCampId)).effect).toBe("allow");
+	expect((await gate(campId)).effect).toBe("allow");
+	expect(await run("expand")).toMatchObject({ ok: true });
+	expect((await restore()).effect).toBe("deny");
+	control.active = true;
+	expect((await run("contract")).ok).toBe(false);
+	expect((await restore()).effect).toBe("deny");
+	control.decision = "finalize";
+	expect((await run("contract")).ok).toBe(true);
+	expect((await restore()).effect).toBe("allow");
+	expect((await restore({ plan: "another" })).effect).toBe("deny");
+	await authorize();
+	expect((await restore()).effect).toBe("deny");
+});
+
 it("binds the migration label to retained package bytes and rejects a stripped or substituted label", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "cd-migration-package-"));
 	const store = createRuntimeLocalEventStore({
@@ -785,7 +828,10 @@ it.each(["finalize", "rollback"] as const)(
 			kinds: ["static"],
 			prepare(release) {
 				const { artifactDigest } = release;
-				const physicalId = `${yard.name}-site-${release.app.spec.version}`;
+				const physicalId =
+					decision === "finalize"
+						? `${yard.name}-site`
+						: `${yard.name}-site-${release.app.spec.version}`;
 				return {
 					observe: async () => observed.get(physicalId),
 					async apply() {
@@ -876,7 +922,12 @@ it.each(["finalize", "rollback"] as const)(
 					? await record("1", "previous release")
 					: undefined;
 			const release = await record("2", "prebuilt web service", id);
-			await authorize(release.buildId, ...(previous ? [previous.buildId] : []));
+			const later = await record("3", "later web service");
+			await authorize(
+				release.buildId,
+				later.buildId,
+				...(previous ? [previous.buildId] : []),
+			);
 			const promote = async (
 				submission: typeof release,
 				destination: CampId,
@@ -929,7 +980,7 @@ it.each(["finalize", "rollback"] as const)(
 			await qualify(sourceCampId);
 			expect(await deliveryStatus(sourceCampId)).toBe("verified");
 			expect(acquire).not.toHaveBeenCalled();
-			await promote(release, campId, sourceCampId);
+			const migrated = await promote(release, campId, sourceCampId);
 			const request = acquire.mock.calls[0]?.[0];
 			if (!request) throw new Error("Promotion did not expand data.");
 			expect(request).toMatchObject({
@@ -1021,6 +1072,33 @@ it.each(["finalize", "rollback"] as const)(
 				expect(
 					await source.verify?.digest({ scope, buckets: 4 }),
 				).toMatchObject({ count: 0 });
+				await promote(later, campId);
+				await qualify(campId);
+				expect(observed.get(`${south.registered.name}-site`)).toMatchObject({
+					artifactDigest: sha256Digest(Buffer.from("later web service")),
+				});
+				const rollback = await runCdDeploySubcommand(
+					runtime.host,
+					["rollback"],
+					{
+						camp: campId,
+						to: migrated?.setId ?? "",
+						reason: "restore the migrated release",
+						format: "json",
+					},
+				);
+				expect(rollback.ok, JSON.stringify(rollback)).toBe(true);
+				const restored = await runtime
+					.conductor([campId])
+					.reconcileOnce(campId, runtime.ctx);
+				expect(restored.status, JSON.stringify(restored.reasons)).toBe(
+					ReconcileStatus.CONVERGED,
+				);
+				expect(observed.get(`${south.registered.name}-site`)).toMatchObject({
+					artifactDigest: expectedDigest,
+				});
+				expect(await deliveryStatus(campId)).toBe("verified");
+				expect(await authority()).toEqual(south.address);
 			}
 		} finally {
 			await runtime.close();

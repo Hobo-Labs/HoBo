@@ -2,12 +2,6 @@
 // @generated from file provider_manifest.proto (package hobo.providermanifest, syntax proto3)
 /* eslint-disable */
 
-// The provider manifest: one serialized document (YAML or JSON) in which a
-// provider or community author declares auth flows, capability mappings, and
-// billing models as data. The JSON form of ProviderManifest IS the authoring
-// format; closed vocabularies are plain strings pinned in provider_manifest.cue
-// (a proto3 enum would add an UNSPECIFIED zero an unset field decodes to).
-
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
@@ -120,8 +114,6 @@ export const ProviderIdentitySchema: GenMessage<ProviderIdentity> = /*@__PURE__*
   messageDesc(file_provider_manifest, 2);
 
 /**
- * Where a transcribed third-party fact came from and the date a human checked it.
- *
  * @generated from message hobo.providermanifest.SourceRef
  */
 export type SourceRef = Message<"hobo.providermanifest.SourceRef"> & {
@@ -322,9 +314,6 @@ export const OAuth2FlowSchema: GenMessage<OAuth2Flow> = /*@__PURE__*/
   messageDesc(file_provider_manifest, 7);
 
 /**
- * auth.md agent registration: the protected resource whose OAuth Protected
- * Resource Metadata and auth.md document an agent discovers.
- *
  * @generated from message hobo.providermanifest.AuthMdFlow
  */
 export type AuthMdFlow = Message<"hobo.providermanifest.AuthMdFlow"> & {
@@ -406,8 +395,6 @@ export const ApiKeyFlowSchema: GenMessage<ApiKeyFlow> = /*@__PURE__*/
   messageDesc(file_provider_manifest, 10);
 
 /**
- * A flow type this schema does not model. Parsed and published, never brokered.
- *
  * @generated from message hobo.providermanifest.ExtensionAuthFlow
  */
 export type ExtensionAuthFlow = Message<"hobo.providermanifest.ExtensionAuthFlow"> & {
@@ -452,8 +439,6 @@ export const CapabilitySectionSchema: GenMessage<CapabilitySection> = /*@__PURE_
   messageDesc(file_provider_manifest, 12);
 
 /**
- * One HoBo port/resource class and the provider service that realizes it.
- *
  * @generated from message hobo.providermanifest.CapabilityMapping
  */
 export type CapabilityMapping = Message<"hobo.providermanifest.CapabilityMapping"> & {
@@ -563,9 +548,6 @@ export const BillingSectionSchema: GenMessage<BillingSection> = /*@__PURE__*/
   messageDesc(file_provider_manifest, 14);
 
 /**
- * A billable thing, defined by the author: GPU time, input tokens, workloads,
- * seats, kilograms of filament. Category and unit are open vocabularies.
- *
  * @generated from message hobo.providermanifest.BillableDefinition
  */
 export type BillableDefinition = Message<"hobo.providermanifest.BillableDefinition"> & {
@@ -737,8 +719,6 @@ export const ChargeSchema: GenMessage<Charge> = /*@__PURE__*/
   messageDesc(file_provider_manifest, 18);
 
 /**
- * A flat fee per interval (monthly, yearly, once ...), optionally per seat/node.
- *
  * @generated from message hobo.providermanifest.RecurringCharge
  */
 export type RecurringCharge = Message<"hobo.providermanifest.RecurringCharge"> & {
@@ -771,9 +751,6 @@ export const RecurringChargeSchema: GenMessage<RecurringCharge> = /*@__PURE__*/
   messageDesc(file_provider_manifest, 19);
 
 /**
- * Usage of one billable times a rate: per unit, per package of N units
- * (e.g. per 1,000,000 tokens), or tiered.
- *
  * @generated from message hobo.providermanifest.MeteredCharge
  */
 export type MeteredCharge = Message<"hobo.providermanifest.MeteredCharge"> & {
@@ -825,9 +802,6 @@ export const MeteredChargeSchema: GenMessage<MeteredCharge> = /*@__PURE__*/
   messageDesc(file_provider_manifest, 20);
 
 /**
- * `amount` per `per` units. Pro-rata by default ("3.00 per 1000000 tokens");
- * `whole` sells indivisible packages and rounds partial usage up.
- *
  * @generated from message hobo.providermanifest.PackageRate
  */
 export type PackageRate = Message<"hobo.providermanifest.PackageRate"> & {
@@ -899,9 +873,6 @@ export const RateTierSchema: GenMessage<RateTier> = /*@__PURE__*/
   messageDesc(file_provider_manifest, 23);
 
 /**
- * A pricing model the rating kernel cannot execute. Declared for humans and
- * agents; a plan carrying one is reported as unrated, never priced as zero.
- *
  * @generated from message hobo.providermanifest.ExternalCharge
  */
 export type ExternalCharge = Message<"hobo.providermanifest.ExternalCharge"> & {
@@ -951,10 +922,6 @@ export const IncludedUsageSchema: GenMessage<IncludedUsage> = /*@__PURE__*/
   messageDesc(file_provider_manifest, 25);
 
 /**
- * API descriptions clients are generated from, and MCP servers the provider
- * already runs. A provider with a spec but no MCP server gets a generated
- * code-mode MCP server.
- *
  * @generated from message hobo.providermanifest.ApiSection
  */
 export type ApiSection = Message<"hobo.providermanifest.ApiSection"> & {
@@ -977,8 +944,6 @@ export const ApiSectionSchema: GenMessage<ApiSection> = /*@__PURE__*/
   messageDesc(file_provider_manifest, 26);
 
 /**
- * Exactly one of `url` (published location) or `path` (file beside the manifest).
- *
  * @generated from message hobo.providermanifest.ApiSpec
  */
 export type ApiSpec = Message<"hobo.providermanifest.ApiSpec"> & {

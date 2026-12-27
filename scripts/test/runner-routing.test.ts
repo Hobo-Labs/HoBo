@@ -27,7 +27,12 @@ import {
 	parseRunnerRouting,
 	readRunnerRouting,
 } from "../ci/runner-routing.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { withFields } from "./support/json-overlay.ts";
+
+readsLiveTree(
+	"packages/internal/providers/ci/gh-actions/data-models/fixtures/**",
+);
 
 const repoFile = (path: string) =>
 	readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");

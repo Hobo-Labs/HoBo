@@ -23,6 +23,11 @@ import {
 	relayRequest,
 } from "../ci/ci-lanes.mts";
 import { depsContextPaths } from "../lib/deps-key.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree(
+	"packages/internal/providers/ci/gh-actions/src/isolated-worker/*.ts",
+);
 
 const WORKER_STORAGE_FS =
 	"packages/internal/providers/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts";

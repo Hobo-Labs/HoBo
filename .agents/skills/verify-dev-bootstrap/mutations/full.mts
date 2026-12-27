@@ -6,6 +6,10 @@ import {
 	replaceUnique,
 	repoPath,
 } from "../../../../scripts/checks/mutation-harness.mts";
+import {
+	gitRepo,
+	requiredClosure,
+} from "../../../../scripts/lib/required-closure.mts";
 
 const cases: readonly (readonly [
 	string,
@@ -71,16 +75,20 @@ const cases: readonly (readonly [
 	]
 ];
 
+const imported = [
+	...requiredClosure(gitRepo(repoPath()), [
+		"scripts/dev/bootstrap.sh",
+		"scripts/test/dev-env-bootstrap.test.ts",
+		"scripts/test/mise-install-retry.test.ts",
+	]).keys(),
+];
+
 function makeScratch(root: string): void {
 	mkdirSync(path.join(root, "tools"), { recursive: true });
 	for (const directory of ["scripts/lib", "scripts/test/support", "tools/pins"])
 		copyTree(repoPath(directory), path.join(root, directory));
 	for (const relative of [
-		"scripts/dev/bootstrap.sh",
-		"scripts/test/dev-env-bootstrap.test.ts",
-		"scripts/test/mise-install-retry.test.ts",
-		"mise.toml",
-		"mise.lock",
+		...imported,
 		".github/actions/ci-runner-preflight/mise-installer.sha256",
 		"packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt",
 		"AGENTS.md",

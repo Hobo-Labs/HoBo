@@ -25,6 +25,8 @@ import {
 	VERIFIER,
 } from "./fixtures.js";
 
+const HOUR = 60 * 60 * 1000;
+
 function requireRecipe(id: string): SolutionRecipe {
 	const recipe = findStandardRecipe(id);
 	if (recipe === undefined) throw new Error(`missing fixture recipe ${id}`);
@@ -102,10 +104,12 @@ describe("compileRecipe", () => {
 		expect(result.claims.actionCount).toBe(2);
 		expect(result.claims.providerCount).toBe(2);
 		expect(result.claims.atomicity).toBe("best-effort-saga");
-		expect(result.claims.earliestDeadlineMs).toBe(NOW + 24 * 60 * 60 * 1000);
-		expect(result.claims.items.map((item) => item.claimId)).toEqual([
-			"claim/api",
-			"claim/db",
+		expect(result.claims.earliestDeadlineMs).toBe(NOW + HOUR);
+		expect(
+			result.claims.items.map((item) => [item.claimId, item.deadlineMs]),
+		).toEqual([
+			["claim/api", NOW + HOUR],
+			["claim/db", NOW + 24 * HOUR],
 		]);
 	});
 
@@ -132,12 +136,26 @@ describe("compileRecipe", () => {
 
 	it("emits one guest lease per Yard with an absolute claim-by instant", () => {
 		const result = accepted(compileRecipe(compileInputFor(sqlApi)));
-		expect(result.guestLeases.map((lease) => lease.leaseId)).toEqual([
-			"lease/data",
-			"lease/edge",
+		expect(
+			result.guestLeases.map((lease) => [lease.leaseId, lease.claimByMs]),
+		).toEqual([
+			["lease/data", NOW + 24 * HOUR],
+			["lease/edge", NOW + HOUR],
 		]);
-		for (const lease of result.guestLeases) {
-			expect(lease.claimByMs).toBe(NOW + 24 * 60 * 60 * 1000);
+	});
+
+	it("reports the shortest deadline of all parts as the overall one", () => {
+		for (const recipe of STANDARD_SOLUTION_RECIPES) {
+			const { claims, guestLeases } = accepted(
+				compileRecipe(compileInputFor(recipe)),
+			);
+			if (claims.items.length === 0) continue;
+			expect(claims.earliestDeadlineMs).toBe(
+				Math.min(
+					...claims.items.map((item) => item.deadlineMs ?? Infinity),
+					...guestLeases.map((lease) => lease.claimByMs),
+				),
+			);
 		}
 	});
 
@@ -353,7 +371,7 @@ describe("compileRecipe", () => {
 			"recipe.netlify.claimable-generated-report/v1",
 		);
 		const result = accepted(compileRecipe(compileInputFor(report)));
-		expect(result.claims.earliestDeadlineMs).toBe(NOW + 60 * 60 * 1000);
+		expect(result.claims.earliestDeadlineMs).toBe(NOW + HOUR);
 	});
 
 	it("refuses two different evidence records for one product", () => {

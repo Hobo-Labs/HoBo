@@ -19,6 +19,7 @@ const childProgram = `
 const { readFileSync } = require("node:fs");
 process.title = "a) Z 1 2 (b";
 const zombiePid = process.argv[1];
+process.kill(Number(zombiePid), "SIGTERM");
 const signalWhenZombie = () => {
 	let stat = "";
 	try {
@@ -83,40 +84,37 @@ describe("scanGroup", () => {
 
 	it.runIf(process.platform === "linux")(
 		"reads the fields after the last ')': a live process named 'a) Z 1 2 (b' beside a zombie is live",
-		async () => {
+		async ({ onTestFinished }) => {
 			const named = join(scratch, "a) Z 1 2 (b");
 			symlinkSync(process.execPath, named);
 			const leader = spawn(
 				"sh",
 				[
 					"-c",
-					'sleep 0 & zombie=$!; echo "$zombie"; exec "$0" -e "$1" "$zombie"',
+					'sleep 60 & zombie=$!; echo "$zombie"; exec "$0" -e "$1" "$zombie"',
 					named,
 					childProgram,
 				],
 				{ detached: true, stdio: ["ignore", "pipe", "ignore"] },
 			);
 			const pgid = parseGroupLeaderPid(leader.pid);
-			try {
-				const zombiePid = await new Promise<string>((done) => {
-					let output = "";
-					leader.stdout.on("data", (chunk: Buffer) => {
-						output += chunk.toString("utf8");
-						const [pid, signal] = output.split("\n");
-						if (pid && signal === "ready") done(pid);
-					});
+			onTestFinished(() => killGroup(pgid));
+			const zombiePid = await new Promise<string>((done) => {
+				let output = "";
+				leader.stdout.on("data", (chunk: Buffer) => {
+					output += chunk.toString("utf8");
+					const [pid, signal] = output.split("\n");
+					if (pid && signal === "ready") done(pid);
 				});
-				const ready = () =>
-					stateOf(String(pgid)).comm === "a) Z 1 2 (b" &&
-					stateOf(zombiePid).state === "Z";
-				expect(
-					ready(),
-					`never ready: ${statLineOf(String(pgid))} | ${statLineOf(zombiePid)}`,
-				).toBe(true);
-				expect(scanGroup({ pgid, sid: pgid }, "/proc")).toBe("live");
-			} finally {
-				killGroup(pgid);
-			}
+			});
+			const ready = () =>
+				stateOf(String(pgid)).comm === "a) Z 1 2 (b" &&
+				stateOf(zombiePid).state === "Z";
+			expect(
+				ready(),
+				`never ready: ${statLineOf(String(pgid))} | ${statLineOf(zombiePid)}`,
+			).toBe(true);
+			expect(scanGroup({ pgid, sid: pgid }, "/proc")).toBe("live");
 		},
 		40_000,
 	);

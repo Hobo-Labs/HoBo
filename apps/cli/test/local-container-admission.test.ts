@@ -329,12 +329,12 @@ it.each<[string, (app: Fixture) => Promise<void> | void]>([
 	],
 	[
 		"a recorded Yard deployment",
-		async ({ hoboHome }) => {
+		async ({ hoboHome, projectDir }) => {
 			const store = createRuntimeLocalEventStore({
 				dataDir: join(hoboHome, "runtime"),
 			});
 			await store.append(
-				"deployment:app",
+				`deployment:${deploymentIdFor(projectDir)}`,
 				[
 					{
 						type: "deployment.Requested",

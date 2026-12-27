@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { deploymentIdFor } from "@hobo/commands";
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
 import { createComposedHoboCli } from "../src/cli.js";
@@ -105,7 +106,7 @@ export default bindle("shared-app", {}, (b) => ({ data: b.kv() }));
 		Envelope.parse(JSON.parse(run("hobo", [verb, "--json"]))),
 	);
 	for (const [status, plan, down] of [overMcp, overCli]) {
-		expect(status?.data.live).toEqual(["yard:shared-app"]);
+		expect(status?.data.live).toEqual([`yard:${deploymentIdFor(projectDir)}`]);
 		expect(plan).toMatchObject({
 			status: "ok",
 			code: "HOBO_OK",

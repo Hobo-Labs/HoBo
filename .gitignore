@@ -28,9 +28,9 @@ node_modules
 # Host-staged release OCI build contexts
 deploy/release/images/.staging/
 
-# Local hello-bindle deployment test state
-examples/hello-bindle/.hobo/local-deployment-events/
-examples/hello-bindle/.hobo/local-deployment-lock.sqlite
+# State a local deployment leaves beside the project id
+**/.hobo/local-deployment*
+examples/try-site/community/**/.hobo/
 
 # Package build output
 dist/

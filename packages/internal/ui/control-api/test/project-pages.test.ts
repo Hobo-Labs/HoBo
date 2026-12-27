@@ -18,7 +18,7 @@ import type { Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { projectPages } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
-import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 
 const LIST = "/console/projects";
@@ -390,63 +390,49 @@ it.each([
 		const owners = organizations(ADA);
 		const { id } = await owners.create("Acme");
 		await owners.createWorkspace(id, "Production");
-		const context = await browser.newContext({
-			viewport: { width, height },
+		const visitor = await openVisitor(browser, {
+			width,
+			height,
 			colorScheme,
 		});
-		const page = await context.newPage();
-		const problems: string[] = [];
-		page.on("console", (message) => {
-			if (message.type() === "error") problems.push(message.text());
-		});
-		const heading = (name: string, level = 1) =>
-			page.getByRole("heading", { name, exact: true, level }).waitFor();
-		const type = async (label: string, value: string) => {
-			await tabTo(page, label);
-			await page.keyboard.press("ControlOrMeta+A");
-			await page.keyboard.type(value);
-		};
-		const follow = async (name: string) => {
-			await tabTo(page, name);
-			await page.keyboard.press("Enter");
-		};
-		await page.goto(`${world.origin}${LIST}`);
-		await follow("Continue with example");
-		await heading("Projects");
-		await inspect(page, width);
-		await type("Project name", "Shop");
-		await type("Project ID", "shop");
-		await page.keyboard.press("Enter");
-		await heading("Shop");
-		await inspect(page, width);
-		await type("Project name", "Storefront");
-		await type("Description", "Sells things");
-		await page.keyboard.press("Enter");
-		await heading("Storefront");
+		const { page } = visitor;
+		await visitor.open(`${world.origin}${LIST}`);
+		await visitor.follow("Continue with example");
+		await visitor.heading("Projects");
+		await visitor.inspect();
+		await visitor.replace("Project name", "Shop");
+		await visitor.replace("Project ID", "shop");
+		await visitor.enter();
+		await visitor.heading("Shop");
+		await visitor.inspect();
+		await visitor.replace("Project name", "Storefront");
+		await visitor.replace("Description", "Sells things");
+		await visitor.enter();
+		await visitor.heading("Storefront");
 		await page.getByText("Sells things", { exact: true }).waitFor();
-		await follow("Archive project");
-		await heading("Archived", 2);
-		await inspect(page, width);
-		await follow("Restore project");
-		await heading("Active", 2);
-		await follow("Delete project");
-		await heading("Delete Storefront");
-		await inspect(page, width);
-		await tabTo(page, "Reference or reason for sessions");
-		await page.keyboard.type("snapshot-1");
-		await type("Type shop to confirm", "shop");
-		await follow("Delete project");
-		await heading("Storefront");
+		await visitor.follow("Archive project");
+		await visitor.heading("Archived", 2);
+		await visitor.inspect();
+		await visitor.follow("Restore project");
+		await visitor.heading("Active", 2);
+		await visitor.follow("Delete project");
+		await visitor.heading("Delete Storefront");
+		await visitor.inspect();
+		await visitor.tabTo("Reference or reason for sessions");
+		await visitor.type("snapshot-1");
+		await visitor.replace("Type shop to confirm", "shop");
+		await visitor.follow("Delete project");
+		await visitor.heading("Storefront");
 		await host.idle();
-		await page.reload();
-		await heading("Deleted", 2);
-		await inspect(page, width);
+		await visitor.reload();
+		await visitor.heading("Deleted", 2);
+		await visitor.inspect();
 		expect(evidence).toEqual(["sessions=backup:snapshot-1"]);
-		await follow("All projects");
-		await heading("Deleted", 2);
-		await inspect(page, width);
-		expect(problems).toEqual([]);
-		await context.close();
+		await visitor.follow("All projects");
+		await visitor.heading("Deleted", 2);
+		await visitor.inspect();
+		expect(visitor.problems).toEqual([]);
+		await visitor.close();
 	},
 	60_000,
 );

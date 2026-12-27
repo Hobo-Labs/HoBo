@@ -492,7 +492,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   with no mounted store installs from the registry. Mounted layers must match both the
   checkout and the payload marker before replacing workspace links.
   Every job that checks out a sparse file list or cone is held to the files its
-  `run:` steps execute: `scripts/checks/sparse-checkout-closure.mts` follows each
+  `run:` steps execute: `scripts/checks/sparse-checkout-closure.mts`, through
+  `requiredClosure` in `scripts/lib/required-closure.mts`, follows each
   invoked script's relative and `#hobo/...` imports (dynamic ones too, type-only
   ones not) and the root `package.json` that declares the latter, the
   files it reads beside itself and, for an entry script, the files it reads from
@@ -745,8 +746,18 @@ touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope c
 
 A pull request runs the `scripts/test` files its diff reaches. The `reached-scripts-tests` lane
 selects a test when a changed file is the test, is imported by it, or is a file it names. A changed
-file inside a workspace package counts only when the test's own scripts import it, name it or pass
-`globSync` a literal pattern that matches it, because almost every scripts test depends on some package. The lane sits in the validation job, asks for no
+file inside a workspace package counts only when the test's own scripts import it, name it, or match it
+with a literal pattern passed to `globSync` or `readsLiveTree`, because almost every scripts test depends on some package.
+
+A scripts test should state its rule on a small fixed tree. One that must read the real packages says
+which files it reads with literal patterns, for example `readsLiveTree("**/package.json")`
+(`scripts/lib/live-tree.mts`), so a pull request that changes such a file runs the test.
+`pnpm run test:scripts` records the files each test and the Node programs it starts open
+(`scripts/lib/record-reads.mts`). It fails when a test opened a package file whose change would not
+select it, or when nothing recorded the test, so a new test cannot leave its inputs unstated. The
+recorder does not see files another program such as Git reads, or a test that only checks whether a file exists or lists a directory.
+
+The lane sits in the validation job, asks for no
 job of its own, ends after eight minutes, and is skipped when no test is reached. It does not run in
 merge groups. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
 scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) and the deep tests each

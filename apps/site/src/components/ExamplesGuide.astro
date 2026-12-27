@@ -1,6 +1,6 @@
 ---
 import type { ComponentProps } from "astro/types";
-import { type CatalogApp, loadListings } from "../lib/examples/app-listings";
+import { type CatalogApp, COMMUNITY_STATUS, loadListings } from "../lib/examples/app-listings";
 import { describeBindle } from "../lib/examples/live/bindles";
 import { isPlace } from "../lib/examples/live/pool";
 import { SANDBOX_PROVIDERS } from "../lib/examples/live/sandbox/providers";
@@ -8,6 +8,7 @@ import { PROVIDERS } from "../lib/examples/live/types";
 import { href } from "../lib/url";
 import AppDetails from "./AppDetails.astro";
 import AppPreview from "./AppPreview.astro";
+import CommunityDetails from "./CommunityDetails.astro";
 import Destination from "./Destination.astro";
 import ExampleConnections from "./ExampleConnections.astro";
 import Icon from "./ExampleIcon.astro";
@@ -36,6 +37,13 @@ const describe = <Anchor extends string>({ anchor, app }: { anchor: Anchor; app:
 });
 const applications = listings.runnable.map(describe);
 const described = listings.described.map(describe);
+const community = listings.community.map((app) => ({
+	id: app.id,
+	name: app.title,
+	summary: `${COMMUNITY_STATUS}. ${app.outcome}`,
+	icon: "box" as const,
+	app,
+}));
 const routes = [
 	{
 		id: "ci",
@@ -77,7 +85,8 @@ const groups = [
 	{ title: "Web apps", items: catalog.filter(({ app }) => app.page.group === "web") },
 	{ title: "CI & AI routers", items: routes },
 	{ title: "Interactive apps", items: catalog.filter(({ app }) => app.page.group === "interactive") },
-];
+	{ title: "Community apps", items: community },
+].filter(({ items }) => items.length > 0);
 
 const liveUrl = import.meta.env.PUBLIC_HOBO_LIVE_URL;
 const companion =
@@ -320,6 +329,28 @@ const companion =
 								<RouteSource icon={item.icon} source={item.source} name={item.name} />
 							</div>
 							<AppDetails app={item.app} />
+						</section>
+					))
+				}
+				{
+					community.map(({ id, icon, name, app }) => (
+						<section data-story={id} data-described hidden aria-labelledby={`title-${id}`}>
+							<header>
+								<h2 tabindex="-1" id={`title-${id}`}>
+									{name}
+								</h2>
+								<p>{app.outcome}</p>
+							</header>
+							<div class="destination-title">
+								<strong>{COMMUNITY_STATUS}</strong>
+								<span>
+									Community app {app.version} by {app.contributor.name}
+								</span>
+							</div>
+							<div class="route-map">
+								<RouteSource icon={icon} source="Community app" name={name} />
+							</div>
+							<CommunityDetails app={app} />
 						</section>
 					))
 				}

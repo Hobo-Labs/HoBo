@@ -4,6 +4,12 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree(
+	"**/package.json",
+	"packages/internal/{data/kv,runtime/wasm,providers/runtime/dapr,providers/data}/**/*.ts",
+);
 
 const SERVER = "#!/bin/sh\necho fake server\n";
 

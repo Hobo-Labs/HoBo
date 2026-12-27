@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe, it } from "node:test";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
+
+readsLiveTree("packages/internal/core/kernel/src/**");
 
 const root = join(import.meta.dirname, "..", "..");
 const rootImports = readRootImports(
