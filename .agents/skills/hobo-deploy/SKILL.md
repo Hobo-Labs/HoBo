@@ -19,14 +19,36 @@ provider selection, platform types and global flags application-independent.
 Identify the Bindle and the selected Yard before starting. A direct container
 launch cannot establish a successful HoBo deployment.
 
-Use the [HoBo setup skill](../hobo-setup/SKILL.md) for the initial MCP connection
-and owner-store session before starting a deployment-specific ceremony.
+## Check the target and available connections
 
-Use the HoBo CLI and its owner hand-off for provider connections. The owner
-chooses an existing secret store; the run opens it through HoBo's common store
-interface. Do not select a provider because a token happens to be available,
-and do not create another store merely because this host cannot open the
-owner's existing one.
+Use the [HoBo setup skill](../hobo-setup/SKILL.md) to discover tools. Only
+check providers required by this operation and Yard. A local deployment
+does not require Vercel.
+
+1. Check the host's tool descriptions for the exact operation. Reuse a
+   valid approval for that scope. Otherwise get the owner's permission to
+   inspect the proposed connection for this target before calling it.
+2. Use a read-only check to match the account, team, project or repository
+   and environment. Use the private owner channel to confirm any new
+   connection and intended action. Include the revision and any production
+   effects in a deployment approval. Recheck if the identity or target
+   changes. Read access alone cannot establish write access.
+3. Use the approved tool for the supported step. If a capability is
+   missing, offer HoBo's native flow for that step. Preserve other valid
+   sessions. Never switch connections to get around a refusal.
+
+A Vercel MCP project lookup and a Vercel CLI deployment use separate
+credentials. Verify the deployment connection against the same team and
+project. A GitHub MCP repository check cannot replace HoBo's signed App
+identity or installation permissions. A store MCP can supply a private
+binding only through a supported host integration that keeps values out
+of model context. Never forward a token between clients.
+
+## Private store workflow
+
+When a step needs an owner store, reuse the owner's selection through
+HoBo's private hand-off. Do not pick a provider because a token is present
+or create another store because this host cannot open the selected one.
 
 Store coordinates, project and vault identifiers, connection references, and
 secrets are private to the owner. Never request them in conversation, echo them
@@ -198,11 +220,11 @@ Verify the private owner channel as described above; a displayed form alone does
    If no privacy-verified HoBo MCP form is available, report the missing
    secure hand-off. Do not relay a guide or raw steps from a refusal into chat.
 4. **Through a privacy-verified HoBo MCP server, the run asks the owner itself.**
-   A compatible `cd` (or `ci`) call must show every step as a
-   form in the owner's host, its link inside it: Infisical's sign-in link
-   with the paste field, then Vercel's approval link and code with a
-   **Done** button. You call the lifecycle and wait; you never relay a
-   link, a code or a step in chat, and you never call `capture_secret` for
+   A compatible `cd` or `ci` call shows each required step in a private
+   form with its link inside it. A device grant must show the approval
+   link and user code together. Call the lifecycle and wait. You must
+   never relay a link, a code or a step in chat. While the call is open,
+   never call `capture_secret` for
    a value the run is waiting on. If the call ends with
    `HOBO_OWNER_SIGN_IN` or `HOBO_CD_VERCEL_AWAITING_APPROVAL` (the owner
    closed a form), run the lifecycle again: the same form comes back.
@@ -216,13 +238,13 @@ Verify the private owner channel as described above; a displayed form alone does
    separate capture, use `capture_secret` once per requested name through a
    privacy-verified form. Its guide is shown directly to the owner; do not
    relay it through the agent. Run again when the captures are complete.
-   A compatible `capture_secret` shows a privacy-verified form the host renders: HoBo's MCP
-   App, or, where the host has none, the host's own elicitation form (its
-   result's `hostSupport` says which). Tell the owner to use the form only
-   when the result shows one (`channel` `mcp-app`, or `status: stored` from
-   the elicitation form). On `SECRET_CAPTURE_NO_OWNER_FORM` (a remote box
-   whose host shows neither), report that this host cannot collect the value;
-   never send the owner to a page, a preview or the chat.
+   A standard MCP elicitation form is for non-sensitive choices and
+   confirmations only. Before invoking `capture_secret`, verify that the
+   host can render HoBo's private MCP App. Use `channel: auto` with
+   advertised MCP Apps support. Check for `channel: mcp-app` before
+   directing the owner to the form. On `SECRET_CAPTURE_NO_OWNER_FORM` or an unverified
+   channel, report that this host cannot collect the value. Never send
+   the owner to a preview or the chat for a secret.
 5. On `HOBO_OWNER_BITWARDEN_APPROVE` or `HOBO_*_BITWARDEN_ORGANIZATION`,
    the approval or organization choice must appear directly in a verified
    secure owner form. Never relay a private host, organization, or fingerprint
