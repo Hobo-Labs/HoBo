@@ -505,15 +505,6 @@ function hostCredentialResolver(
 	};
 }
 
-// The Vercel team the environment names: `VERCEL_TEAM_ID` (the name
-// `scripts/staging-cutover-demo.mts` already uses), else `VERCEL_ORG_ID`
-// (the Vercel CLI's) when it is a team id. Each is trimmed and taken as unset
-// when blank, the rule `createVercelClient` and `createVercelDeployProvider`
-// apply to their own `teamId`; `undefined` when neither names a team. The
-// Vercel resolver plane reads it, and the resolvers compare it with the
-// canonical `team_…` accountId Vercel returns, so a slug or bare `team_`
-// here would read as a different team on every later read: refuse it now,
-// before anything is sent, instead of after a create succeeded.
 function vercelTeamIdOf(
 	env: Record<string, string | undefined>,
 ): string | undefined {

@@ -38,6 +38,11 @@ bucket implementations can satisfy it without an app selecting a provider.
 SDK key-value, queue and topic declarations likewise keep their distinct
 capabilities without inventing consistency or message-delivery guarantees.
 
+A generic `data` resource gets its capability port from its paradigm. A port or
+paradigm without a mapping keeps its bare name, so `hobo:data` becomes `data`.
+Matching then needs a provider that advertises that name, or it rejects the plan
+with a remediation.
+
 SDK `b.secret().allow(...)` declarations lower to `secretRef` and preserve
 their requested `access` and `put` operations as required capabilities. A
 read-only provider cannot satisfy a write request. The SDK/CLI planner tests
@@ -59,6 +64,24 @@ deployment, resource and action, and fence prior uncertain effects before
 authorizing a successor.
 Destroy records its own generation, distinct from the preceding apply, so a
 replayed apply authorization cannot identify the destroy operation.
+
+A resource is converged when it is provisioned and its recorded spec hash equals
+the desired one. A changed resource is updated in place, and its earlier outputs
+stay readable until the new apply succeeds. A destroyed resource that the plan
+still declares is created again. A provisioned resource whose fact has no spec hash
+is blocked as `specification-unverified` and the run returns `needs-human`, even when
+its history holds a plan. `reconcileResource` checks for a blocked provider
+move again under the actor lease, because another run can record an apply after
+the orchestrator read its snapshot.
+
+A fatal apply failure crosses the no-go threshold and stops the run. When
+`noGoThresholdResources` is passed, only a failure of a listed resource crosses it,
+whatever its classification. An uncertain outcome never does. The run then rolls
+back, unless a resource of the plan was provisioned, updating, destroying or failed
+at the last completed deployment or rollback. In that case it returns `needs-human`.
+A resource from an earlier run that never completed does not count, so it is
+destroyed too.
+
 Deployment transitions use the same stream CAS as resource starts. An active
 transition prevents new applies and permits destroys only for its recorded
 resource IDs. Unresolved work blocks convergence, and rollback cannot overtake
@@ -224,11 +247,63 @@ Applicable metrics without authoritative measurements, including
 `work.concurrent`, are refused. Strict policies can be planned with conservative
 estimates; production admission still requires the native liability proofs below.
 
+Fields ending in `Micros` are integer millionths of the currency. Usage in
+`time-ms` is converted to the billing unit of the quote. A month has no fixed
+length, so its quote needs `billingPeriodMs`. Usage in any other unit must match
+the unit of the quote. An entitlement in `micros` is a monetary credit; one in
+another unit must match the quote and covers primary usage only. The commitment
+hash covers the evidence and the selected allocations.
+
 The planner is deterministic and greedy in resource-name order; it does not claim a
 globally optimal graph assignment. A refusal means this pass could not construct a
 funded placement. Actual provider admission, quote revalidation, settlement, and
 cross-process races remain the shared authority's responsibility. Provider billing
 and live-cloud behavior require separately configured adapters and acceptance evidence.
+
+## Placement criteria
+
+A selector on `region`, `provider` or `cost` reads that property of a definition.
+Any other key, such as `capacity` or `latency`, reads the provider's features: a
+feature `key=value` gives the value, and a feature that is only the key counts as
+present. The numeric operators need a number on both sides.
+
+Affinity and spread look only at resources placed earlier in the same plan, and
+resources are placed in name order. An affinity to a class that has no placement
+yet excludes nothing. Spread prefers the yard or region that holds the fewest
+earlier placements of the same port. `pickN` requires that many eligible
+definitions, but the planner still places one. The planner chooses a provider and
+a region. Placing the instances of a resource is the runtime scheduler's work.
+
+## Yard binding rows
+
+`matchCapabilityRequirement` uses the rows of a Yard as a filter before the other
+gates. Rows remove candidates. They never change the order of the rest and never
+admit a candidate that another gate refuses. Only rows for a required profile
+apply, but any row that names a product must name one of the Yard's own provider.
+
+Rows have no precedence. Two applied rows that give one realization parameter
+different values throw `YardBindingParameterConflictError`. `nonPortableRows`
+names the rows that contributed parameters. `realizationParameters` is absent when
+no row contributed any.
+
+The matcher does not inspect parameter names. `@hobo/manifest-plan` refuses a
+credential-shaped name when it parses a plan, so use locators, not values. An
+absent `productId` means that no product was decided. Do not infer one from the
+port.
+
+## Published prices
+
+`buildPriceBook` indexes price records that the caller already fetched. It performs
+no I/O and needs no credentials. It keeps the newest record for each provider, SKU,
+region and unit, and drops records whose amount is not a nonnegative integer of
+minor units. A published zero is a price.
+
+`lookupPrice` reports `stale` past the caller's `maxAgeMs` and still returns the
+amount with its age. A record dated in the future has age zero. When the
+query names a `currency` and the record has another, the status is
+`currency-mismatch` and the amount returned is in the record's currency.
+`ResourceDefinition.cost` carries no currency. `priceBookCoverage` counts a stale
+price as missing.
 
 ## Reviewing charges after a placement
 
@@ -237,6 +312,15 @@ with its own estimate through `reconcileEntries` from `@hobo/core/decision`.
 The status is `reconciled` only when every line is within tolerance. Lines
 that diverge both ways are `mixed`, never netted against each other, and an
 amount that cannot be compared is `unverifiable`.
+
+A charge without an estimate is an `unestimated` finding and stays in the actual
+total, so the report still adds up to the bill. An estimate without a charge is
+`unrealized`. It stays in the estimated total but not in the variance, so a
+resource that was never built does not look like a saving. When the observed
+window is shorter than the estimate period, the status is `insufficient-window`.
+An actual in another currency gives `currency-mismatch`. Both return the totals
+without a variance or findings. The mixed totals are plain sums without conversion,
+so do not show them as an amount. Amounts are integer minor units.
 
 Pass the authorized account’s recorded offer, measured usage, dated charges and
 final statements to `reconcileCost({period, baseline, asOfMs, notifyAboveMinorUnits})`.
@@ -369,6 +453,15 @@ no matching operation can still apply, and leads to compensation rather than a
 mutation retry. Restored service retains outstanding target costs until cleanup
 and final usage are positively observed and settled by the financial authority.
 
+An adapter that cannot reach its provider reports `pending` from `observe`, or throws
+an error classified as `transient`, never `absent`. An unclassified error counts as
+terminal and blocks the transition. An empty `intent` means a move. `requiresSourceLiabilityProofFor`
+must be a pure lookup in the adapter's own catalog without I/O. The contract digest
+records only that the function exists, so `contractId` must change with the catalog
+or the policy behind it. After the authority claims the execution, the coordinator
+reads the journal again before it schedules an effect, because a cancellation or
+another worker may have moved it meanwhile.
+
 Workload `EffectSpec` and `ResilienceProfile` declarations are hashed into approval
 independently of movement topology. A stateless service may perform irreversible
 external actions; that does not itself mean storage is being moved. Declared
@@ -396,6 +489,11 @@ composition, and failure disposition.
 3. **Secret-free status/diff** — references only (`secretRef:` / `valueRef:`); closes
    ServerSideDiff-class leaks. Status after apply returns recorded scrubbed projections.
    Output keys such as `__proto__` stay data in the secret-free outputs record.
+   A value becomes a `secretRef` when its key looks secret-bearing or its text
+   matches a known credential format. Other text under an ordinary key is kept, so
+   name secret outputs clearly. A nested object becomes a `valueRef` with its hash.
+   `assertSecretFree` accepts any key that ends in `Id`, `Ref`, `Hash` or `Digest`
+   as an identifier, but still checks its value for known credential formats.
 4. **Progressive composition** via Harness OpenDelivery (flag ramp ± gateway weight ±
    auto-rollback on SLO/Golden). Rollback zeros flag percent, gateway weight, and
    activates kill-switch. Optional residual analysis adapters (Flagger/Argo-shaped HTTP)
@@ -453,8 +551,10 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   event, in the tenant that already stores the deployment. Before you call it, check
   that the operating system account running the command is the one you pass as
   `machine`. A sign-in must refuse a subject for which `isMachineAccount` is true.
-- **Gateway** (`src/gateway/`) — command ingress. Authenticates + authorizes the
+- **Gateway** (`src/gateway/`) — command ingress. Authorizes the
   principal, turns a `Deploy` command into facts, and serves read models.
+  `authorize` checks only that the command names a principal that is not `system`.
+  The host must authenticate that principal first. The ownership check is separate.
   Commands are never stored; only past-tense events are appended. With a
   `tenantQuota`, `deploy` claims one `deployments` unit before it records
   anything, and throws `DeploymentQuotaDeniedError` when the tenant is at its
@@ -498,6 +598,11 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   The **credential-audit** projection folds `identity.Issued`, `identity.Rotated`
   and `identity.Revoked` with the token, session and connection families; an SVID
   revocation lands on the correlation timeline and counts toward `revokeCount`.
+  See [Credential audit](#credential-audit).
+  The **topology view** folds the deployment stream into the bindle, its resources
+  and the yards they use. Its edges are dependencies and placements. It does not
+  show traffic routes. A placement in an earlier plan stays in the view after a
+  later plan moves the resource.
 - **Registry** (`src/registry/`) — a catalog **projection** over provider
   `capabilityManifest()` publications (Decision D2), plus the `PlannerRegistry`
   the Planner consults. Manifest installs append `resource.DefinitionRegistered`
@@ -505,6 +610,10 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   write. An update names the prior definition hash. A change to the
   port, or removal of an advertised feature or region, requires a new definition
   alongside the old one. Historical provider registrations replay as before.
+  A recorded definition without a port is dropped and the others are kept, but an
+  invalid implementation ID stops the replay. Provider defaults have specificity 10,
+  so an explicit definition can outrank them. A provider in `base` replaces the
+  recorded one with the same ID.
   Provider approval still gates matching, and `match.Decided` records the
   catalog hash after applying compatible revisions. `resourceDefinitionRevisionFacts`
   accepts two identical prior definitions with one id and throws
@@ -519,6 +628,15 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
 - `parseProfileDefinition` refuses a definition whose `inapplicableChecks` its own
   facts contradict, or that names a check no product may excuse. The list then
   reaches the trust gate through `toSelectionCandidate`.
+
+- **Executor** (`src/executor/`) — `createInProcessExecutor` runs preview, then
+  apply or destroy, through the injected `IacProvider`. It runs in the host process
+  and isolates nothing. It never reads `process.env`. It refuses credential-like
+  names only in the `ambientEnv` that the caller passes, and undeclared targets only
+  in `egressAttempts`. The resource actor passes neither, so
+  `ambientCredentials: false` in a result does not show that the host environment
+  is clean. `createInProcessCredentialBroker` is for development: a credential ID
+  is derived from its scope, so it repeats, and `ttlSeconds` is not enforced.
 
 ### Records: parse, don't validate
 
@@ -545,6 +663,31 @@ parameter named `__proto__` stays data.
 type pattern forbids a colon in the type string). The package entry exports
 `MatchDecidedSchema`, the generated protobuf descriptor of the `match.Decided`
 body, for consumers that encode or decode it.
+
+`subject.ErasureRequested` rewrites no event, and the deployment and topology views
+do not act on it. A reader that shows people calls `foldErasedSubjects` and redacts
+those subjects itself.
+
+## Credential audit
+
+`credentialAuditProjection` keeps one row for each correlation. The key is the
+envelope's `correlationId`, then the one in the data, then `grantId`, then the
+stream ID. An event is therefore never dropped for lack of a correlation.
+
+- A use after a revocation is counted, but the grant stays `revoked`. A use or
+  revocation without a grant event still creates the grant row.
+- `grantCount` counts grant events, not distinct grants. `migrationEventCount`
+  counts only migration events that carry a `migrationId`.
+- The timeline is in fold order. Sort by `seq` for log order.
+- `secret.Accessed` with `plaintextPresent: true` makes the fold throw. The event may
+  carry a reference and a version, never a value.
+
+`compactCredentialAuditStream` never drops an event of the identity, token, session,
+connection, config or secret families. It drops other events older than the floor,
+which is 2555 days (seven years) by default. An event exactly at the floor is kept.
+`CREDENTIAL_AUDIT_RETENTION` repeats the constant of the same name in
+`@hobo/identity-core`, because this package does not depend on that one. Change both
+together.
 
 ## Gates
 

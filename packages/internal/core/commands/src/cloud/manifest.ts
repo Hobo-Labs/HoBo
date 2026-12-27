@@ -37,11 +37,3 @@ async function loadManifestArtifact(
 		return null;
 	}
 }
-
-export function deploymentIdFor(projectDir: string): string {
-	const base = path
-		.basename(projectDir)
-		.toLowerCase()
-		.replace(/[^a-z0-9-]/g, "-");
-	return base.length > 0 ? base : "hobo-deployment";
-}

@@ -2,11 +2,6 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 export interface ProxyQuotaStore {
-	/**
-	 * The raw bearer token the proxy VM presented (43 base64url characters).
-	 * The relay cache store derives tokens from the lease id and checks the
-	 * MAC; a store that keeps token digests hashes it itself.
-	 */
 	authenticateSandboxProxy(
 		token: string,
 	): Promise<
@@ -35,7 +30,6 @@ const Envelope = z
 	})
 	.strict();
 
-/** Authenticate the proxy's scoped secret before consuming a bounded body. */
 export function createSandboxProxyQuotaHandler(store: ProxyQuotaStore) {
 	return async (request: Request): Promise<Response> => {
 		if (request.method !== "POST") return new Response(null, { status: 405 });

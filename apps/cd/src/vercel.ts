@@ -19,18 +19,6 @@ import type {
 } from "@hobo/ui-connect";
 import { z } from "zod";
 
-// The Vercel provider connection `hobo cd up` makes before it converges:
-// HoBo CD's Vercel Integration installed on the owner's account or team
-// (Vercel's integration authorization flow), the resulting access token
-// deposited straight into the owner's secret store.
-//
-// Idempotent: a store that already holds the installation finishes at once
-// as `unchanged`. Secretless: the integration's own client secret is read
-// from the store for the one exchange (never from the environment or a
-// file), the access token exists in memory between the exchange and the
-// deposit, and the page sees references. Later runs require readable token,
-// installation id and explicit account scope; they do not verify them online.
-
 export const VERCEL_CONNECTION_KEYS = Object.freeze([
 	"HOBO_CD_VERCEL_TOKEN",
 	"HOBO_CD_VERCEL_TEAM_ID",
@@ -38,11 +26,8 @@ export const VERCEL_CONNECTION_KEYS = Object.freeze([
 ] as const);
 const PERSONAL_SCOPE = "personal";
 
-/** The integration's client secret, kept in the store by the integration's owner. */
-// public-contract: the store entry the integration's owner keeps its client secret in.
 export const VERCEL_CLIENT_SECRET_KEY = "HOBO_CD_VERCEL_CLIENT_SECRET";
 
-/** Vercel's token answer, parsed before any value is trusted. */
 const TokenSchema = z.object({
 	token_type: z.string(),
 	access_token: z.string().min(1).max(4096),
@@ -207,7 +192,6 @@ export function createVercelConnectFlow(
 	options: VercelConnectOptions,
 ): ConnectFlow & {
 	readonly outcome: () => "created" | "unchanged" | undefined;
-	/** Compare a fresh read without exposing the saved credential. */
 	readonly matchesConnection: (candidate: StoredVercelConnection) => boolean;
 } {
 	const send = options.fetch ?? fetch;
@@ -329,7 +313,6 @@ export function createVercelConnectFlow(
 					"The code is single-use and valid for 30 minutes; run hobo cd up again.",
 				]);
 			}
-			// The token must act as the user Vercel said installed it.
 			try {
 				const response = await send("https://api.vercel.com/v2/user", {
 					headers: { authorization: `Bearer ${token.access_token}` },

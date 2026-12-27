@@ -2,8 +2,13 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { CliContext } from "@hobo/commands";
-import { deploymentIdFor } from "@hobo/commands";
-import { collectStream } from "@hobo/control-plane";
+import {
+	createFixtureSession,
+	folderName,
+	readProjectId,
+	saveProjectId,
+} from "@hobo/commands";
+import { collectStream, deploymentImported } from "@hobo/control-plane";
 import {
 	createInMemoryStateBackend,
 	createPulumiAutomationAdapter,
@@ -19,6 +24,7 @@ import {
 	RESOURCE_ADOPTED_EVENT,
 } from "../src/index.js";
 import { isJsonObject, type JsonObject } from "../src/json.js";
+import { deploymentOwner } from "../src/resolver-iac-provider.js";
 
 interface AdoptedResourceMap {
 	[name: string]: AdoptedResourceEntry;
@@ -155,7 +161,7 @@ describe("createImportCommand", () => {
 		vi.stubEnv("CLOUDFLARE_API_TOKEN", undefined);
 		vi.stubEnv("VERCEL_TOKEN", "ambient-test-token");
 		await withProject(async (cwd) => {
-			const adapter = seededAdapter(deploymentIdFor(cwd), {
+			const adapter = seededAdapter(saveProjectId(cwd), {
 				"legacy-db": { endpoint: "fixture" },
 			});
 			const runtime = createDefaultYardRuntime({ iacAdapter: adapter });
@@ -172,7 +178,7 @@ describe("createImportCommand", () => {
 
 	it("discovers the estate the state backend holds and adopts it alongside the declared bindle", async () => {
 		await withProject(async (cwd) => {
-			const deploymentId = deploymentIdFor(cwd);
+			const deploymentId = saveProjectId(cwd);
 			const adapter = seededAdapter(deploymentId, {
 				"legacy-db": { endpoint: "postgres://legacy-db.internal:5432/shop" },
 			});
@@ -243,7 +249,7 @@ describe("createImportCommand", () => {
 
 	it("adopts a discovered estate even without a declared bindle (discovery-driven import)", async () => {
 		await withProject(async (cwd) => {
-			const deploymentId = deploymentIdFor(cwd);
+			const deploymentId = saveProjectId(cwd);
 			const adapter = seededAdapter(deploymentId, {
 				"legacy-db": { endpoint: "postgres://legacy" },
 				"legacy-bucket": { bucketName: "legacy" },
@@ -271,6 +277,118 @@ describe("createImportCommand", () => {
 				"legacy-db",
 			]);
 		}, false);
+	});
+
+	it("refuses import for a folder name with reserved hosting without resources", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const { store } = runtime;
+			const session = createFixtureSession();
+			const deploymentId = folderName(cwd);
+			const stream = `deployment:${deploymentId}`;
+			await store.append(
+				stream,
+				[
+					{
+						type: "deployment.Requested",
+						data: { deploymentId, config: { budgetId: "budget-1" } },
+					},
+					{ type: "hosting.BudgetReserved", data: { deploymentId } },
+				],
+				{
+					expectedSeq: 0,
+					actor: session.principal,
+					tenant: session.tenant,
+				},
+			);
+			const before = await collectStream(store, stream);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			const result = await cli.run(["import", "--json"], { cwd });
+			const refused = envelope(result.stdout);
+			expect(refused.code).toBe("HOBO_HOSTING_AUTHORITY_REQUIRED");
+			expect(readProjectId(cwd)).toBeUndefined();
+			expect(await collectStream(store, stream)).toEqual(before);
+		});
+	});
+
+	it("refuses import for a folder name with a different holder", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const { store } = runtime;
+			const session = createFixtureSession();
+			const deploymentId = folderName(cwd);
+			const stream = `deployment:${deploymentId}`;
+			await store.append(
+				stream,
+				[
+					{ type: "deployment.Held", data: { deploymentId } },
+					{
+						type: "deployment.Imported",
+						data: {
+							deploymentId,
+							bindleHash: `sha256:${"0".repeat(64)}`,
+							resources: ["private-db"],
+						},
+					},
+				],
+				{
+					expectedSeq: 0,
+					actor: { kind: "user", id: "user:other" },
+					tenant: session.tenant,
+				},
+			);
+			const before = await collectStream(store, stream);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			const result = await cli.run(["import", "--json"], { cwd });
+			const refused = envelope(result.stdout);
+			expect(refused.status).toBe("denied");
+			expect(JSON.stringify(refused)).not.toContain("private-db");
+			expect(readProjectId(cwd)).toBeUndefined();
+			expect(await collectStream(store, stream)).toEqual(before);
+		});
+	});
+
+	it("gives a project recorded under its folder name an id and the owner mark for its resources", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const { tenant, principal } = createFixtureSession();
+			await runtime.store.append(
+				`deployment:${folderName(cwd)}`,
+				[
+					deploymentImported({
+						deploymentId: folderName(cwd),
+						bindleHash: `sha256:${"0".repeat(64)}`,
+						resources: ["sessions"],
+					}),
+				],
+				{ expectedSeq: 0, tenant, actor: principal },
+			);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			const run = async (verb: string) =>
+				envelope((await cli.run([verb, "--json"], { cwd })).stdout);
+			expect((await run("up")).code).toBe("HOBO_PROJECT_ID_MISSING");
+			const imported = await run("import");
+			const owner = deploymentOwner(tenant, saveProjectId(cwd));
+			expect(imported.data.ownerMark).toBe(owner.slice(7, 47));
+			expect(imported.remediation.join(" ")).toContain(owner.slice(7, 47));
+			expect(imported.status).toBe("identified");
+			expect((await run("up")).status).toBe("deployed");
+		});
+	});
+
+	it("refuses IaC state named after the folder, which a new id would deploy twice", async () => {
+		await withProject(async (cwd) => {
+			const adapter = seededAdapter(folderName(cwd), { sessions: {} });
+			const runtime = createDefaultYardRuntime({ iacAdapter: adapter });
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const refused = await createImportCommand({ runtime, adapter }).run(
+				runInput(cwd),
+			);
+			expect(refused.code).toBe("HOBO_IMPORT_FOLDER_NAMED_ESTATE");
+		});
 	});
 
 	it("is idempotent: a second import of a managed deployment is a no-op", async () => {

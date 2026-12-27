@@ -30,14 +30,12 @@ export {
 	type RelayRuntimeConfig,
 	RelayRuntimeConfigError,
 } from "./preflight.js";
-/** Where the relay's entries come from. `read` returns every entry, values included. */
 export type RelayConfigSource = Readonly<{
 	kind: "infisical" | "env" | "bitwarden-oidc";
 	read(): Promise<Readonly<Record<string, string>>>;
 	binding?: ParsedInfisicalBinding;
 }>;
 
-/** The relay's keys from an environment; everything else in it is ignored. */
 export function envRelayConfigSource(
 	env: Readonly<Record<string, string | undefined>>,
 ): RelayConfigSource {
@@ -54,7 +52,6 @@ export function envRelayConfigSource(
 	});
 }
 
-/** Every entry of the bound Infisical folder, in one request. */
 export function infisicalRelayConfigSource(
 	client: InfisicalClient,
 ): RelayConfigSource {
@@ -70,14 +67,8 @@ export function infisicalRelayConfigSource(
 	});
 }
 
-/**
- * The relay's Vercel OIDC token. Vercel delivers it per request (the
- * `x-vercel-oidc-token` header) and says not to cache it, so this must run
- * inside a request: https://vercel.com/docs/oidc/reference
- */
 export const vercelOidcJwtSource: JwtSource = () => getVercelOidcToken();
 
-// public-contract: the store coordinates HoBo bundles into the production build from the owner's store session; never committed.
 export const BUNDLED_STORE_BINDING_URL = new URL(
 	`../${BUNDLED_STORE_BINDING_FILE}`,
 	import.meta.url,
@@ -166,18 +157,10 @@ export function relayConfigSourceFromEnv(
 }
 
 export type RelayRuntimeConfigLoader = Readonly<{
-	/** The configuration, read at most once per TTL. */
 	load(): Promise<RelayRuntimeConfig>;
-	/** Forget the cached copy; the next load reads the source. */
 	invalidate(): void;
 }>;
 
-/**
- * Reads once, then at most once per `ttlMs` (default a minute). Concurrent
- * loads share one read. A refresh that fails keeps the last good copy and
- * calls `onRefreshFailed` (with the error, which names keys or an Infisical
- * code, never a value); with no good copy yet, the load fails.
- */
 export function createRelayRuntimeConfigLoader(
 	options: Readonly<{
 		source: RelayConfigSource;
@@ -208,7 +191,6 @@ export function createRelayRuntimeConfigLoader(
 					? error
 					: new RelayRuntimeConfigError("config refresh failed"),
 			);
-			// Retry after another TTL, not on every request.
 			cached = { config: cached.config, readAt };
 			return cached.config;
 		}

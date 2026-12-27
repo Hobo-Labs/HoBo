@@ -13,8 +13,6 @@ export const file_broker: GenFile = /*@__PURE__*/
   fileDesc("Cgxicm9rZXIucHJvdG8SC2hvYm8uYnJva2VyIs4BCg9QbGFjZW1lbnRQb2xpY3kSCgoCaWQYASABKAkSEgoKc2NvcGVfa2luZBgCIAEoCRIRCglvYmplY3RpdmUYAyABKAkSGgoScGlubmVkX3Byb3ZpZGVyX2lkGAQgASgJEhkKEWFsbG93ZWRfcHJvdmlkZXJzGAUgAygJEhgKEGRlbmllZF9wcm92aWRlcnMYBiADKAkSFwoPYWxsb3dlZF9yZWdpb25zGAcgAygJEh4KFnJlcXVpcmVfZXhwbGljaXRfY2FtcHMYCCABKAgiqQEKDUJpbGxpbmdQb2xpY3kSDQoFcXVvdGEYASABKAkSEgoKcXVvdGFfdXNlZBgCIAEoDRITCgtxdW90YV9saW1pdBgDIAEoDRISCgpidWRnZXRfdXNkGAQgASgBEhUKDXNwZW5kX2NhcF91c2QYBSABKAESGAoQYnVkZ2V0X3VubGltaXRlZBgGIAEoCBIbChNzcGVuZF9jYXBfdW5saW1pdGVkGAcgASgIIjcKEURlbGl2ZXJ5UHVibGlzaGVyEg4KBnRhcmdldBgBIAEoCRISCgpyZXBvc2l0b3J5GAIgASgJIn4KDkRlbGl2ZXJ5UG9saWN5EhEKCXN5bmNfbW9kZRgCIAEoCRINCgVwcnVuZRgDIAEoCBIXCg9yZWNvbmNpbGVyX21vZGUYBiABKAkSMQoJcHVibGlzaGVyGAcgASgLMh4uaG9iby5icm9rZXIuRGVsaXZlcnlQdWJsaXNoZXIi2QEKD0Nvbm5lY3RvckNvbmZpZxIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRI8CghzZXR0aW5ncxgEIAMoCzIqLmhvYm8uYnJva2VyLkNvbm5lY3RvckNvbmZpZy5TZXR0aW5nc0VudHJ5EhYKDmNyZWRlbnRpYWxfcmVmGAUgASgJEg8KB2VuYWJsZWQYBiABKAgaLwoNU2V0dGluZ3NFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIvQBCg9Ccm9rZXJQb2xpY3lTZXQSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSEQoJYnJva2VyX2lkGAIgASgJEjgKEnBsYWNlbWVudF9wb2xpY2llcxgDIAMoCzIcLmhvYm8uYnJva2VyLlBsYWNlbWVudFBvbGljeRIrCgdiaWxsaW5nGAQgASgLMhouaG9iby5icm9rZXIuQmlsbGluZ1BvbGljeRItCghkZWxpdmVyeRgFIAEoCzIbLmhvYm8uYnJva2VyLkRlbGl2ZXJ5UG9saWN5EiAKGHJlcXVpcmVkX2Nvbm5lY3Rvcl9raW5kcxgGIAMoCSJZCg1Ub3BvbG9neVNjb3BlEhEKCWJpbmRsZV9pZBgBIAEoCRIPCgdjYW1wX2lkGAIgASgJEg8KB3lhcmRfaWQYAyABKAkSEwoLanVuY3Rpb25faWQYBCABKAkiWgoTUmVzb3VyY2VSZXF1aXJlbWVudBITCgtyZXNvdXJjZV9pZBgBIAEoCRIMCgRwb3J0GAIgASgJEhAKCGZlYXR1cmVzGAMgAygJEg4KBnJlZ2lvbhgEIAEoCSK0AgoNQnJva2VyUmVxdWVzdBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRISCgpyZXF1ZXN0X2lkGAIgASgJEikKBXNjb3BlGAMgASgLMhouaG9iby5icm9rZXIuVG9wb2xvZ3lTY29wZRI2CgxyZXF1aXJlbWVudHMYBCADKAsyIC5ob2JvLmJyb2tlci5SZXNvdXJjZVJlcXVpcmVtZW50Eh8KEnNwZW5kX2VzdGltYXRlX3VzZBgFIAEoAUgAiAEBEjAKBWd1ZXN0GAYgASgLMiEuaG9iby5icm9rZXIuR3Vlc3RSZXNvbHV0aW9uSW5wdXQSKgoHY29uc2VudBgHIAEoCzIZLmhvYm8uYnJva2VyLk9mZmVyQ29uc2VudEIVChNfc3BlbmRfZXN0aW1hdGVfdXNkIosBCgxPZmZlckNvbnNlbnQSFAoMb2ZmZXJfZGlnZXN0GAEgASgJEhcKD3RvcG9sb2d5X2RpZ2VzdBgCIAEoCRIZChFyZXNvbHV0aW9uX2RpZ2VzdBgDIAEoCRIWCg5jYXRhbG9nX2RpZ2VzdBgEIAEoCRIZChFhY2NlcHRhbmNlX2RpZ2VzdBgFIAEoCSLKAQoUR3Vlc3RSZXNvbHV0aW9uSW5wdXQSEQoJcmVjaXBlX2lkGAEgASgJEhcKD3RvcG9sb2d5X2RpZ2VzdBgCIAEoCRIUCgxvZmZlcl9kaWdlc3QYAyABKAkSFgoOY29uc2VudF9kaWdlc3QYBCABKAkSFwoPYm9vdHN0cmFwX2NsYXNzGAUgASgJEiQKHHNwb25zb3JfY29zdF9jYXBfbWlub3JfdW5pdHMYBiABKAMSGQoRbWF4X2NsYWltX2FjdGlvbnMYByABKA0irwEKEVBsYWNlbWVudERlY2lzaW9uEhMKC3Jlc291cmNlX2lkGAEgASgJEhMKC3Byb3ZpZGVyX2lkGAIgASgJEhUKDWRlZmluaXRpb25faWQYAyABKAkSDgoGcmVnaW9uGAQgASgJEgsKA3NrdRgFIAEoCRIMCgR1bml0GAYgASgJEhYKDm1hcmdpbmFsX3ByaWNlGAcgASgJEhYKDnByaWNpbmdfc3RhdHVzGAggASgJIu4DChFSZXNvbHV0aW9uUmVjZWlwdBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRISCgpyZXF1ZXN0X2lkGAIgASgJEhEKCWJyb2tlcl9pZBgDIAEoCRIUCgxjYXRhbG9nX2hhc2gYBCABKAkSEwoLcG9saWN5X2hhc2gYBSABKAkSGwoTcGxhY2VtZW50X3BvbGljeV9pZBgGIAEoCRIyCgpwbGFjZW1lbnRzGAcgAygLMh4uaG9iby5icm9rZXIuUGxhY2VtZW50RGVjaXNpb24SEgoKc3RhdGlvbl9pZBgIIAEoCRIRCglyYWlsX2hhc2gYCSABKAkSMwoFZ3Vlc3QYCiABKAsyJC5ob2JvLmJyb2tlci5HdWVzdFJlc29sdXRpb25FdmlkZW5jZRIXCgpxdW90ZV9oYXNoGAsgASgJSACIAQESIwoWcHJpY2luZ19iaW5kaW5nX2RpZ2VzdBgMIAEoCUgBiAEBEhsKDmF1dGhvcml6ZWRfdXNkGA0gASgBSAKIAQESKgoHY29uc2VudBgOIAEoCzIZLmhvYm8uYnJva2VyLk9mZmVyQ29uc2VudEINCgtfcXVvdGVfaGFzaEIZChdfcHJpY2luZ19iaW5kaW5nX2RpZ2VzdEIRCg9fYXV0aG9yaXplZF91c2QimAQKF0d1ZXN0UmVzb2x1dGlvbkV2aWRlbmNlEhEKCXJlY2lwZV9pZBgBIAEoCRIXCg90b3BvbG9neV9kaWdlc3QYAiABKAkSFAoMb2ZmZXJfZGlnZXN0GAMgASgJEhYKDmNvbnNlbnRfZGlnZXN0GAQgASgJEhYKDmd1ZXN0X2xlYXNlX2lkGAUgASgJEhgKEGxlYXNlX2V4cGlyZXNfYXQYBiABKAkSFwoPY2xhaW1fYnVuZGxlX2lkGAcgASgJEhcKD2NsYWltX2F0b21pY2l0eRgIIAEoCRIaChJjbGFpbV9hY3Rpb25fY291bnQYCSABKA0SHwoXZWFybGllc3RfY2xhaW1fZGVhZGxpbmUYCiABKAkSNwoKcGxhY2VtZW50cxgLIAMoCzIjLmhvYm8uYnJva2VyLkd1ZXN0UGxhY2VtZW50RXZpZGVuY2USGwoTdHJ1c3RfZXZpZGVuY2VfcmVmcxgMIAMoCRIYChBjb25mb3JtYW5jZV9yZWZzGA0gAygJEhoKEnNvdXJjZV9kaXNjbG9zdXJlcxgOIAMoCRIaChJjcmVkZW50aWFsX2N1c3RvZHkYDyADKAkSHAoUd2lkZW5pbmdfZGlzY2xvc3VyZXMYECADKAkSJAocc3BvbnNvcl9jb3N0X2NhcF9taW5vcl91bml0cxgRIAEoAxIWCg5jbGVhbnVwX3BvbGljeRgSIAEoCSKdAgoWR3Vlc3RQbGFjZW1lbnRFdmlkZW5jZRITCgtyZXNvdXJjZV9pZBgBIAEoCRIVCg1kZWZpbml0aW9uX2lkGAIgASgJEhMKC3JlYWxpemF0aW9uGAMgASgJEhUKDXJ1bnRpbWVfbW9kZWwYBCABKAkSHwoXY2FwYWJpbGl0eV9wcm9maWxlX3JlZnMYBSADKAkSHAoUYmluZGluZ19wcm9maWxlX3JlZnMYBiADKAkSGAoQY29ubmVjdGl2aXR5X3JlZhgHIAEoCRIXCg9ib290c3RyYXBfY2xhc3MYCCABKAkSEgoKY2xhaW1fbW9kZRgJIAEoCRIlCh1jcmVhdG9yX2F1dGhvcml0eV9hZnRlcl9jbGFpbRgKIAEoCSI/Cg9SZWplY3Rpb25SZWFzb24SDQoFcGxhbmUYASABKAkSDAoEY29kZRgCIAEoCRIPCgdtZXNzYWdlGAMgASgJIr8BChNSZXNvbHV0aW9uUmVqZWN0aW9uEhYKDnNjaGVtYV92ZXJzaW9uGAEgASgJEhIKCnJlcXVlc3RfaWQYAiABKAkSEQoJYnJva2VyX2lkGAMgASgJEhMKC3BvbGljeV9oYXNoGAQgASgJEi0KB3JlYXNvbnMYBSADKAsyHC5ob2JvLmJyb2tlci5SZWplY3Rpb25SZWFzb24SEgoKc3RhdGlvbl9pZBgGIAEoCRIRCglyYWlsX2hhc2gYByABKAkihAEKEUJyb2tlckVudmlyb25tZW50EhYKDmVudmlyb25tZW50X2lkGAEgASgJEhoKEmFwcHJvdmVkX3Byb3ZpZGVycxgCIAMoCRIUCgxjYXRhbG9nX2hhc2gYAyABKAkSEAoIYXBwcm92ZWQYBCABKAgSEwoLYXBwcm92ZWRfYnkYBSABKAkiawoTUmVzb2x1dGlvblNpZ25hdHVyZRIRCglhbGdvcml0aG0YASABKAkSFgoOcHVibGljX2tleV9wZW0YAiABKAkSEQoJc2lnbmF0dXJlGAMgASgJEhYKDnBheWxvYWRfZGlnZXN0GAQgASgJIkoKDlNjYWxlRGlyZWN0aXZlEhMKC3Jlc291cmNlX2lkGAEgASgJEhEKCWRpcmVjdGlvbhgCIAEoCRIQCghyZXBsaWNhcxgDIAEoDWIGcHJvdG8z");
 
 /**
- * One placement policy maintained by the broker for one topology scope kind.
- *
  * @generated from message hobo.broker.PlacementPolicy
  */
 export type PlacementPolicy = Message<"hobo.broker.PlacementPolicy"> & {
@@ -24,15 +22,11 @@ export type PlacementPolicy = Message<"hobo.broker.PlacementPolicy"> & {
   id: string;
 
   /**
-   * bindle | camp | yard | junction
-   *
    * @generated from field: string scope_kind = 2;
    */
   scopeKind: string;
 
   /**
-   * min-cost | pinned
-   *
    * @generated from field: string objective = 3;
    */
   objective: string;
@@ -58,8 +52,6 @@ export type PlacementPolicy = Message<"hobo.broker.PlacementPolicy"> & {
   allowedRegions: string[];
 
   /**
-   * Junction-governance lockdown: placement requires an explicit Camp.
-   *
    * @generated from field: bool require_explicit_camps = 8;
    */
   requireExplicitCamps: boolean;
@@ -73,8 +65,6 @@ export const PlacementPolicySchema: GenMessage<PlacementPolicy> = /*@__PURE__*/
   messageDesc(file_broker, 0);
 
 /**
- * Billing enforcement plane inputs: budget, per-resolution spend cap, quota.
- *
  * @generated from message hobo.broker.BillingPolicy
  */
 export type BillingPolicy = Message<"hobo.broker.BillingPolicy"> & {
@@ -122,21 +112,15 @@ export const BillingPolicySchema: GenMessage<BillingPolicy> = /*@__PURE__*/
   messageDesc(file_broker, 1);
 
 /**
- * A @hobo/cd-gitops publisher the delivery plane routes through.
- *
  * @generated from message hobo.broker.DeliveryPublisher
  */
 export type DeliveryPublisher = Message<"hobo.broker.DeliveryPublisher"> & {
   /**
-   * Publisher target: argo-cd | flux.
-   *
    * @generated from field: string target = 1;
    */
   target: string;
 
   /**
-   * GitOps repository the publisher commits to, when the policy names one.
-   *
    * @generated from field: string repository = 2;
    */
   repository: string;
@@ -150,16 +134,10 @@ export const DeliveryPublisherSchema: GenMessage<DeliveryPublisher> = /*@__PURE_
   messageDesc(file_broker, 2);
 
 /**
- * Delivery plane configuration (ADR-0182 D14). Neutral: every receipt is
- * delivered through @hobo/cd by a reconciler mode; the broker names no GitOps
- * engine, cluster or namespace.
- *
  * @generated from message hobo.broker.DeliveryPolicy
  */
 export type DeliveryPolicy = Message<"hobo.broker.DeliveryPolicy"> & {
   /**
-   * auto | manual
-   *
    * @generated from field: string sync_mode = 2;
    */
   syncMode: string;
@@ -170,15 +148,11 @@ export type DeliveryPolicy = Message<"hobo.broker.DeliveryPolicy"> & {
   prune: boolean;
 
   /**
-   * conductor | agent | publisher
-   *
    * @generated from field: string reconciler_mode = 6;
    */
   reconcilerMode: string;
 
   /**
-   * Required exactly when reconciler_mode is publisher.
-   *
    * @generated from field: hobo.broker.DeliveryPublisher publisher = 7;
    */
   publisher?: DeliveryPublisher | undefined;
@@ -216,8 +190,6 @@ export type ConnectorConfig = Message<"hobo.broker.ConnectorConfig"> & {
   settings: { [key: string]: string };
 
   /**
-   * Reference into the token broker / secret store — never a raw credential.
-   *
    * @generated from field: string credential_ref = 5;
    */
   credentialRef: string;
@@ -236,8 +208,6 @@ export const ConnectorConfigSchema: GenMessage<ConnectorConfig> = /*@__PURE__*/
   messageDesc(file_broker, 4);
 
 /**
- * The full policy state the broker maintains and enforces.
- *
  * @generated from message hobo.broker.BrokerPolicySet
  */
 export type BrokerPolicySet = Message<"hobo.broker.BrokerPolicySet"> & {
@@ -280,8 +250,6 @@ export const BrokerPolicySetSchema: GenMessage<BrokerPolicySet> = /*@__PURE__*/
   messageDesc(file_broker, 5);
 
 /**
- * The topology scope a brokering request resolves within.
- *
  * @generated from message hobo.broker.TopologyScope
  */
 export type TopologyScope = Message<"hobo.broker.TopologyScope"> & {
@@ -314,8 +282,6 @@ export const TopologyScopeSchema: GenMessage<TopologyScope> = /*@__PURE__*/
   messageDesc(file_broker, 6);
 
 /**
- * One resource the request needs placed on some provider capability.
- *
  * @generated from message hobo.broker.ResourceRequirement
  */
 export type ResourceRequirement = Message<"hobo.broker.ResourceRequirement"> & {
@@ -348,8 +314,6 @@ export const ResourceRequirementSchema: GenMessage<ResourceRequirement> = /*@__P
   messageDesc(file_broker, 7);
 
 /**
- * A brokering request: place these requirements for this scope.
- *
  * @generated from message hobo.broker.BrokerRequest
  */
 export type BrokerRequest = Message<"hobo.broker.BrokerRequest"> & {
@@ -379,9 +343,6 @@ export type BrokerRequest = Message<"hobo.broker.BrokerRequest"> & {
   spendEstimateUsd?: number | undefined;
 
   /**
-   * Anonymous/claimable resolution inputs (ADR-0151). Absent on a request
-   * from an authenticated owner deploying into an owned Yard.
-   *
    * @generated from field: hobo.broker.GuestResolutionInput guest = 6;
    */
   guest?: GuestResolutionInput | undefined;
@@ -437,9 +398,6 @@ export const OfferConsentSchema: GenMessage<OfferConsent> = /*@__PURE__*/
   messageDesc(file_broker, 9);
 
 /**
- * What an anonymous or pre-claim caller brings to resolution. Everything here
- * is an input the Broker must weigh, never a secret it must hold.
- *
  * @generated from message hobo.broker.GuestResolutionInput
  */
 export type GuestResolutionInput = Message<"hobo.broker.GuestResolutionInput"> & {
@@ -454,8 +412,6 @@ export type GuestResolutionInput = Message<"hobo.broker.GuestResolutionInput"> &
   topologyDigest: string;
 
   /**
-   * Digest of the offer the human accepted, and of the consent record.
-   *
    * @generated from field: string offer_digest = 3;
    */
   offerDigest: string;
@@ -466,22 +422,16 @@ export type GuestResolutionInput = Message<"hobo.broker.GuestResolutionInput"> &
   consentDigest: string;
 
   /**
-   * Bootstrap class the caller is entitled to (public-anonymous, sponsor, …).
-   *
    * @generated from field: string bootstrap_class = 5;
    */
   bootstrapClass: string;
 
   /**
-   * Ceiling the sponsor is willing to expose, in minor units.
-   *
    * @generated from field: int64 sponsor_cost_cap_minor_units = 6;
    */
   sponsorCostCapMinorUnits: bigint;
 
   /**
-   * Maximum human ownership actions the caller will accept.
-   *
    * @generated from field: uint32 max_claim_actions = 7;
    */
   maxClaimActions: number;
@@ -495,8 +445,6 @@ export const GuestResolutionInputSchema: GenMessage<GuestResolutionInput> = /*@_
   messageDesc(file_broker, 10);
 
 /**
- * One per-resource placement the broker decided.
- *
  * @generated from message hobo.broker.PlacementDecision
  */
 export type PlacementDecision = Message<"hobo.broker.PlacementDecision"> & {
@@ -549,9 +497,6 @@ export const PlacementDecisionSchema: GenMessage<PlacementDecision> = /*@__PURE_
   messageDesc(file_broker, 11);
 
 /**
- * The receipt for an accepted resolution: content-addressed against the
- * provider catalog and the policy set that produced it.
- *
  * @generated from message hobo.broker.ResolutionReceipt
  */
 export type ResolutionReceipt = Message<"hobo.broker.ResolutionReceipt"> & {
@@ -591,8 +536,6 @@ export type ResolutionReceipt = Message<"hobo.broker.ResolutionReceipt"> & {
   placements: PlacementDecision[];
 
   /**
-   * Station occupancy pins (ADR-0131); Conductor does not own durable state.
-   *
    * @generated from field: string station_id = 8;
    */
   stationId: string;
@@ -603,8 +546,6 @@ export type ResolutionReceipt = Message<"hobo.broker.ResolutionReceipt"> & {
   railHash: string;
 
   /**
-   * Anonymous/claimable evidence (ADR-0151). Absent for an owned deployment.
-   *
    * @generated from field: hobo.broker.GuestResolutionEvidence guest = 10;
    */
   guest?: GuestResolutionEvidence | undefined;
@@ -638,10 +579,6 @@ export const ResolutionReceiptSchema: GenMessage<ResolutionReceipt> = /*@__PURE_
   messageDesc(file_broker, 12);
 
 /**
- * The claim-relevant facts a receipt must pin so a deployment's ownership
- * story is reconstructable later. Bearer material never appears here — only
- * references, digests, counts, and deadlines.
- *
  * @generated from message hobo.broker.GuestResolutionEvidence
  */
 export type GuestResolutionEvidence = Message<"hobo.broker.GuestResolutionEvidence"> & {
@@ -681,8 +618,6 @@ export type GuestResolutionEvidence = Message<"hobo.broker.GuestResolutionEviden
   claimBundleId: string;
 
   /**
-   * single-resource | provider-bundled | best-effort-saga
-   *
    * @generated from field: string claim_atomicity = 8;
    */
   claimAtomicity: string;
@@ -713,8 +648,6 @@ export type GuestResolutionEvidence = Message<"hobo.broker.GuestResolutionEviden
   conformanceRefs: string[];
 
   /**
-   * What the human was told HoBo or a provider would receive.
-   *
    * @generated from field: repeated string source_disclosures = 14;
    */
   sourceDisclosures: string[];
@@ -725,8 +658,6 @@ export type GuestResolutionEvidence = Message<"hobo.broker.GuestResolutionEviden
   credentialCustody: string[];
 
   /**
-   * Any native→pack or native→bridge widening the offer disclosed.
-   *
    * @generated from field: repeated string widening_disclosures = 16;
    */
   wideningDisclosures: string[];
@@ -750,9 +681,6 @@ export const GuestResolutionEvidenceSchema: GenMessage<GuestResolutionEvidence> 
   messageDesc(file_broker, 13);
 
 /**
- * Per-placement realization facts, so a receipt distinguishes a
- * provider-native product from a pack HoBo deployed on generic compute.
- *
  * @generated from message hobo.broker.GuestPlacementEvidence
  */
 export type GuestPlacementEvidence = Message<"hobo.broker.GuestPlacementEvidence"> & {
@@ -767,8 +695,6 @@ export type GuestPlacementEvidence = Message<"hobo.broker.GuestPlacementEvidence
   definitionId: string;
 
   /**
-   * native | pack | bridge
-   *
    * @generated from field: string realization = 3;
    */
   realization: string;
@@ -817,15 +743,10 @@ export const GuestPlacementEvidenceSchema: GenMessage<GuestPlacementEvidence> = 
   messageDesc(file_broker, 14);
 
 /**
- * One machine-readable reason a resolution was rejected, named by the
- * enforcement plane that produced it.
- *
  * @generated from message hobo.broker.RejectionReason
  */
 export type RejectionReason = Message<"hobo.broker.RejectionReason"> & {
   /**
-   * policy | contracts | billing | placement | connectors
-   *
    * @generated from field: string plane = 1;
    */
   plane: string;
@@ -849,8 +770,6 @@ export const RejectionReasonSchema: GenMessage<RejectionReason> = /*@__PURE__*/
   messageDesc(file_broker, 15);
 
 /**
- * The structured rejection for a refused resolution.
- *
  * @generated from message hobo.broker.ResolutionRejection
  */
 export type ResolutionRejection = Message<"hobo.broker.ResolutionRejection"> & {
@@ -898,10 +817,6 @@ export const ResolutionRejectionSchema: GenMessage<ResolutionRejection> = /*@__P
   messageDesc(file_broker, 16);
 
 /**
- * Approved broker input state a resolution validates against: which providers
- * may be used and which catalog snapshot the decision must be made over.
- * Publication proposes; approval is a separate admin fact.
- *
  * @generated from message hobo.broker.BrokerEnvironment
  */
 export type BrokerEnvironment = Message<"hobo.broker.BrokerEnvironment"> & {
@@ -939,9 +854,6 @@ export const BrokerEnvironmentSchema: GenMessage<BrokerEnvironment> = /*@__PURE_
   messageDesc(file_broker, 17);
 
 /**
- * Detached Ed25519 signature over a receipt/rejection's canonical JSON form,
- * so consumers verify resolution evidence byte-for-byte (receipt integrity).
- *
  * @generated from message hobo.broker.ResolutionSignature
  */
 export type ResolutionSignature = Message<"hobo.broker.ResolutionSignature"> & {
@@ -974,8 +886,6 @@ export const ResolutionSignatureSchema: GenMessage<ResolutionSignature> = /*@__P
   messageDesc(file_broker, 18);
 
 /**
- * A spin-up/spin-down directive for an already-placed resource.
- *
  * @generated from message hobo.broker.ScaleDirective
  */
 export type ScaleDirective = Message<"hobo.broker.ScaleDirective"> & {
@@ -985,8 +895,6 @@ export type ScaleDirective = Message<"hobo.broker.ScaleDirective"> & {
   resourceId: string;
 
   /**
-   * up | down | zero
-   *
    * @generated from field: string direction = 2;
    */
   direction: string;

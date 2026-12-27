@@ -95,7 +95,7 @@ function safeName(value: string): boolean {
 	);
 }
 
-/* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: the broker validates a potentially untrusted runtime envelope without invoking accessors or proxy traps. */
+/* oxlint-disable anti-slop/no-runtime-typeof */
 function captureTargetAdmissionInput(
 	input: IacTargetAdmissionInput,
 ): IacTargetAdmissionInput | undefined {
@@ -135,14 +135,14 @@ function captureTargetAdmissionInput(
 		)
 			return undefined;
 		if (typeof requestId?.value !== "string") return undefined;
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the detached envelope is further validated against the exact protobuf schemas before use.
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 		const captured = {
 			requestId: requestId.value,
 			inventory: inventory?.value as TargetPricingInventory,
 			pricing: pricing?.value as TargetPricingAvailability,
 		};
 		if (evidence !== undefined && evidence.value !== undefined)
-			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the exact liability-evidence schema is checked before use.
+			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 			return {
 				...captured,
 				evidence: evidence.value as IacTargetLiabilityEvidence,

@@ -1,12 +1,3 @@
-/**
- * OSCAL-JSON boundary emitter (ADR-0146 iteration hook; posture from
- * docs/standards/oscal.md + ADR-0144): shapes HoBo's control→evidence packs
- * and coverage reports like OSCAL component-definition / assessment-results
- * documents — plain JSON, zero OSCAL schema dependency. HoBo exports
- * evidence; it does not attest. Outputs are deterministic (UUIDs derive from
- * a stable digest, never randomness or clocks) and deeply frozen.
- */
-
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { collectUnique } from "@hobo/core/collect-unique";
@@ -16,7 +7,6 @@ import type {
 	ControlEvidencePack,
 } from "./control-evidence-pack.js";
 
-// public-contract: OSCAL model version the boundary emitter vocabulary targets.
 export const OSCAL_VERSION = "1.1.2";
 
 export type OscalExportKind = "component-definition" | "assessment-results";
@@ -191,11 +181,6 @@ export function emitOscalComponentDefinition(
 	});
 }
 
-/**
- * Emit an OSCAL assessment-results–shaped document from a coverage report:
- * one finding per control, `satisfied` when coverage held, otherwise
- * `not-satisfied` with the missing evidence refs named in remarks.
- */
 export function emitOscalAssessmentEvidence(
 	report: ControlCoverageReport,
 	pack: ControlEvidencePack,

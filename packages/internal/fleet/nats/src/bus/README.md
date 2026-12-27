@@ -33,20 +33,29 @@ as it is); each frozen entry point runs its `…Over` twin on the real client.
 Their unit tests run the twins over a fake server (`test/support/fake-nats.ts`),
 `runBusConformance` included, and the frozen entry points against a port
 nothing listens on. The
-`*.integration.test.ts` files run against `nats-server` 2.15.3, the version
+`*.integration.test.ts` files run against `nats-server` 2.15.4, the version
 `mise.toml` pins (`HOBO_FLEET_NATS_SERVER_BIN` or `nats-server` on `PATH`); they
 skip without it unless `CI` is set, and the lane's checks run them with it.
 
 ## Behavior notes
 
 - **Derived tenant keys.** The account key, the callout xkey, the static
-  users' keys and the three scoped signing keys are derived (HKDF-SHA-256)
+  users' keys, the account signing key and the three scoped signing keys are
+  derived (HKDF-SHA-256)
   from the operator signing seed and the tenant id. Provisioning a tenant
   twice therefore yields the same account and keys, which is what makes
   `provisionTopology` idempotent with no store of its own. Whoever holds the
   operator signing seed can already sign any account, so the derivation
-  widens nothing. The callout's `xkeySeed` is
-  `tenantKeys(seed, tenant).xkey`, since `provisionTopology` does not return it.
+  widens nothing. `provisionTopology` also answers `calloutSeeds`, the two
+  seeds the callout needs beside the scoped ones (its `xkeySeed`, whose public
+  half is in the account JWT, and the `accountSigningSeed`), and
+  `signingKeys`, the public keys the account lists once it is published.
+- **Who signs a callout answer.** The device's user JWT is signed by its
+  template's scoped key, which is what limits the device. The authorization
+  response around it is signed by the account signing key: `nats-server` 2.15.4
+  and later accept a response only from the account or an unscoped signing key,
+  sealed or not. That key can sign any user of the tenant account, so it is
+  kept with the scoped keys and only the authority reads it.
 - **The system account.** `provisionTopology` pushes the account JWT with
   `$SYS.REQ.CLAIMS.UPDATE`, as a user of a system account also derived from
   the operator signing seed (`systemAccount`, `mintSystemAccount`). The
@@ -100,11 +109,11 @@ signingKeys: { account, scoped } })` (internal, `index.ts`; `…Over` takes the
 client as a port) re-issues the tenant account JWT listing exactly the
 supplied keys and pushes it to the resolver: `account` as plain signing keys,
 each `scoped[template]` key with that template's `{{name()}}` permissions.
-The account identity, limits and callout settings stay as provisioned. The
-caller (the `NatsSigningKeys` of `rotateKey`, composed by L09 and L18) reads
-the lists from the secret-store slots `<prefix>/account-signing` and
-`<prefix>/scoped-<template>` and calls it once per step of add, publish,
-switch, remove, so these keys rotate without the operator seed changing.
+The account identity, limits and callout settings stay as provisioned. For
+a single rotation the CLI sets `rotateOnly` to `account`, `observer`,
+`executor` or `dispatcher`. The resolver must already hold an account with
+signing keys. Only the selected list changes. The other lists come from the
+published account, so old keys retained in local slots stay retired.
 Answers `invalid-request` for a key that is not an account public key or is
 listed twice (the value is never echoed), `unavailable` when the resolver is
 unreachable or refuses. `staticCredentials(keys, user, signerSeed)` re-issues
@@ -115,7 +124,8 @@ stays under the server's 4 KiB control line either way
 does not undo it (L42): it reads the account JWT the resolver holds
 (`$SYS.REQ.ACCOUNT.<account>.CLAIMS.LOOKUP`, which the derived system user
 may publish) and re-issues the account with the signing keys listed there;
-only an account the resolver does not hold yet gets the derived scoped keys.
+only an account the resolver does not hold yet gets the derived scoped keys,
+and an account published with no account signing key gets the derived one.
 A lookup answer that is not this account's JWT fails provisioning and pushes
 nothing. `provisionTopologyOver(clients, input, { signingKeys })` (internal)
 takes the slots' keys instead. `test/signing-keys.integration.test.ts` adds,
@@ -150,10 +160,10 @@ template, so that the status feed counts successful callouts toward
 
 | Id | Result in this lane | Evidence |
 |---|---|---|
-| A1 | Holds on `nats-server` 2.15.3: each device writes only its own observation key and creates only its own consumers | `permissions.integration.test.ts` |
+| A1 | Holds on `nats-server` 2.15.4: each device writes only its own observation key and creates only its own consumers | `permissions.integration.test.ts` |
 | A2 | Fallback taken: single-use tickets (the client cannot bind the nonce, above) | `callout-checks.test.ts` |
 | A3 | Not verified; O5 asserted in its A3-and-A4-false form | `revocation.integration.test.ts` |
 | A4 | Not verified; the bus-level bound is "next reconnect" | `revocation.integration.test.ts` |
-| A5 | Holds on `nats-server` 2.15.3: the stream configuration is the primary path | `claims.integration.test.ts`, `topology.test.ts` |
-| A6 | Holds on `nats-server` 2.15.3 | `permissions.integration.test.ts` |
+| A5 | Holds on `nats-server` 2.15.4: the stream configuration is the primary path | `claims.integration.test.ts`, `topology.test.ts` |
+| A6 | Holds on `nats-server` 2.15.4 | `permissions.integration.test.ts` |
 | A7 | Holds: `newScopedSigner`, `encodeUser` with `scopedUser`, `encodeAuthorizationResponse` | `nats-jwt.test.ts` |

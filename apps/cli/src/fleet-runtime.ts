@@ -108,7 +108,7 @@ import {
 	savePerson,
 	writeAtomic,
 } from "./fleet-home.js";
-import { freshCurveSeed, publicOfSeed } from "./fleet-nkeys.js";
+import { publicOfSeed } from "./fleet-nkeys.js";
 import {
 	isJsonArray,
 	isJsonObject,
@@ -332,6 +332,10 @@ export function serviceDefinitionPath(
 type ProvisionConfig = Readonly<{
 	tenant: string;
 	secretPrefix: string;
+	calloutXkeySecret: string;
+	credentials: Readonly<
+		Record<"authority" | "witness" | "sentinel" | "provisioner", string>
+	>;
 	natsUrls: readonly string[];
 }>;
 
@@ -350,14 +354,49 @@ function provisionConfig(text: string): Outcome<ProvisionConfig> {
 		: [];
 	if (urls.length === 0)
 		return refused("invalid-request", "provisioning needs natsUrls");
+	const prefix =
+		isJsonString(secretPrefix) && secretPrefix.length > 0
+			? secretPrefix
+			: `hobo-fleet/${tenant}`;
+	const secret = (field: string, name: string) => {
+		const path = value[field];
+		return isJsonString(path) && path.length > 0 ? path : `${prefix}/${name}`;
+	};
+	const calloutXkeySecret = secret("calloutXkeySecret", "callout-xkey");
+	const credentials = {
+		authority: secret("natsCredentialsSecret", "nats-authority"),
+		witness: secret("witnessNatsCredentialsSecret", "nats-witness"),
+		sentinel: secret("natsSentinelCredentialsSecret", "nats-sentinel"),
+		provisioner: `${prefix}/nats-provisioner`,
+	};
+	const paths = [
+		calloutXkeySecret,
+		...Object.values(credentials),
+		...[
+			"operator-signing",
+			"account-signing",
+			"scoped-observer",
+			"scoped-executor",
+			"scoped-dispatcher",
+			"record-signing",
+			"witness",
+			"token-signing",
+		].flatMap((name) => [`${prefix}/${name}`, `${prefix}/rotation/${name}`]),
+		`${prefix}/operator-jwt`,
+		secret("sessionKeySecret", "session-key"),
+	];
+	if (new Set(paths).size !== paths.length)
+		return refused(
+			"invalid-request",
+			"the configured fleet secrets must use distinct paths",
+		);
 	return {
 		ok: true,
 		value: {
 			tenant,
-			secretPrefix:
-				isJsonString(secretPrefix) && secretPrefix.length > 0
-					? secretPrefix
-					: `hobo-fleet/${tenant}`,
+			secretPrefix: prefix,
+			calloutXkeySecret,
+			credentials,
 			natsUrls: urls.flatMap((url) => (isJsonString(url) ? [url] : [])),
 		},
 	};
@@ -425,14 +464,46 @@ export async function provisionWith(
 			`provisioning failed: ${error instanceof Error ? error.message : "unknown error"}`,
 		);
 	}
-	for (const [user, credentials] of Object.entries(
-		provisioned.staticCredentials,
-	))
-		await input.secrets.put(`${prefix}/nats-${user}`, credentials);
-	for (const [role, seed] of Object.entries(provisioned.scopedSeeds)) {
-		const kid = `scoped-${role}#1`;
+	const { calloutXkeySecret, credentials } = config.value;
+	for (const user of [
+		"authority",
+		"witness",
+		"provisioner",
+		"sentinel",
+	] as const)
 		await input.secrets.put(
-			`${prefix}/scoped-${role}`,
+			credentials[user],
+			provisioned.staticCredentials[user],
+		);
+	const { calloutSeeds, scopedSeeds, signingKeys } = provisioned;
+	const slots = [
+		{
+			name: "account-signing",
+			seed: calloutSeeds.accountSigningSeed,
+			listed: signingKeys.account,
+		},
+		...(["observer", "executor", "dispatcher"] as const).map((role) => ({
+			name: `scoped-${role}`,
+			seed: scopedSeeds[role],
+			listed: signingKeys.scoped[role],
+		})),
+	];
+	for (const { name, seed, listed } of slots) {
+		const stored = await secretText(input.secrets, `${prefix}/${name}`);
+		if (!stored.ok) return stored;
+		const active =
+			stored.value === undefined ? undefined : activeSeed(stored.value);
+		const isListed = (candidate: string) =>
+			listed.includes(publicOfSeed(candidate) ?? "");
+		if (active !== undefined && isListed(active)) continue;
+		if (!isListed(seed))
+			return refused(
+				"invalid-request",
+				`the account lists other keys than the one at ${prefix}/${name}; restore that slot from the secret store's history, then provision again`,
+			);
+		const kid = `${name}#1`;
+		await input.secrets.put(
+			`${prefix}/${name}`,
 			JSON.stringify({
 				v: 1,
 				active: kid,
@@ -440,38 +511,61 @@ export async function provisionWith(
 			}),
 		);
 	}
-	const xkey = await secretText(input.secrets, `${prefix}/callout-xkey`);
-	if (!xkey.ok) return xkey;
-	const xkeySeed = xkey.value ?? freshCurveSeed();
-	if (xkey.value === undefined)
-		await input.secrets.put(`${prefix}/callout-xkey`, xkeySeed);
+	await input.secrets.put(calloutXkeySecret, calloutSeeds.xkeySeed);
 	return {
 		ok: true,
 		value: [
 			`Provisioned tenant ${tenant}: account ${provisioned.accountPublicKey}.`,
-			`Stored the static users' credentials at ${prefix}/nats-<user> and the scoped signing keys at ${prefix}/scoped-<role>.`,
-			`Callout xkey (put it in the server's auth_callout xkey): ${publicOfSeed(xkeySeed) ?? "?"}`,
+			`Stored the static users' credentials at ${Object.values(credentials).join(", ")}, the callout's keys at ${calloutXkeySecret} and ${prefix}/account-signing, and the scoped signing keys at ${prefix}/scoped-<role>. A rotated key the account still lists was kept.`,
+			"Restart the authority so its callout reads them.",
 		].join("\n"),
 	};
 }
 
-function slotPublicKeys(slotText: string): readonly string[] | undefined {
+function slotPublicKeys(
+	slotText: string,
+	progress?: string,
+): readonly string[] | undefined {
 	try {
-		const { keys } = parseJsonObject(slotText);
-		if (!isJsonArray(keys)) return undefined;
-		return keys.flatMap((key) =>
-			isJsonObject(key) && isJsonString(key.publicKey) ? [key.publicKey] : [],
-		);
+		const { keys, active } = parseJsonObject(slotText);
+		if (!isJsonArray(keys) || keys.length === 0) return undefined;
+		const byId = new Map<string, string>();
+		for (const key of keys) {
+			if (
+				!isJsonObject(key) ||
+				!isJsonString(key.kid) ||
+				!isJsonString(key.publicKey) ||
+				byId.has(key.kid)
+			)
+				return undefined;
+			byId.set(key.kid, key.publicKey);
+		}
+		if (progress === undefined) return [...byId.values()];
+		const { reached, oldKid, newKid } = parseJsonObject(progress);
+		if (
+			reached !== "add" ||
+			oldKid !== active ||
+			oldKid === newKid ||
+			!isJsonString(oldKid) ||
+			!isJsonString(newKid)
+		)
+			return undefined;
+		const oldKey = byId.get(oldKid);
+		const next = byId.get(newKid);
+		return oldKey && next ? [oldKey, next] : undefined;
 	} catch {
 		return undefined;
 	}
 }
 
-const ACCOUNT_KEYS: ReadonlySet<RotatableKey> = new Set<RotatableKey>([
-	"account-signing",
-	"scoped-observer",
-	"scoped-executor",
-	"scoped-dispatcher",
+const ACCOUNT_KEYS = new Map<
+	RotatableKey,
+	"account" | "observer" | "executor" | "dispatcher"
+>([
+	["account-signing", "account"],
+	["scoped-observer", "observer"],
+	["scoped-executor", "executor"],
+	["scoped-dispatcher", "dispatcher"],
 ]);
 
 export async function rotateKeyWith(
@@ -484,10 +578,11 @@ export async function rotateKeyWith(
 	}>,
 ): ReturnType<typeof rotateKey> {
 	const rotated = await input.rotate();
+	const rotateOnly = ACCOUNT_KEYS.get(input.which);
 	if (
-		rotated.ok ||
-		rotated.error.code !== "unavailable" ||
-		!ACCOUNT_KEYS.has(input.which)
+		!rotated.ok ||
+		rotated.value.reached !== "add" ||
+		rotateOnly === undefined
 	)
 		return rotated;
 	const config = provisionConfig(input.configText);
@@ -503,15 +598,26 @@ export async function rotateKeyWith(
 	if (operatorSigningSeed === undefined)
 		return refused(
 			"invalid-request",
-			`${rotated.error.message}; publishing needs the operator signing key at ${prefix}/operator-signing`,
+			`publishing needs the operator signing key at ${prefix}/operator-signing`,
 		);
-	const keysOf = async (
-		name: string,
-		absent: readonly string[] | undefined,
-	): Promise<Outcome<readonly string[]>> => {
+	const progressPath = `${prefix}/rotation/${input.which}`;
+	const progress = await secretText(input.secrets, progressPath);
+	if (!progress.ok) return progress;
+	if (!progress.value)
+		return refused(
+			"invalid-request",
+			`no rotation in progress at ${progressPath}`,
+		);
+	const keysOf = async (name: string): Promise<Outcome<readonly string[]>> => {
 		const text = await secretText(input.secrets, `${prefix}/${name}`);
 		if (!text.ok) return text;
-		const keys = text.value === undefined ? absent : slotPublicKeys(text.value);
+		const keys =
+			text.value === undefined
+				? undefined
+				: slotPublicKeys(
+						text.value,
+						input.which === name ? progress.value : undefined,
+					);
 		return keys === undefined
 			? refused(
 					"invalid-request",
@@ -519,15 +625,16 @@ export async function rotateKeyWith(
 				)
 			: { ok: true, value: keys };
 	};
-	const account = await keysOf("account-signing", []);
+	const account = await keysOf("account-signing");
 	if (!account.ok) return account;
-	const observer = await keysOf("scoped-observer", undefined);
+	const observer = await keysOf("scoped-observer");
 	if (!observer.ok) return observer;
-	const executor = await keysOf("scoped-executor", undefined);
+	const executor = await keysOf("scoped-executor");
 	if (!executor.ok) return executor;
-	const dispatcher = await keysOf("scoped-dispatcher", undefined);
+	const dispatcher = await keysOf("scoped-dispatcher");
 	if (!dispatcher.ok) return dispatcher;
 	const published = await input.publish({
+		rotateOnly,
 		servers: natsUrls,
 		operatorSigningSeed,
 		tenant: parseTenantId(tenant),
@@ -543,7 +650,7 @@ export async function rotateKeyWith(
 	if (!published.ok) return published;
 	return refused(
 		"unavailable",
-		`${rotated.error.message}. The ${input.which} keys in the slots are published through publishAccountSigningKeys (account ${published.value.accountPublicKey}); the rotation record stays at its step until rotateKey records the publish, so run hobo fleet ops rotate-key again then`,
+		`The ${input.which} keys were published through publishAccountSigningKeys (account ${published.value.accountPublicKey}). Rotation remains at add. Follow the fleet key rotation runbook to finish the switch and removal.`,
 	);
 }
 

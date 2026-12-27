@@ -13,8 +13,6 @@ export const file_queue: GenFile = /*@__PURE__*/
   fileDesc("CgtxdWV1ZS5wcm90bxIOaG9iby5jaS52ZXJjZWwiMQoRSG9zdGVkUXVldWVSZXBhaXISDgoGc291cmNlGAEgASgJEgwKBG5hbWUYAiABKAkingEKE0hvc3RlZFF1ZXVlRGVsaXZlcnkSDAoEa2luZBgBIAEoCRITCgtkZWxpdmVyeV9pZBgCIAEoCRINCgVldmVudBgDIAEoCRIXCg9pbnN0YWxsYXRpb25faWQYBCABKAESFQoNcmVwb3NpdG9yeV9pZBgFIAEoARIQCghyYXdfYm9keRgGIAEoDBITCgtyZWNlaXZlZF9hdBgHIAEoCSJ7Cg9Ib3N0ZWRMZWFzZVN0ZXASDAoEa2luZBgBIAEoCRIQCghsZWFzZV9pZBgCIAEoCRIMCgRzdGVwGAMgASgJEgkKAW4YBCABKA0SLwoDam9iGAUgASgLMiIuaG9iby5jaS52ZXJjZWwuSG9zdGVkTGVhc2VTdGVwSm9iIroBCg9Ib3N0ZWRQbGFuVXNhZ2USDAoEa2luZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSFQoNYWRtaXNzaW9uX2tleRgDIAEoCRILCgNydW4YBCABKAkSEAoIcmVzb3VyY2UYBSABKAkSFAoMY29tcGxldGVkX2F0GAYgASgJEhcKD2NvbXB1dGVfc2Vjb25kcxgHIAEoARIRCgllZ3Jlc3NfZ2IYCCABKAESDgoGcmVzZW5kGAkgASgNIiMKE0hvc3RlZFN0cmFuZGVkU3dlZXASDAoEa2luZBgBIAEoCSKkAQoSSG9zdGVkTGVhc2VTdGVwSm9iEgoKAmlkGAEgASgBEg4KBnJ1bl9pZBgCIAEoARITCgtydW5fYXR0ZW1wdBgDIAEoDRIVCg1yZXBvc2l0b3J5X2lkGAQgASgBEhcKD2luc3RhbGxhdGlvbl9pZBgFIAEoARISCgpyZXBvc2l0b3J5GAYgASgJEhkKEWlzb2xhdGVkX3JlcXVpcmVkGAcgASgIYgZwcm90bzM");
 
 /**
- * The private queue invokes independent scheduled or continuation repair.
- *
  * @generated from message hobo.ci.vercel.HostedQueueRepair
  */
 export type HostedQueueRepair = Message<"hobo.ci.vercel.HostedQueueRepair"> & {
@@ -37,9 +35,6 @@ export const HostedQueueRepairSchema: GenMessage<HostedQueueRepair> = /*@__PURE_
   messageDesc(file_queue, 0);
 
 /**
- * A signature-verified GitHub delivery, carried by the intake topic in place
- * of an inbox row (ADR-0179). The queue's idempotency key is the delivery id.
- *
  * @generated from message hobo.ci.vercel.HostedQueueDelivery
  */
 export type HostedQueueDelivery = Message<"hobo.ci.vercel.HostedQueueDelivery"> & {
@@ -87,9 +82,6 @@ export const HostedQueueDeliverySchema: GenMessage<HostedQueueDelivery> = /*@__P
   messageDesc(file_queue, 1);
 
 /**
- * One lifecycle step of one lease, sent delayed to the lease-steps topic with
- * idempotency key `${lease_id}:${step}:${n}`.
- *
  * @generated from message hobo.ci.vercel.HostedLeaseStep
  */
 export type HostedLeaseStep = Message<"hobo.ci.vercel.HostedLeaseStep"> & {
@@ -201,8 +193,6 @@ export const HostedStrandedSweepSchema: GenMessage<HostedStrandedSweep> = /*@__P
   messageDesc(file_queue, 4);
 
 /**
- * The job a lease serves: enough for a step to rebuild a lease the cache lost.
- *
  * @generated from message hobo.ci.vercel.HostedLeaseStepJob
  */
 export type HostedLeaseStepJob = Message<"hobo.ci.vercel.HostedLeaseStepJob"> & {

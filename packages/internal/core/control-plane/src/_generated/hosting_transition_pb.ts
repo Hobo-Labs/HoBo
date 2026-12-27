@@ -34,8 +34,6 @@ export type HostingTransitionConstraints = Message<"hobo.cloud.hosting.HostingTr
   maximumLatencyMs: number;
 
   /**
-   * stateless, replicated, or single-writer; omission is never interpreted as stateless.
-   *
    * @generated from field: string movement_class = 4;
    */
   movementClass: string;
@@ -74,9 +72,6 @@ export const HostingTransitionConstraintsSchema: GenMessage<HostingTransitionCon
   messageDesc(file_hosting_transition, 0);
 
 /**
- * Provider-enforced lifetime or prepaid entitlement, independently verified by
- * the production adapter. A quota, forecast, or local cleanup timer is not proof.
- *
  * @generated from message hobo.cloud.hosting.HostingDestinationLiability
  */
 export type HostingDestinationLiability = Message<"hobo.cloud.hosting.HostingDestinationLiability"> & {
@@ -101,8 +96,6 @@ export type HostingDestinationLiability = Message<"hobo.cloud.hosting.HostingDes
   artifactDigest: string;
 
   /**
-   * provider-funded-zero or native-finite-term.
-   *
    * @generated from field: string mode = 5;
    */
   mode: string;
@@ -113,8 +106,6 @@ export type HostingDestinationLiability = Message<"hobo.cloud.hosting.HostingDes
   evidenceRef: string;
 
   /**
-   * Zero is permitted only for an irrevocable provider-funded-zero entitlement.
-   *
    * @generated from field: double expires_at_ms = 7;
    */
   expiresAtMs: number;
@@ -232,23 +223,16 @@ export type HostingTransitionPlan = Message<"hobo.cloud.hosting.HostingTransitio
   existingReservationId: string;
 
   /**
-   * For adoption, target_plan_id is this immutable gateway DeploymentPlan sha256 artifact hash.
-   *
    * @generated from field: string financial_plan_hash = 20;
    */
   financialPlanHash: string;
 
   /**
-   * Empty is the legacy move intent. Decommission explicitly permits an
-   * approved availability floor of zero and retires without a destination.
-   *
    * @generated from field: string intent = 21;
    */
   intent: string;
 
   /**
-   * Explicit operator resumption, not transparent retry. Zero disables it.
-   *
    * @generated from field: double maximum_mutation_resumes = 22;
    */
   maximumMutationResumes: number;
@@ -259,17 +243,11 @@ export type HostingTransitionPlan = Message<"hobo.cloud.hosting.HostingTransitio
   destinationLiabilities: HostingDestinationLiability[];
 
   /**
-   * Existing source exposure is approved separately; retirement timing is not
-   * a financial ceiling. Both inventories' maximums fit in the same commitment.
-   *
    * @generated from field: repeated hobo.cloud.hosting.HostingDestinationLiability source_liabilities = 24;
    */
   sourceLiabilities: HostingDestinationLiability[];
 
   /**
-   * Incumbent lifetime identity. Artifact equality never permits reusing a
-   * previous incarnation's native names or retirement commands.
-   *
    * @generated from field: string source_incarnation_id = 25;
    */
   sourceIncarnationId: string;
@@ -340,8 +318,6 @@ export const HostingTransitionOperationSchema: GenMessage<HostingTransitionOpera
   messageDesc(file_hosting_transition, 3);
 
 /**
- * Positive, operation-bound evidence, supplied by a trusted adapter observation port.
- *
  * @generated from message hobo.cloud.hosting.HostingTransitionObservation
  */
 export type HostingTransitionObservation = Message<"hobo.cloud.hosting.HostingTransitionObservation"> & {
@@ -371,9 +347,6 @@ export type HostingTransitionObservation = Message<"hobo.cloud.hosting.HostingTr
   observedAtMs: number;
 
   /**
-   * applied, absent, pending, or failed; network exceptions are pending, never absent.
-   * absent is terminal proof that no matching operation is still in flight or can later apply.
-   *
    * @generated from field: string outcome = 6;
    */
   outcome: string;
@@ -479,16 +452,11 @@ export type HostingTransitionObservation = Message<"hobo.cloud.hosting.HostingTr
   targetPlanId: string;
 
   /**
-   * Actual provider evidence, never reconstructed from the approved declaration.
-   *
    * @generated from field: repeated hobo.cloud.hosting.HostingDestinationLiability destination_liabilities = 27;
    */
   destinationLiabilities: HostingDestinationLiability[];
 
   /**
-   * All future target liability is either provider-funded or finally paid.
-   * Metered targets retain the financial reservation until this is proven.
-   *
    * @generated from field: bool destination_liability_finalized = 28;
    */
   destinationLiabilityFinalized: boolean;

@@ -110,7 +110,9 @@ with the create.
 
 A patch carries the `metadata.uid` of the object that was checked and a delete
 sends it as `preconditions.uid`, so the apiserver refuses either one when the
-object was deleted and recreated in between. `desired.labels` may not set
+object was deleted and recreated in between. A delete also sends
+`propagationPolicy: Background`, because the API otherwise leaves the Pods of a
+deleted Job running. `desired.labels` may not set
 `app.kubernetes.io/managed-by` to anything else. Objects the resolvers created
 before the annotation existed carry no proof: add the label and the annotation
 the refusal names, or remove the object.

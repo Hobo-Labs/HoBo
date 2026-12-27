@@ -12,7 +12,7 @@ import type { Browser } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { marketplacePages } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
-import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 import { openSignedRegistry } from "./support/signed-registry.js";
 
@@ -190,46 +190,37 @@ it.each([
 	"finds and reads an entry by keyboard on a %s",
 	async (_device, width, height, colorScheme) => {
 		world.state.person = "bo";
-		const context = await browser.newContext({
-			viewport: { width, height },
+		const visitor = await openVisitor(browser, {
+			width,
+			height,
 			colorScheme,
 		});
-		const page = await context.newPage();
-		const problems: string[] = [];
-		page.on("console", (message) => {
-			if (message.type() === "error") problems.push(message.text());
-		});
-		const heading = (name: string) =>
-			page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
-		const follow = async (name: string) => {
-			await tabTo(page, name);
-			await page.keyboard.press("Enter");
-		};
-		await page.goto(`${world.origin}${LIST}`);
-		await follow("Continue with example");
-		await heading("Marketplace");
+		const { page } = visitor;
+		await visitor.open(`${world.origin}${LIST}`);
+		await visitor.follow("Continue with example");
+		await visitor.heading("Marketplace");
 		await page.getByText("4 entries", { exact: true }).waitFor();
-		await inspect(page, width);
-		await tabTo(page, "Capability");
-		await page.keyboard.type("hobo:queue");
-		await page.keyboard.press("Enter");
+		await visitor.inspect();
+		await visitor.tabTo("Capability");
+		await visitor.type("hobo:queue");
+		await visitor.enter();
 		await page.getByText("1 entry found").waitFor();
-		await follow("work-queue 1.0.0");
-		await heading("work-queue");
-		await inspect(page, width);
-		await follow("All entries");
-		await heading("Marketplace");
-		await follow("tampered 1.0.0");
-		await heading("tampered");
-		await inspect(page, width);
-		await follow("All entries");
-		await heading("Marketplace");
-		await tabTo(page, "Name");
-		await page.keyboard.type("kv");
-		await page.keyboard.press("Enter");
+		await visitor.follow("work-queue 1.0.0");
+		await visitor.heading("work-queue");
+		await visitor.inspect();
+		await visitor.follow("All entries");
+		await visitor.heading("Marketplace");
+		await visitor.follow("tampered 1.0.0");
+		await visitor.heading("tampered");
+		await visitor.inspect();
+		await visitor.follow("All entries");
+		await visitor.heading("Marketplace");
+		await visitor.tabTo("Name");
+		await visitor.type("kv");
+		await visitor.enter();
 		await page.getByText("1 entry found").waitFor();
-		await follow("kv-cache 1.0.0");
-		await heading("kv-cache");
+		await visitor.follow("kv-cache 1.0.0");
+		await visitor.heading("kv-cache");
 		await page
 			.getByText(
 				"Version 1.0.0, published by Acme Tools, independent publisher",
@@ -243,9 +234,9 @@ it.each([
 				.count(),
 		).toBe(4);
 		await page.getByText("Fast <keys>.").waitFor();
-		await inspect(page, width);
-		expect(problems).toEqual([]);
-		await context.close();
+		await visitor.inspect();
+		expect(visitor.problems).toEqual([]);
+		await visitor.close();
 	},
 	60_000,
 );

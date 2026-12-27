@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-unknown-returns -- SAFETY: provider-specific callers validate this bounded, untrusted JSON at their own response boundaries. */
+/* oxlint-disable anti-slop/no-unknown-returns */
 
 export async function readBoundedJsonResponse(
 	response: Response,

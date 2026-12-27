@@ -28,6 +28,7 @@ import {
 import { releaseRolloutStream } from "../../src/rollout/release-controller.js";
 import {
 	parseReleaseActionRequest,
+	RecoveryRefused,
 	type ReleaseActionIntent,
 } from "../../src/service/index.js";
 import { encodeSet } from "../../src/sets/codec.js";
@@ -137,6 +138,7 @@ type FixtureState = {
 	revoked: boolean;
 	restore?: DeliveryDestination["hostedRestore"];
 	restoreSet?: string;
+	refused?: RecoveryRefused;
 };
 function fixture(mode: "host" | "web" | "yard" = "host") {
 	const web = mode === "web";
@@ -186,12 +188,15 @@ function fixture(mode: "host" | "web" | "yard" = "host") {
 		}),
 		...(remote && {
 			yard: {
-				review: async (input) => ({
-					campId: input.target.campId,
-					buildId,
-					configDigest: digestOf("machine"),
-					restore: state.restoreSet,
-				}),
+				async review(input) {
+					if (state.refused) throw state.refused;
+					return {
+						campId: input.target.campId,
+						buildId,
+						configDigest: digestOf("machine"),
+						restore: state.restoreSet,
+					};
+				},
 				head: async () => applied,
 				provider: ({ campId }) => ({
 					idempotent: true,
@@ -746,6 +751,16 @@ describe("reviewed delivery through SDK composition", () => {
 
 		expect(await unsent?.(plan.planDigest, ctx)).toBe(false);
 	});
+	it("tells only the reviewed subject that its recovery is refused", async () => {
+		const { actions, approve, ctx, state } = fixture("yard");
+		const { request } = await approve();
+		state.refused = new RecoveryRefused({ app, subjectId: id }, "safe");
+		await expect(actions.current(request, ctx)).rejects.toBe(state.refused);
+		expect(
+			await actions.current({ ...request, app: "other" }, ctx),
+		).toBeUndefined();
+	});
+
 	it("refuses a Yard plan as stale once another operation changed the Set it was reviewed against", async () => {
 		const { actions, approve, ctx, host } = fixture("yard");
 		const current = vi.spyOn(host.cd.desired, "current");

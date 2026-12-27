@@ -7,8 +7,6 @@ import {
 	startSandboxRunner,
 } from "./sandbox-runner-bootstrap.js";
 
-/** A bounded, caller-supplied destination list. A catch-all is deliberately forbidden:
- * Vercel documents that domain-less traffic bypasses forwarding under `*`. */
 export interface IsolatedSandboxConfiguration {
 	name: string;
 	timeoutMs: number;
@@ -93,8 +91,6 @@ function requireCurrent(
 	return session;
 }
 
-/** Every command targets a specific Session, not Sandbox.runCommand. The latter
- * automatically resumes stopped sandboxes and could start a second VM. */
 export async function createIsolatedSandbox(
 	config: IsolatedSandboxConfiguration,
 ) {
@@ -132,8 +128,6 @@ export async function prepareIsolatedSandbox(name: string, sessionId: string) {
 	);
 }
 
-/** Caller must commit start intent before invoking; an ambiguous response is
- * never retried, and must be reconciled by stopping the session. */
 export async function startIsolatedSandbox(
 	name: string,
 	sessionId: string,
@@ -174,15 +168,11 @@ export async function inspectIsolatedCommand(
 	};
 }
 
-/** Stop only the expected session, and require authoritative final usage before
- * releasing its reservation. Missing metrics are an uncertain outcome. */
 export async function stopIsolatedSandbox(name: string, sessionId: string) {
 	const box = await Sandbox.get({ name, resume: false });
 	if (box.name !== name || box.persistent)
 		throw new Error("sandbox identity or persistence mismatch");
 	const page = await box.listSessions({ limit: 3 });
-	// A newly created ephemeral sandbox must not have multiple sessions. If it
-	// has, we cannot infer that all potentially running copies are stopped.
 	if (
 		page.pagination.next ||
 		page.sessions.length !== 1 ||

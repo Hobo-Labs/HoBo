@@ -10,6 +10,7 @@
 	},
 	"files": [
 		"LICENSE",
+		".hobo/project.json",
 		"dist",
 		"src/bindle.ts"
 	],

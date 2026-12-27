@@ -50,6 +50,9 @@ fi
 
 result=0
 for test_file in "${tests[@]}"; do
+	if [[ "${FORMAL_SKIP_MODELS:-}" == 1 && "${test_file##*/}" == *model-mutations.mts ]]; then
+		continue
+	fi
 	printf '\nExecutable check: %s\n' "$(basename "$test_file")"
 	(cd "$repo_dir" && node --disable-warning=ExperimentalWarning --import "$repo_dir/scripts/lib/ts-loader.mts" "$test_file") || result=1
 done
@@ -74,6 +77,7 @@ trap 'tail -n +1 -- "$scratch_dir"/models/*/log; exit 143' TERM
 
 checked=()
 running=0
+if [[ "${FORMAL_SKIP_MODELS:-}" == 1 ]]; then models=(); fi
 for model_file in "${models[@]}"; do
 	model="$(basename "$model_file" .tla)"
 	if [[ ! -f "$skill_dir/models/$model.cfg" ]]; then

@@ -64,7 +64,9 @@ minute.
 credentials, the `record-signing` slot (re-read every minute, so a rotation's
 switch takes effect), the token ring (`loadSecretStoreKms`, reloaded every
 minute), the browser-session key (created once), the sentinel credentials,
-and the callout's xkey and scoped seeds. The incarnation is the pinned trust
+and the callout's xkey, account signing key and scoped seeds. Without one of
+them the authority serves, logs `not-started` for the callout and admits no
+device to NATS until `hobo fleet ops provision` has run. The incarnation is the pinned trust
 record's `authority_incarnation`. Standalone journals to SQLite
 (`createRuntimeLocalEventStore`); high availability to `FLEET_JOURNAL`
 (`createJournalEventStore`). Every replica answers NATS auth callouts; an

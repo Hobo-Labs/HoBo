@@ -13,9 +13,6 @@ export const file_mcp: GenFile = /*@__PURE__*/
   fileDesc("CgltY3AucHJvdG8SCGhvYm8ubWNwIkIKEk1jcENhcGFiaWxpdHlTY29wZRIMCgRwb3J0GAEgASgJEhAKCHJlc291cmNlGAIgASgJEgwKBHZlcmIYAyABKAkimwEKEU1jcFRvb2xEZXNjcmlwdG9yEgwKBG5hbWUYASABKAkSDAoEdmVyYhgCIAEoCRIMCgRyb2xlGAMgASgJEg8KB3N1bW1hcnkYBCABKAkSMAoKY2FwYWJpbGl0eRgFIAEoCzIcLmhvYm8ubWNwLk1jcENhcGFiaWxpdHlTY29wZRIZChFpbnB1dF9zY2hlbWFfanNvbhgGIAEoCSJbChJNY3BUb29sQ2FsbFJlcXVlc3QSDAoEdG9vbBgBIAEoCRIWCg5jb3JyZWxhdGlvbl9pZBgCIAEoCRILCgNjd2QYAyABKAkSEgoKaW5wdXRfanNvbhgEIAEoCSJgChFNY3BUb29sQ2FsbFJlc3VsdBIMCgR0b29sGAEgASgJEgoKAm9rGAIgASgIEg4KBnN0YXR1cxgDIAEoCRIMCgRjb2RlGAQgASgJEhMKC291dHB1dF9qc29uGAUgASgJIt8BChRNY3BBdXRoRGVjaXNpb25FdmVudBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRIMCgR0eXBlGAIgASgJEgwKBHRvb2wYAyABKAkSDwoHc3ViamVjdBgEIAEoCRIOCgZ0ZW5hbnQYBSABKAkSLwoGZWZmZWN0GAYgASgOMh8uaG9iby5tY3AuTWNwVG9vbERlY2lzaW9uRWZmZWN0Eg4KBnJlYXNvbhgHIAEoCRILCgNzZXEYCCABKAQSDAoEdGltZRgJIAEoCRIWCg5jb3JyZWxhdGlvbl9pZBgKIAEoCSKiAQoYTWNwVG9vbE91dHB1dE9ic2VydmF0aW9uEgwKBHRvb2wYASABKAkSDwoHc3ViamVjdBgCIAEoCRIVCg1yZWNvcmRlZF90ZXh0GAMgASgJEh8KF2F1dGhvcml6ZWRfdG9vbHNfYmVmb3JlGAQgAygJEh4KFmF1dGhvcml6ZWRfdG9vbHNfYWZ0ZXIYBSADKAkSDwoHd2lkZW5lZBgGIAEoCCIsCghNY3BRdW90YRINCgVsaW1pdBgBIAEoDRIRCgl3aW5kb3dfbXMYAiABKA0ifAoSTWNwUmF0ZUxpbWl0UG9saWN5EhAKCGNhcGFjaXR5GAEgASgNEhUKDXJlZmlsbF90b2tlbnMYAiABKA0SGgoScmVmaWxsX2ludGVydmFsX21zGAMgASgNEiEKBXF1b3RhGAQgASgLMhIuaG9iby5tY3AuTWNwUXVvdGEijwEKFE1jcFJhdGVMaW1pdERlY2lzaW9uEg8KB2FsbG93ZWQYASABKAgSCwoDa2V5GAIgASgJEg4KBnJlYXNvbhgDIAEoCRIWCg5yZXRyeV9hZnRlcl9tcxgEIAEoDRIYChByZW1haW5pbmdfdG9rZW5zGAUgASgNEhcKD3F1b3RhX3JlbWFpbmluZxgGIAEoDSLAAQoZTWNwVG9vbENhbGxUaHJvdHRsZWRFdmVudBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRIMCgR0eXBlGAIgASgJEgwKBHRvb2wYAyABKAkSDwoHc3ViamVjdBgEIAEoCRIOCgZ0ZW5hbnQYBSABKAkSDgoGcmVhc29uGAYgASgJEgsKA2tleRgHIAEoCRILCgNzZXEYCCABKAQSDAoEdGltZRgJIAEoCRIWCg5jb3JyZWxhdGlvbl9pZBgKIAEoCSqIAQoVTWNwVG9vbERlY2lzaW9uRWZmZWN0EigKJE1DUF9UT09MX0RFQ0lTSU9OX0VGRkVDVF9VTlNQRUNJRklFRBAAEiIKHk1DUF9UT09MX0RFQ0lTSU9OX0VGRkVDVF9BTExPVxABEiEKHU1DUF9UT09MX0RFQ0lTSU9OX0VGRkVDVF9ERU5ZEAJiBnByb3RvMw");
 
 /**
- * The capability an SVID must be granted to invoke a tool: (port, resource,
- * verb). Mirrors the @hobo/identity ScopeEntry vocabulary (least-privilege).
- *
  * @generated from message hobo.mcp.McpCapabilityScope
  */
 export type McpCapabilityScope = Message<"hobo.mcp.McpCapabilityScope"> & {
@@ -43,9 +40,6 @@ export const McpCapabilityScopeSchema: GenMessage<McpCapabilityScope> = /*@__PUR
   messageDesc(file_mcp, 0);
 
 /**
- * One MCP tool, derived structurally from a CANONICAL_VERBS entry so the tool
- * surface cannot drift from the CLI verb surface (NFR-004 parity).
- *
  * @generated from message hobo.mcp.McpToolDescriptor
  */
 export type McpToolDescriptor = Message<"hobo.mcp.McpToolDescriptor"> & {
@@ -88,8 +82,6 @@ export const McpToolDescriptorSchema: GenMessage<McpToolDescriptor> = /*@__PURE_
   messageDesc(file_mcp, 1);
 
 /**
- * An agent's request to invoke a tool through the shared dispatch path.
- *
  * @generated from message hobo.mcp.McpToolCallRequest
  */
 export type McpToolCallRequest = Message<"hobo.mcp.McpToolCallRequest"> & {
@@ -122,9 +114,6 @@ export const McpToolCallRequestSchema: GenMessage<McpToolCallRequest> = /*@__PUR
   messageDesc(file_mcp, 2);
 
 /**
- * The inert result of a tool call: pure data. It can never schedule, authorize,
- * or widen a follow-up call beyond the caller's existing grant (ADR-0023).
- *
  * @generated from message hobo.mcp.McpToolCallResult
  */
 export type McpToolCallResult = Message<"hobo.mcp.McpToolCallResult"> & {
@@ -162,8 +151,6 @@ export const McpToolCallResultSchema: GenMessage<McpToolCallResult> = /*@__PURE_
   messageDesc(file_mcp, 3);
 
 /**
- * The audited allow/deny decision for a tool call — a credential-audit fact.
- *
  * @generated from message hobo.mcp.McpAuthDecisionEvent
  */
 export type McpAuthDecisionEvent = Message<"hobo.mcp.McpAuthDecisionEvent"> & {
@@ -226,9 +213,6 @@ export const McpAuthDecisionEventSchema: GenMessage<McpAuthDecisionEvent> = /*@_
   messageDesc(file_mcp, 4);
 
 /**
- * A recorded (but powerless) observation of a tool output. Prompt-injected
- * "instructions" in a result are recorded here and never widen the grant set.
- *
  * @generated from message hobo.mcp.McpToolOutputObservation
  */
 export type McpToolOutputObservation = Message<"hobo.mcp.McpToolOutputObservation"> & {
@@ -271,10 +255,6 @@ export const McpToolOutputObservationSchema: GenMessage<McpToolOutputObservation
   messageDesc(file_mcp, 5);
 
 /**
- * S3-06 — per-principal / per-tenant backpressure at the tool-call boundary
- * (NFR-019). A hard call quota over a fixed window; exhaustion throttles further
- * calls until the window rolls.
- *
  * @generated from message hobo.mcp.McpQuota
  */
 export type McpQuota = Message<"hobo.mcp.McpQuota"> & {
@@ -297,10 +277,6 @@ export const McpQuotaSchema: GenMessage<McpQuota> = /*@__PURE__*/
   messageDesc(file_mcp, 6);
 
 /**
- * A token-bucket rate-limit policy (burst capacity + steady refill) plus an
- * optional hard quota. Applied per (tenant, principal) BEFORE tool dispatch, so a
- * flooding principal is throttled while other principals are unaffected.
- *
  * @generated from message hobo.mcp.McpRateLimitPolicy
  */
 export type McpRateLimitPolicy = Message<"hobo.mcp.McpRateLimitPolicy"> & {
@@ -333,9 +309,6 @@ export const McpRateLimitPolicySchema: GenMessage<McpRateLimitPolicy> = /*@__PUR
   messageDesc(file_mcp, 7);
 
 /**
- * The decision the limiter returns for one call. `reason` is "ok" when allowed,
- * or "rate"/"quota" when throttled — the typed backpressure signal.
- *
  * @generated from message hobo.mcp.McpRateLimitDecision
  */
 export type McpRateLimitDecision = Message<"hobo.mcp.McpRateLimitDecision"> & {
@@ -378,10 +351,6 @@ export const McpRateLimitDecisionSchema: GenMessage<McpRateLimitDecision> = /*@_
   messageDesc(file_mcp, 8);
 
 /**
- * The audited throttle fact — a credential-audit sibling of McpAuthDecisionEvent
- * emitted when a call is refused for backpressure. Carries the never-compact
- * retention so the CredentialAudit projection folds it off the same stream.
- *
  * @generated from message hobo.mcp.McpToolCallThrottledEvent
  */
 export type McpToolCallThrottledEvent = Message<"hobo.mcp.McpToolCallThrottledEvent"> & {
@@ -444,8 +413,6 @@ export const McpToolCallThrottledEventSchema: GenMessage<McpToolCallThrottledEve
   messageDesc(file_mcp, 9);
 
 /**
- * The audited decision effect for a tool call — deny-by-default.
- *
  * @generated from enum hobo.mcp.McpToolDecisionEffect
  */
 export enum McpToolDecisionEffect {

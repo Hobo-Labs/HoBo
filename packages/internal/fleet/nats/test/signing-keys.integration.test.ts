@@ -80,6 +80,21 @@ describe.skipIf(SKIP_INTEGRATION)("account signing keys on nats-server", () => {
 			replicas: 1,
 		});
 		expect(await connects(reissued)).toBe(true);
+		const unrelated = await publishAccountSigningKeys({
+			servers: [url],
+			operatorSigningSeed,
+			tenant,
+			rotateOnly: "observer",
+			signingKeys: {
+				account: [],
+				scoped: {
+					...scoped,
+					observer: [...scoped.observer, createAccount().getPublicKey()],
+				},
+			},
+		});
+		expect(unrelated.ok).toBe(true);
+		expect(await connects(reissued)).toBe(true);
 		expect((await publish([])).ok).toBe(true);
 		expect(await connects(reissued)).toBe(false);
 		expect(await connects(nats.provisioned.staticCredentials.authority)).toBe(

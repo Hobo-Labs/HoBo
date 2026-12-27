@@ -103,60 +103,9 @@ importers:
       '@cucumber/cucumber':
         specifier: ^13.0.0
         version: 13.3.0
-      '@hobo/agent-skills':
-        specifier: workspace:*
-        version: link:tools/agent-skills
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:packages/internal/core/bindles
-      '@hobo/ci-core':
-        specifier: workspace:*
-        version: link:packages/internal/ci/core
-      '@hobo/ci-gh-actions':
-        specifier: workspace:*
-        version: link:packages/internal/providers/ci/gh-actions
-      '@hobo/cli-shell':
-        specifier: workspace:*
-        version: link:packages/internal/core/cli-shell
-      '@hobo/commands':
-        specifier: workspace:*
-        version: link:packages/internal/core/commands
-      '@hobo/control-plane':
-        specifier: workspace:*
-        version: link:packages/internal/core/control-plane
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:packages/internal/core/kernel
-      '@hobo/data-cqrs':
-        specifier: workspace:*
-        version: link:packages/internal/data/cqrs
-      '@hobo/economics-broker':
-        specifier: workspace:*
-        version: link:packages/internal/economics/broker
-      '@hobo/economics-dispatcher':
-        specifier: workspace:*
-        version: link:packages/internal/economics/dispatcher
-      '@hobo/economics-pricing':
-        specifier: workspace:*
-        version: link:packages/internal/economics/pricing
-      '@hobo/iac-alchemy':
-        specifier: workspace:*
-        version: link:packages/internal/providers/iac/alchemy
-      '@hobo/iac-alchemy-contracts':
-        specifier: workspace:*
-        version: link:packages/internal/providers/iac/alchemy-contracts
       '@hobo/model-check':
         specifier: workspace:*
         version: link:tools/model-check
-      '@hobo/runtime-local':
-        specifier: workspace:*
-        version: link:packages/internal/runtime/local
-      '@hobo/testing-conformance':
-        specifier: workspace:*
-        version: link:packages/internal/testing/conformance
-      '@hobo/yard-cloudflare':
-        specifier: workspace:*
-        version: link:packages/internal/providers/cloud/cloudflare-yard
       '@jridgewell/sourcemap-codec':
         specifier: 1.5.5
         version: 1.5.5
@@ -7344,6 +7293,9 @@ importers:
       '@hobo/management':
         specifier: workspace:*
         version: link:../../core/management
+      '@hobo/manifest-contribution':
+        specifier: workspace:*
+        version: link:../../manifest/contribution
       '@hobo/manifest-provider':
         specifier: workspace:*
         version: link:../../manifest/provider

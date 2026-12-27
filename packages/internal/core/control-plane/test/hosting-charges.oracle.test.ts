@@ -66,7 +66,7 @@ oracleProperty({
 		statement:
 			"For every fixed or transition fee, a quote with incomplete payer or amount evidence is refused; every valid funded item is charged once to its named provider account.",
 		authority:
-			"docs/design/hosting-budget-transitions.md, Each non-usage charge identifies its payer account, cost class, expected amount and bound.",
+			"https://linear.app/quickdeploy-ai/document/hosting-budget-transitions-archived-design-a374713c12e0, Money and periods: Each non-usage charge identifies its payer account, cost class, expected amount and bound.",
 		limits:
 			"The primary usage rate is zero here. Unit conversion, provider credentials, settlement and entitlement eligibility have separate contracts.",
 	},

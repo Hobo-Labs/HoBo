@@ -1,4 +1,4 @@
-/* oxlint-disable unicorn/no-thenable, anti-slop/no-object-parameters, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: deliberately malformed trust results and receivers exercise the boundary. */
+/* oxlint-disable unicorn/no-thenable, anti-slop/no-object-parameters, anti-slop/require-safety-comment-for-type-assertion */
 import { execFileSync } from "node:child_process";
 import { runInNewContext } from "node:vm";
 import { repoPath, repoRoot } from "@hobo/repo-root";

@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M6) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the merge queue deadline signals (Q1, Q2), the manual-only check signal (V1), the scheduled workflow signal (V2), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M6) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the merge queue deadline signals (Q1, Q2), the manual-only check signal (V1), the scheduled workflow signal (V2), the formal proof signal (V3), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -29,12 +29,12 @@ computed and their numbers are not reused.
 | What each provider source said (CUE schema and records) | [`scripts/ci/data-models/provider_evidence.cue`](../../scripts/ci/data-models/provider_evidence.cue) |
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
-The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
-checkout of the monitor and its import closure (`scripts/ci/signal-issues.mts`, `scripts/lib/input-schemas.mts` and the kernel CUE
-validators behind it), `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure
-([`scripts/ci/relay-inputs.mts`](../../scripts/ci/relay-inputs.mts), which a step before the monitor writes to
-`relay-inputs.json`); no OIDC token. It needs no `pnpm install`: Node 24 runs the `.mts` files directly. Only the
-`Provider evidence` job installs and builds, because it reads the built provider packages, and it installs `cue`.
+The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read`; no OIDC token. The
+`CI health` job checks out one commit of `main` in full, because [formal proofs](#formal-proofs) can read any file,
+and a step before the monitor writes the relay's input closure to `relay-inputs.json`
+([`scripts/ci/relay-inputs.mts`](../../scripts/ci/relay-inputs.mts)). It needs no `pnpm install`: Node 24 runs the
+`.mts` files directly. Only the `Provider evidence` job installs and builds, because it reads the built provider
+packages, and it installs `cue`.
 
 ## What it reads
 
@@ -354,6 +354,7 @@ dispatched again on `main`, because nothing else runs it. Three suites also run 
 starting it. Their API reads are the `verification` entry of `READERS` in
 `scripts/ci/github-allowance.mts`. Cancelled and skipped jobs are not verdicts. A pass
 says nothing about commits after it: a break shows only once the lane is dispatched or its pass passes the limit.
+The state-machine lane does not wait for the limit; see [formal proofs](#formal-proofs).
 
 The lanes come from the definitions, so a new one is covered without a change here. Each is matched to its runs
 through the suites of [`verification.yml`](../../.github/workflows/verification.yml), whose run name is the suite,
@@ -369,6 +370,22 @@ A whole-run result covers only the jobs that dispatch started: a pass of `hobo-c
 The 30 days come from how often people really dispatched on `main`: between 2 November and 22 December 2026 the
 longest gap between two dispatches of one workflow that was in use was 22 days (`hobo-ci.yml`, 11 November to 3
 December).
+
+## Formal proofs
+
+**V3** covers the proofs that the manual-only lane `state-machine-verification` runs: the `verify-*` skills, their
+mutation suites and the package proofs no other job runs. It opens
+as soon as a commit on `main` changes a file one of them reads, however recent the lane's last pass is, and names
+those proofs. The step in `CI health` takes the commit of the last pass, fetches it, lists the files that differ from
+the checked-out `main`, and asks [`scripts/ci/state-machine-scope.mts`](../../scripts/ci/state-machine-scope.mts), the
+lane's own selection, and [`scripts/checks/proof-scripts.mts`](../../scripts/checks/proof-scripts.mts) which proofs they reach. A change no proof reads, such as this page, leaves it closed. When a
+shared input changed (the lockfile, the proof drivers), it says every proof and names that input.
+
+To act, run the command in the issue. The dispatch runs every proof. There is one issue; each monitor run updates it,
+and it closes itself after a pass that no later change touches. Expect it to open again soon after each pass: 57 of
+the 60 commits before 27 December 2026 changed an input of at least one proof. When the last pass cannot be fetched or the checkout is
+sparse, the signal is `unknown` (exit 2). The code is [`scripts/ci/proof-inputs.mts`](../../scripts/ci/proof-inputs.mts)
+and its tests are `scripts/test/proof-inputs.test.ts`. It makes no API request of its own.
 
 ## Scheduled checks
 

@@ -341,3 +341,10 @@ The secret-custody test and the hobo-deploy skill eval read repository files
 (`scripts/lib/ts-loader.mts`, the lifecycle sources, both skill mirrors)
 through `@hobo/repo-root`, from the repository root rather than by counting
 `..` from the test file.
+
+## Project id
+
+`.hobo/project.json` holds this project's fixed id. HoBo ships the project inside
+every installation, so all installations of one tenant must name the same
+deployment. Changing the id gives up ownership of what is already deployed. It
+is not a secret.

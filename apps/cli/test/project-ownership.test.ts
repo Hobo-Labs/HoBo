@@ -58,7 +58,11 @@ async function project(shared?: YardRuntime) {
 			}),
 		run: async (...args: string[]) => {
 			const { stdout } = await cli.run([...args, "--json"], { cwd });
-			return JSON.parse(stdout.replaceAll(cwd, "<project>"));
+			return JSON.parse(
+				stdout
+					.replaceAll(cwd, "<project>")
+					.replaceAll(deploymentIdFor(cwd), "<deployment>"),
+			);
 		},
 		recorded: async () =>
 			(await collectStream(runtime.store, `deployment:${deploymentIdFor(cwd)}`))
@@ -208,6 +212,41 @@ describe("a deployment another account owns", () => {
 		expect(await localDeploymentHidden(p.cwd)).toBe(false);
 	});
 
+	it("refuses cloud teardown of a folder-named deployment without disclosing its resources to another account", async () => {
+		const p = await project();
+		await p.signIn("alice");
+		const scope = await projectScope(p.cwd);
+		const stream = "deployment:shop";
+		const { store } = p.runtime;
+		expect(await holdDeployment(store, "shop", scope)).toBe("held");
+		await store.append(
+			stream,
+			[
+				{
+					type: "deployment.Imported",
+					data: {
+						deploymentId: "shop",
+						bindleHash: `sha256:${"0".repeat(64)}`,
+						resources: ["sessions"],
+					},
+				},
+			],
+			{ expectedSeq: 1, tenant: scope.tenant, actor: scope.actor },
+		);
+		const before = await collectStream(store, stream);
+		expect(await p.run("down")).toMatchObject({
+			ok: false,
+			code: "HOBO_PROJECT_ID_MISSING",
+			data: { recordedAs: "shop", resources: ["sessions"] },
+		});
+		await p.signIn("bob");
+		const refused = await p.run("down");
+		expect(refused.ok).toBe(false);
+		expect(JSON.stringify(refused)).not.toContain("sessions");
+		expect(await collectStream(store, stream)).toEqual(before);
+		expect(await p.recorded()).toBe(0);
+	});
+
 	it("gives a budgeted `hobo down` the same warning for a hidden and an absent deployment", async () => {
 		const owned = await project();
 		await owned.signIn("alice");
@@ -229,7 +268,10 @@ describe("a deployment another account owns", () => {
 				verb: "down",
 				emitProgress: () => {},
 			});
-			return JSON.stringify(result);
+			return JSON.stringify(result).replaceAll(
+				deploymentIdFor(p.cwd),
+				"<deployment>",
+			);
 		};
 		expect(await down(owned)).toContain("needs-human");
 		expect(await down(owned)).toBe(await down(absent));
@@ -265,7 +307,10 @@ describe("a deployment another account owns", () => {
 				verb: "down",
 				emitProgress: () => {},
 			});
-			return JSON.stringify(result);
+			return JSON.stringify(result).replaceAll(
+				deploymentIdFor(p.cwd),
+				"<deployment>",
+			);
 		};
 		expect(await deletion(owned)).toContain("HOBO_LOCAL_DELETE_UNAVAILABLE");
 		expect(await deletion(owned)).toBe(await deletion(absent));

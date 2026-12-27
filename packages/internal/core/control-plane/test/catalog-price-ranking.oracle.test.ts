@@ -143,7 +143,7 @@ oracleProperty({
 		statement:
 			"Equally capable candidates with a usable marginal price outrank unknown or invalid ones. Exact zero needs an explicit verified-zero declaration; equal costs use definition ID. Cost optimality is claimable only when every eligible candidate has a usable price.",
 		authority:
-			"ADR-0167, catalog price quality and cost-optimal claims; @hobo/pricing plain decimal monetary grammar; docs/design/hosting-provider-production.md, Critical walkthrough and design goals.",
+			"ADR-0167, catalog price quality and cost-optimal claims; @hobo/economics-pricing plain decimal monetary grammar; https://linear.app/quickdeploy-ai/document/hosting-provider-execution-archived-design-4464e09dcdee, Critical walkthrough and design goals.",
 		limits:
 			"All capabilities have equal specificity and priority and use the same billing unit. This exercises unbudgeted catalog ordering; financially admitted hosting uses separately pinned quote evidence.",
 	},

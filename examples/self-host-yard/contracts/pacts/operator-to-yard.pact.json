@@ -10,7 +10,12 @@
       "description": "operator realizes the status-page bindle on their own yard (hobo up)",
       "request": {
         "method": "POST",
-        "path": "/deployments/self-host-yard/up"
+        "path": "/deployments/self-host-yard/up",
+        "matchingRules": {
+          "path": {
+            "matchers": [{ "match": "regex", "regex": "^/deployments/[a-z0-9-]+/up$" }]
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -21,6 +26,11 @@
           "deploymentId": "self-host-yard",
           "status": "deployed",
           "provisioned": ["api", "web"]
+        },
+        "matchingRules": {
+          "body": {
+            "$.deploymentId": { "matchers": [{ "match": "type" }] }
+          }
         }
       }
     },
@@ -28,7 +38,12 @@
       "description": "operator tears the deployment back down on their own yard (hobo down)",
       "request": {
         "method": "POST",
-        "path": "/deployments/self-host-yard/down"
+        "path": "/deployments/self-host-yard/down",
+        "matchingRules": {
+          "path": {
+            "matchers": [{ "match": "regex", "regex": "^/deployments/[a-z0-9-]+/down$" }]
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -39,6 +54,11 @@
           "deploymentId": "self-host-yard",
           "status": "destroyed",
           "destroyed": ["api", "web"]
+        },
+        "matchingRules": {
+          "body": {
+            "$.deploymentId": { "matchers": [{ "match": "type" }] }
+          }
         }
       }
     }

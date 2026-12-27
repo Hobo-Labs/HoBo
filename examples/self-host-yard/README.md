@@ -94,3 +94,5 @@ stream is the only read surface asserted here. The operator ⇄ Yard boundary
 ## Maintenance
 
 Lifecycle tests fail explicitly when deployment responses omit resource lists before iterating them.
+
+`.hobo/project.json` holds the example's fixed project id. A copy of the example that you deploy is another project: delete the file, and `hobo up` gives the copy an id of its own.

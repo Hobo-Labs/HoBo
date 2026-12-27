@@ -162,7 +162,6 @@ describe("per-lease proxy quota", () => {
 		expect(ledger.meter()).toEqual({ bytes: 0, calls: 0 });
 		expect(await ledger.reserveSandboxEgress("sbx_good", 100_000)).toBe(true);
 		expect(await ledger.reserveSandboxEgress("sbx_good", 200_000)).toBe(false);
-		// Two blocks reserved, the second's answer lost: both count.
 		const meter = ledger.meter();
 		expect(meter.calls).toBe(2);
 		expect(meter.bytes).toBeGreaterThanOrEqual(200_000);
@@ -240,8 +239,6 @@ describe("per-lease proxy quota", () => {
 			{ ...config, maxEgressBytes: limit, maxControlCalls: 4096 },
 			send,
 		);
-		// At 64 KiB per control call this 50 MiB transfer would require 800
-		// calls and the real 600/minute limit would truncate the response.
 		for (let i = 0; i < 800; i++)
 			expect(await ledger.reserveSandboxEgress("sbx_good", 64 * 1024)).toBe(
 				true,
@@ -295,8 +292,6 @@ describe("per-lease proxy quota", () => {
 		expect(await ledger.reserveSandboxEgress("sbx_good", 8 * 1024 * 1024)).toBe(
 			false,
 		);
-		// The first successful block remains usable; the ambiguous second one
-		// consumes the remainder without being refunded or retried.
 		expect(await ledger.reserveSandboxEgress("sbx_good", 4 * 1024 * 1024)).toBe(
 			true,
 		);
@@ -445,8 +440,6 @@ describe("proxy VM binding and streaming", () => {
 		}
 	});
 	it("passes only the exact pinned slug, team ID and global issuers to the signature verifier", async () => {
-		// The injected verifier is deliberately a rejection stub: acceptance of an
-		// issuer by the prefilter must never itself authorize an unsigned token.
 		const verifier = vi.fn(async () => new Response(null, { status: 403 }));
 		const handler = createSandboxProxyVmHandler(config, { proxy: verifier });
 		expect((await bind(handler)).status).toBe(204);

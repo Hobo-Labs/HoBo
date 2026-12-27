@@ -1,5 +1,5 @@
-import * as controlPlane from "@hobo/control-plane";
-import { deploymentViewProjection } from "@hobo/control-plane";
+import * as controlPlane from "#hobo/control-plane";
+import { deploymentViewProjection } from "#hobo/control-plane";
 import { readLocalDeployment } from "./local-deployment.js";
 
 export async function inspectLocal(projectDir: string) {

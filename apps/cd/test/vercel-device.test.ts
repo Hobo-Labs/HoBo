@@ -16,11 +16,6 @@ import {
 import { withForeignEntries } from "./support/foreign-entries.js";
 import { fakeWorkload } from "./support/workload.js";
 
-// `hobo cd up --hand-off` from a box the owner cannot reach: Vercel is
-// connected with the device grant (the owner approves on vercel.com from any
-// device), nothing is served on this machine, and the token goes only to the
-// owner's store and the run's vault, never to a progress line.
-
 const TOKEN = "vercel-device-token";
 
 function fakeVercel(
@@ -184,10 +179,8 @@ describe("vercelDeviceTeam", () => {
 function handOffInput(lines: string[]): PrepareInput {
 	const run: Pick<CommandRunInput, "emitProgress" | "flags"> = {
 		emitProgress: (line) => lines.push(line),
-		// SAFETY: the preparation fixture reads only these two output flags.
 		flags: { json: false, quiet: false } as CommandRunInput["flags"],
 	};
-	// SAFETY: prepareVercelConnection reads only progress and these output flags.
 	return {
 		action: "up",
 		projectDir: "/tmp/hobo-cd",
@@ -355,7 +348,6 @@ describe("hobo cd up --hand-off", () => {
 				message: "Not signed in to Infisical.",
 				remediation: [],
 			}),
-			// A remote box with no Infisical CLI and so no session.
 			runCommand: async () => ({ code: 127, stdout: "", stderr: "not found" }),
 			which: async () => undefined,
 			sleep: async () => undefined,
