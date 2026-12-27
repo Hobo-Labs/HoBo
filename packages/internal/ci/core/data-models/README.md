@@ -9,6 +9,12 @@ position orders a catch-up read and is not part of the stored event. A page
 holds exactly the account's events; its `more` and `truncated` say when the
 page was full and the account has events after it, or older than it.
 
+`runner_route.proto` and `runner_route.cue` own the runner order and the routing
+decision. `#RunnerRoute` also accepts a `#Ci` record because schema-tools checks
+the fixtures of the whole package against it. In a `RunnerOrder`, an absent
+`skip_unhealthy` means on and an `auto_size_vcpus` of zero means the default
+size.
+
 `Configuration` holds accounts and repository connections and never a
 credential. Its definitions are closed, so a field they do not declare (a
 `token` on an account, a `privateKey` on a connection, a `webhookSecret` beside

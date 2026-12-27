@@ -115,7 +115,7 @@ await withScratchPackage(
 			say(`Control passed: ${name}`);
 			writeFileSync(target, mutate(original));
 			const result = await run(file, pattern);
-			if (!vitestFailed(result, file))
+			if (!vitestFailed(result, file, { assertion: true }))
 				throw new Error(
 					`${name} expected assertion failure missing: ${tail(result.output, 3000)}`,
 				);

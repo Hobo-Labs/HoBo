@@ -179,6 +179,8 @@ await withScratchPackage(
 				90_000,
 			);
 		const selected = process.env.MUTATION_CASE;
+		if (selected && !cases.some(([name]) => name === selected))
+			throw new Error(`Unknown MUTATION_CASE: ${selected}`);
 		for (const [name, mutate, test, pattern] of cases) {
 			if (selected && selected !== name) continue;
 			writeFileSync(target, readFileSync(original, "utf8"));
@@ -190,7 +192,11 @@ await withScratchPackage(
 			say(`Control passed: ${name}`);
 			writeFileSync(target, mutate(readFileSync(original, "utf8")));
 			const result = await run(test, pattern);
-			if (!vitestFailed(result, `test/${test}`))
+			const expected = name === "signals"
+				? vitestFailed(result, `test/${test}`) &&
+					/^Error: signals unavailable$/m.test(result.output)
+				: vitestFailed(result, `test/${test}`, { assertion: true });
+			if (!expected)
 				throw new Error(
 					`${name} did not fail the expected running test (${result.status}):\n${tail(result.output, 2200)}`,
 				);
