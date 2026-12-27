@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
-import type { CommandModule, YardRuntime } from "@hobo/commands";
-import { deploymentIdFor, loadProjectManifest } from "@hobo/commands";
+import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
+import {
+	deploymentIdFor,
+	folderName,
+	folderNamedResources,
+	loadProjectManifest,
+	PROJECT_FILE,
+	readProjectId,
+	saveProjectId,
+} from "@hobo/commands";
 import {
 	deploymentImported,
 	deploymentViewProjection,
@@ -22,6 +30,7 @@ import {
 } from "./json.js";
 import { projectScope, visibleDeployment } from "./project-ownership.js";
 import type { PulumiAutomationAdapter } from "./pulumi-iac-provider.js";
+import { deploymentOwnerMark } from "./resolver-iac-provider.js";
 
 export interface ImportCommandDeps {
 	readonly runtime?: YardRuntime;
@@ -62,6 +71,43 @@ function isEngineUnavailable(error: Error): error is Error & { code: string } {
 	);
 }
 
+function identified(
+	projectDir: string,
+	tenant: string,
+	resources: readonly string[],
+): CommandResult {
+	const deploymentId = saveProjectId(projectDir);
+	const ownerMark = deploymentOwnerMark(tenant, deploymentId);
+	return {
+		ok: true,
+		status: "identified",
+		code: "HOBO_OK",
+		message: `hobo import: this project is now ${deploymentId}. Its resources (${resources.join(", ")}) still carry the owner mark of the folder name, and HoBo changed none of them.`,
+		remediation: [
+			`Commit ${PROJECT_FILE}.`,
+			`Set the owner mark of each existing provider resource to ${ownerMark}: the hobo:owner tag, the hobo-owner label, or HOBO_OWNER on a Vercel project. Until then \`hobo up\` refuses to touch it.`,
+			"For a resource whose provider keeps no marks, list its name in HOBO_IMPORT_RESOURCES for the next `hobo up`.",
+			"A resource HoBo named itself (hobo-…) gets a new name with the new id: remove the old one after the next `hobo up`.",
+		],
+		data: { command: "import", deploymentId, ownerMark, resources },
+	};
+}
+
+function folderNamedEstate(projectDir: string): CommandResult {
+	const name = folderName(projectDir);
+	return {
+		ok: false,
+		status: "rejected",
+		code: "HOBO_IMPORT_FOLDER_NAMED_ESTATE",
+		message: `hobo import: the IaC state holds stacks named after the folder "${name}", and HoBo cannot rename a stack. Deploying under a project id would create a second copy. Nothing was changed.`,
+		remediation: [
+			"If those stacks are this project's, destroy them with the pulumi CLI, then run `hobo import` again.",
+			"If they belong to another project with the same folder name, rename this folder and run the command again.",
+		],
+		data: { command: "import", recordedAs: name },
+	};
+}
+
 export function createImportCommand(
 	deps: ImportCommandDeps = {},
 ): CommandModule<"import"> {
@@ -81,8 +127,7 @@ export function createImportCommand(
 
 			const env = deployEnvironment(deps.env);
 			const projectDir = context.projectDir ?? flags.cwd ?? context.cwd;
-			const deploymentId = deploymentIdFor(projectDir);
-			const stream = `deployment:${deploymentId}`;
+			const known = deploymentIdFor(projectDir);
 			const { hidden, events: recorded } = await visibleDeployment(
 				runtime.store,
 				projectDir,
@@ -98,20 +143,27 @@ export function createImportCommand(
 					data: { command: "import" },
 				};
 			const snapshot = deploymentViewProjection.fold(recorded);
-			const existing = deploymentViewProjection.get(snapshot, deploymentId);
+			const existing = deploymentViewProjection.get(snapshot, known);
 			if (existing && Object.keys(existing.resources).length > 0) {
 				return {
 					ok: true,
 					status: "already_managed",
 					code: "HOBO_OK",
-					message: `hobo import: "${deploymentId}" is already managed by HoBo (${existing.status}).`,
+					message: `hobo import: "${known}" is already managed by HoBo (${existing.status}).`,
 					data: {
 						command: "import",
-						deploymentId,
+						deploymentId: known,
 						deploymentStatus: existing.status,
 					},
 				};
 			}
+
+			const { tenant } = await projectScope(projectDir);
+			const handed = await folderNamedResources(
+				runtime.store,
+				projectDir,
+				tenant,
+			);
 
 			const adapter = selectPulumiEstateAdapter({
 				store: runtime.store,
@@ -121,7 +173,12 @@ export function createImportCommand(
 			let discovered: readonly EstateResourceState[] = [];
 			if (adapter !== undefined) {
 				try {
-					discovered = readPulumiEstate(adapter, deploymentId);
+					discovered = readPulumiEstate(adapter, known);
+					if (
+						readProjectId(projectDir) === undefined &&
+						readPulumiEstate(adapter, folderName(projectDir)).length > 0
+					)
+						return folderNamedEstate(projectDir);
 				} catch (error) {
 					if (error instanceof Error && isEngineUnavailable(error)) {
 						return {
@@ -139,7 +196,7 @@ export function createImportCommand(
 										],
 							data: {
 								command: "import",
-								deploymentId,
+								deploymentId: known,
 								engineCode: error.code,
 							},
 						};
@@ -147,6 +204,8 @@ export function createImportCommand(
 					throw error;
 				}
 			}
+
+			if (handed.length > 0) return identified(projectDir, tenant, handed);
 
 			const manifest = await loadProjectManifest(projectDir);
 			if (!manifest && discovered.length === 0) {
@@ -187,6 +246,9 @@ export function createImportCommand(
 						.update(stableJson(cloneAsJson(adoptedManifest)))
 						.digest("hex")}`;
 
+			const deploymentId = saveProjectId(projectDir);
+			const stream = `deployment:${deploymentId}`;
+			const ownerMark = deploymentOwnerMark(tenant, deploymentId);
 			const events: EventInput[] = [
 				deploymentImported({ deploymentId, bindleHash, resources }),
 				...discovered.map(
@@ -206,7 +268,7 @@ export function createImportCommand(
 			await runtime.store.append(stream, events, {
 				expectedSeq: snapshot.seq,
 				actor: IMPORT_ACTOR,
-				tenant: (await projectScope(projectDir)).tenant,
+				tenant,
 			});
 			for (const resource of resources) {
 				emitProgress(
@@ -224,9 +286,13 @@ export function createImportCommand(
 				status: "imported",
 				code: "HOBO_OK",
 				message: `hobo import: adopted ${resources.length} resource(s) into "${deploymentId}" (${discovered.length} discovered from the estate; no provisioning ran).`,
+				remediation: [
+					`Commit ${PROJECT_FILE}, which says which resources are this project's.`,
+				],
 				data: {
 					command: "import",
 					deploymentId,
+					ownerMark,
 					bindleHash,
 					imported: view?.imported ?? true,
 					deploymentStatus: view?.status ?? "deployed",
