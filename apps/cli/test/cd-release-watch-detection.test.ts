@@ -281,3 +281,46 @@ it("keeps a release watch from stopping another Camp or a completed split", asyn
 	}
 	expect(await cd.deliveryActions.proposals()).toHaveLength(1);
 }, 60_000);
+
+it("finishes an approved abort that a crash interrupted", async ({
+	onTestFinished,
+}) => {
+	const w = await canaryWorld("manual", onTestFinished, {
+		response: "supervised",
+	});
+	const host = await w.open(w.clock);
+	const { cd, ctx } = host;
+	const [watch] = host.releaseWatches ?? [];
+	if (!watch?.actions) throw new Error("No supervised watch.");
+	const { promotionId } = await trialSubject(host);
+	const asked = await watch.actions.propose(
+		{ verb: "abort", id: promotionId, reason: "Release watch incident" },
+		{ ...ctx, principal: watch.agent },
+	);
+	if (!asked.ok) throw new Error(JSON.stringify(asked.reasons));
+	const { id } = asked.value;
+	const approve = () =>
+		cd.deliveryActions.dispatch({ verb: "approve", id }, ctx);
+	const append = host.store.append.bind(host.store);
+	const crash = vi
+		.spyOn(host.store, "append")
+		.mockImplementation(async (stream, events, options) => {
+			if (events.some(({ type }) => type === "delivery.ActionSettled"))
+				throw new Error("crash");
+			return append(stream, events, options);
+		});
+	try {
+		expect(await approve()).toMatchObject({
+			reasons: [{ code: "delivery-action-unrecorded" }],
+		});
+	} finally {
+		crash.mockRestore();
+	}
+	expect(await cd.deliveryActions.proposals()).toMatchObject([
+		{ state: "approved" },
+	]);
+	expect(await approve()).toMatchObject({ ok: true });
+	expect(await cd.deliveryActions.proposals()).toMatchObject([
+		{ state: "settled" },
+	]);
+}, 60_000);
