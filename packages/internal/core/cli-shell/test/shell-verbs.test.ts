@@ -64,8 +64,12 @@ describe("public CLI verbs", () => {
 	it.each(canonicalVerbNames)(
 		"gives hobo %s usage and examples of that verb, in user terms",
 		(name) => {
-			for (const implemented of [true, false, undefined]) {
-				const help = verbHelpText(name, { implemented });
+			for (const options of [
+				{ implemented: true },
+				{ implemented: false },
+				{},
+			]) {
+				const help = verbHelpText(name, options);
 				expect(help).not.toMatch(/dispatches|composition root/u);
 				const usage = help.split("Usage:\n")[1]?.split("\n\n")[0] ?? "";
 				const usageLines = usage.split("\n").filter((line) => line !== "");
