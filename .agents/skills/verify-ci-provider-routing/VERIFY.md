@@ -39,7 +39,9 @@ requires the following conditions.
 
 - An organization-only provider requires an organization unless the integration
   is Lizard and the personal App has been acknowledged.
-- Public jobs require explicit opt-in and exclude BerryBox, Heaven and Jog.
+- Public jobs require explicit opt-in and exclude BerryBox and Heaven.
+  Jog also requires a matching repository grant for personal and organization
+  projects. An opt-in records the owner's policy and does not prove provider access.
   Restricted public Boat jobs require both the author and starter on the list.
 - Private jobs do not require public permission. Public permission never
   overrides the other constraints.

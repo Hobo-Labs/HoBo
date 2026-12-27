@@ -50,13 +50,15 @@ function hostedRunner(
 	displayName: string,
 	sizes: RunnerProviderEntry["sizes"],
 ): [HostedRunnerProvider, RunnerProviderEntry] {
+	const visibility = providerAccess[key][1];
+	const access = { private: "no", public: "yes", "opt-in": "opt-in" } as const;
 	return [
 		key,
 		{
 			displayName,
 			labelPrefixes: [`${key}-`],
 			sizes,
-			publicRepositories: providerAccess[key][1] === "private" ? "no" : "yes",
+			publicRepositories: access[visibility],
 			source: RELAYRUNNER_SOURCE,
 			observedAt: RELAYRUNNER_OBSERVED_AT,
 		},

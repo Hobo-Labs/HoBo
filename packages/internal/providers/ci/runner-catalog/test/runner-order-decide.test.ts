@@ -476,6 +476,34 @@ describe("decideRunnerRoute", () => {
 		expect(ask(new Set(["namespace"])).step).toBe("namespace");
 	});
 
+	it.each([
+		{ isPrivate: false, enabled: false, fork: false, routed: false },
+		{ isPrivate: false, enabled: true, fork: false, routed: true },
+		{ isPrivate: false, enabled: true, fork: true, routed: false },
+		{ isPrivate: true, enabled: false, fork: false, routed: true },
+	])(
+		"checks Jog access for private=$isPrivate, opt-in=$enabled and fork=$fork",
+		({ isPrivate, enabled, fork, routed }) => {
+			const decision = decideRunnerRoute(
+				order({ key: "jog" }),
+				request({ jog: "jog-4vcpu" }, { private: isPrivate, fork }),
+				facts({ publicOptIn: new Set<"jog">(enabled ? ["jog"] : []) }),
+			);
+			if (routed) {
+				expect(decision).toMatchObject({
+					outcome: "routed",
+					step: "jog",
+					runner: "jog-4vcpu",
+				});
+			} else {
+				expect(decision.outcome).toBe("none");
+				expect(reasons(decision)).toEqual([
+					fork ? "jog:fork_pull_request" : "jog:public_repository",
+				]);
+			}
+		},
+	);
+
 	it("keeps hosted providers away from forks", () => {
 		const decision = decideRunnerRoute(
 			order({ key: "depot" }, { key: "github" }),

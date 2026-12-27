@@ -1,5 +1,11 @@
 # Hosted runner catalog
 
+Jog can run public repositories when their runner group allows it. Enable public
+access in Jog and opt in only the corresponding repository in HoBo. For a local
+route check, include `jog` in that repository’s `publicOptIn` facts. A public
+repository with no opt-in stays ineligible. A pull request from another fork
+remains ineligible even with an opt-in.
+
 Calculate how many minutes a provider's allowance covers for a particular runner size, apply its runner labels to an order, or pass its offer contracts to HoBo CI.
 
 ```ts
