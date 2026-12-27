@@ -462,11 +462,14 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 			const proofs = (await manual).find(({ lane }) => lane.id === PROOF_LANE);
 			if (!proofs) throw new Error(`no manual-only lane is ${PROOF_LANE}`);
 			const { lane, state } = proofs;
-			return proofInputsVerdict({
-				id: lane.id,
-				pass: state.kind === "never run" ? undefined : state.pass,
-				command: dispatchCommand(lane),
-			});
+			return proofInputsVerdict(
+				{
+					id: lane.id,
+					pass: state.kind === "never run" ? undefined : state.pass,
+					command: dispatchCommand(lane),
+				},
+				now.getTime(),
+			);
 		}),
 	};
 	return reportVerdicts(verdicts, {
