@@ -48,7 +48,10 @@ for (const provider of CLOUD_PROVIDERS) {
 						ownerEntry(entry),
 						`${slug}://live-lane`,
 					);
-					if (!value) throw new Error(`${ownerEntry(entry)} is empty`);
+					if (!value || !/^[\x21-\x7e]+$/u.test(value))
+						throw new Error(
+							`${ownerEntry(entry)} is empty or holds a space or line break`,
+						);
 					secrets.set(entry, value);
 				}
 				const run = randomBytes(4).toString("hex");
@@ -66,7 +69,12 @@ for (const provider of CLOUD_PROVIDERS) {
 					{
 						sleep,
 						now: Date.now,
-						report: (detail) => process.stderr.write(`${detail}\n`),
+						report: (detail) => {
+							let shown = detail;
+							for (const value of secrets.values())
+								shown = shown.replaceAll(value, "[credential]");
+							process.stderr.write(`${shown}\n`);
+						},
 					},
 				);
 				const recorded = `${JSON.stringify(receipt, null, "\t")}\n`;

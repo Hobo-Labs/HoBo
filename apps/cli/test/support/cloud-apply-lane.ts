@@ -30,7 +30,11 @@ export interface CloudLane {
 	readonly credentialRef: string;
 	readonly desired: JsonObject;
 	readonly recordedId?: string;
-	settled(created: JsonObject, observed: JsonObject): boolean;
+	settled(
+		created: JsonObject,
+		observed: JsonObject,
+		name: string,
+	): boolean | Promise<boolean>;
 	quote(): Promise<Spend>;
 }
 
@@ -149,7 +153,7 @@ export async function runCloudApplyLane(
 			const observed = await read(recorded, transport);
 			if (
 				observed?.physicalId === physicalId &&
-				lane.settled(created.outputs, observed.outputs)
+				(await lane.settled(created.outputs, observed.outputs, name))
 			)
 				break;
 			if (deps.now() >= deadline)
@@ -163,11 +167,15 @@ export async function runCloudApplyLane(
 	}
 
 	async function destroy(): Promise<CloudApplyReceipt["cleanup"]> {
+		if (physicalId === undefined && lane.recordedId !== undefined)
+			return {
+				remaining: 1,
+				failure:
+					"the create was not confirmed and what is there now may belong to someone else; check the account by hand",
+			};
 		const targets = [
 			...(physicalId === undefined ? [] : [request(physicalId)]),
-			...(physicalId !== undefined && lane.recordedId !== undefined
-				? []
-				: [request(lane.recordedId)]),
+			...(lane.recordedId === undefined ? [request()] : []),
 		];
 		const deadline = deps.now() + CLEANUP_DEADLINE_MS;
 		let seen = false;
@@ -189,7 +197,7 @@ export async function runCloudApplyLane(
 			if (seen && quiet > 0) return { remaining: 0 };
 			if (quiet === UNSEEN_ROUNDS)
 				return {
-					remaining: 0,
+					remaining: 1,
 					failure: "nothing was found to delete; check the account by hand",
 				};
 			if (deps.now() >= deadline)

@@ -264,7 +264,7 @@ runs each one:
 | Azure | Serverless Cosmos DB account in an existing resource group | `AZURE_ACCESS_TOKEN` | `HOBO_AZURE_LIVE_MAX_USD=0.50 HOBO_AZURE_LIVE_SUBSCRIPTION_ID=<subscription> HOBO_AZURE_LIVE_RESOURCE_GROUP=<group> HOBO_AZURE_LIVE_LOCATION=westeurope` |
 | DigitalOcean | Droplet | `DIGITALOCEAN_TOKEN` | `HOBO_DIGITALOCEAN_LIVE_MAX_USD=0.05 HOBO_DIGITALOCEAN_LIVE_REGION=fra1 HOBO_DIGITALOCEAN_LIVE_SIZE=s-1vcpu-512mb-10gb` |
 | Hetzner | Cloud server with a public IPv4 address | `HCLOUD_TOKEN` | `HOBO_HETZNER_LIVE_MAX_EUR=0.05 HOBO_HETZNER_LIVE_LOCATION=fsn1 HOBO_HETZNER_LIVE_SERVER_TYPE=<type>` |
-| Hostinger | Website in a hosting plan the account already owns | `HOSTINGER_API_TOKEN` | `HOBO_HOSTINGER_LIVE_MAX_USD=0 HOBO_HOSTINGER_LIVE_ORDER_ID=<order> HOBO_HOSTINGER_LIVE_DOMAIN=<domain without a site>` |
+| Hostinger | Website in a hosting plan the account already owns | `HOSTINGER_API_TOKEN` | `HOBO_HOSTINGER_LIVE_MAX_USD=0 HOBO_HOSTINGER_LIVE_ORDER_ID=<order> HOBO_HOSTINGER_LIVE_DOMAIN=<domain without a site>` (not a subdomain of a site you have: Hostinger cannot delete those) |
 
 A cloud runs only when all its settings are present and an owner's store session is
 established. Otherwise its lane is skipped and calls nothing. Set one cloud's settings per command to run that cloud alone.
@@ -280,9 +280,10 @@ provider enforces.
 **Cleanup.** The lane destroys the resource after success, failure or a lost answer, and
 retries for up to 30 minutes until it reads the resource as absent. It stops before
 creating if the name or domain is already taken, and touches nothing when the provider
-refused the create. After a lost answer it looks for the resource for five minutes. The
+refused the create. After a lost answer it looks for the resource for five minutes, except
+on Hostinger, where a site found then could be someone else's and is left alone. The
 resource name is printed at the start. Check the account yourself if `cleanup` in the
-receipt holds a `failure` or the process was killed, because a resource left behind keeps
+receipt says `remaining: 1` or the process was killed, because a resource left behind keeps
 costing money.
 
 Each run writes `.hobo/clouds/<cloud>.json`: the product, the run id, the limit, the

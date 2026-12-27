@@ -1,5 +1,6 @@
 import { AWS_S3_PRODUCT_ID, awsResolverRegistry } from "@hobo/cloud-aws";
 import {
+	AZURE_COSMOS_API_VERSION,
 	AZURE_COSMOS_DB_PRODUCT_ID,
 	azureResolverRegistry,
 } from "@hobo/cloud-azure";
@@ -8,7 +9,11 @@ import {
 	digitaloceanResolverRegistry,
 	readDropletSizes,
 } from "@hobo/cloud-digitalocean";
-import { GCP_CLOUD_RUN_PRODUCT_ID, gcpResolverRegistry } from "@hobo/cloud-gcp";
+import {
+	GCP_CLOUD_RUN_PRODUCT_ID,
+	gcpApiUrl,
+	gcpResolverRegistry,
+} from "@hobo/cloud-gcp";
 import {
 	HETZNER_CLOUD_SERVER_PRODUCT_ID,
 	hetznerApiUrl,
@@ -16,6 +21,7 @@ import {
 } from "@hobo/cloud-hetzner";
 import {
 	HOSTINGER_WEB_HOSTING_PRODUCT_ID,
+	hostingerApiUrl,
 	hostingerResolverRegistry,
 } from "@hobo/cloud-hostinger";
 import {
@@ -23,11 +29,7 @@ import {
 	type HttpTransport,
 	type ResourceResolver,
 } from "@hobo/core";
-import {
-	type JsonObject,
-	type JsonValue,
-	parseJsonObject,
-} from "@hobo/core/json";
+import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 
 import {
 	isJsonNumber,
@@ -45,7 +47,7 @@ import { ownerEntry } from "./live-owner-session.js";
 
 const PROVIDER_POLLS = 80;
 const PROVIDER_POLL_MS = 15_000;
-const PRICE_LIST_BYTES = 8 * 1024 * 1024;
+const JSON_BYTES = 8 * 1024 * 1024;
 const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]*[a-z0-9]$/u;
 const S3_REQUESTS = 2_000;
 const CLOUD_RUN_IMAGE = "us-docker.pkg.dev/cloudrun/container/hello";
@@ -116,21 +118,21 @@ function micros(amount: number): number {
 	return Math.ceil(amount * 1_000_000);
 }
 
-async function priceList(
+async function getJson(
 	transport: HttpTransport,
 	url: string,
 	headers: Record<string, string> = {},
-): Promise<JsonObject> {
+): Promise<JsonValue> {
 	const { status, body } = await transport({
 		method: "GET",
 		url,
 		headers: { accept: "application/json", ...headers },
 		timeoutMs: 60_000,
-		maxResponseBytes: PRICE_LIST_BYTES,
+		maxResponseBytes: JSON_BYTES,
 	});
 	if (status !== 200)
-		throw new CloudLaneFailure(`the price list answered ${status}`);
-	return parseJsonObject(body);
+		throw new CloudLaneFailure(`${new URL(url).hostname} answered ${status}`);
+	return parseJsonValue(body);
 }
 
 export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
@@ -164,7 +166,7 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 					observed.versioning === "Enabled" &&
 					observed.publicAccessBlocked === true,
 				async quote() {
-					const list = await priceList(
+					const list = await getJson(
 						transport,
 						`https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/${encodeURIComponent(region)}/index.json`,
 					);
@@ -205,10 +207,13 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 		entries: ["GOOGLE_OAUTH_ACCESS_TOKEN"],
 		variables: ["HOBO_GCP_LIVE_PROJECT_ID", "HOBO_GCP_LIVE_REGION"],
 		open({ read, secret, deps }) {
+			const project = read("HOBO_GCP_LIVE_PROJECT_ID");
+			const region = read("HOBO_GCP_LIVE_REGION");
+			const transport = createBoundedFetchTransport(deps);
 			return {
 				resolver: resolverOf(
 					gcpResolverRegistry({
-						projectId: read("HOBO_GCP_LIVE_PROJECT_ID"),
+						projectId: project,
 						resolveCredential: async () => secret("GOOGLE_OAUTH_ACCESS_TOKEN"),
 						operationPoll: {
 							attempts: PROVIDER_POLLS,
@@ -217,18 +222,33 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 					}),
 					GCP_CLOUD_RUN_PRODUCT_ID,
 				),
-				transport: createBoundedFetchTransport(deps),
+				transport,
 				slot: "web",
 				credentialRef: ownerEntry("GOOGLE_OAUTH_ACCESS_TOKEN"),
 				desired: {
-					region: read("HOBO_GCP_LIVE_REGION"),
+					region,
 					image: CLOUD_RUN_IMAGE,
 					cpu: "1",
 					memory: "512Mi",
 					maxInstances: 1,
 				},
-				settled: (created, { operationConfirmed }) =>
-					created.operationConfirmed === true && operationConfirmed === true,
+				async settled(_created, { operationConfirmed }, name) {
+					if (operationConfirmed !== true) return false;
+					const service = await getJson(
+						transport,
+						gcpApiUrl(
+							"cloudRun",
+							`/v2/projects/${project}/locations/${region}/services/${name}`,
+						),
+						{ authorization: `Bearer ${secret("GOOGLE_OAUTH_ACCESS_TOKEN")}` },
+					);
+					if (
+						at(at(service, "terminalCondition"), "state") !==
+						"CONDITION_SUCCEEDED"
+					)
+						throw new CloudLaneFailure("the service did not start");
+					return true;
+				},
 				async quote() {
 					const { vcpuSecondUsdMicros, gibSecondUsdMicros } = CLOUD_RUN_PRICES;
 					return {
@@ -273,15 +293,29 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 				slot: "data",
 				credentialRef: ownerEntry("AZURE_ACCESS_TOKEN"),
 				desired: { location, throughputMode: "serverless" },
-				settled: (_created, observed) =>
-					observed.provisioningState === "Succeeded",
+				async settled(_created, { provisioningState }, name) {
+					if (provisioningState !== "Succeeded") return false;
+					const account = await getJson(
+						transport,
+						`https://management.azure.com/subscriptions/${read("HOBO_AZURE_LIVE_SUBSCRIPTION_ID")}/resourceGroups/${read("HOBO_AZURE_LIVE_RESOURCE_GROUP")}/providers/Microsoft.DocumentDB/databaseAccounts/${name}?api-version=${AZURE_COSMOS_API_VERSION}`,
+						{ authorization: `Bearer ${secret("AZURE_ACCESS_TOKEN")}` },
+					);
+					const capabilities = rows(
+						at(at(account, "properties"), "capabilities"),
+					);
+					if (
+						!capabilities.some((row) => at(row, "name") === "EnableServerless")
+					)
+						throw new CloudLaneFailure("the account is not serverless");
+					return true;
+				},
 				async quote() {
 					const query = new URLSearchParams({
 						$filter: `serviceName eq 'Azure Cosmos DB' and productName eq 'Azure Cosmos DB serverless' and type eq 'Consumption' and armRegionName eq '${location.replaceAll("'", "''")}'`,
 					});
 					const meters = rows(
 						at(
-							await priceList(
+							await getJson(
 								transport,
 								`https://prices.azure.com/api/retail/prices?${query}`,
 							),
@@ -371,7 +405,7 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 				settled: reportsReady,
 				async quote() {
 					const pricing = at(
-						await priceList(transport, hetznerApiUrl("/v1/pricing"), {
+						await getJson(transport, hetznerApiUrl("/v1/pricing"), {
 							authorization: `Bearer ${secret("HCLOUD_TOKEN")}`,
 						}),
 						"pricing",
@@ -419,8 +453,13 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 			const domain = read("HOBO_HOSTINGER_LIVE_DOMAIN");
 			if (!DOMAIN.test(domain))
 				throw new CloudLaneFailure(
-					"HOBO_HOSTINGER_LIVE_DOMAIN must be a lower-case domain such as lane.example.com",
+					"HOBO_HOSTINGER_LIVE_DOMAIN must be a lower-case domain such as example.com",
 				);
+			const transport = createBoundedFetchTransport(deps);
+			const get = (path: string) =>
+				getJson(transport, hostingerApiUrl(path), {
+					authorization: `Bearer ${secret("HOSTINGER_API_TOKEN")}`,
+				});
 			return {
 				resolver: resolverOf(
 					hostingerResolverRegistry({
@@ -428,7 +467,7 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 					}),
 					HOSTINGER_WEB_HOSTING_PRODUCT_ID,
 				),
-				transport: createBoundedFetchTransport(deps),
+				transport,
 				slot: "web",
 				credentialRef: ownerEntry("HOSTINGER_API_TOKEN"),
 				desired: {
@@ -436,8 +475,25 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 					orderId: Number(read("HOBO_HOSTINGER_LIVE_ORDER_ID")),
 				},
 				recordedId: domain,
-				settled: reportsReady,
-				quote: async () => ({ micros: 0, currency: "USD" }),
+				async settled() {
+					const [setup] = rows(
+						await get(`/api/hosting/v1/onboardings?domain=${domain}`),
+					).filter((row) => at(row, "domain") === domain);
+					if (at(setup, "status") === "failed")
+						throw new CloudLaneFailure("the website setup failed");
+					return at(setup, "status") === "completed";
+				},
+				async quote() {
+					const parent = domain.slice(domain.indexOf(".") + 1);
+					const sites = await get(`/api/hosting/v1/websites?domain=${parent}`);
+					if (
+						rows(at(sites, "data")).some((row) => at(row, "domain") === parent)
+					)
+						throw new CloudLaneFailure(
+							`${domain} is a subdomain of a site you already have, and Hostinger cannot delete those; nothing was created`,
+						);
+					return { micros: 0, currency: "USD" };
+				},
 			};
 		},
 	},

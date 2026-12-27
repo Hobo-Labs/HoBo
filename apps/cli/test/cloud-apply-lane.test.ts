@@ -263,7 +263,9 @@ function hetzner(world: World, { method, url, body }: Call): Reply {
 	return [200, { servers: world.resource ? [world.resource] : [] }];
 }
 
-function hostinger(world: World, { method, body }: Call): Reply {
+function hostinger(world: World, { method, url, body }: Call): Reply {
+	if (url.pathname === "/api/hosting/v1/onboardings")
+		return [200, [{ domain: "lane.example.com", status: "completed" }]];
 	if (method === "POST") {
 		world.creates += 1;
 		world.resource = { ...body, is_enabled: true, username: "u1" };
@@ -414,6 +416,63 @@ describe("cloud apply lane", () => {
 		expect(world).toEqual({ resource: existing, creates: 0, deletes: 0 });
 	});
 
+	it("leaves a website alone when its own create was never confirmed", async () => {
+		const existing = { domain: "lane.example.com", is_enabled: true };
+		const { world, receipt } = start(named("hostinger"), {
+			wrap: (cloud) => (state, call) => {
+				if (call.method !== "POST") return cloud(state, call);
+				state.resource = existing;
+				return [500, {}];
+			},
+		});
+		expect((await receipt).cleanup).toEqual({
+			remaining: 1,
+			failure: expect.stringContaining("by hand"),
+		});
+		expect(world.resource).toEqual(existing);
+	});
+
+	it("refuses a subdomain of a website the account already has", async () => {
+		const { world, receipt } = start(named("hostinger"), {
+			wrap: (cloud) => (state, call) =>
+				call.url.searchParams.get("domain") === "example.com"
+					? [200, { data: [{ domain: "example.com" }] }]
+					: cloud(state, call),
+		});
+		expect((await receipt).failure).toContain("is a subdomain of a site");
+		expect(world.creates).toBe(0);
+	});
+
+	it.each([
+		[
+			"gcp",
+			"the service did not start",
+			{ terminalCondition: { state: "CONDITION_FAILED" } },
+		],
+		[
+			"azure",
+			"the account is not serverless",
+			{ properties: { provisioningState: "Succeeded", capabilities: [] } },
+		],
+	])("fails and cleans up on %s when %s", async (slug, failure, broken) => {
+		const { world, receipt } = start(named(slug), {
+			wrap: (cloud) => (state, call) => {
+				const reply = cloud(state, call);
+				if (call.method !== "DELETE" && state.resource)
+					state.resource = { ...state.resource, ...broken };
+				return call.method === "GET" && state.resource
+					? [200, state.resource]
+					: reply;
+			},
+		});
+		expect(await receipt).toMatchObject({
+			readBack: false,
+			failure,
+			cleanup: { remaining: 0 },
+		});
+		expect(world.resource).toBeUndefined();
+	});
+
 	it("refuses a domain Hostinger would list under another spelling", () => {
 		for (const domain of ["Lane.example.com", "lane.example.com.", ""])
 			expect(() =>
@@ -457,7 +516,7 @@ describe("cloud apply lane", () => {
 				call.method === "POST" ? [504, {}] : cloud(state, call),
 		});
 		expect((await receipt).cleanup).toEqual({
-			remaining: 0,
+			remaining: 1,
 			failure: "nothing was found to delete; check the account by hand",
 		});
 	});
