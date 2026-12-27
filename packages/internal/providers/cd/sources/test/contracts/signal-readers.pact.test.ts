@@ -47,7 +47,7 @@ describe("Prometheus", () => {
 			"/api/v1/query",
 			(builder) => builder.query({ query, time: String(atMs / 1000) }),
 		);
-	const vector = (result: MatchersV3.AnyTemplate) => ({
+	const vector = (result: readonly object[]) => ({
 		status: "success",
 		data: { resultType: "vector", result },
 	});
@@ -226,7 +226,7 @@ describe("Loki", () => {
 describe("answers that cannot count as evidence", () => {
 	const query = "up";
 	const point = { metric: {}, value: [atMs / 1000, "1"] };
-	const vector = (result: MatchersV3.AnyTemplate, extra = {}) => ({
+	const vector = (result: readonly object[], extra = {}) => ({
 		status: "success",
 		...extra,
 		data: { resultType: "vector", result },

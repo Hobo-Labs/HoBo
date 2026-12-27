@@ -41,3 +41,5 @@ The suites take their source and verification doubles from
 `@hobo/cd-core/testing/sources` and `@hobo/cd-core/testing/verification`, and
 the JSON helpers from `@hobo/cd-core/sources`, all through the declared
 dependency, never through a relative path into another package.
+
+The package `typecheck` covers the TypeScript files under `test/` and `contracts/`.
