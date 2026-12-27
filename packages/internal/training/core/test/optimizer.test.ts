@@ -1,6 +1,6 @@
 import type { TrainingEnginePort } from "@hobo/core";
 import { parseOptimizeRequest, parseTrainingArtifactProgram } from "@hobo/core";
-import { isJsonString } from "@hobo/core/json";
+import { isJsonString, type JsonValue } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import pact from "../contracts/pacts/training-engine-optimize.pact.json" with {
 	type: "json",
@@ -233,7 +233,7 @@ describe("port conformance", () => {
 });
 
 describe("malformed config typed rejections", () => {
-	const cases: readonly [string, unknown][] = [
+	const cases: readonly [string, JsonValue][] = [
 		["non-object", 42],
 		["null", null],
 		["array", [7]],
