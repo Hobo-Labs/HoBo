@@ -53,3 +53,7 @@ is the command and the promotion actors append `eval.GatePassed` /
 projections (with snapshots feeding read stores) surface promotion history
 and champion/challenger status — this package supplies only the
 deterministic reports and verdicts those flows consume.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
