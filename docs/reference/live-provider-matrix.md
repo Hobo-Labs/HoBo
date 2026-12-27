@@ -250,6 +250,47 @@ run can be cleaned up by hand. Mint the Google token just before the run, becaus
 one token has to outlast both creation and deletion. `managed-postgres-lane.test.ts` covers
 provisioning, interrupted creation and cleanup offline. **No archived run yet.**
 
+## Cloud apply and destroy lanes
+
+`apps/cli/test/live-clouds.test.ts` creates one real resource per cloud through that
+provider's `ResourceResolver`, reads it back until it is ready, applies it again (which
+must change nothing) and destroys it. No run on a real account is recorded yet. The owner
+runs each one:
+
+| Cloud | Resource | Owner store entries | Command (`pnpm --filter @hobo/cli test:live live-clouds` after these settings) |
+|---|---|---|---|
+| AWS | S3 bucket | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `HOBO_AWS_LIVE_MAX_USD=0.05 HOBO_AWS_LIVE_REGION=eu-west-1` |
+| Google Cloud | Cloud Run service, at most one instance | `GOOGLE_OAUTH_ACCESS_TOKEN` | `HOBO_GCP_LIVE_MAX_USD=0.50 HOBO_GCP_LIVE_PROJECT_ID=<project> HOBO_GCP_LIVE_REGION=europe-west1` |
+| Azure | Serverless Cosmos DB account in an existing resource group | `AZURE_ACCESS_TOKEN` | `HOBO_AZURE_LIVE_MAX_USD=0.50 HOBO_AZURE_LIVE_SUBSCRIPTION_ID=<subscription> HOBO_AZURE_LIVE_RESOURCE_GROUP=<group> HOBO_AZURE_LIVE_LOCATION=westeurope` |
+| DigitalOcean | Droplet | `DIGITALOCEAN_TOKEN` | `HOBO_DIGITALOCEAN_LIVE_MAX_USD=0.05 HOBO_DIGITALOCEAN_LIVE_REGION=fra1 HOBO_DIGITALOCEAN_LIVE_SIZE=s-1vcpu-512mb-10gb` |
+| Hetzner | Cloud server with a public IPv4 address | `HCLOUD_TOKEN` | `HOBO_HETZNER_LIVE_MAX_EUR=0.05 HOBO_HETZNER_LIVE_LOCATION=fsn1 HOBO_HETZNER_LIVE_SERVER_TYPE=<type>` |
+| Hostinger | Website in a hosting plan the account already owns | `HOSTINGER_API_TOKEN` | `HOBO_HOSTINGER_LIVE_MAX_USD=0 HOBO_HOSTINGER_LIVE_ORDER_ID=<order> HOBO_HOSTINGER_LIVE_DOMAIN=<domain without a site>` |
+
+A cloud runs only when all its settings are present and an owner's store session is
+established. Otherwise its lane is skipped and calls nothing. Set one cloud's settings per command to run that cloud alone.
+
+**Spending limit.** The `MAX` setting is the opt-in and the limit. Before it creates
+anything the lane works out a cost ceiling for two hours, and it stops if that is over
+the limit. DigitalOcean, Hetzner, AWS and Azure prices are read from the provider at that
+moment; the Cloud Run price is written in `apps/cli/test/support/cloud-apply-providers.ts` with its
+source and date, and counted twice because some regions cost more. The Hostinger website
+adds no charge to the plan. The limit covers what the lane creates. It is not a cap the
+provider enforces.
+
+**Cleanup.** The lane destroys the resource after success, failure or a lost answer, and
+retries for up to 30 minutes until it reads the resource as absent. It stops before
+creating if the name or domain is already taken, and touches nothing when the provider
+refused the create. After a lost answer it looks for the resource for five minutes. The
+resource name is printed at the start. Check the account yourself if `cleanup` in the
+receipt holds a `failure` or the process was killed, because a resource left behind keeps
+costing money.
+
+Each run writes `.hobo/clouds/<cloud>.json`: the product, the run id, the limit, the
+quoted ceiling, what was applied, read back and applied again, and the cleanup result. It
+holds no credential, account id or resource address. The Google and Azure access tokens
+expire, usually after about an hour, so store a fresh one just before the run.
+`cloud-apply-lane.test.ts` covers the six lanes against stand-in APIs.
+
 ## Cloudflare restart gate
 
 `apps/cli/test/live-cloudflare-restart.test.ts` proves that one governed Cloudflare deployment survives a
