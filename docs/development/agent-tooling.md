@@ -93,6 +93,9 @@ each check; one listed skill found the right check in 85% of eval runs against
 do not by themselves prove implementation refinement or external effects. The
 budget-routing Z3 proof treats settled cost above the reserved hold as outside
 its inductive cap, aligned with truthful overrun recording at confirmation.
+A check that tests a scratch copy of root scripts takes the files to copy from
+`requiredClosure` in `scripts/lib/required-closure.mts`, which follows the
+imports, so a new import needs no list edited in the check.
 
 The `verify-broker-budget-authority` check's BrokerBudget model keeps unused-release evidence and final settlement evidence mutually exclusive, so a reservation cannot be claimed after unused evidence is recorded, cannot carry both evidence kinds, and cannot be released once final evidence exists.
 
