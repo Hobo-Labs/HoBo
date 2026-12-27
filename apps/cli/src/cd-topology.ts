@@ -30,6 +30,10 @@ import {
 	CampManagement as DeclaredManagement,
 } from "./_generated/cd_topology_pb.js";
 import {
+	type DeclaredCanaryTrial,
+	parseCanaryTrials,
+} from "./cd-canary-trial.js";
+import {
 	defaultModuleImporter,
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
@@ -164,11 +168,12 @@ export type TopologyOutcome =
 			fanoutCost?: FanoutCostAuthority;
 			trustPolicy?: SignedReleasePolicy;
 			actionExecutors?: readonly ActionEndpointRecord[];
+			canaryTrials?: readonly DeclaredCanaryTrial[];
 	  }>
 	| TopologyRefusal;
 
 const INVALID_REMEDIATION =
-	"A topology file default-exports a @hobo/yards Yard, or exports `yards` (Yards) and/or `camps` (records with campId `<yard>/<camp>`, yardId, provider, envType, optional logicalId, regions, labels, stationId, management) and/or `actionExecutors`; see apps/cli/CD.md.";
+	"A topology file default-exports a @hobo/yards Yard, or exports `yards` (Yards) and/or `camps` (records with campId `<yard>/<camp>`, yardId, provider, envType, optional logicalId, regions, labels, stationId, management) and/or `actionExecutors` and/or `canaryTrials`; see apps/cli/CD.md.";
 
 function splitFiles(value: unknown): string[] {
 	return isJsonString(value)
@@ -323,6 +328,7 @@ export function parseTopologyExports(
 	const yards: unknown[] = [];
 	const camps: unknown[] = [];
 	const executors: unknown[] = [];
+	const trials: unknown[] = [];
 	const fallback = exports.default;
 	const roots: Readonly<Record<string, unknown>>[] = [exports];
 	if (isJsonObject(fallback)) {
@@ -334,6 +340,7 @@ export function parseTopologyExports(
 			yards.push(...arrayExport("yards", root.yards));
 			camps.push(...arrayExport("camps", root.camps));
 			executors.push(...arrayExport("actionExecutors", root.actionExecutors));
+			trials.push(...arrayExport("canaryTrials", root.canaryTrials));
 		}
 		const serialized = extname(options.source) === ".json";
 		const registrations = roots.filter((root) =>
@@ -437,6 +444,7 @@ export function parseTopologyExports(
 			...(fanoutCost ? { fanoutCost } : undefined),
 			...(trustPolicy ? { trustPolicy } : undefined),
 			actionExecutors: readActionExecutors(executors, options.source),
+			canaryTrials: declaredTrials(trials, options.source),
 			value: [
 				...projected,
 				...camps.map((camp, i) =>
@@ -455,6 +463,21 @@ export function parseTopologyExports(
 					? "Declare the Camp for this Station (HOBO_STATION), or leave stationId empty. Match HOBO_TENANT to the registered Station."
 					: error.remediation,
 		};
+	}
+}
+
+function declaredTrials(
+	declared: readonly unknown[],
+	source: string,
+): readonly DeclaredCanaryTrial[] {
+	try {
+		return parseCanaryTrials(declared);
+	} catch (error) {
+		throw new TopologyParseError(
+			"cd-topology-invalid",
+			`${source}: ${error instanceof Error ? error.message : String(error)}`,
+			"Declare each canary trial as Rehearse a canary reduction in apps/cli/CD.md shows.",
+		);
 	}
 }
 
@@ -486,6 +509,7 @@ export async function loadTopologyFiles(
 	let trustPolicy: SignedReleasePolicy | undefined;
 	let fanoutCost: FanoutCostAuthority | undefined;
 	const actionExecutors: ActionEndpointRecord[] = [];
+	const canaryTrials: DeclaredCanaryTrial[] = [];
 	for (const file of files) {
 		const path = resolve(options.cwd, file);
 		let exports: Readonly<Record<string, unknown>>;
@@ -567,6 +591,16 @@ export async function loadTopologyFiles(
 				};
 			actionExecutors.push(executor);
 		}
+		for (const trial of parsed.canaryTrials ?? []) {
+			if (canaryTrials.some(({ camp }) => camp === trial.camp))
+				return {
+					ok: false,
+					code: "cd-topology-invalid",
+					message: `${file}: Camp ${trial.camp} has a canary trial in another file.`,
+					remediation: "Declare one canary trial for a Camp.",
+				};
+			canaryTrials.push(trial);
+		}
 		out.push(...parsed.value);
 	}
 	return {
@@ -574,6 +608,7 @@ export async function loadTopologyFiles(
 		value: out,
 		...(routes.size > 0 ? { routes } : undefined),
 		actionExecutors,
+		canaryTrials,
 		...(trustPolicy ? { trustPolicy } : undefined),
 		...(fanoutCost ? { fanoutCost } : undefined),
 	};

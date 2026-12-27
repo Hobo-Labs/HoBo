@@ -766,6 +766,9 @@ importers:
       '@hobo/runtime-cloud-native':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/cloud-native
+      '@hobo/runtime-core':
+        specifier: workspace:*
+        version: link:../../packages/internal/runtime/core
       '@hobo/runtime-dapr':
         specifier: workspace:*
         version: link:../../packages/internal/providers/runtime/dapr

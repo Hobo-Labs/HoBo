@@ -101,6 +101,8 @@ comma-separated list, the environment's first):
   through.
 - a module or JSON file that exports `actionExecutors`: the services that run a
   pipeline's [ACTION tasks](#promotion-tasks).
+- a Yard module that exports `canaryTrials`: the staging Camps that may run
+  [one bounded canary reduction](#rehearse-a-canary-reduction).
 
 ### Publication Camps (catalog resolver realizers)
 
@@ -432,6 +434,68 @@ gives the request and the answers. `hobo serve cd` writes a
 usable answer. `--simulate` runs no action: each one is reported as succeeded.
 The authenticated release host does not run actions and refuses a Yard module
 that exports `actionExecutors`.
+
+### Rehearse a canary reduction
+
+`hobo serve cd` can take a failing staging canary from 5% to 0% once, hold it
+there for 20 seconds to 2 minutes, and return it to 5%. This is off unless a
+Yard module declares it. The host refuses to start if the Camp is not a managed
+staging Camp with a Station traffic route. `--simulate` is refused for every
+`hobo cd` command that loads the module. The release host never runs one.
+
+```js
+export const canaryTrials = [
+  {
+    camp: "edge/staging",
+    mode: "manual",
+    durationMs: 60_000,
+    operator: "ops-lead",
+    errors: {
+      endpoint: "https://metrics.example.com",
+      credential: "owner://METRICS_TOKEN",
+      rate: 'sum(rate(http_errors_total{build="$build"}[1m])) / sum(rate(http_requests_total{build="$build"}[1m]))',
+      requests: 'sum(increase(http_requests_total{build="$build"}[1m]))',
+      limit: 0.05,
+      minRequests: 100,
+    },
+    observer: {
+      name: "edge-router",
+      endpoint: "https://edge-metrics.example.com",
+      requests: 'sum(increase(router_requests_total{build="$build"}[$window]))',
+    },
+  },
+];
+```
+
+Both endpoints answer Prometheus instant queries. HoBo puts the build ID in
+`$build` and the measured period in `$window`. `errors` decides whether the
+release regressed. `observer` counts the requests the router really sent to each
+build, so it must not be the application itself. Export these queries with a
+zero for a build that gets no traffic: a missing series is not read as zero.
+`$window` is 10 to 30 seconds, so scrape the router at least every 5 seconds.
+The router must see at least 100 requests in the last part of the hold: 10
+seconds for a 20-second hold, up to 30 for 40 seconds or more. With less traffic
+the check says `unmeasured` and nothing is reduced.
+
+`shadow` only reports. `manual` asks after a regression appears. `preauthorized`
+asks when the canary reaches 5%. An approval lasts one hour. Answer as the
+declared operator, with the same Yard module. If anyone else approves, or the
+hour ends, HoBo asks again. A rejection stands for that rollout:
+
+```sh
+hobo cd status --yard ./hobo.yards.ts
+hobo cd approve <proposal-id> --yard ./hobo.yards.ts
+```
+
+A regression needs five complete minutes above `limit` on the new version while
+the old one stays below it. Errors on both versions start nothing. The host
+reads its state in the `canary-trial` check of `GET /readyz`. At the deadline it
+restores the split without asking the metrics, the approval or the advisor. If the
+Station's health gate refuses the new version then, the rollout rolls back. If
+the host is killed, the next one restores it from the journal and does not
+reduce again. While no host runs, all traffic stays on the old version.
+[Staging canary trial](../../packages/internal/cd/core/src/rollout/README.md#staging-canary-trial)
+describes the states.
 
 ### Running a verification again
 
