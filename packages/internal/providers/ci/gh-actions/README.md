@@ -1468,6 +1468,14 @@ must be connected to GitHub with its supported label and supply accurate budget
 inputs. A Kubernetes host is a disposable runner machine, not a nested privileged
 Docker socket exposed by the relay. The relay image itself executes no customer jobs.
 
+For **direct routing** to Jog, install the Jog GitHub App and fund the account.
+Allow public jobs in Jog for each public repository you intend to use. In HoBo,
+select those repository IDs, enable **Allow public repositories**, and save.
+Clearing that checkbox stops new public routes while keeping selected private
+repositories eligible. The HoBo setting records the owner's choice. Only Jog
+can confirm that it accepted the job. These settings do not authorize the
+companion workflow on public repositories.
+
 Provider connection requirements apply independently of HoBo. Blacksmith,
 Depot GitHub Actions runners and WarpBuild require organization-owned repositories;
 they cannot run a personal-account repository merely by adding an offer to HoBo.

@@ -681,7 +681,9 @@ function populate() {
 			? " · Turn on public access in Boat with boat ci public <account> on and mirror any user restrictions here."
 			: p.provider === "depot"
 				? " · Enable public repositories in Depot first."
-				: "");
+				: p.provider === "jog"
+					? " · Allow each public repository in Jog before selecting it here."
+					: "");
 	el("priority").value = policy?.priority ?? 100;
 	el("public").checked = !!policy?.publicRepositories;
 	el("allow").hidden = p.access[1] === "private";
