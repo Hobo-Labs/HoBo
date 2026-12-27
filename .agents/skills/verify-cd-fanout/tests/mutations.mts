@@ -48,7 +48,7 @@ killModelMutants(skill("models"), [
 
 const test = "test/fanout/schedule.property.test.ts";
 const source = "src/fanout/schedule.ts";
-killCodeMutants({
+await killCodeMutants({
 	pkg: "packages/internal/cd/core",
 	config: skill("models/vitest.config.mts"),
 	restore: [test],

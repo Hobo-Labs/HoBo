@@ -204,14 +204,21 @@ it("refuses a snapshot over its read budget and observations without a grant", a
 	).toThrow("Missing monitoring grant");
 });
 
-it("refuses an observation whose occurrence is blank", async () => {
+it("refuses legacy host records with blank or missing occurrence IDs", async () => {
 	const auth = observer();
+	const drift = { resources: ["private"], occurrence: "drift-1" };
+	const approval = { status: "pending", requestedAtMs: 1, requestId: "a" };
+	Reflect.deleteProperty(drift, "occurrence");
+	Reflect.deleteProperty(approval, "requestId");
 	const projections = createGovernanceProjections(auth, {
 		observedAtMs: 1,
 		health: async () => ({ health: "unhealthy", occurrence: " " }),
+		drift: async () => drift,
+		approvals: async () => [approval],
 	});
 	const server = createHoboMcpServer({ cli: createHoboCli(), projections });
-	expect((await server.callTool("governance-health", {}, auth)).code).toBe(
-		"MCP_INVALID_PROJECTION",
-	);
+	for (const name of ["health", "drift", "approvals"])
+		expect((await server.callTool(`governance-${name}`, {}, auth)).code).toBe(
+			"MCP_INVALID_PROJECTION",
+		);
 });

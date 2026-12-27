@@ -141,8 +141,21 @@ export async function validateScaffoldProject(projectDir: string) {
 	if (!declarations.includes('declare module "@hobo/sdk"')) {
 		violations.push("declarations must seed SDK module types");
 	}
-	if (!/^\.hobo\/$/m.test(gitignore)) {
-		violations.push(".gitignore must ignore .hobo/");
+	const rules = gitignore.split(/\r?\n/u);
+	const required = [
+		".hobo/*",
+		"!.hobo/project.json",
+		"*/**/.hobo/*",
+		"!*/**/.hobo/project.json",
+	];
+	if (
+		!rules.some((_, index) =>
+			required.every((rule, offset) => rules[index + offset] === rule),
+		)
+	) {
+		violations.push(
+			".gitignore must ignore .hobo/ except the project id, .hobo/project.json",
+		);
 	}
 	if (
 		/fetch\(|registry|templateUrl|http:|https:/i.test(

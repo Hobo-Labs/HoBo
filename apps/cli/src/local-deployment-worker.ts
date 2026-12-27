@@ -453,6 +453,12 @@ process.on("message", (message) => {
 		}
 		tell({
 			type: "error",
+			...(error instanceof LocalContainerQuarantineError && {
+				quarantine: {
+					reason: error.drift.reason,
+					commands: [...error.drift.commands],
+				},
+			}),
 			message: cutStartedTrial
 				? "The trial ended before the deployment was ready. Use another project folder to deploy again."
 				: message.localContainerSecrets !== undefined &&

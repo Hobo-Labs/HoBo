@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { deploymentIdFor, loadBindleDefinition } from "@hobo/commands";
+import { loadBindleDefinition } from "@hobo/commands";
 import {
 	type ApplicationObservation,
 	type ApplicationStatus,
@@ -21,7 +21,6 @@ import {
 	resourceCommands,
 } from "@hobo-labs/platform-sdk/operators";
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
-import { createDeploymentRecords } from "./deployment-records.js";
 import { deploymentRecordSources } from "./deployment-records-adapter.js";
 import { isJsonObject, isJsonString } from "./json.js";
 import { openLocalAccess } from "./local-access.js";
@@ -129,11 +128,9 @@ async function deployedDrift(
 	store: ReturnType<typeof createRuntimeLocalEventStore>,
 	run = dockerCommand,
 ) {
-	const { records } = await createDeploymentRecords({
-		...deploymentRecordSources({ store }),
-		promotions: async () => [],
-	}).read(projectDir, deploymentIdFor(projectDir));
-	const deployed = records.find((record) => record.mode === "local")?.receipt;
+	const deployed = await deploymentRecordSources({ store })
+		.local(projectDir)
+		.catch(() => undefined);
 	const snapshot =
 		deployed && isLocalDeploymentFingerprint(deployed.contentFingerprint)
 			? localDeploymentSnapshotDirectory(

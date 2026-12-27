@@ -34,6 +34,11 @@ function bounded<T>(rows: readonly T[]) {
 	return rows;
 }
 
+function occurrenceId(value: string) {
+	if (!value?.trim()) throw new Error("Governance occurrence unavailable");
+	return value;
+}
+
 function effectState(effect: string) {
 	switch (effect) {
 		case "deny":
@@ -72,8 +77,6 @@ export function createGovernanceProjections<P extends Pack>(
 		amount?: number,
 		occurrence?: string,
 	) {
-		if (occurrence !== undefined && !occurrence.trim())
-			throw new Error("Governance occurrence unavailable");
 		return { state, ref, observedAtMs: at, amount, occurrence };
 	}
 	function bind(
@@ -180,7 +183,13 @@ export function createGovernanceProjections<P extends Pack>(
 			bounded(await approvals(signal))
 				.filter((a) => a.status === "pending")
 				.map((a) =>
-					fact("pending", a.requestId, a.requestedAtMs, undefined, a.requestId),
+					fact(
+						"pending",
+						a.requestId,
+						a.requestedAtMs,
+						undefined,
+						occurrenceId(a.requestId),
+					),
 				),
 		);
 	if (health)
@@ -193,7 +202,7 @@ export function createGovernanceProjections<P extends Pack>(
 					"release",
 					observedAtMs,
 					undefined,
-					record?.occurrence,
+					record && occurrenceId(record.occurrence),
 				),
 			];
 		});
@@ -210,7 +219,7 @@ export function createGovernanceProjections<P extends Pack>(
 					"drift",
 					observedAtMs,
 					record?.resources.length,
-					record?.occurrence,
+					record && occurrenceId(record.occurrence),
 				),
 			];
 		});
@@ -228,7 +237,7 @@ export function createGovernanceProjections<P extends Pack>(
 					"posture",
 					observedAtMs,
 					record?.findings.length,
-					record?.occurrence,
+					record && occurrenceId(record.occurrence),
 				),
 			];
 		});
@@ -245,7 +254,7 @@ export function createGovernanceProjections<P extends Pack>(
 					"measures",
 					observedAtMs,
 					undefined,
-					cost?.occurrence,
+					cost && occurrenceId(cost.occurrence),
 				),
 			];
 		});

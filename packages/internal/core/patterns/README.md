@@ -23,6 +23,10 @@ A pattern manifest records only the current pattern: there is no legacy or depre
 | Index | Generated retrieval projection |
 | Fixture | Parse/render proof only. Starter Gherkin under `patterns/**/features/` is catalog data, not the repo behavior lane. |
 
+Starter projects ignore local state in every `.hobo/` directory, including
+those in nested projects. Commit each project's `.hobo/project.json` so that
+clones and CI checkouts keep the same project id.
+
 ## Commands
 
 ```sh

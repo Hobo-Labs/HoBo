@@ -34,7 +34,13 @@ it("waits for all eight healthy containers before exposing one local assistant",
 		publicPorts.push(...(service.ports ?? []));
 		if (service.network_mode !== "none") {
 			for (const name of service.networks) {
-				if (!networks[name].internal) internet.add(from);
+				const { driver_opts, internal } = networks[name];
+				if (
+					!internal ||
+					driver_opts["com.docker.network.bridge.gateway_mode_ipv4"] !==
+						"isolated"
+				)
+					internet.add(from);
 			}
 		}
 		const dependencies = nod.edges

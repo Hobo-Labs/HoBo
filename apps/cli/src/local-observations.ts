@@ -147,7 +147,7 @@ function releaseRow(record: DeploymentRecord): Unsequenced {
 			return {
 				observedAtMs: Date.parse(record.receipt.startedAt),
 				evidence: evidenceOf(record),
-				state: record.alive ? "healthy" : "unhealthy",
+				state: record.condition.state === "running" ? "healthy" : "unhealthy",
 				metric: "deployment",
 				serviceRef: digest("service", record.receipt.primaryUrl),
 			};
@@ -212,7 +212,8 @@ export function createLocalObservationProjections(
 						seq: index + 1,
 						observedAtMs: now(),
 						evidence: evidenceOf(record),
-						state: record.alive ? "healthy" : "unhealthy",
+						state:
+							record.condition.state === "running" ? "healthy" : "unhealthy",
 						metric: "health",
 						serviceRef: digest("service", record.receipt.primaryUrl),
 					})),

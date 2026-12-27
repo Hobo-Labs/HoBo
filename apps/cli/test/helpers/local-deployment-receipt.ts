@@ -1,5 +1,9 @@
+import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import path from "node:path";
+import { onTestFinished } from "vitest";
+import { z } from "zod";
 import { LOCAL_DEPLOYMENT_SCHEMA } from "../../src/local-deployment.js";
 
 export const RUNNING_LOCAL_DEPLOYMENT = {
@@ -12,17 +16,36 @@ export const RUNNING_LOCAL_DEPLOYMENT = {
 
 export async function writeRunningLocalDeployment(
 	projectDir: string,
+	quarantine?: { reason: string; commands: string[] },
 ): Promise<void> {
-	await mkdir(path.join(projectDir, ".hobo"), { recursive: true });
+	const identity = {
+		leaseId: "lease-1",
+		pid: process.pid,
+		primaryUrl: RUNNING_LOCAL_DEPLOYMENT.primaryUrl,
+		projectDir: path.resolve(projectDir),
+	};
+	const lease = createServer((_request, response) => {
+		response
+			.writeHead(quarantine ? 503 : 200)
+			.end(JSON.stringify(quarantine ? { quarantine } : identity));
+	});
+	onTestFinished(() => {
+		lease.closeAllConnections();
+		lease.close();
+	});
+	lease.listen(0, "127.0.0.1");
+	await once(lease, "listening");
+	const { port } = z.object({ port: z.number() }).parse(lease.address());
+	const hobo = path.join(projectDir, ".hobo");
+	await mkdir(hobo, { recursive: true });
+	await writeFile(path.join(hobo, "local-deployment.token"), "token");
 	await writeFile(
-		path.join(projectDir, ".hobo", "local-deployment.json"),
+		path.join(hobo, "local-deployment.json"),
 		JSON.stringify({
 			...RUNNING_LOCAL_DEPLOYMENT,
+			...identity,
 			schemaVersion: LOCAL_DEPLOYMENT_SCHEMA,
-			projectDir: path.resolve(projectDir),
-			pid: process.pid,
-			controlUrl: "http://127.0.0.1:39220/lease/lease-1",
-			leaseId: "lease-1",
+			controlUrl: `http://127.0.0.1:${port}/lease/lease-1`,
 			componentHost: "local",
 			brokerId: "broker:local/vm",
 			port: 39219,

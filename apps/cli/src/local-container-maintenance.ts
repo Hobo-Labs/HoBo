@@ -60,6 +60,13 @@ export interface LocalContainerMaintenance {
 	readonly close: () => Promise<void>;
 }
 
+export async function requireLocalDeploymentOwner(
+	projectDir: string,
+): Promise<void> {
+	if (await localDeploymentHidden(projectDir))
+		throw new LocalDeploymentOwnerError();
+}
+
 export async function openLocalContainerMaintenance(input: {
 	readonly projectDir: string;
 	readonly hoboHome: string;
@@ -70,10 +77,7 @@ export async function openLocalContainerMaintenance(input: {
 	readonly engine?: RestoreEngine;
 }): Promise<LocalContainerMaintenance> {
 	const { projectDir, hoboHome } = input;
-	async function requireOwner() {
-		if (await localDeploymentHidden(projectDir))
-			throw new LocalDeploymentOwnerError();
-	}
+	const requireOwner = () => requireLocalDeploymentOwner(projectDir);
 	async function readApproved() {
 		await requireOwner();
 		const recorded = await readContainerApproval(projectDir, hoboHome);
