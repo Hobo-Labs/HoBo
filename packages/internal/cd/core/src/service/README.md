@@ -379,23 +379,53 @@ appear in either field.
 
 ## Observe a release
 
-Observation is off by default. To watch one release, pass `releaseObservation`
-to `createCdService`. Supply authorized, read-only `application`,
-`infrastructure` and `control` watches with the same binding and closed
-minute buckets. Set `cwd`, `camp`, the SRE `queueName` and a grant revocation
-signal (`revoked`). The service uses its own tenant and principal. Its store
-must support stream heads and atomic checkpoint and queue writes.
+Observation is off by default. Pass `releaseWatches` to `createCdService` to
+watch the canaries of named Camps. Each watch needs the SQLite journal and acts
+only on the host that holds the Camp's lease.
 
-After a successful store probe the running service starts at most one pass
-without holding up delivery. A failed pass retries on a later tick from the
-committed checkpoint. Readers must honor cancellation. A timed out reader
-keeps its slot until it settles. Revoke the grant to stop reads, then drain
-and restart with new authorized watches to change scope or omit the option
-to disable observation.
+Two jobs run on their own timers, apart from delivery steps and from each
+other. `observe` reads the error rate, availability and reconciliation lag of
+the old and new version for each whole minute, and journals the reading.
+`deliver` sends incident notices. A stalled metric read or an unavailable model
+cannot hold up a notice, because no notice waits for either.
 
-Inspect the `release-observation` check separately from service readiness.
-Reading or completing a pass does not establish release health. The observer
-queues incident work without invoking inference or changing traffic.
+`response: "observe"` never changes traffic and suits every environment.
+`response: "supervised"` also proposes an `abort` of the canary, once for each
+incident, when the new version is above the error limit and the old one is not.
+The proposal acts only after a person approves it. The watch withdraws it if the
+incident ends first. The service refuses to start a supervised watch outside
+`staging`.
+
+If the new version cannot be reached and the old one can, the new one counts as
+down. A minute with fewer than `minRequests` repeats the last measured error
+rate for up to two minutes, and counts as a `telemetry-gap` after that.
+
+After a restart the watch continues from the journal. It reads the error rate
+of up to 15 minutes that it missed. Nobody checked availability in those
+minutes, so they count as a `telemetry-gap` and never as proof of recovery.
+
+A Camp takes either a release watch or a [canary trial](#staging-canary-trials),
+because the reduction to 0% would look like an outage.
+
+Read the `release-watch:<camp>` check for the state, the detection time and the
+recovery time. It does not change service readiness.
+
+| State | Meaning |
+|---|---|
+| `no-lease` | another host holds the Camp |
+| `idle` | no canary is live |
+| `warming` | fewer than five whole minutes were read |
+| `watching` | no incident is open |
+| `incident` | an incident is open and the canary still serves |
+| `recovering` | the canary is gone and the service is not yet proven healthy |
+| `recovered` | the service was healthy for five whole minutes |
+| `superseded` | another version replaced both |
+| `unverified` | the canary has been gone for 30 minutes and nothing measured was wrong, but recovery could not be proven |
+
+While an approval is open, the detail names the proposal. If the proposal is
+refused, it names the reason.
+
+`hobo.cd.release_watch.incident_seconds` records how long each incident lasted.
 
 ### Staging canary trials
 

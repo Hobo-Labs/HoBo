@@ -692,6 +692,7 @@ export class FakeRollouts implements RolloutOrchestrator {
 		RolloutOrchestrator["passingVerificationFor"]
 	>;
 	readonly trials: RolloutTrials = {
+		live: async () => undefined,
 		target: async () => undefined,
 		outcome: async () => undefined,
 		void: async () => "voided",

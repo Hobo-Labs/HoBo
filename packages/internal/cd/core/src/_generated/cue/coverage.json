@@ -1,6 +1,6 @@
 {
-  "supported": 317,
-  "total": 381,
+  "supported": 328,
+  "total": 392,
   "definitions": [
     {
       "name": "Digest",
@@ -2531,6 +2531,72 @@
       "name": "ReleaseActionResponse",
       "file": "release_action_request.cue",
       "line": 68,
+      "supported": true
+    },
+    {
+      "name": "Digest",
+      "file": "release_watch.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Instant",
+      "file": "release_watch.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Minute",
+      "file": "release_watch.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Name",
+      "file": "release_watch.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchSignal",
+      "file": "release_watch.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchRelease",
+      "file": "release_watch.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchSubject",
+      "file": "release_watch.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchErrors",
+      "file": "release_watch.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchIncident",
+      "file": "release_watch.cue",
+      "line": 39,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchMinute",
+      "file": "release_watch.cue",
+      "line": 46,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchOutcome",
+      "file": "release_watch.cue",
+      "line": 65,
       "supported": true
     },
     {

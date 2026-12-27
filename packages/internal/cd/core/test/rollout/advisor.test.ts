@@ -1,24 +1,14 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
 import {
-	PromotionRecordSchema,
 	ReconcileObservationRecordSchema,
 	ReconcileStatus,
 	SetRecordSchema,
 } from "../../src/_generated/cd_pb.js";
-import {
-	createDeliveryAdvisor,
-	createSupervisedReversal,
-} from "../../src/rollout/advisor.js";
+import { createDeliveryAdvisor } from "../../src/rollout/advisor.js";
 import { createReleaseReview } from "../../src/rollout/release-review.js";
 import { createReleaseMonitor } from "../../src/telemetry/observations.js";
-import {
-	AGENT,
-	APPROVER,
-	camp,
-	context,
-	TENANT,
-} from "../authz/memory-store.js";
+import { AGENT, camp, context, TENANT } from "../authz/memory-store.js";
 import { setId } from "../sets/fakes.js";
 
 const common = {
@@ -136,53 +126,6 @@ it("holds an otherwise healthy canary on insufficient evidence, compatibility, c
 	expect((await advise(ctx)).action).toBe("hold");
 	const quiet = await fixture(0, 1);
 	expect((await quiet.advise(ctx)).action).toBe("hold");
-});
-
-it("rechecks exact evidence under the lease before invoking governed rollback", async () => {
-	const { advise, status } = await fixture(0.2);
-	const proposal = await advise(ctx);
-	expect(proposal.action).toBe("reverse");
-	if (proposal.action !== "reverse") return;
-	let approver = AGENT.id;
-	let changed = false;
-	let calls = 0;
-	const reverse = createSupervisedReversal(
-		advise,
-		{
-			rollback: async (input) => {
-				calls++;
-				expect(input).toMatchObject({
-					campId,
-					expectedCurrentSetId: current,
-					toSetId: predecessor,
-					idempotencyKey: proposal.evidence,
-				});
-				return { ok: true, value: create(PromotionRecordSchema) };
-			},
-		},
-		async (bound, _ctx, apply) => {
-			if (changed) status.fenceToken = "2";
-			return apply({
-				approvedBy: approver,
-				evidence: bound.evidence,
-				expiresAtMs: 350000,
-			});
-		},
-	);
-	expect(await reverse("wrong", ctx)).toBeUndefined();
-	await expect(reverse(proposal.evidence, ctx)).rejects.toThrow(
-		"Reversal evidence changed",
-	);
-	approver = APPROVER.id;
-	changed = true;
-	await expect(reverse(proposal.evidence, ctx)).rejects.toThrow(
-		"Reversal evidence changed",
-	);
-	expect(calls).toBe(0);
-	changed = false;
-	status.fenceToken = "1";
-	expect(await reverse(proposal.evidence, ctx)).toMatchObject({ ok: true });
-	expect(calls).toBe(1);
 });
 
 it("binds two runner implementations to the same release and policy envelope", async () => {

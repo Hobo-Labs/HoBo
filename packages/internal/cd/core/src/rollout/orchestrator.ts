@@ -43,6 +43,7 @@ import type {
 	RolloutSnapshot,
 	RolloutStatus,
 	RolloutTrials,
+	RolloutTrialTarget,
 	SetId,
 	TelemetrySink,
 	TopologyReader,
@@ -1462,23 +1463,44 @@ export function createRolloutOrchestrator(
 		);
 	}
 
+	function splits(state: RolloutLedgerState, campId: CampId): boolean {
+		const percent = state.observedExposure.get(campId) ?? 0;
+		return (
+			state.startedAtMs !== undefined &&
+			!state.finished &&
+			!state.refused &&
+			!state.rollback &&
+			!state.trial &&
+			state.plan.strategy === RolloutStrategy.CANARY &&
+			percent > 0 &&
+			percent < 100
+		);
+	}
+
+	async function exposed(
+		campId: CampId,
+		admits: (state: RolloutLedgerState) => boolean | Promise<boolean>,
+	): Promise<RolloutTrialTarget | undefined> {
+		for (const rolloutId of await rolloutIds()) {
+			const state = await load(rolloutId).catch((error) => {
+				if (error instanceof UnsupportedRolloutEvent) return undefined;
+				throw error;
+			});
+			const shift = state?.stages.get(stageKey(campId, 0))?.shift;
+			if (shift && state && (await admits(state)))
+				return {
+					plan: state.plan,
+					buildId: state.buildId,
+					exposedAtMs: shift.requestedAtMs,
+				};
+		}
+		return undefined;
+	}
+
 	const trials: RolloutTrials = {
-		async target(campId, durationMs) {
-			for (const rolloutId of await rolloutIds()) {
-				const state = await load(rolloutId).catch((error) => {
-					if (error instanceof UnsupportedRolloutEvent) return undefined;
-					throw error;
-				});
-				const shift = state?.stages.get(stageKey(campId, 0))?.shift;
-				if (shift && state && (await trialReady(state, campId, durationMs)))
-					return {
-						plan: state.plan,
-						buildId: state.buildId,
-						exposedAtMs: shift.requestedAtMs,
-					};
-			}
-			return undefined;
-		},
+		live: (campId) => exposed(campId, (state) => splits(state, campId)),
+		target: (campId, durationMs) =>
+			exposed(campId, (state) => trialReady(state, campId, durationMs)),
 		async outcome(rolloutId, receipt) {
 			const state = await load(rolloutId);
 			const outcome = state?.trials.get(receipt);

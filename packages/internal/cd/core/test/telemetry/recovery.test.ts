@@ -38,9 +38,11 @@ const binding = {
 	binding: "a".repeat(64),
 	incident: "b".repeat(64),
 	policy: "c".repeat(64),
-	owner: "d".repeat(64),
-	repository: "e".repeat(64),
-	pullRequest: 19,
+	followUp: {
+		owner: "d".repeat(64),
+		repository: "e".repeat(64),
+		pullRequest: 19,
+	},
 	limit: 20,
 	tolerance: 1,
 };
@@ -62,7 +64,7 @@ function fixture() {
 	const ctx = context(time.now);
 	const destination = {
 		tenant: TENANT,
-		repository: binding.repository,
+		repository: binding.followUp.repository,
 		private: true,
 		canPublish: true,
 	};
@@ -176,7 +178,7 @@ it("replays linked redacted evidence without repeating an action and coalesces t
 			pullRequest: 19,
 			revision: release.commit,
 			artifact: release.digest,
-			owner: binding.owner,
+			owner: binding.followUp.owner,
 			policy: binding.policy,
 		},
 	});

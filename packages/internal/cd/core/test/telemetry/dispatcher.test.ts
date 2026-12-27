@@ -64,8 +64,8 @@ function host(count = 1, view: typeof withRemoteHeads | undefined = undefined) {
 			return {
 				...result,
 				effects: (request.effects ?? []).map((effect) => {
-					if (effect.kind !== "outbox") throw Error("Expected escalation");
-					pages.push(effect.payload);
+					if (effect.kind !== "queue") throw Error("Expected escalation");
+					pages.push(effect.body);
 					return {
 						kind: effect.kind,
 						id: String(pages.length),
@@ -145,7 +145,7 @@ function host(count = 1, view: typeof withRemoteHeads | undefined = undefined) {
 	};
 }
 
-it("replays a lost acknowledgement, separates causes, pages through the durable outbox and reopens with a new identity", async () => {
+it("replays a lost acknowledgement, separates causes, pages through the durable queue and reopens with a new identity", async () => {
 	const { worker, send, reviews, pages, loseAck } = host();
 	send(0, 1);
 	send(0, 2);

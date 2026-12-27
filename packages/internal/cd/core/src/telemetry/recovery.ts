@@ -14,9 +14,11 @@ type Binding = Readonly<{
 	incident: string;
 	binding: string;
 	policy: string;
-	owner: string;
-	repository: string;
-	pullRequest: number;
+	followUp?: Readonly<{
+		owner: string;
+		repository: string;
+		pullRequest: number;
+	}>;
 	limit: number;
 	tolerance: number;
 }>;
@@ -39,7 +41,7 @@ type Ports = {
 		scope: string,
 		ctx: CdContext,
 	): (Source & { scope: string; tenant: string }) | undefined;
-	destination(
+	destination?(
 		ctx: CdContext,
 		scope: string,
 	):
@@ -145,14 +147,6 @@ function project(
 		if (kind === "alert") {
 			if (detectedAt === null) {
 				detectedAt = atMs;
-				if (
-					before.length === width &&
-					latest !== null &&
-					atMs > latest &&
-					atMs - latest <= period &&
-					before.every((s) => healthy(s.value))
-				)
-					reference = mean(before);
 			} else if (recoveredAt !== null) recurrences++;
 			peak =
 				peak === null
@@ -173,6 +167,8 @@ function project(
 				if (gap) before.length = 0;
 				before.push(fact);
 				if (before.length > width) before.shift();
+				if (before.length === width && before.every((s) => healthy(s.value)))
+					reference = mean(before);
 				continue;
 			}
 			if (atMs <= barrier) continue;
@@ -267,9 +263,7 @@ export function createIncidentRecovery(
 		incident,
 		binding: route,
 		policy,
-		owner,
-		repository,
-		pullRequest,
+		followUp,
 		limit,
 		tolerance,
 	} = binding;
@@ -277,9 +271,11 @@ export function createIncidentRecovery(
 		!resource ||
 		!baseline ||
 		!candidate ||
-		![incident, route, policy, owner, repository].every(digest) ||
-		!Number.isSafeInteger(pullRequest) ||
-		pullRequest < 1 ||
+		![incident, route, policy].every(digest) ||
+		(followUp &&
+			(![followUp.owner, followUp.repository].every(digest) ||
+				!Number.isSafeInteger(followUp.pullRequest) ||
+				followUp.pullRequest < 1)) ||
 		!valid(limit) ||
 		!valid(tolerance)
 	)
@@ -298,9 +294,9 @@ export function createIncidentRecovery(
 		baseline,
 		metric,
 		policy,
-		owner,
-		repository,
-		pullRequest,
+		...(followUp
+			? [followUp.owner, followUp.repository, followUp.pullRequest]
+			: []),
 		limit,
 		tolerance,
 	]);
@@ -309,9 +305,11 @@ export function createIncidentRecovery(
 		release: hash(candidate.revision),
 		artifact: candidate.digest,
 		run: hash(candidate.ciRun),
-		pullRequest,
 		policy,
-		owner,
+		...(followUp && {
+			pullRequest: followUp.pullRequest,
+			owner: followUp.owner,
+		}),
 	});
 	function check(ctx: CdContext, access: Access) {
 		if (
@@ -326,11 +324,12 @@ export function createIncidentRecovery(
 		)
 			throw new RangeError("Human reopen required");
 		if (access === "propose") {
-			const destination = ports.destination(ctx, scope);
+			const destination = ports.destination?.(ctx, scope);
 			if (
+				!followUp ||
 				!destination ||
 				destination.tenant !== tenant ||
-				destination.repository !== repository ||
+				destination.repository !== followUp.repository ||
 				destination.private !== true ||
 				destination.canPublish !== true
 			)
@@ -354,7 +353,8 @@ export function createIncidentRecovery(
 			const fact = decode(row);
 			if (
 				row.meta.idempotencyKey !== fact.evidence ||
-				(fact.kind === "proposed" && fact.evidence !== draft().intentDigest) ||
+				(fact.kind === "proposed" &&
+					(!followUp || fact.evidence !== draft(followUp).intentDigest)) ||
 				fact.atMs < (facts.at(-1)?.atMs ?? 0) ||
 				seen.has(fact.evidence) ||
 				(fact.kind === "reopen" &&
@@ -400,7 +400,7 @@ export function createIncidentRecovery(
 		}
 		return { report, now, seen, append, sequence: facts.length };
 	}
-	function draft() {
+	function draft({ owner, repository }: NonNullable<Binding["followUp"]>) {
 		const marker = `<!-- hobo:incident:${key} -->`;
 		const title = `[HoBo CD] Verify release recovery ${key.slice(0, 12)}`;
 		const body = [
@@ -461,8 +461,9 @@ export function createIncidentRecovery(
 		},
 		async propose(ctx: CdContext) {
 			const { report, now, append } = await load(ctx, "propose");
-			if (report.detectedAt === null) throw new RangeError("Missing incident");
-			const issue = draft();
+			if (report.detectedAt === null || !followUp)
+				throw new RangeError("Missing incident");
+			const issue = draft(followUp);
 			if (!report.proposed) {
 				try {
 					await append({
