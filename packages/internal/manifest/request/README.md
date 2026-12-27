@@ -135,3 +135,7 @@ is checked rather than trusted.
 ## Ordering
 
 Set-valued fields and structured-capability keys sort with `compareCodeUnits` from `@hobo/core/order`.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
