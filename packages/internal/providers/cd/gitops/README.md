@@ -205,3 +205,5 @@ Changes to the shared config or its home setup files select the full GitOps suit
 the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
 through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
 package sits in the workspace.
+
+The package `typecheck` covers the TypeScript files under `test/` and `contracts/`.

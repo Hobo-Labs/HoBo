@@ -21,6 +21,8 @@ const failureMessages = {
 	HOBO_OWNER_PAIRING_CLOSED: "Owner device authorization ended.",
 	HOBO_OWNER_ANNOUNCEMENT_FAILED: "Could not deliver the pairing code.",
 	HOBO_OWNER_HOST_UNAVAILABLE: "The private owner host is unavailable.",
+	HOBO_OWNER_BROWSER_UNAVAILABLE:
+		"The local browser did not open the invitation. Check the default browser and retry.",
 	HOBO_OWNER_ORIGIN_INVALID: "A private HTTPS origin is required.",
 	HOBO_OWNER_SCOPE_REFUSED: "Owner scope refused.",
 	HOBO_OWNER_CONSENT_DECLINED: "Deployment declined.",

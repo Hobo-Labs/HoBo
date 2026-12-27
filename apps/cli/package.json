@@ -222,6 +222,7 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
+		"relay:desktop": "node dist/bin/relay-desktop.js",
 		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs -p tsconfig.types.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",

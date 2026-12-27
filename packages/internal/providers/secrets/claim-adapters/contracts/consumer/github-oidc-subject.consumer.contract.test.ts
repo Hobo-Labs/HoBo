@@ -45,7 +45,7 @@ function pactFetch() {
 			headers,
 		};
 		seen.push(request);
-		const answer = mock.handle(request);
+		const answer = await mock.handle(request);
 		return Response.json(answer.body ?? null, { status: answer.status });
 	};
 	return { send, seen };

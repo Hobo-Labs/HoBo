@@ -12,13 +12,12 @@ import {
 } from "../src/engine-registry.js";
 
 const port = (name: string): PublisherPort =>
-	Object.freeze({
+	Object.freeze<PublisherPort>({
 		target: `${name}:stub`,
 		publish: async () => ({ ok: true, value: { revision: "0" } }),
 		observe: async () =>
 			create(ReconcileObservationRecordSchema, {
 				status: ReconcileStatus.CONVERGING,
-				converged: false,
 				reasons: [],
 			}),
 	});

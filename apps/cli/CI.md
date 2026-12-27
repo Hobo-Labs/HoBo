@@ -761,7 +761,7 @@ hobo ci connect boat --org Hobo-Labs --launch           # runs `boat ci connect`
 |---|---|---|---|
 | Blacksmith | `github-app` only. GitHub SSO; no API tokens or OIDC for runners | Install the Blacksmith GitHub App at app.blacksmith.sh (org owner; orgs only) | `blacksmith-<n>vcpu-ubuntu-<ver>` |
 | Depot | `github-app` (runners), `oidc` (builds), `secret-ref` fallback (`DEPOT_TOKEN`) | Connect GitHub Actions in the Depot dashboard (org owner); for OIDC add a trust relationship and grant `id-token: write` | `depot-ubuntu-24.04` … |
-| Jog (usejog) | `github-app` only; no tokens | Install the Jog GitHub App; private repos only; prepaid credits | `jog` |
+| Jog (usejog) | `github-app` | Install the Jog GitHub App and fund the account. For direct public jobs, enable each repository in Jog and allow public access in HoBo. | `jog` |
 | Boat | `device` (`boat ci connect` browser ceremony), `secret-ref` fallback (`BOAT_API_KEY`) | Complete `boat ci connect [--org]`; paid plan | `boat`, `boat-small`, `boat-large`, `boat-xlarge` |
 
 The other hosted providers use `github-app`. Run `hobo ci connect namespace --dry-run`
@@ -865,6 +865,10 @@ read-only checks before provisioning, changing project settings, uploading a
 build and promoting it. If the binding changes, required values become missing
 or invalid, or the deployment token changes or becomes unavailable, delivery
 stops. Reconnect the store or repair the reported entries and start a new run.
+
+On a trusted desktop, [pair a local browser for relay delivery](README.md#pair-a-browser-for-relay-delivery)
+with `pnpm -C apps/cli run relay:desktop`. The command checks the same store
+session and release gates. Use `--reuse-only` to stop if the session is absent.
 
 No GitHub Actions workflow deploys the relay: the
 [relay deploy workflow](../../.github/workflows/relay-deploy.yml) keeps only
