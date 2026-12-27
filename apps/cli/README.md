@@ -2367,6 +2367,10 @@ tools without installing anything. Pass the same `--home <path>` to both
 commands to use a separate HoBo home. Use `hobo down` from the same project to
 stop the deployment.
 
+HoBo CD does not deliver to the local provider and refuses it by name.
+`@hobo/cloud-local` can take down resources a host registered with it, but it
+does not create any, and `hobo down` does not use it.
+
 ### Authorized doctor assistance
 
 Plain `hobo doctor` runs the existing checks without invoking a harness.
