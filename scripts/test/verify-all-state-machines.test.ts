@@ -187,6 +187,88 @@ describe("state-machine verification jobs", () => {
 		assert.deepEqual([...new Set(settings)], ["checked"]);
 	});
 
+	it("runs code checks but leaves standalone model mutations for the control", () => {
+		const skill = join(repo, ".agents/skills/verify-a");
+		mkdirSync(join(repo, "scripts/lib"), { recursive: true });
+		copyFileSync(
+			join(root, "scripts/lib/pinned-node.sh"),
+			join(repo, "scripts/lib/pinned-node.sh"),
+		);
+		writeFileSync(
+			join(repo, "mise.toml"),
+			`[tools]\nnode = "${process.versions.node}"\n`,
+		);
+		writeFileSync(join(repo, "scripts/lib/ts-loader.mts"), "");
+		mkdirSync(join(skill, "tests"));
+		mkdirSync(join(skill, "models"));
+		writeFileSync(
+			join(skill, "tests/check.mts"),
+			'console.log("code checked")',
+		);
+		writeFileSync(
+			join(skill, "tests/rollback-model-mutations.mts"),
+			'throw Error("model ran")',
+		);
+		writeFileSync(join(skill, "models/Example.tla"), "");
+		const result = spawnSync(
+			"bash",
+			[join(root, "scripts/checks/state-machine.sh"), skill],
+			{
+				cwd: repo,
+				encoding: "utf8",
+				env: {
+					...isolated,
+					HOBO_MODEL_CHECKER: "default",
+					FORMAL_SKIP_MODELS: "1",
+				},
+			},
+		);
+		assert.equal(result.status, 0, result.stderr);
+		assert.match(result.stdout, /code checked/u);
+		assert.doesNotMatch(result.stdout, /rollback-model-mutations/u);
+	});
+
+	it("forces models on for a logged suite's restored check", () => {
+		const fixture = mkdtempSync(join(repo, "logged-"));
+		mkdirSync(join(fixture, "scripts/checks"), { recursive: true });
+		mkdirSync(join(fixture, "pkg"));
+		writeFileSync(join(fixture, "pkg/tsconfig.json"), "{}");
+		writeFileSync(
+			join(fixture, "scripts/checks/state-machine.sh"),
+			[
+				'echo "$FORMAL_SKIP_MODELS" >> modes.log',
+				'if [[ "$MUTANT_ROOT" == */broken-*/pkg ]]; then',
+				'  echo "FAIL  test/example.test.ts > case"',
+				"  echo AssertionError",
+				"  exit 1",
+				"fi",
+			].join("\n"),
+		);
+		const result = spawnSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"-e",
+				`
+			import { loggedSkillMutants } from "./scripts/checks/mutation-harness.mts";
+			await loggedSkillMutants({
+				skill:"verify-a",repo:process.env.TMPDIR,logPrefix:"logs-",packageSource:"pkg",
+				scratchName:"pkg",rootVariable:"MUTANT_ROOT",cases:[{name:"broken",expected:"example.test.ts"}],
+				workers:1,checking:name=>name,missing:name=>name,restored:{name:"restored"},
+				restoredChecking:"checking",restoredFailure:log=>log
+			});
+		`,
+			],
+			{
+				cwd: root,
+				encoding: "utf8",
+				env: { ...isolated, TMPDIR: fixture, FORMAL_SKIP_MODELS: "1" },
+			},
+		);
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(readFileSync(join(fixture, "modes.log"), "utf8"), "1\n0\n");
+	});
+
 	it("keeps one skill at a time by default", () => {
 		const result = run("verify-a", "verify-c", "verify-d");
 		assert.equal(result.status, 0, result.stderr);
