@@ -74,13 +74,14 @@ export const validLabel = (s: Field): s is string =>
 	isJsonString(s) && /^[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}$/u.test(s);
 export const digest = (s: Field): s is string =>
 	isJsonString(s) && !!parseDigest(s);
-const text = (s: Field): s is string =>
+export const text = (s: Field): s is string =>
 	isJsonString(s) &&
 	/^[A-Za-z0-9][A-Za-z0-9_+:./-]{0,255}$/u.test(s) &&
 	!s.includes("://");
 const count = (n: Field): n is number =>
 	isJsonNumber(n) && Number.isSafeInteger(n) && n >= 0;
-const timestamp = (s: Field) => text(s) && Number.isFinite(Date.parse(s));
+export const timestamp = (s: Field) =>
+	text(s) && Number.isFinite(Date.parse(s));
 const optional = (field: Field, test: (s: Field) => boolean) =>
 	field === undefined || test(field);
 export const fields = (o: JsonObject, names: readonly string[]) =>

@@ -277,7 +277,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   them, directly or through others, so an export change that breaks a caller those type-checks read cannot
   merge. It runs `typecheck` and the builds it needs, without lint or tests. It sees only the files each
   package's own `typecheck` includes. On 2026-12-26 about 3,400 test files in 191 packages were outside
-  it, so a break in one of those still gets through. `scripts/ci/typecheck-dependents.mts`
+  it, so a break in one of those still gets through. `standards:check` refuses a new one. `scripts/ci/typecheck-dependents.mts`
   selects the packages from the workspace dependencies and the extra build edges in `turbo.json`:
   - A change limited to files that `turbo.json` excludes from `build`, such as tests, selects its own
     package only, unless the package exports one of those files. Markdown selects nothing.
@@ -699,9 +699,10 @@ re-importing the `@hobo/*` graph; `restoreMocks: true` undoes a spy a test leave
 `test/setup/no-leaked-handles.ts` fails a file that leaves a timer, server, socket or child process
 running in the shared worker. `isolated` keeps per-file isolation for the files that load Docker, Pact
 or Dagger tooling, which could not be run in a shared worker where this was measured. A globalSetup
-(`test/setup/tmpfs-tmpdir.ts`, declared once at the root, so it runs once) moves the tests' `TMPDIR` to
-`/dev/shm` when it has at least 512 MiB free and can run a file from there, because every SQLite store
-the tests open waits on an fsync per commit; `HOBO_CI_TEST_TMPFS=0` keeps the disk.
+(`test/setup/tmpfs-tmpdir.ts`, declared once at the root, so it runs once) gives the run its own
+`TMPDIR` inside the current one and removes it at the end. In CI that is the shard's scratch space,
+which the workspace test lane keeps in memory (see [lanes](lanes.md)), because every SQLite store the
+tests open waits on an fsync per commit.
 
 The suite also no longer runs pnpm (the `project` script is checked statically and its built CLI
 started once), no longer starts a Postgres container only for `SELECT 1` (`ci-store-contract.test.ts`

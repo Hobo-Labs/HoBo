@@ -7,6 +7,7 @@ import {
 	ArtifactKind,
 	type BuildId,
 	BuildManifestRecordSchema,
+	CampConditionRecordSchema,
 	CampConditionType,
 	type CampId,
 	CD_EVENTS,
@@ -167,11 +168,11 @@ export async function openGovernanceJournal(
 					source: SignalSource.HEALTH_SOURCE,
 					claims: [],
 					conditions: [
-						{
+						create(CampConditionRecordSchema, {
 							type: CampConditionType.READY,
 							status: healthy ? ConditionStatus.TRUE : ConditionStatus.FALSE,
 							reason: healthy ? "probe-passed" : "probe-failed",
-						},
+						}),
 					],
 				},
 				ctx,

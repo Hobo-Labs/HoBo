@@ -5,6 +5,7 @@ import {
 	EMBEDDED_ACCESS_CREDENTIAL,
 } from "@hobo/secrets-locators/credential-patterns";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
+import { assertActive, refuseUnchecked } from "../authz/unchecked.js";
 import { canonicalJson } from "../builds/canonical.js";
 import { isJsonObject, isJsonString, stringAt } from "../builds/json.js";
 import { refuse } from "../builds/reasons.js";
@@ -212,13 +213,20 @@ export function createReleaseOperations(
 			requestDigest,
 			fence: lease.fence,
 		};
-		const valid = async () =>
-			(await authority.authorize(request, decision, ctx, resolution)) &&
-			(await authority.holds(lease, request, ctx)) &&
-			!ctx.signal?.aborted &&
-			compareInstants(instant(ctx.now()), instant(lease.expiresAtMs)) < 0 &&
-			(decision === "resolve-uncertain" ||
-				compareInstants(instant(ctx.now()), instant(plan.expiresAt)) < 0);
+		let attempted = false;
+		const valid = async () => {
+			assertActive(ctx);
+			const permitted =
+				(await authority.authorize(request, decision, ctx, resolution)) &&
+				(await authority.holds(lease, request, ctx));
+			assertActive(ctx);
+			return (
+				permitted &&
+				compareInstants(instant(ctx.now()), instant(lease.expiresAtMs)) < 0 &&
+				(decision === "resolve-uncertain" ||
+					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) < 0)
+			);
+		};
 		const options = (expectedSeq: number) => ({
 			expectedSeq,
 			actor: ctx.principal,
@@ -298,6 +306,7 @@ export function createReleaseOperations(
 			}
 			const previous = await history(operationId);
 			let absence: Digest | undefined;
+			attempted = previous !== undefined && !terminal(previous);
 			if (previous) {
 				if (previous.requestDigest !== requestDigest) return conflict();
 				if (previous.fence > lease.fence) return blocked();
@@ -347,6 +356,8 @@ export function createReleaseOperations(
 				absence = observed.evidenceDigest;
 			} else if (decision !== "execute") return conflict();
 			const seq = previous?.seq ?? 0;
+			if (!attempted && !(await valid())) return blocked();
+			attempted = true;
 			if (!(await record(seq, "running", absence))) return result();
 			if (!(await valid())) return blocked();
 			const intent = await history(operationId);
@@ -370,8 +381,8 @@ export function createReleaseOperations(
 			else if (latest.status !== "uncertain")
 				await record(latest.seq, "uncertain");
 			return result();
-		} catch {
-			return unavailable();
+		} catch (error) {
+			return attempted ? unavailable() : refuseUnchecked(error, ctx);
 		}
 	}
 	async function read(

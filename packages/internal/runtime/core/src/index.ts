@@ -59,7 +59,10 @@ export type {
 	AgentAuthoritySnapshot,
 	AgentScopeGrant,
 } from "./agent-authority.js";
-export { withdrawAgentAuthority } from "./agent-authority.js";
+export {
+	checkAgentAuthority,
+	withdrawAgentAuthority,
+} from "./agent-authority.js";
 export {
 	type AgentBudgetPolicy,
 	type AgentInferenceBudget,

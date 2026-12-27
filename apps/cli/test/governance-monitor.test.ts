@@ -78,6 +78,11 @@ function serve(place: Place, ...flags: string[]) {
 	const lines = createInterface({ input: child.stdout })[
 		Symbol.asyncIterator
 	]();
+	async function nextLine() {
+		const line = await lines.next();
+		if (line.done) throw new Error("The MCP server closed before replying");
+		return line.value;
+	}
 	let id = 0;
 	return {
 		child,
@@ -87,11 +92,11 @@ function serve(place: Place, ...flags: string[]) {
 			child.stdin.write(
 				`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`,
 			);
-			const { value } = await lines.next();
+			const value = await nextLine();
 			return JSON.parse(value);
 		},
 		async overHttp() {
-			const { value } = await lines.next();
+			const value = await nextLine();
 			const { url, bearer }: { url: string; bearer: string } =
 				JSON.parse(value);
 			return async (method: string, params: JsonObject = {}) => {

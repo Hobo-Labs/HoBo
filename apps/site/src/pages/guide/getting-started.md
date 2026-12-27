@@ -30,7 +30,7 @@ or [build a local example](#build-a-local-example).
 3. Select **Run app**. When Nod opens, ask it to draft a short message.
 
 - **Expect:** a draft in the same tab. Nothing is published. The first start
-  downloads about 300 MB and can take a few minutes.
+  downloads about 530 MB and can take a few minutes.
 - **If it fails:** read the message beside the button and reload to try again.
   If **This browser** says **Unsupported**, this device can’t run the app.
   Try another app.
