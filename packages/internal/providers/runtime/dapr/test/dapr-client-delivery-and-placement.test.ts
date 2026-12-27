@@ -44,7 +44,7 @@ describe("publishing", () => {
 	});
 
 	it("reports itself healthy", async () => {
-		expect(await createInMemoryDaprClient().health()).toBe(true);
+		expect(await createInMemoryDaprClient().health?.()).toBe(true);
 	});
 
 	it("identifies its kind", async () => {
