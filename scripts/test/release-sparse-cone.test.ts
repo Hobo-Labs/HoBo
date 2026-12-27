@@ -1,10 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-	gitRepo,
-	requiredClosure,
-} from "../checks/sparse-checkout-closure.mts";
 import { CI_RUNNER_IMAGE_VERSION_INPUTS } from "../lib/ci-runner-contract.mts";
 import { depsContextPaths } from "../lib/deps-key.mts";
 import {
@@ -23,6 +19,7 @@ import {
 	splitSparseCheckoutPaths,
 	tsAutocodeReleaseSparseCones,
 } from "../lib/release-sparse-cone.mts";
+import { gitRepo, requiredClosure } from "../lib/required-closure.mts";
 import { releaseOciInputSparseCones } from "../release/release-oci-affected.mts";
 
 const root = join(import.meta.dirname, "..", "..");

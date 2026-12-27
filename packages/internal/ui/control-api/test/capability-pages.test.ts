@@ -23,11 +23,11 @@ import {
 	createRuntimeLocalEventStore,
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
-import type { Browser, Page } from "playwright";
+import type { Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { capabilityPages } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
-import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 
 const LIST = "/console/capabilities";
@@ -412,64 +412,51 @@ it.each([
 ] as const)(
 	"requests, approves, updates and refuses by keyboard on a %s",
 	async (_device, width, height, colorScheme) => {
-		const problems: string[] = [];
 		const visitAs = async (person: string) => {
 			world.state.person = person;
-			const context = await browser.newContext({
-				viewport: { width, height },
+			const visitor = await openVisitor(browser, {
+				width,
+				height,
 				colorScheme,
 			});
-			const page = await context.newPage();
-			page.on("console", (message) => {
-				if (message.type() === "error") problems.push(message.text());
-			});
-			await page.goto(`${world.origin}${LIST}`);
-			await press(page, "Continue with example");
-			await press(page, "Acme <Shipping>");
-			await page.getByRole("heading", { name: "Requests" }).waitFor();
-			return page;
+			await visitor.open(`${world.origin}${LIST}`);
+			await visitor.follow("Continue with example");
+			await visitor.follow("Acme <Shipping>");
+			await visitor.heading("Requests", 2);
+			return visitor;
 		};
-		const press = async (page: Page, name: string) => {
-			await tabTo(page, name);
-			await page.keyboard.press("Enter");
+		type Visitor = Awaited<ReturnType<typeof visitAs>>;
+		const request = async (visitor: Visitor, features: string) => {
+			await visitor.open(`${world.origin}${LIST}/${organization}`);
+			await visitor.tabTo("Provider manifest (YAML or JSON)");
+			await visitor.paste(manifest(features));
+			await visitor.follow("Request a review");
+			await visitor.heading("acme-cloud");
 		};
-		const request = async (page: Page, features: string) => {
-			await page.goto(`${world.origin}${LIST}/${organization}`);
-			await tabTo(page, "Provider manifest (YAML or JSON)");
-			await page.keyboard.insertText(manifest(features));
-			await press(page, "Request a review");
-			await page.getByRole("heading", { name: "acme-cloud" }).waitFor();
-		};
-		const decide = async (page: Page, label: string, state: string) => {
-			await page.goto(
+		const decide = async (visitor: Visitor, label: string, state: string) => {
+			await visitor.open(
 				`${world.origin}${LIST}/${organization}/capability?id=acme-cloud`,
 			);
-			await inspect(page, width);
-			await tabTo(page, label);
-			await page.keyboard.type(REASON);
-			await Promise.all([
-				page.waitForEvent(
-					"framenavigated",
-					(frame) => frame === page.mainFrame(),
-				),
-				page.keyboard.press("Enter"),
-			]);
-			await page.getByText(state, { exact: true }).first().waitFor();
-			await inspect(page, width);
+			await visitor.inspect();
+			await visitor.tabTo(label);
+			await visitor.type(REASON);
+			await visitor.enter();
+			await visitor.page.getByText(state, { exact: true }).first().waitFor();
+			await visitor.inspect();
 		};
 
 		const cy = await visitAs("cy");
-		await inspect(cy, width);
+		await cy.inspect();
 		await request(cy, "gpu");
 		const bo = await visitAs("bo");
 		await decide(bo, "Reason to approve", "Approved");
 		expect(await matched("gpu")).toBe("acme-cloud");
 
 		await request(cy, "gpu, tpu");
-		await bo.goto(
+		await bo.open(
 			`${world.origin}${LIST}/${organization}/capability?id=acme-cloud`,
 		);
-		await bo.getByText("Approved now: gpu").waitFor();
+		await bo.page.getByText("Approved now: gpu").waitFor();
 		await decide(bo, "Reason to refuse", "Refused");
 		expect(await matched("tpu")).toBe("capability.required-not-satisfied");
 		expect(await matched("gpu")).toBe("acme-cloud");
@@ -477,12 +464,12 @@ it.each([
 		await decide(bo, "Reason to withdraw", "Refused");
 		expect(await matched("gpu")).toBe("capability.provider-not-approved");
 		await install("gpu");
-		await cy.goto(`${world.origin}${LIST}/${organization}`);
-		await inspect(cy, width);
-		await press(cy, `Request a review of ${RACKS}`);
-		await cy.getByRole("heading", { name: RACKS }).waitFor();
-		expect(problems).toEqual([]);
-		await Promise.all([cy.context().close(), bo.context().close()]);
+		await cy.open(`${world.origin}${LIST}/${organization}`);
+		await cy.inspect();
+		await cy.follow(`Request a review of ${RACKS}`);
+		await cy.heading(RACKS);
+		expect([...cy.problems, ...bo.problems]).toEqual([]);
+		await Promise.all([cy.close(), bo.close()]);
 	},
 	90_000,
 );

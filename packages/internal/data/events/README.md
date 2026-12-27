@@ -30,6 +30,9 @@ A subscription holds one materialized view, a value and the `seq` it reflects.
 Events outside the materialization's `readSet` leave it unchanged. `current()`
 returns a copy.
 
+The schemas in `data-models/` are a language-neutral reference. No code is
+generated from them, and the package does not load them at runtime.
+
 ## Pinned event bodies
 
 `MIGRATION_EVENT_CONTRACTS` (`src/upcaster-corpus.ts`) pins the wire bodies of
@@ -41,6 +44,22 @@ declared schemas in the event and CD test suites; those suites pass it a
 baseline built from the parsed file's `schema` and filtered `entries` rather
 than a spread copy. The CLI can-deploy path does not run this fixture gate.
 
+The gate checks five properties that keep stored event bodies readable:
+
+- Coverage: every version has a pinned body, so a version bump cannot ship
+  without a body that proves it can be read.
+- Append-only: a baseline entry never disappears or changes digest. Editing a
+  pinned body replaces a real historical shape with one that happens to parse.
+- Totality: every version below the current one has an upcaster to the next
+  version. Events at a version without one are unreadable.
+- Purity: an upcaster gives the same output for the same input. One that reads
+  a clock or a counter makes replay non-deterministic.
+- Golden replay: every pinned body lifts to the current version.
+
+The protobuf codec in `src/upcaster.ts` is hand-written. A varint error can
+decode to a different number without throwing, so its tests compare values
+across the varint boundaries.
+
 The gate refuses a contract that lists two different schemas for one
 version or two different upcasters from one version, and a corpus that pins
 one key twice with different bodies, instead of keeping whichever came last.
@@ -51,3 +70,5 @@ refuses a schema that declares one field tag twice.
 against the reference engine, journals the facts on the real event store, and
 validates each one against the current version of its contract — so an
 emitter and its pinned body cannot drift apart.
+`migration.Exported` and `migration.Imported` belong to the tenant export path,
+not to an executor, so that test does not expect them.

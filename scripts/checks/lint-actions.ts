@@ -26,10 +26,10 @@ import {
 } from "../ci/job-results.mts";
 import { MONITOR_WORKFLOW, scheduledChecks } from "../ci/manual-lanes.mts";
 import { syncProviderPaths } from "../ci/provider-paths.mts";
+import { gitRepo } from "../lib/required-closure.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import { secretArgumentFindings } from "./secret-arguments.mts";
-import { gitRepo } from "./sparse-checkout-closure.mts";
 import { writePermissionFindings } from "./workflow-write-permissions.mts";
 
 const lintActionsRepoRoot = join(import.meta.dirname, "..", "..");

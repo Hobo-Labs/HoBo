@@ -13,6 +13,7 @@ import {
 	parseJobs,
 } from "./ci-health.mts";
 import { type Lane, loadLanes } from "./ci-lanes.mts";
+import { PROOF_LANE, proofInputsVerdict } from "./proof-inputs.mts";
 import { attempt, reportVerdicts, type Verdict } from "./signal-issues.mts";
 
 const DISPATCH = "workflow_dispatch";
@@ -28,7 +29,7 @@ const RUNS_PER_PAGE = 100;
 const VERDICTS = ["success", "failure", "timed_out", "startup_failure"];
 const MAX_RUN_PAGES = 5;
 const GUIDE =
-	"See docs/ci/health-monitor.md (manual-only and scheduled checks) for what this signal means and what to do.";
+	"See docs/ci/health-monitor.md (manual-only checks, scheduled checks and formal proofs) for what this signal means and what to do.";
 
 export type ManualCheck = Readonly<{
 	id: string;
@@ -434,17 +435,16 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 		reader: "manual-lanes",
 	});
 	const now = new Date();
+	const manual = (async () =>
+		readManualLanes(
+			givingWay(http),
+			repository,
+			manualChecks(),
+			now.getTime(),
+		))();
 	const verdicts = {
 		V1: await attempt(async () =>
-			manualLanesVerdict(
-				await readManualLanes(
-					givingWay(http),
-					repository,
-					manualChecks(),
-					now.getTime(),
-				),
-				now.getTime(),
-			),
+			manualLanesVerdict(await manual, now.getTime()),
 		),
 		V2: await attempt(async () =>
 			manualLanesVerdict(
@@ -458,6 +458,16 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 				"scheduled",
 			),
 		),
+		V3: await attempt(async () => {
+			const proofs = (await manual).find(({ lane }) => lane.id === PROOF_LANE);
+			if (!proofs) throw new Error(`no manual-only lane is ${PROOF_LANE}`);
+			const { lane, state } = proofs;
+			return proofInputsVerdict({
+				id: lane.id,
+				pass: state.kind === "never run" ? undefined : state.pass,
+				command: dispatchCommand(lane),
+			});
+		}),
 	};
 	return reportVerdicts(verdicts, {
 		http,

@@ -204,3 +204,7 @@ The egress proxy forwards header maps and the state decoder builds `lastSequence
 A test that makes a temporary folder removes it when that test finishes. The
 keystore ones hold test keys. The sandbox tests bind Unix sockets under the
 temporary folder, whose path must stay within 50 bytes for them to fit.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

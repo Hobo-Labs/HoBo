@@ -13,7 +13,7 @@ export function openBrowser() {
 	return chromium.launch(executablePath ? { executablePath } : {});
 }
 
-export async function inspect(page: Page, width: number) {
+async function inspect(page: Page, width: number) {
 	expect(
 		await page.evaluate(() => document.documentElement.scrollWidth),
 	).toBeLessThanOrEqual(width);
@@ -23,7 +23,7 @@ export async function inspect(page: Page, width: number) {
 	expect(violations.map(({ id }) => id)).toEqual([]);
 }
 
-export async function tabTo(page: Page, name: string) {
+async function tabTo(page: Page, name: string) {
 	for (let step = 0; step < 30; step++) {
 		await page.keyboard.press("Tab");
 		const focused = page.locator(":focus");
@@ -65,7 +65,11 @@ export async function openVisitor(
 	const enter = async () => {
 		const staysOnThePage = await page
 			.locator(":focus")
-			.evaluate((focused) => focused.matches('summary, a[href^="#"]'));
+			.evaluate((focused) =>
+				focused.matches(
+					'summary, a[href^="#"], form:invalid :is(button, input)',
+				),
+			);
 		await Promise.all([
 			staysOnThePage ? undefined : page.waitForEvent("load"),
 			page.keyboard.press("Enter"),
@@ -88,6 +92,7 @@ export async function openVisitor(
 		open: (url: string) => page.goto(url),
 		reload: () => page.reload(),
 		type: (text: string) => page.keyboard.type(text),
+		paste: (text: string) => page.keyboard.insertText(text),
 		async follow(name: string) {
 			await reach(name);
 			await enter();
