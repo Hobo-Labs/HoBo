@@ -419,6 +419,8 @@ to commit, matches no row, and is refused with `StaleApplyError` before it has
 written a record; the refusal rolls the transaction back. `retire` re-digests
 under the fence and refuses on any difference before it deletes.
 
+The package `typecheck` covers the checks under `model/`.
+
 ### Schema apply
 
 `applyPhase` runs its statements in one transaction with the namespace first on
