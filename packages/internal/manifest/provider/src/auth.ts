@@ -1,10 +1,3 @@
-/**
- * Auth section -> resolved, preference-ordered flows.
- *
- * Flow type names are the ones the Capability Manifest design already uses
- * (docs/design/ai-native-agent-auth.md §6.1); this module only maps the
- * manifest's structured variants onto them.
- */
 import {
 	authMdDocumentUrl,
 	protectedResourceMetadataUrl,
@@ -15,10 +8,6 @@ import type {
 } from "./_generated/provider_manifest_pb.js";
 import type { ParsedProviderManifest } from "./parse.js";
 
-/**
- * Keyless first, static secrets last. A flow type missing from this list (an
- * `x-` extension) sorts after every known one: HoBo cannot broker it.
- */
 export const AUTH_FLOW_PREFERENCE = [
 	"oidc-federation",
 	"oauth2-xaa",
@@ -38,7 +27,6 @@ const OAUTH2_GRANT_TYPES = new Map([
 	["jwt-bearer", "oauth2-xaa"],
 ]);
 
-/** Flows that leave a long-lived secret in someone's custody. */
 const STATIC_SECRET_TYPES = new Set(["api-key", "oauth2-client-credentials"]);
 
 export type AuthMdTargets = {
@@ -47,7 +35,6 @@ export type AuthMdTargets = {
 	readonly authMdUrl: string;
 };
 
-/** Where an agent discovers an auth.md flow, per `@hobo/auth-md` discovery. */
 export function authMdTargets(flow: AuthMdFlow): AuthMdTargets {
 	return {
 		resource: flow.resource,
@@ -82,7 +69,6 @@ export type ResolvedAuthFlow = {
 	readonly type: string;
 	readonly scopes: readonly string[];
 	readonly staticSecret: boolean;
-	/** False for extension flows: declared and published, never brokered. */
 	readonly supported: boolean;
 	readonly flow: AuthFlow;
 };
@@ -94,7 +80,6 @@ function preference(type: string): number {
 	return index === -1 ? PREFERENCE.length : index;
 }
 
-/** The manifest's flows, most-preferred first; declaration order breaks ties. */
 export function resolveAuthFlows(
 	manifest: ParsedProviderManifest,
 ): readonly ResolvedAuthFlow[] {

@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { channel } from "node:diagnostics_channel";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgv } from "@hobo/commands";
@@ -140,25 +141,50 @@ it.each(["runtime-required", "default-budget", "flag-budget"])(
 	300_000,
 );
 
-it("refuses a budget introduced while the local preview loads", async () => {
-	await withUncollectableBindle(async (cwd, hoboHome) => {
-		const input = request(cwd, hoboHome, true);
-		let reads = 0;
-		let appeared = false;
-		Object.defineProperty(input.flags, "budgetId", {
-			get() {
-				reads++;
-				if (reads === 4)
-					queueMicrotask(() => {
-						appeared = true;
-					});
-				return appeared ? "requested-budget" : null;
-			},
+async function previewWithBudgetAfterBindleRead(appearsAt: number) {
+	const bindleRead = channel("hobo.test.bindle-read");
+	let reads = 0;
+	const countRead = () => {
+		reads++;
+	};
+	bindleRead.subscribe(countRead);
+	try {
+		let code: string | undefined;
+		await withUncollectableBindle(async (cwd, hoboHome) => {
+			const source = join(cwd, "src/bindle.mjs");
+			const edges = "edges:[{from:'web',to:'missing'}]";
+			const bindle = await readFile(source, "utf8");
+			expect(bindle).toContain(edges);
+			await writeFile(
+				source,
+				`import { channel } from "node:diagnostics_channel";
+${bindle.replace(edges, "get edges(){channel('hobo.test.bindle-read').publish({});return [{from:'web',to:'missing'}]}")}`,
+			);
+			const input = request(cwd, hoboHome, true);
+			Object.defineProperty(input.flags, "budgetId", {
+				get: () => (reads >= appearsAt ? "requested-budget" : null),
+			});
+			const result = await command({ hostingBudgetRequired: false }, () => {
+				throw new Error("preview must not start a deployment");
+			}).run(input);
+			code = result.code;
 		});
-		const result = await command({ hostingBudgetRequired: false }, () => {
-			throw new Error("preview must not start a deployment");
-		}).run(input);
-		expect(appeared).toBe(true);
-		expect(result.code).toBe("HOBO_HOSTING_AUTHORITY_REQUIRED");
-	});
+		return { code, reads };
+	} finally {
+		bindleRead.unsubscribe(countRead);
+	}
+}
+
+it("refuses a budget introduced while the local preview loads, at any read of the Bindle", async () => {
+	const unbudgeted = await previewWithBudgetAfterBindleRead(
+		Number.POSITIVE_INFINITY,
+	);
+	expect(unbudgeted.code).toBe("HOBO_OK");
+	expect(unbudgeted.reads).toBeGreaterThan(1);
+	for (let read = 1; read <= unbudgeted.reads; read++) {
+		const { code } = await previewWithBudgetAfterBindleRead(read);
+		expect(code, `budget introduced at Bindle read ${read}`).toBe(
+			"HOBO_HOSTING_AUTHORITY_REQUIRED",
+		);
+	}
 }, 300_000);
