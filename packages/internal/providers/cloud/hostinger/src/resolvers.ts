@@ -260,20 +260,6 @@ function identityOf(record: JsonObject, label: string): string {
 	);
 }
 
-/** Key-sorted JSON, so a record-set compare does not depend on key order. */
-function stableJson(value: JsonValue): string {
-	if (isJsonArray(value)) {
-		return `[${value.map((item) => stableJson(item)).join(",")}]`;
-	}
-	if (isJsonObject(value)) {
-		return `{${Object.keys(value)
-			.sort(compareCodeUnits)
-			.map((key) => `${JSON.stringify(key)}:${stableJson(value[key] ?? null)}`)
-			.join(",")}}`;
-	}
-	return JSON.stringify(value) ?? "null";
-}
-
 // ---------------------------------------------------------------------------
 // The wire
 // ---------------------------------------------------------------------------
@@ -876,7 +862,7 @@ function zonePath(context: HostingerResolverContext): string {
 function desiredZone(
 	context: HostingerResolverContext,
 	productId: string,
-): readonly unknown[] {
+): readonly JsonObject[] {
 	const records = context.desired.records;
 	if (!isJsonArray(records)) {
 		throw new ResolverError(
@@ -884,7 +870,50 @@ function desiredZone(
 			`${productId}: the request carries no desired.records array. A DNS zone is defined by its record set; this resolver forwards the records you authored and owns only the domain they are written to, because inventing records would publish addresses nobody wrote`,
 		);
 	}
-	return records;
+	const sets = records.filter(isJsonObject);
+	if (
+		sets.length !== records.length ||
+		sets.some(
+			(set) =>
+				optionalString(set, "name") === undefined ||
+				optionalString(set, "type") === undefined ||
+				!isJsonArray(set.records),
+		)
+	) {
+		throw new ResolverError(
+			"RESOLVER_PRODUCT_UNSUPPORTED",
+			`${productId}: every entry of desired.records needs a name, a type and a records array. Hostinger replaces and deletes records by name and type, so an entry without them addresses nothing`,
+		);
+	}
+	return sets;
+}
+
+function recordSetKey(set: JsonObject): string {
+	return `${optionalString(set, "type")} ${optionalString(set, "name")?.toLowerCase()}`;
+}
+
+function recordValues(set: JsonObject): readonly string[] {
+	const records = isJsonArray(set.records) ? set.records : [];
+	return records
+		.filter(isJsonObject)
+		.map((record) => optionalString(record, "content") ?? "")
+		.map((content) =>
+			optionalString(set, "type") === "TXT"
+				? content.replace(/^"(.*)"$/u, "$1")
+				: content.replace(/\.$/u, "").toLowerCase(),
+		)
+		.sort(compareCodeUnits);
+}
+
+function matchesRecordSet(
+	held: JsonObject | undefined,
+	wanted: JsonObject,
+): boolean {
+	return (
+		held !== undefined &&
+		(wanted.ttl === undefined || wanted.ttl === held.ttl) &&
+		JSON.stringify(recordValues(held)) === JSON.stringify(recordValues(wanted))
+	);
 }
 
 function zoneOutputs(
@@ -947,9 +976,11 @@ const DNS_ZONE_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 		}
 		const observed = expectList(response, label);
 		const owned = claimZone(context);
+		const held = new Map(
+			observed.map((set) => [recordSetKey(set), set] as const),
+		);
 		if (
-			stableJson(parseJsonObject(JSON.stringify({ items: observed }))) ===
-			stableJson(parseJsonObject(JSON.stringify({ items: wanted })))
+			wanted.every((set) => matchesRecordSet(held.get(recordSetKey(set)), set))
 		) {
 			return outcome(
 				settledAction(context),
@@ -958,9 +989,7 @@ const DNS_ZONE_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 				[],
 			);
 		}
-		// Hostinger's zone PUT is a full replace, not a patch: a partial body
-		// silently drops the records it omits, so the whole authored set is sent.
-		const putLabel = `hostinger replace dns zone ${context.name}`;
+		const putLabel = `hostinger replace dns record sets in ${context.name}`;
 		expectRecord(
 			await send(context, {
 				method: "PUT",
@@ -975,24 +1004,31 @@ const DNS_ZONE_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 			label,
 		);
 		return outcome("update", context.name, zoneOutputs(context, refreshed), [
-			"the zone was replaced in full, because Hostinger's zone PUT drops any record the body omits; DNS propagation is not waited on here",
+			"each authored record set was replaced; Hostinger keeps every set with another name or type, so one you drop from the Bindle stays until you delete it. DNS propagation is not waited on here",
 		]);
 	},
 	async remove(context) {
-		// Hostinger has no "delete this zone" — a domain you own always has one —
-		// so removal resets it to the provider default, and that is what the
-		// diagnostic on the reconcile path would have said if it could.
 		const observed = await send(context, {
 			method: "GET",
 			path: zonePath(context),
 		});
 		if (isNotFound(observed)) return;
-		expectList(observed, `hostinger read dns zone ${context.name}`);
-		const label = `hostinger reset dns zone ${context.name}`;
+		const held = new Set(
+			expectList(observed, `hostinger read dns zone ${context.name}`).map(
+				recordSetKey,
+			),
+		);
+		const authority = claimZone(context);
+		const filters = desiredZone(context, HOSTINGER_DNS_ZONE_PRODUCT_ID)
+			.filter((set) => held.has(recordSetKey(set)))
+			.map(({ name, type }) => ({ name, type }));
+		if (filters.length === 0) return;
+		const label = `hostinger delete dns record sets in ${context.name}`;
 		const response = await send(context, {
 			method: "DELETE",
-			authority: claimZone(context),
+			authority,
 			path: zonePath(context),
+			json: { filters },
 		});
 		if (isNotFound(response)) return;
 		expectRecord(response, label);
@@ -1218,6 +1254,13 @@ function hostingAccount(context: HostingerResolverContext): string {
 	return account;
 }
 
+function databaseName(context: HostingerResolverContext): string {
+	const prefix = `${hostingAccount(context)}_`;
+	return context.name.startsWith(prefix)
+		? context.name
+		: `${prefix}${context.name}`;
+}
+
 function databasesPath(context: HostingerResolverContext): string {
 	return `/api/hosting/v1/accounts/${encodeURIComponent(hostingAccount(context))}/databases`;
 }
@@ -1232,21 +1275,28 @@ function databasesPath(context: HostingerResolverContext): string {
 async function findDatabase(
 	context: HostingerResolverContext,
 ): Promise<JsonObject | undefined> {
-	const label = `hostinger list databases named ${context.name}`;
+	const name = databaseName(context);
+	const label = `hostinger list databases named ${name}`;
 	const items = expectList(
 		await send(context, {
 			method: "GET",
-			path: `${databasesPath(context)}?search=${encodeURIComponent(context.name)}`,
+			path: `${databasesPath(context)}?search=${encodeURIComponent(name)}&per_page=100`,
 		}),
 		label,
 	);
 	const matches = items
 		.filter(isJsonObject)
-		.filter((item) => optionalString(item, "name") === context.name);
+		.filter((item) => optionalString(item, "name") === name);
+	if (matches.length === 0 && items.length >= 100) {
+		throw new ResolverError(
+			"RESOLVER_PROVIDER_REJECTED",
+			`${label}: Hostinger listed 100 other databases whose names contain ${JSON.stringify(name)} and may hold more, so whether this one exists is unknown. Give the database a more specific name`,
+		);
+	}
 	if (matches.length > 1) {
 		throw new ResolverError(
 			"RESOLVER_PROVIDER_REJECTED",
-			`hostinger databases: ${matches.length} records under the exact name ${JSON.stringify(context.name)} in one account. A database name addresses one database on this API — DELETE takes the name — so choosing one by listing order would make the managed database depend on the order the API answered in`,
+			`hostinger databases: ${matches.length} records under the exact name ${JSON.stringify(name)} in one account. A database name addresses one database on this API — DELETE takes the name — so choosing one by listing order would make the managed database depend on the order the API answered in`,
 		);
 	}
 	return matches[0];
@@ -1306,7 +1356,7 @@ async function databasePassword(
 }
 
 function databaseId(context: HostingerResolverContext): string {
-	return `${encodeURIComponent(hostingAccount(context))}/${context.name}`;
+	return `${encodeURIComponent(hostingAccount(context))}/${databaseName(context)}`;
 }
 
 function claimDatabase(context: HostingerResolverContext): OwnedResource {
@@ -1369,7 +1419,7 @@ const MYSQL_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 				authority: "create",
 				path: databasesPath(context),
 				json: {
-					name: context.name,
+					name: databaseName(context),
 					user,
 					// Resolved from the host's custody immediately before the call,
 					// and never written back to an output or a diagnostic.
@@ -1399,7 +1449,7 @@ const MYSQL_SPEC: Omit<HostingerResolverSpec, "productId"> = {
 		const response = await send(context, {
 			method: "DELETE",
 			authority: claimDatabase(context),
-			path: `${databasesPath(context)}/${encodeURIComponent(context.name)}`,
+			path: `${databasesPath(context)}/${encodeURIComponent(databaseName(context))}`,
 		});
 		if (isNotFound(response)) return;
 		expectRecord(response, label);

@@ -103,8 +103,8 @@ resource. The proof is one of:
 | Product | What the rule means |
 |---|---|
 | VPS | A machine found by hostname, or named only by `desired.virtualMachineId`, is refused without one of the proofs. With `ref.physicalId` equal to `desired.virtualMachineId`, setup and rename run as before. HoBo never deletes a machine. |
-| DNS zone | The zone exists as soon as you own the domain, so HoBo never creates one. The first reconcile needs `ref.physicalId` set to the domain. Without it, HoBo neither replaces nor resets the records. |
-| Web hosting, static site, MySQL | HoBo creates the site or database when none is listed, and returns the id to record: the domain of a site, or `<hosting account>/<database>` for a database, for example `u123456/app`. One that already exists is refused. |
+| DNS zone | The zone exists as soon as you own the domain, so HoBo never creates one. The first reconcile needs `ref.physicalId` set to the domain. Without it, HoBo neither replaces nor deletes records. |
+| Web hosting, static site, MySQL | HoBo creates the site or database when none is listed, and returns the id to record: the domain of a site, or `<hosting account>/<database>` for a database, for example `u123456/u123456_app`. One that already exists is refused. |
 
 `read` refuses an unproven resource when the request has an owner. Without an
 owner it only reports what it sees.
@@ -167,10 +167,17 @@ regressions and actual `#CostFact` CUE fixtures cover these boundaries. `test/ho
 2. **Setup never re-runs on a provisioned machine.** Re-running it wipes the
    disk, so a recorded machine that already has an OS has its hostname
    converged and everything else reported.
-3. **The DNS zone PUT is a full replace.** Hostinger drops any record the body
-   omits, so the whole authored record set is sent every time and
-   `desired.records` is passed through rather than rebuilt field by field.
-4. **`"replace"` is never emitted** and nothing here polls; asynchronous state
+3. **HoBo changes only the DNS record sets you author.** Hostinger's zone `PUT` with
+   `overwrite` replaces the sets with the same name and type and keeps the rest,
+   and its `DELETE` takes the sets to remove as `filters`. A set you drop from
+   `desired.records` therefore stays in the zone until you delete it, and removing
+   the zone from a Bindle deletes the authored sets, never your mail or
+   verification records. Hostinger marks this `PUT` as deprecated in favour of
+   calls for one record; HoBo keeps it because it replaces a whole set at once.
+4. **A database name carries its account.** Hostinger prefixes a new database with
+   `<account>_`, so HoBo sends, looks up, records and deletes `app` as
+   `u123456_app`.
+5. **`"replace"` is never emitted** and nothing here polls; asynchronous state
    lands in `diagnostics` as *accepted, not confirmed*.
 
 ## Parse, don't validate
@@ -204,7 +211,7 @@ events. Read stores rebuild from the log, so no snapshot here is load-bearing.
 ## Contracts
 
 - `contracts/provider-hostinger-api.pact.json` — hand-authored from Hostinger's
-  published OpenAPI document (read 2026-12-19): virtual machine list, read,
+  published OpenAPI document (read 2026-12-27): virtual machine list, read,
   setup, hostname, start and restart; the DNS zone read, replace and record
   delete; the website list and create; and the database list, create and
   delete. Each interaction names the provider state it belongs to, and
@@ -212,10 +219,8 @@ events. Read stores rebuild from the log, so no snapshot here is load-bearing.
   test names through `pactBackedTransport`. No provider has verified this pact.
 - The OpenAPI document lists `DELETE /api/hosting/v1/websites/{domain}`, but the
   pact does not record it yet; only the stateful fake in
-  `test/support/fake-hostinger.ts` answers it. The document describes
-  `DELETE /api/dns/v1/zones/{domain}` as a record delete and a separate
-  `POST /api/dns/v1/zones/{domain}/reset`; the zone resolver's remove still sends
-  the former, without the `filters` body the document requires.
+  `test/support/fake-hostinger.ts` answers it. `POST /api/dns/v1/zones/{domain}/reset` exists
+  too, and HoBo never sends it because it resets records HoBo did not write.
 - The tests keep inline doubles only for responses the document does not
   describe: a 404 for an unknown machine id or an unheld domain's zone read, a
   paginated virtual-machine envelope, a record for a different machine, an
