@@ -41,7 +41,6 @@ function fixture() {
 		dataDir: dir,
 		clock: createManualClock(),
 	});
-	// SAFETY: both journal ports share the same JSON facts and conditional count.
 	const journal = createEventStoreMigrationJournal(store, {
 		tenant: "acme",
 		actor: { kind: "system", id: "test" },
