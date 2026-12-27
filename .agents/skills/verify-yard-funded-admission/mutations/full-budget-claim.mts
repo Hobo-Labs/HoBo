@@ -50,6 +50,17 @@ function noUncertainExecution(text: string): string {
 	);
 }
 
+const noHoldSnapshot = (text: string) =>
+	replace(
+		replace(
+			text,
+			"reservation.quoteId === binding.quoteId &&",
+			"reservation.quoteId === budgetReservation?.quoteId &&",
+		),
+		"budgetReservation = clone(\n\t\t\tBudgetReservationSchema,\n\t\t\tcontext.authority.reserve({",
+		"budgetReservation = ((_schema: unknown, live: BudgetReservation) => live)(\n\t\t\tBudgetReservationSchema,\n\t\t\tcontext.authority.reserve({",
+	);
+
 const folds = "yard-event-store-folds.test.ts";
 const cases: readonly (readonly [string, (text: string) => string, string])[] =
 	[
@@ -101,16 +112,7 @@ const cases: readonly (readonly [string, (text: string) => string, string])[] =
 				),
 			folds,
 		],
-		[
-			"uncertain-snapshot",
-			(text) =>
-				replace(
-					text,
-					"reservation.quoteId === binding.quoteId &&",
-					"reservation.quoteId === budgetReservation?.quoteId &&",
-				),
-			folds,
-		],
+		["uncertain-snapshot", noHoldSnapshot, folds],
 		["uncertain-execution-domain", noUncertainExecution, folds],
 		[
 			"uncertain-execution-agreement",

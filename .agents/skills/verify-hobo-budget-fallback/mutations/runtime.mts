@@ -3,10 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	countedReplace,
-	occurrences,
 	pythonRepr,
 	REPO_ROOT,
-	replaceOnce,
 	repoPath,
 	say,
 	tail,
@@ -32,14 +30,14 @@ const replace = (text: string, before: string, after: string, count = 1) =>
 const early = (text: string) =>
 	replace(
 		text,
-		'\t\t\t\tif (budgetRequiredNow() && (target.kind !== "local" || !yardUp))\n\t\t\t\t\treturn refuseBudgetFallback();\n',
+		'\t\t\t\tif (\n\t\t\t\t\tbudgetRequiredNow() &&\n\t\t\t\t\t(target.kind !== "local" || !yardUp || !financialManifest)\n\t\t\t\t)\n\t\t\t\t\treturn refuseBudgetFallback();\n',
 		"",
 	);
 
 const fallback = (text: string) =>
 	replace(
 		replace(
-			text,
+			early(text),
 			"if (budgetRequiredNow()) return refuseBudgetFallback();",
 			"",
 			5,
@@ -50,23 +48,21 @@ const fallback = (text: string) =>
 	);
 
 const start = (text: string) =>
+	["source-after-placement", "source-after-port"].reduce((changed, stage) => {
+		const refusal = `return refuseChangedInputs("${stage}");\n`;
+		return replace(
+			changed,
+			`${refusal}\tif (input.budgetRequired()) return refuseBudgetFallback();\n`,
+			refusal,
+		);
+	}, text);
+
+const preview = (text: string) =>
 	replace(
 		text,
-		'\temitProgress(`hobo up: ${placement.message}`);\n\tif (!(await input.inputsCurrent()))\n\t\treturn refuseChangedInputs("source-after-placement");\n\tif (input.budgetRequired()) return refuseBudgetFallback();\n\n\tconst port = await input.allocatePort();\n\tif (!(await input.inputsCurrent()))\n\t\treturn refuseChangedInputs("source-after-port");\n\tif (input.budgetRequired()) return refuseBudgetFallback();',
-		'\temitProgress(`hobo up: ${placement.message}`);\n\tif (!(await input.inputsCurrent()))\n\t\treturn refuseChangedInputs("source-after-placement");\n\n\tconst port = await input.allocatePort();\n\tif (!(await input.inputsCurrent()))\n\t\treturn refuseChangedInputs("source-after-port");',
+		"\t\t\t\t\tif (budgetRequiredNow()) return refuseBudgetFallback();\n\t\t\t\t\treturn definition === null\n",
+		"\t\t\t\t\treturn definition === null\n",
 	);
-
-function preview(text: string): string {
-	const guarded =
-		"const definition = await loadBindleDefinition(projectDir);\n\t\t\t\t\tif (!(await localInputsCurrent())) return refuseChangedInputs();\n\t\t\t\t\tif (budgetRequiredNow()) return refuseBudgetFallback();";
-	if (occurrences(text, guarded) !== 2)
-		throw new Error("expected preview and execution definition guards");
-	return replaceOnce(
-		text,
-		guarded,
-		"const definition = await loadBindleDefinition(projectDir);\n\t\t\t\t\tif (!(await localInputsCurrent())) return refuseChangedInputs();",
-	);
-}
 
 const fallbackTest = "test/local-budget-fallback.test.ts";
 const cases: readonly (readonly [
@@ -109,14 +105,14 @@ await withScratchPackage(
 				],
 				240_000,
 			);
-		const control = await run(
-			fallbackTest,
-			"refuses budget-required local fallback",
-		);
-		if (!vitestPassed(control))
-			throw new Error(`control failed: ${tail(control.output, 3000)}`);
-		say("Unmodified control passed");
 		for (const [name, mutate, file, pattern] of cases) {
+			writeFileSync(target, original);
+			const control = await run(file, pattern);
+			if (!vitestPassed(control))
+				throw new Error(
+					`${name} control failed: ${tail(control.output, 3000)}`,
+				);
+			say(`Control passed: ${name}`);
 			writeFileSync(target, mutate(original));
 			const result = await run(file, pattern);
 			if (!vitestFailed(result, file))
