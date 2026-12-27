@@ -2,7 +2,6 @@ syntax = "proto3";
 package hobo.cloud.hosting;
 import "google/protobuf/struct.proto";
 
-// Pinned planning evidence. Monetary quantities are integer micro-units of currency.
 message HostingBudgetSnapshot {
   string budget_id = 1;
   string tenant_id = 2;
@@ -33,7 +32,6 @@ message HostingPriceQuote {
   string currency = 6;
   double rate_micros = 7;
   string billing_unit = 8;
-  // Required for calendar months; other time units have exact fixed durations.
   double billing_period_ms = 9;
   string source = 10;
   double observed_at_ms = 11;
@@ -43,7 +41,6 @@ message HostingPriceQuote {
   double minimum_quantity = 15;
   bool round_up_quantity = 16;
   reserved 17, 18;
-  // Additional all-in charges, each attributed to its actual billing account.
   repeated HostingChargeComponent components = 19;
 }
 
@@ -71,7 +68,6 @@ message HostingEntitlementClaim {
 
 message HostingUsageBound {
   string resource_name = 1;
-  // time-ms converts into a quote's exact billing period; other units must match.
   string unit = 2;
   double expected_quantity = 3;
   double bounded_quantity = 4;
@@ -81,12 +77,10 @@ message HostingEntitlement {
   string id = 1;
   string provider_account_id = 2;
   string currency = 3;
-  // micros is a monetary credit; other units must match the quote's billing unit.
   string unit = 4;
   double remaining_quantity = 5;
   double valid_until_ms = 6;
   repeated string definition_ids = 7;
-  // Empty means primary usage only. Additional components require explicit classes.
   repeated string cost_classes = 8;
   string period_id = 9;
 }
@@ -100,7 +94,6 @@ message HostingPlanningInput {
   repeated HostingUsageBound usages = 6;
   repeated HostingEntitlement entitlements = 7;
   repeated HostingBudgetSnapshot provider_budgets = 8;
-  // The shared authored policy is pinned with the financial evidence and digest.
   google.protobuf.Struct budget_policy = 9;
 }
 
@@ -129,7 +122,6 @@ message HostingPlanCommitment {
   double reserved_micros = 9;
   double valid_until_ms = 10;
   repeated HostingResourceCommitment allocations = 11;
-  // Digest covers evidence, selected quotes and complete financial commitment.
   string commitment_hash = 12;
   HostingPlanningInput evidence = 13;
 }

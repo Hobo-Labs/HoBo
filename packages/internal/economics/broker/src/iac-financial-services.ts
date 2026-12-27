@@ -135,7 +135,7 @@ export interface IacFinancialServicesOptions
 	}) => IacTargetLiabilityEvidence | Promise<IacTargetLiabilityEvidence>;
 }
 
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters -- SAFETY: external request data is checked before it is copied or read. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters */
 function validRequestName(value: unknown): value is string {
 	return (
 		typeof value === "string" &&
@@ -214,7 +214,7 @@ function freezeHostData<T>(value: T): T {
 }
 /* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters */
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type -- SAFETY: receipt data is detached and bounded before these exact-schema checks. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
 function typedProofRecord(
 	value: unknown,
 	typeName: string,
@@ -253,15 +253,15 @@ function exactUnpricedProofs(policy: unknown, scope: unknown): boolean {
 	policyRecord.identity = policyIdentity;
 	scopeRecord.identity = scopeIdentity;
 	return (
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: exact-schema inspection checks the complete detached policy before normalization.
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 		isExactProtoMessage(IacUnpricedPolicyProofSchema, policyRecord as never) &&
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: exact-schema inspection checks the complete detached scope before normalization.
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 		isExactProtoMessage(IacUnpricedScopeProofSchema, scopeRecord as never)
 	);
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
 
-/* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: configuration is checked before any reflection or callback. */
+/* oxlint-disable anti-slop/no-runtime-typeof */
 export function createIacFinancialServices(
 	options: IacFinancialServicesOptions,
 ) {

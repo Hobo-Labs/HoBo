@@ -14,8 +14,6 @@ export const file_hosting_planning: GenFile = /*@__PURE__*/
   fileDesc("ChZob3N0aW5nX3BsYW5uaW5nLnByb3RvEhJob2JvLmNsb3VkLmhvc3RpbmciygMKFUhvc3RpbmdCdWRnZXRTbmFwc2hvdBIRCglidWRnZXRfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEhAKCHNjb3BlX2lkGAMgASgJEhEKCXBlcmlvZF9pZBgEIAEoCRIXCg9wb2xpY3lfcmV2aXNpb24YBSABKAkSEgoKbGVkZ2VyX3NlcRgGIAEoARIQCghjdXJyZW5jeRgHIAEoCRIXCg9wZXJpb2Rfc3RhcnRfbXMYCCABKAESFQoNcGVyaW9kX2VuZF9tcxgJIAEoARISCgpjYXBfbWljcm9zGAogASgBEhYKDnNldHRsZWRfbWljcm9zGAsgASgBEhgKEGNvbW1pdHRlZF9taWNyb3MYDCABKAESGQoRdW5yZXNvbHZlZF9taWNyb3MYDSABKAESHwoXcmVjb3ZlcnlfcmVzZXJ2ZV9taWNyb3MYDiABKAESFgoOb2JzZXJ2ZWRfYXRfbXMYDyABKAESFgoOdmFsaWRfdW50aWxfbXMYECABKAESGwoTcHJvdmlkZXJfYWNjb3VudF9pZBgRIAEoCRIYCgtwZXJpb2Rfa2luZBgSIAEoCUgAiAEBQg4KDF9wZXJpb2Rfa2luZCLOAwoRSG9zdGluZ1ByaWNlUXVvdGUSCgoCaWQYASABKAkSFQoNcmVzb3VyY2VfbmFtZRgCIAEoCRIVCg1kZWZpbml0aW9uX2lkGAMgASgJEhMKC3Byb3ZpZGVyX2lkGAQgASgJEhsKE3Byb3ZpZGVyX2FjY291bnRfaWQYBSABKAkSEAoIY3VycmVuY3kYBiABKAkSEwoLcmF0ZV9taWNyb3MYByABKAESFAoMYmlsbGluZ191bml0GAggASgJEhkKEWJpbGxpbmdfcGVyaW9kX21zGAkgASgBEg4KBnNvdXJjZRgKIAEoCRIWCg5vYnNlcnZlZF9hdF9tcxgLIAEoARIWCg52YWxpZF91bnRpbF9tcxgMIAEoARIcChRsaWFiaWxpdHlfZW5kc19hdF9tcxgNIAEoARIWCg5lbnRpdGxlbWVudF9pZBgOIAEoCRIYChBtaW5pbXVtX3F1YW50aXR5GA8gASgBEhkKEXJvdW5kX3VwX3F1YW50aXR5GBAgASgIEj4KCmNvbXBvbmVudHMYEyADKAsyKi5ob2JvLmNsb3VkLmhvc3RpbmcuSG9zdGluZ0NoYXJnZUNvbXBvbmVudEoECBEQEkoECBIQEyKeAQoWSG9zdGluZ0NoYXJnZUNvbXBvbmVudBIKCgJpZBgBIAEoCRIbChNwcm92aWRlcl9hY2NvdW50X2lkGAIgASgJEhIKCmNvc3RfY2xhc3MYAyABKAkSFwoPZXhwZWN0ZWRfbWljcm9zGAQgASgBEhYKDmJvdW5kZWRfbWljcm9zGAUgASgBEhYKDmVudGl0bGVtZW50X2lkGAYgASgJImYKFUhvc3RpbmdQcm92aWRlckNoYXJnZRIbChNwcm92aWRlcl9hY2NvdW50X2lkGAEgASgJEhcKD2V4cGVjdGVkX21pY3JvcxgCIAEoARIXCg9yZXNlcnZlZF9taWNyb3MYAyABKAEiZQoXSG9zdGluZ0VudGl0bGVtZW50Q2xhaW0SFgoOZW50aXRsZW1lbnRfaWQYASABKAkSDAoEdW5pdBgCIAEoCRIQCghxdWFudGl0eRgDIAEoARISCgpjb3N0X2NsYXNzGAQgASgJIm0KEUhvc3RpbmdVc2FnZUJvdW5kEhUKDXJlc291cmNlX25hbWUYASABKAkSDAoEdW5pdBgCIAEoCRIZChFleHBlY3RlZF9xdWFudGl0eRgDIAEoARIYChBib3VuZGVkX3F1YW50aXR5GAQgASgBItIBChJIb3N0aW5nRW50aXRsZW1lbnQSCgoCaWQYASABKAkSGwoTcHJvdmlkZXJfYWNjb3VudF9pZBgCIAEoCRIQCghjdXJyZW5jeRgDIAEoCRIMCgR1bml0GAQgASgJEhoKEnJlbWFpbmluZ19xdWFudGl0eRgFIAEoARIWCg52YWxpZF91bnRpbF9tcxgGIAEoARIWCg5kZWZpbml0aW9uX2lkcxgHIAMoCRIUCgxjb3N0X2NsYXNzZXMYCCADKAkSEQoJcGVyaW9kX2lkGAkgASgJIroDChRIb3N0aW5nUGxhbm5pbmdJbnB1dBI5CgZidWRnZXQYASABKAsyKS5ob2JvLmNsb3VkLmhvc3RpbmcuSG9zdGluZ0J1ZGdldFNuYXBzaG90Eg4KBm5vd19tcxgCIAEoARIWCg5ob3Jpem9uX2VuZF9tcxgDIAEoARIeChZtYXhfb2JzZXJ2YXRpb25fYWdlX21zGAQgASgBEjUKBnF1b3RlcxgFIAMoCzIlLmhvYm8uY2xvdWQuaG9zdGluZy5Ib3N0aW5nUHJpY2VRdW90ZRI1CgZ1c2FnZXMYBiADKAsyJS5ob2JvLmNsb3VkLmhvc3RpbmcuSG9zdGluZ1VzYWdlQm91bmQSPAoMZW50aXRsZW1lbnRzGAcgAygLMiYuaG9iby5jbG91ZC5ob3N0aW5nLkhvc3RpbmdFbnRpdGxlbWVudBJDChBwcm92aWRlcl9idWRnZXRzGAggAygLMikuaG9iby5jbG91ZC5ob3N0aW5nLkhvc3RpbmdCdWRnZXRTbmFwc2hvdBIuCg1idWRnZXRfcG9saWN5GAkgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCL3AgoZSG9zdGluZ1Jlc291cmNlQ29tbWl0bWVudBIVCg1yZXNvdXJjZV9uYW1lGAEgASgJEhUKDWRlZmluaXRpb25faWQYAiABKAkSEAoIcXVvdGVfaWQYAyABKAkSGwoTcHJvdmlkZXJfYWNjb3VudF9pZBgEIAEoCRIWCg5lbnRpdGxlbWVudF9pZBgFIAEoCRIXCg9leHBlY3RlZF9taWNyb3MYBiABKAESFwoPcmVzZXJ2ZWRfbWljcm9zGAcgASgBEiUKHXJlc2VydmVkX2VudGl0bGVtZW50X3F1YW50aXR5GAggASgBEkMKEHByb3ZpZGVyX2NoYXJnZXMYCSADKAsyKS5ob2JvLmNsb3VkLmhvc3RpbmcuSG9zdGluZ1Byb3ZpZGVyQ2hhcmdlEkcKEmVudGl0bGVtZW50X2NsYWltcxgKIAMoCzIrLmhvYm8uY2xvdWQuaG9zdGluZy5Ib3N0aW5nRW50aXRsZW1lbnRDbGFpbSKEAwoVSG9zdGluZ1BsYW5Db21taXRtZW50EhEKCWJ1ZGdldF9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSEAoIc2NvcGVfaWQYAyABKAkSEQoJcGVyaW9kX2lkGAQgASgJEhcKD3BvbGljeV9yZXZpc2lvbhgFIAEoCRISCgpsZWRnZXJfc2VxGAYgASgBEhAKCGN1cnJlbmN5GAcgASgJEhcKD2V4cGVjdGVkX21pY3JvcxgIIAEoARIXCg9yZXNlcnZlZF9taWNyb3MYCSABKAESFgoOdmFsaWRfdW50aWxfbXMYCiABKAESQgoLYWxsb2NhdGlvbnMYCyADKAsyLS5ob2JvLmNsb3VkLmhvc3RpbmcuSG9zdGluZ1Jlc291cmNlQ29tbWl0bWVudBIXCg9jb21taXRtZW50X2hhc2gYDCABKAkSOgoIZXZpZGVuY2UYDSABKAsyKC5ob2JvLmNsb3VkLmhvc3RpbmcuSG9zdGluZ1BsYW5uaW5nSW5wdXRiBnByb3RvMw", [file_google_protobuf_struct]);
 
 /**
- * Pinned planning evidence. Monetary quantities are integer micro-units of currency.
- *
  * @generated from message hobo.cloud.hosting.HostingBudgetSnapshot
  */
 export type HostingBudgetSnapshot = Message<"hobo.cloud.hosting.HostingBudgetSnapshot"> & {
@@ -162,8 +160,6 @@ export type HostingPriceQuote = Message<"hobo.cloud.hosting.HostingPriceQuote"> 
   billingUnit: string;
 
   /**
-   * Required for calendar months; other time units have exact fixed durations.
-   *
    * @generated from field: double billing_period_ms = 9;
    */
   billingPeriodMs: number;
@@ -204,8 +200,6 @@ export type HostingPriceQuote = Message<"hobo.cloud.hosting.HostingPriceQuote"> 
   roundUpQuantity: boolean;
 
   /**
-   * Additional all-in charges, each attributed to its actual billing account.
-   *
    * @generated from field: repeated hobo.cloud.hosting.HostingChargeComponent components = 19;
    */
   components: HostingChargeComponent[];
@@ -329,8 +323,6 @@ export type HostingUsageBound = Message<"hobo.cloud.hosting.HostingUsageBound"> 
   resourceName: string;
 
   /**
-   * time-ms converts into a quote's exact billing period; other units must match.
-   *
    * @generated from field: string unit = 2;
    */
   unit: string;
@@ -373,8 +365,6 @@ export type HostingEntitlement = Message<"hobo.cloud.hosting.HostingEntitlement"
   currency: string;
 
   /**
-   * micros is a monetary credit; other units must match the quote's billing unit.
-   *
    * @generated from field: string unit = 4;
    */
   unit: string;
@@ -395,8 +385,6 @@ export type HostingEntitlement = Message<"hobo.cloud.hosting.HostingEntitlement"
   definitionIds: string[];
 
   /**
-   * Empty means primary usage only. Additional components require explicit classes.
-   *
    * @generated from field: repeated string cost_classes = 8;
    */
   costClasses: string[];
@@ -459,8 +447,6 @@ export type HostingPlanningInput = Message<"hobo.cloud.hosting.HostingPlanningIn
   providerBudgets: HostingBudgetSnapshot[];
 
   /**
-   * The shared authored policy is pinned with the financial evidence and digest.
-   *
    * @generated from field: google.protobuf.Struct budget_policy = 9;
    */
   budgetPolicy?: JsonObject | undefined;
@@ -595,8 +581,6 @@ export type HostingPlanCommitment = Message<"hobo.cloud.hosting.HostingPlanCommi
   allocations: HostingResourceCommitment[];
 
   /**
-   * Digest covers evidence, selected quotes and complete financial commitment.
-   *
    * @generated from field: string commitment_hash = 12;
    */
   commitmentHash: string;

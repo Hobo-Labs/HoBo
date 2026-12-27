@@ -587,9 +587,11 @@ setting is a deployment that does not match what was asked for.
   source URLs and the date they were read are in its `metadata`), for the
   management calls of `src/management-api.ts` (transfer request, project
   ownership read, token revocation) and `src/deployment-client.ts` (production
-  target read, promote, rollback, deployment listing). That client makes no
-  project of its own: Vercel refuses a deployment to a missing one, and the
-  refusal is passed on. No provider has verified
+  target read, promote, rollback, deployment listing).
+  If the project is missing, `createDeployment` passes on Vercel's HTTP 404.
+  It never retries by creating a project. Call `createProject` explicitly to
+  request one. A name conflict (HTTP 409 with code `conflict`) returns
+  `created: false` and the provider's reason when available. No provider has verified
   this pact. `test/management-api.test.ts` and `test/vercel-promote.test.ts`
   drive the production code through `pactBackedTransport`, with a
   `PactLifecycle` sequencing the production read-back before and after a

@@ -61,11 +61,6 @@ import {
 } from "./deployment-quota.js";
 import { admitRelease, releaseRejection } from "./deployment-release.js";
 
-// The Gateway (control-plane.md "Services"): command ingress. It authenticates
-// the principal, authorizes against tenant + scope, turns a command into events,
-// and serves read models. Commands are never stored — only past-tense facts are
-// appended (control-plane.md "Command / event API surface"). Stateless.
-
 export interface DeployCommand {
 	deploymentId: string;
 	bindle: HoboManifest;
@@ -89,7 +84,6 @@ export interface GatewayDeps {
 	actorHost: ActorLeaseHost;
 	registry: PlannerRegistry;
 	catalogs?: CatalogAuthority;
-	/** Trusted snapshot/quote resolution and durable shared-budget admission. */
 	hostingBudgetAuthority?: SharedHostingBudgetAuthority;
 	tenantQuota?: DeploymentQuotaAuthority;
 	nowMs?: () => number;
@@ -101,8 +95,6 @@ export interface AuthzResult {
 	reason?: string;
 }
 
-// Stubbed authorization (S2-01 scope): only attributable principals may issue
-// deploy commands. Full tenant/scope enforcement is S3 (MCP auth).
 export function authorize(actor: PrincipalRef): AuthzResult {
 	if (
 		!actor ||
@@ -578,9 +570,6 @@ async function admitDeployment(
 		);
 	}
 
-	// The aggregate append fenced the stream (owner_epoch = lease fence); the
-	// choreography fan-out below is the same logical writer, so it continues
-	// under the same fencing token instead of bypassing the fence.
 	const emitted = await emit(deps.store, streamId, facts, {
 		expectedSeq: requested.seq,
 		actor: context.actor,

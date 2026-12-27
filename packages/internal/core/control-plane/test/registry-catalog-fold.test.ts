@@ -1,26 +1,6 @@
 import { DuplicateKeyConflict } from "@hobo/core/collect-unique";
 import { isJsonString } from "@hobo/core/json";
 import { featureMatcher } from "@hobo/core/provider-mapping";
-/**
- * The Registry decides which providers Matching is allowed to see. That makes
- * two of its behaviours load-bearing in a way the happy path never shows:
- *
- *   1. **Approval is the gate, registration is not.** A provider that has been
- *      installed but not approved must be visible to remediation (so an error
- *      can say "you have this, approve it") and invisible to Matching (so a
- *      deploy never lands on it). Collapse those two and an unapproved provider
- *      silently starts receiving production workloads.
- *   2. **`parseRegisteredDefinitions` is parse-don't-validate.** A recorded fact
- *      body is untrusted data replayed from a log written by an older version of
- *      the code. A malformed entry has to be *dropped*, never half-trusted — a
- *      definition with an undefined port would match every request or none,
- *      depending on which comparison happened to run first.
- *
- * These tests drive both, plus the catalog hash (which pins a planning decision
- * to the catalog it was made against, so it must be order-independent) and the
- * reconstructed `satisfies` negotiation, which has to work from recorded data
- * alone because a fact body carries no functions.
- */
 import { describe, expect, test } from "vitest";
 
 import { CLOUD_EVENTS } from "../src/events.js";
@@ -43,7 +23,6 @@ function fixtureFeatures(input: JsonValue | undefined): string[] {
 	return Array.isArray(input) ? input.filter(isJsonString) : [];
 }
 
-/** A minimal provider whose manifest and capabilities can be varied per test. */
 function provider(
 	overrides: {
 		id?: string;
@@ -126,8 +105,6 @@ describe("definitionsFor", () => {
 	});
 
 	test("features default to empty when the manifest says nothing", () => {
-		// An absent feature list must not become "supports everything" — the
-		// negotiation below reads this array to decide what is missing.
 		expect(definitionsFor(provider())[0]?.features).toEqual([]);
 	});
 
@@ -141,8 +118,6 @@ describe("definitionsFor", () => {
 	});
 
 	test("regions fall back to the provider's own regions", () => {
-		// A capability that does not narrow regions inherits the provider's.
-		// Defaulting to empty instead would make the definition match nowhere.
 		expect(
 			definitionsFor(provider({ regions: ["eu-west"] }))[0]?.regions,
 		).toEqual(["eu-west"]);
@@ -159,9 +134,6 @@ describe("definitionsFor", () => {
 	});
 
 	test("cost comes from the cost fact when published, and from the estimate otherwise", () => {
-		// The published fact is authoritative pricing; the estimate is the
-		// provider's guess. Preferring the guess would put wrong numbers into a
-		// plan a user approves.
 		const withFact = definitionsFor(
 			provider({
 				costFacts: [
@@ -331,8 +303,6 @@ describe("definitionsFor", () => {
 	});
 
 	test("default provider definitions share a base specificity", () => {
-		// Explicit platform definitions are meant to outscore these; a higher
-		// default here would make a provider default beat an operator's override.
 		const defs = definitionsFor(provider());
 		expect(defs[0]?.specificity).toBe(10);
 		expect(defs[0]?.priority).toBe(0);
@@ -345,8 +315,6 @@ describe("definitionsFor", () => {
 	});
 
 	test("a partial verdict with no missing list is normalised to an empty one", () => {
-		// Downstream reads `.missing` unconditionally; leaving it undefined would
-		// crash the remediation that explains what is missing.
 		const p = provider();
 		const capability = p.capabilities[0];
 		if (!capability) throw new Error("fixture should have a capability");
@@ -363,8 +331,6 @@ describe("definitionsFor", () => {
 	});
 
 	test("an unrecognised verdict kind is normalised to none", () => {
-		// Fail closed: a verdict the registry does not understand must not be
-		// treated as a match.
 		const p = provider();
 		const capability = p.capabilities[0];
 		if (!capability) throw new Error("fixture should have a capability");
@@ -399,8 +365,6 @@ describe("createRegistryFromProviders", () => {
 	});
 
 	test("definitions are handed out as copies", () => {
-		// The registry is consulted repeatedly during planning; a caller that
-		// mutated a definition would change what every later plan sees.
 		const registry = createRegistryFromProviders([provider()]);
 		const first = registry.definitions();
 		const firstDef = first[0];
@@ -410,8 +374,6 @@ describe("createRegistryFromProviders", () => {
 	});
 
 	test("the catalog hash is stable and order-independent", () => {
-		// A plan pins the hash of the catalog it was made against. If provider
-		// ordering changed it, every replan would look like the catalog moved.
 		const forward = createRegistryFromProviders([
 			provider({ id: "a" }),
 			provider({ id: "b" }),
@@ -439,8 +401,6 @@ describe("createRegistryFromProviders", () => {
 	});
 
 	test("a different price does change the hash", () => {
-		// Price is part of the catalog identity, because a plan approved at one
-		// price must not silently be executed at another.
 		const a = createRegistryFromProviders([
 			provider({ costFacts: [{ port: "database", marginalPrice: "1.00" }] }),
 		]);
@@ -474,20 +434,12 @@ describe("parseRegisteredDefinitions", () => {
 	});
 
 	test("a non-object body yields nothing rather than throwing", () => {
-		// This runs over replayed log data; a throw here would make one bad
-		// record unrecoverable for the whole registry.
 		for (const bad of [null, undefined, "text", 42, true]) {
 			expect(parseRegisteredDefinitions(bad)).toEqual([]);
 		}
 	});
 
 	test("a body with no provider id yields nothing", () => {
-		// Every definition is scoped by provider; without one they would be
-		// unattributable and could not be approved or held.
-		//
-		// The absent case is built literally rather than via `fact(..., undefined)`
-		// — passing undefined to the helper would just trigger its default and
-		// test nothing.
 		expect(
 			parseRegisteredDefinitions({ definitions: [{ port: "db" }] }),
 		).toEqual([]);
@@ -501,9 +453,6 @@ describe("parseRegisteredDefinitions", () => {
 	});
 
 	test("an entry with no usable port is dropped, not half-trusted", () => {
-		// The core parse-don't-validate rule. A definition whose port is
-		// undefined would compare unequal to every request — or equal to another
-		// undefined — and either outcome is a silent mismatch.
 		const defs = parseRegisteredDefinitions(
 			fact([
 				{ port: "" },
@@ -519,7 +468,6 @@ describe("parseRegisteredDefinitions", () => {
 	});
 
 	test("non-string features and regions are filtered out element-wise", () => {
-		// One bad element must not discard the good ones alongside it.
 		const defs = parseRegisteredDefinitions(
 			fact([{ port: "db", features: ["sql", 42, null], regions: ["eu", {}] }]),
 		);
@@ -547,8 +495,6 @@ describe("parseRegisteredDefinitions", () => {
 	});
 
 	test("a zero specificity is preserved, not treated as absent", () => {
-		// `typeof === "number"` rather than truthiness — a deliberately
-		// deprioritised definition must stay deprioritised.
 		const defs = parseRegisteredDefinitions(
 			fact([{ port: "db", specificity: 0, priority: 0 }]),
 		);
@@ -610,9 +556,6 @@ describe("parseRegisteredDefinitions", () => {
 	});
 
 	test("the reconstructed satisfies negotiates from recorded features alone", () => {
-		// A fact body carries data, never functions, so the negotiation has to be
-		// rebuilt. Getting this wrong would make every replayed provider either
-		// match everything or nothing.
 		const defs = parseRegisteredDefinitions(
 			fact([{ port: "database", features: ["sql", "tx"] }]),
 		);
@@ -629,8 +572,6 @@ describe("parseRegisteredDefinitions", () => {
 	});
 
 	test("a port mismatch outranks a feature match", () => {
-		// Otherwise a request for the queue port could be satisfied by the
-		// database definition purely because the feature names lined up.
 		const defs = parseRegisteredDefinitions(
 			fact([{ port: "database", features: ["sql"] }]),
 		);
@@ -642,7 +583,6 @@ describe("parseRegisteredDefinitions", () => {
 
 describe("foldRegistryStream", () => {
 	function registered(providerId: string, ports: string[] = ["database"]) {
-		// SAFETY: The surrounding parser, protocol branch, or fixture establishes this asserted shape.
 		return {
 			type: CLOUD_EVENTS.ProviderRegistered,
 			data: {
@@ -662,7 +602,6 @@ describe("foldRegistryStream", () => {
 	});
 
 	test("registering without approving leaves the provider unapproved", () => {
-		// The whole gate: installed is not matchable.
 		const fold = foldRegistryStream([registered("a")]);
 		expect(fold.installed.has("a")).toBe(true);
 		expect(fold.approved.has("a")).toBe(false);
@@ -680,9 +619,6 @@ describe("foldRegistryStream", () => {
 	});
 
 	test("a registration whose body parses to nothing installs nothing", () => {
-		// The provider id is read off the parsed definitions, so a body that
-		// parsed to zero entries has no id to key on — and must not create an
-		// empty installed row that `held()` would then report as a real provider.
 		const fold = foldRegistryStream([
 			{ type: CLOUD_EVENTS.ProviderRegistered, data: { providerId: "a" } },
 			{ type: CLOUD_EVENTS.ProviderRegistered, data: null },
@@ -691,8 +627,6 @@ describe("foldRegistryStream", () => {
 	});
 
 	test("an approval with no usable provider id is ignored", () => {
-		// A malformed approval must never widen the approved set — that set is
-		// the security gate.
 		const fold = foldRegistryStream([
 			approved(undefined),
 			approved(""),
@@ -703,8 +637,6 @@ describe("foldRegistryStream", () => {
 	});
 
 	test("approving a provider that was never registered is recorded but installs nothing", () => {
-		// Order is not guaranteed on a replayed log; the approval has to survive
-		// so a later registration is immediately matchable.
 		const fold = foldRegistryStream([approved("a")]);
 		expect(fold.approved.has("a")).toBe(true);
 		expect(fold.installed.size).toBe(0);
@@ -733,7 +665,6 @@ describe("foldRegistryStream", () => {
 
 describe("the event-backed registry", () => {
 	function storeOf(events: Array<{ type: string; data?: unknown }>) {
-		// SAFETY: this fixture implements the store read contract used by the event-backed registry.
 		return {
 			async *read() {
 				let seq = 0;
@@ -927,8 +858,6 @@ describe("the event-backed registry", () => {
 	});
 
 	test("before a refresh it exposes only the base providers", () => {
-		// The stream read is async; the Planner's view is sync. Exposing stream
-		// data before it has been folded would be a lie about what was read.
 		const registry = registryOver(
 			[REGISTERED_A, APPROVED_A],
 			createRegistryFromProviders([provider({ id: "base-a" })]),
@@ -945,8 +874,6 @@ describe("the event-backed registry", () => {
 	});
 
 	test("an unapproved installed provider is held, not matchable", async () => {
-		// The central rule. It must appear in `held()` so a remediation can name
-		// it, and be absent from `providers()` so Matching cannot select it.
 		const registry = registryOver([REGISTERED_A]);
 		await registry.refresh();
 		expect(registry.providers()).toEqual([]);
@@ -957,8 +884,6 @@ describe("the event-backed registry", () => {
 	});
 
 	test("held ports are deduplicated and sorted", () => {
-		// A remediation message reads these; unstable ordering would make the
-		// same advice render differently run to run.
 		const registry = registryOver([
 			{
 				type: CLOUD_EVENTS.ProviderRegistered,
@@ -1001,9 +926,6 @@ describe("the event-backed registry", () => {
 	});
 
 	test("a base provider wins over an installed one with the same id", async () => {
-		// A compiled-in provider is the live implementation; the recorded
-		// definitions are a snapshot that may be stale. Preferring the snapshot
-		// would plan against capabilities the running code no longer has.
 		const registry = registryOver(
 			[
 				{
@@ -1031,8 +953,6 @@ describe("the event-backed registry", () => {
 	});
 
 	test("the catalog hash moves when a refresh brings in new definitions", async () => {
-		// The hash is what pins a plan to a catalog. If it did not move, a plan
-		// made before the approval would look valid against the wider catalog.
 		const registry = registryOver([REGISTERED_A, APPROVED_A]);
 		const before = registry.catalogHash;
 		await registry.refresh();
@@ -1067,10 +987,7 @@ describe("the event-backed registry", () => {
 
 describe("the registration and approval facts", () => {
 	test("a registration fact carries the definitions and a manifest digest", () => {
-		// The digest is how a later reader confirms the recorded definitions came
-		// from the manifest the provider actually published.
 		const fact = registerProviderFact(provider({ ports: ["database"] }));
-		// SAFETY: The surrounding parser, protocol branch, or fixture establishes this asserted shape.
 		const data = fact.data as {
 			providerId: string;
 			definitions: Array<{ port: string }>;
@@ -1082,11 +999,7 @@ describe("the registration and approval facts", () => {
 	});
 
 	test("the recorded definitions carry data only, never the satisfies function", () => {
-		// A fact body is serialised to a log. A function on it would be dropped
-		// silently on the way out and be undefined on the way back in — which is
-		// exactly why the parse rebuilds the negotiation.
 		const fact = registerProviderFact(provider());
-		// SAFETY: The surrounding parser, protocol branch, or fixture establishes this asserted shape.
 		const first = (
 			fact.data as { definitions: Array<Record<string, JsonValue>> }
 		).definitions[0];
@@ -1094,11 +1007,8 @@ describe("the registration and approval facts", () => {
 	});
 
 	test("a provider publishing no manifest index still digests deterministically", () => {
-		// The lookup falls back to the empty string; two such providers must not
-		// produce differing digests run to run.
 		const a = registerProviderFact(provider({ published: {} }));
 		const b = registerProviderFact(provider({ published: {} }));
-		// SAFETY: registerProviderFact emits manifestIndexDigest in its event body.
 		expect(
 			(a.data as { manifestIndexDigest: string }).manifestIndexDigest,
 		).toBe((b.data as { manifestIndexDigest: string }).manifestIndexDigest);
@@ -1115,14 +1025,12 @@ describe("the registration and approval facts", () => {
 				published: { "/.well-known/capability-manifest/index.json": '{"v":2}' },
 			}),
 		);
-		// SAFETY: registerProviderFact emits manifestIndexDigest in its event body.
 		expect(
 			(a.data as { manifestIndexDigest: string }).manifestIndexDigest,
 		).not.toBe((b.data as { manifestIndexDigest: string }).manifestIndexDigest);
 	});
 
 	test("an approval fact records the approver when one is named", () => {
-		// Approval is a security decision; who made it is the audit trail.
 		const withApprover = approveProviderFact("acme", "user:alice");
 		expect(withApprover.data).toEqual({
 			providerId: "acme",
@@ -1132,13 +1040,10 @@ describe("the registration and approval facts", () => {
 
 	test("an approval fact omits the approver rather than storing undefined", () => {
 		const anonymous = approveProviderFact("acme");
-		// SAFETY: The surrounding parser, protocol branch, or fixture establishes this asserted shape.
 		expect("approvedBy" in (anonymous.data as object)).toBe(false);
 	});
 
 	test("a registration fact round-trips through the parse", () => {
-		// The end-to-end property: what the registry writes, the registry can
-		// read back into equivalent definitions.
 		const fact = registerProviderFact(
 			provider({
 				manifestCapabilities: [{ port: "database", features: ["sql"] }],

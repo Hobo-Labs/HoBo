@@ -1,10 +1,3 @@
-// @hobo/hobo — the REAL Vercel Create Deployment client (composition/app layer).
-//
-// This forms the request for Vercel's Create Deployment endpoint and parses the
-// deployment URL back out. It is the ONE cloud actually reachable from HoBo's own
-// pipeline: when `VERCEL_TOKEN` is present, `hobo up` drives this against the live
-// API; when absent, compose falls back to the in-memory Pulumi-backed provider.
-//
 // Grounded in Vercel's REST API — Create a new deployment:
 //   POST https://api.vercel.com/v13/deployments
 //   Authorization: Bearer <token>
@@ -12,9 +5,6 @@
 //   body: { name, project?, files:[{file,data,encoding}], target?, projectSettings? }
 //   (docs: vercel.com/docs/rest-api/reference/endpoints/deployments/create-a-new-deployment)
 //
-// Create Deployment answers 404 `{"error":{"code":"not_found","message":"Project
-// not found"}}` when the project it names does not exist. For that case,
-// `createProject` calls Create a new project:
 //   POST https://api.vercel.com/v9/projects   body: { name }
 //   (409 `{"error":{"code":"conflict",...}}` when the name is taken)
 //   (docs: vercel.com/docs/rest-api/reference/endpoints/projects/create-a-new-project,

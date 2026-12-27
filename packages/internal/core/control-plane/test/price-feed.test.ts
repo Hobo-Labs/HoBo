@@ -1,27 +1,3 @@
-/**
- * A price feed HoBo can actually have.
- *
- * Written before the implementation. N5's open half was the resourcing
- * decision: build price data, license it, or consume someone else's. The third
- * option has a free form — AWS's Price List Bulk API, Azure's Retail Prices
- * API, GCP's billing catalog and Vantage's public data are all published
- * without authentication — so it needs no purchase and no vendor commitment.
- *
- * That choice shapes the port, and the tests are mostly about the shape:
- *
- *   - **No credentials, by construction.** The core takes already-fetched
- *     records; adapters do the fetching. Estimation therefore cannot acquire a
- *     credential dependency by accident, which is Infracost's constraint and
- *     the thing that removes the largest adoption objection for a cost tool.
- *   - **A stale price is not a price.** Published prices change. Past a
- *     declared age a lookup reports staleness rather than returning a number
- *     that looks current, because a confidently wrong price is worse than an
- *     absent one.
- *   - **Currency travels with the amount.** The catalog drops it today, which
- *     is how a EUR price silently becomes a USD one.
- *   - **Minor units.** Same argument as ADR-0166: floats lose cents, and cents
- *     are what get a cost surface disbelieved.
- */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -102,7 +78,6 @@ describe("building a price book", () => {
 
 describe("conflicting observations", () => {
 	it("keeps the most recently observed price", () => {
-		// Feeds get re-fetched. The newer publication is the current price.
 		const book = buildPriceBook([
 			observation({ minorUnits: 100, observedAtMs: NOW - 5 * HOUR }),
 			observation({ minorUnits: 104, observedAtMs: NOW - HOUR }),
@@ -119,7 +94,6 @@ describe("conflicting observations", () => {
 	});
 
 	it("reports which source the surviving price came from", () => {
-		// A price nobody can trace is a price nobody can check.
 		const book = buildPriceBook([observation({ source: "vantage-public" })]);
 		expect(lookupPrice(book, query()).source).toBe("vantage-public");
 	});
@@ -134,7 +108,6 @@ describe("staleness", () => {
 	});
 
 	it("refuses a price past the age limit", () => {
-		// A confidently wrong price is worse than an absent one.
 		const book = buildPriceBook([
 			observation({ observedAtMs: NOW - 90 * 24 * HOUR }),
 		]);
@@ -158,7 +131,6 @@ describe("staleness", () => {
 	});
 
 	it("does not age a price observed in the future into staleness", () => {
-		// Clock skew between a publisher and us is not the operator's problem.
 		const book = buildPriceBook([observation({ observedAtMs: NOW + HOUR })]);
 		expect(lookupPrice(book, query()).status).toBe("priced");
 	});
@@ -176,8 +148,6 @@ describe("currency", () => {
 	});
 
 	it("refuses a price in a currency the caller did not ask for", () => {
-		// The catalog drops currency today, which is how a EUR price silently
-		// becomes a USD one.
 		const book = buildPriceBook([observation({ currency: "EUR" })]);
 		expect(lookupPrice(book, query({ currency: "USD" })).status).toBe(
 			"currency-mismatch",
@@ -227,7 +197,6 @@ describe("rejecting unusable observations", () => {
 	});
 
 	it("keeps a genuinely free published price", () => {
-		// Zero from a feed is a real published price, unlike a "0" default.
 		const book = buildPriceBook([observation({ minorUnits: 0 })]);
 		const found = lookupPrice(book, query());
 		expect(found.status).toBe("priced");
@@ -240,7 +209,6 @@ describe("rejecting unusable observations", () => {
 	});
 
 	it("does not let a dropped observation shadow a good one", () => {
-		// The bad record is newer. Rejecting it must not also lose the good one.
 		const book = buildPriceBook([
 			observation({ minorUnits: 104, observedAtMs: NOW - 5 * HOUR }),
 			observation({ minorUnits: -5, observedAtMs: NOW - HOUR }),
@@ -251,7 +219,6 @@ describe("rejecting unusable observations", () => {
 
 describe("coverage", () => {
 	it("reports what fraction of a wanted set the book can price", () => {
-		// The number that argues for or against paying for a feed.
 		const book = buildPriceBook([
 			observation({ sku: "a" }),
 			observation({ sku: "b" }),
@@ -268,7 +235,6 @@ describe("coverage", () => {
 	});
 
 	it("counts a stale price as uncovered, not as covered", () => {
-		// Coverage is about what can be priced *now*.
 		const book = buildPriceBook([
 			observation({ observedAtMs: NOW - 900 * 24 * HOUR }),
 		]);
@@ -313,9 +279,6 @@ describe("purity", () => {
 	});
 
 	it("takes no credentials and performs no I/O", () => {
-		// Structural, and the point of the whole design: the core accepts
-		// already-fetched records, so estimation cannot acquire a credential
-		// dependency by accident. Adapters fetch; this does not.
 		expect(buildPriceBook.length).toBe(1);
 	});
 });
