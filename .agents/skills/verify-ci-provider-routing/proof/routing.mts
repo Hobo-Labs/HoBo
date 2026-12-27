@@ -60,7 +60,7 @@ function truthTable(
 	return branch(0);
 }
 
-const privateOnly = new Set(["berrybox", "jog", "heaven"]);
+const privateOnly = new Set(["berrybox", "heaven"]);
 const organizationOnly = new Set([
 	"blacksmith",
 	"depot",
