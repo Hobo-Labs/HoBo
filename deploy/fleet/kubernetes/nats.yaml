@@ -55,7 +55,7 @@ spec:
                 matchLabels: { app.kubernetes.io/name: hobo-fleet-nats }
       containers:
         - name: nats
-          image: nats:2.15.3-alpine
+          image: nats:2.15.4-alpine
           command: ["nats-server"]
           args: ["-c", "/etc/nats/nats.conf"]
           env:

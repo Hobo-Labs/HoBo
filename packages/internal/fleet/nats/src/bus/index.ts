@@ -22,11 +22,12 @@ import {
 	type AccountSigningKeys,
 	accountOfCredentials,
 	auditRoleOfCredentials,
-	mintAccount,
+	derivedSigningKeys,
 	mintAccountWithSigningKeys,
 	signingKeysOfAccountJwt,
 	staticCredentials,
 	tenantKeys,
+	withAccountSigningKey,
 } from "./nats-jwt.js";
 import { natsWire } from "./nats-wire.js";
 import {
@@ -56,6 +57,8 @@ type Provisioned = Readonly<{
 		Record<"authority" | "witness" | "provisioner" | "sentinel", string>
 	>;
 	scopedSeeds: Readonly<Record<"observer" | "executor" | "dispatcher", string>>;
+	calloutSeeds: Readonly<{ xkeySeed: string; accountSigningSeed: string }>;
+	signingKeys: AccountSigningKeys;
 }>;
 
 type AuthorityInput = Readonly<{
@@ -69,6 +72,7 @@ type CalloutInput = Readonly<{
 	servers: readonly string[];
 	credentials: string;
 	xkeySeed: string;
+	accountSigningSeed: string;
 	scopedSeeds: Readonly<Record<"observer" | "executor" | "dispatcher", string>>;
 	registry: RegistryView;
 	replay: ReplayStore;
@@ -93,6 +97,8 @@ export function provisionTopology(
 		scopedSeeds: Readonly<
 			Record<"observer" | "executor" | "dispatcher", string>
 		>;
+		calloutSeeds: Readonly<{ xkeySeed: string; accountSigningSeed: string }>;
+		signingKeys: AccountSigningKeys;
 	}>
 > {
 	return provisionTopologyOver(NATS, input);
@@ -108,21 +114,19 @@ export async function provisionTopologyOver(
 	options: ProvisionOptions = {},
 ): Promise<Provisioned> {
 	const keys = tenantKeys(input.operatorSigningSeed, input.tenant);
-	const mint = (signing: AccountSigningKeys | undefined) =>
-		signing === undefined
-			? mintAccount(keys, input.tenant, input.operatorSigningSeed)
-			: mintAccountWithSigningKeys(
-					keys,
-					input.tenant,
-					input.operatorSigningSeed,
-					signing,
-				);
-	const supplied = options.signingKeys;
-	if (supplied !== undefined)
+	const mint = (signing: AccountSigningKeys) =>
+		mintAccountWithSigningKeys(
+			keys,
+			input.tenant,
+			input.operatorSigningSeed,
+			signing,
+		);
+	let signingKeys = options.signingKeys ?? derivedSigningKeys(keys);
+	if (options.signingKeys !== undefined)
 		await pushAccount(
 			input.servers,
 			input.operatorSigningSeed,
-			await mint(supplied),
+			await mint(signingKeys),
 			clients,
 		);
 	else
@@ -130,12 +134,15 @@ export async function provisionTopologyOver(
 			input.servers,
 			input.operatorSigningSeed,
 			keys.account.getPublicKey(),
-			(published) =>
-				mint(
+			(published) => {
+				const listed =
 					published === undefined
 						? undefined
-						: signingKeysOfAccountJwt(published, keys.account.getPublicKey()),
-				),
+						: signingKeysOfAccountJwt(published, keys.account.getPublicKey());
+				if (listed !== undefined)
+					signingKeys = withAccountSigningKey(listed, keys);
+				return mint(signingKeys);
+			},
 			clients,
 		);
 	const credentials = {
@@ -166,6 +173,11 @@ export async function provisionTopologyOver(
 			executor: seedText(keys.scoped.executor.getSeed()),
 			dispatcher: seedText(keys.scoped.dispatcher.getSeed()),
 		},
+		calloutSeeds: {
+			xkeySeed: seedText(keys.xkey.getSeed()),
+			accountSigningSeed: seedText(keys.accountSigning.getSeed()),
+		},
+		signingKeys,
 	};
 }
 
@@ -174,7 +186,10 @@ type SigningKeysInput = Readonly<{
 	operatorSigningSeed: string;
 	tenant: TenantId;
 	signingKeys: AccountSigningKeys;
+	rotateOnly?: "account" | keyof AccountSigningKeys["scoped"];
 }>;
+
+class InvalidSigningKeys extends Error {}
 
 export function publishAccountSigningKeys(
 	input: SigningKeysInput,
@@ -187,26 +202,65 @@ export async function publishAccountSigningKeysOver(
 	input: SigningKeysInput,
 ): Promise<Outcome<Readonly<{ accountPublicKey: string }>>> {
 	const keys = tenantKeys(input.operatorSigningSeed, input.tenant);
-	let jwt: string;
+	const mint = async (signing: AccountSigningKeys) => {
+		try {
+			return await mintAccountWithSigningKeys(
+				keys,
+				input.tenant,
+				input.operatorSigningSeed,
+				signing,
+			);
+		} catch (cause) {
+			throw new InvalidSigningKeys(
+				cause instanceof Error ? cause.message : String(cause),
+			);
+		}
+	};
+	const role = input.rotateOnly;
 	try {
-		jwt = await mintAccountWithSigningKeys(
-			keys,
-			input.tenant,
-			input.operatorSigningSeed,
-			input.signingKeys,
-		);
+		if (role === undefined) {
+			await pushAccount(
+				input.servers,
+				input.operatorSigningSeed,
+				await mint(input.signingKeys),
+				clients,
+			);
+		} else {
+			const account = keys.account.getPublicKey();
+			await pushAccountOver(
+				input.servers,
+				input.operatorSigningSeed,
+				account,
+				(published) => {
+					const listed =
+						published === undefined
+							? undefined
+							: signingKeysOfAccountJwt(published, account);
+					if (listed === undefined)
+						throw new Error(
+							"provision the account before rotating a signing key",
+						);
+					return mint(
+						role === "account"
+							? { ...listed, account: input.signingKeys.account }
+							: {
+									...listed,
+									scoped: {
+										...listed.scoped,
+										[role]: input.signingKeys.scoped[role],
+									},
+								},
+					);
+				},
+				clients,
+			);
+		}
 	} catch (cause) {
-		return {
-			ok: false,
-			error: {
-				code: "invalid-request",
-				message: cause instanceof Error ? cause.message : String(cause),
-			},
-		};
-	}
-	try {
-		await pushAccount(input.servers, input.operatorSigningSeed, jwt, clients);
-	} catch (cause) {
+		if (cause instanceof InvalidSigningKeys)
+			return {
+				ok: false,
+				error: { code: "invalid-request", message: cause.message },
+			};
 		return {
 			ok: false,
 			error: {
@@ -328,6 +382,7 @@ export function startCalloutResponder(
 		servers: readonly string[];
 		credentials: string;
 		xkeySeed: string;
+		accountSigningSeed: string;
 		scopedSeeds: Readonly<
 			Record<"observer" | "executor" | "dispatcher", string>
 		>;
@@ -354,6 +409,7 @@ export async function calloutResponderOver(
 	const deps = {
 		xkey: fromSeed(encoder.encode(input.xkeySeed)),
 		accountPublicKey: accountOfCredentials(input.credentials),
+		accountSigningSeed: input.accountSigningSeed,
 		scopedSeeds: input.scopedSeeds,
 		registry: input.registry,
 		replay: input.replay,

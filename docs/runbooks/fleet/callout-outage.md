@@ -36,9 +36,14 @@ case): the box keeps taking work it sees itself.
    - proof does not match the registry's `SIGN` key: the device's record or
      bundle changed; check for a rotation or a [clone alarm](./clone-alarm.md);
    - member not `ACTIVE`: expected for suspended, locked or revoked members;
-   - the server's request signature fails: the account's callout `xkey` or
-     the responders' configuration changed; redeploy the matching
-     configuration.
-3. **Clock skew** on responders or devices breaks ticket and proof expiry;
+   - the server's request signature fails: the stored `callout-xkey` is not
+     the one the account names; follow step 3.
+3. **The callout did not start**, `hobo_fleet_bus_status` with component
+   `callout` and status `not-started`, or every device gets
+   `Authorization Violation`. Run `hobo fleet ops provision` again. It stores
+   the xkey and signing keys the account names and keeps a rotated key the
+   account still lists. Then restart the authority. If it names a slot to
+   restore, recover that entry from the secret store's history first.
+4. **Clock skew** on responders or devices breaks ticket and proof expiry;
    check `hobo_fleet_clock_skew`.
-4. Verify: a device restart reconnects, and the status row recovers.
+5. Verify: a device restart reconnects, and the status row recovers.

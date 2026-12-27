@@ -1,5 +1,7 @@
 .hobo/*
 !.hobo/project.json
+*/**/.hobo/*
+!*/**/.hobo/project.json
 .hobo-codegen.lock
 .hobo-codegen.lock-*
 .hobo-codegen-*

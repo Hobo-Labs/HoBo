@@ -86,6 +86,7 @@ async function answerTo(connect: Connect) {
 		{
 			xkey: keys.xkey,
 			accountPublicKey: account,
+			accountSigningSeed: seedOf(keys.accountSigning),
 			scopedSeeds: {
 				observer: seedOf(keys.scoped.observer),
 				executor: seedOf(keys.scoped.executor),
@@ -110,21 +111,21 @@ async function answerTo(connect: Connect) {
 	return jwt === undefined ? answer : { ...answer, user: userOf(jwt) };
 }
 
-const response = (signer: KeyPair) => ({
+const response = {
 	signed: true,
 	aud: server.getPublicKey(),
 	sub: user,
-	iss: signer.getPublicKey(),
+	iss: keys.accountSigning.getPublicKey(),
 	iat: integer(1),
 	exp: integer(61),
-});
+};
 const claims = {
 	type: "authorization_response",
 	version: 2,
 	issuer_account: account,
 };
 const admitted = (signer: KeyPair) => ({
-	...response(signer),
+	...response,
 	nats: { ...claims, jwt: regex("^[\\w-]+\\.[\\w-]+\\.[\\w-]+$", "a.b.c") },
 	user: {
 		sub: user,
@@ -136,7 +137,7 @@ const admitted = (signer: KeyPair) => ({
 	},
 });
 const refused = (check: string) => ({
-	...response(keys.scoped.observer),
+	...response,
 	nats: { ...claims, error: `refused: ${check}` },
 });
 

@@ -63,7 +63,7 @@ function serverOf() {
 }
 
 type TestDeps = CalloutDeps &
-	Readonly<{ account: string; executorKey: string }>;
+	Readonly<{ account: string; accountSigning: string; executorKey: string }>;
 
 const TENANT = parseTenantId("acme");
 
@@ -74,6 +74,8 @@ function depsOf(tenant: Tenant, logged: string[]): TestDeps {
 		executorKey: keys.scoped.executor.getPublicKey(),
 		xkey: keys.xkey,
 		accountPublicKey: keys.account.getPublicKey(),
+		accountSigning: keys.accountSigning.getPublicKey(),
+		accountSigningSeed: decoder.decode(keys.accountSigning.getSeed()),
 		scopedSeeds: {
 			observer: decoder.decode(keys.scoped.observer.getSeed()),
 			executor: decoder.decode(keys.scoped.executor.getSeed()),
@@ -113,7 +115,7 @@ async function exchange(server: Server, deps: CalloutDeps, request: string) {
 }
 
 describe("the auth callout exchange", () => {
-	it("answers an executor with a sealed user JWT from the executor scoped key", async () => {
+	it("signs the answer with the account signing key and the user JWT with the executor scoped key", async () => {
 		const tenant = await createTenant();
 		const logged: string[] = [];
 		const deps = depsOf(tenant, logged);
@@ -123,6 +125,7 @@ describe("the auth callout exchange", () => {
 		const answer = await exchange(server, deps, await server.request(token));
 		expect(answer?.aud).toBe(server.identity.getPublicKey());
 		expect(answer?.nats.error).toBeUndefined();
+		expect(answer?.iss).toBe(deps.accountSigning);
 		expect(answer?.nats.issuer_account).toBe(deps.account);
 		const user: ClaimsData<User> = decode(answer?.nats.jwt ?? "");
 		expect(user.name).toBe(keys.memberId);

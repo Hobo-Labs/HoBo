@@ -1,7 +1,15 @@
+import "../../../../../test/setup/isolated-git-environment.js";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -31,6 +39,7 @@ import {
 	SearchDecision,
 	searchPatterns,
 	validatePatternCatalog,
+	validateScaffoldProject,
 } from "../src/index.js";
 
 const catalog = loadPatternCatalog();
@@ -298,11 +307,53 @@ describe("@hobo/patterns", () => {
 		"starter.cli.fullstack",
 	] as const)(
 		"ignores local state but not the project id in the %s starter",
-		(template) => {
+		async (template) => {
 			const files = renderCliStarterFiles({ name: "shop", template });
-			expect(files.get(".gitignore")).toContain(
-				".hobo/*\n!.hobo/project.json\n.hobo-codegen.lock\n.hobo-codegen.lock-*\n.hobo-codegen-*\n",
-			);
+			const root = mkdtempSync(join(tmpdir(), "hobo-starter-"));
+			try {
+				for (const [file, contents] of files) {
+					const target = join(root, file);
+					mkdirSync(dirname(target), { recursive: true });
+					writeFileSync(target, contents);
+				}
+				const git = (...args: string[]) =>
+					execFileSync(
+						"git",
+						["-C", root, "-c", "core.excludesFile=/dev/null", ...args],
+						{
+							encoding: "utf8",
+						},
+					);
+				git("init", "-q");
+				const local = [
+					".hobo/session",
+					".hobo/state/cache",
+					"child/.hobo/session",
+					"child/.hobo/state/cache",
+					"child/nested/.hobo/session",
+					".hobo-codegen.lock",
+					".hobo-codegen.lock-backup",
+					".hobo-codegen-draft",
+				];
+				const ids = [
+					".hobo/project.json",
+					"child/.hobo/project.json",
+					"child/nested/.hobo/project.json",
+				];
+				expect(
+					git("check-ignore", "--no-index", "--", ...local, ...ids)
+						.trim()
+						.split("\n"),
+				).toEqual(local);
+				const ignore = join(root, ".gitignore");
+				const rules = readFileSync(ignore, "utf8").trimEnd();
+				writeFileSync(ignore, rules.replaceAll("\n", "\r\n"));
+				expect((await validateScaffoldProject(root)).ok).toBe(true);
+				writeFileSync(ignore, `# ${rules}\n`);
+				expect((await validateScaffoldProject(root)).ok).toBe(false);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
 		},
 	);
 
