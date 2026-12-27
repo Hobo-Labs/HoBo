@@ -300,6 +300,9 @@ applies while its glob matches files, so move the glob when a package moves.
 Each test file starts in the folder of the package that owns it, as it does under
 that package's own config, and every `@hobo/*` module, subpaths included,
 resolves to its source, so a class is loaded once and its coverage is counted.
+The root `#hobo/*` spellings resolve to the same files: a fixture that set state
+through a built copy would leave the source copy under test without it.
+`scripts/test/root-imports.test.ts` compares both spellings of every root import.
 The nightly [coverage workflow](../ci/lanes.md) runs it with `--shard`, where a run writes a blob
 report and checks no floor, and then checks the floors with `--merge-reports`.
 
