@@ -74,6 +74,7 @@ trap 'tail -n +1 -- "$scratch_dir"/models/*/log; exit 143' TERM
 
 checked=()
 running=0
+if [[ "${FORMAL_SKIP_MODELS:-}" == 1 ]]; then models=(); fi
 for model_file in "${models[@]}"; do
 	model="$(basename "$model_file" .tla)"
 	if [[ ! -f "$skill_dir/models/$model.cfg" ]]; then

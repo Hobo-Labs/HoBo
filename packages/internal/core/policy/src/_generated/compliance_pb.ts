@@ -22,8 +22,6 @@ export type ResidencyPolicyDecisionRecord = Message<"hobo.policy.ResidencyPolicy
   allowed: boolean;
 
   /**
-   * allow | warn | deny
-   *
    * @generated from field: string effect = 2;
    */
   effect: string;
@@ -66,8 +64,6 @@ export const ResidencyPolicyDecisionRecordSchema: GenMessage<ResidencyPolicyDeci
  */
 export type ControlEvidenceRefRecord = Message<"hobo.policy.ControlEvidenceRefRecord"> & {
   /**
-   * event-stream | gate | artifact | retention
-   *
    * @generated from field: string kind = 1;
    */
   kind: string;
@@ -105,8 +101,6 @@ export type ControlMappingRecord = Message<"hobo.policy.ControlMappingRecord"> &
   evidence: ControlEvidenceRefRecord[];
 
   /**
-   * implemented | partial | planned
-   *
    * @generated from field: string status = 4;
    */
   status: string;
@@ -124,8 +118,6 @@ export const ControlMappingRecordSchema: GenMessage<ControlMappingRecord> = /*@_
  */
 export type ControlEvidencePackRecord = Message<"hobo.policy.ControlEvidencePackRecord"> & {
   /**
-   * hobo.control-evidence-pack/v1
-   *
    * @generated from field: string schema = 1;
    */
   schema: string;
@@ -186,15 +178,10 @@ export const ControlCoverageReportRecordSchema: GenMessage<ControlCoverageReport
   messageDesc(file_compliance, 4);
 
 /**
- * Summary of one OSCAL-shaped boundary export. The full OSCAL JSON document
- * is a boundary artifact (docs/standards/oscal.md), not a wire record.
- *
  * @generated from message hobo.policy.OscalExportSummaryRecord
  */
 export type OscalExportSummaryRecord = Message<"hobo.policy.OscalExportSummaryRecord"> & {
   /**
-   * component-definition | assessment-results
-   *
    * @generated from field: string kind = 1;
    */
   kind: string;

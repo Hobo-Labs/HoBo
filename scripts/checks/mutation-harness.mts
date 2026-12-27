@@ -3,6 +3,7 @@ import {
 	closeSync,
 	copyFileSync,
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	openSync,
@@ -91,6 +92,7 @@ export function killModelMutants(
 	cases: readonly ModelMutant[],
 	options: { baseline?: boolean; timeoutMs?: number } = {},
 ): void {
+	if (process.env.FORMAL_SKIP_MODELS === "1") return;
 	const verifiedBaselines = new Set<string>();
 	const scratch = mkdtempSync(path.join(os.tmpdir(), "hobo-model-mutants-"));
 	try {
@@ -306,12 +308,22 @@ export function copyTree(
 	});
 }
 
+const WORKSPACE_ROOT_ENTRIES = ["pnpm-workspace.yaml", "scripts"];
+
+function linkWorkspaceRoot(directory: string): void {
+	for (const entry of WORKSPACE_ROOT_ENTRIES) {
+		const link = path.join(directory, entry);
+		if (!existsSync(link)) symlinkSync(repoPath(entry), link);
+	}
+}
+
 export function copyPackage(
 	source: string,
 	scratch: string,
 	options: { unlinkTsconfig?: boolean } = {},
 ): string {
 	copyTree(source, scratch, SCRATCH_IGNORES);
+	linkWorkspaceRoot(path.dirname(scratch));
 	symlinkSync(
 		path.join(source, "node_modules"),
 		path.join(scratch, "node_modules"),
@@ -553,11 +565,16 @@ export async function fullSkillMutants<C>(options: {
 	drain?: boolean;
 	killedMessage?: string;
 	restore?: boolean;
+	modelsPerMutant?: boolean;
 }): Promise<void> {
 	const check = (mutant: C) =>
 		withTempDirectory(options.prefix, async (temp) => {
 			const name = options.name(mutant);
-			const env = { ...process.env, ...options.prepare(temp, mutant) };
+			const env = {
+				...process.env,
+				FORMAL_SKIP_MODELS: options.modelsPerMutant ? "0" : "1",
+				...options.prepare(temp, mutant),
+			};
 			const { status, output } = await runStateMachine(options.skill, {
 				env,
 				timeoutMs: options.timeoutMs,
@@ -579,6 +596,7 @@ export async function fullSkillMutants<C>(options: {
 		});
 	if (options.restore === false) return;
 	const restored = await runStateMachine(options.skill, {
+		env: { ...process.env, FORMAL_SKIP_MODELS: "0" },
 		timeoutMs: options.timeoutMs,
 		inherit: true,
 	});

@@ -523,13 +523,13 @@ const DATABASE_LIFECYCLE: PactLifecycle = {
 	creates: [`POST ${DATABASES_PATH}`],
 	answers: {
 		created: {
-			[`GET ${DATABASES_PATH}?search=appdb`]:
+			[`GET ${DATABASES_PATH}?search=u123456_appdb&per_page=100`]:
 				"the created database is listed under its name",
 		},
 	},
 	transitions: {
 		[`POST ${DATABASES_PATH}`]: "created",
-		[`DELETE ${DATABASES_PATH}/appdb`]: "absent",
+		[`DELETE ${DATABASES_PATH}/u123456_appdb`]: "absent",
 	},
 };
 
@@ -545,7 +545,7 @@ describe("the MySQL resolver converges a database inside a hosting account", () 
 			await resolver.reconcile(databaseRequest(), fake.transport),
 		);
 		expect(outcome.action).toBe("create");
-		expect(outcome.outputs.databaseUser).toBe("appuser");
+		expect(outcome.outputs.databaseUser).toBe("u123456_appuser");
 		expect(outcome.outputs.host).toBe("mysql.hostinger.com");
 	});
 
@@ -664,7 +664,17 @@ describe("a listing that cannot establish which resource exists", () => {
 	it.each<[string, TransportResponse, string]>([
 		[
 			"two databases of one name",
-			json(200, [{ name: "appdb" }, { name: "appdb" }]),
+			json(200, [{ name: "u123456_appdb" }, { name: "u123456_appdb" }]),
+			"RESOLVER_PROVIDER_REJECTED",
+		],
+		[
+			"a full page without it",
+			json(200, {
+				data: Array.from({ length: 100 }, (_, index) => ({
+					name: `u123456_appdb_${index}`,
+				})),
+				meta: { current_page: 1, per_page: 100, total: 101 },
+			}),
 			"RESOLVER_PROVIDER_REJECTED",
 		],
 		["no list", json(200, { databases: [] }), "RESOLVER_OUTPUT_UNPARSEABLE"],
@@ -700,11 +710,11 @@ describe("a listing that cannot establish which resource exists", () => {
 	});
 
 	it("reports a database without a host as not ready", async () => {
-		const fake = answering(json(200, { data: [{ name: "appdb" }] }));
+		const fake = answering(json(200, { data: [{ name: "u123456_appdb" }] }));
 		const read = await databases.read?.(databaseRequest(), fake.transport);
 		expect(read?.outputs).toMatchObject({
 			ready: false,
-			databaseName: "appdb",
+			databaseName: "u123456_appdb",
 		});
 		expect(read?.outputs).not.toHaveProperty("endpoint");
 	});
@@ -1125,11 +1135,7 @@ describe("DNS zones converge", () => {
 		expect(fake.mutating()).toHaveLength(0);
 	});
 
-	/**
-	 * Hostinger's zone PUT drops any record the body omits, so the whole
-	 * authored set is sent — a partial body would silently delete records.
-	 */
-	it("replaces the zone in full rather than patching it", async () => {
+	it("replaces each authored record set", async () => {
 		const fake = pactFake(["dns stale", "dns replaced"], ZONE_LIFECYCLE);
 		const outcome = checked(
 			await resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).reconcile(
@@ -1144,7 +1150,47 @@ describe("DNS zones converge", () => {
 		}
 		expect(bodyOf(put).overwrite).toBe(true);
 		expect(bodyOf(put).zone).toEqual(ZONE_RECORDS);
-		expect(outcome.diagnostics.join(" ")).toContain("drops any record");
+		expect(outcome.diagnostics.join(" ")).toContain(
+			"stays until you delete it",
+		);
+	});
+
+	it.each([
+		[{ records: ["203.0.113.9"] }],
+		[{ records: [{ type: "A", records: [{ content: "203.0.113.9" }] }] }],
+		[{ records: [{ name: "@", records: [{ content: "203.0.113.9" }] }] }],
+		[{ records: [{ name: "@", type: "A" }] }],
+	])("refuses a record set Hostinger cannot address: %j", async (desired) => {
+		const fake = pactFake(["dns current"]);
+		expect(
+			await messageOf(() =>
+				resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).reconcile(
+					request({ ...RECORDED_ZONE, desired }),
+					fake.transport,
+				),
+			),
+		).toContain("a name, a type and a records array");
+		expect(fake.mutating()).toHaveLength(0);
+	});
+
+	it("reads a target with a trailing dot and quoted text as the authored values", async () => {
+		const zone = (target: string, text: string) => [
+			{ name: "www", type: "CNAME", records: [{ content: target }] },
+			{ name: "@", type: "TXT", records: [{ content: text }] },
+		];
+		const fake = fakeTransport((call) =>
+			call.method === "GET"
+				? json(200, zone("app.example.net.", '"v=spf1 -all"'))
+				: unexpected(call),
+		);
+		const outcome = await resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID).reconcile(
+			request({
+				...RECORDED_ZONE,
+				desired: { records: zone("app.example.net", "v=spf1 -all") },
+			}),
+			fake.transport,
+		);
+		expect(outcome.action).toBe("noop");
 	});
 
 	it("refuses to invent records", async () => {
@@ -1175,7 +1221,7 @@ describe("DNS zones converge", () => {
 	});
 
 	it.each([
-		["is reset", "dns held"],
+		["still holds the authored set", "dns held"],
 		["left the account after the read", "dns not held"],
 	])("removes a recorded zone that %s", async (_case, state) => {
 		const fake = pactFake(["dns current", state]);

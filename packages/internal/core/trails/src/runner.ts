@@ -1,7 +1,3 @@
-/**
- * Trail runner — plan / progressive dual / cutover / compensate.
- * Progressive ramp uses Harness FeatureFlagStore behind a sealed local port.
- */
 import { type TrailRunRecord, TrailRunService } from "./aggregate.js";
 import { type CanTrailResult, evaluateCanTrail } from "./can-trail.js";
 import type { DataDualPort } from "./data-dual-port.js";
@@ -58,7 +54,6 @@ export type TrailRunResult = Readonly<{
 	schemaResults: readonly SchemaApplyResult[];
 	dataResults: readonly DataDualResult[];
 	identityProgress?: TrailIdentityProgress;
-	/** Progressive cohort flag percent when Harness ramp used. */
 	rampPercent: number;
 	aborted: boolean;
 	cutover: boolean;
@@ -71,11 +66,6 @@ export type TrailRunnerOptions = Readonly<{
 	readonly now?: () => string;
 	readonly history?: TrailHistoryStore;
 	readonly dataFixture?: DataDualFixture;
-	/**
-	 * Live data-dual port (two real stores + CDC replication). When present it
-	 * supersedes `dataFixture`: every data step re-snapshots both stores so the
-	 * oracle judges live state, not a frozen fixture (vision-gap Phase 7).
-	 */
 	readonly dataDual?: DataDualPort;
 	readonly dualOracleReady?: boolean;
 	readonly junctionHealthy?: boolean;
@@ -110,7 +100,6 @@ export class TrailRunner {
 		this.policyAllows = options.policyAllows !== false;
 	}
 
-	/** Dry-run plan — no mutations. */
 	plan(trail: TrailDefinition): TrailPlanEvidence {
 		const composed = composeTrailWithRecipes(trail);
 		const canTrail = evaluateCanTrail({
@@ -130,16 +119,11 @@ export class TrailRunner {
 		});
 	}
 
-	/**
-	 * Execute progressive Trail. Auto-abort + compensate on dual/junction failure.
-	 */
 	run(
 		trail: TrailDefinition,
 		options?: {
 			readonly dryRun?: boolean;
-			/** Force dual divergence for Golden fail-closed tests. */
 			readonly forceDataDiverge?: boolean;
-			/** Progressive ramp percents (Harness-style). */
 			readonly rampSteps?: readonly number[];
 		},
 	): TrailRunResult {
@@ -185,7 +169,6 @@ export class TrailRunner {
 			? createContractAssertedDataDualFixtures({ diverge: true })
 			: this.dataFixture;
 
-		// Identity continuous hands-off path first when present.
 		if (identityLinked) {
 			identityHandle = createHandsOffIdentityTrail({
 				tenant: this.tenant,
@@ -202,7 +185,7 @@ export class TrailRunner {
 		}
 
 		for (const step of ordered) {
-			if (step.kind === "identity-continuous") continue; // already handled
+			if (step.kind === "identity-continuous") continue;
 			const recordedChecksum = this.history.recordedChecksum(
 				composed.id,
 				step.id,
@@ -252,10 +235,6 @@ export class TrailRunner {
 				step.kind === "data-transform" ||
 				step.kind === "continuous-dual-data"
 			) {
-				// Live port supersedes the fixture: judge both stores NOW so the
-				// oracle sees real replicated state at this step. A port that
-				// offers digest evidence is judged on it — no row leaves the
-				// store; the row view is the fallback for ports without it.
 				const liveEvidence = this.dataDual?.evidence?.();
 				const r =
 					liveEvidence !== undefined
@@ -321,7 +300,6 @@ export class TrailRunner {
 				this.service.completeStep(step.id);
 				if (!dryRun) this.recordHistory(composed, step);
 			} else if (step.kind === "cutover") {
-				// Progressive ramp via Harness FeatureFlagStore before cutover.
 				const ramps = options?.rampSteps ?? [10, 50, 100];
 				const flagKey = `trail.${composed.id}.${this.target}`;
 				this.flags.define({
@@ -336,7 +314,6 @@ export class TrailRunner {
 					});
 					rampPercent = p;
 					this.service.ramp(p, step.id);
-					// Auto-abort if dual health flipped mid-ramp.
 					if (this.service.snapshot()?.dualOk === false) {
 						return this.result({
 							schemaResults,
@@ -358,13 +335,11 @@ export class TrailRunner {
 				this.service.completeStep(step.id);
 				if (!dryRun) this.recordHistory(composed, step);
 			} else {
-				// secretless-reresolve, custom, compose — mark complete when safe.
 				this.service.completeStep(step.id);
 				if (!dryRun) this.recordHistory(composed, step);
 			}
 		}
 
-		// If no explicit cutover step but all steps done, cutover.
 		const snap = this.service.snapshot();
 		if (
 			snap &&
@@ -400,7 +375,6 @@ export class TrailRunner {
 			appliedAt: this.now(),
 			status: "applied",
 		});
-		// Also emit history event on the run stream.
 		this.service.historyRecorded(entry);
 	}
 
@@ -417,8 +391,6 @@ export class TrailRunner {
 		if (run === null) {
 			throw new Error("trail run result requested before the run started");
 		}
-		// Derive terminal flags from aggregate state — never claim compensated
-		// while run.state is still cutover (or the reverse).
 		const compensated = run.state === "compensated";
 		const cutover = run.state === "cutover";
 		const aborted =
