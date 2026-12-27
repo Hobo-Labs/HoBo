@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { readFailures, readLogIn } from "../ci/live-reads.mts";
+import { readScriptsRepo } from "../ci/scripts-test-selection.mts";
 import { sanitizeNodeOptions } from "../lib/env.ts";
 import {
 	checkPositiveInteger,
@@ -144,6 +146,9 @@ if (testFiles.length === 0 && shardedRootNodeTestFiles.length === 0) {
 
 const configDir = mkdtempSync(join(tmpdir(), "hobo-vitest-"));
 const configPath = join(configDir, "vitest.config.mjs");
+const readLog =
+	category === "scripts" ? readLogIn(configDir, process.cwd()) : undefined;
+const testEnv = { ...sanitizeNodeOptions(), ...readLog?.env };
 const baseConfigUrl = pathToFileURL(
 	resolve(process.cwd(), "vitest.config.ts"),
 ).href;
@@ -177,7 +182,7 @@ const baseReporters = quiet
 	: '(baseConfig.test.reporters ?? ["default"])';
 writeFileSync(
 	configPath,
-	`import baseConfig from ${JSON.stringify(baseConfigUrl)};\nexport default { ...baseConfig, test: { ...baseConfig.test, include: ${JSON.stringify(testFiles)}, maxWorkers: ${maxWorkers}, pool: "forks", watch: false, reporters: [...${baseReporters}, ${JSON.stringify(progressReporter)}, "hanging-process"] } };\n`,
+	`import baseConfig from ${JSON.stringify(baseConfigUrl)};\nexport default { ...baseConfig, test: { ...baseConfig.test, setupFiles: [...(baseConfig.test.setupFiles ?? []), ...${JSON.stringify(readLog ? [readLog.vitestSetup] : [])}], include: ${JSON.stringify(testFiles)}, maxWorkers: ${maxWorkers}, pool: "forks", watch: false, reporters: [...${baseReporters}, ${JSON.stringify(progressReporter)}, "hanging-process"] } };\n`,
 );
 
 try {
@@ -206,7 +211,7 @@ try {
 				stdio: "inherit",
 				shell: false,
 				env: {
-					...sanitizeNodeOptions(),
+					...testEnv,
 					HOBO_TEST_MAX_WORKERS: String(maxWorkers),
 				},
 				timeout: runTimeoutMs,
@@ -247,7 +252,7 @@ try {
 			{
 				stdio: "inherit",
 				shell: false,
-				env: sanitizeNodeOptions(),
+				env: testEnv,
 				timeout: runTimeoutMs,
 				killSignal: "SIGKILL",
 			},
@@ -257,6 +262,15 @@ try {
 				`run-tests: node --test failed: ${nodeResult.error.message}`,
 			);
 		if (exitCode === 0) exitCode = nodeResult.status ?? 1;
+	}
+	if (readLog) {
+		const failures = readFailures(
+			readLog,
+			[...testFiles, ...shardedRootNodeTestFiles],
+			readScriptsRepo(),
+		);
+		for (const failure of failures) console.error(`run-tests: ${failure}`);
+		if (exitCode === 0 && failures.length > 0) exitCode = 1;
 	}
 	process.exitCode = exitCode;
 } finally {

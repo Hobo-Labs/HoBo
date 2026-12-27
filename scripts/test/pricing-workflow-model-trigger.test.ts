@@ -19,7 +19,10 @@ import {
 	pricingInstallDirs,
 	validationFilters,
 } from "../ci/pricing-check.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+
+readsLiveTree("**/package.json", "**/turbo.json");
 
 type PullRequestLane = Readonly<{
 	events: readonly string[];

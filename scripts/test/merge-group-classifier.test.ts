@@ -17,6 +17,9 @@ import {
 	type WorkspaceGraph,
 	workspaceGraph,
 } from "../ci/merge-group-classifier.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json");
 
 const CORE = "packages/internal/core/kernel";
 const BASE_LIB = "packages/internal/core/fixture-base";

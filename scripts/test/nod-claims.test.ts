@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { it } from "node:test";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("{apps/site/src,examples}/**");
 
 const root = join(import.meta.dirname, "../..");
 const nodCopy = globSync(

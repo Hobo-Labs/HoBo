@@ -13,7 +13,10 @@ import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { discoverDataModelPackages } from "#hobo/schema-tools/discover";
 import { hashCodegenInputs, runAffectedCodegen } from "../ci/codegen-drift.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { listPackageDirs, REPO_ROOT } from "../lib/workspace-packages.mts";
+
+readsLiveTree("**/package.json");
 
 const directories: string[] = [];
 after(() => {

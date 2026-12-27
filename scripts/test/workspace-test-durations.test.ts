@@ -16,6 +16,9 @@ import {
 	testWorkspaceUnits,
 } from "../ci/dependent-tests.mts";
 import { loadWorkspaceDurations } from "../ci/workspace-test-durations.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/*.{ts,tsx,mts,mjs}", "**/*.json");
 
 describe("workspace test duration balancing", () => {
 	const repo = readRepo();
