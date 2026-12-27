@@ -313,7 +313,13 @@ if (newJavaScriptFiles.length > 0) {
 }
 
 const OUT_OF_BAND_HOOKS = ["build", "prebuild", "pretest"] as const;
-const SELF_BUILD_TEST_HOOKS = ["pretest", "test"] as const;
+const BUILD_HOOKS = ["prebuild", "build", "postbuild"] as const;
+const TEST_HOOK = /^(?:pre|post)?test(?::|$)/u;
+const scriptSegments = (script: string | undefined) =>
+	(script ?? "")
+		.split("&&")
+		.map((part) => part.trim())
+		.filter(Boolean);
 const outOfBandBuilds: string[] = [];
 const selfBuildingTests: string[] = [];
 const duplicateDependencies: string[] = [];
@@ -341,11 +347,13 @@ for (const file of run("git", ["ls-files", "**/package.json"])
 			}
 		}
 	}
-	for (const hook of SELF_BUILD_TEST_HOOKS) {
-		const script = manifest.scripts?.[hook];
-		if (!script) continue;
-		for (const segment of script.split("&&").map((part) => part.trim())) {
-			if (/^pnpm\s+(run\s+)?build$/.test(segment)) {
+	const buildSteps = new Set(
+		BUILD_HOOKS.flatMap((hook) => scriptSegments(manifest.scripts?.[hook])),
+	);
+	for (const [hook, script] of Object.entries(manifest.scripts ?? {})) {
+		if (!TEST_HOOK.test(hook)) continue;
+		for (const segment of scriptSegments(script)) {
+			if (buildSteps.has(segment) || /^pnpm\s+(run\s+)?build$/.test(segment)) {
 				selfBuildingTests.push(`${file} :: ${hook} :: ${segment}`);
 			}
 		}
@@ -372,7 +380,7 @@ if (duplicateDependencies.length > 0) {
 if (selfBuildingTests.length > 0) {
 	fail(
 		[
-			"Test scripts must not rebuild their own package: CI runs several workspace test commands at once, and a rebuild rewrites dist/ while dependents compile against it. Use `node --experimental-strip-types <rel>/scripts/dev/ensure-built.mts` as the pretest hook instead:",
+			"Test scripts must not rebuild their own package or repeat a step of its build: CI runs several workspace test commands at once, and a rebuild rewrites dist/ while dependents compile against it. Use `node --experimental-strip-types <rel>/scripts/dev/ensure-built.mts` for that step instead:",
 			...selfBuildingTests.map((entry) => `- ${entry}`),
 		].join("\n"),
 	);

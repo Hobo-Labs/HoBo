@@ -220,7 +220,7 @@ describe("the root package's #hobo imports", () => {
 			);
 			return spawnSync(
 				join(root, "node_modules/.bin/tsrs"),
-				["-p", join(dir, "tsconfig.json"), "--checkers", "1"],
+				["--noEmit", "-p", join(dir, "tsconfig.json"), "--checkers", "1"],
 				{ encoding: "utf8" },
 			);
 		};
