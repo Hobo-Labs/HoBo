@@ -82,7 +82,7 @@ describe("component manifest (parse, don't validate)", () => {
 		expect(new Set(digests).size).toBe(3);
 	});
 
-	it.each([
+	const malformed: readonly (readonly [string, JsonObject, RegExp])[] = [
 		["a foreign schema", { schema: "hobo.other/v1" }, /schema must be/u],
 		["a malformed id", { id: "Acme Static" }, /is not a component id/u],
 		["a malformed version", { version: "1.2" }, /is not semver/u],
@@ -197,14 +197,18 @@ describe("component manifest (parse, don't validate)", () => {
 			resourceClass({ directives: ["force-delete"] }),
 			/is not a parameter name/u,
 		],
-	] as const)("refuses %s for that reason", (_label, overrides, reason) => {
-		const error = refusal(() =>
-			parseComponentManifest(manifestJson(overrides)),
-		);
-		expect(error.componentCode).toBe("component.manifest-invalid");
-		expect(error.message).toMatch(reason);
-		expect(error.remediation).toMatch(/manifest/u);
-	});
+	];
+	it.each(malformed)(
+		"refuses %s for that reason",
+		(_label, overrides, reason) => {
+			const error = refusal(() =>
+				parseComponentManifest(manifestJson(overrides)),
+			);
+			expect(error.componentCode).toBe("component.manifest-invalid");
+			expect(error.message).toMatch(reason);
+			expect(error.remediation).toMatch(/manifest/u);
+		},
+	);
 
 	it("admits the last value inside each egress limit", () => {
 		const { componentMaxAllowlistHosts: cap } = CD_DEFAULTS;

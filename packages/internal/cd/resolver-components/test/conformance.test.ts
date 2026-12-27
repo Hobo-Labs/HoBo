@@ -24,7 +24,7 @@ import {
 } from "../src/guest/index.js";
 import type { LoadedResolverComponent } from "../src/index.js";
 import type { JsonObject } from "../src/json.js";
-import { componentResolvers } from "../src/resolver.js";
+import { componentResolvers, isComponentResolver } from "../src/resolver.js";
 import { manifestJson } from "./fixtures.js";
 import { CREDENTIAL_REF, hosted, SECRET } from "./harness.js";
 
@@ -156,9 +156,9 @@ describe("conformance kit: reference components", () => {
 				target.reference.source,
 				{ mode: target.mode },
 			);
-			const resolver = componentResolvers({ components: [component] }).find(
-				(candidate) => candidate.productId === target.productId,
-			);
+			const resolver = componentResolvers({ components: [component] })
+				.filter(isComponentResolver)
+				.find((candidate) => candidate.productId === target.productId);
 			if (!resolver) throw new Error(`no resolver for ${target.productId}`);
 			const request = (desired: JsonObject, physicalId?: string) => ({
 				ref: {
