@@ -484,7 +484,7 @@ hour ends, HoBo asks again. A rejection stands for that rollout:
 
 ```sh
 hobo cd status --yard ./hobo.yards.ts
-hobo cd approve <proposal-id> --yard ./hobo.yards.ts
+hobo cd approve proposal_5f1c9e02ab34d7c8e6019f2a --yard ./hobo.yards.ts
 ```
 
 A regression needs five complete minutes after this canary starts. The error
