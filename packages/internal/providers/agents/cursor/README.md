@@ -24,3 +24,7 @@ ACP bridge — no HoBo-side protocol shim.
 - **Live lane (credential-gated):** `HOBO_CURSOR_LIVE=1` +
   `CURSOR_API_KEY` (broker-minted) spawns the real bridge under the
   sandbox posture via the connector's stdio lane.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
