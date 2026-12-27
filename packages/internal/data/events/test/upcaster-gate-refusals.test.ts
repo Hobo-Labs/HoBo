@@ -333,7 +333,7 @@ describe("check 4: upcasters are pure", () => {
 						to: 2,
 						reason: "mutates",
 						upcast: (body) => {
-							(body as EventBody).summary = "clobbered";
+							Object.assign(body, { summary: "clobbered" });
 							return { ticketId: body.ticketId, title: body.summary };
 						},
 					},

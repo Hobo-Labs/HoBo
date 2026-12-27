@@ -72,3 +72,7 @@ validates each one against the current version of its contract — so an
 emitter and its pinned body cannot drift apart.
 `migration.Exported` and `migration.Imported` belong to the tenant export path,
 not to an executor, so that test does not expect them.
+
+## Testing
+
+The package `typecheck` covers the TypeScript files under `test/` and `contracts/`.
