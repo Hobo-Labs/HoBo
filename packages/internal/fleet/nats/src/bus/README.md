@@ -109,11 +109,11 @@ signingKeys: { account, scoped } })` (internal, `index.ts`; `…Over` takes the
 client as a port) re-issues the tenant account JWT listing exactly the
 supplied keys and pushes it to the resolver: `account` as plain signing keys,
 each `scoped[template]` key with that template's `{{name()}}` permissions.
-The account identity, limits and callout settings stay as provisioned. The
-caller (the `NatsSigningKeys` of `rotateKey`, composed by L09 and L18) reads
-the lists from the secret-store slots `<prefix>/account-signing` and
-`<prefix>/scoped-<template>` and calls it once per step of add, publish,
-switch, remove, so these keys rotate without the operator seed changing.
+The account identity, limits and callout settings stay as provisioned. For
+a single rotation the CLI sets `rotateOnly` to `account`, `observer`,
+`executor` or `dispatcher`. The resolver must already hold an account with
+signing keys. Only the selected list changes. The other lists come from the
+published account, so old keys retained in local slots stay retired.
 Answers `invalid-request` for a key that is not an account public key or is
 listed twice (the value is never echoed), `unavailable` when the resolver is
 unreachable or refuses. `staticCredentials(keys, user, signerSeed)` re-issues

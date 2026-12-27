@@ -186,7 +186,10 @@ type SigningKeysInput = Readonly<{
 	operatorSigningSeed: string;
 	tenant: TenantId;
 	signingKeys: AccountSigningKeys;
+	rotateOnly?: "account" | keyof AccountSigningKeys["scoped"];
 }>;
+
+class InvalidSigningKeys extends Error {}
 
 export function publishAccountSigningKeys(
 	input: SigningKeysInput,
@@ -199,26 +202,65 @@ export async function publishAccountSigningKeysOver(
 	input: SigningKeysInput,
 ): Promise<Outcome<Readonly<{ accountPublicKey: string }>>> {
 	const keys = tenantKeys(input.operatorSigningSeed, input.tenant);
-	let jwt: string;
+	const mint = async (signing: AccountSigningKeys) => {
+		try {
+			return await mintAccountWithSigningKeys(
+				keys,
+				input.tenant,
+				input.operatorSigningSeed,
+				signing,
+			);
+		} catch (cause) {
+			throw new InvalidSigningKeys(
+				cause instanceof Error ? cause.message : String(cause),
+			);
+		}
+	};
+	const role = input.rotateOnly;
 	try {
-		jwt = await mintAccountWithSigningKeys(
-			keys,
-			input.tenant,
-			input.operatorSigningSeed,
-			input.signingKeys,
-		);
+		if (role === undefined) {
+			await pushAccount(
+				input.servers,
+				input.operatorSigningSeed,
+				await mint(input.signingKeys),
+				clients,
+			);
+		} else {
+			const account = keys.account.getPublicKey();
+			await pushAccountOver(
+				input.servers,
+				input.operatorSigningSeed,
+				account,
+				(published) => {
+					const listed =
+						published === undefined
+							? undefined
+							: signingKeysOfAccountJwt(published, account);
+					if (listed === undefined)
+						throw new Error(
+							"provision the account before rotating a signing key",
+						);
+					return mint(
+						role === "account"
+							? { ...listed, account: input.signingKeys.account }
+							: {
+									...listed,
+									scoped: {
+										...listed.scoped,
+										[role]: input.signingKeys.scoped[role],
+									},
+								},
+					);
+				},
+				clients,
+			);
+		}
 	} catch (cause) {
-		return {
-			ok: false,
-			error: {
-				code: "invalid-request",
-				message: cause instanceof Error ? cause.message : String(cause),
-			},
-		};
-	}
-	try {
-		await pushAccount(input.servers, input.operatorSigningSeed, jwt, clients);
-	} catch (cause) {
+		if (cause instanceof InvalidSigningKeys)
+			return {
+				ok: false,
+				error: { code: "invalid-request", message: cause.message },
+			};
 		return {
 			ok: false,
 			error: {
