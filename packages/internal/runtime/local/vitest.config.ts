@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
 	test: {
+		globalSetup: [repoPath(import.meta.url, "test/setup/hobo-test-homes.ts")],
 		isolate: false,
 		setupFiles: [
 			repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
