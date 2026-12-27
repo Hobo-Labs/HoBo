@@ -338,12 +338,15 @@ export async function reviewYard(
 		if ((await yardDeliveryStatus(host, source, ctx)) !== "verified")
 			return unavailable();
 	}
+	const restore = yard.restoreSetId;
+	const restores = restore ? await cd.desired.get(restore) : undefined;
 	const result = await resolver.resolve(
 		{
 			campId,
 			build,
 			intent: "promote",
 			...(base && { base }),
+			...(restores && { restores }),
 			...(sourceCampId && { sourceCampId }),
 		},
 		ctx,
@@ -371,7 +374,6 @@ export async function reviewYard(
 		)
 			return unavailable();
 	}
-	const restore = yard.restoreSetId;
 	const history = restore
 		? await reviewYardRecovery(
 				host,
@@ -380,6 +382,7 @@ export async function reviewYard(
 				restore,
 				buildId,
 				resolved,
+				{ app: target.app, subjectId: releaseId },
 			)
 		: undefined;
 	const expected = history?.target ?? resolved;
