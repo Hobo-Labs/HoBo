@@ -8,19 +8,23 @@ import {
 	type WasmRuntimeHostOptions,
 } from "../src/index.js";
 
-const pact = JSON.parse(
-	readFileSync(
-		new URL("../contracts/runtime-wasm-host.pact.json", import.meta.url),
-		"utf8",
-	),
-);
-
 const hoboHome = mkdtempSync(join(tmpdir(), "hobo-wasm-pact-"));
 afterAll(() => rmSync(hoboHome, { recursive: true, force: true }));
 
 type ServeRequest = Pick<WasmRuntimeHostOptions, "wasmDependencies"> &
 	Pick<ServePrivateContext, "privateComponents">;
 type Request = { method: string; path: string; body: ServeRequest };
+type Interaction = {
+	readonly description: string;
+	readonly request: Request;
+	readonly response: { readonly status: number; readonly body: object };
+};
+const pact: { readonly interactions: readonly Interaction[] } = JSON.parse(
+	readFileSync(
+		new URL("../contracts/runtime-wasm-host.pact.json", import.meta.url),
+		"utf8",
+	),
+);
 
 async function serve({
 	wasmDependencies = [],

@@ -1,6 +1,7 @@
 export {
 	createWasmRuntimeHost,
 	ensureWasmRuntime,
+	type WasmRuntimeHostOptions,
 } from "./host.js";
 export {
 	bootWasmtimeSandbox,
