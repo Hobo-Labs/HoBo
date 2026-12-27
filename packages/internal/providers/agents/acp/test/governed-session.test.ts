@@ -62,7 +62,7 @@ function session(options: {
 				},
 				principal: PRINCIPAL,
 				policy: POLICY,
-				approvals: options.approvals,
+				...(options.approvals && { approvals: options.approvals }),
 				onFact: (fact) => facts.push(fact),
 			}),
 		// SAFETY: assertion to `fixture as FixtureAcpAgent` is required at this boundary.

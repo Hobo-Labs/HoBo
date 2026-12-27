@@ -65,3 +65,7 @@ The adapter calls `app.fetch(request)` with one argument. Its structural
 environment and execution-context parameter types to remain framework-owned.
 `examples/hello-bindle` typechecking covers the Hono-to-Bindle authoring boundary;
 its runtime tests cover request forwarding. This changes no wire records.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

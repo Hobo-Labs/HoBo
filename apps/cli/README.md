@@ -3336,7 +3336,9 @@ pnpm -C apps/cli run relay:desktop
 ```
 
 HoBo opens the invitation in the local browser without a hosted preview or
-ChatGPT sign-in. Keep the terminal open. Select **Start pairing**, then
+ChatGPT sign-in. Keep the terminal open. If the invitation page doesn't load
+within one minute, HoBo closes the invitation. Check your default browser
+before retrying. Once the page loads, select **Start pairing**, then
 **Pair browser**. Review the revision and both Vercel targets before approving.
 HoBo checks the previous store choice first. Add `--reuse-only` to stop before
 pairing if this checkout has no saved sign-in. An authorized store and a

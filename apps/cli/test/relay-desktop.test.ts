@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { expect, it, vi } from "vitest";
+import { withOwnerDevice } from "../src/owner-device-host.js";
 import {
 	OwnerDeviceFailure,
 	type runOwnerDevice,
@@ -52,6 +53,68 @@ it("delivers the invitation exclusively to the local browser", async () => {
 	expect(log).not.toMatch(/fixture|127\.0\.0\.1/);
 	expect(run).toHaveBeenCalledTimes(1);
 });
+
+it("reports a browser launch error without printing the invitation", async () => {
+	const { desktop, run, start } = fixture();
+	desktop.open.mockImplementation((url) => {
+		throw new Error(url);
+	});
+	run.mockImplementation((options) =>
+		withOwnerDevice({ ...options, scope: "test" }, async () => []),
+	);
+	expect(await start()).toBe(1);
+	const output = desktop.emit.mock.calls.flat().join(" ");
+	expect(output).toContain("HOBO_OWNER_BROWSER_UNAVAILABLE");
+	expect(output).not.toContain("127.0.0.1");
+});
+
+it.each([false, true])(
+	"expires only unopened desktop invitations (loaded: %s)",
+	async (loaded) => {
+		const { desktop, run, start } = fixture();
+		const opened = new Promise<string>((resolve) => {
+			desktop.open.mockImplementation(resolve);
+		});
+		const stop = new AbortController();
+		desktop.signal = stop.signal;
+		const deliver = vi.fn(async () => []);
+		run.mockImplementation((options) =>
+			withOwnerDevice({ ...options, scope: "test" }, deliver),
+		);
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const task = start();
+		try {
+			const url = await Promise.race([opened, task.then(() => "")]);
+			expect(url).toBeTruthy();
+			if (loaded) {
+				const page = await fetch(url);
+				expect(page.status).toBe(200);
+				await page.text();
+			}
+			await vi.advanceTimersByTimeAsync(60_000);
+			if (loaded) {
+				const page = await fetch(url);
+				expect(page.status).toBe(200);
+				await page.text();
+				stop.abort();
+				expect(desktop.emit.mock.calls.flat().join(" ")).not.toContain(
+					"HOBO_OWNER_BROWSER_UNAVAILABLE",
+				);
+			} else {
+				expect(desktop.emit.mock.calls.flat().join(" ")).toContain(
+					"HOBO_OWNER_BROWSER_UNAVAILABLE",
+				);
+			}
+			expect(await task).toBe(1);
+			expect(desktop.emit.mock.calls.flat().join(" ")).not.toContain(url);
+			expect(deliver).not.toHaveBeenCalled();
+		} finally {
+			stop.abort();
+			vi.useRealTimers();
+			await task;
+		}
+	},
+);
 
 it("respects reuse-only before opening the browser", async () => {
 	const { desktop, run, start } = fixture(["--reuse-only"]);

@@ -51,13 +51,18 @@ export async function runRelayDesktop(
 			port,
 			origin: `http://127.0.0.1:${port}`,
 			localDesktop: true,
+			browserOpenTimeoutMs: 60_000,
 			privatePreview: true,
 			signal,
 			invite(url) {
 				emit(
 					`Review main @ ${revision} in the browser on this desktop. Keep this terminal open.`,
 				);
-				desktop.open(url);
+				try {
+					desktop.open(url);
+				} catch {
+					throw new OwnerDeviceFailure("HOBO_OWNER_BROWSER_UNAVAILABLE");
+				}
 			},
 			announce() {},
 			report(status) {

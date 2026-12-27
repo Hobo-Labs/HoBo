@@ -1,3 +1,4 @@
+import type { JsonObject } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -63,7 +64,10 @@ function refusalOf<T>(input: T): SelectionCandidateError {
 	throw new Error("expected the candidate to be refused");
 }
 
-const excusing = (checks: Readonly<Record<string, string>>, patch = {}) => ({
+const excusing = (
+	checks: Readonly<Record<string, string>>,
+	patch: JsonObject = {},
+) => ({
 	...STATIC_SITE,
 	...patch,
 	inapplicableChecks: checks,
@@ -93,7 +97,7 @@ describe("checks that cannot apply to a product", () => {
 		}
 	});
 
-	it.each([
+	const contradictions: readonly (readonly [string, JsonObject])[] = [
 		["no-export-path", { supportsExport: true }],
 		["no-export-path", { migrationProfiles: ["migration.site-copy/v1"] }],
 		["no-credential-survives-claim", { supportsRotation: true }],
@@ -142,14 +146,18 @@ describe("checks that cannot apply to a product", () => {
 					},
 				] as const,
 		),
-	])("refuses %s when the product says otherwise: %j", (reason, patch) => {
-		for (const [check, admitted] of Object.entries(INAPPLICABLE_CHECKS)) {
-			if (admitted !== reason) continue;
-			const error = refusalOf(excusing({ [check]: reason }, patch));
-			expect(error.path).toBe(`inapplicableChecks.${check}`);
-			expect(error.message).toContain(`cannot be excused by ${reason}`);
-		}
-	});
+	];
+	it.each(contradictions)(
+		"refuses %s when the product says otherwise: %j",
+		(reason, patch) => {
+			for (const [check, admitted] of Object.entries(INAPPLICABLE_CHECKS)) {
+				if (admitted !== reason) continue;
+				const error = refusalOf(excusing({ [check]: reason }, patch));
+				expect(error.path).toBe(`inapplicableChecks.${check}`);
+				expect(error.message).toContain(`cannot be excused by ${reason}`);
+			}
+		},
+	);
 
 	it("refuses an empty, null or undefined list", () => {
 		expect(refusalOf(excusing({})).message).toContain(

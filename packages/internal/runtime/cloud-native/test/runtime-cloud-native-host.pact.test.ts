@@ -5,7 +5,19 @@ import {
 	createCloudNativeRuntimeHost,
 } from "../src/index.js";
 
-const pact = JSON.parse(
+type Request = {
+	method: string;
+	path: string;
+	body: CloudNativeRuntimeHostOptions;
+};
+
+type Interaction = {
+	readonly description: string;
+	readonly request: Request;
+	readonly response: Awaited<ReturnType<typeof answer>>;
+};
+
+const pact: { readonly interactions: readonly Interaction[] } = JSON.parse(
 	readFileSync(
 		new URL(
 			"../contracts/runtime-cloud-native-host.pact.json",
@@ -14,12 +26,6 @@ const pact = JSON.parse(
 		"utf8",
 	),
 );
-
-type Request = {
-	method: string;
-	path: string;
-	body: CloudNativeRuntimeHostOptions;
-};
 
 async function answer({ method, path, body }: Request) {
 	if (`${method} ${path}` !== "POST /runtime-host/ensure")
