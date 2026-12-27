@@ -48,3 +48,7 @@ command → event pipeline is the broker's — its actors append the facts this
 plane returns to the event store, and the broker's materialized views /
 projections (with snapshots feeding read stores) expose decision history;
 this package only lowers the engine verdict onto that flow.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

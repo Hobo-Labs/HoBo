@@ -4267,6 +4267,9 @@ importers:
         specifier: ^4.1.13
         version: 4.6.7
     devDependencies:
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../../core/bindles
       '@hobo/camps':
         specifier: workspace:*
         version: link:../../../core/camps
@@ -4288,6 +4291,9 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@hobo/sdk':
+        specifier: workspace:*
+        version: link:../../../core/sdk
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../../core/yards
