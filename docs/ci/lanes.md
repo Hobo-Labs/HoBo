@@ -1116,8 +1116,9 @@ and with Turbo test-result replay disabled. That space, and that of a job runnin
 one shard, is under `/dev/shm` when it is held in memory, has 512 MiB free for each concurrent command and can run a
 script. On disk every SQLite commit waits for its file to be written, so a test
 with a hundred commits runs at the speed of the runner's disk. Otherwise the files
-stay on disk and a notice titled "Workspace tests keep their files on disk" gives
-the reason. Suites that rebuild those outputs or
+use a temporary directory outside the checkout, even if `TMPDIR` points back to
+the refused `/dev/shm`. A notice titled "Workspace tests keep their files on disk"
+gives the reason. Suites that rebuild those outputs or
 hash them as a source fence run exclusively after the concurrent shard commands.
 A suite that starts `hobo-mcp` from source rebuilds them, so the Agent SDK
 elicitation eval is fenced with the MCP cold start and the owner ceremony.

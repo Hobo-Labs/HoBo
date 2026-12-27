@@ -44,6 +44,9 @@ and [release the service images](../../docs/runbooks/fleet/release-service-image
   account). The NATS image runs as its own root user holding no capability, so
   it can write its named volume and nothing else. The authority is published
   on loopback only: TLS for its issuer origin ends in a proxy in front of it.
+  In `compose.ha.yml` the cluster network is internal and its bridge has no
+  address on the host, so other accounts on that host cannot connect to 6222.
+  This needs Docker Engine 28 or later; older engines refuse the network.
 - **Kubernetes:** the namespace enforces the `restricted` Pod Security
   Standard; every workload is non-root with a read-only root, all capabilities
   dropped, no privilege escalation and the runtime seccomp profile; the

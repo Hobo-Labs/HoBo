@@ -2049,11 +2049,12 @@ function runPlan(
 		if (exit !== 0) return exit;
 	}
 	const concurrency = process.env.HOBO_TURBO_CONCURRENCY ?? "100%";
-	const memory = memoryScratchParent(concurrentTasks(concurrency));
-	const scratch = memory && mkdtempSync(join(memory, SHARD_SCRATCH_PREFIX));
-	const env = scratch
-		? { ...process.env, TMPDIR: scratch, TMP: scratch, TEMP: scratch }
-		: process.env;
+	const parent = workspaceScratchParent(
+		process.env.LANE_TMP ?? tmpdir(),
+		concurrentTasks(concurrency),
+	);
+	const scratch = mkdtempSync(join(parent, SHARD_SCRATCH_PREFIX));
+	const env = { ...process.env, TMPDIR: scratch, TMP: scratch, TEMP: scratch };
 	let status = 0;
 	try {
 		for (const args of planCommands(
@@ -2070,7 +2071,7 @@ function runPlan(
 			if (exit !== 0) status = exit;
 		}
 	} finally {
-		if (scratch) rmSync(scratch, { recursive: true, force: true });
+		rmSync(scratch, { recursive: true, force: true });
 	}
 	return status;
 }
@@ -2386,6 +2387,21 @@ export function concurrentTasks(
 	return Number.isFinite(tasks) ? Math.max(1, Math.floor(tasks)) : cpus;
 }
 
+export function workspaceScratchPath(dir: string, memory: string | undefined) {
+	const canonical = realpathSync(dir);
+	if (
+		!memory &&
+		(canonical === MEMORY_SCRATCH || canonical.startsWith(`${MEMORY_SCRATCH}/`))
+	)
+		return undefined;
+	if (
+		Buffer.byteLength(join(canonical, `${SHARD_SCRATCH_PREFIX}XXXXXX`)) >
+		MAX_SHARD_SCRATCH_PATH_BYTES
+	)
+		return undefined;
+	return canonical;
+}
+
 function workspaceScratchParent(preferred: string, commands: number): string {
 	const memory = memoryScratchParent(commands);
 	const candidates = [
@@ -2393,26 +2409,19 @@ function workspaceScratchParent(preferred: string, commands: number): string {
 		tmpdir(),
 		"/tmp",
 		preferred,
-		MEMORY_SCRATCH,
+		"/var/tmp",
 	];
 	for (const dir of new Set(candidates)) {
 		if (!isAbsolute(dir)) continue;
 		try {
-			const canonical = realpathSync(dir);
-			if (
-				Buffer.byteLength(join(canonical, `${SHARD_SCRATCH_PREFIX}XXXXXX`)) >
-				MAX_SHARD_SCRATCH_PATH_BYTES
-			)
-				continue;
+			const canonical = workspaceScratchPath(dir, memory);
+			if (!canonical) continue;
 			accessSync(canonical, constants.W_OK | constants.X_OK);
-			const git = spawnSync(
-				"git",
-				["-C", canonical, "rev-parse", "--git-dir"],
-				{
-					encoding: "utf8",
-					env: { ...process.env, LC_ALL: "C" },
-				},
-			);
+			const git = spawnSync("git", ["rev-parse", "--git-dir"], {
+				cwd: canonical,
+				encoding: "utf8",
+				env: { ...process.env, LC_ALL: "C" },
+			});
 			if (
 				git.status === 128 &&
 				/not a git repository/u.test(git.stderr) &&

@@ -40,6 +40,7 @@ import {
 	type TestPlan,
 	turboTestGraph,
 	vitestShardsForUnit,
+	workspaceScratchPath,
 	workspaceTestsNeedChromium,
 } from "../ci/dependent-tests.mts";
 import { readsLiveTree } from "../lib/live-tree.mts";
@@ -512,6 +513,7 @@ describe("parallel workspace shards", () => {
 			PATH: `${toolPath}${delimiter}${process.env.PATH}`,
 			HOBO_CI_BATCH_BUILD: "0",
 			HOBO_TURBO_INVOKER: "pnpm",
+			HOBO_TURBO_CONCURRENCY: "100%",
 			HOBO_TURBO_USE_AFFECTED: "0",
 			HOBO_TEST_MAX_WORKERS: String(workers),
 			LANE_TMP: scratch,
@@ -728,22 +730,27 @@ if (process.env.FIXTURE_MODE === "parallel") {
 		const b = readFileSync(join(cwd, "b.fixture-log"), "utf8").trim();
 		assert.notEqual(a, b);
 		assert.ok(!existsSync(a) && !existsSync(b));
-		const refusal = memoryScratchRefusal(workers);
-		assert.equal(a.startsWith("/dev/shm/"), refusal === undefined, a);
+		const diskNotice = "::notice title=Workspace tests keep";
 		assert.equal(
-			shards.stdout.includes("::notice title=Workspace tests keep"),
-			refusal !== undefined,
+			a.startsWith("/dev/shm/"),
+			!shards.stdout.includes(diskNotice),
+			a,
 		);
-		succeeded(run(process.execPath, [planner, "--shard=0/1", "--run"], "lone"));
+		const lone = run(
+			process.execPath,
+			[planner, "--shard=0/1", "--run"],
+			"lone",
+		);
+		succeeded(lone);
 		for (const used of readFileSync(join(cwd, "lone.fixture-log"), "utf8")
 			.trim()
 			.split("\n")) {
 			assert.equal(
 				used.startsWith("/dev/shm/"),
-				memoryScratchRefusal(concurrentTasks("100%")) === undefined,
+				!lone.stdout.includes(diskNotice),
 				used,
 			);
-			assert.equal(existsSync(used), used === scratch);
+			assert.ok(!existsSync(used));
 		}
 		write("packages/lib/input", "broken");
 		const failed = run(process.execPath, command);
@@ -801,6 +808,7 @@ describe("workspace test files in memory", () => {
 		skip: absent,
 	}, () => {
 		assert.equal(memoryScratchRefusal(0, memory, accepts), undefined);
+		assert.equal(workspaceScratchPath(memory, undefined), undefined);
 		assert.match(
 			String(memoryScratchRefusal(1_000_000, memory, accepts)),
 			/MiB free of the 512000000 MiB/u,

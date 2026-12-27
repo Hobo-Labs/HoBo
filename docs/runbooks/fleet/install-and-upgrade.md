@@ -89,6 +89,23 @@ each to rejoin the cluster ([NATS server loss](./nats-server-loss.md) applies
 if one does not). Upgrade the witness last; checkpoints wait for it, nothing
 else does.
 
+## Isolate the cluster network of an earlier Compose deployment
+
+Deployments of `compose.ha.yml` made before the cluster network was isolated
+let any account on the Docker host open a connection to port 6222. The port
+still asked for a certificate. Applying the new file needs Docker Engine 28 or
+later and restarts all three NATS servers together, so plan a short
+interruption. The data volumes are kept.
+
+1. Upgrade the servers one at a time first, if their version changes too.
+   Compose keeps the old network during this step and warns that its
+   configuration has changed.
+2. Run `docker compose -f deploy/fleet/compose.ha.yml up -d --wait` without
+   naming a service. Compose recreates the network and the containers on it.
+3. `docker network inspect hobo-fleet-ha_nats-cluster --format '{{json .Options}}'`
+   must show both gateway modes as `isolated`, and the cluster must report
+   three peers.
+
 ## Upgrade a device
 
 There is no self-update. A fleet's `min_agent_version` refuses older agents
