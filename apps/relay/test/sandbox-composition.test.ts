@@ -17,7 +17,6 @@ import {
 	type SandboxCompositionStore,
 } from "../src/sandbox-composition.js";
 
-/** A store that answers only what a test sets; anything else is a failure. */
 function stubStore(
 	overrides: Partial<SandboxCompositionStore> = {},
 ): SandboxCompositionStore {

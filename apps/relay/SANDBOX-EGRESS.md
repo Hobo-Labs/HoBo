@@ -40,6 +40,16 @@ after five seconds and still count against the allowance, so a small idle
 request does not reserve a large block. A denied grant fails the stream closed;
 the rate limit and total allowance can still constrain exceptionally large or
 fast transfers.
+The relay accepts 600 quota calls a minute for a lease. With 64 KiB blocks alone,
+a 50 MiB transfer would need 800 calls, which is why blocks grow. The 4 MiB
+maximum must match the largest reservation the relay's quota endpoint accepts.
+A block counts as soon as the proxy asks for it. If the answer is lost or is a
+refusal, the proxy neither refunds nor retries it, and its meter includes it.
+Concurrent streams share one block and reserve in turn.
+Each request and each response also reserves 4,096 bytes for overhead.
+An upstream can answer a complete upload just before the proxy sees the end of the
+client's stream. The proxy waits one second for that end, then fails the request,
+so a stalled client cannot hold the VM.
 Each proxied request also has a 120-second absolute deadline.
 
 The quota measures application traffic and does not guarantee an exact bill or
@@ -49,6 +59,17 @@ costs. The reservation includes both VM lifetimes, creations, transfer and
 quota-control calls using configured rate evidence and network headroom, but
 headroom is an estimate. The provider CPU metric's aggregation is unverified,
 so settlement conservatively charges provisioned vCPUs for VM duration.
+
+Before authentication the proxy accepts at most 2,000 requests a minute and eight
+active requests, and it does not read a request's body. It then checks the token's
+claims without its signature. That check only rejects cheaply and never authorizes:
+`@vercel/sandbox/proxy` verifies the signature, audience and lifetime before the
+proxy uses a claim. The proxy's own check also enforces rules the SDK does not, so
+it is not redundant. The SDK accepts any issuer on `oidc.vercel.com`; the proxy
+accepts only the configured issuer, this team's issuer or the global one, and it
+matches the team and project IDs. The SDK checks `exp` only when the token has one;
+the proxy requires it, with the SDK's 60-second clock tolerance. The quota endpoint also authenticates its caller before
+it reads the body.
 
 The proxy permits allowlisted HTTPS hosts and public IPv4 destinations. Its only
 wildcard patterns are `*.actions.githubusercontent.com` and

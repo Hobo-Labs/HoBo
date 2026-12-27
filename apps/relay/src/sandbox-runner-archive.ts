@@ -1,12 +1,9 @@
 import { createHash } from "node:crypto";
 
-// public-contract: bootstrap and its contract tests share the pinned runner version.
 export const SANDBOX_RUNNER_VERSION = "2.339.1";
-// public-contract: both host and sandbox verify the same pinned release digest.
 export const SANDBOX_RUNNER_SHA256 =
 	"54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f";
 export const SANDBOX_RUNNER_MAX_BYTES = 256 * 1024 * 1024;
-// public-contract: archive verification tests pin the official release URL.
 export const SANDBOX_RUNNER_URL = `https://github.com/actions/runner/releases/download/v${SANDBOX_RUNNER_VERSION}/actions-runner-linux-x64-${SANDBOX_RUNNER_VERSION}.tar.gz`;
 const allowedDownloadHosts = new Set([
 	"github.com",
@@ -35,7 +32,6 @@ export async function beforeDeadline<T>(
 	});
 }
 
-/** Read a bounded stream and validate its full digest before returning bytes. */
 export async function collectVerifiedRunnerArchive(
 	response: Response,
 	expectedSha256: string,
@@ -83,7 +79,6 @@ export async function collectVerifiedRunnerArchive(
 	}
 }
 
-/** The release URL, digest, redirect hosts, size and deadline are not user configurable. */
 export async function downloadSandboxRunner(
 	fetcher: typeof fetch = fetch,
 ): Promise<Buffer> {
