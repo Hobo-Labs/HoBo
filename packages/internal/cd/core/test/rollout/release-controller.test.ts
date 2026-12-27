@@ -206,6 +206,117 @@ describe("reviewed release graph", () => {
 			expect(scenarios).toBeGreaterThan(10);
 		},
 	);
+	it.each(["plan", "policy"])(
+		"refuses a changed %s during the final lease check before sending",
+		async (change) => {
+			const f = await fixture();
+			const policy = f.policies.get("api");
+			if (!policy) throw new Error("Missing policy");
+			let intent = false;
+			const append = f.ports.store.append.bind(f.ports.store);
+			const result = await createReleaseController({
+				...f.ports,
+				store: {
+					...f.ports.store,
+					append: async (...args) => {
+						const written = await append(...args);
+						if (args[1][0]?.type === "release.OperationIntent") intent = true;
+						return written;
+					},
+				},
+				holds: async () => {
+					if (intent) {
+						if (change === "plan") Object.assign(f.plan, { generation: 4 });
+						else Object.assign(policy, { revision: "changed" });
+					}
+					return true;
+				},
+			}).advance(f.plan, f.policies, f.ctx);
+			expect(f.sent).toEqual([]);
+			expect(result).toMatchObject({
+				ok: false,
+				reasons: [{ code: "STALE_PLAN" }],
+			});
+		},
+	);
+	it("rechecks the Camp lease after collecting health samples before advancing dependents", async () => {
+		const f = await fixture(true);
+		let lost = false;
+		const result = await createReleaseController({
+			...f.ports,
+			observe: async (...args) => {
+				const samples = await f.ports.observe(...args);
+				lost = true;
+				return samples;
+			},
+			holds: async (_, step) => step.stepId !== "first" || !lost,
+		}).advance(f.plan, f.policies, f.ctx);
+		expect(f.sent).toEqual(["first"]);
+		expect(result).toMatchObject({
+			ok: false,
+			reasons: [{ code: "AUTHORITY_UNAVAILABLE" }],
+		});
+		expect((await f.run()).state).toBe("succeeded");
+		expect(f.sent).toEqual(["first", "second", "last"]);
+	});
+	it("reports a plan that expires during a step as stale, never as revoked", async () => {
+		let at = 0;
+		for (let calls = 0; calls >= at; at++) {
+			const f = await fixture(true);
+			calls = 0;
+			let elapsedMs = 0;
+			const expiresNow = () => {
+				if (calls++ === at) elapsedMs = 10_000;
+			};
+			const result = await createReleaseController({
+				...f.ports,
+				holds: async () => {
+					expiresNow();
+					return true;
+				},
+				observe: async (...args) => {
+					const samples = await f.ports.observe(...args);
+					expiresNow();
+					return samples;
+				},
+			}).advance(f.plan, f.policies, {
+				...f.ctx,
+				now: () => f.ctx.now() + elapsedMs,
+			});
+			const outcomes = result.ok
+				? result.value.steps.map((step) => step.status)
+				: result.reasons.map((reason) => reason.code);
+			expect(outcomes, `check ${at}`).not.toContain("REVOKED");
+			if (elapsedMs)
+				expect(
+					outcomes.some(
+						(outcome) =>
+							outcome === "STALE_PLAN" || outcome === "UNKNOWN_OUTCOME",
+					),
+					`check ${at}`,
+				).toBe(true);
+			expect(new Set(f.sent).size).toBe(f.sent.length);
+		}
+		expect(at).toBeGreaterThan(5);
+	});
+	it("reports a lost Camp lease without a revocation or a duplicate send", async () => {
+		let at = 0;
+		for (let calls = 0; calls >= at; at++) {
+			calls = 0;
+			const f = await fixture(true);
+			const result = await createReleaseController({
+				...f.ports,
+				holds: async (...held) => calls++ !== at && f.ports.holds(...held),
+			}).advance(f.plan, f.policies, f.ctx);
+			const outcome = result.ok
+				? result.value.steps.map((step) => step.status)
+				: result.reasons.map((reason) => reason.code);
+			expect(outcome, `lost@${at}`).not.toContain("REVOKED");
+			await f.run();
+			expect(new Set(f.sent).size, `lost@${at}`).toBe(f.sent.length);
+		}
+		expect(at).toBeGreaterThan(5);
+	});
 	it("rejects a reordered graph, unsupported units, revoked permission and expired approval before send", async () => {
 		const f = await fixture(true);
 		const controller = createReleaseController(f.ports);

@@ -191,6 +191,9 @@ affected pull requests and merge groups. The release workflow verifies the
 same product behavior against the exact production candidate revision.
 The `development-ceremony` project is available on demand. Both automatic
 jobs run Vitest directly after their Turbo build.
+Changes to `apps/cli/test/cd-canary-trial.test.ts` trigger release integration.
+The test checks that a shared outage leaves traffic unchanged and that a
+restarted host restores the canary split without reducing traffic twice.
 
 Consolidated validation and its retry request GitHub-hosted Ubuntu through
 RelayRunner. The live release checks require disk space for their candidates.

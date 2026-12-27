@@ -7,6 +7,7 @@ import {
 	AuthorityUnchecked,
 	assertActive,
 	checked,
+	lapsedLease,
 	refuseUnchecked,
 	unchecked,
 	uncheckedRefusal,
@@ -330,13 +331,11 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 		const reviewed = plan.planDigest;
 		const intact = () =>
 			plan.planDigest === reviewed && hasReviewedIdentity(plan);
+		const expired = () =>
+			compareInstants(instant(plan.expiresAt), instant(ctx.now())) <= 0;
 		if (!intact()) return invalid();
 		const order = schedule(plan, policies);
-		if (
-			!order ||
-			plan.projectedMinor > plan.ceilingMinor ||
-			compareInstants(instant(plan.expiresAt), instant(ctx.now())) <= 0
-		)
+		if (!order || plan.projectedMinor > plan.ceilingMinor || expired())
 			return invalid();
 		try {
 			const current = await read(plan);
@@ -345,9 +344,7 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 			let stopped = false;
 			const active = async () => {
 				assertActive(ctx);
-				const live =
-					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) < 0 &&
-					(await d.current(plan, ctx));
+				const live = !expired() && (await d.current(plan, ctx));
 				assertActive(ctx);
 				if (!live) return false;
 				const latest = await read(plan);
@@ -355,6 +352,16 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 			};
 			for (const { step, policy } of order) {
 				const id = step.stepId;
+				const reviewedStep = () => {
+					const latest = policies.get(id);
+					return (
+						intact() &&
+						latest !== undefined &&
+						step.policyVersion === releaseStepPolicyDigest(policy) &&
+						(latest === policy ||
+							step.policyVersion === releaseStepPolicyDigest(latest))
+					);
+				};
 				const prior = current.progress.get(id);
 				let startedAt = prior?.startedAt ?? 0;
 				let originDrift = prior?.originDrift ?? false;
@@ -397,6 +404,15 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 						throw unchecked(error, ctx);
 					}
 					if (lease.campId !== step.target.campId) return "REVOKED";
+					const canAdvance = async () => {
+						if (!(await active())) return false;
+						const held = await d.holds(lease, step, ctx);
+						assertActive(ctx);
+						const now = instant(ctx.now());
+						if (!held || compareInstants(now, instant(lease.expiresAtMs)) >= 0)
+							throw lapsedLease();
+						return !expired() && reviewedStep();
+					};
 					const request = {
 						plan,
 						stepId: id,
@@ -406,11 +422,9 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 					};
 					const operations = createReleaseOperations(d.store, {
 						tenant: d.tenant,
-						holds: async (l) =>
-							(await d.holds(l, step, ctx)) &&
-							intact() &&
-							step.policyVersion === releaseStepPolicyDigest(policy),
+						holds: async (l) => (await d.holds(l, step, ctx)) && reviewedStep(),
 						authorize: async () =>
+							reviewedStep() &&
 							(await safe()) &&
 							(await authorized(plan, step, "execute", ctx)) &&
 							(await active()),
@@ -444,12 +458,13 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 							lease,
 							ctx,
 						);
-						if (!(await active()) || !(await d.holds(lease, step, ctx)))
-							return "REVOKED";
+						if (!(await canAdvance())) return "REVOKED";
 						if (convergence === "verified") return "READY";
 						if (convergence === "breach") return "HEALTH_BREACH";
 						if (convergence !== "probe") return "PENDING";
 					}
+					const observations = await d.observe(step, ctx);
+					if (!(await canAdvance())) return "REVOKED";
 					const verdict = evaluateReleaseHealth(
 						{
 							tenant: d.tenant,
@@ -460,7 +475,7 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 							startedAt,
 							policy: policy.health,
 						},
-						await d.observe(step, ctx),
+						observations,
 						ctx,
 					);
 					return verdict.action === "advance"
@@ -470,7 +485,8 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 							: "PENDING";
 				}
 				const status = await execute();
-				if (!intact()) return invalid();
+				if (!reviewedStep() || (status === "REVOKED" && expired()))
+					return invalid();
 				if (status === "READY") done.add(id);
 				else if (policy.required) stopped = true;
 				if (

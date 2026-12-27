@@ -339,9 +339,10 @@ the Camp has no Set, or a later promotion or rollback already changed the Camp.
 
 A release whose authority could not be checked, or whose check was cancelled,
 stays `running` while nothing was sent. The host records no stop, reports the
-redacted cause on its `promotions` step, and checks again on the next pass. If
-the plan expires first, the operation ends as `cancelled` with `STALE_PLAN`. A
-direct action answers `AUTHORITY_UNAVAILABLE` or `CANCELLED` with status 503:
+redacted cause on its `promotions` step, and checks again on the next pass. A
+host that was suspended for longer than its Camp lease is treated the same way. If
+the plan expires first, even while a step is being checked, the operation ends as
+`cancelled` with `STALE_PLAN`. A direct action answers `AUTHORITY_UNAVAILABLE` or `CANCELLED` with status 503:
 inspect the release, then submit a new request. The same idempotency key returns
 the recorded answer, and a proposal derives its key from its reason, so give the
 new proposal a different reason. Only `REVOKED` needs renewed authority.
