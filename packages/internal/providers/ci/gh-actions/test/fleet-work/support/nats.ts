@@ -68,7 +68,7 @@ const MINUTE = 60_000;
 const encoder = new TextEncoder();
 
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-const ROLE = { seed: 18 << 3, operator: 14 << 3, account: 0, curve: 23 << 3 };
+const ROLE = { seed: 18 << 3, operator: 14 << 3, account: 0 };
 
 function crc16(bytes: Uint8Array): number {
 	let crc = 0;
@@ -334,10 +334,7 @@ export async function startNatsTenant(): Promise<NatsTenant> {
 		const responder: Subscription = await startCalloutResponder({
 			servers: [url],
 			credentials: provisioned.staticCredentials.authority,
-			xkeySeed: encodeSeed(
-				ROLE.curve,
-				derived(operatorSigningSeed, TENANT, "callout-xkey"),
-			),
+			...provisioned.calloutSeeds,
 			scopedSeeds: provisioned.scopedSeeds,
 			registry: authority.registry,
 			replay: authority.replay,
