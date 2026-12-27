@@ -62,7 +62,6 @@ describe("the stateless relay's queue messages", () => {
 			step: { leaseId: LEASE, step: "reconcile", n: 0, job: job() },
 		};
 		const stepWire = encodeRelayQueueMessage(step);
-		// Implicit fields are on the wire: rung 0 is not left out.
 		expect(stepWire).toMatchObject({ kind: "lease-step", n: 0 });
 		expect(parseRelayQueueMessage(stepWire)).toEqual(step);
 	});
@@ -213,7 +212,6 @@ describe("lease steps", () => {
 			n: 0,
 			dueMs: t0 + 60_000,
 		});
-		// Started late, a chain joins the ladder at the next rung due.
 		expect(nextLeaseStepRung(createdAt, t0 + 4 * 60_000)).toEqual({
 			n: 2,
 			dueMs: t0 + 5 * 60_000,

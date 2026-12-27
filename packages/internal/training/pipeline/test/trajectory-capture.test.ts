@@ -206,10 +206,10 @@ test("parseCapturedSpan rejects unfinished spans and bad timestamps", () => {
 	assert.equal(parseCapturedSpan(valid).spanId, "00f067aa0ba902b7");
 
 	const cases: Array<Record<string, JsonValue | undefined>> = [
-		{ ...valid, endTime: undefined }, // unfinished
-		{ ...valid, endTime: "" }, // unfinished
-		{ ...valid, startTime: "1969-12-31T23:59:59.000Z" }, // pre-epoch
-		{ ...valid, endTime: "2026-07-25T11:59:59.000Z" }, // ends before start
+		{ ...valid, endTime: undefined },
+		{ ...valid, endTime: "" },
+		{ ...valid, startTime: "1969-12-31T23:59:59.000Z" },
+		{ ...valid, endTime: "2026-07-25T11:59:59.000Z" },
 		{ ...valid, startTime: "yesterday" },
 		{ ...valid, traceId: "0".repeat(32) },
 		{ ...valid, spanId: "xyz" },

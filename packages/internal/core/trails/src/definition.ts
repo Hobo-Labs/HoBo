@@ -1,7 +1,3 @@
-/**
- * Trail definition model — versioned, composable, app-owned runbooks.
- * Parse-don't-validate: constructors are the only way to build definitions.
- */
 import { createHash } from "node:crypto";
 import { isJsonObject, type JsonValue } from "./json.js";
 
@@ -19,7 +15,6 @@ export type TrailStepKind =
 	| "compose"
 	| "custom";
 
-/** The closed pattern catalog, mirrored structurally from `@hobo/data-core`. */
 export const TRAIL_DATA_PATTERNS = Object.freeze([
 	"in-place-evolve",
 	"rebuild-and-swap",
@@ -34,63 +29,44 @@ export type TrailStep = Readonly<{
 	id: string;
 	kind: TrailStepKind;
 	description?: string;
-	/** Depends on other step ids within the same Trail. */
 	dependsOn?: readonly string[];
-	/** Platform recipe id when kind is compose. */
 	recipeId?: string;
-	/** Nested Trail id when composing another Trail. */
 	trailRef?: string;
-	/** Schema SQL (versioned) or desired-state hash. */
 	schema?: Readonly<{
 		mode: "versioned-sql" | "declarative-desired" | "expand-contract";
 		sql?: string;
 		desiredHash?: string;
 		version: string;
 	}>;
-	/** Data transform (script id or inline checksummed body — no secrets). */
 	data?: Readonly<{
 		mode: "bulk" | "delta" | "cdc-dual";
 		transformId: string;
 		checksum: `sha256:${string}`;
-		/**
-		 * The migration pattern this step realizes (ADR-0177 pattern catalog).
-		 * Optional so existing definitions keep their content hash.
-		 */
 		pattern?: TrailDataPattern;
 	}>;
-	/** Identity continuous — zero app fields required; platform derives MappingSpec. */
 	identity?: Readonly<{
-		/** Optional override; Matching supplies adapters when omitted. */
 		sourceAdapter?: string;
 		targetAdapter?: string;
-		/** Continuous dual is always preferred. */
 		continuous: true;
 		bindleConfigRequired: false;
 	}>;
-	/** Junction / overlay reachability for cross-cloud duals. */
 	junction?: Readonly<{
 		required: boolean;
 		sourceYard?: string;
 		targetYard?: string;
 	}>;
-	/** Validation oracle id (Golden suite target). */
 	oracleId?: string;
-	/** Progressive ramp via Harness when true. */
 	progressive?: boolean;
 }>;
 
 export type TrailDefinition = Readonly<{
 	schemaVersion: typeof TRAIL_DEFINITION_SCHEMA;
 	id: string;
-	/** Trail version (semver or timestamp-like). */
 	version: string;
 	description: string;
-	/** Target environment class. */
 	targets: readonly string[];
-	/** Other Trail ids this Trail depends on. */
 	dependsOnTrails?: readonly string[];
 	steps: readonly TrailStep[];
-	/** Platform continuous recipes embedded by id. */
 	recipeList?: readonly string[];
 	contentHash: `sha256:${string}`;
 }>;
@@ -105,10 +81,6 @@ export type TrailDefinitionInput = {
 	readonly recipeList?: readonly string[];
 };
 
-/**
- * Parse a Trail definition. Invalid shapes throw (parse-don't-validate).
- * Pure identity continuous trails need only recipeList: ["identity.continuous"].
- */
 export function defineTrail(input: TrailDefinitionInput): TrailDefinition {
 	if (!input.id || !input.version) {
 		throw Object.assign(new TypeError("trail id and version required"), {
@@ -122,7 +94,6 @@ export function defineTrail(input: TrailDefinitionInput): TrailDefinition {
 			code: "trail-definition-empty",
 		});
 	}
-	// Validate dependsOn within steps.
 	const ids = new Set(steps.map((s) => s.id));
 	for (const s of steps) {
 		for (const d of s.dependsOn ?? []) {
@@ -169,7 +140,6 @@ function parseStep(s: TrailStep): TrailStep {
 			{ code: "trail-step-pattern-unknown" },
 		);
 	}
-	// Fail closed: no plaintext secrets in definitions.
 	const blob = JSON.stringify(s);
 	if (
 		/(password|api[_-]?key|private[_-]?key|BEGIN (RSA |EC )?PRIVATE KEY)/i.test(
@@ -234,11 +204,6 @@ function stableStringify(value: JsonValue): string {
 	return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(",")}}`;
 }
 
-/**
- * Ensure validation/cutover never run before dual/schema/data work purely
- * because Kahn sorted free nodes alphabetically. Platform recipes alone do
- * not know app step ids — wire phase edges over the full step set.
- */
 export function wireTrailPhaseDependencies(
 	steps: readonly TrailStep[],
 ): readonly TrailStep[] {
@@ -286,11 +251,9 @@ export function wireTrailPhaseDependencies(
 	);
 }
 
-/** Topological order of steps (Kahn). Throws on cycles. */
 export function orderTrailSteps(
 	steps: readonly TrailStep[],
 ): readonly TrailStep[] {
-	// Wire phase edges first so cutover cannot beat dual by alphabetical id.
 	const wired = wireTrailPhaseDependencies(steps);
 	const byId = new Map(wired.map((s) => [s.id, s]));
 	const indeg = new Map<string, number>();
@@ -317,9 +280,6 @@ export function orderTrailSteps(
 		.sort();
 	const out: TrailStep[] = [];
 	while (q.length > 0) {
-		// `q.sort()` below re-orders the *remaining* queue, so this has to keep
-		// draining from the front; a cursor would sort already-visited entries
-		// back into play. `length > 0` does not narrow `shift()`, so guard it.
 		const id = q.shift();
 		if (id === undefined) break;
 		const step = byId.get(id);

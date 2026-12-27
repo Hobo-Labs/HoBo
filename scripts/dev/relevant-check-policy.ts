@@ -4,6 +4,7 @@ import {
 	effectTsgoTargetsForPackageDirs,
 	isGlobalEffectInput,
 } from "../checks/effect-tsgo.mts";
+import type { StateMachineSelection } from "../ci/state-machine-scope.mts";
 import {
 	REPO_SCAN_NODE_TESTS,
 	REPO_SCAN_VITEST_TESTS,
@@ -47,6 +48,7 @@ export type RelevantCheckPolicyOptions = {
 	includeBroadSweeps?: boolean;
 	workspaceTestsCoveredExternally?: boolean;
 	promotion?: boolean;
+	proofs?: StateMachineSelection | undefined;
 	pluginCheckCoveredExternally?: boolean;
 	pluginBuildCompleted?: boolean;
 	formatCoveredExternally?: boolean;
@@ -839,6 +841,17 @@ export function selectRelevantChecks(
 				"the aggregate state-machine verifier must keep its selection, shards and bounded parallel jobs",
 		});
 	}
+
+	if (options.proofs?.needed)
+		checks.push({
+			command: "node",
+			serial: true,
+			args: [
+				"scripts/checks/changed-proofs.mts",
+				...(options.proofs.skills === "all" ? [] : options.proofs.skills),
+			],
+			reason: `formal proofs read what changed (${options.proofs.reason}), and no pull request job runs them`,
+		});
 
 	if (
 		files.some(

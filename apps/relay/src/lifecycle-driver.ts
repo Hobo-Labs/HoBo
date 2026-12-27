@@ -3,7 +3,6 @@ import type { HostedLeaseStepKind } from "@hobo/ci-gh-actions";
 import type { RelayLeaseChange } from "@hobo/ci-gh-actions/relay-cache";
 import { RELAY_LIFECYCLE_OFFERS } from "./_generated-assets/relay-offers.js";
 
-// public-contract: capability profile id the registry resolves.
 export const LIFECYCLE_LEASE_DRIVER_PROFILE =
 	"lifecycle.lease-driver/v1" as const;
 
