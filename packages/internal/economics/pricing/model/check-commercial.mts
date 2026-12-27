@@ -142,7 +142,7 @@ ok(
 );
 projection(choice.initializer, "result.choice");
 deepStrictEqual(
-	maps.map((p) => p.name?.getText()),
+	maps.map((p) => (ts.isPropertyAssignment(p) ? p.name.getText() : undefined)),
 	["comparisons", "frontier"],
 );
 for (const field of maps) {
