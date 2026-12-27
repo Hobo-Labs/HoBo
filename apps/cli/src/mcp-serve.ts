@@ -21,7 +21,11 @@ import {
 	scopeRunVault,
 	whichOnPath,
 } from "@hobo/ci";
-import { deploymentIdFor, type YardRuntime } from "@hobo/commands";
+import {
+	createHoboCli,
+	deploymentIdFor,
+	type YardRuntime,
+} from "@hobo/commands";
 import { createBoundedFetchTransport } from "@hobo/core";
 import { prepareHoboHome } from "@hobo/core/hobo-home";
 import {
@@ -54,6 +58,12 @@ import {
 } from "./credentials-opensesame.js";
 import type { DeploymentRecords } from "./deployment-records.js";
 import { loadDeploymentRecordReaders } from "./deployment-records-adapter.js";
+import {
+	createGovernanceMonitor,
+	governanceAuditFile,
+	governanceOpener,
+} from "./governance-monitor.js";
+import { defaultHoboHome } from "./hobo-home.js";
 import { openHomeRuntime } from "./home-runtime.js";
 import {
 	createLocalObservationProjections,
@@ -221,7 +231,7 @@ export function composeHoboMcp(options: {
 	readonly relayLogin?: Partial<RelayLoginDeps> & { readonly waitMs?: number };
 	readonly monitor?: MonitorTarget;
 	readonly yardRuntime?: YardRuntime;
-	readonly signals?: ObservationProjections;
+	readonly evidence?: ObservationProjections;
 }) {
 	if (options.bitwardenRelay && (options.ephemeralOwner || options.delegatedCd))
 		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
@@ -1132,7 +1142,7 @@ export function composeHoboMcp(options: {
 			? {
 					projections: {
 						...localProjections(options.monitor, cli.deploymentRecords),
-						...options.signals,
+						...options.evidence,
 					},
 				}
 			: undefined),
@@ -1444,7 +1454,30 @@ export async function serveHoboMcp(
 				sleep,
 			})
 		: undefined;
-	const sources = [...LOCAL_OBSERVATION_SOURCES, ...(signals?.sources ?? [])];
+	const governance =
+		monitor?.govern === undefined
+			? undefined
+			: createGovernanceMonitor({
+					target: monitor,
+					owner: monitor.govern,
+					operator,
+					subjects: [
+						monitor.listen === undefined
+							? operator.subject
+							: monitoringWorkloadSubject(operator.tenant),
+					],
+					open: governanceOpener(monitor.cwd, process.env),
+					cli: createHoboCli(),
+					audit: governanceAuditFile(defaultHoboHome(process.env)),
+					now: Date.now,
+					sleep,
+					warn: (line) => console.error(line),
+				});
+	const evidence = signals ?? governance;
+	const sources = governance?.sources ?? [
+		...LOCAL_OBSERVATION_SOURCES,
+		...(signals?.sources ?? []),
+	];
 	const composed = composeHoboMcp({
 		output: io.output,
 		...(io.providerHost && !monitor
@@ -1458,10 +1491,10 @@ export async function serveHoboMcp(
 		projectDir: secretCaptureProjectDir(workingDir, process.env),
 		remote: true,
 		...(monitor ? { monitor } : undefined),
-		...(signals ? { signals: signals.projections } : undefined),
+		...(evidence ? { evidence: evidence.projections } : undefined),
 	});
-	const watching = signals?.watch(stopping.signal).catch((error: Error) => {
-		console.error(`hobo: signal evidence has stopped: ${error.message}`);
+	const watching = evidence?.watch(stopping.signal).catch((error: Error) => {
+		console.error(`hobo: monitoring evidence has stopped: ${error.message}`);
 	});
 	try {
 		if (monitor) await loadDeploymentRecordReaders();
@@ -1474,8 +1507,8 @@ export async function serveHoboMcp(
 				tenant: operator.tenant,
 				operator: operator.principal.id,
 				sources,
-				version: signals?.version ?? (async () => "local"),
-				isCurrent: signals?.isCurrent ?? (() => true),
+				version: evidence?.version ?? (async () => "local"),
+				isCurrent: evidence?.isCurrent ?? (() => true),
 				handOff: (line) => io.output.write(line),
 				now: Date.now,
 				sleep,
@@ -1484,18 +1517,18 @@ export async function serveHoboMcp(
 			return 0;
 		}
 		const grant = (version: string) =>
-			monitor && signals
+			monitor && evidence
 				? localMonitoringAuth(operator, monitor, {
 						sources,
 						version,
-						isCurrent: () => signals.isCurrent(version),
+						isCurrent: () => evidence.isCurrent(version),
 					})
 				: operator;
 		await serveMcpStdio({
 			server: composed.server,
 			auth: monitor ? localMonitoringAuth(operator, monitor) : operator,
-			...(signals
-				? { refreshAuth: async () => grant(await signals.version()) }
+			...(evidence
+				? { refreshAuth: async () => grant(await evidence.version()) }
 				: undefined),
 			input: io.input,
 			output: io.output,

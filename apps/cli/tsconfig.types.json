@@ -13,6 +13,7 @@
 		"test/live-cloudflare-restart.test.ts",
 		"test/cloudflare-restart-gate.test.ts",
 		"test/feature-command.test.ts",
+		"test/governance-monitor.test.ts",
 		"test/placement-fail-fast.test.ts",
 		"test/vercel-client.test-d.ts",
 		"test/deployment-records.test-d.ts",

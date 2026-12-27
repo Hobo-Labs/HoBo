@@ -241,6 +241,7 @@ export function memoizedImporter(importer: ModuleImporter): ModuleImporter {
 		if (!module) {
 			module = importer(path);
 			loaded.set(path, module);
+			module.catch(() => loaded.delete(path));
 		}
 		return module;
 	};

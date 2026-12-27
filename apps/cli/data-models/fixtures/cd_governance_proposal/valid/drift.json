@@ -1,0 +1,11 @@
+{
+	"v": 1,
+	"id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	"camp": "deploy/prod",
+	"owner": "Platform team",
+	"source": "governance-drift",
+	"evidence": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+	"impact": "Observed resources differ from desired state.",
+	"remediation": "Review the desired revision against the inventory before reconciliation.",
+	"proposedAt": "2026-12-26T03:00:00.000Z"
+}

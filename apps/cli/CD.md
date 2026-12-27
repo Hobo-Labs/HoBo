@@ -606,7 +606,9 @@ container runs the image instead, which this rule does not check.
 
 ### Reading drift
 
-`camp show <camp>` reports `drift` from the latest journaled observation.
+`camp show <camp>` reports `drift` from the latest journaled observation. Its
+`proposals` are the findings a [governance
+observer](README.md#governance-observation) recorded, oldest first.
 `drift.resources` lists each out-of-sync resource with its drift class and
 changed fields. `drift.proposedDiff` lists the same resources when the drift
 policy proposes a change, and is empty otherwise. The journal keeps field
