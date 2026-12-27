@@ -296,6 +296,11 @@ A restart resumes from this journal. It never repeats the reduction: a lost
 acknowledgement is resolved by reading the provider. Attempts for a Camp are at
 least 15 minutes apart.
 
+The host checks its lease, the deadline and cancellation again after recording
+the start and before requesting 0%. After reading the provider's status it
+checks the rollout ledger and lease again before requesting 5%. This keeps a
+delayed response from undoing another host's rollback.
+
 The deadline runs on its own one-second timer and reads only the journal and
 the provider's routing status. It also counts the hold by elapsed time, so a
 clock that steps back does not extend it. A stalled advisor, metrics source, approval or

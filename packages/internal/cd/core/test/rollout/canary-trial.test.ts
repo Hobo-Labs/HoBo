@@ -527,6 +527,28 @@ it("refuses any target but an owned staging canary and any grant but the operato
 	expect(w.traffic.percents(STAGING)).toEqual([5]);
 });
 
+it.each(["lease loss", "cancellation", "expiry"])(
+	"does not reduce traffic after %s during the trial start write",
+	async (cause) => {
+		const w = await world();
+		w.grants.approved = true;
+		const first = w.boot();
+		const controller = new AbortController();
+		const append = w.store.append.bind(w.store);
+		w.store.append = async (...args) => {
+			const result = await append(...args);
+			if (args[1][0]?.type === ROLLOUT_LEDGER.trialStarted) {
+				if (cause === "lease loss") first.host.leased = false;
+				else if (cause === "cancellation") controller.abort();
+				else w.advance(DURATION);
+			}
+			return result;
+		};
+		await first.trial.seek({ ...w.ctx, signal: controller.signal });
+		expect(w.traffic.percents(STAGING)).toEqual([5]);
+	},
+);
+
 it("fences out the host that lost the Camp lease", async () => {
 	const w = await world();
 	w.grants.approved = true;
@@ -555,6 +577,55 @@ it("gives way to an operator's rollback without returning traffic to the candida
 	w.advance(DURATION);
 	await drive(w, host, 3);
 	expect(await w.states()).toContain("superseded");
+	expect(w.traffic.percents(STAGING)).toEqual([5, 0]);
+});
+
+it("leaves restoration to the next owner if the lease is lost during the provider status read", async () => {
+	const w = await world();
+	w.grants.approved = true;
+	const first = w.boot();
+	await first.trial.seek(w.ctx);
+	await drive(w, first, 2);
+	w.advance(DURATION);
+	expect(await first.trial.guard(w.ctx)).toBe("restoring");
+	vi.spyOn(w.traffic, "status").mockImplementationOnce(async () => {
+		first.host.leased = false;
+		return null;
+	});
+	expect(await first.trial.guard(w.ctx)).toBe("no-lease");
+	expect(w.traffic.percents(STAGING)).toEqual([5, 0]);
+	expect(await w.boot().trial.guard(w.ctx)).toBe("restored");
+	expect(w.traffic.percents(STAGING)).toEqual([5, 0, 5]);
+});
+
+it("does not restore traffic after another host rolls back during the provider status read", async () => {
+	const w = await world();
+	w.grants.approved = true;
+	const first = w.boot();
+	await first.trial.seek(w.ctx);
+	await drive(w, first, 2);
+	w.advance(DURATION);
+	expect(await first.trial.guard(w.ctx)).toBe("restoring");
+	const { orchestrator } = w.boot();
+	const reached = Promise.withResolvers<void>();
+	const provider = Promise.withResolvers<null>();
+	vi.spyOn(w.traffic, "status").mockImplementationOnce(() => {
+		reached.resolve();
+		return provider.promise;
+	});
+	const restoring = first.trial.guard(w.ctx);
+	await reached.promise;
+	await orchestrator.rollback(
+		{ rolloutId: w.rolloutId, reason: "operator abort" },
+		w.ctx,
+	);
+	w.advance(CANARY_TRIAL_SETTLE_MS);
+	await orchestrator.tick(w.ctx);
+	expect(await orchestrator.get(w.rolloutId)).toMatchObject({
+		status: "rolled-back",
+	});
+	provider.resolve(null);
+	expect(await restoring).toBe("superseded");
 	expect(w.traffic.percents(STAGING)).toEqual([5, 0]);
 });
 

@@ -875,7 +875,9 @@ describe("rollout over Station cutover (end to end)", () => {
 
 	it("a canary trial returns to 5% through Station cutover", async () => {
 		const r = await reduced();
-		expect(await r.orchestrator.trials.restore(r, r.cdctx)).toBe("restored");
+		expect(
+			await r.orchestrator.trials.restore({ ...r, owned: () => true }, r.cdctx),
+		).toBe("restored");
 		expect(r.port.weights().at(-1)).toBe("blue:95,green:5");
 	});
 });

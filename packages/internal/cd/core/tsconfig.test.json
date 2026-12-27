@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true, "rootDir": ".", "target": "esnext" },
+  "include": [
+    "src",
+    "src/**/*.json",
+    "test/rollout/canary-trial.test.ts",
+    "test/service/canary-trials.test.ts"
+  ]
+}

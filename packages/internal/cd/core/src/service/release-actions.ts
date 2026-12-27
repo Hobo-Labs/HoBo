@@ -18,7 +18,8 @@ import type {
 } from "../_generated/cue/release_actions/types.js";
 import { parseDigest } from "../artifacts/digest.js";
 import { principalKey } from "../authz/authorizer.js";
-import type { ReleaseDecision } from "../authz/release.js";
+import { type ReleaseDecision, uncheckedDecision } from "../authz/release.js";
+import { UNCHECKED_AUTHORITY } from "../authz/unchecked.js";
 import type {
 	CdContext,
 	Digest,
@@ -123,6 +124,11 @@ export const RELEASE_ACTION_REASONS = {
 		"Select a retrievable and compatible recovery target.",
 	],
 	REVOKED: [403, "Refresh current role, approval and delegation authority."],
+	AUTHORITY_UNAVAILABLE: [
+		503,
+		UNCHECKED_AUTHORITY.AUTHORITY_UNAVAILABLE.remediation,
+	],
+	CANCELLED: [503, UNCHECKED_AUTHORITY.CANCELLED.remediation],
 } as const satisfies Record<ReleaseActionReason, readonly [number, string]>;
 
 export type ReleaseActionVerb = ReleaseActionRequest["verb"];
@@ -204,7 +210,7 @@ export interface ReleaseActionPorts {
 		request: ParsedReleaseActionRequest,
 		subject: ReleaseActionSubject,
 		ctx: CdContext,
-	): Promise<Pick<ReleaseDecision, "allowed" | "reason">>;
+	): Promise<Pick<ReleaseDecision, "allowed" | "reason" | "cause">>;
 	providerEvidence(
 		operationId: string,
 		ctx: CdContext,
@@ -406,6 +412,8 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 		string,
 		{ digest: Digest; result: Promise<ReleaseActionResponse> }
 	>();
+	const refusedAs = (reason: "DENIED" | "REVOKED", ctx: CdContext) =>
+		ctx.signal?.aborted ? "CANCELLED" : reason;
 	async function permitted(request: ReleaseActionRequest, ctx: CdContext) {
 		const people = chain(ctx.principal);
 		if (!people.length || ctx.signal?.aborted || ctx.tenant !== ports.tenant)
@@ -438,14 +446,16 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 				...context,
 				principal: structuredClone(context.principal),
 			});
-			if (!(await permitted(request, ctx))) return refuseProposal("DENIED");
+			if (!(await permitted(request, ctx)))
+				return refuseProposal(refusedAs("DENIED", ctx));
 			const subject = structuredClone(await ports.current(request, ctx));
 			if (!subject) return refuseProposal("NOT_FOUND");
 			const reason = guard(request, subject, ctx);
 			if (reason) return refuseProposal(reason);
 			const result = await readProposal(ports.proposals, request, subject, ctx);
 			if (!result.ok) return result;
-			if (!(await permitted(request, ctx))) return refuseProposal("REVOKED");
+			if (!(await permitted(request, ctx)))
+				return refuseProposal(refusedAs("REVOKED", ctx));
 			const current = await ports.current(request, ctx);
 			if (
 				!current ||
@@ -453,7 +463,7 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 				compareInstants(instant(ctx.now()), instant(subject.expiresAt)) >= 0
 			)
 				return refuseProposal("STALE_PLAN");
-			if (ctx.signal?.aborted) return refuseProposal("REVOKED");
+			if (ctx.signal?.aborted) return refuseProposal("CANCELLED");
 			return result;
 		} catch (error) {
 			return refuseProposal(
@@ -492,7 +502,8 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 		operation?: ReleaseActionIntent,
 	): Promise<ReleaseActionResponse> {
 		const denied = (reason: ReleaseActionReason) => response(reason, ctx.now());
-		if (!(await permitted(request, ctx))) return denied("REVOKED");
+		if (!(await permitted(request, ctx)))
+			return denied(refusedAs("REVOKED", ctx));
 		const refreshed = await ports.current(request, ctx);
 		if (!refreshed || digestOf(refreshed) !== digestOf(subject))
 			return denied("STALE_PLAN");
@@ -508,16 +519,16 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 				return denied("INSUFFICIENT_EVIDENCE");
 		}
 		const decision = await ports.authorize(request, refreshed, ctx);
+		const undecided = uncheckedDecision(decision);
+		if (undecided) return denied(undecided.reason);
 		if (!decision.allowed || decision.reason !== "AUTHORIZED")
 			return denied(failure(decision.reason));
 		const issueAfterAuthorization = await checkProposal(request, subject, ctx);
 		if (issueAfterAuthorization) return denied(issueAfterAuthorization);
-		if (
-			!(await permitted(request, ctx)) ||
-			ctx.signal?.aborted ||
-			ctx.now() >= subject.expiresAt
-		)
-			return denied("REVOKED");
+		if (!(await permitted(request, ctx)))
+			return denied(refusedAs("REVOKED", ctx));
+		if (ctx.signal?.aborted) return denied("CANCELLED");
+		if (ctx.now() >= subject.expiresAt) return denied("STALE_PLAN");
 		let result: Awaited<Result>;
 		try {
 			if (request.verb === "inspect-source")
@@ -648,11 +659,9 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 		if (reason) return denied(reason);
 		const issueBeforeClaim = await checkProposal(request, subject, ctx);
 		if (issueBeforeClaim) return denied(issueBeforeClaim);
-		if (
-			ctx.signal?.aborted ||
-			compareInstants(instant(ctx.now()), instant(subject.expiresAt)) >= 0
-		)
-			return denied("REVOKED");
+		if (ctx.signal?.aborted) return denied("CANCELLED");
+		if (compareInstants(instant(ctx.now()), instant(subject.expiresAt)) >= 0)
+			return denied("STALE_PLAN");
 		const operationId = releaseOperationId({
 			plan: subject,
 			targetId: subject.targetId,

@@ -323,7 +323,8 @@ export function createCanaryTrial(
 	}
 
 	async function seek(ctx: CdContext): Promise<CanaryTrialStatus> {
-		if (!deps.lease()) return "no-lease";
+		const lease = deps.lease();
+		if (!lease) return "no-lease";
 		const { seq, attempts } = await read();
 		const last = attempts.at(-1);
 		if (last && !settled(last)) return last.state;
@@ -423,6 +424,8 @@ export function createCanaryTrial(
 			verified: false,
 		};
 		if (ctx.signal?.aborted) return "idle";
+		const owned = () => deps.lease()?.fence === lease.fence;
+		if (!owned()) return "no-lease";
 		dispatching = attempt.receipt;
 		try {
 			await record(seq, attempt, ctx);
@@ -433,7 +436,7 @@ export function createCanaryTrial(
 					receipt: attempt.receipt,
 					durationMs,
 					deadlineAtMs: attempt.deadlineAtMs,
-					owned: () => deps.lease() !== undefined,
+					owned,
 				},
 				ctx,
 			);
@@ -448,7 +451,8 @@ export function createCanaryTrial(
 		const open = attempts.at(-1);
 		if (!open) return undefined;
 		if (settled(open)) return open.state === "escalated" ? "halted" : undefined;
-		if (!deps.lease()) return "no-lease";
+		const lease = deps.lease();
+		if (!lease) return "no-lease";
 		const { rolloutId, receipt } = open;
 		const id = rolloutId as RolloutId;
 		if (seen?.receipt !== receipt) seen = { receipt, atMs: elapsed() };
@@ -479,7 +483,9 @@ export function createCanaryTrial(
 			return move(last === "voided" ? "abandoned" : "reduced");
 		}
 		if (open.state !== "restoring") return due ? move("restoring") : open.state;
-		const result = await trials.restore({ rolloutId: id, receipt }, ctx);
+		const owned = () => deps.lease()?.fence === lease.fence;
+		const result = await trials.restore({ rolloutId: id, receipt, owned }, ctx);
+		if (!owned()) return "no-lease";
 		if (result === "restored") return move("restored");
 		if (result === "superseded") return move("superseded");
 		return ctx.now() > open.atMs + CANARY_TRIAL_SETTLE_MS

@@ -16,6 +16,14 @@ import {
 	recheckReleasePlan,
 } from "../promotion/release-plan.js";
 import { principalKey } from "./authorizer.js";
+import { undecidedPolicy } from "./errors.js";
+import {
+	AuthorityUnchecked,
+	assertActive,
+	safeCause,
+	type UncheckedReason,
+	unchecked,
+} from "./unchecked.js";
 
 export const RELEASE_DECIDED = "release.AuthorizationDecided";
 const governed = {
@@ -84,7 +92,7 @@ export type ReleaseAuthorityDeps = CdBase &
 		>;
 	}>;
 
-type Reason =
+type CheckedReason =
 	| "AUTHORIZED"
 	| "REVOKED"
 	| "WRONG_TARGET"
@@ -94,13 +102,48 @@ type Reason =
 	| "INCOMPATIBLE"
 	| "UNTRUSTED_PUBLISHER"
 	| "BUILD_REQUIRED"
-	| "INSUFFICIENT_EVIDENCE"
+	| "INSUFFICIENT_EVIDENCE";
+export type ReleaseDecisionReason =
+	| CheckedReason
+	| UncheckedReason
 	| "AUDIT_UNAVAILABLE";
 export type ReleaseDecision = Readonly<{
 	allowed: boolean;
-	reason: Reason;
+	reason: ReleaseDecisionReason;
 	decisionId: Digest;
+	cause?: string;
 }>;
+
+const UNCHECKED_BY = {
+	AUTHORIZED: undefined,
+	REVOKED: undefined,
+	WRONG_TARGET: undefined,
+	SELF_APPROVAL: undefined,
+	STALE_PLAN: undefined,
+	APPROVAL_REQUIRED: undefined,
+	INCOMPATIBLE: undefined,
+	UNTRUSTED_PUBLISHER: undefined,
+	BUILD_REQUIRED: undefined,
+	INSUFFICIENT_EVIDENCE: undefined,
+	AUTHORITY_UNAVAILABLE: "AUTHORITY_UNAVAILABLE",
+	CANCELLED: "CANCELLED",
+	AUDIT_UNAVAILABLE: "AUTHORITY_UNAVAILABLE",
+} as const satisfies Record<ReleaseDecisionReason, UncheckedReason | undefined>;
+
+export function uncheckedDecision(
+	decision: Pick<ReleaseDecision, "reason" | "cause">,
+): AuthorityUnchecked | undefined {
+	const reason = UNCHECKED_BY[decision.reason];
+	return reason && new AuthorityUnchecked(reason, decision.cause);
+}
+
+export function decidedAuthority(
+	decision: Pick<ReleaseDecision, "allowed" | "reason" | "cause">,
+): boolean {
+	const undecided = uncheckedDecision(decision);
+	if (undecided) throw undecided;
+	return decision.allowed && decision.reason === "AUTHORIZED";
+}
 
 function may(role: ReleaseRole | undefined, action: ReleaseAction) {
 	switch (role) {
@@ -197,13 +240,13 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 		ctx: CdContext,
 		binding: Digest,
 		purpose: Privileged,
-	): Promise<Reason> {
+	): Promise<ReleaseDecisionReason> {
 		const { plan, operation, targetId, stepId, action, costMinor, resolution } =
 			request;
+		assertActive(ctx);
 		if (
 			!Object.hasOwn(governed, action) ||
 			!privileged(purpose) ||
-			ctx.signal?.aborted ||
 			!(await authorizedChain(ctx.principal, request, action))
 		)
 			return "REVOKED";
@@ -264,9 +307,19 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 			},
 			ctx,
 		);
+		if (!audit.ok) {
+			const failed = audit.reasons.find((row) => undecidedPolicy(row.code));
+			if (failed)
+				throw new AuthorityUnchecked(
+					"AUTHORITY_UNAVAILABLE",
+					`${failed.code}: ${failed.message}`,
+				);
+			return "REVOKED";
+		}
 		if (
-			!audit.ok ||
-			(audit.value.proposalOnly && action !== "inspect" && action !== "propose")
+			audit.value.proposalOnly &&
+			action !== "inspect" &&
+			action !== "propose"
 		)
 			return "REVOKED";
 		if (action === "inspect") return "AUTHORIZED";
@@ -297,10 +350,8 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 			)
 				return "INSUFFICIENT_EVIDENCE";
 		} else if (resolution !== undefined) return "INCOMPATIBLE";
-		if (
-			compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0 ||
-			ctx.signal?.aborted
-		)
+		assertActive(ctx);
+		if (compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0)
 			return "STALE_PLAN";
 		if (action === "propose") {
 			if (facts.decision !== undefined) return "STALE_PLAN";
@@ -354,22 +405,29 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 					resolution ?? null,
 				])
 			: digestOf([d.tenant, "wrong-target"]);
-		let reason: Reason = "WRONG_TARGET";
+		let reason: ReleaseDecisionReason = "WRONG_TARGET";
+		let cause: string | undefined;
 		if (scoped) {
 			try {
 				reason = await check(request, ctx, binding, purpose);
-			} catch {
-				reason = "REVOKED";
+			} catch (error) {
+				const failure = unchecked(error, ctx);
+				reason = failure.reason;
+				cause = failure.detail;
 			}
 		}
-		if (
-			reason === "AUTHORIZED" &&
-			(ctx.signal?.aborted ||
-				compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0)
-		)
-			reason = "STALE_PLAN";
+		function lapsed(): "CANCELLED" | "STALE_PLAN" | undefined {
+			if (ctx.signal?.aborted) return "CANCELLED";
+			return compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0
+				? "STALE_PLAN"
+				: undefined;
+		}
+		if (reason === "AUTHORIZED") reason = lapsed() ?? reason;
+		if (reason === "REVOKED" && ctx.signal?.aborted) reason = "CANCELLED";
 		const verb = Object.hasOwn(governed, action) ? action : "unknown";
-		async function record(reason: Reason): Promise<ReleaseDecision> {
+		async function record(
+			reason: ReleaseDecisionReason,
+		): Promise<ReleaseDecision> {
 			const decisionId = digestOf([
 				binding,
 				verb,
@@ -377,29 +435,50 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 				ctx.now(),
 				reason,
 			]);
+			let failure: string | undefined;
 			try {
 				const saved = await appendOnce({
+					failed: (error) => {
+						failure = safeCause(error);
+					},
 					store: d.store,
 					streamId: `cd-release-audit-${binding}`,
 					tenant: d.tenant,
 					actor,
 					type: RELEASE_DECIDED,
 					idempotencyKey: decisionId,
-					data: { decisionId, binding, action: verb, reason },
+					data: {
+						decisionId,
+						binding,
+						action: verb,
+						reason,
+						...(cause ? { cause } : undefined),
+					},
 				});
 				if (saved && saved.tenant === d.tenant) {
-					if (
-						reason === "AUTHORIZED" &&
-						(ctx.signal?.aborted ||
-							compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0)
-					)
-						return record("STALE_PLAN");
-					return { allowed: reason === "AUTHORIZED", reason, decisionId };
+					const ended = reason === "AUTHORIZED" ? lapsed() : undefined;
+					if (ended) return record(ended);
+					return {
+						allowed: reason === "AUTHORIZED",
+						reason,
+						decisionId,
+						...(cause ? { cause } : undefined),
+					};
 				}
-			} catch {
-				return { allowed: false, reason: "AUDIT_UNAVAILABLE", decisionId };
+			} catch (error) {
+				return {
+					allowed: false,
+					reason: "AUDIT_UNAVAILABLE",
+					decisionId,
+					cause: safeCause(error),
+				};
 			}
-			return { allowed: false, reason: "AUDIT_UNAVAILABLE", decisionId };
+			return {
+				allowed: false,
+				reason: "AUDIT_UNAVAILABLE",
+				decisionId,
+				...(failure ? { cause: failure } : undefined),
+			};
 		}
 		return record(reason);
 	}
@@ -407,7 +486,8 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 		authorize,
 		async dispatch(request: ReleaseDispatch, ctx: CdContext) {
 			return (
-				privileged(request.action) && (await authorize(request, ctx)).allowed
+				privileged(request.action) &&
+				decidedAuthority(await authorize(request, ctx))
 			);
 		},
 	};

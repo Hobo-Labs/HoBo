@@ -1490,6 +1490,8 @@ export function createRolloutOrchestrator(
 		},
 		async reduce(input, ctx) {
 			const { rolloutId, campId, receipt, deadlineAtMs } = input;
+			const allowed = () =>
+				!ctx.signal?.aborted && ctx.now() < deadlineAtMs && input.owned();
 			const opened = await exclusive(rolloutId, async () => {
 				const state = await load(rolloutId);
 				const servingPlanId = state?.serving.get(campId);
@@ -1498,8 +1500,7 @@ export function createRolloutOrchestrator(
 					!servingPlanId ||
 					state.trials.has(receipt) ||
 					!(await trialReady(state, campId, input.durationMs)) ||
-					ctx.now() >= deadlineAtMs ||
-					!input.owned()
+					!allowed()
 				)
 					return undefined;
 				return append(
@@ -1525,7 +1526,12 @@ export function createRolloutOrchestrator(
 					ctx,
 				);
 			});
-			if (!opened?.trial) return false;
+			if (
+				opened?.trial?.receipt !== receipt ||
+				opened.trial.restoring ||
+				!allowed()
+			)
+				return false;
 			const limit = AbortSignal.timeout(Math.max(1, deadlineAtMs - ctx.now()));
 			const ack = await shiftTraffic(
 				opened,
@@ -1559,25 +1565,31 @@ export function createRolloutOrchestrator(
 				return "voided";
 			});
 		},
-		async restore({ rolloutId, receipt }, ctx) {
+		async restore({ rolloutId, receipt, owned }, ctx) {
 			return exclusive(rolloutId, async () => {
-				let state = await load(rolloutId);
-				const trial = state?.trial;
-				if (!state || trial?.receipt !== receipt)
-					return state?.trials.get(receipt) === "restored"
+				const closed = (ledger: RolloutLedgerState | undefined) =>
+					ledger?.trials.get(receipt) === "restored"
 						? "restored"
 						: "superseded";
+				const initial = await load(rolloutId);
+				const trial = initial?.trial;
+				if (!initial || trial?.receipt !== receipt) return closed(initial);
+				if (!owned()) return "pending";
 				if (!trial.restoring)
-					state = await append(
-						state,
+					await append(
+						initial,
 						ROLLOUT_LEDGER.trialRestoring,
 						bodies.trialRestoring(receipt, ctx.now()),
 						ctx,
 					);
 				const campId = asCamp(trial.campId);
 				const planId = trial.restorePlanId as RoutingPlanId;
-				if (!(await trafficObserved(campId, planId))) {
-					if (trial.acknowledged.has("restore")) return "pending";
+				const active = await trafficObserved(campId, planId);
+				let state = await load(rolloutId);
+				if (state?.trial?.receipt !== receipt) return closed(state);
+				if (!owned()) return "pending";
+				if (!active) {
+					if (state.trial.acknowledged.has("restore")) return "pending";
 					const ack = await shiftTraffic(
 						state,
 						campId,

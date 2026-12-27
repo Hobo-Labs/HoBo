@@ -37,5 +37,6 @@ Nod with Pi, fx or OpenCode
   https://github.com/vercel/ai
 
 Local AI
+  https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct/tree/a10cc1512eabd3dde888204e902eca88bddb4951
   https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/tree/12fd25f77366fa6b3b4b768ec3050bf629380bac
   https://github.com/huggingface/transformers.js/tree/3.8.1

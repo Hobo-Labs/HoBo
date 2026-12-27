@@ -979,7 +979,11 @@ export interface RolloutTrials {
 		ctx: CdContext,
 	): Promise<boolean>;
 	restore(
-		input: Readonly<{ rolloutId: RolloutId; receipt: string }>,
+		input: Readonly<{
+			rolloutId: RolloutId;
+			receipt: string;
+			owned: () => boolean;
+		}>,
 		ctx: CdContext,
 	): Promise<"restored" | "pending" | "superseded">;
 }

@@ -12,6 +12,13 @@ then ENFORCE) and observed continuously as posture.
 - Runbooks: [`docs/runbooks/cd/`](../../../../docs/runbooks/cd/index.md)
 - Operator surface (`hobo cd`, `hobo serve cd`, `hobo incident`): `apps/cli/CD.md`
 
+## Verify staging canary trials
+
+Run `pnpm run typecheck` in this package to check the source and the rollout
+and service tests for staging canary trials. The tests use Node's
+`Promise.withResolvers` and `Array.fromAsync`. Their TypeScript project checks
+those APIs without emitting files or changing the build target.
+
 ## OCI discovery
 
 For version selection, discovery checks each selected tag with HEAD. Tags

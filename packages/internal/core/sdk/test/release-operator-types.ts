@@ -1,4 +1,5 @@
 import {
+	type CampGovernance,
 	type ReleaseCommand,
 	type ReleaseOperatorOptions,
 	releaseOperator,
@@ -22,6 +23,9 @@ export type ActorBound = Assert<
 >;
 export type WeakTrustRejected = Assert<
 	"unverified" extends ReleaseOperatorOptions["minimumAssurance"] ? false : true
+>;
+export type BudgetNeverReported = Assert<
+	CampGovernance["budget"]["state"] extends "unsupported" ? true : false
 >;
 
 export async function operatorSession(
