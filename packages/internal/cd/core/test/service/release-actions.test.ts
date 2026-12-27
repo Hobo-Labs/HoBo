@@ -15,6 +15,7 @@ import {
 	keepSetCommand,
 	parseReleaseActionResponse,
 	RELEASE_ACTION_REASONS,
+	RecoveryRefused,
 	type ReleaseActionIntent,
 	type ReleaseActionPorts,
 	type ReleaseActionRequest,
@@ -570,6 +571,60 @@ describe("release actions", () => {
 				.status,
 		).toBe(503);
 	});
+	it.each([
+		["before the claim", 1, 0],
+		["after the claim", 2, 2],
+	])(
+		"names the safe Set of a recovery refused %s, also when it is asked again",
+		async (_when, refusedAt, written) => {
+			const h = host("incident-operator");
+			const safeSetId = `set_${"a".repeat(32)}`;
+			const { current } = h.ports;
+			let reads = 0;
+			const service = createReleaseActionService({
+				...h.ports,
+				async current(action, ctx) {
+					if (++reads >= refusedAt)
+						throw new RecoveryRefused(action, safeSetId);
+					return current(action, ctx);
+				},
+			});
+			const refused = await service.dispatch(request("recover"), h.ctx);
+			expect(refused).toMatchObject({
+				decision: "denied",
+				reason: "RECOVERY_UNAVAILABLE",
+				app,
+				subjectId,
+				safeSetId,
+			});
+			expect(parseReleaseActionResponse(refused)).toEqual(refused);
+			expect(
+				parseReleaseActionResponse({
+					...refused,
+					reason: "STALE_PLAN",
+					remediation: RELEASE_ACTION_REASONS.STALE_PLAN[1],
+				}),
+			).toBeUndefined();
+			expect(await service.dispatch(request("recover"), h.ctx)).toEqual(
+				refused,
+			);
+			expect(h.append).toHaveBeenCalledTimes(written);
+			expect(h.calls).toEqual([]);
+			const stranger = createReleaseActionService({
+				...h.ports,
+				role: async () => "executor",
+				current: async (action) => {
+					throw new RecoveryRefused(action, safeSetId);
+				},
+			});
+			const denied = await stranger.dispatch(
+				{ ...request("recover"), idempotencyKey: "stranger" },
+				h.ctx,
+			);
+			expect(denied.reason).toBe("DENIED");
+			expect(denied.safeSetId).toBeUndefined();
+		},
+	);
 	it("binds the endpoint to one strict OpenAPI operation and rejects invalid transport before service", async () => {
 		const h = host("executor");
 		const dispatch = vi.spyOn(h.service, "dispatch");

@@ -131,6 +131,48 @@ describe("a rollback that crosses an earlier contract", () => {
 		expect((await running()).build).toBe("fb");
 	});
 
+	it("is reviewed by the same rule, and the gate learns which contracts the restored Set follows", async () => {
+		const { h, promote, back } = shop();
+		const a = await promote("fa");
+		const b = await promote("fb", "orders-v2");
+		const c = await promote("fc");
+		const review = (toSetId: SetId) =>
+			h.service.reviewRollback({ campId: DEV, toSetId }, h.ctx());
+		const follows = { safe: true, followedContracts: ["orders-v2"] };
+		expect(await review(a.set)).toEqual({ safe: false, safeSetId: b.set });
+		expect(await review(b.set)).toEqual(follows);
+		for (const { set } of [b, c]) {
+			expect(await back(set)).toBeUndefined();
+			expect(h.gate.calls.at(-1)?.followedContracts).toEqual(["orders-v2"]);
+		}
+		expect(await review(b.set)).toEqual(follows);
+	});
+
+	it.each([
+		["offline", { safe: false }],
+		["in-progress", { safe: false }],
+		["not-contracted", { safe: true, followedContracts: [] }],
+		["contracted", { safe: false }],
+	] as const)(
+		"reviews an unrecorded contract that reads %s without recording it",
+		async (reading, expected) => {
+			const { h, trail, promote } = shop();
+			const a = await promote("fa");
+			trail.finishes = false;
+			const b = await promote("fb", "orders-v2");
+			trail.reading = reading;
+			const before = h.store.all.length;
+			const review = (toSetId: SetId) =>
+				h.service.reviewRollback({ campId: DEV, toSetId }, h.ctx());
+			expect(await review(a.set)).toEqual(expected);
+			expect(await review(b.set)).toEqual({
+				safe: true,
+				followedContracts: reading === "contracted" ? ["orders-v2"] : [],
+			});
+			expect(h.store.all).toHaveLength(before);
+		},
+	);
+
 	it("names the newest of two contracts and a Set that follows both", async () => {
 		const { h, promote, back } = shop();
 		const a = await promote("fa");

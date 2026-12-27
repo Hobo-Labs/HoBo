@@ -158,6 +158,12 @@ is from before the `contract`:
   Set it copied. Without that name, every earlier Set with the same build and plan
   must be safe.
 
+`reviewRollback` answers with this rule for a Set without changing the Camp or
+its journal, so a reviewed recovery is refused before it is approved. A rollback
+passes the completed migrations that its target follows to `DeployGate` as
+`followedContracts`. A gate that guards write authority can then tell a Set that
+reads the new data shape from one that does not.
+
 One rule covers every migration that ran on the Camp, whichever Set is current:
 
 - A rollback, an abort and a group compensation never restore a Set from before a

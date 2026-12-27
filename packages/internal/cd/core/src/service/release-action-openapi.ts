@@ -76,6 +76,7 @@ export function releaseActionOpenApi(
 			subjectId: { oneOf: [name, digest] },
 			operationId: digest,
 			evidenceRefs: { type: "array", items: digest, maxItems: 64 },
+			safeSetId: { type: "string", pattern: "^set_[0-9a-f]{32}$" },
 		},
 		["v", "decision", "reason", "remediation", "observedAt", "evidenceRefs"],
 	);
@@ -111,6 +112,13 @@ export function releaseActionOpenApi(
 					},
 				},
 				not: { required: ["operationId"] },
+			},
+		],
+		anyOf: [
+			{ not: { required: ["safeSetId"] } },
+			{
+				properties: { reason: { const: "RECOVERY_UNAVAILABLE" } },
+				required: ["app", "subjectId"],
 			},
 		],
 	};

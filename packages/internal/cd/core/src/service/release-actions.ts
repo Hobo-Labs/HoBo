@@ -177,6 +177,15 @@ export type ReleaseActionIntent = Readonly<{
 	subject: ReleaseActionSubject;
 	request: ParsedReleaseActionRequest;
 }>;
+export class RecoveryRefused extends Error {
+	override readonly name = "RecoveryRefused";
+	constructor(
+		readonly scope: Pick<ReleaseActionRequest, "app" | "subjectId">,
+		readonly safeSetId?: string,
+	) {
+		super("The selected recovery would cross a data contract");
+	}
+}
 type Result = Promise<Outcome<readonly Digest[]>>;
 export interface ReleaseActionPorts {
 	readonly proposals?: ReleaseProposalReads;
@@ -243,6 +252,16 @@ function response(
 		...(operationId ? { operationId } : undefined),
 	};
 }
+function refusedRecovery(
+	observedAt: number,
+	request: ReleaseActionRequest,
+	safeSetId: string | undefined,
+): ReleaseActionResponse {
+	return {
+		...response("RECOVERY_UNAVAILABLE", observedAt, request),
+		...(safeSetId && { safeSetId }),
+	};
+}
 function failure(code?: string): ReleaseActionReason {
 	const parsed = checkReleaseActionReason(code);
 	return parsed.ok &&
@@ -307,6 +326,11 @@ export function parseReleaseActionResponse(
 		return;
 	if (Boolean(value.app) !== Boolean(value.subjectId)) return;
 	if ((value.decision === "inspected" || value.operationId) && !value.app)
+		return;
+	if (
+		value.safeSetId &&
+		(value.reason !== "RECOVERY_UNAVAILABLE" || !value.app)
+	)
 		return;
 	if (sensitive(value)) return;
 	return value;
@@ -431,8 +455,12 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 				return refuseProposal("STALE_PLAN");
 			if (ctx.signal?.aborted) return refuseProposal("REVOKED");
 			return result;
-		} catch {
-			return refuseProposal("UNAVAILABLE");
+		} catch (error) {
+			return refuseProposal(
+				error instanceof RecoveryRefused
+					? "RECOVERY_UNAVAILABLE"
+					: "UNAVAILABLE",
+			);
 		}
 	}
 	async function checkProposal(
@@ -591,7 +619,13 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 							operationId,
 							value.evidenceRefs,
 						);
-					} else decision = response(value.reason, value.observedAt);
+					} else if (value.safeSetId)
+						decision = refusedRecovery(
+							value.observedAt,
+							request,
+							value.safeSetId,
+						);
+					else decision = response(value.reason, value.observedAt);
 				}
 			}
 			return (
@@ -643,8 +677,10 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 			return (await recorded()) ?? denied("UNAVAILABLE");
 		}
 		const command = { request, requestDigest, operationId, subject };
-		const result = await call(request, subject, ctx, command).catch(() =>
-			denied("UNAVAILABLE"),
+		const result = await call(request, subject, ctx, command).catch((error) =>
+			error instanceof RecoveryRefused
+				? refusedRecovery(ctx.now(), request, error.safeSetId)
+				: denied("UNAVAILABLE"),
 		);
 		try {
 			const committed = await ports.journal.append(
@@ -671,8 +707,9 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 		context: CdContext,
 	): Promise<ReleaseActionResponse> {
 		const at = context.now();
+		let request: ParsedReleaseActionRequest | undefined;
 		try {
-			const request = parseReleaseActionRequest(input);
+			request = parseReleaseActionRequest(input);
 			if (!request) return response("INVALID_REQUEST", at);
 			const ctx = Object.freeze({
 				...context,
@@ -707,8 +744,10 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 			} finally {
 				active.delete(stream);
 			}
-		} catch {
-			return response("UNAVAILABLE", at);
+		} catch (error) {
+			return request && error instanceof RecoveryRefused
+				? refusedRecovery(at, request, error.safeSetId)
+				: response("UNAVAILABLE", at);
 		}
 	}
 	return { dispatch, preview };

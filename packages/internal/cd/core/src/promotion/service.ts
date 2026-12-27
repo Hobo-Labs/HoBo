@@ -89,6 +89,7 @@ import type {
 	PromotionService,
 	PromotionTickOptions,
 	Refusal,
+	RollbackReviews,
 	RolloutId,
 	SetId,
 	SetResolver,
@@ -322,6 +323,12 @@ type CrossedContract = Readonly<{
 	resumes: boolean;
 }>;
 
+type SettledContract = Readonly<{
+	promotionId: string;
+	state: ContractState;
+	alone: boolean;
+}>;
+
 function crossesContract(crossed: CrossedContract): Refusal {
 	const { campId, targetSetId, migrationId, promotionId, state, safeSetId } =
 		crossed;
@@ -374,6 +381,8 @@ const UNCLAIMED: CampClaim = {
 	run: () => Promise.reject(new CampClaimNeeded()),
 	release: () => Promise.resolve(),
 };
+
+const READ_ONLY: CampClaim = { ...UNCLAIMED, run: (read) => read() };
 
 function contended(campId: CampId, contention: CampContention): ReasonRecord {
 	return contention.state === "held"
@@ -500,7 +509,8 @@ function isDriverOnly(request: PromotionRecord): boolean {
 }
 
 type PromotionWithPreviews = PromotionService &
-	PreviewEnvironments & {
+	PreviewEnvironments &
+	RollbackReviews & {
 		readonly releasePreviews:
 			| ReturnType<typeof createReleasePreviews>
 			| undefined;
@@ -2134,7 +2144,7 @@ export function createPromotionService(
 		if (!migrationId) return "not-contracted";
 		const campId = asCamp(progress.campId);
 		const state = await readContract(campId, migrationId, ctx, claim);
-		if (state === "contracted")
+		if (state === "contracted" && claim !== READ_ONLY)
 			await appendStep(view, campId, STEP.contracted, migrationId, ctx, claim);
 		return state;
 	}
@@ -2243,18 +2253,13 @@ export function createPromotionService(
 		return [...migrations.values()];
 	}
 
-	async function crossedContract(
+	async function contractsOf(
 		campId: CampId,
-		targetSetId: string,
 		all: readonly PromotionView[],
 		ctx: CdContext,
 		claim: CampClaim,
-		settled?: Readonly<{
-			promotionId: string;
-			state: ContractState;
-			alone: boolean;
-		}>,
-	): Promise<CrossedContract | undefined> {
+		settled?: SettledContract,
+	) {
 		const migrations = await migrationRuns(campId, all);
 		if (migrations.length === 0) return undefined;
 		const sets = await setsOf(campId);
@@ -2306,6 +2311,36 @@ export function createPromotionService(
 					follows: followersOf(sets, binding.since, carriers, copies).surely,
 				});
 		}
+		return { sets, contracts };
+	}
+
+	async function followedContracts(
+		campId: CampId,
+		targetSetId: string,
+		all: readonly PromotionView[],
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<readonly string[]> {
+		const { contracts = [] } =
+			(await contractsOf(campId, all, ctx, claim)) ?? {};
+		return contracts
+			.filter(
+				({ state, follows }) => state === "contracted" && follows(targetSetId),
+			)
+			.map(({ migrationId }) => migrationId);
+	}
+
+	async function crossedContract(
+		campId: CampId,
+		targetSetId: string,
+		all: readonly PromotionView[],
+		ctx: CdContext,
+		claim: CampClaim,
+		settled?: SettledContract,
+	): Promise<CrossedContract | undefined> {
+		const known = await contractsOf(campId, all, ctx, claim, settled);
+		if (!known) return undefined;
+		const { sets, contracts } = known;
 		const crossed = contracts
 			.reverse()
 			.filter(
@@ -2872,6 +2907,13 @@ export function createPromotionService(
 				resolved: after,
 				windows: [],
 				current,
+				followedContracts: await followedContracts(
+					campId,
+					target.setId,
+					await views(),
+					ctx,
+					claim,
+				),
 			},
 			ctx,
 		);
@@ -3661,6 +3703,32 @@ export function createPromotionService(
 				promotionIdFor(d.tenant, input.idempotencyKey),
 				ctx,
 			);
+		},
+
+		async reviewRollback({ campId, toSetId }, ctx) {
+			const all = await views();
+			const crossed = await crossedContract(
+				campId,
+				toSetId,
+				all,
+				ctx,
+				READ_ONLY,
+			);
+			if (crossed)
+				return {
+					safe: false,
+					...(crossed.safeSetId && { safeSetId: asSet(crossed.safeSetId) }),
+				};
+			return {
+				safe: true,
+				followedContracts: await followedContracts(
+					campId,
+					toSetId,
+					all,
+					ctx,
+					READ_ONLY,
+				),
+			};
 		},
 
 		async rollback(input, ctx) {
