@@ -2573,6 +2573,88 @@ describe("planDependentTests", () => {
 			});
 	});
 
+	describe("a Vitest config named by the test script", () => {
+		const treeWith = (scripts: Readonly<Record<string, string>>) =>
+			extend(
+				{
+					...repo,
+					workspaces: Object.keys(scripts).map((name) => ({
+						dir: `packages/${name}`,
+						name: `@t/${name}`,
+						dependencies: [],
+					})),
+				},
+				{
+					"vitest.config.ts":
+						'new URL("./test/setup/homes.ts", import.meta.url);\n',
+					"test/setup/homes.ts": "export {};\n",
+					"test/setup/unnamed.ts": "export {};\n",
+					"test/setup/other.ts": "export {};\n",
+					"packages/own/vitest.config.ts":
+						'import "../../test/setup/other.ts";\n',
+					"packages/own/vitest.named.config.ts":
+						'import "../../test/setup/unnamed.ts";\n',
+					...Object.fromEntries(
+						Object.entries(scripts).flatMap(([name, test]) => [
+							[`packages/${name}/package.json`, manifest(`@t/${name}`, test)],
+							[`packages/${name}/test/${name}.test.ts`, "export {};\n"],
+						]),
+					),
+				},
+			);
+		const none = { full: [], subsets: {}, skipped: [] };
+
+		for (const flag of [
+			"--config ../../vitest.config.ts",
+			"--config=../../vitest.config.ts",
+			"-c ../../vitest.config.ts test/",
+		])
+			for (const path of ["vitest.config.ts", "test/setup/homes.ts"])
+				it(`runs the whole workspace when ${path} changes and a package shares it with ${flag}`, () => {
+					const tree = treeWith({
+						alone: "vitest run",
+						shares: `vitest run ${flag}`,
+					});
+					assert.deepEqual(planDependentTests([path], tree), {
+						mode: "all",
+						reason:
+							"vitest.config.ts, which packages share, reaches this change",
+					});
+				});
+
+		it("runs nothing when no test script names the shared config or it does not reach the change", () => {
+			const unnamed = treeWith({
+				alone: "vitest run",
+				other: "node check.mts --config ../../vitest.config.ts && vitest run",
+			});
+			const named = treeWith({
+				shares: "vitest run --config ../../vitest.config.ts",
+			});
+			assert.deepEqual(
+				scoped(planDependentTests(["vitest.config.ts"], unnamed)),
+				none,
+			);
+			assert.deepEqual(
+				scoped(planDependentTests(["test/setup/unnamed.ts"], named)),
+				none,
+			);
+		});
+
+		it("follows the config the script names and not the package's unused one", () => {
+			const tree = treeWith({
+				own: "vitest run --config vitest.named.config.ts",
+			});
+			assert.deepEqual(
+				scoped(planDependentTests(["test/setup/unnamed.ts"], tree)),
+				{ ...none, full: ["packages/own"] },
+			);
+			assert.deepEqual(
+				scoped(planDependentTests(["test/setup/other.ts"], tree)),
+				none,
+			);
+		});
+	});
+
 	it("resolves an exports wildcard to the one file it names", () => {
 		const plan = scoped(
 			planDependentTests(["packages/lib/src/feat/a.ts"], repo),
