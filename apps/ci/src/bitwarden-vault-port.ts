@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { SecretsAccessResult, SecretsPort } from "@hobo/identity-core";
 import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { z } from "zod";
@@ -58,6 +59,14 @@ const syncCiphers = z.object({
 const savedCipher = z.object({ id: z.string(), revisionDate: z.string() });
 const signedIn = z.object({ access_token: z.string().min(1) });
 
+class UpdateRefused extends Error {}
+
+interface EncryptedUpdate {
+	readonly name: string;
+	readonly notes: string;
+	readonly fields: readonly CipherField[];
+}
+
 interface Note {
 	readonly id: string;
 	readonly name: string;
@@ -66,6 +75,7 @@ interface Note {
 	/** Decrypt the value only when it is read. */
 	readonly value: () => string;
 	readonly fields: () => readonly CipherField[];
+	readonly matches: (update: EncryptedUpdate) => boolean;
 }
 
 function createdAt(note: Pick<Note, "creationDate">): number {
@@ -129,8 +139,16 @@ export function createBitwardenVaultSecretsPort(
 			});
 			if (response.status === 401 && attempt === 0) {
 				bearer = undefined;
-				continue;
+				if (init.method !== "PUT") continue;
 			}
+			if (
+				init.method === "PUT" &&
+				response.status >= 400 &&
+				response.status < 500
+			)
+				throw new UpdateRefused(
+					`Bitwarden refused the update (HTTP ${response.status}).`,
+				);
 			if (!response.ok)
 				throw new Error(
 					`The Bitwarden server refused ${init.method ?? "GET"} ${path} (HTTP ${response.status}).`,
@@ -169,6 +187,10 @@ export function createBitwardenVaultSecretsPort(
 				name: decrypt(cipher.name, key),
 				revisionDate: cipher.revisionDate,
 				creationDate: cipher.creationDate ?? cipher.revisionDate,
+				matches: (update) =>
+					cipher.name === update.name &&
+					encryptedNotes === update.notes &&
+					isDeepStrictEqual(cipher.fields, update.fields),
 				value: () =>
 					encryptedNotes === undefined ? "" : decrypt(encryptedNotes, key),
 				fields: () =>
@@ -263,14 +285,37 @@ export function createBitwardenVaultSecretsPort(
 			const existing = await find(name);
 			if (existing === undefined) return create(name, value);
 			requireOwnNotes("update secret", [existing]);
-			const saved = await call(savedCipher, `/ciphers/${existing.id}`, {
-				method: "PUT",
-				headers: { "Content-Type": "application/json; charset=utf-8" },
-				body: JSON.stringify({
-					...body(name, value, existing.fields()),
-					lastKnownRevisionDate: existing.revisionDate,
-				}),
-			});
+			const update = body(name, value, existing.fields());
+			let saved: z.infer<typeof savedCipher>;
+			try {
+				saved = await call(savedCipher, `/ciphers/${existing.id}`, {
+					method: "PUT",
+					redirect: "error",
+					headers: { "Content-Type": "application/json; charset=utf-8" },
+					body: JSON.stringify({
+						...update,
+						lastKnownRevisionDate: existing.revisionDate,
+					}),
+				});
+			} catch (error) {
+				if (error instanceof UpdateRefused) throw error;
+				const [current, duplicate] = await named(name);
+				if (
+					!current ||
+					duplicate ||
+					current.id !== existing.id ||
+					!(
+						Date.parse(current.revisionDate) > Date.parse(existing.revisionDate)
+					) ||
+					!current.matches(update)
+				)
+					throw error;
+				return { versionId: current.revisionDate };
+			}
+			if (saved.id !== existing.id)
+				throw new Error(
+					"Bitwarden acknowledged an update to a different note.",
+				);
 			return { versionId: saved.revisionDate };
 		},
 		async proveWritable(names) {
